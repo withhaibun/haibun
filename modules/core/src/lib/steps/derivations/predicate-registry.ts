@@ -9,6 +9,7 @@
  * term, and its sentence is the relation's phrase for a statement that holds or one that doesn't.
  */
 import { DOMAIN_DOMAIN_KEY, DOMAIN_VARIABLE_VALUE } from "../../domains/domains.js";
+import { stepForms } from "../domains/step-cases.js";
 import type { TRegisteredDomain } from "../../domains/resources.js";
 import { itemAt } from "../../domains/item-at.js";
 import { constructorName } from "../../domains/constructor-name.js";
@@ -28,6 +29,13 @@ const PRECEDES: TPredicate = { name: PREDICATE.precedes, parts: [{ name: "domain
 /** Each step of the steppers, by its stepper's name and its own name. */
 export const declaredSteps = (steppers: readonly AStepper[]): TStepAction[] =>
 	steppers.flatMap((stepper) => Object.entries(stepper.steps).map(([actionName, step]) => ({ stepperName: constructorName(stepper), actionName, step })));
+
+/** Each form a call of the steppers' steps takes: each step without cases, and each case of a step with cases as the case's step, so a
+ *  reader of what a call requires, takes and may change reads each case. */
+export const declaredForms = (steppers: readonly AStepper[]): TStepAction[] =>
+	declaredSteps(steppers).flatMap((declared) =>
+		stepForms(declared.stepperName, declared.actionName, declared.step).map((form) => ({ ...declared, step: form.step, ...(form.case === undefined ? {} : { case: form.case }) })),
+	);
 
 /** The method of a step, which names it in the registry. */
 const methodOf = ({ stepperName, actionName }: TStepAction): string => stepMethodName(stepperName, actionName);

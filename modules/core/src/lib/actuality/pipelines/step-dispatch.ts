@@ -35,7 +35,8 @@ import { heldAuthority } from "../../domains/session-authority.js";
 import { authorityRefusal, RefusedCall } from "../../transport/domains/rpc-wire.js";
 import { SEQ_PATH_LABEL } from "../../domains/resources.js";
 import { SEQ_PATH_LEVELS, actualityFeatureOf, formatRecordName, type TRecordName } from "../domains/seq-path.js";
-import { listedStatement, runRegistry, type StepRegistry } from "../../steps/pipelines/step-registry.js";
+import { calledTool, listedStatement, runRegistry, type StepRegistry } from "../../steps/pipelines/step-registry.js";
+import { casedStep } from "../../steps/pipelines/populate-action-args.js";
 import type { TList } from "../../domains/lists.js";
 import { stepMethodName, hostScopedMethodName } from "../../steps/domains/step-method.js";
 import { authorizeToolCapability } from "../../steps/pipelines/gate.js";
@@ -138,8 +139,12 @@ export const proveStep = (ctx: DispatchContext, featureStep: TFeatureStep): Prom
  * and result tracking. A built-in's call performs the step's action. A node of a proof, such as a negation or a waypoint,
  * performs `perform`, whose result is the node's verdict.
  */
-export async function dispatchStep(ctx: DispatchContext, featureStep: TFeatureStep, perform?: TPerform): Promise<TStepResult> {
+export async function dispatchStep(ctx: DispatchContext, asCalled: TFeatureStep, perform?: TPerform): Promise<TStepResult> {
 	const { registry, world, steppers } = ctx;
+	// A call of a step with cases is dispatched as the case it states, so each check below reads the case's step.
+	const cased = await casedStep(asCalled, world);
+	if ("refused" in cased) return stepResultOf(actionNotOK(cased.refused), asCalled.action, Timer.since(), Timer.since(), asCalled);
+	const featureStep = cased;
 	const call = inCall();
 	const { action } = featureStep;
 	const start = Timer.since();
@@ -191,7 +196,7 @@ export async function dispatchStep(ctx: DispatchContext, featureStep: TFeatureSt
 
 	const bareMethod = stepMethodName(action.stepperName, action.actionName);
 	const method = featureStep.targetHostId !== undefined ? hostScopedMethodName(featureStep.targetHostId, bareMethod) : bareMethod;
-	const tool = registry.get(method);
+	const tool = calledTool(registry.get(method), action.case);
 	if (!tool) {
 		// The refusal for a step the registry doesn't hold includes the step's description, as the refusal for an unresolved
 		// line states its reason.

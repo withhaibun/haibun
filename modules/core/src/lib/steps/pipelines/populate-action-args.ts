@@ -4,6 +4,7 @@
  */
 import { statedOptions, type TFeatureStep } from "../domains/stepper.js";
 import type { TWorld } from "../../actuality/domains/world.js";
+import { casedAction, undeclaredCase } from "../domains/step-cases.js";
 import { Origin, productData, type TStepArgs, type TStepValue, type TStepValueValue } from "../../domains/protocol.js";
 import {
 	DOMAIN_FIELD_COMPARISON,
@@ -107,6 +108,25 @@ export async function argumentsOf(featureStep: TFeatureStep, world: TWorld): Pro
 	const argument = ({ name, takes, read: value }: TParam): unknown =>
 		STATEMENT_STEPS_DOMAINS.includes(takes) ? parsedStatement(featureStep, name) : domainParts(takes).length > 1 || STEP_VALUE_DOMAINS.includes(takes) ? value : value.value;
 	return { args: Object.fromEntries(read.params.map((param) => [param.name, argument(param)])) };
+}
+
+/**
+ * Returns the step a call of a step with cases runs: the call as the call of the case its parameter states (`casedAction`), where the line
+ * states the case by a variable, since a line that states it literally resolved to its case. Returns the call as it is where its step doesn't declare cases, and a
+ * refusal where the parameter doesn't read or states a case the step doesn't declare. Its dispatch reads the case before the gate,
+ * so the gate, the contract's checks and the call's records read the case's step.
+ */
+export async function casedStep(featureStep: TFeatureStep, world: TWorld): Promise<TFeatureStep | { refused: string }> {
+	const { action } = featureStep;
+	const { cases } = action.step;
+	if (cases === undefined || action.case !== undefined) return featureStep;
+	const inStep = `step ${action.stepperName}.${action.actionName}: {${cases.by}}`;
+	const stated = action.stepValuesMap?.[cases.by];
+	if (stated === undefined) return { refused: `${inStep}: the call doesn't state its case` };
+	const resolved = await resolvedOf(inStep, cases.by, stated, featureStep, world);
+	if ("refused" in resolved) return { refused: resolved.refused };
+	const cased = typeof resolved.value === "string" ? casedAction(action, resolved.value) : undefined;
+	return cased === undefined ? { refused: undeclaredCase(action, stated.term) } : { ...featureStep, action: cased };
 }
 
 /** A step's arguments. Throws the refusal of the first parameter that doesn't read. */

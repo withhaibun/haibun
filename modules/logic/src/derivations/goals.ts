@@ -10,7 +10,7 @@ import type { TFact } from "@haibun/core/lib/records/domains/facts.js";
 import { valueAt } from "@haibun/core/lib/domains/item-at.js";
 import { DomainKeySchema, domainParts, fieldRangesOf, isPrimitiveDomain, isWrittenByCaller, normalizeDomainKey, refTargetOf } from "@haibun/core/lib/domains/domains.js";
 import { mayCall, requiredAction } from "@haibun/core/lib/domains/actions.js";
-import { declaredSteps } from "@haibun/core/lib/steps/derivations/predicate-registry.js";
+import { declaredForms } from "@haibun/core/lib/steps/derivations/predicate-registry.js";
 import { stepParts } from "@haibun/core/lib/steps/domains/phrase.js";
 import { stepMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
 import { heldPerSteps } from "@haibun/core/lib/steps/derivations/held-per-entries.js";
@@ -30,7 +30,7 @@ export type THeldFact = Pick<TFact, "id" | "domain">;
 type TStepSignature = Omit<TForwardAffordance, "readyToRun">;
 
 function signaturesOf(steppers: readonly AStepper[]): TStepSignature[] {
-	return declaredSteps(steppers).map(({ stepperName, actionName: stepName, step }) => {
+	return declaredForms(steppers).map(({ stepperName, actionName: stepName, step }) => {
 		const outputs = productDomains(step);
 		return {
 			method: stepMethodName(stepperName, stepName),

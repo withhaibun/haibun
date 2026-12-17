@@ -67,6 +67,13 @@ const InputSchemaSchema = z.looseObject({ type: z.literal("object"), properties:
 export type TInputSchema = z.infer<typeof InputSchemaSchema>;
 
 /** A step as every caller discovers it. A step another host declares is named with that host's prefix. */
+/** A case of a step with cases as a caller discovers it: the value of the step's parameter that states it, the action and the read
+ *  level a call of it requires, what it does, and its contract. */
+const StepCaseSchema = z
+	.object({ name: z.string().min(1), description: z.string(), capability: ActionSchema, readsAt: AccessLevelSchema.optional(), contract: StepContractSchema.optional() })
+	.strict();
+export type TStepCaseDescriptor = z.infer<typeof StepCaseSchema>;
+
 export const StepDescriptorSchema = z
 	.object({
 		method: StepMethodSchema,
@@ -95,6 +102,9 @@ export const StepDescriptorSchema = z
 		capability: ActionSchema,
 		/** The access level of the records the step reads, where the step states one. A caller's read must reach this level. */
 		readsAt: AccessLevelSchema.optional(),
+		/** The cases of a step with cases, each with the value that states it and what a call of it requires. A call of the step requires
+		 *  the action of the case it states, and the descriptor's own `capability` holds no case. A listing shows a caller the cases it holds. */
+		cases: z.array(StepCaseSchema).min(1).optional(),
 		/** The reason a key calls the step by invoking its own root, where the step admits that root. */
 		admitsOwnRoot: OwnRootSchema.optional(),
 		/** The access levels of the records the step writes, where it states them for a route that calls it. */

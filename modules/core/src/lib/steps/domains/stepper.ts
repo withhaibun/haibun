@@ -210,7 +210,8 @@ export const isUnresolved = ({ action }: Pick<TFeatureStep, "action">): boolean 
 // U-DECISION: an action that a transport's call builds omits its options field, and statedOptions reads that absence as an empty list.
 /** A step a line resolves to: its step, the value of each placeholder, and the name of each option the line states, such as
  *  `empty` in `set empty x to "1"`. */
-export type TStepAction = { actionName: string; stepperName: string; step: TStepperStep; stepValuesMap?: TStepValuesMap; options?: string[] };
+/** A resolved step. `case` is the case of a step with cases that the call states, once its dispatch reads it, and `step` is then that case's step. */
+export type TStepAction = { actionName: string; stepperName: string; step: TStepperStep; stepValuesMap?: TStepValuesMap; options?: string[]; case?: string };
 
 /** The name of each option a resolved step's line states. */
 export const statedOptions = ({ options }: Pick<TStepAction, "options">): string[] => (options === undefined ? [] : options);
@@ -414,7 +415,13 @@ export type TWaypointRule = Omit<TStatedRule, "proof" | "wayfare"> & { proof: re
 export const ruleStatedAt = ({ source }: Pick<TStatedRule, "source">): string => (source.lineNumber === undefined ? source.path : `${source.path}:${source.lineNumber}`);
 
 /** A step that a stepper's action performs. Dispatch passes the action its arguments and the feature step being run. */
-type TActionStep = { action(args: TStepArgs, featureStep: TFeatureStep): Promise<TActionResult> | TActionResult; reading?: undefined; rule?: undefined; context?: undefined };
+type TActionStep = {
+	action(args: TStepArgs, featureStep: TFeatureStep): Promise<TActionResult> | TActionResult;
+	reading?: undefined;
+	rule?: undefined;
+	context?: undefined;
+	cases?: undefined;
+};
 /** The context a step opens around each call of the statements it states, such as a narrowed authority or an element of a
  *  page: it runs a call inside the context and returns the call's result. A proof applies the context around each call
  *  apart, from the chain of the proof's own engine, so a context scopes the call it wraps and doesn't hold a resource the calls
@@ -425,9 +432,34 @@ export type TContextRefusal = { refused: TRefusalCause; remedy: TRemedy } | { re
 
 /** A step that the logic engine proves by its reading. A waypoint's step holds its rule, and a step that reads as `within`
  *  opens its context from its arguments, or refuses with the reason it can't open it. */
-type TReadingStep = { reading: TReading; rule?: TWaypointRule; context?(args: TStepArgs, featureStep: TFeatureStep): Promise<TStepContext | TContextRefusal>; action?: undefined };
+type TReadingStep = {
+	reading: TReading;
+	rule?: TWaypointRule;
+	context?(args: TStepArgs, featureStep: TFeatureStep): Promise<TStepContext | TContextRefusal>;
+	action?: undefined;
+	cases?: undefined;
+};
 
-export type TStepperStep = TStepperStepBase & (TActionStep | TReadingStep);
+/**
+ * A case of a step with cases: what a call that states the case requires, may change and does. A case states its own contract, so
+ * the gate, the contract's checks and the records of a call read the case as they read a step.
+ * - `capability` and `readsAt`: as a step states them. A case that isn't a read and doesn't state a capability requires the
+ *   action `caseAction` names, such as `FederationStepper:admit.join`.
+ * - `takes`: the domain of a parameter where the case reads it in a domain of its own, by the parameter's name.
+ */
+export type TStepCase = TStepReads &
+	Pick<TStepperStepBase, "descriptionMedia" | "recordIds" | "recordData" | "retainProducts"> & {
+		description: string;
+		contract: TStepContract;
+		takes?: Readonly<Record<string, string>>;
+		action(args: TStepArgs, featureStep: TFeatureStep): Promise<TActionResult> | TActionResult;
+	};
+/** The cases of a step: the parameter whose value states the case, and each case by that value. */
+export type TStepCases = { by: string; of: Readonly<Record<string, TStepCase>> };
+/** A step with cases doesn't act itself: each call runs the case it states (`step-cases.ts`). */
+type TCasedStep = { cases: TStepCases; action?: undefined; reading?: undefined; rule?: undefined; context?: undefined };
+
+export type TStepperStep = TStepperStepBase & (TActionStep | TReadingStep | TCasedStep);
 
 // ============================================================================
 // Typed step declaration
@@ -491,11 +523,12 @@ type TDeclaredAction<P, Q> = {
 	reading?: undefined;
 	rule?: undefined;
 	context?: undefined;
+	cases?: undefined;
 };
 /** A reading as `declareSteps` takes it: the context it opens takes the arguments its pattern `P` states, as an action does. */
 type TDeclaredReading<P> = Omit<TReadingStep, "context"> & { context?(args: TArgsOf<P>, featureStep: TFeatureStep): Promise<TStepContext | TContextRefusal> };
 /** A step as `declareSteps` takes it: its pattern `P`, as a gwta or an exact line, and an action typed by that pattern, or a reading. */
-export type TDeclaredStep<P, Q = unknown> = Omit<TStepperStepBase, "takesListQuery"> & { gwta?: P; exact?: P } & (TDeclaredAction<P, Q> | TDeclaredReading<P>);
+export type TDeclaredStep<P, Q = unknown> = Omit<TStepperStepBase, "takesListQuery"> & { gwta?: P; exact?: P } & (TDeclaredAction<P, Q> | TDeclaredReading<P> | TCasedStep);
 /** The key under which a stepper's steps hold where `declareSteps` was called, which a step's definition links as its source. */
 export const STEPS_SOURCE: unique symbol = Symbol("stepsSource");
 /** A stepper's steps as `declareSteps` takes them, each by its name with its pattern `T[K]` and its list arguments `Q[K]`. */

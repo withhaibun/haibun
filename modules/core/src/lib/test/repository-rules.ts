@@ -6,6 +6,7 @@
  * rule's baseline file, in the repository's baselines directory, records.
  */
 import { spawnSync } from "node:child_process";
+import { stepForms } from "../steps/domains/step-cases.js";
 import { existsSync, readFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import * as z from "zod";
@@ -342,7 +343,11 @@ export function describeRepositoryRules(rules: TRepositoryRules): void {
 			it("requires of each step the action required-actions.json records for it", async () => {
 				if (!touchesStepSurface) return;
 				const steps = (await steppersUnder(repository, rules.stepperRoots)).flatMap(({ stepper }) =>
-					Object.entries(stepper.steps).map(([key, step]) => [`${constructorName(stepper)}.${key}`, requiredAction(constructorName(stepper), key, step)] as const),
+					Object.entries(stepper.steps).flatMap(([key, step]) =>
+						stepForms(constructorName(stepper), key, step).map(
+							(form) => [`${constructorName(stepper)}.${key}${form.case === undefined ? "" : `.${form.case}`}`, requiredAction(constructorName(stepper), key, form.step)] as const,
+						),
+					),
 				);
 				const targetFile = join(rules.baselines, "required-actions.json");
 				const schema = schemaHrefFor(targetFile, SCHEMA_PACKAGES.core, CORE_SCHEMAS.requiredActions);

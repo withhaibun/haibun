@@ -3,6 +3,7 @@ import type { TFeatures } from "../actuality/domains/actuality.js";
 import { Resolver, TermRefused, type TRefusedTerm } from "../actuality/pipelines/resolver.js";
 import { errorDetail } from "../domains/util.js";
 import { mayCall, requiredAction, type TAction } from "../domains/actions.js";
+import { requiredActions } from "../steps/domains/step-cases.js";
 
 /**
  * Result of validating a line against registered steppers. `lacks` is the action a proven caller lacks for the one step the line
@@ -20,9 +21,14 @@ type StepValidationResult = { valid: true; action: TStepAction } | { valid: fals
 // caller; an unproven caller's validation is the same for a step that exists and one that doesn't.
 export function validateStep(text: string, steppers: AStepper[], held: string | string[] | undefined, proven: boolean, backgrounds?: TFeatures): StepValidationResult {
 	const features = backgrounds || [];
-	const resolver = new Resolver(steppers, features, (stepperName, actionName, step) => mayCall(held, { capability: requiredAction(stepperName, actionName, step) }));
+	const resolver = new Resolver(steppers, features, (stepperName, actionName, step) =>
+		requiredActions(stepperName, actionName, step).some((capability) => mayCall(held, { capability })),
+	);
 	try {
 		const action = resolver.findSingleStepAction(text);
+		// A step with cases resolves where the caller holds one of them, and the line states which: the caller holds that case, or lacks it.
+		if (!mayCall(held, { capability: requiredAction(action.stepperName, action.actionName, action.step) }))
+			throw new Error(`"${text}" states a case of ${action.stepperName}.${action.actionName} the caller doesn't hold`);
 		return { valid: true, action };
 	} catch (e) {
 		const lacks = proven ? lackedAction(text, steppers, held, features) : undefined;
@@ -34,10 +40,13 @@ export function validateStep(text: string, steppers: AStepper[], held: string | 
 /** The action the one step `text` states requires, where the caller holding `held` may not call it, or undefined where the line
  *  doesn't state exactly one such step. */
 function lackedAction(text: string, steppers: AStepper[], held: string | string[] | undefined, features: TFeatures): TAction | undefined {
-	const unheld = new Resolver(steppers, features, (stepperName, actionName, step) => !mayCall(held, { capability: requiredAction(stepperName, actionName, step) }));
+	const unheld = new Resolver(steppers, features, (stepperName, actionName, step) =>
+		requiredActions(stepperName, actionName, step).some((capability) => !mayCall(held, { capability })),
+	);
 	try {
 		const { stepperName, actionName, step } = unheld.findSingleStepAction(text);
-		return requiredAction(stepperName, actionName, step);
+		const required = requiredAction(stepperName, actionName, step);
+		return mayCall(held, { capability: required }) ? undefined : required;
 	} catch {
 		return undefined;
 	}

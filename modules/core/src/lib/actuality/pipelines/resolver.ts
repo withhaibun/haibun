@@ -1,3 +1,4 @@
+import { statedCase } from "../../steps/domains/step-cases.js";
 import type { TExpandedFeature, TExpandedLine, TFeatures, TFeature } from "../domains/actuality.js";
 import type { TWorld } from "../domains/world.js";
 import { type TSeqPath, SCENARIO_START, HEADINGS, Origin, isPendingScenario } from "../../domains/protocol.js";
@@ -263,7 +264,7 @@ export class Resolver {
 	 * written.
 	 */
 	findSingleStepAction(line: string): TStepAction {
-		return this.refusingWritten(line, statingDuration(line, this.parsedStepAction(line)));
+		return this.refusingWritten(line, statedCase(statingDuration(line, this.parsedStepAction(line))));
 	}
 
 	/** Returns the one step a line parses to, as findSingleStepAction does, without holding the terms it writes to their domains.
@@ -646,7 +647,7 @@ export function featureStepOfStatement(
 				return [[arg.name, steps] as const];
 			}),
 		);
-		return { source, in: line, seqPath, action: { ...action, stepValuesMap, options: [...statement.options] }, statements };
+		return { source, in: line, seqPath, action: statedCase({ ...action, stepValuesMap, options: [...statement.options] }), statements };
 	} catch (e) {
 		return unresolvedStep(line, source, seqPath, e);
 	}
