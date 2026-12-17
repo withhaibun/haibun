@@ -4,7 +4,7 @@ Feature: Form-based Authentication
     set Resource Server to Web Server
     compose REST Home with {Resource Server}/static/rest.html
 
-    start auth login route at "/login"
+    start the "auth login" route at "/login"
 
     set OK to 200
     set Unauthorized to 401

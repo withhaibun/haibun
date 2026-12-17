@@ -19,7 +19,7 @@ export const features: TKirejiExport = {
 		`set username to 10 random characters`,
 		'serve files at "/static" from "counter"',
 		'webserver is listening for "counter-ts"',
-		'start tally route at "/count"',
+		'start the "tally" route at "/count"',
 		"go to the counter webpage",
 		setValue({ what: "username", field: "user name" }),
 		click({ target: "Submit" }),

@@ -6,8 +6,8 @@ Scenario: Upload a file, then download it and verify it's the same file
 Backgrounds: int/web-server, int/upload-form
     serve files at "/static" from "upload"
     webserver is listening for "upload-verify"
-    start upload route at "/upload"
-    start download route at "/download"
+    start the "upload" route at "/upload"
+    start the "download" route at "/download"
 
     go to the form webpage
     upload file "files/picture.jpg" using upload chooser

@@ -9,10 +9,10 @@ Feature: Auth-basic Authentication
     compose Resource Delete Route with {Resource Path}/:id
     compose REST Home with {Resource Server}/static/rest.html
 
-    start check auth route at Profile Path
-    start auth resources get route at Resources Path
-    start auth resource get route at Resource Path
-    start auth resource delete route at Resource Delete Route
+    start the "check auth" route at Profile Path
+    start the "auth resources" route at Resources Path
+    start the "auth resource get" route at Resource Path
+    start the "auth resource delete" route at Resource Delete Route
 
     compose Profile API with {Resource Server}{Profile Path}
     compose Resource API with {Resource Server}{Resource Path}

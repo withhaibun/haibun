@@ -18,8 +18,8 @@ export const features: TKirejiExport = {
 		'serve mcp tools at "/mcp"',
 		'webserver is listening for "surfaces"',
 		'accept authority from "ranger" for "TestServer:protected,Read:public"',
-		`mcp steps shown at "${MCP}" to "ranger" matching "TestServer-protected" include "TestServer-protectedRpcPing"`,
-		`mcp call to "${MCP}" with tool "TestServer-protectedRpcPing" succeeds when signed by "ranger" for "TestServer:protected"`,
+		`at least 1, whose "method" is "TestServer-protectedRpcPing", matching "TestServer-protected", mcp steps shown by "${MCP}" to "ranger"`,
+		`mcp call "TestServer-protectedRpcPing" to "${MCP}" signed by "ranger" for "TestServer:protected"`,
 
 		scenario({ scenario: "The unification reads the same rules" }),
 		"Essential, for the Unification view. Source: pipelines/goals.ts, unificationAt.",

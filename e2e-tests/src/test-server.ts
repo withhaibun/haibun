@@ -7,11 +7,11 @@ import type { Context } from "@haibun/web-server-hono/defs.js";
 import { setCookie } from "@haibun/web-server-hono/cookie.js";
 
 import { actionNotOK, actionOK, actionOKWithProducts, getFromRuntime } from "@haibun/core/lib/domains/util.js";
-import { createEnumDomainDefinition, DOMAIN_BEARER_TOKEN, DOMAIN_LINK, DOMAIN_TEXT, DOMAIN_STEP_METHOD, DOMAIN_ROUTE } from "@haibun/core/lib/domains/domains.js";
-import { MATCHING_METHOD, SHOW_STEPS_ACTION, SHOW_STEPS_LINE, readStepSummaries } from "@haibun/core/lib/step-discovery.js";
-import { refusal } from "@haibun/core/lib/steps/pipelines/gate.js";
-import type { TFeatureStep, IStepperCycles } from "@haibun/core/lib/astepper.js";
-import { OK, type TStepArgs } from "@haibun/core/lib/domains/protocol.js";
+import { createEnumDomainDefinition, DOMAIN_BEARER_TOKEN, DOMAIN_LINK, DOMAIN_STEP_METHOD, DOMAIN_ROUTE } from "@haibun/core/lib/domains/domains.js";
+import { DOMAIN_STEP_SUMMARIES, SHOW_STEPS_ACTION, SHOW_STEPS_METHOD, readStepSummaries, type TStepSummaries } from "@haibun/core/lib/step-discovery.js";
+import { JsonObjectSchema } from "@haibun/core/lib/domains/json-text.js";
+import type { IStepperCycles } from "@haibun/core/lib/astepper.js";
+import { OK, RECORDED_STATUS, VERDICT } from "@haibun/core/lib/domains/protocol.js";
 import { WEBSERVER } from "@haibun/web-server-hono/domains/web-server.js";
 import type { TRequestHandler, IWebServer } from "@haibun/web-server-hono/defs.js";
 import { restRoutes } from "./rest.js";
@@ -19,14 +19,11 @@ import { createDynamicAuthMiddleware, authSchemes, type TSchemeType, type AuthSc
 import { AStepper } from "@haibun/core/lib/astepper.js";
 import { FakeInvoker, DOMAIN_FAKE_HOLDER, SIGNING_AS_ITSELF } from "@haibun/core/lib/test/fake-authority.js";
 import { TEST_DOMAIN, testDomainDefinitions } from "@haibun/core/lib/test/test-domains.js";
-import { PROVE_KEY, REFUSED_CALL_STATUS, REFUSED_INVOCATION, requestRemedy, rpcRefusalSaid, StructuredRefusalSchema } from "@haibun/core/lib/rpc-wire.js";
-import { REFUSAL_CAUSE } from "@haibun/core/lib/domains/refusal.js";
-import { isDeepStrictEqual } from "node:util";
+import { actionRefused, REFUSED_CALL_STATUS, StructuredRefusalSchema } from "@haibun/core/lib/rpc-wire.js";
 import { z } from "zod";
 import { holds, parameter, PRODUCTS, RELATION_NAMESPACE, type TRelation } from "@haibun/core/lib/steps/domains/contract.js";
 import type { TWorld } from "@haibun/core/lib/world.js";
-import { DOMAIN_JSON, DOMAIN_STATEMENT } from "@haibun/core/lib/domains/domains.js";
-import { RECORDED_STATUS } from "@haibun/core/lib/domains/protocol.js";
+import { DOMAIN_JSON, DOMAIN_JSON_OBJECT, DOMAIN_STATEMENT } from "@haibun/core/lib/domains/domains.js";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
 import { AccessQuery, SEQ_PATH_LABEL } from "@haibun/core/lib/domains/resources.js";
 import { SEQ_PATH_FIELD, calledOf, actualityFeatureOf, formatRecordName } from "@haibun/core/lib/seq-path.js";
@@ -85,12 +82,13 @@ async function mcpListTools(url: string): Promise<Array<{ name?: string }>> {
 	return (response.result as { tools?: Array<{ name?: string }> } | undefined)?.tools ?? [];
 }
 
-/** Calls the matching tool over MCP with `text` and show steps as its statement. `holder` signs the call for SHOW_STEPS_ACTION. Returns the method of each step in the response that `holder` may call. */
-async function mcpShownSteps(url: string, text: string, holder: string): Promise<string[]> {
-	const response = await mcpRpc(url, 3, "tools/call", { name: MATCHING_METHOD, arguments: { text, statement: SHOW_STEPS_LINE } }, { holder, action: SHOW_STEPS_ACTION });
-	const returned = mcpToolResult(response).content?.[0]?.type === "text" ? (mcpToolResult(response).content?.[0]?.text ?? "") : "";
-	if (!returned) throw new Error(`${MATCHING_METHOD} didn't return text: ${JSON.stringify(response)}`);
-	return readStepSummaries(JSON.parse(returned)).steps.flatMap((step) => (step.callable ? [step.method] : []));
+/** Calls show steps over MCP, signed by `holder` for SHOW_STEPS_ACTION. Returns the summaries of the steps in the response that `holder` may call. */
+async function mcpShownSteps(url: string, holder: string): Promise<TStepSummaries> {
+	const response = await mcpRpc(url, 3, "tools/call", { name: SHOW_STEPS_METHOD, arguments: {} }, { holder, action: SHOW_STEPS_ACTION });
+	const returned = mcpText(response);
+	if (!returned) throw new Error(`${SHOW_STEPS_METHOD} didn't return text: ${JSON.stringify(response)}`);
+	const shown = readStepSummaries(JSON.parse(returned));
+	return { ...shown, steps: shown.steps.filter((step) => step.callable) };
 }
 
 async function mcpCallTool(url: string, toolName: string, signer?: TSigner): Promise<Record<string, unknown>> {
@@ -104,15 +102,30 @@ const mcpText = (response: Record<string, unknown>): string => {
 	return content?.type === "text" ? (content.text ?? "") : "";
 };
 
-/** Returns OK when the status is REFUSED_CALL_STATUS and the body is the gate's refusal of a caller that lacks `capability`: that cause,
- *  with the request of `capability` as its remedy. Returns a failure with the status and the body otherwise. */
-const deniedFor = (status: number, body: unknown, capability: string) => {
-	const denied = StructuredRefusalSchema.safeParse(body).data;
-	const expected = { refused: { cause: REFUSAL_CAUSE.lacksAction, action: capability }, remedy: requestRemedy(capability) };
-	return status === REFUSED_CALL_STATUS && isDeepStrictEqual({ refused: denied?.refused, remedy: denied?.remedy }, expected)
-		? actionOK()
-		: actionNotOK(`Expected status ${REFUSED_CALL_STATUS} with ${JSON.stringify(expected)}, got ${status} ${JSON.stringify(body)}`);
-};
+/** The signer a line states: its holder and the action it signs for, or none where the line states neither. */
+const signerOf = (holder: string | undefined, action: string | undefined): TSigner => (holder === undefined || action === undefined ? undefined : { holder, action });
+
+/** A route the test server starts by its name. */
+const DOMAIN_TEST_ROUTE = "test-route";
+const TEST_ROUTES = [
+	"tally",
+	"upload",
+	"download",
+	"qrcanvas",
+	"create auth token",
+	"check auth",
+	"auth login",
+	"auth logout",
+	"auth resources",
+	"auth resource get",
+	"auth resource delete",
+] as const;
+type TTestRoute = (typeof TEST_ROUTES)[number];
+declare module "@haibun/core/lib/domains.js" {
+	interface DomainTypes {
+		[DOMAIN_TEST_ROUTE]: TTestRoute;
+	}
+}
 
 /** An authentication scheme the test server applies to its protected routes. */
 const DOMAIN_AUTH_SCHEME = "test-auth-scheme";
@@ -137,6 +150,7 @@ const cycles = (ts: TestServer): IStepperCycles => ({
 				values: Object.keys(authSchemes),
 				description: "An authentication scheme the test server applies to its protected routes",
 			}),
+			createEnumDomainDefinition({ name: DOMAIN_TEST_ROUTE, values: [...TEST_ROUTES], description: "A route the test server starts by its name" }),
 			declareDomain({ selectors: [DOMAIN_NODE], schema: z.string(), description: "A node a line names", written: true }),
 			declareDomain({ selectors: [DOMAIN_PLACED_NODE], schema: z.object({ id: z.string() }), description: "A node placed under another" }),
 		],
@@ -202,47 +216,36 @@ class TestServer extends AStepper {
 		return this.dynamicAuthMiddleware;
 	}
 
-	/** Returns a step action that adds `route` at `loc` without auth middleware. */
-	addRoute = (route: TRequestHandler, method: "get" | "post" | "delete" = "get") => {
-		return (args: TStepArgs, vstep: TFeatureStep) => {
-			const { loc } = args as { loc: string };
-			const webserver: IWebServer = getFromRuntime(this.getWorld().runtime, WEBSERVER);
-
-			try {
-				webserver.addRoute(method, loc, { description: `e2e test server route ${method.toUpperCase()} ${loc}` }, route);
-			} catch (error) {
-				const err = error instanceof Error ? error : new Error(String(error));
-				this.getWorld().eventLogger.error(`addRoute failed: ${err.message}`);
-				return actionNotOK(`${vstep.in}: ${err.message}`);
-			}
-			return actionOK();
+	/** A handler that responds under the auth scheme the server applies. */
+	private guarded(route: TRequestHandler): TRequestHandler {
+		const auth = this.getDynamicAuthMiddleware();
+		return async (c) => {
+			let response: Response | undefined;
+			const early = await auth(c, async () => {
+				response = await route(c);
+			});
+			return early ?? response ?? c.text("Unauthorized", 401);
 		};
-	};
+	}
 
-	/** Returns a step action that applies the dynamic auth middleware at `loc` and adds `route` there. */
-	addAuthRoute = (route: TRequestHandler, method: "get" | "post" | "delete" = "get") => {
-		return (args: TStepArgs, vstep: TFeatureStep) => {
-			const { loc } = args as { loc: string };
-			const webserver: IWebServer = getFromRuntime(this.getWorld().runtime, WEBSERVER);
-
-			try {
-				const auth = this.getDynamicAuthMiddleware();
-				const guarded: TRequestHandler = async (c) => {
-					let response: Response | undefined;
-					const early = await auth(c, async () => {
-						response = await route(c);
-					});
-					return early ?? response ?? c.text("Unauthorized", 401);
-				};
-				webserver.addRoute(method, loc, { description: `e2e test server auth-protected route ${method.toUpperCase()} ${loc}` }, guarded);
-			} catch (error) {
-				const err = error instanceof Error ? error : new Error(String(error));
-				this.getWorld().eventLogger.error(`addAuthRoute failed: ${err.message}`);
-				return actionNotOK(`${vstep.in}: ${err.message}`);
-			}
-			return actionOK();
+	/** Each route the server starts by its name: its handler, its HTTP method, and whether it responds under the auth scheme. The login route
+	 *  sets the token the scheme reads, so it responds outside the scheme. */
+	private routes(): Record<TTestRoute, { handler: TRequestHandler; method: "get" | "post" | "delete"; guarded: boolean }> {
+		const rest = restRoutes(this);
+		return {
+			tally: { handler: this.tally, method: "get", guarded: false },
+			upload: { handler: this.upload, method: "post", guarded: false },
+			download: { handler: this.download, method: "get", guarded: false },
+			qrcanvas: { handler: this.qrcanvasScript, method: "get", guarded: false },
+			"create auth token": { handler: rest.createAuthToken, method: "get", guarded: false },
+			"check auth": { handler: rest.checkAuth, method: "get", guarded: true },
+			"auth login": { handler: rest.logIn, method: "post", guarded: false },
+			"auth logout": { handler: rest.logOut, method: "get", guarded: true },
+			"auth resources": { handler: rest.resources, method: "get", guarded: true },
+			"auth resource get": { handler: rest.resourceGet, method: "get", guarded: true },
+			"auth resource delete": { handler: rest.resourceDelete, method: "delete", guarded: true },
 		};
-	};
+	}
 
 	/** The requests the tally route received in the feature. A served request is refused each read of records, so the count is the
 	 *  server's own, which its response states. */
@@ -314,83 +317,54 @@ class TestServer extends AStepper {
 			contract: { products: TEST_DOMAIN.pong },
 			action: async () => actionOKWithProducts({ pong: true }),
 		},
-		mcpShownStepsInclude: {
-			gwta: `mcp steps shown at {url: ${DOMAIN_LINK}} to {holder: ${DOMAIN_FAKE_HOLDER}} matching {text: ${DOMAIN_TEXT}} include {toolName: ${DOMAIN_STEP_METHOD}}`,
+		rpcCall: {
+			gwta: `rpc call {method: ${DOMAIN_STEP_METHOD}} to {url: ${DOMAIN_LINK}}( with {params: ${DOMAIN_JSON}})?( signed by {holder: ${DOMAIN_FAKE_HOLDER}} for {action: ${TEST_DOMAIN.action}})?`,
 			description:
-				"Lists the tools the MCP endpoint at the URL holds, and reads the steps the endpoint shows to the holder for the text. The methods of the steps the holder may call include the one named, and the step fails where they don't.",
-			action: async ({ url, holder, text, toolName }) => {
-				await mcpListTools(String(url));
-				const shown = await mcpShownSteps(String(url), String(text), String(holder));
-				return shown.includes(String(toolName)) ? actionOK() : actionNotOK(`Expected ${String(toolName)} among the steps shown [${shown.join(", ")}]`);
+				"Calls the method over RPC at the URL, with the params and signed by the holder for the action where the line states them, as a caller outside this process, and returns what the call returned. The step is refused with the cause and the remedy of the response where the endpoint refuses the call, and fails where the endpoint refuses the call's authority or the response has another status.",
+			contract: { products: DOMAIN_JSON_OBJECT, changes: [] },
+			action: async ({ method, url, params, holder, action }) => {
+				const at = `${url}${method}`;
+				const response = await post(at, await rpcCall(at, "rpc-call", method, params === undefined ? {} : JsonObjectSchema.parse(params)), signerOf(holder, action));
+				const body: unknown = await response.json();
+				const refused = StructuredRefusalSchema.safeParse(body);
+				// The endpoint refused the call, so what the call states is unknown, as a call this process refuses is.
+				if (response.status === REFUSED_CALL_STATUS && refused.success) return { ...actionRefused(refused.data.refused, refused.data.remedy), verdict: VERDICT.unknown };
+				return response.ok
+					? actionOKWithProducts(JsonObjectSchema.parse(body))
+					: actionNotOK(`the call of ${method} returned the status ${response.status}: ${JSON.stringify(body)}`);
 			},
 		},
-		mcpRefused: {
-			gwta: `mcp call to {url: ${DOMAIN_LINK}} with tool {toolName: ${DOMAIN_STEP_METHOD}} without a capability invocation returns its refusal`,
+		mcpCall: {
+			gwta: `mcp call {toolName: ${DOMAIN_STEP_METHOD}} to {url: ${DOMAIN_LINK}}( signed by {holder: ${DOMAIN_FAKE_HOLDER}} for {action: ${TEST_DOMAIN.action}})?`,
 			description:
-				"Calls the tool of the MCP endpoint at the URL without a capability invocation, and proves that the response's tool result is an error that holds the refusal's error and its remedy as text.",
-			action: async ({ url, toolName }) => {
-				const response = await mcpCallTool(String(url), String(toolName));
-				const expected = rpcRefusalSaid(refusal(String(toolName), undefined, undefined));
-				return mcpToolResult(response).isError && mcpText(response) === expected ? actionOK() : actionNotOK(`Expected "${expected}", got ${JSON.stringify(response)}`);
+				"Calls the tool of the MCP endpoint at the URL, signed by the holder for the action where the line states them, as a caller outside this process, and returns what the tool returned. Fails with the text of the tool's result where the result is an error.",
+			contract: { products: DOMAIN_JSON_OBJECT, changes: [] },
+			action: async ({ toolName, url, holder, action }) => {
+				const response = await mcpCallTool(url, toolName, signerOf(holder, action));
+				return mcpToolResult(response).isError ? actionNotOK(mcpText(response)) : actionOKWithProducts(JsonObjectSchema.parse(JSON.parse(mcpText(response))));
 			},
 		},
-		mcpDeniedSigned: {
-			gwta: `mcp call to {url: ${DOMAIN_LINK}} with tool {toolName: ${DOMAIN_STEP_METHOD}} is denied for capability {capability: ${TEST_DOMAIN.action}} when signed by {holder: ${DOMAIN_FAKE_HOLDER}} for {action: ${TEST_DOMAIN.action}}`,
-			description:
-				"Calls the tool of the MCP endpoint at the URL, signed by the holder for the action, and proves that the response's tool result is an error that denies the call for the capability named.",
-			action: async ({ url, toolName, capability, holder, action }) => {
-				const response = await mcpCallTool(String(url), String(toolName), { holder: String(holder), action: String(action) });
-				const expected = rpcRefusalSaid(refusal(String(toolName), String(capability), String(holder)));
-				return mcpToolResult(response).isError && mcpText(response) === expected ? actionOK() : actionNotOK(`Expected "${expected}", got ${JSON.stringify(response)}`);
+		mcpShownSteps: {
+			gwta: `mcp steps shown by {url: ${DOMAIN_LINK}} to {holder: ${DOMAIN_FAKE_HOLDER}}`,
+			description: "Lists the tools the MCP endpoint at the URL holds, and returns the steps the endpoint shows to the holder that the holder may call.",
+			contract: { products: DOMAIN_STEP_SUMMARIES },
+			action: async ({ url, holder }) => {
+				await mcpListTools(url);
+				return actionOKWithProducts(await mcpShownSteps(url, holder));
 			},
 		},
-		mcpAllowedSigned: {
-			gwta: `mcp call to {url: ${DOMAIN_LINK}} with tool {toolName: ${DOMAIN_STEP_METHOD}} succeeds when signed by {holder: ${DOMAIN_FAKE_HOLDER}} for {action: ${TEST_DOMAIN.action}}`,
-			description:
-				"Calls the tool of the MCP endpoint at the URL, signed by the holder for the action, and proves that the response's tool result succeeds and holds a pong of true.",
-			action: async ({ url, toolName, holder, action }) => {
-				const response = await mcpCallTool(String(url), String(toolName), { holder: String(holder), action: String(action) });
-				if (mcpToolResult(response).isError) return actionNotOK(`Expected MCP success, got ${JSON.stringify(response)}`);
-				const parsed = JSON.parse(mcpText(response) || "{}") as { pong?: boolean };
-				return parsed.pong === true ? actionOK() : actionNotOK(`Expected the protected ping to return { pong: true }, got ${mcpText(response)}`);
-			},
-		},
-		rpcRefused: {
-			gwta: `rpc call to {url: ${DOMAIN_LINK}} with method {method: ${DOMAIN_STEP_METHOD}} without a capability invocation returns its refusal`,
-			description:
-				"Calls the method over RPC at the URL without a capability invocation, and proves that the response refuses the call with the refused call's status, the refusal's cause and its remedy.",
-			action: async ({ url, method }) => {
-				const response = await post(String(url), await rpcCall(String(url), "rpc-refused", String(method)), undefined);
-				const { refused: cause, remedy } = (await response.json()) as { refused?: unknown; remedy?: unknown };
-				const refused = JSON.stringify({ refused: cause, remedy });
-				const expected = JSON.stringify({ refused: { cause: REFUSAL_CAUSE.unproven }, remedy: PROVE_KEY });
-				return response.status === REFUSED_CALL_STATUS && refused === expected
-					? actionOK()
-					: actionNotOK(`Expected status ${REFUSED_CALL_STATUS} with ${expected}, got ${response.status} ${refused}`);
-			},
-		},
-		rpcAllowedSigned: {
-			gwta: `rpc call to {url: ${DOMAIN_LINK}} with method {method: ${DOMAIN_STEP_METHOD}} succeeds when signed by {holder: ${DOMAIN_FAKE_HOLDER}} for {action: ${TEST_DOMAIN.action}}`,
-			description: "Calls the method over RPC at the URL, signed by the holder for the action, and proves that the response is successful and its error field is unset.",
-			action: async ({ url, method, holder, action }) => {
-				const response = await post(String(url), await rpcCall(String(url), "rpc-allowed", String(method)), { holder: String(holder), action: String(action) });
-				if (!response.ok) return actionNotOK(`HTTP ${response.status}: ${await response.text()}`);
-				const data = (await response.json()) as Record<string, unknown>;
-				return data.error ? actionNotOK(String(data.error)) : actionOK();
-			},
-		},
-		readLeavesNoRecord: {
-			gwta: `read of {method: ${DOMAIN_STEP_METHOD}} with {params: ${DOMAIN_JSON}} over RPC at {url: ${DOMAIN_LINK}} leaves no record`,
-			description: "Reads the method over RPC at the URL with the params, and proves that the records of the method hold the same count before and after the read.",
-			action: async ({ method, params, url }) => {
+		noRecordLeftBy: {
+			gwta: `no record of {method: ${DOMAIN_STEP_METHOD}} is left by {statement: ${DOMAIN_STATEMENT}}`,
+			description: "Proves the statement, and proves that the records of the method's step hold the same count before and after it. Fails where the statement fails.",
+			action: async ({ statement, method }, featureStep) => {
 				const world = this.getWorld();
-				const { stepperName, stepName } = runRegistry(world).named(String(method)).descriptor;
+				const { stepperName, stepName } = runRegistry(world).named(method).descriptor;
 				const called = calledOf(stepperName, stepName);
 				const before = (await recordsCalling(world, called)).length;
-				const response = await post(String(url), await rpcCall(String(url), "rpc-read", String(method), params as Record<string, unknown>), undefined);
-				if (!response.ok) return actionNotOK(`the read of ${String(method)} returned the status ${response.status}: ${await response.text()}`);
+				const proved = await proveStep(stepperContext(world, this.steppers), { ...itemAt(statement, 0), seqPath: nextSeqPath(world, featureStep.seqPath), isSubStep: true });
+				if (!proved.ok) return actionNotOK(`the statement failed: ${proved.errorMessage}`);
 				const after = (await recordsCalling(world, called)).length;
-				return after === before ? actionOK() : actionNotOK(`the read of ${String(method)} over RPC wrote ${after - before} records of actuality's steps`);
+				return after === before ? actionOK() : actionNotOK(`the statement wrote ${after - before} records of ${method}`);
 			},
 		},
 		twoCallersProve: {
@@ -425,64 +399,25 @@ class TestServer extends AStepper {
 				return !ran.ok && status === RECORDED_STATUS.stopped ? actionOK() : actionNotOK(`the call its caller stopped ended as ${String(status)}`);
 			},
 		},
-		rpcDeniedSigned: {
-			gwta: `rpc call to {url: ${DOMAIN_LINK}} with method {method: ${DOMAIN_STEP_METHOD}} is denied for capability {capability: ${TEST_DOMAIN.action}} when signed by {holder: ${DOMAIN_FAKE_HOLDER}} for {action: ${TEST_DOMAIN.action}}`,
+		startRoute: {
+			gwta: `start the {route: ${DOMAIN_TEST_ROUTE}} route at {loc: ${DOMAIN_ROUTE}}`,
 			description:
-				"Calls the method over RPC at the URL, signed by the holder for the action, and proves that the response refuses the call with the refused call's status, the capability named as the action its caller lacks, and the request of that capability as its remedy.",
-			action: async ({ url, method, capability, holder, action }) => {
-				const response = await post(String(url), await rpcCall(String(url), "rpc-denied", String(method)), { holder: String(holder), action: String(action) });
-				return deniedFor(response.status, await response.json(), String(capability));
-			},
-		},
-		rpcRefusedSigned: {
-			gwta: `rpc call to {url: ${DOMAIN_LINK}} with method {method: ${DOMAIN_STEP_METHOD}} signed by {holder: ${DOMAIN_FAKE_HOLDER}} for {action: ${TEST_DOMAIN.action}} returns its refusal`,
-			description:
-				"Calls the method over RPC at the URL, signed by the holder for the action, and proves that the response refuses the call with the status of a refused invocation.",
-			action: async ({ url, method, holder, action }) => {
-				const response = await post(String(url), await rpcCall(String(url), "rpc-refused", String(method)), { holder: String(holder), action: String(action) });
-				const data = (await response.json()) as { error?: unknown };
-				return response.status === REFUSED_INVOCATION
-					? actionOK()
-					: actionNotOK(`Expected the server to refuse the call with status ${REFUSED_INVOCATION}, got ${response.status} ${JSON.stringify(data)}`);
-			},
-		},
-		addTallyRoute: {
-			gwta: `start tally route at {loc: ${DOMAIN_ROUTE}}`,
-			description: "Adds the tally route at the location, which tallies each request it receives into a variable and responds with the tally and the username its query holds.",
-			action: this.addRoute(this.tally),
-		},
-		addUploadRoute: {
-			gwta: `start upload route at {loc: ${DOMAIN_ROUTE}}`,
-			description:
-				"Adds the upload route at the location, which saves the file its request holds in the upload field to a temporary file, and responds with a link to the download route. A request without the file receives the status 400.",
-			action: (args, vstep) => {
-				const { loc } = args as { loc: string };
+				"Adds the route named at the location. The tally route counts each request it receives. The upload route saves the file a request holds, and the download route sends it. The qrcanvas route serves the drawing library of the installed qrcanvas package. The create auth token, auth login and auth logout routes set and clear the server's auth token. The check auth, auth resources, auth resource get and auth resource delete routes respond under the auth scheme the server applies.",
+			action: ({ route, loc }, featureStep) => {
+				const { handler, method, guarded } = this.routes()[route];
 				try {
-					const webserver: IWebServer = getFromRuntime(this.getWorld().runtime, WEBSERVER);
-					webserver.addRoute("post", loc, { description: `e2e test server upload endpoint at ${loc}` }, this.upload);
+					const served = guarded ? this.guarded(handler) : handler;
+					getFromRuntime<IWebServer>(this.getWorld().runtime, WEBSERVER).addRoute(
+						method,
+						loc,
+						{ description: `e2e test server ${route} route ${method.toUpperCase()} ${loc}` },
+						served,
+					);
 					return actionOK();
 				} catch (error) {
-					const err = error instanceof Error ? error : new Error(String(error));
-					this.getWorld().eventLogger.error(`Error adding upload route ${loc}: ${err.message}`);
-					return actionNotOK(`${vstep.in}: ${err.message}`);
+					return actionNotOK(`${featureStep.in}: ${error instanceof Error ? error.message : String(error)}`);
 				}
 			},
-		},
-		addQrcanvasRoute: {
-			gwta: `serve the qrcanvas script at {loc: ${DOMAIN_ROUTE}}`,
-			description: "Adds a route at the location, which serves the drawing library of the installed qrcanvas package, so a page that draws a QR code doesn't reach a CDN.",
-			action: this.addRoute(this.qrcanvasScript),
-		},
-		addDownloadRoute: {
-			gwta: `start download route at {loc: ${DOMAIN_ROUTE}}`,
-			description:
-				"Adds the download route at the location, which sends the file an upload saved as an attachment named for it, and responds to a call before an upload with the status 404.",
-			action: this.addRoute(this.download),
-		},
-		addCreateAuthTokenRoute: {
-			gwta: `start create auth token route at {loc: ${DOMAIN_ROUTE}}`,
-			description: "Adds a route at the location, which responds with an access token, and sets the server's auth token to it.",
-			action: this.addRoute(restRoutes(this).createAuthToken),
 		},
 		changeServerAuthToken: {
 			gwta: `change server auth token to {token: ${DOMAIN_BEARER_TOKEN}}`,
@@ -492,41 +427,6 @@ class TestServer extends AStepper {
 				this.authToken = token;
 				return actionOK();
 			},
-		},
-		// The check and resource steps apply the dynamic auth middleware to their routes. The login and logout steps don't.
-		addCheckAuthTokenRoute: {
-			gwta: `start check auth route at {loc: ${DOMAIN_ROUTE}}`,
-			description: "Adds the check auth route at the location, which responds with a profile, under the dynamic auth middleware.",
-			action: this.addAuthRoute(restRoutes(this).checkAuth),
-		},
-		addLogin: {
-			gwta: `start auth login route at {loc: ${DOMAIN_ROUTE}}`,
-			description:
-				"Adds the login route at the location, which responds to a request with the server's credentials by setting the server's auth token and a cookie for it, and to another with the status 401.",
-			action: this.addRoute(restRoutes(this).logIn, "post"),
-		},
-		addLogoutRoute: {
-			gwta: `start logout auth route at {loc: ${DOMAIN_ROUTE}}`,
-			description: "Adds the logout route at the location, which calls the current auth scheme's logout, and redirects to the URI its query names where it holds one.",
-			action: this.addAuthRoute(restRoutes(this).logOut),
-		},
-		addResources: {
-			gwta: `start auth resources get route at {loc: ${DOMAIN_ROUTE}}`,
-			description:
-				"Adds a route at the location, which responds with the server's resources, under the dynamic auth middleware. A request whose accept header holds another media type receives the status 401.",
-			action: this.addAuthRoute(restRoutes(this).resources),
-		},
-		addResourceGet: {
-			gwta: `start auth resource get route at {loc: ${DOMAIN_ROUTE}}`,
-			description:
-				"Adds a route at the location, which responds with the resource the id in its path names, under the dynamic auth middleware. A request whose id names a resource the server doesn't hold receives the status 404.",
-			action: this.addAuthRoute(restRoutes(this).resourceGet),
-		},
-		addResourceDelete: {
-			gwta: `start auth resource delete route at {loc: ${DOMAIN_ROUTE}}`,
-			description:
-				"Adds a route at the location, which deletes the resource the id in its path names from the server's resources, under the dynamic auth middleware. A request whose id names a resource the server doesn't hold receives the status 404.",
-			action: this.addAuthRoute(restRoutes(this).resourceDelete, "delete"),
 		},
 		setAuthScheme: {
 			gwta: `make auth scheme {scheme: ${DOMAIN_AUTH_SCHEME}}`,

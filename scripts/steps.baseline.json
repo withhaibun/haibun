@@ -1,11 +1,6 @@
 {
 	"$schema": "../node_modules/@haibun/core/haibun-core-baseline.schema.json",
 	".": {
-		"declares steps": 249
-	},
-	"e2e-tests/src/test-server.ts": {
-		"filters, bounds, pages, orders or counts its own list: TestServer.mcpShownStepsInclude": 1,
-		"states a modifier's condition in a slot that isn't the modifier's own group at its pattern's end: TestServer.mcpShownStepsInclude (at)": 1,
-		"states a modifier's condition in a slot that isn't the modifier's own group at its pattern's end: TestServer.readLeavesNoRecord (at)": 1
+		"declares steps": 234
 	}
 }

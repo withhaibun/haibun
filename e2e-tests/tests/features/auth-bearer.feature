@@ -9,12 +9,12 @@ Feature: Auth-bearer Authentication
     compose REST Home with {Resource Server}/static/rest.html
     set Logout Path to "/logout"
 
-    start check auth route at Profile Path
-    start create auth token route at Token Path
-    start logout auth route at Logout Path
-    start auth resources get route at Resources Path
-    start auth resource get route at Resource Path
-    start auth resource delete route at Resource Delete Route
+    start the "check auth" route at Profile Path
+    start the "create auth token" route at Token Path
+    start the "auth logout" route at Logout Path
+    start the "auth resources" route at Resources Path
+    start the "auth resource get" route at Resource Path
+    start the "auth resource delete" route at Resource Delete Route
 
     compose Authorization Server with {Resource Server}{Token Path}
     compose Profile API with {Resource Server}{Profile Path}

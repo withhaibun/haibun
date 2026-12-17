@@ -8,7 +8,7 @@ Scenario: A form and counter
 
     serve files at "/static" from "counter"
     webserver is listening for "counter"
-    start tally route at "/count"
+    start the "tally" route at "/count"
     
     go to the counter webpage
 

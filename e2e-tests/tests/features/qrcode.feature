@@ -4,7 +4,7 @@ Scenario: Generate and clear a QR code
   This will serve the local qrcode static files and exercise the UI.
 
   serve files at "/static" from "qrcode"
-  serve the qrcanvas script at "/qrcanvas.js"
+  start the "qrcanvas" route at "/qrcanvas.js"
   webserver is listening for "qrcode"
   
   go to the qrcode URI webpage
