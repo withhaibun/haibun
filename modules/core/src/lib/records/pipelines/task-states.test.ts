@@ -101,13 +101,15 @@ const taskNode = (id: string, actionStatus: TActionStatus, edges: Record<string,
 	accessLevel: Access.public,
 	...edges,
 });
-/** The EARL assertion of the waypoint's `outcome`, made by the step `step`. */
-const asserted = (step: string, outcome: (typeof EARL_OUTCOME)[keyof typeof EARL_OUTCOME]) => ({
+/** A feature's test case, as a supervised run names it: its config's URL with the feature's path as its fragment. */
+const FEATURE_TEST = "file:///suite/config.json#/features/release.feature";
+/** The EARL assertion of the `outcome` of the test `test`, the waypoint's where none is stated, made by the step `step`. */
+const asserted = (step: string, outcome: (typeof EARL_OUTCOME)[keyof typeof EARL_OUTCOME], test = { id: WAYPOINT, name: "the release is signed" }) => ({
 	accessLevel: Access.private,
 	assertor: { id: "urn:test:actuality", name: "the test's actuality" },
 	subject: { id: "urn:test:config" },
 	step,
-	results: [{ test: { id: WAYPOINT, name: "the release is signed" }, result: { outcome } }],
+	results: [{ test, result: { outcome } }],
 });
 /** An invalidation of the task `id` at `accessLevel`, started by a write at `atTime`: at depth 1 a write of a record the task depends on
  *  flags it stale, and at depth 0 the task's own write states it written again. */
@@ -129,7 +131,7 @@ const invalidationOf = (
 });
 
 describe("readTaskStates", () => {
-	it("reads each state from what the store holds: prerequisites, a replacement, a waypoint's latest assertion and an invalidation", async () => {
+	it("reads each state from what the store holds: prerequisites, a replacement, a test's latest assertion and an invalidation", async () => {
 		const { store, ports } = storeWithPorts();
 		await store.merge(taskNode("done", ACTION_STATUS.completed));
 		await store.merge(taskNode("waiting", ACTION_STATUS.potential, { [LinkRelations.REQUIRES.rel]: referenceTo(TASK, "open") }));
@@ -148,6 +150,21 @@ describe("readTaskStates", () => {
 				{ ...task("old"), states: [TASK_STATE.open, TASK_STATE.unblocked, TASK_STATE.superseded], prerequisites: [], waitsFor: [], unresolved: [] },
 				{ ...task("new"), states: [TASK_STATE.open, TASK_STATE.unblocked, TASK_STATE.ready, TASK_STATE.stale], prerequisites: [], waitsFor: [], unresolved: [] },
 				{ ...task("signed"), states: [TASK_STATE.verified], prerequisites: [], waitsFor: [], unresolved: [] },
+			],
+		});
+	});
+
+	it("reads a task as verified by any test it conforms to, as a feature's, and as unverified where one of its tests isn't proved", async () => {
+		const { store, ports } = storeWithPorts();
+		const feature = referenceTo(EARL_LABEL.testCase, FEATURE_TEST);
+		await store.merge(taskNode("ran", ACTION_STATUS.completed, { [LinkRelations.CONFORMS_TO.rel]: feature }));
+		await store.merge(taskNode("both", ACTION_STATUS.completed, { [LinkRelations.CONFORMS_TO.rel]: [feature, referenceTo(EARL_LABEL.testCase, WAYPOINT)] }));
+		await runAsInstance(() => writeEarlAssertions(store, asserted("step 1", EARL_OUTCOME.passed, { id: FEATURE_TEST, name: "Release" }), "2026-12-06T00:00:00.000Z"));
+		await runAsInstance(() => writeEarlAssertions(store, asserted("step 2", EARL_OUTCOME.failed), "2026-12-06T00:01:00.000Z"));
+		expect(await readTaskStates(ports, ["ran", "both"].map(task))).toEqual({
+			tasks: [
+				{ ...task("ran"), states: [TASK_STATE.verified], prerequisites: [], waitsFor: [], unresolved: [] },
+				{ ...task("both"), states: [], prerequisites: [], waitsFor: [], unresolved: [] },
 			],
 		});
 	});
@@ -373,7 +390,7 @@ describe("readTaskStates as a public reader", () => {
 		expect(read).toStrictEqual({ tasks: [{ ...task("t1"), states: [TASK_STATE.open, TASK_STATE.unblocked, TASK_STATE.ready], prerequisites: [], waitsFor: [], unresolved: [] }] });
 	});
 
-	it("reads a task as stale where the latest assertion of its waypoint is flagged, and current once a later assertion states the verdict again", async () => {
+	it("reads a task as stale where the latest assertion of its test is flagged, and current once a later assertion states the verdict again", async () => {
 		const { store, ports } = storeWithPorts();
 		await store.merge(taskNode("signed", ACTION_STATUS.completed, { [LinkRelations.CONFORMS_TO.rel]: referenceTo(EARL_LABEL.testCase, WAYPOINT) }));
 		const [flagged] = await runAsInstance(() => writeEarlAssertions(store, asserted("step 1", EARL_OUTCOME.passed), "2026-12-06T00:00:00.000Z"));
@@ -411,7 +428,7 @@ describe("readTaskStates as a public reader", () => {
 });
 
 describe("readConformedBy", () => {
-	it("reads the records of any type that conform to a waypoint, each with its states", async () => {
+	it("reads the records of any type that conform to a test, each with its states", async () => {
 		const { store, ports } = storeWithPorts();
 		const conforms = { [LinkRelations.CONFORMS_TO.rel]: referenceTo(EARL_LABEL.testCase, WAYPOINT) };
 		await store.merge(taskNode("signed", ACTION_STATUS.potential, conforms));

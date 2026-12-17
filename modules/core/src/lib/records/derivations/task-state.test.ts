@@ -165,20 +165,20 @@ describe("taskStates", () => {
 		expect(TaskRecordSchema.safeParse({ ...task("a", ACTION_STATUS.potential), invalidation: invalidationOf("a", 1) }).success).toBe(true);
 	});
 
-	it("refuses a read that states a task twice or a waypoint's verdict twice", () => {
+	it("refuses a read that states a task twice or a test's verdict twice", () => {
 		const verdict = { persistedAs: EARL_LABEL.testCase, id: waypoint, verdict: VERDICT.proved, stale: false };
 		expect(TaskReadSchema.safeParse(read([task("a", ACTION_STATUS.potential), task("a", ACTION_STATUS.completed)])).success).toBe(false);
 		expect(TaskReadSchema.safeParse(read([task("a", ACTION_STATUS.potential)], [], [verdict, { ...verdict, verdict: VERDICT.refuted }])).success).toBe(false);
 		expect(TaskReadSchema.safeParse(read([task("a", ACTION_STATUS.potential)], [], [verdict])).success).toBe(true);
 	});
 
-	it("reads a task whose conformsTo waypoint holds a proved verdict as verified", () => {
+	it("reads a task whose conformsTo test holds a proved verdict as verified", () => {
 		const verdicts = [{ persistedAs: EARL_LABEL.testCase, id: waypoint, verdict: VERDICT.proved, stale: false }];
 		const result = taskStates(read([task("a", ACTION_STATUS.completed)], [edge("a", LinkRelations.CONFORMS_TO.rel, waypoint, EARL_LABEL.testCase)], verdicts));
 		expect(statesOf(result)).toEqual({ a: [TASK_STATE.verified] });
 	});
 
-	it("reads a task as stale where the latest assertion of a waypoint it conforms to is flagged, since a record that assertion used was written", () => {
+	it("reads a task as stale where the latest assertion of a test it conforms to is flagged, since a record that assertion used was written", () => {
 		const verdicts = [{ persistedAs: EARL_LABEL.testCase, id: waypoint, verdict: VERDICT.proved, stale: true }];
 		const result = taskStates(read([task("a", ACTION_STATUS.completed)], [edge("a", LinkRelations.CONFORMS_TO.rel, waypoint, EARL_LABEL.testCase)], verdicts));
 		expect(statesOf(result)).toEqual({ a: [TASK_STATE.stale, TASK_STATE.verified] });

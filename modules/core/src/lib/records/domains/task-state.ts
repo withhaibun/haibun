@@ -1,7 +1,7 @@
 /**
  * The states of a task (a schema.org Action), which `task-state.ts` derives from the predicates a bounded read of records states: the
  * task's `actionStatus`, its prerequisites through `time:intervalAfter` and its subproperties (`dcterms:requires`, `dependsOn`), the records
- * that replace it (`dcterms:replaces`), its latest `prov:Invalidation`, and the latest verdict of each waypoint it conforms to
+ * that replace it (`dcterms:replaces`), its latest `prov:Invalidation`, and the latest verdict of each test it conforms to, an EARL TestCase such as a waypoint's, a feature's or a watched statement's
  * (`dcterms:conformsTo`), read from its latest EARL assertion, with whether an invalidation flags that assertion. The caller reads the
  * records, the edges, the invalidations, the assertions and the verdicts at the reader's level.
  */
@@ -19,7 +19,7 @@ import { ACTION_STATUS } from "../../domains/action-status.js";
  *  `blocked`: an open task with a prerequisite that isn't completed, or one the store doesn't hold as a record, a reference or an absent
  *  one. `unblocked`: an open task whose every prerequisite is completed. `ready`: an unblocked task whose work hasn't started (potential),
  *  whose every part is completed, that no record replaces, and that no open activity claims through `prov:hadPlan`. `superseded`: another record replaces it. `stale`: an invalidation states it stale, or the latest
- *  assertion of a waypoint it conforms to, since a record that assertion used was written. `verified`: each waypoint it conforms to holds a
+ *  assertion of a test it conforms to, since a record that assertion used was written. `verified`: each test it conforms to holds a
  *  proved verdict. */
 export const TASK_STATE = { open: "open", blocked: "blocked", unblocked: "unblocked", ready: "ready", superseded: "superseded", stale: "stale", verified: "verified" } as const;
 export const TaskStateSchema = z.enum(TASK_STATE);
@@ -48,20 +48,20 @@ export type TTaskEdge = z.infer<typeof TaskEdgeSchema>;
 export const UnresolvedPrerequisiteSchema = z.object({ task: IndividualAddressSchema, prerequisite: IndividualAddressSchema });
 export type TUnresolvedPrerequisite = z.infer<typeof UnresolvedPrerequisiteSchema>;
 
-/** The latest verdict of a waypoint, an EARL TestCase, that the read returned, from its latest assertion at the reader's level, and
+/** The latest verdict of a test, an EARL TestCase, that the read returned, from its latest assertion at the reader's level, and
  *  whether an invalidation flags that assertion. */
-export const WaypointVerdictSchema = IndividualAddressSchema.extend({ verdict: z.enum(VERDICT), stale: z.boolean() });
-export type TWaypointVerdict = z.infer<typeof WaypointVerdictSchema>;
+export const TestVerdictSchema = IndividualAddressSchema.extend({ verdict: z.enum(VERDICT), stale: z.boolean() });
+export type TTestVerdict = z.infer<typeof TestVerdictSchema>;
 
 /** Whether each address of `addresses` is stated once. */
 const statedOnce = (addresses: readonly TIndividualAddress[]): boolean =>
 	new Set(addresses.map(({ persistedAs, id }) => curieOf({ label: persistedAs, id }))).size === addresses.length;
 
-/** The bounded read a task's states are derived from. The schema refuses a read that states a task twice, or a waypoint's verdict twice,
- *  since a waypoint's latest verdict is one verdict. */
+/** The bounded read a task's states are derived from. The schema refuses a read that states a task twice, or a test's verdict twice,
+ *  since a test's latest verdict is one verdict. */
 export const TaskReadSchema = z
-	.object({ tasks: z.array(TaskRecordSchema), edges: z.array(TaskEdgeSchema), verdicts: z.array(WaypointVerdictSchema), unresolved: z.array(UnresolvedPrerequisiteSchema) })
-	.refine(({ tasks, verdicts }) => statedOnce(tasks) && statedOnce(verdicts), { message: "a task read states each task once and each waypoint's latest verdict once" });
+	.object({ tasks: z.array(TaskRecordSchema), edges: z.array(TaskEdgeSchema), verdicts: z.array(TestVerdictSchema), unresolved: z.array(UnresolvedPrerequisiteSchema) })
+	.refine(({ tasks, verdicts }) => statedOnce(tasks) && statedOnce(verdicts), { message: "a task read states each task once and each test's latest verdict once" });
 export type TTaskRead = z.infer<typeof TaskReadSchema>;
 
 /** A task, the states it holds in the order `TASK_STATE` states them, and each prerequisite it states that the store doesn't hold as a

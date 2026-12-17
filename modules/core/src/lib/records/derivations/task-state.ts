@@ -2,7 +2,7 @@
  * The states of each task of a bounded read (`records/domains/task-state.ts`), derived from the predicates the read states. A task's
  * prerequisites are the objects of its edges whose rel is `time:intervalAfter` or a subproperty of it, such as `dcterms:requires` and
  * `dependsOn`, and those of each task it is part of through `schema:isPartOf`; a record replaces a task through `dcterms:replaces` or a subproperty; an
- * activity claims a task by naming it as its plan through `prov:hadPlan` or a subproperty; and a task conforms to a waypoint through `dcterms:conformsTo` or a
+ * activity claims a task by naming it as its plan through `prov:hadPlan` or a subproperty; and a task conforms to a test through `dcterms:conformsTo` or a
  * subproperty. Each rel is read through `isSubPropertyOf`, so a relation a vocabulary declares under one of
  * them is read without a change here.
  */
@@ -44,7 +44,7 @@ const append = (lists: Map<string, string[]>, key: string, value: string): void 
 export function taskStates({ tasks, edges, verdicts, unresolved }: TTaskRead): TTaskStatesResult {
 	const taskOf = new Map(tasks.map((task) => [keyOf(task), task]));
 	const prerequisites = new Map<string, string[]>();
-	const waypoints = new Map<string, string[]>();
+	const tests = new Map<string, string[]>();
 	const replaced = new Set<string>();
 	const claimed = new Set<string>();
 	const parentOf = new Map<string, string>();
@@ -57,7 +57,7 @@ export function taskStates({ tasks, edges, verdicts, unresolved }: TTaskRead): T
 			append(parts, to, from);
 		} else if (isSubPropertyOf(rel, REPLACES) && from !== to) replaced.add(to);
 		else if (isSubPropertyOf(rel, HAD_PLAN)) claimed.add(to);
-		else if (isSubPropertyOf(rel, CONFORMS_TO)) append(waypoints, from, to);
+		else if (isSubPropertyOf(rel, CONFORMS_TO)) append(tests, from, to);
 	}
 	const prerequisitesOf = (key: string): readonly string[] => prerequisites.get(key) ?? [];
 	const order = [...taskOf.keys()];
@@ -79,7 +79,7 @@ export function taskStates({ tasks, edges, verdicts, unresolved }: TTaskRead): T
 	const addressHeld = (prerequisite: string): TIndividualAddress => addressOf(valueAt(taskOf, prerequisite, "a prerequisite the read holds"));
 	const unresolvedOf = Map.groupBy(unresolved, ({ task }) => keyOf(task));
 	const proved = new Set(verdicts.filter(({ verdict }) => verdict === VERDICT.proved).map(keyOf));
-	const staleWaypoints = new Set(verdicts.filter(({ stale }) => stale).map(keyOf));
+	const staleTests = new Set(verdicts.filter(({ stale }) => stale).map(keyOf));
 	return {
 		tasks: tasks.map((task) => {
 			const key = keyOf(task);
@@ -89,7 +89,7 @@ export function taskStates({ tasks, edges, verdicts, unresolved }: TTaskRead): T
 			const waitsFor = prerequisites.filter((prerequisite) => !isCompleted(prerequisite));
 			const unheld = within.flatMap((held) => unresolvedOf.get(held) ?? []);
 			const unblocked = isOpen(task) && unheld.length === 0 && required.every((prerequisite) => isCompleted(prerequisite));
-			const conformsTo = waypoints.get(key) ?? [];
+			const conformsTo = tests.get(key) ?? [];
 			const held: Record<TTaskState, boolean> = {
 				[TASK_STATE.open]: isOpen(task),
 				[TASK_STATE.blocked]: isOpen(task) && (unheld.length > 0 || waitsFor.length > 0),
@@ -97,8 +97,8 @@ export function taskStates({ tasks, edges, verdicts, unresolved }: TTaskRead): T
 				[TASK_STATE.ready]:
 					unblocked && !replaced.has(key) && !claimed.has(key) && task.actionStatus === ACTION_STATUS.potential && (parts.get(key) ?? []).every((part) => isCompleted(part)),
 				[TASK_STATE.superseded]: replaced.has(key),
-				[TASK_STATE.stale]: task.invalidation !== undefined || conformsTo.some((waypoint) => staleWaypoints.has(waypoint)),
-				[TASK_STATE.verified]: conformsTo.length > 0 && conformsTo.every((waypoint) => proved.has(waypoint)),
+				[TASK_STATE.stale]: task.invalidation !== undefined || conformsTo.some((test) => staleTests.has(test)),
+				[TASK_STATE.verified]: conformsTo.length > 0 && conformsTo.every((test) => proved.has(test)),
 			};
 			return {
 				...addressOf(task),

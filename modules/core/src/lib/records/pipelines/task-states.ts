@@ -1,7 +1,7 @@
 /**
- * The read of the states of the records a view shows (`records/domains/task-state.ts`), and of the records that conform to waypoints. It
+ * The read of the states of the records a view shows (`records/domains/task-state.ts`), and of the records that conform to tests. It
  * reads, at the caller's level, the records and their declared edges, the prerequisites outside the set, the records that replace them,
- * the open activities that name them as their plan, the latest EARL assertion of each waypoint they conform to, and the invalidation of each. Each is one bounded read over the whole set,
+ * the open activities that name them as their plan, the latest EARL assertion of each test they conform to, and the invalidation of each. Each is one bounded read over the whole set,
  * so a view's read takes the same count of store reads for one record and for many. The types, the relations and the fields are read
  * from the declarations through `isSubPropertyOf`, so the read doesn't name one.
  */
@@ -25,7 +25,7 @@ import {
 	type TTaskRecord,
 	type TTaskStates,
 	type TTaskStatesRead,
-	type TWaypointVerdict,
+	type TTestVerdict,
 } from "../domains/task-state.js";
 import { readOneOver } from "./record-reads.js";
 import { taskStates } from "../derivations/task-state.js";
@@ -139,14 +139,14 @@ async function reaching(
 }
 
 /** The verdict each EARL outcome states, by the outcome; an outcome such as `untested` states none. */
-const VERDICT_OF_EACH_OUTCOME: ReadonlyMap<string, TWaypointVerdict["verdict"]> = new Map(Object.entries(VERDICT_OF_OUTCOME));
+const VERDICT_OF_EACH_OUTCOME: ReadonlyMap<string, TTestVerdict["verdict"]> = new Map(Object.entries(VERDICT_OF_OUTCOME));
 
-/** Reads the latest verdict of each waypoint of `waypoints`, an EARL TestCase, from the latest EARL assertion whose test names it and
+/** Reads the latest verdict of each test of `tests`, an EARL TestCase, from the latest EARL assertion whose test names it and
  *  its result, with whether an invalidation flags that assertion at the reader's level: one read of the assertions, one of their results
  *  and one of their invalidations. An outcome EARL states without a verdict, such as `untested`,
  *  doesn't state one. A store that doesn't declare EARL assertions holds no verdict. */
-async function latestVerdicts(ports: TTaskStatesPorts, waypoints: readonly TIndividualAddress[]): Promise<TWaypointVerdict[] | TTaskReadRefusal> {
-	const ids = waypoints.filter(({ persistedAs }) => persistedAs === EARL_LABEL.testCase).map(({ id }) => id);
+async function latestVerdicts(ports: TTaskStatesPorts, tests: readonly TIndividualAddress[]): Promise<TTestVerdict[] | TTaskReadRefusal> {
+	const ids = tests.filter(({ persistedAs }) => persistedAs === EARL_LABEL.testCase).map(({ id }) => id);
 	if (ids.length === 0 || !declaresType(ports.domains, EARL_LABEL.assertion)) return [];
 	const assertions = await readBounded(ports, { label: EARL_LABEL.assertion, filters: [holdsOneOf(EARL_ASSERTION_EDGE.test, ids)] });
 	if ("refused" in assertions) return assertions;
@@ -296,17 +296,17 @@ export async function readTaskStates(ports: TTaskStatesPorts, records: readonly 
 	};
 }
 
-/** The records that conform to each waypoint of `waypoints`, by the waypoint's id, each with its states, or the refusal of the read. One
+/** The records that conform to each test of `tests`, by the test's id, each with its states, or the refusal of the read. One
  *  read of each declared edge whose rel is `conformsTo` or below it, then one read of the states of every record it returned. */
-export async function readConformedBy(ports: TTaskStatesPorts, waypoints: readonly TIndividualAddress[]): Promise<Map<string, TTaskStates[]> | TTaskReadRefusal> {
-	const edges = await reaching(ports, declaredEdges(ports.domains), LinkRelations.CONFORMS_TO.rel, waypoints);
+export async function readConformedBy(ports: TTaskStatesPorts, tests: readonly TIndividualAddress[]): Promise<Map<string, TTaskStates[]> | TTaskReadRefusal> {
+	const edges = await reaching(ports, declaredEdges(ports.domains), LinkRelations.CONFORMS_TO.rel, tests);
 	if ("refused" in edges) return edges;
 	const conforming = [...new Map(edges.map(({ subject }) => [keyOf(subject), subject])).values()];
 	const read = await readTaskStates(ports, conforming);
 	if ("refused" in read) return read;
 	const statesOf = new Map(read.tasks.map((task) => [keyOf(task), task]));
 	return new Map(
-		waypoints.map(({ id, persistedAs }) => [
+		tests.map(({ id, persistedAs }) => [
 			id,
 			edges
 				.filter(({ object }) => object.id === id && object.persistedAs === persistedAs)
