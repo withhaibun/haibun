@@ -64,7 +64,7 @@ import { MAX_PAGE_ROWS } from "../lib/domains/hypermedia.js";
 import { packageOf } from "./root.js";
 import { FEATURE_HEADING, FEATURE_HEADING_LINE, WAYFARE_HEADING_LINE } from "../lib/domains/feature-headings.js";
 import { itemAt } from "../lib/domains/item-at.js";
-import { refuseWaypointCycles } from "../lib/actuality/pipelines/waypoint-cycles.js";
+import { declaredPathOf, refuseWaypointCycles } from "../lib/actuality/pipelines/waypoint-cycles.js";
 import { chainLint, featureEntries, featureReach, heldFeatureWaypoints, waypointRelations, writeUnheldFeatureWaypoints } from "../lib/actuality/pipelines/feature-chain.js";
 import { featureWaypointsDomainDefinition } from "../lib/actuality/domains/feature-waypoints.js";
 import {
@@ -421,7 +421,8 @@ export class WayfareStepper extends AStepper implements IHasCycles {
 		for (const rule of this.appliedRules(featureStep)) {
 			const query = waypointQuery(world, this.steppers, rule);
 			if ("refused" in query) continue;
-			await registerWaypointQuery(world.shared.getStore(), rule.outcome, query.statement, new Date(recordTime(world)), engine);
+			const registered = { outcome: rule.outcome, statement: query.statement, sourcePath: declaredPathOf(world, rule.source) };
+			await registerWaypointQuery(world.shared.getStore(), registered, new Date(recordTime(world)), engine);
 		}
 	}
 

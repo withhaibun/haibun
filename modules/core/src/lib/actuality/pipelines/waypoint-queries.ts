@@ -73,12 +73,17 @@ export const holdsStalenessEngine = <T>(stepper: T): stepper is T & TStandingQue
  *  for that statement already, whose evaluation would be the same, then has the staleness `engine` evaluate the query on the path of the call
  *  that registered it, so the line that applies a waypoint reads a verdict rather than an unevaluated query. A world that loads no engine
  *  registers the query as a store that holds none, for the tick of an engine that comes later. */
-export async function registerWaypointQuery(store: IQuadStore, outcome: string, statement: TStatedStatement, now: Date, engine?: TStandingQueryEngine): Promise<void> {
+export async function registerWaypointQuery(
+	store: IQuadStore,
+	{ outcome, statement, sourcePath }: { outcome: string; statement: TStatedStatement; sourcePath: string | undefined },
+	now: Date,
+	engine?: TStandingQueryEngine,
+): Promise<void> {
 	const level = writtenAt(undefined, STANDING_QUERY_LEVELS, writeBound());
 	const id = waypointQueryIdOf(outcome, level);
 	const held = await recordOf(store, STANDING_QUERY_LABEL, id, AccessQuery.all);
 	if (held === undefined || !evaluatesStatement(statement, StandingQuerySchema.parse(held)))
-		await runEngineWrite(() => writeAll(store, [{ verb: WRITE_VERB.merge, node: registeredWaypointQuery(outcome, statement, level, now) }]));
+		await runEngineWrite(() => writeAll(store, [{ verb: WRITE_VERB.merge, node: registeredWaypointQuery(outcome, statement, level, now, sourcePath) }]));
 	await engine?.evaluateRegisteredQuery(id);
 }
 

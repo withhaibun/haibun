@@ -7,7 +7,7 @@
 import type { TWorld } from "../actuality/domains/world.js";
 import { readAction, type TAction } from "../domains/actions.js";
 import { callerAt, readerAt, readLevel, runInCall, runReadingAsTheInstance } from "../domains/capability-context.js";
-import { suiteRunsStoreOf } from "./domains/suite.js";
+import { holdsSuiteStore, suiteRunsStoreOf } from "./domains/suite.js";
 import type { TTaskStatesPorts } from "./pipelines/task-states.js";
 import type { TStalenessPorts } from "./pipelines/staleness.js";
 import { stalenessStoreOf } from "./domains/write-queues.js";
@@ -16,8 +16,12 @@ import type { TRecordStatesPorts } from "../actuality/ports.js";
 /** The ports of the read of the staleness of records over `store`, whose types `domains` declare. */
 export const staleRecordsPorts: TRecordStatesPorts = (store, domains) => ({ store, domains, asInstance: runReadingAsTheInstance });
 
-/** The ports of the read of task states over the store of `world`. */
-export const taskStatesPorts = (world: TWorld): TTaskStatesPorts => staleRecordsPorts(world.shared.getStore(), world.domains);
+/** The ports of the read of task states over the store of `world`, with those over the suite's store where `world` opened one beside
+ *  its own, so a task's verdict reads the tests a suite's runs asserted. */
+export const taskStatesPorts = (world: TWorld): TTaskStatesPorts => ({
+	...staleRecordsPorts(world.shared.getStore(), world.domains),
+	...(holdsSuiteStore(world) ? { suite: staleRecordsPorts(suiteRunsStoreOf(world), world.domains) } : {}),
+});
 
 /** Returns the engine's ports over the store that states itself as the staleness store of `world`, whose standing queries `evaluate`
  *  evaluates and whose step cells `redispatch` dispatches again. A read of dependents runs as the instance, and a reader at a level runs

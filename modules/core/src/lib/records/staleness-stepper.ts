@@ -45,6 +45,7 @@ import type { TQueueAt } from "./pipelines/queue.js";
 import { earlDomainDefinitions } from "../domains/earl.js";
 import { providesWaypoints } from "../domains/goal-resolution.js";
 import { declaredStatementsOf } from "../actuality/pipelines/waypoint-queries.js";
+import { declaredPathOf } from "../actuality/pipelines/waypoint-cycles.js";
 import { VERDICT, verdictOf, type TActionResult } from "../domains/protocol.js";
 import { holdWriteQueue } from "./domains/write-queues.js";
 import { runEngineWrite } from "./domains/engine-writes.js";
@@ -158,7 +159,9 @@ export class StalenessStepper extends AStepper implements IHasOptions, IHasCycle
 		const statement = statementOf(watched, world.domains);
 		const stated = { statement, line: lineOfAst(world, this.steppers, statement) };
 		const ports = this.ports();
-		const [id] = await runEngineWrite(() => writeAll(ports.store, [{ verb: WRITE_VERB.merge, node: watchedQuery(name, stated, subscriber, ports.now()) }]));
+		const [id] = await runEngineWrite(() =>
+			writeAll(ports.store, [{ verb: WRITE_VERB.merge, node: watchedQuery(name, stated, subscriber, ports.now(), declaredPathOf(world, watched.source)) }]),
+		);
 		if (id === undefined) throw new Error(`the store didn't return the id of the standing query "${name}" it wrote`);
 		await evaluateAtRegistration(ports, id);
 		return actionOKWithProducts({ persistedAs: STANDING_QUERY_LABEL, id });

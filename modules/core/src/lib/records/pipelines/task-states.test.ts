@@ -30,6 +30,7 @@ import { ACTION_STATUS, type TActionStatus } from "../../domains/action-status.j
 const TASK = "Task";
 const NOTE = "Remark";
 const ACTIVITY = "Activity";
+const DOCUMENT = "Document";
 const AT = "2026-12-06T00:00:00.000Z";
 const Identified = PersistedVertexSchema.extend({ id: z.string() });
 const DOMAINS = [
@@ -46,9 +47,15 @@ const DOMAINS = [
 				[LinkRelations.REQUIRES.rel]: { rel: LinkRelations.REQUIRES.rel, range: TASK, reference: true },
 				[LinkRelations.PART_OF.rel]: { rel: LinkRelations.PART_OF.rel, range: TASK, reference: true },
 				[LinkRelations.REPLACES.rel]: { rel: LinkRelations.REPLACES.rel, range: TASK, reference: true },
-				[LinkRelations.CONFORMS_TO.rel]: { rel: LinkRelations.CONFORMS_TO.rel, range: EARL_LABEL.testCase, reference: true },
+				[LinkRelations.CONFORMS_TO.rel]: { rel: LinkRelations.CONFORMS_TO.rel, range: [EARL_LABEL.testCase, DOCUMENT], reference: true },
 			},
 		},
+	}),
+	declareDomain({
+		selectors: ["document"],
+		schema: Identified,
+		description: "A document, whose id is its path from the top of its repository.",
+		topology: { persistedAs: DOCUMENT, id: "id", accessLevel: [Access.private, Access.public], properties: { id: LinkRelations.IDENTIFIER.rel } },
 	}),
 	declareDomain({
 		selectors: ["remark"],
@@ -93,6 +100,11 @@ function storeWithPorts() {
 	const ports: TTaskStatesPorts = directStaleRecordsPorts(counted, mapDefinitionsToDomains(DOMAINS, resolveOrigin));
 	return { store, ports, reads };
 }
+/** The path of the file that declares the feature and the waypoint, from the top of its repository. */
+const RELEASE_PATH = "suite/features/release.feature";
+const releaseDocument = referenceTo(DOCUMENT, RELEASE_PATH);
+const FEATURE_AT_PATH = { id: "file:///suite/config.json#/features/release.feature", name: "Release", sourcePath: RELEASE_PATH };
+const WAYPOINT_AT_PATH = { id: waypointTestCase("the release is signed").id, name: "the release is signed", sourcePath: RELEASE_PATH };
 /** The node of the task `id` at `actionStatus`, with `edges`. */
 const taskNode = (id: string, actionStatus: TActionStatus, edges: Record<string, unknown> = {}) => ({
 	[NODE_KEY.type]: TASK,
@@ -165,6 +177,46 @@ describe("readTaskStates", () => {
 			tasks: [
 				{ ...task("ran"), states: [TASK_STATE.verified], prerequisites: [], waitsFor: [], unresolved: [] },
 				{ ...task("both"), states: [], prerequisites: [], waitsFor: [], unresolved: [] },
+			],
+		});
+	});
+
+	it("reads a task that conforms to a document as verified where each test whose source is the document's path is proved, and without a verdict where no test states the path", async () => {
+		const { store, ports } = storeWithPorts();
+		await store.merge(taskNode("released", ACTION_STATUS.completed, { [LinkRelations.CONFORMS_TO.rel]: releaseDocument }));
+		await store.merge(taskNode("elsewhere", ACTION_STATUS.completed, { [LinkRelations.CONFORMS_TO.rel]: referenceTo(DOCUMENT, "suite/features/other.feature") }));
+		const states = async () => (await readTaskStates(ports, ["released", "elsewhere"].map(task))) as { tasks: { states: string[] }[] };
+		await runAsInstance(() => writeEarlAssertions(store, asserted("step 1", EARL_OUTCOME.passed, FEATURE_AT_PATH), "2026-12-06T00:00:00.000Z"));
+		expect(
+			(await states()).tasks.map((each) => each.states),
+			"the one test that states the path is proved",
+		).toEqual([[TASK_STATE.verified], []]);
+		await runAsInstance(() => writeEarlAssertions(store, asserted("step 2", EARL_OUTCOME.failed, WAYPOINT_AT_PATH), "2026-12-06T00:01:00.000Z"));
+		expect(
+			(await states()).tasks.map((each) => each.states),
+			"a second test of the path isn't proved",
+		).toEqual([[], []]);
+		await runAsInstance(() => writeEarlAssertions(store, asserted("step 3", EARL_OUTCOME.passed, WAYPOINT_AT_PATH), "2026-12-06T00:02:00.000Z"));
+		expect((await states()).tasks.map((each) => each.states)).toEqual([[TASK_STATE.verified], []]);
+	});
+
+	it("reads a test's latest verdict from the suite's store where the ports hold one beside the instance's own", async () => {
+		const { store, ports } = storeWithPorts();
+		const suite = storeWithPorts();
+		await store.merge(taskNode("released", ACTION_STATUS.completed, { [LinkRelations.CONFORMS_TO.rel]: releaseDocument }));
+		await store.merge(taskNode("ran", ACTION_STATUS.completed, { [LinkRelations.CONFORMS_TO.rel]: referenceTo(EARL_LABEL.testCase, FEATURE_AT_PATH.id) }));
+		await runAsInstance(() => writeEarlAssertions(suite.store, asserted("step 1", EARL_OUTCOME.passed, FEATURE_AT_PATH), "2026-12-06T00:00:00.000Z"));
+		const unverified = { prerequisites: [], waitsFor: [], unresolved: [], states: [] };
+		expect(await readTaskStates(ports, ["released", "ran"].map(task)), "the instance's own store holds no assertion").toEqual({
+			tasks: [
+				{ ...task("released"), ...unverified },
+				{ ...task("ran"), ...unverified },
+			],
+		});
+		expect(await readTaskStates({ ...ports, suite: suite.ports }, ["released", "ran"].map(task))).toEqual({
+			tasks: [
+				{ ...task("released"), ...unverified, states: [TASK_STATE.verified] },
+				{ ...task("ran"), ...unverified, states: [TASK_STATE.verified] },
 			],
 		});
 	});
@@ -449,5 +501,15 @@ describe("readConformedBy", () => {
 				[FEATURE_TEST, [task("both")]],
 			]),
 		});
+	});
+
+	it("names, under a test that states its source's path, the records that conform to the document at that path", async () => {
+		const { store, ports } = storeWithPorts();
+		await store.merge(taskNode("released", ACTION_STATUS.completed, { [LinkRelations.CONFORMS_TO.rel]: releaseDocument }));
+		await store.merge(taskNode("elsewhere", ACTION_STATUS.completed, { [LinkRelations.CONFORMS_TO.rel]: referenceTo(DOCUMENT, "suite/features/other.feature") }));
+		await runAsInstance(() => writeEarlAssertions(store, asserted("step 1", EARL_OUTCOME.passed, FEATURE_AT_PATH), "2026-12-06T00:00:00.000Z"));
+		const read = await readConformedBy(ports, [{ persistedAs: EARL_LABEL.testCase, id: FEATURE_AT_PATH.id }]);
+		expect("refused" in read ? read : [...read.conformedBy]).toEqual([[FEATURE_AT_PATH.id, [task("released")]]]);
+		expect("refused" in read ? read : read.tasks).toEqual([{ ...task("released"), states: [TASK_STATE.verified], prerequisites: [], waitsFor: [], unresolved: [] }]);
 	});
 });

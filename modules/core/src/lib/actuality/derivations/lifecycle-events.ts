@@ -31,7 +31,7 @@ export const actualityEvent = (at: TAtStage, timestamp: number, heading?: string
 	LifecycleEvent.parse({ id: ACTUALITY_EVENT_ID, timestamp, kind: "lifecycle", type: "actuality", ...(heading === undefined ? {} : { in: heading }), ...statusAt(at) });
 
 /** A feature's event at a stage, which states why the feature ran where `feature` states its cause. */
-export const featureEvent = (featureNum: number, feature: { path: string; name: string; cause?: TCause }, at: TAtStage, timestamp: number): TLifecycleEvent =>
+export const featureEvent = (featureNum: number, feature: { path: string; name: string; sourcePath?: string; cause?: TCause }, at: TAtStage, timestamp: number): TLifecycleEvent =>
 	LifecycleEvent.parse({
 		id: featureEventId(featureNum),
 		timestamp,
@@ -39,6 +39,7 @@ export const featureEvent = (featureNum: number, feature: { path: string; name: 
 		type: "feature",
 		featurePath: feature.path,
 		featureName: feature.name,
+		...(feature.sourcePath === undefined ? {} : { featureSourcePath: feature.sourcePath }),
 		cause: feature.cause,
 		...statusAt(at),
 	});

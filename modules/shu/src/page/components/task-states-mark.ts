@@ -10,6 +10,11 @@ import { taskStateMark } from "../derivations/status-mark.js";
 import { taskStatesShown, unresolvedRefusal } from "../derivations/task-states.js";
 import "./shu-refusal.js";
 import { recordRef } from "./shu-ref.js";
+import { curieOf } from "@haibun/core/lib/records/domains/unit.js";
+import { valueAt } from "@haibun/core/lib/domains/item-at.js";
+import { SHU_CONCERNS } from "../../domains/concern-targets.js";
+import { labelledAs } from "./accessible-attributes.js";
+import { layoutLinksTpl } from "./layout-links.js";
 
 /** The states `states` as a mark and its words, or nothing where the record holds none. */
 export function taskStatesTpl(states: TTaskStates["states"]): TemplateResult | typeof nothing {
@@ -35,4 +40,23 @@ export function taskStatesOfReadTpl(read: TTaskStatesOfRead): TemplateResult | t
 	if (refusal !== undefined) return html`<shu-refusal .refusal=${refusal}></shu-refusal>`;
 	const [task] = "tasks" in read ? read.tasks : [];
 	return task === undefined || task.states.length === 0 ? nothing : taskStatesDetailTpl(task);
+}
+
+/** What a unification states of the records that conform to its tests: each record once with its task states, and each test's records
+ *  by address. */
+export type TConformanceStated = { readonly tasks: readonly TTaskStates[]; readonly conformedBy: Readonly<Record<string, readonly TIndividualAddress[]>> };
+
+const recordKey = ({ persistedAs, id }: TIndividualAddress): string => curieOf({ label: persistedAs, id });
+
+/** The records that conform to the test case `test`, of the term named `name`, each with its task states as `stated`, a unification,
+ *  states them once, then a link to each layout of the graph that draws their types, or nothing where no record conforms to it. One
+ *  template lists them for a term of any kind: a waypoint, a watched statement or a feature of a suite's run. */
+export function conformedByTpl(stated: TConformanceStated | null, test: string, name: string): TemplateResult | typeof nothing {
+	const conforming = stated?.conformedBy[test] ?? [];
+	if (stated === null || conforming.length === 0) return nothing;
+	const tasks = new Map(stated.tasks.map((task) => [recordKey(task), task]));
+	return html`<ul class="conformed" data-concern=${SHU_CONCERNS["conformed-by"]} data-concern-key=${test} ${labelledAs(`the records that conform to ${name}`)}>
+			${conforming.map((record) => html`<li>${taskRecordTpl(valueAt(tasks, recordKey(record), "a record the unification states among its tasks"))}</li>`)}
+		</ul>
+		${layoutLinksTpl(conforming.map(({ persistedAs }) => persistedAs))}`;
 }

@@ -16,7 +16,7 @@ import { topologyEdges, type TEdgeDef, type THypermediaTopology, type TTypeLevel
 import { ACCESS_BROADEST_FIRST, statedLevel, withinAccess, type AccessLevel } from "../../domains/access-levels.js";
 import { individualRemedy } from "../../domains/references.js";
 import { canonicalJson, contentAddress } from "../../domains/content-address.js";
-import { EARL_LABEL, watchedTestCase, waypointTestCase } from "../../domains/earl.js";
+import { EARL_LABEL, watchedTestCase, waypointTestCase, type TNamedTest } from "../../domains/earl.js";
 import { EXCEEDED_BOUND, REFUSAL_CAUSE, type TRefusalCause } from "../../domains/refusal.js";
 import type { TRemedy } from "../../transport/domains/rpc-wire.js";
 import { VIA_FIELD } from "../../steps/domains/quad-types.js";
@@ -212,10 +212,11 @@ export const waypointQueryIdOf = (outcome: string, level: AccessLevel): string =
 export const isWaypointQuery = (query: Pick<TStandingQuery, "id" | "name" | "accessLevel">): boolean => query.id === waypointQueryIdOf(query.name, query.accessLevel);
 
 /** The EARL test case `query`'s evaluations assert, by its id and its name: the waypoint's where it is a waypoint's standing query, and
- *  else the watched statement's own, which its id names. */
-export const standingQueryTest = (query: Pick<TStandingQuery, "id" | "name" | "accessLevel">): { id: string; name: string } => ({
+ *  else the watched statement's own, which its id names, with the path of the file that declares it where the query states it. */
+export const standingQueryTest = (query: Pick<TStandingQuery, "id" | "name" | "accessLevel" | "sourcePath">): TNamedTest => ({
 	id: (isWaypointQuery(query) ? waypointTestCase(query.name) : watchedTestCase(query.id)).id,
 	name: query.name,
+	...(query.sourcePath === undefined ? {} : { sourcePath: query.sourcePath }),
 });
 
 /** The statement of `declared`, the statements of the rules of a waypoint whose proof reads, that `query` holds, compared as canonical
@@ -233,12 +234,14 @@ export const undeclaredWaypointRefused = (
 	remedy: individualRemedy({ persistedAs: STANDING_QUERY_LABEL, id: query.id }),
 });
 
-/** The record of a standing query `id` that a subscriber who reads at `level` registers as `name` for `statement` at `now`. */
-const registered = (id: string, name: string, statement: TStatedStatement, level: AccessLevel, now: Date): TNode => ({
+/** The record of a standing query `id` that a subscriber who reads at `level` registers as `name` for `statement` at `now`, with the path
+ *  `sourcePath` of the file that declares it, from the top of its repository, where the line that registers it states one. */
+const registered = (id: string, name: string, statement: TStatedStatement, level: AccessLevel, now: Date, sourcePath?: string): TNode => ({
 	[NODE_KEY.type]: STANDING_QUERY_LABEL,
 	id,
 	name,
 	statement,
+	...(sourcePath === undefined ? {} : { sourcePath }),
 	accessLevel: level,
 	generatedAtTime: now.toISOString(),
 	...dueAgainAt(now),
@@ -249,13 +252,13 @@ const registered = (id: string, name: string, statement: TStatedStatement, level
 // the earlier statement's evaluations are removed with it.
 /** The standing query `subscriber`, who reads at `level`, registers as `name` for `statement` at `now`: due at once, without a verdict, the
  *  keys or the outcome of an evaluation, which a null removes where the store holds the subscriber's earlier registration of the name. */
-export const registeredQuery = (name: string, statement: TStatedStatement, level: AccessLevel, subscriber: string, now: Date): TNode =>
-	registered(standingQueryIdOf(name, level, subscriber), name, statement, level, now);
+export const registeredQuery = (name: string, statement: TStatedStatement, level: AccessLevel, subscriber: string, now: Date, sourcePath?: string): TNode =>
+	registered(standingQueryIdOf(name, level, subscriber), name, statement, level, now, sourcePath);
 
 /** The standing query of the waypoint `outcome` whose proof is `statement`, which a subscriber who reads at `level` registers by applying
  *  the waypoint at `now`, as `registeredQuery` states one under the id `waypointQueryIdOf` derives. */
-export const registeredWaypointQuery = (outcome: string, statement: TStatedStatement, level: AccessLevel, now: Date): TNode =>
-	registered(waypointQueryIdOf(outcome, level), outcome, statement, level, now);
+export const registeredWaypointQuery = (outcome: string, statement: TStatedStatement, level: AccessLevel, now: Date, sourcePath?: string): TNode =>
+	registered(waypointQueryIdOf(outcome, level), outcome, statement, level, now, sourcePath);
 
 /** The refusal of a match of the write of `record` against `read` standing queries, more than `STANDING_QUERY_BOUND`, with the remedy
  *  that opens the written record. */

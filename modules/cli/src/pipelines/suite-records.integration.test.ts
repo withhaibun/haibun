@@ -34,7 +34,8 @@ import type { TUnification } from "@haibun/core/lib/domains/goal-resolution.js";
 import { SUITE_STORE } from "@haibun/core/lib/records/domains/suite.js";
 import { openedSuiteStore } from "@haibun/core/lib/records/pipelines/suite-store.js";
 import { readSuiteRuns } from "@haibun/core/lib/records/pipelines/suite-runs.js";
-import { staleRecordsPorts, suiteFiles, suiteRunsPorts } from "@haibun/core/lib/records/root.js";
+import { staleRecordsPorts, suiteFiles, suiteRunsPorts, taskStatesPorts } from "@haibun/core/lib/records/root.js";
+import { featureTestId } from "@haibun/core/lib/records/derivations/suite-runs.js";
 import { EXCEEDED_BOUND, REFUSAL_CAUSE } from "@haibun/core/lib/domains/refusal.js";
 import { runAsInstance, runReadingAt } from "@haibun/core/lib/domains/capability-context.js";
 import { Access } from "@haibun/core/lib/domains/access-levels.js";
@@ -49,6 +50,8 @@ import { runCli } from "./run-cli.js";
 /** Where the suite of these tests states its records, by the path from its directory, and the most quads the store holds. */
 const RECORDS = { store: "capture/suite-records.sqlite", quads: 10_000 };
 const FEATURE = "/features/a.feature";
+/** The feature's file by its path from the top of the suite's repository, as a run's feature event states it. */
+const FEATURE_SOURCE = "tests/features/a.feature";
 /** Why the feature of RUN_OF_A_WAYPOINT ran: a source it read changed. */
 const CAUSE_OF_FEATURE: TCause = { kind: CAUSE.source, of: "src/a.ts", was: "old", now: "new", age: 1_700_000_000_000 };
 
@@ -67,7 +70,16 @@ const RUN_OF_A_WAYPOINT = [
 	event({ ...stepAt("0.1.1.2.3", 'variable runs is "1"', "VariablesStepper", "is"), stage: "end", status: STATUS.completed, verdict: VERDICT.proved }),
 	event({ ...stepAt("0.1.1.2", "Runs are counted", WAYFARE_STEPPER, READING.apply), stage: "end", status: STATUS.completed, verdict: VERDICT.proved }),
 	event({ id: "feat-1.scen-1", type: "scenario", stage: "end", status: STATUS.completed, scenarioName: "ensure" }),
-	event({ id: "feat-1", type: "feature", stage: "end", status: STATUS.completed, featurePath: FEATURE, featureName: "/features/a", cause: CAUSE_OF_FEATURE }),
+	event({
+		id: "feat-1",
+		type: "feature",
+		stage: "end",
+		status: STATUS.completed,
+		featurePath: FEATURE,
+		featureName: "/features/a",
+		featureSourcePath: FEATURE_SOURCE,
+		cause: CAUSE_OF_FEATURE,
+	}),
 	event({ id: "actuality", type: "actuality", stage: "end", status: STATUS.completed }),
 ].join("");
 
@@ -220,6 +232,19 @@ describe("a suite's records read by the unification", () => {
 		expect(runs.configs).toEqual([configUrl]);
 		expect(runs.features).toMatchObject([{ config: configUrl, path: FEATURE, name: "/features/a", outcome: EARL_OUTCOME.passed, cause: CAUSE_OF_FEATURE }]);
 		expect(runs.waypoints).toMatchObject([{ config: configUrl, waypoint: "Runs are counted", outcome: EARL_OUTCOME.passed }]);
+	});
+
+	it("state on a feature's test case the path of its file, and the read of task states reads the suite's store beside the actuality's own", async () => {
+		const { suite, config, store } = aSuite();
+		expect(await runTheSuite(suite)).toBe(0);
+		const { [EARL_LABEL.testCase]: tests } = await recordsIn(store, [EARL_LABEL.testCase]);
+		expect(tests?.find(({ id }) => id === featureTestId(pathToFileURL(config).href, FEATURE))).toMatchObject({ name: "/features/a", sourcePath: FEATURE_SOURCE });
+		const world = getDefaultWorld({});
+		registerDomains(world, [earlDomainDefinitions]);
+		expect(taskStatesPorts(world).suite, "an actuality that opens no suite reads its own store alone").toBeUndefined();
+		const close = openedSuiteStore(world, suite, "SUITE", suiteFiles);
+		expect(taskStatesPorts(world).suite?.store).toBe(suiteRunsPorts(world).store);
+		close();
 	});
 
 	it("are empty for an actuality that opens no suite", async () => {

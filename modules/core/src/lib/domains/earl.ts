@@ -35,6 +35,7 @@ import {
 	SEC_PROOF,
 } from "./vocabularies.js";
 import type { TUnleveledRecord } from "./resource-identity.js";
+import { TEXT_COLUMN } from "./note-domain.js";
 import { VERDICT, type TVerdict } from "./protocol.js";
 import { curieOf, type TRecordName, type TReference } from "../records/domains/unit.js";
 import { canonicalJson, contentHash } from "./content-address.js";
@@ -145,6 +146,10 @@ export const TestCaseSchema = PersistedVertexSchema.extend({
 	description: z.string().optional(),
 	/** Where the test case's guidance is read. */
 	url: z.string().optional(),
+	/** The path, from the top of its repository, of the file that declares the test, where the writer of its assertion holds it: a feature's
+	 *  file, or the file of the line that declares a waypoint or watches a statement. A record conforms to the test by conforming to the
+	 *  document at that path. */
+	sourcePath: z.string().min(1).optional(),
 	/** The criteria the test case checks, as its assertor names them. */
 	tags: z.array(z.string()).optional(),
 	generatedAtTime: z.string(),
@@ -214,6 +219,8 @@ export type TAssumedSet = z.infer<typeof AssumedSetSchema>;
 type TAssertor = z.infer<typeof AssertorSchema>;
 type TTestSubject = z.infer<typeof TestSubjectSchema>;
 export type TTestCase = z.infer<typeof TestCaseSchema>;
+/** The field of a test case that states the path of the file that declares it. */
+export const TEST_CASE_SOURCE = TestCaseSchema.keyof().enum.sourcePath;
 type TTestResult = z.infer<typeof TestResultSchema>;
 
 /** The levels an EARL assertion is written at: the level its writer states, which can be any level. */
@@ -269,9 +276,12 @@ export const earlDomainDefinitions: TDomainDefinition[] = [
 				name: LinkRelations.NAME.rel,
 				description: { rel: LinkRelations.CONTENT.rel, iri: DCTERMS_DESCRIPTION },
 				url: LinkRelations.URL.rel,
+				sourcePath: LinkRelations.SOURCE_PATH.rel,
 				tags: LinkRelations.TAG.rel,
 			},
 			displayLabel: "name",
+			// A read of the tests a document declares compares the path each states.
+			sortColumns: { [TEST_CASE_SOURCE]: TEXT_COLUMN },
 		},
 	}),
 	declareDomain({
@@ -311,7 +321,7 @@ export const earlDomainDefinitions: TDomainDefinition[] = [
 			},
 			edges: { [EARL_RESULT_EDGE.pointer]: { rel: LinkRelations.CONTEXT.rel, iri: EARL_POINTER, range: EARL_LABEL.pointer, owns: true } },
 			displayLabel: "outcome",
-			sortColumns: { outcome: "TEXT", impact: "TEXT" },
+			sortColumns: { outcome: TEXT_COLUMN, impact: TEXT_COLUMN },
 		},
 	}),
 	declareDomain({
@@ -408,20 +418,24 @@ type TAssertedTest = TUnleveledRecord<Omit<TTestCase, "generatedAtTime">>;
  *  `sharedTestCaseLevel` states it. */
 export type TVerdictAsserted = { step: string; verdict: TVerdict; info: string; used: readonly TReference[]; accessLevel: AccessLevel; testCaseLevel: AccessLevel };
 
-/** Returns the assertion `assertor` states of `subject`: the verdict of a proof against the test case `test`, named `name`, with what the
+/** A test case as the writer of its assertion names it: its id, its name, and the path of the file that declares it where the writer
+ *  holds it. */
+export type TNamedTest = Pick<TTestCase, "id" | "name" | "sourcePath">;
+
+/** Returns the assertion `assertor` states of `subject`: the verdict of a proof against the test case `test`, with what the
  *  result states and the records the proof read. A standing query's evaluation states its verdict through it, a waypoint's or a watched
  *  statement's. */
 export const verdictAssertions = (
 	assertor: TEarlAssertions["assertor"],
 	subject: TEarlAssertions["subject"],
-	{ id, name }: { id: string; name: string },
+	test: TNamedTest,
 	{ step, verdict, info, used, accessLevel, testCaseLevel }: TVerdictAsserted,
 ): TEarlAssertions => ({
 	accessLevel,
 	assertor,
 	subject,
 	step,
-	results: [{ test: { id, name, accessLevel: testCaseLevel }, result: { outcome: OUTCOME_OF_VERDICT[verdict], info }, used }],
+	results: [{ test: { ...test, accessLevel: testCaseLevel }, result: { outcome: OUTCOME_OF_VERDICT[verdict], info }, used }],
 });
 
 /** Returns the assertion `assertor` states of `subject`: the verdict of a waypoint's proof, against the waypoint's test case. A

@@ -161,9 +161,9 @@ async function latestInvalidation(store: TRecordReader, record: TRecordName): Pr
 }
 
 /** The record of the standing query `subscriber` registers as `name` for `statement`, at the level the store writes a standing query of the
- *  call in force, due at `now`. */
-export const watchedQuery = (name: string, statement: TStatedStatement, subscriber: string, now: Date): TNode =>
-	registeredQuery(name, statement, writtenAt(undefined, STANDING_QUERY_LEVELS, writeBound()), subscriber, now);
+ *  call in force, due at `now`, with the path `sourcePath` of the file whose line watches it where the line states one. */
+export const watchedQuery = (name: string, statement: TStatedStatement, subscriber: string, now: Date, sourcePath?: string): TNode =>
+	registeredQuery(name, statement, writtenAt(undefined, STANDING_QUERY_LEVELS, writeBound()), subscriber, now, sourcePath);
 
 /** Whether `latest`, the latest invalidation of a record, states the record stale: a write of a record it depends on started it, and
  *  the record's own write didn't. */

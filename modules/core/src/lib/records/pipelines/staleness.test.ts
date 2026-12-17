@@ -337,7 +337,7 @@ describe("the staleness engine", () => {
 			accessLevel: Access.public,
 		};
 		await runEngineWrite(() => store.merge({ [NODE_KEY.type]: STANDING_QUERY_LABEL, ...due, id: WAYPOINT, name: WAYPOINT_QUERY }));
-		await runEngineWrite(() => store.merge({ [NODE_KEY.type]: STANDING_QUERY_LABEL, ...due, id: WATCHED, name: WAYPOINT_QUERY }));
+		await runEngineWrite(() => store.merge({ [NODE_KEY.type]: STANDING_QUERY_LABEL, ...due, id: WATCHED, name: WAYPOINT_QUERY, sourcePath: "suite/features/pages.feature" }));
 		await runEngineWrite(() => store.merge({ [NODE_KEY.type]: STANDING_QUERY_LABEL, ...due, id: FORGED, name: OTHER_OUTCOME }));
 		const forgedPorts: TStalenessPorts = { ...ports, declaredStatements: (outcome) => (outcome === OTHER_OUTCOME ? [OTHER_READ] : ports.declaredStatements(outcome)) };
 		await stalenessTick(forgedPorts, at);
@@ -349,7 +349,14 @@ describe("the staleness engine", () => {
 		expect(asserted.total, "the waypoint's evaluation and the watched query's each assert once").toBe(2);
 		expect(testOf(WAYPOINT), "the waypoint's query asserts the waypoint's test case").toEqual([waypointTestCase(WAYPOINT_QUERY).id]);
 		expect(testOf(WATCHED), "a watched query of the same name asserts its own test case, which its id names").toEqual([watchedTestCase(WATCHED).id]);
-		expect((await recordOf(store, EARL_LABEL.testCase, watchedTestCase(WATCHED).id, AccessQuery.all))?.name, "whose name is the name it is watched as").toBe(WAYPOINT_QUERY);
+		expect(
+			await recordOf(store, EARL_LABEL.testCase, watchedTestCase(WATCHED).id, AccessQuery.all),
+			"whose name is the name it is watched as, with the path of the file that watches it",
+		).toMatchObject({ name: WAYPOINT_QUERY, sourcePath: "suite/features/pages.feature" });
+		expect(
+			(await recordOf(store, EARL_LABEL.testCase, waypointTestCase(WAYPOINT_QUERY).id, AccessQuery.all))?.sourcePath,
+			"a query that states no source's path asserts a test that states none",
+		).toBeUndefined();
 		expect(await store.readRecord(StandingQueryRecord, FORGED, AccessQuery.all), "the forged query is refused with the declared statement").toMatchObject({
 			actionStatus: ACTION_STATUS.failed,
 			refused: { cause: REFUSAL_CAUSE.mismatch, field: "statement", expected: OTHER_READ.line, stated: PAGES_READ.line },

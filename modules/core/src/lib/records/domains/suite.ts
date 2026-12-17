@@ -29,9 +29,12 @@ export const SuiteSchema = z.object({
 /** The name the store of a suite's records is registered under in an actuality that reads it. */
 export const SUITE_STORE = "suite";
 
+/** Whether `world` opened the store of a suite's records beside its own. */
+export const holdsSuiteStore = (world: TWorld): boolean => world.shared.storeNames().includes(SUITE_STORE);
+
 /** The store of `world` that holds the records of the suite whose runs it reads: the suite's store where `world` opened one, else the
  *  actuality's own. */
-export const suiteRunsStoreOf = (world: TWorld): IQuadStore => (world.shared.storeNames().includes(SUITE_STORE) ? world.shared.getStore(SUITE_STORE) : world.shared.getStore());
+export const suiteRunsStoreOf = (world: TWorld): IQuadStore => (holdsSuiteStore(world) ? world.shared.getStore(SUITE_STORE) : world.shared.getStore());
 
 /** A feature of a config's run: the config by its file's URL, the feature's path and name, how it ended (`untested` where a run skipped it),
  *  when its assertion was recorded, and why it ran or was skipped, null where the config's run didn't plan it. */

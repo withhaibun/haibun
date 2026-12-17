@@ -10,7 +10,6 @@ import { pageConcern, SHU_CONCERNS } from "../../domains/concern-targets.js";
 import { html, css, nothing, unsafeCSS, type TemplateResult, type PropertyValues } from "lit";
 import { repeat } from "lit/directives/repeat.js";
 import { disclosure, listWith, SHU_ACCENT_CONTROL_CSS, SHU_CARD_CSS, SHU_METADATA_CSS, SHU_PANEL_HEADING_CSS, SHU_SLOTTED_VIEW_CSS, shuBaseStyles } from "./styles.js";
-import { layoutLinksTpl } from "./layout-links.js";
 import "./shu-step-caller.js";
 import { hasConduit } from "../controllers/conduit-controller.js";
 import { unificationRead } from "../controllers/read-controller.js";
@@ -27,7 +26,6 @@ import {
 } from "@haibun/core/lib/domains/goal-resolution.js";
 import { watchedTestCase, waypointTestCase } from "@haibun/core/lib/domains/earl.js";
 import { curieOf } from "@haibun/core/lib/records/domains/unit.js";
-import { valueAt } from "@haibun/core/lib/domains/item-at.js";
 import { statedCount } from "../derivations/card-model.js";
 import { VERDICT, isStepEnd } from "@haibun/core/lib/domains/protocol.js";
 import type { TDomainKey } from "@haibun/core/lib/domains/domains.js";
@@ -67,7 +65,7 @@ import { emptyState } from "./empty-state.js";
 import { SHOW_STEPS_METHOD } from "@haibun/core/lib/step-discovery.js";
 import { safeHTML } from "../derivations/safe-html.js";
 import { controlState, labelledAs } from "./accessible-attributes.js";
-import { taskRecordTpl } from "./task-states-mark.js";
+import { conformedByTpl } from "./task-states-mark.js";
 
 /** The name of the delay before the panel reads the unification again. */
 const REFRESH = "refresh";
@@ -445,19 +443,6 @@ export class ShuUnification extends ShuElement<typeof UnificationViewSchema> {
 		return stateBadgeTpl({ badge: { state: w.verdict, derivation }, concern: pageConcern("waypoint-state", w.outcome), sentence, about: w.standingQuery });
 	}
 
-	/** The records that conform to the test case `test`, of the term named `name`, each with its task states as the unification states
-	 *  them once, then a link to each layout of the graph that draws their types, or nothing where no record conforms to it. One template
-	 *  lists them for a term of any kind. */
-	private conformedByTpl(test: string, name: string): TemplateResult | typeof nothing {
-		const conforming = this.unification?.conformedBy[test] ?? [];
-		if (conforming.length === 0) return nothing;
-		const stated = new Map((this.unification?.tasks ?? []).map((task) => [recordKey(task), task]));
-		return html`<ul class="conformed" data-concern=${SHU_CONCERNS["conformed-by"]} data-concern-key=${test} ${labelledAs(`the records that conform to ${name}`)}>
-			${conforming.map((record) => html`<li>${taskRecordTpl(valueAt(stated, recordKey(record), "a record the unification states among its tasks"))}</li>`)}
-		</ul>
-		${layoutLinksTpl(conforming.map(({ persistedAs }) => persistedAs))}`;
-	}
-
 	/** A statement a subscriber watches: the name it is watched as, its line, the badge of its last evaluation's verdict, which opens that
 	 *  evaluation's derivation, its standing query, and the records that conform to its test. */
 	private renderWatchedTpl(w: TWatchedStatement): TemplateResult {
@@ -472,7 +457,7 @@ export class ShuUnification extends ShuElement<typeof UnificationViewSchema> {
 			<div class="wp-proof"><code>${w.statement}</code></div>
 			<div class="wp-watched">watched as ${recordRef(w.standingQuery, id)}</div>
 			${w.cause === null ? nothing : html`<div class="wp-error watched-cause">${w.cause}</div>`}
-			${this.conformedByTpl(watchedTestCase(id).id, w.name)}
+			${conformedByTpl(this.unification, watchedTestCase(id).id, w.name)}
 		</div>`;
 	}
 
@@ -505,7 +490,7 @@ export class ShuUnification extends ShuElement<typeof UnificationViewSchema> {
 			${w.establishedBy.length > 0 ? html`<div class="wp-established">established by ${w.establishedBy.join(", ")}</div>` : ""}
 			${w.usedBy.length > 0 ? html`<div class="wp-used">used by ${w.usedBy.join(", ")}</div>` : ""}
 			${rule ? nothing : this.renderStandingQueryTpl(w)}
-			${this.conformedByTpl(waypointTestCase(w.outcome).id, w.outcome)}
+			${conformedByTpl(this.unification, waypointTestCase(w.outcome).id, w.outcome)}
 			${
 				rule
 					? html`<shu-step-caller class="wp-rule-form" step=${w.method} params=${JSON.stringify(w.args)} call-index=${String(this.unification?.waypoints.indexOf(w))}></shu-step-caller>`

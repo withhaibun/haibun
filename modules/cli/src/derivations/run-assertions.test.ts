@@ -101,6 +101,16 @@ describe("a supervised run's assertions", () => {
 		expect(Object.values(OUTCOME_OF_FEATURE_END)).toEqual([EARL_OUTCOME.passed, EARL_OUTCOME.failed, EARL_OUTCOME.untested, EARL_OUTCOME.cantTell]);
 	});
 
+	it("state the path of the feature's file from the top of its repository on the feature's test case, where the feature's end states it", () => {
+		const ended = { record: "17-1.0", path: "/features/a.feature", name: "/features/a", status: STATUS.completed, sourcePath: "suite/tests/features/a.feature" };
+		expect(featureAssertions(SUBJECT, ended, Access.public, Access.public).results[0]?.test).toEqual({
+			id: "file:///suite/tests/config.json#/features/a.feature",
+			name: "/features/a",
+			sourcePath: "suite/tests/features/a.feature",
+			accessLevel: Access.public,
+		});
+	});
+
 	it("state a waypoint's verdict as its EARL outcome, with why it didn't hold and each line beneath it marked with its verdict", () => {
 		const reached: TWaypointReached = {
 			seqPath: "0.1.1.2",

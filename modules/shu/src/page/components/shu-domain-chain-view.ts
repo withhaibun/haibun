@@ -9,6 +9,8 @@
  * its declaration. The Unification view holds the view and gives it the unification it reads; the view owns the deep-link
  * selection and lists the unification's lint findings, each with the declaration it names.
  */
+import { featureTestId } from "@haibun/core/lib/records/derivations/suite-runs.js";
+import { conformedByTpl, type TConformanceStated } from "./task-states-mark.js";
 import { pageConcern, SHU_CONCERNS } from "../../domains/concern-targets.js";
 import { html, css, nothing, unsafeCSS, type TemplateResult } from "lit";
 import { disclosure, SHU_PANEL_HEADING_CSS, SHU_SLOTTED_VIEW_CSS, shuBaseStyles } from "./styles.js";
@@ -88,6 +90,7 @@ export class ShuDomainChainView extends ShuElement<typeof DomainChainViewSchema>
 		noteActualityFeature(snapshot.actuality);
 		this.findings = snapshot.findings;
 		this.suiteRuns = snapshot.suite;
+		this.conformance = { tasks: snapshot.tasks, conformedBy: snapshot.conformedBy };
 		this.#given = { offered: p, snapshot };
 		this.requestUpdate();
 	}
@@ -137,6 +140,8 @@ export class ShuDomainChainView extends ShuElement<typeof DomainChainViewSchema>
 	/** The ways the steps' chain is incomplete, as the unification's lint finds them. */
 	private findings: TLintFinding[] = [];
 	private suiteRuns: TSuiteRuns = { configs: [], features: [], waypoints: [] };
+	/** The records that conform to the unification's tests, which a feature of the suite's runs lists its own of. */
+	private conformance: TConformanceStated = { tasks: [], conformedBy: {} };
 
 	/** One finding, its step and its domain each a link to its view. */
 	private findingTpl(f: TLintFinding): TemplateResult {
@@ -208,13 +213,13 @@ export class ShuDomainChainView extends ShuElement<typeof DomainChainViewSchema>
 		`;
 	}
 
-	/** A feature of a suite's config: the config's file, the feature, how it ended, and its cause. A cause that names a feature links to the
+	/** A feature of a suite's config: the config's file, the feature, how it ended, its cause, and the records that conform to its test. A cause that names a feature links to the
 	 *  feature's declaration where this actuality holds the feature, and a cause that names a source or an input states its key. */
 	private suiteRunTpl({ config, path, outcome, cause }: TSuiteFeature): TemplateResult {
 		const named = cause !== null && "of" in cause ? cause.of : undefined;
 		const declared = this.unification?.features.find((feature) => feature.path === named)?.declaration;
 		const of = named === undefined ? nothing : html` of ${declared ? sourceRef(declared, pageConcern("domain-chain-cause")) : named}`;
-		return html`${config.split("/").slice(-2).join("/")} ${path}: ${outcome}, ${cause === null ? "no cause" : cause.kind}${of}`;
+		return html`${config.split("/").slice(-2).join("/")} ${path}: ${outcome}, ${cause === null ? "no cause" : cause.kind}${of}${conformedByTpl(this.conformance, featureTestId(config, path), path)}`;
 	}
 
 	/** The chain is projected from each snapshot and given to the presenter, mounted once. */

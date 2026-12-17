@@ -32,7 +32,7 @@ export const configSubject = (configUrl: string) => ({ id: configUrl, url: confi
 
 /** A feature a run ended: the record of its level, its path, its name and how it ended, and why it ran or was skipped where the process
  *  that states its features planned it. */
-export type TFeatureEnded = { record: string; path: string; name: string; status: TFeatureEnd; cause?: TCause };
+export type TFeatureEnded = { record: string; path: string; name: string; status: TFeatureEnd; sourcePath?: string; cause?: TCause };
 
 /** A waypoint a run reached: the seqPath of the line that applied its rule, its outcome as the line states it, its verdict, why where it
  *  didn't hold, and each line beneath it, its proof and its wayfare, with the verdict it gave as it ran. */
@@ -50,7 +50,12 @@ export const featureAssertions = (subject: TEarlAssertions["subject"], feature: 
 	step: feature.record,
 	results: [
 		{
-			test: { id: featureTestId(subject.id, feature.path), name: feature.name, accessLevel: testCaseLevel },
+			test: {
+				id: featureTestId(subject.id, feature.path),
+				name: feature.name,
+				...(feature.sourcePath === undefined ? {} : { sourcePath: feature.sourcePath }),
+				accessLevel: testCaseLevel,
+			},
 			result: { outcome: OUTCOME_OF_FEATURE_END[feature.status], ...(feature.cause === undefined ? {} : { info: causeInfo(feature.cause) }) },
 		},
 	],

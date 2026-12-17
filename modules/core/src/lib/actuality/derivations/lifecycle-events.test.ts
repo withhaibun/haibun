@@ -55,6 +55,9 @@ describe("a level's lifecycle events", () => {
 			{ id: "feat-1", type: "feature", stage: "start", status: STATUS.running, featurePath: feature.path, featureName: "a" },
 			{ id: "feat-1", type: "feature", stage: "end", status: STATUS.failed },
 		]);
+		const held = featureEvent(1, { ...feature, sourcePath: "suite/features/a.feature" }, { stage: "end", status: STATUS.completed }, 2);
+		expect(held, "a feature whose file a package holds states the file's path from the top of its repository").toMatchObject({ featureSourcePath: "suite/features/a.feature" });
+		expect(featureEvent(1, feature, { stage: "start" }, 1)).not.toHaveProperty("featureSourcePath");
 		expect(scenarioEvent(1, 2, "signs in", { stage: "end", status: STATUS.completed }, 3)).toMatchObject({
 			id: "feat-1.scen-2",
 			scenarioName: "signs in",

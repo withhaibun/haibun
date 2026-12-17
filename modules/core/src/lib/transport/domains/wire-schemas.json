@@ -1889,6 +1889,11 @@
 								"type": "string",
 								"description": "Feature display name"
 							},
+							"featureSourcePath": {
+								"description": "The feature file's path from the top of its repository, where a package holds the file",
+								"type": "string",
+								"minLength": 1
+							},
 							"cause": {
 								"description": "Why the feature ran or was skipped, which its end states where its process planned it",
 								"oneOf": [

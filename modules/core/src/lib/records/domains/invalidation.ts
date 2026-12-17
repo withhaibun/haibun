@@ -68,6 +68,9 @@ export const StandingQuerySchema = PersistedVertexSchema.extend({
 	name: z.string().min(1),
 	/** The statement the standing query evaluates, which dispatch reads, with its canonical line. */
 	statement: StatedStatementSchema,
+	/** The path, from the top of its repository, of the file that declares what it evaluates: a waypoint's rule, or the line that watches
+	 *  the statement. Absent where the line that registered it stated no source a package holds. Its test case states the same path. */
+	sourcePath: z.string().min(1).optional(),
 	/** The verdict of its last evaluation. Absent where it hasn't been evaluated. */
 	verdict: z.enum(VERDICT).optional(),
 	/** Why its last evaluation's verdict isn't proved. Absent where it hasn't been evaluated, or its last evaluation proved it. */
@@ -130,6 +133,7 @@ export const standingQueryDomainDefinition: TDomainDefinition = declareDomain({
 			...QUEUED_PROPERTIES,
 			name: LinkRelations.NAME.rel,
 			statement: { rel: LinkRelations.VALUE.rel, iri: STANDING_QUERY_TERMS.statement },
+			sourcePath: LinkRelations.SOURCE_PATH.rel,
 			verdict: { rel: LinkRelations.TAG.rel, iri: WAYPOINT_TERMS.verdict },
 			// The cause is what the evaluation's EARL result states as its info.
 			cause: { rel: LinkRelations.CONTENT.rel, iri: EARL_INFO },

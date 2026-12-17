@@ -30,6 +30,7 @@ export const ActualityMoveSchema = z.object({
 	status: z.string().optional(),
 	featurePath: z.string().optional(),
 	featureName: z.string().optional(),
+	featureSourcePath: z.string().optional(),
 	cause: CauseSchema.optional(),
 	scenarioName: z.string().optional(),
 	in: z.string().optional(),

@@ -33,6 +33,7 @@ import {
 	scenarioEndDigest,
 	staysAfterActuality,
 } from "../derivations/actuality-end.js";
+import { declaredPathOf } from "./waypoint-cycles.js";
 import { actualityEvent, featureEvent, scenarioEvent } from "../derivations/lifecycle-events.js";
 import { moveActuality } from "./move-actuality.js";
 import { actualityDigest, digestFields } from "../../domains/digest.js";
@@ -75,6 +76,10 @@ function attachTransportsToRegistry(steppers: AStepper[], registry: StepRegistry
 
 /** A feature's name: the per-feature key of a kireji split, or else its file's basename without its extensions. */
 export const featureNameOf = (feature: TResolvedFeature): string => feature.name || basename(feature.path).replace(/\..*$/, "");
+
+/** The path of `feature`'s file from the top of its repository, where `world`'s runtime holds the declared sources and a package holds the
+ *  file: what the feature's events state, so a reader of a run names the file without its bases. */
+const featureSourcePath = (world: TWorld, feature: TResolvedFeature): string | undefined => declaredPathOf(world, { path: feature.base + feature.path });
 
 /** How a level ends: with `status`, or completed where it passed and failed where it didn't. */
 const endWith = (status: TLevelEnd) => ({ stage: "end", status }) as const;
@@ -174,7 +179,7 @@ export class Executor {
 				world,
 				featureEvent(
 					featureNum,
-					{ path: feature.path, name: featureName, cause: world.runtime.featureCauses?.[feature.path] },
+					{ path: feature.path, name: featureName, sourcePath: featureSourcePath(world, feature), cause: world.runtime.featureCauses?.[feature.path] },
 					endWith(featureEnd(featureResult)),
 					world.clock.now(),
 				),
@@ -227,7 +232,10 @@ export class FeatureExecutor {
 		world.runtime.seqPaths = new Map<string, number>();
 		world.runtime.currentFeaturePath = feature.base + feature.path;
 		const { effects } = this;
-		await moveActuality(world, featureEvent(featureNum, { path: feature.path, name: featureNameOf(feature) }, { stage: "start" }, world.clock.now()));
+		await moveActuality(
+			world,
+			featureEvent(featureNum, { path: feature.path, name: featureNameOf(feature), sourcePath: featureSourcePath(world, feature) }, { stage: "start" }, world.clock.now()),
+		);
 
 		// The scenario a step is in, by its ordinal among the feature's scenarios, or 0 before the first scenario. A feature
 		// heading after a scenario starts a scenario too, from the variables the feature's steps before its first scenario

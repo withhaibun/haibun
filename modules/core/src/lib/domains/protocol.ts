@@ -590,6 +590,7 @@ const FeatureEvent = LifecycleEventCommon.extend({
 	type: z.literal(EVENT_TYPE.feature),
 	featurePath: z.string().describe("Feature file path"),
 	featureName: z.string().describe("Feature display name"),
+	featureSourcePath: z.string().min(1).optional().describe("The feature file's path from the top of its repository, where a package holds the file"),
 	cause: CauseSchema.optional().describe("Why the feature ran or was skipped, which its end states where its process planned it"),
 });
 

@@ -47,7 +47,14 @@ export async function writeFeatureAssertion(store: IQuadStore, subject: TRunSubj
 	const { [SEQ_PATH_FIELD.id]: record, [SEQ_PATH_FIELD.path]: path, [SEQ_PATH_FIELD.stepText]: name } = level.data;
 	await writeEachEarlAssertions(
 		store,
-		[featureAssertions(leveledSubject(subject), { record, path, name, status: status.data, cause: move.cause }, levelOf(EARL_LABEL.assertion), levelOf(EARL_LABEL.testCase))],
+		[
+			featureAssertions(
+				leveledSubject(subject),
+				{ record, path, name, status: status.data, sourcePath: move.featureSourcePath, cause: move.cause },
+				levelOf(EARL_LABEL.assertion),
+				levelOf(EARL_LABEL.testCase),
+			),
+		],
 		at,
 	);
 }

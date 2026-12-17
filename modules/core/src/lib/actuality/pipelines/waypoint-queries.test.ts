@@ -88,10 +88,12 @@ describe("a waypoint as a standing query", () => {
 		const store = storeOfDomains(INVALIDATION_DOMAINS, OPEN_TEST_LEVELS);
 		const query = waypointQuery(world, steppers, rule("The door is open"));
 		if ("refused" in query) throw new Error("the door's proof reads");
-		await registerWaypointQuery(store, "The door is open", query.statement, AT);
+		const registered = { outcome: "The door is open", statement: query.statement, sourcePath: "suite/features/door.feature" };
+		await registerWaypointQuery(store, registered, AT);
 		const [held] = await readUpTo(store, { label: STANDING_QUERY_LABEL, accessLevel: AccessQuery.all }, 10);
 		expect(held?.id, "the registration is under the id the waypoint's outcome derives").toBe(waypointQueryIdOf("The door is open", Access.private));
-		await registerWaypointQuery(store, "The door is open", query.statement, new Date(AT.getTime() + 1_000));
+		expect(held?.sourcePath, "with the path of the file that declares the waypoint").toBe(registered.sourcePath);
+		await registerWaypointQuery(store, registered, new Date(AT.getTime() + 1_000));
 		expect(await readUpTo(store, { label: STANDING_QUERY_LABEL, accessLevel: AccessQuery.all }, 10), "the second registration writes nothing").toEqual([held]);
 		const queries = await waypointQueries(store, ["The door is open", "The door is painted"]);
 		expect([...queries.keys()]).toEqual(["The door is open"]);

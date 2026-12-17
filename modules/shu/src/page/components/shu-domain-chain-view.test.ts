@@ -25,6 +25,9 @@ import { ServerUnreachable } from "@haibun/core/lib/rpc-wire.js";
 import { OPEN_DECLARATION } from "@haibun/core/lib/transport/domains/rpc-wire.js";
 import { sourceLinkSaid } from "@haibun/core/lib/domains/source-link.js";
 import { SHU_TARGETS } from "../../domains/concern-targets.js";
+import { EARL_OUTCOME } from "@haibun/core/lib/domains/earl.js";
+import { TASK_STATE } from "@haibun/core/lib/records/domains/task-state.js";
+import { featureTestId } from "@haibun/core/lib/records/derivations/suite-runs.js";
 import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
 
 /** The actuality from which a snapshot records its facts. */
@@ -218,6 +221,23 @@ describe("shu-domain-chain-view", () => {
 			[REF_DENOTES.type, { domain: "order" }],
 			[REF_DENOTES.type, { domain: "dead" }],
 		]);
+	});
+
+	it("lists, under a feature of the suite's runs, the records that conform to the feature's test, each with its task states", async () => {
+		const config = "file:///suite/tests/config.json";
+		const feature = { config, path: "/features/a.feature", name: "a", outcome: EARL_OUTCOME.passed, at: "2026-12-06T00:00:00.000Z", cause: null };
+		const row = { persistedAs: "Action", id: "ship", states: [TASK_STATE.verified], prerequisites: [], waitsFor: [], unresolved: [] };
+		const test = featureTestId(config, feature.path);
+		const view = mount();
+		view.products = snapshot({
+			suite: { configs: [config], features: [feature], waypoints: [] },
+			tasks: [row],
+			conformedBy: { [test]: [{ persistedAs: row.persistedAs, id: row.id }] },
+		});
+		await view.updateComplete;
+		const list = view.shadowRoot?.querySelector(`${targetSelector(SHU_TARGETS["domain-chain-suite-run"])} ${targetSelector(SHU_TARGETS["conformed-by"](test))}`);
+		expect(list?.getAttribute("aria-label")).toBe("the records that conform to /features/a.feature");
+		expect([...(list?.querySelectorAll("shu-ref") ?? [])].map((ref) => ref.getAttribute("linkTarget"))).toEqual([JSON.stringify({ persistedAs: row.persistedAs, id: row.id })]);
 	});
 
 	it("lists a chain finding with a link that opens the declaration it names", async () => {
