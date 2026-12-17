@@ -27,6 +27,7 @@ import {
 	PROV_BUNDLE,
 	PTR_EXPRESSION,
 	PTR_POINTER,
+	WATCHED_NAMESPACE,
 	WAYPOINT_NAMESPACE,
 	CLAIM_NAMESPACE,
 	QUORUM_NAMESPACE,
@@ -68,6 +69,10 @@ export const EARL_LABEL = {
 
 /** The EARL TestCase of the waypoint `outcome`: the record a record's dcterms:conformsTo names, and whose assertions state the waypoint's verdict. */
 export const waypointTestCase = (outcome: string) => ({ persistedAs: EARL_LABEL.testCase, id: `${WAYPOINT_NAMESPACE}${encodeURIComponent(outcome)}` });
+
+/** The EARL TestCase of the statement a subscriber watches as the standing query `query`, by the query's id: a subscriber's own, since
+ *  another subscriber, or one at another level, watches another statement under the same name. */
+export const watchedTestCase = (query: string) => ({ persistedAs: EARL_LABEL.testCase, id: `${WATCHED_NAMESPACE}${query}` });
 
 /** The EARL TestCase of the claim a `label` record states through the values `key` of its claim key, in the key's order: every record
  *  that states the same values names it, whichever source, turn or extraction wrote the record. */
@@ -397,34 +402,35 @@ export type TEarlAssertions = {
 /** A test case an assertion names. */
 type TAssertedTest = TUnleveledRecord<Omit<TTestCase, "generatedAtTime">>;
 
-/** What an assertion of a waypoint's verdict states: the step that proved it, the waypoint's outcome, its verdict, what its result
- *  states, the references of the records its proof read, which the assertion holds at its own level (an empty list where its assertor
- *  holds no reads), the assertion's level, and the level of the waypoint's test case, which states the outcome alone and which every
- *  assertion of the waypoint shares, as `sharedTestCaseLevel` states it. */
-export type TWaypointAsserted = {
-	step: string;
-	outcome: string;
-	verdict: TVerdict;
-	info: string;
-	used: readonly TReference[];
-	accessLevel: AccessLevel;
-	testCaseLevel: AccessLevel;
-};
+/** What an assertion of a proof's verdict states: the step that proved it, its verdict, what its result states, the references of the
+ *  records its proof read, which the assertion holds at its own level (an empty list where its assertor holds no reads), the assertion's
+ *  level, and the level of its test case, which states its name alone and which every assertion of the test shares, as
+ *  `sharedTestCaseLevel` states it. */
+export type TVerdictAsserted = { step: string; verdict: TVerdict; info: string; used: readonly TReference[]; accessLevel: AccessLevel; testCaseLevel: AccessLevel };
 
-/** Returns the assertion `assertor` states of `subject`: the verdict of a waypoint's proof, against the waypoint's test case, with what
- *  the result states and the records the proof read. A supervisor's assertion of a run and a standing query's
- *  evaluation state a waypoint's verdict through it. */
-export const waypointAssertions = (
+/** Returns the assertion `assertor` states of `subject`: the verdict of a proof against the test case `test`, named `name`, with what the
+ *  result states and the records the proof read. A standing query's evaluation states its verdict through it, a waypoint's or a watched
+ *  statement's. */
+export const verdictAssertions = (
 	assertor: TEarlAssertions["assertor"],
 	subject: TEarlAssertions["subject"],
-	{ step, outcome, verdict, info, used, accessLevel, testCaseLevel }: TWaypointAsserted,
+	{ id, name }: { id: string; name: string },
+	{ step, verdict, info, used, accessLevel, testCaseLevel }: TVerdictAsserted,
 ): TEarlAssertions => ({
 	accessLevel,
 	assertor,
 	subject,
 	step,
-	results: [{ test: { id: waypointTestCase(outcome).id, name: outcome, accessLevel: testCaseLevel }, result: { outcome: OUTCOME_OF_VERDICT[verdict], info }, used }],
+	results: [{ test: { id, name, accessLevel: testCaseLevel }, result: { outcome: OUTCOME_OF_VERDICT[verdict], info }, used }],
 });
+
+/** Returns the assertion `assertor` states of `subject`: the verdict of a waypoint's proof, against the waypoint's test case. A
+ *  supervisor's assertion of a run states a waypoint's verdict through it. */
+export const waypointAssertions = (
+	assertor: TEarlAssertions["assertor"],
+	subject: TEarlAssertions["subject"],
+	{ outcome, ...asserted }: TVerdictAsserted & { outcome: string },
+): TEarlAssertions => verdictAssertions(assertor, subject, { id: waypointTestCase(outcome).id, name: outcome }, asserted);
 
 /** Whether a principal attested a record: a principal that attested it doesn't attest it again. */
 export const ATTESTATION_STATE = { attested: "attested", unattested: "unattested" } as const;

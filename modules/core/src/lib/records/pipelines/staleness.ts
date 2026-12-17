@@ -13,7 +13,7 @@ import { VERDICT, type TVerdict } from "../../domains/protocol.js";
 import { canonicalJson } from "../../domains/content-address.js";
 import { runEngineWrite, runOutsideEngineWrite } from "../domains/engine-writes.js";
 import type { TWaypointVerdict } from "../../actuality/pipelines/prove-waypoint.js";
-import { EARL_ASSERTION_EDGE, EARL_LABEL, waypointAssertions, waypointTestCase } from "../../domains/earl.js";
+import { EARL_ASSERTION_EDGE, EARL_LABEL, verdictAssertions } from "../../domains/earl.js";
 import { NOTE_LABEL, SEQ_PATH_LABEL } from "../../domains/resources.js";
 import { NoteSchema } from "../../domains/note-domain.js";
 import { sharedTestCaseLevel, writeEarlAssertions } from "./earl-assertions.js";
@@ -46,6 +46,7 @@ import {
 	declaredWaypointStatement,
 	dueQuery,
 	isWaypointQuery,
+	standingQueryTest,
 	redispatchesRefused,
 	registeredQuery,
 	rootInvalidation,
@@ -298,46 +299,37 @@ async function attemptStepCell(ports: TStalenessPorts, record: TRecordName, held
 const usedRecords = (readKeys: readonly string[]) =>
 	readKeys.flatMap((key) => [recordOfCurie(key)].flatMap((record) => (record === undefined ? [] : [referenceTo(record.label, record.id)])));
 
-// X-DECISION: the standing query of a waypoint asserts the waypoint's EARL test case on each evaluation, and a standing query `watch`
-// names asserts nothing, since its name states no test case. A record is a waypoint's where its id is the one the waypoint's outcome
+// X-DECISION: each standing query asserts an EARL test case on each evaluation that changes what it states: a waypoint's query the
+// waypoint's test case, and a query `watch` names a test case of its own, which its id names (`standingQueryTest`), so any watched
+// statement has a verdict a record can conform to and no watched statement states a waypoint's. A record is a waypoint's where its id is the one the waypoint's outcome
 // derives (`isWaypointQuery`), and its statement is evaluated only where a rule of that outcome declares it, in any scope, so a record
 // written around the registration doesn't assert a test case its statement doesn't prove. The assertion is written at the standing
 // query's level and holds what its evaluation read (`prov:used`); the test case is written at the level `sharedTestCaseLevel` states.
 // The engine writes it as the instance acting as itself, since its declared assertor states it, within the reader's call at the
 // query's level that bounds the evaluation's reads.
-/** Attempts `query`: evaluates its statement within the call in force, and, for a waypoint's standing query, writes the evaluation's
- *  EARL assertion of the verdict against the waypoint's test case, with the records the statement read as the assertion's `prov:used`,
+/** Attempts `query`: evaluates its statement within the call in force, writes the evaluation's EARL assertion of the verdict against
+ *  the query's test case (`standingQueryTest`), with the records the statement read as the assertion's `prov:used`,
  *  and states the verdict, the keys its steps read and the record of the step that evaluated it. Refuses a waypoint's standing query
  *  whose statement no declared rule of the waypoint states, before it evaluates it. The queue states when the attempt ended, and writes a
  *  refusal the evaluation throws as the attempt's cause and remedy. */
 export async function attemptStandingQuery(ports: TStalenessPorts, query: TStandingQuery): Promise<TAttemptOutcome> {
-	const waypoint = isWaypointQuery(query);
-	if (waypoint) {
+	if (isWaypointQuery(query)) {
 		const declared = ports.declaredStatements(query.name);
 		if (declaredWaypointStatement(declared, query) === undefined) return { completed: false, ...undeclaredWaypointRefused(query, declared), again: false };
 	}
 	const evaluation = await ports.evaluate(query);
 	const { verdict, step } = evaluation;
-	const readKeys = waypoint ? await withoutOwnAssertions(ports, query, evaluation.readKeys) : evaluation.readKeys;
+	const test = standingQueryTest(query);
+	const readKeys = await withoutOwnAssertions(ports, query, test.id, evaluation.readKeys);
 	const cause = evaluation.verdict === VERDICT.proved ? undefined : evaluation.cause;
 	// The evaluation reached its fixpoint: its record and its assertion already state it, so it writes neither again.
 	if (evaluatedAlike(query, { verdict, cause, readKeys })) return { completed: true };
-	if (waypoint) {
-		const info = evaluation.verdict === VERDICT.proved ? query.statement.line : evaluation.cause;
-		const subject = { id: curieOf({ label: STANDING_QUERY_LABEL, id: query.id }) };
-		const testCaseLevel = await sharedTestCaseLevel(ports.store, { label: EARL_LABEL.testCase, id: waypointTestCase(query.name).id }, query.accessLevel);
-		// The engine's assertion is the instance's own, made by its declared assertor, written at the query's level.
-		const asserted = waypointAssertions(STANDING_QUERY_ASSERTOR, subject, {
-			step,
-			outcome: query.name,
-			verdict,
-			info,
-			used: usedRecords(readKeys),
-			accessLevel: query.accessLevel,
-			testCaseLevel,
-		});
-		await runAsInstance(() => writeEarlAssertions(ports.store, asserted, ports.now().toISOString()));
-	}
+	const info = evaluation.verdict === VERDICT.proved ? query.statement.line : evaluation.cause;
+	const subject = { id: curieOf({ label: STANDING_QUERY_LABEL, id: query.id }) };
+	const testCaseLevel = await sharedTestCaseLevel(ports.store, { label: EARL_LABEL.testCase, id: test.id }, query.accessLevel);
+	// The engine's assertion is the instance's own, made by its declared assertor, written at the query's level.
+	const asserted = verdictAssertions(STANDING_QUERY_ASSERTOR, subject, test, { step, verdict, info, used: usedRecords(readKeys), accessLevel: query.accessLevel, testCaseLevel });
+	await runAsInstance(() => writeEarlAssertions(ports.store, asserted, ports.now().toISOString()));
 	return {
 		completed: true,
 		fields: { verdict, cause: cause === undefined ? null : cause, readKeys: [...readKeys], [STANDING_QUERY_EDGE.evaluatedBy]: referenceTo(SEQ_PATH_LABEL, step) },
@@ -366,13 +358,13 @@ export async function evaluateAtRegistration(ports: TStalenessPorts, id: string)
 	);
 }
 
-// X-DECISION: the keys an evaluation states leave out the assertions the engine wrote of the waypoint query itself. An evaluation that reads
+// X-DECISION: the keys an evaluation states leave out the assertions the engine wrote of the query itself. An evaluation that reads
 // the records which reference a passage, as the annotations of a record do, reads the assertions whose `prov:used` names that passage, so
 // each evaluation would read one assertion more than the last, state other keys, and write another assertion, without a fixpoint.
-/** The keys `readKeys` holds, less the keys of the assertions the engine wrote of the waypoint query `query`, which its own evaluations
- *  wrote and which state nothing its next evaluation reads of others. */
-async function withoutOwnAssertions(ports: TStalenessPorts, query: TStandingQuery, readKeys: readonly string[]): Promise<readonly string[]> {
-	const [test, subject] = [waypointTestCase(query.name).id, curieOf({ label: STANDING_QUERY_LABEL, id: query.id })];
+/** The keys `readKeys` holds, less the keys of the assertions the engine wrote of `query` against its test case `test`, which its own
+ *  evaluations wrote and which state nothing its next evaluation reads of others. */
+async function withoutOwnAssertions(ports: TStalenessPorts, query: TStandingQuery, test: string, readKeys: readonly string[]): Promise<readonly string[]> {
+	const subject = curieOf({ label: STANDING_QUERY_LABEL, id: query.id });
 	const own = await ports.asInstance(() => assertionsOfTests(ports.store, [test], [holdsOneOf(EARL_ASSERTION_EDGE.subject, [subject])]));
 	const keys = new Set((own.get(test) ?? []).map(({ assertion }) => curieOf({ label: EARL_LABEL.assertion, id: assertion })));
 	return readKeys.filter((key) => !keys.has(key));

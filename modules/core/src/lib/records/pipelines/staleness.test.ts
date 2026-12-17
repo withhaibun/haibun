@@ -12,7 +12,7 @@ import { mapDefinitionsToDomains } from "../../domains/domains.js";
 import { resolveOrigin } from "../../adapters/source-files.js";
 import { VERDICT, type TVerdict } from "../../domains/protocol.js";
 import { inTestStep, OPEN_TEST_LEVELS, storeOfDomains } from "../../test/declared-types.js";
-import { NODE_KEY, WRITE_VERB, curieOf, referenceTo, type TUnitWrite, type TWriteVerb } from "../domains/unit.js";
+import { NODE_KEY, WRITE_VERB, curieOf, referencedNames, referenceTo, type TUnitWrite, type TWriteVerb } from "../domains/unit.js";
 import { registeredWaypointQuery, rootInvalidation, standingQueryIdOf, waypointQueryIdOf } from "../derivations/dependencies.js";
 import { writeAll } from "./write-many.js";
 import { STORE_WIDE } from "../../actuality/domains/feature-trace.js";
@@ -54,7 +54,7 @@ import { EVERY_ACTION } from "../../domains/actions.js";
 import { EXPR } from "../../steps/domains/statement-ast.js";
 import { pageBound } from "../../steps/domains/quad-types.js";
 import { AccessQuery } from "../../domains/access-levels.js";
-import { EARL_ASSERTION_EDGE, EARL_LABEL, EARL_OUTCOME, earlDomainDefinitions, waypointAssertions, waypointTestCase } from "../../domains/earl.js";
+import { EARL_ASSERTION_EDGE, EARL_LABEL, EARL_OUTCOME, earlDomainDefinitions, watchedTestCase, waypointAssertions, waypointTestCase } from "../../domains/earl.js";
 import { writeEarlAssertions } from "./earl-assertions.js";
 import { assertionsOfTests } from "./corrections.js";
 import { holdsOneOf } from "../../steps/domains/quad-types.js";
@@ -320,7 +320,7 @@ describe("the staleness engine", () => {
 		expect(await store.readRecord(StandingQueryRecord, PAGES, AccessQuery.all)).toMatchObject({ verdict: VERDICT.proved });
 	});
 
-	it("asserts a waypoint's standing query alone, where a declared rule of the waypoint states its statement, and refuses one no rule states", async () => {
+	it("asserts each standing query against its own test case, a waypoint's where a declared rule states its statement, and refuses one no rule states", async () => {
 		const [WAYPOINT, WATCHED, FORGED] = [
 			waypointQueryIdOf(WAYPOINT_QUERY, Access.public),
 			standingQueryIdOf(WAYPOINT_QUERY, Access.public, "did:key:subscriber"),
@@ -344,8 +344,12 @@ describe("the staleness engine", () => {
 		expect(evaluated, "the forged query isn't evaluated").toEqual(expect.arrayContaining([WAYPOINT, WATCHED]));
 		expect(evaluated).not.toContain(FORGED);
 		const asserted = await store.readRecords({ label: EARL_LABEL.assertion, bound: pageBound(10), accessLevel: AccessQuery.all });
-		expect(asserted.total, "the waypoint's evaluation asserts, and the watched query's under the same name doesn't").toBe(1);
-		expect(JSON.stringify(asserted.vertices)).toContain(curieOf({ label: STANDING_QUERY_LABEL, id: WAYPOINT }));
+		const testOf = (query: string) =>
+			asserted.vertices.filter((one) => JSON.stringify(one[EARL_ASSERTION_EDGE.subject]).includes(query)).map((one) => referencedNames(one[EARL_ASSERTION_EDGE.test])[0]?.id);
+		expect(asserted.total, "the waypoint's evaluation and the watched query's each assert once").toBe(2);
+		expect(testOf(WAYPOINT), "the waypoint's query asserts the waypoint's test case").toEqual([waypointTestCase(WAYPOINT_QUERY).id]);
+		expect(testOf(WATCHED), "a watched query of the same name asserts its own test case, which its id names").toEqual([watchedTestCase(WATCHED).id]);
+		expect((await recordOf(store, EARL_LABEL.testCase, watchedTestCase(WATCHED).id, AccessQuery.all))?.name, "whose name is the name it is watched as").toBe(WAYPOINT_QUERY);
 		expect(await store.readRecord(StandingQueryRecord, FORGED, AccessQuery.all), "the forged query is refused with the declared statement").toMatchObject({
 			actionStatus: ACTION_STATUS.failed,
 			refused: { cause: REFUSAL_CAUSE.mismatch, field: "statement", expected: OTHER_READ.line, stated: PAGES_READ.line },

@@ -154,6 +154,9 @@ export const PREDICATE_NAMESPACE = "urn:haibun:predicate:";
 export const COMPARISON_NAMESPACE = "urn:haibun:comparison:";
 /** The namespace of a waypoint as an EARL test case, by its outcome, which every config that reaches the waypoint names alike. */
 export const WAYPOINT_NAMESPACE = "urn:haibun:waypoint:";
+/** The namespace of a watched statement as an EARL test case, by the id of its standing query, which no waypoint's, claim's or quorum's
+ *  test case shares. */
+export const WATCHED_NAMESPACE = "urn:haibun:watched:";
 /** The namespace of a claim as an EARL test case, by its type and the digest of the values of its claim key, which every record that
  *  states the same claim names alike. */
 export const CLAIM_NAMESPACE = "urn:haibun:claim:";

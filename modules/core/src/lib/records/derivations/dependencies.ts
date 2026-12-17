@@ -16,7 +16,7 @@ import { topologyEdges, type TEdgeDef, type THypermediaTopology, type TTypeLevel
 import { ACCESS_BROADEST_FIRST, statedLevel, withinAccess, type AccessLevel } from "../../domains/access-levels.js";
 import { individualRemedy } from "../../domains/references.js";
 import { canonicalJson, contentAddress } from "../../domains/content-address.js";
-import { EARL_LABEL, waypointTestCase } from "../../domains/earl.js";
+import { EARL_LABEL, watchedTestCase, waypointTestCase } from "../../domains/earl.js";
 import { EXCEEDED_BOUND, REFUSAL_CAUSE, type TRefusalCause } from "../../domains/refusal.js";
 import type { TRemedy } from "../../transport/domains/rpc-wire.js";
 import { VIA_FIELD } from "../../steps/domains/quad-types.js";
@@ -210,6 +210,13 @@ export const waypointQueryIdOf = (outcome: string, level: AccessLevel): string =
 /** Whether `query` is the standing query of the waypoint its name states: its id is the one `waypointQueryIdOf` derives from its name
  *  and its level. */
 export const isWaypointQuery = (query: Pick<TStandingQuery, "id" | "name" | "accessLevel">): boolean => query.id === waypointQueryIdOf(query.name, query.accessLevel);
+
+/** The EARL test case `query`'s evaluations assert, by its id and its name: the waypoint's where it is a waypoint's standing query, and
+ *  else the watched statement's own, which its id names. */
+export const standingQueryTest = (query: Pick<TStandingQuery, "id" | "name" | "accessLevel">): { id: string; name: string } => ({
+	id: (isWaypointQuery(query) ? waypointTestCase(query.name) : watchedTestCase(query.id)).id,
+	name: query.name,
+});
 
 /** The statement of `declared`, the statements of the rules of a waypoint whose proof reads, that `query` holds, compared as canonical
  *  JSON of the statement and its line. Undefined where no declared rule states the query's statement. */
