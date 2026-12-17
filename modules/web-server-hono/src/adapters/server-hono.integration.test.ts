@@ -345,25 +345,15 @@ describe("ServerHono", () => {
 
 		it("records a folder it serves as an Endpoint with its purpose, as a route is, and refuses one without a purpose", async () => {
 			server.addKnownStaticFolder(tmpdir(), "/files", { description: "files a test serves" });
-			server.checkAddIndexFolder(".", "/listing", { description: "an index a test serves" });
 			await new Promise((r) => setTimeout(r, 0)); // the mount's persist is fire-and-forget
 			expect(await recordOf(store, EndpointLabels.Endpoint, "/files", AccessQuery.all)).toMatchObject({ method: "GET", description: "files a test serves" });
-			expect(await recordOf(store, EndpointLabels.Endpoint, "/listing", AccessQuery.all)).toMatchObject({ method: "GET", description: "an index a test serves" });
 			expect(() => server.addKnownStaticFolder(tmpdir(), "/unstated", { description: "" })).toThrow("purpose.description is required");
 		});
 
-		it("serves only a folder its base holds, lists only what is under it, and lists a name as text", async () => {
+		it("serves only a folder its base holds", () => {
 			const base = testTempDir("served-");
-			mkdirSync(join(base, "shown"));
-			writeFileSync(join(base, "shown", "<b>named.txt"), "");
 			const held = new ServerHono(mockLogger, base, () => store, systemClock, OPEN, componentCallOf);
 			expect(() => held.checkAddStaticFolder("../..", "/out", P)).toThrow(`ServerHono: ../.. leads out of ${base}`);
-			expect(() => held.checkAddIndexFolder("..", "/out", P)).toThrow(`ServerHono: .. leads out of ${base}`);
-			held.checkAddIndexFolder("shown", "/listing", P);
-			const listing = await (await held.app.request("/listing/")).text();
-			expect(listing).toContain("&lt;b&gt;named.txt");
-			expect(listing).not.toContain("<b>");
-			expect((await held.app.request("/listing/%2e%2e/%2e%2e/")).status, "a request that leads out of the folder").toBe(404);
 		});
 
 		it("gates the files a folder at the root holds, and passes a request for a route beside it to that route", async () => {
@@ -451,10 +441,8 @@ describe("global middleware order across every mounting method", () => {
 	/** Mounts one route through every mounting method on `IWebServer` and returns their request paths and methods. */
 	function mountEveryWay(baseDir: string, options: TServing) {
 		mkdirSync(join(baseDir, "static"), { recursive: true });
-		mkdirSync(join(baseDir, "indexed"), { recursive: true });
 		mkdirSync(join(baseDir, "known"), { recursive: true });
 		writeFileSync(join(baseDir, "static", "page.txt"), "static");
-		writeFileSync(join(baseDir, "indexed", "page.txt"), "indexed");
 		writeFileSync(join(baseDir, "known", "page.txt"), "known");
 		const store = storeDeclaring({ [EndpointLabels.Endpoint]: { id: "url" } }, TEST_LEVELS);
 		const server = new ServerHono(mockLogger, baseDir, () => store, systemClock, options, componentCallOf);
@@ -462,7 +450,6 @@ describe("global middleware order across every mounting method", () => {
 		server.addRouteIfAbsent("post", "/by-route-if-absent", P, (c) => c.text("ok"));
 		server.addAll("/by-all", P, (c) => c.text("ok"));
 		server.checkAddStaticFolder("static", "/by-static", P);
-		server.checkAddIndexFolder("indexed", "/by-index", P);
 		server.addKnownStaticFolder(join(baseDir, "known"), "/by-known", P);
 		const mounted = [
 			{ method: "POST", path: "/by-route" },
@@ -470,7 +457,6 @@ describe("global middleware order across every mounting method", () => {
 			{ method: "POST", path: "/by-all" },
 			{ method: "GET", path: "/by-all/sub" },
 			{ method: "GET", path: "/by-static/page.txt" },
-			{ method: "GET", path: "/by-index/" },
 			{ method: "GET", path: "/by-known/page.txt" },
 		] as const;
 		return { server, mounted };

@@ -12,9 +12,8 @@ import { every } from "hono/combine";
 import { serve, type ServerType } from "@hono/node-server";
 import { serveStatic } from "@hono/node-server/serve-static";
 import { getConnInfo } from "@hono/node-server/conninfo";
-import { existsSync, statSync, readdirSync } from "fs";
+import { existsSync, statSync } from "fs";
 import { resolve, sep } from "path";
-import { esc } from "@haibun/core/lib/domains/document-content.js";
 import type { IEventLogger, IQuadStore } from "@haibun/core/lib/steps/ports.js";
 import type { TClock } from "@haibun/core/lib/actuality/ports.js";
 import { recordTime } from "@haibun/core/lib/actuality/domains/record-time.js";
@@ -289,36 +288,6 @@ export class ServerHono implements IWebServer {
 		this.addStaticFolderInternal(folder, mountAt, purpose, before);
 	}
 
-	checkAddIndexFolder(relativeFolder: string, mountAt: string, purpose: TRoutePurpose, ...before: MiddlewareHandler[]): void {
-		if (!relativeFolder) throw new Error("ServerHono.checkAddIndexFolder: relativeFolder is required");
-		if (!mountAt) throw new Error("ServerHono.checkAddIndexFolder: mountAt is required");
-		this.validatePurpose(purpose);
-		const folder = withinFolder(this.base, relativeFolder);
-		this.ensureNotMounted("get", mountAt);
-		this.validateFolderExists(folder);
-		this.eventLogger.debug(`ServerHono: serving index from ${folder} at ${mountAt}`);
-
-		const indexPath = mountAt.endsWith("/") ? `${mountAt}*` : `${mountAt}/*`;
-		const relativeOf = (c: Context) => c.req.path.replace(mountAt, "").replace(/^\//, "");
-		this._app.get(
-			indexPath,
-			forHeld(mountAt, (c) => holds(folder, relativeOf(c), undefined), before),
-			async (c) => {
-				const requestPath = relativeOf(c);
-				const fullPath = resolve(folder, requestPath);
-				if (!isWithin(folder, fullPath) || !existsSync(fullPath)) return c.notFound();
-				const stat = statSync(fullPath);
-				if (stat.isDirectory()) {
-					const files = readdirSync(fullPath);
-					return c.html(this.generateDirectoryListing(requestPath === "" ? ROOT : requestPath, files, mountAt));
-				}
-				const response = await serveStatic({ root: folder })(c, () => Promise.resolve());
-				return response ?? c.notFound();
-			},
-		);
-		this.mount("get", mountAt, folder, purpose);
-	}
-
 	private addStaticFolderInternal(folder: string, mountAt: string, purpose: TRoutePurpose, before: MiddlewareHandler[]): void {
 		this.validatePurpose(purpose);
 		this.validatePath(mountAt);
@@ -406,16 +375,6 @@ export class ServerHono implements IWebServer {
 				generatedAtTime: recordTime({ clock: this.clock }),
 			})
 			.catch((e: unknown) => this.unrecorded.push(`${type} ${path}: ${errorDetail(e)}`));
-	}
-
-	private generateDirectoryListing(dirPath: string, files: string[], mountAt: string): string {
-		const items = files
-			.map((file) => {
-				const href = `${mountAt}/${dirPath}/${file}`.replace(/\/+/g, "/");
-				return `<li><a href="${esc(href)}">${esc(file)}</a></li>`;
-			})
-			.join("\n");
-		return `<!DOCTYPE html><html><head><title>Index of ${esc(dirPath)}</title></head><body><h1>Index of ${esc(dirPath)}</h1><ul>${items}</ul></body></html>`;
 	}
 }
 

@@ -10,7 +10,6 @@
 	"AuthorityStepper.signingAs": "AuthorityStepper:signingAs",
 	"BlipsStepper.showDeclaredBlips": "Read:private",
 	"BlipsStepper.showWatchedBlips": "Read:private",
-	"BlipsStepper.stopWatchingBlips": "BlipsStepper:stopWatchingBlips",
 	"BlipsStepper.watchBlips": "BlipsStepper:watchBlips",
 	"ClientCacheStepper.showClientCache": "Read:public",
 	"ContainerStepper.engineResponds": "ContainerStepper:engineResponds",
@@ -225,7 +224,6 @@
 	"WebPlaywright.waitGone": "WebPlaywright:act",
 	"WebPlaywright.wheelOver": "WebPlaywright:act",
 	"WebServerStepper.asksToSignIn": "Read:public",
-	"WebServerStepper.indexFiles": "WebServerStepper:indexFiles",
 	"WebServerStepper.isListening": "WebServerStepper:isListening",
 	"WebServerStepper.serveFilesAt": "WebServerStepper:serveFilesAt",
 	"WebServerStepper.stopInstance": "WebServer:stop"

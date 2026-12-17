@@ -178,21 +178,6 @@ variable held.seen is "2"`,
 		expect(result.ok).toBe(false);
 	});
 
-	it("stops holding occurrences once watching stops", async () => {
-		const feature = {
-			path: "/features/test.feature",
-			content: `view scrolls 0
-watch blips "${SCROLL.name}"
-view scrolls 3
-stop watching blips
-view scrolls 9
-set held from show watched blips
-variable held.seen is "1"`,
-		};
-		const result = await passWithDefaults([feature], STEPPERS);
-		expect(result.ok).toBe(true);
-	});
-
 	it("lists the blips actuality can record, so a feature can find a name to watch", async () => {
 		const feature = {
 			path: "/features/test.feature",

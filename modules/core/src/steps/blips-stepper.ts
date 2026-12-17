@@ -12,7 +12,6 @@ import { AStepper, type IHasCycles, type IStepperCycles, declareSteps } from "..
 import { Access, type TDomainDefinition } from "../lib/domains/resources.js";
 import { blipDeclarations, blipDeclared, blipRollup, blipWatch, renderOccurrence, WATCH_WINDOW, type TBlipSeries } from "../lib/domains/blips.js";
 import { actionNotOK, actionOKWithProducts } from "../lib/domains/util.js";
-import { OK } from "../lib/domains/protocol.js";
 import type { TBlipEvent } from "../lib/domains/protocol.js";
 import * as z from "zod";
 import { listedSchema } from "../lib/domains/domains.js";
@@ -110,7 +109,7 @@ export default class BlipsStepper extends AStepper implements IHasCycles {
 
 	cycles: IStepperCycles = {
 		getConcerns: () => ({
-			phrases: { watchBlips: "watch blips", stopWatchingBlips: "stop watching blips", showWatchedBlips: "show watched blips", showDeclaredBlips: "show declared blips" },
+			phrases: { watchBlips: "watch blips", showWatchedBlips: "show watched blips", showDeclaredBlips: "show declared blips" },
 			domains: [
 				...this.memberDomains,
 				declareDomain({ selectors: [DOMAIN_BLIP_WATCH], schema: WatchSchema, description: "The blips a watch names, and the size of its window" }),
@@ -160,16 +159,6 @@ export default class BlipsStepper extends AStepper implements IHasCycles {
 					);
 				blipWatch.start(this.getWorld().eventLogger, watching);
 				return actionOKWithProducts({ watching, window: WATCH_WINDOW });
-			},
-		},
-		stopWatchingBlips: {
-			gwta: "stop watching blips",
-			description: "Stop collecting. The window already collected stays readable until a new watch replaces it.",
-			contract: { actionType: OUTSIDE_ACTION.control, changes: [] },
-			action: async () => {
-				await Promise.resolve();
-				blipWatch.stop();
-				return OK;
 			},
 		},
 		showWatchedBlips: {

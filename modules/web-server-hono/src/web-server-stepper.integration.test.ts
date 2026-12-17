@@ -195,24 +195,4 @@ fetch from "http://localhost:${port}/pub/hello.txt" includes "Hello World"
 		}
 		expect(result.ok).toBe(true);
 	});
-
-	it("serves directory index", async () => {
-		const port = 8133;
-		const feature = {
-			path: "/features/index.feature",
-			content: `
-webserver is listening for "webserverstepper serves index"
-index files from "test-content"
-fetch from "http://localhost:${port}/" includes "hello.txt"
-`,
-		};
-
-		const moduleOptions = { [getStepperOptionName(WebServerStepper, "PORT")]: String(port), ...SERVES_A_SITE };
-
-		const result = await passWithDefaults([feature], [WebServerStepper, VerifyStepper, LogicStepper], { ...DEF_PROTO_OPTIONS, moduleOptions });
-		if (!result.ok) {
-			console.error(JSON.stringify(result.featureResults[0]?.stepResults, null, 2));
-		}
-		expect(result.ok).toBe(true);
-	});
 });

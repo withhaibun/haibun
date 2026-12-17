@@ -34,7 +34,6 @@ const cycles = (wss: WebServerStepper): IStepperCycles => ({
 			asksToSignIn: "every visitor is prompted to sign in",
 			isListening: "webserver is listening for",
 			serveFilesAt: "serve files at",
-			indexFiles: "index files from",
 		},
 	}),
 	async startFeature() {
@@ -71,7 +70,7 @@ const cycles = (wss: WebServerStepper): IStepperCycles => ({
 });
 
 class WebServerStepper extends AStepper implements IHasOptions, IHasCycles {
-	description = "Serve static files, create directory indexes, and host web content";
+	description = "Serve static files and host web content";
 	/** Each feature's server is made before another stepper starts its feature, so a stepper serves on it as its feature starts. */
 	cyclesWhen = { startFeature: CycleWhen.FIRST - 2 };
 
@@ -182,19 +181,6 @@ class WebServerStepper extends AStepper implements IHasOptions, IHasCycles {
 			contract: { actionType: OUTSIDE_ACTION.activate, changes: [] },
 			action: ({ where, loc }) =>
 				this.mounting(`the files of ${loc} at ${where}`, (server) => server.checkAddStaticFolder(loc, where, filesFrom(loc), ...this.servedFolderGates(server))),
-		},
-		indexFiles: {
-			descriptionMedia: MEDIA_TYPE.markdown,
-			gwta: `index files from {loc: ${DOMAIN_FILE_PATH}}`,
-			description:
-				"Serves an index of the files in the directory on the feature's web server at the root, with the read each file requires and the artifact policy while the server dispatches `/rpc` calls, as the RPC option states. Fails, stating why the index wasn't served, where the mount is refused.",
-			// A mount is the server's in-memory state, and the Endpoint recording it is actuality's own
-			// bookkeeping, which the type's `observesActuality` states, so the contract's list stays empty.
-			contract: { actionType: OUTSIDE_ACTION.activate, changes: [] },
-			action: ({ loc }) =>
-				this.mounting(`an index of ${loc}`, (server) =>
-					server.checkAddIndexFolder(loc, "/", { description: `An index of the files in ${loc}` }, ...this.servedFolderGates(server)),
-				),
 		},
 	});
 

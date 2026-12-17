@@ -44,9 +44,6 @@ export interface IWebServer extends IRouteRegistry {
 	/** Serve the folder `relativeFolder` names under the server's base at `mountAt`, each request for a file it holds passing
 	 *  `before` first, such as a middleware that requires an action. */
 	checkAddStaticFolder(relativeFolder: string, mountAt: string, purpose: TRoutePurpose, ...before: MiddlewareHandler[]): void;
-	/** Serve an index of the folder `relativeFolder` names under the server's base at `mountAt`, each request for what it holds
-	 *  passing `before` first. */
-	checkAddIndexFolder(relativeFolder: string, mountAt: string, purpose: TRoutePurpose, ...before: MiddlewareHandler[]): void;
 	/** Serve a folder at `mountAt`, each request for a file it holds passing `before` first, such as a middleware that
 	 *  requires an action. */
 	addKnownStaticFolder(folder: string, mountAt: string, purpose: TRoutePurpose, ...before: MiddlewareHandler[]): void;
