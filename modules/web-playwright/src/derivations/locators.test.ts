@@ -3,7 +3,7 @@ import { AStepper, type IHasCycles, type IStepperCycles } from "@haibun/core/lib
 import { domainParts } from "@haibun/core/lib/domains/domains.js";
 import { OK, type TStepValue } from "@haibun/core/lib/domains/protocol.js";
 import { failWithDefaults, passWithDefaults, warmSteppers } from "@haibun/core/lib/test/lib.js";
-import LogicStepper from "@haibun/logic/logic-stepper.js";
+import { LogicStepper } from "@haibun/core/lib/test/logic-stepper.js";
 import VariablesStepper from "@haibun/core/steps/variables-stepper.js";
 import { locatorOf, pickLocator, wayLocator } from "./locators.js";
 import { CONCERN_METHOD, DOMAIN_PAGE_CONCERN, DOMAIN_PAGE_LOCATOR, DOMAIN_PAGE_TARGET, DOMAIN_PAGE_TEXT, WebPlaywrightDomains } from "../domains/web-playwright.js";

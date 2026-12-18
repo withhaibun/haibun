@@ -12,7 +12,7 @@ import TestSteps from "@haibun/core/lib/test/TestSteps.js";
 import Haibun from "@haibun/core/steps/haibun-stepper.js";
 import VariablesStepper from "@haibun/core/steps/variables-stepper.js";
 import WayfareStepper from "@haibun/core/steps/wayfare-stepper.js";
-import LogicStepper from "../logic-stepper.js";
+import { LogicStepper } from "@haibun/core/lib/test/logic-stepper.js";
 import { impureProofLines, impureProofs, impureProofsRefusal } from "./proof-reads.js";
 import { OPEN_DECLARATION } from "@haibun/core/lib/transport/domains/rpc-wire.js";
 import type { TDeclaredLine } from "@haibun/core/lib/domains/source-link.js";

@@ -3,7 +3,7 @@ import { failWithDefaults, passWithDefaults } from "@haibun/core/lib/test/lib.js
 import { MODIFIER } from "@haibun/core/lib/domains/modifiers.js";
 import { REFUSAL_CAUSE } from "@haibun/core/lib/domains/refusal-terms.js";
 import Haibun from "@haibun/core/steps/haibun-stepper.js";
-import LogicStepper from "@haibun/logic/logic-stepper.js";
+import { LogicStepper } from "@haibun/core/lib/test/logic-stepper.js";
 import WebServerStepper from "./web-server-stepper.js";
 
 const STEPPERS = [Haibun, WebServerStepper, LogicStepper];

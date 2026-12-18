@@ -7,7 +7,7 @@ import { describe, expect, it } from "vitest";
 import path from "node:path";
 import { expectStepGraphAsRecorded } from "./test/step-graph-baseline.js";
 import Haibun from "@haibun/core/steps/haibun-stepper.js";
-import LogicStepper from "./logic-stepper.js";
+import { LogicStepper } from "@haibun/core/lib/test/logic-stepper.js";
 import { stepSignatures, goalFactsOf } from "./derivations/goals.js";
 import { domainIri, goalFacts, stepIri } from "./derivations/goal-rules.js";
 import { listItems, quadsOf } from "./derivations/n3.js";

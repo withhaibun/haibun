@@ -7,7 +7,7 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { DEF_PROTO_OPTIONS, failWithDefaults, respondingPrompter, testWithWorld, warmSteppers, worldPrompted } from "@haibun/core/lib/test/lib.js";
 import DebuggerStepper from "@haibun/core/steps/debugger-stepper.js";
-import LogicStepper from "@haibun/logic/logic-stepper.js";
+import { LogicStepper } from "@haibun/core/lib/test/logic-stepper.js";
 import TestSteps from "@haibun/core/lib/test/TestSteps.js";
 import Haibun from "@haibun/core/steps/haibun-stepper.js";
 import VariablesStepper from "@haibun/core/steps/variables-stepper.js";

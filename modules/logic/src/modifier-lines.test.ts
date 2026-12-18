@@ -4,7 +4,7 @@ import { MODIFIER } from "@haibun/core/lib/domains/modifiers.js";
 import { REFUSAL_CAUSE } from "@haibun/core/lib/domains/refusal-terms.js";
 import Haibun from "@haibun/core/steps/haibun-stepper.js";
 import ResourcesStepper from "@haibun/core/steps/resources-stepper.js";
-import LogicStepper from "./logic-stepper.js";
+import { LogicStepper } from "@haibun/core/lib/test/logic-stepper.js";
 
 const STEPPERS = [Haibun, ResourcesStepper, LogicStepper];
 const RECORD = { persistedAs: "Tagging", id: "abc" };
