@@ -212,7 +212,7 @@ export const selectValuesFor = (scope: TReadScope, label: string): Promise<Recor
 	askElseHeld(
 		scope,
 		async (list) => {
-			if (Steps.stepNamed(list, SELECT_VALUES_STEP) === undefined) return {};
+			if (Steps.stepNamed(list, SELECT_VALUES_STEP)?.callable !== true) return {};
 			return (await scope.conduit().follow(reads(Steps.methodOf(list, SELECT_VALUES_STEP), { label }), `select values for ${label}`, SelectValuesSchema)).values;
 		},
 		async () => {

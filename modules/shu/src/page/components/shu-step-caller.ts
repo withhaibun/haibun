@@ -31,6 +31,7 @@ import { DOMAIN_INDIVIDUAL_ADDRESS, IndividualAddressSchema, type TIndividualAdd
 import { phraseParts } from "@haibun/core/lib/steps/domains/phrase.js";
 import { lineOfCall } from "@haibun/core/lib/steps/derivations/named-vars.js";
 import { errorDetail } from "@haibun/core/lib/domains/util.js";
+import { refusalOf } from "../derivations/refusal.js";
 import { TRACE_SEQ_PATH, TracedSchema, VERDICT } from "@haibun/core/lib/domains/protocol.js";
 import { ADD_ROW_LABEL, CALL_OUTCOME, DISMISS_LABEL, REMOVE_ROW_LABEL, RERUN_LABEL, RUN_LABEL, SHU_ATTR, SHU_EVENT, SHU_TAG } from "../../domains/elements.js";
 import { defineElement } from "../controllers/element-controller.js";
@@ -279,7 +280,7 @@ export class ShuStepCaller extends ShuElement<typeof EmptyStateSchema> {
 			this.#loadReferences(definition);
 			for (const [param, term] of Object.entries(this.formValues)) void this.#readPreview(definition, param, term);
 		} catch (err) {
-			this.unshown = { error: errorDetail(err) };
+			this.unshown = refusalOf(err);
 			return;
 		}
 		if (this.auto) await this.callStep({});

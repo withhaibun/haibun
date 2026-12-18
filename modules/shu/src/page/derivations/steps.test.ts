@@ -6,7 +6,8 @@ import { describe, expect, it } from "vitest";
 import { stepsShown } from "../../test/setup.js";
 import { catalogOf } from "../../test/catalog-fixture.js";
 import { filledCall, oneOpenInput, openInputsOf, pressedParams, recordSteps, operationLabel, stepVerb } from "./record-steps.js";
-import { domainOptions, methodOf } from "./steps.js";
+import { domainOptions, methodOf, stepNamed } from "./steps.js";
+import { stepListOf } from "../machines/registry.js";
 import { WAYPOINT_ENSURE_METHOD, WAYPOINT_OUTCOME_PARAM } from "@haibun/core/lib/steps/domains/waypoint-call.js";
 import { Access } from "@haibun/core/lib/domains/resources.js";
 
@@ -202,7 +203,7 @@ describe("domainOptions", () => {
 });
 
 describe("the step a name indexes where two steppers offer it", () => {
-	const read = (stepperName: string, more: { fallback?: boolean; precludes?: string[] }) => ({
+	const read = (stepperName: string, more: { fallback?: boolean; precludes?: string[]; callable?: boolean }) => ({
 		method: `${stepperName}-readRecord`,
 		stepperName,
 		stepName: "readRecord",
@@ -224,6 +225,13 @@ describe("the step a name indexes where two steppers offer it", () => {
 		{ order: "last", steps: [core, application] },
 	])("is the step that precludes the other, as a line resolves to it, where the site lists it $order", ({ steps }) => {
 		expect(methodOf(listOf(steps), "readRecord")).toBe(application.method);
+	});
+
+	it("names a declared step the page may not call, which states that it isn't callable", () => {
+		const shown = stepsShown([read("Own", { callable: false })]);
+		const locked = stepNamed(stepListOf(shown), "Own-readRecord");
+		expect(locked).toMatchObject({ method: "Own-readRecord", callable: false });
+		expect(stepNamed(stepListOf(shown), "Absent-step"), "a method no list holds").toBeUndefined();
 	});
 
 	it("is the step that isn't a fallback, whichever the site lists first", () => {

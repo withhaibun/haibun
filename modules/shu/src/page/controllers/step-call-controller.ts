@@ -10,7 +10,8 @@ import { INITIAL_STEP_CALL, STEP_CALL_EVENT, STEP_CALL_STATUS, stepCallTransitio
 import { READ_AGAIN_DO, type TPageRefusal } from "../domains/refusal.js";
 import { issuingCall, outcomeOf, recordingCall, type TCallOutcome } from "../pipelines/call-step.js";
 import { findStep, getAvailableSteps } from "./registry-controller.js";
-import { REMEDY } from "@haibun/core/lib/rpc-wire.js";
+import { lacksActionCallRefused, RefusedCall, REMEDY } from "@haibun/core/lib/rpc-wire.js";
+import { pageLacksFor } from "./authority-controller.js";
 import type { TCallLink } from "@haibun/core/lib/domains/hypermedia.js";
 import { followCall, heldForApproval } from "./read-controller.js";
 import { signCredentialRemedy, signDelegationRemedy } from "../authority/delegation/controllers/delegation-controller.js";
@@ -45,11 +46,12 @@ export class StepCallController {
 	}
 
 	/** Returns the definition of the step `method` names, once the page has read actuality's steps. Throws for a step that
-	 *  actuality doesn't declare. */
+	 *  actuality doesn't declare, and refuses a declared step the page may not call for the action it lacks, as a call of it is refused. */
 	async definitionOf(method: string): Promise<TStepDefinition> {
 		await getAvailableSteps();
 		const definition = findStep(method);
 		if (definition === undefined) throw new Error(`<shu-step-caller> calls ${method}, which actuality doesn't declare`);
+		if (!definition.callable) throw new RefusedCall(lacksActionCallRefused(method, pageLacksFor(definition)));
 		return definition;
 	}
 

@@ -28,6 +28,7 @@ import { PREVIEW_BOUND } from "@haibun/core/lib/domains/domain-preview.js";
 import { StepMethodSchema } from "@haibun/core/lib/steps/domains/step-method.js";
 import { LIMITED_TO_METHOD } from "@haibun/core/lib/step-discovery.js";
 import { REFUSAL_CAUSE, REMEDY } from "@haibun/core/lib/domains/refusal.js";
+import { requestRemedy } from "@haibun/core/lib/rpc-wire.js";
 
 /** A type a record of which the generic create writes. */
 const NOTE = "Note";
@@ -546,6 +547,18 @@ describe("shu-step-caller", () => {
 		expect([spec?.getAttribute("aria-invalid"), caller.shadowRoot?.activeElement === spec], "the input the remedy names").toEqual(["true", true]);
 		expect(caller.shadowRoot?.querySelector('input[name="domain"]')?.getAttribute("aria-invalid"), "another input").toBe("false");
 		expect(errorText(caller)).toContain("Correct spec");
+	});
+
+	it("draws a declared step the page may not call as the refusal of the action it lacks, with the request of that action as its remedy", async () => {
+		declareRegistry(stepsShown([{ method: "Lists-open", stepperName: "Lists", stepName: "open", pattern: "open {list}", paramDomains: { list: "string" }, callable: false }]));
+		const caller = document.createElement("shu-step-caller") as ShuStepCaller;
+		caller.setAttribute("step", "Lists-open");
+		document.body.appendChild(caller);
+		await new Promise((resolve) => setTimeout(resolve, 0));
+		await caller.updateComplete;
+		const refusal = caller.shadowRoot?.querySelector("shu-refusal") as (Element & { refusal?: unknown }) | null;
+		const action = requiredActionOf("Lists-open");
+		expect(refusal?.refusal).toMatchObject({ refused: { cause: REFUSAL_CAUSE.lacksAction, action }, remedy: requestRemedy(action ?? "") });
 	});
 
 	it("refuses to draw a step that actuality doesn't declare", async () => {

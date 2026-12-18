@@ -11,6 +11,8 @@ import { html, css, nothing, unsafeCSS, type TemplateResult, type PropertyValues
 import { repeat } from "lit/directives/repeat.js";
 import { disclosure, listWith, SHU_ACCENT_CONTROL_CSS, SHU_CARD_CSS, SHU_METADATA_CSS, SHU_PANEL_HEADING_CSS, SHU_SLOTTED_VIEW_CSS, shuBaseStyles } from "./styles.js";
 import "./shu-step-caller.js";
+import "./shu-refusal.js";
+import type { TStepDefinition } from "@haibun/core/lib/step-discovery.js";
 import { hasConduit } from "../controllers/conduit-controller.js";
 import { unificationRead } from "../controllers/read-controller.js";
 import { LoadController } from "../controllers/load-controller.js";
@@ -42,7 +44,8 @@ import { mountGraphPresenter, presenterIn } from "../controllers/presenter-contr
 import { persistingUnder, provideGraphScope } from "../graph/controllers/graph-scope.js";
 import type { TGraphPresenter, TPresenterNodeClick } from "../ports.js";
 import { domainRef, factIdRef, recordRef, stepRef } from "./shu-ref.js";
-import { findDomain } from "../controllers/registry-controller.js";
+import { findDomain, findStep } from "../controllers/registry-controller.js";
+import { pageLacksFor } from "../controllers/authority-controller.js";
 import { describedTpl } from "./shu-markdown.js";
 import { whyTpl } from "./why.js";
 import { stateBadgeTpl } from "./state-badge.js";
@@ -56,7 +59,7 @@ import { noteActualityFeature } from "../client-cache/controllers/device-control
 import { revealInDocument } from "./reveal.js";
 import { ClockController } from "../controllers/clock-controller.js";
 import { individualRemedy, REF_DENOTES, type TIndividualAddress } from "@haibun/core/lib/domains/references.js";
-import { REMEDY } from "@haibun/core/lib/rpc-wire.js";
+import { lacksActionCallRefused, REMEDY } from "@haibun/core/lib/rpc-wire.js";
 import { typeShownIn } from "../controllers/catalog-controller.js";
 import "./shu-spinner.js";
 import { ShuDomainChainView } from "./shu-domain-chain-view.js";
@@ -150,6 +153,16 @@ const feedGoalGraph = (presenter: TGraphPresenter, graph: TGraph): void => {
 
 /** The names of the panel's sections, which its summary counts. */
 const SECTION = { tasks: "Tasks", waypoints: "Waypoints", watched: "Watched statements", goals: "Goals" } as const;
+
+/** Returns the step `method` names where actuality declares it and the page may not call it, and undefined otherwise. */
+function lockedStep(method: string): TStepDefinition | undefined {
+	const step = findStep(method);
+	return step?.callable === false ? step : undefined;
+}
+
+/** Returns each step the page may not call that a rule among `waypoints` calls, once each, so the action it lacks is stated once and not in each rule. */
+const lockedRuleSteps = (waypoints: readonly TWaypointEntry[]): TStepDefinition[] =>
+	[...new Set(waypoints.filter((w) => w.paramSlots.length > 0).map((w) => w.method))].flatMap((method) => lockedStep(method) ?? []);
 
 /** The derivation of a waypoint's verdict: its standing query's last evaluation, its standing query, or the step that ensures it. */
 function waypointDerivation({ evaluatedBy, standingQuery, method }: TWaypointEntry): TBadgeDerivation {
@@ -532,9 +545,11 @@ export class ShuUnification extends ShuElement<typeof UnificationViewSchema> {
 			${rule ? nothing : this.renderStandingQueryTpl(w)}
 			${conformedByTpl(this.unification, waypointTestCase(w.outcome).id, w.outcome)}
 			${
-				rule
-					? html`<shu-step-caller class="wp-rule-form" step=${w.method} params=${JSON.stringify(w.args)} call-index=${String(this.unification?.waypoints.indexOf(w))}></shu-step-caller>`
-					: html`${w.verdict === VERDICT.proved ? "" : html`<div class="wp-error">${w.cause}</div>`}
+				rule && lockedStep(w.method) !== undefined
+					? nothing
+					: rule
+						? html`<shu-step-caller class="wp-rule-form" step=${w.method} params=${JSON.stringify(w.args)} call-index=${String(this.unification?.waypoints.indexOf(w))}></shu-step-caller>`
+						: html`${w.verdict === VERDICT.proved ? "" : html`<div class="wp-error">${w.cause}</div>`}
 						<button class="wp-run" type="button" data-concern=${SHU_CONCERNS["waypoint-run"]} data-concern-key=${w.outcome} ${labelledAs(`Ensure ${w.outcome}`)} @click=${(): void => this.chooseStep(w.method, w.args)}>Ensure</button>`
 			}
 		</div>`;
@@ -655,7 +670,7 @@ export class ShuUnification extends ShuElement<typeof UnificationViewSchema> {
 				shown && waypoints.length > 0
 					? html`<div data-copy=${waypointsCopySource}>${disclosure(
 							SECTION.waypoints,
-							html`${repeat(
+							html`${lockedRuleSteps(waypoints).map((step) => html`<shu-refusal .refusal=${lacksActionCallRefused(step.method, pageLacksFor(step))}></shu-refusal>`)}${repeat(
 								waypoints,
 								(w) => w.outcome,
 								(w) => this.renderWaypointEntryTpl(w),

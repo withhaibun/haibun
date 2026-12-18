@@ -6,13 +6,10 @@
 import { VERDICT } from "../../domains/protocol.js";
 import { withinAccess, type AccessLevel } from "../../domains/resources.js";
 import { mayRun, type TCallContext } from "../../domains/capability-context.js";
-import { callRefused, RefusedCall, REMEDY, requestRemedy, unprovenRefusal, type TRpcRefusal } from "../../transport/domains/rpc-wire.js";
+import { callRefused, lacksActionCallRefused, RefusedCall, REMEDY, unprovenRefusal, type TRpcRefusal } from "../../transport/domains/rpc-wire.js";
 import { REFUSAL_CAUSE } from "../../domains/refusal.js";
 import { invokedOnly, type TDeclaredQuorum } from "../../domains/quorum.js";
 import type { TStepDescriptor } from "../domains/step-discovery.js";
-
-/** A refusal that names the action the step requires. A caller can request that action from a holder. */
-const namedRefusal = (method: string, required: string): TRpcRefusal => callRefused(method, { cause: REFUSAL_CAUSE.lacksAction, action: required }, requestRemedy(required));
 
 /** Returns the refusal of a call of `step` whose action `quorum` lists as one that runs only as an invoked change request's call, where
  *  the call isn't the invocation of a change request granted for that action: it states the step that invokes a
@@ -34,7 +31,7 @@ export function authorizeToolCapability(
 ): void {
 	const lacked = mayRun(call, step);
 	// U-DECISION: the refusal states the action the caller lacks as its cause; the actions the caller holds stay in the call's record.
-	if (lacked) throw new RefusedCall(namedRefusal(step.method, lacked));
+	if (lacked) throw new RefusedCall(lacksActionCallRefused(step.method, lacked));
 	const uninvoked = invocationRefusal(step, call, quorum);
 	if (uninvoked !== undefined) throw new RefusedCall(uninvoked);
 	if (step.readsAt && readsIn && !withinAccess(step.readsAt, readsIn)) throw new Error(`${step.method} reads at ${step.readsAt}, and this call reads at ${readsIn}`);
@@ -52,6 +49,6 @@ export function refusal(method: string, required: string | undefined, principal:
 	// anti-enumeration. Its detail (`remedySaid`) discloses why the refusal names only the proof.
 	if (!principal) return unprovenRefusal(method);
 	return required
-		? namedRefusal(method, required)
+		? lacksActionCallRefused(method, required)
 		: { error: `${method}: actuality doesn't register a step of this method; show steps lists the methods it registers`, verdict: VERDICT.refuted };
 }

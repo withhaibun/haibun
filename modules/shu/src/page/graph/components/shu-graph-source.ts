@@ -321,7 +321,7 @@ class ShuGraphSource extends ShuElement<typeof GraphSourceStateSchema> {
 	 *  once the reader evaluated it. */
 	private renderEvaluation(frame: TFrame): TemplateResult | typeof nothing {
 		const claim = frameClaim(frame);
-		if (claim === undefined || [claim.method, ...UNHELD_READINGS.map(({ method }) => method)].some((method) => findStep(method) === undefined)) return nothing;
+		if (claim === undefined || [claim.method, ...UNHELD_READINGS.map(({ method }) => method)].some((method) => findStep(method)?.callable !== true)) return nothing;
 		const evaluated = this.#evaluated.get(frame.name);
 		const evaluate = () => void this.evaluate(frame.name, claim);
 		if (evaluated === undefined)

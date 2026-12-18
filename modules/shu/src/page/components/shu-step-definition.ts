@@ -17,8 +17,8 @@ import { shuBaseStyles } from "./styles.js";
 import { SHU_EVENT, SHU_TAG } from "../../domains/elements.js";
 import { defineElement } from "../controllers/element-controller.js";
 import { declaredStepRead } from "../controllers/registry-controller.js";
-import { holderOf, pageHolds, type THolder } from "../controllers/authority-controller.js";
-import { isRead, lackedAction, leavesRecord, type TAction } from "@haibun/core/lib/domains/actions.js";
+import { holderOf, pageLacksFor, type THolder } from "../controllers/authority-controller.js";
+import { isRead, leavesRecord, type TAction } from "@haibun/core/lib/domains/actions.js";
 import { LoadController } from "../controllers/load-controller.js";
 import type { TCallOutcome } from "../pipelines/call-step.js";
 import { actionRef, domainRef, originLink, sourceRef } from "./shu-ref.js";
@@ -75,9 +75,7 @@ export class ShuStepDefinition extends ShuElement<typeof StateSchema> {
 		if (!declared.ok) return declared;
 		const step = declared.value;
 		if (step.callable) return { ok: true, value: { step } };
-		// Actuality states which steps the page may call. The action the page lacks is the one its own holdings lack, or the step's.
-		const lacked = lackedAction(pageHolds(), step);
-		const action = lacked === undefined ? step.capability : lacked;
+		const action = pageLacksFor(step);
 		return { ok: true, value: { step, lacks: { action, holder: await holderOf(action) } } };
 	});
 

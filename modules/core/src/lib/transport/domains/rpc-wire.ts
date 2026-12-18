@@ -289,6 +289,9 @@ export function remedySaid(remedy: TRemedy): string {
 /** A refusal's text, as a log, a page that can't render its fields and an MCP result state it: its cause, then its remedy in words. */
 export const refusalSaid = (refused: TRefusalCause, remedy: TRemedy): string => `${causeSaid(refused)} (${remedySaid(remedy)})`;
 
+/** The refusal of a call of `method` whose caller doesn't hold `action`, the action the step requires, with the request of that action as its remedy. */
+export const lacksActionCallRefused = (method: string, action: string): TRpcRefusal => callRefused(method, { cause: REFUSAL_CAUSE.lacksAction, action }, requestRemedy(action));
+
 /** A host's refusal as a place that can't offer its remedy as a control states it: a refusal's text, which states its remedy, or a
  *  failure's message, then its remedy in words. */
 export const rpcRefusalSaid = (refusal: TRpcRefusal): string =>

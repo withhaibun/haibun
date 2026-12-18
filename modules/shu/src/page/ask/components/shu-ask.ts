@@ -406,7 +406,7 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 	private async readCatalog(): Promise<TAskCatalog> {
 		await getAvailableSteps();
 		const types = conversationTargetTypes();
-		if (types.length === 0 || !findStep(READS_A_TYPE)) return EMPTY_CATALOG;
+		if (types.length === 0 || findStep(READS_A_TYPE)?.callable !== true) return EMPTY_CATALOG;
 		const targets = await Promise.all(types.map(async (type) => ({ type, models: await this.readTargets(type) })));
 		return {
 			models: targets.flatMap(({ models }) => models),
@@ -432,7 +432,7 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 	/** The providers whose models actuality didn't register, read from the records of the type its models are grouped under. */
 	private async readProvidersWithout(models: string): Promise<{ type: string; providers: TConversationProvider[] } | undefined> {
 		const type = providerType(models);
-		if (!type || !findStep(READS_A_TYPE)) return undefined;
+		if (!type || findStep(READS_A_TYPE)?.callable !== true) return undefined;
 		const page = await conduit().follow(
 			reads(requireStep(READS_A_TYPE), { query: { label: type, accessLevel: AccessQuery.all, offset: 0, bound: pageBound(CATALOG_PAGE) } }),
 			"ask: read the providers",

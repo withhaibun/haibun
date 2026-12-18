@@ -168,10 +168,10 @@ const ANNOTATED_BODY_STYLE = `
 /** A link of the record the view offers as a control: the link, what following it does, and the action its step requires. */
 type TOfferedControl = { link: TCallLink; summary: string; capability: string };
 
-/** Returns `link` as a control, where it states what it does and the page holds its step. */
+/** Returns `link` as a control, where it states what it does and the page may call its step. */
 function controlOf(link: TCallLink): TOfferedControl | undefined {
 	const step = findStep(link.method);
-	return step === undefined || link.summary === undefined ? undefined : { link, summary: link.summary, capability: step.capability };
+	return step?.callable !== true || link.summary === undefined ? undefined : { link, summary: link.summary, capability: step.capability };
 }
 
 /** A note card ready to place: the annotation, the top its passage requires (aligned to the highlight), and the top at

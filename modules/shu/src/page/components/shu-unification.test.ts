@@ -34,6 +34,8 @@ import { providedGraphScope } from "../../test/setup.js";
 import { SHU_TARGETS } from "../../domains/concern-targets.js";
 import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
 import { REFUSAL_CAUSE, causeSaid } from "@haibun/core/lib/domains/refusal.js";
+import { requestRemedy } from "@haibun/core/lib/rpc-wire.js";
+import { requiredActionOf } from "../controllers/registry-controller.js";
 import { UNREAD_ISSUE } from "@haibun/core/lib/steps/derivations/read-statement.js";
 import { STANDING_QUERY_LABEL } from "@haibun/core/lib/records/domains/invalidation.js";
 import { watchedTestCase, waypointTestCase } from "@haibun/core/lib/domains/earl.js";
@@ -465,6 +467,31 @@ describe("shu-unification", () => {
 		expect(card?.querySelector(targetSelector(SHU_TARGETS["waypoint-unwatched"](rule.outcome)))).toBeNull();
 		expect(card?.querySelector(targetSelector(SHU_TARGETS["waypoint-state"](rule.outcome)))).toBeNull();
 		expect(card?.querySelector(targetSelector(SHU_TARGETS["waypoint-run"](rule.outcome)))).toBeNull();
+	});
+
+	it("states once the action the page lacks to ensure a waypoint, with its request remedy, and draws no form for a rule the page may not call", async () => {
+		const ENSURE = {
+			method: "WayfareStepper-ensure",
+			stepperName: "WayfareStepper",
+			stepName: "ensure",
+			pattern: "ensure {outcome}",
+			paramDomains: { outcome: "statement" },
+			callable: false,
+		};
+		declareRegistry(stepsShown([ENSURE]));
+		const ruleOf = (outcome: string) => ({
+			...wp(outcome, false),
+			verdict: VERDICT.unknown,
+			cause: "the waypoint takes id",
+			method: ENSURE.method,
+			args: { outcome },
+			paramSlots: ["id"],
+		});
+		const panel = await offeredPanel({ waypoints: [ruleOf("first lists {id}"), ruleOf("second lists {id}")] });
+		expect(panel.shadowRoot?.querySelectorAll("shu-step-caller").length, "no rule draws a form").toBe(0);
+		const refusals = [...(panel.shadowRoot?.querySelectorAll<Element & { refusal?: unknown }>("shu-refusal") ?? [])];
+		const action = requiredActionOf(ENSURE.method);
+		expect(refusals.map(({ refusal }) => refusal)).toMatchObject([{ refused: { cause: REFUSAL_CAUSE.lacksAction, action }, remedy: requestRemedy(action ?? "") }]);
 	});
 
 	it("lists each watched statement by its name with its line, its verdict and its standing query, and the records that conform to its test", async () => {

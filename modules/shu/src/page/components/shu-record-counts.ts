@@ -42,12 +42,12 @@ const countTpl = (text: string, mine: boolean, { concern }: TCountIds): Template
 	html`<span class=${countClass(mine)} data-concern=${concern.concern} data-concern-key=${concern.key ?? nothing}>${text}</span>`;
 
 /** Returns the call a press on a count makes with `link`, its open input taking `value` where the press holds one. Throws as the count
- *  renders where the page doesn't hold the link's step, or the link leaves another number of inputs open than the press fills. */
-// U-DECISION: a count whose call the page's steps don't hold yet shows as text, and the counts render again as the page reads its steps,
+ *  renders where the link leaves another number of inputs open than the press fills. */
+// U-DECISION: a count whose call the page may not make, or whose step it doesn't hold yet, shows as text, and the counts render again as the page reads its steps,
 // so a count a card renders before the steps arrive becomes a control once they do.
 function toggleOf(link: TCallLink, value: string | undefined): TToggle | undefined {
 	const step = findStep(link.method);
-	if (step === undefined) return undefined;
+	if (step?.callable !== true) return undefined;
 	// A count without a value, as a grouped tally at 0 is while its groups are empty, is a control only where its call leaves its
 	// inputs filled; a count that holds a value fills the call's one open input.
 	if (value === undefined && openInputsOf(step, link).length > 0) return undefined;

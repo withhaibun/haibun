@@ -25,7 +25,7 @@ import { CALL_INVOKE } from "@haibun/core/lib/domains/resources.js";
 import { passedStatementTpl } from "./shu-ref.js";
 import { normalizeStepKey } from "../derivations/steps.js";
 import { operationLabel, pressedParams } from "../derivations/record-steps.js";
-import { REMEDY } from "@haibun/core/lib/rpc-wire.js";
+import { lacksActionCallRefused, REMEDY } from "@haibun/core/lib/rpc-wire.js";
 import { refusalOf } from "../derivations/refusal.js";
 import { unaddressedRecord } from "../controllers/pane-controller.js";
 import type { TPageRefusal } from "../domains/refusal.js";
@@ -253,6 +253,13 @@ export class ShuRecordSteps extends ShuElement<typeof RecordStepsStateSchema> {
 			await this.#run(step, pressedParams(step, {}, `${step.verb}, run at once,`));
 			return;
 		}
+
+		// A step the page may not call takes no form: its press states the action it lacks, with the request of that action as its remedy.
+		if (!pageMay(step.capability))
+			return this.setState({
+				activeStep: undefined,
+				outcome: { method: step.method, summary: `${step.verb} refused`, refusal: lacksActionCallRefused(step.method, step.capability) },
+			});
 
 		this.setState({ activeStep: this.state.activeStep === key ? undefined : key });
 	}

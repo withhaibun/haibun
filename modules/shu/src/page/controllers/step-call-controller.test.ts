@@ -6,12 +6,14 @@ import "fake-indexeddb/auto";
  * never reached actuality states that instead of a refusal; a call that returned states nothing.
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { RefusedCall, ServerUnreachable } from "@haibun/core/lib/rpc-wire.js";
+import { RefusedCall, requestRemedy, ServerUnreachable } from "@haibun/core/lib/rpc-wire.js";
 import { errorDetail } from "@haibun/core/lib/domains/util.js";
 import { SHOW_STEP_DEFINITIONS_METHOD } from "@haibun/core/lib/step-discovery.js";
 import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
 import { CLIENT_LOG_METHOD } from "../domains/page-calls.js";
 import { StepCallController } from "./step-call-controller.js";
+import { findStep } from "./registry-controller.js";
+import { REFUSAL_CAUSE } from "@haibun/core/lib/domains/refusal.js";
 import { pageConcern } from "../../domains/concern-targets.js";
 import { aControllerHost } from "../components/controller-host.test-fake.js";
 import { openReportingPage, reportingTo, setupShuTest, stepsShown, type TReportedToRun, type TShuTestHandle } from "../../test/setup.js";
@@ -19,6 +21,8 @@ import { openReportingPage, reportingTo, setupShuTest, stepsShown, type TReporte
 /** The step the form calls, and the concern its call shows under, as the form states both. */
 const GREET = { method: "GreetStepper-greet", stepperName: "GreetStepper", stepName: "greet", pattern: "greet {name}", paramDomains: { name: "string" } };
 const CALL = pageConcern("step-call", "greet-0");
+/** A step actuality declares that the page may not call. */
+const LOCKED = { method: "GreetStepper-dismiss", stepperName: "GreetStepper", stepName: "dismiss", pattern: "dismiss {name}", paramDomains: { name: "string" }, callable: false };
 /** What actuality holds back for the call, and the cause the refusal states. */
 const REFUSED = 'GreetStepper-greet: "name" must not be empty.';
 
@@ -26,10 +30,10 @@ let t: TShuTestHandle | undefined;
 
 /** A page whose actuality ends the step's call as `ends` does, throwing its failure or returning what the step returned, and which
  *  takes the page's reports to actuality into `reported`. */
-async function aPage(ends: () => unknown, reported: TReportedToRun[]): Promise<StepCallController> {
+async function aPage(ends: () => unknown, reported: TReportedToRun[], steps: Parameters<typeof stepsShown>[0] = [GREET]): Promise<StepCallController> {
 	t = setupShuTest({
 		dispatch: (method, params, link) => {
-			if (method === SHOW_STEP_DEFINITIONS_METHOD) return stepsShown([GREET]);
+			if (method === SHOW_STEP_DEFINITIONS_METHOD) return stepsShown(steps);
 			if (method === CLIENT_LOG_METHOD) return reportingTo(reported)(method, params, link);
 			return ends();
 		},
@@ -92,6 +96,21 @@ describe("the log of a step call's end", () => {
 		settle?.({ greeted: "world" });
 		await underWay;
 		expect(reported, "a refusal the machine drops states no refusal").toEqual([]);
+	});
+
+	it("refuses the definition of a declared step the page may not call for the action it lacks, with the request of that action as its remedy", async () => {
+		const controller = await aPage(() => ({}), [], [GREET, LOCKED]);
+		const refused = await controller.definitionOf(LOCKED.method).then(
+			() => undefined,
+			(err: unknown) => (err instanceof RefusedCall ? err.refusal : undefined),
+		);
+		const action = findStep(LOCKED.method)?.capability;
+		expect(refused).toMatchObject({ refused: { cause: REFUSAL_CAUSE.lacksAction, action }, remedy: requestRemedy(action ?? "") });
+	});
+
+	it("refuses the definition of a method no list holds as one actuality doesn't declare", async () => {
+		const controller = await aPage(() => ({}), []);
+		await expect(controller.definitionOf("Absent-step")).rejects.toThrow("Absent-step, which actuality doesn't declare");
 	});
 
 	it("states nothing for a call that returned", async () => {

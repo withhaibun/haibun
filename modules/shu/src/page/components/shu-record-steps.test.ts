@@ -10,8 +10,9 @@ import { TestConduit } from "../../test/setup.js";
 import { MEDIA_TYPE } from "@haibun/core/lib/domains/media-types.js";
 import { ARIA_PART } from "../../domains/aria.js";
 import { Access } from "@haibun/core/lib/domains/resources.js";
-import { heldOwnRootActions, recordSteps } from "../controllers/registry-controller.js";
-import { RefusedCall } from "@haibun/core/lib/rpc-wire.js";
+import { heldOwnRootActions, recordSteps, requiredActionOf } from "../controllers/registry-controller.js";
+import { RefusedCall, requestRemedy } from "@haibun/core/lib/rpc-wire.js";
+import { REFUSAL_CAUSE } from "@haibun/core/lib/domains/refusal.js";
 import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
 import { UNDECLARED_STEP } from "../derivations/record-steps.js";
 import { REGISTRY_STATUS } from "../machines/registry.js";
@@ -351,6 +352,21 @@ describe("<shu-record-steps>", () => {
 		if (offered === undefined) throw new Error("the record isn't offered the step the caller may not call");
 		expect(offered.label, "offered from its declaration, not as an undeclared step").not.toContain(UNDECLARED_STEP);
 		expect(offered.locked).toBe(true);
+	});
+
+	it("states the action a locked step lacks on a press that would open its form, and opens no form", async () => {
+		const links = { inspect: { method: "Permits-inspectPermit", params: { permit: { id: "permit-100" } }, invoke: "form" as const } };
+		const { el, followed } = await mountWith(links, false);
+		const inspect = el.offers().find((a) => a.concern.key === "inspect");
+		if (inspect === undefined) throw new Error("the record isn't offered the inspect link");
+		expect(inspect.locked).toBe(true);
+		inspect.press();
+		await el.updateComplete;
+		const { activeStep, outcome } = (el as unknown as { state: { activeStep?: string; outcome?: { refusal?: unknown } } }).state;
+		const action = requiredActionOf("Permits-inspectPermit");
+		expect(activeStep, "no form opens").toBeUndefined();
+		expect(outcome?.refusal).toMatchObject({ refused: { cause: REFUSAL_CAUSE.lacksAction, action }, remedy: requestRemedy(action ?? "") });
+		expect(followed, "the site isn't called").toEqual([]);
 	});
 
 	it("opens a step the page lacks the authority for as any other, for the site to state what it needs", async () => {

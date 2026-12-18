@@ -209,7 +209,7 @@ export function recordSteps(list: TStepList, label: string, id: string, recordLi
 			// A call that takes a passage a reader selects is offered where the reader selects it, in the record's text.
 			if (link.waypointFills?.selection !== undefined) continue;
 			// A step the caller may not call is offered from its declaration, locked by the action it requires.
-			const step = stepNamed(list, link.method) ?? list.declared.find((declared) => declared.method === link.method);
+			const step = stepNamed(list, link.method);
 			if (!step) {
 				seenMethods.add(link.method);
 				result.push(undeclaredStep(link, rel));
