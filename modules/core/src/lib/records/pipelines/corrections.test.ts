@@ -8,7 +8,7 @@ import { resolveOrigin } from "../../adapters/source-files.js";
 import { Access, AccessQuery, LinkRelations, NOTE_LABEL, noteDomainDefinition, CONCEPT_LABEL, TAGGING_LABEL, PRINCIPAL_LABEL } from "../../domains/resources.js";
 import { bodyDomainDefinition } from "../../domains/resource-domains.js";
 import { conceptDomainDefinition, taggingDomainDefinition } from "../../domains/taxonomy-domains.js";
-import { EARL_LABEL, EARL_MODE, EARL_OUTCOME, earlDomainDefinitions } from "../../domains/earl.js";
+import { EARL_LABEL, EARL_MODE, EARL_OUTCOME, earlDomainDefinitions, TEST_CASE_KIND } from "../../domains/earl.js";
 import { OA_TAGGING } from "../../domains/vocabularies.js";
 import { attributedCall, callerAt, readerAt, runAsInstance, runInCall, runNested, runUnrecorded, verifiedCallerAt } from "../../domains/capability-context.js";
 import { EVERY_ACTION } from "../../domains/actions.js";
@@ -132,10 +132,11 @@ describe("a person's correction of a claim", () => {
 				step: `${STEP}.1`,
 				assertor: { id: TAGGER, name: TAGGER, accessLevel: Access.public },
 			};
-			const passed = { test: { ...test, name: "the tagging's claim", accessLevel: Access.public }, result: { outcome: EARL_OUTCOME.passed } };
+			const passed = { test: { ...test, name: "the tagging's claim", kind: TEST_CASE_KIND.claim, accessLevel: Access.public }, result: { outcome: EARL_OUTCOME.passed } };
 			await runInCall(callOf(TAGGER), () => writeEarlAssertions(at.store, { ...stated, results: [passed] }, AT));
 			const correction = await within(() => writeCorrection(at.ports, { claim, reason: REASON, at: LATER, step: STEP }));
 			expect(await recordOf(at.store, EARL_LABEL.assertion, correction.id, AccessQuery.all), name).toMatchObject({ mode: EARL_MODE.automatic });
+			expect((await recordOf(at.store, EARL_LABEL.testCase, test.id, AccessQuery.all))?.kind, `${name}: the correction's test case is a claim`).toBe(TEST_CASE_KIND.claim);
 			expect((await recordOf(at.store, TAGGING_LABEL, claim.id, AccessQuery.all))?.invalidatedAtTime, `${name}: the claim isn't marked`).toBeUndefined();
 			expect(await correctionOf(at, claim), `${name}: the person's assertion that the claim passed holds over it`).toBeUndefined();
 			await runInCall(callOf(CORRECTOR), () => writeCorrection(at.ports, { claim, reason: REASON, at: LATER, step: `${STEP}.2` }));

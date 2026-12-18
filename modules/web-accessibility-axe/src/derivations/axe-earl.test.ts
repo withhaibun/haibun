@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { EARL_OUTCOME } from "@haibun/core/lib/domains/earl.js";
+import { EARL_OUTCOME, TEST_CASE_KIND } from "@haibun/core/lib/domains/earl.js";
 import { axeAssertions } from "./axe-earl.js";
 import { axeResults, axeRule } from "./axe-results.test-fake.js";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
@@ -49,6 +49,7 @@ describe("axeAssertions", () => {
 		expect(itemAt(earl.results, 0).test).toEqual({
 			id: "https://dequeuniversity.com/rules/axe/4.13/image-alt",
 			name: "image-alt help",
+			kind: TEST_CASE_KIND.check,
 			description: "image-alt description",
 			url: "https://dequeuniversity.com/rules/axe/4.13/image-alt?application=axeAPI",
 			tags: ["wcag2a"],

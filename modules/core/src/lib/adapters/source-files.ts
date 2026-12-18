@@ -41,6 +41,12 @@ export function checkoutOf(dir: string): string | undefined {
 	}
 }
 
+/** Returns the path of `file` from the top of the git checkout that holds it, or undefined outside a checkout. */
+export function repositoryPathOf(file: string): string | undefined {
+	const top = checkoutOf(path.dirname(file));
+	return top === undefined ? undefined : path.relative(top, file);
+}
+
 /** Returns the top of the git checkout that holds a directory. */
 function checkoutTopOf(dir: string): string {
 	const top = checkoutOf(dir);
@@ -116,11 +122,11 @@ function declaredSource(file: string, lineNumber: number): TDeclaredSource {
 }
 
 /** Returns the declaration a line of a source file states, its path resolved from the working directory as a feature's base states
- *  it, or undefined where a package doesn't hold the file, as for a feature that a caller sends as text. */
+ *  it, or undefined where no package in a git checkout holds the file, as for a feature that a caller sends as text. */
 export function lineLocation({ path: at, lineNumber }: TDeclaredLine): TDeclaredSource | undefined {
 	const file = path.resolve(at);
 	const pkg = packageNameOf(file);
-	return pkg === undefined ? undefined : declaredIn(file, lineNumber, pkg);
+	return pkg === undefined || checkoutOf(path.dirname(file)) === undefined ? undefined : declaredIn(file, lineNumber, pkg);
 }
 
 /** Returns the path from the working directory of the file whose path from the top of the working directory's repository is `fromRepository`,

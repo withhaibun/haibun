@@ -118,7 +118,14 @@ export type TWakes = { hold(port: number, retryAfterSeconds: number, wake: () =>
 
 /** The ports that fork the instances and runs of a supervisor, read their configurations and actualities, call their hosts, load a
  *  template's steppers, write its spaces' files and hold its stopped spaces' ports. */
-export type TSupervisorPorts = Pick<TCliPorts, "fs" | "actualities" | "steppers"> & { processes: TProcesses; hosts: THosts; spaces: TSpaceFiles; wakes: TWakes };
+export type TSupervisorPorts = Pick<TCliPorts, "fs" | "actualities" | "steppers"> & {
+	processes: TProcesses;
+	hosts: THosts;
+	spaces: TSpaceFiles;
+	wakes: TWakes;
+	/** The path of a file from the top of the git checkout that holds it, or undefined outside a checkout. */
+	repositoryPath(file: string): string | undefined;
+};
 
 /** The containers a feature starts on the host's network: a start from an image, pulled where the host doesn't hold it, a command run in one, its removal, the labels of a
  *  container a name holds, and whether a GET of an address returns a success status. */

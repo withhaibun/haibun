@@ -10,7 +10,7 @@ import { PROV_WAS_DERIVED_FROM } from "../../domains/vocabularies.js";
 import { VIA_FIELD } from "../../steps/domains/quad-types.js";
 import { STORE_WIDE } from "../../actuality/domains/feature-trace.js";
 import { NODE_KEY } from "../domains/unit.js";
-import { EARL_ASSERTION_EDGE, EARL_LABEL, earlDomainDefinitions } from "../../domains/earl.js";
+import { EARL_ASSERTION_EDGE, EARL_LABEL, earlDomainDefinitions, TEST_CASE_KIND } from "../../domains/earl.js";
 import {
 	INVALIDATION_DEPTH,
 	INVALIDATION_DOMAINS,
@@ -29,6 +29,7 @@ import {
 	isWaypointQuery,
 	registeredQuery,
 	registeredWaypointQuery,
+	standingQueryTest,
 	waypointQueryIdOf,
 	rootInvalidation,
 	stalenessDeclarations,
@@ -122,6 +123,14 @@ describe("the dependency relations", () => {
 /** The root invalidation of a write of the page `p1`, as its record states it. */
 const ROOT: TInvalidation = { ...(rootInvalidation({ label: PAGE, id: "p1" }, AT, Access.private) as unknown as TInvalidation), actionStatus: ACTION_STATUS.active };
 const dependent = (id: string, accessLevel: TDependent["accessLevel"]): TDependent => ({ label: SUMMARY, id, accessLevel });
+
+describe("a standing query's test case", () => {
+	it("is a waypoint where the query is a waypoint's, and else a watched statement", () => {
+		const query = { name: "the pages are held", accessLevel: Access.opened };
+		expect(standingQueryTest({ ...query, id: waypointQueryIdOf(query.name, query.accessLevel) }).kind).toBe(TEST_CASE_KIND.waypoint);
+		expect(standingQueryTest({ ...query, id: "watched-1" }).kind).toBe(TEST_CASE_KIND.watchedStatement);
+	});
+});
 
 describe("an invalidation's children", () => {
 	it("invalidate each dependent at the more restricted of the upstream's level and its own, once for one write", () => {

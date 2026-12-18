@@ -20,6 +20,7 @@ import {
 	EARL_SUBJECT,
 	EARL_TEST,
 	EARL_TEST_CASE,
+	EARL_TEST_CRITERION,
 	EARL_TEST_RESULT,
 	EARL_TEST_SUBJECT,
 	NAMESPACE,
@@ -31,6 +32,7 @@ import {
 	WAYPOINT_NAMESPACE,
 	CLAIM_NAMESPACE,
 	QUORUM_NAMESPACE,
+	SCHEMA_ADDITIONAL_TYPE,
 	SCHEMA_IS_PART_OF,
 	SEC_PROOF,
 } from "./vocabularies.js";
@@ -67,6 +69,20 @@ export const EARL_LABEL = {
 	pointer: "Pointer",
 	assertionSet: ASSERTION_SET_LABEL,
 } as const;
+
+/** The kinds of test case, each stated by the writer of its assertion: a waypoint's proof, a statement a subscriber watches, a feature of a
+ *  config's run, a module of a test runner's run, the claim a record states, a record's quorum, and a check an assertor names by its own id,
+ *  such as an accessibility rule. */
+export const TEST_CASE_KIND = {
+	waypoint: "Waypoint",
+	watchedStatement: "WatchedStatement",
+	feature: "Feature",
+	testModule: "TestModule",
+	claim: "Claim",
+	quorum: "Quorum",
+	check: "Check",
+} as const;
+export type TTestCaseKind = (typeof TEST_CASE_KIND)[keyof typeof TEST_CASE_KIND];
 
 /** The EARL TestCase of the waypoint `outcome`: the record a record's dcterms:conformsTo names, and whose assertions state the waypoint's verdict. */
 export const waypointTestCase = (outcome: string) => ({ persistedAs: EARL_LABEL.testCase, id: `${WAYPOINT_NAMESPACE}${encodeURIComponent(outcome)}` });
@@ -139,10 +155,21 @@ export const EARL_ASSERTION_EDGE = {
 } as const;
 
 const AssertorSchema = PersistedVertexSchema.extend({ id: z.string(), name: z.string(), generatedAtTime: z.string() });
-const TestSubjectSchema = PersistedVertexSchema.extend({ id: z.string(), url: z.string().optional(), generatedAtTime: z.string() });
+const TestSubjectSchema = PersistedVertexSchema.extend({
+	id: z.string(),
+	url: z.string().optional(),
+	/** The path, from the top of its repository, of the file the subject is, where its writer holds it: a config's file or a suite's. A
+	 *  record conforms to each test asserted of the subject by conforming to the document at that path. */
+	sourcePath: z.string().min(1).optional(),
+	generatedAtTime: z.string(),
+});
+/** A test subject's edge: the subject it is part of, as a config is part of the suite that runs it. */
+export const TEST_SUBJECT_EDGE = { isPartOf: "isPartOf" } as const;
 export const TestCaseSchema = PersistedVertexSchema.extend({
 	id: z.string(),
 	name: z.string(),
+	/** What kind of test the test case is, which a reader groups test cases by. */
+	kind: z.enum(TEST_CASE_KIND),
 	description: z.string().optional(),
 	/** Where the test case's guidance is read. */
 	url: z.string().optional(),
@@ -221,6 +248,8 @@ type TTestSubject = z.infer<typeof TestSubjectSchema>;
 export type TTestCase = z.infer<typeof TestCaseSchema>;
 /** The field of a test case that states the path of the file that declares it. */
 export const TEST_CASE_SOURCE = TestCaseSchema.keyof().enum.sourcePath;
+/** The field of a test subject that states the path of the file it is. */
+export const TEST_SUBJECT_SOURCE = TestSubjectSchema.keyof().enum.sourcePath;
 type TTestResult = z.infer<typeof TestResultSchema>;
 
 /** The levels an EARL assertion is written at: the level its writer states, which can be any level. */
@@ -256,8 +285,11 @@ export const earlDomainDefinitions: TDomainDefinition[] = [
 			accessLevel: ACCESS_BROADEST_FIRST,
 			type: EARL_TEST_SUBJECT,
 			id: "id",
-			properties: { id: LinkRelations.IDENTIFIER.rel, url: LinkRelations.URL.rel },
+			properties: { id: LinkRelations.IDENTIFIER.rel, url: LinkRelations.URL.rel, sourcePath: LinkRelations.SOURCE_PATH.rel },
+			edges: { [TEST_SUBJECT_EDGE.isPartOf]: { rel: LinkRelations.PART_OF.rel, iri: SCHEMA_IS_PART_OF, range: EARL_LABEL.testSubject, reference: true } },
 			displayLabel: "id",
+			// A read of the tests asserted of a file's subject compares the path each subject states.
+			sortColumns: { [TEST_SUBJECT_SOURCE]: TEXT_COLUMN },
 		},
 	}),
 	declareDomain({
@@ -269,11 +301,13 @@ export const earlDomainDefinitions: TDomainDefinition[] = [
 			persistedAs: EARL_LABEL.testCase,
 			observesActuality: true,
 			type: EARL_TEST_CASE,
+			subClassOf: EARL_TEST_CRITERION,
 			id: "id",
 			accessLevel: ACCESS_BROADEST_FIRST,
 			properties: {
 				id: LinkRelations.IDENTIFIER.rel,
 				name: LinkRelations.NAME.rel,
+				kind: { rel: LinkRelations.ADDITIONAL_TYPE.rel, iri: SCHEMA_ADDITIONAL_TYPE },
 				description: { rel: LinkRelations.CONTENT.rel, iri: DCTERMS_DESCRIPTION },
 				url: LinkRelations.URL.rel,
 				sourcePath: LinkRelations.SOURCE_PATH.rel,
@@ -418,9 +452,9 @@ type TAssertedTest = TUnleveledRecord<Omit<TTestCase, "generatedAtTime">>;
  *  `sharedTestCaseLevel` states it. */
 export type TVerdictAsserted = { step: string; verdict: TVerdict; info: string; used: readonly TReference[]; accessLevel: AccessLevel; testCaseLevel: AccessLevel };
 
-/** A test case as the writer of its assertion names it: its id, its name, and the path of the file that declares it where the writer
- *  holds it. */
-export type TNamedTest = Pick<TTestCase, "id" | "name" | "sourcePath">;
+/** A test case as the writer of its assertion names it: its id, its name, its kind, and the path of the file that declares it where the
+ *  writer holds it. */
+export type TNamedTest = Pick<TTestCase, "id" | "name" | "kind" | "sourcePath">;
 
 /** Returns the assertion `assertor` states of `subject`: the verdict of a proof against the test case `test`, with what the
  *  result states and the records the proof read. A standing query's evaluation states its verdict through it, a waypoint's or a watched
@@ -444,7 +478,7 @@ export const waypointAssertions = (
 	assertor: TEarlAssertions["assertor"],
 	subject: TEarlAssertions["subject"],
 	{ outcome, ...asserted }: TVerdictAsserted & { outcome: string },
-): TEarlAssertions => verdictAssertions(assertor, subject, { id: waypointTestCase(outcome).id, name: outcome }, asserted);
+): TEarlAssertions => verdictAssertions(assertor, subject, { id: waypointTestCase(outcome).id, name: outcome, kind: TEST_CASE_KIND.waypoint }, asserted);
 
 /** Whether a principal attested a record: a principal that attested it doesn't attest it again. */
 export const ATTESTATION_STATE = { attested: "attested", unattested: "unattested" } as const;
@@ -472,6 +506,6 @@ export const attestationAssertions = (
 	{ step, outcome, info, used, accessLevel, testCaseLevel }: TAttested,
 ): TEarlAssertions => {
 	const subject = curieOf(record);
-	const test = { id: quorumTestCase(record).id, name: `the quorum of ${subject}`, accessLevel: testCaseLevel };
+	const test = { id: quorumTestCase(record).id, name: `the quorum of ${subject}`, kind: TEST_CASE_KIND.quorum, accessLevel: testCaseLevel };
 	return { accessLevel, assertor, subject: { id: subject, accessLevel }, step, results: [{ test, result: { outcome, info }, used }] };
 };

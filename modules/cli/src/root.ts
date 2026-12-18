@@ -14,6 +14,7 @@ import { consolePrompter } from "@haibun/core/lib/prompts/root.js";
 import { staleRecordsPorts } from "@haibun/core/lib/records/root.js";
 import { eventSink } from "@haibun/core/lib/steps/root.js";
 import { watchEventLoop } from "@haibun/core/lib/adapters/event-loop-watch.js";
+import { repositoryPathOf } from "@haibun/core/lib/adapters/source-files.js";
 import * as actualities from "./adapters/actualities.js";
 import { fileSystem, processes } from "./adapters/processes.js";
 import { permission, suiteLanes } from "./adapters/suite.js";
@@ -61,7 +62,16 @@ const hosts: THosts = {
 
 /** The ports that fork a supervisor's instances and runs, read their configurations and actualities, call their hosts, load a template's
  *  steppers, write its spaces' files and hold its stopped spaces' ports. */
-export const supervisorPorts: TSupervisorPorts = { fs: fileSystem, actualities, steppers: getSteppers, processes, hosts, spaces: spaceFiles, wakes: wakeListeners };
+export const supervisorPorts: TSupervisorPorts = {
+	fs: fileSystem,
+	actualities,
+	steppers: getSteppers,
+	processes,
+	hosts,
+	spaces: spaceFiles,
+	wakes: wakeListeners,
+	repositoryPath: repositoryPathOf,
+};
 
 /** The directory a base names, by its path from `from` or by a package's export, which is found from `from` as Node finds a package. */
 export const locatedBase = (named: string, from: string): string => (namesPackage(named) ? supervisorPorts.fs.packageLocation(named, from) : path.resolve(from, named));

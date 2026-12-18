@@ -3,7 +3,7 @@
  * config is the test subject. Each feature the run ended and each waypoint whose rule a line applied is a test case, and its result states
  * how the feature ended, or the verdict the waypoint's proof gave with the lines beneath it as they ran.
  */
-import { EARL_OUTCOME, waypointAssertions as assertedWaypoint, type TEarlAssertions } from "@haibun/core/lib/domains/earl.js";
+import { EARL_OUTCOME, TEST_CASE_KIND, waypointAssertions as assertedWaypoint, type TEarlAssertions } from "@haibun/core/lib/domains/earl.js";
 import { LIFECYCLE_STAGE, STATUS, VERDICT_MARK, type TStepEvent, type TVerdict } from "@haibun/core/lib/domains/protocol.js";
 import { READING } from "@haibun/core/lib/steps/domains/stepper.js";
 import type { AccessLevel } from "@haibun/core/lib/domains/access-levels.js";
@@ -27,8 +27,9 @@ export const OUTCOME_OF_FEATURE_END = {
 	[STATUS.stopped]: EARL_OUTCOME.cantTell,
 } as const satisfies Record<TFeatureEnd, string>;
 
-/** The test subject of a config's run: the config, by the URL of its file. */
-export const configSubject = (configUrl: string) => ({ id: configUrl, url: configUrl });
+/** The test subject of a config's run, or of a suite's: the file, by its URL, with its path from the top of its repository where a
+ *  checkout holds it. */
+export const configSubject = (configUrl: string, sourcePath?: string) => ({ id: configUrl, url: configUrl, ...(sourcePath === undefined ? {} : { sourcePath }) });
 
 /** A feature a run ended: the record of its level, its path, its name and how it ended, and why it ran or was skipped where the process
  *  that states its features planned it. */
@@ -53,6 +54,7 @@ export const featureAssertions = (subject: TEarlAssertions["subject"], feature: 
 			test: {
 				id: featureTestId(subject.id, feature.path),
 				name: feature.name,
+				kind: TEST_CASE_KIND.feature,
 				...(feature.sourcePath === undefined ? {} : { sourcePath: feature.sourcePath }),
 				accessLevel: testCaseLevel,
 			},

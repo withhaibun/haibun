@@ -10,7 +10,7 @@ import VariablesSteppers from "./variables-stepper.js";
 import { WayfareStepper } from "./wayfare-stepper.js";
 import { AStepper, declareSteps } from "../lib/steps/domains/stepper.js";
 import { actionOK, actionOKWithProducts } from "../lib/domains/util.js";
-import { ASSUMING_MODE, EARL_LABEL, EARL_OUTCOME, earlDomainDefinitions } from "../lib/domains/earl.js";
+import { ASSUMING_MODE, EARL_LABEL, EARL_OUTCOME, earlDomainDefinitions, TEST_CASE_KIND } from "../lib/domains/earl.js";
 import { writeEarlAssertions } from "../lib/records/pipelines/earl-assertions.js";
 import { referenceTo } from "../lib/records/domains/unit.js";
 import { UNITS_GIVEN } from "../lib/steps/domains/contract.js";
@@ -529,7 +529,7 @@ describe("assuming", () => {
 				contract: { changes: [UNITS_GIVEN], products: DOMAIN_INDIVIDUAL_ADDRESS },
 				action: async ({ maker, mode }) => {
 					const store = this.getWorld().shared.getStore();
-					const results = [{ test: { id: CRITERION, name: CRITERION, accessLevel: Access.public }, result: { outcome: EARL_OUTCOME.passed } }];
+					const results = [{ test: { id: CRITERION, name: CRITERION, kind: TEST_CASE_KIND.check, accessLevel: Access.public }, result: { outcome: EARL_OUTCOME.passed } }];
 					await writeEarlAssertions(store, { accessLevel: Access.public, assertor: ASSERTOR, subject: { id: PAGE, accessLevel: Access.public }, step: "0.1", results }, AT);
 					const members = [{ subject: PAGE, test: CRITERION, outcome: EARL_OUTCOME.failed, info: "assumed" }];
 					const set = { "@type": EARL_LABEL.assertionSet, name: "fails", mode, members, generatedAtTime: AT, accessLevel: Access.public };

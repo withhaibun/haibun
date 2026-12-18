@@ -259,6 +259,9 @@ function stoppedBeforeServing(dir: string, child: ChildProcess, actuality: TActu
 const runStopped = (held: TRun): string | undefined =>
 	held.ended !== null ? `it exited with code ${held.ended}` : actualityEnded(held.outcome.actuality) ? "its features ended" : undefined;
 
+/** Returns the test subject of the config or suite `file`, by its absolute path, with its path from the top of its repository. */
+const subjectOf = (file: string): TRunSubject => runSubjectOf(file, supervisorPorts.repositoryPath(file));
+
 /** Returns the bases `where` names, comma-separated as a command line names them: the first a config the child reads, or a directory
  *  that holds the config.json it reads, by its path or its package's export, and each after it a waypoint library by its path or its
  *  package, which is found from the config's directory. Each is resolved, so the child reads the bases this process names. Throws with
@@ -353,11 +356,11 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 	/** The files of the roots the configs of a suite hash, which each config of the suite shares. */
 	private readonly suiteHashes: TRootHashes = supervisorPorts.actualities.rootHashes();
 	/** The suite this process supervises: its name and when it began, and whether its shared setup has been stated. */
-	private suite?: { name: string; began: number; setupStated: boolean };
+	private suite?: { name: string; began: number; setupStated: boolean; subject: TRunSubject };
 
 	/** Records that this process supervises the suite `name`, which begins now. */
 	beginSuite(name: string): void {
-		this.suite = { name, began: this.getWorld().clock.now(), setupStated: false };
+		this.suite = { name, began: this.getWorld().clock.now(), setupStated: false, subject: subjectOf(path.resolve(name)) };
 	}
 
 	/** Returns the TRun this process holds under the name `run`. Throws with `doing` as the prefix when this process didn't start a run of that name. */
@@ -710,7 +713,7 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 			...(standing ? { [SEQ_PATH_FIELD.ranOn]: localOrigin(port) } : {}),
 			...(refusal.handed === undefined ? {} : digestFields(actualityDigest(refusal.handed.digest))),
 		};
-		const subject = runSubjectOf(config);
+		const subject = subjectOf(config);
 		const held: TRun = {
 			child,
 			tail: new RunTail(RUN_TAIL_CHARS),
@@ -725,7 +728,7 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 			writing: Promise.resolve(),
 			verified: refusal.handed,
 		};
-		this.thenWrite(held, () => writeRunSubject(this.getWorld().shared.getStore(), subject, recordTime(this.getWorld())));
+		this.thenWrite(held, () => writeRunSubject(this.getWorld().shared.getStore(), subject, recordTime(this.getWorld()), this.suite?.subject));
 		const take = (data: Buffer): void => this.take(held, data.toString());
 		child.stdout?.on("data", take);
 		child.stderr?.on("data", take);
@@ -802,9 +805,9 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 	private async writeSkipped(config: string, naming: TLevelNaming, verification: NonNullable<Awaited<ReturnType<typeof launchReadOf>>["verification"]>): Promise<void> {
 		const evidence = supervisorPorts.actualities.evidenceAgainst(verification);
 		if (evidence === undefined) throw new Error(`${config} held as it was, and its actualities file holds the actuality it compared against`);
-		const subject = runSubjectOf(config);
+		const subject = subjectOf(config);
 		const recording: TRecording = { naming, stated: {}, subject, levels: new Map(), writing: Promise.resolve() };
-		this.thenWrite(recording, () => writeRunSubject(this.getWorld().shared.getStore(), subject, recordTime(this.getWorld())));
+		this.thenWrite(recording, () => writeRunSubject(this.getWorld().shared.getStore(), subject, recordTime(this.getWorld()), this.suite?.subject));
 		const ids = supervisorPorts.actualities.lastResultsAgainst(verification).map(({ path: featurePath }, i) => ({ id: `feature ${i + 1}`, featurePath }));
 		const ended = { status: LEVEL_STATUS.untested };
 		const cause: TCause = { kind: CAUSE.unchanged, age: evidence.age };

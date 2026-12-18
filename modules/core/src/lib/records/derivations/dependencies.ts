@@ -16,7 +16,7 @@ import { topologyEdges, type TEdgeDef, type THypermediaTopology, type TTypeLevel
 import { ACCESS_BROADEST_FIRST, statedLevel, withinAccess, type AccessLevel } from "../../domains/access-levels.js";
 import { individualRemedy } from "../../domains/references.js";
 import { canonicalJson, contentAddress } from "../../domains/content-address.js";
-import { EARL_LABEL, watchedTestCase, waypointTestCase, type TNamedTest } from "../../domains/earl.js";
+import { EARL_LABEL, TEST_CASE_KIND, watchedTestCase, waypointTestCase, type TNamedTest } from "../../domains/earl.js";
 import { EXCEEDED_BOUND, REFUSAL_CAUSE, type TRefusalCause } from "../../domains/refusal.js";
 import type { TRemedy } from "../../transport/domains/rpc-wire.js";
 import { VIA_FIELD } from "../../steps/domains/quad-types.js";
@@ -211,10 +211,12 @@ export const waypointQueryIdOf = (outcome: string, level: AccessLevel): string =
  *  and its level. */
 export const isWaypointQuery = (query: Pick<TStandingQuery, "id" | "name" | "accessLevel">): boolean => query.id === waypointQueryIdOf(query.name, query.accessLevel);
 
-/** The EARL test case `query`'s evaluations assert, by its id and its name: the waypoint's where it is a waypoint's standing query, and
- *  else the watched statement's own, which its id names, with the path of the file that declares it where the query states it. */
+/** The EARL test case `query`'s evaluations assert, by its id, its name and its kind: the waypoint's where it is a waypoint's standing
+ *  query, and else the watched statement's own, which its id names, with the path of the file that declares it where the query states it. */
 export const standingQueryTest = (query: Pick<TStandingQuery, "id" | "name" | "accessLevel" | "sourcePath">): TNamedTest => ({
-	id: (isWaypointQuery(query) ? waypointTestCase(query.name) : watchedTestCase(query.id)).id,
+	...(isWaypointQuery(query)
+		? { id: waypointTestCase(query.name).id, kind: TEST_CASE_KIND.waypoint }
+		: { id: watchedTestCase(query.id).id, kind: TEST_CASE_KIND.watchedStatement }),
 	name: query.name,
 	...(query.sourcePath === undefined ? {} : { sourcePath: query.sourcePath }),
 });

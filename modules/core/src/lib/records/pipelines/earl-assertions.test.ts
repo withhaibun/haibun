@@ -10,10 +10,13 @@ import {
 	EARL_RESULT_EDGE,
 	earlDomainDefinitions,
 	quorumTestCase,
+	TEST_CASE_KIND,
+	TestCaseSchema,
+	waypointAssertions,
 	type TAttested,
 	type TEarlAssertions,
 } from "../../domains/earl.js";
-import { attestationsOf, writeAttestation, writeEarlAssertions } from "./earl-assertions.js";
+import { attestationsOf, claimAssertions, writeAttestation, writeEarlAssertions } from "./earl-assertions.js";
 import { attributedCall, runAsInstance, runInCall } from "../../domains/capability-context.js";
 import { EVERY_ACTION } from "../../domains/actions.js";
 import { REFUSAL_CAUSE } from "../../domains/refusal.js";
@@ -39,15 +42,17 @@ import {
 	EARL_SUBJECT,
 	EARL_TEST,
 	EARL_TEST_CASE,
+	EARL_TEST_CRITERION,
 	EARL_TEST_RESULT,
 	EARL_TEST_SUBJECT,
 	NAMESPACE,
 	PROV_WAS_GENERATED_BY,
 	PROV_USED,
-	SCHEMA_IS_PART_OF,
 	PTR_EXPRESSION,
 	PTR_POINTER,
 	RDFS_SUB_CLASS_OF,
+	SCHEMA_ADDITIONAL_TYPE,
+	SCHEMA_IS_PART_OF,
 } from "../../domains/vocabularies.js";
 import { resolveOrigin } from "../../adapters/source-files.js";
 import { personCall } from "../../test/lib.js";
@@ -62,8 +67,8 @@ const STEP = "1791034142780-1.0.1.2";
 const AT = "2026-11-30T00:00:00.000Z";
 /** The page the checker tested. */
 const PAGE = "https://example.com/page";
-const IMAGE_ALT = { id: "https://example.com/rules/image-alt", name: "Images must have alternative text", tags: ["wcag2a", "wcag111"] };
-const TITLE = { id: "https://example.com/rules/document-title", name: "Documents must have a title" };
+const IMAGE_ALT = { id: "https://example.com/rules/image-alt", name: "Images must have alternative text", kind: TEST_CASE_KIND.check, tags: ["wcag2a", "wcag111"] };
+const TITLE = { id: "https://example.com/rules/document-title", name: "Documents must have a title", kind: TEST_CASE_KIND.check };
 const assertions = (step: string): TEarlAssertions => ({
 	accessLevel: Access.private,
 	assertor: { id: "https://example.com/checker/1.0", name: "checker 1.0" },
@@ -118,6 +123,36 @@ describe("EARL types", () => {
 			[EARL_LABEL.testCase, EARL_TEST_CASE],
 		] as const)
 			expect(superclassOf(label)).toContainEqual({ "@id": earl });
+	});
+	it("serve a test case as a test criterion, EARL's root of what is tested, with its kind as an additional type", () => {
+		const served = getJsonLdContext(registered, HAIBUN_NS);
+		const context = served["@context"] as Record<string, { "@id": string; "@context": Record<string, { "@id": string }> }>;
+		const testCase = context[EARL_LABEL.testCase];
+		expect(served["@graph"].find((node) => node["@id"] === testCase?.["@id"])?.[RDFS_SUB_CLASS_OF]).toContainEqual({ "@id": EARL_TEST_CRITERION });
+		expect(testCase?.["@context"].kind?.["@id"]).toBe(SCHEMA_ADDITIONAL_TYPE);
+	});
+	it("serve a test subject's file by its path, and the subject it is part of", () => {
+		const subject = (getJsonLdContext(registered, HAIBUN_NS)["@context"] as Record<string, { "@context": Record<string, { "@id": string }> }>)[EARL_LABEL.testSubject];
+		expect(subject?.["@context"].isPartOf?.["@id"]).toBe(SCHEMA_IS_PART_OF);
+		expect(subject?.["@context"].sourcePath).toBeDefined();
+	});
+});
+
+describe("a test case's kind", () => {
+	const stated = { id: "urn:test:case", name: "a case", accessLevel: Access.public, generatedAtTime: AT };
+	it("is required, so a writer that doesn't state it is refused", () => {
+		expect(TestCaseSchema.safeParse(stated).success).toBe(false);
+		expect(TestCaseSchema.safeParse({ ...stated, kind: "Other" }).success).toBe(false);
+		expect(TestCaseSchema.safeParse({ ...stated, kind: TEST_CASE_KIND.testModule }).success).toBe(true);
+	});
+	it("is a waypoint for a waypoint's verdict, a quorum for an attestation and a check for a claim the reasoner tests", () => {
+		const asserted = { step: STEP, info: "", used: [], accessLevel: Access.private, testCaseLevel: Access.private };
+		const waypoint = waypointAssertions({ id: "urn:test:a", name: "a" }, { id: PAGE }, { ...asserted, verdict: "proved", outcome: "Supper is served" });
+		expect(waypoint.results[0]?.test.kind).toBe(TEST_CASE_KIND.waypoint);
+		const attestation = attestationAssertions({ id: "urn:test:a", name: "a" }, { label: "Proposal", id: "p1" }, { ...asserted, outcome: EARL_OUTCOME.passed });
+		expect(attestation.results[0]?.test.kind).toBe(TEST_CASE_KIND.quorum);
+		const [claims] = claimAssertions(STEP, [{ subject: { label: "Note", id: "n1" }, test: "consistent", verdict: "proved", proof: "" }], Access.private);
+		expect(claims?.results[0]?.test.kind).toBe(TEST_CASE_KIND.check);
 	});
 });
 

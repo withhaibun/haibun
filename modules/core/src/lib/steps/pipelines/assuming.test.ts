@@ -7,7 +7,7 @@ import { describe, expect, it } from "vitest";
 import { Access, AccessQuery, LinkRelations, NOTE_LABEL, noteDomainDefinition, PRINCIPAL_LABEL } from "../../domains/resources.js";
 import { NOTE_EDGE } from "../../domains/note-domain.js";
 import { bodyDomainDefinition } from "../../domains/resource-domains.js";
-import { ASSUMING_MODE, EARL_ASSERTION_EDGE, EARL_LABEL, EARL_MODE, EARL_OUTCOME, earlDomainDefinitions, type TAssumedSet } from "../../domains/earl.js";
+import { ASSUMING_MODE, EARL_ASSERTION_EDGE, EARL_LABEL, EARL_MODE, EARL_OUTCOME, earlDomainDefinitions, TEST_CASE_KIND, type TAssumedSet } from "../../domains/earl.js";
 import { ASSUMING_FIELD, ASSUMING_ISSUE, ASSUMING_PLACEHOLDER, callerAt, inCall, runAssuming, runInCall } from "../../domains/capability-context.js";
 import { EVERY_ACTION, readAction } from "../../domains/actions.js";
 import { EXCEEDED_BOUND, REFUSAL_CAUSE } from "../../domains/refusal.js";
@@ -48,7 +48,10 @@ const refusalOf = async (work: () => Promise<unknown>): Promise<unknown> => {
 /** A store that holds the person's passed assertions of the criterion and of the other criterion of the subject. */
 async function held() {
 	const store = storeOfDomains(DEFINITIONS, OPEN_TEST_LEVELS);
-	const results = [CRITERION, OTHER_CRITERION].map((id) => ({ test: { id, name: id, accessLevel: Access.public }, result: { outcome: EARL_OUTCOME.passed, info: "stored" } }));
+	const results = [CRITERION, OTHER_CRITERION].map((id) => ({
+		test: { id, name: id, kind: TEST_CASE_KIND.check, accessLevel: Access.public },
+		result: { outcome: EARL_OUTCOME.passed, info: "stored" },
+	}));
 	await runInCall(callOf(PERSON), () =>
 		writeEarlAssertions(
 			store,

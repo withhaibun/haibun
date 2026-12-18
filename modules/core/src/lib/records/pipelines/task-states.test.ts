@@ -11,7 +11,7 @@ import { resolveOrigin } from "../../adapters/source-files.js";
 import { OPEN_TEST_LEVELS, storeOfDomains } from "../../test/declared-types.js";
 import { Access, AccessQuery, LinkRelations, PersistedVertexSchema, type AccessLevel } from "../../domains/resources.js";
 import { readerAt, runAsInstance, runInCall, runReadingAsTheInstance } from "../../domains/capability-context.js";
-import { EARL_LABEL, EARL_OUTCOME, earlDomainDefinitions, waypointTestCase } from "../../domains/earl.js";
+import { EARL_LABEL, EARL_OUTCOME, earlDomainDefinitions, TEST_CASE_KIND, waypointTestCase, type TNamedTest } from "../../domains/earl.js";
 import { EXCEEDED_BOUND, REFUSAL_CAUSE } from "../../domains/refusal.js";
 import { RECORDED_STATUS } from "../../domains/protocol.js";
 import { typeCollectionRemedy } from "../../domains/references.js";
@@ -108,8 +108,8 @@ function storeWithPorts() {
 const RELEASE_PATH = "suite/features/release.feature";
 const RELEASE_FROM_WORKING = "features/release.feature";
 const releaseDocument = referenceTo(DOCUMENT, RELEASE_FROM_WORKING);
-const FEATURE_AT_PATH = { id: "file:///suite/config.json#/features/release.feature", name: "Release", sourcePath: RELEASE_PATH };
-const WAYPOINT_AT_PATH = { id: waypointTestCase("the release is signed").id, name: "the release is signed", sourcePath: RELEASE_PATH };
+const FEATURE_AT_PATH = { id: "file:///suite/config.json#/features/release.feature", name: "Release", kind: TEST_CASE_KIND.feature, sourcePath: RELEASE_PATH };
+const WAYPOINT_AT_PATH = { id: waypointTestCase("the release is signed").id, name: "the release is signed", kind: TEST_CASE_KIND.waypoint, sourcePath: RELEASE_PATH };
 /** The node of the task `id` at `actionStatus`, with `edges`. */
 const taskNode = (id: string, actionStatus: TActionStatus, edges: Record<string, unknown> = {}) => ({
 	[NODE_KEY.type]: TASK,
@@ -121,7 +121,11 @@ const taskNode = (id: string, actionStatus: TActionStatus, edges: Record<string,
 /** A feature's test case, as a supervised run names it: its config's URL with the feature's path as its fragment. */
 const FEATURE_TEST = "file:///suite/config.json#/features/release.feature";
 /** The EARL assertion of the `outcome` of the test `test`, the waypoint's where none is stated, made by the step `step`. */
-const asserted = (step: string, outcome: (typeof EARL_OUTCOME)[keyof typeof EARL_OUTCOME], test = { id: WAYPOINT, name: "the release is signed" }) => ({
+const asserted = (
+	step: string,
+	outcome: (typeof EARL_OUTCOME)[keyof typeof EARL_OUTCOME],
+	test: TNamedTest = { id: WAYPOINT, name: "the release is signed", kind: TEST_CASE_KIND.waypoint },
+) => ({
 	accessLevel: Access.private,
 	assertor: { id: "urn:test:actuality", name: "the test's actuality" },
 	subject: { id: "urn:test:config" },
@@ -176,7 +180,9 @@ describe("readTaskStates", () => {
 		const feature = referenceTo(EARL_LABEL.testCase, FEATURE_TEST);
 		await store.merge(taskNode("ran", ACTION_STATUS.completed, { [LinkRelations.CONFORMS_TO.rel]: feature }));
 		await store.merge(taskNode("both", ACTION_STATUS.completed, { [LinkRelations.CONFORMS_TO.rel]: [feature, referenceTo(EARL_LABEL.testCase, WAYPOINT)] }));
-		await runAsInstance(() => writeEarlAssertions(store, asserted("step 1", EARL_OUTCOME.passed, { id: FEATURE_TEST, name: "Release" }), "2026-12-06T00:00:00.000Z"));
+		await runAsInstance(() =>
+			writeEarlAssertions(store, asserted("step 1", EARL_OUTCOME.passed, { id: FEATURE_TEST, name: "Release", kind: TEST_CASE_KIND.feature }), "2026-12-06T00:00:00.000Z"),
+		);
 		await runAsInstance(() => writeEarlAssertions(store, asserted("step 2", EARL_OUTCOME.failed), "2026-12-06T00:01:00.000Z"));
 		expect(await readTaskStates(ports, ["ran", "both"].map(task))).toEqual({
 			tasks: [

@@ -16,6 +16,7 @@ import {
 	EARL_RESULT_EDGE,
 	OUTCOME_OF_VERDICT,
 	quorumTestCase,
+	TEST_CASE_KIND,
 	type TAttested,
 	type TEarlAssertions,
 } from "../../domains/earl.js";
@@ -238,7 +239,7 @@ export function claimAssertions(step: string, claims: readonly TAssumedClaim[], 
 		subject: { id: subject },
 		step,
 		results: held.map(({ test, field, verdict, proof }) => ({
-			test: { id: `${HAIBUN_URN.test}${encodeURIComponent(test)}`, name: test },
+			test: { id: `${HAIBUN_URN.test}${encodeURIComponent(test)}`, name: test, kind: TEST_CASE_KIND.check },
 			result: { outcome: OUTCOME_OF_VERDICT[verdict], info: proof, ...(field === undefined ? {} : { pointers: [field] }) },
 		})),
 	}));
@@ -308,6 +309,7 @@ export async function writeCorrection(ports: TCorrectionPorts, { claim, reason, 
 					test: {
 						id: testCase.id,
 						name: `the ${claim.label} claim ${declaration.claim.key.map((field, n) => `${field} ${String(values[n])}`).join(", ")}`,
+						kind: TEST_CASE_KIND.claim,
 						accessLevel: testCaseLevel,
 					},
 					result: { outcome: EARL_OUTCOME.failed, info: reason },

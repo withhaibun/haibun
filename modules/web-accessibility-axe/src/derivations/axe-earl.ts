@@ -7,7 +7,7 @@
  */
 import type { AxeResults, Result } from "axe-core";
 import { isWebAddress } from "@haibun/core/lib/domains/web-address.js";
-import { EARL_OUTCOME, type TEarlAssertions } from "@haibun/core/lib/domains/earl.js";
+import { EARL_OUTCOME, TEST_CASE_KIND, type TEarlAssertions } from "@haibun/core/lib/domains/earl.js";
 import type { AccessLevel } from "@haibun/core/lib/domains/access-levels.js";
 
 /** Each list of rules axe states that is recorded, by the EARL outcome it is, the most severe first. */
@@ -42,7 +42,7 @@ export function axeAssertions(results: AxeResults, step: string, accessLevel: Ac
 			.flatMap((list) => results[list].map((rule) => ({ rule, outcome: OUTCOME_OF[list] })))
 			.filter(({ rule }, at, all) => all.findIndex((other) => other.rule.id === rule.id) === at)
 			.map(({ rule, outcome }) => ({
-				test: { id: testCaseId(rule.helpUrl), name: rule.help, description: rule.description, ...webAddress(rule.helpUrl), tags: rule.tags },
+				test: { id: testCaseId(rule.helpUrl), name: rule.help, kind: TEST_CASE_KIND.check, description: rule.description, ...webAddress(rule.helpUrl), tags: rule.tags },
 				result: resultOf(rule, outcome),
 			})),
 	};

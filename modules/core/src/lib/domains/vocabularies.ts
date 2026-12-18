@@ -57,6 +57,8 @@ export const HAIBUN_URN = {
 	field: "urn:haibun:field:",
 	check: "urn:haibun:check:",
 	test: "urn:haibun:test:",
+	/** A goal as a test criterion, by its domain: a goal is computed from the loaded steps, so no record is stored under its address. */
+	goal: "urn:haibun:goal:",
 } as const;
 /** The namespace of N3's built-ins, `log:`, `math:`, `string:` and `r:`, which a rule reads and a record doesn't state. */
 export const N3_BUILT_INS = "http://www.w3.org/2000/10/swap/";
@@ -286,6 +288,10 @@ export const EARL_RESULT = "earl:result" as const;
 export const EARL_SUBJECT = "earl:subject" as const;
 export const EARL_TEST = "earl:test" as const;
 export const EARL_TEST_CASE = "earl:TestCase" as const;
+/** EARL's root of what is tested: a testable statement, which a test case and a test requirement each are. */
+export const EARL_TEST_CRITERION = "earl:TestCriterion" as const;
+/** EARL's requirement that is tested by one or more sub-tests, which a type states as its superclass. */
+export const EARL_TEST_REQUIREMENT = "earl:TestRequirement" as const;
 export const EARL_TEST_RESULT = "earl:TestResult" as const;
 export const EARL_TEST_SUBJECT = "earl:TestSubject" as const;
 export const PTR_POINTER = "ptr:Pointer" as const;

@@ -5,7 +5,7 @@
  */
 import { pathToFileURL } from "node:url";
 import * as z from "zod";
-import { EARL_LABEL, waypointTestCase } from "@haibun/core/lib/domains/earl.js";
+import { EARL_LABEL, TEST_SUBJECT_EDGE, waypointTestCase } from "@haibun/core/lib/domains/earl.js";
 import { EVENT_TYPE, LIFECYCLE_STAGE } from "@haibun/core/lib/domains/protocol.js";
 import { sharedTestCaseLevel, writeEachEarlAssertions } from "@haibun/core/lib/records/pipelines/earl-assertions.js";
 import { writeBound } from "@haibun/core/lib/domains/capability-context.js";
@@ -13,15 +13,17 @@ import { writtenAt } from "@haibun/core/lib/domains/actions.js";
 import { ACCESS_BROADEST_FIRST, type AccessLevel } from "@haibun/core/lib/domains/access-levels.js";
 import { parseSeqPath, SEQ_PATH_FIELD, stepRecordOf } from "@haibun/core/lib/seq-path.js";
 import type { IQuadStore } from "@haibun/core/lib/steps/ports.js";
+import { referenceTo } from "@haibun/core/lib/records/domains/unit.js";
 import type { TLevelMoved } from "@haibun/core/lib/actuality/pipelines/move-actuality.js";
 import type { TLevelNaming, TStepRecord } from "@haibun/core/lib/actuality/derivations/step-records.js";
 import { configSubject, FEATURE_ENDS, featureAssertions, waypointAssertions, type TWaypointReached } from "../derivations/run-assertions.js";
 
-/** The test subject of a run of the config file `config`: the config by its file's URL. */
+/** The test subject of a run of a config's file, or of a suite's: the file by its URL, with its path from the top of its repository. */
 export type TRunSubject = ReturnType<typeof configSubject>;
 
-/** Returns the test subject of a run of the config file `config`, by its absolute path. */
-export const runSubjectOf = (config: string): TRunSubject => configSubject(pathToFileURL(config).href);
+/** Returns the test subject of a run of the config or suite file `file`, by its absolute path, with `sourcePath`, its path from the top of
+ *  its repository, where a checkout holds it. */
+export const runSubjectOf = (file: string, sourcePath?: string): TRunSubject => configSubject(pathToFileURL(file).href, sourcePath);
 
 /** The level a record of `type` is written at by the call in progress: the broadest level EARL's declaration of the type allows it. */
 const levelOf = (type: string): AccessLevel => writtenAt(undefined, { type, levels: ACCESS_BROADEST_FIRST }, writeBound());
@@ -29,9 +31,14 @@ const levelOf = (type: string): AccessLevel => writtenAt(undefined, { type, leve
 /** The test subject as a write of it states it: with the level the call in progress writes a test subject at. */
 const leveledSubject = (subject: TRunSubject) => ({ ...subject, accessLevel: levelOf(EARL_LABEL.testSubject) });
 
-/** Writes the record of the config a run executes at `at` (an ISO time), as the test subject each of its assertions names. */
-export const writeRunSubject = async (store: IQuadStore, subject: TRunSubject, at: string): Promise<void> =>
-	void (await store.merge({ "@type": EARL_LABEL.testSubject, ...leveledSubject(subject), generatedAtTime: at }));
+/** Writes the record of the config a run executes at `at` (an ISO time), as the test subject each of its assertions names, and, where a
+ *  suite runs the config, the record of `suite`, the suite's file, with the config as part of it. */
+export async function writeRunSubject(store: IQuadStore, subject: TRunSubject, at: string, suite?: TRunSubject): Promise<void> {
+	const record = (stated: TRunSubject) => ({ "@type": EARL_LABEL.testSubject, ...leveledSubject(stated), generatedAtTime: at });
+	if (suite === undefined) return void (await store.merge(record(subject)));
+	await store.merge(record(suite));
+	await store.merge({ ...record(subject), [TEST_SUBJECT_EDGE.isPartOf]: referenceTo(EARL_LABEL.testSubject, suite.id) });
+}
 
 /** A feature's level record, as an assertion names the feature: its id, the feature's path, and its heading, which is the feature's name. */
 const FeatureLevelSchema = z.object({ [SEQ_PATH_FIELD.id]: z.string(), [SEQ_PATH_FIELD.path]: z.string(), [SEQ_PATH_FIELD.stepText]: z.string() });

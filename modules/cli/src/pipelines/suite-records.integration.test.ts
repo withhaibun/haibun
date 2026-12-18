@@ -13,7 +13,7 @@ import type { ChildProcess } from "node:child_process";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { CAUSE, type TCause } from "@haibun/core/lib/actuality/domains/feature-trace.js";
 import { gitEnv } from "@haibun/core/lib/adapters/listed-files.js";
-import { EARL_LABEL, EARL_OUTCOME, earlDomainDefinitions } from "@haibun/core/lib/domains/earl.js";
+import { EARL_LABEL, EARL_OUTCOME, earlDomainDefinitions, TEST_CASE_KIND, TEST_SUBJECT_EDGE } from "@haibun/core/lib/domains/earl.js";
 import { registerDomains } from "@haibun/core/lib/domains/domains.js";
 import { MAX_PAGE_ROWS } from "@haibun/core/lib/domains/hypermedia.js";
 import { STATUS, VERDICT } from "@haibun/core/lib/domains/protocol.js";
@@ -41,7 +41,7 @@ import { runAsInstance, runReadingAt } from "@haibun/core/lib/domains/capability
 import { Access } from "@haibun/core/lib/domains/access-levels.js";
 import { ACTUALITY_ASSERTOR } from "../derivations/run-assertions.js";
 import { writeAll } from "@haibun/core/lib/records/pipelines/write-many.js";
-import { referenceTo, WRITE_VERB, type TUnitWrite } from "@haibun/core/lib/records/domains/unit.js";
+import { referencedIds, referenceTo, WRITE_VERB, type TUnitWrite } from "@haibun/core/lib/records/domains/unit.js";
 import { EARL_ASSERTION_EDGE, EARL_MODE } from "@haibun/core/lib/domains/earl.js";
 import InstanceStepper from "../instance-stepper.js";
 import { cliPorts, supervisorPorts } from "../root.js";
@@ -147,10 +147,11 @@ describe("a suite's records", () => {
 		expect(await runTheSuite(suite), "a later suite opens the same store").toBe(0);
 		const records = await recordsIn(store, [SEQ_PATH_LABEL, EARL_LABEL.testSubject, EARL_LABEL.testCase, EARL_LABEL.assertion, EARL_LABEL.testResult]);
 		const configUrl = pathToFileURL(config).href;
-		expect(
-			records[EARL_LABEL.testSubject]?.map(({ id }) => id),
-			"the config is one subject, which each suite's run names",
-		).toEqual([configUrl]);
+		const suiteUrl = pathToFileURL(suite).href;
+		const subjects = records[EARL_LABEL.testSubject] ?? [];
+		expect(subjects.map(({ id }) => id).sort(), "the suite and its config are each one subject, which each suite's run names").toEqual([configUrl, suiteUrl].sort());
+		expect(referencedIds(subjects.find(({ id }) => id === configUrl)?.[TEST_SUBJECT_EDGE.isPartOf]), "the config is part of its suite").toEqual([suiteUrl]);
+		expect(records[EARL_LABEL.testCase]?.map(({ kind }) => kind).sort(), "each test case states its kind").toEqual([TEST_CASE_KIND.feature, TEST_CASE_KIND.waypoint]);
 		expect(
 			records[SEQ_PATH_LABEL]?.filter(({ actualityLevel }) => actualityLevel === "actuality"),
 			"each suite's run holds its actuality",
@@ -311,7 +312,7 @@ describe("a suite's records read by the unification", () => {
 		await runAsInstance(async () => {
 			await store.merge({ accessLevel: Access.private, "@type": EARL_LABEL.assertor, ...ACTUALITY_ASSERTOR, generatedAtTime: at });
 			await store.merge({ accessLevel: Access.private, "@type": EARL_LABEL.testSubject, id: config, url: config, generatedAtTime: at });
-			await store.merge({ accessLevel: Access.private, "@type": EARL_LABEL.testCase, id: `${config}#/f.feature`, name: "f", generatedAtTime: at });
+			await store.merge({ accessLevel: Access.private, "@type": EARL_LABEL.testCase, id: `${config}#/f.feature`, name: "f", kind: TEST_CASE_KIND.feature, generatedAtTime: at });
 			await writeAll(
 				store,
 				Array.from({ length: MAX_PAGE_ROWS + 1 }, (_, n) => assertion(n)),

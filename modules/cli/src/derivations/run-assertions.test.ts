@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { EARL_OUTCOME } from "@haibun/core/lib/domains/earl.js";
+import { EARL_OUTCOME, TEST_CASE_KIND } from "@haibun/core/lib/domains/earl.js";
 import { Access } from "@haibun/core/lib/domains/access-levels.js";
 import { LifecycleEvent, STATUS, VERDICT, type TStepEvent, type TVerdict } from "@haibun/core/lib/domains/protocol.js";
 import { READING } from "@haibun/core/lib/steps/domains/stepper.js";
@@ -43,6 +43,17 @@ function read(events: TStepEvent[]): { applying: TApplying; reached: TWaypointRe
 	}
 	return { applying, reached };
 }
+
+describe("a config's test subject", () => {
+	it("is the config by its file's URL, with the file's path from the top of its repository where a checkout holds it", () => {
+		expect(SUBJECT).toEqual({ id: "file:///suite/tests/config.json", url: "file:///suite/tests/config.json" });
+		expect(configSubject("file:///suite/tests/config.json", "tests/config.json")).toEqual({
+			id: "file:///suite/tests/config.json",
+			url: "file:///suite/tests/config.json",
+			sourcePath: "tests/config.json",
+		});
+	});
+});
 
 describe("the waypoints a run's lines reached", () => {
 	it("are each line that applies a waypoint's rule, with the lines beneath it as they ran and its verdict, and nothing stays open", () => {
@@ -95,7 +106,10 @@ describe("a supervised run's assertions", () => {
 			subject: SUBJECT,
 			step: "17-1.0",
 			results: [
-				{ test: { id: "file:///suite/tests/config.json#/features/a.feature", name: "/features/a", accessLevel: Access.public }, result: { outcome: EARL_OUTCOME.untested } },
+				{
+					test: { id: "file:///suite/tests/config.json#/features/a.feature", name: "/features/a", kind: TEST_CASE_KIND.feature, accessLevel: Access.public },
+					result: { outcome: EARL_OUTCOME.untested },
+				},
 			],
 		});
 		expect(Object.values(OUTCOME_OF_FEATURE_END)).toEqual([EARL_OUTCOME.passed, EARL_OUTCOME.failed, EARL_OUTCOME.untested, EARL_OUTCOME.cantTell]);
@@ -106,6 +120,7 @@ describe("a supervised run's assertions", () => {
 		expect(featureAssertions(SUBJECT, ended, Access.public, Access.public).results[0]?.test).toEqual({
 			id: "file:///suite/tests/config.json#/features/a.feature",
 			name: "/features/a",
+			kind: TEST_CASE_KIND.feature,
 			sourcePath: "suite/tests/features/a.feature",
 			accessLevel: Access.public,
 		});
@@ -126,7 +141,7 @@ describe("a supervised run's assertions", () => {
 		expect(step).toBe("17-1.0.1.1.2");
 		expect(results).toEqual([
 			{
-				test: { id: "urn:haibun:waypoint:Supper%20is%20served", name: "Supper is served", accessLevel: Access.public },
+				test: { id: "urn:haibun:waypoint:Supper%20is%20served", name: "Supper is served", kind: TEST_CASE_KIND.waypoint, accessLevel: Access.public },
 				result: { outcome: EARL_OUTCOME.cantTell, info: "the proof holds and is refuted\n✓ Supper is cooked\n✗ not that variable served exists" },
 				used: [],
 			},
