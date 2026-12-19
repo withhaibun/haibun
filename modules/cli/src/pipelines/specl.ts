@@ -16,16 +16,19 @@ export const DOTENV = ".env";
  *  that doesn't state it runs the same with or without the file. */
 export const readsDotenv = (specl: TSpecl): boolean => specl.dotenv === true;
 
+/** The name of the configuration file a directory holds. */
+export const CONFIG_JSON = "config.json";
+
 /** Returns the config file a word names: a JSON file that exists, or the config.json of a directory. Returns undefined where the
  *  word names a different path. */
 export const namedConfig = (word: string, fs: TFileSystem): string | undefined =>
-	word.endsWith("json") && fs.existsSync(word) ? word : fs.existsSync(`${word}/config.json`) ? `${word}/config.json` : undefined;
+	word.endsWith("json") && fs.existsSync(word) ? word : fs.existsSync(`${word}/${CONFIG_JSON}`) ? `${word}/${CONFIG_JSON}` : undefined;
 
 /** Returns the configuration file a run reads. The first base that names a config gives that file. The working directory's
  *  config.json is the fallback. */
 export function configFileFrom(bases: TBase, fs: TFileSystem): string {
 	const found = bases.map((base) => namedConfig(base, fs)).find((config) => config !== undefined);
-	return found === undefined ? "./config.json" : found;
+	return found === undefined ? `./${CONFIG_JSON}` : found;
 }
 
 const sameEntry = (a: TStepperEntry, b: TStepperEntry): boolean => JSON.stringify(a) === JSON.stringify(b);

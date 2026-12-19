@@ -1,0 +1,26 @@
+/**
+ * A config's evidence as a repository's store of records holds it and a handoff carries it between processes: the class of machine and
+ * the conditions that key it, and each feature's record from the actuality that last ran it.
+ */
+import * as z from "zod";
+import { ExternalSchema, FeatureTraceSchema, type TFeatureTrace } from "./feature-trace.js";
+
+/** The class of a machine and the digest of the conditions an actuality ran under, which key a config's evidence. */
+export type TEvidenceKey = { machine: string; conditions: string };
+
+/** A feature as the actuality that last ran it recorded it: its trace, how it ended, how many steps ended within it, and how long it took. */
+export type TRecordedFeature = { trace: TFeatureTrace; status: string; steps: number; tookMs: number };
+
+/** A config's evidence as the store holds it, as a handoff carries it between processes: each feature's record from the actuality that last
+ *  ran it, the latest actuality's first, each in the order its actuality ran them; the latest actuality's outcome, the instant it ended, its
+ *  digests, and the digest of each directory outside the repository that it left, where its launcher stated them. */
+export const RecordedEvidenceSchema = z
+	.object({
+		features: z.array(z.object({ trace: FeatureTraceSchema, status: z.string(), steps: z.number().int(), tookMs: z.number() }).strict()),
+		outcome: z.string(),
+		age: z.number(),
+		digest: z.string(),
+		external: ExternalSchema.optional(),
+	})
+	.strict();
+export type TRecordedEvidence = Omit<z.infer<typeof RecordedEvidenceSchema>, "features"> & { features: readonly TRecordedFeature[] };

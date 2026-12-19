@@ -21,6 +21,7 @@ import { runAsInstance } from "@haibun/core/lib/domains/capability-context.js";
 import { actualityDigest, digestFields, type TDigest } from "@haibun/core/lib/domains/digest.js";
 import { EVENT_KIND } from "@haibun/core/lib/domains/protocol.js";
 import { SEQ_PATH_EDGE } from "@haibun/core/lib/actuality/domains/seq-path.js";
+import type { TExternal } from "@haibun/core/lib/actuality/domains/feature-trace.js";
 import type { IEventLogger } from "@haibun/core/lib/steps/ports.js";
 import { configSubject, FEATURE_ENDS, featureAssertions, waypointAssertions, type TWaypointReached } from "../derivations/run-assertions.js";
 import { emptyOutcome, readRunEvent, type TRunRead } from "./run-outcome.js";
@@ -134,11 +135,13 @@ export function writeRunRead(store: IQuadStore, held: TRecording, { moved, reach
 }
 
 /** The fields an actuality's record states of the verification it ran against: the class of its machine and the digest of its conditions,
- *  which key its features' traces as evidence, the config it ran, and the digest of the sources its features could read. */
-export const verifiedFields = (v: { machine: string; conditions: string; digest: TDigest }, subject: TRunSubject): Record<string, unknown> => ({
+ *  which key its features' traces as evidence, the config it ran, the digest of the sources its features could read, and the digest of each
+ *  directory outside the repository its steppers keep, as it started. Its launcher states the directories again as the actuality left them. */
+export const verifiedFields = (v: { machine: string; conditions: string; digest: TDigest; external: TExternal }, subject: TRunSubject): Record<string, unknown> => ({
 	[SEQ_PATH_FIELD.machine]: v.machine,
 	[SEQ_PATH_FIELD.conditions]: v.conditions,
 	[SEQ_PATH_EDGE.config]: referenceTo(EARL_LABEL.testSubject, subject.id),
+	[SEQ_PATH_FIELD.external]: JSON.stringify(v.external),
 	...digestFields(actualityDigest(v.digest)),
 });
 

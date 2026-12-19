@@ -20,6 +20,7 @@
  * The environment sets the model, its endpoint and the steps it may call. Source doesn't set them. The endpoint can be a
  * self-hosted model router or a hosted API. The steps, features and defaults here don't name a model.
  */
+import { forgetOutcomes } from "./pipelines/group-evidence.js";
 import { MEDIA_TYPE } from "@haibun/core/lib/domains/media-types.js";
 import type { TInputSchema, TStepDescriptor } from "@haibun/core/lib/step-discovery.js";
 import * as z from "zod";
@@ -465,20 +466,20 @@ export default class TestRunnerStepper extends AStepper implements IHasOptions, 
 				gwta: `note that {filter: ${RUN_DOMAIN.featureFilter}} in {where: ${DOMAIN_FILE_PATH}} has changed`,
 				description:
 					"Note that a change was applied to the named features, so they run again even when their dependencies look unchanged, together with each feature that depends on what they write. Without this note, the supervisor refuses to run features again while their dependencies are unchanged, because that test run would repeat the last outcome whether it passed or failed.",
-				// The note clears the recorded outcomes from the group's actualities file, leaving the store as it is.
+				// The note clears the group's evidence in its repository's store of records, a file the feature's own store doesn't hold.
 				contract: { actionType: OUTSIDE_ACTION.control, changes: [] },
-				action: ({ filter, where }) => {
-					this.noteApplied(filter, where);
-					return Promise.resolve(actionOK());
+				action: async ({ filter, where }) => {
+					await this.noteApplied(filter, where);
+					return actionOK();
 				},
 			},
 			noteEverythingChanged: {
 				gwta: `note that the tests in {where: ${DOMAIN_FILE_PATH}} have changed`,
 				description: "Notes the same change for every feature in a base. It is a separate step because an empty filter argument can't stand for every feature.",
 				contract: { actionType: OUTSIDE_ACTION.control, changes: [] },
-				action: ({ where }) => {
-					this.noteApplied("", where);
-					return Promise.resolve(actionOK());
+				action: async ({ where }) => {
+					await this.noteApplied("", where);
+					return actionOK();
 				},
 			},
 			stopTestRun: {
@@ -614,8 +615,8 @@ export default class TestRunnerStepper extends AStepper implements IHasOptions, 
 	/** Clears the recorded source of the named features, so they run again whatever their state, or every recorded outcome of the base where
 	 *  the filter is empty. A caller notes a change that doesn't show in the features' dependencies, or notes one to require another test run
 	 *  regardless. */
-	noteApplied(filter: string, where: string): void {
-		supervisorPorts.actualities.forgetOutcomes(locatedBase(where, process.cwd()), filter || undefined);
+	async noteApplied(filter: string, where: string): Promise<void> {
+		await forgetOutcomes(supervisorPorts, locatedBase(where, process.cwd()), filter || undefined);
 	}
 
 	/** Clears the test run in flight, so the next one can start. */

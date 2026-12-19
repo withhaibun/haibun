@@ -1,6 +1,6 @@
 /**
  * The ports of the cli: the file system it reads configurations, policies and environment files through, the source of the
- * features it runs, the steppers it loads, a group's actualities file, the processes a supervisor starts, and the clock,
+ * features it runs, the steppers it loads, a group's evidence and actualities file, the processes a supervisor starts, and the clock,
  * prompter and event sink of the actuality it runs, the run of each config of a suite and the store of its records, the watch of
  * its event loop, and the hosts a supervisor calls.
  */
@@ -22,7 +22,8 @@ import type { TContainerSpec } from "./domains/containers.js";
 import type { TDeclaredPort } from "./domains/listening-ports.js";
 import type { watchEventLoop } from "@haibun/core/lib/adapters/event-loop-watch.js";
 
-/** A group's actualities file: an actuality's place in it, the outcome it records, and the records it writes and clears. */
+/** A group's evidence and its actualities file: the verification of its dependencies, the evidence its repository's store holds of its last
+ *  actuality, the durations the file records, and the evidence each run changes and clears. */
 type TActualities = Pick<
 	typeof actualities,
 	| "verificationOf"
@@ -33,12 +34,10 @@ type TActualities = Pick<
 	| "verifiedRunKey"
 	| "evidenceAgainst"
 	| "lastResultsAgainst"
-	| "lastLinesAgainst"
 	| "recordActuality"
-	| "recordExternal"
 	| "externalLeftAgainst"
-	| "forgetOutcome"
-	| "forgetOutcomes"
+	| "selectedOf"
+	| "selectorOf"
 >;
 
 /** The processes a supervisor starts: a forked cli that ends with this process, the lines of its output this process prints as they
@@ -121,7 +120,12 @@ export type TWakes = { hold(port: number, retryAfterSeconds: number, wake: () =>
 
 /** The ports that fork the instances and runs of a supervisor, read their configurations and actualities, call their hosts, load a
  *  template's steppers, write its spaces' files and hold its stopped spaces' ports. */
-export type TSupervisorPorts = Pick<TCliPorts, "fs" | "actualities" | "steppers" | "repositoryPath"> & { processes: TProcesses; hosts: THosts; spaces: TSpaceFiles; wakes: TWakes };
+export type TSupervisorPorts = Pick<TCliPorts, "fs" | "actualities" | "steppers" | "repositoryPath" | "recordsStore" | "resolveOrigin"> & {
+	processes: TProcesses;
+	hosts: THosts;
+	spaces: TSpaceFiles;
+	wakes: TWakes;
+};
 
 /** The containers a feature starts on the host's network: a start from an image, pulled where the host doesn't hold it, a command run in one, its removal, the labels of a
  *  container a name holds, and whether a GET of an address returns a success status. */

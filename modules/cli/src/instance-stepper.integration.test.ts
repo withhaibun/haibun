@@ -30,7 +30,6 @@ import InstanceStepper, {
 import { FILTER_PART_NOT_REGEX, KEY_ENV, RUN_TAIL_CHARS, RunTail, featureFilterDomainDefinition, runEnvironment, runReadSchema, unreadInherited } from "./domains/run.js";
 import { seconds } from "./pipelines/run-outcome.js";
 import { withoutLimit } from "@haibun/core/lib/steps/derivations/event-wait.js";
-import { featureOutcomeDiffers } from "./pipelines/actuality-join.js";
 import { notHaibunHostSaid } from "@haibun/core/lib/adapters/port-occupant.js";
 import { inheritedBaseOptionNames } from "./domains/base-options.js";
 import { recordedOutcome } from "./pipelines/run-conditions.js";
@@ -42,11 +41,12 @@ import { gitEnv } from "@haibun/core/lib/adapters/listed-files.js";
 import nodeFS from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import { ACTUALITIES_FILE } from "@haibun/core/lib/adapters/dependency-state.js";
 import { getConfigFromBase } from "./pipelines/specl.js";
 import { processBaseEnvToOptionsAndErrors } from "./domains/base-options.js";
 import { CAUSE } from "@haibun/core/lib/actuality/domains/feature-trace.js";
-import { recordActuality, verificationOf } from "./adapters/actualities.js";
+import { verificationOf, type TVerification } from "./adapters/actualities.js";
+import { recordRun, type TFeatureRun } from "./test/recorded-runs.js";
+import { RECORDS_STORE_FILE } from "@haibun/core/lib/records/domains/suite.js";
 import { fileSystem } from "./adapters/processes.js";
 import { emptyOutcome } from "./pipelines/run-outcome.js";
 import { runSubjectOf } from "./pipelines/run-records.js";
@@ -61,9 +61,8 @@ import { EARL_LABEL, EARL_OUTCOME, waypointTestCase } from "@haibun/core/lib/dom
 import { INSTANCE_LABEL, instanceServes } from "./domains/instance.js";
 import { RpcRefusalSchema } from "@haibun/core/lib/transport/domains/rpc-wire.js";
 import { SEQ_PATH_EDGE, SEQ_PATH_FIELD } from "@haibun/core/lib/seq-path.js";
-import { ACTUALITY_LEVELS, RECORDED_STATUS } from "@haibun/core/lib/domains/protocol.js";
+import { ACTUALITY_LEVELS, RECORDED_STATUS, STATUS } from "@haibun/core/lib/domains/protocol.js";
 import { LEVEL_STATUS } from "@haibun/core/lib/actuality/domains/level-status.js";
-import { actualityDigest, digestFields } from "@haibun/core/lib/domains/digest.js";
 import type { ChildProcess } from "child_process";
 import { EventEmitter } from "node:events";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
@@ -79,52 +78,15 @@ import { TEMPLATE_UNREAD } from "./pipelines/peer-spaces.js";
 import { INSTANCE_ORIGINS_ENV, INSTANCE_PORT_ENV } from "./domains/run.js";
 import { grantFlags, grantsOf } from "./domains/permission.js";
 import { causeInfo } from "@haibun/core/lib/records/derivations/suite-runs.js";
-import { Access } from "@haibun/core/lib/domains/access-levels.js";
 
 /** The feature each group of these tests holds. */
 const FEATURE = "/features/a.feature";
 /** The code Node's permission model writes when it refuses a write. */
 const ACCESS_DENIED = "ERR_ACCESS_DENIED";
 
-/** A level's record as an actuality writes it, ended as `status`. */
-const levelRecord = (actualityLevel: string, id: string, status: string, stated: Record<string, unknown>) => ({
-	id,
-	stepText: "a run",
-	actionStatus: status,
-	accessLevel: Access.private,
-	level: "info",
-	actualityLevel,
-	generatedAtTime: new Date(0).toISOString(),
-	endedAtTime: new Date(1).toISOString(),
-	...stated,
-});
-
-/** Records an actuality of a group whose one feature ended as `status`, with the digests `v` read, as an actuality records itself in the
- *  actualities file. */
-const recordOutcome = (v: Parameters<typeof recordActuality>[0], status: string) =>
-	recordActuality(
-		v,
-		{
-			ok: true,
-			featureResults: [
-				{
-					path: FEATURE,
-					ok: status === RECORDED_STATUS.completed,
-					steps: { count: 1 },
-					stepResults: [],
-					pending: [],
-					trace: { sources: v.digest, used: {}, generated: [], recorded: false },
-				},
-			],
-		} as never,
-		new Map([
-			["actuality", levelRecord("actuality", "1-0", status, digestFields(actualityDigest(v.digest)) ?? {})],
-			["feature", levelRecord("feature", "1-1.0.1.0", status, { path: FEATURE })],
-		]),
-		[],
-		{ [FEATURE]: { kind: CAUSE.requested } },
-		(text) => text,
-	);
+/** Writes into the repository's store a run of the group's config `config` whose one feature ended as `status`, against the digests `v`
+ *  read, as a run records itself. Returns the time it ended. */
+const recordOutcome = (v: TVerification, config: string, status: TFeatureRun["status"]) => recordRun(v, config, status, [{ path: FEATURE, status, steps: 1 }]);
 
 /** A child process for a test: an EventEmitter with `fields`, which emits what a test emits as a child process does. */
 const aChild = (fields: Record<string, unknown>): ChildProcess => Object.assign(new EventEmitter(), fields) as unknown as ChildProcess;
@@ -151,7 +113,6 @@ class SupervisorWithHeldRun extends InstanceStepper {
 			subject: runSubjectOf("/held/config.json"),
 			levels: new Map(),
 			writing: Promise.resolve(),
-			verified: undefined,
 		};
 		this.runs.set(run, held);
 		this.take(held, said);
@@ -353,11 +314,11 @@ describe("restarting an instance", () => {
 });
 
 /** Creates a group of features in its own git repository, so its state depends only on its own files. The repository ignores
- *  its .env file, as a repository that holds a group does. */
+ *  its .env file and its store of records, as a repository that holds a group does. */
 const aGroup = () => {
 	const dir = testTempDir("haibun-verified-run-");
 	execFileSync("git", ["init", "-q"], { cwd: dir, env: gitEnv() });
-	nodeFS.writeFileSync(path.join(dir, ".gitignore"), ".env\n");
+	nodeFS.writeFileSync(path.join(dir, ".gitignore"), `.env\n${path.dirname(RECORDS_STORE_FILE)}/\n`);
 	const config = path.join(dir, "config.json");
 	nodeFS.writeFileSync(config, JSON.stringify({ steppers: [] }));
 	nodeFS.mkdirSync(path.join(dir, "features"));
@@ -387,9 +348,9 @@ describe("whether a run would repeat the outcome of an earlier run", () => {
 				moduleOptions,
 				externalDirectories: [],
 			})) as never;
-		recordOutcome(await v(), "failed");
+		await recordOutcome(await v(), config, STATUS.failed);
 		expect(await outcomeAt(config, dir, "", env), "a run that failed against this state would fail the same way").toBe("failed");
-		recordOutcome(await v(), "passed");
+		await recordOutcome(await v(), config, STATUS.completed);
 		expect(await outcomeAt(config, dir, "", env), "the supervisor reads the recorded pass for the same features, state and conditions").toBe("passed");
 		expect(await outcomeAt(config, dir, "a", env), "a run narrowed to some of the features is a different run").toBeUndefined();
 		nodeFS.writeFileSync(path.join(dir, `.${FEATURE}`), "Feature: a, changed\n");
@@ -401,7 +362,7 @@ describe("whether a run would repeat the outcome of an earlier run", () => {
 		const env = runEnvironment({}, 0, false, undefined, []);
 		const passed = async () => {
 			const { options, moduleOptions } = processBaseEnvToOptionsAndErrors(env, getConfigFromBase([dir], fileSystem));
-			recordOutcome(
+			await recordOutcome(
 				(await verificationOf({
 					configPath: config,
 					specl: getConfigFromBase([dir], fileSystem),
@@ -412,7 +373,8 @@ describe("whether a run would repeat the outcome of an earlier run", () => {
 					moduleOptions,
 					externalDirectories: [],
 				})) as never,
-				"passed",
+				config,
+				STATUS.completed,
 			);
 		};
 		const dotenv = path.join(dir, ".env");
@@ -436,9 +398,9 @@ describe("a suite's run of a config to its end", () => {
 
 	/** Runs the group's config with `rest` to its end through a supervisor whose child writes `said` and exits with `code`, and returns
 	 *  the exit code, the supervisor, what it forked, and what it printed. */
-	const runToEnd = async (rest: string[], code: number, said: string, shell: NodeJS.ProcessEnv = {}, recorded?: string) => {
+	const runToEnd = async (rest: string[], code: number, said: string, shell: NodeJS.ProcessEnv = {}, recorded?: TFeatureRun["status"]) => {
 		const { dir, config } = aGroup();
-		if (recorded !== undefined) recordOutcome((await launchReadOf(runCommandOf([config], dir, fileSystem), {}, supervisorPorts)).verification as never, recorded);
+		if (recorded !== undefined) await recordOutcome((await launchReadOf(runCommandOf([config], dir, fileSystem), {}, supervisorPorts)).verification as never, config, recorded);
 		const [stdout, stderr] = [new PassThrough(), new PassThrough()];
 		const child = aChild({ stdout, stderr, exitCode: null, signalCode: null });
 		const forked = vi.spyOn(supervisorPorts.processes, "forkCli").mockImplementation(() => {
@@ -476,31 +438,16 @@ describe("a suite's run of a config to its end", () => {
 		).toEqual(["/tests"]);
 	});
 
-	describe("joined with the child's line of the actualities file", () => {
-		const feature = (status: string) =>
+	it("returns the child's exit, and the records of its levels hold the digest of the dependencies it read", async () => {
+		const ended =
 			event({ id: "feat-1", type: "feature", stage: "start", status: LEVEL_STATUS.running, featurePath: FEATURE, featureName: "a" }) +
-			event({ id: "feat-1", type: "feature", stage: "end", status: status, featurePath: FEATURE, featureName: "a" }) +
-			event({ id: ACTUALITY, type: ACTUALITY, stage: "end", status });
-		const events = (status: string) => `${ran}${feature(status)}`;
-
-		it("returns the child's exit where the records and the file state one outcome, and the records hold the digest the file holds", async () => {
-			const { ended, supervisor } = await runToEnd([], 0, events(LEVEL_STATUS.completed), {}, RECORDED_STATUS.completed);
-			expect(ended).toBe(0);
-			const records = await readUpTo(supervisor.getWorld().shared.getStore(), { accessLevel: AccessQuery.all, label: SEQ_PATH_LABEL }, MAX_PAGE_ROWS);
-			const actuality = records.find((record) => record[SEQ_PATH_FIELD.actualityLevel] === ACTUALITY);
-			expect(JSON.parse(String(actuality?.[SEQ_PATH_FIELD.digest]))).toHaveProperty("sources");
-		});
-
-		it("fails the config where the records state an outcome the file doesn't, naming each difference", async () => {
-			const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
-			const { ended } = await runToEnd([], 0, events(LEVEL_STATUS.failed), {}, RECORDED_STATUS.completed);
-			expect(ended).toBe(1);
-			expect(error.mock.calls.flat().join("\n")).toContain(featureOutcomeDiffers("/features/a.feature", "failed", "passed"));
-		});
-
-		it("leaves a run whose child recorded no actuality of these dependencies, so a stale line is none", async () => {
-			expect((await runToEnd([], 0, events(LEVEL_STATUS.failed))).ended).toBe(0);
-		});
+			event({ id: "feat-1", type: "feature", stage: "end", status: LEVEL_STATUS.completed, featurePath: FEATURE, featureName: "a" }) +
+			event({ id: ACTUALITY, type: ACTUALITY, stage: "end", status: LEVEL_STATUS.completed });
+		const { ended: exit, supervisor } = await runToEnd([], 0, `${ran}${ended}`, {}, STATUS.completed);
+		expect(exit).toBe(0);
+		const records = await readUpTo(supervisor.getWorld().shared.getStore(), { accessLevel: AccessQuery.all, label: SEQ_PATH_LABEL }, MAX_PAGE_ROWS);
+		const actuality = records.find((record) => record[SEQ_PATH_FIELD.actualityLevel] === ACTUALITY);
+		expect(JSON.parse(String(actuality?.[SEQ_PATH_FIELD.digest]))).toHaveProperty("sources");
 	});
 
 	it("prints a line for the config as it ends, with the time it took", async () => {
@@ -549,7 +496,7 @@ describe("a suite's run of a config to its end", () => {
 		const { dir, config } = aGroup();
 		const command = runCommandOf([config, "--once"], dir, fileSystem);
 		const read = await launchReadOf(command, {}, supervisorPorts);
-		recordOutcome(read.verification as never, "passed");
+		const age = await recordOutcome(read.verification as never, config, STATUS.completed);
 		const forked = vi.spyOn(supervisorPorts.processes, "forkCli");
 		const info = vi.spyOn(console, "info").mockImplementation(() => undefined);
 		const supervisor = stepper();
@@ -566,7 +513,6 @@ describe("a suite's run of a config to its end", () => {
 		const [subject] = await readUpTo(store, { accessLevel: AccessQuery.all, label: EARL_LABEL.testSubject }, MAX_PAGE_ROWS);
 		expect(subject?.url, "the config is the test subject").toBe(pathToFileURL(config).href);
 		const results = await readUpTo(store, { accessLevel: AccessQuery.all, label: EARL_LABEL.testResult }, MAX_PAGE_ROWS);
-		const age = nodeFS.statSync(path.join(dir, ACTUALITIES_FILE)).mtimeMs;
 		expect(
 			results.map(({ outcome, info }) => [outcome, info]),
 			"each feature is untested, and states the cause unchanged with the instant of the actuality compared against",
@@ -578,7 +524,7 @@ describe("a start the recorded outcome refuses", () => {
 	it("doesn't fork a run whose features have a recorded failure against their present dependencies, and records the skip as a fact of the store", async () => {
 		const { dir, config } = aGroup();
 		const read = await launchReadOf(runCommandOf(["-c", config, dir, ""], dir, fileSystem), runEnvironment({}, 0, false, DEFAULT_HOST_ID, []), supervisorPorts);
-		recordOutcome(read.verification as never, "failed");
+		await recordOutcome(read.verification as never, config, STATUS.failed);
 		const forked = vi.spyOn(supervisorPorts.processes, "forkCli").mockImplementation(() => {
 			throw new Error("a recorded outcome refuses this start, so no child forks");
 		});

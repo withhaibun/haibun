@@ -3,6 +3,7 @@
  * what it reads from that directory. The launcher of a run, the process that runs its features and a supervisor that starts it read
  * each alike, so a supervisor determines as the launcher does whether a run given --once starts.
  */
+import { verifiedWithEvidence, type TEvidencePorts } from "./group-evidence.js";
 import path from "node:path";
 import { parseEnv } from "node:util";
 import { namesPackage, type TSpecl } from "@haibun/core/lib/actuality.js";
@@ -38,7 +39,6 @@ export const optionNeedsStatementRefusal = (option: string): string => `${option
  *  this option or HAIBUN_ONCE is given. */
 export const OPTION_ONCE = "--once";
 
-/** The ports a command line is read through: the file system that holds its configs, and the actualities file of its group. */
 /** The variable by which a launcher, or the supervisor that starts it, names the file of the verification it hands the process it starts. That process takes it out of its
  *  shell's environment before it reads its options, so an instance it launches doesn't read it. */
 export const VERIFICATION_HANDOFF = "HAIBUN_VERIFICATION_HANDOFF";
@@ -46,7 +46,8 @@ export const VERIFICATION_HANDOFF = "HAIBUN_VERIFICATION_HANDOFF";
  *  in place of running them. That process takes it out of its shell's environment, so an instance it launches doesn't read it. */
 export const GRANTS_REPORT = "HAIBUN_GRANTS_REPORT";
 
-type TCommandPorts = Pick<TCliPorts, "fs" | "actualities" | "steppers">;
+/** The ports a command line is read through: the file system that holds its configs, the steppers it loads, and its group's evidence. */
+type TCommandPorts = Pick<TCliPorts, "steppers"> & TEvidencePorts;
 
 /** A command line as the cli reads it, with the config it names and the directory where its features run. */
 export type TParsed = ReturnType<typeof processArgs>;
@@ -149,7 +150,7 @@ export async function runStartOf(r: TRunCommand, shell: NodeJS.ProcessEnv, ports
 }
 export type TRunStart = Awaited<ReturnType<typeof runStartOf>>;
 export type TVerificationInput = NonNullable<TRunStart["verificationInput"]>;
-export type TVerified = Awaited<ReturnType<TCliPorts["actualities"]["verificationOf"]>>;
+export type TVerified = Awaited<ReturnType<typeof verifiedWithEvidence>>;
 
 /** The plan of a run given --once: its verification's evidence where it reads its record, with why it runs regardless otherwise. */
 export function onceOf(parsed: TParsed, start: TRunStart, verification: TVerified, ports: TCommandPorts) {
@@ -160,8 +161,8 @@ export function onceOf(parsed: TParsed, start: TRunStart, verification: TVerifie
 }
 
 /** Returns the verification a run given --once plans against: its own, or else its rehearsal's, which a process reads and doesn't record. */
-export async function plannedAgainst(start: TRunStart, verification: TVerified, ports: Pick<TCommandPorts, "actualities">, hashed?: TRootHashes): Promise<TVerified> {
-	return verification ?? (start.rehearsalInput === undefined ? undefined : await ports.actualities.verificationOf(start.rehearsalInput, hashed));
+export async function plannedAgainst(start: TRunStart, verification: TVerified, ports: TEvidencePorts, hashed?: TRootHashes): Promise<TVerified> {
+	return verification ?? (start.rehearsalInput === undefined ? undefined : await verifiedWithEvidence(ports, start.rehearsalInput, hashed));
 }
 
 /** Returns the exit status of a run given --once whose features each hold as they were when they last ran, which it reports in place of
@@ -182,7 +183,7 @@ export async function launchReadOf(r: TRunCommand, shell: NodeJS.ProcessEnv, por
 	const rehearsing = r.parsed.dryRun;
 	const verification = rehearsing
 		? undefined
-		: (handed ?? (start.verificationInput === undefined ? undefined : await ports.actualities.verificationOf(start.verificationInput, hashed)));
+		: (handed ?? (start.verificationInput === undefined ? undefined : await verifiedWithEvidence(ports, start.verificationInput, hashed)));
 	const planning = await plannedAgainst(start, rehearsing ? handed : verification, ports, hashed);
 	return { start, verification, planning, held: heldStatus(onceOf(r.parsed, start, planning, ports), start.bases, ports) };
 }

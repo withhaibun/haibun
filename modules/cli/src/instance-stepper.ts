@@ -68,10 +68,9 @@ import { DEFAULT_HOST_ID } from "@haibun/core/lib/domains/host-id.js";
 import { type TRunOutcome, emptyOutcome, endedLine, firstFailure, isEvent, readRunOutput } from "./pipelines/run-outcome.js";
 import { seconds } from "./pipelines/run-outcome.js";
 import { planOf } from "./pipelines/plan-features.js";
-import { actualityDifferences } from "./pipelines/actuality-join.js";
 import { launchReadOf, OPTION_ONCE, runCommandOf, runsOnce, type TRunCommand, type TVerified, VERIFICATION_HANDOFF } from "./pipelines/run-command.js";
 import type { TRootHashes } from "@haibun/core/lib/adapters/dependency-state.js";
-import { configFileFrom } from "./pipelines/specl.js";
+import { CONFIG_JSON, configFileFrom } from "./pipelines/specl.js";
 import { actualityEnded, INITIAL_ACTUALITY, transition, type TActuality, type TActualityMove } from "@haibun/core/lib/actuality/machines/actuality.js";
 import type { TLevelNaming } from "@haibun/core/lib/actuality/derivations/step-records.js";
 import { SEQ_PATH_EDGE, SEQ_PATH_FIELD, actualityFeatureOf, formatRecordName, formatSeqPath } from "@haibun/core/lib/seq-path.js";
@@ -177,16 +176,7 @@ const launchResult = (launched: TLaunched) => (isRefused(launched) ? actionNotOK
  *  the child's actuality, `stated` holds what the actuality's record states of how it started, `subject` is the config the
  *  run's EARL assertions name, `levels` the records of its levels, and `writing` the writes of those records and assertions in
  *  the order of the moves. */
-export type TRun = TRecording & {
-	child: ChildProcess;
-	tail: RunTail;
-	outcome: TRunOutcome;
-	ended: number | null;
-	waiters: Array<() => void>;
-	forkedAt: number;
-	/** The verification the child recorded its actuality against, where this process read one: the place of its line in the actualities file. */
-	verified: TVerified;
-};
+export type TRun = TRecording & { child: ChildProcess; tail: RunTail; outcome: TRunOutcome; ended: number | null; waiters: Array<() => void>; forkedAt: number };
 
 /** A run this process starts: its name, its child's command line and starting directory, its port and host id, whether it stays up
  *  after its features end, the environment its child receives, whether a recorded outcome against its present dependencies refuses
@@ -302,7 +292,7 @@ const subjectOf = (file: string): TRunSubject => runSubjectOf(file, supervisorPo
 function configIn(doing: string, where: string): TBases {
 	const [first, ...libraries] = basesFrom(where);
 	const named = locatedBase(String(first), process.cwd());
-	const config = named.endsWith(JSON_FILE) ? named : path.join(named, "config.json");
+	const config = named.endsWith(JSON_FILE) ? named : path.join(named, CONFIG_JSON);
 	const dir = path.dirname(config);
 	if (!supervisorPorts.fs.existsSync(config)) throw new Error(configMissingRefusal(doing, config));
 	return { dir, config, bases: [dir, ...libraries.map((library) => locatedBase(library, namesPackage(library) ? dir : process.cwd()))] };
@@ -687,24 +677,11 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 			return 1;
 		}
 		const ended = held.ended === null ? EXIT_SIGNALLED : held.ended;
-		const different = this.differences(held);
-		if (different.length > 0) {
-			console.error(`${label} ${CHECK_NO} the records of this config and its actualities file have different outcomes: ${different.join("; ")}`);
-			return 1;
-		}
 		// A run's log is its monitor's, which a run that writes its events may leave out, so its outcome is stated from its events.
 		console.info(
 			endedLine(label, held.outcome.actuality, ended, { tookMs: this.getWorld().clock.now() - held.forkedAt, waitedMs: held.forkedAt - (this.suite?.began ?? held.forkedAt) }),
 		);
 		return ended;
-	}
-
-	/** Returns how the records of a child's levels differ from the line the child recorded in the actualities file under its conditions,
-	 *  which the graph's reader and the file's reader would otherwise state as two outcomes of one actuality. A run that exited by a signal
-	 *  recorded nothing, so it has none. */
-	differences(held: TRun): string[] {
-		const recorded = held.verified === undefined || held.ended === null || held.ended === EXIT_SIGNALLED ? undefined : supervisorPorts.actualities.lastLinesAgainst(held.verified);
-		return recorded === undefined ? [] : actualityDifferences(held.levels.values(), recorded);
 	}
 
 	/** Forks the CLI with the command line `args` from `cwd`, and doesn't await the child. This process supervises the child, and readRun
@@ -758,7 +735,6 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 			waiters: [],
 			forkedAt: this.getWorld().clock.now(),
 			...recordingOf(naming, stated, subject),
-			verified: refusal.handed,
 		};
 		thenWrite(held, () => writeRunSubject(this.getWorld().shared.getStore(), subject, recordTime(this.getWorld()), this.suite?.subject));
 		const take = (data: Buffer): void => this.take(held, data.toString());
@@ -836,7 +812,7 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 	// X-DECISION: a feature skipped as unchanged ends untested, EARL's outcome of a test that wasn't carried out.
 	private async writeSkipped(config: string, naming: TLevelNaming, verification: NonNullable<Awaited<ReturnType<typeof launchReadOf>>["verification"]>): Promise<void> {
 		const evidence = supervisorPorts.actualities.evidenceAgainst(verification);
-		if (evidence === undefined) throw new Error(`${config} was skipped as unchanged, but its actualities file has no earlier actuality to compare against`);
+		if (evidence === undefined) throw new Error(`${config} was skipped as unchanged, but its repository's store holds no earlier actuality to compare against`);
 		const subject = subjectOf(config);
 		const recording = recordingOf(naming, {}, subject);
 		thenWrite(recording, () => writeRunSubject(this.getWorld().shared.getStore(), subject, recordTime(this.getWorld()), this.suite?.subject));

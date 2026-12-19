@@ -7,7 +7,11 @@ import os from "node:os";
 import path from "node:path";
 import { ACTUALITIES_FILE } from "@haibun/core/lib/adapters/dependency-state.js";
 import { gitEnv } from "@haibun/core/lib/adapters/listed-files.js";
-import { RECORDED_STATUS } from "@haibun/core/lib/domains/protocol.js";
+import { RECORDED_STATUS, STATUS } from "@haibun/core/lib/domains/protocol.js";
+import { RECORDS_STORE_FILE } from "@haibun/core/lib/records/domains/suite.js";
+import { conditionsOf, recordRun, verifiedIn, type TFeatureRun } from "../test/recorded-runs.js";
+import { forgetOutcome, forgetOutcomes, recordExternal } from "../pipelines/group-evidence.js";
+import { cliPorts } from "../root.js";
 import { obscuredText } from "@haibun/core/lib/steps/derivations/obscured.js";
 import { OBSCURED_VALUE } from "@haibun/core/lib/steps/domains/secrets.js";
 import { FEATURE_SOURCE, digestFields } from "@haibun/core/lib/domains/digest.js";
@@ -16,15 +20,12 @@ import { Access } from "@haibun/core/lib/domains/access-levels.js";
 import type { TStepRecord } from "@haibun/core/lib/actuality/derivations/step-records.js";
 import { outcomeOf, planOf } from "../pipelines/plan-features.js";
 import {
-	forgetOutcome,
-	forgetOutcomes,
 	lastResultsAgainst,
 	machineKey,
 	mergeActualities,
 	mergeActualityFiles,
 	evidenceAgainst,
 	recordActuality,
-	recordExternal,
 	externalLeftAgainst,
 	actualityConditions,
 	verificationOf,
@@ -33,6 +34,7 @@ import {
 	ACTUALITIES_FILE_REMEDY,
 	handOver,
 	handedOver,
+	type TVerification,
 } from "./actualities.js";
 
 /** Creates a group of features and a library in its own git repository. The group doesn't load steppers, so its only
@@ -41,6 +43,8 @@ function aGroup(): { dir: string; config: string } {
 	const dir = testTempDir("haibun-verified-");
 	execFileSync("git", ["init", "-q"], { cwd: dir, env: gitEnv() });
 	nodeFS.writeFileSync(path.join(dir, "config.json"), JSON.stringify({ steppers: [] }));
+	// The repository's store is outside the sources a run reads, as a checkout's ignore file states it.
+	nodeFS.writeFileSync(path.join(dir, ".gitignore"), `${path.dirname(RECORDS_STORE_FILE)}/\n`);
 	for (const dependency of ["features", "lib"]) nodeFS.mkdirSync(path.join(dir, dependency));
 	nodeFS.writeFileSync(path.join(dir, "features/a.feature"), "Feature: a\n");
 	nodeFS.writeFileSync(path.join(dir, "lib/a.ts"), "export {};\n");
@@ -49,23 +53,6 @@ function aGroup(): { dir: string; config: string } {
 /** The trace of a feature that read no source, whose steppers don't each declare that their effects stay in the store. */
 const UNRECORDED = { sources: {}, used: {}, generated: [], recorded: false };
 const specl = { steppers: [] };
-const conditions = (dir: string, config: string, more: Partial<Parameters<typeof verificationOf>[0]> = {}) => ({
-	configPath: config,
-	specl,
-	bases: [dir],
-	cwd: dir,
-	filter: [],
-	options: {},
-	moduleOptions: {},
-	externalDirectories: [],
-	...more,
-});
-const verified = async (dir: string, config: string, more: Partial<Parameters<typeof verificationOf>[0]> = {}) => {
-	const v = await verificationOf(conditions(dir, config, more));
-	if (!v) throw new Error(`${dir} doesn't have a readable state`);
-	return v;
-};
-
 /** A level's record as moveActuality writes it, begun at 0 and ended after `ms`. */
 const level = (actualityLevel: string, id: string, stepText: string, status: string, ms: number, stated: Record<string, unknown> = {}) => ({
 	id,
@@ -80,9 +67,9 @@ const level = (actualityLevel: string, id: string, stepText: string, status: str
 });
 /** The cause of each feature of `paths` in a run that read no evidence. */
 const requestedFor = (paths: readonly string[]) => Object.fromEntries(paths.map((at) => [at, { kind: CAUSE.requested }]));
-/** Records an actuality of features, each by its path and how long it took and reading each source `v` read, whose own record states the
- *  digests `v` read. */
-function recordFeatures(v: Awaited<ReturnType<typeof verified>>, status: string, features: Record<string, number>, featureStatus = status, left: string[] = []) {
+/** Records an actuality of features in the actualities file, each by its path and how long it took and reading each source `v` read, whose
+ *  own record states the digests `v` read. */
+function recordFeatures(v: TVerification, status: string, features: Record<string, number>, featureStatus = status, left: string[] = []) {
 	const levels = new Map<string, TStepRecord>([["actuality", level("actuality", "1-0", "tests", status, 9000, digestFields(v.digest))]]);
 	const featureResults = Object.entries(features).map(([featurePath, ms], at) => {
 		levels.set(`feat-${at + 1}`, level("feature", `1-${at + 1}.0.${at + 1}.0`, featurePath, featureStatus, ms, { path: featurePath }));
@@ -90,12 +77,21 @@ function recordFeatures(v: Awaited<ReturnType<typeof verified>>, status: string,
 	});
 	return recordActuality(v, { ok: status === RECORDED_STATUS.completed, featureResults } as never, levels, left, requestedFor(Object.keys(features)), (text) => text);
 }
+/** Writes a run of `config` into the repository's store whose features each ran two steps for the time `features` states of its path, each
+ *  ending as `featureStatus`, and whose actuality ended as `status`. */
+const ranFeatures = (v: TVerification, config: string, status: TFeatureRun["status"], features: Record<string, number>, featureStatus = status) =>
+	recordRun(
+		v,
+		config,
+		status,
+		Object.entries(features).map(([at, tookMs]) => ({ path: at, status: featureStatus, steps: 2, tookMs })),
+	);
 /** The outcome a later run reads from the group's last actuality, and the features a run given --once runs again, as the cli reads them. */
-const outcomeAgainst = (v: Awaited<ReturnType<typeof verified>>) => {
+const outcomeAgainst = (v: TVerification) => {
 	const evidence = evidenceAgainst(v);
 	return evidence === undefined ? undefined : outcomeOf(evidence);
 };
-const planAgainst = (v: Awaited<ReturnType<typeof verified>>) => {
+const planAgainst = (v: TVerification) => {
 	const evidence = evidenceAgainst(v);
 	return evidence === undefined ? undefined : planOf(evidence);
 };
@@ -105,34 +101,34 @@ describe("how a group last ran against its state", () => {
 	it("doesn't return an actuality until one is recorded, returns it while every dependency holds its digest, and doesn't return it once any changes", async () => {
 		const { dir, config } = aGroup();
 		const twoRoots = { specl: { steppers: [], dependsOn: ["lib"] }, bases: [path.join(dir, "features")] };
-		const before = await verified(dir, config, twoRoots);
+		const before = await verifiedIn(dir, config, twoRoots);
 		expect(outcomeAgainst(before)).toBeUndefined();
-		recordFeatures(before, RECORDED_STATUS.completed, { "/features/a.feature": 1000 });
-		expect(outcomeAgainst(await verified(dir, config, twoRoots)), "every dependency holds the digest it held, so --once skips the group").toBe(RECORDED_STATUS.completed);
-		expect(lastResultsAgainst(await verified(dir, config, twoRoots)), "the skip states each feature's last result").toEqual([
+		await ranFeatures(before, config, STATUS.completed, { "/features/a.feature": 1000 });
+		expect(outcomeAgainst(await verifiedIn(dir, config, twoRoots)), "every dependency holds the digest it held, so --once skips the group").toBe(RECORDED_STATUS.completed);
+		expect(lastResultsAgainst(await verifiedIn(dir, config, twoRoots)), "the skip states each feature's last result").toEqual([
 			{ path: "/features/a.feature", status: RECORDED_STATUS.completed, steps: 2, tookMs: 1000 },
 		]);
 		nodeFS.appendFileSync(path.join(dir, "lib/a.ts"), "// changed\n");
-		const now = await verified(dir, config, twoRoots);
+		const now = await verifiedIn(dir, config, twoRoots);
 		expect(now.digest.features, "the features hold their digest").toBe(before.digest.features);
 		expect(outcomeAgainst(now), "a change to the library alone reruns the group").toBeUndefined();
 	});
 
 	it("records a failure as an actuality against the state, so InstanceStepper refuses a second run over unchanged features", async () => {
 		const { dir, config } = aGroup();
-		recordFeatures(await verified(dir, config), RECORDED_STATUS.failed, { "/features/a.feature": 1000 });
-		expect(outcomeAgainst(await verified(dir, config))).toBe(RECORDED_STATUS.failed);
+		await ranFeatures(await verifiedIn(dir, config), config, STATUS.failed, { "/features/a.feature": 1000 });
+		expect(outcomeAgainst(await verifiedIn(dir, config))).toBe(RECORDED_STATUS.failed);
 	});
 
 	it("doesn't return a pass that left a feature untested, since that actuality didn't check the feature", async () => {
 		const { dir, config } = aGroup();
-		recordFeatures(await verified(dir, config), RECORDED_STATUS.completed, { "/features/a.feature": 1000 }, RECORDED_STATUS.untested);
-		expect(outcomeAgainst(await verified(dir, config))).toBeUndefined();
+		await ranFeatures(await verifiedIn(dir, config), config, STATUS.completed, { "/features/a.feature": 1000 }, STATUS.untested);
+		expect(outcomeAgainst(await verifiedIn(dir, config))).toBeUndefined();
 	});
 
 	it("obscures secret and deployment values in actuality and feature error text before writing", async () => {
 		const { dir, config } = aGroup();
-		const v = await verified(dir, config);
+		const v = await verifiedIn(dir, config);
 		const url = "https://private.example/apps/haibun";
 		const secret = "nc-pass-secret";
 		const levels = new Map<string, TStepRecord>([
@@ -151,14 +147,14 @@ describe("how a group last ran against its state", () => {
 		const { dir, config } = aGroup();
 		nodeFS.writeFileSync(path.join(dir, "features/b.feature"), "Feature: b\n");
 		const [a, b, c] = ["/features/a.feature", "/features/b.feature", "/features/c.feature"];
-		const first = await verified(dir, config);
+		const first = await verifiedIn(dir, config);
 		expect(planAgainst(first), "an actuality yet to be recorded leaves the plan unset, so every feature runs").toBeUndefined();
-		recordFeatures(first, RECORDED_STATUS.completed, { [a]: 1000, [b]: 2000 });
-		const unchanged = await verified(dir, config);
+		await ranFeatures(first, config, STATUS.completed, { [a]: 1000, [b]: 2000 });
+		const unchanged = await verifiedIn(dir, config);
 		expect(planAgainst(unchanged)).toEqual([]);
 		expect(outcomeAgainst(unchanged)).toBe(RECORDED_STATUS.completed);
 		nodeFS.appendFileSync(path.join(dir, "features/b.feature"), "# changed\n");
-		const changed = await verified(dir, config);
+		const changed = await verifiedIn(dir, config);
 		expect(changed.digest, "the state of the bases leaves the feature files out").toEqual(unchanged.digest);
 		expect(planAgainst(changed), "a feature before the changed one may have written what it reads, and the store may have lost it").toMatchObject([
 			{ path: a, cause: { kind: CAUSE.provides, of: b } },
@@ -167,18 +163,18 @@ describe("how a group last ran against its state", () => {
 		expect(outcomeAgainst(changed), "InstanceStepper reads a change as a reason to run").toBeUndefined();
 		nodeFS.writeFileSync(path.join(dir, "features/c.feature"), "Feature: c\n");
 		expect(
-			(planAgainst(await verified(dir, config)) ?? []).map(({ path: at }) => at),
+			(planAgainst(await verifiedIn(dir, config)) ?? []).map(({ path: at }) => at),
 			"a feature added runs after the features it may read from",
 		).toEqual([a, b, c]);
-		expect(planAgainst(await verified(dir, config, { filter: ["a"] })), "a filter keeps the plan to its own actuality").toBeUndefined();
+		expect(planAgainst(await verifiedIn(dir, config, { filter: ["a"] })), "a filter keeps the plan to its own actuality").toBeUndefined();
 	});
 
 	it("keeps the line of each feature a plan left unrun, in its place, and writes the rest", async () => {
 		const { dir, config } = aGroup();
 		nodeFS.writeFileSync(path.join(dir, "features/b.feature"), "Feature: b\n");
 		const [a, b] = ["/features/a.feature", "/features/b.feature"];
-		recordFeatures(await verified(dir, config), RECORDED_STATUS.completed, { [a]: 1000, [b]: 2000 });
-		const v = await verified(dir, config);
+		recordFeatures(await verifiedIn(dir, config), RECORDED_STATUS.completed, { [a]: 1000, [b]: 2000 });
+		const v = await verifiedIn(dir, config);
 		recordFeatures(v, RECORDED_STATUS.completed, { [b]: 3000 }, RECORDED_STATUS.completed, [a]);
 		const features: Record<string, { tookMs: number }> = actualitiesIn(dir)[machineKey()][v.conditions].features;
 		expect(Object.entries(features).map(([at, { tookMs }]) => [at, tookMs])).toEqual([
@@ -191,16 +187,16 @@ describe("how a group last ran against its state", () => {
 
 	it("keeps a separate actuality for each way of running the group: other module options, another filter, a policy or added steppers each key a separate actuality", async () => {
 		const { dir, config } = aGroup();
-		const plain = await verified(dir, config);
+		const plain = await verifiedIn(dir, config);
 		const others = [
 			{ moduleOptions: { WEBSERVER_PORT: "8300" } },
 			{ filter: ["a"] },
 			{ policy: { place: "local", dirFilters: [{ dir: "smoke", access: "r" }] } as never },
 			{ withSteppers: ["debugger-stepper"] },
 		];
-		recordFeatures(plain, RECORDED_STATUS.completed, { "/features/a.feature": 1000 });
-		for (const other of others) expect(outcomeAgainst(await verified(dir, config, other))).toBeUndefined();
-		expect(outcomeAgainst(plain)).toBe(RECORDED_STATUS.completed);
+		await ranFeatures(plain, config, STATUS.completed, { "/features/a.feature": 1000 });
+		for (const other of others) expect(outcomeAgainst(await verifiedIn(dir, config, other))).toBeUndefined();
+		expect(outcomeAgainst(await verifiedIn(dir, config))).toBe(RECORDED_STATUS.completed);
 	});
 
 	it("gives one key to actualities that differ only in options that don't change what runs", () => {
@@ -211,40 +207,49 @@ describe("how a group last ran against its state", () => {
 		expect(c({ DEST: "d" })).not.toBe(c({ DEST: "e" }));
 	});
 
-	it("clears the source of the named features in each actuality, every digest without a name, and an actuality that didn't reach its features, and keeps their durations", async () => {
+	it("clears in the store the source of the named features in each actuality of the config, every digest without a name, and the last actuality's digests", async () => {
 		const { dir, config } = aGroup();
 		for (const name of ["one", "two"]) nodeFS.writeFileSync(path.join(dir, `features/${name}.feature`), `Feature: ${name}\n`);
 		const [a, b] = ["/features/one.feature", "/features/two.feature"];
-		const [whole, filtered] = [await verified(dir, config), await verified(dir, config, { filter: ["two"] })];
-		for (const v of [whole, filtered]) recordFeatures(v, RECORDED_STATUS.completed, { [a]: 1000, [b]: 1000 });
-		const sourceOf = (v: typeof whole, at: string) => actualitiesIn(dir)[machineKey()][v.conditions].features[at].digest[FEATURE_SOURCE];
-		forgetOutcomes(dir, "one");
-		expect([sourceOf(whole, a), sourceOf(filtered, a), sourceOf(whole, b)], "one's source is cleared in each actuality, and two's kept").toEqual([
-			undefined,
-			undefined,
-			whole.sources[b],
-		]);
-		expect(planAgainst(whole)?.[0], "one runs again for its source").toMatchObject({ path: a, cause: { kind: CAUSE.source, of: a, was: null } });
-		expect(outcomeAgainst(filtered), "two's actuality reads one's line too").toBeUndefined();
-		forgetOutcomes(dir);
-		expect(actualitiesIn(dir)[machineKey()][whole.conditions].actuality.digest, "without a name, every feature runs again").toBeUndefined();
-		recordFeatures(filtered, RECORDED_STATUS.completed, { [b]: 1000 });
-		forgetOutcome(filtered);
-		expect(outcomeAgainst(filtered), "an actuality that didn't reach its features isn't evidence about the state").toBeUndefined();
-		expect(actualitiesIn(dir)[machineKey()][filtered.conditions].features[b].tookMs).toBe(1000);
+		const [whole, filtered] = [await verifiedIn(dir, config), await verifiedIn(dir, config, { filter: ["two"] })];
+		for (const v of [whole, filtered]) await ranFeatures(v, config, STATUS.completed, { [a]: 1000, [b]: 1000 });
+		await forgetOutcomes(cliPorts(), dir, "one");
+		expect(planAgainst(await verifiedIn(dir, config))?.[0], "one runs again for its source").toMatchObject({ path: a, cause: { kind: CAUSE.source, of: a, was: null } });
+		expect(
+			planAgainst(await verifiedIn(dir, config))?.map(({ path: at }) => at),
+			"two runs after one, which may have written what it reads, and the feature no actuality ran runs last",
+		).toEqual([a, b, "/features/a.feature"]);
+		expect(outcomeAgainst(await verifiedIn(dir, config, { filter: ["two"] })), "two's actuality reads one's trace too").toBeUndefined();
+		await forgetOutcomes(cliPorts(), dir);
+		expect(evidenceAgainst(await verifiedIn(dir, config)), "without a name, every feature runs again").toBeUndefined();
+		await ranFeatures(filtered, config, STATUS.completed, { [b]: 1000 });
+		await forgetOutcome(cliPorts(), filtered);
+		expect(
+			evidenceAgainst(await verifiedIn(dir, config, { filter: ["two"] })),
+			"an actuality whose dependencies changed while it ran isn't evidence about the state",
+		).toBeUndefined();
+	});
+
+	it("reads no evidence from a checkout without a store, and reads the store without writing it", async () => {
+		const { dir, config } = aGroup();
+		const v = await verifiedIn(dir, config);
+		expect(v.recorded).toBeUndefined();
+		expect(nodeFS.existsSync(v.store), "a read of the evidence leaves no store").toBe(false);
+		await forgetOutcomes(cliPorts(), dir);
+		expect(nodeFS.existsSync(v.store), "a checkout without a store holds no evidence to clear").toBe(false);
 	});
 
 	it("doesn't verify a group outside a git repository against a state", async () => {
 		const dir = testTempDir("haibun-norepo-");
 		nodeFS.writeFileSync(path.join(dir, "config.json"), JSON.stringify({ steppers: [] }));
-		expect(await verificationOf(conditions(dir, path.join(dir, "config.json")))).toBeUndefined();
+		expect(await verificationOf(conditionsOf(dir, path.join(dir, "config.json")))).toBeUndefined();
 	});
 });
 
 describe("how long a group's features took", () => {
 	it("holds the lines of an actuality's own record with its digests and of its features with their steps and sources under this machine, each duration in tenths of a second", async () => {
 		const { dir, config } = aGroup();
-		const v = await verified(dir, config);
+		const v = await verifiedIn(dir, config);
 		recordFeatures(v, RECORDED_STATUS.completed, { "/features/a.feature": 1234 });
 		expect(actualitiesIn(dir)[machineKey()][v.conditions]).toEqual({
 			filter: "",
@@ -268,7 +273,7 @@ describe("how long a group's features took", () => {
 
 	it("holds the paths its config's writes and clears state, by path from the repository's top, and refuses an entry that states none", async () => {
 		const { dir, config } = aGroup();
-		const v = await verified(dir, config, { specl: { steppers: [], writes: ["build/out"], clears: ["capture/profile"] } });
+		const v = await verifiedIn(dir, config, { specl: { steppers: [], writes: ["build/out"], clears: ["capture/profile"] } });
 		expect(v.writes, "the config's writes and clears, each by its path from the repository's top").toEqual(["build/out", "capture/profile"]);
 		recordFeatures(v, RECORDED_STATUS.completed, { "/features/a.feature": 1000 });
 		expect(actualitiesIn(dir)[machineKey()][v.conditions].writes).toEqual(["build/out", "capture/profile"]);
@@ -281,7 +286,7 @@ describe("how long a group's features took", () => {
 
 	it("is the same file for the same group checked out at another directory, its paths relative to the repository's top", async () => {
 		const [one, other] = [aGroup(), aGroup()];
-		const [first, second] = [await verified(one.dir, one.config), await verified(other.dir, other.config, { cwd: path.dirname(other.dir), bases: [path.basename(other.dir)] })];
+		const [first, second] = [await verifiedIn(one.dir, one.config), await verifiedIn(other.dir, other.config, { cwd: path.dirname(other.dir), bases: [path.basename(other.dir)] })];
 		for (const v of [first, second]) recordFeatures(v, RECORDED_STATUS.completed, { "/features/a.feature": 1000 });
 		expect(nodeFS.readFileSync(path.join(other.dir, ACTUALITIES_FILE), "utf-8")).toBe(nodeFS.readFileSync(path.join(one.dir, ACTUALITIES_FILE), "utf-8"));
 	});
@@ -299,7 +304,7 @@ describe("how long a group's features took", () => {
 	it("is read whole while it is written, and a write that stops partway leaves it as it was", async () => {
 		// Runs of one group read and write the file at once, and a run that read it while another wrote it read it half written.
 		const { dir, config } = aGroup();
-		const v = await verified(dir, config);
+		const v = await verifiedIn(dir, config);
 		recordFeatures(v, RECORDED_STATUS.completed, { "/features/a.feature": 1000 });
 		const before = nodeFS.readFileSync(path.join(dir, ACTUALITIES_FILE), "utf-8");
 		const write = nodeFS.writeFileSync;
@@ -315,7 +320,7 @@ describe("how long a group's features took", () => {
 	it("refuses an actualities file that doesn't hold actualities by machine and conditions, since replacing it would lose them", async () => {
 		const { dir, config } = aGroup();
 		nodeFS.writeFileSync(path.join(dir, ACTUALITIES_FILE), JSON.stringify({ [machineKey()]: { features: {} } }));
-		const v = await verified(dir, config);
+		const v = await verifiedIn(dir, config);
 		expect(() => recordFeatures(v, RECORDED_STATUS.completed, { "/a.feature": 100 })).toThrow(ACTUALITIES_FILE_INVALID);
 	});
 });
@@ -323,7 +328,7 @@ describe("how long a group's features took", () => {
 describe("an entry written before its features stated their traces", () => {
 	it("is refused with its remedy by the one schema that reads the file, where a looser reader dropped it with a warning", async () => {
 		const { dir, config } = aGroup();
-		const v = await verified(dir, config);
+		const v = await verifiedIn(dir, config);
 		const file = path.join(dir, ACTUALITIES_FILE);
 		const feature = { text: "a", status: RECORDED_STATUS.completed, tookMs: 1, steps: 2 };
 		nodeFS.writeFileSync(
@@ -455,54 +460,52 @@ describe("the directories the steppers keep outside the repository", () => {
 	const profileFile = (dir: string) => path.join(dir, PROFILE, "state");
 	const inGroup = () => {
 		const group = aGroup();
-		nodeFS.writeFileSync(path.join(group.dir, ".gitignore"), "capture/\n");
 		nodeFS.mkdirSync(path.join(group.dir, PROFILE), { recursive: true });
 		nodeFS.writeFileSync(profileFile(group.dir), "one");
 		return group;
 	};
-	const keyOf = (dir: string) => Object.keys(externalOf(dir))[0] ?? "";
-	const externalOf = (dir: string): Record<string, string> =>
-		Object.values(Object.values(actualitiesIn(dir))[0] as Record<string, { external: Record<string, string> }>)[0]?.external ?? {};
+	const keyOf = (v: TVerification) => Object.keys(v.external)[0] ?? "";
 
 	it("states a directory as a source with a digest of its files, which changes with a file", async () => {
 		const { dir, config } = inGroup();
-		const before = await verified(dir, config, { externalDirectories: [PROFILE] });
+		const before = await verifiedIn(dir, config, { externalDirectories: [PROFILE] });
 		expect(Object.values(before.external)).toHaveLength(1);
 		expect(before.inputs).toEqual(Object.keys(before.external));
 		nodeFS.writeFileSync(profileFile(dir), "changed");
-		expect((await verified(dir, config, { externalDirectories: [PROFILE] })).external).not.toEqual(before.external);
+		expect((await verifiedIn(dir, config, { externalDirectories: [PROFILE] })).external).not.toEqual(before.external);
 	});
 
 	it("runs each feature again for the directory's key and its old and new digest where a run left it changed", async () => {
 		const { dir, config } = inGroup();
 		const group = { externalDirectories: [PROFILE] };
-		const v = await verified(dir, config, group);
-		recordFeatures(v, RECORDED_STATUS.completed, { "/features/a.feature": 1000 });
-		expect(planAgainst(await verified(dir, config, group)), "a directory as its actuality left it").toEqual([]);
+		const v = await verifiedIn(dir, config, group);
+		await ranFeatures(v, config, STATUS.completed, { "/features/a.feature": 1000 });
+		expect(planAgainst(await verifiedIn(dir, config, group)), "a directory as its actuality left it").toEqual([]);
 		nodeFS.writeFileSync(profileFile(dir), "changed");
-		const [rerun] = planAgainst(await verified(dir, config, group)) ?? [];
-		expect(rerun).toMatchObject({ path: "/features/a.feature", cause: { kind: CAUSE.input, of: keyOf(dir), was: v.external[keyOf(dir)], now: expect.any(String) } });
+		const [rerun] = planAgainst(await verifiedIn(dir, config, group)) ?? [];
+		expect(rerun).toMatchObject({ path: "/features/a.feature", cause: { kind: CAUSE.input, of: keyOf(v), was: v.external[keyOf(v)], now: expect.any(String) } });
 		expect(rerun?.cause).toHaveProperty("age");
 	});
 
 	it("reads a directory recorded at the actuality's start as the actuality left it once it is recorded again after the actuality", async () => {
 		const { dir, config } = inGroup();
 		const group = { externalDirectories: [PROFILE] };
-		recordFeatures(await verified(dir, config, group), RECORDED_STATUS.completed, { "/features/a.feature": 1000 });
+		await ranFeatures(await verifiedIn(dir, config, group), config, STATUS.completed, { "/features/a.feature": 1000 });
 		nodeFS.writeFileSync(profileFile(dir), "left by the features");
-		const after = await verified(dir, config, group);
+		const after = await verifiedIn(dir, config, group);
 		expect(planAgainst(after)).toHaveLength(1);
-		recordExternal(after);
-		expect(planAgainst(await verified(dir, config, group))).toEqual([]);
-		expect(externalLeftAgainst(after)).toEqual(after.external);
+		await recordExternal(cliPorts(), after);
+		const read = await verifiedIn(dir, config, group);
+		expect(planAgainst(read)).toEqual([]);
+		expect(externalLeftAgainst(read)).toEqual(after.external);
 	});
 
 	it("doesn't read a directory the config clears as an input, since its run makes it", async () => {
 		const { dir, config } = inGroup();
 		const group = { externalDirectories: [PROFILE], specl: { steppers: [], clears: [PROFILE] } };
-		recordFeatures(await verified(dir, config, group), RECORDED_STATUS.completed, { "/features/a.feature": 1000 });
+		await ranFeatures(await verifiedIn(dir, config, group), config, STATUS.completed, { "/features/a.feature": 1000 });
 		nodeFS.writeFileSync(profileFile(dir), "changed");
-		const now = await verified(dir, config, group);
+		const now = await verifiedIn(dir, config, group);
 		expect(now.inputs).toEqual([]);
 		expect(planAgainst(now)).toEqual([]);
 		expect(externalLeftAgainst(now), "the entry holds the directory as its actuality started").not.toEqual(now.external);
@@ -510,7 +513,7 @@ describe("the directories the steppers keep outside the repository", () => {
 
 	it("records each feature's cause in its line", async () => {
 		const { dir, config } = aGroup();
-		recordFeatures(await verified(dir, config), RECORDED_STATUS.completed, { "/features/a.feature": 1000 });
+		recordFeatures(await verifiedIn(dir, config), RECORDED_STATUS.completed, { "/features/a.feature": 1000 });
 		const [entry] = Object.values(Object.values(actualitiesIn(dir))[0] as Record<string, { features: Record<string, { cause: unknown }> }>);
 		expect(entry?.features["/features/a.feature"]?.cause).toEqual({ kind: CAUSE.requested });
 	});

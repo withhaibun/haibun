@@ -1,7 +1,7 @@
 /**
  * A feature's trace, which records what it read and wrote when it last ran, what holds now, and why a feature runs again or doesn't: the
- * terms a plan of the features to run reads (`featuresToRun`), the cause that plan states for each feature, and the evidence an
- * actualities file holds of a config's last actuality.
+ * terms a plan of the features to run reads (`featuresToRun`), the cause that plan states for each feature, and the evidence a
+ * repository's store of records holds of a config's last actuality.
  */
 import * as z from "zod";
 
@@ -16,14 +16,28 @@ export type TUntested = z.infer<typeof UntestedSchema>;
 export type TFeatureTrace = {
 	path: string;
 	passed: boolean;
-	source: string | undefined;
+	source?: string;
 	sources: Readonly<Record<string, string>>;
 	used: Readonly<Record<string, string>>;
 	generated: readonly string[];
 	recorded: boolean;
 	/** The line a feature stopped at and why, where its actuality left it untested: a service it reads didn't respond. */
-	untested: TUntested | undefined;
+	untested?: TUntested;
 };
+
+/** A feature's trace as a handoff carries it between processes. */
+export const FeatureTraceSchema = z
+	.object({
+		path: z.string(),
+		passed: z.boolean(),
+		source: z.string().optional(),
+		sources: z.record(z.string(), z.string()),
+		used: z.record(z.string(), z.string()),
+		generated: z.array(z.string()),
+		recorded: z.boolean(),
+		untested: UntestedSchema.optional(),
+	})
+	.strict();
 
 /** The writer a store read states where no feature of its actuality wrote the key before the read: the store held it from actuality's
  *  start, as the steppers' sources derive it, or didn't hold it. */
@@ -58,7 +72,7 @@ const digest = z.string().nullable();
 
 /** Why a feature ran or didn't, by its kind: the address of what changed or of the feature it depends on (`of`), the digest it held in the
  *  actuality compared against (`was`) and holds now (`now`), and when that actuality was recorded (`age`). A source's address is its key
- *  in the actualities file, a store key's is the key, and a feature's is its path. */
+ *  in the actuality's digest, a store key's is the key, and a feature's is its path. */
 export const CauseSchema = z.discriminatedUnion("kind", [
 	z.object({ kind: z.literal(CAUSE.untraced), age }).strict(),
 	z.object({ kind: z.literal(CAUSE.failed), age }).strict(),
@@ -87,7 +101,8 @@ export type TRerunCause = Exclude<TCause, { kind: typeof CAUSE.unchanged | typeo
 export type TRerun = { path: string; cause: TRerunCause };
 
 /** The digest of each directory outside the repository that a config's steppers keep, by its path from the repository's top. */
-export type TExternal = Readonly<Record<string, string>>;
+export const ExternalSchema = z.record(z.string(), z.string());
+export type TExternal = Readonly<z.infer<typeof ExternalSchema>>;
 
 /** A config's last actuality as evidence for a plan: the features it lists, in order, each feature's trace, what holds now, the outcome
  *  that actuality recorded, whether it left a feature untested, when it was recorded, and the directories outside the repository that

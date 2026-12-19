@@ -3,7 +3,9 @@ import { existsSync, mkdirSync, symlinkSync, writeFileSync } from "node:fs";
 import path, { join } from "node:path";
 import { vitest, describe, it, expect } from "vitest";
 
-import { CONTINUE_AFTER_ERROR, MODULE_OPTION_PREFIX, RECORDED_STATUS, STAY, STAY_ALWAYS, STAY_FAILURE, STEP_DELAY } from "@haibun/core/lib/domains/protocol.js";
+import { CONTINUE_AFTER_ERROR, MODULE_OPTION_PREFIX, RECORDED_STATUS, STATUS, STAY, STAY_ALWAYS, STAY_FAILURE, STEP_DELAY } from "@haibun/core/lib/domains/protocol.js";
+import { RECORDS_STORE_FILE } from "@haibun/core/lib/records/domains/suite.js";
+import { recordedIn, recordRun } from "../test/recorded-runs.js";
 
 const OTHER_OPTION = `${MODULE_OPTION_PREFIX}TESTSTEPSWITHOPTIONS_OTHER`;
 import { HAIBUN_O_TESTSTEPSWITHOPTIONS_EXISTS, passWithDefaults, TEST_BASE_OPTIONS } from "@haibun/core/lib/test/lib.js";
@@ -427,7 +429,7 @@ describe("the dependencies a launcher reads for the process it starts", () => {
 		writes: [],
 		external: {},
 		inputs: [],
-		store: "/capture/records.sqlite",
+		store: RECORDS_STORE_FILE,
 	};
 	const CURRENT: TEvidence = {
 		listed: [],
@@ -441,23 +443,24 @@ describe("the dependencies a launcher reads for the process it starts", () => {
 	const STALE = { ...CURRENT, listed: ["/features/a.feature"] };
 
 	/** Launches a config named directly with `args`, from ports whose actualities read `evidence` and whose dependencies read `digests` in
-	 *  turn, and returns its status with the environments of the processes started, and the records removed. */
+	 *  turn, over a store that holds a passed run of the verification, and returns its status with the environments of the processes started,
+	 *  and whether the store still holds that run as evidence. */
 	async function launch(args: string[], evidence: TEvidence, digests: string[], given: NodeJS.ProcessEnv = {}) {
 		const dir = testTempDir("launched-");
 		writeFileSync(join(dir, "config.json"), JSON.stringify({ steppers: [] }));
+		const verified = { ...VERIFIED, store: join(dir, RECORDS_STORE_FILE) };
+		await recordRun(verified, join(dir, "config.json"), STATUS.completed, [{ path: "/features/a.feature", status: STATUS.completed }]);
 		const started: NodeJS.ProcessEnv[] = [];
-		const forgot: unknown[] = [];
 		const reads = [...digests];
 		const ports = {
 			...cliPorts(),
 			actualities: {
 				...cliPorts().actualities,
-				verificationOf: () => Promise.resolve({ ...VERIFIED, digest: { ".": reads.shift() ?? "unread" } }),
+				verificationOf: () => Promise.resolve({ ...verified, digest: { ".": reads.shift() ?? "unread" } }),
 				evidenceAgainst: () => evidence,
 				lastResultsAgainst: () => [],
 				handOver: () => "/scratch/handed.json",
-				handedOver: () => VERIFIED,
-				forgetOutcome: (v: unknown) => forgot.push(v),
+				handedOver: () => verified,
 			},
 			permission: {
 				...cliPorts().permission,
@@ -470,14 +473,14 @@ describe("the dependencies a launcher reads for the process it starts", () => {
 			},
 		};
 		const status = await lib.runCli([path.relative(process.cwd(), dir), ...args], given, ports);
-		return { status, started, forgot, unread: reads };
+		return { status, started, kept: (await recordedIn(verified)) !== undefined, unread: reads };
 	}
 
 	it("hands its process the verification it read, so that process reads its dependencies without git", async () => {
-		const { status, started, forgot } = await launch([], STALE, ["d1", "d1"]);
+		const { status, started, kept } = await launch([], STALE, ["d1", "d1"]);
 		expect(status).toBe(0);
 		expect(started.map((env) => env[command.VERIFICATION_HANDOFF])).toEqual(["/scratch/handed.json"]);
-		expect(forgot, "a run whose dependencies held keeps its record").toEqual([]);
+		expect(kept, "a run whose dependencies held keeps its record").toBe(true);
 	});
 
 	it("takes the verification a supervisor handed it in place of reading the dependencies, and hands it on", async () => {
@@ -497,16 +500,15 @@ describe("the dependencies a launcher reads for the process it starts", () => {
 		expect((await launch(["--once"], STALE, ["d1", "d1"])).started, "a feature runs again").toHaveLength(1);
 	});
 
-	it("removes the record of its process where a dependency changed while that process ran", async () => {
-		const { forgot } = await launch([], STALE, ["d1", "d2"]);
-		expect(forgot).toHaveLength(1);
+	it("clears the digests of its process's actuality where a dependency changed while that process ran", async () => {
+		expect((await launch([], STALE, ["d1", "d2"])).kept).toBe(false);
 	});
 
 	it("hands a rehearsal given --once the verification it plans against, and keeps every record after it ends", async () => {
-		const { status, started, forgot } = await launch([OPTION_DRY_RUN, "--once"], STALE, ["d1", "d2"]);
+		const { status, started, kept } = await launch([OPTION_DRY_RUN, "--once"], STALE, ["d1", "d2"]);
 		expect(status).toBe(0);
 		expect(started.map((env) => env[command.VERIFICATION_HANDOFF])).toEqual(["/scratch/handed.json"]);
-		expect(forgot, "a rehearsal records nothing, though a dependency changed").toEqual([]);
+		expect(kept, "a rehearsal records nothing, though a dependency changed").toBe(true);
 	});
 
 	it("loads the steppers its config names once, for whether the config serves, and never to find the directories they keep", async () => {

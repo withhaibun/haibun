@@ -1,5 +1,5 @@
 /**
- * The conditions a supervisor's run starts under: the outcome its actualities file records against its present dependencies, and the
+ * The conditions a supervisor's run starts under: the outcome its repository's store records against its present dependencies, and the
  * sign-in its web server requires, read as the run reads it, from its directory's configuration and the environment, with the .env file
  * of its starting directory where the configuration states `dotenv`.
  */

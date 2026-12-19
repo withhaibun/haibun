@@ -72,6 +72,8 @@ export const supervisorPorts: TSupervisorPorts = {
 	spaces: spaceFiles,
 	wakes: wakeListeners,
 	repositoryPath: repositoryPathOf,
+	recordsStore,
+	resolveOrigin: declarationOrigins(),
 };
 
 /** The directory a base names, by its path from `from` or by a package's export, which is found from `from` as Node finds a package. */

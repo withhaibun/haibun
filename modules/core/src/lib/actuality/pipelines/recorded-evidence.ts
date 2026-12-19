@@ -4,34 +4,37 @@
  * trace is read from the actuality that last ran it.
  */
 import * as z from "zod";
-import { AccessQuery } from "../../domains/access-levels.js";
+import { AccessLevelSchema, AccessQuery } from "../../domains/access-levels.js";
 import { RECORDED_STATUS, EVENT_TYPE } from "../../domains/protocol.js";
 import { SEQ_PATH_LABEL, SOURCE_VERSION_LABEL, STORE_READ_LABEL } from "../../domains/record-labels.js";
 import { MAX_PAGE_ROWS } from "../../domains/counted-pages.js";
 import { pageBound } from "../../steps/domains/quad-types.js";
-import type { IQuadStore } from "../../steps/ports.js";
+import type { IQuadLayer, IQuadStore } from "../../steps/ports.js";
+import { QuadStore, newStoreChain } from "../../steps/pipelines/quad-store.js";
+import { mapDefinitionsToDomains } from "../../domains/domains.js";
+import { readDeclarationsOf } from "../../records/derivations/read-records.js";
+import { HAIBUN_RECORD_NAMESPACE } from "../../domains/resources.js";
+import { earlDomainDefinitions } from "../../domains/earl.js";
+import type { TResolveOrigin } from "../../domains/declared-at.js";
+import { seqPathDomainDefinition } from "../domains/seq-path.js";
 import { equalTo, readUpTo, recordsNamed } from "../../records/pipelines/record-reads.js";
 import { curieOf, referencedIds } from "../../records/domains/unit.js";
+import { LinkRelations } from "../../domains/link-relations.js";
 import { FEATURE_SEPARATOR, SEQ_PATH_EDGE, SEQ_PATH_FIELD } from "../domains/seq-path.js";
-import { READ_AS_STARTED, type TExternal, type TFeatureTrace } from "../domains/feature-trace.js";
-import { SourceVersionSchema, STORE_READ_EDGE, StoreReadSchema } from "../domains/trace-records.js";
+import { ExternalSchema, READ_AS_STARTED, type TExternal, type TFeatureTrace } from "../domains/feature-trace.js";
+import type { TEvidenceKey, TRecordedEvidence, TRecordedFeature } from "../domains/recorded-evidence.js";
+import { SourceVersionSchema, STORE_READ_EDGE, StoreReadSchema, TRACE_RECORD_DOMAINS } from "../domains/trace-records.js";
 
-/** The class of a machine and the digest of the conditions an actuality ran under, which key a config's evidence. */
-export type TEvidenceKey = { machine: string; conditions: string };
-
-/** A feature as the actuality that last ran it recorded it: its trace, how it ended, how many steps ended within it, and how long it took. */
-export type TRecordedFeature = { trace: TFeatureTrace; status: string; steps: number; tookMs: number };
-
-/** A config's evidence as the store holds it: each feature's record from the actuality that last ran it, the latest actuality's first,
- *  each in the order its actuality ran them; the latest actuality's outcome, the instant it ended, its digests, and the digest of each
- *  directory outside the repository that it left, where its launcher stated them. */
-export type TRecordedEvidence = { features: readonly TRecordedFeature[]; outcome: string; age: number; digest: string; external: TExternal | undefined };
+/** Returns a store over `layer` that reads and writes the records of a config's evidence: the levels of actuality, their traces' records,
+ *  and the test subjects and assertions they name. A process that holds no actuality, such as a launcher, reads and writes a repository's
+ *  store through it. */
+export function evidenceStoreOver(layer: IQuadLayer, resolve: TResolveOrigin): IQuadStore {
+	const declarations = readDeclarationsOf(mapDefinitionsToDomains([seqPathDomainDefinition, ...TRACE_RECORD_DOMAINS, ...earlDomainDefinitions], resolve), HAIBUN_RECORD_NAMESPACE);
+	return new QuadStore(newStoreChain(), undefined, () => declarations, undefined, layer);
+}
 
 /** The actualities one read of an evidence's history reads at a time, newest first. */
 const ACTUALITY_PAGE = 20;
-
-/** The earliest instant an ended record states, by which a read selects the actualities that ended. */
-const EARLIEST = new Date(0).toISOString();
 
 /** A feature's level record as the evidence reads it. A record of a feature that ran without a trace states no `recordsWhole`. */
 const FeatureLevelSchema = z.object({
@@ -48,11 +51,14 @@ const FeatureLevelSchema = z.object({
 	[SEQ_PATH_FIELD.untestedWhy]: z.string().optional(),
 });
 
-/** The latest actuality as the evidence reads it: its actuality feature, its outcome, when it ended, and its digests where they aren't cleared. */
+/** The latest actuality as the evidence reads it: its record's id and level, its actuality feature, its outcome, when it ended where it
+ *  ended, its config, and its digests where they aren't cleared. */
 const ActualityLevelSchema = z.object({
+	[SEQ_PATH_FIELD.id]: z.string(),
+	accessLevel: AccessLevelSchema,
 	[SEQ_PATH_FIELD.actuality]: z.string(),
 	[SEQ_PATH_FIELD.actionStatus]: z.string(),
-	[SEQ_PATH_FIELD.endedAtTime]: z.string(),
+	[SEQ_PATH_FIELD.endedAtTime]: z.string().optional(),
 	[SEQ_PATH_FIELD.digest]: z.string().optional(),
 	[SEQ_PATH_FIELD.external]: z.string().optional(),
 });
@@ -60,21 +66,21 @@ const ActualityLevelSchema = z.object({
 /** The start of the actuality feature of each level of the actuality whose own record states `actuality`. */
 const levelsOf = (actuality: string): string => `${actuality.slice(0, actuality.lastIndexOf(FEATURE_SEPARATOR))}${FEATURE_SEPARATOR}`;
 
-/** Reads the actualities of `key` that ended, newest first, from the `offset`th. */
-const endedActualities = (store: IQuadStore, key: TEvidenceKey, offset: number) =>
-	store.readRecords({
-		label: SEQ_PATH_LABEL,
-		filters: [
-			...equalTo({ [SEQ_PATH_FIELD.machine]: key.machine, [SEQ_PATH_FIELD.conditions]: key.conditions, [SEQ_PATH_FIELD.actualityLevel]: EVENT_TYPE.actuality }),
-			{ predicate: SEQ_PATH_FIELD.endedAtTime, operator: "gte", value: EARLIEST },
-		],
-		sortBy: SEQ_PATH_FIELD.endedAtTime,
-		sortOrder: "desc",
-		offset,
-		bound: pageBound(ACTUALITY_PAGE),
-		skipCount: true,
-		accessLevel: AccessQuery.all,
-	});
+/** Reads the actualities of `key`, the last written first, from the `offset`th. An actuality's record is written again at its end, so one
+ *  that started after another ended is read first, whether or not it ended. */
+const actualitiesOf = async (store: IQuadStore, key: TEvidenceKey, offset: number) =>
+	(
+		await store.readRecords({
+			label: SEQ_PATH_LABEL,
+			filters: equalTo({ [SEQ_PATH_FIELD.machine]: key.machine, [SEQ_PATH_FIELD.conditions]: key.conditions, [SEQ_PATH_FIELD.actualityLevel]: EVENT_TYPE.actuality }),
+			sortBy: SEQ_PATH_FIELD.recordedAtTime,
+			sortOrder: "desc",
+			offset,
+			bound: pageBound(ACTUALITY_PAGE),
+			skipCount: true,
+			accessLevel: AccessQuery.all,
+		})
+	).vertices.map((vertex) => ActualityLevelSchema.parse(vertex));
 
 /** Reads the traced features of the actuality whose own record states `actuality`, each with its trace, in the order it ran them. */
 async function tracedFeaturesOf(store: IQuadStore, actuality: string): Promise<TRecordedFeature[]> {
@@ -128,36 +134,86 @@ async function tracedFeaturesOf(store: IQuadStore, actuality: string): Promise<T
 /** The number of a level's feature in its actuality, from the actuality feature its record states. */
 const featureNumOf = (actuality: string): number => Number(actuality.slice(actuality.lastIndexOf(FEATURE_SEPARATOR) + FEATURE_SEPARATOR.length));
 
-/** Returns a config's evidence under `key` as the store holds it, or undefined where the store holds no actuality of it that ended, or the
- *  latest one's digests were cleared. Each feature `wanted` names is read from the actuality that last ran it, reading back through the
- *  actualities of `key`, newest first, until each is found or none is left. */
+/** Returns a config's evidence under `key` as the store holds it, or undefined where its latest actuality didn't end, its digests were
+ *  cleared, or none of its features ran with a trace: an actuality that ended in an error, or ran no feature, isn't evidence about the
+ *  state. Each feature `wanted` names is read from the actuality that last ran it, reading back through the actualities of `key` that ended,
+ *  newest first, until each is found or none is left. */
 export async function recordedEvidence(store: IQuadStore, key: TEvidenceKey, wanted: readonly string[]): Promise<TRecordedEvidence | undefined> {
-	const first = await endedActualities(store, key, 0);
-	const latest = first.vertices[0];
-	if (latest === undefined) return undefined;
-	const held = ActualityLevelSchema.parse(latest);
-	const digest = held[SEQ_PATH_FIELD.digest];
-	if (digest === undefined) return undefined;
+	const [latest] = await actualitiesOf(store, key, 0);
+	const ended = latest?.[SEQ_PATH_FIELD.endedAtTime];
+	const digest = latest?.[SEQ_PATH_FIELD.digest];
+	if (latest === undefined || ended === undefined || digest === undefined) return undefined;
 	const found = new Map<string, TRecordedFeature>();
 	const missing = () => wanted.some((path) => !found.has(path));
-	const take = async (actuality: Record<string, unknown>) => {
-		for (const feature of await tracedFeaturesOf(store, ActualityLevelSchema.parse(actuality)[SEQ_PATH_FIELD.actuality]))
-			if (!found.has(feature.trace.path)) found.set(feature.trace.path, feature);
+	const take = async (actuality: z.infer<typeof ActualityLevelSchema>) => {
+		for (const feature of await tracedFeaturesOf(store, actuality[SEQ_PATH_FIELD.actuality])) if (!found.has(feature.trace.path)) found.set(feature.trace.path, feature);
 	};
 	await take(latest);
-	// The actualities before the latest are read, a page at a time, while a feature `wanted` names isn't found.
+	if (found.size === 0) return undefined;
+	// The actualities before the latest that ended are read, a page at a time, while a feature `wanted` names isn't found.
 	for (let offset = 1; missing(); offset += ACTUALITY_PAGE) {
-		const { vertices } = await endedActualities(store, key, offset);
-
-		if (vertices.length === 0) break;
-		for (const actuality of vertices) if (missing()) await take(actuality);
+		const page = await actualitiesOf(store, key, offset);
+		if (page.length === 0) break;
+		for (const actuality of page) if (missing() && actuality[SEQ_PATH_FIELD.endedAtTime] !== undefined) await take(actuality);
 	}
-	const external = held[SEQ_PATH_FIELD.external];
+	const external = latest[SEQ_PATH_FIELD.external];
 	return {
 		features: [...found.values()],
-		outcome: held[SEQ_PATH_FIELD.actionStatus],
-		age: Date.parse(held[SEQ_PATH_FIELD.endedAtTime]),
+		outcome: latest[SEQ_PATH_FIELD.actionStatus],
+		age: Date.parse(ended),
 		digest,
-		external: external === undefined ? undefined : z.record(z.string(), z.string()).parse(JSON.parse(external)),
+		...(external === undefined ? {} : { external: ExternalSchema.parse(JSON.parse(external)) }),
 	};
+}
+
+/** Merges `fields` into the record of the latest actuality of `key`, where the store holds one. A field null removes it. */
+async function mergeLatest(store: IQuadStore, key: TEvidenceKey, fields: Record<string, unknown>): Promise<void> {
+	const [latest] = await actualitiesOf(store, key, 0);
+	if (latest === undefined) return;
+	await store.merge({ "@type": SEQ_PATH_LABEL, [SEQ_PATH_FIELD.id]: latest[SEQ_PATH_FIELD.id], accessLevel: latest.accessLevel, ...fields });
+}
+
+/** Clears the digests of the latest actuality of `key`, so it isn't evidence about the state: its dependencies changed while it ran. */
+export const forgetLatest = (store: IQuadStore, key: TEvidenceKey): Promise<void> => mergeLatest(store, key, { [SEQ_PATH_FIELD.digest]: null });
+
+/** States on the latest actuality of `key` the digest of each directory outside the repository its steppers keep, as it left them. */
+export const stateExternal = (store: IQuadStore, key: TEvidenceKey, external: TExternal): Promise<void> =>
+	mergeLatest(store, key, { [SEQ_PATH_FIELD.external]: JSON.stringify(external) });
+
+/** Clears what the actualities of the config whose test subject is `config` hold of the features `selects` selects, so a run given --once
+ *  runs them again in any state, and the features that read what they wrote: each such feature's record no longer states that it used its
+ *  own file. Where `selects` is absent, it clears each actuality's digests, so every feature runs again. */
+export async function forgetConfig(store: IQuadStore, config: string, selects?: (path: string) => boolean): Promise<void> {
+	const all = await readUpTo(
+		store,
+		{ label: SEQ_PATH_LABEL, filters: equalTo({ [SEQ_PATH_FIELD.actualityLevel]: EVENT_TYPE.actuality }), accessLevel: AccessQuery.all },
+		MAX_PAGE_ROWS,
+	);
+	const ofConfig = all.filter((vertex) => referencedIds(vertex[SEQ_PATH_EDGE.config]).includes(config)).map((vertex) => ActualityLevelSchema.parse(vertex));
+	for (const actuality of ofConfig) {
+		if (selects === undefined) {
+			if (actuality[SEQ_PATH_FIELD.digest] !== undefined)
+				await store.merge({ "@type": SEQ_PATH_LABEL, [SEQ_PATH_FIELD.id]: actuality[SEQ_PATH_FIELD.id], accessLevel: actuality.accessLevel, [SEQ_PATH_FIELD.digest]: null });
+			continue;
+		}
+		const within = [{ predicate: SEQ_PATH_FIELD.actuality, operator: "startsWith" as const, value: levelsOf(actuality[SEQ_PATH_FIELD.actuality]) }];
+		const features = await readUpTo(
+			store,
+			{ label: SEQ_PATH_LABEL, filters: [...within, ...equalTo({ [SEQ_PATH_FIELD.actualityLevel]: EVENT_TYPE.feature })], accessLevel: AccessQuery.all },
+			MAX_PAGE_ROWS,
+		);
+		for (const feature of features) {
+			const path = feature[SEQ_PATH_FIELD.path];
+			if (typeof path !== "string" || !selects(path)) continue;
+			const used = referencedIds(feature[SEQ_PATH_EDGE.used]);
+			const versions = await recordsNamed(
+				store,
+				used.map((id) => ({ label: SOURCE_VERSION_LABEL, id })),
+				AccessQuery.all,
+			);
+			const own = used.filter((id) => SourceVersionSchema.parse(versions.get(curieOf({ label: SOURCE_VERSION_LABEL, id }))).source === path);
+			const id = String(feature[SEQ_PATH_FIELD.id]);
+			for (const version of own) await store.remove({ label: SEQ_PATH_LABEL, id, edge: { rel: LinkRelations.USED.rel, to: { label: SOURCE_VERSION_LABEL, id: version } } });
+		}
+	}
 }

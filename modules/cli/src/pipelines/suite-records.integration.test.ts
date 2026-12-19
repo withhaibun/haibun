@@ -11,7 +11,7 @@ import { PassThrough } from "node:stream";
 import { pathToFileURL } from "node:url";
 import type { ChildProcess } from "node:child_process";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { CAUSE, READ_AS_STARTED, type TCause, type TEndedTrace, type TFeatureTrace } from "@haibun/core/lib/actuality/domains/feature-trace.js";
+import { CAUSE, READ_AS_STARTED, type TCause, type TEndedTrace } from "@haibun/core/lib/actuality/domains/feature-trace.js";
 import { SEQ_PATH_EDGE, SEQ_PATH_FIELD } from "@haibun/core/lib/actuality/domains/seq-path.js";
 import { SOURCE_VERSION_LABEL, STORE_READ_LABEL } from "@haibun/core/lib/domains/record-labels.js";
 import { sourceVersionId } from "@haibun/core/lib/actuality/derivations/trace-records.js";
@@ -19,7 +19,7 @@ import { gitEnv } from "@haibun/core/lib/adapters/listed-files.js";
 import { EARL_LABEL, EARL_OUTCOME, earlDomainDefinitions, TEST_CASE_KIND, TEST_SUBJECT_EDGE } from "@haibun/core/lib/domains/earl.js";
 import { registerDomains } from "@haibun/core/lib/domains/domains.js";
 import { MAX_PAGE_ROWS } from "@haibun/core/lib/domains/hypermedia.js";
-import { STATUS, VERDICT } from "@haibun/core/lib/domains/protocol.js";
+import { RECORDED_STATUS, STATUS, VERDICT } from "@haibun/core/lib/domains/protocol.js";
 import { SEQ_PATH_LABEL, AccessQuery } from "@haibun/core/lib/domains/resources.js";
 import { FeatureVariables } from "@haibun/core/lib/actuality/pipelines/feature-variables.js";
 import { SqliteQuadLayer, storeFullStatement, storeReadOnlyRefusal } from "@haibun/core/lib/records/adapters/sqlite-quad-layer.js";
@@ -297,50 +297,44 @@ describe("a direct run's records", () => {
 		expect(referencedIds(feature?.[SEQ_PATH_EDGE.used]), "the feature used its own file at its digest").toContain(own?.id);
 	});
 
-	it("state the evidence a plan reads: the plan read from the store equals the plan read from the actualities file's entry of one actuality", async () => {
+	it("state the evidence the next run's verification carries: on unchanged sources it plans no feature and states each feature's result", async () => {
 		const { config, store } = aConfig();
 		expect(await runDirect(config)).toBe(0);
+		expect(await runDirect(config)).toBe(0);
 		const v = itemAt(handed, handed.length - 1);
-		const layer = new SqliteQuadLayer({ path: store, wal: false, readOnly: true, bound: RECORDS_STORE_BOUND });
-		const recorded = await recordedEvidence(new FeatureVariables(getDefaultWorld({}), layer).getStore(), v, selectedOf(v));
-		layer.close();
-		const fromFile = evidenceAgainst(v);
-		if (recorded === undefined || fromFile === undefined) throw new Error("the actuality recorded no evidence");
-		const fromStore = evidenceFrom(v, recorded);
-		expect(fromStore.traces, "each feature's trace").toEqual(fromFile.traces);
-		expect(fromStore.listed).toEqual(fromFile.listed);
-		expect({ outcome: fromStore.outcome, untested: fromStore.untested }).toEqual({ outcome: fromFile.outcome, untested: fromFile.untested });
-		expect(planOf(fromStore), "the plan").toEqual(planOf({ ...fromFile, age: fromStore.age }));
+		const evidence = evidenceAgainst(v);
+		if (evidence === undefined) throw new Error("the first run recorded no evidence");
+		expect(planOf(evidence), "the plan").toEqual([]);
+		expect(evidence.outcome).toBe(RECORDED_STATUS.completed);
 		expect(
-			recorded.features.map(({ trace, status, steps }) => ({ path: trace.path, status, steps })),
+			lastResultsAgainst(v).map(({ path: at, status }) => ({ path: at, status })),
 			"each feature's result",
-		).toEqual(lastResultsAgainst(v).map(({ path: at, status, steps }) => ({ path: at, status, steps })));
+		).toEqual([{ path: FEATURE, status: RECORDED_STATUS.completed }]);
+		const layer = new SqliteQuadLayer({ path: store, wal: false, readOnly: true, bound: RECORDS_STORE_BOUND });
+		const latest = await recordedEvidence(new FeatureVariables(getDefaultWorld({}), layer).getStore(), v, selectedOf(v));
+		layer.close();
+		expect(latest?.age, "the second run's actuality is the latest").toBeGreaterThan(evidence.age);
 	});
 
-	it("state the trace of a feature a --once run left from the actuality that last ran it, as the actualities file keeps its line", async () => {
-		const { config, store } = aConfig();
+	it("state the trace of a feature a --once run left from the actuality that last ran it", async () => {
+		const { config } = aConfig();
 		const other = path.join(path.dirname(config), "features", "b.feature");
 		nodeFS.writeFileSync(other, 'set others to "1"\n');
 		expect(await runDirect(config)).toBe(0);
 		nodeFS.writeFileSync(other, 'set others to "2"\n');
 		expect(await runDirect(config, ["--once"])).toBe(0);
+		expect(await runDirect(config)).toBe(0);
 		const v = itemAt(handed, handed.length - 1);
-		const layer = new SqliteQuadLayer({ path: store, wal: false, readOnly: true, bound: RECORDS_STORE_BOUND });
-		const recorded = await recordedEvidence(new FeatureVariables(getDefaultWorld({}), layer).getStore(), v, selectedOf(v));
-		layer.close();
-		const fromFile = evidenceAgainst(v);
-		if (recorded === undefined || fromFile === undefined) throw new Error("the runs recorded no evidence");
-		const byPath = (traces: readonly TFeatureTrace[]) => [...traces].sort((a, b) => a.path.localeCompare(b.path));
+		const recorded = v.recorded;
+		if (recorded === undefined) throw new Error("the runs recorded no evidence");
 		expect(
 			recorded.features.map(({ trace }) => trace.path),
-			"the latest actuality's feature, then the one it left",
+			"the --once run's feature, then the one it left",
 		).toEqual(["/features/b.feature", FEATURE]);
 		const earl = new Set<string>(Object.values(EARL_LABEL));
 		const recorderKeys = recorded.features.flatMap(({ trace }) => [...trace.generated, ...Object.keys(trace.used)]).filter((key) => earl.has(key.split(":")[0] ?? key));
 		expect(recorderKeys, "no feature's trace holds the records the recorder wrote of an earlier feature").toEqual([]);
-		expect(byPath(evidenceFrom(v, recorded).traces)).toEqual(byPath(fromFile.traces));
-		const collected = [FEATURE, "/features/b.feature"];
-		expect(planOf(evidenceFrom(v, recorded), collected)).toEqual(planOf({ ...fromFile, age: recorded.age }, collected));
+		expect(planOf(evidenceFrom(v, recorded), [FEATURE, "/features/b.feature"]), "neither feature changed since it last ran").toEqual([]);
 	});
 
 	it("leaves no store where it rehearses, since a rehearsal writes nothing", async () => {

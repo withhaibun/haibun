@@ -44,6 +44,7 @@ import type { TCliPorts, TConfigFiles } from "../ports.js";
 import type { IQuadLayer, IQuadStore } from "@haibun/core/lib/steps/ports.js";
 import { recordTime } from "@haibun/core/lib/actuality/domains/record-time.js";
 import { recordEvents, recordingOf, runSubjectOf, verifiedFields, type TRecording } from "./run-records.js";
+import { forgetOutcome, recordExternal, verifiedWithEvidence } from "./group-evidence.js";
 import { CLI, columns, terms, type THelpEntry } from "../domains/help.js";
 import { OPTION_LIST, rehearses } from "../domains/suite.js";
 import { runSuite, suiteOf, suiteStays, type TSuiteRead } from "./suite.js";
@@ -136,9 +137,9 @@ export async function runCli(args: string[], given: NodeJS.ProcessEnv, ports: TC
 		if (launch.verification !== undefined) {
 			const after = await heldThroughout(launch.verification, launch.verificationInput, ports);
 			if (after === undefined) {
-				ports.actualities.forgetOutcome(launch.verification);
+				await forgetOutcome(ports, launch.verification);
 				console.warn(DEPENDENCIES_CHANGED);
-			} else ports.actualities.recordExternal(after);
+			} else await recordExternal(ports, after);
 		}
 		return status;
 	}
@@ -241,11 +242,9 @@ export async function runCli(args: string[], given: NodeJS.ProcessEnv, ports: TC
 		const result = await runner.runFeaturesAndBackgrounds(csteppers, featuresBackgrounds);
 		// The actuality's records are in the repository's store before this process reports, so a write the store refused fails this process.
 		await recording?.writing;
-		// An actuality without a feature result isn't evidence about the dependency state, so its state is cleared from the
-		// actualities file. Otherwise the file holds its outcome against the state and each feature's duration, and the commit
-		// holds the file, so its history holds the durations at each commit.
-		if (verification && result.featureResults.length === 0) ports.actualities.forgetOutcome(verification);
-		else if (verification) {
+		// An actuality without a feature result holds no traced feature in the store, so it isn't evidence about the dependency state.
+		// Otherwise the file holds each feature's duration, and the commit holds the file, so its history holds the durations at each commit.
+		if (verification && result.featureResults.length > 0) {
 			// The launcher that handed the verification over reads the dependencies again once this process ends, and removes the record where one changed.
 			const redactions = [...new Set([...world.shared.secretTexts(), ...start.dotenvRedactions])];
 			ports.actualities.recordActuality(verification, result, world.runtime.levels, left, causes, (text) => obscuredText(text, redactions));
@@ -255,8 +254,6 @@ export async function runCli(args: string[], given: NodeJS.ProcessEnv, ports: TC
 	} catch (error) {
 		// A PhaseBailError carries a result to report. Any other error ends the process with exit code 1.
 		if (error instanceof PhaseBailError) {
-			// An actuality that stopped before its features isn't evidence about the dependency state.
-			if (verification) ports.actualities.forgetOutcome(verification);
 			if (!world || !protoOptions) {
 				console.error(`\n${CHECK_NO} ${error.message}`);
 				const failure = error.result.failure;
@@ -268,9 +265,6 @@ export async function runCli(args: string[], given: NodeJS.ProcessEnv, ports: TC
 
 		const message = PhaseRunner.formatError(error);
 
-		// An actuality that ended in an error without a result isn't evidence about the dependency state. Clearing its entry
-		// in the file keeps a later --once run from skipping the group.
-		if (verification) ports.actualities.forgetOutcome(verification);
 		console.error(`\n${CHECK_NO} ${message}`);
 		return 1;
 	} finally {
@@ -360,7 +354,7 @@ async function informantsRun(r: TRunCommand, shell: NodeJS.ProcessEnv, ports: TC
 		const at = path.resolve(r.runDir, informant);
 		const informing = runCommandOf([at], r.runDir, ports.fs);
 		const { verificationInput } = await runStartOf(informing, shell, ports);
-		const informingVerification = verificationInput === undefined ? undefined : await ports.actualities.verificationOf(verificationInput);
+		const informingVerification = verificationInput === undefined ? undefined : await verifiedWithEvidence(ports, verificationInput);
 		const left = informingVerification === undefined ? undefined : ports.actualities.externalLeftAgainst(informingVerification);
 		if (verification.inputs.every((key) => left?.[key] === verification.external[key])) continue;
 		console.info(`${OPTION_ONCE}: ${informant} didn't leave the directory ${verification.inputs.join(", ")} as ${path.basename(r.runDir)} reads it, so it runs first`);

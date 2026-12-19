@@ -10,7 +10,6 @@
  */
 import { formatSeqPath, parseSeqPath } from "@haibun/core/lib/seq-path.js";
 import { counted } from "@haibun/core/lib/domains/hypermedia.js";
-import { testTempDir } from "@haibun/core/lib/test/temp-dir.js";
 import { describe, expect, it, beforeEach } from "vitest";
 import TestRunnerStepper, {
 	READ_AGAIN_ADVICE,
@@ -25,7 +24,11 @@ import { notRegisteredStepRefusal } from "@haibun/core/lib/steps/pipelines/step-
 import { answerOfRun, askParams, stepAtRun } from "./test-runner-stepper.js";
 import type { TStepDescriptor } from "@haibun/core/lib/step-discovery.js";
 import { emptyOutcome, readRunOutput, runEvents } from "./pipelines/run-outcome.js";
-import { RECORDED_STATUS } from "@haibun/core/lib/domains/protocol.js";
+import { RECORDED_STATUS, STATUS } from "@haibun/core/lib/domains/protocol.js";
+import { CAUSE } from "@haibun/core/lib/actuality/domains/feature-trace.js";
+import { evidenceAgainst } from "./adapters/actualities.js";
+import { planOf } from "./pipelines/plan-features.js";
+import { aCheckout, recordRun, verifiedIn } from "./test/recorded-runs.js";
 import { Access } from "@haibun/core/lib/domains/resources.js";
 import { principalDomainDefinition } from "@haibun/core/lib/domains/resource-domains.js";
 import { readAction } from "@haibun/core/lib/domains/actions.js";
@@ -38,9 +41,6 @@ import { hostScopedMethodName } from "@haibun/core/lib/steps/domains/step-method
 import { openRunRegistry, runRegistry } from "@haibun/core/lib/step-registry.js";
 import { getStepperOptionName } from "@haibun/core/lib/domains/util.js";
 import { QuadStore, newStoreChain } from "@haibun/core/lib/quad-store.js";
-import nodeFS from "node:fs";
-import path from "node:path";
-import { ACTUALITIES_FILE } from "@haibun/core/lib/adapters/dependency-state.js";
 import { inCall, RUN_AUTHORITY, runAuthorizedWith, runBefore, stepAttributedTo } from "@haibun/core/lib/domains/capability-context.js";
 import { RUN_DOMAIN, SUPERVISOR_CAPABILITIES, runDomainDefinitions } from "./domains/run.js";
 import { DomainKeySchema } from "@haibun/core/lib/domains/domains.js";
@@ -206,35 +206,35 @@ describe("the test-runner agent's limits", () => {
 		expect(h.stepper.usage().runs).toBe(1);
 	});
 
-	const heldDigest = (dir: string) => JSON.parse(nodeFS.readFileSync(path.join(dir, ACTUALITIES_FILE), "utf-8")).machine.conditions.actuality.digest;
-	it("clears the digests of every actuality of a base's features when a change to every feature is noted, so the features run again in any state", () => {
-		const dir = testTempDir("haibun-noted-");
-		const actuality = { filter: "", writes: [], external: {}, actuality: { text: "an actuality", status: "passed", tookMs: 0, digest: { features: "d" } }, features: {} };
-		nodeFS.writeFileSync(path.join(dir, ACTUALITIES_FILE), JSON.stringify({ machine: { conditions: actuality } }));
-		h.stepper.noteApplied("", dir);
-		expect(heldDigest(dir), "the supervisor doesn't refuse the test run").toBeUndefined();
+	const [one, two] = ["/features/one.feature", "/features/two.feature"];
+	/** A checkout of a config of two features whose store holds a run in which both passed. */
+	const passedBoth = async () => {
+		const { dir, config } = aCheckout([one, two]);
+		await recordRun(
+			await verifiedIn(dir, config),
+			config,
+			STATUS.completed,
+			[one, two].map((at) => ({ path: at, status: STATUS.completed })),
+		);
+		return { dir, config };
+	};
+
+	it("clears the digests of every actuality of a base's features when a change to every feature is noted, so the features run again in any state", async () => {
+		const { dir, config } = await passedBoth();
+		expect(evidenceAgainst(await verifiedIn(dir, config))).toBeDefined();
+		expect((await h.stepper.steps.noteEverythingChanged.action({ where: dir })).ok).toBe(true);
+		expect(evidenceAgainst(await verifiedIn(dir, config)), "the supervisor doesn't refuse the test run").toBeUndefined();
 	});
 
 	it("clears the source of each feature a noted change names, so those features run again in any state, and keeps the others'", async () => {
-		const dir = testTempDir("haibun-noted-");
-		const line = (source: string) => ({
-			text: source,
-			status: "passed",
-			tookMs: 0,
-			digest: { source },
-			steps: 1,
-			cause: { kind: "requested" },
-			sources: {},
-			used: {},
-			generated: [],
-			recorded: true,
-		});
-		const features = { "/features/one.feature": line("s1"), "/features/two.feature": line("s2") };
-		const actuality = { filter: "", writes: [], external: {}, actuality: { text: "an actuality", status: "passed", tookMs: 0, digest: { features: "d" } }, features };
-		nodeFS.writeFileSync(path.join(dir, ACTUALITIES_FILE), JSON.stringify({ machine: { conditions: actuality } }));
+		const { dir, config } = await passedBoth();
 		expect((await h.stepper.steps.noteSourceChanged.action({ filter: "one", where: dir })).ok).toBe(true);
-		const held = JSON.parse(nodeFS.readFileSync(path.join(dir, ACTUALITIES_FILE), "utf-8")).machine.conditions.features;
-		expect([held["/features/one.feature"].digest, held["/features/two.feature"].digest]).toEqual([{}, { source: "s2" }]);
+		const evidence = evidenceAgainst(await verifiedIn(dir, config));
+		if (evidence === undefined) throw new Error("the note cleared more than the source of one feature");
+		expect(planOf(evidence), "one runs for its source, and two after it, since one informed it and runs again").toMatchObject([
+			{ path: one, cause: { kind: CAUSE.source, of: one, was: null } },
+			{ path: two, cause: { kind: CAUSE.informed, of: one } },
+		]);
 	});
 
 	it("refuses a test run past MAX_RUNS for an ask and states the reason", async () => {
