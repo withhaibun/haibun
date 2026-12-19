@@ -9,7 +9,7 @@ import { EarlOutcomeSchema } from "@haibun/core/lib/domains/earl.js";
 import { CountedSchema } from "@haibun/core/lib/domains/hypermedia.js";
 import { ChatStatusSchema } from "@haibun/core/lib/conversation/domains/turn-status.js";
 import { ContextQuerySchema } from "@haibun/core/lib/conversation/domains/context-patterns.js";
-import { CLIENT_CACHE_SECTION } from "./elements.js";
+import { CLIENT_CACHE_SECTION, UNIFICATION_SECTION, type TUnificationSection } from "./elements.js";
 import { aria } from "./aria.js";
 import { PageRefusalSchema } from "../page/domains/refusal.js";
 
@@ -141,16 +141,14 @@ export const BreadcrumbSchema = z.object({ queryLabel: z.string(), columns: z.ar
 /** The permissions view's open sections. */
 export const PermissionsSchema = z.object({ principalsOpen: z.boolean(), actionsOpen: z.boolean() });
 
-export const DomainChainViewSchema = z.object({ explanationOpen: z.boolean(), findingsOpen: z.boolean(), suiteOpen: z.boolean() });
+export const DomainChainViewSchema = z.object({});
 export const ChatMessageViewSchema = z.object({ contextOpen: z.boolean(), callsOpen: z.boolean() });
 export const ClientCacheColumnSchema = z.object({ openSections: z.array(z.enum(CLIENT_CACHE_SECTION)) });
 export const UnificationViewSchema = z.object({
 	openGoal: z.string().optional().describe("The goal whose steps show").meta(ariaOnControl("expanded")),
 	openWaypoint: z.string().optional(),
-	explanationOpen: z.boolean(),
-	chainOpen: z.boolean(),
+	openSections: z.array(z.enum(Object.keys(UNIFICATION_SECTION) as [TUnificationSection, ...TUnificationSection[]])).describe("The sections whose entries show"),
 	closedBindings: z.array(z.string()),
-	waypointsOpen: z.boolean().describe("Whether the full list of waypoints shows"),
 	openProofs: z.array(z.string()).describe("The waypoints whose proof shows"),
 });
 

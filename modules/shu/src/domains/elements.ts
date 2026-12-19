@@ -9,8 +9,19 @@ export type TChatRole = z.infer<typeof ChatRoleSchema>;
 /** What the page's search is called when the reader hasn't selected a record or type. */
 export const NOTHING_SELECTED_LABEL = "All";
 
-export const VIEW_READING_LABEL = "How to read this";
 export const PASSAGE_REVEAL = { block: "center", inline: "nearest", behavior: "smooth" } as const;
+
+/** The sections of the Unification view, each named as its label states it, in the order the view shows them. */
+export const UNIFICATION_SECTION = {
+	tasks: "Tasks",
+	features: "Features",
+	waypoints: "Waypoints",
+	watched: "Watched statements",
+	goals: "Goals",
+	findings: "Findings",
+	chain: "Domain chain",
+} as const;
+export type TUnificationSection = keyof typeof UNIFICATION_SECTION;
 
 export const CLIENT_CACHE_SECTION = {
 	server: "server",

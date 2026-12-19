@@ -8,8 +8,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { CHAIN_GRAPH, chainNodeNoLinkRefusal, ShuDomainChainView, WAITING_FOR_UNIFICATION } from "./shu-domain-chain-view.js";
 import * as PageHash from "../controllers/hash-controller.js";
 import { UNIFICATION_PARAM, RPC_METHOD, SHU_EVENT, SHU_TAG } from "../../domains/elements.js";
-import { DOMAIN_UNIFICATION, LINT_FINDING } from "@haibun/core/lib/domains/goal-resolution.js";
-import { REF_DENOTES } from "@haibun/core/lib/domains/references.js";
+import { DOMAIN_UNIFICATION } from "@haibun/core/lib/domains/goal-resolution.js";
 import { factIdOf, factIdWithoutRecordRefusal } from "@haibun/core/lib/seq-path.js";
 import { readingActualityFeature } from "../client-cache/controllers/device-controller.js";
 import { declareFakeGraphPresenter, mountedPresenter } from "../../graph-presenter.test-fake.js";
@@ -23,14 +22,8 @@ import { providedGraphScope, stepsShown } from "../../test/setup.js";
 import { declareRegistry } from "../../test/catalog-fixture.js";
 import { Access } from "@haibun/core/lib/domains/resources.js";
 import { ServerUnreachable } from "@haibun/core/lib/rpc-wire.js";
-import { OPEN_DECLARATION } from "@haibun/core/lib/transport/domains/rpc-wire.js";
 import { readAgainSaid } from "./shu-refusal.js";
-import { conformingRecordsLabel } from "./task-states-mark.js";
-import { sourceLinkSaid } from "@haibun/core/lib/domains/source-link.js";
 import { SHU_TARGETS } from "../../domains/concern-targets.js";
-import { EARL_OUTCOME } from "@haibun/core/lib/domains/earl.js";
-import { TASK_STATE } from "@haibun/core/lib/records/domains/task-state.js";
-import { featureTestId } from "@haibun/core/lib/records/derivations/suite-runs.js";
 import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
 
 /** The actuality from which a snapshot records its facts. */
@@ -199,64 +192,6 @@ describe("shu-domain-chain-view", () => {
 		expect(presenter.selected, "a waypoint as its waypoint-prefixed node").toBe("waypoint:Logged in");
 		clearDeepLink();
 		expect(presenter.selected).toBeNull();
-	});
-
-	it("lists the unification's lint findings, each step and domain a link to its view", async () => {
-		const view = mount();
-		view.products = snapshot({
-			findings: [
-				{ kind: LINT_FINDING.UNSUPPLIED_STEP, stepperName: "S", stepName: "s", inputDomain: "order" },
-				{ kind: LINT_FINDING.UNREACHABLE_DOMAIN, domain: "dead" },
-			],
-		});
-		await view.updateComplete;
-		const findings = view.shadowRoot?.querySelector<HTMLDetailsElement>(targetSelector(SHU_TARGETS["domain-chain-findings"]));
-		if (findings === null || findings === undefined) throw new Error("the chain doesn't have its findings disclosure");
-		expect(findings.querySelector("summary")?.textContent).toBe("Findings (2)");
-		expect(findings.open).toBe(true);
-		findings.open = false;
-		findings.dispatchEvent(new Event("toggle"));
-		await view.updateComplete;
-		expect(view.state.findingsOpen).toBe(false);
-		expect(view.shadowRoot?.querySelector<HTMLDetailsElement>(targetSelector(SHU_TARGETS["domain-chain-findings"]))?.open).toBe(false);
-		const refs = [...(view.shadowRoot?.querySelectorAll(`${targetSelector(SHU_TARGETS["domain-chain-finding"])} shu-ref`) ?? [])].map((ref) => [
-			ref.getAttribute("kind"),
-			JSON.parse(ref.getAttribute("linkTarget") ?? "{}"),
-		]);
-		expect(refs).toEqual([
-			["step", { method: "S-s" }],
-			[REF_DENOTES.type, { domain: "order" }],
-			[REF_DENOTES.type, { domain: "dead" }],
-		]);
-	});
-
-	it("lists, under a feature of the suite's runs, the records that conform to the feature's test, each with its task states", async () => {
-		const config = "file:///suite/tests/config.json";
-		const feature = { config, path: "/features/a.feature", name: "a", outcome: EARL_OUTCOME.passed, at: "2026-12-06T00:00:00.000Z", cause: null };
-		const row = { persistedAs: "Action", id: "ship", states: [TASK_STATE.verified], prerequisites: [], waitsFor: [], unresolved: [] };
-		const test = featureTestId(config, feature.path);
-		const view = mount();
-		view.products = snapshot({
-			suite: { configs: [config], features: [feature], waypoints: [] },
-			tasks: [row],
-			conformedBy: { [test]: [{ persistedAs: row.persistedAs, id: row.id }] },
-		});
-		await view.updateComplete;
-		const list = view.shadowRoot?.querySelector(`${targetSelector(SHU_TARGETS["domain-chain-suite-run"])} ${targetSelector(SHU_TARGETS["conformed-by"](test))}`);
-		expect(list?.getAttribute("aria-label")).toBe(conformingRecordsLabel("/features/a.feature"));
-		expect([...(list?.querySelectorAll("shu-ref") ?? [])].map((ref) => ref.getAttribute("linkTarget"))).toEqual([JSON.stringify({ persistedAs: row.persistedAs, id: row.id })]);
-	});
-
-	it("lists a chain finding with a link that opens the declaration it names", async () => {
-		const view = mount();
-		const source = { package: "@haibun/example", path: "features/a.feature.ts", line: 3, href: "https://example.org/features/a.feature.ts#L3" };
-		view.products = snapshot({ findings: [{ kind: LINT_FINDING.UNUSED_WAYPOINT, waypoint: "Made", remedy: { do: OPEN_DECLARATION, source } }] });
-		await view.updateComplete;
-		const link = view.shadowRoot?.querySelector<HTMLAnchorElement>(
-			`${targetSelector(SHU_TARGETS["domain-chain-finding"])} ${targetSelector(SHU_TARGETS["domain-chain-declaration"])}`,
-		);
-		expect(link?.href).toBe(source.href);
-		expect(link?.textContent).toBe(sourceLinkSaid(source));
 	});
 
 	it("opens the node its presenter states, and stops the click at the chain, so the panel that holds the chain doesn't read it", async () => {

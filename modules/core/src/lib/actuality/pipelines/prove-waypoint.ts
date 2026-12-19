@@ -4,7 +4,7 @@
  * line binds them, so here it is unknown, naming them, and so is a waypoint whose proof states a line the loaded steppers don't resolve.
  */
 import { VERDICT, verdictOf, type TVerdict } from "../../domains/protocol.js";
-import { WAYPOINT_VERDICT_OF_OUTCOME } from "../../domains/earl.js";
+import { TEST_VERDICT_OF_OUTCOME } from "../../domains/earl.js";
 import type { TClaimAssertion } from "../../records/domains/correction.js";
 import { phraseParts } from "../../steps/domains/phrase.js";
 import { isUnresolved, type TFeatureStep, type TWaypointRule } from "../../steps/domains/stepper.js";
@@ -35,6 +35,6 @@ export async function proveWaypoint(ctx: DispatchContext, parent: TFeatureStep, 
  *  as the cause where it isn't proved. A waypoint's verdict is the engine's latest assertion of its test case, which its reader doesn't prove
  *  again. */
 export const assertedWaypointVerdict = ({ outcome, info }: Pick<TClaimAssertion, "outcome" | "info">): TWaypointVerdict => {
-	const verdict = WAYPOINT_VERDICT_OF_OUTCOME[outcome];
+	const verdict = TEST_VERDICT_OF_OUTCOME[outcome];
 	return verdict === VERDICT.proved ? { verdict } : { verdict, cause: info ?? `the assertion of the waypoint states ${outcome}` };
 };

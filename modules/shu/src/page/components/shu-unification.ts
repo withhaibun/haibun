@@ -9,7 +9,13 @@ import { concernSelector } from "@haibun/core/lib/domains/domain-definition.js";
 import { pageConcern, SHU_CONCERNS } from "../../domains/concern-targets.js";
 import { html, css, nothing, unsafeCSS, type TemplateResult, type PropertyValues } from "lit";
 import { repeat } from "lit/directives/repeat.js";
-import { disclosure, listWith, SHU_ACCENT_CONTROL_CSS, SHU_CARD_CSS, SHU_METADATA_CSS, SHU_PANEL_HEADING_CSS, SHU_SLOTTED_VIEW_CSS, shuBaseStyles } from "./styles.js";
+import { disclosure, listWith, SHU_ACCENT_CONTROL_CSS, SHU_SLOTTED_VIEW_CSS, shuBaseStyles } from "./styles.js";
+import { STATED_ENTRY_CSS, statedEntryTpl, stateTally } from "./stated-entry.js";
+import type { TBadgeShown } from "./state-badge.js";
+import type { TBadgeState } from "@haibun/core/lib/domains/state-badge.js";
+import type { TOpenDeclaration } from "@haibun/core/lib/transport/domains/rpc-wire.js";
+import type { TSuiteFeature } from "@haibun/core/lib/records/domains/suite.js";
+import { causeSaid as featureCauseSaid } from "@haibun/core/lib/actuality/domains/feature-trace.js";
 import "./shu-step-caller.js";
 import "./shu-refusal.js";
 import type { TStepDefinition } from "@haibun/core/lib/step-discovery.js";
@@ -25,30 +31,30 @@ import {
 	type TPlan,
 	type TWatchedStatement,
 	type TWaypointEntry,
+	type TLintFinding,
+	LINT_FINDING,
 } from "@haibun/core/lib/domains/goal-resolution.js";
-import { watchedTestCase, waypointTestCase } from "@haibun/core/lib/domains/earl.js";
+import { EARL_LABEL, TEST_VERDICT_OF_OUTCOME, watchedTestCase, waypointTestCase } from "@haibun/core/lib/domains/earl.js";
 import { curieOf } from "@haibun/core/lib/records/domains/unit.js";
-import { statedCount } from "../derivations/card-model.js";
 import { VERDICT, isStepEnd } from "@haibun/core/lib/domains/protocol.js";
 import type { TDomainKey } from "@haibun/core/lib/domains/domains.js";
 import { stepMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
-import { SHU_EVENT, UNIFICATION_PARAM, SHU_TAG, VIEW_READING_LABEL } from "../../domains/elements.js";
+import { SHU_EVENT, UNIFICATION_PARAM, SHU_TAG, UNIFICATION_SECTION, type TUnificationSection } from "../../domains/elements.js";
 import { UnificationViewSchema } from "../../domains/schemas.js";
 import { defineElement } from "../controllers/element-controller.js";
 import { subscribeBatchedEvents } from "../controllers/event-stream-controller.js";
 import * as PageHash from "../controllers/hash-controller.js";
 import { pathNodeIds, projectGoalPaths } from "../derivations/project-goal-paths.js";
-import { producingStepOf } from "../derivations/project-domain-chain.js";
+import { producingStepOf, projectDomainChain } from "../derivations/project-domain-chain.js";
 import { graphToQuads } from "../derivations/graph-quads.js";
 import { mountGraphPresenter, presenterIn } from "../controllers/presenter-controller.js";
 import { persistingUnder, provideGraphScope } from "../graph/controllers/graph-scope.js";
 import type { TGraphPresenter, TPresenterNodeClick } from "../ports.js";
-import { domainRef, factIdRef, recordRef, stepRef } from "./shu-ref.js";
+import { domainRef, factIdRef, recordRef, sourceRef, stepRef } from "./shu-ref.js";
 import { findDomain, findStep } from "../controllers/registry-controller.js";
 import { pageLacksFor } from "../controllers/authority-controller.js";
 import { describedTpl } from "./shu-markdown.js";
 import { whyTpl } from "./why.js";
-import { stateBadgeTpl } from "./state-badge.js";
 import { stepDerivation, type TBadgeDerivation } from "@haibun/core/lib/domains/state-badge.js";
 import { causeSaid } from "@haibun/core/lib/domains/refusal.js";
 import { eventsAffectLabel } from "@haibun/core/lib/steps/derivations/quad-events.js";
@@ -58,7 +64,7 @@ import { ShuElement, type TLinkedData } from "./shu-element.js";
 import { noteActualityFeature } from "../client-cache/controllers/device-controller.js";
 import { revealInDocument } from "./reveal.js";
 import { ClockController } from "../controllers/clock-controller.js";
-import { individualRemedy, REF_DENOTES, type TIndividualAddress } from "@haibun/core/lib/domains/references.js";
+import { individualRemedy, REF_DENOTES, typeCollectionRemedy, type TIndividualAddress } from "@haibun/core/lib/domains/references.js";
 import { lacksActionCallRefused, REMEDY } from "@haibun/core/lib/rpc-wire.js";
 import { typeShownIn } from "../controllers/catalog-controller.js";
 import "./shu-spinner.js";
@@ -69,8 +75,8 @@ import { SHOW_STEPS_METHOD } from "@haibun/core/lib/step-discovery.js";
 import { safeHTML } from "../derivations/safe-html.js";
 import { controlState, labelledAs } from "./accessible-attributes.js";
 import { conformedByTpl, taskRecordTpl } from "./task-states-mark.js";
-import { featureTestId } from "@haibun/core/lib/records/derivations/suite-runs.js";
-import { TASK_STATE, type TTaskStates } from "@haibun/core/lib/records/domains/task-state.js";
+import { featureTestId, latestFeatures } from "@haibun/core/lib/records/derivations/suite-runs.js";
+import { type TTaskStates } from "@haibun/core/lib/records/domains/task-state.js";
 import { valueAt } from "@haibun/core/lib/domains/item-at.js";
 
 /** The name of the delay before the panel reads the unification again. */
@@ -104,6 +110,57 @@ type TSelection = { goal: string | undefined; waypoint: string | undefined };
 
 /** The scope every goal's graph keeps its settings under. */
 const GOAL_GRAPH_SCOPE = "goal-graph";
+
+/** The page target of each section of the view. */
+const SECTION_CONCERN = {
+	tasks: "unification-tasks",
+	features: "unification-features",
+	waypoints: "unification-waypoints",
+	watched: "unification-watched",
+	goals: "unification-goals",
+	findings: "unification-findings",
+	chain: "unification-chain",
+} as const satisfies Record<TUnificationSection, keyof typeof SHU_CONCERNS>;
+
+/** What a feature states of its cause where its run recorded none. */
+export const NO_CAUSE_RECORDED = "its run recorded no cause";
+
+/** The tally of the domain chain's section: the count of its graph's nodes. */
+export const chainNodesSaid = (count: number): string => `${count} nodes`;
+
+/** A config as a feature's entry names it: its directory and its file. */
+const configShown = (config: string): string => config.split("/").slice(-2).join("/");
+
+/** A finding's link to the declaration it names, where a package holds the declaration's file. */
+const declarationTpl = (remedy: TOpenDeclaration | null): TemplateResult | typeof nothing =>
+	remedy === null ? nothing : html`: ${sourceRef(remedy.source, pageConcern("unification-declaration"))}`;
+
+/** A finding of the unification's lint, its step and its domain each a link to its view. */
+function findingSaid(f: TLintFinding): TemplateResult {
+	const step = (stepperName: string, stepName: string) => stepRef(stepMethodName(stepperName, stepName));
+	switch (f.kind) {
+		case LINT_FINDING.UNSUPPLIED_STEP:
+			return html`${step(f.stepperName, f.stepName)} takes ${domainRef(f.inputDomain)}, but no step returns it and a caller doesn't supply it`;
+		case LINT_FINDING.UNREACHABLE_DOMAIN:
+			return html`no step takes or returns ${domainRef(f.domain)}`;
+		case LINT_FINDING.UNPRODUCED_DOMAIN:
+			return html`a step takes ${domainRef(f.domain)}, but no step returns it`;
+		case LINT_FINDING.IMPURE_PROOF:
+			return html`the proof of ${f.waypoint} runs ${f.line}, which makes a change where a proof should only read${declarationTpl(f.remedy)}`;
+		case LINT_FINDING.UNREACHED_WAYPOINT:
+			return html`${f.feature} ensures ${f.line}, a line that doesn't name its waypoint until the feature runs`;
+		case LINT_FINDING.UNESTABLISHED_WAYPOINT:
+			return html`${f.usedBy.join(", ")} uses ${f.waypoint}, which has no wayfare, and no feature establishes it${declarationTpl(f.remedy)}`;
+		case LINT_FINDING.UNUSED_WAYPOINT:
+			return html`no feature uses ${f.waypoint}${declarationTpl(f.remedy)}`;
+		case LINT_FINDING.FEATURE_WITHOUT_EVIDENCE:
+			return html`${f.feature} has no recorded verdict${declarationTpl(f.remedy)}`;
+	}
+}
+
+/** The sections open before the reader opens or closes one. U-DECISION: the waypoints and the domain chain open on a reader's press, since
+ *  their labels state their tallies and the chain's graph is the costliest part to draw. */
+const OPEN_AT_FIRST: TUnificationSection[] = ["tasks", "features", "watched", "goals", "findings"];
 
 /** The slot that shows the domain chain, which the panel holds while its section is open. */
 const CHAIN_SLOT = "domain-chain";
@@ -151,9 +208,6 @@ const feedGoalGraph = (presenter: TGraphPresenter, graph: TGraph): void => {
 	presenter.setQuads(quads, clusters);
 };
 
-/** The names of the panel's sections, which its summary counts. */
-const SECTION = { tasks: "Tasks", waypoints: "Waypoints", watched: "Watched statements", goals: "Goals" } as const;
-
 /** The count of the plans that reach a goal, in words. */
 export const waysToReach = (count: number): string => (count === 1 ? "1 way to reach this" : `${count} ways to reach this`);
 
@@ -162,12 +216,6 @@ export const RUN_AGAIN_SAID = "Run again to produce another.";
 
 /** The state a watched statement shows before its first evaluation. */
 export const NOT_EVALUATED_YET = "not evaluated yet";
-
-/** The summary of the tasks at the current context: how many there are and how many verified. */
-export const tasksSummaryOf = (total: number, verified: number): string => `${statedCount(SECTION.tasks, total)}: ${verified} ${TASK_STATE.verified}.`;
-
-/** The summary of the waypoints at the current context: how many there are and how many of them hold and need proof. */
-export const waypointsSummaryOf = (total: number, ensured: number): string => `${statedCount(SECTION.waypoints, total)}: ${ensured} ensured, ${total - ensured} need proof.`;
 
 /** The label of the control that ensures a waypoint's outcome. */
 export const ensureRunLabel = (outcome: string): string => `Ensure ${outcome}`;
@@ -196,7 +244,7 @@ function waypointDerivation({ evaluatedBy, standingQuery, method }: TWaypointEnt
 }
 
 export class ShuUnification extends ShuElement<typeof UnificationViewSchema> {
-	static override persistFields = ["explanationOpen", "chainOpen", "closedBindings", "waypointsOpen", "openProofs"];
+	static override persistFields = ["openSections", "closedBindings", "openProofs"];
 
 	/** The unification the panel shows: read from actuality, or given as a step's products. */
 	readonly #unification = new LoadController<TUnification>(this, async (signal) => {
@@ -232,7 +280,7 @@ export class ShuUnification extends ShuElement<typeof UnificationViewSchema> {
 	private lastScrolledWaypoint: string | undefined = undefined;
 	constructor() {
 		const { goal, waypoint } = normalizeSelection(PageHash.hashParam(GOAL_PARAM), PageHash.hashParam(WAYPOINT_PARAM), undefined, undefined);
-		super(UnificationViewSchema, { openGoal: goal, openWaypoint: waypoint, explanationOpen: false, chainOpen: false, closedBindings: [], waypointsOpen: false, openProofs: [] });
+		super(UnificationViewSchema, { openGoal: goal, openWaypoint: waypoint, openSections: OPEN_AT_FIRST, closedBindings: [], openProofs: [] });
 		provideGraphScope(this, persistingUnder(GOAL_GRAPH_SCOPE));
 	}
 
@@ -365,22 +413,20 @@ export class ShuUnification extends ShuElement<typeof UnificationViewSchema> {
 
 	private renderResolutionTpl(g: TGoalAffordance, goalIdx: number): TemplateResult {
 		const r = g.resolution;
-		if (r.unmet !== undefined) return html`<span class="resolution-detail">${r.unmetChain?.map((d, i) => html`${i > 0 ? " ← " : ""}${domainRef(d)}`)}: ${r.unmet}</span>`;
+		if (r.unmet !== undefined) return html`<span>${r.unmetChain?.map((d, i) => html`${i > 0 ? " ← " : ""}${domainRef(d)}`)}: ${r.unmet}</span>`;
 		const plansTpl = r.plans.length > 0 ? this.renderPlansSectionTpl(r.plans, goalIdx, r.verdict === VERDICT.proved) : "";
 		// A proved goal can be produced again, so its plans render after the facts that prove it.
 		if (r.verdict === VERDICT.proved)
-			return html`<div class="resolution-detail">${ALREADY_ASSERTED}${r.factIds.map((id, i) => html`${i > 0 ? ", " : ""}${safeHTML(factIdRef(id))}`)}</div>${plansTpl}`;
+			return html`<div data-concern=${SHU_CONCERNS["goal-facts"]} data-concern-key=${g.domain}>${ALREADY_ASSERTED}${r.factIds.map((id, i) => html`${i > 0 ? ", " : ""}${safeHTML(factIdRef(id))}`)}</div>${plansTpl}`;
 		return html`${plansTpl}`;
 	}
 
 	/** Render the run-again / run-for-the-first-time section: heading, embedded goal-graph, path cards. */
 	private renderPlansSectionTpl(plans: TPlan[], goalIdx: number, proved: boolean): TemplateResult {
 		const action = proved ? RUN_AGAIN_SAID : "Pick one to start; the first step opens in the actions bar so you can supply any inputs.";
-		return html`<div class="resolution-detail">
-			<div class="path-heading">${waysToReach(plans.length)}. ${action}</div>
+		return html`<div>${waysToReach(plans.length)}. ${action}</div>
 			<div class="goal-graph" data-concern=${SHU_CONCERNS["goal-graph"]} data-concern-key=${this.goalDomainAt(goalIdx)}><slot name=${goalGraphSlot(this.goalDomainAt(goalIdx))}></slot></div>
-			<div class="path-list">${plans.map((m, i) => this.renderPathCardTpl(m, goalIdx, i))}</div>
-		</div>`;
+			${plans.map((m, i) => this.renderPathCardTpl(m, goalIdx, i))}`;
 	}
 
 	/** The domain of the goal at an index: what the keys of page targets name a goal's parts by, since a goal's place in the list moves
@@ -400,18 +446,20 @@ export class ShuUnification extends ShuElement<typeof UnificationViewSchema> {
 			}
 		}
 		const firstStepLabel = path.steps[0]?.gwta ?? `${path.steps[0]?.stepperName}.${path.steps[0]?.stepName}`;
-		return html`<div class="path-card" data-concern=${SHU_CONCERNS["path-card"]} data-concern-key=${`${goalIdx}-${pathIdx}`} @mouseenter=${(): void => this.previewPath(goalIdx, pathIdx)} @mouseleave=${(): void => this.previewPath(goalIdx, undefined)}>
-			<div class="path-card-header">
-				<span class="path-label">Path ${pathIdx + 1}</span>
-				<button class="start-path" data-concern=${SHU_CONCERNS["start-path"]} data-concern-key=${`${this.goalDomainAt(goalIdx)}-${pathIdx}`} data-goal-idx=${goalIdx} data-path-idx=${pathIdx} title=${`Open the first step (${firstStepLabel}) in the actions bar`} @click=${(): void => this.startPath(path)}>Start this path</button>
-			</div>
-			<ol class="plan-steps">${path.steps.map((s) => html`<li>${stepRef(stepMethodName(s.stepperName, s.stepName))}${s.gwta ? html`, ${s.gwta}` : ""}</li>`)}</ol>
-			${path.bindings.length > 0 ? this.renderBindingsTpl(path.bindings, [this.goalDomainAt(goalIdx), JSON.stringify(path.steps.map((step) => stepMethodName(step.stepperName, step.stepName)))]) : ""}
-		</div>`;
+		const goal = this.goalDomainAt(goalIdx);
+		const start = html`<button class="start-path" data-concern=${SHU_CONCERNS["start-path"]} data-concern-key=${`${goal}-${pathIdx}`} data-goal-idx=${goalIdx} data-path-idx=${pathIdx} title=${`Open the first step (${firstStepLabel}) in the actions bar`} @click=${(): void => this.startPath(path)}>Start this path</button>`;
+		const steps = path.steps.map((step) => stepMethodName(step.stepperName, step.stepName));
+		return statedEntryTpl({
+			concern: pageConcern("path-card", `${goalIdx}-${pathIdx}`),
+			subject: html`Path ${pathIdx + 1} ${start}`,
+			detail: html`<ol class="plan-steps">${path.steps.map((s) => html`<li>${stepRef(stepMethodName(s.stepperName, s.stepName))}${s.gwta ? html`, ${s.gwta}` : ""}</li>`)}</ol>
+				${path.bindings.length > 0 ? this.renderBindingsTpl(path.bindings, [goal, JSON.stringify(steps)]) : ""}`,
+			onPoint: (pointed) => this.previewPath(goalIdx, pointed ? pathIdx : undefined),
+		});
 	}
 
 	private renderBindingsTpl(bindings: TBinding[], path: readonly string[]): TemplateResult {
-		return html`<div class="bindings">inputs: ${bindings.map((b, i) => {
+		return html`<div>inputs: ${bindings.map((b, i) => {
 			if (typeof b.domain !== "string") throw new Error(`shu-unification: binding[${i}] doesn't have a domain. Got: ${JSON.stringify(b)}`);
 			const sep = i > 0 ? html`, ` : "";
 			if (b.kind === "fact") {
@@ -426,7 +474,7 @@ export class ShuUnification extends ShuElement<typeof UnificationViewSchema> {
 	private renderAsOfBannerTpl(): TemplateResult | "" {
 		const asOf = this.getAttribute("as-of");
 		if (!asOf) return "";
-		return html`<div class="as-of-banner">replay as of <code>${asOf}</code>, facts asserted after this seqPath are hidden. <button class="as-of-clear" @click=${(): void => this.removeAttribute("as-of")}>back to live</button></div>`;
+		return html`<div class="as-of-banner">replay as of <code>${asOf}</code>, facts asserted after this seqPath are hidden. <button @click=${(): void => this.removeAttribute("as-of")}>back to live</button></div>`;
 	}
 
 	/** Render a composite binding as a nested tree of per-field bindings. Field bindings can recurse into further composites (via topology.ranges chains). Fact / argument leaves render with the same vocabulary as flat bindings, "✓ existing fact" vs "(you supply)" at every level. */
@@ -454,16 +502,6 @@ export class ShuUnification extends ShuElement<typeof UnificationViewSchema> {
 		)}</div>`;
 	}
 
-	/** The unification at the current context in one line: how many waypoints hold and how many need proof, and the goals by
-	 *  their verdicts, each count in words. */
-	private renderSummaryTpl(goals: readonly TGoalAffordance[], waypoints: readonly TWaypointEntry[], tasks: readonly TTaskStates[]): TemplateResult {
-		const ensured = waypoints.filter((w) => w.verdict === VERDICT.proved).length;
-		const verdicts = [...new Set(goals.map((g) => g.resolution.verdict))].map((verdict) => `${goals.filter((g) => g.resolution.verdict === verdict).length} ${verdict}`);
-		const ofGoals = goals.length === 0 ? "" : ` ${statedCount(SECTION.goals, goals.length)}: ${verdicts.join(", ")}.`;
-		const ofTasks = tasks.length === 0 ? "" : `${tasksSummaryOf(tasks.length, tasks.filter(({ states }) => states.includes(TASK_STATE.verified)).length)} `;
-		return html`<p class="unification-summary">${ofTasks}${waypointsSummaryOf(waypoints.length, ensured)}${ofGoals}</p>`;
-	}
-
 	/** The name of each test the unification states, by its test case's id: a waypoint by its outcome, a watched statement by the name it
 	 *  is watched as, and a feature of a suite's config by its path. */
 	private testNames({ waypoints, watched, suite }: TUnification): Map<string, string> {
@@ -474,266 +512,230 @@ export class ShuUnification extends ShuElement<typeof UnificationViewSchema> {
 		]);
 	}
 
-	// U-DECISION: the tasks lead the view, before the waypoints and the goals, since a reader of a plan reads each row with the tests
-	// that verify it first, and a test's own entry lists the same rows beneath it.
-	/** The records that conform to the unification's tests: each once as a link to its view with its task states, then the tests it
-	 *  conforms to by their names, or nothing where no record conforms to one. */
-	private renderTasksTpl(unification: TUnification): TemplateResult | typeof nothing {
-		const { tasks, conformedBy } = unification;
-		if (tasks.length === 0) return nothing;
-		const names = this.testNames(unification);
-		const testsOf = (task: TTaskStates): string[] =>
-			Object.entries(conformedBy).flatMap(([test, records]) =>
-				records.some((record) => recordKey(record) === recordKey(task)) ? [valueAt(names, test, "a test the unification states")] : [],
-			);
-		return html`<div class="section-header"><h3>${SECTION.tasks} (${tasks.length})</h3></div>
-			<ul class="tasks" data-concern=${SHU_CONCERNS["unification-tasks"]}>
-				${repeat(
-					tasks,
-					recordKey,
-					(task) =>
-						html`<li data-concern=${SHU_CONCERNS["unification-task"]} data-concern-key=${recordKey(task)}>${taskRecordTpl(task)} <span class="task-tests">${conformsToTests(testsOf(task).join(", "))}</span></li>`,
-				)}
-			</ul>`;
+	// U-DECISION: the tasks lead the view, before the features, the waypoints and the goals, since a reader of a plan reads each row with
+	// the tests that verify it first, and a test's own entry lists the same rows beneath it.
+	/** A record that conforms to the unification's tests: a link to its view with its task states, and the tests it conforms to by their
+	 *  names in `names`. */
+	private taskTpl(task: TTaskStates, names: ReadonlyMap<string, string>): TemplateResult {
+		const tests = Object.entries(this.unification?.conformedBy ?? {}).flatMap(([test, records]) =>
+			records.some((record) => recordKey(record) === recordKey(task)) ? [valueAt(names, test, "a test the unification states")] : [],
+		);
+		return statedEntryTpl({ concern: pageConcern("unification-task", recordKey(task)), subject: taskRecordTpl(task), said: conformsToTests(tests.join(", ")) });
+	}
+
+	/** A feature of a suite's config as its latest run left it: its verdict, which opens its test case; the config's file and the feature,
+	 *  linked to its declaration where this actuality holds it; how it ended and why it ran or was skipped; and the records that conform to
+	 *  its test. */
+	private featureTpl({ config, path, outcome, cause }: TSuiteFeature): TemplateResult {
+		const test = featureTestId(config, path);
+		const declared = this.unification?.features.find((feature) => feature.path === path)?.declaration;
+		const why = cause === null ? NO_CAUSE_RECORDED : featureCauseSaid(cause);
+		const about = { persistedAs: EARL_LABEL.testCase, id: test };
+		const badge = { state: TEST_VERDICT_OF_OUTCOME[outcome], derivation: individualRemedy(about) };
+		return statedEntryTpl({
+			concern: pageConcern("unification-feature", test),
+			badge: { badge, concern: pageConcern("unification-feature-state", test), sentence: `${path} ${outcome}: ${why}`, about },
+			subject: html`${configShown(config)} ${declared ? sourceRef(declared) : path}`,
+			said: html`${outcome}, ${why}${conformedByTpl(this.unification, test, path)}`,
+		});
 	}
 
 	/** The standing query a waypoint is registered as, linked to its record, which the page's graph marks as its current subject, with the
 	 *  control that opens the derivation of its last evaluation; or the cause the read rule states of a proof that isn't a read. */
-	private renderStandingQueryTpl(w: TWaypointEntry): TemplateResult | string {
-		if (w.readRefusal !== null)
-			return html`<div class="wp-unwatched" data-concern=${SHU_CONCERNS["waypoint-unwatched"]} data-concern-key=${w.outcome}>not watched: ${causeSaid(w.readRefusal)}</div>`;
-		if (w.standingQuery === null) return "";
-		return html`<div class="wp-watched">watched as ${recordRef(w.standingQuery, w.standingQuery.id, pageConcern("waypoint-standing-query", w.outcome))} ${w.evaluatedBy === null ? "" : whyTpl(w.evaluatedBy)}</div>`;
+	private renderStandingQueryTpl(w: TWaypointEntry): TemplateResult | typeof nothing {
+		if (w.readRefusal !== null) return html`<div data-concern=${SHU_CONCERNS["waypoint-unwatched"]} data-concern-key=${w.outcome}>not watched: ${causeSaid(w.readRefusal)}</div>`;
+		if (w.standingQuery === null) return nothing;
+		return html`<div>watched as ${recordRef(w.standingQuery, w.standingQuery.id, pageConcern("waypoint-standing-query", w.outcome))} ${w.evaluatedBy === null ? "" : whyTpl(w.evaluatedBy)}</div>`;
 	}
 
 	// X-DECISION: a waypoint whose standing query hasn't been evaluated, or that isn't watched, has no step record of its verdict, so its
 	// badge opens its standing query's record, or the step that ensures it in the step caller.
 	/** The badge of a waypoint's verdict, described by its cause where it isn't proved: it opens the derivation of the standing query's
 	 *  last evaluation, the standing query, or the step that ensures the waypoint, the first that applies. */
-	private waypointBadgeTpl(w: TWaypointEntry): TemplateResult {
-		const derivation = waypointDerivation(w);
+	private waypointBadge(w: TWaypointEntry): TBadgeShown {
 		const sentence = w.verdict === VERDICT.proved ? `${w.outcome} is ensured` : `${w.outcome} needs proof: ${w.cause}`;
-		return stateBadgeTpl({ badge: { state: w.verdict, derivation }, concern: pageConcern("waypoint-state", w.outcome), sentence, about: w.standingQuery });
+		return { badge: { state: w.verdict, derivation: waypointDerivation(w) }, concern: pageConcern("waypoint-state", w.outcome), sentence, about: w.standingQuery };
 	}
 
-	/** A statement a subscriber watches: the name it is watched as, its line, the badge of its last evaluation's verdict, which opens that
-	 *  evaluation's derivation, its standing query, and the records that conform to its test. */
+	/** A statement a subscriber watches: the badge of its last evaluation's verdict, which opens that evaluation's derivation, the name it is
+	 *  watched as and its line, then its cause, its standing query and the records that conform to its test. */
 	private renderWatchedTpl(w: TWatchedStatement): TemplateResult {
 		const { id } = w.standingQuery;
 		const derivation = w.evaluatedBy === null ? individualRemedy(w.standingQuery) : stepDerivation(w.evaluatedBy);
 		const sentence = w.cause === null ? `${w.name} is ${w.verdict}` : `${w.name} is ${w.verdict}: ${w.cause}`;
-		return html`<div class="watched" data-concern=${SHU_CONCERNS.watched} data-concern-key=${id}>
-			<div class="wp-header">
-				<span class="watched-name">${w.name}</span>
-				${w.verdict === null ? html`<span class="watched-pending">${NOT_EVALUATED_YET}</span>` : html`<span class="wp-state">${stateBadgeTpl({ badge: { state: w.verdict, derivation }, concern: pageConcern("watched-state", id), sentence, about: w.standingQuery })}</span>`}
-			</div>
-			<div class="wp-proof"><code>${w.statement}</code></div>
-			<div class="wp-watched">watched as ${recordRef(w.standingQuery, id)}</div>
-			${w.cause === null ? nothing : html`<div class="wp-error watched-cause">${w.cause}</div>`}
-			${conformedByTpl(this.unification, watchedTestCase(id).id, w.name)}
-		</div>`;
+		const state = w.verdict === null ? NOT_EVALUATED_YET : w.cause;
+		return statedEntryTpl({
+			concern: pageConcern("watched", id),
+			badge: w.verdict === null ? undefined : { badge: { state: w.verdict, derivation }, concern: pageConcern("watched-state", id), sentence, about: w.standingQuery },
+			subject: html`${w.name} <code>${w.statement}</code>`,
+			said: html`${state === null ? nothing : `${state}; `}watched as ${recordRef(w.standingQuery, id)}${conformedByTpl(this.unification, watchedTestCase(id).id, w.name)}`,
+		});
 	}
 
-	/** A waypoint that takes arguments is a rule: its slots are the inputs of the step caller that ensures the line they fill, and a verdict
-	 *  or a standing query is stated of a line, not of the rule. */
+	/** A waypoint: its verdict's badge, the control that selects it, its description and the features that establish and use it, then its
+	 *  proof, its standing query, the records that conform to its test and the control that ensures it. A waypoint that takes arguments is
+	 *  a rule: its slots are the inputs of the step caller that ensures the line they fill, and a verdict or a standing query is stated of a
+	 *  line, not of the rule. */
 	private renderWaypointEntryTpl(w: TWaypointEntry): TemplateResult {
 		const rule = w.paramSlots.length > 0;
-		const stateClass = rule ? "wp-rule" : w.verdict === VERDICT.proved ? "wp-ensured" : "wp-pending";
-		const selected = this.state.openWaypoint === w.outcome;
-		return html`<div class=${`waypoint ${stateClass}${selected ? " wp-open" : ""}`} data-concern=${SHU_CONCERNS.waypoint} data-concern-key=${w.outcome}>
-			<div class="wp-header">
-				<button class="wp-outcome" type="button" ${controlState("pressed", selected)} data-concern=${SHU_CONCERNS["waypoint-select"]} data-concern-key=${w.outcome} @click=${(): void => this.toggleWaypoint(w.outcome)}>${w.outcome}</button>
-				${rule ? nothing : html`<span class="wp-state">${this.waypointBadgeTpl(w)}</span>`}
-			</div>
-			<div class="wp-description">${w.description}</div>
-			${
-				w.proofStatements.length > 0
-					? disclosure(
-							"Proof",
-							html`<div class="wp-proof">${w.proofStatements.map((p, i) => html`${i > 0 ? " · " : ""}<code>${p}</code>`)}</div>`,
-							this.state.openProofs.includes(w.outcome),
-							{
-								count: w.proofStatements.length,
-								concern: pageConcern("waypoint-proof", w.outcome),
-								onToggle: (open) => this.setState({ openProofs: listWith(this.state.openProofs, w.outcome, open) }),
-							},
-						)
-					: ""
-			}
-			${w.establishedBy.length > 0 ? html`<div class="wp-established">${establishedByLine(w.establishedBy.join(", "))}</div>` : ""}
-			${w.usedBy.length > 0 ? html`<div class="wp-used">used by ${w.usedBy.join(", ")}</div>` : ""}
-			${rule ? nothing : this.renderStandingQueryTpl(w)}
-			${conformedByTpl(this.unification, waypointTestCase(w.outcome).id, w.outcome)}
-			${
-				rule && lockedStep(w.method) !== undefined
-					? nothing
-					: rule
-						? html`<shu-step-caller class="wp-rule-form" step=${w.method} params=${JSON.stringify(w.args)} call-index=${String(this.unification?.waypoints.indexOf(w))}></shu-step-caller>`
-						: html`${w.verdict === VERDICT.proved ? "" : html`<div class="wp-error">${w.cause}</div>`}
-						<button class="wp-run" type="button" data-concern=${SHU_CONCERNS["waypoint-run"]} data-concern-key=${w.outcome} ${labelledAs(ensureRunLabel(w.outcome))} @click=${(): void => this.chooseStep(w.method, w.args)}>Ensure</button>`
-			}
-		</div>`;
+		const proof =
+			w.proofStatements.length > 0
+				? disclosure("Proof", html`${w.proofStatements.map((p, i) => html`${i > 0 ? " · " : ""}<code>${p}</code>`)}`, this.state.openProofs.includes(w.outcome), {
+						count: w.proofStatements.length,
+						concern: pageConcern("waypoint-proof", w.outcome),
+						onToggle: (open) => this.setState({ openProofs: listWith(this.state.openProofs, w.outcome, open) }),
+					})
+				: nothing;
+		const ensure = rule
+			? lockedStep(w.method) === undefined
+				? html`<shu-step-caller step=${w.method} params=${JSON.stringify(w.args)} call-index=${String(this.unification?.waypoints.indexOf(w))}></shu-step-caller>`
+				: nothing
+			: html`<button class="ensure" type="button" data-concern=${SHU_CONCERNS["waypoint-run"]} data-concern-key=${w.outcome} ${labelledAs(ensureRunLabel(w.outcome))} @click=${(): void => this.chooseStep(w.method, w.args)}>Ensure</button>`;
+		const established = w.establishedBy.length > 0 ? `; ${establishedByLine(w.establishedBy.join(", "))}` : "";
+		const used = w.usedBy.length > 0 ? `; used by ${w.usedBy.join(", ")}` : "";
+		return statedEntryTpl({
+			concern: pageConcern("waypoint", w.outcome),
+			badge: rule ? undefined : this.waypointBadge(w),
+			subject: html`<button class="entry-control" type="button" ${controlState("pressed", this.state.openWaypoint === w.outcome)} data-concern=${SHU_CONCERNS["waypoint-select"]} data-concern-key=${w.outcome} @click=${(): void => this.toggleWaypoint(w.outcome)}>${w.outcome}</button>`,
+			said: `${w.description}${established}${used}`,
+			selected: this.state.openWaypoint === w.outcome,
+			detail: html`${rule || w.verdict === VERDICT.proved ? nothing : html`<div>${w.cause}</div>`}${proof}${rule ? nothing : this.renderStandingQueryTpl(w)}${conformedByTpl(this.unification, waypointTestCase(w.outcome).id, w.outcome)}${ensure}`,
+		});
 	}
 
-	/** Layout-only: colours, badges, state borders all come from SHU_BASE token primitives. */
+	/** Layout only: an entry's colours come from its state, through the shared entry's styles. */
 	static styles = [
 		shuBaseStyles,
 		css`
-		:host { display: block; padding: var(--shu-space-5); }
-		h3 { ${unsafeCSS(SHU_PANEL_HEADING_CSS)} }
-		.section-header { display: flex; justify-content: space-between; align-items: baseline; margin: var(--shu-space-5) 0 var(--shu-space-3); }
-		::slotted([slot="domain-chain"]) { display: block; height: 60vh; }
-		.explanation-body { padding: var(--shu-space-3) 0; }
-		.explanation-body p { margin: var(--shu-space-2) 0; }
-		.explanation-body ul { margin: var(--shu-space-2) 0; padding-left: var(--shu-space-6); }
-		.goal, .waypoint, .watched { ${unsafeCSS(SHU_CARD_CSS)} }
-		.goal-proved { border-left: calc(var(--shu-border-w) * 4) solid var(--shu-success); }
-		.goal-unknown { border-left: calc(var(--shu-border-w) * 4) solid var(--shu-info); }
-		.goal-unplanned { border-left: calc(var(--shu-border-w) * 4) solid var(--shu-error); }
-		.goal-header { display: flex; justify-content: space-between; align-items: center; gap: var(--shu-space-4); width: 100%; padding: var(--shu-space-3) var(--shu-space-4); margin: calc(var(--shu-space-4) * -1) calc(var(--shu-space-5) * -1) 0; background: transparent; border: 0; cursor: pointer; font: inherit; color: inherit; text-align: left; -webkit-user-select: text; user-select: text; }
-		.goal-header * { -webkit-user-select: text; user-select: text; }
-		.goal-header:hover { background: var(--shu-bg-hover); }
-		.goal-open .goal-header { background: var(--shu-bg-info-soft); }
-		.goal-heading { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
-		.goal-description { line-height: 1.3; }
-		.goal-name { font-size: var(--shu-font-xs); color: var(--shu-fg-faded); }
-		.goal-proved .finding, .wp-ensured .wp-state { background: var(--shu-bg-success-soft); color: var(--shu-success); }
-		.goal-unknown .finding { background: var(--shu-bg-info-soft); color: var(--shu-info); }
-		.goal-unplanned .finding { background: var(--shu-bg-error-soft); color: var(--shu-error); }
-		.finding { display: inline-block; padding: 0 var(--shu-space-3); border-radius: var(--shu-radius); ${unsafeCSS(SHU_METADATA_CSS)} background: var(--shu-bg-elevated); }
-		.resolution-detail { display: block; margin-top: var(--shu-space-3); color: var(--shu-fg); }
-		.plan-steps, .composite-fields { margin: var(--shu-space-2) 0 var(--shu-space-2) var(--shu-space-6); padding: 0; }
-		.plan-steps { font-size: var(--shu-font-sm); }
-		.plan-steps li, .composite-fields li { margin: var(--shu-space-1) 0; }
-		.path-heading { color: var(--shu-fg-muted); margin-bottom: var(--shu-space-3); }
-		.goal-graph { display: block; height: 320px; margin: var(--shu-space-3) 0; }
+		:host { display: block; padding: var(--shu-space-3) var(--shu-space-4); }
+		${unsafeCSS(STATED_ENTRY_CSS)}
+		::slotted([slot="domain-chain"]) { height: 60vh; }
 		${unsafeCSS(SHU_SLOTTED_VIEW_CSS)}
-		.path-list { display: flex; flex-direction: column; gap: var(--shu-space-3); }
-		.path-card { padding: var(--shu-space-3) var(--shu-space-4); border: var(--shu-border-w) solid var(--shu-border-info); border-radius: var(--shu-radius); background: var(--shu-bg-info-card); }
-		.path-card-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: var(--shu-space-2); }
-		.path-label { font-weight: 600; color: var(--shu-info); }
-		.start-path { background: var(--shu-info); color: var(--shu-info-fg); border: 0; }
-		.wp-run { ${unsafeCSS(SHU_ACCENT_CONTROL_CSS)} }
-		.start-path:hover, .wp-run:hover { filter: brightness(1.1); }
-		.bindings, .wp-description, .wp-slots, .wp-proof, .wp-used, .wp-established, .wp-watched, .wp-unwatched, .conformed, .watched-pending, .task-tests { margin-top: var(--shu-space-2); color: var(--shu-fg-muted); }
-		.binding-fact { background: var(--shu-bg-success-soft); color: var(--shu-success); padding: 0 var(--shu-space-2); border-radius: var(--shu-radius); }
-		.binding-arg, .wp-pending .wp-state { background: var(--shu-bg-warn-soft); color: var(--shu-warn); }
-		.binding-composite { background: var(--shu-pred-soft); color: var(--shu-pred); }
+		.entry-control { background: transparent; border: 0; padding: 0; font: inherit; color: var(--shu-link); cursor: pointer; text-align: left; }
+		.entry-control[aria-pressed="true"], .entry-control[aria-expanded="true"] { font-weight: 600; }
+		.ensure, .start-path { ${unsafeCSS(SHU_ACCENT_CONTROL_CSS)} }
+		.ensure:hover, .start-path:hover { filter: brightness(1.1); }
+		.stated-detail .ensure, .stated-detail shu-step-caller { display: block; margin-top: var(--shu-space-2); }
+		.goal-graph { display: block; height: 320px; margin: var(--shu-space-2) 0; }
+		.plan-steps, .composite-fields { margin: var(--shu-space-1) 0 var(--shu-space-1) var(--shu-space-6); padding: 0; }
+		.binding-fact { color: var(--shu-success); }
+		.binding-arg { color: var(--shu-warn); }
+		.binding-composite { color: var(--shu-pred); }
 		.composite-binding { display: inline-block; margin: 0 var(--shu-space-2); }
 		.composite-binding > .shu-disclosure { margin: 0; }
-		.composite-fields { list-style: disc; color: var(--shu-fg-muted); }
-		.field-name { font-weight: 500; }
 		.field-domain { color: var(--shu-pred); font-size: var(--shu-font-xs); }
-		.as-of-banner { padding: var(--shu-space-3) var(--shu-space-4); background: var(--shu-bg-warn-soft); border: var(--shu-border-w) solid var(--shu-border-warn); border-radius: var(--shu-radius); margin: var(--shu-space-2) 0; display: flex; align-items: center; gap: var(--shu-space-4); }
-		.as-of-banner code { background: var(--shu-bg); }
-		.as-of-clear { background: var(--shu-bg); border: var(--shu-border-w) solid var(--shu-border-warn); }
-		.waypoint { border-left-width: calc(var(--shu-border-w) * 4); }
-		.wp-ensured { border-left-color: var(--shu-success); }
-		.wp-pending { border-left-color: var(--shu-warn); }
-		.wp-header { display: flex; gap: var(--shu-space-4); align-items: baseline; }
-		.wp-outcome { flex: 1; background: transparent; border: 0; padding: 0; font: inherit; color: inherit; text-align: left; cursor: pointer; }
-		.wp-open { background: var(--shu-bg-info-soft); }
-		.wp-state { ${unsafeCSS(SHU_METADATA_CSS)} padding: 0 var(--shu-space-3); border-radius: var(--shu-radius); background: var(--shu-bg-elevated); }
-		.wp-error { color: var(--shu-fg-muted); margin-top: var(--shu-space-2); }
-		.wp-run { margin-top: var(--shu-space-3); }
+		.as-of-banner { padding: var(--shu-space-2) var(--shu-space-3); background: var(--shu-bg-warn-soft); border-left: calc(var(--shu-border-w) * 3) solid var(--shu-warn); display: flex; align-items: center; gap: var(--shu-space-3); }
 	`,
 	];
 
 	render(): TemplateResult {
-		const empty = this.#unification.pending;
-		const shown = this.#unification.completed;
-		const goals = this.unification?.goals ?? [];
-		const waypoints = this.unification?.waypoints ?? [];
-		const watched = this.unification?.watched ?? [];
-		const openGoal = this.state.openGoal;
-		const goalsCopySource = JSON.stringify(goals, null, 2);
-		const waypointsCopySource = JSON.stringify(waypoints, null, 2);
+		const shown = this.#unification.completed ? this.unification : null;
 		return html`
 			${this.unification ? safeHTML(this.emitHypermediaScript({ "@type": "goal-unification", ...this.unification })) : ""}
-			${disclosure(
-				VIEW_READING_LABEL,
-				html`<div class="explanation-body">
-					<p>This view is a projection over the loaded steppers, registered domains, and the facts actuality holds.</p>
-					<ul>
-						<li><strong>Goals</strong> are the domains some step can produce. For each, the resolver reports one of: <em>satisfied</em> (a fact already exists), <em>reachable</em> (one or more paths exist from the current state, pick one to start), <em>unreachable</em> (a producer chain doesn't reach it), or <em>refused</em> (the resolver can't determine one without more information).</li>
-						<li>Clicking a step or <em>Start this path</em> opens the first step in the actions bar so you can supply any inputs and run it. Subsequent steps in a path become reachable through normal affordances after each step asserts its fact.</li>
-					</ul>
-				</div>`,
-				this.state.explanationOpen,
-				{ onToggle: (explanationOpen) => this.setState({ explanationOpen }), concern: pageConcern("unification-reading") },
-			)}
 			${this.renderAsOfBannerTpl()}
-			${
-				shown
-					? disclosure("Domain chain", html`<slot name=${CHAIN_SLOT}></slot>`, this.state.chainOpen, {
-							count: this.unification?.findings.length,
-							onToggle: (chainOpen) => this.setState({ chainOpen }),
-							concern: pageConcern("unification-chain"),
-						})
-					: ""
-			}
 			${this.#unification.render<TemplateResult | typeof nothing>({ ...loadRenders(html`Loading unification`), pending: () => nothing, completed: () => nothing })}
 			${
-				empty
+				this.#unification.pending
 					? emptyState({
 							message: "The Unification view has nothing to show yet.",
 							next: html`Read it with ${stepRef(SHOW_UNIFICATION_METHOD)}, or run any step: this panel updates each time a step ends.`,
 							concern: pageConcern("unification-empty"),
 						})
-					: ""
+					: nothing
 			}
-			${shown ? this.renderSummaryTpl(goals, waypoints, this.unification?.tasks ?? []) : ""}
-			${shown && this.unification ? this.renderTasksTpl(this.unification) : ""}
-			${
-				// U-DECISION: the panel leads with a summary of the waypoints and goals at the current context, and the full list of waypoints,
-				// each with its proof behind a disclosure of its own and its Ensure named by its waypoint, is one activation away.
-				shown && waypoints.length > 0
-					? html`<div data-copy=${waypointsCopySource}>${disclosure(
-							SECTION.waypoints,
-							html`${lockedRuleSteps(waypoints).map((step) => html`<shu-refusal .refusal=${lacksActionCallRefused(step.method, pageLacksFor(step))}></shu-refusal>`)}${repeat(
-								waypoints,
-								(w) => w.outcome,
-								(w) => this.renderWaypointEntryTpl(w),
-							)}`,
-							this.state.waypointsOpen,
-							{ count: waypoints.length, onToggle: (waypointsOpen) => this.setState({ waypointsOpen }), concern: pageConcern("unification-waypoints") },
-						)}</div>`
-					: ""
-			}
-			${
-				shown && watched.length > 0
-					? html`<div class="section-header"><h3>${SECTION.watched} (${watched.length})</h3></div>
-							${repeat(
-								watched,
-								(w) => w.standingQuery.id,
-								(w) => this.renderWatchedTpl(w),
-							)}`
-					: ""
-			}
-			${
-				shown
-					? html`
-				<div class="section-header" data-copy=${goalsCopySource}><h3>${SECTION.goals} (${goals.length})</h3></div>
-				<div data-concern=${SHU_CONCERNS["unification-goals"]}>${
-					goals.length === 0
-						? emptyState({ message: "None of the loaded steps produces a goal.", next: html`The steps actuality declares: ${stepRef(SHOW_STEPS_METHOD)}.` })
-						: repeat(
-								goals,
-								(g) => g.domain,
-								(g, idx) => this.renderGoalTpl(g, idx, openGoal),
-							)
-				}</div>
-			`
-					: ""
-			}
+			${shown === null ? nothing : this.sectionsTpl(shown)}
 		`;
 	}
+
+	/** A section of the view: its label, with the count of its entries and the tally of their states, and its entries while it is open. */
+	private sectionTpl(section: TUnificationSection, entries: TemplateResult, stated: { count?: number; tally?: string }): TemplateResult {
+		return disclosure(UNIFICATION_SECTION[section], entries, this.state.openSections.includes(section), {
+			...stated,
+			concern: pageConcern(SECTION_CONCERN[section]),
+			onToggle: (open) => this.setState({ openSections: listWith(this.state.openSections, section, open) }),
+		});
+	}
+
+	/** The view's sections, each where it holds an entry, in the order `UNIFICATION_SECTION` states; where none holds one, what the view
+	 *  reads and where its steps are listed. */
+	private sectionsTpl(u: TUnification): TemplateResult {
+		const { goals, waypoints, watched, tasks, findings } = u;
+		const features = latestFeatures(u.suite.features);
+		const names = this.testNames(u);
+		const nodes = this.chainNodeCount();
+		const tallied = <T>(entries: readonly T[], stateOf: (entry: T) => TBadgeState | null) => ({
+			count: entries.length,
+			tally: stateTally(entries.flatMap((entry) => stateOf(entry) ?? [])),
+		});
+		const sections = [
+			tasks.length > 0 && this.sectionTpl("tasks", html`${repeat(tasks, recordKey, (task) => this.taskTpl(task, names))}`, { count: tasks.length }),
+			features.length > 0 &&
+				this.sectionTpl(
+					"features",
+					html`${repeat(
+						features,
+						({ config, path }) => featureTestId(config, path),
+						(feature) => this.featureTpl(feature),
+					)}`,
+					tallied(features, ({ outcome }) => TEST_VERDICT_OF_OUTCOME[outcome]),
+				),
+			waypoints.length > 0 &&
+				this.sectionTpl(
+					"waypoints",
+					html`<div data-copy=${JSON.stringify(waypoints, null, 2)}>${lockedRuleSteps(waypoints).map((step) => html`<shu-refusal .refusal=${lacksActionCallRefused(step.method, pageLacksFor(step))}></shu-refusal>`)}${repeat(
+						waypoints,
+						(w) => w.outcome,
+						(w) => this.renderWaypointEntryTpl(w),
+					)}</div>`,
+					tallied(waypoints, (w) => (w.paramSlots.length > 0 ? null : w.verdict)),
+				),
+			watched.length > 0 &&
+				this.sectionTpl(
+					"watched",
+					html`${repeat(
+						watched,
+						(w) => w.standingQuery.id,
+						(w) => this.renderWatchedTpl(w),
+					)}`,
+					tallied(watched, (w) => w.verdict),
+				),
+			goals.length > 0 &&
+				this.sectionTpl(
+					"goals",
+					html`<div data-copy=${JSON.stringify(goals, null, 2)}>${repeat(
+						goals,
+						(g) => g.domain,
+						(g, idx) => this.renderGoalTpl(g, idx, this.state.openGoal),
+					)}</div>`,
+					tallied(goals, (g) => g.resolution.verdict),
+				),
+			findings.length > 0 &&
+				this.sectionTpl("findings", html`${findings.map((f) => statedEntryTpl({ concern: pageConcern("unification-finding"), subject: findingSaid(f) }))}`, {
+					count: findings.length,
+				}),
+			nodes > 0 && this.sectionTpl("chain", html`<slot name=${CHAIN_SLOT}></slot>`, { tally: chainNodesSaid(nodes) }),
+		].filter((section) => section !== false);
+		if (sections.length > 0) return html`${sections}`;
+		return emptyState({
+			message: "None of the loaded steps produces a goal, and actuality holds no feature, waypoint or task.",
+			next: html`The steps actuality declares: ${stepRef(SHOW_STEPS_METHOD)}.`,
+		});
+	}
+
+	/** The count of the nodes the domain chain projects from the unification the view shows, projected once for each read. */
+	private chainNodeCount(): number {
+		const u = this.unification;
+		if (u === null) return 0;
+		if (this.#chainNodes?.of !== u) this.#chainNodes = { of: u, count: projectDomainChain(u).nodes.length };
+		return this.#chainNodes.count;
+	}
+	#chainNodes: { of: TUnification; count: number } | undefined = undefined;
 
 	/** The domain chain shows while its section is open: the panel holds the chain's view in its light DOM, where the chain's
 	 *  graph presenter reaches the page's camera, gives it the unification the panel reads, and removes it as the section closes. */
 	private syncChain(): void {
 		const held = this.chainView();
-		if (!this.state.chainOpen || !this.#unification.completed) return held?.remove();
+		if (!this.state.openSections.includes("chain") || !this.#unification.completed || this.chainNodeCount() === 0) return held?.remove();
 		if (held !== null) return;
 		const chain = new ShuDomainChainView();
 		chain.slot = CHAIN_SLOT;
@@ -752,28 +754,26 @@ export class ShuUnification extends ShuElement<typeof UnificationViewSchema> {
 		if (chain !== null && offered !== null && chain.products !== offered) chain.products = offered;
 	}
 
+	/** A goal: its verdict's badge, which opens its domain, the control that opens its paths, and its description; open, its resolution. */
 	private renderGoalTpl(g: TGoalAffordance, idx: number, openGoal: string | undefined): TemplateResult {
 		if (typeof g.description !== "string")
 			throw new Error(
 				`shu-unification: goal "${g.domain}" is missing a description. The goal-domain registry must declare one, see TRegisteredDomain.description. Got: ${JSON.stringify(g).slice(0, 200)}.`,
 			);
 		const isOpen = openGoal === g.domain;
-		const { verdict, factIds } = g.resolution;
-		const cls = `goal goal-${verdict}${g.resolution.unmet === undefined ? "" : " goal-unplanned"}${isOpen ? " goal-open" : ""}`;
+		const { verdict, unmet } = g.resolution;
+		const sentence = unmet === undefined ? `${g.domain} is ${verdict}` : `${g.domain} is ${verdict}: ${unmet}`;
+		const derivation = typeCollectionRemedy(findDomain(g.domain)?.persistedAs ?? g.domain);
 		// A goal's description is its domain's declaration, not a record field, in the media the domain registry declares for it. The
 		// registry reads hold no catalog, so the view renders before the page reads actuality's steps.
-		const description = describedTpl({ description: g.description, descriptionMedia: findDomain(g.domain)?.descriptionMedia });
-		return html`<div class=${cls} data-concern=${SHU_CONCERNS.goal} data-concern-key=${g.domain} data-goal-domain=${g.domain}>
-			<button class="goal-header" type="button" data-goal-domain=${g.domain} ${this.controlOf("openGoal", g.domain)} data-concern=${SHU_CONCERNS["goal-toggle"]} data-concern-key=${g.domain} @click=${(e: Event): void => this.onGoalHeaderClick(e, g.domain)}>
-				<div class="goal-heading">
-					<span class="goal-description" data-concern=${SHU_CONCERNS["goal-description"]} data-concern-key=${g.domain}>${description}</span>
-					<code class="goal-name" data-concern=${SHU_CONCERNS["goal-name"]} data-concern-key=${g.domain}>${g.domain}</code>
-				</div>
-				<span class="finding" data-concern=${SHU_CONCERNS["goal-finding"]} data-concern-key=${g.domain}>${verdict}</span>
-			</button>
-			${factIds.length > 0 ? html`<div class="goal-fact-summary" data-concern=${SHU_CONCERNS["goal-facts"]} data-concern-key=${g.domain}>${factIds.map((id, i) => html`${i > 0 ? ", " : ""}${safeHTML(factIdRef(id))}`)}</div>` : ""}
-			${isOpen ? this.renderResolutionTpl(g, idx) : ""}
-		</div>`;
+		return statedEntryTpl({
+			concern: pageConcern("goal", g.domain),
+			badge: { badge: { state: verdict, derivation }, concern: pageConcern("goal-state", g.domain), sentence, about: null },
+			subject: html`<button class="entry-control" type="button" data-goal-domain=${g.domain} ${this.controlOf("openGoal", g.domain)} data-concern=${SHU_CONCERNS["goal-toggle"]} data-concern-key=${g.domain} @click=${(e: Event): void => this.onGoalHeaderClick(e, g.domain)}>${g.domain}</button>`,
+			said: describedTpl({ description: g.description, descriptionMedia: findDomain(g.domain)?.descriptionMedia }),
+			selected: isOpen,
+			detail: isOpen ? this.renderResolutionTpl(g, idx) : undefined,
+		});
 	}
 
 	/** Header click intercepts text selection: a drag-select of the description (to copy it) must not also toggle open/closed. Otherwise route to `toggleGoal`. */

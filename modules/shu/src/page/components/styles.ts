@@ -218,11 +218,12 @@ export const SHU_DISCLOSURE_CSS = `
 	.shu-disclosure-marker[aria-expanded="true"] { list-style-type: disclosure-open; }
 `;
 
+/** A section a reader opens and closes: its name, the count of what it holds, and a tally of their states, such as `3 proved, 1 unknown`. */
 export const disclosure = (
 	name: string | TemplateResult,
 	inner: TemplateResult,
 	open: boolean,
-	options?: { count?: number; onToggle?: (open: boolean) => void; concern?: TPageConcern },
+	options?: { count?: number; tally?: string; onToggle?: (open: boolean) => void; concern?: TPageConcern },
 ): TemplateResult =>
 	html`<details class="shu-disclosure" ?open=${open} data-concern=${options?.concern?.concern ?? nothing} data-concern-key=${options?.concern?.key ?? nothing} @toggle=${(
 		event: Event,
@@ -230,7 +231,7 @@ export const disclosure = (
 		const next = (event.currentTarget as HTMLDetailsElement).open;
 		if (next !== open) options?.onToggle?.(next);
 	}}>
-		<summary>${name}${options?.count === undefined ? nothing : ` (${options.count})`}</summary>${inner}
+		<summary>${name}${options?.count === undefined ? nothing : ` (${options.count})`}${options?.tally ? `: ${options.tally}` : nothing}</summary>${inner}
 	</details>`;
 
 /** `list` holding `member` where `holds`, else without it, as a disclosure's owner keeps the keys of its open disclosures. */

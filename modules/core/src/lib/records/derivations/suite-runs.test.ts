@@ -4,7 +4,7 @@ import { EARL_ASSERTION_EDGE, EARL_OUTCOME } from "../../domains/earl.js";
 import { WAYPOINT_NAMESPACE } from "../../domains/vocabularies.js";
 import { EARL_LABEL } from "../../domains/earl.js";
 import { referenceTo } from "../domains/unit.js";
-import { assertionResultMissingRefusal, causeInfo, suiteRunsOf } from "./suite-runs.js";
+import { assertionResultMissingRefusal, causeInfo, latestFeatures, suiteRunsOf } from "./suite-runs.js";
 
 const A = "file:///suite/a/config.json";
 const B = "file:///suite/b/config.json";
@@ -48,5 +48,18 @@ describe("suiteRunsOf", () => {
 	it("states a null cause for a feature whose result states none, and throws for a result that isn't held", () => {
 		expect(suiteRunsOf([A], [assertions[0] ?? {}], new Map([["1 result", { outcome: EARL_OUTCOME.passed }]]), names).features[0]?.cause).toBeNull();
 		expect(() => suiteRunsOf([A], [assertions[0] ?? {}], new Map(), names)).toThrow(assertionResultMissingRefusal("1"));
+	});
+});
+
+describe("latestFeatures", () => {
+	const run = (config: string, path: string, at: string, outcome: (typeof EARL_OUTCOME)[keyof typeof EARL_OUTCOME]) => ({ config, path, name: path, outcome, at, cause: null });
+	it("states each config's feature once, as its latest assertion states it", () => {
+		const latest = latestFeatures([
+			run(A, "/f", "2", EARL_OUTCOME.failed),
+			run(A, "/f", "3", EARL_OUTCOME.passed),
+			run(A, "/f", "1", EARL_OUTCOME.failed),
+			run(B, "/f", "1", EARL_OUTCOME.untested),
+		]);
+		expect(latest).toEqual([run(A, "/f", "3", EARL_OUTCOME.passed), run(B, "/f", "1", EARL_OUTCOME.untested)]);
 	});
 });

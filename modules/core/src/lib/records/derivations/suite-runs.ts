@@ -7,7 +7,7 @@ import { CauseSchema, type TCause } from "../../actuality/domains/feature-trace.
 import { EARL_ASSERTION_EDGE, EarlOutcomeSchema } from "../../domains/earl.js";
 import { WAYPOINT_NAMESPACE } from "../../domains/vocabularies.js";
 import { referencedIds } from "../domains/unit.js";
-import type { TSuiteRuns } from "../domains/suite.js";
+import type { TSuiteFeature, TSuiteRuns } from "../domains/suite.js";
 
 /** The scheme of a config's URL, which sets a config's test subject apart from the subjects of other assertions. */
 export const CONFIG_URL_SCHEME = "file://";
@@ -60,3 +60,14 @@ export function suiteRunsOf(
 	}
 	return { configs: [...configs], features, waypoints };
 }
+
+/** Each feature of `features` once, as its test case's latest assertion states it: a test case's verdict is its last run's. */
+export const latestFeatures = (features: readonly TSuiteFeature[]): TSuiteFeature[] => [
+	...features
+		.reduce((latest, feature) => {
+			const id = featureTestId(feature.config, feature.path);
+			const held = latest.get(id);
+			return held !== undefined && held.at >= feature.at ? latest : latest.set(id, feature);
+		}, new Map<string, TSuiteFeature>())
+		.values(),
+];
