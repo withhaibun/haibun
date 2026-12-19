@@ -157,8 +157,10 @@ describe("textStatements of a document", () => {
 	it("names a record the document declares by its anchor, and leaves an untyped link to a path as prose", () => {
 		expect(targets('<a id="Document:d"></a> [the row:cites](#Document:d) and [the design](../design.md)')).toEqual([{ kind: "individual", persistedAs: "Document", id: "d" }]);
 	});
-	it("names the record another document declares, by the path to that document and the record's declaration anchor", () => {
-		expect(targets("[the earlier row:cites](completed/stage-3.md#Document:d)")).toEqual([{ kind: "individual", persistedAs: "Document", id: "d" }]);
+	it("names the record another document declares, by the path to that document and the record's declaration anchor, with that document", () => {
+		expect(targets("[the earlier row:cites](completed/stage-3.md#Document:d)")).toEqual([
+			{ kind: "individual", persistedAs: "Document", id: "d", definedBy: { persistedAs: "Document", id: "docs/plan/completed/stage-3.md" } },
+		]);
 	});
 	it("refuses a typed link a markdown renderer doesn't follow: a record the document doesn't declare, and a compact IRI", () => {
 		expect(() => targets("[the design:cites](#Document:docs/design.md)")).toThrow(/doesn't declare/);

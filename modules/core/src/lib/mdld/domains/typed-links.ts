@@ -37,8 +37,9 @@ import { DENOTES, IndividualAddressSchema, REF_DENOTES, type TIndividualAddress 
 /** An in-app reference to a type, an individual or a part of an individual. The SPA's renderer takes this shape. */
 type TRefHref = { kind: typeof REF_DENOTES.type; target: { domain: string } } | { kind: typeof REF_DENOTES.individual; target: TIndividualAddress & { selector?: TPart } };
 
-/** A statement's target: a typed individual, or a part of it where `anchor` is set. */
-type TAddressableTarget = TIndividualAddress & { kind: typeof DENOTES.individual; anchor?: TPart };
+/** A statement's target: a typed individual, or a part of it where `anchor` is set, and the record of the other document that declares it
+ *  where the link names one (`definedBy`). */
+type TAddressableTarget = TIndividualAddress & { kind: typeof DENOTES.individual; anchor?: TPart; definedBy?: TIndividualAddress };
 
 /** What a link's href denotes. A type is a schema term and not an individual. A link to a type navigates and doesn't state a fact. */
 type TLinkTarget = TAddressableTarget | { kind: typeof DENOTES.type; persistedAs: string };
@@ -130,10 +131,15 @@ export type TRowLabel = z.infer<typeof RowLabelSchema>;
 export const LINK_TARGET = { record: "record", type: "type", element: "element", external: "external", unresolved: "unresolved" } as const;
 
 /** What a link denotes: a record with the part it names, a type, an element of the text that holds the link by its id, as a heading's
- *  anchor, an address outside the store, or nothing a reader follows, with why. A
- *  record the store doesn't hold resolves as a record: a reader's read of it is refused with the remedy that opens its type's collection. */
+ *  anchor, an address outside the store, or nothing a reader follows, with why. A record a path names by another document's declaration
+ *  anchor states that document's record as `definedBy`. A record the store doesn't hold resolves as a record: a reader's read of it is refused with the remedy that opens its type's collection. */
 export const ResolvedLinkSchema = z.discriminatedUnion("kind", [
-	z.object({ kind: z.literal(LINK_TARGET.record), address: IndividualAddressSchema, anchor: PartSchema.optional() }),
+	z.object({
+		kind: z.literal(LINK_TARGET.record),
+		address: IndividualAddressSchema,
+		anchor: PartSchema.optional(),
+		definedBy: IndividualAddressSchema.optional().describe("The record of the other document whose anchor declares the record, where a path names one."),
+	}),
 	z.object({ kind: z.literal(LINK_TARGET.type), persistedAs: z.string().min(1) }),
 	z.object({ kind: z.literal(LINK_TARGET.element), id: z.string().min(1) }),
 	z.object({ kind: z.literal(LINK_TARGET.external), href: z.string().min(1) }),

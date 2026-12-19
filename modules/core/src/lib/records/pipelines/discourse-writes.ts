@@ -292,7 +292,8 @@ export async function readTypedLinks(
 			references.push({ verb: WRITE_VERB.merge, node: { "@type": named.label, "@id": named.id, [LinkRelations.ACCESS_LEVEL.rel]: level } });
 			levels.set(curieOf(named), level);
 			written.add(curieOf(named));
-			stated.push({ kind: "reference", ...named });
+			const { definedBy } = fact.target;
+			stated.push({ kind: "reference", ...named, ...(definedBy === undefined ? {} : { [LinkRelations.IS_DEFINED_BY.rel]: { label: definedBy.persistedAs, id: definedBy.id } }) });
 		}
 		// Only a typed link anchors its passage. An untyped link derives only the record-level edge, and its passage stays
 		// in the link, so plain cross-references don't add anchor records.

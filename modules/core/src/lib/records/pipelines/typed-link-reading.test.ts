@@ -288,6 +288,39 @@ describe("a reading's forward references", () => {
 	});
 });
 
+describe("a reference's defining document", () => {
+	let store: QuadStore;
+	const plan = { label: REPORT, id: "docs/plan.md" };
+	const other = { label: REPORT, id: "docs/notes.md" };
+	/** A vocabulary that locates the record of a document by its path, as a document read in place names one. */
+	const documents: TLinkVocabulary = { ...vocab, locatedAt: (location) => ({ persistedAs: REPORT, id: location }) };
+	const reading = (source: typeof plan, markdown: string) => readTypedLinks(store, documents, source, markdown, READ_AT, { document: { path: source.id } });
+	const referenceOf = async (source: typeof plan) => (await statedOf(store, source.label, source.id))?.find((entry) => entry.kind === "reference");
+	const IS_DEFINED_BY = LinkRelations.IS_DEFINED_BY.rel;
+
+	beforeEach(async () => {
+		store = storeDeclaring(DECLARED, STORE_LEVELS);
+		for (const { id } of [plan, other]) await store.merge({ "@type": REPORT, id, generatedAtTime: READ_AT, text: "A document.", accessLevel: Access.public });
+	});
+
+	it("states the record of the other document a link names in the reading's entry of the reference", async () => {
+		await reading(plan, "[the lane:requires](completed/lanes.md#Task:lane-1)");
+		expect(await referenceOf(plan)).toEqual({ kind: "reference", label: TASK, id: "lane-1", [IS_DEFINED_BY]: { label: REPORT, id: "docs/completed/lanes.md" } });
+	});
+
+	it("states no document where the link names a record by a path to its own document", async () => {
+		await reading(plan, "[the lane:requires](plan.md#Task:lane-1)");
+		expect(await referenceOf(plan)).toEqual({ kind: "reference", label: TASK, id: "lane-1" });
+	});
+
+	it("keeps in each reading's entry the document its own link names, where two texts name one reference", async () => {
+		await reading(plan, "[the lane:requires](completed/lanes.md#Task:lane-1)");
+		await reading(other, "[the lane:requires](archive/lanes.md#Task:lane-1)");
+		expect((await referenceOf(plan))?.[IS_DEFINED_BY]).toEqual({ label: REPORT, id: "docs/completed/lanes.md" });
+		expect((await referenceOf(other))?.[IS_DEFINED_BY]).toEqual({ label: REPORT, id: "docs/archive/lanes.md" });
+	});
+});
+
 describe("a text's declared rows", () => {
 	let store: QuadStore;
 	const plan = { label: REPORT, id: "plan" };

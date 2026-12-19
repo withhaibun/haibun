@@ -39,7 +39,10 @@ const declaredLabels = (blocks: readonly TMdldToken[], vocab: TLinkVocabulary): 
 function locatedTarget(href: string, vocab: TLinkVocabulary, document: TDocumentLocation): TTypedLinkFact["target"] {
 	const { base, anchor } = splitPart(href);
 	const resolved = WEB_ADDRESS.test(base) ? undefined : resolvedLink(href, vocab, document);
-	if (resolved?.kind === LINK_TARGET.record) return { kind: DENOTES.individual, ...resolved.address, ...(resolved.anchor === undefined ? {} : { anchor: resolved.anchor }) };
+	if (resolved?.kind === LINK_TARGET.record) {
+		const { address, anchor: part, definedBy } = resolved;
+		return { kind: DENOTES.individual, ...address, ...(part === undefined ? {} : { anchor: part }), ...(definedBy === undefined ? {} : { definedBy }) };
+	}
 	const located = resolved === undefined ? vocab.locatedAt(base) : undefined;
 	if (located === undefined)
 		throw new Error(`typed link to "${href}": ${resolved?.kind === LINK_TARGET.unresolved ? resolved.reason : "no persisted type names its records by an address"}`);
