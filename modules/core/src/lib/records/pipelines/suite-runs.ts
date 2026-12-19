@@ -12,7 +12,8 @@ import { CONFIG_URL_SCHEME, suiteRunsOf } from "../derivations/suite-runs.js";
 import type { TSuiteRuns } from "../domains/suite.js";
 import type { TTaskReadRefusal } from "../domains/task-state.js";
 import { referencedIds } from "../domains/unit.js";
-import { readBounded, readNamed, type TRead, type TTaskStatesPorts } from "./task-states.js";
+import { readBounded, readNamed, type TRead } from "./declared-edge-reads.js";
+import type { TTaskStatesPorts } from "./task-states.js";
 
 /** Reads the runs of the configs `ports`' store holds as test subjects whose URL is a file's, from the assertions the actuality made of
  *  them, with the assertions' subjects and test cases, or the refusal of a read that holds more records than the bound of a read. A

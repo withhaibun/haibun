@@ -6,15 +6,12 @@
  * from the declarations through `isSubPropertyOf`, so the read doesn't name one.
  */
 import * as z from "zod";
-import { MAX_PAGE_ROWS } from "../../domains/hypermedia.js";
-import { AccessQuery } from "../../domains/access-levels.js";
-import { LinkRelations, declaredEdgeRel, isSubPropertyOf } from "../../domains/link-relations.js";
+import { LinkRelations, isSubPropertyOf } from "../../domains/link-relations.js";
 import { getPersistedDomains } from "../../domains/domains.js";
-import { edgeRanges, relOfProperty, topologyEdges } from "../../domains/domain-topology.js";
+import { relOfProperty } from "../../domains/domain-topology.js";
 import { EARL_ASSERTION_EDGE, EARL_LABEL, TEST_CASE_SOURCE, TestResultSchema, VERDICT_OF_OUTCOME } from "../../domains/earl.js";
-import { EXCEEDED_BOUND, REFUSAL_CAUSE } from "../../domains/refusal.js";
-import { typeCollectionRemedy, type TIndividualAddress } from "../../domains/references.js";
-import { holdsOneOf, type TGraphQueryFields } from "../../steps/domains/quad-types.js";
+import type { TIndividualAddress } from "../../domains/references.js";
+import { holdsOneOf } from "../../steps/domains/quad-types.js";
 import { itemAt, valueAt } from "../../domains/item-at.js";
 import { VERDICT, type TVerdict } from "../../domains/protocol.js";
 import { curieOf, referencedNames, type TRecordName } from "../domains/unit.js";
@@ -28,9 +25,20 @@ import {
 	type TTaskStatesRead,
 	type TTestVerdict,
 } from "../domains/task-state.js";
-import { readOneOver } from "./record-reads.js";
+import {
+	DECLARED_READ_BOUND,
+	addressKey,
+	addressOf,
+	declaredEdges,
+	edgesThrough,
+	edgesUnder,
+	exceeded,
+	reaching,
+	readBounded,
+	readNamed,
+	type TRead,
+} from "./declared-edge-reads.js";
 import { taskStates } from "../derivations/task-state.js";
-import { readIdOf } from "../derivations/record-iri.js";
 import { declaresType, staleOfRecords, type TStaleRecordsPorts } from "./stale-reads.js";
 import { ACTION_STATUS } from "../../domains/action-status.js";
 
@@ -47,29 +55,6 @@ export type TTaskStatesPorts = TStaleRecordsPorts & {
  *  or undefined where no package holds it, and `workingPath` states the inverse for a file of the working directory's repository. */
 export type TDeclaredFiles = { repositoryPath(workingPath: string): string | undefined; workingPath(repositoryPath: string): string };
 
-/** The most records one read of task states, and each of its reads, returns. */
-export const TASK_READ_BOUND = MAX_PAGE_ROWS;
-
-/** An edge a type declares: the type, the field that holds it, its rel and the types it reaches. */
-type TDeclaredEdge = { readonly label: string; readonly key: string; readonly rel: string; readonly ranges: readonly string[] };
-
-/** A record a read returned, by its type and id, with its fields. */
-export type TRead = { readonly address: TIndividualAddress; readonly vertex: Readonly<Record<string, unknown>> };
-
-const keyOf = ({ persistedAs, id }: TIndividualAddress): string => curieOf({ label: persistedAs, id });
-const addressOf = ({ label, id }: TRecordName): TIndividualAddress => ({ persistedAs: label, id });
-
-/** The edges each persisted type of `domains` declares. */
-const declaredEdges = (domains: TTaskStatesPorts["domains"]): TDeclaredEdge[] =>
-	getPersistedDomains(domains).flatMap(({ topology }) =>
-		Object.entries(topologyEdges(topology)).map(([key, edge]) => ({
-			label: topology.persistedAs,
-			key,
-			rel: declaredEdgeRel(topology.persistedAs, key, edge),
-			ranges: edgeRanges(edge),
-		})),
-	);
-
 /** The field of each type of `domains` whose rel is `ancestor` or below it, by type. */
 const fieldsUnder = (domains: TTaskStatesPorts["domains"], ancestor: string): Map<string, string> =>
 	new Map(
@@ -85,69 +70,6 @@ const statusFields = (domains: TTaskStatesPorts["domains"]): Map<string, string>
 
 /** The types of `domains` whose records state a schema.org actionStatus, so a record of one holds task states. */
 export const taskTypes = (domains: TTaskStatesPorts["domains"]): ReadonlySet<string> => new Set(statusFields(domains).keys());
-
-/** Whether the domains declare the type `label`, so the store holds its records. */
-/** The refusal of a read of `label` that holds `stated` records, past `TASK_READ_BOUND`, whose remedy opens the type's collection. */
-const exceeded = (label: string, stated: number): TTaskReadRefusal => ({
-	refused: { cause: REFUSAL_CAUSE.exceeds, bound: EXCEEDED_BOUND.records, stated: String(stated), held: String(TASK_READ_BOUND) },
-	remedy: typeCollectionRemedy(label),
-});
-
-/** Reads the records of `query`, of the type `label`, in one read of up to `TASK_READ_BOUND` records, or the refusal of a read that holds
- *  more. */
-export async function readBounded(ports: TTaskStatesPorts, query: Omit<TGraphQueryFields, "accessLevel"> & { label: string }): Promise<TRead[] | TTaskReadRefusal> {
-	const vertices = await readOneOver(ports.store, { ...query, accessLevel: AccessQuery.all }, TASK_READ_BOUND);
-	if (vertices.length > TASK_READ_BOUND) return exceeded(query.label, vertices.length);
-	return vertices.map((vertex) => ({ address: { persistedAs: query.label, id: readIdOf(vertex) }, vertex }));
-}
-
-/** Reads the records `addresses` name, one read of each type, or the refusal of a type past the bound. */
-export async function readNamed(ports: TTaskStatesPorts, addresses: readonly TIndividualAddress[]): Promise<TRead[] | TTaskReadRefusal> {
-	const read: TRead[] = [];
-	for (const [label, named] of Map.groupBy(addresses, ({ persistedAs }) => persistedAs)) {
-		const held = await readBounded(ports, { label, named: [...new Set(named.map(({ id }) => id))] });
-		if ("refused" in held) return held;
-		read.push(...held);
-	}
-	return read;
-}
-
-/** The records the field `edge.key` of `vertex` reaches: each reference it holds, and each id it holds of the one type the edge reaches. */
-function targetsOf(vertex: TRead["vertex"], edge: TDeclaredEdge): TIndividualAddress[] {
-	const values = [vertex[edge.key]].flat().filter((value) => value !== undefined && value !== null);
-	const [range] = edge.ranges;
-	const ids = edge.ranges.length === 1 && range !== undefined ? values.filter((value): value is string => typeof value === "string").map((id) => ({ persistedAs: range, id })) : [];
-	return [...referencedNames(values).map(addressOf), ...ids];
-}
-
-/** The edges `records` state through the declared edges whose rel is `ancestor` or below it, each from its record to what it reaches. */
-const edgesThrough = (records: readonly TRead[], edges: readonly TDeclaredEdge[], ancestor: string): TTaskEdge[] =>
-	records.flatMap(({ address, vertex }) =>
-		edges
-			.filter(({ label, rel }) => label === address.persistedAs && isSubPropertyOf(rel, ancestor))
-			.flatMap((edge) => targetsOf(vertex, edge).map((object) => ({ subject: address, rel: edge.rel, object }))),
-	);
-
-/** Reads the records that reach one of `targets` through a declared edge whose rel is `ancestor` or below it, one read of each such edge,
- *  each record `keep` selects with the edges it states to `targets`. */
-async function reaching(
-	ports: TTaskStatesPorts,
-	edges: readonly TDeclaredEdge[],
-	ancestor: string,
-	targets: readonly TIndividualAddress[],
-	keep: (read: TRead) => boolean = () => true,
-): Promise<TTaskEdge[] | TTaskReadRefusal> {
-	const found: TTaskEdge[] = [];
-	const held = new Set(targets.map(keyOf));
-	for (const edge of edges.filter(({ rel }) => isSubPropertyOf(rel, ancestor))) {
-		const ids = targets.filter(({ persistedAs }) => edge.ranges.includes(persistedAs)).map(({ id }) => id);
-		if (ids.length === 0) continue;
-		const read = await readBounded(ports, { label: edge.label, filters: [holdsOneOf(edge.key, ids)] });
-		if ("refused" in read) return read;
-		found.push(...edgesThrough(read.filter(keep), [edge], ancestor).filter(({ object }) => held.has(keyOf(object))));
-	}
-	return found;
-}
 
 /** The verdict each EARL outcome states, by the outcome; an outcome such as `untested` states none. */
 const VERDICT_OF_EACH_OUTCOME: ReadonlyMap<string, TTestVerdict["verdict"]> = new Map(Object.entries(VERDICT_OF_OUTCOME));
@@ -244,7 +166,7 @@ async function latestVerdicts(ports: TTaskStatesPorts, targets: readonly TIndivi
 		if ("refused" in read) return read;
 		for (const [id, verdict] of read) if ((latest.get(id)?.at ?? "") < verdict.at) latest.set(id, verdict);
 	}
-	return [...new Map(targets.map((target) => [keyOf(target), target])).values()].flatMap((target): TTestVerdict[] => {
+	return [...new Map(targets.map((target) => [addressKey(target), target])).values()].flatMap((target): TTestVerdict[] => {
 		const tests = isTest(target) ? undefined : declared.get(pathOf.get(target.id) ?? "");
 		const stated = isTest(target) ? latest.get(target.id) : tests === undefined ? undefined : verdictOfEach(tests.map((id) => latest.get(id)));
 		return stated === undefined ? [] : [{ persistedAs: target.persistedAs, id: target.id, verdict: stated.verdict, stale: stated.stale }];
@@ -262,11 +184,11 @@ function taskOf({ address, vertex }: TRead, field: string): Omit<TTaskRecord, "i
 
 /**
  * Returns the states of each record of `records`, in their order, or the refusal of the read. A record without `actionStatus`, or one
- * the caller doesn't read, has no task states. The read refuses more than `TASK_READ_BOUND` records, any one of its reads past that
+ * the caller doesn't read, has no task states. The read refuses more than `DECLARED_READ_BOUND` records, any one of its reads past that
  * bound, and prerequisites that form a cycle.
  */
 export async function readTaskStates(ports: TTaskStatesPorts, records: readonly TIndividualAddress[]): Promise<TTaskStatesRead> {
-	if (records.length > TASK_READ_BOUND) return exceeded(itemAt(records, 0).persistedAs, records.length);
+	if (records.length > DECLARED_READ_BOUND) return exceeded(itemAt(records, 0).persistedAs, records.length);
 	const fields = statusFields(ports.domains);
 	const edges = declaredEdges(ports.domains);
 	const fieldOf = (read: TRead): string => {
@@ -283,26 +205,27 @@ export async function readTaskStates(ports: TTaskStatesPorts, records: readonly 
 	if ("refused" in namedReads) return namedReads;
 	const namedTasks = tasksOf(namedReads);
 	const named = namedTasks.map(({ read }) => read);
-	const held = new Set(named.map(({ address }) => keyOf(address)));
-	const outgoing = [LinkRelations.INTERVAL_AFTER.rel, LinkRelations.CONFORMS_TO.rel, LinkRelations.PART_OF.rel].flatMap((rel) => edgesThrough(named, edges, rel));
+	const held = new Set(named.map(({ address }) => addressKey(address)));
+	const outgoing = [LinkRelations.INTERVAL_AFTER.rel, LinkRelations.CONFORMS_TO.rel, LinkRelations.PART_OF.rel].flatMap((rel) => edgesThrough(named, edgesUnder(edges, rel)));
 	/** The records `stated` reaches through `rel` or below it that hold an actionStatus and aren't of `named`. */
 	const beyond = (stated: readonly TTaskEdge[], rel: string, end: "subject" | "object") =>
-		stated.filter((edge) => isSubPropertyOf(edge.rel, rel) && fields.has(edge[end].persistedAs) && !held.has(keyOf(edge[end]))).map((edge) => edge[end]);
+		stated.filter((edge) => isSubPropertyOf(edge.rel, rel) && fields.has(edge[end].persistedAs) && !held.has(addressKey(edge[end]))).map((edge) => edge[end]);
 	// X-DECISION: the read follows a task's parts and the task it is part of one step, as it follows its prerequisites, so a task waits for
 	// its parent's prerequisites and a parent for its parts; a grandparent's prerequisites aren't read.
 	const parentReads = await readNamed(ports, beyond(outgoing, LinkRelations.PART_OF.rel, "object"));
 	if ("refused" in parentReads) return parentReads;
 	const partEdges = await reaching(
 		ports,
-		edges,
-		LinkRelations.PART_OF.rel,
+		edgesUnder(edges, LinkRelations.PART_OF.rel),
 		named.map(({ address }) => address),
 	);
 	if ("refused" in partEdges) return partEdges;
 	const partReads = await readNamed(ports, beyond(partEdges, LinkRelations.PART_OF.rel, "subject"));
 	if ("refused" in partReads) return partReads;
-	const stated = [...outgoing, ...edgesThrough(parentReads, edges, LinkRelations.INTERVAL_AFTER.rel)];
-	const prerequisites = stated.filter(({ rel, object }) => isSubPropertyOf(rel, LinkRelations.INTERVAL_AFTER.rel) && fields.has(object.persistedAs) && !held.has(keyOf(object)));
+	const stated = [...outgoing, ...edgesThrough(parentReads, edgesUnder(edges, LinkRelations.INTERVAL_AFTER.rel))];
+	const prerequisites = stated.filter(
+		({ rel, object }) => isSubPropertyOf(rel, LinkRelations.INTERVAL_AFTER.rel) && fields.has(object.persistedAs) && !held.has(addressKey(object)),
+	);
 	const beyondReads = await readNamed(
 		ports,
 		prerequisites.map(({ object }) => object),
@@ -310,8 +233,7 @@ export async function readTaskStates(ports: TTaskStatesPorts, records: readonly 
 	if ("refused" in beyondReads) return beyondReads;
 	const replacing = await reaching(
 		ports,
-		edges,
-		LinkRelations.REPLACES.rel,
+		edgesUnder(edges, LinkRelations.REPLACES.rel),
 		named.map(({ address }) => address),
 	);
 	if ("refused" in replacing) return replacing;
@@ -323,8 +245,7 @@ export async function readTaskStates(ports: TTaskStatesPorts, records: readonly 
 	};
 	const claims = await reaching(
 		ports,
-		edges,
-		LinkRelations.HAD_PLAN.rel,
+		edgesUnder(edges, LinkRelations.HAD_PLAN.rel),
 		named.map(({ address }) => address),
 		isOpenActivity,
 	);
@@ -340,31 +261,31 @@ export async function readTaskStates(ports: TTaskStatesPorts, records: readonly 
 	);
 	const beyondTasks = tasksOf([...beyondReads, ...parentReads, ...partReads])
 		.map(({ task }) => task)
-		.filter((task, at, all) => all.findIndex((other) => keyOf(other) === keyOf(task)) === at);
+		.filter((task, at, all) => all.findIndex((other) => addressKey(other) === addressKey(task)) === at);
 	// A prerequisite a read returns as a record that states an actionStatus is held, whether or not it is a task. One it doesn't return,
 	// or returns without one, as a store returns a reference, is a reference or absent.
-	const returned = new Set([...namedReads, ...beyondReads].filter((read) => read.vertex[fieldOf(read)] !== undefined).map(({ address }) => keyOf(address)));
-	const unresolved = prerequisites.filter(({ object }) => !returned.has(keyOf(object))).map(({ subject, object }) => ({ task: subject, prerequisite: object }));
+	const returned = new Set([...namedReads, ...beyondReads].filter((read) => read.vertex[fieldOf(read)] !== undefined).map(({ address }) => addressKey(address)));
+	const unresolved = prerequisites.filter(({ object }) => !returned.has(addressKey(object))).map(({ subject, object }) => ({ task: subject, prerequisite: object }));
 	const tasks = [
 		...namedTasks.map(({ read, task }) => {
-			const invalidation = stale.get(keyOf(read.address));
+			const invalidation = stale.get(addressKey(read.address));
 			return { ...task, ...(invalidation === undefined ? {} : { invalidation }) };
 		}),
 		...beyondTasks,
 	];
 	const derived = taskStates(TaskReadSchema.parse({ tasks, edges: [...stated, ...partEdges, ...replacing, ...claims], verdicts, unresolved }));
 	if ("refused" in derived) return derived;
-	const derivedOf = new Map(derived.tasks.map((task) => [keyOf(task), task]));
+	const derivedOf = new Map(derived.tasks.map((task) => [addressKey(task), task]));
 	// A record without a schema.org actionStatus, or one the caller doesn't read, has no task states and no unresolved prerequisite.
 	return {
 		tasks: records.map(
 			(record): TTaskStates => ({
 				persistedAs: record.persistedAs,
 				id: record.id,
-				states: [...(derivedOf.get(keyOf(record))?.states ?? [])],
-				prerequisites: [...(derivedOf.get(keyOf(record))?.prerequisites ?? [])],
-				waitsFor: [...(derivedOf.get(keyOf(record))?.waitsFor ?? [])],
-				unresolved: [...(derivedOf.get(keyOf(record))?.unresolved ?? [])],
+				states: [...(derivedOf.get(addressKey(record))?.states ?? [])],
+				prerequisites: [...(derivedOf.get(addressKey(record))?.prerequisites ?? [])],
+				waitsFor: [...(derivedOf.get(addressKey(record))?.waitsFor ?? [])],
+				unresolved: [...(derivedOf.get(addressKey(record))?.unresolved ?? [])],
 			}),
 		),
 	};
@@ -401,16 +322,16 @@ export async function readConformedBy(ports: TTaskStatesPorts, tests: readonly T
 	const { files } = ports;
 	const documentOf = new Map(files === undefined ? [] : [...declaredAt].map(([test, path]) => [test, files.workingPath(path)] as const));
 	const documents = [...new Set(documentOf.values())].flatMap((id) => documentTypes.map((persistedAs) => ({ persistedAs, id })));
-	const edges = await reaching(ports, declared, LinkRelations.CONFORMS_TO.rel, [...tests, ...documents]);
+	const edges = await reaching(ports, edgesUnder(declared, LinkRelations.CONFORMS_TO.rel), [...tests, ...documents]);
 	if ("refused" in edges) return edges;
-	const conforming = [...new Map(edges.map(({ subject }) => [keyOf(subject), subject])).values()];
+	const conforming = [...new Map(edges.map(({ subject }) => [addressKey(subject), subject])).values()];
 	const read = await readTaskStates(ports, conforming);
 	if ("refused" in read) return read;
-	const stated = new Set(read.tasks.map(keyOf));
+	const stated = new Set(read.tasks.map(addressKey));
 	const conformsTo = (object: TIndividualAddress, test: TIndividualAddress): boolean =>
 		object.persistedAs === test.persistedAs ? object.id === test.id : object.persistedAs !== EARL_LABEL.testCase && object.id === documentOf.get(test.id);
 	const recordsOf = (test: TIndividualAddress): TIndividualAddress[] =>
-		edges.filter(({ object, subject }) => conformsTo(object, test) && stated.has(keyOf(subject))).map(({ subject }) => ({ persistedAs: subject.persistedAs, id: subject.id }));
+		edges.filter(({ object, subject }) => conformsTo(object, test) && stated.has(addressKey(subject))).map(({ subject }) => ({ persistedAs: subject.persistedAs, id: subject.id }));
 	return { tasks: read.tasks, conformedBy: new Map(tests.flatMap((test) => [recordsOf(test)].flatMap((records) => (records.length === 0 ? [] : [[test.id, records] as const])))) };
 }
 
@@ -427,9 +348,9 @@ export async function incompleteTasks(ports: TTaskStatesPorts, required: readonl
 	const tasks = reads.flatMap((read) =>
 		[taskOf(read, valueAt(fields, read.address.persistedAs, "a type that states actionStatus"))].flatMap((task) => (task === undefined ? [] : [task])),
 	);
-	const statusOf = new Map(tasks.map((task) => [keyOf(task), task.actionStatus]));
+	const statusOf = new Map(tasks.map((task) => [addressKey(task), task.actionStatus]));
 	return required.flatMap((prerequisite) => {
-		const actionStatus = statusOf.get(keyOf(prerequisite));
+		const actionStatus = statusOf.get(addressKey(prerequisite));
 		return actionStatus === ACTION_STATUS.completed ? [] : [{ prerequisite, ...(actionStatus === undefined ? {} : { actionStatus }) }];
 	});
 }

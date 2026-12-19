@@ -23,7 +23,8 @@ import { getDefaultWorld } from "../../test/lib.js";
 import { GraphQuerySchema, MAX_REACHING_RECORDS, PAGE_ROWS, pageBound } from "../../steps/domains/quad-types.js";
 import { EDGES_FIELD } from "../domains/individual-with-edges.js";
 import { writeEarlAssertions } from "./earl-assertions.js";
-import { TASK_READ_BOUND, incompleteTasks, readConformedBy, readTaskStates, type TTaskStatesPorts } from "./task-states.js";
+import { DECLARED_READ_BOUND } from "./declared-edge-reads.js";
+import { incompleteTasks, readConformedBy, readTaskStates, type TTaskStatesPorts } from "./task-states.js";
 import { directStaleRecordsPorts } from "../../test/stale-records-ports.js";
 import { ACTION_STATUS, type TActionStatus } from "../../domains/action-status.js";
 
@@ -345,9 +346,9 @@ describe("readTaskStates", () => {
 
 	it("refuses more records than its bound with the bound, the count and a remedy that opens the type's collection, and doesn't read", async () => {
 		const { ports, reads } = storeWithPorts();
-		const records = Array.from({ length: TASK_READ_BOUND + 1 }, (_, n) => task(`t${n}`));
+		const records = Array.from({ length: DECLARED_READ_BOUND + 1 }, (_, n) => task(`t${n}`));
 		expect(await readTaskStates(ports, records)).toEqual({
-			refused: { cause: REFUSAL_CAUSE.exceeds, bound: EXCEEDED_BOUND.records, stated: String(TASK_READ_BOUND + 1), held: String(TASK_READ_BOUND) },
+			refused: { cause: REFUSAL_CAUSE.exceeds, bound: EXCEEDED_BOUND.records, stated: String(DECLARED_READ_BOUND + 1), held: String(DECLARED_READ_BOUND) },
 			remedy: typeCollectionRemedy(TASK),
 		});
 		expect(reads.count).toBe(0);
