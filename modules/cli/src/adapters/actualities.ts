@@ -33,7 +33,7 @@ import type { TLevelRecords } from "@haibun/core/lib/actuality/pipelines/move-ac
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
 import { DigestSchema, DigestTextSchema, FEATURE_SOURCE, sha256 } from "@haibun/core/lib/domains/digest.js";
 import { CLI_SCHEMAS, SCHEMA_KEY, SCHEMA_PACKAGES, schemaHrefFor } from "@haibun/core/lib/adapters/schema-href.js";
-import { CauseSchema, ExternalSchema, UntestedSchema, type TCause, type TEvidence, type TExternal } from "@haibun/core/lib/actuality/domains/feature-trace.js";
+import { ExternalSchema, type TEvidence, type TExternal } from "@haibun/core/lib/actuality/domains/feature-trace.js";
 import { shouldProcess } from "@haibun/core/lib/actuality/adapters/feature-files.js";
 import { externalState } from "./external-state.js";
 import { RecordedEvidenceSchema, type TRecordedEvidence } from "@haibun/core/lib/actuality/domains/recorded-evidence.js";
@@ -45,31 +45,10 @@ export type TGroupEnded = typeof RECORDED_STATUS.completed | typeof RECORDED_STA
  *  second, so two actualities whose durations round to the same tenth write the same line, and its record's digests. The
  *  line of an actuality that didn't reach its features or whose outcome was cleared doesn't hold its digests. */
 const LevelLineSchema = StepLineSchema.omit({ began: true, ended: true }).extend({ tookMs: z.number(), digest: DigestSchema.optional() });
-/** A feature's line, with the number of steps it ran, why it ran (its cause) and its trace (L5): each source it read with its digest, each
- *  store key it read with the feature that wrote what it read, each key it wrote, and whether each stepper whose steps acted declares that
- *  its effects stay in the store. */
-const FeatureLineSchema = LevelLineSchema.extend({
-	steps: z.number().int(),
-	cause: CauseSchema,
-	sources: z.record(z.string(), z.string()),
-	used: z.record(z.string(), z.string()),
-	generated: z.array(z.string()),
-	recorded: z.boolean(),
-	/** The line a feature stopped at and why, where it ended untested. */
-	untested: UntestedSchema.optional(),
-});
-/** An actuality of a group: its filter, the paths its config's `writes` and `clears` state, each by its path from the repository's
- *  top, the digest of each directory its steppers keep outside the repository's tracked files as the actuality left it (by its path
- *  from the repository's top), and the lines of its own record and of each feature by its path. */
-const ActualityEntrySchema = z.object({
-	filter: z.string(),
-	/** The paths outside the code each run of these conditions may write, as its config states them: what the order of the configs of
-	 *  one directory is read from. */
-	writes: z.array(z.string()),
-	external: ExternalSchema,
-	actuality: LevelLineSchema,
-	features: z.record(z.string(), FeatureLineSchema),
-});
+/** A feature's line, with the number of steps it ran. Its trace and why it ran are evidence, which the repository's store holds. */
+const FeatureLineSchema = LevelLineSchema.extend({ steps: z.number().int() });
+/** An actuality of a group: the lines of its own record and of each feature by its path. */
+const ActualityEntrySchema = z.object({ actuality: LevelLineSchema, features: z.record(z.string(), FeatureLineSchema) });
 type TActualityEntry = z.infer<typeof ActualityEntrySchema>;
 /** The actualities of a group by the class of the machine they ran on, then by their conditions. An actuality on other
  *  hardware takes other durations, and a comparison across machines reports a difference a change didn't cause. */
@@ -151,8 +130,6 @@ const VerificationSchema = z.object({
 	digest: DigestSchema,
 	bases: z.string(),
 	sources: z.record(z.string(), z.string()),
-	/** The config's `writes` and `clears`, each resolved to its path from the top of the configuration's repository. */
-	writes: z.array(z.string()),
 	external: ExternalSchema,
 	/** The keys of the external directories the config doesn't clear, which its features read as an earlier run left them. */
 	inputs: z.array(z.string()),
@@ -201,10 +178,8 @@ export async function verificationOf(c: TActualityConditions, hashed = rootHashe
 	const cleared = (c.specl.clears === undefined ? [] : c.specl.clears).map((at) => path.resolve(c.cwd, at));
 	const inputs = directories.filter(({ directory }) => !cleared.includes(directory)).map(({ key }) => key);
 	const external = externalState(directories);
-	// The paths the config states it writes and clears are from its own directory; the entry states them from the repository's top.
-	const writes = [...new Set([...(c.specl.writes ?? []), ...(c.specl.clears ?? [])].map((at) => fromTop(path.resolve(configDir, at))))];
 	const [file, machine, filter, bases] = [path.join(configDir, ACTUALITIES_FILE), machineKey(), c.filter.join(","), c.bases.map(fromTop).join(", ")];
-	return { file, machine, conditions, filter, digest, bases, sources: sources.digests, writes, external, inputs, store: path.join(top, RECORDS_STORE_FILE) };
+	return { file, machine, conditions, filter, digest, bases, sources: sources.digests, external, inputs, store: path.join(top, RECORDS_STORE_FILE) };
 }
 
 /** Returns the file of the store of records of the repository that holds `dir`, by its absolute path, or undefined where no git checkout
@@ -303,13 +278,10 @@ function levelLine(record: Record<string, unknown>, obscure: (text: string) => s
 	return { ...line, ...(error === undefined ? {} : { error }), tookMs: Math.round(tookMs / 100) * 100, digest: DigestTextSchema.optional().parse(record[SEQ_PATH_FIELD.digest]) };
 }
 
-/** Why each feature a run collected ran or didn't, by its path. */
-type TCauses = Readonly<Record<string, TCause>>;
-
-/** Returns an actuality's entry: the lines of its own record and of each feature's record by its path, with the feature's
- *  step count from its result, and the paths its config writes and clears as the verification read them. Its own line states its
- *  bases relative to the repository's top in place of the bases its caller named. */
-function entryOf(v: TVerification, result: TExecutorResult, levels: TLevelRecords, causes: TCauses, obscure: (text: string) => string): TActualityEntry {
+/** Returns an actuality's entry: the lines of its own record and of each feature's record by its path, with the feature's step count from
+ *  its result and its own file's digest. Its own line states its bases relative to the repository's top in place of the bases its caller
+ *  named. */
+function entryOf(v: TVerification, result: TExecutorResult, levels: TLevelRecords, obscure: (text: string) => string): TActualityEntry {
 	const records = [...levels.values()];
 	const [own, ...others] = records.filter((record) => record[SEQ_PATH_FIELD.actualityLevel] === "actuality");
 	if (own === undefined || others.length > 0)
@@ -321,41 +293,18 @@ function entryOf(v: TVerification, result: TExecutorResult, levels: TLevelRecord
 			throw new Error(
 				`the feature record ${String(record[SEQ_PATH_FIELD.id])} is for the path ${String(record[SEQ_PATH_FIELD.path])}, and the results have no feature with that path`,
 			);
-		if (ran.trace === undefined) throw new Error(`the feature ${ran.path} ran without a digest of its dependencies, so the actuality can't record what the feature depended on`);
-		const cause = causes[ran.path];
-		if (cause === undefined) throw new Error(`the feature ${ran.path} ran without a recorded reason for running. Plan each collected feature before it runs.`);
 		const line = levelLine(record, obscure);
 		const source = v.sources[ran.path];
-		return [
-			[
-				ran.path,
-				{
-					...line,
-					digest: source === undefined ? line.digest : { ...line.digest, [FEATURE_SOURCE]: source },
-					steps: ran.steps.count,
-					cause,
-					...ran.trace,
-					...(ran.untested === undefined ? {} : { untested: ran.untested }),
-				},
-			],
-		];
+		return [[ran.path, { ...line, digest: source === undefined ? line.digest : { ...line.digest, [FEATURE_SOURCE]: source }, steps: ran.steps.count }]];
 	});
-	return { filter: v.filter, writes: v.writes, external: v.external, actuality: { ...levelLine(own, obscure), text: v.bases }, features: Object.fromEntries(features) };
+	return { actuality: { ...levelLine(own, obscure), text: v.bases }, features: Object.fromEntries(features) };
 }
 
-/** Writes an actuality under its conditions on this machine, in place of the entry it held. Each feature ran for the cause in `causes`,
- *  and each feature in `left`, which its plan left unrun, keeps the line its last actuality wrote, in the order that entry held.
- *  `obscure` scrubs error text before writing. */
-export function recordActuality(
-	v: TVerification,
-	result: TExecutorResult,
-	levels: TLevelRecords,
-	left: readonly string[],
-	causes: TCauses,
-	obscure: (text: string) => string,
-): void {
+/** Writes an actuality under its conditions on this machine, in place of the entry it held. Each feature in `left`, which its plan left
+ *  unrun, keeps the line its last actuality wrote, in the order that entry held. `obscure` scrubs error text before writing. */
+export function recordActuality(v: TVerification, result: TExecutorResult, levels: TLevelRecords, left: readonly string[], obscure: (text: string) => string): void {
 	const actualities = readActualities(v.file);
-	const entry = entryOf(v, result, levels, causes, obscure);
+	const entry = entryOf(v, result, levels, obscure);
 	const last = actualities[v.machine]?.[v.conditions]?.features;
 	const features = last === undefined ? entry.features : withLeft(last, entry.features, left);
 	writeActualities(
@@ -375,7 +324,7 @@ function withLeft(last: TActualityEntry["features"], ran: TActualityEntry["featu
 /** Returns the three-way merge of an actualities file, entry by entry under each machine and conditions. An entry that one branch
  *  changed from the base takes that branch's line, and an entry that both branches changed alike takes that line. Where both
  *  branches changed an entry differently, the merge takes the current branch's line without its digests and keeps its durations.
- *  The merged dependencies differ from the state each branch read, so the next --once runs the group. */
+ *  The merged dependencies differ from the state each branch read, so the line states none. */
 export function mergeActualities(base: TActualityFile, current: TActualityFile, other: TActualityFile): TActualityFile {
 	const machines = [...new Set([...Object.keys(current), ...Object.keys(other)])];
 	return Object.fromEntries(

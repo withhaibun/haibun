@@ -156,7 +156,7 @@ export type TWatchedStatement = z.infer<typeof WatchedStatementSchema>;
 const conformance = { tasks: z.array(TaskStatesSchema), conformedBy: z.record(z.string(), z.array(IndividualAddressSchema)) };
 
 /** Where a feature's status is read: its level in this actuality, once the level ends; the trace the last recorded actuality states of
- *  it, which `actualities.json` holds; or neither, where the feature has no recorded verdict. */
+ *  it, which the repository's store of records holds; or neither, where the feature has no recorded verdict. */
 export const FEATURE_EVIDENCE = { actuality: "actuality", trace: "trace", none: "none" } as const;
 
 /** A feature of this actuality: its path and its name, its status and where the status is read, why it ran or didn't (null where the process

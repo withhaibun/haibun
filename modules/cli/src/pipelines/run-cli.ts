@@ -75,7 +75,7 @@ import {
 } from "./run-command.js";
 
 /** What a run states where a dependency changed while its features ran, so its outcome isn't evidence about them. */
-const DEPENDENCIES_CHANGED = "the group's dependencies changed while it ran, so its outcome wasn't recorded in actualities.json";
+const DEPENDENCIES_CHANGED = "the group's dependencies changed while it ran, so its outcome isn't evidence for a later --once run";
 /** The message for a run under Node's permission model that is started outside its own directory, where it must start. */
 export const startFromOwnDirRefusal = (runDir: string): string =>
 	`a run under Node's permission model must be started from its own directory, ${runDir}. Start it there, or run without --permission.`;
@@ -247,7 +247,7 @@ export async function runCli(args: string[], given: NodeJS.ProcessEnv, ports: TC
 		if (verification && result.featureResults.length > 0) {
 			// The launcher that handed the verification over reads the dependencies again once this process ends, and removes the record where one changed.
 			const redactions = [...new Set([...world.shared.secretTexts(), ...start.dotenvRedactions])];
-			ports.actualities.recordActuality(verification, result, world.runtime.levels, left, causes, (text) => obscuredText(text, redactions));
+			ports.actualities.recordActuality(verification, result, world.runtime.levels, left, (text) => obscuredText(text, redactions));
 		}
 
 		return await reported(result, world, protoOptions, ports, loop);

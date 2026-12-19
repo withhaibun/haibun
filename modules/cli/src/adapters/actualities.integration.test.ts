@@ -50,8 +50,6 @@ function aGroup(): { dir: string; config: string } {
 	nodeFS.writeFileSync(path.join(dir, "lib/a.ts"), "export {};\n");
 	return { dir, config: path.join(dir, "config.json") };
 }
-/** The trace of a feature that read no source, whose steppers don't each declare that their effects stay in the store. */
-const UNRECORDED = { sources: {}, used: {}, generated: [], recorded: false };
 const specl = { steppers: [] };
 /** A level's record as moveActuality writes it, begun at 0 and ended after `ms`. */
 const level = (actualityLevel: string, id: string, stepText: string, status: string, ms: number, stated: Record<string, unknown> = {}) => ({
@@ -65,17 +63,15 @@ const level = (actualityLevel: string, id: string, stepText: string, status: str
 	endedAtTime: new Date(ms).toISOString(),
 	...stated,
 });
-/** The cause of each feature of `paths` in a run that read no evidence. */
-const requestedFor = (paths: readonly string[]) => Object.fromEntries(paths.map((at) => [at, { kind: CAUSE.requested }]));
 /** Records an actuality of features in the actualities file, each by its path and how long it took and reading each source `v` read, whose
  *  own record states the digests `v` read. */
 function recordFeatures(v: TVerification, status: string, features: Record<string, number>, featureStatus = status, left: string[] = []) {
 	const levels = new Map<string, TStepRecord>([["actuality", level("actuality", "1-0", "tests", status, 9000, digestFields(v.digest))]]);
 	const featureResults = Object.entries(features).map(([featurePath, ms], at) => {
 		levels.set(`feat-${at + 1}`, level("feature", `1-${at + 1}.0.${at + 1}.0`, featurePath, featureStatus, ms, { path: featurePath }));
-		return { path: featurePath, ok: true, steps: { count: 2 }, stepResults: [], pending: [], trace: { ...UNRECORDED, sources: v.digest } };
+		return { path: featurePath, ok: true, steps: { count: 2 }, stepResults: [], pending: [] };
 	});
-	return recordActuality(v, { ok: status === RECORDED_STATUS.completed, featureResults } as never, levels, left, requestedFor(Object.keys(features)), (text) => text);
+	return recordActuality(v, { ok: status === RECORDED_STATUS.completed, featureResults } as never, levels, left, (text) => text);
 }
 /** Writes a run of `config` into the repository's store whose features each ran two steps for the time `features` states of its path, each
  *  ending as `featureStatus`, and whose actuality ended as `status`. */
@@ -135,8 +131,8 @@ describe("how a group last ran against its state", () => {
 			["actuality", level("actuality", "1-0", "tests", RECORDED_STATUS.failed, 9000, { ...digestFields(v.digest), error: `get ${url} failed with ${secret}` })],
 			["feat-1", level("feature", "1-1.0.1.0", "/features/a.feature", RECORDED_STATUS.failed, 1000, { path: "/features/a.feature", error: `post ${url} failed` })],
 		]);
-		const featureResults = [{ path: "/features/a.feature", ok: false, steps: { count: 1 }, stepResults: [], pending: [], trace: { ...UNRECORDED, sources: v.digest } }];
-		recordActuality(v, { ok: false, featureResults } as never, levels, [], requestedFor(["/features/a.feature"]), (text) => obscuredText(text, [url, secret]));
+		const featureResults = [{ path: "/features/a.feature", ok: false, steps: { count: 1 }, stepResults: [], pending: [] }];
+		recordActuality(v, { ok: false, featureResults } as never, levels, [], (text) => obscuredText(text, [url, secret]));
 		const written = JSON.stringify(actualitiesIn(dir));
 		expect(written).not.toContain(url);
 		expect(written).not.toContain(secret);
@@ -247,14 +243,11 @@ describe("how a group last ran against its state", () => {
 });
 
 describe("how long a group's features took", () => {
-	it("holds the lines of an actuality's own record with its digests and of its features with their steps and sources under this machine, each duration in tenths of a second", async () => {
+	it("holds the lines of an actuality's own record with its digests and of its features with their steps and own file's digest under this machine, each duration in tenths of a second", async () => {
 		const { dir, config } = aGroup();
 		const v = await verifiedIn(dir, config);
 		recordFeatures(v, RECORDED_STATUS.completed, { "/features/a.feature": 1234 });
 		expect(actualitiesIn(dir)[machineKey()][v.conditions]).toEqual({
-			filter: "",
-			writes: [],
-			external: {},
 			actuality: { text: ".", status: RECORDED_STATUS.completed, tookMs: 9000, digest: v.digest },
 			features: {
 				"/features/a.feature": {
@@ -262,26 +255,10 @@ describe("how long a group's features took", () => {
 					status: RECORDED_STATUS.completed,
 					tookMs: 1200,
 					steps: 2,
-					cause: { kind: CAUSE.requested },
 					digest: { [FEATURE_SOURCE]: v.sources["/features/a.feature"] },
-					...UNRECORDED,
-					sources: v.digest,
 				},
 			},
 		});
-	});
-
-	it("holds the paths its config's writes and clears state, by path from the repository's top, and refuses an entry that states none", async () => {
-		const { dir, config } = aGroup();
-		const v = await verifiedIn(dir, config, { specl: { steppers: [], writes: ["build/out"], clears: ["capture/profile"] } });
-		expect(v.writes, "the config's writes and clears, each by its path from the repository's top").toEqual(["build/out", "capture/profile"]);
-		recordFeatures(v, RECORDED_STATUS.completed, { "/features/a.feature": 1000 });
-		expect(actualitiesIn(dir)[machineKey()][v.conditions].writes).toEqual(["build/out", "capture/profile"]);
-		const withoutWrites = { ...actualitiesIn(dir)[machineKey()][v.conditions] } as Record<string, unknown>;
-		delete withoutWrites.writes;
-		const refused = ActualityFileWithSchema.safeParse({ [v.machine]: { [v.conditions]: withoutWrites } });
-		expect(refused.success, "an entry written before an actuality stated what its config writes isn't evidence").toBe(false);
-		expect(refused.success ? [] : refused.error.issues.map(({ path }) => path.join("."))).toContain(`${v.machine}.${v.conditions}.writes`);
 	});
 
 	it("is the same file for the same group checked out at another directory, its paths relative to the repository's top", async () => {
@@ -325,17 +302,15 @@ describe("how long a group's features took", () => {
 	});
 });
 
-describe("an entry written before its features stated their traces", () => {
+describe("an entry whose feature line doesn't state its steps", () => {
 	it("is refused with its remedy by the one schema that reads the file, where a looser reader dropped it with a warning", async () => {
 		const { dir, config } = aGroup();
 		const v = await verifiedIn(dir, config);
 		const file = path.join(dir, ACTUALITIES_FILE);
-		const feature = { text: "a", status: RECORDED_STATUS.completed, tookMs: 1, steps: 2 };
+		const feature = { text: "a", status: RECORDED_STATUS.completed, tookMs: 1 };
 		nodeFS.writeFileSync(
 			file,
-			JSON.stringify({
-				[v.machine]: { [v.conditions]: { filter: "", actuality: { text: "tests", status: RECORDED_STATUS.completed, tookMs: 1 }, features: { "/a.feature": feature } } },
-			}),
+			JSON.stringify({ [v.machine]: { [v.conditions]: { actuality: { text: "tests", status: RECORDED_STATUS.completed, tookMs: 1 }, features: { "/a.feature": feature } } } }),
 		);
 		const warned = vi.spyOn(console, "warn").mockImplementation(() => undefined);
 		expect(() => recordFeatures(v, RECORDED_STATUS.completed, { "/a.feature": 100 })).toThrow(
@@ -358,11 +333,8 @@ describe("how two branches' actualities files merge", () => {
 	/** An entry of a group under its conditions: a feature that took `ms`, and the digest of the state it read where it states one. */
 	type TFile = Parameters<typeof mergeActualities>[0];
 	const entry = (ms: number, digest?: string): TFile[string][string] => ({
-		filter: "",
-		writes: [],
-		external: {},
 		actuality: { text: "tests", status: RECORDED_STATUS.completed, tookMs: ms, ...(digest === undefined ? {} : { digest: { tests: digest } }) },
-		features: { "/a.feature": { text: "a", status: RECORDED_STATUS.completed, tookMs: ms, steps: 2, cause: { kind: CAUSE.requested }, ...UNRECORDED } },
+		features: { "/a.feature": { text: "a", status: RECORDED_STATUS.completed, tookMs: ms, steps: 2 } },
 	});
 	const file = (entries: TFile[string]): TFile => ({ m: entries });
 
@@ -373,7 +345,7 @@ describe("how two branches' actualities files merge", () => {
 		expect(mergeActualities(base, current, other)).toEqual(file({ a: entry(200, "a1"), b: entry(400, "b1"), c: entry(300, "c1"), d: entry(100, "d"), e: entry(100, "e") }));
 	});
 
-	it("keeps the current branch's durations without a digest where both branches changed an entry differently, so the merged state runs again", () => {
+	it("keeps the current branch's durations without a digest where both branches changed an entry differently, since the merged state is neither branch's", () => {
 		const merged = mergeActualities(file({ a: entry(100, "a0") }), file({ a: entry(200, "a1") }), file({ a: entry(300, "a2") }));
 		expect(merged).toEqual(file({ a: entry(200) }));
 	});
@@ -444,7 +416,6 @@ describe("a verification a launcher hands over", () => {
 			digest: { ".": "d" },
 			bases: ".",
 			sources: { "/features/a.feature": "s" },
-			writes: ["./build/out"],
 			external: { "capture/profile": "e" },
 			inputs: ["capture/profile"],
 			store: "/repo/capture/records.sqlite",
@@ -508,13 +479,6 @@ describe("the directories the steppers keep outside the repository", () => {
 		const now = await verifiedIn(dir, config, group);
 		expect(now.inputs).toEqual([]);
 		expect(planAgainst(now)).toEqual([]);
-		expect(externalLeftAgainst(now), "the entry holds the directory as its actuality started").not.toEqual(now.external);
-	});
-
-	it("records each feature's cause in its line", async () => {
-		const { dir, config } = aGroup();
-		recordFeatures(await verifiedIn(dir, config), RECORDED_STATUS.completed, { "/features/a.feature": 1000 });
-		const [entry] = Object.values(Object.values(actualitiesIn(dir))[0] as Record<string, { features: Record<string, { cause: unknown }> }>);
-		expect(entry?.features["/features/a.feature"]?.cause).toEqual({ kind: CAUSE.requested });
+		expect(externalLeftAgainst(now), "the store holds the directory as its actuality started").not.toEqual(now.external);
 	});
 });

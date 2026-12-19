@@ -46,7 +46,8 @@ runs one config the same way, and `haibun-cli modules/shu/tests a-` runs its fea
 ## Verifying a change
 
 `npm run build`, `npm run lint`, `npm test` and `npm run test:e2e` check a change, as CI runs them. `npm run test:e2e -- --once` skips
-a group whose last pass holds against its present dependencies.
+a group whose last pass holds against its present dependencies. The evidence it reads is the repository's store of records
+(`capture/records.sqlite`), which each run writes and git doesn't hold, so a clean checkout runs every feature.
 
 A suite runs its configs at once where the ports they open lie more than 20 apart, and a stepper option declares a port it opens
 (`port` in its declaration). It also counts the instances a config declares: its own, beside every instance config under its directory and
@@ -55,16 +56,16 @@ beside the ones it will start, two per instance, and the config that declares mo
 instances at once never shares the host with every other config's instances; a config gives its processors back when its last run ends.
 `HAIBUN_PORT_OFFSET` moves each of those ports by a number, so a second checkout runs the same configs on
 the same host, such as `HAIBUN_PORT_OFFSET=4000 npm run test:e2e -- --once`. A feature derives each port it opens from its config's,
-since an instance it launches opens the port its launcher states. The offset doesn't change a run's key in `actualities.json`, so a run
-with it and one without it share their records.
+since an instance it launches opens the port its launcher states. The offset doesn't change the key of a run's conditions, so a run
+with it and one without it share their evidence.
 
 `npm install` points git at the hooks of `@haibun/tooling` (`modules/tooling/hooks`), whose pre-commit hook lints the staged files and runs the unit tests they reach and whose `commit-msg` hook rejects attribution lines, so each commit passes them.
 
 Each group's `actualities.json` is committed with the code it measures, and each run of the group rewrites its entry for the machine
-and the conditions it ran under. `.gitattributes` names the merge driver `haibun-actualities` for the file, and `npm install` registers
+and the conditions it ran under: each level's line, its duration and its digests. `.gitattributes` names the merge driver `haibun-actualities` for the file, and `npm install` registers
 it as `haibun-merge-actualities`, so a merge or a rebase combines two branches' files entry by entry and doesn't conflict. An entry that
-both branches changed keeps the current branch's durations and leaves out its digests. The merged code differs from the state each
-branch read, so the next `--once` runs the group and records the merged state. A linked worktree holds its hooks and its driver in its
+both branches changed keeps the current branch's durations and leaves out its digests, since the merged code differs from the state
+each branch read. A linked worktree holds its hooks and its driver in its
 own configuration, so `npm install` in a worktree leaves the main checkout's settings as they are. Core's repository rules report each
 actualities file that `.gitattributes` doesn't merge through the driver.
 
