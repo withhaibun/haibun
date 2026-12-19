@@ -11,7 +11,7 @@ import { PassThrough } from "node:stream";
 import { pathToFileURL } from "node:url";
 import type { ChildProcess } from "node:child_process";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { CAUSE, READ_AS_STARTED, type TCause, type TEndedTrace } from "@haibun/core/lib/actuality/domains/feature-trace.js";
+import { CAUSE, READ_AS_STARTED, type TCause, type TEndedTrace, type TFeatureTrace } from "@haibun/core/lib/actuality/domains/feature-trace.js";
 import { SEQ_PATH_EDGE, SEQ_PATH_FIELD } from "@haibun/core/lib/actuality/domains/seq-path.js";
 import { SOURCE_VERSION_LABEL, STORE_READ_LABEL } from "@haibun/core/lib/domains/record-labels.js";
 import { sourceVersionId } from "@haibun/core/lib/actuality/derivations/trace-records.js";
@@ -47,6 +47,10 @@ import { writeAll } from "@haibun/core/lib/records/pipelines/write-many.js";
 import { referencedIds, referenceTo, WRITE_VERB, type TUnitWrite } from "@haibun/core/lib/records/domains/unit.js";
 import { EARL_ASSERTION_EDGE, EARL_MODE } from "@haibun/core/lib/domains/earl.js";
 import InstanceStepper from "../instance-stepper.js";
+import { evidenceAgainst, evidenceFrom, lastResultsAgainst, selectedOf, type TVerification } from "../adapters/actualities.js";
+import { recordedEvidence } from "@haibun/core/lib/actuality/pipelines/recorded-evidence.js";
+import { itemAt } from "@haibun/core/lib/domains/item-at.js";
+import { planOf } from "./plan-features.js";
 import { cliPorts, supervisorPorts } from "../root.js";
 import { runCli } from "./run-cli.js";
 
@@ -233,17 +237,29 @@ describe("a direct run's records", () => {
 		nodeFS.mkdirSync(path.join(dir, "node_modules"), { recursive: true });
 		nodeFS.symlinkSync(path.join(import.meta.dirname, "..", "..", "..", "..", "node_modules", "@haibun"), path.join(dir, "node_modules", "@haibun"));
 		const config = path.join(dir, "config.json");
+		// The repository's store is outside the sources a run reads, as a checkout's ignore file states it.
+		nodeFS.writeFileSync(path.join(dir, ".gitignore"), `${path.dirname(RECORDS_STORE_FILE)}/\n`);
 		nodeFS.writeFileSync(config, JSON.stringify({ steppers: ["variables-stepper", "@haibun/logic/logic-stepper"], bases: ["."] }));
 		nodeFS.writeFileSync(path.join(dir, FEATURE.slice(1)), 'set runs to "1"\n');
 		return { config, store: path.join(dir, RECORDS_STORE_FILE) };
 	}
+	/** The verification each direct run's permitted process was handed, in order. */
+	const handed: TVerification[] = [];
 	/** Runs the config from its directory, where a direct run starts, and returns to the directory the test started in. */
 	const runDirect = async (config: string, options: readonly string[] = []) => {
 		const started = process.cwd();
 		process.chdir(path.dirname(config));
 		try {
 			// The launcher reads the dependencies and hands them to its permitted process, which runs in this process.
-			const permitted = { ...cliPorts(), permission: { ...cliPorts().permission, held: () => true } };
+			const actualities = {
+				...cliPorts().actualities,
+				handedOver: (file: string) => {
+					const v = cliPorts().actualities.handedOver(file);
+					handed.push(v);
+					return v;
+				},
+			};
+			const permitted = { ...cliPorts(), actualities, permission: { ...cliPorts().permission, held: () => true } };
 			const run = (args: readonly string[], _grants: unknown, _cwd: string, env: NodeJS.ProcessEnv) => runCli([...args], env, permitted);
 			return await runCli([config, ...options], {}, { ...cliPorts(), permission: { ...cliPorts().permission, held: () => false, run } });
 		} finally {
@@ -279,6 +295,52 @@ describe("a direct run's records", () => {
 		const own = records[SOURCE_VERSION_LABEL]?.find(({ source }) => source === feature?.path);
 		expect(own, "the feature's own file is a source version").toBeDefined();
 		expect(referencedIds(feature?.[SEQ_PATH_EDGE.used]), "the feature used its own file at its digest").toContain(own?.id);
+	});
+
+	it("state the evidence a plan reads: the plan read from the store equals the plan read from the actualities file's entry of one actuality", async () => {
+		const { config, store } = aConfig();
+		expect(await runDirect(config)).toBe(0);
+		const v = itemAt(handed, handed.length - 1);
+		const layer = new SqliteQuadLayer({ path: store, wal: false, readOnly: true, bound: RECORDS_STORE_BOUND });
+		const recorded = await recordedEvidence(new FeatureVariables(getDefaultWorld({}), layer).getStore(), v, selectedOf(v));
+		layer.close();
+		const fromFile = evidenceAgainst(v);
+		if (recorded === undefined || fromFile === undefined) throw new Error("the actuality recorded no evidence");
+		const fromStore = evidenceFrom(v, recorded);
+		expect(fromStore.traces, "each feature's trace").toEqual(fromFile.traces);
+		expect(fromStore.listed).toEqual(fromFile.listed);
+		expect({ outcome: fromStore.outcome, untested: fromStore.untested }).toEqual({ outcome: fromFile.outcome, untested: fromFile.untested });
+		expect(planOf(fromStore), "the plan").toEqual(planOf({ ...fromFile, age: fromStore.age }));
+		expect(
+			recorded.features.map(({ trace, status, steps }) => ({ path: trace.path, status, steps })),
+			"each feature's result",
+		).toEqual(lastResultsAgainst(v).map(({ path: at, status, steps }) => ({ path: at, status, steps })));
+	});
+
+	it("state the trace of a feature a --once run left from the actuality that last ran it, as the actualities file keeps its line", async () => {
+		const { config, store } = aConfig();
+		const other = path.join(path.dirname(config), "features", "b.feature");
+		nodeFS.writeFileSync(other, 'set others to "1"\n');
+		expect(await runDirect(config)).toBe(0);
+		nodeFS.writeFileSync(other, 'set others to "2"\n');
+		expect(await runDirect(config, ["--once"])).toBe(0);
+		const v = itemAt(handed, handed.length - 1);
+		const layer = new SqliteQuadLayer({ path: store, wal: false, readOnly: true, bound: RECORDS_STORE_BOUND });
+		const recorded = await recordedEvidence(new FeatureVariables(getDefaultWorld({}), layer).getStore(), v, selectedOf(v));
+		layer.close();
+		const fromFile = evidenceAgainst(v);
+		if (recorded === undefined || fromFile === undefined) throw new Error("the runs recorded no evidence");
+		const byPath = (traces: readonly TFeatureTrace[]) => [...traces].sort((a, b) => a.path.localeCompare(b.path));
+		expect(
+			recorded.features.map(({ trace }) => trace.path),
+			"the latest actuality's feature, then the one it left",
+		).toEqual(["/features/b.feature", FEATURE]);
+		const earl = new Set<string>(Object.values(EARL_LABEL));
+		const recorderKeys = recorded.features.flatMap(({ trace }) => [...trace.generated, ...Object.keys(trace.used)]).filter((key) => earl.has(key.split(":")[0] ?? key));
+		expect(recorderKeys, "no feature's trace holds the records the recorder wrote of an earlier feature").toEqual([]);
+		expect(byPath(evidenceFrom(v, recorded).traces)).toEqual(byPath(fromFile.traces));
+		const collected = [FEATURE, "/features/b.feature"];
+		expect(planOf(evidenceFrom(v, recorded), collected)).toEqual(planOf({ ...fromFile, age: recorded.age }, collected));
 	});
 
 	it("leaves no store where it rehearses, since a rehearsal writes nothing", async () => {

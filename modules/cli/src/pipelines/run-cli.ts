@@ -178,10 +178,15 @@ export async function runCli(args: string[], given: NodeJS.ProcessEnv, ports: TC
 		const handed = handoff === undefined ? undefined : ports.actualities.handedOver(handoff);
 		// A direct run records its actuality in its repository's store as a supervisor records its child's, from the events its actuality
 		// emits, beside the actuality's own store, so the graph's reader holds them without a supervisor and the actuality's own records
-		// don't outlive it. A supervised child, which writes its events as NDJSON for its supervisor, leaves its records to its supervisor.
+		// don't outlive it. Its features read the store by name, and the recorder writes through a store of its own, which no feature's
+		// trace observes, since no feature wrote what it records. A supervised child, which writes its events as NDJSON for its supervisor,
+		// leaves its records to its supervisor.
 		if (handed !== undefined && writesRecords(parsed, direct, protoOptions.options)) records = ports.recordsStore(handed.store, false);
 		world = getCliWorld(protoOptions, bases, ports, undefined);
-		if (records !== undefined && handed !== undefined) recording = directRecording(world, world.shared.openNamedStore(RECORDS_STORE, records), handed, configBases, ports);
+		if (records !== undefined && handed !== undefined) {
+			world.shared.openNamedStore(RECORDS_STORE, records);
+			recording = directRecording(world, world.shared.openRecordingStore(records), handed, configBases, ports);
+		}
 		pr.world = world;
 		// The hosts the config names are the network its features reach, so the one gate that holds every connection this process opens
 		// refuses every other host, which a Node that can't scope its flag would otherwise hold.
@@ -279,11 +284,13 @@ export async function runCli(args: string[], given: NodeJS.ProcessEnv, ports: TC
 }
 
 /** Records a direct run's actuality into its repository's store `store` from the events the actuality emits, as a supervisor records its
- *  child's: the actuality's record states the verification `v` it ran against, and its assertions name the config `configBases` reads. */
+ *  child's: the actuality's record states the verification `v` it ran against, and its assertions name the config `configBases` reads. The
+ *  records of its levels are named by the actuality's id, which names one actuality in every store, as a supervisor names each run it starts. */
 function directRecording(world: TWorld, store: IQuadStore, v: NonNullable<TVerified>, configBases: TBase, ports: TCliPorts): TRecording {
 	const file = path.resolve(configFileFrom(configBases, ports.fs));
 	const subject = runSubjectOf(file, ports.repositoryPath(file));
-	return recordEvents(world.eventLogger, store, recordingOf(world.tag, verifiedFields(v, subject), subject), () => recordTime(world));
+	const naming = { key: world.runtime.actualityId, hostId: world.tag.hostId };
+	return recordEvents(world.eventLogger, store, recordingOf(naming, verifiedFields(v, subject), subject), () => recordTime(world));
 }
 
 /** Returns the file of the store of records of the repository that holds the suite's file `file`. Throws where no git checkout holds it. */

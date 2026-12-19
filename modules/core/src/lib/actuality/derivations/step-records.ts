@@ -202,7 +202,9 @@ export function levelRecord(
 		const failed = status === RECORDED_STATUS.failed ? after : undefined;
 		const failure = move.type === EVENT_TYPE.actuality ? failed?.failures[0] : move.type === EVENT_TYPE.feature ? failed?.features.at(-1)?.firstFailure : undefined;
 		const ended = endRecord(started, { status, ...(failure === undefined ? {} : { error: failureText(failure) }) }, at);
-		return move.type === EVENT_TYPE.feature ? { ...ended, ...tracedFields(tracedFeatureOf(started).path, move.trace, move.untested) } : ended;
+		if (move.type !== EVENT_TYPE.feature) return ended;
+		const steps = itemAt(after.features, after.features.length - 1).steps;
+		return { ...ended, [SEQ_PATH_FIELD.steps]: steps, ...tracedFields(tracedFeatureOf(started).path, move.trace, move.untested) };
 	}
 	const { name, heading, source, partOf, precededBy } = levelAt(move, after, naming);
 	const level: TActualityLevel = move.type;

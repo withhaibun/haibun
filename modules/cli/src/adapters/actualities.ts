@@ -30,7 +30,8 @@ import type { TLevelRecords } from "@haibun/core/lib/actuality/pipelines/move-ac
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
 import { actualityDigest, DigestSchema, DigestTextSchema, FEATURE_SOURCE, sha256, type TDigest } from "@haibun/core/lib/domains/digest.js";
 import { CLI_SCHEMAS, SCHEMA_KEY, SCHEMA_PACKAGES, schemaHrefFor } from "@haibun/core/lib/adapters/schema-href.js";
-import { CauseSchema, UntestedSchema, type TCause, type TEvidence, type TExternal, type TFeatureTrace } from "@haibun/core/lib/actuality/domains/feature-trace.js";
+import { CauseSchema, UntestedSchema, type TCause, type TEvidence, type TExternal } from "@haibun/core/lib/actuality/domains/feature-trace.js";
+import type { TRecordedEvidence, TRecordedFeature } from "@haibun/core/lib/actuality/pipelines/recorded-evidence.js";
 import { shouldProcess } from "@haibun/core/lib/actuality/adapters/feature-files.js";
 import { externalState } from "./external-state.js";
 
@@ -155,7 +156,7 @@ const VerificationSchema = z.object({
 	/** The file of the store of records of the configuration's repository, by its absolute path. */
 	store: z.string(),
 });
-type TVerification = z.infer<typeof VerificationSchema>;
+export type TVerification = z.infer<typeof VerificationSchema>;
 
 /** The name of a run that `v` verifies, by the digest of its conditions, the state of its dependencies and its features' sources, which a
  *  launcher names the process grants of its features by, so a run whose inputs hold as they were reads the grants found then. */
@@ -251,19 +252,22 @@ function lastEntry(v: TVerification): (TActualityEntry & { read: TDigest }) | un
  *  file holds no such actuality. */
 export const externalLeftAgainst = (v: TVerification): TExternal | undefined => readActualities(v.file)[v.machine]?.[v.conditions]?.external;
 
-/** Each feature's trace in an actuality's entry: the sources it read, what it read of the store, what it wrote there, and whether those
- *  are whole. A trace that isn't whole may have read what each feature listed before it wrote. */
-const tracesOf = ({ features }: TActualityEntry): TFeatureTrace[] =>
-	Object.entries(features).map(([at, { status, digest, sources, used, generated, recorded, untested }]) => ({
-		path: at,
-		passed: status === RECORDED_STATUS.completed,
-		source: digest?.[FEATURE_SOURCE],
-		sources,
-		used,
-		generated,
-		recorded,
-		untested,
+/** Each feature of an actuality's entry as the actuality recorded it: its trace (the sources it read, what it read of the store, what it
+ *  wrote there, and whether those are whole), how it ended, its steps and its duration. A trace that isn't whole may have read what each
+ *  feature listed before it wrote. */
+const featuresOf = ({ features }: TActualityEntry): TRecordedFeature[] =>
+	Object.entries(features).map(([at, { status, digest, sources, used, generated, recorded, untested, steps, tookMs }]) => ({
+		trace: { path: at, passed: status === RECORDED_STATUS.completed, source: digest?.[FEATURE_SOURCE], sources, used, generated, recorded, untested },
+		status,
+		steps,
+		tookMs,
 	}));
+
+/** The features `v`'s filter selects of the feature files that hold now, by path. */
+export const selectedOf = (v: TVerification): string[] => {
+	const filter = v.filter === "" ? undefined : v.filter.split(",");
+	return Object.keys(v.sources).filter((at) => shouldProcess(at, EVENT_TYPE.feature, filter));
+};
 
 /** The entries of `record` under `keys`. */
 const pick = (record: Readonly<Record<string, string>>, keys: readonly string[]): Record<string, string> =>
@@ -276,19 +280,25 @@ const pick = (record: Readonly<Record<string, string>>, keys: readonly string[])
 export function evidenceAgainst(v: TVerification): TEvidence | undefined {
 	const last = lastEntry(v);
 	if (last === undefined) return undefined;
-	const ran = Object.keys(last.features);
-	const filter = v.filter === "" ? undefined : v.filter.split(",");
-	const listed = [...ran, ...Object.keys(v.sources).filter((at) => !ran.includes(at) && shouldProcess(at, EVENT_TYPE.feature, filter))];
-	const untested = Object.values(last.features).some(({ status }) => status === RECORDED_STATUS.untested);
+	// X-DECISION: the age of an actuality is the time its group's file was last written, which the group's own runs alone write.
+	const recorded = { features: featuresOf(last), outcome: last.actuality.status, age: nodeFS.statSync(v.file).mtimeMs, external: last.external };
+	return evidenceFrom(v, recorded);
+}
+
+/** Returns a config's evidence for a plan from what its actualities recorded under `v`'s conditions on this machine: the features they
+ *  ran, then each feature file it didn't that the filter selects; each feature's trace; what holds now, the store's contents unread; the
+ *  outcome the last actuality recorded; and whether a feature was left untested. A feature whose file is gone stays listed, its source
+ *  changed, so the features after it run again. */
+export function evidenceFrom(v: TVerification, recorded: Pick<TRecordedEvidence, "features" | "outcome" | "age" | "external">): TEvidence {
+	const ran = recorded.features.map(({ trace }) => trace.path);
 	return {
-		listed,
-		traces: tracesOf(last),
+		listed: [...ran, ...selectedOf(v).filter((at) => !ran.includes(at))],
+		traces: recorded.features.map(({ trace }) => trace),
 		present: { sources: v.sources, fingerprints: v.digest, held: new Set() },
-		outcome: last.actuality.status,
-		untested,
-		// X-DECISION: the age of an actuality is the time its group's file was last written, which the group's own runs alone write.
-		age: nodeFS.statSync(v.file).mtimeMs,
-		external: { recorded: pick(last.external, v.inputs), present: pick(v.external, v.inputs) },
+		outcome: recorded.outcome,
+		untested: recorded.features.some(({ status }) => status === RECORDED_STATUS.untested),
+		age: recorded.age,
+		external: { recorded: pick(recorded.external ?? {}, v.inputs), present: pick(v.external, v.inputs) },
 	};
 }
 

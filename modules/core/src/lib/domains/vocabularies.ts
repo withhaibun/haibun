@@ -394,6 +394,8 @@ export const TRACE_TERMS = {
 	untestedWhy: "hbn:untestedWhy",
 	machine: "hbn:machine",
 	conditions: "hbn:conditions",
+	stepCount: "hbn:stepCount",
+	external: "hbn:externalDigests",
 } as const;
 /** The terms of a standing query (reactive-proof-graph.md, the staleness engine): a read statement a subscriber registers, which a
  *  write of a record it read evaluates again within the subscriber's read level. Neither PROV nor EARL names a registered query, so

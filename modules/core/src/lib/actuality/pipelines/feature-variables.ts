@@ -170,10 +170,15 @@ export class FeatureVariables {
 		};
 	}
 
-	/** Creates a `QuadStore` scoped to actuality's domains, which records its reads and writes in the trace of the feature in flight,
-	 *  registers it under `name`, and returns it. */
-	openNamedStore(name: string, layer?: IQuadLayer): QuadStore {
-		const store = new QuadStore(
+	/** Creates a `QuadStore` over `layer` scoped to actuality's domains, which no feature's trace observes: the store actuality writes its own
+	 *  records of itself to, such as the records its recorder writes from the events of its levels, which no feature wrote. */
+	openRecordingStore(layer: IQuadLayer): QuadStore {
+		return this.storeOver(layer);
+	}
+
+	/** A `QuadStore` scoped to actuality's domains over `layer`, or over memory where `layer` is absent. */
+	private storeOver(layer: IQuadLayer | undefined): QuadStore {
+		return new QuadStore(
 			newStoreChain(),
 			this.storeLevels(),
 			() => readDeclarationsOf(this.world.domains, this.world.runtime.records),
@@ -184,6 +189,12 @@ export class FeatureVariables {
 			),
 			layer,
 		);
+	}
+
+	/** Creates a `QuadStore` scoped to actuality's domains, which records its reads and writes in the trace of the feature in flight,
+	 *  registers it under `name`, and returns it. */
+	openNamedStore(name: string, layer?: IQuadLayer): QuadStore {
+		const store = this.storeOver(layer);
 		const effects = this.world.runtime.featureEffects;
 		if (effects !== undefined) store.observeWith(effects);
 		this.registerNamedStore(name, store);

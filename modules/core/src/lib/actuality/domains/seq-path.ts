@@ -287,6 +287,11 @@ export const SEQ_PATH_FIELD = {
 	machine: "machine",
 	/** The digest of the conditions an actuality ran under, which keys the evidence its features' traces are. */
 	conditions: "conditions",
+	/** The number of steps that ended within a feature. */
+	steps: "steps",
+	/** The digest of each directory outside the repository that an actuality's steppers keep, as it left them, as JSON text, which its
+	 *  launcher states once its process ends. */
+	external: "external",
 } as const;
 
 /** The levels of a SeqPath record. A step's record is written at its caller's read ceiling, which can be any level, and actuality's
@@ -357,6 +362,8 @@ export const SeqPathSchema = PersistedVertexSchema.extend({
 	[SEQ_PATH_FIELD.untestedWhy]: OPTIONAL_TEXT,
 	[SEQ_PATH_FIELD.machine]: OPTIONAL_TEXT,
 	[SEQ_PATH_FIELD.conditions]: OPTIONAL_TEXT,
+	[SEQ_PATH_FIELD.steps]: z.number().int().optional(),
+	[SEQ_PATH_FIELD.external]: OPTIONAL_TEXT,
 	// The ask is an edge field, so every store writes it as an edge as well, and a read of the records that reply to an ask
 	// selects them.
 	[SEQ_PATH_EDGE.askedIn]: OPTIONAL_TEXT,
@@ -483,6 +490,8 @@ export const seqPathDomainDefinition: TDomainDefinition = declareDomain({
 			// Grouped-as, so the type offers the actualities of one machine's class and of one set of conditions as filters.
 			[SEQ_PATH_FIELD.machine]: { rel: LinkRelations.CONTEXT.rel, iri: TRACE_TERMS.machine },
 			[SEQ_PATH_FIELD.conditions]: { rel: LinkRelations.CONTEXT.rel, iri: TRACE_TERMS.conditions },
+			[SEQ_PATH_FIELD.steps]: { rel: LinkRelations.TAG.rel, iri: TRACE_TERMS.stepCount },
+			[SEQ_PATH_FIELD.external]: { rel: LinkRelations.CONTEXT.rel, iri: TRACE_TERMS.external },
 		},
 		edges: {
 			// A held edge to a record the store doesn't hold is kept as a reference: a public RPC step's record points to a private actuality,
