@@ -8,9 +8,6 @@ import { PROCESSORS_PER_INSTANCE } from "../domains/suite.js";
 import type { TSuite, TSuiteRun } from "../ports.js";
 import { runSuite, suiteConfigFiles, suiteOf } from "./suite.js";
 
-/** Where each suite of these tests states its records. */
-const RECORDS = { store: "capture/records.sqlite", quads: 1_000 };
-
 /** A directory that holds a suite of two configs, `tests` by its directory and `profile/config-reopened.json` by its file, and a config. */
 function aSuite(configs: unknown = ["tests", "profile/config-reopened.json"]): string {
 	const root = testTempDir("suite-");
@@ -18,7 +15,7 @@ function aSuite(configs: unknown = ["tests", "profile/config-reopened.json"]): s
 	mkdirSync(join(root, "profile"));
 	writeFileSync(join(root, "tests", "config.json"), JSON.stringify({ steppers: [] }));
 	writeFileSync(join(root, "profile", "config-reopened.json"), JSON.stringify({ steppers: [], filter: ["b-"] }));
-	writeFileSync(join(root, "e2e.json"), JSON.stringify({ records: RECORDS, configs }));
+	writeFileSync(join(root, "e2e.json"), JSON.stringify({ configs }));
 	return root;
 }
 
@@ -70,20 +67,17 @@ function configsWithPorts(ports: Record<string, number | undefined>): string {
 describe("a suite", () => {
 	it("is a JSON file that states configs, each by its path from the suite's directory, and any other file a command names first is a config", () => {
 		const root = aSuite();
-		expect(suiteOf(join(root, "e2e.json"), fileSystem)).toEqual({
-			configs: [join(root, "tests"), join(root, "profile/config-reopened.json")],
-			records: { store: join(root, RECORDS.store), quads: RECORDS.quads },
-		});
+		expect(suiteOf(join(root, "e2e.json"), fileSystem)).toEqual({ configs: [join(root, "tests"), join(root, "profile/config-reopened.json")] });
 		expect(suiteOf(join(root, "tests", "config.json"), fileSystem)).toBeUndefined();
 		expect(suiteOf(join(root, "tests"), fileSystem)).toBeUndefined();
 		expect(suiteConfigFiles(join(root, "e2e.json"), fileSystem)).toEqual([join(root, "tests/config.json"), join(root, "profile/config-reopened.json")]);
 		expect(() => suiteConfigFiles(join(root, "tests", "config.json"), fileSystem)).toThrow(/isn't a suite/);
 	});
 
-	it("refuses configs that aren't a list of paths, a suite that doesn't state its records' store and bound, and a path that doesn't name a config", () => {
-		const unrecorded = aSuite();
-		writeFileSync(join(unrecorded, "e2e.json"), JSON.stringify({ configs: ["tests"] }));
-		expect(() => suiteOf(join(unrecorded, "e2e.json"), fileSystem)).toThrow(/records/);
+	it("refuses configs that aren't a list of paths, a suite that states a key its schema doesn't, and a path that doesn't name a config", () => {
+		const recorded = aSuite();
+		writeFileSync(join(recorded, "e2e.json"), JSON.stringify({ records: { store: "capture/records.sqlite", quads: 1_000 }, configs: ["tests"] }));
+		expect(() => suiteOf(join(recorded, "e2e.json"), fileSystem), "a suite's store is its repository's, which the suite doesn't state").toThrow(/records/);
 		expect(() => suiteOf(join(aSuite("tests"), "e2e.json"), fileSystem)).toThrow(/states "configs", and doesn't state a suite as its schema does/);
 		expect(() => suiteOf(join(aSuite([]), "e2e.json"), fileSystem)).toThrow(/doesn't state a suite as its schema does/);
 		expect(() => suiteOf(join(aSuite(["tests", "absent"]), "e2e.json"), fileSystem)).toThrow(/lists .*absent, which doesn't name a config/);

@@ -26,6 +26,7 @@ import type { watchEventLoop } from "@haibun/core/lib/adapters/event-loop-watch.
 type TActualities = Pick<
 	typeof actualities,
 	| "verificationOf"
+	| "recordsStoreAt"
 	| "rootHashes"
 	| "handOver"
 	| "handedOver"
@@ -66,7 +67,7 @@ export type TCliPorts = {
 	prompter: IPrompter;
 	events: TEventSink;
 	suite: TSuite;
-	suiteRecords: TSuiteRecordsStore;
+	recordsStore: TRecordsStore;
 	eventLoop: typeof watchEventLoop;
 	permission: TPermission;
 };
@@ -101,8 +102,8 @@ export type TSuiteRun = (args: readonly string[], cwd: string, label: string) =>
  *  the port a stepper listens on where the option is unset. */
 export type TSuite = { concurrency: number; rehearsalConcurrency: number; instanceCapacity: number; portOptions(steppers: readonly TStepperEntry[]): Promise<TDeclaredPort[]> };
 
-/** Opens the store of a suite's records at the file `file`, which outlives the suite, holding at most `quads` quads. */
-export type TSuiteRecordsStore = (file: string, quads: number) => IQuadLayer;
+/** Opens a repository's store of records at the file `file`, which outlives each run, read-only where `readOnly` states it. */
+export type TRecordsStore = (file: string, readOnly: boolean) => IQuadLayer;
 
 /** The hosts a supervisor calls: one handshake attempt with an instance, and the steps of a host, each call signed through `sign`. */
 export type THosts = { begin(origin: string): Promise<THandshake>; steps(origin: string, sign: TRequestSigner): TRemoteSteps };

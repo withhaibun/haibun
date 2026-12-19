@@ -12,6 +12,7 @@
  * InstanceStepper's startRun refuses a run in both cases, because an agent's second run over unchanged features is a loop.
  * An actuality of statements or a rehearsal doesn't verify the group against a state, and doesn't read or write the file.
  */
+import { RECORDS_STORE_FILE } from "@haibun/core/lib/records/domains/suite.js";
 import nodeFS from "node:fs";
 import { randomUUID } from "node:crypto";
 import os from "node:os";
@@ -151,6 +152,8 @@ const VerificationSchema = z.object({
 	external: z.record(z.string(), z.string()),
 	/** The keys of the external directories the config doesn't clear, which its features read as an earlier run left them. */
 	inputs: z.array(z.string()),
+	/** The file of the store of records of the configuration's repository, by its absolute path. */
+	store: z.string(),
 });
 type TVerification = z.infer<typeof VerificationSchema>;
 
@@ -195,7 +198,14 @@ export async function verificationOf(c: TActualityConditions, hashed = rootHashe
 	// The paths the config states it writes and clears are from its own directory; the entry states them from the repository's top.
 	const writes = [...new Set([...(c.specl.writes ?? []), ...(c.specl.clears ?? [])].map((at) => fromTop(path.resolve(configDir, at))))];
 	const [file, machine, filter, bases] = [path.join(configDir, ACTUALITIES_FILE), machineKey(), c.filter.join(","), c.bases.map(fromTop).join(", ")];
-	return { file, machine, conditions, filter, digest, bases, sources: sources.digests, writes, external, inputs };
+	return { file, machine, conditions, filter, digest, bases, sources: sources.digests, writes, external, inputs, store: path.join(top, RECORDS_STORE_FILE) };
+}
+
+/** Returns the file of the store of records of the repository that holds `dir`, by its absolute path, or undefined where no git checkout
+ *  holds `dir`. */
+export async function recordsStoreAt(dir: string, hashed = rootHashes()): Promise<string | undefined> {
+	const top = await repositoryTop(dir, hashed);
+	return top === undefined ? undefined : path.join(top, RECORDS_STORE_FILE);
 }
 
 function readActualitiesRecord(file: string): { actualities: TActualityFile; schema?: string } {

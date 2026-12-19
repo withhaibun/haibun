@@ -18,7 +18,7 @@ import { repositoryPathOf } from "@haibun/core/lib/adapters/source-files.js";
 import * as actualities from "./adapters/actualities.js";
 import { fileSystem, processes } from "./adapters/processes.js";
 import { permission, suiteLanes } from "./adapters/suite.js";
-import { suiteRecordsStore } from "./adapters/suite-records.js";
+import { recordsStore } from "./adapters/records-store.js";
 import { dockerContainers, runFile } from "./adapters/docker-containers.js";
 import { spaceFiles, wakeListeners } from "./adapters/spaces.js";
 import type { TCliPorts, TContainerPorts, THosts, TSupervisorPorts } from "./ports.js";
@@ -44,7 +44,7 @@ export const cliPorts = (): TCliPorts => ({
 	prompter: consolePrompter(),
 	events: eventSink(),
 	suite: suiteLanes,
-	suiteRecords: suiteRecordsStore,
+	recordsStore,
 	eventLoop: watchEventLoop,
 	permission,
 });

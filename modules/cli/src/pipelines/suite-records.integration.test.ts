@@ -1,7 +1,7 @@
 /**
- * Tests that a suite's supervisor writes the records of each config's run into the store its suite states: the SeqPath records of the
- * run's levels, the config as the EARL test subject, and an EARL assertion of each feature and each waypoint the run reached. A later
- * suite opens the same file, so a reader of the file after the suites end reads the records of each.
+ * Tests that a suite's supervisor and a direct run write the records of each config's run into their repository's store: the SeqPath
+ * records of the run's levels, the config as the EARL test subject, and an EARL assertion of each feature and each waypoint the run
+ * reached. A later run opens the same file, so a reader of the file after the runs end reads the records of each.
  */
 import { execFileSync } from "node:child_process";
 import { EventEmitter } from "node:events";
@@ -25,16 +25,16 @@ import { READING } from "@haibun/core/lib/steps/domains/stepper.js";
 import { WAYFARE_STEPPER } from "@haibun/core/lib/steps/domains/waypoint-call.js";
 import { getDefaultWorld } from "@haibun/core/lib/test/lib.js";
 import { testTempDir } from "@haibun/core/lib/test/temp-dir.js";
-import { passWithDefaults, failWithDefaults, DEF_PROTO_OPTIONS } from "@haibun/core/lib/test/lib.js";
+import { passWithDefaults, testWithWorld } from "@haibun/core/lib/test/lib.js";
 import Haibun from "@haibun/core/steps/haibun-stepper.js";
 import VariablesStepper from "@haibun/core/steps/variables-stepper.js";
 import WayfareStepper from "@haibun/core/steps/wayfare-stepper.js";
 import LogicStepper from "@haibun/logic/logic-stepper.js";
 import type { TUnification } from "@haibun/core/lib/domains/goal-resolution.js";
-import { SUITE_STORE } from "@haibun/core/lib/records/domains/suite.js";
-import { openedSuiteStore } from "@haibun/core/lib/records/pipelines/suite-store.js";
+import type { TWorld } from "@haibun/core/lib/actuality/domains/world.js";
+import { RECORDS_STORE, RECORDS_STORE_BOUND, RECORDS_STORE_FILE } from "@haibun/core/lib/records/domains/suite.js";
 import { readSuiteRuns } from "@haibun/core/lib/records/pipelines/suite-runs.js";
-import { staleRecordsPorts, suiteFiles, suiteRunsPorts, taskStatesPorts } from "@haibun/core/lib/records/root.js";
+import { staleRecordsPorts, suiteRunsPorts, taskStatesPorts } from "@haibun/core/lib/records/root.js";
 import { featureTestId } from "@haibun/core/lib/records/derivations/suite-runs.js";
 import { EXCEEDED_BOUND, REFUSAL_CAUSE } from "@haibun/core/lib/domains/refusal.js";
 import { runAsInstance, runReadingAt } from "@haibun/core/lib/domains/capability-context.js";
@@ -47,8 +47,6 @@ import InstanceStepper from "../instance-stepper.js";
 import { cliPorts, supervisorPorts } from "../root.js";
 import { runCli } from "./run-cli.js";
 
-/** Where the suite of these tests states its records, by the path from its directory, and the most quads the store holds. */
-const RECORDS = { store: "capture/suite-records.sqlite", quads: 10_000 };
 const FEATURE = "/features/a.feature";
 /** The feature's file by its path from the top of the suite's repository, as a run's feature event states it. */
 const FEATURE_SOURCE = "tests/features/a.feature";
@@ -83,7 +81,7 @@ const RUN_OF_A_WAYPOINT = [
 	event({ id: "actuality", type: "actuality", stage: "end", status: STATUS.completed }),
 ].join("");
 
-/** A directory under git that holds a config of one feature, and a suite of that config that states its records' store. */
+/** A directory under git that holds a config of one feature, a suite of that config, and the file of the repository's store of records. */
 function aSuite(): { suite: string; config: string; store: string } {
 	const dir = testTempDir("haibun-suite-records-");
 	execFileSync("git", ["init", "-q"], { cwd: dir, env: gitEnv() });
@@ -92,13 +90,13 @@ function aSuite(): { suite: string; config: string; store: string } {
 	nodeFS.writeFileSync(path.join(group, "config.json"), JSON.stringify({ steppers: [] }));
 	nodeFS.writeFileSync(path.join(group, `.${FEATURE}`), "Feature: a\n");
 	const suite = path.join(dir, "e2e.json");
-	nodeFS.writeFileSync(suite, JSON.stringify({ records: RECORDS, configs: ["tests"] }));
-	return { suite, config: path.join(group, "config.json"), store: path.join(dir, RECORDS.store) };
+	nodeFS.writeFileSync(suite, JSON.stringify({ configs: ["tests"] }));
+	return { suite, config: path.join(group, "config.json"), store: path.join(dir, RECORDS_STORE_FILE) };
 }
 
 /** Runs the suite `suite` through the cli, as `haibun-cli e2e.json` does, with a supervisor whose child of each config writes the events of
- *  RUN_OF_A_WAYPOINT and exits 0. */
-async function runTheSuite(suite: string): Promise<number> {
+ *  RUN_OF_A_WAYPOINT and exits 0, opening the repository's store through `recordsStore`. */
+async function runTheSuite(suite: string, recordsStore = cliPorts().recordsStore): Promise<number> {
 	vi.spyOn(supervisorPorts.processes, "forkCli").mockImplementation(() => {
 		const [stdout, stderr] = [new PassThrough(), new PassThrough()];
 		const child = Object.assign(new EventEmitter(), { stdout, stderr, exitCode: null, signalCode: null }) as unknown as ChildProcess;
@@ -113,7 +111,7 @@ async function runTheSuite(suite: string): Promise<number> {
 	vi.spyOn(supervisorPorts.processes, "print").mockImplementation(() => undefined);
 	const printed = vi.spyOn(console, "info").mockImplementation(() => undefined);
 	printed.mockClear();
-	const ports = { ...cliPorts(), steppers: () => Promise.resolve([InstanceStepper]) };
+	const ports = { ...cliPorts(), recordsStore, steppers: () => Promise.resolve([InstanceStepper]) };
 	const code = await runCli([suite], {}, ports);
 	// A supervised suite prints the suite and its config as a heading, and where it passes, the config's process line (the config in brackets, then how it ended) and the count of configs that passed.
 	const lines = printed.mock.calls
@@ -125,9 +123,20 @@ async function runTheSuite(suite: string): Promise<number> {
 	return code;
 }
 
+/** Opens the repository's store `store` read-only as the store of `world` that holds its runs, as a direct run opens it, and returns what
+ *  closes it. */
+function openedRecordsStore(world: TWorld, store: string): () => void {
+	const layer = new SqliteQuadLayer({ path: store, wal: false, readOnly: true, bound: RECORDS_STORE_BOUND });
+	world.shared.openNamedStore(RECORDS_STORE, layer);
+	return () => {
+		world.shared.unregisterNamedStore(RECORDS_STORE);
+		layer.close();
+	};
+}
+
 /** Reads the records of each type `labels` names from the store's file, opened read-only once the suites that wrote it ended. */
 async function recordsIn(store: string, labels: readonly string[]): Promise<Record<string, Record<string, unknown>[]>> {
-	const layer = new SqliteQuadLayer({ path: store, wal: false, readOnly: true, bound: RECORDS.quads });
+	const layer = new SqliteQuadLayer({ path: store, wal: false, readOnly: true, bound: RECORDS_STORE_BOUND });
 	const world = getDefaultWorld({});
 	registerDomains(world, [earlDomainDefinitions]);
 	const read = new FeatureVariables(world, layer).getStore();
@@ -141,7 +150,7 @@ async function recordsIn(store: string, labels: readonly string[]): Promise<Reco
 describe("a suite's records", () => {
 	afterEach(() => vi.restoreAllMocks());
 
-	it("are in the store its suite states once each suite ends: each run's levels, its config, and how each feature and waypoint it reached held", async () => {
+	it("are in the repository's store once each suite ends: each run's levels, its config, and how each feature and waypoint it reached held", async () => {
 		const { suite, config, store } = aSuite();
 		expect(await runTheSuite(suite)).toBe(0);
 		expect(await runTheSuite(suite), "a later suite opens the same store").toBe(0);
@@ -163,11 +172,14 @@ describe("a suite's records", () => {
 		expect(results?.filter(({ outcome }) => outcome === EARL_OUTCOME.passed)).toHaveLength(4);
 	});
 
-	it("refuse a write once the store holds its stated bound, and the suite fails, stating the store and its bound", async () => {
+	it("refuse a write once the store holds its bound, and the suite fails, stating the store and its bound", async () => {
 		const { suite } = aSuite();
-		nodeFS.writeFileSync(suite, JSON.stringify({ records: { ...RECORDS, quads: 10 }, configs: ["tests"] }));
 		const said = vi.spyOn(console, "error").mockImplementation(() => undefined);
-		expect(await runTheSuite(suite)).toBe(1);
+		const bounded = (file: string, readOnly: boolean) => {
+			nodeFS.mkdirSync(path.dirname(file), { recursive: true });
+			return new SqliteQuadLayer({ path: file, wal: true, readOnly, bound: 10 });
+		};
+		expect(await runTheSuite(suite, bounded)).toBe(1);
 		expect(said.mock.calls.flat().join("\n")).toMatch(/holds 10 quads, its stated bound/);
 	});
 });
@@ -175,34 +187,34 @@ describe("a suite's records", () => {
 describe("a direct run's records", () => {
 	afterEach(() => vi.restoreAllMocks());
 
-	/** A directory under git that holds a config of one feature that sets a variable, and the config's file, which states the store of its records. */
-	function aConfig(records: Record<string, unknown> | undefined): { config: string; store: string } {
+	/** A directory under git that holds a config of one feature that sets a variable, the config's file, and the repository's store. */
+	function aConfig(): { config: string; store: string } {
 		const dir = testTempDir("haibun-direct-records-");
 		execFileSync("git", ["init", "-q"], { cwd: dir, env: gitEnv() });
 		nodeFS.mkdirSync(path.join(dir, "features"), { recursive: true });
 		nodeFS.mkdirSync(path.join(dir, "node_modules"), { recursive: true });
 		nodeFS.symlinkSync(path.join(import.meta.dirname, "..", "..", "..", "..", "node_modules", "@haibun"), path.join(dir, "node_modules", "@haibun"));
 		const config = path.join(dir, "config.json");
-		nodeFS.writeFileSync(config, JSON.stringify({ steppers: ["variables-stepper", "@haibun/logic/logic-stepper"], bases: ["."], ...(records === undefined ? {} : { records }) }));
+		nodeFS.writeFileSync(config, JSON.stringify({ steppers: ["variables-stepper", "@haibun/logic/logic-stepper"], bases: ["."] }));
 		nodeFS.writeFileSync(path.join(dir, FEATURE.slice(1)), 'set runs to "1"\n');
-		return { config, store: path.join(dir, RECORDS.store) };
+		return { config, store: path.join(dir, RECORDS_STORE_FILE) };
 	}
 	/** Runs the config from its directory, where a direct run starts, and returns to the directory the test started in. */
-	const runDirect = async (config: string) => {
+	const runDirect = async (config: string, options: readonly string[] = []) => {
 		const started = process.cwd();
 		process.chdir(path.dirname(config));
 		try {
 			// The launcher reads the dependencies and hands them to its permitted process, which runs in this process.
 			const permitted = { ...cliPorts(), permission: { ...cliPorts().permission, held: () => true } };
 			const run = (args: readonly string[], _grants: unknown, _cwd: string, env: NodeJS.ProcessEnv) => runCli([...args], env, permitted);
-			return await runCli([config], {}, { ...cliPorts(), permission: { ...cliPorts().permission, held: () => false, run } });
+			return await runCli([config, ...options], {}, { ...cliPorts(), permission: { ...cliPorts().permission, held: () => false, run } });
 		} finally {
 			process.chdir(started);
 		}
 	};
 
-	it("are in the store its config states once the config ends, its actuality and its feature with the edge to the level that contains it and the digest of its dependencies", async () => {
-		const { config, store } = aConfig(RECORDS);
+	it("are in the repository's store once the config ends, its actuality and its feature with the edge to the level that contains it and the digest of its dependencies", async () => {
+		const { config, store } = aConfig();
 		expect(await runDirect(config)).toBe(0);
 		const records = (await recordsIn(store, [SEQ_PATH_LABEL]))[SEQ_PATH_LABEL] ?? [];
 		const [actuality, feature] = ["actuality", "feature"].map((level) => records.find(({ actualityLevel }) => actualityLevel === level));
@@ -211,9 +223,9 @@ describe("a direct run's records", () => {
 		expect(JSON.parse(String(actuality?.digest)), "the actuality states the digest of the sources its features could read").toHaveProperty("sources");
 	});
 
-	it("leaves no store where its config states none", async () => {
-		const { config, store } = aConfig(undefined);
-		expect(await runDirect(config)).toBe(0);
+	it("leaves no store where it rehearses, since a rehearsal writes nothing", async () => {
+		const { config, store } = aConfig();
+		expect(await runDirect(config, ["--dry-run"])).toBe(0);
 		expect(nodeFS.existsSync(store)).toBe(false);
 	});
 });
@@ -221,13 +233,14 @@ describe("a direct run's records", () => {
 describe("a suite's records read by the unification", () => {
 	afterEach(() => vi.restoreAllMocks());
 
-	it("state each config's features with their causes and its waypoints, read read-only from the store the suite names", async () => {
-		const { suite, config } = aSuite();
+	it("state each config's features with their causes and its waypoints, read from the repository's store the actuality opened", async () => {
+		const { suite, config, store } = aSuite();
 		expect(await runTheSuite(suite)).toBe(0);
-		const result = await passWithDefaults("set unification from show unification", [Haibun, VariablesStepper, WayfareStepper, LogicStepper], {
-			...DEF_PROTO_OPTIONS,
-			moduleOptions: { HAIBUN_O_LOGICSTEPPER_SUITE: suite },
-		});
+		const world = getDefaultWorld({});
+		const close = openedRecordsStore(world, store);
+		const result = await testWithWorld(world, "set unification from show unification", [Haibun, VariablesStepper, WayfareStepper, LogicStepper]);
+		close();
+		expect(result.ok).toBe(true);
 		const { suite: runs } = (await result.world.shared.get("unification")) as TUnification;
 		const configUrl = pathToFileURL(config).href;
 		expect(runs.configs).toEqual([configUrl]);
@@ -235,53 +248,36 @@ describe("a suite's records read by the unification", () => {
 		expect(runs.waypoints).toMatchObject([{ config: configUrl, waypoint: "Runs are counted", outcome: EARL_OUTCOME.passed }]);
 	});
 
-	it("state on a feature's test case the path of its file, and the read of task states reads the suite's store beside the actuality's own", async () => {
+	it("state on a feature's test case the path of its file, and the read of task states reads the repository's store beside the actuality's own", async () => {
 		const { suite, config, store } = aSuite();
 		expect(await runTheSuite(suite)).toBe(0);
 		const { [EARL_LABEL.testCase]: tests } = await recordsIn(store, [EARL_LABEL.testCase]);
 		expect(tests?.find(({ id }) => id === featureTestId(pathToFileURL(config).href, FEATURE))).toMatchObject({ name: "/features/a", sourcePath: FEATURE_SOURCE });
 		const world = getDefaultWorld({});
 		registerDomains(world, [earlDomainDefinitions]);
-		expect(taskStatesPorts(world).suite, "an actuality that opens no suite reads its own store alone").toBeUndefined();
-		const close = openedSuiteStore(world, suite, "SUITE", suiteFiles);
+		expect(taskStatesPorts(world).suite, "an actuality that opens no repository's store reads its own store alone").toBeUndefined();
+		const close = openedRecordsStore(world, store);
 		expect(taskStatesPorts(world).suite?.store).toBe(suiteRunsPorts(world).store);
 		close();
 	});
 
-	it("are empty for an actuality that opens no suite", async () => {
+	it("are empty for an actuality that opens no repository's store", async () => {
 		const result = await passWithDefaults("set unification from show unification", [Haibun, VariablesStepper, WayfareStepper, LogicStepper]);
 		expect(((await result.world.shared.get("unification")) as TUnification).suite).toEqual({ configs: [], features: [], waypoints: [] });
 	});
 
-	it("refuse a suite whose store the supervisor hasn't written, with a remedy that edits the option", async () => {
-		const { suite } = aSuite();
-		const result = await failWithDefaults("show unification", [Haibun, VariablesStepper, WayfareStepper, LogicStepper], {
-			...DEF_PROTO_OPTIONS,
-			moduleOptions: { HAIBUN_O_LOGICSTEPPER_SUITE: suite },
-		});
-		expect(result.failure?.error.message).toMatch(/isn't there/);
-	});
-
-	it("read a suite a config names by its package, as a config names its base", async () => {
-		const result = await failWithDefaults("show unification", [Haibun, VariablesStepper, WayfareStepper, LogicStepper], {
-			...DEF_PROTO_OPTIONS,
-			moduleOptions: { HAIBUN_O_LOGICSTEPPER_SUITE: "@haibun/cli/config.base.json" },
-		});
-		expect(result.failure?.error.message, "the package's file is read, and it states no suite").toMatch(/config\.base\.json isn't a suite/);
-	});
-
 	it("are read at the level the caller holds, and a write to the store is refused", async () => {
-		const { suite } = aSuite();
+		const { suite, store } = aSuite();
 		expect(await runTheSuite(suite)).toBe(0);
 		const world = getDefaultWorld({});
 		registerDomains(world, [earlDomainDefinitions]);
-		const close = openedSuiteStore(world, suite, "SUITE", suiteFiles);
+		const close = openedRecordsStore(world, store);
 		const ports = suiteRunsPorts(world);
 		const held = await readSuiteRuns(ports);
 		expect("refused" in held ? 0 : held.features.length).toBe(1);
 		const below = await runReadingAt(Access.public, () => readSuiteRuns(ports));
 		expect(below, "a caller below the records' level reads none of them").toEqual({ configs: [], features: [], waypoints: [] });
-		await expect(world.shared.getStore(SUITE_STORE).merge({ accessLevel: Access.private, "@type": EARL_LABEL.testSubject, id: "x", generatedAtTime: "t" })).rejects.toThrow(
+		await expect(world.shared.getStore(RECORDS_STORE).merge({ accessLevel: Access.private, "@type": EARL_LABEL.testSubject, id: "x", generatedAtTime: "t" })).rejects.toThrow(
 			/read-only/,
 		);
 		close();

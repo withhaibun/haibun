@@ -11,7 +11,7 @@ import * as z from "zod";
 import { namesPackage } from "@haibun/core/lib/actuality.js";
 import { errorDetail } from "@haibun/core/lib/domains/util.js";
 import { CLI } from "../domains/help.js";
-import { SUITE_KEY, SuiteSchema, type TSuiteRecords } from "@haibun/core/lib/records/domains/suite.js";
+import { SUITE_KEY, SuiteSchema } from "@haibun/core/lib/records/domains/suite.js";
 import { laneStartCost, lanesCollide, OPTION_LIST, rehearses, startOrder, type TLane } from "../domains/suite.js";
 import type { TCliPorts, TConfigFiles, TSuiteRun } from "../ports.js";
 import { configFileFrom, getConfigFromBase, locatedBases, namedConfig, statedSpecl } from "./specl.js";
@@ -21,12 +21,11 @@ import { getDefaultOptions } from "@haibun/core/lib/domains/util.js";
 import { processBaseEnvToOptionsAndErrors } from "../domains/base-options.js";
 import { offsetPorts } from "../domains/listening-ports.js";
 
-/** A suite as a run reads it: each config it lists and the file of its records' store, each by its path from the working directory, and the
- *  most quads that store holds. */
-export type TSuiteRead = { configs: string[]; records: TSuiteRecords };
+/** A suite as a run reads it: each config it lists, by its path from the working directory. */
+export type TSuiteRead = { configs: string[] };
 
 /** Returns the suite `file` states, or undefined where `file` is a config: a file that isn't JSON, or a JSON file without a `configs` key.
- *  Throws where the file doesn't parse, where it doesn't state its configs and records as SuiteSchema states, or where a listed path
+ *  Throws where the file doesn't parse, where it doesn't state its configs as SuiteSchema states, or where a listed path
  *  doesn't name a config. */
 export function suiteOf(file: string, fs: TConfigFiles): TSuiteRead | undefined {
 	if (!file.endsWith(".json")) return undefined;
@@ -42,8 +41,7 @@ export function suiteOf(file: string, fs: TConfigFiles): TSuiteRead | undefined 
 	const configs = parsed.data.configs.map((config) => path.join(path.dirname(file), config));
 	const unnamed = configs.filter((config) => namedConfig(config, fs) === undefined);
 	if (unnamed.length > 0) throw new Error(`the suite ${file} lists ${unnamed.join(", ")}, which doesn't name a config: name a directory with config.json, or a .json config.`);
-	const { store, quads } = parsed.data.records;
-	return { configs, records: { store: path.join(path.dirname(file), store), quads } };
+	return { configs };
 }
 
 /** Returns each config of a rehearsal as a lane of its own. A rehearsal opens no port, writes no file and starts no instance, so no config

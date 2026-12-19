@@ -5,12 +5,21 @@ import { PROCESS_GRANT } from "@haibun/core/lib/steps/domains/stepper.js";
 import { exitCaller, grantFlags, grantsOf, HOST_FACTS, NET_FLAG, NET_GRANT_NOTE, PERMISSION_FLAG } from "./permission.js";
 
 describe("the grants of a run", () => {
-	const sources = { configDir: "/repo/tests", clears: ["capture"], writes: ["../once"], hosts: ["nextcloud.example"], serves: false, codeRoots: ["/repo"], scratch: ["/tmp"] };
+	const sources = {
+		configDir: "/repo/tests",
+		clears: ["capture"],
+		writes: ["../once"],
+		hosts: ["nextcloud.example"],
+		serves: false,
+		codeRoots: ["/repo"],
+		scratch: ["/tmp"],
+		stores: ["/repo/capture"],
+	};
 	const grants = grantsOf({ ...sources, declared: [PROCESS_GRANT.childProcess, PROCESS_GRANT.addons, PROCESS_GRANT.worker] });
 
-	it("write the config's directory, the paths it clears and writes, and the scratch directories, and read those and the code", () => {
-		expect(grants.write).toEqual(["/repo/tests", "/repo/tests/capture", "/repo/once", "/tmp"]);
-		expect(grants.read).toEqual(["/repo", "/repo/tests", "/repo/tests/capture", "/repo/once", "/tmp", ...HOST_FACTS]);
+	it("write the config's directory, the paths it clears and writes, the scratch directories and the store's directory, and read those and the code", () => {
+		expect(grants.write).toEqual(["/repo/tests", "/repo/tests/capture", "/repo/once", "/tmp", "/repo/capture"]);
+		expect(grants.read).toEqual(["/repo", "/repo/tests", "/repo/tests/capture", "/repo/once", "/tmp", "/repo/capture", ...HOST_FACTS]);
 	});
 
 	it("are Node's flags of its permission model", () => {
@@ -21,11 +30,13 @@ describe("the grants of a run", () => {
 			"--allow-fs-read=/repo/tests/capture",
 			"--allow-fs-read=/repo/once",
 			"--allow-fs-read=/tmp",
+			"--allow-fs-read=/repo/capture",
 			...HOST_FACTS.map((at) => `--allow-fs-read=${at}`),
 			"--allow-fs-write=/repo/tests",
 			"--allow-fs-write=/repo/tests/capture",
 			"--allow-fs-write=/repo/once",
 			"--allow-fs-write=/tmp",
+			"--allow-fs-write=/repo/capture",
 			// The network the hosts its config names, held as this Node reads its flag.
 			NET_NARROWS_BY_HOST ? `${NET_FLAG}=nextcloud.example,${LOOPBACK_HOSTS.join(",")}` : NET_FLAG,
 			"--allow-child-process",

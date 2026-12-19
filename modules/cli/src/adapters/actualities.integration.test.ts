@@ -439,6 +439,7 @@ describe("a verification a launcher hands over", () => {
 			writes: ["./build/out"],
 			external: { "capture/profile": "e" },
 			inputs: ["capture/profile"],
+			store: "/repo/capture/records.sqlite",
 		};
 		const file = handOver(v, dir);
 		expect(handedOver(file)).toEqual(v);

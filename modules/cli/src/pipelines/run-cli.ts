@@ -2,6 +2,7 @@
  * A run of the cli: it parses the command line and the environment, reads the configuration its bases name, and runs their
  * features or statements, each through the ports the program's entry point builds.
  */
+import { RECORDS_STORE } from "@haibun/core/lib/records/domains/suite.js";
 import { randomUUID } from "node:crypto";
 import { exitCaller, grantsOf, NET_GRANT_NOTE, PERMITTED_OUTPUT, type TGrantSources } from "../domains/permission.js";
 import type { TProcessGrant } from "@haibun/core/lib/steps/domains/stepper.js";
@@ -63,6 +64,7 @@ import {
 	type TLaunchShare,
 	VERIFICATION_HANDOFF,
 	GRANTS_REPORT,
+	writesRecords,
 	type TRunCommand,
 	type TRunStart,
 	type TVerificationInput,
@@ -89,7 +91,7 @@ export async function runCli(args: string[], given: NodeJS.ProcessEnv, ports: TC
 			console.error(`\n${CHECK_NO} ${errorDetail(e)}`);
 			return 1;
 		}
-		if (suite !== undefined) return await supervisedSuite(String(parsed.params[0]), suite, args, started, shell, ports);
+		if (suite !== undefined) return await supervisedSuite(String(parsed.params[0]), direct, suite, args, started, shell, ports);
 	}
 	const specl = await speclOf(configBases, ports);
 	if (typeof specl === "number") return specl;
@@ -114,6 +116,7 @@ export async function runCli(args: string[], given: NodeJS.ProcessEnv, ports: TC
 			serves,
 			codeRoots: ports.permission.codeRoots(shell),
 			scratch: ports.permission.scratch(shell),
+			stores: launch.verification !== undefined && writesRecords(parsed, direct, launch.verificationInput.options) ? [path.dirname(launch.verification.store)] : [],
 		};
 		const permitted = fromRunDir(args, parsed, direct, runDir);
 		const declared = await processGrantsOf(command, permitted, sources, launch, shell, ports);
@@ -154,12 +157,19 @@ export async function runCli(args: string[], given: NodeJS.ProcessEnv, ports: TC
 		const { bases, featureFilter, env, policyConfig } = start;
 		protoOptions = await heldOptions(command, start, ports);
 
-		// X-DECISION: a direct run keeps its level records, with the digest each states, in the store its config names, so the graph's reader holds them without a supervisor. A supervised child, which writes its events as NDJSON for its supervisor, leaves its records to its supervisor; a launcher hands every run a verification, so a handoff doesn't name a supervised child.
-		const { records: store } = specl;
-		if (store !== undefined && direct !== undefined && protoOptions.options[NDJSON] !== true && !parsed.dryRun)
-			records = ports.suiteRecords(path.resolve(runDir, store.store), store.quads);
-		world = getCliWorld(protoOptions, bases, ports, records);
-		if (records !== undefined) world.runtime.kept = world.shared.defaultStore();
+		// The record file, the conditions key and the present digest of each dependency of a run of features, which the actuality's record
+		// states: the launcher's where it handed them over, since reading them takes git. It is undefined for a run of statements, a
+		// rehearsal, which plans against what it reads or was handed and records nothing, or a run whose dependencies can't be read.
+		// X-DECISION: this process reads no dependency itself, since the read takes git and a worker, which it holds only where its features
+		// need them: its launcher hands over the verification it read, or the plan of a rehearsal, and reads the dependencies again once
+		// its features end.
+		const handed = handoff === undefined ? undefined : ports.actualities.handedOver(handoff);
+		// A direct run keeps its level records, with the digest each states, in its repository's store, beside the actuality's own store, so
+		// the graph's reader holds them without a supervisor and the actuality's own records don't outlive it. A supervised child, which
+		// writes its events as NDJSON for its supervisor, leaves its records to its supervisor.
+		if (handed !== undefined && writesRecords(parsed, direct, protoOptions.options)) records = ports.recordsStore(handed.store, false);
+		world = getCliWorld(protoOptions, bases, ports, undefined);
+		if (records !== undefined) world.runtime.kept = world.shared.openNamedStore(RECORDS_STORE, records);
 		pr.world = world;
 		// The hosts the config names are the network its features reach, so the one gate that holds every connection this process opens
 		// refuses every other host, which a Node that can't scope its flag would otherwise hold.
@@ -174,13 +184,6 @@ export async function runCli(args: string[], given: NodeJS.ProcessEnv, ports: TC
 				`the event loop was held for ${heldMs} ms, past ${LOOP_BLOCK_WARN_MS} ms, ${work.length === 0 ? "outside every phase, cycle, step and statement" : `while ${work.join("; ")} ran`}, so the process didn't respond meanwhile: a synchronous path ran on it`,
 			),
 		);
-		// The record file, the conditions key and the present digest of each dependency of a run of features, which the actuality's record
-		// states: the launcher's where it handed them over, since reading them takes git. It is undefined for a run of statements, a
-		// rehearsal, which plans against what it reads or was handed and records nothing, or a run whose dependencies can't be read.
-		// X-DECISION: this process reads no dependency itself, since the read takes git and a worker, which it holds only where its features
-		// need them: its launcher hands over the verification it read, or the plan of a rehearsal, and reads the dependencies again once
-		// its features end.
-		const handed = handoff === undefined ? undefined : ports.actualities.handedOver(handoff);
 		verification = parsed.dryRun ? undefined : handed;
 		if (verification) world.runtime.digest = verification.digest;
 		// The plan of a run given --once: each feature whose source and whose reads hold as they were runs again only where a feature that
@@ -253,17 +256,33 @@ export async function runCli(args: string[], given: NodeJS.ProcessEnv, ports: TC
 	}
 }
 
+/** Returns the file of the store of records of the repository that holds the suite's file `file`. Throws where no git checkout holds it. */
+async function suiteStoreOf(file: string, ports: TCliPorts): Promise<string> {
+	const store = await ports.actualities.recordsStoreAt(path.dirname(path.resolve(file)));
+	if (store === undefined) throw new Error(`no git checkout holds the suite ${file}, so it has no repository whose store of records it writes. Run it from a checkout.`);
+	return store;
+}
+
 /** Whether a stepper supervises the runs of a suite's configs. */
 const supervisesSuites = (stepper: AStepper | undefined): stepper is InstanceStepper => stepper !== undefined && "runToEnd" in stepper;
 
 /** Runs each config of the suite `suite` names as `runSuite` does, each a run that the supervisor stepper, loaded as a config loads a
- *  stepper, starts in this process with the shell's environment `shell`. The supervisor's world holds its records in the store the suite
- *  states, so the records of each config's run are in that file once the suite ends, and the file is closed. */
-async function supervisedSuite(named: string, suite: TSuiteRead, args: readonly string[], started: string, shell: NodeJS.ProcessEnv, ports: TCliPorts): Promise<number> {
+ *  stepper, starts in this process with the shell's environment `shell`. The supervisor's world holds its records in the store of the
+ *  repository that holds the suite's file `file`, so the records of each config's run are in that store once the suite ends, and the store is
+ *  closed. A rehearsal opens no store. */
+async function supervisedSuite(
+	named: string,
+	file: string,
+	suite: TSuiteRead,
+	args: readonly string[],
+	started: string,
+	shell: NodeJS.ProcessEnv,
+	ports: TCliPorts,
+): Promise<number> {
 	const [supervisor] = createSteppers(await ports.steppers([SUPERVISOR_STEPPER]));
 	if (!supervisesSuites(supervisor)) throw new Error(`${SUPERVISOR_STEPPER} doesn't supervise a suite's runs; restore its build`);
 	// X-DECISION: a rehearsal reads no record from the suite's store and writes none to it, so it holds records in memory and leaves the store closed.
-	const records = rehearses(args) ? undefined : ports.suiteRecords(suite.records.store, suite.records.quads);
+	const records = rehearses(args) ? undefined : ports.recordsStore(await suiteStoreOf(file, ports), false);
 	try {
 		// U-DECISION: the supervisor's world takes the default options, since the shell's options are the options of the runs it starts.
 		const world = getCliWorld(processBaseEnvToOptionsAndErrors({}, getDefaultOptions()), [], ports, records);

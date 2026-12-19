@@ -1,6 +1,7 @@
 /**
- * A suite's file and the records its supervisor writes: the file states the configs it runs and the store of their records, and the
- * records state, for each config, how each feature and waypoint of its runs ended and why each feature ran or was skipped.
+ * A suite's file, the store of a repository's records, and the records of a suite's runs: the file states the configs a suite runs; the
+ * store, one for each repository, holds what each run of the repository's configs wrote, whether a suite's supervisor or a direct run
+ * wrote it; and the records state, for each config, how each feature and waypoint of its runs ended and why each feature ran or was skipped.
  */
 import * as z from "zod";
 import { CauseSchema } from "../../actuality/domains/feature-trace.js";
@@ -11,30 +12,25 @@ import type { IQuadStore } from "../../steps/ports.js";
 /** The key whose presence makes a JSON file a suite. Any other JSON file a command line names first is a config. */
 export const SUITE_KEY = "configs";
 
-/** Where a suite's supervisor writes the records of each config's run: its store's file, by its path from the suite's directory, and the
- *  most quads the store holds, above which it refuses a write. A later suite opens the same file, so it holds what each earlier suite wrote. */
-export const SuiteRecordsSchema = z.object({
-	store: z.string().min(1).describe("The file of the store, by its path from the suite's directory"),
-	quads: z.number().int().positive().describe("The most quads the store holds; a write above it is refused"),
-});
-export type TSuiteRecords = z.infer<typeof SuiteRecordsSchema>;
+/** The file of a repository's store of records, by its path from the repository's top. `capture/` isn't committed, so a clean checkout
+ *  holds no store, and its first run of each config runs every feature. A suite's supervisor and a direct run read and write the one
+ *  file, so a pass that either records is the evidence of both. */
+export const RECORDS_STORE_FILE = "capture/records.sqlite";
 
-export const SuiteSchema = z.object({
-	$schema: z.string().optional(),
-	description: z.string().optional(),
-	[SUITE_KEY]: z.array(z.string()).min(1),
-	records: SuiteRecordsSchema.describe("Where the suite's supervisor writes the records of each config's run"),
-});
+/** The most quads a repository's store of records holds, above which it refuses a write. */
+export const RECORDS_STORE_BOUND = 5_000_000;
 
-/** The name the store of a suite's records is registered under in an actuality that reads it. */
-export const SUITE_STORE = "suite";
+export const SuiteSchema = z.object({ $schema: z.string().optional(), description: z.string().optional(), [SUITE_KEY]: z.array(z.string()).min(1) }).strict();
 
-/** Whether `world` opened the store of a suite's records beside its own. */
-export const holdsSuiteStore = (world: TWorld): boolean => world.shared.storeNames().includes(SUITE_STORE);
+/** The name a direct run registers its repository's store of records under, beside the actuality's own store. */
+export const RECORDS_STORE = "records";
 
-/** The store of `world` that holds the records of the suite whose runs it reads: the suite's store where `world` opened one, else the
- *  actuality's own. */
-export const suiteRunsStoreOf = (world: TWorld): IQuadStore => (holdsSuiteStore(world) ? world.shared.getStore(SUITE_STORE) : world.shared.getStore());
+/** Whether `world` opened its repository's store of records beside its own. */
+export const holdsRecordsStore = (world: TWorld): boolean => world.shared.storeNames().includes(RECORDS_STORE);
+
+/** The store of `world` that holds the records of the runs it reads: its repository's store where `world` opened it, else the actuality's
+ *  own, which a suite's supervisor opens on the repository's store. */
+export const suiteRunsStoreOf = (world: TWorld): IQuadStore => (holdsRecordsStore(world) ? world.shared.getStore(RECORDS_STORE) : world.shared.getStore());
 
 /** A feature of a config's run: the config by its file's URL, the feature's path and name, how it ended (`untested` where a run skipped it),
  *  when its assertion was recorded, and why it ran or was skipped, null where the config's run didn't plan it. */

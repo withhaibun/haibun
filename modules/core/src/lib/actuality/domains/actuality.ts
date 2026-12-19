@@ -3,7 +3,6 @@ import * as zr from "zod";
 
 import { MODULE_OPTION_PREFIX } from "../../domains/protocol.js";
 import { READ_HOST_ENTRY, READ_HOST_GRAMMAR } from "../../domains/read-hosts.js";
-import { SuiteRecordsSchema } from "../../records/domains/suite.js";
 
 // ============================================================================
 // Specl (runtime config file)
@@ -58,9 +57,6 @@ export const SpeclSchema = zr.looseObject({
 	/** The steppers' options a base states for every run of it, by the name the environment gives them. The environment
 	 *  states an option over what the config states, so a deployment's `.env` or a caller changes it without an edit. */
 	moduleOptions: zr.record(zr.string().startsWith(MODULE_OPTION_PREFIX, `a module option is named ${MODULE_OPTION_PREFIX}{STEPPER}_{OPTION}`), zr.string()).optional(),
-	/** The store a direct run writes the records of its levels to, so they outlive its process: its file by its path from the config's
-	 *  directory, and the most quads it holds. A run a supervisor starts doesn't open it, since the supervisor writes that run's records. */
-	records: SuiteRecordsSchema.optional(),
 	/** Paths, relative to this config or named by a package's export, whose content the features depend on beyond the modules
 	 *  their steppers name: an application's own sources, fixtures a feature reads. A pass is recorded against their content, so
 	 *  a change to any of them runs the features again and a change elsewhere does not. */

@@ -414,7 +414,19 @@ describe("a direct run of a config", () => {
 });
 
 describe("the dependencies a launcher reads for the process it starts", () => {
-	const VERIFIED = { file: "/actualities.json", machine: "m", conditions: "c", filter: "", digest: { ".": "d1" }, bases: ".", sources: {}, writes: [], external: {}, inputs: [] };
+	const VERIFIED = {
+		file: "/actualities.json",
+		machine: "m",
+		conditions: "c",
+		filter: "",
+		digest: { ".": "d1" },
+		bases: ".",
+		sources: {},
+		writes: [],
+		external: {},
+		inputs: [],
+		store: "/capture/records.sqlite",
+	};
 	const CURRENT: TEvidence = {
 		listed: [],
 		traces: [],
@@ -553,6 +565,7 @@ describe("a config informed by another, which leaves what it reads in a director
 		sources: {},
 		external: { [PROFILE]: read },
 		inputs: [PROFILE],
+		store: join(testTempDir("records-"), "capture", "records.sqlite"),
 	});
 	const STALE: TEvidence = {
 		listed: ["/features/a.feature"],

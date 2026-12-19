@@ -47,8 +47,8 @@ export const HOST_FACTS = [
 
 /** What a run's grants come from: its config's directory, the paths its config clears and writes outside that directory, by their
  *  paths from it, the hosts its features reach, whether its steppers state a server it opens a port for, the directories every run reads
- *  (the code it loads), the directories every run reads and writes (the temporary directory and the compile cache), and the process grants
- *  it needs. */
+ *  (the code it loads), the directories every run reads and writes (the temporary directory and the compile cache), the directory of the
+ *  store of records it writes, which holds the store's write-ahead log beside the store, and the process grants it needs. */
 export type TGrantSources = {
 	configDir: string;
 	clears: readonly string[];
@@ -57,6 +57,7 @@ export type TGrantSources = {
 	serves: boolean;
 	codeRoots: readonly string[];
 	scratch: readonly string[];
+	stores: readonly string[];
 	declared: readonly TProcessGrant[];
 };
 
@@ -65,8 +66,8 @@ export type TGrantSources = {
  *  open a port, since binding one is a call the model holds. It starts child processes and worker threads and loads native addons only
  *  where `declared` states the need: the grants of the steppers its config loads and of the steps its features reach, since a child
  *  process, a worker and an addon run outside the model. */
-export function grantsOf({ configDir, clears, writes, hosts, serves, codeRoots, scratch, declared }: TGrantSources): TGrants {
-	const written = [configDir, ...[...clears, ...writes].map((stated) => path.resolve(configDir, stated)), ...scratch];
+export function grantsOf({ configDir, clears, writes, hosts, serves, codeRoots, scratch, stores, declared }: TGrantSources): TGrants {
+	const written = [configDir, ...[...clears, ...writes].map((stated) => path.resolve(configDir, stated)), ...scratch, ...stores];
 	return {
 		read: unique([...codeRoots, ...written, ...HOST_FACTS]),
 		write: unique(written),
