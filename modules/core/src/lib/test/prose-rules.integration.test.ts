@@ -6,15 +6,21 @@ import { afterEach, describe, expect, it } from "vitest";
 import { gitEnv } from "../adapters/listed-files.js";
 import {
 	allowanceFrom,
+	entryRefusal,
 	NO_ALLOWANCE,
+	notAllowanceRefusal,
 	PROSE_RULE_IDS,
 	PROSE_RULES,
+	personsRefusal,
 	ProseAllowanceSchema,
 	proseOf,
 	proseViolations,
+	schemaPathRefusal,
+	staleEntriesRefusal,
 	type TAllowance,
 	type TProseRuleId,
 	type TProseViolation,
+	unknownAllowanceKeysRefusal,
 	violationsIn,
 } from "./prose-rules.js";
 import { FEATURE_HEADING } from "../domains/feature-headings.js";
@@ -28,8 +34,6 @@ const PLAIN_FEATURE = "walk.feature";
 const SHELL = "run.sh";
 const CONFIGURATION = "config.json";
 const ALLOWED_FILE = "docs/allowed.md";
-const ANTHROPOMORPHIC = "anthropomorphic";
-const RELATION_VERB = "relation-verb";
 const THE_RUN = "the-run";
 const BANNED_WORD = "banned-word";
 const FIRST_PERSON = "first-person";
@@ -49,36 +53,6 @@ describe("PROSE_RULES", () => {
 });
 
 describe("each rule", () => {
-	it("reports a verb of a person's act whose subject is code", () => {
-		expect(rulesOf(violationsIn(MARKDOWN, "The store knows the type."))).toEqual([ANTHROPOMORPHIC]);
-		expect(rulesOf(violationsIn(SOURCE, "// The function decides which column opens."))).toEqual([ANTHROPOMORPHIC]);
-		expect(rulesOf(violationsIn(MARKDOWN, "The model returns an answer."))).toEqual([ANTHROPOMORPHIC]);
-	});
-
-	it("reports a verb a prefix joins: `re-decide`, `half-answer`", () => {
-		expect(matchesOf(violationsIn(MARKDOWN, "The graph doesn't re-decide its framing. Two primitives each half-answer a question."))).toEqual([
-			[ANTHROPOMORPHIC, "re-decide"],
-			[ANTHROPOMORPHIC, "half-answer"],
-		]);
-	});
-
-	it("reports a relation stated as a place or a movement", () => {
-		const violations = violationsIn(
-			MARKDOWN,
-			"The record lives in the store.\n\nThe log sits in the cache.\n\nThe key belongs to the site.\n\nThe ray meets the plane.\n\nThe write goes into the store.",
-		);
-		expect(linesOf(violations)).toEqual([1, 3, 5, 7, 9].map((line) => [line, RELATION_VERB]));
-	});
-
-	it("reports `lives`, `sits` and `belongs` whatever follows them, and `go` before a place", () => {
-		const violations = violationsIn(MARKDOWN, "Where the record lives.\n\nWhere it sits.\n\nThe rules live only in core.\n\nMembers go under `items`.\n\nA value goes there.");
-		expect(linesOf(violations)).toEqual([1, 3, 5, 7, 9].map((line) => [line, RELATION_VERB]));
-	});
-
-	it("reports `met` and `meeting on`", () => {
-		expect(rulesOf(violationsIn(MARKDOWN, "A cycle ends at a record met again. Two runs start without meeting on a port."))).toEqual([RELATION_VERB, RELATION_VERB]);
-	});
-
 	it("reports a definite reference to a run, which names actuality", () => {
 		expect(rulesOf(violationsIn(MARKDOWN, "Restart the run and read its log."))).toEqual([THE_RUN]);
 		expect(matchesOf(violationsIn(MARKDOWN, "The steppers this run holds. The rail spans the whole run."))).toEqual([
@@ -115,154 +89,17 @@ describe("each rule", () => {
 	});
 
 	it("reports the line a violation starts on", () => {
-		expect(linesOf(violationsIn(MARKDOWN, "Intro.\n\nThe store\nknows it. Restart the\nrun now."))).toEqual([
-			[4, ANTHROPOMORPHIC],
+		expect(linesOf(violationsIn(MARKDOWN, "Intro.\n\nThe store\nis honest. Restart the\nrun now."))).toEqual([
+			[4, BANNED_WORD],
 			[4, THE_RUN],
 		]);
 	});
 });
 
 describe("allowed forms", () => {
-	it("allows a verb whose subject in its clause is a person", () => {
-		expect(violationsIn(MARKDOWN, "A person asks, answers and decides.")).toEqual([]);
-		expect(violationsIn(MARKDOWN, "The operator decides what the reader knows.")).toEqual([]);
-		expect(violationsIn(MARKDOWN, "The record is decided by the operator.")).toEqual([]);
-		expect(violationsIn(MARKDOWN, "A reviewer asks how it holds. A graph fits how a cook thinks.")).toEqual([]);
-		expect(rulesOf(violationsIn(MARKDOWN, "A person asks the model, and the model answers."))).toEqual([ANTHROPOMORPHIC]);
-	});
-
-	it("allows `who` as a person's subject, and `a reader who chose it` before its verb", () => {
-		expect(violationsIn(MARKDOWN, "A person who decides holds it. A reader who chose an actuality goes back to it. Someone who else lives there.")).toEqual([]);
-		expect(rulesOf(violationsIn(MARKDOWN, "A caller had to state who it was and could forget."))).toEqual([ANTHROPOMORPHIC]);
-	});
-
-	it("doesn't take a possessive, an object, a modifier or a reduced relative clause's pronoun for the subject", () => {
-		const violations = violationsIn(
-			MARKDOWN,
-			"The control the reader's address remembers.\n\nA root held by anyone else would decide it.\n\nA user selection lives in the root.\n\nEvery tool you are offered answers from it.\n\nIt is the reader's to decide.",
-		);
-		expect(linesOf(violations)).toEqual([
-			[1, ANTHROPOMORPHIC],
-			[3, ANTHROPOMORPHIC],
-			[5, RELATION_VERB],
-			[7, ANTHROPOMORPHIC],
-		]);
-	});
-
-	it("takes the subject of a verb `and` joins from the start of its clause", () => {
-		expect(rulesOf(violationsIn(MARKDOWN, "The model sees what the person is looking at and knows the rest."))).toEqual([ANTHROPOMORPHIC]);
-		expect(violationsIn(MARKDOWN, "A person reads the page and decides.")).toEqual([]);
-	});
-
-	it("opens a clause at `as` after a comma, and reads it as a preposition elsewhere", () => {
-		expect(rulesOf(violationsIn(MARKDOWN, "What the reader is on, as the machine decides it."))).toEqual([ANTHROPOMORPHIC]);
-		expect(violationsIn(MARKDOWN, "A reader following a field as a tag learns that.")).toEqual([]);
-	});
-
-	it("reads a subject clause that ends before the verb as the subject", () => {
-		expect(rulesOf(violationsIn(MARKDOWN, "The counts hold: where a reader is decides the scale."))).toEqual([ANTHROPOMORPHIC]);
-	});
-
-	it("reads `reader` as code after `of`, beside `writer` and before `that wants`", () => {
-		const violations = violationsIn(
-			MARKDOWN,
-			"Readers of a schema go through the walker.\n\nEvery writer and reader goes through one parse.\n\nEvery reader that wants the type walks it.",
-		);
-		expect(linesOf(violations)).toEqual([
-			[1, RELATION_VERB],
-			[3, RELATION_VERB],
-			[5, ANTHROPOMORPHIC],
-		]);
-	});
-
-	it("allows `they` after a person, a capability's holder and a named fixture person directly before the verb", () => {
-		expect(violationsIn(MARKDOWN, "A reader names a field. They may not know the rest.")).toEqual([]);
-		expect(rulesOf(violationsIn(MARKDOWN, "Records hold it. They answer the query."))).toEqual([ANTHROPOMORPHIC]);
-		expect(rulesOf(violationsIn(MARKDOWN, "Those answer a reader, and they don't answer another."))).toEqual([ANTHROPOMORPHIC, ANTHROPOMORPHIC]);
-		expect(violationsIn(MARKDOWN, "The verifier requests a proof, and the holder answers with a token.")).toEqual([]);
-		expect(matchesOf(violationsIn(MARKDOWN, "Asked whether the holder is over eighteen, the wallet answers yes."))).toEqual([
-			[ANTHROPOMORPHIC, "Asked"],
-			[ANTHROPOMORPHIC, "answers"],
-		]);
-		expect(violationsIn(MARKDOWN, "Wren answers the gate.", PERSONS)).toEqual([]);
-		expect(rulesOf(violationsIn(MARKDOWN, "Wren's wallet answers the gate.", PERSONS))).toEqual([ANTHROPOMORPHIC]);
-	});
-
 	it("allows the first person of a fixture person a block names as its speaker", () => {
 		expect(violationsIn(MARKDOWN, "Lawrence: I have known Bron since the reforms.", PERSONS)).toEqual([]);
 		expect(rulesOf(violationsIn(MARKDOWN, "Lawrence: I have known Bron since the reforms."))).toEqual([FIRST_PERSON]);
-	});
-
-	it("allows 'an ask', the noun for a question a person puts to a model", () => {
-		expect(violationsIn(MARKDOWN, "The page sends an ask to the model. The ask carries a question. A second ask follows it.")).toEqual([]);
-	});
-
-	it("reads a noun after a possessive and a modifier, or after a hyphenated modifier, where its phrase ends", () => {
-		expect(violationsIn(MARKDOWN, "It holds the event stream's sync notice, and a window-cut notice.")).toEqual([]);
-	});
-
-	it("reads the noun `answer` as a response unless a person's possessive comes before it", () => {
-		expect(rulesOf(violationsIn(MARKDOWN, "A reader weighing the answer reads it. It reads a streamed answer. It reads the zero-match answer."))).toEqual(
-			Array(3).fill(ANTHROPOMORPHIC),
-		);
-		expect(violationsIn(MARKDOWN, "The page shows the reader's answer and the operator's own answer.")).toEqual([]);
-	});
-
-	it("reads a base form as a verb after `these`, after a plural and `that`, after a number, after a coordinated subject and after a causative", () => {
-		const violations = violationsIn(
-			MARKDOWN,
-			"These ask the stepper.\n\nThe modules that decide hold it.\n\nThe two agree.\n\nThe app and the server agree.\n\nIt lets a view tell them apart.\n\nThe two ask for opposite framings.",
-		);
-		expect(linesOf(violations)).toEqual([1, 3, 5, 7, 9, 11].map((line) => [line, ANTHROPOMORPHIC]));
-	});
-
-	it("reads a participle between a quantifier and a noun as an adjective", () => {
-		expect(violationsIn(MARKDOWN, "It reads all known vertex labels.")).toEqual([]);
-	});
-
-	it("allows a capitalized name within a sentence, but not a word in capitals or a title-case heading", () => {
-		expect(violationsIn(MARKDOWN, "The page opens in the Ask mode. It is LAST KNOWN.")).toEqual([]);
-		expect(rulesOf(violationsIn(MARKDOWN, "The page reads the bodies that have been ASKED for, in order."))).toEqual([ANTHROPOMORPHIC]);
-		expect(rulesOf(violationsIn(MARKDOWN, "# Logic in Haibun: Claims, Rules, and Derived Answers"))).toEqual([ANTHROPOMORPHIC]);
-		expect(rulesOf(violationsIn(MARKDOWN, "- **NQ2.** Answered in stage 4."))).toEqual([ANTHROPOMORPHIC]);
-	});
-
-	it("reads a promise as a noun unless it takes an infinitive or an object, or closes a `what` clause", () => {
-		expect(violationsIn(SOURCE, "// Returns a promise that resolves.")).toEqual([]);
-		expect(rulesOf(violationsIn(SOURCE, "// The step promises to return."))).toEqual([ANTHROPOMORPHIC]);
-		expect(rulesOf(violationsIn(SOURCE, "// What a launcher promised its caller holds."))).toEqual([ANTHROPOMORPHIC]);
-		expect(rulesOf(violationsIn(SOURCE, "// It draws inside the view, which is what following promises."))).toEqual([ANTHROPOMORPHIC]);
-	});
-
-	it("allows `thinking` as the name of a model's reasoning mode", () => {
-		expect(violationsIn(MARKDOWN, "The call runs with thinking off. A profile turns thinking on. It sends a thinking level.")).toEqual([]);
-		expect(rulesOf(violationsIn(MARKDOWN, "A model left thinking spends its limit."))).toEqual([ANTHROPOMORPHIC]);
-	});
-
-	it("allows `asked` after a question's noun and before a model's clause, and not before an agent that is code", () => {
-		expect(violationsIn(MARKDOWN, "Asked to run the suite, the model calls the run tools. A question asked on the graph carries it.")).toEqual([]);
-		expect(rulesOf(violationsIn(MARKDOWN, "A turn asked by a key makes each call."))).toEqual([ANTHROPOMORPHIC]);
-	});
-
-	it("allows a past form that is a Markdown sentence on its own", () => {
-		expect(violationsIn(MARKDOWN, "Tier 3 is written in core. Decided.\n\n## Decided\n\nAnswered: the backoff is deleted.")).toEqual([]);
-		expect(rulesOf(violationsIn(SOURCE, "// Decided."))).toEqual([ANTHROPOMORPHIC]);
-	});
-
-	it("allows an instruction to the reader, but not in a comment, a test title or an assertion's message", () => {
-		expect(violationsIn(MARKDOWN, "Ask the operator first.\n\n- [x] Decide the stepper's name.")).toEqual([]);
-		expect(rulesOf(violationsIn(SOURCE, "// Ask the operator first."))).toEqual([ANTHROPOMORPHIC]);
-		expect(rulesOf(violationsIn(TEST_SOURCE, 'it("asking for less reads at less", () => {\n\texpect(1, "knowing the level holds").toBe(1);\n});'))).toEqual([
-			ANTHROPOMORPHIC,
-			ANTHROPOMORPHIC,
-		]);
-	});
-
-	it("doesn't open an instruction at a closing bracket, after code, or after a plural label", () => {
-		const violations = violationsIn(MARKDOWN, "Embeddings (768-dim) live in a table.\n\n1. **Events** (via `onEvent`) - to know when to show it.\n\n`Scenes` live in the view.");
-		expect(linesOf(violations)).toEqual([1, 3, 5].map((line) => [line, line === 3 ? ANTHROPOMORPHIC : RELATION_VERB]));
-		expect(rulesOf(violationsIn(SOURCE, 'const text = "Trust queries: answer a proof before a holder discloses.";'))).toEqual([ANTHROPOMORPHIC]);
-		expect(violationsIn(SOURCE, 'const text = "Fork: ask it again as a new branch.";')).toEqual([]);
 	});
 
 	it("allows a run counted among several, the run document, record or steps, and a run a block supervises", () => {
@@ -276,42 +113,37 @@ describe("allowed forms", () => {
 	});
 
 	it("doesn't read an identifier", () => {
-		expect(violationsIn(MARKDOWN, "Names: answeredFor, llm-answer, DOMAIN_LLM_ANSWER, the-run, src/ours.ts and $us.")).toEqual([]);
+		expect(violationsIn(MARKDOWN, "Names: honestFor, llm-honest, DOMAIN_HONEST, the-run, src/ours.ts and $us.")).toEqual([]);
 	});
 
 	it("doesn't read code in backticks, an address or an letter address", () => {
-		expect(violationsIn(MARKDOWN, "Run `the run knows` at https://example.com/ours or write to us@example.com.")).toEqual([]);
+		expect(violationsIn(MARKDOWN, "Run `the run is honest` at https://example.com/ours or write to us@example.com.")).toEqual([]);
 	});
 
 	it("doesn't read a CSS declaration or a quoted keyword, and reads a comment among the declarations", () => {
 		expect(violationsIn(SOURCE, "const style = `.panel { display: none; }`;\nconst policy = \"default-src 'none'\";")).toEqual([]);
-		expect(rulesOf(violationsIn(SOURCE, "const style = `.panel { /* The label sits at the bottom. */ display: none; }`;"))).toEqual([RELATION_VERB]);
+		expect(rulesOf(violationsIn(SOURCE, "const style = `.panel { /* Our label shows at the bottom. */ display: none; }`;"))).toEqual([FIRST_PERSON]);
 	});
 
 	it("reads a stylesheet only through its comments", () => {
-		const violations = violationsIn(SOURCE, "const styles = css`\n.none { flex: none; }\n.decide button { cursor: pointer; }\n/* The controls sit at the bottom. */\n`;");
-		expect(linesOf(violations)).toEqual([[4, RELATION_VERB]]);
+		const violations = violationsIn(SOURCE, "const styles = css`\n.none { flex: none; }\n.honest button { cursor: pointer; }\n/* Our controls show at the bottom. */\n`;");
+		expect(linesOf(violations)).toEqual([[4, FIRST_PERSON]]);
 	});
 
 	it("reads a readable attribute of markup as its own sentence", () => {
-		const violations = violationsIn(SOURCE, 'const tip = html`<input title="A round is one reply. A turn fails without answering." />`;');
-		expect(matchesOf(violations)).toEqual([[ANTHROPOMORPHIC, "answering"]]);
+		const violations = violationsIn(SOURCE, 'const tip = html`<input title="A round is one reply. Our turn fails." />`;');
+		expect(matchesOf(violations)).toEqual([[FIRST_PERSON, "Our"]]);
 	});
 
 	it("skips a mention: a quoted span of one sentence, a quoted token, a quoted label and a cited test title", () => {
 		expect(violationsIn(MARKDOWN, 'The rule names "the run", "honest" and "names our type". A panel reads "what I can do next".')).toEqual([]);
-		expect(violationsIn(MARKDOWN, 'It records "known" tabs. A card carries a "go to" control. `a.test.ts` "answers each caller" holds it.')).toEqual([]);
-		expect(rulesOf(violationsIn(MARKDOWN, "It says the run is done. It reports a run."))).toEqual([ANTHROPOMORPHIC, THE_RUN]);
+		expect(violationsIn(MARKDOWN, 'It records "honest" tabs. A card carries a "Let us" control. `a.test.ts` "reads our caller" holds it.')).toEqual([]);
+		expect(rulesOf(violationsIn(MARKDOWN, "The run is done. It is honest. It reports a run."))).toEqual([THE_RUN, BANNED_WORD]);
 	});
 
 	it("doesn't read a word an arrow joins", () => {
-		expect(violationsIn(MARKDOWN, "Grant → change request and say → ask were in place. Alice -> knows -> Bob.")).toEqual([]);
-		expect(rulesOf(violationsIn(MARKDOWN, "←/→ asks the column."))).toEqual([ANTHROPOMORPHIC]);
-	});
-
-	it("allows `meet` with a criterion, `met` where its clause names one, `live` as an adjective and `go to` an address", () => {
-		expect(violationsIn(MARKDOWN, "Every request meets a performance threshold. The condition is met. The stream is live on the page.")).toEqual([]);
-		expect(violationsIn(SOURCE, "const message = `Did not go to ${url}`;")).toEqual([]);
+		expect(violationsIn(MARKDOWN, "Grant → honest and fold → bake were in place. Alice -> mints -> Bob.")).toEqual([]);
+		expect(rulesOf(violationsIn(MARKDOWN, "←/→ folds the column."))).toEqual([BANNED_WORD]);
 	});
 
 	it("doesn't read a step pattern, a literal type, a property key, a module specifier, a selector or a query", () => {
@@ -323,14 +155,14 @@ describe("allowed forms", () => {
 	});
 
 	it("doesn't read a value a test asserts, and reads the message of the assertion", () => {
-		const violations = violationsIn(SOURCE, 'expect(read("the run knows")).toBe("ours");\nexpect(value, "The store knows it.").toEqual("the run");');
-		expect(linesOf(violations)).toEqual([[2, ANTHROPOMORPHIC]]);
+		const violations = violationsIn(SOURCE, 'expect(read("the run knows")).toBe("ours");\nexpect(value, "The store is honest.").toEqual("the run");');
+		expect(linesOf(violations)).toEqual([[2, BANNED_WORD]]);
 	});
 
 	it("doesn't read JSON, a record's content or a fixture person's question", () => {
 		const violations = violationsIn(
 			SOURCE,
-			'const line = \'{"in":"set answer to ready"}\';\nconst letter = { subject: "We meet", body: "I will be there." };\nconst send = (id: string, body: string) => id + body;\nsend("1", "Let us meet.");\naskExchange("What did it say?");',
+			'const line = \'{"in":"set our answer to ready"}\';\nconst letter = { subject: "We meet", body: "I will be there." };\nconst send = (id: string, body: string) => id + body;\nsend("1", "Let us meet.");\naskExchange("What did I say?");',
 		);
 		expect(violations).toEqual([]);
 	});
@@ -338,25 +170,25 @@ describe("allowed forms", () => {
 	it("reads a test title, an error message and a description as prose", () => {
 		const violations = violationsIn(
 			SOURCE,
-			'it("decides the order", () => {\n\tthrow new Error("The store knows it.");\n});\nconst step = { description: "The step remembers it." };\nclass Echo { description = "Steps that answer a ping."; }',
+			'it("folds the order", () => {\n\tthrow new Error("The store is honest.");\n});\nconst step = { description: "The step bakes it." };\nclass Echo { description = "Steps that mint a ping."; }',
 		);
 		expect(linesOf(violations)).toEqual([
-			[1, ANTHROPOMORPHIC],
-			[2, ANTHROPOMORPHIC],
-			[4, ANTHROPOMORPHIC],
-			[5, ANTHROPOMORPHIC],
+			[1, BANNED_WORD],
+			[2, BANNED_WORD],
+			[4, BANNED_WORD],
+			[5, BANNED_WORD],
 		]);
 	});
 
 	it("reads a test's strings as prose only where they are a title, a message, a description or feature text", () => {
 		const violations = violationsIn(
 			TEST_SOURCE,
-			'const reply = "I need to ask host 9.";\nfunction within(what: string) { throw new Error(`${what}: late`); }\nwithin("the store knows it");\nit.each([1])("answering %i reports it", () => {});\nconst named = { description: "Steps that answer a ping." };\nactionNotOK(`reads at ${level ?? "our ceiling"}`);',
+			'const reply = "I need to ask host 9.";\nfunction within(what: string) { throw new Error(`${what}: late`); }\nwithin("the store is honest");\nit.each([1])("folding %i reports it", () => {});\nconst named = { description: "Steps that mint a ping." };\nactionNotOK(`reads at ${level ?? "our ceiling"}`);',
 		);
 		expect(linesOf(violations)).toEqual([
-			[3, ANTHROPOMORPHIC],
-			[4, ANTHROPOMORPHIC],
-			[5, ANTHROPOMORPHIC],
+			[3, BANNED_WORD],
+			[4, BANNED_WORD],
+			[5, BANNED_WORD],
 			[6, FIRST_PERSON],
 		]);
 	});
@@ -366,14 +198,14 @@ describe("allowed forms", () => {
 	});
 
 	it("reads a template nested in a substitution as part of its sentence", () => {
-		const violations = violationsIn(SOURCE, 'const named = `step ${name}${passed ? ` answering as ${other}` : ""}`;');
-		expect(matchesOf(violations)).toEqual([[ANTHROPOMORPHIC, "answering"]]);
+		const violations = violationsIn(SOURCE, 'const named = `step ${name}${passed ? ` folding as ${other}` : ""}`;');
+		expect(matchesOf(violations)).toEqual([[BANNED_WORD, "folding"]]);
 	});
 
 	it("doesn't read a licence notice a derived file carries", () => {
 		const header =
-			"/**\n * Copyright (c) Microsoft Corporation.\n *\n * Unless required by applicable law or agreed to in writing, software\n *\n * Derived from upstream. Changed: it knows the tab.\n */";
-		expect(linesOf(violationsIn(SOURCE, header))).toEqual([[6, ANTHROPOMORPHIC]]);
+			"/**\n * Copyright (c) Microsoft Corporation.\n *\n * Unless required by applicable law or agreed to in writing, we distribute our software\n *\n * Derived from upstream. Changed: it folds the tab.\n */";
+		expect(linesOf(violationsIn(SOURCE, header))).toEqual([[6, BANNED_WORD]]);
 	});
 
 	it("doesn't read fenced code", () => {
@@ -406,7 +238,7 @@ describe("feature text", () => {
 	});
 
 	it("leaves a wayfare heading whose name a waypoint declares", () => {
-		const content = `${FEATURE_HEADING.wayfare}: Knows about data\\nwaypoint Knows about data with variable d exists\\nensure Knows about data`;
+		const content = `${FEATURE_HEADING.wayfare}: Our data\\nwaypoint Our data with variable d exists\\nensure Our data`;
 		expect(violationsIn(SOURCE, `const feature = { path: "/f.feature", content: "${content}" };`)).toEqual([]);
 	});
 
@@ -415,15 +247,15 @@ describe("feature text", () => {
 			FEATURE,
 			`export const features = {
 	Walk: [
-		"**The store** knows it",
-		'"Every address asks its visitors to sign in"',
+		"**The store** is honest",
+		'"Every address asks its visitors to sign in — once"',
 		'ask model "local" prompt "Say what the test run reported. Name our record."',
 	],
 };`,
 		);
 		expect(linesOf(violations)).toEqual([
-			[3, ANTHROPOMORPHIC],
-			[4, ANTHROPOMORPHIC],
+			[3, BANNED_WORD],
+			[4, EM_DASH],
 			[5, FIRST_PERSON],
 		]);
 	});
@@ -433,24 +265,24 @@ describe("feature text", () => {
 			FEATURE,
 			`export const features = {
 	Walk: [
-		scenario({ scenario: "The store knows it" }),
-		annotate({ role: "answers whether it holds", note: "It is our finding." }),
-		set({ what: "x", value: '"The store knows it"', confidence: "known since then" }),
+		scenario({ scenario: "The store is honest" }),
+		annotate({ role: "folds whether it holds", note: "It is our finding." }),
+		set({ what: "x", value: '"The store is honest"', confidence: "honest since then" }),
 		notThat({ statement: "set ours to 1" }),
 	],
 };
 const clauseSuffix = (clause: string) => { throw new Error(\`clause \${clause} lacks our opening\`); };`,
 		);
 		expect(linesOf(violations)).toEqual([
-			[3, ANTHROPOMORPHIC],
-			[4, ANTHROPOMORPHIC],
+			[3, BANNED_WORD],
+			[4, BANNED_WORD],
 			[4, FIRST_PERSON],
 			[9, FIRST_PERSON],
 		]);
 	});
 
 	it("reads every feature a conditional export holds", () => {
-		expect(linesOf(violationsIn(FEATURE, 'export const features = ready ? { Walk: ["The store knows it."] } : {};'))).toEqual([[1, ANTHROPOMORPHIC]]);
+		expect(linesOf(violationsIn(FEATURE, 'export const features = ready ? { Walk: ["The store is honest."] } : {};'))).toEqual([[1, BANNED_WORD]]);
 	});
 
 	it("reads a unit test's feature text a line at a time, through every declaration a runner names", () => {
@@ -526,24 +358,22 @@ describe("proseOf", () => {
 describe("allowance", () => {
 	it("removes the violation an entry names by file, rule and the text that contains it", () => {
 		const allow = (file: string, rule: TProseRuleId, text: string): TAllowance => ({ entries: [{ file, rule, text, reason: "The sample allows it." }], persons: [] });
-		expect(linesOf(violationsIn(ALLOWED_FILE, "The store knows it.\n\nThe page knows it.", allow(ALLOWED_FILE, ANTHROPOMORPHIC, "The store knows")))).toEqual([
-			[3, ANTHROPOMORPHIC],
-		]);
-		expect(violationsIn(ALLOWED_FILE, "The store knows it.", allow("docs/other.md", ANTHROPOMORPHIC, "The store knows"))).toHaveLength(1);
-		expect(violationsIn(ALLOWED_FILE, "The store knows it.", allow(ALLOWED_FILE, THE_RUN, "The store knows"))).toHaveLength(1);
-		expect(violationsIn(ALLOWED_FILE, "The store knows it.", allow(ALLOWED_FILE, ANTHROPOMORPHIC, "The store"))).toHaveLength(1);
+		expect(linesOf(violationsIn(ALLOWED_FILE, "The store is honest.\n\nThe page is honest.", allow(ALLOWED_FILE, BANNED_WORD, "The store is honest")))).toEqual([[3, BANNED_WORD]]);
+		expect(violationsIn(ALLOWED_FILE, "The store is honest.", allow("docs/other.md", BANNED_WORD, "The store is honest"))).toHaveLength(1);
+		expect(violationsIn(ALLOWED_FILE, "The store is honest.", allow(ALLOWED_FILE, THE_RUN, "The store is honest"))).toHaveLength(1);
+		expect(violationsIn(ALLOWED_FILE, "The store is honest.", allow(ALLOWED_FILE, BANNED_WORD, "The store"))).toHaveLength(1);
 	});
 
 	it("checks an allowance for entries, each with a file, a rule, the text and a reason, and for persons, each a name", () => {
 		const entry = { file: "a.md", rule: EM_DASH, text: "x", reason: "y" };
 		expect(allowanceFrom({ $schema: "./schema.json", entries: [entry], persons: ["Wren"] }, "allowed.json")).toEqual({ entries: [entry], persons: ["Wren"] });
-		expect(() => allowanceFrom({ $schema: 7, entries: [], persons: [] }, "allowed.json")).toThrow(/schema path/);
-		expect(() => allowanceFrom({ entries: [{ ...entry, rule: "other" }], persons: [] }, "allowed.json")).toThrow(/entry 0/);
-		expect(() => allowanceFrom({ entries: [{ ...entry, text: "" }], persons: [] }, "allowed.json")).toThrow(/entry 0/);
-		expect(() => allowanceFrom({ entries: [{ ...entry, extra: 1 }], persons: [] }, "allowed.json")).toThrow(/entry 0/);
-		expect(() => allowanceFrom({ entries: [], persons: [""] }, "allowed.json")).toThrow(/persons/);
-		expect(() => allowanceFrom({ entries: [], persons: [], extra: 1 }, "allowed.json")).toThrow(/extra/);
-		expect(() => allowanceFrom([], "allowed.json")).toThrow(/entries/);
+		expect(() => allowanceFrom({ $schema: 7, entries: [], persons: [] }, "allowed.json")).toThrow(schemaPathRefusal("allowed.json"));
+		expect(() => allowanceFrom({ entries: [{ ...entry, rule: "other" }], persons: [] }, "allowed.json")).toThrow(entryRefusal("allowed.json", 0));
+		expect(() => allowanceFrom({ entries: [{ ...entry, text: "" }], persons: [] }, "allowed.json")).toThrow(entryRefusal("allowed.json", 0));
+		expect(() => allowanceFrom({ entries: [{ ...entry, extra: 1 }], persons: [] }, "allowed.json")).toThrow(entryRefusal("allowed.json", 0));
+		expect(() => allowanceFrom({ entries: [], persons: [""] }, "allowed.json")).toThrow(personsRefusal("allowed.json"));
+		expect(() => allowanceFrom({ entries: [], persons: [], extra: 1 }, "allowed.json")).toThrow(unknownAllowanceKeysRefusal("allowed.json", ["extra"]));
+		expect(() => allowanceFrom([], "allowed.json")).toThrow(notAllowanceRefusal("allowed.json"));
 	});
 });
 
@@ -589,7 +419,7 @@ describe("proseViolations", () => {
 		const root = repository({ "docs/a.md": DASH_SAMPLE });
 		const allowance = (text: string): TAllowance => ({ ...NO_ALLOWANCE, entries: [{ file: "docs/a.md", rule: EM_DASH, text, reason: "The sample shows an allowed dash." }] });
 		expect(proseViolations([root], { allowance: allowance(DASH_SAMPLE) })).toEqual([]);
-		expect(() => proseViolations([root], { allowance: allowance("c—d") })).toThrow(/doesn't match a violation/);
+		expect(() => proseViolations([root], { allowance: allowance("c—d") })).toThrow(staleEntriesRefusal(allowance("c—d").entries));
 	});
 
 	it("matches haibun-core-prose-allowed.schema.json, so an editor checks a prose allowance file as allowanceFrom reads it", async () => {

@@ -13,11 +13,9 @@ import { PROSE_FEATURE_HEADING, WAYFARE_HEADING_LINE } from "../domains/feature-
 export type TProseKind = "comment" | "string" | "markdown";
 export type TLine = { line: number; text: string };
 /**
- * A paragraph, a comment or a string: a clause doesn't continue from one block into the next. `instructs` is false where
- * the block describes code, as a comment, a test's title and an assertion's message do, so a verb that opens a sentence of
- * the block isn't an instruction to the reader.
+ * A paragraph, a comment or a string: a clause doesn't continue from one block into the next.
  */
-export type TProseBlock = { kind: TProseKind; lines: TLine[]; instructs: boolean };
+export type TProseBlock = { kind: TProseKind; lines: TLine[] };
 
 const MARKDOWN_EXTENSION = ".md";
 const FEATURE_EXTENSION = ".feature";
@@ -203,7 +201,7 @@ function markdownBlocks(text: string): TProseBlock[] {
 		} else if (marker !== undefined) fence = marker;
 		else prose.push({ line: index + 1, text: line });
 	});
-	return paragraphs(prose, MARKDOWN_ITEM, MARKDOWN_SINGLE_LINE).map((lines) => ({ kind: "markdown", lines, instructs: true }));
+	return paragraphs(prose, MARKDOWN_ITEM, MARKDOWN_SINGLE_LINE).map((lines) => ({ kind: "markdown", lines }));
 }
 
 /** A shell script's comment lines as Markdown paragraphs, and the text each `echo` writes as a string. The first line's `#!` is code. */
@@ -214,11 +212,9 @@ function shellBlocks(text: string): TProseBlock[] {
 		return comment === undefined ? [] : [{ line: index + 1, text: comment }];
 	});
 	const echoes = lines.flatMap((line, index) =>
-		[...line.matchAll(SHELL_ECHO)].flatMap(([, echoed]): TProseBlock[] =>
-			echoed?.includes(" ") ? [{ kind: "string", lines: [{ line: index + 1, text: echoed }], instructs: true }] : [],
-		),
+		[...line.matchAll(SHELL_ECHO)].flatMap(([, echoed]): TProseBlock[] => (echoed?.includes(" ") ? [{ kind: "string", lines: [{ line: index + 1, text: echoed }] }] : [])),
 	);
-	return [...paragraphs(comments, MARKDOWN_ITEM).map((lines): TProseBlock => ({ kind: "markdown", lines, instructs: true })), ...echoes];
+	return [...paragraphs(comments, MARKDOWN_ITEM).map((lines): TProseBlock => ({ kind: "markdown", lines })), ...echoes];
 }
 
 /** The `description` strings of a test group's configuration. */
@@ -227,11 +223,7 @@ function configurationBlocks(path: string, text: string): TProseBlock[] {
 	const blocks: TProseBlock[] = [];
 	const visit = (node: ts.Node): void => {
 		if (ts.isPropertyAssignment(node) && propertyName(node.name) === DESCRIPTION_PROPERTY && ts.isStringLiteral(node.initializer)) {
-			blocks.push({
-				kind: "string",
-				lines: [{ line: source.getLineAndCharacterOfPosition(node.initializer.getStart(source)).line + 1, text: node.initializer.text }],
-				instructs: true,
-			});
+			blocks.push({ kind: "string", lines: [{ line: source.getLineAndCharacterOfPosition(node.initializer.getStart(source)).line + 1, text: node.initializer.text }] });
 		}
 		ts.forEachChild(node, visit);
 	};
@@ -336,7 +328,7 @@ function commentLines(source: ts.SourceFile, range: ts.CommentRange): TLine[] {
 function commentParagraphs(lines: readonly TLine[]): TProseBlock[] {
 	return paragraphs(lines, JSDOC_TAG)
 		.filter((paragraph) => !LICENCE_PARAGRAPH.test(paragraph[0]?.text ?? ""))
-		.map((lines) => ({ kind: "comment", lines, instructs: false }));
+		.map((lines) => ({ kind: "comment", lines }));
 }
 
 /** Comments as paragraphs: line comments on adjacent lines form one. */
@@ -734,9 +726,9 @@ function isFeatureProse(text: string): boolean {
 function featureBlocks(lines: readonly TLine[], invokes: (line: string) => boolean): TProseBlock[] {
 	return lines.flatMap(({ line, text }): TProseBlock[] => {
 		if (text === "" || invokes(text)) return [];
-		if (isFeatureProse(text)) return [{ kind: "string", lines: [{ line, text }], instructs: true }];
+		if (isFeatureProse(text)) return [{ kind: "string", lines: [{ line, text }] }];
 		return [...text.matchAll(QUOTED_ARGUMENT)].flatMap(([, argument]): TProseBlock[] =>
-			argument !== undefined && QUOTED_SENTENCE.test(argument) ? [{ kind: "string", lines: [{ line, text: argument }], instructs: true }] : [],
+			argument !== undefined && QUOTED_SENTENCE.test(argument) ? [{ kind: "string", lines: [{ line, text: argument }] }] : [],
 		);
 	});
 }
@@ -779,7 +771,7 @@ function stringBlocks(source: ts.SourceFile, { strings, facts }: TSourceRead): T
 		...css,
 		...literals.flatMap(({ lines, use }): TProseBlock[] => {
 			if (use === "feature") return featureBlocks(lines, invokes);
-			return lines.some(({ text }) => text.includes(" ")) ? [{ kind: "string", lines: unquoted(lines), instructs: use !== "describes" }] : [];
+			return lines.some(({ text }) => text.includes(" ")) ? [{ kind: "string", lines: unquoted(lines) }] : [];
 		}),
 	];
 }

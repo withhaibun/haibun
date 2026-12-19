@@ -24,8 +24,6 @@
           "rule": {
             "type": "string",
             "enum": [
-              "anthropomorphic",
-              "relation-verb",
               "the-run",
               "banned-word",
               "em-dash",

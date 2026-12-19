@@ -6,8 +6,8 @@ import { afterEach, describe, expect, it } from "vitest";
 import { gitEnv } from "../adapters/listed-files.js";
 import { proseFindings } from "./prose-baseline.js";
 
-const BREAKS = "The function knows the record.\n";
-const ALLOWED = "The rule names the verb it knows.";
+const BREAKS = "The function folds the record.\n";
+const ALLOWED = "The rule names the word it folds.";
 
 const made: string[] = [];
 afterEach(() => {
@@ -27,7 +27,7 @@ function aRepository(files: Record<string, string>): string {
 
 describe("a repository's prose findings", () => {
 	it("are each violation under the roots by file, rule and line, apart from what is allowed, excluded or ignored", () => {
-		const allowance = { persons: [], entries: [{ file: "docs/rules.md", rule: "anthropomorphic", text: ALLOWED, reason: "The rule names the verb it bans." }] };
+		const allowance = { persons: [], entries: [{ file: "docs/rules.md", rule: "banned-word", text: ALLOWED, reason: "The rule names the word it bans." }] };
 		const repository = aRepository({
 			".gitignore": "docs/proposed/\n",
 			"docs/a.md": `# Notes\n\n${BREAKS}`,
@@ -37,6 +37,6 @@ describe("a repository's prose findings", () => {
 			"prose.allowed.json": JSON.stringify(allowance),
 		});
 		const found = proseFindings(repository, { roots: ["docs"], exclude: [/^docs\/draft\.md$/], allowedFile: join(repository, "prose.allowed.json") });
-		expect(found).toEqual([{ file: "docs/a.md", finding: "anthropomorphic", line: 3 }]);
+		expect(found).toEqual([{ file: "docs/a.md", finding: "banned-word", line: 3 }]);
 	});
 });
