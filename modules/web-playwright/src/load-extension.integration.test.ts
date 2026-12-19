@@ -12,7 +12,9 @@ import LogicStepper from "@haibun/logic/logic-stepper.js";
 import { getStepperOptionName } from "@haibun/core/lib/domains/util.js";
 import VariablesStepper from "@haibun/core/steps/variables-stepper.js";
 import StorageMem from "@haibun/storage-mem/storage-mem-stepper.js";
-import WebPlaywright from "./web-playwright-stepper.js";
+import WebPlaywright, { extensionAfterPageRefusal } from "./web-playwright-stepper.js";
+import { manifestWithoutKeyRefusal } from "./pipelines/browser-options.js";
+import { NO_EXTENSION_LOADED } from "./pipelines/extension.js";
 import { BrowserFactory } from "./adapters/browser-factory.js";
 
 const EXTENSION = path.resolve(import.meta.dirname, "../test/browser-extension");
@@ -55,8 +57,8 @@ describe("load the browser extension at {where}", () => {
 			const result = await failWithDefaults([{ path: "/features/refused.feature", content: lines.join("\n") }], steppers, options);
 			return (result.featureResults[0]?.stepResults.find((step) => !step.ok) as { errorMessage?: string } | undefined)?.errorMessage;
 		};
-		expect(await refusedFor([`load the browser extension at "${unpinned}"`])).toMatch(/doesn't pin a key in its manifest/);
-		expect(await refusedFor(["show the browser extension"]), "and a read of an extension actuality hasn't loaded").toMatch(/hasn't loaded a browser extension/);
-		expect(await refusedFor([`go to the "file://${EXTENSION}/page.html" webpage`, `load the browser extension at "${EXTENSION}"`])).toMatch(/before any step opens a page/);
+		expect(await refusedFor([`load the browser extension at "${unpinned}"`])).toMatch(manifestWithoutKeyRefusal(unpinned));
+		expect(await refusedFor(["show the browser extension"]), "and a read of an extension actuality hasn't loaded").toMatch(NO_EXTENSION_LOADED);
+		expect(await refusedFor([`go to the "file://${EXTENSION}/page.html" webpage`, `load the browser extension at "${EXTENSION}"`])).toMatch(extensionAfterPageRefusal(EXTENSION));
 	});
 });

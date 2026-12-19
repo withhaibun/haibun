@@ -7,7 +7,7 @@ import { SHU_ATTR } from "../../../domains/elements.js";
  */
 import { describe, it, expect, vi } from "vitest";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
-import { A11yRenderer, MONOCHROME_STATED, RESCHEDULE_STEP_MS, type TA11yRendererDeps, type TReadingMarks } from "./a11y-renderer.js";
+import { A11yRenderer, linkEndsOutsideRefusal, MONOCHROME_STATED, RESCHEDULE_STEP_MS, type TA11yRendererDeps, type TReadingMarks } from "./a11y-renderer.js";
 import { READ_STATE } from "../domains/views.js";
 import { TASK_STATE, TASK_STATES_FIELD } from "@haibun/core/lib/records/domains/task-state.js";
 import { LinkRelations } from "@haibun/core/lib/domains/resources.js";
@@ -445,7 +445,7 @@ describe("A11yRenderer: the graph as an accessible document", () => {
 
 	it("a link naming an undrawn node is a defect, exactly as in every other medium", () => {
 		const { renderer } = harness();
-		expect(() => renderer.draw({ nodes, links: [{ source: "c1", target: "missing", predicate: "inReplyTo" }] })).toThrow(/not drawn/);
+		expect(() => renderer.draw({ nodes, links: [{ source: "c1", target: "missing", predicate: "inReplyTo" }] })).toThrow(linkEndsOutsideRefusal("inReplyTo", "c1", "missing"));
 	});
 });
 

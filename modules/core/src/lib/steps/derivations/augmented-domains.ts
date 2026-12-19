@@ -32,9 +32,9 @@ export function augmentedDomains(definitions: readonly TDomainDefinition[], augm
 	const merge = (stepperName: string, label: string, addition: TDomainAugmentation): void => {
 		const at = merged.findIndex(({ topology }) => isPersisted(topology) && topology.persistedAs === label);
 		const found = merged[at];
-		if (found === undefined || !isPersisted(found.topology)) throw new Error(`${stepperName} adds to the type ${label}, which the loaded steppers don't declare`);
+		if (found === undefined || !isPersisted(found.topology)) throw new Error(undeclaredTypeRefusal(stepperName, label));
 		const topology = found.topology;
-		const where = `${stepperName}'s addition to ${label}`;
+		const where = additionTo(stepperName, label);
 		merged[at] = {
 			...found,
 			topology: {
@@ -70,10 +70,30 @@ export function augmentedDomains(definitions: readonly TDomainDefinition[], augm
 	return merged;
 }
 
+/** The refusal of an addition to a type that no loaded stepper declares, which names the stepper and the type. */
+export const undeclaredTypeRefusal = (stepperName: string, label: string): string => `${stepperName} adds to the type ${label}, which the loaded steppers don't declare`;
+
+/** The name of the addition a stepper makes to a type, as a refusal states it. */
+export const additionTo = (stepperName: string, label: string): string => `${stepperName}'s addition to ${label}`;
+
+/** The refusal of an addition that claims links or tallies the type holds, which names the addition, the kind of key and the keys. */
+export const claimedRefusal = (where: string, what: string, claimed: readonly string[]): string => `${where} claims the ${what} ${claimed.join(", ")}, which the type holds`;
+
+/** The refusal of an addition whose index fields state values other than the type's, which names the addition and the fields. */
+export const indexConflictRefusal = (where: string, fields: readonly string[]): string => `${where} states the index ${fields.join(", ")}, which the type states as another value`;
+
+/** The refusal of a tally whose actor resolver the loaded steppers don't register, which names the tally, its type and the resolvers registered. */
+export const unregisteredActorRefusal = (tally: TIncomingTally, persistedAs: string, resolvers: readonly string[]): string =>
+	`the tally ${tally.id} of ${persistedAs} resolves its actor by ${tally.actorBy}, which the loaded steppers don't register. They register ${[ACTOR_BY_CALLER, ...resolvers].join(", ")}`;
+
+/** The refusal of a stepper's actor resolver that another stepper or the caller's own key names, which names the stepper and the resolver. */
+export const resolverNamedRefusal = (stepperName: string, name: string): string =>
+	`${stepperName} registers the actor resolver ${name}, which another stepper or the caller's own key names`;
+
 /** Returns `held` with `added`, refusing a key that both hold. */
 function unclaimed<T>(where: string, what: string, held: Readonly<Record<string, T>> | undefined, added: Readonly<Record<string, T>>): Record<string, T> {
 	const claimed = held === undefined ? [] : Object.keys(added).filter((key) => key in held);
-	if (claimed.length > 0) throw new Error(`${where} claims the ${what} ${claimed.join(", ")}, which the type holds`);
+	if (claimed.length > 0) throw new Error(claimedRefusal(where, what, claimed));
 	return { ...held, ...added };
 }
 
@@ -81,7 +101,7 @@ function unclaimed<T>(where: string, what: string, held: Readonly<Record<string,
 function talliesWith(where: string, held: readonly TIncomingTally[] | undefined, added: readonly TIncomingTally[]): TIncomingTally[] {
 	const ids = new Set(held === undefined ? [] : held.map(({ id }) => id));
 	const claimed = added.filter(({ id }) => ids.has(id)).map(({ id }) => id);
-	if (claimed.length > 0) throw new Error(`${where} claims the tally ${claimed.join(", ")}, which the type holds`);
+	if (claimed.length > 0) throw new Error(claimedRefusal(where, "tally", claimed));
 	return [...(held === undefined ? [] : held), ...added];
 }
 
@@ -89,7 +109,13 @@ function talliesWith(where: string, held: readonly TIncomingTally[] | undefined,
 function indexWith(where: string, held: TIndexView | undefined, added: TIndexView): TIndexView {
 	if (held === undefined) return added;
 	const differing = Object.entries(added).filter(([key, value]) => key in held && canonicalJson(held[key as keyof TIndexView]) !== canonicalJson(value));
-	if (differing.length > 0) throw new Error(`${where} states the index ${differing.map(([key]) => key).join(", ")}, which the type states as another value`);
+	if (differing.length > 0)
+		throw new Error(
+			indexConflictRefusal(
+				where,
+				differing.map(([key]) => key),
+			),
+		);
 	return { ...held, ...added };
 }
 
@@ -99,9 +125,7 @@ export function assertActorResolvers(definitions: readonly TDomainDefinition[], 
 		if (!isPersisted(topology)) continue;
 		for (const tally of topology.incomingTallies === undefined ? [] : topology.incomingTallies) {
 			if (tally.actorBy === undefined || tally.actorBy === ACTOR_BY_CALLER || resolvers.includes(tally.actorBy)) continue;
-			throw new Error(
-				`the tally ${tally.id} of ${topology.persistedAs} resolves its actor by ${tally.actorBy}, which the loaded steppers don't register. They register ${[ACTOR_BY_CALLER, ...resolvers].join(", ")}`,
-			);
+			throw new Error(unregisteredActorRefusal(tally, topology.persistedAs, resolvers));
 		}
 	}
 }
@@ -114,8 +138,7 @@ export function actorResolversOf(registered: readonly TStepperResolvers[]): Reco
 	const resolvers: Record<string, TActorResolver> = {};
 	for (const { stepperName, resolvers: own } of registered) {
 		for (const [name, resolver] of Object.entries(own)) {
-			if (name in resolvers || name === ACTOR_BY_CALLER)
-				throw new Error(`${stepperName} registers the actor resolver ${name}, which another stepper or the caller's own key names`);
+			if (name in resolvers || name === ACTOR_BY_CALLER) throw new Error(resolverNamedRefusal(stepperName, name));
 			resolvers[name] = resolver;
 		}
 	}

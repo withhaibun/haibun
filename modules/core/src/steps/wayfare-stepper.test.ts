@@ -1,6 +1,8 @@
 import { describe, it, expect } from "vitest";
 
-import { WayfareStepper } from "./wayfare-stepper.js";
+import { untitledWayfareRefusal, waypointStatedTwiceRefusal, WayfareStepper } from "./wayfare-stepper.js";
+import { cycleStated } from "../lib/actuality/derivations/feature-waypoints.js";
+import { TEST_BASE } from "../lib/test/resolver-features.js";
 import { getDefaultWorld, passWithDefaults } from "../lib/test/lib.js";
 import { LogicStepper } from "../lib/test/logic-stepper.js";
 import VariablesStepper from "./variables-stepper.js";
@@ -53,14 +55,14 @@ describe("WayfareStepper", () => {
 		it("is refused where its wayfare's title, which is its description, is empty", async () => {
 			const stepper = await wayfareStepper();
 			expect(() => new Resolver([stepper], [background([`${FEATURE_HEADING.wayfare}:`, "waypoint Logged in"])])).toThrow(
-				'the waypoint "Logged in" at /backgrounds/login.feature:2 is under a wayfare without a title, which is its description. Title the wayfare',
+				untitledWayfareRefusal("Logged in", "/backgrounds/login.feature:2"),
 			);
 		});
 
 		it("is refused where two lines state its outcome", async () => {
 			const stepper = await wayfareStepper();
 			const twice = [wayfareHeading("Log in"), "waypoint Logged in", wayfareHeading("Log in again"), "waypoint Logged in"];
-			expect(() => new Resolver([stepper], [background(twice)])).toThrow('the waypoint "Logged in" is stated at /backgrounds/login.feature:2 and at /backgrounds/login.feature:4');
+			expect(() => new Resolver([stepper], [background(twice)])).toThrow(waypointStatedTwiceRefusal("Logged in", "/backgrounds/login.feature:2", "/backgrounds/login.feature:4"));
 		});
 	});
 
@@ -156,7 +158,10 @@ variable held is "another value"`,
 			const feature = [wayfareHeading("Close the ring"), "waypoint The ring is closed with The link is made", "waypoint The link is made with The ring is closed"].join("\n");
 			const result = await passWithDefaults(feature, [WayfareStepper, VariablesStepper, Haibun, LogicStepper]);
 			expect(result.ok).toBe(false);
-			expect(result.failure?.error.message).toMatch(/"The ring is closed" \(\S+:2\) applies "The link is made" \(\S+:3\) applies "The ring is closed"/);
+			const path = `${TEST_BASE}/features/test`;
+			const ring = { outcome: "The ring is closed", source: { path, lineNumber: 2 } };
+			const link = { outcome: "The link is made", source: { path, lineNumber: 3 } };
+			expect(result.failure?.error.message).toContain(cycleStated([ring, link, ring]));
 			expect(result.featureResults, "a feature doesn't start").toEqual([]);
 		});
 	});

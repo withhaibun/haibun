@@ -95,15 +95,14 @@ export function resolvedLink(href: string, vocab: TLinkLocator, document?: TDocu
 	if (WEB_ADDRESS.test(href)) return { kind: LINK_TARGET.external, href };
 	const prefix = COMPACT_IRI.exec(href)?.[1];
 	if (prefix !== undefined && prefix in TERM_NAMESPACES) return { kind: LINK_TARGET.external, href: iriIn(TERM_NAMESPACES, href) };
-	if (href === "" || COMPACT_IRI.test(href)) return { kind: LINK_TARGET.unresolved, href, reason: `"${href}" names neither a record of the store nor an address on the web` };
+	if (href === "" || COMPACT_IRI.test(href)) return { kind: LINK_TARGET.unresolved, href, reason: `"${href}" is neither a record of the store nor a web address` };
 	if (document === undefined && href.startsWith(FRAGMENT)) return { kind: LINK_TARGET.element, id: decodeURIComponent(href.slice(1)) };
-	if (document === undefined)
-		return { kind: LINK_TARGET.unresolved, href, reason: `"${href}" is a path, and the text doesn't state the document it was read from, which the path starts at` };
+	if (document === undefined) return { kind: LINK_TARGET.unresolved, href, reason: pathWithoutDocumentReason(href) };
 	const declaredElsewhere = declaredIn(href, vocab, document);
 	if (declaredElsewhere !== undefined) return declaredElsewhere;
 	const { location, anchor } = locatedPart(href, document);
 	const address = vocab.locatedAt(location);
-	if (address === undefined) return { kind: LINK_TARGET.unresolved, href, reason: `"${href}" names ${location}, and no persisted type names its records by a path` };
+	if (address === undefined) return { kind: LINK_TARGET.unresolved, href, reason: `"${href}" resolves to ${location}, ${NO_TYPE_LOCATES_PATH}` };
 	return { kind: LINK_TARGET.record, address, ...(anchor === undefined ? {} : { anchor }) };
 }
 
@@ -121,15 +120,24 @@ export function storedHref(resolved: TResolvedLink): string {
 /** Returns the `Type:id` of each record a text's anchors declare. */
 export const declaredKeys = (markdown: string): Set<string> => new Set([...markdown.matchAll(new RegExp(DECLARATION_ANCHOR, "g"))].flatMap((anchor) => anchor.groups?.key ?? []));
 
+/** The end of the reason a path href resolves to a location that no persisted type identifies by a path. */
+export const NO_TYPE_LOCATES_PATH = "and no persisted type identifies its records by a path";
+/** The reason a path href can't resolve where the text doesn't record the document it came from. */
+export const pathWithoutDocumentReason = (href: string): string => `"${href}" is a path, and it can't be resolved because the text doesn't record which document it came from`;
+/** The refusal for a compact IRI href, which a markdown renderer doesn't follow, naming the IRI it stands for. */
+export const compactIriRefusal = (href: string, iri: string): string =>
+	`"${href}" is a compact IRI, which a markdown renderer doesn't follow (${LINKS_SPEC}). Write its IRI, ${iri}`;
+/** The refusal for a record's `#Type:id` href that the document doesn't declare, which a markdown renderer doesn't follow. */
+export const undeclaredRecordLinkRefusal = (href: string): string =>
+	`"${href}" names a record this document doesn't declare, which a markdown renderer doesn't follow (${LINKS_SPEC}). Link a file by its path from this document, or the address that serves the record`;
 /** Returns why a markdown renderer, such as GitHub's or an editor's preview, doesn't follow `href` in a document whose anchors declare
  *  `declared`, or undefined where it follows it: a compact IRI, and a record's `#Type:id` the document doesn't declare, aren't addresses. */
 export function unfollowedTarget(href: string, declared: ReadonlySet<string>): string | undefined {
 	const prefix = COMPACT_IRI.exec(href)?.[1];
 	const iri = prefix !== undefined && prefix in TERM_NAMESPACES ? iriIn(TERM_NAMESPACES, href) : undefined;
-	if (iri !== undefined) return `"${href}" is a compact IRI, which a markdown renderer doesn't follow (${LINKS_SPEC}). Write its IRI, ${iri}`;
+	if (iri !== undefined) return compactIriRefusal(href, iri);
 	const key = href.startsWith(FRAGMENT) ? href.slice(1).split(PART_DIRECTIVE)[0] : undefined;
-	if (key?.includes(":") && !declared.has(key))
-		return `"${href}" names a record this document doesn't declare, which a markdown renderer doesn't follow (${LINKS_SPEC}). Link a file by its path from this document, or the address that serves the record`;
+	if (key?.includes(":") && !declared.has(key)) return undeclaredRecordLinkRefusal(href);
 	return undefined;
 }
 

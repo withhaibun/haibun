@@ -46,7 +46,7 @@ export async function provisionSpace(
 		return {
 			refused: { cause: REFUSAL_CAUSE.invalid, field: SPACE_FIELD.template, issue: TEMPLATE_UNREAD },
 			remedy: { do: REMEDY.edit, field: SPACE_FIELD.template },
-			reason: `the template ${template.config} doesn't read or load its steppers: ${errorDetail(e)}`,
+			reason: `the template ${template.config} couldn't be read, or its steppers couldn't be loaded: ${errorDetail(e)}`,
 		};
 	}
 	const quorum = quorumOptionOf(declaring, request.quorum);

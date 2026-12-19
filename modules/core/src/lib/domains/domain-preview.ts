@@ -29,6 +29,9 @@ const viewUninspected = (ui: { component?: string; slot?: string; inspects?: str
  * or a presentation without a component. Each states a preview where it declares one, beside the labels and the other fields a
  * renderer reads.
  */
+/** The statement that a view has no ui.inspects line, which the views picker shows. */
+export const UNINSPECTED_VIEW_SAID = "a view needs ui.inspects: one line that describes what it inspects, which the views picker shows";
+
 export const DomainUiSchema = z
 	.object({
 		preview: DomainPreviewSchema.optional(),
@@ -39,5 +42,5 @@ export const DomainUiSchema = z
 		scene: z.string().min(1).optional(),
 	})
 	.catchall(z.unknown())
-	.refine((ui) => !viewUninspected(ui), { message: "a view states in one line what it inspects (ui.inspects), which the views picker shows", path: ["inspects"] });
+	.refine((ui) => !viewUninspected(ui), { message: UNINSPECTED_VIEW_SAID, path: ["inspects"] });
 export type TDomainUi = z.infer<typeof DomainUiSchema> & (TViewUi | TPartUi | TLabelUi);

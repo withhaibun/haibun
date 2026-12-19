@@ -8,7 +8,7 @@ import { installConduit } from "../root.js";
 import { RefusedCall } from "@haibun/core/lib/rpc-wire.js";
 import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
-import { ShuEntityColumn } from "./shu-entity-column.js";
+import { noPresenterRefusal, ShuEntityColumn } from "./shu-entity-column.js";
 import type { ShuRecordSteps } from "./shu-record-steps.js";
 import { SHU_CONCERNS, SHU_TARGETS } from "../../domains/concern-targets.js";
 import { SHU_TAG } from "../../domains/elements.js";
@@ -217,7 +217,7 @@ describe("annotations presented with the record", () => {
 
 	it("refuses products of a domain the column doesn't present about its record", async () => {
 		const el = await openWithAnnotatableBody([]);
-		expect(() => el.presentAbout({ [HYPERMEDIA.TYPE]: "claims" })).toThrow("doesn't present claims about its record");
+		expect(() => el.presentAbout({ [HYPERMEDIA.TYPE]: "claims" })).toThrow(noPresenterRefusal("claims"));
 	});
 	it("shows the access a refused Get annotations requires, with a request for it as its remedy, and keeps the notes it shows", async () => {
 		const method = "AnnotationStepper-getAnnotations";

@@ -127,6 +127,17 @@ function wayfareBlocks(lines: readonly string[]): TWayfareBlock[] {
 	return blocks;
 }
 
+/** The start of the message for a step whose after-every step of a stepper failed: it names the stepper. */
+export const afterEveryFailedStart = (stepperName: string): string => `a step run after every ${stepperName} step failed`;
+
+/** The message for a waypoint that two lines state: it names the outcome and where each line states it. */
+export const waypointStatedTwiceRefusal = (outcome: string, first: string, second: string): string =>
+	`the waypoint "${outcome}" is stated at ${first} and at ${second}; state each waypoint once`;
+
+/** The message for a waypoint under a wayfare whose title is empty, which is the wayfare's description: it names the waypoint and where it is. */
+export const untitledWayfareRefusal = (written: string, at: string): string =>
+	`the waypoint "${written}" at ${at} is under a wayfare without a title, which is its description. Title the wayfare's line, as ${FEATURE_HEADING.wayfare}: {what it does}.`;
+
 /** A waypoint's outcome as written, and its pattern, in which each placeholder that
  *  doesn't name a domain takes a waypoint argument. */
 function outcomePattern(outcome: string): Pick<TStatedRule, "outcome" | "pattern"> {
@@ -205,7 +216,7 @@ export class WayfareStepper extends AStepper implements IHasCycles {
 			const statements = heldToDomains(this.steppers, proofs).filter((step) => step.action.actionName !== actionName);
 			if (statements.length === 0) return undefined;
 			const proved = await proveStatements(stepperContext(world, this.steppers), featureStep, statements);
-			return proved.ok ? undefined : { failed: `a step run after every ${stepperName} step failed: ${proved.errorMessage}` };
+			return proved.ok ? undefined : { failed: `${afterEveryFailedStart(stepperName)}: ${proved.errorMessage}` };
 		},
 	};
 	cyclesWhen = { startFeature: CycleWhen.LAST };
@@ -472,8 +483,7 @@ export class WayfareStepper extends AStepper implements IHasCycles {
 			this.rules.push(rule);
 			return rule;
 		}
-		if (ruleStatedAt(held) !== ruleStatedAt(rule))
-			throw new Error(`the waypoint "${rule.outcome}" is stated at ${ruleStatedAt(held)} and at ${ruleStatedAt(rule)}; state each waypoint once`);
+		if (ruleStatedAt(held) !== ruleStatedAt(rule)) throw new Error(waypointStatedTwiceRefusal(rule.outcome, ruleStatedAt(held), ruleStatedAt(rule)));
 		return held;
 	}
 
@@ -498,10 +508,7 @@ export class WayfareStepper extends AStepper implements IHasCycles {
 	): TStatedRule {
 		const source = actualSourcePath === undefined ? path : actualSourcePath;
 		const titled = stating === undefined ? WAYFARE_HEADING_LINE.exec(getActionable(itemAt(lines, start)))?.[1]?.trim() : stating;
-		if (titled === undefined || titled === "")
-			throw new Error(
-				`the waypoint "${written}" at ${source}:${at + 1} is under a wayfare without a title, which is its description. Title the wayfare's line, as ${FEATURE_HEADING.wayfare}: {what it does}.`,
-			);
+		if (titled === undefined || titled === "") throw new Error(untitledWayfareRefusal(written, `${source}:${at + 1}`));
 		const wayfare = lines.slice(start + 1, at).flatMap((raw, offset) => {
 			const statement = getActionable(raw);
 			return statement === "" || waypointDeclared(statement) !== undefined ? [] : [{ in: statement, source: { lineNumber: start + offset + 2, path: source } }];

@@ -13,6 +13,7 @@ import { TEST_STEP } from "@haibun/core/lib/test/test-step.js";
 import Haibun from "@haibun/core/steps/haibun-stepper.js";
 import VariablesStepper from "@haibun/core/steps/variables-stepper.js";
 import LogicStepper from "../logic-stepper.js";
+import { unstatedFactRefusal } from "./feature-claims.js";
 import { declareDomain } from "@haibun/core/lib/domains/declared-at.js";
 
 const BELOW = `<${RELATION_NAMESPACE}below>`;
@@ -70,6 +71,6 @@ describe("a feature's claim over its steps' contracts", () => {
 			BACKGROUNDS,
 		);
 		expect(claimed.failure?.error.message).toContain("unknown");
-		expect(claimed.failure?.error.message).toContain("below(first, top), which the contract of `place a node under top` doesn't state");
+		expect(claimed.failure?.error.message).toContain(unstatedFactRefusal("below(first, top)", "place a node under top"));
 	});
 });

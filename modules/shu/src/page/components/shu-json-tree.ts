@@ -26,7 +26,7 @@ class ShuJsonTree extends ShuElement<typeof EmptyStateSchema> {
 	protected override onConnected(): void {
 		if (this.#value !== undefined) return;
 		const text = this.textContent;
-		if (text === "") throw new Error(`<${SHU_TAG.JSON_TREE}> doesn't hold the JSON text of its value. Write the value as JSON in its text.`);
+		if (text === "") throw new Error(`<${SHU_TAG.JSON_TREE}> is empty. Put the value to show inside it as JSON text.`);
 		this.#value = JSON.parse(text);
 		this.textContent = "";
 	}
@@ -37,7 +37,7 @@ class ShuJsonTree extends ShuElement<typeof EmptyStateSchema> {
 	}
 
 	render(): TemplateResult {
-		if (this.#value === undefined) throw new Error(`<${SHU_TAG.JSON_TREE}> renders before it read its text content`);
+		if (this.#value === undefined) throw new Error(`<${SHU_TAG.JSON_TREE}> has no value to render: it parses its text content when it connects`);
 		return jsonTpl(this.#value);
 	}
 }

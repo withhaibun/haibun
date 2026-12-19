@@ -29,6 +29,8 @@ import { readVersioned } from "../records/pipelines/record-versions.js";
 import { readUpTo } from "../records/pipelines/record-reads.js";
 import { MAX_PAGE_ROWS } from "../domains/hypermedia.js";
 import { ChangedSinceRead, referenceTo } from "../records/domains/unit.js";
+import { nameMismatchRefusal } from "../records/derivations/unit-parts.js";
+import { NOTE_TEXT_FIELD } from "../domains/note-domain.js";
 import { declareDomain } from "../domains/declared-at.js";
 import { resolveOrigin } from "../adapters/source-files.js";
 
@@ -133,7 +135,7 @@ export function describeStoreEdits(
 
 		it("admits a record that restates the name its text gives, as an export states it, and refuses another name", async () => {
 			const { store } = await opened();
-			await expect(store.create({ "@type": NOTE_LABEL, ...WRITER, body: "Text", name: "Another name" })).rejects.toThrow("states another name");
+			await expect(store.create({ "@type": NOTE_LABEL, ...WRITER, body: "Text", name: "Another name" })).rejects.toThrow(nameMismatchRefusal(NOTE_LABEL, NOTE_TEXT_FIELD));
 			const id = await store.create({ "@type": NOTE_LABEL, ...WRITER, body: "Text", name: "Text" });
 			expect((await store.readRecord(NoteRecord, id, AccessQuery.all))?.name).toBe("Text");
 			await done?.();

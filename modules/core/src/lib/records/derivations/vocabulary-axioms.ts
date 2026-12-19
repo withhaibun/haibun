@@ -39,7 +39,7 @@ export function withVocabularyAxioms(ontology: TClusteredQuads): TClusteredQuads
 			supers.set(sub, held === undefined ? [sup] : [...held, sup]);
 		}
 	const classCluster = ontology.clusters.find((c) => c.type === CLASS_LABEL);
-	if (classCluster === undefined) throw new Error(`an ontology holds a ${CLASS_LABEL} cluster, and this one doesn't`);
+	if (classCluster === undefined) throw new Error(`this ontology is missing its ${CLASS_LABEL} cluster`);
 	const names = new Set(classCluster.sampledSubjects);
 	const added: TQuad[] = [];
 	const subjects = [...classCluster.sampledSubjects];

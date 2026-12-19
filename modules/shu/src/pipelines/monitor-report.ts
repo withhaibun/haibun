@@ -54,6 +54,9 @@ function openedAt(address: string | undefined, savedScene: string | undefined): 
 	return hashOf(params);
 }
 
+/** The refusal of a saved Scene that doesn't state when it was saved, which names the Scene by its id. */
+export const sceneWithoutTimeRefusal = (id: string): string => `the ${SCENE_LABEL} ${id} doesn't state its ${LinkRelations.GENERATED_AT_TIME.rel}`;
+
 /** Returns the id of the newest saved Scene record in `quads`, or undefined where none is present. Throws where a Scene doesn't state
  *  when it was saved, since its place among the Scenes would otherwise be a guess. */
 export function latestSceneId(quads: readonly TQuad[]): string | undefined {
@@ -67,7 +70,7 @@ export function latestSceneId(quads: readonly TQuad[]): string | undefined {
 	}
 	let chosen: { id: string; at: string; timestamp: number } | undefined;
 	for (const [id, { at, timestamp }] of bySubject) {
-		if (at === undefined) throw new Error(`the ${SCENE_LABEL} ${id} doesn't state its ${LinkRelations.GENERATED_AT_TIME.rel}`);
+		if (at === undefined) throw new Error(sceneWithoutTimeRefusal(id));
 		if (chosen === undefined || at > chosen.at || (at === chosen.at && (timestamp > chosen.timestamp || (timestamp === chosen.timestamp && id > chosen.id))))
 			chosen = { id, at, timestamp };
 	}

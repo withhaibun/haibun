@@ -9,6 +9,7 @@ import {
 	SYNTHETIC_FEATURE_NUM,
 	activeSitePrincipal,
 	adoptSitePrincipal,
+	adoptSitePrincipalRefusal,
 	hasDefaultSitePrincipal,
 	HAIBUN_SITE_KEY_ENV,
 } from "./host-id.js";
@@ -100,6 +101,6 @@ describe("activeSitePrincipal / adoptSitePrincipal", () => {
 	});
 
 	it("refuses to adopt a non-DID", () => {
-		expect(() => adoptSitePrincipal(worldWith(), "main.1")).toThrow(/expected a DID/);
+		expect(() => adoptSitePrincipal(worldWith(), "main.1")).toThrow(adoptSitePrincipalRefusal("main.1"));
 	});
 });

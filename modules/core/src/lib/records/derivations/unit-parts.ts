@@ -105,12 +105,15 @@ const namedId = (iri: unknown): unknown => recordOfIri(iri)?.id ?? iri;
 
 /** Returns the id a node states in its type's id field, or as its `@id`, which a write of its edges alone states, or undefined
  *  where it doesn't state one. Throws where it states two that differ, or an id that isn't a text or a number. */
+/** The refusal of a record whose id field and @id are both stated but disagree, or are empty, or are neither text nor a number, naming them. */
+export const statedIdsRefusal = (label: string, idField: string, field: unknown, keyword: unknown): string =>
+	`a ${label} record's id comes from its "${idField}" field or its "${NODE_KEY.id}". In this record the two are empty, are neither text nor a number, or differ from each other: ${JSON.stringify([field, keyword])}`;
 function statedIdOf(node: Readonly<Record<string, unknown>>, label: string, idField: string): string | undefined {
 	const [field, keyword] = [node[idField], namedId(node[NODE_KEY.id])];
 	const id = field === undefined ? keyword : field;
 	if (id === undefined) return undefined;
 	if ((typeof id !== "string" && typeof id !== "number") || String(id).trim() === "" || (keyword !== undefined && String(keyword) !== String(id)))
-		throw new Error(`a ${label} record is identified by its "${idField}" field or its "${NODE_KEY.id}", and this record doesn't state one id: ${JSON.stringify([field, keyword])}`);
+		throw new Error(statedIdsRefusal(label, idField, field, keyword));
 	return String(id);
 }
 
@@ -154,16 +157,46 @@ export function keyedId(label: string, keys: readonly TRecordKey[], node: Readon
 	const stated = Array.isArray(listed) && listed.length === 1 ? listed[0] : listed;
 	const value = isReference(stated) ? recordOfCurie(stated[NODE_KEY.id])?.id : stated;
 	if (typeof value !== "string" || value.trim() === "")
-		throw new Error(`a ${label} record is identified by its ${key.inverseFunctional}, and this record states ${JSON.stringify(value)}`);
+		throw new Error(`a ${label} record's id comes from its ${key.inverseFunctional} field, which must be non-empty text, and this record has ${JSON.stringify(value)}`);
 	return value;
 }
+
+/** The refusal of a record whose id no field or @id the type reads states, naming the field the type reads it from. */
+export const idSourceMissingRefusal = (label: string, idField: string): string =>
+	`a ${label} record's id comes from its "${idField}" field or its "${NODE_KEY.id}", and this record has neither`;
+/** The refusal of a type that declares no keys, so its record's id can't be derived from its fields. */
+export const noKeysRefusal = (label: string): string => `the type ${label} declares no keys, so a ${label} record's id can't be derived from its fields. Declare the type's keys.`;
+/** The refusal of a record whose keys derive its id from a node that doesn't state every field of the key, naming the key. */
+export const keyFieldsMissingRefusal = (label: string, keyNames: string): string =>
+	`a ${label} record's id is derived from its key ${keyNames}, and this record doesn't have every field of the key. Set the key's fields.`;
+/** The refusal of a write whose keys derive its id from a node that doesn't state every field of the key, naming the write's verb. */
+export const keyFieldsMissingWriteRefusal = (label: string, keyNames: string, verb: string): string =>
+	`a ${label} record's id is derived from its key ${keyNames}, and this ${verb} doesn't include every field of the key. Include the key's fields, and the store derives the id.`;
+/** The refusal of a stated id that the keys of its type don't derive from the record's fields. */
+export const derivedIdMismatchRefusal = (label: string, keyNames: string, derived: string, stated: string): string =>
+	`a ${label} record's id is derived from its key ${keyNames}, which gives ${derived}, but this record gives the id ${stated}. Leave the id out.`;
+/** The refusal of a reference whose @id isn't a typed CURIE of a type the edge reaches. */
+export const referenceNotTypedRefusal = (label: string, rel: string, ranges: readonly string[], id: unknown): string =>
+	`${label}'s edge ${rel} must point to ${ranges.length === 0 ? "a record" : ranges.join(" or ")}, written as Type:id, but its reference is ${JSON.stringify(id)}. Build the reference with referenceTo.`;
+/** The refusal of a field that must name the one record of its edge's single target type, with the value it holds. */
+export const namedByFieldRefusal = (label: string, field: string, ranges: readonly string[], literal: unknown): string =>
+	`${label}'s field "${field}" must be the id, as non-empty text, of a record of its edge's single target type. The edge's target types are (${ranges.join(", ")}) and the field's value is ${JSON.stringify(literal)}.`;
+/** The refusal of a record that is a reference under an edge the type doesn't declare. */
+export const undeclaredEdgeRefusal = (label: string, key: string): string =>
+	`the type ${label} declares no edge named ${key}, and this record has a reference under ${key}. Declare the edge in the type's topology, or use an edge the type declares.`;
+/** The refusal of a record embedded under an edge the type doesn't declare owns its targets. */
+export const unownedEmbeddingRefusal = (toLabel: string, label: string, key: string): string =>
+	`a ${toLabel} record is embedded under ${label}'s edge ${key}, but the type ${label} doesn't declare that this edge owns its targets, so the embedded record can't be written through it. Write the ${toLabel} on its own, and reference it with referenceTo.`;
+/** The refusal of a key that states plain values beside records, where the schema holds no field the values can be written to. */
+export const literalsWithRecordsRefusal = (label: string, key: string, count: number): string =>
+	`${label}'s edge ${key} was given ${count === 1 ? "a plain value" : `${count} plain values`} as well as records, and the type's schema has no field ${key} that accepts them. The schema must declare ${key} as a list, or as a single value when there is only one.`;
 
 /** Returns the id a `label` record's keys derive from a node, as `keyedId` does, for a writer that names the record before it writes
  *  it. Throws where the type doesn't declare keys, or the node doesn't state every field of any key. */
 export function derivedId(label: string, keys: readonly TRecordKey[] | undefined, node: Readonly<Record<string, unknown>>): string {
-	if (keys === undefined) throw new Error(`${label}'s type doesn't declare keys, so a writer doesn't derive a ${label} record's id. Declare its keys`);
+	if (keys === undefined) throw new Error(noKeysRefusal(label));
 	const id = keyedId(label, keys, node);
-	if (id === undefined) throw new Error(`a ${label} record is identified by its key ${keysNamed(keys)}, and this record doesn't state it. State the key`);
+	if (id === undefined) throw new Error(keyFieldsMissingRefusal(label, keysNamed(keys)));
 	return id;
 }
 
@@ -183,7 +216,7 @@ function idOf(node: Readonly<Record<string, unknown>>, label: string, declaratio
 		throw new CausedRefusal(
 			{ cause: REFUSAL_CAUSE.mismatch, field: idField, expected: derived, stated },
 			{ do: REMEDY.edit, field: idField },
-			`a ${label} record's id is derived from its key ${keysNamed(keys)}, which names ${derived}, and this record states the id ${stated}. Leave the id out`,
+			derivedIdMismatchRefusal(label, keysNamed(keys), derived, stated),
 		);
 	if (derived !== undefined) return derived;
 	const namesHeld =
@@ -198,11 +231,7 @@ function idOf(node: Readonly<Record<string, unknown>>, label: string, declaratio
 				[value].flat().every(isReference),
 		);
 	if (keys !== undefined && stated !== undefined && namesHeld) return stated;
-	throw new Error(
-		keys === undefined
-			? `a ${label} record is identified by its "${idField}" field or its "${NODE_KEY.id}", and this record doesn't state one id`
-			: `a ${label} record is identified by its key ${keysNamed(keys)}, and this ${verb} doesn't state it. State the key; the store derives the id`,
-	);
+	throw new Error(keys === undefined ? idSourceMissingRefusal(label, idField) : keyFieldsMissingWriteRefusal(label, keysNamed(keys), verb));
 }
 
 /** Returns the edge a node's key states: the edge the type declares under it, or a vocabulary edge where the vocabulary holds the key
@@ -223,9 +252,7 @@ const isReference = (value: unknown): value is TReference => isObject(value) && 
 function referencedBy(label: string, rel: string, { ranges }: TEdgeDeclaration, reference: TReference): TRecordName {
 	const named = recordOfCurie(reference[NODE_KEY.id]);
 	if (named !== undefined && (ranges.length === 0 || ranges.includes(named.label))) return named;
-	throw new Error(
-		`${label}'s edge ${rel} reaches ${ranges.length === 0 ? "a record" : ranges.join(" or ")} as Type:id, and its reference is ${JSON.stringify(reference[NODE_KEY.id])}. Reference the target with referenceTo`,
-	);
+	throw new Error(referenceNotTypedRefusal(label, rel, ranges, reference[NODE_KEY.id]));
 }
 
 /** Returns the edge of a type's edge field: a key that names both a field of the type's schema and an edge that reaches declared
@@ -243,7 +270,7 @@ export function edgeFieldOf(declaration: TPartDeclaration | undefined, key: stri
 export function namedByField(label: string, field: string, { ranges }: TEdgeDeclaration, literal: unknown): TRecordName {
 	const [range, ...others] = ranges;
 	if (typeof literal === "string" && literal.trim() !== "" && range !== undefined && others.length === 0) return { label: range, id: literal };
-	throw new Error(`${label}'s field "${field}" names the id of its edge's one target type (${ranges.join(", ")}), and holds ${JSON.stringify(literal)}`);
+	throw new Error(namedByFieldRefusal(label, field, ranges, literal));
 }
 
 /** Adds an edge to a part, where the part doesn't already write an edge of the relation to the same record. A field and a
@@ -272,6 +299,9 @@ const composedEdgeRefusal = (label: string, rel: string): CausedRefusal =>
  * list, and its one literal otherwise. An empty list under an edge that isn't a list field of the schema doesn't state a target,
  * so it doesn't write a field or an edge.
  */
+/** The refusal of a text-named record whose stated name differs from the name its text gives it, naming the field the text is read from. */
+export const nameMismatchRefusal = (label: string, nameFrom: string): string =>
+	`a ${label}'s ${NAME} is taken from its ${nameFrom}, and this record gives a different ${NAME}. Leave ${NAME} out of the record.`;
 function partsOf(
 	node: Readonly<Record<string, unknown>>,
 	label: string,
@@ -301,7 +331,7 @@ function partsOf(
 		if (fieldEdge !== undefined && value !== null)
 			for (const named of targets.filter((target) => !isObject(target))) addEdge(part, { rel: key, ...namedByField(label, key, fieldEdge, named), ...edgeWriteOf(fieldEdge) });
 		if (declared === undefined || records.length === 0) {
-			if (targets.some(isReference)) throw new Error(`${label} doesn't declare the edge ${key}. Declare it in the type's topology, or write an edge the type declares`);
+			if (targets.some(isReference)) throw new Error(undeclaredEdgeRefusal(label, key));
 			part.fields[key] = value;
 			continue;
 		}
@@ -315,11 +345,8 @@ function partsOf(
 			}
 			const [{ ranges }, stated] = [declared, target[NODE_KEY.type]];
 			const toLabel = typeof stated === "string" ? stated : ranges.length === 1 ? ranges[0] : undefined;
-			if (toLabel === undefined) throw new Error(`${label}'s edge ${key} reaches several types, so each target states its "${NODE_KEY.type}"`);
-			if (!declared.owns)
-				throw new Error(
-					`${label} embeds a ${toLabel} record under its edge ${key}, which its type doesn't declare owns. Write the ${toLabel} on its own, and reference it with referenceTo`,
-				);
+			if (toLabel === undefined) throw new Error(`${label}'s edge ${key} can point to several types, so each record embedded under it must give its type in "${NODE_KEY.type}"`);
+			if (!declared.owns) throw new Error(unownedEmbeddingRefusal(toLabel, label, key));
 			const embedded = partsOf(target, toLabel, declarationOf, verb, step);
 			owned.push(...embedded.owned, embedded.part);
 			addEdge(part, { rel: key, label: toLabel, id: embedded.part.id, ...edgeWriteOf({ reference: false, functional: declared.functional }) });
@@ -334,8 +361,7 @@ function partsOf(
 	if (typeof named === "string") {
 		const name = textName(named);
 		// An export states the name a record's text gave it, so an import that restates it is admitted, and another name is refused.
-		if (part.fields[NAME] !== undefined && part.fields[NAME] !== name)
-			throw new Error(`a ${label} is named by its ${declaration?.nameFrom}, and this one states another ${NAME}. Leave it out`);
+		if (part.fields[NAME] !== undefined && part.fields[NAME] !== name) throw new Error(nameMismatchRefusal(label, String(declaration?.nameFrom)));
 		part.fields[NAME] = name;
 	}
 	return { part, owned };
@@ -345,8 +371,7 @@ function partsOf(
  *  list, and its one literal where the schema holds one value. Throws where the schema doesn't hold the field, or holds one value and the key states several. */
 function literalsOf(label: string, key: string, literals: readonly unknown[], declaration: TPartDeclaration | undefined): unknown {
 	if (declaration?.lists.has(key)) return literals;
-	if (declaration?.fields?.has(key) !== true || literals.length > 1)
-		throw new Error(`${label}'s edge ${key} holds ${literals.length} literals beside its records, and its schema doesn't hold them as its field ${key}`);
+	if (declaration?.fields?.has(key) !== true || literals.length > 1) throw new Error(literalsWithRecordsRefusal(label, key, literals.length));
 	return literals[0];
 }
 
@@ -360,7 +385,8 @@ export function unitParts(
 	step: string | undefined,
 ): TUnitParts {
 	const label = node[NODE_KEY.type];
-	if (typeof label !== "string" || label.length === 0) throw new Error(`a node states its record's type in "${NODE_KEY.type}", and this node doesn't: ${JSON.stringify(node)}`);
+	if (typeof label !== "string" || label.length === 0)
+		throw new Error(`a node to write must give its record's type in "${NODE_KEY.type}", and this node has none: ${JSON.stringify(node)}`);
 	const { part, owned } = partsOf(node, label, declarationOf, verb, step);
 	return { verb, version: statedVersion(verb, version), record: { label, id: part.id }, parts: [...owned, part] };
 }

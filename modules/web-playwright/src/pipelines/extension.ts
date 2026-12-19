@@ -17,8 +17,11 @@ async function readSidePanel(): Promise<{ path: string; opensOnAction: boolean }
 
 /** The extension the browser runs. A worker that doesn't start within the step's timeout fails the step, so an extension
  *  whose worker fails to load fails it. */
+/** The refusal for a read of an extension that no step has loaded. */
+export const NO_EXTENSION_LOADED = "no browser extension is loaded. Load one first with `load the browser extension at`";
+
 export async function runningExtension(session: BrowserSession, extension: TLoadedExtension | undefined): Promise<TActionResult> {
-	if (extension === undefined) return actionNotOK("actuality hasn't loaded a browser extension: `load the browser extension at` loads one");
+	if (extension === undefined) return actionNotOK(NO_EXTENSION_LOADED);
 	const { id, origin } = extension;
 	if (!extension.worker) return actionOKWithProducts({ id, origin });
 	const context = (await session.page()).context();

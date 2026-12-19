@@ -34,8 +34,11 @@ export function authorizeToolCapability(
 	if (lacked) throw new RefusedCall(lacksActionCallRefused(step.method, lacked));
 	const uninvoked = invocationRefusal(step, call, quorum);
 	if (uninvoked !== undefined) throw new RefusedCall(uninvoked);
-	if (step.readsAt && readsIn && !withinAccess(step.readsAt, readsIn)) throw new Error(`${step.method} reads at ${step.readsAt}, and this call reads at ${readsIn}`);
+	if (step.readsAt && readsIn && !withinAccess(step.readsAt, readsIn)) throw new Error(readLevelRefusal(step.method, step.readsAt, readsIn));
 }
+
+/** Why a call is refused where its read is narrower than the step's read level: the step reads at `readsAt`, and the call reads at `readsIn`. */
+export const readLevelRefusal = (method: string, readsAt: AccessLevel, readsIn: AccessLevel): string => `${method} reads at ${readsAt}, and this call reads at ${readsIn}`;
 
 /**
  * The refusal that a caller from outside actuality receives. A caller that proved a key receives a refusal that names the

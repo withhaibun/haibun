@@ -64,6 +64,24 @@ export const WHOLE_PROCESS_MARK = Symbol.for("haibun.egress-gate.whole-process")
 
 /** The destination of a connection that doesn't state a host and port, as one to a socket file doesn't. */
 const UNSTATED_DESTINATION = "a socket file";
+
+/** The statement that a refused connection is blocked, which precedes the reason it is blocked. */
+export const BLOCKED_SAID = "is blocked";
+
+/** The statement of a connection to a destination, which names the host and port it reaches. */
+export const connectionToSaid = (destination: string): string => `a connection to ${destination}`;
+
+/** The statement of a connection that doesn't state a host and port, as one to a socket file doesn't. */
+export const UNSTATED_CONNECTION_SAID = "a connection that doesn't state a host and port";
+
+/** The statement that the config's readsHosts lists the hosts a connection may reach. */
+export const readsHostsListSaid = (named: readonly string[]): string => `the config's ${READS_HOSTS_FIELD} lists ${named.length === 0 ? "no hosts" : named.join(", ")}`;
+
+/** The statement that a connection was opened outside every egress(destination, act). */
+export const NOT_OPENED_IN_EGRESS_SAID = "it was opened outside egress(destination, act)";
+
+/** The statement of how to open a refused connection: inside an egress(destination, act). */
+export const OPEN_INSIDE_EGRESS_SAID = "Open it inside egress(destination, act)";
 /** The field a refused host corrects: the config's list of the hosts its features read. */
 const READS_HOSTS_FIELD = "readsHosts";
 /** The hosts an actuality's config names, as the gate holds them: unset where no config stated any host, which is a process no
@@ -174,9 +192,9 @@ function hostRefusal(host: string, port: number | undefined, through: string): R
 		port,
 		named,
 		[
-			`a connection to ${port === undefined ? stated : `${stated}:${port}`} through ${through} is refused: its config's ${READS_HOSTS_FIELD} names ${named.length === 0 ? "no host" : named.join(", ")},`,
-			`and the gate holds every connection and lookup to those hosts and this machine's loopback alone.`,
-			`State ${stated} in the config's ${READS_HOSTS_FIELD}, or reach a host it names.`,
+			`${connectionToSaid(port === undefined ? stated : `${stated}:${port}`)} through ${through} ${BLOCKED_SAID}: ${readsHostsListSaid(named)},`,
+			`and connections and lookups are allowed only to those hosts and to this machine's loopback.`,
+			`Add ${stated} to the config's ${READS_HOSTS_FIELD}, or connect to a host it lists.`,
 		].join(" "),
 	);
 }
@@ -243,6 +261,8 @@ function opener(): string {
 	return line === undefined ? "a library's own code" : line.trim().replace(/^at /, "");
 }
 
+/** The clause of a refusal that names the destination the exit it was opened in admits. */
+export const admittedDestinationClause = (destinationText: string): string => `the egress(destination, act) it was opened in allows only ${destinationText}`;
 /** Returns why a connection to `to` through `through` is refused, or undefined where it is admitted: outside the zone, or inside an
  *  exit whose destination it reaches and whose host the config names. `to` is undefined where the connection doesn't state a host and
  *  port, as one to a socket file doesn't. */
@@ -253,11 +273,11 @@ function refusalOf(to: TConnection | undefined, through: string): TGateRefusal |
 	// A connection the exit admits is still held to the hosts the config names; one that states no host and port, as one to a socket
 	// file does, the exit alone determines.
 	if (destination !== undefined && to !== undefined && admits(destination, to)) return hostRefusal(to.host, to.port, through);
-	const refused = to === undefined ? "a connection that doesn't state a host and port" : `a connection to ${to.host}:${to.port}`;
-	const why = destination === undefined ? "it is outside an exit" : `the exit it is in admits ${destinationText(destination)} alone`;
+	const refused = to === undefined ? UNSTATED_CONNECTION_SAID : connectionToSaid(`${to.host}:${to.port}`);
+	const why = destination === undefined ? NOT_OPENED_IN_EGRESS_SAID : admittedDestinationClause(destinationText(destination));
 	return new EgressRefused(
 		to === undefined ? UNSTATED_DESTINATION : `${to.host}:${to.port}`,
-		`${refused} through ${through}, opened by ${opener()}, is refused: ${why}. Open it inside egress(destination, act) with the destination it leaves for, one of ${KINDS}.`,
+		`${refused} through ${through}, opened by ${opener()}, ${BLOCKED_SAID}: ${why}. ${OPEN_INSIDE_EGRESS_SAID}, giving the destination it connects to, which is one of ${KINDS}.`,
 	);
 }
 

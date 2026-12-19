@@ -101,10 +101,14 @@ export function rulesRemedy(rules: readonly TWaypointRule[], link: TLinkLine): T
 	return rules.some(({ saved }) => saved) ? typeCollectionRemedy(SAVED_DECLARATION_LABEL) : undefined;
 }
 
+/** The statement of a cycle of waypoints: each waypoint of it with where it is stated, each applying the next. */
+export const cycleStated = (cycle: readonly Pick<TWaypointRule, "outcome" | "source">[]): string =>
+	cycle.map((rule) => `"${rule.outcome}" (${ruleStatedAt(rule)})`).join(" applies ");
+
 /** The refusal of the rules that state `cycles`: each cycle by its waypoints and where each is stated, and the remedy that opens the
  *  first declaration of the cycles that `link` links. */
 export function waypointCycleRefusal(cycles: readonly (readonly TWaypointRule[])[], link: TLinkLine): TRpcRefusal {
-	const stated = cycles.map((cycle) => [...cycle, itemAt(cycle, 0)].map((rule) => `"${rule.outcome}" (${ruleStatedAt(rule)})`).join(" applies "));
+	const stated = cycles.map((cycle) => cycleStated([...cycle, itemAt(cycle, 0)]));
 	const error = `Waypoint cycle: ${stated.join("; ")}. Proving a waypoint of a cycle applies it again below itself. Remove the line of a proof or a wayfare that applies the next waypoint, or state the lines both waypoints read as a waypoint of their own.`;
 	const remedy = rulesRemedy(cycles.flat(), link);
 	return remedy === undefined ? { error, verdict: VERDICT.refuted } : { error, remedy, verdict: VERDICT.refuted };

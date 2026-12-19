@@ -114,7 +114,7 @@ function relax(placed: TEgoPlaced[], center: XYZ, { basis }: TEgoView): void {
 		for (let i = 0; i < chips.length; i++)
 			for (let j = i + 1; j < chips.length; j++) {
 				const [a, b] = [chips[i], chips[j]];
-				if (a === undefined || b === undefined) throw new Error(`relax reads chips ${i} and ${j} of ${chips.length}`);
+				if (a === undefined || b === undefined) throw new Error(`ego layout: chip ${i} or chip ${j} is missing from the ${chips.length} chips being spaced apart`);
 				const [dx, dy] = [b.sx - a.sx, b.sy - a.sy];
 				const overlapX = (a.w + b.w) / 2 + CHIP_GAP - Math.abs(dx);
 				const overlapY = CHIP_ROW + CHIP_GAP - Math.abs(dy);
@@ -127,7 +127,7 @@ function relax(placed: TEgoPlaced[], center: XYZ, { basis }: TEgoView): void {
 			}
 	chips.forEach(({ p, sx, sy }, i) => {
 		const from = moved[i];
-		if (from === undefined) throw new Error(`relax moves chip ${i} without its start`);
+		if (from === undefined) throw new Error(`ego layout: chip ${i} has no recorded starting position, so it can't be moved`);
 		p.pos = add(add(p.pos, basis.right, sx - from.sx), basis.up, sy - from.sy);
 		p.spokePoints[p.spokePoints.length - 1] = p.pos;
 	});

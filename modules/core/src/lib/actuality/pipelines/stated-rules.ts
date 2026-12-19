@@ -50,7 +50,7 @@ function heldRule(step: TStepperStep, stated: TStatedRule, parsed: TRuleLines, l
 /** The step a line of a rule stands as while a line of that same rule is being parsed and reads it: the line isn't parsed yet, so it is a
  *  Resolver error step, which a check at load refuses as a line that doesn't resolve. */
 function unparsedLine({ in: line, source }: TStepInput): TFeatureStep {
-	const description = `"${line}" is read while a line of its own rule is parsed, before it is parsed; a rule whose lines apply it again is refused as a cycle`;
+	const description = `"${line}" was needed before it was parsed, because another line of the same rule refers back to the rule. A rule whose lines apply the rule itself is a cycle and is rejected.`;
 	return { in: line, source, seqPath: [0], action: { ...UNRESOLVED_STEP, step: { description, action: async () => actionNotOK(description) } }, statements: new Map() };
 }
 
@@ -117,6 +117,8 @@ export function unresolvedParsedAgain(rules: readonly TWaypointRule[], parse: (l
 export function parsedRule(step: TStepperStep, stated: TStatedRule): TWaypointRule {
 	const rule = parsedOf.get(step)?.get(stated);
 	if (rule === undefined)
-		throw new Error(`the rule of "${stated.outcome}" is stated without its lines parsed; a Resolver parses a scope's rules once its lines have passed the hooks that state them`);
+		throw new Error(
+			`the lines of the rule for "${stated.outcome}" haven't been parsed yet. A Resolver parses a scope's rules after the hooks that declare them have run on its lines.`,
+		);
 	return rule;
 }

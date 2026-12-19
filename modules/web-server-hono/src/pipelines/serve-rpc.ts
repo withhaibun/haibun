@@ -155,17 +155,17 @@ function servedCallName(caller: TCaller, call: TRpcRequest): string {
  *  key, and the question is a Note it reads whose author is that key. */
 async function refusedReplyTo(world: TWorld, caller: TCaller, question: string): Promise<string | undefined> {
 	const { principal } = caller;
-	if (principal === undefined) return `a call replies to the question ${question} only where its caller proved the key that wrote it, and this caller didn't prove a key`;
+	if (principal === undefined) return `this call replies to the question ${question}, and only the key that wrote a question may reply to it. The caller didn't prove a key.`;
 	let note: Record<string, unknown> | undefined;
 	try {
 		note = await runInCall(verifiedCallerAt(caller), () => recordOf(world.shared.getStore(), NOTE_LABEL, question, AccessQuery.all));
 	} catch (err) {
-		return `the question ${question} that the call replies to isn't read for its caller: ${errorDetail(err)}`;
+		return `the question ${question} that this call replies to couldn't be read for the caller: ${errorDetail(err)}`;
 	}
-	if (note === undefined) return `the question ${question} that the call replies to isn't a Note its caller reads`;
+	if (note === undefined) return `the question ${question} that this call replies to isn't a Note the caller can read: no such Note exists, or the caller isn't allowed to read it`;
 	return note[LinkRelations.AUTHOR.rel] === principal
 		? undefined
-		: `the question ${question} that the call replies to was written by another key, and a call replies to its own caller's question`;
+		: `the question ${question} that this call replies to was written by another key, and only the key that wrote a question may reply to it`;
 }
 /**
  * The handshake a session's first call receives. `hostId` is the first part of every seqPath this host allocates, stated

@@ -48,6 +48,6 @@ export function fileDataBlob(data: string): Blob {
 /** A file's media type and its bytes in base64, from its data: URL. */
 export function fileDataParts(data: string): { encodingFormat: string; base64: string } {
 	const [, encodingFormat, base64] = FILE_DATA.exec(data) ?? [];
-	if (encodingFormat === undefined || base64 === undefined) throw new Error("a file's data is a data: URL in base64 that states its media type");
+	if (encodingFormat === undefined || base64 === undefined) throw new Error("a file's data must be a base64 data: URL that includes its media type");
 	return { encodingFormat, base64 };
 }

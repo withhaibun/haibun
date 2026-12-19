@@ -29,6 +29,8 @@ import {
 	actualityConditions,
 	verificationOf,
 	ActualityFileWithSchema,
+	ACTUALITIES_FILE_INVALID,
+	ACTUALITIES_FILE_REMEDY,
 	handOver,
 	handedOver,
 } from "./actualities.js";
@@ -314,7 +316,7 @@ describe("how long a group's features took", () => {
 		const { dir, config } = aGroup();
 		nodeFS.writeFileSync(path.join(dir, ACTUALITIES_FILE), JSON.stringify({ [machineKey()]: { features: {} } }));
 		const v = await verified(dir, config);
-		expect(() => recordFeatures(v, RECORDED_STATUS.completed, { "/a.feature": 100 })).toThrow("doesn't hold actualities by machine and conditions");
+		expect(() => recordFeatures(v, RECORDED_STATUS.completed, { "/a.feature": 100 })).toThrow(ACTUALITIES_FILE_INVALID);
 	});
 });
 
@@ -332,8 +334,9 @@ describe("an entry written before its features stated their traces", () => {
 		);
 		const warned = vi.spyOn(console, "warn").mockImplementation(() => undefined);
 		expect(() => recordFeatures(v, RECORDED_STATUS.completed, { "/a.feature": 100 })).toThrow(
-			/doesn't hold actualities by machine and conditions: .*\. Restore it from git or remove it\./s,
+			expect.objectContaining({ message: expect.stringContaining(`${ACTUALITIES_FILE_INVALID}: `) }),
 		);
+		expect(() => recordFeatures(v, RECORDED_STATUS.completed, { "/a.feature": 100 })).toThrow(ACTUALITIES_FILE_REMEDY);
 		expect(warned, "the entry isn't read as missing evidence").not.toHaveBeenCalled();
 		warned.mockRestore();
 	});

@@ -48,6 +48,19 @@ const VARIABLE_SAMPLE = 1000;
 /** How long a burst of announcements is collected before a still-running step's record is read again. */
 const STEP_RE_READ_AFTER_MS = 400;
 
+/** The title of a step, naming it by its key. */
+export const stepTitle = (key: string): string => `Step [${key}]`;
+
+/** The message a step the page can't read shows in place of its record. */
+export const stepNotReadMessage = (key: string): string => `${stepTitle(key)} wasn't read.`;
+
+/** The label that counts the variables a step set. */
+export const dataSetLabel = (count: number): string => `Data set (${count}):`;
+
+/** The refusal for a pane that opens a step detail at a record of a type it doesn't show. */
+export const recordTypeNotShownRefusal = (shown: string, persistedAs: string): string =>
+	`<${SHU_TAG.STEP_DETAIL}> shows only ${shown} records, and was opened with a record of the type ${persistedAs}`;
+
 /** The record of the step the view shows, its type and its id, or undefined before a pane opens it. */
 const StateSchema = z.object({ record: z.object({ persistedAs: z.string(), id: z.string() }).optional() });
 
@@ -108,7 +121,7 @@ export class ShuStepDetail extends ShuElement<typeof StateSchema> {
 	 *  type whose declaration doesn't name this view. */
 	async open(id: string, persistedAs: string): Promise<void> {
 		const shown = typeShownIn(SHU_TAG.STEP_DETAIL);
-		if (persistedAs !== shown) throw new Error(`<${SHU_TAG.STEP_DETAIL}> shows a ${shown} record, and was opened at a record of ${persistedAs}`);
+		if (persistedAs !== shown) throw new Error(recordTypeNotShownRefusal(shown, persistedAs));
 		this.setState({ record: { persistedAs, id } });
 		// Opening a step is a reader's move to it, stated as a record column states its record. The load below runs again
 		// whenever the actuality being read moves on, which isn't a move of the reader's, so it doesn't state the subject.
@@ -153,7 +166,7 @@ export class ShuStepDetail extends ShuElement<typeof StateSchema> {
 		const key = name === undefined ? record.id : formatSeqPath(name.path);
 		return this.#load.render({
 			...loadRenders(html`Loading step [${key}]`),
-			failed: (refusal) => emptyState({ message: `Step [${key}] wasn't read.`, next: refusalTpl(refusal) }),
+			failed: (refusal) => emptyState({ message: stepNotReadMessage(key), next: refusalTpl(refusal) }),
 			completed: (data) => this.renderContent(key, data, record),
 		});
 	}
@@ -181,15 +194,15 @@ export class ShuStepDetail extends ShuElement<typeof StateSchema> {
 	private renderContent(key: string, data: TStepData, record: TIndividualAddress): TemplateResult {
 		const { id } = record;
 		const { step, variablesSet } = data;
-		if (!step && variablesSet.length === 0) return emptyState({ message: `Actuality doesn't hold a record of step [${key}].`, next: actualityStepsNext() });
+		if (!step && variablesSet.length === 0) return emptyState({ message: `Actuality has no record of step [${key}].`, next: actualityStepsNext() });
 		const line = step === undefined ? undefined : stepLine(step);
 		return html`<div class="step-detail">
-			<h4>Step [${key}] ${line === undefined ? "" : whyTpl(id)}</h4>
+			<h4>${stepTitle(key)} ${line === undefined ? "" : whyTpl(id)}</h4>
 			${line === undefined ? "" : this.renderLine(line, record)}
 			${
 				variablesSet.length > 0
 					? html`
-				<div class="section"><span class="label">Data set (${variablesSet.length}):</span>
+				<div class="section"><span class="label">${dataSetLabel(variablesSet.length)}</span>
 					${variablesSet.map((v) => html`<div class="var-row"><span style="color:var(--shu-fg-faded);font-size:var(--shu-font-sm)">${v.graph}</span> ${this.variableRef(v)}</div>`)}
 				</div>
 			`

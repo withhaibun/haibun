@@ -60,6 +60,16 @@ type RpcCallOptions = {
  *  returned names the method it refused. A failure without a response doesn't name the method. */
 type RpcError = { error: string; answered: boolean; refusal?: TRpcRefusal };
 
+/** The refusal of a call that must be signed, from a client that holds no signer to sign it with. */
+export const unsignedActionRefusal = (baseUrl: string, action: string): string =>
+	`rpc ${baseUrl}: a call invoking ${action} must be signed, and this client has no signer. Pass sign to RpcClient.`;
+/** The refusal of reading the site's principal before the handshake, naming the connection and the call that completes it. */
+export const siteNotConnectedRefusal = (url: string): string =>
+	`the connection to ${url} hasn't completed its handshake, so the site's principal isn't available yet. Call connect() first.`;
+/** The reason of a call that failed after every attempt, naming the attempts it made. */
+export const rpcFailedAfterRefusal = (attempts: number): string => `rpc failed after ${attempts} attempts`;
+/** The refusal of a stream whose request answered with a non-OK status, naming the method and what the body states. */
+export const streamHttpStatusRefusal = (method: string, status: number, text: string): string => `stream ${method}: HTTP ${status}${text ? `, ${text}` : ""}`;
 /** A call that another instance refused or that didn't reach the instance after every attempt. `answered` is true when
  *  the instance returned the reason, which names the method. A reason the instance didn't return doesn't name the method
  *  or the host, so the message states both. `refusal` is the refusal the instance returned, with its cause and remedy. */
@@ -196,7 +206,7 @@ export class RpcClient {
 			const res = await this.send(call.url, { ...call.init, signal: controller.signal });
 			if (!res.ok || !res.body) {
 				const text = res.body ? await res.text().catch((unread: unknown) => `its body didn't read: ${errorDetail(unread)}`) : "";
-				throw new Error(`stream ${method}: HTTP ${res.status}${text ? `, ${text}` : ""}`);
+				throw new Error(streamHttpStatusRefusal(method, res.status, text));
 			}
 			yield* readNdjson<TChunk>(res.body);
 		} finally {
@@ -211,7 +221,7 @@ export class RpcClient {
 	private proving(action: string | undefined): TProveRequest {
 		if (!action) return provesNothing;
 		const sign = this.sign;
-		if (!sign) throw new Error(`rpc ${this.baseUrl}: a call invoking ${action} must be signed, and this client doesn't hold a signer. Pass sign to RpcClient.`);
+		if (!sign) throw new Error(unsignedActionRefusal(this.baseUrl, action));
 		return (request) => sign(request, action);
 	}
 
@@ -248,7 +258,7 @@ export class RpcClient {
 				await new Promise((r) => setTimeout(r, backoff + jitter));
 			}
 		}
-		return { error: `rpc failed after ${this.maxAttempts} attempts: ${errorDetail(lastErr)}`, answered: false };
+		return { error: `${rpcFailedAfterRefusal(this.maxAttempts)}: ${errorDetail(lastErr)}`, answered: false };
 	}
 }
 
@@ -273,7 +283,7 @@ export class RemoteInstance {
 	}
 
 	get site(): string {
-		if (!this.reported) throw new Error(`the connection to ${this.url} hasn't completed its handshake, so it doesn't hold the site's principal. Call connect() first.`);
+		if (!this.reported) throw new Error(siteNotConnectedRefusal(this.url));
 		return this.reported;
 	}
 }

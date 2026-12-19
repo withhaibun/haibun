@@ -8,7 +8,8 @@ import { describe, expect, it } from "vitest";
 import type { Quad, Term } from "@rdfjs/types";
 import { permissionOf } from "@haibun/core/lib/domains/actions.js";
 import { logicEngine, reasoner } from "../root.js";
-import { RULE_SET } from "../domains/reasoning.js";
+import { REASONER_BUILTIN, RULE_SET } from "../domains/reasoning.js";
+import { CYCLE_THROUGH_NEGATION, undefinedBuiltinReason } from "../domains/translation.js";
 import type { TLogicEngine, TReasoner, TReasonerSession } from "../ports.js";
 import { startSwipl } from "../adapters/swipl.js";
 import { containment } from "./containment.js";
@@ -18,6 +19,8 @@ import { proofOf } from "../derivations/proof.js";
 import { quadsOf } from "../derivations/n3.js";
 import { GRAMMAR, NOW, UNDER } from "../test/containment-cases.js";
 import { NOTE, PERSON, STEP, scopeWith } from "../test/claim-scope.js";
+
+/** The refusals the Prolog translation states, which the translation writes in its own source. */
 
 /** A session EYE ran: its sources, its query, whether it explained, and what EYE derived. */
 type TSession = { sources: string; query: string; explained: boolean; derived: string; ms: number };
@@ -69,8 +72,8 @@ describe("the translation of N3 rule sets into the engine's clauses", () => {
 
 	it("refuses a rule set it can't translate, naming each rule and the reason", { timeout: 60_000 }, async () => {
 		const check = await checks;
-		await expect(check(rules(RULE_SET.goals), rules(RULE_SET.goalsQuery), "")).rejects.toThrow(/the rule .* its head depends on itself through negation or aggregation/);
-		await expect(check(rules(RULE_SET.waypoints), rules(RULE_SET.goalsQuery), "")).rejects.toThrow(/the rule .* calls the built-in <urn:haibun:effect>/);
+		await expect(check(rules(RULE_SET.goals), rules(RULE_SET.goalsQuery), "")).rejects.toThrow(CYCLE_THROUGH_NEGATION);
+		await expect(check(rules(RULE_SET.waypoints), rules(RULE_SET.goalsQuery), "")).rejects.toThrow(undefinedBuiltinReason(`<${REASONER_BUILTIN.effect}>`));
 	});
 
 	it("loads the clauses a rule set translates into each engine of the process, so a second engine derives the clash too", { timeout: 180_000 }, async () => {

@@ -20,7 +20,7 @@ import { StepRegistry, createStepTool } from "@haibun/core/lib/steps/pipelines/s
 import { buildFeatureStepForTransport } from "@haibun/core/lib/steps/pipelines/call-step.js";
 import { dispatchStep } from "@haibun/core/lib/actuality/pipelines/step-dispatch.js";
 import { StoreClosingError } from "@haibun/core/lib/domains/store-closing.js";
-import MonitorStepper from "./monitor-stepper.js";
+import MonitorStepper, { logLineOf } from "./monitor-stepper.js";
 import { declareDomain } from "@haibun/core/lib/domains/declared-at.js";
 
 const said = (over: Partial<THaibunEvent> = {}): THaibunEvent =>
@@ -271,7 +271,7 @@ describe("what a page logs, as a call a transport carries", () => {
 			dispatchStep({ registry, world, steppers: [monitor] }, buildFeatureStepForTransport(tool, { event: { level: "info", message: "the page said", source: "the page" } }, path)),
 		);
 		expect(result.ok, result.errorMessage).toBe(true);
-		expect(logged, "the event reaches the event log").toEqual([expect.objectContaining({ level: "info", message: "[the page] the page said" })]);
+		expect(logged, "the event reaches the event log").toEqual([expect.objectContaining({ level: "info", message: logLineOf("the page", "the page said") })]);
 		expect(
 			await store.query({ subject: formatRecordName({ actuality: actualityFeatureOf(world.tag), path }), namedGraph: SEQ_PATH_LABEL }),
 			"the call doesn't leave a SeqPath record",

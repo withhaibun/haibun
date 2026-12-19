@@ -24,12 +24,24 @@ const STEP_CALL_SOURCE = "step-call";
 /** A page concern as a report names it: its key after its concern where it states one, as a page target does. */
 const concernSaid = ({ concern, key }: TPageConcern): string => (key === undefined ? concern : `${concern} "${key}"`);
 
+/** How the report of a step call that actuality refused says the call ended. */
+export const REFUSED_SAID = "was refused";
+/** How the report of a step call that never reached actuality says the call ended. */
+export const UNREACHED_SAID = "never reached actuality";
+
+/** The report of a step call's end, which names the call's concern and method, says how it ended, and states its cause. */
+export const stepCallReport = (concern: TPageConcern, method: string, said: string, cause: string): string =>
+	`the step call ${concernSaid(concern)} of ${method} ${said}: ${cause}`;
+
+/** The refusal of a method that no list of steps holds, which names the method. */
+export const undeclaredMethodRefusal = (method: string): string => `<shu-step-caller> calls ${method}, which actuality doesn't declare`;
+
 /** States a step call that ended refused: the concern that shows the call, the step it called, and the refusal's cause, so actuality's log
  *  holds the cause the person reads beside the form. A call the page never reached actuality with states that instead of a refusal, since
  *  `read-again` is the remedy only the page gives, for a call that outwaits the response or finds the server unreachable. */
 function reportRefusedCall(concern: TPageConcern, method: string, refusal: TPageRefusal): void {
-	const said = refusal.remedy?.do === READ_AGAIN_DO ? "never reached actuality" : "was refused";
-	reportToRun("warn", STEP_CALL_SOURCE, `the step call ${concernSaid(concern)} of ${method} ${said}: ${refusal.error}`);
+	const said = refusal.remedy?.do === READ_AGAIN_DO ? UNREACHED_SAID : REFUSED_SAID;
+	reportToRun("warn", STEP_CALL_SOURCE, stepCallReport(concern, method, said, refusal.error));
 }
 
 export class StepCallController {
@@ -50,7 +62,7 @@ export class StepCallController {
 	async definitionOf(method: string): Promise<TStepDefinition> {
 		await getAvailableSteps();
 		const definition = findStep(method);
-		if (definition === undefined) throw new Error(`<shu-step-caller> calls ${method}, which actuality doesn't declare`);
+		if (definition === undefined) throw new Error(undeclaredMethodRefusal(method));
 		if (!definition.callable) throw new RefusedCall(lacksActionCallRefused(method, pageLacksFor(definition)));
 		return definition;
 	}

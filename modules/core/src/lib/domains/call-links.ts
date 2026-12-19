@@ -58,16 +58,22 @@ export const RecordStepSchema = StepLinkSchema.extend({
 });
 export type TRecordStep = z.infer<typeof RecordStepSchema>;
 
+/** The refusal for a call that states it runs at once while the reader still has inputs to fill. */
+export const runsImmediatelyRefusal = (method: string, unboundCount: number): string =>
+	`a call to ${method} is declared to run immediately, but the reader must still fill ${unboundCount} of its inputs`;
+
+/** The refusal for a call that states it takes one input in place while the reader has another number of inputs to fill. */
+export const inlineInputRefusal = (method: string, unboundCount: number): string =>
+	`a call to ${method} is declared to take one input that the reader fills in place, but the reader must still fill ${unboundCount} of its inputs`;
+
 /**
  * Returns how a page runs a step a record offers: a read whose inputs the record fills runs at once, and a call states it runs at
  * once (`direct`) where the record fills its inputs, or with one field in place (`inline`) where one input remains. Another call
  * opens its step's form. Throws where a call states a way its step's inputs don't fit, since a page wouldn't run it as stated.
  */
 export function invokeOf(step: Pick<TRecordStep, "method" | "asks" | "unboundCount">, stated: TCallInvoke | undefined): TCallInvoke {
-	if (stated === CALL_INVOKE.direct && step.unboundCount !== 0)
-		throw new Error(`a call to ${step.method} states it runs at once, and ${step.unboundCount} of its inputs remain for a reader to fill`);
-	if (stated === CALL_INVOKE.inline && step.unboundCount !== 1)
-		throw new Error(`a call to ${step.method} states a reader fills its one input in place, and ${step.unboundCount} of its inputs remain`);
+	if (stated === CALL_INVOKE.direct && step.unboundCount !== 0) throw new Error(runsImmediatelyRefusal(step.method, step.unboundCount));
+	if (stated === CALL_INVOKE.inline && step.unboundCount !== 1) throw new Error(inlineInputRefusal(step.method, step.unboundCount));
 	if (stated !== undefined) return stated;
 	return step.asks === STEP_ASKS.read && step.unboundCount === 0 ? CALL_INVOKE.direct : CALL_INVOKE.form;
 }

@@ -52,7 +52,7 @@ export class ShuCellAgain extends ShuElement<typeof EmptyStateSchema> {
 
 	/** The cell this control renders. A control rendered without one is a fault in the view that renders it. */
 	private get shown(): TCellAgain {
-		if (this.cell === undefined) throw new Error(`<${SHU_TAG.CELL_AGAIN}> renders before it is given a cell`);
+		if (this.cell === undefined) throw new Error(`<${SHU_TAG.CELL_AGAIN}> has no cell to render. Set its cell property where it is rendered.`);
 		return this.cell;
 	}
 

@@ -21,13 +21,13 @@ const TERM_TYPE = { namedNode: "NamedNode", blankNode: "BlankNode", literal: "Li
 function nodeOf({ termType, value }: TProcessedTerm): NamedNode | BlankNode {
 	if (termType === TERM_TYPE.namedNode) return namedNode(value);
 	if (termType === TERM_TYPE.blankNode) return blankNode(value.replace(/^_:/, ""));
-	throw new Error(`the jsonld processor states a ${termType} where a node is the term. Check the document's @id values.`);
+	throw new Error(`the jsonld processor produced a ${termType} where a named node or a blank node is required. Check the document's @id values.`);
 }
 
 function objectOf(term: TProcessedTerm): Quad_Object {
 	if (term.termType !== TERM_TYPE.literal) return nodeOf(term);
 	if (term.language) return literal(term.value, term.language);
-	if (term.datatype === undefined) throw new Error(`the jsonld processor states the literal ${term.value} without a datatype. Check the document's values.`);
+	if (term.datatype === undefined) throw new Error(`the jsonld processor produced the literal ${term.value} without a datatype. Check the document's values.`);
 	return literal(term.value, namedNode(term.datatype.value));
 }
 

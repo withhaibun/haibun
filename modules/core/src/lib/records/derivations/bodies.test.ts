@@ -1,8 +1,22 @@
 import { describe, expect, it } from "vitest";
 import { Access, BODY_DIGEST, BODY_LABEL, LinkRelations } from "../../domains/resources.js";
-import { withBodies } from "./unit-bodies.js";
+import { bodyDigestWithoutFormsRefusal, bodyFormWithoutTextRefusal, withBodies } from "./unit-bodies.js";
 import { MEDIA_TYPE } from "../../domains/media-types.js";
-import { bodyDigestOf, bodyIdOf, bodyKindsOf, bodyOfForms, DEFAULT_BODY_KIND, formIn, preferredMediaType, preferredReading, readingKey, readingsOf } from "./bodies.js";
+import {
+	bodyDigestOf,
+	bodyIdOf,
+	bodyKindsOf,
+	bodyNoTextRefusal,
+	bodyTwoTextsRefusal,
+	bodyUnrankedRefusal,
+	bodyOfForms,
+	DEFAULT_BODY_KIND,
+	formIn,
+	preferredMediaType,
+	preferredReading,
+	readingKey,
+	readingsOf,
+} from "./bodies.js";
 
 const CONTENT = LinkRelations.CONTENT.rel;
 /** A type whose records link their Bodies. */
@@ -23,9 +37,9 @@ describe("a Body's text, chosen among its forms", () => {
 	});
 
 	it("is refused for a Body without a form, with two forms in one media type, or with several forms one of which BODY_PREFERENCE doesn't order", () => {
-		expect(() => preferredMediaType([], "a Body")).toThrow("doesn't hold a form of its text");
-		expect(() => preferredMediaType([MEDIA_TYPE.plain, MEDIA_TYPE.plain], "a Body")).toThrow("two forms in one media type");
-		expect(() => preferredMediaType([MEDIA_TYPE.plain, MEDIA_TYPE.json], "a Body")).toThrow(`BODY_PREFERENCE doesn't order ${MEDIA_TYPE.json}`);
+		expect(() => preferredMediaType([], "a Body")).toThrow(bodyNoTextRefusal("a Body"));
+		expect(() => preferredMediaType([MEDIA_TYPE.plain, MEDIA_TYPE.plain], "a Body")).toThrow(bodyTwoTextsRefusal("a Body", [MEDIA_TYPE.plain, MEDIA_TYPE.plain]));
+		expect(() => preferredMediaType([MEDIA_TYPE.plain, MEDIA_TYPE.json], "a Body")).toThrow(bodyUnrankedRefusal("a Body", [MEDIA_TYPE.plain, MEDIA_TYPE.json], [MEDIA_TYPE.json]));
 	});
 });
 
@@ -48,7 +62,7 @@ describe("the Bodies a type declares", () => {
 
 	it("are refused where one kind holds two texts whose forms BODY_PREFERENCE doesn't order", () => {
 		const declared = { params: { rel: CONTENT, mediaType: MEDIA_TYPE.json }, result: { rel: CONTENT, mediaType: MEDIA_TYPE.plain } } as const;
-		expect(() => bodyKindsOf("ToolCall", declared)).toThrow(`ToolCall's Body "${DEFAULT_BODY_KIND}" holds the forms`);
+		expect(() => bodyKindsOf("ToolCall", declared)).toThrow(bodyUnrankedRefusal(`ToolCall's Body "${DEFAULT_BODY_KIND}"`, [MEDIA_TYPE.json, MEDIA_TYPE.plain], [MEDIA_TYPE.json]));
 	});
 });
 
@@ -126,10 +140,10 @@ describe("the digest of a Body's forms", () => {
 	});
 
 	it("is refused for a write that states a digest without the forms the digest is drawn from", () => {
-		expect(() => written({ [BODY_DIGEST]: "a digest a caller chose" })).toThrow('the Body "b" is written with a digest and without its forms');
+		expect(() => written({ [BODY_DIGEST]: "a digest a caller chose" })).toThrow(bodyDigestWithoutFormsRefusal("b"));
 	});
 
 	it("is refused for a write that states a form of the Body without its text and its media type", () => {
-		expect(() => written({ representations: [html] })).toThrow('the Body "b" is written with some of its forms and without its text and its media type');
+		expect(() => written({ representations: [html] })).toThrow(bodyFormWithoutTextRefusal("b"));
 	});
 });

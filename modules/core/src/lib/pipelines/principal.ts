@@ -31,7 +31,7 @@ export function requirePrincipal(world: TWorld): string {
 	const p = currentPrincipal(world);
 	if (!p)
 		throw new Error(
-			"an acting principal isn't established, and an authored action requires one. Run the action inside runInCall with a principal, or set a principal with setPrincipal",
+			"no acting principal is set, and this action records who performed it. Run the action inside runInCall with a principal, or set a principal with setPrincipal.",
 		);
 	return p;
 }

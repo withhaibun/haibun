@@ -21,7 +21,7 @@ export function ruleLibrary(): (set: TRuleSource) => string {
 		try {
 			new Parser({ format: MEDIA_TYPE.n3 }).parse(text);
 		} catch (caught) {
-			throw new Error(`the rule set ${file.href} isn't N3 that N3.js reads: ${errorDetail(caught)}. Correct its rules.`);
+			throw new Error(`the rule set ${file.href} isn't valid N3, and N3.js couldn't parse it: ${errorDetail(caught)}. Correct its rules.`);
 		}
 		held.set(file.href, text);
 		return text;

@@ -17,17 +17,23 @@ type TFollowerState = { inFlight: number; ended?: string };
 /** A follower that just connected. */
 export const connected = (): TFollowerState => ({ inFlight: 0 });
 
+/** The end of a follower whose writes are waiting unread past the limit it allows. */
+export const writesWaitingUnread = (inFlight: number, limit: number): string => `${inFlight} writes to the follower were waiting unread, and the limit is ${limit}`;
+
+/** The refusal for a read counted with no write in flight, since a write is counted as sent before it is written. */
+export const READ_WITH_NO_WRITE_IN_FLIGHT = "a write was counted as read by the follower when no write was in flight. Count each write as sent before it is written.";
+
 /** A write sent to a follower: one more in flight, or the follower's end where the write would pass `limit`. An ended
  *  follower stays ended. */
 export function sentTo(state: TFollowerState, limit: number): TFollowerState {
 	if (state.ended !== undefined) return state;
-	if (state.inFlight >= limit) return { ...state, ended: `the follower held ${state.inFlight} writes it didn't read, and a follower holds at most ${limit}` };
+	if (state.inFlight >= limit) return { ...state, ended: writesWaitingUnread(state.inFlight, limit) };
 	return { inFlight: state.inFlight + 1 };
 }
 
 /** A write the follower read: one fewer in flight. */
 export function readBy(state: TFollowerState): TFollowerState {
-	if (state.inFlight === 0) throw new Error("a follower read a write that wasn't in flight; count each write as sent before it is written");
+	if (state.inFlight === 0) throw new Error(READ_WITH_NO_WRITE_IN_FLIGHT);
 	return { ...state, inFlight: state.inFlight - 1 };
 }
 

@@ -6,12 +6,17 @@
  */
 import { describe, expect, it } from "vitest";
 import { passWithDefaults } from "@haibun/core/lib/test/lib.js";
+import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
 import LogicStepper from "@haibun/logic/logic-stepper.js";
 import Haibun from "@haibun/core/steps/haibun-stepper.js";
 import VariablesStepper from "@haibun/core/steps/variables-stepper.js";
 import WayfareStepper from "@haibun/core/steps/wayfare-stepper.js";
 import { MAX_NESTED_SESSIONS } from "./waypoints.js";
+import { proofOnlyRefusal } from "@haibun/core/lib/actuality/pipelines/resolver.js";
+import { nestingLimitRefusal } from "../derivations/terms.js";
 import { wayfareHeading } from "@haibun/core/lib/domains/feature-headings.js";
+import { cycleStated } from "@haibun/core/lib/actuality/derivations/feature-waypoints.js";
+import { TEST_BASE } from "@haibun/core/lib/test/resolver-features.js";
 
 const STEPPERS = [Haibun, VariablesStepper, WayfareStepper, LogicStepper];
 const passes = async (...lines: string[]) => {
@@ -60,14 +65,15 @@ describe("waypoints' proofs on the reasoner", () => {
 	it("refuses, before actuality starts, a negation of a waypoint without a proof", { timeout: 60_000 }, async () => {
 		const result = await passWithDefaults([wayfareHeading("Knock"), 'set knocked to "yes"', "waypoint Knocked", "unknown whether not that Knocked"].join("\n"), STEPPERS);
 		expect(result.ok).toBe(false);
-		expect(result.failure?.error.message).toContain('reads the waypoint "Knocked" through its proof alone, and the waypoint doesn\'t state a proof');
+		expect(result.failure?.error.message).toContain(proofOnlyRefusal("not that Knocked", ["Knocked"]));
 		expect(result.featureResults, "no feature starts").toEqual([]);
 	});
 
 	it("refuses, before actuality starts, an outcome whose proof applies it again through a step's statements", { timeout: 60_000 }, async () => {
 		const result = await passWithDefaults([wayfareHeading("Loop"), "waypoint Loops with not that not that Loops"].join("\n"), STEPPERS);
 		expect(result.ok).toBe(false);
-		expect(result.failure?.error.message).toMatch(/"Loops" \(\S+:2\) applies "Loops"/);
+		const loop = { outcome: "Loops", source: { path: `${TEST_BASE}/features/test`, lineNumber: 2 } };
+		expect(result.failure?.error.message).toContain(cycleStated([loop, loop]));
 	});
 
 	it("refuses a proof that nests sessions past the bound of nesting", { timeout: 120_000 }, async () => {
@@ -76,6 +82,6 @@ describe("waypoints' proofs on the reasoner", () => {
 		const nests = Array.from({ length: chain }, (_, at) => `waypoint Nest ${at} with ${at === chain - 1 ? "variable nested is set" : `not that not that Nest ${at + 1}`}`);
 		const result = await passWithDefaults([wayfareHeading("Nest"), ...nests, "Nest 0"].join("\n"), STEPPERS);
 		expect(result.ok).toBe(false);
-		expect(result.failure?.error.message).toContain("the bound of nesting");
+		expect(result.failure?.error.message).toContain(nestingLimitRefusal(`Nest ${MAX_NESTED_SESSIONS}`, VERDICT.unknown, String(MAX_NESTED_SESSIONS)));
 	});
 });

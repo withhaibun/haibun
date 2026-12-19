@@ -55,12 +55,15 @@ function stepPredicates(declared: TStepAction): TPredicate[] {
 	return line === undefined ? [] : [{ name: predicateOf(declared), parts: stepParts(step), line, method }];
 }
 
+/** The message for steps that declare one predicate: it names the steps and the predicate. */
+export const predicateDeclaredTwiceRefusal = (methods: readonly string[], predicate: string): string =>
+	`${methods.join(" and ")} each declare the predicate ${predicate}; declare it on one step`;
+
 /** The predicates of the registry: each step's and each rule outcome's, and precedes. Throws where two steps declare one predicate,
  *  such as member_of, and names both. */
 export function predicatesOf(steps: readonly TStepAction[]): TPredicate[] {
 	const declaring = steps.filter(({ step }) => step.predicate !== undefined);
-	for (const [name, both] of Map.groupBy(declaring, predicateOf))
-		if (both.length > 1) throw new Error(`${both.map(methodOf).join(" and ")} each declare the predicate ${name}; declare it on one step`);
+	for (const [name, both] of Map.groupBy(declaring, predicateOf)) if (both.length > 1) throw new Error(predicateDeclaredTwiceRefusal(both.map(methodOf), name));
 	return [...steps.flatMap(stepPredicates), PRECEDES];
 }
 

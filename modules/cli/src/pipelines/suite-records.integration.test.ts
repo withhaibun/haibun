@@ -19,7 +19,7 @@ import { MAX_PAGE_ROWS } from "@haibun/core/lib/domains/hypermedia.js";
 import { STATUS, VERDICT } from "@haibun/core/lib/domains/protocol.js";
 import { SEQ_PATH_LABEL, AccessQuery } from "@haibun/core/lib/domains/resources.js";
 import { FeatureVariables } from "@haibun/core/lib/actuality/pipelines/feature-variables.js";
-import { SqliteQuadLayer } from "@haibun/core/lib/records/adapters/sqlite-quad-layer.js";
+import { SqliteQuadLayer, storeFullStatement, storeReadOnlyRefusal } from "@haibun/core/lib/records/adapters/sqlite-quad-layer.js";
 import { readUpTo } from "@haibun/core/lib/records/pipelines/record-reads.js";
 import { READING } from "@haibun/core/lib/steps/domains/stepper.js";
 import { WAYFARE_STEPPER } from "@haibun/core/lib/steps/domains/waypoint-call.js";
@@ -173,14 +173,14 @@ describe("a suite's records", () => {
 	});
 
 	it("refuse a write once the store holds its bound, and the suite fails, stating the store and its bound", async () => {
-		const { suite } = aSuite();
+		const { suite, store } = aSuite();
 		const said = vi.spyOn(console, "error").mockImplementation(() => undefined);
 		const bounded = (file: string, readOnly: boolean) => {
 			nodeFS.mkdirSync(path.dirname(file), { recursive: true });
 			return new SqliteQuadLayer({ path: file, wal: true, readOnly, bound: 10 });
 		};
 		expect(await runTheSuite(suite, bounded)).toBe(1);
-		expect(said.mock.calls.flat().join("\n")).toMatch(/holds 10 quads, its stated bound/);
+		expect(said.mock.calls.flat().join("\n")).toContain(storeFullStatement(store, 10));
 	});
 });
 
@@ -278,7 +278,7 @@ describe("a suite's records read by the unification", () => {
 		const below = await runReadingAt(Access.public, () => readSuiteRuns(ports));
 		expect(below, "a caller below the records' level reads none of them").toEqual({ configs: [], features: [], waypoints: [] });
 		await expect(world.shared.getStore(RECORDS_STORE).merge({ accessLevel: Access.private, "@type": EARL_LABEL.testSubject, id: "x", generatedAtTime: "t" })).rejects.toThrow(
-			/read-only/,
+			storeReadOnlyRefusal(store),
 		);
 		close();
 	});

@@ -24,6 +24,9 @@ export const declaredPorts = (steppers: readonly CStepper[]): TDeclaredPort[] =>
 			: Object.entries(options).flatMap(([name, { port }]) => (port === undefined ? [] : [{ option: getStepperOptionName(Stepper, name), unset: port.unset }]));
 	});
 
+/** The message for a port option that states a value which isn't a positive integer, naming the option and the value it states. */
+export const optionNotAPortRefusal = (option: string, stated: string): string => `${option} is set to "${stated}", which isn't a port. Set it to a positive integer.`;
+
 /** Returns `moduleOptions` with each declared port moved by `offset`: the port an option states, or the port a stepper opens where its
  *  option is unset. An option that doesn't open a port unset stays unset. Throws where an option doesn't state a port. */
 export function offsetPorts(moduleOptions: TModuleOptions, declared: readonly TDeclaredPort[], offset: number): TModuleOptions {
@@ -31,7 +34,7 @@ export function offsetPorts(moduleOptions: TModuleOptions, declared: readonly TD
 		const stated = moduleOptions[option];
 		if (stated === undefined) return unset === undefined ? [] : [[option, String(unset + offset)] as const];
 		const port = Number(stated);
-		if (!Number.isInteger(port) || port <= 0) throw new Error(`${option} states "${stated}", which isn't a port. State a positive integer.`);
+		if (!Number.isInteger(port) || port <= 0) throw new Error(optionNotAPortRefusal(option, stated));
 		return [[option, String(port + offset)] as const];
 	});
 	return { ...moduleOptions, ...Object.fromEntries(moved) };

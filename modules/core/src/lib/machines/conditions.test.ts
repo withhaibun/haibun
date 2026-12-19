@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { Conditions } from "./conditions.js";
+import { boundNotWholeRefusal, Conditions } from "./conditions.js";
 
 describe("conditions that repeat", () => {
 	it("starts a condition at its first occurrence, counts each repeat, and ends it with what it held", () => {
@@ -23,6 +23,6 @@ describe("conditions that repeat", () => {
 	});
 
 	it("refuses a bound that doesn't hold a condition", () => {
-		expect(() => new Conditions(0)).toThrow("holds at least one");
+		expect(() => new Conditions(0)).toThrow(boundNotWholeRefusal(0));
 	});
 });

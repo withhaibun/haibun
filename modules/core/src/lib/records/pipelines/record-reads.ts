@@ -46,6 +46,14 @@ type TPatternRead = (pattern: TQuadPattern) => Promise<TQuad[]>;
 /** The most records one read of a record's outgoing edges returns. The page states its count, so a record with more edges
  *  states a total past the records the page holds. */
 const OUTGOING_EDGE_LIMIT = 200;
+/** The refusal of a record whose outgoing edges pass the limit one read follows, stating its count and the limit. */
+export const outgoingEdgeLimitRefusal = (label: string, id: string, total: string, limit: number): string =>
+	`${label}(${id}) has ${total} outgoing edges, more than the ${limit} that outgoingEdgesOf reads`;
+/** The refusal of a read that matches more records than its bound, naming the type it reads. */
+export const readOverLimitRefusal = (label: string, bound: number): string =>
+	`the read of ${label} matched more than its limit of ${bound} records. Narrow it by a field, an edge or an access level.`;
+/** The refusal of a level read for a record the store doesn't hold, which has no level to read. */
+export const heldLevelMissingRefusal = (name: TRecordName): string => `${curieOf(name)} isn't in the store, so the access level to write it at can't be read from it`;
 
 /** A record, its outgoing edges, the count of its outgoing edges and the count of the records that reference it. */
 export type TRecordWithEdges = { vertex: Record<string, unknown>; edges: TQuadEdge[]; incomingCount: TCounted; outgoingCount: TCounted };
@@ -134,7 +142,7 @@ export async function outgoingEdgesOf(
 	accessLevel: AccessQueryLevel,
 ): Promise<Array<TQuadEdge & { direction: typeof EDGE_DIRECTION.out }>> {
 	const read = await store.readRecords(outgoingRead(label, id, accessLevel));
-	if (read.total > read.vertices.length) throw new Error(`${label}(${id}) holds ${statedTotal(read)} outgoing edges, past the ${OUTGOING_EDGE_LIMIT} limit of outgoingEdgesOf`);
+	if (read.total > read.vertices.length) throw new Error(outgoingEdgeLimitRefusal(label, id, statedTotal(read), OUTGOING_EDGE_LIMIT));
 	return edgesOf(read.vertices, EDGE_DIRECTION.out);
 }
 
@@ -152,7 +160,7 @@ export async function heldLevelIn(store: Pick<IQuadStore, "get">, name: TRecordN
  *  level it read. Throws where the store doesn't hold the record. */
 export async function heldLevelOf(store: Pick<IQuadStore, "get">, name: TRecordName): Promise<AccessLevel> {
 	const held = await heldLevelIn(store, name);
-	if (held === undefined) throw new Error(`the store doesn't hold ${curieOf(name)}, so a write of it doesn't read a level to state`);
+	if (held === undefined) throw new Error(heldLevelMissingRefusal(name));
 	return held;
 }
 
@@ -246,8 +254,7 @@ const FIRST_ID = "";
  *  records. The read states no bound of its own, since this reader states each page's. */
 export async function readUpTo(store: TRecordReader, input: TGraphQueryFieldsInput, bound: number): Promise<Record<string, unknown>[]> {
 	const vertices = await readOneOver(store, input, bound);
-	if (vertices.length > bound)
-		throw new Error(`the read of ${input.label === undefined ? "records" : input.label} holds more than its bound of ${bound} records; narrow it by a field, an edge or a level`);
+	if (vertices.length > bound) throw new Error(readOverLimitRefusal(input.label === undefined ? "records" : input.label, bound));
 	return vertices;
 }
 
@@ -294,7 +301,7 @@ export function recordMembers(
 	item: (record: Record<string, unknown>) => TListItem,
 ): TDomainMembers {
 	const { topology } = type;
-	if (!isPersisted(topology)) throw new Error(`${type.selectors.join(", ")} doesn't persist its records, so a quantifier can't range over them`);
+	if (!isPersisted(topology)) throw new Error(`the domain ${type.selectors.join(", ")} isn't stored as records, so a quantifier can't range over its records`);
 	return {
 		indexed: indexedFields(topology),
 		read: async (world, endedBy, { filters, order }) => {
@@ -314,7 +321,7 @@ export function recordMembers(
  *  step. Throws for a type that doesn't persist its records. */
 function readEndedBy(store: TRecordReader, type: TDomainDefinition, at: number, read: Omit<TGraphQueryFieldsInput, "label">, bound: number): Promise<Record<string, unknown>[]> {
 	const { topology } = type;
-	if (!isPersisted(topology)) throw new Error(`${type.selectors.join(", ")} doesn't persist its records, so a read can't bound them by when they ended`);
+	if (!isPersisted(topology)) throw new Error(`the domain ${type.selectors.join(", ")} isn't stored as records, so a read can't select its records by when they ended`);
 	const ended: TSearchCondition = { predicate: endFieldOf(topology), operator: "lte", value: new Date(at).toISOString() };
 	return readUpTo(store, { ...read, label: topology.persistedAs, filters: [...(read.filters === undefined ? [] : read.filters), ended] }, bound);
 }

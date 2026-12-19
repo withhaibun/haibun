@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import * as z from "zod";
-import { DomainUiSchema, type TDomainUi } from "./domain-preview.js";
-import { registerDomains } from "./domains.js";
+import { DomainUiSchema, UNINSPECTED_VIEW_SAID, type TDomainUi } from "./domain-preview.js";
+import { invalidPresentationRefusal, registerDomains } from "./domains.js";
 import { declareDomain } from "./declared-at.js";
 import { getDefaultWorld } from "../test/lib.js";
 
@@ -21,7 +21,7 @@ describe("a domain's presentation", () => {
 		const world = getDefaultWorld();
 		const uninspected = { component: "shu-monitor-column", summary: "Monitor" } as unknown as TDomainUi;
 		expect(() => registerDomains(world, [[declareDomain({ selectors: ["monitor"], schema: z.object({}), description: "a monitor", ui: uninspected })]])).toThrow(
-			"the domain monitor declares its presentation (ui) wrongly: a view states in one line what it inspects",
+			invalidPresentationRefusal("monitor", UNINSPECTED_VIEW_SAID),
 		);
 	});
 });

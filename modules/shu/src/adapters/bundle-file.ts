@@ -31,12 +31,15 @@ const LABEL_FONT_RANGES_FILE = join(dirname(LABEL_FONT_FILE), "..", "unicode.jso
 /** The command that writes every bundle. */
 const BUILD_COMMAND = "npm run build in modules/shu";
 
+/** The refusal of a bundle that isn't built, which names the bundle, its path and the command that builds it. */
+export const unbuiltRefusal = (what: string, path: string): string => `${what} at ${path} isn't built. Run ${BUILD_COMMAND}.`;
+
 /** Runs `read` on the file at `path`, or throws a refusal that names the bundle and the command that builds it. */
 function built<T>(path: string, what: string, read: (path: string) => T): T {
 	try {
 		return read(path);
 	} catch (err) {
-		throw new Error(`${what} at ${path} isn't built. Run ${BUILD_COMMAND}.`, { cause: err });
+		throw new Error(unbuiltRefusal(what, path), { cause: err });
 	}
 }
 

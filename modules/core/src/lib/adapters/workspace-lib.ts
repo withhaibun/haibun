@@ -30,7 +30,7 @@ export async function getSteppers(stepperEntries: TStepperEntry[]) {
 				const S = await getStepper(entry);
 				if (!steppers.includes(S)) steppers.push(S);
 			} catch (e) {
-				console.error(`get ${entry} from "${getModuleLocation(entry)}" failed`, e);
+				console.error(`couldn't load the stepper ${entry} from "${getModuleLocation(entry)}"`, e);
 				throw e;
 			}
 		} else {
@@ -117,6 +117,10 @@ const unresolved = (message: string, code: (typeof UNRESOLVED_PACKAGE)[keyof typ
 /** Whether `err` states that a package isn't installed or doesn't export a subpath. */
 export const isUnresolvedPackage = (err: unknown): boolean => err instanceof Error && Object.values<unknown>(UNRESOLVED_PACKAGE).includes(Reflect.get(err, "code"));
 
+/** The refusal of a package that no directory at or above `from` holds, which names the package and where the search began. */
+export const packageNotInstalledRefusal = (pkgName: string, from: string): string =>
+	`the package ${pkgName} isn't installed at or above ${from}, and isn't a package there; install it in the workspace`;
+
 /** Returns the directory of the package `pkgName`, as Node finds it from `from`: the nearest directory at or above `from` that is that
  *  package, since a package names itself from inside it, or that holds it in its node_modules. Throws where a directory at or above
  *  `from` doesn't hold it, with the code `UNRESOLVED_PACKAGE.notFound`. */
@@ -125,10 +129,12 @@ function packageDir(pkgName: string, from: string, fs: Pick<TFileSystem, "exists
 		if (packageJsonAt(dir, fs)?.name === pkgName) return dir;
 		const installed = path.join(dir, "node_modules", pkgName);
 		if (packageJsonAt(installed, fs) !== undefined) return installed;
-		if (path.dirname(dir) === dir)
-			throw unresolved(`the package ${pkgName} isn't installed at or above ${from}, and isn't a package there; install it in the workspace`, UNRESOLVED_PACKAGE.notFound);
+		if (path.dirname(dir) === dir) throw unresolved(packageNotInstalledRefusal(pkgName, from), UNRESOLVED_PACKAGE.notFound);
 	}
 }
+
+/** The refusal of an exports condition map that names no target for a subpath, which names the package and the subpath. */
+export const conditionMapWithoutTargetRefusal = (pkgName: string, subpath: string): string => `package ${pkgName} exports a condition map without a target for subpath ${subpath}`;
 
 /** Returns where a package exports `subpath`, as Node maps it: the exact export, else the pattern with the longest prefix, each at its
  *  `default` branch, which the compiled output takes where the `haibun-source` condition is inactive. A package without an exports map
@@ -138,7 +144,7 @@ function exportedPath(pkgDir: string, pkgName: string, subpath: string, exports:
 	const target = (t: TExportTarget): string => {
 		if (typeof t === "string") return t;
 		const chosen = t.default ?? t.node ?? t.require ?? t.import ?? Object.values(t)[0];
-		if (chosen === undefined) throw new Error(`package ${pkgName} exports a condition map without a target for subpath ${subpath}`);
+		if (chosen === undefined) throw new Error(conditionMapWithoutTargetRefusal(pkgName, subpath));
 		return target(chosen);
 	};
 	const exact = exports[subpath] || exports[`${subpath}.js`];
@@ -173,7 +179,7 @@ export function stepperNameRefusal(name: string, cwd: string, root: string): str
 		return within.startsWith("..") || path.isAbsolute(within) ? `the stepper ${name} is outside the workspace ${root}; name a stepper within it, or a package's export` : undefined;
 	}
 	if (namesPackage(name) || CORE_STEPPER_NAME.test(name)) return undefined;
-	return `${name} doesn't name a stepper: name a package's export such as @haibun/web-playwright, a path from the config's directory such as ./gold-stepper.ts, or a core stepper's name such as variables-stepper`;
+	return `${name} isn't a valid stepper name. Use a package's export such as @haibun/web-playwright, a path from the config's directory such as ./gold-stepper.ts, or a core stepper's name such as variables-stepper`;
 }
 
 /** Returns the file of the stepper `name` names, and throws where `stepperNameRefusal` refuses it. */
@@ -191,7 +197,7 @@ async function getStepper(s: string) {
 		const S: CStepper = await use(loc);
 		return S;
 	} catch (e) {
-		console.error(`could not use ${s}`);
+		console.error(`couldn't load the stepper ${s}`);
 		throw e;
 	}
 }

@@ -6,12 +6,16 @@ import { GraphQuerySchema, PAGE_ROWS, pageBound } from "../domains/quad-types.js
 import { readUpTo, recordOf } from "../../records/pipelines/record-reads.js";
 import { describe, it, expect, beforeEach, beforeAll } from "vitest";
 import { accessBound, runAuthorizedWith, runReadingAt, writeBound } from "../../domains/capability-context.js";
-import { readAction, readCeilingOf, writeAction } from "../../domains/actions.js";
+import { readAction, readCeilingOf, undeclaredLevelRefusal, writeAction } from "../../domains/actions.js";
 import { Access, GeneratedAtTimeTextSchema, LinkRelations, SEQ_PATH_LABEL, type AccessLevel, AccessQuery } from "../../domains/resources.js";
 import { REFUSAL_CAUSE, REMEDY } from "../../domains/refusal-terms.js";
 import { itemAt } from "../../domains/item-at.js";
 import { COUNT_CEILING, MAX_PAGE_ROWS } from "../../domains/hypermedia.js";
-import { NotUnique, referenceTo, WRITE_VERB } from "../../records/domains/unit.js";
+import { notUniqueRefusal, NotUnique, referenceTo, WRITE_VERB } from "../../records/domains/unit.js";
+import { referenceNotTypedRefusal, undeclaredEdgeRefusal } from "../../records/derivations/unit-parts.js";
+import { unfitRecordRefusal, MISSING_VALUE } from "../../domains/json-text.js";
+import { typedReadSchemaRefusal } from "../domains/quad-types.js";
+import { federatedSiteRefusal, termSpansStoresRefusal } from "./quad-store.js";
 
 describe("QuadStore Contexts", () => {
 	let store: QuadStore;
@@ -101,7 +105,7 @@ describe("backing routing is shared along the store chain, and a registration ne
 		const term = (types: string[]) => store.readRecords(GraphQuerySchema.parse({ textQuery: "hello", types, accessLevel: Access.private, bound: pageBound(PAGE_ROWS) }));
 		expect(await term(["Letter", "Unwritten"]), "a type before its first write holds no record").toBe(page);
 		await store.merge({ "@type": "Draft", "@id": "d1", subject: "hello", accessLevel: Access.private });
-		await expect(term(["Letter", "Draft"])).rejects.toThrow("the types Letter, Draft are held by 2 stores");
+		await expect(term(["Letter", "Draft"])).rejects.toThrow(termSpansStoresRefusal(["Letter", "Draft"], 2));
 	});
 
 	it("an id prefix's types read in each store that holds them, as one page in the read's order with the count of every store's records", async () => {
@@ -178,7 +182,7 @@ describe("federated clustered reads (reads-first federation)", () => {
 		const { quads } = await store.getClusteredQuads({ perTypeLimit: 10, accessLevel: "private", records: "whole" });
 		expect(Object.fromEntries(quads.map((q) => [q.predicate, q.objectType]))).toMatchObject({ isPartOf: "Step", seenBy: "Other", name: undefined });
 		await expect(store.merge({ "@type": "Step", id: "s2", seenBy: referenceTo("Elsewhere", "o0"), accessLevel: Access.private })).rejects.toThrow(
-			'Step\'s edge seenBy reaches Step or Other as Type:id, and its reference is "Elsewhere:o0"',
+			referenceNotTypedRefusal("Step", "seenBy", ["Step", "Other"], "Elsewhere:o0"),
 		);
 	});
 
@@ -210,7 +214,7 @@ describe("federated clustered reads (reads-first federation)", () => {
 	it("refuses a second source for the same site, site principals must be unique in a federation", () => {
 		const store = new QuadStore(newStoreChain());
 		store.federate(peer("did:site:remote.1", "Document", "a"));
-		expect(() => store.federate(peer("did:site:remote.1", "Document", "b"))).toThrow(/already federated/);
+		expect(() => store.federate(peer("did:site:remote.1", "Document", "b"))).toThrow(federatedSiteRefusal("did:site:remote.1"));
 	});
 
 	it("carries federation along the store chain by reference, and unfederate removes it everywhere", async () => {
@@ -392,9 +396,11 @@ describe("the level each quad a run holds is written and read at", () => {
 	});
 
 	it("refuses a record, a field and an edge at a level the record's type doesn't declare", async () => {
-		await expect(store.merge({ "@type": NOTICE, id: "notice-1", text: "kept", accessLevel: Access.private })).rejects.toThrow("Notice is written at private");
+		await expect(store.merge({ "@type": NOTICE, id: "notice-1", text: "kept", accessLevel: Access.private })).rejects.toThrow(
+			undeclaredLevelRefusal(NOTICE, Access.private, [Access.public]),
+		);
 		await store.merge({ accessLevel: Access.public, "@type": NOTICE, id: "notice-2", text: "published" });
-		await expect(store.merge({ "@type": NOTICE, "@id": "notice-2", accessLevel: Access.private })).rejects.toThrow("Notice is written at private");
+		await expect(store.merge({ "@type": NOTICE, "@id": "notice-2", accessLevel: Access.private })).rejects.toThrow(undeclaredLevelRefusal(NOTICE, Access.private, [Access.public]));
 		expect(await store.query({ subject: "notice-1", namedGraph: NOTICE }), "and the refused record isn't held").toEqual([]);
 	});
 
@@ -467,11 +473,10 @@ describe("the provenance a store states for each record a unit writes", () => {
 describe("the time a record states it was generated", () => {
 	const SCHEMA = z.object({ id: z.string(), title: z.string(), generatedAtTime: GeneratedAtTimeTextSchema, accessLevel: z.string().optional() });
 	const DATED = { Dated: { schema: SCHEMA } };
+	const UNDATED = `generatedAtTime is ${MISSING_VALUE}`;
 	it("refuses a write of a type whose schema holds generatedAtTime where the record doesn't state it", async () => {
 		const store = storeDeclaring(DATED, OPEN_TEST_LEVELS);
-		await expect(store.merge({ accessLevel: Access.private, "@type": "Dated", id: "d1", title: "undated" })).rejects.toThrow(
-			"A write of a Dated record is refused: generatedAtTime is an absent value",
-		);
+		await expect(store.merge({ accessLevel: Access.private, "@type": "Dated", id: "d1", title: "undated" })).rejects.toThrow(`${unfitRecordRefusal("Dated", true)}: ${UNDATED}`);
 		await store.merge({ accessLevel: Access.private, "@type": "Dated", id: "d2", title: "dated", generatedAtTime: "2026-07-01T00:00:00.000Z" });
 		expect(await store.get("d2", LinkRelations.GENERATED_AT_TIME.rel, "Dated")).toBe("2026-07-01T00:00:00.000Z");
 	});
@@ -480,9 +485,7 @@ describe("the time a record states it was generated", () => {
 		await undeclared.merge({ "@type": "Dated", id: "d1", title: "undated", accessLevel: Access.private });
 		const store = storeDeclaring(DATED, OPEN_TEST_LEVELS);
 		undeclared.carryNonVariableQuadsTo(store);
-		await expect(readUpTo(store, { accessLevel: AccessQuery.all, label: "Dated" }, MAX_PAGE_ROWS)).rejects.toThrow(
-			"A stored Dated record is refused on read: generatedAtTime is an absent value",
-		);
+		await expect(readUpTo(store, { accessLevel: AccessQuery.all, label: "Dated" }, MAX_PAGE_ROWS)).rejects.toThrow(`${unfitRecordRefusal("Dated", false)}: ${UNDATED}`);
 	});
 });
 
@@ -508,7 +511,7 @@ describe("the edges a store of quads writes", () => {
 		await store.merge({ "@type": "Step", "@id": "a", isPartOf: referenceTo("Step", "b"), accessLevel: Access.private });
 		expect((await store.query({ subject: "a", predicate: "isPartOf" })).map(({ object }) => object)).toEqual(["b"]);
 		await expect(store.merge({ "@type": "Step", "@id": "a", wroteBy: referenceTo("Step", "b"), accessLevel: Access.private })).rejects.toThrow(
-			"Step doesn't declare the edge wroteBy",
+			undeclaredEdgeRefusal("Step", "wroteBy"),
 		);
 	});
 });
@@ -527,9 +530,7 @@ describe("a typed read of one record", () => {
 	});
 
 	it("refuses a schema other than the one the type's declaration registers", async () => {
-		await expect(store().readRecord({ label: NOTE.label, schema: NoteSchema.extend({}) }, "n1", AccessQuery.all)).rejects.toThrow(
-			/a typed read of Note parses with the schema Note's domain registers/,
-		);
+		await expect(store().readRecord({ label: NOTE.label, schema: NoteSchema.extend({}) }, "n1", AccessQuery.all)).rejects.toThrow(typedReadSchemaRefusal("Note"));
 	});
 });
 
@@ -542,7 +543,7 @@ describe("the sets of properties a type declares unique", () => {
 		const held = store();
 		await held.merge(placed("a", "/lists/1", 5));
 		await expect(held.merge(placed("b", "/lists/1", 5))).rejects.toThrow(NotUnique);
-		await expect(held.merge(placed("b", "/lists/1", 5))).rejects.toThrow('Placed "b" isn\'t written: another Placed holds list "/lists/1" and place 5');
+		await expect(held.merge(placed("b", "/lists/1", 5))).rejects.toThrow(notUniqueRefusal({ label: PLACED, id: "b" }, { list: "/lists/1", place: 5 }));
 		expect(await held.query({ subject: "b", namedGraph: PLACED })).toEqual([]);
 	});
 

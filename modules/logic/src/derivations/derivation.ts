@@ -16,7 +16,8 @@ const text = (record: TRecord, field: string): string | undefined => (typeof rec
 const pathOf = (record: TRecord): number[] => {
 	const id = text(record, SEQ_PATH_FIELD.id);
 	const name = id === undefined ? undefined : parseRecordName(id);
-	if (name === undefined) throw new Error("A step record of this feature doesn't name its step by its position. Show the derivation in an actuality this build of haibun records.");
+	if (name === undefined)
+		throw new Error("A step record of this feature has an id that doesn't give the step's position. Show the derivation in an actuality this build of haibun records.");
 	return name.path;
 };
 const verdictOf = (record: TRecord): TVerdict | undefined => {
@@ -83,9 +84,9 @@ export function derivationOf(records: TRecord[], rootId: string, isNode: (called
 		.sort((a, b) => compareSeqPath(pathOf(a), pathOf(b)));
 	const root = under.find((record) => record[SEQ_PATH_FIELD.id] === rootId);
 	if (root === undefined)
-		throw new Error(`The store doesn't hold ${rootId}, the record of the statement the derivation proves. Show the derivation where the store keeps step records.`);
+		throw new Error(`The store has no record ${rootId}, which is the record of the statement the derivation proves. Show the derivation where the store keeps step records.`);
 	const verdict = verdictOf(root);
-	if (verdict === undefined) throw new Error(`The record ${rootId} doesn't state a verdict, since its proof didn't end. Show the derivation once the proof ends.`);
+	if (verdict === undefined) throw new Error(`The record ${rootId} has no verdict, because its proof didn't finish. Show the derivation once the proof ends.`);
 	const calls = under
 		.filter((record) => !isNode(text(record, SEQ_PATH_FIELD.called)))
 		.map((record) => ({

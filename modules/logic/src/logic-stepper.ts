@@ -85,11 +85,15 @@ export default class LogicStepper extends AStepper implements IHasCycles, IHasOp
 
 	options = {
 		VOCABULARIES: {
-			desc: `The standard vocabularies whose axioms the reasoner reads beside the ontology, comma-separated, of those the vocabulary registry holds: ${VOCABULARY_ENTRIES.map((entry) => entry.prefix).join(", ")}. Unset, the reasoner reads the ontology alone`,
+			desc: `The standard vocabularies whose axioms the reasoner uses in addition to the ontology, separated by commas. The vocabulary registry has these: ${VOCABULARY_ENTRIES.map((entry) => entry.prefix).join(", ")}. When unset, the reasoner uses the ontology alone`,
 			parse: (input: string) => {
 				const named = input.split(",").map((prefix) => prefix.trim());
 				const unheld = named.filter((prefix) => !VOCABULARY_ENTRIES.some((entry) => entry.prefix === prefix));
-				return unheld.length === 0 ? { result: named } : { parseError: `VOCABULARIES: the registry doesn't hold ${unheld.join(", ")}` };
+				return unheld.length === 0
+					? { result: named }
+					: {
+							parseError: `VOCABULARIES: the vocabulary registry has no entry for ${unheld.join(", ")}. Use one or more of ${VOCABULARY_ENTRIES.map((entry) => entry.prefix).join(", ")}`,
+						};
 			},
 		},
 	};
@@ -177,8 +181,9 @@ export default class LogicStepper extends AStepper implements IHasCycles, IHasOp
 	private readonly domainGoalDomain: TDomainDefinition = declareDomain({
 		selectors: [DOMAIN_DOMAIN_GOAL],
 		schema: z.string().min(1),
-		description: "A domain goal: a registered domain's key, whose fact ensure makes hold by the goal's plan",
-		refuses: (term) => (this.domainKeys().includes(term) ? undefined : `"${term}" doesn't name a registered domain; the Domain records list them`),
+		descriptionMedia: MEDIA_TYPE.markdown,
+		description: "A domain goal: the key of a registered domain. `ensure` runs the goal's plan so that a fact of that domain exists",
+		refuses: (term) => (this.domainKeys().includes(term) ? undefined : `"${term}" isn't the key of a registered domain. The Domain records list the registered domains`),
 		completions: (term) => this.domainKeys().filter((key) => key.startsWith(term)),
 	});
 
@@ -286,15 +291,16 @@ export default class LogicStepper extends AStepper implements IHasCycles, IHasOp
 		},
 		plan: {
 			gwta: `plan {goal: ${DOMAIN_DOMAIN_KEY}}`,
+			descriptionMedia: MEDIA_TYPE.markdown,
 			description:
-				"Writes a plan toward a goal that isn't proved, the steps that would make it hold, held as facts of the plan's graph under the principal that begins it. Returns the step its next advance calls and the parameters that step takes.",
+				"Writes a plan toward a goal that isn't proved: the steps that would prove it, stored as facts of the plan's graph and owned by the principal that begins it. Returns the step that the next `advance plan` calls and the parameters that step takes.",
 			contract: { products: DOMAIN_PLAN_PROGRESS, changes: PLAN_CHANGES },
 			action: ({ goal }, featureStep) => planBegun(this.goalScope(), featureStep, goal),
 		},
 		advancePlan: {
 			gwta: `advance plan {plan: ${DOMAIN_PLAN_ID}} with {args: ${DOMAIN_JSON_OBJECT}}`,
 			description:
-				"Calls the next step of a plan, as it holds now, under this step with the values given, and holds the fact it asserted. Only the principal that began the plan advances it, since the values are that principal's.",
+				"Calls the next step of a plan, as the plan is now, under this step with the values given, and records the fact that step asserted. Only the principal that began the plan may advance it, since the values are that principal's.",
 			contract: { products: DOMAIN_PLAN_PROGRESS, changes: PLAN_CHANGES },
 			action: ({ plan, args }, featureStep) => planAdvanced(this.goalScope(), featureStep, plan, args),
 		},
@@ -314,7 +320,7 @@ export default class LogicStepper extends AStepper implements IHasCycles, IHasOp
 				"Proves a statement of one step under this step, and returns its verdict, the records its proof wrote, the calls among them with the actions that allowed each, and the line of the first goal it couldn't prove.",
 			contract: { actionType: OUTSIDE_ACTION.view, products: DOMAIN_DERIVATION },
 			action: async ({ statement }, featureStep) => {
-				if (statement.length !== 1) return actionNotOK(`\`${featureStep.in}\` states ${statement.length} steps. State one step to show its derivation.`);
+				if (statement.length !== 1) return actionNotOK(`\`${featureStep.in}\` contains ${statement.length} steps. Give exactly one step to show its derivation.`);
 				return actionOKWithProducts(await derivationUnder(stepperContext(this.getWorld(), this.steppers), reasoner(), featureStep, itemAt(statement, 0)));
 			},
 		},
@@ -392,13 +398,14 @@ export default class LogicStepper extends AStepper implements IHasCycles, IHasOp
 			contract: {},
 			readsAt: Access.public,
 			gwta: `call {method: ${DOMAIN_STEP_METHOD}} with {input: ${DOMAIN_JSON_OBJECT}} is the line {line: ${DOMAIN_TEXT}}`,
-			description: "Holds where a call a transport carries, a method with its named parameters, and a line parse to the same statement, as a model's tool call and a line do.",
+			description:
+				"Holds where a call made over a transport (a method with its named parameters) and a line parse to the same statement, as a model's tool call and the equivalent line do.",
 			action: ({ method, input, line }) => {
 				const world = this.getWorld();
 				const { call, written, same } = callAndLine(world, this.steppers, method, input, line);
 				if (same) return actionOK();
 				return actionNotOK(
-					`The call ${method} states \`${lineOfAst(world, this.steppers, call)}\`, and \`${line}\` states \`${lineOfAst(world, this.steppers, written)}\`. Give the call the values the line states.`,
+					`The call ${method} parses to \`${lineOfAst(world, this.steppers, call)}\`, and the line \`${line}\` parses to \`${lineOfAst(world, this.steppers, written)}\`, which differ. Give the call the same values as the line.`,
 				);
 			},
 		},

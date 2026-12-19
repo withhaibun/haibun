@@ -7,6 +7,8 @@ import { opens, railMarkers, type TLogRow } from "./shu-monitor-column.js";
 import { markFor } from "../derivations/event-marker.js";
 import { MARK_COLOUR } from "../derivations/status-mark.js";
 
+const RPC_LOG = 'RPC: {"jsonrpc":"2.0"}';
+
 /** A log row, with only what the rail reads off it. */
 const row = (over: Partial<TLogRow> = {}): TLogRow => ({ time: "0.0s", timestamp: 0, level: "info", step: "a-step", message: "", icon: "", ...over });
 
@@ -83,11 +85,7 @@ describe("what pressing a row of the log opens", () => {
 	});
 
 	it("opens what actuality logged as the record it is, which a step row is not the only kind of", () => {
-		expect(opens(row({ record: { persistedAs: "LogMessage", id: "0.1.2#3" }, message: 'RPC: {"jsonrpc":"2.0"}' }))).toEqual({
-			paneType: "entity",
-			persistedAs: "LogMessage",
-			id: "0.1.2#3",
-		});
+		expect(opens(row({ record: { persistedAs: "LogMessage", id: "0.1.2#3" }, message: RPC_LOG }))).toEqual({ paneType: "entity", persistedAs: "LogMessage", id: "0.1.2#3" });
 	});
 
 	it("opens what actuality produced the same way", () => {

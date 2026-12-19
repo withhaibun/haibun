@@ -61,7 +61,7 @@ const isOrigin = (value: unknown): value is TOrigin => typeof value === "string"
 function variableOf(record: TVariable): TStepValue {
 	const term = record[VARIABLE_FIELD.name];
 	const origin = record[VARIABLE_FIELD.origin];
-	if (!isOrigin(origin)) throw new Error(`the variable ${term} states the origin ${origin}, which isn't one of ${Object.keys(Origin).join(", ")}`);
+	if (!isOrigin(origin)) throw new Error(`the record of the variable ${term} has the origin ${origin}, which isn't one of ${Object.keys(Origin).join(", ")}`);
 	return {
 		term,
 		domain: record[VARIABLE_FIELD.domain],
@@ -78,12 +78,38 @@ export const secretsOf = (world: Partial<Pick<TWorld, "shared">>): TSecrets => (
 /** Retrieves the recorded step statements that assign a value to the specified variable name. */
 function stepsOf(stepsThatSet: ReadonlyMap<string, string[]>, name: string): string[] {
 	const steps = stepsThatSet.get(name);
-	if (steps === undefined) throw new Error(`the steps that set "${name}" weren't read; read them for every variable a caller names`);
+	if (steps === undefined)
+		throw new Error(`the steps that set the variable "${name}" weren't looked up before they were needed. Look them up for every variable a caller requests.`);
 	return steps;
 }
 
 /** The domain of a binding: a metric that is a number is of the number domain, and every other binding is of the domain its term states. */
 const boundDomain = (bound: string | number, written: string): string => (typeof bound === "number" ? DOMAIN_NUMBER : written);
+
+/** The refusal of a store name that no store is registered under, which lists the registered store names where there are any. */
+export const unregisteredStoreRefusal = (target: string, available: readonly string[]): string =>
+	`no store named "${target}" is registered${available.length === 0 ? "" : ` (registered stores: ${available.join(", ")})`}`;
+
+/** The refusal of a set of a variable that is read-only, which a feature sets under another name. */
+export const readonlyVariableRefusal = (term: string): string => `the variable "${term}" is read-only; set a variable of another name`;
+
+/** The refusal of a variable name with a dot, which only a stepper's variable holds. */
+export const dottedVariableNameRefusal = (term: string): string => `the name "${term}" holds a dot, which only a stepper's variable holds; name the variable without a dot`;
+
+/** The refusal of a variable whose domain is not registered, which says how to declare the domain. */
+export const unregisteredDomainRefusal = (term: string, domain: string): string =>
+	`the variable "${term}" names the domain "${domain}", which isn't registered; declare it with set of or load its stepper`;
+
+/** The refusal of a filter or order on fields a domain's members do not index, which names the fields it does index. */
+export const unindexedMembersRefusal = (domainName: string, unindexed: readonly string[], indexed: readonly string[]): string =>
+	`the members of ${domainName} can't be filtered or ordered by ${unindexed.join(", ")}, which it doesn't index. Filter and order them by ${indexed.join(", ")}.`;
+
+/** The refusal of a read of a property that a domain does not declare, before the list of the properties it declares. */
+export const noPropertyRefusal = (label: string, field: string): string => `the domain '${label}' has no property named '${field}'`;
+
+/** The refusal of a dot path whose base holds no field `missing`, which names the fields `has` the base holds. */
+export const fieldMissingSaid = (where: string, missing: string, has: readonly string[]): string =>
+	has.length > 0 ? `${where} doesn't have ${missing}; it has ${has.join(", ")}` : `${where} doesn't have ${missing}, since it doesn't hold fields`;
 
 export class FeatureVariables {
 	private store: QuadStore;
@@ -166,9 +192,9 @@ export class FeatureVariables {
 
 	/** Registers a named store on this actuality's chain, refusing empty or duplicate names. */
 	registerNamedStore(name: string, store: IQuadStore): void {
-		if (name.trim() === "") throw new Error("a named store requires a non-empty name");
+		if (name.trim() === "") throw new Error("a named store can't be registered under an empty name. Give the store a name.");
 		const { named } = this.store.storeChain();
-		if (named.has(name)) throw new Error(`store "${name}" is already registered`);
+		if (named.has(name)) throw new Error(`a store named "${name}" is already registered. Register this store under another name.`);
 		named.set(name, store);
 	}
 
@@ -194,7 +220,7 @@ export class FeatureVariables {
 		const held = this.store.storeChain().named.get(target);
 		if (held === undefined) {
 			const available = this.storeNames();
-			throw new Error(`store "${target}" is not registered${available.length === 0 ? "" : ` (registered stores: ${available.join(", ")})`}`);
+			throw new Error(unregisteredStoreRefusal(target, available));
 		}
 		return held;
 	}
@@ -242,10 +268,10 @@ export class FeatureVariables {
 	}
 
 	async set(sv: TStepValue, provenance: TProvenanceIdentifier) {
-		if (sv.term.match(/.*\..*/)) throw Error(`the name "${sv.term}" holds a dot, which only a stepper's variable holds; name the variable without a dot`);
+		if (sv.term.match(/.*\..*/)) throw Error(dottedVariableNameRefusal(sv.term));
 		if (runEnvVariable(this.world, sv.term)) throw Error(`the environment holds "${sv.term}", which a feature reads and doesn't set; set a variable of another name`);
 		const existing = await this.getStoredEntry(sv.term);
-		if (existing?.readonly) throw Error(`the variable "${sv.term}" is read-only; set a variable of another name`);
+		if (existing?.readonly) throw Error(readonlyVariableRefusal(sv.term));
 		return await this._set(sv, provenance);
 	}
 
@@ -253,7 +279,7 @@ export class FeatureVariables {
 	async _set(sv: TStepValue, provenance: TProvenanceIdentifier) {
 		const domainKey = normalizeDomainKey(sv.domain);
 		const domain = this.world.domains[domainKey];
-		if (domain === undefined) throw Error(`the variable "${sv.term}" names the domain "${sv.domain}", which isn't registered; declare it with set of or load its stepper`);
+		if (domain === undefined) throw Error(unregisteredDomainRefusal(sv.term, sv.domain));
 		const normalized = { ...sv, domain: domainKey };
 		domain.coerce(normalized);
 		const setBy = formatRecordName({ actuality: actualityFeatureOf(this.world.tag), path: provenance.seq });
@@ -429,7 +455,8 @@ export class FeatureVariables {
 	/** A variable's value: the value its record holds, or a secret's value from `secretValues`. */
 	private valueOf(variable: TStepValue): unknown {
 		if (variable.secret !== true) return variable.value;
-		if (!this.secretValues.has(variable.term)) throw new Error(`The secret variable "${variable.term}" doesn't have a value: FeatureVariables didn't write it`);
+		if (!this.secretValues.has(variable.term))
+			throw new Error(`the secret variable "${variable.term}" has a record but no secret value in memory, which means this FeatureVariables didn't set it`);
 		return this.secretValues.get(variable.term);
 	}
 
@@ -456,7 +483,7 @@ export class FeatureVariables {
 		if (read.found || !("miss" in read)) return `${term} isn't set`;
 		const { at, missing, has } = read.miss;
 		const where = [parseDotPath(term).baseName, ...at].join(".");
-		return has.length > 0 ? `${where} doesn't have ${missing}; it has ${has.join(", ")}` : `${where} doesn't have ${missing}, since it doesn't hold fields`;
+		return fieldMissingSaid(where, missing, has);
 	}
 
 	/** Whether `term` is a dot path into a variable that holds fields and names a field it doesn't have. */
@@ -504,7 +531,7 @@ export class FeatureVariables {
 		}
 		const { properties, edges } = persisted.topology;
 		const declared = [...Object.keys(properties), ...Object.keys(edges === undefined ? {} : edges), ...READ_STATES];
-		if (!declared.includes(field)) throw new Error(`Domain '${named.label}' doesn't declare property '${field}'. Declared properties: ${declared.join(", ")}`);
+		if (!declared.includes(field)) throw new Error(`${noPropertyRefusal(named.label, field)}. Its properties are: ${declared.join(", ")}`);
 		const id = named.id.replace(/^"(.*)"$/s, "$1");
 		const record = await this.store.readRecord({ label: named.label, schema: persisted.schema }, id, AccessQuery.all);
 		if (record === undefined || record === null) return { value: undefined, found: false };
@@ -528,7 +555,7 @@ export class FeatureVariables {
 		const indexed = members?.indexed;
 		const [taken] = indexed === undefined && persisted === undefined ? [] : listQueries(stages);
 		const unindexed = taken === undefined || indexed === undefined ? [] : queriedFields(taken.query).filter((field) => !indexed.includes(field));
-		if (unindexed.length > 0) throw new Error(`${domainName} doesn't index ${unindexed.join(", ")}; filter and order its members by ${indexed?.join(", ")}`);
+		if (unindexed.length > 0) throw new Error(unindexedMembersRefusal(domainName, unindexed, indexed ?? []));
 		const items =
 			members !== undefined
 				? await members.read(this.world, endedBy, taken === undefined ? {} : taken.query)
@@ -536,7 +563,7 @@ export class FeatureVariables {
 					? await this.recordItems(persisted.persistedAs, taken === undefined ? {} : taken.query)
 					: await this.valueItems(domainName);
 		const list = listed({ items, total: items.length, saturated: false }, stages.slice(taken === undefined ? 0 : taken.stated));
-		if ("refused" in list) throw new Error(`the members of ${domainName}: ${list.refused}`);
+		if ("refused" in list) throw new Error(`the members of ${domainName} couldn't be listed: ${list.refused}`);
 		return list.items;
 	}
 

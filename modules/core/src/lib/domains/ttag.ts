@@ -21,7 +21,7 @@ export const getRunTag = (featureNum: TTagValue, featureName: string | undefined
 	(["featureNum", "hostId"] as const).forEach((w) => {
 		const val = res[w];
 		if (parseInt(String(val)) !== val) {
-			throw Error(`the tag field ${w} isn't a whole number in ${JSON.stringify(res)}; state it as a whole number`);
+			throw Error(`the tag field ${w} isn't a whole number in ${JSON.stringify(res)}. Give it as a whole number`);
 		}
 	});
 	return res;

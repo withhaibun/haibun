@@ -63,6 +63,12 @@ type TPainted = { object: Obj3D; labels: LabelVisual[]; shape: TPlaneExtent; col
 /** Returns the extent of a shape `width` wide and `height` tall centred on the mark's point. */
 const centredShape = (width: number, height: number): TPlaneExtent => ({ right: [-width / 2, width / 2], up: [-height / 2, height / 2] });
 
+/** The refusal for a mark kind that is a troika chip, which the scene builds rather than paints as a shape. */
+export const unshapedMarkRefusal = (kind: string): string => `polymorphic paint: a ${kind} mark can't be painted as a shape. Build it with makeTroikaChip.`;
+
+/** The refusal for a mark kind the paint doesn't implement yet. */
+export const unimplementedMarkRefusal = (kind: string): string => `polymorphic paint: mark kind "${kind}" not implemented yet`;
+
 /** How a mark's parts layer over its render order: its fill, then its one outline, then the plate a group's title stands on, then its
  *  text, so text is drawn over the fill whatever their depth order, as a focus pop that scales the mark toward the camera changes it. */
 export const MARK_LAYER = { fill: 0, outline: 1, plate: 2, text: 3 } as const;
@@ -76,7 +82,7 @@ export const markHalfExtent = (mark: NodeMark, n: LayoutNode): THalfExtent =>
  *  views look at, and its name from its start face, cut to its length, or to its first words where the bar is shorter than those. Where the camera
  *  looks straight at the marks' plane, the bar is that face alone, since a box's side faces would show past its outline. */
 export function boxShape(mark: NodeMark, d: NodeShapeDeps): TPainted {
-	if (mark.zExtent === undefined) throw new Error(`boxShape: box mark ${mark.id} lacks the zExtent its presenter supplies (assertNodeMark)`);
+	if (mark.zExtent === undefined) throw new Error(`boxShape: box mark ${mark.id} has no zExtent. Its presenter must supply one, which assertNodeMark checks.`);
 	const zLen = Math.max(mark.zExtent, GANTT_MIN_BAR_W);
 	const colors = markColors(d.palette, mark.color);
 	// Time is the z axis: the bar spans z by its duration, GANTT_BAR_H tall on y (its lane).
@@ -188,7 +194,7 @@ export function paintMarkScene(mark: NodeMark, d: NodeShapeDeps): TPainted {
 	switch (mark.kind) {
 		case "chip":
 		case "square":
-			throw new Error(`polymorphic paint: a ${mark.kind} mark is a troika chip (makeTroikaChip), not a painted shape`);
+			throw new Error(unshapedMarkRefusal(mark.kind));
 		case "lozenge":
 			return lozengeShape(mark, d);
 		case "box":
@@ -196,7 +202,7 @@ export function paintMarkScene(mark: NodeMark, d: NodeShapeDeps): TPainted {
 		case "image":
 		case "mesh":
 		case "marker":
-			throw new Error(`polymorphic paint: mark kind "${mark.kind}" not implemented yet`);
+			throw new Error(unimplementedMarkRefusal(mark.kind));
 		default:
 			throw new Error(`polymorphic paint: unknown mark kind "${(mark as { kind: string }).kind}"`);
 	}

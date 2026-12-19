@@ -215,6 +215,14 @@ export function productDomains(step: { readonly contract?: Pick<TStepContract, "
 /** A domain as a write's products read it: its topology, which states a stored type and its level where it declares one. */
 type TProductsDomain = { readonly topology?: TDomainTopology };
 
+/** The refusal of a write whose products are in a domain that the domains a step reads don't hold, which names the domain. */
+export const unreadProductsDomainRefusal = (domain: string): string =>
+	`a write's products are in the domain ${domain}, which the domains read don't hold. Read the domains of the stepper that declares it`;
+
+/** The refusal of a write whose changes name a stored type that the domains a step reads don't store, which names the type. */
+export const unstoredChangeRefusal = (persistedAs: string): string =>
+	`a write's changes name the type ${persistedAs}, which the domains read don't store. Read the domains of the stepper that declares it`;
+
 /**
  * Returns the levels at which a step's call writes records: the level each stored type of its products declares where its
  * contract declares `written`, and the level of each type its `changes` names, whole or by a field. A route that calls the
@@ -226,16 +234,14 @@ export function writeLevels(step: { readonly contract?: TStepContract }, domains
 	const written = step.contract?.written === undefined ? [] : productDomains(step);
 	const products = written.flatMap((domain) => {
 		const declared = domains[normalizeDomainKey(domain)];
-		if (declared === undefined)
-			throw new Error(`a write's products are in the domain ${domain}, which the domains read don't hold. Read the domains of the stepper that declares it`);
+		if (declared === undefined) throw new Error(unreadProductsDomainRefusal(domain));
 		return isPersisted(declared.topology) ? levelsOf(declared.topology) : [];
 	});
 	const changes = step.contract?.changes;
 	const changed = (changes === undefined ? [] : changes).flatMap((change) => {
 		if (!("persistedAs" in change)) return [];
 		const declared = Object.values(domains).find(({ topology }) => isPersisted(topology) && topology.persistedAs === change.persistedAs)?.topology;
-		if (!isPersisted(declared))
-			throw new Error(`a write's changes name the type ${change.persistedAs}, which the domains read don't store. Read the domains of the stepper that declares it`);
+		if (!isPersisted(declared)) throw new Error(unstoredChangeRefusal(change.persistedAs));
 		return levelsOf(declared);
 	});
 	return [...new Set([...products, ...changed])];
@@ -351,13 +357,17 @@ export function stepWrites(step: { readonly contract?: TStepContract }, name: st
 	return { step: name, products, changes: changes.filter(isListedChange), typeOf, unitsGiven: changes.some((change) => "unitsGiven" in change), refused: [], written: [] };
 }
 
+/** The refusal of an argument that doesn't name the type a parameter of `step` names, which names the step, the parameter and the argument. */
+export const namedTypeRefusal = (step: string, parameter: string, argument: unknown): string =>
+	`${step} writes the type its {${parameter}} names, and the call states ${JSON.stringify(argument)}`;
+
 /** Returns the writes of a step's call once its arguments are read: the type each parameter of `typeOf` names is written whole, as
  *  a product is. The refused and written records stay those of `writes`, which the step's record lists. Throws where such an
  *  argument doesn't name a type. */
 export function namedWrites(writes: TStepWrites, args: Readonly<Record<string, unknown>>): TStepWrites {
 	const named = writes.typeOf.map((parameter) => {
 		const type = args[parameter];
-		if (typeof type !== "string" || type === "") throw new Error(`${writes.step} writes the type its {${parameter}} names, and the call states ${JSON.stringify(type)}`);
+		if (typeof type !== "string" || type === "") throw new Error(namedTypeRefusal(writes.step, parameter, type));
 		return type;
 	});
 	return named.length === 0 ? writes : { ...writes, products: [...writes.products, ...named] };

@@ -208,10 +208,15 @@ export async function recordsStoreAt(dir: string, hashed = rootHashes()): Promis
 	return top === undefined ? undefined : path.join(top, RECORDS_STORE_FILE);
 }
 
+/** The statement that an actualities file doesn't parse, which the message names the file and its schema problems after. */
+export const ACTUALITIES_FILE_INVALID = "isn't a valid actualities file, which lists actualities by machine and conditions";
+/** The remedy closing the message for an actualities file that doesn't parse. */
+export const ACTUALITIES_FILE_REMEDY = "Restore it from git or remove it.";
+
 function readActualitiesRecord(file: string): { actualities: TActualityFile; schema?: string } {
 	if (!nodeFS.existsSync(file) || nodeFS.statSync(file).size === 0) return { actualities: {} };
 	const parsed = ActualityFileWithSchema.safeParse(JSON.parse(nodeFS.readFileSync(file, TEXT_ENCODING)));
-	if (!parsed.success) throw new Error(`${file} doesn't hold actualities by machine and conditions: ${z.prettifyError(parsed.error)}. Restore it from git or remove it.`);
+	if (!parsed.success) throw new Error(`${file} ${ACTUALITIES_FILE_INVALID}: ${z.prettifyError(parsed.error)}. ${ACTUALITIES_FILE_REMEDY}`);
 	const { [SCHEMA_KEY]: schema, ...actualities } = parsed.data;
 	return { actualities, schema };
 }
@@ -312,7 +317,10 @@ export function lastLinesAgainst(v: TVerification): TRecordedLines | undefined {
  *  since an actuality's levels have all ended when it records itself. */
 function levelLine(record: Record<string, unknown>, obscure: (text: string) => string) {
 	const { began: _began, ended: _ended, tookMs, ...line } = stepLine(record);
-	if (tookMs === undefined) throw new Error(`the level ${String(record[SEQ_PATH_FIELD.id])} didn't end, and an actuality records itself once its levels have ended`);
+	if (tookMs === undefined)
+		throw new Error(
+			`the level ${String(record[SEQ_PATH_FIELD.id])} has no duration because it hasn't ended, and an actuality can be recorded only after all its levels have ended`,
+		);
 	const error = line.error === undefined ? undefined : obscure(line.error);
 	return { ...line, ...(error === undefined ? {} : { error }), tookMs: Math.round(tookMs / 100) * 100, digest: DigestTextSchema.optional().parse(record[SEQ_PATH_FIELD.digest]) };
 }
@@ -326,14 +334,18 @@ type TCauses = Readonly<Record<string, TCause>>;
 function entryOf(v: TVerification, result: TExecutorResult, levels: TLevelRecords, causes: TCauses, obscure: (text: string) => string): TActualityEntry {
 	const records = [...levels.values()];
 	const [own, ...others] = records.filter((record) => record[SEQ_PATH_FIELD.actualityLevel] === "actuality");
-	if (own === undefined || others.length > 0) throw new Error(`an actuality records one record of its own, and its levels hold ${others.length + (own ? 1 : 0)}`);
+	if (own === undefined || others.length > 0)
+		throw new Error(`an actuality must have exactly one record of its own among its level records, and ${others.length + (own ? 1 : 0)} were found`);
 	const features = records.flatMap((record) => {
 		if (record[SEQ_PATH_FIELD.actualityLevel] !== EVENT_TYPE.feature) return [];
 		const ran = result.featureResults.find((feature) => feature.path === record[SEQ_PATH_FIELD.path]);
-		if (ran === undefined) throw new Error(`the feature record ${String(record[SEQ_PATH_FIELD.id])} names ${String(record[SEQ_PATH_FIELD.path])}, which the results don't hold`);
-		if (ran.trace === undefined) throw new Error(`the feature ${ran.path} ran without the digest of its dependencies, so it holds no trace for its actuality to record`);
+		if (ran === undefined)
+			throw new Error(
+				`the feature record ${String(record[SEQ_PATH_FIELD.id])} is for the path ${String(record[SEQ_PATH_FIELD.path])}, and the results have no feature with that path`,
+			);
+		if (ran.trace === undefined) throw new Error(`the feature ${ran.path} ran without a digest of its dependencies, so the actuality can't record what the feature depended on`);
 		const cause = causes[ran.path];
-		if (cause === undefined) throw new Error(`the feature ${ran.path} ran without a cause, so its actuality records no reason for it; plan each collected feature before it runs`);
+		if (cause === undefined) throw new Error(`the feature ${ran.path} ran without a recorded reason for running. Plan each collected feature before it runs.`);
 		const line = levelLine(record, obscure);
 		const source = v.sources[ran.path];
 		return [

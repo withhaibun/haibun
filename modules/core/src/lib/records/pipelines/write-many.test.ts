@@ -4,7 +4,7 @@ import { storeOfDomains } from "../../test/declared-types.js";
 import { factDomainDefinition, FACT_FIELD } from "../domains/facts.js";
 import { Access, FACT_LABEL, AccessQuery } from "../../domains/resources.js";
 import { WRITE_VERB, type TRemoval, type TUnitWrite } from "../domains/unit.js";
-import { removeEach, writeAll } from "./write-many.js";
+import { refusedUnitsStart, removeEach, unitRefusedAt, writeAll } from "./write-many.js";
 import { pageBound } from "../../steps/domains/quad-types.js";
 
 const fact = (id: string) => ({
@@ -58,7 +58,9 @@ describe("writeAll", () => {
 		await store.create(fact("one"));
 		await store.create(fact("two"));
 		const units = ["one", "new", "two"].map((id) => ({ verb: WRITE_VERB.create, node: fact(id) }));
-		await expect(writeAll(store, units)).rejects.toThrow(/^the store refused 2 of 3 units: unit 1: .+; unit 3: .+$/);
+		const message = await writeAll(store, units).catch((error: Error) => error.message);
+		expect(message).toContain(`${refusedUnitsStart(2, 3)}: ${unitRefusedAt(1)}: `);
+		expect(message).toContain(`; ${unitRefusedAt(3)}: `);
 	});
 
 	/** A store that writes through `store` and holds each batch it was given. */

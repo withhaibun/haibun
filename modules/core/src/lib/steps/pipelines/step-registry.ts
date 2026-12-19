@@ -55,6 +55,9 @@ function heldForm(held: string | string[] | undefined, step: TStepDescriptor): T
 	return cases.length === 0 ? undefined : { ...step, cases };
 }
 
+/** The refusal of a step name that actuality doesn't register, which names where the registered steps are listed. */
+export const notRegisteredStepRefusal = (name: string): string => `"${name}" isn't a step actuality registers; show steps lists the method names actuality registers`;
+
 /** A step registry that refresh() rebuilds in place. Every transport (SSE, MCP) reads its steps from it. Call refresh()
  *  when the steppers change, without a restart. */
 export class StepRegistry {
@@ -126,7 +129,7 @@ export class StepRegistry {
 	/** The step `name` names. Throws for a step that actuality doesn't register. */
 	named(name: string): StepTool {
 		const tool = this.tools.get(name);
-		if (!tool) throw new Error(`"${name}" isn't a step actuality registers; show steps lists the method names actuality registers`);
+		if (!tool) throw new Error(notRegisteredStepRefusal(name));
 		return tool;
 	}
 
@@ -242,14 +245,17 @@ const NOT_A_LIST = "the statement's products don't hold a list, since its step's
  * logic engine proves by its reading, such as `holding only`, passes on its statement's products without its action, so a
  * combinator is stated inside its statement.
  */
+/** The refusal of a combinator stated over a step that passes on its statement's products by its reading, which a combinator can't reach. */
+export const productsByReadingRefusal = (stepIn: string): string =>
+	`${stepIn} passes on its statement's products by its reading, so a list combinator can't reach the list; state the combinator inside its statement`;
+
 export function listedStatement(world: TWorld, statement: readonly TFeatureStep[], stages: readonly TListStage[]): TFeatureStep[] | { refused: string } {
 	const last = statement.at(-1);
 	if (last === undefined) return { refused: NOT_A_LIST };
 	const { step } = last.action;
 	if (step.reading === READING.every || step.reading === READING.some) return [...statement.slice(0, -1), { ...last, listings: stages }];
 	const { of } = contractProducts(step);
-	if (of !== undefined && step.action === undefined)
-		return { refused: `${last.in} passes on its statement's products by its reading, so a list combinator can't reach the list; state the combinator inside its statement` };
+	if (of !== undefined && step.action === undefined) return { refused: productsByReadingRefusal(last.in) };
 	if (of === undefined && stepList(world, step) === undefined) return { refused: NOT_A_LIST };
 	return [...statement.slice(0, -1), { ...last, listings: stages }];
 }
@@ -278,6 +284,9 @@ function listedResult(result: TActionResult & { ok: true }, declared: TListDecla
 	const listed = listedProducts(result.products, declared, stages);
 	return "refused" in listed ? actionNotOK(listed.refused) : { ...result, products: listed.products };
 }
+
+/** The statement of a step that threw an error other than a refusal, which carries the error's message. */
+export const stepThrewSaid = (detail: string): string => `the step threw: ${detail}`;
 
 /**
  * Returns a handler that populates a step's arguments from featureStep.action.stepValuesMap, checks them against the step's
@@ -332,7 +341,7 @@ export function createStepHandler(stepperName: string, stepName: string, stepDef
 			const { refused, remedy } = carriedRefusal(caught);
 			const stated = caught instanceof StatedRefusalError ? { status: caught.status, message: caught.message } : undefined;
 			if (refused !== undefined && remedy !== undefined) return actionRefused(refused, remedy, stated === undefined ? undefined : { stated });
-			return actionNotOK(`the step threw: ${errorDetail(caught)}`, { ...(remedy === undefined ? {} : { remedy }), ...(stated === undefined ? {} : { stated }) });
+			return actionNotOK(stepThrewSaid(errorDetail(caught)), { ...(remedy === undefined ? {} : { remedy }), ...(stated === undefined ? {} : { stated }) });
 		}
 	};
 }

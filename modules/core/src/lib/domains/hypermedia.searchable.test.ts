@@ -9,7 +9,7 @@
 import { describe, it, expect } from "vitest";
 import * as z from "zod";
 import { Access, LinkRelations, type THypermediaTopology } from "./resources.js";
-import { searchableFields, queryableFields } from "./hypermedia.js";
+import { searchableFields, queryableFields, schemaNotObjectRefusal } from "./hypermedia.js";
 
 const PersonSchema = z.object({ letter: z.string(), name: z.string().optional(), generatedAtTime: z.date() });
 const personTopology: THypermediaTopology = {
@@ -44,7 +44,7 @@ describe("the fields a text search reads", () => {
 	it("is refused where a type's schema isn't an object, rather than reading as a type without fields", () => {
 		const schema = z.union([z.object({ a: z.string() }), z.object({ b: z.string() })]);
 		const topology: THypermediaTopology = { persistedAs: "Either", accessLevel: Access.private, id: "a", properties: { a: LinkRelations.IDENTIFIER.rel } };
-		expect(() => queryableFields({ schema, topology })).toThrow(/schema is a union/);
+		expect(() => queryableFields({ schema, topology })).toThrow(schemaNotObjectRefusal("union"));
 	});
 
 	it("leaves out a record's time, seqPath, access level and media type", () => {

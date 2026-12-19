@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { FRAGMENT_SPEC, PAGE_MARKER_FORMAT, fragmentReads, pageOfPassage } from "./media-fragments.js";
+import { FRAGMENT_SPEC, PAGE_MARKER_FORMAT, fragmentKeyRefusal, fragmentReads, pageOfPassage } from "./media-fragments.js";
 
 const pageMark = (page: number) => PAGE_MARKER_FORMAT.replace("{page_num}", String(page));
 const PAGES = `${pageMark(1)}The rule is stated.${pageMark(2)}The rule is applied. The rule is stated again.`;
@@ -23,6 +23,6 @@ describe("the page of a passage", () => {
 describe("a fragment's key", () => {
 	it("is one RFC 8118 or Media Fragments defines, and another is refused rather than read as a fragment of another media", () => {
 		expect(fragmentReads({ conformsTo: FRAGMENT_SPEC.pdf, value: "page=2" }, "application/pdf")).toBe(true);
-		expect(() => fragmentReads({ conformsTo: FRAGMENT_SPEC.pdf, value: "pg=2" }, "application/pdf")).toThrow(/doesn't name one of the keys page, t, xywh/);
+		expect(() => fragmentReads({ conformsTo: FRAGMENT_SPEC.pdf, value: "pg=2" }, "application/pdf")).toThrow(fragmentKeyRefusal("pg=2"));
 	});
 });

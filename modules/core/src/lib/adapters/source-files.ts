@@ -50,7 +50,7 @@ export function repositoryPathOf(file: string): string | undefined {
 /** Returns the top of the git checkout that holds a directory. */
 function checkoutTopOf(dir: string): string {
 	const top = checkoutOf(dir);
-	if (top === undefined) throw new Error(`${dir} isn't inside a git checkout, so a step's path from its repository's top can't be stated.`);
+	if (top === undefined) throw new Error(`${dir} isn't inside a git checkout, so a step's path from its repository's top can't be determined.`);
 	return top;
 }
 
@@ -101,7 +101,7 @@ function stepLineIn(file: string, classNames: readonly string[], stepName: strin
 	);
 	if (keyAt === undefined)
 		throw new Error(
-			`${file} doesn't hold the key ${stepName} in the declareSteps of a class of ${classNames.join(", ")}. Declare each step by its key in the class's declareSteps.`,
+			`${file} has no step with the key ${stepName} in the declareSteps of any of the classes ${classNames.join(", ")}. Declare each step by its key in the class's declareSteps.`,
 		);
 	return keyAt + 1;
 }
@@ -117,7 +117,8 @@ const declaredIn = (file: string, lineNumber: number, pkg: string): TDeclaredSou
 /** Returns a declaration at `lineNumber` of the source `file`, with the package that holds the file and its path from its repository's top. */
 function declaredSource(file: string, lineNumber: number): TDeclaredSource {
 	const pkg = packageNameOf(file);
-	if (pkg === undefined) throw new Error(`${file} isn't inside a named package, so its source link can't name one. Name the package in its package.json.`);
+	if (pkg === undefined)
+		throw new Error(`${file} isn't inside a package that has a name, so its source link can't include a package name. Add a name to the package's package.json.`);
 	return declaredIn(file, lineNumber, pkg);
 }
 
@@ -196,7 +197,8 @@ function packagedModuleOf(file: string): string {
 	if (held !== undefined) return held;
 	const root = moduleRootOf(file);
 	const pkg = packageNameOf(file);
-	if (root === undefined || pkg === undefined) throw new Error(`${file} isn't inside a named package, so its origin can't name one. Name the package in its package.json.`);
+	if (root === undefined || pkg === undefined)
+		throw new Error(`${file} isn't inside a package that has a name, so its origin can't include a package name. Add a name to the package's package.json.`);
 	const module = [pkg, ...path.relative(moduleDirsOf(root).rootDir, file).split(path.sep)].join(SEP);
 	modulesByFile.set(file, module);
 	return module;

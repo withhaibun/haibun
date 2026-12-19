@@ -15,7 +15,8 @@ import { Access } from "@haibun/core/lib/domains/resources.js";
 import { ARTIFACT_POLICY } from "@haibun/core/lib/domains/run-artifact.js";
 import { REFUSED_INVOCATION } from "@haibun/core/lib/rpc-wire.js";
 import { servedFileRefusal } from "./pipelines/served-folder.js";
-import { DEFAULT_PORT, ORIGINS_REQUIRED, originList, statedOrigins, WEB_SERVER_ORIGINS_OPTION, WEB_SERVER_PORT_OPTION } from "./domains/web-server.js";
+import { DEFAULT_PORT, notAnOriginRefusal, ORIGINS_REQUIRED, originList, statedOrigins, WEB_SERVER_ORIGINS_OPTION, WEB_SERVER_PORT_OPTION } from "./domains/web-server.js";
+import { widenedWithoutAuthRefusal } from "./pipelines/server-settings.js";
 import { PRODUCTION } from "@haibun/core/lib/domains/dev-mode.js";
 import { TEST_STEP } from "@haibun/core/lib/test/test-step.js";
 import { declareSteps } from "@haibun/core/lib/steps/domains/stepper.js";
@@ -108,7 +109,7 @@ describe("WebServerStepper Integration", () => {
 		for (const allowed of ["*", "Read:*", readAction(Access.private)]) {
 			const open = await passWithDefaults("", [WebServerStepper, LogicStepper], options({ [INTERFACE]: "0.0.0.0", [ALLOW]: allowed }));
 			expect(open.ok, allowed).toBe(false);
-			expect(JSON.stringify(open.failure)).toContain("ALLOW_WITHOUT_DELEGATION allows every action a wildcard names or a read wider than public");
+			expect(JSON.stringify(open.failure)).toContain(widenedWithoutAuthRefusal("0.0.0.0"));
 		}
 		expect((await passWithDefaults("", [WebServerStepper, LogicStepper], options({ [INTERFACE]: "0.0.0.0", [ALLOW]: readAction(Access.public) }))).ok, "a public read").toBe(true);
 		expect((await passWithDefaults("", [WebServerStepper, LogicStepper], options({ [INTERFACE]: "127.0.0.1" }))).ok, "on this machine").toBe(true);
@@ -129,7 +130,7 @@ describe("WebServerStepper Integration", () => {
 		} finally {
 			vi.unstubAllEnvs();
 		}
-		expect(() => originList("https://example.org/a-path", DEFAULT_PORT)).toThrow(`"https://example.org/a-path" isn't an origin`);
+		expect(() => originList("https://example.org/a-path", DEFAULT_PORT)).toThrow(notAnOriginRefusal("https://example.org/a-path"));
 		expect(originList("http://127.0.0.1:self+10,http://localhost:self", 5555), "each `self` port against the server's own").toEqual([
 			"http://127.0.0.1:5565",
 			"http://localhost:5555",

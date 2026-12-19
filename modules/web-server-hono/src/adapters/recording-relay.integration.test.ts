@@ -2,7 +2,7 @@ import { createServer, request, type IncomingHttpHeaders, type Server } from "no
 import type { AddressInfo } from "node:net";
 import { gzipSync } from "node:zlib";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { decodedBody, startRecordingRelay, type TRecordingRelay } from "./recording-relay.js";
+import { bodyLargerThanRelayRefusal, decodedBody, decodedBodyLargerRefusal, startRecordingRelay, type TRecordingRelay, undecodableEncodingRefusal } from "./recording-relay.js";
 import { RELAY_BODY_BYTES } from "../domains/relay.js";
 
 const MARKER = "marker-7f3a";
@@ -99,21 +99,21 @@ describe("a recording relay", () => {
 	it("refuses to relay a body in an encoding it doesn't decode, rather than hold it unread", async () => {
 		const answer = await throughRelay("/unread", "{}");
 		expect(answer.status).toBe(502);
-		expect(answer.body.toString()).toContain("doesn't decode the content encoding zstd");
+		expect(answer.body.toString()).toContain(undecodableEncodingRefusal("zstd"));
 		expect(relay.exchanges).toHaveLength(0);
 	});
 
 	it("refuses to relay a body past the bytes it holds of a body, and doesn't hold the exchange", async () => {
 		const answer = await throughRelay("/plain", "x".repeat(RELAY_BODY_BYTES + 1));
 		expect(answer.status).toBe(502);
-		expect(answer.body.toString()).toContain(`the request holds more than ${RELAY_BODY_BYTES} bytes`);
+		expect(answer.body.toString()).toContain(bodyLargerThanRelayRefusal("the request", RELAY_BODY_BYTES));
 		expect(relay.exchanges).toHaveLength(0);
 	});
 });
 
 describe("a body's decoding", () => {
 	it("refuses a body whose decoding holds more than the bytes a relay holds of a body", () => {
-		expect(() => decodedBody(gzipSync(Buffer.alloc(RELAY_BODY_BYTES + 1)), { "content-encoding": "gzip" })).toThrow(`holds more than ${RELAY_BODY_BYTES} bytes`);
+		expect(() => decodedBody(gzipSync(Buffer.alloc(RELAY_BODY_BYTES + 1)), { "content-encoding": "gzip" })).toThrow(decodedBodyLargerRefusal("gzip", RELAY_BODY_BYTES));
 	});
 
 	it("decodes each encoding a header lists, the last applied first", () => {

@@ -151,7 +151,7 @@ class ProtectedStepper extends AStepper {
 					throw new Error(`Expected admin tool denial, got ${JSON.stringify(result)}`);
 				}
 				const first = toolResult.content?.[0];
-				if (first?.type !== "text" || !first.text?.includes("the caller doesn't hold ProtectedStepper:admin")) {
+				if (first?.type !== "text" || !first.text?.includes("the caller isn't allowed the action ProtectedStepper:admin")) {
 					throw new Error(`Expected admin capability denial, got ${JSON.stringify(result)}`);
 				}
 				return OK;

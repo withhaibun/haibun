@@ -5,8 +5,8 @@
 import { describe, expect, it } from "vitest";
 import type { TQuad } from "../../steps/domains/quad-types.js";
 import { Access, LinkRelations } from "../../domains/resources.js";
-import { anyOf, allOf, hasValue, type TClassExpression } from "../domains/class-expression.js";
-import { heldMembers, type TRelOf } from "./held-members.js";
+import { anyOf, allOf, hasValue, manchesterOf, type TClassExpression } from "../domains/class-expression.js";
+import { heldMembers, notTheTypeBeingReadRefusal, type TRelOf, undeclaredFieldRefusal } from "./held-members.js";
 
 const TASK = "Task";
 const NOTE = "Note";
@@ -54,7 +54,8 @@ describe("heldMembers", () => {
 	});
 
 	it("throws for a class other than the type and for a field the type doesn't declare, which need the reasoner or a declaration", () => {
-		expect(() => heldMembers({ named: NOTE }, TASK, QUADS, relOf)).toThrow(/isn't the type Task/);
-		expect(() => heldMembers(hasValue("priority", "high"), TASK, QUADS, relOf)).toThrow(/doesn't declare the field priority/);
+		expect(() => heldMembers({ named: NOTE }, TASK, QUADS, relOf)).toThrow(notTheTypeBeingReadRefusal(NOTE, TASK));
+		const priority = hasValue("priority", "high");
+		expect(() => heldMembers(priority, TASK, QUADS, relOf)).toThrow(undeclaredFieldRefusal(TASK, "priority", manchesterOf(priority)));
 	});
 });

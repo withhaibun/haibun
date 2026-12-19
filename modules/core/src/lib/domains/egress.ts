@@ -28,6 +28,10 @@ const POSTGRES_PORT = 5432;
 /** The port a DNS server listens on, where a resolver's server states none. */
 export const DNS_PORT = 53;
 /** The port of a connection whose address names a scheme alone. */
+/** The refusal of an address that states no port under a scheme without a default port, which lists the schemes that have one. */
+export const noPortRefusal = (href: string): string =>
+	`${href} has no port, and its scheme isn't one of ${Object.keys(SCHEME_PORT).join(", ")}, which have a default port. Add the port to the address.`;
+
 const SCHEME_PORT: Readonly<Record<string, number>> = {
 	"http:": HTTP_PORT,
 	"https:": HTTPS_PORT,
@@ -45,7 +49,7 @@ export const connectedHost = (host: string): string => host.replace(/^\[|\]$/g, 
 export function connectionOf(address: string | URL): TConnection {
 	const url = new URL(address);
 	const port = url.port === "" ? SCHEME_PORT[url.protocol] : Number(url.port);
-	if (port === undefined) throw new Error(`${url.href} doesn't state a port, and its scheme isn't one of ${Object.keys(SCHEME_PORT).join(", ")}. State its port.`);
+	if (port === undefined) throw new Error(noPortRefusal(url.href));
 	return { host: connectedHost(url.hostname), port };
 }
 

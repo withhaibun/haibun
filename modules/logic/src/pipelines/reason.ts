@@ -23,6 +23,10 @@ import type { TReasoner } from "../ports.js";
 import { readerOf } from "./reads.js";
 
 /** Returns the triples a reasoning's query selects from what its rules derive over the store. */
+/** The refusal of a record type that a rule treats as complete while the type doesn't declare its graph complete. */
+export const openGraphRefusal = (label: string): string =>
+	`the rules treat the ${label} records as complete, but the type ${label} doesn't declare its graph complete. Declare \`complete: true\` on ${label}'s topology, or read its facts with h:read.`;
+
 export async function reason(
 	reasoner: TReasoner,
 	store: IQuadStore,
@@ -79,10 +83,7 @@ async function reasoned(
 	const ceiling = readCeiling();
 	const closing = closedOver.map((label) => {
 		const topology = persistedDomainOf(domains, label)?.topology;
-		if (topology?.complete !== true)
-			throw new Error(
-				`the rules close over ${label}, whose type doesn't declare its graph complete. Declare \`complete: true\` on ${label}'s topology, or read its facts with h:read.`,
-			);
+		if (topology?.complete !== true) throw new Error(openGraphRefusal(label));
 		const accessLevel = broadestOf(levelsOf(topology));
 		return { graph: label, accessLevel, complete: ceiling === AccessQuery.all || withinAccess(accessLevel, ceiling) };
 	});

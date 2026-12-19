@@ -444,7 +444,7 @@ class RpcVerifyStepper extends AStepper {
 				const data = await res.json();
 				if (res.status !== REFUSED_INVOCATION) return actionNotOK(`Expected HTTP ${REFUSED_INVOCATION}, got ${res.status}: ${JSON.stringify(data)}`);
 				if (data.pong !== undefined) return actionNotOK(`the step ran: ${JSON.stringify(data)}`);
-				return String(data.error).includes("a verifier isn't registered to check it") ? OK : actionNotOK(`Expected the refusal to state why, got ${JSON.stringify(data)}`);
+				return String(data.error).includes("no verifier is registered to check it") ? OK : actionNotOK(`Expected the refusal to state why, got ${JSON.stringify(data)}`);
 			},
 		},
 		rpcCallSucceedsSigned: {
@@ -465,7 +465,7 @@ class RpcVerifyStepper extends AStepper {
 				const res = await postRpc(String(url), String(method), { holder: String(holder), action: String(action) });
 				const data = await res.json();
 				if (res.status !== REFUSED_CALL_STATUS) return actionNotOK(`Expected HTTP ${REFUSED_CALL_STATUS}, got ${res.status}`);
-				if (typeof data.error !== "string" || !data.error.includes(`the caller doesn't hold ${String(capability)}`)) {
+				if (typeof data.error !== "string" || !data.error.includes(`the caller isn't allowed the action ${String(capability)}`)) {
 					return actionNotOK(`Expected capability error, got ${JSON.stringify(data)}`);
 				}
 				return OK;

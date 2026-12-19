@@ -68,7 +68,7 @@ function themeLengthPx(element: HTMLElement, token: string): number {
 	element.append(probe);
 	const px = Number.parseFloat(getComputedStyle(probe).fontSize);
 	probe.remove();
-	if (Number.isNaN(px)) throw new Error(`theme token ${token} doesn't resolve to a length; the shu theme styles supply it`);
+	if (Number.isNaN(px)) throw new Error(`the theme token ${token} doesn't resolve to a length. The shu theme styles must define it.`);
 	return px;
 }
 

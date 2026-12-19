@@ -17,7 +17,7 @@
 :- use_module(library(ugraphs)).
 :- use_module(library(listing)).
 :- use_module(library(yall)).
-:- dynamic(axiom/1), dynamic(refusal/2), dynamic(triple_mode/0), dynamic(held_by_eye/1).
+:- dynamic(axiom/1), dynamic(refusal/3), dynamic(triple_mode/0), dynamic(held_by_eye/1).
 
 % The clauses EYE holds for IRI-named predicates before it reads the rule set, so a backward rule is a clause EYE read from it.
 hold_eye :- retractall(held_by_eye(_)), forall((iri_predicate(H), catch(clause(user:H, _, Ref), _, fail)), assertz(held_by_eye(Ref))).
@@ -56,9 +56,10 @@ query(query(Ps, A)) :- user:implies(Pr, C, _), ( C = answer(_, _, _) ; C = (answ
 answers((A, B), [A|As]) :- !, answers(B, As).
 answers(A, [A]).
 
-% A rule as a refusal names it: its premises and conclusions, with its variables lettered.
+% A rule as a refusal names it: its premises and conclusions, with its variables lettered. A refusal names its kind, which
+% domains/translation.ts states as a sentence, and the text of the term it is about, empty where the kind names no term.
 rule_text(Ps, Cs, Text) :- copy_term(Ps-Cs, P-C), numbervars(P-C, 0, _), format(string(Text), "~p => ~p", [P, C]).
-refuse(Ps, Cs, Reason) :- rule_text(Ps, Cs, Text), ( refusal(Text, Reason) -> true ; assertz(refusal(Text, Reason)) ).
+refuse(Ps, Cs, Kind, Term) :- rule_text(Ps, Cs, Text), ( refusal(Text, Kind, Term) -> true ; assertz(refusal(Text, Kind, Term)) ).
 
 % Specialization over the axioms.
 head_predicate(rule(_, Cs), P) :- member(t(P, _, _), Cs).
@@ -87,7 +88,7 @@ stratified(Edges, Recursive) :-
 	findall(A-B, member(A-B-_-_, Edges), Pairs), findall(V, (member(A-B, Pairs), (V = A ; V = B)), Vs0), sort(Vs0, Vs),
 	vertices_edges_to_ugraph(Vs, Pairs, G), transitive_closure(G, C),
 	findall(A, (member(A-_-_-_, Edges), reaches(C, A, A)), R0), sort(R0, Recursive),
-	forall((member(A-B-neg-rule(Ps, Cs), Edges), reaches(C, B, A)), refuse(Ps, Cs, "its head depends on itself through negation or aggregation, so its clauses aren't stratified")).
+	forall((member(A-B-neg-rule(Ps, Cs), Edges), reaches(C, B, A)), refuse(Ps, Cs, cycle, "")).
 reaches(C, A, B) :- member(A-Ns, C), ord_memberchk(B, Ns).
 
 % Emission. A data predicate is '<p>'(S, O) of the module, or t(S, P, O) where a predicate stays variable.
@@ -110,10 +111,10 @@ is_negation(naf(_)).
 is_negation(collect(_, _, _)).
 body_goal(M, _, t(P, S, O), G) :- goal(M, t(P, S, O), G).
 body_goal(M, Rule, inc(F), B) :- body(M, Rule, F, B).
-body_goal(M, Rule, naf(F), (\+ B)) :- body(M, Rule, F, B), ( triple_mode -> Rule = Ps-Cs, refuse(Ps, Cs, "it negates a formula over tabled triples") ; true ).
+body_goal(M, Rule, naf(F), (\+ B)) :- body(M, Rule, F, B), ( triple_mode -> Rule = Ps-Cs, refuse(Ps, Cs, negates_tabled, "") ; true ).
 body_goal(M, Rule, collect(V, F, L), findall(V, B, L)) :- body(M, Rule, F, B).
-body_goal(_, Rule, b(N, S, O), n3_builtins:G) :- G =.. [N, S, O], ( defined(N) -> true ; Rule = Ps-Cs, format(string(R), "it calls the built-in ~w, which n3_builtins doesn't define", [N]), refuse(Ps, Cs, R) ).
-body_goal(_, Ps-Cs, other(G), fail) :- format(string(R), "it holds ~p, a form the translation doesn't read", [G]), refuse(Ps, Cs, R).
+body_goal(_, Rule, b(N, S, O), n3_builtins:G) :- G =.. [N, S, O], ( defined(N) -> true ; Rule = Ps-Cs, format(string(T), "~w", [N]), refuse(Ps, Cs, undefined_builtin, T) ).
+body_goal(_, Ps-Cs, other(G), fail) :- format(string(T), "~p", [G]), refuse(Ps, Cs, unread_form, T).
 conjunction([G], G) :- !.
 conjunction([G|Gs], (G, B)) :- conjunction(Gs, B).
 
@@ -126,9 +127,9 @@ skolems([], _, _, _).
 skolems([V|Vs], N, I, PV) :- V = sk(N, I, PV), I1 is I + 1, skolems(Vs, N, I1, PV).
 
 % translate(+Module, -Program, -Refusals): Program is the clauses of the rule set and its query in Module, as text; Refusals is
-% each rule the translation refuses, as Rule-Reason.
+% each rule the translation refuses, as Rule-Kind-Term.
 translate(M, Program, Refusals) :-
-	retractall(refusal(_, _)), retractall(triple_mode), retractall(axiom(_)), forall(axiom_of(A), assertz(axiom(A))),
+	retractall(refusal(_, _, _)), retractall(triple_mode), retractall(axiom(_)), forall(axiom_of(A), assertz(axiom(A))),
 	findall(R, rule(R), Rules0), findall(rule(Ps, [qa(A)]), query(query(Ps, A)), Queries0),
 	append(Rules0, Queries0, All0), specialize(All0, All),
 	partition([rule(_, Cs)]>>(Cs \= [qa(_)]), All, Rules, QueryRules), findall(query(Ps, A), member(rule(Ps, [qa(A)]), QueryRules), Queries),
@@ -148,7 +149,7 @@ translate(M, Program, Refusals) :-
 	;   findall((M:G :- (M:fact(P, S, O) ; M:axiom(P, S, O))), (member(P, Predicates), G =.. [P, S, O]), Feeds), findall(P/2, (member(P, Recursive), atom(P)), Tabled),
 		findall(P/2, member(P, Predicates), Defined)
 	),
-	findall(Rule-Reason, refusal(Rule, Reason), Refusals),
+	findall(Rule-Kind-Term, refusal(Rule, Kind, Term), Refusals),
 	with_output_to(string(Program), (
 		format(":- dynamic(~q), dynamic(~q).~n", [M:fact/3, M:axiom/3]),
 		% A predicate's feed comes before the rules that derive it, and rules of other predicates stand between those rules.

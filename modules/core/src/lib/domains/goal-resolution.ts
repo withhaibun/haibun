@@ -278,7 +278,7 @@ export type TUnification = z.infer<typeof UnificationSchema>;
 export const ShownUnificationSchema = shownIn(UnificationSchema);
 
 export const goalDomainDefinitions: TDomainDefinition[] = [
-	declareDomain({ selectors: [DOMAIN_PLAN_ID], schema: NameSchema, description: "The id of a plan toward a goal. Each advance of the plan names this id." }),
+	declareDomain({ selectors: [DOMAIN_PLAN_ID], schema: NameSchema, description: "The id of a plan toward a goal. Each advance of the plan refers to the plan by this id." }),
 	declareDomain({
 		selectors: [DOMAIN_GOAL_RESOLUTION],
 		schema: GoalResolutionSchema,

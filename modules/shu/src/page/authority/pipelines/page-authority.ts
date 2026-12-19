@@ -82,11 +82,18 @@ export function pageProvesDelegation(scope: TAuthorityScope): boolean {
 /** Holds a delegation the embedding page gave the page's key, in place of `replacing`, the one it gave before, or beside
  *  what the page holds where `replacing` is undefined. Throws for a delegation to another key, and for a page that hasn't
  *  read what it holds. */
+/** The refusal of a delegation given before the page finished reading its own key and delegations, which it doesn't add. */
+export const DELEGATION_BEFORE_READ_REFUSAL = "the page was given a delegation before it finished reading its own key and delegations, so the delegation wasn't added";
+
+/** The refusal of a delegation made out to another key than the page's, which the page can't use. */
+export const delegationToOtherKeyRefusal = (controller: unknown, pageKey: string): string =>
+	`the delegation is made out to ${String(controller)}, but this page's key is ${pageKey}, so the page can't use it`;
+
 export function holdGiven({ held }: TAuthorityScope, delegation: TDelegation, replacing: TDelegation | undefined): void {
 	const current = held.held;
-	if (current === undefined) throw new Error("a page holds a delegation it is given once it has read what it holds, and this one hasn't");
+	if (current === undefined) throw new Error(DELEGATION_BEFORE_READ_REFUSAL);
 	const { authority } = current;
-	if (delegation.controller !== authority.controller) throw new Error(`the delegation is to ${String(delegation.controller)}, and this page's key is ${authority.controller}`);
+	if (delegation.controller !== authority.controller) throw new Error(delegationToOtherKeyRefusal(delegation.controller, authority.controller));
 	const holding = { ...authority, delegations: [delegation, ...authority.delegations.filter((given) => given !== replacing)] };
 	held.held = { ...current, authority: holding };
 	held.opening = Promise.resolve(holding);

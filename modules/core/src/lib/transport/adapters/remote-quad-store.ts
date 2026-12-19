@@ -158,7 +158,7 @@ export class RemoteQuadStore implements IQuadStore {
 		const named = types.filter((type) => opts.only?.[type] !== undefined);
 		if (named.length > 0)
 			throw new Error(
-				`a remote store samples its types as the peer states them and doesn't sample the records of ${named.join(", ")} that a caller names: read them from the peer, or without naming records`,
+				`a remote store can't sample only the named records of ${named.join(", ")}: it samples each type as the peer returns it. Read those records from the peer, or sample without naming records`,
 			);
 		const site = this.site;
 		const r = await this.call(

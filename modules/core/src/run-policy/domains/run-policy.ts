@@ -68,6 +68,11 @@ const RunPolicyConfigSchema = z
 // Parsing: functions that call the Zod schemas
 // ============================================================================
 
+/** The start of the refusal of run-policy arguments that don't parse, before the issue of each field they state. */
+export const RUN_POLICY_PARSE_FAILED = "Run policy parsing failed";
+/** The refusal of a RUN_POLICY option that doesn't state a place and dir filters separated by a space. */
+export const RUN_POLICY_FORM_REFUSAL = `${RUN_POLICY} doesn't have the form "place dir:access[,dir:access]". Write the place and the dir filters with a space between them, such as "prod smoke:r".`;
+
 /** Parse --run-policy arguments: place dir:access[,dir:access] */
 export function parseRunPolicyArgs(place: string, dirAccessStr: string): TRunPolicyConfig {
 	try {
@@ -75,7 +80,7 @@ export function parseRunPolicyArgs(place: string, dirAccessStr: string): TRunPol
 	} catch (e) {
 		if (e instanceof z.ZodError) {
 			const detail = e.issues.map((i) => `  • ${i.path.join(".")}: ${i.message}`).join("\n");
-			throw new Error(`Run policy parsing failed:\n${detail}\nWrite a run policy as "place dir:access[,dir:access]", such as "prod smoke:r".`);
+			throw new Error(`${RUN_POLICY_PARSE_FAILED}:\n${detail}\nWrite a run policy as "place dir:access[,dir:access]", such as "prod smoke:r".`);
 		}
 		throw e;
 	}
@@ -85,7 +90,7 @@ export function parseRunPolicyArgs(place: string, dirAccessStr: string): TRunPol
 export function parseRunPolicyOption(stated: string): TRunPolicyConfig {
 	const parts = stated.trim().split(/\s+/);
 	if (parts.length !== 2) {
-		throw new Error(`${RUN_POLICY} doesn't have the form "place dir:access[,dir:access]". Write the place and the dir filters with a space between them, such as "prod smoke:r".`);
+		throw new Error(RUN_POLICY_FORM_REFUSAL);
 	}
 	return parseRunPolicyArgs(itemAt(parts, 0), itemAt(parts, 1));
 }

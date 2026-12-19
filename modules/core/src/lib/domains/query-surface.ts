@@ -53,13 +53,14 @@ export const isVocabularyEdge = (edge: string): boolean => getRelRange(edge) ===
  *  holds it. A read of a record's edges reads only these relations. */
 export const holdsEdge = ({ references }: TQuerySurface, edge: string): boolean => edge in references || isVocabularyEdge(edge);
 
+/** The refusal of an edge that a type's topology doesn't declare and the vocabulary doesn't hold, which names the edges it declares. */
+export const undeclaredEdgeRefusal = (label: string, edge: string, declared: readonly string[]): string =>
+	`${label} doesn't declare the edge ${edge}, so a ${label} record can't have it. Declare the edge in the type's topology, or use an edge it declares (${declared.length === 0 ? "it declares none" : declared.join(", ")}).`;
+
 /** Throws where a type's surface doesn't declare the edge a write states and the shared vocabulary doesn't hold it, so a record
  *  holds only the edges its type or the vocabulary declares. */
 export function assertDeclaredEdge(surface: TQuerySurface, edge: string): void {
 	if (holdsEdge(surface, edge)) return;
-	const { label, references } = surface;
-	const declared = Object.keys(references);
-	throw new Error(
-		`${label} doesn't declare the edge ${edge}, so a ${label} record doesn't hold it. Declare the edge in the type's topology, or write an edge it declares (${declared.length === 0 ? "it doesn't declare an edge" : declared.join(", ")}).`,
-	);
+	const declared = Object.keys(surface.references);
+	throw new Error(undeclaredEdgeRefusal(surface.label, edge, declared));
 }

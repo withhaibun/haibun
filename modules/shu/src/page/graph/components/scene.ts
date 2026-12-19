@@ -903,7 +903,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 	 *  the polymorphic view. The presenter chooses shape/colour/label/role; this view supplies only the medium config. */
 	private nodeObject(n: FGNode): unknown {
 		const three = aframeThree();
-		if (!three) throw new Error("shu-graph-scene: a node's object is built from A-Frame's THREE, which this page doesn't hold");
+		if (!three) throw new Error("shu-graph-scene: A-Frame's THREE isn't loaded on this page, so a node's object can't be built");
 		const mark = this.markFor(n);
 		// "Label as z factor" labels each chip with the value that places its depth: the date under a time basis, the
 		// connection count under connections, so the z factor reads straight off the graph. Off (or without a value), the usual label.
@@ -985,7 +985,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 	/** Builds the object of an edge: its line and arrowhead in the focus's colour, and its predicate at its midpoint, which the scene turns to face the camera. */
 	private edgeObject(l: FGLink): unknown {
 		const three = aframeThree();
-		if (!three) throw new Error("shu-graph-scene: an edge's object is built from A-Frame's THREE, which this page doesn't hold");
+		if (!three) throw new Error("shu-graph-scene: A-Frame's THREE isn't loaded on this page, so an edge's object can't be built");
 		const label = makeTroikaText(this.edgeLabelOf(l), {
 			fontSize: EDGE_LABEL_TEXT_HEIGHT,
 			color: this.palette.edgeLabel,
@@ -1029,7 +1029,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 	 *  the library applies a feed is the previous feed's node, a node the new feed may leave out, or the node the graph holds by its id. */
 	private halfLengthOf(end: string | FGNode): number {
 		const n = typeof end === "string" ? this.nodeMap.get(end) : end;
-		if (n === undefined) throw new Error(`shu-graph-scene: an edge ends at ${linkEndId(end)}, which the graph doesn't hold`);
+		if (n === undefined) throw new Error(`shu-graph-scene: an edge ends at node ${linkEndId(end)}, which isn't in the graph`);
 		return markHalfExtent(this.markFor(n), n).rz;
 	}
 
@@ -1189,7 +1189,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		this.fgCanvas = container.querySelector("canvas") ?? undefined;
 		this.fgContainer = container;
 		this.fgSceneEl = scene;
-		if (this.fgCanvas === undefined) throw new Error("shu-graph-scene: the scene lacks the canvas a pick reads");
+		if (this.fgCanvas === undefined) throw new Error("shu-graph-scene: the scene has no canvas, so a node can't be picked with the pointer");
 		this.pick.attach(this.fgCanvas);
 		this.cameraCtl.fitFrame(container);
 		this.cameraCtl.camera.onContainerResize();

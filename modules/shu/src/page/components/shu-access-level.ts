@@ -30,8 +30,8 @@ const scopeText = (access: TRecordAccess): string => `The scope's expected level
 
 /** Returns why a mark is an anomaly, which its title states after what its level means. */
 const anomalyTitle = (access: TRecordAccess): string => {
-	if (access.state === ACCESS_STATE.unknown) return `The record doesn't state its access level. ${scopeText(access)}`;
-	if (access.state === ACCESS_STATE.contradictory) return `Its owning context declares ${access.expected.join(" or ")}, which its type doesn't declare.`;
+	if (access.state === ACCESS_STATE.unknown) return `The record has no access level recorded. ${scopeText(access)}`;
+	if (access.state === ACCESS_STATE.contradictory) return `Its owning context expects ${access.expected.join(" or ")}, a level its type doesn't declare.`;
 	return scopeText(access);
 };
 

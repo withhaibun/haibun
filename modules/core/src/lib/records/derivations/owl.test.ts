@@ -6,6 +6,7 @@ import { describe, expect, it } from "vitest";
 import * as z from "zod";
 import { mapDefinitionsToDomains } from "../../domains/domains.js";
 import { getJsonLdContext, iriIn } from "../../domains/hypermedia.js";
+import { unboundPrefixRefusal } from "../../domains/context-terms.js";
 import { Access, HAIBUN_NS, LinkRelations } from "../../domains/resources.js";
 import { ontologyToQuads } from "./ontology.js";
 import { ontologyOwl } from "./owl.js";
@@ -77,7 +78,7 @@ describe("ontologyOwl", () => {
 	});
 
 	it("refuses a CURIE whose prefix the context doesn't bind", () => {
-		expect(() => iriIn(context, CRED_THING)).toThrow(/the prefix cred of cred:Thing isn't bound/);
+		expect(() => iriIn(context, CRED_THING)).toThrow(unboundPrefixRefusal("cred", CRED_THING));
 	});
 
 	it("writes a class the ontology record states a description for as its rdfs:comment, and leaves an undescribed class uncommented", () => {

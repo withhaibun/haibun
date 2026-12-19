@@ -59,8 +59,29 @@ const ABORT_EVENT = "abort";
 /** Whether a component's entry states why it doesn't hold its delegation. */
 const isRefused = (held: THeldComponent | { refused: string }): held is { refused: string } => "refused" in held;
 
+/** The refusal of evidence that no registered verifier checks, which this process doesn't verify. */
+export const NO_VERIFIER_TO_VERIFY_EVIDENCE = "a verifier isn't registered to verify this evidence";
+/** The refusal of a revocation check that no registered verifier makes, so the chain of a call isn't checked against the records. */
+export const NO_VERIFIER_FOR_REVOCATIONS = "no verifier is registered, so the capability chain a call depends on can't be checked for revocations";
+/** The refusal of an audience scope at a route under the components' delegation targets, which are reserved for those targets. */
+export const audienceScopeReservedRefusal = (route: string): string =>
+	`an audience scope can't be registered at ${route}: paths under ${COMPONENTS_PATH} are reserved for the targets of components' delegations. Register the scope at a route outside ${COMPONENTS_PATH}.`;
+/** The refusal of a request signed by a process with no signer registered, naming the action and the URL it would invoke. */
+export const noSignerRefusal = (action: string, url: string): string => `no signer is registered, so this process can't sign a request to invoke ${action} at ${url}`;
+/** The refusal of a call kept open with an expiry that doesn't parse as a time. */
+export const invalidHoldExpiryRefusal = (expires: string): string => `the authority behind a call that is kept open has an expiry that isn't a valid time: ${expires}`;
 /** Why a call stops where the chain it rests on expired at `expires`. */
 const expiredAt = (expires: string) => `the authority it rests on expired at ${expires}`;
+
+/** The refusal of a call by a component that no delegation is recorded for. */
+export const noDelegationRecordedRefusal = (component: string): string =>
+	`this instance has no delegation recorded for the component ${component}, so ${component} can't make a call`;
+/** The opening of a refusal of a step a component's delegation doesn't declare, naming the component and the step. */
+export const undeclaredCallSaid = (component: string, method: string): string => `the component ${component} can't call ${method}`;
+/** The clause of a refusal that states the component's read type and the path its delegation targets. */
+export const componentReadsAtClause = (reads: string, path: string): string => `declares that the component reads ${reads} at ${path}`;
+/** The reason a call held under the capability `capabilityId` is aborted with once that capability is revoked. */
+export const revokedReason = (capabilityId: string): string => `${capabilityId} was revoked`;
 
 /** A component's held delegation: its grant, the chain its calls rest on, its chain's earliest expiry, and the hold that ends once a
  *  capability of the chain is revoked or expires. */
@@ -79,8 +100,7 @@ export class SessionAuthority implements IAuthority {
 	private readonly audienceScopes = new Map<string, TAudienceScope>();
 
 	registerAudienceScope(route: string, scope: TAudienceScope): void {
-		if (isUnderComponents(route))
-			throw new Error(`an audience scope at ${route} is under ${COMPONENTS_PATH}, which the targets of components' delegations hold, and every audience is outside it`);
+		if (isUnderComponents(route)) throw new Error(audienceScopeReservedRefusal(route));
 		this.audienceScopes.set(route, scope);
 	}
 
@@ -116,13 +136,13 @@ export class SessionAuthority implements IAuthority {
 	}
 
 	signRequest(request: TOutgoingRequest, action: string, delegator?: string): Promise<Record<string, string>> {
-		if (!this.invoker) throw new Error(`a signer isn't registered, so this process can't invoke ${action} at ${request.url}`);
+		if (!this.invoker) throw new Error(noSignerRefusal(action, request.url));
 		return this.invoker.sign(request, action, { delegator, signer: callSigner() });
 	}
 
 	verifyEvidence(evidence: TAuthorityEvidence): Promise<TVerdict> {
 		const verifier = this.verifier;
-		if (!verifier) return Promise.resolve({ ok: false, error: "a verifier isn't registered to verify this evidence" });
+		if (!verifier) return Promise.resolve({ ok: false, error: NO_VERIFIER_TO_VERIFY_EVIDENCE });
 		// The verifier checks a chain against the instance's records without the read ceiling of the presenting call.
 		return runReadingAsTheInstance(async () => {
 			const verdict = statingActions(await verifier.verify(evidence));
@@ -155,12 +175,12 @@ export class SessionAuthority implements IAuthority {
 
 	revoked(capabilityId: string): void {
 		const calls = this.held.get(capabilityId);
-		if (calls !== undefined) for (const call of calls) call.abort(`${capabilityId} was revoked`);
+		if (calls !== undefined) for (const call of calls) call.abort(revokedReason(capabilityId));
 	}
 
 	async lapsed({ capabilities, expires }: TChain): Promise<string | undefined> {
 		const verifier = this.verifier;
-		if (!verifier) throw new Error("a call rests on a chain, and a verifier isn't registered to read its revocations");
+		if (!verifier) throw new Error(NO_VERIFIER_FOR_REVOCATIONS);
 		if (expires !== undefined && !(Date.parse(expires) > this.clock.now())) return expiredAt(expires);
 		return await runReadingAsTheInstance(() => verifier.revokedIn(capabilities));
 	}
@@ -174,7 +194,7 @@ export class SessionAuthority implements IAuthority {
 		}
 		let cancel: (() => void) | undefined;
 		const until = expires === undefined ? undefined : Date.parse(expires);
-		if (Number.isNaN(until)) throw new Error(`a held call rests on authority with an expiry that isn't a time: ${expires}`);
+		if (expires !== undefined && Number.isNaN(until)) throw new Error(invalidHoldExpiryRefusal(expires));
 		const expiring = () => {
 			const left = (until as number) - this.clock.now();
 			if (left <= 0) call.abort(expiredAt(String(expires)));
@@ -195,20 +215,25 @@ export class SessionAuthority implements IAuthority {
 
 	holdComponent(grant: TComponentGrant, verdict: TVerdict): void {
 		const { component } = grant;
-		if (!verdict.ok) throw new Error(`the delegation to ${component} doesn't verify: ${verdict.error}`);
+		if (!verdict.ok) throw new Error(`the delegation to the component ${component} failed verification: ${verdict.error}`);
 		const { allowedAction, restsOn } = verdict;
-		if (restsOn?.expires === undefined) throw new Error(`the delegation to ${component} doesn't rest on a chain that expires, and every delegation to a component expires`);
+		if (restsOn?.expires === undefined)
+			throw new Error(`the delegation to the component ${component} has no expiry in its capability chain. Every delegation to a component must expire.`);
 		if (verdict.audience !== undefined)
-			throw new Error(`the delegation to ${component} is confined to the audience ${verdict.audience}, and a component's delegation targets its own path, outside every audience`);
+			throw new Error(
+				`the delegation to the component ${component} is limited to the audience ${verdict.audience}. A component's delegation must target the component's own path, which is outside every audience.`,
+			);
 		// A component that reads one type holds a delegation over that type under its own path, from which its calls' reads are confined.
 		const target = verdict.invocationTarget === undefined ? undefined : new URL(verdict.invocationTarget).pathname;
 		if (grant.reads !== undefined && target !== componentTargetPath(grant))
-			throw new Error(`the delegation to ${component} targets ${String(target)}, and ${grant.stepper} declares that it reads ${grant.reads} at ${componentTargetPath(grant)}`);
+			throw new Error(
+				`the delegation to the component ${component} targets ${String(target)}, but ${grant.stepper} ${componentReadsAtClause(grant.reads, componentTargetPath(grant))}. Reissue the delegation from the declaration.`,
+			);
 		const allowed = [...new Set(allowedAction)].sort();
 		const declared = [...new Set(grant.allowedAction)].sort();
 		if (allowed.join(" ") !== declared.join(" "))
 			throw new Error(
-				`the delegation to ${component} allows ${allowed.join(", ")}, and ${grant.stepper} declares ${declared.join(", ")} for it. Reissue the delegation from the declaration`,
+				`the delegation to the component ${component} allows ${allowed.join(", ")}, but ${grant.stepper} declares ${declared.join(", ")} for it. Reissue the delegation from the declaration.`,
 			);
 		const hold = this.holdWhile(restsOn);
 		const before = this.components.get(component);
@@ -222,20 +247,24 @@ export class SessionAuthority implements IAuthority {
 
 	componentCall(component: string, step: TComponentStepCall | undefined): TCallContext {
 		const held = this.components.get(component);
-		if (held === undefined) throw new Error(`the instance didn't record a delegation to ${component}, so ${component} doesn't run a call`);
-		if (isRefused(held)) throw new Error(`${component} doesn't hold its delegation, since ${held.refused}. An operator reissues the delegation to ${component}`);
+		if (held === undefined) throw new Error(noDelegationRecordedRefusal(component));
+		if (isRefused(held))
+			throw new Error(`the delegation to the component ${component} is no longer valid: ${held.refused}. An operator must reissue the delegation to ${component}.`);
 		const { grant, restsOn } = held;
 		const declared = grant.steps.map(({ method }) => method).join(", ");
 		if (step === undefined) {
-			if (grant.steps.length > 0) throw new Error(`${component} calls ${declared}, as ${grant.stepper} declares, so each of its calls names its step`);
+			if (grant.steps.length > 0)
+				throw new Error(
+					`a call by the component ${component} didn't name the step it calls. ${grant.stepper} declares that ${component} calls ${declared}, so each of its calls must name one of them.`,
+				);
 			return callerAt({ held: [...grant.allowedAction], principal: undefined, restsOn, ...(grant.reads === undefined ? {} : { reads: grant.reads }) });
 		}
 		const called = grant.steps.find((declaredStep) => declaredStep.method === step.method && declaredStep.case === step.case);
 		if (called === undefined)
 			throw new Error(
 				grant.steps.length === 0
-					? `${component} holds the actions ${grant.stepper} states for its routes and stores, and calls a step only where its declaration names it. Declare ${step.method} in its delegation`
-					: `${component} calls ${declared}, as ${grant.stepper} declares, and doesn't call ${step.method}. Declare ${step.method} in its delegation`,
+					? `${undeclaredCallSaid(component, step.method)}: ${grant.stepper} declares no steps for it, only actions for its routes and stores. Declare ${step.method} in the component's delegation.`
+					: `${undeclaredCallSaid(component, step.method)}: ${grant.stepper} declares that it calls only ${declared}. Declare ${step.method} in the component's delegation.`,
 			);
 		return callerAt({ held: [...called.allowedAction], principal: step.principal, restsOn });
 	}

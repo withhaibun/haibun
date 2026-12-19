@@ -55,6 +55,7 @@ import {
 	assertFieldsNamed,
 	assertTagUnclaimed,
 	fieldTermOf,
+	persistedDomainNamed,
 	STANDARD_NAMESPACES,
 	datatypeOfField,
 	type THypermediaContext,
@@ -110,6 +111,35 @@ export type TBoundedPrimitiveKind = typeof BOUNDED_PRIMITIVE_KINDS extends Set<i
 
 /** THE classification of a schema field's queryable kind (wrapper-unwrapped; a safe-int number reports "int").
  *  Consumers that must match, the offered surface here and a store's column mapping, all read this one function. */
+/** The refusal of a type whose startTime properties are several, with no defaultSort to choose the one its time is read from. */
+export const startTimeAmbiguousRefusal = (persistedAs: string, started: string[]): string =>
+	`${persistedAs} declares ${started.join(", ")}, each a kind of startTime. Set defaultSort to the one that gives when a record happened`;
+
+/** The refusal of a generatedAtTime field whose schema accepts a missing value, so a record could be stored without its time. */
+export const generatedAtOptionalRefusal = (label: string, domainKey: string, field: string): string =>
+	`${persistedDomainNamed(label, domainKey)} generatedAtTime field "${field}" accepts a missing value. Declare it required, without .optional() or .default()`;
+
+/** The refusal of a type that declares both instrumentation and configuration, which are two groups a type is in one of. */
+export const instrumentationAndConfigurationRefusal = (label: string, domainKey: string): string =>
+	`${persistedDomainNamed(label, domainKey)} declares both instrumentation and configuration; a type is in one group, so declare one`;
+
+/** The refusal of a displayLabel that names neither a property nor an edge of the type. */
+export const displayLabelUnknownRefusal = (label: string, domainKey: string, displayLabel: string): string =>
+	`${persistedDomainNamed(label, domainKey)} declares displayLabel "${displayLabel}", which isn't one of its properties or edges`;
+
+/** The refusal of an instrumentation type whose status field the countedBy list leaves out, so its counts would not show how records ended. */
+export const statusUncountedRefusal = (type: string, status: string): string =>
+	`${type} has its status in ${status} but doesn't list it in countedBy, so the counts kept for the records that retention removes wouldn't show how those records ended. Add ${status} to its countedBy`;
+
+/** The refusal of a retention that maps no property to a rel it needs, which names the rel. */
+export const retentionUnmappedRefusal = (type: string, rel: string): string => `${type} declares retention by actionStatus, and doesn't map a property to ${rel}`;
+
+/** The refusal of a lookup of a type the registry doesn't declare, which names what the lookup needed the type to declare. */
+export const undeclaredResourceTypeRefusal = (type: string, consequence: string): string => `${type} isn't a declared resource type, so it ${consequence}; declare the type`;
+
+/** The refusal of a type `type` that the registry doesn't declare, so it has no id field. */
+export const undeclaredIdFieldRefusal = (type: string) => `${type} isn't a declared resource type, so it doesn't have an id field; declare the type`;
+
 export function boundedPrimitiveKind(field: z.ZodType): TBoundedPrimitiveKind | undefined {
 	const { inner } = unwrap(field);
 	const def = (inner as { _zod?: { def?: { type?: string; format?: string } } })._zod?.def;
@@ -117,12 +147,15 @@ export function boundedPrimitiveKind(field: z.ZodType): TBoundedPrimitiveKind | 
 	return def?.type !== undefined && (BOUNDED_PRIMITIVE_KINDS as Set<string>).has(def.type) ? (def.type as TBoundedPrimitiveKind) : undefined;
 }
 
+/** The refusal of a persisted type whose schema is a `kind` of schema, rather than an object of its fields. */
+export const schemaNotObjectRefusal = (kind: string): string => `a persisted type's schema must be an object of its fields, and this schema is a ${kind}`;
+
 /** A persisted type's fields as its schema declares them, and empty where it doesn't declare a schema. Throws where the schema
  *  isn't an object, since its fields would otherwise read as none. */
 function schemaShape(schema: z.ZodType | undefined): Record<string, z.ZodType> {
 	if (schema === undefined) return {};
 	const shape = unwrapToShape(schema);
-	if (shape === null) throw new Error(`a persisted type's schema declares its fields as an object, and this schema is a ${zodTypeLabel(schema)}`);
+	if (shape === null) throw new Error(schemaNotObjectRefusal(String(zodTypeLabel(schema))));
 	return shape;
 }
 
@@ -148,8 +181,7 @@ export function queryableFields(domain: { schema: z.ZodType | undefined; topolog
 export function validTimeFieldOf(topology: THypermediaTopology): string {
 	if (topology.defaultSort !== undefined) return topology.defaultSort;
 	const started = Object.entries(topology.properties).flatMap(([field, def]) => (isSubPropertyOf(relOf(def), LinkRelations.START_TIME.rel) ? [field] : []));
-	if (started.length > 1)
-		throw new Error(`${topology.persistedAs} declares ${started.join(", ")} beneath startTime; declare defaultSort to name the one that states when a record happened`);
+	if (started.length > 1) throw new Error(startTimeAmbiguousRefusal(topology.persistedAs, started));
 	return started[0] ?? LinkRelations.GENERATED_AT_TIME.rel;
 }
 
@@ -179,7 +211,7 @@ export function typeDescribedBy(domains: Record<string, TRegisteredDomain>, labe
 	const declared = hypermediaDomainMap(domains);
 	const typeFields = Object.entries(declared.get(label)?.topology.ranges ?? {}).flatMap(([field, range]) => (range === DOMAIN_PERSISTED_TYPE ? [field] : []));
 	const named = typeFields.map((field) => record[field]).filter((value): value is string => typeof value === "string" && declared.has(value));
-	if (named.length > 1) throw new Error(`a ${label} record names the types ${named.join(", ")}, and a record describes the records of one type`);
+	if (named.length > 1) throw new Error(`a ${label} record refers to the types ${named.join(", ")}, and it can describe the records of only one type`);
 	return named[0];
 }
 
@@ -414,10 +446,7 @@ export function buildConcernCatalog(domains: Record<string, TRegisteredDomain>, 
 		assertTagUnclaimed(label, domainKey, topology);
 		const fieldSchema = shape[generatedField];
 		if (!fieldSchema) throw new Error(`persisted domain "${label}" (${domainKey}) maps generatedAtTime rel to "${generatedField}" but the schema doesn't have that field`);
-		if (fieldSchema.safeParse(undefined).success)
-			throw new Error(
-				`persisted domain "${label}" (${domainKey}) generatedAtTime field "${generatedField}" takes an absent value; declare it required, without .optional() or .default()`,
-			);
+		if (fieldSchema.safeParse(undefined).success) throw new Error(generatedAtOptionalRefusal(label, domainKey, generatedField));
 
 		const properties: Record<string, TPropertyConcern> = {};
 		const media = new Map(contentFieldsOf(topology.properties).map(({ field, mediaType }) => [field, mediaType]));
@@ -448,11 +477,10 @@ export function buildConcernCatalog(domains: Record<string, TRegisteredDomain>, 
 
 		assertBoundPrefixes(label, domainKey, topology);
 
-		if (topology.instrumentation === true && topology.configuration === true)
-			throw new Error(`persisted domain "${label}" (${domainKey}) declares both instrumentation and configuration; a type is in one group, so declare one`);
+		if (topology.instrumentation === true && topology.configuration === true) throw new Error(instrumentationAndConfigurationRefusal(label, domainKey));
 
 		if (topology.displayLabel !== undefined && properties[topology.displayLabel] === undefined && edges[topology.displayLabel] === undefined)
-			throw new Error(`persisted domain "${label}" (${domainKey}) declares displayLabel "${topology.displayLabel}", which isn't one of its properties or edges`);
+			throw new Error(displayLabelUnknownRefusal(label, domainKey, topology.displayLabel));
 
 		// The domain's own description, carried onto its served schema: a type describes itself ONCE, and every surface:
 		// the type's view, a product's `_description`, a step's tool schema, reads that one text. A `.describe()` on the
@@ -506,11 +534,15 @@ export function buildConcernCatalog(domains: Record<string, TRegisteredDomain>, 
 	return { persisted, references, targets: targetsByConcern(declaredTargets) };
 }
 
+/** The refusal of a page target that two declarations state, which names the target's concern. */
+export const pageTargetDeclaredTwiceRefusal = (concern: string): string =>
+	`the page target ${concern} is declared twice. Declare each page target once, in the module of the page that has it`;
+
 /** Returns each declared page target by its concern, without its origin. Refuses a concern that two declarations state. */
 function targetsByConcern(declared: readonly TConcernTargetDeclaration[]): TConcernCatalog["targets"] {
 	const targets: TConcernCatalog["targets"] = {};
 	for (const { concern, keyed, description } of declared) {
-		if (targets[concern] !== undefined) throw new Error(`the page target ${concern} is declared twice. Declare each concern once, in the module whose page states it`);
+		if (targets[concern] !== undefined) throw new Error(pageTargetDeclaredTwiceRefusal(concern));
 		targets[concern] = { concern, keyed, description };
 	}
 	return targets;
@@ -534,13 +566,23 @@ const TYPE_KINDS: Record<string, { zod: () => z.ZodType; sql: string }> = /* @__
 	[XSD_DATE]: { zod: () => z.string(), sql: "TIMESTAMP" },
 	[XSD_DATE_TIME]: { zod: () => z.string(), sql: "TIMESTAMP" },
 }))();
+/** The refusal for an XSD `@type` that TYPE_KINDS doesn't store, naming the types it does store. */
+export const unsupportedXsdTypeRefusal = (typeHint: string): string =>
+	`@type ${typeHint} isn't one of the supported XSD types (${Object.keys(TYPE_KINDS).join(", ")}). Use one of them, or leave @type out`;
+/** The refusal for a declaration whose @context states no @id field for its type. */
+export const declarationNeedsIdRefusal = (domainName: string): string => `set of ${domainName}: declaration needs an @id field: a type is invalid without an identifier`;
+/** The refusal for an @queryable field that the declaration's @context doesn't declare. */
+export const queryableUndeclaredRefusal = (domainName: string, field: string): string =>
+	`set of ${domainName}: @queryable lists ${field}, which the @context doesn't declare. Declare it, or remove it from @queryable`;
+/** The refusal of a type whose vocabulary binds the prefix the record @ids use, to an IRI other than the record namespace. */
+export const prefixClashRefusal = (persistedAs: string, prefix: string, iri: string, namespace: string): string =>
+	`${persistedAs} maps the prefix ${prefix} to ${iri}, but record @ids already use that prefix for ${namespace}. Use a prefix for the record @ids that no type's namespaces use.`;
 /** The kind of a field a declaration states by its XSD `@type`: a string where it leaves `@type` out. Throws for a type TYPE_KINDS doesn't
  *  store, which a misspelled `@type` would otherwise store as text. */
 const kindOf = (typeHint?: string) => {
 	if (typeHint === undefined) return STRING_KIND;
 	const kind = TYPE_KINDS[typeHint];
-	if (kind === undefined)
-		throw new Error(`@type ${typeHint} isn't one of the XSD types a declaration stores (${Object.keys(TYPE_KINDS).join(", ")}); name one, or leave @type out`);
+	if (kind === undefined) throw new Error(unsupportedXsdTypeRefusal(typeHint));
 	return kind;
 };
 /** The kind of a field a declaration doesn't type. */
@@ -579,7 +621,7 @@ export function hypermediaDomainFromContext(domainName: string, doc: THypermedia
 		fields[field] = kind.zod();
 		sqlKinds[field] = kind.sql;
 	}
-	if (!idField) throw new Error(`set of ${domainName}: declaration needs an @id field: a type is invalid without an identifier`);
+	if (!idField) throw new Error(declarationNeedsIdRefusal(domainName));
 	if (!Object.values(properties).includes(LinkRelations.GENERATED_AT_TIME.rel)) {
 		properties.generatedAtTime = LinkRelations.GENERATED_AT_TIME.rel;
 		// A real ISO timestamp, not "": the quad/timeline path parses this field and rejects empty.
@@ -590,7 +632,7 @@ export function hypermediaDomainFromContext(domainName: string, doc: THypermedia
 	const sortColumns = Object.fromEntries(
 		queryable.map((f) => {
 			const kind = sqlKinds[f];
-			if (kind === undefined) throw new Error(`set of ${domainName}: @queryable names ${f}, which its @context doesn't declare; declare it, or remove it from @queryable`);
+			if (kind === undefined) throw new Error(queryableUndeclaredRefusal(domainName, f));
 			return [f, kind];
 		}),
 	);
@@ -613,11 +655,13 @@ export function hypermediaDomainFromContext(domainName: string, doc: THypermedia
  *  density reads the counts by its group and filter fields. */
 function countedFields(type: string, schema: z.ZodType | undefined, topology: THypermediaTopology, fields: readonly string[]): readonly string[] {
 	if (!topology.instrumentation)
-		throw new Error(`${type} declares countedBy, and a store counts only the instrumentation records it removes; declare instrumentation or remove countedBy`);
+		throw new Error(
+			`${type} declares countedBy, which applies only to an instrumentation type: a store keeps counts of the instrumentation records it removes. Declare instrumentation or remove countedBy`,
+		);
 	const queryable = queryableFields({ schema, topology });
 	const uncompared = fields.filter((field) => !queryable.includes(field));
 	if (uncompared.length > 0)
-		throw new Error(`${type} is counted by ${uncompared.join(", ")}, which a read doesn't compare; count it by its queryable fields: ${queryable.join(", ")}`);
+		throw new Error(`${type} lists ${uncompared.join(", ")} in countedBy, and only queryable fields can be counted by. Its queryable fields are ${queryable.join(", ")}`);
 	return fields;
 }
 
@@ -669,17 +713,13 @@ export function buildResourceRels(domains: Record<string, TRegisteredDomain>): R
 		if (rels.label === undefined && !Object.values(rels).includes(LinkRelations.LABEL.rel)) rels.label = LinkRelations.LABEL.rel;
 		relMaps.set(type, rels);
 		const status = fieldByRel(type, LinkRelations.ACTION_STATUS.rel);
-		if (topology.instrumentation && status !== undefined && !counted.includes(status))
-			throw new Error(
-				`${type} states its status in ${status} and isn't counted by it, so the count of a day the retention removes wouldn't state how its records ended; add ${status} to its countedBy`,
-			);
+		if (topology.instrumentation && status !== undefined && !counted.includes(status)) throw new Error(statusUncountedRefusal(type, status));
 		const ending = endingOf(type, topology, (rel) => fieldByRel(type, rel));
 		if (ending !== undefined) endings.set(type, ending);
 		if (topology.retention === undefined) retentions.set(type, undefined);
 		else {
-			if (status === undefined) throw new Error(`${type} declares retention by actionStatus, and doesn't map a property to ${LinkRelations.ACTION_STATUS.rel}`);
-			if (fieldByRel(type, LinkRelations.ENDED_AT_TIME.rel) === undefined)
-				throw new Error(`${type} declares retention by actionStatus, and doesn't map a property to ${LinkRelations.ENDED_AT_TIME.rel}`);
+			if (status === undefined) throw new Error(retentionUnmappedRefusal(type, LinkRelations.ACTION_STATUS.rel));
+			if (fieldByRel(type, LinkRelations.ENDED_AT_TIME.rel) === undefined) throw new Error(retentionUnmappedRefusal(type, LinkRelations.ENDED_AT_TIME.rel));
 			retentions.set(type, retentionOf(type, domain.schema, status, topology.retention));
 		}
 	}
@@ -689,7 +729,7 @@ export function buildResourceRels(domains: Record<string, TRegisteredDomain>): R
 		field: fieldByRel,
 		idField: (type) => {
 			const id = idFields.get(type);
-			if (!id) throw new Error(`${type} isn't a declared resource type, so it doesn't have an id field; declare the type`);
+			if (!id) throw new Error(undeclaredIdFieldRefusal(type));
 			return id;
 		},
 		createdField: (type) => {
@@ -704,22 +744,22 @@ export function buildResourceRels(domains: Record<string, TRegisteredDomain>): R
 		instrumentation: (type) => instrumentation.has(type),
 		countedBy: (type) => {
 			const fields = countedBy.get(type);
-			if (fields === undefined) throw new Error(`${type} isn't a declared resource type, so it isn't counted by a field; declare the type`);
+			if (fields === undefined) throw new Error(undeclaredResourceTypeRefusal(type, "isn't counted by a field"));
 			return fields;
 		},
 		retention: (type) => {
-			if (!retentions.has(type)) throw new Error(`${type} isn't a declared resource type, so it doesn't declare retention; declare the type`);
+			if (!retentions.has(type)) throw new Error(undeclaredResourceTypeRefusal(type, "doesn't declare retention"));
 			return retentions.get(type);
 		},
 		uniqueFields: (type) => {
 			const sets = uniqueFields.get(type);
-			if (sets === undefined) throw new Error(`${type} isn't a declared resource type, so it doesn't declare unique fields; declare the type`);
+			if (sets === undefined) throw new Error(undeclaredResourceTypeRefusal(type, "doesn't declare unique fields"));
 			return sets;
 		},
 		ending: (type) => endings.get(type),
 		fields: (type) => {
 			const rels = relMaps.get(type);
-			if (rels === undefined) throw new Error(`${type} isn't a declared resource type, so it doesn't declare fields; declare the type`);
+			if (rels === undefined) throw new Error(undeclaredResourceTypeRefusal(type, "doesn't declare fields"));
 			return rels;
 		},
 		schema: (type) => {
@@ -938,10 +978,7 @@ export function getJsonLdContext(domains: Record<string, TRegisteredDomain>, hai
 		// A type's own vocabulary prefixes (CURIEs its @types/rels use beyond the standards + haibun's own), merged into the
 		// served context. First declaration wins; core doesn't declare one of these itself.
 		for (const [prefix, iri] of topology.namespaces === undefined ? [] : Object.entries(topology.namespaces)) {
-			if (prefix === records?.prefix && iri !== records.namespace)
-				throw new Error(
-					`${topology.persistedAs} binds ${prefix} to ${iri}, which the records' @ids name under ${records.namespace}. Name the records under a prefix of their own.`,
-				);
+			if (prefix === records?.prefix && iri !== records.namespace) throw new Error(prefixClashRefusal(topology.persistedAs, prefix, iri, records.namespace));
 			context[prefix] ??= iri;
 		}
 		const scoped: Record<string, unknown> = {};

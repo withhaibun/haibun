@@ -60,18 +60,31 @@ export const contentFieldsOf = (properties: Readonly<Record<string, TPropertyDef
 export const nameMediaOfDef = (def: TPropertyDef | undefined): string | undefined =>
 	typeof def === "object" && def.rel === "name" && "mediaType" in def ? def.mediaType : undefined;
 
+/** The refusal of a claim whose key is empty, or names a field or edge the type doesn't declare, which says what the key lists. */
+export const claimKeyRefusal = (persistedAs: string, unnamed: readonly string[]): string =>
+	`${persistedAs} declares a claim whose key ${unnamed.length === 0 ? "is empty" : `lists ${unnamed.join(", ")}, which the type doesn't declare`}. A claim's key lists one or more of the type's fields and edges`;
+
+/** The refusal of a claim whose type doesn't declare the property that is set when the claim is recalled. */
+export const claimUnrecalledRefusal = (persistedAs: string): string =>
+	`${persistedAs} declares a claim but not the property ${LinkRelations.INVALIDATED_AT_TIME.rel}, which is set when the claim is recalled. Declare that property`;
+
+/** The refusal of a claim that no edge of its type names as the claim's maker through recallBy. */
+export const claimWithoutMakerRefusal = (persistedAs: string): string =>
+	`${persistedAs} declares a claim but no edge with recallBy, which identifies who made the claim. Set recallBy on the edge to the claim's maker`;
+
+/** The refusal of a type whose terms are in a vocabulary its namespaces don't map. */
+export const vocabularyUnboundRefusal = (persistedAs: string, vocabulary: string): string =>
+	`persisted domain "${persistedAs}" defines its terms in the vocabulary "${vocabulary}", which has no entry in its namespaces. Add it to namespaces`;
+
 /** Returns why a type's claim declaration doesn't hold, or undefined where it holds or the type doesn't declare a claim: its key names
  *  one or more of the type's fields and edges, the type declares `invalidatedAtTime`, and an edge declared `recallBy` names its maker. */
 export function claimDeclarationError({ persistedAs, claim, properties, edges }: Pick<THypermediaTopology, "persistedAs" | "claim" | "properties" | "edges">): string | undefined {
 	if (claim === undefined) return undefined;
 	const declared = { ...properties, ...edges };
 	const unnamed = claim.key.filter((field) => declared[field] === undefined);
-	if (claim.key.length === 0 || unnamed.length > 0)
-		return `${persistedAs} declares a claim whose key names ${unnamed.length === 0 ? "no field" : unnamed.join(", ")}, and a claim's key names one or more of its fields and edges`;
-	if (properties[LinkRelations.INVALIDATED_AT_TIME.rel] === undefined)
-		return `${persistedAs} declares a claim, and doesn't declare ${LinkRelations.INVALIDATED_AT_TIME.rel}, which a recall of the claim states`;
-	if (!Object.values(edges === undefined ? {} : edges).some(({ recallBy }) => recallBy === true))
-		return `${persistedAs} declares a claim, and doesn't declare an edge with recallBy, which names the claim's maker`;
+	if (claim.key.length === 0 || unnamed.length > 0) return claimKeyRefusal(persistedAs, unnamed);
+	if (properties[LinkRelations.INVALIDATED_AT_TIME.rel] === undefined) return claimUnrecalledRefusal(persistedAs);
+	if (!Object.values(edges === undefined ? {} : edges).some(({ recallBy }) => recallBy === true)) return claimWithoutMakerRefusal(persistedAs);
 	return undefined;
 }
 
@@ -106,8 +119,7 @@ export function fieldIri(
 	if (rel !== undefined && field === rel) return REL_CONTEXT[rel];
 	const { persistedAs, vocabulary, namespaces } = topology;
 	if (vocabulary === undefined) return `${HAIBUN_PREFIX}:${persistedAs}.${field}`;
-	if (namespaces?.[vocabulary] === undefined)
-		throw new Error(`persisted domain "${persistedAs}" defines its terms in the vocabulary "${vocabulary}", which its namespaces don't bind: add it to namespaces`);
+	if (namespaces?.[vocabulary] === undefined) throw new Error(vocabularyUnboundRefusal(persistedAs, vocabulary));
 	return `${vocabulary}:${persistedAs}.${field}`;
 }
 

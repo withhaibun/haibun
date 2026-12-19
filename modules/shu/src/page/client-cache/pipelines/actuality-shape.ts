@@ -94,7 +94,7 @@ export function actualityShape(graph: TActualityGraph, { minLevel, divisions }: 
 	let marks: TActualityMark[] = [];
 	const divisionOf = (at: number): number => Math.floor((at - (first as number)) / divisionMs);
 	const beginningOf = (division: number): number => {
-		if (first === undefined) throw new Error(`division ${division} of an actuality doesn't begin before its first record at ${minLevel}`);
+		if (first === undefined) throw new Error(`the start of division ${division} can't be computed because the actuality has no record at ${minLevel} yet`);
 		return first + division * divisionMs;
 	};
 	const count = async (to: number): Promise<void> => {

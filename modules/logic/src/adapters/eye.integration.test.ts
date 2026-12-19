@@ -7,7 +7,7 @@ import { describe, expect, it } from "vitest";
 import { DataFactory } from "n3";
 import { REASONER_BUILTIN, RULE_SET } from "../domains/reasoning.js";
 import type { TReasoner } from "../ports.js";
-import { eyeReasoner } from "./eye.js";
+import { eyeReasoner, UNREADABLE_SOURCES_LEAD } from "./eye.js";
 import { POOL_MODE, piscinaPool } from "@haibun/core/lib/workers/adapters/piscina-pool.js";
 import type { IWorkerPool } from "@haibun/core/lib/workers/ports.js";
 import { ruleLibrary } from "./rule-library.js";
@@ -106,7 +106,8 @@ describe("a reused EYE runtime", () => {
 
 	it("throws for a session whose sources EYE doesn't parse, stating EYE's report", { timeout: 60_000 }, async () => {
 		const outcome = await freshOutcomeOf(SYNTAX_ERROR);
-		expect("threw" in outcome ? outcome.threw : outcome).toMatch(/EYE didn't read the session's sources: \*\* ERROR \*\*/);
+		expect("threw" in outcome ? outcome.threw : outcome).toMatch(UNREADABLE_SOURCES_LEAD);
+		expect("threw" in outcome ? outcome.threw : outcome).toMatch("** ERROR **");
 	});
 
 	it("serves a session in a fraction of a runtime's start", { timeout: 120_000 }, async () => {

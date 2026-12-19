@@ -5,8 +5,21 @@ import * as z from "zod";
 import { GraphQuerySchema, MAX_REACHING_RECORDS, type TGraphQuery, pageBound } from "../../steps/domains/quad-types.js";
 import { referenceTo } from "../domains/unit.js";
 import { bodiesByMediaType } from "./body-reads.js";
-import { recordKeyOf } from "../derivations/read-records.js";
-import { heldLevelIn, heldLevelOf, outgoingEdgesOf, readUpTo, recordsWithEdges, recordWithEdges, requireRecord, unitOf, type TRecordReader } from "./record-reads.js";
+import { OWNED_WITHOUT_NAMED_REFUSAL, recordKeyOf } from "../derivations/read-records.js";
+import {
+	heldLevelIn,
+	heldLevelMissingRefusal,
+	heldLevelOf,
+	outgoingEdgeLimitRefusal,
+	outgoingEdgesOf,
+	readOverLimitRefusal,
+	readUpTo,
+	recordsWithEdges,
+	recordWithEdges,
+	requireRecord,
+	unitOf,
+	type TRecordReader,
+} from "./record-reads.js";
 import { Access, AccessQuery } from "../../domains/resources.js";
 
 const [NOTE, RESOURCE, SELECTOR, BODY] = ["Note", "SpecificResource", "TextQuoteSelector", "Body"];
@@ -87,7 +100,7 @@ describe("a read of a unit", () => {
 
 	it("is refused for a read that doesn't name its records", async () => {
 		await expect(store().readRecords(GraphQuerySchema.parse({ accessLevel: AccessQuery.all, label: NOTE, owned: true, bound: pageBound(1) }))).rejects.toThrow(
-			"name the records in named",
+			OWNED_WITHOUT_NAMED_REFUSAL,
 		);
 	});
 });
@@ -106,7 +119,7 @@ describe("a read of a record's outgoing edges", () => {
 		const targets = Array.from({ length: 201 }, (_, n) => `t-${n}`);
 		for (const id of targets) await held.create({ accessLevel: Access.private, "@type": TARGET, id });
 		await held.create({ accessLevel: Access.private, "@type": SOURCE, id: "s-1", refers: targets.map((id) => referenceTo(TARGET, id)) });
-		await expect(outgoingEdgesOf(held, SOURCE, "s-1", AccessQuery.all)).rejects.toThrow("Source(s-1) holds 201 outgoing edges, past the 200 limit of outgoingEdgesOf");
+		await expect(outgoingEdgesOf(held, SOURCE, "s-1", AccessQuery.all)).rejects.toThrow(outgoingEdgeLimitRefusal("Source", "s-1", "201", 200));
 	});
 });
 
@@ -186,9 +199,7 @@ describe("readUpTo", () => {
 	});
 
 	it("is refused where the store holds more records of the read than its bound", async () => {
-		await expect(readUpTo(await memos(), { accessLevel: AccessQuery.all, label: MEMO, sortOrder: "asc" }, 2)).rejects.toThrow(
-			"the read of Memo holds more than its bound of 2 records",
-		);
+		await expect(readUpTo(await memos(), { accessLevel: AccessQuery.all, label: MEMO, sortOrder: "asc" }, 2)).rejects.toThrow(readOverLimitRefusal(MEMO, 2));
 	});
 });
 
@@ -208,7 +219,7 @@ describe("the level a store holds a record at", () => {
 		await held.create({ accessLevel: Access.opened, "@type": MEMO, id: "m-1" });
 		expect(await heldLevelOf(held, { label: MEMO, id: "m-1" })).toBe(Access.opened);
 		expect(await heldLevelIn(held, { label: MEMO, id: "m-2" })).toBeUndefined();
-		await expect(heldLevelOf(held, { label: MEMO, id: "m-2" })).rejects.toThrow(`doesn't hold ${MEMO}:m-2`);
+		await expect(heldLevelOf(held, { label: MEMO, id: "m-2" })).rejects.toThrow(heldLevelMissingRefusal({ label: MEMO, id: "m-2" }));
 	});
 });
 

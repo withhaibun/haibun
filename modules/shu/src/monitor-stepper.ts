@@ -48,6 +48,9 @@ import { OUTSIDE_ACTION } from "@haibun/core/lib/domains/vocabularies.js";
 const DOMAIN_LOG_EVENT = "shu-log-event";
 
 /** Where the monitor serves the shu views of actuality on its own port. */
+/** The line a diagnostic is logged as: its message, after the source the page states in brackets when it states one. */
+export const logLineOf = (source: string | undefined, message: string): string => `${source ? `[${source}] ` : ""}${message}`;
+
 export const MONITOR_PATH = "/monitor";
 
 /**
@@ -344,9 +347,7 @@ export default class MonitorStepper extends AStepper implements IHasCycles, IHas
 			capability: CLIENT_LOG_ACTION,
 			action: ({ event }) => {
 				const { level, message, source, attributes } = event;
-				const prefix = source ? `[${source}] ` : "";
-				const line = `${prefix}${message}`;
-				this.getWorld().eventLogger.at(level, line, attributes);
+				this.getWorld().eventLogger.at(level, logLineOf(source, message), attributes);
 				return OK;
 			},
 		},

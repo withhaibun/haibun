@@ -93,7 +93,7 @@ const d3EngineAlone: Plugin = {
 	setup(builder) {
 		builder.onResolve({ filter: NGRAPH_ENGINE }, (args) => ({ path: args.path, namespace: d3EngineAlone.name }));
 		builder.onLoad({ filter: /.*/, namespace: d3EngineAlone.name }, (args) => ({
-			contents: `export default () => { throw new Error("${args.path} isn't bundled: a page's graph runs three-forcegraph's d3 engine. Set forceEngine to \\"d3\\""); };`,
+			contents: `export default () => { throw new Error("${args.path} isn't in this bundle, which includes only the d3 engine of three-forcegraph. Set forceEngine to \\"d3\\""); };`,
 			loader: "js",
 		}));
 	},
@@ -233,7 +233,7 @@ const bundleOptions = (root: string, bundle: TBundle): BuildOptions & { metafile
  *  its `outdir` and named for its first entry, so two builds of the same entries keep one each. */
 const metafilePath = (root: string, bundle: TBundle): string => {
 	const [first] = bundle.entryPoints;
-	if (first === undefined) throw new Error(`a bundle in ${root} that writes to ${bundle.outdir} lacks an entry. Give it one in its bundles.ts.`);
+	if (first === undefined) throw new Error(`the bundle in ${root} that writes to ${bundle.outdir} has no entry point. Add one to it in bundles.ts.`);
 	return join(root, METAFILES, bundle.outdir, `${first.out}.meta.json`);
 };
 
@@ -286,7 +286,7 @@ export async function runBundleScript(root: string, groups: Readonly<Record<stri
 	const unknown = named.filter((name) => !(name in groups));
 	if (named.length === 0 || unknown.length > 0)
 		throw new Error(
-			`${process.argv[1]} builds the groups its arguments name${unknown.length > 0 ? `, and ${unknown.join(", ")} isn't a group` : ""}. Name one or more of: ${Object.keys(groups).join(", ")}.`,
+			`${process.argv[1]} ${unknown.length > 0 ? `has no group named ${unknown.join(", ")}` : "was given no group to build"}. Pass one or more of these as arguments: ${Object.keys(groups).join(", ")}.`,
 		);
 	const bundles = Object.entries(groups).flatMap(([name, group]) => (named.includes(name) ? group : []));
 	await buildBundles(root, bundles, process.argv.includes(WATCH));
@@ -309,7 +309,7 @@ export async function buildInMemory(root: string, bundle: TBundle): Promise<{ me
 		const parsed = BuildFailureSchema.safeParse(err);
 		const errors = parsed.success ? parsed.data.errors : undefined;
 		const why = errors !== undefined && errors.length > 0 ? errors.map((e) => `${e.location?.file ?? root}: ${e.text}`).join("\n") : String(err);
-		throw new Error(`the bundle of ${root} didn't build. Correct each error esbuild states:\n${why}`, { cause: err });
+		throw new Error(`the bundle of ${root} didn't build. Correct each of these esbuild errors:\n${why}`, { cause: err });
 	}
 }
 
@@ -404,7 +404,7 @@ function loadedBytes(metafile: Metafile, output: string, seen: Set<string>): num
 	if (seen.has(output)) return 0;
 	seen.add(output);
 	const found = metafile.outputs[output];
-	if (found === undefined) throw new Error(`the metafile lists a chunk ${output} without its output. Build again.`);
+	if (found === undefined) throw new Error(`the build's metafile imports the chunk ${output} but has no size recorded for it. Build again.`);
 	return found.bytes + found.imports.filter((i) => i.kind === "import-statement").reduce((sum, i) => sum + loadedBytes(metafile, i.path, seen), 0);
 }
 
@@ -415,7 +415,7 @@ function entrySizes(bundle: TBundle, metafile: Metafile): TBundleSizes {
 	return Object.fromEntries(
 		bundle.entryPoints.map((entry) => {
 			const found = outputs.find(([, output]) => output.entryPoint === entry.in);
-			if (found === undefined) throw new Error(`the metafile of ${bundle.outdir} lacks the output of ${entry.in}. Build again.`);
+			if (found === undefined) throw new Error(`the build's metafile for ${bundle.outdir} has no output for the entry point ${entry.in}. Build again.`);
 			return [found[0], { [BUDGET_FINDING]: Math.ceil(loadedBytes(metafile, found[0], new Set()) / KIB) }];
 		}),
 	);

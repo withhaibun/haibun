@@ -29,7 +29,7 @@ export const SHAPE_SUFFIX = "Shape";
 function shapeNamespace(context: Record<string, unknown>): string {
 	const namespace = context[HAIBUN_PREFIX];
 	if (typeof namespace !== "string")
-		throw new Error(`the served context doesn't bind ${HAIBUN_PREFIX}, so a type's shape doesn't have a name. Pass the context getJsonLdContext returns.`);
+		throw new Error(`the JSON-LD context doesn't define the prefix ${HAIBUN_PREFIX}, so a type's shape can't be named. Pass the context that getJsonLdContext returns.`);
 	return namespace;
 }
 
@@ -123,7 +123,7 @@ function typeShapeQuads(
 	fields: ReadonlyMap<string, TTermDefinition>,
 ): Quad[] {
 	const concern = catalog.persisted[label];
-	if (concern === undefined) throw new Error(`${label} isn't a persisted type, so it doesn't have a shape. Name a type the steppers declare.`);
+	if (concern === undefined) throw new Error(`${label} isn't a persisted type, so it has no shape. Name a persisted type that the steppers declare.`);
 	const shape = namedNode(`${shapeNamespace(context)}${label}${SHAPE_SUFFIX}`);
 	const stored = (concern.jsonSchema.properties ?? {}) as Record<string, unknown>;
 	const required = new Set(Array.isArray(concern.jsonSchema.required) ? concern.jsonSchema.required : []);
@@ -170,7 +170,9 @@ export function projectShapeQuads(domains: Readonly<Record<string, TRegisteredDo
 	return Object.keys(catalog.persisted).flatMap((label) => {
 		const [domain, fields] = [byLabel.get(label), definitions.get(label)];
 		if (domain === undefined || fields === undefined)
-			throw new Error(`the processed context doesn't define ${label}, so it doesn't have a shape. Pass the definitions resolveTermDefinitions returns for the same domains.`);
+			throw new Error(
+				`the term definitions don't include the type ${label}, so its shape can't be built. Pass the definitions that resolveTermDefinitions returns for the same domains.`,
+			);
 		return typeShapeQuads(label, domain.topology, catalog, context, fields);
 	});
 }

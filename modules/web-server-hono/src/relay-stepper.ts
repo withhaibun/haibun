@@ -19,7 +19,8 @@ import { declareDomain } from "@haibun/core/lib/domains/declared-at.js";
 const RELAYS = "RELAYS";
 
 export default class RecordingRelayStepper extends AStepper implements IHasCycles, IHasOptions {
-	description = "Recording relays before the ports a feature's instances serve, whose exchanges a feature reads from outside the instances";
+	description =
+		"Starts recording relays in front of the ports a feature's instances listen on. Each relay records the requests and responses that go through it, so a feature can check them from outside the instances.";
 
 	options = { [RELAYS]: { desc: `The relays a feature starts, as ${RELAYS_FORMAT}`, required: true, parse: parsedRelays } } as const;
 
@@ -48,7 +49,7 @@ export default class RecordingRelayStepper extends AStepper implements IHasCycle
 				declareDomain({
 					selectors: [RELAYED_EXCHANGES],
 					schema: RelayedExchangeSchema,
-					description: "The exchanges the recording relays held, each a request and its response with every header and body as text",
+					description: "The exchanges the recording relays recorded. Each is a request and its response, with every header and body as text.",
 					members: { read: (_world, endedBy) => Promise.resolve(this.exchanges().filter(({ at }) => at <= endedBy)) },
 				}),
 			],

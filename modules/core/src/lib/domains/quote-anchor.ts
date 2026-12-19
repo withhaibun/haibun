@@ -7,7 +7,7 @@
 export type TTextRange = { readonly start: number; readonly end: number };
 
 /** The refusal of a quote whose exact text is empty, which `indexOf` locates at the text's start. */
-const EMPTY_QUOTE = "a quote's exact text is empty, so it doesn't locate a passage. Quote the passage's words";
+const EMPTY_QUOTE = "a quote's exact text is empty, so it can't locate a passage. Quote the words of the passage";
 
 /** Returns where each occurrence of `exact` is in `text`, in their order. */
 export function quoteOccurrences(text: string, exact: string): TTextRange[] {

@@ -150,7 +150,7 @@ export class ShuResultTable extends ShuElement<typeof ResultTableSchema> {
 	collection: string | undefined = undefined;
 
 	#collectionHref(): string {
-		if (this.collection === undefined) throw new Error("<shu-result-table> states a total without the address of what it counts; its host sets collection");
+		if (this.collection === undefined) throw new Error("<shu-result-table> shows a total but has no address for the collection it counts. Its host sets the collection property.");
 		return this.collection;
 	}
 	private selectedIds = new Set<string>();

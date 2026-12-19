@@ -153,6 +153,9 @@ function stepActions(world: TWorld, method: string, { descriptor, stepDef }: Ste
 	return [capability, ...actionsToReadAndWrite(readsAt, writeLevels(stepDef, world.domains))];
 }
 
+/** The refusal of a component's delegation that reads a type no persisted domain declares, naming the stepper that declares it. */
+export const undeclaredReadsRefusal = (stepper: string, component: string, reads: string): string =>
+	`${stepper} declares that ${component} reads ${reads}, which isn't a persisted type. Name the declared type whose records ${component} reads`;
 /** Returns the grant of each component `steppers` declare: its declaration, with each step it calls and the actions a call of that step
  *  holds, and the actions its delegation allows, which are the actions of those steps or the actions it states. Throws where two
  *  components share a name, since a component's delegation is found by its target. */
@@ -162,8 +165,7 @@ export function componentGrants(world: TWorld, steppers: readonly AStepper[]): T
 			const { component, allows, because } = ComponentDelegationSchema.parse(declared);
 			const name = constructorName(stepper);
 			if ("actions" in allows) {
-				if (persistedDomainOf(world.domains, allows.reads) === undefined)
-					throw new Error(`${name} declares that ${component} reads ${allows.reads}, which isn't a persisted type. Name the declared type whose records ${component} reads`);
+				if (persistedDomainOf(world.domains, allows.reads) === undefined) throw new Error(undeclaredReadsRefusal(name, component, allows.reads));
 				return { component, stepper: name, steps: [], allowedAction: allows.actions, reads: allows.reads, because };
 			}
 			// A step with cases is a step of the component for each case, so a call of one case holds that case's actions alone.

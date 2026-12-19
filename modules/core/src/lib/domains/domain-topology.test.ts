@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { claimDeclarationError, edgeReach, isPersisted } from "./domain-topology.js";
+import { claimDeclarationError, claimKeyRefusal, claimUnrecalledRefusal, claimWithoutMakerRefusal, edgeReach, isPersisted } from "./domain-topology.js";
 import { taggingDomainDefinition } from "./taxonomy-domains.js";
 import { LinkRelations, NOTE_LABEL, RESOURCE_LABEL } from "./resources.js";
 
@@ -14,10 +14,10 @@ describe("a type's claim declaration", () => {
 		expect(claimDeclarationError({ ...topology, claim: undefined }), "a type without a claim").toBeUndefined();
 	});
 	it("is refused where its key is empty or names an undeclared field, or the type can't be recalled or names no maker", () => {
-		expect(claimDeclarationError({ ...topology, claim: { key: [] } })).toContain("names no field");
-		expect(claimDeclarationError({ ...topology, claim: { key: ["undeclared"] } })).toContain("names undeclared");
-		expect(claimDeclarationError({ ...topology, properties: unrecalled })).toContain(LinkRelations.INVALIDATED_AT_TIME.rel);
-		expect(claimDeclarationError({ ...topology, edges: unattributed })).toContain("recallBy");
+		expect(claimDeclarationError({ ...topology, claim: { key: [] } })).toBe(claimKeyRefusal(topology.persistedAs, []));
+		expect(claimDeclarationError({ ...topology, claim: { key: ["undeclared"] } })).toBe(claimKeyRefusal(topology.persistedAs, ["undeclared"]));
+		expect(claimDeclarationError({ ...topology, properties: unrecalled })).toBe(claimUnrecalledRefusal(topology.persistedAs));
+		expect(claimDeclarationError({ ...topology, edges: unattributed })).toBe(claimWithoutMakerRefusal(topology.persistedAs));
 	});
 });
 

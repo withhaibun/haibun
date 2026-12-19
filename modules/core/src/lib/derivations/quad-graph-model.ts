@@ -125,7 +125,8 @@ export class QuadGraphModel {
 				sampledByType.set(q.namedGraph, new Set());
 			}
 			const sampled = sampledByType.get(q.namedGraph);
-			if (sampled === undefined) throw new Error(`the graph model doesn't hold a sampled set for ${q.namedGraph}, which it sets with the type's cluster`);
+			if (sampled === undefined)
+				throw new Error(`the graph model has no set of sampled subjects for the type ${q.namedGraph}, although it creates one together with the type's cluster`);
 			const known = sampled.has(q.subject) || this.pinned.has(q.subject);
 			if (!known) {
 				const subjectKey = `${q.namedGraph}|${q.subject}`;

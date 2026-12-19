@@ -79,9 +79,12 @@ async function assetResponse(c: Context, asset: TServedAsset, contentType: strin
 /** An origin as a page states it: a scheme and a host, such as `https://example.com` or `chrome-extension://<id>`. */
 const ORIGIN = /^[a-z][a-z0-9+.-]*:\/\/[^/\s]+$/;
 
+/** The reason a mount path is refused for not starting with a slash. */
+export const MOUNT_PATH_LEADING_SLASH = 'path must start with "/"';
+
 function validateMountPath(path: string): string | undefined {
 	if (!path) return "path is required";
-	if (!path.startsWith("/")) return 'path must start with "/"';
+	if (!path.startsWith("/")) return MOUNT_PATH_LEADING_SLASH;
 	if (path.length > 1 && path.endsWith("/")) return 'path must not end with "/"';
 	return undefined;
 }

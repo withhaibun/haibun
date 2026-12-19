@@ -203,7 +203,7 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 		this,
 		() =>
 			readOutcome(() => {
-				if (this.#reading === undefined) throw new Error("<shu-graph-query> reads before it states its query");
+				if (this.#reading === undefined) throw new Error("<shu-graph-query> started a read before its query was set");
 				return this.#query.run(this.#reading.payload);
 			}),
 		(outcome) => this.#applyRead(outcome),
@@ -216,7 +216,7 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 		this,
 		() =>
 			readOutcome(() => {
-				if (this.#countRead === undefined) throw new Error("<shu-graph-query> counts groups before it states its grouped query");
+				if (this.#countRead === undefined) throw new Error("<shu-graph-query> started counting groups before its grouped query was set");
 				return densityOf(this.#countRead);
 			}),
 		(outcome) => {
@@ -487,7 +487,7 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 	/** Shows the rows of the query's read, or why it was refused, as the read of the current query ends. */
 	#applyRead(outcome: TCallOutcome<TGraphQueryResult>): void {
 		const reading = this.#reading;
-		if (reading === undefined) throw new Error("<shu-graph-query> applied a read before it stated its query");
+		if (reading === undefined) throw new Error("<shu-graph-query> received the result of a read while it has no current query");
 		if (outcome.ok) {
 			const data = outcome.value;
 			this.results = data.vertices;
@@ -754,7 +754,7 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 		if (!this.showControls) this.setState({ showControls: true });
 		await this.updateComplete;
 		const control = this.renderRoot.querySelector<HTMLElement>(concernSelector(setting));
-		if (control === null) throw new Error(`the Index settings don't show the control ${summaryPartKey(setting)} that the summary opens`);
+		if (control === null) throw new Error(`the Index settings have no control ${summaryPartKey(setting)}, which a press on the summary tried to open`);
 		// A control that is an element of its own, such as a field of several choices, takes the focus once it has drawn.
 		await (control as Partial<Pick<LitElement, "updateComplete">>).updateComplete;
 		control.focus();

@@ -64,7 +64,7 @@ export class ExtensionProtocolV2 {
 	onExtensionDisconnect(reason: string): void {
 		if (this.#readySettled) return;
 		this.#readySettled = true;
-		this.#ready.reject(new Error(`the extension disconnected before its first report of its tabs ended: ${reason}`));
+		this.#ready.reject(new Error(`the extension disconnected before it finished its first report of its tabs: ${reason}`));
 	}
 
 	handleExtensionEvent(method: string, params: unknown): void {

@@ -43,7 +43,7 @@ function openDerivation(e: Event, derivation: TBadgeDerivation): void {
 		return;
 	}
 	const ref = refOf(derivation.ref.kind, derivation.ref.target);
-	if (ref === undefined) throw new Error(`a badge opens a reference of the kind ${derivation.ref.kind}, which doesn't name its target`);
+	if (ref === undefined) throw new Error(`a badge can't open its reference: the target it was given isn't a valid target for a reference of the kind ${derivation.ref.kind}`);
 	openRef(e, ref);
 }
 

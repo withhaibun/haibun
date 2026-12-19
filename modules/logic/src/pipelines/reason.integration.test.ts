@@ -15,7 +15,7 @@ import { COMPLETE_GRAPH, REASONER_BUILTIN, REASONING_READ_CEILING, type TProofSt
 import type { IQuadStore } from "@haibun/core/lib/steps/ports.js";
 import type { Quad, Term } from "@rdfjs/types";
 import { reasoner } from "../root.js";
-import { explain, reason } from "./reason.js";
+import { explain, openGraphRefusal, reason } from "./reason.js";
 import { resolveOrigin } from "@haibun/core/lib/adapters/source-files.js";
 import { declareDomain } from "@haibun/core/lib/domains/declared-at.js";
 
@@ -150,7 +150,7 @@ describe("reason", () => {
 	it("refuses to close over an open graph", async () => {
 		await expect(
 			reason(reasoner(), await storeWith(), domains, HAIBUN_RECORD_NAMESPACE, { ruleSets: [], rules: WITHOUT_OUTCOME, query: QUERY, closedOver: [NOTE] }),
-		).rejects.toThrow(/Note, whose type doesn't declare its graph complete/);
+		).rejects.toThrow(openGraphRefusal(NOTE));
 	});
 
 	it("reads an open fact through the read built-in, with an edge's value as the record it reaches", { timeout: 30_000 }, async () => {

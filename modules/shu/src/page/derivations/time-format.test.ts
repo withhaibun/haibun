@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatCount, formatInstant, isDateValue } from "./time-format.js";
+import { formatCount, formatInstant, isDateValue, notAnInstantRefusal } from "./time-format.js";
 
 const TORONTO = { locale: "en-CA", timeZone: "America/Toronto" };
 const MONTREAL = { locale: "fr-CA", timeZone: "America/Toronto" };
@@ -25,7 +25,7 @@ describe("an instant", () => {
 	});
 
 	it("throws for a text that doesn't state an instant", () => {
-		expect(() => formatInstant("not a date", NOW, TORONTO)).toThrow(/"not a date" doesn't state an instant/);
+		expect(() => formatInstant("not a date", NOW, TORONTO)).toThrow(notAnInstantRefusal("not a date"));
 		expect(isDateValue("2026-03-04T14:30")).toBe(true);
 		expect(isDateValue("Wed, 4 Mar 2026 14:30:00 +0000")).toBe(true);
 		expect(isDateValue("12345")).toBe(false);

@@ -112,7 +112,7 @@ export function readRunOutput(outcome: TRunOutcome, output: string): TRunRead {
 		const after = transition(outcome.actuality, move.data);
 		if (after !== outcome.actuality && move.data.type !== EVENT_TYPE.step) {
 			if (event.timestamp === undefined)
-				throw new Error(`a run's ${move.data.type} ${move.data.stage} of ${move.data.id} doesn't state when it happened; a lifecycle event states its timestamp`);
+				throw new Error(`a run's ${move.data.type} ${move.data.stage} of ${move.data.id} has no timestamp, and every lifecycle event must have one`);
 			moved.push({ move: move.data, after, timestamp: event.timestamp });
 		}
 		outcome.actuality = after;

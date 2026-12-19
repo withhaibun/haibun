@@ -17,7 +17,8 @@ export function prologOf(value: TReasonerValue): string {
 	if (typeof value === "string") return `literal(${quotedAtom(value)}, type(${quotedAtom(`<${XSD.string}>`)}))`;
 	if (!isTerm(value)) return `[${value.map(prologOf).join(", ")}]`;
 	if (value.termType === "NamedNode") return quotedAtom(`<${value.value}>`);
-	if (value.termType !== "Literal") throw new Error(`a value ${value.value} the host returned is a ${value.termType}, and a session reads a named node or a literal.`);
+	if (value.termType !== "Literal")
+		throw new Error(`the host returned the value ${value.value}, which is a ${value.termType}, and a session accepts only a named node or a literal.`);
 	if (NATIVE.has(value.datatype.value)) return value.value;
 	const text = quotedAtom(value.value);
 	if (value.language !== "") return `literal(${text}, lang(${quotedAtom(value.language)}))`;

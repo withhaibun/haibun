@@ -1,6 +1,7 @@
 import { beforeAll, describe, it, expect } from "vitest";
 import { failWithDefaults, passWithDefaults, warmPipeline } from "../lib/test/lib.js";
 import { LogicStepper } from "../lib/test/logic-stepper.js";
+import { namesNothingRefusal, paramStepLabel, unresolvedArgumentRefusal } from "../lib/steps/pipelines/populate-action-args.js";
 import VariablesStepper from "./variables-stepper.js";
 
 beforeAll(warmPipeline);
@@ -135,7 +136,7 @@ describe("every/some with member values", () => {
 		it("refuses an unquoted value that doesn't name a variable", async () => {
 			const feature = { path: "/features/test.feature", content: `set of colors is ["red" "green" "blue"]\nrde is in colors` };
 			const result = await failWithDefaults([feature], [VariablesStepper, LogicStepper]);
-			expect(result.failure?.error.message).toContain("rde doesn't name a variable or an environment variable. Quote it to pass it as a literal.");
+			expect(result.failure?.error.message).toContain(unresolvedArgumentRefusal(paramStepLabel("VariablesStepper", "isIn", "value"), namesNothingRefusal("rde")));
 		});
 
 		it("passes when value is in member values", async () => {

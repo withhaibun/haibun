@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import * as z from "zod";
-import { FeatureVariables } from "./feature-variables.js";
+import { FeatureVariables, dottedVariableNameRefusal, noPropertyRefusal, unindexedMembersRefusal, unregisteredDomainRefusal } from "./feature-variables.js";
 import type { TWorld } from "../domains/world.js";
 import { TFeatureStep } from "../../steps/domains/stepper.js";
 import { HYPERMEDIA, LOG_LEVEL_INFO, Origin, RECORDED_STATUS, TRACE_SEQ_PATH, TStepValue, EVENT_TYPE } from "../../domains/protocol.js";
@@ -130,13 +130,13 @@ describe("FeatureVariables", () => {
 		it("should throw error for variables with dots", async () => {
 			await expect(async () => {
 				await variables.set({ term: "invalid.var", value: "value", domain: DOMAIN_STRING, origin: Origin.var }, { in: "test", seq: [1], when: "test.action" });
-			}).rejects.toThrow("holds a dot, which only a stepper's variable holds; name the variable without a dot");
+			}).rejects.toThrow(dottedVariableNameRefusal("invalid.var"));
 		});
 
 		it("should throw error for unknown domain", async () => {
 			await expect(async () => {
 				await variables.set({ term: "myVar", value: "value", domain: "unknownDomain", origin: Origin.var }, { in: "test", seq: [1], when: "test.action" });
-			}).rejects.toThrow('the variable "myVar" names the domain "unknownDomain", which isn\'t registered');
+			}).rejects.toThrow(unregisteredDomainRefusal("myVar", "unknownDomain"));
 		});
 
 		it("should track provenance when setting variable", async () => {
@@ -486,7 +486,7 @@ describe("FeatureVariables", () => {
 
 		it("refuses a filter of a field the domain doesn't index, and applies each listing to members a read that doesn't take a query returns", async () => {
 			registerCounted(COUNTED, ["n"]);
-			await expect(variables.getDomainMembers(COUNTED, 0, [kindX])).rejects.toThrow(`${COUNTED} doesn't index kind; filter and order its members by n`);
+			await expect(variables.getDomainMembers(COUNTED, 0, [kindX])).rejects.toThrow(unindexedMembersRefusal(COUNTED, ["kind"], ["n"]));
 			const read = registerCounted(UNINDEXED);
 			expect(await variables.getDomainMembers(UNINDEXED, 0, [kindX])).toEqual([ITEMS[0]]);
 			expect(read, "a read without an index takes an empty query").toEqual([{}]);
@@ -556,7 +556,7 @@ describe("FeatureVariables", () => {
 			expect(await state("stale.invalidation"), "a record no invalidation names reads as current").toBeNull();
 			expect(await state("corrected.correction"), "a record of a type without a claim holds no correction").toBeNull();
 			await expect(variables.resolveVariable({ term: `${SEQ_PATH_LABEL}:"${step}".nothing`, origin: Origin.defined }, mockFeatureStep)).rejects.toThrow(
-				`Domain '${SEQ_PATH_LABEL}' doesn't declare property 'nothing'`,
+				noPropertyRefusal(SEQ_PATH_LABEL, "nothing"),
 			);
 		});
 	});

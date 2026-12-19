@@ -11,7 +11,20 @@ import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { SEQ_PATH_LABEL, Access } from "@haibun/core/lib/domains/resources.js";
 import { actualityOf } from "@haibun/core/lib/seq-path.js";
 import { EVENT_TYPE } from "@haibun/core/lib/domains/protocol.js";
-import { ShuClientCacheColumn } from "./shu-client-cache-column.js";
+import {
+	ShuClientCacheColumn,
+	CURSOR_LIVE_EDGE,
+	DELETE_CONFIRM,
+	NO_ACTUALITY_STORED,
+	NO_EVENT_SINCE_OPENED,
+	NO_VIEW_READ_YET,
+	SINCE_VIEW_OPENED,
+	THE_HELD_ACTUALITIES,
+	actualityRecordsSaid,
+	actualityRef,
+	deleteFailedSaid,
+} from "./shu-client-cache-column.js";
+import { readAgainSaid } from "../../components/shu-refusal.js";
 import "../../components/shu-monitor-column.js";
 import { CLIENT_CACHE_SECTION, SHU_TAG } from "../../../domains/elements.js";
 import { clearStoredFields, setupShuTest, stepsShown, type TShuTestHandle } from "../../../test/setup.js";
@@ -115,7 +128,7 @@ describe("the client cache view", () => {
 		const sections = [...(view.shadowRoot?.querySelectorAll<HTMLDetailsElement>("details.shu-disclosure") ?? [])];
 		expect(sections).toHaveLength(8);
 		expect(sections.every((section) => !section.open)).toBe(true);
-		expect(value(view, SHU_TARGETS["client-cache-status"])).toContain("Cursor live edge");
+		expect(value(view, SHU_TARGETS["client-cache-status"])).toContain(`Cursor ${CURSOR_LIVE_EDGE}`);
 		const sources = view.shadowRoot?.querySelector<HTMLDetailsElement>(targetSelector(SHU_TARGETS["client-cache-section"](CLIENT_CACHE_SECTION.sources)));
 		if (!sources) throw new Error("the cache view doesn't have its source section");
 		sources.open = true;
@@ -133,15 +146,15 @@ describe("the client cache view", () => {
 		installGraph(cachedGraphOver(actualityStore()));
 		const view = document.body.appendChild(new ShuClientCacheColumn());
 		await view.updateComplete; // before what the device holds has been read once
-		expect(text(view), "what this device holds has not been read yet, so the view doesn't make a claim about it").toContain("Reading the actualities this device holds…");
-		expect(text(view)).not.toContain("This device doesn't hold an actuality");
+		expect(text(view), "what this device holds has not been read yet, so the view doesn't make a claim about it").toContain(`Reading ${THE_HELD_ACTUALITIES}…`);
+		expect(text(view)).not.toContain(NO_ACTUALITY_STORED);
 		await settle();
-		expect(text(view), "read, and now empty").toContain("This device doesn't hold an actuality");
+		expect(text(view), "read, and now empty").toContain(NO_ACTUALITY_STORED);
 	});
 
 	it("doesn't list a source until a view has read actuality, and doesn't make one itself", async () => {
 		const view = await open();
-		expect(text(view)).toContain("A view hasn't read actuality yet");
+		expect(text(view)).toContain(NO_VIEW_READ_YET);
 		expect(value(view, SHU_TARGETS["client-cache-cursor"])).toBe("live edge");
 		expect(value(view, SHU_TARGETS["client-cache-registry"]), "a step list hasn't been requested in this page").toBe("pending");
 	});
@@ -162,8 +175,10 @@ describe("the client cache view", () => {
 
 	it("shows every change at once: a source made after it opened, the cursor's row in it, and the live stream by level", async () => {
 		const view = await open();
-		expect(text(view)).toContain("An event hasn't arrived since this view opened");
-		expect(text(view), "what the live counts are measured from: the device's time when the view opened").toMatch(/Since this view opened \(device time \d\d:\d\d:\d\d\.\d\d\d\)/);
+		expect(text(view)).toContain(NO_EVENT_SINCE_OPENED);
+		expect(text(view), "what the live counts are measured from: the device's time when the view opened").toMatch(
+			new RegExp(`${SINCE_VIEW_OPENED} \\(device time \\d\\d:\\d\\d:\\d\\d\\.\\d\\d\\d\\)`),
+		);
 		await readingTheActuality(); // a source made after this view opened
 		expect(value(view, SHU_TARGETS["client-cache-source"]("info-events")), "listed from the moment it exists").toBe(String(STEPS));
 		timeCursor.set(1010);
@@ -204,9 +219,9 @@ describe("the client cache view", () => {
 		};
 		const remove = actualityTarget(EARLIER, "delete");
 		await press(remove);
-		expect(value(view, actualityTarget(EARLIER, "confirming")), "a press shows the confirmation").toContain("delete it?");
+		expect(value(view, actualityTarget(EARLIER, "confirming")), "a press shows the confirmation").toContain(DELETE_CONFIRM);
 		expect(view.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["client-cache-delete-confirm"]))?.getAttribute("aria-label")).toBe(
-			`delete actuality ${actualityOf(EARLIER)} and its records on this device`,
+			`delete ${actualityRecordsSaid(actualityOf(EARLIER))}`,
 		);
 		await press(SHU_TARGETS["client-cache-delete-cancel"]);
 		expect(view.shadowRoot?.querySelector(targetSelector(remove)), "a cancel keeps the actuality and its control").not.toBeNull();
@@ -217,14 +232,14 @@ describe("the client cache view", () => {
 			await flush();
 			const refused = view.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["client-cache-delete-refused"])) as HTMLElement & { refusal: { error: string; remedy?: unknown } };
 			expect(refused.refusal).toEqual({
-				error: `This device didn't delete actuality ${actualityOf(EARLIER)}: the database is closed`,
-				remedy: { do: "read-again", reads: { said: "the actualities this device holds" } },
+				error: deleteFailedSaid(actualityOf(EARLIER), "the database is closed"),
+				remedy: { do: "read-again", reads: { said: THE_HELD_ACTUALITIES } },
 			});
 			expect(view.shadowRoot?.querySelector(targetSelector(actualityTarget(EARLIER))), "the actuality stays listed").not.toBeNull();
 			// A deletion that stopped part way leaves what the device holds unknown, so its remedy reads the device again.
 			const readDevice = refused.shadowRoot?.querySelector<HTMLButtonElement>(targetSelector(SHU_TARGETS["refusal-remedy"]));
 			if (readDevice === null || readDevice === undefined) throw new Error("the failed deletion states no control that reads the device again");
-			expect(readDevice.textContent).toBe("Read the actualities this device holds again");
+			expect(readDevice.textContent).toBe(readAgainSaid(THE_HELD_ACTUALITIES));
 			const readBefore = deviceReads.count;
 			readDevice.click();
 			await view.updateComplete;
@@ -235,7 +250,7 @@ describe("the client cache view", () => {
 		await press(remove);
 		await press(SHU_TARGETS["client-cache-delete-confirm"]);
 		await settle();
-		expect(value(view, SHU_TARGETS["client-cache-deleted"])).toContain(`actuality ${actualityOf(EARLIER)}`);
+		expect(value(view, SHU_TARGETS["client-cache-deleted"])).toContain(actualityRef(actualityOf(EARLIER)));
 		expect(view.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["client-cache-delete-refused"])), "a deletion that succeeds clears the failure").toBeNull();
 	});
 

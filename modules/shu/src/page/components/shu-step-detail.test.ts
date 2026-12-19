@@ -12,7 +12,8 @@ import { describe, it, expect, beforeEach } from "vitest";
 import "./shu-step-detail.js"; // the module defines the element
 import { SHU_TAG } from "../../domains/elements.js";
 import { checkN3, CONTRACT_CHECK } from "@haibun/core/lib/steps/domains/contract.js";
-import type { ShuStepDetail } from "./shu-step-detail.js";
+import { dataSetLabel, recordTypeNotShownRefusal, stepNotReadMessage, stepTitle, type ShuStepDetail } from "./shu-step-detail.js";
+import { readAgainSaid } from "./shu-refusal.js";
 import { Access, EDGE, SEQ_PATH_LABEL } from "@haibun/core/lib/domains/resources.js";
 import { SHARED_GRAPH } from "@haibun/core/lib/quad-types.js";
 import { VARIABLE_FIELD } from "@haibun/core/lib/records/domains/variables.js";
@@ -78,10 +79,10 @@ describe("shu-step-detail", () => {
 		await el.open(`${ACTUALITY_FEATURE}.0.1`, SEQ_PATH_LABEL);
 		await el.updateComplete;
 		const t = text(el);
-		expect(t).toContain("Step [0.1]");
+		expect(t).toContain(stepTitle("0.1"));
 		expect(t, "what ran, and how it went").toContain("S.does");
 		expect(t, "where it ran and how long it took, which its record states").toContain("remote 5ms");
-		expect(t).toContain("Data set (1)");
+		expect(t).toContain(dataSetLabel(1));
 		expect(t).toContain("myVar");
 	});
 
@@ -118,9 +119,9 @@ describe("shu-step-detail", () => {
 		await el.open(`${ACTUALITY_FEATURE}.0.2`, SEQ_PATH_LABEL); // the page doesn't hold a record of this step, and it doesn't have a site to call
 		await el.updateComplete;
 		const t = text(el);
-		expect(t, "a step the page cannot read reports that, rather than claiming that the step doesn't exist").toContain("Step [0.2] wasn't read.");
+		expect(t, "a step the page cannot read reports that, rather than claiming that the step doesn't exist").toContain(stepNotReadMessage("0.2"));
 		expect(refusalOf(el)?.textContent, "a site that doesn't respond offers a read again of the very call that failed").toContain(
-			"Read GraphSourceStepper-getIndividualWithEdges again",
+			readAgainSaid("GraphSourceStepper-getIndividualWithEdges"),
 		);
 		expect(t).not.toContain("myVar");
 	});
@@ -135,12 +136,12 @@ describe("shu-step-detail", () => {
 		document.body.appendChild(el);
 		await el.open(`${ACTUALITY_FEATURE}.0.3`, SEQ_PATH_LABEL);
 		await el.updateComplete;
-		expect(text(el)).toContain("Step [0.3] wasn't read.");
+		expect(text(el)).toContain(stepNotReadMessage("0.3"));
 		expect(refusalOf(el)?.textContent, "the site's refusal, as the site stated it").toContain("boom");
 	});
 
 	it("throws where a pane opens it at a record of a type whose declaration doesn't name it", async () => {
 		const el = document.createElement("shu-step-detail") as ShuStepDetail;
-		await expect(el.open("m-1", "Email")).rejects.toThrow("<shu-step-detail> shows a SeqPath record, and was opened at a record of Email");
+		await expect(el.open("m-1", "Email")).rejects.toThrow(recordTypeNotShownRefusal(SEQ_PATH_LABEL, "Email"));
 	});
 });

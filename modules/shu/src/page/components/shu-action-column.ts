@@ -81,7 +81,7 @@ export class ShuActionColumn extends ShuElement<typeof StateSchema> {
 	 *  allows, read where they're needed; and who holds it. */
 	readonly #load = new LoadController<TAllows>(this, async (): Promise<TCallOutcome<TAllows>> => {
 		const { action } = this.state;
-		if (!action) throw new Error("<shu-action-column> reads before it is given an action");
+		if (!action) throw new Error("<shu-action-column> has no action to read the steps of. Open it with open(action) first.");
 		const available = await availableStepsRead();
 		if (!available.ok) return available;
 		const holder = await holderOf(action);
@@ -102,7 +102,7 @@ export class ShuActionColumn extends ShuElement<typeof StateSchema> {
 	/** What the action allows, and who holds it here. */
 	private renderAllows(shown: TAllows): TemplateResult {
 		const { action } = this.state;
-		if (!action) throw new Error("<shu-action-column> renders before it is given an action");
+		if (!action) throw new Error("<shu-action-column> has no action to show. Open it with open(action) first.");
 		return html`<div class="action-column">
 			<h4><code>${action}</code></h4>
 			${

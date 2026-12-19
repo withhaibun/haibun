@@ -7,10 +7,11 @@
  * refused call fails with a capability error instead.
  */
 import { describe, expect, it, beforeAll, beforeEach } from "vitest";
-import TestRunnerStepper from "./test-runner-stepper.js";
-import InstanceStepper from "./instance-stepper.js";
+import TestRunnerStepper, { noTestRunRefusal } from "./test-runner-stepper.js";
+import InstanceStepper, { configMissingRefusal } from "./instance-stepper.js";
 import { SUPERVISOR_CAPABILITIES } from "./domains/run.js";
 import { openRunRegistry } from "@haibun/core/lib/step-registry.js";
+import { lacksActionSaid } from "@haibun/core/lib/domains/refusal.js";
 import { callStepByName } from "@haibun/core/lib/call-step.js";
 import { runAuthorizedWith, runInCall } from "@haibun/core/lib/domains/capability-context.js";
 import { getDefaultWorld, callOfTest, warmPipeline } from "@haibun/core/lib/test/lib.js";
@@ -61,43 +62,35 @@ describe("what a caller must hold to run a test", () => {
 	});
 
 	it("refuses to start a run without a capability", async () => {
-		await expect(h.call("TestRunnerStepper-runTest", { where: NOWHERE, filter: "any" })).rejects.toThrow(new RegExp(`the caller doesn't hold ${SUPERVISOR_CAPABILITIES.run}`));
+		await expect(h.call("TestRunnerStepper-runTest", { where: NOWHERE, filter: "any" })).rejects.toThrow(lacksActionSaid(SUPERVISOR_CAPABILITIES.run));
 	});
 
 	it("allows a caller that holds only the action that starts a run, and the call fails on the missing base rather than on authority", async () => {
 		const called = await h.call("TestRunnerStepper-runTest", { where: NOWHERE, filter: "any" }, [SUPERVISOR_CAPABILITIES.run]);
 		expect(called.result.ok, "the base doesn't exist").toBe(false);
-		expect(called.result.errorMessage, "the call reached the supervisor, so it passed the gate").toMatch(/isn't there. Name a config, or a directory that holds a config.json/);
+		expect(called.result.errorMessage, "the call reached the supervisor, so it passed the gate").toContain(configMissingRefusal("start run", `${NOWHERE}/config.json`));
 	});
 
 	it("gates each action separately: the read action doesn't allow starting a run", async () => {
 		const reader = [SUPERVISOR_CAPABILITIES.read];
-		await expect(h.call("TestRunnerStepper-runTest", { where: NOWHERE, filter: "any" }, reader)).rejects.toThrow(
-			new RegExp(`the caller doesn't hold ${SUPERVISOR_CAPABILITIES.run}`),
-		);
+		await expect(h.call("TestRunnerStepper-runTest", { where: NOWHERE, filter: "any" }, reader)).rejects.toThrow(lacksActionSaid(SUPERVISOR_CAPABILITIES.run));
 		const read = await h.call("TestRunnerStepper-readTestRun", {}, reader);
-		expect(read.result.errorMessage, "the read passed the gate and didn't find a test run to read").toMatch(/doesn't have a test run to read/);
+		expect(read.result.errorMessage, "the read passed the gate and didn't find a test run to read").toContain(noTestRunRefusal("read", undefined));
 	});
 
 	it("refuses a capability the agent names for itself, because the gate requires the supervisor's own action", async () => {
-		await expect(h.call("TestRunnerStepper-runTest", { where: NOWHERE, filter: "any" }, ["TestRunner:run"])).rejects.toThrow(
-			new RegExp(`the caller doesn't hold ${SUPERVISOR_CAPABILITIES.run}`),
-		);
+		await expect(h.call("TestRunnerStepper-runTest", { where: NOWHERE, filter: "any" }, ["TestRunner:run"])).rejects.toThrow(lacksActionSaid(SUPERVISOR_CAPABILITIES.run));
 	});
 
 	it("gates the supervisor's own steps the same way, so a direct call to the supervisor doesn't bypass the agent's limits", async () => {
-		await expect(h.call("InstanceStepper-startRun", { where: NOWHERE, filter: "any", port: 0, run: "r" })).rejects.toThrow(
-			new RegExp(`the caller doesn't hold ${SUPERVISOR_CAPABILITIES.run}`),
-		);
-		await expect(h.call("InstanceStepper-startInstance", { where: NOWHERE, port: 8999, hostId: 9 })).rejects.toThrow(
-			new RegExp(`the caller doesn't hold ${SUPERVISOR_CAPABILITIES.launch}`),
-		);
+		await expect(h.call("InstanceStepper-startRun", { where: NOWHERE, filter: "any", port: 0, run: "r" })).rejects.toThrow(lacksActionSaid(SUPERVISOR_CAPABILITIES.run));
+		await expect(h.call("InstanceStepper-startInstance", { where: NOWHERE, port: 8999, hostId: 9 })).rejects.toThrow(lacksActionSaid(SUPERVISOR_CAPABILITIES.launch));
 	});
 
 	it("doesn't widen a caller's authority when capability fields are written to the world, because the gate doesn't read authorization from the world", async () => {
 		Object.assign(h.world.runtime, { activeCapability: "Instance:*", capability: "Instance:*", grantedCapability: "Instance:*" });
 		await expect(h.call("TestRunnerStepper-runTest", { where: NOWHERE, filter: "any" }, [SUPERVISOR_CAPABILITIES.read])).rejects.toThrow(
-			new RegExp(`the caller doesn't hold ${SUPERVISOR_CAPABILITIES.run}`),
+			lacksActionSaid(SUPERVISOR_CAPABILITIES.run),
 		);
 	});
 
@@ -105,6 +98,6 @@ describe("what a caller must hold to run a test", () => {
 		// An explicit capability authorizes the agent's tool, as it authorizes an RPC or MCP caller. The tool's inner call to
 		// the supervisor runs under the same authority.
 		const called = await h.call("TestRunnerStepper-runTest", { where: NOWHERE, filter: "any" }, undefined, SUPERVISOR_CAPABILITIES.run);
-		expect(called.result.errorMessage, "the outer call's authority authorized the inner call").toMatch(/isn't there. Name a config, or a directory that holds a config.json/);
+		expect(called.result.errorMessage, "the outer call's authority authorized the inner call").toContain(configMissingRefusal("start run", `${NOWHERE}/config.json`));
 	});
 });

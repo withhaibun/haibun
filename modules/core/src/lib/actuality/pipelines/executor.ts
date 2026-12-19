@@ -247,7 +247,7 @@ export class FeatureExecutor {
 		let untested: TFeatureResult["untested"];
 		/** Ends the running scenario as `ended`: its event, then the cycle that closes what its steppers opened for it. */
 		const endScenario = async (ended: TLevelEnd): Promise<void> => {
-			if (running === undefined) throw new Error(`feature ${feature.path} ended a scenario that didn't start; a scenario heading starts one`);
+			if (running === undefined) throw new Error(`the feature ${feature.path} tried to end a scenario when none had started. Only a scenario heading starts a scenario.`);
 			// The scenario's level states the verdicts of the waypoints it reached beside its lines, so a later run reads it as changed where one differs.
 			const reached = reachedWaypoints(world.runtime.stepResults, [world.tag.hostId, featureNum, running.ordinal]);
 			const event = scenarioEvent(featureNum, running.ordinal, running.name, endWith(ended), world.clock.now());

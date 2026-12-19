@@ -29,9 +29,11 @@ export const CONTAINER_LABEL = "haibun.container";
 export const CONTAINER_READY = { withinMs: 120_000, everyMs: 500 } as const;
 
 /** A container's name, through which a later step and the removal reach it. */
-export const ContainerNameSchema = z.string().regex(/^[a-zA-Z0-9][a-zA-Z0-9_.-]+$/, "a container's name is letters, digits, `_`, `.` and `-`");
+export const ContainerNameSchema = z
+	.string()
+	.regex(/^[a-zA-Z0-9][a-zA-Z0-9_.-]+$/, "a container's name must be two or more letters, digits, `_`, `.` or `-`, starting with a letter or digit");
 /** An image by its repository and its tag, so a change of the tag is a change of what a feature runs. */
-export const ContainerImageSchema = z.string().regex(/^[a-z0-9][a-z0-9._/-]*:[A-Za-z0-9_][A-Za-z0-9_.-]*$/, "an image names its tag, as `repository:tag`");
+export const ContainerImageSchema = z.string().regex(/^[a-z0-9][a-z0-9._/-]*:[A-Za-z0-9_][A-Za-z0-9_.-]*$/, "an image must include its tag, written as `repository:tag`");
 /** The environment a container starts with, each variable by its name. */
 export const ContainerEnvironmentSchema = fromJsonText(z.record(z.string().regex(/^[A-Z_][A-Z0-9_]*$/), z.string()));
 /** A command run in a container, as its arguments, without a shell. */
@@ -47,7 +49,7 @@ export const CONTAINER_ENGINE = "docker";
 export type TContainerSpec = { name: string; image: string; environment: Record<string, string>; ready: string };
 
 export const containerDomainDefinitions: TDomainDefinition[] = [
-	declareDomain({ selectors: [CONTAINER_DOMAIN.name], schema: ContainerNameSchema, description: "A container's name, by which later steps run commands in it" }),
+	declareDomain({ selectors: [CONTAINER_DOMAIN.name], schema: ContainerNameSchema, description: "A container's name, which later steps use to run commands in it" }),
 	declareDomain({ selectors: [CONTAINER_DOMAIN.image], schema: ContainerImageSchema, description: "A container image by its repository and its tag" }),
 	declareDomain({
 		selectors: [CONTAINER_DOMAIN.environment],

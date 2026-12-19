@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { DOMAIN_PAGE_CONCERN, DOMAIN_PAGE_LABEL, DOMAIN_PAGE_LOCATOR, DOMAIN_PAGE_ROLE, DOMAIN_PAGE_TEXT, locateRow } from "../domains/web-playwright.js";
-import { MATCH_BY, pageTargetOf, type TPageTargets } from "./page-target.js";
+import { keyNotTakenRefusal, MATCH_BY, pageTargetOf, type TPageTargets } from "./page-target.js";
 
 /** The page targets a catalog declares: a control, and a node keyed by its id. */
 const TARGETS: TPageTargets = {
@@ -44,7 +44,7 @@ describe("a page target read from its value (item C12)", () => {
 
 describe("a concern's target located by its attributes", () => {
 	it("refuses a key on a concern the catalog doesn't declare keyed", () => {
-		expect(() => of(DOMAIN_PAGE_CONCERN, 'shu:chat-submit "a"')).toThrow("shu:chat-submit isn't a keyed page target");
-		expect(() => of(DOMAIN_PAGE_CONCERN, 'shu:actions-bar "a"')).toThrow("shu:actions-bar isn't a keyed page target");
+		expect(() => of(DOMAIN_PAGE_CONCERN, 'shu:chat-submit "a"')).toThrow(keyNotTakenRefusal("shu:chat-submit", "a"));
+		expect(() => of(DOMAIN_PAGE_CONCERN, 'shu:actions-bar "a"')).toThrow(keyNotTakenRefusal("shu:actions-bar", "a"));
 	});
 });

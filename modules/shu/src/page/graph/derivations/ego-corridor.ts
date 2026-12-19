@@ -43,7 +43,7 @@ export function evaluateEgoCorridorHit(pointer: TPixel, center: TPixelBox, neigh
 	for (const { id, spokePoints } of neighbours)
 		for (let i = 1; i < spokePoints.length; i++) {
 			const [a, b] = [spokePoints[i - 1], spokePoints[i]];
-			if (a === undefined || b === undefined) throw new Error(`the spoke of ${id} lacks its point ${i}`);
+			if (a === undefined || b === undefined) throw new Error(`the spoke to neighbour ${id} is missing point ${i} of its ${spokePoints.length} points`);
 			const { distance, t } = pointToSegmentDistance(pointer, a, b);
 			if (distance <= nearest.spokeDistance) nearest = { kind: "spoke", neighbourId: id, spokeDistance: distance, t: (i - 1 + t) / (spokePoints.length - 1) };
 		}

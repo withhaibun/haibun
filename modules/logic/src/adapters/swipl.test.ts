@@ -14,7 +14,7 @@ import type { TFeatureStep, TWaypointRule } from "@haibun/core/lib/steps/domains
 import WayfareStepper from "@haibun/core/steps/wayfare-stepper.js";
 import type { TLogicEngine } from "../ports.js";
 import { whyText } from "../derivations/terms.js";
-import { startSwipl } from "./swipl.js";
+import { STEP_PROGRAM_FAILED, startSwipl } from "./swipl.js";
 
 const { passed, failed, refused, contradicted } = CALL_OUTCOME;
 /** The outcome of each effect a case doesn't state by position. */
@@ -107,7 +107,7 @@ describe("the engine's program", () => {
 		expect(engine.resume("second", "closed")).toEqual({ verdict: "proved" });
 		engine.forget("first");
 		engine.forget("second");
-		expect(() => engine.resume("first", "passed"), "a line's proof goes once it completes").toThrow(/failed in the step program/);
+		expect(() => engine.resume("first", "passed"), "a line's proof goes once it completes").toThrow(STEP_PROGRAM_FAILED);
 	});
 });
 

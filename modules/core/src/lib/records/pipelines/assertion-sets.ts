@@ -35,6 +35,7 @@ export async function assumedSetOf(store: TRecordReader, address: TIndividualAdd
 	if (vertex === undefined) throw new CausedRefusal({ cause: REFUSAL_CAUSE.unheld, ref: address }, individualRemedy(address));
 	const { id, mode, testMode, members, accessLevel, generatedAtTime } = parsedRecord(AssertionSetSchema, label, fieldsOfNode(vertex, AssertionSetSchema), false);
 	const [maker, ...others] = referencedNames(vertex[ASSERTION_SET_EDGE.attributedTo]);
-	if (maker === undefined || others.length > 0) throw new Error(`the ${label} "${id}" names ${others.length + (maker === undefined ? 0 : 1)} makers, and the store states one`);
+	if (maker === undefined || others.length > 0)
+		throw new Error(`the ${label} "${id}" is attributed to ${others.length + (maker === undefined ? 0 : 1)} makers, and it must be attributed to exactly one`);
 	return AssumedSetSchema.parse({ set: { label, id }, mode, testMode, members, maker, accessLevel, generatedAtTime });
 }

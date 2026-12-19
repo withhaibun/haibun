@@ -7,20 +7,19 @@ import { QuadStore, newStoreChain } from "./quad-store.js";
 import { recordOf } from "../../records/pipelines/record-reads.js";
 import { storeDeclaring } from "../../test/declared-types.js";
 import { Access, AccessQuery } from "../../domains/resources.js";
-
-const IDENTITY_REFUSED = /is identified by its "(id|path)" field or its "@id", and this record doesn't state one id/;
+import { idSourceMissingRefusal, statedIdsRefusal } from "../../records/derivations/unit-parts.js";
 
 describe("the identity of a written record", () => {
 	it('refuses a record without a value in its identity field, rather than writing it under "undefined"', async () => {
 		const store = new QuadStore(newStoreChain());
-		await expect(store.merge({ accessLevel: Access.private, "@type": "Thing", path: "src/a.ts", name: "a" })).rejects.toThrow(IDENTITY_REFUSED);
+		await expect(store.merge({ accessLevel: Access.private, "@type": "Thing", path: "src/a.ts", name: "a" })).rejects.toThrow(idSourceMissingRefusal("Thing", "id"));
 		expect(await store.query({ namedGraph: "Thing" })).toHaveLength(0);
 	});
 
 	it("refuses an empty or whitespace identity, which doesn't address a record either", async () => {
 		const store = new QuadStore(newStoreChain());
-		await expect(store.merge({ accessLevel: Access.private, "@type": "Thing", id: "" })).rejects.toThrow(IDENTITY_REFUSED);
-		await expect(store.merge({ accessLevel: Access.private, "@type": "Thing", id: "   " })).rejects.toThrow(IDENTITY_REFUSED);
+		await expect(store.merge({ accessLevel: Access.private, "@type": "Thing", id: "" })).rejects.toThrow(statedIdsRefusal("Thing", "id", "", undefined));
+		await expect(store.merge({ accessLevel: Access.private, "@type": "Thing", id: "   " })).rejects.toThrow(statedIdsRefusal("Thing", "id", "   ", undefined));
 	});
 
 	it("writes each record of a type it doesn't declare under its id", async () => {
@@ -39,6 +38,6 @@ describe("the identity of a written record", () => {
 
 	it("refuses a record without the field its type's declaration states, naming the field", async () => {
 		const store = storeDeclaring({ File: { id: "path" } });
-		await expect(store.merge({ "@type": "File", name: "a", accessLevel: Access.private })).rejects.toThrow(/"path"/);
+		await expect(store.merge({ "@type": "File", name: "a", accessLevel: Access.private })).rejects.toThrow(idSourceMissingRefusal("File", "path"));
 	});
 });

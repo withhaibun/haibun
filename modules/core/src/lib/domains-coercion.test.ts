@@ -1,7 +1,17 @@
 import { describe, it, expect } from "vitest";
 import * as z from "zod";
 import { getDefaultWorld } from "./test/lib.js";
-import { DOMAIN_STRING, DOMAIN_NUMBER, DOMAIN_JSON, DOMAIN_DATE, registerDomains, asDomainKey, createEnumDomainDefinition, registeredDomain } from "./domains/domains.js";
+import {
+	DOMAIN_STRING,
+	DOMAIN_NUMBER,
+	DOMAIN_JSON,
+	DOMAIN_DATE,
+	registerDomains,
+	asDomainKey,
+	createEnumDomainDefinition,
+	registeredDomain,
+	unregisteredDomainUseRefusal,
+} from "./domains/domains.js";
 import { LinkRelations, TDomainDefinition } from "./domains/resources.js";
 import { REFUSAL_CAUSE, REMEDY } from "./domains/refusal-terms.js";
 import { parseRefused } from "./transport/domains/rpc-wire.js";
@@ -9,7 +19,7 @@ import { refusalOf } from "./test/refusals.js";
 import type { TWorld } from "./actuality/domains/world.js";
 import { Origin, TStepValue } from "./domains/protocol.js";
 import { FeatureVariables } from "./actuality/pipelines/feature-variables.js";
-import { fromJsonText } from "./domains/json-text.js";
+import { fromJsonText, NOT_JSON_TEXT_SAID } from "./domains/json-text.js";
 import { DOMAIN_GRAPH_QUERY, PAGE_ROWS, type TGraphQuery, pageBound } from "./steps/domains/quad-types.js";
 import { STRING_TEST_VALUE } from "./domains/vocabularies.js";
 import { declareDomain } from "./domains/declared-at.js";
@@ -141,7 +151,8 @@ describe("domain coercion", () => {
 		});
 
 		it("refuses a key the query does not declare", () => {
-			expect(() => q({ label: "Letter", account: "acl", bound: pageBound(PAGE_ROWS) })).toThrow(/account/);
+			const undeclaredKey = "account";
+			expect(() => q({ label: "Letter", [undeclaredKey]: "acl", bound: pageBound(PAGE_ROWS) })).toThrow(undeclaredKey);
 		});
 
 		it("refuses a query that states no bound", () => {
@@ -176,7 +187,7 @@ describe("domain coercion", () => {
 		});
 
 		it("refuses text that isn't JSON at once, with the parser's reason and the text", () => {
-			expect(() => domainOf(DOMAIN_STRUCTURED, structuredWorld).coerce(p("{bad", DOMAIN_STRUCTURED))).toThrow(/is text that isn't JSON \(.+\): \{bad/);
+			expect(() => domainOf(DOMAIN_STRUCTURED, structuredWorld).coerce(p("{bad", DOMAIN_STRUCTURED))).toThrow(NOT_JSON_TEXT_SAID);
 		});
 
 		it("rejects non-object JSON (array)", () => {
@@ -201,7 +212,7 @@ describe("domain coercion", () => {
 		it("throws for unknown single domain", async () => {
 			const fv = new FeatureVariables(testWorld);
 			await expect(async () => await fv.resolveVariable({ term: "hello", origin: Origin.quoted, domain: "nonexistent" })).rejects.toThrow(
-				`variable "hello" names the domain "nonexistent", which the loaded steppers don't register`,
+				unregisteredDomainUseRefusal('variable "hello"', "nonexistent"),
 			);
 		});
 	});

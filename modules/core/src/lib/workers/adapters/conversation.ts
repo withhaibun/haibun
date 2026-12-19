@@ -37,7 +37,8 @@ export function converse<I, O>(pool: IWorkerPool, task: TWorkerTask<I, O>, input
 		reply: (value) =>
 			inTurn(() => {
 				const held = replying;
-				if (held === undefined) return Promise.reject(new Error(`${task.name} replied where it doesn't request an effect. Reply only to the request a turn returned.`));
+				if (held === undefined)
+					return Promise.reject(new Error(`a reply was sent to ${task.name} when it had no effect request waiting. Reply only to the request a turn returned.`));
 				replying = undefined;
 				turn = Promise.withResolvers<TTurn<O>>();
 				held.resolve(value);

@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { readAction, writeAction, type TAccessBound } from "../../domains/actions.js";
+import { readAction, undeclaredLevelRefusal, writeAction, type TAccessBound } from "../../domains/actions.js";
 import { REFUSAL_CAUSE, REMEDY } from "../../domains/refusal-terms.js";
 import { Access, BODY_LABEL, LinkRelations, type AccessLevel } from "../../domains/resources.js";
-import { assertWrittenAt, SERVED_LEVELS, writtenRecordOf, type TLevelRule } from "./write-levels.js";
+import { assertWrittenAt, SERVED_LEVELS, unitWithoutRecordRefusal, writtenRecordOf, type TLevelRule } from "./write-levels.js";
 import { unitParts, type TPart } from "./unit-parts.js";
 import { withBodies } from "./unit-bodies.js";
 import { WRITE_VERB, type TNode } from "../domains/unit.js";
@@ -54,7 +54,7 @@ describe("the level a store checks of each part", () => {
 
 	it("refuses a stated level above the writer's bound, and a level the part's type doesn't declare", () => {
 		expect(() => assertWrittenAt([partOf(NOTE, "n1", Access.public)], PRIVATE_WRITER, UNHELD)).toThrow(writeAction(Access.public));
-		expect(() => assertWrittenAt([partOf(PUBLISHED, "p1", Access.private)], UNBOUNDED, UNHELD)).toThrow(/declares its records at public/);
+		expect(() => assertWrittenAt([partOf(PUBLISHED, "p1", Access.private)], UNBOUNDED, UNHELD)).toThrow(undeclaredLevelRefusal(PUBLISHED, Access.private, [Access.public]));
 	});
 
 	it("refuses a change of a held record's level where the writer doesn't hold the write action of the held level", () => {
@@ -95,6 +95,6 @@ describe("the record a unit wrote", () => {
 	});
 
 	it("throws where the unit's parts don't hold the record", () => {
-		expect(() => writtenRecordOf(NAMED, [partOf(NOTE, "n2", Access.opened)], "7")).toThrow(/don't hold the record/);
+		expect(() => writtenRecordOf(NAMED, [partOf(NOTE, "n2", Access.opened)], "7")).toThrow(unitWithoutRecordRefusal(NAMED));
 	});
 });

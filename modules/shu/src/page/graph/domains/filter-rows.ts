@@ -21,7 +21,7 @@ export const FILTER_ROW_CONTROLS: Partial<Record<TFilterRow, { leading: readonly
  *  page above determines what it holds; it takes the same layout as every chip row, and the filter hides it while the slot is empty. */
 export const FILTER_VIEW_ROW: { label: string; about: string } = {
 	label: "view",
-	about: "What the view itself holds still, and what else it draws: the toggles of the page that hosts the filter, not of the records.",
+	about: "Settings of the view itself, not of the records: what it keeps in place, and what else it shows.",
 };
 
 /** The rows in the order a reader reads them, each with the name its name column states, the IRI of the standard term it is named by where
@@ -31,20 +31,20 @@ export const FILTER_ROWS: readonly { row: TFilterRow; label: string; iri?: strin
 	{
 		...FILTER_TERM.types,
 		row: FILTER_ROW.types,
-		about: "The classes of the records the graph reads. shown/total: the records of each class the graph draws, of the records it holds.",
+		about: "The classes of the records in the graph. shown/total: how many records of each class the graph shows, out of those it loaded.",
 	},
 	{
 		...FILTER_TERM.groups,
 		row: FILTER_ROW.groups,
 		about:
-			"The groups of types a view hides until a reader shows them, by the flag each type's topology declares. shown/total: the types of each group the graph draws, of the types it holds.",
+			"Groups of types that a view hides until a reader shows them. Each type's topology declares its group. shown/total: how many types of each group the graph shows, out of those it loaded.",
 	},
 	{
 		...FILTER_TERM.properties,
 		row: FILTER_ROW.properties,
-		about: "The predicates of the statements the graph reads. shown/total: the statements of each predicate the graph draws, of those it read.",
+		about: "The predicates of the statements in the graph. shown/total: how many statements of each predicate the graph shows, out of those it loaded.",
 	},
-	{ row: FILTER_ROW.settings, label: "sample", about: "How many records of each class the graph reads, and of which time." },
+	{ row: FILTER_ROW.settings, label: "sample", about: "How many records of each class the graph loads, and from what period." },
 ];
 
 /** Returns what a row's name shows on hover: what the row holds, and the IRI of the standard term it is named by. */

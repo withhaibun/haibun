@@ -46,7 +46,7 @@ export const DID_KEY = /^did:key:z[1-9A-HJ-NP-Za-km-z]+$/;
 const MAX_PORT = 65_535;
 
 /** The issue of an origin that states a path, a query or a trailing slash, which a delegation's target and the web server's ORIGINS don't. */
-const NOT_AN_ORIGIN = "isn't an origin: state its scheme, host and port alone, such as http://localhost:8123";
+const NOT_AN_ORIGIN = "isn't an origin: give only its scheme, host and port, such as http://localhost:8123";
 /** The issue of a space whose quorum is larger than the count of its distinct owners, which no set of its owners' grants can reach. */
 export const QUORUM_ABOVE_OWNERS = "quorum-above-owners";
 
@@ -117,12 +117,12 @@ export const peerSpaceDomainDefinitions: TDomainDefinition[] = [
 		selectors: [PEER_SPACE_DOMAIN.request],
 		schema: fromJsonText(PeerSpaceRequestSchema),
 		description:
-			"A space to provision, as a JSON object: its name, its owners' did:keys, the origins it serves at, its quorum, which is no larger than its count of distinct owners, its port and its host id",
+			"A space to provision, as a JSON object: its name, its owners' did:keys, the origins it is served at, its quorum (no larger than its number of distinct owners), its port and its host id",
 	}),
 	declareDomain({
 		selectors: [PEER_SPACE_DOMAIN.name],
 		schema: z.string().regex(SPACE_NAME),
-		description: "The name of a space, as its provision states it: lower-case letters, digits and hyphens, from a letter or digit",
+		description: "The name a space is provisioned with: lower-case letters, digits and hyphens, starting with a letter or digit",
 	}),
 	PEER_SPACE_RECORD_DOMAIN,
 ];

@@ -3,7 +3,24 @@ import * as z from "zod";
 import { referenceTo, WRITE_VERB } from "../domains/unit.js";
 import { EDGE_TARGET, edgeDeclarationsOf, type TPartDeclaration } from "./edge-declarations.js";
 import { Access, LinkRelations, RESOURCE_LABEL, SEQ_PATH_LABEL, type TRecordKey } from "../../domains/resources.js";
-import { changedFields, derivedId, edgeFieldOf, edgesAsNode, partDeclarationOf, unitParts } from "./unit-parts.js";
+import {
+	changedFields,
+	derivedId,
+	derivedIdMismatchRefusal,
+	edgeFieldOf,
+	edgesAsNode,
+	keyFieldsMissingRefusal,
+	keyFieldsMissingWriteRefusal,
+	keysNamed,
+	literalsWithRecordsRefusal,
+	namedByFieldRefusal,
+	noKeysRefusal,
+	partDeclarationOf,
+	referenceNotTypedRefusal,
+	undeclaredEdgeRefusal,
+	unownedEmbeddingRefusal,
+	unitParts,
+} from "./unit-parts.js";
 import { contentAddress, contentHash } from "../../domains/content-address.js";
 
 const MESSAGE = "Message";
@@ -93,7 +110,7 @@ describe("the parts of a unit", () => {
 			`to ${PERSON} carol ${EDGE_TARGET.held}`,
 		]);
 		expect(() => unitParts(WRITE_VERB.create, { accessLevel: Access.private, "@type": MESSAGE, id: "m9", subject: "nine", from: 7 }, undefined, declarationOf, undefined)).toThrow(
-			`Message's field "from" names the id of its edge's one target type (${PERSON}), and holds 7`,
+			namedByFieldRefusal(MESSAGE, "from", [PERSON], 7),
 		);
 	});
 
@@ -112,7 +129,7 @@ describe("the parts of a unit", () => {
 	it("refuses several literals for a field of one value, and literals beside records where the schema doesn't hold the field", () => {
 		expect(() =>
 			unitParts(WRITE_VERB.merge, { accessLevel: Access.private, "@type": MESSAGE, id: "m3", from: ["a", "b", referenceTo(PERSON, "alice")] }, undefined, declarationOf, undefined),
-		).toThrow("Message's edge from holds 2 literals beside its records");
+		).toThrow(literalsWithRecordsRefusal(MESSAGE, "from", 2));
 		expect(() =>
 			unitParts(
 				WRITE_VERB.merge,
@@ -121,7 +138,7 @@ describe("the parts of a unit", () => {
 				declarationOf,
 				undefined,
 			),
-		).toThrow("its schema doesn't hold them as its field folder");
+		).toThrow(literalsWithRecordsRefusal(MESSAGE, "folder", 1));
 	});
 
 	it("refuses a record embedded under an edge its type doesn't declare owns, and an edge the type doesn't declare", () => {
@@ -133,17 +150,17 @@ describe("the parts of a unit", () => {
 				declarationOf,
 				undefined,
 			),
-		).toThrow("which its type doesn't declare owns");
+		).toThrow(unownedEmbeddingRefusal(PERSON, MESSAGE, "from"));
 		expect(() =>
 			unitParts(WRITE_VERB.merge, { accessLevel: Access.private, "@type": MESSAGE, id: "m4", wroteBy: referenceTo(PERSON, "alice") }, undefined, declarationOf, undefined),
-		).toThrow("Message doesn't declare the edge wroteBy");
+		).toThrow(undeclaredEdgeRefusal(MESSAGE, "wroteBy"));
 	});
 
 	it("refuses a reference that isn't a typed CURIE, that states its type beside its id, or that names a type its edge doesn't reach", () => {
 		const writing = (from: unknown) => () => unitParts(WRITE_VERB.merge, { accessLevel: Access.private, "@type": MESSAGE, id: "m6", from }, undefined, declarationOf, undefined);
-		expect(writing({ "@id": "alice" })).toThrow(`Message's edge from reaches ${PERSON} as Type:id, and its reference is "alice"`);
-		expect(writing({ "@type": PERSON, "@id": "alice" })).toThrow("Write the Person on its own, and reference it with referenceTo");
-		expect(writing(referenceTo(FOLDER, "alice"))).toThrow(`Message's edge from reaches ${PERSON} as Type:id, and its reference is "${FOLDER}:alice"`);
+		expect(writing({ "@id": "alice" })).toThrow(referenceNotTypedRefusal(MESSAGE, "from", [PERSON], "alice"));
+		expect(writing({ "@type": PERSON, "@id": "alice" })).toThrow(unownedEmbeddingRefusal(PERSON, MESSAGE, "from"));
+		expect(writing(referenceTo(FOLDER, "alice"))).toThrow(referenceNotTypedRefusal(MESSAGE, "from", [PERSON], `${FOLDER}:alice`));
 	});
 
 	it("reads an id that holds colons after the type's prefix", () => {
@@ -246,7 +263,7 @@ describe("a record of a type that declares a key", () => {
 			"feature.0.2",
 		);
 		expect(stated.record.id, "a record that states its step is identified by that step").toBe(written("feature.0.1"));
-		expect(() => written(undefined), "outside a step").toThrow("this create doesn't state it");
+		expect(() => written(undefined), "outside a step").toThrow(keyFieldsMissingWriteRefusal(PERSON, keysNamed([{ address: ["wasGeneratedBy", "name"] }]), "create"));
 		const updated = unitParts(WRITE_VERB.update, { accessLevel: Access.private, "@type": PERSON, id: written("feature.0.1"), name: "B" }, undefined, () => byStep, "feature.0.2");
 		expect(updated.record.id, "an update in a later step names the held record, since the store states its step on the first write").toBe(written("feature.0.1"));
 	});
@@ -254,12 +271,12 @@ describe("a record of a type that declares a key", () => {
 	it("refuses an id its writer states that the key doesn't derive, and a create or a merge of fields without the key", () => {
 		expect(() =>
 			unitParts(WRITE_VERB.create, { accessLevel: Access.private, "@type": PERSON, id: "peer", email: "a@example.com", name: "A" }, undefined, () => byMailbox, undefined),
-		).toThrow("a Person record's id is derived from its key email, which names a@example.com, and this record states the id peer. Leave the id out");
+		).toThrow(derivedIdMismatchRefusal(PERSON, "email", "a@example.com", "peer"));
 		expect(() => unitParts(WRITE_VERB.create, { accessLevel: Access.private, "@type": PERSON, id: "peer", name: "A" }, undefined, () => byMailbox, undefined)).toThrow(
-			"a Person record is identified by its key email, and this create doesn't state it. State the key; the store derives the id",
+			keyFieldsMissingWriteRefusal(PERSON, "email", "create"),
 		);
 		expect(() => unitParts(WRITE_VERB.merge, { accessLevel: Access.private, "@type": PERSON, "@id": "peer", name: "A" }, undefined, () => byMailbox, undefined)).toThrow(
-			"this merge doesn't state it",
+			keyFieldsMissingWriteRefusal(PERSON, "email", "merge"),
 		);
 	});
 
@@ -274,8 +291,8 @@ describe("a record of a type that declares a key", () => {
 
 	it("is named before its write by the id its keys derive, and a writer that doesn't state a key's fields is refused", () => {
 		expect(derivedId(PERSON, [{ address: ["name"] }], { name: "A" })).toBe(contentAddress(PERSON, ["A"]));
-		expect(() => derivedId(PERSON, [{ address: ["name"] }], { email: "a@example.com" })).toThrow("a Person record is identified by its key name, and this record doesn't state it");
-		expect(() => derivedId(PERSON, undefined, { name: "A" })).toThrow("Person's type doesn't declare keys");
+		expect(() => derivedId(PERSON, [{ address: ["name"] }], { email: "a@example.com" })).toThrow(keyFieldsMissingRefusal(PERSON, "name"));
+		expect(() => derivedId(PERSON, undefined, { name: "A" })).toThrow(noKeysRefusal(PERSON));
 	});
 
 	it("names a held record by its id in an update, or in a write of its edges alone", () => {

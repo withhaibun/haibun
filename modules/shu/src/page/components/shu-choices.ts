@@ -48,7 +48,7 @@ export class ShuChoices extends ShuElement<typeof EmptyStateSchema> {
 	@property({ attribute: false }) accessor optionConcern: string | undefined = undefined;
 	@property({ attribute: false }) accessor optionKey = "";
 	@property({ attribute: false }) accessor onChoose: (values: string[]) => void = () => {
-		throw new Error("shu-choices reports intent to its holder: set .onChoose");
+		throw new Error("<shu-choices> has no handler to report the chosen values to. Set its onChoose property.");
 	};
 
 	/** The view that holds the control states what is chosen, as part of its query's class expression, so the control adds nothing to a conversation's context. */

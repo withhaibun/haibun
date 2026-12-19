@@ -72,6 +72,9 @@ const GraphSourcePaneSchema = z.union([GivenAxiomsSchema, z.object({ step: z.str
 export type TGraphSourcePane = z.input<typeof GraphSourcePaneSchema>;
 
 /** The source format a reader chose, and the frames whose reason a claim didn't hold they keep open. */
+/** What a pane that has no axioms to show says in place of them. */
+export const NO_AXIOMS_SHOWN = "This pane has no axioms to show yet.";
+
 const GraphSourceStateSchema = z.object({ format: z.enum(SOURCE_FORMAT_IDS), openReasons: z.array(z.string()) });
 
 /** A claim's verdict, and why the claim didn't hold, naming its witness, where it didn't. */
@@ -148,7 +151,7 @@ class ShuGraphSource extends ShuElement<typeof GraphSourceStateSchema> {
 		const presented = this.#presented;
 		if (presented !== undefined) return await callStep(RPC_METHOD.SHOW_AXIOMS, { view: presented }, "the axioms of the records a view presents", PaneAxiomsSchema, signal);
 		const view = this.#axioms.page?.graphView;
-		if (view === undefined) throw new Error("the axioms pane reads again the view or the records it was given, and wasn't given either");
+		if (view === undefined) throw new Error("the axioms pane has nothing to read again: it was given neither a graph view nor a view's records");
 		const format = sourceFormat(this.state.format);
 		return await callStep(format.step, { view }, `the graph as ${format.label}`, ViewAxiomsProductsSchema, signal);
 	});
@@ -277,8 +280,8 @@ class ShuGraphSource extends ShuElement<typeof GraphSourceStateSchema> {
 			// that names the step as code.
 			pending: () =>
 				emptyState({
-					message: "This pane doesn't hold axioms yet.",
-					next: html`${stepRef(StepMethodSchema.parse(RPC_METHOD.SHOW_AXIOMS))} reads a graph view's axioms into it, as the view's ¶ control does, and a step's why reads its proof here.`,
+					message: NO_AXIOMS_SHOWN,
+					next: html`${stepRef(StepMethodSchema.parse(RPC_METHOD.SHOW_AXIOMS))} shows a graph view's axioms here, as the view's ¶ control does. A step's why shows its proof here.`,
 				}),
 			running: () => html`<p>reading the graph as ${sourceFormat(this.state.format).label}…</p>`,
 			completed: (axioms) => this.renderAxioms(axioms),

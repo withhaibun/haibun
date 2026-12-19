@@ -124,7 +124,7 @@ export class DrawingGate {
 			const frameTimeMs = frameTime.poll();
 			if (frameTimeMs !== undefined) {
 				const drew = renderer()?.info?.render;
-				if (!drew) throw new Error("a frame was measured without a renderer to report what it drew");
+				if (!drew) throw new Error("a frame's time was measured, but the scene has no renderer to report what the frame drew");
 				this.#regulate(frameTimeMs, now, drew);
 			}
 			// The active node's breath runs on wall time, as a job's countdown only advances while the scene draws. While the regulator rests the breath, the glow is drawn once and held.

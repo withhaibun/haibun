@@ -33,6 +33,6 @@ const tracedMembers = (selector: string, label: string, named: string, descripti
 
 export const TRACE_MEMBER_DOMAINS: TDomainDefinition[] = [
 	tracedMembers("http-trace hosts", HTTP_HOST_LABEL, "id", "The hosts the browser's requests reached, each with how many requests reached it"),
-	tracedMembers("http-trace", HTTP_REQUEST_LABEL, "id", "The browser's requests, each with every field it holds, such as status, durationMs and url"),
+	tracedMembers("http-trace", HTTP_REQUEST_LABEL, "id", "The browser's requests, each with all its recorded fields, such as status, durationMs and url"),
 	tracedMembers("visited pages", VISITED_PAGE_LABEL, "name", "The pages the browser navigated to, each named by its URL"),
 ];

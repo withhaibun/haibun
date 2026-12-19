@@ -151,6 +151,9 @@ export async function clusteredQuads(world: TWorld, request: TClusteredRequest):
 	return { ...(await withSchema(world, { quads, clusters: model.snapshot.clusters })), site: activeSitePrincipal(world) };
 }
 
+/** The first line of an axiom text whose sample leaves out records, naming the count omitted per type. */
+export const sampleOmitsNote = (omitted: readonly string[]): string => `# Sample omits records (${omitted.join("; ")}). Universal claims aren't proved by these frames.`;
+
 /**
  * The axioms of what a graph view shows, in DL notation: a frame for each record it shows, each type and each link relation
  * of its edges. The view hides the types and predicates the reader hid and the types a view hides by default, as the page does.
@@ -177,11 +180,7 @@ export async function graphAxiomsOf(world: TWorld, view: TGraphView): Promise<TV
 	});
 	const axioms = graphAxioms(model, ontologyStatements(world), edgeRelOf(world));
 	const omitted = clusters.filter(({ omittedCount }) => omittedCount > 0).map(({ type, omittedCount }) => `${type}: ${omittedCount}`);
-	return {
-		...axioms,
-		text: omitted.length === 0 ? axioms.text : `# Sample omits records (${omitted.join("; ")}). Universal claims aren't proved by these frames.\n${axioms.text}`,
-		graphView: view,
-	};
+	return { ...axioms, text: omitted.length === 0 ? axioms.text : `${sampleOmitsNote(omitted)}\n${axioms.text}`, graphView: view };
 }
 
 /** The statements of the ontology that axioms read: the declared types' and the shared vocabularies'. */

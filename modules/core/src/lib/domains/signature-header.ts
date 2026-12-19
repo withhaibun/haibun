@@ -17,10 +17,13 @@ export const PRESENTED_ASSERTION_HEADER = "webauthn-assertion";
 const AUTHORIZATION_HEADER = "authorization";
 export const SIGNATURE_SCHEME = "Signature ";
 
+/** The refusal of signed headers that carry no Authorization value in the Signature scheme. */
+export const NO_SIGNATURE_AUTHORIZATION = "the signed headers have no Authorization value that starts with the Signature scheme";
+
 /** Signed headers as a request sends them: the signature a signing library wrote to `Authorization`, carried in `Signature`. */
 export function carriedInSignature(signed: Record<string, string>): Record<string, string> {
 	const { [AUTHORIZATION_HEADER]: authorization, ...rest } = signed;
-	if (!authorization?.startsWith(SIGNATURE_SCHEME)) throw new Error("the signed headers don't carry a signature under the Signature scheme");
+	if (!authorization?.startsWith(SIGNATURE_SCHEME)) throw new Error(NO_SIGNATURE_AUTHORIZATION);
 	return { ...rest, [SIGNATURE_HEADER]: authorization.slice(SIGNATURE_SCHEME.length) };
 }
 

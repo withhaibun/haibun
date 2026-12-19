@@ -62,7 +62,7 @@ async function siteRead(
 	let method: string | undefined;
 	try {
 		const step = stepNamed(await scope.steps(), CLUSTERED_READ);
-		if (step === undefined) return { unread: new Error(`actuality's steps don't hold a step named "${CLUSTERED_READ}"`) };
+		if (step === undefined) return { unread: new Error(`actuality offers no step named "${CLUSTERED_READ}", so the graph's sample can't be read`) };
 		method = step.method;
 		const params = { perTypeLimit: ask.perTypeLimit, types, ...(Object.keys(ask.queries).length === 0 ? {} : { queries: ask.queries }) };
 		return await scope.conduit().follow(atLevel(reads(step.method, params), scope.accessLevel), "the graph's clustered sample", ServedSnapshotSchema);

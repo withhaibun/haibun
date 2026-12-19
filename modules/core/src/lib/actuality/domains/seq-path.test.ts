@@ -6,6 +6,7 @@ import {
 	SeqPathSchema,
 	actualityOf,
 	compareSeqPath,
+	notActualityFeatureIdRefusal,
 	actualityFeatureOf,
 	extractSeqPathPrefix,
 	formatRecordName,
@@ -148,7 +149,7 @@ describe("the actuality of an actuality feature", () => {
 	});
 
 	it("refuses an id that doesn't name an actuality feature", () => {
-		expect(() => actualityOf("0.1.2")).toThrow("isn't an actuality feature");
+		expect(() => actualityOf("0.1.2")).toThrow(notActualityFeatureIdRefusal("0.1.2"));
 	});
 });
 

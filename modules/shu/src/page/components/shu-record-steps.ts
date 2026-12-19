@@ -50,6 +50,13 @@ const stepKeyOf = (step: TRecordStep): string => (step.rel === undefined ? step.
 const seqPathOf = (res: unknown): number[] | undefined =>
 	typeof res === "object" && res !== null && "_seqPath" in res && Array.isArray((res as { _seqPath: unknown })._seqPath) ? (res as { _seqPath: number[] })._seqPath : undefined;
 
+/** The refusal for a record address that lacks the type or the id its steps are looked up by. */
+export const unaddressedStepsRefusal = (missing: string): string =>
+	`this record's steps can't be offered, because the record has no ${missing}. A record's steps are looked up by its type and its id.`;
+
+/** The title of a step the reader can't call, naming the capability it requires beside its summary. */
+export const lockedStepTitle = (summary: string, capability: string): string => `${summary} (requires ${capability})`;
+
 export class ShuRecordSteps extends ShuElement<typeof RecordStepsStateSchema> {
 	static domainSelector = SHU_TAG.RECORD_STEPS;
 	static schema = RecordStepsStateSchema;
@@ -127,7 +134,7 @@ export class ShuRecordSteps extends ShuElement<typeof RecordStepsStateSchema> {
 	/** The refusal of an address that lacks the record's type or id, which a record's steps are offered by; undefined where it has both. */
 	#unaddressed(): TPageRefusal | undefined {
 		const { label, recordId } = this.#address();
-		return label && recordId ? undefined : unaddressedRecord(`a record's steps are offered by its type and its id, and this one lacks its ${label ? "id" : "type"}`);
+		return label && recordId ? undefined : unaddressedRecord(unaddressedStepsRefusal(label ? "id" : "type"));
 	}
 
 	#address(): { label: string; recordId: string } {
@@ -180,7 +187,7 @@ export class ShuRecordSteps extends ShuElement<typeof RecordStepsStateSchema> {
 	}
 
 	#titleOf(step: TRecordStep, allowed: boolean): string {
-		return allowed ? step.summary : `${step.summary} (requires ${step.capability})`;
+		return allowed ? step.summary : lockedStepTitle(step.summary, step.capability);
 	}
 
 	#renderStepButton(step: TRecordStep): TemplateResult {

@@ -26,6 +26,9 @@ export type TAnnotationScope = {
 /** The step that returns the annotations anchored in a record. */
 const ANNOTATIONS_STEP = "annotations";
 
+/** The message for a passage whose annotations exceed the page's bound, which names the passage, its count and the bound. */
+export const pastPageLimitRefusal = (passage: string, count: number, limit: number): string => `the passage ${passage} has ${count} annotations, past the ${limit} limit`;
+
 /** Returns the annotations anchored in the record `label` and `id` name, as the site's annotations step returns them, or the refusal. */
 export async function annotationsOnSite(scope: TAnnotationScope, label: string, id: string): Promise<TCallOutcome<TAnnotationView[]>> {
 	const read = await scope.call(ANNOTATIONS_STEP, { label, id }, `the annotations anchored in ${label}:${id}`, AnnotationListSchema);
@@ -55,7 +58,7 @@ export async function annotationsHeld(scope: TAnnotationScope, sources: Readonly
 		const sourceDigest = literalOf(quads, SOURCE_DIGEST);
 		if (sourceDigest === undefined) throw new Error(`the passage ${resourceId} the page holds doesn't state the digest of the Body it quotes`);
 		const incoming = (await scope.quads({ object: resourceId })).filter((q) => q.objectType === SPECIFIC_RESOURCE_LABEL && scope.declaresRelation(q.namedGraph, q.predicate));
-		if (incoming.length > MAX_PAGE_ROWS) throw new Error(`the passage ${resourceId} has ${incoming.length} annotations, past the ${MAX_PAGE_ROWS} limit`);
+		if (incoming.length > MAX_PAGE_ROWS) throw new Error(pastPageLimitRefusal(resourceId, incoming.length, MAX_PAGE_ROWS));
 		for (const { namedGraph: type, subject: id, predicate: rel } of incoming) {
 			const key = `${type}\0${id}`;
 			let reading = records.get(key);

@@ -55,6 +55,10 @@ type TabSession = {
 const DEBUGGER_VERSION = "1.3";
 const SESSION_PREFIX = "pw-tab-";
 
+/** The refusal for a browser-wide command sent while no tab is attached, since the command runs through a tab's debugger. */
+export const browserWideWithoutTab = (method: string): string =>
+	`the browser-wide command ${method} must be sent through an attached tab, and the debugger isn't attached to any tab`;
+
 export class BrowserModel {
 	readonly #sendToExtension: SendCommand;
 	readonly #onError: (error: unknown) => void;
@@ -131,7 +135,7 @@ export class BrowserModel {
 
 	async createTarget(url: string | undefined): Promise<{ targetId: string | undefined }> {
 		const tab = TabSchema.optional().parse(await this.#sendToExtension("chrome.tabs.create", [{ url }]));
-		if (tab?.id === undefined) throw new Error(`the extension opened a tab at ${String(url)} without stating its id`);
+		if (tab?.id === undefined) throw new Error(`the extension opened a tab at ${String(url)} but didn't return the tab's id`);
 		this.#knownTabs.set(tab.id, tab);
 		const tabSession = await this.#attachTab(tab.id);
 		return { targetId: tabSession.targetInfo?.targetId };
@@ -153,7 +157,7 @@ export class BrowserModel {
 	 *  target, and a browser-wide command returns the same result through any tab. */
 	async sendBrowserCommand(method: string, params: unknown): Promise<unknown> {
 		const tabSession = this.#tabSessions.values().next().value;
-		if (!tabSession) throw new Error(`the browser-wide command ${method} needs an attached tab to carry it, and the debugger isn't attached to a tab`);
+		if (!tabSession) throw new Error(browserWideWithoutTab(method));
 		return await this.#sendToExtension("chrome.debugger.sendCommand", [{ tabId: tabSession.tabId }, method, params]);
 	}
 
@@ -162,7 +166,7 @@ export class BrowserModel {
 	async sendCommand(sessionId: string, method: string, params: unknown): Promise<unknown> {
 		const own = this.#findTabSession((session) => session.sessionId === sessionId);
 		const tabSession = own === undefined ? this.#findTabSession((session) => session.childSessions.has(sessionId)) : own;
-		if (!tabSession) throw new Error(`the CDP session ${sessionId} of ${method} is the session of a tab outside the relay's model`);
+		if (!tabSession) throw new Error(`the command ${method} was sent for the CDP session ${sessionId}, which doesn't belong to any tab the relay tracks`);
 		return await this.#sendToExtension("chrome.debugger.sendCommand", [{ tabId: tabSession.tabId, sessionId: own === undefined ? sessionId : undefined }, method, params]);
 	}
 

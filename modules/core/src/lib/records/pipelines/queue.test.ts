@@ -9,6 +9,7 @@ import { storeOfDomains } from "../../test/declared-types.js";
 import { QUEUE_ORDER, QUEUED_PROPERTIES, QUEUED_REFUSAL_CHECK, QUEUED_SORT_COLUMNS, QueuedFields, type TAttemptOutcome, type TQueue } from "../domains/queue.js";
 import { NODE_KEY, type TUnitWrite } from "../domains/unit.js";
 import { attemptDue, type TQueueAt } from "./queue.js";
+import { refusedWritesRefusal, unitWriteRefusal } from "./write-many.js";
 import { declareDomain } from "../../domains/declared-at.js";
 import { EXCEEDED_BOUND, REFUSAL_CAUSE, type TRefusalCause } from "../../domains/refusal.js";
 import { individualRemedy } from "../../domains/references.js";
@@ -222,7 +223,7 @@ describe("a tick of a queue", () => {
 				units.some(({ node }) => node.host === REFUSED) ? Promise.resolve(units.map(() => ({ refused: "the type's contract refuses the write" }))) : held.writeMany(units),
 		};
 		await expect(attemptDue(refusing, QUEUE, answering({ completed: false, continues: true, fields: { host: REFUSED } }), at(START))).rejects.toThrow(
-			"the store refused the write of Job a: the type's contract refuses the write",
+			refusedWritesRefusal([unitWriteRefusal("Job a", "the type's contract refuses the write")]),
 		);
 	});
 

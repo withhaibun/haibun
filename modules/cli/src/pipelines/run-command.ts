@@ -31,6 +31,8 @@ export const OPTION_WITH_STEPPERS = "--with-steppers";
 /** Gives a statement on the command line. Each statement becomes one line of a feature. The option can be repeated.
  *  Statements run after any filtered features, or alone against the base's backgrounds. */
 export const OPTION_STATEMENT = "--statement";
+/** The message for a statement option given without its value. */
+export const optionNeedsStatementRefusal = (option: string): string => `${option} requires a statement`;
 /** Skips a group whose last run under the same conditions passed where every dependency holds the digest it held then. A run
  *  of features records its outcome with those digests whether or not this option is given. The CLI reads that record when
  *  this option or HAIBUN_ONCE is given. */
@@ -86,7 +88,7 @@ export function resolveRunPolicy(
 	if (!policyConfig && stated !== undefined) policyConfig = parseRunPolicyOption(stated);
 	if (policyConfig) {
 		if (!specl.runPolicy) {
-			throw new Error(`a run policy requires "runPolicy" in the config, naming the policy's schema. Add it, or run without ${OPTION_RUN_POLICY} and RUN_POLICY`);
+			throw new Error(`a run policy needs a "runPolicy" entry in the config that names the policy's schema. Add it, or run without ${OPTION_RUN_POLICY} and RUN_POLICY`);
 		}
 		const appParameters = specl.appParameters?.[policyConfig.place];
 		if (appParameters) {
@@ -206,14 +208,21 @@ const inRunDir = (base: string, runDir: string, fs: TConfigFiles): string =>
 /** The bases of a direct run of a config that doesn't state them: the config's directory. */
 const DIRECT_BASES = ["."];
 
+/** The reason a run of statements doesn't skip its features by a recorded pass. */
+export const STATEMENTS_NOT_RECORDED = "a pass isn't recorded for a run of statements";
+/** The reason a run that stays after its features end doesn't skip them by a recorded pass. */
+export const STAYING_RUN_NOT_RECORDED = "this actuality stays up after its features end to serve what they start, which a recorded pass can't replace";
+/** The reason a run whose features depend on a directory git doesn't track doesn't skip them by a recorded pass. */
+export const UNTRACKED_DIRECTORY_NOT_RECORDED = "a pass isn't recorded for features that depend on a directory git doesn't track";
+
 /** Returns why a run given --once runs without reading the record of its group's last run, or undefined where a recorded pass
  *  skips it. A run of statements and a run of features whose dependencies can't be read don't record a pass. A rehearsal reads
  *  the record and lists the plan it reads, and doesn't write one. A run
  *  that stays after its features end, such as a launched instance or a service, serves what they start, which a pass doesn't. */
 export function runsRegardless(parsed: { statements: readonly string[] }, options: TBaseOptions, verified: boolean): string | undefined {
-	if (parsed.statements.length > 0) return "a run of statements doesn't record a pass against its dependencies";
-	if (options[STAY] === STAY_ALWAYS) return "a run that stays after its features end serves what they start, which a recorded pass doesn't";
-	return verified ? undefined : "a run of features that depends on an untracked directory doesn't record a pass against its dependencies";
+	if (parsed.statements.length > 0) return STATEMENTS_NOT_RECORDED;
+	if (options[STAY] === STAY_ALWAYS) return STAYING_RUN_NOT_RECORDED;
+	return verified ? undefined : UNTRACKED_DIRECTORY_NOT_RECORDED;
 }
 
 /** Returns whether a run's process writes its repository's store of records: a direct run of features that isn't a rehearsal. A run a
@@ -273,7 +282,7 @@ export function processArgs(args: string[]) {
 			policyConfig = parseRunPolicyArgs(place, dirAccess);
 		} else if (cur === OPTION_STATEMENT || cur?.startsWith(OPTION_STATEMENT + "=")) {
 			const statement = cur.includes("=") ? cur.slice(OPTION_STATEMENT.length + 1) : args.shift();
-			if (!statement) throw new Error(`${OPTION_STATEMENT} requires a statement`);
+			if (!statement) throw new Error(optionNeedsStatementRefusal(OPTION_STATEMENT));
 			statements.push(statement);
 		} else if (cur === OPTION_DRY_RUN) {
 			dryRun = true;

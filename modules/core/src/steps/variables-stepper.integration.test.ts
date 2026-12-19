@@ -4,13 +4,24 @@ import { it, expect, describe } from "vitest";
 
 import { DEF_PROTO_OPTIONS, failWithDefaults, getTestWorldWithOptions, passWithDefaults, TEST_BASE_OPTIONS } from "../lib/test/lib.js";
 import { LogicStepper } from "../lib/test/logic-stepper.js";
-import VariablesStepper from "./variables-stepper.js";
+import VariablesStepper, {
+	domainRejectsValueLead,
+	notUrlRefusal,
+	unorderedDomainRefusal,
+	unsetVariableRefusal,
+	variableUnsetEnvRefusal,
+	VALUE_TAKEN_REMEDY,
+} from "./variables-stepper.js";
 import { Origin } from "../lib/domains/protocol.js";
 import Haibun from "./haibun-stepper.js";
 import { OBSCURED_VALUE } from "../lib/steps/domains/secrets.js";
 import { STORAGE_FILES } from "../lib/domains/storage-port.js";
 import { AStepper, StepperKinds, declareSteps, type IStepperCycles } from "../lib/steps/domains/stepper.js";
-import { SHARED_GRAPH } from "../lib/actuality/pipelines/feature-variables.js";
+import { fieldMissingSaid, readonlyVariableRefusal, SHARED_GRAPH } from "../lib/actuality/pipelines/feature-variables.js";
+import { invalidFieldLead } from "../lib/domains/refusal.js";
+import { unregisteredDomainUseRefusal } from "../lib/domains/domains.js";
+import { namesNothingRefusal, unresolvedArgumentRefusal } from "../lib/steps/pipelines/populate-action-args.js";
+import { readInPlace, sourceValueOverCeilingRefusal } from "../lib/domains/source-properties.js";
 import { readUpTo, recordWithEdges } from "../lib/records/pipelines/record-reads.js";
 import { MAX_PAGE_ROWS } from "../lib/domains/hypermedia.js";
 import { Access, EDGE, FACT_LABEL, SEQ_PATH_LABEL, AccessQuery } from "../lib/domains/resources.js";
@@ -85,7 +96,7 @@ describe("vars", () => {
 		const content = "variable feature/path value-1 exists";
 		const res = await failWithDefaults(content, steppers);
 		expect(res.ok).toBe(false);
-		expect(res.failure?.error.message).toContain("the variable feature/path value-1 isn't set");
+		expect(res.failure?.error.message).toContain(variableUnsetEnvRefusal("feature/path value-1"));
 	});
 });
 
@@ -94,7 +105,7 @@ describe("random vars", () => {
 		const content = 'set x as read-only string to "1"\nset x to "2"';
 		const result = await failWithDefaults(content, [VariablesStepper, LogicStepper]);
 		expect(result.ok).toBe(false);
-		expect(result.failure?.error.message).toContain('the variable x isn\'t set: the variable "x" is read-only; set a variable of another name');
+		expect(result.failure?.error.message).toContain(unsetVariableRefusal("x", readonlyVariableRefusal("x")));
 	});
 
 	it("auto-detects password in variable name as secret", async () => {
@@ -363,7 +374,7 @@ variable point is less than "finished"`;
 	});
 	it("refuses to compare a variable whose domain doesn't order its values, and names the domains that do", async () => {
 		const res = await failWithDefaults(`set of phase is ["required" "started"]\nset point as phase to "started"\nvariable point is less than "required"`, steppers);
-		expect(res.failure?.error.message).toContain("the domain phase of point doesn't order its values; compare a variable of an ordered set, a number or a date");
+		expect(res.failure?.error.message).toContain(unorderedDomainRefusal("phase", "point"));
 	});
 });
 
@@ -389,7 +400,7 @@ describe("enum superdomains", () => {
 	it("refuses a set whose superdomain isn't registered, and states what failed and why", async () => {
 		const res = await failWithDefaults("set of derived as [missingSuperdomain]", steppers);
 		expect(res.ok).toBe(false);
-		expect(res.failure?.error.message).toContain(`superdomains is invalid: the set of derived names the domain "missingSuperdomain"`);
+		expect(res.failure?.error.message).toContain(`${invalidFieldLead("superdomains")}${unregisteredDomainUseRefusal("the set of derived", "missingSuperdomain")}`);
 	});
 });
 
@@ -397,13 +408,13 @@ describe("a set's refusal", () => {
 	it("refuses a set whose values aren't stated, and states what failed and why", async () => {
 		const res = await failWithDefaults("set of empty is []", steppers);
 		expect(res.ok).toBe(false);
-		expect(res.failure?.error.message).toContain("values is invalid: ");
+		expect(res.failure?.error.message).toContain(invalidFieldLead("values"));
 	});
 
 	it("refuses a hypermedia declaration that its schema rejects, and states what failed and why", async () => {
 		const res = await failWithDefaults(`set of Recipe by ${JSON.stringify({ "@context": 3 })}`, steppers);
 		expect(res.ok).toBe(false);
-		expect(res.failure?.error.message).toContain("spec.@context is invalid: ");
+		expect(res.failure?.error.message).toContain(invalidFieldLead("spec.@context"));
 	});
 
 	it("refuses a value that its domain rejects, with the domain to open as its remedy", async () => {
@@ -418,8 +429,8 @@ describe("a set's refusal", () => {
 		const call = buildFeatureStepForTransport(tool, { what: "count", domain: "number", value: "many" }, [0, 1]);
 		const result = await runAuthorizedWith([tool.descriptor.capability, readAction(Access.public)], () => dispatchStep({ registry, world, steppers: callers }, call));
 		expect(result).toMatchObject({ ok: false, remedy: typeCollectionRemedy("number") });
-		expect(result.errorMessage).toContain("the domain number rejects the value of count: ");
-		expect(result.errorMessage).toContain("Set a value the domain takes");
+		expect(result.errorMessage).toContain(domainRejectsValueLead("number", "count"));
+		expect(result.errorMessage).toContain(VALUE_TAKEN_REMEDY);
 	});
 });
 
@@ -462,13 +473,13 @@ variable setVar exists`;
 		const content = `set snap as json to {"highlighted": 1, "follow": false}
 variable snap.hilighted is "1"`;
 		const res = await failWithDefaults(content, steppers);
-		expect(res.failure?.error.message).toBe("snap doesn't have hilighted; it has highlighted, follow");
+		expect(res.failure?.error.message).toBe(fieldMissingSaid("snap", "hilighted", ["highlighted", "follow"]));
 	});
 	it("refuses an argument that reads a field a variable doesn't have, and states the fields it has", async () => {
 		const content = `set snap as json to {"highlighted": 1, "follow": false}
 set copy to snap.hilighted`;
 		const res = await failWithDefaults(content, steppers);
-		expect(res.failure?.error.message).toBe("step VariablesStepper.set: {value}: snap doesn't have hilighted; it has highlighted, follow. Quote it to pass it as a literal.");
+		expect(res.failure?.error.message).toBe(unresolvedArgumentRefusal("step VariablesStepper.set: {value}", fieldMissingSaid("snap", "hilighted", ["highlighted", "follow"])));
 	});
 	it("takes a dotted term as a literal where it is quoted", async () => {
 		const content = `set snap as json to {"highlighted": 1}
@@ -478,7 +489,7 @@ variable quoted is "snap.hilighted"`;
 	});
 	it.each(["file.json", "https://example.com/a", "did:web:example.com"])("refuses an unquoted %s, which starts as a variable's name and doesn't name one", async (term) => {
 		const res = await failWithDefaults(`set named to ${term}`, steppers);
-		expect(res.failure?.error.message).toContain(`${term} doesn't name a variable or an environment variable. Quote it to pass it as a literal.`);
+		expect(res.failure?.error.message).toContain(unresolvedArgumentRefusal("step VariablesStepper.set: {value}", namesNothingRefusal(term)));
 	});
 	it.each(["/api/items", "#alerts", ".item.active", "[data-id=a.b]"])("takes an unquoted %s, which starts with a symbol, as the literal it states", async (term) => {
 		expect((await passWithDefaults(`set named to ${term}\nvariable named is "${term}"`, steppers)).ok).toBe(true);
@@ -564,13 +575,13 @@ describe("a source property compared at the source", () => {
 		expect(res.ok).toBe(true);
 		const miss = await failWithDefaults('set f as file-path to "a.txt"\nmatches f.text with "*β*"', withStorage);
 		expect(miss.ok).toBe(false);
-		expect(JSON.stringify(miss.featureResults), "the refusal states the in-place read").toMatch(/read 10 bytes in place/);
+		expect(JSON.stringify(miss.featureResults), "the refusal states the in-place read").toMatch(readInPlace({ matches: false, byteLength: 10 }));
 	});
 
 	it("checks a property of a CURIE through the domain's evaluator, without copying it", async () => {
 		expect((await passWithDefaults('variable FilePath:"a.txt".text contains "ααα"', withStorage)).ok).toBe(true);
 		const miss = await failWithDefaults('variable FilePath:"a.txt".text contains "β"', withStorage);
-		expect(JSON.stringify(miss.featureResults), "the refusal states the in-place read").toMatch(/read 10 bytes in place/);
+		expect(JSON.stringify(miss.featureResults), "the refusal states the in-place read").toMatch(readInPlace({ matches: false, byteLength: 10 }));
 	});
 
 	it("reads a source property named by a CURIE, whose capitalized label matches through the kebab-case domain", async () => {
@@ -592,7 +603,7 @@ describe("a source property compared at the source", () => {
 
 	it("refuses a copy over the ceiling, stating both counts", async () => {
 		const res = await failWithDefaults('set f as file-path to "big.txt"\nset t to f.text', withStorage);
-		expect(JSON.stringify(res.featureResults)).toMatch(/over the 4194304 its property allows/);
+		expect(JSON.stringify(res.featureResults)).toMatch(sourceValueOverCeilingRefusal(4 * 1024 * 1024 + 1, 4 * 1024 * 1024));
 	});
 
 	it("keeps the heap flat over a thousand reads of a large property", { timeout: 120_000 }, async () => {
@@ -623,6 +634,6 @@ describe("parse URL", () => {
 
 	it("refuses text that isn't a URL", async () => {
 		const res = await failWithDefaults('set "authorized" from parse URL "not a url"', steppers);
-		expect(res.failure?.error.message).toContain("isn't a URL");
+		expect(res.failure?.error.message).toContain(notUrlRefusal("not a url"));
 	});
 });

@@ -494,15 +494,17 @@ function holdPageAuthority(): void {
 	installAuthority(authorityPort());
 }
 
+/** The message for a method a test's dispatch doesn't configure, which names the method and how to configure it. */
+export const unconfiguredDispatchRefusal = (method: string): string =>
+	`setupShuTest: a dispatch for "${method}" isn't configured. Pass setupShuTest({ dispatch: (method, params) => ... }) and return a wire result for the methods this test exercises.`;
+
 export function setupShuTest(config: TShuTestConfig = {}): TShuTestHandle {
 	installTestMediaQueries();
 	clearEveryStoredField();
 	const dispatch: TDispatch =
 		config.dispatch ??
 		((method) => {
-			throw new Error(
-				`setupShuTest: a dispatch for "${method}" isn't configured. Pass setupShuTest({ dispatch: (method, params) => ... }) and return a wire result for the methods this test exercises.`,
-			);
+			throw new Error(unconfiguredDispatchRefusal(method));
 		});
 	const conduit = new TestConduit(dispatch);
 	const eventStream = installCarriedEventStream();

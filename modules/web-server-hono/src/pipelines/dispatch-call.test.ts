@@ -16,6 +16,8 @@ import type { TRestsOn } from "@haibun/core/lib/domains/authority-types.js";
 import { boundaryCaller, calledStep, dispatchCall, type TCaller } from "./dispatch-call.js";
 import { declareSteps } from "@haibun/core/lib/steps/domains/stepper.js";
 import { PROVE_KEY } from "@haibun/core/lib/rpc-wire.js";
+import { lacksActionSaid } from "@haibun/core/lib/domains/refusal.js";
+import { revokedReason } from "@haibun/core/lib/pipelines/session-authority.js";
 import { REFUSAL_CAUSE } from "@haibun/core/lib/domains/refusal.js";
 import { HOLDER_KIND } from "@haibun/core/lib/domains/caveats.js";
 
@@ -95,18 +97,18 @@ describe("a call's nested steps", () => {
 	it("are refused where the caller holds only the action it presented, and the refusal names the action it lacks", async () => {
 		const { result } = await relayed([RELAY], [RELAY]);
 		expect(result).toMatchObject({ ok: false });
-		expect("errorMessage" in result && result.errorMessage).toContain(`RelayStepper-guarded: the caller doesn't hold ${GUARDED}`);
+		expect("errorMessage" in result && result.errorMessage).toContain(`RelayStepper-guarded: ${lacksActionSaid(GUARDED)}`);
 	});
 
 	it("aren't reached where the action the call presented doesn't allow the step the call names", async () => {
-		expect((await relayed([GUARDED], ["*"])).result).toMatchObject({ refused: expect.stringContaining(`RelayStepper-relay: the caller doesn't hold ${RELAY}`) });
+		expect((await relayed([GUARDED], ["*"])).result).toMatchObject({ refused: expect.stringContaining(`RelayStepper-relay: ${lacksActionSaid(RELAY)}`) });
 	});
 
 	it("are refused once the chain the call rests on was revoked, as its revocation records state at the nested step", async () => {
 		expect((await relayed([RELAY], ["*"], chainOf("urn:cap:held"))).result, "a chain that holds").toMatchObject({ ok: true });
 		const { result } = await relayed([RELAY], ["*"], chainOf(REVOKED));
 		expect(result).toMatchObject({ ok: false });
-		expect("errorMessage" in result && result.errorMessage).toContain(`RelayStepper-guarded: ${REVOKED} was revoked`);
+		expect("errorMessage" in result && result.errorMessage).toContain(`RelayStepper-guarded: ${revokedReason(REVOKED)}`);
 	});
 
 	it("state the held action that allowed them, the principal and the delegation, and not a capabilityAction, which the call's own step states", async () => {

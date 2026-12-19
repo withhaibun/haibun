@@ -12,6 +12,7 @@ import * as z from "zod";
 import { describe, it, expect, beforeEach } from "vitest";
 import type { TConduit } from "../page/ports.js";
 import type { TStreamChunk } from "../page/domains/links.js";
+import { UNFITTING_ANSWER_SAID } from "@haibun/core/lib/rpc-wire.js";
 import { reads } from "../page/domains/links.js";
 
 /** A conduit ready to call, with the results a case arranges for it. */
@@ -53,9 +54,7 @@ export function describeConduit(name: string, make: () => TConduitUnderTest | Pr
 
 		it("refuses a follow whose products its caller's schema doesn't read, naming the method and the field", async () => {
 			held.answers(METHOD, { rows: ["one"] });
-			await expect(conduit.follow(reads(METHOD, {}), "read the rows", ROWS)).rejects.toThrow(
-				new RegExp(`${METHOD} at .* returned a value its caller's schema refuses:[\\s\\S]*rows`),
-			);
+			await expect(conduit.follow(reads(METHOD, {}), "read the rows", ROWS)).rejects.toThrow(new RegExp(`${METHOD} at .+ ${UNFITTING_ANSWER_SAID}[\\s\\S]*rows`));
 		});
 
 		it("calls the step the link named, with the parameters the link carried", async () => {

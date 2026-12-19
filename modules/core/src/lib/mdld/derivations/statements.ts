@@ -27,6 +27,17 @@ export type TTextStatements = { readonly declared: readonly TDeclaredRecord[]; r
 /** A link of a row: the fact it states, or the value a literal-ranged rel states of the record the row declares. */
 type TRowLink = { fact: TTypedLinkFact } | { rel: string; value: string; text: string } | undefined;
 
+/** The fact a typed link's href states when its target is prose, which names no record. */
+export const FACT_TARGET_IS_RECORD_REFUSAL = "a fact's target is a record. Write the href as #Type:id.";
+/** The refusal for a value-ranged rel whose link sits in a document that a markdown renderer can't follow, since the value isn't a web address. */
+export const valueLinkNotWebAddressRefusal = (rel: string): string =>
+	`"${rel}" takes a value, and in a document the link's destination must be the web address (IRI) of that value's term, so a markdown renderer can follow it (${LINKS_SPEC})`;
+/** The refusal for a rel whose range is neither a resource nor a value, so it can't state a link. */
+export const relNotResourceOrValueRefusal = (rel: string): string =>
+	`"${rel}" can't be a link's rel because its range is neither a resource nor a value. Use a rel whose range is a resource or a value.`;
+/** The refusal for a value-ranged rel stated outside a row that declares a record, which the value can only describe. */
+export const valueOutsideRowRefusal = (rel: string): string =>
+	`"${rel}" takes a value, and a value can only describe the record that a row declares. Write the link in the first line of a row that declares a record, or use a rel whose range is a resource.`;
 /** The prefixes a compact IRI is written with: the standards the served context binds, and haibun's. */
 const TERM_NAMESPACES = namespacesOfType({});
 
@@ -45,7 +56,7 @@ function locatedTarget(href: string, vocab: TLinkVocabulary, document: TDocument
 	}
 	const located = resolved === undefined ? vocab.locatedAt(base) : undefined;
 	if (located === undefined)
-		throw new Error(`typed link to "${href}": ${resolved?.kind === LINK_TARGET.unresolved ? resolved.reason : "no persisted type names its records by an address"}`);
+		throw new Error(`typed link to "${href}": ${resolved?.kind === LINK_TARGET.unresolved ? resolved.reason : "no persisted type identifies its records by an address"}`);
 	return { kind: DENOTES.individual, ...located, ...(anchor === undefined ? {} : { anchor }) };
 }
 
@@ -60,16 +71,14 @@ function linkStatement(link: { text: string; href: string }, vocab: TLinkVocabul
 	const unfollowed = typed && document ? unfollowedTarget(link.href, document.declared) : undefined;
 	if (unfollowed !== undefined) throw new Error(`typed link "[${link.text}](${link.href})": ${unfollowed}`);
 	if (typed && range === REL_RANGE.literal) {
-		if (document && !WEB_ADDRESS.test(link.href))
-			throw new Error(`typed link "[${link.text}](${link.href})": a document states a value by the IRI of its term, which a markdown renderer follows (${LINKS_SPEC})`);
+		if (document && !WEB_ADDRESS.test(link.href)) throw new Error(`typed link "[${link.text}](${link.href})": ${valueLinkNotWebAddressRefusal(rel)}`);
 		return { rel, value: nameIn(TERM_NAMESPACES, link.href), text: link.text };
 	}
-	if (typed && range !== REL_RANGE.iri)
-		throw new Error(`typed link "[${link.text}]": "${rel}" holds neither a resource nor a value and cannot be a link's rel. Use a rel whose range is a resource or a value.`);
+	if (typed && range !== REL_RANGE.iri) throw new Error(`typed link "[${link.text}]": ${relNotResourceOrValueRefusal(rel)}`);
 	const target = resolveLinkTarget(link.href, vocab.isType) ?? (typed && document ? locatedTarget(link.href, vocab, document) : null);
 	if (!target || target.kind === DENOTES.type) {
 		if (!typed) return undefined;
-		const why = target ? `"${target.persistedAs}" is a type. Link to one of its records as #Type:id.` : "a fact's target is a record. Write the href as #Type:id.";
+		const why = target ? `"${target.persistedAs}" is a type. Link to one of its records as #Type:id.` : FACT_TARGET_IS_RECORD_REFUSAL;
 		throw new Error(`typed link "[${link.text}](${link.href})": ${why}`);
 	}
 	return { fact: { rel, ...(typed ? { typed: true as const } : {}), ...(typed?.linkText ? { linkText: typed.linkText } : {}), target } };
@@ -131,10 +140,7 @@ export function textStatements(markdown: string, vocab: TLinkVocabulary, documen
 			for (const { stated } of links) {
 				if (stated === undefined) continue;
 				if ("value" in stated) {
-					if (record === undefined)
-						throw new Error(
-							`typed link "[${stated.text}]": "${stated.rel}" states a value, which describes the record a row declares. Write it in the first line of a row that declares a record, or use a rel whose range is a resource.`,
-						);
+					if (record === undefined) throw new Error(`typed link "[${stated.text}]": ${valueOutsideRowRefusal(stated.rel)}`);
 					continue;
 				}
 				facts.push(subject === undefined ? stated.fact : { ...stated.fact, subject });

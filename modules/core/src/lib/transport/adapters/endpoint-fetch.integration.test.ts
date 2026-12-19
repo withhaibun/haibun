@@ -1,6 +1,7 @@
 import { createServer, type Server } from "node:http";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { EgressRefused, withinEgressZone } from "../../adapters/egress-gate.js";
+import { admittedDestinationClause, EgressRefused, withinEgressZone } from "../../adapters/egress-gate.js";
+import { destinationText, endpointAt } from "../../domains/egress.js";
 import { endpointFetch } from "./endpoint-fetch.js";
 
 /** The option a test's endpoint names. */
@@ -24,7 +25,7 @@ describe("the fetch of an endpoint", () => {
 			expect(await (await fetched(`${origin}/path`)).text()).toBe("reached");
 			const elsewhere = await fetched("http://127.0.0.1:1/").catch((err: unknown) => err);
 			expect(elsewhere).toBeInstanceOf(EgressRefused);
-			expect(String(elsewhere)).toContain(`(${OPTION}) alone`);
+			expect(String(elsewhere)).toContain(admittedDestinationClause(destinationText(endpointAt(origin, OPTION))));
 		});
 	});
 });

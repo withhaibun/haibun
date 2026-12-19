@@ -68,10 +68,13 @@ export function statedIdOf(v: Record<string, unknown>, idFieldOf: (type: string)
 	return typeof id === "string" || typeof id === "number" ? String(id) : undefined;
 }
 
+/** The refusal of a record that states neither a record IRI nor the id field its type declares, so a view can't address it. */
+export const NO_RECORD_ID_REFUSAL = "a record doesn't carry a record IRI or the id field its type declares, so a view can't address it";
+
 /** Returns the id `statedIdOf` reads of a record. Throws for a record that doesn't state one. */
 export function idOf(v: Record<string, unknown>, idFieldOf: (type: string) => string | undefined): string {
 	const id = statedIdOf(v, idFieldOf);
-	if (id === undefined) throw new Error("a record doesn't carry a record IRI or the id field its type declares, so a view can't address it");
+	if (id === undefined) throw new Error(NO_RECORD_ID_REFUSAL);
 	return id;
 }
 

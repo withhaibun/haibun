@@ -1,5 +1,7 @@
 import { describe, it, expect } from "vitest";
-import { assertSingleCopy, SINGLE_COPY_COMMAND } from "./single-copy.js";
+import { assertSingleCopy, singleCopyRefusal } from "./single-copy.js";
+
+const SOURCE_COPY = new URL("./domains.ts", import.meta.url).href;
 
 describe("a process reads one copy of core", () => {
 	it("accepts the same copy again", () => {
@@ -11,16 +13,16 @@ describe("a process reads one copy of core", () => {
 		const holder = {};
 		assertSingleCopy("file:///a/core/src/lib/domains/domains.ts", holder);
 		expect(() => assertSingleCopy("file:///a/core/build/lib/domains/domains.js", holder)).toThrow(
-			new RegExp(`file:///a/core/src/lib/domains/domains\\.ts.*file:///a/core/build/lib/domains/domains\\.js.*${SINGLE_COPY_COMMAND.slice(0, 20)}`),
+			singleCopyRefusal("file:///a/core/src/lib/domains/domains.ts", "file:///a/core/build/lib/domains/domains.js"),
 		);
 	});
 	it("records this process's copy when domains.ts loads, so a second copy of it is refused", async () => {
 		await import("./domains.js");
-		expect(() => assertSingleCopy("file:///elsewhere/domains.js")).toThrow(/domains\.ts|domains\.js/);
+		expect(() => assertSingleCopy("file:///elsewhere/domains.js")).toThrow(singleCopyRefusal(SOURCE_COPY, "file:///elsewhere/domains.js"));
 	});
 	it("refuses the built copy of core when the source copy is loaded, naming both paths", async () => {
 		await import("./domains.js");
 		const built = new URL("../../../build/lib/domains/domains.js", import.meta.url).href;
-		await expect(import(/* @vite-ignore */ built)).rejects.toThrow(/domains\.ts and again from .*build\/lib\/domains\/domains\.js/);
+		await expect(import(/* @vite-ignore */ built)).rejects.toThrow(singleCopyRefusal(SOURCE_COPY, built));
 	});
 });

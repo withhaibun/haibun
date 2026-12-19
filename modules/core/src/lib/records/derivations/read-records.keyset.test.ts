@@ -6,6 +6,7 @@ import { storeOfDomains } from "../../test/declared-types.js";
 import { NODE_KEY } from "../domains/unit.js";
 import { declareDomain } from "../../domains/declared-at.js";
 import { pageBound } from "../../steps/domains/quad-types.js";
+import { keysetStatedRefusal, NOT_ASCENDING_STATED, offsetStated } from "./read-records.js";
 
 const ITEM = "Item";
 const ItemSchema = PersistedVertexSchema.extend({ id: z.string(), name: z.string() });
@@ -42,9 +43,15 @@ describe("a read of a type in pages after an id", () => {
 
 	it("refuses a page after an id that states a sort field, an offset, named records, or a sort that isn't ascending", async () => {
 		const store = await storeOfItems();
-		await expect(store.readRecords({ accessLevel: AccessQuery.all, label: ITEM, after: "", sortOrder: "asc", sortBy: "name", bound: pageBound(1) })).rejects.toThrow("sortBy");
-		await expect(store.readRecords({ accessLevel: AccessQuery.all, label: ITEM, after: "", sortOrder: "asc", offset: 1, bound: pageBound(1) })).rejects.toThrow("an offset of 1");
-		await expect(store.readRecords({ accessLevel: AccessQuery.all, label: ITEM, after: "", sortOrder: "asc", named: ["p.f1"], bound: pageBound(1) })).rejects.toThrow("named");
-		await expect(store.readRecords({ accessLevel: AccessQuery.all, label: ITEM, after: "", bound: pageBound(1) })).rejects.toThrow("a sort that isn't ascending");
+		await expect(store.readRecords({ accessLevel: AccessQuery.all, label: ITEM, after: "", sortOrder: "asc", sortBy: "name", bound: pageBound(1) })).rejects.toThrow(
+			keysetStatedRefusal(["sortBy"]),
+		);
+		await expect(store.readRecords({ accessLevel: AccessQuery.all, label: ITEM, after: "", sortOrder: "asc", offset: 1, bound: pageBound(1) })).rejects.toThrow(
+			keysetStatedRefusal([offsetStated(1)]),
+		);
+		await expect(store.readRecords({ accessLevel: AccessQuery.all, label: ITEM, after: "", sortOrder: "asc", named: ["p.f1"], bound: pageBound(1) })).rejects.toThrow(
+			keysetStatedRefusal(["named"]),
+		);
+		await expect(store.readRecords({ accessLevel: AccessQuery.all, label: ITEM, after: "", bound: pageBound(1) })).rejects.toThrow(keysetStatedRefusal([NOT_ASCENDING_STATED]));
 	});
 });

@@ -54,7 +54,7 @@ describe("the links of a record's body", () => {
 			[REF_DENOTES.type, { domain: SURVEY }],
 			[LINK_TARGET.external, { href: "https://www.w3.org/TR/annotation-model/" }],
 		]);
-		expect(links[3]).toEqual([LINK_TARGET.unresolved, { href: "../a.md", reason: expect.stringMatching(/doesn't state the document/) }]);
+		expect(links[3]).toEqual([LINK_TARGET.unresolved, { href: "../a.md", reason: expect.stringMatching(/doesn't record which document it came from/) }]);
 	});
 
 	it("are none where the body doesn't make a link", async () => {

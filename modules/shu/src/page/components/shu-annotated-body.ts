@@ -517,7 +517,7 @@ export class ShuAnnotatedBody extends ShuElement<typeof AnnotatedBodySchema> {
 	private selectCard(key: string): void {
 		this.selectedKey = key;
 		const annotation = this.#placed().find((a) => annotationKey(a) === key);
-		if (annotation === undefined) throw new Error(`<shu-annotated-body> selects the annotation ${key}, which it doesn't hold`);
+		if (annotation === undefined) throw new Error(`<shu-annotated-body> has no annotation with the key ${key} to select`);
 		this.revealQuote(annotation);
 	}
 

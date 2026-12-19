@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { ChangedSinceRead } from "../domains/unit.js";
-import { rereadAndRetry } from "./record-versions.js";
+import { rereadAndRetry, writeTriedRefusal } from "./record-versions.js";
 
 const refusal = () => new ChangedSinceRead({ label: "Note", id: "c1" }, "1", "2");
 
@@ -15,9 +15,7 @@ describe("a write made from a read of its record", () => {
 	});
 
 	it("throws the last refusal with the number of runs where every run is refused", async () => {
-		await expect(rereadAndRetry(2, () => Promise.reject(refusal()))).rejects.toThrow(
-			'Note "c1" changed since it was read: the write states version 1, and the store holds version 2. Read the record again and write from what the store holds. The write was refused 2 times',
-		);
+		await expect(rereadAndRetry(2, () => Promise.reject(refusal()))).rejects.toThrow(writeTriedRefusal(refusal().message, 2));
 	});
 
 	it("throws another error at once", async () => {

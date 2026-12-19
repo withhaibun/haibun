@@ -84,6 +84,17 @@ function bounded(answer: string): string {
 const ANSWER_LIMIT = 4000;
 
 /** The domains of the step name and the parameters a caller passes to askTestRun. */
+/** The statement that a test run is in flight under `filter`, which a refused start states before the run's id. */
+export const testRunInFlightStatement = (filter: string): string => `a test run is already in flight: "${filter}"`;
+/** The message for a start past the test runs an ask may start, which names the count and tells the agent to report. */
+export const maxRunsRefusal = (runs: number): string => `the MAX_RUNS limit was reached after ${runs} test runs. Report the findings instead of starting another test run`;
+/** The message for a step that finds no test run to `what`, which includes the failure of the last start where one failed. */
+export const noTestRunRefusal = (what: string, notStarted: string | undefined): string =>
+	notStarted
+		? `there is no test run to ${what}, because the last one didn't start: ${notStarted}`
+		: `there is no test run to ${what}. Start one with TestRunnerStepper-runTest or TestRunnerStepper-runAllTests`;
+/** The advice that closes a refused wait for a test run that hasn't ended, which states what the agent does next. */
+export const READ_AGAIN_ADVICE = "read the test run, wait again or stop it";
 const DOMAIN_ASKED_STEP = "asked-step";
 const DOMAIN_ASKED_PARAMS = "asked-params";
 const AskedStepSchema = z.string().min(1, "doesn't name a step");
@@ -157,6 +168,17 @@ function whatItTakes(schema: Record<string, unknown> | undefined): string {
 	if (Array.isArray(schema?.enum)) return ` (one of ${schema.enum.join(", ")})`;
 	return typeof schema?.type === "string" ? ` (${/^[aeiou]/.test(schema.type) ? "an" : "a"} ${schema.type})` : "";
 }
+
+/** The message for a step called without its required parameters: it names the parameters the step takes, the ones the call gave,
+ *  and each missing parameter with the values it accepts. */
+export const parameterMissingRefusal = (
+	method: string,
+	host: number,
+	takes: string[],
+	given: string[],
+	missing: { name: string; schema: Record<string, unknown> | undefined }[],
+): string =>
+	`${method} at host ${host} takes ${takes.join(", ")}, and ${given.length > 0 ? `was given ${given.join(", ")}` : "wasn't given a parameter"}: ${missing.map(({ name, schema }) => `${name}${whatItTakes(schema)}`).join(", ")} missing`;
 
 /** The number of trailing output characters testRunPassed returns. A suite's outcome is at the end of its output. The
  *  supervisor keeps a bounded tail of the output, and examineTestRun reads that tail from cursor 0. */
@@ -256,13 +278,13 @@ export default class TestRunnerStepper extends AStepper implements IHasOptions, 
 			parse: (input: string) => ({ result: input }),
 		},
 		RUN_STANDS: {
-			desc: "leave a test run standing when its features finish, holding its port for askTestRun. RUN_PORT sets a test run's port whether or not it stands, so RUN_PORT moves a test run off a busy port without leaving it standing",
+			desc: "keep a test run up after its features finish, with its port still open for askTestRun. RUN_PORT sets a test run's port whether or not it stays up, so RUN_PORT alone moves a test run off a busy port",
 			default: "false",
 			parse: (input: string) => boolOrError(input),
 		},
 		MAX_STANDING: {
 			default: String(RUNNER_DEFAULTS.maxStanding),
-			desc: `maximum number of test runs standing at once for askTestRun. A standing test run holds its port until it is stopped, so a session that starts test runs without stopping them is refused at this limit instead of holding more ports`,
+			desc: `maximum number of test runs standing at once for askTestRun. A standing test run keeps its port until it is stopped, so a session that starts test runs without stopping them is refused at this limit instead of taking more ports`,
 			parse: (input: string) => intOrError(input),
 		},
 		RUN_HOST_ID: {
@@ -307,7 +329,7 @@ export default class TestRunnerStepper extends AStepper implements IHasOptions, 
 				gwta: `run the tests in {where: ${DOMAIN_FILE_PATH}} matching {filter: ${RUN_DOMAIN.featureFilter}}`,
 				capability: SUPERVISOR_CAPABILITIES.run,
 				description:
-					"Start a test run of the named features. The products name it and the id of its actuality's record, which the supervisor writes from the test run's moves, so later findings can reference it. One test run at a time: a start while a test run is in flight is refused with the id of that test run. Features that ran against the present state of their dependencies don't run again until a dependency changes or a caller notes a change.",
+					"Start a test run of the named features. The products give its name and the id of its actuality's record, which the supervisor writes from the test run's events, so later findings can reference it. Only one test run is in flight at a time: starting another while one is in flight is refused with the id of that test run. Features that already ran with their dependencies as they are now don't run again until a dependency changes or a caller notes a change.",
 				// The products are the started test run, so `run-started` is a goal. Resolving it selects this step as a plan,
 				// so the resolver offers starting a test run as a step.
 				contract: { products: RUN_DOMAIN.started, changes: [recordChange(PRINCIPAL_LABEL)] },
@@ -318,7 +340,7 @@ export default class TestRunnerStepper extends AStepper implements IHasOptions, 
 				gwta: `run all the tests in {where: ${DOMAIN_FILE_PATH}}`,
 				capability: SUPERVISOR_CAPABILITIES.run,
 				description:
-					"Start a test run of every feature in a directory. The products name it and its actuality's record. The limits of a filtered test run apply: one at a time, and not again until a dependency of the features changes.",
+					"Start a test run of every feature in a directory. The products give its name and the id of its actuality's record. The limits of a filtered test run apply: one at a time, and not again until a dependency of the features changes.",
 				contract: { products: RUN_DOMAIN.started, changes: [recordChange(PRINCIPAL_LABEL)] },
 				action: async ({ where }) => await this.askedToRun(where, ""),
 			},
@@ -345,14 +367,14 @@ export default class TestRunnerStepper extends AStepper implements IHasOptions, 
 				waitsForEvent: true,
 				capability: SUPERVISOR_CAPABILITIES.read,
 				description:
-					"Holds once the test run in flight has ended and passed, and returns its status and the end of its output. It waits for the run's end within the limit the `until` around it states, as `until the test run has passed within 300s`: the supervisor responds when the test run exits or its features finish, so `until` calls it once for any limit. A test run that ends without passing fails this step with its last output, and `until` ends at once. At the limit the step fails, so a test run that hangs doesn't block the process.",
+					"Passes once the test run in flight has ended and passed, and returns its status and the end of its output. It waits for the test run to end, up to the time limit of the `until` around it, as in `until the test run has passed within 300s`. The supervisor responds when the test run exits or its features finish, so `until` calls this step once whatever the limit. When a test run ends without passing, this step fails with its last output and `until` ends at once. When the limit passes first, the step fails, so a test run that hangs doesn't block the process.",
 				contract: { actionType: OUTSIDE_ACTION.check, products: DOMAIN_TEST_RUN_READ, changes: [] },
 				action: async () => {
 					const tracked = this.inFlight;
 					if (!tracked) return actionNotOK(this.nothingToRead("await"));
 					// The supervisor holds the child process and responds when the test run ends, so this step doesn't poll.
 					const waited = await this.callSupervisor(runReadSchema, SUPERVISOR.ended, { run: tracked.id, cursor: tracked.cursor });
-					if (waited.ok === false) return actionNotOK(`${waited.why}; read the test run, wait again or stop it`);
+					if (waited.ok === false) return actionNotOK(`${waited.why}; ${READ_AGAIN_ADVICE}`);
 					const seen = waited.products;
 					tracked.cursor = seen.cursor;
 					const said = lastOf(seen.output);
@@ -390,7 +412,7 @@ export default class TestRunnerStepper extends AStepper implements IHasOptions, 
 				// doesn't exist instead of starting one.
 				offeredBeforeDiscovery: () => this.startedARun(),
 				description:
-					"Call one of the standing test run's own steps by its method name on the test run's host. Calling showSteps on that host returns those names, and a wrong name fails with names that host registers. The step runs on the test run under the same capability check as any step, and returns what the test run holds, not what actuality holds. Parameters are name=value pairs or JSON. A step that takes one parameter also accepts a bare value or a bare object, and an object parameter accepts its JSON text. Use this for each question about the test and not about actuality. Every other step reads from actuality.",
+					"Call one of the standing test run's own steps by its method name on the test run's host. Calling showSteps on that host returns those names, and a wrong name fails with names that host registers. The step runs on the test run under the same capability check as any step, and returns results from the test run's own records, not from actuality's. Parameters are name=value pairs or JSON. A step that takes one parameter also accepts a bare value or a bare object, and an object parameter accepts its JSON text. Use this for each question about the test and not about actuality. Every other step reads from actuality.",
 				// A model receives the `text` product of a tool call, so `text` holds the summary. `answer` holds the full
 				// response and a listing's entries for a caller that requests them.
 				contract: { actionType: OUTSIDE_ACTION.send, products: DOMAIN_TEST_RUN_ANSWER, changes: [] },
@@ -398,13 +420,13 @@ export default class TestRunnerStepper extends AStepper implements IHasOptions, 
 					const tracked = this.inFlight ?? [...this.standing.values()].at(-1) ?? this.runsThisAsk.at(-1) ?? this.lastRun;
 					if (!tracked)
 						return actionNotOK(
-							"a test run hasn't been started here, so askTestRun can't call a step; start one first with TestRunnerStepper-runTest or TestRunnerStepper-runAllTests",
+							"no test run has been started here, so askTestRun can't call a step. Start one first with TestRunnerStepper-runTest or TestRunnerStepper-runAllTests",
 						);
 					// A test run that doesn't stand or has ended doesn't register steps here, and the store holds its record. A
 					// message that states a test run wasn't started would be false, so this message names the steps that read it.
 					if (!tracked.host || (!this.inFlight && !this.standing.has(tracked.id)))
 						return actionNotOK(
-							`the test run "${tracked.filter}" in "${tracked.where}" doesn't stand or is no longer up, so askTestRun can't call its steps; examine it with TestRunnerStepper-examineTestRun, or read its ${SEQ_PATH_LABEL} record ${tracked.record}`,
+							`the test run "${tracked.filter}" in "${tracked.where}" wasn't kept up after its features finished, or has since stopped, so askTestRun can't call its steps. Examine it with TestRunnerStepper-examineTestRun, or read its ${SEQ_PATH_LABEL} record ${tracked.record}`,
 						);
 					const atRun = this.stepsAtRun(tracked.host);
 					const target = stepAtRun(atRun, tracked.host, unquote(method));
@@ -423,20 +445,26 @@ export default class TestRunnerStepper extends AStepper implements IHasOptions, 
 					const missing = (target?.inputSchema.required ?? takes).filter((name) => given[name] === undefined);
 					if (missing.length)
 						return actionNotOK(
-							`${method} at host ${tracked.host} takes ${takes.join(", ")}, and ${Object.keys(given).length > 0 ? `was given ${Object.keys(given).join(", ")}` : "wasn't given a parameter"}: ${missing.map((name) => `${name}${whatItTakes(target?.inputSchema.properties[name])}`).join(", ")} missing`,
+							parameterMissingRefusal(
+								method,
+								tracked.host,
+								takes,
+								Object.keys(given),
+								missing.map((name) => ({ name, schema: target?.inputSchema.properties[name] })),
+							),
 						);
 					const asked = await this.callSupervisor(z.object({}).passthrough(), scoped, given);
 					// This message states that the test run is up and includes the reason for the refusal. A model treats a bare
 					// refusal as an unreachable test run and calls steps on the wrong instance. `list: "Step" is not a declared type`
 					// is one such refusal.
-					if (asked.ok === false) return actionNotOK(`the test run at host ${tracked.host} refused ${method}, so it is up: ${asked.why}`);
+					if (asked.ok === false) return actionNotOK(`the test run at host ${tracked.host} is up, and it refused ${method}: ${asked.why}`);
 					return actionOKWithProducts({ run: tracked.id, host: String(tracked.host), method, ...answerOfRun(asked.products) });
 				},
 			},
 			noteSourceChanged: {
 				gwta: `note that {filter: ${RUN_DOMAIN.featureFilter}} in {where: ${DOMAIN_FILE_PATH}} has changed`,
 				description:
-					"Note that a change was applied to the named features, so they run again whatever their dependencies show, with each feature that reads what they write. The supervisor refuses a test run of features against their present state until their state changes or a caller notes a change, since that test run would repeat the last outcome whether it passed or failed.",
+					"Note that a change was applied to the named features, so they run again even when their dependencies look unchanged, together with each feature that depends on what they write. Without this note, the supervisor refuses to run features again while their dependencies are unchanged, because that test run would repeat the last outcome whether it passed or failed.",
 				// The note clears the recorded outcomes from the group's actualities file, leaving the store as it is.
 				contract: { actionType: OUTSIDE_ACTION.control, changes: [] },
 				action: ({ filter, where }) => {
@@ -446,7 +474,7 @@ export default class TestRunnerStepper extends AStepper implements IHasOptions, 
 			},
 			noteEverythingChanged: {
 				gwta: `note that the tests in {where: ${DOMAIN_FILE_PATH}} have changed`,
-				description: "The same note for a test run of every feature in a base. It has its own line because an empty argument doesn't name every feature.",
+				description: "Notes the same change for every feature in a base. It is a separate step because an empty filter argument can't stand for every feature.",
 				contract: { actionType: OUTSIDE_ACTION.control, changes: [] },
 				action: ({ where }) => {
 					this.noteApplied("", where);
@@ -457,13 +485,13 @@ export default class TestRunnerStepper extends AStepper implements IHasOptions, 
 				gwta: `stop the test run`,
 				capability: SUPERVISOR_CAPABILITIES.stop,
 				description:
-					"End the test run in flight or else the last standing test run, and release its port. A standing test run holds its port after its features finish, so stop it when the caller doesn't have another step to call on it.",
+					"End the test run in flight or else the last standing test run, and release its port. A standing test run keeps its port after its features finish, so stop it once there are no more steps to call on it.",
 				contract: { actionType: OUTSIDE_ACTION.update, changes: [] },
 				action: async () => {
 					// A test run whose features have finished can still stand and hold its port for askTestRun. Stopping ends it,
 					// so this step also stops a standing test run that isn't in flight.
 					const tracked = this.inFlight ?? [...this.standing.values()].at(-1);
-					if (!tracked) return actionNotOK("a test run isn't in flight or standing, so this step doesn't have a test run to stop");
+					if (!tracked) return actionNotOK("there is no test run to stop: none is in flight and none is standing");
 					const stopped = await this.callSupervisor(z.object({ run: z.string() }), SUPERVISOR.stop, { run: tracked.id });
 					if (stopped.ok === false) return actionNotOK(stopped.why);
 					this.standing.delete(tracked.id);
@@ -478,13 +506,13 @@ export default class TestRunnerStepper extends AStepper implements IHasOptions, 
 	/** Starts a test run for runTest and runAllTests, and checks the limits for both. An empty filter runs every feature
 	 *  of the base. */
 	private async askedToRun(where: string, filter: string) {
-		if (this.inFlight)
-			return actionNotOK(`a test run is already in flight: "${this.inFlight.filter}" (${this.inFlight.id}); read it or wait for it to end before starting another`);
+		if (this.inFlight) return actionNotOK(`${testRunInFlightStatement(this.inFlight.filter)} (${this.inFlight.id}). Read it or wait for it to end before starting another`);
 		const standingCap = this.cap("MAX_STANDING");
 		if (this.runStands() && this.standing.size >= standingCap)
-			return actionNotOK(`${this.standing.size} standing test runs reach MAX_STANDING: stop one of ${[...this.standing.keys()].join(", ")} before starting another`);
-		if (this.runsThisAsk.length >= this.cap("MAX_RUNS"))
-			return actionNotOK(`the MAX_RUNS limit is reached after ${this.runsThisAsk.length} test runs; report the findings instead of starting another test run`);
+			return actionNotOK(
+				`${this.standing.size} test runs are standing, which is the MAX_STANDING limit. Stop one of ${[...this.standing.keys()].join(", ")} before starting another`,
+			);
+		if (this.runsThisAsk.length >= this.cap("MAX_RUNS")) return actionNotOK(maxRunsRefusal(this.runsThisAsk.length));
 		// The supervisor refuses a test run of features that already ran against their present state. The supervisor
 		// holds the outcome record, so a change since that test run is read from the features' dependencies, not held here.
 		const run = await this.startRun(where, filter);
@@ -500,10 +528,7 @@ export default class TestRunnerStepper extends AStepper implements IHasOptions, 
 	/** Returns the message for a step that doesn't find a test run. The message includes the failure of the last start
 	 *  attempt where one failed, so the caller receives the cause and not only its effect. */
 	private nothingToRead(what: string): string {
-		const why = this.notStarted;
-		return why
-			? `this step doesn't have a test run to ${what}, because the last one didn't start: ${why}`
-			: `this step doesn't have a test run to ${what}; start one with TestRunnerStepper-runTest or TestRunnerStepper-runAllTests`;
+		return noTestRunRefusal(what, this.notStarted);
 	}
 
 	/** Whether this stepper has a test run for askTestRun: one in flight, one standing, or an earlier one whose record
@@ -569,7 +594,7 @@ export default class TestRunnerStepper extends AStepper implements IHasOptions, 
 		await this.ensureAgentPrincipal();
 		const port = this.cap("RUN_PORT", "the ports the test run's features declare");
 		const stands = this.runStands();
-		if (stands && port === 0) return { ok: false, why: "a standing test run requires a port: set RUN_PORT, or turn RUN_STANDS off" };
+		if (stands && port === 0) return { ok: false, why: "a standing test run needs a port. Set RUN_PORT, or turn RUN_STANDS off" };
 		const id = runId(filter, new Date().toISOString());
 		const from = getStepperOption(this, "RUN_FROM", this.getWorld().moduleOptions) ?? where;
 		// A standing test run takes a host id, and later calls address it by that id. A test run that ends with its features

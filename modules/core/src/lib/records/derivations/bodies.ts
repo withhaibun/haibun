@@ -24,6 +24,14 @@ export const DEFAULT_BODY_KIND = "default";
 /** A content field that holds one form of a Body: the field and the media type of its form. */
 export type TBodyForm = { field: string; mediaType: string };
 
+/** The refusal of a Body with no content field holding text. */
+export const bodyNoTextRefusal = (of: string): string => `${of} has no text in any media type. A Body needs at least one content field with text.`;
+/** The refusal of a Body that holds two texts in the same media type. */
+export const bodyTwoTextsRefusal = (of: string, mediaTypes: readonly string[]): string =>
+	`${of} has two texts in the same media type (${mediaTypes.join(", ")}). Declare each text with a kind of its own.`;
+/** The refusal of a Body of several forms where BODY_PREFERENCE doesn't order every form, naming the forms it doesn't rank. */
+export const bodyUnrankedRefusal = (of: string, mediaTypes: readonly string[], unordered: readonly string[]): string =>
+	`${of} has texts in the media types ${mediaTypes.join(", ")}, and BODY_PREFERENCE doesn't rank ${unordered.join(", ")}, so the main text can't be chosen. Declare each of those texts with a kind of its own.`;
 /**
  * Returns the media type of the form a Body's text is: the first of `BODY_PREFERENCE` among `mediaTypes`, or the one media
  * type of a Body of one form. `of` names the Body in a refusal. Throws where `mediaTypes` is empty or names one media type
@@ -31,15 +39,12 @@ export type TBodyForm = { field: string; mediaType: string };
  */
 export function preferredMediaType(mediaTypes: readonly string[], of: string): string {
 	const [only, ...others] = mediaTypes;
-	if (only === undefined) throw new Error(`${of} doesn't hold a form of its text. A Body is written from at least one content field with text`);
-	if (new Set(mediaTypes).size !== mediaTypes.length) throw new Error(`${of} holds two forms in one media type (${mediaTypes.join(", ")}). Declare each text in a kind of its own`);
+	if (only === undefined) throw new Error(bodyNoTextRefusal(of));
+	if (new Set(mediaTypes).size !== mediaTypes.length) throw new Error(bodyTwoTextsRefusal(of, mediaTypes));
 	if (others.length === 0) return only;
 	const unordered = mediaTypes.filter((mediaType) => !BODY_PREFERENCE.includes(mediaType));
 	const preferred = BODY_PREFERENCE.find((mediaType) => mediaTypes.includes(mediaType));
-	if (unordered.length > 0 || preferred === undefined)
-		throw new Error(
-			`${of} holds the forms ${mediaTypes.join(", ")}, and BODY_PREFERENCE doesn't order ${unordered.join(", ")}, so its text isn't chosen. Declare each such text in a kind of its own`,
-		);
+	if (unordered.length > 0 || preferred === undefined) throw new Error(bodyUnrankedRefusal(of, mediaTypes, unordered));
 	return preferred;
 }
 
@@ -89,7 +94,7 @@ export function bodyOfForms(forms: readonly TRepresentation[], of: string): TBod
 		of,
 	);
 	const text = forms.find((form) => form.mediaType === mediaType);
-	if (text === undefined) throw new Error(`${of}'s preferred form ${mediaType} isn't among its forms`);
+	if (text === undefined) throw new Error(`${of} has no text in its preferred media type ${mediaType}`);
 	const representations = forms.filter((form) => form !== text);
 	return representations.length === 0 ? { mediaType, content: text.content } : { mediaType, content: text.content, representations };
 }
@@ -182,7 +187,7 @@ export function storedFieldsOf(schema: z.ZodType, contents: readonly TContentFie
 	const held = STORED_FIELDS.get(schema);
 	if (held !== undefined) return held;
 	const object = unwrapToObject(schema);
-	if (object === null) throw new Error(`${label}'s schema doesn't state its fields as an object, so its records' fields aren't read. Declare the schema as an object.`);
+	if (object === null) throw new Error(`${label}'s schema isn't an object schema, so the fields of its records can't be determined. Declare the schema as an object.`);
 	// omit keeps the object's handling of a field it doesn't declare, as a strict schema refuses one.
 	const omitted: Record<string, true> = Object.fromEntries(contents.flatMap(({ field }) => (field in object.shape ? [[field, true as const]] : [])));
 	const stored = object.omit(omitted as Record<string, true> & Record<number, never>);

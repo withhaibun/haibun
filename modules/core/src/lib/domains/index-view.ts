@@ -43,6 +43,15 @@ export type TIndexView = z.infer<typeof IndexViewSchema>;
  *  that name resolves from the caller (`IStepperConcerns.actorResolvers`). */
 export const ACTOR_BY_CALLER = "caller";
 
+/** The statement that a tally with a groupBy takes its group's value when it acts, so it names no actValue. */
+export const ACT_VALUE_WITH_GROUP_BY = "a tally with groupBy sends its group's value when it acts, so it can't also have actValue";
+
+/** The statement that a tally with an actor edge names no actorBy, which the caller or a resolver supplies. */
+export const ACTOR_EDGE_NEEDS_ACTOR_BY = `a tally with actorEdgeRel also needs actorBy: "${ACTOR_BY_CALLER}", or the name of a resolver that a stepper registers`;
+
+/** The statement that a tally with an actorBy names no actor edge, which says whose records the actor is. */
+export const ACTOR_BY_NEEDS_ACTOR_EDGE = "a tally with actorBy also needs actorEdgeRel, the edge to its records' actor";
+
 /**
  * The records of type `fromLabel` whose `edgeRel` edges reach a record, which a card counts: grouped where `groupBy` names a property
  * of `fromLabel`, by its values, or a functional edge of it, by the id of the record the edge reaches, each group up to
@@ -69,18 +78,9 @@ export const IncomingTallySchema = /* @__PURE__ */ z
 		undoLink: z.string().min(1).optional(),
 	})
 	.strict()
-	.refine((tally) => tally.actorEdgeRel === undefined || tally.actorBy !== undefined, {
-		message: `a tally that names the edge to its records' actor names actorBy: "${ACTOR_BY_CALLER}", or a resolver a stepper registers`,
-		path: ["actorBy"],
-	})
-	.refine((tally) => tally.actorBy === undefined || tally.actorEdgeRel !== undefined, {
-		message: "a tally that names actorBy names the edge to its records' actor in actorEdgeRel",
-		path: ["actorEdgeRel"],
-	})
-	.refine((tally) => tally.actValue === undefined || tally.groupBy === undefined, {
-		message: "a grouped tally's act sends its group's value, so the tally doesn't state actValue",
-		path: ["actValue"],
-	});
+	.refine((tally) => tally.actorEdgeRel === undefined || tally.actorBy !== undefined, { message: ACTOR_EDGE_NEEDS_ACTOR_BY, path: ["actorBy"] })
+	.refine((tally) => tally.actorBy === undefined || tally.actorEdgeRel !== undefined, { message: ACTOR_BY_NEEDS_ACTOR_EDGE, path: ["actorEdgeRel"] })
+	.refine((tally) => tally.actValue === undefined || tally.groupBy === undefined, { message: ACT_VALUE_WITH_GROUP_BY, path: ["actValue"] });
 export type TIncomingTally = z.infer<typeof IncomingTallySchema>;
 
 /** The types whose records a write beside a call changes what the call's results read back (`changedBy`). A client that shows those

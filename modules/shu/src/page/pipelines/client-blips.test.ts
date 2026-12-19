@@ -4,7 +4,7 @@ import { describe, it, expect, beforeEach, vi, afterEach } from "vitest";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
 import type { TLink } from "../domains/links.js";
 import { CLIENT_RING } from "../../domains/elements.js";
-import { flushClientBlips } from "./client-blips.js";
+import { flushClientBlips, undeliveredBatchRefusal } from "./client-blips.js";
 import { pageBlipChannel, recordClientBlip } from "../controllers/blip-controller.js";
 import { carryAnActuality, openReportingPage, setupShuTest, type TShuTestHandle, newPage } from "../../test/setup.js";
 import { CLIENT_LOG_METHOD } from "../domains/page-calls.js";
@@ -129,6 +129,6 @@ describe("recording in the browser: the page holds occurrences and sends them in
 		recordClientBlip("haibun.shu.view.scroll", 1, { view: "a" });
 		await expect(flushClientBlips(pageBlipChannel())).resolves.toBeUndefined();
 		const report = sent.find((link) => link.method === CLIENT_LOG_METHOD);
-		expect(report?.params).toMatchObject({ event: { level: "warn", source: "client-blips", message: "a batch holding 1 of the page's occurrences wasn't delivered: offline" } });
+		expect(report?.params).toMatchObject({ event: { level: "warn", source: "client-blips", message: undeliveredBatchRefusal(1, "offline") } });
 	});
 });

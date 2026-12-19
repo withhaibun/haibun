@@ -30,16 +30,15 @@ import { sameStatement } from "@haibun/core/lib/steps/derivations/statement-ast.
 
 type TContractFinding = { method: string; finding: string };
 
-export const UNDECLARED_RELATION =
-	"states a relation that the steppers don't declare in their concerns. Declare the relation once in the concerns of the stepper whose rules state it";
-export const ARITY = "applies a relation to a number of arguments other than its arity. Give the statement one argument for each place of the relation";
-export const UNNAMED_PARAMETER = "names a parameter its pattern doesn't. Name a placeholder of the step's pattern";
-const UNDECLARED_TYPE = "derives a record of a type that the steppers don't declare. Derive a record of a type a stepper declares in its concerns";
-export const UNDECLARED_FIELD = "names a field that the declared record types' schemas don't hold. Build the field with `field` from the type's declaration";
-export const UNDECLARED_RECORD_CHANGE = "lists a change of every record of a type that the steppers don't declare. List a type a stepper declares in its concerns";
+export const UNDECLARED_RELATION = "uses a relation that no stepper declares in its concerns. Declare the relation once in the concerns of the stepper whose rules use it";
+export const ARITY = "gives a relation the wrong number of arguments. Give the statement one argument for each place of the relation";
+export const UNNAMED_PARAMETER = "names a parameter that isn't in the step's pattern. Use a placeholder of the step's pattern";
+const UNDECLARED_TYPE = "derives a record of a type that no stepper declares. Derive a record of a type a stepper declares in its concerns";
+export const UNDECLARED_FIELD = "names a field that isn't in the schema of any declared record type. Build the field with `field` from the type's declaration";
+export const UNDECLARED_RECORD_CHANGE = "lists a change of every record of a type that no stepper declares. List a type a stepper declares in its concerns";
 export const UNSTATED_RELATION = "lists a change of a relation that statements don't name. List a field of a type, or a relation of `statementPredicates`";
 export const UNPARSED_SENTENCE =
-	"renders a statement as a sentence that the relations' phrases don't parse back to its term. Word the relation's phrase so that it parses only its own sentences, and another relation's phrase doesn't parse them";
+	"renders a statement as a sentence that doesn't parse back to the same statement. Word the relation's phrase so that it matches only its own sentences, and no other relation's phrase matches them";
 
 /** The places of a relation, by the placeholders of its phrase. */
 const placesOf = (relation: TRelation): string[] => phraseParts(relation.phrase).map(({ name }) => name);

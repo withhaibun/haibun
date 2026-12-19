@@ -6,7 +6,7 @@ import { fileSystem } from "../adapters/processes.js";
 import { SuiteSchema } from "@haibun/core/lib/records/domains/suite.js";
 import { PROCESSORS_PER_INSTANCE } from "../domains/suite.js";
 import type { TSuite, TSuiteRun } from "../ports.js";
-import { runSuite, suiteConfigFiles, suiteOf } from "./suite.js";
+import { notASuite, runSuite, sharesFilesRefusal, suiteConfigFiles, suiteEntryMismatch, suiteListsNotConfig, suiteOf, configEndedRefusal } from "./suite.js";
 
 /** A directory that holds a suite of two configs, `tests` by its directory and `profile/config-reopened.json` by its file, and a config. */
 function aSuite(configs: unknown = ["tests", "profile/config-reopened.json"]): string {
@@ -71,16 +71,21 @@ describe("a suite", () => {
 		expect(suiteOf(join(root, "tests", "config.json"), fileSystem)).toBeUndefined();
 		expect(suiteOf(join(root, "tests"), fileSystem)).toBeUndefined();
 		expect(suiteConfigFiles(join(root, "e2e.json"), fileSystem)).toEqual([join(root, "tests/config.json"), join(root, "profile/config-reopened.json")]);
-		expect(() => suiteConfigFiles(join(root, "tests", "config.json"), fileSystem)).toThrow(/isn't a suite/);
+		expect(() => suiteConfigFiles(join(root, "tests", "config.json"), fileSystem)).toThrow(notASuite(join(root, "tests", "config.json")));
 	});
 
 	it("refuses configs that aren't a list of paths, a suite that states a key its schema doesn't, and a path that doesn't name a config", () => {
 		const recorded = aSuite();
 		writeFileSync(join(recorded, "e2e.json"), JSON.stringify({ records: { store: "capture/records.sqlite", quads: 1_000 }, configs: ["tests"] }));
-		expect(() => suiteOf(join(recorded, "e2e.json"), fileSystem), "a suite's store is its repository's, which the suite doesn't state").toThrow(/records/);
-		expect(() => suiteOf(join(aSuite("tests"), "e2e.json"), fileSystem)).toThrow(/states "configs", and doesn't state a suite as its schema does/);
-		expect(() => suiteOf(join(aSuite([]), "e2e.json"), fileSystem)).toThrow(/doesn't state a suite as its schema does/);
-		expect(() => suiteOf(join(aSuite(["tests", "absent"]), "e2e.json"), fileSystem)).toThrow(/lists .*absent, which doesn't name a config/);
+		const recordedFile = join(recorded, "e2e.json");
+		expect(() => suiteOf(recordedFile, fileSystem), "a suite's store is its repository's, which the suite doesn't state").toThrow(suiteEntryMismatch(recordedFile));
+		expect(() => suiteOf(recordedFile, fileSystem), "the schema names the stated key").toThrow(/records/);
+		const tests = aSuite("tests");
+		expect(() => suiteOf(join(tests, "e2e.json"), fileSystem)).toThrow(suiteEntryMismatch(join(tests, "e2e.json")));
+		const empty = aSuite([]);
+		expect(() => suiteOf(join(empty, "e2e.json"), fileSystem)).toThrow(suiteEntryMismatch(join(empty, "e2e.json")));
+		const absent = aSuite(["tests", "absent"]);
+		expect(() => suiteOf(join(absent, "e2e.json"), fileSystem)).toThrow(suiteListsNotConfig(join(absent, "e2e.json"), [join(absent, "absent")]));
 	});
 
 	it("runs each config with the filter and options the command gives, from the command's directory", async () => {
@@ -227,8 +232,8 @@ describe("a suite", () => {
 		const configs = ["a", "a/config-later.json", "b", "c"].map((config) => join(root, config));
 		expect(await releasing(runSuite("e2e.json", configs, ["e2e.json"], root, {}, { fs: fileSystem, suite }, run))).toBe(3);
 		expect(ran).toEqual([`${root}: ${join(root, "a")}`, `${root}: ${join(root, "b")}`, `${root}: ${join(root, "c")}`]);
-		expect(error).toHaveBeenCalledWith(expect.stringContaining(`${join(root, "a/config-later.json")} doesn't run: it shares the files of ${join(root, "a")}`));
-		expect(error).toHaveBeenCalledWith(expect.stringContaining(`${join(root, "a")} ended with 3`));
+		expect(error).toHaveBeenCalledWith(expect.stringContaining(sharesFilesRefusal(join(root, "a/config-later.json"), join(root, "a"))));
+		expect(error).toHaveBeenCalledWith(expect.stringContaining(configEndedRefusal(join(root, "a"), 3)));
 		error.mockRestore();
 	});
 

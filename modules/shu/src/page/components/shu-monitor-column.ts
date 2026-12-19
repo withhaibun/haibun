@@ -402,7 +402,7 @@ export class ShuMonitorColumn extends ShuElement<typeof MonitorColumnSchema> {
 			}
 			${
 				total === 0 && !spine
-					? html`<div class="log-rows">${unavailableOrEmpty(this.#run.loaded, ACTUALITY_EVENTS, actualityUnavailable(this.#run), { message: "Actuality doesn't hold an event at this level.", next: readAgainControl(() => void this.#run.readAt()) })}</div>`
+					? html`<div class="log-rows">${unavailableOrEmpty(this.#run.loaded, ACTUALITY_EVENTS, actualityUnavailable(this.#run), { message: "Actuality has no event at this log level.", next: readAgainControl(() => void this.#run.readAt()) })}</div>`
 					: html`<shu-virtual-column ?spine=${spine} .cursor=${this.#cursorMark} .source=${this.#source} .renderRow=${this.renderLogRow} ?follow=${this.state.tail}></shu-virtual-column>`
 			}
 		`;

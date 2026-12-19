@@ -24,16 +24,17 @@ import { FACT_FIELD } from "@haibun/core/lib/records/domains/facts.js";
 import { SEQ_PATH_FIELD } from "@haibun/core/lib/actuality/domains/seq-path.js";
 import { PAGE_ROWS, type TDensityQuery, type TQuad, pageBound } from "@haibun/core/lib/quad-types.js";
 import { MAX_PAGE_ROWS, counted } from "@haibun/core/lib/domains/hypermedia.js";
+import { pageLimitRefusal } from "@haibun/core/lib/domains/counted-pages.js";
 import { mapDefinitionsToDomains } from "@haibun/core/lib/domains/domains.js";
 import type { IQuadStore } from "@haibun/core/lib/steps/ports.js";
 import { distinctOf } from "@haibun/core/lib/records/derivations/read-records.js";
 import * as z from "zod";
 import { callStatedStepFrom } from "@haibun/core/lib/call-step.js";
-import GraphSourceStepper from "./graph-source-stepper.js";
+import GraphSourceStepper, { filterTopologyMissingRefusal } from "./graph-source-stepper.js";
 import { RecordsAxiomsProductsSchema, ViewAxiomsProductsSchema, type TGraphView, type TViewAxioms } from "./domains/graph-view.js";
 import { augmentViewHypermedia } from "@haibun/core/lib/steps/derivations/step-hypermedia.js";
 import { referenceTo } from "@haibun/core/lib/records/domains/unit.js";
-import { graphAxiomsOf } from "./pipelines/graph-source.js";
+import { graphAxiomsOf, sampleOmitsNote } from "./pipelines/graph-source.js";
 import { SUB_SEARCH_BOUND, type TSelectOption } from "./page/derivations/catalog.js";
 import type { TPropertyDef } from "@haibun/core/lib/domains/domain-topology.js";
 import { declareDomain, withResolvedOrigin } from "@haibun/core/lib/domains/declared-at.js";
@@ -91,7 +92,7 @@ describe("the values a filter offers", () => {
 		const result = await stepper.steps.getSelectValues.action({ label: "Missing" });
 		expect(result.ok).toBe(false);
 		if (result.ok) throw new Error("expected missing filter topology to fail");
-		expect(result.errorMessage).toContain("a filter topology isn't registered for Missing");
+		expect(result.errorMessage).toContain(filterTopologyMissingRefusal("Missing"));
 	});
 
 	it("keeps context-rel select discovery in shu, and offers the values of an enum field from its schema", async () => {
@@ -211,7 +212,7 @@ describe("the clustered sample a graph view reads", () => {
 		const over = MAX_PAGE_ROWS + 1;
 		const refused = await stepper.steps.getClusteredQuads.action({ perTypeLimit: over });
 		expect(refused).toMatchObject({ ok: false });
-		expect(refused.ok ? "" : refused.errorMessage).toContain(`getClusteredQuads rejects a limit of ${over} rows: a page holds 1 to ${MAX_PAGE_ROWS} rows`);
+		expect(refused.ok ? "" : refused.errorMessage).toContain(pageLimitRefusal("getClusteredQuads", over));
 		expect(getClusteredQuads).not.toHaveBeenCalled();
 	});
 
@@ -303,7 +304,7 @@ describe("the axioms of what a graph view shows", () => {
 		const axioms = await graphAxiomsOf(world, { perTypeLimit, accessLevel: Access.private, overrides: {}, hiddenPredicates: [], prune: false });
 		expect(axioms.summary.individuals).toBe(3 - omitted);
 		const [firstLine] = axioms.text.split("\n");
-		if (omitted > 0) expect(firstLine).toBe(`# Sample omits records (${EMAIL}: ${omitted}). Universal claims aren't proved by these frames.`);
+		if (omitted > 0) expect(firstLine).toBe(sampleOmitsNote([`${EMAIL}: ${omitted}`]));
 		else expect(firstLine).toBe(`Class: ${EMAIL}`);
 	});
 

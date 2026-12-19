@@ -45,11 +45,14 @@ export function registeredDocument(url: string): LoaderResult | undefined {
 	return held === undefined ? undefined : { contextUrl: null, documentUrl: url, document: held };
 }
 
+/** The refusal of a URL no document is registered for, which names how to register one. */
+export const unregisteredDocumentRefusal = (url: string): string =>
+	`a JSON-LD document for ${url} isn't registered. Register it with registerContext or registerKeyDocument before loading it`;
+
 /** Returns the document `registeredDocument` returns for a URL. Rejects an unregistered URL. */
 export function documentLoader(url: string): Promise<LoaderResult> {
 	const held = registeredDocument(url);
-	if (held === undefined)
-		return Promise.reject(new Error(`a JSON-LD document for ${url} isn't registered. Register it with registerContext or registerKeyDocument before loading it`));
+	if (held === undefined) return Promise.reject(new Error(unregisteredDocumentRefusal(url)));
 	return Promise.resolve(held);
 }
 

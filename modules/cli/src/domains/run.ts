@@ -43,13 +43,17 @@ export const INSTANCE_PORT_ENV = `${MODULE_OPTION_PREFIX}WEBSERVERSTEPPER_PORT`;
  *  supervisor states for a space it provisions, as it states its port. */
 export const INSTANCE_ORIGINS_ENV = `${MODULE_OPTION_PREFIX}WEBSERVERSTEPPER_ORIGINS`;
 
+/** The message for a site key that names a port relative to the web server's where the port the web server states is unset. */
+export const sitePortUnsetRefusal = (siteKey: string): string =>
+	`${HAIBUN_SITE_KEY_ENV} "${siteKey}" gives a port relative to the web server's, but ${INSTANCE_PORT_ENV} isn't set. Set ${INSTANCE_PORT_ENV} to the web server's port.`;
+
 /** Returns the site key `siteKey` with each port it names relative to the web server's own resolved against the port `moduleOptions`
  *  state, as `did:web:127.0.0.1%3Aself+10` names the relay before the web server. Throws where it names one and the options don't
  *  state the port. */
 export function resolvedSiteKey(siteKey: string, moduleOptions: Record<string, string | undefined>): string {
 	if (!namesSelfPort(siteKey)) return siteKey;
 	const port = moduleOptions[INSTANCE_PORT_ENV];
-	if (port === undefined) throw new Error(`${HAIBUN_SITE_KEY_ENV} "${siteKey}" names a port relative to the web server's, and ${INSTANCE_PORT_ENV} isn't stated. State the port`);
+	if (port === undefined) throw new Error(sitePortUnsetRefusal(siteKey));
 	return withSelfPorts(siteKey, Number(port));
 }
 
@@ -213,13 +217,12 @@ const isPattern = (part: string): boolean => {
 		return false;
 	}
 };
+/** The message for a feature filter part that isn't a pattern of feature paths. */
+export const FILTER_PART_NOT_REGEX =
+	"has a part that isn't a regular expression. A lone * isn't a regular expression, and .* matches every path. Correct that part, or leave the filter empty to run every feature";
+
 /** A feature filter: patterns of feature paths separated by commas, as haibun-cli takes them. An empty filter selects every feature. */
-const FeatureFilterSchema = z
-	.string()
-	.refine(
-		(filter) => filter.split(",").every(isPattern),
-		"has a part that isn't a regular expression. A lone * isn't a regular expression, and .* matches every path. Correct that part, or leave the filter empty to run every feature",
-	);
+const FeatureFilterSchema = z.string().refine((filter) => filter.split(",").every(isPattern), FILTER_PART_NOT_REGEX);
 declare module "@haibun/core/lib/domains/domains.js" {
 	interface DomainTypes {
 		[RUN_DOMAIN.name]: z.output<typeof NameSchema>;
@@ -250,8 +253,8 @@ const InstanceLaunchesSchema = fromJsonText(
 	z
 		.array(z.object({ where: z.string().min(1), port: z.number().int().positive(), hostId: z.number().int().positive() }).strict())
 		.min(2)
-		.refine(eachOnce("port"), "names a port twice. Give each instance a port of its own")
-		.refine(eachOnce("hostId"), "names a host id twice. Give each instance a host id of its own"),
+		.refine(eachOnce("port"), "uses a port twice. Give each instance its own port")
+		.refine(eachOnce("hostId"), "uses a host id twice. Give each instance its own host id"),
 );
 const InstancesStartedSchema = z.object({ instances: z.array(InstanceStartedSchema), ...CountedFields });
 declare module "@haibun/core/lib/domains/domains.js" {
@@ -268,7 +271,7 @@ export const instanceDomainDefinitions: TDomainDefinition[] = [
 	declareDomain({
 		selectors: [INSTANCE_DOMAIN.launches],
 		schema: InstanceLaunchesSchema,
-		description: "Instances a step starts together, as a JSON array of each one's config, port and host id, two or more, each port and host id once",
+		description: "Instances a step starts together, as a JSON array of two or more entries. Each entry gives a config, a port and a host id, and no port or host id is repeated",
 	}),
 	declareDomain({
 		selectors: [INSTANCE_DOMAIN.startedTogether],
@@ -283,10 +286,10 @@ export const featureFilterDomainDefinition: TDomainDefinition = declareDomain({
 	selectors: [RUN_DOMAIN.featureFilter],
 	schema: FeatureFilterSchema,
 	description:
-		"Comma-separated regular expressions that select the features a run executes by path, a feature that matches any of them. haibun-cli takes the same form. Two examples are graph and a.*b, and ^(?!.*(a|b)) leaves out each feature whose path holds a or b. An empty filter runs every feature",
+		"Comma-separated regular expressions that select the features a run executes by path. A feature is selected when its path matches any of them. haibun-cli takes the same form. Two examples are graph and a.*b, and ^(?!.*(a|b)) leaves out each feature whose path contains a or b. An empty filter runs every feature",
 });
 export const runDomainDefinitions: TDomainDefinition[] = [
-	declareDomain({ selectors: [RUN_DOMAIN.name], schema: NameSchema, description: "The name of a started run. Reading, waiting for and stopping a run take this name" }),
+	declareDomain({ selectors: [RUN_DOMAIN.name], schema: NameSchema, description: "The name of a started run. The steps that read, wait for and stop a run take this name" }),
 	featureFilterDomainDefinition,
 	declareDomain({
 		selectors: [RUN_DOMAIN.started],

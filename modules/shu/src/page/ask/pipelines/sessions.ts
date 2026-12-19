@@ -36,7 +36,7 @@ function readTurnsOf(scope: TConversationScope, session: string, turns: number):
 async function readSession(scope: TConversationScope, session: string): Promise<TSessionTurn[]> {
 	await scope.readSteps();
 	const read = scope.chosen()?.steps.session;
-	if (read === undefined) throw new Error(`actuality doesn't declare a step that returns ${CONVERSATION_DOMAIN.SESSION}, which reads a conversation's session back`);
+	if (read === undefined) throw new Error(`the conversation's session can't be read back because actuality declares no step that returns ${CONVERSATION_DOMAIN.SESSION}`);
 	return (await scope.conduit().follow(reads(read.method, { [SESSION_PARAM]: session }), "conversation: read a session back", SessionReadSchema)).turns;
 }
 

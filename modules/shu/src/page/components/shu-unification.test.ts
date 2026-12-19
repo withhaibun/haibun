@@ -3,7 +3,20 @@ import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
 import { TASK_STATE } from "@haibun/core/lib/records/domains/task-state.js";
 import { TASK_STATE_MARKS } from "../derivations/status-mark.js";
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
-import { ShuUnification } from "./shu-unification.js";
+import {
+	ALREADY_ASSERTED,
+	ShuUnification,
+	NOT_EVALUATED_YET,
+	RUN_AGAIN_SAID,
+	conformsToTests,
+	ensureRunLabel,
+	establishedByLine,
+	tasksSummaryOf,
+	waypointsSummaryOf,
+	waysToReach,
+} from "./shu-unification.js";
+import { conformingRecordsLabel } from "./task-states-mark.js";
+import { productsMismatchPrefix } from "./shu-element.js";
 import type { ShuRefusal } from "./shu-refusal.js";
 import { unresolvedRefusal } from "../derivations/task-states.js";
 import { installConduit, pagePreferences } from "../root.js";
@@ -177,7 +190,7 @@ describe("shu-unification", () => {
 		(panel.shadowRoot?.querySelector(`button${targetSelector(SHU_TARGETS["goal-toggle"]("session"))}`) as HTMLButtonElement | null)?.click();
 		await applied(panel);
 		const detail = panel.shadowRoot?.querySelector(".resolution-detail")?.textContent ?? "";
-		expect(detail).toContain("already asserted: s-1");
+		expect(detail).toContain(`${ALREADY_ASSERTED}s-1`);
 	});
 
 	it("renders an unknown goal's plans as a picker with one card per plan", async () => {
@@ -201,7 +214,7 @@ describe("shu-unification", () => {
 		(panel.shadowRoot?.querySelector(`button${targetSelector(SHU_TARGETS["goal-toggle"]("report"))}`) as HTMLButtonElement | null)?.click();
 		await applied(panel);
 		const heading = panel.shadowRoot?.querySelector(".path-heading")?.textContent ?? "";
-		expect(heading).toContain("2 ways to reach this");
+		expect(heading).toContain(waysToReach(2));
 		const stepLabels = Array.from(panel.shadowRoot?.querySelectorAll(".plan-steps li") ?? []).map((li) => li.textContent);
 		expect(stepLabels.some((t) => t.includes("issue report"))).toBe(true);
 		expect(stepLabels.some((t) => t.includes("issue a report"))).toBe(true);
@@ -388,7 +401,7 @@ describe("shu-unification", () => {
 		await applied(panel);
 		// Once open: the inline fact summary keeps the existing fact id, and the heading on the run-again section uses the proved wording.
 		expect(panel.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["goal-facts"]("permit")))?.textContent).toContain("fact-1");
-		expect(panel.shadowRoot?.querySelector(".path-heading")?.textContent).toContain("Run again to produce another");
+		expect(panel.shadowRoot?.querySelector(".path-heading")?.textContent).toContain(RUN_AGAIN_SAID);
 		expect(panel.shadowRoot?.querySelectorAll(".start-path").length).toBe(1);
 	});
 
@@ -509,7 +522,7 @@ describe("shu-unification", () => {
 		expect(cards[0]?.querySelector(targetSelector(SHU_TARGETS["watched-state"]("q1")))?.textContent, "an evaluated statement states its verdict").toContain(VERDICT.refuted);
 		expect(cards[0]?.querySelector(".watched-cause")?.textContent).toBe("door is shut");
 		expect(cards[1]?.querySelector(targetSelector(SHU_TARGETS["watched-state"]("q2"))), "a statement that hasn't been evaluated states no verdict").toBeNull();
-		expect(cards[1]?.textContent).toContain("not evaluated yet");
+		expect(cards[1]?.textContent).toContain(NOT_EVALUATED_YET);
 		const conforming = cards[0]?.querySelector(targetSelector(SHU_TARGETS["conformed-by"](watchedTestCase(query.id).id)));
 		expect([...(conforming?.querySelectorAll("shu-ref") ?? [])].map((ref) => ref.getAttribute("linkTarget"))).toEqual([JSON.stringify({ persistedAs: "Action", id: "hang" })]);
 		expect(cards[1]?.querySelector(".conformed"), "a test no record conforms to lists none").toBeNull();
@@ -533,8 +546,8 @@ describe("shu-unification", () => {
 		expect(entries, "a task that conforms to two tests is listed once").toHaveLength(1);
 		expect(entries[0]?.querySelector("shu-ref")?.getAttribute("linkTarget")).toBe(JSON.stringify(address));
 		expect(entries[0]?.textContent).toContain(TASK_STATE.verified);
-		expect(entries[0]?.querySelector(".task-tests")?.textContent.replace(/\s+/g, " ").trim()).toBe("conforms to the door, /features/hang.feature");
-		expect(panel.shadowRoot?.querySelector(".unification-summary")?.textContent).toContain("Tasks 1: 1 verified");
+		expect(entries[0]?.querySelector(".task-tests")?.textContent.replace(/\s+/g, " ").trim()).toBe(conformsToTests("the door, /features/hang.feature"));
+		expect(panel.shadowRoot?.querySelector(".unification-summary")?.textContent).toContain(tasksSummaryOf(1, 1));
 		const none = await offeredPanel({ watched });
 		expect(none.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["unification-tasks"])), "a unification without tasks lists none").toBeNull();
 	});
@@ -575,7 +588,7 @@ describe("shu-unification", () => {
 		document.body.appendChild(panel);
 		await applied(panel);
 		const list = panel.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["conformed-by"](test)));
-		expect(list?.getAttribute("aria-label")).toBe("the records that conform to the dough is mixed");
+		expect(list?.getAttribute("aria-label")).toBe(conformingRecordsLabel("the dough is mixed"));
 		const items = [...(list?.querySelectorAll("li") ?? [])];
 		expect(items.map((li) => li.querySelector("shu-ref")?.getAttribute("linkTarget"))).toEqual(conformedBy.map(({ persistedAs, id }) => JSON.stringify({ persistedAs, id })));
 		expect(items.map((li) => li.querySelector(".task-states")?.textContent.trim() ?? "")).toEqual([`${TASK_STATE_MARKS.blocked.icon} open, blocked`, ""]);
@@ -624,14 +637,14 @@ describe("shu-unification", () => {
 		document.body.appendChild(panel);
 		await applied(panel);
 		const root = panel.shadowRoot;
-		expect(root?.querySelector(".unification-summary")?.textContent).toContain("Waypoints 2: 1 ensured, 1 need proof.");
+		expect(root?.querySelector(".unification-summary")?.textContent).toContain(waypointsSummaryOf(2, 1));
 		const list = root?.querySelector<HTMLDetailsElement>(`details${targetSelector(SHU_TARGETS["unification-waypoints"])}`);
 		expect(list?.open, "the list is one activation away").toBe(false);
 		expect(list?.querySelector("summary")?.textContent.trim()).toBe("Waypoints (2)");
 		const proof = root?.querySelector<HTMLDetailsElement>(`details${targetSelector(SHU_TARGETS["waypoint-proof"]("deliver"))}`);
 		expect(proof?.querySelector("summary")?.textContent.trim()).toBe("Proof (1)");
 		expect(proof?.textContent).toContain("deliver holds");
-		expect(root?.querySelector(targetSelector(SHU_TARGETS["waypoint-run"]("deliver")))?.getAttribute("aria-label")).toBe("Ensure deliver");
+		expect(root?.querySelector(targetSelector(SHU_TARGETS["waypoint-run"]("deliver")))?.getAttribute("aria-label")).toBe(ensureRunLabel("deliver"));
 	});
 
 	it("links a waypoint's standing query and the derivation of its last evaluation, states why a proof that isn't a read isn't watched, and selects a waypoint through the address", async () => {
@@ -646,7 +659,7 @@ describe("shu-unification", () => {
 			root?.querySelector(`${targetSelector(SHU_TARGETS.waypoint("watched"))} ${targetSelector(SHU_TARGETS.why)}`),
 			"the control that opens the evaluation's derivation",
 		).toBeTruthy();
-		expect(root?.querySelector(`${targetSelector(SHU_TARGETS.waypoint("watched"))} .wp-established`)?.textContent).toBe("established by /features/establishes.feature.ts");
+		expect(root?.querySelector(`${targetSelector(SHU_TARGETS.waypoint("watched"))} .wp-established`)?.textContent).toBe(establishedByLine("/features/establishes.feature.ts"));
 		expect(root?.querySelector(targetSelector(SHU_TARGETS["waypoint-unwatched"]("written")))?.textContent).toBe(`not watched: ${causeSaid(UNREAD)}`);
 		root?.querySelector<HTMLButtonElement>(targetSelector(SHU_TARGETS["waypoint-select"]("watched")))?.click();
 		await applied(panel);
@@ -790,6 +803,6 @@ describe("shu-unification", () => {
 		expect(readingActualityFeature()).toBe(ACTUALITY_FEATURE);
 		expect(() => {
 			panel.products = { satisfiedDomains: [], forward: [], goals: [] };
-		}).toThrow(/refuses the products its host gave[\s\S]*at actuality/);
+		}).toThrow(new RegExp(`${productsMismatchPrefix(SHU_TAG.UNIFICATION)}[\\s\\S]*at actuality`));
 	});
 });

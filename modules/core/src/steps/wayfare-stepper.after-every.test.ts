@@ -3,7 +3,7 @@ import { failWithDefaults, passWithDefaults } from "../lib/test/lib.js";
 import { LogicStepper } from "../lib/test/logic-stepper.js";
 import TestSteps from "../lib/test/TestSteps.js";
 import { itemAt } from "../lib/domains/item-at.js";
-import WayfareStepper from "./wayfare-stepper.js";
+import WayfareStepper, { afterEveryFailedStart } from "./wayfare-stepper.js";
 import VariablesStepper from "./variables-stepper.js";
 import Haibun from "./haibun-stepper.js";
 import { FEATURE_HEADING } from "../lib/domains/feature-headings.js";
@@ -86,7 +86,7 @@ describe("a rule over step records", () => {
 		const results = itemAt(result.featureResults, 0).stepResults;
 		const passes = results.find((r) => r.in === "passes");
 		expect(passes?.ok, "a cycle fails a step that passed").toBe(false);
-		expect(passes?.errorMessage).toMatch(/a step run after every TestSteps step failed: /);
+		expect(passes?.errorMessage).toContain(`${afterEveryFailedStart("TestSteps")}: `);
 		expect(results.map((r) => r.in).slice(-2), "the step is recorded before the step its cycle ran").toEqual(["passes", "fails"]);
 	});
 

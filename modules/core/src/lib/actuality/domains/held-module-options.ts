@@ -13,7 +13,7 @@ export function holdModuleOptions(options: TModuleOptions): void {
 export function heldModuleOption(name: string): string | undefined {
 	if (held === undefined)
 		throw new Error(
-			`${name} is read before this process holds its module options. Read it as a feature loads, which is after the command line processes the environment and the config.`,
+			`${name} was read before this process loaded its module options. Read it when a feature loads or later: by then the command line has processed the environment and the config.`,
 		);
 	return held[name];
 }

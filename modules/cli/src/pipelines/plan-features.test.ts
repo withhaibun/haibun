@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 import { RECORDED_STATUS } from "@haibun/core/lib/domains/protocol.js";
 import { CAUSE, type TEvidence, type TFeatureTrace } from "@haibun/core/lib/actuality/domains/feature-trace.js";
 import { ICON_FEATURE, ICON_STEP_RUNNING } from "@haibun/core/lib/domains/protocol.js";
-import { causesOf, outcomeOf, planOf, plannedLine } from "./plan-features.js";
+import { causesOf, outcomeOf, planEntryMissingRefusal, planOf, plannedLine } from "./plan-features.js";
 
 const AGE = 1000;
 const SOURCE = "source-1";
@@ -102,7 +102,7 @@ describe("the plan of a config against its last actuality", () => {
 			`  ${ICON_FEATURE} search is current: it holds as it was, so it doesn't run`,
 			`  ${ICON_STEP_RUNNING} lone is stale: ${CAUSE.input} clock`,
 		]);
-		expect(() => plannedLine("other", causes)).toThrow(/doesn't state other/);
+		expect(() => plannedLine("other", causes)).toThrow(planEntryMissingRefusal("other"));
 	});
 
 	it("states a feature its last actuality left untested as skipped with the line and why, and a feature that failed as refuted", () => {

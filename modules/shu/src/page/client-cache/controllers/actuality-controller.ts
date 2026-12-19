@@ -116,7 +116,7 @@ export class ActualityController<T> implements ReactiveController {
 
 	/** The reading the view reads. */
 	get source(): ActualitySource {
-		if (this.#source === undefined) throw new Error("a view read its reading of actuality before it read one");
+		if (this.#source === undefined) throw new Error("a view used its actuality source before it had one. Call read() on its ActualityController first.");
 		return this.#source;
 	}
 

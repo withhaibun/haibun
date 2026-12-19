@@ -63,7 +63,8 @@ const LENS_CLEARANCE = 20;
  *  (a NaN node position, a zero-height container) at the write instead of leaving a silently stuck camera. */
 function finite(move: string, values: Record<string, number>): void {
 	for (const [name, value] of Object.entries(values)) {
-		if (!Number.isFinite(value)) throw new Error(`camera ${move}: ${name} is ${value}, refusing a write that would leave the camera unable to move`);
+		if (!Number.isFinite(value))
+			throw new Error(`camera ${move}: ${name} is ${value}, not a finite number. The move was stopped because it would leave the camera unable to zoom or pan.`);
 	}
 }
 

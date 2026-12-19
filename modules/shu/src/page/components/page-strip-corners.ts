@@ -53,7 +53,7 @@ const tapActionTitle = (named: string, action: TTapAction): string => {
 	return `${named} (${TAP_ACTION_EVENT.TOGGLE} → ${event}${step === undefined ? "" : `, ${step}`})`;
 };
 /** What the toolbar's notice states after a copy. */
-const COPY_NOTICE: Readonly<Record<TCopyResult, string>> = { copied: "Copied", empty: "The view didn't hold text to copy", refused: "The clipboard didn't take the text" };
+const COPY_NOTICE: Readonly<Record<TCopyResult, string>> = { copied: "Copied", empty: "There was no text to copy", refused: "The text couldn't be copied to the clipboard" };
 
 export const CORNERS = Object.values(CORNER).filter((corner) => corner !== CORNER.COLUMN_ACTIONS && corner !== CORNER.VIEW_SETTINGS);
 type TCorner = TPageDrawer;
@@ -203,7 +203,7 @@ export class PageStripCorners implements ReactiveController {
 		void this.#authority
 			.read()
 			.then((held) => this.#setSummary(summaryOf(held)))
-			.catch((err: unknown) => reportToRun("error", SHU_TAG.PAGE_STRIP, `what this page holds was not read: ${errorDetail(err)}`));
+			.catch((err: unknown) => reportToRun("error", SHU_TAG.PAGE_STRIP, `this page's key and permissions couldn't be read: ${errorDetail(err)}`));
 	}
 
 	hostDisconnected(): void {
@@ -233,7 +233,7 @@ export class PageStripCorners implements ReactiveController {
 		void pane.updateComplete.then(() => {
 			if (!this.#host.isConnected || this.#open !== CORNER.COLUMN_ACTIONS || this.#deps.activePane() !== pane) return;
 			const control = columnActionsControl(pane);
-			if (control === null) throw new Error("Column actions require the active pane's opening control");
+			if (control === null) throw new Error("the active pane has no control that opens its column actions, so the column actions can't be shown");
 			this.#show(control);
 		});
 	}
@@ -346,7 +346,7 @@ export class PageStripCorners implements ReactiveController {
 	}
 
 	#viewSettingsTemplate(): TemplateResult {
-		if (this.#viewDrawer === null) throw new Error("The view settings drawer requires a connected view's content");
+		if (this.#viewDrawer === null) throw new Error("the view settings drawer was opened while no view is connected to supply its settings");
 		return html`<div class="view-settings">${this.#viewDrawer.content()}</div>`;
 	}
 
@@ -464,7 +464,7 @@ export class PageStripCorners implements ReactiveController {
 
 	#applyColumnAction(action: TTapAction): void {
 		const current = this.#columnTarget(action);
-		if (current === null) throw new Error(`The active column no longer accepts ${action}; select its available action`);
+		if (current === null) throw new Error(`the active column no longer offers the action ${action}. Choose one of the actions it offers now.`);
 		getPageTapAction().dispatch({ type: TAP_ACTION_EVENT.CLEAR });
 		// Closed before applying, so an action that opens its own drawer, as settings does, keeps it open.
 		this.close();
@@ -473,7 +473,7 @@ export class PageStripCorners implements ReactiveController {
 
 	toggleSettings = (): void => {
 		const control = this.#host.renderRoot.querySelector<HTMLElement>(targetSelector(SHU_TARGETS["page-settings"]));
-		if (control === null) throw new Error("Page settings require their opening control; render the page strip's controls first");
+		if (control === null) throw new Error("the page strip hasn't rendered the control that opens the page settings, so the settings can't be opened yet");
 		this.#toggleAt(CORNER.SETTINGS, control);
 	};
 
@@ -500,7 +500,7 @@ export class PageStripCorners implements ReactiveController {
 	/** The access indicator, above which the authority panel opens. Throws before the strip renders it. */
 	#accessIndicator(): HTMLElement {
 		const indicator = this.#host.renderRoot.querySelector<HTMLElement>(targetSelector(SHU_TARGETS["access-indicator"]));
-		if (indicator === null) throw new Error("The authority panel opens above the access indicator, which the page strip doesn't render");
+		if (indicator === null) throw new Error("the page strip hasn't rendered the access indicator, so the authority panel has no place to open");
 		return indicator;
 	}
 
@@ -531,7 +531,7 @@ export class PageStripCorners implements ReactiveController {
 	/** Float a drawer beside its view control, or just above a page-strip control. */
 	#show(control: HTMLElement): void {
 		const popover = this.#popover();
-		if (!popover) throw new Error("page-strip: corner popover missing from the rendered template");
+		if (!popover) throw new Error("the page strip's rendered template has no corner popover to show a drawer in");
 		if (this.#trigger !== control) this.#pressedX = this.#open === CORNER.COLUMN_ACTIONS && this.#lastPress?.path.includes(control) ? this.#lastPress.x : null;
 		this.#trigger = control;
 		const rect = control.getBoundingClientRect();

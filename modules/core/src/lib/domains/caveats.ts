@@ -22,7 +22,7 @@ const PortSchema = z.number().int().min(1).max(MOST_PORT);
 export const HostCaveatSchema = z.object({ type: z.literal(CAVEAT_TYPE.host), host: z.array(z.string().min(1)).min(1) });
 export const PortRangeCaveatSchema = z
 	.object({ type: z.literal(CAVEAT_TYPE.portRange), from: PortSchema, to: PortSchema })
-	.refine(({ from, to }) => from <= to, { message: "a port range's from is at most its to" });
+	.refine(({ from, to }) => from <= to, { message: "a port range's from must not be greater than its to" });
 export const ExecutableCaveatSchema = z.object({ type: z.literal(CAVEAT_TYPE.executable), executable: z.array(z.string().min(1)).min(1) });
 
 /** The kinds of agent a delegation states holds it, as PROV names them: a person, or software. */
@@ -150,6 +150,10 @@ export type TChainDelegation = { id: string; controller: string; caveats: readon
  *  doesn't prove a person now, such as a revoked credential. */
 export type TPresenceRead = { person: string; controller: string } | { unproven: string };
 
+/** The refusal of a capability that states a person as its holder beneath one that states a software agent, naming that agent's capability. */
+export const personBelowAgentRefusal = (id: string, agentAbove: string): string =>
+	`capability ${id} gives a person as its holder, but it is delegated from ${agentAbove}, whose holder is a software agent. A delegation can only narrow its parent`;
+
 /** The kind of agent that holds a verified chain. A person's states the person and the proof's record. A software agent's states why
  *  a person holder its chain states isn't proven now, where it states one. */
 export type TChainHolder = { holder: typeof HOLDER_KIND.agent; unproven?: string } | { holder: typeof HOLDER_KIND.person; person: string; provenBy: string };
@@ -172,10 +176,9 @@ export function chainHolder(delegations: readonly TChainDelegation[], proofs: Re
 	for (const { id, controller, caveats } of delegations) {
 		const stated = caveats.flatMap((caveat) => (caveat.type === CAVEAT_TYPE.holder ? [caveat] : []));
 		if (new Set(stated.map(({ holder }) => holder)).size > 1)
-			return { refused: `capability ${id} states both a person and a software agent as its holder, and a delegation states one` };
+			return { refused: `capability ${id} gives both a person and a software agent as its holder, and a delegation can have only one kind of holder` };
 		const person = stated.find((caveat) => caveat.holder === HOLDER_KIND.person);
-		if (person !== undefined && agentAbove !== undefined)
-			return { refused: `capability ${id} states a person as its holder beneath ${agentAbove}, which states a software agent, and a delegation only narrows` };
+		if (person !== undefined && agentAbove !== undefined) return { refused: personBelowAgentRefusal(id, agentAbove) };
 		if (stated.some(({ holder }) => holder === HOLDER_KIND.agent)) agentAbove = agentAbove ?? id;
 		if (person === undefined) continue;
 		const read = proofs.get(person.provenBy);

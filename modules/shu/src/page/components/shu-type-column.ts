@@ -137,7 +137,7 @@ export class ShuTypeColumn extends ShuElement<typeof TypeColumnSchema> {
 	/** A sort header reads the individuals again from the first row, in the order the header states. */
 	private onSortChange = (e: Event): void => {
 		const { field, order } = (e as CustomEvent<{ field: string; order: TWindowQuery["sortOrder"] }>).detail;
-		if (this.#query === undefined) throw new Error("<shu-type-column> sorts individuals it didn't read");
+		if (this.#query === undefined) throw new Error("<shu-type-column> can't sort its records: it hasn't read them yet");
 		void this.#readQuery({ ...this.#query, sortBy: field, sortOrder: order, offset: 0 });
 	};
 

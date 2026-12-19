@@ -2,14 +2,15 @@ import { describe, expect, it } from "vitest";
 import { VERDICT } from "../../domains/protocol.js";
 import { HAIBUN_RECORD_NAMESPACE } from "../../domains/resources.js";
 import * as z from "zod";
-import { StepRegistry, type StepTool, createStepHandler, createStepTool } from "./step-registry.js";
+import { StepRegistry, type StepTool, createStepHandler, createStepTool, stepThrewSaid } from "./step-registry.js";
 import { buildFeatureStepForTransport } from "./call-step.js";
 import { refusal } from "./gate.js";
 import { stepDefinitions, stepSummaries, steppersOf } from "./discover-steps.js";
 import { hostScopedMethodName } from "../domains/step-method.js";
 import { AStepper, type TFeatureStep } from "../domains/stepper.js";
 import { StatedRefusalError, actionNotOK, actionOK } from "../../domains/util.js";
-import { PROVE_KEY, RefusedCall, refusalSaid, rpcRefusalSaid } from "../../transport/domains/rpc-wire.js";
+import { PROVE_KEY, RefusedCall, refusalSaid, rpcRefusalSaid, type TRpcRefusal } from "../../transport/domains/rpc-wire.js";
+import { unrepresentableFieldRefusal } from "../../domains/json-schema-of.js";
 import { typeCollectionRemedy } from "../../domains/references.js";
 import { getDefaultWorld } from "../../test/lib.js";
 import type { TWorld } from "../../actuality/domains/world.js";
@@ -54,7 +55,7 @@ describe("step tool input schemas", () => {
 	it("registration throws for a domain that declares a type without a JSON Schema form, and the error names the domain and the type", () => {
 		const unrepresentable = z.object({ handle: z.bigint() });
 		expect(() => createStepTool(new RecordSteps(), "createRecord", stepDef, worldWith(unrepresentable))).toThrow(
-			/test-record" declares a "bigint" field\. JSON Schema doesn't represent that type/,
+			unrepresentableFieldRefusal(`step RecordSteps.createRecord: {data}'s domain "test-record"`, "bigint"),
 		);
 	});
 });
@@ -304,15 +305,12 @@ describe("the refusal a caller from outside actuality receives", () => {
 });
 
 describe("a step's refusal", () => {
+	const DRAIN_REFUSAL: TRpcRefusal = { error: "a call refused", remedy: { do: "request", action: "Pool:drain" }, verdict: VERDICT.refuted };
 	class RefusingStepper extends AStepper {
 		description = "Refuses with a remedy, and throws a refused call.";
 		steps = declareSteps({
 			refuses: { description: TEST_STEP, exact: "refuses", action: () => actionNotOK("the record isn't held", { remedy: typeCollectionRemedy("Letter") }) },
-			throwsARefusal: {
-				description: TEST_STEP,
-				exact: "throws a refusal",
-				action: () => Promise.reject(new RefusedCall({ error: "a call refused", remedy: { do: "request", action: "Pool:drain" }, verdict: VERDICT.refuted })),
-			},
+			throwsARefusal: { description: TEST_STEP, exact: "throws a refusal", action: () => Promise.reject(new RefusedCall(DRAIN_REFUSAL)) },
 			throwsAStatedRefusal: { description: TEST_STEP, exact: "throws a stated refusal", action: () => Promise.reject(new StatedRefusalError("the invite ended", 410)) },
 			throwsAnError: { description: TEST_STEP, exact: "throws an error", action: () => Promise.reject(new Error("the parent capability urn:internal isn't recorded")) },
 		});
@@ -330,11 +328,7 @@ describe("a step's refusal", () => {
 		const refused = await createStepHandler("RefusingStepper", "refuses", stepper.steps.refuses)(featureStepOf("refuses"), world);
 		expect(refused).toMatchObject({ ok: false, remedy: { do: "open", ref: { kind: "domain", target: { domain: "Letter" } } } });
 		const thrown = await createStepHandler("RefusingStepper", "throwsARefusal", stepper.steps.throwsARefusal)(featureStepOf("throwsARefusal"), world);
-		expect(thrown).toMatchObject({
-			ok: false,
-			errorMessage: "the step threw: a call refused (request Pool:drain from a key that delegates it)",
-			remedy: { do: "request", action: "Pool:drain" },
-		});
+		expect(thrown).toMatchObject({ ok: false, errorMessage: stepThrewSaid(rpcRefusalSaid(DRAIN_REFUSAL)), remedy: DRAIN_REFUSAL.remedy });
 	});
 
 	it("carries the status and words of a refusal a step states for a party outside the instance, and leaves them out for an error it threw", async () => {

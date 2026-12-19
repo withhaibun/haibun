@@ -178,7 +178,7 @@ export class EnclosureController {
 	private createEnclosure(T: EnclosureThree, key: string, labelText: string): Enclosure {
 		const color = this.deps.strokeOf(colorForType(key));
 		const unit = this.unit?.[this.drawnFlat ? "face" : "box"];
-		if (unit === undefined) throw new Error("enclosure: a group's box is drawn from the shared unit geometry, which ensureUnitBox builds first");
+		if (unit === undefined) throw new Error("enclosure: the shared unit geometry isn't built yet, so a group's box can't be made. Call ensureUnitBox first.");
 		const boxMat = new T.MeshBasicMaterial({ color, transparent: true, opacity: ENCLOSURE_FILL_OPACITY, depthWrite: false, side: T.DoubleSide });
 		const box = new T.Mesh(unit.solid, boxMat);
 		const edgeMat = new T.LineBasicMaterial({ color, transparent: true, opacity: ENCLOSURE_EDGE_OPACITY, depthWrite: false });

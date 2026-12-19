@@ -31,7 +31,10 @@ export default class LspStepper extends AStepper implements IHasCycles {
 		startActuality: () => {
 			const world = this.getWorld();
 			const { backgrounds } = world.runtime;
-			const instance = { base: getStepperOption(this, "INSTANCE", world.moduleOptions), remedy: `set ${getStepperOptionName(this, "INSTANCE")} to its address` };
+			const instance = {
+				base: getStepperOption(this, "INSTANCE", world.moduleOptions),
+				remedy: `Set ${getStepperOptionName(this, "INSTANCE")} to the address of a running instance.`,
+			};
 			const ports = lspPorts(world, instance);
 			new LanguageServer({ ports, world, steppers: this.steppers, backgrounds: backgrounds === undefined ? [] : [...backgrounds], log: world.eventLogger }).listen();
 		},

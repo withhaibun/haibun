@@ -39,6 +39,13 @@ const REL_TERMS: ReadonlyMap<string, string> = new Map(Object.values(LinkRelatio
 
 /** What a row is read with: the value each typed link of a literal-ranged rel in it states, by its rel, the record the enclosing row
  *  declares, the labels its document declares, and the document it was read from, where it was read in place. */
+/** The refusal for a row's value of an address-ranged rel that isn't the address of a record of any persisted type. */
+export const rowValueUnlocatedRefusal = (key: string, value: string, rel: string): string =>
+	`the row that declares ${key} gives "${value}" for ${rel}, and that isn't the address of a record of any persisted type. Write the address of a record`;
+/** The refusal for a row's value of an address-ranged rel whose located type is not the rel's range. */
+export const rowValueTypeRefusal = (key: string, value: string, rel: string, persistedAs: string, range: string | undefined): string =>
+	`the row that declares ${key} gives "${value}" for ${rel}, which is a ${persistedAs}, and ${rel} takes a ${range}`;
+
 export type TRowContext = {
 	readonly values: Readonly<Record<string, string>>;
 	readonly partOf: TIndividualAddress | undefined;
@@ -62,7 +69,7 @@ export function rowLabelOf(link: { text: string; href: string }, vocab: TLinkVoc
 /** Returns the field of `type` that the term `term` maps to. Throws where the type doesn't map the term, since the row states it. */
 function fieldStated(type: TLinkedType, persistedAs: string, term: string, stated: string): string {
 	const field = type.fieldOf(term);
-	if (field === undefined) throw new Error(`the row that declares a ${persistedAs} states its ${stated}, and ${persistedAs} doesn't declare a field for ${term}`);
+	if (field === undefined) throw new Error(`the row that declares a ${persistedAs} gives its ${stated}, but the type ${persistedAs} has no field for ${term}`);
 	return field;
 }
 
@@ -108,7 +115,7 @@ function labelledParts(description: string, labels: readonly TRowLabel[], vocab:
 		if (label.rel === undefined) return;
 		const end = at + 1 < placed.length ? (placed[at + 1] as TPlacedLabel).start : description.length;
 		const value = description.slice(label.from, end).trim().replace(CLOSING_PERIOD, "");
-		if (value === "") throw new Error(`the row's label "${label.label}:" doesn't state a value: write the value after the colon`);
+		if (value === "") throw new Error(`the row's label "${label.label}:" has no value. Write the value after the colon`);
 		values[label.rel] = value;
 		kept += description.slice(from, label.start);
 		from = end;
@@ -143,12 +150,12 @@ export function declaredRow(row: string, context: TRowContext): TDeclaredRecord 
 	const persistedAs = key.slice(0, colon);
 	const id = key.slice(colon + 1);
 	const type = colon < 1 || id === "" ? undefined : vocab.typeOf(persistedAs);
-	if (type === undefined) throw new Error(`"${anchored[0]}" doesn't declare a record: its id is written Type:id, of a persisted type`);
+	if (type === undefined) throw new Error(`"${anchored[0]}" doesn't declare a record. Write its id as Type:id, where Type is a persisted type`);
 	const unanchored = row.replace(anchored[0], "").trim();
 	const box = ROW_CHECKBOX.exec(unanchored)?.groups?.box;
 	const unboxed = unanchored.replace(ROW_CHECKBOX, "");
 	const name = ROW_NAME.exec(unboxed)?.groups?.name?.trim();
-	if (name === undefined || name === "") throw new Error(`the row that declares ${key} doesn't name it: write its name in bold`);
+	if (name === undefined || name === "") throw new Error(`the row that declares ${key} has no name. Write the record's name in bold`);
 	const labelled = labelledParts(unboxed.replace(ROW_NAME, "").replace(LEADING_SEPARATOR, "").trim(), context.labels, vocab);
 	const description = document === undefined ? labelled.description : storedLinks(labelled.description, vocab, document);
 	const field = (term: string, stated: string) => fieldStated(type, persistedAs, term, stated);
@@ -163,10 +170,9 @@ export function declaredRow(row: string, context: TRowContext): TDeclaredRecord 
 		}
 		const located = vocab.locatedAt(value.trim().replace(CODE_SPAN, "").trim());
 		const edge = field(rel, rel);
-		if (located === undefined)
-			throw new Error(`the row that declares ${key} states "${value}" for ${rel}, which no persisted type names by an address. Write the address of a record`);
+		if (located === undefined) throw new Error(rowValueUnlocatedRefusal(key, value, rel));
 		const range = type.rangeOf(edge);
-		if (range !== located.persistedAs) throw new Error(`the row that declares ${key} states "${value}" for ${rel}, which names a ${located.persistedAs}, not a ${range}`);
+		if (range !== located.persistedAs) throw new Error(rowValueTypeRefusal(key, value, rel, located.persistedAs, range));
 		links[rel] = located;
 	}
 	const fields: Record<string, string> = {

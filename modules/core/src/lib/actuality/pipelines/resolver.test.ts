@@ -7,7 +7,7 @@ import { asExpandedFeatures } from "../../test/resolver-features.js";
 import TestSteps from "../../test/TestSteps.js";
 import { createSteppers } from "../../domains/util.js";
 import { itemAt } from "../../domains/item-at.js";
-import { Resolver } from "./resolver.js";
+import { lineMatchesNoStepRefusal, Resolver } from "./resolver.js";
 import Haibun from "../../../steps/haibun-stepper.js";
 import WayfareStepper from "../../../steps/wayfare-stepper.js";
 import { getDefaultWorld } from "../../test/lib.js";
@@ -161,11 +161,11 @@ describe("the steps a resolver offers", () => {
 		const steppers = createSteppers([GrowingStepper as CStepper]);
 		const resolver = new Resolver(steppers, []);
 		expect(resolver.findSingleStepAction("first step").actionName).toBe("first");
-		expect(() => resolver.findSingleStepAction("added step")).toThrow(`"added step" doesn't match a step`);
+		expect(() => resolver.findSingleStepAction("added step")).toThrow(lineMatchesNoStepRefusal("added step"));
 		itemAt(steppers, 0).steps.added = { description: TEST_STEP, exact: "added step", action: async () => Promise.resolve(OK) };
 		expect(resolver.findSingleStepAction("added step").actionName).toBe("added");
 		delete itemAt(steppers, 0).steps.added;
-		expect(() => resolver.findSingleStepAction("added step"), "and a step removed doesn't resolve").toThrow(`"added step" doesn't match a step`);
+		expect(() => resolver.findSingleStepAction("added step"), "and a step removed doesn't resolve").toThrow(lineMatchesNoStepRefusal("added step"));
 	});
 });
 

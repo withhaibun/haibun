@@ -85,7 +85,8 @@ type TActionFactory = (args: Record<string, TNestedArgValue>) => TActionExecutor
 const PATTERNS = new Map<string, string>();
 const patternOf = (functor: string): string => {
 	const pattern = PATTERNS.get(functor);
-	if (pattern === undefined) throw new Error(`${functor} isn't a step whose actions withAction made. Make the step's actions with withAction or stepActions.`);
+	if (pattern === undefined)
+		throw new Error(`no step ${functor} was made with withAction or stepActions, so its line can't be rendered. Make the step's actions with withAction or stepActions.`);
 	return pattern;
 };
 
@@ -116,7 +117,10 @@ const resolveArgValue = (value: TNestedArgValue): string => {
 
 /** Why a step action doesn't convert to text: it is a function, whose text would be its source rather than a step line. */
 export const ACTION_WITHOUT_LINE_FORM =
-	"a step action doesn't have a line form, so a template literal or a string conversion doesn't hold its line. Compose it with limitedTo({ count, statement }), or state its line directly";
+	"a step action can't be converted to text, so it can't be interpolated into a template literal or a string. Compose it with limitedTo({ count, statement }), or write its line directly";
+
+/** The message for an action called without a required argument, which names the argument and the action. */
+export const missingArgumentRefusal = (name: string, actionName: string): string => `Missing argument "${name}" for action "${actionName}"`;
 
 /** Returns an action whose conversion to text throws, so an action interpolated into a feature's line fails as the feature is built. */
 function withoutLineForm<S extends string>(action: TActionExecutor<S>): TActionExecutor<S> {
@@ -148,7 +152,7 @@ export const stepActions = (stepper: AStepper): Record<string, TActionFactory> =
 				const stated: TStatementAst["args"] = [];
 				for (const { name, optional } of parts) {
 					const value = args[name];
-					if (value === undefined && !optional) throw new Error(`Missing argument "${name}" for action "${actionName}"`);
+					if (value === undefined && !optional) throw new Error(missingArgumentRefusal(name, actionName));
 					if (value === undefined) continue;
 					normalizedArgs[name] = resolveArgValue(value);
 					stated.push({ name, expr: exprOfArg(value) });

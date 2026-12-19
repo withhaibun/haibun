@@ -10,6 +10,7 @@ import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
 import { SEQ_PATH_LABEL, Access } from "@haibun/core/lib/domains/resources.js";
 import { CACHE_SHAPE } from "../ports.js";
+import { unreadShapeRefusal } from "../pipelines/carried-actuality.js";
 import type { TCachePayload } from "../../../domains/hydration.js";
 import { cachedGraph, currentActualityFeature, hydrateClientCache, pageDeviceStore } from "./device-controller.js";
 import { actualityWindow } from "../pipelines/actuality-window.js";
@@ -74,7 +75,7 @@ describe("an actuality carried in a page", () => {
 	});
 
 	it("refuses a payload written to another rule rather than reading it wrongly", async () => {
-		await expect(hydrateClientCache(payload({ shape: "some-earlier-rule/0" }))).rejects.toThrow(/doesn't read/);
+		await expect(hydrateClientCache(payload({ shape: "some-earlier-rule/0" }))).rejects.toThrow(unreadShapeRefusal("some-earlier-rule/0", CACHE_SHAPE));
 	});
 
 	it("carries the graph, in a store of the page's own rather than the origin's", async () => {

@@ -30,6 +30,7 @@ import { carriedRefusal, REMEDY } from "../transport/domains/rpc-wire.js";
 import { REFUSAL_CAUSE } from "../domains/refusal.js";
 import { type IQuadStore } from "../steps/ports.js";
 import { COUNT_CEILING, MAX_PAGE_ROWS, readInPages } from "../domains/hypermedia.js";
+import { readInPagesCountRefusal } from "../domains/counted-pages.js";
 import {
 	Access,
 	ACCESS_BROADEST_FIRST,
@@ -41,12 +42,33 @@ import {
 	type AccessLevel,
 	AccessQuery,
 } from "../domains/resources.js";
-import { ChangedSinceRead, NotUnique, referenceTo, WRITE_VERB } from "../records/domains/unit.js";
+import { ChangedSinceRead, NotUnique, notUniqueRefusal, referenceTo, WRITE_VERB } from "../records/domains/unit.js";
 import { rereadAndRetry } from "../records/pipelines/record-versions.js";
 import { readIdOf } from "../records/derivations/record-iri.js";
 import { declareDomain, withResolvedOrigin } from "../domains/declared-at.js";
 import { resolveOrigin } from "../adapters/source-files.js";
-import { unsortedRefusal } from "../records/derivations/read-records.js";
+import {
+	BOUND_PER_FIELD,
+	countToRefusal,
+	ID_PREFIX_TYPES_REFUSAL,
+	idPrefixLimitRefusal,
+	idPrefixStatedRefusal,
+	notHeldTypeRefusal,
+	NOTHING_NAMED,
+	reachingOverLimitRefusal,
+	reachingStatedRefusal,
+	relationOperatorRefusal,
+	READ_RECORDS,
+	undeclaredRefusal,
+	UNLABELLED_COMPARE_REFUSAL,
+	unheldRelationStart,
+	unheldTypesRefusal,
+	unsortedRefusal,
+	unsearchingRefusal,
+	readDeclarationsOf,
+} from "../records/derivations/read-records.js";
+import { HAIBUN_RECORD_NAMESPACE } from "../domains/resource-identity.js";
+import type { TQuadPattern } from "../steps/domains/quad-types.js";
 
 /** The types the suite declares. */
 export const CONFORMANCE_TYPES = { memo: "Memo", issue: "Issue" } as const;
@@ -107,9 +129,9 @@ type TStoreNature = {
 	discards?: boolean;
 	/** True for a store that searches text. A store that doesn't search refuses a term. */
 	searches?: boolean;
-	/** True for a store that reads quads only by a key: a subject, or a relation and the record it reaches. It refuses a
-	 *  pattern without one and a read of every quad, since it holds every record of every type. */
-	keyed?: boolean;
+	/** The refusals of a store that reads quads only by a key, a subject or a relation and the record it reaches: of a pattern
+	 *  without one, and of a read of every quad, since it holds every record of every type. */
+	keyed?: { unkeyedRefusal: (pattern: TQuadPattern) => string; wholeReadRefusal: string };
 	/** True for a store that holds a copy of what a site served, such as a page's. It holds each edge as it is stated, and doesn't
 	 *  refuse an edge whose target it doesn't hold, since the site refused such an edge where it was written. */
 	copies?: boolean;
@@ -139,7 +161,7 @@ export function describeQuadStore(
 	const GRAPH = MEMO;
 	const OTHER = ISSUE;
 	const discards = hooks.nature?.discards !== false;
-	const keyed = hooks.nature?.keyed === true;
+	const keyed = hooks.nature?.keyed;
 	const copies = hooks.nature?.copies === true;
 	describe(`the quad store (${name})`, () => {
 		let store: IQuadStore;
@@ -178,7 +200,7 @@ export function describeQuadStore(
 			const held = await store.versionOf(name);
 			expect(held).not.toBe(read);
 			const refused = store.update({ "@type": GRAPH, accessLevel: Access.public, "@id": "versioned", content: "stale" }, read);
-			await expect(refused).rejects.toThrow(`${GRAPH} "versioned" changed since it was read: the write states version ${read}, and the store holds version ${held}`);
+			await expect(refused).rejects.toThrow(new ChangedSinceRead({ label: GRAPH, id: "versioned" }, read, held).message);
 			expect(await store.get("versioned", "content", GRAPH), "the refused unit isn't written").toBe("second");
 		});
 
@@ -237,7 +259,7 @@ export function describeQuadStore(
 				await store.merge({ "@type": OTHER, id: "u2", generatedAtTime: CREATED_AT, author: "did:example:a", accessLevel: Access.public });
 				await store.merge({ "@type": OTHER, id: "u3", generatedAtTime: CREATED_AT, author: "did:example:b", status: "open", accessLevel: Access.public });
 				await expect(store.merge({ "@type": OTHER, accessLevel: Access.public, "@id": "u2", status: "open" })).rejects.toThrow(
-					`${OTHER} "u2" isn't written: another ${OTHER} holds author "did:example:a" and status "open", which its type declares unique`,
+					notUniqueRefusal({ label: OTHER, id: "u2" }, { author: "did:example:a", status: "open" }),
 				);
 				expect(await store.get("u2", "status", OTHER), "the refused unit isn't written").toBeUndefined();
 				const atOnce = await Promise.allSettled(
@@ -284,9 +306,9 @@ export function describeQuadStore(
 				expect((await store.query({ subject: "a", predicate: "author" })).length).toBe(1);
 				expect((await store.query({ subject: "b", namedGraph: OTHER, predicate: "content" })).length).toBe(1);
 				if (keyed) {
-					await expect(store.query({ predicate: "content" })).rejects.toThrow("reads quads by a key");
-					await expect(store.query({ object: "one" })).rejects.toThrow("reads quads by a key");
-					await expect(store.all()).rejects.toThrow("in pages through readRecords");
+					await expect(store.query({ predicate: "content" })).rejects.toThrow(keyed.unkeyedRefusal({ predicate: "content" }));
+					await expect(store.query({ object: "one" })).rejects.toThrow(keyed.unkeyedRefusal({ object: "one" }));
+					await expect(store.all()).rejects.toThrow(keyed.wholeReadRefusal);
 					return;
 				}
 				expect((await store.query({ predicate: "content" })).length).toBe(2);
@@ -511,9 +533,7 @@ export function describeQuadStore(
 						);
 						expect(refused, `the store refuses a bound of ${size} per ${bound.per}`).toMatchObject({ refused: { cause: REFUSAL_CAUSE.invalid }, remedy: { do: REMEDY.edit } });
 					}
-				await expect(store.readRecords(query({ accessLevel: AccessQuery.all, label: MEMO, countTo: COUNT_CEILING + 1 }))).rejects.toThrow(
-					`readRecords rejects a count ceiling of ${COUNT_CEILING + 1}`,
-				);
+				await expect(store.readRecords(query({ accessLevel: AccessQuery.all, label: MEMO, countTo: COUNT_CEILING + 1 }))).rejects.toThrow(countToRefusal(COUNT_CEILING + 1));
 			});
 
 			it("states saturated where the count stops at countTo, and the page's count with skipCount", async () => {
@@ -526,18 +546,16 @@ export function describeQuadStore(
 			});
 
 			it("refuses a read without a label, term, reference or named records, a filter without a label, and a type it doesn't hold", async () => {
-				await expect(store.readRecords(query({ accessLevel: AccessQuery.all }))).rejects.toThrow("readRecords reads one type, a term across the types a search reads");
+				await expect(store.readRecords(query({ accessLevel: AccessQuery.all }))).rejects.toThrow(NOTHING_NAMED);
 				const unlabelled = query({ accessLevel: AccessQuery.all, references: { label: ISSUE, id: "i1" }, filters: [{ predicate: "status", operator: "eq", value: "open" }] });
-				await expect(store.readRecords(unlabelled)).rejects.toThrow("readRecords compares a filter and a sort against one type's properties");
-				await expect(store.readRecords(query({ accessLevel: AccessQuery.all, label: "Unheld" }))).rejects.toThrow(
-					"readRecords reads a type this store holds, and Unheld isn't one of them",
-				);
+				await expect(store.readRecords(unlabelled)).rejects.toThrow(UNLABELLED_COMPARE_REFUSAL);
+				await expect(store.readRecords(query({ accessLevel: AccessQuery.all, label: "Unheld" }))).rejects.toThrow(notHeldTypeRefusal("Unheld", [ISSUE, MEMO]));
 			});
 
 			it("refuses a filter on a field the type doesn't compare, and a sort on a field it doesn't declare a sort for, naming what it reads by", async () => {
-				const compared = `It compares accessLevel, generatedAtTime, id, status, ${ABOUT}, ${MENTIONS}.`;
+				const compared = ["accessLevel", "generatedAtTime", "id", "status", ABOUT, MENTIONS];
 				await expect(store.readRecords(query({ accessLevel: AccessQuery.all, label: MEMO, filters: [{ predicate: "author", operator: "eq", value: "a" }] }))).rejects.toThrow(
-					`readRecords(${MEMO}) doesn't compare author. ${compared}`,
+					undeclaredRefusal(READ_RECORDS, MEMO, ["author"], compared, []),
 				);
 				// A filter compares status, and the type doesn't declare a sort for it, so a read doesn't order by it.
 				for (const field of ["author", "status"])
@@ -548,16 +566,16 @@ export function describeQuadStore(
 
 			it("refuses a relation compared by an operator other than eq or in, and a relation the store doesn't hold", async () => {
 				const compared = query({ accessLevel: AccessQuery.all, label: MEMO, filters: [{ predicate: ABOUT, operator: "gt", value: "i1" }] });
-				await expect(store.readRecords(compared)).rejects.toThrow(`${MEMO}.${ABOUT} is a relation: a filter names the record at its other end with eq or in, not gt`);
+				await expect(store.readRecords(compared)).rejects.toThrow(relationOperatorRefusal(MEMO, ABOUT, "gt"));
 				await expect(store.readRecords(query({ accessLevel: AccessQuery.all, references: { label: ISSUE, id: "i1", via: ["unheld"] } }))).rejects.toThrow(
-					`a relation named "unheld" doesn't reach a record in this graph`,
+					unheldRelationStart(["unheld"]),
 				);
 			});
 
 			if (hooks.nature?.searches !== true)
 				it("refuses a term, and names the filter, relation and id routes that reach the type", async () => {
 					await expect(store.readRecords(query({ accessLevel: AccessQuery.all, label: MEMO, textQuery: "open" }))).rejects.toThrow(
-						`readRecords(${MEMO}): this store doesn't search text. Compared by a filter: accessLevel, generatedAtTime, id, status. A filter names by its id the record at the other end of: ${ABOUT} (Issue), ${MENTIONS} (Issue). Addressed by: id.`,
+						unsearchingRefusal(MEMO, readDeclarationsOf(CONFORMANCE_DOMAINS, HAIBUN_RECORD_NAMESPACE).of(MEMO)),
 					);
 				});
 
@@ -583,7 +601,7 @@ export function describeQuadStore(
 				const walked = await readInPages(read, { offset: 0 }, MAX_PAGE_ROWS, 2);
 				expect(idsOf(walked.vertices)).toEqual(["c1", "c2", "c3"]);
 				expect({ total: walked.total, saturated: walked.saturated }).toEqual({ total: 3, saturated: false });
-				await expect(readInPages(read, { offset: 0 }, Number.POSITIVE_INFINITY, 2), "a read without a bound").rejects.toThrow("readInPages reads a bound of whole records");
+				await expect(readInPages(read, { offset: 0 }, Number.POSITIVE_INFINITY, 2), "a read without a bound").rejects.toThrow(readInPagesCountRefusal(Number.POSITIVE_INFINITY));
 			});
 
 			it("walks pages after ids from the empty id with readInPages, in the order of the ids on every page, whatever the records' times", async () => {
@@ -654,10 +672,10 @@ export function describeQuadStore(
 			it(`refuses a read of the records more than ${MAX_REACHING_RECORDS} records reach, and a read that narrows or orders them`, async () => {
 				const many = Array.from({ length: MAX_REACHING_RECORDS + 1 }, (_, n) => ({ label: MEMO, id: `c${n}` }));
 				await expect(store.readRecords(query({ accessLevel: AccessQuery.all, reachedFrom: { records: many } }))).rejects.toThrow(
-					`readRecords follows the edges of 1 to ${MAX_REACHING_RECORDS} records in one reachedFrom read, and this read names ${MAX_REACHING_RECORDS + 1}`,
+					reachingOverLimitRefusal(MAX_REACHING_RECORDS + 1),
 				);
 				await expect(store.readRecords(query({ accessLevel: AccessQuery.all, reachedFrom: { records: many.slice(0, 1) }, label: ISSUE, sortBy: "status" }))).rejects.toThrow(
-					"readRecords reads every record that the records of reachedFrom reach, in the order of their types and ids, and this read states label, sortBy",
+					reachingStatedRefusal(["label", "sortBy"]),
 				);
 			});
 
@@ -739,15 +757,13 @@ export function describeQuadStore(
 				it(`refuses a read without types, of a type the store doesn't hold, of more than ${MAX_ID_PREFIX_ROWS} records, or that narrows, orders or pages them`, async () => {
 					const refused = (fields: Omit<TGraphQueryFieldsInput, "accessLevel">, bound = pageBound(PAGE_ROWS)) =>
 						store.readRecords(bounded({ idPrefix: "c", accessLevel: AccessQuery.all, ...fields }, bound));
-					await expect(refused({})).rejects.toThrow("readRecords reads the records whose id starts with idPrefix across the types it names: name them in types");
-					await expect(refused({ types: [MEMO, "Unheld"] })).rejects.toThrow("readRecords reads types this store holds, and it doesn't hold Unheld");
-					await expect(refused({ types: [MEMO] }, pageBound(MAX_ID_PREFIX_ROWS + 1))).rejects.toThrow(
-						`readRecords reads 1 to ${MAX_ID_PREFIX_ROWS} records whose id starts with idPrefix, and this read states a limit of ${MAX_ID_PREFIX_ROWS + 1}`,
-					);
+					await expect(refused({})).rejects.toThrow(ID_PREFIX_TYPES_REFUSAL);
+					await expect(refused({ types: [MEMO, "Unheld"] })).rejects.toThrow(unheldTypesRefusal(["Unheld"], [ISSUE, MEMO]));
+					await expect(refused({ types: [MEMO] }, pageBound(MAX_ID_PREFIX_ROWS + 1))).rejects.toThrow(idPrefixLimitRefusal(MAX_ID_PREFIX_ROWS + 1));
 					await expect(refused({ types: [MEMO], label: MEMO, filters: [{ predicate: "status", operator: "eq", value: "open" }], offset: 1 })).rejects.toThrow(
-						"readRecords reads one page of the records whose id starts with idPrefix, shortest id first, and this read states label, offset, filters",
+						idPrefixStatedRefusal(["label", "offset", "filters"]),
 					);
-					await expect(refused({ types: [MEMO] }, typeBound(1))).rejects.toThrow("and this read states bound.per");
+					await expect(refused({ types: [MEMO] }, typeBound(1))).rejects.toThrow(idPrefixStatedRefusal([BOUND_PER_FIELD]));
 				});
 			});
 		});

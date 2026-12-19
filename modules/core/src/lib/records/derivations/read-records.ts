@@ -83,6 +83,10 @@ import type { TFilterable } from "./compiled-expression.js";
 
 /** The name a refusal and a rejected bound state for the read function. */
 export const READ_RECORDS = "readRecords";
+/** The refusal of a card page that projects fields, since a card reads each record whole. */
+export const CARD_FIELDS_REFUSAL = `${READ_RECORDS} presents cards of whole records, and fields projects some of their fields: leave fields out of a card page`;
+/** The refusal of a read that embeds the records named records own without naming the records. */
+export const OWNED_WITHOUT_NAMED_REFUSAL = `${READ_RECORDS} embeds the records that named records own: name the records in named`;
 
 /** What a read of one type reads from its declaration: the field that holds a record's id, the fields and relations a read
  *  reaches, the field a page orders by where the read doesn't name a sort, where core holds the type's records, and the
@@ -292,7 +296,7 @@ export function readDeclarationsOfCatalog(catalog: TConcernCatalog): TReadDeclar
 
 /** The fields of a read's bound: the most records it reads, and whether it reads them of a page or of each type. */
 export const BOUND_LIMIT_FIELD = "bound.limit";
-const BOUND_PER_FIELD = "bound.per";
+export const BOUND_PER_FIELD = "bound.per";
 
 /** Returns the page a read states. Throws the refusal of a bound outside 1 to `MAX_PAGE_ROWS`. */
 export function readPage({ bound, offset }: Pick<TStatedQuery, "bound" | "offset">): TReadPage {
@@ -300,11 +304,13 @@ export function readPage({ bound, offset }: Pick<TStatedQuery, "bound" | "offset
 	return bound.per === BOUND_PER.type ? { per: BOUND_PER.type, limit } : { per: BOUND_PER.page, limit, offset };
 }
 
+/** The refusal of a read whose `countTo` is outside 1 to `COUNT_CEILING`. */
+export const countToRefusal = (countTo: number): string => `${READ_RECORDS} can't count up to ${countTo}: countTo must be a whole number from 1 to ${COUNT_CEILING}`;
+
 /** Returns the ceiling of a read's count. Throws where `countTo` is outside 1 to `COUNT_CEILING`. */
 export function countCeiling({ countTo }: Pick<TGraphQuery, "countTo">): number {
 	if (countTo === undefined) return COUNT_CEILING;
-	if (!Number.isInteger(countTo) || countTo < 1 || countTo > COUNT_CEILING)
-		throw new Error(`${READ_RECORDS} rejects a count ceiling of ${countTo}: a count stops at 1 to ${COUNT_CEILING} records`);
+	if (!Number.isInteger(countTo) || countTo < 1 || countTo > COUNT_CEILING) throw new Error(countToRefusal(countTo));
 	return countTo;
 }
 
@@ -320,10 +326,13 @@ export function distinctOf(values: Iterable<string>): TDistinctValues {
 /** Returns the count of a read with `skipCount`: the records a page returned, against the page's size. */
 export const skippedCount = (returned: number, page: Pick<TReadPage, "limit">): TCounted => countedTo(returned, page.limit);
 
+/** The start of the refusal of a read `read` of the type `label` that compares a field the type doesn't declare. */
+export const undeclaredComparePrefix = (read: string, label: string): string => `${read}(${label}) doesn't compare`;
+
 /** Returns the text that refuses a filter or a sort on fields a type doesn't compare. It names the compared fields, and the
  *  named fields a search reads. */
 export function undeclaredRefusal(read: string, label: string, undeclared: readonly string[], compared: readonly string[], searched: readonly string[]): string {
-	return `${read}(${label}) doesn't compare ${undeclared.join(", ")}. It compares ${compared.join(", ")}.${searchNoteOf(undeclared, searched)}`;
+	return `${undeclaredComparePrefix(read, label)} ${undeclared.join(", ")}. It compares ${compared.join(", ")}.${searchNoteOf(undeclared, searched)}`;
 }
 
 /** The note of a refusal whose fields a text search reads, which names the search as the route that reaches them. */
@@ -340,8 +349,11 @@ export const unsortedRefusal = (label: string, sortBy: string, sortable: readonl
 function routesOf(surface: TQuerySurface, id: string): string {
 	const compared = reachedBy(surface, REACHED_BY.filter);
 	const pointing = pointsThrough(surface);
-	return `${compared.length > 0 ? `Compared by a filter: ${compared.join(", ")}.` : "A filter doesn't compare a field of it."} ${pointing.length > 0 ? `A filter names by its id the record at the other end of: ${pointing.join(", ")}.` : "A filter doesn't name a record at the other end of it by id."} Addressed by: ${id}.`;
+	return `${compared.length > 0 ? `Compared by a filter: ${compared.join(", ")}.` : "A filter doesn't compare a field of it."} ${pointing.length > 0 ? `A filter names by its id the record at the other end of: ${pointing.join(", ")}.` : "A filter doesn't name a record at the other end of it by id."} ${addressedBySaid(id)}`;
 }
+
+/** The statement of the id field that addresses a record of a type, which the routes of a refused search name. */
+export const addressedBySaid = (id: string): string => `Addressed by: ${id}.`;
 
 /** Returns the text that refuses a term on a type whose fields a search doesn't read, with the routes that reach the type. */
 export function unsearchedRefusal(read: string, label: string, surface: TQuerySurface, id: string): string {
@@ -349,17 +361,25 @@ export function unsearchedRefusal(read: string, label: string, surface: TQuerySu
 }
 
 /** Returns the text that refuses a term in a store that doesn't search text, with the routes that reach the type. */
-function unsearchingRefusal(label: string | undefined, declared: TReadDeclaration | undefined): string {
+export function unsearchingRefusal(label: string | undefined, declared: TReadDeclaration | undefined): string {
 	const routes =
 		label !== undefined && declared ? routesOf(declared.surface, declared.id) : "It reads a type by its filters, named records, and the records that reference a record.";
 	return `${READ_RECORDS}(${label ?? "every type"}): this store doesn't search text. ${routes}`;
 }
 
+/** The start of the refusal of relations the store doesn't hold, which names each of them. */
+export const unheldRelationStart = (unheld: readonly string[]): string =>
+	`a relation named ${unheld.map((relation) => `"${relation}"`).join(", ")} doesn't reach a record in this graph.`;
+
 /** Returns the text that refuses relations the store doesn't hold, with the relations it holds. */
-function unheldRelationRefusal(unheld: readonly string[], held: readonly string[]): string {
+export function unheldRelationRefusal(unheld: readonly string[], held: readonly string[]): string {
 	const holds = held.length > 0 ? `The relations it holds: ${[...held].sort().join(", ")}` : "It doesn't hold a relation.";
-	return `a relation named ${unheld.map((relation) => `"${relation}"`).join(", ")} doesn't reach a record in this graph. ${holds}`;
+	return `${unheldRelationStart(unheld)} ${holds}`;
 }
+
+/** The refusal of a read of a type the store doesn't hold, with the types it holds, in the order they are given. */
+export const notHeldTypeRefusal = (label: string, held: readonly string[]): string =>
+	`${READ_RECORDS} reads a type this store holds, and ${label} isn't one of them. It holds ${held.join(", ")}`;
 
 /** Returns the types a store holds and, for each, the fields a filter compares and the relations it names, from each type's
  *  query surface. */
@@ -379,10 +399,22 @@ export const filterableOf = (declarations: Pick<TReadDeclarations, "types" | "of
 export const relationOperatorRefusal = (label: string, relation: string, operator: string): string =>
 	`${label}.${relation} is a relation: a filter names the record at its other end with eq or in, not ${operator}`;
 
-const NOTHING_NAMED = `${READ_RECORDS} reads one type, a term across the types a search reads, the records whose id starts with a prefix, the records that reference a record or that records reference, or named records: name a label, a textQuery, an idPrefix, references, referencedBy, reachedFrom or named`;
+/** The refusal of a filter or a sort in a read that names no type. */
+export const UNLABELLED_COMPARE_REFUSAL = `${READ_RECORDS} compares a filter and a sort against one type's properties: name the type of the records in label`;
+
+/** The refusal of a read that names no type, term, reference, id prefix or named records. */
+export const NOTHING_NAMED = `${READ_RECORDS} reads one type, a term across the types a search reads, the records whose id starts with a prefix, the records that reference a record or that records reference, or named records: name a label, a textQuery, an idPrefix, references, referencedBy, reachedFrom or named`;
 
 /** The text that refuses a `reachedFrom` read whose records hold more than `MAX_REACHED_EDGES` edges through its relations. */
-export const REACHED_EDGES_REFUSAL = `${READ_RECORDS} follows at most ${MAX_REACHED_EDGES} edges in one reachedFrom read, and its records hold more through the relations it follows. Name fewer records in each read, or name the relations to follow in via`;
+export const REACHED_EDGES_REFUSAL = `${READ_RECORDS} follows at most ${MAX_REACHED_EDGES} edges in one reachedFrom read, and the records named here have more than that through the relations followed. Name fewer records in each read, or list the relations to follow in via.`;
+
+/** The refusal of a `reachedFrom` read that names more than `MAX_REACHING_RECORDS` records. */
+export const reachingOverLimitRefusal = (named: number): string =>
+	`${READ_RECORDS} follows the edges of 1 to ${MAX_REACHING_RECORDS} records in one reachedFrom read, and this read names ${named}. Read the records in several reads of ${MAX_REACHING_RECORDS} records`;
+
+/** The refusal of a `reachedFrom` read that states a selection, a narrowing or an order. */
+export const reachingStatedRefusal = (stated: readonly string[]): string =>
+	`${READ_RECORDS} reads every record that the records of reachedFrom reach, in the order of their types and ids, and this read states ${stated.join(", ")}. Leave them out of a reachedFrom read`;
 
 /** Returns the text that refuses a `reachedFrom` read, or undefined where the read is read. The read names at most
  *  `MAX_REACHING_RECORDS` records, reads every record they reach in the order of their types and ids, and doesn't state another
@@ -390,17 +422,29 @@ export const REACHED_EDGES_REFUSAL = `${READ_RECORDS} follows at most ${MAX_REAC
 function reachingRefusal(query: TStatedQuery): string | undefined {
 	const { reachedFrom } = query;
 	if (!reachedFrom) return undefined;
-	if (reachedFrom.records.length > MAX_REACHING_RECORDS)
-		return `${READ_RECORDS} follows the edges of 1 to ${MAX_REACHING_RECORDS} records in one reachedFrom read, and this read names ${reachedFrom.records.length}. Read the records in several reads of ${MAX_REACHING_RECORDS} records`;
+	if (reachedFrom.records.length > MAX_REACHING_RECORDS) return reachingOverLimitRefusal(reachedFrom.records.length);
 	const { label, filters, textQuery, sortBy, named, references, referencedBy } = query;
 	const perType = query.bound.per === BOUND_PER.type ? query.bound : undefined;
 	const stated = Object.entries({ label, textQuery, sortBy, [BOUND_PER_FIELD]: perType, named, references, referencedBy, ...(filters.length > 0 ? { filters } : {}) }).flatMap(
 		([field, value]) => (value === undefined ? [] : [field]),
 	);
-	return stated.length === 0
-		? undefined
-		: `${READ_RECORDS} reads every record that the records of reachedFrom reach, in the order of their types and ids, and this read states ${stated.join(", ")}. Leave them out of a reachedFrom read`;
+	return stated.length === 0 ? undefined : reachingStatedRefusal(stated);
 }
+
+/** The refusal of an `idPrefix` read that names no type in `types`. */
+export const ID_PREFIX_TYPES_REFUSAL = `${READ_RECORDS} reads the records whose id starts with idPrefix across the types it names: name them in types`;
+
+/** The refusal of an `idPrefix` read that states a selection, a narrowing, an order or a paging field that the read leaves out. */
+export const idPrefixStatedRefusal = (stated: readonly string[]): string =>
+	`${READ_RECORDS} reads one page of the records whose id starts with idPrefix, shortest id first, and this read states ${stated.join(", ")}. Leave them out of an idPrefix read`;
+
+/** The refusal of an `idPrefix` read whose limit is outside 1 to `MAX_ID_PREFIX_ROWS`. */
+export const idPrefixLimitRefusal = (limit: number): string =>
+	`${READ_RECORDS} reads 1 to ${MAX_ID_PREFIX_ROWS} records whose id starts with idPrefix, and this read states a limit of ${limit}. State a smaller limit, or a longer idPrefix`;
+
+/** The refusal of an `idPrefix` read of types the store doesn't hold, with the types it holds, in the order they are given. */
+export const unheldTypesRefusal = (unheld: readonly string[], held: readonly string[]): string =>
+	`${READ_RECORDS} reads types this store holds, and it doesn't hold ${unheld.join(", ")}. It holds ${held.join(", ")}`;
 
 /** Returns the text that refuses an `idPrefix` read, or undefined where the store reads it. The read names its types in `types`, each a
  *  type the store holds, reads one page of 1 to `MAX_ID_PREFIX_ROWS` records from its first, ordered by the length of the id, and doesn't
@@ -408,16 +452,14 @@ function reachingRefusal(query: TStatedQuery): string | undefined {
 function idPrefixRefusal(query: TStatedQuery, reach: TReadReach): string | undefined {
 	const { idPrefix, types, label, filters, textQuery, sortBy, named, references, referencedBy, reachedFrom, after, offset, bound } = query;
 	if (idPrefix === undefined) return undefined;
-	if (types === undefined || types.length === 0) return `${READ_RECORDS} reads the records whose id starts with idPrefix across the types it names: name them in types`;
+	if (types === undefined || types.length === 0) return ID_PREFIX_TYPES_REFUSAL;
 	const perType = bound.per === BOUND_PER.type ? bound : undefined;
 	const others = { label, textQuery, sortBy, named, references, referencedBy, reachedFrom, after, [BOUND_PER_FIELD]: perType, ...(offset > 0 ? { offset } : {}) };
 	const stated = Object.entries({ ...others, ...(filters.length > 0 ? { filters } : {}) }).flatMap(([field, value]) => (value === undefined ? [] : [field]));
-	if (stated.length > 0)
-		return `${READ_RECORDS} reads one page of the records whose id starts with idPrefix, shortest id first, and this read states ${stated.join(", ")}. Leave them out of an idPrefix read`;
-	if (bound.limit > MAX_ID_PREFIX_ROWS)
-		return `${READ_RECORDS} reads 1 to ${MAX_ID_PREFIX_ROWS} records whose id starts with idPrefix, and this read states a limit of ${bound.limit}. State a smaller limit, or a longer idPrefix`;
+	if (stated.length > 0) return idPrefixStatedRefusal(stated);
+	if (bound.limit > MAX_ID_PREFIX_ROWS) return idPrefixLimitRefusal(bound.limit);
 	const unheld = types.filter((type) => !reach.types.includes(type));
-	return unheld.length === 0 ? undefined : `${READ_RECORDS} reads types this store holds, and it doesn't hold ${unheld.join(", ")}. It holds ${[...reach.types].sort().join(", ")}`;
+	return unheld.length === 0 ? undefined : unheldTypesRefusal(unheld, [...reach.types].sort());
 }
 
 /** Returns the text that refuses a page of `label` in `THREAD_ORDER`, where the type doesn't thread its records. */
@@ -440,14 +482,14 @@ export function readRefusal(query: TGraphQuery, declarations: Pick<TReadDeclarat
 	if (reaching !== undefined) return reaching;
 	if (label === undefined && textQuery === undefined && stated.idPrefix === undefined && !references && !referencedBy && !reachedFrom && !named) return NOTHING_NAMED;
 	if (named && label === undefined) return `${READ_RECORDS} reads the named records of one type: name their type in label`;
-	if (owned && !named) return `${READ_RECORDS} embeds the records that named records own: name the records in named`;
+	if (owned && !named) return OWNED_WITHOUT_NAMED_REFUSAL;
 	const unheld = [references, referencedBy, reachedFrom].flatMap((read) => (read?.via === undefined ? [] : read.via)).filter((relation) => !reach.relations.includes(relation));
 	if (unheld.length > 0) return unheldRelationRefusal(unheld, reach.relations);
 	if (label === undefined) {
-		if (filters.length > 0 || sortBy !== undefined) return `${READ_RECORDS} compares a filter and a sort against one type's properties: name the type of the records in label`;
+		if (filters.length > 0 || sortBy !== undefined) return UNLABELLED_COMPARE_REFUSAL;
 		return textQuery !== undefined && !reach.search ? unsearchingRefusal(undefined, undefined) : undefined;
 	}
-	const notHeld = `${READ_RECORDS} reads a type this store holds, and ${label} isn't one of them. It holds ${[...reach.types].sort().join(", ")}`;
+	const notHeld = notHeldTypeRefusal(label, [...reach.types].sort());
 	if (!reach.types.includes(label)) return notHeld;
 	const declared = declarations.of(label);
 	if (!declared) return notHeld;
@@ -472,13 +514,23 @@ export function readRefusal(query: TGraphQuery, declarations: Pick<TReadDeclarat
  *  page that projects fields, since a card reads its record's edges and bodies whatever fields a page projects. */
 export function cardPageRefusal({ present, bound, fields }: TGraphQuery): string | undefined {
 	if (present !== READ_PRESENTATION.card) return undefined;
-	if (fields !== undefined) return `${READ_RECORDS} presents cards of whole records, and fields projects some of their fields: leave fields out of a card page`;
+	if (fields !== undefined) return CARD_FIELDS_REFUSAL;
 	if (bound.per === BOUND_PER.type) return `${READ_RECORDS} presents cards for one page, and a bound per type reads a page of each type: state a bound per page`;
 	const { limit } = bound;
 	if (limit > MAX_CARD_PAGE_ROWS)
 		return `${READ_RECORDS} presents a page of 1 to ${MAX_CARD_PAGE_ROWS} records as cards, and this read states a limit of ${limit}. Read the records as several pages.`;
 	return undefined;
 }
+
+/** The part of a keyset refusal that states a read which doesn't sort its page ascending. */
+export const NOT_ASCENDING_STATED = "a sort that isn't ascending";
+
+/** The part of a keyset refusal that states an offset, which a page after an id doesn't take. */
+export const offsetStated = (offset: number): string => `an offset of ${offset}`;
+
+/** The message for a read after an id that states each of `states`, the parts of the read that order or window its page another way. */
+export const keysetStatedRefusal = (states: readonly string[]): string =>
+	`${READ_RECORDS} reads the page after an id of one type, in the order of its ids, ascending, and this read states ${states.join(", ")}. Name the type in label, state sortOrder asc, and leave out the rest`;
 
 /** Returns why a read that states `after` isn't read, or undefined where it is. A page after an id is a page of one type in the order
  *  of its ids, ascending, so a read that orders or windows its page another way doesn't state it. */
@@ -501,13 +553,11 @@ export function keysetRefusal({
 	const ordering = { sortBy, [BOUND_PER_FIELD]: perType, named, textQuery, references, referencedBy, reachedFrom };
 	const other = [
 		...(label === undefined ? ["a read without a label"] : []),
-		...(sortOrder === SortOrderSchema.enum.asc ? [] : ["a sort that isn't ascending"]),
-		...(offset === undefined || offset === 0 ? [] : [`an offset of ${offset}`]),
+		...(sortOrder === SortOrderSchema.enum.asc ? [] : [NOT_ASCENDING_STATED]),
+		...(offset === undefined || offset === 0 ? [] : [offsetStated(offset)]),
 		...Object.entries(ordering).flatMap(([field, stated]) => (stated === undefined ? [] : [field])),
 	];
-	return other.length === 0
-		? undefined
-		: `${READ_RECORDS} reads the page after an id of one type, in the order of its ids, ascending, and this read states ${other.join(", ")}. Name the type in label, state sortOrder asc, and leave out the rest`;
+	return other.length === 0 ? undefined : keysetStatedRefusal(other);
 }
 
 /** Returns true where a record held at `level` is on a page read at `asked`. A read at `all`, or a read that doesn't state
@@ -537,7 +587,8 @@ export function readOrder(
 	if (query.references || query.referencedBy || query.reachedFrom) return [TYPE_ASCENDING, ID_ASCENDING];
 	if (query.sortBy === THREAD_ORDER) return [{ key: THREAD_ORDER, order: "desc" }, ID_ASCENDING];
 	const key = query.sortBy ?? defaultSort;
-	if (key === undefined) throw new Error(`${READ_RECORDS} orders a page of one type by a sort field, and this read doesn't name one or a type's default sort`);
+	if (key === undefined)
+		throw new Error(`${READ_RECORDS} needs a field to sort a page of one type by, and this read sets no sortBy and its type declares no default sort. Set sortBy.`);
 	return [
 		{ key, order: query.sortOrder },
 		{ key: ORDER_KEY.id, order: query.sortOrder },

@@ -84,6 +84,14 @@ function rowToQuad(raw: unknown): TQuad {
  * SQLite-backed implementation of `IQuadLayer` over Node's built-in `node:sqlite`.
  * Supports `:memory:` or file-backed persistence, optional WAL durability, and `readOnly` mode.
  */
+/** The statement that a store holds its bound of quads, which a refused write states with the subject it refused. */
+export const storeFullStatement = (path: string, held: number): string => `the store at ${path} is full: it has ${held} quads, which is its configured limit`;
+/** The refusal of a store whose bound is not a whole number above 0, naming the bound it was configured with. */
+export const storeLimitRefusal = (path: string, bound: number): string =>
+	`the store at ${path} is configured with a limit of ${bound} quads. The limit must be a whole number above 0.`;
+/** The message for a write to a store that was opened read-only. */
+export const storeReadOnlyRefusal = (path: string): string => `the store at ${path} was opened read-only, so it can't be written to`;
+
 export class SqliteQuadLayer implements IQuadLayer {
 	readonly #db: DatabaseSync;
 	readonly #opts: TSqliteQuadLayerOptions;
@@ -103,7 +111,7 @@ export class SqliteQuadLayer implements IQuadLayer {
 	readonly #selectByGraphPredicateStmt: StatementSync;
 
 	constructor(opts: TSqliteQuadLayerOptions) {
-		if (!Number.isInteger(opts.bound) || opts.bound < 1) throw new Error(`the store at ${opts.path} states a bound of ${opts.bound} quads; state a whole number above 0`);
+		if (!Number.isInteger(opts.bound) || opts.bound < 1) throw new Error(storeLimitRefusal(opts.path, opts.bound));
 		this.#opts = opts;
 		this.#db = new DatabaseSync(opts.path, { readOnly: opts.readOnly, timeout: STORE_BUSY_WAIT_MS });
 		if (!opts.readOnly) {
@@ -155,7 +163,7 @@ export class SqliteQuadLayer implements IQuadLayer {
 	}
 
 	private assertWritable(): void {
-		if (this.#opts.readOnly) throw new Error(`store (${this.#opts.path}) is opened read-only and refuses writes`);
+		if (this.#opts.readOnly) throw new Error(storeReadOnlyRefusal(this.#opts.path));
 	}
 
 	*[Symbol.iterator](): IterableIterator<TQuad> {
@@ -172,7 +180,7 @@ export class SqliteQuadLayer implements IQuadLayer {
 			const held = isNew ? this.#count() : 0;
 			if (isNew && held >= this.#opts.bound)
 				throw new Error(
-					`the store at ${this.#opts.path} holds ${held} quads, its stated bound, so it refuses a write of ${quad.subject}. Remove the store's file to start an empty one, or raise its bound where it is stated`,
+					`${storeFullStatement(this.#opts.path, held)}, so ${quad.subject} can't be written. Remove the store's file to start an empty one, or raise the store's configured limit.`,
 				);
 			this.#insertStmt?.run(quad.namedGraph, quad.subject, quad.predicate, object, quad.objectType === undefined ? null : quad.objectType, quad.accessLevel, quad.timestamp);
 		});
@@ -243,7 +251,7 @@ export class SqliteQuadLayer implements IQuadLayer {
 		} catch (err) {
 			if (SqliteErrorSchema.safeParse(err).data?.errcode !== SQLITE_BUSY) throw err;
 			throw new Error(
-				`the store at ${this.#opts.path} was held by another run's write for ${STORE_BUSY_WAIT_MS} ms, so this write didn't start. Let the other run end, or stop it, and run again`,
+				`another process was writing to the store at ${this.#opts.path} for more than ${STORE_BUSY_WAIT_MS} ms, so this write couldn't start. Wait for the other process to finish, or stop it, then try again.`,
 				{ cause: err },
 			);
 		}

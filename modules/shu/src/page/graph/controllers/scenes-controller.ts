@@ -50,10 +50,17 @@ export function applyScene(views: Array<Element & { applySceneState(fields: Reco
 	const byTag = new Map(views.map((view) => [view.tagName.toLowerCase(), view]));
 	for (const [tag, fields] of Object.entries(state)) {
 		const view = byTag.get(tag);
-		if (!view) throw new Error(`scene names the view <${tag}>, which is not on this page`);
+		if (!view) throw new Error(viewNotOnPageRefusal(tag));
 		view.applySceneState(fields);
 	}
 }
+
+/** The refusal for a scene whose settings name a view that isn't on the page. */
+export const viewNotOnPageRefusal = (tag: string): string => `the scene has settings for the view <${tag}>, which isn't on this page`;
+
+/** The refusal for a scene saved at a level its type doesn't declare, such as the all-levels view a record isn't stored at. */
+export const unsavableLevelRefusal = (declared: readonly string[], viewing: string): string =>
+	`a scene can be saved only at an access level its type declares (${declared.join(", ")}), and the page is viewing ${viewing}. Switch to one of those levels to save it.`;
 
 /**
  * Returns the level a saved scene states, one its type declares: the type's one level where it declares one, else the level the
@@ -65,7 +72,7 @@ export function storedAccessLevel(viewing: string, declared: readonly AccessLeve
 	if (only !== undefined && others.length === 0) return only;
 	const level = AccessLevelSchema.safeParse(viewing);
 	if (level.success && declared.includes(level.data)) return level.data;
-	throw new Error(`a scene is saved at a level its type declares (${declared.join(", ")}), and the page views ${viewing}. View one of those levels to save it.`);
+	throw new Error(unsavableLevelRefusal(declared, viewing));
 }
 
 /** The step that creates a record of a type it names, which the store's stepper offers for every declared type. */
@@ -287,11 +294,14 @@ export function sceneTerms(rule: TSceneRule): { states: string; terms: string[] 
 /** The refusal of a scene the page doesn't offer under `name`: a built-in one states what its types state and links each term's definition. */
 export function sceneUnoffered(name: string): TPageRefusal {
 	const rule = Object.entries(BUILT_IN_RULES).find(([id]) => id === name)?.[1];
-	if (rule === undefined) return { error: `a scene isn't saved as "${name}"` };
+	if (rule === undefined) return { error: `no scene is saved under the name "${name}"` };
 	const { states, terms } = sceneTerms(rule);
 	const served = namespacesOfType({});
 	const addresses = terms.map((term) => ({ label: term, href: iriIn(served, term), concern: pageConcern("term-definition", term) }));
-	return { error: `the ${name} scene shows the types that state ${states}, and no type this page reads states them`, remedy: { do: OPEN_ADDRESS, addresses } };
+	return {
+		error: `the ${name} scene shows the types that declare ${states}, and none of the types this page loaded declares any of these`,
+		remedy: { do: OPEN_ADDRESS, addresses },
+	};
 }
 
 /** The scenes saved here, newest first, which a reader picks among. */

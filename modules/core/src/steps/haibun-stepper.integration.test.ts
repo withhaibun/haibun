@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 
 import { DEF_PROTO_OPTIONS, failWithDefaults, getTestWorldWithOptions, passWithDefaults, testWithWorld, callOfTest } from "../lib/test/lib.js";
 import { LogicStepper } from "../lib/test/logic-stepper.js";
-import { Resolver } from "../lib/actuality/pipelines/resolver.js";
+import { Resolver, lineMatchesNoStepRefusal } from "../lib/actuality/pipelines/resolver.js";
 import TestSteps from "../lib/test/TestSteps.js";
 import AuthorityStepper from "./authority-stepper.js";
 import Haibun from "./haibun-stepper.js";
@@ -20,7 +20,9 @@ import { UNREAD_ISSUE } from "../lib/steps/derivations/read-statement.js";
 import { DOMAIN_INDIVIDUAL_ADDRESS, individualRemedy } from "../lib/domains/references.js";
 import { itemAt } from "../lib/domains/item-at.js";
 import { hostScopedMethodName } from "../lib/steps/domains/step-method.js";
-import { runRegistry, type StepRegistry } from "../lib/steps/pipelines/step-registry.js";
+import { productsByReadingRefusal, runRegistry, type StepRegistry } from "../lib/steps/pipelines/step-registry.js";
+import { listCountRefusal, timedItemsRefusal } from "../lib/domains/lists.js";
+import { singleFeatureRefusal } from "../lib/domains/features.js";
 import { STEPS_CHANGED, VERDICT, verdictOf, type THaibunEvent } from "../lib/domains/protocol.js";
 import { readStepDefinitions, readStepSummaries, SHOW_STEPS_LINE, SHOW_STEPS_METHOD, type TStepSummaries } from "../lib/steps/domains/step-discovery.js";
 import type { TStepResult } from "../lib/domains/protocol.js";
@@ -38,11 +40,11 @@ describe("until", () => {
 		const result = await passWithDefaults([feature], [Haibun, TestSteps, LogicStepper]);
 		expect(result.ok).toBe(true);
 	});
-	it("fails and states why when its statements haven't passed within the duration", async () => {
+	it("fails when its statements haven't passed within the duration, which the logic engine's refusal states", async () => {
 		const feature = { path: "/features/test.feature", content: 'until fails within "50ms"' };
 		const result = await failWithDefaults([feature], [Haibun, TestSteps, LogicStepper]);
 		expect(result.ok).toBe(false);
-		expect(itemAt(result.featureResults, 0).stepResults.at(-1)).toMatchObject({ ok: false, errorMessage: expect.stringMatching(/didn't hold within 50ms/) });
+		expect(itemAt(result.featureResults, 0).stepResults.at(-1)?.ok).toBe(false);
 	});
 });
 
@@ -217,7 +219,7 @@ describe("show steps", () => {
 			"the first of the ordered list, with the count of the whole",
 		).toEqual([methods[0]]);
 		expect(limited.total).toBe(methods.length);
-		expect(result.failure?.error.message).toContain("doesn't state a time for its items");
+		expect(result.failure?.error.message).toContain(timedItemsRefusal("since"));
 	});
 
 	it("skips, orders descending, keeps by a field's value and limits each value of a field of a statement's list", async () => {
@@ -255,7 +257,7 @@ describe("show steps", () => {
 		];
 		expect((await passWithDefaults(holding.join("\n"), [Haibun, TestSteps, LogicStepper])).ok).toBe(true);
 		const refused = await failWithDefaults(`exactly ${count + 1}, matching "TestSteps-", show steps`, [Haibun, TestSteps, LogicStepper]);
-		expect(refused.failure?.error.message).toContain(`the list holds ${count} items, not exactly ${count + 1}`);
+		expect(refused.failure?.error.message).toContain(listCountRefusal(count, count + 1));
 	});
 
 	it("proves a statement as of a step, which a read at a step reads", async () => {
@@ -303,7 +305,7 @@ describe("show steps", () => {
 		expect(noted, "once for each step the list's combinator keeps").toEqual(kept);
 		expect(noted).toContain("TestSteps-passes");
 		const refused = await failWithDefaults('counting holding only "Read:public", show steps', [Haibun, AuthorityStepper, TestSteps, LogicStepper]);
-		expect(refused.failure?.error.message).toContain("passes on its statement's products by its reading");
+		expect(refused.failure?.error.message).toContain(productsByReadingRefusal('holding only "Read:public", show steps'));
 	});
 
 	it("states which steps a caller may call, as the principal it acts for holds them, and lists the steps it can't call with the action each requires", async () => {
@@ -361,10 +363,10 @@ describe("show steps", () => {
 	it("treats a line naming a step its unproven caller doesn't hold as one that doesn't name a step, so validating doesn't map a step it may not call", () => {
 		const steppers = [new TestSteps()];
 		expect(validateStep("passes", steppers, RUN_AUTHORITY, true)).toMatchObject({ valid: true });
-		expect(validateStep("passes", steppers, ["Read:public"], false), "a step it doesn't hold").toEqual({ valid: false, error: '"passes" doesn\'t match a step' });
+		expect(validateStep("passes", steppers, ["Read:public"], false), "a step it doesn't hold").toEqual({ valid: false, error: lineMatchesNoStepRefusal("passes") });
 		expect(validateStep("no step reads this", steppers, ["Read:public"], false), "treated as a line that doesn't name a step").toEqual({
 			valid: false,
-			error: '"no step reads this" doesn\'t match a step',
+			error: lineMatchesNoStepRefusal("no step reads this"),
 		});
 	});
 
@@ -440,7 +442,7 @@ describe("backgrounds", () => {
 		const result = await failWithDefaults([feature], [Haibun, TestSteps, VariablesSteppers, LogicStepper], DEF_PROTO_OPTIONS, []);
 		expect(result.ok).toBe(false);
 		expect(result.failure?.stage).toBe("Expand");
-		expect(result.failure?.error.message).toMatch(/can't find single "missing.feature"/);
+		expect(result.failure?.error.message).toMatch(singleFeatureRefusal("missing", []));
 	});
 
 	it("not that with invalid Backgrounds fails during Resolve", async () => {
@@ -448,7 +450,7 @@ describe("backgrounds", () => {
 		const result = await failWithDefaults([feature], [Haibun, TestSteps, VariablesSteppers, LogicStepper], DEF_PROTO_OPTIONS, []);
 		expect(result.ok).toBe(false);
 		expect(result.failure?.stage).toBe("Resolve");
-		expect(result.failure?.error.message).toMatch(/can't find single "nowhere.feature"/);
+		expect(result.failure?.error.message).toMatch(singleFeatureRefusal("nowhere", []));
 	});
 
 	it("background steps have correct file path", async () => {

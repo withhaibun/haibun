@@ -23,7 +23,7 @@ export class BaseOptions implements IHasOptions {
 		KEY: { desc: "actuality key (defaults to serialtime)", parse: stringOrError },
 		STAY: { desc: `stay running after actuality's features end: ${STAY_ALWAYS}, ${STAY_FAILURE}`, parse: (result: string) => optionOrError(result, [STAY_ALWAYS, STAY_FAILURE]) },
 		[ONCE]: {
-			desc: "run a group only when one of its dependencies changed since it last passed, apart from a run that stays to serve. This option applies --once to every run that inherits it",
+			desc: "run a group only when one of its dependencies has changed since it last passed. A run that stays up to serve always runs. Setting this applies --once to every run that inherits it",
 			parse: (input: string) => boolOrError(input),
 		},
 		NDJSON: {
@@ -32,8 +32,9 @@ export class BaseOptions implements IHasOptions {
 		},
 		[CONTINUE_AFTER_ERROR]: { desc: `continue after error`, parse: (input: string) => boolOrError(input) },
 		[INHERITED_OPTIONS]: {
-			desc: "the module options a supervisor's environment passed to this process, comma-separated, which the process leaves unread without a warning where it doesn't load their stepper. A supervisor sets it",
-			parse: (input: string) => (input === "" ? { parseError: `${INHERITED_OPTIONS} lists the module options a supervisor passed, and is empty` } : { result: input.split(",") }),
+			desc: "the module options a supervisor's environment passed to this process, separated by commas. The process ignores one of these without a warning when it doesn't load that option's stepper. A supervisor sets this",
+			parse: (input: string) =>
+				input === "" ? { parseError: `${INHERITED_OPTIONS} must list the module options a supervisor passed, and it is empty` } : { result: input.split(",") },
 		},
 		// A run applies its log level to each process it starts.
 		LOG_LEVEL: { desc: SHOWN_LOG_LEVELS.join(", "), default: LOG_LEVEL_INFO, inherited: true, parse: (result: string) => optionOrError(result, [...SHOWN_LOG_LEVELS]) },
@@ -57,11 +58,11 @@ export class BaseOptions implements IHasOptions {
 		// A process that actuality starts, such as an instance its features launch, opens the port its launcher derives from actuality's
 		// moved port, so the option isn't inherited.
 		[PORT_OFFSET]: {
-			desc: "move each port actuality's steppers open by this number, the port an option states or the one a stepper opens where its option is unset, so two runs of one config on one host don't share a port",
+			desc: "add this number to each port actuality's steppers open, whether an option sets the port or the stepper uses its default, so two runs of one config on one host don't use the same port",
 			parse: (input: string) => intOrError(input),
 		},
 		[RUN_POLICY]: {
-			desc: 'a run policy: "place dir:access[,dir:access]", which --run-policy states for one run',
+			desc: 'a run policy: "place dir:access[,dir:access]". --run-policy sets the same for one run',
 			parse: (input: string) => {
 				try {
 					parseRunPolicyOption(input);
@@ -73,7 +74,7 @@ export class BaseOptions implements IHasOptions {
 		},
 		HOST_ID: { desc: "integer id of this haibun instance. It prefixes every seqPath, so two hosts' seqPaths don't collide", parse: (input: string) => intOrError(input) },
 		SITE_KEY: {
-			desc: "the DID of this instance, such as a did:web whose document the instance serves. A value that isn't a DID becomes did:site:<value>. Unset, the instance is did:site:<HOST_ID>",
+			desc: "the DID of this instance, such as a did:web whose document the instance serves. A value that isn't a DID becomes did:site:<value>. When unset, the instance is did:site:<HOST_ID>",
 			parse: stringOrError,
 		},
 		HOST_PROJECT_DIR: { desc: "the directory where a recording's container mounts the project, from which a run writes the paths it reports", parse: stringOrError },
@@ -81,6 +82,9 @@ export class BaseOptions implements IHasOptions {
 }
 
 type TEnv = { [name: string]: string | undefined };
+
+/** The message for an option the environment or the config states that no base option names. */
+export const notAnOptionRefusal = (option: string): string => `${option} isn't an option`;
 
 /** Returns a run's options. A base option takes its default unless the config's options state it, and the environment states it over
  *  either. A module option takes the base config's value unless an environment variable sets it. Throws where a value doesn't parse
@@ -106,7 +110,7 @@ export function processBaseEnvToOptionsAndErrors(env: TEnv, specl: TSpecl): TPro
 	for (const [opt, value] of Object.entries(stated)) {
 		const baseOption = baseOptions?.[opt];
 		if (baseOption === undefined) {
-			errors.push(`${opt} isn't an option`);
+			errors.push(notAnOptionRefusal(opt));
 			continue;
 		}
 		const res = baseOption.parse(value, nenv);

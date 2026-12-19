@@ -86,7 +86,9 @@ export function locatedAtOf(locating: readonly TLocator[]): TLinkVocabulary["loc
 	for (const { scheme, persistedAs } of locating) {
 		const held = byScheme.get(scheme);
 		if (held !== undefined)
-			throw new Error(`the types ${held} and ${persistedAs} each locate by ${scheme === "" ? "a path or web address" : scheme}, so an address names a record of each. Declare one`);
+			throw new Error(
+				`the types ${held} and ${persistedAs} both locate their records by ${scheme === "" ? "a path or web address" : scheme}, so one address would identify a record of each. Declare that on one type only`,
+			);
 		byScheme.set(scheme, persistedAs);
 	}
 	const fallback = byScheme.get("");
@@ -170,6 +172,10 @@ export const PART_DIRECTIVE = ":~:";
 const TEXT_KEY = "text";
 
 const PART_KEYS = [TEXT_KEY, ...MEDIA_FRAGMENTS.map(({ key }) => key)].map((key) => `${key}=`).join(", ");
+/** The refusal for a directive whose key isn't a part key, naming the part keys a part is written with. */
+export const partNotValidRefusal = (directive: string): string => `"${PART_DIRECTIVE}${directive}" isn't a valid part of a record. Write a part as ${PART_KEYS}`;
+/** The refusal for a fragment whose value doesn't take the form its key's kind of media takes. */
+export const fragmentNotOfKindRefusal = (directive: string, key: string, of: string): string => `"${directive}" isn't a ${key} fragment of ${of}`;
 
 /** Returns the fragment a `key=value` directive names. Throws where the key isn't a media fragment key or the value
  *  doesn't match the key's form, so a reference never names a part it doesn't locate. */
@@ -177,8 +183,8 @@ function parseFragment(directive: string): TFragment {
 	const at = directive.indexOf("=");
 	const key = directive.slice(0, at);
 	const spec = MEDIA_FRAGMENTS.find((fragment) => fragment.key === key);
-	if (at < 0 || !spec) throw new Error(`"${PART_DIRECTIVE}${directive}" doesn't name a part of a record: a part is written as ${PART_KEYS}`);
-	if (!spec.form.test(directive.slice(at + 1))) throw new Error(`"${directive}" isn't a ${key} fragment of ${spec.of}`);
+	if (at < 0 || !spec) throw new Error(partNotValidRefusal(directive));
+	if (!spec.form.test(directive.slice(at + 1))) throw new Error(fragmentNotOfKindRefusal(directive, key, spec.of));
 	return { conformsTo: spec.conformsTo, value: directive };
 }
 
@@ -322,6 +328,9 @@ export function linkDraft(before: string, vocab: TLinkVocabulary): TLinkDraft | 
 export const completedLink = (draft: TLinkDraft, hit: TLinkHit, href = typedHref(hit.persistedAs, hit.id)): string =>
 	markdownLink(draft.rel === LinkRelations.MENTIONS.rel ? hit.title : `${hit.title}:${draft.rel}`, href);
 
+/** The refusal for a typed link whose rel the ontology doesn't declare. */
+export const undeclaredRelRefusal = (text: string, rel: string): string =>
+	`typed link "[${text}]": "${rel}" is not a declared rel. Use a declared rel, or write a space after the colon so the link text is read as prose.`;
 /**
  * Returns the rel and link text of a typed link, or null for an untyped link. Only the colon form is typed. Throws for
  * a rel the ontology doesn't declare, because the colon marks the text after it as a rel.
@@ -329,7 +338,6 @@ export const completedLink = (draft: TLinkDraft, hit: TLinkHit, href = typedHref
 export function classifyLinkText(text: string, vocab: TLinkVocabulary): { rel: string; linkText?: string } | null {
 	const typed = typedText(text);
 	if (typed === undefined) return null;
-	if (vocab.relRange(typed.rel) === undefined)
-		throw new Error(`typed link "[${text.trim()}]": "${typed.rel}" is not a declared rel. Use a declared rel, or write a space after the colon so the link text is read as prose.`);
+	if (vocab.relRange(typed.rel) === undefined) throw new Error(undeclaredRelRefusal(text.trim(), typed.rel));
 	return typed;
 }

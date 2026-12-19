@@ -597,11 +597,13 @@ export const listOrder = (order: TListQuery["order"]): Pick<TGraphQuery, "sortBy
 export const QUERY_BOUND = { stated: "stated", ceiling: "ceiling" } as const;
 export type TQueryBound = (typeof QUERY_BOUND)[keyof typeof QUERY_BOUND];
 
+/** The refusal of a typed read whose schema isn't the one the store's declaration of the type registers. */
+export const typedReadSchemaRefusal = (label: string): string =>
+	`a typed read of ${label} parses with the schema ${label}'s domain registers, and this read names another schema; name the domain's schema`;
 /** Refuses a typed read whose schema isn't the one the store's declaration of the type registers: the read parses with the label's
  *  domain schema alone. */
 export function assertRegisteredSchema(declarations: { of(label: string): { schema?: z.ZodType } | undefined } | undefined, { label, schema }: TRecordType<z.ZodType>): void {
-	if (declarations?.of(label)?.schema !== schema)
-		throw new Error(`a typed read of ${label} parses with the schema ${label}'s domain registers, and this read names another schema; name the domain's schema`);
+	if (declarations?.of(label)?.schema !== schema) throw new Error(typedReadSchemaRefusal(label));
 }
 
 /** Reads one record of `type` by its id through `read`, which doesn't parse it, and returns what the type's schema parses of it:

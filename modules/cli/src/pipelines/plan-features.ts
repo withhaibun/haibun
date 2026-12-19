@@ -34,13 +34,16 @@ export function causesOf(collected: readonly string[], planned: readonly TRerun[
 	);
 }
 
+/** The message for a feature the plan's causes don't state, which the collector listed. */
+export const planEntryMissingRefusal = (path: string): string => `the plan has no entry for the feature ${path}, which the collector listed`;
+
 /** Returns the line a rehearsal lists for the feature at `path`: its state and why. A feature that holds as it was is current and doesn't run.
  *  A feature that its last actuality left untested is skipped, with the line it stopped at, which names the waypoint, and why. A feature that
  *  failed is refuted. Any other feature is stale, with the kind of its cause and the address of what changed. Throws where `causes` doesn't
  *  state the feature, since the plan covers every collected feature. */
 export function plannedLine(path: string, causes: Readonly<Record<string, TCause>>): string {
 	const cause = causes[path];
-	if (cause === undefined) throw new Error(`the plan doesn't state ${path}, which the collector listed`);
+	if (cause === undefined) throw new Error(planEntryMissingRefusal(path));
 	return `  ${cause.kind === CAUSE.unchanged ? ICON_FEATURE : ICON_STEP_RUNNING} ${path} is ${causeSaid(cause)}`;
 }
 

@@ -11,7 +11,7 @@ import { hostScopedMethodName, stepMethodName } from "@haibun/core/lib/steps/dom
 import { persistedTypeDefinition, stepsShown } from "../../../test/setup.js";
 import { stepListOf } from "../../machines/registry.js";
 import { CHAT_DOMAINS } from "../components/chat-pane.test-fake.js";
-import { conversationsOf } from "./ask-steps.js";
+import { conversationsOf, unlinkedModelRefusal } from "./ask-steps.js";
 import { resolveOrigin } from "@haibun/core/lib/adapters/source-files.js";
 
 /** A stepper's conversation steps: one that sends a turn, and one that reads a session back. */
@@ -59,7 +59,7 @@ describe("the conversations a page offers", () => {
 	it("refuses a conversation target type that doesn't link the step that sends it a turn", () => {
 		const unlinked = persistedTypeDefinition("Model", { subClassOf: CONVERSATION_MODEL_CLASS });
 		const { list, catalog } = page(["ModelStepper"], [unlinked]);
-		expect(() => conversationsOf(list, catalog)).toThrow(`without a ${CONVERSATION_LINK} link`);
+		expect(() => conversationsOf(list, catalog)).toThrow(unlinkedModelRefusal("Model"));
 	});
 
 	it("gives each conversation the one step the page holds that keeps a question's file, whichever stepper declares it", () => {

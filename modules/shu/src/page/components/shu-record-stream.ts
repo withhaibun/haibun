@@ -163,7 +163,7 @@ export class ShuRecordStream extends ShuElement<typeof EmptyStateSchema> {
 
 	#concern(): THypermediaConcern {
 		const concern = this.concern;
-		if (concern === undefined) throw new Error("<shu-record-stream> shows the records of one type, and its host doesn't state the type's concern");
+		if (concern === undefined) throw new Error("<shu-record-stream> has no concern for the type of record it shows. Its host sets the concern property.");
 		return concern;
 	}
 

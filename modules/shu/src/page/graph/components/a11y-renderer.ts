@@ -83,6 +83,9 @@ export type TReadingMarks = {
 };
 
 const NODE_ID_ATTR = "data-node-id";
+/** The refusal for a link whose end is a node the picture doesn't draw. */
+export const linkEndsOutsideRefusal = (predicate: string, source: string, target: string): string =>
+	`A11yRenderer: the link ${predicate} from ${source} to ${target} ends at a node that isn't among the nodes drawn`;
 /** What the reading's status adds where the picture is drawn in monochrome. */
 export const MONOCHROME_STATED = `, ${DRAWN_IN_MONOCHROME}: each type is distinguished by its badge and its group`;
 const EDGE_KEY_ATTR = "data-edge-key";
@@ -149,7 +152,7 @@ function referenceRemedyControl(doc: Document, n: FGNode): HTMLSpanElement | und
 	const remedy = referenceRemedyOf(n);
 	if (remedy === undefined) return undefined;
 	const ref = refOf(remedy.ref.kind, remedy.ref.target);
-	if (ref === undefined) throw new Error(`A11yRenderer: the remedy of reference ${n.id} opens a reference of the kind ${remedy.ref.kind}, which doesn't name its target`);
+	if (ref === undefined) throw new Error(`A11yRenderer: the remedy of reference ${n.id} opens a reference of the kind ${remedy.ref.kind}, but that kind or its target isn't valid`);
 	const holder = doc.createElement("span");
 	holder.className = CONTROLS_CLASS;
 	// The control names its target: the type the remedy opens and the record that the store doesn't hold.
@@ -293,7 +296,7 @@ export class A11yRenderer implements TGraphRenderer {
 	draw({ nodes, links }: TDrawn): void {
 		this.lastDrawn = { nodes, links };
 		const region = this.deps.region();
-		if (!region) throw new Error("A11yRenderer: it doesn't have a region to draw into");
+		if (!region) throw new Error("A11yRenderer: there is no region element to write the graph's text into");
 		const { status, content } = this.frame(region);
 		const doc = region.ownerDocument;
 
@@ -303,7 +306,7 @@ export class A11yRenderer implements TGraphRenderer {
 		for (const l of links) {
 			const s = byId.get(linkEndId(l.source));
 			const t = byId.get(linkEndId(l.target));
-			if (!s || !t) throw new Error(`A11yRenderer: link ${l.predicate} names a node that was not drawn`);
+			if (!s || !t) throw new Error(linkEndsOutsideRefusal(l.predicate, linkEndId(l.source), linkEndId(l.target)));
 			// An arrow, not a colon: a colon reads as "this field holds that value", and these are edges: this record
 			// points at that one. The reading states which way, since the picture does.
 			let lines = edgesOf.get(s.id);
@@ -460,7 +463,7 @@ export class A11yRenderer implements TGraphRenderer {
 		for (const entry of content.querySelectorAll<HTMLElement>(`ol > li > [${NODE_ID_ATTR}]`)) {
 			const id = entry.getAttribute(NODE_ID_ATTR);
 			const n = id === null ? undefined : byId.get(id);
-			if (n === undefined) throw new Error(`A11yRenderer: an entry names node ${id}, which the last draw doesn't hold`);
+			if (n === undefined) throw new Error(`A11yRenderer: a list entry refers to node ${id}, which wasn't in the last draw`);
 			const states: TReadState[] = [
 				...taskStatesOf(n).map((state) => ({ state, mark: TASK_STATE_MARKS[state] })),
 				...[actionStatusOf(n)].flatMap((status) => (status === undefined ? [] : [{ state: status, mark: ACTION_STATUS_MARKS[status] }])),
@@ -503,7 +506,7 @@ export class A11yRenderer implements TGraphRenderer {
 	busy(on: boolean): void {
 		if (on === this.busyNow) return;
 		const region = this.deps.region();
-		if (!region) throw new Error("A11yRenderer: it doesn't have a region to state the graph busy in");
+		if (!region) throw new Error("A11yRenderer: there is no region element to mark as busy");
 		this.busyNow = on;
 		setAccessible(region, { [ARIA_PART.busy]: String(on) });
 	}

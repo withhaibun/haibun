@@ -89,19 +89,20 @@ export class ShuPage extends ShuElement<typeof EmptyStateSchema> {
 	}
 
 	#opening(): TPageOpening {
-		if (this.opening === undefined) throw new Error("<shu-page> is mounted after the page's start sets how the page opened");
+		if (this.opening === undefined) throw new Error("<shu-page> was mounted before its opening property was set. The page's start code sets how the page opened first.");
 		return this.opening;
 	}
 
 	#apiBase(): string {
-		if (this.apiBase === undefined) throw new Error("<shu-page> is mounted after the page's start sets the path the site serves its routes under");
+		if (this.apiBase === undefined)
+			throw new Error("<shu-page> was mounted before its apiBase property was set. The page's start code sets the path the site serves its routes under first.");
 		return this.apiBase;
 	}
 
 	/** Returns the page's strip of panes. Throws before the page renders it. */
 	#strip(): ShuColumnStrip {
 		const strip = this.querySelector<ShuColumnStrip>(SHU_TAG.COLUMN_STRIP);
-		if (strip === null) throw new Error("<shu-page> reads its strip of panes after it renders it");
+		if (strip === null) throw new Error("<shu-page> hasn't rendered its strip of panes yet, so the strip can't be used");
 		return strip;
 	}
 	#indexPane = () => this.#strip().panes.find((pane) => pane.dataset.columnKey === INDEX_PANE_KEY) ?? null;
@@ -165,7 +166,7 @@ export class ShuPage extends ShuElement<typeof EmptyStateSchema> {
 		// until the page states the site's refusal of its stream.
 		if (hasEventStream()) {
 			const main = this.closest(concernSelector({ concern: SHU_CONCERNS.main }));
-			if (main === null) throw new Error("<shu-page> follows actuality inside the page's main area");
+			if (main === null) throw new Error("<shu-page> isn't inside the page's main area, which it marks busy while the event stream connects");
 			this.watchSignal(streamRefusal());
 			this.watchSignal(streamStatus().state, (status) => setAccessible(main, { [ARIA_PART.busy]: String(awaitsStream(status)) }));
 		}
@@ -260,7 +261,7 @@ export class ShuPage extends ShuElement<typeof EmptyStateSchema> {
 		// actuality around each moment the cursor names.
 		this.autoTeardown(
 			timeCursor.subscribe(
-				(at) => void readActualityAt(at).catch((err: unknown) => reportFailure(SHU_TAG.PAGE, "actuality could not be read at the moment the cursor names", err)),
+				(at) => void readActualityAt(at).catch((err: unknown) => reportFailure(SHU_TAG.PAGE, "actuality could not be read at the time the cursor is set to", err)),
 			),
 		);
 		this.autoListen(this, SHU_EVENT.FILTER_CHANGE, ((e: CustomEvent) => {
@@ -272,7 +273,7 @@ export class ShuPage extends ShuElement<typeof EmptyStateSchema> {
 		}) as EventListener);
 		this.autoListen(this, SHU_EVENT.SEARCH_RESTORE, ((e: CustomEvent) => {
 			const query = this.#query();
-			if (!query) throw new Error("search-restore: the page doesn't hold a shu-graph-query, so the search isn't restored");
+			if (!query) throw new Error("the page has no <shu-graph-query>, so the search can't be restored");
 			query.restoreSearch(ViewQuerySchema.parse(e.detail.query));
 		}) as EventListener);
 		// A breadcrumb activates the pane at its index, and index 0 also deselects the query's rows.

@@ -33,6 +33,8 @@ export async function levelBoundBreach(parts: readonly TPart[], levelOf: (name: 
 
 /** The field a refusal of a level breach names: the level the part is written at. */
 const WRITTEN_LEVEL = "accessLevel";
+/** The phrase a refusal of a part written at a level its bounding edge's target doesn't bound states, naming the wider level. */
+export const WIDER_THAN_EDGE_TARGET = "read more widely than";
 
 /** Returns the refusal of a write for `breach`: the part's level exceeds the level of the record its edge reaches, or the store doesn't
  *  read that record's level. Its message states the part, the edge and the level to write at. */
@@ -47,5 +49,5 @@ export const levelBreachRefused = ({ part, level, edge, target }: TLevelBreach):
 			new CausedRefusal(
 				{ cause: REFUSAL_CAUSE.exceeds, bound: EXCEEDED_BOUND.accessLevel, stated: level, held: target },
 				{ do: REMEDY.edit, field: WRITTEN_LEVEL },
-				`${part.label} "${part.id}" is written at ${level}, read more widely than ${edge.label} "${edge.id}", which its ${edge.rel} reaches at ${target}: write it at ${target} or narrower`,
+				`${part.label} "${part.id}" is written at ${level}, ${WIDER_THAN_EDGE_TARGET} ${edge.label} "${edge.id}", which its ${edge.rel} reaches at ${target}: write it at ${target} or narrower`,
 			);

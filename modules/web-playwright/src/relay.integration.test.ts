@@ -19,6 +19,7 @@ import FakeAuthorityStepper, { FakeInvoker, SIGNING_AS_ITSELF, fakeGrant, DOMAIN
 import StorageMem from "@haibun/storage-mem/storage-mem-stepper.js";
 import WebServerStepper from "@haibun/web-server-hono/web-server-stepper.js";
 import WebPlaywright from "./web-playwright-stepper.js";
+import { NO_BROWSER_TO_DRIVE } from "./adapters/cdp-relay.js";
 import { WEB_PLAYWRIGHT_ACTIONS } from "./domains/actions.js";
 import { BrowserFactory } from "./adapters/browser-factory.js";
 import { ChromeOverCdp } from "./relay-client/chrome.test-fake.js";
@@ -169,6 +170,6 @@ describe("the browser relay", () => {
 		const result = await failWithDefaults([{ path: "/features/relay-detached.feature", content: feature }], steppers, options(port));
 		const failed = result.featureResults[0]?.stepResults.find((step) => !step.ok) as { in?: string; errorMessage?: string } | undefined;
 		expect(failed?.in).toBe(`go to the "${siteUrl}" webpage`);
-		expect(failed?.errorMessage).toMatch(/a browser isn't attached/);
+		expect(failed?.errorMessage).toMatch(NO_BROWSER_TO_DRIVE);
 	});
 });

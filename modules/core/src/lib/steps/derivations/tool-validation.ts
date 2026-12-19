@@ -16,6 +16,22 @@ const statedValue = (value: unknown): string => {
 	return written.length > STATED_VALUE_CHARS ? `${written.length} characters` : written;
 };
 
+/** The statement that a call's input lacks a parameter its pattern requires. */
+export const requiredParameterSaid = (key: string): string => `"${key}": required`;
+
+/** The statement that a call's input holds a key its step's pattern doesn't declare. */
+export const undeclaredParameterSaid = (key: string, pattern: string): string => `"${key}": the pattern \`${pattern}\` doesn't declare it`;
+
+/** The opening of the statement of a parameter's value that its domain refuses, which states the parameter and the value. */
+export const refusedParameterLead = (key: string, value: unknown): string => `"${key}" (value: ${statedValue(value)})`;
+
+/** The statement of a parameter's value that its domain refuses, which states the value and the reason its domain gives. */
+export const refusedParameterSaid = (key: string, value: unknown, reason: string): string => `${refusedParameterLead(key, value)}: ${reason}`;
+
+/** The refusal of a call's input, which names the method, the caller and each statement of what the input lacks or refuses. */
+export const invalidInputRefusal = (method: string, fromSeqPath: TSeqPath, statements: readonly string[]): string =>
+	`${method} validation failed (caller: [${fromSeqPath.join(".")}]): ${statements.join(", ")}`;
+
 /**
  * Returns a call's input as the domain of each parameter takes it. Each value is validated by its domain's schema as registered
  * when the call arrives, and the domain then coerces it, as it coerces a feature line's value. A statement stays its line or its
@@ -27,11 +43,11 @@ const statedValue = (value: unknown): string => {
 export function validateToolInput(fromSeqPath: TSeqPath, tool: StepTool, input: Record<string, unknown>, world: TWorld): Record<string, unknown> {
 	const { method, pattern, inputSchema } = tool.descriptor;
 	const validated: Record<string, unknown> = {};
-	const errors = inputSchema.required.flatMap((key) => (input[key] === undefined ? [`"${key}": required`] : []));
+	const errors = inputSchema.required.flatMap((key) => (input[key] === undefined ? [requiredParameterSaid(key)] : []));
 
 	for (const [key, value] of Object.entries(input)) {
 		if (!(key in inputSchema.properties)) {
-			errors.push(`"${key}": the pattern \`${pattern}\` doesn't declare it`);
+			errors.push(undeclaredParameterSaid(key, pattern));
 			continue;
 		}
 		const domainKey = tool.paramDomainKeys.get(key);
@@ -43,14 +59,14 @@ export function validateToolInput(fromSeqPath: TSeqPath, tool: StepTool, input: 
 		const domain = registeredDomain(world.domains, domainKey, `${method}: parameter "${key}"`);
 		const result = domain.schema.safeParse(value);
 		if (!result.success) {
-			errors.push(`"${key}" (value: ${statedValue(value)}): ${errorDetail(result.error)}`);
+			errors.push(refusedParameterSaid(key, value, errorDetail(result.error)));
 			continue;
 		}
 		validated[key] = domain.coerce({ value: result.data, domain: domainKey, term: key, origin: Origin.defined });
 	}
 
 	if (errors.length) {
-		throw new Error(`${method} validation failed (caller: [${fromSeqPath.join(".")}]): ${errors.join(", ")}`);
+		throw new Error(invalidInputRefusal(method, fromSeqPath, errors));
 	}
 
 	return validated;
@@ -76,6 +92,18 @@ function answeringStep(stepperName: string, actionName: string, stepDef: TSteppe
 /** The field a schema's issue names, or the products themselves where the issue names the whole value. */
 const pathSaid = (path: readonly PropertyKey[]): string => (path.length === 0 ? "(root)" : path.map(String).join("."));
 
+/** The statement that a step's products fail the domain they are validated against, which precedes the issues the domain states. */
+export const PRODUCTS_FAILED_SCHEMA_SAID = "products failed schema validation";
+
+/** The refusal of a step's products that its domain doesn't validate, which lists each issue the domain states. */
+export const productsFailedSchemaRefusal = (named: string, issues: string): string => `${named} ${PRODUCTS_FAILED_SCHEMA_SAID}: ${issues}`;
+
+/** The refusal of a step that returns products where it names no domain for them. */
+export const productsWithoutDomainRefusal = (named: string): string => `${named} returned products and doesn't name a domain for them`;
+
+/** The statement that a step passes on the products of the step it names, which the refusal of its products states. */
+export const passingOnSaid = (stepperName: string, actionName: string): string => `passing on ${stepperName}.${actionName}`;
+
 /**
  * Validates a step's products against the domain that holds them. That domain is the one the step's contract names. A
  * step that returns its statement's products takes the domain that the statement's last step names. A step that passes on
@@ -93,15 +121,15 @@ export function validateProducts(
 	const answering = answeringStep(stepperName, actionName, stepDef, featureStep);
 	if (typeof answering === "string") return answering;
 	if (answering.passedOn && contractProducts(answering.step).of !== undefined) return undefined;
-	const named = `step ${stepperName}.${actionName}${answering.passedOn ? ` passing on ${answering.stepperName}.${answering.actionName}` : ""}`;
+	const named = `step ${stepperName}.${actionName}${answering.passedOn ? ` ${passingOnSaid(answering.stepperName, answering.actionName)}` : ""}`;
 	const schema = resolveOutputSchema(answering.stepperName, answering.actionName, answering.step, world);
-	if (!schema) return products === undefined ? undefined : `${named} returned products and doesn't name a domain for them`;
+	if (!schema) return products === undefined ? undefined : productsWithoutDomainRefusal(named);
 	if (products === undefined) return `${named} declared an output schema but its action didn't return products`;
 	// A statement step's products carry the markers its dispatch added. productData removes them, since they aren't part
 	// of the domain.
 	const result = schema.safeParse(answering.passedOn ? productData(products) : products);
 	if (result.success) return undefined;
-	return `${named} products failed schema validation: ${result.error.issues.map((i) => `${pathSaid(i.path)} ${i.message}`).join("; ")}`;
+	return productsFailedSchemaRefusal(named, result.error.issues.map((i) => `${pathSaid(i.path)} ${i.message}`).join("; "));
 }
 
 /**

@@ -27,6 +27,18 @@ export type TSuiteRead = { configs: string[] };
 /** Returns the suite `file` states, or undefined where `file` is a config: a file that isn't JSON, or a JSON file without a `configs` key.
  *  Throws where the file doesn't parse, where it doesn't state its configs as SuiteSchema states, or where a listed path
  *  doesn't name a config. */
+/** The statement that a suite's entry doesn't match the suite schema, which the message closes with the schema's problems. */
+export const suiteEntryMismatch = (file: string): string => `the suite ${file} has a "${SUITE_KEY}" entry that doesn't match the suite schema`;
+/** The message for a suite that lists paths which aren't configs. */
+export const suiteListsNotConfig = (file: string, unnamed: readonly string[]): string =>
+	`the suite ${file} lists ${unnamed.join(", ")}, which isn't a config. List a directory that contains config.json, or a .json config file.`;
+/** The message for a file that isn't a suite, since it has no suite entry. */
+export const notASuite = (file: string): string => `${file} isn't a suite because it has no "${SUITE_KEY}" entry. Give the path of a suite file.`;
+/** The message for a config that a lane doesn't run because it shares files with a config that failed. */
+export const sharesFilesRefusal = (later: string, config: string): string => `${later} wasn't run because it shares files with ${config}, which failed.`;
+/** The message for a config that ended with a nonzero code, with the command that runs it again. */
+export const configEndedRefusal = (config: string, code: number): string => `${config} ended with ${code}. Fix it, then run: ${CLI} ${config}`;
+
 export function suiteOf(file: string, fs: TConfigFiles): TSuiteRead | undefined {
 	if (!file.endsWith(".json")) return undefined;
 	let read: unknown;
@@ -37,10 +49,10 @@ export function suiteOf(file: string, fs: TConfigFiles): TSuiteRead | undefined 
 	}
 	if (typeof read !== "object" || read === null || !Object.hasOwn(read, SUITE_KEY)) return undefined;
 	const parsed = SuiteSchema.safeParse(read);
-	if (!parsed.success) throw new Error(`the suite ${file} states "${SUITE_KEY}", and doesn't state a suite as its schema does: ${z.prettifyError(parsed.error)}`);
+	if (!parsed.success) throw new Error(`${suiteEntryMismatch(file)}: ${z.prettifyError(parsed.error)}`);
 	const configs = parsed.data.configs.map((config) => path.join(path.dirname(file), config));
 	const unnamed = configs.filter((config) => namedConfig(config, fs) === undefined);
-	if (unnamed.length > 0) throw new Error(`the suite ${file} lists ${unnamed.join(", ")}, which doesn't name a config: name a directory with config.json, or a .json config.`);
+	if (unnamed.length > 0) throw new Error(suiteListsNotConfig(file, unnamed));
 	return { configs };
 }
 
@@ -144,7 +156,7 @@ async function runLane(suite: string, lane: TLane, rest: readonly string[], cwd:
 		console.info(`\n${suite}: ${config}`);
 		const code = await run([config, ...rest], cwd, `[${config}]`);
 		if (code === 0) continue;
-		for (const later of lane.configs.slice(at + 1)) console.error(`\n${suite}: ${later} doesn't run: it shares the files of ${config}, which failed.`);
+		for (const later of lane.configs.slice(at + 1)) console.error(`\n${suite}: ${sharesFilesRefusal(later, config)}`);
 		return { config, code };
 	}
 	return undefined;
@@ -199,7 +211,7 @@ export async function runSuite(
 		}
 		await Promise.race(running.values());
 	}
-	for (const { config, code } of failed) console.error(`\n${suite}: ${config} ended with ${code}. Fix it, then run: ${CLI} ${config}`);
+	for (const { config, code } of failed) console.error(`\n${suite}: ${configEndedRefusal(config, code)}`);
 	const [first] = failed;
 	if (first !== undefined) return first.code;
 	console.info(`\n${suite}: each of ${configs.length} configs passed.`);
@@ -210,7 +222,7 @@ export async function runSuite(
  *  where `file` isn't a suite. */
 export function suiteConfigFiles(file: string, fs: TConfigFiles): string[] {
 	const suite = suiteOf(file, fs);
-	if (suite === undefined) throw new Error(`${file} isn't a suite: it doesn't state "${SUITE_KEY}". Name a suite.`);
+	if (suite === undefined) throw new Error(notASuite(file));
 	return suite.configs.map((config) => configFileFrom([config], fs));
 }
 

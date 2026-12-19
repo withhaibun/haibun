@@ -1,16 +1,17 @@
-import { TurnContextSchema } from "./conversation.js";
+import { REPLY_WITHOUT_SESSION, TurnContextSchema, unreadKeysSaid } from "./conversation.js";
 import { describe, it, expect } from "vitest";
 
 import { anIndividual, aType } from "./context-patterns.js";
+import { NOT_JSON_TEXT_SAID } from "../../domains/json-text.js";
 
 describe("the context a turn takes", () => {
 	/** A context as the step reads it, from what a page sends or a feature line writes. */
 	const read = (context: string) => TurnContextSchema.parse(context);
 
 	it("refuses a reply that doesn't name a session, and a key it does not declare, rather than dropping either", () => {
-		expect(() => read('{"patterns":[],"viewLd":[],"inReplyTo":"cmt-ask-0.1.1"}')).toThrow("a reply names the session it replies in");
-		expect(() => read('{"patterns":[],"viewLd":[],"sessionSeqPath":"0.1.1"}'), "a key a sender renamed").toThrow(/the page sent sessionSeqPath, which actuality does not read/);
-		expect(() => read('{"patterns":'), "text that opens as JSON and isn't").toThrow(/is text that isn't JSON/);
+		expect(() => read('{"patterns":[],"viewLd":[],"inReplyTo":"cmt-ask-0.1.1"}')).toThrow(REPLY_WITHOUT_SESSION);
+		expect(() => read('{"patterns":[],"viewLd":[],"sessionSeqPath":"0.1.1"}'), "a key a sender renamed").toThrow(unreadKeysSaid("sessionSeqPath"));
+		expect(() => read('{"patterns":'), "text that opens as JSON and isn't").toThrow(NOT_JSON_TEXT_SAID);
 	});
 
 	it("reads an envelope already read as it is, as a call's input is read again where the step runs", () => {

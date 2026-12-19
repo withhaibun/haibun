@@ -11,6 +11,9 @@ import { EventFormatter } from "@haibun/core/lib/domains/protocol.js";
 import type { IPrompter, TPrompt, TPromptResponse } from "@haibun/core/lib/prompts/ports.js";
 import { declareSteps } from "@haibun/core/lib/steps/domains/stepper.js";
 
+/** The message a prompt rejects with when its cancel step ends it. */
+export const PROMPT_CANCELLED = "Cancelled";
+
 const EventLine = ({ line }: { line: string }) => <Text>{line}</Text>;
 
 const RunningPanel = ({ steps, finished, featurePath }: { steps: Map<string, string>; finished: boolean; featurePath?: string }) => (
@@ -120,7 +123,7 @@ export default class TuiMonitorStepper extends AStepper implements IHasCycles, I
 	cancel(id: string) {
 		if (this.currentPrompt?.id === id) {
 			if (this.promptRejecter) {
-				this.promptRejecter(new Error("Cancelled"));
+				this.promptRejecter(new Error(PROMPT_CANCELLED));
 			}
 			this.currentPrompt = undefined;
 			this.promptResolver = null;

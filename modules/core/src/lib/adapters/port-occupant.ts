@@ -20,6 +20,9 @@ const ProbeResponseSchema = z.object({ hostId: z.number().optional() });
 /** How long a probe of a port is given to reply, in milliseconds. */
 export const PROBE_TIMEOUT_MS = 1_500;
 
+/** The message for a server that answers a port without being a haibun host, with the status it answers with. */
+export const notHaibunHostSaid = (status: number): string => `a server that is not a haibun host responds there (HTTP ${status})`;
+
 export async function describePortOccupant(port: number, timeoutMs: number): Promise<string | undefined> {
 	let res: Response;
 	try {
@@ -38,5 +41,5 @@ export async function describePortOccupant(port: number, timeoutMs: number): Pro
 		.catch(() => undefined);
 	const body = parsed?.success ? parsed.data : undefined;
 	if (res.ok && body) return `a haibun host${body.hostId !== undefined ? ` (id ${body.hostId})` : ""} responds there, likely a standing run or serve from an earlier session`;
-	return `a server that is not a haibun host responds there (HTTP ${res.status})`;
+	return notHaibunHostSaid(res.status);
 }

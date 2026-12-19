@@ -57,7 +57,7 @@ import {
 	type TWaypointEffect,
 } from "../domains/logic.js";
 import { FAILED_CAUSE, quantifierOf, statementParams, UNTIL_RETRY_MS, type TRefusal } from "../domains/readings.js";
-import { atom, list, partTerm, whyText } from "../derivations/terms.js";
+import { atom, lineVerdictSaid, list, partTerm, whyText } from "../derivations/terms.js";
 import type { TLogicEngine, TReasoner } from "../ports.js";
 import { containment } from "./containment.js";
 import { entailedMembers } from "./members.js";
@@ -75,6 +75,12 @@ import {
 } from "./waypoints.js";
 
 /** The waypoint scope of the code that runs now, which a call of a proof sets for the proofs it nests. */
+/** The refusal of a line whose statements didn't hold within `ms` milliseconds, with its verdict. */
+export const heldWithinRefusal = (line: string, verdict: TVerdict, ms: number): string => `${lineVerdictSaid(line, verdict)}: its statements didn't hold within ${ms}ms`;
+
+/** The part of a refusal that names the last failed attempt of a statement and its verdict. */
+export const lastTimeSinceSaid = (failedIn: string, verdict: TVerdict): string => `the last time since ${lineVerdictSaid(failedIn, verdict)}`;
+
 const waypointScope = new AsyncLocalStorage<TWaypointScope>();
 /** The scope outside any application. */
 const OUTSIDE: TWaypointScope = { ancestors: [], sessions: 0 };
@@ -96,6 +102,12 @@ const keyOf = (path: readonly number[]): string => path.join(".");
 
 /** The error where a proof reaches a request or a result the prover doesn't hold. Its message names the line's proof. */
 class DifferentBuilds extends Error {}
+
+/** The phrase of a proof that tries again a step which doesn't read as until, the step a line's wait resumes. */
+export const TRIES_AGAIN_UNTIL = "tries again a step that doesn't read as until";
+
+/** The refusal of a proof of `line` that reaches what the prover doesn't hold, as `what` states it. */
+export const differentBuildsRefusal = (line: string, what: string): string => `The proof of \`${line}\` ${what}. ${DIFFERENT_BUILDS}`;
 
 /** The steps a line's text resolves to, each stated at the line's source where the text is one step. A text that expands a
  *  background states each background line's source. */
@@ -183,7 +195,7 @@ class Proof {
 			return `${isSafe(declared) ? CALL_TERM.read : CALL_TERM.call}(${this.add({ step })})`;
 		if (reading === READING.apply) {
 			const { rule } = declared;
-			if (rule === undefined) throw new Error(`\`${step.in}\` doesn't match a waypoint's outcome. State a line that matches one, or ensure the waypoint by its outcome.`);
+			if (rule === undefined) throw new Error(`\`${step.in}\` doesn't match the outcome of any waypoint. Write a line that matches one, or ensure the waypoint by its outcome.`);
 			this.rules.set(rule.outcome, rule);
 			return `${reading}(${this.add({ step })})`;
 		}
@@ -279,7 +291,7 @@ class Proof {
 
 	/** The error where the proof of the line reaches what the prover doesn't hold, as `what` states it. */
 	private differentBuilds(what: string): DifferentBuilds {
-		return new DifferentBuilds(`The proof of \`${this.line.in}\` ${what}. ${DIFFERENT_BUILDS}`);
+		return new DifferentBuilds(differentBuildsRefusal(this.line.in, what));
 	}
 
 	private call(path: number[], request: TNodeRequest): Promise<string> {
@@ -458,14 +470,14 @@ class Proof {
 		const { node, verdict, why } = request;
 		const line = this.node(node).step.in;
 		if (why === "expired") {
-			const within = `\`${line}\` is ${verdict}: its statements didn't hold within ${durationOf(step, this.openedArgs(path))}ms`;
+			const within = heldWithinRefusal(line, verdict, durationOf(step, this.openedArgs(path)));
 			const failed = this.firstFailedPart(path);
-			return failed === undefined ? within : `${within}, the last time since \`${failed.in}\` is ${verdictOf(failed)}: ${failed.errorMessage}`;
+			return failed === undefined ? within : `${within}, ${lastTimeSinceSaid(failed.in, verdictOf(failed))}: ${failed.errorMessage}`;
 		}
 		if (typeof why === "string") return whyText(line, verdict, why);
 		const part = this.results.get(keyOf(why));
-		if (part === undefined) return `\`${line}\` is ${verdict}`;
-		return `\`${line}\` is ${verdict}, since \`${part.in}\` is ${verdictOf(part)}${part.ok ? "" : `: ${part.errorMessage}`}`;
+		if (part === undefined) return lineVerdictSaid(line, verdict);
+		return `${lineVerdictSaid(line, verdict)}, since \`${part.in}\` is ${verdictOf(part)}${part.ok ? "" : `: ${part.errorMessage}`}`;
 	}
 
 	/** The results of a node's parts, in their order, up to the last part a proof of its statements reached. */
@@ -647,7 +659,7 @@ class Proof {
 	private async wait(path: number[], request: { node: string }): Promise<string> {
 		const opened = this.opened.get(keyOf(path));
 		const { reading } = this.node(request.node).step.action.step;
-		if (opened?.node !== request.node || reading !== READING.until) throw this.differentBuilds("tries again a step that doesn't read as until");
+		if (opened?.node !== request.node || reading !== READING.until) throw this.differentBuilds(TRIES_AGAIN_UNTIL);
 		const { clock } = this.ctx.world;
 		if (clock.now() >= opened.at + durationOf(opened.step, this.openedArgs(path))) return "expired";
 		// A statement that waits for an event returned once its event arrived, so proving it again waits for no other event.
@@ -698,7 +710,7 @@ class Proof {
 function writtenTerm(step: TFeatureStep, name: string): string {
 	const value = step.action.stepValuesMap?.[name];
 	if (value === undefined)
-		throw new Error(`\`${step.in}\` doesn't state {${name}}, which its step's reading proves. State it in the line, and in the step's pattern where the pattern doesn't take it.`);
+		throw new Error(`\`${step.in}\` gives no value for {${name}}, which the step needs. Add it to the line, and to the step's pattern if the pattern has no placeholder for it.`);
 	return value.term;
 }
 

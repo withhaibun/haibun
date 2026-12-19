@@ -72,7 +72,16 @@ import {
 } from "./run-command.js";
 
 /** What a run states where a dependency changed while its features ran, so its outcome isn't evidence about them. */
-const DEPENDENCIES_CHANGED = "dependencies changed while the group ran, so actualities.json doesn't record its outcome";
+const DEPENDENCIES_CHANGED = "the group's dependencies changed while it ran, so its outcome wasn't recorded in actualities.json";
+/** The message for a run under Node's permission model that is started outside its own directory, where it must start. */
+export const startFromOwnDirRefusal = (runDir: string): string =>
+	`a run under Node's permission model must be started from its own directory, ${runDir}. Start it there, or run without --permission.`;
+/** The message for a config that clears a path outside its directory. */
+export const clearsOutsideRefusal = (cleared: string, dir: string): string => `the config clears ${cleared}, which is outside its directory. Use a path inside ${dir}.`;
+/** The subject of the message for a run whose features weren't started because the process that reads their permissions failed. */
+export const PERMISSIONS_NEEDED_BY = "the process that works out which permissions they need";
+/** The cause a process that reads a run's permissions states where it didn't read them. */
+export const GRANTS_UNREAD = "didn't read them";
 
 /** Runs the command line `args`. Its first word names a suite, whose configs run at once where their ports differ by more than the derived span; a config, which runs from its
  *  own directory with the bases, filter and clears it states; or, after `--config`, the bases a run reads with that config. */
@@ -132,7 +141,7 @@ export async function runCli(args: string[], given: NodeJS.ProcessEnv, ports: TC
 		return status;
 	}
 	if (process.cwd() !== runDir) {
-		console.error(`\n${CHECK_NO} a run that holds Node's permissions starts from its directory, ${runDir}; start it there, or without --permission`);
+		console.error(`\n${CHECK_NO} ${startFromOwnDirRefusal(runDir)}`);
 		return 1;
 	}
 	if (report !== undefined) return await reportedGrants(command, shell, ports, report);
@@ -181,7 +190,7 @@ export async function runCli(args: string[], given: NodeJS.ProcessEnv, ports: TC
 		const warnedWorld = world;
 		loop = ports.eventLoop((heldMs, work) =>
 			warnedWorld.eventLogger.warn(
-				`the event loop was held for ${heldMs} ms, past ${LOOP_BLOCK_WARN_MS} ms, ${work.length === 0 ? "outside every phase, cycle, step and statement" : `while ${work.join("; ")} ran`}, so the process didn't respond meanwhile: a synchronous path ran on it`,
+				`the event loop was blocked for ${heldMs} ms, longer than the ${LOOP_BLOCK_WARN_MS} ms limit, ${work.length === 0 ? "outside every phase, cycle, step and statement" : `while ${work.join("; ")} ran`}. The process couldn't respond during that time because synchronous code was running.`,
 			),
 		);
 		verification = parsed.dryRun ? undefined : handed;
@@ -259,7 +268,7 @@ export async function runCli(args: string[], given: NodeJS.ProcessEnv, ports: TC
 /** Returns the file of the store of records of the repository that holds the suite's file `file`. Throws where no git checkout holds it. */
 async function suiteStoreOf(file: string, ports: TCliPorts): Promise<string> {
 	const store = await ports.actualities.recordsStoreAt(path.dirname(path.resolve(file)));
-	if (store === undefined) throw new Error(`no git checkout holds the suite ${file}, so it has no repository whose store of records it writes. Run it from a checkout.`);
+	if (store === undefined) throw new Error(`the suite ${file} isn't inside a git checkout, so there is no repository store to write its records to. Run it from a checkout.`);
 	return store;
 }
 
@@ -305,7 +314,7 @@ function clear(clears: readonly string[], fs: TConfigFiles, rehearsal: boolean):
 	const dir = process.cwd();
 	for (const cleared of clears) {
 		const at = path.resolve(dir, cleared);
-		if (path.isAbsolute(cleared) || path.relative(dir, at).startsWith("..")) throw new Error(`the config clears ${cleared}, outside its directory. Name a path in ${dir}.`);
+		if (path.isAbsolute(cleared) || path.relative(dir, at).startsWith("..")) throw new Error(clearsOutsideRefusal(cleared, dir));
 		if (!rehearsal) fs.rmSync(at, { recursive: true, force: true });
 	}
 }
@@ -365,7 +374,7 @@ async function launchRead(r: TRunCommand, shell: NodeJS.ProcessEnv, ports: TCliP
 	try {
 		return await launchReadOf(r, shell, ports, share);
 	} catch (error) {
-		console.error(`\n${CHECK_NO} the options, run policy and dependencies of the config in ${r.runDir} weren't read: ${PhaseRunner.formatError(error)}`);
+		console.error(`\n${CHECK_NO} the options, run policy and dependencies of the config in ${r.runDir} couldn't be read: ${PhaseRunner.formatError(error)}`);
 		return { status: 1 };
 	}
 }
@@ -446,8 +455,8 @@ async function processGrantsOf(
 	const grants = status === 0 && reported !== undefined && "grants" in reported ? reported.grants : undefined;
 	if (kept === undefined || grants === undefined) ports.fs.rmSync(report, { force: true });
 	if (grants !== undefined) return grants;
-	const cause = reported !== undefined && "failure" in reported ? reported.failure : `ended with status ${status} without stating why`;
-	console.error(`\n${CHECK_NO} ${r.runDir}'s features don't start: the process that reads their grants ${cause}`);
+	const cause = reported !== undefined && "failure" in reported ? reported.failure : `ended with status ${status} and gave no reason`;
+	console.error(`\n${CHECK_NO} the features of ${r.runDir} weren't started: ${PERMISSIONS_NEEDED_BY} ${cause}`);
 	return undefined;
 }
 
@@ -468,7 +477,7 @@ async function reportedGrants(r: TRunCommand, shell: NodeJS.ProcessEnv, ports: T
 		ports.permission.reportGrants(report, { grants: await new Runner(world).processGrants(csteppers, featuresBackgrounds) });
 		return 0;
 	} catch (error) {
-		ports.permission.reportGrants(report, { failure: `didn't read them: ${PhaseRunner.formatError(error)}` });
+		ports.permission.reportGrants(report, { failure: `${GRANTS_UNREAD}: ${PhaseRunner.formatError(error)}` });
 		return 1;
 	} finally {
 		process.off("exit", ended);
@@ -589,24 +598,21 @@ export async function usageStatus(specl: TSpecl, steppers: TCliPorts["steppers"]
 const RUN_OPTIONS_HELP: readonly THelpEntry[] = [
 	{
 		name: `${OPTION_CONFIG} config.json`,
-		does: "the config a run reads, in place of the config.json of its first base, or of the working directory where a base doesn't hold one",
+		does: "the config to use. Without it, a run uses the config.json of its first base, or of the working directory when that base has none",
 	},
 	{ name: "--cwd directory", does: "the working directory of a run" },
-	{ name: OPTION_HELP, does: "prints this, with the variables the steppers of the config read" },
+	{ name: OPTION_HELP, does: "prints this help, with the variables the config's steppers read" },
 	{ name: OPTION_SHOW_STEPPERS, does: "prints each step of the steppers the config lists" },
-	{ name: OPTION_ENV_EXAMPLE, does: "prints the variables that set the config's options as an env file, each with what it holds" },
-	{ name: `${OPTION_WITH_STEPPERS} stepper[,stepper]`, does: "loads these steppers with those the config lists" },
+	{ name: OPTION_ENV_EXAMPLE, does: "prints the variables that set the config's options as an env file, each with its description" },
+	{ name: `${OPTION_WITH_STEPPERS} stepper[,stepper]`, does: "loads these steppers in addition to those the config lists" },
 	{ name: `${OPTION_RUN_POLICY} place dir:access[,dir:access]`, does: "a run policy, which selects the features by their directories" },
 	{ name: `${OPTION_STATEMENT} "a statement"`, does: "a line that runs after the filtered features, or alone; repeatable" },
 	{ name: OPTION_DRY_RUN, does: "lists the features a run policy and a filter select, without running them" },
 	{
 		name: OPTION_ONCE,
-		does: "runs each feature whose source or whose reads changed since its last run, with the features it reads from, and skips a group whose features all hold",
+		does: "runs each feature whose source or inputs changed since its last run, with the features it depends on, and skips a group in which nothing changed since it passed",
 	},
-	{
-		name: OPTION_LIST,
-		does: "prints the configs a suite lists as a JSON array, or lists the features of a config with why each runs or that it holds as it was, in place of running them",
-	},
+	{ name: OPTION_LIST, does: "instead of running, prints the configs a suite lists as a JSON array, or lists a config's features with why each would run or that it is unchanged" },
 ];
 
 /** The words that name a config, a suite, and the features a run executes. */
@@ -616,13 +622,13 @@ const FILTER_WORD = "[filter[,filter]]";
 
 /** What each word of a run names. */
 const RUN_WORDS_HELP: readonly THelpEntry[] = [
-	{ name: CONFIG_WORD, does: "a config, which runs from its directory with the bases, filter and clears it states" },
+	{ name: CONFIG_WORD, does: "a config, which runs from its directory with the bases, filter and clears set in it" },
 	{
 		name: SUITE_WORD,
-		does: 'a JSON file whose "configs" lists configs, which run with the filter and options, the configs of one directory in that order until one of them fails',
+		does: 'a JSON file whose "configs" lists configs. Each runs with the filter and options given. Configs in the same directory run in the listed order and stop at the first that fails',
 	},
-	{ name: "base[,base]", does: "each a directory that holds features or backgrounds, or a package's export, such as @haibun/shu/waypoints" },
-	{ name: FILTER_WORD, does: "regular expressions of feature paths; ^(?!.*name) leaves out each feature whose path holds name" },
+	{ name: "base[,base]", does: "each is a directory that contains features or backgrounds, or a package's export, such as @haibun/shu/waypoints" },
+	{ name: FILTER_WORD, does: "regular expressions of feature paths; ^(?!.*name) leaves out each feature whose path contains name" },
 ];
 
 /** Returns the option each stepper the config lists declares, by the variable that sets it, with what it holds. */

@@ -10,9 +10,10 @@ import { readAction, writeAction } from "../../domains/actions.js";
 import { recordChange } from "../domains/contract.js";
 import { stepMethodName } from "../domains/step-method.js";
 import { heldAuthority } from "../../domains/session-authority.js";
+import { componentReadsAtClause, noDelegationRecordedRefusal, revokedReason, undeclaredCallSaid } from "../../pipelines/session-authority.js";
 import { runSteppers } from "../../actuality/domains/world.js";
 import AuthorityStepper from "../../../steps/authority-stepper.js";
-import { callStepAsComponent, componentGrants, runAsComponent } from "./call-step.js";
+import { callStepAsComponent, componentGrants, runAsComponent, undeclaredReadsRefusal } from "./call-step.js";
 import { componentPath, componentTargetPath } from "../../domains/authority-types.js";
 import { declareDomain } from "../../domains/declared-at.js";
 import { HOLDER_KIND } from "../../domains/caveats.js";
@@ -122,9 +123,9 @@ describe("a component's call", () => {
 
 	it("is refused where the component doesn't hold its delegation, once it is revoked, and for a step it doesn't declare", async () => {
 		const refusal = async (lines: string[]) => (await passWithDefaults(lines.join("\n"), [AuthorityStepper, ComponentStepper])).featureResults[0]?.stepResults.at(-1)?.errorMessage;
-		expect(await refusal(["post as the poster"])).toContain(`the instance didn't record a delegation to ${POSTER}`);
-		expect(await refusal(["hold the poster's delegation", "revoke the poster's delegation", "post as the poster"])).toContain(`${DELEGATION} was revoked`);
-		expect(await refusal(["hold the poster's delegation", "call an undeclared step as the poster"])).toContain("doesn't call ComponentStepper-holdThePoster");
+		expect(await refusal(["post as the poster"])).toContain(noDelegationRecordedRefusal(POSTER));
+		expect(await refusal(["hold the poster's delegation", "revoke the poster's delegation", "post as the poster"])).toContain(revokedReason(DELEGATION));
+		expect(await refusal(["hold the poster's delegation", "call an undeclared step as the poster"])).toContain(undeclaredCallSaid(POSTER, "ComponentStepper-holdThePoster"));
 	});
 });
 
@@ -194,11 +195,11 @@ describe("a component that reads one type", () => {
 
 	it("is refused a delegation over its own path, which doesn't name its type, and a type that isn't declared", async () => {
 		expect((await run(["hold the reader's delegation over its own path"]))?.errorMessage).toContain(
-			`declares that it reads ${BULLETIN} at ${componentTargetPath({ component: READER, reads: BULLETIN })}`,
+			componentReadsAtClause(BULLETIN, componentTargetPath({ component: READER, reads: BULLETIN })),
 		);
 		readerReads = "Undeclared";
 		try {
-			expect((await run(["hold the reader's delegation over its type"]))?.errorMessage).toContain("reads Undeclared, which isn't a persisted type");
+			expect((await run(["hold the reader's delegation over its type"]))?.errorMessage).toContain(undeclaredReadsRefusal("ReaderStepper", READER, "Undeclared"));
 		} finally {
 			readerReads = BULLETIN;
 		}

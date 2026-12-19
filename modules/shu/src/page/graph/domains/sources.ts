@@ -11,6 +11,6 @@ export const SOURCE_FORMAT_IDS = SOURCE_FORMATS.map(({ id }) => id) as [TSourceF
 /** The format `id` names. Throws for an id the catalog doesn't hold, which a persisted choice of a removed format would be. */
 export function sourceFormat(id: string): TSourceFormat {
 	const format = SOURCE_FORMATS.find((one) => one.id === id);
-	if (format === undefined) throw new Error(`the graph doesn't read a source format "${id}"; choose one of ${SOURCE_FORMAT_IDS.join(", ")}`);
+	if (format === undefined) throw new Error(`"${id}" isn't a source format the graph offers. Choose one of ${SOURCE_FORMAT_IDS.join(", ")}.`);
 	return format;
 }

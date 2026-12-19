@@ -47,7 +47,9 @@ export async function moveActuality(world: TWorld, event: TLifecycleEvent, state
 	const before = held.state.get();
 	const after = held.dispatch(event);
 	if (after === before)
-		throw new Error(`actuality refused the ${event.type} ${event.stage} of ${event.id} while the actuality is ${before.status}; start a level before its end, and end it once`);
+		throw new Error(
+			`the ${event.stage} event of the ${event.type} ${event.id} was rejected because the actuality is ${before.status}. A level must start before it ends, and it ends only once.`,
+		);
 	const written = await writeLevelRecord(world.shared.defaultStore(), world.runtime.levels, { move: event, after, timestamp: event.timestamp }, world.tag, stated);
 	if (written !== undefined) await world.runtime.kept?.merge(levelNode(written));
 	world.eventLogger.emit(event);

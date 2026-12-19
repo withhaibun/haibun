@@ -45,6 +45,22 @@ const NODE_MODULES = "node_modules";
 const PACKAGE_JSON = "package.json";
 const UTF8 = "utf-8";
 
+/** The refusal of a module that depends on a package no directory at or above the module installs. */
+export const missingDependencyRefusal = (moduleDir: string, name: string): string => `${moduleDir} depends on ${name}, which isn't installed at or above it. Run npm install.`;
+
+/** The lead of the refusal of a tsconfig file that isn't JSON, which names the file. */
+export const tsconfigUnreadableLead = (tsconfig: string): string => `${tsconfig} could not be read as JSON`;
+
+/** The refusal of a dependsOn path that doesn't exist, which names the entry and the path it resolves to. */
+export const dependsOnMissingRefusal = (dep: string, at: string): string => `dependsOn lists ${dep}, but ${at} doesn't exist. Create the path or remove the entry from dependsOn.`;
+
+/** The lead of the refusal of a directory where git can't report its top level, which precedes git's reason. */
+export const gitRevParseFailedSaid = (dir: string): string => `git rev-parse --show-toplevel failed in ${dir}`;
+
+/** The refusal of two sources whose digests share a key, since one digest would overwrite the other. */
+export const sameSourceKeyRefusal = (key: string): string =>
+	`two sources have the same key ${key}, so one's digest would overwrite the other's. Move one root, or rename one stepper.`;
+
 /** The module directory each directory resolves to, read once per process, since a module's place doesn't move while a process reads its state. */
 const moduleRoots = new Map<string, string | undefined>();
 
@@ -109,7 +125,7 @@ function dependedModules(moduleDir: string): string[] {
 		const found = lookup(name)
 			?.map((dir) => path.join(dir, name))
 			.find((candidate) => nodeFS.existsSync(candidate));
-		if (found === undefined) throw new Error(`${moduleDir} depends on ${name}, which isn't installed at or above it. Run npm install.`);
+		if (found === undefined) throw new Error(missingDependencyRefusal(moduleDir, name));
 		const real = nodeFS.realpathSync(found);
 		return real.split(path.sep).includes(NODE_MODULES) ? [] : [real];
 	});
@@ -124,7 +140,7 @@ function compilerOptionsOf(tsconfig: string, moduleDir: string): z.output<typeof
 	try {
 		return TsConfigSchema.parse(JSON.parse(nodeFS.readFileSync(tsconfig, UTF8))).compilerOptions;
 	} catch (err: unknown) {
-		throw new Error(`${tsconfig} could not be read as JSON, so the source directory of ${moduleDir} can't be determined. Correct the file: ${errorDetail(err)}`);
+		throw new Error(`${tsconfigUnreadableLead(tsconfig)}, so the source directory of ${moduleDir} can't be determined. Correct the file: ${errorDetail(err)}`);
 	}
 }
 
@@ -353,7 +369,7 @@ export function dependencyRoots(specl: TSpecl, bases: readonly string[], configD
 	}
 	for (const dep of specl.dependsOn ?? []) {
 		const at = namesPackage(dep) ? packageLocation(dep, configDir, nodeFS) : path.resolve(configDir, dep);
-		if (!nodeFS.existsSync(at)) throw new Error(`dependsOn names ${dep}, and ${at} doesn't exist. Create the path or remove the entry from dependsOn.`);
+		if (!nodeFS.existsSync(at)) throw new Error(dependsOnMissingRefusal(dep, at));
 		roots.add(nodeFS.realpathSync(at));
 	}
 	return [...roots].sort();
@@ -389,9 +405,7 @@ async function readRepositoryTop(dir: string): Promise<string | undefined> {
 		const parsedErr = GitStderrSchema.safeParse(err);
 		const said = parsedErr.success ? String(parsedErr.data.stderr ?? "").trim() : "";
 		if (said.includes("not a git repository")) return undefined;
-		throw new Error(
-			`git rev-parse --show-toplevel failed in ${dir}, so its dependency state can't be read. Check that the directory exists and that git runs there: ${said || errorDetail(err)}`,
-		);
+		throw new Error(`${gitRevParseFailedSaid(dir)}, so its dependency state can't be read. Check that the directory exists and that git runs there: ${said || errorDetail(err)}`);
 	}
 }
 
@@ -492,7 +506,7 @@ export async function dependencyState(roots: readonly string[], reach: TSourceRe
 	const listed = new Map<string, TRepositoryFile>();
 	const digests: TDigest = {};
 	const hold = (key: string, digest: string) => {
-		if (digests[key] !== undefined) throw new Error(`two sources are keyed ${key}, and one digest would replace the other. Move one root, or rename one stepper.`);
+		if (digests[key] !== undefined) throw new Error(sameSourceKeyRefusal(key));
 		digests[key] = digest;
 	};
 	for (const held of read) {
@@ -522,7 +536,7 @@ export async function featureSources(bases: readonly string[], cwd: string, hash
 		if (held === undefined) return undefined;
 		for (const { file, digest } of held.files) {
 			const at = `/${path.relative(path.dirname(dir), path.join(held.top, file))}`;
-			if (digests[at] !== undefined) throw new Error(`two bases hold the feature ${at}, and one digest would replace the other. Move one feature.`);
+			if (digests[at] !== undefined) throw new Error(`two bases contain the feature ${at}, so one's digest would overwrite the other's. Move one feature.`);
 			digests[at] = digest;
 		}
 	}

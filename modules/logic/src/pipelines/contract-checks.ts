@@ -24,7 +24,7 @@ import { translatedChecks } from "./translated.js";
 import { namedRecords } from "./reads.js";
 
 /** What a check states the call's facts derive, or don't. */
-const DERIVE = "the call's facts derive";
+export const DERIVE = "the call's facts derive";
 const DONT_DERIVE = "the call's facts don't derive";
 
 /** The rules of every relation of `relations`, as one N3 rule set. */
@@ -50,7 +50,7 @@ export function contractChecks(relations: readonly TRelation[], reasoner: TReaso
 			if (!statement.negated) return holds ? { verdict: VERDICT.proved, decidedBy: `${DERIVE} ${text}` } : { verdict: VERDICT.unknown, decidedBy: `${DONT_DERIVE} ${text}` };
 			if (holds) return { verdict: VERDICT.refuted, decidedBy: `${DERIVE} ${text}` };
 			const readBy = reads.get(statement.relation.name);
-			if (readBy === undefined) throw new Error(`a contract's statement names the relation ${statement.relation.name}, which the steppers don't declare`);
+			if (readBy === undefined) throw new Error(`a contract's statement uses the relation ${statement.relation.name}, which no stepper declares`);
 			const open = [...readBy].filter((predicate) => !held.has(predicate));
 			return open.length === 0
 				? { verdict: VERDICT.proved, decidedBy: `${DONT_DERIVE} ${text}, over ${[...readBy].join(", ")}, which the contract states complete` }

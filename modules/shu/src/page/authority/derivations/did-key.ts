@@ -15,7 +15,7 @@ export function didKeyOf(jwk: JsonWebKey): { controller: string; keyId: string }
 
 /** Returns a P-256 public key as its compressed point: the parity of y, then x. */
 function compressedPoint(jwk: JsonWebKey): Uint8Array {
-	if (jwk.x === undefined || jwk.y === undefined) throw new Error("the page's public key doesn't state the coordinates that name it");
+	if (jwk.x === undefined || jwk.y === undefined) throw new Error("the page's public key has no x or y coordinate, so its compressed point can't be computed");
 	const bytes = (b64url: string) => Uint8Array.from(atob(b64url.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
 	const y = bytes(jwk.y);
 	return new Uint8Array([itemAt(y, y.length - 1) & 1 ? 0x03 : 0x02, ...bytes(jwk.x)]);

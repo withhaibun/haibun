@@ -11,7 +11,8 @@ const ofFeature = (expression: TClassExpression | undefined, actualityFeature: s
 
 /** Returns an expression the page built. An actuality feature's records are read by one, so a written expression is refused. */
 const built = (expression: TClassExpression | string | undefined): TClassExpression | undefined => {
-	if (typeof expression === "string") throw new Error("an actuality feature's records are read by an expression the page builds, not a written one");
+	if (typeof expression === "string")
+		throw new Error("an actuality feature's records can't be read with a class expression written as text. Pass an expression object that the page built.");
 	return expression;
 };
 

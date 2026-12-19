@@ -13,6 +13,9 @@ import type { ICell } from "@haibun/core/lib/machines/cell.js";
 /** The source each report of this pipeline names. */
 const EMBEDDER_SOURCE = "embedder";
 
+/** The report of a message that the embedding window sent from an origin other than its own, which the pipeline refuses. */
+export const FOREIGN_ORIGIN_REFUSED = "refused a message from an embedding page at another origin";
+
 /** What the pipeline reads and writes: the channel to the embedding window, the cells of the page view and the delegation
  *  the embedding page last posted, the reader's authority, which holds the delegation, and the page's clock. */
 export type TEmbedding = {
@@ -44,7 +47,7 @@ export function receiveFromEmbedder({ channel, pageView, given, authority, log, 
 				log.report("warn", EMBEDDER_SOURCE, "refused a delegation from the embedding page", { error: errorDetail(err) });
 			}
 		},
-		(origin) => log.report("warn", EMBEDDER_SOURCE, "refused a message from an embedding page at another origin", { origin }),
+		(origin) => log.report("warn", EMBEDDER_SOURCE, FOREIGN_ORIGIN_REFUSED, { origin }),
 	);
 }
 

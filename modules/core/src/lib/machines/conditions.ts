@@ -5,6 +5,9 @@
  * condition past the bound drops the condition held longest, whose next occurrence starts it again.
  */
 
+/** The refusal for a store whose bound holds no condition: the bound must be a whole number of 1 or more. */
+export const boundNotWholeRefusal = (bound: number): string => `the most conditions a Conditions store keeps at once must be a whole number of 1 or more, and ${bound} isn't`;
+
 /** A condition while it holds: the detail of its first and its latest occurrence, when it started, and how often it occurred. */
 export type THeldCondition = { first: string; latest: string; since: number; occurrences: number };
 
@@ -13,7 +16,7 @@ export class Conditions {
 
 	/** `bound` is the most conditions held at once. */
 	constructor(private readonly bound: number) {
-		if (!Number.isInteger(bound) || bound < 1) throw new Error(`a store of conditions holds at least one; ${bound} isn't a whole number of 1 or more`);
+		if (!Number.isInteger(bound) || bound < 1) throw new Error(boundNotWholeRefusal(bound));
 	}
 
 	/** Records an occurrence of the condition `key` at `at`, and returns whether it starts the condition. */

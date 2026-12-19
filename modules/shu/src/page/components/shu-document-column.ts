@@ -436,7 +436,7 @@ export class ShuDocumentColumn extends ShuElement<typeof DocumentColumnSchema> {
 				// one, or why actuality couldn't be read, through the one pathway, with the monitor as its next operation.
 				this.#source.count() === 0
 					? unavailableOrEmpty(this.#run.loaded, ACTUALITY_DOCUMENT, actualityUnavailable(this.#run), {
-							message: "Actuality doesn't hold an event at this level.",
+							message: "Actuality has no event at this log level.",
 							next: actualityStepsNext(),
 						})
 					: html`<shu-virtual-column data-concern=${SHU_CONCERNS["document-view"]} .cursor=${this.#cursorMark} .source=${this.#source} .renderRow=${(i: number, r: unknown) => this.#renderRow(i, r)} ?follow=${true}></shu-virtual-column>`

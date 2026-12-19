@@ -30,6 +30,12 @@ const PAGE_FETCH_TIMEOUT_MS = 30_000;
 /** The most bytes a request step reads of a response's body (review S2): a body past it is refused, rather than held whole in memory. */
 export const PAGE_FETCH_BODY_BYTES = 64 * 1024 * 1024;
 
+/** The refusal for a response body larger than the bytes a request step reads. */
+export const responseBodyTooLarge = (limit: number): string => `the response's body is larger than ${limit} bytes, the most a request step reads`;
+
+/** The start of the refusal of a request whose fetch failed, which names the method and the endpoint; the fetch's cause follows it. */
+export const fetchFailedStart = (method: string, endpoint: string): string => `the fetch of ${method} ${endpoint} failed`;
+
 export const fetchInPage: TPageFetch = async (request) => {
 	const { endpoint, method, headers, postData } = request;
 	const requestHeaders = hasAcceptHeader(headers) ? headers : { accept: "*/*", ...headers };
@@ -48,7 +54,7 @@ export const fetchInPage: TPageFetch = async (request) => {
 		const firstPart = contentType.split(";")[0];
 		const mediaType = firstPart === undefined ? "" : firstPart.trim().toLowerCase();
 		const read = await limitedBody(response, PAGE_FETCH_BODY_BYTES);
-		if (read === undefined) throw new Error(`its response's body is past the ${PAGE_FETCH_BODY_BYTES} bytes a request step reads`);
+		if (read === undefined) throw new Error(responseBodyTooLarge(PAGE_FETCH_BODY_BYTES));
 		if (!isTextMediaType(mediaType)) {
 			const bytes = Buffer.from(read);
 			const captured: TCapturedResponse = {
@@ -79,6 +85,6 @@ export const fetchInPage: TPageFetch = async (request) => {
 		};
 		return { captured };
 	} catch (e) {
-		throw new Error(`the fetch of ${method} ${endpoint} failed: ${errorDetail(e)}`);
+		throw new Error(`${fetchFailedStart(method, endpoint)}: ${errorDetail(e)}`);
 	}
 };

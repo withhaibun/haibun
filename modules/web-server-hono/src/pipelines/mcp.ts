@@ -156,12 +156,12 @@ async function servedRequest(parts: TMcpParts, c: Context, caller: TCaller): Pro
 		c.req.raw.signal.addEventListener("abort", () => held.abort("the client left"), { once: true });
 		parts.verifier.endWhenLapsed(caller.restsOn, held.signal, (reason) => held.abort(reason));
 		const opened = await transport.handleRequest(context);
-		if (!opened) throw new Error("[MCP] the transport didn't open the stream; the request's Accept header must include text/event-stream");
+		if (!opened) throw new Error("[MCP] the event stream wasn't opened. The request's Accept header must include text/event-stream.");
 		return opened;
 	}
 	try {
 		const response = await transport.handleRequest(context);
-		if (!response) throw new Error("[MCP] the transport didn't serve the request; send a JSON-RPC message in the request's body");
+		if (!response) throw new Error("[MCP] the request got no response. Send a JSON-RPC message in the request's body.");
 		return response;
 	} finally {
 		await mcpServer.close();

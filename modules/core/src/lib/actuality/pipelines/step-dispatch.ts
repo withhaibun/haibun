@@ -124,7 +124,7 @@ export async function provedList(ctx: DispatchContext, parent: TFeatureStep, sta
 	if ("refused" in listed) return { failure: actionNotOK(listed.refused) };
 	const proved = await proveStatements(ctx, parent, listed);
 	if (!proved.ok) return { failure: proved };
-	if (read === undefined) return { failure: actionNotOK("the list's statement returned without its list; state a step that returns a list, such as show steps") };
+	if (read === undefined) return { failure: actionNotOK("the statement didn't return a list. Use a step that returns a list here, such as show steps.") };
 	return { list: read };
 }
 
@@ -201,7 +201,9 @@ export async function dispatchStep(ctx: DispatchContext, asCalled: TFeatureStep,
 		// The refusal for a step the registry doesn't hold includes the step's description, as the refusal for an unresolved
 		// line states its reason.
 		const described = action.step.description ? `: ${action.step.description}` : "";
-		return pushAndReturn(stepResultOf(actionNotOK(`The registry doesn't hold ${method}${described}. Load its stepper.`), action, start, Timer.since(), featureStep));
+		return pushAndReturn(
+			stepResultOf(actionNotOK(`No step named ${method} is registered${described}. Load the stepper that declares it.`), action, start, Timer.since(), featureStep),
+		);
 	}
 
 	// The read scope in force where the statement was stated. Its arguments are read in this scope, and
@@ -283,13 +285,13 @@ export async function dispatchStep(ctx: DispatchContext, asCalled: TFeatureStep,
 		}),
 	);
 	if (!actionResult || !lastStepResult) {
-		throw new Error(`${action.stepperName}.${action.actionName} didn't record an action result`);
+		throw new Error(`${action.stepperName}.${action.actionName} finished without producing an action result`);
 	}
 	const ok = actionResult.ok;
 	if (!recorded) return lastStepResult;
 	// A step that doesn't pass while its caller's stream is aborted ends as stopped. The caller stopped it, so the step didn't fail.
 	const ended: TStepEnd = ok ? STATUS.completed : streamContext.getStore()?.signal.aborted ? STATUS.stopped : STATUS.failed;
-	if (!started) throw new Error(`${action.stepperName}.${action.actionName} ended without the record its start writes`);
+	if (!started) throw new Error(`${action.stepperName}.${action.actionName} ended, but there is no record of its start`);
 	const error = actionResult.ok ? undefined : actionResult.errorMessage;
 	const verdict = verdictOf(actionResult);
 	await moveActuality(

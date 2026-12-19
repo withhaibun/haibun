@@ -99,6 +99,16 @@ import { ASK_TOOL_LIMIT_MOST } from "../../../domains/hydration.js";
 const TOOL_LIMIT_MIN = 0;
 /** The attach icon's glyph and its title, which names what it does. */
 const ATTACH_GLYPH = "📎";
+/** The state of a provider whose discovery returned no answer, which the reason of the failure completes. */
+export const DISCOVERY_NO_RESPONSE = "did not respond to discovery";
+/** The notice shown where the catalog completed with no model to choose. */
+export const NO_MODELS_SAID = "Actuality offers no model.";
+/** The accessible name of a file's Remove control, which names the file it removes. */
+export const removeFileLabel = (name: string): string => `Remove ${name}`;
+/** The note beside the draft of a question from the history being edited, which a send starts as a new branch. */
+export const FORK_STARTS_BRANCH = "Send starts a new branch from that question.";
+/** The phrase that states a discussion is a branch of its turn, where the question replies to one. */
+export const AS_BRANCH_OF_TURN = "as a branch of its turn";
 const ATTACH_TITLE = "Add files to the question";
 /** The label of the question settings' field that states what these turns may do. */
 const AUTHORITY_LABEL = "Authority";
@@ -448,7 +458,7 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 		if (without.length === 0) return nothing;
 		return html`<span class="providers-without" data-concern=${SHU_CONCERNS["providers-without"]}>${without.map(
 			({ type, provider }) =>
-				html`<span>${recordRef({ persistedAs: type, id: provider.id })}: ${provider.answered ? "didn't list a model" : provider.why === undefined ? "did not respond to discovery" : `did not respond to discovery: ${provider.why}`}</span>`,
+				html`<span>${recordRef({ persistedAs: type, id: provider.id })}: ${provider.answered ? "didn't list a model" : provider.why === undefined ? DISCOVERY_NO_RESPONSE : `${DISCOVERY_NO_RESPONSE}: ${provider.why}`}</span>`,
 		)}</span>`;
 	}
 
@@ -470,8 +480,7 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 	private offeredModel(): string {
 		this.#settleModel();
 		const { model } = this.state;
-		if (model === undefined)
-			throw new Error("a question is sent to a model, and actuality's catalog is empty while the reader hasn't chosen a model. Register a model with actuality.");
+		if (model === undefined) throw new Error("the question can't be sent because no model is chosen and actuality's model catalog is empty. Register a model with actuality.");
 		return model;
 	}
 
@@ -508,7 +517,7 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 	private forkingTemplate(): TemplateResult | typeof nothing {
 		if (this.#forking === null) return nothing;
 		return html`<span class="forking" ${roleOf("status")} data-concern=${SHU_CONCERNS["chat-forking"]}
-			>Editing an earlier question: Send starts a branch where it replied. <button type="button" @click=${this.onCancelFork}>Cancel</button></span
+			>Editing an earlier question. ${FORK_STARTS_BRANCH} <button type="button" @click=${this.onCancelFork}>Cancel</button></span
 		>`;
 	}
 
@@ -524,7 +533,7 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 		const writing = this.#assumeWriting;
 		const refused = this.#assumeRefused;
 		return html`<span class="forking" data-concern=${SHU_CONCERNS["chat-discussing"]}
-			>Discussing ${records}${inReplyTo === undefined ? "" : ", as a branch of its turn"}${
+			>Discussing ${records}${inReplyTo === undefined ? "" : `, ${AS_BRANCH_OF_TURN}`}${
 				assuming === undefined
 					? ""
 					: html`, <span data-concern=${SHU_CONCERNS["chat-assuming"]} ${liveStatus(`The steps of this branch run assuming ${assuming.persistedAs} ${assuming.id}`)}>assuming ${recordRef(assuming)}</span>`
@@ -534,7 +543,7 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 					? nothing
 					: html`<button
 						type="button" data-concern=${SHU_CONCERNS["chat-assume-otherwise"]}
-						title=${`Writes the hypothesis that the assertion's outcome is ${other}, which the steps of this branch run under`}
+						title=${`Records the hypothesis that the assertion's outcome is ${other}. The steps of this branch then run under that hypothesis.`}
 						?disabled=${writing} ${controlState(ARIA_PARTS.busy, writing)}
 						@click=${this.onAssumeOtherwise}
 					>Assume otherwise</button>`
@@ -583,7 +592,7 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 			${files.map(
 				(file) =>
 					html`<li><span data-concern=${SHU_CONCERNS["ask-file-shown"]}>${file.shown ? html`<img src=${file.shown} alt=${file.name} />` : file.name}</span>
-						<button type="button" ${labelledAs(`Remove ${file.name}`)} @click=${() => this.removeFile(file)}>Remove</button></li>`,
+						<button type="button" ${labelledAs(removeFileLabel(file.name))} @click=${() => this.removeFile(file)}>Remove</button></li>`,
 			)}
 		</ul>`;
 		return html`<div class="ask-files">${disclosure(named, each, this.#filesOpen, { onToggle: this.onFilesToggle })}</div>`;
@@ -614,7 +623,7 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 					${allows ? html`<button type="button" data-concern=${SHU_CONCERNS["turn-allow"]} value=${action} @click=${this.onAllow}>Allow ${action} for these turns</button>` : nothing}
 					${this.thisKeyTemplate()}`;
 				return html`<li>
-					${stepRef(step)} was refused: the turn didn't hold ${actionRef(action)}.
+					${stepRef(step)} was refused because the turn didn't have ${actionRef(action)}.
 					${this.ranTemplate(ran)}
 					${disclosure(RUN_OR_ALLOW_LABEL, controls, false)}
 				</li>`;
@@ -626,14 +635,15 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 	 *  set of its branch; or its refusal. */
 	private ranTemplate(ran: TRan | undefined): TemplateResult | typeof nothing {
 		if (ran === undefined || "running" in ran) return nothing;
-		if ("record" in ran) return html`<span data-concern=${SHU_CONCERNS["turn-ran"]}>Ran as ${recordRef(ran.record)}; the next question carries it.</span>`;
-		if ("assuming" in ran) return html`<span data-concern=${SHU_CONCERNS["turn-proved-assuming"]}>Proved assuming ${recordRef(ran.assuming)}, which records no step.</span>`;
+		if ("record" in ran) return html`<span data-concern=${SHU_CONCERNS["turn-ran"]}>Ran as ${recordRef(ran.record)}. The next question includes this record.</span>`;
+		if ("assuming" in ran)
+			return html`<span data-concern=${SHU_CONCERNS["turn-proved-assuming"]}>Proved under the assumption ${recordRef(ran.assuming)}. No step was recorded.</span>`;
 		return html`<shu-refusal data-concern=${SHU_CONCERNS["turn-run-refusal"]} .refusal=${ran.refusal}></shu-refusal>`;
 	}
 
 	/** The words that name the key these turns and a run act with, linked to the page's key. */
 	private thisKeyTemplate(): TemplateResult {
-		return html`<span>A run and an allowance use <button type="button" @click=${openAuthority}>this key</button>.</span>`;
+		return html`<span>Running a call and allowing an action both use <button type="button" @click=${openAuthority}>this key</button>.</span>`;
 	}
 
 	/**
@@ -645,15 +655,15 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 		const delegated = asked === null ? [] : asked.delegated;
 		return html`<shu-field label=${AUTHORITY_LABEL}>
 			<div class="authority">
-				${delegated.length > 0 ? html`<p data-concern=${SHU_CONCERNS["turn-held"]}>The last turn held ${delegated.map((action, i) => html`${i ? ", " : ""}${actionRef(action)}`)}.</p>` : nothing}
+				${delegated.length > 0 ? html`<p data-concern=${SHU_CONCERNS["turn-held"]}>The last turn was delegated ${delegated.map((action, i) => html`${i ? ", " : ""}${actionRef(action)}`)}.</p>` : nothing}
 				${
 					allowed.length > 0
-						? html`<p>These turns are also given:</p>
+						? html`<p>These turns are also allowed:</p>
 							<ul>
 								${allowed.map((action) => html`<li>${actionRef(action)} <button type="button" value=${action} @click=${this.onWithdraw}>Withdraw</button></li>`)}
 							</ul>`
 						: delegated.length === 0
-							? html`<p>These turns hold the actions that <button type="button" @click=${openAuthority}>this key</button> delegates to them.</p>`
+							? html`<p>These turns can use the actions that <button type="button" @click=${openAuthority}>this key</button> delegates to them.</p>`
 							: nothing
 				}
 			</div>
@@ -720,11 +730,11 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 					this.#models.length > 0
 						? html`<shu-field label=${MODEL_LABEL}><shu-combobox class="model-select" concern=${SHU_CONCERNS["model-select"]} label=${MODEL_LABEL} placeholder="model..." .options=${this.#models.map((m) => ({ value: m.id, label: m.displayName || m.id }))} .value=${this.offeredModel()} @combo-change=${this.onModelChange}></shu-combobox></shu-field>`
 						: this.#catalog.completed
-							? html`<span data-concern=${SHU_CONCERNS["no-models"]}>Actuality doesn't hold a model.</span>`
+							? html`<span data-concern=${SHU_CONCERNS["no-models"]}>${NO_MODELS_SAID}</span>`
 							: nothing
 				}
 				${this.providersWithoutTemplate()}
-				<shu-field label=${TOOL_CALLS_LABEL} title="The most rounds of tool calls a turn makes. A round is one reply from the model with the calls it requests. A turn that uses every round without a response fails, and 0 doesn't offer the model a tool.">
+				<shu-field label=${TOOL_CALLS_LABEL} title="The most rounds of tool calls a turn makes. A round is one reply from the model with the calls it requests. A turn that uses every round without a response fails. With 0, the model is offered no tools.">
 					<input class="tool-limit" type="number" ${labelledAs(TOOL_CALLS_LABEL)} min=${TOOL_LIMIT_MIN} max=${ASK_TOOL_LIMIT_MOST} step="1" .value=${String(this.state.toolLimit)} data-concern=${SHU_CONCERNS["tool-limit"]} @change=${this.onToolLimitChange}>
 				</shu-field>
 				${this.authorityTemplate(conversation.asked)}
@@ -864,10 +874,10 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 	/** Keeps each file `input` holds, and adds each record to the files the next question names. A refusal is shown. */
 	private async keepFiles(input: HTMLInputElement): Promise<void> {
 		try {
-			if (input.files === null) throw new Error("the file input changed without a file list; the ask reads files only from an input of type file");
+			if (input.files === null) throw new Error("the changed input has no file list, so no file was added. Files are added only from an input of type file.");
 			for (const file of input.files) {
 				const keep = chosenConversation()?.steps.file;
-				if (keep === undefined) throw new Error(`actuality doesn't declare a step that returns ${CONVERSATION_DOMAIN.FILE}, which keeps a question's file`);
+				if (keep === undefined) throw new Error(`the file can't be added to the question because actuality declares no step that returns ${CONVERSATION_DOMAIN.FILE}`);
 				const params = { [FILE_PARAM.file]: await readAsDataUrl(file), [FILE_PARAM.name]: file.name };
 				const { persistedAs, id } = await conduit().follow(acts(keep.method, params), "ask: keep the question's file", IndividualAddressSchema);
 				const shown = isImageFormat(file.type) ? URL.createObjectURL(file) : undefined;
@@ -895,7 +905,7 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 	async enter(text: string): Promise<void> {
 		await this.updateComplete;
 		const input = this.shadowRoot?.querySelector<HTMLTextAreaElement>(".chat-input");
-		if (!input) throw new Error("the ask pane doesn't render its input line");
+		if (!input) throw new Error("the ask pane's question input isn't rendered, so the text can't be entered");
 		input.value = text;
 		askDraft.set(text);
 		await this.submitChat();

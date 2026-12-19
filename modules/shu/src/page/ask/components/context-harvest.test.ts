@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect, beforeEach } from "vitest";
-import { harvestChatViewLd } from "./context-harvest.js";
+import { activePaneNotOpenRefusal, harvestChatViewLd } from "./context-harvest.js";
 import { activePane } from "../../root.js";
 
 type TView = HTMLElement & { summarizeForContext(): unknown | null };
@@ -134,11 +134,11 @@ describe("harvestChatViewLd: an activePane key that doesn't match an open pane",
 		activePane.set("a-pane-that-closed");
 		mount(a, b);
 		// The error names the key and the open panes, so a developer can find the writer that set the key.
-		expect(() => harvestChatViewLd(document)).toThrow(/"a-pane-that-closed".*isn't one of the 2 open pane\(s\).*"first", "second"/s);
+		expect(() => harvestChatViewLd(document)).toThrow(activePaneNotOpenRefusal("a-pane-that-closed", ["first", "second"]));
 	});
 
 	it("throws when the signal was never set, so a model's prompt doesn't state that a pane isn't selected", () => {
 		mount(pane("first", view("shu-entity-column", { "@id": "e1" })));
-		expect(() => harvestChatViewLd(document)).toThrow(/activePane is null/);
+		expect(() => harvestChatViewLd(document)).toThrow(activePaneNotOpenRefusal(null, ["first"]));
 	});
 });

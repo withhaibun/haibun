@@ -26,7 +26,8 @@ function paneName(pane: HTMLElement): string {
 function componentOf(pane: HTMLElement): string {
 	const [view] = topSummarizers(pane);
 	const shown = view === undefined ? pane.firstElementChild : view;
-	if (shown === null) throw new Error(`the column pane ${JSON.stringify(paneKeyOf(pane))} doesn't hold an element. The column strip renders a view in each pane.`);
+	if (shown === null)
+		throw new Error(`the column pane ${JSON.stringify(paneKeyOf(pane))} is empty: it contains no view element. The column strip must render a view in each pane.`);
 	return shown.tagName.toLowerCase();
 }
 
@@ -41,6 +42,16 @@ const summarizes = (el: Element): el is TSummarizes => typeof (el as Partial<TSu
  */
 export const HARVEST_MEMBERS = 200;
 
+/** The statement that a view's summary with `items` doesn't match the collection schema, which names the schema. */
+export const SUMMARY_MISMATCH_SAID = `a view's summary has "items" but doesn't match ViewCollectionSchema`;
+
+/** The refusal of a view whose summary the harvest rejects, which names the view's tag. */
+export const invalidSummaryRefusal = (tag: string): string => `<${tag}> returned an invalid context summary`;
+
+/** The message for an active pane that is none of the open panes, which names the signal's value and each open pane's key. */
+export const activePaneNotOpenRefusal = (activeKey: string | null, keys: readonly string[]): string =>
+	`harvestChatViewLd: activePane is ${JSON.stringify(activeKey)}, which isn't one of the ${keys.length} open pane(s): [${keys.map((key) => JSON.stringify(key)).join(", ")}]. The pane router is the only writer of activePane. Check where the router sets it.`;
+
 /**
  * Returns a view's summary with at most `holds` members.
  *
@@ -54,8 +65,7 @@ export const HARVEST_MEMBERS = 200;
 export function harvested(summary: TLinkedData, holds: number): TLinkedData {
 	if (!Array.isArray(summary.items)) return summary;
 	const collection = ViewCollectionSchema.safeParse(summary);
-	if (!collection.success)
-		throw new Error(`a view's summary states "items" but doesn't conform to ViewCollectionSchema: ${collection.error.message}. Return a view collection from summarizeForContext.`);
+	if (!collection.success) throw new Error(`${SUMMARY_MISMATCH_SAID}: ${collection.error.message}. Return a view collection from summarizeForContext.`);
 	const { items, totalItems } = collection.data;
 	if (items.length <= holds) return summary;
 	return { ...summary, items: items.slice(0, holds), [PAGE_TERMS.partOf]: collection.data["@id"], totalItems: totalItems ?? items.length };
@@ -84,7 +94,10 @@ export function harvestChatViewLd(root: ParentNode): TLinkedData[] {
 	// stating that the reader hasn't selected a view while a view is on screen.
 	if (!active)
 		throw new Error(
-			`harvestChatViewLd: activePane is ${JSON.stringify(activeKey)}, which isn't one of the ${panes.length} open pane(s): [${panes.map((p) => JSON.stringify(paneKeyOf(p))).join(", ")}]. The pane router is the only writer of activePane. Check where the router sets it.`,
+			activePaneNotOpenRefusal(
+				activeKey,
+				panes.map((p) => paneKeyOf(p)),
+			),
 		);
 	const blocks: TLinkedData[] = [];
 	for (const el of topSummarizers(active)) {
@@ -95,7 +108,7 @@ export function harvestChatViewLd(root: ParentNode): TLinkedData[] {
 		} catch (err) {
 			// A summary that ViewCollectionSchema rejects is a fault in its view. The error names the view's tag, so a
 			// developer can find the view.
-			throw new Error(`<${el.tagName.toLowerCase()}> returned an invalid context summary: ${errorDetail(err)}`, { cause: err });
+			throw new Error(`${invalidSummaryRefusal(el.tagName.toLowerCase())}: ${errorDetail(err)}`, { cause: err });
 		}
 	}
 	const manifest = viewCollection({

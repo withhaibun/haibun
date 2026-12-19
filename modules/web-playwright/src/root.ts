@@ -51,7 +51,11 @@ export function browserPorts(world: TWorld, options: () => TBrowserOptions, obse
 /** Serves the relay over `webserver`'s `/rpc` as `relay.attach` and `relay.send`, each requiring `attachAction`. */
 export function serveRelay(webserver: IWebServer, attachAction: TAction, onError: (error: unknown) => void): TBrowserRelay {
 	const relay = new BrowserRelay(onError);
-	webserver.addRpcMethods(RELAY_METHOD_PREFIX, { description: "The browser a person runs, attached through their extension" }, relayMethods(relay, attachAction));
+	webserver.addRpcMethods(
+		RELAY_METHOD_PREFIX,
+		{ description: "Methods for a person's own browser, which their extension attaches to this instance" },
+		relayMethods(relay, attachAction),
+	);
 	return relay;
 }
 

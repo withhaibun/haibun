@@ -9,7 +9,9 @@ import { Access, BODY_LABEL, NOTE_LABEL, LinkRelations, noteDomainDefinition, Ac
 import { bodyDomainDefinition } from "../../domains/resource-domains.js";
 import { recordOf } from "../../records/pipelines/record-reads.js";
 import { ChangedSinceRead, referenceTo, WRITE_VERB, type TUnitWrite } from "../../records/domains/unit.js";
-import { newStoreChain, QuadStore } from "./quad-store.js";
+import { heldByStoreLabel, newStoreChain, ownedByDifferentStoresRefusal, QuadStore, unheldTargetRefusal } from "./quad-store.js";
+import { unownedEmbeddingRefusal } from "../../records/derivations/unit-parts.js";
+import { WIDER_THAN_EDGE_TARGET } from "../../records/derivations/level-bounds.js";
 import { declaredTypes, inTestStep, OPEN_TEST_LEVELS, storeDeclaring, storeOfDomains, TEST_LEVELS } from "../../test/declared-types.js";
 import type { IQuadStore } from "../ports.js";
 import type { AccessLevel } from "../../domains/access-levels.js";
@@ -74,7 +76,7 @@ describe("a unit the in-memory store writes", () => {
 			const target = await store.create(note("the subject", Access.opened));
 			const narrow = await store.create(note("a private remark", Access.private, target));
 			expect(await edgesOf(store, NOTE_LABEL, narrow, LinkRelations.TARGET.rel)).toEqual([[target, NOTE_LABEL]]);
-			await expect(store.create(note("a public remark", Access.public, target))).rejects.toThrow("read more widely than");
+			await expect(store.create(note("a public remark", Access.public, target))).rejects.toThrow(WIDER_THAN_EDGE_TARGET);
 		});
 	});
 
@@ -109,7 +111,7 @@ describe("a unit the in-memory store writes", () => {
 	it("refuses a record embedded under an edge its owner's type doesn't declare owns, and doesn't hold either record", async () => {
 		const store = noteStore();
 		await expect(store.create({ "@type": NOTE, id: "n1", about: { id: "n2", title: "embedded", accessLevel: Access.private }, accessLevel: Access.private })).rejects.toThrow(
-			"Note embeds a Note record under its edge about, which its type doesn't declare owns",
+			unownedEmbeddingRefusal(NOTE, NOTE, "about"),
 		);
 		expect(await store.query({ namedGraph: NOTE })).toEqual([]);
 	});
@@ -128,7 +130,7 @@ describe("a unit the in-memory store writes", () => {
 	it("refuses an edge to a record the store doesn't hold, and keeps the record whose edge reaches one it holds", async () => {
 		const store = noteStore();
 		await expect(store.merge({ "@type": NOTE, id: "n1", about: referenceTo(NOTE, "absent"), accessLevel: Access.private })).rejects.toThrow(
-			`${NOTE} "n1" holds an edge about to ${NOTE}:absent, which the store doesn't hold`,
+			unheldTargetRefusal({ label: NOTE, id: "n1" }, "about", { label: NOTE, id: "absent" }),
 		);
 		expect(await store.query({ namedGraph: NOTE }), "a refused unit isn't held in part").toEqual([]);
 		await notesHeld(store, "held");
@@ -141,7 +143,7 @@ describe("a unit the in-memory store writes", () => {
 		await expect(
 			store.merge({ "@type": NOTE, id: "n1", in: referenceTo(NOTE, "absent"), accessLevel: Access.private }),
 			"a held target, which the relation's one edge reaches",
-		).rejects.toThrow(`${NOTE} "n1" holds an edge in to ${NOTE}:absent, which the store doesn't hold`);
+		).rejects.toThrow(unheldTargetRefusal({ label: NOTE, id: "n1" }, "in", { label: NOTE, id: "absent" }));
 		await store.merge({ "@type": NOTE, id: "n1", after: referenceTo(NOTE, "first"), accessLevel: Access.private });
 		await store.merge({ "@type": NOTE, "@id": "n1", after: referenceTo(NOTE, "second"), accessLevel: Access.private });
 		expect(await edgesOf(store, NOTE, "n1", "after"), "a reference, which replaces the relation's other edge").toEqual([["second", NOTE]]);
@@ -187,7 +189,7 @@ describe("a unit the in-memory store writes", () => {
 		const OTHER = "Other";
 		const spanning = new QuadStore(chain, undefined, () => declaredTypes({ ...NOTES, [OTHER]: { edges: { holds: edge([NOTE], { owns: true }) } } }));
 		await expect(spanning.create({ "@type": OTHER, id: "o1", holds: { id: "n3", title: "part", accessLevel: Access.private }, accessLevel: Access.private })).rejects.toThrow(
-			'Other "o1" owns records that different stores hold: Note (a backing store), Other (this store)',
+			ownedByDifferentStoresRefusal({ label: OTHER, id: "o1" }, [heldByStoreLabel(NOTE, true), heldByStoreLabel(OTHER, false)]),
 		);
 		expect(await backing.query({ subject: "n3" })).toEqual([]);
 	});

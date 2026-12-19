@@ -22,8 +22,23 @@ import { CALLER_KIND, type TCallAttribution } from "../../domains/capability-con
  *  for the writer, and an assertion that states the assertion set whose member it is, which a stored assertion never is. */
 export const ATTRIBUTION_ISSUE = { unstated: "unstated" } as const;
 
+/** The remedy of a caller that isn't whoever made a record: it recalls the record by stating when the record stopped holding. */
+export const RECALL_REMEDY = "Recall it by stating its invalidatedAtTime";
+
+/** The part of a refusal that says whoever made a record is the only caller that removes it. */
+export const ONLY_WHOEVER_MADE_IT = "only whoever made it does";
+
 /** The refusal of a caller that didn't prove a key, where `name` names whoever made it and the store states that from the key. */
 const unprovenRefusal = (detail: string): CausedRefusal => new CausedRefusal({ cause: REFUSAL_CAUSE.unproven }, PROVE_KEY, detail);
+
+/** The refusal of `caller`'s removal of the record `name`, which the principals `attributed` made, with the remedy that recalls it. */
+export const unremovableRefusal = (name: TRecordName, attributed: readonly string[], caller: string): string =>
+	`${name.label} "${name.id}" is attributed to ${attributed.join(", ")}, so ${caller} doesn't remove it: ${ONLY_WHOEVER_MADE_IT}. ${RECALL_REMEDY}`;
+
+/** The refusal of a write that states an attribution through `rel` other than its writer's, where `caller` is the writer and `stated` the
+ *  principals the write states. */
+export const attributionWriteRefusal = (label: string, rel: string, stated: readonly string[], caller: string): string =>
+	`a ${label} attributes its writer through ${rel}, which this write states as ${stated.join(", ")}, so ${caller} doesn't write it. Leave ${rel} out, and the store states its writer`;
 
 /** Returns the refusal of `acting`'s removal of `name`, which `attributed` made, or undefined where it may remove it. A record without an
  *  attribution is removed as any record is. A caller that didn't prove a key is refused as `unproven`, and another caller as `unheld` by
@@ -31,8 +46,7 @@ const unprovenRefusal = (detail: string): CausedRefusal => new CausedRefusal({ c
 export function recallRefusal(name: TRecordName, attributed: readonly string[], acting: TActingFor | undefined): CausedRefusal | undefined {
 	if (attributed.length === 0 || acting?.root === true) return undefined;
 	if (acting !== undefined && attributed.includes(acting.controller)) return undefined;
-	const detail = (caller: string) =>
-		`${name.label} "${name.id}" is attributed to ${attributed.join(", ")}, so ${caller} doesn't remove it: only whoever made it does. Recall it by stating its invalidatedAtTime`;
+	const detail = (caller: string) => unremovableRefusal(name, attributed, caller);
 	if (acting === undefined) return unprovenRefusal(detail("a caller that didn't prove a key"));
 	return new CausedRefusal(
 		{ cause: REFUSAL_CAUSE.unheld, ref: { persistedAs: name.label, id: name.id }, holder: attributed.join(", ") },
@@ -98,8 +112,7 @@ export function attributedNode(node: TNode, verb: TWriteVerb, declaration: TAttr
 	for (const [rel] of attributing) {
 		const stated = referencedIds(node[rel]);
 		if (stated.length === 0 || writer.asItself || stated.every((id) => id === writer.principal)) continue;
-		const detail = (caller: string) =>
-			`a ${label} attributes its writer through ${rel}, which this write states as ${stated.join(", ")}, so ${caller} doesn't write it. Leave ${rel} out, and the store states its writer`;
+		const detail = (caller: string) => attributionWriteRefusal(label, rel, stated, caller);
 		if (writer.principal === undefined) throw unprovenRefusal(detail("a caller that didn't prove a key"));
 		throw new CausedRefusal(
 			{ cause: REFUSAL_CAUSE.mismatch, field: rel, expected: writer.principal, stated: stated.join(", ") },

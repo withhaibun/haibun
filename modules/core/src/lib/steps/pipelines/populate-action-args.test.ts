@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import * as z from "zod";
 import { getDefaultWorld, getTestWorldWithOptions, TEST_BASE_OPTIONS } from "../../test/lib.js";
-import { callInput, populateActionArgs } from "./populate-action-args.js";
+import { callInput, domainMismatchRefusal, paramStepLabel, populateActionArgs, termRefusal } from "./populate-action-args.js";
 import { Origin, type TOrigin } from "../../domains/protocol.js";
 import type { TFeatureStep } from "../domains/stepper.js";
 import {
@@ -15,9 +15,12 @@ import {
 	individualRefDomain,
 	registerDomains,
 } from "../../domains/domains.js";
-import { fromJsonText } from "../../domains/json-text.js";
+import { fromJsonText, notJsonTextRefusal } from "../../domains/json-text.js";
 import { TEST_STEP } from "../../test/test-step.js";
 import { declareDomain } from "../../domains/declared-at.js";
+
+/** The text zod gives an issue of a value that its schema refuses, which a refusal of a quoted value carries. */
+const ZOD_INVALID_INPUT = "Invalid input";
 
 function makeStep(name: string, label: string, domain: string, origin: TOrigin): TFeatureStep {
 	return {
@@ -102,19 +105,32 @@ describe("a parameter's domain", () => {
 
 	it("refuses a variable of another domain, naming both", async () => {
 		const world = await worldWith([{ term: "o", value: { id: "o1" }, domain: "other" }]);
-		await expect(populateActionArgs(makeStep("which", "o", "thing-ref", Origin.var), world)).rejects.toThrow("step test.test: {which} takes thing-ref, and o holds other");
+		await expect(populateActionArgs(makeStep("which", "o", "thing-ref", Origin.var), world)).rejects.toThrow(
+			domainMismatchRefusal(paramStepLabel("test", "test", "which"), "thing-ref", "o", "other"),
+		);
 	});
 
 	it("refuses text that isn't JSON at once, naming the step, the parameter and the parser's reason", async () => {
 		const world = await worldWith([]);
-		await expect(populateActionArgs(makeStep("both", '"{a: 1"', "pair", Origin.quoted), world)).rejects.toThrow(
-			/^step test\.test: \{both\} refuses "\{a: 1": is text that isn't JSON \(.+\): \{a: 1$/,
+		const text = "{a: 1";
+		const reason = (() => {
+			try {
+				JSON.parse(text);
+			} catch (error) {
+				return z.instanceof(Error).parse(error).message;
+			}
+			throw new Error(`${text} parses as JSON`);
+		})();
+		await expect(populateActionArgs(makeStep("both", `"${text}"`, "pair", Origin.quoted), world)).rejects.toThrow(
+			termRefusal(paramStepLabel("test", "test", "both"), `"${text}"`, notJsonTextRefusal(reason, text)),
 		);
 	});
 
 	it("refuses JSON that isn't of the domain, naming the field", async () => {
 		const world = await worldWith([]);
-		await expect(populateActionArgs(makeStep("both", '"{"a": 1}"', "pair", Origin.quoted), world)).rejects.toThrow(/^step test\.test: \{both\} refuses .*: b: Invalid input/);
+		await expect(populateActionArgs(makeStep("both", '"{"a": 1}"', "pair", Origin.quoted), world)).rejects.toThrow(
+			expect.objectContaining({ message: expect.stringContaining(termRefusal(paramStepLabel("test", "test", "both"), '"{"a": 1}"', `b: ${ZOD_INVALID_INPUT}`)) }),
+		);
 	});
 });
 

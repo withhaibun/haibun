@@ -6,7 +6,7 @@
 import { describe, expect, it } from "vitest";
 import { VOCABULARY_ENTRIES, vocabularyEntry } from "@haibun/core/lib/domains/vocabulary-registry.js";
 import { NAMESPACE } from "@haibun/core/lib/domains/vocabularies.js";
-import { vocabularyAxioms } from "./vocabulary-library.js";
+import { copyDigestRefusal, vocabularyAxioms } from "./vocabulary-library.js";
 
 const PROV = NAMESPACE.prov;
 
@@ -27,7 +27,8 @@ describe("the vocabulary library", () => {
 	});
 
 	it("refuses a copy whose digest isn't the one its entry pins", () => {
-		const entry = { ...vocabularyEntry("foaf"), digest: "0".repeat(64) };
-		expect(() => vocabularyAxioms(entry)).toThrow(`its registry entry pins ${"0".repeat(64)}. Restore the file published at ${entry.source}.`);
+		const pinned = vocabularyEntry("foaf");
+		const entry = { ...pinned, digest: "0".repeat(64) };
+		expect(() => vocabularyAxioms(entry)).toThrow(copyDigestRefusal(entry, pinned.digest));
 	});
 });

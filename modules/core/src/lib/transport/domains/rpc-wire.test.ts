@@ -28,8 +28,12 @@ import {
 	REMEDY,
 	remedySaid,
 	RemedySchema,
+	actualityUnstated,
+	CLIENT_OLDER_THAN_INSTANCE,
+	INSTANCE_OLDER_THAN_CLIENT,
+	protocolMismatchSaid,
 } from "./rpc-wire.js";
-import { individualRemedy } from "../../domains/references.js";
+import { individualRemedy, REF_DENOTES } from "../../domains/references.js";
 import type { TProveRequest } from "../ports.js";
 import { buildRpcCall, CALL_TIMEOUT_MS, handshakeAt, holdSignIn, releaseSignIn } from "../adapters/rpc-call.js";
 import { createHash } from "node:crypto";
@@ -106,7 +110,7 @@ describe("a call a host parses", () => {
 			do: REMEDY.call,
 			step: ACTION_BEGIN,
 		});
-		expect(refusal({})?.error).toContain(ACTION_BEGIN);
+		expect(refusal({})?.error).toBe(actualityUnstated.error);
 	});
 
 	it("is refused for another reason without a remedy where it states the actuality the host holds", () => {
@@ -114,19 +118,20 @@ describe("a call a host parses", () => {
 	});
 
 	it("states each remedy in words where a place can't offer it as a control, and carries a step's remedy in a failed call", () => {
-		expect(rpcRefusalSaid({ error: "refused", remedy: { do: "request", action: "Pool:drain" }, verdict: VERDICT.refuted })).toBe(
-			"refused (request Pool:drain from a key that delegates it)",
+		const drain = { do: "request", action: "Pool:drain" } as const;
+		expect(rpcRefusalSaid({ error: "refused", remedy: drain, verdict: VERDICT.refuted })).toBe(`refused (${remedySaid(drain)})`);
+		const letter = { do: "open", ref: { kind: "domain", target: { domain: "Letter" } } } as const;
+		expect(rpcRefusalSaid({ error: "not held", remedy: letter, verdict: VERDICT.refuted })).toBe(`not held (${remedySaid(letter)})`);
+		const heatOven = { persistedAs: "Action", id: "heat-oven" };
+		expect(remedySaid(individualRemedy(heatOven)), "an individual's remedy names its type and id").toBe(
+			remedySaid({ do: "open", ref: { kind: REF_DENOTES.individual, target: heatOven } }),
 		);
-		expect(rpcRefusalSaid({ error: "not held", remedy: { do: "open", ref: { kind: "domain", target: { domain: "Letter" } } }, verdict: VERDICT.refuted })).toBe(
-			"not held (open Letter)",
-		);
-		expect(remedySaid(individualRemedy({ persistedAs: "Action", id: "heat-oven" })), "an individual's remedy names its type and id").toBe("open Action heat-oven");
 		expect(RemedySchema.safeParse({ do: "open", ref: { kind: "domain", target: { persistedAs: "Action" } } }).success, "a type's reference that doesn't name its domain").toBe(
 			false,
 		);
 		const source = { package: "@haibun/e2e-tests", path: "policy-refusals/ring.feature", line: 6, href: "https://example.org/blob/main/policy-refusals/ring.feature#L6" };
 		expect(rpcRefusalSaid({ error: "Waypoint cycle", remedy: { do: OPEN_DECLARATION, source }, verdict: VERDICT.refuted }), "a declaration's remedy states its source link").toBe(
-			`Waypoint cycle (open the declaration @haibun/e2e-tests:policy-refusals/ring.feature#L6 at ${source.href})`,
+			`Waypoint cycle (${remedySaid({ do: OPEN_DECLARATION, source })})`,
 		);
 		expect(callFailed("Pool-get", "not held", { do: "request", action: "Pool:get" })).toEqual({
 			error: "Pool-get: not held",
@@ -139,7 +144,7 @@ describe("a call a host parses", () => {
 	it("carries its refusal when thrown, and its message includes the remedy as text", () => {
 		const refused = new RefusedCall({ error: "refused", remedy: { do: "sign-in", at: "https://site.example" }, verdict: VERDICT.refuted });
 		expect(refused.refusal.remedy).toEqual({ do: "sign-in", at: "https://site.example" });
-		expect(refused.message).toBe("refused (sign in at https://site.example)");
+		expect(refused.message).toBe(`refused (${remedySaid({ do: "sign-in", at: "https://site.example" })})`);
 		expect(refusalCarried(refused), "matched by its name, so another bundle's copy of the class matches too").toEqual(refused.refusal);
 		expect(refusalCarried(new Error("refused")), "a failure that isn't a refused call doesn't carry one").toBeUndefined();
 		expect(authorityFailed({ error: "revoked", remedy: RELOAD.authority, verdict: VERDICT.refuted })).toBe(true);
@@ -206,16 +211,8 @@ describe("the RPC protocol", () => {
 
 	it("states which of a client and an instance is older, and offers a reload to an older client", () => {
 		expect(protocolRefusal(RPC_PROTOCOL, RPC_PROTOCOL)).toBeUndefined();
-		expect(protocolRefusal(undefined, 2)).toEqual({
-			error: "This client is older than the instance. The client's RPC protocol is a version from before versions were stated. The instance's RPC protocol is version 2.",
-			remedy: RELOAD.client,
-			verdict: VERDICT.refuted,
-		});
-		expect(protocolRefusal(2, 1)).toEqual({
-			error: "The instance is older than this client. The client's RPC protocol is version 2. The instance's RPC protocol is version 1.",
-			remedy: undefined,
-			verdict: VERDICT.refuted,
-		});
+		expect(protocolRefusal(undefined, 2)).toEqual({ error: protocolMismatchSaid(CLIENT_OLDER_THAN_INSTANCE, undefined, 2), remedy: RELOAD.client, verdict: VERDICT.refuted });
+		expect(protocolRefusal(2, 1)).toEqual({ error: protocolMismatchSaid(INSTANCE_OLDER_THAN_CLIENT, 2, 1), remedy: undefined, verdict: VERDICT.refuted });
 	});
 
 	it("refuses a handshake response from an instance at another version", async () => {

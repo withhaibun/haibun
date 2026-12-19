@@ -160,7 +160,7 @@ export class ChromeRelayConnection {
 		if (this.#tabs.reattaching(tabId)) {
 			this.#clock.after(REATTACH_COOLDOWN_MS, () => this.#tabs.cooled(tabId));
 			this.#clock.after(REATTACH_DELAY_MS, () => void this.#tryReattach(tabId));
-		} else if (reason === TARGET_CLOSED) this.#log(`tab ${tabId} isn't reattached: its debugger detached again within ${REATTACH_COOLDOWN_MS}ms`);
+		} else if (reason === TARGET_CLOSED) this.#log(`tab ${tabId} wasn't reattached because its debugger detached again within ${REATTACH_COOLDOWN_MS}ms`);
 		this.#closeWhereClosed();
 	}
 
@@ -172,7 +172,7 @@ export class ChromeRelayConnection {
 	async #tryReattach(tabId: number): Promise<void> {
 		if (this.#reattachEnded(tabId)) return;
 		const tab = await this.#chrome.tabs.get(tabId).catch((unread: unknown) => {
-			this.#log(`tab ${tabId} isn't reattached: the browser doesn't return the tab:`, unread);
+			this.#log(`tab ${tabId} wasn't reattached because the browser couldn't find the tab:`, unread);
 			return undefined;
 		});
 		if (tab === undefined) {
@@ -207,7 +207,7 @@ export class ChromeRelayConnection {
 	async #handleCommand(message: ProtocolCommand): Promise<unknown> {
 		const args = message.params === undefined ? [] : z.array(z.unknown()).parse(message.params);
 		if (message.method === EXTENSION_COMMAND.readTab) return await this.#readTab(Number(args[0]));
-		if (!ALLOWED_CHROME_COMMANDS.has(message.method)) throw new Error(`the relay sent the command ${message.method}, which the extension doesn't carry out`);
+		if (!ALLOWED_CHROME_COMMANDS.has(message.method)) throw new Error(`the relay sent the command ${message.method}, which isn't among the commands the extension allows`);
 		this.#checkPermitted(message.method, args);
 		const result = await invokeChromeMethod(this.#chrome, message.method, args);
 		// The relay takes the debugger off a tab when the steps acting in it end, and the tab stays the person's to attach
@@ -271,7 +271,7 @@ function resolveChromeMember(chrome: TChromeApi, fullMethod: string): { obj: obj
 	let obj: object = chrome;
 	for (const [i, part] of path.entries()) {
 		const member: unknown = Reflect.get(obj, part);
-		if (typeof member !== "object" || member === null) throw new Error(`the chrome API lacks ${[root, ...path.slice(0, i + 1)].join(".")}, which ${fullMethod} calls`);
+		if (typeof member !== "object" || member === null) throw new Error(`the chrome API has no ${[root, ...path.slice(0, i + 1)].join(".")}, which ${fullMethod} needs`);
 		obj = member;
 	}
 	return { obj, name };

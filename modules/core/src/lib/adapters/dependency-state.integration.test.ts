@@ -6,7 +6,22 @@ import { execFileSync } from "node:child_process";
 import nodeFS from "node:fs";
 import path from "node:path";
 import { gitEnv } from "./listed-files.js";
-import { ACTUALITIES_FILE, dependencyRoots, dependencyState, moduleDirsOf, moduleRootOf, rootHashes, sourceReach, type TRootHashes } from "./dependency-state.js";
+import {
+	ACTUALITIES_FILE,
+	dependencyRoots,
+	dependencyState,
+	dependsOnMissingRefusal,
+	gitRevParseFailedSaid,
+	missingDependencyRefusal,
+	moduleDirsOf,
+	moduleRootOf,
+	rootHashes,
+	sameSourceKeyRefusal,
+	sourceReach,
+	tsconfigUnreadableLead,
+	type TRootHashes,
+} from "./dependency-state.js";
+import { conditionMapWithoutTargetRefusal } from "./workspace-lib.js";
 
 /** The state of `roots` with a reach that holds no stepper, so each root's digest holds every file. */
 const wholeState = (roots: readonly string[]) => dependencyState(roots, { steppers: new Map(), bases: new Set() });
@@ -68,7 +83,7 @@ describe("the state of a group's dependencies", () => {
 
 	it("throws where two roots have one path in their repositories, since one digest would replace the other", async () => {
 		const [first, second] = [aRepository({ "a.feature": "Feature: a\n" }), aRepository({ "b.feature": "Feature: b\n" })];
-		await expect(wholeState([first, second])).rejects.toThrow("two sources are keyed ., and one digest would replace the other");
+		await expect(wholeState([first, second])).rejects.toThrow(sameSourceKeyRefusal("."));
 	});
 
 	it("includes a file the repository would track, whether or not it is committed", async () => {
@@ -131,7 +146,7 @@ describe("the state of a group's dependencies", () => {
 	it("throws when git can't run in a directory, rather than treating the failure as a missing repository", async () => {
 		const repo = aRepository({ "a.feature": "Feature: a\n" });
 		const gone = path.join(repo, "gone");
-		await expect(wholeState([gone])).rejects.toThrow(/git rev-parse --show-toplevel failed in/);
+		await expect(wholeState([gone])).rejects.toThrow(gitRevParseFailedSaid(gone));
 	});
 });
 
@@ -177,7 +192,7 @@ describe("the dependency roots of a group", () => {
 			"an installed package isn't a root",
 		).toBe(false);
 		nodeFS.writeFileSync(path.join(repo, "app/package.json"), JSON.stringify({ dependencies: { missing: "*" } }));
-		expect(() => dependencyRoots({ steppers: ["./app/build/x-stepper"] }, [], repo, repo)).toThrow("depends on missing, which isn't installed at or above it");
+		expect(() => dependencyRoots({ steppers: ["./app/build/x-stepper"] }, [], repo, repo)).toThrow(missingDependencyRefusal(path.join(repo, "app"), "missing"));
 	});
 
 	it("resolves a stepper named by a relative path against the working directory, and resolves a link to its real path", () => {
@@ -215,7 +230,7 @@ describe("the dependency roots of a group", () => {
 	it("throws when a module's tsconfig.json can't be read as JSON, rather than depending on the whole module", () => {
 		const repo = aRepository({ "package.json": "{}", "tsconfig.json": "{ not json", "build/x-stepper.js": "", "tests/config.json": "{}" });
 		const configDir = path.join(repo, "tests");
-		expect(() => dependencyRoots({ steppers: ["../build/x-stepper"] }, [configDir], configDir, configDir)).toThrow(/tsconfig\.json could not be read/);
+		expect(() => dependencyRoots({ steppers: ["../build/x-stepper"] }, [configDir], configDir, configDir)).toThrow(tsconfigUnreadableLead(path.join(repo, "tsconfig.json")));
 	});
 
 	it("finds a dependsOn named by its package from the config's directory", () => {
@@ -227,7 +242,9 @@ describe("the dependency roots of a group", () => {
 	it("throws for a dependsOn path that doesn't exist, rather than verifying without it", () => {
 		const repo = aRepository({ "tests/config.json": "{}" });
 		const configDir = path.join(repo, "tests");
-		expect(() => dependencyRoots({ steppers: [], dependsOn: ["../fixtures"] }, [configDir], configDir, configDir)).toThrow(/dependsOn names \.\.\/fixtures/);
+		expect(() => dependencyRoots({ steppers: [], dependsOn: ["../fixtures"] }, [configDir], configDir, configDir)).toThrow(
+			dependsOnMissingRefusal("../fixtures", path.join(repo, "fixtures")),
+		);
 	});
 
 	it("throws when a module's package.json dependencies are malformed", () => {
@@ -370,7 +387,7 @@ describe("the sources a config's bases reach", () => {
 		nodeFS.mkdirSync(path.join(repo, "node_modules/@t/broken"), { recursive: true });
 		nodeFS.writeFileSync(path.join(repo, "node_modules/@t/broken/package.json"), JSON.stringify({ name: "@t/broken", exports: { "./x": {} } }));
 		nodeFS.writeFileSync(path.join(repo, "src/a.ts"), 'import "@t/broken/x";\nexport const a = 1;\n');
-		expect(() => sourceReach([], [repo], repo)).toThrow(/without a target/);
+		expect(() => sourceReach([], [repo], repo)).toThrow(conditionMapWithoutTargetRefusal("@t/broken", "./x"));
 	});
 
 	it("reads each module's tsconfig once and resolves each directory's module once, however often either is requested", () => {

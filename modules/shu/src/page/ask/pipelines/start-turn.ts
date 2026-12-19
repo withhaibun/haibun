@@ -42,7 +42,7 @@ async function turnDelegation(scope: TTurnScope): Promise<Record<string, unknown
 	const ceiling = readCeilingOf([...scope.holds()]);
 	if (ceiling === undefined)
 		throw new Error(
-			`a turn reads records, and this page's key doesn't hold a read action: capability ${readAction(Access.public)} required. Request it from the key that delegates the page's actions.`,
+			`a turn can't start because this page's key has no read action delegated to it. A turn needs at least ${readAction(Access.public)}. Request it from the key that delegates the page's actions.`,
 		);
 	const reads = readAction(seenAt(storeScopeFor(scope.readLevel()), ceiling));
 	const allowed = await scope.allowance();
@@ -137,7 +137,7 @@ export async function startTurn(scope: TTurnScope, { prompt, envelope, target }:
 		unsubscribe();
 	}
 	const ended = scope.conversation.state.get().asked;
-	if (!ended) throw new Error("the conversation doesn't hold the turn this page started, because the turn was cleared while it ran. Send the question again.");
+	if (!ended) throw new Error("the turn this page started was cleared while it ran, so its result is lost. Send the question again.");
 	// A failed turn can be one the instance refused for the key the page holds, which it no longer holds once it restarts, so
 	// the next question opens another key.
 	if (ended.status === STATUS.failed) scope.held.turn = undefined;

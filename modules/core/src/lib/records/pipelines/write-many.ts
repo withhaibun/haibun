@@ -38,7 +38,7 @@ const writeUnitOf = (port: TUnitVerbs, unit: TUnitWrite): Promise<string> => (un
 
 /** Returns a store's outcomes of a batch's units. Throws where the store didn't return one outcome for each unit. */
 function outcomeOfEach(units: readonly TUnitWrite[], outcomes: TUnitWritten[]): TUnitWritten[] {
-	if (outcomes.length !== units.length) throw new Error(`the store returned ${outcomes.length} outcomes of ${units.length} units`);
+	if (outcomes.length !== units.length) throw new Error(`the store returned ${outcomes.length} outcomes for ${units.length} units, and it must return one for each unit`);
 	return outcomes;
 }
 
@@ -104,8 +104,8 @@ export async function writeAll(store: Pick<TWritePort, "writeMany">, units: read
 	const { kept, positions } = distinctMerges(units);
 	const outcomes = await store.writeMany(kept);
 	const refusals = outcomes.filter((outcome): outcome is TUnitRefused => !isWritten(outcome));
-	const refused = outcomes.flatMap((outcome, at) => (isWritten(outcome) ? [] : [`unit ${at + 1}: ${outcome.refused}`]));
-	const message = `the store refused ${refused.length} of ${kept.length} units: ${refused.join("; ")}`;
+	const refused = outcomes.flatMap((outcome, at) => (isWritten(outcome) ? [] : [`${unitRefusedAt(at + 1)}: ${outcome.refused}`]));
+	const message = `${refusedUnitsStart(refused.length, kept.length)}: ${refused.join("; ")}`;
 	const caused = refusals.find((refusal) => refusal.caused !== undefined)?.caused;
 	if (caused !== undefined) throw new RefusalError(caused.refused, caused.remedy, message);
 	if (refused.length > 0) throw new Error(message);
@@ -116,6 +116,18 @@ export async function writeAll(store: Pick<TWritePort, "writeMany">, units: read
 /** The type and the id of the record `unit` writes, as a refusal names it. */
 const unitName = (unit: TUnitWrite | undefined): string =>
 	unit === undefined ? "a unit the batch doesn't hold" : `${String(unit.node[NODE_KEY.type])} ${String(unit.node.id ?? unit.node[NODE_KEY.id])}`;
+
+/** The refusal of the write of `unit`, the record a write names, that a store refused for `refused`. */
+export const unitWriteRefusal = (unit: string, refused: string): string => `the write of ${unit}: ${refused}`;
+
+/** The start of the message for a batch whose units a store refused: how many of its units were refused. */
+export const refusedUnitsStart = (refused: number, units: number): string => `the store refused ${refused} of ${units} units`;
+
+/** The name of the unit at `unit`, its place in the batch from one, as a batch's refusal names it. */
+export const unitRefusedAt = (unit: number): string => `unit ${unit}`;
+
+/** The refusal of a batch whose writes a store refused, each one's refusal in `refused`. */
+export const refusedWritesRefusal = (refused: readonly string[]): string => `the store refused ${refused.join("; ")}`;
 
 /** Returns `units` without each merge that states the same node as an earlier merge of its record, where no unit between them writes
  *  the record, and the position among the units kept of each unit of `units`. A batch of writers that share a record, such as an
@@ -145,7 +157,7 @@ function distinctMerges(units: readonly TUnitWrite[]): { kept: TUnitWrite[]; pos
 export async function writeUnlessChanged(store: Pick<TWritePort, "writeMany">, units: readonly TUnitWrite[]): Promise<boolean[]> {
 	if (units.length === 0) return [];
 	const outcomes = outcomeOfEach(units, await store.writeMany(units));
-	const refused = outcomes.flatMap((outcome, at) => (isWritten(outcome) || outcome.changedSinceRead === true ? [] : [`the write of ${unitName(units[at])}: ${outcome.refused}`]));
-	if (refused.length > 0) throw new Error(`the store refused ${refused.join("; ")}`);
+	const refused = outcomes.flatMap((outcome, at) => (isWritten(outcome) || outcome.changedSinceRead === true ? [] : [unitWriteRefusal(unitName(units[at]), outcome.refused)]));
+	if (refused.length > 0) throw new Error(refusedWritesRefusal(refused));
 	return outcomes.map(isWritten);
 }

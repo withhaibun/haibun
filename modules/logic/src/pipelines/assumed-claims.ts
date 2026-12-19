@@ -83,17 +83,22 @@ async function consistency(scope: TClaimScope, label: string, written: readonly 
 				const refuting = await membershipRefuted(scope.reasoner, scope.store, scope.domains, scope.records, { persistedAs: label, id: subject.id }, label);
 				if (refuting === undefined)
 					throw new Error(
-						`the rules entail the ${label} ${subject.id} a member of two disjoint classes, and its refutation doesn't read the disjointness. Check the disjointness query.`,
+						`the rules entail that the ${label} ${subject.id} is a member of two disjoint classes, but the disjointness query returned no disjointness for it. Check the disjointness query.`,
 					);
 				return { subject, test, verdict: VERDICT.refuted, proof: `${REFUTED_BY} ${refuting.axioms.join(", ")}` };
 			}
 			if (truncated.length > 0)
-				return { subject, test, verdict: VERDICT.unknown, proof: `the reasoner read the ${label} records up to its ceiling, so a contradiction among the others is open` };
+				return {
+					subject,
+					test,
+					verdict: VERDICT.unknown,
+					proof: `the reasoner read only as many ${label} records as its limit allows, so a contradiction among the records it didn't read can't be ruled out`,
+				};
 			return {
 				subject,
 				test,
 				verdict: VERDICT.proved,
-				proof: `the rules of OWL 2 RL don't derive the ${label} a member of two disjoint classes, over the ontology and the ${label} records read`,
+				proof: `from the ontology and the ${label} records read, the rules of OWL 2 RL don't derive that the ${label} is a member of two disjoint classes`,
 			};
 		}),
 	);

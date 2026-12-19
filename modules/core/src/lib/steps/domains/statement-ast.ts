@@ -85,6 +85,9 @@ export type TTextExpr = Extract<TExpr, { text: string }>;
 /** The refusal of a text that isn't a comparison `whose` states. */
 export const notComparison = (written: string): string => `${JSON.stringify(written)} isn't a comparison: state ${Object.keys(WHOSE_OPERATOR).join(", ")}, then the value`;
 
+/** The refusal of an operator that `whose` doesn't state, which names the operator and the phrases `whose` states. */
+export const whoseOperatorRefusal = (operator: string): string => `whose doesn't compare by ${operator}. State one of ${Object.keys(WHOSE_OPERATOR).join(", ")}.`;
+
 /** The comparison a line states as `whose` does, its phrase then its value: its operator and the value it compares by, a literal where
  *  the line quotes it and a term otherwise. Undefined where the text doesn't start with a phrase. */
 export function whoseComparison(written: string): (TComparisonExpr & { value: TTextExpr }) | undefined {

@@ -28,6 +28,6 @@ export function passageTpl(evidence: TEvidence, what: string, concerns: TPassage
 			about: body,
 		});
 	const href = passageHref(evidence);
-	if (href === undefined) throw new Error(`the passage of ${what} in the ${evidence.source.label} ${evidence.source.id} doesn't address a pane`);
+	if (href === undefined) throw new Error(`the passage of ${what} in the ${evidence.source.label} ${evidence.source.id} can't be opened in a pane, so no link to it can be made`);
 	return linkTpl(href, "quote", { concern: concerns.link, label: named, ...(linkClass === undefined ? {} : { linkClass }) });
 }

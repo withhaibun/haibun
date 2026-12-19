@@ -4,6 +4,7 @@
  */
 import { describe, it, expect } from "vitest";
 import { uniqueFieldsOf } from "./hypermedia.js";
+import { emptyUniqueSetRefusal, undeclaredUniqueRefusal } from "./resource-rels.js";
 import { Access, LinkRelations, type THypermediaTopology } from "./resources.js";
 
 const declaring = (unique: readonly (readonly string[])[]): THypermediaTopology => ({
@@ -20,7 +21,7 @@ describe("the sets of properties a type declares unique", () => {
 	});
 
 	it("refuses an empty set and a field the type doesn't declare as a property", () => {
-		expect(() => uniqueFieldsOf("Placed", declaring([[]]))).toThrow("Placed declares an empty unique set");
-		expect(() => uniqueFieldsOf("Placed", declaring([["list", "shelf"]]))).toThrow("Placed declares [list, shelf] unique, and shelf isn't one of its properties");
+		expect(() => uniqueFieldsOf("Placed", declaring([[]]))).toThrow(emptyUniqueSetRefusal("Placed"));
+		expect(() => uniqueFieldsOf("Placed", declaring([["list", "shelf"]]))).toThrow(undeclaredUniqueRefusal("Placed", ["list", "shelf"], ["shelf"]));
 	});
 });

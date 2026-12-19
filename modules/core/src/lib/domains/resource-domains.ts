@@ -207,7 +207,7 @@ export const readingDomainDefinition: TDomainDefinition = declareDomain({
 	noun: { singular: "reading", plural: "readings" },
 	selectors: [READING_DOMAIN],
 	schema: ReadingSchema,
-	description: "One reading of a text that turned its links into facts. It names the text it read and the step that read it, so every stated fact names its source.",
+	description: "One reading of a text that turned its links into facts. It records the text that was read and the step that read it, so every fact can be traced to its source.",
 	topology: {
 		persistedAs: READING_LABEL,
 		accessLevel: Access.private,
@@ -224,7 +224,7 @@ export const revisionDomainDefinition: TDomainDefinition = declareDomain({
 	noun: { singular: "revision", plural: "revisions" },
 	selectors: [REVISION_DOMAIN],
 	schema: RevisionSchema,
-	description: "An earlier state of a record that was edited, kept where the record's type keeps its revisions. It names the record whose earlier state it holds.",
+	description: "An earlier state of a record that was edited, stored where the record's type stores its revisions. It links to the record it is an earlier state of.",
 	topology: {
 		persistedAs: REVISION_LABEL,
 		// A Revision is written at the level of the part it keeps, which can be any level.

@@ -41,6 +41,22 @@ export type ResourceRels = {
  *  is the field that names the record's actuality, by the id `actualityFeatureOf` returns. */
 export type TEnding = { end: string; status: string; endedBy: string; actuality: string; recordedAt?: string };
 
+/** The refusal of an instrumentation type that states an end without the status, ender and actuality that a start-up needs to end a record. */
+export const endingIncompleteRefusal = (type: string, end: string): string =>
+	`${type} records its end in ${end}, so it must also map a property to each of ${LinkRelations.ACTION_STATUS.rel}, ${LinkRelations.WAS_ENDED_BY.rel} and ${ACTUALITY_FIELD}. At start-up, a record that an interrupted process left open is ended through those three properties. Declare all three`;
+
+/** The refusal of a retention whose status field doesn't state its values as an enum. */
+export const retentionNotEnumRefusal = (type: string, status: string): string =>
+	`${type} declares retention by ${status}, so its schema must declare ${status} as an enum. Declare it with z.enum`;
+
+/** The refusal of a retention that names a status value the status field doesn't hold, which lists the values it holds. */
+export const retentionUnheldRefusal = (type: string, unheld: readonly string[], status: string, values: readonly unknown[]): string =>
+	`${type} declares retention for ${unheld.join(", ")}, and ${status} has no such value. Use one of ${values.join(", ")}`;
+
+/** The refusal of a retention whose days for a status are not a whole number above 0, which names each status and its days. */
+export const retentionNotWholeRefusal = (type: string, unwhole: ReadonlyArray<readonly [string, number]>): string =>
+	`${type} declares retention of ${unwhole.map(([key, days]) => `${days} days for ${key}`).join(", ")}. Give the days as a whole number above 0`;
+
 /** Returns the ending of an instrumentation type that maps a property to `prov:endedAtTime`, or undefined where it doesn't
  *  map one. Throws where it doesn't also state its status, the step that ended it and its actuality, since a start-up ends
  *  a record an interrupted actuality left open by those fields. */
@@ -50,10 +66,7 @@ export function endingOf(type: string, topology: THypermediaTopology, fieldByRel
 	const status = fieldByRel(LinkRelations.ACTION_STATUS.rel);
 	const endedBy = fieldByRel(LinkRelations.WAS_ENDED_BY.rel);
 	const actuality = topology.properties[ACTUALITY_FIELD] === undefined ? undefined : ACTUALITY_FIELD;
-	if (status === undefined || endedBy === undefined || actuality === undefined)
-		throw new Error(
-			`${type} states its end in ${end}, and doesn't map a property to each of ${LinkRelations.ACTION_STATUS.rel}, ${LinkRelations.WAS_ENDED_BY.rel} and ${ACTUALITY_FIELD}. A start-up ends a record that an interrupted actuality left open by its status, the step that ended it and its actuality; declare the three`,
-		);
+	if (status === undefined || endedBy === undefined || actuality === undefined) throw new Error(endingIncompleteRefusal(type, end));
 	const recordedAt = fieldByRel(LinkRelations.RECORDED_AT_TIME.rel);
 	return { end, status, endedBy, actuality, ...(recordedAt === undefined ? {} : { recordedAt }) };
 }
@@ -64,16 +77,21 @@ export function endingOf(type: string, topology: THypermediaTopology, fieldByRel
 export function retentionOf(type: string, schema: z.ZodType, status: string, retention: Readonly<Record<string, number>>): Readonly<Record<string, number>> {
 	const field = unwrapToShape(schema)?.[status];
 	const inner = field === undefined ? undefined : unwrap(field).inner;
-	if (!(inner instanceof z.ZodEnum))
-		throw new Error(`${type} declares retention by ${status}, and its schema doesn't state the values of ${status} as an enum; state them with z.enum`);
+	if (!(inner instanceof z.ZodEnum)) throw new Error(retentionNotEnumRefusal(type, status));
 	const values: readonly unknown[] = inner.options;
 	const unheld = Object.keys(retention).filter((key) => !values.includes(key));
-	if (unheld.length > 0) throw new Error(`${type} declares retention for ${unheld.join(", ")}, which ${status} doesn't hold; name one of ${values.join(", ")}`);
+	if (unheld.length > 0) throw new Error(retentionUnheldRefusal(type, unheld, status, values));
 	const unwhole = Object.entries(retention).filter(([, days]) => !Number.isInteger(days) || days < 1);
-	if (unwhole.length > 0)
-		throw new Error(`${type} declares retention of ${unwhole.map(([key, days]) => `${days} days for ${key}`).join(", ")}; state the days as a whole number above 0`);
+	if (unwhole.length > 0) throw new Error(retentionNotWholeRefusal(type, unwhole));
 	return retention;
 }
+
+/** The refusal of a type that declares a unique set holding no property. */
+export const emptyUniqueSetRefusal = (type: string): string => `${type} declares an empty unique set. A unique set lists one or more of the type's properties`;
+
+/** The refusal of a type whose unique set names a field its properties don't declare. */
+export const undeclaredUniqueRefusal = (type: string, fields: readonly string[], undeclared: readonly string[]): string =>
+	`${type} declares [${fields.join(", ")}] unique, and ${undeclared.join(", ")} isn't one of its properties; declare it in properties or remove it from the set`;
 
 /** Returns the sets of properties `type` declares unique. Throws for an empty set or a field its topology doesn't declare as a
  *  property, since a store compares the values a record's properties hold. */
@@ -81,11 +99,8 @@ export function uniqueFieldsOf(type: string, topology: THypermediaTopology): rea
 	const sets = topology.unique === undefined ? [] : topology.unique;
 	for (const fields of sets) {
 		const undeclared = fields.filter((field) => topology.properties[field] === undefined);
-		if (fields.length === 0) throw new Error(`${type} declares an empty unique set; a unique set names one or more of the type's properties`);
-		if (undeclared.length > 0)
-			throw new Error(
-				`${type} declares [${fields.join(", ")}] unique, and ${undeclared.join(", ")} isn't one of its properties; declare it in properties or remove it from the set`,
-			);
+		if (fields.length === 0) throw new Error(emptyUniqueSetRefusal(type));
+		if (undeclared.length > 0) throw new Error(undeclaredUniqueRefusal(type, fields, undeclared));
 	}
 	return sets;
 }

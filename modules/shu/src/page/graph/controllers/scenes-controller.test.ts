@@ -11,7 +11,7 @@ import { declaredSceneOf } from "../../controllers/catalog-controller.js";
 import { Access, AccessQuery } from "@haibun/core/lib/domains/resources.js";
 import { html, type TemplateResult } from "lit";
 import * as z from "zod";
-import { ShuElement } from "../../components/shu-element.js";
+import { ShuElement, unknownSceneOptionRefusal } from "../../components/shu-element.js";
 import {
 	BUILT_IN_RULES,
 	sceneTerms,
@@ -23,6 +23,8 @@ import {
 	workingSetOf,
 	storedAccessLevel,
 	sceneUnoffered,
+	unsavableLevelRefusal,
+	viewNotOnPageRefusal,
 } from "./scenes-controller.js";
 import { MAX_PER_TYPE_LIMIT } from "../domains/snapshot.js";
 import { clearStoredFields } from "../../../test/setup.js";
@@ -73,7 +75,7 @@ describe("what a saved scene is stored at", () => {
 	});
 
 	it("refuses a level its type declares several of where the reader views all, which a record isn't stored at", () => {
-		expect(() => storedAccessLevel(AccessQuery.all, [Access.public, Access.private])).toThrow(/views all/);
+		expect(() => storedAccessLevel(AccessQuery.all, [Access.public, Access.private])).toThrow(unsavableLevelRefusal([Access.public, Access.private], AccessQuery.all));
 	});
 });
 
@@ -111,11 +113,11 @@ describe("scenes", () => {
 
 	it("fails on a scene naming an option the view does not persist, rather than half-applying", () => {
 		const view = mount();
-		expect(() => applyScene([view], { "test-scene-view": { hovered: "Person" } })).toThrow(/doesn't keep/);
+		expect(() => applyScene([view], { "test-scene-view": { hovered: "Person" } })).toThrow(unknownSceneOptionRefusal("test-scene-view", "hovered"));
 	});
 
 	it("fails on a scene naming a view that is not on the page", () => {
-		expect(() => applyScene([mount()], { "other-view": { limit: 5 } })).toThrow(/not on this page/);
+		expect(() => applyScene([mount()], { "other-view": { limit: 5 } })).toThrow(viewNotOnPageRefusal("other-view"));
 	});
 });
 
@@ -279,15 +281,15 @@ describe("the tasks gantt scene every deployment with scheduled or dependency-li
 		expect(builtInScenes().map((scene) => scene.id)).not.toContain(BUILT_IN_SCENE.tasksGantt);
 		const refusal = sceneUnoffered(BUILT_IN_SCENE.tasksGantt);
 		expect(refusal.error).toBe(
-			"the tasks-gantt scene shows the types that state a relation beneath time:intervalAfter, or a relation beneath schema:startTime and a relation beneath schema:endTime, and no type this page reads states them",
+			"the tasks-gantt scene shows the types that declare a relation beneath time:intervalAfter, or a relation beneath schema:startTime and a relation beneath schema:endTime, and none of the types this page loaded declares any of these",
 		);
 		expect(refusal.remedy?.do === "open-address" ? refusal.remedy.addresses.map(({ label, href }) => [label, href]) : []).toEqual([
 			["time:intervalAfter", "http://www.w3.org/2006/time#intervalAfter"],
 			["schema:startTime", "https://schema.org/startTime"],
 			["schema:endTime", "https://schema.org/endTime"],
 		]);
-		expect(sceneUnoffered("mine").error, "a name no built-in scene has is one nobody saved").toBe(`a scene isn't saved as "mine"`);
-		expect(sceneUnoffered("constructor").error, "a name an object inherits isn't a built-in scene").toBe(`a scene isn't saved as "constructor"`);
+		expect(sceneUnoffered("mine").error, "a name no built-in scene has is one nobody saved").toBe(`no scene is saved under the name "mine"`);
+		expect(sceneUnoffered("constructor").error, "a name an object inherits isn't a built-in scene").toBe(`no scene is saved under the name "constructor"`);
 	});
 
 	it("offers the built-in tasks gantt scene showing only task types in gantt layout, drawn in monochrome so its labels read", () => {
@@ -390,7 +392,9 @@ describe("the proof scene every deployment whose records conform to tests has", 
 		declareSpec({ ...proofSite, types: ["FragmentSelector", "Email"], edgeRanges: {} } as unknown as TCatalogSpec);
 		expect(builtInScenes().map((scene) => scene.id)).not.toContain(BUILT_IN_SCENE.proof);
 		const refusal = sceneUnoffered(BUILT_IN_SCENE.proof);
-		expect(refusal.error).toBe("the proof scene shows the types that state a relation beneath dcterms:conformsTo to a record, and no type this page reads states them");
+		expect(refusal.error).toBe(
+			"the proof scene shows the types that declare a relation beneath dcterms:conformsTo to a record, and none of the types this page loaded declares any of these",
+		);
 		expect(refusal.remedy?.do === "open-address" ? refusal.remedy.addresses.map(({ label }) => label) : []).toEqual(["dcterms:conformsTo"]);
 	});
 });

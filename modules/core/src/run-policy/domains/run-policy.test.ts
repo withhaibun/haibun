@@ -1,5 +1,14 @@
 import { describe, it, expect } from "vitest";
-import { parseDirFilters, parseRunPolicyArgs, parseRunPolicyOption, accessLevelIncludes, getFeatureAccessPrefix, featureMatchesFilter } from "./run-policy.js";
+import {
+	parseDirFilters,
+	parseRunPolicyArgs,
+	parseRunPolicyOption,
+	accessLevelIncludes,
+	getFeatureAccessPrefix,
+	featureMatchesFilter,
+	RUN_POLICY_FORM_REFUSAL,
+	RUN_POLICY_PARSE_FAILED,
+} from "./run-policy.js";
 
 describe("parseDirFilters", () => {
 	it("parses single pair", () => {
@@ -27,7 +36,7 @@ describe("parseRunPolicyArgs", () => {
 		expect(config.dirFilters).toHaveLength(2);
 	});
 	it("throws on an empty place", () => {
-		expect(() => parseRunPolicyArgs("", "smoke:r")).toThrow(/Run policy parsing failed/);
+		expect(() => parseRunPolicyArgs("", "smoke:r")).toThrow(RUN_POLICY_PARSE_FAILED);
 	});
 	it("throws on an empty dir filter string", () => {
 		expect(() => parseRunPolicyArgs("prod", "")).toThrow();
@@ -41,7 +50,7 @@ describe("parseRunPolicyOption", () => {
 		expect(config.dirFilters).toHaveLength(2);
 	});
 	it("throws on wrong number of parts", () => {
-		expect(() => parseRunPolicyOption("local")).toThrow(/RUN_POLICY doesn't have the form/);
+		expect(() => parseRunPolicyOption("local")).toThrow(RUN_POLICY_FORM_REFUSAL);
 	});
 });
 

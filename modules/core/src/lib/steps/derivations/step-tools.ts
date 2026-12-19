@@ -53,7 +53,7 @@ export function stepDeclaration(stepper: AStepper, stepName: string, stepDef: TS
 	const step = `step ${stepperName}.${stepName}`;
 	const { inputSchema, paramDomainKeys } = inputSchemaOf(step, stepDef, world);
 	const { of } = contractProducts(stepDef);
-	if (of !== undefined && paramDomainKeys.get(of) !== DOMAIN_STATEMENT) throw new Error(`${step}: contract.products.of names {${of}}, which isn't a statement its phrase takes`);
+	if (of !== undefined && paramDomainKeys.get(of) !== DOMAIN_STATEMENT) throw new Error(`${step}: ${productsOfNotStatementRefusal(of)}`);
 	if (stepDef.transformsList !== undefined && of === undefined)
 		throw new Error(`${step}: transformsList makes something of its statement's list, so state the statement in contract.products.of`);
 	assertRecordPairings(step, stepDef, paramDomainKeys);
@@ -110,10 +110,22 @@ function declaredCases(stepperName: string, stepName: string, stepDef: TStepperS
 	});
 }
 
+/** The refusal of a `field` that pairs a parameter with a parameter that doesn't name a record's type. */
+export const typePairingRefusal = (field: string, paired: string, type: string): string => `${field} pairs {${paired}} with {${type}}, which doesn't name a type`;
+
+/** The refusal of a `record-id` parameter that its step's recordIds doesn't pair with a type. */
+export const unpairedRecordIdRefusal = (param: string): string => `{${param}} is a ${DOMAIN_RECORD_ID} that its recordIds doesn't pair with a type`;
+
+/** The refusal of a recordData entry that names a parameter its step's phrase doesn't take. */
+export const recordDataNotTakenRefusal = (data: string): string => `recordData names {${data}}, which its phrase doesn't take`;
+
+/** The refusal of a contract whose products name a parameter that its phrase doesn't take as a statement. */
+export const productsOfNotStatementRefusal = (of: string): string => `contract.products.of names {${of}}, which isn't a statement its phrase takes`;
+
 /** Throws where a parameter `type` pairs doesn't name a record's type. */
 function assertNamesAType(step: string, field: string, paired: string, type: string, paramDomainKeys: Map<string, string>): void {
 	const domain = paramDomainKeys.get(type);
-	if (domain === undefined || !TYPE_NAMING_DOMAINS.includes(domain)) throw new Error(`${step}: ${field} pairs {${paired}} with {${type}}, which doesn't name a type`);
+	if (domain === undefined || !TYPE_NAMING_DOMAINS.includes(domain)) throw new Error(`${step}: ${typePairingRefusal(field, paired, type)}`);
 }
 
 /** Throws unless the step's record pairings hold. recordIds pairs each `record-id` parameter with a parameter that names
@@ -125,12 +137,10 @@ function assertRecordPairings(step: string, stepDef: TStepperStep, paramDomainKe
 			if (paramDomainKeys.get(id) !== DOMAIN_RECORD_ID) throw new Error(`${step}: recordIds names {${id}}, which isn't a ${DOMAIN_RECORD_ID} its phrase takes`);
 			assertNamesAType(step, "recordIds", id, type, paramDomainKeys);
 		}
-	for (const [param, domain] of paramDomainKeys)
-		if (domain === DOMAIN_RECORD_ID && recordIds?.[param] === undefined)
-			throw new Error(`${step}: {${param}} is a ${DOMAIN_RECORD_ID} that its recordIds doesn't pair with a type`);
+	for (const [param, domain] of paramDomainKeys) if (domain === DOMAIN_RECORD_ID && recordIds?.[param] === undefined) throw new Error(`${step}: ${unpairedRecordIdRefusal(param)}`);
 	if (recordData !== undefined)
 		for (const [data, type] of Object.entries(recordData)) {
-			if (!paramDomainKeys.has(data)) throw new Error(`${step}: recordData names {${data}}, which its phrase doesn't take`);
+			if (!paramDomainKeys.has(data)) throw new Error(`${step}: ${recordDataNotTakenRefusal(data)}`);
 			assertNamesAType(step, "recordData", data, type, paramDomainKeys);
 		}
 }

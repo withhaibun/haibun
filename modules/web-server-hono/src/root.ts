@@ -41,7 +41,7 @@ export function holdServer(runtime: TRuntime, server: IWebServer): void {
  *  that serves it, where the runtime doesn't hold one. */
 export function heldServer(runtime: TRuntime, stepper: string): IWebServer {
 	const server = runtime[WEBSERVER] as IWebServer | undefined;
-	if (server === undefined) throw new Error(`${stepper}: the runtime doesn't hold a webserver. Add the WebServerStepper to the configuration before ${stepper}.`);
+	if (server === undefined) throw new Error(`${stepper}: no web server is available. Add the WebServerStepper to the configuration before ${stepper}.`);
 	return server;
 }
 

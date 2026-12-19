@@ -52,11 +52,14 @@ const recordKey = ({ persistedAs, id }: TIndividualAddress): string => curieOf({
 /** The records that conform to the test case `test`, of the term named `name`, each with its task states as `stated`, a unification,
  *  states them once, then a link to each layout of the graph that draws their types, or nothing where no record conforms to it. One
  *  template lists them for a term of any kind: a waypoint, a watched statement or a feature of a suite's run. */
+/** The name a list of the records that conform to a test is labelled with. */
+export const conformingRecordsLabel = (name: string): string => `the records that conform to ${name}`;
+
 export function conformedByTpl(stated: TConformanceStated | null, test: string, name: string): TemplateResult | typeof nothing {
 	const conforming = stated?.conformedBy[test] ?? [];
 	if (stated === null || conforming.length === 0) return nothing;
 	const tasks = new Map(stated.tasks.map((task) => [recordKey(task), task]));
-	return html`<ul class="conformed" data-concern=${SHU_CONCERNS["conformed-by"]} data-concern-key=${test} ${labelledAs(`the records that conform to ${name}`)}>
+	return html`<ul class="conformed" data-concern=${SHU_CONCERNS["conformed-by"]} data-concern-key=${test} ${labelledAs(conformingRecordsLabel(name))}>
 			${conforming.map((record) => html`<li>${taskRecordTpl(valueAt(tasks, recordKey(record), "a record the unification states among its tasks"))}</li>`)}
 		</ul>
 		${layoutLinksTpl(conforming.map(({ persistedAs }) => persistedAs))}`;

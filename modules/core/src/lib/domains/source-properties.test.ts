@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { evaluateSourceProperty, readSourceProperty, sourcePropertyOf } from "./source-properties.js";
+import { evaluateSourceProperty, readSourceProperty, sourcePropertyOf, sourceValueOverCeilingRefusal } from "./source-properties.js";
 import type { TSourceProperty } from "./resources.js";
 import type { TWorld } from "../actuality/domains/world.js";
 
@@ -18,7 +18,7 @@ describe("reading a source property", () => {
 	});
 
 	it("refuses a value over its ceiling, stating both counts", async () => {
-		await expect(readSourceProperty(world, "x", text(4))).rejects.toThrow(/holds 10 bytes, over the 4 its property allows/);
+		await expect(readSourceProperty(world, "x", text(4))).rejects.toThrow(sourceValueOverCeilingRefusal(10, 4));
 	});
 });
 

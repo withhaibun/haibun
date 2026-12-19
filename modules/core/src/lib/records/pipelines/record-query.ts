@@ -49,13 +49,19 @@ export function compiledDensity(world: TWorld, request: TDensityRequest): TDensi
 	const compiled = compiledIn(world, expression, stated.label);
 	if ("refused" in compiled) return compiled;
 	if (compiled.entailed !== undefined)
-		return { refused: `a count reads the store's index, and \`${compiled.ran.reasoner}\` needs the reasoner: count the members \`individuals of\` returns` };
+		return {
+			refused: `a count reads only the store's index and can't use the reasoner, which \`${compiled.ran.reasoner}\` needs. Count the members that \`individuals of\` returns instead.`,
+		};
 	return DensityQuerySchema.parse({ ...stated, filters: compiled.filters });
 }
 
 /** A caller's query compiled to a store's read: the read, where each part of its expression ran, and whether the members the
  *  reasoner entails are a floor; or that the members the reasoner entails are empty; or why it doesn't compile. */
 type TCompiledRead = { query: TGraphQuery; ran?: TRan; floor: boolean } | { none: TRan } | { refused: string };
+
+/** The refusal of a read narrowed by `expression`, which needs the reasoner, that names no type of record to return. */
+export const unlabelledEntailmentRefusal = (expression: string): string =>
+	`\`${expression}\` needs the reasoner, and this read doesn't say which type of record to return. Name the type of the records in label, or read them with \`individuals of\`.`;
 
 /** Returns `query` compiled to a store's read: its expression's index part as filters, and a part that needs entailment as the
  *  members the reasoner entails, which needs a type. */
@@ -67,7 +73,7 @@ export async function compiledRead(world: TWorld, query: TRecordQuery): Promise<
 	const { label, filters, entailed, ran } = compiled;
 	const narrowed = { ...stated, ...(label === undefined ? {} : { label }), filters };
 	if (entailed === undefined) return { query: GraphQuerySchema.parse(narrowed), ran, floor: false };
-	if (label === undefined) return { refused: `the reasoner reads \`${ran.reasoner}\` across types: name the type of the records in label, or read them with \`individuals of\`` };
+	if (label === undefined) return { refused: unlabelledEntailmentRefusal(manchesterOf(entailed)) };
 	const { members, truncated } = await proverOf(world).entailed(world, manchesterOf(allOf([{ named: label }, entailed])));
 	const named = members.filter(({ persistedAs }) => persistedAs === label).map(({ id }) => id);
 	// The reasoner's reads stopped at its ceiling, so the members it entails are a floor and so is the count.
@@ -102,6 +108,9 @@ export async function readRecordQuery(
 	return { ...page, vertices, ...(compiled.floor ? { saturated: true } : {}), ...(compiled.ran === undefined ? {} : { ran: compiled.ran }) };
 }
 
+/** The refusal of a record a page read that the store no longer holds at the page's access level. */
+export const pageRecordGoneRefusal = (label: string, id: string): string =>
+	`withEdges: the ${label} ${id} was on the page, but it could no longer be read from the store at the page's access level. Read the page again.`;
 /** Returns `vertices`, the first `count` of them each with its outgoing edges under `EDGES_FIELD`, read in one read of their records, or why
  *  the records hold more edges than one read follows, or that the store doesn't hold one of them at the page's level. */
 async function withOutgoingEdges(
@@ -116,7 +125,7 @@ async function withOutgoingEdges(
 		const edges: TUnitWithEdges["edges"][] = [];
 		for (const { label, id } of named) {
 			const unit = held.get(recordKeyOf(label, id));
-			if (unit === undefined) return { refused: `withEdges: the store doesn't hold ${label} ${id} at the page's level, though the page read it; read the page again` };
+			if (unit === undefined) return { refused: pageRecordGoneRefusal(label, id) };
 			edges.push(unit.edges);
 		}
 		return vertices.map((vertex, n) => (n < count ? { ...vertex, [EDGES_FIELD]: itemAt(edges, n) } : vertex));

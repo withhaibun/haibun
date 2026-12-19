@@ -16,7 +16,21 @@ import { css, html, render, type TemplateResult } from "lit";
 import { concernOfElement } from "@haibun/core/lib/domains/domain-definition.js";
 import { SHU_CONCERNS } from "../../domains/concern-targets.js";
 import * as z from "zod";
-import { applyTapTarget, findTapTarget, SHOW_CONTROLS_FIELD, ShowControlsSchema, ShuElement, type TLinkedData } from "./shu-element.js";
+import {
+	applyTapTarget,
+	attributeWriteLead,
+	CUT_MARK,
+	describeStateWrite,
+	findTapTarget,
+	persistFieldUnknownRefusal,
+	SHOW_CONTROLS_FIELD,
+	ShowControlsSchema,
+	ShuElement,
+	sealedOverrideRefusal,
+	storedFieldsLead,
+	stateWriteLead,
+	type TLinkedData,
+} from "./shu-element.js";
 import { SHU_ATTR, SHU_EVENT, SHU_TAG } from "../../domains/elements.js";
 import type { TPaneOpen } from "../derivations/pane-kinds.js";
 import { ShuColumnPane } from "./shu-column-pane.js";
@@ -26,6 +40,9 @@ import { installTestMediaQueries, provideLayout } from "../../test/jsdom-layout.
 import { shuBaseStyles } from "./styles.js";
 import { getPageTapAction, TAP_ACTION_EVENT } from "../controllers/tap-action-controller.js";
 import { Cell } from "@haibun/core/lib/machines/cell.js";
+
+/** The place zod's account of a refused value names the field it refused, as its issue's path. */
+const ZOD_ISSUE_PATH = "at label";
 
 const S = z.object({ x: z.string().default("") });
 
@@ -95,7 +112,7 @@ customElements.define("shu-sealed-override-probe", SealedOverrideProbe);
 
 describe("ShuElement sealed-lifecycle guard", () => {
 	it("throws at construction if a subclass overrides a sealed lifecycle method instead of the hook", () => {
-		expect(() => new SealedOverrideProbe()).toThrow(/overrides sealed ShuElement\.connectedCallback\(\), override protected onConnected/);
+		expect(() => new SealedOverrideProbe()).toThrow(sealedOverrideRefusal("shu-sealed-override-probe", "connectedCallback", "onConnected"));
 	});
 });
 
@@ -256,7 +273,7 @@ describe("ShuElement persistFields", () => {
 
 	it("stored fields the schema refuses throw at the first connection, naming the element and the field", () => {
 		storeFields("shu-persist-probe", "", { size: "not-a-number", tone: "cool" });
-		expect(reportedErrors(() => attach()).join()).toMatch(/the fields stored for <shu-persist-probe> don't match its schema \(size: /);
+		expect(reportedErrors(() => attach()).join()).toMatch(`${storedFieldsLead("shu-persist-probe")}size: `);
 	});
 
 	it("a typo'd persistFields entry fails fast at construction", () => {
@@ -274,7 +291,7 @@ describe("ShuElement persistFields", () => {
 			}
 		};
 		customElements.define("shu-persist-bad-probe", Bad);
-		expect(() => new Bad()).toThrow(/persistFields names "nope"/);
+		expect(() => new Bad()).toThrow(persistFieldUnknownRefusal("shu-persist-bad-probe", "nope"));
 	});
 });
 
@@ -389,7 +406,7 @@ describe("ShuElement attribute fields", () => {
 
 	it.each(["", "yes"])("rejects the invalid Boolean ARIA value %j without changing the state", (value) => {
 		const el = new FieldProbe();
-		expect(() => el.attributeChangedCallback(SHU_ATTR.ARIA_EXPANDED, null, value)).toThrow(/aria-expanded.*state.open/);
+		expect(() => el.attributeChangedCallback(SHU_ATTR.ARIA_EXPANDED, null, value)).toThrow(attributeWriteLead("shu-field-probe", "open", SHU_ATTR.ARIA_EXPANDED, value));
 		expect(el.read().open).toBe(true);
 	});
 
@@ -444,14 +461,13 @@ describe("ShuElement invalid state reporting", () => {
 			thrown = e as Error;
 		}
 		if (thrown === undefined) throw new Error("the write of a state its schema refuses doesn't throw");
-		expect(thrown.message).toContain("<shu-report-probe> rejected the state update");
-		expect(thrown.message).toContain("label: undefined");
-		expect(thrown.message).toContain("at label"); // zod's own account of the failure, kept
+		expect(thrown.message).toContain(stateWriteLead("shu-report-probe", describeStateWrite({ label: undefined })));
+		expect(thrown.message).toContain(ZOD_ISSUE_PATH); // zod's own account of the failure, kept
 		expect((thrown.cause as z.ZodError).issues[0]?.path).toEqual(["label"]);
 	});
 
 	it("reports the value that failed, not just the field name", () => {
-		expect(() => probe().write({ count: "seven" as unknown as number })).toThrow(/count: "seven"/);
+		expect(() => probe().write({ count: "seven" as unknown as number })).toThrow(describeStateWrite({ count: "seven" }));
 	});
 
 	it("cuts a long value rather than flooding the console with it", () => {
@@ -461,7 +477,7 @@ describe("ShuElement invalid state reporting", () => {
 		} catch (e) {
 			thrown = e as Error;
 		}
-		expect(thrown?.message).toContain("…");
+		expect(thrown?.message).toContain(CUT_MARK);
 		expect(thrown?.message.length).toBeLessThan(300);
 	});
 
@@ -474,9 +490,7 @@ describe("ShuElement invalid state reporting", () => {
 		} catch (e) {
 			thrown = e as Error;
 		}
-		expect(thrown?.message).toContain('attribute data-count="seven"');
-		expect(thrown?.message).toContain("state.count");
-		expect(thrown?.message).toContain("<shu-report-probe>"); // the setState account rides along
+		expect(thrown?.message).toContain(attributeWriteLead("shu-report-probe", "count", "data-count", "seven"));
 	});
 
 	// A state→attribute write removes the attribute when the value is the initial state, and the browser reports that

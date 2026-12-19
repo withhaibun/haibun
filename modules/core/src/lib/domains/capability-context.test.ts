@@ -55,6 +55,8 @@ import {
 	runSigningAs,
 	outsideSignerRefusal,
 	REQUEST_CALL,
+	actingOutsideCallRefusal,
+	UNSIGNED_OUTSIDE_CALL_REFUSAL,
 	type TCallAttribution,
 	type TCallContext,
 } from "./capability-context.js";
@@ -242,7 +244,7 @@ describe("a caller a boundary states", () => {
 	});
 
 	it("refuses each read where the caller doesn't hold one", async () => {
-		await expect(runInCall(callerAt({ held: [], principal: undefined }), async () => readingAt())).rejects.toThrow(/requires a read action/);
+		await expect(runInCall(callerAt({ held: [], principal: undefined }), async () => readingAt())).rejects.toThrow(WITHOUT_READ_REFUSAL);
 	});
 });
 
@@ -279,7 +281,7 @@ describe("the audience a call reads and writes within", () => {
 		expect(confinedCall(confined, {}), "a capability over every audience").toMatchObject({ readScope: { audience: CIRCLE } });
 		expect(confinedCall(confined, { audience: CIRCLE })).toMatchObject({ readScope: { audience: CIRCLE } });
 		expect(confinedCall(confined, { audience: "https://a.example/actors/other" })).toEqual({
-			refused: `the call is confined to ${CIRCLE} and https://a.example/actors/other. A call reads the private records of one audience. Make the call within one of them`,
+			refused: `the call is confined to ${CIRCLE} and https://a.example/actors/other. A call can read the private records of only one audience. Make the call within one of them`,
 		});
 	});
 });
@@ -499,7 +501,7 @@ describe("actuality acting as itself", () => {
 	it("presents its own delegation elsewhere, and an outside caller presents only its own delegation to the instance's key", () => {
 		expect(delegatorOf({ held: ["*"], callerKind: CALLER_KIND.instance })).toBeUndefined();
 		expect(delegatorOf(callerAt({ held: ["*"], principal: "did:a" }))).toBe("did:a");
-		expect(() => delegatorOf(callerAt({ held: ["*"], principal: undefined })), "a caller that didn't prove a key").toThrow(/didn't prove a key/);
+		expect(() => delegatorOf(callerAt({ held: ["*"], principal: undefined })), "a caller that didn't prove a key").toThrow(UNSIGNED_OUTSIDE_CALL_REFUSAL);
 	});
 });
 
@@ -516,7 +518,7 @@ describe("acting for a principal", () => {
 		const held = [readAction(Access.private)];
 		const acting = runInCall(callerAt({ held, principal: undefined }), () => runActingFor("did:example:sender", () => [actingFor(), inCall()?.held]));
 		expect(acting).toEqual([{ root: false, controller: "did:example:sender" }, held]);
-		expect(() => runActingFor("did:example:sender", () => undefined)).toThrow("narrows a call in progress");
+		expect(() => runActingFor("did:example:sender", () => undefined)).toThrow(actingOutsideCallRefusal("did:example:sender"));
 	});
 	it("attributes a write of actuality's own call that a statement narrows to the instance, without its authority, and an outside call's to no one", async () => {
 		const held = [readAction(Access.private)];

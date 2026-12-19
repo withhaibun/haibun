@@ -31,6 +31,13 @@ export function configFileFrom(bases: TBase, fs: TFileSystem): string {
 const sameEntry = (a: TStepperEntry, b: TStepperEntry): boolean => JSON.stringify(a) === JSON.stringify(b);
 const withoutExtends = (specl: TSpecl): TSpecl => Object.fromEntries(Object.entries(specl).filter(([key]) => key !== "extends")) as TSpecl;
 
+/** The message for a config that lists steppers its base already lists, which it removes. */
+export const repeatedStepperRefusal = (ownFile: string, repeated: readonly TStepperEntry[], baseFile: string): string =>
+	`the configuration ${ownFile} lists ${repeated.map((s) => JSON.stringify(s)).join(", ")}, which its base ${baseFile} already lists. Remove them from ${ownFile}.`;
+/** The message for a chain of extends that returns to a config already in it, with the files of the chain in order. */
+export const extendsItselfRefusal = (file: string, chain: readonly string[]): string =>
+	`the configuration ${file} extends itself through ${chain.join(" -> ")}. Remove one extends from the chain.`;
+
 /** Returns the configuration `own` states with the configuration `base` that it extends. The base's steppers come first, then the
  *  config's own. The other keys the config states replace the base's, apart from the options, module options, parameters and process
  *  environment, which add to the base's, and the `dependsOn` paths, which join the base's. A base's `dependsOn` path is read from the
@@ -38,8 +45,7 @@ const withoutExtends = (specl: TSpecl): TSpecl => Object.fromEntries(Object.entr
  *  its base lists. */
 function extendedSpecl(base: TSpecl, own: TSpecl, ownFile: string, baseFile: string): TSpecl {
 	const repeated = own.steppers.filter((added) => base.steppers.some((held) => sameEntry(held, added)));
-	if (repeated.length > 0)
-		throw new Error(`the configuration ${ownFile} lists ${repeated.map((s) => JSON.stringify(s)).join(", ")}, which its base ${baseFile} lists. Remove them from ${ownFile}.`);
+	if (repeated.length > 0) throw new Error(repeatedStepperRefusal(ownFile, repeated, baseFile));
 	const fromHere = (dep: string): string => (namesPackage(dep) ? dep : path.relative(path.dirname(ownFile), path.resolve(path.dirname(baseFile), dep)));
 	const joined = <T>(held: T[] | undefined, added: T[] | undefined): T[] | undefined =>
 		held === undefined ? added : added === undefined ? held : [...new Set([...held, ...added])];
@@ -60,7 +66,7 @@ export function statedSpecl(file: string, fs: TConfigFiles): TSpecl {
 		const { $schema: _schema, ...stated } = SpeclSchema.parse(JSON.parse(fs.readFileSync(file, "utf-8")));
 		return stated;
 	} catch (e: unknown) {
-		throw new Error(`the configuration ${file} doesn't read or parse: ${errorDetail(e)}`);
+		throw new Error(`the configuration ${file} couldn't be read or parsed: ${errorDetail(e)}`);
 	}
 }
 
@@ -69,7 +75,7 @@ export function statedSpecl(file: string, fs: TConfigFiles): TSpecl {
  *  where a configuration doesn't read or parse, or where the extends chain returns to a file already in the chain. */
 function readSpecl(file: string, fs: TConfigFiles, passed: readonly string[]): TSpecl {
 	const at = path.resolve(file);
-	if (passed.includes(at)) throw new Error(`the configuration ${file} extends itself through ${[...passed, at].join(" -> ")}. Remove one extends from the chain.`);
+	if (passed.includes(at)) throw new Error(extendsItselfRefusal(file, [...passed, at]));
 	const own = statedSpecl(file, fs);
 	if (own.extends === undefined) return own;
 	const baseFile = namesPackage(own.extends) ? fs.packageLocation(own.extends, path.dirname(file)) : path.resolve(path.dirname(file), own.extends);
@@ -80,7 +86,7 @@ function readSpecl(file: string, fs: TConfigFiles, passed: readonly string[]): T
  *  name more than one configuration, or where the configuration doesn't read or parse. */
 export function getConfigFromBase(bases: TBase, fs: TConfigFiles): TSpecl {
 	const found = bases.filter((base) => namedConfig(base, fs) !== undefined);
-	if (found.length > 1) throw new Error(`the bases name several configurations: ${found.join(", ")}. Name one of them with --config.`);
+	if (found.length > 1) throw new Error(`the bases contain several configurations: ${found.join(", ")}. Choose one of them with --config.`);
 	const f = configFileFrom(bases, fs);
 	return readSpecl(f, fs, []);
 }

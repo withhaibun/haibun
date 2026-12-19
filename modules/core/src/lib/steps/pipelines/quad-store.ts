@@ -98,11 +98,22 @@ function withOfferedLinks(vertex: Record<string, unknown>, declarations: TReadDe
 	return Object.keys(links).length === 0 ? vertex : { ...vertex, [HYPERMEDIA.LINKS]: links };
 }
 
+/** The refusal of a record whose edge reaches a record the store doesn't hold, where the edge isn't declared a reference. */
+export const unheldTargetRefusal = (record: TRecordName, rel: string, target: TRecordName): string =>
+	`${record.label} "${record.id}" holds an edge ${rel} to ${curieOf(target)}, which the store doesn't hold. Write the target first, or declare the edge a reference`;
+/** The name of a type's store in a refusal that names the stores a unit's types are held by: a backing store, or this one. */
+export const heldByStoreLabel = (label: string, backed: boolean): string => `${label} (${backed ? "a backing store" : "this store"})`;
+/** The refusal of a record whose parts more than one store holds, naming the store that holds each type. */
+export const ownedByDifferentStoresRefusal = (record: TRecordName, held: readonly string[]): string =>
+	`${record.label} "${record.id}" owns records that different stores hold: ${held.join(", ")}. Register one store for every type of the unit`;
+/** The refusal of a second source for a site that is already federated. */
+export const federatedSiteRefusal = (site: string): string => `a source for site ${site} is already federated; unfederate it before federating another`;
+/** The refusal of a term whose types are held by more than one store, naming the types when the term states them. */
+export const termSpansStoresRefusal = (types: readonly string[] | undefined, stores: number): string =>
+	`a term reads the types of one store, and ${types ? `the types ${types.join(", ")}` : "the types this store routes"} are held by ${stores} stores: name the types of one store in types`;
 /** Refuses a unit whose record holds an edge to a record the store doesn't hold, where the edge isn't declared a reference. */
 function unheldTarget(record: TRecordName, edge: TUnitEdge): never {
-	throw new Error(
-		`${record.label} "${record.id}" holds an edge ${edge.rel} to ${curieOf(edge)}, which the store doesn't hold. Write the target first, or declare the edge a reference`,
-	);
+	throw new Error(unheldTargetRefusal(record, edge.rel, edge));
 }
 
 /** A unit of a batch as a quad store routes it: through the backing store that holds it, or into its own layer at its levels. */
@@ -177,7 +188,7 @@ export class QuadStore extends OwnLayerStore implements IQuadStore {
 	/** Merges a federated peer's clustered reads into this store's graph view. `unfederate` reverses it. */
 	federate(source: TFederatedGraphSource): void {
 		for (const f of this.chain.federated) {
-			if (f.site === source.site) throw new Error(`a source for site ${source.site} is already federated; unfederate it before federating another`);
+			if (f.site === source.site) throw new Error(federatedSiteRefusal(source.site));
 		}
 		this.chain.federated.add(source);
 	}
@@ -352,8 +363,8 @@ export class QuadStore extends OwnLayerStore implements IQuadStore {
 	private backingOf({ record, parts }: TUnitParts): IQuadStore | undefined {
 		const stores = new Set(parts.map(({ label }) => this.storeFor(label)));
 		if (stores.size === 1) return this.storeFor(record.label);
-		const held = parts.map(({ label }) => `${label} (${this.storeFor(label) === undefined ? "this store" : "a backing store"})`);
-		throw new Error(`${record.label} "${record.id}" owns records that different stores hold: ${held.join(", ")}. Register one store for every type of the unit`);
+		const held = parts.map(({ label }) => heldByStoreLabel(label, this.storeFor(label) !== undefined));
+		throw new Error(ownedByDifferentStoresRefusal(record, held));
 	}
 
 	/** The unit a verb writes from a node, with its bodies. Throws where a part is of a type whose records this store derives. */
@@ -819,10 +830,7 @@ export class QuadStore extends OwnLayerStore implements IQuadStore {
 		const owned = new Set(this.quads.graphs());
 		const types = query.types?.filter((type) => this.storeFor(type) !== undefined || owned.has(type));
 		const stores = types ? [...new Set(types.map((type) => this.storeFor(type)))] : this.allStores;
-		if (stores.length > 1)
-			throw new Error(
-				`a term reads the types of one store, and ${types ? `the types ${types.join(", ")}` : "the types this store routes"} are held by ${stores.length} stores: name the types of one store in types`,
-			);
+		if (stores.length > 1) throw new Error(termSpansStoresRefusal(types, stores.length));
 		return stores[0];
 	}
 

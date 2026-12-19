@@ -31,9 +31,13 @@ export const carriedActuality = (actualityFeature: string, registry: unknown, qu
 	quads,
 });
 
+/** The refusal of a report whose actuality is stored in a format this build of the page doesn't read. */
+export const unreadShapeRefusal = (shape: string, readable: string): string =>
+	`this report's actuality is stored in the format ${shape}, but this build of the page reads only ${readable}`;
+
 /** Fills a memory-backed graph with a report's actuality, and reads that actuality feature from then. */
 export async function readCarriedActuality(scope: TCarriedScope, cache: TCachePayload): Promise<void> {
-	if (cache.shape !== CACHE_SHAPE) throw new Error(`this report carries an actuality written as ${cache.shape}, which this build doesn't read (${CACHE_SHAPE})`);
+	if (cache.shape !== CACHE_SHAPE) throw new Error(unreadShapeRefusal(cache.shape, CACHE_SHAPE));
 	const store = scope.installDeviceStore();
 	if (cache.registry !== undefined) await store.setRegistry(cache.registry);
 	const graph = new DeviceGraph(new MemoryQuads(cache.actuality, GRAPH_BOUND), scope.declarations);

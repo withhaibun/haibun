@@ -8,12 +8,22 @@ import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
 import { createHmac } from "node:crypto";
 import { describe, it, expect } from "vitest";
 import { Hono } from "hono";
-import { AUTHORITY_GONE, endWhenLapsed, grantedCapabilityForRequest, requiring } from "./capability-verifier.js";
+import {
+	AUTHORITY_GONE,
+	authorityFailedVerification,
+	endWhenLapsed,
+	grantedCapabilityForRequest,
+	NO_PROOF_VERIFIER,
+	requiring,
+	SIGNATURE_MISMATCH,
+	SIGNATURE_NOT_DIGEST,
+	SIGNATURE_WITHOUT_ADDRESS,
+} from "./capability-verifier.js";
 import { DELEGATIONS_READ_ACTION } from "@haibun/core/lib/domains/authority-types.js";
 import { REFUSED_INVOCATION, RELOAD, unprovenRefusal } from "@haibun/core/lib/rpc-wire.js";
 import { SessionAuthority } from "@haibun/core/lib/pipelines/session-authority.js";
 import { AUTHORITY_KEY } from "@haibun/core/lib/domains/session-authority.js";
-import { admitOpening, callerAt, runInCall } from "@haibun/core/lib/domains/capability-context.js";
+import { admitOpening, callerAt, openingOutsideCaveatRefusal, runInCall } from "@haibun/core/lib/domains/capability-context.js";
 import { CAVEAT_TYPE, CAVEATED_ACTION, type TOpeningCaveat } from "@haibun/core/lib/domains/caveats.js";
 import { boundaryCaller } from "./dispatch-call.js";
 import { currentPrincipal } from "@haibun/core/lib/pipelines/principal.js";
@@ -126,7 +136,7 @@ describe("what a request carries to a boundary", () => {
 		const caller = boundaryCaller({ delegateOf: () => READER }, carried, []);
 		if ("refused" in caller) throw new Error(caller.refused);
 		const opening = { action: CAVEATED_ACTION.listen, what: "the web server for a caller", host: "0.0.0.0", port: 8080 };
-		expect(() => runInCall(callerAt(caller), () => admitOpening(opening))).toThrow("is refused by the capability's HostCaveat");
+		expect(() => runInCall(callerAt(caller), () => admitOpening(opening))).toThrow(openingOutsideCaveatRefusal(opening, LOOPBACK));
 		expect(() => runInCall(callerAt(caller), () => admitOpening({ ...opening, host: "127.0.0.1" }))).not.toThrow();
 	});
 
@@ -140,14 +150,14 @@ describe("what a request carries to a boundary", () => {
 		const authority = new SessionAuthority(actualityClock());
 		authority.registerVerifier(readerVerifier());
 		const carried = await grantedCapabilityForRequest(signedRequest("note.revoke"), runtimeWith(authority), PUBLIC_SITE);
-		expect(carried.refused, "the request is refused, with the verifier's reason").toBe("the presented authority failed verification: not this one");
+		expect(carried.refused, "the request is refused, with the verifier's reason").toBe(authorityFailedVerification("not this one"));
 		expect(carried.allowedAction, "a refused proof doesn't allow an action, even one that doesn't need a delegation").toEqual([]);
 		expect(carried.principal, "and a refusal doesn't name an acting principal").toBeUndefined();
 	});
 
 	it("refuses a request presenting a proof that the runtime can't verify", async () => {
 		const carried = await grantedCapabilityForRequest(signedRequest(ACTION), runtimeWith(new SessionAuthority(actualityClock())), NOBODY);
-		expect(carried.refused).toBe("the request presents authority, and a verifier isn't registered to check it");
+		expect(carried.refused).toBe(NO_PROOF_VERIFIER);
 	});
 
 	it("holds what doesn't need a delegation and doesn't name a principal for a request that doesn't present authority, whatever else it carries", async () => {
@@ -207,23 +217,23 @@ describe("the address a proof covers", () => {
 
 	it("refuses an attestation made under another secret, and one whose signature is malformed, or stated without the address it signs", async () => {
 		const forged = await grantedCapabilityForRequest(attestation(PROXY_URL, attested(PROXY_URL, "another-secret")), runtimeTracking(), SHARED);
-		expect(forged.refused).toBe("the original-URL attestation didn't verify under the deployment's secret");
+		expect(forged.refused).toBe(SIGNATURE_MISMATCH);
 		const malformed = await grantedCapabilityForRequest(attestation(PROXY_URL, "zzzz"), runtimeTracking(), SHARED);
-		expect(malformed.refused, "non-hex text can't truncate into a partial digest").toBe("the original-URL signature isn't the hexadecimal digest of an HMAC");
+		expect(malformed.refused, "non-hex text can't truncate into a partial digest").toBe(SIGNATURE_NOT_DIGEST);
 		const truncated = await grantedCapabilityForRequest(attestation(PROXY_URL, attested(PROXY_URL, "shared").slice(0, 62)), runtimeTracking(), SHARED);
-		expect(truncated.refused, "a short hex string isn't a digest either").toBe("the original-URL signature isn't the hexadecimal digest of an HMAC");
+		expect(truncated.refused, "a short hex string isn't a digest either").toBe(SIGNATURE_NOT_DIGEST);
 		const withoutUrl = await grantedCapabilityForRequest(
 			{ ...signedRequest(ACTION), headers: { ...signedRequest(ACTION).headers, "x-original-url-sig": attested(PROXY_URL, "shared") } },
 			runtimeTracking(),
 			SHARED,
 		);
-		expect(withoutUrl.refused).toBe("the request states an original-URL signature without the address it signs");
+		expect(withoutUrl.refused).toBe(SIGNATURE_WITHOUT_ADDRESS);
 	});
 
 	it("refuses a request whose proxy attestation arrives at a server without a secret", async () => {
 		const carried = await grantedCapabilityForRequest(attestation(PROXY_URL, attested(PROXY_URL, "other-deployment")), runtimeTracking(), NOBODY);
 		expect(carried.refused, "a server that can't check the attestation refuses the request rather than ignoring it").toBe(
-			"the request states an original-URL header, and this server doesn't configure an original-URL secret",
+			"the request has an original-URL header, but this server has no original-URL secret configured to check it with",
 		);
 	});
 

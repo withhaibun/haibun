@@ -173,18 +173,25 @@ export function takenValues(sets: readonly (readonly string[])[], stated: (field
 	return undefined;
 }
 
+/** The message for a unit that writes outside the contract of its step: it names the step and each write the contract doesn't list. */
+export const outsideContractRefusal = (step: string, outside: readonly string[]): string =>
+	`${step} writes ${outside.join(", ")}, which its contract's products and changes don't list, so the store doesn't write the unit. List each field in the step's contract's changes, or write it from a step whose contract lists it`;
+
 /** The refusal of a unit that writes outside the contract of the step in progress. */
 export class WriteOutsideContract extends Error {
 	constructor(
 		readonly step: string,
 		readonly outside: readonly string[],
 	) {
-		super(
-			`${step} writes ${outside.join(", ")}, which its contract's products and changes don't list, so the store doesn't write the unit. List each field in the step's contract's changes, or write it from a step whose contract lists it`,
-		);
+		super(outsideContractRefusal(step, outside));
 	}
 }
 
+/** The refusal of a unit that gives its record the values of a set of properties its type declares unique, naming the values it gives. */
+export const notUniqueRefusal = (record: TRecordName, values: Readonly<Record<string, unknown>>): string =>
+	`${record.label} "${record.id}" isn't written: another ${record.label} holds ${Object.entries(values)
+		.map(([field, value]) => `${field} ${JSON.stringify(value)}`)
+		.join(" and ")}, which its type declares unique. Write the record with other values`;
 /** The refusal of a unit that gives its record the values of a set of properties its type declares unique, which another record
  *  of the type holds. The caller writes the record with other values. */
 export class NotUnique extends Error {
@@ -192,10 +199,7 @@ export class NotUnique extends Error {
 		readonly record: TRecordName,
 		readonly values: Readonly<Record<string, unknown>>,
 	) {
-		const stated = Object.entries(values).map(([field, value]) => `${field} ${JSON.stringify(value)}`);
-		super(
-			`${record.label} "${record.id}" isn't written: another ${record.label} holds ${stated.join(" and ")}, which its type declares unique. Write the record with other values`,
-		);
+		super(notUniqueRefusal(record, values));
 	}
 }
 

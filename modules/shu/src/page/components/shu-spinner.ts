@@ -43,7 +43,7 @@ export class ShuSpinner extends ShuElement<typeof EmptyStateSchema> {
 	protected override updated(changed: Map<PropertyKey, unknown>): void {
 		if (!changed.has("status") || !this.spinning) return;
 		const dot = this.shadowRoot?.querySelector(".spinner-dot");
-		if (!(dot instanceof HTMLElement)) throw new Error("<shu-spinner> doesn't render its dot");
+		if (!(dot instanceof HTMLElement)) throw new Error("<shu-spinner> is spinning, but its rendered content has no dot to animate");
 		dot.classList.remove("pulse");
 		// A reflow between the removal and the addition restarts the animation.
 		void dot.offsetWidth;

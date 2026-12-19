@@ -24,7 +24,7 @@ export const enterInto = (session: BrowserSession, what: string, field: TStepVal
 			if ((await locator.evaluate((element) => element.tagName.toLowerCase())) !== "select") return void (await locator.fill(what));
 			await locator.selectOption({ value: what }).catch((byValue: unknown) =>
 				locator.selectOption({ label: what }).catch((byLabel: unknown) => {
-					throw new Error(`the select doesn't hold an option whose value or label is "${what}": ${errorDetail(byValue)}; ${errorDetail(byLabel)}`);
+					throw new Error(`the select has no option whose value or label is "${what}": ${errorDetail(byValue)}; ${errorDetail(byLabel)}`);
 				}),
 			);
 		}),
@@ -61,7 +61,7 @@ export const click = (session: BrowserSession, target: TStepValue, mode: TClickM
 			}
 			if (mode === CLICK_MODE.accessibility) {
 				await located.waitFor({ state: VISIBLE });
-				if (!(await located.isEnabled())) throw new Error("the element is disabled; enable it before activating it");
+				if (!(await located.isEnabled())) throw new Error("the element is disabled, so it can't be activated. Enable it first.");
 				await located.evaluate((element) => {
 					if (!(element instanceof HTMLElement)) throw new Error("accessibility activation requires an HTML element");
 					element.click();
@@ -79,7 +79,7 @@ export type TPointIn = { across: number; down: number };
 async function pointerAt(session: BrowserSession, scope: TPageScope, target: TStepValue, at: TPointIn) {
 	const located = locateByDomain(scope, target, session.targets).first();
 	const box = await located.boundingBox();
-	if (box === null) throw new Error(`${String(target.value)} isn't shown, so the pointer doesn't reach it`);
+	if (box === null) throw new Error(`${String(target.value)} isn't visible, so the pointer can't be moved to it`);
 	return { mouse: located.page().mouse, x: box.x + box.width * at.across, y: box.y + box.height * at.down };
 }
 
@@ -211,4 +211,4 @@ const isRefused = <T>(result: T): result is T & { ok: false; errorMessage: strin
 
 /** What a refusal within the container `source` adds where the container slots in content from outside its own tree. */
 export const slottedContentNote = (source: string): string =>
-	`The container ${source} slots in content from outside its own tree, which a step within it doesn't reach; name the element that holds that content as the container`;
+	`The container ${source} shows slotted content that belongs to another element, and a step scoped to the container can't find that content. Use the element that the content belongs to as the container`;

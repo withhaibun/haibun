@@ -8,6 +8,9 @@ import { describe, expect, it } from "vitest";
 import { failWithDefaults, getDefaultWorld, passWithDefaults, testWithWorld } from "@haibun/core/lib/test/lib.js";
 import LogicStepper from "@haibun/logic/logic-stepper.js";
 import { UNTIL_RETRY_MS } from "./domains/readings.js";
+import { heldWithinRefusal, lastTimeSinceSaid } from "./pipelines/prove.js";
+import { whyText } from "./derivations/terms.js";
+import { remedySaid } from "@haibun/core/lib/transport/domains/rpc-wire.js";
 import TestSteps from "@haibun/core/lib/test/TestSteps.js";
 import Haibun from "@haibun/core/steps/haibun-stepper.js";
 import VariablesStepper from "@haibun/core/steps/variables-stepper.js";
@@ -206,7 +209,7 @@ describe("the readings of the logic engine", () => {
 
 	it("leaves a waypoint line without a proof unknown where the feature reaches it outside a wayfare", async () => {
 		const result = await failWithDefaults("waypoint Made", STEPPERS);
-		expect(result.failure?.error.message).toContain("`waypoint Made` is unknown: its waypoint doesn't have a proof");
+		expect(result.failure?.error.message).toContain(whyText("waypoint Made", VERDICT.unknown, "no_proof"));
 	});
 
 	it.each(READINGS)("%s", async (_, content, passes) => {
@@ -217,7 +220,7 @@ describe("the readings of the logic engine", () => {
 	it("reads the members of a domain under what holding only holds, and refuses a read above it with the read to request", async () => {
 		const content = 'passes\nholding only "LogicStepper:every,VariablesStepper:matches", every step in steps is matches {step} with "*"';
 		const result = await failWithDefaults(content, [...STEPPERS, AuthorityStepper]);
-		expect(result.failure?.error.message).toContain("request Read:public from a key that delegates it");
+		expect(result.failure?.error.message).toContain(remedySaid({ do: "request", action: "Read:public" }));
 	});
 
 	it("grows the step records by the same count for each quantifier whose filter selects its members, however many records the earlier quantifiers wrote", async () => {
@@ -243,8 +246,8 @@ describe("the readings of the logic engine", () => {
 		world.clock = { ...world.clock, now: () => now, wait: (ms) => Promise.resolve(void (now += ms)) };
 		const withinMs = 1500 * UNTIL_RETRY_MS;
 		const result = await testWithWorld(world, `until variable ready is "never" within ${withinMs}ms`, STEPPERS);
-		expect(result.failure?.error.message).toContain(`didn't hold within ${withinMs}ms`);
-		expect(result.failure?.error.message, "and why the last attempt didn't hold").toContain('the last time since `variable ready is "never"` is refuted:');
+		expect(result.failure?.error.message).toContain(heldWithinRefusal(`until variable ready is "never" within ${withinMs}ms`, VERDICT.refuted, withinMs));
+		expect(result.failure?.error.message, "and why the last attempt didn't hold").toContain(lastTimeSinceSaid('variable ready is "never"', VERDICT.refuted));
 	});
 
 	it("records an ensure with the waypoint it names, its verdict and why the proof didn't hold, so a level reads the waypoint's evidence", async () => {

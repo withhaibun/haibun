@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { CONTAINER_LABEL, CONTAINER_READY } from "../domains/containers.js";
 import type { TContainerPorts } from "../ports.js";
-import { commandIn, removeContainers, startContainer } from "./containers.js";
+import { commandIn, containerNameTakenRefusal, containerNotReadyRefusal, containerStoppedRefusal, removeContainers, startContainer } from "./containers.js";
 
 const SPEC = { name: "peer", image: "example/peer:1.0.0", environment: { PEER_PORT: "8090" }, ready: "http://127.0.0.1:8090/ready" };
 
@@ -50,14 +50,14 @@ describe("a container a feature starts", () => {
 		const { ports, logged } = recorded(waits);
 		await startContainer(ports, SPEC);
 		expect(logged).toEqual([
-			`starting the container ${SPEC.name} from ${SPEC.image}, pulled where this host doesn't hold it, and waiting for a GET of ${SPEC.ready} to succeed`,
-			`the container ${SPEC.name} serves at ${SPEC.ready}, ${Math.round((waits * CONTAINER_READY.everyMs) / 1000)} s after it started`,
+			`starting the container ${SPEC.name} from ${SPEC.image}, which is pulled first when this host doesn't have it, and waiting for a GET of ${SPEC.ready} to succeed`,
+			`the container ${SPEC.name} is ready at ${SPEC.ready}, ${Math.round((waits * CONTAINER_READY.everyMs) / 1000)} s after it started`,
 		]);
 	});
 
 	it("is removed, and the start fails naming its address, where each GET of the address fails until the time runs out", async () => {
 		const { ports, calls } = recorded(Number.POSITIVE_INFINITY);
-		await expect(startContainer(ports, SPEC)).rejects.toThrow(`didn't return a success status at ${SPEC.ready} within ${CONTAINER_READY.withinMs} ms`);
+		await expect(startContainer(ports, SPEC)).rejects.toThrow(containerNotReadyRefusal(SPEC.name, SPEC.image, SPEC.ready, CONTAINER_READY.withinMs));
 		expect(calls.at(-1)).toEqual(["remove", SPEC.name]);
 	});
 
@@ -66,13 +66,13 @@ describe("a container a feature starts", () => {
 		await startContainer(left.ports, SPEC);
 		expect(left.calls.map(([call]) => call)).toEqual(["remove", "start"]);
 		const another = recorded(0, null);
-		await expect(startContainer(another.ports, SPEC)).rejects.toThrow("which a feature didn't start");
+		await expect(startContainer(another.ports, SPEC)).rejects.toThrow(containerNameTakenRefusal(SPEC.name));
 		expect(another.calls).toEqual([]);
 	});
 
 	it("fails as soon as the container stops, before its address succeeds", async () => {
 		const { ports, reads } = recorded(Number.POSITIVE_INFINITY, undefined, true);
-		await expect(startContainer(ports, SPEC)).rejects.toThrow("stopped before a GET");
+		await expect(startContainer(ports, SPEC)).rejects.toThrow(containerStoppedRefusal(SPEC.name, SPEC.image, SPEC.ready));
 		expect(reads(), "one GET, then the container's absence").toBe(1);
 	});
 

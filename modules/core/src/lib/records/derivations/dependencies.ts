@@ -102,7 +102,7 @@ export function stalenessDeclarations(domains: Record<string, TRegisteredDomain>
 			const via = record[VIA_FIELD];
 			if (!Array.isArray(via) || !via.some((key) => typeof key === "string" && dependsBy(topology, key))) return undefined;
 			const id = record[topology.id];
-			if (typeof id !== "string") throw new Error(`a ${topology.persistedAs} a read of dependents returned doesn't state its id field "${topology.id}"`);
+			if (typeof id !== "string") throw new Error(`a ${topology.persistedAs} record returned by a read of dependents has no value in its id field "${topology.id}"`);
 			return { label: topology.persistedAs, id, accessLevel: statedLevel(record.accessLevel) };
 		},
 	};

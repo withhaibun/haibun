@@ -44,10 +44,17 @@ export const safeMarkup = (strings: TemplateStringsArray, ...values: readonly TP
 		}),
 	);
 
+/** The message for a name that isn't an element's or an attribute's: it is lower case, with letters, digits and hyphens. */
+export const markupNameRefusal = (name: string): string => `${name} isn't an element's or an attribute's name, which is lower case, with letters, digits and hyphens`;
+
+/** The message for names that aren't custom elements' names: an extension's tag is lower case, with a hyphen. */
+export const customElementNameRefusal = (names: readonly string[]): string =>
+	`${names.join(", ")} isn't a custom element's name, which an extension's tag is: lower case, with a hyphen`;
+
 /** An element's or an attribute's name the page's code states, as markup, which `safeMarkup` would otherwise escape as text. Throws
  *  where it isn't a name: a lower-case letter first, then letters, digits and hyphens. */
 export function markupName(name: string): TSafeHtml {
-	if (!/^[a-z][a-z0-9-]*$/.test(name)) throw new Error(`${name} isn't an element's or an attribute's name, which is lower case, with letters, digits and hyphens`);
+	if (!/^[a-z][a-z0-9-]*$/.test(name)) throw new Error(markupNameRefusal(name));
 	return branded(name);
 }
 
@@ -66,7 +73,7 @@ export const jsonScriptHtml = (mediaType: string, value: unknown): TSafeHtml =>
  *  element's, since a name stands in the markup as it is. */
 export function customElementsHtml(tags: readonly string[]): TSafeHtml {
 	const refused = tags.filter((tag) => !isCustomElementName(tag));
-	if (refused.length > 0) throw new Error(`${refused.join(", ")} isn't a custom element's name, which an extension's tag is: lower case, with a hyphen`);
+	if (refused.length > 0) throw new Error(customElementNameRefusal(refused));
 	return branded(tags.map((tag) => `<${tag}></${tag}>`).join(""));
 }
 

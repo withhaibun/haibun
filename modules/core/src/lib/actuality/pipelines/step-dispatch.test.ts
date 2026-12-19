@@ -3,24 +3,47 @@ import * as z from "zod";
 
 import { dispatchStep, nextSeqPath, proveStatements, releaseSeqPaths, stepperContext } from "./step-dispatch.js";
 import { retainedProducts } from "../derivations/step-results.js";
-import { buildStepRegistry, createStepHandler, StepRegistry, type StepTool } from "../../steps/pipelines/step-registry.js";
+import { buildStepRegistry, createStepHandler, StepRegistry, stepThrewSaid, type StepTool } from "../../steps/pipelines/step-registry.js";
 import { stepMethodName } from "../../steps/domains/step-method.js";
-import { stepDefinitions } from "../../steps/pipelines/discover-steps.js";
+import { previewNotReadRefusal, stepDefinitions } from "../../steps/pipelines/discover-steps.js";
 import { buildFeatureStepForTransport, validatedFeatureStep } from "../../steps/pipelines/call-step.js";
-import { authorizeToolCapability } from "../../steps/pipelines/gate.js";
+import { authorizeToolCapability, readLevelRefusal } from "../../steps/pipelines/gate.js";
 import { DeclaredQuorumSchema, type TDeclaredQuorum } from "../../domains/quorum.js";
-import { REFUSAL_CAUSE } from "../../domains/refusal.js";
+import { REFUSAL_CAUSE, lacksActionSaid } from "../../domains/refusal.js";
 import { carriedRefusal, REMEDY } from "../../transport/domains/rpc-wire.js";
-import { validateToolInput } from "../../steps/derivations/tool-validation.js";
+import {
+	invalidInputRefusal,
+	passingOnSaid,
+	PRODUCTS_FAILED_SCHEMA_SAID,
+	productsWithoutDomainRefusal,
+	refusedParameterLead,
+	refusedParameterSaid,
+	requiredParameterSaid,
+	undeclaredParameterSaid,
+	validateToolInput,
+} from "../../steps/derivations/tool-validation.js";
+import { productsOfNotStatementRefusal, recordDataNotTakenRefusal, typePairingRefusal, unpairedRecordIdRefusal } from "../../steps/derivations/step-tools.js";
+import { NOT_JSON_TEXT_SAID } from "../../domains/json-text.js";
 import { parsedStatement } from "../../steps/pipelines/populate-action-args.js";
 import { AStepper, type IHasCycles, type TFeatureStep, type TStepperStep } from "../../steps/domains/stepper.js";
 import { OK, RECORDED_STATUS } from "../../domains/protocol.js";
 import { itemAt } from "../../domains/item-at.js";
-import { actionOK, actionOKWithProducts, actionNotOK } from "../../domains/util.js";
+import { actionOK, actionOKWithProducts, actionNotOK, errorDetail } from "../../domains/util.js";
 import { getDefaultWorld, testWithWorld, callOfTest, warmPipeline } from "../../test/lib.js";
 import { LogicStepper } from "../../test/logic-stepper.js";
 import { TEST_DOMAIN, declaresTestDomains, testDomainDefinitions } from "../../test/test-domains.js";
-import { DOMAIN_DOMAIN_KEY, DOMAIN_JSON, DOMAIN_NUMBER, DOMAIN_RECORD_ID, DOMAIN_STATEMENT, DOMAIN_STRING, individualRefDomain, registerDomains } from "../../domains/domains.js";
+import {
+	DOMAIN_DOMAIN_KEY,
+	DOMAIN_JSON,
+	DOMAIN_NUMBER,
+	DOMAIN_RECORD_ID,
+	DOMAIN_STATEMENT,
+	DOMAIN_STRING,
+	individualRefDomain,
+	registeredDomain,
+	registerDomains,
+	unregisteredDomainUseRefusal,
+} from "../../domains/domains.js";
 import type { TWorld } from "../domains/world.js";
 import { Access, NOTE_LABEL, DOMAIN_PERSISTED_TYPE, FACT_LABEL, LinkRelations, PersistedVertexSchema, SEQ_PATH_LABEL, AccessQuery } from "../../domains/resources.js";
 import { SEQ_PATH_EDGE, SEQ_PATH_FIELD, actualityFeatureOf, factIdOf, formatRecordName } from "../domains/seq-path.js";
@@ -246,10 +269,10 @@ describe("step-dispatch", () => {
 		it("rejects missing or wrong capability", () => {
 			const tool = { method: StepMethodSchema.parse("CapabilityStepper-protectedPing"), capability: ActionSchema.parse("CapabilityStepper:protected") };
 			expect(() => authorizeToolCapability(tool, { capabilityAction: undefined, held: undefined, callerKind: CALLER_KIND.agent }, undefined, undefined)).toThrow(
-				/the caller doesn't hold CapabilityStepper:protected/,
+				lacksActionSaid("CapabilityStepper:protected"),
 			);
 			expect(() => authorizeToolCapability(tool, { capabilityAction: "Other:*", held: "Other:*", callerKind: CALLER_KIND.agent }, undefined, undefined)).toThrow(
-				/the caller doesn't hold CapabilityStepper:protected/,
+				lacksActionSaid("CapabilityStepper:protected"),
 			);
 		});
 
@@ -257,7 +280,7 @@ describe("step-dispatch", () => {
 			const tool = { method: StepMethodSchema.parse("CapabilityStepper-protectedPing"), capability: ActionSchema.parse("CapabilityStepper:protected") };
 			const held = ["CapabilityStepper:protected", "LlmStepper:ask"];
 			expect(() => authorizeToolCapability(tool, { capabilityAction: "LlmStepper:ask", held, callerKind: CALLER_KIND.agent }, undefined, undefined)).toThrow(
-				/the caller doesn't hold CapabilityStepper:protected/,
+				lacksActionSaid("CapabilityStepper:protected"),
 			);
 			expect(() => authorizeToolCapability(tool, { capabilityAction: "CapabilityStepper:protected", held, callerKind: CALLER_KIND.agent }, undefined, undefined)).not.toThrow();
 		});
@@ -266,14 +289,14 @@ describe("step-dispatch", () => {
 			const tool = { method: StepMethodSchema.parse("CapabilityStepper-look"), capability: ActionSchema.parse("CapabilityStepper:look"), readsAt: Access.private };
 			const invoked = "CapabilityStepper:look";
 			expect(() => authorizeToolCapability(tool, { capabilityAction: invoked, held: [invoked, "Read:public"], callerKind: CALLER_KIND.agent }, undefined, undefined)).toThrow(
-				/the caller doesn't hold Read:private/,
+				lacksActionSaid("Read:private"),
 			);
 			expect(
 				() => authorizeToolCapability(tool, { capabilityAction: invoked, held: [invoked, "Read:private"], callerKind: CALLER_KIND.agent }, undefined, undefined),
 				"the read is bounded by what the caller holds",
 			).not.toThrow();
 			expect(() => authorizeToolCapability(tool, { capabilityAction: "*", held: "*", callerKind: CALLER_KIND.instance }, Access.public, undefined)).toThrow(
-				"CapabilityStepper-look reads at private, and this call reads at public",
+				readLevelRefusal("CapabilityStepper-look", Access.private, Access.public),
 			);
 			expect(() => authorizeToolCapability(tool, { capabilityAction: "*", held: "*", callerKind: CALLER_KIND.instance }, Access.private, undefined)).not.toThrow();
 		});
@@ -304,6 +327,11 @@ describe("step-dispatch", () => {
 	});
 
 	describe("validateToolInput", () => {
+		const reasonOf = (w: TWorld, key: string, value: unknown): string => {
+			const result = registeredDomain(w.domains, key, "a test's domain").schema.safeParse(value);
+			if (result.success) throw new Error(`the domain ${key} accepts ${String(value)}`);
+			return errorDetail(result.error);
+		};
 		const toolTaking = (gwta: string, w: TWorld) => {
 			const stepper = new (class extends AStepper {
 				description = "A step whose pattern each validation test supplies.";
@@ -321,13 +349,16 @@ describe("step-dispatch", () => {
 
 		it("throws on missing required input", () => {
 			const w = getDefaultWorld();
-			expect(() => validateToolInput([], toolTaking(`test {x: ${DOMAIN_STRING}}`, w), {}, w)).toThrow(/validation failed.*"x": required/);
+			const tool = toolTaking(`test {x: ${DOMAIN_STRING}}`, w);
+			expect(() => validateToolInput([], tool, {}, w)).toThrow(invalidInputRefusal(tool.descriptor.method, [], [requiredParameterSaid("x")]));
 		});
 
 		it("refuses a key its pattern doesn't declare, naming the key and the step", () => {
 			const w = getDefaultWorld();
 			const tool = toolTaking(`test {x: ${DOMAIN_STRING}}`, w);
-			expect(() => validateToolInput([], tool, { x: "hello", cursor: 3 }, w)).toThrow(/-test validation failed.*"cursor": the pattern `test \{x: string\}` doesn't declare it/);
+			expect(() => validateToolInput([], tool, { x: "hello", cursor: 3 }, w)).toThrow(
+				invalidInputRefusal(tool.descriptor.method, [], [undeclaredParameterSaid("cursor", tool.descriptor.pattern)]),
+			);
 		});
 
 		it("takes a placeholder in an optional group without requiring it, as the input schema states", () => {
@@ -341,7 +372,10 @@ describe("step-dispatch", () => {
 
 		it("throws on invalid type", () => {
 			const w = getDefaultWorld();
-			expect(() => validateToolInput([], toolTaking(`test {x: ${DOMAIN_NUMBER}}`, w), { x: "not-a-number" }, w)).toThrow(/validation failed/);
+			const tool = toolTaking(`test {x: ${DOMAIN_NUMBER}}`, w);
+			expect(() => validateToolInput([], tool, { x: "not-a-number" }, w)).toThrow(
+				invalidInputRefusal(tool.descriptor.method, [], [refusedParameterSaid("x", "not-a-number", reasonOf(w, DOMAIN_NUMBER, "not-a-number"))]),
+			);
 		});
 
 		it("takes a domain registered after the registry was built", () => {
@@ -349,7 +383,9 @@ describe("step-dispatch", () => {
 			registerDomains(w, []);
 			const tool = toolTaking(`test {x: ${DOMAIN_DOMAIN_KEY}}`, w);
 			const LATER = "declared-later";
-			expect(() => validateToolInput([], tool, { x: LATER }, w), "before it is declared").toThrow(/validation failed/);
+			expect(() => validateToolInput([], tool, { x: LATER }, w), "before it is declared").toThrow(
+				invalidInputRefusal(tool.descriptor.method, [], [refusedParameterSaid("x", LATER, reasonOf(w, DOMAIN_DOMAIN_KEY, LATER))]),
+			);
 			registerDomains(w, [[declareDomain({ selectors: [LATER], schema: z.string(), description: "a domain a feature declares" })]]);
 			expect(validateToolInput([], tool, { x: LATER }, w).x).toBe(LATER);
 		});
@@ -362,7 +398,9 @@ describe("step-dispatch", () => {
 			expect(key.enum, "the key doesn't list a domain key").toBeUndefined();
 			expect(type.enum, "the type doesn't list a type").toBeUndefined();
 			expect(validateToolInput([], tool, { key: DOMAIN_NUMBER, type: "Anything" }, w).key).toBe(DOMAIN_NUMBER);
-			expect(() => validateToolInput([], tool, { key: "no-such-domain", type: "Anything" }, w)).toThrow(/the Domain records list them/);
+			expect(() => validateToolInput([], tool, { key: "no-such-domain", type: "Anything" }, w)).toThrow(
+				refusedParameterSaid("key", "no-such-domain", reasonOf(w, DOMAIN_DOMAIN_KEY, "no-such-domain")),
+			);
 		});
 
 		it("applies domain.coerce() when world is provided", () => {
@@ -414,8 +452,9 @@ describe("step-dispatch", () => {
 			expect(validateToolInput([], tool, { what: "urn:uuid:1" }, w).what, "an id").toEqual({ id: "urn:uuid:1" });
 			expect(validateToolInput([], tool, { what: { id: "urn:uuid:1" } }, w).what, "a reference").toEqual({ id: "urn:uuid:1" });
 			expect(validateToolInput([], tool, { what: '{"id":"urn:uuid:1"}' }, w).what, "its JSON text").toEqual({ id: "urn:uuid:1" });
-			expect(() => validateToolInput([], tool, { what: 7 }, w), "a number").toThrow(/"what" \(value: 7\): Invalid input: expected object/);
-			expect(() => validateToolInput([], tool, { what: '{"id":' }, w), "text that isn't JSON").toThrow(/"what" \(value: .*\): is text that isn't JSON \(.+\): \{"id":/);
+			expect(() => validateToolInput([], tool, { what: 7 }, w), "a number").toThrow(refusedParameterSaid("what", 7, reasonOf(w, "test-ref", 7)));
+			expect(() => validateToolInput([], tool, { what: '{"id":' }, w), "text that isn't JSON").toThrow(refusedParameterLead("what", '{"id":'));
+			expect(() => validateToolInput([], tool, { what: '{"id":' }, w), "text that isn't JSON").toThrow(NOT_JSON_TEXT_SAID);
 		});
 	});
 
@@ -462,7 +501,9 @@ describe("step-dispatch", () => {
 		it("refuses discovery where it names a step that isn't a read", () => {
 			const w = getDefaultWorld();
 			registerDomains(w, [[shadeDomain("paint")]]);
-			expect(() => stepDefinitions(w, new StepRegistry([new ShadeStepper()], w), RUN_AUTHORITY)).toThrow("isn't a read whose parameter shade takes shade");
+			expect(() => stepDefinitions(w, new StepRegistry([new ShadeStepper()], w), RUN_AUTHORITY)).toThrow(
+				previewNotReadRefusal("shade", stepMethodName("ShadeStepper", "paint"), "shade"),
+			);
 		});
 	});
 
@@ -515,7 +556,7 @@ describe("step-dispatch", () => {
 			const handler = createStepHandler("ProductStepper", "throwStep", stepper.steps.throwStep);
 			const result = await handler(synth({ stepperName: "ProductStepper", stepName: "throwStep", description: "" }, {}), world);
 			expect(result.ok).toBe(false);
-			expect(result.errorMessage, "the message it threw, as a step's refusal").toBe("the step threw: boom");
+			expect(result.errorMessage, "the message it threw, as a step's refusal").toBe(stepThrewSaid("boom"));
 		});
 
 		it("populates stepValuesMap from input", async () => {
@@ -599,7 +640,7 @@ describe("step-dispatch", () => {
 			expect((await invoke([INVOKED, NESTED])).ok, "the caller's chain holds the nested step's action").toBe(true);
 			const refused = await invoke([INVOKED]);
 			expect(refused.ok).toBe(false);
-			expect(refused.errorMessage).toContain(`the caller doesn't hold ${NESTED}`);
+			expect(refused.errorMessage).toContain(lacksActionSaid(NESTED));
 		});
 
 		it("validates an empty value that a caller writes against its domain, since a fact doesn't stand for a written value", async () => {
@@ -631,8 +672,10 @@ describe("step-dispatch", () => {
 		};
 
 		it("refuses products whose domain a step doesn't name", async () => {
-			expect((await said(COUNT_UNNAMED)).error, "a step returning products without a domain").toMatch(/returned products and doesn't name a domain/);
-			expect((await said(`${PASS_ON} ${COUNT}`)).error, "a step returning its statement's products without a domain").toMatch(/returned products and doesn't name a domain/);
+			expect((await said(COUNT_UNNAMED)).error, "a step returning products without a domain").toMatch(productsWithoutDomainRefusal("step PassesOn.unnamed"));
+			expect((await said(`${PASS_ON} ${COUNT}`)).error, "a step returning its statement's products without a domain").toMatch(
+				productsWithoutDomainRefusal("step PassesOn.passesOn"),
+			);
 		});
 
 		it("passes on the products of its statement, through a step that also returns them", async () => {
@@ -641,7 +684,9 @@ describe("step-dispatch", () => {
 		});
 
 		it("checks what a step passes on against its statement's domain", async () => {
-			expect((await said(`${ANSWER_WRONGLY} ${COUNT}`)).error, "products not in its statement's domain").toMatch(/passing on PassesOn\.counts products failed schema validation/);
+			const wrongly = (await said(`${ANSWER_WRONGLY} ${COUNT}`)).error;
+			expect(wrongly, "products not in its statement's domain").toMatch(passingOnSaid("PassesOn", "counts"));
+			expect(wrongly, "products not in its statement's domain").toMatch(PRODUCTS_FAILED_SCHEMA_SAID);
 		});
 
 		it("refuses a step that names a parameter that isn't a statement", () => {
@@ -649,9 +694,7 @@ describe("step-dispatch", () => {
 				description = "A step that passes on the products of a parameter that isn't a statement.";
 				steps = declareSteps({ names: { description: TEST_STEP, gwta: "name {n: number}", contract: { products: { of: "n" } }, action: async () => OK } });
 			})();
-			expect(() => new StepRegistry([naming], world), "a step naming a parameter that doesn't take a statement").toThrow(
-				/contract.products.of names \{n\}, which isn't a statement its phrase takes/,
-			);
+			expect(() => new StepRegistry([naming], world), "a step naming a parameter that doesn't take a statement").toThrow(productsOfNotStatementRefusal("n"));
 		});
 
 		it("pairs a record id with the parameter naming its type, and takes the id however a line gives it", async () => {
@@ -689,19 +732,19 @@ describe("step-dispatch", () => {
 					world,
 				);
 			expect(() => declaring({ gwta: `read {label: ${DOMAIN_PERSISTED_TYPE}} {id: ${DOMAIN_RECORD_ID}}` }), "a record id that isn't paired with a parameter").toThrow(
-				/\{id\} is a record-id that its recordIds doesn't pair with a type/,
+				unpairedRecordIdRefusal("id"),
 			);
 			expect(() => declaring({ gwta: `read {label: string} {id: ${DOMAIN_RECORD_ID}}`, recordIds: { id: "label" } }), "paired with a parameter that doesn't name a type").toThrow(
-				/recordIds pairs \{id\} with \{label\}, which doesn't name a type/,
+				typePairingRefusal("recordIds", "id", "label"),
 			);
 			expect(
 				() => declaring({ gwta: `write {label: string} {data: ${DOMAIN_JSON}}`, recordData: { data: "label" } }),
 				"fields paired with a parameter that doesn't name a type",
-			).toThrow(/recordData pairs \{data\} with \{label\}, which doesn't name a type/);
+			).toThrow(typePairingRefusal("recordData", "data", "label"));
 			expect(
 				() => declaring({ gwta: `write {label: ${DOMAIN_PERSISTED_TYPE}} {data: ${DOMAIN_JSON}}`, recordData: { fields: "label" } }),
 				"a parameter its phrase doesn't take",
-			).toThrow(/recordData names \{fields\}, which its phrase doesn't take/);
+			).toThrow(recordDataNotTakenRefusal("fields"));
 		});
 
 		it("logs each call under its own step while two steps run at once", async () => {
@@ -746,7 +789,7 @@ describe("step-dispatch", () => {
 			if (!tool) throw new Error("Expected protected tool to be registered");
 
 			const featureStep = buildFeatureStepForTransport(tool, {}, [0, 1]);
-			await expect(dispatchStep({ registry, world, steppers }, featureStep)).rejects.toThrow(/the caller doesn't hold CapabilityStepper:protected/);
+			await expect(dispatchStep({ registry, world, steppers }, featureStep)).rejects.toThrow(lacksActionSaid("CapabilityStepper:protected"));
 		});
 
 		it("records a call a transport carries with its parameters, its result, its ask, its agent, its delegation and its read level, and a refused call with the refusal", async () => {
@@ -774,9 +817,9 @@ describe("step-dispatch", () => {
 			expect(JSON.parse(String(await bodyOf([0, 30, 2], MEDIA_TYPE.plain))), "the result it read back").toMatchObject({ count: 42 });
 			expect(await fieldOf([0, 30, 2], LinkRelations.ACCESS_LEVEL.rel), "actuality's own call reads at private").toBe(Access.private);
 			const refused = buildFeatureStepForTransport(toolOf("CapabilityStepper-protectedPing"), {}, [0, 30, 3]);
-			await expect(dispatchStep({ registry, world, steppers }, refused)).rejects.toThrow(/the caller doesn't hold CapabilityStepper:protected/);
+			await expect(dispatchStep({ registry, world, steppers }, refused)).rejects.toThrow(lacksActionSaid("CapabilityStepper:protected"));
 			expect(await fieldOf([0, 30, 3], SEQ_PATH_FIELD.actionStatus), "a refused call is recorded as failed").toBe(RECORDED_STATUS.failed);
-			expect(await fieldOf([0, 30, 3], SEQ_PATH_FIELD.error), "with the refusal").toMatch(/the caller doesn't hold CapabilityStepper:protected/);
+			expect(await fieldOf([0, 30, 3], SEQ_PATH_FIELD.error), "with the refusal").toMatch(lacksActionSaid("CapabilityStepper:protected"));
 		});
 
 		it("states the agent of an attributed call on its step, and on a step that step dispatches beneath it, as a combinator does", async () => {
@@ -927,9 +970,9 @@ describe("step-dispatch", () => {
 
 			it("refuses a step that doesn't declare a capability to a caller not holding its name, and a read to a caller that doesn't hold a read", async () => {
 				const { call } = held();
-				await expect(call("readsAtCeiling", [], [0, 20, 1])).rejects.toThrow(/the caller doesn't hold Held:readsAtCeiling/);
+				await expect(call("readsAtCeiling", [], [0, 20, 1])).rejects.toThrow(lacksActionSaid("Held:readsAtCeiling"));
 				await expect(call("describesItself", [], [0, 20, 2]), "a read at private is refused to a caller that doesn't hold Read:private").rejects.toThrow(
-					/the caller doesn't hold Read:private/,
+					lacksActionSaid("Read:private"),
 				);
 				expect((await call("describesItself", ["Read:private"], [0, 20, 3])).ok, "a broader read allows it").toBe(true);
 			});
@@ -945,9 +988,9 @@ describe("step-dispatch", () => {
 			it("refuses each read of records to a caller that doesn't hold a read action, naming the read it lacks", async () => {
 				const { call } = held();
 				const ceiling = await call("readsAtCeiling", ["Held:readsAtCeiling"], [0, 23, 1]);
-				expect(ceiling.ok ? ceiling.products : ceiling.errorMessage, "the step's read of its ceiling is refused").toBe(`the step threw: ${WITHOUT_READ_REFUSAL}`);
+				expect(ceiling.ok ? ceiling.products : ceiling.errorMessage, "the step's read of its ceiling is refused").toBe(stepThrewSaid(WITHOUT_READ_REFUSAL));
 				const records = await call("readsRecords", ["Held:readsRecords"], [0, 23, 2]);
-				expect(records.ok ? records.products : records.errorMessage, "and so is its read of the store's records").toBe(`the step threw: ${WITHOUT_READ_REFUSAL}`);
+				expect(records.ok ? records.products : records.errorMessage, "and so is its read of the store's records").toBe(stepThrewSaid(WITHOUT_READ_REFUSAL));
 				expect((await call("readsRecords", ["Held:readsRecords", "Read:public"], [0, 23, 3])).ok, "a caller that holds a read reads").toBe(true);
 			});
 
@@ -960,7 +1003,7 @@ describe("step-dispatch", () => {
 				const stored = await world.shared.getStore().query({ subject: NOTICE_ID, namedGraph: NOTICE_LABEL });
 				expect(new Set(stored.map(({ accessLevel }) => accessLevel)), "at the level its type declares").toEqual(new Set([Access.opened]));
 				const read = await call("readsRecords", ["Held:readsRecords"], [0, 24, 2]);
-				expect(read.ok ? read.products : read.errorMessage, "and the same caller's read is refused").toBe(`the step threw: ${WITHOUT_READ_REFUSAL}`);
+				expect(read.ok ? read.products : read.errorMessage, "and the same caller's read is refused").toBe(stepThrewSaid(WITHOUT_READ_REFUSAL));
 			});
 
 			it("records what a caller's step required and held and who proved it, and doesn't record authority for actuality's own", async () => {
@@ -1314,9 +1357,7 @@ describe("step-dispatch", () => {
 				description = "A step taking a domain the steppers don't register.";
 				steps = declareSteps({ unregisteredInput: new DomainEchoStepper().steps.unregisteredInput });
 			}
-			expect(() => buildStepRegistry([new JustUnregistered()], world)).toThrow(
-				`step JustUnregistered.unregisteredInput: {who} names the domain "no-such-domain", which the loaded steppers don't register.`,
-			);
+			expect(() => buildStepRegistry([new JustUnregistered()], world)).toThrow(unregisteredDomainUseRefusal("step JustUnregistered.unregisteredInput: {who}", "no-such-domain"));
 		});
 
 		it("rejects a contract naming an unregistered domain", () => {
@@ -1324,7 +1365,7 @@ describe("step-dispatch", () => {
 				description = "A step producing a domain the steppers don't register.";
 				steps = declareSteps({ unknownDomain: new DomainEchoStepper().steps.unknownDomain });
 			}
-			expect(() => buildStepRegistry([new JustUnknown()], world)).toThrow(/contract.products names the domain "[^"]+", which the loaded steppers don't register/);
+			expect(() => buildStepRegistry([new JustUnknown()], world)).toThrow(unregisteredDomainUseRefusal("step JustUnknown.unknownDomain: contract.products", "not-registered"));
 		});
 	});
 

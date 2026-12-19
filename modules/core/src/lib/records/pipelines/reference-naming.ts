@@ -30,7 +30,10 @@ const distinct = (addresses: readonly TIndividualAddress[]): TIndividualAddress[
  *  is its feature's actuality and `[hostId, featureNum, scenario, step]`, and the feature's record is at `[hostId, featureNum, 0]`. */
 function featureOf(seqPath: string): TIndividualAddress | undefined {
 	const step = parseRecordName(seqPath);
-	if (step === undefined) throw new Error(`a Reading states the step ${seqPath}, which isn't a step's record name; read its text again, so its Reading states one`);
+	if (step === undefined)
+		throw new Error(
+			`a Reading gives ${seqPath} as the step that made it, and that isn't a step's record name. Read the Reading's text again, so that a new Reading records its step.`,
+		);
 	const [hostId, featureNum] = step.path;
 	if (hostId === undefined || featureNum === undefined || featureNum === SYNTHETIC_FEATURE_NUM) return undefined;
 	return { persistedAs: SEQ_PATH_LABEL, id: formatRecordName({ actuality: step.actuality, path: levelPath(hostId, featureNum, 0) }) };

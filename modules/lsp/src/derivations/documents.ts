@@ -33,6 +33,6 @@ export const samePath = (one: string, other: string): boolean => one === other |
 /** A background's name: its file's name. */
 export function fileNameOf(path: string): string {
 	const name = path.split("/").at(-1);
-	if (name === undefined || name === "") throw new Error(`the background path "${path}" ends with a separator, so it doesn't name a file`);
+	if (name === undefined || name === "") throw new Error(`the background path "${path}" ends with a separator, so it has no file name`);
 	return name;
 }

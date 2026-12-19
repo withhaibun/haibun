@@ -48,6 +48,12 @@ const declarationTpl = (remedy: TOpenDeclaration | null): TemplateResult | typeo
 /** The slot the chain's graph is placed in within the view, and the scope it keeps its settings under. */
 export const CHAIN_GRAPH = { slot: "domain-chain-graph", scope: "domain-chain" } as const;
 
+/** The state of a chain that the unification is still being read for. */
+export const WAITING_FOR_UNIFICATION = "Waiting for the unification…";
+
+/** The refusal of a chain node that holds no deep link to open, which a projection bug would leave it without. */
+export const chainNodeNoLinkRefusal = (id: string): string => `chain node ${id} doesn't have a deep link to open`;
+
 export class ShuDomainChainView extends ShuElement<typeof DomainChainViewSchema> {
 	static override persistFields = ["explanationOpen", "findingsOpen", "suiteOpen"];
 
@@ -134,7 +140,7 @@ export class ShuDomainChainView extends ShuElement<typeof DomainChainViewSchema>
 
 	/** What the chain shows before it holds the unification: the read it makes on its own, or a wait for the panel that holds it. */
 	private loadingTemplate(): TemplateResult {
-		return this.#read.render({ ...loadRenders(html`Reading the domain chain`), pending: () => waitingTpl(html`Waiting for the unification…`), completed: () => html`` });
+		return this.#read.render({ ...loadRenders(html`Reading the domain chain`), pending: () => waitingTpl(html`${WAITING_FOR_UNIFICATION}`), completed: () => html`` });
 	}
 
 	/** The ways the steps' chain is incomplete, as the unification's lint finds them. */
@@ -148,17 +154,17 @@ export class ShuDomainChainView extends ShuElement<typeof DomainChainViewSchema>
 		const step = (stepperName: string, stepName: string) => stepRef(stepMethodName(stepperName, stepName));
 		switch (f.kind) {
 			case LINT_FINDING.UNSUPPLIED_STEP:
-				return html`${step(f.stepperName, f.stepName)} takes ${domainRef(f.inputDomain)}, which the steps don't return and a caller doesn't write`;
+				return html`${step(f.stepperName, f.stepName)} takes ${domainRef(f.inputDomain)}, but no step returns it and a caller doesn't supply it`;
 			case LINT_FINDING.UNREACHABLE_DOMAIN:
-				return html`the steps don't take or return ${domainRef(f.domain)}`;
+				return html`no step takes or returns ${domainRef(f.domain)}`;
 			case LINT_FINDING.UNPRODUCED_DOMAIN:
-				return html`a step takes ${domainRef(f.domain)}, and the steps don't return it`;
+				return html`a step takes ${domainRef(f.domain)}, but no step returns it`;
 			case LINT_FINDING.IMPURE_PROOF:
-				return html`the proof of ${f.waypoint} runs ${f.line}, which changes what it reads${declarationTpl(f.remedy)}`;
+				return html`the proof of ${f.waypoint} runs ${f.line}, which makes a change where a proof should only read${declarationTpl(f.remedy)}`;
 			case LINT_FINDING.UNREACHED_WAYPOINT:
-				return html`${f.feature} ensures ${f.line}, whose waypoint is named at run time`;
+				return html`${f.feature} ensures ${f.line}, a line that doesn't name its waypoint until the feature runs`;
 			case LINT_FINDING.UNESTABLISHED_WAYPOINT:
-				return html`${f.usedBy.join(", ")} uses ${f.waypoint}, which doesn't state a wayfare, and no feature establishes it${declarationTpl(f.remedy)}`;
+				return html`${f.usedBy.join(", ")} uses ${f.waypoint}, which has no wayfare, and no feature establishes it${declarationTpl(f.remedy)}`;
 			case LINT_FINDING.UNUSED_WAYPOINT:
 				return html`no feature uses ${f.waypoint}${declarationTpl(f.remedy)}`;
 			case LINT_FINDING.FEATURE_WITHOUT_EVIDENCE:
@@ -279,7 +285,7 @@ export class ShuDomainChainView extends ShuElement<typeof DomainChainViewSchema>
 		}
 		// Every other node of the chain projection deep-links into the Unification view.
 		const addressed = deepLinkOf(node.link?.href ?? "");
-		if (!addressed) throw new Error(`chain node ${node.id} doesn't have a deep link to open`);
+		if (!addressed) throw new Error(chainNodeNoLinkRefusal(node.id));
 		followDeepLink(this, addressed);
 	}
 }

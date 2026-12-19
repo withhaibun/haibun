@@ -14,7 +14,7 @@
  */
 import { describe, it, expect, beforeEach } from "vitest";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
-import { HARVEST_MEMBERS, harvested, harvestChatViewLd } from "./context-harvest.js";
+import { HARVEST_MEMBERS, harvested, harvestChatViewLd, invalidSummaryRefusal, SUMMARY_MISMATCH_SAID } from "./context-harvest.js";
 import { activePane } from "../../root.js";
 
 type TView = HTMLElement & { summarizeForContext(): unknown | null };
@@ -99,8 +99,8 @@ describe("the harvest rejects a non-conformant summary with an error that names 
 		activePane.set("bad");
 		expect(() => harvestChatViewLd(document)).toThrow(
 			expect.objectContaining({
-				message: expect.stringContaining("<shu-bad-view> returned an invalid context summary"),
-				cause: expect.objectContaining({ message: expect.stringContaining("ViewCollectionSchema") }),
+				message: expect.stringContaining(invalidSummaryRefusal("shu-bad-view")),
+				cause: expect.objectContaining({ message: expect.stringContaining(SUMMARY_MISMATCH_SAID) }),
 			}),
 		);
 	});

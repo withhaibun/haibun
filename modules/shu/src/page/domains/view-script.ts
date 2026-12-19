@@ -23,14 +23,17 @@ export function resolveViewScript(ref: string): string {
 	return pageBundleUrl ? new URL(ref, pageBundleUrl).href : ref;
 }
 
+/** The refusal of a view's script that is at another origin than the page's, which names the script, its origin and the page's. */
+export const viewScriptOriginRefusal = (ref: string, at: string, origin: string): string =>
+	`the view script ${ref} is at ${at}, and a page imports a view's script from its own origin, ${origin}. Serve the script from this site.`;
+
 /** The address from which the page at `page` imports a view's script `ref`, as `resolveViewScript` resolves it, refused where it is
  *  on another origin (review C17). The page's policy lets a script it trusts import from any origin, so a concern that named a script
  *  elsewhere, or a `data:` address, would run code the site doesn't serve. */
 export function viewScriptAt(ref: string, page: string): string {
 	const at = new URL(resolveViewScript(ref), page);
 	const { origin } = new URL(page);
-	if (at.origin !== origin)
-		throw new Error(`the view script ${ref} is at ${at.origin}, and a page imports a view's script from its own origin, ${origin}. Serve the script from this site.`);
+	if (at.origin !== origin) throw new Error(viewScriptOriginRefusal(ref, at.origin, origin));
 	return at.href;
 }
 

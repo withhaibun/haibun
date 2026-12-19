@@ -11,6 +11,10 @@ const PAGE_KEY = "page";
 /** The key pair as IndexedDB gives it back: the browser's own keys, structured-cloned. */
 const KeyPairSchema = z.object({ publicKey: z.instanceof(CryptoKey), privateKey: z.instanceof(CryptoKey) }) satisfies z.ZodType<CryptoKeyPair>;
 
+/** The refusal of a page that can't make its signing key outside a secure context, which names the origin it runs at. */
+export const insecureContextRefusal = (origin: string | undefined): string =>
+	`this page can't make a signing key because it isn't in a secure context: it runs at ${origin === undefined ? "a context without a location" : origin}, and the browser provides its key store only over https or on localhost. Open the page over https or on localhost.`;
+
 /** Returns the key store of the page, or of the browser extension's worker. Each call reads the context's `crypto.subtle`
  *  and `indexedDB`, which a browser holds in a secure context, and throws where the context doesn't hold either, and names
  *  the remedy. */
@@ -21,11 +25,8 @@ export function browserKeyStore(): TKeyStore {
 		const subtle = "subtle" in globalThis.crypto ? globalThis.crypto.subtle : undefined;
 		const indexedDB = "indexedDB" in globalThis ? globalThis.indexedDB : undefined;
 		const origin = "location" in globalThis ? globalThis.location.origin : undefined;
-		if (subtle === undefined)
-			throw new Error(
-				`a reader makes a key only in a secure context (https, or localhost); this page runs at ${origin === undefined ? "a context without a location" : origin}, where the browser withholds its key store`,
-			);
-		if (indexedDB === undefined) throw new Error("a reader's page keeps its key in the browser's IndexedDB, which this page doesn't hold");
+		if (subtle === undefined) throw new Error(insecureContextRefusal(origin));
+		if (indexedDB === undefined) throw new Error("this page can't store its signing key because the browser doesn't provide IndexedDB here");
 		return { subtle, indexedDB };
 	};
 	const request = <T>(asked: IDBRequest<T>): Promise<T> =>

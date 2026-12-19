@@ -2,7 +2,16 @@ import { describe, it, test, expect } from "vitest";
 
 import { OK, TStepArgs, Origin } from "../../domains/protocol.js";
 import { AStepper } from "../domains/stepper.js";
-import { getNamedMatches, leadingLiteral, lineOfCall, mapInputToStepValues, matchGwtaToAction, namedInterpolation, phraseValues } from "./named-vars.js";
+import {
+	getNamedMatches,
+	leadingLiteral,
+	lineOfCall,
+	mapInputToStepValues,
+	matchGwtaToAction,
+	namedInterpolation,
+	phraseValues,
+	undeclaredParameterRefusal,
+} from "./named-vars.js";
 import { Resolver } from "../../actuality/pipelines/resolver.js";
 import { createSteppers } from "../../domains/util.js";
 import { getDefaultWorld } from "../../test/lib.js";
@@ -120,6 +129,6 @@ describe("lineOfCall", () => {
 describe("mapInputToStepValues", () => {
 	it("keeps each declared placeholder's domain and refuses a key the pattern doesn't name", () => {
 		expect(mapInputToStepValues({ x: "a" }, { x: "a" }, "take {x: string}").x).toEqual({ term: "a", value: "a", domain: DOMAIN_STRING, origin: Origin.quoted });
-		expect(() => mapInputToStepValues({ depth: 2 }, { depth: 2 }, "take {x: string}")).toThrow(/"depth" isn't a parameter of the pattern `take \{x: string\}`/);
+		expect(() => mapInputToStepValues({ depth: 2 }, { depth: 2 }, "take {x: string}")).toThrow(undeclaredParameterRefusal("depth", "take {x: string}"));
 	});
 });

@@ -65,11 +65,22 @@ function differences(from: TFindings, against: TFindings, direction: TDirection)
 	});
 }
 
-const differenceLine = ({ file, finding, found, recorded }: TDifference): string => `  ${file}: ${finding} ${recorded} -> ${found}`;
+/** The line of a count that differs from its record: its file, its finding, and the record and the count it becomes. */
+export const differenceLine = ({ file, finding, found, recorded }: TDifference): string => `  ${file}: ${finding} ${recorded} -> ${found}`;
+/** The line of a finding's site: its file and the line it is at. */
+export const siteLine = ({ file, line }: TFound): string => `    ${file}:${line}`;
+/** The refusal of counts that exceed the record in a baseline file, which names the file and the fix. */
+export const exceedingCountsRefusal = (baselineFile: string, fix: string): string => `These counts exceed what ${baselineFile} records. Fix each: ${fix}.`;
+/** The warning of counts that exceed the record in a baseline file, which names the file and the fix. */
+export const exceedingCountsWarning = (baselineFile: string, fix: string): string => `Warning: these counts exceed what ${baselineFile} records (${fix}):`;
+/** The refusal of a baseline file that doesn't hold findings by file, each with a positive whole count. */
+export const unreadableBaselineRefusal = (baselineFile: string): string => `${baselineFile} doesn't hold findings by file, each finding with a positive whole count`;
+/** The refusal of a baseline file that records findings the rule no longer finds, which names the file. */
+export const emptyBaselineRefusal = (baselineFile: string): string => `${baselineFile} records findings the rule no longer finds: delete it, so the rule states an empty result`;
 /** A count that exceeds its record, and the line of each finding of its kind in its file. */
 const exceedingLines = (over: TDifference, sites: readonly TFound[]): string[] => [
 	differenceLine(over),
-	...sites.filter(({ file, finding, line }) => file === over.file && finding === over.finding && line !== undefined).map(({ file, line }) => `    ${file}:${line}`),
+	...sites.filter(({ file, finding, line }) => file === over.file && finding === over.finding && line !== undefined).map(siteLine),
 ];
 
 /** The findings sorted by file and by finding, as the baseline file writes them. */
@@ -83,7 +94,7 @@ function sorted(findings: TFindings): TFindings {
 
 function readBaselineRecord(baselineFile: string): { findings: TFindings; schema?: string } {
 	const parsed = BaselineFileSchema.safeParse(JSON.parse(readFileSync(baselineFile, "utf-8")));
-	if (!parsed.success) throw new Error(`${baselineFile} doesn't hold findings by file, each finding with a positive whole count`);
+	if (!parsed.success) throw new Error(unreadableBaselineRefusal(baselineFile));
 	const schema = typeof parsed.data.$schema === "string" ? parsed.data.$schema : undefined;
 	const entries = Object.entries(parsed.data).filter(
 		(entry): entry is [string, Record<string, number>] => entry[0] !== SCHEMA_KEY && typeof entry[1] === "object" && !Array.isArray(entry[1]),
@@ -110,10 +121,9 @@ export async function expectWithinBaseline(check: TBaselineCheck): Promise<void>
 	const { baselineFile, testFile, fix, scopedFiles } = check;
 	const { sites, findings, previous } = resolveBaseline(check);
 	const exceeding = differences(findings, previous === undefined ? {} : previous.findings, "exceeds");
-	if (exceeding.length > 0)
-		throw new Error([`These counts exceed what ${baselineFile} records. Fix each: ${fix}.`, ...exceeding.flatMap((over) => exceedingLines(over, sites))].join("\n"));
+	if (exceeding.length > 0) throw new Error([exceedingCountsRefusal(baselineFile, fix), ...exceeding.flatMap((over) => exceedingLines(over, sites))].join("\n"));
 	if (scopedFiles !== undefined || previous === undefined) return;
-	if (Object.keys(findings).length === 0) throw new Error(`${baselineFile} records findings the rule no longer finds: delete it, so the rule states an empty result`);
+	if (Object.keys(findings).length === 0) throw new Error(emptyBaselineRefusal(baselineFile));
 	const schema = schemaHrefFor(baselineFile, SCHEMA_PACKAGES.core, CORE_SCHEMAS.baseline) ?? previous.schema;
 	const written = schema === undefined ? sorted(findings) : { [SCHEMA_KEY]: schema, ...sorted(findings) };
 	await expect(`${JSON.stringify(written, null, "\t")}\n`, `the counts are lower than ${baselineFile} records: write them with ${lowerCommand(testFile)}`).toMatchFileSnapshot(
@@ -128,7 +138,7 @@ export function warnWithinBaseline(check: TBaselineWarning): void {
 	if (previous === undefined) return;
 	const exceeding = differences(findings, previous.findings, "exceeds");
 	if (exceeding.length > 0) {
-		warn([`Warning: these counts exceed what ${baselineFile} records (${fix}):`, ...exceeding.flatMap((over) => exceedingLines(over, sites))].join("\n"));
+		warn([exceedingCountsWarning(baselineFile, fix), ...exceeding.flatMap((over) => exceedingLines(over, sites))].join("\n"));
 	}
 }
 

@@ -102,7 +102,7 @@ export class ShuArtifactFrame extends ShuElement<typeof EmptyStateSchema> {
 		// Actuality serves an artifact only to a reader holding a private read, so what the frame holds shows what the page read.
 		for (const media of this.querySelectorAll(`[${SHU_ATTR.DATA_ARTIFACT}]`)) {
 			const path = media.getAttribute(SHU_ATTR.DATA_ARTIFACT);
-			if (path === null) throw new Error(`<shu-artifact-frame> holds a ${SHU_ATTR.DATA_ARTIFACT} element without a path`);
+			if (path === null) throw new Error(`an element inside <shu-artifact-frame> has no ${SHU_ATTR.DATA_ARTIFACT} path to load its artifact from`);
 			void shownOrReported(path, "shu-artifact-frame").then((at) => at && media.setAttribute("src", at));
 		}
 		// A virtualizer moves a row's elements as a reader scrolls, and an element taken out of the document leaves the top
@@ -169,7 +169,7 @@ export class ShuArtifactFrame extends ShuElement<typeof EmptyStateSchema> {
 	/** The element that holds the caption, the artifact and the step caption, which enters the top layer while expanded. */
 	private frame(): HTMLElement {
 		const frame = this.shadowRoot?.querySelector<HTMLElement>(".frame");
-		if (!frame) throw new Error("<shu-artifact-frame> expands before it renders; expand it once it is connected");
+		if (!frame) throw new Error("<shu-artifact-frame> can't expand before it has rendered. Expand it once it is connected to the page.");
 		return frame;
 	}
 

@@ -136,28 +136,28 @@ export class ShuActionsBar extends ShuElement<typeof ActionsBarSchema> {
 		await this.openedPane();
 		await this.updateComplete;
 		const pane = this.renderRoot.querySelector<ShuAsk>(SHU_TAG.ASK);
-		if (!pane) this.failFast(`${why} only where actuality offers an ask step`);
+		if (!pane) this.failFast(`${why} needs an ask step, and actuality doesn't offer one`);
 		return pane;
 	}
 
 	/** Send a question from the history again, in the ask mode, through the ask pane. */
 	private async forkAtQuestion(forking: TQuestionFork): Promise<void> {
-		await (await this.openedAsk("a question is sent again")).fork(forking);
+		await (await this.openedAsk("sending a question again")).fork(forking);
 	}
 
 	/** Open the ask about the records a badge's Discuss control names, which the next question carries. */
 	private async discuss(discussion: TDiscussion): Promise<void> {
-		await (await this.openedAsk("a badge is discussed")).discuss(discussion);
+		await (await this.openedAsk("discussing a badge")).discuss(discussion);
 	}
 
 	/** Open the ask with the passage a reader selected in a column quoted in its draft, so the question the reader writes is about it. */
 	private async askAboutPassage(quote: TPassageQuote): Promise<void> {
-		await (await this.openedAsk("a passage a reader selected is asked about")).quotePassage(quote);
+		await (await this.openedAsk("a question about a selected passage")).quotePassage(quote);
 	}
 
 	/** Send a stale question cell's question again to the model its turn named. */
 	private async askAgain(again: TQuestionAgain): Promise<void> {
-		await (await this.openedAsk("a question cell is sent again")).askAgain(again);
+		await (await this.openedAsk("sending a question cell again")).askAgain(again);
 	}
 
 	/** Report something on the page strip. */
@@ -211,8 +211,8 @@ export class ShuActionsBar extends ShuElement<typeof ActionsBarSchema> {
 		});
 		void steps.catch((err) => {
 			// What this bar offers comes from the server; unreachable, it reports that and the page reads what it caches.
-			if (isServerUnreachable(err)) return this.setStatus(`the server did not respond: this bar offers what the page already read`);
-			this.failFast(`ShuActionsBar initialization failed: ${errorDetail(err)}`);
+			if (isServerUnreachable(err)) return this.setStatus("The server didn't respond, so this bar offers only the steps the page had already read.");
+			this.failFast(`The actions bar couldn't read the steps actuality offers: ${errorDetail(err)}`);
 		});
 
 		// A batch that announces a write to the selected type means the results shown are behind, which the page marks.
@@ -357,7 +357,7 @@ export class ShuActionsBar extends ShuElement<typeof ActionsBarSchema> {
 		if (mode === "search") return this.#query;
 		if (mode === "step") return this.#steps;
 		const pane = this.renderRoot.querySelector<ShuAsk>(SHU_TAG.ASK);
-		if (!pane) this.failFast("a question is sent only where actuality offers an ask step");
+		if (!pane) this.failFast("a question can't be sent: actuality doesn't offer an ask step");
 		return pane;
 	}
 }

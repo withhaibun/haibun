@@ -8,6 +8,9 @@ import { READ_HOST_ENTRY, READ_HOST_GRAMMAR } from "../../domains/read-hosts.js"
 // Specl (runtime config file)
 // ============================================================================
 
+/** The statement of the name a module option must hold: the module option prefix, then the stepper and the option. */
+export const MODULE_OPTION_NAME_SHAPE = `a module option is named ${MODULE_OPTION_PREFIX}{STEPPER}_{OPTION}`;
+
 const RemoteStepperSchema = zr.object({ remote: zr.string() });
 const StepperEntrySchema = zr.union([zr.string(), RemoteStepperSchema]);
 export type TStepperEntry = z.infer<typeof StepperEntrySchema>;
@@ -56,7 +59,7 @@ export const SpeclSchema = zr.looseObject({
 	dotenv: zr.boolean().optional(),
 	/** The steppers' options a base states for every run of it, by the name the environment gives them. The environment
 	 *  states an option over what the config states, so a deployment's `.env` or a caller changes it without an edit. */
-	moduleOptions: zr.record(zr.string().startsWith(MODULE_OPTION_PREFIX, `a module option is named ${MODULE_OPTION_PREFIX}{STEPPER}_{OPTION}`), zr.string()).optional(),
+	moduleOptions: zr.record(zr.string().startsWith(MODULE_OPTION_PREFIX, MODULE_OPTION_NAME_SHAPE), zr.string()).optional(),
 	/** Paths, relative to this config or named by a package's export, whose content the features depend on beyond the modules
 	 *  their steppers name: an application's own sources, fixtures a feature reads. A pass is recorded against their content, so
 	 *  a change to any of them runs the features again and a change elsewhere does not. */

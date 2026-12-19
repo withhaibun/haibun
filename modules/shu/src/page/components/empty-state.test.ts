@@ -4,7 +4,7 @@ import { html, render } from "lit";
 import { emptyOrLoading, readAgainControl, unavailableOrEmpty } from "./empty-state.js";
 
 const READING = "actuality's events";
-const EMPTY = { message: "Actuality doesn't hold an event at this level.", next: html`<a href="#steps">its steps</a>` };
+const EMPTY = { message: "Actuality has no event at this log level.", next: html`<a href="#steps">its steps</a>` };
 
 describe("an empty state", () => {
 	it("reports what it is reading, and never the empty message, while the data has not been read", () => {

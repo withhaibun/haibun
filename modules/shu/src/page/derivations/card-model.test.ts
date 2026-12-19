@@ -4,7 +4,7 @@ import { mapDefinitionsToDomains } from "@haibun/core/lib/domains/domains.js";
 import { Access, LinkRelations, NOTE_LABEL, noteDomainDefinition } from "@haibun/core/lib/domains/resources.js";
 import { bodyDomainDefinition } from "@haibun/core/lib/domains/resource-domains.js";
 import { CARD_KEY, type TCardProjection } from "@haibun/core/lib/steps/domains/card-projection.js";
-import { cardModel, cardOf, incomingGroupOf, MAX_SUMMARY_FIELDS, outcomesOf } from "./card-model.js";
+import { cardMissingRefusal, cardModel, cardOf, incomingGroupOf, MAX_SUMMARY_FIELDS, outcomesOf } from "./card-model.js";
 import { ACCESS_STATE } from "./access.js";
 import { resolveOrigin } from "@haibun/core/lib/adapters/source-files.js";
 
@@ -86,7 +86,7 @@ describe("a record's card", () => {
 	});
 
 	it("refuses a record that doesn't carry its card", () => {
-		expect(() => cardOf({ "@id": "record:note/n1" })).toThrow(`carries its card under ${CARD_KEY}`);
+		expect(() => cardOf({ "@id": "record:note/n1" })).toThrow(cardMissingRefusal("record:note/n1"));
 	});
 });
 

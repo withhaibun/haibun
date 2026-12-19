@@ -19,7 +19,8 @@ import { catalogOf, declareRegistry } from "../../test/catalog-fixture.js";
 import { installAuthority, installConduit } from "../root.js";
 import { SHU_EVENT, SHU_TAG } from "../../domains/elements.js";
 import { WAYPOINT_ENSURE_METHOD, WAYPOINT_OUTCOME_PARAM } from "@haibun/core/lib/steps/domains/waypoint-call.js";
-import { cardCountKey, SHU_TARGETS } from "../../domains/concern-targets.js";
+import { cardCountKey, pageConcern, SHU_TARGETS } from "../../domains/concern-targets.js";
+import { REFUSED_SAID, stepCallReport } from "../controllers/step-call-controller.js";
 import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
 import { BADGE_MARK, BADGE_STATE } from "@haibun/core/lib/domains/state-badge.js";
 import { STALENESS_UNREAD } from "@haibun/core/lib/records/domains/individual-with-edges.js";
@@ -224,7 +225,7 @@ describe("a selected card's counts", () => {
 		expect(countsOf(card)?.querySelector(targetSelector(SHU_TARGETS["card-refusal"]))?.shadowRoot?.textContent).toContain(refusing);
 		expect(succeeded).toHaveLength(0);
 		expect(reported, "the refused call states its concern, its step, and its cause to actuality").toEqual([
-			{ level: "warn", source: "step-call", message: `the step call shu:card-count "likes" of ${REACT} was refused: ${refusing}` },
+			{ level: "warn", source: "step-call", message: stepCallReport(pageConcern("card-count", cardCountKey("likes")), REACT, REFUSED_SAID, refusing) },
 		]);
 	});
 

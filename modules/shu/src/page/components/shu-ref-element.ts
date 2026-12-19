@@ -132,7 +132,7 @@ export class ShuRef extends ShuElement<typeof EmptyStateSchema> {
 	};
 
 	render(): TemplateResult {
-		if (this.kind === "" || this.linkTarget === "") throw new Error("<shu-ref> renders without its kind and its linkTarget, which renderRef and refTpl write");
+		if (this.kind === "" || this.linkTarget === "") throw new Error("<shu-ref> has no kind or no linkTarget. Create it with renderRef or refTpl, which set both.");
 		const ref = this.parsedRef();
 		const element = ref === undefined ? undefined : elementOf(ref);
 		const external = ref === undefined ? undefined : externalOf(ref);

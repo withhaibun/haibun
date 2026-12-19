@@ -64,7 +64,8 @@ export const VOCABULARY_ENTRIES: readonly TVocabularyEntry[] = [
 /** Returns the registry's entry for a prefix. Throws where the registry doesn't hold one, naming the prefixes it holds. */
 export function vocabularyEntry(prefix: string): TVocabularyEntry {
 	const entry = VOCABULARY_ENTRIES.find((held) => held.prefix === prefix);
-	if (entry === undefined) throw new Error(`the vocabulary registry doesn't hold ${prefix}. Declare one of ${VOCABULARY_ENTRIES.map((held) => held.prefix).join(", ")}.`);
+	if (entry === undefined)
+		throw new Error(`the vocabulary registry has no entry for the prefix ${prefix}. Use one of ${VOCABULARY_ENTRIES.map((held) => held.prefix).join(", ")}.`);
 	return entry;
 }
 

@@ -70,13 +70,16 @@ export function hashParam(scope: THashScope, name: string): string | undefined {
 	return value === null ? undefined : value;
 }
 
+/** The message for an empty value of a hash parameter: the hash doesn't distinguish it from a removed parameter. */
+export const emptyHashParamRefusal = (name: string): string => `the hash parameter "${name}" is set to an empty value: a removed parameter is undefined`;
+
 /** Sets each parameter of `values` in the page's hash through the history `write` states, and keeps each other parameter.
  *  An undefined value removes its parameter. Each view that follows the hash is called where the hash changed. Throws for an
  *  empty value, which the hash doesn't distinguish from a removed parameter. */
 export function mergeHashParams(scope: THashScope, values: Readonly<Record<string, string | undefined>>, write: THashWrite): void {
 	const params = hashParams(getHash(scope));
 	for (const [name, value] of Object.entries(values)) {
-		if (value === "") throw new Error(`the hash parameter "${name}" is set to an empty value: a removed parameter is undefined`);
+		if (value === "") throw new Error(emptyHashParamRefusal(name));
 		if (value === undefined) params.delete(name);
 		else params.set(name, value);
 	}

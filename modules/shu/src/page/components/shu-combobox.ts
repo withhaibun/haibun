@@ -205,7 +205,7 @@ export class ShuCombobox extends ShuElement<typeof ComboboxSchema> {
 		const item = (e.target as HTMLElement).closest<HTMLLIElement>("li[data-value]");
 		if (item === null) return;
 		const option = this.#offered.find((o) => o.value === item.dataset.value);
-		if (option === undefined) throw new Error(`the combobox offers ${item.dataset.value}, which its options don't hold`);
+		if (option === undefined) throw new Error(`the combobox lists the item ${item.dataset.value}, but none of its options has that value`);
 		this.#pick(option);
 	};
 

@@ -78,17 +78,23 @@ export const attributeSelector = (name: string, value: string): string => `[${na
 /** Returns the CSS selector of the elements a written target finds: its concern, and its key where it states one. */
 export const concernSelector = ({ concern, key }: TWrittenTarget): string =>
 	`${attributeSelector(CONCERN_ATTRIBUTE.concern, concern)}${key === undefined ? "" : attributeSelector(CONCERN_ATTRIBUTE.key, key)}`;
+/** The refusal of a value that isn't a written page target, which gives examples of one. */
+export const invalidPageTargetRefusal = (target: string): string => `${target} isn't a valid page target. Write one such as shu:chat-submit or shu:graph-node "a@test.com"`;
+
 /** Returns the CSS selector of the elements `target` finds, as a page's own script selects them. Throws for a value that isn't a
  *  written target. */
 export function targetSelector(target: string): string {
 	const written = writtenTargetOf(target);
-	if (written === undefined) throw new Error(`${target} isn't a written page target, such as shu:chat-submit or shu:graph-node "a@test.com"`);
+	if (written === undefined) throw new Error(invalidPageTargetRefusal(target));
 	return concernSelector(written);
 }
+/** The refusal of a tag that isn't a custom element's name, so no concern can be derived from it. */
+export const notCustomElementNameRefusal = (tag: string): string => `${tag} isn't a custom element's name, so no concern can be derived from it`;
+
 /** The concern a custom element's name states: the part before its first hyphen as the prefix, and the rest as the local name.
  *  Throws for a name that isn't a custom element's. */
 export function concernOfElement(tag: string): string {
-	if (!isCustomElementName(tag)) throw new Error(`${tag} isn't a custom element's name, so it doesn't state a concern`);
+	if (!isCustomElementName(tag)) throw new Error(notCustomElementNameRefusal(tag));
 	const at = tag.indexOf("-");
 	return `${tag.slice(0, at)}:${tag.slice(at + 1)}`;
 }

@@ -8,7 +8,7 @@ import * as z from "zod";
 import { ClaimWitnessSchema, DisjointnessWitnessSchema, statedBySaid } from "../records/domains/axioms.js";
 import { IndividualAddressSchema, type TIndividualAddress } from "./references.js";
 import { VERDICT } from "./protocol.js";
-import { REFUSAL_CAUSE } from "./refusal-terms.js";
+import { notRecordOf, REFUSAL_CAUSE } from "./refusal-terms.js";
 
 export { CAUSED_REFUSAL, REFUSAL_CAUSE, RefusalError, RELOAD, REMEDY } from "./refusal-terms.js";
 
@@ -105,53 +105,68 @@ const addressSaid = ({ persistedAs, id }: TIndividualAddress): string => `${pers
 
 /** Returns what names an unheld record and the document that declares it, as the clauses that follow the record in `causeSaid`. */
 function unheldSaid({ namedBy, definedBy }: TUnheldCause): string {
-	const named = namedBy === undefined || namedBy.length === 0 ? "" : `, which ${namedBy.map(({ record, rel }) => `${addressSaid(record)} names by ${rel}`).join(" and ")}`;
+	const named = namedBy === undefined || namedBy.length === 0 ? "" : `, which ${namedBy.map(({ record, rel }) => `${addressSaid(record)} refers to through ${rel}`).join(" and ")}`;
 	if (definedBy === undefined) return named;
 	const document = addressSaid(definedBy.record);
-	const held = definedBy.held ? "" : `, and the instance doesn't hold ${document}`;
-	return `${named}; ${document} declares it${held}${definedBy.featureRuns ? `. The feature that read the link still runs, so a later step of it may read ${document}` : ""}`;
+	const held = definedBy.held ? "" : `, and this instance has no record of ${document} either`;
+	return `${named}; it is declared in ${document}${held}${definedBy.featureRuns ? `. The feature that read the link is still running, so one of its later steps may read ${document}` : ""}`;
 }
+
+/** Why the egress blocks a destination, as text. */
+const EGRESS_BLOCK_SAID: Record<(typeof EGRESS_BLOCK)[keyof typeof EGRESS_BLOCK], string> = {
+	[EGRESS_BLOCK.privateAddress]: "it is an address on a private network",
+	[EGRESS_BLOCK.scheme]: "its scheme isn't one this instance sends through",
+	[EGRESS_BLOCK.unlisted]: "it isn't in the list of allowed destinations",
+};
+
+/** The clause that states a claim's subsumption and its verdict, as a refusal's cause says it. */
+export const subsumptionVerdictClause = (subsumption: string, verdict: string): string => `the claim ${subsumption} is ${verdict}`;
+/** The start of the refusal of a field whose value isn't valid, which the field's issue completes. */
+export const invalidFieldLead = (field: string): string => `${field} is invalid: `;
+
+/** The statement that a caller lacks the action it calls. */
+export const lacksActionSaid = (action: string): string => `the caller isn't allowed the action ${action}`;
 
 /** Returns a refusal's cause as text, for a log, a page that can't render the cause's fields, and an MCP result. */
 export function causeSaid(refused: TRefusalCause): string {
 	switch (refused.cause) {
 		case REFUSAL_CAUSE.lacksAction:
-			return `the caller doesn't hold ${refused.action}`;
+			return lacksActionSaid(refused.action);
 		case REFUSAL_CAUSE.exceeds:
 			return AUTHORITY_BOUNDS.includes(refused.bound)
-				? `the call exceeds the capability by ${refused.bound}: it states ${refused.stated}, and the capability holds ${refused.held}`
-				: `the attempt exceeds the bound of ${refused.bound}: it states ${refused.stated}, and the bound holds ${refused.held}`;
+				? `the call exceeds what the caller's capability allows for ${refused.bound}: the call has ${refused.stated}, and the capability allows ${refused.held}`
+				: `the attempt exceeds the limit on ${refused.bound}: it has ${refused.stated}, and the limit is ${refused.held}`;
 		case REFUSAL_CAUSE.witness: {
 			const { witness } = refused;
 			return "statedBy" in witness
-				? `K is ${refused.verdict}: ${addressSaid(witness.individual)} is entailed a member of ${witness.disjoint.join(" and ")}, which ${statedBySaid(witness.statedBy)} states disjoint`
-				: `K is ${refused.verdict} on ${witness.subsumption}${witness.members.length === 0 ? "" : `, which ${witness.members.map(addressSaid).join(", ")} exceed`}`;
+				? `the claim is ${refused.verdict}: the records make ${addressSaid(witness.individual)} a member of both ${witness.disjoint.join(" and ")}, and those two classes are disjoint (${statedBySaid(witness.statedBy)})`
+				: `the claim ${witness.subsumption} is ${refused.verdict}${witness.members.length === 0 ? "" : `: ${witness.members.map(addressSaid).join(", ")} are in the narrower class and not in the wider one`}`;
 		}
 		case REFUSAL_CAUSE.stated:
-			return `the party refused with ${refused.status} ${refused.code}`;
+			return `a party outside this instance refused with HTTP status ${refused.status} and code ${refused.code}`;
 		case REFUSAL_CAUSE.egress:
-			return `the egress refuses ${refused.destination}: ${refused.block}`;
+			return `this instance doesn't allow an outgoing connection to ${refused.destination}: ${EGRESS_BLOCK_SAID[refused.block]}`;
 		case REFUSAL_CAUSE.lifecycle:
-			return `${addressSaid(refused.record)} is ${refused.state}, and the step requires ${refused.requires.join(" or ")}`;
+			return `${addressSaid(refused.record)} is ${refused.state}, and the step only works on a record that is ${refused.requires.join(" or ")}`;
 		case REFUSAL_CAUSE.stale:
-			return `${addressSaid(refused.record)} was read at ${refused.read} and is held at ${refused.held}`;
+			return `${addressSaid(refused.record)} changed after the caller read it: the caller read version ${refused.read}, and the stored version is ${refused.held}`;
 		case REFUSAL_CAUSE.unheld:
 			return refused.holder === undefined
-				? `the instance doesn't hold ${addressSaid(refused.ref)}${unheldSaid(refused)}`
-				: `${addressSaid(refused.ref)} isn't one of ${refused.holder}'s`;
+				? `this instance has no record ${addressSaid(refused.ref)}${unheldSaid(refused)}`
+				: `${addressSaid(refused.ref)} ${notRecordOf(refused.holder)}`;
 		case REFUSAL_CAUSE.mismatch:
-			return `${refused.field} states ${refused.stated}, and the instance holds ${refused.expected}`;
+			return `${refused.field} is ${refused.stated}, and this instance expects ${refused.expected}`;
 		case REFUSAL_CAUSE.invalid:
-			return `${refused.field} is invalid: ${refused.issue}`;
+			return `${invalidFieldLead(refused.field)}${refused.issue}`;
 		case REFUSAL_CAUSE.uninvoked:
-			return `the step runs only as the call of ${refused.requires}`;
+			return `the step can't be called directly: it runs only when ${refused.requires} invokes it`;
 		case REFUSAL_CAUSE.unproven:
-			return "the call doesn't prove a key that holds this instance's delegation";
+			return "the call isn't signed by a key that this instance has delegated to";
 		case REFUSAL_CAUSE.cycle:
-			return `${refused.records.map(addressSaid).join(", ")} reach one another through ${refused.rel}`;
+			return `${refused.records.map(addressSaid).join(", ")} form a cycle through ${refused.rel}, so they can't be put in order`;
 		case REFUSAL_CAUSE.corrected:
-			return `a person corrected ${addressSaid(refused.claim)} in ${addressSaid(refused.correction)}, so an automatic writer doesn't state it again`;
+			return `a person corrected ${addressSaid(refused.claim)} in ${addressSaid(refused.correction)}, so an automatic writer can't write that claim again`;
 		case REFUSAL_CAUSE.quorum:
-			return `the quorum of ${addressSaid(refused.record)} is ${refused.required}, and ${refused.attested.length === 0 ? "no principal that holds the grant action" : refused.attested.join(", ")} attested`;
+			return `${addressSaid(refused.record)} needs a quorum of ${refused.required}, and ${refused.attested.length === 0 ? "no principal that is allowed the grant action has attested" : `only ${refused.attested.join(", ")} attested`}`;
 	}
 }

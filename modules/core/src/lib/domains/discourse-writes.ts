@@ -130,6 +130,10 @@ const surround = (text: string, at: { start: number; end: number }): { prefix?: 
  *  it. They are inReplyTo and its sub-properties, such as narrate, and isReplyEdge checks them. */
 const GROUNDING_RELS = new Set<string>([LinkRelations.TARGET.rel, LinkRelations.ATTACHMENT.rel]);
 
+/** The refusal of a Note that references no subject, through a hasTarget, an attachment or a reply edge. */
+export const ungroundedNoteRefusal = (noteId: string): string =>
+	`Note "${noteId}" is not grounded: every note must reference its subject through hasTarget, attachment or a reply edge.`;
+
 /** Throws unless a Note references its subject through an oa:hasTarget subject, an attachment, or the note it
  *  replies to in a thread. The note's edges are read from the Note type alone, so the read doesn't look for it in
  *  every type. A conversation root without a subject is a general question and its own origin, so callers
@@ -137,7 +141,7 @@ const GROUNDING_RELS = new Set<string>([LinkRelations.TARGET.rel, LinkRelations.
 export async function assertNoteGrounded(store: TDiscourseStore, noteId: string): Promise<void> {
 	const quads = await store.query({ subject: noteId, namedGraph: NOTE_LABEL });
 	const grounded = quads.some((q) => GROUNDING_RELS.has(q.predicate) || isReplyEdge(q.predicate));
-	if (!grounded) throw new Error(`Note "${noteId}" is not grounded: every note must reference its subject through hasTarget, attachment or a reply edge.`);
+	if (!grounded) throw new Error(ungroundedNoteRefusal(noteId));
 }
 
 /** Walks reply-family edges upward from an individual to its conversation root, so a note groups under the same root

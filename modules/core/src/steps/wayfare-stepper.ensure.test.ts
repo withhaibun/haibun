@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { failWithDefaults, passWithDefaults } from "../lib/test/lib.js";
-import TestSteps from "../lib/test/TestSteps.js";
+import TestSteps, { FAILS_STEP_MESSAGE } from "../lib/test/TestSteps.js";
 import { LogicStepper } from "../lib/test/logic-stepper.js";
 import { WayfareStepper } from "./wayfare-stepper.js";
 import VariablesStepper from "./variables-stepper.js";
@@ -72,6 +72,6 @@ describe("WayfareStepper runs the steps after an ensure", () => {
 		const held = await passWithDefaults([{ path: "/features/test.feature", content: wayfare('variable laid is "yes"') }], [...steppers, TestSteps]);
 		expect(held.ok, held.failure?.error.message).toBe(true);
 		const refuted = await failWithDefaults([{ path: "/features/test.feature", content: wayfare('variable laid is "no"') }], [...steppers, TestSteps]);
-		expect(refuted.failure?.error.message).toContain("test fail");
+		expect(refuted.failure?.error.message).toContain(FAILS_STEP_MESSAGE);
 	});
 });

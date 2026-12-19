@@ -13,6 +13,7 @@ import { TEST_LEVELS } from "../lib/test/declared-types.js";
 import { getTestWorldWithOptions, testWithWorld } from "../lib/test/lib.js";
 import Haibun from "./haibun-stepper.js";
 import { resolveOrigin } from "../lib/adapters/source-files.js";
+import { unregisteredStoreRefusal } from "../lib/actuality/pipelines/feature-variables.js";
 
 class ReadsNamedStore extends AStepper {
 	description = "Reads from the currently scoped named store.";
@@ -52,7 +53,7 @@ describe("named stores and at store combinator", () => {
 		world.shared.registerNamedStore("archive", archive);
 		expect(world.shared.storeNames()).toEqual(["archive"]);
 		expect(world.shared.getStore("archive")).toBe(archive);
-		expect(() => world.shared.getStore("missing")).toThrow(/not registered/);
+		expect(() => world.shared.getStore("missing")).toThrow(unregisteredStoreRefusal("missing", ["archive"]));
 		expect(world.shared.getStore()).not.toBe(archive);
 
 		const ran = await testWithWorld(world, `at store "archive", read archived principal`, [Haibun, ReadsNamedStore]);

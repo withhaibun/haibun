@@ -45,21 +45,24 @@ function withBodiesOf(part: TPart, declaration: TPartDeclaration | undefined): T
 /** The fields of a Body that state its forms. */
 const BODY_FORM_FIELDS = ["content", "mediaType", "representations"] as const;
 
+/** The refusal of a write that states a Body's digest without the forms it is drawn from. */
+export const bodyDigestWithoutFormsRefusal = (id: string): string =>
+	`the write of the Body "${id}" includes a digest but none of the Body's content, media type or representations. The digest is computed from those fields, so include them or leave the digest out.`;
+/** The refusal of a write that states a Body's form without the content and media type its digest is computed from. */
+export const bodyFormWithoutTextRefusal = (id: string): string =>
+	`the write of the Body "${id}" doesn't include both the Body's content and its media type, so its digest can't be computed. Include the Body's content and media type in the write.`;
+
 /** Returns a Body written as a record of its own with the digest of the forms it states. A write of its level alone leaves its
  *  digest as the store holds it, and a write that states a form states its text and its media type, from which its digest is
  *  drawn. */
 function withDigest(part: TPart): TPart {
 	if (!BODY_FORM_FIELDS.some((field) => part.fields[field] !== undefined)) {
 		// The digest is drawn from the forms, so a write that doesn't state them can't state it.
-		if (part.fields[BODY_DIGEST] !== undefined)
-			throw new Error(`the Body "${part.id}" is written with a digest and without its forms. A Body's write draws its digest from its forms`);
+		if (part.fields[BODY_DIGEST] !== undefined) throw new Error(bodyDigestWithoutFormsRefusal(part.id));
 		return part;
 	}
 	const parsed = BodyTextSchema.safeParse(part.fields);
-	if (!parsed.success)
-		throw new Error(
-			`the Body "${part.id}" is written with some of its forms and without its text and its media type, so its digest isn't drawn from them. Write the Body's text and media type with its forms`,
-		);
+	if (!parsed.success) throw new Error(bodyFormWithoutTextRefusal(part.id));
 	return { ...part, fields: { ...part.fields, [BODY_DIGEST]: bodyDigestOf(parsed.data) } };
 }
 

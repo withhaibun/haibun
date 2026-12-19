@@ -4,7 +4,21 @@
  * and `or` without parentheses, and its DL notation and plain-English reading.
  */
 import { describe, expect, it } from "vitest";
-import { dlOf, functionalOf, nameRefusal, namesOf, parseClassExpression, readingOf, resolvedExpression, type TVocabulary } from "./class-expression.js";
+import {
+	classExpressionRefusal,
+	dlOf,
+	EXPRESSION_FAULT,
+	functionalOf,
+	nameRefusal,
+	namesOf,
+	parseClassExpression,
+	patternFacetFault,
+	refusedConstructRefusal,
+	readingOf,
+	resolvedExpression,
+	unknownDatatypeFault,
+	type TVocabulary,
+} from "./class-expression.js";
 import { PROV_ENTITY, XSD_DATE_TIME, XSD_STRING } from "../../domains/vocabularies.js";
 
 describe("parseClassExpression", () => {
@@ -43,29 +57,33 @@ describe("parseClassExpression", () => {
 	});
 
 	it("refuses a facet its datatype doesn't take, a datatype it doesn't read, and an inverse of a literal's property", () => {
-		expect(() => parseClassExpression('subject some xsd:string[>= "a"]')).toThrow(/`pattern` restricts xsd:string, and a comparison restricts an ordered datatype/);
-		expect(() => parseClassExpression('count some xsd:integer[pattern "1"]')).toThrow(/`pattern` restricts xsd:string/);
-		expect(() => parseClassExpression("count some xsd:float")).toThrow(/names the datatype xsd:float, which isn't one of/);
-		expect(() => parseClassExpression('inverse folder value "x"')).toThrow(/inverts a property whose values are literals/);
+		expect(() => parseClassExpression('subject some xsd:string[>= "a"]')).toThrow(
+			classExpressionRefusal('subject some xsd:string[>= "a"]', patternFacetFault(">=", "xsd:string"), 5),
+		);
+		expect(() => parseClassExpression('count some xsd:integer[pattern "1"]')).toThrow(
+			classExpressionRefusal('count some xsd:integer[pattern "1"]', patternFacetFault("pattern", "xsd:integer"), 5),
+		);
+		expect(() => parseClassExpression("count some xsd:float")).toThrow(classExpressionRefusal("count some xsd:float", unknownDatatypeFault("xsd:float"), 4));
+		expect(() => parseClassExpression('inverse folder value "x"')).toThrow(classExpressionRefusal('inverse folder value "x"', EXPRESSION_FAULT.inverseLiteral, 4));
 	});
 
 	it("refuses a mix of and and or without parentheses, a name it expects, and a word after the end, with the remedy", () => {
-		expect(() => parseClassExpression("Note and Step or Note")).toThrow(/mixes `and` and `or` without parentheses at word 4. Write a named class/);
-		expect(() => parseClassExpression("Note and")).toThrow(/expects a name at word 3/);
-		expect(() => parseClassExpression("(Note")).toThrow(/doesn't close a parenthesis/);
-		expect(() => parseClassExpression("Note Step")).toThrow(/holds a word after the expression ends/);
+		expect(() => parseClassExpression("Note and Step or Note")).toThrow(classExpressionRefusal("Note and Step or Note", EXPRESSION_FAULT.mixedJoin, 4));
+		expect(() => parseClassExpression("Note and")).toThrow(classExpressionRefusal("Note and", EXPRESSION_FAULT.expectsName, 3));
+		expect(() => parseClassExpression("(Note")).toThrow(classExpressionRefusal("(Note", EXPRESSION_FAULT.closeParenthesis, 3));
+		expect(() => parseClassExpression("Note Step")).toThrow(classExpressionRefusal("Note Step", EXPRESSION_FAULT.extraWord, 2));
 	});
 
 	it("refuses each construct a query doesn't evaluate, naming it, its reason and the form to write instead", () => {
-		expect(() => parseClassExpression("isPartOf only Step")).toThrow(/uses `only` at word 2: OWL 2 RL doesn't evaluate `only`.*`every \{class\} is a \{class\}`/);
-		expect(() => parseClassExpression("not Step")).toThrow(/uses `not` at word 1: the open world doesn't prove a complement/);
-		expect(() => parseClassExpression("isPartOf exactly 0 Step")).toThrow(/uses `exactly` at word 2: .*`counting` combinator/);
+		expect(() => parseClassExpression("isPartOf only Step")).toThrow(refusedConstructRefusal("isPartOf only Step", "only", 2));
+		expect(() => parseClassExpression("not Step")).toThrow(refusedConstructRefusal("not Step", "not", 1));
+		expect(() => parseClassExpression("isPartOf exactly 0 Step")).toThrow(refusedConstructRefusal("isPartOf exactly 0 Step", "exactly", 2));
 	});
 
 	it("reads a nominal of the individuals it lists, and refuses one whose braces don't close", () => {
 		expect(parseClassExpression("{Person:p1}")).toEqual({ oneOf: ["Person:p1"] });
 		expect(parseClassExpression("Note or {Step:s1, Step:s2}")).toEqual({ or: [{ named: "Note" }, { oneOf: ["Step:s1", "Step:s2"] }] });
-		expect(() => parseClassExpression("{Step:s1, Step:s2")).toThrow(/doesn't close a nominal's braces at word 5/);
+		expect(() => parseClassExpression("{Step:s1, Step:s2")).toThrow(classExpressionRefusal("{Step:s1, Step:s2", EXPRESSION_FAULT.closeNominal, 5));
 	});
 
 	it("lists the classes and the properties an expression names, and the individuals its nominals list", () => {
@@ -98,10 +116,10 @@ describe("names", () => {
 		});
 	});
 	it("suggests the nearest name, a field the class declares, and the inverse where a restriction reads against its property's direction", () => {
-		expect(nameRefusal(parseClassExpression("Stepp"), vocabulary)).toBe("the ontology doesn't hold the class Stepp. Did you mean Step?");
-		expect(nameRefusal(parseClassExpression("isPartof some Step"), vocabulary)).toBe("the ontology doesn't hold the property isPartof. Did you mean isPartOf?");
+		expect(nameRefusal(parseClassExpression("Stepp"), vocabulary)).toBe("the ontology has no class named Stepp. Did you mean Step?");
+		expect(nameRefusal(parseClassExpression("isPartof some Step"), vocabulary)).toBe("the ontology has no property named isPartof. Did you mean isPartOf?");
 		expect(nameRefusal(parseClassExpression('Email and foldr value "x"'), vocabulary)).toBe(
-			"Email doesn't declare the field, and the ontology doesn't hold the property foldr. Did you mean folder?",
+			"Email has no field, and the ontology has no property, named foldr. Did you mean folder?",
 		);
 		expect(nameRefusal(parseClassExpression("isPartOf some Note"), vocabulary)).toBe(
 			"isPartOf reaches Step, and Note is in its other direction. Write `inverse isPartOf some Note`.",

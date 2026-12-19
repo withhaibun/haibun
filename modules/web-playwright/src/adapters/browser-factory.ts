@@ -143,7 +143,7 @@ export class BrowserFactory implements TBrowserPages {
 	/** Lets go of the browser this factory connects to, leaving it running: its pages and contexts are dropped as its
 	 *  disconnection drops them, and the next page actuality opens connects again. */
 	async disconnect(): Promise<void> {
-		if (this.#options.cdp === undefined) throw new Error("actuality launched this browser, so it closes the browser rather than disconnecting from it");
+		if (this.#options.cdp === undefined) throw new Error("this browser was launched by actuality, not connected to, so it can only be closed and can't be disconnected from");
 		await BrowserFactory.#browsers.get(browserKey(this.#options))?.close();
 	}
 
@@ -181,7 +181,7 @@ export class BrowserFactory implements TBrowserPages {
 		let context: BrowserContext;
 		if (cdp !== undefined) {
 			const [own] = (await this.browser()).contexts();
-			if (!own) throw new Error(`${cdpName(cdp)} doesn't have a context to adopt`);
+			if (!own) throw new Error(`${cdpName(cdp)} has no browser context to use`);
 			context = own;
 			holding.adopted();
 		} else if (persistentDirectory !== undefined) {
@@ -205,7 +205,7 @@ export class BrowserFactory implements TBrowserPages {
 function adoptPage(context: BrowserContext): Page {
 	const pages = context.pages();
 	const [page] = pages;
-	if (!page || pages.length !== 1) throw new Error(`tab 0 adopts the one page of the connected browser's context, which holds ${pages.length}`);
+	if (!page || pages.length !== 1) throw new Error(`tab 0 needs the connected browser's context to have exactly one open page, and it has ${pages.length}`);
 	// Playwright dismisses a dialog only where the page lacks a dialog listener, so a listener that leaves it open leaves it to the owner.
 	page.on("dialog", () => undefined);
 	return page;

@@ -38,7 +38,7 @@ type TReader = {
 /** A record a read returns as the facts of its fields, each value of a list its own fact, about the id its record IRI states. */
 export function factsOfRecord(namedGraph: string, record: Record<string, unknown>): TFact[] {
 	const named = recordOfIri(record["@id"]);
-	if (named === undefined) throw new Error(`a ${namedGraph} record a read returned doesn't state its record IRI as its @id. Read records through a store that names them.`);
+	if (named === undefined) throw new Error(`a ${namedGraph} record a read returned has no record IRI as its @id. Read records through a store that names them.`);
 	return Object.entries(record).flatMap(([predicate, value]) =>
 		isProjectionKey(predicate) || value === undefined ? [] : (Array.isArray(value) ? value : [value]).map((object) => ({ subject: named.id, predicate, object, namedGraph })),
 	);
@@ -60,7 +60,7 @@ function statedCeiling(ceiling: AccessQueryLevel): AccessQueryLevel {
 	throw new RefusalError(
 		{ cause: REFUSAL_CAUSE.invalid, field: CEILING_FIELD, issue: itemAt(parsed.error.issues, 0).code },
 		{ do: REMEDY.edit, field: CEILING_FIELD },
-		`a logic read states the ceiling it reads at, and this one states ${String(ceiling)}`,
+		`a logic read needs a valid access level to read at, and this one was given ${String(ceiling)}`,
 	);
 }
 
@@ -167,7 +167,7 @@ async function edgeTargets(
 		if (!keys.includes(type)) return [];
 		const label = String(target[NODE_KEY.type]);
 		const domain = persistedDomainOf(domains, label);
-		if (domain === undefined) throw new Error(`a contract follows ${name.label}.${type} to a ${label} record, and the loaded steppers don't declare ${label}`);
+		if (domain === undefined) throw new Error(`a contract follows ${name.label}.${type} to a ${label} record, but none of the loaded steppers declares the type ${label}`);
 		return [{ key: type, label, id: String(target[domain.topology.id]) }];
 	});
 }
@@ -192,7 +192,8 @@ export async function namedRecords(
 		const reads = await Promise.all(
 			unread.map(async (name) => {
 				const domain = persistedDomainOf(domains, name.label);
-				if (domain === undefined) throw new Error(`a contract's check names the ${name.label} record ${name.id}, and the loaded steppers don't declare ${name.label}`);
+				if (domain === undefined)
+					throw new Error(`a contract's check refers to the ${name.label} record ${name.id}, but none of the loaded steppers declares the type ${name.label}`);
 				const record: unknown = await store.readRecord({ label: name.label, schema: domain.schema }, name.id, accessLevel);
 				return { name, domain, record: record === undefined ? undefined : (record as Record<string, unknown>) };
 			}),

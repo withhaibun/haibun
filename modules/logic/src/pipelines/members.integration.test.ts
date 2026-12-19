@@ -11,6 +11,7 @@ import type { IQuadStore } from "@haibun/core/lib/steps/ports.js";
 import { PAGE_ROWS, pageBound } from "@haibun/core/lib/quad-types.js";
 import { reasoner } from "../root.js";
 import { countedMembers, entailedMembers, expressionCompletions, subsumes, truncationOf } from "./members.js";
+import { unknownPropertyRefusal } from "@haibun/core/lib/records/derivations/class-expression.js";
 import { REASONING_READ_CEILING } from "../domains/reasoning.js";
 import type { TWorld } from "@haibun/core/lib/actuality/domains/world.js";
 import { readRecordQuery } from "@haibun/core/lib/records/pipelines/record-query.js";
@@ -87,7 +88,7 @@ describe("entailedMembers", () => {
 	});
 
 	it("refuses a property the ontology doesn't hold, with the nearest", async () => {
-		await expect(members("burnt some Step")).rejects.toThrow(/doesn't hold the property burnt. Did you mean/);
+		await expect(members("burnt some Step")).rejects.toThrow(unknownPropertyRefusal([], "burnt", "url"));
 	});
 });
 

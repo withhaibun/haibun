@@ -6,6 +6,7 @@ import { referenceTo } from "../records/domains/unit.js";
 import { inTestStep, OPEN_TEST_LEVELS, storeOfDomains } from "../test/declared-types.js";
 import { callerAt, RUN_AUTHORITY, runAuthorizedWith, runInCall } from "./capability-context.js";
 import { EVERY_ACTION } from "./actions.js";
+import { ONLY_WHOEVER_MADE_IT, RECALL_REMEDY } from "../records/derivations/recall.js";
 
 const AT = "2026-12-04T00:00:00.000Z";
 const READER = "did:example:reader";
@@ -27,12 +28,12 @@ describe("a Like on a record", () => {
 		expect(actor?.object, "a Like that leaves its actor out is its writer's").toBe(READER);
 		expect(await as(READER, () => store.merge(like)), "liking the record again names the same Like").toBe(liked);
 		expect(await as(OTHER, () => store.create(like)), "another actor's Like of the record is another Like").not.toBe(liked);
-		await expect(as(OTHER, () => store.remove({ label: LIKE_LABEL, id: liked }))).rejects.toThrow("Recall it by stating its invalidatedAtTime");
+		await expect(as(OTHER, () => store.remove({ label: LIKE_LABEL, id: liked }))).rejects.toThrow(RECALL_REMEDY);
 		const actorEdge = { rel: REACTION_EDGE.actor, to: { label: PRINCIPAL_LABEL, id: READER } };
 		await expect(
 			as(OTHER, () => store.remove({ label: LIKE_LABEL, id: liked, edge: actorEdge })),
 			"removing its actor would leave it unattributed",
-		).rejects.toThrow("Recall it by stating its invalidatedAtTime");
+		).rejects.toThrow(RECALL_REMEDY);
 		await as(READER, () => store.remove({ label: LIKE_LABEL, id: liked }));
 		expect(await store.query({ subject: liked, namedGraph: LIKE_LABEL })).toEqual([]);
 	});
@@ -46,6 +47,6 @@ describe("a Like on a record", () => {
 		await expect(
 			as(OTHER, () => store.merge(unattributed)),
 			"another caller's merge would make the Like theirs",
-		).rejects.toThrow("only whoever made it does");
+		).rejects.toThrow(ONLY_WHOEVER_MADE_IT);
 	});
 });

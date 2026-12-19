@@ -4,6 +4,7 @@
  */
 import { HAS_BODY_EDGE, INDEX_LAYOUT, isReplyEdge, isSubPropertyOf, RESOURCE_LABEL, isWaypointOffer, waypointInputOf, type TIncomingTally } from "./resources.js";
 import type { THypermediaConcern } from "./hypermedia.js";
+import { persistedDomainNamed } from "./context-terms.js";
 
 /** An outgoing edge of a concern, as the catalog states it. */
 type TEdgeConcern = THypermediaConcern["edges"][string];
@@ -70,27 +71,88 @@ export function cardReadsOf(concern: Pick<THypermediaConcern, "label" | "edges" 
 	return [...new Set([concern.label, ...bodies, ...talliesOf(concern).map(({ fromLabel }) => fromLabel), ...changing])];
 }
 
+/** The name of a tally in the messages that refuse it: its id and the type it tallies. */
+export const tallyWhere = (id: string, label: string): string => `the tally ${id} of ${label}`;
+
+/** The refusal of a tally id that the type's tallies use twice, which says where the id is held twice. */
+export const tallyIdUsedTwiceRefusal = (id: string, label: string): string =>
+	`the tally id ${id} is used twice on ${label}: by two of its tallies, or by one tally and the replies tally that its thread adds`;
+
+/** The refusal of a tally that counts records of a type no persisted type is declared as. */
+export const tallyTypeUndeclaredRefusal = (where: string, fromLabel: string): string => `${where} counts ${fromLabel} records, and no persisted type ${fromLabel} is declared`;
+
+/** The refusal of a tally whose type declares no edge with the tally's rel to the type the tally counts. */
+export const tallyNoEdgeRefusal = (where: string, fromLabel: string, edgeRel: string, label: string): string =>
+	`${where} counts ${fromLabel} records by ${edgeRel}, but ${fromLabel} declares no edge with that rel to ${label}`;
+
+/** The refusal of a tally grouped by a field that is neither a property nor a functional edge of the type it counts. */
+export const tallyGroupByRefusal = (where: string, groupBy: string, fromLabel: string): string =>
+	`${where} groups by ${groupBy}, which isn't a property or a functional edge of ${fromLabel}`;
+
+/** The refusal of a tally whose actor edge the type it counts doesn't declare. */
+export const tallyActorEdgeRefusal = (where: string, actorEdgeRel: string, fromLabel: string): string =>
+	`${where} uses the actor edge ${actorEdgeRel}, which ${fromLabel} doesn't declare`;
+
+/** The refusal of a tally whose links the concern doesn't declare in its links. */
+export const tallyUnofferedLinkRefusal = (where: string, links: readonly string[], label: string): string =>
+	`${where} uses the link ${links.join(", ")}, which ${label} doesn't declare in its links`;
+
+/** The refusal of an act link a tally names with no value to send, which says how to send one. */
+export const tallyActLinkWithoutValueRefusal = (where: string): string =>
+	`${where} declares actLink without a value to send. Add actValue, or add groupBy so that the group's value is sent`;
+
+/** The refusal of a tally whose value doesn't fit its waypoint's call, which says whether the call has an input to take it. */
+export const waypointValueRefusal = (where: string, sends: boolean, waypoint: string): string =>
+	`${where} ${sends ? "sends a value to" : "sends no value to"} the waypoint "${waypoint}", whose call ${sends ? "has no unfilled input to take it" : "has an unfilled input that needs one"}`;
+
+/** The refusal of an undo a tally names through a waypoint whose call has no input to take the caller's own record. */
+export const undoWaypointRefusal = (where: string, waypoint: string): string =>
+	`${where} undoes through the waypoint "${waypoint}", whose call has no unfilled input to take the caller's own record`;
+
+/** The refusal of a thread edge the type doesn't declare among its edges. */
+export const threadUnknownEdgeRefusal = (label: string, domainKey: string, field: string): string =>
+	`${persistedDomainNamed(label, domainKey)} threads by "${field}", which isn't one of its edges`;
+
+/** The refusal of a thread edge that reaches a type other than the one it threads, which names its targets. */
+export const threadNotReachingRefusal = (label: string, domainKey: string, field: string, targets: string): string =>
+	`${persistedDomainNamed(label, domainKey)} threads by "${field}", an edge to ${targets}, and a thread edge must link to another ${label}`;
+
+/** The refusal of an index that opens as a thread where the type declares no thread edge. */
+export const threadDefaultWithoutEdgeRefusal = (label: string, domainKey: string): string =>
+	`${persistedDomainNamed(label, domainKey)} opens its index as a thread but has no edge to another ${label}. Declare one in index.threadEdges`;
+
+/** The refusal of a card slot that names neither a property nor an edge of the type. */
+export const cardSlotUnknownRefusal = (label: string, domainKey: string, field: string): string =>
+	`${persistedDomainNamed(label, domainKey)} shows "${field}" on its cards, which isn't one of its properties or edges`;
+
+/** The refusal of a record pane field that names neither a property nor an edge of the type. */
+export const recordPaneUnknownRefusal = (label: string, domainKey: string, field: string): string =>
+	`${persistedDomainNamed(label, domainKey)} shows "${field}" first in its record pane, which isn't one of its properties or edges`;
+
+/** The refusal of a record pane that lists one field twice. */
+export const recordFieldTwiceRefusal = (label: string, domainKey: string): string =>
+	`${persistedDomainNamed(label, domainKey)} lists a field twice in index.record. List each field once`;
+
 /** Throws where a tally of `concern`'s type names a type, an edge or a property the catalog doesn't hold, a link the type doesn't
  *  offer, or an id another of its tallies holds, the replies `talliesOf` adds among them. */
 export function assertTallies(concern: THypermediaConcern, persisted: Readonly<Record<string, THypermediaConcern>>): void {
 	const seen = new Set<string>();
 	for (const { id } of talliesOf(concern)) {
-		if (seen.has(id)) throw new Error(`the tally ${id} of ${concern.label} has the id of another of its tallies, or of the replies it threads by`);
+		if (seen.has(id)) throw new Error(tallyIdUsedTwiceRefusal(id, concern.label));
 		seen.add(id);
 	}
 	for (const tally of concern.incomingTallies) {
-		const where = `the tally ${tally.id} of ${concern.label}`;
+		const where = tallyWhere(tally.id, concern.label);
 		const from = persisted[tally.fromLabel];
-		if (from === undefined) throw new Error(`${where} counts ${tally.fromLabel} records, a type the catalog doesn't hold`);
-		if (tallyEdgesReaching(from, tally, concern.label).length === 0)
-			throw new Error(`${where} counts ${tally.fromLabel} records by ${tally.edgeRel}, and ${tally.fromLabel} doesn't declare an edge of it to ${concern.label}`);
+		if (from === undefined) throw new Error(tallyTypeUndeclaredRefusal(where, tally.fromLabel));
+		if (tallyEdgesReaching(from, tally, concern.label).length === 0) throw new Error(tallyNoEdgeRefusal(where, tally.fromLabel, tally.edgeRel, concern.label));
 		const groupEdge = tally.groupBy === undefined ? undefined : from.edges[tally.groupBy];
 		if (tally.groupBy !== undefined && from.properties[tally.groupBy] === undefined && groupEdge?.functional !== true)
-			throw new Error(`${where} groups by ${tally.groupBy}, which isn't a property or a functional edge of ${tally.fromLabel}`);
+			throw new Error(tallyGroupByRefusal(where, tally.groupBy, tally.fromLabel));
 		if (tally.actorEdgeRel !== undefined && tallyEdgesOf(from, { edgeRel: tally.actorEdgeRel }).length === 0)
-			throw new Error(`${where} names the actor edge ${tally.actorEdgeRel}, which ${tally.fromLabel} doesn't declare`);
+			throw new Error(tallyActorEdgeRefusal(where, tally.actorEdgeRel, tally.fromLabel));
 		const unoffered = [tally.actLink, tally.undoLink].filter((link): link is string => link !== undefined && concern.links[link] === undefined);
-		if (unoffered.length > 0) throw new Error(`${where} names the link ${unoffered.join(", ")}, which ${concern.label} doesn't offer`);
+		if (unoffered.length > 0) throw new Error(tallyUnofferedLinkRefusal(where, unoffered, concern.label));
 		assertTallyInputs(where, concern, tally);
 	}
 }
@@ -101,14 +163,10 @@ export function assertTallies(concern: THypermediaConcern, persisted: Readonly<R
 function assertTallyInputs(where: string, concern: Pick<THypermediaConcern, "links">, tally: TIncomingTally): void {
 	const act = tally.actLink === undefined ? undefined : concern.links[tally.actLink];
 	const sends = tally.actValue !== undefined || tally.groupBy !== undefined;
-	if (act !== undefined && isWaypointOffer(act) && sends !== (waypointInputOf(act) !== undefined))
-		throw new Error(
-			`${where} ${sends ? "sends a value to" : "doesn't send a value to"} the waypoint "${act.waypoint}", whose call ${sends ? "doesn't leave" : "leaves"} an input open`,
-		);
-	if (act !== undefined && !isWaypointOffer(act) && !sends) throw new Error(`${where} names actLink, and states the value its act sends in actValue, or groups by it`);
+	if (act !== undefined && isWaypointOffer(act) && sends !== (waypointInputOf(act) !== undefined)) throw new Error(waypointValueRefusal(where, sends, act.waypoint));
+	if (act !== undefined && !isWaypointOffer(act) && !sends) throw new Error(tallyActLinkWithoutValueRefusal(where));
 	const undo = tally.undoLink === undefined ? undefined : concern.links[tally.undoLink];
-	if (undo !== undefined && isWaypointOffer(undo) && waypointInputOf(undo) === undefined)
-		throw new Error(`${where} undoes through the waypoint "${undo.waypoint}", whose call doesn't leave an input open for the caller's own record`);
+	if (undo !== undefined && isWaypointOffer(undo) && waypointInputOf(undo) === undefined) throw new Error(undoWaypointRefusal(where, undo.waypoint));
 }
 
 /** Throws where the index declaration of the type `label` names a thread edge or a card slot the type doesn't declare, a thread edge
@@ -118,20 +176,15 @@ export function assertIndexView(concern: Pick<THypermediaConcern, "label" | "dom
 	if (index === undefined) return;
 	for (const field of index.threadEdges === undefined ? [] : index.threadEdges) {
 		const edge = concern.edges[field];
-		if (edge === undefined) throw new Error(`persisted domain "${label}" (${domainKey}) threads by "${field}", which isn't one of its edges`);
-		if (!reachesItsType(label, edge))
-			throw new Error(`persisted domain "${label}" (${domainKey}) threads by "${field}", which reaches ${edge.targets.join(", ")} and not a ${label}`);
+		if (edge === undefined) throw new Error(threadUnknownEdgeRefusal(label, domainKey, field));
+		if (!reachesItsType(label, edge)) throw new Error(threadNotReachingRefusal(label, domainKey, field, edge.targets.join(", ")));
 	}
-	if (index.defaultLayout === INDEX_LAYOUT.thread && threadEdgesOf(concern).length === 0)
-		throw new Error(`persisted domain "${label}" (${domainKey}) opens its index as a thread, and doesn't have an edge that reaches a ${label}: declare one in index.threadEdges`);
+	if (index.defaultLayout === INDEX_LAYOUT.thread && threadEdgesOf(concern).length === 0) throw new Error(threadDefaultWithoutEdgeRefusal(label, domainKey));
 	for (const field of Object.values(cardSlotsOf(concern)))
-		if (concern.properties[field] === undefined && concern.edges[field] === undefined)
-			throw new Error(`persisted domain "${label}" (${domainKey}) shows "${field}" on its cards, which isn't one of its properties or edges`);
+		if (concern.properties[field] === undefined && concern.edges[field] === undefined) throw new Error(cardSlotUnknownRefusal(label, domainKey, field));
 	const record = index.record === undefined ? [] : index.record;
-	for (const field of record)
-		if (concern.properties[field] === undefined && concern.edges[field] === undefined)
-			throw new Error(`persisted domain "${label}" (${domainKey}) shows "${field}" first in its record pane, which isn't one of its properties or edges`);
-	if (new Set(record).size < record.length) throw new Error(`persisted domain "${label}" (${domainKey}) names a field twice in index.record; name each field once`);
+	for (const field of record) if (concern.properties[field] === undefined && concern.edges[field] === undefined) throw new Error(recordPaneUnknownRefusal(label, domainKey, field));
+	if (new Set(record).size < record.length) throw new Error(recordFieldTwiceRefusal(label, domainKey));
 }
 
 /** Returns the properties and edges a record pane of `concern`'s type shows first, in order: the fields its index states in `record`,

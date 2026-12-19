@@ -27,6 +27,9 @@ export function jsonSchemaOf(schema: z.ZodType, conversion: string, convert: () 
 	return made;
 }
 
+/** The refusal of a field whose type JSON Schema doesn't represent, naming the subject that declares it. */
+export const unrepresentableFieldRefusal = (subject: string, nodeType: string): string =>
+	`${subject} declares a "${nodeType}" field. JSON Schema doesn't represent that type; declare the field with a type that JSON Schema represents`;
 /**
  * Returns a schema as JSON Schema for discovery, MCP and forms. `io` selects the input a caller supplies or the output a
  * step returns. A date converts to an ISO date-time string. A field type without a JSON Schema form throws an error at
@@ -45,7 +48,7 @@ export function jsonSchemaFor(subject: string, schema: z.ZodType, io: "input" | 
 					return;
 				}
 				if (nodeType && UNREPRESENTABLE_ZOD_TYPES.has(nodeType)) {
-					throw new Error(`${subject} declares a "${nodeType}" field. JSON Schema doesn't represent that type; declare the field with a type that JSON Schema represents`);
+					throw new Error(unrepresentableFieldRefusal(subject, nodeType));
 				}
 			},
 		}),

@@ -4,7 +4,7 @@ import { fieldComparisonSchema } from "../domains/lists.js";
 import { referenceTo } from "../records/domains/unit.js";
 import { recordIri } from "../records/derivations/record-iri.js";
 import type { TRecordsPage } from "../steps/domains/quad-types.js";
-import { conceptComparison, MAX_EXPANDED_CONCEPTS } from "./concepts.js";
+import { conceptComparison, expansionLimitRefusal, MAX_EXPANDED_CONCEPTS } from "./concepts.js";
 
 /** A store that reads `vertices` as its concepts, counting `total`. */
 const storeOf = (vertices: TRecordsPage["vertices"], total = vertices.length) => ({
@@ -29,7 +29,7 @@ describe("a falls under comparison", () => {
 
 	it("refuses a store that holds more concepts than its bound", async () => {
 		await expect(conceptComparison(storeOf([read("baking")], MAX_EXPANDED_CONCEPTS + 1), fieldComparisonSchema.parse('falls under "baking"'))).rejects.toThrow(
-			"MAX_EXPANDED_CONCEPTS",
+			expansionLimitRefusal(String(MAX_EXPANDED_CONCEPTS + 1)),
 		);
 	});
 });

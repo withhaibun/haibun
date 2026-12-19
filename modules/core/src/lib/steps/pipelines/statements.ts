@@ -85,7 +85,9 @@ export async function unresolvedReferences(store: TStatementStore): Promise<TUnr
 async function lineOf(store: TStatementStore, readingId: string, seqPath: string): Promise<Pick<TStatementRow, "assertedBy" | "outcome">> {
 	const step = parseRecordName(seqPath);
 	if (step === undefined)
-		throw new Error(`the reading ${readingId} states the step ${seqPath}, which isn't a step's record name; read its passage again, so its reading states one`);
+		throw new Error(
+			`the reading ${readingId} gives ${seqPath} as the step that made it, and that isn't a step's record name. Read the reading's passage again, so that a new reading records its step.`,
+		);
 	const line = formatRecordName({ ...step, path: linePathOf(step.path) });
 	const status = (await store.readRecord({ label: SEQ_PATH_LABEL, schema: SeqPathSchema }, line, AccessQuery.all))?.[SEQ_PATH_FIELD.actionStatus];
 	return { assertedBy: { "@id": line, "@type": SEQ_PATH_LABEL }, ...(status === undefined ? {} : { outcome: String(status) }) };

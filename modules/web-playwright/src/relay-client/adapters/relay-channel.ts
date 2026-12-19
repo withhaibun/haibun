@@ -23,17 +23,17 @@ export async function openRelayChannel({ base, sign }: { base: string; sign: TPr
 		return answer;
 	};
 	const ending = new AbortController();
-	const unopened = new Error(`relay.attach at ${base} didn't state that it holds the extension within ${RELAY_OPEN_MS}ms`);
+	const unopened = new Error(`relay.attach at ${base} didn't confirm that the extension is attached within ${RELAY_OPEN_MS}ms`);
 	const bound = setTimeout(() => ending.abort(unopened), RELAY_OPEN_MS);
 	const attach = async (): Promise<AsyncGenerator<TStreamChunk, void, unknown>> => {
 		const attached = await call("attach", {}, { signal: ending.signal });
-		if (!attached.body) throw new Error("relay.attach returned a response without a stream to carry the relay's commands");
+		if (!attached.body) throw new Error("relay.attach returned a response without a stream, so the relay's commands can't be received");
 		const chunks = readNdjson<TStreamChunk>(attached.body);
 		const first = await chunks.next();
 		const opening = first.done ? undefined : first.value;
 		const openingMessage = opening?.message === undefined ? undefined : RelayMessageSchema.safeParse(opening.message);
 		if (!opening || opening.error || !openingMessage?.success || openingMessage.data.method !== RELAY_ATTACHED)
-			throw new Error(`relay.attach was refused: ${opening ? (opening.error ?? JSON.stringify(opening)) : "the stream ended before the relay held the extension"}`);
+			throw new Error(`relay.attach was refused: ${opening ? (opening.error ?? JSON.stringify(opening)) : "the stream ended before the relay confirmed the attachment"}`);
 		return chunks;
 	};
 	const chunks = await attach().then(

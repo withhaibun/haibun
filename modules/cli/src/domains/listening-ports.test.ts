@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { AStepper } from "@haibun/core/lib/astepper.js";
 import { declareSteps } from "@haibun/core/lib/steps/domains/stepper.js";
 import { intOrError } from "@haibun/core/lib/domains/util.js";
-import { declaredPorts, offsetPorts, opensAPort } from "./listening-ports.js";
+import { declaredPorts, offsetPorts, opensAPort, optionNotAPortRefusal } from "./listening-ports.js";
 
 /** A stepper with a port it opens unset, a port it doesn't open unset, and an option that isn't a port. */
 class ListeningStepper extends AStepper {
@@ -42,7 +42,7 @@ describe("the ports a run's steppers open", () => {
 	});
 
 	it("refuses a port option that doesn't state a port", () => {
-		expect(() => offsetPorts({ HAIBUN_O_LISTENINGSTEPPER_PORT: "self" }, declared, 4000)).toThrow(`HAIBUN_O_LISTENINGSTEPPER_PORT states "self", which isn't a port`);
+		expect(() => offsetPorts({ HAIBUN_O_LISTENINGSTEPPER_PORT: "self" }, declared, 4000)).toThrow(optionNotAPortRefusal("HAIBUN_O_LISTENINGSTEPPER_PORT", "self"));
 	});
 
 	it("mark an actuality that states one as serving, and leave one that states none unserved", () => {

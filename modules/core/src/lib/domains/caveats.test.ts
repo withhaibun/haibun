@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { RefusedCall } from "../transport/domains/rpc-wire.js";
-import { admitOpening, callerAt, confinedCall, runInCall } from "./capability-context.js";
+import { admitOpening, callerAt, confinedCall, openingOutsideCaveatRefusal, runInCall } from "./capability-context.js";
 import {
 	CAVEAT_TYPE,
 	CAVEATED_ACTION,
@@ -53,9 +53,7 @@ describe("a caveat of a capability (review C2)", () => {
 		expect(() => admitOpening(opening)).not.toThrow();
 		const caveated = callerAt({ held: [CAVEATED_ACTION.listen], principal: "did:key:holder", caveats: [LOOPBACK] });
 		expect(() => runInCall(caveated, () => admitOpening(opening))).toThrow(RefusedCall);
-		expect(() => runInCall(caveated, () => admitOpening(opening))).toThrow(
-			"the web server for a test (Listen of host 0.0.0.0, port 8080) is refused by the capability's HostCaveat",
-		);
+		expect(() => runInCall(caveated, () => admitOpening(opening))).toThrow(openingOutsideCaveatRefusal(opening, LOOPBACK));
 	});
 
 	it("applies a caveat of the enclosing call and one of a capability presented inside it, each refusing what it doesn't admit", () => {
@@ -63,8 +61,12 @@ describe("a caveat of a capability (review C2)", () => {
 		if ("refused" in within) throw new Error(within.refused);
 		const listen = (host: string, port: number) => () => runInCall(within, () => admitOpening({ action: CAVEATED_ACTION.listen, what: "a server", host, port }));
 		expect(listen("127.0.0.1", 8080)).not.toThrow();
-		expect(listen("0.0.0.0", 8080), "the enclosing call's host caveat").toThrow("HostCaveat");
-		expect(listen("127.0.0.1", 9000), "the presented capability's port caveat").toThrow("PortRangeCaveat");
+		expect(listen("0.0.0.0", 8080), "the enclosing call's host caveat").toThrow(
+			openingOutsideCaveatRefusal({ action: CAVEATED_ACTION.listen, what: "a server", host: "0.0.0.0", port: 8080 }, LOOPBACK),
+		);
+		expect(listen("127.0.0.1", 9000), "the presented capability's port caveat").toThrow(
+			openingOutsideCaveatRefusal({ action: CAVEATED_ACTION.listen, what: "a server", host: "127.0.0.1", port: 9000 }, PORTS),
+		);
 	});
 });
 
@@ -113,10 +115,11 @@ describe("the kind of agent that holds a chain", () => {
 
 	it("refuses a chain where a delegation states a person beneath a software agent, or one delegation states both", () => {
 		expect(chainHolder([link("urn:cap:page", PAGE, PERSON), link("urn:cap:turn", "did:key:turn", AGENT), link("urn:cap:again", PAGE, PERSON)], VERIFIED)).toEqual({
-			refused: "capability urn:cap:again states a person as its holder beneath urn:cap:turn, which states a software agent, and a delegation only narrows",
+			refused:
+				"capability urn:cap:again gives a person as its holder, but it is delegated from urn:cap:turn, whose holder is a software agent. A delegation can only narrow its parent",
 		});
 		expect(chainHolder([link("urn:cap:both", PAGE, PERSON, AGENT)], VERIFIED)).toEqual({
-			refused: "capability urn:cap:both states both a person and a software agent as its holder, and a delegation states one",
+			refused: "capability urn:cap:both gives both a person and a software agent as its holder, and a delegation can have only one kind of holder",
 		});
 	});
 

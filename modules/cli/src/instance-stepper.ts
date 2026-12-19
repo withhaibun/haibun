@@ -227,7 +227,7 @@ const InstancesSchema = z.object({
 	instances: z
 		.array(z.object({ hostId: z.number(), origin: z.string(), label: z.string(), status: z.enum(SPACE_STATUS) }))
 		.describe(
-			"Each instance this process launched and still supervises: its host id, its origin, the directory from which it was launched or the space's name, and its status, which is serving for an instance that isn't a space.",
+			"Each instance this process launched and still supervises: its host id, its origin, the directory from which it was launched or the space's name, and its status. An instance that isn't a space always has the status serving.",
 		),
 	runs: z.array(z.object({ run: z.string(), status: z.string() })).describe("Each run this process started, and whether it is running or ended."),
 	...CountedFields,
@@ -243,15 +243,43 @@ async function begins(origin: string): Promise<THandshake | undefined> {
 	});
 }
 
+/** The message for an instance whose child exited before it served, with the output the child wrote where it wrote any. */
+export const instanceExitedRefusal = (dir: string, code: number | null, shown: string): string =>
+	`instance at ${dir} exited with code ${code} before it was ready to serve. Correct the cause shown in its error output${shown}`;
+/** The message for an instance whose step failed before it served, which names the step. */
+export const instanceFailedRefusal = (dir: string, failed: string): string =>
+	`instance at ${dir} failed at ${failed} before it was ready to serve. Correct that step, then start the instance again`;
+/** The message for an instance whose features ended before it served, with the output the child wrote where it wrote any. */
+export const instanceFeaturesEndedRefusal = (dir: string, shown: string): string =>
+	`the features of the instance at ${dir} ended before it was ready to serve. Correct the cause shown in its error output${shown}`;
+/** The message for a child that didn't respond to the handshake within `withinMs`, which names the option that raises the time. */
+export const beginWithinRefusal = (withinMs: number): string => `didn't respond to ${ACTION_BEGIN} within ${withinMs}ms. Raise BEGIN_WITHIN_MS if its setup takes longer`;
+/** The message for a start refused at the most runs this process may have running at once, which names the runs running. */
+export const runLimitRefusal = (most: number, running: readonly string[]): string =>
+	`this process already has ${running.length} runs that haven't ended, which is the MAX_RUNNING limit of ${most}: ${running.join(", ")}. Wait for one to end, or stop one, before starting another`;
+/** The message for a start of a run whose name this process already holds. */
+export const runAlreadyHeldRefusal = (run: string): string => `this process already has a run named "${run}". Read it, stop it, or choose another name`;
+/** The message for a call on a run this process didn't start, with the call that refused it. */
+export const runNotStartedRefusal = (doing: string, run: string): string => `${doing}: this process didn't start a run "${run}"`;
+/** The message for a call on a port where this process didn't launch an instance, with the call that refused it. */
+export const instanceNotLaunchedRefusal = (doing: string, port: number): string => `${doing}: this process didn't launch an instance on port ${port}`;
+/** The message for a port held by a process other than a haibun host, with what answers there. */
+export const portInUseRefusal = (port: number, answering: string): string => `port ${port} is already in use: ${answering}. Stop the process on that port, or choose another port`;
+/** The message for a run that is still running at its time limit, which the read names by the limit. */
+export const runStillRunningRefusal = (run: string, limit: string): string => `the haibun run "${run}" is still running after ${limit}. Read it, wait again or stop it`;
+/** The message for a start whose directory holds no config file, with the call that refused it. */
+export const configMissingRefusal = (doing: string, config: string): string =>
+	`${doing}: the config ${config} doesn't exist. Give the path of a config file, or of a directory that contains a config.json`;
+
 /** Why a launched instance stopped before it served, or undefined while it starts: it exited, a step of its actuality failed,
  *  or its features ended without its handshake stating that it serves. `said` holds its error output. */
 function stoppedBeforeServing(dir: string, child: ChildProcess, actuality: TActuality, said: RunTail): string | undefined {
 	const { output } = said.since(0);
 	const shown = output ? `\n${output}` : "";
-	if (child.exitCode !== null) return `instance at ${dir} exited with code ${child.exitCode} before it served. Correct the cause its error output reports${shown}`;
+	if (child.exitCode !== null) return instanceExitedRefusal(dir, child.exitCode, shown);
 	const failed = firstFailure(actuality);
-	if (failed !== undefined) return `instance at ${dir} failed before it served, at ${failed}. Correct that step, then start the instance again`;
-	if (actualityEnded(actuality)) return `instance at ${dir} ended its features before it served. Correct the cause its error output reports${shown}`;
+	if (failed !== undefined) return instanceFailedRefusal(dir, failed);
+	if (actualityEnded(actuality)) return instanceFeaturesEndedRefusal(dir, shown);
 	return undefined;
 }
 
@@ -271,7 +299,7 @@ function configIn(doing: string, where: string): TBases {
 	const named = locatedBase(String(first), process.cwd());
 	const config = named.endsWith(JSON_FILE) ? named : path.join(named, "config.json");
 	const dir = path.dirname(config);
-	if (!supervisorPorts.fs.existsSync(config)) throw new Error(`${doing}: ${config} isn't there. Name a config, or a directory that holds a config.json`);
+	if (!supervisorPorts.fs.existsSync(config)) throw new Error(configMissingRefusal(doing, config));
 	return { dir, config, bases: [dir, ...libraries.map((library) => locatedBase(library, namesPackage(library) ? dir : process.cwd()))] };
 }
 
@@ -281,7 +309,7 @@ function configIn(doing: string, where: string): TBases {
 function templateIn(template: string): TBases {
 	const config = locatedBase(template, process.cwd());
 	if (!config.endsWith(JSON_FILE) || !supervisorPorts.fs.existsSync(config))
-		throw new Error(`provision the space: ${config} isn't a config file that is there. Name the template's config file`);
+		throw new Error(`provision the space: the template ${config} isn't an existing .json config file. Give the path of the template's config file`);
 	const dir = path.dirname(config);
 	return { dir, config, bases: [dir] };
 }
@@ -291,23 +319,23 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 
 	options = {
 		BEGIN_WITHIN_MS: {
-			desc: "how long, in ms, a launched instance or run has to respond to action.begin as ready. A child whose setup features run longer states more",
+			desc: "how long, in ms, a launched instance or run has to respond to action.begin as ready. Raise it for a child whose setup features take longer",
 			default: String(BEGIN_WITHIN_MS),
 			parse: (input: string) => intOrError(input),
 		},
 		MAX_RUNNING: {
-			desc: "the most runs this process holds at once. A start above it fails, naming the runs that run, so a set of children bounds the host's load and the ports it holds",
+			desc: "the most runs this process may have running at once. Starting another fails and lists the runs still running. The limit bounds the load on the host and the ports in use",
 			default: String(MAX_RUNNING),
 			parse: (input: string) => intAtLeastOrError(input, 1),
 		},
 		// X-DECISION: SPACES_DIR has no default, unlike the design's "spaces": many configs load instance-stepper without urakata-stepper, so the
 		// spaces ticker starts, and a space is provisioned, only where a config states SPACES_DIR.
 		[SPACES_DIR]: {
-			desc: "the directory, from this process's directory, in which `provision the space` writes each space's directory by its name, which the config lists in its writes. Where it is stated, the spaces ticker stops each idle space, which needs urakata-stepper",
+			desc: "the directory, relative to this process's directory, in which `provision the space` creates a directory for each space, named after the space. The config must list it in its writes. When it is set, the spaces ticker stops each idle space, which needs urakata-stepper",
 			parse: stringOrError,
 		},
 		IDLE_STOP_SECONDS: {
-			desc: "how long, in seconds, a serving space runs without a request from outside before the spaces ticker stops it; a space serving a request, a live stream among them, isn't idle whatever its last request's time",
+			desc: "how long, in seconds, a serving space may go without a request from outside before the spaces ticker stops it. A space that is still serving a request, such as a live stream, isn't idle, however long ago that request began",
 			default: "900",
 			parse: (input: string) => intAtLeastOrError(input, 1),
 		},
@@ -318,7 +346,7 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 	private beginWithinMs(): number {
 		const configured = getStepperOption(this, "BEGIN_WITHIN_MS", this.getWorld().moduleOptions);
 		const parsed = Number(configured);
-		if (!Number.isInteger(parsed) || parsed < 1) throw new Error(`BEGIN_WITHIN_MS is ${String(configured)}; state a whole number of ms above 0`);
+		if (!Number.isInteger(parsed) || parsed < 1) throw new Error(`BEGIN_WITHIN_MS is ${String(configured)}. Set it to a whole number of ms above 0`);
 		return parsed;
 	}
 
@@ -332,7 +360,7 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 		const running = this.runningRuns();
 		const most = Number(getStepperOption(this, "MAX_RUNNING", this.getWorld().moduleOptions));
 		if (running.length < most) return undefined;
-		return `this process holds ${running.length} runs that haven't ended, which reaches MAX_RUNNING ${most}: ${running.join(", ")}. Wait for one, or stop it, before starting another`;
+		return runLimitRefusal(most, running);
 	}
 
 	/** The steppers this process holds. Their declarations name the options a child doesn't inherit. */
@@ -366,19 +394,19 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 	/** Returns the TRun this process holds under the name `run`. Throws with `doing` as the prefix when this process didn't start a run of that name. */
 	private startedRun(doing: string, run: string): TRun {
 		const held = this.runs.get(run);
-		if (!held) throw new Error(`${doing}: this process didn't start a run "${run}"`);
+		if (!held) throw new Error(runNotStartedRefusal(doing, run));
 		return held;
 	}
 
 	/** Returns why a run can't take the name `run` where this process holds a run of that name, or undefined where it doesn't. */
 	private heldName(run: string): string | undefined {
-		return this.runs.has(run) ? `this process already holds a run named "${run}". Read it, stop it, or choose another name` : undefined;
+		return this.runs.has(run) ? runAlreadyHeldRefusal(run) : undefined;
 	}
 
 	/** Returns the instance this process launched on `port`. Throws with `doing` as the prefix when this process didn't launch one there. */
 	private launchedInstance(doing: string, port: number): { child: ChildProcess; label: string; launch: TLaunch; space: string | null } {
 		const held = this.children.find((c) => c.launch.port === port);
-		if (!held) throw new Error(`${doing}: this process didn't launch an instance on port ${port}`);
+		if (!held) throw new Error(instanceNotLaunchedRefusal(doing, port));
 		return held;
 	}
 	/** getConcerns declares the instance, space and run domains, EARL's, whose assertions state a run's results, and the `spaces` ticker.
@@ -439,7 +467,7 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 				processGrants: FORKS_HAIBUN,
 				gwta: `start a haibun instance from {where: ${DOMAIN_FILE_PATH}} on port {port: ${DOMAIN_NUMBER}} as host {hostId: ${DOMAIN_NUMBER}}`,
 				description:
-					"Starts an instance that serves, in a child of this process: it forks the CLI from a config `where` names, on the given port as the given host id, and waits until the instance responds to the action.begin handshake as serving. The products carry the instance's url, its site principal and its host id; the step fails where the config isn't there, the child exits, a step of the child's actuality fails, its features end before the instance serves, or the instance reports a different host id.",
+					"Starts an instance that serves, in a child of this process: it forks the CLI from a config `where` names, on the given port as the given host id, and waits until the instance responds to the action.begin handshake as serving. The products carry the instance's url, its site principal and its host id; the step fails when the config doesn't exist, the child exits, a step of the child's actuality fails, its features end before the instance serves, or the instance reports a different host id.",
 				capability: SUPERVISOR_CAPABILITIES.launch,
 				contract: { products: INSTANCE_DOMAIN.started, changes: [] },
 				action: async ({ where, port, hostId }, step) => launchResult(await this.launchedBy(step, { ...configIn("start instance", where), port, hostId, own: {} })),
@@ -449,7 +477,7 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 				processGrants: FORKS_HAIBUN,
 				gwta: `start haibun instances {launches: ${INSTANCE_DOMAIN.launches}} together`,
 				description:
-					"Starts each instance the list names as `start a haibun instance` starts one, all at once, so their starts take as long as the slowest. It waits until every instance serves. The products carry each instance's url, site principal and host id; the step fails naming each instance that doesn't serve, and each that serves stays until the feature closes.",
+					"Starts each instance the list names as `start a haibun instance` starts one, all at once, so their starts take as long as the slowest. It waits until every instance serves. The products carry each instance's url, site principal and host id; when the step fails, it lists each instance that didn't start serving, and each instance that did stays up until the feature closes.",
 				capability: SUPERVISOR_CAPABILITIES.launch,
 				contract: { products: INSTANCE_DOMAIN.startedTogether, changes: [] },
 				action: async ({ launches }, step) => {
@@ -466,7 +494,7 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 				gwta: `provision the space {space: ${PEER_SPACE_DOMAIN.request}} from {template: ${DOMAIN_FILE_PATH}}`,
 				capability: SUPERVISOR_CAPABILITIES.launch,
 				description:
-					"Provisions a space for its owners from a template, a config file that spaces extend and that isn't run itself, such as space.base.json, beside the features each space runs, and starts it: it writes the space's directory under SPACES_DIR by its name, with a config that extends the template's and states the space's owners, origins, port and quorum, and starts an instance there, which writes its data in that directory alone. The products carry the space's instance as `start a haibun instance` returns it, and this process's store holds the space's record, serving. The step refuses where SPACES_DIR isn't stated, the template isn't a config file or doesn't read or its steppers don't load, the space's quorum is larger than its distinct owners or than one where the template's steppers don't declare QUORUM, or this process holds the space and it isn't stopped. The space stops once it serves no request for IDLE_STOP_SECONDS, and a request to its port starts it again.",
+					"Provisions a space for its owners from a template, a config file that spaces extend and that isn't run itself, such as space.base.json, beside the features each space runs, and starts it: it writes the space's directory under SPACES_DIR by its name, with a config that extends the template's and states the space's owners, origins, port and quorum, and starts an instance there, which writes its data in that directory alone. The products carry the space's instance as `start a haibun instance` returns it, and this process's store records the space with the status serving. The step is refused when SPACES_DIR isn't set, when the template isn't a config file, can't be read or its steppers can't be loaded, when the space's quorum is larger than its number of distinct owners, when the quorum is above one and the template's steppers don't declare QUORUM, or when this process already has the space and it isn't stopped. The space stops after it has served no request for IDLE_STOP_SECONDS, and a request to its port starts it again.",
 				contract: { products: INSTANCE_DOMAIN.started, changes: [] },
 				action: ({ space, template }) => this.provisioned(space, template),
 			},
@@ -474,7 +502,7 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 				gwta: `stop the space {space: ${PEER_SPACE_DOMAIN.name}}`,
 				capability: SUPERVISOR_CAPABILITIES.stop,
 				description:
-					"Stops a serving space this process provisioned: it ends the space's instance without holding its port for a wake, so a request from an open page doesn't start it again before a provision with another request, such as owners an operator names once they enrolled their passkeys, starts it. The space's record states it stopped. Refused where this process didn't provision the space, or where the space isn't serving.",
+					"Stops a serving space this process provisioned. It ends the space's instance and doesn't listen on its port afterwards, so a request from an open page doesn't start the space again. The space starts again only when it is provisioned again, for example with owners an operator adds once they have enrolled their passkeys. The space's record shows that it stopped. Refused when this process didn't provision the space, or when the space isn't serving.",
 				contract: { actionType: OUTSIDE_ACTION.update, changes: [field(PEER_SPACE_RECORD_DOMAIN, "status"), field(PEER_SPACE_RECORD_DOMAIN, "generatedAtTime")] },
 				action: ({ space }) => this.stopped(space),
 			},
@@ -487,7 +515,10 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 				contract: { products: INSTANCE_DOMAIN.started, changes: [] },
 				action: async ({ port }, step) => {
 					const held = this.launchedInstance("restart instance", port);
-					if (held.space !== null) return actionNotOK(`restart instance: port ${port} serves the space ${held.space}, which the spaces ticker stops and a request starts`);
+					if (held.space !== null)
+						return actionNotOK(
+							`restart instance: port ${port} belongs to the space ${held.space}, which can't be restarted this way. The spaces ticker stops a space when it is idle, and a request to its port starts it again.`,
+						);
 					await supervisorPorts.processes.terminate(held.child);
 					this.children = this.children.filter((c) => c !== held);
 					return launchResult(await this.launchedBy(step, held.launch));
@@ -516,7 +547,7 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 				contract: { products: RUN_DOMAIN.started, changes: [] },
 				action: async ({ where, filter, from, port, run, hostId }) => {
 					const standing = hostId > 0;
-					if (standing && port <= 0) return actionNotOK("start run: a run with a host above 0 stays up and needs a port above 0. Pass a port, or use host 0");
+					if (standing && port <= 0) return actionNotOK("start run: a run with a host id above 0 stays up, so it needs a port above 0. Pass a port, or use host 0");
 					const named = this.heldName(run);
 					if (named !== undefined) return actionNotOK(`start run: ${named}`);
 					const { dir, config, bases } = configIn("start run", where);
@@ -548,7 +579,7 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 					await supervisorPorts.processes.terminate(held.child);
 					this.runs.delete(run);
 					return actionNotOK(
-						`start run: "${run}" didn't complete the handshake as host ${hostId} on port ${port}: ${unregistered}. This process stopped it. Correct the cause its output reports${said ? `\n${said}` : ""}`,
+						`start run: "${run}" didn't complete the handshake as host ${hostId} on port ${port}: ${unregistered}. This process stopped it. Correct the cause shown in its output${said ? `\n${said}` : ""}`,
 					);
 				},
 			},
@@ -556,7 +587,7 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 				capability: SUPERVISOR_CAPABILITIES.read,
 				gwta: "show the haibun instances",
 				description:
-					"List the instances this process launched, its spaces among them, and the runs it started. Each instance entry holds its host id, its origin, its label, which is a space's name, and its status: a space's, or serving. Each run entry holds its status: running or ended.",
+					"Lists the instances this process launched, including its spaces, and the runs it started. Each instance entry gives its host id, its origin, its label (the space's name for a space) and its status, which is the space's status for a space and serving otherwise. Each run entry gives its status: running or ended.",
 				contract: { actionType: OUTSIDE_ACTION.read, products: DOMAIN_INSTANCES },
 				action: () =>
 					Promise.resolve(
@@ -589,7 +620,7 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 				waitsForEvent: true,
 				capability: SUPERVISOR_CAPABILITIES.read,
 				description:
-					"Holds once a run has exited or reported that its features finished, and returns readRun's products since the cursor. It waits for that event within the limit the `until` around it states: this process receives the child's exit event and its report that its features finished, so the step returns as soon as either arrives and `until` calls it once. At the limit it fails, stating that its run is still running; the caller then reads that run, waits again or stops it with `stop the haibun run`.",
+					"Passes once a run has exited or reported that its features finished, and returns readRun's products since the cursor. It waits for either event up to the time limit of the `until` around it, and returns as soon as one arrives, so `until` calls it once. When the limit passes first, it fails with a message that the haibun run hasn't finished. The caller can then read that run, wait again, or stop it with `stop the haibun run`.",
 				contract: { actionType: OUTSIDE_ACTION.check, products: RUN_DOMAIN.read, changes: [] },
 				action: ({ run, cursor }) => this.runEnded(run, remainingWait(this.getWorld()), cursor),
 			},
@@ -597,7 +628,7 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 				gwta: `stop the haibun run {run: ${RUN_DOMAIN.name}}`,
 				capability: SUPERVISOR_CAPABILITIES.stop,
 				description:
-					"Ends a run this process started, whether or not it has finished. A run left standing holds its port until it is stopped. The records of its levels that hadn't ended state that they stopped.",
+					"Ends a run this process started, whether or not it has finished. A run that stays up keeps its port until it is stopped. Each of its levels that hadn't ended is recorded as stopped.",
 				contract: { actionType: OUTSIDE_ACTION.update, products: RUN_DOMAIN.stopped, changes: [] },
 				action: async ({ run }) => {
 					const held = this.startedRun("stop run", run);
@@ -647,13 +678,13 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 		try {
 			await held.writing;
 		} catch (e) {
-			console.error(`${label} ${CHECK_NO} this process didn't write the records of its run: ${errorDetail(e)}`);
+			console.error(`${label} ${CHECK_NO} this process couldn't write the records of its run: ${errorDetail(e)}`);
 			return 1;
 		}
 		const ended = held.ended === null ? EXIT_SIGNALLED : held.ended;
 		const different = this.differences(held);
 		if (different.length > 0) {
-			console.error(`${label} ${CHECK_NO} the records of this config and its actualities file state different outcomes: ${different.join("; ")}`);
+			console.error(`${label} ${CHECK_NO} the records of this config and its actualities file have different outcomes: ${different.join("; ")}`);
 			return 1;
 		}
 		// A run's log is its monitor's, which a run that writes its events may leave out, so its outcome is stated from its events.
@@ -683,7 +714,7 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 		// the process on the port and the remedy instead.
 		if (port > 0) {
 			const answering = await supervisorPorts.processes.occupant(port);
-			if (answering) return { ended: 1, why: `port ${port} is already in use: ${answering}. Stop the process on that port, or choose another port` };
+			if (answering) return { ended: 1, why: portInUseRefusal(port, answering) };
 		}
 		if (!supervisorPorts.fs.existsSync(cwd)) return { ended: 1, why: `the starting directory ${cwd} doesn't exist. Pass an existing starting directory` };
 		// A run's key names the child's actuality and each of its actuality features, so this process writes the records of
@@ -769,7 +800,7 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 		const unchanged = { cause: REFUSAL_CAUSE.lifecycle, record: { persistedAs: TEST_RUN, id: run }, state: RUN_DEPENDENCIES.unchanged, requires: [RUN_DEPENDENCIES.changed] };
 		const refusal = { refused: unchanged, remedy: { do: REMEDY.call, step: NOTE_CHANGED_STEP } };
 		if (held !== undefined && verification !== undefined) await this.writeSkipped(config, naming, verification);
-		if (held !== undefined) return { refusal: { ended: held, why: `${what} holds as it was when it last ran, so it didn't start`, refusal } };
+		if (held !== undefined) return { refusal: { ended: held, why: `${what} is unchanged since it last ran, so it wasn't started`, refusal } };
 		// The child records each outcome with the conditions it ran under, so a run whose features have one would repeat it.
 		const ran = refusesRepeat ? recordedOutcome(supervisorPorts, verification) : undefined;
 		if (ran === undefined) return { handed: command.parsed.dryRun ? read.planning : verification };
@@ -777,7 +808,7 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 		return {
 			refusal: {
 				ended: 1,
-				why: `${what} ${ran} against its present dependencies. A new run would repeat that outcome. Change a dependency to run it again, or note that the group has changed.`,
+				why: `${what} already ${ran} with its dependencies as they are now, so a new run would repeat that outcome. Change a dependency to run it again, or note that the group has changed.`,
 				refusal,
 			},
 		};
@@ -804,7 +835,7 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 	// X-DECISION: a feature skipped as unchanged ends untested, EARL's outcome of a test that wasn't carried out.
 	private async writeSkipped(config: string, naming: TLevelNaming, verification: NonNullable<Awaited<ReturnType<typeof launchReadOf>>["verification"]>): Promise<void> {
 		const evidence = supervisorPorts.actualities.evidenceAgainst(verification);
-		if (evidence === undefined) throw new Error(`${config} held as it was, and its actualities file holds the actuality it compared against`);
+		if (evidence === undefined) throw new Error(`${config} was skipped as unchanged, but its actualities file has no earlier actuality to compare against`);
 		const subject = subjectOf(config);
 		const recording: TRecording = { naming, stated: {}, subject, levels: new Map(), writing: Promise.resolve() };
 		this.thenWrite(recording, () => writeRunSubject(this.getWorld().shared.getStore(), subject, recordTime(this.getWorld()), this.suite?.subject));
@@ -916,9 +947,7 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 			if (reason !== undefined) return { stopped: reason, field: LAUNCH_FIELD.where };
 			return undefined;
 		});
-		return outcome === undefined
-			? { stopped: `${url} didn't respond to ${ACTION_BEGIN} within ${withinMs}ms; raise BEGIN_WITHIN_MS where its setup runs longer`, field: BEGIN_WITHIN_MS_OPTION }
-			: outcome;
+		return outcome === undefined ? { stopped: `${url} ${beginWithinRefusal(withinMs)}`, field: BEGIN_WITHIN_MS_OPTION } : outcome;
 	}
 
 	/** Returns a run's read once it exits or reports that its features finished, or fails after `limit` milliseconds. The child's
@@ -940,7 +969,7 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 				held.waiters.push(done);
 			});
 		}
-		if (!ended()) return actionNotOK(`the haibun run "${run}" is still running after ${seconds(limit)}; read it, wait again or stop it`);
+		if (!ended()) return actionNotOK(runStillRunningRefusal(run, seconds(limit)));
 		return this.readRun(run, cursor);
 	}
 
@@ -1036,7 +1065,7 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 		// The handshake verifies that the child took the assigned host id. An unchecked wrong hostId would break seqPath and site uniqueness.
 		if (begun.hostId !== hostId)
 			return launchRefusal(
-				`instance at ${url} reports hostId ${begun.hostId} instead of the assigned ${hostId}. Another process may hold that port. Stop that process, or choose another port`,
+				`instance at ${url} reports hostId ${begun.hostId} instead of the assigned ${hostId}. Another process may be using that port. Stop that process, or choose another port`,
 				LAUNCH_FIELD.port,
 			);
 		return { url, site: begun.site, hostId };
@@ -1116,7 +1145,7 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 	 *  instance doesn't serve is stopped, and its port held for a wake. */
 	private async startSpace(held: TSpaceHeld): Promise<TLaunched> {
 		if (!this.moveSpace(held, SPACE_EVENT.start))
-			return launchRefusal(`the space ${held.space.name} is ${held.space.status}, and starts only once it is stopped`, SPACE_FIELD.space);
+			return launchRefusal(`the space ${held.space.name} is ${held.space.status}, and a space can be started only when it is stopped`, SPACE_FIELD.space);
 		await this.writeSpace(held);
 		await held.listener?.close();
 		held.listener = null;
@@ -1177,7 +1206,9 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 		try {
 			held.listener = await supervisorPorts.wakes.hold(held.space.port, WAKE_RETRY_AFTER_SECONDS, () => this.wake(held));
 		} catch (e) {
-			this.getWorld().eventLogger.warn(`the stopped space ${held.space.name} doesn't hold port ${held.space.port}, so a request there doesn't start it: ${errorDetail(e)}`);
+			this.getWorld().eventLogger.warn(
+				`the stopped space ${held.space.name} couldn't listen on its port ${held.space.port}, so a request to that port won't start it: ${errorDetail(e)}`,
+			);
 		}
 	}
 
@@ -1185,7 +1216,7 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 	private spacesTicker(): TTickerDeclaration {
 		return {
 			id: SPACES_TICKER_ID,
-			description: "The peer spaces: each serving space's last request read from its handshake, and each idle space stopped",
+			description: "Checks the peer spaces: reads when each serving space last served a request, from its handshake, and stops each space that has been idle too long",
 			targetCollection: [PEER_SPACE_LABEL],
 			startsIn: () => getStepperOption(this, SPACES_DIR, this.getWorld().moduleOptions) !== undefined,
 			run: () => ({

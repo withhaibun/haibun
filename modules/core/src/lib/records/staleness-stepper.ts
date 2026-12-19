@@ -89,7 +89,7 @@ export class StalenessStepper extends AStepper implements IHasOptions, IHasCycle
 		watch: {
 			gwta: `watch {name: ${DOMAIN_STANDING_QUERY_NAME}} for {${WATCHED}: ${DOMAIN_READ_STATEMENT}}`,
 			description:
-				"Registers a standing query under a name at the caller's read level: one statement that reads, which the staleness engine evaluates at once and again after each write of a record its last evaluation read. Returns the standing query's address. A statement that acts, waits or runs a waypoint's wayfare is refused, and a name the caller registered before takes the new statement.",
+				"Registers a read statement as a standing query, under a name and at the caller's read level. The staleness engine evaluates the statement immediately, and again each time a record that its last evaluation read is written. Returns the standing query's address. The statement must only read: one that acts, waits or runs a waypoint's wayfare is rejected. Registering a name the caller has already used replaces the earlier statement.",
 			contract: { products: DOMAIN_INDIVIDUAL_ADDRESS, changes: [recordChange(STANDING_QUERY_LABEL)] },
 			action: ({ name, statement }) => this.watched(name, statement),
 		},
@@ -101,7 +101,7 @@ export class StalenessStepper extends AStepper implements IHasOptions, IHasCycle
 			// line, as `{value} is in {domain}` leaves a quantifier's line to the quantifier.
 			fallback: true,
 			description:
-				"Holds where a write of a record this record depends on flagged it stale and the record wasn't written again since, and returns the latest invalidation that names it at the caller's read level. Is refuted where the record is current, or the caller doesn't read an invalidation of it.",
+				"Holds when the record is stale: a record it depends on was written, and it hasn't been written again since. Returns the latest invalidation of the record that the caller's read level allows. Is refuted when the record is current, or when the caller can't read an invalidation of it.",
 			contract: { products: DOMAIN_INVALIDATION },
 			action: ({ record }) => this.stale(record),
 		},
@@ -171,9 +171,10 @@ export class StalenessStepper extends AStepper implements IHasOptions, IHasCycle
 	private async stale(record: TIndividualAddress): Promise<TActionResult> {
 		const stale = await staleInvalidation(this.ports(), { label: record.persistedAs, id: record.id });
 		if (stale !== undefined) return actionOKWithProducts(stale);
-		return actionNotOK(`the ${record.persistedAs} "${record.id}" isn't stale: no write of a record it depends on flagged it since it was written`, {
-			remedy: individualRemedy(record),
-		});
+		return actionNotOK(
+			`the ${record.persistedAs} "${record.id}" isn't stale for this caller: no record it depends on was written after it, or the caller can't read the invalidation`,
+			{ remedy: individualRemedy(record) },
+		);
 	}
 
 	/** Dispatches the statement `query` holds to the step that proves it, as a recorded step, and returns its verdict with its cause
@@ -247,7 +248,7 @@ export class StalenessStepper extends AStepper implements IHasOptions, IHasCycle
 	private ticker(): TTickerDeclaration {
 		return {
 			id: STALENESS_TICKER_ID,
-			description: "The staleness engine: each write's dependents flagged stale, and each standing query the write reached evaluated again",
+			description: "The staleness engine: it flags as stale the records that depend on each written record, and evaluates again each standing query that read a written record",
 			targetCollection: [...STALENESS_TYPES],
 			startsIn: () => this.tickMs() > 0,
 			run: () => this.tickerRun(),

@@ -5,16 +5,17 @@
  * The chain drawn by the site's graph presenter from the unification its host, the Unification view, gives it.
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
-import { CHAIN_GRAPH, ShuDomainChainView } from "./shu-domain-chain-view.js";
+import { CHAIN_GRAPH, chainNodeNoLinkRefusal, ShuDomainChainView, WAITING_FOR_UNIFICATION } from "./shu-domain-chain-view.js";
 import * as PageHash from "../controllers/hash-controller.js";
 import { UNIFICATION_PARAM, RPC_METHOD, SHU_EVENT, SHU_TAG } from "../../domains/elements.js";
 import { DOMAIN_UNIFICATION, LINT_FINDING } from "@haibun/core/lib/domains/goal-resolution.js";
 import { REF_DENOTES } from "@haibun/core/lib/domains/references.js";
-import { factIdOf } from "@haibun/core/lib/seq-path.js";
+import { factIdOf, factIdWithoutRecordRefusal } from "@haibun/core/lib/seq-path.js";
 import { readingActualityFeature } from "../client-cache/controllers/device-controller.js";
 import { declareFakeGraphPresenter, mountedPresenter } from "../../graph-presenter.test-fake.js";
 import { reportedErrors, setupShuTest, type TShuTestHandle } from "../../test/setup.js";
-import { NODE_KIND, type TGraphNode } from "../domains/graph.js";
+import { NODE_KIND, nodeMissingRefusal, type TGraphNode } from "../domains/graph.js";
+import { productsMismatchPrefix } from "./shu-element.js";
 import { followPaneRequests } from "../../test/pane-requests.js";
 import { offeredStep, offeredSteps, unknownGoal, type TOffered } from "../../test/unification-fixture.js";
 import { SEQ_PATH_LABEL } from "@haibun/core/lib/domains/resources.js";
@@ -23,6 +24,8 @@ import { declareRegistry } from "../../test/catalog-fixture.js";
 import { Access } from "@haibun/core/lib/domains/resources.js";
 import { ServerUnreachable } from "@haibun/core/lib/rpc-wire.js";
 import { OPEN_DECLARATION } from "@haibun/core/lib/transport/domains/rpc-wire.js";
+import { readAgainSaid } from "./shu-refusal.js";
+import { conformingRecordsLabel } from "./task-states-mark.js";
 import { sourceLinkSaid } from "@haibun/core/lib/domains/source-link.js";
 import { SHU_TARGETS } from "../../domains/concern-targets.js";
 import { EARL_OUTCOME } from "@haibun/core/lib/domains/earl.js";
@@ -32,6 +35,8 @@ import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
 
 /** The actuality from which a snapshot records its facts. */
 const ACTUALITY_FEATURE = "1790000000000-1";
+/** The path zod's prettified error states for the field of the products that holds actuality's feature. */
+const ZOD_ACTUALITY_PATH = "at actuality";
 const GRAPH = CHAIN_GRAPH.slot;
 
 const deepLink = (name: string): string | undefined => PageHash.hashParam(name);
@@ -77,7 +82,7 @@ describe("shu-domain-chain-view", () => {
 		document.body.appendChild(view);
 		await view.updateComplete;
 		expect(view.shadowRoot?.innerHTML ?? "").toMatch(/shu-spinner/);
-		expect(view.shadowRoot?.textContent).toContain("Waiting for the unification…");
+		expect(view.shadowRoot?.textContent).toContain(WAITING_FOR_UNIFICATION);
 	});
 
 	it("opened on its own, reads the unification and draws the chain, or shows why the read was refused until its reader reads the call again", async () => {
@@ -113,7 +118,7 @@ describe("shu-domain-chain-view", () => {
 		await stated.updateComplete;
 		const remedy = stated.shadowRoot?.querySelector<HTMLButtonElement>(targetSelector(SHU_TARGETS["refusal-remedy"]));
 		if (remedy === null || remedy === undefined) throw new Error("the refusal states no control that reads the failed call again");
-		expect(remedy.textContent, "the control names the read it re-calls").toBe(`Read ${RPC_METHOD.SHOW_UNIFICATION} again`);
+		expect(remedy.textContent, "the control names the read it re-calls").toBe(readAgainSaid(RPC_METHOD.SHOW_UNIFICATION));
 		remedy.click();
 		await vi.waitFor(() => {
 			if (view.getUnification() === null) throw new Error("the chain doesn't hold the unification yet");
@@ -148,7 +153,7 @@ describe("shu-domain-chain-view", () => {
 		expect(announced, "and every view reading the same deep link receives its move").toBeGreaterThanOrEqual(1);
 		expect(opened.requested).toEqual([{ paneType: "component", tag: SHU_TAG.UNIFICATION, label: UNIFICATION_TITLE }]);
 		// A listener's error is the page's to report, not the dispatcher's to catch.
-		expect(reportedErrors(() => presenter.openNode("nowhere")).join(), "a node the chain does not hold is refused").toMatch(/the chain graph doesn't hold a node "nowhere"/);
+		expect(reportedErrors(() => presenter.openNode("nowhere")).join(), "a node the chain does not hold is refused").toMatch(nodeMissingRefusal("the chain graph", "nowhere"));
 		heard();
 		opened.stop();
 	});
@@ -166,7 +171,7 @@ describe("shu-domain-chain-view", () => {
 		expect(deepLink(UNIFICATION_PARAM.GOAL)).toBe("vc");
 		expect(stepChosen).toBeUndefined();
 		// A node without link.href that isn't fact-instance is a projection bug, refused rather than dispatching a step.
-		expect(() => view.routeNodeClick(chainNode({ id: "vc" }))).toThrow("chain node vc doesn't have a deep link to open");
+		expect(() => view.routeNodeClick(chainNode({ id: "vc" }))).toThrow(chainNodeNoLinkRefusal("vc"));
 		expect(stepChosen).toBeUndefined();
 		document.removeEventListener("step-choose", onChoose);
 		opened.stop();
@@ -176,9 +181,11 @@ describe("shu-domain-chain-view", () => {
 		const view = mount();
 		view.products = mkSnap(1);
 		expect(readingActualityFeature()).toBe(ACTUALITY_FEATURE);
-		expect(() => {
+		const refused = () => {
 			view.products = { satisfiedDomains: [], forward: [], goals: [] };
-		}).toThrow(/refuses the products its host gave[\s\S]*at actuality/);
+		};
+		expect(refused).toThrow(productsMismatchPrefix(SHU_TAG.DOMAIN_CHAIN_VIEW));
+		expect(refused).toThrow(ZOD_ACTUALITY_PATH);
 	});
 
 	it("marks the goal or waypoint the address names as the graph's active node", async () => {
@@ -236,7 +243,7 @@ describe("shu-domain-chain-view", () => {
 		});
 		await view.updateComplete;
 		const list = view.shadowRoot?.querySelector(`${targetSelector(SHU_TARGETS["domain-chain-suite-run"])} ${targetSelector(SHU_TARGETS["conformed-by"](test))}`);
-		expect(list?.getAttribute("aria-label")).toBe("the records that conform to /features/a.feature");
+		expect(list?.getAttribute("aria-label")).toBe(conformingRecordsLabel("/features/a.feature"));
 		expect([...(list?.querySelectorAll("shu-ref") ?? [])].map((ref) => ref.getAttribute("linkTarget"))).toEqual([JSON.stringify({ persistedAs: row.persistedAs, id: row.id })]);
 	});
 
@@ -293,7 +300,7 @@ describe("shu-domain-chain-view", () => {
 		]);
 		expect(deepLink(UNIFICATION_PARAM.GOAL)).toBe(initialAffGoal);
 		expect(() => view.routeNodeClick(chainNode({ id: "f", kind: NODE_KIND.factInstance, wasGeneratedBy: { factId: "issuer-1", domain: "issuer" } }))).toThrow(
-			/doesn't name a step/,
+			factIdWithoutRecordRefusal("issuer-1"),
 		);
 		opened.stop();
 	});

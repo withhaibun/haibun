@@ -35,13 +35,17 @@ export const indexedFields = (topology: THypermediaTopology): string[] => [
 	...Object.keys(topology.digests === undefined ? {} : topology.digests),
 ];
 
+/** The refusal of a comparison of a digested text other than equality, which names the type, the text and the comparison. */
+export const digestedFilterRefusal = (persistedAs: string, predicate: string, operator: string): string =>
+	`${persistedAs} indexes ${predicate} by its digest, so a filter on it can use only "is", not ${operator}`;
+
 /** Returns filters with each filter of a digested text replaced by the filter of its digest. Throws for a comparison of a digested
  *  text other than equality, since its digest doesn't order the text. */
 export function digestedFilters(topology: THypermediaTopology, filters: readonly TSearchCondition[]): TSearchCondition[] {
 	return filters.map((filter) => {
 		const digest = topology.digests?.[filter.predicate];
 		if (digest === undefined) return filter;
-		if (filter.operator !== "eq") throw new Error(`${topology.persistedAs} indexes ${filter.predicate} by its digest, so a filter compares it with is, not ${filter.operator}`);
+		if (filter.operator !== "eq") throw new Error(digestedFilterRefusal(topology.persistedAs, filter.predicate, filter.operator));
 		return { predicate: digest, operator: "eq", value: textDigestOf(String(filter.value)) };
 	});
 }

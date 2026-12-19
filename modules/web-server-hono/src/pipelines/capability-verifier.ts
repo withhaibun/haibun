@@ -35,6 +35,17 @@ const ORIGINAL_URL_SIGNATURE_HEADER = "x-original-url-sig";
 /** The form of an HMAC of the SHA-256 of the attested address, as the proxy writes it in lower or upper hexadecimal. */
 const SIGNATURE_FORM = /^[0-9a-f]{64}$/i;
 
+/** The refusal for an original-URL signature sent without the address it signs. */
+export const SIGNATURE_WITHOUT_ADDRESS = "the request has an original-URL signature but not the address that the signature covers";
+/** The refusal for an original-URL signature that isn't a hexadecimal HMAC digest. */
+export const SIGNATURE_NOT_DIGEST = "the original-URL signature isn't a hexadecimal HMAC digest";
+/** The refusal for an original-URL signature that doesn't match the address under the deployment's secret. */
+export const SIGNATURE_MISMATCH = "the original-URL signature doesn't match the address under this deployment's secret";
+/** The refusal for a request that presents a proof of authority while no verifier is registered to check it. */
+export const NO_PROOF_VERIFIER = "the request presents a proof of authority, but no verifier is registered to check it";
+/** The refusal for presented authority that failed verification, naming the verifier's reason. */
+export const authorityFailedVerification = (reason: string): string => `the presented authority failed verification: ${reason}`;
+
 /** The address a request's proof covers. A trusted proxy that re-addresses a request to reach this server attests the
  * address the caller actually used under the deployment's shared secret, so a proof that covers the caller's address
  * verifies against it rather than the address the proxy forwarded. The server checks an attestation only where the
@@ -45,13 +56,13 @@ function addressCoveredByProof(headers: TRequestHeaders, secret: string | undefi
 	const original = headerOf(headers, ORIGINAL_URL_HEADER);
 	const signature = headerOf(headers, ORIGINAL_URL_SIGNATURE_HEADER);
 	if (original === undefined && signature === undefined) return { url: forwarded };
-	if (secret === undefined) return { error: "the request states an original-URL header, and this server doesn't configure an original-URL secret" };
-	if (original === undefined) return { error: "the request states an original-URL signature without the address it signs" };
-	if (signature === undefined || !URL.canParse(original)) return { error: "the original-URL attestation doesn't name an address with its signature" };
-	if (!SIGNATURE_FORM.test(signature)) return { error: "the original-URL signature isn't the hexadecimal digest of an HMAC" };
+	if (secret === undefined) return { error: "the request has an original-URL header, but this server has no original-URL secret configured to check it with" };
+	if (original === undefined) return { error: SIGNATURE_WITHOUT_ADDRESS };
+	if (signature === undefined || !URL.canParse(original)) return { error: "the request's original-URL header has no signature with it, or the address in it isn't a URL" };
+	if (!SIGNATURE_FORM.test(signature)) return { error: SIGNATURE_NOT_DIGEST };
 	const expected = createHmac("sha256", secret).update(original).digest();
 	const given = Buffer.from(signature, "hex");
-	if (given.length !== expected.length || !timingSafeEqual(given, expected)) return { error: "the original-URL attestation didn't verify under the deployment's secret" };
+	if (given.length !== expected.length || !timingSafeEqual(given, expected)) return { error: SIGNATURE_MISMATCH };
 	return { url: original };
 }
 
@@ -65,8 +76,9 @@ export async function grantedCapabilityForRequest(request: TAuthorizedRequest | 
 		return { allowedAction: allowed, held: allowed };
 	}
 	const authority = getAuthority(runtime);
-	if (!authority?.hasVerifier()) return { allowedAction: [], held: [], refused: "the request presents authority, and a verifier isn't registered to check it" };
-	if (!request?.method || !request.url) return { allowedAction: [], held: [], refused: "the request presents authority without the method and address its proof covers" };
+	if (!authority?.hasVerifier()) return { allowedAction: [], held: [], refused: NO_PROOF_VERIFIER };
+	if (!request?.method || !request.url)
+		return { allowedAction: [], held: [], refused: "the request presents a proof of authority, but lacks the method and address that the proof must cover" };
 	// The proof covers the address the caller used, which a re-addressing proxy attests; what the proxy forwarded is
 	// what this server routes, not what the proof binds.
 	const covered = addressCoveredByProof(headers, originalUrlSecret, request.url);
@@ -74,9 +86,9 @@ export async function grantedCapabilityForRequest(request: TAuthorizedRequest | 
 	const verdict = await authority.verifyEvidence({ kind: "request", method: request.method, url: covered.url, headers, body: request.body });
 	if (!verdict.ok) {
 		const cause = "refused" in verdict ? { cause: { refused: verdict.refused, remedy: verdict.remedy } } : {};
-		return { allowedAction: [], held: [], refused: `the presented authority failed verification: ${verdict.error}`, ...cause };
+		return { allowedAction: [], held: [], refused: authorityFailedVerification(verdict.error), ...cause };
 	}
-	if (!verdict.invoked) return { allowedAction: [], held: [], refused: "the verified request doesn't name the action it invokes" };
+	if (!verdict.invoked) return { allowedAction: [], held: [], refused: "the request's proof verified, but it doesn't name the action it invokes" };
 	const { body } = request;
 	// X-DECISION: the request an attestation stores as its proof keeps only the headers its signature covers, so a proxy's Authorization,
 	// a cookie or another credential that admitted the request isn't written to a record a reader of the change request reads.
@@ -143,7 +155,7 @@ export const requiringElse =
 export const requiring = (action: string, runtime: TRuntime, served: TServed): MiddlewareHandler => requiringElse(action, runtime, served, lackingAction(action, served));
 
 /** Why a call held open ends where actuality no longer holds the authority that allowed it. */
-export const AUTHORITY_GONE = "actuality no longer holds the authority this call was allowed under";
+export const AUTHORITY_GONE = "the authority this call was allowed under is no longer available, which happens when its feature ends";
 
 /**
  * Holds a call open only while the authority it was allowed under holds: `end` receives the reason once a capability its

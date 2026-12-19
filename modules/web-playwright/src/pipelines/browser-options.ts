@@ -23,13 +23,21 @@ export type TLoadedExtension = { id: string; origin: string; worker: boolean; si
 /** The options a connected browser ignores, each set or unset: each configures a browser actuality launches. */
 type TLaunchOnly = { CAPTURE_VIDEO: boolean; TWIN: boolean; PERSISTENT_DIRECTORY: boolean };
 
+/** The refusal for launch-only options set on a browser actuality that connects to a running browser, named by the options. */
+export const launchOnlyWithConnectRefusal = (options: string): string =>
+	`${options} can't be used with a browser actuality connects to, because each applies only to a browser actuality launches. Unset them, or launch the browser`;
+
+/** The refusal for an extension whose manifest has no key, which pins the id the extension loads under. */
+export const manifestWithoutKeyRefusal = (directory: string): string =>
+	`the manifest of the extension at ${directory} has no "key", so the extension's id can't be worked out before it loads. Add a key to the manifest`;
+
 /** The options that drive a running browser from the next page: the one at a CDP endpoint, or the one attached through the
  *  relay, reached through the transport it makes. */
 export function connecting(options: TBrowserOptions, cdp: NonNullable<TBrowserOptions["cdp"]>, launchOnly: TLaunchOnly): { options: TBrowserOptions } | { refusal: string } {
 	const set = Object.entries(launchOnly)
 		.filter(([, on]) => on)
 		.map(([name]) => name);
-	if (set.length > 0) return { refusal: `a connected browser ignores ${set.join(", ")}: each configures a browser actuality launches` };
+	if (set.length > 0) return { refusal: launchOnlyWithConnectRefusal(set.join(", ")) };
 	return { options: { ...options, cdp } };
 }
 
@@ -39,12 +47,13 @@ export function connecting(options: TBrowserOptions, cdp: NonNullable<TBrowserOp
  * Chromium's full browser. Its id is the one its manifest's pinned key derives, so a step can open its pages.
  */
 export function loadingExtension(files: TFiles, options: TBrowserOptions, where: string): { options: TBrowserOptions; loaded: TLoadedExtension } | { refusal: string } {
-	if (options.cdp !== undefined) return { refusal: "an extension loads into a browser actuality launches, and this feature connects to a running browser" };
+	if (options.cdp !== undefined)
+		return { refusal: "an extension can be loaded only into a browser actuality launches, and this feature connects to a browser that is already running" };
 	const directory = files.resolve(where);
 	const manifest = files.manifest(directory);
-	if (manifest === undefined) return { refusal: `${directory} doesn't hold an extension: it lacks a manifest.json` };
+	if (manifest === undefined) return { refusal: `${directory} isn't an extension's directory because it has no manifest.json` };
 	const { key, background, side_panel } = ManifestSchema.parse(manifest);
-	if (key === undefined) return { refusal: `the extension at ${directory} doesn't pin a key in its manifest, so its id is unknown before it loads` };
+	if (key === undefined) return { refusal: manifestWithoutKeyRefusal(directory) };
 	const id = extensionIdOf(key);
 	const launchOptions = {
 		...options.launchOptions,

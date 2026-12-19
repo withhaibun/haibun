@@ -10,7 +10,7 @@ import { ACCESS_BROADEST_FIRST, Access, AccessLevelSchema, LinkRelations, narrow
 import type { TContractSentences, TStatedContract, TStepContract } from "../steps/domains/contract.js";
 import type { TProcessGrant } from "../steps/domains/stepper.js";
 import { OUTSIDE_ACTION, type TOutsideAction } from "./vocabularies.js";
-import { REFUSAL_CAUSE, RefusalError, RELOAD } from "./refusal-terms.js";
+import { notRecordOf, REFUSAL_CAUSE, RefusalError, RELOAD } from "./refusal-terms.js";
 import type { TRefusalCause } from "./refusal.js";
 import type { TRemedy } from "../transport/domains/rpc-wire.js";
 import { itemAt } from "./item-at.js";
@@ -264,24 +264,25 @@ export const audienceFields = (audience: string | undefined): { audience?: strin
  *  store doesn't hold. The refusal reads the same for both, so it doesn't reveal to a confined caller whether a record outside its audience
  *  exists (RFC 9110 §15.5.5). */
 export const outsideAudience = (label: string, id: string, audience: string): string =>
-	`${label} "${id}" isn't a record of ${audience}. A call confined to an audience writes into that audience's records and into records outside every other audience. Make the call without the audience, or write a record of ${audience}`;
+	`${label} "${id}" ${notRecordOf(audience)}. A call confined to an audience writes into that audience's records and into records outside every other audience. Make the call without the audience, or write a record of ${audience}`;
 
 /** Returns the refusal of a write that opens the private record `label` `id`, which an audience holds, at `level`. Every reader at
  *  `level` reads an opened or public record, whatever its audience, so opening a record of an audience is a write of its own. */
 export const widenedInAudience = (label: string, id: string, level: AccessLevel): string =>
-	`${label} "${id}" is a private record of an audience, and the write states ${level}. A reader at ${level} reads the record outside its audience. Remove the record's audience edge, then write it at ${level}`;
+	`${label} "${id}" is a private record of an audience, and this write would set its level to ${level}. At ${level}, readers outside the audience could read it. Remove the record's audience edge first, then write it at ${level}`;
 
 /** Returns the refusal of a removal of the record `label` `id` when a private record outside `audience` holds an edge to it. The
  *  refusal doesn't name that private record, because the caller doesn't read it. */
 export const heldOutsideAudience = (label: string, id: string, audience: string): string =>
-	`a private record outside ${audience} holds an edge to ${label} "${id}". A call confined to an audience removes a record only where each record that holds an edge to it is in that audience. Make the call without the audience`;
+	`a private record outside ${audience} links to ${label} "${id}". A call confined to an audience can remove a record only when every record that links to it is in that audience. Make the call without the audience`;
 
 /** Returns the one audience that `audiences` state, such as a call's path, capability and envelope, as fields of a read scope. Returns
  *  a refusal when they state two. A call reads the private records of one audience at most. */
 export function narrowedAudience(...audiences: ReadonlyArray<string | undefined>): TNarrowedAudience {
 	const stated = [...new Set(audiences.filter((audience): audience is string => audience !== undefined))];
 	const [audience, ...others] = stated;
-	if (others.length > 0) return { refused: `the call is confined to ${stated.join(" and ")}. A call reads the private records of one audience. Make the call within one of them` };
+	if (others.length > 0)
+		return { refused: `the call is confined to ${stated.join(" and ")}. A call can read the private records of only one audience. Make the call within one of them` };
 	return audienceFields(audience);
 }
 
@@ -301,25 +302,29 @@ export function seenAt(asked: AccessLevel, ceiling: AccessLevel | undefined): Ac
  * single level, and receives its ceiling in place of a broadest level. A write that doesn't state a level of a type that
  * doesn't declare one is refused.
  */
+/** The phrase that a refusal of a stated level its type doesn't declare states after the record's type. */
+export const UNDECLARED_LEVEL_PHRASE = "is being written at";
+
+/** The refusal of a stated level that the record's type doesn't declare, naming the levels the type declares. */
+export const undeclaredLevelRefusal = (type: string, stated: AccessLevel, levels: readonly AccessLevel[]): string =>
+	`a record of ${type} ${UNDECLARED_LEVEL_PHRASE} ${stated}, and the type only declares the levels ${levels.join(", ")}. Write the record at a declared level, or declare ${stated} on the type.`;
+
+/** The refusal of a write with no stated level, which would take the writer's ceiling where the type declares no level of it. */
+export const followedUndeclaredLevelRefusal = (type: string, level: AccessLevel, levels: readonly AccessLevel[]): string =>
+	`a record of ${type} with no access level would be written at the writer's ceiling ${level}, and the type doesn't declare that level: it declares ${levels.join(", ")}. Set one of the declared levels on the record.`;
+
 export function writtenAt(stated: AccessLevel | undefined, declared: TTypeLevels | undefined, bound: TAccessBound): AccessLevel {
 	if (stated !== undefined) {
-		if (declared !== undefined && !declared.levels.includes(stated))
-			throw new Error(
-				`a record of ${declared.type} is written at ${stated}, and the type declares its records at ${declared.levels.join(", ")}. Write the record at a declared level, or declare ${stated} on the type.`,
-			);
+		if (declared !== undefined && !declared.levels.includes(stated)) throw new Error(undeclaredLevelRefusal(declared.type, stated, declared.levels));
 		return withinBound(stated, bound);
 	}
 	if (declared === undefined)
-		throw new Error(
-			"a write that doesn't state a level is refused, and the record's type doesn't declare one. State accessLevel on the record, or declare its type with accessLevel.",
-		);
+		throw new Error("the record has no access level, and its type doesn't declare one, so it can't be written. Set accessLevel on the record, or declare accessLevel on its type.");
 	const [only, ...others] = declared.levels;
 	if (only !== undefined && others.length === 0) return withinBound(only, bound);
 	const level = followedLevel(declared.levels, bound);
 	if (declared.levels.includes(level)) return level;
-	throw new Error(
-		`a record of ${declared.type} that doesn't state a level is written at the writer's ceiling ${level}, which the type doesn't declare: it declares ${declared.levels.join(", ")}. State a declared level on the record.`,
-	);
+	throw new Error(followedUndeclaredLevelRefusal(declared.type, level, declared.levels));
 }
 
 /** Returns the level a write takes where it follows its writer: the narrower of the broadest of `levels` and the writer's
@@ -340,7 +345,7 @@ function withinBound(level: AccessLevel, bound: TAccessBound): AccessLevel {
 	throw new RefusalError(
 		refused,
 		remedy,
-		`writing at ${level} requires ${writeAction(level)}. The caller doesn't hold it and reads at ${String(bound.ceiling)}. Write at that level or a more private one, or hold the action.`,
+		`writing at ${level} requires the action ${writeAction(level)}, which the caller isn't allowed. The caller reads at ${String(bound.ceiling)}. Write at that level or a more private one, or get the action delegated.`,
 	);
 }
 
@@ -421,7 +426,7 @@ export function delegatedActions(delegation: TDelegation): TAction[] {
 		const issue = itemAt(parsed.error.issues, 0).code;
 		throw unstatedActions(
 			issue,
-			`capability ${String(delegation.id)} states ${LinkRelations.ALLOWED_ACTION.rel} ${JSON.stringify(listed)}, which isn't a list of one or more actions`,
+			`capability ${String(delegation.id)} has ${LinkRelations.ALLOWED_ACTION.rel} ${JSON.stringify(listed)}, which isn't a list of one or more actions`,
 		);
 	}
 	const { id, parentCapability: parent } = delegation;
@@ -430,7 +435,7 @@ export function delegatedActions(delegation: TDelegation): TAction[] {
 	if (carried !== undefined) return delegatedActions(carried);
 	throw unstatedActions(
 		"invalid_type",
-		`capability ${String(id)} doesn't state ${LinkRelations.ALLOWED_ACTION.rel}, and its parent ${String(parent)} is neither the root nor carried in its proof, so its actions can't be read`,
+		`capability ${String(id)} has no ${LinkRelations.ALLOWED_ACTION.rel}, and its parent ${String(parent)} is neither the root nor included in its proof, so the actions it allows can't be determined`,
 	);
 }
 

@@ -5,7 +5,10 @@ import { SEQ_PATH_FIELD } from "../../actuality/domains/seq-path.js";
 import { endRecord } from "../../actuality/derivations/step-records.js";
 import { REASONING_TASK } from "../domains/claim.js";
 import { parseClassExpression } from "./class-expression.js";
-import { UNDETERMINED, claimResult, claimText, entailmentOf, entailmentRecorded } from "./claim.js";
+import { UNDETERMINED, claimResult, claimText, entailmentOf, entailmentRecorded, verdictText } from "./claim.js";
+import { BETWEEN_AXIOMS } from "./axioms.js";
+import { CLAIM_VERDICT } from "../domains/claim.js";
+import { subsumptionVerdictClause } from "../../domains/refusal.js";
 import { Access } from "../../domains/access-levels.js";
 
 const parsed = parseClassExpression;
@@ -72,13 +75,13 @@ describe("a claim's result", () => {
 		const result = claimResult(entailment, VERDICT.unknown, UNDETERMINED, { witness });
 		expect([result.ok, result.verdict, result.products?.witness]).toEqual([false, VERDICT.unknown, witness]);
 		expect(result.ok ? undefined : result.refused, "its refusal states the witness as its cause").toEqual({ cause: REFUSAL_CAUSE.witness, verdict: VERDICT.unknown, witness });
-		expect(result.errorMessage, "its text is derived from its cause").toContain("K is unknown on A ⊑ B");
+		expect(result.errorMessage, "its text is derived from its cause").toContain(subsumptionVerdictClause("A ⊑ B", VERDICT.unknown));
 	});
 
 	it("is refuted where the axiom contradicts the knowledge", () => {
 		const result = claimResult(entailment, VERDICT.refuted, "K entails its complement");
 		expect([result.ok, result.verdict]).toEqual([false, undefined]);
-		expect(result.errorMessage).toContain("· refuted · K entails its complement");
+		expect(result.errorMessage).toContain(`${BETWEEN_AXIOMS}${CLAIM_VERDICT[VERDICT.refuted]}${BETWEEN_AXIOMS}K entails its complement`);
 	});
 
 	it("reads a feature claim that holds as holding for every value of its domains, with the claim's sentence", () => {
@@ -94,9 +97,9 @@ describe("a claim's result", () => {
 			domains: ["Capability"],
 		});
 		expect(claimText({ ...featured, verdict: VERDICT.proved, proof: "p" })).toBe(
-			"feature entailment · c allows within r · chain ⊨ allowsWithin(c, r) · holds for every Capability · p",
+			[REASONING_TASK.feature, "c allows within r", "chain ⊨ allowsWithin(c, r)", verdictText({ verdict: VERDICT.proved, domains: ["Capability"] }), "p"].join(BETWEEN_AXIOMS),
 		);
-		expect(claimText({ ...featured, verdict: VERDICT.unknown, proof: "p" })).toContain(" · unknown · p");
+		expect(claimText({ ...featured, verdict: VERDICT.unknown, proof: "p" })).toContain(`${BETWEEN_AXIOMS}${CLAIM_VERDICT[VERDICT.unknown]}${BETWEEN_AXIOMS}p`);
 	});
 
 	it("is stated on the step's record, and a step without a claim doesn't state one", () => {

@@ -16,11 +16,11 @@ import { contractFindings } from "./contract-declarations.js";
 type TDeclarationFinding = { method: string; finding: string };
 
 export const MISSING_PATTERN = "doesn't declare a pattern, an exact line, prose or rules. Give it a pattern or an exact line.";
-export const DUPLICATE_PATTERN = "declares the pattern of another step. Change one pattern, or name the other step in precludes.";
-export const PARSES_TWO_WAYS = "declares a pattern whose own line doesn't parse to it alone";
+export const DUPLICATE_PATTERN = "declares the same pattern as another step. Change one pattern, or name the other step in precludes.";
+export const PARSES_TWO_WAYS = "declares a pattern whose own example line doesn't parse to this step alone";
 /** The remedy of a pattern whose own line parses to another step, or doesn't parse to one step. */
 const PARSES_ALONE = "Change the pattern so only this step parses its line, or name the other step in precludes.";
-export const STRING_PARAMETER = "takes a parameter whose domain is string, which doesn't state what its value is";
+export const STRING_PARAMETER = "takes a parameter whose domain is string, which doesn't describe what the value is";
 
 /** A pattern with each placeholder's name and domain left out, so two patterns that parse the same lines compare equal. */
 const shapeOf = (step: TStepperStep): string | undefined => (step.gwta === undefined ? step.exact : step.gwta.replace(/\{[^}]*\}/g, "{}").toLowerCase());
@@ -73,7 +73,7 @@ function stepFindings(steppers: readonly AStepper[], resolve: (line: string) => 
 		if (peers !== undefined && peers.length > 1) return [{ method, finding: DUPLICATE_PATTERN }];
 		if (step.gwta === undefined) return [];
 		const untyped = stepParts(step).flatMap(({ name, domain }) => (domainParts(domain).includes(DOMAIN_STRING) ? [name] : []));
-		if (untyped.length > 0) return [{ method, finding: `${STRING_PARAMETER}: ${untyped.join(", ")}. Give each a domain that names its value.` }];
+		if (untyped.length > 0) return [{ method, finding: `${STRING_PARAMETER}: ${untyped.join(", ")}. Give each a domain that describes its value.` }];
 		const sampled = sampleLine(step.gwta, () => "x");
 		try {
 			const first = resolve(sampled);

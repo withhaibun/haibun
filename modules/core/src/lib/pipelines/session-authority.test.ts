@@ -1,6 +1,13 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { SessionAuthority } from "./session-authority.js";
+import {
+	NO_VERIFIER_FOR_REVOCATIONS,
+	NO_VERIFIER_TO_VERIFY_EVIDENCE,
+	SessionAuthority,
+	audienceScopeReservedRefusal,
+	invalidHoldExpiryRefusal,
+	noSignerRefusal,
+} from "./session-authority.js";
 import { readingAt, runAuthorizedWith, runInCall, runReadingAt, runSigningAs } from "../domains/capability-context.js";
 import { EVERY_ACTION, readAction } from "../domains/actions.js";
 import { AUTHORITY_CAPABILITIES } from "../domains/actions.js";
@@ -26,7 +33,7 @@ describe("SessionAuthority", () => {
 		it("refuses evidence when a verifier isn't registered, and doesn't verify it in this process", async () => {
 			const authority = new SessionAuthority(actualityClock());
 			const result = await authority.verifyEvidence(evidence);
-			expect(result).toMatchObject({ ok: false, error: "a verifier isn't registered to verify this evidence" });
+			expect(result).toMatchObject({ ok: false, error: NO_VERIFIER_TO_VERIFY_EVIDENCE });
 		});
 
 		it("passes evidence to the registered verifier and returns the principal the verifier proved", async () => {
@@ -50,7 +57,7 @@ describe("SessionAuthority", () => {
 		it("refuses an audience scope under the components' targets, in any letter case, since every audience is outside them", () => {
 			const authority = new SessionAuthority(actualityClock());
 			for (const route of [componentPath("inbox"), "/Components/inbox", COMPONENTS_PATH])
-				expect(() => authority.registerAudienceScope(route, () => "https://a.example/actors/circle"), route).toThrow(`is under ${COMPONENTS_PATH}`);
+				expect(() => authority.registerAudienceScope(route, () => "https://a.example/actors/circle"), route).toThrow(audienceScopeReservedRefusal(route));
 		});
 
 		it("states the audience of a narrowed target that a registered scope names, and omits it for another narrowed path", async () => {
@@ -158,7 +165,7 @@ describe("SessionAuthority", () => {
 			held.release();
 			authority.revoked("urn:cap:1");
 			expect(held.signal.aborted).toBe(false);
-			expect(() => authority.holdWhile({ capabilities: ["urn:cap:1"], expires: "soon" })).toThrow("a held call rests on authority with an expiry that isn't a time: soon");
+			expect(() => authority.holdWhile({ capabilities: ["urn:cap:1"], expires: "soon" })).toThrow(invalidHoldExpiryRefusal("soon"));
 		});
 	});
 
@@ -174,7 +181,7 @@ describe("SessionAuthority", () => {
 			expect(await authority.lapsed({ capabilities: ["urn:cap:1"], expires: "2099-01-01T00:00:00.000Z" })).toBeUndefined();
 			expect(await authority.lapsed({ capabilities: ["urn:cap:1"], expires: "2020-01-01T00:00:00.000Z" })).toBe("the authority it rests on expired at 2020-01-01T00:00:00.000Z");
 			expect(await authority.lapsed({ capabilities: ["urn:root", "urn:cap:revoked"] })).toBe("urn:cap:revoked was revoked");
-			await expect(new SessionAuthority(actualityClock()).lapsed({ capabilities: ["urn:cap:1"] }), "without a verifier").rejects.toThrow(/a verifier isn't registered/);
+			await expect(new SessionAuthority(actualityClock()).lapsed({ capabilities: ["urn:cap:1"] }), "without a verifier").rejects.toThrow(NO_VERIFIER_FOR_REVOCATIONS);
 		});
 	});
 
@@ -182,9 +189,7 @@ describe("SessionAuthority", () => {
 		const request: TOutgoingRequest = { method: "POST", url: "http://peer.example/rpc/m", headers: { "content-type": "application/json" }, body: "{}" };
 
 		it("refuses to sign when a signer isn't registered, and names the action and the URL", () => {
-			expect(() => new SessionAuthority(actualityClock()).signRequest(request, "Peer:act")).toThrow(
-				"a signer isn't registered, so this process can't invoke Peer:act at http://peer.example/rpc/m",
-			);
+			expect(() => new SessionAuthority(actualityClock()).signRequest(request, "Peer:act")).toThrow(noSignerRefusal("Peer:act", request.url));
 		});
 
 		it("passes the request, the action and the caller it acts for to the registered invoker, and exposes its held signers", async () => {

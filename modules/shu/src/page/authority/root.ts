@@ -33,7 +33,7 @@ export const holdInvocationSigner = (make: () => TInvocationSigner): TInvocation
  *  composition held a signer, so a signed request before one throws. */
 const heldSigner = (): TInvocationSigner =>
 	holdInvocationSigner(() => {
-		throw new Error("the page signs a request before its composition holds an invocation signer: call holdInvocationSigner where the page opens");
+		throw new Error("the page tried to sign a request before an invocation signer was installed. Call holdInvocationSigner where the page opens.");
 	});
 
 /** Returns what the page's authority reads and writes. */

@@ -219,10 +219,13 @@ export const setSelectValues = (label: string, values: Record<string, Catalog.TS
 /** Whether the page holds the dropdown values of a type. */
 export const hasSelectValues = (label: string): boolean => selectValues.get()[label] !== undefined;
 
+/** The refusal of a read of a type's dropdown values before the page holds them, which names the type. */
+export const unfetchedValuesRefusal = (label: string): string => `the page reads the dropdown values of ${label} before it holds them: read them with selectValuesFor first`;
+
 /** Returns the options the page holds for a type's sub-search fields. Throws where it doesn't hold them. */
 export function getSelectValues(label: string): Record<string, Catalog.TSelectOption[]> {
 	const values = selectValues.get()[label];
-	if (values === undefined) throw new Error(`the page reads the dropdown values of ${label} before it holds them: read them with selectValuesFor first`);
+	if (values === undefined) throw new Error(unfetchedValuesRefusal(label));
 	return values;
 }
 
@@ -278,10 +281,13 @@ export function ganttTimeFieldsFor(label: string): { startField: string; endFiel
 	return { startField: startField === undefined ? LinkRelations.STARTED_AT_TIME.rel : startField, ...(endField === undefined ? {} : { endField }) };
 }
 
+/** The refusal of a type the catalog doesn't declare. */
+export const typeNotDeclaredRefusal = (label: string): string => `the catalog doesn't declare the type ${label}`;
+
 /** Returns the declaration of the type `label`. Throws where the catalog doesn't declare it. */
 export function concernOfType(label: string): THypermediaConcern {
 	const concern = getConcernCatalog().persisted[label];
-	if (concern === undefined) throw new Error(`the catalog doesn't declare the type ${label}`);
+	if (concern === undefined) throw new Error(typeNotDeclaredRefusal(label));
 	return concern;
 }
 

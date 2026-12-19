@@ -19,13 +19,16 @@ function byteLength(value: unknown): number {
 	return typeof value === "string" ? new TextEncoder().encode(value).length : JSON.stringify(value ?? null).length;
 }
 
+/** The refusal for a source property value that holds more bytes than its ceiling allows to be read into Node. */
+export const sourceValueOverCeilingRefusal = (bytes: number, maxBytes: number): string =>
+	`the value is ${bytes} bytes, more than the ${maxBytes} bytes its property allows to be read into Node. Check it in place with a comparison, or read a smaller part of it`;
+
 /** Reads a source property within its byte ceiling. Throws naming the ceiling where the value holds more, so a step
  *  that would carry it refuses instead of copying. */
 export async function readSourceProperty(world: TWorld, subject: unknown, property: TSourceProperty, subpath?: readonly string[]): Promise<unknown> {
 	const value = await property.read(subject, world, subpath);
 	const bytes = byteLength(value);
-	if (bytes > property.maxBytes)
-		throw new Error(`the value holds ${bytes} bytes, over the ${property.maxBytes} its property allows to Node; check it in place with a comparison, or read a smaller part of it`);
+	if (bytes > property.maxBytes) throw new Error(sourceValueOverCeilingRefusal(bytes, property.maxBytes));
 	return value;
 }
 

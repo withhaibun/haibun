@@ -72,7 +72,7 @@ const STATUS_OF_TEXT: ReadonlyMap<string, TActionStatus> = (() => {
 	const byText = new Map<string, TActionStatus>();
 	const state = (text: string, status: TActionStatus, source: string): void => {
 		const held = byText.get(text);
-		if (held !== undefined && held !== status) throw new Error(`${source} matches "${text}" to ${status}, and another scheme matches it to ${held}`);
+		if (held !== undefined && held !== status) throw new Error(`${source} maps the text "${text}" to the status ${status}, and another scheme already maps it to ${held}`);
 		byText.set(text, status);
 	};
 	for (const status of Object.values(ACTION_STATUS)) {

@@ -95,7 +95,28 @@ type TDeviceRead = { held: THeldActuality[]; databases: TIdbDatabaseSummary[]; r
 const UNREAD_DEVICE: TDeviceRead = { held: [], databases: [], registry: undefined, graphs: [] };
 
 /** What this view reads of the device, as its section titles it and as a read again of the device states it. */
-const THE_HELD_ACTUALITIES = "the actualities this device holds";
+/** What a read of this device's held actualities is named as, in the states and remedies that refer to it. */
+export const THE_HELD_ACTUALITIES = "the actualities stored on this device";
+/** The cursor's state at the live edge, where it sits on the newest row. */
+export const CURSOR_LIVE_EDGE = "live edge";
+/** The empty state of a device that holds no actuality. */
+export const NO_ACTUALITY_STORED = "No actuality is stored on this device.";
+/** The empty state of a view that has read no actuality yet. */
+export const NO_VIEW_READ_YET = "No view has read actuality yet.";
+/** The empty state of a view that has seen no event since it opened. */
+export const NO_EVENT_SINCE_OPENED = "No event has arrived since this view opened.";
+/** The note that states the device time a view opened at, which the live counts are measured from. */
+export const SINCE_VIEW_OPENED = "Since this view opened";
+/** The prompt a press of delete shows before the deletion is confirmed. */
+export const DELETE_CONFIRM = "delete it?";
+/** The refusal of a deletion of `actuality` that failed with `detail`, which the device states. */
+export const deleteFailedSaid = (actuality: string, detail: string): string => `This device didn't delete actuality ${actuality}: ${detail}`;
+/** The name of an actuality, which the notes and controls that act on it name it by. */
+export const actualityRef = (actuality: string): string => `actuality ${actuality}`;
+/** The name of an actuality and the records of it on this device, which the controls that act on it name it by. */
+export const actualityRecordsSaid = (actuality: string): string => `${actualityRef(actuality)} and its records on this device`;
+/** The note that states an actuality and the number of its records were deleted. */
+export const deletedSaid = (actuality: string, records: number): string => `${actualityRef(actuality)} and its ${records} records are deleted`;
 
 export class ShuClientCacheColumn extends ShuElement<typeof ClientCacheColumnSchema> {
 	static override persistFields = ["openSections"];
@@ -282,7 +303,7 @@ export class ShuClientCacheColumn extends ShuElement<typeof ClientCacheColumnSch
 		this.#deleteRefused = undefined;
 		const deleting = await deleteActuality(held).then(
 			(records) => ({ records }),
-			(error: unknown) => ({ error: `This device didn't delete actuality ${held.actuality}: ${errorDetail(error)}` }),
+			(error: unknown) => ({ error: deleteFailedSaid(held.actuality, errorDetail(error)) }),
 		);
 		if ("error" in deleting) {
 			this.#deleteRefused = { error: deleting.error, remedy: readPageAgain(THE_HELD_ACTUALITIES, () => void this.#readDevice()) };
@@ -302,12 +323,12 @@ export class ShuClientCacheColumn extends ShuElement<typeof ClientCacheColumnSch
 
 	/** The delete control of a held actuality other than the one being read, or the confirmation of its deletion where a reader pressed it. */
 	#deleteControl(held: THeldActuality, id: (field: string) => TPageConcern): TemplateResult {
-		const what = `actuality ${held.actuality} and its records on this device`;
+		const what = actualityRecordsSaid(held.actuality);
 		const [remove, confirming] = [id("delete"), id("confirming")];
 		if (this.#confirming !== held.actuality)
 			return html`<button class="link" data-concern=${remove.concern} data-concern-key=${remove.key ?? nothing} title=${`delete ${what}`} @click=${() => this.#confirm(held.actuality)}>delete</button>`;
 		return html`<span data-concern=${confirming.concern} data-concern-key=${confirming.key ?? nothing}
-			>delete it? <button class="link" data-concern=${SHU_CONCERNS["client-cache-delete-confirm"]} ${labelledAs(`delete ${what}`)} @click=${() => void this.#delete(held)}>delete</button>
+			>${DELETE_CONFIRM} <button class="link" data-concern=${SHU_CONCERNS["client-cache-delete-confirm"]} ${labelledAs(`delete ${what}`)} @click=${() => void this.#delete(held)}>delete</button>
 			<button class="link" data-concern=${SHU_CONCERNS["client-cache-delete-cancel"]} ${labelledAs(`keep ${what}`)} @click=${() => this.#confirm(undefined)}>keep</button></span
 		>`;
 	}
@@ -387,7 +408,7 @@ export class ShuClientCacheColumn extends ShuElement<typeof ClientCacheColumnSch
 				<span>Server ${respondedAt === undefined ? "has not responded" : `last responded at ${at(respondedAt)}`}</span>
 				<span>${this.#deviceRead ? `${this.#held.length} actualities held` : "Reading device"}</span>
 				${this.#device.render<TemplateResult | typeof nothing>({ pending: () => nothing, running: () => nothing, completed: () => nothing, failed: (refusal) => refusalTpl(refusal) })}
-				<span>Cursor ${cursor === null ? "live edge" : at(cursor)}</span>
+				<span>Cursor ${cursor === null ? CURSOR_LIVE_EDGE : at(cursor)}</span>
 			</p>
 			${this.#section(
 				CLIENT_CACHE_SECTION.registry,
@@ -409,17 +430,17 @@ export class ShuClientCacheColumn extends ShuElement<typeof ClientCacheColumnSch
 				CLIENT_CACHE_SECTION.cursor,
 				"Cursor",
 				html`<div data-concern=${SHU_CONCERNS["client-cache-cursor"]}>
-				${cursor === null ? "live edge" : html`${at(cursor)} <button class="link" title="back to the live edge" @click=${() => this.#timeline.movePage(null)}>to the live edge</button>`}
+				${cursor === null ? CURSOR_LIVE_EDGE : html`${at(cursor)} <button class="link" title="back to the live edge" @click=${() => this.#timeline.movePage(null)}>to the live edge</button>`}
 			</div>
 			<div data-concern=${SHU_CONCERNS["client-cache-reading-at"]}>${readingMoment === undefined ? "following the newest records" : `actuality is read around ${at(readingMoment)}`}</div>`,
 			)}
 			${this.#section(
 				CLIENT_CACHE_SECTION.live,
 				"Live stream",
-				html`<p class="note">Since this view opened (device time ${at(this.#openedAt)})</p>
+				html`<p class="note">${SINCE_VIEW_OPENED} (device time ${at(this.#openedAt)})</p>
 			${
 				this.#liveByLevel.size === 0
-					? emptyState({ message: "An event hasn't arrived since this view opened.", next: actualityStepsNext() })
+					? emptyState({ message: NO_EVENT_SINCE_OPENED, next: actualityStepsNext() })
 					: html`<table>
 							<tr>
 								<th>level</th>
@@ -443,7 +464,7 @@ export class ShuClientCacheColumn extends ShuElement<typeof ClientCacheColumnSch
 				html`
 			${
 				sources.length === 0
-					? emptyState({ message: "A view hasn't read actuality yet.", next: actualityStepsNext() })
+					? emptyState({ message: NO_VIEW_READ_YET, next: actualityStepsNext() })
 					: html`<table>
 							<tr>
 								<th>level</th>
@@ -474,7 +495,7 @@ export class ShuClientCacheColumn extends ShuElement<typeof ClientCacheColumnSch
 			${this.#section(
 				CLIENT_CACHE_SECTION.held,
 				"Actualities held",
-				html`<p class="note">By their features, from the newest ${FEATURES_READ} declared.</p>
+				html`<p class="note">Found in the ${FEATURES_READ} newest feature records, and listed with their features.</p>
 			<div>
 				reading
 				<span data-concern=${SHU_CONCERNS["client-cache-reading"]}>${named(reading) === "" ? "not reading an actuality yet" : named(reading)}</span>
@@ -482,7 +503,7 @@ export class ShuClientCacheColumn extends ShuElement<typeof ClientCacheColumnSch
 			</div>
 			${
 				this.#held.length === 0
-					? emptyOrLoading(this.#deviceRead, THE_HELD_ACTUALITIES, { message: "This device doesn't hold an actuality.", next: actualityStepsNext() })
+					? emptyOrLoading(this.#deviceRead, THE_HELD_ACTUALITIES, { message: NO_ACTUALITY_STORED, next: actualityStepsNext() })
 					: html`<table data-concern=${SHU_CONCERNS["client-cache-held"]}>
 							<tr>
 								<th>actuality</th>
@@ -497,7 +518,7 @@ export class ShuClientCacheColumn extends ShuElement<typeof ClientCacheColumnSch
 								const [row, read] = [cacheId("client-cache-actuality", a.actuality), id("read")];
 								return html`<tr data-concern=${row.concern} data-concern-key=${row.key ?? nothing} class=${a.actuality === reading ? "reading" : ""}>
 								<td>
-									${a.actuality === reading ? a.actuality : html`<button class="link" data-concern=${read.concern} data-concern-key=${read.key ?? nothing} title="read it" @click=${() => readHeldActuality(a)}>${a.actuality}</button>`}
+									${a.actuality === reading ? a.actuality : html`<button class="link" data-concern=${read.concern} data-concern-key=${read.key ?? nothing} title="read this actuality" @click=${() => readHeldActuality(a)}>${a.actuality}</button>`}
 								</td>
 								${cell(id("features"), a.features.join(", "))}${cell(id("reading"), a.actuality === reading ? "reading" : "")}
 								${this.#instant(id("began"), a.first)}${this.#instant(id("newest"), a.last)}
@@ -508,7 +529,7 @@ export class ShuClientCacheColumn extends ShuElement<typeof ClientCacheColumnSch
 							})}
 						</table>`
 			}
-			${this.#deleted === undefined ? "" : html`<div data-concern=${SHU_CONCERNS["client-cache-deleted"]}>actuality ${this.#deleted.actuality} and its ${this.#deleted.records} records are deleted</div>`}
+			${this.#deleted === undefined ? "" : html`<div data-concern=${SHU_CONCERNS["client-cache-deleted"]}>${deletedSaid(this.#deleted.actuality, this.#deleted.records)}</div>`}
 			${this.#deleteRefused === undefined ? "" : html`<shu-refusal data-concern=${SHU_CONCERNS["client-cache-delete-refused"]} .refusal=${this.#deleteRefused}></shu-refusal>`}
 			`,
 				this.#deviceRead ? this.#held.length : undefined,
@@ -516,10 +537,10 @@ export class ShuClientCacheColumn extends ShuElement<typeof ClientCacheColumnSch
 			${this.#section(
 				CLIENT_CACHE_SECTION.indexedDb,
 				"IndexedDB",
-				html`<p class="note">This build reads ${CACHE_SHAPE}; a cache written to another rule is cleared on open.</p>
+				html`<p class="note">This build reads the cache format ${CACHE_SHAPE}. A cache written in another format is cleared when its database opens.</p>
 			${
 				this.#databases.length === 0
-					? emptyOrLoading(this.#deviceRead, "this origin's IndexedDB databases", { message: "This origin doesn't hold an IndexedDB database.", next: actualityStepsNext() })
+					? emptyOrLoading(this.#deviceRead, "this origin's IndexedDB databases", { message: "This origin has no IndexedDB database.", next: actualityStepsNext() })
 					: html`<table>
 							<tr>
 								<th>database</th>
@@ -545,10 +566,10 @@ export class ShuClientCacheColumn extends ShuElement<typeof ClientCacheColumnSch
 			${this.#section(
 				CLIENT_CACHE_SECTION.graph,
 				"Graph",
-				html`<p class="note">Each database holds its graph within a bound, and drops its oldest quads past it.</p>
+				html`<p class="note">Each database stores its graph up to a bound, and deletes its oldest quads once the bound is passed.</p>
 			${
 				this.#graphs.length === 0
-					? emptyOrLoading(this.#deviceRead, "the graph this device holds", { message: "This device doesn't hold a graph.", next: actualityStepsNext() })
+					? emptyOrLoading(this.#deviceRead, "the graph stored on this device", { message: "No graph is stored on this device.", next: actualityStepsNext() })
 					: html`<table>
 							<tr>
 								<th>database</th>

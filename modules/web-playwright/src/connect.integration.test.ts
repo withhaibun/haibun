@@ -13,7 +13,8 @@ import { ROLE_NAMED } from "./domains/web-playwright.js";
 import { HTTP_REQUEST_LABEL } from "@haibun/core/lib/domains/resources.js";
 import VariablesStepper from "@haibun/core/steps/variables-stepper.js";
 import StorageMem from "@haibun/storage-mem/storage-mem-stepper.js";
-import WebPlaywright from "./web-playwright-stepper.js";
+import WebPlaywright, { connectAfterPageRefusal } from "./web-playwright-stepper.js";
+import { launchOnlyWithConnectRefusal } from "./pipelines/browser-options.js";
 import { BrowserFactory } from "./adapters/browser-factory.js";
 import { browserPorts } from "./root.js";
 import { VISITED_PAGE_LABEL } from "./domains/web-playwright.js";
@@ -117,7 +118,7 @@ describe("connect to the browser endpoint {endpoint}", () => {
 			moduleOptions: options,
 		});
 		const failed = res.featureResults[0]?.stepResults.find((step) => !step.ok);
-		expect(JSON.stringify(failed)).toContain(`ignores ${WebPlaywright.PERSISTENT_DIRECTORY}`);
+		expect(JSON.stringify(failed)).toContain(launchOnlyWithConnectRefusal(WebPlaywright.PERSISTENT_DIRECTORY));
 	});
 
 	it("refuses to connect once a step has opened a page of a launched browser", { timeout: 30_000 }, async () => {
@@ -127,6 +128,6 @@ describe("connect to the browser endpoint {endpoint}", () => {
 		});
 		const failed = res.featureResults[0]?.stepResults.find((step) => !step.ok);
 		expect(failed?.in).toBe(`connect to the browser endpoint "${endpoint}"`);
-		expect(JSON.stringify(failed)).toContain("before any step opens a page");
+		expect(JSON.stringify(failed)).toContain(connectAfterPageRefusal(endpoint));
 	});
 });

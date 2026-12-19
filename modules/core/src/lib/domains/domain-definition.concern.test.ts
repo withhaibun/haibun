@@ -1,5 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { attributeSelector, concernOfElement, isConcernCurie, keyedTargetOf, targetSelector, writtenTargetOf } from "./domain-definition.js";
+import {
+	attributeSelector,
+	concernOfElement,
+	invalidPageTargetRefusal,
+	isConcernCurie,
+	keyedTargetOf,
+	notCustomElementNameRefusal,
+	targetSelector,
+	writtenTargetOf,
+} from "./domain-definition.js";
 import { declareTargets } from "./declared-at.js";
 import { SHU_VOCABULARY } from "./vocabularies.js";
 
@@ -7,7 +16,7 @@ describe("the concern a custom element's name states", () => {
 	it("reads the part before the first hyphen as the prefix and the rest as the local name", () => {
 		expect(concernOfElement("shu-actions-bar")).toBe("shu:actions-bar");
 		expect(concernOfElement("shu-graph-source")).toBe("shu:graph-source");
-		expect(() => concernOfElement("actions")).toThrow("isn't a custom element's name");
+		expect(() => concernOfElement("actions")).toThrow(notCustomElementNameRefusal("actions"));
 	});
 
 	it("recognizes a concern's CURIE and leaves other text as text", () => {
@@ -54,6 +63,6 @@ describe("the CSS selector of a written target", () => {
 		expect(attributeSelector("data-concern-key", "a\nb")).toBe('[data-concern-key="a\\a b"]');
 		expect(targetSelector(keyedTargetOf("shu:graph-node", "a@test.com"))).toBe('[data-concern="shu:graph-node"][data-concern-key="a@test.com"]');
 		expect(targetSelector("shu:chat-submit")).toBe('[data-concern="shu:chat-submit"]');
-		expect(() => targetSelector("chat-submit")).toThrow("isn't a written page target");
+		expect(() => targetSelector("chat-submit")).toThrow(invalidPageTargetRefusal("chat-submit"));
 	});
 });

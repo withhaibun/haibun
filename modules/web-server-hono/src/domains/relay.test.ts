@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { exchangeText, heldExchange, heldExchanges, parsedRelays, RELAY_EXCHANGES, RELAY_HOLD_MS, RELAYS_FORMAT, resolveRelays } from "./relay.js";
+import { exchangeText, heldExchange, heldExchanges, parsedRelays, portReusedRefusal, RELAY_EXCHANGES, RELAY_HOLD_MS, RELAYS_FORMAT, resolveRelays } from "./relay.js";
 
 describe("the relays a config states", () => {
 	it("are port=origin (or self[+<offset>]) pairs, each its own port", () => {
@@ -23,7 +23,7 @@ describe("the relays a config states", () => {
 	it("are refused where a pair isn't a port and an origin, or two pairs state one port", () => {
 		for (const text of ["8411", "x=http://127.0.0.1:8401", "8411=not an origin", "8411=http://a=b"])
 			expect(parsedRelays(text), text).toEqual({ parseError: expect.stringContaining(RELAYS_FORMAT) });
-		expect(parsedRelays("8411=http://127.0.0.1:8401,8411=http://127.0.0.1:8402")).toEqual({ parseError: expect.stringContaining("state a port twice") });
+		expect(parsedRelays("8411=http://127.0.0.1:8401,8411=http://127.0.0.1:8402")).toEqual({ parseError: expect.stringContaining(portReusedRefusal("8411")) });
 	});
 });
 

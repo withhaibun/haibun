@@ -41,8 +41,9 @@ export async function densityOverQuadStore(store: IQuadStore, query: TDensityQue
 function spanBuckets(span: TDensitySpan): (individual: Readonly<Record<string, unknown>>) => number {
 	const from = Date.parse(span.from);
 	const to = Date.parse(span.to);
-	if (Number.isNaN(from) || Number.isNaN(to)) throw new Error(`a density read spans instants, and this one names ${span.from} to ${span.to}; name two instants`);
-	if (to < from) throw new Error(`a density read spans forward, and this one names ${span.from} to ${span.to}; name the earlier instant first`);
+	if (Number.isNaN(from) || Number.isNaN(to))
+		throw new Error(`a density read covers a span between two times, and ${span.from} or ${span.to} isn't a valid time. Give two valid times.`);
+	if (to < from) throw new Error(`a density read's span must run forward in time, and this one runs from ${span.from} to ${span.to}. Put the earlier time first.`);
 	return (individual) => {
 		const stamp = individual[span.timeField];
 		const at = typeof stamp === "string" || typeof stamp === "number" ? Date.parse(String(stamp)) : Number.NaN;

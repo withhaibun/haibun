@@ -169,6 +169,17 @@ export function foldedTargets(targets: readonly TShown[], more: (content: Templa
 	return html`${listed(targets.slice(0, TARGETS_FOLD_AT), LIST_SEPARATOR)}${more(html`${listed(rest, LIST_SEPARATOR)}`, rest.length)}`;
 }
 
+/** The status a column shows while it fetches an individual, naming its label and the first 30 characters of its id. */
+export const fetchingIndividualStatus = (label: string, id: string): string => `Fetching ${label} ${id.slice(0, 30)}...`;
+
+/** The refusal for an address that gives a record's id without its type, so the record can't be opened. */
+export const addressWithoutTypeRefusal = (id: string): string =>
+	`this address gives the id ${id} without a type, so the record can't be opened. A record's address gives its type and its id.`;
+
+/** The refusal of products of `domain` about the column's record, where the column holds no presenter for that domain. */
+export const noPresenterRefusal = (domain: string): string =>
+	`<shu-entity-column> can't show products of the domain ${domain} about its record: it has no presenter for that domain`;
+
 export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 	static attributeFields = SHOW_CONTROLS_FIELD;
 	/** The instant the column shows. A record after it dims. */
@@ -445,7 +456,7 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 
 	/** The open record's title, by the title of a record its edges point at where its type is titled by an edge. */
 	private recordTitle(): string {
-		if (this.vertex === null) throw new Error("<shu-entity-column> titles a record before it holds one");
+		if (this.vertex === null) throw new Error("<shu-entity-column> has no record yet, so it can't give the record's title");
 		return nameOfRead(this.vertex, this.edges);
 	}
 
@@ -478,7 +489,7 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 		this.#refusal = undefined;
 		this.setState({ individualId: id, persistedAs: label });
 		if (label === "") {
-			this.#refusal = unaddressedRecord(`a record is opened by its type and its id, and this address names ${id} without its type`);
+			this.#refusal = unaddressedRecord(addressWithoutTypeRefusal(id));
 			return;
 		}
 		const readLevel = appAccessLevel();
@@ -522,13 +533,13 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 
 		if (loading) {
 			const { individualId: vid, persistedAs: lbl } = this.state;
-			return html`<shu-spinner .status=${`Fetching ${lbl} ${vid.slice(0, 30)}...`} .visible=${true}></shu-spinner>`;
+			return html`<shu-spinner .status=${fetchingIndividualStatus(lbl, vid)} .visible=${true}></shu-spinner>`;
 		}
 		const refusal = this.#refusal;
 		if (refusal !== undefined) return refusalTpl(refusal);
 		if (!this.vertex) {
 			if (this.state.individualId === "") return html`<shu-spinner status="Waiting..." visible></shu-spinner>`;
-			throw new Error(`<shu-entity-column> shows ${persistedAs}:${this.state.individualId} without its record, a refusal or a read under way`);
+			throw new Error(`<shu-entity-column> is set to show ${persistedAs}:${this.state.individualId}, but it has no record, no refusal and no read in progress for it`);
 		}
 
 		const fields = extractFieldEntries(this.vertex, persistedAs);
@@ -1000,7 +1011,7 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 	presentAbout(products: Record<string, unknown>): void {
 		const domain = String(products[HYPERMEDIA.TYPE]);
 		const present = this.#presenters[domain];
-		if (present === undefined) throw new Error(`<shu-entity-column> doesn't present ${domain} about its record`);
+		if (present === undefined) throw new Error(noPresenterRefusal(domain));
 		present(products);
 	}
 

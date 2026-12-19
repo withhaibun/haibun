@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { declareQuorum, DeclaredQuorumSchema, invokedOnly, type TDeclaredQuorum } from "./quorum.js";
+import { declareQuorum, DeclaredQuorumSchema, invokedOnly, twoQuorumsRefusal, type TDeclaredQuorum } from "./quorum.js";
 import { ActionSchema } from "./actions.js";
 import { getDefaultWorld } from "../test/lib.js";
 import { causeSaid, REFUSAL_CAUSE, RefusalCauseSchema } from "./refusal.js";
@@ -27,14 +27,16 @@ describe("a declared quorum", () => {
 		declareQuorum(runtime, quorum);
 		expect(runtime.quorum).toEqual(quorum);
 		const other: TDeclaredQuorum = { ...quorum, actions: [] };
-		expect(() => declareQuorum(runtime, other)).toThrow(/Declare one quorum/);
+		expect(() => declareQuorum(runtime, other)).toThrow(twoQuorumsRefusal(quorum, other));
 		expect(runtime.quorum).toEqual(quorum);
 	});
 
 	it("is refused with the cause quorum, which names the record, the quorum and who attested", () => {
 		const refused = { cause: REFUSAL_CAUSE.quorum, record: { persistedAs: "Proposal", id: "p1" }, required: 2, attested: ["did:key:keiko"] };
-		expect(causeSaid(RefusalCauseSchema.parse(refused))).toBe("the quorum of Proposal:p1 is 2, and did:key:keiko attested");
-		expect(causeSaid(RefusalCauseSchema.parse({ ...refused, attested: [] }))).toBe("the quorum of Proposal:p1 is 2, and no principal that holds the grant action attested");
+		expect(causeSaid(RefusalCauseSchema.parse(refused))).toBe("Proposal:p1 needs a quorum of 2, and only did:key:keiko attested");
+		expect(causeSaid(RefusalCauseSchema.parse({ ...refused, attested: [] }))).toBe(
+			"Proposal:p1 needs a quorum of 2, and no principal that is allowed the grant action has attested",
+		);
 		expect(RefusalCauseSchema.safeParse({ ...refused, required: 0 }).success, "a quorum of at least 1").toBe(false);
 	});
 });

@@ -2,7 +2,7 @@
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { REFUSAL_CAUSE } from "@haibun/core/lib/domains/refusal.js";
-import { isIdle, quorumOptionOf, spaceConfigOf, spaceDirectory } from "../derivations/peer-spaces.js";
+import { isIdle, quorumOptionOf, spaceConfigOf, spaceDirectory, spaceNameOutsideRefusal } from "../derivations/peer-spaces.js";
 import type { TServingSpace } from "../derivations/peer-spaces.js";
 import { OWNER_KEYS_ENV, PeerSpaceRequestSchema, QUORUM_ABOVE_OWNERS, QUORUM_ISSUE, SPACE_FIELD } from "./peer-space.js";
 import { INSTANCE_ORIGINS_ENV, INSTANCE_PORT_ENV } from "./run.js";
@@ -42,7 +42,7 @@ describe("a space's request", () => {
 describe("a space's directory and config", () => {
 	it("is the directory of its name under SPACES_DIR", () => {
 		expect(spaceDirectory("/srv/spaces", SPACE.name)).toBe(path.join("/srv/spaces", SPACE.name));
-		expect(() => spaceDirectory("/srv/spaces", "../etc")).toThrow("names a directory outside /srv/spaces");
+		expect(() => spaceDirectory("/srv/spaces", "../etc")).toThrow(spaceNameOutsideRefusal("../etc", "/srv/spaces"));
 	});
 
 	it("extends the template's config by its path from the space's directory, and states the owners, origins, port and quorum", () => {

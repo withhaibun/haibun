@@ -13,7 +13,7 @@ import { recordIri } from "@haibun/core/lib/records/derivations/record-iri.js";
 import { DataFactory } from "n3";
 import { LOG } from "@haibun/core/lib/domains/vocabularies.js";
 import { reasoner } from "../root.js";
-import { listItems, pattern, patternText, quadsOf, quadsText, ruleText } from "./n3.js";
+import { listItems, noNamespaceRefusal, notPersistedTypeRefusal, notRecordIriRefusal, pattern, patternText, quadsOf, quadsText, ruleText, sharedLowerLabelRefusal } from "./n3.js";
 import { recordTermsOf, recordTermsUnder } from "../pipelines/record-terms.js";
 import { resolveOrigin } from "@haibun/core/lib/adapters/source-files.js";
 import { declareDomain } from "@haibun/core/lib/domains/declared-at.js";
@@ -37,16 +37,14 @@ describe("recordTerms", () => {
 		expect(individual.value).toBe(iriIn(context, recordIri(RECORDS.prefix, "Mailbox", ID)));
 		expect(individual.value.startsWith(`${RECORDS.namespace}mailbox/`)).toBe(true);
 		expect(terms.addressOf(individual)).toEqual({ persistedAs: "Mailbox", id: ID });
-		expect(() => terms.addressOf(DataFactory.namedNode(`${RECORDS.namespace}folder/a`))).toThrow(/isn't the IRI of a record of a persisted type/);
+		expect(() => terms.addressOf(DataFactory.namedNode(`${RECORDS.namespace}folder/a`))).toThrow(notRecordIriRefusal(`${RECORDS.namespace}folder/a`));
 	});
 
 	it("refuses a context that doesn't bind the records' prefix, and two types whose labels are one label in lower case", async () => {
 		const domains = mapDefinitionsToDomains([typeOf("Mailbox"), typeOf("MailBox")], resolveOrigin);
-		await expect(recordTermsUnder(buildConcernCatalog(domains, []), getJsonLdContext(domains, HAIBUN_NS)["@context"], RECORDS)).rejects.toThrow(
-			/doesn't bind the records' prefix record/,
-		);
+		await expect(recordTermsUnder(buildConcernCatalog(domains, []), getJsonLdContext(domains, HAIBUN_NS)["@context"], RECORDS)).rejects.toThrow(noNamespaceRefusal(RECORDS.prefix));
 		await expect(recordTermsUnder(buildConcernCatalog(domains, []), getJsonLdContext(domains, HAIBUN_NS, RECORDS)["@context"], RECORDS)).rejects.toThrow(
-			/share a label in lower case/,
+			sharedLowerLabelRefusal(["Mailbox", "MailBox"]),
 		);
 	});
 });
@@ -81,7 +79,7 @@ describe("recordTermsOf", () => {
 		expect(await recordTermsOf(domains, RECORDS), "a second read of the same domains reads the terms it made").toBe(before);
 		// A feature declares a type into the world's domains as it runs.
 		Object.assign(domains, mapDefinitionsToDomains([typeOf("Ticket")], resolveOrigin));
-		expect(() => before.classIri("Ticket")).toThrow(/Ticket isn't a persisted type/);
+		expect(() => before.classIri("Ticket")).toThrow(notPersistedTypeRefusal("Ticket"));
 		expect((await recordTermsOf(domains, RECORDS)).classIri("Ticket").value.endsWith("Ticket")).toBe(true);
 	});
 });

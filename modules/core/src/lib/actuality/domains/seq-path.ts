@@ -65,7 +65,7 @@ export const calledOf = (stepperName: string, actionName: string): string => `${
 /** Splits the `called` value of a step's record into the stepper name and the action name. */
 export function calledParts(called: string): { stepperName: string; actionName: string } {
 	const at = called.indexOf(".");
-	if (at < 1 || at === called.length - 1) throw new Error(`"${called}" doesn't name a stepper and action`);
+	if (at < 1 || at === called.length - 1) throw new Error(`"${called}" isn't a stepper name and an action name joined by a dot, such as StepperName.actionName`);
 	return { stepperName: called.slice(0, at), actionName: called.slice(at + 1) };
 }
 
@@ -85,11 +85,15 @@ export function factSeqPath(factId: string): number[] | null {
 	return parseRecordName(itemAt(factId.split(FACT_FIELD_MARK), 0))?.path ?? null;
 }
 
+/** The refusal of a fact id that doesn't start with the record name of the step that produced it. */
+export const factIdWithoutRecordRefusal = (factId: string): string =>
+	`the fact id "${factId}" doesn't start with a step's record name. A fact's id starts with the record name of the step that produced it.`;
+
 /** Returns the record name of the step that produced a fact, which opens as that step's record. Throws where the id doesn't
  *  name a step's record, since a fact's id is the record name of the step that produced it. */
 export function producingStepRecord(factId: string): string {
 	const named = itemAt(factId.split(FACT_FIELD_MARK), 0);
-	if (parseRecordName(named) === undefined) throw new Error(`fact "${factId}" doesn't name a step: a fact's id is the record name of the step that produced it`);
+	if (parseRecordName(named) === undefined) throw new Error(factIdWithoutRecordRefusal(factId));
 	return named;
 }
 
@@ -132,13 +136,16 @@ export function actualityFeatureOf(tag: { key: string; featureNum: number }): st
 	return `${tag.key}${FEATURE_SEPARATOR}${tag.featureNum}`;
 }
 
+/** The refusal of an id that doesn't name an actuality feature, which says to pass an id actualityFeatureOf returned. */
+export const notActualityFeatureIdRefusal = (id: string): string => `"${id}" isn't the id of an actuality feature. Pass an id that actualityFeatureOf returned.`;
+
 /**
  * Returns the key of the actuality that contains an actuality feature: the part of its id before the feature's number.
  * Every feature of one actuality takes that key, so a reader selects, lists and deletes an actuality's records by it.
  * Throws for an id that actualityFeatureOf didn't return.
  */
 export function actualityOf(actualityFeature: string): string {
-	if (!RecordNameSchema.shape.actuality.safeParse(actualityFeature).success) throw new Error(`"${actualityFeature}" isn't an actuality feature, which actualityFeatureOf returns`);
+	if (!RecordNameSchema.shape.actuality.safeParse(actualityFeature).success) throw new Error(notActualityFeatureIdRefusal(actualityFeature));
 	return actualityFeature.slice(0, actualityFeature.indexOf(FEATURE_SEPARATOR));
 }
 
@@ -365,7 +372,8 @@ export function stepLine(record: Record<string, unknown>): TStepLine {
 	const capabilityAction = step[SEQ_PATH_FIELD.capabilityAction];
 	const allowedAction = step[SEQ_PATH_FIELD.allowedAction];
 	const performedBy = record[SEQ_PATH_EDGE.performedBy];
-	if (performedBy !== undefined && typeof performedBy !== "string") throw new Error(`the step ${step.id} names the principal who performed it as ${typeof performedBy}, not an id`);
+	if (performedBy !== undefined && typeof performedBy !== "string")
+		throw new Error(`the record of the step ${step.id} gives the principal who performed it as a ${typeof performedBy}, where a principal's id (a string) is expected`);
 	const called = step[SEQ_PATH_FIELD.called];
 	const error = step[SEQ_PATH_FIELD.error];
 	return {

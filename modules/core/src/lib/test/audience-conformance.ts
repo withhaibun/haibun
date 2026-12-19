@@ -27,6 +27,8 @@ import { bodyDomainDefinition } from "../domains/resource-domains.js";
 import { seqPathDomainDefinition } from "../actuality/domains/seq-path.js";
 import { mapDefinitionsToDomains } from "../domains/domains.js";
 import { actionsToReadAndWrite, heldOutsideAudience, outsideAudience, readAction, widenedInAudience } from "../domains/actions.js";
+import { writeOnlyToAudience } from "../records/derivations/audience-writes.js";
+import { notRecordOf } from "../domains/refusal-terms.js";
 import { callerAt, runInCall } from "../domains/capability-context.js";
 import { MAX_PAGE_ROWS } from "../domains/hypermedia.js";
 import { referenceTo } from "../records/domains/unit.js";
@@ -153,7 +155,7 @@ export function describeAudience(name: string, make: (domains: Record<string, TR
 			const version = await store.versionOf({ label: NOTE_LABEL, id: ids.inOther });
 			// An edit writes the Note and the Body it owns, and the refusal names the first of them that the audience doesn't hold.
 			await expect(callingAs(CIRCLE, () => store.update({ "@type": NOTE_LABEL, "@id": ids.inOther, accessLevel: Access.private, body: "overwritten" }, version))).rejects.toThrow(
-				`isn't a record of ${CIRCLE}`,
+				notRecordOf(CIRCLE),
 			);
 			await expect(callingAs(CIRCLE, () => store.remove({ label: LEDGER, id: SECRET }))).rejects.toThrow(refused(LEDGER, SECRET));
 			const absentVersion = await store.versionOf({ label: LEDGER, id: "absent" });
@@ -170,9 +172,7 @@ export function describeAudience(name: string, make: (domains: Record<string, TR
 
 		it("refuses a Note posted in another audience, and an owning edge to a Body outside its audience", async () => {
 			const { store, ids } = await held();
-			await expect(callingAs(CIRCLE, () => store.merge(noteOf("a member's Note", Access.private, OTHER, {})))).rejects.toThrow(
-				`names the audience ${OTHER}, and the call writes within ${CIRCLE}`,
-			);
+			await expect(callingAs(CIRCLE, () => store.merge(noteOf("a member's Note", Access.private, OTHER, {})))).rejects.toThrow(writeOnlyToAudience(CIRCLE));
 			const [elsewhere] = (await callingAs(undefined, () => readUpTo(store, { accessLevel: AccessQuery.all, label: BODY_LABEL }, MAX_PAGE_ROWS))).filter((body) =>
 				String(body.id).includes(ids.inOther),
 			);
@@ -193,12 +193,12 @@ export function describeAudience(name: string, make: (domains: Record<string, TR
 				await expect(
 					callingAs(CIRCLE, () => store.update({ "@type": NOTE_LABEL, "@id": id, accessLevel, body: "overwritten" }, version)),
 					id,
-				).rejects.toThrow(`isn't a record of ${CIRCLE}`);
+				).rejects.toThrow(notRecordOf(CIRCLE));
 				// A store refuses the Note or the Body it owns, as the store removes them.
 				await expect(
 					callingAs(CIRCLE, () => store.remove({ label: NOTE_LABEL, id })),
 					id,
-				).rejects.toThrow(`isn't a record of ${CIRCLE}`);
+				).rejects.toThrow(notRecordOf(CIRCLE));
 			}
 			expect(await idsOf(store, NOTE_LABEL, OTHER), "the Notes of the other audience after the refusals").toEqual(expect.arrayContaining(notes));
 		});

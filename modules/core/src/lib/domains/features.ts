@@ -52,13 +52,16 @@ export function expandLine(l: string, lineNumber: number | undefined, background
 	return lines;
 }
 
+/** The refusal of a background that names no single feature among `backgrounds`, the features' paths the refusal lists. */
+export const singleFeatureRefusal = (name: string, backgrounds: TFeatures): string => `can't find single "${name}.feature" from ${backgrounds.map((b) => b.path).join(", ")}`;
+
 function doIncludes(input: string, backgrounds: TFeatures) {
 	const includes = backgroundNamesSchema.parse(input);
 	const ret: TExpandedLine[] = [];
 	for (const l of includes) {
 		const [origin, ...others] = findFeatures(l, backgrounds);
 		if (!origin || others.length > 0) {
-			throw Error(`can't find single "${l}.feature" from ${backgrounds.map((b) => b.path).join(", ")}`);
+			throw Error(singleFeatureRefusal(l, backgrounds));
 		}
 		for (const [i, bgLine] of featureSplit(origin.content).entries()) {
 			const bddLineNumber = i + 1;

@@ -100,6 +100,13 @@ import { segmentedGroup, type TSegmentedChoice } from "./segmented-group.js";
 const ARIA_ATTRIBUTE_PREFIX = "aria-";
 const BOOLEAN_TEXT = { TRUE: "true", FALSE: "false" } as const;
 
+/** The refusal for a scene that sets an option the view doesn't persist, so the view can't apply it. */
+export const unknownSceneOptionRefusal = (tag: string, option: string): string =>
+	`<${tag}>: a scene sets the option "${option}", which isn't one of this view's persistFields, so the view can't apply it`;
+
+/** The start of the refusal for products a host gives an element that don't match the schema the element expects, named by the element's tag. */
+export const productsMismatchPrefix = (tag: string): string => `<${tag}> was given products that don't match the schema it expects:`;
+
 export abstract class ShuElement<T extends z.ZodObject> extends SignalWatcher(LitElement) {
 	/** Extra HTML attributes a subclass declares as observed, beyond lit's reactive-property attributes. Declare this static array instead of overriding `observedAttributes` directly: lit computes `elementStyles` lazily inside its `observedAttributes` getter, so a raw override that skips `super` never triggers `finalize()` and the component silently inherits the base's empty styles: every `static styles` rule is dropped from the shadow root. */
 	static observedHtmlAttributes: string[] = [];
@@ -247,7 +254,7 @@ export abstract class ShuElement<T extends z.ZodObject> extends SignalWatcher(Li
 		this.#initial = this.state;
 		// Fail fast on a typo'd persistFields entry: a name absent from the schema would otherwise silently never persist.
 		const persisted = (this.constructor as typeof ShuElement).persistFields;
-		for (const f of persisted) if (!schema.shape[f]) throw new Error(`<${this.localName}>: persistFields names "${f}", which is absent from the schema`);
+		for (const f of persisted) if (!schema.shape[f]) throw new Error(persistFieldUnknownRefusal(this.localName, f));
 		this.#assertSealedLifecycle();
 	}
 
@@ -257,7 +264,7 @@ export abstract class ShuElement<T extends z.ZodObject> extends SignalWatcher(Li
 		for (const m of ["connectedCallback", "disconnectedCallback", "attributeChangedCallback"] as const) {
 			if (this[m] !== ShuElement.prototype[m]) {
 				const hook = m === "connectedCallback" ? "onConnected" : m === "disconnectedCallback" ? "onDisconnected" : "onAttributeChanged";
-				throw new Error(`<${this.localName}> overrides sealed ShuElement.${m}(), override protected ${hook}() instead.`);
+				throw new Error(sealedOverrideRefusal(this.localName, m, hook));
 			}
 		}
 	}
@@ -279,7 +286,7 @@ export abstract class ShuElement<T extends z.ZodObject> extends SignalWatcher(Li
 	protected productsAs<S extends z.ZodType>(schema: S, products: unknown): z.output<S> {
 		const parsed = schema.safeParse(products);
 		if (parsed.success) return parsed.data;
-		throw new Error(`<${this.tagName.toLowerCase()}> refuses the products its host gave:\n${z.prettifyError(parsed.error)}`);
+		throw new Error(`${productsMismatchPrefix(this.tagName.toLowerCase())}\n${z.prettifyError(parsed.error)}`);
 	}
 
 	/** The accessible attributes of the control that sets the state field `field`, which its schema states on a control
@@ -305,10 +312,9 @@ export abstract class ShuElement<T extends z.ZodObject> extends SignalWatcher(Li
 		} catch (error) {
 			// A raw ZodError names only the field, not which element, which write, or what value. setState is
 			// re-entrant (state → attribute → attributeChangedCallback → setState), so the stack alone does not show either.
-			throw new Error(
-				`<${this.tagName.toLowerCase()}> rejected the state update ${describeStateWrite(partial)}: ${error instanceof z.ZodError ? z.prettifyError(error) : String(error)}`,
-				{ cause: error },
-			);
+			throw new Error(stateWriteRefusal(this.tagName.toLowerCase(), describeStateWrite(partial), error instanceof z.ZodError ? z.prettifyError(error) : String(error)), {
+				cause: error,
+			});
 		}
 		if (!this.#restoring) {
 			for (const k of Object.keys(partial)) this.#dirtyFields.add(k);
@@ -343,7 +349,7 @@ export abstract class ShuElement<T extends z.ZodObject> extends SignalWatcher(Li
 	applySceneState(fields: Record<string, unknown>): void {
 		const declared = (this.constructor as typeof ShuElement).persistFields;
 		for (const name of Object.keys(fields)) {
-			if (!declared.includes(name)) throw new Error(`<${this.tagName.toLowerCase()}>: a scene names the option "${name}", which this view doesn't keep`);
+			if (!declared.includes(name)) throw new Error(unknownSceneOptionRefusal(this.tagName.toLowerCase(), name));
 		}
 		const initial = this.#initial as Record<string, unknown>;
 		const unstated = Object.fromEntries(declared.filter((name) => !(name in fields)).map((name) => [name, initial[name]]));
@@ -373,7 +379,7 @@ export abstract class ShuElement<T extends z.ZodObject> extends SignalWatcher(Li
 				const patch = Object.fromEntries(Object.entries(saved).filter(([name]) => !initial || !this.#dirtyFields.has(name)));
 				if (Object.keys(patch).length === 0) return;
 				const parsed = this._schema.safeParse({ ...(this.state as object), ...patch });
-				if (!parsed.success) throw new Error(`the fields stored for <${element.tagName.toLowerCase()}> don't match its schema (${errorDetail(parsed.error)}). Remove its cookie.`);
+				if (!parsed.success) throw new Error(storedFieldsRefusal(element.tagName.toLowerCase(), errorDetail(parsed.error)));
 				this.#restoring = true;
 				try {
 					this.setState(patch as Partial<z.infer<T>>);
@@ -430,7 +436,7 @@ export abstract class ShuElement<T extends z.ZodObject> extends SignalWatcher(Li
 			this.setState({ [field]: value } as Partial<z.infer<T>>);
 		} catch (error) {
 			// Name the attribute that drove the write: setState reports the state it rejected, not the origin of that state.
-			throw new Error(`<${this.tagName.toLowerCase()}> attribute ${name}=${JSON.stringify(val)} → state.${field}: ${errorDetail(error)}`, { cause: error });
+			throw new Error(attributeWriteRefusal(this.tagName.toLowerCase(), field, name, val, errorDetail(error)), { cause: error });
 		}
 	}
 
@@ -677,7 +683,37 @@ const DESCRIBE_VALUE_MAX = 60;
 
 /** The write a setState call requested, as `{field: value, …}`: the field names alone leave "received undefined"
  *  ambiguous between "the caller passed undefined" and "the caller omitted a field the merge needed". */
-function describeStateWrite(partial: object): string {
+/** The mark that ends a value `describeStateWrite` cuts short. */
+export const CUT_MARK = "…";
+
+/** The start of the refusal of a field of an element's state that isn't a field of its schema, which a persisted field names. */
+export const persistFieldUnknownRefusal = (tag: string, field: string): string =>
+	`<${tag}>: persistFields lists "${field}", but the element's state schema has no field of that name`;
+
+/** The refusal of a sealed lifecycle method that a subclass overrides, where the hook `hook` is the one it should override. */
+export const sealedOverrideRefusal = (tag: string, method: string, hook: string): string =>
+	`<${tag}> overrides sealed ShuElement.${method}(), override protected ${hook}() instead.`;
+
+/** The start of the refusal of a state write the schema rejects: the element and the write, which the refusal's cause completes. */
+export const stateWriteLead = (tag: string, write: string): string => `<${tag}> rejected the state update ${write}: `;
+
+/** The refusal of a state write the schema rejects, naming the element, the write and the cause. */
+export const stateWriteRefusal = (tag: string, write: string, cause: string): string => `${stateWriteLead(tag, write)}${cause}`;
+
+/** The start of the refusal of stored fields that the schema refuses, which the cause completes. */
+export const storedFieldsLead = (tag: string): string => `the fields stored for <${tag}> don't match its schema (`;
+
+/** The refusal of stored fields that the schema refuses at the first connection, with the cause and the remedy of clearing them. */
+export const storedFieldsRefusal = (tag: string, cause: string): string => `${storedFieldsLead(tag)}${cause}). Remove its cookie.`;
+
+/** The start of the refusal of an attribute write the state's field rejects, which the cause completes. */
+export const attributeWriteLead = (tag: string, field: string, name: string, val: unknown): string =>
+	`<${tag}> couldn't set state.${field} from its attribute ${name}=${JSON.stringify(val)}: `;
+
+/** The refusal of an attribute write the state's field rejects, naming the element, the field, the attribute and its cause. */
+export const attributeWriteRefusal = (tag: string, field: string, name: string, val: unknown, cause: string): string => `${attributeWriteLead(tag, field, name, val)}${cause}`;
+
+export function describeStateWrite(partial: object): string {
 	const fields = Object.entries(partial).map(([field, value]) => {
 		let shown: string;
 		try {
@@ -685,7 +721,7 @@ function describeStateWrite(partial: object): string {
 		} catch {
 			shown = String(value); // a value JSON cannot take (a cycle, a DOM node) still has to name itself
 		}
-		return `${field}: ${shown.length > DESCRIBE_VALUE_MAX ? `${shown.slice(0, DESCRIBE_VALUE_MAX - 1)}…` : shown}`;
+		return `${field}: ${shown.length > DESCRIBE_VALUE_MAX ? `${shown.slice(0, DESCRIBE_VALUE_MAX - 1)}${CUT_MARK}` : shown}`;
 	});
 	return `{ ${fields.join(", ")} }`;
 }

@@ -24,7 +24,7 @@ const assumedResultId = (set: TRecordName, index: number): string => `${assumedA
 /** Returns the quads of the assertions and the results the members of `assumed` read as, at the set's level and time. */
 export function assumedQuads({ set, members, maker, testMode, accessLevel, generatedAtTime }: TAssumedSet): TQuad[] {
 	const timestamp = Date.parse(generatedAtTime);
-	if (Number.isNaN(timestamp)) throw new Error(`the assertion set ${set.id} states its generatedAtTime as ${generatedAtTime}, which isn't a time`);
+	if (Number.isNaN(timestamp)) throw new Error(`the assertion set ${set.id} has the generatedAtTime ${generatedAtTime}, which isn't a valid time`);
 	const quad = (namedGraph: string, subject: string, predicate: string, object: unknown, objectType?: string): TQuad => ({
 		namedGraph,
 		subject,

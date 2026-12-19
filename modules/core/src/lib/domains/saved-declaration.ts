@@ -28,7 +28,8 @@ export const savedDeclarationDomainDefinition: TDomainDefinition = declareDomain
 	noun: { singular: "saved declaration", plural: "saved declarations" },
 	selectors: [SAVED_DECLARATION_DOMAIN],
 	schema: SavedDeclarationSchema,
-	description: "A saved declaration's statements, a waypoint with its proof and its wayfare or a type, which are stated again as each feature starts after a restart.",
+	description:
+		"What a saved declaration declares, a waypoint with its proof and its wayfare or a type, as its statements in order. The statements are declared again when each feature starts after a restart.",
 	topology: {
 		persistedAs: SAVED_DECLARATION_LABEL,
 		accessLevel: SAVED_DECLARATION_LEVEL,

@@ -68,11 +68,11 @@ export class LiveConduit implements TConduit {
 
 	async follow<S extends z.ZodType>(link: TLink, why: string, schema: S, signal?: AbortSignal): Promise<z.output<S>> {
 		const inReply = link.askedIn === undefined ? {} : { askedIn: link.askedIn };
-		const { res, body } = await this.placed(link, async (under) => {
+		const { body } = await this.placed(link, async (under) => {
 			const res = await this.post(link.method, { ...statedBy(link), under, ...inReply }, signal);
 			return { res, body: await this.answerOf(link.method, res, why) };
 		});
-		return parsedAnswer(link.method, res.url, schema, body);
+		return parsedAnswer(link.method, this.endpoint(), schema, body);
 	}
 
 	async followStream(link: TLink, onChunk: (chunk: TStreamChunk) => void, opts: { why: string; signal?: AbortSignal; onStart?: () => void }): Promise<void> {
@@ -88,8 +88,13 @@ export class LiveConduit implements TConduit {
 		}
 	}
 
+	/** The absolute address the conduit's calls are sent to. */
+	private endpoint(): string {
+		return new URL(`${this.basePath}/`, location.origin).href;
+	}
+
 	async sign(link: TLink): Promise<TRpcCall> {
-		const base = new URL(`${this.basePath}/`, location.origin).href;
+		const base = this.endpoint();
 		const envelope = { ...statedBy(link), id: this.nextRpcId(), actualityId: this.source.actualityId() };
 		return await buildRpcCall(base, envelope, this.source.prove(link.method));
 	}
@@ -121,7 +126,7 @@ export class LiveConduit implements TConduit {
 	private async post(method: string, envelope: Omit<TRpcEnvelope, "id" | "actualityId">, signal?: AbortSignal): Promise<Response> {
 		// The proof covers the absolute address of the request. A proof over a relative path doesn't state the destination,
 		// and the host checks the absolute address it receives.
-		const base = new URL(`${this.basePath}/`, location.origin).href;
+		const base = this.endpoint();
 		// A host that receives a request and doesn't respond looks the same as an unreachable host, so a request the page
 		// waits on is bounded at the timeout, beside the caller's own signal where it states one: a read by the timeout, and
 		// an act by the handshake sent at the timeout. A stream, which stays open while actuality writes to it, carries the

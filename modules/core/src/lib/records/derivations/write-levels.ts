@@ -31,10 +31,12 @@ export function assertWrittenAt(parts: readonly TPart[], rule: TLevelRule, heldL
 	}
 }
 
+/** The refusal of a unit whose parts don't hold the record it writes. */
+export const unitWithoutRecordRefusal = (record: TRecordName): string => `the parts of the unit that writes ${curieOf(record)} don't include the record itself`;
 /** Returns the record a unit wrote, with the level of its part among `parts` and the `version` its store holds it at once the unit is
  *  written. Throws where the parts don't hold the record. */
 export function writtenRecordOf(record: TRecordName, parts: readonly TPart[], version: TReadVersion): TWrittenRecord {
 	const written = parts.find((part) => part.label === record.label && part.id === record.id);
-	if (written === undefined) throw new Error(`the parts of the unit of ${curieOf(record)} don't hold the record`);
+	if (written === undefined) throw new Error(unitWithoutRecordRefusal(record));
 	return { id: record.id, accessLevel: written.fields[LEVEL], version };
 }

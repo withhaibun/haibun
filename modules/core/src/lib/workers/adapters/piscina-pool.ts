@@ -42,6 +42,13 @@ const KEEP_WASM_CODE = "--no-wasm-code-gc";
 // this module loads, before a process that imports the pool compiles WebAssembly.
 setFlagsFromString(KEEP_WASM_CODE);
 
+/** The failure of an effect a task requests where its caller passed no function that performs effects. */
+export const unperformedEffectRefusal = (taskName: string): string => `the task ${taskName} requested an effect, and its caller passed no function that performs effects`;
+
+/** The refusal of a resident task where every resident worker is busy with a task that keeps its worker until it ends. */
+export const residentsBusyRefusal = (taskName: string): string =>
+	`${taskName} needs a worker, and all ${MAX_WORKERS} resident workers are busy with tasks that keep their worker until they end. Close a resident task first.`;
+
 /** Runs `task` over `input` over a channel, which every pool runs a task over: `start` runs the task's module with the port of the
  *  task's side, on which its input crosses first and each effect it requests crosses after, and the caller's side performs each effect
  *  by `perform` and replies on the other port. Returns the task's parsed output. */
@@ -50,7 +57,7 @@ export async function runOverChannel<I, O>(task: TWorkerTask<I, O>, input: I, pe
 	here.on("message", (message: unknown) => {
 		const { id, request } = EffectRequestSchema.parse(message);
 		const replied = (reply: TEffectReply) => here.postMessage(reply);
-		if (perform === undefined) return replied({ id, failed: `the task ${task.name} requested an effect, and its caller doesn't perform effects` });
+		if (perform === undefined) return replied({ id, failed: unperformedEffectRefusal(task.name) });
 		perform(request).then(
 			(reply) => replied({ id, reply }),
 			(err: unknown) => replied({ id, failed: errorDetail(err) }),
@@ -88,8 +95,7 @@ export function piscinaPool(idleMs: number, mode: TPoolMode): IWorkerPool {
 		threads: () => pool.threads.length,
 		close: () => pool.destroy(),
 		run: async <I, O>(task: TWorkerTask<I, O>, input: I, perform?: TPerformEffect): Promise<O> => {
-			if (mode === POOL_MODE.resident && residents >= MAX_WORKERS)
-				throw new Error(`${task.name} needs a worker, and each of the ${MAX_WORKERS} resident workers holds a task until it ends. Close a resident task first.`);
+			if (mode === POOL_MODE.resident && residents >= MAX_WORKERS) throw new Error(residentsBusyRefusal(task.name));
 			if (mode === POOL_MODE.resident) residents += 1;
 			try {
 				return await runOverChannel(task, input, perform, (port) => pool.run(Piscina.move(port), { filename: task.module.href, name: "default" }));

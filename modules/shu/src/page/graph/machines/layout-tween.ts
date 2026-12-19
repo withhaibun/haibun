@@ -9,6 +9,9 @@ import type { FGNode } from "../domains/graph-types.js";
 type TPlanar = { x: number; y: number };
 type TActive = { start: number; from: ReadonlyMap<string, TPlanar>; to: Map<string, TPlanar> };
 
+/** The refusal of a node the layout left without a position, which the layout must place before the tween begins. */
+export const unplacedNodeRefusal = (id: string): string => `LayoutTween: node ${id} lacks a position, so the layout must place it before the tween begins`;
+
 export class LayoutTween {
 	#active: TActive | undefined;
 
@@ -30,7 +33,7 @@ export class LayoutTween {
 	 */
 	begin(now: number, from: ReadonlyMap<string, TPlanar>, nodes: readonly FGNode[], anchorId: string | null): void {
 		const unplaced = nodes.find((n) => n.x === undefined || n.y === undefined);
-		if (unplaced) throw new Error(`LayoutTween: node ${unplaced.id} lacks a position, so the layout must place it before the tween begins`);
+		if (unplaced) throw new Error(unplacedNodeRefusal(unplaced.id));
 		const to = new Map(nodes.map((n): [string, TPlanar] => [n.id, { x: n.x as number, y: n.y as number }]));
 		const anchorFrom = anchorId === null ? undefined : from.get(anchorId);
 		const anchorTo = anchorId === null ? undefined : to.get(anchorId);
@@ -53,7 +56,7 @@ export class LayoutTween {
 	/** Ease each node's pin toward its target for the frame at `now`. Returns whether the tween has reached its end. */
 	step(now: number, nodeOf: (id: string) => FGNode | undefined, reducedMotion: boolean): boolean {
 		const active = this.#active;
-		if (active === undefined) throw new Error("LayoutTween: step without a running tween");
+		if (active === undefined) throw new Error("LayoutTween: step was called while no tween is running. Call begin first.");
 		const e = reducedMotion ? 1 : this.ease(Math.min((now - active.start) / this.durationMs, 1));
 		for (const [id, f] of active.from) {
 			const t = active.to.get(id);
@@ -69,7 +72,7 @@ export class LayoutTween {
 	 *  reader placed or chose stays where it is. */
 	finish(nodes: Iterable<FGNode>, keepsPin: (id: string) => boolean): void {
 		const active = this.#active;
-		if (active === undefined) throw new Error("LayoutTween: finish without a running tween");
+		if (active === undefined) throw new Error("LayoutTween: finish was called while no tween is running. Call begin first.");
 		for (const n of nodes) {
 			const t = active.to.get(n.id);
 			if (t) {

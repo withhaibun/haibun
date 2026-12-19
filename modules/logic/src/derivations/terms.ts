@@ -28,23 +28,29 @@ export const partTerm = (path: readonly number[], group: string, kind: string, b
 
 /** What each reason the engine states means, as a line reads. */
 const REASONS: Record<string, string> = {
-	empty: "its domain doesn't hold a value to check",
+	empty: "its domain has no value to check",
 	refused: "its step was refused",
 	no_proof: "its waypoint doesn't have a proof",
-	not_waypoint: "its statement isn't a waypoint's outcome. State a waypoint's outcome to ensure it",
+	not_waypoint: "its statement isn't a waypoint's outcome. Use a waypoint's outcome as the statement to ensure",
 	none: "its parts don't prove it",
 };
+
+/** The statement of a line's verdict, which names the line in backticks and states the verdict it has. */
+export const lineVerdictSaid = (line: string, verdict: string): string => `\`${line}\` is ${verdict}`;
+
+/** The refusal of a line whose proof nests the proofs of waypoints more than `sessions` sessions deep, with its remedy. */
+export const nestingLimitRefusal = (line: string, verdict: string, sessions: string): string =>
+	`${lineVerdictSaid(line, verdict)}: its proof nests the proofs of waypoints more than ${sessions} sessions deep, the nesting limit. This happens when a step in a waypoint's proof applies a waypoint whose proof does the same again. Write the waypoints its proof reaches as lines of the proof, which the reasoner proves in one session`;
 
 /** The reason a node's verdict isn't proved, where the engine states a reason in place of a part. */
 export function whyText(line: string, verdict: TVerdict, reason: string): string {
 	const depth = reason.match(/^depth\((\d+)\)$/);
-	if (depth !== null) return `\`${line}\` is ${verdict}: its proof went past ${depth[1]} steps, the bound of a proof`;
+	if (depth !== null) return `${lineVerdictSaid(line, verdict)}: its proof needed more than ${depth[1]} steps, the limit for one proof`;
 	const nesting = reason.match(/^nesting\((\d+)\)$/);
-	if (nesting !== null)
-		return `\`${line}\` is ${verdict}: its proof nests the proofs of waypoints past ${nesting[1]} sessions, the bound of nesting, since a step in a waypoint's proof applies a waypoint whose proof does so again. State the waypoints its proof reaches as lines of the proof, which the reasoner proves in one session`;
+	if (nesting !== null) return nestingLimitRefusal(line, verdict, String(nesting[1]));
 	const refused = reason.match(/^refused\('?(.*?)'?\)$/s);
-	if (refused !== null) return `\`${line}\` is ${verdict}: ${atomText(String(refused[1]))}`;
+	if (refused !== null) return `${lineVerdictSaid(line, verdict)}: ${atomText(String(refused[1]))}`;
 	const known = REASONS[reason];
 	if (known === undefined) throw new Error(`The proof of \`${line}\` states a reason the TypeScript prover doesn't read. ${DIFFERENT_BUILDS}`);
-	return `\`${line}\` is ${verdict}: ${known}`;
+	return `${lineVerdictSaid(line, verdict)}: ${known}`;
 }

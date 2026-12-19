@@ -33,7 +33,7 @@ export type TRestContext = { session: BrowserSession; world: TWorld; storage?: A
 export function authorization(scheme: TAuthorizationScheme, credentials: string): string {
 	if (scheme === AUTHORIZATION_SCHEMES.bearer) return `${AUTHORIZATION_SCHEMES.bearer} ${credentials}`;
 	const [user, ...more] = basicAuthUsers(credentials);
-	if (user === undefined || more.length > 0) throw new Error(`Basic credentials name ${more.length + 1} users; state one user:password`);
+	if (user === undefined || more.length > 0) throw new Error(`Basic credentials must be one user:password pair, and ${more.length + 1} were given`);
 	return basicAuthorization(user);
 }
 
@@ -117,13 +117,16 @@ export async function logout(context: TRestContext, featureStep: TFeatureStep, e
 	return actionOKWithProducts(responseProduct(captured));
 }
 
+/** The statement that a response isn't a JSON list of members, which precedes the reason its members can't be listed. */
+export const NOT_A_LIST_OF_MEMBERS = "the response isn't a JSON list of members";
+
 /** The members of a JSON response, as a counted list, read from the response's `json` value. Refuses a response that isn't
  *  a JSON list of members. */
 export function jsonResponse(response: TStepValue): TActionResult {
 	const members = fromJsonText(RecordsSchema).safeParse(response.value);
 	if (!members.success)
 		return actionNotOK(
-			`the response isn't a JSON list of members: a step that makes a request to an endpoint that lists them receives one. It holds ${JSON.stringify(response.value)}`,
+			`${NOT_A_LIST_OF_MEMBERS}, so its members can't be listed. Make the request to an endpoint that returns a list. The response was ${JSON.stringify(response.value)}`,
 		);
 	return actionOKWithProducts({ members: members.data, ...counted(members.data.length) });
 }

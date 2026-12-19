@@ -15,7 +15,7 @@ import {
 	type THypermediaTopology,
 	AccessQuery,
 } from "../../domains/resources.js";
-import { mapDefinitionsToDomains } from "../../domains/domains.js";
+import { editFieldUnheldPhrase, mapDefinitionsToDomains, nameFieldUnheldPhrase, nameFromUnheldPhrase, schemaMissingRefusal } from "../../domains/domains.js";
 import { accessBound, writeBound } from "../../domains/capability-context.js";
 import { readDeclarationsOf } from "../../records/derivations/read-records.js";
 import { NAMED_INFORMATION_SHA256 } from "../../domains/content-address.js";
@@ -62,9 +62,13 @@ describe("a type that states its edits or names its records from a text", () => 
 		});
 
 	it("is refused where its schema doesn't hold the field an edit is stamped on, or the fields a name is read from and written to", () => {
-		expect(() => mapDefinitionsToDomains([shaped({}, { edits: { revisions: EDIT_REVISIONS.replaced } })], resolveOrigin)).toThrow(`doesn't hold ${UPDATED}`);
-		expect(() => mapDefinitionsToDomains([shaped({ text: z.string() }, { nameFrom: "text" })], resolveOrigin)).toThrow("name, which its text states");
-		expect(() => mapDefinitionsToDomains([shaped({ name: z.string() }, { nameFrom: "text" })], resolveOrigin)).toThrow("text, which names its records");
+		expect(() => mapDefinitionsToDomains([shaped({}, { edits: { revisions: EDIT_REVISIONS.replaced } })], resolveOrigin)).toThrow(
+			schemaMissingRefusal(DRAFT, [editFieldUnheldPhrase(UPDATED)]),
+		);
+		expect(() => mapDefinitionsToDomains([shaped({ text: z.string() }, { nameFrom: "text" })], resolveOrigin)).toThrow(
+			schemaMissingRefusal(DRAFT, [nameFieldUnheldPhrase("text")]),
+		);
+		expect(() => mapDefinitionsToDomains([shaped({ name: z.string() }, { nameFrom: "text" })], resolveOrigin)).toThrow(schemaMissingRefusal(DRAFT, [nameFromUnheldPhrase("text")]));
 	});
 
 	it("states a Revision's id as a content address regardless of the held fields' key order", () => {

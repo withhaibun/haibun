@@ -16,7 +16,7 @@ import {
 	noteAnnotation,
 	Access,
 } from "@haibun/core/lib/domains/resources.js";
-import { annotationsHeld, annotationsOnSite, type TAnnotationScope } from "./annotations.js";
+import { annotationsHeld, annotationsOnSite, pastPageLimitRefusal, type TAnnotationScope } from "./annotations.js";
 
 const quad = (namedGraph: string, subject: string, predicate: string, object: unknown, objectType?: string): TQuad => ({
 	accessLevel: Access.private,
@@ -147,7 +147,7 @@ describe("the notes anchored in a record", () => {
 			],
 			refusing,
 		);
-		await expect(annotationsHeld(scope, new Set(["m-1-body"]))).rejects.toThrow(`past the ${MAX_PAGE_ROWS} limit`);
+		await expect(annotationsHeld(scope, new Set(["m-1-body"]))).rejects.toThrow(pastPageLimitRefusal("sr-1", MAX_PAGE_ROWS + 1, MAX_PAGE_ROWS));
 	});
 
 	it("parses the site's notes, and returns the site's refusal", async () => {

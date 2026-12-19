@@ -18,7 +18,8 @@ const READ_STATE_FIELDS: ReadonlySet<string> = new Set([STALE_FIELD, CORRECTED_F
 export function individualAsQuads(label: string, individual: Readonly<Record<string, unknown>>, heldAt: number): [string, TQuad[]] {
 	const named = recordOfIri(individual["@id"]);
 	const id = named === undefined ? individual.id : named.id;
-	if (typeof id !== "string") throw new Error(`this individual doesn't state an identity to hold it by (got ${JSON.stringify(individual["@id"] ?? individual.id)}).`);
+	if (typeof id !== "string")
+		throw new Error(`this ${label} record has no usable id, so it can't be stored on the device. Its id is ${JSON.stringify(individual["@id"] ?? individual.id)}.`);
 	const accessLevel = recordLevel(individual);
 	const quads = Object.entries(individual)
 		.filter(([predicate]) => !READ_STATE_FIELDS.has(predicate))

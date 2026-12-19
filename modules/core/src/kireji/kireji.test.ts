@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { withAction, stepActions, TActionExecutor, ACTION_WITHOUT_LINE_FORM } from "./derivations/withAction.js";
+import { withAction, stepActions, TActionExecutor, ACTION_WITHOUT_LINE_FORM, missingArgumentRefusal } from "./derivations/withAction.js";
 import { toBdd } from "../lib/actuality/adapters/feature-files.js";
 import { itemAt } from "../lib/domains/item-at.js";
 import { Resolver } from "../lib/actuality/pipelines/resolver.js";
@@ -107,7 +107,7 @@ describe("withAction", () => {
 
 	it("should throw an error if a required argument is missing", () => {
 		const unsafeSet = set as unknown as (args: Record<string, string>) => ReturnType<typeof set>;
-		expect(() => unsafeSet({ what: "sound" })).toThrow('Missing argument "value" for action "set"');
+		expect(() => unsafeSet({ what: "sound" })).toThrow(missingArgumentRefusal("value", "set"));
 	});
 
 	it("should enforce compile-time argument names", () => {

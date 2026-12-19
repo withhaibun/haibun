@@ -22,7 +22,7 @@ export async function use(module: string): Promise<TClass> {
 		checkModuleIsClass(re, module);
 		return re;
 	} catch (e) {
-		console.error("failed including", module);
+		console.error("couldn't import the module", module);
 		throw e;
 	}
 }

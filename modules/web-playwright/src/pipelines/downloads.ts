@@ -20,7 +20,7 @@ export function expectDownload(session: BrowserSession): TActionResult {
 /** Saves the expected download to `file`, which the feature's end removes. */
 export async function receiveDownload(session: BrowserSession, file: string): Promise<TActionResult> {
 	const expected = session.expectedDownload;
-	if (expected === undefined) return actionNotOK("receiving a download follows `expect a download`, and a download isn't expected");
+	if (expected === undefined) return actionNotOK("no download is expected. Use `expect a download` before the step that starts the download, and then this step");
 	const arrived = await expected;
 	if ("failed" in arrived) return actionNotOK(`the expected download didn't arrive: ${arrived.failed}`);
 	try {

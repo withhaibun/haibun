@@ -52,7 +52,7 @@ export class GroupTitlesController {
 		if (!read.ok) {
 			// Removed from the records read, so the next repaint reads them again.
 			for (const id of ids) this.#asked.delete(curieOf({ label, id }));
-			reportToRun(LOG_WARN, SOURCE, `the titles of the ${label} records the graph's groups name could not be read: ${read.refusal.error}`);
+			reportToRun(LOG_WARN, SOURCE, `the titles of the ${label} records that the graph's groups are named after could not be read: ${read.refusal.error}`);
 			return;
 		}
 		let changed = false;

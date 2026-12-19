@@ -11,7 +11,7 @@ type TPlacement = Map<string, string>;
 /** The nodes of a draw, each placed: the scene places every node before it draws, so `medium` refuses one it didn't place. */
 function placedNodes(nodes: FGNode[], medium: string): Array<FGNode & XYZ> {
 	return nodes.map((n) => {
-		if (!isPlaced(n)) throw new Error(`${medium}: node ${n.id} isn't placed; the scene's layout places every node before it draws`);
+		if (!isPlaced(n)) throw new Error(`${medium}: node ${n.id} has no position. The scene's layout must place every node before it is drawn.`);
 		return n;
 	});
 }

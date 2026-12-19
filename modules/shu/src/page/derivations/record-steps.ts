@@ -86,10 +86,25 @@ type TFollowed = Pick<TCallLink, "params" | "waypointFills">;
 /** A step a link follows, by the inputs it declares. */
 type TFollowedStep = { paramDomains: Readonly<Record<string, string>> };
 
+/** The message for a waypoint link whose params don't state its call under the outcome's param, naming the call. */
+export const waypointCallUnstatedRefusal = (call: string): string => `${call} fills a waypoint's call, and its link doesn't state the call under ${WAYPOINT_OUTCOME_PARAM}`;
+
+/** The message for a call that takes a selected passage where the press doesn't state one. */
+export const selectionUnstatedRefusal = (call: string): string => `${call} takes a selected passage, and the press doesn't state one`;
+
+/** The message for a call that takes no selected passage where the press states one. */
+export const selectionUnexpectedRefusal = (call: string): string => `${call} doesn't take a selected passage, and the press states one`;
+
+/** The message for a press whose value the call's open inputs don't take: the call leaves `open` inputs open where a press fills `filling`. */
+export const pressFillsRefusal = (call: string, open: number, filling: number): string => `${call} leaves ${open} inputs open where a press fills ${filling}`;
+
+/** The message for a reader that fills one input in place where the call leaves `open` inputs open. */
+export const readerFillsOneRefusal = (call: string, open: number): string => `${call} leaves ${open} inputs open where one is filled in place`;
+
 /** Returns the waypoint call a link's params state under the `ensure` step's outcome. Throws, naming `call`, where they don't state one. */
 function waypointCallOf(link: TFollowed, call: string): TWaypointCall {
 	const parsed = WaypointCallSchema.safeParse(link.params?.[WAYPOINT_OUTCOME_PARAM]);
-	if (!parsed.success) throw new Error(`${call} fills a waypoint's call, and its link doesn't state the call under ${WAYPOINT_OUTCOME_PARAM}`);
+	if (!parsed.success) throw new Error(waypointCallUnstatedRefusal(call));
 	return parsed.data;
 }
 
@@ -108,8 +123,7 @@ export function pressedParams(link: TFollowed, filled: Readonly<Record<string, s
 	const bound = link.params === undefined ? {} : link.params;
 	const fills = link.waypointFills;
 	const selection = fills === undefined ? undefined : fills.selection;
-	const takes = selection === undefined ? "doesn't take a selected passage, and the press states one" : "takes a selected passage, and the press doesn't state one";
-	if ((selection === undefined) !== (selected === undefined)) throw new Error(`${call} ${takes}`);
+	if ((selection === undefined) !== (selected === undefined)) throw new Error(selection === undefined ? selectionUnexpectedRefusal(call) : selectionUnstatedRefusal(call));
 	if (fills === undefined) return { ...bound, ...filled };
 	const waypoint = waypointCallOf(link, call);
 	const passage = selection === undefined || selected === undefined ? {} : { [selection]: selected };
@@ -126,7 +140,7 @@ export function filledCall(step: TFollowedStep, link: TFollowed, value: string |
 	const open = openInputsOf(step, link);
 	const [input] = open;
 	const filling = value === undefined ? 0 : 1;
-	if (open.length !== filling) throw new Error(`${call} leaves ${open.length} inputs open where a press fills ${filling}`);
+	if (open.length !== filling) throw new Error(pressFillsRefusal(call, open.length, filling));
 	return pressedParams(link, input === undefined || value === undefined ? {} : { [input]: value }, call, selected);
 }
 
@@ -135,7 +149,7 @@ export function filledCall(step: TFollowedStep, link: TFollowed, value: string |
 export function oneOpenInput(step: TFollowedStep, link: TFollowed, call: string): string {
 	const open = openInputsOf(step, link);
 	const [input, ...others] = open;
-	if (input === undefined || others.length > 0) throw new Error(`${call} leaves ${open.length} inputs open where one is filled in place`);
+	if (input === undefined || others.length > 0) throw new Error(readerFillsOneRefusal(call, open.length));
 	return input;
 }
 

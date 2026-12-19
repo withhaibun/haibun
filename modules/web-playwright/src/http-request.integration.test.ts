@@ -15,6 +15,7 @@ import { getStepperOptionName } from "@haibun/core/lib/domains/util.js";
 import VariablesStepper from "@haibun/core/steps/variables-stepper.js";
 import StorageMem from "@haibun/storage-mem/storage-mem-stepper.js";
 import WebPlaywright from "./web-playwright-stepper.js";
+import { fetchFailedStart } from "./adapters/page-fetch.js";
 import { BrowserFactory } from "./adapters/browser-factory.js";
 import { wayfareHeading } from "@haibun/core/lib/domains/feature-headings.js";
 import { Resolver } from "@haibun/core/lib/actuality/pipelines/resolver.js";
@@ -140,6 +141,6 @@ describe("HTTP requests without a browser", () => {
 		});
 		const failed = result.featureResults[0]?.stepResults.find((step) => !step.ok);
 		expect(failed).toMatchObject({ verdict: VERDICT.unknown, untested: true });
-		expect(failed?.errorMessage).toContain(`the fetch of GET ${endpoint} failed`);
+		expect(failed?.errorMessage).toContain(fetchFailedStart("GET", endpoint));
 	});
 });

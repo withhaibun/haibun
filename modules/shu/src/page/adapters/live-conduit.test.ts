@@ -15,7 +15,7 @@ import { describe, it, expect, beforeEach, vi } from "vitest";
 import { reads, acts, atLevel, type TLink } from "../domains/links.js";
 import { Access, AccessQuery } from "@haibun/core/lib/domains/resources.js";
 import { conduit, serverLastRespondedAt } from "../controllers/conduit-controller.js";
-import { installConduit, installServedConduit } from "../root.js";
+import { installConduit, installServedConduit, NO_CONDUIT_REFUSAL } from "../root.js";
 import { ServerUnreachable, isServerUnreachable } from "@haibun/core/lib/rpc-wire.js";
 import { PAGE_ACTUALITY, SERVED_SETTINGS, TestConduit, hydrate, servedWith, serveThePage, newPage } from "../../test/setup.js";
 import { SHOW_STEPS_METHOD } from "@haibun/core/lib/step-discovery.js";
@@ -58,7 +58,7 @@ describe("whether a link reads or acts", () => {
 
 describe("conduit accessor", () => {
 	it("throws a message that names what installs a conduit where the page doesn't hold one", () => {
-		expect(() => conduit()).toThrow(/the page doesn't hold a conduit/);
+		expect(() => conduit()).toThrow(NO_CONDUIT_REFUSAL);
 	});
 
 	it("returns the installed instance after setConduit", () => {
@@ -70,7 +70,7 @@ describe("conduit accessor", () => {
 	it("a page that has ended doesn't have a conduit installed", () => {
 		installConduit(new TestConduit(() => ({})));
 		newPage();
-		expect(() => conduit()).toThrow(/the page doesn't hold a conduit/);
+		expect(() => conduit()).toThrow(NO_CONDUIT_REFUSAL);
 	});
 });
 

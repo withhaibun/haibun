@@ -3,7 +3,7 @@ import * as z from "zod";
 import { mapDefinitionsToDomains } from "../../domains/domains.js";
 import { Access, LinkRelations, PersistedVertexSchema } from "../../domains/resources.js";
 import { RETAINED_TYPES, URAKATA_LABEL, urakataTaskDomainDefinition } from "../../domains/urakata.js";
-import { requireTargetTypes, tickerRefusals, type TDeclaredTicker } from "./ticker-declarations.js";
+import { emptyTargetRefusal, requireTargetTypes, retainedTypesRefusal, tickerRefusals, undeclaredTickerTypesRefusal, type TDeclaredTicker } from "./ticker-declarations.js";
 import { resolveOrigin } from "../../adapters/source-files.js";
 import { declareDomain } from "../../domains/declared-at.js";
 
@@ -34,8 +34,8 @@ describe("the tickers steppers declare", () => {
 	it("name the retained types, or each persisted type they name, and a type the domains don't declare is refused", () => {
 		expect(requireTargetTypes(RETAINED_TYPES, DOMAINS, "retention")).toEqual([URAKATA_LABEL]);
 		expect(requireTargetTypes([URAKATA_LABEL], DOMAINS, "monitor")).toEqual([URAKATA_LABEL]);
-		expect(() => requireTargetTypes(["Nowhere"], DOMAINS, "stray")).toThrow("the ticker stray names Nowhere, which a stepper doesn't declare as a persisted type");
-		expect(() => requireTargetTypes([], DOMAINS, "empty")).toThrow("the ticker empty doesn't name a type of record");
+		expect(() => requireTargetTypes(["Nowhere"], DOMAINS, "stray")).toThrow(undeclaredTickerTypesRefusal("stray", ["Nowhere"]));
+		expect(() => requireTargetTypes([], DOMAINS, "empty")).toThrow(emptyTargetRefusal("empty"));
 	});
 
 	it("name the retained types: each instrumentation type and each type that declares its retention", () => {
@@ -43,7 +43,7 @@ describe("the tickers steppers declare", () => {
 			URAKATA_LABEL,
 			"Delivery",
 		]);
-		expect(() => requireTargetTypes(RETAINED_TYPES, {}, "retention")).toThrow("the ticker retention works over the retained types, and a loaded stepper doesn't declare one");
+		expect(() => requireTargetTypes(RETAINED_TYPES, {}, "retention")).toThrow(retainedTypesRefusal("retention"));
 	});
 
 	it("are refused where one starts without the stepper that owns the registry, two state one id, or one names an undeclared type", () => {

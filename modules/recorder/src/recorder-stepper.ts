@@ -65,14 +65,16 @@ export class RecorderStepper extends AStepper implements IHasOptions, IHasCycles
 			stopRecording: {
 				gwta: "stop recording",
 				description:
-					"Ends the recording, clearing its captured steps, and logs the count of the steps the recording captured. Fails where the file didn't take a captured step, stating each.",
+					"Ends the recording, clearing its captured steps, and logs the count of the steps the recording captured. Fails when a captured step couldn't be written to the file, and lists each one.",
 				contract: { changes: [] },
 				action: (): Promise<TActionResult> => {
 					const count = this.recording ? this.recording.steps.length : 0;
 					const unwritten = this.recording ? this.recording.unwritten : [];
 					this.recording = undefined;
 					this.getWorld().eventLogger.info(`RecorderStepper: Stopped recording. ${count} steps captured.`);
-					return Promise.resolve(unwritten.length === 0 ? OK : actionNotOK(`the recording's file didn't take ${unwritten.length} steps: ${unwritten.join("; ")}`));
+					return Promise.resolve(
+						unwritten.length === 0 ? OK : actionNotOK(`${unwritten.length} recorded steps couldn't be written to the recording's file: ${unwritten.join("; ")}`),
+					);
 				},
 			},
 		},

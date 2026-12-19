@@ -34,8 +34,8 @@ export type TExpressionIris = {
 
 /** The issues of a restriction over a property whose values are a vocabulary's terms. */
 const VOCABULARY_ISSUE = {
-	facet: "a facet compares text, and the property's values are a vocabulary's terms",
-	term: "the value doesn't name a term of the property's vocabulary",
+	facet: "a facet compares text, but the property's values are terms of a vocabulary",
+	term: "the value isn't a term of the property's vocabulary",
 } as const;
 
 /** Returns the refusal of a restriction over the vocabulary property `property`, whose remedy is an edit of the expression. */
@@ -53,7 +53,7 @@ function statedValue({ property }: TRestricted, literal: TLiteral, iris: TExpres
 		throw vocabularyRefusal(
 			property,
 			VOCABULARY_ISSUE.term,
-			`the class expression states ${property} value "${literal.lexical}", which doesn't name a term of the property's vocabulary. State a term of the vocabulary.`,
+			`the class expression has ${property} value "${literal.lexical}", which isn't a term of the property's vocabulary. Use a term of the vocabulary.`,
 		);
 	return DataFactory.namedNode(iri);
 }
@@ -65,7 +65,7 @@ function assertTextRange({ property }: TRestricted, iris: TExpressionIris): void
 		throw vocabularyRefusal(
 			property,
 			VOCABULARY_ISSUE.facet,
-			`the class expression restricts ${property} by a datatype's facets, and its values are a vocabulary's terms. State a term with \`${property} value "<term>"\`.`,
+			`the class expression restricts ${property} with a datatype's facets, but the property's values are terms of a vocabulary, not text. Give a term with \`${property} value "<term>"\`.`,
 		);
 }
 

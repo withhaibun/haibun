@@ -76,7 +76,7 @@ export class SSETransport implements ITransport, IStepTransport {
 			const { held, audience } = authority;
 			// A follower states the actuality it follows, and the stream ends once this instance holds another.
 			const following = c.req.header(ACTUALITY_HEADER);
-			if (!following) return c.json({ error: `The event stream request doesn't name the actuality it follows in its ${ACTUALITY_HEADER} header.` }, 400);
+			if (!following) return c.json({ error: `The event stream request has no ${ACTUALITY_HEADER} header naming the actuality to follow.` }, 400);
 			const notFollowing = actualityRefusal(following, runtime.actualityId);
 			if (notFollowing) return c.json(notFollowing, 400);
 			eventLogger.debug("SSE Client connected");
@@ -93,7 +93,7 @@ export class SSETransport implements ITransport, IStepTransport {
 				const counted = follower(this.parts.writesInFlight);
 				let writing = Promise.resolve();
 				const handler = (data: string, level: AccessLevel) => {
-					if (runtime.actualityId !== following) return followed.abort(`this instance holds actuality ${runtime.actualityId}`);
+					if (runtime.actualityId !== following) return followed.abort(`this instance is now running actuality ${runtime.actualityId}, not the one this stream follows`);
 					// An event doesn't state the audience its record is posted in, so a follower confined to an audience receives the public and
 					// opened events alone.
 					if (!mayReadAt(held, level, audience, () => false)) return;
@@ -148,7 +148,7 @@ export class SSETransport implements ITransport, IStepTransport {
 		// The path names the method a proof covers and a guard holds, and the body names the method dispatched, so a call whose two differ
 		// is refused: otherwise a call proved and guarded under one method would run another.
 		if (envelope.method !== method) {
-			const error = `${method}: the request's body calls ${envelope.method}, and a call's body calls the method its path names`;
+			const error = `${method}: the request's body calls ${envelope.method}, but the request's path names ${method}. Call the same method in both.`;
 			eventLogger.error(error);
 			return c.json({ ok: false, error }, 400);
 		}
@@ -211,7 +211,7 @@ export class SSETransport implements ITransport, IStepTransport {
 		if (this.hub.listenerCount("event") === 0) return;
 		// EventLogger.emit states every event's level, and a follower receives the events its read level allows.
 		if (event.accessLevel === undefined)
-			throw new Error(`SSETransport.sendEvent refuses an event that doesn't state its access level. Emit the event through EventLogger.emit, which states it.`);
+			throw new Error(`SSETransport.sendEvent can't send an event that has no access level. Emit the event through EventLogger.emit, which sets one.`);
 		this.hub.emit("event", this.payloadOf(event), event.accessLevel);
 	}
 
@@ -221,7 +221,7 @@ export class SSETransport implements ITransport, IStepTransport {
 		} catch (err) {
 			// JSON.stringify throws for a text longer than V8's limit, around 512MB. The record of the drop keeps the stream open.
 			const { id, timestamp, kind, accessLevel } = event;
-			const message = `the ${kind} event ${id} was dropped from the stream, since it doesn't serialize: ${errorDetail(err)}`;
+			const message = `the ${kind} event ${id} was dropped from the stream because it couldn't be serialized: ${errorDetail(err)}`;
 			this.parts.eventLogger.error(message);
 			return JSON.stringify({ type: "event", event: { id, timestamp, source: "haibun", kind: "log", level: "error", accessLevel, message } satisfies TLogEvent });
 		}

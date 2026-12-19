@@ -28,7 +28,7 @@ export function validateStep(text: string, steppers: AStepper[], held: string | 
 		const action = resolver.findSingleStepAction(text);
 		// A step with cases resolves where the caller holds one of them, and the line states which: the caller holds that case, or lacks it.
 		if (!mayCall(held, { capability: requiredAction(action.stepperName, action.actionName, action.step) }))
-			throw new Error(`"${text}" states a case of ${action.stepperName}.${action.actionName} the caller doesn't hold`);
+			throw new Error(`"${text}" uses a case of ${action.stepperName}.${action.actionName} that the caller isn't allowed to call`);
 		return { valid: true, action };
 	} catch (e) {
 		const lacks = proven ? lackedAction(text, steppers, held, features) : undefined;

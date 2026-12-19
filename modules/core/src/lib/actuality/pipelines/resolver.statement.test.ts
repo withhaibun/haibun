@@ -4,7 +4,7 @@ import * as z from "zod";
 import { AStepper } from "../../steps/domains/stepper.js";
 import { OK } from "../../domains/protocol.js";
 import { asExpandedFeatures } from "../../test/resolver-features.js";
-import { Resolver } from "./resolver.js";
+import { featureLineRefusal, lineMatchesNoStepRefusal, lineTermRefusal, Resolver, statementDoesNotResolve } from "./resolver.js";
 import { createSteppers } from "../../domains/util.js";
 import { DOMAIN_STATEMENT } from "../../domains/domains.js";
 import { itemAt } from "../../domains/item-at.js";
@@ -53,7 +53,7 @@ describe("statement variable validation", () => {
 		const features = asExpandedFeatures([{ path: "f1", content: "meta not-an-action" }]);
 		const steppers = createSteppers([StatementStepper]);
 		const resolver = new Resolver(steppers, []);
-		await expect(resolver.resolveStepsFromFeatures(features)).rejects.toThrow(/statement 'not-an-action' doesn't resolve/);
+		await expect(resolver.resolveStepsFromFeatures(features)).rejects.toThrow(statementDoesNotResolve("not-an-action", lineMatchesNoStepRefusal("not-an-action")));
 	});
 });
 
@@ -69,14 +69,15 @@ describe("a statement a line holds", () => {
 	});
 
 	it("refuses the feature at load, with the line's source, where a nested statement or one of a list doesn't resolve", async () => {
+		const notResolving = lineMatchesNoStepRefusal("not-an-action");
 		await expect(resolving("base action\nmeta meta not-an-action")).rejects.toThrow(
-			/^f1:2: statement 'meta not-an-action' doesn't resolve: statement 'not-an-action' doesn't resolve/,
+			featureLineRefusal("f1", 2, statementDoesNotResolve("meta not-an-action", statementDoesNotResolve("not-an-action", notResolving))),
 		);
-		await expect(resolving("each of base action, not-an-action")).rejects.toThrow(/^f1:1: statement 'not-an-action' doesn't resolve/);
+		await expect(resolving("each of base action, not-an-action")).rejects.toThrow(featureLineRefusal("f1", 1, statementDoesNotResolve("not-an-action", notResolving)));
 	});
 
 	it("holds a line's terms to their domains at load, and a nested statement's where it runs, after the lines that declare them", async () => {
-		await expect(resolving("named undeclared")).rejects.toThrow(/^f1:1: "named undeclared" doesn't resolve: \{name\} isn't declared yet/);
+		await expect(resolving("named undeclared")).rejects.toThrow(featureLineRefusal("f1", 1, lineTermRefusal("named undeclared", "name", "isn't declared yet")));
 		const step = itemAt(itemAt(await resolving("meta named undeclared"), 0).featureSteps, 0);
 		expect(step.statements.get("action")?.map(({ action }) => action.actionName)).toEqual(["named"]);
 	});

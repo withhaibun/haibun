@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { resolvedLink, storedHref } from "./link-resolution.js";
+import { NO_TYPE_LOCATES_PATH, pathWithoutDocumentReason, resolvedLink, storedHref } from "./link-resolution.js";
 import { LINK_TARGET } from "../domains/typed-links.js";
 import { elementFragment } from "../../domains/media-fragments.js";
 
@@ -42,10 +42,10 @@ describe("resolvedLink", () => {
 		expect(resolvedLink("#contents", vocab)).toEqual({ kind: LINK_TARGET.element, id: "contents" });
 	});
 	it("doesn't resolve a path without its document, or where no type names a record by its path, and states why", () => {
-		expect(resolvedLink("../a.md", vocab)).toMatchObject({ kind: LINK_TARGET.unresolved, reason: expect.stringMatching(/doesn't state the document/) });
+		expect(resolvedLink("../a.md", vocab)).toMatchObject({ kind: LINK_TARGET.unresolved, reason: pathWithoutDocumentReason("../a.md") });
 		expect(resolvedLink("../a.md", { ...vocab, locatedAt: () => undefined }, DOCUMENT)).toMatchObject({
 			kind: LINK_TARGET.unresolved,
-			reason: expect.stringMatching(/no persisted type/),
+			reason: expect.stringContaining(NO_TYPE_LOCATES_PATH),
 		});
 	});
 	it("stores a resolved record as the href that reads back to it", () => {

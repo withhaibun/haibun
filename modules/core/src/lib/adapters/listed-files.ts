@@ -38,7 +38,7 @@ export function listedFiles(root: string, paths: readonly string[]): string[] {
 			env: gitEnv(),
 		}).split("\0");
 	} catch (e) {
-		throw new Error(`git doesn't list the files of ${root}: ${errorDetail(e)}. Read the files of a git checkout.`);
+		throw new Error(`git couldn't list the files of ${root}: ${errorDetail(e)}. The directory must be inside a git checkout.`);
 	}
 	return [...new Set(listed.filter((file) => file !== "" && existsSync(join(root, file))))].sort();
 }

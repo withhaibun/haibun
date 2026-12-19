@@ -14,7 +14,7 @@ import { DENOTES } from "@haibun/core/lib/domains/references.js";
 import type { TStreamChunk } from "@haibun/core/lib/step-stream-context.js";
 import { afterEach, beforeEach, describe, it, expect, vi } from "vitest";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
-import type { TChatMessage } from "./shu-chat-message.js";
+import { otherBranchesSaid, type TChatMessage } from "./shu-chat-message.js";
 import { anIndividual } from "@haibun/core/lib/conversation/domains/context-patterns.js";
 import { Access, NOTE_LABEL, SEQ_PATH_LABEL } from "@haibun/core/lib/domains/resources.js";
 import { ASSUMING_MODE, EARL_ASSERTION_EDGE, EARL_LABEL, EARL_OUTCOME } from "@haibun/core/lib/domains/earl.js";
@@ -29,7 +29,7 @@ import type { TDriven as Driven } from "../../../test/driven-ask.js";
 import { DrivenStream, STREAM_ABORTED, setupShuTest, type TDispatch, type TShuTestHandle } from "../../../test/setup.js";
 import "../../components/shu-combobox.js";
 import { ShuActivityHistory } from "../../components/shu-activity-history.js";
-import { ShuAsk, NEW_CONVERSATION } from "./shu-ask.js";
+import { AS_BRANCH_OF_TURN, FORK_STARTS_BRANCH, ShuAsk, NEW_CONVERSATION, removeFileLabel } from "./shu-ask.js";
 import { CONVERSATION_OPENING, TURN_IN_FLIGHT } from "../domains/conversation.js";
 import { CLOSED_CONVERSATION, STOPPED_BY_THE_READER, askDraft, conversationState, dispatchConversationEvent, openConversation } from "../controllers/conversation-controller.js";
 import { CONVERSATION_PARAM, SHU_ATTR, SHU_TAG } from "../../../domains/elements.js";
@@ -517,7 +517,7 @@ describe("the ask and the active record", () => {
 		const files = inside<HTMLDetailsElement>(pane.shadowRoot, ".ask-files details");
 		expect(inside(files, "summary").textContent.trim(), "one line states their count and names").toBe(`2 files: ${DOOR.name}, ${LEASE.name}`);
 		expect(files.open, "each file with its Remove is behind that line").toBe(false);
-		expect([...files.querySelectorAll("li button")].map((button) => button.getAttribute("aria-label"))).toEqual([`Remove ${DOOR.name}`, `Remove ${LEASE.name}`]);
+		expect([...files.querySelectorAll("li button")].map((button) => button.getAttribute("aria-label"))).toEqual([removeFileLabel(DOOR.name), removeFileLabel(LEASE.name)]);
 		await submit(pane, "what does the lease say about the door");
 		expect(sent.at(-1)?.patterns, "each file is a record the question names").toEqual(
 			expect.arrayContaining([DOOR, LEASE].map((file) => ({ kind: DENOTES.individual, ...keptAs(file.name) }))),
@@ -793,7 +793,7 @@ describe("the transcript of a conversation that branches", () => {
 		await submit(pane, "and what else");
 		expect(turnsShown(history)).toEqual([question("0.1.1"), question("0.1.9")]);
 		await settle();
-		expect(otherBranchOn(history, "0.1.1")?.textContent).toContain("2 other branches");
+		expect(otherBranchOn(history, "0.1.1")?.textContent).toContain(otherBranchesSaid(2));
 	});
 });
 
@@ -849,7 +849,7 @@ describe("a question from the history sent again", () => {
 		expect(chatInput(pane).value).toBe("what is this");
 		const forking = inside<HTMLElement>(pane.shadowRoot, targetSelector(SHU_TARGETS["chat-forking"]));
 		expect(forking.parentElement?.classList.contains("input-line"), "it states on one line beside the draft that Send starts a branch").toBe(true);
-		expect(forking.textContent).toContain("Send starts a branch");
+		expect(forking.textContent).toContain(FORK_STARTS_BRANCH);
 		expect(pane.shadowRoot?.activeElement, "the draft takes the focus").toBe(chatInput(pane));
 		await submit(pane, "what is this, briefly");
 		expect(sent.at(-1)).toMatchObject({ inReplyTo: RESTORED, patterns: EMAIL.bundle.patterns });
@@ -879,7 +879,7 @@ describe("a discussion of a badge", () => {
 		barTurn();
 		const { pane } = await aPage();
 		await pane.discuss({ patterns: BADGE, inReplyTo: RESTORED });
-		expect(inside<HTMLElement>(pane.shadowRoot, targetSelector(SHU_TARGETS["chat-discussing"])).textContent).toContain("as a branch of its turn");
+		expect(inside<HTMLElement>(pane.shadowRoot, targetSelector(SHU_TARGETS["chat-discussing"])).textContent).toContain(AS_BRANCH_OF_TURN);
 		await submit(pane, "why is this refuted");
 		expect(sent.at(-1)).toMatchObject({ inReplyTo: RESTORED, patterns: [...OTHER.bundle.patterns, ...BADGE] });
 	});

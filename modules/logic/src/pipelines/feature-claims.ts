@@ -55,7 +55,7 @@ const derivedIndividual: TDerive = ({ derivation }, values) => individual(`${der
  *  principal every call acts as, is the record a statement names by it, such as the Principal a capability's controller reaches. */
 const UNSTORED: TIndividualOf = ({ label, id }) => {
 	if (id.startsWith(INDIVIDUAL_NAMESPACE)) return DataFactory.namedNode(id);
-	throw new Error(`a feature's claim reads its steps' values as individuals, and one names the stored ${label} record ${id}`);
+	throw new Error(`a feature's claim treats each value of its steps as an individual, but one value refers to the stored ${label} record ${id}`);
 };
 
 /** Applies the contract of each step of `steps` in order, and returns the individual the last step's products are. */
@@ -65,7 +65,7 @@ function apply(chain: TChain, steps: readonly TFeatureStep[]): string | undefine
 		const { step, stepValuesMap } = featureStep.action;
 		const termOf = (name: string): string => {
 			const value = stepValuesMap?.[name];
-			if (value === undefined) throw new Error(`\`${featureStep.in}\` doesn't state {${name}}, which its step's pattern names`);
+			if (value === undefined) throw new Error(`\`${featureStep.in}\` gives no value for {${name}}, which its step's pattern requires`);
 			return value.term;
 		};
 		const parts = stepParts(step);
@@ -121,11 +121,13 @@ export async function featureClaim(world: TWorld, steppers: AStepper[], reasoner
 	const form = CLAIM_FORM.exec(claim.trim());
 	const relation = form === null ? undefined : relations.find(({ name }) => name === form[2]);
 	if (form === null || relation === undefined)
-		throw new Error(`the claim \`${claim}\` doesn't state a relation the steppers declare as relation(individual, …). Name one of ${relations.map(({ name }) => name).join(", ")}`);
+		throw new Error(
+			`the claim \`${claim}\` isn't written as relation(individual, …) with a relation the steppers declare. Use one of ${relations.map(({ name }) => name).join(", ")}`,
+		);
 	const names = (form[3] === undefined ? "" : form[3]).split(",").map((name) => name.trim());
 	const args = names.map((name) => {
 		const bound = chain.named.get(name);
-		if (bound === undefined) throw new Error(`the claim names ${name}, which the feature ${feature} doesn't set. Name a variable a step of the feature sets`);
+		if (bound === undefined) throw new Error(`the claim refers to ${name}, which no step of the feature ${feature} sets. Use a variable that a step of the feature sets`);
 		return bound;
 	});
 	const negated = form[1] === "¬";
@@ -145,6 +147,9 @@ export async function featureClaim(world: TWorld, steppers: AStepper[], reasoner
 	return claimResult(entailment, VERDICT.unknown, `the chain doesn't derive ${missingFact(chain, holds, relation, args)}`);
 }
 
+/** The refusal of a fact that the contract of a step doesn't state, which names the fact and the line of that step. */
+export const unstatedFactRefusal = (fact: string, line: string | undefined): string => `${fact}, which the contract of \`${line}\` doesn't state`;
+
 /** Returns the first fact of `relation` between consecutive individuals from the claim's first individual to its second, through
  *  the steps that produced them, that the chain doesn't derive, with the step whose contract doesn't state it, or the claim. */
 function missingFact(chain: TChain, holds: (fact: TN3Pattern) => boolean, relation: TRelation, args: readonly string[]): string {
@@ -158,7 +163,7 @@ function missingFact(chain: TChain, holds: (fact: TN3Pattern) => boolean, relati
 	for (const [a, b] of links) {
 		if (a === undefined) continue;
 		const fact = statementTriple({ parameters: { a, b } }, { relation, args: [{ parameter: "a" }, { parameter: "b" }], negated: false }, derivedIndividual, UNSTORED);
-		if (!holds(fact)) return `${relation.name}(${nameOf(a)}, ${nameOf(b)}), which the contract of \`${chain.producedBy.get(a)?.line}\` doesn't state`;
+		if (!holds(fact)) return unstatedFactRefusal(`${relation.name}(${nameOf(a)}, ${nameOf(b)})`, chain.producedBy.get(a)?.line);
 	}
 	return `${relation.name}(${args.map(nameOf).join(", ")})`;
 }

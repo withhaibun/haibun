@@ -85,11 +85,14 @@ export function inActualityOrder(a: TActualityRow, b: TActualityRow): number {
 
 export const instant = (value: unknown): number => (typeof value === "string" ? Date.parse(value) : typeof value === "number" ? value : Number.NaN);
 
+/** The refusal for a record whose stated time doesn't read as a date and time, so its row can't be placed. */
+export const recordTimeRefusal = (id: string, value: unknown): string => `the record ${id} has the time ${JSON.stringify(value)}, which isn't a valid date and time`;
+
 /** The instant a record states it happened at. A record whose time doesn't read as an instant is refused, since a row's
  *  instant orders it and places the cursor. */
 function happenedAt(value: unknown, id: string): number {
 	const at = instant(value);
-	if (Number.isNaN(at)) throw new CachedRecordRefused(`the record ${id} states its time as ${JSON.stringify(value)}, which doesn't read as an instant`);
+	if (Number.isNaN(at)) throw new CachedRecordRefused(recordTimeRefusal(id, value));
 	return at;
 }
 
@@ -130,7 +133,7 @@ const withEdgeIds = (edges: readonly string[], record: Record<string, unknown>):
 function parsedRecord<S extends z.ZodType>(schema: S, label: string, record: Record<string, unknown>): z.output<S> {
 	const parsed = schema.safeParse(record);
 	if (parsed.success) return parsed.data;
-	throw new CachedRecordRefused(`the ${label} record ${String(record.id)} doesn't state what a ${label} states: ${z.prettifyError(parsed.error)}`);
+	throw new CachedRecordRefused(`the ${label} record ${String(record.id)} doesn't match the ${label} schema: ${z.prettifyError(parsed.error)}`);
 }
 
 /** A step's record, its edges as the ids they reach, whichever way the record states them. Everything that reads a step's record reads it here. */

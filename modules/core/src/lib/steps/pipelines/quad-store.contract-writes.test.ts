@@ -4,7 +4,7 @@ import { accessBound, inCall, inStep, runInCall, writeBound, writesInFlight } fr
 import { storeDeclaring } from "../../test/declared-types.js";
 import type { QuadStore } from "./quad-store.js";
 import { relationChange, type TStepWrites } from "../domains/contract.js";
-import { referenceTo, WriteOutsideContract } from "../../records/domains/unit.js";
+import { outsideContractRefusal, referenceTo, WriteOutsideContract } from "../../records/domains/unit.js";
 
 const [CAPABILITY, NOTE, BODY, STEP_RECORD, TIME] = ["Capability", "Note", "Body", "SeqPath", "2026-11-08T00:00:00.000Z"];
 /** A Capability owns its Body, and a Note reaches a Capability it mentions. */
@@ -113,7 +113,7 @@ describe("a unit written in a step with a contract", () => {
 				hasBody: { accessLevel: Access.public, id: "cap-3-body", text: "signed" },
 			}),
 		);
-		await expect(owned).rejects.toThrow(`${DELEGATE} writes ${BODY}.text`);
+		await expect(owned).rejects.toThrow(outsideContractRefusal(DELEGATE, [`${BODY}.text`]));
 		expect(await held(CAPABILITY, "cap-3"), "the owner isn't written without its part").toEqual([]);
 		expect(await held(BODY, "cap-3-body")).toEqual([]);
 	});
@@ -130,7 +130,7 @@ describe("a unit written in a step with a contract", () => {
 		await expect(outside).rejects.toThrow(WriteOutsideContract);
 		expect(DELEGATES.refused, "the step's record lists each refused write").toEqual([`${NOTE}.says`]);
 		await expect(inStepAt("0.1", DELEGATES, () => store.merge({ accessLevel: Access.public, "@type": NOTE, id: "n-1", says: "kept" }))).rejects.toThrow(
-			`${DELEGATE} writes ${NOTE}.says, which its contract's products and changes don't list`,
+			outsideContractRefusal(DELEGATE, [`${NOTE}.says`]),
 		);
 		expect(await held(NOTE, "n-1")).toEqual([]);
 	});

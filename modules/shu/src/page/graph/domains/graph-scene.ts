@@ -32,12 +32,21 @@ export type NodeMark = {
 
 const finite = (n: unknown): n is number => typeof n === "number" && Number.isFinite(n);
 
+/** The message for a mark whose kind isn't one of the closed mark kinds. */
+export const unknownKindRefusal = (id: string, kind: string): string => `NodeMark ${id}: unknown kind "${kind}"`;
+/** The message for a mark that states no colour. */
+export const missingColorRefusal = (id: string): string => `NodeMark ${id}: missing color`;
+/** The message for a box mark whose zExtent isn't a finite, non-negative number. */
+export const boxRequiresZExtentRefusal = (id: string): string => `NodeMark ${id}: box requires a finite zExtent >= 0`;
+/** The message for an image mark that states no src. */
+export const imageRequiresSrcRefusal = (id: string): string => `NodeMark ${id}: image requires a src`;
+
 /** Fail-fast validation of a presenter's mark, returns it so a presenter can `return assertNodeMark({...})`. */
 export function assertNodeMark(m: NodeMark): NodeMark {
-	if (!MARK_KINDS.includes(m.kind)) throw new Error(`NodeMark ${m.id}: unknown kind "${m.kind}"`);
-	if (!m.color) throw new Error(`NodeMark ${m.id}: missing color`);
-	if (m.kind === "box" && !(finite(m.zExtent) && (m.zExtent as number) >= 0)) throw new Error(`NodeMark ${m.id}: box requires a finite zExtent >= 0`);
-	if (m.kind === "image" && !m.image) throw new Error(`NodeMark ${m.id}: image requires a src`);
+	if (!MARK_KINDS.includes(m.kind)) throw new Error(unknownKindRefusal(m.id, m.kind));
+	if (!m.color) throw new Error(missingColorRefusal(m.id));
+	if (m.kind === "box" && !(finite(m.zExtent) && (m.zExtent as number) >= 0)) throw new Error(boxRequiresZExtentRefusal(m.id));
+	if (m.kind === "image" && !m.image) throw new Error(imageRequiresSrcRefusal(m.id));
 	return m;
 }
 

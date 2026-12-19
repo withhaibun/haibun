@@ -1,5 +1,6 @@
 import { describe, expect, it, onTestFinished, vi } from "vitest";
-import { UrakataRegistry, type TTickReporter } from "./urakata.js";
+import { tickerNeedsUndelegatedRefusal, UrakataRegistry, urakataNotRegisteredRefusal, urakataRunningRefusal, urakataStartInTurnRefusal, type TTickReporter } from "./urakata.js";
+import { undeclaredTickerTypesRefusal } from "../steps/derivations/ticker-declarations.js";
 import { RETAINED_TYPES, URAKATA_LABEL, type IUrakataTicker } from "../domains/urakata.js";
 import { ENDED_BY_FIELD } from "../actuality/domains/seq-path.js";
 import { getDefaultWorld as defaultWorld, callOfTest } from "../test/lib.js";
@@ -109,10 +110,8 @@ describe("UrakataRegistry", () => {
 			tick: () => undefined,
 		});
 		const starting = (call: Parameters<typeof callerAt>[0], id: string) => () => runInCall(callerAt(call), () => registry.register(ticker(id)));
-		expect(starting({ held: [EVERY_ACTION], principal: undefined, remoteAsk: "turn-1" }, "in-a-turn")).toThrow("inside a model's turn or a call confined to an audience");
-		expect(starting({ held: [EVERY_ACTION], principal: undefined, audience: "https://a.example/actors/circle" }, "confined")).toThrow(
-			"inside a model's turn or a call confined to an audience",
-		);
+		expect(starting({ held: [EVERY_ACTION], principal: undefined, remoteAsk: "turn-1" }, "in-a-turn")).toThrow(urakataStartInTurnRefusal("in-a-turn"));
+		expect(starting({ held: [EVERY_ACTION], principal: undefined, audience: "https://a.example/actors/circle" }, "confined")).toThrow(urakataStartInTurnRefusal("confined"));
 	});
 
 	it("runs each tick with its ticker's needs, at the read ceiling those actions grant and as its starter", async () => {
@@ -149,7 +148,7 @@ describe("UrakataRegistry", () => {
 			tick: () => undefined,
 		};
 		expect(() => runAuthorizedWith([readAction(Access.private)], () => Promise.resolve(registry.register(ticker)))).toThrow(
-			"Can't start the watch of Trash: it needs Write:public, which the caller doesn't hold. Delegate Write:public to the key that starts it.",
+			tickerNeedsUndelegatedRefusal("the watch of Trash", ["Write:public"]),
 		);
 	});
 
@@ -346,7 +345,7 @@ describe("UrakataRegistry", () => {
 			},
 		};
 		registry.register(ticker);
-		expect(() => registry.register(ticker)).toThrow(/is running/);
+		expect(() => registry.register(ticker)).toThrow(urakataRunningRefusal("dup"));
 		await until(() => expect(failed).toEqual(["dup"]));
 		await registry.stop("dup");
 		expect(stopped, "the stop of a failing task, reported as the failing's end").toEqual([expect.stringMatching(/^dup after \d+$/)]);
@@ -360,21 +359,21 @@ describe("UrakataRegistry", () => {
 
 	it("refuses a ticker that names a type the world doesn't declare as persisted", () => {
 		expect(() => makeRegistry().register({ needs: [], id: "stray", targetCollection: ["Nowhere"], description: "", intervalMs: 1000, tick: () => undefined })).toThrow(
-			"the ticker stray names Nowhere, which a stepper doesn't declare as a persisted type",
+			undeclaredTickerTypesRefusal("stray", ["Nowhere"]),
 		);
 	});
 
 	it("throws on unknown id for get/stop", async () => {
 		const registry = makeRegistry();
-		expect(() => registry.get("nope")).toThrow(/isn't registered; list urakata/);
-		await expect(registry.stop("nope")).rejects.toThrow(/isn't registered; list urakata/);
+		expect(() => registry.get("nope")).toThrow(urakataNotRegisteredRefusal("nope"));
+		await expect(registry.stop("nope")).rejects.toThrow(urakataNotRegisteredRefusal("nope"));
 	});
 
 	it("`forget` stops the task and removes it, and a later lookup throws", async () => {
 		const registry = makeRegistry();
 		const u = registry.register({ needs: [], id: "f1", targetCollection: TICKED, description: "", intervalMs: 1000, tick: () => undefined });
 		await registry.forget(u.id);
-		expect(() => registry.get(u.id)).toThrow(/isn't registered; list urakata/);
+		expect(() => registry.get(u.id)).toThrow(urakataNotRegisteredRefusal(u.id));
 	});
 
 	it("stopAll halts every registered urakata", async () => {

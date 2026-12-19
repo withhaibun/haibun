@@ -18,6 +18,16 @@ const ERROR_EVENT = "error";
 /** The decoders of each content encoding the relay reads, by its name. */
 const DECODERS: Readonly<Record<string, (body: Buffer) => Buffer>> = { identity: (body) => body, gzip: gunzipSync, deflate: inflateSync, br: brotliDecompressSync };
 
+/** The refusal for a body, of the request or the response named by `what`, larger than the bytes a relay records. */
+export const bodyLargerThanRelayRefusal = (what: string, limit: number): string => `${what} is larger than ${limit} bytes, the most a relay records of one body`;
+
+/** The refusal for a body whose decoded form is larger than the bytes a relay records. */
+export const decodedBodyLargerRefusal = (encoding: string, limit: number): string =>
+	`the body decoded from ${encoding} is larger than ${limit} bytes, the most a relay records of one body`;
+
+/** The refusal for a content encoding the relay has no decoder for, so the body can't be recorded as text. */
+export const undecodableEncodingRefusal = (encoding: string): string => `the relay can't decode the content encoding ${encoding}, so it can't record the body as text`;
+
 /** A relay this process runs: its origin, the exchanges it holds, within `RELAY_EXCHANGES` and `RELAY_HOLD_MS`, and how it stops. */
 export type TRecordingRelay = { readonly origin: string; readonly exchanges: readonly TRelayedExchange[]; close(): Promise<void> };
 
@@ -36,9 +46,7 @@ const bodyOf = (message: IncomingMessage, what: string, passed: (piece: Buffer) 
 			if (bytes <= RELAY_BODY_BYTES) pieces.push(piece);
 			passed(piece);
 		});
-		message.on("end", () =>
-			bytes > RELAY_BODY_BYTES ? reject(new Error(`${what} holds more than ${RELAY_BODY_BYTES} bytes, which a relay holds of a body`)) : resolve(Buffer.concat(pieces)),
-		);
+		message.on("end", () => (bytes > RELAY_BODY_BYTES ? reject(new Error(bodyLargerThanRelayRefusal(what, RELAY_BODY_BYTES))) : resolve(Buffer.concat(pieces))));
 		message.on(ERROR_EVENT, reject);
 	});
 
@@ -48,7 +56,7 @@ function decodersOf(headers: Record<string, string>): Array<[string, (body: Buff
 	const encodings = (stated === undefined ? [] : stated.split(",")).map((encoding) => encoding.trim().toLowerCase()).filter((encoding) => encoding !== "");
 	return encodings.reverse().map((encoding) => {
 		const decode = DECODERS[encoding];
-		if (decode === undefined) throw new Error(`the relay doesn't decode the content encoding ${encoding}, so a value inside the body wouldn't read in its exchange`);
+		if (decode === undefined) throw new Error(undecodableEncodingRefusal(encoding));
 		return [encoding, decode];
 	});
 }
@@ -58,7 +66,7 @@ function decodersOf(headers: Record<string, string>): Array<[string, (body: Buff
 export function decodedBody(body: Buffer, headers: Record<string, string>): string {
 	const decoded = decodersOf(headers).reduce((held, [encoding, decode]) => {
 		const opened = decode(held);
-		if (opened.length > RELAY_BODY_BYTES) throw new Error(`the body decoded from ${encoding} holds more than ${RELAY_BODY_BYTES} bytes, which a relay holds of a body`);
+		if (opened.length > RELAY_BODY_BYTES) throw new Error(decodedBodyLargerRefusal(encoding, RELAY_BODY_BYTES));
 		return opened;
 	}, body);
 	return decoded.toString("utf8");
@@ -75,7 +83,7 @@ export async function startRecordingRelay(port: number, target: string): Promise
 			const requestBody = await bodyOf(incoming, "the request");
 			const requestHeaders = headersOf(incoming.headers);
 			const { method, url: path } = incoming;
-			if (method === undefined || path === undefined) throw new Error("the request is refused: an HTTP request states its method and its path");
+			if (method === undefined || path === undefined) throw new Error("the relay received a request without a method or a path, so it can't forward the request");
 			const answered = await new Promise<IncomingMessage>((resolve, reject) => {
 				const sent = egress(forwardedTo, () => request({ host: forward.hostname, port: forward.port, method, path, headers: incoming.headers }, resolve));
 				sent.on(ERROR_EVENT, reject);
@@ -83,7 +91,7 @@ export async function startRecordingRelay(port: number, target: string): Promise
 			});
 			const responseHeaders = headersOf(answered.headers);
 			const status = answered.statusCode;
-			if (status === undefined) throw new Error(`the response of the origin ${target} is refused: an HTTP response states its status`);
+			if (status === undefined) throw new Error(`the origin ${target} sent a response without a status code, so the relay can't pass the response on`);
 			decodersOf(responseHeaders);
 			outgoing.writeHead(status, answered.headers);
 			const responseBody = await bodyOf(answered, `the response of ${target}`, (piece) => outgoing.write(piece));

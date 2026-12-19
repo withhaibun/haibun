@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { admits, connectionOf, DESTINATION_KIND, destinationText, endpointAt, HTTPS_PORT, partyAt, storeAt } from "./egress.js";
+import { admits, connectionOf, DESTINATION_KIND, destinationText, endpointAt, HTTPS_PORT, noPortRefusal, partyAt, storeAt } from "./egress.js";
 
 describe("the destination a connection leaves for", () => {
 	it("reads the host and port an address states, and the port of its scheme where it doesn't state one", () => {
@@ -10,7 +10,7 @@ describe("the destination a connection leaves for", () => {
 	});
 
 	it("refuses an address that doesn't state a port under a scheme without one, naming the address", () => {
-		expect(() => connectionOf("imap://mail.example.com/")).toThrow(/imap:\/\/mail\.example\.com\/ doesn't state a port, and its scheme isn't one of http:/);
+		expect(() => connectionOf("imap://mail.example.com/")).toThrow(noPortRefusal("imap://mail.example.com/"));
 	});
 
 	it("admits a connection to its host and port alone", () => {

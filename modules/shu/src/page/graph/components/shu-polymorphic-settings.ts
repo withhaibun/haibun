@@ -99,13 +99,13 @@ class ShuPolymorphicSettings extends ShuElement<z.ZodObject> {
 		this.activeScene = "";
 		this.sceneError = null;
 		this.onChange = () => {
-			throw new Error("shu-polymorphic-settings reports intent to its host: set .onChange");
+			throw new Error("<shu-polymorphic-settings> has no onChange handler. Its host must set .onChange.");
 		};
 		this.onApplyScene = () => {
-			throw new Error("shu-polymorphic-settings reports intent to its host: set .onApplyScene");
+			throw new Error("<shu-polymorphic-settings> has no onApplyScene handler. Its host must set .onApplyScene.");
 		};
 		this.onSaveScene = () => {
-			throw new Error("shu-polymorphic-settings reports intent to its host: set .onSaveScene");
+			throw new Error("<shu-polymorphic-settings> has no onSaveScene handler. Its host must set .onSaveScene.");
 		};
 	}
 
@@ -123,7 +123,7 @@ class ShuPolymorphicSettings extends ShuElement<z.ZodObject> {
 	/** ∠ layout: what the graph reads as, and how it gathers. Its depth controls follow, and the head-on aims come from
 	 *  the host, so the row reads as one choice about how the graph stands. */
 	private renderLayout(): TemplateResult {
-		if (this.choices.length === 0) throw new Error("shu-polymorphic-settings renders the view control from what its host's graph can draw: set .choices");
+		if (this.choices.length === 0) throw new Error("<shu-polymorphic-settings> has no views to offer. Its host must set .choices to the views its graph can show.");
 		const o = this.options;
 		return html`
 			<shu-field label="view">

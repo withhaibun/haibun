@@ -195,7 +195,7 @@ export async function readTaskStates(ports: TTaskStatesPorts, records: readonly 
 	const edges = declaredEdges(ports.domains);
 	const fieldOf = (read: TRead): string => {
 		const field = fields.get(read.address.persistedAs);
-		if (field === undefined) throw new Error(`a task read reads ${read.address.persistedAs}, a type that doesn't state actionStatus`);
+		if (field === undefined) throw new Error(`a task read returned a ${read.address.persistedAs} record, and that type has no actionStatus field`);
 		return field;
 	};
 	/** The reads of `reads` that are tasks, each with its task record. */

@@ -7,6 +7,7 @@ import { actionRefused } from "@haibun/core/lib/transport/domains/rpc-wire.js";
 import { REFUSAL_CAUSE, REMEDY } from "@haibun/core/lib/domains/refusal-terms.js";
 import type { TRefusalCause } from "@haibun/core/lib/domains/refusal.js";
 import { remainingWait } from "@haibun/core/lib/steps/pipelines/event-wait.js";
+import { LONGEST_DURATION_REFUSAL } from "@haibun/core/lib/domains/value-schemas.js";
 import { callStatedStepFrom } from "@haibun/core/lib/call-step.js";
 import { RUN_AUTHORITY, runAuthorizedWith } from "@haibun/core/lib/domains/capability-context.js";
 import { failWithDefaults, getDefaultWorld, getTestWorldWithOptions, passWithDefaults, testWithWorld } from "@haibun/core/lib/test/lib.js";
@@ -119,7 +120,7 @@ describe("a step that waits for an event", () => {
 	it("takes no limit past the longest a duration states", async () => {
 		probing(0);
 		const ran = await failWithDefaults("until the probe has fired within 301s", STEPPERS);
-		expect(lastStep(ran)).toMatchObject({ ok: false, errorMessage: expect.stringContaining("at most 5 minutes") });
+		expect(lastStep(ran)).toMatchObject({ ok: false, errorMessage: expect.stringContaining(LONGEST_DURATION_REFUSAL) });
 		expect(remaining).toEqual([]);
 	});
 });

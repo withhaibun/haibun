@@ -116,6 +116,16 @@ function describeAnchor(selector: TQuoteAnchor): string {
 	return between ? `"${selector.exact}" ${between}` : `"${selector.exact}"`;
 }
 
+/** The passage an anchor quotes, named with the anchor's id, as a refusal states it. */
+export const anchorSaid = (selector: TQuoteAnchor, anchorId: string): string => `${describeAnchor(selector)} (anchor ${anchorId})`;
+
+/** The refusal of a citation whose Body `bodyId` changed after the anchor quoted `said`. */
+export const anchorChangedRefusal = (bodyId: string, said: string): string => `Body "${bodyId}" changed after the anchor quoted ${said}`;
+
+/** The refusal of a check where `unresolved` of its `checked` citations no longer resolve, one line each. */
+export const citationsNoLongerResolveRefusal = (unresolved: readonly string[], checked: number): string =>
+	`${unresolved.length} of ${checked} citations no longer resolve:\n${unresolved.join("\n")}`;
+
 const ReferenceSchema = z.object({ "@id": z.string(), "@type": z.string() });
 /** What resolves a reference the store holds in place of a record: the remedies that open the record's address and its type's records. */
 const UnresolvedSchema = z.object({ remedies: z.array(OpenRefSchema) });
@@ -295,7 +305,7 @@ class ResourcesStepper extends AStepper implements IHasCycles {
 					if (!selector) continue;
 					checked++;
 					const bodyId = String(sourceQuad.object);
-					const said = `${describeAnchor(selector)} (anchor ${String(anchor.id)})`;
+					const said = anchorSaid(selector, String(anchor.id));
 					// Anchors into one Body read it once.
 					const read = bodiesRead.get(bodyId);
 					const reading = read === undefined ? quotedBodiesOf(store, { label: BODY_LABEL, id: bodyId }) : read;
@@ -305,11 +315,11 @@ class ResourcesStepper extends AStepper implements IHasCycles {
 						unresolved.push(`Body "${bodyId}" isn't held, so it doesn't state ${said}`);
 						continue;
 					}
-					if (anchorStateOf(String(anchor[SOURCE_DIGEST]), body.digest) === ANCHOR_STATE.stale) unresolved.push(`Body "${bodyId}" changed after the anchor quoted ${said}`);
+					if (anchorStateOf(String(anchor[SOURCE_DIGEST]), body.digest) === ANCHOR_STATE.stale) unresolved.push(anchorChangedRefusal(bodyId, said));
 					else if (!body.forms.some((text) => locateQuoteOffsets(text, selector.exact, selector.prefix, selector.suffix) !== null))
 						unresolved.push(`Body "${bodyId}" doesn't state ${said}`);
 				}
-				if (unresolved.length > 0) return actionNotOK(`${unresolved.length} of ${checked} citations no longer resolve:\n${unresolved.join("\n")}`);
+				if (unresolved.length > 0) return actionNotOK(citationsNoLongerResolveRefusal(unresolved, checked));
 				// A reference a reading wrote for a record the store doesn't hold yet is a citation that doesn't resolve until a write of the record.
 				const references = await unresolvedReferences(store);
 				const [first] = references;

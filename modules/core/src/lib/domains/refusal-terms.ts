@@ -30,6 +30,8 @@ export type TRefusalCauseName = (typeof REFUSAL_CAUSE)[keyof typeof REFUSAL_CAUS
  *  delegation the caller signs with its own key. */
 export const REMEDY = { call: "call", edit: "edit", approve: "approve", delegate: "delegate", sign: "sign" } as const;
 
+/** The statement that a record isn't one of `holder`'s, which a refusal of a record outside an audience states. */
+export const notRecordOf = (holder: string): string => `isn't a record of ${holder}`;
 /** The remedies that reload, by what they read again. */
 export const RELOAD = {
 	client: { do: "reload", what: "client" },

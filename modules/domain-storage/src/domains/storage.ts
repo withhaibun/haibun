@@ -35,6 +35,9 @@ const DOMAIN_FILE_LIST = "file-list";
 /**
  * Result from saveArtifact with paths for different consumption contexts.
  */
+/** The refusal of a path that holds no file or directory. */
+export const noFileRefusal = (where: string): string => `no file exists at ${where}`;
+
 export interface TSavedArtifact {
 	/** Absolute path where file was saved */
 	absolutePath: string;
@@ -62,8 +65,8 @@ export abstract class AStorage extends AStepper implements IHasCycles {
 		getConcerns: () => ({
 			phrases: { fileIsHeld: "file is held", createDirectory: "create directory at", listFiles: "list files from", isTheSame: "has the contents of", readFile: "read file" },
 			domains: [
-				declareDomain({ selectors: [DOMAIN_FILE_CONTENTS], schema: FileContentsSchema, description: "A file's contents, as a storage read them" }),
-				declareDomain({ selectors: [DOMAIN_FILE_LIST], schema: FileListSchema, list: listOf(FileListSchema, "files"), description: "The files a directory holds, by name" }),
+				declareDomain({ selectors: [DOMAIN_FILE_CONTENTS], schema: FileContentsSchema, description: "The contents of a file read from storage" }),
+				declareDomain({ selectors: [DOMAIN_FILE_LIST], schema: FileListSchema, list: listOf(FileListSchema, "files"), description: "The names of the files in a directory" }),
 			],
 		}),
 		// The FilePath domain's property readers read through this storage's files, held on the runtime for the feature.
@@ -183,14 +186,14 @@ export abstract class AStorage extends AStepper implements IHasCycles {
 		try {
 			this.mkdirp(dir);
 		} catch (e) {
-			throw Error(`creating ${dir}: ${String(e)}`);
+			throw Error(`the directory ${dir} couldn't be created: ${String(e)}`);
 		}
 	}
 
 	steps = declareSteps({
 		createDirectory: {
 			gwta: `create directory at {where: ${DOMAIN_FILE_PATH}}`,
-			description: "Creates the directory at the path, with its parents where they don't exist.",
+			description: "Creates the directory at the path, and any parent directories that don't exist yet.",
 			// The directory is the file system's, never a record: the step doesn't write a store record.
 			contract: { actionType: OUTSIDE_ACTION.create, changes: [] },
 			action: async ({ where }) => {
@@ -201,15 +204,15 @@ export abstract class AStorage extends AStepper implements IHasCycles {
 		fileIsHeld: {
 			gwta: `file {where: ${DOMAIN_FILE_PATH}} is held`,
 			description:
-				"Checks that the file system holds the path, such as a file an operator supplies. It reads, so a waypoint's proof states it, and a path the file system doesn't hold fails it as unknown, untested, naming the path.",
+				"Checks that a file or directory exists at the path, such as a file an operator supplies. It only reads, so a waypoint's proof can use it. When the path doesn't exist, the result is unknown and untested, and the message gives the path.",
 			readsAt: Access.public,
 			contract: { actionType: OUTSIDE_ACTION.check, changes: [] },
-			action: ({ where }) => (this.exists(where) ? OK : actionUnresponsive(`the file system doesn't hold ${where}`)),
+			action: ({ where }) => (this.exists(where) ? OK : actionUnresponsive(noFileRefusal(where))),
 		},
 		listFiles: {
 			descriptionMedia: MEDIA_TYPE.markdown,
 			gwta: `list files from {where: ${DOMAIN_FILE_PATH}}`,
-			description: 'Lists the files a directory holds, by name. Count them with `exactly` or `at least`, as in `exactly 2, list files from "tmp"`.',
+			description: 'Lists the names of the files in a directory. Count them with `exactly` or `at least`, as in `exactly 2, list files from "tmp"`.',
 			readsAt: Access.public,
 			contract: { products: DOMAIN_FILE_LIST },
 			action: async ({ where }) => {
@@ -219,13 +222,13 @@ export abstract class AStorage extends AStepper implements IHasCycles {
 		},
 		isTheSame: {
 			gwta: `{what: ${DOMAIN_FILE_PATH}} has the contents of {where: ${DOMAIN_FILE_PATH}}`,
-			description: "Reads the two files as bytes and passes when the files hold the same contents. Fails, stating both paths, when the contents differ.",
+			description: "Compares the two files byte by byte and passes when their contents are the same. Fails with both paths when the contents differ.",
 			readsAt: Access.public,
 			contract: {},
 			action: ({ what, where }) => {
 				const c1 = this.readFile(what, "binary");
 				const c2 = this.readFile(where, "binary");
-				return Buffer.from(c1 as string).equals(Buffer.from(c2 as string)) ? OK : actionNotOK(`contents are not the same ${what} ${where}`);
+				return Buffer.from(c1 as string).equals(Buffer.from(c2 as string)) ? OK : actionNotOK(`the files ${what} and ${where} have different contents`);
 			},
 		},
 		readFile: {

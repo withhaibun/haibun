@@ -44,6 +44,16 @@ import { declaredTickers, type AStepper } from "../steps/domains/stepper.js";
 
 /** The fields of a task's record that a registration leaves unstated, as it starts: what a stop, a lapse or a start-up wrote of an
  *  earlier registration of its id. */
+/** The refusal of a ticker whose id names a ticker that is still running. */
+export const urakataRunningRefusal = (id: string): string => `an urakata with the id "${id}" is already running. Stop it first, or register this one under another id.`;
+/** The refusal of a ticker started from inside a model's turn or a call limited to an audience, whose ticks would run outside that limit. */
+export const urakataStartInTurnRefusal = (id: string): string =>
+	`the urakata "${id}" can't be started from inside a model's turn or a call limited to an audience, because its ticks would run outside that limit. Start it from a statement in a feature.`;
+/** The refusal of a ticker whose needed actions the starting call doesn't hold, naming them and the key they are delegated to. */
+export const tickerNeedsUndelegatedRefusal = (description: string, missing: string[]): string =>
+	`Can't start ${description}: it needs the actions ${missing.join(", ")}, which haven't been delegated to the caller. Delegate ${missing.join(", ")} to the key that starts it.`;
+/** The refusal of a lookup of an urakata id that no ticker is registered under. */
+export const urakataNotRegisteredRefusal = (id: string): string => `no urakata with the id "${id}" is registered. List the urakata to see the registered ids.`;
 const CLEARED_AT_START: readonly (keyof TUrakata)[] = ["stoppedAt", "stopReason", "lastTickAt", ENDED_BY_FIELD, "startedBy"];
 
 /** The registry persists a failing ticker's first error and every Nth error after it. errorCount stays exact in memory, and stop() persists the exact count. */
@@ -92,20 +102,17 @@ export class UrakataRegistry implements IUrakataRegistry {
 	 *  one is refused. */
 	register(spec: IUrakataTicker): TUrakata {
 		const registered = this.entries.get(spec.id);
-		if (registered !== undefined && registered.urakata.stoppedAt === undefined) throw new Error(`an urakata of id "${spec.id}" is running; stop it, or register another id`);
+		if (registered !== undefined && registered.urakata.stoppedAt === undefined) throw new Error(urakataRunningRefusal(spec.id));
 		// A tick runs under the ticker's needs, without the starting call's audience or turn, so a confined call or a model's turn doesn't
 		// start a ticker that reads and writes outside its bound.
-		if (callAudience().audience !== undefined || turnBound() !== undefined)
-			throw new Error(
-				`the urakata "${spec.id}" is started inside a model's turn or a call confined to an audience, and its ticks run outside that bound. Start it from a statement of actuality`,
-			);
+		if (callAudience().audience !== undefined || turnBound() !== undefined) throw new Error(urakataStartInTurnRefusal(spec.id));
 		// The registry checks the starting step here once, so a missing action fails at the start rather than on every tick.
 		// Outside a dispatch inCall()?.held returns undefined, and the check passes. A feature statement of actuality holds
 		// RUN_AUTHORITY, which allows every action.
 		const held = inCall()?.held;
 		const missing = held === undefined ? [] : spec.needs.filter((action) => !capabilityAllows(held, action));
 		if (missing.length > 0) {
-			throw new Error(`Can't start ${spec.description}: it needs ${missing.join(", ")}, which the caller doesn't hold. Delegate ${missing.join(", ")} to the key that starts it.`);
+			throw new Error(tickerNeedsUndelegatedRefusal(spec.description, missing));
 		}
 		const targetCollection = requireTargetTypes(spec.targetCollection, this.world.domains, spec.id);
 		const seqPath = allocateSyntheticSeqPath(this.world);
@@ -257,13 +264,13 @@ export class UrakataRegistry implements IUrakataRegistry {
 
 	get(id: string): TUrakata {
 		const e = this.entries.get(id);
-		if (!e) throw new Error(`an urakata of id "${id}" isn't registered; list urakata to read the ids registered`);
+		if (!e) throw new Error(urakataNotRegisteredRefusal(id));
 		return e.urakata;
 	}
 
 	async stop(id: string): Promise<void> {
 		const e = this.entries.get(id);
-		if (!e) throw new Error(`an urakata of id "${id}" isn't registered; list urakata to read the ids registered`);
+		if (!e) throw new Error(urakataNotRegisteredRefusal(id));
 		await e.stop();
 	}
 
@@ -292,7 +299,7 @@ function timeoutHandle(clock: TClock, ms: number): { fired: Promise<void>; cance
  *  owns it. */
 export function urakataOf(world: TWorld): IUrakataRegistry {
 	const registry = getFromRuntime<IUrakataRegistry | undefined>(world.runtime, URAKATA);
-	if (registry === undefined) throw new Error("a ticker starts through the urakata registry, and actuality doesn't hold one; load urakata-stepper");
+	if (registry === undefined) throw new Error("a ticker can't start because no urakata registry is available. Load urakata-stepper, which provides it.");
 	return registry;
 }
 

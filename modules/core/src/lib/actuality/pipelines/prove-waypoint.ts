@@ -26,7 +26,8 @@ export async function proveWaypoint(ctx: DispatchContext, parent: TFeatureStep, 
 	const proved = await proveStatements(ctx, parent, proof);
 	if (proved.ok) return { verdict: VERDICT.proved };
 	const verdict = verdictOf(proved);
-	if (verdict === VERDICT.proved) throw new Error(`the proof of "${rule.outcome}" failed and states the verdict proved, which a failure doesn't state: ${proved.errorMessage}`);
+	if (verdict === VERDICT.proved)
+		throw new Error(`the proof of "${rule.outcome}" failed, yet its result gives the verdict proved. A failed proof can't have that verdict: ${proved.errorMessage}`);
 	return { verdict, cause: proved.errorMessage };
 }
 

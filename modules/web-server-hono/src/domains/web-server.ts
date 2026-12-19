@@ -19,6 +19,9 @@ import { requiredModuleOption } from "@haibun/core/lib/held-module-options.js";
 import { AS_SERVICE } from "@haibun/core/lib/domains/vocabularies.js";
 import { declareDomain } from "@haibun/core/lib/domains/declared-at.js";
 
+/** The refusal for an ORIGINS entry that isn't an http or https origin, naming the entry. */
+export const notAnOriginRefusal = (entry: string): string => `"${entry}" isn't an origin. ${ORIGINS_HOLD}.`;
+
 /** The port the web server listens on where its PORT option isn't set. */
 export const DEFAULT_PORT = 8123;
 
@@ -36,7 +39,7 @@ export const WEB_SERVER_ALLOW_WITHOUT_DELEGATION_OPTION = `${MODULE_OPTION_PREFI
 export const configuredServiceHost = (): string => localOrigin(Number(requiredModuleOption(WEB_SERVER_PORT_OPTION)));
 
 /** What the ORIGINS option holds, and an example, which each refusal of its value states. */
-const ORIGINS_HOLD = `${WEB_SERVER_ORIGINS_OPTION} holds each address the server is reached at with its scheme, comma-separated, such as https://example.org or http://localhost:8123`;
+const ORIGINS_HOLD = `Set ${WEB_SERVER_ORIGINS_OPTION} to each address the server is reached at, with its scheme, separated by commas, such as https://example.org or http://localhost:8123`;
 
 /** Returns the port the web server listens on, as `moduleOptions` state it, or `DEFAULT_PORT` where its PORT option isn't set. */
 export function statedPort(moduleOptions: Record<string, string | undefined>): number {
@@ -63,13 +66,13 @@ export function originList(input: string, selfPort: number): string[] {
 		.map((entry) => {
 			const resolved = withSelfPorts(entry, selfPort);
 			const url = URL.canParse(resolved) ? new URL(resolved) : undefined;
-			if (!url || !["http:", "https:"].includes(url.protocol) || url.origin !== resolved.replace(/\/$/, "")) throw new Error(`"${entry}" isn't an origin. ${ORIGINS_HOLD}.`);
+			if (!url || !["http:", "https:"].includes(url.protocol) || url.origin !== resolved.replace(/\/$/, "")) throw new Error(notAnOriginRefusal(entry));
 			return url.origin;
 		});
 }
 
 /** The refusal to start a server in production that doesn't name its origins. */
-export const ORIGINS_REQUIRED = `${WEB_SERVER_ORIGINS_OPTION} isn't set, and in production (NODE_ENV=${PRODUCTION}) a server serves only the hosts of the origins it names. ${ORIGINS_HOLD}.`;
+export const ORIGINS_REQUIRED = `${WEB_SERVER_ORIGINS_OPTION} isn't set. In production (NODE_ENV=${PRODUCTION}) a server only serves requests addressed to the hosts listed in it. ${ORIGINS_HOLD}.`;
 
 /** The host a request is addressed to, without its port, or undefined where its `Host` header is absent or doesn't parse. */
 const addressedHost = (host: string | undefined): string | undefined => (host && URL.canParse(`http://${host}`) ? new URL(`http://${host}`).hostname : undefined);
@@ -96,7 +99,7 @@ export const admitsOrigin = (origins: readonly string[], origin: string): boolea
 export function misdirected(origins: readonly string[], host: string | undefined): string {
 	const served = [...(isDev() ? ["localhost, 127.0.0.1 or [::1] from this machine"] : []), ...origins.map((origin) => new URL(origin).host)];
 	const addressed = host === undefined ? "an unnamed host" : host;
-	return `This server serves requests addressed to ${served.join(", ")}, and this one is addressed to ${addressed}. Open it at one of those, or name its address in ${WEB_SERVER_ORIGINS_OPTION}.`;
+	return `This server only serves requests addressed to ${served.join(", ")}, and this request is addressed to ${addressed}. Open it at one of those addresses, or add this address to ${WEB_SERVER_ORIGINS_OPTION}.`;
 }
 
 /** The record a mounted route is persisted as, so an observed HTTP request can edge to the endpoint it reached.
@@ -123,7 +126,7 @@ export const WEB_SERVER_CAPABILITIES = { stop: "WebServer:stop" } as const;
  * a call its caller may make is refused this way, on every transport.
  */
 export const notARead = (method: string): string =>
-	`${method} was called as a read, and it isn't one: a read writes nothing and does nothing outside the store, so its contract states no write and no Action type but a ReadAction`;
+	`${method} was called as a read, but its step isn't declared as one. A step is a read only when its contract declares no writes and no action type other than ReadAction.`;
 
 /** The runtime key that holds the web server of the feature in progress. */
 export const WEBSERVER = "webserver";
@@ -137,7 +140,7 @@ export const ROUTE = RouteTypeSchema.enum;
 /** A path parameter the route's pattern names, which every request the route matched holds. */
 export function pathParam(c: Context, name: string): string {
 	const value = c.req.param(name);
-	if (value === undefined) throw new Error(`the route that matched ${c.req.path} doesn't name a path parameter ${name}`);
+	if (value === undefined) throw new Error(`the route that matched ${c.req.path} has no path parameter named ${name}`);
 	return value;
 }
 
@@ -185,7 +188,7 @@ export const endpointDomainDefinition: TDomainDefinition = declareDomain({
 	noun: { singular: "endpoint", plural: "endpoints" },
 	selectors: [DOMAIN_ENDPOINT],
 	schema: fromJsonText(EndpointSchema),
-	description: "HTTP endpoint, route registered on the web server",
+	description: "An HTTP route registered on the web server",
 	topology: {
 		persistedAs: ENDPOINT_LABEL,
 		accessLevel: Access.private,

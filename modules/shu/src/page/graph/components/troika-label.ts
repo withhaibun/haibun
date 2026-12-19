@@ -346,7 +346,7 @@ export function spriteVisual(
 ): NodeVisual {
 	const obj = painted.object;
 	const material = obj.material;
-	if (material === undefined) throw new Error("spriteVisual: a painted mark dims through its material, which its paint (paintMarkScene) builds");
+	if (material === undefined) throw new Error("spriteVisual: the painted mark has no material, so it can't be dimmed. paintMarkScene must build one.");
 	const glow = new MarkGlow(
 		() => {
 			const g = makeGlow(highlight.three, highlight.color, highlight.renderOrder);
@@ -526,7 +526,8 @@ export function makeTroikaText(
 			return halo;
 		},
 		set halo(color: string | undefined) {
-			if (halo === undefined || color === undefined) throw new Error(`the label "${content}" was drawn ${halo === undefined ? "without" : "with"} a halo, which it keeps`);
+			if (halo === undefined || color === undefined)
+				throw new Error(`the label "${content}" was drawn ${halo === undefined ? "without" : "with"} a halo, and that can't be changed after the label is made`);
 			halo = color;
 			t.outlineColor = color;
 		},

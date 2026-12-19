@@ -18,7 +18,7 @@ import { typeCollectionRemedy } from "../../domains/references.js";
 import { INVALIDATION_DOMAINS, INVALIDATION_LABEL } from "../domains/invalidation.js";
 import { NODE_KEY, referenceTo } from "../domains/unit.js";
 import { TASK_STATE, TASK_STATES_FIELD, TASK_WAITS_FOR_FIELD } from "../domains/task-state.js";
-import { readRecordQuery } from "./record-query.js";
+import { pageRecordGoneRefusal, readRecordQuery } from "./record-query.js";
 import { getDefaultWorld } from "../../test/lib.js";
 import { GraphQuerySchema, MAX_REACHING_RECORDS, PAGE_ROWS, pageBound } from "../../steps/domains/quad-types.js";
 import { EDGES_FIELD } from "../domains/individual-with-edges.js";
@@ -428,7 +428,7 @@ describe("readRecordQuery's withEdges", () => {
 		await elsewhere.merge(taskNode("gone", ACTION_STATUS.completed));
 		const query = { label: TASK, bound: pageBound(PAGE_ROWS), accessLevel: AccessQuery.all, withEdges: 1 };
 		const page = await readRecordQuery(getDefaultWorld(), query, (compiled) => elsewhere.readRecords(compiled), ports);
-		expect(page).toEqual({ refused: expect.stringContaining(`doesn't hold ${TASK} gone`) });
+		expect(page).toEqual({ refused: pageRecordGoneRefusal(TASK, "gone") });
 	});
 
 	it("is refused by the schema past the records one read follows, and a query without it returns no edges", async () => {

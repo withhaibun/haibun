@@ -109,7 +109,7 @@ async function resolutions(scope: TGoalScope, goals: readonly string[], facts: r
 }
 
 /** Why a goal doesn't hold, as its resolution states it: the goal it couldn't prove, or a plan without a step to take. */
-const unmetOf = ({ goal, unmet }: TGoalResolution): string => (unmet === undefined ? `its plan for ${goal} doesn't hold a step to take` : unmet);
+const unmetOf = ({ goal, unmet }: TGoalResolution): string => (unmet === undefined ? `its plan for ${goal} has no step to take` : unmet);
 
 /** Proves a goal over the facts the store holds now. */
 async function resolutionOf(scope: TGoalScope, goal: string): Promise<TGoalResolution> {
@@ -144,7 +144,7 @@ export async function resolved(scope: TGoalScope, parent: TFeatureStep, goal: st
 	const line = stated?.object;
 	if (typeof line !== "string")
 		throw new Error(
-			`The fact ${fact} that proves \`${parent.in}\` names the record ${record}, which the store doesn't hold with its line. Run the line that states the fact again.`,
+			`The fact ${fact} that proves \`${parent.in}\` refers to the record ${record}, which the store doesn't have with its line. Run the line that produced the fact again.`,
 		);
 	return actionOKWithProducts({ ...resolution, statements: [line, renderStepLine(pattern, { goal: literalTerm(goal, DOMAIN_DOMAIN_KEY) }, [])] });
 }
@@ -156,14 +156,15 @@ export async function ensured(scope: TGoalScope, parent: TFeatureStep, goal: str
 	const [plan] = resolution.plans;
 	if (plan === undefined) return actionNotOK(`\`${parent.in}\` doesn't hold: ${unmetOf(resolution)}`);
 	const supplied = argumentsOf(plan);
-	if (supplied.length > 0) return actionNotOK(`\`${parent.in}\` needs ${supplied.join(", ")} from the caller, which its plan takes. Supply each through \`plan "${goal}"\`.`);
+	if (supplied.length > 0)
+		return actionNotOK(`\`${parent.in}\` needs the caller to supply ${supplied.join(", ")}, which its plan takes as input. Supply each through \`plan "${goal}"\`.`);
 	for (const step of plan.steps) {
 		const { result } = await proveUnder(scope.ctx, parent, stepMethodName(step.stepperName, step.stepName), {});
 		if (!result.ok) return actionNotOK(`\`${parent.in}\` stopped at \`${result.in}\`, which failed: ${result.errorMessage}`);
 	}
 	const again = await resolutionOf(scope, goal);
 	if (again.verdict === VERDICT.proved) return actionOKWithProducts(again);
-	return actionNotOK(`The steps of the plan for \`${parent.in}\` passed, and a fact of ${goal} still doesn't hold. Declare ${goal} as the products of the plan's last step.`);
+	return actionNotOK(`The steps of the plan for \`${parent.in}\` passed, but there is still no fact of ${goal}. Declare ${goal} as the products of the plan's last step.`);
 }
 
 /** Writes a plan's record in place of the record it held, at the read level of its caller, so its owner reads it back. The
@@ -185,7 +186,7 @@ async function writePlan(scope: TGoalScope, plan: string, { goal, owner, factIds
 async function readPlan(store: IQuadStore, plan: string): Promise<TPlanRecord> {
 	const held = Object.fromEntries((await readerOf(store).facts({ subject: plan, namedGraph: PLAN_LABEL })).map(({ predicate, object }) => [predicate, object]));
 	const read = PlanRecordSchema.pick({ goal: true, owner: true, factIds: true }).safeParse(held);
-	if (!read.success) throw new Error(`The store doesn't hold the plan ${plan}. Begin a plan with \`plan\` and its goal, and advance the plan it returns.`);
+	if (!read.success) throw new Error(`The store has no plan ${plan}. Begin a plan with \`plan\` and its goal, and advance the plan it returns.`);
 	return read.data;
 }
 
@@ -193,7 +194,7 @@ async function readPlan(store: IQuadStore, plan: string): Promise<TPlanRecord> {
 async function planProducts(scope: TGoalScope, line: string, plan: string, goal: string, factIds: string[]): Promise<TActionResult> {
 	const resolution = await resolutionOf(scope, goal);
 	const next = resolution.verdict === VERDICT.proved ? undefined : resolution.plans[0]?.steps[0];
-	if (resolution.verdict === VERDICT.unknown && next === undefined) return actionUnknown(`\`${line}\` doesn't have a plan that reaches ${goal}: ${unmetOf(resolution)}`);
+	if (resolution.verdict === VERDICT.unknown && next === undefined) return actionUnknown(`no plan was found for \`${line}\` that reaches ${goal}: ${unmetOf(resolution)}`);
 	if (next === undefined) return actionOKWithProducts(PlanProgressSchema.parse({ plan, goal, status: PLAN_STATUS.ended, needs: [], factIds }));
 	const method = stepMethodName(next.stepperName, next.stepName);
 	const needs = [...scope.ctx.registry.named(method).paramDomainKeys.keys()];
@@ -203,7 +204,7 @@ async function planProducts(scope: TGoalScope, line: string, plan: string, goal:
 /** Begins a plan toward a goal that isn't proved, under the principal that begins it, named by the record of the step. */
 export async function planBegun(scope: TGoalScope, parent: TFeatureStep, goal: string): Promise<TActionResult> {
 	if ((await resolutionOf(scope, goal)).verdict === VERDICT.proved)
-		return actionNotOK(`\`${parent.in}\` doesn't need a plan: a fact of ${goal} already holds. Read it with \`resolve "${goal}"\`.`);
+		return actionNotOK(`\`${parent.in}\` doesn't need a plan because a fact of ${goal} already exists. Read it with \`resolve "${goal}"\`.`);
 	const plan = stepRecordOf(scope.ctx.world.tag, parent.seqPath);
 	const owner = inCall()?.principal;
 	await writePlan(scope, plan, { goal, factIds: [], ...(owner === undefined ? {} : { owner }) });
@@ -217,7 +218,9 @@ export async function planAdvanced(scope: TGoalScope, parent: TFeatureStep, plan
 	const held = await readPlan(store, plan);
 	if (held.owner !== inCall()?.principal) {
 		const began = held.owner === undefined ? "a caller without a principal" : held.owner;
-		return actionNotOK(`\`${parent.in}\` advances a plan that ${began} began. Begin a plan of your own with \`plan "${held.goal}"\`.`);
+		return actionNotOK(
+			`\`${parent.in}\` tries to advance a plan that ${began} began, and only the caller that began a plan may advance it. Begin a plan of your own with \`plan "${held.goal}"\`.`,
+		);
 	}
 	const resolution = await resolutionOf(scope, held.goal);
 	const next = resolution.plans[0]?.steps[0];
@@ -244,7 +247,7 @@ async function snapshotOf(scope: TGoalScope, asOf: readonly number[] | undefined
 		const domain = world.domains[resolution.goal];
 		const description = domain?.description ?? domain?.schema.description;
 		if (description === undefined)
-			throw new Error(`The goal ${resolution.goal} doesn't have a description. Describe its schema with .describe("…"), or set description on its domain definition.`);
+			throw new Error(`The goal ${resolution.goal} has no description. Describe its schema with .describe("…"), or set description on its domain definition.`);
 		return [{ domain: resolution.goal, description, resolution }];
 	});
 	return {

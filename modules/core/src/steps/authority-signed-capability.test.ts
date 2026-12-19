@@ -23,9 +23,11 @@ import AuthorityStepper from "./authority-stepper.js";
 import ResourcesStepper from "./resources-stepper.js";
 import VariablesStepper from "./variables-stepper.js";
 import { declareDomain } from "../lib/domains/declared-at.js";
-import { admitOpening } from "../lib/domains/capability-context.js";
+import { admitOpening, openingOutsideCaveatRefusal } from "../lib/domains/capability-context.js";
 import { CAVEAT_TYPE, CAVEATED_ACTION, type TOpeningCaveat } from "../lib/domains/caveats.js";
 import { actionOK } from "../lib/domains/util.js";
+import { causeSaid, EXCEEDED_BOUND } from "../lib/domains/refusal.js";
+import { REFUSAL_CAUSE } from "../lib/domains/refusal-terms.js";
 import { TEST_STEP } from "../lib/test/test-step.js";
 
 const TEST_NODE_LABEL = "TestNode";
@@ -136,7 +138,7 @@ holding capability cap over "urn:res:2", note on "${TEST_NODE_LABEL}" "node-1" w
 		const result = await testWithWorld(world, [feature], STEPPERS);
 		expect(result.ok).toBe(false);
 		const refusals = result.featureResults.flatMap((fr) => fr.stepResults.flatMap((sr) => (sr.ok ? [] : [sr.errorMessage])));
-		expect(refusals.join("\n")).toContain("the call exceeds the capability by target: it states urn:res:2");
+		expect(refusals.join("\n")).toContain(causeSaid({ cause: REFUSAL_CAUSE.exceeds, bound: EXCEEDED_BOUND.target, stated: "urn:res:2", held: "urn:res:1" }));
 		expect(await readUpTo(world.shared.getStore(), { accessLevel: AccessQuery.all, label: NOTE_LABEL }, MAX_PAGE_ROWS)).toHaveLength(0);
 	});
 
@@ -152,7 +154,9 @@ holding capability cap over "urn:res:2", note on "${TEST_NODE_LABEL}" "node-1" w
 		const result = await holding(9000);
 		expect(result.ok).toBe(false);
 		const refusals = result.featureResults.flatMap((fr) => fr.stepResults.flatMap((sr) => (sr.ok ? [] : [sr.errorMessage])));
-		expect(refusals.join("\n")).toContain("is refused by the capability's PortRangeCaveat");
+		expect(refusals.join("\n")).toContain(
+			openingOutsideCaveatRefusal({ action: CAVEATED_ACTION.listen, what: "a test's server", port: 9000 }, { type: CAVEAT_TYPE.portRange, from: 8000, to: 8099 }),
+		);
 	});
 
 	it("fails the step and doesn't write a record when the registered verifier rejects the signed capability", async () => {

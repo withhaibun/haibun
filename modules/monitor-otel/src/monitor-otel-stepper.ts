@@ -21,11 +21,14 @@ import { declareSteps } from "@haibun/core/lib/steps/domains/stepper.js";
 const OTLP_ENDPOINT = "http://localhost:4318";
 const SERVICE_NAME = "haibun";
 
+/** The statement that a provider's flush of `what` failed, with the detail of the failure. */
+export const flushFailedSaid = (what: string, detail: string): string => `flushing ${what} failed: ${detail}`;
+
 /** Flushes a provider and shuts it down, and returns why the flush failed, or undefined where it exported. */
 async function flushFailure(provider: { forceFlush(): Promise<void>; shutdown(): Promise<void> }, what: string): Promise<string | undefined> {
 	const failure = await provider.forceFlush().then(
 		() => undefined,
-		(e: unknown) => `flushing ${what} failed: ${errorDetail(e)}`,
+		(e: unknown) => flushFailedSaid(what, errorDetail(e)),
 	);
 	await provider.shutdown();
 	return failure;

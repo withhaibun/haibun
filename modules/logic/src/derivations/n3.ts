@@ -35,7 +35,7 @@ export function literalOf(value: unknown, datatype?: string): Literal {
 	if (typeof value === "number" && Number.isFinite(value)) return typed(String(value), Number.isInteger(value) ? XSD.integer : XSD.decimal);
 	if (typeof value === "boolean") return typed(String(value), XSD.boolean);
 	if (typeof value === "object" && value !== null) return literal(JSON.stringify(value), namedNode(RDF.JSON));
-	throw new Error(`a store's value ${JSON.stringify(value)} doesn't have an N3 term. Store a string, a finite number, a boolean, a time or a JSON value.`);
+	throw new Error(`a store's value ${JSON.stringify(value)} can't be written as an N3 term. Store a string, a finite number, a boolean, a time or a JSON value.`);
 }
 
 /** A formula: the patterns between its braces. */
@@ -96,7 +96,7 @@ export function listItems(quads: readonly Quad[], node: Term): Term[] {
 		listsByQuads.set(quads, lists);
 	}
 	const items = lists[node.value];
-	if (items === undefined) throw new Error(`the reasoner's output names a list ${node.value} its quads don't state. Check the rules that derive it.`);
+	if (items === undefined) throw new Error(`the reasoner's output refers to a list ${node.value} that its quads don't define. Check the rules that derive it.`);
 	return items;
 }
 
@@ -170,12 +170,25 @@ export type TRecordTerms = {
 	individualAt: (address: string) => NamedNode;
 };
 
+/** The refusal of an IRI that is no record's IRI of a persisted type. */
+export const notRecordIriRefusal = (iri: string): string => `${iri} isn't the IRI of a record of a persisted type. Build a record's IRI with recordIri.`;
+
+/** The refusal of persisted types whose labels are one label in lower case, so their records share IRIs. */
+export const sharedLowerLabelRefusal = (labels: readonly string[]): string =>
+	`two persisted types share a label in lower case, so their records share IRIs. Rename one of ${labels.join(", ")}.`;
+
+/** The refusal of a label that names no persisted type, which has no N3 terms. */
+export const notPersistedTypeRefusal = (label: string): string => `${label} isn't a persisted type, so its records have no N3 terms. Use a type the steppers declare.`;
+
+/** The refusal of a served context that binds no namespace for the records' prefix. */
+export const noNamespaceRefusal = (prefix: string): string => `the served context has no namespace for the records' prefix ${prefix}. Pass the records to getJsonLdContext.`;
+
 /** Returns the N3 terms of the records of the types a concern catalog states, under the served context, which binds the records'
  *  prefix. Each field's and edge's IRI, and the kind of term a field's value is, are those of `definitions`, the context's processed
  *  definitions, as a JSON-LD processor expands a record of the type. */
 export function recordTerms(catalog: TConcernCatalog, context: Record<string, unknown>, records: TRecordNamespace, definitions: TTermDefinitions): TRecordTerms {
 	const namespace = context[records.prefix];
-	if (typeof namespace !== "string") throw new Error(`the served context doesn't bind the records' prefix ${records.prefix}. Pass the records to getJsonLdContext.`);
+	if (typeof namespace !== "string") throw new Error(noNamespaceRefusal(records.prefix));
 	const types = new Map(
 		Object.values(catalog.persisted).map(({ label, properties, edges }): [string, TTypeTerms] => {
 			const defined = definitions.get(label);
@@ -198,11 +211,10 @@ export function recordTerms(catalog: TConcernCatalog, context: Record<string, un
 		),
 	);
 	const byLowerLabel = new Map([...types.keys()].map((label) => [label.toLowerCase(), label]));
-	if (byLowerLabel.size < types.size)
-		throw new Error(`two persisted types share a label in lower case, so their records share IRIs. Rename one of ${[...types.keys()].join(", ")}.`);
+	if (byLowerLabel.size < types.size) throw new Error(sharedLowerLabelRefusal([...types.keys()]));
 	const typeOf = (label: string): TTypeTerms => {
 		const held = types.get(label);
-		if (held === undefined) throw new Error(`${label} isn't a persisted type, so its records don't have N3 terms. Name a type the steppers declare.`);
+		if (held === undefined) throw new Error(notPersistedTypeRefusal(label));
 		return held;
 	};
 	/** The IRI of a record of a persisted type: its record IRI, expanded through the context. */
@@ -216,7 +228,7 @@ export function recordTerms(catalog: TConcernCatalog, context: Record<string, un
 		if (held !== undefined) return held;
 		// A store states a vocabulary edge, such as a record's provenance, on a type that doesn't declare it.
 		if (referenced && isVocabularyEdge(key)) return { iri: namedNode(iriIn(context, REL_CONTEXT[key as TRel])), targets: [] };
-		throw new Error(`${label} doesn't declare the field ${key}, so its facts don't have an N3 predicate. Declare the field in the type's topology.`);
+		throw new Error(`${label} doesn't declare the field ${key}, so its facts have no N3 predicate. Declare the field in the type's topology.`);
 	};
 	const objectOf = (fact: TFact): Quad_Object => {
 		const { namedGraph, predicate, object } = fact;
@@ -247,7 +259,7 @@ export function recordTerms(catalog: TConcernCatalog, context: Record<string, un
 	};
 	const addressOf = (individual: Term): { persistedAs: string; id: string } => {
 		const address = recordAt(individual);
-		if (address === undefined) throw new Error(`${individual.value} isn't the IRI of a record of a persisted type. Name a record as recordIri names it.`);
+		if (address === undefined) throw new Error(notRecordIriRefusal(individual.value));
 		return address;
 	};
 	const keyIn = (label: string, predicate: Term): string | undefined => {

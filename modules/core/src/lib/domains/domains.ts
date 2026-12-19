@@ -270,11 +270,15 @@ const PRIMITIVE_DOMAINS: ReadonlySet<string> = new Set<string>([
  *  against a long text would hold the page or the process that matches it. */
 export const MAX_GLOB_WILDCARDS = 8;
 
+/** The refusal of a glob with more wildcards than a glob holds, which names the limit. */
+export const globWildcardsRefusal = (glob: string, count: number): string =>
+	`the glob ${JSON.stringify(glob)} has ${count} wildcards, and a glob can have at most ${MAX_GLOB_WILDCARDS}`;
+
 /** A glob as the source of an anchored regular expression that matches what it matches. A run of wildcards reads as one. */
 export function globSource(glob: string): string {
 	const collapsed = glob.replace(/\*+/g, "*");
 	const count = collapsed.split("*").length - 1;
-	if (count > MAX_GLOB_WILDCARDS) throw new Error(`the glob ${JSON.stringify(glob)} holds ${count} wildcards, and a glob holds at most ${MAX_GLOB_WILDCARDS}`);
+	if (count > MAX_GLOB_WILDCARDS) throw new Error(globWildcardsRefusal(glob, count));
 	return `^${collapsed.replace(/[.+?^${}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*")}$`;
 }
 
@@ -285,13 +289,21 @@ export const isPrimitiveDomain = (domainKey: string): boolean => domainParts(dom
  *  primitive and a value domain that doesn't name a thing. A persisted type, or a reference to one, is a thing a step
  *  produces. A caller writes a composite whose fields name things, and a step that takes it takes what its fields name
  *  (`fieldRangesOf`). */
+/** The refusal of `where` reading the domain `key`, which no loaded stepper registers. */
+export const unregisteredDomainUseRefusal = (where: string, key: string): string =>
+	`${where} uses the domain "${key}", which no loaded stepper registers. A domain must be declared by a stepper in getConcerns, or be a registered union of such domains.`;
+
+/** The refusal of a domain whose UI component isn't a custom element's name, which says how to write it. */
+export const uiComponentNameRefusal = (domainKey: string, component: string): string =>
+	`the domain ${domainKey} has the UI component ${component}, which isn't a custom element's name. Write it in lower case, with a hyphen, as customElements.define takes it`;
+
+/** The refusal of a domain whose presentation fails its schema, which states each issue. */
+export const invalidPresentationRefusal = (domainKey: string, issues: string): string => `the domain ${domainKey} has an invalid presentation (ui): ${issues}`;
+
 /** The domain `key` names, which `where` reads. A domain the loaded steppers don't register is refused, naming what read it. */
 export function registeredDomain(domains: Record<string, TRegisteredDomain> | undefined, key: string, where: string): TRegisteredDomain {
 	const domain = domains?.[key];
-	if (!domain)
-		throw new Error(
-			`${where} names the domain "${key}", which the loaded steppers don't register. A domain is one a stepper declares in getConcerns, or a union of them registered as one.`,
-		);
+	if (!domain) throw new Error(unregisteredDomainUseRefusal(where, key));
 	return domain;
 }
 
@@ -325,26 +337,20 @@ export const registerDomains = (world: TWorld, results: TDomainDefinition[][]) =
 			// definition with another schema would leave its stepper reading a schema it doesn't declare, and is refused.
 			const registered = world.domains[domainKey];
 			if (registered !== undefined) {
-				if (registered.schema !== definition.schema)
-					throw new Error(
-						`the domain ${domainKey} is declared by ${registered.stepperName} and again, with another schema, by ${definition.stepperName}. Declare it once, and share that definition`,
-					);
+				if (registered.schema !== definition.schema) throw new Error(redeclaredDomainRefusal(domainKey, registered.stepperName, definition.stepperName));
 				continue;
 			}
 			const { topology } = definition;
 			if (isPersisted(topology) && !DeclaredLevelsSchema.safeParse(topology.accessLevel).success)
 				throw new Error(
-					`The type ${topology.persistedAs} persists records, and its topology doesn't state accessLevel as one level or a list of distinct levels. State accessLevel as one of ${AccessLevelSchema.options.join(", ")}, or as a list of two or more of them.`,
+					`The type ${topology.persistedAs} persists records, so its topology needs accessLevel as one level or a list of different levels. Set accessLevel to one of ${AccessLevelSchema.options.join(", ")}, or to a list of two or more of them.`,
 				);
 			const claimError = isPersisted(topology) ? claimDeclarationError(topology) : undefined;
 			if (claimError !== undefined) throw new Error(claimError);
 			const component = definition.ui?.component;
-			if (component !== undefined && !(typeof component === "string" && isCustomElementName(component)))
-				throw new Error(
-					`the domain ${domainKey} names its UI component ${String(component)}, which isn't a custom element's name. Name it in lower case, with a hyphen, as customElements.define takes it`,
-				);
+			if (component !== undefined && !(typeof component === "string" && isCustomElementName(component))) throw new Error(uiComponentNameRefusal(domainKey, String(component)));
 			const ui = definition.ui === undefined ? undefined : DomainUiSchema.safeParse(definition.ui);
-			if (ui?.success === false) throw new Error(`the domain ${domainKey} declares its presentation (ui) wrongly: ${ui.error.issues.map(({ message }) => message).join("; ")}`);
+			if (ui?.success === false) throw new Error(invalidPresentationRefusal(domainKey, ui.error.issues.map(({ message }) => message).join("; ")));
 			world.domains[domainKey] = toRegisteredDomain(definition, world.resolveOrigin);
 		}
 	}
@@ -385,7 +391,7 @@ export const deriveNamingDomains = (domains: Record<string, TRegisteredDomain>, 
 		const ref = refDomainKey(key);
 		// A reference checks its id by the type's id field, so a record not yet stored is named by an id the type would hold.
 		const id = unwrapToShape(domain.schema)?.[domain.topology.id];
-		if (id === undefined) throw new Error(`${key}'s schema doesn't state its id field ${domain.topology.id}`);
+		if (id === undefined) throw new Error(`${key}'s schema has no field ${domain.topology.id}, which its topology declares as the id field`);
 		domains[ref] = toRegisteredDomain(
 			{ ...individualRefDomain(ref, key, id as z.ZodType<string>, `A reference to a ${domain.topology.persistedAs} by its id`), origin: domain.origin },
 			resolve,
@@ -428,11 +434,21 @@ export const asDomainKey = (domains: string[]) => domains.sort().join(DOMAIN_UNI
  *  the resolved TStepValue, and `declareSteps` reads that from this type. */
 type TUnionDomainKey = `${string}${typeof DOMAIN_UNION}${string}`;
 
+/** The phrase of a schema that lacks the field an edit is stamped on. */
+export const editFieldUnheldPhrase = (field: string): string => `${field}, which an edit sets`;
+/** The phrase of a schema that lacks the name field a text fills. */
+export const nameFieldUnheldPhrase = (nameFrom: string): string => `${NAME_FIELD}, which is filled from ${nameFrom}`;
+/** The phrase of a schema that lacks the field a record's name is read from. */
+export const nameFromUnheldPhrase = (nameFrom: string): string => `${nameFrom}, which a record's name is read from`;
+/** The refusal of a type whose schema lacks the fields its topology states, naming each field and what states it. */
+export const schemaMissingRefusal = (persistedAs: string, unheld: readonly string[]): string =>
+	`the type ${persistedAs}'s schema is missing ${unheld.join(", or ")}. Declare the field in the schema`;
 /** The key of the union of the domains, in the order `asDomainKey` states them. Throws where fewer than two domains are given,
  *  since one domain's key is the domain's own. */
 export function unionDomainKey(domains: readonly string[]): TUnionDomainKey {
 	const [first, ...rest] = [...domains].sort();
-	if (first === undefined || rest.length === 0) throw new Error(`a union domain joins two or more domains, and ${JSON.stringify(domains)} doesn't; name the domain itself`);
+	if (first === undefined || rest.length === 0)
+		throw new Error(`a union domain needs two or more domains, and ${JSON.stringify(domains)} has fewer. For one domain, use the domain's own key`);
 	return `${first}${DOMAIN_UNION}${rest.join(DOMAIN_UNION)}`;
 }
 
@@ -447,7 +463,7 @@ export const normalizeDomainKey = (domain: string) => {
 		.filter(Boolean);
 	const normalized = asDomainKey(parts);
 	if (domain !== normalized) {
-		throw Error(`the domain key "${domain}" states its parts out of order; write it as "${normalized}"`);
+		throw Error(`the domain key "${domain}" has its parts out of order. Write it as "${normalized}"`);
 	}
 	return normalized;
 };
@@ -483,7 +499,7 @@ export const LineSchema = z.string().refine((text) => !CONTROL_CHARACTER.test(te
 export const createEnumDomainDefinition = ({ name, values, description, ordered }: TEnumDomainInput): TDomainDefinition => {
 	const domainName = sanitizeToken(name);
 	if (!domainName) {
-		throw new Error(`a domain declaration names a domain of "${name}", which doesn't hold a letter or a digit; name the domain`);
+		throw new Error(`the domain name "${name}" has no letter or digit. Give the domain a name`);
 	}
 	const uniqueValues = normalizeEnumValues(domainName, values, ordered === true);
 	const descriptor = description ?? `${domainName} values: ${uniqueValues.join(", ")}`;
@@ -497,6 +513,10 @@ export const createEnumDomainDefinition = ({ name, values, description, ordered 
 	});
 };
 
+/** The refusal of a persisted type that states `sameAs` in its schema or its topology and not in the other, which says what each form takes. */
+export const outsideIdentityRefusal = (persistedAs: string, inSchema: boolean): string =>
+	`The type ${persistedAs} has ${LinkRelations.SAME_AS.rel} in its ${inSchema ? "schema" : "topology"} and not in its ${inSchema ? "topology" : "schema"}. A type with outside identities composes OutsideIdentityPart in its schema and declares ${LinkRelations.SAME_AS.rel} in its topology. A type without them does neither.`;
+
 /** What refuses a persisted type whose schema and topology disagree about `sameAs`: a type states it in its schema and declares its relation together,
  *  by composing `OutsideIdentityPart`, or states neither, so a write that names an outside identity for a type without any is refused. */
 function outsideIdentityError(topology: THypermediaTopology, schema: z.ZodType): string | undefined {
@@ -504,7 +524,7 @@ function outsideIdentityError(topology: THypermediaTopology, schema: z.ZodType):
 	const inSchema = unwrapToShape(schema)?.[SAME_AS] !== undefined;
 	const declared = topology.properties[SAME_AS] !== undefined || topology.edges?.[SAME_AS] !== undefined;
 	if (inSchema === declared) return undefined;
-	return `The type ${topology.persistedAs} ${inSchema ? "states" : "declares"} ${SAME_AS} and doesn't ${inSchema ? "declare" : "state"} it. A type with outside identities composes OutsideIdentityPart and declares ${SAME_AS} as a property; a type without them does neither.`;
+	return outsideIdentityRefusal(topology.persistedAs, inSchema);
 }
 
 /**
@@ -517,32 +537,47 @@ function withRecordProperties(topology: TDomainTopology | undefined): TDomainTop
 	return { ...topology, properties: { ...topology.properties, accessLevel: LinkRelations.ACCESS_LEVEL.rel, generatedAtTime: LinkRelations.GENERATED_AT_TIME.rel } };
 }
 
+/** The refusal of a domain whose description is empty, which states what its values are. */
+export const emptyDescriptionRefusal = (selectors: readonly string[]): string =>
+	`the domain ${selectors.map((selector) => `"${selector}"`).join(" | ")} has an empty description. State what its values are in its description.`;
+
+/** The refusal of a source property whose ceiling in bytes is not a whole number above zero, or is absent. */
+export const sourceMaxBytesRefusal = (property: string, maxBytes: number | undefined): string =>
+	`the source property ${property} has ${maxBytes === undefined ? "no maxBytes" : `maxBytes ${maxBytes}`}. Set maxBytes to a whole number of bytes above zero`;
+
+/** The refusal of a type that declares a key as both a property and an edge, which says to declare each key once. */
+export const punnedKeysRefusal = (persistedAs: string, punned: readonly string[]): string =>
+	`the type ${persistedAs} declares ${punned.join(", ")} as a property and as an edge. Declare each key once, as an edge or as a property.`;
+
+/** The declarer a refusal names for a definition registered without its stepper's name. */
+const UNNAMED_DECLARER = "a definition that names no stepper";
+/** The refusal of a domain that two steppers declare with another schema, which names both steppers. */
+export const redeclaredDomainRefusal = (domainKey: string, registeredBy: string | undefined, redeclaredBy: string | undefined): string =>
+	`the domain ${domainKey} is declared by ${registeredBy ?? UNNAMED_DECLARER} and again, with another schema, by ${redeclaredBy ?? UNNAMED_DECLARER}. Declare it once, and share that definition`;
+
 /** Registers a definition: checks its description, its source properties and its type's keys, and resolves its origin through `resolve`. */
 export const toRegisteredDomain = (definition: TDomainDefinition, resolve: TResolveOrigin): TRegisteredDomain => {
 	const identityError = isPersisted(definition.topology) ? outsideIdentityError(definition.topology, definition.schema) : undefined;
 	if (identityError !== undefined) throw new Error(identityError);
 	// A declaration registers only with a description, which states what its records' values are.
-	if (definition.description.trim() === "")
-		throw new Error(`the domain ${definition.selectors.map((selector) => `"${selector}"`).join(" | ")} has an empty description. State what its values are in its description.`);
+	if (definition.description.trim() === "") throw new Error(emptyDescriptionRefusal(definition.selectors));
 	// A key is one kind of property: an edge, whose field names its target by id, or a property that holds literals.
 	const { topology } = definition;
 	for (const [name, property] of Object.entries(definition.properties === undefined ? {} : definition.properties)) {
-		if (!Number.isInteger(property.maxBytes) || property.maxBytes <= 0)
-			throw new Error(`the source property ${definition.selectors[0]}.${name} omits maxBytes or states ${property.maxBytes}; state a whole count of bytes above zero`);
-		if (property.domain.trim() === "") throw new Error(`the source property ${definition.selectors[0]}.${name} omits its value domain`);
+		if (!Number.isInteger(property.maxBytes) || property.maxBytes <= 0) throw new Error(sourceMaxBytesRefusal(`${definition.selectors[0]}.${name}`, property.maxBytes));
+		if (property.domain.trim() === "") throw new Error(`the source property ${definition.selectors[0]}.${name} has an empty domain. Set the domain of its value`);
 	}
 	if (isPersisted(topology)) {
 		const punned = Object.keys(topology.edges === undefined ? {} : topology.edges).filter((key) => key in topology.properties);
-		if (punned.length > 0)
-			throw new Error(`the type ${topology.persistedAs} declares ${punned.join(", ")} as a property and as an edge. Declare each key once, as an edge or as a property.`);
+		if (punned.length > 0) throw new Error(punnedKeysRefusal(topology.persistedAs, punned));
 		const shape = unwrapToShape(definition.schema);
 		// An edit is stamped on the record, and a name read from a text is written as the record's name, so the schema holds each.
 		const unheld = [
-			...(topology.edits !== undefined && shape?.[UPDATED_FIELD] === undefined ? [`${UPDATED_FIELD}, which an edit is stamped on`] : []),
-			...(topology.nameFrom !== undefined && shape?.[NAME_FIELD] === undefined ? [`${NAME_FIELD}, which its ${topology.nameFrom} states`] : []),
-			...(topology.nameFrom !== undefined && shape?.[topology.nameFrom] === undefined ? [`${topology.nameFrom}, which names its records`] : []),
+			...(topology.edits !== undefined && shape?.[UPDATED_FIELD] === undefined ? [editFieldUnheldPhrase(UPDATED_FIELD)] : []),
+			...(topology.nameFrom !== undefined && shape?.[NAME_FIELD] === undefined ? [nameFieldUnheldPhrase(topology.nameFrom)] : []),
+			...(topology.nameFrom !== undefined && shape?.[topology.nameFrom] === undefined ? [nameFromUnheldPhrase(topology.nameFrom)] : []),
 		];
-		if (unheld.length > 0) throw new Error(`the type ${topology.persistedAs}'s schema doesn't hold ${unheld.join(", or ")}. Declare the field in the schema`);
+		if (unheld.length > 0) throw new Error(schemaMissingRefusal(topology.persistedAs, unheld));
 	}
 	return {
 		...definition,
@@ -612,7 +647,10 @@ export const parseQuotedOrWordList = (value: string): string[] => {
 };
 
 /** The members a bracketed list writes, as a set's values read them. */
-export const setValuesSchema = z.preprocess((value) => (typeof value === "string" ? parseQuotedOrWordList(value) : value), z.array(z.string()).min(1, "the set is empty"));
+/** The statement that a set holds no value. */
+export const EMPTY_SET_SAID = "the set is empty";
+
+export const setValuesSchema = z.preprocess((value) => (typeof value === "string" ? parseQuotedOrWordList(value) : value), z.array(z.string()).min(1, EMPTY_SET_SAID));
 
 /** The actions a caller holds, a statement is narrowed to or a delegation allows, as a caller lists them. */
 export const actionsSchema = listedSchema(z.string().min(1), "action");

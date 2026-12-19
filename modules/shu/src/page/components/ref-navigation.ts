@@ -107,7 +107,7 @@ export function followPaneLink(e: MouseEvent): void {
 /** Open what a reference points at from a view that isn't a link. */
 export function openRef(source: Element | Event, ref: TRef, addToSelection = false): void {
 	const desired = desiredPaneFor(ref);
-	if (!desired) throw new Error(`a ${ref.kind} reference to ${JSON.stringify(ref.target)} doesn't address a pane`);
+	if (!desired) throw new Error(`the ${ref.kind} reference to ${JSON.stringify(ref.target)} can't be opened in a pane`);
 	requestPaneFrom(source, desired, addToSelection);
 }
 

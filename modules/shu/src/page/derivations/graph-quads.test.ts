@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { LinkRelations } from "@haibun/core/lib/domains/resources.js";
-import { graphToQuads } from "./graph-quads.js";
+import { edgeNamesUnheldNodeRefusal, graphToQuads } from "./graph-quads.js";
 import { buildGraphModelFromQuads } from "../../derivations/graph-model.js";
 import { EDGE_KIND, NODE_KIND, type TGraph } from "../domains/graph.js";
 
@@ -27,6 +27,6 @@ describe("a projected graph as the quads the scene draws", () => {
 	});
 
 	it("refuses an edge naming a node the graph does not hold", () => {
-		expect(() => graphToQuads({ nodes: [], edges: [{ from: "a", to: "b" }] })).toThrow(/names node "a"/);
+		expect(() => graphToQuads({ nodes: [], edges: [{ from: "a", to: "b" }] })).toThrow(edgeNamesUnheldNodeRefusal("a"));
 	});
 });

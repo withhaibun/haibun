@@ -101,7 +101,7 @@ function rendererOf(profile: TMarkdownProfile) {
 		for (const block of state.tokens) if (block.type === "inline" && block.children !== null) nodesOf(state, block.children, state.env.mdld);
 	});
 	md.renderer.rules[LINK_NODE] = (tokens, at, _options, env: unknown) => {
-		if (!isRenderEnv(env)) throw new Error("a link node renders only within a render that states its link component");
+		if (!isRenderEnv(env)) throw new Error("a link node can be rendered only when the render is given a link component");
 		return env.mdld.link(itemAt(tokens, at).meta as TLinkNode);
 	};
 	withLinkRule.add(profile);

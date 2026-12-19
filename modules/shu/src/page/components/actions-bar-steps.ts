@@ -223,7 +223,7 @@ export class ActionsBarSteps implements ReactiveController {
 	/** Filters the steps by `text`, as the reader typing it in the step selector does. */
 	enter(text: string): void {
 		const selector = this.#host.renderRoot.querySelector<ShuCombobox>(".step-combo");
-		if (!selector) throw new Error("step mode doesn't show a step selector until actuality offers steps");
+		if (!selector) throw new Error("the actions bar has no step selector to type into: the selector appears once actuality offers at least one step");
 		selector.enter(text);
 	}
 

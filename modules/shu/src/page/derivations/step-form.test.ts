@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { INPUT_KIND, inputKindOf, paramsFromValues, startValues, withoutRow, type TInputProperty, type TInputSchema } from "./step-form.js";
+import { INPUT_KIND, inputKindOf, paramsFromValues, rowsExpectedRefusal, startValues, withoutRow, type TInputProperty, type TInputSchema } from "./step-form.js";
 
 const text: TInputProperty = { type: "string" };
 const SCHEMA: TInputSchema = {
@@ -86,7 +86,7 @@ describe("startValues", () => {
 	});
 
 	it("refuses a value that isn't a list for a list of rows", () => {
-		expect(() => startValues("claims", SCHEMA.properties?.claims, '{"name":"x"}')).toThrow("takes a list of rows");
+		expect(() => startValues("claims", SCHEMA.properties?.claims, '{"name":"x"}')).toThrow(rowsExpectedRefusal("claims"));
 	});
 });
 

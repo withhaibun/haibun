@@ -16,6 +16,6 @@ export function stepRecordInFlight(actuality: string): string | undefined {
  *  what `writes` writes, since that record is identified by the step that writes it. */
 export function stepRecordWriting(actuality: string, writes: string): string {
 	const step = stepRecordInFlight(actuality);
-	if (step === undefined) throw new Error(`${writes} is written within the step that writes it, and a step isn't in progress`);
+	if (step === undefined) throw new Error(`${writes} can only be written while a step is running, and no step is running now`);
 	return step;
 }

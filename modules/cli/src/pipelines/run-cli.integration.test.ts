@@ -12,14 +12,15 @@ import TestStepsWithOptions from "@haibun/core/lib/test/TestStepsWithOptions.js"
 import { getDefaultOptions } from "@haibun/core/lib/domains/util.js";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
 
-import { SpeclSchema, type TSpecl } from "@haibun/core/lib/actuality.js";
+import { MODULE_OPTION_NAME_SHAPE, SpeclSchema, type TSpecl } from "@haibun/core/lib/actuality.js";
 import type { TProtoOptions } from "@haibun/core/lib/world.js";
 import { OPTION_RUN_POLICY, OPTION_DRY_RUN, type TRunPolicyConfig } from "@haibun/core/run-policy/domains/run-policy.js";
 import * as lib from "./run-cli.js";
 import * as command from "./run-command.js";
-import { getConfigFromBase, readsDotenv } from "./specl.js";
-import { processBaseEnvToOptionsAndErrors } from "../domains/base-options.js";
+import { extendsItselfRefusal, getConfigFromBase, readsDotenv, repeatedStepperRefusal } from "./specl.js";
+import { notAnOptionRefusal, processBaseEnvToOptionsAndErrors } from "../domains/base-options.js";
 import { shellEnvironment } from "@haibun/core/lib/actuality/domains/held-module-options.js";
+import { lineMatchesNoStepRefusal } from "@haibun/core/lib/actuality/pipelines/resolver.js";
 import { cliPorts } from "../root.js";
 import { fileSystem } from "../adapters/processes.js";
 import { OPTION_LIST } from "../domains/suite.js";
@@ -75,7 +76,7 @@ describe("processEnv", () => {
 		const { moduleOptions } = processBaseEnvToOptionsAndErrors({ [HAIBUN_O_TESTSTEPSWITHOPTIONS_EXISTS]: "from the environment" }, specl);
 		expect(moduleOptions).toEqual({ [HAIBUN_O_TESTSTEPSWITHOPTIONS_EXISTS]: "from the environment", [OTHER_OPTION]: "kept" });
 		expect(() => SpeclSchema.parse({ steppers: [], moduleOptions: { EXISTS: "unnamed" } }), "and refuses a module option whose name lacks the module option prefix").toThrow(
-			`a module option is named ${MODULE_OPTION_PREFIX}{STEPPER}_{OPTION}`,
+			MODULE_OPTION_NAME_SHAPE,
 		);
 	});
 	it("assigns boolean true", () => {
@@ -102,9 +103,9 @@ describe("processEnv", () => {
 		const features = { statements: [] };
 		expect(command.runsRegardless(features, options({}), true), "a run of features against its dependencies").toBeUndefined();
 		expect(command.runsRegardless(features, options({ [`HAIBUN_${STAY}`]: STAY_FAILURE }), true), "a run that stays only after a failure").toBeUndefined();
-		expect(command.runsRegardless(features, options({ [`HAIBUN_${STAY}`]: STAY_ALWAYS }), true), "a launched instance or a service").toMatch(/stays after its features end/);
-		expect(command.runsRegardless(features, options({}), false)).toMatch(/untracked directory/);
-		expect(command.runsRegardless({ statements: ["a line"] }, options({}), false)).toMatch(/statements/);
+		expect(command.runsRegardless(features, options({ [`HAIBUN_${STAY}`]: STAY_ALWAYS }), true), "a launched instance or a service").toBe(command.STAYING_RUN_NOT_RECORDED);
+		expect(command.runsRegardless(features, options({}), false)).toBe(command.UNTRACKED_DIRECTORY_NOT_RECORDED);
+		expect(command.runsRegardless({ statements: ["a line"] }, options({}), false)).toBe(command.STATEMENTS_NOT_RECORDED);
 	});
 	it("assigns int", () => {
 		const { options } = processBaseEnvToOptionsAndErrors({ [`HAIBUN_${STEP_DELAY}`]: "1" }, NO_CONFIG);
@@ -173,7 +174,7 @@ describe("processArgs", () => {
 		expect(statements).toEqual(["set one to 1"]);
 	});
 	it("refuses a statement option without a value, rather than running an empty feature", () => {
-		expect(() => command.processArgs(["--statement"])).toThrow(/requires a statement/);
+		expect(() => command.processArgs(["--statement"])).toThrow(command.optionNeedsStatementRefusal(command.OPTION_STATEMENT));
 	});
 	it("gets parameters", () => {
 		const { params } = command.processArgs(s("foo bar"));
@@ -245,7 +246,7 @@ describe("runCli", () => {
 		const error = vitest.spyOn(console, "error").mockImplementation(() => undefined);
 		await expect(lib.runCli(s("--config modules/cli/test modules/cli/test/tests"), { HAIBUN_NOT_AN_OPTION: "1" }, launcher)).resolves.toBe(1);
 		expect(run).not.toHaveBeenCalled();
-		expect(error.mock.calls.flat().join("\n")).toContain("NOT_AN_OPTION isn't an option");
+		expect(error.mock.calls.flat().join("\n")).toContain(notAnOptionRefusal("NOT_AN_OPTION"));
 		error.mockRestore();
 	});
 	it("runs a basic test", async () => {
@@ -326,9 +327,8 @@ describe("getConfigFromBase with extends", () => {
 	});
 
 	it("refuses a stepper the base lists", () => {
-		expect(() => getConfigFromBase([group({ extends: "../base.json", steppers: ["haibun-stepper"] })], fileSystem)).toThrow(
-			/lists "haibun-stepper", which its base .*base\.json lists\. Remove them from/,
-		);
+		const dir = group({ extends: "../base.json", steppers: ["haibun-stepper"] });
+		expect(() => getConfigFromBase([dir], fileSystem)).toThrow(repeatedStepperRefusal(`${dir}/config.json`, ["haibun-stepper"], path.resolve(dir, "..", "base.json")));
 	});
 
 	it("extends a config named by its package's export, which it finds from its own directory", () => {
@@ -339,7 +339,9 @@ describe("getConfigFromBase with extends", () => {
 	});
 
 	it("refuses a config that extends itself", () => {
-		expect(() => getConfigFromBase([group({ extends: "config.json", steppers: [] })], fileSystem)).toThrow(/extends itself through/);
+		const dir = group({ extends: "config.json", steppers: [] });
+		const config = path.resolve(dir, "config.json");
+		expect(() => getConfigFromBase([dir], fileSystem)).toThrow(extendsItselfRefusal(config, [config, config]));
 	});
 });
 
@@ -396,7 +398,7 @@ describe("a direct run of a config", () => {
 
 	it("refuses a path a config clears outside its directory", async () => {
 		const clearing = aConfig({ clears: ["../elsewhere"] });
-		expect((await ran([clearing, OPTION_DRY_RUN], 1, clearing)).printed).toContain("clears ../elsewhere, outside its directory");
+		expect((await ran([clearing, OPTION_DRY_RUN], 1, clearing)).printed).toContain(lib.clearsOutsideRefusal("../elsewhere", clearing));
 	});
 
 	it("lists a config's features with --list as a rehearsal given --once does, and runs none", async () => {
@@ -409,7 +411,7 @@ describe("a direct run of a config", () => {
 
 	it("refuses a run that holds its permissions and starts outside its config's directory, since a run keeps its process's directory", async () => {
 		const dir = aConfig({});
-		expect((await ran([dir, OPTION_DRY_RUN], 1, process.cwd())).printed).toContain(`a run that holds Node's permissions starts from its directory, ${dir}`);
+		expect((await ran([dir, OPTION_DRY_RUN], 1, process.cwd())).printed).toContain(lib.startFromOwnDirRefusal(dir));
 	});
 });
 
@@ -720,9 +722,10 @@ describe("a run's permissions", () => {
 		const ports = { ...cliPorts(), permission: { ...cliPorts().permission, held: () => false, run } };
 		const refused = vitest.spyOn(console, "error").mockImplementation(() => undefined);
 		await expect(lib.runCli(["--config", dir, dir], {}, ports)).resolves.toBe(1);
-		const refusal = refused.mock.calls.map(([line]) => String(line)).find((line) => line.includes("features don't start"));
+		const refusal = refused.mock.calls.map(([line]) => String(line)).find((line) => line.includes("weren't started"));
 		refused.mockRestore();
-		expect(refusal).toMatch(/the process that reads their grants didn't read them: .*"no step states this line" doesn't match a step/);
+		expect(refusal).toContain(`${lib.PERMISSIONS_NEEDED_BY} ${lib.GRANTS_UNREAD}: `);
+		expect(refusal).toContain(lineMatchesNoStepRefusal("no step states this line"));
 	});
 
 	it("holds no process grant where the features its filter selects state no step that declares one", async () => {

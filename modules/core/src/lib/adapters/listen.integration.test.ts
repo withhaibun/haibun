@@ -4,7 +4,7 @@ import { connect } from "node:net";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { callerAt, runInCall } from "../domains/capability-context.js";
+import { callerAt, openingOutsideCaveatRefusal, runInCall } from "../domains/capability-context.js";
 import { CAVEAT_TYPE, CAVEATED_ACTION } from "../domains/caveats.js";
 import { LOOPBACK_INTERFACE } from "../domains/local-origin.js";
 import { listenHttpOn, listenOn } from "./listen.js";
@@ -22,6 +22,9 @@ const sources = (dir: string): string[] =>
 		return entry.name.endsWith(".ts") && !entry.name.includes(".test") ? [at] : [];
 	});
 
+const portRangeCaveat = { type: CAVEAT_TYPE.portRange, from: 8000, to: 8099 } as const;
+const portRangeRefusal = openingOutsideCaveatRefusal({ action: CAVEATED_ACTION.listen, what: "a test's server", host: LOOPBACK_INTERFACE, port: 0 }, portRangeCaveat);
+
 describe("a bind of a port (review C2, C12)", () => {
 	it("binds where the call in force admits the listen, and returns the port it listens on", async () => {
 		const server = createServer();
@@ -32,8 +35,8 @@ describe("a bind of a port (review C2, C12)", () => {
 
 	it("is refused before it binds where a caveat of the call doesn't admit it", async () => {
 		const server = createServer();
-		const caveated = callerAt({ held: [CAVEATED_ACTION.listen], principal: "did:key:holder", caveats: [{ type: CAVEAT_TYPE.portRange, from: 8000, to: 8099 }] });
-		await expect(runInCall(caveated, () => listenOn(server, "a test's server", 0, LOOPBACK_INTERFACE))).rejects.toThrow("is refused by the capability's PortRangeCaveat");
+		const caveated = callerAt({ held: [CAVEATED_ACTION.listen], principal: "did:key:holder", caveats: [portRangeCaveat] });
+		await expect(runInCall(caveated, () => listenOn(server, "a test's server", 0, LOOPBACK_INTERFACE))).rejects.toThrow(portRangeRefusal);
 		expect(server.listening).toBe(false);
 	});
 
@@ -70,10 +73,8 @@ describe("an HTTP server bound through listenHttpOn", () => {
 	});
 
 	it("is refused before it binds where a caveat of the call doesn't admit it", async () => {
-		const caveated = callerAt({ held: [CAVEATED_ACTION.listen], principal: "did:key:holder", caveats: [{ type: CAVEAT_TYPE.portRange, from: 8000, to: 8099 }] });
-		await expect(runInCall(caveated, () => listenHttpOn("a test's server", 0, LOOPBACK_INTERFACE, () => undefined))).rejects.toThrow(
-			"is refused by the capability's PortRangeCaveat",
-		);
+		const caveated = callerAt({ held: [CAVEATED_ACTION.listen], principal: "did:key:holder", caveats: [portRangeCaveat] });
+		await expect(runInCall(caveated, () => listenHttpOn("a test's server", 0, LOOPBACK_INTERFACE, () => undefined))).rejects.toThrow(portRangeRefusal);
 	});
 
 	it("ends a malformed request's connection without a response", async () => {

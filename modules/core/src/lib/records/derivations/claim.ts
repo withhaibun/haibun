@@ -69,7 +69,8 @@ export function entailmentOf(claim: TClaim): TEntailment {
 
 /** A claim's verdict as a reader reads it. A feature claim that holds, holds for every value of the domains it ranges over, not
  *  only in the call that checked it. */
-const verdictText = ({ verdict, domains }: Pick<TClaimOutcome, "verdict" | "domains">): string =>
+/** A claim's verdict as text: `holds` with the domains a feature claim holds for, `refuted`, or `unknown`. */
+export const verdictText = ({ verdict, domains }: Pick<TClaimOutcome, "verdict" | "domains">): string =>
 	verdict === VERDICT.proved && domains !== undefined && domains.length > 0 ? `${CLAIM_VERDICT[verdict]} for every ${domains.join(" and ")}` : CLAIM_VERDICT[verdict];
 
 /** A claim's result as text: its task, its sentence where it states one, the entailment, its verdict, and its proof or why it

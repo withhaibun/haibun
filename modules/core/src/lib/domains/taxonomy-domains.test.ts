@@ -9,6 +9,7 @@ import type { AccessLevel } from "./access-levels.js";
 import { callerAt, runInCall } from "./capability-context.js";
 import { EVERY_ACTION } from "./actions.js";
 import { recordOf } from "../records/pipelines/record-reads.js";
+import { attributionWriteRefusal, unremovableRefusal } from "../records/derivations/recall.js";
 
 const AT = "2026-12-04T00:00:00.000Z";
 const TAGGER = "did:example:reader";
@@ -44,7 +45,7 @@ describe("a tag's concept and the tagging that tags a record with it", () => {
 			return await store.create({ "@type": NOTE_LABEL, author: TAGGER, generatedAtTime: AT, accessLevel: Access.opened, body: "the tagged note" });
 		}).then((note) => as(TAGGER, () => store.create(tagging(note, Access.private))));
 		const removal = { label: TAGGING_LABEL, id: tagged };
-		await expect(as("did:example:other", () => store.remove(removal))).rejects.toThrow("Recall it by stating its invalidatedAtTime");
+		await expect(as("did:example:other", () => store.remove(removal))).rejects.toThrow(unremovableRefusal(removal, [TAGGER], "did:example:other"));
 		await runInCall(callerAt({ held: [EVERY_ACTION], principal: "did:example:other" }), async () =>
 			store.update({ accessLevel: Access.opened, "@type": TAGGING_LABEL, id: tagged, [LinkRelations.INVALIDATED_AT_TIME.rel]: AT }, await store.versionOf(removal)),
 		);
@@ -85,6 +86,6 @@ describe("a tag's concept and the tagging that tags a record with it", () => {
 		await expect(
 			as("did:example:other", () => store.create(tagging(note, Access.private))),
 			"a tagging that names another tagger",
-		).rejects.toThrow("doesn't write it");
+		).rejects.toThrow(attributionWriteRefusal(TAGGING_LABEL, LinkRelations.ATTRIBUTED_TO.rel, [TAGGER], "did:example:other"));
 	});
 });

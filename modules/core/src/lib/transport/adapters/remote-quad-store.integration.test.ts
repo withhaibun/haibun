@@ -8,6 +8,7 @@ import { MAX_PAGE_ROWS } from "../../domains/hypermedia.js";
 import { storeDeclaring } from "../../test/declared-types.js";
 import { handleStoreCall, isStoreMethod } from "../../domains/store-protocol.js";
 import { RemoteQuadStore } from "./remote-quad-store.js";
+import { siteNotConnectedRefusal } from "./rpc-client.js";
 import { FakeInvoker } from "../../test/fake-authority.js";
 import * as z from "zod";
 import { AStepper, type IHasCycles, type IStepperCycles } from "../../steps/domains/stepper.js";
@@ -69,7 +70,7 @@ describe("RemoteQuadStore", () => {
 		const backing = storeDeclaring(WIDGETS);
 		const peer = servingPeer(backing);
 		const remote = new RemoteQuadStore({ url: "http://main:1", sign, graphs: ["Widget"], fetchImpl: peer.fetchImpl });
-		expect(() => remote.site).toThrow(/connect/);
+		expect(() => remote.site).toThrow(siteNotConnectedRefusal("http://main:1"));
 		expect(await remote.connect()).toBe("did:site:main");
 		expect(await remote.merge({ "@type": "Widget", id: "w-1", name: "One", accessLevel: Access.private })).toBe("w-1");
 		expect(await recordOf(remote, "Widget", "w-1", AccessQuery.all)).toEqual(WIDGET_ONE);

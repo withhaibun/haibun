@@ -94,12 +94,15 @@ export function declareBlips(...decls: TBlipDeclaration[]): void {
 	};
 	for (const d of decls) {
 		const held = declarations.get(d.name);
-		if (held && (shapeOf(held) !== shapeOf(d) || !sameAttributes(held.attributes, d.attributes)))
-			throw new Error(`declareBlips: "${d.name}" is already declared with a different shape. Record under a different name, or make the two declarations the same.`);
+		if (held && (shapeOf(held) !== shapeOf(d) || !sameAttributes(held.attributes, d.attributes))) throw new Error(alreadyDeclaredBlipRefusal(d.name));
 		// Declaring the same declaration again keeps the held declaration and its `declaredAt`.
 		if (!held) declarations.set(d.name, d.origin && captured !== undefined ? Object.defineProperty({ ...d }, "declaredAt", { get: () => siteOf(captured), enumerable: true }) : d);
 	}
 }
+
+/** The refusal of a declaration that reuses a name with another shape, which says to record under another name or to make the shapes the same. */
+export const alreadyDeclaredBlipRefusal = (name: string): string =>
+	`declareBlips: "${name}" is already declared with a different shape. Record under a different name, or make the two declarations the same.`;
 
 /** Returns the held declaration of a name, or undefined where the name isn't declared. */
 export function blipDeclared(name: string): THeldBlipDeclaration | undefined {

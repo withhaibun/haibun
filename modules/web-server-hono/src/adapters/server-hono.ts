@@ -40,6 +40,34 @@ import type { Context, IWebServer, MiddlewareHandler, TRouteMap, TRoutePurpose, 
 import { admitOpening } from "@haibun/core/lib/domains/capability-context.js";
 import { CAVEATED_ACTION } from "@haibun/core/lib/domains/caveats.js";
 
+/** The refusal for a route whose purpose has no description, since an endpoint can't be mounted without a purpose. */
+export const PURPOSE_DESCRIPTION_REQUIRED = "ServerHono: route purpose.description is required (cannot mount an endpoint without a purpose)";
+/** The refusal for a route whose path a route of the same method already occupies, or sits below. */
+export const routeAlreadyMountedRefusal = (type: string, path: string): string => `ServerHono: a ${type} route is already mounted at "${path}" or below it`;
+/** The refusal for a route path with characters a route path can't hold. */
+export const illegalPathCharactersRefusal = (path: string): string => `ServerHono: path "${path}" has illegal characters`;
+/** The refusal for a route path that climbs out of its folder with "..". */
+export const dotDotPathRefusal = (path: string): string => `ServerHono: path "${path}" contains "..", which a route's path can't include`;
+/** The refusal for a route under the components' targets, which a component's delegation registers an audience scope over. */
+export const reservedPathRefusal = (path: string): string =>
+	`ServerHono: a route can't be added at "${path}" because paths under ${COMPONENTS_PATH} are reserved for the targets of components' delegations`;
+/** The refusal for a family of RPC methods whose prefix doesn't end in a dot. */
+export const rpcPrefixRefusal = (prefix: string): string => `ServerHono.addRpcMethods: the prefix of a family of RPC methods must end in ".", and "${prefix}" doesn't`;
+/** The refusal for a family of RPC methods registered under a prefix already in use. */
+export const rpcFamilyRegisteredRefusal = (prefix: string): string => `ServerHono.addRpcMethods: RPC methods are already registered under the prefix ${prefix}`;
+/** The refusal for a listen port that isn't a whole number above 0. */
+export const portNotWholeRefusal = (port: number): string => `ServerHono.listen needs a port that is a whole number above 0, and was given "${port}"`;
+/** The refusal for a static folder added without the folder's path relative to the package. */
+export const CHECK_RELATIVE_FOLDER_REQUIRED = "ServerHono.checkAddStaticFolder: relativeFolder is required";
+/** The refusal for a static folder added without the path it mounts at. */
+export const CHECK_MOUNT_AT_REQUIRED = "ServerHono.checkAddStaticFolder: mountAt is required";
+/** The refusal for a folder that resolves outside the base folder a server serves from. */
+export const folderOutsideRefusal = (relative: string, base: string): string =>
+	`ServerHono: the folder ${relative} is outside ${base}, and only a folder inside ${base} can be served`;
+
+/** The refusal for routes whose Endpoint the web server couldn't record, naming how many and which. */
+export const unrecordedRoutesRefusal = (count: number, routes: string): string => `the web server couldn't record an Endpoint for ${count} of the routes it served: ${routes}`;
+
 const EMPTY_MOUNTS = (): TRouteMap => ({ get: {}, post: {}, put: {}, delete: {}, head: {}, options: {} });
 
 /** The root path. A folder mounted there shares its addresses with the server's other routes, and an index names its own
@@ -55,7 +83,7 @@ const MISDIRECTED = 421;
 const hasConnection = (c: Context): boolean => "incoming" in Object(c.env);
 
 /** The remedy a refused port's message states: free the port, or state another for this server. */
-const PORT_REMEDY = `. Stop the process that holds the port, or serve this server elsewhere by stating ${WEB_SERVER_PORT_OPTION}`;
+const PORT_REMEDY = `. Stop the process that is using the port, or set ${WEB_SERVER_PORT_OPTION} to another port`;
 
 export class ServerHono implements IWebServer {
 	static listeningPorts: Map<number, string> = new Map();
@@ -160,7 +188,7 @@ export class ServerHono implements IWebServer {
 
 	listen(why: string, port: number, hostname: string): Promise<void> {
 		if (typeof port !== "number" || Number.isNaN(port) || port <= 0) {
-			throw new Error(`ServerHono.listen takes a port above 0, and was given "${port}"; state the port as a whole number above 0`);
+			throw new Error(portNotWholeRefusal(port));
 		}
 		// The bind is the opening a call's caveats bound (review C2), checked before the port is taken, as listenOn checks a Node server's.
 		admitOpening({ action: CAVEATED_ACTION.listen, what: `the web server for ${why}`, host: hostname, port });
@@ -194,7 +222,7 @@ export class ServerHono implements IWebServer {
 
 	clearMounted(): void {
 		if (this.servers.size > 0) {
-			throw new Error("ServerHono.clearMounted: cannot clear while server is listening, close() first");
+			throw new Error("ServerHono.clearMounted: the routes can't be cleared while the server is listening. Call close() first.");
 		}
 		this.resetMounts();
 	}
@@ -216,7 +244,7 @@ export class ServerHono implements IWebServer {
 		await Promise.all(closing);
 		await new Promise<void>((resolve) => setImmediate(resolve));
 		const unrecorded = this.unrecorded.splice(0);
-		if (unrecorded.length > 0) throw new Error(`the web server didn't record the Endpoint of ${unrecorded.length} routes it served: ${unrecorded.join("; ")}`);
+		if (unrecorded.length > 0) throw new Error(unrecordedRoutesRefusal(unrecorded.length, unrecorded.join("; ")));
 	}
 
 	/** What is served ends with the feature that served it: its routes and its `/rpc` method families. */
@@ -228,8 +256,8 @@ export class ServerHono implements IWebServer {
 
 	addRpcMethods(prefix: string, purpose: TRoutePurpose, methods: Record<string, TRpcMethod>): void {
 		this.validatePurpose(purpose);
-		if (!prefix.endsWith(".")) throw new Error(`ServerHono.addRpcMethods: a family's prefix ends in ".", not "${prefix}"`);
-		if (this.rpcFamilies.has(prefix)) throw new Error(`ServerHono.addRpcMethods: the ${prefix} family is already served`);
+		if (!prefix.endsWith(".")) throw new Error(rpcPrefixRefusal(prefix));
+		if (this.rpcFamilies.has(prefix)) throw new Error(rpcFamilyRegisteredRefusal(prefix));
 		this.rpcFamilies.set(prefix, methods);
 		this.persistEndpoint("post", `/rpc/${prefix}*`, { ...purpose, service: true });
 	}
@@ -277,8 +305,8 @@ export class ServerHono implements IWebServer {
 	}
 
 	checkAddStaticFolder(relativeFolder: string, mountAt: string, purpose: TRoutePurpose, ...before: MiddlewareHandler[]): void {
-		if (!relativeFolder) throw new Error("ServerHono.checkAddStaticFolder: relativeFolder is required");
-		if (!mountAt) throw new Error("ServerHono.checkAddStaticFolder: mountAt is required");
+		if (!relativeFolder) throw new Error(CHECK_RELATIVE_FOLDER_REQUIRED);
+		if (!mountAt) throw new Error(CHECK_MOUNT_AT_REQUIRED);
 		this.addStaticFolderInternal(withinFolder(this.base, relativeFolder), mountAt, purpose, before);
 	}
 
@@ -311,26 +339,25 @@ export class ServerHono implements IWebServer {
 
 	private validatePurpose(purpose: TRoutePurpose): void {
 		if (purpose.description.trim() === "") {
-			throw new Error("ServerHono: route purpose.description is required (cannot mount an endpoint without a purpose)");
+			throw new Error(PURPOSE_DESCRIPTION_REQUIRED);
 		}
 	}
 
 	private validateRouteType(type: TRouteTypes): void {
-		if (!ROUTE_TYPES.includes(type)) throw new Error(`ServerHono doesn't serve a route of the method "${type}"; serve one of ${ROUTE_TYPES.join(", ")}`);
+		if (!ROUTE_TYPES.includes(type)) throw new Error(`ServerHono can't add a route with the method "${type}". Use one of ${ROUTE_TYPES.join(", ")}.`);
 	}
 
 	private validatePath(path: string): void {
 		const sanitized = path.replace(/[^a-zA-Z0-9/\-:_.]/g, "").replace(/:(?![a-zA-Z0-9_-])/g, "");
-		if (path !== sanitized) throw new Error(`ServerHono: path "${path}" has illegal characters`);
-		if (/\.\./g.test(path)) throw new Error(`ServerHono: path "${path}" has multiple dots`);
+		if (path !== sanitized) throw new Error(illegalPathCharactersRefusal(path));
+		if (/\.\./g.test(path)) throw new Error(dotDotPathRefusal(path));
 		// A component's delegation targets a path under COMPONENTS_PATH, so a route there would register an audience scope over it.
-		if (isUnderComponents(path))
-			throw new Error(`ServerHono: path "${path}" is under ${COMPONENTS_PATH}, which the targets of components' delegations hold, and a route is served outside it`);
+		if (isUnderComponents(path)) throw new Error(reservedPathRefusal(path));
 	}
 
 	private ensureNotMounted(type: TRouteTypes, path: string): void {
 		const alreadyMounted = this._mounted[type][path] || Object.keys(this._mounted[type]).find((m: string) => m.startsWith(`${path}/`));
-		if (alreadyMounted) throw new Error(`ServerHono: cannot mount ${type} at "${path}" - already mounted`);
+		if (alreadyMounted) throw new Error(routeAlreadyMountedRefusal(type, path));
 	}
 
 	private validateFolderExists(folder: string): void {
@@ -400,6 +427,6 @@ const forHeld = (mountAt: string, held: (c: Context) => boolean, gates: Middlewa
 /** The folder `relative` names under `base`, refused where it leads out of `base`: a feature serves what its base holds. */
 export function withinFolder(base: string, relative: string): string {
 	const folder = resolve(base, relative);
-	if (!isWithin(base, folder)) throw new Error(`ServerHono: ${relative} leads out of ${base}, and a served folder is one the base holds`);
+	if (!isWithin(base, folder)) throw new Error(folderOutsideRefusal(relative, base));
 	return folder;
 }

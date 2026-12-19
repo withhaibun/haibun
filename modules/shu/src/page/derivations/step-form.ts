@@ -133,6 +133,9 @@ export type TStartValues = { values: Record<string, string>; rows: Record<string
 
 const textOf = (value: unknown): string => (typeof value === "string" ? value : JSON.stringify(value));
 
+/** The start of the refusal of a rows input at `path` that is given something other than a list of rows. */
+export const rowsExpectedRefusal = (path: string): string => `${path} takes a list of rows`;
+
 /** Returns what starts the inputs of the property `prop` at `path` with `held`, which the step's statement gave as text or as the
  *  structure its text states. Throws for a value that isn't the structure its property states. */
 export function startValues(path: string, prop: TInputProperty | undefined, held: unknown): TStartValues {
@@ -149,7 +152,7 @@ export function startValues(path: string, prop: TInputProperty | undefined, held
 		);
 	}
 	if (kind === INPUT_KIND.rows) {
-		if (!Array.isArray(parsed)) throw new Error(`${path} takes a list of rows, and is given ${textOf(parsed)}`);
+		if (!Array.isArray(parsed)) throw new Error(`${rowsExpectedRefusal(path)}, and is given ${textOf(parsed)}`);
 		const rows = parsed.map((row, at) => startValues(`${path}${PATH_SEPARATOR}${at}`, itemsOf(prop), row));
 		return { ...merged(rows), rows: { ...merged(rows).rows, [path]: parsed.length } };
 	}

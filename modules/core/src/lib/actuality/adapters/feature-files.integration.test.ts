@@ -5,7 +5,7 @@ import { describe, it, expect } from "vitest";
 
 import { basesFrom, Refused } from "../../domains/util.js";
 import { TFileSystem } from "../../adapters/workspace-lib.js";
-import { featureFiles, shouldProcess } from "./feature-files.js";
+import { baseWithoutFeaturesRefusal, featureFiles, kirejiExportRefusal, noFeatureRefusal, shouldProcess } from "./feature-files.js";
 
 /** The files of each directory, by name. */
 type TMockFiles = Record<string, Record<string, string>>;
@@ -86,13 +86,13 @@ describe("the feature files of a file system", () => {
 		const collected = await featureFiles(nodeFS).collect([guide], ["GUIDE"], undefined);
 		expect(collected.features.map(({ base, path, content }) => ({ base, path, content }))).toEqual([{ base: dir, path: "/GUIDE.md", content: readFileSync(guide, "utf-8") }]);
 		await expect(featureFiles(nodeFS).collect([guide], ["other"], undefined), "a filter that doesn't take the file doesn't collect a feature").rejects.toThrow(
-			"doesn't hold a feature",
+			noFeatureRefusal([guide], ["other"]),
 		);
 	});
 
 	it("names the filter where it doesn't match a feature a base holds, so the base doesn't read as empty", async () => {
 		const collecting = featureFiles(nfs({ "/b/features": { "graph.feature": "#" } })).collect(["/b"], ["ask-vc"], undefined);
-		await expect(collecting).rejects.toThrow('"/b" doesn\'t hold a feature or a background that matches "ask-vc"');
+		await expect(collecting).rejects.toThrow(baseWithoutFeaturesRefusal("/b", ["ask-vc"]));
 	});
 });
 
@@ -115,11 +115,12 @@ describe("the name a kireji module exports for its directory", () => {
 		["backgrounds", "features"],
 		["features", "backgrounds"],
 	] as const)("refuses a %s directory's module that exports %s, naming the export its directory takes", async (dir, exported) => {
+		const base = baseWith(dir, exported);
 		const refusal = await featureFiles(nodeFS)
-			.collect([baseWith(dir, exported)], undefined, undefined)
+			.collect([base], undefined, undefined)
 			.catch((e: unknown) => e);
 		expect(refusal).toBeInstanceOf(Refused);
-		expect((refusal as Refused).message).toContain(`must export '${dir}': it exports '${exported}', which names the other directory`);
+		expect((refusal as Refused).message).toContain(kirejiExportRefusal(join(base, dir, "one.feature.ts"), dir, true));
 	});
 });
 

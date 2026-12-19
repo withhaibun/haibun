@@ -32,6 +32,9 @@ import { listItems, literalOf, pattern, quadsOf, quadsText, ruleText, type TN3Li
 
 const { namedNode } = DataFactory;
 
+/** The refusal of a statement that refers to the products of a call that has none yet. */
+export const STATEMENT_REFERS_TO_PRODUCTS = "a contract's statement refers to the products, which a call has only after its action returns. Put the statement in `states`";
+
 /** A value of a call as a part of a statement: a term, or a list of a value that is a list. */
 type TCallTerm = Term | TN3List;
 
@@ -52,7 +55,7 @@ function statedName(value: unknown): TRecordName | undefined {
 	if (typeof id !== "string") return undefined;
 	if (typeof label !== "string")
 		throw new Error(
-			`a call's value names the record ${id} without its type, so its check doesn't have the record's IRI. State the value's domain as a stored type, or reference the record by its typed CURIE`,
+			`a call's value refers to the record ${id} without its type, so the record's IRI can't be built for the check. Declare the value's domain as a stored type, or reference the record by its typed CURIE`,
 		);
 	return { label, id };
 }
@@ -71,7 +74,7 @@ function callTermOf(value: unknown, individualOf: TIndividualOf): TCallTerm {
 
 /** Returns the principal a call states. Throws where the call doesn't state one. */
 function principalOf(call: TContractCall): string {
-	if (call.principal === undefined) throw new Error("a contract's statement names the principal, and actuality acting as itself doesn't state one");
+	if (call.principal === undefined) throw new Error("a contract's statement refers to the principal, but this call was made by actuality itself, which has no principal");
 	return call.principal;
 }
 
@@ -79,7 +82,7 @@ function principalOf(call: TContractCall): string {
  *  IRIs. A principal and a parameter the step declares in the link domain hold an IRI. Throws where the value isn't an absolute IRI. */
 function iriTerm(value: unknown, what: string): NamedNode {
 	if (typeof value !== "string" || !ABSOLUTE_IRI.test(value))
-		throw new Error(`a call's ${what} ${JSON.stringify(value)} isn't an absolute IRI, so its check doesn't have a term for it. State it by its IRI.`);
+		throw new Error(`a call's ${what} ${JSON.stringify(value)} isn't an absolute IRI, so the check has no term for it. Give it as an absolute IRI.`);
 	return namedNode(value);
 }
 
@@ -98,18 +101,19 @@ const derivedRecord: TDerive = ({ persistedAs, derivation }, values) => referenc
  *  `derive` returns. Throws where the call doesn't state the value, or the argument is a field. */
 function argumentValueOf(call: TContractCall, argument: TContractArgument, derive: TDerive): unknown {
 	if ("parameter" in argument) {
-		if (!(argument.parameter in call.parameters)) throw new Error(`a contract's statement names {${argument.parameter}}, which the call doesn't state`);
+		if (!(argument.parameter in call.parameters)) throw new Error(`a contract's statement refers to {${argument.parameter}}, which isn't among the call's parameters`);
 		return call.parameters[argument.parameter];
 	}
 	if ("products" in argument) {
-		if (call.products === undefined) throw new Error("a contract's statement names the products, which a call holds once its action returned them; state it in `states`");
+		if (call.products === undefined) throw new Error(STATEMENT_REFERS_TO_PRODUCTS);
 		return call.products;
 	}
 	if ("principal" in argument) return principalOf(call);
-	if (!("derived" in argument)) throw new Error(`a derivation reads the field ${argument.persistedAs}.${argument.key}, and a derivation reads a call's values`);
+	if (!("derived" in argument))
+		throw new Error(`a derivation was given the field ${argument.persistedAs}.${argument.key} as an argument, and a derivation takes only values of the call`);
 	const values = argument.derived.args.map((inner) => argumentValueOf(call, inner, derive));
 	const text = values.filter((value) => typeof value === "string");
-	if (text.length !== values.length) throw new Error(`the derivation ${argument.derived.derivation.name} reads a value that isn't text, and a derivation reads text`);
+	if (text.length !== values.length) throw new Error(`the derivation ${argument.derived.derivation.name} was given a value that isn't text, and a derivation takes only text`);
 	return derive(argument.derived, text);
 }
 
@@ -169,7 +173,7 @@ export function callFacts(call: TContractCall, read: readonly TNamedRecord[], te
 /** The IRI a field states as a fact: the IRI its type declares for it. Throws where the steppers don't declare the type. */
 export function fieldPredicate(domains: Record<string, TRegisteredDomain>, { persistedAs, key }: TField): string {
 	const domain = persistedDomainOf(domains, persistedAs);
-	if (domain === undefined) throw new Error(`a contract states the field ${persistedAs}.${key} complete, and the loaded steppers don't declare ${persistedAs}`);
+	if (domain === undefined) throw new Error(`a contract refers to the field ${persistedAs}.${key}, but none of the loaded steppers declares the type ${persistedAs}`);
 	return declaredFieldIri(domain.topology, key);
 }
 
@@ -204,7 +208,7 @@ export const relationsQuery = (relations: readonly TRelation[]): string =>
 /** Returns a part of a triple as the key a comparison reads: a term by its type and value, a list by its items. A list the quads
  *  state through `rdf:first` and `rdf:rest` reads as its items. */
 function partKey(part: TN3Part, quads: readonly Quad[]): string {
-	if ("formula" in part) throw new Error("a relation's triple states a formula as an argument, and a statement's argument is a term or a list");
+	if ("formula" in part) throw new Error("a relation's triple has a formula as an argument, and a statement's argument must be a term or a list");
 	if ("list" in part) return `(${part.list.map((item) => partKey(item, quads)).join(" ")})`;
 	if (part.termType === "BlankNode" || (part.termType === "NamedNode" && part.value === RDF.nil))
 		return `(${listItems(quads, part)

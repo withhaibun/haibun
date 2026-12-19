@@ -8,6 +8,9 @@ import { StepRegistry } from "../pipelines/step-registry.js";
 import { stepDeclaration } from "./step-tools.js";
 import { ownRootActions } from "./own-root.js";
 
+/** The field of a step's `admitsOwnRoot` that states the reason, which the zod issue for an empty reason names. */
+const REASON_FIELD = "because";
+
 /** A stepper with one step a key's own root reaches, and one it doesn't. */
 class JoinStepper extends AStepper {
 	description = "A step a key calls with its own root, and a step it calls under a delegation.";
@@ -36,6 +39,6 @@ describe("the actions a key's own root admits", () => {
 		const stepper = new JoinStepper();
 		await stepper.setWorld(world, [stepper]);
 		const unreasoned = { ...stepper.steps.redeem, admitsOwnRoot: { because: "" } };
-		expect(() => stepDeclaration(stepper, "redeem", unreasoned, world)).toThrow("because");
+		expect(() => stepDeclaration(stepper, "redeem", unreasoned, world)).toThrow(REASON_FIELD);
 	});
 });

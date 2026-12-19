@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it, beforeEach, vi } from "vitest";
-import { ShuRecordSteps } from "./shu-record-steps.js";
+import { ShuRecordSteps, lockedStepTitle, unaddressedStepsRefusal } from "./shu-record-steps.js";
 import { stepsShown, serveThePage, newPage } from "../../test/setup.js";
 import { authorityPort } from "../authority/controllers/page-authority-controller.js";
 import { catalogOf } from "../../test/catalog-fixture.js";
@@ -15,6 +15,7 @@ import { RefusedCall, requestRemedy } from "@haibun/core/lib/rpc-wire.js";
 import { REFUSAL_CAUSE } from "@haibun/core/lib/domains/refusal.js";
 import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
 import { UNDECLARED_STEP } from "../derivations/record-steps.js";
+import { runsImmediatelyRefusal } from "@haibun/core/lib/domains/call-links.js";
 import { REGISTRY_STATUS } from "../machines/registry.js";
 import { pageRegistry } from "../root.js";
 import { StepMethodSchema } from "@haibun/core/lib/steps/domains/step-method.js";
@@ -131,7 +132,9 @@ describe("<shu-record-steps>", () => {
 		expect(moreButtons?.length, "the steps past the first 3, the note among them").toBe(3);
 
 		const inspectBtn = more?.querySelector<HTMLButtonElement>('button[data-concern-key*="inspect"]');
-		expect(inspectBtn?.title).toContain("requires");
+		const inspectAction = requiredActionOf("Permits-inspectPermit");
+		if (inspectAction === undefined) throw new Error("the inspect step requires an action");
+		expect(inspectBtn?.title).toBe(lockedStepTitle("Inspects a permit.", inspectAction));
 		expect(inspectBtn?.textContent).toContain("🔒");
 
 		const renew = more?.querySelector<HTMLButtonElement>('button[data-concern-key*="renew"]');
@@ -248,7 +251,7 @@ describe("<shu-record-steps>", () => {
 
 	it("refuses a call that states it runs at once while an input remains open", async () => {
 		await expect(mountWith({ renew: { method: "Permits-renewPermit", params: { permit: { id: "permit-100" } }, invoke: "direct" } }, true)).rejects.toThrow(
-			"states it runs at once, and 1 of its inputs remain",
+			runsImmediatelyRefusal("Permits-renewPermit", 1),
 		);
 	});
 
@@ -314,7 +317,7 @@ describe("<shu-record-steps>", () => {
 		await el.updateComplete;
 		expect(el.offers()).toEqual([]);
 		const refusal = el.shadowRoot?.querySelector("shu-refusal") as (Element & { refusal?: { error: string; remedy?: { do: string } }; updateComplete: Promise<unknown> }) | null;
-		expect(refusal?.refusal?.error).toContain("lacks its type");
+		expect(refusal?.refusal?.error).toContain(unaddressedStepsRefusal("type"));
 		expect(refusal?.refusal?.remedy?.do, "the remedy is the page's own addresses").toBe("open-address");
 		await refusal?.updateComplete;
 		expect(refusal?.shadowRoot?.querySelector("a[href]"), "a control that opens an address").not.toBeNull();

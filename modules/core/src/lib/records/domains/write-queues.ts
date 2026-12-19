@@ -34,7 +34,7 @@ export function stalenessStoreOf(world: TWorld): TStalenessStore {
 	const store = heldStores.get(world.runtime);
 	if (store === undefined)
 		throw new Error(
-			"the staleness engine doesn't hold a store: a store that writes each registered queue within the transaction of a write states itself through holdStalenessStore as it opens. Load a stepper whose store does, and read staleness within a feature.",
+			"the staleness engine has no store to use. A store that writes each registered queue in the same transaction as a write registers itself with holdStalenessStore when it opens. Load a stepper whose store does that, and read staleness within a feature.",
 		);
 	return store;
 }

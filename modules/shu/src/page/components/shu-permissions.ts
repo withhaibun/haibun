@@ -128,8 +128,8 @@ export class ShuPermissions extends ShuElement<typeof PermissionsSchema> {
 				${this.awaitingRef === null ? nothing : refTpl(this.awaitingRef, "read them", pageConcern("permissions-awaiting"))}
 			</div>
 			${this.#held.render<TemplateResult>({
-				pending: () => html`<p class="none">reading what holds here</p>`,
-				running: () => html`<p class="none">reading what holds here</p>`,
+				pending: () => html`<p class="none">Reading this page's key and permissions</p>`,
+				running: () => html`<p class="none">Reading this page's key and permissions</p>`,
 				completed: (held) => this.renderHeld(held),
 				failed: (refusal) => refusalTpl(refusal),
 			})}
@@ -141,7 +141,7 @@ export class ShuPermissions extends ShuElement<typeof PermissionsSchema> {
 		const { controller, holds, principals } = held;
 		return html`
 			<h3>Signs as</h3>
-			${controller ? html`<shu-page-key controller=${controller}></shu-page-key>` : html`<p class="none">this page doesn't hold a key, so it holds only what doesn't need a delegation here</p>`}
+			${controller ? html`<shu-page-key controller=${controller}></shu-page-key>` : html`<p class="none">This page has no key, so it may do only what needs no delegation here.</p>`}
 
 			${disclosure("Held actions", html`<ul class="holds">${holds.map((action) => html`<li>${this.grantedAt(held, action)}</li>`)}</ul>`, this.state.actionsOpen, {
 				count: holds.length,

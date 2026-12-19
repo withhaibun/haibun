@@ -9,8 +9,8 @@ import * as z from "zod";
 import { describe, it, expect, beforeEach } from "vitest";
 import { acts } from "./domains/links.js";
 import { conduit } from "./controllers/conduit-controller.js";
-import { pageEventStream } from "./root.js";
-import { setupShuTest } from "../test/setup.js";
+import { NO_CONDUIT_REFUSAL, NO_EVENT_STREAM_REFUSAL, pageEventStream } from "./root.js";
+import { setupShuTest, unconfiguredDispatchRefusal } from "../test/setup.js";
 
 beforeEach(() => {
 	// Each test re-runs setupShuTest; state doesn't leak between cases.
@@ -25,7 +25,7 @@ describe("setupShuTest", () => {
 
 	it("default dispatch throws with the missing method name when a test doesn't configure `dispatch`", async () => {
 		setupShuTest();
-		await expect(conduit().follow(acts("Nothing-configured"), "test", z.unknown())).rejects.toThrow(/a dispatch for "Nothing-configured" isn't configured/);
+		await expect(conduit().follow(acts("Nothing-configured"), "test", z.unknown())).rejects.toThrow(unconfiguredDispatchRefusal("Nothing-configured"));
 	});
 
 	it("custom dispatch returns wire results to follow()", async () => {
@@ -46,8 +46,8 @@ describe("setupShuTest", () => {
 	it("teardown un-installs both services, subsequent accessor calls throw", () => {
 		const h = setupShuTest();
 		h.teardown();
-		expect(() => conduit()).toThrow(/the page doesn't hold a conduit/);
-		expect(() => pageEventStream()).toThrow(/the page doesn't hold an event stream/);
+		expect(() => conduit()).toThrow(NO_CONDUIT_REFUSAL);
+		expect(() => pageEventStream()).toThrow(NO_EVENT_STREAM_REFUSAL);
 	});
 
 	it("a second setupShuTest replaces the prior instances cleanly", () => {

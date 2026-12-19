@@ -6,6 +6,8 @@
 import { SIGNATURE_HEADER } from "@haibun/core/lib/domains/signature-header.js";
 import "fake-indexeddb/auto";
 import { describe, it, expect, afterEach } from "vitest";
+import { DELEGATION_BEFORE_READ_REFUSAL, delegationToOtherKeyRefusal } from "../pipelines/page-authority.js";
+import { insecureContextRefusal } from "../adapters/key-store.js";
 import {
 	forgetPageAuthority,
 	holdGiven,
@@ -96,7 +98,7 @@ describe("the key a page controls", () => {
 		const held = globalThis.crypto;
 		Object.defineProperty(globalThis, "crypto", { value: {}, configurable: true });
 		try {
-			await expect(opened([])).rejects.toThrow(/secure context/);
+			await expect(opened([])).rejects.toThrow(insecureContextRefusal("location" in globalThis ? globalThis.location.origin : undefined));
 		} finally {
 			Object.defineProperty(globalThis, "crypto", { value: held, configurable: true });
 		}
@@ -160,9 +162,9 @@ describe("a delegation another page gives", () => {
 	});
 
 	it("refuses a delegation to another key, and one given before the page read what it holds", async () => {
-		expect(() => holdGiven(given("did:key:zDnOther", "urn:uuid:early"), undefined), "before the page read what it holds").toThrow("hasn't");
-		await opened([]);
-		expect(() => holdGiven(given("did:key:zDnOther", "urn:uuid:other"), undefined)).toThrow("did:key:zDnOther");
+		expect(() => holdGiven(given("did:key:zDnOther", "urn:uuid:early"), undefined), "before the page read what it holds").toThrow(DELEGATION_BEFORE_READ_REFUSAL);
+		const { controller } = await opened([]);
+		expect(() => holdGiven(given("did:key:zDnOther", "urn:uuid:other"), undefined)).toThrow(delegationToOtherKeyRefusal("did:key:zDnOther", controller));
 		expect(pageHolds()).toEqual([]);
 	});
 });

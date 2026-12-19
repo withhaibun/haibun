@@ -1,4 +1,5 @@
 import { ActionSchema } from "../domains/actions.js";
+import { notRegisteredStepRefusal } from "../steps/pipelines/step-registry.js";
 import { REFUSAL_CAUSE } from "../domains/refusal-terms.js";
 import * as z from "zod";
 import { DOMAIN_GRAPH_QUERY, RecordQuerySchema, DOMAIN_DENSITY_QUERY, DensityRequestSchema } from "../steps/domains/quad-types.js";
@@ -106,7 +107,7 @@ const StatementCallSchema = z.object({ method: z.string().min(1), params: z.reco
  *  line, so a call nests the calls of a statement's steps. Refuses a method actuality doesn't register. */
 function callLine(world: TWorld, { method, params }: z.infer<typeof StatementCallSchema>): string | { refused: string } {
 	const tool = world.runtime.stepRegistry?.get(method);
-	if (tool === undefined) return { refused: `"${method}" isn't a step actuality registers; show steps lists the method names actuality registers` };
+	if (tool === undefined) return { refused: notRegisteredStepRefusal(method) };
 	const stated: Record<string, unknown> = {};
 	for (const [name, value] of Object.entries(params)) {
 		const call = tool.paramDomainKeys.get(name) === DOMAIN_STATEMENT ? StatementCallSchema.safeParse(value) : undefined;
@@ -335,7 +336,7 @@ const getCoreDomainDefinitions = (world: TWorld): TDomainDefinition[] => [
 	}),
 	declareDomain({
 		selectors: [DOMAIN_HYPERMEDIA_DECLARATION],
-		schema: z.string().trim().min(1, "the declaration is empty"),
+		schema: z.string().trim().min(1, EMPTY_DECLARATION_SAID),
 		written: true,
 		description: "A declared type's hypermedia declaration, as written in the line: its JSON-LD @context, or prose naming its fields.",
 	}),
@@ -440,4 +441,7 @@ const getCoreDomainDefinitions = (world: TWorld): TDomainDefinition[] => [
 ];
 
 // Returns the core domains as registered domains, with the naming domains that deriveNamingDomains adds.
+/** The statement that a declaration holds no text. */
+export const EMPTY_DECLARATION_SAID = "the declaration is empty";
+
 export const getCoreDomains = (world: TWorld) => deriveNamingDomains(mapDefinitionsToDomains(getCoreDomainDefinitions(world), world.resolveOrigin), world.resolveOrigin);

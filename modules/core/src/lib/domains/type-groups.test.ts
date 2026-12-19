@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { landingTypeOf, statedLandings, TYPE_GROUP, typeGroupsOf } from "./type-groups.js";
+import { landingsStatedTwiceRefusal, landingTypeOf, statedLandings, TYPE_GROUP, typeGroupsOf } from "./type-groups.js";
 
 /** A concern as the groups and the landing read it. */
 const concern = (label: string, stated: { instrumentation?: true; configuration?: true; landing?: true } = {}) => ({
@@ -40,8 +40,8 @@ describe("the type the index opens on", () => {
 
 	it("is refused where two types state landing, and is none where every type is hidden", () => {
 		const twice = catalog(concern("Action", { landing: true }), concern("Note", { landing: true }));
-		expect(() => statedLandings(twice)).toThrow("the types Action, Note each state index.landing; state it on one type");
-		expect(() => landingTypeOf(twice)).toThrow("state it on one type");
+		expect(() => statedLandings(twice)).toThrow(landingsStatedTwiceRefusal(["Action", "Note"]));
+		expect(() => landingTypeOf(twice)).toThrow(landingsStatedTwiceRefusal(["Action", "Note"]));
 		expect(landingTypeOf(catalog(SEQ_PATH, BINDING)), "a catalog that declares no feature's data has no landing type").toBeUndefined();
 	});
 });

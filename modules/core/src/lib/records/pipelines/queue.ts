@@ -228,7 +228,8 @@ async function outcomeNode<T extends TQueued>(store: TQueueStore, queue: TQueue<
 
 /** The field of a part of `queue` that holds the id of its whole. Throws for a queue that doesn't state its parts. */
 function partOfField<T extends TQueued>(queue: TQueue<T>): string {
-	if (queue.parts === undefined) throw new Error(`an attempt of ${queue.label} awaits its parts, and the queue doesn't state the field of a part that names its whole`);
+	if (queue.parts === undefined)
+		throw new Error(`an attempt of ${queue.label} waits for its parts to end, but the queue declares no parts, so there is no field that links a part to its whole`);
 	return queue.parts.partOf;
 }
 

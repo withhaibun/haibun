@@ -39,14 +39,14 @@ function editedFieldsOf<T extends { part: TPart }>(held: T, reads: TEditReads<T>
 	const fields = reads.heldFieldsOf(held);
 	if (fields === undefined) return [];
 	const idField = reads.declarationOf(held.part.label)?.id;
-	if (idField === undefined) throw new Error(`${held.part.label} isn't a declared type, so a write doesn't read which of its fields identifies a record`);
+	if (idField === undefined) throw new Error(`${held.part.label} isn't a declared type, so there is no way to tell which of its fields is a record's id`);
 	return changedFields(held.part, fields, idField).filter((field) => !UNEDITED_FIELDS.has(field));
 }
 
 /** The Revision of a held part's earlier fields, written at the part's level. */
 function revisionOf<T extends { part: TPart }>(held: T, reads: TEditReads<T>, at: string): T {
 	const fields = reads.heldFieldsOf(held);
-	if (fields === undefined) throw new Error(`${held.part.label} "${held.part.id}" isn't held, so a write keeps its earlier fields only once the store holds it`);
+	if (fields === undefined) throw new Error(`the ${held.part.label} "${held.part.id}" isn't in the store yet, so it has no earlier fields to save as a revision`);
 	const { label, id } = held.part;
 	const revision: TPart = {
 		label: REVISION_LABEL,
@@ -69,7 +69,7 @@ export function editedParts<T extends { part: TPart }>(record: TRecordName, part
 	const changed = parts.filter((held) => editedFieldsOf(held, reads).length > 0);
 	if (changed.length === 0) return [...parts];
 	if (!parts.some(({ part }) => namesRecord(part, record)))
-		throw new Error(`the write of ${record.label} "${record.id}" doesn't hold the record's part, so it doesn't stamp the record's edit`);
+		throw new Error(`the write of the ${record.label} "${record.id}" doesn't include the record itself among its parts, so the time of the edit can't be set on it`);
 	const at = reads.at();
 	const stamp = (held: T): T => ({ ...held, part: { ...held.part, fields: { ...held.part.fields, [UPDATED]: at } } });
 	const stamped = parts.map((held) => (namesRecord(held.part, record) ? stamp(held) : held));

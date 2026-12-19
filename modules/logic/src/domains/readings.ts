@@ -31,7 +31,7 @@ export type TRefusal = z.infer<typeof RefusalSchema>;
 
 /** Why a statement didn't hold, as a reader reads it: the refusal's cause and remedy in words, or the step that failed without a cause. */
 export function refusalReason(refusal: TRefusal): string {
-	if (refusal.cause === FAILED_CAUSE) return `the step at ${refusal.seqPath} failed without stating a cause`;
+	if (refusal.cause === FAILED_CAUSE) return `the step at ${refusal.seqPath} failed and gave no cause`;
 	const { remedy, seqPath: _seqPath, ...refused } = refusal;
 	return refusalSaid(refused, remedy);
 }

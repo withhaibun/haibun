@@ -43,19 +43,22 @@ export function findTaiwa(steppers: AStepper[]): ITaiwa | undefined {
 	if (!match) return undefined;
 	if (others.length > 0) {
 		const names = matches.map((s) => s.constructor.name).join(", ");
-		throw new Error(`Multiple taiwa steppers loaded (${names}); deployments must pick one.`);
+		throw new Error(multipleTaiwaSteppersRefusal(names));
 	}
 	assertTaiwa(match);
 	return match;
 }
 
+/** The message findTaiwa throws when more than one taiwa stepper is loaded, naming them by their comma-separated names. */
+export const multipleTaiwaSteppersRefusal = (names: string): string => `Multiple taiwa steppers loaded (${names}); deployments must pick one.`;
+/** The message assertTaiwa throws for a TAIWA-kinded stepper that has no `ask` method, naming the stepper. */
+export const taiwaAskMissingRefusal = (name: string): string => `${name} declares kind=${StepperKinds.TAIWA} but does not implement \`ask(prompt, opts?)\`.`;
+/** The message assertTaiwa throws for a TAIWA-kinded stepper that has no `isLocal` method, naming the stepper. */
+export const taiwaIsLocalMissingRefusal = (name: string): string => `${name} declares kind=${StepperKinds.TAIWA} but does not implement isLocal(): boolean.`;
+
 /** Throws unless a stepper of the TAIWA kind implements the contract. The error names the method the stepper doesn't implement. */
 function assertTaiwa(stepper: AStepper): asserts stepper is AStepper & ITaiwa {
 	const name = stepper.constructor.name;
-	if (!("ask" in stepper) || typeof stepper.ask !== "function" || stepper.ask.length < 1) {
-		throw new Error(`${name} declares kind=${StepperKinds.TAIWA} but does not implement \`ask(prompt, opts?)\`.`);
-	}
-	if (!("isLocal" in stepper) || typeof stepper.isLocal !== "function") {
-		throw new Error(`${name} declares kind=${StepperKinds.TAIWA} but does not implement isLocal(): boolean.`);
-	}
+	if (!("ask" in stepper) || typeof stepper.ask !== "function" || stepper.ask.length < 1) throw new Error(taiwaAskMissingRefusal(name));
+	if (!("isLocal" in stepper) || typeof stepper.isLocal !== "function") throw new Error(taiwaIsLocalMissingRefusal(name));
 }

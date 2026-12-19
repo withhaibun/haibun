@@ -4,8 +4,8 @@
  * schema holds each kind of expression. Parsing a line through the steps it resolves to is in `statement-asts.integration.test.ts`.
  */
 import { describe, expect, it } from "vitest";
-import { EXPR, StatementAstSchema, WHOSE_OPERATOR, type TStatementAst } from "../domains/statement-ast.js";
-import { astOfValues, astToLine, sameStatement, statementList, universalOf } from "./statement-ast.js";
+import { EXPR, StatementAstSchema, whoseOperatorRefusal, type TStatementAst } from "../domains/statement-ast.js";
+import { astOfValues, astToLine, sameStatement, statementList, unstatedPlaceholderRefusal, universalOf } from "./statement-ast.js";
 import { Origin } from "../../domains/protocol.js";
 import { DOMAIN_FIELD_COMPARISON, DOMAIN_STRING } from "../../domains/domains.js";
 
@@ -64,7 +64,7 @@ describe("a statement", () => {
 			astToLine(compared("gt"), () => "{field} is more than {comparison}", {}),
 			"a pattern that states the operator renders the value",
 		).toBe("total is more than 3");
-		expect(() => astToLine(compared("gte"), () => pattern, {})).toThrow(`whose doesn't compare by gte. State one of ${Object.keys(WHOSE_OPERATOR).join(", ")}.`);
+		expect(() => astToLine(compared("gte"), () => pattern, {})).toThrow(whoseOperatorRefusal("gte"));
 	});
 
 	it("leaves out a placeholder of an optional group the line doesn't state, and refuses a required one it doesn't state", () => {
@@ -72,6 +72,6 @@ describe("a statement", () => {
 		const stated = { functor: "click", options: [], compares: undefined };
 		const target = { term: "Knock", domain: DOMAIN_STRING, origin: Origin.quoted };
 		expect(astOfValues({ ...stated, values: { target } }, pattern, {}, () => nested).args.map(({ name }) => name)).toEqual(["target"]);
-		expect(() => astOfValues({ ...stated, values: {} }, pattern, {}, () => nested)).toThrow("doesn't state {target}");
+		expect(() => astOfValues({ ...stated, values: {} }, pattern, {}, () => nested)).toThrow(unstatedPlaceholderRefusal(pattern, "target"));
 	});
 });

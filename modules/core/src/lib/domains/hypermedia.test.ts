@@ -12,7 +12,33 @@ import {
 	REPLIES_TALLY_LABEL,
 	talliesOf,
 	threadEdgesOf,
+	displayLabelUnknownRefusal,
+	generatedAtOptionalRefusal,
+	instrumentationAndConfigurationRefusal,
+	startTimeAmbiguousRefusal,
 } from "./hypermedia.js";
+import { digestedFilterRefusal } from "./type-fields.js";
+import {
+	cardSlotUnknownRefusal,
+	recordFieldTwiceRefusal,
+	recordPaneUnknownRefusal,
+	threadDefaultWithoutEdgeRefusal,
+	threadNotReachingRefusal,
+	threadUnknownEdgeRefusal,
+	tallyActLinkWithoutValueRefusal,
+	tallyActorEdgeRefusal,
+	tallyGroupByRefusal,
+	tallyIdUsedTwiceRefusal,
+	tallyNoEdgeRefusal,
+	tallyTypeUndeclaredRefusal,
+	tallyUnofferedLinkRefusal,
+	tallyWhere,
+	undoWaypointRefusal,
+	waypointValueRefusal,
+} from "./concern-tallies.js";
+import { ACTOR_BY_NEEDS_ACTOR_EDGE, ACTOR_EDGE_NEEDS_ACTOR_BY, IncomingTallySchema } from "./index-view.js";
+import { inlineInputRefusal, runsImmediatelyRefusal } from "./call-links.js";
+import { fieldsPrefixNamedRefusal, fieldsUnnamedRefusal, prefixUnboundRefusal, tagUnclaimedRefusal } from "./context-terms.js";
 import { itemAt } from "./item-at.js";
 import { contentHash } from "./content-address.js";
 import type { TDomainDefinition, THypermediaTopology, TIncomingTally } from "./resources.js";
@@ -155,7 +181,7 @@ describe("composeDisplayLabel priority: headline → body → weak → id", () =
 			[declareDomain({ selectors: ["thing"], description: "d", schema: z.object({ id: z.string(), generatedAtTime: z.string() }), topology })],
 			resolveOrigin,
 		);
-		expect(() => buildConcernCatalog(domains, [])).toThrow(/displayLabel "exact", which isn't one of its properties or edges/);
+		expect(() => buildConcernCatalog(domains, [])).toThrow(displayLabelUnknownRefusal("Thing", "thing", "exact"));
 	});
 
 	it("picks the shortest non-empty body as the concise summary", () => {
@@ -238,7 +264,7 @@ describe("validTimeField: the catalog names the field that places a type's indiv
 
 	it("refuses a type with several properties beneath startTime and no defaultSort", () => {
 		const twice = make("Twice", { receivedAt: LinkRelations.PUBLISHED.rel, startedAt: LinkRelations.STARTED_AT_TIME.rel });
-		expect(() => catalogOf(twice)).toThrow("declare defaultSort");
+		expect(() => catalogOf(twice)).toThrow(startTimeAmbiguousRefusal("Twice", ["receivedAt", "startedAt"]));
 		expect(catalogOf(make("Named", { receivedAt: LinkRelations.PUBLISHED.rel, startedAt: LinkRelations.STARTED_AT_TIME.rel }, "startedAt")).persisted.Named?.validTimeField).toBe(
 			"startedAt",
 		);
@@ -258,8 +284,8 @@ describe("validTimeField: the catalog names the field that places a type's indiv
 				},
 			});
 		const catalogOf = (generatedAtTime: z.ZodType) => () => buildConcernCatalog(mapDefinitionsToDomains([typed(generatedAtTime)], resolveOrigin), []);
-		expect(catalogOf(z.string().optional())).toThrow("takes an absent value");
-		expect(catalogOf(z.string().default("2026-07-01T00:00:00.000Z"))).toThrow("takes an absent value");
+		expect(catalogOf(z.string().optional())).toThrow(generatedAtOptionalRefusal("Dated", "dated", "generatedAtTime"));
+		expect(catalogOf(z.string().default("2026-07-01T00:00:00.000Z"))).toThrow(generatedAtOptionalRefusal("Dated", "dated", "generatedAtTime"));
 		expect(catalogOf(GeneratedAtTimeSchema)).not.toThrow();
 		expect(catalogOf(GeneratedAtTimeTextSchema)).not.toThrow();
 	});
@@ -345,7 +371,7 @@ describe("buildConcernCatalog vocabulary binding", () => {
 		);
 
 	it("rejects a class named in a vocabulary the type never bound", () => {
-		expect(() => buildConcernCatalog(domain({ type: "vcard:Individual" }), [])).toThrow(/"vcard:" vocabulary is not bound/);
+		expect(() => buildConcernCatalog(domain({ type: "vcard:Individual" }), [])).toThrow(prefixUnboundRefusal("Thing", "thing", "type", "vcard:Individual", "vcard"));
 	});
 
 	it("accepts the class once the type declares the prefix's IRI", () => {
@@ -358,14 +384,16 @@ describe("buildConcernCatalog vocabulary binding", () => {
 	});
 
 	it("applies the same rule to a superclass, a property's iri and an edge's iri", () => {
-		expect(() => buildConcernCatalog(domain({ subClassOf: CRED_THING }), [])).toThrow(/"cred:" vocabulary is not bound/);
+		expect(() => buildConcernCatalog(domain({ subClassOf: CRED_THING }), [])).toThrow(prefixUnboundRefusal("Thing", "thing", "subClassOf", CRED_THING, "cred"));
 		expect(() =>
 			buildConcernCatalog(
 				domain({ properties: { id: LinkRelations.IDENTIFIER.rel, generatedAtTime: LinkRelations.GENERATED_AT_TIME.rel, x: { rel: LinkRelations.TAG.rel, iri: "vcstatus:x" } } }),
 				[],
 			),
-		).toThrow(/"vcstatus:" vocabulary is not bound/);
-		expect(() => buildConcernCatalog(domain({ edges: { e: { rel: LinkRelations.HAS_BODY.rel, range: "Thing", iri: "zzz:e" } } }), [])).toThrow(/"zzz:" vocabulary is not bound/);
+		).toThrow(prefixUnboundRefusal("Thing", "thing", 'property "x"', "vcstatus:x", "vcstatus"));
+		expect(() => buildConcernCatalog(domain({ edges: { e: { rel: LinkRelations.HAS_BODY.rel, range: "Thing", iri: "zzz:e" } } }), [])).toThrow(
+			prefixUnboundRefusal("Thing", "thing", 'edge "e"', "zzz:e", "zzz"),
+		);
 	});
 
 	it("accepts an absolute IRI and a bare local name, since these don't name a vocabulary to bind", () => {
@@ -397,15 +425,11 @@ describe("buildConcernCatalog field declarations", () => {
 		);
 
 	it("rejects a schema field that the topology doesn't name, and names the field and the change", () => {
-		expect(() => buildConcernCatalog(domain(ADDRESS, { properties: {} }), [])).toThrow(
-			`has schema fields that its topology doesn't name: ${ADDRESS}. Map each field to its relation in topology.properties or topology.edges, or remove it from the schema`,
-		);
+		expect(() => buildConcernCatalog(domain(ADDRESS, { properties: {} }), [])).toThrow(fieldsUnnamedRefusal("Thing", "thing", [ADDRESS]));
 	});
 
 	it("rejects a field named as a prefix the served context binds, which its term would replace, and names the field", () => {
-		expect(() => buildConcernCatalog(domain("didv", { properties: { didv: LinkRelations.IDENTIFIER.rel } }), [])).toThrow(
-			"names its fields didv as prefixes the served context binds, so each field's term would replace its prefix's namespace. Rename each field",
-		);
+		expect(() => buildConcernCatalog(domain("didv", { properties: { didv: LinkRelations.IDENTIFIER.rel } }), [])).toThrow(fieldsPrefixNamedRefusal("Thing", "thing", ["didv"]));
 	});
 
 	it("accepts a schema field that an edge names", () => {
@@ -414,14 +438,14 @@ describe("buildConcernCatalog field declarations", () => {
 
 	it("rejects a field mapped to tag where a relation is named for it, and names the relation", () => {
 		expect(() => buildConcernCatalog(domain(ADDRESS, { properties: { [ADDRESS]: LinkRelations.TAG.rel } }), [])).toThrow(
-			`maps property "${ADDRESS}" to "${LinkRelations.TAG.rel}", and the relation "${LinkRelations.URL.rel}" (${LinkRelations.URL.uri}) is named for it. Map "${ADDRESS}" to "${LinkRelations.URL.rel}"`,
+			tagUnclaimedRefusal("Thing", "thing", ADDRESS, LinkRelations.URL),
 		);
 		expect(() => buildConcernCatalog(domain(ADDRESS, { properties: { [ADDRESS]: LinkRelations.URL.rel } }), [])).not.toThrow();
 	});
 
 	it("finds the relation named for a field by the local name of the relation's IRI", () => {
 		expect(() => buildConcernCatalog(domain(KEY, { properties: { [KEY]: LinkRelations.TAG.rel } }), [])).toThrow(
-			`the relation "${LinkRelations.PUBLIC_KEY.rel}" (${LinkRelations.PUBLIC_KEY.uri}) is named for it`,
+			tagUnclaimedRefusal("Thing", "thing", KEY, LinkRelations.PUBLIC_KEY),
 		);
 	});
 });
@@ -449,9 +473,7 @@ describe("a text a type indexes by its digest", () => {
 			called,
 			{ predicate: "lineDigest", operator: "eq", value: contentHash("passes") },
 		]);
-		expect(() => digestedFilters(topology, [{ predicate: "line", operator: "gt", value: "a" }])).toThrow(
-			"Step indexes line by its digest, so a filter compares it with is, not gt",
-		);
+		expect(() => digestedFilters(topology, [{ predicate: "line", operator: "gt", value: "a" }])).toThrow(digestedFilterRefusal("Step", "line", "gt"));
 	});
 });
 
@@ -492,10 +514,10 @@ describe("a type's index declaration", () => {
 	});
 
 	it("refuses a thread edge the type doesn't declare or that reaches another type, a thread default without a thread edge, and a card slot the type doesn't hold", () => {
-		expect(() => concernOf({ threadEdges: ["repliesTo"] })).toThrow(`threads by "repliesTo", which isn't one of its edges`);
-		expect(() => concernOf({ threadEdges: ["mentions"] })).toThrow(`threads by "mentions", which reaches Other and not a ${POST}`);
-		expect(() => concernOf({ defaultLayout: "thread" }, "Other")).toThrow("opens its index as a thread, and doesn't have an edge that reaches a Post");
-		expect(() => concernOf({ cardSlots: { actor: "author" } })).toThrow(`shows "author" on its cards, which isn't one of its properties or edges`);
+		expect(() => concernOf({ threadEdges: ["repliesTo"] })).toThrow(threadUnknownEdgeRefusal(POST, "post", "repliesTo"));
+		expect(() => concernOf({ threadEdges: ["mentions"] })).toThrow(threadNotReachingRefusal(POST, "post", "mentions", "Other"));
+		expect(() => concernOf({ defaultLayout: "thread" }, "Other")).toThrow(threadDefaultWithoutEdgeRefusal(POST, "post"));
+		expect(() => concernOf({ cardSlots: { actor: "author" } })).toThrow(cardSlotUnknownRefusal(POST, "post", "author"));
 		expect(() => concernOf({ bodyPreviewChars: MAX_CARD_PREVIEW_CHARS + 1 }), "a preview past the most a card shows").toThrow();
 	});
 
@@ -506,8 +528,8 @@ describe("a type's index declaration", () => {
 	});
 
 	it("refuses a record field the type doesn't hold, and a field named twice", () => {
-		expect(() => concernOf({ record: ["author"] })).toThrow(`shows "author" first in its record pane, which isn't one of its properties or edges`);
-		expect(() => concernOf({ record: ["name", "name"] })).toThrow("names a field twice in index.record");
+		expect(() => concernOf({ record: ["author"] })).toThrow(recordPaneUnknownRefusal(POST, "post", "author"));
+		expect(() => concernOf({ record: ["name", "name"] })).toThrow(recordFieldTwiceRefusal(POST, "post"));
 	});
 
 	it("carries a type's landing statement and its configuration flag to the catalog", () => {
@@ -519,7 +541,7 @@ describe("a type's index declaration", () => {
 		const [post] = Object.values(posts());
 		if (post === undefined || !isPersisted(post.topology)) throw new Error("the case declares a persisted Post");
 		const both = { [POST]: { ...post, topology: { ...post.topology, instrumentation: true, configuration: true as const } } };
-		expect(() => buildConcernCatalog(both, [])).toThrow("declares both instrumentation and configuration");
+		expect(() => buildConcernCatalog(both, [])).toThrow(instrumentationAndConfigurationRefusal(POST, POST));
 	});
 });
 
@@ -612,29 +634,31 @@ describe("a type's tallies", () => {
 	});
 
 	it("refuses a tally of a type, an edge, a group, an actor edge or a link the catalog doesn't hold, or a second tally of one id", () => {
-		expect(() => catalogOf([{ ...LIKES, fromLabel: "Boost" }])).toThrow("counts Boost records, a type the catalog doesn't hold");
-		expect(() => catalogOf([{ ...LIKES, edgeRel: LinkRelations.IN_REPLY_TO.rel }])).toThrow("Like doesn't declare an edge of it to Post");
-		expect(() => catalogOf([{ ...LIKES, groupBy: "colour" }])).toThrow("groups by colour, which isn't a property or a functional edge of Like");
-		expect(() => catalogOf([{ ...LIKES, groupBy: "actor" }]), "an edge that reaches more than one record").toThrow("groups by actor");
+		const where = tallyWhere(LIKES.id, POST);
+		expect(() => catalogOf([{ ...LIKES, fromLabel: "Boost" }])).toThrow(tallyTypeUndeclaredRefusal(where, "Boost"));
+		expect(() => catalogOf([{ ...LIKES, edgeRel: LinkRelations.IN_REPLY_TO.rel }])).toThrow(tallyNoEdgeRefusal(where, LIKE, LinkRelations.IN_REPLY_TO.rel, POST));
+		expect(() => catalogOf([{ ...LIKES, groupBy: "colour" }])).toThrow(tallyGroupByRefusal(where, "colour", LIKE));
+		expect(() => catalogOf([{ ...LIKES, groupBy: "actor" }]), "an edge that reaches more than one record").toThrow(tallyGroupByRefusal(where, "actor", LIKE));
 		expect(() => catalogOf([{ ...LIKES, groupBy: "object" }]), "a functional edge").not.toThrow();
-		expect(() => catalogOf([{ ...LIKES, actorEdgeRel: LinkRelations.AUDIENCE.rel }])).toThrow(`names the actor edge ${LinkRelations.AUDIENCE.rel}`);
-		expect(() => catalogOf([{ ...LIKES, undoLink: "unlike" }])).toThrow("names the link unlike, which Post doesn't offer");
-		expect(() => catalogOf([LIKES, LIKES])).toThrow("has the id of another of its tallies");
-		expect(() => catalogOf([{ ...LIKES, id: "inReplyTo" }]), "the id of the replies the type threads by").toThrow("has the id of another of its tallies, or of the replies");
+		expect(() => catalogOf([{ ...LIKES, actorEdgeRel: LinkRelations.AUDIENCE.rel }])).toThrow(tallyActorEdgeRefusal(where, LinkRelations.AUDIENCE.rel, LIKE));
+		expect(() => catalogOf([{ ...LIKES, undoLink: "unlike" }])).toThrow(tallyUnofferedLinkRefusal(where, ["unlike"], POST));
+		expect(() => catalogOf([LIKES, LIKES])).toThrow(tallyIdUsedTwiceRefusal("likes", POST));
+		expect(() => catalogOf([{ ...LIKES, id: "inReplyTo" }]), "the id of the replies the type threads by").toThrow(tallyIdUsedTwiceRefusal("inReplyTo", POST));
 		const { actorEdgeRel: _unnamed, ...unlinked } = LIKES;
-		expect(() => catalogOf([unlinked]), "who resolves the caller's actor, without the edge to it").toThrow(/actorEdgeRel/);
+		expect(IncomingTallySchema.safeParse(unlinked).error?.issues[0]?.message, "who resolves the caller's actor, without the edge to it").toBe(ACTOR_BY_NEEDS_ACTOR_EDGE);
 		const { actorBy: _unstated, ...unattributed } = LIKES;
-		expect(() => catalogOf([unattributed]), "an actor edge without who resolves the caller's actor").toThrow(/actorBy/);
+		expect(IncomingTallySchema.safeParse(unattributed).error?.issues[0]?.message, "an actor edge without who resolves the caller's actor").toBe(ACTOR_EDGE_NEEDS_ACTOR_BY);
 	});
 
 	it("sends a value to an act whose call leaves an input open, and the caller's own record to an undo", () => {
 		const { groupBy: _grouped, ...ungrouped } = LIKES;
+		const where = tallyWhere(LIKES.id, POST);
 		expect(() => catalogOf([{ ...ungrouped, actLink: "likeIt", undoLink: "recall" }]), "a like's waypoint, which the record fills").not.toThrow();
 		expect(() => catalogOf([{ ...LIKES, actLink: "reactTo" }]), "an emoji's reaction, which takes its group's emoji").not.toThrow();
-		expect(() => catalogOf([{ ...ungrouped, actLink: "likeIt", actValue: "like" }])).toThrow(`sends a value to the waypoint "like {label} {id}", whose call doesn't leave`);
-		expect(() => catalogOf([{ ...ungrouped, actLink: "reactTo" }])).toThrow(`doesn't send a value to the waypoint "react {emoji} to {label} {id}", whose call leaves`);
-		expect(() => catalogOf([{ ...ungrouped, actLink: "like" }]), "a step's call, whose open input takes the value").toThrow("states the value its act sends");
-		expect(() => catalogOf([{ ...LIKES, undoLink: "likeIt" }])).toThrow(`undoes through the waypoint "like {label} {id}", whose call doesn't leave an input open`);
+		expect(() => catalogOf([{ ...ungrouped, actLink: "likeIt", actValue: "like" }])).toThrow(waypointValueRefusal(where, true, "like {label} {id}"));
+		expect(() => catalogOf([{ ...ungrouped, actLink: "reactTo" }])).toThrow(waypointValueRefusal(where, false, "react {emoji} to {label} {id}"));
+		expect(() => catalogOf([{ ...ungrouped, actLink: "like" }]), "a step's call, whose open input takes the value").toThrow(tallyActLinkWithoutValueRefusal(where));
+		expect(() => catalogOf([{ ...LIKES, undoLink: "likeIt" }])).toThrow(undoWaypointRefusal(where, "like {label} {id}"));
 	});
 });
 
@@ -650,8 +674,8 @@ describe("how a page runs a step a record offers", () => {
 		expect(invokeOf(step("act", 0), "direct")).toBe("direct");
 		expect(invokeOf(step("act", 1), "inline")).toBe("inline");
 		expect(invokeOf(step("act", 2), "form")).toBe("form");
-		expect(() => invokeOf(step("act", 1), "direct")).toThrow("states it runs at once, and 1 of its inputs remain");
-		expect(() => invokeOf(step("act", 2), "inline")).toThrow("fills its one input in place, and 2 of its inputs remain");
+		expect(() => invokeOf(step("act", 1), "direct")).toThrow(runsImmediatelyRefusal("Notes-replyToNote", 1));
+		expect(() => invokeOf(step("act", 2), "inline")).toThrow(inlineInputRefusal("Notes-replyToNote", 2));
 	});
 });
 

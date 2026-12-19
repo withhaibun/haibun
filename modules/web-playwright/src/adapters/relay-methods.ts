@@ -17,7 +17,7 @@ export function relayMethods(relay: BrowserRelay, attachAction: TAction): Record
 			action: attachAction,
 			handle: async () => {
 				const stream = streamContext.getStore();
-				if (!stream) throw new Error("relay.attach is held open as a streamed call, which carries the relay's commands to the extension");
+				if (!stream) throw new Error("relay.attach must be called as a streamed call, because the relay sends its commands to the extension over the open stream");
 				await relay.attach(
 					(message: TRelayMessage) => stream.emit({ message }),
 					stream.signal,

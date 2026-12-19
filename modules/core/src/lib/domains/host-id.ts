@@ -60,6 +60,9 @@ export function hasDefaultSitePrincipal(world: TSitePrincipalWorld, env: Record<
 	return activeSitePrincipal(world, env) === `${SITE_DID_PREFIX}${resolveHostId(env)}` && !env[HAIBUN_SITE_KEY_ENV];
 }
 
+/** The refusal of a principal that isn't a DID, which names the principal it was given. */
+export const adoptSitePrincipalRefusal = (principal: string): string => `adoptSitePrincipal: expected a DID, got "${principal}"`;
+
 /**
  * Stores a site principal that a peer assigned. Site principals must be unique within a federation, and the default
  * `did:site:0` is valid only for an isolated instance. `federate graph reads from {where}` requests a name from the peer
@@ -68,7 +71,7 @@ export function hasDefaultSitePrincipal(world: TSitePrincipalWorld, env: Record<
  * principal isn't overwritten.
  */
 export function adoptSitePrincipal(world: TSitePrincipalWorld, principal: string): void {
-	if (!principal.startsWith("did:")) throw new Error(`adoptSitePrincipal: expected a DID, got "${principal}"`);
+	if (!principal.startsWith("did:")) throw new Error(adoptSitePrincipalRefusal(principal));
 	world.runtime.keys[ADOPTED_SITE_PRINCIPAL] = principal;
 }
 

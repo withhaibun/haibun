@@ -87,7 +87,7 @@ function derivedBasis(domains: Record<string, TRegisteredDomain>): TQueryBasis {
 	const propertyUri = new Map(stated(PROPERTY_LABEL, ONTOLOGY_FIELD.uri).map((q) => [q.subject, String(q.object)]));
 	const propertyIri = (name: string) => {
 		const uri = propertyUri.get(name);
-		if (uri === undefined) throw new Error(`the class expression names the property ${name}, which the ontology doesn't hold. Name a link relation that \`show ontology\` lists.`);
+		if (uri === undefined) throw new Error(`the class expression uses the property ${name}, which isn't in the ontology. Use a link relation that \`show ontology\` lists.`);
 		return DataFactory.namedNode(iriIn(context, uri));
 	};
 	const parents = [...stated(CLASS_LABEL, ONTOLOGY_FIELD.classIri), ...stated(CLASS_LABEL, ONTOLOGY_FIELD.subClassOf)];
@@ -271,7 +271,7 @@ export async function subsumptionWitness(
 	const subsumption = `${dlOf(checkedExpression(sub, basis))} ${DL_SYMBOL.subsumedBy} ${dlOf(checkedExpression(sup, basis))}`;
 	const held = new Set((await entailedMembers(reasoner, store, domains, records, sup)).members.map(addressText));
 	const members = (await entailedMembers(reasoner, store, domains, records, sub)).members.filter((member) => !held.has(addressText(member)));
-	const exceeding = members.length === 0 ? "the records don't hold a member that exceeds it" : `the witness that exceeds it is ${members.map(addressText).join(", ")}`;
+	const exceeding = members.length === 0 ? "none of the records is a member that exceeds it" : `the witness that exceeds it is ${members.map(addressText).join(", ")}`;
 	return { exceeding, witness: { subsumption, sub, sup, members } };
 }
 
@@ -332,7 +332,7 @@ async function disjointnessMet(
 			disjoint = { classes: [basis.nameOf(clash.subject.value), basis.nameOf(clash.object.value)], statedBy: statedBy(clash.subject.value, clash.object.value) };
 		}
 	}
-	if (disjoint === undefined) throw new Error("the reasoner's proof of a disjointness doesn't state the disjointness it read. Check the disjointness query.");
+	if (disjoint === undefined) throw new Error("the reasoner's proof of a disjointness doesn't include the disjointness axiom it used. Check the disjointness query.");
 	return { axioms: [...met].sort(), disjoint };
 }
 
@@ -348,7 +348,8 @@ function premisesIn(basis: TQueryBasis, terms: TRecordTerms): { axiomOf: (read: 
 		const vocabulary = vocabularyOf(a);
 		if (vocabulary !== undefined) return { by: STATED_BY.vocabulary, title: vocabulary.entry.title, version: vocabulary.entry.version };
 		const origin = basis.declaredIn(a, b);
-		if (origin === undefined) throw new Error(`the disjointness of ${a} and ${b} doesn't name a vocabulary or a declaration. Declare it in a type, or register its vocabulary.`);
+		if (origin === undefined)
+			throw new Error(`the disjointness of ${a} and ${b} doesn't come from a vocabulary or a declaration. Declare it in a type, or register its vocabulary.`);
 		return { by: STATED_BY.declaration, origin };
 	};
 	const axiomOf = (read: Quad): string =>

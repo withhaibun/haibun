@@ -246,7 +246,7 @@ export class ShuStepCaller extends ShuElement<typeof EmptyStateSchema> {
 
 	/** The step's definition, which `what` reads. Throws before the form reads it. */
 	#definitionFor(what: string): TStepDefinition {
-		if (this.definition === undefined) throw new Error(`<shu-step-caller> reads ${what} of ${this.step} before it reads the step's definition`);
+		if (this.definition === undefined) throw new Error(`<shu-step-caller> can't handle ${what} of ${this.step} yet: the step's definition hasn't loaded`);
 		return this.definition;
 	}
 
@@ -254,7 +254,7 @@ export class ShuStepCaller extends ShuElement<typeof EmptyStateSchema> {
 	get #fixed(): Record<string, unknown> {
 		if (this.params === "") return {};
 		const parsed = JsonObjectTextSchema.safeParse(this.params);
-		if (!parsed.success) throw new Error(`<shu-step-caller> params ${this.params} isn't a JSON object`);
+		if (!parsed.success) throw new Error(`the params attribute of <shu-step-caller> isn't a JSON object: ${this.params}`);
 		return parsed.data;
 	}
 
@@ -272,7 +272,7 @@ export class ShuStepCaller extends ShuElement<typeof EmptyStateSchema> {
 	}
 
 	async #open(): Promise<void> {
-		if (this.step === "") throw new Error("<shu-step-caller> connects without the step it calls");
+		if (this.step === "") throw new Error("<shu-step-caller> has no step to call. Set its step attribute to the step's method.");
 		try {
 			const definition = await this.#call.definitionOf(this.step);
 			this.#startWith(definition);
@@ -324,7 +324,7 @@ export class ShuStepCaller extends ShuElement<typeof EmptyStateSchema> {
 			const chosen = typeParam in fixed ? fixed[typeParam] : this.formValues[typeParam];
 			if (typeof chosen !== "string" || chosen === "") continue;
 			const concern = getConcernCatalog().persisted[chosen];
-			if (concern === undefined) throw new Error(`<shu-step-caller> offers the type ${chosen}, which the catalog doesn't declare`);
+			if (concern === undefined) throw new Error(`the type ${chosen} chosen in <shu-step-caller> isn't declared in the catalog`);
 			const typeSchema = concern.jsonSchema as TInputProperty;
 			const generated = Object.entries(concern.properties).flatMap(([field, { rel }]) => (rel === LinkRelations.GENERATED_AT_TIME.rel ? [field] : []));
 			const fields = Object.entries(typeSchema.properties ?? {}).filter(([field]) => !generated.includes(field));
@@ -430,7 +430,7 @@ export class ShuStepCaller extends ShuElement<typeof EmptyStateSchema> {
 		const returned = this.#call.returned;
 		if (returned === undefined) {
 			const refusal = this.#call.refusal;
-			if (refusal === undefined) throw new Error(`<shu-step-caller> ended the call of ${method} without its result or its refusal`);
+			if (refusal === undefined) throw new Error(`the call of ${method} from <shu-step-caller> ended with neither a result nor a refusal`);
 			// U-DECISION: the event carries the whole refusal, so a view that shows it in place of the form offers the same remedy.
 			this.dispatchEvent(new CustomEvent(SHU_EVENT.STEP_ERROR, { bubbles: true, composed: true, detail: refusal }));
 		} else {
@@ -469,7 +469,7 @@ export class ShuStepCaller extends ShuElement<typeof EmptyStateSchema> {
 	 *  address whose type it names. */
 	#onTypeChosen = (e: Event): void => {
 		const form = (e.target as HTMLSelectElement).form;
-		if (form === null) throw new Error("<shu-step-caller> holds a type choice outside its form");
+		if (form === null) throw new Error("a type selector in <shu-step-caller> isn't inside its form");
 		this.formValues = this.#valuesOf(form);
 		this.#loadReferences(this.#definitionFor("a type choice"));
 	};
@@ -629,7 +629,7 @@ export class ShuStepCaller extends ShuElement<typeof EmptyStateSchema> {
 		const label = at === undefined ? ADD_ROW_LABEL : REMOVE_ROW_LABEL;
 		const onPress = (e: Event): void => {
 			const form = (e.currentTarget as HTMLElement).closest("form");
-			if (form === null) throw new Error("<shu-step-caller> holds a row control outside its form");
+			if (form === null) throw new Error("a row control in <shu-step-caller> isn't inside its form");
 			const count = this.rows[path] ?? 1;
 			const held = { values: this.#valuesOf(form), rows: { ...this.rows, [path]: count } };
 			const next = at === undefined ? { values: held.values, rows: { ...held.rows, [path]: count + 1 } } : withoutRow(held, path, at);
@@ -768,7 +768,7 @@ export class ShuStepCaller extends ShuElement<typeof EmptyStateSchema> {
 
 	/** Rows as one table, its columns every field a row has, since a field one row states another may leave out. */
 	#table(rows: Record<string, unknown>[]): TemplateResult {
-		if (rows.length === 0) return html`<p>The result doesn't hold a row.</p>`;
+		if (rows.length === 0) return html`<p>The result has no rows.</p>`;
 		const cols = [...new Set(rows.flatMap((r) => Object.keys(r)))];
 		const steps = rows.map((r) => recordStepsOf(r));
 		const hasSteps = steps.some((held) => held !== nothing);

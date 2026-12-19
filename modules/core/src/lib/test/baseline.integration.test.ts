@@ -2,7 +2,19 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "no
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { BaselineFileSchema, countFindings, expectWithinBaseline, type TFound, warnWithinBaseline } from "./baseline.js";
+import {
+	BaselineFileSchema,
+	countFindings,
+	differenceLine,
+	emptyBaselineRefusal,
+	exceedingCountsRefusal,
+	exceedingCountsWarning,
+	expectWithinBaseline,
+	siteLine,
+	type TFound,
+	unreadableBaselineRefusal,
+	warnWithinBaseline,
+} from "./baseline.js";
 
 const TEST_FILE = "scripts/rule.test.ts";
 const FIX = "fix the finding";
@@ -39,36 +51,38 @@ describe("findings held to a baseline", () => {
 	it("fail where a count exceeds its record, listing the line of each finding of its kind in its file, and leave the record", async () => {
 		const exceeded = { ...RECORDED, "b.ts": { [IMPORTS]: 1 } };
 		record(exceeded);
-		await expect(check(FOUND)).rejects.toThrow(/exceed what[\s\S]*b\.ts: imports a view 1 -> 2\n {4}b\.ts:7\n {4}b\.ts:9/);
+		await expect(check(FOUND)).rejects.toThrow(
+			[exceedingCountsRefusal(baselineFile(), FIX), differenceLine({ file: "b.ts", finding: IMPORTS, found: 2, recorded: 1 }), ...FOUND.slice(1).map(siteLine)].join("\n"),
+		);
 		expect(JSON.parse(readFileSync(baselineFile(), "utf-8"))).toEqual(exceeded);
 	});
 
 	it("read a baseline file that doesn't exist as no findings: pass an empty result, fail a finding, and write no file", async () => {
 		await expect(check([])).resolves.toBeUndefined();
-		await expect(check(FOUND.slice(0, 1))).rejects.toThrow(/a\.ts: unpositioned 0 -> 1/);
+		await expect(check(FOUND.slice(0, 1))).rejects.toThrow(differenceLine({ file: "a.ts", finding: UNPOSITIONED, found: 1, recorded: 0 }));
 		expect(existsSync(baselineFile()), "an absent baseline stays absent").toBe(false);
 	});
 
 	it("fail where every count reaches zero, until the baseline file is deleted", async () => {
 		record(RECORDED);
-		await expect(check([])).rejects.toThrow("delete it, so the rule states an empty result");
+		await expect(check([])).rejects.toThrow(emptyBaselineRefusal(baselineFile()));
 	});
 
 	it("fail where a finding in a file the baseline doesn't name appears", async () => {
 		record(RECORDED);
-		await expect(check([...FOUND, { file: "c.ts", finding: UNPOSITIONED }])).rejects.toThrow(/c\.ts: unpositioned 0 -> 1/);
+		await expect(check([...FOUND, { file: "c.ts", finding: UNPOSITIONED }])).rejects.toThrow(differenceLine({ file: "c.ts", finding: UNPOSITIONED, found: 1, recorded: 0 }));
 	});
 
 	it("reject a baseline that doesn't hold positive whole counts by file", async () => {
 		record({ "a.ts": { [UNPOSITIONED]: 0 } });
-		await expect(check(FOUND)).rejects.toThrow(/doesn't hold findings by file/);
+		await expect(check(FOUND)).rejects.toThrow(unreadableBaselineRefusal(baselineFile()));
 	});
 
 	it("accept a top-level $schema string and reject a $schema that isn't a string", async () => {
 		record({ $schema: "./haibun-core-baseline.schema.json", ...RECORDED });
 		await expect(check(FOUND)).resolves.toBeUndefined();
 		record({ $schema: 7, ...RECORDED });
-		await expect(check(FOUND)).rejects.toThrow(/doesn't hold findings by file/);
+		await expect(check(FOUND)).rejects.toThrow(unreadableBaselineRefusal(baselineFile()));
 	});
 
 	it("matches haibun-core-baseline.schema.json, so an editor checks a baseline file as readBaseline reads it", async () => {
@@ -84,7 +98,9 @@ describe("findings warned against a baseline", () => {
 		const warn = vi.fn();
 		warnWithinBaseline({ baselineFile: baselineFile(), found: FOUND, fix: FIX, warn });
 		expect(warn).toHaveBeenCalledTimes(1);
-		expect(warn.mock.calls[0]?.[0]).toMatch(/Warning: these counts exceed what[\s\S]*b\.ts: imports a view 1 -> 2\n {4}b\.ts:7\n {4}b\.ts:9/);
+		expect(warn.mock.calls[0]?.[0]).toBe(
+			[exceedingCountsWarning(baselineFile(), FIX), differenceLine({ file: "b.ts", finding: IMPORTS, found: 2, recorded: 1 }), ...FOUND.slice(1).map(siteLine)].join("\n"),
+		);
 		expect(JSON.parse(readFileSync(baselineFile(), "utf-8"))).toEqual(exceeded);
 	});
 

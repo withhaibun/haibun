@@ -11,8 +11,16 @@ import {
 	DOMAIN_HYPERMEDIA_DECLARATION,
 	DOMAIN_SET_VALUES,
 	DOMAIN_STEP_PATH,
+	EMPTY_SET_SAID,
 	MAX_GLOB_WILDCARDS,
 	globSource,
+	globWildcardsRefusal,
+	emptyDescriptionRefusal,
+	punnedKeysRefusal,
+	redeclaredDomainRefusal,
+	sourceMaxBytesRefusal,
+	uiComponentNameRefusal,
+	outsideIdentityRefusal,
 	refDomainKey,
 	refTargetOf,
 	registerDomains,
@@ -34,6 +42,8 @@ import {
 import { resolveOrigin } from "../adapters/source-files.js";
 import { declareDomain } from "./declared-at.js";
 import { DOMAIN_INDIVIDUAL_ADDRESS } from "./references.js";
+import { notLengthOfTimeRefusal, notStepPathRefusal } from "./value-schemas.js";
+import { EMPTY_DECLARATION_SAID } from "../pipelines/core-domains.js";
 
 const steppers = [VariablesStepper, Haibun, LogicStepper];
 
@@ -159,7 +169,7 @@ describe("a persisted type's keys", () => {
 				edges: { author: { range: "Person" } },
 			},
 		});
-		expect(() => toRegisteredDomain(punned, resolveOrigin)).toThrow(/the type Note declares author as a property and as an edge/);
+		expect(() => toRegisteredDomain(punned, resolveOrigin)).toThrow(punnedKeysRefusal("Note", ["author"]));
 	});
 });
 
@@ -184,14 +194,12 @@ describe("a persisted type's outside identities", () => {
 	});
 
 	it("refuses a type without outside identities that declares sameAs, so a write that states it has no property to land in", () => {
-		expect(() => toRegisteredDomain(typeOf(PersistedVertexSchema.extend({ id: z.string() }), SAME_AS), resolveOrigin)).toThrow(
-			/the type Memo declares sameAs and doesn't state it/i,
-		);
+		expect(() => toRegisteredDomain(typeOf(PersistedVertexSchema.extend({ id: z.string() }), SAME_AS), resolveOrigin)).toThrow(outsideIdentityRefusal("Memo", false));
 	});
 
 	it("refuses a type that states sameAs without declaring it", () => {
 		expect(() => toRegisteredDomain(typeOf(PersistedVertexSchema.extend(OutsideIdentityPart.shape).extend({ id: z.string() }), {}), resolveOrigin)).toThrow(
-			/the type Memo states sameAs and doesn't declare it/i,
+			outsideIdentityRefusal("Memo", true),
 		);
 	});
 
@@ -204,8 +212,8 @@ describe("a domain's description", () => {
 	const definition = (description: string): TDomainDefinition => declareDomain({ selectors: ["note"], schema: PersistedVertexSchema.extend({ id: z.string() }), description });
 
 	it("refuses a definition whose description is empty or only whitespace, naming its selectors and the remedy", () => {
-		expect(() => toRegisteredDomain(definition(""), resolveOrigin)).toThrow(/"note" has an empty description\. State what its values are in its description\./);
-		expect(() => toRegisteredDomain(definition("   "), resolveOrigin)).toThrow(/"note" has an empty description/);
+		expect(() => toRegisteredDomain(definition(""), resolveOrigin)).toThrow(emptyDescriptionRefusal(["note"]));
+		expect(() => toRegisteredDomain(definition("   "), resolveOrigin)).toThrow(emptyDescriptionRefusal(["note"]));
 	});
 
 	it("registers a definition that states what its values are", () => {
@@ -301,14 +309,14 @@ describe("a step's place and a length of time", () => {
 		const { schema } = registeredDomain(getDefaultWorld().domains, DOMAIN_STEP_PATH, "the test");
 		expect(schema.parse("0.1.-5.3")).toEqual([0, 1, -5, 3]);
 		expect(schema.parse("0.1.5.3.artifact.0"), "an event's id").toEqual([0, 1, 5, 3]);
-		expect(schema.safeParse("artifact.0").error?.issues[0]?.message).toMatch(/doesn't name a step/);
+		expect(schema.safeParse("artifact.0").error?.issues[0]?.message).toBe(notStepPathRefusal("artifact.0"));
 	});
 
 	it("reads seconds and milliseconds as milliseconds, and refuses a length given without a unit", () => {
 		const { schema } = registeredDomain(getDefaultWorld().domains, DOMAIN_DURATION, "the test");
 		expect(schema.parse("2s")).toBe(2000);
 		expect(schema.parse("30 ms")).toBe(30);
-		expect(schema.safeParse("2 minutes").error?.issues[0]?.message).toMatch(/isn't a length of time/);
+		expect(schema.safeParse("2 minutes").error?.issues[0]?.message).toBe(notLengthOfTimeRefusal("2 minutes"));
 	});
 });
 
@@ -317,13 +325,13 @@ describe("what a variable step writes", () => {
 		const { schema } = registeredDomain(getDefaultWorld().domains, DOMAIN_SET_VALUES, "the test");
 		expect(schema.parse('"red wine", "gin"')).toEqual(["red wine", "gin"]);
 		expect(schema.parse("red, green blue")).toEqual(["red", "green", "blue"]);
-		expect(schema.safeParse(" , ").error?.issues[0]?.message).toMatch(/the set is empty/);
+		expect(schema.safeParse(" , ").error?.issues[0]?.message).toBe(EMPTY_SET_SAID);
 	});
 
 	it("reads a hypermedia declaration trimmed, and refuses an empty one", () => {
 		const { schema } = registeredDomain(getDefaultWorld().domains, DOMAIN_HYPERMEDIA_DECLARATION, "the test");
 		expect(schema.parse("  id, with name ")).toBe("id, with name");
-		expect(schema.safeParse("   ").error?.issues[0]?.message).toMatch(/the declaration is empty/);
+		expect(schema.safeParse("   ").error?.issues[0]?.message).toBe(EMPTY_DECLARATION_SAID);
 	});
 
 	it("compares a variable with a value of any domain, which the variable's domain reads", async () => {
@@ -346,12 +354,12 @@ describe("a source domain's readable properties", () => {
 		);
 
 	it("refuses a property that omits maxBytes, naming the property", () => {
-		expect(() => withCeiling(undefined)).toThrow(/the source property doc\.text omits maxBytes or states/);
+		expect(() => withCeiling(undefined)).toThrow(sourceMaxBytesRefusal("doc.text", undefined));
 	});
 
 	it("refuses a ceiling that isn't a whole count of bytes above zero, stating it", () => {
-		expect(() => withCeiling(0)).toThrow(/states 0; state a whole count of bytes above zero/);
-		expect(() => withCeiling(1.5)).toThrow(/states 1.5; state a whole count of bytes above zero/);
+		expect(() => withCeiling(0)).toThrow(sourceMaxBytesRefusal("doc.text", 0));
+		expect(() => withCeiling(1.5)).toThrow(sourceMaxBytesRefusal("doc.text", 1.5));
 	});
 
 	it("holds a property whose ceiling is a whole count above zero", () => {
@@ -372,7 +380,7 @@ describe("a domain two steppers declare", () => {
 		const world = getDefaultWorld();
 		const other = declareDomain({ ...shared, schema: z.number(), stepperName: "SecondStepper" });
 		expect(() => registerDomains(world, [[{ ...shared, stepperName: "FirstStepper" }], [other]])).toThrow(
-			"declared by FirstStepper and again, with another schema, by SecondStepper",
+			redeclaredDomainRefusal("shared-question", "FirstStepper", "SecondStepper"),
 		);
 	});
 });
@@ -387,7 +395,7 @@ describe("a glob", () => {
 	it("is refused where it holds more wildcards than a glob holds, naming the limit", () => {
 		const most = "*a".repeat(MAX_GLOB_WILDCARDS);
 		expect(() => globSource(most)).not.toThrow();
-		expect(() => globSource(`${most}*`)).toThrow(`at most ${MAX_GLOB_WILDCARDS}`);
+		expect(() => globSource(`${most}*`)).toThrow(globWildcardsRefusal(`${most}*`, MAX_GLOB_WILDCARDS + 1));
 	});
 });
 
@@ -396,7 +404,7 @@ describe("a domain's UI component", () => {
 		const declared = (component: string): TDomainDefinition =>
 			declareDomain({ selectors: [`shown-${component.length}`], schema: z.string(), description: "a shown value", ui: { component, inspects: "a shown value" } });
 		registerDomains(getDefaultWorld(), [[declared("shu-shown-value")]]);
-		expect(() => registerDomains(getDefaultWorld(), [[declared("img src=x onerror=alert(1)")]])).toThrow("which isn't a custom element's name");
+		expect(() => registerDomains(getDefaultWorld(), [[declared("img src=x onerror=alert(1)")]])).toThrow(uiComponentNameRefusal("shown-26", "img src=x onerror=alert(1)"));
 	});
 });
 

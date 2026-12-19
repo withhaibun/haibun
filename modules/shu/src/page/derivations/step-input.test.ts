@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
-import { validateStepInput } from "./step-input.js";
+import { notOneOfRefusal, notUriRefusal, validateStepInput } from "./step-input.js";
 
 describe("validateStepInput", () => {
 	it("doesn't return an error when every required field passes its schema", () => {
@@ -14,8 +14,7 @@ describe("validateStepInput", () => {
 		const errors = validateStepInput({ owner: "name1" }, schema);
 		expect(errors).toHaveLength(1);
 		expect(itemAt(errors, 0).field).toBe("owner");
-		expect(itemAt(errors, 0).message).toMatch(/must be a uri/);
-		expect(itemAt(errors, 0).message).toContain("name1");
+		expect(itemAt(errors, 0).message).toBe(notUriRefusal("name1"));
 	});
 
 	it("flags a missing required field per-path so the form can render the message next to the field", () => {
@@ -33,7 +32,7 @@ describe("validateStepInput", () => {
 		const errors = validateStepInput({ record: { subject: "subj1" } }, schema);
 		expect(errors).toHaveLength(1);
 		expect(itemAt(errors, 0).field).toBe("record.subject");
-		expect(itemAt(errors, 0).message).toContain("must be a uri");
+		expect(itemAt(errors, 0).message).toContain(notUriRefusal("subj1"));
 	});
 
 	it("validates each array element against the `items` schema and tags errors with the index", () => {
@@ -45,7 +44,7 @@ describe("validateStepInput", () => {
 	it("rejects enum violations and lists the allowed values", () => {
 		const schema = { type: "object", properties: { status: { type: "string", enum: ["pending", "completed"] } } };
 		const errors = validateStepInput({ status: "weird" }, schema);
-		expect(itemAt(errors, 0).message).toMatch(/must be one of: pending, completed/);
+		expect(itemAt(errors, 0).message).toBe(notOneOfRefusal(["pending", "completed"]));
 	});
 
 	it("accepts an `undefined inputSchema` as a schema that doesn't validate a field (it doesn't return an error)", () => {

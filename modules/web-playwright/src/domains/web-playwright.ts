@@ -98,7 +98,7 @@ const PAGE_LOCATOR_DOMAINS = PAGE_LOCATORS.filter(isDomainLocator).map(({ domain
 /** The row of `PAGE_LOCATORS` whose domain the key names. Every locator domain has one. */
 export function locateRow(domain: string): TDomainLocator {
 	const found = PAGE_LOCATORS.filter(isDomainLocator).find((row) => row.domain === domain);
-	if (found === undefined) throw new Error(`web-playwright doesn't locate values of ${domain}: the rows of PAGE_LOCATORS don't name its domain`);
+	if (found === undefined) throw new Error(`web-playwright can't locate an element from a value of ${domain}, because PAGE_LOCATORS has no row for that domain`);
 	return found;
 }
 /** Whether a term a line writes is a concern's target: a CURIE (`shu:actions-bar`), and its key where it states one, after the
@@ -164,7 +164,7 @@ export const WEB_PAGES = "web-playwright-pages";
  *  before the web stepper started it, the way the FilePath readers refuse a feature that didn't load a storage. */
 function webPagesOf(world: TWorld, subject: unknown): TBrowserPages {
 	const pages = (world.runtime as Record<string, unknown>)[WEB_PAGES] as TBrowserPages | undefined;
-	if (pages === undefined) throw new Error(`${String(subject)} can't be read: actuality doesn't hold a browser; run a feature whose steppers include WebPlaywright.`);
+	if (pages === undefined) throw new Error(`${String(subject)} can't be read because no browser is available. Run a feature whose steppers include WebPlaywright.`);
 	return pages;
 }
 
@@ -219,7 +219,7 @@ function locatorProperties(modeFor: (subject: unknown) => TLocatorMode): Record<
 			maxBytes: TEXT_MAX_BYTES,
 			read: async (subject, world) => {
 				const read = await text(subject, world);
-				if (read === undefined) throw new Error(`the element ${String(subject)} doesn't hold text to read`);
+				if (read === undefined) throw new Error(`the element ${String(subject)} has no text to read`);
 				return read.text;
 			},
 			evaluate: async (subject, operator, expected, world) => {
@@ -429,7 +429,7 @@ export const roleTarget = (role: string, name: string, how?: { exactly?: true; p
  *  `value`, which a statement reads as `variable <target>.count` without a variable that holds it. Each `{name}` in the value takes
  *  the value of its placeholder, as a variable's name does. Throws where the value holds a double quote, which ends a CURIE's id. */
 export function targetInPlace(domain: TDomainLocator["domain"], value: string): string {
-	if (value.includes('"')) throw new Error(`the page target ${value} holds a double quote, which ends its CURIE's id; write its quotes as single quotes`);
+	if (value.includes('"')) throw new Error(`the page target ${value} contains a double quote, which would end the id of its CURIE. Write its quotes as single quotes`);
 	return curieOf({ label: domain, id: `"${value}"` });
 }
 /** The viewport of a context that doesn't emulate a device. */
@@ -530,14 +530,18 @@ export const WebPlaywrightDomains: TDomainDefinition[] = [
 	createEnumDomainDefinition({ name: DOMAIN_HTTP_METHOD_WITHOUT_BODY, values: [...HTTP_METHODS_WITHOUT_BODY], description: "An HTTP method whose request doesn't send a body" }),
 	// A line that writes another method, or a variable's name, falls to the request step that isn't a read.
 	{
-		...createEnumDomainDefinition({ name: DOMAIN_HTTP_SAFE_METHOD, values: [...HTTP_SAFE_METHODS], description: "An HTTP method RFC 9110 states as safe, whose request reads" }),
+		...createEnumDomainDefinition({
+			name: DOMAIN_HTTP_SAFE_METHOD,
+			values: [...HTTP_SAFE_METHODS],
+			description: "An HTTP method that RFC 9110 defines as safe: its request only reads",
+		}),
 		refuses: (term) => (HTTP_SAFE_METHODS.some((method) => method === term) ? undefined : `${term} isn't a safe method (${HTTP_SAFE_METHODS.join(", ")})`),
 		completions: (term) => HTTP_SAFE_METHODS.filter((method) => method.startsWith(term)),
 	},
 	createEnumDomainDefinition({
 		name: DOMAIN_FIND_WAY,
 		values: WAY_LOCATORS.map(({ way }) => way),
-		description: "A way to find what a click presses; a reference is one an accessibility snapshot names, such as e2",
+		description: "A way to find the element to click. A reference is an element's reference from an accessibility snapshot, such as e2",
 	}),
 	createEnumDomainDefinition({
 		name: DOMAIN_CLICK_MODE,
@@ -563,13 +567,17 @@ export const WebPlaywrightDomains: TDomainDefinition[] = [
 	declareDomain({
 		selectors: [DOMAIN_AUTHORIZATION_CREDENTIALS],
 		schema: NameSchema,
-		description: "The credentials an Authorization header sends: user:password under Basic, and the token under Bearer. They grant their holder the access they carry.",
+		description: "The credentials an Authorization header sends: user:password under Basic, and the token under Bearer. Anyone who has them gets the access they give.",
 	}),
-	declareDomain({ selectors: [DOMAIN_URL_GLOB], schema: NameSchema, description: "A URL pattern as a page routes requests by it: * within a path segment, ** across segments" }),
+	declareDomain({
+		selectors: [DOMAIN_URL_GLOB],
+		schema: NameSchema,
+		description: "A URL pattern that a page's request routing matches against: * matches within a path segment, ** matches across segments",
+	}),
 	declareDomain({
 		selectors: [DOMAIN_ACCESSIBILITY_SNAPSHOT],
 		schema: AccessibilitySnapshotSchema,
-		description: "A page as its accessibility tree reads, with the steps that act on it",
+		description: "A page as its accessibility tree describes it, with the steps that act on it",
 	}),
 	declareDomain({
 		selectors: [DOMAIN_JSON_RESPONSE],
@@ -591,7 +599,7 @@ export const WebPlaywrightDomains: TDomainDefinition[] = [
 		selectors: [DOMAIN_RELAY_ATTACHMENT],
 		schema: RelayAttachmentListSchema,
 		list: listOf(RelayAttachmentListSchema, "tabs"),
-		description: "What the browser relay holds: a person's attached browser, its holder and its tabs",
+		description: "The state of the browser relay: whether a person's browser is attached, the key that attached it, and its tabs",
 	}),
 	declareDomain({ selectors: [DOMAIN_BROWSER_TAB], schema: BrowserTabSchema, description: "A tab open in the attached browser: its id, title and address" }),
 	declareDomain({
@@ -600,7 +608,7 @@ export const WebPlaywrightDomains: TDomainDefinition[] = [
 		list: listOf(BrowserTabsListSchema, "tabs"),
 		description: "Every tab open in the attached browser",
 	}),
-	declareDomain({ selectors: [DOMAIN_BROWSER_TAB_TEXT], schema: BrowserTabTextSchema, description: "A tab of the attached browser and the text its page shows" }),
+	declareDomain({ selectors: [DOMAIN_BROWSER_TAB_TEXT], schema: BrowserTabTextSchema, description: "A tab of the attached browser and the text shown on its page" }),
 	declareDomain({
 		noun: { singular: "request", plural: "requests" },
 		selectors: [HTTP_REQUEST_LABEL],
@@ -693,13 +701,13 @@ export const WebPlaywrightDomains: TDomainDefinition[] = [
 		properties: locatorRowProperties(DOMAIN_PAGE_CONCERN),
 		names: isWrittenTarget,
 		description:
-			'An element by its concern, a CURIE such as shu:actions-bar, which its custom element\'s name states or a stepper declares as a page target, with its key where the target is keyed, as shu:graph-node "a@test.com"; a literal target of that shape is one',
+			"An element by its concern, a CURIE such as shu:actions-bar, which its custom element's name states or a stepper declares as a page target, followed by its key when the target takes one, as shu:graph-node \"a@test.com\". A literal target written in that form is a concern's target",
 	}),
 	declareDomain({
 		selectors: [DOMAIN_PAGE_TEXT],
 		schema: locatorSchema,
 		properties: locatorRowProperties(DOMAIN_PAGE_TEXT),
-		description: "Text a page shows, located by getByText with an exact match",
+		description: "Text shown on a page, located by getByText with an exact match",
 	}),
 	declareDomain({
 		selectors: [...PAGE_LOCATOR_DOMAINS],
@@ -709,7 +717,7 @@ export const WebPlaywrightDomains: TDomainDefinition[] = [
 		properties: locatorProperties((subject) => modeOf(literalLocatorRow(String(subject)))),
 		names: isWrittenTarget,
 		description:
-			"An element on a page, identified by a value of any locator domain; a literal is a concern's CURIE or text the page shows, and each other way is named by its own domain",
+			"An element on a page, identified by a value of any locator domain. A literal is a concern's CURIE or text shown on the page, and every other kind of locator has its own domain",
 	}),
 	declareDomain({ selectors: [DOMAIN_KEYBOARD_KEY], schema: NameSchema, description: "A key as Playwright names it, such as Enter or Control+A" }),
 	declareDomain({ selectors: [DOMAIN_MEDIA_TYPE], schema: MediaTypeSchema, description: "A media type, such as application/json" }),
@@ -729,7 +737,7 @@ export const WebPlaywrightDomains: TDomainDefinition[] = [
 		selectors: [DOMAIN_PAGE_ROLE],
 		schema: locatorSchema,
 		properties: locatorRowProperties(DOMAIN_PAGE_ROLE),
-		description: "An ARIA role, and the accessible name it reads after ` named `, as `article named The dough` (Playwright getByRole)",
+		description: "An ARIA role, optionally followed by ` named ` and the element's accessible name, as `article named The dough` (Playwright getByRole)",
 		descriptionMedia: MEDIA_TYPE.markdown,
 	}),
 	declareDomain({
@@ -747,7 +755,7 @@ export const WebPlaywrightDomains: TDomainDefinition[] = [
 	declareDomain({
 		selectors: [DOMAIN_BROWSER_PAGE],
 		schema: z.coerce.number().int().nonnegative(),
-		description: "A page of the browser actuality drives, by the number of its tab: its address, title, cookies, and query",
+		description: "A page of the browser actuality controls, identified by its tab number: its address, title, cookies, and query",
 		properties: browserPageProperties,
 	}),
 	declareDomain({

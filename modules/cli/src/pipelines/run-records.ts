@@ -50,7 +50,7 @@ export async function writeFeatureAssertion(store: IQuadStore, subject: TRunSubj
 	if (move.type !== EVENT_TYPE.feature || move.stage !== LIFECYCLE_STAGE.end || written === undefined) return;
 	const level = FeatureLevelSchema.safeParse(written);
 	const status = z.enum(FEATURE_ENDS).safeParse(move.status);
-	if (!level.success || !status.success) throw new Error(`the end of feature ${move.id} doesn't state the feature's path and name, and how it ended`);
+	if (!level.success || !status.success) throw new Error(`the event that ends feature ${move.id} is missing the feature's path, its name, or how it ended`);
 	const { [SEQ_PATH_FIELD.id]: record, [SEQ_PATH_FIELD.path]: path, [SEQ_PATH_FIELD.stepText]: name } = level.data;
 	await writeEachEarlAssertions(
 		store,
@@ -73,7 +73,7 @@ export async function writeWaypointAssertions(store: IQuadStore, subject: TRunSu
 	const recordOf = (seqPath: string): string => {
 		const path = parseSeqPath(seqPath);
 		const featureNum = path?.[1];
-		if (path === null || featureNum === undefined) throw new Error(`the line ${seqPath} reached a waypoint, and its seqPath doesn't state its feature`);
+		if (path === null || featureNum === undefined) throw new Error(`the line ${seqPath} reached a waypoint, but its seqPath has no feature number`);
 		return stepRecordOf({ key: naming.key, featureNum }, path);
 	};
 	// An assertion is written at its writer's level, which `writtenAt` derives from the levels EARL's types declare.

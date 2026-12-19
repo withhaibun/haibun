@@ -34,15 +34,24 @@ export const ResultFormatSchema = z.string().regex(/^[a-z0-9][a-z0-9!#$&^_.+-]*\
 export const InstanceAddressSchema = z
 	.string()
 	.refine((value) => URL.canParse(value) && new URL(value).origin === value, "an instance's address is its origin, such as https://a.example or http://localhost:8123");
+/** The refusal of text that isn't a length of time, which says the forms it takes. */
+/** The message for a length of time longer than the one a call takes: a longer span is a retention window, which a duration doesn't state. */
+export const LONGEST_DURATION_REFUSAL = "a length of time for one call can be at most 5 minutes. A longer span is a retention window, not a duration";
+
+export const notLengthOfTimeRefusal = (value: string): string => `${JSON.stringify(value)} isn't a length of time: give seconds or milliseconds, such as 2s or 30 ms`;
+
+/** The refusal of text that isn't a step's path, which says the form it takes. */
+export const notStepPathRefusal = (value: string): string => `${JSON.stringify(value)} isn't a step's path. Write a step's path as integers joined by dots, such as 0.1.5.3`;
+
 /** Reads a length of time in milliseconds from seconds or milliseconds, such as `2s` or `30 ms`, or from a number of milliseconds. */
 export const DurationSchema = z.preprocess(
 	(value, ctx) => {
 		if (typeof value !== "string") return value;
 		const match = DURATION_TERM.exec(value.trim());
-		if (!match) ctx.addIssue({ code: "custom", message: `${JSON.stringify(value)} isn't a length of time: give seconds or milliseconds, such as 2s or 30 ms` });
+		if (!match) ctx.addIssue({ code: "custom", message: notLengthOfTimeRefusal(value) });
 		return match ? Number(match[1]) * (match[2] === "s" ? 1000 : 1) : value;
 	},
-	z.number().nonnegative().max(300_000, { message: "a length of time for one call reaches at most 5 minutes; a longer span is held as a retention window, not a duration" }),
+	z.number().nonnegative().max(300_000, { message: LONGEST_DURATION_REFUSAL }),
 );
 
 /** Reads a step's place from its dot-joined sequence path, or from an id that begins with one. */
@@ -50,6 +59,6 @@ export const StepPathSchema = z.preprocess((value, ctx) => {
 	if (typeof value !== "string") return value;
 	const prefix = extractSeqPathPrefix(value);
 	const path = prefix === null ? null : parseSeqPath(prefix);
-	if (path === null) ctx.addIssue({ code: "custom", message: `${JSON.stringify(value)} doesn't name a step: a step's place is dot-joined integers, such as 0.1.5.3` });
+	if (path === null) ctx.addIssue({ code: "custom", message: notStepPathRefusal(value) });
 	return path ?? value;
 }, z.array(z.number().int()).min(1));

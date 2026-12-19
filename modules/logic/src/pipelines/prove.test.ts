@@ -19,10 +19,10 @@ import { MAX_PAGE_ROWS } from "@haibun/core/lib/domains/hypermedia.js";
 import { SEQ_PATH_LABEL, AccessQuery } from "@haibun/core/lib/domains/resources.js";
 import { SEQ_PATH_FIELD } from "@haibun/core/lib/actuality/domains/seq-path.js";
 import { FEATURE_HEADING } from "@haibun/core/lib/domains/feature-headings.js";
-import { DIFFERENT_BUILDS, EFFECT } from "../domains/logic.js";
+import { EFFECT } from "../domains/logic.js";
 import type { TLogicEngine } from "../ports.js";
 import { logicEngine, reasoner } from "../root.js";
-import { proverOf } from "./prove.js";
+import { differentBuildsRefusal, proverOf, TRIES_AGAIN_UNTIL } from "./prove.js";
 
 const OUTCOME = "Variable changed by waypoint";
 /** The line that opens its node and then requests the waypoint's outcome. */
@@ -66,7 +66,7 @@ describe("a proof that stops on an exception", () => {
 		];
 		const options = { ...DEF_PROTO_OPTIONS, options: { ...DEF_PROTO_OPTIONS.options, [CONTINUE_AFTER_ERROR]: true } };
 		const result = await failWithDefaults(features, [Haibun, TestSteps, VariablesStepper, WayfareStepper, WaitingEngine, LogicStepper], options);
-		expect(result.failure?.error.message).toContain(`The proof of \`${LINE}\` tries again a step that doesn't read as until. ${DIFFERENT_BUILDS}`);
+		expect(result.failure?.error.message).toContain(differentBuildsRefusal(LINE, TRIES_AGAIN_UNTIL));
 		const ran = result.featureResults.map(({ ok }) => ok);
 		expect(ran, "the features after it run").toEqual([false, true]);
 		const steps = await readUpTo(result.world.shared.getStore(), { accessLevel: AccessQuery.all, label: SEQ_PATH_LABEL }, MAX_PAGE_ROWS);

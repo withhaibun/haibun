@@ -5,6 +5,7 @@
  */
 import { HYDRATION_ID } from "../../domains/elements.js";
 import { describe, it, expect, beforeEach } from "vitest";
+import { HYDRATION_MISMATCH_SAID, SETTINGS_NOT_SERVED_REFUSAL } from "./hydrate.js";
 import {
 	deploymentAskToolLimit,
 	deploymentEmbedderOrigin,
@@ -20,6 +21,9 @@ import { CACHE_SHAPE } from "../client-cache/ports.js";
 import { measureResponse, statedAgainst } from "@haibun/core/lib/test/response-size.js";
 import { Access } from "@haibun/core/lib/domains/resources.js";
 import { type TQuad } from "@haibun/core/lib/quad-types.js";
+
+/** A refusal of a hydration whose schema refuses `field`, which errorDetail states after the statement of the mismatch. */
+const refusingField = (field: string) => expect.objectContaining({ message: expect.stringMatching(new RegExp(`${HYDRATION_MISMATCH_SAID}: .*${field}`)) });
 
 /** A record of actuality a test page carries. */
 const CARRIED = { shape: CACHE_SHAPE, actuality: "r1", quads: [] };
@@ -64,11 +68,11 @@ describe("a page that carries a record of actuality doesn't have a site behind i
 
 	it("refuses a hydration its schema refuses, and names each field", () => {
 		setHydration({ actualityId: PAGE_ACTUALITY, cache: { shape: "run-indexed-events/1", run: "r1", events: [] } });
-		expect(() => hydrateFromDom()).toThrow(/the page's hydration doesn't match its schema: .*cache/);
+		expect(() => hydrateFromDom()).toThrow(refusingField("cache"));
 		setHydration({ actualityId: PAGE_ACTUALITY, settings: servedWith({ streamReconnectAfterMs: 0 }) });
-		expect(() => hydrateFromDom(), "a timing the page can't apply is refused at the page's start").toThrow(/streamReconnectAfterMs/);
+		expect(() => hydrateFromDom(), "a timing the page can't apply is refused at the page's start").toThrow(refusingField("streamReconnectAfterMs"));
 		setHydration({ actualityId: PAGE_ACTUALITY, settings: { responseTimeoutMs: 250 } });
-		expect(() => hydrateFromDom(), "a served page states every setting a deployment writes").toThrow(/allowedWithoutDelegation/);
+		expect(() => hydrateFromDom(), "a served page states every setting a deployment writes").toThrow(refusingField("allowedWithoutDelegation"));
 	});
 });
 
@@ -139,7 +143,7 @@ describe("what a deployment sets", () => {
 	it("throws for a setting of a page a site didn't serve, and names what writes the settings", () => {
 		setHydration({ actualityId: PAGE_ACTUALITY, cache: CARRIED });
 		hydrateFromDom();
-		expect(() => responseTimeoutMs()).toThrow(/wasn't served with its deployment's settings: a site's ShuStepper writes them/);
+		expect(() => responseTimeoutMs()).toThrow(SETTINGS_NOT_SERVED_REFUSAL);
 	});
 
 	it("allows far more than a read takes, which is what makes a timeout a sign of a site that stopped responding", () => {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { SEQ_PATH_FIELD } from "@haibun/core/lib/seq-path.js";
-import { actualityDifferences } from "./actuality-join.js";
+import { ACTUALITY_DIGEST_DIFFERS, actualityDifferences, actualityOutcomeDiffers, featureOutcomeDiffers } from "./actuality-join.js";
 import { Access } from "@haibun/core/lib/domains/access-levels.js";
 
 const DIGEST = { sources: "a" };
@@ -28,8 +28,8 @@ describe("the differences of an actuality's records from its actualities file's 
 	it("state a differing outcome of the actuality or a feature, a differing digest and a feature the file doesn't hold", () => {
 		const found = actualityDifferences([own("failed", { sources: "b" }), feature("/a.feature", "failed"), feature("/b.feature", "passed")], recorded);
 		expect(found).toHaveLength(4);
-		expect(found.join("\n")).toMatch(/the actuality ended failed in the records and passed/);
-		expect(found.join("\n")).toMatch(/digest in the records isn't the digest/);
-		expect(found.join("\n")).toMatch(/the feature \/b.feature ended passed in the records and isn't held/);
+		expect(found).toContain(actualityOutcomeDiffers("failed", "passed"));
+		expect(found).toContain(ACTUALITY_DIGEST_DIFFERS);
+		expect(found).toContain(featureOutcomeDiffers("/b.feature", "passed", undefined));
 	});
 });

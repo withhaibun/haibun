@@ -1,7 +1,17 @@
 import { describe, expect, it } from "vitest";
 import * as z from "zod";
 import { ANNOTATABLE, Access, LinkRelations, isPersisted, type TDomainDefinition, type TIncomingTally } from "../../domains/resources.js";
-import { actorResolversOf, assertActorResolvers, augmentedDomains } from "./augmented-domains.js";
+import {
+	actorResolversOf,
+	additionTo,
+	assertActorResolvers,
+	augmentedDomains,
+	claimedRefusal,
+	indexConflictRefusal,
+	resolverNamedRefusal,
+	undeclaredTypeRefusal,
+	unregisteredActorRefusal,
+} from "./augmented-domains.js";
 import { declareDomain } from "../../domains/declared-at.js";
 
 const POST = "Post";
@@ -66,7 +76,9 @@ describe("what a stepper adds to a type another package declares", () => {
 			expect(Object.keys(topology.links ?? {})).toEqual(["reply", "like", "bookmark"]);
 			expect(topology.incomingTallies?.map(({ label }) => label)).toEqual(["Boosts"]);
 		}
-		expect(() => augmentedDomains([content], [{ stepperName: "Annotations", augment: { [ANNOTATABLE]: { links: { reply: LIKE } } } }])).toThrow("claims the link reply");
+		expect(() => augmentedDomains([content], [{ stepperName: "Annotations", augment: { [ANNOTATABLE]: { links: { reply: LIKE } } } }])).toThrow(
+			claimedRefusal(additionTo("Annotations", POST), "link", ["reply"]),
+		);
 	});
 
 	it("merges its links, tallies and index into the type, and leaves the declaration it adds to as it was", () => {
@@ -80,16 +92,20 @@ describe("what a stepper adds to a type another package declares", () => {
 	});
 
 	it("refuses a type actuality doesn't declare, a link or a tally the type holds, and an index field the type states as another value", () => {
-		expect(() => augmentedDomains([POSTS], [{ stepperName: "Likes", augment: { Boost: { links: { like: LIKE } } } }])).toThrow("Likes adds to the type Boost");
-		expect(() => augmentedDomains([POSTS], [{ stepperName: "Likes", augment: { [POST]: { links: { reply: LIKE } } } }])).toThrow("claims the link reply");
+		expect(() => augmentedDomains([POSTS], [{ stepperName: "Likes", augment: { Boost: { links: { like: LIKE } } } }])).toThrow(undeclaredTypeRefusal("Likes", "Boost"));
+		expect(() => augmentedDomains([POSTS], [{ stepperName: "Likes", augment: { [POST]: { links: { reply: LIKE } } } }])).toThrow(
+			claimedRefusal(additionTo("Likes", POST), "link", ["reply"]),
+		);
 		const twice = { stepperName: "Likes", augment: { [POST]: { incomingTallies: [LIKES] } } };
-		expect(() => augmentedDomains([POSTS], [twice, { ...twice, stepperName: "Boosts" }])).toThrow("Boosts's addition to Post claims the tally likes");
-		expect(() => augmentedDomains([POSTS], [{ stepperName: "Likes", augment: { [POST]: { index: { bodyPreviewChars: 300 } } } }])).toThrow("states the index bodyPreviewChars");
+		expect(() => augmentedDomains([POSTS], [twice, { ...twice, stepperName: "Boosts" }])).toThrow(claimedRefusal(additionTo("Boosts", POST), "tally", [LIKES.id]));
+		expect(() => augmentedDomains([POSTS], [{ stepperName: "Likes", augment: { [POST]: { index: { bodyPreviewChars: 300 } } } }])).toThrow(
+			indexConflictRefusal(additionTo("Likes", POST), ["bodyPreviewChars"]),
+		);
 	});
 
 	it("refuses a tally whose actor resolver the loaded steppers don't register", () => {
 		const liked = augmentedDomains([POSTS], [{ stepperName: "Likes", augment: { [POST]: { incomingTallies: [LIKES] } } }]);
-		expect(() => assertActorResolvers(liked, [])).toThrow("resolves its actor by actorOfCaller, which the loaded steppers don't register");
+		expect(() => assertActorResolvers(liked, [])).toThrow(unregisteredActorRefusal(LIKES, POST, []));
 		expect(() => assertActorResolvers(liked, ["actorOfCaller"])).not.toThrow();
 	});
 
@@ -97,7 +113,7 @@ describe("what a stepper adds to a type another package declares", () => {
 		const resolver = () => "https://site.test/actor";
 		expect(Object.keys(actorResolversOf([{ stepperName: "Federation", resolvers: { instanceActor: resolver } }]))).toEqual(["instanceActor"]);
 		const twice = { stepperName: "Federation", resolvers: { instanceActor: resolver } };
-		expect(() => actorResolversOf([twice, { ...twice, stepperName: "Groups" }])).toThrow("Groups registers the actor resolver instanceActor");
-		expect(() => actorResolversOf([{ stepperName: "Groups", resolvers: { caller: resolver } }])).toThrow("registers the actor resolver caller");
+		expect(() => actorResolversOf([twice, { ...twice, stepperName: "Groups" }])).toThrow(resolverNamedRefusal("Groups", "instanceActor"));
+		expect(() => actorResolversOf([{ stepperName: "Groups", resolvers: { caller: resolver } }])).toThrow(resolverNamedRefusal("Groups", "caller"));
 	});
 });

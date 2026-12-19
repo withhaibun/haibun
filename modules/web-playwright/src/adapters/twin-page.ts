@@ -132,7 +132,7 @@ export class TwinPage implements TTwin {
 				if (!existingElement) {
 					currentParent.insertAdjacentHTML("beforeend", data.outerHTML);
 					const inserted = currentParent.lastElementChild;
-					if (!inserted) throw new Error(`the twin drew ${finalSelector} and doesn't hold an element after it`);
+					if (!inserted) throw new Error(`the twin inserted ${finalSelector} but found no element after inserting it`);
 					elementToDrawOn = inserted;
 				} else {
 					elementToDrawOn = existingElement;

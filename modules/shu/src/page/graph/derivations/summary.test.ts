@@ -138,7 +138,7 @@ describe("what the status line states of the graph's drawing", () => {
 	});
 
 	it("states what the browser lacks where it hands the renderer no adapter, and counts no nodes", () => {
-		expect(statedDrawing(undrawn, empty, false, accessScope([]))).toBe("the browser gives this graph no WebGL2 adapter, so the graph draws no node");
+		expect(statedDrawing(undrawn, empty, false, accessScope([]))).toBe("the browser gives this graph no WebGL2 adapter, so the graph can't be shown");
 		expect(statedDrawing(undrawn, null, false, accessScope([])), "the reading holds no count of a drawing the view never got").not.toMatch(/\d+ nodes/);
 	});
 

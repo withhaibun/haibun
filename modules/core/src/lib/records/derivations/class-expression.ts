@@ -47,8 +47,8 @@ const QUOTED = /^"((?:[^"\\]|\\.)*)"(?:\^\^(\S+))?$/;
 const NUMBER = /^-?\d+(?:\.\d+)?$/;
 /** The constructs of Manchester syntax a query refuses, each with the reason and the form to write instead. */
 const REFUSED: Readonly<Record<string, string>> = {
-	only: "OWL 2 RL doesn't evaluate `only` in a query, since a universal over an open graph isn't proved by the facts it reads. State the positive check `every {class} is a {class}`, or read a complete graph",
-	not: "the open world doesn't prove a complement: `unknown` isn't false. State the class of the records, or a disjointness in the ontology",
+	only: "OWL 2 RL doesn't evaluate `only` in a query, since a universal over an open graph can't be proved from the facts in it. Write the positive check `every {class} is a {class}`, or read a complete graph",
+	not: "`not` can't be evaluated, because a fact missing from the graph is unknown, not false. Name the class of the records, or declare a disjointness in the ontology",
 	min: "OWL 2 RL doesn't count a property's values in a class expression. Count a read with the `counting` combinator",
 	max: "OWL 2 RL doesn't count a property's values in a class expression. Count a read with the `counting` combinator",
 	exactly: "OWL 2 RL doesn't count a property's values in a class expression. Count a read with the `counting` combinator",
@@ -65,27 +65,52 @@ function literalOf(token: string): TLiteral | undefined {
 	return datatype === undefined || datatype === DATATYPE.string ? { lexical } : { lexical, datatype };
 }
 
+/** The faults a class expression's parse states, each the clause after the expression and the word it fails at. */
+export const EXPRESSION_FAULT = {
+	noWords: "has no words",
+	expectsName: "expects a name",
+	expectsLiteral: "expects a quoted literal",
+	expectsSomeOrValue: "expects `some` or `value` after a property",
+	closeFacets: "expects a comma or the end of the facets",
+	closeNominal: "doesn't close a nominal's braces",
+	closeParenthesis: "doesn't close a parenthesis",
+	mixedJoin: "mixes `and` and `or` without parentheses",
+	extraWord: "has an extra word after the end of the expression",
+	inverseLiteral: "uses the inverse of a property whose values are literals, and a literal has no properties to follow back",
+} as const;
+/** The fault of a datatype that isn't one of the datatypes a query names. */
+export const unknownDatatypeFault = (datatype: string): string => `names the datatype ${datatype}, which isn't one of ${[...DATATYPES].join(", ")}`;
+/** The fault of a restriction whose facet is none of the facets a datatype takes. */
+export const facetExpectedFault = (): string => `expects a facet, one of ${[...FACETS].join(", ")}`;
+/** The fault of a facet a datatype doesn't take: `pattern` restricts a string, and a comparison restricts an ordered datatype. */
+export const patternFacetFault = (facet: string, datatype: string): string =>
+	`states ${facet} of ${datatype}: \`pattern\` restricts xsd:string, and a comparison restricts an ordered datatype`;
+/** The refusal of a class expression that doesn't parse, stating the fault and the word it fails at, with the forms to write. */
+export const classExpressionRefusal = (text: string, fault: string, word: number): string =>
+	`the class expression \`${text}\` ${fault} at word ${word}. Write a named class, \`and\`, \`or\`, \`{property} some {class}\`, \`{property} value {Type:id}\`, \`{property} value "{literal}"\` or \`{property} some xsd:{type}[{facet} "{literal}"]\` or a nominal \`{Type:id, …}\`, with parentheses around a mix of \`and\` and \`or\`.`;
+/** The refusal of a construct a query refuses, naming the construct, the word it is at and the form to write instead. */
+export const refusedConstructRefusal = (text: string, construct: string, word: number): string =>
+	`the class expression \`${text}\` uses \`${construct}\` at word ${word}: ${REFUSED[construct]}.`;
+
 /** Returns an expression's parts. Throws with the position and the remedy where the expression doesn't parse or uses a construct
  *  a query refuses. Each reader below follows the production of the W3C OWL 2 Manchester Syntax grammar its comment names. */
 export function parseClassExpression(text: string): TClassExpression {
 	const tokens = text.match(TOKEN);
 	let at = 0;
-	const fail = (what: string): never => {
-		throw new Error(
-			`the class expression \`${text}\` ${what} at word ${at + 1}. Write a named class, \`and\`, \`or\`, \`{property} some {class}\`, \`{property} value {Type:id}\`, \`{property} value "{literal}"\` or \`{property} some xsd:{type}[{facet} "{literal}"]\` or a nominal \`{Type:id, …}\`, with parentheses around a mix of \`and\` and \`or\`.`,
-		);
+	const fail = (fault: string): never => {
+		throw new Error(classExpressionRefusal(text, fault, at + 1));
 	};
-	if (tokens === null) return fail("doesn't hold a word");
+	if (tokens === null) return fail(EXPRESSION_FAULT.noWords);
 	const refused = tokens.findIndex((token) => REFUSED[token] !== undefined);
 	if (refused >= 0) {
 		const construct = itemAt(tokens, refused);
-		throw new Error(`the class expression \`${text}\` uses \`${construct}\` at word ${refused + 1}: ${REFUSED[construct]}.`);
+		throw new Error(refusedConstructRefusal(text, construct, refused + 1));
 	}
 	const peek = (): string | undefined => tokens[at];
 	// classIRI, objectPropertyIRI, dataPropertyIRI and individual (an `individualIRI`, written as a record's address).
 	const name = (): string => {
 		const token = peek();
-		if (token === undefined || PUNCTUATION.has(token) || KEYWORDS.has(token) || FACETS.has(token) || literalOf(token) !== undefined) return fail("expects a name");
+		if (token === undefined || PUNCTUATION.has(token) || KEYWORDS.has(token) || FACETS.has(token) || literalOf(token) !== undefined) return fail(EXPRESSION_FAULT.expectsName);
 		at += 1;
 		return token;
 	};
@@ -93,29 +118,28 @@ export function parseClassExpression(text: string): TClassExpression {
 	const literal = (): TLiteral => {
 		const token = peek();
 		const read = token === undefined ? undefined : literalOf(token);
-		if (read === undefined) return fail("expects a quoted literal");
+		if (read === undefined) return fail(EXPRESSION_FAULT.expectsLiteral);
 		at += 1;
 		return read;
 	};
 	// datatypeRestriction: Datatype '[' facet restrictionValue { ',' facet restrictionValue } ']', with the facets `>=`, `>`, `<=`, `<`
 	// and `pattern`; a Datatype without facets is the dataAtomic that names it.
 	const range = (datatype: string): TDataRange => {
-		if (!DATATYPES.has(datatype)) return fail(`names the datatype ${datatype}, which isn't one of ${[...DATATYPES].join(", ")}`);
+		if (!DATATYPES.has(datatype)) return fail(unknownDatatypeFault(datatype));
 		const facets: TDataRange["facets"] = [];
 		if (peek() !== OPEN_RANGE) return { datatype, facets };
 		at += 1;
 		for (;;) {
 			const facet = peek();
-			if (facet === undefined || !FACETS.has(facet)) return fail(`expects a facet, one of ${[...FACETS].join(", ")}`);
-			if ((facet === FACET.pattern) === ORDERED.has(datatype))
-				return fail(`states ${facet} of ${datatype}: \`pattern\` restricts xsd:string, and a comparison restricts an ordered datatype`);
+			if (facet === undefined || !FACETS.has(facet)) return fail(facetExpectedFault());
+			if ((facet === FACET.pattern) === ORDERED.has(datatype)) return fail(patternFacetFault(facet, datatype));
 			at += 1;
 			facets.push({ facet: facet as TFacet, literal: literal() });
 			if (peek() === CLOSE_RANGE) {
 				at += 1;
 				return { datatype, facets };
 			}
-			if (peek() !== COMMA) return fail("expects a comma or the end of the facets");
+			if (peek() !== COMMA) return fail(EXPRESSION_FAULT.closeFacets);
 			at += 1;
 		}
 	};
@@ -126,7 +150,7 @@ export function parseClassExpression(text: string): TClassExpression {
 			at += 1;
 			const next = peek();
 			if (next?.startsWith(XSD_PREFIX) === true) {
-				if (restricted.inverse) return fail("inverts a property whose values are literals, which don't hold a property of their own");
+				if (restricted.inverse) return fail(EXPRESSION_FAULT.inverseLiteral);
 				at += 1;
 				return { ...restricted, range: range(next) };
 			}
@@ -135,11 +159,10 @@ export function parseClassExpression(text: string): TClassExpression {
 		if (peek() === KEYWORD.value) {
 			at += 1;
 			const next = peek();
-			if (next !== undefined && literalOf(next) !== undefined)
-				return restricted.inverse ? fail("inverts a property whose values are literals, which don't hold a property of their own") : { ...restricted, literal: literal() };
+			if (next !== undefined && literalOf(next) !== undefined) return restricted.inverse ? fail(EXPRESSION_FAULT.inverseLiteral) : { ...restricted, literal: literal() };
 			return { ...restricted, value: name() };
 		}
-		return fail("expects `some` or `value` after a property");
+		return fail(EXPRESSION_FAULT.expectsSomeOrValue);
 	};
 	// individualList: '{' individual { ',' individual } '}', an atomic of its own.
 	const nominal = (): TClassExpression => {
@@ -149,7 +172,7 @@ export function parseClassExpression(text: string): TClassExpression {
 			at += 1;
 			oneOf.push(name());
 		}
-		if (peek() !== NOMINAL.close) return fail("doesn't close a nominal's braces");
+		if (peek() !== NOMINAL.close) return fail(EXPRESSION_FAULT.closeNominal);
 		at += 1;
 		return { oneOf };
 	};
@@ -160,7 +183,7 @@ export function parseClassExpression(text: string): TClassExpression {
 		if (peek() === OPEN) {
 			at += 1;
 			const inner = expression();
-			if (peek() !== CLOSE) return fail("doesn't close a parenthesis");
+			if (peek() !== CLOSE) return fail(EXPRESSION_FAULT.closeParenthesis);
 			at += 1;
 			return inner;
 		}
@@ -176,7 +199,7 @@ export function parseClassExpression(text: string): TClassExpression {
 		const parts = [primary()];
 		let joining: string | undefined;
 		for (let next = peek(); next === KEYWORD.and || next === KEYWORD.or; next = peek()) {
-			if (joining !== undefined && joining !== next) return fail("mixes `and` and `or` without parentheses");
+			if (joining !== undefined && joining !== next) return fail(EXPRESSION_FAULT.mixedJoin);
 			joining = next;
 			at += 1;
 			parts.push(primary());
@@ -185,7 +208,7 @@ export function parseClassExpression(text: string): TClassExpression {
 		return joining === KEYWORD.and ? { and: parts } : { or: parts };
 	};
 	const parsed = expression();
-	if (at !== tokens.length) fail("holds a word after the expression ends");
+	if (at !== tokens.length) fail(EXPRESSION_FAULT.extraWord);
 	return parsed;
 }
 
@@ -214,6 +237,13 @@ function distance(a: string, b: string): number {
 	}
 	return itemAt(row, b.length);
 }
+
+/** The refusal of a property that the ontology, or the classes `scope` names, doesn't hold, with the nearest property the ontology holds. */
+export const unknownPropertyRefusal = (scope: readonly string[], name: string, nearestName: string): string => {
+	const holder = scope.length === 0 ? "the ontology has no property named" : `${scope.join(" and ")} has no field, and the ontology has no property, named`;
+	return `${holder} ${name}. Did you mean ${nearestName}?`;
+};
+
 const nearest = (name: string, names: readonly string[]): string => names.reduce((best, each) => (distance(name, each) < distance(name, best) ? each : best));
 
 /** The named classes an expression's restrictions read within: the classes an `and` names beside them, and those around it. */
@@ -229,8 +259,7 @@ function propertyFor(name: string, scope: readonly string[], vocabulary: TVocabu
 	const relations = vocabulary.properties.filter(({ field }) => field === undefined);
 	if (relations.some((held) => held.name === name)) return { property: name };
 	const offered = [...fields.map((held) => held.field as string), ...relations.map((held) => held.name)];
-	const holder = scope.length === 0 ? "the ontology doesn't hold the property" : `${scope.join(" and ")} doesn't declare the field, and the ontology doesn't hold the property`;
-	return { refused: `${holder} ${name}. Did you mean ${nearest(name, offered)}?` };
+	return { refused: unknownPropertyRefusal(scope, name, nearest(name, offered)) };
 }
 
 /** Returns an expression with each restriction's property resolved to the vocabulary's property, or the refusal of a name the
@@ -239,7 +268,7 @@ function propertyFor(name: string, scope: readonly string[], vocabulary: TVocabu
 export function resolvedExpression(expression: TClassExpression, vocabulary: TVocabulary): TClassExpression | { refused: string } {
 	const resolve = (part: TClassExpression, scope: readonly string[]): TClassExpression => {
 		if ("named" in part) {
-			if (!vocabulary.classes.includes(part.named)) throw new Error(`the ontology doesn't hold the class ${part.named}. Did you mean ${nearest(part.named, vocabulary.classes)}?`);
+			if (!vocabulary.classes.includes(part.named)) throw new Error(`the ontology has no class named ${part.named}. Did you mean ${nearest(part.named, vocabulary.classes)}?`);
 			return part;
 		}
 		if ("and" in part) return { and: part.and.map((each) => resolve(each, scopeOf(part.and, scope))) };

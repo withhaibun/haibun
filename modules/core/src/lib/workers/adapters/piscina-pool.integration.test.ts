@@ -5,7 +5,7 @@
 import { describe, expect, it } from "vitest";
 import * as z from "zod";
 import type { TWorkerTask } from "../domains/worker-task.js";
-import { MAX_WORKERS, POOL_MODE, piscinaPool, workerArguments } from "./piscina-pool.js";
+import { POOL_MODE, piscinaPool, residentsBusyRefusal, unperformedEffectRefusal, workerArguments, MAX_WORKERS } from "./piscina-pool.js";
 
 const IDLE_MS = 100;
 const ECHO: TWorkerTask<{ text: string }, { doubled: string }> = {
@@ -36,7 +36,7 @@ describe("the worker pool", () => {
 	it("refuses an effect where its caller doesn't perform effects", { timeout: 30_000 }, async () => {
 		const pool = piscinaPool(IDLE_MS, POOL_MODE.queued);
 		try {
-			await expect(pool.run(ECHO, { text: "ab" })).rejects.toThrow("the task the echo task requested an effect, and its caller doesn't perform effects");
+			await expect(pool.run(ECHO, { text: "ab" })).rejects.toThrow(unperformedEffectRefusal(ECHO.name));
 		} finally {
 			await pool.close();
 		}
@@ -63,7 +63,7 @@ describe("the worker pool", () => {
 		const held = Promise.withResolvers<unknown>();
 		try {
 			const residents = Array.from({ length: MAX_WORKERS }, () => pool.run(ECHO, { text: "ab" }, () => held.promise));
-			await expect(pool.run(ECHO, { text: "ab" }, () => held.promise)).rejects.toThrow(`each of the ${MAX_WORKERS} resident workers holds a task until it ends`);
+			await expect(pool.run(ECHO, { text: "ab" }, () => held.promise)).rejects.toThrow(residentsBusyRefusal(ECHO.name));
 			held.resolve("x");
 			expect(await Promise.all(residents)).toEqual(Array(MAX_WORKERS).fill({ doubled: "xx" }));
 		} finally {

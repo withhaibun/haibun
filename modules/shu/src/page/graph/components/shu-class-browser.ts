@@ -294,7 +294,7 @@ class ShuClassBrowser extends ShuClusteredGraphView<typeof BrowserStateSchema> {
 				${
 					list.length
 						? html`<ul>${list.map((v) => html`<li>${recordRef({ persistedAs: this.focusType, id: idOf(v) }, instanceLabel(v), pageConcern("class-browser-individual", idOf(v)))}</li>`)}</ul>`
-						: emptyState({ message: "The store doesn't hold an individual of this type.", next: html`The type's declaration: ${typeRef(this.focusType)}.` })
+						: emptyState({ message: "The store has no individual of this type.", next: html`The type's declaration: ${typeRef(this.focusType)}.` })
 				}
 			</div>`,
 		});

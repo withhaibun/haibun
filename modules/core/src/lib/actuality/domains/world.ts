@@ -155,6 +155,6 @@ export type TBase = string[];
  *  the logic engine. */
 export function proverOf(world: TWorld): TProver {
 	const prover = world.runtime.prover;
-	if (prover === undefined) throw new Error(`every step is proved by the logic engine, and a stepper doesn't supply it. List ${LOGIC_STEPPER} in the configuration's steppers.`);
+	if (prover === undefined) throw new Error(`no loaded stepper supplies the logic engine, which proves every step. List ${LOGIC_STEPPER} in the configuration's steppers.`);
 	return prover;
 }

@@ -26,6 +26,12 @@ const URI_PATTERN = /^[a-z][a-z0-9+.-]*:/i;
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const DATE_TIME_PATTERN = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/;
 
+/** The refusal of a value at a `format: uri` field that isn't a URI, which names the value. */
+export const notUriRefusal = (value: string): string => `must be a uri (e.g. did:web:example.com or https://…), got "${value}"`;
+
+/** The refusal of a value at a field whose enum doesn't hold it, which lists the values the enum allows. */
+export const notOneOfRefusal = (values: readonly unknown[]): string => `must be one of: ${values.join(", ")}`;
+
 /** Returns the errors of `value` against `schema`. Each error names the path of its field, so a form renders its message
  *  beside the field's input. */
 function validateAgainstSchema(value: unknown, schema: TJsonSchema, fieldPath: string): TFieldError[] {
@@ -36,7 +42,7 @@ function validateAgainstSchema(value: unknown, schema: TJsonSchema, fieldPath: s
 		// other checks since "must be a uri" on undefined is unhelpful noise.
 		return errors;
 	}
-	if (schema.enum && !schema.enum.includes(value)) errors.push({ field: fieldPath, message: `must be one of: ${schema.enum.join(", ")}` });
+	if (schema.enum && !schema.enum.includes(value)) errors.push({ field: fieldPath, message: notOneOfRefusal(schema.enum) });
 	if (schema.type === "number" || schema.type === "integer") {
 		const n = typeof value === "number" ? value : Number(value);
 		if (!Number.isFinite(n)) errors.push({ field: fieldPath, message: "must be a number" });
@@ -49,7 +55,7 @@ function validateAgainstSchema(value: unknown, schema: TJsonSchema, fieldPath: s
 			if (schema.minLength !== undefined && value.length < schema.minLength)
 				errors.push({ field: fieldPath, message: `must be at least ${schema.minLength} character${schema.minLength === 1 ? "" : "s"}` });
 			if (schema.format === "uri" || schema.format === "url") {
-				if (!URI_PATTERN.test(value)) errors.push({ field: fieldPath, message: `must be a uri (e.g. did:web:example.com or https://…), got "${value}"` });
+				if (!URI_PATTERN.test(value)) errors.push({ field: fieldPath, message: notUriRefusal(value) });
 			} else if (schema.format === "email") {
 				if (!EMAIL_PATTERN.test(value)) errors.push({ field: fieldPath, message: `must be an email address, got "${value}"` });
 			} else if (schema.format === "date-time") {

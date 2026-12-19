@@ -1,15 +1,16 @@
 import { describe, it, expect, beforeEach } from "vitest";
 import { LinkRelations } from "@haibun/core/lib/domains/resources.js";
-import { actorTypesFor, getEdgeRelMap, getSelectValues, getTypes, hasSelectValues, landingType, nameMediaOf, typeGroups } from "./catalog-controller.js";
+import { actorTypesFor, getEdgeRelMap, getSelectValues, getTypes, hasSelectValues, landingType, nameMediaOf, typeGroups, unfetchedValuesRefusal } from "./catalog-controller.js";
 import { declareSpec } from "../../test/catalog-fixture.js";
 import { newPage } from "../../test/setup.js";
 import { MEDIA_TYPE } from "@haibun/core/lib/domains/media-types.js";
+import { unreadStepsRefusal } from "../pipelines/held-catalog.js";
 
 describe("a catalog read before actuality's steps", () => {
 	beforeEach(() => newPage());
 
 	it("throws and names what read it", () => {
-		expect(() => getTypes()).toThrow("the types is read after actuality's steps: call getAvailableSteps() first");
+		expect(() => getTypes()).toThrow(unreadStepsRefusal("the types"));
 	});
 });
 
@@ -31,7 +32,7 @@ describe("the catalog of the registry the page holds", () => {
 describe("the dropdown values of a type", () => {
 	it("throws where a view reads the dropdowns of a type the page didn't read them for", () => {
 		expect(hasSelectValues("NeverFetched")).toBe(false);
-		expect(() => getSelectValues("NeverFetched")).toThrow("the page reads the dropdown values of NeverFetched before it holds them");
+		expect(() => getSelectValues("NeverFetched")).toThrow(unfetchedValuesRefusal("NeverFetched"));
 	});
 });
 

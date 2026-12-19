@@ -31,7 +31,7 @@ const HeldBodySchema = BodySchema.pick({ id: true, content: true, mediaType: tru
  *  state its digest or its text. */
 function heldBodyOf(record: TRecordName, body: unknown) {
 	const parsed = HeldBodySchema.safeParse(body);
-	if (!parsed.success) throw new Error(`a Body of the ${record.label} "${record.id}" doesn't state its text and its digest: ${parsed.error.message}`);
+	if (!parsed.success) throw new Error(`a Body of the ${record.label} "${record.id}" is missing its text or its digest: ${parsed.error.message}`);
 	const quoted: TQuotedBody = { id: parsed.data.id, digest: parsed.data[BODY_DIGEST], forms: formsOfBody(parsed.data).map(({ content }) => content) };
 	return { quoted, text: parsed.data };
 }
@@ -51,15 +51,16 @@ export async function quotedTextIn(store: TRecordReader, record: TRecordName, me
 	return { quoted, text: maximalText(text) };
 }
 
+/** The refusal of a passage that `count` Bodies of `record` state, where an anchor must quote exactly one. */
+export const passageFoundInBodiesRefusal = (part: TQuotedPart, count: number, record: TRecordName): string =>
+	`the passage ${JSON.stringify(part)} was found in ${count} Bodies of the ${record.label} "${record.id}", and an anchor must quote exactly one Body. Quote the passage with enough of the words around it to match one Body.`;
+
 /** Returns the one Body of `bodies`, which `record` holds, that a part of it names: the Body whose text locates a quote, or the
  *  record's one Body for a fragment of its media. Throws where the part names several of them, or a Body the record doesn't hold. */
 export function bodyQuoting(record: TRecordName, bodies: readonly TQuotedBody[], part: TQuotedPart): TAnchorSource {
 	const named = isFragment(part) ? bodies : bodies.filter(({ forms }) => forms.some((text) => locateQuoteOffsets(text, part.exact, part.prefix, part.suffix) !== null));
 	const [body, ...others] = named;
-	if (body === undefined || others.length > 0)
-		throw new Error(
-			`the ${record.label} "${record.id}" holds ${named.length} Bodies the part ${JSON.stringify(part)} names, and an anchor quotes one Body. Quote the passage with the words around it in one Body`,
-		);
+	if (body === undefined || others.length > 0) throw new Error(passageFoundInBodiesRefusal(part, named.length, record));
 	return { id: body.id, digest: body.digest };
 }
 
@@ -94,15 +95,26 @@ export const anchorWrites = (unit: TUnitParts): TAnchorWrite[] =>
 		return source === undefined && part.fields[SOURCE_DIGEST] === undefined ? [] : [{ part, source }];
 	});
 
+/** The refusal of an anchor whose write states a digest without the source the digest is compared with. */
+export const anchorDigestWithoutSourceRefusal = (id: string): string =>
+	`the write of the anchor "${id}" includes a digest but not the anchor's source. Include the source whenever the digest is included.`;
+
+/** The statement, after an anchor's name and its Body's, that the Body it quotes is not the version the store holds. */
+export const ANCHOR_STALE_BODY_SAID =
+	"that doesn't match the store: the Body was edited after it was read, or it can't be read. Read the Body again and anchor the passage in its current text.";
+
+/** The refusal of an anchor that quotes a version of a Body the store doesn't hold at the digest the anchor states. */
+export const anchorStaleBodyRefusal = (anchorId: string, bodyId: string): string => `the anchor "${anchorId}" quotes a version of the Body "${bodyId}" ${ANCHOR_STALE_BODY_SAID}`;
+
 /** Refuses each anchor `unit` writes whose source isn't a Body, whose source's digest differs from the Body's, or that is written
  *  without its source or without that digest: an anchor's source and digest are written together, so a write can't state a digest
  *  the check doesn't compare. A source the store doesn't hold is refused as an edited one is. A Body the unit writes states its digest in the unit, as its write stamped it, and each other Body is
  *  read once, through `digestOf`, from the store that writes the unit. */
 export async function assertAnchorsCurrent(unit: TUnitParts, anchors: readonly TAnchorWrite[], digestOf: (source: TRecordName) => Promise<string | undefined>): Promise<void> {
 	const sourced = anchors.map(({ part, source }) => {
-		if (source === undefined) throw new Error(`the anchor "${part.id}" is written with a digest and without its source. Write an anchor's source with its digest`);
+		if (source === undefined) throw new Error(anchorDigestWithoutSourceRefusal(part.id));
 		if (source.label !== BODY_LABEL)
-			throw new Error(`the anchor "${part.id}" names the ${source.label} "${source.id}" as its source. An anchor's source is the Body whose text it quotes`);
+			throw new Error(`the anchor "${part.id}" gives the ${source.label} "${source.id}" as its source. An anchor's source must be the Body whose text it quotes.`);
 		return { part, source };
 	});
 	const written = new Map(
@@ -112,10 +124,12 @@ export async function assertAnchorsCurrent(unit: TUnitParts, anchors: readonly T
 	const held = new Map([...written, ...(await Promise.all(unread.map(async (source) => [source.id, await digestOf(source)] as const)))]);
 	for (const { part, source } of sourced) {
 		const stated = part.fields[SOURCE_DIGEST];
-		if (typeof stated !== "string") throw new Error(`the anchor "${part.id}" into the Body "${source.id}" is written without the Body's digest. State the digest its writer read`);
+		if (typeof stated !== "string")
+			throw new Error(
+				`the write of the anchor "${part.id}" into the Body "${source.id}" doesn't include the Body's digest. Include the digest the Body had when the passage was read.`,
+			);
 		// A Body the store doesn't hold and a Body edited after its writer read it are refused alike, so a refusal is the same for a writer
 		// whether a Body it can't read exists or not.
-		if (stated !== held.get(source.id))
-			throw new Error(`the anchor "${part.id}" quotes the Body "${source.id}" as the store doesn't hold it. Read the Body again and anchor the passage in the Body it holds`);
+		if (stated !== held.get(source.id)) throw new Error(anchorStaleBodyRefusal(part.id, source.id));
 	}
 }

@@ -3,7 +3,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { asMarkup, customElementsHtml, jsonScriptHtml, markupName, safeMarkup, styleHtml } from "./safe-html.js";
+import { asMarkup, customElementNameRefusal, customElementsHtml, jsonScriptHtml, markupName, markupNameRefusal, safeMarkup, styleHtml } from "./safe-html.js";
 import { sanitizedHtml, sanitizedInlineHtml } from "./sanitized-html.js";
 
 /** The page's sources, beside the module that holds each sink. */
@@ -61,7 +61,7 @@ describe("the page's HTML", () => {
 
 	it("refuses a name that isn't a custom element's or an attribute's", () => {
 		expect(customElementsHtml(["shu-panel"])).toBe("<shu-panel></shu-panel>");
-		expect(() => customElementsHtml(["img src=x onerror=alert(1)"])).toThrow("isn't a custom element's name");
-		expect(() => markupName("on load")).toThrow("isn't an element's or an attribute's name");
+		expect(() => customElementsHtml(["img src=x onerror=alert(1)"])).toThrow(customElementNameRefusal(["img src=x onerror=alert(1)"]));
+		expect(() => markupName("on load")).toThrow(markupNameRefusal("on load"));
 	});
 });

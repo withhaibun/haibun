@@ -9,15 +9,17 @@ import { Access, AccessLevelSchema, isSubPropertyOf, LinkRelations, type AccessL
 import type { TRecordName } from "../domains/unit.js";
 import type { TPart } from "./unit-parts.js";
 
+/** The clause of a refusal that says what a confined call can write: only into its audience. */
+export const writeOnlyToAudience = (audience: string): string => `this call can write only to the audience ${audience}`;
+/** The refusal of a part addressed to an audience other than the one its call is confined to. */
+export const audienceWriteRefusal = (label: string, id: string, addressedTo: string, audience: string): string =>
+	`the ${label} "${id}" is addressed to the audience ${addressedTo}, but ${writeOnlyToAudience(audience)}. Set the record's audience to ${audience}.`;
 /** Returns the records of `parts` and the records their owning edges reach, which a store checks against `audience`. `owns` states
  *  whether an edge of a record of `label` owns its target. Throws where a part names an audience other than `audience`. */
 export function audienceWrites(parts: readonly TPart[], audience: string, owns: (label: string, rel: string) => boolean): TRecordName[] {
 	const targets = parts.flatMap((part) =>
 		part.edges.flatMap((edge) => {
-			if (isSubPropertyOf(edge.rel, LinkRelations.AUDIENCE.rel) && edge.id !== audience)
-				throw new Error(
-					`${part.label} "${part.id}" names the audience ${edge.id}, and the call writes within ${audience}. A call confined to an audience posts records in that audience only. Name ${audience} as its audience`,
-				);
+			if (isSubPropertyOf(edge.rel, LinkRelations.AUDIENCE.rel) && edge.id !== audience) throw new Error(audienceWriteRefusal(part.label, part.id, edge.id, audience));
 			return owns(part.label, edge.rel) ? [{ label: edge.label, id: edge.id }] : [];
 		}),
 	);

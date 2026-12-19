@@ -52,7 +52,7 @@ describe("the egress rule of a conversation target", () => {
 		}
 		expect(thrown).toBeInstanceOf(StatedRefusalError);
 		expect((thrown as StatedRefusalError).status).toBe(CONTEXT_REFUSED_STATUS);
-		expect((thrown as StatedRefusalError).message).toContain("Email d, stored at private");
+		expect((thrown as StatedRefusalError).message).toBe(contextRefusal(target(Access.public), [at("d", Access.private)]));
 	});
 
 	it("refuses a turn's post to a target that doesn't receive what the turn reads", () => {

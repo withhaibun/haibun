@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
-import { paintMarkScene, boxShape, MARK_LAYER, type NodeShapeDeps, type ShapeThree, type TMarkLabel } from "./node-shapes.js";
+import { paintMarkScene, boxShape, MARK_LAYER, unimplementedMarkRefusal, unshapedMarkRefusal, type NodeShapeDeps, type ShapeThree, type TMarkLabel } from "./node-shapes.js";
 import { INITIAL_PALETTE, markColors } from "./scene-theme.js";
 import type { LabelVisual } from "../domains/graph-types.js";
 import type { NodeMark } from "../domains/graph-scene.js";
@@ -213,8 +213,8 @@ describe("polymorphic paint (mark → three.js geometry, GPU-free)", () => {
 	it("paintMarkScene dispatches by mark.kind, refuses a chip (a troika chip), and fails fast on an unimplemented kind", () => {
 		const { deps } = harness();
 		expect((paintMarkScene(boxMark(40), deps).object as unknown as RecBox).geometry.d).toBe(40);
-		expect(() => paintMarkScene(chipMark(), deps)).toThrow(/troika chip/);
-		expect(() => paintMarkScene(chipMark({ kind: "mesh" }), deps)).toThrow(/not implemented/);
+		expect(() => paintMarkScene(chipMark(), deps)).toThrow(unshapedMarkRefusal(chipMark().kind));
+		expect(() => paintMarkScene(chipMark({ kind: "mesh" }), deps)).toThrow(unimplementedMarkRefusal("mesh"));
 	});
 
 	it("boxShape omits its child label when showLabel is false while preserving the coloured box geometry", () => {

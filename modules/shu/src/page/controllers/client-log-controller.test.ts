@@ -11,6 +11,8 @@ import { carryAnActuality, serveThePage, openReportingPage, reportingTo, setupSh
 import { openPageAuthority } from "../authority/controllers/page-authority-controller.js";
 
 const SOURCE = "a view";
+const VIEW_UNREAD = "the view could not be read";
+const READ_REFUSED = "the read was refused";
 
 describe("the page's reports to actuality", () => {
 	let t: TShuTestHandle | undefined;
@@ -23,9 +25,9 @@ describe("the page's reports to actuality", () => {
 		const reported: TReportedToRun[] = [];
 		t = setupShuTest({ dispatch: reportingTo(reported) });
 		await openReportingPage();
-		const failure = new Error("the read was refused");
-		expect(() => reportFailure(SOURCE, "the view could not be read", failure)).toThrow(failure);
-		expect(reported).toEqual([{ level: "error", source: SOURCE, message: "the view could not be read: the read was refused" }]);
+		const failure = new Error(READ_REFUSED);
+		expect(() => reportFailure(SOURCE, VIEW_UNREAD, failure)).toThrow(failure);
+		expect(reported).toEqual([{ level: "error", source: SOURCE, message: `${VIEW_UNREAD}: ${READ_REFUSED}` }]);
 	});
 
 	it("writes a report refused for authority that failed verification, as one revoked, to the console, and doesn't fail fast", async () => {

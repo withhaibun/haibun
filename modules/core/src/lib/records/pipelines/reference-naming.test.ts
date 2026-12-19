@@ -110,7 +110,7 @@ describe("what names a reference", () => {
 			["other", [cause]],
 		]);
 		expect(causeSaid(cause)).toBe(
-			"the instance doesn't hold Task:lane-mdld, which Task:parent names by requires and Task:other names by requires; Document:docs/completed/lanes.md declares it, and the instance doesn't hold Document:docs/completed/lanes.md. The feature that read the link still runs, so a later step of it may read Document:docs/completed/lanes.md",
+			"this instance has no record Task:lane-mdld, which Task:parent refers to through requires and Task:other refers to through requires; it is declared in Document:docs/completed/lanes.md, and this instance has no record of Document:docs/completed/lanes.md either. The feature that read the link is still running, so one of its later steps may read Document:docs/completed/lanes.md",
 		);
 	});
 

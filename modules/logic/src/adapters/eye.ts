@@ -22,6 +22,7 @@ import { siblingModule, type TWorkerTask } from "@haibun/core/lib/workers/domain
 import { converse, type TConversation, type TTurn } from "@haibun/core/lib/workers/adapters/conversation.js";
 import { serialQueue } from "@haibun/core/lib/domains/serial-queue.js";
 import { prologOf } from "../domains/prolog-terms.js";
+import { ruleRefusal, translationReason, untranslatedRuleSetRefusal } from "../domains/translation.js";
 import { EyeNeedSchema, EyeSessionSchema, EyeSteppedSchema, EyeTranslatedSchema, EyeTranslationSchema } from "./eye-task.js";
 
 const EYE_SOURCE = "@haibun/logic/eye.qlf";
@@ -81,10 +82,13 @@ function reasonerValueOf(term: TProlog): TReasonerValue {
 /** What a step of EYE's engine returned in a worker, with what EYE printed and reported. */
 type TStepped = z.infer<typeof EyeSteppedSchema>;
 
+/** The start of the refusal of a session whose sources EYE reports as unreadable, which EYE's report completes. */
+export const UNREADABLE_SOURCES_LEAD = "EYE couldn't read the session's sources: ";
+
 /** The state an engine step returned: the read or the effect it needs, or the text EYE printed once it ended. */
 function stateOf({ answer, printed, errors }: TStepped): TReasonerState {
 	// EYE skips a source it can't parse and reports it, so a session that reported one would end without its facts.
-	if (answer === "done" && errors.length > 0) throw new Error(`EYE didn't read the session's sources: ${errors.join("\n")}. Check the rules and the facts of the session.`);
+	if (answer === "done" && errors.length > 0) throw new Error(`${UNREADABLE_SOURCES_LEAD}${errors.join("\n")}. Check the rules and the facts of the session.`);
 	if (answer === "done") return { derived: printed.join("\n") };
 	const need = NeedSchema.safeParse(answer);
 	const [kind, ...request] = need.success ? need.data.need[0] : [];
@@ -116,12 +120,12 @@ async function pooledSession<T>(pool: IWorkerPool, run: (held: TReasonerSession)
 	try {
 		return await run({
 			start: async (sources, query, explained) => {
-				if (conversation !== undefined) throw new Error("a session started twice. Start a session of its own for each query.");
+				if (conversation !== undefined) throw new Error("this session was started twice. Start a separate session for each query.");
 				conversation = converse(pool, EYE_TASK, { kind: "session", ...runtimeFields(), sources, query, explained });
 				return turnState(await conversation.first);
 			},
 			resume: async (posted) => {
-				if (conversation === undefined) throw new Error("a session resumed before it started. Start a session before resuming it.");
+				if (conversation === undefined) throw new Error("this session was resumed before it was started. Start a session before resuming it.");
 				return turnState(await conversation.reply(`[${posted.map(prologOf).join(", ")}]`));
 			},
 		});
@@ -139,8 +143,12 @@ export function eyeReasoner(pool: IWorkerPool): Pick<TReasoner, "session" | "tra
 			const { answer } = await inTurn(() => pool.run(TRANSLATION_TASK, { kind: "translation", ...runtimeFields(), sources, query, module }));
 			const { clauses, refusals } = EyeTranslatedSchema.parse(answer);
 			if (refusals.length > 0) {
-				const refused = refusals.map(({ rule, reason }) => `the rule ${rule} ${reason}`).join("; ");
-				throw new Error(`The rule set of ${module} isn't translated to the engine's clauses: ${refused}. Its checks stay on EYE.`);
+				throw new Error(
+					untranslatedRuleSetRefusal(
+						module,
+						refusals.map(({ rule, kind, term }) => ruleRefusal(rule, translationReason(kind, term))),
+					),
+				);
 			}
 			return { module, clauses };
 		},

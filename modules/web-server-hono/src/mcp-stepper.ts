@@ -66,7 +66,7 @@ export default class McpStepper extends AStepper implements IHasOptions, IHasCyc
 
 	/** Actuality's registry, which actuality attaches this transport to before any feature starts. */
 	private registry(): StepRegistry {
-		if (!this.attached) throw new Error("McpStepper: a step registry isn't attached; the Executor attaches one before the first feature starts");
+		if (!this.attached) throw new Error("McpStepper: no step registry is attached. The Executor attaches one before the first feature starts.");
 		return this.attached;
 	}
 
@@ -112,7 +112,7 @@ export default class McpStepper extends AStepper implements IHasOptions, IHasCyc
 			descriptionMedia: MEDIA_TYPE.markdown,
 			gwta: `serve mcp tools at {path: ${DOMAIN_ROUTE}}`,
 			description:
-				"Serves each of actuality's steps the caller holds as a tool on the feature's web server at the path, a tool's call running through the server's dispatch, verified as an `/rpc` call is. The endpoint listens on its own PORT, else on the web server's port, which it then shares, else on its own port.",
+				"Serves each step the caller is allowed to call as an MCP tool on the feature's web server at the path. A tool call goes through the server's dispatch and is verified the same way as an `/rpc` call. The endpoint listens on the port its PORT option sets, or on the web server's port when PORT isn't set. When that port is already listening, the endpoint shares it.",
 			// The endpoint is the server's in-memory state; the step doesn't write a store record.
 			contract: { actionType: OUTSIDE_ACTION.activate, changes: [] },
 			action: async ({ path }) => {

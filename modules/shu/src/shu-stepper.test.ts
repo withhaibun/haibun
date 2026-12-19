@@ -12,7 +12,7 @@ import { AUTHORITY_KEY } from "@haibun/core/lib/domains/session-authority.js";
 import type { TWorld } from "@haibun/core/lib/world.js";
 import { LinkRelations, noteDomainDefinition } from "@haibun/core/lib/domains/resources.js";
 import { registerDomains } from "@haibun/core/lib/domains/domains.js";
-import ShuStepper from "./shu-stepper.js";
+import ShuStepper, { MOUNT_PATH_LEADING_SLASH } from "./shu-stepper.js";
 import { buildSpaHtml } from "./derivations/page-html.js";
 import { mayFrame } from "./derivations/content-security-policy.js";
 import { EMBEDDER_ORIGIN_OPTION, PAGE_ASSETS, PAGE_BUNDLE_JS, PAGE_BUNDLE_JS_RELATIVE } from "./domains/serving.js";
@@ -58,7 +58,7 @@ describe("the app a deployment serves", () => {
 		const result = await stepper.steps.serveShuApp.action({ path: "spa" });
 		expect(result.ok).toBe(false);
 		if (result.ok) throw new Error("expected invalid mount path to fail");
-		expect(result.errorMessage).toContain('path must start with "/"');
+		expect(result.errorMessage).toContain(MOUNT_PATH_LEADING_SLASH);
 		expect(addRoute).not.toHaveBeenCalled();
 	});
 

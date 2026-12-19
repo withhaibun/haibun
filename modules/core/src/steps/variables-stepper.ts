@@ -107,6 +107,25 @@ const COMPARES = {
 const ORDER_HOLDS = { lt: (order: number) => order < 0, gt: (order: number) => order > 0 } as const satisfies Partial<Record<TOrderingOperator, (order: number) => boolean>>;
 
 /** A failed comparison's message. The message states a secret's value obscured, on either side. */
+/** The refusal of a URL that doesn't parse, so it isn't read into its parts. */
+export const notUrlRefusal = (url: string): string => `${url} isn't a URL, so it isn't read into its parts`;
+
+/** The refusal of a variable whose value is unset, with the cause of the unset value. */
+export const unsetVariableRefusal = (term: string, detail: string): string => `the variable ${term} isn't set: ${detail}`;
+
+/** The refusal of a variable that isn't set and isn't held by the environment either. */
+export const variableUnsetEnvRefusal = (term: string): string => `the variable ${term} isn't set, and the environment doesn't hold it`;
+
+/** The refusal of a comparison of a variable whose domain doesn't order its values. */
+export const unorderedDomainRefusal = (domainKey: string, term: string): string =>
+	`the domain ${domainKey} of ${term} doesn't order its values; compare a variable of an ordered set, a number or a date`;
+
+/** The start of the refusal of a value that a domain rejects for a variable, which the refusal's detail completes. */
+export const domainRejectsValueLead = (domainKey: string, term: string): string => `the domain ${domainKey} rejects the value of ${term}: `;
+
+/** The remedy that completes a refusal of a value a domain rejects. */
+export const VALUE_TAKEN_REMEDY = "Set a value the domain takes";
+
 const mismatch = (term: string, held: TStepValue, compared: unknown, comparedWith: TStepValue) =>
 	`${term} is ${JSON.stringify(statedValue(held.value, held.secret))}, not ${JSON.stringify(statedValue(compared, comparedWith.secret))}`;
 
@@ -221,7 +240,7 @@ class VariablesStepper extends AStepper implements IHasCycles {
 			contract: { actionType: OUTSIDE_ACTION.control, products: DOMAIN_URL_PARTS, changes: [] },
 			action: ({ url }) => {
 				const parsed = ParsedUrlSchema.safeParse(url);
-				return parsed.success ? actionOKWithProducts(parsed.data) : actionNotOK(`${url} isn't a URL, so it isn't read into its parts`);
+				return parsed.success ? actionOKWithProducts(parsed.data) : actionNotOK(notUrlRefusal(url));
 			},
 		},
 		setFromStatement: {
@@ -380,7 +399,7 @@ class VariablesStepper extends AStepper implements IHasCycles {
 				// `bar` key is defined, contradicting the rest of the variables-stepper.
 				const resolved = await this.getWorld().shared.resolveVariable({ term, origin: Origin.var }, featureStep);
 				if (resolved.value !== undefined) return OK;
-				return runEnvVariable(this.getWorld(), term) !== undefined ? OK : actionNotOK(`the variable ${term} isn't set, and the environment doesn't hold it`);
+				return runEnvVariable(this.getWorld(), term) !== undefined ? OK : actionNotOK(variableUnsetEnvRefusal(term));
 			},
 		},
 		contains: {
@@ -489,8 +508,7 @@ class VariablesStepper extends AStepper implements IHasCycles {
 		if (stored.value === undefined) return actionNotOK(await this.getWorld().shared.unsetReason(term));
 		const domainKey = normalizeDomainKey(stored.domain);
 		const domain = registeredDomain(this.getWorld().domains, domainKey, `the value of ${term}`);
-		if (domain.comparator === undefined)
-			return actionNotOK(`the domain ${domainKey} of ${term} doesn't order its values; compare a variable of an ordered set, a number or a date`);
+		if (domain.comparator === undefined) return actionNotOK(unorderedDomainRefusal(domainKey, term));
 		const left = domain.coerce({ ...stored, domain: domainKey });
 		const right = domain.coerce({ term: `${term}__comparison`, value: String(value.value), domain: domainKey, origin: Origin.quoted });
 		return ORDER_HOLDS[operator](domain.comparator(left, right)) ? OK : actionNotOK(mismatch(term, { ...stored, value: left }, right, value));
@@ -642,10 +660,8 @@ async function trySetVariable(
 	} catch (error) {
 		if (error instanceof z.ZodError) {
 			const domainKey = normalizeDomainKey(opts.domain);
-			return actionNotOK(`the domain ${domainKey} rejects the value of ${opts.term}: ${errorDetail(error)}. Set a value the domain takes`, {
-				remedy: typeCollectionRemedy(domainKey),
-			});
+			return actionNotOK(`${domainRejectsValueLead(domainKey, opts.term)}${errorDetail(error)}. ${VALUE_TAKEN_REMEDY}`, { remedy: typeCollectionRemedy(domainKey) });
 		}
-		return actionNotOK(`the variable ${opts.term} isn't set: ${errorDetail(error)}`);
+		return actionNotOK(unsetVariableRefusal(opts.term, errorDetail(error)));
 	}
 }

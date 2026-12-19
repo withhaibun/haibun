@@ -6,7 +6,7 @@
  */
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import { SSE_ROUTE } from "@haibun/core/lib/rpc-wire.js";
-import { hasEventStream, installCarriedEventStream, installServedEventStream, pageEventStream, streamRefusal, streamStatus } from "./root.js";
+import { hasEventStream, installCarriedEventStream, installServedEventStream, NO_EVENT_STREAM_REFUSAL, pageEventStream, streamRefusal, streamStatus } from "./root.js";
 import { STREAM_STATUS } from "./machines/event-stream.js";
 import { endPage } from "./adapters/page-held.js";
 import { awaitsStream } from "./controllers/event-stream-controller.js";
@@ -20,7 +20,7 @@ beforeEach(() => {
 describe("the page's event stream", () => {
 	it("throws with a message that names what installs one where the page doesn't hold one", () => {
 		expect(hasEventStream()).toBe(false);
-		expect(() => pageEventStream()).toThrow(/the page doesn't hold an event stream/);
+		expect(() => pageEventStream()).toThrow(NO_EVENT_STREAM_REFUSAL);
 	});
 
 	it("is the installed stream, until the page ends", () => {

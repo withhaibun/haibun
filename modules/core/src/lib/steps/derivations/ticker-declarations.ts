@@ -11,17 +11,24 @@ import { RETAINED_TYPES, type TTargetCollection } from "../../domains/urakata.js
 /** A declared ticker as the phase reads it: the stepper that declares it, its id, its target types, and whether the options start it. */
 export type TDeclaredTicker = { readonly stepper: string; readonly id: string; readonly targetCollection: TTargetCollection; readonly starts: boolean };
 
+/** The refusal of a ticker that names types no stepper declares as persisted, naming them. */
+export const undeclaredTickerTypesRefusal = (ticker: string, outside: string[]): string =>
+	`the ticker ${ticker} names ${outside.join(", ")}, which a stepper doesn't declare as a persisted type`;
+/** The refusal of a ticker that works over the retained types where no loaded stepper declares one. */
+export const retainedTypesRefusal = (ticker: string): string => `the ticker ${ticker} works over the ${RETAINED_TYPES}, and a loaded stepper doesn't declare one`;
+/** The refusal of a ticker that names no type of record. */
+export const emptyTargetRefusal = (ticker: string): string => `the ticker ${ticker} doesn't name a type of record`;
 /** Resolves the persisted types `target` names among `domains`, each retained type or each type it names, or returns why
  *  `ticker`'s target is refused: a type the domains don't declare as persisted, an empty list, or retained types the domains don't
  *  declare. */
 export function resolveTargetTypes(target: TTargetCollection, domains: Record<string, TRegisteredDomain>, ticker: string): TResolvedTypes {
 	if (target === RETAINED_TYPES) {
 		const types = getPersistedDomains(domains).flatMap(({ topology }) => (topology.instrumentation === true || topology.retention !== undefined ? [topology.persistedAs] : []));
-		return types.length > 0 ? { types } : { refused: `the ticker ${ticker} works over the ${target}, and a loaded stepper doesn't declare one` };
+		return types.length > 0 ? { types } : { refused: retainedTypesRefusal(ticker) };
 	}
 	const outside = target.filter((label) => persistedDomainOf(domains, label) === undefined);
-	if (outside.length > 0) return { refused: `the ticker ${ticker} names ${outside.join(", ")}, which a stepper doesn't declare as a persisted type` };
-	if (target.length === 0) return { refused: `the ticker ${ticker} doesn't name a type of record` };
+	if (outside.length > 0) return { refused: undeclaredTickerTypesRefusal(ticker, outside) };
+	if (target.length === 0) return { refused: emptyTargetRefusal(ticker) };
 	return { types: [...target] };
 }
 

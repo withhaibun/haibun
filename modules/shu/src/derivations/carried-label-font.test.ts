@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { UNCOVERED_FLAGS, carriedLabelFont, codePointRanges, coveredText, symbolFonts } from "./carried-label-font.js";
+import { UNCOVERED_FLAGS, carriedLabelFont, codePointRanges, coveredText, rangeNotCodePointRefusal, symbolFonts } from "./carried-label-font.js";
 
 /** Four bytes of a WOFF's signature, as the label font starts. */
 const WOFF_SIGNATURE = new Uint8Array([0x77, 0x4f, 0x46, 0x46]).buffer;
@@ -16,7 +16,7 @@ describe("the font a report carries for its labels", () => {
 	});
 
 	it("refuses a range that isn't U+ and a code point", () => {
-		expect(() => codePointRanges("U+0000-00FF,latin")).toThrow(/"latin" in the label font's unicode-range/);
+		expect(() => codePointRanges("U+0000-00FF,latin")).toThrow(rangeNotCodePointRefusal("latin"));
 	});
 
 	it("carries the font as a WOFF data URL", () => {

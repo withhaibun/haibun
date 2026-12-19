@@ -79,7 +79,7 @@ const REFRESH = "refresh";
 type TGoalAffordance = TUnification["goals"][number];
 
 /** The words before the links to the facts that satisfy a goal. */
-const ALREADY_ASSERTED = "already asserted: ";
+export const ALREADY_ASSERTED = "already asserted: ";
 const GOAL_PARAM = UNIFICATION_PARAM.GOAL;
 const WAYPOINT_PARAM = UNIFICATION_PARAM.WAYPOINT;
 /** Coalesce the step ends into at most one snapshot refetch per window: refetching per step end is an RPC flood of
@@ -153,6 +153,30 @@ const feedGoalGraph = (presenter: TGraphPresenter, graph: TGraph): void => {
 
 /** The names of the panel's sections, which its summary counts. */
 const SECTION = { tasks: "Tasks", waypoints: "Waypoints", watched: "Watched statements", goals: "Goals" } as const;
+
+/** The count of the plans that reach a goal, in words. */
+export const waysToReach = (count: number): string => (count === 1 ? "1 way to reach this" : `${count} ways to reach this`);
+
+/** The line that opens a proved goal's plans: the plans' count, then what the reader does to produce the goal again. */
+export const RUN_AGAIN_SAID = "Run again to produce another.";
+
+/** The state a watched statement shows before its first evaluation. */
+export const NOT_EVALUATED_YET = "not evaluated yet";
+
+/** The summary of the tasks at the current context: how many there are and how many verified. */
+export const tasksSummaryOf = (total: number, verified: number): string => `${statedCount(SECTION.tasks, total)}: ${verified} ${TASK_STATE.verified}.`;
+
+/** The summary of the waypoints at the current context: how many there are and how many of them hold and need proof. */
+export const waypointsSummaryOf = (total: number, ensured: number): string => `${statedCount(SECTION.waypoints, total)}: ${ensured} ensured, ${total - ensured} need proof.`;
+
+/** The label of the control that ensures a waypoint's outcome. */
+export const ensureRunLabel = (outcome: string): string => `Ensure ${outcome}`;
+
+/** The line that names the features a waypoint's facts are established by. */
+export const establishedByLine = (features: string): string => `established by ${features}`;
+
+/** The line that names the tests a task conforms to. */
+export const conformsToTests = (tests: string): string => `conforms to ${tests}`;
 
 /** Returns the step `method` names where actuality declares it and the page may not call it, and undefined otherwise. */
 function lockedStep(method: string): TStepDefinition | undefined {
@@ -351,10 +375,9 @@ export class ShuUnification extends ShuElement<typeof UnificationViewSchema> {
 
 	/** Render the run-again / run-for-the-first-time section: heading, embedded goal-graph, path cards. */
 	private renderPlansSectionTpl(plans: TPlan[], goalIdx: number, proved: boolean): TemplateResult {
-		const count = plans.length === 1 ? "1 way to reach this" : `${plans.length} ways to reach this`;
-		const action = proved ? "Run again to produce another." : "Pick one to start; the first step opens in the actions bar so you can supply any inputs.";
+		const action = proved ? RUN_AGAIN_SAID : "Pick one to start; the first step opens in the actions bar so you can supply any inputs.";
 		return html`<div class="resolution-detail">
-			<div class="path-heading">${count}. ${action}</div>
+			<div class="path-heading">${waysToReach(plans.length)}. ${action}</div>
 			<div class="goal-graph" data-concern=${SHU_CONCERNS["goal-graph"]} data-concern-key=${this.goalDomainAt(goalIdx)}><slot name=${goalGraphSlot(this.goalDomainAt(goalIdx))}></slot></div>
 			<div class="path-list">${plans.map((m, i) => this.renderPathCardTpl(m, goalIdx, i))}</div>
 		</div>`;
@@ -437,11 +460,8 @@ export class ShuUnification extends ShuElement<typeof UnificationViewSchema> {
 		const ensured = waypoints.filter((w) => w.verdict === VERDICT.proved).length;
 		const verdicts = [...new Set(goals.map((g) => g.resolution.verdict))].map((verdict) => `${goals.filter((g) => g.resolution.verdict === verdict).length} ${verdict}`);
 		const ofGoals = goals.length === 0 ? "" : ` ${statedCount(SECTION.goals, goals.length)}: ${verdicts.join(", ")}.`;
-		const ofTasks =
-			tasks.length === 0
-				? ""
-				: `${statedCount(SECTION.tasks, tasks.length)}: ${tasks.filter(({ states }) => states.includes(TASK_STATE.verified)).length} ${TASK_STATE.verified}. `;
-		return html`<p class="unification-summary">${ofTasks}${statedCount(SECTION.waypoints, waypoints.length)}: ${ensured} ensured, ${waypoints.length - ensured} need proof.${ofGoals}</p>`;
+		const ofTasks = tasks.length === 0 ? "" : `${tasksSummaryOf(tasks.length, tasks.filter(({ states }) => states.includes(TASK_STATE.verified)).length)} `;
+		return html`<p class="unification-summary">${ofTasks}${waypointsSummaryOf(waypoints.length, ensured)}${ofGoals}</p>`;
 	}
 
 	/** The name of each test the unification states, by its test case's id: a waypoint by its outcome, a watched statement by the name it
@@ -472,7 +492,7 @@ export class ShuUnification extends ShuElement<typeof UnificationViewSchema> {
 					tasks,
 					recordKey,
 					(task) =>
-						html`<li data-concern=${SHU_CONCERNS["unification-task"]} data-concern-key=${recordKey(task)}>${taskRecordTpl(task)} <span class="task-tests">conforms to ${testsOf(task).join(", ")}</span></li>`,
+						html`<li data-concern=${SHU_CONCERNS["unification-task"]} data-concern-key=${recordKey(task)}>${taskRecordTpl(task)} <span class="task-tests">${conformsToTests(testsOf(task).join(", "))}</span></li>`,
 				)}
 			</ul>`;
 	}
@@ -505,7 +525,7 @@ export class ShuUnification extends ShuElement<typeof UnificationViewSchema> {
 		return html`<div class="watched" data-concern=${SHU_CONCERNS.watched} data-concern-key=${id}>
 			<div class="wp-header">
 				<span class="watched-name">${w.name}</span>
-				${w.verdict === null ? html`<span class="watched-pending">not evaluated yet</span>` : html`<span class="wp-state">${stateBadgeTpl({ badge: { state: w.verdict, derivation }, concern: pageConcern("watched-state", id), sentence, about: w.standingQuery })}</span>`}
+				${w.verdict === null ? html`<span class="watched-pending">${NOT_EVALUATED_YET}</span>` : html`<span class="wp-state">${stateBadgeTpl({ badge: { state: w.verdict, derivation }, concern: pageConcern("watched-state", id), sentence, about: w.standingQuery })}</span>`}
 			</div>
 			<div class="wp-proof"><code>${w.statement}</code></div>
 			<div class="wp-watched">watched as ${recordRef(w.standingQuery, id)}</div>
@@ -540,7 +560,7 @@ export class ShuUnification extends ShuElement<typeof UnificationViewSchema> {
 						)
 					: ""
 			}
-			${w.establishedBy.length > 0 ? html`<div class="wp-established">established by ${w.establishedBy.join(", ")}</div>` : ""}
+			${w.establishedBy.length > 0 ? html`<div class="wp-established">${establishedByLine(w.establishedBy.join(", "))}</div>` : ""}
 			${w.usedBy.length > 0 ? html`<div class="wp-used">used by ${w.usedBy.join(", ")}</div>` : ""}
 			${rule ? nothing : this.renderStandingQueryTpl(w)}
 			${conformedByTpl(this.unification, waypointTestCase(w.outcome).id, w.outcome)}
@@ -550,7 +570,7 @@ export class ShuUnification extends ShuElement<typeof UnificationViewSchema> {
 					: rule
 						? html`<shu-step-caller class="wp-rule-form" step=${w.method} params=${JSON.stringify(w.args)} call-index=${String(this.unification?.waypoints.indexOf(w))}></shu-step-caller>`
 						: html`${w.verdict === VERDICT.proved ? "" : html`<div class="wp-error">${w.cause}</div>`}
-						<button class="wp-run" type="button" data-concern=${SHU_CONCERNS["waypoint-run"]} data-concern-key=${w.outcome} ${labelledAs(`Ensure ${w.outcome}`)} @click=${(): void => this.chooseStep(w.method, w.args)}>Ensure</button>`
+						<button class="wp-run" type="button" data-concern=${SHU_CONCERNS["waypoint-run"]} data-concern-key=${w.outcome} ${labelledAs(ensureRunLabel(w.outcome))} @click=${(): void => this.chooseStep(w.method, w.args)}>Ensure</button>`
 			}
 		</div>`;
 	}
@@ -656,8 +676,8 @@ export class ShuUnification extends ShuElement<typeof UnificationViewSchema> {
 			${
 				empty
 					? emptyState({
-							message: "The Unification view doesn't hold a unification yet.",
-							next: html`Read it with ${stepRef(SHOW_UNIFICATION_METHOD)}, or run any step: every step end announces a change this panel follows.`,
+							message: "The Unification view has nothing to show yet.",
+							next: html`Read it with ${stepRef(SHOW_UNIFICATION_METHOD)}, or run any step: this panel updates each time a step ends.`,
 							concern: pageConcern("unification-empty"),
 						})
 					: ""
@@ -696,7 +716,7 @@ export class ShuUnification extends ShuElement<typeof UnificationViewSchema> {
 				<div class="section-header" data-copy=${goalsCopySource}><h3>${SECTION.goals} (${goals.length})</h3></div>
 				<div data-concern=${SHU_CONCERNS["unification-goals"]}>${
 					goals.length === 0
-						? emptyState({ message: "A goal-producing step isn't loaded.", next: html`The steps actuality declares: ${stepRef(SHOW_STEPS_METHOD)}.` })
+						? emptyState({ message: "None of the loaded steps produces a goal.", next: html`The steps actuality declares: ${stepRef(SHOW_STEPS_METHOD)}.` })
 						: repeat(
 								goals,
 								(g) => g.domain,

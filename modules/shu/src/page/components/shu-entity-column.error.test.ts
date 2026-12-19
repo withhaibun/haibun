@@ -3,7 +3,8 @@
 import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
 import { heldOwnRootActions, requiredActionOf } from "../controllers/registry-controller.js";
 import { describe, it, expect, beforeEach } from "vitest";
-import { ShuEntityColumn } from "./shu-entity-column.js";
+import { ShuEntityColumn, addressWithoutTypeRefusal, fetchingIndividualStatus } from "./shu-entity-column.js";
+import { SIGN_IN_LABEL } from "./shu-refusal.js";
 import { installServedConduit } from "../root.js";
 import { installCarriedEventStream } from "../root.js";
 import { rpcAnswer, HANDSHAKE_PATH } from "@haibun/core/lib/test/rpc-answer.js";
@@ -38,7 +39,7 @@ describe("shu-entity-column error surfacing", () => {
 		const refusal = el.shadowRoot?.querySelector("shu-refusal");
 		await (refusal as (Element & { updateComplete?: Promise<unknown> }) | null)?.updateComplete;
 		expect(refusal?.shadowRoot?.textContent, "the site's refusal, through the refusal view").toContain("Issuer not found: did:example:pookie");
-		expect(el.shadowRoot?.innerHTML ?? "").not.toMatch(/Fetching .* did:example:pookie/);
+		expect(el.shadowRoot?.innerHTML ?? "").not.toContain(fetchingIndividualStatus("Issuer", "did:example:pookie"));
 	});
 
 	it("renders the remedy the site's refusal carries as its control", async () => {
@@ -54,7 +55,7 @@ describe("shu-entity-column error surfacing", () => {
 		await el.updateComplete;
 		const refusal = el.shadowRoot?.querySelector("shu-refusal");
 		await (refusal as (Element & { updateComplete?: Promise<unknown> }) | null)?.updateComplete;
-		expect(refusal?.shadowRoot?.querySelector('a[href="https://example.org/sign-in"]')?.textContent).toBe("Sign in");
+		expect(refusal?.shadowRoot?.querySelector('a[href="https://example.org/sign-in"]')?.textContent).toBe(SIGN_IN_LABEL);
 	});
 
 	it("shows an address that names a record without its type as a refusal that opens the page's addresses", async () => {
@@ -63,7 +64,7 @@ describe("shu-entity-column error surfacing", () => {
 		await el.updateComplete;
 		const refusal = el.shadowRoot?.querySelector("shu-refusal");
 		await (refusal as (Element & { updateComplete?: Promise<unknown> }) | null)?.updateComplete;
-		expect(refusal?.shadowRoot?.textContent).toContain("without its type");
+		expect(refusal?.shadowRoot?.textContent).toContain(addressWithoutTypeRefusal("did:example:pookie"));
 		expect(refusal?.shadowRoot?.querySelector("a[href]"), "a control that opens an address").not.toBeNull();
 	});
 });

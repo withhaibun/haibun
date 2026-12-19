@@ -92,13 +92,13 @@ async function getFeaturesAndBackgrounds(
 			}
 		}
 		if (rawFeaturesAndBackgrounds.features.length < 1 && rawFeaturesAndBackgrounds.backgrounds.length < 1) {
-			throw new Refused(`"${path.resolve(abase)}" ${BASE_WITHOUT_FEATURES}${matching(featureFilter)}`);
+			throw new Refused(baseWithoutFeaturesRefusal(abase, featureFilter));
 		}
 		ret.features = ret.features.concat(rawFeaturesAndBackgrounds.features);
 		ret.backgrounds = ret.backgrounds.concat(rawFeaturesAndBackgrounds.backgrounds);
 	}
 	if (ret.features.length < 1) {
-		throw new Refused(`"${bases.map((base) => path.resolve(base)).join(", ")}" doesn't hold a feature${matching(featureFilter)}`);
+		throw new Refused(noFeatureRefusal(bases, featureFilter));
 	}
 	return ret;
 }
@@ -112,8 +112,25 @@ const matching = (featureFilter: string[] | undefined): string => {
 	return filters.length === 0 ? "" : ` that matches ${filters.map((f) => `"${f}"`).join(" or ")}`;
 };
 
+/** The refusal of bases that hold no feature a filter takes. */
+export const noFeatureRefusal = (bases: TBase, featureFilter: string[] | undefined): string =>
+	`"${bases.map((base) => path.resolve(base)).join(", ")}" doesn't hold a feature${matching(featureFilter)}`;
+
+/** The refusal of a base that holds neither a feature nor a background a filter takes. */
+export const baseWithoutFeaturesRefusal = (base: string, featureFilter: string[] | undefined): string =>
+	`"${path.resolve(base)}" ${BASE_WITHOUT_FEATURES}${matching(featureFilter)}`;
+
 /** The name a kireji module exports for the directory it is in. */
 const KIREJI_EXPORT = { backgrounds: "backgrounds", features: "features" } as const;
+
+/** The name a kireji module exports for the other directory, which a module in one directory must not export. */
+const otherExport = (exportName: string): string => (exportName === KIREJI_EXPORT.backgrounds ? KIREJI_EXPORT.features : KIREJI_EXPORT.backgrounds);
+
+/** The refusal of a kireji module in a directory that doesn't export that directory's name, saying whether it exports the other one. */
+export const kirejiExportRefusal = (file: string, exportName: string, exportsOther: boolean): string => {
+	const found = exportsOther ? `it exports '${otherExport(exportName)}', which names the other directory` : "it exports neither";
+	return `.feature.ts file ${file} in a ${exportName} directory must export '${exportName}': ${found}`;
+};
 
 async function recurse(
 	base: string,
@@ -137,9 +154,7 @@ async function recurse(
 				const exportName = type === "background" ? KIREJI_EXPORT.backgrounds : KIREJI_EXPORT.features;
 				const kirejiContent: TKirejiContent | undefined = module[exportName];
 				if (!kirejiContent) {
-					const other = exportName === KIREJI_EXPORT.backgrounds ? KIREJI_EXPORT.features : KIREJI_EXPORT.backgrounds;
-					const found = module[other] ? `it exports '${other}', which names the other directory` : "it exports neither";
-					throw new Refused(`.feature.ts file ${here} in a ${exportName} directory must export '${exportName}': ${found}`);
+					throw new Refused(kirejiExportRefusal(here, exportName, Boolean(module[otherExport(exportName)])));
 				}
 
 				// Each top-level key in a kireji export is a separate Feature with its own

@@ -116,7 +116,8 @@ export const reasoningDomainDefinitions: TDomainDefinition[] = [
 	declareDomain({
 		selectors: [DOMAIN_CLAIM],
 		schema: ClaimProductsSchema.extend({ witness: z.union([ClaimWitnessSchema, DisjointnessWitnessSchema]).optional() }),
-		description: "How a claim ended: its reasoning task, the entailment it checks, its verdict and its proof or witness",
+		description:
+			"The result of checking a claim: the kind of reasoning used, what was checked, the verdict, and the proof where the claim holds or the example that shows why it doesn't",
 	}),
 	declareDomain({
 		selectors: [DOMAIN_ENTAILED_MEMBERS],

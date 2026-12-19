@@ -5,6 +5,8 @@ import { DIAGNOSTIC_SOURCE } from "../domains/lsp.js";
 /** The severities the protocol numbers, as `DiagnosticSeverity` states them. */
 const SEVERITY = { error: 1 } as const;
 const BACKGROUNDS_LINE = "Backgrounds:";
+/** The message opening a background that a Backgrounds: line names and isn't found. */
+export const BACKGROUND_NOT_FOUND = "Background not found";
 
 const diagnostic = (severity: Diagnostic["severity"], range: Range, message: string): Diagnostic => ({ severity, range, message, source: DIAGNOSTIC_SOURCE });
 const wholeLine = (line: number, text: string): Range => ({ start: { line, character: 0 }, end: { line, character: text.length } });
@@ -23,6 +25,6 @@ export function backgroundNotFound(content: string, reason: string): Diagnostic 
 		lines.findIndex((line) => line.trim().startsWith(BACKGROUNDS_LINE)),
 	);
 	const text = lines[at];
-	if (text === undefined) throw new Error(`a feature's content holds line ${at} once split, and this one doesn't`);
-	return diagnostic(SEVERITY.error, wholeLine(at, text), `Background not found: ${reason}. Change the Backgrounds: line to name an existing background.`);
+	if (text === undefined) throw new Error(`the feature's content has no line ${at}, so the missing background can't be marked on it`);
+	return diagnostic(SEVERITY.error, wholeLine(at, text), `${BACKGROUND_NOT_FOUND}: ${reason}. Change the Backgrounds: line to name an existing background.`);
 }

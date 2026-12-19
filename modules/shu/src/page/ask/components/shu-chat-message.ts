@@ -32,6 +32,9 @@ import type { TCopied } from "../../ports.js";
 // The message the reader is on: the same mark a page gives the current item of any list.
 // The records the question carries, each a link to its record or type.
 // What the turn was made of, each closed until a reader opens it: the context it sent, and the calls it made.
+/** The label of the control that opens another branch from a turn, which states how many other branches continue from it. */
+export const otherBranchesSaid = (count: number): string => (count === 1 ? "another branch continues from here" : `${count} other branches continue from here`);
+
 export const chatMessageStyles = css`
 	shu-chat-message { display: block; }
 	shu-chat-message .msg { cursor: pointer; }
@@ -267,7 +270,7 @@ export class ShuChatMessage extends ShuElement<typeof ChatMessageViewSchema> {
 					${
 						m.otherBranch
 							? html`<button class="other-branch" data-concern=${SHU_CONCERNS["chat-other-branch"]} @click=${this.onOtherBranch}>
-									${m.otherBranch.count === 1 ? "another branch continues from here" : `${m.otherBranch.count} other branches continue from here`}
+									${otherBranchesSaid(m.otherBranch.count)}
 								</button>`
 							: ""
 					}

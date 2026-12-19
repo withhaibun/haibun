@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { getDefaultWorld } from "@haibun/core/lib/test/lib.js";
-import MonitorOtelStepper from "./monitor-otel-stepper.js";
+import MonitorOtelStepper, { flushFailedSaid } from "./monitor-otel-stepper.js";
 
 const shutdowns: string[] = [];
 const provider = (name: string, flush: () => Promise<void>) => ({
@@ -23,7 +23,7 @@ describe("monitor-otel at the end of actuality", () => {
 		const stepper = new RefusedMonitor();
 		await stepper.setWorld(getDefaultWorld(), []);
 		await stepper.cycles.startActuality?.({ featureFilter: undefined } as never);
-		await expect(stepper.cycles.endActuality?.({} as never)).rejects.toThrow(/flushing traces failed: collector refused/);
+		await expect(stepper.cycles.endActuality?.({} as never)).rejects.toThrow(flushFailedSaid("traces", "collector refused"));
 		expect(shutdowns.sort()).toEqual(["logs", "traces"]);
 	});
 });

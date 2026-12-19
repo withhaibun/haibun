@@ -3,7 +3,7 @@
  * IRI expanded through a context whatever scheme its namespace has, so an HTTP origin round-trips as a URN does.
  */
 import { describe, expect, it } from "vitest";
-import { getJsonLdContext, iriIn } from "../../domains/hypermedia.js";
+import { getJsonLdContext, iriIn, prefixClashRefusal } from "../../domains/hypermedia.js";
 import * as z from "zod";
 import { mapDefinitionsToDomains } from "../../domains/domains.js";
 import { Access, HAIBUN_NS, HAIBUN_RECORD_NAMESPACE, LinkRelations } from "../../domains/resources.js";
@@ -56,7 +56,7 @@ describe("recordIri", () => {
 			resolveOrigin,
 		);
 		expect(() => getJsonLdContext(domains, HAIBUN_NS, { prefix: PREFIX, namespace: "urn:records:" })).toThrow(
-			/Note binds record to https:\/\/vocabulary.example\/, which the records' @ids name/,
+			prefixClashRefusal("Note", PREFIX, "https://vocabulary.example/", "urn:records:"),
 		);
 	});
 

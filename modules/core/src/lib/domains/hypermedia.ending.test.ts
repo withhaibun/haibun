@@ -4,7 +4,8 @@
  */
 import { describe, it, expect } from "vitest";
 import * as z from "zod";
-import { buildResourceRels } from "./hypermedia.js";
+import { buildResourceRels, statusUncountedRefusal } from "./hypermedia.js";
+import { endingIncompleteRefusal } from "./resource-rels.js";
 import { mapDefinitionsToDomains } from "./domains.js";
 import { Access, LinkRelations, PersistedVertexSchema, SEQ_PATH_LABEL, type TDomainDefinition } from "./resources.js";
 import { LOG_MESSAGE_LABEL, logMessageDomainDefinition } from "./log-message.js";
@@ -65,13 +66,13 @@ describe("what a start-up writes in a record an interrupted actuality left witho
 			[ENDED_BY_FIELD]: LinkRelations.WAS_ENDED_BY.rel,
 			[ACTUALITY_FIELD]: LinkRelations.CONTEXT.rel,
 		});
-		expect(() => buildResourceRels(mapDefinitionsToDomains([uncounted], resolveOrigin))).toThrow("Probe states its status in actionStatus and isn't counted by it");
+		expect(() => buildResourceRels(mapDefinitionsToDomains([uncounted], resolveOrigin))).toThrow(statusUncountedRefusal("Probe", "actionStatus"));
 		expect(rels.countedBy(URAKATA_LABEL), "a background task is counted by how it ended").toContain("actionStatus");
 	});
 
 	it("refuses an instrumentation type that states an end without its status, its ender and its actuality, and names them", () => {
 		expect(() => buildResourceRels(mapDefinitionsToDomains([ended("Probe", true, { [ACTUALITY_FIELD]: LinkRelations.CONTEXT.rel })], resolveOrigin))).toThrow(
-			`Probe states its end in endedAtTime, and doesn't map a property to each of ${LinkRelations.ACTION_STATUS.rel}, ${LinkRelations.WAS_ENDED_BY.rel} and ${ACTUALITY_FIELD}`,
+			endingIncompleteRefusal("Probe", "endedAtTime"),
 		);
 	});
 });

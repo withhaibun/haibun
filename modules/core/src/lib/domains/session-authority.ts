@@ -15,7 +15,7 @@ export function getAuthority(runtime: TRuntime): IAuthority | undefined {
  *  that requires it. */
 export function heldAuthority(runtime: TRuntime, need: string): IAuthority {
 	const authority = getAuthority(runtime);
-	if (!authority) throw new Error(`actuality doesn't hold an authority, which ${need} requires`);
+	if (!authority) throw new Error(`${need} requires an authority, and this instance has none`);
 	return authority;
 }
 

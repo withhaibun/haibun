@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { eachTogether } from "./together.js";
+import { eachTogether, limitBelowOneRefusal } from "./together.js";
 
 /** An operation that records how many run at once, in all and for each key, and resolves once `release` is called for it. */
 function counted() {
@@ -58,6 +58,6 @@ describe("an operation run on each item, a bounded count at once", () => {
 	});
 
 	it("refuses a bound that runs zero items", async () => {
-		await expect(eachTogether([1], (item) => Promise.resolve(item), { most: 0 })).rejects.toThrow("runs zero items");
+		await expect(eachTogether([1], (item) => Promise.resolve(item), { most: 0 })).rejects.toThrow(limitBelowOneRefusal(0));
 	});
 });

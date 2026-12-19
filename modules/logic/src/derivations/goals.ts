@@ -173,13 +173,20 @@ export function argumentsOf(plan: TPlan): string[] {
 	return plan.bindings.flatMap((binding) => (binding.kind === "argument" ? [binding.domain] : binding.kind === "composite" ? fieldArguments(binding.fields) : []));
 }
 
+/** The refusal of a sub-goal over `domain` that no step the caller may call returns. */
+export const noProducerRefusal = (domain: string): string =>
+	`none of the steps the caller may call returns ${domain}. Declare a step that returns it, or request the action of a step that does.`;
+
+/** The refusal of a sub-goal over `domain` that requires `domain` itself, a cycle. */
+export const cycleRefusal = (domain: string): string => `proving ${domain} requires ${domain} itself, which is a cycle. Declare a step that returns it from other domains.`;
+
 /** Why a goal's proof failed: the sub-goal it couldn't prove, why the engine couldn't prove it, and what proves it. */
 export function unmetReason(proof: TGoalProof): string {
 	const last = proof.unmet.at(-1);
 	if (last === undefined || !("why" in last))
 		throw new Error(`The reasoner left the goal ${proof.goal} without a plan and without the goal it couldn't prove. ${DIFFERENT_BUILDS}`);
 	const { unmet: domain, why } = last;
-	if (why === UNMET_WHY.noProducer) return `a step the caller may call doesn't return ${domain}. Declare a step that returns it, or request the action of a step that does.`;
-	if (why === UNMET_WHY.cycle) return `${domain} is taken again below its own proof. State a step that returns it from other domains.`;
+	if (why === UNMET_WHY.noProducer) return noProducerRefusal(domain);
+	if (why === UNMET_WHY.cycle) return cycleRefusal(domain);
 	throw new Error(`The reasoner left the goal ${proof.goal} without a plan for a reason the TypeScript prover doesn't read. ${DIFFERENT_BUILDS}`);
 }

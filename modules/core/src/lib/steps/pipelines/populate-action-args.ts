@@ -41,6 +41,15 @@ type TInvalid = { cause: TInvalidCause; remedy: TRemedy };
 /** What a read of a step's arguments returns: the arguments, or the refusal of the first parameter that doesn't read. */
 type TArgumentsRead = { args: TStepArgs } | TParamRefused;
 
+/** The label of a parameter in a message: the step, and the `{param}` a term is read for. */
+export const paramStepLabel = (stepperName: string, actionName: string, param: string): string => `step ${stepperName}.${actionName}: {${param}}`;
+
+/** The refusal of a term a step's parameter reads, with the detail of why the term is refused. */
+export const termRefusal = (inStep: string, term: string, detail: string): string => `${inStep} refuses ${term}: ${detail}`;
+
+/** The refusal of a parameter that `takes` a domain, where the term holds another domain, `holds`. */
+export const domainMismatchRefusal = (inStep: string, takes: string, term: string, holds: string): string => `${inStep} takes ${takes}, and ${term} holds ${holds}`;
+
 /** The cause and the remedy of a value a domain refused: those its coercion's refusal carries, or, where its schema refused the value,
  *  those of the field its first issue is at, under the parameter. */
 function invalidOf(name: string, e: unknown): { invalid?: TInvalid } {
@@ -55,12 +64,12 @@ async function resolvedOf(inStep: string, name: string, actionVal: TStepValue, f
 	const computes = paramDomainKey(actionVal.domain) === DOMAIN_VALUE_TERM && actionVal.origin === Origin.defined ? valueTerm(actionVal.term) : undefined;
 	if (computes !== undefined) {
 		const computed = await valueOfTerm(computes, actionVal.term, { world, featureStep });
-		return isRefusal(computed) ? { refused: `${inStep} refuses ${actionVal.term}: ${computed.refused}` } : computed;
+		return isRefusal(computed) ? { refused: termRefusal(inStep, actionVal.term, computed.refused) } : computed;
 	}
 	try {
 		return await world.shared.resolveVariable(actionVal, featureStep, { secure: true });
 	} catch (e) {
-		return { refused: `${inStep} refuses ${actionVal.term}: ${errorDetail(e)}`, ...invalidOf(name, e) };
+		return { refused: termRefusal(inStep, actionVal.term, errorDetail(e)), ...invalidOf(name, e) };
 	}
 }
 
@@ -71,14 +80,12 @@ async function readParams(featureStep: TFeatureStep, world: TWorld): Promise<TPa
 	const entries = stepValuesMap === undefined ? [] : Object.entries(stepValuesMap);
 	const params: TParam[] = [];
 	for (const [name, actionVal] of entries) {
-		const inStep = `step ${stepperName}.${actionName}: {${name}}`;
+		const inStep = paramStepLabel(stepperName, actionName, name);
 		const resolved = await resolvedOf(inStep, name, actionVal, featureStep, world);
 		if ("refused" in resolved) return resolved;
 		if (resolved.value === undefined) {
-			const reason = (await world.shared.namesAMissingField(actionVal.term))
-				? await world.shared.unsetReason(actionVal.term)
-				: `${actionVal.term} doesn't name a variable or an environment variable`;
-			return { refused: `${inStep}: ${reason}. Quote it to pass it as a literal.` };
+			const reason = (await world.shared.namesAMissingField(actionVal.term)) ? await world.shared.unsetReason(actionVal.term) : namesNothingRefusal(actionVal.term);
+			return { refused: unresolvedArgumentRefusal(inStep, reason) };
 		}
 		const takes = paramDomainKey(actionVal.domain);
 		const coerced = readInDomain(inStep, name, takes, resolved, world);
@@ -120,7 +127,7 @@ export async function casedStep(featureStep: TFeatureStep, world: TWorld): Promi
 	const { action } = featureStep;
 	const { cases } = action.step;
 	if (cases === undefined || action.case !== undefined) return featureStep;
-	const inStep = `step ${action.stepperName}.${action.actionName}: {${cases.by}}`;
+	const inStep = paramStepLabel(action.stepperName, action.actionName, cases.by);
 	const stated = action.stepValuesMap?.[cases.by];
 	if (stated === undefined) return { refused: `${inStep}: the call doesn't state its case` };
 	const resolved = await resolvedOf(inStep, cases.by, stated, featureStep, world);
@@ -130,6 +137,12 @@ export async function casedStep(featureStep: TFeatureStep, world: TWorld): Promi
 }
 
 /** A step's arguments. Throws the refusal of the first parameter that doesn't read. */
+/** The refusal of a term that names neither a variable nor an environment variable. */
+export const namesNothingRefusal = (term: string): string => `${term} doesn't name a variable or an environment variable`;
+
+/** The refusal of the argument `inStep` whose term has no value, with the reason it has none, and the quote that passes it as a literal. */
+export const unresolvedArgumentRefusal = (inStep: string, reason: string): string => `${inStep}: ${reason}. Quote it to pass it as a literal.`;
+
 export async function populateActionArgs(featureStep: TFeatureStep, world: TWorld): Promise<TStepArgs> {
 	const read = await argumentsOf(featureStep, world);
 	if ("refused" in read) throw new Error(read.refused);
@@ -210,7 +223,7 @@ function readInDomain(inStep: string, name: string, takes: string, resolved: TSt
 	const parts = domainParts(takes);
 	if (holds === takes || parts.includes(holds) || parts.some((part) => world.domains[part]?.takesAny === true)) return { value: resolved.value };
 	const domain = registeredDomain(world.domains, takes, inStep);
-	if (!isPrimitiveDomain(holds) && domain.topology?.ranges?.id !== holds) return { refused: `${inStep} takes ${takes}, and ${resolved.term} holds ${holds}` };
+	if (!isPrimitiveDomain(holds) && domain.topology?.ranges?.id !== holds) return { refused: domainMismatchRefusal(inStep, takes, resolved.term, holds) };
 	try {
 		return { value: domain.coerce({ ...resolved, domain: takes }) };
 	} catch (e) {

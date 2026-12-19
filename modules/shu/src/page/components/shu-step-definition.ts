@@ -70,7 +70,7 @@ export class ShuStepDefinition extends ShuElement<typeof StateSchema> {
 	 *  it where the page can't. A method actuality doesn't declare is refused, named. */
 	readonly #load = new LoadController<TShown>(this, async (): Promise<TCallOutcome<TShown>> => {
 		const { method } = this.state;
-		if (!method) throw new Error("<shu-step-definition> reads before it is given a step's method");
+		if (!method) throw new Error("<shu-step-definition> has no step method to show. Open it with open(method) first.");
 		const declared = await declaredStepRead(method);
 		if (!declared.ok) return declared;
 		const step = declared.value;

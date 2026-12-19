@@ -255,11 +255,19 @@ export function findStepperFromOption<Type>(steppers: AStepper[], stepper: AStep
 	return findStepper(steppers, val);
 }
 
-function stepperOptionNotFoundError(stepper: AStepper, optionNames: string[], moduleOptions: TModuleOptions): string {
+export function stepperOptionNotFoundError(stepper: AStepper, optionNames: string[], moduleOptions: TModuleOptions): string {
 	return `option ${optionNames.map((o) => getStepperOptionName(stepper, o)).join(" or ")} isn't set in the ${constructorName(
 		stepper,
 	)} options ${JSON.stringify(Object.keys(moduleOptions).filter((k) => k.startsWith(getPre(stepper))))}`;
 }
+
+/** The refusal of a stepper lookup whose options aren't set, where the loaded steppers include no stepper of `kind`. */
+export const kindNotLoadedRefusal = (optionNotFound: string, kind: string): string =>
+	`${optionNotFound}, and the loaded steppers don't include one of kind ${kind}. Set the option or load one.`;
+
+/** The refusal of a stepper lookup whose options aren't set, where the loaded steppers include several steppers of `kind`. */
+export const multipleKindRefusal = (kind: string, stepperNames: string[], optionName: string): string =>
+	`Multiple steppers of kind ${kind} found: ${stepperNames.join(", ")}. Please specify which one to use via ${optionName}`;
 
 /**
  * Returns the stepper that the first set option of `optionNames` names.
@@ -282,13 +290,16 @@ export function findStepperFromOptionOrKind<Type>(steppers: AStepper[], stepper:
 	const matchingSteppers = steppers.filter((s) => s.kind === kind);
 
 	if (matchingSteppers.length === 0) {
-		throw Error(stepperOptionNotFoundError(stepper, optionNames, moduleOptions) + `, and the loaded steppers don't include one of kind ${kind}. Set the option or load one.`);
+		throw Error(kindNotLoadedRefusal(stepperOptionNotFoundError(stepper, optionNames, moduleOptions), kind));
 	}
 
 	if (matchingSteppers.length > 1) {
 		throw Error(
-			`Multiple steppers of kind ${kind} found: ${matchingSteppers.map((s) => constructorName(s)).join(", ")}. ` +
-				`Please specify which one to use via ${getStepperOptionName(stepper, optionNames[0])}`,
+			multipleKindRefusal(
+				kind,
+				matchingSteppers.map((s) => constructorName(s)),
+				getStepperOptionName(stepper, optionNames[0]),
+			),
 		);
 	}
 

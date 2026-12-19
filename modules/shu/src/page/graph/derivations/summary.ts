@@ -119,6 +119,6 @@ export function statedCounts(c: GraphSceneChangedDetail["counts"], prune: boolea
  *  nothing of the graph reaches the screen to count; where it hands one, the counts of what the scene draws. The two readings differ by
  *  more than their numbers, so a reader and a feature keep a graph that was never drawn apart from one whose store holds nothing. */
 export function statedDrawing(drawing: TDrawing, counts: GraphSceneChangedDetail["counts"] | null, prune: boolean, access: TAccessScope): string {
-	if (!drawing.draws) return `the browser gives this graph ${drawing.lacks}, so the graph draws no node`;
+	if (!drawing.draws) return `the browser gives this graph ${drawing.lacks}, so the graph can't be shown`;
 	return counts === null ? "" : statedCounts(counts, prune, access);
 }

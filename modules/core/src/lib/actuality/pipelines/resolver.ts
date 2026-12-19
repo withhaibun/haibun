@@ -99,9 +99,21 @@ export class TermRefused extends Refused {
 		line: string,
 		readonly refused: TRefusedTerm,
 	) {
-		super(`"${line}" doesn't resolve: {${refused.name}} ${refused.refusal}`);
+		super(lineTermRefusal(line, refused.name, refused.refusal));
 	}
 }
+
+/** The message for a line that doesn't resolve because the domain of its placeholder `name` refuses the term it writes, with the refusal. */
+export const lineTermRefusal = (line: string, name: string, refusal: string): string => `"${line}" doesn't resolve: {${name}} ${refusal}`;
+/** The message for a line that matches no step of any stepper. */
+export const lineMatchesNoStepRefusal = (line: string): string => `"${line}" doesn't match a step`;
+/** The message for a statement a line holds that doesn't resolve to one step, with the detail of why it doesn't. */
+export const statementDoesNotResolve = (line: string, detail: string): string => `statement '${line}' doesn't resolve: ${detail}`;
+/** The message of a feature's line that fails to load, which begins with the feature's path and the line's number. */
+export const featureLineRefusal = (path: string, lineNumber: number | undefined, message: string): string => `${path}:${lineNumber}: ${message}`;
+/** The refusal of a line that parses to more than one step, which names each step it parses to. */
+export const lineParsesToSeveralStepsRefusal = (line: string, steps: readonly string[]): string =>
+	`"${line}" parses to more than one step: ${steps.join(", ")}. Quote each term, escaping a quote within it as \\", or state the line as steps of their own`;
 
 export class Resolver {
 	public backgroundWarnings: { path: string; line: string; error: string }[] = [];
@@ -180,7 +192,7 @@ export class Resolver {
 		const [firstError] = errors;
 		if (firstError) {
 			const { featureLine, error } = firstError;
-			throw statedAs(error, `${feature.path}:${featureLine.lineNumber}: ${error.message}\nRun with --show-steppers to list each step and its pattern.`);
+			throw statedAs(error, `${featureLineRefusal(feature.path, featureLine.lineNumber, error.message)}\nRun with --show-steppers to list each step and its pattern.`);
 		}
 		return steps.filter((s) => s.action.stepperName !== "Directive");
 	}
@@ -347,11 +359,14 @@ export class Resolver {
 			}
 			if (stepActions.length !== 1) {
 				throw Error(
-					`"${line}" parses to more than one step: ${stepActions.map((a) => `${a.stepperName}.${a.actionName}`).join(", ")}. Quote each term, escaping a quote within it as \\", or state the line as steps of their own`,
+					lineParsesToSeveralStepsRefusal(
+						line,
+						stepActions.map((a) => `${a.stepperName}.${a.actionName}`),
+					),
 				);
 			}
 		} else if (stepActions.length < 1) {
-			throw Error(`"${line}" doesn't match a step`);
+			throw Error(lineMatchesNoStepRefusal(line));
 		}
 		return itemAt(stepActions, 0);
 	}
@@ -419,7 +434,7 @@ export class Resolver {
 		try {
 			return this.nestedStep(line, source, [...seqPath, at]);
 		} catch (e) {
-			throw statedAs(e, `statement '${line}' doesn't resolve: ${errorDetail(e)}`);
+			throw statedAs(e, statementDoesNotResolve(line, errorDetail(e)));
 		}
 	}
 
@@ -500,13 +515,14 @@ function unprovedWaypoints(steps: readonly TFeatureStep[]): string[] {
 
 // U-DECISION: a negation of a waypoint that doesn't state a proof is refused as its line loads, since a negation reads a waypoint
 // through its proof alone and doesn't run its wayfare, so the negation would be unknown wherever it runs.
+/** The refusal of the negation `line`, which reads each of the `unproved` waypoints through its proof alone where none states a proof. */
+export const proofOnlyRefusal = (line: string, unproved: readonly string[]): string =>
+	`\`${line}\` reads ${unproved.map((outcome) => `the waypoint "${outcome}"`).join(" and ")} through its proof alone, and the waypoint doesn't state a proof. State the waypoint as \`waypoint <outcome> with <proof>\`, with a proof that reads its state.`;
+
 /** Throws where the statements of the negation `line` apply a waypoint whose rule doesn't state a proof, naming each waypoint. */
 function refuseNegatedWithoutProof(line: string, statements: readonly TFeatureStep[]): void {
 	const unproved = [...new Set(unprovedWaypoints(statements))];
-	if (unproved.length > 0)
-		throw Error(
-			`\`${line}\` reads ${unproved.map((outcome) => `the waypoint "${outcome}"`).join(" and ")} through its proof alone, and the waypoint doesn't state a proof. State the waypoint as \`waypoint <outcome> with <proof>\`, with a proof that reads its state.`,
-		);
+	if (unproved.length > 0) throw Error(proofOnlyRefusal(line, unproved));
 }
 
 /** Returns the action where a line that reads as until states how long it proves its statements again. Throws the line's

@@ -8,6 +8,7 @@ import { getDefaultWorld } from "../../test/lib.js";
 import { registerDomains } from "../../domains/domains.js";
 import { Access, LinkRelations } from "../../domains/resources.js";
 import { concernCatalogOf } from "./discover-steps.js";
+import { pageTargetDeclaredTwiceRefusal } from "../../domains/hypermedia.js";
 import { declareDomain, declareTargets } from "../../domains/declared-at.js";
 import { AStepper, declareSteps } from "../domains/stepper.js";
 import { SHU_VOCABULARY } from "../../domains/vocabularies.js";
@@ -68,7 +69,7 @@ describe("the page targets of the concern catalog", () => {
 		});
 		const twice = getDefaultWorld();
 		twice.runtime.steppers = [new TargetsStepper(), new TargetsStepper()];
-		expect(() => concernCatalogOf(twice)).toThrow("the page target shu:chat-submit is declared twice");
+		expect(() => concernCatalogOf(twice)).toThrow(pageTargetDeclaredTwiceRefusal("shu:chat-submit"));
 	});
 
 	it("leaves the targets out of a narrowed read of the definitions, since a step doesn't name a target", () => {

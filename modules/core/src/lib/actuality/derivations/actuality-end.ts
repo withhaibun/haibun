@@ -32,7 +32,8 @@ export const EXECUTE_PHASE = "Execute";
 export function actualityFailure(featureResults: readonly TFeatureResult[]): TExecutorResult["failure"] | undefined {
 	const failedStep = featureResults.find((fr) => !fr.ok)?.steps.failed;
 	if (!failedStep) return everyUntested(featureResults) ? { stage: EXECUTE_PHASE, error: { message: untestedMessage(featureResults), details: {} } } : undefined;
-	if (failedStep.errorMessage === undefined) throw new Error(`the step "${failedStep.in}" failed without a message; its action returns actionNotOK with the reason it failed`);
+	if (failedStep.errorMessage === undefined)
+		throw new Error(`the step "${failedStep.in}" failed but gave no error message. Its action must return actionNotOK with the reason it failed.`);
 	return { stage: EXECUTE_PHASE, error: { message: failedStep.errorMessage, details: { step: failedStep.in, path: failedStep.path, seqPath: failedStep.seqPath } } };
 }
 
@@ -48,9 +49,15 @@ export const featureEnd = ({ ok, untested }: TFeatureResult): TLevelEnd => (unte
 /** Whether every feature of an actuality that reached its features is untested. */
 export const everyUntested = (featureResults: readonly TFeatureResult[]): boolean => featureResults.length > 0 && featureResults.every(({ untested }) => untested !== undefined);
 
+/** The start of the message for an actuality whose every feature is untested: each feature is untested where a service it reads doesn't respond. */
+export const EVERY_FEATURE_UNTESTED = "every feature is untested, since a service each reads doesn't respond";
+
+/** The part of an untested message that names a feature and the line it stopped at. */
+export const untestedAt = (path: string, line: string): string => `${path} at \`${line}\``;
+
 /** States each untested feature with the line it stopped at and why. */
 const untestedMessage = (featureResults: readonly TFeatureResult[]): string =>
-	`every feature is untested, since a service each reads doesn't respond: ${featureResults.flatMap(({ path, untested }) => (untested === undefined ? [] : [`${path} at \`${untested.line}\`: ${untested.why}`])).join("; ")}`;
+	`${EVERY_FEATURE_UNTESTED}: ${featureResults.flatMap(({ path, untested }) => (untested === undefined ? [] : [`${untestedAt(path, untested.line)}: ${untested.why}`])).join("; ")}`;
 
 /** The waypoints a scenario ensured: each `ensure` step whose path is under the scenario's, by its line and the verdict it gave. */
 export const reachedWaypoints = (stepResults: readonly TStepResult[], scenarioPath: readonly number[]): TReachedWaypoint[] =>

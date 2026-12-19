@@ -260,7 +260,7 @@ export const earlDomainDefinitions: TDomainDefinition[] = [
 		noun: { singular: "assertor", plural: "assertors" },
 		selectors: ["earl-assertor"],
 		schema: AssertorSchema,
-		description: "A tool or person that tests something and states the results, such as an accessibility checker at a version.",
+		description: "A tool or person that tests something and reports the results, such as an accessibility checker at a version.",
 		topology: {
 			persistedAs: EARL_LABEL.assertor,
 			observesActuality: true,
@@ -296,7 +296,7 @@ export const earlDomainDefinitions: TDomainDefinition[] = [
 		noun: { singular: "test case", plural: "test cases" },
 		selectors: ["earl-test-case"],
 		schema: TestCaseSchema,
-		description: "A test a subject is checked against, such as an accessibility rule, with the criteria it checks and where its guidance is read.",
+		description: "A test a subject is checked against, such as an accessibility rule, with the criteria it checks and where its guidance can be found.",
 		topology: {
 			persistedAs: EARL_LABEL.testCase,
 			observesActuality: true,
@@ -338,7 +338,7 @@ export const earlDomainDefinitions: TDomainDefinition[] = [
 		noun: { singular: "test result", plural: "test results" },
 		selectors: ["earl-test-result"],
 		schema: TestResultSchema,
-		description: "The result of a test: its outcome, where in the subject it applies, and what the assertor states about it.",
+		description: "The result of a test: its outcome, where in the subject it applies, and what the assertor reports about it.",
 		topology: {
 			persistedAs: EARL_LABEL.testResult,
 			plumbing: true,

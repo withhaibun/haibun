@@ -494,7 +494,7 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 										{
 											concern: pageConcern("polymorphic-dl"),
 											glyph: "⊑",
-											title: `${LOGIC_VIEW.name} in the graph: each node and edge with the axioms the ontology states of it, entailed types marked ⊨`,
+											title: `${LOGIC_VIEW.name} in the graph: each node and edge with the axioms the ontology has about it, entailed types marked ⊨`,
 											on: this.state.dl,
 											onToggle: (on: boolean) => this.setOption({ dl: on }),
 										},

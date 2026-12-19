@@ -15,6 +15,9 @@ import { defineElement } from "../controllers/element-controller.js";
 import type { TViewQuery } from "../domains/view-query.js";
 
 /** The human-readable one-line description of a search: type, text, the class expression, non-default access. */
+/** The refusal for restoring a search entry that was appended without the query it snapshots. */
+export const QUERY_SNAPSHOT_MISSING = "<shu-search-summary> has no query snapshot to restore. Set its query property before adding the entry to the page.";
+
 export function describeSearch(q: TViewQuery): string {
 	const parts: string[] = [];
 	if (q.label) parts.push(q.label);
@@ -50,7 +53,7 @@ export class ShuSearchSummary extends ShuElement<typeof EmptyStateSchema> {
 
 	/** Dispatch the restore of this entry's exact snapshot. Fail-fast: an entry without a snapshot is a recorder bug. */
 	restore(): void {
-		if (!this.query) throw new Error("shu-search-summary: a restore doesn't have a query snapshot: the recorder must set .query before appending");
+		if (!this.query) throw new Error(QUERY_SNAPSHOT_MISSING);
 		this.dispatchEvent(new CustomEvent(SHU_EVENT.SEARCH_RESTORE, { detail: { query: this.query }, bubbles: true, composed: true }));
 	}
 

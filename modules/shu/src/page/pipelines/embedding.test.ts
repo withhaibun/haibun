@@ -2,7 +2,7 @@
 import "fake-indexeddb/auto";
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { EMBED_MESSAGE, EMBEDDED_PAGE_TYPE, type TOpenColumn } from "../../domains/embedding.js";
-import { askEmbedderToDelegate, receiveFromEmbedder, type TEmbedding } from "./embedding.js";
+import { askEmbedderToDelegate, FOREIGN_ORIGIN_REFUSED, receiveFromEmbedder, type TEmbedding } from "./embedding.js";
 import { embedderChannel } from "../adapters/embedder-channel.js";
 import { embeddedPageView, givenDelegation, pageAuthorityPort, pageClock, pageLog } from "../root.js";
 import { pageMay } from "../authority/controllers/page-authority-controller.js";
@@ -79,7 +79,7 @@ describe("what the page embedding shu posts", () => {
 		post(frame, { kind: "page-view", view: PAGE }, "https://elsewhere.example", window);
 		expect(embeddedPageView.get()).toBeNull();
 		expect(reported.map(({ message, attributes }) => ({ message, attributes }))).toEqual([
-			{ message: "refused a message from an embedding page at another origin", attributes: { origin: "https://elsewhere.example" } },
+			{ message: FOREIGN_ORIGIN_REFUSED, attributes: { origin: "https://elsewhere.example" } },
 		]);
 		stop();
 	});

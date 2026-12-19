@@ -31,6 +31,17 @@ import { POLITENESS } from "../../domains/announcement.js";
 
 /** What a reload reads again, as its control states it. */
 const RELOAD_SAID = { client: "Reload the page", actuality: "Read actuality again", authority: "Read the authority again" } as const;
+/** The label of the link that signs the person in at a site that refused the read. */
+export const SIGN_IN_LABEL = "Sign in";
+/** The label of the control that deletes this device's cache of actuality, the remedy for a record the cache can't read. */
+export const FORGET_CACHED_LABEL = "Delete this device's cache of actuality";
+/** The label of the control that reads again the failed read it names. */
+export const readAgainSaid = (failedRead: string): string => `Read ${failedRead} again`;
+/** The refusal for a read again whose read no function was registered to repeat. */
+export const unnotedReadRefusal = (failedRead: string): string =>
+	`<shu-refusal> can't offer to read ${failedRead} again: no function that repeats the read was registered for this refusal`;
+/** The detail that names the statement which refused a call, the party that decided it, and the remedy it gives. */
+export const refusedByStatement = (statement: string, decidedBy: string, remedy: string): string => `Refused by ${statement}, determined by ${decidedBy}: ${remedy}`;
 
 /** The control that opens the page's authority: the key the page signs with, the actions delegated to it and the principals. A
  *  holder delegates to that key, which resolves a refusal of a call that doesn't prove a key, or one that lacks an action. */
@@ -77,10 +88,9 @@ export class ShuRefusal extends ShuElement<typeof EmptyStateSchema> {
 	private remedyControl(remedy: TPageRemedy, refusal: TPageRefusal): TemplateResult {
 		const concern = pageConcern("refusal-remedy");
 		if (remedy.do === OPEN_ADDRESS) return html`${remedy.addresses.map(({ label, href, concern }) => linkTpl(href, label, { concern, linkClass: "" }))}`;
-		if (remedy.do === "sign-in") return linkTpl(remedy.at, "Sign in", { concern, linkClass: "" });
+		if (remedy.do === "sign-in") return linkTpl(remedy.at, SIGN_IN_LABEL, { concern, linkClass: "" });
 		if (remedy.do === "reload") return html`<button type="button" data-concern=${concern.concern} @click=${() => reloadFor(remedy.what)}>${RELOAD_SAID[remedy.what]}</button>`;
-		if (remedy.do === FORGET_CACHED)
-			return html`<button type="button" data-concern=${concern.concern} @click=${() => void forgetCached()}>Delete this device's cache of actuality</button>`;
+		if (remedy.do === FORGET_CACHED) return html`<button type="button" data-concern=${concern.concern} @click=${() => void forgetCached()}>${FORGET_CACHED_LABEL}</button>`;
 		if (remedy.do === READ_AGAIN_DO) return this.readAgainControl(remedy, refusal, concern);
 		if (remedy.do === "request") return refTpl({ kind: "action", target: { action: ActionSchema.parse(remedy.action) } }, `Request ${remedy.action}`, concern);
 		if (remedy.do === PROVE_KEY.do) return pageKeyControl(concern);
@@ -96,7 +106,8 @@ export class ShuRefusal extends ShuElement<typeof EmptyStateSchema> {
 		// refusal states the field rather than a control of its own.
 		if (remedy.do === REMEDY.edit) return html`<span data-concern=${concern.concern}>Correct ${remedy.field}</span>`;
 		const ref = refOf(remedy.ref.kind, remedy.ref.target);
-		if (ref === undefined) throw new Error(`<shu-refusal> opens a reference of the kind ${remedy.ref.kind}, which doesn't name its target`);
+		if (ref === undefined)
+			throw new Error(`<shu-refusal> can't open its remedy's reference: the target it was given isn't a valid target for a reference of the kind ${remedy.ref.kind}`);
 		return refTpl(ref, `Open ${refLabel(ref)}`, concern);
 	}
 
@@ -105,8 +116,8 @@ export class ShuRefusal extends ShuElement<typeof EmptyStateSchema> {
 	/** The control that reads again the read `remedy` names, performed by the load that made it. Throws where no read was noted. */
 	private readAgainControl(remedy: TReadAgainRemedy, refusal: TPageRefusal, concern: TPageConcern): TemplateResult {
 		const again = readAgainFor(refusal);
-		const said = `Read ${failedReadSaid(remedy)} again`;
-		if (again === undefined) throw new Error(`<shu-refusal> offers to read ${failedReadSaid(remedy)} again, and no read was noted for it`);
+		const said = readAgainSaid(failedReadSaid(remedy));
+		if (again === undefined) throw new Error(unnotedReadRefusal(failedReadSaid(remedy)));
 		return html`<button type="button" data-concern=${concern.concern} @click=${() => void again()}>${said}</button>`;
 	}
 
@@ -120,7 +131,7 @@ export class ShuRefusal extends ShuElement<typeof EmptyStateSchema> {
 		return html`<div class="detail">${disclosure(
 			"Detail",
 			html`${said === undefined ? nothing : html`<p>Remedy: ${said}.</p>`}
-				${statement === undefined ? nothing : html`<p>Refused by ${statement.statement}, determined by ${statement.decidedBy}: ${statement.remedy}</p>`}`,
+				${statement === undefined ? nothing : html`<p>${refusedByStatement(statement.statement, statement.decidedBy, statement.remedy)}</p>`}`,
 			false,
 		)}</div>`;
 	}
@@ -138,7 +149,7 @@ export class ShuRefusal extends ShuElement<typeof EmptyStateSchema> {
 
 	render(): TemplateResult {
 		const { refusal } = this;
-		if (refusal === undefined) throw new Error("<shu-refusal> renders before it is given a refusal");
+		if (refusal === undefined) throw new Error("<shu-refusal> has no refusal to render. Set its refusal property.");
 		const cause = causeLineOf(refusal);
 		// The mark states the verdict, so a reader hears it and a copy of the cause takes it with the cause.
 		const line = `${VERDICT_MARK.refuted} ${cause}`;

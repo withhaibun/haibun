@@ -4,7 +4,8 @@ import { describe, it, expect } from "vitest";
 import { referenceTo } from "@haibun/core/lib/records/domains/unit.js";
 import { SEQ_PATH_LABEL } from "@haibun/core/lib/domains/resources.js";
 import { LOG_MESSAGE_LABEL } from "@haibun/core/lib/domains/log-message.js";
-import { rowOfRecord } from "./actuality-rows.js";
+import { recordTimeRefusal, rowOfRecord } from "./actuality-rows.js";
+import { SEQ_PATH_FIELD } from "@haibun/core/lib/actuality/domains/seq-path.js";
 import { CachedRecordRefused } from "../../domains/refusal.js";
 
 const RUN = "1700000000000-1";
@@ -33,10 +34,10 @@ describe("a record of actuality read from what the site served and from what the
 	});
 
 	it("is refused, naming the field the schema refuses, where a field isn't what the type states", () => {
-		expect(() => rowOfRecord(SEQ_PATH_LABEL, { ...served, actionStatus: "nonsense" })).toThrow(/actionStatus/);
+		expect(() => rowOfRecord(SEQ_PATH_LABEL, { ...served, actionStatus: "nonsense" })).toThrow(SEQ_PATH_FIELD.actionStatus);
 	});
 
 	it("is refused, as a time it happened at is, where the time it was recorded at doesn't read as an instant", () => {
-		expect(() => rowOfRecord(SEQ_PATH_LABEL, { ...served, recordedAtTime: "yesterday" })).toThrow(/doesn't read as an instant/);
+		expect(() => rowOfRecord(SEQ_PATH_LABEL, { ...served, recordedAtTime: "yesterday" })).toThrow(recordTimeRefusal(served.id, "yesterday"));
 	});
 });

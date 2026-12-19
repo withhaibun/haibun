@@ -182,7 +182,7 @@ export abstract class ShuClusteredGraphView<T extends z.ZodObject<typeof cluster
 	/** The mounted scene, which an action on the scene reads: a host renders its scene before it offers such an action. */
 	protected get mountedScene(): ShuGraphScene {
 		const scene = this.scene;
-		if (!scene) throw new Error(`${this.localName} doesn't hold a <shu-graph-scene>, which its render mounts before it offers an action on the graph`);
+		if (!scene) throw new Error(`<${this.localName}> has no <shu-graph-scene> yet, so an action on the graph can't run. The view must render its scene first.`);
 		return scene;
 	}
 
@@ -306,7 +306,7 @@ export abstract class ShuClusteredGraphView<T extends z.ZodObject<typeof cluster
 			const nextLimit = Math.min(MAX_PER_TYPE_LIMIT, Math.max(this.cgState.perTypeLimit * 2, this.cgState.perTypeLimit + 100));
 			if (nextLimit === this.cgState.perTypeLimit) return;
 			const filter = this.filterEl;
-			if (!filter) throw new Error(`${this.localName} doesn't hold a graph filter whose sample limit it raises`);
+			if (!filter) throw new Error(`<${this.localName}> has no graph filter, so the sample limit can't be raised`);
 			filter.raiseLimitTo(nextLimit);
 		}) as EventListener);
 
@@ -483,7 +483,7 @@ export abstract class ShuClusteredGraphView<T extends z.ZodObject<typeof cluster
 		} catch (err) {
 			this.snapshotRefusal = refusalOf(err, () => void this.refetchSnapshot({ perTypeLimit: opts.perTypeLimit, types: opts.types }));
 			this.requestUpdate();
-			reportToRun(LOG_WARN, CLUSTERED_SOURCE, `the graph snapshot could not be read again, so the view shows the one it holds: ${errorDetail(err)}`);
+			reportToRun(LOG_WARN, CLUSTERED_SOURCE, `the graph snapshot could not be read again, so the view still shows its previous snapshot: ${errorDetail(err)}`);
 		}
 	}
 

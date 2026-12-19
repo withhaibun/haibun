@@ -132,7 +132,7 @@ export async function waypointQueries(store: IQuadStore, outcomes: readonly stri
 function storedVerdict(verdict: TVerdict | undefined, cause: string | undefined): TWaypointVerdict | null {
 	if (verdict === undefined) return null;
 	if (verdict === VERDICT.proved) return { verdict };
-	if (cause === undefined) throw new Error(`a standing query states ${verdict} without its cause`);
+	if (cause === undefined) throw new Error(`a standing query's record has the verdict ${verdict} but no cause. Every verdict other than proved needs a cause.`);
 	return { verdict, cause };
 }
 
@@ -140,6 +140,7 @@ function storedVerdict(verdict: TVerdict | undefined, cause: string | undefined)
 function evaluatedStepOf(evaluatedBy: unknown): string | null {
 	if (evaluatedBy === undefined) return null;
 	const named = referencedNames(evaluatedBy);
-	if (named.length !== 1) throw new Error(`a standing query's edge to its evaluation states ${JSON.stringify(evaluatedBy)}, which doesn't reference one step record`);
+	if (named.length !== 1)
+		throw new Error(`a standing query's record links its last evaluation as ${JSON.stringify(evaluatedBy)}, where a link to exactly one step record is expected`);
 	return itemAt(named, 0).id;
 }

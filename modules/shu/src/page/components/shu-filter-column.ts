@@ -51,7 +51,8 @@ export class ShuFilterColumn extends ShuElement<typeof FilterColumnSchema> {
 	];
 
 	/** The read the column opened at: its rows, as a windowed source that reads each later window. */
-	#readPage: () => Promise<TCallOutcome<WindowedSource<VertexData>>> = () => Promise.resolve({ ok: false, refusal: { error: "the column isn't opened at a filter" } });
+	#readPage: () => Promise<TCallOutcome<WindowedSource<VertexData>>> = () =>
+		Promise.resolve({ ok: false, refusal: { error: "This column was opened without a filter, so it has no records to list." } });
 	readonly #page = new LoadController<WindowedSource<VertexData>>(this, () => this.#readPage());
 	/** The query the column read its rows through, which a sort header reads again; undefined where it lists the records whose edges reach one. */
 	#query: TWindowQuery | undefined = undefined;
@@ -132,7 +133,7 @@ export class ShuFilterColumn extends ShuElement<typeof FilterColumnSchema> {
 	/** Opens the records the query a reader wrote selects, or every record of the type where the reader empties it. */
 	#changeQuery = (written: string): void => {
 		const { persistedAs } = this.state;
-		if (persistedAs === undefined) throw new Error("the column isn't opened at a type, which a query selects records of");
+		if (persistedAs === undefined) throw new Error("this column has no type, so a query has no records to select from");
 		const expression = written.trim();
 		requestPaneFrom(this, expression === "" ? { paneType: "type", persistedAs } : { paneType: "filter-query", persistedAs, expression }, false);
 	};
@@ -140,7 +141,7 @@ export class ShuFilterColumn extends ShuElement<typeof FilterColumnSchema> {
 	/** Opens the graph on the records this column's query selects: its type's sample narrows to them. */
 	private drawAsGraph = (): void => {
 		const { persistedAs, expression } = this.state;
-		if (persistedAs === undefined || expression === undefined) throw new Error("the column isn't opened at a query, which the graph is drawn of");
+		if (persistedAs === undefined || expression === undefined) throw new Error("this column has no type or no query, so there are no selected records to show as a graph");
 		const pane: TPaneOpen["pane"] = { paneType: "component", tag: SHU_TAG.POLYMORPHIC_GRAPH_VIEW, label: GRAPH_PANE_LABEL, data: { queries: { [persistedAs]: expression } } };
 		this.dispatchEvent(new CustomEvent(SHU_EVENT.PANE_OPEN, { detail: { pane, addToSelection: false } satisfies TPaneOpen, bubbles: true, composed: true }));
 	};
@@ -153,7 +154,7 @@ export class ShuFilterColumn extends ShuElement<typeof FilterColumnSchema> {
 	/** A sort header reads the column's query again from its first row, in the order the header states. */
 	private onSortChange = (e: Event): void => {
 		const { field, order } = (e as CustomEvent<{ field: string; order: TWindowQuery["sortOrder"] }>).detail;
-		if (this.#query === undefined) throw new Error("<shu-filter-column> sorts rows it didn't read through a query");
+		if (this.#query === undefined) throw new Error("<shu-filter-column> can't sort its rows: they weren't read through a query");
 		void this.fetchResults({ ...this.#query, sortBy: field, sortOrder: order, offset: 0 });
 	};
 
@@ -180,10 +181,10 @@ export class ShuFilterColumn extends ShuElement<typeof FilterColumnSchema> {
 	/** The pane the column's listing is: the records whose edges reach a record, whose property holds a value or is stated, or that a query selects. */
 	#listing(): DesiredPane {
 		const { persistedAs, property, value, incoming, expression } = this.state;
-		if (persistedAs === undefined) throw new Error("<shu-filter-column> lists records before it is opened at a type");
+		if (persistedAs === undefined) throw new Error("<shu-filter-column> has no type, so it can't list records");
 		if (incoming !== undefined) return { paneType: "filter-incoming", persistedAs, subject: incoming };
 		if (property === undefined && expression !== undefined) return { paneType: "filter-query", persistedAs, expression };
-		if (property === undefined) throw new Error(`<shu-filter-column> lists ${persistedAs} without a property, a query or a record its edges reach`);
+		if (property === undefined) throw new Error(`<shu-filter-column> can't list ${persistedAs} records: it has no property, no query and no record that they link to`);
 		return value === undefined ? { paneType: "filter-prop", persistedAs, predicate: property } : { paneType: "filter-eq", persistedAs, predicate: property, value };
 	}
 

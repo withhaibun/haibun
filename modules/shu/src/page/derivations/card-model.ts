@@ -117,10 +117,13 @@ function togglesOf(links: Readonly<Record<string, TCallLink>>, tally: TIncomingT
 	};
 }
 
+/** The refusal of a record of a card page that doesn't carry its card, which names the record. */
+export const cardMissingRefusal = (id: string): string => `a record of a card page carries its card under ${CARD_KEY}, and ${id} doesn't carry one`;
+
 /** Returns the card a record carries. Throws where the record doesn't carry one, since a card page states a card for each record. */
 export function cardOf(record: Readonly<Record<string, unknown>>): TCardProjection {
 	const parsed = CardProjectionSchema.safeParse(record[CARD_KEY]);
-	if (!parsed.success) throw new Error(`a record of a card page carries its card under ${CARD_KEY}, and ${String(record["@id"])} doesn't carry one`);
+	if (!parsed.success) throw new Error(cardMissingRefusal(String(record["@id"])));
 	return parsed.data;
 }
 

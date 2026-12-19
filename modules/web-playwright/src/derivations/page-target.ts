@@ -60,6 +60,10 @@ export function pageTargetOf(mode: TQualifiedMode, value: string, exact: boolean
 	return position === undefined ? { finds } : { finds, position };
 }
 
+/** The refusal for a key given to a concern the catalog doesn't declare keyed, so the key can't be used with it. */
+export const keyNotTakenRefusal = (concern: string, key: string): string =>
+	`${concern} isn't a page target that takes a key, so the key ${JSON.stringify(key)} can't be used with it. Write ${concern} alone, or use a target the catalog declares as keyed`;
+
 /** The elements a concern's target finds: the elements of its concern, and those of a keyed page target whose key is the key it
  *  states, or matches it as a glob with `*` wildcards where the value opens with `TARGET_MATCHING`. Throws for a value that isn't
  *  a concern's target, and for a key on a concern the catalog doesn't declare keyed. */
@@ -67,12 +71,9 @@ function concernFinds(mode: TQualifiedMode, value: string, targets: TPageTargets
 	const glob = mode.matching && value.startsWith(TARGET_MATCHING);
 	const written = writtenTargetOf(glob ? value.slice(TARGET_MATCHING.length) : value);
 	if (written === undefined)
-		throw new Error(`${value} isn't a concern's target. Write a concern's CURIE, such as shu:chat-submit, with its key as a JSON string where it is keyed`);
+		throw new Error(`${value} isn't a valid page target. Write a concern's CURIE, such as shu:chat-submit, followed by its key as a JSON string when the target takes a key`);
 	if (written.key === undefined) return { concern: written.concern };
-	if (targets[written.concern]?.keyed !== true)
-		throw new Error(
-			`${written.concern} isn't a keyed page target, so it doesn't take the key ${JSON.stringify(written.key)}. Write ${written.concern} alone, or name a target the catalog declares keyed`,
-		);
+	if (targets[written.concern]?.keyed !== true) throw new Error(keyNotTakenRefusal(written.concern, written.key));
 	return { concern: written.concern, key: { text: written.key, by: glob ? MATCH_BY.glob : MATCH_BY.whole } };
 }
 

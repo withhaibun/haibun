@@ -28,7 +28,10 @@ import {
 	writesAtEveryLevel,
 	writtenAt,
 	narrowedAudience,
+	followedUndeclaredLevelRefusal,
+	undeclaredLevelRefusal,
 } from "./actions.js";
+import { STORED_RECORD_WITHOUT_LEVEL, unknownAccessLevelRefusal } from "./access-levels.js";
 import { Access, levelsWithin, withinAccess } from "./resources.js";
 import { REFUSAL_CAUSE } from "./refusal.js";
 import { OUTSIDE_ACTION } from "./vocabularies.js";
@@ -292,9 +295,9 @@ describe("the level of a written record", () => {
 		expect(writtenAt(undefined, PUBLISHED, run)).toBe(Access.public);
 		expect(writtenAt(Access.public, PUBLISHED, run)).toBe(Access.public);
 		expect(() => writtenAt(Access.private, PUBLISHED, run), "a type's one level holds for an unbounded write too").toThrow(
-			/Published is written at private, and the type declares its records at public/,
+			undeclaredLevelRefusal(PUBLISHED.type, Access.private, PUBLISHED.levels),
 		);
-		expect(() => writtenAt(Access.public, KEPT, run)).toThrow(/declare public on the type/);
+		expect(() => writtenAt(Access.public, KEPT, run)).toThrow(undeclaredLevelRefusal(KEPT.type, Access.public, KEPT.levels));
 	});
 
 	it("writes a type's one level for a writer whose ceiling is narrower, and refuses it to a writer that reads more and doesn't hold its write", () => {
@@ -306,7 +309,9 @@ describe("the level of a written record", () => {
 
 	it("is a stated level a type of several levels declares, and refuses a level it doesn't declare", () => {
 		expect(writtenAt(Access.opened, EVERY, run)).toBe(Access.opened);
-		expect(() => writtenAt(Access.opened, { type: "Shared", levels: [Access.private, Access.public] }, run)).toThrow(/Shared is written at opened/);
+		expect(() => writtenAt(Access.opened, { type: "Shared", levels: [Access.private, Access.public] }, run)).toThrow(
+			undeclaredLevelRefusal("Shared", Access.opened, [Access.private, Access.public]),
+		);
 	});
 
 	it("is the narrower of a type's broadest level and the writer's ceiling where a write to a type of several levels doesn't state one, so the writer reads back what it wrote", () => {
@@ -314,7 +319,7 @@ describe("the level of a written record", () => {
 		expect(writtenAt(undefined, EVERY, publicReader)).toBe(Access.public);
 		expect(writtenAt(undefined, EVERY, reader)).toBe(Access.private);
 		expect(() => writtenAt(undefined, { type: "Shared", levels: [Access.private, Access.public] }, { ceiling: Access.opened, held: [readAction(Access.opened)] })).toThrow(
-			/ceiling opened, which the type doesn't declare/,
+			followedUndeclaredLevelRefusal("Shared", Access.opened, [Access.private, Access.public]),
 		);
 	});
 
@@ -344,8 +349,8 @@ describe("what a read returns", () => {
 	});
 
 	it("refuses a record whose level isn't one of the levels, and a record that doesn't state one", () => {
-		expect(() => withinAccess("Private", Access.public)).toThrow(`a record states the access level "Private", which isn't one of private, opened, public`);
-		expect(() => withinAccess(undefined, Access.public), "and a record that doesn't state a level").toThrow("a read refuses a record that doesn't state its access level");
+		expect(() => withinAccess("Private", Access.public)).toThrow(unknownAccessLevelRefusal("Private"));
+		expect(() => withinAccess(undefined, Access.public), "and a record that doesn't state a level").toThrow(STORED_RECORD_WITHOUT_LEVEL);
 	});
 });
 
@@ -359,7 +364,7 @@ describe("the audience a call reads within", () => {
 
 	it("refuses a call that two audiences confine", () => {
 		expect(narrowedAudience(CIRCLE, "https://a.example/actors/other")).toEqual({
-			refused: `the call is confined to ${CIRCLE} and https://a.example/actors/other. A call reads the private records of one audience. Make the call within one of them`,
+			refused: `the call is confined to ${CIRCLE} and https://a.example/actors/other. A call can read the private records of only one audience. Make the call within one of them`,
 		});
 	});
 });

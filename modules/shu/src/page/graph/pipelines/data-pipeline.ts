@@ -32,7 +32,7 @@ import { gridSlot } from "../derivations/group-grid.js";
 /** A node's degree, read from a map `degrees` seeds with every visible node. */
 const degreeOf = (degrees: ReadonlyMap<string, number>, id: string): number => {
 	const degree = degrees.get(id);
-	if (degree === undefined) throw new Error(`data pipeline: node ${id} is outside the visible set its degrees were counted over`);
+	if (degree === undefined) throw new Error(`data pipeline: node ${id} has no counted degree because it isn't among the visible nodes`);
 	return degree;
 };
 
@@ -331,7 +331,7 @@ export class DataPipeline {
 		const edgeAxis = boxAxis !== undefined && this.deps.containerRels().includes(boxAxis) ? boxAxis : undefined;
 		const source = (id: string): FGNode => {
 			const n = nextMap.get(id);
-			if (n === undefined) throw new Error(`data pipeline: edge source ${id} is outside the visible set`);
+			if (n === undefined) throw new Error(`data pipeline: an edge starts at node ${id}, which isn't among the visible nodes`);
 			return n;
 		};
 		this.asGroups = new Set();

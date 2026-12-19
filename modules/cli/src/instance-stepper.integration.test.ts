@@ -14,8 +14,24 @@ import { RUN_AUTHORITY, runAuthorizedWith, runBefore } from "@haibun/core/lib/do
 import { testTempDir } from "@haibun/core/lib/test/temp-dir.js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { z } from "zod";
-import InstanceStepper, { type TRun } from "./instance-stepper.js";
-import { KEY_ENV, RUN_TAIL_CHARS, RunTail, featureFilterDomainDefinition, runEnvironment, runReadSchema, unreadInherited } from "./domains/run.js";
+import InstanceStepper, {
+	beginWithinRefusal,
+	configMissingRefusal,
+	instanceFailedRefusal,
+	instanceFeaturesEndedRefusal,
+	instanceNotLaunchedRefusal,
+	portInUseRefusal,
+	runAlreadyHeldRefusal,
+	runLimitRefusal,
+	runNotStartedRefusal,
+	runStillRunningRefusal,
+	type TRun,
+} from "./instance-stepper.js";
+import { FILTER_PART_NOT_REGEX, KEY_ENV, RUN_TAIL_CHARS, RunTail, featureFilterDomainDefinition, runEnvironment, runReadSchema, unreadInherited } from "./domains/run.js";
+import { seconds } from "./pipelines/run-outcome.js";
+import { withoutLimit } from "@haibun/core/lib/steps/derivations/event-wait.js";
+import { featureOutcomeDiffers } from "./pipelines/actuality-join.js";
+import { notHaibunHostSaid } from "@haibun/core/lib/adapters/port-occupant.js";
 import { inheritedBaseOptionNames } from "./domains/base-options.js";
 import { recordedOutcome } from "./pipelines/run-conditions.js";
 import { launchReadOf, runCommandOf, runStartOf, VERIFICATION_HANDOFF } from "./pipelines/run-command.js";
@@ -67,6 +83,8 @@ import { Access } from "@haibun/core/lib/domains/access-levels.js";
 
 /** The feature each group of these tests holds. */
 const FEATURE = "/features/a.feature";
+/** The code Node's permission model writes when it refuses a write. */
+const ACCESS_DENIED = "ERR_ACCESS_DENIED";
 
 /** A level's record as an actuality writes it, ended as `status`. */
 const levelRecord = (actualityLevel: string, id: string, status: string, stated: Record<string, unknown>) => ({
@@ -238,7 +256,7 @@ describe("watching a run", () => {
 			run: "a-run",
 		})) as TResult;
 		expect(result.ok).toBe(false);
-		expect(result.errorMessage).toMatch(/already holds a run named "a-run"/);
+		expect(result.errorMessage).toContain(runAlreadyHeldRefusal("a-run"));
 	});
 
 	it("gives each run a key later than every key before it, so the names of its records exist before its first event and don't collide", async () => {
@@ -276,7 +294,7 @@ describe("watching a run", () => {
 			})) as TResult;
 		const refused = await start();
 		expect(refused.ok).toBe(false);
-		expect(refused.errorMessage).toContain("reaches MAX_RUNNING 2: first, second");
+		expect(refused.errorMessage).toContain(runLimitRefusal(2, ["first", "second"]));
 		expect(refused.errorMessage).not.toContain("ended-run");
 	});
 
@@ -304,22 +322,23 @@ describe("watching a run", () => {
 		})) as TResult;
 		server.close();
 		expect(result.ok).toBe(false);
-		expect(result.errorMessage).toContain(`port ${port} is already in use`);
-		expect(result.errorMessage, "the refusal describes the server on the port").toContain("not a haibun host");
+		expect(result.errorMessage).toContain(portInUseRefusal(port, notHaibunHostSaid(404)));
 	});
 
 	it("refuses to read or stop a run this process didn't start, and doesn't return a status for a run that doesn't exist", async () => {
 		const s = stepper();
-		await expect(read(s, "no-such-run", 0)).rejects.toThrow(/didn't start a run "no-such-run"/);
-		await expect((s.steps.stopRun.action as (a: { run: string }) => Promise<TResult>)({ run: "no-such-run" })).rejects.toThrow(/didn't start a run "no-such-run"/);
+		await expect(read(s, "no-such-run", 0)).rejects.toThrow(runNotStartedRefusal("read run", "no-such-run"));
+		await expect((s.steps.stopRun.action as (a: { run: string }) => Promise<TResult>)({ run: "no-such-run" })).rejects.toThrow(runNotStartedRefusal("stop run", "no-such-run"));
 	});
 });
 
 describe("restarting an instance", () => {
 	it("refuses a port where this process didn't launch an instance, and doesn't start a new one or reach its steps", async () => {
-		await expect((stepper().steps.restartInstance.action as (a: { port: number }) => Promise<TResult>)({ port: 8299 })).rejects.toThrow(/didn't launch an instance on port 8299/);
+		await expect((stepper().steps.restartInstance.action as (a: { port: number }) => Promise<TResult>)({ port: 8299 })).rejects.toThrow(
+			instanceNotLaunchedRefusal("restart instance", 8299),
+		);
 		await expect((stepper().steps.reachInstance.action as (a: { port: number }) => Promise<TResult>)({ port: 8299 }), "nor reaches its steps").rejects.toThrow(
-			/didn't launch an instance on port 8299/,
+			instanceNotLaunchedRefusal("reach instance", 8299),
 		);
 	});
 
@@ -329,7 +348,7 @@ describe("restarting an instance", () => {
 			port: 8298,
 			hostId: 9,
 		});
-		await expect(starting).rejects.toThrow(/nonexistent-instance-dir\/config\.json isn't there/);
+		await expect(starting).rejects.toThrow(configMissingRefusal("start instance", "/nonexistent-instance-dir/config.json"));
 	});
 });
 
@@ -476,7 +495,7 @@ describe("a suite's run of a config to its end", () => {
 			const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
 			const { ended } = await runToEnd([], 0, events(LEVEL_STATUS.failed), {}, RECORDED_STATUS.completed);
 			expect(ended).toBe(1);
-			expect(error.mock.calls.flat().join("\n")).toMatch(/the feature \/features\/a.feature ended failed in the records and passed in the actualities file/);
+			expect(error.mock.calls.flat().join("\n")).toContain(featureOutcomeDiffers("/features/a.feature", "failed", "passed"));
 		});
 
 		it("leaves a run whose child recorded no actuality of these dependencies, so a stale line is none", async () => {
@@ -659,19 +678,19 @@ describe("waiting for a run", () => {
 		const s = stepper();
 		s.hold("a-run", "still going\n");
 		const result = await ended<TResult>(s, "a-run", 10);
-		expect(result).toMatchObject({ ok: false, errorMessage: expect.stringContaining("still running") });
+		expect(result).toMatchObject({ ok: false, errorMessage: runStillRunningRefusal("a-run", seconds(10)) });
 	});
 
 	it("refuses a call that no until states the limit of, before it waits", () => {
 		const s = stepper();
 		s.hold("a-run", "still going\n");
-		expect(() => (s.steps.runEnded.action as (a: { run: string; cursor: number }) => unknown)({ run: "a-run", cursor: 0 })).toThrow(/until/);
+		expect(() => (s.steps.runEnded.action as (a: { run: string; cursor: number }) => unknown)({ run: "a-run", cursor: 0 })).toThrow(withoutLimit("the call"));
 	});
 
 	it("refuses to wait for a run this process didn't start", async () => {
 		const s = stepper();
 		const waiting = ended<TResult>(s, "no-such", 1000);
-		await expect(waiting).rejects.toThrow(/didn't start a run "no-such"/);
+		await expect(waiting).rejects.toThrow(runNotStartedRefusal("wait for run", "no-such"));
 	});
 });
 
@@ -721,7 +740,7 @@ describe("a run's feature filter", () => {
 		const { schema } = featureFilterDomainDefinition;
 		expect(schema.safeParse("graph,a.*b").success).toBe(true);
 		expect(schema.safeParse("").success, "an empty filter selects every feature").toBe(true);
-		expect(schema.safeParse("graph,*").error?.issues[0]?.message).toMatch(/has a part that isn't a regular expression/);
+		expect(schema.safeParse("graph,*").error?.issues[0]?.message).toBe(FILTER_PART_NOT_REGEX);
 	});
 });
 
@@ -754,10 +773,10 @@ describe("launching an instance", () => {
 	const notListening = () => Promise.reject(new Error("connect ECONNREFUSED"));
 
 	it("refuses a child whose step fails before it serves, naming the step and its message, without waiting for a deadline", async () => {
-		const { started, say } = launching(notListening);
+		const { started, say, where } = launching(notListening);
 		say(STARTED);
 		say({ id: "0.1.0.1", type: "step", stage: "end", status: "failed", verdict: "refuted", in: "index the files in t", error: "t doesn't exist" });
-		expect((await started).errorMessage).toContain("failed before it served, at 0.1.0.1: index the files in t (t doesn't exist)");
+		expect((await started).errorMessage).toContain(instanceFailedRefusal(where, "0.1.0.1: index the files in t (t doesn't exist)"));
 	});
 
 	it("refuses a child that doesn't respond within BEGIN_WITHIN_MS, as the world's clock reads it, and names the option", async () => {
@@ -768,14 +787,14 @@ describe("launching an instance", () => {
 		world.moduleOptions = { ...world.moduleOptions, [getStepperOptionName(supervisor, "BEGIN_WITHIN_MS")]: "900" };
 		const { started, say } = launchingBy(supervisor, notListening, () => []);
 		say(STARTED);
-		expect((await started).errorMessage).toContain("didn't respond to action.begin within 900ms; raise BEGIN_WITHIN_MS where its setup runs longer");
+		expect((await started).errorMessage).toContain(beginWithinRefusal(900));
 	});
 
 	it("refuses a child whose features end before it serves", async () => {
-		const { started, say } = launching(notListening);
+		const { started, say, where } = launching(notListening);
 		say(STARTED);
 		say({ id: ACTUALITY, type: ACTUALITY, stage: "end", status: LEVEL_STATUS.completed });
-		expect((await started).errorMessage).toContain("ended its features before it served");
+		expect((await started).errorMessage).toContain(instanceFeaturesEndedRefusal(where, ""));
 	});
 
 	it("runs the child with the waypoint libraries named after its directory, a package's found from that directory", async () => {
@@ -944,7 +963,7 @@ describe("provisioning a peer space", () => {
 		const writes = (file: string) => () =>
 			execFileSync(process.execPath, [...grantFlags(grants), "-e", `require("node:fs").writeFileSync(${JSON.stringify(file)}, "x")`], { stdio: "pipe" });
 		expect(writes(path.join(dir, "graph")), "a write in its directory").not.toThrow();
-		expect(writes(path.join(spacesDir, "another-space")), "a write beside its directory").toThrow(/ERR_ACCESS_DENIED/);
+		expect(writes(path.join(spacesDir, "another-space")), "a write beside its directory").toThrow(ACCESS_DENIED);
 	});
 
 	it("refuses a space without SPACES_DIR, a template that isn't a config file that is there, a quorum its template's steppers don't declare, and a space that serves", async () => {

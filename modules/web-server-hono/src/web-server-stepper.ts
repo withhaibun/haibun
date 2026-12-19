@@ -45,7 +45,7 @@ const cycles = (wss: WebServerStepper): IStepperCycles => ({
 		// where the server serves RPC, since only the RPC transport calls a family's methods.
 		webserver.addRpcMethods(
 			STORE_METHOD_PREFIX,
-			{ description: "This instance's store, for an instance delegated to keep its records here" },
+			{ description: "Store methods for another instance that is delegated to keep its records in this instance's store" },
 			storeMethods(() => wss.getWorld().shared.getStore()),
 		);
 		holdServer(runtime, webserver);
@@ -83,7 +83,7 @@ class WebServerStepper extends AStepper implements IHasOptions, IHasCycles {
 		PORT: { desc: "The port the web server listens on", default: String(DEFAULT_PORT), port: { unset: DEFAULT_PORT }, parse: (port: string) => intOrError(port) },
 		INTERFACE: { desc: "The interface the web server listens on, such as 0.0.0.0 for every interface", default: LOOPBACK_INTERFACE, parse: (input: string) => ({ result: input }) },
 		ORIGINS: {
-			desc: "Each address of the server, with its scheme, comma-separated, such as https://example.org. The server serves a request addressed to the host of one of these, and in development also to a loopback name; a proxy's forwarded host is read only where it names one, and /mcp allows a cross-origin call from a page served at one. Required in production (NODE_ENV=production)",
+			desc: "Each address the server is reached at, with its scheme, separated by commas, such as https://example.org. The server only serves requests addressed to one of these hosts, and in development also to a loopback name. A proxy's forwarded host is accepted only when it is one of these hosts, and /mcp allows cross-origin calls only from pages served at one of them. Required in production (NODE_ENV=production)",
 			parse: (input: string) => {
 				try {
 					// This parse checks the option's syntax before the PORT option is read, so the default port resolves each `self` port.
@@ -95,15 +95,15 @@ class WebServerStepper extends AStepper implements IHasOptions, IHasCycles {
 			},
 		},
 		ALLOW_WITHOUT_DELEGATION: {
-			desc: "Actions every caller may take without a delegation, comma-separated, beside what its delegation allows: Read:public for a site anyone may read. Unset, a caller holds only what it proves, and one that doesn't prove a key may call only a step that doesn't require an action",
+			desc: "Actions every caller may take without a delegation, separated by commas, in addition to what the caller's delegation allows. For example, Read:public makes a site anyone may read. When unset, a caller may take only the actions its proof allows, and a caller that proves no key may call only steps that require no action",
 			parse: (input: string) => (actionList(input).length > 0 ? { result: input } : { parseError: "ALLOW_WITHOUT_DELEGATION: name at least one action, comma-separated" }),
 		},
 		RPC: {
-			desc: "Serve RPC calls to actuality's steps on each feature's server from the feature's start: true or false. A file of a folder a step serves then carries the artifact policy, so a page among the files doesn't run a script. Unset, the server doesn't serve RPC",
+			desc: "Whether each feature's server serves RPC calls to actuality's steps from the feature's start: true or false. When true, each file served from a folder is sent with the artifact policy, so a page among those files can't run a script. When unset, the server doesn't serve RPC",
 			parse: (input: string) => boolOrError(input),
 		},
 		BASIC_AUTH: {
-			desc: "Require HTTP basic auth on every route, as a proxy's basic auth does: user:password entries, comma-separated. A request that doesn't sign in is refused 401 before anything else reads it. Unset, the server admits every visitor",
+			desc: "Require HTTP basic auth on every route, as a proxy's basic auth does: user:password entries, comma-separated. A request without a valid sign-in is refused with 401 before any other handling. When unset, the server admits every visitor",
 			parse: (input: string) => {
 				try {
 					basicAuthUsers(input);
@@ -114,7 +114,7 @@ class WebServerStepper extends AStepper implements IHasOptions, IHasCycles {
 			},
 		},
 		ORIGINAL_URL_SECRET: {
-			desc: "The secret a trusted proxy that re-addresses a request attests the address its caller actually used with: the proxy states the address with its HMAC under this secret, and the server verifies a presented proof over the attested address rather than the one it received. Unset, a proof verifies over the address the server received",
+			desc: "The secret shared with a trusted proxy that changes a request's address. The proxy sends the address its caller actually used, with an HMAC of that address made with this secret, and the server verifies a presented proof against that address instead of the one it received. When unset, a proof is verified against the address the server received",
 			parse: (input: string) => ({ result: input }),
 		},
 	};
@@ -141,7 +141,7 @@ class WebServerStepper extends AStepper implements IHasOptions, IHasCycles {
 		stopInstance: {
 			gwta: withModifiers("stop this instance", { because: MODIFIER_USE.required }),
 			capability: WEB_SERVER_CAPABILITIES.stop,
-			description: "Ends this instance's process, stating why, so its log records what stopped it.",
+			description: "Ends this instance's process and logs the reason given, so the log shows what stopped it.",
 			// Stopping the process doesn't write a store record; the log statement reaches the event hub, not the store.
 			contract: { actionType: OUTSIDE_ACTION.control, changes: [] },
 			action: ({ reason }) => {
@@ -152,7 +152,8 @@ class WebServerStepper extends AStepper implements IHasOptions, IHasCycles {
 		},
 		asksToSignIn: {
 			gwta: `every visitor to {address: ${DOMAIN_LINK}} is asked to sign in`,
-			description: "Check that an address refuses a request that doesn't sign in, as a site behind basic auth does. It fails with what the address returned and what to change.",
+			description:
+				"Checks that an address refuses a request that doesn't sign in, as a site behind basic auth does. When it fails, the message gives what the address returned and what to change.",
 			readsAt: Access.public,
 			contract: {},
 			action: async ({ address }) => {
@@ -163,7 +164,7 @@ class WebServerStepper extends AStepper implements IHasOptions, IHasCycles {
 		isListening: {
 			gwta: `webserver is listening for {why: ${DOMAIN_TEXT}}`,
 			description:
-				"Starts the feature's web server listening on its port, and passes where the port is held, since the server already listens. The step records why the server listens, which a call that finds the port held states.",
+				"Starts the feature's web server listening on its port. Passes without starting it again when the server is already listening on that port. The step records the reason given, and another server that finds the port in use reports that reason.",
 			// Listening is the server's in-memory state; the step doesn't write a store record.
 			contract: { actionType: OUTSIDE_ACTION.activate, changes: [] },
 			action: async ({ why }) => {
@@ -175,7 +176,7 @@ class WebServerStepper extends AStepper implements IHasOptions, IHasCycles {
 			descriptionMedia: MEDIA_TYPE.markdown,
 			gwta: `serve files at {where: ${DOMAIN_ROUTE}} from {loc: ${DOMAIN_FILE_PATH}}`,
 			description:
-				"Serves the files of the directory on the feature's web server under the route, with the read each file requires and the artifact policy while the server dispatches `/rpc` calls, as the RPC option states. Fails, stating why the files weren't served, where the mount is refused.",
+				"Serves the files of the directory on the feature's web server under the route. A caller needs permission to read served files, and each file is sent with the artifact policy while the server serves `/rpc` calls, which the RPC option turns on. Fails with the reason when the files can't be served.",
 			// A mount is the server's in-memory state, and the Endpoint recording it is actuality's own
 			// bookkeeping, which a type holding `observesActuality` states, so the contract's list stays empty.
 			contract: { actionType: OUTSIDE_ACTION.activate, changes: [] },
@@ -195,7 +196,7 @@ class WebServerStepper extends AStepper implements IHasOptions, IHasCycles {
 			mount(this.server());
 			return OK;
 		} catch (e) {
-			return actionNotOK(`${what} weren't served: ${errorDetail(e)}`);
+			return actionNotOK(`${what} couldn't be served: ${errorDetail(e)}`);
 		}
 	}
 
@@ -247,7 +248,7 @@ class WebServerStepper extends AStepper implements IHasOptions, IHasCycles {
 	}
 
 	async listen(why: string) {
-		if (!this.webserver) throw new Error("WebServerStepper: the web server isn't made yet; its feature's start cycle makes it, so listen within a feature");
+		if (!this.webserver) throw new Error("WebServerStepper: the web server doesn't exist yet. It is created when a feature starts, so call listen within a feature.");
 		// A port that already listens isn't bound again, and a call for a listen its caveats don't admit is still refused; any other listen
 		// is admitted where the server binds.
 		if (listeningPorts().has(this.port)) return this.admitListen(why, this.port);

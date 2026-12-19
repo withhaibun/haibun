@@ -109,7 +109,7 @@ const GRAPH_SOURCE_DOMAINS: TDomainDefinition[] = [
 	}),
 	declareDomain({ selectors: [DOMAIN_SELECT_VALUES], schema: ShuSelectValuesSchema, description: "The options a field of a type offers, which a sub-search selects from" }),
 	declareDomain({ selectors: [DOMAIN_CLUSTERED_QUADS], schema: ClusteredQuadsSchema, description: "The clustered sample a graph view draws" }),
-	declareDomain({ selectors: [DOMAIN_SUBJECT_SERVED], schema: SubjectServedSchema, description: "A subject the merged graph holds, and the site that serves it" }),
+	declareDomain({ selectors: [DOMAIN_SUBJECT_SERVED], schema: SubjectServedSchema, description: "A record in the graph merged from several sites, and the site it comes from" }),
 	declareDomain({ selectors: [DOMAIN_SITE_FEDERATED], schema: SiteFederatedSchema, description: "The site a peer's reads were federated from" }),
 	declareDomain({
 		selectors: [DOMAIN_DENSITY],
@@ -159,6 +159,9 @@ const GRAPH_SOURCE_DOMAINS: TDomainDefinition[] = [
 	}),
 ];
 
+/** The refusal of a select of the filter options of `label`, which no filter topology is registered for. */
+export const filterTopologyMissingRefusal = (label: string): string => `a filter topology isn't registered for ${label}`;
+
 export default class GraphSourceStepper extends AStepper implements IHasCycles {
 	description = "The graph a page reads: a query, a count over a span, the clustered sample a graph view draws, and the reads a federated peer serves.";
 	cycles: IStepperCycles = {
@@ -204,7 +207,7 @@ export default class GraphSourceStepper extends AStepper implements IHasCycles {
 			contract: { products: DOMAIN_SELECT_VALUES },
 			action: async ({ label }) => {
 				const values = await selectValues(this.getWorld(), label);
-				return values === undefined ? actionNotOK(`a filter topology isn't registered for ${label}`) : actionOKWithProducts({ values });
+				return values === undefined ? actionNotOK(filterTopologyMissingRefusal(label)) : actionOKWithProducts({ values });
 			},
 		},
 		getClusteredQuads: {

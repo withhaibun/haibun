@@ -8,7 +8,7 @@ import { describe, expect, it } from "vitest";
 import { actionOK } from "../../domains/util.js";
 import { AStepper, PREDICATE, READING, type TStatedRule } from "../domains/stepper.js";
 import { phraseParts } from "../domains/phrase.js";
-import { declaredSteps, predicatesOf } from "./predicate-registry.js";
+import { declaredSteps, predicateDeclaredTwiceRefusal, predicatesOf } from "./predicate-registry.js";
 import { TEST_STEP } from "../../test/test-step.js";
 import { declareSteps } from "../domains/stepper.js";
 
@@ -62,7 +62,7 @@ describe("the predicate registry", () => {
 			description = "Declares member_of a second time.";
 			steps = declareSteps({ stocked: { description: TEST_STEP, gwta: "{dish: meal} is stocked in {shelf: domain-key}", predicate: PREDICATE.memberOf, action } });
 		}
-		expect(() => predicatesOf(declaredSteps([new Kitchen(), new Pantry()]))).toThrow(`Kitchen-among and Pantry-stocked each declare the predicate ${PREDICATE.memberOf}`);
+		expect(() => predicatesOf(declaredSteps([new Kitchen(), new Pantry()]))).toThrow(predicateDeclaredTwiceRefusal(["Kitchen-among", "Pantry-stocked"], PREDICATE.memberOf));
 	});
 
 	it("reads each placeholder of a phrase once, in its order, with a union's parts in order", () => {

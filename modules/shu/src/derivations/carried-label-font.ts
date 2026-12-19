@@ -12,13 +12,16 @@ const WOFF = "font/woff";
 /** One range of a CSS `unicode-range`: a code point, or a first and last code point, in hexadecimal after `U+`. */
 const RANGE = /^U\+([0-9A-F]+)(?:-([0-9A-F]+))?$/i;
 
+/** The refusal of a range of a label font's `unicode-range` that isn't a code point or a first and last code point. */
+export const rangeNotCodePointRefusal = (range: string): string => `"${range}" in the label font's unicode-range isn't U+ and a code point or a first and last code point`;
+
 /** Returns each range of `unicodeRange`, a CSS `unicode-range`, from its first code point to its last. Throws for a range that
  *  isn't a code point or a first and last code point. */
 export function codePointRanges(unicodeRange: string): [number, number][] {
 	return unicodeRange.split(",").map((range) => {
 		const matched = RANGE.exec(range.trim());
 		const first = matched?.[1];
-		if (first === undefined) throw new Error(`"${range}" in the label font's unicode-range isn't U+ and a code point or a first and last code point`);
+		if (first === undefined) throw new Error(rangeNotCodePointRefusal(range));
 		// A range of one code point states it alone.
 		const last = matched?.[2] === undefined ? first : matched[2];
 		return [Number.parseInt(first, 16), Number.parseInt(last, 16)];

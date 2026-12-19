@@ -29,7 +29,7 @@ export const sandboxed: MiddlewareHandler = sandboxedWhile(() => true);
 /** The refusal of a served file to a caller whose authority doesn't allow the read the file requires: its cause, the
  *  setting through which a deployment serves the files to every browser, and the request of the read as its remedy. */
 export const servedFileRefusal = (path: string, allowingOption: string): TRpcRefusal => ({
-	error: `${path}: a served file requires ${READS_A_SERVED_FOLDER}. A deployment that serves these files to every browser allows ${READS_A_SERVED_FOLDER} without a delegation in ${allowingOption}`,
+	error: `${path}: reading a served file requires the action ${READS_A_SERVED_FOLDER}, which this caller isn't allowed. To serve these files to every browser, allow ${READS_A_SERVED_FOLDER} without a delegation in ${allowingOption}.`,
 	remedy: { do: "request", action: READS_A_SERVED_FOLDER },
 	verdict: VERDICT.refuted,
 });

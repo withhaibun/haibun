@@ -1,7 +1,8 @@
 import { describe, it, expect } from "vitest";
 import * as z from "zod";
-import { declareBlips, blipDeclarations, BlipRollup } from "./blips.js";
-import { recordBlip } from "../pipelines/record-blip.js";
+import { declareBlips, blipDeclarations, BlipRollup, alreadyDeclaredBlipRefusal } from "./blips.js";
+import { recordBlip, undeclaredBlipRefusal } from "../pipelines/record-blip.js";
+import { NAMES_WITHOUT_BLIP_KIND } from "../steps/pipelines/event-logger.js";
 import { eventHubOfTest } from "../test/lib.js";
 import type { THaibunEvent } from "./protocol.js";
 import type { TWorld } from "../actuality/domains/world.js";
@@ -76,13 +77,13 @@ describe("blips: fine-grained occurrences that actuality doesn't retain", () => 
 
 	it("refuses a names filter without the blip kind, since that subscriber wouldn't receive a blip", () => {
 		const { eventLogger } = make({ now: 0 });
-		expect(() => eventLogger.subscribe(() => undefined, { names: ["haibun.test.blips-http"] })).toThrow(/kinds/);
+		expect(() => eventLogger.subscribe(() => undefined, { names: ["haibun.test.blips-http"] })).toThrow(NAMES_WITHOUT_BLIP_KIND);
 	});
 
 	it("refuses a name that isn't declared, so a call site doesn't add a name to the vocabulary", () => {
 		const { world, eventLogger } = make({ now: 0 });
 		eventLogger.subscribe(() => undefined, { kinds: ["blip"] });
-		expect(() => recordBlip(world, "haibun.test.undeclared", 1)).toThrow(/not declared/);
+		expect(() => recordBlip(world, "haibun.test.undeclared", 1)).toThrow(undeclaredBlipRefusal("haibun.test.undeclared"));
 	});
 
 	it("refuses attributes that don't match the declaration, so a misspelled attribute name fails at the call site", () => {
@@ -111,14 +112,14 @@ describe("blips: fine-grained occurrences that actuality doesn't retain", () => 
 
 	it("refuses to redeclare one name as two different declarations", () => {
 		declareBlips(SCROLL);
-		expect(() => declareBlips({ ...SCROLL, instrument: "counter", unit: "1" })).toThrow(/already declared/);
+		expect(() => declareBlips({ ...SCROLL, instrument: "counter", unit: "1" })).toThrow(alreadyDeclaredBlipRefusal(SCROLL.name));
 		expect(() => declareBlips(SCROLL)).not.toThrow(); // the same shape again is the same declaration
 	});
 
 	it("refuses a second attribute schema under one name, since that schema would drop or reject the first caller's attributes", () => {
 		declareBlips(SCROLL);
 		// Every other field matches. Only the schema differs, and the schema determines which attributes are emitted.
-		expect(() => declareBlips({ ...SCROLL, attributes: z.object({ view: z.string(), extra: z.string() }) })).toThrow(/already declared/);
+		expect(() => declareBlips({ ...SCROLL, attributes: z.object({ view: z.string(), extra: z.string() }) })).toThrow(alreadyDeclaredBlipRefusal(SCROLL.name));
 	});
 
 	it("accepts an equivalent schema written twice, since the two produce the same JSON Schema", () => {
@@ -129,7 +130,7 @@ describe("blips: fine-grained occurrences that actuality doesn't retain", () => 
 	it("refuses a second schema that JSON Schema can't represent, since the two declarations can't be compared", () => {
 		const opaque = { ...SCROLL, name: "haibun.test.opaque", attributes: z.string().transform((s) => ({ length: s.length })) };
 		declareBlips(opaque);
-		expect(() => declareBlips({ ...opaque, attributes: z.string().transform((s) => ({ length: s.length })) })).toThrow(/already declared/);
+		expect(() => declareBlips({ ...opaque, attributes: z.string().transform((s) => ({ length: s.length })) })).toThrow(alreadyDeclaredBlipRefusal(opaque.name));
 		expect(() => declareBlips(opaque)).not.toThrow(); // the same schema is still the same declaration
 	});
 

@@ -6,7 +6,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { bundleFile } from "./bundle-file.js";
+import { bundleFile, unbuiltRefusal } from "./bundle-file.js";
 
 describe("the page's bundles of a deployment's own build", () => {
 	it("serve the files of the folder they are given, and state when its bundle was written", () => {
@@ -19,6 +19,6 @@ describe("the page's bundles of a deployment's own build", () => {
 		expect(bundles.pageFile("chunks/chunk-ABC.js")?.content).toBe("export const shared = 1;");
 		expect(bundles.pageFile("missing.js")).toBeUndefined();
 		expect(Number.isNaN(Date.parse(bundles.pageBuiltAt("shu-bundle.js")))).toBe(false);
-		expect(() => bundles.pageBuiltAt("missing.js")).toThrow(/isn't built/);
+		expect(() => bundles.pageBuiltAt("missing.js")).toThrow(unbuiltRefusal("the page's bundle missing.js", join(folder, "missing.js")));
 	});
 });

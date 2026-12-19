@@ -82,10 +82,10 @@ export const StandingQuerySchema = PersistedVertexSchema.extend({
 })
 	.refine(...QUEUED_REFUSAL_CHECK)
 	.refine((query) => (query.verdict === undefined) === (query.readKeys === undefined), {
-		message: "a standing query states its verdict and the store keys it read together, or neither before its first evaluation",
+		message: "a standing query must have both a verdict and readKeys, or neither, as it has before its first evaluation",
 	})
 	.refine((query) => (query.cause === undefined) === (query.verdict === undefined || query.verdict === VERDICT.proved), {
-		message: "a standing query states a cause with each verdict other than proved, and with no other",
+		message: "a standing query must have a cause when its verdict is anything other than proved, and no cause otherwise",
 	});
 export type TStandingQuery = z.infer<typeof StandingQuerySchema>;
 export const StandingQueryRecord = { label: STANDING_QUERY_LABEL, schema: StandingQuerySchema } satisfies TRecordType<z.ZodType>;
@@ -119,7 +119,7 @@ export const standingQueryDomainDefinition: TDomainDefinition = declareDomain({
 	selectors: ["standing-query"],
 	schema: StandingQuerySchema,
 	description:
-		"A read statement a subscriber registers at its read level, evaluated again whenever a write reaches a record its last evaluation read, so its verdict follows the store.",
+		"A read statement that a subscriber registers at its read level. It is evaluated again whenever a record that its last evaluation read is written, so its verdict stays current with the store.",
 	topology: {
 		persistedAs: STANDING_QUERY_LABEL,
 		plumbing: true,
@@ -160,7 +160,7 @@ export const INVALIDATION_DOMAINS: TDomainDefinition[] = [
 		selectors: [DOMAIN_INVALIDATION],
 		schema: InvalidationSchema,
 		description:
-			"A PROV Invalidation: a write ended a record as current. At depth 0 it names the written record; at a greater depth it names a derivation that depends on it, which reads as stale until it is written again.",
+			"A PROV Invalidation: a write made a record no longer current. At depth 0 it names the record that was written. At a greater depth it names a record derived from that one, which is shown as stale until it is written again.",
 		topology: {
 			persistedAs: INVALIDATION_LABEL,
 			plumbing: true,

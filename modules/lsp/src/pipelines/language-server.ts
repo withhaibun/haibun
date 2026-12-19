@@ -42,6 +42,10 @@ const CAPABILITIES: InitializeResult = {
 const FEATURE_EXTENSION = ".feature";
 const MCP_STEPPER = "McpStepper";
 
+/** The refusal of a tool whose run needs a stepper that runs tools, which isn't loaded. */
+export const toolStepperMissingRefusal = (name: string): string =>
+	`the tool ${name} can't be run because no ${MCP_STEPPER} that runs tools is loaded. Add ${MCP_STEPPER} to the config's steppers.`;
+
 /** A stepper that selects the waypoints a document's lines apply: WayfareStepper. */
 type TResolvesFeatures = AStepper & { startFeatureResolution(path: string): void };
 /** A stepper that holds the backgrounds' waypoints: WayfareStepper. */
@@ -51,7 +55,7 @@ type TCallsTools = AStepper & { getTools?(): unknown[]; executeTool?(name: strin
 
 /** An expanded line's number, which expansion states for each line of a feature and of a background it includes. */
 function lineNumberOf({ lineNumber, line, feature }: TExpandedLine): number {
-	if (lineNumber === undefined) throw new Error(`the line "${line}" of ${feature.path} was expanded without its number, which expansion states for each line`);
+	if (lineNumber === undefined) throw new Error(`the line "${line}" of ${feature.path} has no line number after expansion, so a problem on it can't be shown at its place`);
 	return lineNumber;
 }
 
@@ -330,8 +334,7 @@ export class LanguageServer {
 
 	async #executeTool({ name, arguments: args }: TExecuteToolParams): Promise<unknown> {
 		const stepper = this.#toolStepper();
-		if (stepper?.executeTool === undefined)
-			throw new Error(`the tool ${name} isn't run: actuality doesn't hold an ${MCP_STEPPER} that runs tools, which a config that lists one loads`);
+		if (stepper?.executeTool === undefined) throw new Error(toolStepperMissingRefusal(name));
 		return await stepper.executeTool(name, args);
 	}
 
@@ -349,7 +352,7 @@ export class LanguageServer {
 		try {
 			return new Resolver(this.#steppers, backgrounds);
 		} catch (e) {
-			this.#log.error(`[LspStepper] a resolver can't be made, so nested statements paint as plain arguments: ${errorDetail(e)}`);
+			this.#log.error(`[LspStepper] a resolver can't be made, so nested statements are highlighted as plain arguments: ${errorDetail(e)}`);
 			return undefined;
 		}
 	}

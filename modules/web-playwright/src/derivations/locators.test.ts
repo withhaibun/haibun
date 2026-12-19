@@ -5,7 +5,11 @@ import { OK, type TStepValue } from "@haibun/core/lib/domains/protocol.js";
 import { failWithDefaults, passWithDefaults, warmSteppers } from "@haibun/core/lib/test/lib.js";
 import { LogicStepper } from "@haibun/core/lib/test/logic-stepper.js";
 import VariablesStepper from "@haibun/core/steps/variables-stepper.js";
-import { locatorOf, pickLocator, wayLocator } from "./locators.js";
+import { invalidFieldLead } from "@haibun/core/lib/domains/refusal.js";
+
+/** The issue code zod states for a value of the wrong type, which a refusal of a field names. */
+const ZOD_INVALID_TYPE = "invalid_type";
+import { locatorOf, noLocatorDomainRefusal, pickLocator, wayLocator } from "./locators.js";
 import { CONCERN_METHOD, DOMAIN_PAGE_CONCERN, DOMAIN_PAGE_LOCATOR, DOMAIN_PAGE_TARGET, DOMAIN_PAGE_TEXT, WebPlaywrightDomains } from "../domains/web-playwright.js";
 import { TEST_STEP } from "@haibun/core/lib/test/test-step.js";
 import { declareSteps } from "@haibun/core/lib/steps/domains/stepper.js";
@@ -35,7 +39,7 @@ describe("how a place on a page is found", () => {
 		expect(pickLocator(domainParts(DOMAIN_PAGE_TARGET)).domain).toBe(DOMAIN_PAGE_TEXT);
 		expect(pickLocator([DOMAIN_PAGE_CONCERN, DOMAIN_PAGE_LOCATOR]).domain).toBe(DOMAIN_PAGE_CONCERN);
 		expect(pickLocator([DOMAIN_PAGE_LOCATOR]).domain).toBe(DOMAIN_PAGE_LOCATOR);
-		expect(() => pickLocator(["number"])).toThrow(/doesn't contain a locator domain/);
+		expect(() => pickLocator(["number"])).toThrow(noLocatorDomainRefusal(["number"]));
 	});
 
 	it("names a Playwright method, prefix and suffix for each way a click finds: a snapshot's reference and a concern take them", () => {
@@ -61,6 +65,6 @@ describe("how a place on a page is found", () => {
 			{ value: "Saved", locatorDomain: DOMAIN_PAGE_TEXT },
 		]);
 		const refused = await failWithDefaults([{ path: "/features/f.feature", content: "set count as number to 3\naim at count" }], [Targets, VariablesStepper, LogicStepper]);
-		expect(refused.failure?.error.message).toMatch(/target is invalid: invalid_type/);
+		expect(refused.failure?.error.message).toMatch(`${invalidFieldLead("target")}${ZOD_INVALID_TYPE}`);
 	});
 });

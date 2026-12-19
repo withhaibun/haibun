@@ -18,6 +18,8 @@ export const FEATURE_TEST_SEPARATOR = "#";
 /** The id of the test case of the feature at `path` in a run of the config whose URL is `config`: one path names a feature in each config. */
 export const featureTestId = (config: string, path: string): string => `${config}${FEATURE_TEST_SEPARATOR}${path}`;
 
+/** The refusal of an assertion that links to a result the read didn't return. */
+export const assertionResultMissingRefusal = (assertionId: string): string => `the assertion ${assertionId} links to a result that isn't among the results that were read`;
 /** Returns the text a feature's result states of its cause. */
 export const causeInfo = (cause: TCause): string => JSON.stringify(cause);
 
@@ -27,7 +29,7 @@ const causeOf = (info: unknown): TCause | null => (typeof info === "string" ? Ca
 /** The record an assertion's edge names, by its id. Throws where the assertion doesn't name one. */
 function namedBy(assertion: Record<string, unknown>, edge: string): string {
 	const [id] = referencedIds(assertion[edge]);
-	if (id === undefined) throw new Error(`the assertion ${String(assertion.id)} doesn't name its ${edge}`);
+	if (id === undefined) throw new Error(`the assertion ${String(assertion.id)} has no link to its ${edge}`);
 	return id;
 }
 
@@ -46,11 +48,11 @@ export function suiteRunsOf(
 		const test = namedBy(assertion, EARL_ASSERTION_EDGE.test);
 		if (!configs.includes(config)) continue;
 		const result = results.get(namedBy(assertion, EARL_ASSERTION_EDGE.result));
-		if (result === undefined) throw new Error(`the assertion ${String(assertion.id)} names a result, which the store doesn't hold`);
+		if (result === undefined) throw new Error(assertionResultMissingRefusal(String(assertion.id)));
 		const { outcome, info } = result;
 		const at = String(assertion.generatedAtTime);
 		const name = names.get(test);
-		if (name === undefined) throw new Error(`the assertion ${String(assertion.id)} names the test case ${test}, which the store doesn't hold`);
+		if (name === undefined) throw new Error(`the assertion ${String(assertion.id)} links to the test case ${test}, which isn't among the test cases that were read`);
 		if (test.startsWith(WAYPOINT_NAMESPACE)) waypoints.push({ config, waypoint: name, outcome: EarlOutcomeSchema.parse(outcome), at });
 		else if (test.startsWith(`${config}${FEATURE_TEST_SEPARATOR}`)) {
 			features.push({ config, path: test.slice(config.length + FEATURE_TEST_SEPARATOR.length), name, outcome: EarlOutcomeSchema.parse(outcome), at, cause: causeOf(info) });

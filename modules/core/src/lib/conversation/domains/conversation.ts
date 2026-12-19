@@ -75,6 +75,9 @@ export const SessionListSchema = z.object({
 });
 export type TSessionList = z.infer<typeof SessionListSchema>;
 
+/** The refusal of a reply that names no session, which says to set the session whenever inReplyTo is set. */
+export const REPLY_WITHOUT_SESSION = "a reply must name its session: set session whenever inReplyTo is set";
+
 /** What a turn sends beside its words: the patterns of the records it is about, the page's view, how many calls its model
  *  may chain, and the session and turn it replies in, each named by a question record. Strict, so a
  *  key a sender renamed is refused rather than dropped. */
@@ -92,7 +95,7 @@ export const TurnEnvelopeSchema = z
 		delegation: z.record(z.string(), z.unknown()).optional(),
 	})
 	.strict()
-	.refine((envelope) => envelope.inReplyTo === undefined || envelope.session !== undefined, { message: "a reply names the session it replies in", path: ["session"] });
+	.refine((envelope) => envelope.inReplyTo === undefined || envelope.session !== undefined, { message: REPLY_WITHOUT_SESSION, path: ["session"] });
 export type TTurnEnvelope = z.input<typeof TurnEnvelopeSchema>;
 
 /** Returns the field of a question that states the level its sender reads at. Every level states none, so the question's records are read at the level of its call. */
@@ -121,13 +124,19 @@ function chatContext(context: string, ctx: z.RefinementCtx): unknown {
 	return named === z.NEVER ? named : { patterns: labelPatterns(String(named)), viewLd: [] };
 }
 
+/** The statement of the keys an envelope sent that actuality doesn't read, which precedes the fix for a page built for another version. */
+export const unreadKeysSaid = (keys: string): string => `the page sent ${keys}, which actuality does not read`;
+
+/** What fixes an envelope a page built for another version of actuality sent, which reads keys this version doesn't. */
+export const STALE_PAGE_FIX = "a page loaded before actuality was updated sends what it no longer reads, and reloading the page loads the one it serves";
+
 /** Why an envelope was refused, in a sentence. A key the envelope doesn't declare is what a page built for another
  *  version of actuality sends, so that refusal names the keys and what fixes them. */
 function envelopeRefusal(error: z.ZodError): string {
 	const unread = error.issues.flatMap((issue) => (issue.code === "unrecognized_keys" ? issue.keys : []));
 	const stated = z.prettifyError(error);
 	if (unread.length === 0) return `the question's context was refused: ${stated}`;
-	return `the page sent ${unread.join(", ")}, which actuality does not read: a page loaded before actuality was updated sends what it no longer reads, and reloading the page loads the one it serves. ${stated}`;
+	return `${unreadKeysSaid(unread.join(", "))}: ${STALE_PAGE_FIX}. ${stated}`;
 }
 
 /** The context a turn takes: the envelope a page sends, the record types a feature line writes, or an empty context. An

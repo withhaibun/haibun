@@ -90,7 +90,7 @@ export const matchingItems =
 export const countingItems: TListing = (list) => ({ ...list, items: [] });
 
 /** The refusal of a count below 0 for what it counts. */
-const negativeCount = (count: number, what: string): { refused: string } => ({ refused: `can't ${what} ${count} items; state a count of 0 or more` });
+const negativeCount = (count: number, what: string): { refused: string } => ({ refused: `can't ${what} ${count} items. Give a count of 0 or more` });
 
 /** The first `count` items. The count of the whole list stays. */
 export const limitedItems =
@@ -117,12 +117,15 @@ export const orderedItems =
 
 /** The items whose time satisfies the operator against the time, counted. A list whose domain doesn't declare a time is
  *  refused with what to state instead, and an item without a time isn't kept. */
+/** The refusal of a combinator that bounds by time a list whose domain declares no time field for its items. */
+export const timedItemsRefusal = (combinator: string): string =>
+	`the list's domain declares no time field for its items, so ${combinator} can't filter it by time. Use ${combinator} on a list of records, such as the rows of a graph query`;
+
 const timedItems =
 	(combinator: string, operator: "gte" | "lt", at: Date): TListing =>
 	(list) => {
 		const { time } = list;
-		if (time === undefined)
-			return { refused: `the list doesn't state a time for its items, so ${combinator} can't bound it; bound a list of records, such as the rows of a graph query` };
+		if (time === undefined) return { refused: timedItemsRefusal(combinator) };
 		const items = list.items.filter((item) => satisfies(item[time], { predicate: time, operator, value: at.toISOString() }));
 		return { ...list, items, total: items.length };
 	};
@@ -160,15 +163,23 @@ const heldAt = (item: TListItem, field: string): unknown =>
  *  store's read compares an edge by the id it reaches. */
 const comparedValues = (held: unknown): unknown[] => (Array.isArray(held) ? held : [held]).map(referencedId);
 
+/** The refusal of a field the list's domain doesn't declare for its items, which names the fields it declares. */
+export const undeclaredFieldRefusal = (field: string, combinator: string, declared: readonly string[]): string =>
+	`the list's items have no field ${field}. Use ${combinator} with one of the fields they declare: ${declared.join(", ")}`;
+
+/** The refusal of a field that no item of the list holds, which names the fields the items hold. */
+export const unheldFieldRefusal = (field: string, combinator: string, held: readonly string[]): string =>
+	`the list's items have no field ${field}. Use ${combinator} with one of the fields they have: ${held.join(", ")}`;
+
 /** The refusal of a field the list's items don't hold, naming the fields they hold, where the list holds an item. Where the list's
  *  domain declares its items' fields, the field is the first of a field path they declare, whether or not the list holds an item. */
 const unheldField = (list: TList, field: string, combinator: string): { refused: string } | undefined =>
 	list.fields !== undefined
 		? list.fields.includes(field.split(FIELD_PATH)[0] ?? field)
 			? undefined
-			: { refused: `the list's items don't declare ${field}; ${combinator} a field they declare: ${list.fields.join(", ")}` }
+			: { refused: undeclaredFieldRefusal(field, combinator, list.fields) }
 		: list.items.length > 0 && !list.items.some((item) => holds(item, field))
-			? { refused: `the list's items don't hold ${field}; ${combinator} a field they hold: ${[...new Set(list.items.flatMap(Object.keys))].sort().join(", ")}` }
+			? { refused: unheldFieldRefusal(field, combinator, [...new Set(list.items.flatMap(Object.keys))].sort()) }
 			: undefined;
 
 /** The value a comparison names as whoever calls the step, written bare: `is the caller`. */
@@ -243,20 +254,26 @@ export const perFieldItems =
 		return { ...list, items };
 	};
 
+/** The refusal of a list that holds `total` items where a statement states exactly `count`. */
+export const listCountRefusal = (total: number, count: number): string => `the list has ${total} items, not exactly ${count}`;
+
 /** The list unchanged where it holds exactly `count` items, and otherwise why it doesn't. A count that is a floor states a
  *  count of at least that many, so it isn't exact. */
 export const exactlyItems =
 	(count: number): TListing =>
 	(list) => {
-		if (list.saturated) return { refused: `the list holds at least ${list.total} items, a floor, so it can't hold exactly ${count}; state at least ${count}` };
-		return list.total === count ? list : { refused: `the list holds ${list.total} items, not exactly ${count}` };
+		if (list.saturated)
+			return {
+				refused: `the list has ${list.total} or more items and its exact count wasn't computed, so it can't be checked for exactly ${count}. Check for at least ${count} instead`,
+			};
+		return list.total === count ? list : { refused: listCountRefusal(list.total, count) };
 	};
 
 /** The list unchanged where it holds at least `count` items, and otherwise how many it holds. */
 export const atLeastItems =
 	(count: number): TListing =>
 	(list) =>
-		list.total >= count ? list : { refused: `the list holds ${list.total} items, fewer than ${count}` };
+		list.total >= count ? list : { refused: `the list has ${list.total} items, fewer than ${count}` };
 
 /** The query that states `query` and then the stage's query. Returns undefined where the stage doesn't have a query, or
  *  where it orders a list whose order, offset or limit `query` already states. */
@@ -305,7 +322,7 @@ export function listedProducts(
 	const items = ItemsSchema.safeParse(products[field]);
 	const counted = CountedSchema.safeParse(products);
 	if (!items.success || !counted.success)
-		return { refused: `the statement's products don't hold the counted list ${field} their domain declares; its step returns products its domain doesn't state` };
+		return { refused: `the step's products are missing the counted list ${field} that their domain declares, so the step returned products that don't fit its domain` };
 	const list = listed({ items: items.data, ...counted.data, ...(time === undefined ? {} : { time }), ...(fields === undefined ? {} : { fields }) }, stages);
 	if ("refused" in list) return list;
 	const kept = list.items;

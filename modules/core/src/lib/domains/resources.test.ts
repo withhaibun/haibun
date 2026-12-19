@@ -57,7 +57,11 @@ import { testStepRecord, storeOfDomains, TEST_LEVELS } from "../test/declared-ty
 import { recordOf } from "../records/pipelines/record-reads.js";
 import { RelSchema, getJsonLdContext, buildConcernCatalog } from "./hypermedia.js";
 import { mapDefinitionsToDomains } from "./domains.js";
-import { writeAnnotation, type TNoteWriter } from "../records/pipelines/discourse-writes.js";
+import { replyAudienceRefusal, writeAnnotation, type TNoteWriter } from "../records/pipelines/discourse-writes.js";
+import { anchorDigestWithoutSourceRefusal, ANCHOR_STALE_BODY_SAID, anchorStaleBodyRefusal } from "../records/pipelines/anchor-digests.js";
+import { WIDER_THAN_EDGE_TARGET } from "../records/derivations/level-bounds.js";
+import { ungroundedNoteRefusal } from "./discourse-writes.js";
+import { vocabularyUnboundRefusal } from "./domain-topology.js";
 import { callerAt, runInCall } from "./capability-context.js";
 import { EVERY_ACTION } from "./actions.js";
 import {
@@ -322,7 +326,7 @@ describe("getJsonLdContext top-level term fallback", () => {
 		const out = getJsonLdContext(bound, HAIBUN_NS) as { "@context": Record<string, { "@context"?: Record<string, Record<string, unknown>> }> };
 		expect(out["@context"].Email?.["@context"]?.folder).toEqual({ "@id": "app:Email.folder" });
 		const unbound = { a: { topology, schema: z.object({}) } } as unknown as Parameters<typeof getJsonLdContext>[0];
-		expect(() => getJsonLdContext(unbound, HAIBUN_NS)).toThrow(/defines its terms in the vocabulary "app", which its namespaces don't bind/);
+		expect(() => getJsonLdContext(unbound, HAIBUN_NS)).toThrow(vocabularyUnboundRefusal("Email", "app"));
 	});
 
 	it("omits a top-level term that maps to differing @ids across domains", () => {
@@ -776,7 +780,7 @@ describe("assertNoteGrounded: every note is grounded", () => {
 		await expect(assertNoteGrounded(withEdges([LinkRelations.ATTACHMENT.rel]), "c1")).resolves.toBeUndefined();
 	});
 	it("throws when only hasBody and seqPath are present, because content and position don't ground a note in a subject", async () => {
-		await expect(assertNoteGrounded(withEdges([LinkRelations.HAS_BODY.rel, LinkRelations.SEQ_PATH.rel]), "c1")).rejects.toThrow(/not grounded/);
+		await expect(assertNoteGrounded(withEdges([LinkRelations.HAS_BODY.rel, LinkRelations.SEQ_PATH.rel]), "c1")).rejects.toThrow(ungroundedNoteRefusal("c1"));
 	});
 	it("reads the note's edges from the Note type, so the read doesn't look for it in every type", async () => {
 		const patterns: unknown[] = [];
@@ -853,7 +857,7 @@ describe("writeAnnotation, self-contained on a store of the discourse types", ()
 		await expect(
 			atLevel(Access.public, (at) => writeAnnotation(leveled, noLinkVocabulary, at, { ...note, text: "A public remark on the passage." })),
 			"a public note of an opened Body",
-		).rejects.toThrow("read more widely than");
+		).rejects.toThrow(WIDER_THAN_EDGE_TARGET);
 	});
 
 	it("posts a reply in the audience of the Note it annotates where it states that audience, and refuses another audience", async () => {
@@ -869,7 +873,7 @@ describe("writeAnnotation, self-contained on a store of the discourse types", ()
 		expect(await edgeOf(store, NOTE_LABEL, kept, LinkRelations.AUDIENCE.rel), "a reply without an audience stays with its author").toBeUndefined();
 		await expect(
 			asCaller(() => writeAnnotation(store, noLinkVocabulary, { ...written, step: testStepRecord("0.4") }, { ...reply, audience: "https://a.example/actors/other" })),
-		).rejects.toThrow("a reply is posted in the audience of the record it annotates");
+		).rejects.toThrow(replyAudienceRefusal(NOTE_LABEL, posted, "https://a.example/actors/other", GROUP));
 	});
 
 	it("anchors a note in the Body its writer showed, and refuses it where the Body changed after the writer showed it", async () => {
@@ -878,9 +882,7 @@ describe("writeAnnotation, self-contained on a store of the discourse types", ()
 		const { specificResourceId } = await writeAnnotation(store, noLinkVocabulary, written, { ...note, quoted: { id: DOC.id, digest } });
 		expect(await recordOf(store, SPECIFIC_RESOURCE_LABEL, specificResourceId, AccessQuery.all)).toMatchObject({ [SOURCE_DIGEST]: digest });
 		await store.merge({ ...DOC, content: "Here is a passage of the document, edited." });
-		await expect(writeAnnotation(store, noLinkVocabulary, written, { ...note, quoted: { id: DOC.id, digest } })).rejects.toThrow(
-			'quotes the Body "doc-1" as the store doesn\'t hold it',
-		);
+		await expect(writeAnnotation(store, noLinkVocabulary, written, { ...note, quoted: { id: DOC.id, digest } })).rejects.toThrow(ANCHOR_STALE_BODY_SAID);
 	});
 
 	it("is refused for a write of an anchor's digest without its source, so the digest it states is compared with the Body's", async () => {
@@ -888,7 +890,7 @@ describe("writeAnnotation, self-contained on a store of the discourse types", ()
 		const { specificResourceId } = await writeAnnotation(store, noLinkVocabulary, written, note);
 		await expect(
 			store.merge({ accessLevel: Access.private, "@type": SPECIFIC_RESOURCE_LABEL, "@id": specificResourceId, [SOURCE_DIGEST]: "a digest a caller chose" }),
-		).rejects.toThrow(`the anchor "${specificResourceId}" is written with a digest and without its source`);
+		).rejects.toThrow(anchorDigestWithoutSourceRefusal(specificResourceId));
 	});
 
 	it("anchors at most eight passages of a value a text repeats, each apart from the one before", async () => {
@@ -910,7 +912,7 @@ describe("writeAnnotation, self-contained on a store of the discourse types", ()
 				(e: unknown) => errorDetail(e).replaceAll(/"[^"]*"/g, '"{name}"'),
 			);
 		const edited = await refusalOf({ id: DOC.id, digest: "the digest of an earlier text" });
-		expect(edited).toContain('quotes the Body "{name}" as the store doesn\'t hold it');
+		expect(edited).toContain(anchorStaleBodyRefusal("{name}", "{name}"));
 		expect(await refusalOf({ id: "doc-2", digest: "a digest" }), "the refusal of a Body the store doesn't hold").toBe(edited);
 	});
 });

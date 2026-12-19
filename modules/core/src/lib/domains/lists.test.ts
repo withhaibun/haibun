@@ -17,6 +17,8 @@ import {
 	listQueries,
 	listedProducts,
 	matchingItems,
+	timedItemsRefusal,
+	unheldFieldRefusal,
 	orderedItems,
 	sinceItems,
 	skippedItems,
@@ -24,6 +26,7 @@ import {
 	type TListStage,
 } from "./lists.js";
 import { counted } from "./hypermedia.js";
+import { notComparison } from "../steps/domains/statement-ast.js";
 import * as z from "zod";
 
 const records: TList = {
@@ -51,15 +54,17 @@ describe("the list combinators", () => {
 		expect(countingItems(records)).toEqual({ ...records, items: [] });
 		expect(limitedItems(2)(records)).toEqual({ ...records, items: records.items.slice(0, 2) });
 		expect(skippedItems(2)(records)).toEqual({ ...records, items: records.items.slice(2) });
-		expect(limitedItems(-1)(records)).toEqual({ refused: "can't limit a list to -1 items; state a count of 0 or more" });
-		expect(skippedItems(-1)(records)).toEqual({ refused: "can't skip -1 items; state a count of 0 or more" });
+		expect(limitedItems(-1)(records)).toEqual({ refused: "can't limit a list to -1 items. Give a count of 0 or more" });
+		expect(skippedItems(-1)(records)).toEqual({ refused: "can't skip -1 items. Give a count of 0 or more" });
 	});
 
 	it("order the items by a field's values as a graph read does, numbers by size and an item without the field first, and refuse a field the items don't hold", () => {
 		expect(names(orderedItems("count", false)(records))).toEqual(["Cy", "Ada", "Bea"]);
 		expect(names(orderedItems("count", true)(records))).toEqual(["Bea", "Ada", "Cy"]);
 		expect(names(orderedItems("name", false)({ ...records, items: [...records.items].reverse() }))).toEqual(["Ada", "Bea", "Cy"]);
-		expect(names(orderedItems("colour", false)(records))).toBe("the list's items don't hold colour; order by a field they hold: _links, count, generatedAtTime, name, role, tags");
+		expect(names(orderedItems("colour", false)(records))).toBe(
+			"the list's items have no field colour. Use order by with one of the fields they have: _links, count, generatedAtTime, name, role, tags",
+		);
 	});
 
 	it("bound a list of records at or after a time or before it, leave out an item without one, and refuse a list that doesn't state its items' time", () => {
@@ -67,7 +72,7 @@ describe("the list combinators", () => {
 		expect(names(sinceItems(at)(records))).toEqual(["Ada", "Cy"]);
 		expect(names(beforeItems(at)(records))).toEqual(["Bea"]);
 		const { time: _time, ...untimed } = records;
-		expect(names(sinceItems(at)(untimed))).toContain("doesn't state a time for its items, so since can't bound it");
+		expect(names(sinceItems(at)(untimed))).toContain(timedItemsRefusal("since"));
 		expect(names(sinceItems(at)({ ...records, items: [{ name: "Dee" }] }))).toEqual([]);
 	});
 });
@@ -117,7 +122,7 @@ describe("the combinators that keep items by a field's value", () => {
 		expect(names(whoseItems("record.hasBody", comparing('is "verified"'))(annotations)), "a reference compares by the id it reaches").toEqual(["Ada"]);
 		expect(names(whoseItems("record.attributedTo", callerComparison(comparing("is the caller"), "did:example:ada"))(annotations))).toEqual(["Ada"]);
 		expect(whoseQuery("record.hasBody", comparing('is "verified"')), "the path is compared as the items hold it").toEqual({});
-		expect(names(whoseItems("record.motivatedBy", comparing("is tagging"))(annotations))).toContain("the list's items don't hold record.motivatedBy");
+		expect(names(whoseItems("record.motivatedBy", comparing("is tagging"))(annotations))).toContain(unheldFieldRefusal("record.motivatedBy", "compare", ["name", "record"]));
 	});
 
 	it("keep the items whose value of a field holds a text, without regard to case, count them, and refuse a field the items don't hold", () => {
@@ -125,7 +130,9 @@ describe("the combinators that keep items by a field's value", () => {
 		expect(names(whoseItems("name", comparing('matches "a"'))(records)), "a value is read as text").toEqual(["Ada", "Bea"]);
 		const kept = whoseItems("role", comparing("matches dancer"))(records);
 		expect("refused" in kept ? kept : kept.total).toBe(1);
-		expect(names(whoseItems("colour", comparing("matches red"))(records))).toContain("the list's items don't hold colour; compare a field they hold");
+		expect(names(whoseItems("colour", comparing("matches red"))(records))).toContain(
+			unheldFieldRefusal("colour", "compare", ["_links", "count", "generatedAtTime", "name", "role", "tags"]),
+		);
 	});
 
 	it("keep the items whose value of a field equals a value, or is more or less than it, numbers by size and other values by their text", () => {
@@ -143,9 +150,7 @@ describe("the combinators that keep items by a field's value", () => {
 	it("read a comparison as a line states it, and refuse one that doesn't start with a comparison", () => {
 		expect(comparing("is more than 3")).toEqual({ operator: "gt", value: "3" });
 		expect(comparing('is "is less than"'), "is begins the longer comparisons, which a value may hold").toEqual({ operator: "eq", value: "is less than" });
-		expect(fieldComparisonSchema.safeParse("holds 3").error?.issues[0]?.message).toBe(
-			'"holds 3" isn\'t a comparison: state matches, is more than, is less than, is one of, falls under, is, then the value',
-		);
+		expect(fieldComparisonSchema.safeParse("holds 3").error?.issues[0]?.message).toBe(notComparison("holds 3"));
 	});
 
 	it("keep the first items of each value of a field, with the count of the whole list", () => {
@@ -154,7 +159,7 @@ describe("the combinators that keep items by a field's value", () => {
 		expect(names(perFieldItems(2, "role")(people))).toEqual(["Ada", "Bea", "Cy", "Di"]);
 		const limited = perFieldItems(1, "role")(people);
 		expect("refused" in limited ? limited : limited.total).toBe(3);
-		expect(perFieldItems(-1, "role")(people)).toEqual({ refused: "can't limit each value to -1 items; state a count of 0 or more" });
+		expect(perFieldItems(-1, "role")(people)).toEqual({ refused: "can't limit each value to -1 items. Give a count of 0 or more" });
 	});
 });
 
@@ -162,14 +167,16 @@ describe("the combinators that state how many items a list holds", () => {
 	const exact = { ...records, saturated: false };
 	it("return the list where it holds exactly the count, and refuse another count or a floor", () => {
 		expect(exactlyItems(3)(exact)).toEqual(exact);
-		expect(exactlyItems(2)(exact)).toEqual({ refused: "the list holds 3 items, not exactly 2" });
-		expect(exactlyItems(3)(records)).toEqual({ refused: "the list holds at least 3 items, a floor, so it can't hold exactly 3; state at least 3" });
+		expect(exactlyItems(2)(exact)).toEqual({ refused: "the list has 3 items, not exactly 2" });
+		expect(exactlyItems(3)(records)).toEqual({
+			refused: "the list has 3 or more items and its exact count wasn't computed, so it can't be checked for exactly 3. Check for at least 3 instead",
+		});
 	});
 
 	it("return the list where it holds at least the count, a floor among them, and refuse fewer", () => {
 		expect(atLeastItems(3)(records)).toEqual(records);
 		expect(atLeastItems(1)(exact)).toEqual(exact);
-		expect(atLeastItems(4)(exact)).toEqual({ refused: "the list holds 3 items, fewer than 4" });
+		expect(atLeastItems(4)(exact)).toEqual({ refused: "the list has 3 items, fewer than 4" });
 	});
 });
 
@@ -230,9 +237,9 @@ describe("a list a step's products hold", () => {
 
 	it("is refused where the products don't hold the counted list they declare, and with the refusal of a stage", () => {
 		expect(listedProducts({ ...products, total: undefined }, declared, [{ listing: countingItems }])).toEqual({
-			refused: "the statement's products don't hold the counted list people their domain declares; its step returns products its domain doesn't state",
+			refused: "the step's products are missing the counted list people that their domain declares, so the step returned products that don't fit its domain",
 		});
-		expect(listedProducts(products, declared, [{ listing: limitedItems(-2) }])).toEqual({ refused: "can't limit a list to -2 items; state a count of 0 or more" });
+		expect(listedProducts(products, declared, [{ listing: limitedItems(-2) }])).toEqual({ refused: "can't limit a list to -2 items. Give a count of 0 or more" });
 	});
 });
 
@@ -252,7 +259,7 @@ describe("a list whose products declare an item schema", () => {
 	});
 
 	it("refuses a field its items don't declare, naming the fields they declare, where the list is empty too", () => {
-		const refused = { refused: "the list's items don't declare id; compare a field they declare: noteId, step" };
+		const refused = { refused: "the list's items have no field id. Use compare with one of the fields they declare: noteId, step" };
 		expect(listedProducts(products, declared, whose("id", 'is "b"'))).toEqual(refused);
 		expect(listedProducts({ changes: [], ...counted(0) }, declared, whose("id", 'is "b"'))).toEqual(refused);
 	});

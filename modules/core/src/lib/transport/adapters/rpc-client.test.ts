@@ -1,11 +1,20 @@
 import { answeringTheHandshake, HANDSHAKE_PATH, hostHandshake, rpcAnswer } from "../../test/rpc-answer.js";
 import { VERDICT } from "../../domains/protocol.js";
-import { WITH_THE_SITES_SIGN_IN, newActualityId, notFromActuality, provesNothing, rpcRefusalSaid, unprovenRefusal } from "../domains/rpc-wire.js";
+import {
+	streamLineNotJsonRefusal,
+	UNFITTING_ANSWER_SAID,
+	WITH_THE_SITES_SIGN_IN,
+	newActualityId,
+	notFromActuality,
+	provesNothing,
+	rpcRefusalSaid,
+	unprovenRefusal,
+} from "../domains/rpc-wire.js";
 import { describe, it, expect, onTestFinished, vi } from "vitest";
 import { remoteSteps } from "../root.js";
 import { CALL_TIMEOUT_MS, getFromSite, postBuilt, postRpc } from "./rpc-call.js";
 import * as z from "zod";
-import { HOST_CALL_TIMING, RpcCallFailed, RpcClient } from "./rpc-client.js";
+import { HOST_CALL_TIMING, RpcCallFailed, RpcClient, rpcFailedAfterRefusal, streamHttpStatusRefusal, unsignedActionRefusal } from "./rpc-client.js";
 import type { TOutgoingRequest, TRequestSigner } from "../../domains/authority-types.js";
 import { itemAt } from "../../domains/item-at.js";
 import { callerAt, runInCall } from "../../domains/capability-context.js";
@@ -148,9 +157,7 @@ describe("RpcClient.call", () => {
 	it("refuses a call invoking an action when it doesn't hold a signer, before sending a request", async () => {
 		const { fetchImpl, calls } = makeFakeFetch([{ ok: true, bodyText: "{}" }]);
 		const client = new RpcClient({ baseUrl: "http://host", timing: HOST_CALL_TIMING, fetchImpl });
-		await expect(client.call("m", {}, z.unknown(), [0], { action: "Stepper:act" })).rejects.toThrow(
-			"a call invoking Stepper:act must be signed, and this client doesn't hold a signer",
-		);
+		await expect(client.call("m", {}, z.unknown(), [0], { action: "Stepper:act" })).rejects.toThrow(unsignedActionRefusal("http://host", "Stepper:act"));
 		expect(calls).toEqual([]);
 	});
 
@@ -200,7 +207,7 @@ describe("RpcClient.call", () => {
 		const { fetchImpl, calls } = makeFakeFetch([{ throwError: new Error("boom") }, { throwError: new Error("boom") }]);
 		const client = new RpcClient({ baseUrl: "http://host", timing: { ...HOST_CALL_TIMING, maxAttempts: 2, baseDelayMs: 0 }, fetchImpl });
 		const failed = client.call("m", {}, z.unknown(), [0]);
-		await expect(failed).rejects.toThrow(/m at http:\/\/host: rpc failed after 2 attempts/);
+		await expect(failed).rejects.toThrow(rpcFailedAfterRefusal(2));
 		await expect(failed, "the host didn't respond, so the message names the call and the host").rejects.toMatchObject({ answered: false });
 		expect(calls.length).toBe(2);
 	});
@@ -215,9 +222,7 @@ describe("RpcClient.call", () => {
 	it("refuses a value its caller's schema doesn't read, naming the method, the site and the field", async () => {
 		const { fetchImpl } = makeFakeFetch([{ ok: true, bodyText: JSON.stringify({ result: "forty-two" }) }]);
 		const client = new RpcClient({ baseUrl: "http://host", timing: HOST_CALL_TIMING, fetchImpl });
-		await expect(client.call("Stepper-echo", {}, z.object({ result: z.number() }), [0])).rejects.toThrow(
-			/Stepper-echo at http:\/\/host returned a value its caller's schema refuses:[\s\S]*result/,
-		);
+		await expect(client.call("Stepper-echo", {}, z.object({ result: z.number() }), [0])).rejects.toThrow(new RegExp(`${UNFITTING_ANSWER_SAID}[\\s\\S]*result`));
 	});
 
 	it("removes a trailing slash from baseUrl", async () => {
@@ -262,7 +267,7 @@ describe("RpcClient.stream", () => {
 			for await (const _ of client.stream("m", {}, [0])) {
 				/* empty */
 			}
-		}).rejects.toThrow(/HTTP 500/);
+		}).rejects.toThrow(streamHttpStatusRefusal("m", 500, ""));
 	});
 
 	// JSON.stringify writes every line on this wire, so a line that doesn't parse comes from another writer. Skipping it
@@ -273,7 +278,7 @@ describe("RpcClient.stream", () => {
 		const out: unknown[] = [];
 		await expect(async () => {
 			for await (const chunk of client.stream("m", {}, [0])) out.push(chunk);
-		}).rejects.toThrow(/not JSON: not-json/);
+		}).rejects.toThrow(streamLineNotJsonRefusal("not-json"));
 		expect(out).toEqual([{ ok: 1 }]);
 	});
 });

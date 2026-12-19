@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import TuiMonitorStepper from "./monitor-tui-stepper.js";
+import TuiMonitorStepper, { PROMPT_CANCELLED } from "./monitor-tui-stepper.js";
 import { TWorld } from "@haibun/core/lib/world.js";
 
 describe("TuiMonitorStepper", () => {
@@ -35,6 +35,6 @@ describe("TuiMonitorStepper", () => {
 
 		stepper.cancel("p2");
 
-		await expect(promptPromise).rejects.toThrow("Cancelled");
+		await expect(promptPromise).rejects.toThrow(PROMPT_CANCELLED);
 	});
 });

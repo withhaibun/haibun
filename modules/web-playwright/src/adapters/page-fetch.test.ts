@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { fetchInPage, PAGE_FETCH_BODY_BYTES } from "./page-fetch.js";
+import { fetchInPage, PAGE_FETCH_BODY_BYTES, responseBodyTooLarge } from "./page-fetch.js";
 
 const request = { endpoint: "http://localhost:9/body", method: "GET", headers: {}, postData: undefined };
 /** Replaces the global fetch with one that returns `response` for each request. */
@@ -17,7 +17,7 @@ describe("a request step's response body", () => {
 
 	it("is refused where its stated length passes the limit, before a piece is read", async () => {
 		answering(new Response("", { headers: { "content-length": String(PAGE_FETCH_BODY_BYTES + 1) } }));
-		await expect(fetchInPage(request)).rejects.toThrow(`past the ${PAGE_FETCH_BODY_BYTES} bytes a request step reads`);
+		await expect(fetchInPage(request)).rejects.toThrow(responseBodyTooLarge(PAGE_FETCH_BODY_BYTES));
 	});
 
 	it("is refused where its pieces pass the limit without a stated length", async () => {
@@ -33,7 +33,7 @@ describe("a request step's response body", () => {
 			{ highWaterMark: 0 },
 		);
 		answering(new Response(body));
-		await expect(fetchInPage(request)).rejects.toThrow(`past the ${PAGE_FETCH_BODY_BYTES} bytes a request step reads`);
+		await expect(fetchInPage(request)).rejects.toThrow(responseBodyTooLarge(PAGE_FETCH_BODY_BYTES));
 		expect(sent, "the read ended at the first piece past the limit").toBe(5);
 	});
 });

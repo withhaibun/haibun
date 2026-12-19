@@ -7,7 +7,7 @@ import type { TLinkHit } from "@haibun/core/lib/mdld/domains/typed-links.js";
 import { TYPE_MORE } from "@haibun/core/lib/domains/link-completion.js";
 
 /** The accessible name of the list of records a link can name. */
-export const LINK_COMPLETION_LABEL = "records the link can name";
+export const LINK_COMPLETION_LABEL = "records this link can point to";
 
 /** The list of the records `links` offers, each picked by a press, with the one the keys focus selected, or why it offers none. */
 export function linkCompletionTemplate(links: LinkCompletionController): TemplateResult | typeof nothing {

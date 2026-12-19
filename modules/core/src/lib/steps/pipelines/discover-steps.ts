@@ -177,6 +177,10 @@ export const STEP_DEFINITIONS_LIST = listOf(StepDefinitionsSchema, "steps", {
 	},
 });
 
+/** The refusal of a domain whose preview names a step that isn't a read of a parameter the domain takes. */
+export const previewNotReadRefusal = (key: string, method: string, param: string): string =>
+	`the domain ${key} states the preview ${method} {${param}}, which isn't a read whose parameter ${param} takes ${key}`;
+
 /** The values a domain lists: its declared values, or the enum its schema states. A domain of open values doesn't list values. */
 function valuesOf(key: string, domain: TRegisteredDomain): string[] | undefined {
 	if (domain.values !== undefined) return domain.values;
@@ -192,8 +196,7 @@ function domainDiscoveryInfo(key: string, domain: TRegisteredDomain, source: TSo
 	const preview = ui?.preview;
 	if (preview !== undefined) {
 		const read = steps.find(({ method }) => method === preview.method);
-		if (read === undefined || !isRead(read) || read.paramDomains[preview.param] !== key)
-			throw new Error(`the domain ${key} states the preview ${preview.method} {${preview.param}}, which isn't a read whose parameter ${preview.param} takes ${key}`);
+		if (read === undefined || !isRead(read) || read.paramDomains[preview.param] !== key) throw new Error(previewNotReadRefusal(key, preview.method, preview.param));
 	}
 	return {
 		description: domain.description,

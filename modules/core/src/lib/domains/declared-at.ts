@@ -28,7 +28,7 @@ export function callerOf(stack: string | undefined): TCallSite | undefined {
 /** Returns where the caller of the declaring function that calls it is, refusing a stack that doesn't name that frame. */
 export function declaringCaller(declaring: string, stack: string | undefined): TCallSite {
 	const caller = callerOf(stack);
-	if (caller === undefined) throw new Error(`${declaring} was called from a frame the stack doesn't name. Call it from a module's top level or a class body.`);
+	if (caller === undefined) throw new Error(`the caller of ${declaring} couldn't be found in the stack trace. Call it from a module's top level or a class body.`);
 	return caller;
 }
 

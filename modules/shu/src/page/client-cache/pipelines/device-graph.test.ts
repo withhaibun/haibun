@@ -15,13 +15,14 @@ import { equalTo, readUpTo, recordOf } from "@haibun/core/lib/records/pipelines/
 import { DeviceGraph } from "./device-graph.js";
 import { deviceQuads, heldDatabases, servedDatabase } from "../root.js";
 import { IndexedDbQuads } from "../adapters/quad-store.js";
-import { deviceDatabase } from "../adapters/device-store.js";
-import { CACHE_SHAPE, DEVICE_STORES, META_KEY } from "../ports.js";
+import { cacheFormatClearedWarning, deviceDatabase } from "../adapters/device-store.js";
+import { DEVICE_STORES, META_KEY } from "../ports.js";
 import { GraphQuerySchema, pageBound } from "@haibun/core/lib/quad-types.js";
 import { MAX_PAGE_ROWS } from "@haibun/core/lib/domains/hypermedia.js";
 import { MEDIA_TYPE } from "@haibun/core/lib/domains/media-types.js";
 import { heldRecordIri, servedTypes } from "@haibun/core/lib/test/declared-types.js";
 import { ChangedSinceRead } from "@haibun/core/lib/records/domains/unit.js";
+import { idSourceMissingRefusal } from "@haibun/core/lib/records/derivations/unit-parts.js";
 
 /** The types these tests write, declared so the device store reads their records. */
 const declared = () => servedTypes({ Email: { filters: ["folder"] }, Note: {}, SeqPath: {} });
@@ -142,9 +143,7 @@ describe("an individual in the page's cache", () => {
 	});
 
 	it("refuses a record that doesn't state an identity, since a view can't read it again", async () => {
-		await expect(servedGraph().merge({ accessLevel: Access.private, "@type": "Note", content: "no id" })).rejects.toThrow(
-			/a Note record is identified by its "id" field or its "@id"/,
-		);
+		await expect(servedGraph().merge({ accessLevel: Access.private, "@type": "Note", content: "no id" })).rejects.toThrow(idSourceMissingRefusal("Note", "id"));
 	});
 
 	it("holds a record by the identity it states, whether that is its record IRI or the id it records", async () => {
@@ -283,7 +282,7 @@ describe("a database written under another shape", () => {
 		await new IndexedDbQuads(opened(), 10).setMany([fact(1)]);
 		await opened().within("readwrite", [DEVICE_STORES.META], (tx) => tx.objectStore(DEVICE_STORES.META).put(EARLIER_SHAPE, META_KEY.SHAPE));
 		expect(await new IndexedDbQuads(opened(), 10).all()).toEqual([]);
-		expect(warned).toEqual([`what this device holds was written as ${EARLIER_SHAPE}; this build reads ${CACHE_SHAPE}, so it is cleared`]);
+		expect(warned).toEqual([cacheFormatClearedWarning(EARLIER_SHAPE)]);
 	});
 });
 

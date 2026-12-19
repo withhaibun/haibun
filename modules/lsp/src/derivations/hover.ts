@@ -9,7 +9,7 @@ function patternOf({ rule, gwta, exact }: TStepperStep): string {
 	if (rule !== undefined) return rule.outcome;
 	if (gwta !== undefined) return gwta;
 	if (exact !== undefined) return exact;
-	throw new Error("a step is written by a waypoint's outcome, its words or its exact text, and this step lacks all three");
+	throw new Error("this step has no pattern to show: it has no waypoint outcome, no step words and no exact text");
 }
 
 /** The first step placed at a line (numbered from zero) and a character: one with a column range holds the character within it, and one without spans its line. */

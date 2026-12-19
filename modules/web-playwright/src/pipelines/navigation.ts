@@ -41,7 +41,7 @@ export const goTo = (session: BrowserSession, name: string): Promise<TActionResu
 	attempted(`go to ${name}`, async () => {
 		const { response, inDocument } = await session.withPage(async (page) => {
 			const address = URL.parse(name, page.url());
-			if (!address) throw new Error(`"${name}" isn't an address, and doesn't resolve against the page's address ${page.url()}`);
+			if (!address) throw new Error(`"${name}" isn't an address, and can't be resolved relative to the page's address ${page.url()}`);
 			const inDocument = isFragmentNavigation(page.url(), address);
 			const response = await navigate(page, (options) => page.goto(address.href, options));
 			return { response, inDocument };

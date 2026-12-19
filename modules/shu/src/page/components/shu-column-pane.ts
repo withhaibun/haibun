@@ -353,7 +353,7 @@ export class ShuColumnPane extends ShuElement<typeof ColumnPaneSchema> {
 	/** A dragged pixel width as a share of the strip in which it was dragged. */
 	#asShare(px: number): number {
 		const strip = this.#stripWidth();
-		if (!strip) throw new Error("shu-column-pane: resized in a strip without a width");
+		if (!strip) throw new Error("<shu-column-pane> was resized while its strip has no width, so its new width can't be worked out as a share of the strip");
 		return px / strip;
 	}
 

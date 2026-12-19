@@ -14,7 +14,7 @@ import { BODY_DIGEST, noteDomainDefinition, isPersisted, LinkRelations, SOURCE_D
 /** The stored type a definition declares, whose fields an anchor's relation reads. */
 function storedTopology(definition: TDomainDefinition) {
 	const { topology } = definition;
-	if (!isPersisted(topology)) throw new Error(`${definition.selectors.join(", ")} doesn't declare a stored type, and an anchor's relation reads its fields`);
+	if (!isPersisted(topology)) throw new Error(`${definition.selectors.join(", ")} doesn't declare a stored type, and an anchor's relation needs the fields of a stored type`);
 	return topology;
 }
 

@@ -65,7 +65,7 @@ export async function resolveTermDefinitions(context: Readonly<Record<string, un
 		labels.map(async (label): Promise<[string, Map<string, TTermDefinition>]> => {
 			const scoped = served.mappings.get(label)?.["@context"];
 			if (scoped === undefined)
-				throw new Error(`the served @context doesn't define the type ${label} with its scoped context. Pass the context getJsonLdContext returns for the type's domains.`);
+				throw new Error(`the JSON-LD @context doesn't define the type ${label} with a scoped context. Pass the context that getJsonLdContext returns for the type's domains.`);
 			return [label, await definitionsIn(await processContext(served, scoped))];
 		}),
 	);

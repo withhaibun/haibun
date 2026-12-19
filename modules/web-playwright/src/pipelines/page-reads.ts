@@ -47,7 +47,7 @@ export async function screenshotOf(session: BrowserSession, what: TStepValue, wh
 		await session.withScope(async (scope) => {
 			const locator = locateByDomain(scope, what, session.targets);
 			const count = await locator.count();
-			if (count !== 1) throw new Error(`${String(locator)} locates ${count} elements of ${String(what.value)}, and a screenshot takes exactly one`);
+			if (count !== 1) throw new Error(`${String(locator)} matches ${count} elements for ${String(what.value)}, and a screenshot needs exactly one`);
 			await locator.screenshot({ path: where });
 		});
 		return OK;

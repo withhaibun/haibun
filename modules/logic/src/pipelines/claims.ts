@@ -85,5 +85,5 @@ export async function retrievalChecked(scope: TClaimScope, expression: string): 
 	const entailment = claimEntailment({ some: expression }, scope.domains);
 	const entailed = await entailedMembers(scope.reasoner, scope.store, scope.domains, scope.records, expression);
 	if (entailed.members.length > 0) return claimResult(entailment, VERDICT.proved, `the witness is ${entailed.members.map(addressText).join(", ")}`, countedMembers(entailed));
-	return claimResult(entailment, VERDICT.unknown, `the records don't entail a named individual as a member, so ${UNDETERMINED}.${truncationOf(entailed)} ${UNKNOWN_REMEDY}`);
+	return claimResult(entailment, VERDICT.unknown, `the records don't entail that any named individual is a member, so ${UNDETERMINED}.${truncationOf(entailed)} ${UNKNOWN_REMEDY}`);
 }

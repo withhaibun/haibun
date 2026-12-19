@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
-import { documentHref, unfollowedTarget } from "./link-resolution.js";
-import { linkMentions, textStatements } from "./statements.js";
+import { compactIriRefusal, documentHref, undeclaredRecordLinkRefusal, unfollowedTarget } from "./link-resolution.js";
+import { rowValueTypeRefusal, rowValueUnlocatedRefusal } from "./rows.js";
+import { FACT_TARGET_IS_RECORD_REFUSAL, linkMentions, relNotResourceOrValueRefusal, textStatements, valueLinkNotWebAddressRefusal, valueOutsideRowRefusal } from "./statements.js";
 import { DECLARED_ROW_TERMS, locatedAtOf, type TLinkVocabulary, type TLinkedType } from "../domains/typed-links.js";
 import { Access, LinkRelations } from "../../domains/resources.js";
 import { SCHEMA_ACTIVE_ACTION_STATUS, SCHEMA_POTENTIAL_ACTION_STATUS } from "../../domains/vocabularies.js";
@@ -46,13 +47,13 @@ describe("textStatements", () => {
 		expect(textStatements("See [the introduction](#introduction).", vocab).facts).toEqual([]);
 	});
 	it("fails when a typed link doesn't name a record here", () => {
-		expect(() => textStatements("[that section:cites](#introduction)", vocab).facts).toThrow(/a fact's target is a record\. Write the href as #Type:id/);
+		expect(() => textStatements("[that section:cites](#introduction)", vocab).facts).toThrow(FACT_TARGET_IS_RECORD_REFUSAL);
 	});
 	it("doesn't state a fact when a word that happens to be a term points at a page anchor", () => {
 		expect(textStatements("as [verified](#dfn-verify) defines it", vocab).facts).toEqual([]);
 	});
 	it("fails when a link's rel holds a container", () => {
-		expect(() => textStatements("[the set it is in:groupedAs](./a.md)", vocab).facts).toThrow(/cannot be a link's rel/);
+		expect(() => textStatements("[the set it is in:groupedAs](./a.md)", vocab).facts).toThrow(relNotResourceOrValueRefusal("groupedAs"));
 	});
 	it("reads several links in one text, in document order", () => {
 		const facts = textStatements("[the design:cites](#Document:docs/a.md) then [the plan:mentions](#Document:docs/b.md)", vocab).facts;
@@ -64,7 +65,7 @@ describe("textStatements", () => {
 	it("doesn't state a fact for a path or a web address; a typed link to one fails", () => {
 		expect(textStatements("as [the W3C model](https://www.w3.org/TR/annotation-model/) puts it", vocab).facts).toEqual([]);
 		expect(textStatements("see [the design](./architecture.md) beside it", vocab).facts).toEqual([]);
-		expect(() => textStatements("[the W3C model:cites](https://www.w3.org/TR/annotation-model/)", vocab).facts).toThrow(/a fact's target is a record\. Write the href as #Type:id/);
+		expect(() => textStatements("[the W3C model:cites](https://www.w3.org/TR/annotation-model/)", vocab).facts).toThrow(FACT_TARGET_IS_RECORD_REFUSAL);
 	});
 });
 
@@ -107,7 +108,7 @@ describe("the rows a text declares", () => {
 		expect(textStatements('- <a id="Note:n"></a> **N** [in progress:actionStatus](ActiveActionStatus)', declaring).declared[0]?.fields).toMatchObject({
 			actionStatus: "ActiveActionStatus",
 		});
-		expect(() => textStatements("- [in progress:actionStatus](ActiveActionStatus)", declaring)).toThrow(/states a value/);
+		expect(() => textStatements("- [in progress:actionStatus](ActiveActionStatus)", declaring)).toThrow(valueOutsideRowRefusal("actionStatus"));
 	});
 	it("reads the description after the name's punctuation, so a name followed by a full stop doesn't start its description", () => {
 		expect(textStatements('- <a id="Note:n"></a> **N**. Source: the measurement', declaring).declared[0]?.fields).toMatchObject({ description: "Source: the measurement" });
@@ -138,7 +139,7 @@ describe("the rows a text declares", () => {
 	it("states a document's status link, written as its term's IRI, by the term's compact IRI", () => {
 		const row = '- <a id="Note:n"></a> **N** [in progress:actionStatus](https://schema.org/ActiveActionStatus)';
 		expect(textStatements(row, declaring, DOCUMENT).declared[0]?.fields).toMatchObject({ actionStatus: SCHEMA_ACTIVE_ACTION_STATUS });
-		expect(() => textStatements('- <a id="Note:n"></a> **N** [due:actionStatus](2026-08-01)', declaring, DOCUMENT)).toThrow(/IRI of its term/);
+		expect(() => textStatements('- <a id="Note:n"></a> **N** [due:actionStatus](2026-08-01)', declaring, DOCUMENT)).toThrow(valueLinkNotWebAddressRefusal("actionStatus"));
 	});
 });
 
@@ -163,8 +164,8 @@ describe("textStatements of a document", () => {
 		]);
 	});
 	it("refuses a typed link a markdown renderer doesn't follow: a record the document doesn't declare, and a compact IRI", () => {
-		expect(() => targets("[the design:cites](#Document:docs/design.md)")).toThrow(/doesn't declare/);
-		expect(() => targets("[the term:cites](schema:Action)")).toThrow(/https:\/\/schema.org\/Action/);
+		expect(() => targets("[the design:cites](#Document:docs/design.md)")).toThrow(undeclaredRecordLinkRefusal("#Document:docs/design.md"));
+		expect(() => targets("[the term:cites](schema:Action)")).toThrow(compactIriRefusal("schema:Action", "https://schema.org/Action"));
 	});
 });
 
@@ -248,9 +249,13 @@ describe("a resource-ranged label's value", () => {
 		});
 	});
 	it("refuses an Agent: whose address names a record of another type than the edge's range", () => {
-		expect(() => textStatements(`${HEADER}- [ ] <a id="Action:a"></a> **A**. Agent: \`docs/not-a-did\`.`, locatingVocab(true))).toThrow(/Agent/);
+		expect(() => textStatements(`${HEADER}- [ ] <a id="Action:a"></a> **A**. Agent: \`docs/not-a-did\`.`, locatingVocab(true))).toThrow(
+			rowValueTypeRefusal("Action:a", "`docs/not-a-did`", "agent", "File", "Agent"),
+		);
 	});
 	it("refuses an Agent: address no locator locates", () => {
-		expect(() => textStatements(`${HEADER}- [ ] <a id="Action:a"></a> **A**. Agent: \`docs/not-a-did\`.`, locatingVocab(false))).toThrow(/docs\/not-a-did/);
+		expect(() => textStatements(`${HEADER}- [ ] <a id="Action:a"></a> **A**. Agent: \`docs/not-a-did\`.`, locatingVocab(false))).toThrow(
+			rowValueUnlocatedRefusal("Action:a", "`docs/not-a-did`", "agent"),
+		);
 	});
 });

@@ -1,12 +1,18 @@
 import * as z from "zod";
 import { navigateValue } from "./dot-path.js";
 
+/** The statement that text isn't JSON, which precedes the parser's reason and the text. */
+export const NOT_JSON_TEXT_SAID = "is text that isn't JSON";
+
+/** The refusal of text that isn't JSON, which states the parser's reason and the start of the text. */
+export const notJsonTextRefusal = (reason: string, text: string): string => `${NOT_JSON_TEXT_SAID} (${reason}): ${text.slice(0, 120)}`;
+
 /** JSON text's value. Text that isn't JSON is refused through `ctx`, with the parser's reason and the text. */
 export function parseJsonText(text: string, ctx: z.RefinementCtx): unknown {
 	try {
 		return JSON.parse(text) as unknown;
 	} catch (e) {
-		ctx.addIssue({ code: "custom", message: `is text that isn't JSON (${(e as Error).message}): ${text.slice(0, 120)}` });
+		ctx.addIssue({ code: "custom", message: notJsonTextRefusal((e as Error).message, text) });
 		return z.NEVER;
 	}
 }
@@ -54,14 +60,20 @@ export function recordOf(value: unknown, what: string): Record<string, unknown> 
 	return value;
 }
 
+/** The value a refusal states for a field the record doesn't hold. */
+export const MISSING_VALUE = "missing";
+
 /** Returns a value as a refusal states it: a time as its instant, and any other value as its JSON, cut at 120 characters. */
 function asWritten(value: unknown): string {
-	if (value instanceof Date) return Number.isNaN(value.getTime()) ? "a Date that doesn't hold a time" : value.toISOString();
-	if (value === undefined) return "an absent value";
+	if (value instanceof Date) return Number.isNaN(value.getTime()) ? "an invalid Date" : value.toISOString();
+	if (value === undefined) return MISSING_VALUE;
 	// JSON.stringify returns undefined for a function or a symbol, which its declaration doesn't state.
 	const written = JSON.stringify(value) as string | undefined;
 	return written === undefined ? String(value) : written.length > 120 ? `${written.slice(0, 120)}…` : written;
 }
+
+/** The statement of a field a schema refused, which names the field and states the value written for it. */
+export const refusedFieldSaid = (at: string, value: unknown): string => `${at} is ${asWritten(value)}`;
 
 /** Returns each field a schema refused, with the value written for it. */
 function refusedFields(error: z.ZodError, input: unknown): string {
@@ -69,20 +81,27 @@ function refusedFields(error: z.ZodError, input: unknown): string {
 		.map((issue) => {
 			const at = issue.path.map(String).join(".");
 			const held = navigateValue(input, issue.path.map(String)).value;
-			return `${at === "" ? "the record" : at} is ${asWritten(held)}, and ${issue.message.replace(/^Invalid input: /, "")}`;
+			return `${refusedFieldSaid(at === "" ? "the record" : at, held)}, and ${issue.message.replace(/^Invalid input: /, "")}`;
 		})
 		.join("; ");
 }
+
+/** The start of the refusal of a record that doesn't fit its type's schema, as a write or a read of it takes the refusal. */
+export const unfitRecordRefusal = (label: string, writing: boolean): string =>
+	writing ? `A ${label} record can't be written because it doesn't fit its type's schema` : `A stored ${label} record can't be read because it doesn't fit its type's schema`;
+
+/** The remedy of a write of a record that doesn't fit its type's schema, which says what the write needs. */
+export const WRITE_REMEDY = "Write the fields as the type's schema requires.";
+
+/** The remedy of a read of a stored record that doesn't fit its type's schema, which says how to correct the store. */
+export const READ_REMEDY = "Correct the stored record to fit the schema, or write it again.";
 
 /** Returns what a type's schema parsed of a record, as the schema's output. A record the schema refuses is refused with each
  *  field's cause, so a store writes, and a read returns, only records that fit their type: `writing` names the write, else the read. */
 export function parsedRecord<S extends z.ZodType>(schema: S, label: string, value: unknown, writing: boolean): z.output<S> {
 	const parsed = schema.safeParse(value);
 	if (parsed.success) return parsed.data;
-	const act = writing ? `A write of a ${label} record is refused` : `A stored ${label} record is refused on read`;
-	throw new Error(
-		`${act}: ${refusedFields(parsed.error, value)}. ${writing ? "Write the fields as the type's schema states them" : "Correct the record to the type's schema, or write it again"}.`,
-	);
+	throw new Error(`${unfitRecordRefusal(label, writing)}: ${refusedFields(parsed.error, value)}. ${writing ? WRITE_REMEDY : READ_REMEDY}`);
 }
 
 /** Returns a record its type's schema parsed, as `parsedRecord` parses it, read by its fields. */

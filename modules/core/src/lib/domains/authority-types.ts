@@ -217,7 +217,7 @@ export type TRequestSigner = (request: TOutgoingRequest, action: string, delegat
  *  requests the action, which its remedy states. */
 // X-DECISION: the refusal is returned to a caller outside this instance, so it names none of the keys this process holds; its remedy states the action.
 export const undelegatedRefusal = (delegator: string, action: string, target: string): TRpcRefusal => ({
-	error: `${target} doesn't hold a delegation of ${action} from ${delegator} to this instance, and a step on another host runs for a caller only under the caller's delegation. Request ${action}, and delegate it at ${target} from ${delegator} to this instance`,
+	error: `${target} has no delegation of ${action} from ${delegator} to this instance. A step on another host can run for a caller only when the caller has delegated the action to this instance there. Request ${action}, then delegate it at ${target} from ${delegator} to this instance`,
 	remedy: { do: "request", action },
 	verdict: VERDICT.refuted,
 });
@@ -230,8 +230,8 @@ export const SIGNER_FIELD = "key";
 export const unheldSignerRefusal = (signer: string, held: readonly string[]): TRpcRefusal => ({
 	error:
 		held.length === 0
-			? `the call signs as ${signer}, and this process holds no signing keys. Hold ${signer}'s key, or register a signer`
-			: `the call signs as ${signer}, and this process holds only the keys of ${held.join(", ")}. Hold ${signer}'s key, or sign as a key this process holds`,
+			? `the call is to be signed as ${signer}, and this process has no signing keys. Give this process ${signer}'s key, or register a signer`
+			: `the call is to be signed as ${signer}, and this process has only the keys of ${held.join(", ")}. Give this process ${signer}'s key, or sign as one of the keys it has`,
 	refused: { cause: REFUSAL_CAUSE.unheld, ref: { persistedAs: PRINCIPAL_LABEL, id: signer } },
 	remedy: { do: REMEDY.edit, field: SIGNER_FIELD },
 	verdict: VERDICT.refuted,

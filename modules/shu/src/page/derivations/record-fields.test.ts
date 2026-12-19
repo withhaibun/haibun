@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { recordIri } from "@haibun/core/lib/records/derivations/record-iri.js";
-import { idOf, objectId, persistedTypeOf } from "./record-fields.js";
+import { idOf, NO_RECORD_ID_REFUSAL, objectId, persistedTypeOf } from "./record-fields.js";
 import { paneIdOf } from "./pane-kinds.js";
 
 describe("objectId: one cross-system object handle", () => {
@@ -26,6 +26,6 @@ describe("a record's id", () => {
 	const noIdField = () => undefined;
 	it("reads the id a record IRI states, decoded, and refuses an @id that isn't a record IRI without the id field", () => {
 		expect(idOf({ "@id": recordIri("record", "Capability", "urn:uuid:a/b") }, noIdField)).toBe("urn:uuid:a/b");
-		expect(() => idOf({ "@id": "urn:uuid:a" }, noIdField)).toThrow(/doesn't carry a record IRI or the id field/);
+		expect(() => idOf({ "@id": "urn:uuid:a" }, noIdField)).toThrow(NO_RECORD_ID_REFUSAL);
 	});
 });

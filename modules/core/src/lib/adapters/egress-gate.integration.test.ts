@@ -8,15 +8,22 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { DNS_PORT, endpointAt, endpointOn } from "../domains/egress.js";
 import { LOOPBACK_HOSTS, namesHost, NET_NARROWS_BY_HOST } from "../domains/read-hosts.js";
 import {
+	admittedDestinationClause,
+	BLOCKED_SAID,
+	connectionToSaid,
 	egress,
 	EgressRefused,
 	guardProcess,
 	holdReadsHosts,
 	hostResolvedTo,
 	inEgressZone,
+	NOT_OPENED_IN_EGRESS_SAID,
+	OPEN_INSIDE_EGRESS_SAID,
 	READS_HOSTS_MARK,
+	readsHostsListSaid,
 	ReadsHostRefused,
 	RESOLVED_MARK,
+	UNSTATED_CONNECTION_SAID,
 	WHOLE_PROCESS_MARK,
 	withinEgressZone,
 	workerGuard,
@@ -114,7 +121,7 @@ describe("the egress gate", () => {
 		const before = accepted;
 		await withinEgressZone(async () => {
 			expect(inEgressZone()).toBe(true);
-			for (const refusal of await eachRefused()) expect(refusal.message).toContain(`a connection to 127.0.0.1:${port}`);
+			for (const refusal of await eachRefused()) expect(refusal.message).toContain(connectionToSaid(`127.0.0.1:${port}`));
 		});
 		// The server accepts connections in the order they arrive, so once it accepts one opened after the zone's requests, it has
 		// accepted any connection those requests opened.
@@ -146,19 +153,22 @@ describe("the egress gate", () => {
 
 	it("refuses each client inside an exit for another destination, in the zone or outside it, naming the destination the exit admits", async () => {
 		const elsewhere = endpointAt(`http://127.0.0.1:${port + 1}/`, OPTION);
-		const admitted = `the exit it is in admits endpoint 127.0.0.1:${port + 1} (${OPTION}) alone`;
+		const admitted = admittedDestinationClause(`endpoint 127.0.0.1:${port + 1} (${OPTION})`);
 		for (const refusal of await egress(elsewhere, eachRefused)) expect(refusal.message).toContain(admitted);
 		for (const refusal of await withinEgressZone(() => egress(elsewhere, eachRefused))) expect(refusal.message).toContain(admitted);
 	});
 
 	it("names the code that opened a refused connection, and how to open it", async () => {
 		const refusal = await withinEgressZone(() => refusalOf(rawConnection));
-		expect(refusal?.message).toMatch(/opened by .*egress-gate\.integration\.test\.ts:\d+:\d+.* is refused: it is outside an exit\. Open it inside egress\(destination, act\)/);
+		expect(refusal?.message).toContain(import.meta.filename);
+		expect(refusal?.message).toContain(BLOCKED_SAID);
+		expect(refusal?.message).toContain(NOT_OPENED_IN_EGRESS_SAID);
+		expect(refusal?.message).toContain(OPEN_INSIDE_EGRESS_SAID);
 	});
 
 	it("refuses a connection to a socket file, which doesn't state a host and port", async () => {
 		const refusal = await withinEgressZone(() => refusalOf(() => connected(() => net.connect("/a/socket/file/that/isnt/opened"))));
-		expect(refusal?.message).toContain("a connection that doesn't state a host and port");
+		expect(refusal?.message).toContain(UNSTATED_CONNECTION_SAID);
 	});
 
 	it("admits a fetch of an address that holds its own content, which doesn't open a connection", async () => {
@@ -257,7 +267,7 @@ describe("the hosts a run's config names", () => {
 		expect(refusal?.readsHosts, "the list the config states").toEqual(["nextcloud.example"]);
 		expect(refusal?.refused).toEqual({ cause: "egress", destination: `${ELSEWHERE}:9999`, block: "unlisted" });
 		expect(refusal?.remedy).toEqual({ do: "edit", field: "readsHosts" });
-		expect(refusal?.message).toContain(`its config's readsHosts names nextcloud.example`);
+		expect(refusal?.message).toContain(readsHostsListSaid(["nextcloud.example"]));
 		expect(accepted - before, "the refused request opened no connection").toBe(0);
 		expect(await egress(endpointOn({ host: ELSEWHERE, port: 9999 }, OPTION), () => attempted(() => net.connect(9999, ELSEWHERE)))).toBeInstanceOf(ReadsHostRefused);
 	});

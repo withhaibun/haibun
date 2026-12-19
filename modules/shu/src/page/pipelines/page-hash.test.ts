@@ -9,6 +9,7 @@ import { describe, expect, it } from "vitest";
 import { canonicalizeArrival, hashParams, panesLast } from "../derivations/address.js";
 import { HASH_WRITE, hashParam, mergeHashParams, onHashChanged, pageAddress, writeHash } from "../controllers/hash-controller.js";
 import { carryAnActuality, serveThePage } from "../../test/setup.js";
+import { emptyHashParamRefusal } from "./page-hash.js";
 
 describe("canonicalizeArrival", () => {
 	const base = "#?label=File&sort=dateModified&col=shu-monitor-column&active=shu-monitor-column";
@@ -75,7 +76,7 @@ describe("params a view writes into the hash", () => {
 		expect(hashParam("u-goal")).toBeUndefined();
 		expect(hashParam("label"), "and removing a deep link is not a reset").toBe("File");
 		expect(() => mergeHashParams({ "u-goal": "" }, HASH_WRITE.replacement), "an empty value is refused, since the hash doesn't distinguish it from a removed one").toThrow(
-			/"u-goal" is set to an empty value/,
+			emptyHashParamRefusal("u-goal"),
 		);
 	});
 

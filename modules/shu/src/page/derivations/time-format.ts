@@ -52,10 +52,13 @@ function calendarDay(instant: Date, timeZone: string): { day: number; weekday: n
 	return { day: Date.UTC(year, Number(parts.month) - 1, Number(parts.day)) / DAY_MS, weekday, year };
 }
 
+/** The message for a text that doesn't state an instant, which can't be formatted as one. */
+export const notAnInstantRefusal = (value: string): string => `"${value}" doesn't state an instant, so it can't be formatted as one`;
+
 /** Returns `value` formatted relative to `now` in `zone`. Throws where `value` doesn't state an instant. */
 export function formatInstant(value: string, now: Date, { locale, timeZone }: TReaderZone): string {
 	const instant = new Date(value);
-	if (Number.isNaN(instant.getTime())) throw new Error(`"${value}" doesn't state an instant, so it can't be formatted as one`);
+	if (Number.isNaN(instant.getTime())) throw new Error(notAnInstantRefusal(value));
 	const time = dateFormat(locale, { timeZone, hour: "2-digit", minute: "2-digit" }).format(instant);
 	const at = calendarDay(instant, timeZone);
 	const today = calendarDay(now, timeZone);

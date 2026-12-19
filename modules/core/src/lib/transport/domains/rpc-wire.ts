@@ -205,6 +205,15 @@ export { RELOAD, REMEDY };
 /** Formats a version for a refusal message. */
 const versionSaid = (version: unknown) => (typeof version === "number" ? `version ${version}` : "a version from before versions were stated");
 
+/** The first sentence of a protocol refusal where the client is the older side. */
+export const CLIENT_OLDER_THAN_INSTANCE = "This client is older than the instance";
+/** The first sentence of a protocol refusal where the instance is the older side. */
+export const INSTANCE_OLDER_THAN_CLIENT = "The instance is older than this client";
+
+/** The message of a protocol refusal: which side is older, then the version each side states. */
+export const protocolMismatchSaid = (older: string, client: unknown, instance: unknown): string =>
+	`${older}. The client's RPC protocol is ${versionSaid(client)}. The instance's RPC protocol is ${versionSaid(instance)}.`;
+
 /** Returns the refusal for a client at RPC protocol `client` and an instance at `instance`, or undefined where the
  *  versions match. A side that doesn't state a version is the older one. An older client's remedy is a reload. The
  *  reload loads the client's installed build. The refusal of an older instance doesn't carry a remedy, since the instance
@@ -212,12 +221,8 @@ const versionSaid = (version: unknown) => (typeof version === "number" ? `versio
 export function protocolRefusal(client: unknown, instance: unknown): TRpcRefusal | undefined {
 	if (client === instance) return undefined;
 	const clientOlder = typeof client !== "number" || (typeof instance === "number" && client < instance);
-	const older = clientOlder ? "This client is older than the instance" : "The instance is older than this client";
-	return {
-		error: `${older}. The client's RPC protocol is ${versionSaid(client)}. The instance's RPC protocol is ${versionSaid(instance)}.`,
-		remedy: clientOlder ? RELOAD.client : undefined,
-		verdict: VERDICT.refuted,
-	};
+	const older = clientOlder ? CLIENT_OLDER_THAN_INSTANCE : INSTANCE_OLDER_THAN_CLIENT;
+	return { error: protocolMismatchSaid(older, client, instance), remedy: clientOlder ? RELOAD.client : undefined, verdict: VERDICT.refuted };
 }
 
 /** Returns a host's refusal of a call that reads actuality `stated`. The host holds actuality `held`. Returns undefined
@@ -226,7 +231,7 @@ export function protocolRefusal(client: unknown, instance: unknown): TRpcRefusal
 export function actualityRefusal(stated: unknown, held: TActualityId): TRpcRefusal | undefined {
 	if (stated === held || stated === undefined) return undefined;
 	return {
-		error: `This instance holds actuality ${held}. The call reads actuality ${String(stated)}. This instance doesn't hold that actuality.`,
+		error: `The call names actuality ${String(stated)}, and this instance is now at actuality ${held}. This happens when the instance replaced its records after the caller read them, such as on a restart.`,
 		remedy: RELOAD.actuality,
 		verdict: VERDICT.refuted,
 	};
@@ -234,8 +239,8 @@ export function actualityRefusal(stated: unknown, held: TActualityId): TRpcRefus
 
 /** The refusal of a call that doesn't state `actualityId`. The handshake returns it. */
 // X-DECISION: the remedy is `call` with the handshake's method, which the remedy schema states for a step to call, since a handshake is the one call that returns the id.
-const actualityUnstated: TRpcRefusal = {
-	error: `This call doesn't state actualityId. Call ${ACTION_BEGIN}, whose response holds the actualityId, and state it in each call.`,
+export const actualityUnstated: TRpcRefusal = {
+	error: `This call has no actualityId. Call ${ACTION_BEGIN} first, and send the actualityId from its response with each later call.`,
 	remedy: { do: REMEDY.call, step: ACTION_BEGIN },
 	verdict: VERDICT.refuted,
 };
@@ -272,18 +277,21 @@ export type TRpcAnswer = { kind: "answered"; body: unknown } | ({ kind: "refused
 /** Formats a remedy as text: a place that can't offer it as a control states it so, and a control discloses it as its detail. */
 export function remedySaid(remedy: TRemedy): string {
 	if (remedy.do === "sign-in") return `sign in at ${remedy.at}`;
-	if (remedy.do === "request") return `request ${remedy.action} from a key that delegates it`;
+	if (remedy.do === "request") return `request ${remedy.action} from the owner of a key that can delegate it`;
 	if (remedy.do === PROVE_KEY.do)
-		return "sign the call with a key that holds this instance's delegation. A refusal of a call without that proof leaves out whether the step exists and the action it requires";
+		return "sign the call with a key that this instance has delegated to. Until a call is signed that way, its refusal doesn't show whether the step exists or which action it requires";
 	if (remedy.do === "open") return `open ${openedRefSaid(remedy.ref)}`;
 	if (remedy.do === OPEN_DECLARATION) return `open the declaration ${sourceLinkSaid(remedy.source)} at ${remedy.source.href}`;
 	if (remedy.do === REMEDY.call) return `call ${remedy.step}`;
 	if (remedy.do === REMEDY.edit) return `correct ${remedy.field}`;
-	if (remedy.do === REMEDY.approve) return `sign the call again, hold it under a challenge from ${remedy.step}, and approve it on ${remedy.page}`;
-	if (remedy.do === REMEDY.delegate) return `sign the delegation from ${String(remedy.parent.id)} with the key of its controller, and call ${remedy.step} with it`;
+	if (remedy.do === REMEDY.approve)
+		return `sign the call again without sending it, pass the signed request to ${remedy.step} to get a challenge, and approve the request on ${remedy.page}`;
+	if (remedy.do === REMEDY.delegate)
+		return `sign the delegation from ${String(remedy.parent.id)} with the key of that capability's controller, and call ${remedy.step} with the signed delegation`;
 	if (remedy.do === REMEDY.sign)
-		return `sign the credential issued by ${remedy.credential.issuer} with its key, stating the nonce ${remedy.nonce}, and call ${remedy.step} with it`;
-	return remedy.what === "client" ? "reload the client" : `read the ${remedy.what} again`;
+		return `sign the credential issued by ${remedy.credential.issuer} with the issuer's key, put the nonce ${remedy.nonce} in its proof, and call ${remedy.step} with the signed credential`;
+	if (remedy.what === "client") return "reload the client";
+	return remedy.what === "actuality" ? "read this instance's current actuality again" : "read again what the caller's key is allowed";
 }
 
 /** A refusal's text, as a log, a page that can't render its fields and an MCP result state it: its cause, then its remedy in words. */
@@ -332,7 +340,7 @@ const CausedRefusalSchema = z.object({ name: z.literal(CAUSED_REFUSAL), refused:
  *  with that field to correct as its remedy. */
 export function parseRefused(error: z.ZodError, under: readonly string[]): CausedRefusal {
 	const [issue] = error.issues;
-	if (issue === undefined) throw new Error(`a parse that failed states no issue: ${error.message}`);
+	if (issue === undefined) throw new Error(`a failed parse reported no issue: ${error.message}`);
 	const field = [...under, ...issue.path.map(String)].join(".");
 	return new CausedRefusal({ cause: REFUSAL_CAUSE.invalid, field, issue: issue.code }, { do: REMEDY.edit, field }, `${field}: ${issue.message}`);
 }
@@ -447,14 +455,17 @@ export async function readRpcAnswer(method: string, res: Response): Promise<TRpc
 	return res.ok ? { kind: "answered", body } : { kind: "refused", ...RpcRefusalSchema.parse(body) };
 }
 
+/** The words that follow a method and the site that returned a value which doesn't parse. */
+export const UNFITTING_ANSWER_SAID = "returned a value that doesn't fit the schema its caller expects:";
+/** The closing line of a refused value, which names what to correct. */
+export const CORRECT_PRODUCTS_SAID = "Correct the step's products, or the schema the caller passes for them.";
+
 /** Returns the value a call returned, parsed with the schema its caller states. Throws where the value doesn't parse, naming the
  *  method, the site that returned it and each field the schema refuses, so a caller fails at the boundary and not where it reads a field. */
 export function parsedAnswer<S extends z.ZodType>(method: string, site: string, schema: S, body: unknown): z.output<S> {
 	const parsed = schema.safeParse(body);
 	if (parsed.success) return parsed.data;
-	throw new Error(
-		`${method} at ${site} returned a value its caller's schema refuses:\n${z.prettifyError(parsed.error)}\nCorrect the step's products, or the schema the caller passes for them.`,
-	);
+	throw new Error(`${method} at ${site} ${UNFITTING_ANSWER_SAID}\n${z.prettifyError(parsed.error)}\n${CORRECT_PRODUCTS_SAID}`);
 }
 
 /** Returns the body of a host's response to a call. Throws a RefusedCall where the response is a refusal. */
@@ -518,6 +529,8 @@ export const provesNothing: TProveRequest = (request) => Promise.resolve(request
  * It throws on a malformed line. JSON.stringify writes every line on this wire, so a line that doesn't parse came from
  * another writer. Skipping it would drop part of a response without an error.
  */
+/** The refusal of a stream line that doesn't parse as JSON, naming the start of the line. */
+export const streamLineNotJsonRefusal = (line: string): string => `stream carried a line that is not JSON: ${line.slice(0, 200)}`;
 export async function* readNdjson<T>(body: ReadableStream<Uint8Array>): AsyncGenerator<T, void, unknown> {
 	const reader = body.getReader();
 	const decoder = new TextDecoder();
@@ -525,7 +538,7 @@ export async function* readNdjson<T>(body: ReadableStream<Uint8Array>): AsyncGen
 		try {
 			return JSON.parse(line) as T;
 		} catch {
-			throw new Error(`stream carried a line that is not JSON: ${line.slice(0, 200)}`);
+			throw new Error(streamLineNotJsonRefusal(line));
 		}
 	};
 	let buffer = "";

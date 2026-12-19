@@ -15,6 +15,6 @@ export const BodyDigestSchema = BodySchema.pick({ [BODY_DIGEST]: true });
  *  stamped digests doesn't. */
 export function heldBodyDigest(bodyId: string, fields: unknown): string {
 	const parsed = BodyDigestSchema.safeParse(fields);
-	if (!parsed.success) throw new Error(`the Body "${bodyId}" the store holds doesn't state its digest. Write the Body again, so its write stamps the digest`);
+	if (!parsed.success) throw new Error(`the stored Body "${bodyId}" has no digest. Write the Body again so that its digest is recorded`);
 	return parsed.data[BODY_DIGEST];
 }

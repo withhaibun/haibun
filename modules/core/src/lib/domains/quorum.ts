@@ -17,19 +17,22 @@ export const DeclaredQuorumSchema = z
 	.strict()
 	.refine(({ required, actions }) => required >= 2 || actions.length === 0, {
 		path: ["actions"],
-		message: "an action runs only as an invoked change request's call where the quorum is 2 or more, so a quorum of 1 lists none",
+		message: "a quorum of 1 can't list actions: an action that runs only through an invoked change request needs a quorum of 2 or more",
 	});
 export type TDeclaredQuorum = z.infer<typeof DeclaredQuorumSchema>;
 
 // X-DECISION: the quorum is a field of actuality's runtime, which the stepper whose store enforces it declares through `declareQuorum`, as
 // the logic stepper sets the prover, since core's gate reads it for every call and core doesn't read a downstream stepper's options.
+/** The refusal of a second quorum declared beside the one an instance holds, which says to declare one quorum. */
+export const twoQuorumsRefusal = (held: TDeclaredQuorum, declared: TDeclaredQuorum): string =>
+	`two different quorums are declared: ${canonicalJson(held)} first, and then ${canonicalJson(declared)}. Declare one quorum`;
+
 /** Declares `stated` as actuality's quorum. A stepper declares it as each feature starts, so the same quorum declared again is kept, and
  *  another is refused, since one instance holds one quorum. */
 export function declareQuorum(runtime: TRuntime, stated: TDeclaredQuorum): void {
 	const declared = DeclaredQuorumSchema.parse(stated);
 	const held = runtime.quorum;
-	if (held !== undefined && canonicalJson(held) !== canonicalJson(declared))
-		throw new Error(`actuality declares the quorum ${canonicalJson(held)}, and a stepper declares ${canonicalJson(declared)}. Declare one quorum`);
+	if (held !== undefined && canonicalJson(held) !== canonicalJson(declared)) throw new Error(twoQuorumsRefusal(held, declared));
 	runtime.quorum = declared;
 }
 

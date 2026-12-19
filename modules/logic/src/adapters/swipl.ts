@@ -24,13 +24,16 @@ type TRuntime = Awaited<ReturnType<typeof SWIPL>>;
 
 const PrologAnswerSchema = z.record(z.string(), z.unknown()).nullable();
 
+/** The phrase of a goal that fails in the step program, which the refusal of the goal states with its cause. */
+export const STEP_PROGRAM_FAILED = "failed in the step program";
+
 /** Runs a goal once and returns its bindings. Throws with the goal and the runtime's result where the goal doesn't succeed. */
 function once(runtime: TRuntime, goal: string, input?: Record<string, unknown>): Record<string, unknown> {
 	const answer = PrologAnswerSchema.parse(runtime.prolog.query(goal, input).once());
 	if (answer === null || answer.success !== true) {
 		const cause = answer?.error;
 		const error = cause === undefined ? "" : `: ${typeof cause === "string" ? cause : JSON.stringify(cause)}`;
-		throw new Error(`The query \`${goal}\` failed in the step program${error}. ${DIFFERENT_BUILDS}`);
+		throw new Error(`The query \`${goal}\` ${STEP_PROGRAM_FAILED}${error}. ${DIFFERENT_BUILDS}`);
 	}
 	return answer;
 }

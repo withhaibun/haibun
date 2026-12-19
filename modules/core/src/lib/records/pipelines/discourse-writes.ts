@@ -74,7 +74,7 @@ export async function declaringTexts(store: TRecordReader, names: readonly TReco
 	return new Map(
 		readingOf.map(([curie, reading]) => {
 			const [text] = referencedNames(readings.get(curieOf(reading))?.[LinkRelations.USED.rel]);
-			if (text === undefined) throw new Error(`the reading ${reading.id} that wrote ${curie} doesn't name the text it read`);
+			if (text === undefined) throw new Error(`the reading ${reading.id} that wrote ${curie} has no link to the text it read`);
 			return [curie, { reading: reading.id, text }];
 		}),
 	);
@@ -126,14 +126,14 @@ export function levelWithin(textLevel: AccessLevel, levels: readonly AccessLevel
 
 function linkedType(vocab: TLinkVocabulary, persistedAs: string): TLinkedType {
 	const type = vocab.typeOf(persistedAs);
-	if (type === undefined) throw new Error(`${persistedAs} isn't a persisted type, so a text doesn't state a record of it`);
+	if (type === undefined) throw new Error(`${persistedAs} isn't a persisted type, so a text can't declare a record of that type`);
 	return type;
 }
 
 /** Returns the field of `type` a vocabulary term maps to. Throws where the type doesn't map it. */
 function fieldOfTerm(type: TLinkedType, persistedAs: string, term: string): string {
 	const field = type.fieldOf(term);
-	if (field === undefined) throw new Error(`${persistedAs} doesn't declare a field for ${term}, which a record a text declares states`);
+	if (field === undefined) throw new Error(`the type ${persistedAs} has no field for the term ${term}, which a record declared in a text uses`);
 	return field;
 }
 
@@ -213,7 +213,7 @@ export async function readTypedLinks(
 		const known = levels.get(curieOf(name));
 		if (known !== undefined) return known;
 		const held = await recordOf(store, name.label, name.id, AccessQuery.all);
-		if (held === undefined) throw new Error(`${curieOf(name)} isn't a record the store holds, so a reading doesn't write an edge from it`);
+		if (held === undefined) throw new Error(`${curieOf(name)} isn't in the store, so a reading can't write an edge from it`);
 		const level = statedLevel(held[LinkRelations.ACCESS_LEVEL.rel]);
 		levels.set(curieOf(name), level);
 		return level;
@@ -374,6 +374,10 @@ export async function createNote(
 	return noteId;
 }
 
+/** The refusal of a reply addressed to an audience other than the one its annotated record is posted in, which names the record's audience, if it has one. */
+export const replyAudienceRefusal = (label: string, id: string, audience: string, postedIn: string | undefined): string =>
+	`the annotation of the ${label} "${id}" is addressed to the audience ${audience}, but that record ${postedIn === undefined ? "isn't posted in any audience" : `is posted in ${postedIn}`}. A reply must be posted in the same audience as the record it annotates.`;
+
 /** The audience edge of a note posted in `audience` as a reply to the record `label` `id`: the edge of the annotated record, which is
  *  posted in that audience, so the note is posted beside the record. Refuses an audience other than the record's. */
 async function audienceOfAnnotated(
@@ -384,13 +388,11 @@ async function audienceOfAnnotated(
 ): Promise<{ edge: Record<string, unknown>; level: AccessLevel }> {
 	const [posted, ...others] = await store.query({ subject: id, predicate: LinkRelations.AUDIENCE.rel, namedGraph: label });
 	if (posted === undefined || others.length > 0 || posted.object !== audience || posted.objectType === undefined)
-		throw new Error(
-			`the annotation of ${label} "${id}" states the audience ${audience}, and the record ${posted === undefined ? "isn't posted in one" : `is posted in ${String(posted.object)}`}: a reply is posted in the audience of the record it annotates`,
-		);
+		throw new Error(replyAudienceRefusal(label, id, audience, posted === undefined ? undefined : String(posted.object)));
 	const record = await recordOf(store, label, id, AccessQuery.all);
 	if (record === undefined)
 		throw new Error(
-			`the annotation of ${label} "${id}" names a record that the store doesn't hold. A reply in its audience takes that record's level. Write the annotated record first`,
+			`the annotation of the ${label} "${id}" refers to a record that isn't in the store. A reply posted in an audience is written at that record's access level, so write the annotated record first.`,
 		);
 	const level = statedLevel(record[LinkRelations.ACCESS_LEVEL.rel]);
 	return { edge: { [LinkRelations.AUDIENCE.rel]: referenceTo(String(posted.objectType), audience) }, level };
@@ -414,12 +416,12 @@ async function anchorPassages(
 	const part = { exact: a.exact, ...(a.prefix === undefined ? {} : { prefix: a.prefix }), ...(a.suffix === undefined ? {} : { suffix: a.suffix }) };
 	const bodies = await quotedBodiesOf(store, a);
 	const [source, ...linked] = [part, ...links].map((quoted) => anchorSourceOf(a, bodies, quoted, a.quoted));
-	if (source === undefined) throw new Error(`the annotation of ${a.label} "${a.id}" doesn't state the passage it anchors`);
+	if (source === undefined) throw new Error(`the annotation of the ${a.label} "${a.id}" doesn't give the passage it anchors`);
 	const { specificResourceId } = await anchorPart(store, source, part, at, stated);
 	const linkedSpecificResourceIds: string[] = [];
 	for (const [index, link] of links.entries()) {
 		const linkSource = linked[index];
-		if (linkSource === undefined) throw new Error(`the annotation of ${a.label} "${a.id}" doesn't read the Body of its link ${index}`);
+		if (linkSource === undefined) throw new Error(`no Body was found for link ${index} of the annotation of the ${a.label} "${a.id}"`);
 		linkedSpecificResourceIds.push((await anchorPart(store, linkSource, link, at, { accessLevel: stated.accessLevel })).specificResourceId);
 	}
 	return { specificResourceId, linkedSpecificResourceIds };
@@ -455,12 +457,16 @@ export async function writeAnnotation(
 	return { noteId, specificResourceId, ...(linkedSpecificResourceIds.length > 0 ? { linkedSpecificResourceIds } : {}) };
 }
 
+/** The refusal of a tag of a passage of the record `label` `id`, which the store doesn't hold. */
+export const passageOfMissingRecordRefusal = (label: string, id: string): string =>
+	`a passage of the ${label} "${id}" can't be tagged because that record isn't in the store. Write the record first.`;
+
 /** Writes a Tagging (`oa:tagging`) at `at` (an ISO time) of the passage of (label, id) that `a` quotes with the Concept `a.concept`
  *  names, which the store holds, and returns its id and its anchor's. The anchor and the tagging take the level of the record, as a tag of the record does, and the store
  *  states the tagging's maker, the caller, so a reader tags a passage with a concept once. Refuses a record the store doesn't hold. */
 export async function writeTagging(store: TReadingStore, a: TAnnotatedPassage & { concept: string }, at: string): Promise<{ taggingId: string; specificResourceId: string }> {
 	const record = await recordOf(store, a.label, a.id, AccessQuery.all);
-	if (record === undefined) throw new Error(`the tag of a passage of ${a.label} "${a.id}" names a record the store doesn't hold. Write the record first`);
+	if (record === undefined) throw new Error(passageOfMissingRecordRefusal(a.label, a.id));
 	const level = statedLevel(record[LinkRelations.ACCESS_LEVEL.rel]);
 	const { specificResourceId } = await anchorPassages(store, a, [], at, { accessLevel: level });
 	const taggingId = await store.merge({

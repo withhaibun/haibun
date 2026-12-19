@@ -40,7 +40,7 @@ import {
 	backgroundNamesSchema,
 	createEnumDomainDefinition,
 } from "../lib/domains/domains.js";
-import { findFeatures } from "../lib/domains/features.js";
+import { findFeatures, singleFeatureRefusal } from "../lib/domains/features.js";
 import { provedList, proveStatements, stepperContext } from "../lib/actuality/pipelines/step-dispatch.js";
 import { QuadStore } from "../lib/steps/pipelines/quad-store.js";
 import { declaredSources, remoteQuadStore } from "./root.js";
@@ -502,7 +502,7 @@ class Haibun extends AStepper implements IHasCycles {
 				for (const bgName of backgroundNamesSchema.parse(line.replace(/^Backgrounds:\s*/i, ""))) {
 					const bg = findFeatures(bgName, backgrounds);
 					if (bg.length !== 1) {
-						throw new Error(`can't find single "${bgName}.feature" from ${backgrounds.map((b) => b.path).join(", ")}`);
+						throw new Error(singleFeatureRefusal(bgName, backgrounds));
 					}
 				}
 				return false;

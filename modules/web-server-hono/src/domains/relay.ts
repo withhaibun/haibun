@@ -13,6 +13,9 @@ export const RELAYED_EXCHANGES = "relayed exchanges";
 export type TRelayed = { readonly port: number; readonly target: string };
 /** A parsed relay entry before `self` / `self+<offset>` resolution. */
 export type TRelayedSpec = { readonly port: string; readonly target: string };
+/** The parse error for a port that more than one relay names. */
+export const portReusedRefusal = (port: string): string => `more than one relay uses the port ${port}. Give each relay its own port`;
+
 /** How a config states its relays: `port=origin` pairs, separated by commas. A port or a target may name a port relative to this process's
  *  web server, as `self` or `self+<offset>`. */
 export const RELAYS_FORMAT = `port=origin (or ${SELF_PORT}[+<offset>]) pairs separated by commas, such as 8411=http://127.0.0.1:8401`;
@@ -26,8 +29,8 @@ export function parsedRelays(text: string): { result: TRelayedSpec[] } | { parse
 		const listening = Number(port);
 		const validPort = port !== undefined && (selfPortOffset(port) !== undefined || (Number.isInteger(listening) && listening > 0));
 		const validTarget = target !== undefined && (selfPortOffset(target) !== undefined || URL.canParse(target));
-		if (rest.length > 0 || !validPort || !validTarget) return { parseError: `"${pair}" isn't a relay. State the relays as ${RELAYS_FORMAT}` };
-		if (seenPorts.has(port)) return { parseError: `the relays state a port twice: ${port}. Give each relay its own port` };
+		if (rest.length > 0 || !validPort || !validTarget) return { parseError: `"${pair}" isn't a valid relay. Write the relays as ${RELAYS_FORMAT}` };
+		if (seenPorts.has(port)) return { parseError: portReusedRefusal(port) };
 		seenPorts.add(port);
 		relays.push({ port, target });
 	}
@@ -39,13 +42,14 @@ export function resolveRelays(specs: readonly TRelayedSpec[], selfPort: number |
 	const resolved = specs.map(({ port, target }) => {
 		const portOffset = selfPortOffset(port);
 		const targetOffset = selfPortOffset(target);
-		if ((portOffset !== undefined || targetOffset !== undefined) && selfPort === undefined) throw new Error(`relay ${port}=${target} requires WebServerStepper`);
+		if ((portOffset !== undefined || targetOffset !== undefined) && selfPort === undefined)
+			throw new Error(`the relay ${port}=${target} uses the web server's own port (${SELF_PORT}), which needs WebServerStepper. Add WebServerStepper to the configuration.`);
 		const resolvedPort = portOffset !== undefined ? (selfPort as number) + portOffset : Number(port);
 		const resolvedTarget = targetOffset !== undefined ? `http://127.0.0.1:${(selfPort as number) + targetOffset}` : target;
 		return { port: resolvedPort, target: resolvedTarget };
 	});
 	const ports = resolved.map(({ port }) => port);
-	if (new Set(ports).size !== ports.length) throw new Error(`the relays state a port twice: ${ports.join(", ")}. Give each relay its own port`);
+	if (new Set(ports).size !== ports.length) throw new Error(`more than one relay uses the same port: ${ports.join(", ")}. Give each relay its own port`);
 	return resolved;
 }
 

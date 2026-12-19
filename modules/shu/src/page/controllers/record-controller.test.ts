@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import { declareSpec } from "../../test/catalog-fixture.js";
 import { STORED_TYPE_PROP } from "../../domains/elements.js";
 import { extractBodyLiterals, extractFieldEntries, idOf, instanceLabel, isVisibleKey, recordTime } from "./record-controller.js";
-import { isReferenceEdge, SPA_PROPS } from "../derivations/record-fields.js";
+import { isReferenceEdge, NO_RECORD_ID_REFUSAL, SPA_PROPS } from "../derivations/record-fields.js";
 
 /** A type whose id and title field names don't match another type's fields. Only its declaration resolves them. */
 const CONCEPT = { type: "Concept", idField: "conceptId", titleField: "title" } as const;
@@ -71,7 +71,7 @@ describe("a record's id and title", () => {
 	});
 
 	it("rejects a record that doesn't carry an @id or its declared id field", () => {
-		expect(() => idOf({ "@type": CONCEPT.type, [CONCEPT.titleField]: "Watershed" })).toThrow(/doesn't carry a record IRI or the id field its type declares/);
+		expect(() => idOf({ "@type": CONCEPT.type, [CONCEPT.titleField]: "Watershed" })).toThrow(NO_RECORD_ID_REFUSAL);
 	});
 });
 

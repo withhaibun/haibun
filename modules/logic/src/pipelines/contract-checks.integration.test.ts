@@ -13,7 +13,8 @@ import { NODE_KEY } from "@haibun/core/lib/records/domains/unit.js";
 import { recordTermsOf } from "./record-terms.js";
 import { getDefaultWorld } from "@haibun/core/lib/test/lib.js";
 import { logicEngine, reasoner } from "../root.js";
-import { contractChecks, contractProofs } from "./contract-checks.js";
+import { DERIVE, contractChecks, contractProofs } from "./contract-checks.js";
+import { STATEMENT_REFERS_TO_PRODUCTS } from "../derivations/contract-terms.js";
 import { proofFrames } from "../derivations/proof-frames.js";
 import { declareDomain } from "@haibun/core/lib/domains/declared-at.js";
 
@@ -48,7 +49,7 @@ describe("a call's check against its contract's statements", () => {
 			call(PARENT, grant({ id: "urn:cap:child", allowedAction: "read" })),
 		);
 		expect(checked.verdicts.map(({ verdict }) => verdict)).toEqual([VERDICT.proved, VERDICT.proved, VERDICT.proved]);
-		expect(checked.verdicts[0]?.decidedBy).toBe(`the call's facts derive ( ${iri("urn:cap:parent")} ${iri("urn:cap:child")} ) <urn:haibun:relation:shares_action> true .`);
+		expect(checked.verdicts[0]?.decidedBy).toBe(`${DERIVE} ( ${iri("urn:cap:parent")} ${iri("urn:cap:child")} ) <urn:haibun:relation:shares_action> true .`);
 		expect(checked.facts, "the facts state a grant's field by the IRI its type declares").toContain(
 			`${iri("urn:cap:parent")} <${declaredFieldIri(GRANT.topology, "allowedAction")}> "read"`,
 		);
@@ -100,8 +101,6 @@ describe("a call's check against its contract's statements", () => {
 	});
 
 	it("refuses a statement that names a value the call doesn't state", { timeout: 60_000 }, async () => {
-		await expect((await checks)([holds(SHARES_ACTION, parameter("parent"), PRODUCTS)], call(PARENT))).rejects.toThrow(
-			"names the products, which a call holds once its action returned them",
-		);
+		await expect((await checks)([holds(SHARES_ACTION, parameter("parent"), PRODUCTS)], call(PARENT))).rejects.toThrow(STATEMENT_REFERS_TO_PRODUCTS);
 	});
 });

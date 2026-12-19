@@ -70,6 +70,6 @@ export function compiledExpression(expression: TClassExpression, label: string |
  *  needs entailment throws, naming the part and the reader. */
 export function indexCompiled(expression: TClassExpression, label: string | undefined, filterable: TFilterable, reader: string): TCompiledExpression {
 	const compiled = compiledExpression(expression, label, filterable);
-	if (compiled.entailed !== undefined) throw new Error(`${reader} runs a store's index alone, and \`${compiled.ran.reasoner}\` needs the reasoner`);
+	if (compiled.entailed !== undefined) throw new Error(`${reader} reads only the store's index and can't use the reasoner, which \`${compiled.ran.reasoner}\` needs`);
 	return compiled;
 }

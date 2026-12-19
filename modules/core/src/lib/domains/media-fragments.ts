@@ -57,20 +57,25 @@ export const elementIdOf = (fragment: TFragment): string | undefined => (fragmen
 
 /** The kind of fragment a fragment is, by the key with which it is written. Throws for a key RFC 8118 and Media Fragments don't define,
  *  so a malformed fragment isn't read as one of another media. */
+/** The refusal of a fragment whose value starts with none of the keys the media fragments define, which lists them. */
+export const fragmentKeyRefusal = (value: string): string =>
+	`the fragment ${value} doesn't start with one of the keys ${MEDIA_FRAGMENTS.map(({ key }) => key).join(", ")}, which RFC 8118 and Media Fragments define`;
+
 const specOf = (fragment: TFragment) => {
 	const spec = MEDIA_FRAGMENTS.find(({ key }) => fragment.value.startsWith(`${key}=`));
-	if (spec === undefined)
-		throw new Error(`the fragment ${fragment.value} doesn't name one of the keys ${MEDIA_FRAGMENTS.map(({ key }) => key).join(", ")} that RFC 8118 and Media Fragments define`);
+	if (spec === undefined) throw new Error(fragmentKeyRefusal(fragment.value));
 	return spec;
 };
 
 /** Whether a fragment is read for a media type, as a PDF's page is for a PDF. */
 export const fragmentReads = (fragment: TFragment, mediaType: string): boolean => specOf(fragment).reads(mediaType);
 
+/** The refusal for a fragment read for a media type its kind of media doesn't cover, naming the kind it is a fragment of. */
+export const fragmentOfOtherMediaRefusal = (value: string, of: string, mediaType: string): string => `"${value}" is a fragment of ${of}, and the file is ${mediaType}`;
 /** A fragment read for a media type; a fragment of another kind of media fails, so a reader isn't shown the whole file as
  *  though it were the part. */
 export function assertFragmentReads(fragment: TFragment, mediaType: string): void {
-	if (!fragmentReads(fragment, mediaType)) throw new Error(`"${fragment.value}" is a fragment of ${specOf(fragment).of}, and the file is ${mediaType}`);
+	if (!fragmentReads(fragment, mediaType)) throw new Error(fragmentOfOtherMediaRefusal(fragment.value, specOf(fragment).of, mediaType));
 }
 
 /** The mark extraction writes into a document's text where each page begins, in the form the extractor takes, its page's

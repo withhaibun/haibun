@@ -53,6 +53,10 @@ const findAffordanceRecord = (value: unknown, depth: number): Record<string, unk
 	return undefined;
 };
 
+/** The refusal of an affordance product that states `stated`, one of its component and its pane, without the other. */
+export const affordanceAloneRefusal = (stated: string): string =>
+	`an affordance product states both ${HYPERMEDIA.COMPONENT} and ${HYPERMEDIA.VIEW}, and this one states ${stated} alone`;
+
 /** Parses a product, or a `{ products }` envelope, into its affordance action: `present-about`, `open-component` or `none`.
  *  Throws on a product that names its component or its pane without the other. */
 export function parseAffordanceProduct(product: unknown): TAffordanceProductAction {
@@ -61,10 +65,7 @@ export function parseAffordanceProduct(product: unknown): TAffordanceProductActi
 	if (!candidate) return { kind: "none" };
 	const { [HYPERMEDIA.COMPONENT]: component, [HYPERMEDIA.VIEW]: view, [HYPERMEDIA.SUMMARY]: summary, [HYPERMEDIA.ABOUT]: about } = ProductSchema.parse(candidate);
 	if (about !== undefined) return { kind: "present-about", about, products: candidate };
-	if (component === undefined || view === undefined)
-		throw new Error(
-			`an affordance product states both ${HYPERMEDIA.COMPONENT} and ${HYPERMEDIA.VIEW}, and this one states ${component === undefined ? HYPERMEDIA.VIEW : HYPERMEDIA.COMPONENT} alone`,
-		);
+	if (component === undefined || view === undefined) throw new Error(affordanceAloneRefusal(component === undefined ? HYPERMEDIA.VIEW : HYPERMEDIA.COMPONENT));
 	return { kind: "open-component", view, component, label: summary ?? component, products: candidate };
 }
 

@@ -2,7 +2,7 @@
 import { describe, it, expect, beforeEach } from "vitest";
 import { ViewQuerySchema, type TViewQuery } from "../domains/view-query.js";
 import { SHU_EVENT } from "../../domains/elements.js";
-import { describeSearch, ShuSearchSummary } from "./shu-search-summary.js";
+import { describeSearch, QUERY_SNAPSHOT_MISSING, ShuSearchSummary } from "./shu-search-summary.js";
 import { ShuActivityHistory } from "./shu-activity-history.js";
 import { newPage } from "../../test/setup.js";
 
@@ -42,7 +42,7 @@ describe("shu-search-summary restore", () => {
 		const el = document.createElement("shu-search-summary") as ShuSearchSummary;
 		document.body.appendChild(el);
 		await el.updateComplete;
-		expect(() => el.restore()).toThrow(/doesn't have a query snapshot/);
+		expect(() => el.restore()).toThrow(QUERY_SNAPSHOT_MISSING);
 	});
 
 	it("the x removes the entry without restoring it: the same affordance a step result carries", async () => {

@@ -148,11 +148,11 @@ type TLevelAt = { name: TRecordName; heading: string; source?: string; partOf?: 
 function levelAt(move: TActualityMove, after: TActuality, naming: TLevelNaming): TLevelAt {
 	const featureNum = after.features.length;
 	if (move.type === EVENT_TYPE.actuality) {
-		if (move.in === undefined) throw new Error("the actuality's start doesn't state its heading; the Executor states the base of its features");
+		if (move.in === undefined) throw new Error("the event that starts the actuality has no heading. The Executor must send the base of its features as the heading.");
 		return { name: levelName(naming, 0, 0), heading: move.in };
 	}
 	const feature = itemAt(after.features, featureNum - 1);
-	if (feature.name === undefined || feature.path === undefined) throw new Error(`the feature ${feature.id} doesn't state its name and path; featureEvent states both`);
+	if (feature.name === undefined || feature.path === undefined) throw new Error(`the feature ${feature.id} has no name or no path recorded. featureEvent must set both.`);
 	if (move.type === EVENT_TYPE.feature)
 		return {
 			name: levelName(naming, featureNum, 0),
@@ -162,7 +162,7 @@ function levelAt(move: TActualityMove, after: TActuality, naming: TLevelNaming):
 			...(featureNum > 1 ? { precededBy: levelName(naming, featureNum - 1, 0) } : {}),
 		};
 	const scenario = itemAt(feature.scenarios, feature.scenarios.length - 1);
-	if (scenario.name === undefined) throw new Error(`the scenario ${scenario.id} doesn't state its name; scenarioEvent states it`);
+	if (scenario.name === undefined) throw new Error(`the scenario ${scenario.id} has no name recorded. scenarioEvent must set it.`);
 	const ordinal = feature.scenarios.length;
 	const precededBy = ordinal > 1 ? { precededBy: levelName(naming, featureNum, ordinal - 1) } : {};
 	return { name: levelName(naming, featureNum, ordinal), heading: scenario.name, source: feature.path, partOf: levelName(naming, featureNum, 0), ...precededBy };
@@ -186,9 +186,9 @@ export function levelRecord(
 	if (move.type === EVENT_TYPE.step) return undefined;
 	const at = new Date(timestamp).toISOString();
 	if (move.stage === LIFECYCLE_STAGE.end) {
-		if (started === undefined) throw new Error(`the ${move.type} ${move.id} ended without the record of its start; move a level's start before its end`);
+		if (started === undefined) throw new Error(`the ${move.type} ${move.id} ended, but there is no record of its start. Send a level's start event before its end event.`);
 		const status = Object.entries(RECORDED_STATUS).find(([word]) => word === move.status && word !== STATUS.running)?.[1];
-		if (status === undefined) throw new Error(`the ${move.type} ${move.id} ended as ${move.status}, which doesn't end a level`);
+		if (status === undefined) throw new Error(`the ${move.type} ${move.id} ended with the status ${move.status}, which isn't a status a level can end with`);
 		const failed = status === RECORDED_STATUS.failed ? after : undefined;
 		const failure = move.type === EVENT_TYPE.actuality ? failed?.failures[0] : move.type === EVENT_TYPE.feature ? failed?.features.at(-1)?.firstFailure : undefined;
 		return endRecord(started, { status, ...(failure === undefined ? {} : { error: failureText(failure) }) }, at);

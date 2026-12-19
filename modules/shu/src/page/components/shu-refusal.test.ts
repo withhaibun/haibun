@@ -1,11 +1,11 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import "./shu-refusal.js"; // the module defines the element
-import type { ShuRefusal } from "./shu-refusal.js";
+import { readAgainSaid, refusedByStatement, unnotedReadRefusal, type ShuRefusal } from "./shu-refusal.js";
 import { installRemedies } from "../root.js";
 import { newPage } from "../../test/setup.js";
 import { SHU_TAG } from "../../domains/elements.js";
-import { OPEN_ADDRESS, readAgain, readPageAgain, unnotedReadAgain, type TPageRefusal, type TReadAgainCall } from "../domains/refusal.js";
+import { failedReadSaid, OPEN_ADDRESS, readAgain, readPageAgain, unnotedReadAgain, type TPageRefusal, type TReadAgainCall } from "../domains/refusal.js";
 import { stepMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
 import { typeNotHeldCause, typeNotHeldRefusal } from "../derivations/view-query.js";
 import { pageConcern, SHU_TARGETS } from "../../domains/concern-targets.js";
@@ -84,7 +84,7 @@ describe("<shu-refusal>", () => {
 	it("offers a read again as the control that reads the failed call again, naming the call it re-calls", async () => {
 		let again = 0;
 		const remedy = remedyOf(await shown({ error: "the site didn't respond", remedy: readAgain(FAILED_CALL, () => again++) }));
-		expect([remedy?.tagName, remedy?.textContent]).toEqual(["BUTTON", `Read ${FAILED_CALL.method} again`]);
+		expect([remedy?.tagName, remedy?.textContent]).toEqual(["BUTTON", readAgainSaid(FAILED_CALL.method)]);
 		remedy?.click();
 		expect(again, "pressing the control reads the failed call again").toBe(1);
 	});
@@ -92,13 +92,15 @@ describe("<shu-refusal>", () => {
 	it("offers a read again of the page's own read by the words that name it, since no call links it", async () => {
 		let again = 0;
 		const remedy = remedyOf(await shown({ error: "the database is closed", remedy: readPageAgain(DEVICE_READ, () => again++) }));
-		expect([remedy?.tagName, remedy?.textContent]).toEqual(["BUTTON", `Read ${DEVICE_READ} again`]);
+		expect([remedy?.tagName, remedy?.textContent]).toEqual(["BUTTON", readAgainSaid(DEVICE_READ)]);
 		remedy?.click();
 		expect(again, "pressing the control reads the device again").toBe(1);
 	});
 
 	it("refuses to render a read again with no noted read instead of showing an inert control", async () => {
-		await expect(shown({ error: "the site didn't respond", remedy: unnotedReadAgain(FAILED_CALL) })).rejects.toThrow(/no read was noted for it/);
+		await expect(shown({ error: "the site didn't respond", remedy: unnotedReadAgain(FAILED_CALL) })).rejects.toThrow(
+			unnotedReadRefusal(failedReadSaid(unnotedReadAgain(FAILED_CALL))),
+		);
 	});
 
 	it("offers a reference as a link to what it names, through the reference component", async () => {
@@ -145,7 +147,9 @@ describe("<shu-refusal>", () => {
 
 	it("discloses the statement that refused the call, and doesn't offer a detail for a cause alone or a read again", async () => {
 		const statement = { statement: "not that capability is revoked", verdict: VERDICT.refuted, decidedBy: "cap revoked true", remedy: "delegate again" };
-		expect((await shown({ error: "refused", statement })).shadowRoot?.querySelector("details")?.textContent).toContain("determined by cap revoked true: delegate again");
+		expect((await shown({ error: "refused", statement })).shadowRoot?.querySelector("details")?.textContent).toContain(
+			refusedByStatement("not that capability is revoked", "cap revoked true", "delegate again"),
+		);
 		expect((await shown({ error: "the record isn't held here" })).shadowRoot?.querySelector("details")).toBeNull();
 		expect((await shown({ error: "the site didn't respond", remedy: readAgain(FAILED_CALL, () => undefined) })).shadowRoot?.querySelector("details")).toBeNull();
 	});
@@ -167,7 +171,7 @@ describe("<shu-refusal>", () => {
 		const unproven = typeNotHeldRefusal("Nonesuch", held, false);
 		expect(unproven).toEqual(unprovenRefusal("The address names the type Nonesuch"));
 		const view = await shown(unproven);
-		expect(view.shadowRoot?.textContent).not.toContain("doesn't hold");
+		expect(view.shadowRoot?.textContent).not.toContain(typeNotHeldCause("Nonesuch"));
 		expect(view.shadowRoot?.querySelector("a")).toBeNull();
 		expect(remedyOf(view)?.tagName, "the remedy opens the page's key").toBe("BUTTON");
 	});

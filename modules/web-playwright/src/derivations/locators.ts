@@ -12,11 +12,14 @@ import {
 	WAY_LOCATORS,
 } from "../domains/web-playwright.js";
 
+/** The refusal for parts of a domain key that name no locator domain. */
+export const noLocatorDomainRefusal = (parts: string[]): string => `none of ${parts.join(", ")} is a locator domain. A page target takes a value of ${DOMAIN_PAGE_TARGET}.`;
+
 /** Selects the first row of `PAGE_LOCATORS` whose domain the parts of a domain key contain. Page text comes first, since a
  *  literal's domain is the whole page-target union and a literal is text the page shows. */
 export function pickLocator(parts: string[]): TDomainLocator {
 	const row = PAGE_LOCATORS.filter(isDomainLocator).find(({ domain }) => parts.includes(domain));
-	if (row === undefined) throw new Error(`${parts.join(", ")} doesn't contain a locator domain. A page target takes a value of ${DOMAIN_PAGE_TARGET}.`);
+	if (row === undefined) throw new Error(noLocatorDomainRefusal(parts));
 	return row;
 }
 
@@ -30,6 +33,6 @@ export function locatorOf(target: TStepValue): TDomainLocator {
 /** The row of `PAGE_LOCATORS` a click by way names. */
 export function wayLocator(way: TFindWay): TWayLocator {
 	const row = WAY_LOCATORS.find((locator) => locator.way === way);
-	if (row === undefined) throw new Error(`${way} isn't a way to find what a click presses. A click by way takes one of ${WAY_LOCATORS.map((locator) => locator.way).join(", ")}.`);
+	if (row === undefined) throw new Error(`${way} isn't a way to find the element to click. Use one of ${WAY_LOCATORS.map((locator) => locator.way).join(", ")}.`);
 	return row;
 }

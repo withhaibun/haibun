@@ -85,6 +85,6 @@ export function ontologyOwl(ontology: TClusteredQuads, context: Record<string, u
 		if (error) throw error;
 		turtle = result;
 	});
-	if (turtle === undefined) throw new Error("N3.js's writer ended without its text. Write the ontology's axioms again.");
+	if (turtle === undefined) throw new Error("the N3.js writer finished without returning any Turtle text. Write the ontology's axioms again.");
 	return turtle;
 }

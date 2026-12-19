@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { AStorage } from "./domains/storage.js";
+import { AStorage, noFileRefusal } from "./domains/storage.js";
 import type { TStorageFiles } from "./ports.js";
-import { STORAGE_FILES } from "@haibun/core/lib/domains/storage-port.js";
+import { STORAGE_FILES, storageMissingRefusal } from "@haibun/core/lib/domains/storage-port.js";
 import { getCoreDomains } from "@haibun/core/lib/pipelines/core-domains.js";
 import type { TRegisteredDomain, TSourceProperty } from "@haibun/core/lib/domains/resources.js";
 import type { TWorld } from "@haibun/core/lib/actuality/domains/world.js";
@@ -71,7 +71,7 @@ describe("the FilePath domain's readable properties", () => {
 
 	it("refuses a property read before any storage loaded, naming what to run", () => {
 		const bare = { runtime: {}, domains: {}, resolveOrigin } as unknown as TWorld;
-		expect(() => property(filePathProperties(bare), "text").read("a.md", bare)).toThrow(/doesn't hold a storage/);
+		expect(() => property(filePathProperties(bare), "text").read("a.md", bare)).toThrow(storageMissingRefusal("a.md"));
 	});
 
 	it("publishes its files on the runtime as each feature starts", async () => {
@@ -93,7 +93,7 @@ describe("a check that the file system holds a path", () => {
 			ok: false,
 			verdict: VERDICT.unknown,
 			untested: true,
-			errorMessage: "the file system doesn't hold t/specs/missing.pdf",
+			errorMessage: noFileRefusal("t/specs/missing.pdf"),
 		});
 	});
 });

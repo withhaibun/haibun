@@ -50,7 +50,7 @@ export const QueuedFields = {
 const refusalStatedWhole = (queued: { readonly refused?: unknown; readonly remedy?: unknown }): boolean => (queued.refused === undefined) === (queued.remedy === undefined);
 /** The check each schema that spreads `QueuedFields` applies, as `schema.refine(...QUEUED_REFUSAL_CHECK)`: a queued record states the
  *  cause of a refusal and its remedy together, or neither. */
-export const QUEUED_REFUSAL_CHECK = [refusalStatedWhole, { message: "a queued record states the cause of a refusal and its remedy together, or neither" }] as const;
+export const QUEUED_REFUSAL_CHECK = [refusalStatedWhole, { message: "a queued record must have both refused, the cause of a refusal, and remedy, or neither" }] as const;
 
 const QueuedSchema = z.object(QueuedFields).refine(...QUEUED_REFUSAL_CHECK);
 export type TQueued = z.infer<typeof QueuedSchema>;

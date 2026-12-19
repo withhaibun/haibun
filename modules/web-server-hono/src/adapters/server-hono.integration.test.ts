@@ -6,14 +6,27 @@ import { createServer, request } from "node:http";
 import { once } from "node:events";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { ServerHono } from "./server-hono.js";
+import {
+	CHECK_MOUNT_AT_REQUIRED,
+	CHECK_RELATIVE_FOLDER_REQUIRED,
+	dotDotPathRefusal,
+	folderOutsideRefusal,
+	illegalPathCharactersRefusal,
+	portNotWholeRefusal,
+	PURPOSE_DESCRIPTION_REQUIRED,
+	reservedPathRefusal,
+	routeAlreadyMountedRefusal,
+	rpcFamilyRegisteredRefusal,
+	rpcPrefixRefusal,
+	ServerHono,
+} from "./server-hono.js";
 import { systemClock } from "@haibun/core/lib/actuality/adapters/system-clock.js";
 import { QuadStore, newStoreChain } from "@haibun/core/lib/quad-store.js";
 import { EndpointLabels, WEB_SERVER_PORT_OPTION, misdirected, PRESENTED_AUTHORITY_HEADER, REQUEST_BODY_LIMIT_BYTES, UNPROVED_BODY_LIMIT_BYTES } from "../domains/web-server.js";
 import type { TServing } from "../pipelines/server-settings.js";
 import { PRODUCTION } from "@haibun/core/lib/domains/dev-mode.js";
 import { whyNotSignedInOnly } from "./auth.js";
-import { basicAuthUsers } from "@haibun/core/lib/domains/basic-auth.js";
+import { basicAuthUsers, malformedBasicAuthEntry } from "@haibun/core/lib/domains/basic-auth.js";
 import { eventHubOfTest, freePort, callOfTest } from "@haibun/core/lib/test/lib.js";
 import { recordOf } from "@haibun/core/lib/records/pipelines/record-reads.js";
 import { storeDeclaring, TEST_LEVELS } from "@haibun/core/lib/test/declared-types.js";
@@ -64,15 +77,15 @@ describe("ServerHono", () => {
 
 		it("throws on duplicate route", () => {
 			server.addRoute("get", "/test", P, (c) => c.text("ok"));
-			expect(() => server.addRoute("get", "/test", P, (c) => c.text("ok2"))).toThrow("already mounted");
+			expect(() => server.addRoute("get", "/test", P, (c) => c.text("ok2"))).toThrow(routeAlreadyMountedRefusal("get", "/test"));
 		});
 
 		it("throws on invalid path characters", () => {
-			expect(() => server.addRoute("get", "/test<script>", P, (c) => c.text("ok"))).toThrow("illegal characters");
+			expect(() => server.addRoute("get", "/test<script>", P, (c) => c.text("ok"))).toThrow(illegalPathCharactersRefusal("/test<script>"));
 		});
 
 		it("throws when purpose.description is empty", () => {
-			expect(() => server.addRoute("get", "/test3", { description: "" }, (c) => c.text("ok"))).toThrow("purpose.description is required");
+			expect(() => server.addRoute("get", "/test3", { description: "" }, (c) => c.text("ok"))).toThrow(PURPOSE_DESCRIPTION_REQUIRED);
 		});
 
 		it("allows path parameters", () => {
@@ -86,15 +99,15 @@ describe("ServerHono", () => {
 		});
 
 		it("throws on path traversal with double dots", () => {
-			expect(() => server.addRoute("get", "/../../etc/passwd", P, (c) => c.text("ok"))).toThrow("multiple dots");
+			expect(() => server.addRoute("get", "/../../etc/passwd", P, (c) => c.text("ok"))).toThrow(dotDotPathRefusal("/../../etc/passwd"));
 		});
 
 		it("throws on double dot in any segment", () => {
-			expect(() => server.addRoute("get", "/safe/../secret", P, (c) => c.text("ok"))).toThrow("multiple dots");
+			expect(() => server.addRoute("get", "/safe/../secret", P, (c) => c.text("ok"))).toThrow(dotDotPathRefusal("/safe/../secret"));
 		});
 
 		it("throws on multiple dots in filename", () => {
-			expect(() => server.addRoute("get", "/path/file..ext", P, (c) => c.text("ok"))).toThrow("multiple dots");
+			expect(() => server.addRoute("get", "/path/file..ext", P, (c) => c.text("ok"))).toThrow(dotDotPathRefusal("/path/file..ext"));
 		});
 
 		const settled = () => new Promise((r) => setTimeout(r, 0)); // let the mount's fire-and-forget persist complete
@@ -131,9 +144,9 @@ describe("ServerHono", () => {
 		});
 
 		it("refuses a prefix that doesn't end in a dot, and a family already served", () => {
-			expect(() => server.addRpcMethods("fam", P, { read })).toThrow('a family\'s prefix ends in ".", not "fam"');
+			expect(() => server.addRpcMethods("fam", P, { read })).toThrow(rpcPrefixRefusal("fam"));
 			server.addRpcMethods("fam.", P, { read });
-			expect(() => server.addRpcMethods("fam.", P, { read })).toThrow("the fam. family is already served");
+			expect(() => server.addRpcMethods("fam.", P, { read })).toThrow(rpcFamilyRegisteredRefusal("fam."));
 		});
 
 		it("goes with the feature's mounts", () => {
@@ -172,8 +185,8 @@ describe("ServerHono", () => {
 
 	describe("listen/close", () => {
 		it("throws on invalid port", () => {
-			expect(() => server.listen("test", -1, LOOPBACK_INTERFACE)).toThrow("takes a port above 0");
-			expect(() => server.listen("test", NaN, LOOPBACK_INTERFACE)).toThrow("takes a port above 0");
+			expect(() => server.listen("test", -1, LOOPBACK_INTERFACE)).toThrow(portNotWholeRefusal(-1));
+			expect(() => server.listen("test", NaN, LOOPBACK_INTERFACE)).toThrow(portNotWholeRefusal(NaN));
 		});
 
 		it("refuses a port that another server of the process or another process holds, and states how to serve elsewhere", async () => {
@@ -275,8 +288,10 @@ describe("ServerHono", () => {
 		it("runs a component's route under the call its delegation holds, refuses it where the component doesn't hold one, and records the component", async () => {
 			server.addRoute("get", "/statuslists/:id", { ...P, component: STATUS_LIST }, (c) => c.json({ read: readingAt(), principal: inCall()?.principal }));
 			expect(await (await server.app.request("/statuslists/1")).json()).toEqual({ read: Access.private, principal: "did:example:status-list" });
-			expect(() => server.addRoute("get", "/components/status-list", P, (c) => c.text("read")), "a route under the components' targets").toThrow("is under /components");
-			expect(() => server.addRoute("get", "/Components/status-list", P, (c) => c.text("read")), "in another letter case").toThrow("is under /components");
+			expect(() => server.addRoute("get", "/components/status-list", P, (c) => c.text("read")), "a route under the components' targets").toThrow(
+				reservedPathRefusal("/components/status-list"),
+			);
+			expect(() => server.addRoute("get", "/Components/status-list", P, (c) => c.text("read")), "in another letter case").toThrow(reservedPathRefusal("/Components/status-list"));
 			server.addRoute("get", "/elsewhere", { ...P, component: "unheld" }, (c) => c.text("read"));
 			expect((await server.app.request("/elsewhere")).status, "a route of a component without its delegation").toBe(500);
 			const endpoints = (await store.readRecords({ accessLevel: AccessQuery.all, label: EndpointLabels.Endpoint, bound: pageBound(50), offset: 0 })).vertices;
@@ -336,24 +351,24 @@ describe("ServerHono", () => {
 
 	describe("checkAddStaticFolder", () => {
 		it("throws if folder missing", () => {
-			expect(() => server.checkAddStaticFolder("", "/static", P)).toThrow("relativeFolder is required");
+			expect(() => server.checkAddStaticFolder("", "/static", P)).toThrow(CHECK_RELATIVE_FOLDER_REQUIRED);
 		});
 
 		it("throws if mountAt missing", () => {
-			expect(() => server.checkAddStaticFolder("public", "", P)).toThrow("mountAt is required");
+			expect(() => server.checkAddStaticFolder("public", "", P)).toThrow(CHECK_MOUNT_AT_REQUIRED);
 		});
 
 		it("records a folder it serves as an Endpoint with its purpose, as a route is, and refuses one without a purpose", async () => {
 			server.addKnownStaticFolder(tmpdir(), "/files", { description: "files a test serves" });
 			await new Promise((r) => setTimeout(r, 0)); // the mount's persist is fire-and-forget
 			expect(await recordOf(store, EndpointLabels.Endpoint, "/files", AccessQuery.all)).toMatchObject({ method: "GET", description: "files a test serves" });
-			expect(() => server.addKnownStaticFolder(tmpdir(), "/unstated", { description: "" })).toThrow("purpose.description is required");
+			expect(() => server.addKnownStaticFolder(tmpdir(), "/unstated", { description: "" })).toThrow(PURPOSE_DESCRIPTION_REQUIRED);
 		});
 
 		it("serves only a folder its base holds", () => {
 			const base = testTempDir("served-");
 			const held = new ServerHono(mockLogger, base, () => store, systemClock, OPEN, componentCallOf);
-			expect(() => held.checkAddStaticFolder("../..", "/out", P)).toThrow(`ServerHono: ../.. leads out of ${base}`);
+			expect(() => held.checkAddStaticFolder("../..", "/out", P)).toThrow(folderOutsideRefusal("../..", base));
 		});
 
 		it("gates the files a folder at the root holds, and passes a request for a route beside it to that route", async () => {
@@ -429,7 +444,7 @@ describe("a server that admits people by basic auth", () => {
 			{ username: "reader", password: "one" },
 			{ username: "writer", password: "two:with-a-colon" },
 		]);
-		expect(() => basicAuthUsers("reader:one,a-secret-without-a-user")).toThrow("basic auth entry 2 isn't user:password");
+		expect(() => basicAuthUsers("reader:one,a-secret-without-a-user")).toThrow(malformedBasicAuthEntry(2));
 	});
 });
 

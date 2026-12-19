@@ -10,7 +10,7 @@ import { answeringTheHandshake } from "@haibun/core/lib/test/rpc-answer.js";
 
 const BASE = "http://instance.test:8123";
 const sign = (request: { headers: Record<string, string> }): Promise<Record<string, string>> => Promise.resolve(request.headers);
-const UNOPENED = new RegExp(`didn't state that it holds the extension within ${RELAY_OPEN_MS}ms`);
+const UNOPENED = new RegExp(`didn't confirm that the extension is attached within ${RELAY_OPEN_MS}ms`);
 
 /** A fetch that doesn't settle until its call is aborted, and then rejects with the abort's reason. */
 const unansweredFetch = (_url: string, init: { signal?: AbortSignal }): Promise<Response> =>

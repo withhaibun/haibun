@@ -26,7 +26,7 @@ export async function readRemoteHost(rpc: TRemoteSteps, remoteUrl: string): Prom
 	const { hostId } = await rpc.handshake();
 	const shown = await rpc.call(SHOW_STEP_DEFINITIONS_METHOD, NO_INPUT, ShownStepDefinitionsSchema, undefined, SHOW_STEPS_ACTION);
 	if (!shown.served)
-		throw new Error(`the steps of ${remoteUrl} weren't read: ${shown.reason}. Check that the host is serving and that this process holds ${SHOW_STEPS_ACTION} there.`);
+		throw new Error(`the steps of ${remoteUrl} couldn't be read: ${shown.reason}. Check that the host is serving and that this process is allowed ${SHOW_STEPS_ACTION} there.`);
 	const callable = shown.result.steps.filter((step) => step.callable);
 	return { hostId, descriptors: callable.map(({ _links, callable: _callable, ...descriptor }) => descriptor) };
 }
@@ -50,7 +50,7 @@ export function remoteTools(rpc: TRemoteSteps, remoteUrl: string, { hostId, desc
 			handler: async (featureStep, world) =>
 				featureStep.listings !== undefined && featureStep.listings.length > 0
 					? actionNotOK(
-							`${descriptor.method} runs at ${remoteOrigin}, so a list combinator here doesn't apply to its list; state the combinator in the statement the host runs, as in \`on host ${hostId}, limited to 3, ${descriptor.pattern}\``,
+							`${descriptor.method} runs at ${remoteOrigin}, so a list combinator written here can't be applied to its list. Write the combinator inside the statement the host runs, as in \`on host ${hostId}, limited to 3, ${descriptor.pattern}\``,
 						)
 					: callRemote(rpc, descriptor, await callInput(featureStep, world), featureStep.seqPath),
 		}),

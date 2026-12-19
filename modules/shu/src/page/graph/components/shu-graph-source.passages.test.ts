@@ -15,7 +15,7 @@ import { endPage } from "../../adapters/page-held.js";
 import { getPropertyDefinition, relationOfPredicate } from "../../controllers/catalog-controller.js";
 import { getAvailableSteps } from "../../controllers/registry-controller.js";
 import { RPC_METHOD, SHU_TAG } from "../../../domains/elements.js";
-import "./shu-graph-source.js";
+import { NO_AXIOMS_SHOWN } from "./shu-graph-source.js";
 import { REFUSAL_CAUSE } from "@haibun/core/lib/domains/refusal.js";
 import { requestRemedy } from "@haibun/core/lib/rpc-wire.js";
 import type { TRefusal } from "@haibun/logic/domains/readings.js";
@@ -180,7 +180,7 @@ describe("shu-graph-source passages", () => {
 			return found;
 		});
 		expect(JSON.parse(step.getAttribute("linkTarget") ?? "{}")).toEqual({ method: RPC_METHOD.SHOW_AXIOMS });
-		expect(pane.shadowRoot?.textContent).toContain("doesn't hold axioms yet");
+		expect(pane.shadowRoot?.textContent).toContain(NO_AXIOMS_SHOWN);
 		pane.remove();
 	});
 });

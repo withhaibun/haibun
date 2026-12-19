@@ -304,14 +304,18 @@ export const prettifyGwta = (gwta: string): string =>
 		.replace(/ {2,}/g, " ")
 		.trim();
 
+/** The call by which a caller reads the definitions of the steps a request needs, with the statement that reads them. */
+export const MATCHING_DEFINITIONS_CALL = `${MATCHING_METHOD} with a text and the statement "${SHOW_STEP_DEFINITIONS_LINE}"`;
+
 /** The text by which the matching combinator keeps steps, and how a caller states it. */
 const MATCHING_TEXT = `${MATCHING_METHOD} keeps the steps that hold its text as one phrase, so pass one name or phrase a step holds, such as its method or a verb of its pattern, and a shorter one where a lookup doesn't find one.`;
 
+/** A stepper as the instructions list it: its name, how many of its steps the caller holds, and what it does. */
+export const stepperLine = (stepper: string, steps: number, description: string): string => `- ${stepper} (${steps} steps): ${description}`;
+
 /** Returns `ask` with each stepper of the steps the caller holds, with its name, what it does and how many of its steps it holds. */
 const withSteppers = (ask: string, steppers: TStepperSummary[]): string =>
-	steppers.length === 0
-		? ask
-		: `${ask}\n\nSteppers whose steps you hold:\n${steppers.map((entry) => `- ${entry.stepper} (${entry.steps} steps): ${entry.description}`).join("\n")}`;
+	steppers.length === 0 ? ask : `${ask}\n\nSteppers whose steps you hold:\n${steppers.map((entry) => stepperLine(entry.stepper, entry.steps, entry.description)).join("\n")}`;
 
 /** The instructions a caller receives before its first request. They name the step that reads actuality's declarations.
  *  They list each stepper of the steps the caller holds, with its name, what it does and how many of its steps the caller
@@ -326,6 +330,6 @@ export function stepsInstructions(steppers: TStepperSummary[]): string {
  *  definition links its call, which the caller then makes. A text that matches more than `mostLinked` steps returns their summaries
  *  without their calls, so the caller narrows it. They list each stepper of the steps the caller holds. */
 export function definitionsInstructions(steppers: TStepperSummary[], mostLinked: number): string {
-	const ask = `Call ${MATCHING_METHOD} with a text and the statement "${SHOW_STEP_DEFINITIONS_LINE}" to read the definitions of the steps a request needs; each definition links its call, which you then make. A text that matches more than ${mostLinked} steps returns their summaries without their calls: pass a narrower text. ${MATCHING_TEXT}`;
+	const ask = `Call ${MATCHING_DEFINITIONS_CALL} to read the definitions of the steps a request needs; each definition links its call, which you then make. A text that matches more than ${mostLinked} steps returns their summaries without their calls: pass a narrower text. ${MATCHING_TEXT}`;
 	return withSteppers(ask, steppers);
 }

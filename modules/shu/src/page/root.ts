@@ -297,10 +297,13 @@ export function installCarriedEventStream(): CarriedEventStream {
 /** Whether the page holds an event stream. A page under test that doesn't drive events doesn't install one. */
 export const hasEventStream = (): boolean => installedStream().stream !== undefined;
 
+/** The message of a page that holds no event stream, which names what installs one. */
+export const NO_EVENT_STREAM_REFUSAL = "the page doesn't hold an event stream: the page's start installs one, and a test calls setupShuTest() first";
+
 /** Returns the page's event stream. Throws where the page's start, or a test's `setupShuTest`, didn't install one. */
 export function pageEventStream(): TEventStream {
 	const { stream } = installedStream();
-	if (!stream) throw new Error("the page doesn't hold an event stream: the page's start installs one, and a test calls setupShuTest() first");
+	if (!stream) throw new Error(NO_EVENT_STREAM_REFUSAL);
 	return stream;
 }
 
@@ -380,10 +383,13 @@ export function startPage(authority: TAuthority, required: (method: string) => s
 /** Whether the page holds a conduit. A page mounted without one, as a bundle under test, doesn't send its blips. */
 export const hasConduit = (): boolean => installedConduit().conduit !== undefined;
 
+/** The message of a page that holds no conduit, which names what installs one. */
+export const NO_CONDUIT_REFUSAL = "the page doesn't hold a conduit: the page's start installs one, and a test calls setupShuTest() first";
+
 /** Returns the page's conduit. Throws where the page's start, or a test's `setupShuTest`, didn't install one. */
 export function pageConduit(): TConduit {
 	const { conduit } = installedConduit();
-	if (!conduit) throw new Error("the page doesn't hold a conduit: the page's start installs one, and a test calls setupShuTest() first");
+	if (!conduit) throw new Error(NO_CONDUIT_REFUSAL);
 	return conduit;
 }
 

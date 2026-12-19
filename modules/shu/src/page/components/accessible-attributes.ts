@@ -17,7 +17,8 @@ class AccessibleAttributes extends Directive {
 
 	constructor(part: PartInfo) {
 		super(part);
-		if (part.type !== PartType.ELEMENT) throw new Error("a control's accessible attributes bind to the control's element");
+		if (part.type !== PartType.ELEMENT)
+			throw new Error("the accessible attributes directive was used outside an element's opening tag. Write it inside the tag of the control it describes.");
 	}
 
 	render(_attributes: Readonly<Record<string, string>>): typeof nothing {

@@ -34,7 +34,7 @@ const flagsTask = ({ invalidatedType, invalidatedId, depth }: TInvalidation, { p
  *  record, or that the task's own write started (depth 0). */
 export const TaskRecordSchema = IndividualAddressSchema.extend({ actionStatus: z.enum(ACTION_STATUS), invalidation: InvalidationSchema.optional() }).refine(
 	({ persistedAs, id, invalidation }) => invalidation === undefined || flagsTask(invalidation, { persistedAs, id }),
-	{ message: "a task's invalidation names the task, and a write of a record the task depends on started it" },
+	{ message: "a task's invalidation must name the task itself and have a depth above 0, as one caused by a write of a record the task depends on has" },
 );
 export type TTaskRecord = z.infer<typeof TaskRecordSchema>;
 
@@ -61,7 +61,7 @@ const statedOnce = (addresses: readonly TIndividualAddress[]): boolean =>
  *  since a test's latest verdict is one verdict. */
 export const TaskReadSchema = z
 	.object({ tasks: z.array(TaskRecordSchema), edges: z.array(TaskEdgeSchema), verdicts: z.array(TestVerdictSchema), unresolved: z.array(UnresolvedPrerequisiteSchema) })
-	.refine(({ tasks, verdicts }) => statedOnce(tasks) && statedOnce(verdicts), { message: "a task read states each task once and each test's latest verdict once" });
+	.refine(({ tasks, verdicts }) => statedOnce(tasks) && statedOnce(verdicts), { message: "a task read must list each task only once, and each test's latest verdict only once" });
 export type TTaskRead = z.infer<typeof TaskReadSchema>;
 
 /** A task, the states it holds in the order `TASK_STATE` states them, and each prerequisite it states that the store doesn't hold as a

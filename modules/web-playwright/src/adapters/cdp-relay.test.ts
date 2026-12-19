@@ -4,7 +4,20 @@
  * one CDP client at a time, and a browser to drive only while one is attached.
  */
 import { describe, it, expect } from "vitest";
-import { BrowserRelay } from "./cdp-relay.js";
+import {
+	ATTACHED_AGAIN,
+	BROWSER_ALREADY_ATTACHED,
+	BrowserRelay,
+	CDP_CLIENT_DRIVING,
+	ENDED_ATTACHMENT,
+	NO_BROWSER_TO_DRIVE,
+	PLAYWRIGHT_CLIENT_CLOSED,
+	RESULTS_WITHOUT_BROWSER,
+	extensionDisconnected,
+	resultForUnsentCommand,
+	senderNotHolder,
+} from "./cdp-relay.js";
+import { browserWideWithoutTab } from "./browser-model.js";
 import type { TRelayMessage } from "./relay-wire.js";
 import type { CDPMessage } from "./browser-model.js";
 
@@ -56,7 +69,7 @@ describe("the browser relay", () => {
 	it("doesn't drive a browser while one isn't attached, and holds one extension at a time", async () => {
 		const reported: unknown[] = [];
 		const relay = new BrowserRelay((e) => void reported.push(e));
-		expect(() => relay.transport()).toThrow(/a browser isn't attached/);
+		expect(() => relay.transport()).toThrow(NO_BROWSER_TO_DRIVE);
 		const first = attached(relay);
 		await expect(
 			relay.attach(
@@ -65,14 +78,14 @@ describe("the browser relay", () => {
 				() => undefined,
 				"did:key:zAnother",
 			),
-		).rejects.toThrow(/already attached/);
+		).rejects.toThrow(BROWSER_ALREADY_ATTACHED);
 		driven(relay);
-		expect(() => relay.transport(), "and one CDP client").toThrow(/already driven/);
+		expect(() => relay.transport(), "and one CDP client").toThrow(CDP_CLIENT_DRIVING);
 		first.end();
 		await first.held;
-		expect(() => relay.transport(), "the attachment ended").toThrow(/a browser isn't attached/);
+		expect(() => relay.transport(), "the attachment ended").toThrow(NO_BROWSER_TO_DRIVE);
 		expect(reported.map(String), "ended before its handshake, which is reported").toEqual([
-			"Error: the extension disconnected before its first report of its tabs ended: the extension ended its attachment",
+			"Error: the extension disconnected before it finished its first report of its tabs: the extension ended its attachment",
 		]);
 	});
 
@@ -150,18 +163,16 @@ describe("the browser relay", () => {
 		await settle();
 		expect(playwright.received[0], "a browser command without an attached tab is refused").toMatchObject({
 			id: 1,
-			error: { message: expect.stringMatching(/needs an attached tab/) },
+			error: { message: browserWideWithoutTab("Storage.getCookies") },
 		});
-		expect(() => relay.receive([{ id: 99, result: {} }], HOLDER), "a result for a command never sent").toThrow(/command 99 names a command the relay didn't send/);
+		expect(() => relay.receive([{ id: 99, result: {} }], HOLDER), "a result for a command never sent").toThrow(resultForUnsentCommand(99));
 		expect(() => relay.receive([{ method: "extension.initialized", params: [] }], "did:key:zAnother"), "another key that may attach doesn't speak for it").toThrow(
-			/did:key:zAnother didn't attach the browser/,
+			senderNotHolder("did:key:zAnother"),
 		);
 		extension.end();
 		await extension.held;
-		expect(playwright.closed(), "Playwright's side closes with the extension's attachment").toMatch(/Extension disconnected/);
-		expect(() => relay.receive([{ method: "extension.initialized", params: [] }], HOLDER), "and a browser isn't attached to send results").toThrow(
-			/while a browser isn't attached/,
-		);
+		expect(playwright.closed(), "Playwright's side closes with the extension's attachment").toMatch(extensionDisconnected(ENDED_ATTACHMENT));
+		expect(() => relay.receive([{ method: "extension.initialized", params: [] }], HOLDER), "and a browser isn't attached to send results").toThrow(RESULTS_WITHOUT_BROWSER);
 	});
 
 	it("ends a holder's attachment when that holder attaches again, and refuses a caller that didn't prove a key", async () => {
@@ -170,7 +181,7 @@ describe("the browser relay", () => {
 		const playwright = driven(relay);
 		const again = attached(relay);
 		await first.held;
-		expect(playwright.closed(), "Playwright's side of the first is closed").toBe("Extension disconnected: the extension attached again");
+		expect(playwright.closed(), "Playwright's side of the first is closed").toBe(extensionDisconnected(ATTACHED_AGAIN));
 		expect(() => driven(relay), "and the second is driven").not.toThrow();
 		await expect(
 			relay.attach(
@@ -179,7 +190,7 @@ describe("the browser relay", () => {
 				() => undefined,
 				undefined,
 			),
-		).rejects.toThrow(/already attached/);
+		).rejects.toThrow(BROWSER_ALREADY_ATTACHED);
 		again.end();
 		await again.held;
 	});
@@ -203,7 +214,7 @@ describe("the browser relay", () => {
 		await settle();
 		playwright.close();
 		await settle();
-		expect(playwright.closed(), "Playwright's side closes").toBe("Playwright's client closed");
+		expect(playwright.closed(), "Playwright's side closes").toBe(PLAYWRIGHT_CLIENT_CLOSED);
 		expect(extension.sent.at(-1), "the debugger leaves the tab").toEqual({ id: 3, method: "chrome.debugger.detach", params: [{ tabId: TAB.id }] });
 		expect(relay.attachment(), "and the extension stays attached, its tab in the model").toEqual({
 			attached: true,

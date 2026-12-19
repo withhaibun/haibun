@@ -159,7 +159,7 @@ export const callStoreName = (): string | undefined => inCall()?.storeName;
 export function runAtStore<T>(name: string | undefined, within: () => T): T {
 	if (name === undefined) return within();
 	const call = inCall();
-	if (call === undefined) throw new Error(`a step at store ${name} is stated outside a call, and a call holds the actions that bound it. Run it inside a call`);
+	if (call === undefined) throw new Error(`a step at the store ${name} was started outside a call, so no caller's actions limit it. Run it inside a call`);
 	return runInCall({ ...call, storeName: name }, within);
 }
 
@@ -169,7 +169,7 @@ export function runAtStore<T>(name: string | undefined, within: () => T): T {
 export function runWritingAt<T>(level: AccessLevel | undefined, within: () => T): T {
 	if (level === undefined) return within();
 	const call = inCall();
-	if (call === undefined) throw new Error(`a write at ${level} is stated outside a call, and a call holds the actions that bound its writes. Run it inside a call`);
+	if (call === undefined) throw new Error(`a write at ${level} was started outside a call, so no caller's actions limit it. Run it inside a call`);
 	return runInCall({ ...call, writeLevel: level }, within);
 }
 
@@ -196,7 +196,7 @@ export function inCall(): TCallContext | undefined {
 /** The refusal of a read of records in a call whose caller doesn't hold a read action. Its remedy requests the narrowest read
  *  action from a key that delegates it. */
 const WITHOUT_READ: TRpcRefusal = {
-	error: "reading records requires a read action, and the caller doesn't hold one",
+	error: "reading records requires a read action, and the caller isn't allowed any",
 	remedy: { do: "request", action: readAction(Access.public) },
 	verdict: VERDICT.refuted,
 };
@@ -308,7 +308,7 @@ export function outsideSignerRefusal(signer: string): CausedRefusal | undefined 
 	return new CausedRefusal(
 		refused,
 		PROVE_KEY,
-		`a caller outside this instance signs as ${signer}, and selects none of this instance's keys. Sign the call with the caller's own key`,
+		`a caller outside this instance requested signing as ${signer}, and such a caller can't select one of this instance's keys. Sign the call with the caller's own key`,
 	);
 }
 
@@ -383,13 +383,13 @@ export const actsAsItself = (call: TCallContext | undefined): boolean => call?.o
  * the instance's own delegation. Throws for a caller outside actuality that didn't prove a key, since such a caller can't
  * have delegated to the instance's key.
  */
+/** The refusal of a step on another host for a call that is unsigned and so proves no caller's key, which says to sign the call. */
+export const UNSIGNED_OUTSIDE_CALL_REFUSAL =
+	"a step on another host can run for a caller only when the caller has delegated to this instance, and this call isn't signed, so no caller's key is proven. Sign the call";
+
 export function delegatorOf(call: TCallContext | undefined): string | undefined {
 	if (call?.outside !== true) return undefined;
-	if (call.principal === undefined)
-		throw new RefusedCall({
-			error: "a step on another host runs for a caller only under the caller's delegation, and this caller didn't prove a key. Sign the call",
-			verdict: VERDICT.refuted,
-		});
+	if (call.principal === undefined) throw new RefusedCall({ error: UNSIGNED_OUTSIDE_CALL_REFUSAL, verdict: VERDICT.refuted });
 	return call.principal;
 }
 
@@ -440,9 +440,13 @@ export function attributedFor(): TActingFor | undefined {
 
 /** Runs `within` acting for `principal`, outside actuality's own call, holding what the call holds: a removal the store attributes then
  *  admits only `principal`'s records, as a federated Undo removes only its sender's reaction. It narrows what the call may do. */
+/** The refusal of narrowing a principal's acting outside a call in progress, which says to run it inside a call. */
+export const actingOutsideCallRefusal = (principal: string): string =>
+	`acting for ${principal} is possible only inside a call in progress, because it narrows what that call may do. Run it inside a call`;
+
 export function runActingFor<T>(principal: string, within: () => T): T {
 	const call = inCall();
-	if (call === undefined) throw new Error(`acting for ${principal} narrows a call in progress, so it runs within a call`);
+	if (call === undefined) throw new Error(actingOutsideCallRefusal(principal));
 	return runInCall({ ...call, outside: true, principal }, within);
 }
 
@@ -457,7 +461,7 @@ export function writingAsCycle<T>(stepperName: string, changes: readonly TChange
 	const call = inCall();
 	if (call === undefined) return within();
 	const writes = stepWrites({ contract: { changes: [...changes] } }, stepperName, () => undefined);
-	if (writes === undefined) throw new Error(`${stepperName} lists the changes its cycle writes, so the store checks them`);
+	if (writes === undefined) throw new Error(`${stepperName} must list the changes its cycle writes, so the store can check them`);
 	return runWritingIn(writes, within);
 }
 
@@ -680,7 +684,7 @@ export const nestedAssumingRefusal = (outer: TAssumedSet): CausedRefusal =>
 	new CausedRefusal(
 		{ cause: REFUSAL_CAUSE.invalid, field: ASSUMING_FIELD, issue: ASSUMING_ISSUE.nested },
 		{ do: REMEDY.edit, field: ASSUMING_FIELD },
-		`the call already reads under the assertion set ${outer.set.id}, and an assuming inside it doesn't replace that hypothesis. State one assuming, whose set holds every member`,
+		`the call is already inside an assuming over the assertion set ${outer.set.id}, and an assuming can't be nested inside another. Use one assuming whose set has every member`,
 	);
 
 /** The refusal of a write of `label` `id` the call makes under the hypothesis `assuming`: a hypothesis writes no record, so its remedy
@@ -689,7 +693,7 @@ export const assumedWriteRefusal = (assuming: TAssumedSet, label: string, id: st
 	new CausedRefusal(
 		{ cause: REFUSAL_CAUSE.invalid, field: ASSUMING_FIELD, issue: ASSUMING_ISSUE.writes },
 		{ do: REMEDY.edit, field: ASSUMING_PLACEHOLDER.statements },
-		`a write of ${label}${id === undefined ? "" : ` "${id}"`} is stated under the assertion set ${assuming.set.id}, and a hypothesis writes no record. State the write outside assuming`,
+		`a write of ${label}${id === undefined ? "" : ` "${id}"`} was attempted inside an assuming over the assertion set ${assuming.set.id}, and nothing can be written under a hypothesis. Move the write outside assuming`,
 	);
 
 // X-DECISION: a call under a hypothesis isn't recorded and writes nothing, so the hypothesis leaves no record but the Note that cites it.
@@ -736,8 +740,9 @@ export function runWritingIn<T>(writes: TStepWrites, within: () => T): T {
  *  states the writes of another instance's step, since those writes bound `within` and `writes` doesn't replace them. */
 export function runDelegatedWrites<T>(writes: TStepWrites, within: () => T): T {
 	const call = inCall();
-	if (call?.step !== undefined) throw new Error(`a store call states the writes of another instance's step inside the step ${call.step.seqPath}, whose own writes bound it`);
-	if (call?.delegatedWrites !== undefined) throw new Error("a store call states the writes of another instance's step, and the call already states that step's writes");
+	if (call?.step !== undefined)
+		throw new Error(`a store call tried to apply the write limits of another instance's step inside the step ${call.step.seqPath}, which has its own write limits`);
+	if (call?.delegatedWrites !== undefined) throw new Error("a store call tried to apply the write limits of another instance's step, and the call already has such limits applied");
 	return runInCall({ ...callInForce(), delegatedWrites: writes }, within);
 }
 
@@ -747,6 +752,12 @@ export function admitOpening(opening: TOpening): void {
 	const caveats = inCall()?.caveats;
 	const refusing = caveats === undefined ? undefined : refusingCaveat(caveats, opening);
 	if (refusing === undefined) return;
+	throw new RefusedCall({ error: openingOutsideCaveatRefusal(opening, refusing), verdict: VERDICT.refuted });
+}
+
+/** The refusal of `opening` where `refusing`, a caveat of the call's capability, doesn't admit it: the opening, the host, port or executable it names,
+ *  and the caveat that refuses it. */
+export const openingOutsideCaveatRefusal = (opening: TOpening, refusing: TOpeningCaveat): string => {
 	const named = [
 		opening.host === undefined ? "" : `host ${opening.host}`,
 		opening.port === undefined ? "" : `port ${opening.port}`,
@@ -754,8 +765,5 @@ export function admitOpening(opening: TOpening): void {
 	]
 		.filter((part) => part !== "")
 		.join(", ");
-	throw new RefusedCall({
-		error: `${opening.what} (${opening.action} of ${named}) is refused by the capability's ${refusing.type} ${JSON.stringify(refusing)}. Request a delegation whose caveat admits it`,
-		verdict: VERDICT.refuted,
-	});
-}
+	return `${opening.what} (${opening.action} of ${named}) isn't allowed by the capability's ${refusing.type} caveat ${JSON.stringify(refusing)}. Request a delegation whose caveat allows it`;
+};

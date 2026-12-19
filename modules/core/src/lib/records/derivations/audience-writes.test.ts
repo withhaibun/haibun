@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { Access, LinkRelations } from "../../domains/resources.js";
 import { EDGE_TARGET } from "./edge-declarations.js";
-import { audienceWrites } from "./audience-writes.js";
+import { audienceWrites, writeOnlyToAudience } from "./audience-writes.js";
 import type { TPart, TUnitEdge } from "./unit-parts.js";
 
 const AUD_A = "urn:group:a";
@@ -33,7 +33,7 @@ describe("audienceWrites", () => {
 			for (const spec of PART_SPECS) {
 				const part = partOf(`p-${spec.name}`, spec.edges, spec.label);
 				if (!spec.validFor.has(audience)) {
-					expect(() => audienceWrites([part], audience, owns), `${audience} / ${spec.name}`).toThrow(`writes within ${audience}`);
+					expect(() => audienceWrites([part], audience, owns), `${audience} / ${spec.name}`).toThrow(writeOnlyToAudience(audience));
 					continue;
 				}
 				const expectedOwned = spec.edges.filter((e) => e.rel === OWNED_REL).map((e) => ({ label: e.label, id: e.id }));
@@ -48,7 +48,7 @@ describe("audienceWrites", () => {
 				for (const second of PART_SPECS) {
 					const parts = [partOf(`p1-${first.name}`, first.edges, first.label), partOf(`p2-${second.name}`, second.edges, second.label)];
 					if (!first.validFor.has(audience) || !second.validFor.has(audience)) {
-						expect(() => audienceWrites(parts, audience, owns), `${audience} / ${first.name}+${second.name}`).toThrow(`writes within ${audience}`);
+						expect(() => audienceWrites(parts, audience, owns), `${audience} / ${first.name}+${second.name}`).toThrow(writeOnlyToAudience(audience));
 						continue;
 					}
 					const expected = [

@@ -25,7 +25,8 @@ export type TConversation = { targetType: string; steps: TAskSteps; changedBy: r
 /** Returns the one step of `steps`, or undefined where `steps` is empty. Throws where it holds more than one. */
 function onePage(steps: TStepDefinition[], what: string): TStepDefinition | undefined {
 	const [first, ...others] = steps;
-	if (others.length > 0) throw new Error(`${steps.map((step) => step.method).join(", ")} each ${what}; a page holds one`);
+	if (others.length > 0)
+		throw new Error(`more than one step can ${what}: ${steps.map((step) => step.method).join(", ")}. A conversation needs exactly one, so declare only one of them.`);
 	return first;
 }
 
@@ -38,13 +39,15 @@ function onHostOf(ask: TStepDefinition, step: TStepDefinition): boolean {
 /** Returns the conversation of `targetType`, whose `converse` link is `link`, or undefined where the page doesn't hold the step it
  *  names or may not call it. Throws where the step doesn't take a question and return a response. */
 function conversationOf(list: TStepList, targetType: string, link: TOfferedCall): TConversation | undefined {
-	if (!("method" in link)) throw new Error(`${targetType}'s ${CONVERSATION_LINK} link calls the waypoint "${link.waypoint}", where it names a step that takes a question`);
+	if (!("method" in link)) throw new Error(`${targetType}'s ${CONVERSATION_LINK} link calls the waypoint "${link.waypoint}", but it must call a step that takes a question`);
 	const { method } = link;
 	const ask = list.steps.find((step) => step.method === method);
 	if (ask === undefined) return undefined;
 	const answers = stepsJoining(list, CONVERSATION_DOMAIN.RESPONSE).returning;
 	if (!stepsJoining(list, CONVERSATION_DOMAIN.QUESTION).taking.includes(ask) || !answers.includes(ask))
-		throw new Error(`${targetType}'s ${CONVERSATION_LINK} link names ${method}, which doesn't take ${CONVERSATION_DOMAIN.QUESTION} and return ${CONVERSATION_DOMAIN.RESPONSE}`);
+		throw new Error(
+			`${targetType}'s ${CONVERSATION_LINK} link calls ${method}, but that step doesn't take ${CONVERSATION_DOMAIN.QUESTION} and return ${CONVERSATION_DOMAIN.RESPONSE}`,
+		);
 	const onHost = (step: TStepDefinition): boolean => onHostOf(ask, step);
 	const ofAsk = (step: TStepDefinition): boolean => onHost(step) && step.stepperName === ask.stepperName;
 	const returning = (domain: string): TStepDefinition | undefined => onePage(stepsJoining(list, domain).returning.filter(ofAsk), `return ${domain}`);
@@ -62,12 +65,16 @@ export const targetTypes = (catalog: TConcernCatalog): string[] =>
 		.filter((concern) => concern.subClassOf.includes(CONVERSATION_MODEL_CLASS))
 		.map((concern) => concern.label);
 
+/** The refusal of a conversation target type that is declared as a model but has no `converse` link to the step that sends it a turn. */
+export const unlinkedModelRefusal = (targetType: string): string =>
+	`${targetType} is declared as a ${CONVERSATION_MODEL_CLASS} but has no ${CONVERSATION_LINK} link. Declare the link with the step that sends a turn to it.`;
+
 /** Returns the conversations a page offers: one for each conversation target type of `catalog` whose `converse` link names a step the
  *  page holds and may call. Throws where a target type lacks a `converse` link, since a target is reached through the step its type names. */
 export function conversationsOf(list: TStepList, catalog: TConcernCatalog): TConversation[] {
 	return targetTypes(catalog).flatMap((targetType) => {
 		const link = catalog.persisted[targetType]?.links[CONVERSATION_LINK];
-		if (link === undefined) throw new Error(`${targetType} states itself ${CONVERSATION_MODEL_CLASS} without a ${CONVERSATION_LINK} link naming the step that sends it a turn`);
+		if (link === undefined) throw new Error(unlinkedModelRefusal(targetType));
 		const conversation = conversationOf(list, targetType, link);
 		return conversation === undefined ? [] : [conversation];
 	});

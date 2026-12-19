@@ -7,12 +7,15 @@ import type { TCluster, TQuad } from "@haibun/core/lib/quad-types.js";
 import { Access, LinkRelations } from "@haibun/core/lib/domains/resources.js";
 import { kindOfEdge, kindOfNode, type TGraph } from "../domains/graph.js";
 
+/** The message for an edge that names a node the graph doesn't hold. */
+export const edgeNamesUnheldNodeRefusal = (id: string): string => `graph edge names node "${id}", which the graph does not hold`;
+
 /** The quads of a projected graph, and one cluster per kind titling each of its nodes. */
 export function graphToQuads(graph: TGraph): { quads: TQuad[]; clusters: TCluster[] } {
 	const kinds = new Map(graph.nodes.map((node) => [node.id, kindOfNode(node)]));
 	const kindOf = (id: string): string => {
 		const kind = kinds.get(id);
-		if (kind === undefined) throw new Error(`graph edge names node "${id}", which the graph does not hold`);
+		if (kind === undefined) throw new Error(edgeNamesUnheldNodeRefusal(id));
 		return kind;
 	};
 	// X-DECISION: a projected graph is drawn and not stored. It states the steps, waypoints and goals of what its view already read, so each

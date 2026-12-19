@@ -13,11 +13,14 @@ import { OWNER_KEYS_ENV, QUORUM_ISSUE, QUORUM_OPTION, SPACE_FIELD, type TPeerSpa
 /** A refusal of a space, with the field to correct and the reason a reader reads. */
 export type TSpaceRefusal = { refused: TRefusalCause; remedy: TRemedy; reason: string };
 
+/** The message for a space name that resolves to a directory outside `spacesDir`. */
+export const spaceNameOutsideRefusal = (name: string, spacesDir: string): string => `the name of the space ${JSON.stringify(name)} leads to a directory outside ${spacesDir}`;
+
 /** Returns the directory of the space `name` under `spacesDir`. Throws where it isn't a directory of `spacesDir` itself, which a name
  *  `SPACE_NAME` admits never is. */
 export function spaceDirectory(spacesDir: string, name: string): string {
 	const dir = path.resolve(spacesDir, name);
-	if (path.dirname(dir) !== path.resolve(spacesDir) || path.basename(dir) !== name) throw new Error(`the space ${JSON.stringify(name)} names a directory outside ${spacesDir}`);
+	if (path.dirname(dir) !== path.resolve(spacesDir) || path.basename(dir) !== name) throw new Error(spaceNameOutsideRefusal(name, spacesDir));
 	return dir;
 }
 
@@ -31,13 +34,13 @@ export function quorumOptionOf(declaring: readonly string[], quorum: number): { 
 		return {
 			refused: { cause: REFUSAL_CAUSE.invalid, field: SPACE_FIELD.template, issue: QUORUM_ISSUE.declaredTwice },
 			remedy: { do: REMEDY.edit, field: SPACE_FIELD.template },
-			reason: `the template's steppers state the quorum in ${declaring.join(" and ")}; name a template whose steppers declare ${QUORUM_OPTION} once`,
+			reason: `more than one of the template's steppers declares a quorum option: ${declaring.join(" and ")}. Choose a template whose steppers declare ${QUORUM_OPTION} once.`,
 		};
 	if (option === undefined && quorum > 1)
 		return {
 			refused: { cause: REFUSAL_CAUSE.invalid, field: SPACE_FIELD.quorum, issue: QUORUM_ISSUE.undeclared },
 			remedy: { do: REMEDY.edit, field: SPACE_FIELD.template },
-			reason: `the space's quorum is ${quorum}, and the template's steppers don't declare ${QUORUM_OPTION}, so its instance would settle on one grant; name a template whose steppers declare it, or a quorum of 1`,
+			reason: `the space's quorum is ${quorum}, but none of the template's steppers declares ${QUORUM_OPTION}, so its instance would accept a single grant. Choose a template whose steppers declare it, or set the quorum to 1.`,
 		};
 	return { option };
 }
@@ -49,7 +52,7 @@ export function quorumOptionOf(declaring: readonly string[], quorum: number): { 
  *  instance starts in, which is the space's directory, so the config names no store option. */
 export function spaceConfigOf(space: TPeerSpaceRequest, dir: string, template: string, quorumOption: string | undefined): TSpecl {
 	return {
-		description: `The space ${space.name}, which its supervisor provisioned from ${template} and starts and stops in this directory.`,
+		description: `The space ${space.name}. Its supervisor provisioned it from ${template}, and starts and stops it in this directory.`,
 		extends: path.relative(dir, template),
 		steppers: [],
 		env: { [OWNER_KEYS_ENV]: space.ownerKeys.join(","), [INSTANCE_ORIGINS_ENV]: space.origins.join(",") },

@@ -21,6 +21,10 @@ const VERSION = 7;
 /** Returns the name of the database of the actuality `actualityId` names. */
 export const databaseOf = (actualityId: string): string => `${DB_PREFIX}${actualityId}`;
 
+/** The warning reported when a cache written in another shape is cleared. */
+export const cacheFormatClearedWarning = (writtenIn: string): string =>
+	`the cache on this device was written in the format ${writtenIn}, and this build reads ${CACHE_SHAPE}, so the cache is cleared`;
+
 /** Returns the names of the databases this device holds, one per actuality. */
 export const heldDatabaseNames = async (): Promise<string[]> =>
 	typeof indexedDB === "undefined" ? [] : (await indexedDB.databases()).flatMap(({ name }) => (name?.startsWith(DB_PREFIX) ? [name] : []));
@@ -45,7 +49,8 @@ function openDb(name: string, connections: TDeviceConnections): Promise<IDBDatab
 		req.onupgradeneeded = () => {
 			const db = req.result;
 			const tx = req.transaction;
-			if (tx === null) throw new Error(`the upgrade of ${name} doesn't carry a transaction, which IndexedDB states for every upgrade; open the database again`);
+			if (tx === null)
+				throw new Error(`the upgrade of the IndexedDB database ${name} has no transaction, though IndexedDB provides one for every upgrade. Open the database again.`);
 			const store = (storeName: string, options?: IDBObjectStoreParameters): IDBObjectStore =>
 				db.objectStoreNames.contains(storeName) ? tx.objectStore(storeName) : db.createObjectStore(storeName, options);
 			const index = (on: IDBObjectStore, indexName: string, keyPath: string): void => {
@@ -60,7 +65,7 @@ function openDb(name: string, connections: TDeviceConnections): Promise<IDBDatab
 			store(DEVICE_STORES.META);
 		};
 		// Another page of this origin is upgrading: this connection closes at once so it isn't the reason that page waits.
-		req.onblocked = () => connections.report.warn("another page of this origin holds an earlier version open; waiting for it to close");
+		req.onblocked = () => connections.report.warn("another page of this origin has an earlier version of the device's database open, and this page waits for it to close");
 		req.onsuccess = () => {
 			const db = req.result;
 			db.onversionchange = () => {
@@ -71,7 +76,7 @@ function openDb(name: string, connections: TDeviceConnections): Promise<IDBDatab
 		};
 		req.onerror = () => {
 			resolve(null);
-			connections.report.failure("the device's store didn't open, so the client cache doesn't persist", req.error);
+			connections.report.failure("the browser's database on this device didn't open, so the client cache isn't saved between visits", req.error);
 		};
 	});
 	connections.opened.set(name, opening);
@@ -89,7 +94,7 @@ function clearIfIncompatible(db: IDBDatabase, report: TDeviceReport): Promise<vo
 		found.onerror = () => resolve();
 		found.onsuccess = () => {
 			if (found.result === CACHE_SHAPE) return resolve();
-			if (found.result !== undefined) report.warn(`what this device holds was written as ${String(found.result)}; this build reads ${CACHE_SHAPE}, so it is cleared`);
+			if (found.result !== undefined) report.warn(cacheFormatClearedWarning(String(found.result)));
 			const tx = db.transaction([DEVICE_STORES.META, DEVICE_STORES.QUADS], "readwrite");
 			tx.objectStore(DEVICE_STORES.QUADS).clear();
 			tx.objectStore(DEVICE_STORES.META).clear();

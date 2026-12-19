@@ -5,7 +5,20 @@
 import { describe, expect, it } from "vitest";
 import { stepsShown } from "../../test/setup.js";
 import { catalogOf } from "../../test/catalog-fixture.js";
-import { filledCall, oneOpenInput, openInputsOf, pressedParams, recordSteps, operationLabel, stepVerb } from "./record-steps.js";
+import {
+	filledCall,
+	oneOpenInput,
+	openInputsOf,
+	pressFillsRefusal,
+	pressedParams,
+	readerFillsOneRefusal,
+	recordSteps,
+	operationLabel,
+	selectionUnexpectedRefusal,
+	selectionUnstatedRefusal,
+	stepVerb,
+	waypointCallUnstatedRefusal,
+} from "./record-steps.js";
 import { domainOptions, methodOf, stepNamed } from "./steps.js";
 import { stepListOf } from "../machines/registry.js";
 import { WAYPOINT_ENSURE_METHOD, WAYPOINT_OUTCOME_PARAM } from "@haibun/core/lib/steps/domains/waypoint-call.js";
@@ -133,12 +146,12 @@ describe("a record's links to waypoints", () => {
 	});
 
 	it("refuse a press whose value doesn't fit the inputs its call leaves open, and a waypoint link that doesn't state its call", () => {
-		expect(() => filledCall(ENSURE, WAYPOINT_LINKS.like, "like", "a like")).toThrow("a like leaves 0 inputs open where a press fills 1");
-		expect(() => filledCall(ENSURE, WAYPOINT_LINKS.tag, undefined, "a tag")).toThrow("a tag leaves 1 inputs open where a press fills 0");
-		expect(() => oneOpenInput(ENSURE, WAYPOINT_LINKS.like, "a like")).toThrow("leaves 0 inputs open where one is filled in place");
-		expect(() => pressedParams({ params: {}, waypointFills: {} }, {}, "a like")).toThrow(`doesn't state the call under ${WAYPOINT_OUTCOME_PARAM}`);
-		expect(() => filledCall(ENSURE, WAYPOINT_LINKS.tagPassage, "urgent", "a passage's tag")).toThrow("takes a selected passage, and the press doesn't state one");
-		expect(() => filledCall(ENSURE, WAYPOINT_LINKS.tag, "urgent", "a tag", "a passage")).toThrow("doesn't take a selected passage, and the press states one");
+		expect(() => filledCall(ENSURE, WAYPOINT_LINKS.like, "like", "a like")).toThrow(pressFillsRefusal("a like", 0, 1));
+		expect(() => filledCall(ENSURE, WAYPOINT_LINKS.tag, undefined, "a tag")).toThrow(pressFillsRefusal("a tag", 1, 0));
+		expect(() => oneOpenInput(ENSURE, WAYPOINT_LINKS.like, "a like")).toThrow(readerFillsOneRefusal("a like", 0));
+		expect(() => pressedParams({ params: {}, waypointFills: {} }, {}, "a like")).toThrow(waypointCallUnstatedRefusal("a like"));
+		expect(() => filledCall(ENSURE, WAYPOINT_LINKS.tagPassage, "urgent", "a passage's tag")).toThrow(selectionUnstatedRefusal("a passage's tag"));
+		expect(() => filledCall(ENSURE, WAYPOINT_LINKS.tag, "urgent", "a tag", "a passage")).toThrow(selectionUnexpectedRefusal("a tag"));
 	});
 });
 

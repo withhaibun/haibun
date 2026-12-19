@@ -22,7 +22,7 @@ export type TDelegationTo = { controller: string; wanted: string[]; expires: str
 export async function delegateFromPage(scope: TAuthorityScope, signer: TDelegationSigner, to: TDelegationTo): Promise<Record<string, unknown>> {
 	const authority = pageAuthority(scope);
 	const key = pageSigner(scope);
-	if (authority === undefined || key === undefined) throw new Error("a page delegates once it has read what it holds, and this one hasn't");
+	if (authority === undefined || key === undefined) throw new Error("the page can't delegate yet because it hasn't finished reading its own key and delegations");
 	// X-DECISION: the authority area also runs in the browser extension's worker, which doesn't load the page's root or its
 	// clock (`pageClock`, which reads a window), so the time a delegation is read at is the runtime's own `Date.now()`.
 	const narrowed = narrowing(authority.delegations, { ...to, now: Date.now() });
@@ -50,7 +50,7 @@ const ISSUER_FIELD = "issuer";
 export async function signRemedied(scope: TAuthorityScope, signer: TDelegationSigner, { parent, delegation }: TDelegate): Promise<Record<string, unknown>> {
 	await pageAuthorityReady(scope);
 	const key = pageSigner(scope);
-	if (key === undefined) throw new Error("a page signs a delegation once it has read what it holds, and this one hasn't");
+	if (key === undefined) throw new Error("the page can't sign the delegation because it hasn't read its own key and delegations");
 	if (parent.controller !== key.controller)
 		throw new CausedRefusal(
 			{ cause: REFUSAL_CAUSE.mismatch, field: CONTROLLER_FIELD, expected: parent.controller, stated: key.controller },
@@ -65,7 +65,7 @@ export async function signRemedied(scope: TAuthorityScope, signer: TDelegationSi
 export async function signIssuance(scope: TAuthorityScope, signer: TDelegationSigner, { credential, nonce }: TSign): Promise<Record<string, unknown>> {
 	await pageAuthorityReady(scope);
 	const key = pageSigner(scope);
-	if (key === undefined) throw new Error("a page signs a credential once it has read what it holds, and this one hasn't");
+	if (key === undefined) throw new Error("the page can't sign the credential because it hasn't read its own key and delegations");
 	if (credential.issuer !== key.controller)
 		throw new CausedRefusal({ cause: REFUSAL_CAUSE.mismatch, field: ISSUER_FIELD, expected: key.controller, stated: credential.issuer }, { do: REMEDY.edit, field: ISSUER_FIELD });
 	return await signer.signCredential(credential, key, nonce);

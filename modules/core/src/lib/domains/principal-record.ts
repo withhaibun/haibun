@@ -39,7 +39,7 @@ export const PrincipalSchema = PersistedVertexSchema.extend({
 	provenBy: z.string().min(1).optional(),
 	generatedAtTime: z.string(),
 }).refine(({ kind, provenBy }) => (kind === PRINCIPAL_KIND.person) === (provenBy !== undefined), {
-	message: "a person's Principal states the verified registration that proves it, and a software agent's doesn't state one",
+	message: "a person's Principal needs provenBy, the verified registration that proves the person, and a software agent's Principal can't have one",
 	path: ["provenBy"],
 });
 

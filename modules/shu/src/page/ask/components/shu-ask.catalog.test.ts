@@ -12,7 +12,7 @@ import { CHAT_STEP, CONVERSE_LINKS, captureViewDrawer, chatDispatch } from "./ch
 import type { TDriven } from "../../../test/driven-ask.js";
 import { persistedTypeDefinition, setupShuTest, type TShuTestHandle } from "../../../test/setup.js";
 import "../../components/shu-combobox.js";
-import { ShuAsk } from "./shu-ask.js";
+import { DISCOVERY_NO_RESPONSE, NO_MODELS_SAID, ShuAsk } from "./shu-ask.js";
 import { SHU_ATTR } from "../../../domains/elements.js";
 import { quadObservation } from "@haibun/core/lib/steps/domains/quad-types.js";
 import { resolveOrigin } from "@haibun/core/lib/adapters/source-files.js";
@@ -64,7 +64,7 @@ describe("the models the ask pane offers", () => {
 		document.body.appendChild(pane);
 		await flush();
 		await pane.updateComplete;
-		expect(drawer.root.querySelector(targetSelector(SHU_TARGETS["no-models"]))?.textContent).toBe("Actuality doesn't hold a model.");
+		expect(drawer.root.querySelector(targetSelector(SHU_TARGETS["no-models"]))?.textContent).toBe(NO_MODELS_SAID);
 		expect(drawer.root.querySelector(".model-select")).toBeNull();
 
 		models = [MODEL];
@@ -91,7 +91,7 @@ describe("the providers the ask pane lists", () => {
 		await flush();
 		await pane.updateComplete;
 		const listed = drawer.root.querySelector(targetSelector(SHU_TARGETS["providers-without"]));
-		expect(listed?.textContent).toContain("did not respond to discovery: it refused the key");
+		expect(listed?.textContent).toContain(`${DISCOVERY_NO_RESPONSE}: it refused the key`);
 		expect(JSON.parse(listed?.querySelector("shu-ref")?.getAttribute("linkTarget") ?? "{}")).toEqual({ persistedAs: PROVIDER, id: "gemini" });
 	});
 });

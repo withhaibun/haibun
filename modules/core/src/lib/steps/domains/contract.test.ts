@@ -24,8 +24,11 @@ import {
 	StepContractSchema,
 	recordChange,
 	stepWrites,
+	namedTypeRefusal,
 	namedWrites,
 	typeOfChange,
+	unreadProductsDomainRefusal,
+	unstoredChangeRefusal,
 	UNITS_GIVEN,
 	writeLevels,
 	type TRelation,
@@ -66,8 +69,8 @@ describe("contract.products", () => {
 			writeLevels({ contract: { products: "receipt", changes: [recordChange("Audit"), { persistedAs: "Order", key: "total" }] } }, domains),
 			"the types its changes name",
 		).toEqual([Access.opened, Access.private]);
-		expect(() => writeLevels({ contract: written("basket") }, domains)).toThrow("the domain basket, which the domains read don't hold");
-		expect(() => writeLevels({ contract: { changes: [recordChange("Basket")] } }, domains)).toThrow("the type Basket, which the domains read don't store");
+		expect(() => writeLevels({ contract: written("basket") }, domains)).toThrow(unreadProductsDomainRefusal("basket"));
+		expect(() => writeLevels({ contract: { changes: [recordChange("Basket")] } }, domains)).toThrow(unstoredChangeRefusal("Basket"));
 	});
 
 	it("carries each form in a descriptor, reading a lone `of` as the statement form", () => {
@@ -137,6 +140,6 @@ describe("contract terms", () => {
 		});
 		if (naming === undefined) throw new Error("a step whose contract declares changes states its writes");
 		expect(namedWrites(naming, { label: "Capability" }).products, "the type the call names is written whole").toEqual(["Capability"]);
-		expect(() => namedWrites(naming, { label: 7 }), "an argument that doesn't name a type").toThrow("S-create writes the type its {label} names, and the call states 7");
+		expect(() => namedWrites(naming, { label: 7 }), "an argument that doesn't name a type").toThrow(namedTypeRefusal("S-create", "label", 7));
 	});
 });

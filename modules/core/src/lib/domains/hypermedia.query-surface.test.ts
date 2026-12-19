@@ -10,6 +10,7 @@ import { describe, it, expect } from "vitest";
 import * as z from "zod";
 import { Access, LinkRelations, type THypermediaTopology } from "./resources.js";
 import { REACHED_BY, assertDeclaredEdge, isVocabularyEdge, pointsThrough, querySurface } from "./hypermedia.js";
+import { undeclaredEdgeRefusal } from "./query-surface.js";
 
 const MessageSchema = z.object({ messageId: z.string(), subject: z.string(), folder: z.string(), unread: z.boolean(), generatedAtTime: z.date() });
 const topology: THypermediaTopology = {
@@ -73,8 +74,6 @@ describe("the edges a type's records hold", () => {
 	it("refuses an edge its topology doesn't declare and the vocabulary doesn't hold, naming the edges it declares", () => {
 		expect(isVocabularyEdge("wroteBy")).toBe(false);
 		expect(isVocabularyEdge(LinkRelations.NAME.rel), "a relation that reaches a literal isn't an edge").toBe(false);
-		expect(() => assertDeclaredEdge(querySurface(message), "wroteBy")).toThrow(
-			"Message doesn't declare the edge wroteBy, so a Message record doesn't hold it. Declare the edge in the type's topology, or write an edge it declares (from, attachment).",
-		);
+		expect(() => assertDeclaredEdge(querySurface(message), "wroteBy")).toThrow(undeclaredEdgeRefusal("Message", "wroteBy", ["from", "attachment"]));
 	});
 });

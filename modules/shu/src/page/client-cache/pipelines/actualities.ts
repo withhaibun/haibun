@@ -46,9 +46,9 @@ async function actualitiesIn(store: TCachedGraph): Promise<THeldActuality[]> {
 	const byActuality = new Map<string, THeldActuality>();
 	for (const step of declared) {
 		const name = parseRecordName(step.id);
-		if (name === undefined) throw new Error(`the record ${step.id} of a feature doesn't name the actuality feature it ran in`);
+		if (name === undefined) throw new Error(`the id of the feature record ${step.id} doesn't contain the name of its actuality feature`);
 		const at = Date.parse(step[SEQ_PATH_FIELD.generatedAtTime]);
-		if (Number.isNaN(at)) throw new Error(`the record ${step.id} states when its feature began as ${step[SEQ_PATH_FIELD.generatedAtTime]}, not an instant`);
+		if (Number.isNaN(at)) throw new Error(`the feature record ${step.id} has the start time ${step[SEQ_PATH_FIELD.generatedAtTime]}, which isn't a valid date and time`);
 		const feature = step[SEQ_PATH_FIELD.stepText];
 		const actuality = actualityOf(name.actuality);
 		const held = byActuality.get(actuality);
@@ -99,7 +99,7 @@ const idsOf = async (store: TCachedGraph, read: TGraphQuery, label: string): Pro
 /** A record's id, which every record of an actuality states. */
 function recordId(record: Record<string, unknown>, label: string): string {
 	const id = record[SEQ_PATH_FIELD.id];
-	if (typeof id !== "string") throw new Error(`a record of ${label} states its id as ${typeof id}, not a string`);
+	if (typeof id !== "string") throw new Error(`a record of ${label} has an id of type ${typeof id}, where a string is required`);
 	return id;
 }
 
@@ -121,18 +121,19 @@ export async function holdOnDevice(scope: THoldScope, quads: TQuad[]): Promise<v
 	try {
 		await scope.served().setMany(quads);
 	} catch (err: unknown) {
-		if (!storageIsFull(err)) return scope.report.failure("actuality's records could not be held on this device", err);
+		if (!storageIsFull(err)) return scope.report.failure("actuality's records could not be stored on this device", err);
 		const reading = scope.reading();
 		const readingActuality = reading === undefined ? undefined : actualityOf(reading);
 		const oldest = (await actualitiesHeld(await scope.held())).filter((one) => one.actuality !== readingActuality).pop();
-		if (oldest === undefined) return scope.report.failure("this device is full, and it holds only the actuality being read", err);
+		if (oldest === undefined)
+			return scope.report.failure("this device's storage is full, and the only actuality stored on it is the one being read, so nothing can be deleted to make room", err);
 		const gone = await deleteActuality(oldest);
 		// Making room is what a full device does rather than a failure of the page, so it is reported rather than thrown:
 		// a reader whose earlier actuality is gone reads why.
-		scope.report.warn(`this device is full, so actuality ${oldest.actuality} and its ${gone} records were deleted`);
+		scope.report.warn(`this device's storage is full, so its oldest stored actuality, ${oldest.actuality}, and its ${gone} records were deleted`);
 		await scope
 			.served()
 			.setMany(quads)
-			.catch((again: unknown) => scope.report.failure("actuality's records could not be held on this device after deleting an actuality", again));
+			.catch((again: unknown) => scope.report.failure("actuality's records could not be stored on this device, even after deleting an actuality", again));
 	}
 }

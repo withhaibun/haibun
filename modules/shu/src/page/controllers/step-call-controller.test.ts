@@ -11,7 +11,7 @@ import { errorDetail } from "@haibun/core/lib/domains/util.js";
 import { SHOW_STEP_DEFINITIONS_METHOD } from "@haibun/core/lib/step-discovery.js";
 import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
 import { CLIENT_LOG_METHOD } from "../domains/page-calls.js";
-import { StepCallController } from "./step-call-controller.js";
+import { REFUSED_SAID, StepCallController, stepCallReport, UNREACHED_SAID, undeclaredMethodRefusal } from "./step-call-controller.js";
 import { findStep } from "./registry-controller.js";
 import { REFUSAL_CAUSE } from "@haibun/core/lib/domains/refusal.js";
 import { pageConcern } from "../../domains/concern-targets.js";
@@ -58,9 +58,7 @@ describe("the log of a step call's end", () => {
 		}, reported);
 		await controller.call(GREET.method, { name: "" }, CALL);
 		expect(controller.refusal?.error).toBe(REFUSED);
-		await vi.waitFor(() =>
-			expect(reported).toEqual([{ level: "warn", source: "step-call", message: `the step call shu:step-call "greet-0" of ${GREET.method} was refused: ${REFUSED}` }]),
-		);
+		await vi.waitFor(() => expect(reported).toEqual([{ level: "warn", source: "step-call", message: stepCallReport(CALL, GREET.method, REFUSED_SAID, REFUSED) }]));
 	});
 
 	it("states a call that never reached actuality as that, and not as a refusal", async () => {
@@ -70,7 +68,7 @@ describe("the log of a step call's end", () => {
 			throw unreachable;
 		}, reported);
 		await controller.call(GREET.method, { name: "world" }, CALL);
-		const said = `the step call shu:step-call "greet-0" of ${GREET.method} never reached actuality: ${errorDetail(unreachable)}`;
+		const said = stepCallReport(CALL, GREET.method, UNREACHED_SAID, errorDetail(unreachable));
 		await vi.waitFor(() => expect(reported).toEqual([{ level: "warn", source: "step-call", message: said }]));
 	});
 
@@ -80,9 +78,7 @@ describe("the log of a step call's end", () => {
 		const cause = "invalid input: fill name";
 		controller.refuseInput(GREET.method, CALL, cause, { name: "required" });
 		expect(controller.refusal?.error).toBe(cause);
-		await vi.waitFor(() =>
-			expect(reported).toEqual([{ level: "warn", source: "step-call", message: `the step call shu:step-call "greet-0" of ${GREET.method} was refused: ${cause}` }]),
-		);
+		await vi.waitFor(() => expect(reported).toEqual([{ level: "warn", source: "step-call", message: stepCallReport(CALL, GREET.method, REFUSED_SAID, cause) }]));
 	});
 
 	it("states nothing for values the machine refused while a call was under way", async () => {
@@ -110,7 +106,7 @@ describe("the log of a step call's end", () => {
 
 	it("refuses the definition of a method no list holds as one actuality doesn't declare", async () => {
 		const controller = await aPage(() => ({}), []);
-		await expect(controller.definitionOf("Absent-step")).rejects.toThrow("Absent-step, which actuality doesn't declare");
+		await expect(controller.definitionOf("Absent-step")).rejects.toThrow(undeclaredMethodRefusal("Absent-step"));
 	});
 
 	it("states nothing for a call that returned", async () => {

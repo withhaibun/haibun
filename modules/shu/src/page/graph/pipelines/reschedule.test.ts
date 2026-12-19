@@ -3,7 +3,7 @@ import { Access } from "@haibun/core/lib/domains/access-levels.js";
 import { RECORD_REL, type TCallLink } from "@haibun/core/lib/domains/hypermedia.js";
 import type { TIndividualWithEdges } from "@haibun/core/lib/records/domains/individual-with-edges.js";
 import type { TCallOutcome } from "../../pipelines/call-step.js";
-import { writeReschedule, type TRescheduleScope } from "./reschedule.js";
+import { unofferedEditRefusal, unreadRescheduleRefusal, writeReschedule, type TRescheduleScope } from "./reschedule.js";
 
 /** A record's read whose links are `links`. */
 const readWith = (links: Record<string, TCallLink>): TCallOutcome<TIndividualWithEdges> => ({
@@ -42,12 +42,12 @@ describe("writeReschedule", () => {
 
 	it("refuses a record that doesn't state an edit call, naming it, and doesn't call a step", async () => {
 		const { scope, followed } = scopeOf(readWith({ [RECORD_REL.self]: { method: "AppStepper-read" } }));
-		await expect(writeReschedule(scope, [{ label: "Task", id: "t1", data: SHIFTED }])).rejects.toThrow(/Task "t1" doesn't offer .* edit call/);
+		await expect(writeReschedule(scope, [{ label: "Task", id: "t1", data: SHIFTED }])).rejects.toThrow(unofferedEditRefusal("Task", "t1"));
 		expect(followed).toEqual([]);
 	});
 
 	it("refuses a record whose read is refused, with the read's refusal", async () => {
 		const { scope } = scopeOf({ ok: false, refusal: { error: "not held at this level" } });
-		await expect(writeReschedule(scope, [{ label: "Task", id: "t1", data: SHIFTED }])).rejects.toThrow(/wasn't read.*not held at this level/);
+		await expect(writeReschedule(scope, [{ label: "Task", id: "t1", data: SHIFTED }])).rejects.toThrow(unreadRescheduleRefusal("Task", "t1", "not held at this level"));
 	});
 });

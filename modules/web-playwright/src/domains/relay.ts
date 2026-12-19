@@ -32,9 +32,9 @@ export const DOMAIN_RELAY_ATTACHMENT = "relay-attachment";
 /** What the relay holds: whether a person's browser is attached, the key that attached it, and its tabs. */
 export const RelayAttachmentSchema = z.object({
 	attached: z.boolean().describe("Whether a browser is attached."),
-	holder: z.string().optional().describe("The key that attached it, where it proved one."),
+	holder: z.string().optional().describe("The key that attached the browser, when the caller proved one."),
 	tabs: z
-		.array(z.object({ id: z.number(), title: z.string().optional(), url: z.string().optional(), attached: z.boolean().describe("Whether actuality drives the tab.") }))
+		.array(z.object({ id: z.number(), title: z.string().optional(), url: z.string().optional(), attached: z.boolean().describe("Whether actuality controls the tab.") }))
 		.describe("The tabs the extension reported."),
 });
 export type TRelayAttachment = z.infer<typeof RelayAttachmentSchema>;

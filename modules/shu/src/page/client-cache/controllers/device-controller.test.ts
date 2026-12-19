@@ -158,7 +158,7 @@ describe("what a device holds of the actualities it has read", () => {
 		expect(reported, "the device reports that it is full and which actuality it deleted").toHaveBeenCalledWith(
 			"warn",
 			expect.any(String),
-			expect.stringMatching(new RegExp(`this device is full, so actuality ${OLDER_ACTUALITY} and its \\d+ records were deleted`)),
+			expect.stringMatching(new RegExp(`this device's storage is full, so its oldest stored actuality, ${OLDER_ACTUALITY}, and its \\d+ records were deleted`)),
 		);
 	});
 

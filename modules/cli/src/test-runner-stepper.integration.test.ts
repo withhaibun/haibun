@@ -12,7 +12,16 @@ import { formatSeqPath, parseSeqPath } from "@haibun/core/lib/seq-path.js";
 import { counted } from "@haibun/core/lib/domains/hypermedia.js";
 import { testTempDir } from "@haibun/core/lib/test/temp-dir.js";
 import { describe, expect, it, beforeEach } from "vitest";
-import TestRunnerStepper, { RUNNER_DEFAULTS, TEST_RUNNER_AUTHOR } from "./test-runner-stepper.js";
+import TestRunnerStepper, {
+	READ_AGAIN_ADVICE,
+	RUNNER_DEFAULTS,
+	TEST_RUNNER_AUTHOR,
+	maxRunsRefusal,
+	noTestRunRefusal,
+	parameterMissingRefusal,
+	testRunInFlightStatement,
+} from "./test-runner-stepper.js";
+import { notRegisteredStepRefusal } from "@haibun/core/lib/steps/pipelines/step-registry.js";
 import { answerOfRun, askParams, stepAtRun } from "./test-runner-stepper.js";
 import type { TStepDescriptor } from "@haibun/core/lib/step-discovery.js";
 import { emptyOutcome, readRunOutput, runEvents } from "./pipelines/run-outcome.js";
@@ -44,6 +53,9 @@ import { REMEDY, type TRemedy } from "@haibun/core/lib/transport/domains/rpc-wir
 import { pageBound } from "@haibun/core/lib/quad-types.js";
 
 type TResult = { ok: boolean; errorMessage?: string; refused?: TRefusalCause; remedy?: TRemedy; products?: { run: string; status: string; record: string } };
+
+/** The message a read gives for a run that hasn't ended. */
+const stillRunning = (run: string | undefined): string => `the haibun run "${run}" is still running`;
 
 /** A run's outcome from its whole output, as the supervisor accrues it chunk by chunk. */
 const outcomeOf = (output: string) => {
@@ -96,7 +108,7 @@ class InstanceStepper extends AStepper implements IHasCycles {
 			action: (input) => {
 				this.calls.push({ step: "runEnded", input });
 				// As the supervisor's step does, the double fails at the limit where the run it holds hasn't ended.
-				return this.ended === null ? Promise.resolve(actionNotOK(`the haibun run "${input.run}" is still running`)) : this.readOutcome(input.run);
+				return this.ended === null ? Promise.resolve(actionNotOK(stillRunning(input.run))) : this.readOutcome(input.run);
 			},
 		},
 		stopRun: {
@@ -190,7 +202,7 @@ describe("the test-runner agent's limits", () => {
 		expect(first.ok).toBe(true);
 		const second = await h.run("tests", "graph-frontend");
 		expect(second.ok, "the agent can't report which of two concurrent test runs failed").toBe(false);
-		expect(second.errorMessage).toMatch(/already in flight: "polymorphic"/);
+		expect(second.errorMessage).toContain(testRunInFlightStatement("polymorphic"));
 		expect(h.stepper.usage().runs).toBe(1);
 	});
 
@@ -232,7 +244,7 @@ describe("the test-runner agent's limits", () => {
 		}
 		const past = await h.run("tests", "four");
 		expect(past.ok).toBe(false);
-		expect(past.errorMessage).toMatch(/MAX_RUNS limit is reached/);
+		expect(past.errorMessage).toContain(maxRunsRefusal(3));
 	});
 
 	it("counts test runs against the limit until beginAsk resets the count", async () => {
@@ -268,7 +280,7 @@ describe("who a test run names as its starter", () => {
 		const refused = await h.run("tests", "");
 		const refusedAs = `InstanceStepper-startRun: ${why}`;
 		expect(refused.errorMessage, "the refusal names the supervisor's step that refused").toBe(refusedAs);
-		expect((await h.read()).errorMessage).toBe(`this step doesn't have a test run to read, because the last one didn't start: ${refusedAs}`);
+		expect((await h.read()).errorMessage).toBe(noTestRunRefusal("read", refusedAs));
 	});
 });
 
@@ -320,10 +332,10 @@ describe("following a test run", () => {
 	});
 
 	it("fails when a test run hasn't ended within the given time and doesn't wait longer", async () => {
-		await h.run("tests", "polymorphic");
+		const started = await h.run("tests", "polymorphic");
 		const waited = await h.waitFor(0);
 		expect(waited.ok).toBe(false);
-		expect(waited.errorMessage).toMatch(/still running.*read the test run, wait again or stop it/);
+		expect(waited.errorMessage).toContain(`${stillRunning(started.products?.run)}; ${READ_AGAIN_ADVICE}`);
 	});
 
 	it("reads from the cursor where the last read ended, so it doesn't read the same output twice", async () => {
@@ -354,7 +366,7 @@ describe("following a test run", () => {
 	it("throws with the name of the missing supervisor step when InstanceStepper isn't registered, and doesn't track a test run that didn't start", async () => {
 		const h = harness({ supervised: false });
 		h.stepper.beginAsk();
-		await expect(h.run("tests", "polymorphic")).rejects.toThrow(/"InstanceStepper-startRun" isn't a step actuality registers/);
+		await expect(h.run("tests", "polymorphic")).rejects.toThrow(notRegisteredStepRefusal("InstanceStepper-startRun"));
 		expect(h.stepper.usage().inFlight, "a test run that wasn't forked isn't in flight").toBeUndefined();
 	});
 });
@@ -509,7 +521,7 @@ describe("examining a finished test run", () => {
 			const asked = (await (h.stepper.steps.askTestRun.action as (a: { method: string; params: string }) => Promise<TResult>)({ method: "endsWith", params: "" })) as TResult & {
 				errorMessage?: string;
 			};
-			expect(asked.errorMessage).toContain("result (one of OK, not OK) missing");
+			expect(asked.errorMessage).toContain(parameterMissingRefusal("endsWith", RUNNER_DEFAULTS.hostId, ["result"], [], [{ name: "result", schema: ending }]));
 		});
 
 		it("returns a summary in `text` for a model and the full response with its entries in `answer`", () => {

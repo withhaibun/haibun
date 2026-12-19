@@ -1,5 +1,5 @@
 import { beforeAll, describe, it, expect, beforeEach } from "vitest";
-import ResourcesStepper from "./resources-stepper.js";
+import ResourcesStepper, { anchorChangedRefusal, anchorSaid, citationsNoLongerResolveRefusal } from "./resources-stepper.js";
 import Haibun from "./haibun-stepper.js";
 import { getDefaultWorld, getTestWorldWithOptions, personCall, testWithWorld, warmPipeline } from "../lib/test/lib.js";
 import { inTestStep } from "../lib/test/declared-types.js";
@@ -27,7 +27,10 @@ import { callerAt, runAsInstance, runInCall } from "../lib/domains/capability-co
 import { EVERY_ACTION } from "../lib/domains/actions.js";
 import { OA_TAGGING } from "../lib/domains/vocabularies.js";
 import { referenceTo } from "../lib/records/domains/unit.js";
-import { recordOf } from "../lib/records/pipelines/record-reads.js";
+import { readUpTo, recordOf } from "../lib/records/pipelines/record-reads.js";
+import { MAX_PAGE_ROWS } from "../lib/domains/hypermedia.js";
+import { passageFoundInBodiesRefusal } from "../lib/records/pipelines/anchor-digests.js";
+import { passageOfMissingRecordRefusal } from "../lib/records/pipelines/discourse-writes.js";
 import { AccessQuery } from "../lib/domains/access-levels.js";
 import { PRINCIPAL_LABEL } from "../lib/domains/record-labels.js";
 
@@ -120,7 +123,9 @@ describe("ResourcesStepper typed links in a feature's prose", () => {
 		const stepper = new ResourcesStepper();
 		await stepper.setWorld(world, [stepper]);
 		const checked = await inTestStep("0.9", () => stepper.steps.checkCitations.action());
-		expect(checked.ok ? undefined : checked.errorMessage).toMatch(/1 of 1 citations no longer resolve:\nBody "practice" changed after the anchor quoted "Boatbuilding"/);
+		const [anchor] = await readUpTo(world.shared.getStore(), { accessLevel: AccessQuery.all, label: SPECIFIC_RESOURCE_LABEL }, MAX_PAGE_ROWS);
+		const said = anchorSaid({ exact: "Boatbuilding" }, String(anchor?.id));
+		expect(checked.ok ? undefined : checked.errorMessage).toMatch(citationsNoLongerResolveRefusal([anchorChangedRefusal("practice", said)], 1));
 	});
 
 	it("refuses a citation of a passage its source doesn't state, as the citation is read", async () => {
@@ -130,7 +135,7 @@ describe("ResourcesStepper typed links in a feature's prose", () => {
 			ResourcesStepper,
 			LogicStepper,
 		]);
-		expect(ran.failure?.error.message).toMatch('the Body "practice" holds 0 Bodies the part {"exact":"Shipwrighting"} names');
+		expect(ran.failure?.error.message).toMatch(passageFoundInBodiesRefusal({ exact: "Shipwrighting" }, 0, { label: BODY_LABEL, id: "practice" }));
 	});
 
 	it("anchors a note to a passage of a record, linking another passage, and as one value dated at its time, and reads each back", async () => {
@@ -218,7 +223,7 @@ describe("ResourcesStepper typed links in a feature's prose", () => {
 		const world = await worldHoldingPassage();
 		const tagging = JSON.stringify({ label: BODY_LABEL, id: "elsewhere", exact: "Boatbuilding", concept: "craft" });
 		const ran = await testWithWorld(world, `annotate note ${tagging}`, [Haibun, ResourcesStepper, LogicStepper]);
-		expect(ran.failure?.error.message).toMatch(`the tag of a passage of ${BODY_LABEL} "elsewhere" names a record the store doesn't hold`);
+		expect(ran.failure?.error.message).toMatch(passageOfMissingRecordRefusal(BODY_LABEL, "elsewhere"));
 	});
 
 	it("reads each record that links to a passage by a relation its type declares, a step's citation beside a note, with each kind", async () => {

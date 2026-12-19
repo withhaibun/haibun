@@ -9,6 +9,7 @@ import { readFileSync } from "node:fs";
 import SWIPL from "swipl-wasm";
 import * as z from "zod";
 import { runTask } from "@haibun/core/lib/workers/adapters/run-task.js";
+import { TranslationRefusalKindSchema } from "@haibun/logic/domains/translation.js";
 
 /** What a worker's runtime loads: the path of EYE's program, the built-ins' Prolog text, and the paths of the translation and of the
  *  N3 built-ins the translated clauses call. */
@@ -18,8 +19,8 @@ export const EyeSessionSchema = z.object({ kind: z.literal("session"), ...Runtim
 /** A translation: a rule set, its query, and the engine's module that holds its clauses. */
 export const EyeTranslationSchema = z.object({ kind: z.literal("translation"), ...RuntimeFields, sources: z.string(), query: z.string(), module: z.string() });
 const EyeTaskSchema = z.discriminatedUnion("kind", [EyeSessionSchema, EyeTranslationSchema]);
-/** A translation's result: the clauses, and each rule the translation refused with the reason. */
-export const EyeTranslatedSchema = z.object({ clauses: z.string(), refusals: z.array(z.object({ rule: z.string(), reason: z.string() })) });
+/** A translation's result: the clauses, and each rule the translation refused, with the kind of refusal and the text of its term. */
+export const EyeTranslatedSchema = z.object({ clauses: z.string(), refusals: z.array(z.object({ rule: z.string(), kind: TranslationRefusalKindSchema, term: z.string() })) });
 /** What an engine step returned, which a read or an effect requests of the process, or the session's end: with what EYE printed
  *  and reported. */
 export const EyeSteppedSchema = z.object({ answer: z.unknown(), printed: z.array(z.string()), errors: z.array(z.string()) });
@@ -109,9 +110,9 @@ function ended({ runtime }: TEye): void {
 function translated({ runtime }: TEye, module: string): z.infer<typeof EyeTranslatedSchema> {
 	once(runtime, "n3_translation:hold_eye");
 	once(runtime, `user:main(${eyeArguments(false)})`);
-	const answer = once(runtime, "atom_string(Module, M), n3_translation:translate(Module, Clauses, Rs), findall([R, W], member(R-W, Rs), Refusals)", { M: module });
-	const refusals = z.array(z.tuple([PrologTextSchema, PrologTextSchema])).parse(answer.Refusals);
-	return { clauses: PrologTextSchema.parse(answer.Clauses), refusals: refusals.map(([rule, reason]) => ({ rule, reason })) };
+	const answer = once(runtime, "atom_string(Module, M), n3_translation:translate(Module, Clauses, Rs), findall([R, K, T], member(R-K-T, Rs), Refusals)", { M: module });
+	const refusals = z.array(z.tuple([PrologTextSchema, PrologTextSchema, PrologTextSchema])).parse(answer.Refusals);
+	return { clauses: PrologTextSchema.parse(answer.Clauses), refusals: refusals.map(([rule, kind, term]) => ({ rule, kind: TranslationRefusalKindSchema.parse(kind), term })) };
 }
 
 export default runTask(EyeTaskSchema, async (input, effect) => {

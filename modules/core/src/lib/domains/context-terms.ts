@@ -30,14 +30,30 @@ export type TLinkedData = {
 	[term: string]: unknown;
 };
 
+/** The name of a persisted type in the messages that refuse its declaration: its type label and the domain key that declares it. */
+export const persistedDomainNamed = (label: string, domainKey: string): string => `persisted domain "${label}" (${domainKey})`;
+
+/** The refusal of schema fields that the topology doesn't name as a property or an edge. */
+export const fieldsUnnamedRefusal = (label: string, domainKey: string, unnamed: string[]): string =>
+	`${persistedDomainNamed(label, domainKey)} has schema fields that are missing from its topology: ${unnamed.join(", ")}. Map each field to its relation in topology.properties or topology.edges, or remove it from the schema`;
+
+/** The refusal of fields named as a prefix the served @context binds for the type. */
+export const fieldsPrefixNamedRefusal = (label: string, domainKey: string, named: string[]): string =>
+	`${persistedDomainNamed(label, domainKey)} has fields named ${named.join(", ")}, which are also namespace prefixes in the served @context, so each field's term would replace that prefix's namespace. Rename each field`;
+
+/** The refusal of a property that maps to `tag` where a relation is named for the property. */
+export const tagUnclaimedRefusal = (label: string, domainKey: string, field: string, named: { rel: string; uri: string }): string =>
+	`${persistedDomainNamed(label, domainKey)} maps property "${field}" to "${LinkRelations.TAG.rel}", but a relation named "${named.rel}" (${named.uri}) exists for a property of that name. Map "${field}" to "${named.rel}"`;
+
+/** The refusal of a term whose CURIE prefix the type does not bind to a namespace. */
+export const prefixUnboundRefusal = (label: string, domainKey: string, where: string, term: string, prefix: string): string =>
+	`${persistedDomainNamed(label, domainKey)} ${where} uses "${term}", but the prefix "${prefix}:" has no namespace. Declare it in topology.namespaces so that the served @context can resolve it`;
+
 /** Throws where a schema field isn't a property or an edge of the topology. The store holds such a field and serves it
  *  without a term. */
 export function assertFieldsNamed(label: string, domainKey: string, topology: THypermediaTopology, fields: string[]): void {
 	const unnamed = fields.filter((field) => topology.properties[field] === undefined && topology.edges?.[field] === undefined);
-	if (unnamed.length > 0)
-		throw new Error(
-			`persisted domain "${label}" (${domainKey}) has schema fields that its topology doesn't name: ${unnamed.join(", ")}. Map each field to its relation in topology.properties or topology.edges, or remove it from the schema`,
-		);
+	if (unnamed.length > 0) throw new Error(fieldsUnnamedRefusal(label, domainKey, unnamed));
 }
 
 /** Refuses a field named as a prefix the served context binds for the type, since the field's term would replace the prefix's
@@ -45,10 +61,7 @@ export function assertFieldsNamed(label: string, domainKey: string, topology: TH
 export function assertFieldsApartFromPrefixes(label: string, domainKey: string, topology: THypermediaTopology, fields: string[]): void {
 	const prefixes = namespacesOfType(topology);
 	const named = fields.filter((field) => prefixes[field] !== undefined);
-	if (named.length > 0)
-		throw new Error(
-			`persisted domain "${label}" (${domainKey}) names its fields ${named.join(", ")} as prefixes the served context binds, so each field's term would replace its prefix's namespace. Rename each field`,
-		);
+	if (named.length > 0) throw new Error(fieldsPrefixNamedRefusal(label, domainKey, named));
 }
 
 /** Each relation by its rel and by the local name of its IRI. A rel takes precedence over another relation's local name. */
@@ -62,10 +75,7 @@ const RELATION_BY_NAME: ReadonlyMap<string, { rel: string; uri: string }> = new 
 export function assertTagUnclaimed(label: string, domainKey: string, topology: THypermediaTopology): void {
 	for (const [field, def] of Object.entries(topology.properties)) {
 		const named = RELATION_BY_NAME.get(field);
-		if (relOf(def) === LinkRelations.TAG.rel && named !== undefined && named.rel !== LinkRelations.TAG.rel)
-			throw new Error(
-				`persisted domain "${label}" (${domainKey}) maps property "${field}" to "${LinkRelations.TAG.rel}", and the relation "${named.rel}" (${named.uri}) is named for it. Map "${field}" to "${named.rel}"`,
-			);
+		if (relOf(def) === LinkRelations.TAG.rel && named !== undefined && named.rel !== LinkRelations.TAG.rel) throw new Error(tagUnclaimedRefusal(label, domainKey, field, named));
 	}
 }
 
@@ -99,10 +109,7 @@ export function assertBoundPrefixes(label: string, domainKey: string, topology: 
 	}
 	for (const [where, term] of claims) {
 		const prefix = curiePrefix(term);
-		if (prefix && !bound.has(prefix))
-			throw new Error(
-				`persisted domain "${label}" (${domainKey}) ${where} names "${term}", but the "${prefix}:" vocabulary is not bound, declare it in topology.namespaces so the served @context resolves it`,
-			);
+		if (prefix && !bound.has(prefix)) throw new Error(prefixUnboundRefusal(label, domainKey, where, term, prefix));
 	}
 }
 
@@ -142,7 +149,7 @@ export function fieldTermOf(topology: THypermediaTopology, field: string): strin
 	const property = topology.properties[field];
 	if (property !== undefined) return fieldIri(topology, field, relOf(property), propertyIriOf(property));
 	const edge = topologyEdges(topology)[field];
-	if (edge === undefined) throw new Error(`${topology.persistedAs} doesn't declare the field ${field}. Name a field its topology declares.`);
+	if (edge === undefined) throw new Error(`${topology.persistedAs} doesn't declare the field ${field}. Use a field its topology declares.`);
 	return fieldIri(topology, field, edgeRelOf(field, edge), edge.iri);
 }
 
@@ -157,6 +164,10 @@ export const namespacesOfType = (topology: Pick<THypermediaTopology, "namespaces
 const CURIE = /^([A-Za-z][\w-]*):(?!\/\/)(.+)$/;
 const ABSOLUTE_IRI = /^[a-z][a-z\d+.-]*:\/\//i;
 
+/** The refusal of a CURIE whose prefix the served context doesn't bind, which names the prefix and the term. */
+export const unboundPrefixRefusal = (prefix: string, term: string): string =>
+	`the prefix ${prefix} of ${term} isn't bound in the served @context. Declare it in the type's \`namespaces\`.`;
+
 /** Returns the IRI a term names: an absolute IRI as itself, a CURIE through the context's prefixes, and a bare name in the
  *  haibun namespace. Throws where a CURIE's prefix isn't bound in the context. */
 export function iriIn(context: Record<string, unknown>, term: string): string {
@@ -164,7 +175,7 @@ export function iriIn(context: Record<string, unknown>, term: string): string {
 	const curie = CURIE.exec(term);
 	const [prefix, local] = curie === null ? [HAIBUN_PREFIX, term] : [curie[1], curie[2]];
 	const namespace = prefix === undefined ? undefined : context[prefix];
-	if (typeof namespace !== "string") throw new Error(`the prefix ${prefix} of ${term} isn't bound in the served @context. Declare it in the type's \`namespaces\`.`);
+	if (typeof namespace !== "string") throw new Error(unboundPrefixRefusal(String(prefix), term));
 	return `${namespace}${local}`;
 }
 

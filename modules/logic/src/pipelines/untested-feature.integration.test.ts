@@ -14,6 +14,7 @@ import Haibun from "@haibun/core/steps/haibun-stepper.js";
 import VariablesStepper from "@haibun/core/steps/variables-stepper.js";
 import WayfareStepper from "@haibun/core/steps/wayfare-stepper.js";
 import LogicStepper from "../logic-stepper.js";
+import { EVERY_FEATURE_UNTESTED, untestedAt } from "@haibun/core/lib/actuality/derivations/actuality-end.js";
 
 const REFUSED = "connection refused";
 
@@ -66,10 +67,11 @@ describe("a feature stopped at an unknown verdict", () => {
 	});
 
 	it("fails an actuality whose every feature is untested, naming each", async () => {
-		const result = await failWithDefaults([feature("direct", "ensure Env")], STEPPERS, undefined, LIBRARY);
-		expect(result.failure?.error.message).toMatch(
-			/^every feature is untested, since a service each reads doesn't respond: .*direct\.feature at `ensure Env`: .*connection refused$/,
-		);
+		const direct = feature("direct", "ensure Env");
+		const result = await failWithDefaults([direct], STEPPERS, undefined, LIBRARY);
+		expect(result.failure?.error.message).toContain(`${EVERY_FEATURE_UNTESTED}: `);
+		expect(result.failure?.error.message).toContain(untestedAt(direct.path, "ensure Env"));
+		expect(result.failure?.error.message).toContain(REFUSED);
 		expect(result.actuality.status).toBe(STATUS.failed);
 	});
 });

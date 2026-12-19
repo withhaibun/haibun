@@ -53,6 +53,9 @@ export function locateByDomain(scope: TPageScope, target: TStepValue, targets: T
 	return locateWith(scope, row, String(target.value), row.exact, targets);
 }
 
+/** The statement that an action on the page wasn't done, before the browser's reason for it. */
+export const notAttempted = (what: string): string => `Did not ${what}`;
+
 /** Runs an action on the page, and where it throws, states what it attempted before the browser's reason, as `Did not
  *  click "Knock": …`, so a reader of the failure sees the action and the reason together. An action that returns its own
  *  result returns with it. */
@@ -61,6 +64,6 @@ export async function attempted(what: string, act: () => Promise<TActionResult |
 		const result = await act();
 		return result === undefined ? OK : result;
 	} catch (e) {
-		return actionNotOK(`Did not ${what}: ${errorDetail(e)}`);
+		return actionNotOK(`${notAttempted(what)}: ${errorDetail(e)}`);
 	}
 }

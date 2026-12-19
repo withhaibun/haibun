@@ -64,11 +64,14 @@ export const statedRecords = (counted: TCounted, shown?: number): string => {
  *  reads is a run's window of 10,000 records of one type. A client reads a longer span as several pages. */
 export const MAX_PAGE_ROWS = 10_000;
 
+/** The refusal of a read of `method` whose limit isn't a whole number of rows from 1 to `MAX_PAGE_ROWS`. */
+export const pageLimitRefusal = (method: string, limit: number): string =>
+	`${method} can't use a limit of ${limit} rows: a page has from 1 to ${MAX_PAGE_ROWS} rows. Read more rows as several pages.`;
+
 /** Returns `limit` where it is a whole number from 1 to `MAX_PAGE_ROWS`. Throws an error that names `method` otherwise, so
  *  a store doesn't return a shorter page than its caller requested. */
 export function pageLimit(method: string, limit: number): number {
-	if (!Number.isInteger(limit) || limit < 1 || limit > MAX_PAGE_ROWS)
-		throw new Error(`${method} rejects a limit of ${limit} rows: a page holds 1 to ${MAX_PAGE_ROWS} rows. A client reads a longer span as several pages.`);
+	if (!Number.isInteger(limit) || limit < 1 || limit > MAX_PAGE_ROWS) throw new Error(pageLimitRefusal(method, limit));
 	return limit;
 }
 
@@ -83,6 +86,9 @@ export type TCountedPage<T> = { vertices: readonly T[] } & TCounted;
  *  each later page after the id `cursorOf` returns for the last record of the page before. The empty id starts at the first record. */
 export type TPageStart<T> = { offset: number } | { after: string; cursorOf: (row: T) => string };
 
+/** The refusal of a `readInPages` read whose count is not a whole number of 0 or more. */
+export const readInPagesCountRefusal = (count: number): string => `readInPages needs the number of records to read as a whole number of 0 or more, and it was given ${count}`;
+
 /** Reads `count` records from `start` in pages of at most `size` records, in order: `readPage` reads `limit` records from where
  *  each page starts. Stops at the first page shorter than its limit, which is the end of the data. Throws where `count` isn't a
  *  whole number of records, so no read pages without a bound. Returns the records with the last page's count. A keyset read states the same order on every page, so a record written or removed between two pages
@@ -94,7 +100,7 @@ export async function readInPages<T, S extends { offset: number } | { after: str
 	size: number,
 ): Promise<{ vertices: T[] } & TCounted> {
 	pageLimit("readInPages", size);
-	if (!Number.isSafeInteger(count) || count < 0) throw new Error(`readInPages reads a bound of whole records, and this read states ${count}; state how many records it reads`);
+	if (!Number.isSafeInteger(count) || count < 0) throw new Error(readInPagesCountRefusal(count));
 	const vertices: T[] = [];
 	let last = counted(0);
 	let at = start;

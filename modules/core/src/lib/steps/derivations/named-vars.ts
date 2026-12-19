@@ -272,6 +272,10 @@ export const lineOfCall = (pattern: string, input: Readonly<Record<string, unkno
 		[],
 	);
 
+/** The refusal of a call that states a key the pattern `gwta` doesn't name as a parameter, which names the key and the pattern. */
+export const undeclaredParameterRefusal = (key: string, gwta: string): string =>
+	`"${key}" isn't a parameter of the pattern \`${gwta}\`; state only the parameters its placeholders name`;
+
 /** Each parameter of a call from a transport as a step value: its term the value the call states, and its value the one
  *  `values` holds. A validated call's values are validated and coerced by validateToolInput, so each value is carried
  *  through and populateActionArgs doesn't resolve it again. Each key keeps the domain its placeholder declares, and a
@@ -281,8 +285,7 @@ export function mapInputToStepValues(stated: Readonly<Record<string, unknown>>, 
 	const { stepValuesMap } = namedInterpolation(gwta);
 	// A phrase without placeholders doesn't hold a map of them.
 	const declared = stepValuesMap === undefined ? {} : stepValuesMap;
-	for (const key of Object.keys(values))
-		if (declared[key] === undefined) throw new Error(`"${key}" isn't a parameter of the pattern \`${gwta}\`; state only the parameters its placeholders name`);
+	for (const key of Object.keys(values)) if (declared[key] === undefined) throw new Error(undeclaredParameterRefusal(key, gwta));
 	const optional = new Set(phraseParts(gwta).flatMap(({ name, optional }) => (optional ? [name] : [])));
 	return Object.fromEntries(
 		Object.entries(declared).flatMap(([name, placeholder]): [string, TStepValue][] => {

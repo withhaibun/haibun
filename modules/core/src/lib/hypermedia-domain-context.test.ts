@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { hypermediaDomainFromContext, buildConcernCatalog } from "./domains/hypermedia.js";
+import { buildConcernCatalog, declarationNeedsIdRefusal, hypermediaDomainFromContext, queryableUndeclaredRefusal, unsupportedXsdTypeRefusal } from "./domains/hypermedia.js";
 import { Access, LinkRelations, REL_CONTEXT } from "./domains/resources.js";
 import { toRegisteredDomain } from "./domains/domains.js";
 import { fromJsonText } from "./domains/json-text.js";
@@ -46,7 +46,9 @@ describe("hypermediaDomainFromContext, declare a hypermedia domain from a JSON-L
 	});
 
 	it("requires an @id field: a type is invalid without an identifier", () => {
-		expect(() => hypermediaDomainFromContext("Bad", { "@context": { name: iri(LinkRelations.NAME.rel) }, "@accessLevel": Access.private })).toThrow(/@id/);
+		expect(() => hypermediaDomainFromContext("Bad", { "@context": { name: iri(LinkRelations.NAME.rel) }, "@accessLevel": Access.private })).toThrow(
+			declarationNeedsIdRefusal("Bad"),
+		);
 	});
 
 	it("types fields via @type (xsd:integer → number/BIGINT)", () => {
@@ -62,11 +64,11 @@ describe("hypermediaDomainFromContext, declare a hypermedia domain from a JSON-L
 
 	it("refuses an @type it doesn't store, which would otherwise store as text", () => {
 		const context = { id: "@id", qty: { "@id": iri(LinkRelations.NAME.rel), "@type": "xsd:integr" } };
-		expect(() => hypermediaDomainFromContext("Item", { "@context": context, "@accessLevel": Access.private })).toThrow(/@type xsd:integr isn't one of the XSD types/);
+		expect(() => hypermediaDomainFromContext("Item", { "@context": context, "@accessLevel": Access.private })).toThrow(unsupportedXsdTypeRefusal("xsd:integr"));
 	});
 
 	it("refuses an @queryable field its @context doesn't declare", () => {
 		const declaration = { "@context": { id: "@id", name: iri(LinkRelations.NAME.rel) }, "@queryable": ["title"], "@accessLevel": Access.private };
-		expect(() => hypermediaDomainFromContext("Item", declaration)).toThrow(/@queryable names title, which its @context doesn't declare/);
+		expect(() => hypermediaDomainFromContext("Item", declaration)).toThrow(queryableUndeclaredRefusal("Item", "title"));
 	});
 });

@@ -100,7 +100,7 @@ class ShuChipGroup extends ShuElement<z.ZodObject> {
 		this.open = null;
 		this.countShows = CHIP_COUNT.total;
 		this.onToggle = () => {
-			throw new Error("shu-chip-group reports intent to its host: set .onToggle");
+			throw new Error("<shu-chip-group> has no handler to report a toggled chip to. Set its onToggle property.");
 		};
 	}
 

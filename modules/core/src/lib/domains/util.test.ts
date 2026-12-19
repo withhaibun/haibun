@@ -104,7 +104,9 @@ describe("findStepperFromOptionOrKind", () => {
 		const steppers = await getCreateSteppers([], [StorageStepper, AlternativeStorageStepper, ConsumerStepper]);
 		const moduleOptions = {};
 
-		expect(() => util.findStepperFromOptionOrKind(steppers, consumer, moduleOptions, StepperKinds.STORAGE)).toThrow(/Multiple steppers of kind STORAGE found/);
+		expect(() => util.findStepperFromOptionOrKind(steppers, consumer, moduleOptions, StepperKinds.STORAGE)).toThrow(
+			util.multipleKindRefusal(StepperKinds.STORAGE, ["StorageStepper", "AlternativeStorageStepper"], util.getStepperOptionName(consumer, StepperKinds.STORAGE)),
+		);
 	});
 
 	it("throws when a stepper of kind doesn't exist", async () => {
@@ -112,7 +114,9 @@ describe("findStepperFromOptionOrKind", () => {
 		const steppers = await getCreateSteppers([], [ConsumerStepper]); // Doesn't include a storage stepper
 		const moduleOptions = {};
 
-		expect(() => util.findStepperFromOptionOrKind(steppers, consumer, moduleOptions, StepperKinds.STORAGE)).toThrow(/the loaded steppers don't include one of kind STORAGE/);
+		expect(() => util.findStepperFromOptionOrKind(steppers, consumer, moduleOptions, StepperKinds.STORAGE)).toThrow(
+			util.kindNotLoadedRefusal(util.stepperOptionNotFoundError(consumer, [StepperKinds.STORAGE], moduleOptions), StepperKinds.STORAGE),
+		);
 	});
 });
 

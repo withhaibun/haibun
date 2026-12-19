@@ -20,7 +20,9 @@ import Haibun from "@haibun/core/steps/haibun-stepper.js";
 import { OK } from "@haibun/core/lib/domains/protocol.js";
 import { OUTSIDE_A_WORKSPACE } from "../domains/lsp.js";
 import type { TLspConnection, TLspHandlers, TLspLog, TWorkspace, TWorkspaces } from "../ports.js";
-import { LanguageServer } from "./language-server.js";
+import { LanguageServer, toolStepperMissingRefusal } from "./language-server.js";
+import { BACKGROUND_NOT_FOUND } from "../derivations/diagnostics.js";
+import { lineMatchesNoStepRefusal } from "@haibun/core/lib/actuality/pipelines/resolver.js";
 import { TEST_STEP } from "@haibun/core/lib/test/test-step.js";
 import { declareSteps } from "@haibun/core/lib/steps/domains/stepper.js";
 import { FEATURE_HEADING } from "@haibun/core/lib/domains/feature-headings.js";
@@ -108,7 +110,7 @@ describe("the language server's diagnostics", () => {
 	it("sends an error across the Backgrounds: line where a background it names isn't found", async () => {
 		const { server, sent } = serverOver([new Haibun()]);
 		await server.processDocument(featureDocument("/tmp/test-missing-bg.feature", "Scenario: Test\n    Backgrounds: nonexistent/path\n    pause for 1s"));
-		const warning = sent[0]?.diagnostics.find((diagnostic) => diagnostic.message.startsWith("Background not found"));
+		const warning = sent[0]?.diagnostics.find((diagnostic) => diagnostic.message.startsWith(BACKGROUND_NOT_FOUND));
 		expect(warning).toMatchObject({ severity: 1, range: { start: { line: 1, character: 0 }, end: { line: 1, character: "    Backgrounds: nonexistent/path".length } } });
 	});
 
@@ -117,7 +119,7 @@ describe("the language server's diagnostics", () => {
 		const text = 'const steps: TKirejiStep = ["set x to 1", "not a step"];';
 		const { server, sent } = serverOver([new SampleStepper()]);
 		await server.processDocument(TextDocument.create(`file://${path}`, "typescript", 1, text));
-		expect(sent[0]?.diagnostics.map((diagnostic) => diagnostic.message)).toEqual(['"not a step" doesn\'t match a step']);
+		expect(sent[0]?.diagnostics.map((diagnostic) => diagnostic.message)).toEqual([lineMatchesNoStepRefusal("not a step")]);
 		expect(server.placedSteps(path)).toMatchObject([{ startOffset: text.indexOf("set x to 1"), length: "set x to 1".length }]);
 	});
 
@@ -261,7 +263,7 @@ describe("the language server's tool handler", () => {
 
 	it("refuses a call where actuality doesn't hold a stepper that runs tools", async () => {
 		const { registered } = serverOver([new SampleStepper()]);
-		await expect(registered[0]?.executeTool({ name: "echo", arguments: {} })).rejects.toThrow("doesn't hold an McpStepper");
+		await expect(registered[0]?.executeTool({ name: "echo", arguments: {} })).rejects.toThrow(toolStepperMissingRefusal("echo"));
 	});
 });
 
@@ -292,7 +294,7 @@ describe("the language server's hover over a markdown document's link", () => {
 		const { registered } = serverOver([new SampleStepper()], { open: [plan], workspaces });
 		const hover = (character: number) => registered[0]?.hover({ textDocument: { uri: plan.uri }, position: { line: 0, character } });
 		expect(hover(6)?.contents).toMatchObject({ value: "Opens https://www.w3.org/TR/annotation-model/ outside the store" });
-		expect(hover(62)?.contents).toMatchObject({ value: expect.stringMatching(/^Doesn't open: .*no persisted type names its records by a path/) });
+		expect(hover(62)?.contents).toMatchObject({ value: expect.stringMatching(/^Doesn't open: .*no persisted type identifies its records by a path/) });
 		expect(hover(1)).toBeNull();
 	});
 });

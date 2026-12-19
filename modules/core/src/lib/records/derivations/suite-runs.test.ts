@@ -4,7 +4,7 @@ import { EARL_ASSERTION_EDGE, EARL_OUTCOME } from "../../domains/earl.js";
 import { WAYPOINT_NAMESPACE } from "../../domains/vocabularies.js";
 import { EARL_LABEL } from "../../domains/earl.js";
 import { referenceTo } from "../domains/unit.js";
-import { causeInfo, suiteRunsOf } from "./suite-runs.js";
+import { assertionResultMissingRefusal, causeInfo, suiteRunsOf } from "./suite-runs.js";
 
 const A = "file:///suite/a/config.json";
 const B = "file:///suite/b/config.json";
@@ -47,6 +47,6 @@ describe("suiteRunsOf", () => {
 
 	it("states a null cause for a feature whose result states none, and throws for a result that isn't held", () => {
 		expect(suiteRunsOf([A], [assertions[0] ?? {}], new Map([["1 result", { outcome: EARL_OUTCOME.passed }]]), names).features[0]?.cause).toBeNull();
-		expect(() => suiteRunsOf([A], [assertions[0] ?? {}], new Map(), names)).toThrow(/names a result/);
+		expect(() => suiteRunsOf([A], [assertions[0] ?? {}], new Map(), names)).toThrow(assertionResultMissingRefusal("1"));
 	});
 });

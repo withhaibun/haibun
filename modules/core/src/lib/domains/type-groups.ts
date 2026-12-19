@@ -37,13 +37,16 @@ export function typeGroupsOf(persisted: Readonly<Record<string, TGroupedConcern>
 	});
 }
 
+/** The refusal for a catalog where several types each state index.landing, naming them in the order the catalog lists them. */
+export const landingsStatedTwiceRefusal = (labels: string[]): string => `the types ${labels.join(", ")} each set index.landing. Set it on one type only`;
+
 /** Returns the type whose index states `landing`, in a list of none or one. Throws where two types state it. A catalog calls it as it
  *  builds, so a catalog holds one landing type at most. */
 export function statedLandings(persisted: Readonly<Record<string, Pick<THypermediaConcern, "label" | "index">>>): string[] {
 	const stated = Object.values(persisted)
 		.filter(({ index }) => index?.landing === true)
 		.map(({ label }) => label);
-	if (stated.length > 1) throw new Error(`the types ${stated.join(", ")} each state index.landing; state it on one type`);
+	if (stated.length > 1) throw new Error(landingsStatedTwiceRefusal(stated));
 	return stated;
 }
 

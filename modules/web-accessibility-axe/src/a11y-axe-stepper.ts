@@ -39,7 +39,7 @@ class A11yStepper extends AStepper implements IHasOptions, IHasCycles {
 				action: async ({ serious, moderate }, featureStep) => {
 					const page = await this.pageGetter?.getPage();
 					if (!page) {
-						return actionNotOK(`the runtime doesn't hold a page`);
+						return actionNotOK(`there is no page to check. Add WebPlaywright to the steppers and open a page before this step.`);
 					}
 					return await this.checkA11y(page, serious, moderate, featureStep);
 				},
@@ -56,9 +56,10 @@ class A11yStepper extends AStepper implements IHasOptions, IHasCycles {
 		const artifact = await this.saveReport(report, featureStep);
 		if (evaluation.ok) return actionOK({ artifact });
 		const { found } = evaluation;
-		return actionNotOK(`the page has ${found.serious} serious and ${found.moderate} moderate accessibility violations, where ${serious} and ${moderate} are accepted`, {
-			artifact,
-		});
+		return actionNotOK(
+			`the page has ${found.serious} serious and ${found.moderate} moderate accessibility violations, and the step accepts at most ${serious} serious and ${moderate} moderate`,
+			{ artifact },
+		);
 	}
 
 	/** Save the check's report as an HTML artifact a reviewer reads, where a storage stepper keeps artifacts. */

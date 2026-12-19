@@ -82,6 +82,6 @@ function stepRecord(row: TActualityRow, seqPath: number[] | undefined): TEventRe
 /** Returns the instant a rendered row records, which every rendered row states. */
 export function renderedAt(event: TEventRecord): number {
 	const at = event.timestamp;
-	if (typeof at !== "number") throw new Error(`a row of actuality states its instant as ${typeof at}, not a number`);
+	if (typeof at !== "number") throw new Error(`an event row of actuality has a timestamp of type ${typeof at}, where a number is required`);
 	return at;
 }

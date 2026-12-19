@@ -27,7 +27,7 @@ export async function endFeature({ session, world, storage, files, captureVideo 
 	if (session.pages === undefined) return;
 	if (captureVideo) {
 		const video = (await session.page()).video();
-		if (!video) throw new Error("a feature that captures video records each page, and this page lacks a recording");
+		if (!video) throw new Error("this feature captures video, but this page has no video recording");
 		// The path is relative to the feature's capture directory, the base of the serialized report's paths.
 		const path = relative(resolve(storage.getArtifactBasePath()), await video.path());
 		const { featureNum } = world.tag;

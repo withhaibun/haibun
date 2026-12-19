@@ -10,12 +10,15 @@ export type TBasicAuthUser = { username: string; password: string };
 /** The web server's option naming the people its basic auth admits, which an instance a run launches inherits from it. */
 export const BASIC_AUTH_OPTION = `${MODULE_OPTION_PREFIX}WEBSERVERSTEPPER_BASIC_AUTH`;
 
+/** The refusal for a list entry, by its position, that isn't in the form user:password. */
+export const malformedBasicAuthEntry = (position: number): string => `basic auth entry ${position} isn't in the form user:password`;
+
 /** The people a `user:password` list names, comma-separated. A malformed entry is refused, naming its position and not its text. */
 export function basicAuthUsers(listed: string): TBasicAuthUser[] {
 	return listed.split(",").map((entry, at) => {
 		const colon = entry.indexOf(":");
 		const [username, password] = [entry.slice(0, colon).trim(), entry.slice(colon + 1)];
-		if (colon < 1 || password.length === 0) throw new Error(`basic auth entry ${at + 1} isn't user:password`);
+		if (colon < 1 || password.length === 0) throw new Error(malformedBasicAuthEntry(at + 1));
 		return { username, password };
 	});
 }

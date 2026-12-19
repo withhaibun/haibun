@@ -11,7 +11,7 @@ import { Access, LinkRelations } from "@haibun/core/lib/domains/resources.js";
 import { OK } from "@haibun/core/lib/domains/protocol.js";
 import { RUN_AUTHORITY } from "@haibun/core/lib/domains/capability-context.js";
 import { LINT_FINDING } from "@haibun/core/lib/domains/goal-resolution.js";
-import { goalFactsOf, planOf, stepSignatures, unmetReason } from "../derivations/goals.js";
+import { cycleRefusal, goalFactsOf, noProducerRefusal, planOf, stepSignatures, unmetReason } from "../derivations/goals.js";
 import { goalFacts } from "../derivations/goal-rules.js";
 import { reasoner } from "../root.js";
 import { goalProofs, heldDerivations, lintFindings } from "./goals.js";
@@ -126,13 +126,13 @@ describe("goals over producer rules", () => {
 	it("leaves a goal unknown where its producer's input has a producer the caller may not call, naming the sub-goal", async () => {
 		const proof = await prove("receipt", [], ["Shop:printReceipt", "Shop:placeOrder"]);
 		expect(proof.plans).toEqual([]);
-		expect(unmetReason(proof)).toContain("doesn't return cart");
+		expect(unmetReason(proof)).toContain(noProducerRefusal("cart"));
 	});
 
 	it("leaves a goal unknown where its own proof takes it again, naming the chain", async () => {
 		const proof = await prove("loop-a", [], RUN_AUTHORITY);
 		expect(proof.unmet.map((node) => ("do" in node ? node.domain : node.unmet))).toEqual(["loop-a", "loop-b", "loop-a"]);
-		expect(unmetReason(proof)).toContain("is taken again below its own proof");
+		expect(unmetReason(proof)).toContain(cycleRefusal("loop-a"));
 	});
 
 	it("lints a record type that a step takes and doesn't return, and a domain that a step doesn't take or return", async () => {

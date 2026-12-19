@@ -221,7 +221,7 @@ export function withStandardTerms(ontology: TClusteredQuads, standardVocab: Read
 	const clusters = ontology.clusters.map((c) => ({ ...c, sampledSubjects: [...c.sampledSubjects], displayLabels: { ...c.displayLabels } }));
 	const propCluster = clusters.find((c) => c.type === PROPERTY_LABEL);
 	const classCluster = clusters.find((c) => c.type === CLASS_LABEL);
-	if (!propCluster || !classCluster) throw new Error(`an ontology holds a ${CLASS_LABEL} and a ${PROPERTY_LABEL} cluster, and this one doesn't`);
+	if (!propCluster || !classCluster) throw new Error(`this ontology is missing its ${CLASS_LABEL} cluster or its ${PROPERTY_LABEL} cluster, and an ontology needs both`);
 	const propSubjects = new Set(propCluster.sampledSubjects);
 	const classSubjects = new Set(classCluster.sampledSubjects);
 	const supers = superMap(quads);
