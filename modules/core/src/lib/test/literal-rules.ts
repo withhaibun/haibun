@@ -126,3 +126,105 @@ export function oneRelationFindings(sources: TSources): TFound[] {
 		return found;
 	});
 }
+
+export const RETYPES_A_MESSAGE = "retypes a message the code under test produces, in place of the export that states it";
+/** The matchers that test a thrown error's message. */
+const THROW_MATCHERS: ReadonlySet<string> = new Set(["toThrow", "toThrowError"]);
+/** The matchers that test a value against an expected text. */
+const TEXT_MATCHERS: ReadonlySet<string> = new Set(["toBe", "toEqual", "toStrictEqual", "toContain", "toMatch"]);
+/** The asymmetric matchers that test a text where it stands. */
+const TEXT_ASYMMETRIC: ReadonlySet<string> = new Set(["stringContaining", "stringMatching"]);
+/** The fields that hold an error's message. */
+const MESSAGE_FIELDS: ReadonlySet<string> = new Set(["message", "errorMessage"]);
+const EXPECT = "expect";
+/** A matcher's name, as `toThrow`, which begins `to` and a capital. */
+const MATCHER = /^to[A-Z]/;
+
+/** A literal that states a text: a string, a template, or a regular expression. */
+type TTextLiteral = ts.StringLiteral | ts.NoSubstitutionTemplateLiteral | ts.TemplateExpression | ts.RegularExpressionLiteral;
+const isTextLiteral = (node: ts.Node | undefined): node is TTextLiteral =>
+	node !== undefined && (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node) || ts.isTemplateExpression(node) || ts.isRegularExpressionLiteral(node));
+/** The method a call names, as `toThrow` for `expect(f).rejects.toThrow(...)`. */
+const methodOf = (call: ts.CallExpression): string | undefined => (ts.isPropertyAccessExpression(call.expression) ? call.expression.name.text : undefined);
+/** The field a property names, where its name is an identifier or a string. */
+const fieldOf = (node: ts.PropertyAssignment): string | undefined => (ts.isIdentifier(node.name) || ts.isStringLiteral(node.name) ? node.name.text : undefined);
+
+/** The subject of the `expect(...)` a matcher's chain begins with, as `result.errorMessage` for `expect(result.errorMessage).not.toContain(...)`. */
+function expectedSubject(matcher: ts.CallExpression): ts.Expression | undefined {
+	let node: ts.Expression = matcher.expression;
+	while (ts.isPropertyAccessExpression(node)) node = node.expression;
+	return ts.isCallExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === EXPECT ? node.arguments[0] : undefined;
+}
+/** Whether an expression reads a field that holds a message, as `result.errorMessage` or `error?.message`. */
+const readsMessage = (node: ts.Expression | undefined): boolean => node !== undefined && ts.isPropertyAccessExpression(node) && MESSAGE_FIELDS.has(node.name.text);
+/** Whether a node stands inside an argument of a matcher's call. */
+function inMatcher(node: ts.Node): boolean {
+	if (ts.isSourceFile(node)) return false;
+	const { parent } = node;
+	return (ts.isCallExpression(parent) && MATCHER.test(methodOf(parent) ?? "")) || inMatcher(parent);
+}
+/** The expected value of a message field in a matcher's argument: its literal, or the literal of `expect.stringContaining(...)` that stands for it. */
+function fieldExpectation(node: ts.PropertyAssignment): TTextLiteral | undefined {
+	if (!MESSAGE_FIELDS.has(fieldOf(node) ?? "") || !inMatcher(node)) return undefined;
+	const value = node.initializer;
+	if (isTextLiteral(value)) return value;
+	const [text] = ts.isCallExpression(value) && TEXT_ASYMMETRIC.has(methodOf(value) ?? "") ? value.arguments : [];
+	return isTextLiteral(text) ? text : undefined;
+}
+/** The literals a test source states as the message the code under test produces: a matcher of a thrown error's message, a matcher of
+ *  a message field, and a message field of a matcher's argument. */
+function expectedMessages(source: ts.SourceFile): Set<TTextLiteral> {
+	const found = new Set<TTextLiteral>();
+	const visit = (node: ts.Node): void => {
+		if (ts.isCallExpression(node)) {
+			const method = methodOf(node) ?? "";
+			const [expected] = node.arguments;
+			const tests = THROW_MATCHERS.has(method) || (TEXT_MATCHERS.has(method) && readsMessage(expectedSubject(node)));
+			if (tests && isTextLiteral(expected)) found.add(expected);
+		} else if (ts.isPropertyAssignment(node)) {
+			const expected = fieldExpectation(node);
+			if (expected !== undefined) found.add(expected);
+		}
+		ts.forEachChild(node, visit);
+	};
+	visit(source);
+	return found;
+}
+/** The texts a source writes outside its expectations, a template with its substitutions as written. */
+function writtenTexts(source: ts.SourceFile, expected: ReadonlySet<ts.Node>): string[] {
+	const texts: string[] = [];
+	const visit = (node: ts.Node): void => {
+		if (expected.has(node)) return;
+		if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) texts.push(node.text);
+		else if (ts.isTemplateExpression(node)) texts.push(node.getText().slice(1, -1));
+		ts.forEachChild(node, visit);
+	};
+	visit(source);
+	return texts;
+}
+const escaped = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+/** The pattern a literal states: a regular expression as written, without the flags that keep a position between tests, and a string or a template as its text, with each substitution read as any text. */
+function patternOf(literal: TTextLiteral): RegExp {
+	if (ts.isRegularExpressionLiteral(literal)) {
+		const end = literal.text.lastIndexOf("/");
+		return new RegExp(literal.text.slice(1, end), literal.text.slice(end + 1).replace(/[gy]/g, ""));
+	}
+	if (!ts.isTemplateExpression(literal)) return new RegExp(escaped(literal.text));
+	return new RegExp([literal.head.text, ...literal.templateSpans.map((span) => span.literal.text)].map(escaped).join("[^]*"));
+}
+
+/** Each literal a test source states as a message the code under test produces. A message the test writes itself, such as the error a
+ *  fake throws, is the test's own: a literal that some other text of the source matches is one. Every other message is read from the
+ *  constant or the builder its module exports, so a message is written once, and a test reads the words the code throws. */
+export function messageLiteralFindings(sources: TSources): TFound[] {
+	return [...sources].flatMap(([file, source]) => {
+		const expected = expectedMessages(source);
+		const texts = writtenTexts(source, expected);
+		return [...expected]
+			.filter((literal) => {
+				const pattern = patternOf(literal);
+				return !texts.some((text) => pattern.test(text));
+			})
+			.map((literal): TFound => ({ file, finding: `${RETYPES_A_MESSAGE}: ${literal.getText()}`, line: lineOf(literal) }));
+	});
+}

@@ -17,7 +17,7 @@ import { described, expectWithinBaseline, readBaseline, REPOSITORY_SCAN_MS } fro
 import { adapterAssertionFindings, codeKindFindings, privateImportFindings, testTimerWaitFindings, UNPOSITIONED, type TPrivateModules } from "./code-kinds.js";
 import { optionDeclarationFindings, optionFallbackFindings } from "./option-rules.js";
 import { anyDeclarations, failedCompileConfigs } from "./declaration-rules.js";
-import { coinedIriFindings, compactIriFindings, oneRelationFindings } from "./literal-rules.js";
+import { coinedIriFindings, compactIriFindings, messageLiteralFindings, oneRelationFindings } from "./literal-rules.js";
 import { ioAdaptersIn, ioPrimitiveFindings, packageSurfaceFindings, shellCommandFindings, type TPackageSurfaces } from "./package-surfaces.js";
 import { brokenPaths, jsonSchemaFindings, linksAndParentPaths, optionAssignments, recordsMergedByLine, trackedFiles, untrackedRecords } from "./group-rules.js";
 import { requiredAction } from "../domains/actions.js";
@@ -42,7 +42,7 @@ export const GrantsFileSchema = z
 			z.object({ component: z.object({ target: z.string(), allows: ComponentDelegationSchema.shape.allows, because: z.string() }) }),
 		]),
 	);
-import { parsedSources, sourceFiles, TEST_MODULE, typescriptFiles, type TPackages } from "./repository-files.js";
+import { parsedSources, sourceFiles, TEST_MODULE, typescriptFiles, type TPackages, type TSources } from "./repository-files.js";
 import {
 	declaredSteps,
 	unindexedFilters,
@@ -165,6 +165,10 @@ export function describeRepositoryRules(rules: TRepositoryRules): void {
 	const allFiles = sourceFiles(repository, rules.codeRoots);
 	const files = scoped === undefined ? allFiles : allFiles.filter((file) => scoped.has(file));
 	const sources = parsedSources(repository, files);
+	let tests: TSources | undefined;
+	/** The test sources of the code roots, in scope, parsed once for the rules that read them. */
+	const inScopedTests = (file: string): boolean => TEST_MODULE.test(file) && (scoped === undefined || scoped.has(file));
+	const testSources = (): TSources => (tests ??= parsedSources(repository, typescriptFiles(repository, rules.codeRoots).filter(inScopedTests)));
 	const scopedOpt = scoped === undefined ? {} : { scopedFiles: scoped };
 	const proseRoots = scopedProseRoots(repository, rules.prose.roots, scoped);
 	const downstreamRoots = scopedRoots(repository, [...new Set([...rules.prose.roots, ...rules.codeRoots])], scoped);
@@ -254,9 +258,13 @@ export function describeRepositoryRules(rules: TRepositoryRules): void {
 			});
 
 			it("waits on exposed state in a test, apart from the timer waits test-timer-waits.baseline.json records (review T3, T4)", async () => {
-				const tests = typescriptFiles(repository, rules.codeRoots).filter((file) => TEST_MODULE.test(file) && (scoped === undefined || scoped.has(file)));
 				const fix = "wait on the state the code under test exposes, or, for a test of a timer or of something that doesn't happen, state why the span is the test";
-				await expectWithinBaseline({ baselineFile: baseline("test-timer-waits"), found: testTimerWaitFindings(parsedSources(repository, tests)), testFile, fix, ...scopedOpt });
+				await expectWithinBaseline({ baselineFile: baseline("test-timer-waits"), found: testTimerWaitFindings(testSources()), testFile, fix, ...scopedOpt });
+			});
+
+			it("checks each message the code under test produces through the constant or builder its module exports", () => {
+				const fix = "export the message beside the code that produces it, as a constant or a builder, and have the code and the test both use it";
+				expect(described(messageLiteralFindings(testSources())), fix).toEqual([]);
 			});
 
 			it("parses what an adapter reads with its domain's schema, and doesn't assert a type with `as`", () => {

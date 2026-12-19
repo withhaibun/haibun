@@ -1,7 +1,7 @@
 import ts from "typescript";
 import { describe, expect, it } from "vitest";
 import { HAIBUN_URN, hbnTerm, N3_BUILT_INS, NAMESPACE, WEB_ANNOTATION_CONTEXT } from "../domains/vocabularies.js";
-import { coinedIriFindings, compactIriFindings, oneRelationFindings, TESTS_ONE_RELATION } from "./literal-rules.js";
+import { coinedIriFindings, compactIriFindings, messageLiteralFindings, oneRelationFindings, RETYPES_A_MESSAGE, TESTS_ONE_RELATION } from "./literal-rules.js";
 import type { TSources } from "./repository-files.js";
 
 /** The sources `files` states, each parsed under its path. */
@@ -45,5 +45,29 @@ describe("an equality test with a relation of a hierarchy", () => {
 	it("allows a test through the hierarchy, and an equality test with a relation outside any hierarchy", () => {
 		expect(findings("if (isSubPropertyOf(rel, LinkRelations.INTERVAL_AFTER.rel)) x();")).toEqual([]);
 		expect(findings("if (rel === LinkRelations.NAME.rel) x();")).toEqual([]);
+	});
+});
+
+describe("a message a test states as a literal", () => {
+	const findings = (text: string) => messageLiteralFindings(sourcesOf({ "src/a.test.ts": text })).map(({ finding }) => finding);
+
+	it.each([
+		["a thrown error's message", `expect(() => f()).toThrow("the store is closed");`],
+		["a rejected promise's message as a pattern", "await expect(f()).rejects.toThrow(/is closed/);"],
+		["a message field", `expect(result.errorMessage).toContain("is closed");`],
+		["a message field of a matcher's argument", `expect(result).toMatchObject({ ok: false, errorMessage: "is closed" });`],
+		["a message field matched in place", `expect(result).toMatchObject({ errorMessage: expect.stringContaining("is closed") });`],
+		["a template", "expect(() => f(n)).toThrow(`holds ${n} quads`);"],
+	])("refuses %s", (_name, text) => {
+		expect(findings(text)).toEqual([expect.stringContaining(RETYPES_A_MESSAGE)]);
+	});
+
+	it("allows a message the test writes itself, and one read from an export", () => {
+		expect(findings(`const fake = () => { throw new Error("boom at the fake"); };\nexpect(fake).toThrow("boom");\nexpect(fake).toThrow(/^boom/);`)).toEqual([]);
+		expect(findings("expect(() => f()).toThrow(STORE_CLOSED);\nexpect(() => f(n)).toThrow(quadsHeld(n));")).toEqual([]);
+	});
+
+	it("allows a literal that a matcher tests apart from a message", () => {
+		expect(findings(`expect(result.status).toBe("running");\nexpect(names).toContain("a");`)).toEqual([]);
 	});
 });
