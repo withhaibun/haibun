@@ -180,5 +180,7 @@ describe("going back to now", () => {
 		readActualityFeature(EARLIER_ACTUALITY_FEATURE);
 		await click(el, SHU_TARGETS["playback-live"]);
 		expect(currentActualityFeature(), "the reader follows actuality again").toBeUndefined();
+		// Each choice of an actuality feature reads the window again, and the page ends once that reading has ended.
+		await graphActualitySource("info", false).ready();
 	});
 });

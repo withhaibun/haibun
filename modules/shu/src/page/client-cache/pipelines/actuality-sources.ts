@@ -341,7 +341,8 @@ export function makeGraphActualitySource(
 		// The counts are of the actuality feature read before, so another actuality feature is counted from zero rather than added.
 		shape = actualityShape(runGraph(), { minLevel: level, divisions: ACTUALITY_DIVISIONS });
 		reach = { first: 0, last: 0 };
-		void read();
+		// The read is the source's one reading, so a caller of `ready` awaits it, and a failure is reported as a read again reports one.
+		source.ready().catch((err: unknown) => scope.report("actuality could not be read for the actuality feature chosen", err));
 	});
 
 	const source: TGraphActualitySource = {
