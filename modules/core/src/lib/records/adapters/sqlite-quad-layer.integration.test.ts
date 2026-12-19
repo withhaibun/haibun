@@ -1,7 +1,9 @@
+import { spawn } from "node:child_process";
+import { once } from "node:events";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { Access, HAIBUN_RECORD_NAMESPACE, declaredLevels, AccessQuery } from "../../domains/resources.js";
 import { mapDefinitionsToDomains, persistedDomainOf } from "../../domains/domains.js";
 import { readDeclarationsOf } from "../derivations/read-records.js";
@@ -9,6 +11,7 @@ import { QuadStore, newStoreChain } from "../../steps/pipelines/quad-store.js";
 import { CONFORMANCE_DOMAINS, CONFORMANCE_TYPES, describeQuadStore } from "../../test/quad-store-conformance.js";
 import { TEST_LEVELS } from "../../test/declared-types.js";
 import { SqliteQuadLayer } from "./sqlite-quad-layer.js";
+import type { TQuad } from "../../steps/domains/quad-types.js";
 import { resolveOrigin } from "../../adapters/source-files.js";
 import { pageBound } from "../../steps/domains/quad-types.js";
 
@@ -68,5 +71,81 @@ describe("SqliteQuadLayer file persistence, WAL, and readOnly", () => {
 		expect([...reopened].map(({ subject }) => subject).sort()).toEqual(["b", "c"]);
 		reopened.close();
 		expect(() => new SqliteQuadLayer({ path: file, wal: false, readOnly: false, bound: 0 })).toThrow(/state a whole number above 0/);
+	});
+
+	it("counts the quads another connection to the file added, so two runs hold one bound", () => {
+		const file = tempFile("shared.sqlite");
+		const quad = (subject: string): TQuad => ({ accessLevel: Access.private, namedGraph: "g", subject, predicate: "p", object: "o", timestamp: 1 });
+		const one = new SqliteQuadLayer({ path: file, wal: true, readOnly: false, bound: 2 });
+		const other = new SqliteQuadLayer({ path: file, wal: true, readOnly: false, bound: 2 });
+		one.add(quad("a"));
+		other.add(quad("b"));
+		expect(() => one.add(quad("c")), "the file holds two quads, one written by each connection").toThrow(/holds 2 quads, its stated bound/);
+		other.delete(quad("a"));
+		one.add(quad("c"));
+		expect([...one].map(({ subject }) => subject).sort()).toEqual(["b", "c"]);
+		one.close();
+		other.close();
+	});
+
+	it("waits for another process's write to commit, and then writes", async () => {
+		const file = tempFile("waited.sqlite");
+		const layer = new SqliteQuadLayer({ path: file, wal: true, readOnly: false, bound: BOUND });
+		const holding = [
+			'const { DatabaseSync } = require("node:sqlite");',
+			`const db = new DatabaseSync(${JSON.stringify(file)});`,
+			'db.exec("BEGIN IMMEDIATE");',
+			"db.prepare(\"INSERT INTO quads (named_graph, subject, predicate, object_json, object_type, access_level, timestamp) VALUES ('g', 'held', 'p', '\\\"o\\\"', NULL, 'private', 1)\").run();",
+			'process.stdout.write("held");',
+			"Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 500);",
+			'db.exec("COMMIT");',
+		].join("\n");
+		const writer = spawn(process.execPath, ["-e", holding], { stdio: ["ignore", "pipe", "inherit"] });
+		await once(writer.stdout, "data");
+		layer.add({ accessLevel: Access.private, namedGraph: "g", subject: "waited", predicate: "p", object: "o", timestamp: 2 });
+		const [code] = await once(writer, "exit");
+		expect(code, "the other process commits its write").toBe(0);
+		expect([...layer].map(({ subject }) => subject).sort()).toEqual(["held", "waited"]);
+		layer.close();
+	});
+
+	it("computes a write's changes, and checks its levels, in the transaction that applies them", async () => {
+		const layer = new SqliteQuadLayer({ path: ":memory:", wal: false, readOnly: false, bound: BOUND });
+		let depth = 0;
+		const transact = layer.transact.bind(layer);
+		layer.transact = <T>(fn: () => T): T => {
+			depth++;
+			try {
+				return transact(fn);
+			} finally {
+				depth--;
+			}
+		};
+		const store = new QuadStore(
+			newStoreChain(),
+			{ ...TEST_LEVELS, declared: (label) => declaredLevels(persistedDomainOf(domains, label)) },
+			() => readDeclarationsOf(domains, HAIBUN_RECORD_NAMESPACE),
+			undefined,
+			layer,
+		);
+		const outside: string[] = [];
+		const watched = ["changesOf", "assertOwnUnitWritable"] as const;
+		const prototype = QuadStore.prototype as unknown as Record<string, (...args: unknown[]) => unknown>;
+		const spies = watched.map((method) => {
+			const original = prototype[method];
+			if (original === undefined) throw new Error(`QuadStore doesn't define ${method}, which this test watches`);
+			return vi.spyOn(prototype, method).mockImplementation(function (this: unknown, ...args: unknown[]) {
+				if (depth === 0) outside.push(method);
+				return Reflect.apply(original, this, args);
+			});
+		});
+		const issue = { "@type": CONFORMANCE_TYPES.issue, id: "iss-1", accessLevel: Access.public, generatedAtTime: "2026-01-01T00:00:00.000Z" };
+		await store.create({ ...issue, status: "open" });
+		await store.merge({ ...issue, status: "closed" });
+		const called = spies.map((spy) => spy.mock.calls.length > 0);
+		expect(called, "the write computes changes and checks its levels").toEqual([true, true]);
+		expect(outside, "each runs inside the write's transaction, apart from the checks a batch's planning makes first").toEqual(["assertOwnUnitWritable", "assertOwnUnitWritable"]);
+		for (const spy of spies) spy.mockRestore();
+		await store.close();
 	});
 });

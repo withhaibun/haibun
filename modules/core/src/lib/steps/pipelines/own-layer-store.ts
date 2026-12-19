@@ -194,7 +194,13 @@ export abstract class OwnLayerStore {
 		return [...this.quads.ofSubject(label, id)].some(marksReference);
 	}
 
-	/** Applies changes in order inside an atomic layer transaction when supported. */
+	/** Runs `fn` in one transaction of this store's layer where the layer has transactions, so another process that writes the layer's
+	 *  file reads none of its changes before they are all made, and writes nothing between its reads and its writes. */
+	protected atomically<T>(fn: () => T): T {
+		return this.quads.transact === undefined ? fn() : this.quads.transact(fn);
+	}
+
+	/** Applies changes in order in one transaction of the layer (`atomically`). */
 	protected apply(changes: readonly TChange[]): void {
 		const timestamp = Date.now();
 		const run = () => {
@@ -211,8 +217,7 @@ export abstract class OwnLayerStore {
 				}
 			}
 		};
-		if (this.quads.transact) this.quads.transact(run);
-		else run();
+		this.atomically(run);
 	}
 
 	/** Returns the changes one part's record and edges make in this store's own layer: the record whole where the layer doesn't

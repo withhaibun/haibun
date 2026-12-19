@@ -295,9 +295,7 @@ export class QuadStore extends OwnLayerStore implements IQuadStore {
 			const unit = this.unitOf(write.verb, write.node, write.verb === WRITE_VERB.update ? write.version : undefined);
 			const backing = this.backingOf(unit);
 			if (backing !== undefined) return { write, through: backing };
-			this.assertUnitInAudience(unit);
-			const rule: TLevelRule = this.levels === undefined ? SERVED_LEVELS : { declared: this.levels.declared, bound: this.levels.writeBound() };
-			assertWrittenAt(unit.parts, rule, (part) => this.heldLevelOf(part));
+			this.assertOwnUnitWritable(unit);
 			return { own: unit };
 		} catch (caught) {
 			return { caught };
@@ -315,6 +313,15 @@ export class QuadStore extends OwnLayerStore implements IQuadStore {
 		} catch (caught) {
 			return { caught };
 		}
+	}
+
+	/** Refuses a unit of this store's own layer that writes outside the call's audience, or at a level its writer may not write or
+	 *  other than the level the layer holds its record at. A batch checks each unit as it plans the batch, so a refused unit's levels
+	 *  aren't read as written; the write checks again in its transaction, where the levels it reads are the levels it writes over. */
+	private assertOwnUnitWritable(unit: TUnitParts): void {
+		this.assertUnitInAudience(unit);
+		const rule: TLevelRule = this.levels === undefined ? SERVED_LEVELS : { declared: this.levels.declared, bound: this.levels.writeBound() };
+		assertWrittenAt(unit.parts, rule, (part) => this.heldLevelOf(part));
 	}
 
 	/** Refuses a unit of a call confined to an audience that writes outside it. An update names a record it doesn't create, so a confined
@@ -409,7 +416,9 @@ export class QuadStore extends OwnLayerStore implements IQuadStore {
 	/**
 	 * Writes a unit into this store's own layer, and returns the id of its record. Each change of the unit is computed and checked
 	 * first, against the verb's version, the step's contract and the types' unique sets, and then applied without an await, so a
-	 * reader, a carry at a scenario's end or a backing registration during the write never reads a unit that is half written.
+	 * reader, a carry at a scenario's end or a backing registration during the write never reads a unit that is half written. The reads
+	 * the changes are computed from and the changes are made in one transaction of the layer, so another process that writes the same
+	 * file writes nothing between them.
 	 */
 	private async writeOwn(unit: TUnitParts): Promise<TWrittenRecord> {
 		const anchors = anchorWrites(unit);
@@ -427,6 +436,13 @@ export class QuadStore extends OwnLayerStore implements IQuadStore {
 						(field) => recordPart.fields[field],
 						(field) => this.propertyQuad(unit.record, field)?.object,
 					);
+		return this.atomically(() => this.applyOwn(unit, taken));
+	}
+
+	/** Checks and applies a unit's changes to this store's own layer, and returns its written record: the part of `writeOwn` that reads
+	 *  the layer and writes it, with no await. */
+	private applyOwn(unit: TUnitParts, taken: () => ReturnType<typeof takenValues> | undefined): TWrittenRecord {
+		this.assertOwnUnitWritable(unit);
 		this.versions.check([{ name: unit.record, version: unit.version, held: this.holds(unit.record), taken }]);
 		const parts = unit.parts.map((part) => ({ part: this.keepingForms(part), held: this.holds(part) }));
 		this.assertOpensOutsideAudiences(parts);
