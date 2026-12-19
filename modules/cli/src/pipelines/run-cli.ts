@@ -37,11 +37,13 @@ import { OPTION_RUN_POLICY, OPTION_DRY_RUN, type TRunPolicyConfig } from "@haibu
 import { PhaseRunner, PhaseBailError } from "@haibun/core/lib/PhaseRunner.js";
 import { withName } from "@haibun/core/lib/domains/features.js";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
-import { getConfigFromBase, locatedBases } from "./specl.js";
+import { configFileFrom, getConfigFromBase, locatedBases } from "./specl.js";
 import { resolvedSiteKey, SUPERVISOR_STEPPER, unreadInherited } from "../domains/run.js";
 import { LOOP_BLOCK_WARN_MS, type TLoopWatch } from "@haibun/core/lib/domains/event-loop.js";
 import type { TCliPorts, TConfigFiles } from "../ports.js";
-import type { IQuadLayer } from "@haibun/core/lib/steps/ports.js";
+import type { IQuadLayer, IQuadStore } from "@haibun/core/lib/steps/ports.js";
+import { recordTime } from "@haibun/core/lib/actuality/domains/record-time.js";
+import { recordEvents, recordingOf, runSubjectOf, verifiedFields, type TRecording } from "./run-records.js";
 import { CLI, columns, terms, type THelpEntry } from "../domains/help.js";
 import { OPTION_LIST, rehearses } from "../domains/suite.js";
 import { runSuite, suiteOf, suiteStays, type TSuiteRead } from "./suite.js";
@@ -157,6 +159,7 @@ export async function runCli(args: string[], given: NodeJS.ProcessEnv, ports: TC
 	let verification: Awaited<ReturnType<TCliPorts["actualities"]["verificationOf"]>>;
 	let loop: TLoopWatch | undefined;
 	let records: IQuadLayer | undefined;
+	let recording: TRecording | undefined;
 
 	try {
 		if (direct !== undefined && specl.clears !== undefined) clear(specl.clears, ports.fs, parsed.dryRun);
@@ -173,12 +176,12 @@ export async function runCli(args: string[], given: NodeJS.ProcessEnv, ports: TC
 		// need them: its launcher hands over the verification it read, or the plan of a rehearsal, and reads the dependencies again once
 		// its features end.
 		const handed = handoff === undefined ? undefined : ports.actualities.handedOver(handoff);
-		// A direct run keeps its level records, with the digest each states, in its repository's store, beside the actuality's own store, so
-		// the graph's reader holds them without a supervisor and the actuality's own records don't outlive it. A supervised child, which
-		// writes its events as NDJSON for its supervisor, leaves its records to its supervisor.
+		// A direct run records its actuality in its repository's store as a supervisor records its child's, from the events its actuality
+		// emits, beside the actuality's own store, so the graph's reader holds them without a supervisor and the actuality's own records
+		// don't outlive it. A supervised child, which writes its events as NDJSON for its supervisor, leaves its records to its supervisor.
 		if (handed !== undefined && writesRecords(parsed, direct, protoOptions.options)) records = ports.recordsStore(handed.store, false);
 		world = getCliWorld(protoOptions, bases, ports, undefined);
-		if (records !== undefined) world.runtime.kept = world.shared.openNamedStore(RECORDS_STORE, records);
+		if (records !== undefined && handed !== undefined) recording = directRecording(world, world.shared.openNamedStore(RECORDS_STORE, records), handed, configBases, ports);
 		pr.world = world;
 		// The hosts the config names are the network its features reach, so the one gate that holds every connection this process opens
 		// refuses every other host, which a Node that can't scope its flag would otherwise hold.
@@ -194,7 +197,10 @@ export async function runCli(args: string[], given: NodeJS.ProcessEnv, ports: TC
 			),
 		);
 		verification = parsed.dryRun ? undefined : handed;
-		if (verification) world.runtime.digest = verification.digest;
+		if (verification) {
+			world.runtime.digest = verification.digest;
+			world.runtime.featureSources = verification.sources;
+		}
 		// The plan of a run given --once: each feature whose source and whose reads hold as they were runs again only where a feature that
 		// runs again needs it, so a group whose features all hold exits as passed without running. A feature that failed runs again, so a
 		// person can retry a failure whose cause is outside the sources without changing anything.
@@ -228,6 +234,8 @@ export async function runCli(args: string[], given: NodeJS.ProcessEnv, ports: TC
 
 		const runner = new Runner(world);
 		const result = await runner.runFeaturesAndBackgrounds(csteppers, featuresBackgrounds);
+		// The actuality's records are in the repository's store before this process reports, so a write the store refused fails this process.
+		await recording?.writing;
 		// An actuality without a feature result isn't evidence about the dependency state, so its state is cleared from the
 		// actualities file. Otherwise the file holds its outcome against the state and each feature's duration, and the commit
 		// holds the file, so its history holds the durations at each commit.
@@ -261,8 +269,21 @@ export async function runCli(args: string[], given: NodeJS.ProcessEnv, ports: TC
 		console.error(`\n${CHECK_NO} ${message}`);
 		return 1;
 	} finally {
-		records?.close?.();
+		// The records of an actuality that ended in an error are written before the store closes, and a write the store refused fails this process.
+		try {
+			await recording?.writing;
+		} finally {
+			records?.close?.();
+		}
 	}
+}
+
+/** Records a direct run's actuality into its repository's store `store` from the events the actuality emits, as a supervisor records its
+ *  child's: the actuality's record states the verification `v` it ran against, and its assertions name the config `configBases` reads. */
+function directRecording(world: TWorld, store: IQuadStore, v: NonNullable<TVerified>, configBases: TBase, ports: TCliPorts): TRecording {
+	const file = path.resolve(configFileFrom(configBases, ports.fs));
+	const subject = runSubjectOf(file, ports.repositoryPath(file));
+	return recordEvents(world.eventLogger, store, recordingOf(world.tag, verifiedFields(v, subject), subject), () => recordTime(world));
 }
 
 /** Returns the file of the store of records of the repository that holds the suite's file `file`. Throws where no git checkout holds it. */

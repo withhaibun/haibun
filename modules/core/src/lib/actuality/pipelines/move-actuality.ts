@@ -11,8 +11,11 @@ import { writeBound } from "../../domains/capability-context.js";
 import { writtenAt } from "../../domains/actions.js";
 import { SEQ_PATH_LEVELS } from "../domains/seq-path.js";
 import type { TActuality, TActualityMove } from "../machines/actuality.js";
-import { levelRecord, type TLevelNaming, type TStepRecord } from "../derivations/step-records.js";
-import { LIFECYCLE_STAGE } from "../../domains/protocol.js";
+import { levelRecord, tracedFeatureOf, type TLevelNaming, type TStepRecord } from "../derivations/step-records.js";
+import { traceNodes } from "../derivations/trace-records.js";
+import { EVENT_TYPE, LIFECYCLE_STAGE } from "../../domains/protocol.js";
+import { writeAll } from "../../records/pipelines/write-many.js";
+import { WRITE_VERB } from "../../records/domains/unit.js";
 
 /** The records of actuality's levels by their events' id: a level's start writes its record, and its end extends it. */
 export type TLevelRecords = Map<string, TStepRecord>;
@@ -36,7 +39,14 @@ export async function writeLevelRecord(
 	if (record === undefined) return undefined;
 	const written = { ...record, ...stated };
 	levels.set(move.id, written);
-	await store.merge(levelNode(written));
+	// A feature's end writes the records of its trace in the unit of its level record, before it, since the record's edges reach them.
+	const { trace } = move;
+	const traced = move.type === EVENT_TYPE.feature && move.stage === LIFECYCLE_STAGE.end && trace !== undefined;
+	const nodes = traced ? traceNodes(tracedFeatureOf(written), trace, level, new Date(timestamp).toISOString()) : [];
+	await writeAll(
+		store,
+		[...nodes, levelNode(written)].map((node) => ({ verb: WRITE_VERB.merge, node })),
+	);
 	return written;
 }
 
@@ -50,7 +60,6 @@ export async function moveActuality(world: TWorld, event: TLifecycleEvent, state
 		throw new Error(
 			`the ${event.stage} event of the ${event.type} ${event.id} was rejected because the actuality is ${before.status}. A level must start before it ends, and it ends only once.`,
 		);
-	const written = await writeLevelRecord(world.shared.defaultStore(), world.runtime.levels, { move: event, after, timestamp: event.timestamp }, world.tag, stated);
-	if (written !== undefined) await world.runtime.kept?.merge(levelNode(written));
+	await writeLevelRecord(world.shared.defaultStore(), world.runtime.levels, { move: event, after, timestamp: event.timestamp }, world.tag, stated);
 	world.eventLogger.emit(event);
 }

@@ -1,7 +1,8 @@
 /**
- * Writes the records a supervisor holds of a config's run beside the records of its levels: the config as the EARL test subject, an EARL
- * assertion of how each feature ended, made by the feature's level record, and an EARL assertion of each waypoint a line reached, made by
- * the record of that line in the child's actuality. Each assertion is written through the one EARL writer, `writeEachEarlAssertions`.
+ * Writes the records of a config's run from its events, which a supervisor reads from its child's output and a direct run from its own
+ * actuality: the records of its levels, each feature's with its trace, the config as the EARL test subject, an EARL assertion of how each
+ * feature ended, made by the feature's level record, and an EARL assertion of each waypoint a line reached, made by the record of that line
+ * in the run's actuality. Each assertion is written through the one EARL writer, `writeEachEarlAssertions`.
  */
 import { pathToFileURL } from "node:url";
 import * as z from "zod";
@@ -14,9 +15,15 @@ import { ACCESS_BROADEST_FIRST, type AccessLevel } from "@haibun/core/lib/domain
 import { parseSeqPath, SEQ_PATH_FIELD, stepRecordOf } from "@haibun/core/lib/seq-path.js";
 import type { IQuadStore } from "@haibun/core/lib/steps/ports.js";
 import { referenceTo } from "@haibun/core/lib/records/domains/unit.js";
-import type { TLevelMoved } from "@haibun/core/lib/actuality/pipelines/move-actuality.js";
+import { writeLevelRecord, type TLevelMoved, type TLevelRecords } from "@haibun/core/lib/actuality/pipelines/move-actuality.js";
 import type { TLevelNaming, TStepRecord } from "@haibun/core/lib/actuality/derivations/step-records.js";
+import { runAsInstance } from "@haibun/core/lib/domains/capability-context.js";
+import { actualityDigest, digestFields, type TDigest } from "@haibun/core/lib/domains/digest.js";
+import { EVENT_KIND } from "@haibun/core/lib/domains/protocol.js";
+import { SEQ_PATH_EDGE } from "@haibun/core/lib/actuality/domains/seq-path.js";
+import type { IEventLogger } from "@haibun/core/lib/steps/ports.js";
 import { configSubject, FEATURE_ENDS, featureAssertions, waypointAssertions, type TWaypointReached } from "../derivations/run-assertions.js";
+import { emptyOutcome, readRunEvent, type TRunRead } from "./run-outcome.js";
 
 /** The test subject of a run of a config's file, or of a suite's: the file by its URL, with its path from the top of its repository. */
 export type TRunSubject = ReturnType<typeof configSubject>;
@@ -90,4 +97,63 @@ export async function writeWaypointAssertions(store: IQuadStore, subject: TRunSu
 		),
 	);
 	await writeEachEarlAssertions(store, asserted, at);
+}
+
+/** What a run's records are written from: the names of its levels' records, what its actuality's record states of how it started, the
+ *  config its EARL assertions name, the records of its levels, and the writes of those records and assertions in the order of the moves. */
+export type TRecording = { naming: TLevelNaming; stated: Readonly<Record<string, unknown>>; subject: TRunSubject; levels: TLevelRecords; writing: Promise<unknown> };
+
+/** Returns the recording of a run whose levels `naming` names, whose actuality's record states `stated`, and whose assertions name `subject`. */
+export const recordingOf = (naming: TLevelNaming, stated: Readonly<Record<string, unknown>>, subject: TRunSubject): TRecording => ({
+	naming,
+	stated,
+	subject,
+	levels: new Map(),
+	writing: Promise.resolve(),
+});
+
+/** Writes after the earlier writes of `held`, as the instance's own act (`runAsInstance`), whatever the caller that started it holds. A read
+ *  of a run awaits its writes and fails with the first that failed, and the writes after a failed one don't run. The rejection is held as
+ *  handled until that read, which may come after a later chunk of its output. */
+export function thenWrite(held: TRecording, write: () => Promise<unknown>): void {
+	held.writing = held.writing.then(() => runAsInstance(write));
+	held.writing.catch(() => undefined);
+}
+
+/** Writes the record of the level that `moved` started or ended into `store`, and, where it ended a feature, the assertion of how the
+ *  feature ended, after the records of the moves before it, at the time `at` states as it is written. */
+export function writeLevel(store: IQuadStore, held: TRecording, moved: TLevelMoved, at: () => string): void {
+	const stated = moved.move.type === EVENT_TYPE.actuality ? held.stated : undefined;
+	thenWrite(held, async () => writeFeatureAssertion(store, held.subject, moved, await writeLevelRecord(store, held.levels, moved, held.naming, stated), at()));
+}
+
+/** Writes the records of what a read of a run's events moved and reached into `store`, each after the writes before it. */
+export function writeRunRead(store: IQuadStore, held: TRecording, { moved, reached }: TRunRead, at: () => string): void {
+	for (const level of moved) writeLevel(store, held, level, at);
+	if (reached.length > 0) thenWrite(held, () => writeWaypointAssertions(store, held.subject, held.naming, reached, at()));
+}
+
+/** The fields an actuality's record states of the verification it ran against: the class of its machine and the digest of its conditions,
+ *  which key its features' traces as evidence, the config it ran, and the digest of the sources its features could read. */
+export const verifiedFields = (v: { machine: string; conditions: string; digest: TDigest }, subject: TRunSubject): Record<string, unknown> => ({
+	[SEQ_PATH_FIELD.machine]: v.machine,
+	[SEQ_PATH_FIELD.conditions]: v.conditions,
+	[SEQ_PATH_EDGE.config]: referenceTo(EARL_LABEL.testSubject, subject.id),
+	...digestFields(actualityDigest(v.digest)),
+});
+
+/** Records a direct run into `store` as a supervisor records the run of its child: the config as the test subject, then the records of each
+ *  event the run's actuality emits. Returns the recording, whose writes a caller awaits once the actuality ends. */
+export function recordEvents(events: IEventLogger, store: IQuadStore, recording: TRecording, at: () => string): TRecording {
+	const outcome = emptyOutcome();
+	thenWrite(recording, () => writeRunSubject(store, recording.subject, at()));
+	events.subscribe(
+		(event) => {
+			const read: TRunRead = { moved: [], reached: [] };
+			readRunEvent(outcome, event, read);
+			writeRunRead(store, recording, read, at);
+		},
+		{ kinds: [EVENT_KIND.lifecycle] },
+	);
+	return recording;
 }

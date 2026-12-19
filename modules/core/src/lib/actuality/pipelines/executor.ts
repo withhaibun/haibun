@@ -40,6 +40,7 @@ import { actualityDigest, digestFields } from "../../domains/digest.js";
 import { SERVING } from "../../domains/serving.js";
 import { FeatureEffects } from "./feature-effects.js";
 import { readsOutputOf } from "../derivations/feature-currency.js";
+import { endedTrace } from "../domains/feature-trace.js";
 
 /**
  * Releases the payloads of a finished feature's passing steps. A reader reads a passing step's products and artifact while
@@ -179,7 +180,14 @@ export class Executor {
 				world,
 				featureEvent(
 					featureNum,
-					{ path: feature.path, name: featureName, sourcePath: featureSourcePath(world, feature), cause: world.runtime.featureCauses?.[feature.path] },
+					{
+						path: feature.path,
+						name: featureName,
+						sourcePath: featureSourcePath(world, feature),
+						cause: world.runtime.featureCauses?.[feature.path],
+						trace: endedTrace(featureResult.trace, world.runtime.featureSources?.[feature.path]),
+						untested: featureResult.untested,
+					},
 					endWith(featureEnd(featureResult)),
 					world.clock.now(),
 				),

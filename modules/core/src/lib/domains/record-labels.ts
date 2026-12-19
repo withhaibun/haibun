@@ -68,6 +68,12 @@ export const REVISION_LABEL = "Revision";
  */
 export const SEQ_PATH_LABEL = "SeqPath";
 
+/** A version of a source, by the source's key and its digest: a PROV entity that each feature which read the source at that digest used. */
+export const SOURCE_VERSION_LABEL = "SourceVersion";
+
+/** A feature's read of a store key: PROV's qualified usage of the key, which states the feature whose write the read returned. */
+export const STORE_READ_LABEL = "StoreRead";
+
 /** The facts graph. Each record is one product of a step, and links the step that produced it. */
 export const FACT_LABEL = "facts";
 

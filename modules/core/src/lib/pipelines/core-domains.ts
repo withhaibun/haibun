@@ -7,6 +7,7 @@ import { fromJsonText, JsonObjectTextSchema } from "../domains/json-text.js";
 import { fieldComparisonSchema } from "../domains/lists.js";
 import { DOMAIN_FILE_DATA, DOMAIN_IMAGE_REFERENCE, FileDataSchema, ImageReferenceSchema, recordedFileData } from "../domains/media-object.js";
 import { seqPathDomainDefinition } from "../actuality/domains/seq-path.js";
+import { TRACE_RECORD_DOMAINS } from "../actuality/domains/trace-records.js";
 import { factDomainDefinition } from "../records/domains/facts.js";
 import { variableDomainDefinition } from "../records/domains/variables.js";
 import { classDomainDefinition, propertyDomainDefinition } from "../records/domains/ontology.js";
@@ -170,6 +171,7 @@ const getCoreDomainDefinitions = (world: TWorld): TDomainDefinition[] => [
 	// The types of the records core writes or derives: each step's record, the facts and variables actuality holds, the ontology,
 	// and the registered domains.
 	seqPathDomainDefinition,
+	...TRACE_RECORD_DOMAINS,
 	factDomainDefinition,
 	variableDomainDefinition,
 	classDomainDefinition,

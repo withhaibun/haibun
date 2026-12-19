@@ -331,6 +331,8 @@ export const PROV_INVALIDATION = "prov:Invalidation" as const;
 export const PROV_AT_TIME = "prov:atTime" as const;
 export const PROV_STARTED_AT_TIME = "prov:startedAtTime" as const;
 export const PROV_USED = "prov:used" as const;
+/** PROV-O's qualified usage of an entity by an activity, the class of a record that names what was used and how. */
+export const PROV_USAGE = "prov:Usage" as const;
 export const PROV_WAS_ASSOCIATED_WITH = "prov:wasAssociatedWith" as const;
 export const PROV_WAS_ATTRIBUTED_TO = "prov:wasAttributedTo" as const;
 export const PROV_WAS_DERIVED_FROM = "prov:wasDerivedFrom" as const;
@@ -375,6 +377,23 @@ export const WAYPOINT_TERMS = {
 	establishes: "hbn:establishes",
 	verdict: "hbn:verdict",
 	readDigest: "hbn:readDigest",
+} as const;
+/** The terms of a feature's trace, the evidence a plan of the features to run reads: a source at a digest is an entity every feature that
+ *  read it at that digest used, and a feature's read of a store key is PROV's qualified usage of the key, which states the feature whose
+ *  write it read. A store key is text, as a standing query's read keys are, so the keys a feature wrote aren't PROV's `generated`. The
+ *  actuality's record states the class of the machine it ran on and the digest of its conditions, which key the evidence. haibun names
+ *  the terms PROV doesn't. */
+export const TRACE_TERMS = {
+	SourceVersion: "hbn:SourceVersion",
+	source: "hbn:source",
+	storeKey: "hbn:storeKey",
+	writtenBy: "hbn:writtenBy",
+	generatedKeys: "hbn:generatedKeys",
+	recordsWhole: "hbn:recordsWhole",
+	untestedLine: "hbn:untestedLine",
+	untestedWhy: "hbn:untestedWhy",
+	machine: "hbn:machine",
+	conditions: "hbn:conditions",
 } as const;
 /** The terms of a standing query (reactive-proof-graph.md, the staleness engine): a read statement a subscriber registers, which a
  *  write of a record it read evaluates again within the subscriber's read level. Neither PROV nor EARL names a registered query, so

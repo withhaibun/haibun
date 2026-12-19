@@ -13,6 +13,7 @@ import type { TStepFailure } from "../domains/step-failure.js";
 import { actsAsItself, isNested, type TCallContext } from "../../domains/capability-context.js";
 import { actionsOf, capabilityAllows } from "../../domains/actions.js";
 import { referenceTo, type TLeveledFields } from "../../records/domains/unit.js";
+import { tracedFields, type TTracedFeature } from "./trace-records.js";
 
 /** The authorization a step's own record states: the call's capabilityAction where the caller named the step, the held action
  *  that allowed the step, the principal that proved its identity, and the record of the delegation the call was made under. */
@@ -168,6 +169,15 @@ function levelAt(move: TActualityMove, after: TActuality, naming: TLevelNaming):
 	return { name: levelName(naming, featureNum, ordinal), heading: scenario.name, source: feature.path, partOf: levelName(naming, featureNum, 0), ...precededBy };
 }
 
+/** Returns a feature's level record as its trace's records name it. Throws for a record that doesn't state its id, its actuality
+ *  feature and its file's path, which a feature's start states. */
+export function tracedFeatureOf(record: TStepRecord): TTracedFeature {
+	const { [SEQ_PATH_FIELD.id]: id, [SEQ_PATH_FIELD.actuality]: actuality, [SEQ_PATH_FIELD.path]: path } = record;
+	if (typeof id !== "string" || typeof actuality !== "string" || typeof path !== "string")
+		throw new Error(`a feature's level record must state its id, its actuality feature and its file's path, and ${String(id)} doesn't`);
+	return { id, actuality, path };
+}
+
 /**
  * The record of the level a move of the actuality machine starts or ends, from the state after the move: the
  * actuality's, a feature's or a scenario's. Its start states the level's heading, the record it is part of and the
@@ -191,7 +201,8 @@ export function levelRecord(
 		if (status === undefined) throw new Error(`the ${move.type} ${move.id} ended with the status ${move.status}, which isn't a status a level can end with`);
 		const failed = status === RECORDED_STATUS.failed ? after : undefined;
 		const failure = move.type === EVENT_TYPE.actuality ? failed?.failures[0] : move.type === EVENT_TYPE.feature ? failed?.features.at(-1)?.firstFailure : undefined;
-		return endRecord(started, { status, ...(failure === undefined ? {} : { error: failureText(failure) }) }, at);
+		const ended = endRecord(started, { status, ...(failure === undefined ? {} : { error: failureText(failure) }) }, at);
+		return move.type === EVENT_TYPE.feature ? { ...ended, ...tracedFields(tracedFeatureOf(started).path, move.trace, move.untested) } : ended;
 	}
 	const { name, heading, source, partOf, precededBy } = levelAt(move, after, naming);
 	const level: TActualityLevel = move.type;

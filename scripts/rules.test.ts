@@ -97,9 +97,9 @@ describeRepositoryRules({
 		runInTurn: [],
 		// An invoked change request's call is stated by the pipeline that calls the granted step by name.
 		runInvoked: ["modules/core/src/lib/steps/pipelines/call-step.ts"],
-		// The instance acts as itself: a supervisor writes the records of a run it started, and the staleness engine writes a waypoint's
-		// assertion with the instance's declared assertor.
-		runAsInstance: ["modules/cli/src/instance-stepper.ts", "modules/core/src/lib/records/pipelines/staleness.ts"],
+		// The instance acts as itself: a run's records are written from its events, by a supervisor for a run it started and by a direct
+		// run for its own, and the staleness engine writes a waypoint's assertion with the instance's declared assertor.
+		runAsInstance: ["modules/cli/src/instance-stepper.ts", "modules/cli/src/pipelines/run-records.ts", "modules/core/src/lib/records/pipelines/staleness.ts"],
 		// The request-verification boundaries alone state a call `direct`, from a verified request its caller's own key signed.
 		verifiedCallerAt: [
 			"modules/web-server-hono/src/pipelines/dispatch-call.ts",

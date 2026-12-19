@@ -13,7 +13,7 @@ import { ACTUALITY_LEVELS, STATUS, isHandedOutEvent, isNestedEvent, type TActual
 import { machine, type Machine } from "../../machines/machine.js";
 import { LEVEL_STATUS, type TLevelStatus } from "../domains/level-status.js";
 import type { TStepFailure } from "../domains/step-failure.js";
-import { CauseSchema } from "../domains/feature-trace.js";
+import { CauseSchema, EndedTraceSchema, UntestedSchema } from "../domains/feature-trace.js";
 
 /** The statuses that end a level. */
 export type TLevelEnd = Exclude<TLevelStatus, typeof STATUS.pending | typeof STATUS.running>;
@@ -32,6 +32,8 @@ export const ActualityMoveSchema = z.object({
 	featureName: z.string().optional(),
 	featureSourcePath: z.string().optional(),
 	cause: CauseSchema.optional(),
+	trace: EndedTraceSchema.optional(),
+	untested: UntestedSchema.optional(),
 	scenarioName: z.string().optional(),
 	in: z.string().optional(),
 	error: z.string().optional(),

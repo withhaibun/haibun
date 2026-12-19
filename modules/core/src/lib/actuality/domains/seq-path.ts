@@ -17,7 +17,9 @@ import * as z from "zod";
 import { ACTUALITY_LEVELS, HAIBUN_LOG_LEVELS, RECORDED_STATUS, VERDICT } from "../../domains/protocol.js";
 import { MEDIA_TYPE } from "../../domains/media-types.js";
 import { SYNTHETIC_FEATURE_NUM } from "../../domains/host-id.js";
-import { PROV_ACTIVITY } from "../../domains/vocabularies.js";
+import { EARL_SUBJECT, PROV_ACTIVITY, TRACE_TERMS } from "../../domains/vocabularies.js";
+import { EARL_LABEL } from "../../domains/earl.js";
+import { SOURCE_VERSION_LABEL } from "../../domains/record-labels.js";
 import {
 	ACCESS_BROADEST_FIRST,
 	type TTypeLevels,
@@ -273,6 +275,18 @@ export const SEQ_PATH_FIELD = {
 	digest: "digest",
 	/** The record of the start-up step that ended this record as interrupted, where its process ended before it did. */
 	endedBy: ENDED_BY_FIELD,
+	/** The store keys a feature wrote, as its trace states them. */
+	generatedKeys: "generatedKeys",
+	/** Whether a feature's store reads and writes are whole: none of its steps did something outside the store that outlives it. */
+	recordsWhole: "recordsWhole",
+	/** The line a feature stopped at, where it ended untested. */
+	untestedLine: "untestedLine",
+	/** Why a feature stopped at its line, where it ended untested: a service it reads didn't respond. */
+	untestedWhy: "untestedWhy",
+	/** The class of the machine an actuality ran on, which keys the evidence its features' traces are. */
+	machine: "machine",
+	/** The digest of the conditions an actuality ran under, which keys the evidence its features' traces are. */
+	conditions: "conditions",
 } as const;
 
 /** The levels of a SeqPath record. A step's record is written at its caller's read ceiling, which can be any level, and actuality's
@@ -291,6 +305,10 @@ export const SEQ_PATH_EDGE = {
 	/** The record of the delegation under which the call was made, where its caller states one. The edge reaches the
 	 *  deployment's record of the capability, so a reader walks from a capability to each step it authorized in one hop. */
 	delegation: "delegation",
+	/** Each version of a source a feature read (`prov:used`), its own file's among them, where its process read their digests. */
+	used: "used",
+	/** The config an actuality ran, as the test subject its features' assertions name. */
+	config: "config",
 } as const;
 
 // Non-strict: emitSeqPathStart writes isPartOf, precededBy and performedBy in the
@@ -333,6 +351,12 @@ export const SeqPathSchema = PersistedVertexSchema.extend({
 	[SEQ_PATH_FIELD.attributedTo]: OPTIONAL_TEXT,
 	[SEQ_PATH_FIELD.digest]: OPTIONAL_TEXT,
 	[SEQ_PATH_FIELD.endedBy]: OPTIONAL_TEXT,
+	[SEQ_PATH_FIELD.generatedKeys]: z.array(z.string()).optional(),
+	[SEQ_PATH_FIELD.recordsWhole]: z.boolean().optional(),
+	[SEQ_PATH_FIELD.untestedLine]: OPTIONAL_TEXT,
+	[SEQ_PATH_FIELD.untestedWhy]: OPTIONAL_TEXT,
+	[SEQ_PATH_FIELD.machine]: OPTIONAL_TEXT,
+	[SEQ_PATH_FIELD.conditions]: OPTIONAL_TEXT,
 	// The ask is an edge field, so every store writes it as an edge as well, and a read of the records that reply to an ask
 	// selects them.
 	[SEQ_PATH_EDGE.askedIn]: OPTIONAL_TEXT,
@@ -452,6 +476,13 @@ export const seqPathDomainDefinition: TDomainDefinition = declareDomain({
 			// Grouped-as, so the type offers the records of one state as a filter, such as the scenarios that declare the same lines.
 			[SEQ_PATH_FIELD.digest]: LinkRelations.CONTEXT.rel,
 			[SEQ_PATH_FIELD.endedBy]: LinkRelations.WAS_ENDED_BY.rel,
+			[SEQ_PATH_FIELD.generatedKeys]: { rel: LinkRelations.TAG.rel, iri: TRACE_TERMS.generatedKeys },
+			[SEQ_PATH_FIELD.recordsWhole]: { rel: LinkRelations.TAG.rel, iri: TRACE_TERMS.recordsWhole },
+			[SEQ_PATH_FIELD.untestedLine]: { rel: LinkRelations.CONTENT.rel, iri: TRACE_TERMS.untestedLine },
+			[SEQ_PATH_FIELD.untestedWhy]: { rel: LinkRelations.CONTENT.rel, iri: TRACE_TERMS.untestedWhy },
+			// Grouped-as, so the type offers the actualities of one machine's class and of one set of conditions as filters.
+			[SEQ_PATH_FIELD.machine]: { rel: LinkRelations.CONTEXT.rel, iri: TRACE_TERMS.machine },
+			[SEQ_PATH_FIELD.conditions]: { rel: LinkRelations.CONTEXT.rel, iri: TRACE_TERMS.conditions },
 		},
 		edges: {
 			// A held edge to a record the store doesn't hold is kept as a reference: a public RPC step's record points to a private actuality,
@@ -463,6 +494,8 @@ export const seqPathDomainDefinition: TDomainDefinition = declareDomain({
 			// The deployment declares the type of its capability records, so the edge reaches a record of any type, which the store
 			// may not hold where the delegation is the root of its chain.
 			[SEQ_PATH_EDGE.delegation]: { rel: LinkRelations.CAPABILITY.rel, range: RESOURCE_LABEL, reference: true },
+			[SEQ_PATH_EDGE.used]: { rel: LinkRelations.USED.rel, range: SOURCE_VERSION_LABEL },
+			[SEQ_PATH_EDGE.config]: { rel: LinkRelations.TARGET.rel, iri: EARL_SUBJECT, range: EARL_LABEL.testSubject, reference: true, functional: true },
 		},
 		// A step threads under the scenario it is part of, and a scenario under its feature, so the index shows an actuality's outline.
 		index: { threadEdges: [SEQ_PATH_EDGE.isPartOf] },
@@ -476,6 +509,7 @@ export const seqPathDomainDefinition: TDomainDefinition = declareDomain({
 			[SEQ_PATH_FIELD.actuality]: "TEXT",
 			[SEQ_PATH_FIELD.called]: "TEXT",
 			[SEQ_PATH_FIELD.lineDigest]: "TEXT",
+			[SEQ_PATH_FIELD.conditions]: "TEXT",
 		},
 		digests: { [SEQ_PATH_FIELD.stepText]: SEQ_PATH_FIELD.lineDigest },
 	},

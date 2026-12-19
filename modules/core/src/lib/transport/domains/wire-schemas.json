@@ -2188,6 +2188,66 @@
 										"additionalProperties": false
 									}
 								]
+							},
+							"trace": {
+								"description": "What the feature read and wrote, which its end states where its process read the digests of its sources",
+								"type": "object",
+								"properties": {
+									"sources": {
+										"type": "object",
+										"propertyNames": {
+											"type": "string"
+										},
+										"additionalProperties": {
+											"type": "string"
+										}
+									},
+									"used": {
+										"type": "object",
+										"propertyNames": {
+											"type": "string"
+										},
+										"additionalProperties": {
+											"type": "string"
+										}
+									},
+									"generated": {
+										"type": "array",
+										"items": {
+											"type": "string"
+										}
+									},
+									"recorded": {
+										"type": "boolean"
+									},
+									"source": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"sources",
+									"used",
+									"generated",
+									"recorded"
+								],
+								"additionalProperties": false
+							},
+							"untested": {
+								"description": "The line the feature stopped at untested and why, which its end states where it ended untested",
+								"type": "object",
+								"properties": {
+									"line": {
+										"type": "string"
+									},
+									"why": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"line",
+									"why"
+								],
+								"additionalProperties": false
 							}
 						},
 						"required": [

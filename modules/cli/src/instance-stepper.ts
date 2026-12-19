@@ -69,19 +69,28 @@ import { type TRunOutcome, emptyOutcome, endedLine, firstFailure, isEvent, readR
 import { seconds } from "./pipelines/run-outcome.js";
 import { planOf } from "./pipelines/plan-features.js";
 import { actualityDifferences } from "./pipelines/actuality-join.js";
-import { actualityDigest, digestFields } from "@haibun/core/lib/domains/digest.js";
 import { launchReadOf, OPTION_ONCE, runCommandOf, runsOnce, type TRunCommand, type TVerified, VERIFICATION_HANDOFF } from "./pipelines/run-command.js";
 import type { TRootHashes } from "@haibun/core/lib/adapters/dependency-state.js";
 import { configFileFrom } from "./pipelines/specl.js";
 import { actualityEnded, INITIAL_ACTUALITY, transition, type TActuality, type TActualityMove } from "@haibun/core/lib/actuality/machines/actuality.js";
-import { writeLevelRecord, type TLevelMoved, type TLevelRecords } from "@haibun/core/lib/actuality/pipelines/move-actuality.js";
 import type { TLevelNaming } from "@haibun/core/lib/actuality/derivations/step-records.js";
 import { SEQ_PATH_EDGE, SEQ_PATH_FIELD, actualityFeatureOf, formatRecordName, formatSeqPath } from "@haibun/core/lib/seq-path.js";
 import type { TFeatureStep } from "@haibun/core/lib/steps/domains/stepper.js";
 import { INSTANCE_LABEL, INSTANCE_LEVEL, instanceRecordDomainDefinition, instanceServes, instanceSubject } from "./domains/instance.js";
 import { admitOpening, inCall, runAsInstance, stepAttributedTo } from "@haibun/core/lib/domains/capability-context.js";
 import { recordedOutcome, signInOf } from "./pipelines/run-conditions.js";
-import { runSubjectOf, writeFeatureAssertion, writeRunSubject, writeWaypointAssertions, type TRunSubject } from "./pipelines/run-records.js";
+import {
+	recordingOf,
+	runSubjectOf,
+	thenWrite,
+	verifiedFields,
+	writeLevel,
+	writeRunRead,
+	writeRunSubject,
+	writeWaypointAssertions,
+	type TRecording,
+	type TRunSubject,
+} from "./pipelines/run-records.js";
 import {
 	INSTANCE_DOMAIN,
 	INSTANCE_PORT_ENV,
@@ -178,10 +187,6 @@ export type TRun = TRecording & {
 	/** The verification the child recorded its actuality against, where this process read one: the place of its line in the actualities file. */
 	verified: TVerified;
 };
-
-/** What a run's records are written from: the names of its levels' records, what its actuality's record states of how it started, the
- *  config its EARL assertions name, the records of its levels, and the writes of those records and assertions in the order of the moves. */
-type TRecording = { naming: TLevelNaming; stated: Readonly<Record<string, unknown>>; subject: TRunSubject; levels: TLevelRecords; writing: Promise<unknown> };
 
 /** A run this process starts: its name, its child's command line and starting directory, its port and host id, whether it stays up
  *  after its features end, the environment its child receives, whether a recorded outcome against its present dependencies refuses
@@ -738,13 +743,13 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 		// A run is performed by the principal its caller proved, else by the agent its call is attributed to, such as the test runner.
 		const performedBy = inCall()?.principal ?? stepAttributedTo();
 		const ask = inCall()?.ask;
+		const subject = subjectOf(config);
 		const stated = {
 			...(performedBy === undefined ? {} : { [SEQ_PATH_EDGE.performedBy]: performedBy }),
 			...(ask === undefined ? {} : { [SEQ_PATH_EDGE.askedIn]: ask }),
 			...(standing ? { [SEQ_PATH_FIELD.ranOn]: localOrigin(port) } : {}),
-			...(refusal.handed === undefined ? {} : digestFields(actualityDigest(refusal.handed.digest))),
+			...(refusal.handed === undefined ? {} : verifiedFields(refusal.handed, subject)),
 		};
-		const subject = subjectOf(config);
 		const held: TRun = {
 			child,
 			tail: new RunTail(RUN_TAIL_CHARS),
@@ -752,14 +757,10 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 			ended: null,
 			waiters: [],
 			forkedAt: this.getWorld().clock.now(),
-			naming,
-			stated,
-			subject,
-			levels: new Map(),
-			writing: Promise.resolve(),
+			...recordingOf(naming, stated, subject),
 			verified: refusal.handed,
 		};
-		this.thenWrite(held, () => writeRunSubject(this.getWorld().shared.getStore(), subject, recordTime(this.getWorld()), this.suite?.subject));
+		thenWrite(held, () => writeRunSubject(this.getWorld().shared.getStore(), subject, recordTime(this.getWorld()), this.suite?.subject));
 		const take = (data: Buffer): void => this.take(held, data.toString());
 		child.stdout?.on("data", take);
 		child.stderr?.on("data", take);
@@ -837,8 +838,8 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 		const evidence = supervisorPorts.actualities.evidenceAgainst(verification);
 		if (evidence === undefined) throw new Error(`${config} was skipped as unchanged, but its actualities file has no earlier actuality to compare against`);
 		const subject = subjectOf(config);
-		const recording: TRecording = { naming, stated: {}, subject, levels: new Map(), writing: Promise.resolve() };
-		this.thenWrite(recording, () => writeRunSubject(this.getWorld().shared.getStore(), subject, recordTime(this.getWorld()), this.suite?.subject));
+		const recording = recordingOf(naming, {}, subject);
+		thenWrite(recording, () => writeRunSubject(this.getWorld().shared.getStore(), subject, recordTime(this.getWorld()), this.suite?.subject));
 		const ids = supervisorPorts.actualities.lastResultsAgainst(verification).map(({ path: featurePath }, i) => ({ id: `feature ${i + 1}`, featurePath }));
 		const ended = { status: LEVEL_STATUS.untested };
 		const cause: TCause = { kind: CAUSE.unchanged, age: evidence.age };
@@ -853,7 +854,7 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 		let actuality = INITIAL_ACTUALITY;
 		for (const move of moves) {
 			actuality = transition(actuality, move);
-			this.writeLevel(recording, { move, after: actuality, timestamp: this.getWorld().clock.now() });
+			writeLevel(this.getWorld().shared.getStore(), recording, { move, after: actuality, timestamp: this.getWorld().clock.now() }, this.at);
 		}
 		await recording.writing;
 	}
@@ -864,29 +865,13 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 	protected take(held: TRun, text: string): void {
 		held.tail.append(text);
 		const wasFinished = actualityEnded(held.outcome.actuality);
-		const { moved, reached } = readRunOutput(held.outcome, text);
-		for (const level of moved) this.writeLevel(held, level);
-		if (reached.length > 0) this.thenWrite(held, () => writeWaypointAssertions(this.getWorld().shared.getStore(), held.subject, held.naming, reached, recordTime(this.getWorld())));
+		writeRunRead(this.getWorld().shared.getStore(), held, readRunOutput(held.outcome, text), this.at);
 		if (!wasFinished && actualityEnded(held.outcome.actuality)) for (const wake of held.waiters.splice(0)) wake();
 	}
 
-	/** Writes the record of the actuality level that a run's move started or ended into this process's store, and, where it
-	 *  ended a feature, the assertion of how the feature ended, after the records of the moves before it. A read of a run awaits
-	 *  the writes, so a write that fails fails the read with its cause. */
-	private writeLevel(held: TRecording, moved: TLevelMoved): void {
-		const stated = moved.move.type === EVENT_TYPE.actuality ? held.stated : undefined;
-		const store = this.getWorld().shared.getStore();
-		this.thenWrite(held, async () =>
-			writeFeatureAssertion(store, held.subject, moved, await writeLevelRecord(store, held.levels, moved, held.naming, stated), recordTime(this.getWorld())),
-		);
-	}
-
-	/** Writes after the earlier writes of `held`, as the instance's own act (`runAsInstance`), whatever the caller that started it holds. A read of a run awaits its writes and fails with the first that failed, and the writes
-	 *  after a failed one don't run. The rejection is held as handled until that read, which may come after a later chunk of its output. */
-	private thenWrite(held: TRecording, write: () => Promise<unknown>): void {
-		held.writing = held.writing.then(() => runAsInstance(write));
-		held.writing.catch(() => undefined);
-	}
+	/** The time a record of a run is written at, as this process's clock reads it. A read of a run awaits the writes, so a write that fails
+	 *  fails the read with its cause. */
+	private readonly at = (): string => recordTime(this.getWorld());
 
 	/** Ends as stopped each level of a run's actuality that hasn't ended, innermost first, so the records of a stopped
 	 *  run's actuality state that it stopped. It reads the levels once the records of a run's moves are written. */
@@ -896,7 +881,7 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 		for (const [id, record] of [...held.levels].reverse().filter(([, level]) => level[SEQ_PATH_FIELD.actionStatus] === RECORDED_STATUS.running)) {
 			const move: TActualityMove = { type: z.enum(ACTUALITY_LEVELS).parse(record[SEQ_PATH_FIELD.actualityLevel]), stage: "end", id, status: LEVEL_STATUS.stopped };
 			held.outcome.actuality = transition(held.outcome.actuality, move);
-			this.writeLevel(held, { move, after: held.outcome.actuality, timestamp });
+			writeLevel(this.getWorld().shared.getStore(), held, { move, after: held.outcome.actuality, timestamp }, this.at);
 		}
 	}
 

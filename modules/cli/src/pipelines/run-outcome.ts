@@ -83,6 +83,35 @@ export function endedLine(label: string, actuality: TActuality, ended: number, {
 }
 
 /**
+ * Reads one event of a run into its outcome, and adds to `read` the move of a level above a step that the machine took, and the waypoint
+ * a line reached. A supervisor reads each event of its child's output, and a direct run each event its own actuality emits.
+ */
+export function readRunEvent(outcome: TRunOutcome, event: unknown, read: TRunRead): void {
+	const parsed = RunEventSchema.safeParse(event);
+	if (!parsed.success) return;
+	const { data } = parsed;
+	if (data.kind === "artifact" && data.artifactType === "html" && typeof data.path === "string") outcome.report = data.path;
+	if (data.kind !== EVENT_KIND.lifecycle) return;
+	// A level's event moves the machine. A feature start appears twice, once as an event and once from the console formatter,
+	// and the machine holds the feature once.
+	const move = ActualityMoveSchema.safeParse(data);
+	if (!move.success) return;
+	if (move.data.type === EVENT_TYPE.step) {
+		const step = LifecycleEvent.parse(data);
+		if (step.type !== EVENT_TYPE.step) throw new Error(`a run's step event ${move.data.id} doesn't parse as a step's event`);
+		const applied = withStepEvent(outcome.applying, step);
+		outcome.applying = applied.applying;
+		if (applied.reached !== undefined) read.reached.push(applied.reached);
+	}
+	const after = transition(outcome.actuality, move.data);
+	if (after !== outcome.actuality && move.data.type !== EVENT_TYPE.step) {
+		if (data.timestamp === undefined) throw new Error(`a run's ${move.data.type} ${move.data.stage} of ${move.data.id} has no timestamp, and every lifecycle event must have one`);
+		read.moved.push({ move: move.data, after, timestamp: data.timestamp });
+	}
+	outcome.actuality = after;
+}
+
+/**
  * Reads a chunk of a run's output into its outcome, and returns each move of a level above a step that the machine took, and each
  * waypoint a line reached.
  *
@@ -90,37 +119,15 @@ export function endedLine(label: string, actuality: TActuality, ended: number, {
  * `pending`, an event that spans two reads would be dropped without an error.
  */
 export function readRunOutput(outcome: TRunOutcome, output: string): TRunRead {
-	const moved: TLevelMoved[] = [];
-	const reached: TWaypointReached[] = [];
+	const read: TRunRead = { moved: [], reached: [] };
 	const lines = (outcome.pending + output).split("\n");
 	// A split returns at least one part, and its last part is the line the read ended within.
 	outcome.pending = itemAt(lines, lines.length - 1);
-	for (const event of runEvents(lines.slice(0, -1).join("\n"))) {
-		if (event.kind === "artifact" && event.artifactType === "html" && typeof event.path === "string") outcome.report = event.path;
-		if (event.kind !== EVENT_KIND.lifecycle) continue;
-		// A level's event moves the machine. A feature start appears twice, once as an event and once from the console formatter,
-		// and the machine holds the feature once.
-		const move = ActualityMoveSchema.safeParse(event);
-		if (!move.success) continue;
-		if (move.data.type === EVENT_TYPE.step) {
-			const step = LifecycleEvent.parse(event);
-			if (step.type !== EVENT_TYPE.step) throw new Error(`a run's step event ${move.data.id} doesn't parse as a step's event`);
-			const read = withStepEvent(outcome.applying, step);
-			outcome.applying = read.applying;
-			if (read.reached !== undefined) reached.push(read.reached);
-		}
-		const after = transition(outcome.actuality, move.data);
-		if (after !== outcome.actuality && move.data.type !== EVENT_TYPE.step) {
-			if (event.timestamp === undefined)
-				throw new Error(`a run's ${move.data.type} ${move.data.stage} of ${move.data.id} has no timestamp, and every lifecycle event must have one`);
-			moved.push({ move: move.data, after, timestamp: event.timestamp });
-		}
-		outcome.actuality = after;
-	}
+	for (const event of runEvents(lines.slice(0, -1).join("\n"))) readRunEvent(outcome, event, read);
 	// A run that writes its report path only to a log line doesn't emit an artifact event. The last HTML file URL in
 	// this chunk sets the report.
 	const announced = output.match(/(file:\/\/\S+\.html)/g);
 	const report = announced?.at(-1);
 	if (report) outcome.report = report;
-	return { moved, reached };
+	return read;
 }

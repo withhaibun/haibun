@@ -11,7 +11,10 @@ import { PassThrough } from "node:stream";
 import { pathToFileURL } from "node:url";
 import type { ChildProcess } from "node:child_process";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { CAUSE, type TCause } from "@haibun/core/lib/actuality/domains/feature-trace.js";
+import { CAUSE, READ_AS_STARTED, type TCause, type TEndedTrace } from "@haibun/core/lib/actuality/domains/feature-trace.js";
+import { SEQ_PATH_EDGE, SEQ_PATH_FIELD } from "@haibun/core/lib/actuality/domains/seq-path.js";
+import { SOURCE_VERSION_LABEL, STORE_READ_LABEL } from "@haibun/core/lib/domains/record-labels.js";
+import { sourceVersionId } from "@haibun/core/lib/actuality/derivations/trace-records.js";
 import { gitEnv } from "@haibun/core/lib/adapters/listed-files.js";
 import { EARL_LABEL, EARL_OUTCOME, earlDomainDefinitions, TEST_CASE_KIND, TEST_SUBJECT_EDGE } from "@haibun/core/lib/domains/earl.js";
 import { registerDomains } from "@haibun/core/lib/domains/domains.js";
@@ -53,6 +56,16 @@ const FEATURE_SOURCE = "tests/features/a.feature";
 /** Why the feature of RUN_OF_A_WAYPOINT ran: a source it read changed. */
 const CAUSE_OF_FEATURE: TCause = { kind: CAUSE.source, of: "src/a.ts", was: "old", now: "new", age: 1_700_000_000_000 };
 
+/** What the feature of RUN_OF_A_WAYPOINT read and wrote: a source it read, a key the store held from the start, a key another feature wrote,
+ *  the key it wrote, and the digest of its own file. */
+const TRACE_OF_FEATURE: TEndedTrace = {
+	sources: { "src/a.ts": "new" },
+	used: { "Memo:m1": READ_AS_STARTED, Memo: "/features/z.feature" },
+	generated: ["Memo:m2"],
+	recorded: true,
+	source: "digest-of-a",
+};
+
 /** A line of a run's output that states one event, as a run that writes its events emits it. */
 const event = (fields: Record<string, unknown>) => `${JSON.stringify({ kind: "lifecycle", timestamp: 1_700_000_000_000, ...fields })}\n`;
 const stepAt = (id: string, line: string, stepperName: string, actionName: string) => ({ id, type: "step", in: line, stepperName, actionName });
@@ -77,6 +90,7 @@ const RUN_OF_A_WAYPOINT = [
 		featureName: "/features/a",
 		featureSourcePath: FEATURE_SOURCE,
 		cause: CAUSE_OF_FEATURE,
+		trace: TRACE_OF_FEATURE,
 	}),
 	event({ id: "actuality", type: "actuality", stage: "end", status: STATUS.completed }),
 ].join("");
@@ -172,6 +186,30 @@ describe("a suite's records", () => {
 		expect(results?.filter(({ outcome }) => outcome === EARL_OUTCOME.passed)).toHaveLength(4);
 	});
 
+	it("state each feature's trace as PROV records: each version of a source it used, its own file's among them, and each store read", async () => {
+		const { suite, store } = aSuite();
+		expect(await runTheSuite(suite)).toBe(0);
+		const records = await recordsIn(store, [SEQ_PATH_LABEL, SOURCE_VERSION_LABEL, STORE_READ_LABEL]);
+		const feature = records[SEQ_PATH_LABEL]?.find(({ actualityLevel }) => actualityLevel === "feature");
+		const versions = [sourceVersionId("src/a.ts", "new"), sourceVersionId(FEATURE, "digest-of-a")];
+		expect(referencedIds(feature?.[SEQ_PATH_EDGE.used]), "the feature used each source at its digest, its own file's among them").toEqual(versions);
+		expect(feature?.[SEQ_PATH_FIELD.generatedKeys]).toEqual(TRACE_OF_FEATURE.generated);
+		expect(feature?.[SEQ_PATH_FIELD.recordsWhole]).toBe(true);
+		expect(records[SOURCE_VERSION_LABEL]?.map(({ source, digest }) => ({ source, digest }))).toEqual(
+			expect.arrayContaining([
+				{ source: "src/a.ts", digest: "new" },
+				{ source: FEATURE, digest: "digest-of-a" },
+			]),
+		);
+		const reads = records[STORE_READ_LABEL]?.map(({ key, writtenBy, isPartOf }) => ({ key, writtenBy, readBy: referencedIds(isPartOf) }));
+		expect(reads, "a read of a key the store held from the start names no writer").toEqual(
+			expect.arrayContaining([
+				{ key: "Memo:m1", writtenBy: undefined, readBy: [feature?.id] },
+				{ key: "Memo", writtenBy: "/features/z.feature", readBy: [feature?.id] },
+			]),
+		);
+	});
+
 	it("refuse a write once the store holds its bound, and the suite fails, stating the store and its bound", async () => {
 		const { suite, store } = aSuite();
 		const said = vi.spyOn(console, "error").mockImplementation(() => undefined);
@@ -221,6 +259,26 @@ describe("a direct run's records", () => {
 		expect(actuality).toBeDefined();
 		expect(feature?.isPartOf, "the feature is part of the actuality").toEqual([{ "@id": `${SEQ_PATH_LABEL}:${String(actuality?.id)}` }]);
 		expect(JSON.parse(String(actuality?.digest)), "the actuality states the digest of the sources its features could read").toHaveProperty("sources");
+	});
+
+	it("are what a supervisor writes: the config as the test subject, the assertion of its feature, and the feature's trace keyed by its machine and conditions", async () => {
+		const { config, store } = aConfig();
+		expect(await runDirect(config)).toBe(0);
+		const records = await recordsIn(store, [SEQ_PATH_LABEL, SOURCE_VERSION_LABEL, EARL_LABEL.testSubject, EARL_LABEL.assertion]);
+		const configUrl = pathToFileURL(config).href;
+		expect(
+			records[EARL_LABEL.testSubject]?.map(({ id }) => id),
+			"the config is the test subject",
+		).toEqual([configUrl]);
+		expect(records[EARL_LABEL.assertion], "the feature's end is asserted").toHaveLength(1);
+		const levels = records[SEQ_PATH_LABEL] ?? [];
+		const [actuality, feature] = ["actuality", "feature"].map((level) => levels.find(({ actualityLevel }) => actualityLevel === level));
+		expect(actuality?.[SEQ_PATH_FIELD.machine], "the actuality states its machine's class").toEqual(expect.any(String));
+		expect(actuality?.[SEQ_PATH_FIELD.conditions], "the actuality states the digest of its conditions").toEqual(expect.any(String));
+		expect(referencedIds(actuality?.[SEQ_PATH_EDGE.config]), "the actuality states the config it ran").toEqual([configUrl]);
+		const own = records[SOURCE_VERSION_LABEL]?.find(({ source }) => source === feature?.path);
+		expect(own, "the feature's own file is a source version").toBeDefined();
+		expect(referencedIds(feature?.[SEQ_PATH_EDGE.used]), "the feature used its own file at its digest").toContain(own?.id);
 	});
 
 	it("leaves no store where it rehearses, since a rehearsal writes nothing", async () => {

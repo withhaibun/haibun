@@ -8,7 +8,7 @@ import { isSecretName } from "../../steps/domains/secrets.js";
 import { errorDetail } from "../../domains/util.js";
 import { sanitizeObjectSecrets } from "../../domains/secret-utils.js";
 import { formatSeqPath } from "../domains/seq-path.js";
-import type { TCause } from "../domains/feature-trace.js";
+import type { TCause, TEndedTrace, TUntested } from "../domains/feature-trace.js";
 import type { TLevelEnd } from "../machines/actuality.js";
 
 type TStage = "start" | "end";
@@ -30,8 +30,13 @@ export const scenarioEventId = (featureNum: number, scenarioNum: number): string
 export const actualityEvent = (at: TAtStage, timestamp: number, heading?: string): TLifecycleEvent =>
 	LifecycleEvent.parse({ id: ACTUALITY_EVENT_ID, timestamp, kind: "lifecycle", type: "actuality", ...(heading === undefined ? {} : { in: heading }), ...statusAt(at) });
 
-/** A feature's event at a stage, which states why the feature ran where `feature` states its cause. */
-export const featureEvent = (featureNum: number, feature: { path: string; name: string; sourcePath?: string; cause?: TCause }, at: TAtStage, timestamp: number): TLifecycleEvent =>
+/** A feature's level as its events state it: its path, its name, its file's path from the top of its repository, and, at its end, why it
+ *  ran, what it read and wrote, and the line it stopped at untested. */
+type TFeatureStated = { path: string; name: string; sourcePath?: string; cause?: TCause; trace?: TEndedTrace; untested?: TUntested };
+
+/** A feature's event at a stage, which states why the feature ran where `feature` states its cause, and its trace and the line it stopped
+ *  at untested where `feature` states them. */
+export const featureEvent = (featureNum: number, feature: TFeatureStated, at: TAtStage, timestamp: number): TLifecycleEvent =>
 	LifecycleEvent.parse({
 		id: featureEventId(featureNum),
 		timestamp,
@@ -41,6 +46,8 @@ export const featureEvent = (featureNum: number, feature: { path: string; name: 
 		featureName: feature.name,
 		...(feature.sourcePath === undefined ? {} : { featureSourcePath: feature.sourcePath }),
 		cause: feature.cause,
+		...(feature.trace === undefined ? {} : { trace: feature.trace }),
+		...(feature.untested === undefined ? {} : { untested: feature.untested }),
 		...statusAt(at),
 	});
 

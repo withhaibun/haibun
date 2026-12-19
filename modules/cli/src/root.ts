@@ -47,6 +47,7 @@ export const cliPorts = (): TCliPorts => ({
 	recordsStore,
 	eventLoop: watchEventLoop,
 	permission,
+	repositoryPath: repositoryPathOf,
 });
 
 /** One handshake attempt with an instance, and the steps of a host. */

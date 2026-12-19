@@ -109,7 +109,18 @@ export const STORE_WIDE = "*";
  *  its digest; each store key it read with the feature that wrote what it read, or `READ_AS_STARTED`; each key it wrote; and whether none
  *  of its steps did something outside the store that outlives the feature. A store key names a record by its typed CURIE, every record of a
  *  type by the type's label, or the whole store by `STORE_WIDE`. */
+export const StoreTraceSchema = z
+	.object({ sources: z.record(z.string(), z.string()), used: z.record(z.string(), z.string()), generated: z.array(z.string()), recorded: z.boolean() })
+	.strict();
 export type TStoreTrace = Pick<TFeatureTrace, "sources" | "used" | "generated" | "recorded">;
+
+/** The trace a feature's end event states: its store trace, with the digest of the feature's own file where its caller read it. */
+export const EndedTraceSchema = StoreTraceSchema.extend({ source: z.string().optional() }).strict();
+export type TEndedTrace = TStoreTrace & { source?: string };
+
+/** Returns the trace a feature's end states from its store trace and its own file's digest, or undefined where it has no store trace. */
+export const endedTrace = (trace: TStoreTrace | undefined, source: string | undefined): TEndedTrace | undefined =>
+	trace === undefined || source === undefined ? trace : { ...trace, source };
 
 /** What a store records in the trace of the feature in flight: a read of a key, a write of a record, or of every record of a type where
  *  `id` is absent, and that the store opened empty of the records of `labels`, as a store does whose records don't outlive a feature. */
