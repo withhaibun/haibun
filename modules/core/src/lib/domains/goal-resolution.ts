@@ -158,6 +158,12 @@ const conformance = { tasks: z.array(TaskStatesSchema), conformedBy: z.record(z.
 /** Where a feature's status is read: its level in this actuality, once the level ends; the trace the last recorded actuality states of
  *  it, which the repository's store of records holds; or neither, where the feature has no recorded verdict. */
 export const FEATURE_EVIDENCE = { actuality: "actuality", trace: "trace", none: "none" } as const;
+/** Where a feature's status was read, as a view states it after the status. */
+export const FEATURE_EVIDENCE_SAID: Record<keyof typeof FEATURE_EVIDENCE, string> = {
+	actuality: "as this actuality ran it",
+	trace: "as the last recorded actuality left it",
+	none: "no actuality recorded its verdict",
+};
 
 /** A feature of this actuality: its path and its name, its status and where the status is read, why it ran or didn't (null where the process
  *  that states its features didn't plan them, as for a feature a caller sends as text), the outcome of each waypoint it uses (`prov:used`)

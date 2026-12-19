@@ -91,6 +91,7 @@ export function causeSaid(cause: TCause): string {
 	if (cause.kind === CAUSE.unchanged) return "current: it holds as it was, so it doesn't run";
 	if (cause.kind === CAUSE.untested) return `skipped: it stopped at \`${cause.line}\` since ${cause.why}, so it runs again`;
 	if (cause.kind === CAUSE.failed) return "refuted: it failed, so it runs again";
+	if (cause.kind === CAUSE.requested) return "requested: its run wasn't given --once, so nothing was compared";
 	return `stale: ${cause.kind}${"of" in cause ? ` ${cause.of}` : ""}`;
 }
 

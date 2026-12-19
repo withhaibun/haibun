@@ -55,7 +55,7 @@ export type TGraphNode = {
 	id: string;
 	/** Displayed on the node. */
 	label: string;
-	/** Extended detail shown as the node's hover hint (a paint renders it as the SVG title / tooltip); falls back to label+kind. */
+	/** What the node states beyond its label, which the graph's quads carry as its description and the scene's hover shows below its essentials. */
 	hint?: string;
 	/** Semantic marker for styling: one of NODE_KIND, or a data @type. A node that doesn't state one is of NODE_KIND.default (`kindOfNode`). */
 	kind?: string;

@@ -16,12 +16,19 @@
  *   - blocked    →  inputs unsatisfied; dashed arrow
  * The forward steps are those the caller may call, so the capability a step requires doesn't mark its edge.
  *
- * A waypoint's node is of the kind its verdict gives it. A feature of this actuality is a node of the kind its status gives it, with a
- * `uses` edge (`prov:used`) to each waypoint it uses and an `establishes` edge (`hbn:establishes`) to each it establishes.
+ * A waypoint's node is of the kind its verdict gives it. A feature of this actuality is a node of the kind its status gives it, whose hint
+ * states that status, whether this actuality or the last recorded one gave it, and why the feature ran or didn't, with a `uses` edge (`prov:used`) to each waypoint it uses and an `establishes` edge (`hbn:establishes`) to each it establishes.
  */
 import { UNIFICATION_PARAM, SHU_TAG } from "../../domains/elements.js";
 import { hashWithColumns } from "./address.js";
-import { SOURCE_DOMAIN, type TCompositeRanges, type TFeatureEntry, type TForwardAffordance, type TWaypointEntry } from "@haibun/core/lib/domains/goal-resolution.js";
+import {
+	FEATURE_EVIDENCE_SAID,
+	SOURCE_DOMAIN,
+	type TCompositeRanges,
+	type TFeatureEntry,
+	type TForwardAffordance,
+	type TWaypointEntry,
+} from "@haibun/core/lib/domains/goal-resolution.js";
 import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
 import { PROV_WAS_INFORMED_BY, WAYPOINT_TERMS } from "@haibun/core/lib/domains/vocabularies.js";
 import { CAUSE, causeSaid } from "@haibun/core/lib/actuality/domains/feature-trace.js";
@@ -34,6 +41,10 @@ const unificationAt = (param: (typeof UNIFICATION_PARAM)[keyof typeof UNIFICATIO
 
 /** The chain projection consumes the waypoint fields it renders: a subset of the core panel entry. */
 type TWaypointSnapshot = Pick<TWaypointEntry, "outcome" | "method" | "verdict" | "proofStatements"> & { cause?: string };
+
+/** A feature's hint: its status and where it was read, then why it ran or didn't, where its process planned it. */
+const featureHint = ({ status, evidence, cause }: TFeatureEntry): string =>
+	[`${status}, ${FEATURE_EVIDENCE_SAID[evidence]}`, ...(cause === null ? [] : [causeSaid(cause)])].join("\n");
 
 /** A waypoint's hint: its verdict with the cause where it isn't proved, then each line of its proof. */
 const waypointHint = ({ verdict, cause, proofStatements }: TWaypointSnapshot): string => [cause === undefined ? verdict : `${verdict}: ${cause}`, ...proofStatements].join("\n");
@@ -227,13 +238,7 @@ export function projectDomainChain(a: TUnificationSnapshot): TGraph {
 	// feature's scope isn't a node here, so a feature's edge ends only at a waypoint the chain draws.
 	for (const f of a.features) {
 		const id = featureNodeId(f.path, f.name);
-		nodes.push({
-			id,
-			label: `feature: ${f.name}`,
-			kind: featureNodeKind(f.status),
-			...(f.cause === null ? {} : { hint: causeSaid(f.cause) }),
-			...(f.declaration === null ? {} : { declaration: f.declaration }),
-		});
+		nodes.push({ id, label: `feature: ${f.name}`, kind: featureNodeKind(f.status), hint: featureHint(f), ...(f.declaration === null ? {} : { declaration: f.declaration }) });
 		const related = [
 			[EDGE_KIND.uses, WAYPOINT_TERMS.uses, f.uses],
 			[EDGE_KIND.establishes, WAYPOINT_TERMS.establishes, f.establishes],

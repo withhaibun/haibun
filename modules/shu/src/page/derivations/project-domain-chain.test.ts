@@ -2,8 +2,8 @@ import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
 import { describe, it, expect } from "vitest";
 import { SOURCE_DOMAIN } from "@haibun/core/lib/domains/goal-resolution.js";
 import { projectDomainChain, waypointNodeId, waypointRelatedNodes, factNodeId, featureNodeId, type TUnificationSnapshot } from "./project-domain-chain.js";
-import { FEATURE_EVIDENCE, type TFeatureEntry } from "@haibun/core/lib/domains/goal-resolution.js";
-import { CAUSE } from "@haibun/core/lib/actuality/domains/feature-trace.js";
+import { FEATURE_EVIDENCE, FEATURE_EVIDENCE_SAID, type TFeatureEntry } from "@haibun/core/lib/domains/goal-resolution.js";
+import { CAUSE, causeSaid } from "@haibun/core/lib/actuality/domains/feature-trace.js";
 import { LEVEL_STATUS } from "@haibun/core/lib/actuality/domains/level-status.js";
 import { PROV_WAS_INFORMED_BY, WAYPOINT_TERMS } from "@haibun/core/lib/domains/vocabularies.js";
 import { EDGE_KIND, featureNodeKind, waypointNodeKind } from "../domains/graph.js";
@@ -223,7 +223,13 @@ describe("projectDomainChain", () => {
 		};
 		const g = projectDomainChain(snap);
 		const id = featureNodeId(used.path, used.name);
-		expect(g.nodes.find((n) => n.id === id)).toEqual({ id, label: "feature: A", kind: featureNodeKind(LEVEL_STATUS.completed), declaration });
+		expect(g.nodes.find((n) => n.id === id)).toEqual({
+			id,
+			label: "feature: A",
+			kind: featureNodeKind(LEVEL_STATUS.completed),
+			hint: `${LEVEL_STATUS.completed}, ${FEATURE_EVIDENCE_SAID.trace}`,
+			declaration,
+		});
 		expect(
 			g.edges.filter((e) => e.from === id),
 			"a waypoint the chain doesn't draw doesn't take an edge",
@@ -238,24 +244,29 @@ describe("projectDomainChain", () => {
 		).toEqual([waypointNodeId("Ready")]);
 	});
 
-	it("states in a feature node's hint why the feature ran or was skipped, and none where no cause is recorded", () => {
-		const entry = (cause: TFeatureEntry["cause"]) => ({
+	it("states in a feature node's hint its status and where it was read, then why the feature ran or was skipped, where a cause is recorded", () => {
+		const entry = (cause: TFeatureEntry["cause"], evidence: TFeatureEntry["evidence"] = FEATURE_EVIDENCE.trace) => ({
 			path: "/features/a.feature",
 			name: "A",
-			evidence: FEATURE_EVIDENCE.trace,
+			evidence,
 			cause,
 			status: LEVEL_STATUS.completed,
 			uses: [],
 			establishes: [],
 			declaration: null,
 		});
-		const hintOf = (cause: TFeatureEntry["cause"]) =>
-			projectDomainChain({ features: [entry(cause)], satisfiedDomains: [], forward: [], goals: [], waypoints: [] }).nodes.find((n) => n.label === "feature: A")?.hint;
+		const hintOf = (cause: TFeatureEntry["cause"], evidence?: TFeatureEntry["evidence"]) =>
+			projectDomainChain({ features: [entry(cause, evidence)], satisfiedDomains: [], forward: [], goals: [], waypoints: [] }).nodes.find((n) => n.label === "feature: A")?.hint;
+		const recorded = `${LEVEL_STATUS.completed}, ${FEATURE_EVIDENCE_SAID.trace}`;
 		expect(hintOf({ kind: CAUSE.untested, line: "ensure The lamp answers", why: "the lamp doesn't respond", age: 1 })).toBe(
-			"skipped: it stopped at `ensure The lamp answers` since the lamp doesn't respond, so it runs again",
+			`${recorded}\n${causeSaid({ kind: CAUSE.untested, line: "ensure The lamp answers", why: "the lamp doesn't respond", age: 1 })}`,
 		);
-		expect(hintOf({ kind: CAUSE.unchanged, age: 1 })).toBe("current: it holds as it was, so it doesn't run");
-		expect(hintOf(null)).toBeUndefined();
+		expect(hintOf({ kind: CAUSE.unchanged, age: 1 }), "a feature a --once run left states the verdict of the actuality that last ran it").toBe(
+			`${recorded}\n${causeSaid({ kind: CAUSE.unchanged, age: 1 })}`,
+		);
+		expect(hintOf(null, FEATURE_EVIDENCE.actuality), "a feature its process didn't plan states its status alone").toBe(
+			`${LEVEL_STATUS.completed}, ${FEATURE_EVIDENCE_SAID.actuality}`,
+		);
 	});
 
 	it("draws an edge between a feature and the feature whose run explains its own, from the reader to the generator that informed it", () => {

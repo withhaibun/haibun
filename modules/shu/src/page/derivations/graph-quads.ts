@@ -1,6 +1,6 @@
 /**
  * A projected graph (the domain chain, a goal's paths) as the quads the graph scene draws. Each node is a subject whose
- * type is its kind and whose title is its label; each edge is a quad from its source to its target, whose predicate is
+ * type is its kind, whose title is its label and whose description is its hint, where it states one; each edge is a quad from its source to its target, whose predicate is
  * the edge's label. The scene draws only quads, so a view showing a projection shows it with the scene and its controls.
  */
 import type { TCluster, TQuad } from "@haibun/core/lib/quad-types.js";
@@ -21,14 +21,10 @@ export function graphToQuads(graph: TGraph): { quads: TQuad[]; clusters: TCluste
 	// X-DECISION: a projected graph is drawn and not stored. It states the steps, waypoints and goals of what its view already read, so each
 	// of its quads states the public level, which every reader of the view reads.
 	const accessLevel = Access.public;
-	const quads: TQuad[] = graph.nodes.map((node) => ({
-		subject: node.id,
-		predicate: LinkRelations.NAME.rel,
-		object: node.label,
-		namedGraph: kindOf(node.id),
-		timestamp: 0,
-		accessLevel,
-	}));
+	const quads: TQuad[] = graph.nodes.flatMap((node) => {
+		const literal = (predicate: string, object: string): TQuad => ({ subject: node.id, predicate, object, namedGraph: kindOf(node.id), timestamp: 0, accessLevel });
+		return [literal(LinkRelations.NAME.rel, node.label), ...(node.hint === undefined ? [] : [literal(LinkRelations.DESCRIPTION.rel, node.hint)])];
+	});
 	for (const edge of graph.edges) {
 		// An edge's predicate is its label, else its relation, else its kind.
 		const predicate = edge.label ?? edge.rel ?? kindOfEdge(edge);

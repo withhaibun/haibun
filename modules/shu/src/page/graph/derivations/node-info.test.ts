@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { FGLink, FGNode } from "../domains/graph-types.js";
 import { hoverText, linkText, zFactorOf } from "./node-info.js";
+import { LinkRelations } from "@haibun/core/lib/domains/link-relations.js";
 
 const node = (patch: Partial<FGNode>): FGNode => ({ id: "n1", name: "Loaf 47", type: "Email", ...patch });
 
@@ -23,6 +24,11 @@ describe("the hover of a node", () => {
 	it("states its name, its type and its depth, and a schema term states its vocabulary", () => {
 		expect(hoverText(node({ __degree: 2 }), "connections")).toBe("Loaf 47 · Email · 2 connections");
 		expect(hoverText(node({ type: "Class", name: "Email" }), "valid")).toBe("Email · Class");
+	});
+
+	it("states its record's description on the lines below its essentials", () => {
+		const described = node({ __degree: 2, properties: { [LinkRelations.DESCRIPTION.rel]: "completed, as this actuality ran it\ncurrent" } });
+		expect(hoverText(described, "connections")).toBe("Loaf 47 · Email · 2 connections\ncompleted, as this actuality ran it\ncurrent");
 	});
 });
 
