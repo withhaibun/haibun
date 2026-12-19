@@ -541,7 +541,14 @@ describe("shu-unification", () => {
 
 	it("lists the records that conform to a waypoint's test, each as a link to its view with its task states in words beside their mark", async () => {
 		const conformedBy = [
-			{ persistedAs: "Action", id: "mix", states: [TASK_STATE.open, TASK_STATE.blocked], prerequisites: [], waitsFor: [], unresolved: [{ persistedAs: "Action", id: "milled" }] },
+			{
+				persistedAs: "Action",
+				id: "mix",
+				states: [TASK_STATE.open, TASK_STATE.blocked],
+				prerequisites: [],
+				waitsFor: [],
+				unresolved: [{ cause: REFUSAL_CAUSE.unheld, ref: { persistedAs: "Action", id: "milled" } }],
+			},
 			{ persistedAs: "Remark", id: "noted", states: [], prerequisites: [], waitsFor: [], unresolved: [] },
 		];
 		const wp = {
@@ -574,7 +581,7 @@ describe("shu-unification", () => {
 		expect(items.map((li) => li.querySelector(".task-states")?.textContent.trim() ?? "")).toEqual([`${TASK_STATE_MARKS.blocked.icon} open, blocked`, ""]);
 		const refusals = items.map((li) => [...li.querySelectorAll("shu-refusal")].map((element) => (element as ShuRefusal).refusal));
 		expect(refusals, "a prerequisite the store doesn't hold is shown as the refusal that names it, with the remedy that opens its type's records").toEqual([
-			[unresolvedRefusal({ persistedAs: "Action", id: "milled" })],
+			[unresolvedRefusal({ cause: REFUSAL_CAUSE.unheld, ref: { persistedAs: "Action", id: "milled" } })],
 			[],
 		]);
 		expect(panel.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["row-layout"](BUILT_IN_SCENE.proof))), "no layout is linked where the page's types state none").toBeNull();

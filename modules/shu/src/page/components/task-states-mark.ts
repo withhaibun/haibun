@@ -6,6 +6,7 @@ import { html, nothing, type TemplateResult } from "lit";
 import type { TTaskStates } from "@haibun/core/lib/records/domains/task-state.js";
 import type { TTaskStatesOfRead } from "@haibun/core/lib/records/domains/individual-with-edges.js";
 import type { TIndividualAddress } from "@haibun/core/lib/domains/references.js";
+import type { TUnheldCause } from "@haibun/core/lib/domains/refusal.js";
 import { taskStateMark } from "../derivations/status-mark.js";
 import { taskStatesShown, unresolvedRefusal } from "../derivations/task-states.js";
 import "./shu-refusal.js";
@@ -22,8 +23,8 @@ export function taskStatesTpl(states: TTaskStates["states"]): TemplateResult | t
 	return mark === undefined ? nothing : html`<span class="task-states"><span style=${`color: ${mark.style.color}`}>${mark.style.icon}</span> ${mark.words}</span>`;
 }
 
-/** A prerequisite the store doesn't hold as a record, as the refusal that names it with the remedy that opens its type's records. */
-export const unresolvedTpl = (prerequisite: TIndividualAddress): TemplateResult => html`<shu-refusal .refusal=${unresolvedRefusal(prerequisite)}></shu-refusal>`;
+/** A prerequisite the store doesn't hold as a record, as the refusal that states its cause with the remedy that opens its type's records. */
+export const unresolvedTpl = (cause: TUnheldCause): TemplateResult => html`<shu-refusal .refusal=${unresolvedRefusal(cause)}></shu-refusal>`;
 
 /** The task states of `task`, a link to each prerequisite it waits for, and each prerequisite it states that the store doesn't hold. */
 export const taskStatesDetailTpl = ({ states, waitsFor, unresolved }: TTaskStates): TemplateResult =>

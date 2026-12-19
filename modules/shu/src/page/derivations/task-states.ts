@@ -4,8 +4,8 @@
  */
 import { refusalSaid } from "@haibun/core/lib/rpc-wire.js";
 import { TASK_UNRESOLVED_FIELD, type TTaskStates, type TTaskStatesRead } from "@haibun/core/lib/records/domains/task-state.js";
-import { IndividualAddressSchema, typeCollectionRemedy, type TIndividualAddress } from "@haibun/core/lib/domains/references.js";
-import { REFUSAL_CAUSE } from "@haibun/core/lib/domains/refusal.js";
+import { typeCollectionRemedy, type TIndividualAddress } from "@haibun/core/lib/domains/references.js";
+import { UnheldCauseSchema, type TUnheldCause } from "@haibun/core/lib/domains/refusal.js";
 import type { TPageRefusal } from "../domains/refusal.js";
 import type { TQuad } from "@haibun/core/lib/quad-types.js";
 import { INVALIDATION_LABEL } from "@haibun/core/lib/records/domains/invalidation.js";
@@ -17,29 +17,28 @@ import type { THypermediaConcern } from "@haibun/core/lib/domains/hypermedia.js"
  *  each prerequisite a task states that the store doesn't hold as a record, and the read's refusal where it was refused. */
 export type TTaskStatesShown = { readonly statesOf: ReadonlyMap<string, TTaskStates>; readonly unresolved: readonly TUnresolved[]; readonly refusal: TPageRefusal | undefined };
 
-/** The refusal a view shows for a prerequisite the store doesn't hold as a record: it names the record, and its remedy opens the type's
- *  records, where a reader creates the record. */
-export function unresolvedRefusal(prerequisite: TIndividualAddress): TPageRefusal {
-	const refused = { cause: REFUSAL_CAUSE.unheld, ref: prerequisite } as const;
-	const remedy = typeCollectionRemedy(prerequisite.persistedAs);
-	return { refused, remedy, error: refusalSaid(refused, remedy) };
+/** The refusal a view shows for a prerequisite the store doesn't hold as a record: its cause names the record, what names it and the document
+ *  that declares it, and its remedy opens the type's records, where a reader creates the record. */
+export function unresolvedRefusal(cause: TUnheldCause): TPageRefusal {
+	const remedy = typeCollectionRemedy(cause.ref.persistedAs);
+	return { refused: cause, remedy, error: refusalSaid(cause, remedy) };
 }
 
-/** The prerequisites a row of a page carries under `TASK_UNRESOLVED_FIELD`, or none where the row's read doesn't state them. */
-export const unresolvedOfRow = (row: Readonly<Record<string, unknown>>): TIndividualAddress[] =>
-	row[TASK_UNRESOLVED_FIELD] === undefined ? [] : IndividualAddressSchema.array().parse(row[TASK_UNRESOLVED_FIELD]);
+/** The prerequisites a row of a page carries under `TASK_UNRESOLVED_FIELD`, each as its cause, or none where the row's read doesn't state them. */
+export const unresolvedOfRow = (row: Readonly<Record<string, unknown>>): TUnheldCause[] =>
+	row[TASK_UNRESOLVED_FIELD] === undefined ? [] : UnheldCauseSchema.array().parse(row[TASK_UNRESOLVED_FIELD]);
 
-/** A prerequisite the store doesn't hold as a record, with the tasks that require it. */
-export type TUnresolved = TIndividualAddress & { requiredBy: readonly TIndividualAddress[] };
+/** A prerequisite the store doesn't hold as a record, with its cause and the tasks that require it. */
+export type TUnresolved = TIndividualAddress & { cause: TUnheldCause; requiredBy: readonly TIndividualAddress[] };
 
-/** Each distinct address of `tasks`' unresolved prerequisites, in the order the tasks state them, with the tasks that state each. */
+/** Each distinct prerequisite of `tasks`' unresolved prerequisites, in the order the tasks state them, with the tasks that state each. */
 function distinctUnresolved(tasks: readonly TTaskStates[]): TUnresolved[] {
 	const held = new Map<string, TUnresolved>();
 	for (const { persistedAs, id, unresolved } of tasks)
-		for (const address of unresolved) {
-			const key = `${address.persistedAs}:${address.id}`;
+		for (const cause of unresolved) {
+			const key = `${cause.ref.persistedAs}:${cause.ref.id}`;
 			const prior = held.get(key);
-			held.set(key, { ...address, requiredBy: [...(prior?.requiredBy ?? []), { persistedAs, id }] });
+			held.set(key, { ...cause.ref, cause, requiredBy: [...(prior?.requiredBy ?? []), { persistedAs, id }] });
 		}
 	return [...held.values()];
 }

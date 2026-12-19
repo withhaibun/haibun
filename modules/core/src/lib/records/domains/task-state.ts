@@ -8,7 +8,7 @@
 import * as z from "zod";
 import { IndividualAddressSchema, type TIndividualAddress } from "../../domains/references.js";
 import { VERDICT } from "../../domains/protocol.js";
-import { REFUSAL_CAUSE, RefusalCauseSchema, type TRefusalCause } from "../../domains/refusal.js";
+import { REFUSAL_CAUSE, RefusalCauseSchema, UnheldCauseSchema, type TRefusalCause } from "../../domains/refusal.js";
 import { RemedySchema, type TRemedy } from "../../transport/domains/rpc-wire.js";
 import { InvalidationSchema, type TInvalidation } from "./invalidation.js";
 import { curieOf } from "./unit.js";
@@ -70,12 +70,12 @@ export type TTaskRead = z.infer<typeof TaskReadSchema>;
 export type TIncompleteTask = { readonly prerequisite: TIndividualAddress; readonly actionStatus?: TTaskRecord["actionStatus"] };
 
 /** A task's states, each prerequisite the read holds, its own and those of each task it is part of, which a schedule places it after,
- *  each of those it waits for, which isn't completed, and each prerequisite the store doesn't hold as a record. */
+ *  each of those it waits for, which isn't completed, and each prerequisite the store doesn't hold as a record, as the cause that states it. */
 export const TaskStatesSchema = IndividualAddressSchema.extend({
 	states: z.array(TaskStateSchema),
 	prerequisites: z.array(IndividualAddressSchema),
 	waitsFor: z.array(IndividualAddressSchema),
-	unresolved: z.array(IndividualAddressSchema),
+	unresolved: z.array(UnheldCauseSchema),
 });
 export type TTaskStates = z.infer<typeof TaskStatesSchema>;
 

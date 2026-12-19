@@ -38,6 +38,8 @@ import {
 	readNamed,
 	type TRead,
 } from "./declared-edge-reads.js";
+import { readReferenceNamings } from "./reference-naming.js";
+import type { TUnheldCause } from "../../domains/refusal.js";
 import { taskStates } from "../derivations/task-state.js";
 import { declaresType, staleOfRecords, type TStaleRecordsPorts } from "./stale-reads.js";
 import { ACTION_STATUS } from "../../domains/action-status.js";
@@ -275,6 +277,13 @@ export async function readTaskStates(ports: TTaskStatesPorts, records: readonly 
 	];
 	const derived = taskStates(TaskReadSchema.parse({ tasks, edges: [...stated, ...partEdges, ...replacing, ...claims], verdicts, unresolved }));
 	if ("refused" in derived) return derived;
+	// Each prerequisite the store doesn't hold as a record states what names it and the document that declares it, in one read of them all.
+	const namings = await readReferenceNamings(
+		ports,
+		derived.tasks.flatMap((task) => task.unresolved.map(({ ref }) => ref)),
+	);
+	if ("refused" in namings) return namings;
+	const namedOf = (cause: TUnheldCause): TUnheldCause => namings.get(addressKey(cause.ref)) ?? cause;
 	const derivedOf = new Map(derived.tasks.map((task) => [addressKey(task), task]));
 	// A record without a schema.org actionStatus, or one the caller doesn't read, has no task states and no unresolved prerequisite.
 	return {
@@ -285,7 +294,7 @@ export async function readTaskStates(ports: TTaskStatesPorts, records: readonly 
 				states: [...(derivedOf.get(addressKey(record))?.states ?? [])],
 				prerequisites: [...(derivedOf.get(addressKey(record))?.prerequisites ?? [])],
 				waitsFor: [...(derivedOf.get(addressKey(record))?.waitsFor ?? [])],
-				unresolved: [...(derivedOf.get(addressKey(record))?.unresolved ?? [])],
+				unresolved: (derivedOf.get(addressKey(record))?.unresolved ?? []).map(namedOf),
 			}),
 		),
 	};

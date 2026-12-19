@@ -5,6 +5,7 @@
  * columns, row page targets, selection, group headers, future-dimming, and the sort/row/deselect events. Scroll geometry
  * (thumb, marker jump, O(viewport) window) needs real layout and is covered by shu-scrollbar's tests and the browser e2e.
  */
+import { REFUSAL_CAUSE } from "@haibun/core/lib/domains/refusal.js";
 import { recordIri } from "@haibun/core/lib/records/derivations/record-iri.js";
 import { referenceTo } from "@haibun/core/lib/records/domains/unit.js";
 import { beforeEach, describe, it, expect } from "vitest";
@@ -346,7 +347,7 @@ describe("shu-result-table", () => {
 
 	it("renders each prerequisite a row's read states the store doesn't hold as the refusal that names it, in its column", async () => {
 		const el = await mount();
-		const absent = { persistedAs: "Action", id: "absent" };
+		const absent = { cause: REFUSAL_CAUSE.unheld, ref: { persistedAs: "Action", id: "absent" } };
 		el.setResults([{ "@id": recordIri(RECORD_PREFIX, "Action", "a1"), "@type": "Action", name: "a1", [TASK_UNRESOLVED_FIELD]: [absent] }]);
 		await settle(el);
 		const refusals = q(el, "shu-refusal").map((refusal) => (refusal as ShuRefusal).refusal);

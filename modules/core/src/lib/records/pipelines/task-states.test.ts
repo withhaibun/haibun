@@ -89,6 +89,8 @@ const DOMAINS = [
 ];
 const WAYPOINT = waypointTestCase("the release is signed").id;
 const task = (id: string) => ({ persistedAs: TASK, id });
+/** The cause of the prerequisite `id` the store doesn't hold, which the task `by` requires. */
+const unheldNamedBy = (id: string, by: string) => ({ cause: REFUSAL_CAUSE.unheld, ref: task(id), namedBy: [{ record: task(by), rel: LinkRelations.REQUIRES.rel }] });
 
 /** A store of the domains, its read counted, and the read's ports over it. */
 function storeWithPorts() {
@@ -278,8 +280,8 @@ describe("readTaskStates", () => {
 		await store.merge(taskNode("also-waits", ACTION_STATUS.potential, { [LinkRelations.REQUIRES.rel]: referenceTo(TASK, "never-written") }));
 		expect(await readTaskStates(ports, ["waits", "also-waits"].map(task))).toEqual({
 			tasks: [
-				{ ...task("waits"), states: [TASK_STATE.open, TASK_STATE.blocked], prerequisites: [], waitsFor: [], unresolved: [task("promised")] },
-				{ ...task("also-waits"), states: [TASK_STATE.open, TASK_STATE.blocked], prerequisites: [], waitsFor: [], unresolved: [task("never-written")] },
+				{ ...task("waits"), states: [TASK_STATE.open, TASK_STATE.blocked], prerequisites: [], waitsFor: [], unresolved: [unheldNamedBy("promised", "waits")] },
+				{ ...task("also-waits"), states: [TASK_STATE.open, TASK_STATE.blocked], prerequisites: [], waitsFor: [], unresolved: [unheldNamedBy("never-written", "also-waits")] },
 			],
 		});
 	});

@@ -34,6 +34,26 @@ const AUTHORITY_BOUNDS: readonly string[] = [EXCEEDED_BOUND.target, EXCEEDED_BOU
 /** Why the egress refuses a destination: an address on a private network, a scheme it doesn't send through, or a host its list doesn't hold. */
 export const EGRESS_BLOCK = { privateAddress: "private-address", scheme: "scheme", unlisted: "unlisted" } as const;
 
+/** A record that names a record the instance doesn't hold, and the relation it names it by. */
+const NamingRecordSchema = z.object({ record: IndividualAddressSchema, rel: z.string().min(1) }).strict();
+
+/** The document whose declaration anchor a link to an unheld record names: its record, whether the instance holds it, and whether the
+ *  feature that read the link still runs, so a later step of it may read the document. */
+const DefiningDocumentSchema = z.object({ record: IndividualAddressSchema, held: z.boolean(), featureRuns: z.boolean() }).strict();
+
+/** The instance doesn't hold the record a reference names, or holds it for another holder. Where the instance holds it as a reference, it
+ *  states each record that names it (`namedBy`) and the document the link that named it names (`definedBy`). */
+export const UnheldCauseSchema = z
+	.object({
+		cause: z.literal(REFUSAL_CAUSE.unheld),
+		ref: IndividualAddressSchema,
+		holder: z.string().optional(),
+		namedBy: z.array(NamingRecordSchema).optional(),
+		definedBy: DefiningDocumentSchema.optional(),
+	})
+	.strict();
+export type TUnheldCause = z.infer<typeof UnheldCauseSchema>;
+
 /** Why a step or a call was refused. */
 export const RefusalCauseSchema = z.discriminatedUnion("cause", [
 	/** The caller doesn't hold the action the step requires. */
@@ -56,8 +76,7 @@ export const RefusalCauseSchema = z.discriminatedUnion("cause", [
 	z.object({ cause: z.literal(REFUSAL_CAUSE.lifecycle), record: IndividualAddressSchema, state: z.string().min(1), requires: z.array(z.string()).min(1) }).strict(),
 	/** A record changed since the caller read it: the record, the version read and the version held. */
 	z.object({ cause: z.literal(REFUSAL_CAUSE.stale), record: IndividualAddressSchema, read: z.string().min(1), held: z.string().min(1) }).strict(),
-	/** The instance doesn't hold the record a reference names, or holds it for another holder. */
-	z.object({ cause: z.literal(REFUSAL_CAUSE.unheld), ref: IndividualAddressSchema, holder: z.string().optional() }).strict(),
+	UnheldCauseSchema,
 	/** A field states another value than the one the instance derives or holds for it. */
 	z.object({ cause: z.literal(REFUSAL_CAUSE.mismatch), field: z.string().min(1), expected: z.string(), stated: z.string() }).strict(),
 	/** A field's value doesn't parse, with the issue its parse states. */
@@ -84,6 +103,15 @@ export type TRefusalCause = z.infer<typeof RefusalCauseSchema>;
 /** Returns an individual's address as text, `Type:id`. */
 const addressSaid = ({ persistedAs, id }: TIndividualAddress): string => `${persistedAs}:${id}`;
 
+/** Returns what names an unheld record and the document that declares it, as the clauses that follow the record in `causeSaid`. */
+function unheldSaid({ namedBy, definedBy }: TUnheldCause): string {
+	const named = namedBy === undefined || namedBy.length === 0 ? "" : `, which ${namedBy.map(({ record, rel }) => `${addressSaid(record)} names by ${rel}`).join(" and ")}`;
+	if (definedBy === undefined) return named;
+	const document = addressSaid(definedBy.record);
+	const held = definedBy.held ? "" : `, and the instance doesn't hold ${document}`;
+	return `${named}; ${document} declares it${held}${definedBy.featureRuns ? `. The feature that read the link still runs, so a later step of it may read ${document}` : ""}`;
+}
+
 /** Returns a refusal's cause as text, for a log, a page that can't render the cause's fields, and an MCP result. */
 export function causeSaid(refused: TRefusalCause): string {
 	switch (refused.cause) {
@@ -108,7 +136,9 @@ export function causeSaid(refused: TRefusalCause): string {
 		case REFUSAL_CAUSE.stale:
 			return `${addressSaid(refused.record)} was read at ${refused.read} and is held at ${refused.held}`;
 		case REFUSAL_CAUSE.unheld:
-			return refused.holder === undefined ? `the instance doesn't hold ${addressSaid(refused.ref)}` : `${addressSaid(refused.ref)} isn't one of ${refused.holder}'s`;
+			return refused.holder === undefined
+				? `the instance doesn't hold ${addressSaid(refused.ref)}${unheldSaid(refused)}`
+				: `${addressSaid(refused.ref)} isn't one of ${refused.holder}'s`;
 		case REFUSAL_CAUSE.mismatch:
 			return `${refused.field} states ${refused.stated}, and the instance holds ${refused.expected}`;
 		case REFUSAL_CAUSE.invalid:

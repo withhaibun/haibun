@@ -193,7 +193,7 @@
 		"properties": {
 			"protocol": {
 				"type": "number",
-				"const": 37
+				"const": 38
 			},
 			"hostId": {
 				"type": "number"
@@ -729,6 +729,74 @@
 									},
 									"holder": {
 										"type": "string"
+									},
+									"namedBy": {
+										"type": "array",
+										"items": {
+											"type": "object",
+											"properties": {
+												"record": {
+													"type": "object",
+													"properties": {
+														"persistedAs": {
+															"type": "string",
+															"description": "The type the individual is persisted as."
+														},
+														"id": {
+															"type": "string",
+															"description": "The individual's id within that type."
+														}
+													},
+													"required": [
+														"persistedAs",
+														"id"
+													]
+												},
+												"rel": {
+													"type": "string",
+													"minLength": 1
+												}
+											},
+											"required": [
+												"record",
+												"rel"
+											],
+											"additionalProperties": false
+										}
+									},
+									"definedBy": {
+										"type": "object",
+										"properties": {
+											"record": {
+												"type": "object",
+												"properties": {
+													"persistedAs": {
+														"type": "string",
+														"description": "The type the individual is persisted as."
+													},
+													"id": {
+														"type": "string",
+														"description": "The individual's id within that type."
+													}
+												},
+												"required": [
+													"persistedAs",
+													"id"
+												]
+											},
+											"held": {
+												"type": "boolean"
+											},
+											"featureRuns": {
+												"type": "boolean"
+											}
+										},
+										"required": [
+											"record",
+											"held",
+											"featureRuns"
+										],
+										"additionalProperties": false
 									}
 								},
 								"required": [
@@ -4985,6 +5053,74 @@
 															},
 															"holder": {
 																"type": "string"
+															},
+															"namedBy": {
+																"type": "array",
+																"items": {
+																	"type": "object",
+																	"properties": {
+																		"record": {
+																			"type": "object",
+																			"properties": {
+																				"persistedAs": {
+																					"type": "string",
+																					"description": "The type the individual is persisted as."
+																				},
+																				"id": {
+																					"type": "string",
+																					"description": "The individual's id within that type."
+																				}
+																			},
+																			"required": [
+																				"persistedAs",
+																				"id"
+																			]
+																		},
+																		"rel": {
+																			"type": "string",
+																			"minLength": 1
+																		}
+																	},
+																	"required": [
+																		"record",
+																		"rel"
+																	],
+																	"additionalProperties": false
+																}
+															},
+															"definedBy": {
+																"type": "object",
+																"properties": {
+																	"record": {
+																		"type": "object",
+																		"properties": {
+																			"persistedAs": {
+																				"type": "string",
+																				"description": "The type the individual is persisted as."
+																			},
+																			"id": {
+																				"type": "string",
+																				"description": "The individual's id within that type."
+																			}
+																		},
+																		"required": [
+																			"persistedAs",
+																			"id"
+																		]
+																	},
+																	"held": {
+																		"type": "boolean"
+																	},
+																	"featureRuns": {
+																		"type": "boolean"
+																	}
+																},
+																"required": [
+																	"record",
+																	"held",
+																	"featureRuns"
+																],
+																"additionalProperties": false
 															}
 														},
 														"required": [
@@ -5843,19 +5979,104 @@
 													"items": {
 														"type": "object",
 														"properties": {
-															"persistedAs": {
+															"cause": {
 																"type": "string",
-																"description": "The type the individual is persisted as."
+																"const": "unheld"
 															},
-															"id": {
-																"type": "string",
-																"description": "The individual's id within that type."
+															"ref": {
+																"type": "object",
+																"properties": {
+																	"persistedAs": {
+																		"type": "string",
+																		"description": "The type the individual is persisted as."
+																	},
+																	"id": {
+																		"type": "string",
+																		"description": "The individual's id within that type."
+																	}
+																},
+																"required": [
+																	"persistedAs",
+																	"id"
+																]
+															},
+															"holder": {
+																"type": "string"
+															},
+															"namedBy": {
+																"type": "array",
+																"items": {
+																	"type": "object",
+																	"properties": {
+																		"record": {
+																			"type": "object",
+																			"properties": {
+																				"persistedAs": {
+																					"type": "string",
+																					"description": "The type the individual is persisted as."
+																				},
+																				"id": {
+																					"type": "string",
+																					"description": "The individual's id within that type."
+																				}
+																			},
+																			"required": [
+																				"persistedAs",
+																				"id"
+																			]
+																		},
+																		"rel": {
+																			"type": "string",
+																			"minLength": 1
+																		}
+																	},
+																	"required": [
+																		"record",
+																		"rel"
+																	],
+																	"additionalProperties": false
+																}
+															},
+															"definedBy": {
+																"type": "object",
+																"properties": {
+																	"record": {
+																		"type": "object",
+																		"properties": {
+																			"persistedAs": {
+																				"type": "string",
+																				"description": "The type the individual is persisted as."
+																			},
+																			"id": {
+																				"type": "string",
+																				"description": "The individual's id within that type."
+																			}
+																		},
+																		"required": [
+																			"persistedAs",
+																			"id"
+																		]
+																	},
+																	"held": {
+																		"type": "boolean"
+																	},
+																	"featureRuns": {
+																		"type": "boolean"
+																	}
+																},
+																"required": [
+																	"record",
+																	"held",
+																	"featureRuns"
+																],
+																"additionalProperties": false
 															}
 														},
 														"required": [
-															"persistedAs",
-															"id"
-														]
+															"cause",
+															"ref"
+														],
+														"additionalProperties": false
 													}
 												}
 											},
@@ -6320,6 +6541,74 @@
 													},
 													"holder": {
 														"type": "string"
+													},
+													"namedBy": {
+														"type": "array",
+														"items": {
+															"type": "object",
+															"properties": {
+																"record": {
+																	"type": "object",
+																	"properties": {
+																		"persistedAs": {
+																			"type": "string",
+																			"description": "The type the individual is persisted as."
+																		},
+																		"id": {
+																			"type": "string",
+																			"description": "The individual's id within that type."
+																		}
+																	},
+																	"required": [
+																		"persistedAs",
+																		"id"
+																	]
+																},
+																"rel": {
+																	"type": "string",
+																	"minLength": 1
+																}
+															},
+															"required": [
+																"record",
+																"rel"
+															],
+															"additionalProperties": false
+														}
+													},
+													"definedBy": {
+														"type": "object",
+														"properties": {
+															"record": {
+																"type": "object",
+																"properties": {
+																	"persistedAs": {
+																		"type": "string",
+																		"description": "The type the individual is persisted as."
+																	},
+																	"id": {
+																		"type": "string",
+																		"description": "The individual's id within that type."
+																	}
+																},
+																"required": [
+																	"persistedAs",
+																	"id"
+																]
+															},
+															"held": {
+																"type": "boolean"
+															},
+															"featureRuns": {
+																"type": "boolean"
+															}
+														},
+														"required": [
+															"record",
+															"held",
+															"featureRuns"
+														],
+														"additionalProperties": false
 													}
 												},
 												"required": [

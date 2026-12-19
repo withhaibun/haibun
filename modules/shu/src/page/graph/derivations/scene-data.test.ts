@@ -3,6 +3,7 @@
  * then hidden predicates, then the prune over what is left. Every medium the scene renders into reads this one
  * derivation, so a chip put away has to disappear from the drawing, the still image and the accessible reading alike.
  */
+import { REFUSAL_CAUSE } from "@haibun/core/lib/domains/refusal.js";
 import { describe, it, expect } from "vitest";
 import { sceneDataHash, visibleGraph, visibleGraphModel, type TSceneData } from "./scene-data.js";
 import type { TQuad } from "@haibun/core/lib/quad-types.js";
@@ -65,7 +66,8 @@ describe("the prune, which reads what is left rather than what was there", () =>
 });
 
 describe("a record the store doesn't hold, which a held task requires", () => {
-	const absent = { persistedAs: "Action", id: "heat-oven", requiredBy: [{ persistedAs: "Action", id: "bake" }] };
+	const heatOven = { persistedAs: "Action", id: "heat-oven" };
+	const absent = { ...heatOven, cause: { cause: REFUSAL_CAUSE.unheld, ref: heatOven }, requiredBy: [{ persistedAs: "Action", id: "bake" }] };
 	const tasks = [quad("bake", "name", "Bake", "Action")];
 
 	it("is a node marked as a reference of its type, with an edge from the task that requires it", () => {

@@ -114,7 +114,7 @@ describe("taskStates", () => {
 		const result = taskStates(read(tasks, edges, [], [{ task: { persistedAs: ACTION, id: "a" }, prerequisite: absent }]));
 		if ("refused" in result) throw new Error("the read is refused");
 		expect(result.tasks.map(({ id, states, unresolved }) => ({ id, states, unresolved }))).toEqual([
-			{ id: "a", states: [TASK_STATE.open, TASK_STATE.blocked], unresolved: [absent] },
+			{ id: "a", states: [TASK_STATE.open, TASK_STATE.blocked], unresolved: [{ cause: REFUSAL_CAUSE.unheld, ref: absent }] },
 			{ id: "b", states: [], unresolved: [] },
 			{ id: "c", states: [TASK_STATE.open, TASK_STATE.unblocked, TASK_STATE.ready], unresolved: [] },
 		]);

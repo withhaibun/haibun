@@ -9,7 +9,9 @@ import { typeCollectionRemedy } from "@haibun/core/lib/domains/references.js";
 import { changesTaskStates, holdsTaskStates, taskStatesReads, taskStatesShown, unresolvedOfRow, unresolvedRefusal } from "./task-states.js";
 
 const ABSENT = { persistedAs: "Action", id: "absent" };
-const A1 = { persistedAs: "Action", id: "a1", states: [TASK_STATE.blocked], prerequisites: [], waitsFor: [], unresolved: [ABSENT] };
+/** The cause a read states of the prerequisite the store doesn't hold. */
+const UNHELD = { cause: REFUSAL_CAUSE.unheld, ref: ABSENT };
+const A1 = { persistedAs: "Action", id: "a1", states: [TASK_STATE.blocked], prerequisites: [], waitsFor: [], unresolved: [UNHELD] };
 const READ: TTaskStatesRead = { tasks: [A1] };
 const REFUSED: TTaskStatesRead = {
 	refused: { cause: REFUSAL_CAUSE.exceeds, bound: EXCEEDED_BOUND.records, stated: "10001", held: "10000" },
@@ -24,7 +26,11 @@ const PERSISTED = {
 
 describe("taskStatesShown", () => {
 	it("states the values the read states of each record by its id", () => {
-		expect(taskStatesShown(READ)).toEqual({ statesOf: new Map([["a1", A1]]), unresolved: [{ ...ABSENT, requiredBy: [{ persistedAs: "Action", id: "a1" }] }], refusal: undefined });
+		expect(taskStatesShown(READ)).toEqual({
+			statesOf: new Map([["a1", A1]]),
+			unresolved: [{ ...ABSENT, cause: UNHELD, requiredBy: [{ persistedAs: "Action", id: "a1" }] }],
+			refusal: undefined,
+		});
 	});
 	it("shows a refused read as the page's refusal, with its typed cause and remedy and their text", () => {
 		if (!("refused" in REFUSED)) throw new Error("the refused read states a refusal");
@@ -35,24 +41,24 @@ describe("taskStatesShown", () => {
 	it("lists a prerequisite that several tasks state once, as the refusal that names it with the remedy that opens its type's records", () => {
 		const read: TTaskStatesRead = {
 			tasks: [
-				{ persistedAs: "Action", id: "a1", states: [TASK_STATE.blocked], prerequisites: [], waitsFor: [], unresolved: [ABSENT] },
-				{ persistedAs: "Action", id: "a2", states: [TASK_STATE.blocked], prerequisites: [], waitsFor: [], unresolved: [ABSENT] },
+				{ persistedAs: "Action", id: "a1", states: [TASK_STATE.blocked], prerequisites: [], waitsFor: [], unresolved: [UNHELD] },
+				{ persistedAs: "Action", id: "a2", states: [TASK_STATE.blocked], prerequisites: [], waitsFor: [], unresolved: [UNHELD] },
 			],
 		};
 		expect(taskStatesShown(read).unresolved).toEqual([
 			{
 				...ABSENT,
+				cause: UNHELD,
 				requiredBy: [
 					{ persistedAs: "Action", id: "a1" },
 					{ persistedAs: "Action", id: "a2" },
 				],
 			},
 		]);
-		const refused = { cause: REFUSAL_CAUSE.unheld, ref: ABSENT };
-		expect(unresolvedRefusal(ABSENT)).toEqual({ refused, remedy: typeCollectionRemedy("Action"), error: refusalSaid(refused, typeCollectionRemedy("Action")) });
+		expect(unresolvedRefusal(UNHELD)).toEqual({ refused: UNHELD, remedy: typeCollectionRemedy("Action"), error: refusalSaid(UNHELD, typeCollectionRemedy("Action")) });
 	});
 	it("reads the prerequisites a row of a page carries, and none for a row whose read doesn't state them", () => {
-		expect(unresolvedOfRow({ [TASK_UNRESOLVED_FIELD]: [ABSENT] })).toEqual([ABSENT]);
+		expect(unresolvedOfRow({ [TASK_UNRESOLVED_FIELD]: [UNHELD] })).toEqual([UNHELD]);
 		expect(unresolvedOfRow({ id: "a1" })).toEqual([]);
 	});
 	it("states nothing for a read that didn't take place", () => {

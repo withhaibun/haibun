@@ -105,7 +105,7 @@ export function taskStates({ tasks, edges, verdicts, unresolved }: TTaskRead): T
 				states: Object.values(TASK_STATE).filter((state) => held[state]),
 				prerequisites: prerequisites.map(addressHeld),
 				waitsFor: waitsFor.map(addressHeld),
-				unresolved: unheld.map(({ prerequisite }) => addressOf(prerequisite)),
+				unresolved: unheld.map(({ prerequisite }) => ({ cause: REFUSAL_CAUSE.unheld, ref: addressOf(prerequisite) })),
 			};
 		}),
 	};
