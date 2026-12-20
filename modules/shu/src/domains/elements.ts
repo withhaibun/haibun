@@ -93,7 +93,6 @@ export const SHU_VIEW_TITLE = {
 	document: "Document",
 	clientCache: "Client cache",
 	permissions: "Permissions",
-	domainChain: "Domain chain",
 	views: "Views",
 } as const;
 
@@ -105,7 +104,6 @@ export const SHU_VIEW_INSPECTS = {
 	document: "The current actuality as a readable report of its prose, steps and artifacts",
 	clientCache: "What this browser holds offline of each actuality",
 	permissions: "The key this page signs as, the level it reads at and the actions it holds",
-	domainChain: "The domains steps take and return, the waypoints they reach, and where the chain is incomplete",
 	views: "The views this instance declares, to open one",
 } as const satisfies Record<keyof typeof SHU_VIEW_TITLE, string>;
 
@@ -323,7 +321,6 @@ export const SHU_TAG = {
 	PRODUCT_VIEW: "shu-product-view",
 	VIEWS_PICKER: "shu-views-picker",
 	UNIFICATION: "shu-unification",
-	DOMAIN_CHAIN_VIEW: "shu-domain-chain-view",
 	REF: "shu-ref",
 	TYPE_COLUMN: "shu-type-column",
 	THEME_SWITCH: "shu-theme-switch",

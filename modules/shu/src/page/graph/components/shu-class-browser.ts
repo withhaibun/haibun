@@ -41,7 +41,6 @@ import { idOf, instanceLabel } from "../../controllers/record-controller.js";
 import { listRecords } from "../../controllers/read-controller.js";
 import { TypeChangesController } from "../../controllers/type-changes-controller.js";
 import "./shu-graph-filter.js";
-import "../../components/shu-domain-chain-view.js";
 import "./scene.js";
 import { safeHTML, styleHtml } from "../../derivations/safe-html.js";
 import { provideGraphScope, type TGraphScope } from "../controllers/graph-scope.js";
@@ -53,6 +52,9 @@ import { recordRef, typeRef } from "../../components/shu-ref.js";
 import { LOAD_STATUS } from "../../domains/load.js";
 import { getConcernCatalog, getTypes } from "../../controllers/catalog-controller.js";
 import { typeDeclarationOf, type TTypeDeclaration } from "../derivations/type-declaration.js";
+import { StepDomainsController } from "../controllers/step-domains-controller.js";
+import { openChainNode, stepDomainsTpl } from "../../components/step-domains.js";
+import { STATED_ENTRY_CSS } from "../../components/stated-entry.js";
 
 /** The product an embedding view hands the class browser: the type it fits the schema around, where it names one. */
 const FocusProductsSchema = z.looseObject({ focusType: z.string().optional() });
@@ -66,10 +68,12 @@ const BrowserStateSchema = z.object({
 	 *  type's JSON-LD @context (dereferenced from the served context document, the standard way a context is fetched). */
 	viewMode: z.enum(MODES),
 	showControls: z.boolean(),
+	/** Whether the step domains show what the unification's lint found. */
+	findingsOpen: z.boolean(),
 });
 
 /** The browser before a reader picks a view: the focus type's declaration. */
-const BROWSER_INITIAL_STATE: z.input<typeof BrowserStateSchema> = { ...clusteredGraphInitialState, viewMode: "declaration", showControls: false };
+const BROWSER_INITIAL_STATE: z.input<typeof BrowserStateSchema> = { ...clusteredGraphInitialState, viewMode: "declaration", showControls: false, findingsOpen: true };
 const MODE_LABELS: Record<ViewMode, string> = {
 	declaration: DECLARATION_SAID,
 	individuals: "individuals",
@@ -79,7 +83,7 @@ const MODE_LABELS: Record<ViewMode, string> = {
 	context: "vocabulary",
 	steps: STEP_DOMAINS_SAID,
 };
-/** The views the browser's scene isn't mounted for: those that state text, and the domain chain, which draws its own graph. */
+/** The views the browser's scene isn't mounted for: those that state text, and the step domains, whose chain the site's graph presenter draws. */
 const SCENELESS_MODES: readonly ViewMode[] = ["declaration", "individuals", "context", "steps"];
 type VertexData = Record<string, unknown>;
 
@@ -118,7 +122,11 @@ const BROWSER_CSS = `
 	shu-class-browser .declaration-view th { ${SHU_METADATA_CSS} text-align: left; font-weight: normal; }
 	shu-class-browser .declaration-view :is(th, td) { padding: var(--shu-space-1) var(--shu-space-3) var(--shu-space-1) 0; vertical-align: baseline; }
 	shu-class-browser .declaration-view td.code { font-family: var(--shu-font-family); }
-	shu-class-browser .chain-view { flex: 1 1 auto; min-height: 0; }
+	shu-class-browser .step-domains { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+	shu-class-browser .step-domains .findings { flex: none; max-height: 40%; overflow: auto; padding: 0 var(--shu-space-3); }
+	shu-class-browser .step-domains .chain-graph { flex: 1; min-height: 0; overflow: hidden; }
+	shu-class-browser .step-domains .chain-graph > [data-external] { display: block; height: 100%; }
+	${STATED_ENTRY_CSS}
 	shu-class-browser .individuals-view { flex: 1 1 auto; min-height: 0; overflow: auto; padding: var(--shu-space-3) var(--shu-space-4); }
 	shu-class-browser .individuals-view ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--shu-space-1); }
 	shu-class-browser .individuals-view .empty { ${SHU_METADATA_CSS} }
@@ -150,7 +158,7 @@ const declarationTpl = ({
 class ShuClassBrowser extends ShuClusteredGraphView<typeof BrowserStateSchema> {
 	static attributeFields = SHOW_CONTROLS_FIELD;
 	/** The chosen view mode persists across reloads, like every persisted view option. */
-	static persistFields = ["viewMode", "showControls"] as const;
+	static persistFields = ["viewMode", "showControls", "findingsOpen"] as const;
 
 	/** The schema as the scene states it, in the order a reader is reading it. A copy keeps every statement. */
 	summarizeForContext(): TLinkedData | null {
@@ -172,6 +180,13 @@ class ShuClassBrowser extends ShuClusteredGraphView<typeof BrowserStateSchema> {
 		this,
 		() => (this.#individualsFocus === this.focusType && this.focusType !== "" ? this.focusType : undefined),
 		() => void this.#individuals.reread(),
+	);
+
+	/** The step domains: the unification's lint findings and the domain chain, read while the browser shows them. */
+	readonly #steps = new StepDomainsController(
+		this,
+		() => this.state.viewMode === "steps",
+		(node) => openChainNode(this, node),
 	);
 
 	/** The scene is only in the DOM on a graph tab; this tracks the mounted element so each fresh mount is configured once. */
@@ -217,6 +232,7 @@ class ShuClassBrowser extends ShuClusteredGraphView<typeof BrowserStateSchema> {
 		await this.updateComplete;
 		if (this.state.viewMode === "context") void this.loadContext();
 		else if (this.state.viewMode === "individuals") void this.loadIndividuals();
+		else if (this.state.viewMode === "steps") this.#steps.load();
 	}
 
 	private setMode(mode: ViewMode): void {
@@ -224,6 +240,7 @@ class ShuClassBrowser extends ShuClusteredGraphView<typeof BrowserStateSchema> {
 		this.setState({ viewMode: mode });
 		if (mode === "context") void this.loadContext();
 		else if (mode === "individuals") void this.loadIndividuals();
+		else if (mode === "steps") this.#steps.load();
 		else if (!SCENELESS_MODES.includes(mode)) this.pushSceneModel(); // type/all change the scene's scope
 	}
 
@@ -271,7 +288,7 @@ class ShuClassBrowser extends ShuClusteredGraphView<typeof BrowserStateSchema> {
 			${mode === "context" ? html`<div class="context-view" data-concern=${SHU_CONCERNS["class-browser-context"]}>${this.#context.render<TemplateResult | string>({ pending: () => "Loading context…", running: () => "Loading context…", completed: (context) => jsonTpl(context), failed: (refusal) => refusalTpl(refusal) })}</div>` : ""}
 			${mode === "declaration" ? this.renderDeclaration() : ""}
 			${mode === "individuals" ? this.renderIndividuals() : ""}
-			${mode === "steps" ? html`<shu-domain-chain-view class="chain-view"></shu-domain-chain-view>` : ""}
+			${mode === "steps" ? stepDomainsTpl(this.#steps, { open: this.state.findingsOpen, toggle: (opened) => this.setState({ findingsOpen: opened }) }) : ""}
 			</div>
 		`;
 	}

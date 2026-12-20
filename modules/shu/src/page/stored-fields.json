@@ -85,11 +85,15 @@
 			},
 			"showControls": {
 				"type": "boolean"
+			},
+			"findingsOpen": {
+				"type": "boolean"
 			}
 		},
 		"required": [
 			"viewMode",
-			"showControls"
+			"showControls",
+			"findingsOpen"
 		]
 	},
 	"shu-client-cache-column": {
@@ -173,19 +177,6 @@
 		"required": [
 			"level",
 			"showControls"
-		]
-	},
-	"shu-domain-chain-view": {
-		"$schema": "https://json-schema.org/draft/2020-12/schema",
-		"type": "object",
-		"properties": {
-			"findingsOpen": {
-				"type": "boolean",
-				"description": "Whether the findings of the unification's lint show"
-			}
-		},
-		"required": [
-			"findingsOpen"
 		]
 	},
 	"shu-entity-column": {

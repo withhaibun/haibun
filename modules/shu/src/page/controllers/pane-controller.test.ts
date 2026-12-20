@@ -446,18 +446,18 @@ describe("the page's panes", () => {
 	});
 
 	it("reload boot order: an early view request re-requests view-panes BEFORE the boot fromHash: all hash panes still mount without a drop", async () => {
-		const reloadedHash = "#?col=shu-monitor-column&col=shu-polymorphic-graph-view&col=shu-unification&col=shu-domain-chain-view";
+		const reloadedHash = "#?col=shu-monitor-column&col=shu-polymorphic-graph-view&col=shu-unification&col=shu-views-picker";
 		reloadInto(reloadedHash);
 		// the early request fires first, re-opening the same view-panes (app.ts eventStream handler) while hydrated is still false
 		requestPane({ paneType: "component", tag: "shu-monitor-column", label: "M" });
 		requestPane({ paneType: "component", tag: "shu-polymorphic-graph-view", label: "G" });
 		requestPane({ paneType: "component", tag: "shu-unification", label: "A" });
-		requestPane({ paneType: "component", tag: "shu-domain-chain-view", label: "C" });
+		requestPane({ paneType: "component", tag: "shu-views-picker", label: "V" });
 		await flush();
 		restorePanes(); // then the boot fromHash reads the reloaded URL
 		await flush();
 		const ids = liveIds().sort();
-		expect(ids).toEqual(["shu-domain-chain-view", "shu-monitor-column", "shu-polymorphic-graph-view", "shu-unification"]);
+		expect(ids).toEqual(["shu-monitor-column", "shu-polymorphic-graph-view", "shu-unification", "shu-views-picker"]);
 		expect(liveIds().filter((i) => i === "shu-unification")).toHaveLength(1); // exactly one, without a dup
 	});
 

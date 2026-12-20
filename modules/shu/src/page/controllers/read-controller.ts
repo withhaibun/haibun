@@ -112,6 +112,10 @@ export const heldForApproval = (link: TCallLink, remedy: TApproveCall): Promise<
 export const followLink = <S extends z.ZodType>(link: TLink, why: string, schema: S, signal?: AbortSignal): Promise<CallStep.TCallOutcome<z.output<S>>> =>
 	CallStep.outcomeOf(() => readConduit().follow(link, why, schema, signal));
 
+/** The window within which the step ends a view hears cause one read of the unification again, however many steps end: a read per
+ *  step end would flood the site with reads. */
+export const UNIFICATION_REREAD_MS = 400;
+
 /** Returns the unification, as a read: at the moment `asOf` names, or now. `signal` stops the read. */
 export const unificationRead = (asOf: string | undefined, signal?: AbortSignal): Promise<CallStep.TCallOutcome<TUnification>> =>
 	asOf === undefined

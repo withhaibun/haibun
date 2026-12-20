@@ -5,7 +5,17 @@ import VariablesStepper from "@haibun/core/steps/variables-stepper.js";
 import ResourcesStepper from "@haibun/core/steps/resources-stepper.js";
 import Haibun from "@haibun/core/steps/haibun-stepper.js";
 import ShuStepper from "@haibun/shu/shu-stepper.js";
-import { UNIFICATION_PARAM, CALL_OUTCOME, CLIENT_CACHE_SECTION, SHU_ATTR, SHU_TAG, SHU_VIEW_INSPECTS, STEP_DOMAINS_SAID, DECLARATION_SAID } from "@haibun/shu/domains/elements.js";
+import {
+	UNIFICATION_PARAM,
+	CALL_OUTCOME,
+	CLIENT_CACHE_SECTION,
+	SHU_ATTR,
+	SHU_TAG,
+	SHU_VIEW_INSPECTS,
+	STEP_DOMAINS_SAID,
+	DECLARATION_SAID,
+	GRAPH_MARK,
+} from "@haibun/shu/domains/elements.js";
 import {
 	cacheSectionOpen,
 	carries,
@@ -24,7 +34,8 @@ import {
 import { PANES, SHU_CONCERNS, SHU_TARGETS as T } from "@haibun/shu/domains/concern-targets.js";
 import { TEST_CASE_KIND } from "@haibun/core/lib/domains/earl.js";
 import { NOTE_DOMAIN, NOTE_LABEL } from "@haibun/core/lib/domains/resources.js";
-import { SEQ_PATH_LABEL } from "@haibun/core/lib/domains/record-labels.js";
+import { BUILT_IN_SCENE, SEQ_PATH_LABEL } from "@haibun/core/lib/domains/record-labels.js";
+import { SCENE_PARAM } from "@haibun/shu/page/derivations/address.js";
 import { DOMAIN_PAGE_CONCERN, DOMAIN_PAGE_LOCATOR } from "@haibun/web-playwright/domains.js";
 import { domains } from "@haibun/shu/waypoints/backgrounds/domains.feature.ts";
 import { captures } from "@haibun/shu/waypoints/backgrounds/capture.feature.ts";
@@ -60,11 +71,11 @@ const LISTS_NODE = waypointNodeId(views.graphListsNode("{view}", "{id}"));
 const GREETED = "Greeted {who}";
 /** The outcome of the waypoint this feature states and applies, whose proof reads, so its line registers it as a standing query. */
 const NOTED = "The greeting is noted";
-/** The record view's concern, which a column that shows one record carries, and the concerns of the Unification view and
- *  of the domain chain it holds. */
+/** The record view's concern, which a column that shows one record carries, the Unification view's concern, and the target of a
+ *  type pane's step domains, which hold the domain chain. */
 const ENTITY_CONCERN = concernOfElement(SHU_TAG.ENTITY_COLUMN);
 const UNIFICATION_CONCERN = concernOfElement(SHU_TAG.UNIFICATION);
-const CHAIN_CONCERN = concernOfElement(SHU_TAG.DOMAIN_CHAIN_VIEW);
+const CHAIN_CONCERN = T["class-browser-steps"];
 /** A line that reads a plain page target's text and checks it against the text, at the page. */
 const textIs = (target: string, text: string): string => `variable ${readTerm(target)}.text is "${text}"`;
 /** A line that reads a plain page target's text and matches it against the glob, at the page. */
@@ -81,7 +92,7 @@ const CACHE_LOG_DISCONNECTED = "cache-log-disconnected";
 const RPC_GLOB = "**/rpc/**";
 const STREAM_GLOB = "**/sse*";
 /** The monitor's pane. Every open column has the same pane controls, so a click on a control is scoped to this pane. */
-/** The canvas of the graph view that the domain chain view mounts in its graph slot. */
+/** The canvas of the graph view the step domains mount for the domain chain. */
 /** The form of the ensure step, which a waypoint's Ensure opens. */
 /** The key of the ensure step's forms, which begins the key of each part of one. */
 const ENSURE_FORM = normalizeStepKey(stepMethodName(WAYFARE_STEPPER, "ensure"));
@@ -93,7 +104,7 @@ const inGreeted = (part: string): string => `${concernLocator(SHU_CONCERNS.waypo
 /** The name of the graph view's layout group, whose head opens it. */
 const LAYOUT_SETTINGS = "layout-settings";
 const CHAIN_GRAPH_CANVAS = "chain-graph-canvas";
-const CHAIN_GRAPH_CANVAS_SELECTOR = `${SHU_TAG.DOMAIN_CHAIN_VIEW} ${targetSelector(T["polymorphic-a-scene"])} canvas`;
+const CHAIN_GRAPH_CANVAS_SELECTOR = `${targetSelector(T["domain-chain-graph"])} ${targetSelector(T["polymorphic-a-scene"])} canvas`;
 /** The views picker's list of declared views, and its row that opens the monitor column. */
 const VIEWS_PICKER_MONITOR = "views-picker-monitor";
 
@@ -231,7 +242,7 @@ export const features: TKirejiExport = {
 
 		scenario({ scenario: "A type's pane draws the domain chain, the domains steps take and return, as a graph" }),
 
-		"`show unification` returns the steps on offer, each goal's verdict and the step graph's lint findings: unsupplied steps, unreachable domains and unproduced domains. The domain chain stands with the types: a type's pane offers it as its step domains view, where the graph view draws it from the forward edges and the goal verdicts. The reader addresses the page, in the same document, at the panes it shows and a type's pane after them, so the actions bar keeps its history. The type's pane opens on the type's declaration, and the reader chooses its step domains view, so the feature waits for the chain view, its graph slot and the canvas in that slot.",
+		"`show unification` returns the steps on offer, each goal's verdict and the step graph's lint findings: unsupplied steps, unreachable domains and unproduced domains. The domain chain stands with the types: a type's pane offers it as its step domains view, where the graph view draws it from the forward edges and the goal verdicts. The reader addresses the page, in the same document, at the panes it shows and a type's pane after them, so the actions bar keeps its history. The type's pane opens on the type's declaration, and the reader chooses its step domains view, so the feature waits for the step domains, the chain's graph and the canvas in it.",
 		...passesStepForm("LogicStepper-showUnification"),
 		page.waitFor(UNIFICATION_CONCERN),
 		gotoPage({
@@ -281,7 +292,7 @@ export const features: TKirejiExport = {
 
 		scenario({ scenario: "Repeated `show unification` invocations must not duplicate the pane" }),
 
-		"A view-open product is a request to mount a pane. Running the same show step twice reuses the open pane, and the type's pane that holds the chain stays open beside it. Each refresh of the unification stream would add another pane without that reuse. This scenario invokes the step a second time, waits for the chain view's root and graph, and counts the Unification panes. A wait reads the first match alone, so the count is what shows that the step didn't add a second pane (workaround W2-11).",
+		"A view-open product is a request to mount a pane. Running the same show step twice reuses the open pane, and the type's pane that holds the chain stays open beside it. Each refresh of the unification stream would add another pane without that reuse. This scenario invokes the step a second time, waits for the step domains and the chain's graph, and counts the Unification panes. A wait reads the first match alone, so the count is what shows that the step didn't add a second pane (workaround W2-11).",
 		...enterStepMode,
 		...passesStepForm("LogicStepper-showUnification"),
 		page.waitFor(CHAIN_CONCERN),
@@ -291,7 +302,7 @@ export const features: TKirejiExport = {
 
 		scenario({ scenario: "Reload while the Unification view is open: it must restore, with its domain chain" }),
 
-		"Reloading the page restores the Unification view from the URL hash. The panel reads the unification when it mounts without a product. The chain's pane restores from the hash too, and its graph mounts without another press.",
+		"Reloading the page restores the Unification view from the URL hash. The panel reads the unification when it mounts without a product. The type's pane restores from the hash too, on the step domains it showed, and the chain's graph mounts without another press.",
 		reloadPage({}),
 		"The app restores the panes from the URL hash. The reloaded URL still holds the Unification view in its hash.",
 		'matches BrowserPage:0.uri with "*shu-unification*"',
@@ -332,6 +343,20 @@ export const features: TKirejiExport = {
 		page.waitFor(T["playback-play"]),
 		"A second press closes the popover again.",
 		click({ target: T["time-offset"] }),
+
+		scenario({ scenario: "The Unification view opens its criteria in the graph's proof scene" }),
+
+		`The Unification view's ${GRAPH_MARK} opens the graph on its proof scene, which draws each criterion with what it conforms to and what it is part of. The address names the scene.`,
+		...tapPane(T["tap-action-graph"], PANES.UNIFICATION),
+		`matches BrowserPage:0.uri with "*${SCENE_PARAM}=${BUILT_IN_SCENE.proof}*"`,
+		page.waitFor(T["polymorphic-graph-view-root"]),
+		"The graph opens from the Unification view, so the panes after that view close. The document and the client cache view open again for the scenarios that read them.",
+		page.waitForGone(T["document-view"]),
+		page.waitForGone(T["client-cache-view"]),
+		"show document",
+		page.waitFor(T["document-view"]),
+		"show client cache",
+		page.waitFor(T["client-cache-view"]),
 
 		scenario({ scenario: "A closed Unification view stays closed through a later step and a reload" }),
 

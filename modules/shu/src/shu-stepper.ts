@@ -172,12 +172,6 @@ export default class ShuStepper extends AStepper implements IHasOptions {
 					description: "The key this page signs as, the access it reads at, and the actions it holds",
 					ui: { component: SHU_TAG.PERMISSIONS, summary: SHU_VIEW_TITLE.permissions, inspects: SHU_VIEW_INSPECTS.permissions },
 				}),
-				declareDomain({
-					selectors: [SHU_TAG.DOMAIN_CHAIN_VIEW],
-					schema: z.object({}),
-					description: "The domains the steps take and return, the waypoints they reach, and the findings where the chain is incomplete",
-					ui: { component: SHU_TAG.DOMAIN_CHAIN_VIEW, summary: SHU_VIEW_TITLE.domainChain, inspects: SHU_VIEW_INSPECTS.domainChain },
-				}),
 				declareDomain({ selectors: [DOMAIN_SHU_APPS], schema: ShuAppsSchema, list: listOf(ShuAppsSchema, "apps"), description: "Where an instance serves shu" }),
 				declareDomain({ selectors: [DOMAIN_GRAPH_LAYOUT], schema: GraphLayoutSchema, description: "Where a graph view placed each node" }),
 				declareDomain({

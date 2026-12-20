@@ -23,7 +23,7 @@ import "./shu-step-caller.js";
 import "./shu-refusal.js";
 import type { TStepDefinition } from "@haibun/core/lib/step-discovery.js";
 import { hasConduit } from "../controllers/conduit-controller.js";
-import { unificationRead } from "../controllers/read-controller.js";
+import { UNIFICATION_REREAD_MS, unificationRead } from "../controllers/read-controller.js";
 import { LoadController } from "../controllers/load-controller.js";
 import { loadRenders } from "./load-renders.js";
 import {
@@ -99,9 +99,6 @@ type TGoalAffordance = TUnification["goals"][number];
 const GOAL_PARAM = UNIFICATION_PARAM.GOAL;
 const WAYPOINT_PARAM = UNIFICATION_PARAM.WAYPOINT;
 const CRITERION_PARAM = UNIFICATION_PARAM.CRITERION;
-/** Coalesce the step ends into at most one snapshot refetch per window: refetching per step end is an RPC flood of
- * hundreds of reads. */
-const REFRESH_COALESCE_MS = 400;
 
 /**
  * Mutually exclusive selections: when both URL params are set, the one that
@@ -416,10 +413,10 @@ export class ShuUnification extends ShuElement<typeof UnificationViewSchema> {
 		return [...new Set((this.unification?.waypoints ?? []).flatMap(({ standingQuery }) => (standingQuery === null ? [] : [standingQuery.persistedAs])))];
 	}
 
-	/** Reads the unification again once per `REFRESH_COALESCE_MS`, however many steps end: the first step end starts the
+	/** Reads the unification again once per `UNIFICATION_REREAD_MS`, however many steps end: the first step end starts the
 	 *  delay, and the rest arrive within it. */
 	private scheduleRefresh(): void {
-		this.#clock.coalesce(REFRESH, REFRESH_COALESCE_MS, () => this.fetchInitial(true));
+		this.#clock.coalesce(REFRESH, UNIFICATION_REREAD_MS, () => this.fetchInitial(true));
 	}
 
 	/** Selects the waypoint `outcome`, or ends its selection where it is selected: the address names it. */

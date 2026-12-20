@@ -449,6 +449,7 @@ export const {
 	"waypoint-unwatched": keyed("The cause the read rule states of a waypoint whose proof isn't a read, which isn't registered as a standing query, by its outcome"),
 	watched: keyed("A statement a subscriber watches, with its line and its verdict, by its standing query's id"),
 	"watched-state": keyed("The badge of a watched statement's verdict, which opens its derivation, by its standing query's id"),
+	"class-browser-steps": plain("A type pane's view of the step domains: what the unification's lint found, above the domain chain's graph"),
 	"domain-chain-findings": plain("The domain chain's section of what the unification's lint found"),
 	"domain-chain-finding": plain("A finding of the unification's lint"),
 	"domain-chain-declaration": plain("A finding's link to the declaration it names"),
