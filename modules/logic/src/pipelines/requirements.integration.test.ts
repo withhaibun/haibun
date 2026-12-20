@@ -90,7 +90,7 @@ describe("verdictsOf", () => {
 	const flagged = test("flagged", latest("flagged", EARL_OUTCOME.passed, true));
 	const unasserted = test("unasserted");
 	const READ: TCriteriaRead = {
-		requirements: ["one", "both", "file", "bare file", "parent", "gapped", "child", "loop a", "loop b", "stale", "unasserted"].map(row),
+		requirements: ["one", "both", "file", "bare file", "parent", "gapped", "child", "loop a", "loop b", "stale", "unasserted", "dead parent", "dead a", "dead b"].map(row),
 		conformsTo: [
 			edge(row("one"), passed),
 			edge(row("both"), passed),
@@ -100,6 +100,7 @@ describe("verdictsOf", () => {
 			edge(row("loop a"), passed),
 			edge(row("stale"), flagged),
 			edge(row("unasserted"), unasserted),
+			edge(row("dead parent"), passed),
 		],
 		partOf: [
 			edge(row("one"), row("parent")),
@@ -108,6 +109,9 @@ describe("verdictsOf", () => {
 			edge(row("child"), row("gapped")),
 			edge(row("loop a"), row("loop b")),
 			edge(row("loop b"), row("loop a")),
+			edge(row("dead a"), row("dead parent")),
+			edge(row("dead a"), row("dead b")),
+			edge(row("dead b"), row("dead a")),
 		],
 		definedBy: [edge(passed, document("release.feature"))],
 		tests: [passed, failed, flagged, unasserted],
@@ -115,7 +119,11 @@ describe("verdictsOf", () => {
 	const verdicts = async () => {
 		const terms = await recordTermsOf(DOMAINS, HAIBUN_RECORD_NAMESPACE);
 		const { requirements, tests } = await verdictsOf(reasoner(), { read: READ, terms, facts: earlFacts(READ, TYPES, terms) });
-		return { requirements: new Map(requirements.map(({ id, verdict, stale }) => [id, { verdict, stale }])), tests: new Map(tests.map(({ id, verdict }) => [id, verdict])) };
+		return {
+			requirements: new Map(requirements.map(({ id, verdict, stale }) => [id, { verdict, stale }])),
+			parts: new Map(requirements.map(({ id, parts }) => [id, parts.map((part) => part.id).sort()])),
+			tests: new Map(tests.map(({ id, verdict }) => [id, verdict])),
+		};
 	};
 
 	it("proves a requirement whose every part is told true, and refutes one where a part is told false", async () => {
@@ -138,6 +146,18 @@ describe("verdictsOf", () => {
 		expect(requirements.has("child"), "a requirement that conforms to no target isn't a criterion").toBe(false);
 		expect(requirements.get("loop a")?.verdict).toBe(VERDICT.proved);
 		expect(requirements.get("loop b")?.verdict).toBe(VERDICT.proved);
+	});
+
+	it("leaves unknown a requirement with parts that are part of each other and reach no test, though its own test passed", async () => {
+		const { requirements } = await verdicts();
+		expect(requirements.get("dead parent")?.verdict).toBe(VERDICT.unknown);
+		expect(requirements.has("dead a"), "requirements that reach no test aren't criteria").toBe(false);
+	});
+
+	it("lists as a requirement's parts its tests and the criteria that are part of it, and not a requirement that isn't a criterion", async () => {
+		const { parts } = await verdicts();
+		expect(parts.get("gapped")).toEqual(["one"]);
+		expect(parts.get("dead parent")).toEqual(["passed"]);
 	});
 
 	it("states a requirement stale where an invalidation flags the assertion of a test beneath it, and each test's own verdict", async () => {

@@ -86,7 +86,7 @@ export async function requirementVerdicts(
 
 /** Returns each requirement of `stated` that is a criterion, with its parts and its verdict, and each test case that is a part of one,
  *  with its verdict, as the reasoner derives them under `src/rules/earl.n3`. A requirement's parts are the tests its targets name and
- *  each requirement that is part of it. */
+ *  each criterion that is part of it; a requirement part of it that isn't a criterion is a gap its derivation names. */
 export async function verdictsOf(reasoner: TReasoner, { read, terms, facts }: Omit<TRequirementsRead, "types">, held?: THeldDerivations): Promise<TCriteriaVerdicts> {
 	const { verdicts, criteria } = earlVerdictsOf(await derivedOf(reasoner, REQUIREMENT_RULE_SETS, RULE_SET.earlQuery, facts, "the requirements' verdicts", held), terms);
 	// A record the query states nothing of is told neither true nor false, and isn't stale.
@@ -101,7 +101,7 @@ export async function verdictsOf(reasoner: TReasoner, { read, terms, facts }: Om
 		.map((requirement): TRequirement => {
 			const named = [
 				...(conforming.get(keyOf(requirement)) ?? []).flatMap(({ object }) => testsOf(object)),
-				...(parts.get(keyOf(requirement)) ?? []).map(({ subject }) => subject),
+				...(parts.get(keyOf(requirement)) ?? []).flatMap(({ subject }) => (criteria.has(keyOf(subject)) ? [subject] : [])),
 			];
 			return { ...requirement, parts: [...new Map(named.map((part) => [keyOf(part), part])).values()], ...verdictOf(requirement) };
 		});

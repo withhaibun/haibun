@@ -2,10 +2,11 @@
 # earl:TestRequirement, by its class and the rule cax-sco of OWL 2 RL. Its parts are each target it conforms to and each requirement
 # that is part of it, and a file's parts are the test cases it defines; a part of a part is a part. A requirement is a criterion where
 # it conforms to a target, or a requirement that is part of it does. A test case is told true where its latest assertion's outcome is
-# earl:passed, and told false where it is earl:failed. A test case that isn't told true, and a target or a requirement without a part,
-# is a gap. A requirement is told true where it has a part and no gap is part of it, and told false where a test case told false is
-# part of it, so each part must be told true and one told false is enough. It is stale where an invalidation flags the latest
-# assertion of a test case that is part of it. The facts are complete, so a rule reads an absence among them through scoped negation.
+# earl:passed, and told false where it is earl:failed. A test case that isn't told true is a gap, and so is a target or a requirement
+# that no test case is part of, so requirements that are part of each other and reach no test case are gaps. A requirement is told
+# true where it has a part and no gap is part of it, and told false where a test case told false is part of it, so each part must be
+# told true and one told false is enough. It is stale where an invalidation flags the latest assertion of a test case that is part of
+# it. The facts are complete, so a rule reads an absence among them through scoped negation.
 @prefix h: <urn:haibun:> .
 @prefix log: <http://www.w3.org/2000/10/swap/log#> .
 @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
@@ -24,7 +25,7 @@
 { ?a earl:test ?c ; h:stale true } => { ?c h:stale true } .
 
 { ?c a earl:TestCase . ?scope log:notIncludes { ?c h:hasTrue true } } => { ?c h:gap true } .
-{ ?n h:partOf ?m . ?scope log:notIncludes { ?n a earl:TestCase } . ?scope log:notIncludes { ?x h:partOf ?n } } => { ?n h:gap true } .
+{ ?n h:partOf ?m . ?scope log:notIncludes { ?n a earl:TestCase } . ?scope log:notIncludes { ?t a earl:TestCase ; h:partOf ?n } } => { ?n h:gap true } .
 { ?g h:gap true ; h:partOf ?r . ?r a earl:TestRequirement } => { ?r h:reachesGap true } .
 
 { ?r h:criterion true . ?scope log:notIncludes { ?r h:reachesGap true } } => { ?r h:hasTrue true } .
