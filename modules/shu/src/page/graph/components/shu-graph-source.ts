@@ -46,7 +46,7 @@ import { frameOfNode, LITERAL_SHOWN_MAX, lineParts, linesOf, provenanceOf, statu
 import { classOfFrame, frameClaim, type TFrameClaim } from "../derivations/frame-claims.js";
 import { stateBadgeTpl } from "../../components/state-badge.js";
 import { stepDerivation, type TBadgeDerivation } from "@haibun/core/lib/domains/state-badge.js";
-import { individualRemedy } from "@haibun/core/lib/domains/references.js";
+import { IndividualAddressSchema, individualRemedy, type TIndividualAddress } from "@haibun/core/lib/domains/references.js";
 import { REMEDY } from "@haibun/core/lib/rpc-wire.js";
 import { VERDICT, type TVerdict } from "@haibun/core/lib/domains/protocol.js";
 import { AS_DOCUMENT } from "@haibun/core/lib/domains/vocabularies.js";
@@ -66,9 +66,14 @@ const GivenAxiomsSchema = PaneAxiomsSchema.extend({
 	line: z.string().optional(),
 	selection: z.object({ key: z.string(), predicate: z.string(), declaredBy: DomainKeySchema }).optional(),
 });
-/** What the pane is given: axioms, the id of a step's record, whose derivation the pane reads, or the records a view presents, whose
- *  axioms the pane reads at the page's level. */
-const GraphSourcePaneSchema = z.union([GivenAxiomsSchema, z.object({ step: z.string() }), PresentedRecordsSchema.pick({ records: true })]);
+/** What the pane is given: axioms, the id of a step's record, whose derivation the pane reads, a test requirement's record, whose
+ *  verdict's derivation the pane reads, or the records a view presents, whose axioms the pane reads at the page's level. */
+const GraphSourcePaneSchema = z.union([
+	GivenAxiomsSchema,
+	z.object({ step: z.string() }),
+	z.object({ requirement: IndividualAddressSchema }).strict(),
+	PresentedRecordsSchema.pick({ records: true }),
+]);
 export type TGraphSourcePane = z.input<typeof GraphSourcePaneSchema>;
 
 /** The source format a reader chose, and the frames whose reason a claim didn't hold they keep open. */
@@ -133,15 +138,9 @@ class ShuGraphSource extends ShuElement<typeof GraphSourceStateSchema> {
 	/** The line's status and an evaluation under way, announced politely as they change. */
 	readonly #status = new AnnounceController(this, POLITENESS.polite);
 	readonly #axioms: LoadController<TPaneAxioms> = new LoadController<TPaneAxioms>(this, async (signal): Promise<TCallOutcome<TPaneAxioms>> => {
-		const step = this.#step;
-		if (step !== undefined) {
-			const derived = await callStep(
-				RPC_METHOD.RECORDED_DERIVATION,
-				{ step: { persistedAs: typeShownIn(SHU_TAG.STEP_DETAIL), id: step } },
-				`the derivation of ${step}`,
-				GivenAxiomsSchema,
-				signal,
-			);
+		const read = this.derivationRead();
+		if (read !== undefined) {
+			const derived = await callStep(read.method, read.args, read.what, GivenAxiomsSchema, signal);
 			if (!derived.ok) return derived;
 			const proof = this.opened(derived.value);
 			void this.readPassages(proof.frames);
@@ -161,6 +160,8 @@ class ShuGraphSource extends ShuElement<typeof GraphSourceStateSchema> {
 	#passagesRefusal: TPageRefusal | undefined = undefined;
 	/** The step whose derivation the pane reads, where it was given one. */
 	#step: string | undefined = undefined;
+	/** The test requirement whose verdict's derivation the pane reads, where it was given one. */
+	#requirement: TIndividualAddress | undefined = undefined;
 	/** The records whose axioms the pane reads, where it was given them. */
 	#presented: TPresentedRecords | undefined = undefined;
 	/** The evaluation of each line's claim the reader evaluated, by the frame's name. */
@@ -206,8 +207,19 @@ class ShuGraphSource extends ShuElement<typeof GraphSourceStateSchema> {
 		this.#selection = undefined;
 		this.#evaluated = new Map();
 		this.#step = "step" in given ? given.step : undefined;
+		this.#requirement = "requirement" in given ? given.requirement : undefined;
 		this.#presented = "records" in given ? { records: given.records, accessLevel: appAccessLevel() } : undefined;
 		void this.#axioms.run();
+	}
+
+	/** The read of the derivation the pane was given: the derivation actuality recorded for a step, or the derivation of a requirement's
+	 *  verdict; undefined where the pane was given neither. */
+	private derivationRead(): { method: string; args: Record<string, unknown>; what: string } | undefined {
+		const [step, requirement] = [this.#step, this.#requirement];
+		if (step !== undefined)
+			return { method: RPC_METHOD.RECORDED_DERIVATION, args: { step: { persistedAs: typeShownIn(SHU_TAG.STEP_DETAIL), id: step } }, what: `the derivation of ${step}` };
+		if (requirement !== undefined) return { method: RPC_METHOD.REQUIREMENT_DERIVATION, args: { requirement }, what: `the derivation of the requirement ${requirement.id}` };
+		return undefined;
 	}
 
 	/** Opens the pane at the line given axioms name, lights the lines of the reader's active record, and returns the axioms. */

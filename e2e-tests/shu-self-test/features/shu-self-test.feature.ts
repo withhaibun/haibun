@@ -230,9 +230,9 @@ export const features: TKirejiExport = {
 		"The reader opens the actions bar's step input again.",
 		...enterStepMode,
 
-		scenario({ scenario: "The Unification view holds the domain chain, drawn as a graph" }),
+		scenario({ scenario: "The Unification view links the domain chain, drawn as a graph" }),
 
-		"`show unification` returns the steps on offer, each goal's verdict and the step graph's lint findings: unsupplied steps, unreachable domains and unproduced domains. The Unification view holds the domain chain in its last section, which the graph view draws from the forward edges and the goal verdicts. The open Actions pane stands over the bottom of the columns, so the feature closes it, opens the section and waits for the chain view, its graph slot and the canvas in that slot.",
+		"`show unification` returns the steps on offer, each goal's verdict and the step graph's lint findings: unsupplied steps, unreachable domains and unproduced domains. The Unification view ends with a link to the domain chain, which opens in its own pane, where the graph view draws it from the forward edges and the goal verdicts. The open Actions pane stands over the bottom of the columns, so the feature closes it, presses the link and waits for the chain view, its graph slot and the canvas in that slot.",
 		...passesStepForm("LogicStepper-showUnification"),
 		page.waitFor(UNIFICATION_CONCERN),
 		...collapseActionsBar,
@@ -255,8 +255,7 @@ export const features: TKirejiExport = {
 		views.graphReadsEdge(CHAIN_CONCERN, q(WAYPOINT_TERMS.uses)),
 		views.openGraphNode(CHAIN_CONCERN, q(LISTS_NODE)),
 		`matches BrowserPage:0.uri with "*${UNIFICATION_PARAM.WAYPOINT}=*"`,
-		"The Unification view lists the chain lint's findings in their own section, each with a link to the declaration it names. The scenario above that ensures a greeting states its waypoint, and no line of a feature uses it, since the page ensures it, so the chain lint finds the waypoint unused.",
-		click({ target: T["unification-findings"] }),
+		"The Unification view lists the chain lint's findings in their own section, open at first, each with a link to the declaration it names. The scenario above that ensures a greeting states its waypoint, and no line of a feature uses it, since the page ensures it, so the chain lint finds the waypoint unused.",
 		views.showsRowContaining(UNIFICATION_CONCERN, q(`no feature uses ${GREETED}`)),
 
 		scenario({ scenario: "A selected waypoint lights the features that use it, and a waypoint whose proof reads is watched as a standing query" }),
@@ -279,7 +278,7 @@ export const features: TKirejiExport = {
 
 		scenario({ scenario: "Repeated `show unification` invocations must not duplicate the pane" }),
 
-		"A view-open product is a request to mount a pane. Running the same show step twice reuses the open pane, and the pane's open chain section stays open. Each refresh of the unification stream would add another pane without that reuse. This scenario invokes the step a second time, waits for the chain view's root and graph, and counts the Unification panes. A wait reads the first match alone, so the count is what shows that the step didn't add a second pane (workaround W2-11).",
+		"A view-open product is a request to mount a pane. Running the same show step twice reuses the open pane, and the chain's pane stays open beside it. Each refresh of the unification stream would add another pane without that reuse. This scenario invokes the step a second time, waits for the chain view's root and graph, and counts the Unification panes. A wait reads the first match alone, so the count is what shows that the step didn't add a second pane (workaround W2-11).",
 		...enterStepMode,
 		...passesStepForm("LogicStepper-showUnification"),
 		page.waitFor(CHAIN_CONCERN),
@@ -289,7 +288,7 @@ export const features: TKirejiExport = {
 
 		scenario({ scenario: "Reload while the Unification view is open: it must restore, with its domain chain" }),
 
-		"Reloading the page restores the Unification view from the URL hash. The panel reads the unification when it mounts without a product. Its domain chain disclosure remains open, and the graph mounts from that restored state without another press.",
+		"Reloading the page restores the Unification view from the URL hash. The panel reads the unification when it mounts without a product. The chain's pane restores from the hash too, and its graph mounts without another press.",
 		reloadPage({}),
 		"The app restores the panes from the URL hash. The reloaded URL still holds the Unification view in its hash.",
 		'matches BrowserPage:0.uri with "*shu-unification*"',

@@ -497,8 +497,7 @@
 				"items": {
 					"type": "string",
 					"enum": [
-						"findings",
-						"chain"
+						"findings"
 					]
 				},
 				"description": "The sections whose entries show"
@@ -549,6 +548,13 @@
 					"type": "string"
 				},
 				"description": "The waypoints whose proof shows"
+			},
+			"openParts": {
+				"type": "array",
+				"items": {
+					"type": "string"
+				},
+				"description": "The requirements, by their criteria's addresses, whose parts show"
 			}
 		},
 		"required": [
@@ -556,7 +562,8 @@
 			"openFacets",
 			"closedFacets",
 			"closedBindings",
-			"openProofs"
+			"openProofs",
+			"openParts"
 		]
 	},
 	"shu-window-size": {

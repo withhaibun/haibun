@@ -46,6 +46,7 @@ const TAP_ACTION_BUTTONS: ReadonlyArray<{ action: TTapAction; label: string; con
 	{ action: "position", label: "Position", concern: pageConcern("tap-action-position") },
 	{ action: "copy", label: "Copy", concern: pageConcern("tap-action-copy") },
 	{ action: "inspect", label: "Inspect", concern: pageConcern("tap-action-inspect") },
+	{ action: "graph", label: "Show in graph", concern: pageConcern("tap-action-graph") },
 ];
 /** The title of a tap action's control: its name, the event that applies it, and the step whose products it presents, where it names one. */
 const tapActionTitle = (named: string, action: TTapAction): string => {

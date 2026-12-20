@@ -15,7 +15,7 @@ import { valueAt } from "@haibun/core/lib/domains/item-at.js";
 import type { TIndividualAddress } from "@haibun/core/lib/domains/references.js";
 import { curieOf } from "@haibun/core/lib/records/domains/unit.js";
 import type { TCriteriaRead, TCriteriaVerdicts, TRequirement, TTaskReadRefusal } from "@haibun/core/lib/records/domains/task-state.js";
-import { readCriteria, type TTaskStatesPorts } from "@haibun/core/lib/records/pipelines/task-states.js";
+import { readCriteria, readTaskStates, type TTaskStatesPorts } from "@haibun/core/lib/records/pipelines/task-states.js";
 import { QUERY_NAMESPACE, RULE_SET } from "../domains/reasoning.js";
 import { DerivationSchema, type TDerivation } from "../domains/logic.js";
 import { EARL_TERM, earlFacts, earlVerdictsOf, individualOf, type TEarlTerms } from "../derivations/earl-rules.js";
@@ -72,21 +72,37 @@ async function requirementsRead(
 
 const keyOf = ({ persistedAs, id }: TIndividualAddress): string => curieOf({ label: persistedAs, id });
 
-/** Returns each requirement that is a criterion, with its parts and its verdict, and each test case that is a part of one, with its
- *  verdict, or the refusal of the read. */
+/** The test requirements of a store: the types whose records are requirements, and each requirement that is a criterion with its task
+ *  states and verdict, and each test case its targets name, with its verdict. */
+export type TRequirementVerdicts = TCriteriaVerdicts & { readonly types: readonly string[] };
+
+/** Returns the test requirements of the store `ports` reads, each requirement that is a criterion with its relations, its task states where
+ *  its type states an actionStatus, and its verdict, or the refusal of either read. */
 export async function requirementVerdicts(
 	reasoner: TReasoner,
 	ports: TTaskStatesPorts,
 	records: TRecordNamespace,
 	held?: THeldDerivations,
-): Promise<TCriteriaVerdicts | TTaskReadRefusal> {
+): Promise<TRequirementVerdicts | TTaskReadRefusal> {
 	const stated = await requirementsRead(reasoner, ports, records, held);
-	return "refused" in stated ? stated : await verdictsOf(reasoner, stated, held);
+	if ("refused" in stated) return stated;
+	const { requirements, tests } = await verdictsOf(reasoner, stated, held);
+	const states = await readTaskStates(
+		ports,
+		requirements.map(({ persistedAs, id }) => ({ persistedAs, id })),
+	);
+	if ("refused" in states) return states;
+	const statesOf = new Map(states.tasks.map((task) => [keyOf(task), task.states]));
+	const stateOf = (requirement: TRequirement): TRequirement => {
+		const taskStates = statesOf.get(keyOf(requirement));
+		return taskStates === undefined ? requirement : { ...requirement, taskStates };
+	};
+	return { types: stated.types, requirements: requirements.map(stateOf), tests };
 }
 
-/** Returns each requirement of `stated` that is a criterion, with its parts and its verdict, and each test case that is a part of one,
- *  with its verdict, as the reasoner derives them under `src/rules/earl.n3`. A requirement's parts are the tests its targets name and
- *  each criterion that is part of it; a requirement part of it that isn't a criterion is a gap its derivation names. */
+/** Returns each requirement of `stated` that is a criterion, with its relations and its verdict, and each test case its targets name,
+ *  with its verdict, as the reasoner derives them under `src/rules/earl.n3`: the tests its targets name, the targets it conforms to, and
+ *  the criteria that are part of it and that it is part of. A requirement part of it that isn't a criterion is a gap its derivation names. */
 export async function verdictsOf(reasoner: TReasoner, { read, terms, facts }: Omit<TRequirementsRead, "types">, held?: THeldDerivations): Promise<TCriteriaVerdicts> {
 	const { verdicts, criteria } = earlVerdictsOf(await derivedOf(reasoner, REQUIREMENT_RULE_SETS, RULE_SET.earlQuery, facts, "the requirements' verdicts", held), terms);
 	// A record the query states nothing of is told neither true nor false, and isn't stale.
@@ -95,20 +111,23 @@ export async function verdictsOf(reasoner: TReasoner, { read, terms, facts }: Om
 	const testsOf = (target: TIndividualAddress): TIndividualAddress[] =>
 		target.persistedAs === EARL_LABEL.testCase ? [target] : (definedBy.get(keyOf(target)) ?? []).map(({ subject }) => subject);
 	const conforming = Map.groupBy(read.conformsTo, ({ subject }) => keyOf(subject));
-	const parts = Map.groupBy(read.partOf, ({ object }) => keyOf(object));
-	const requirements = read.requirements
-		.filter((requirement) => criteria.has(keyOf(requirement)))
-		.map((requirement): TRequirement => {
-			const named = [
-				...(conforming.get(keyOf(requirement)) ?? []).flatMap(({ object }) => testsOf(object)),
-				...(parts.get(keyOf(requirement)) ?? []).flatMap(({ subject }) => (criteria.has(keyOf(subject)) ? [subject] : [])),
-			];
-			return { ...requirement, parts: [...new Map(named.map((part) => [keyOf(part), part])).values()], ...verdictOf(requirement) };
-		});
-	const partKeys = new Set(requirements.flatMap(({ parts: named }) => named.map(keyOf)));
-	const tests = read.tests
-		.filter((test) => partKeys.has(keyOf(test)))
-		.map(({ persistedAs, id, name, kind }) => ({ persistedAs, id, name, kind, ...verdictOf({ persistedAs, id }) }));
+	const isCriterion = (address: TIndividualAddress) => criteria.has(keyOf(address));
+	const criterionEdges = read.partOf.filter(({ subject, object }) => isCriterion(subject) && isCriterion(object));
+	const [parts, wholes] = [Map.groupBy(criterionEdges, ({ object }) => keyOf(object)), Map.groupBy(criterionEdges, ({ subject }) => keyOf(subject))];
+	const once = (addresses: readonly TIndividualAddress[]) => [...new Map(addresses.map((address) => [keyOf(address), address])).values()];
+	const requirements = read.requirements.filter(isCriterion).map((requirement): TRequirement => {
+		const targets = (conforming.get(keyOf(requirement)) ?? []).map(({ object }) => object);
+		return {
+			...requirement,
+			tests: once(targets.flatMap(testsOf)),
+			targets: once(targets),
+			parts: once((parts.get(keyOf(requirement)) ?? []).map(({ subject }) => subject)),
+			wholes: once((wholes.get(keyOf(requirement)) ?? []).map(({ object }) => object)),
+			...verdictOf(requirement),
+		};
+	});
+	const named = new Set(requirements.flatMap(({ tests }) => tests.map(keyOf)));
+	const tests = read.tests.filter((test) => named.has(keyOf(test))).map(({ persistedAs, id, name, kind }) => ({ persistedAs, id, name, kind, ...verdictOf({ persistedAs, id }) }));
 	return { requirements, tests };
 }
 

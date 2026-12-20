@@ -18,6 +18,17 @@ export const FEATURE_TEST_SEPARATOR = "#";
 /** The id of the test case of the feature at `path` in a run of the config whose URL is `config`: one path names a feature in each config. */
 export const featureTestId = (config: string, path: string): string => `${config}${FEATURE_TEST_SEPARATOR}${path}`;
 
+/** Why `id` doesn't name a feature's test case. */
+export const notFeatureTestIdSaid = (id: string): string =>
+	`${id} isn't the id of a feature's test case: it holds no ${FEATURE_TEST_SEPARATOR} between a config's URL and a feature's path`;
+
+/** The config's URL and the feature's path `id` names, as `featureTestId` states them; a config's URL holds no fragment. */
+export function featureOfTestId(id: string): { readonly config: string; readonly path: string } {
+	const at = id.indexOf(FEATURE_TEST_SEPARATOR);
+	if (at < 0) throw new Error(notFeatureTestIdSaid(id));
+	return { config: id.slice(0, at), path: id.slice(at + FEATURE_TEST_SEPARATOR.length) };
+}
+
 /** The refusal of an assertion that links to a result the read didn't return. */
 export const assertionResultMissingRefusal = (assertionId: string): string => `the assertion ${assertionId} links to a result that isn't among the results that were read`;
 /** Returns the text a feature's result states of its cause. */

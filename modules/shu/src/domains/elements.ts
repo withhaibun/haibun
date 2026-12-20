@@ -15,7 +15,7 @@ export const PASSAGE_REVEAL = { block: "center", inline: "nearest", behavior: "s
 
 /** The sections of the Unification view beside its criteria's, each named as its label states it, in the order the view shows them after
  *  the criteria's. */
-export const UNIFICATION_SECTION = { findings: "Findings", chain: "Domain chain" } as const;
+export const UNIFICATION_SECTION = { findings: "Findings" } as const;
 export type TUnificationSection = keyof typeof UNIFICATION_SECTION;
 
 /** The label of the Unification view's section of each facet of its criteria. */
@@ -73,7 +73,7 @@ export const DEEP_LINK_PREFIX = "#?";
 
 /** The actions offered by the lower-right toolbar of the page strip. `explain` opens the axioms of the records a view presents,
  *  and `details` shows what a pane holds beyond its reading: its declaration, and what its view states of its subject. */
-export const SHU_TAP_ACTIONS = ["close", "minimize", "maximize", "settings", "pin", "position", "copy", "inspect"] as const;
+export const SHU_TAP_ACTIONS = ["close", "minimize", "maximize", "settings", "pin", "position", "copy", "inspect", "graph"] as const;
 export const TapActionSchema = z.enum(SHU_TAP_ACTIONS);
 export type TTapAction = z.infer<typeof TapActionSchema>;
 
@@ -152,6 +152,9 @@ export const PAGE_SETTINGS_TITLE = "Page settings";
 /** The title and accessible name of the control that undoes a tap action a pane holds. */
 export const tapUndoLabel = (action: TTapAction): string => `Undo ${action}`;
 
+/** The mark of showing in the graph, in every view: beside each control that opens the graph on what a view shows. */
+export const GRAPH_MARK = "🕸";
+
 export const SHU_TAP_ACTION_ICONS: Readonly<Record<TTapAction, string>> = {
 	close: "×",
 	minimize: "―",
@@ -161,6 +164,7 @@ export const SHU_TAP_ACTION_ICONS: Readonly<Record<TTapAction, string>> = {
 	position: "⤓",
 	copy: "⧉",
 	inspect: "ⓘ",
+	graph: GRAPH_MARK,
 };
 
 /** The mark of grouping, in every view: beside each control that groups records and before each heading of a group, so a reader
@@ -426,6 +430,7 @@ export const TAP_ACTION_STATE: Readonly<Record<TTapAction, string>> = {
 	position: SHU_ATTR.DOCKED,
 	copy: "copied",
 	inspect: "inspected",
+	graph: "shown in the graph",
 };
 
 /** The shares of the strip's width the active column takes, where each other column that shares the strip takes one, so the pane a
@@ -468,6 +473,8 @@ export const RPC_METHOD = {
 	SHOW_DERIVATION: "LogicStepper-showDerivation",
 	/** The derivation actuality recorded for a step, as a read, which a step's why opens. */
 	RECORDED_DERIVATION: "LogicStepper-recordedDerivation",
+	/** The derivation of a test requirement's verdict, as a read, which a requirement's why opens. */
+	REQUIREMENT_DERIVATION: "LogicStepper-requirementDerivation",
 	SHOW_UNIFICATION: "LogicStepper-showUnification",
 	/** The readings an axiom line's evaluate proves the claim of its frame under where the claim doesn't hold: whether it is refuted,
 	 *  and whether it is unknown. */

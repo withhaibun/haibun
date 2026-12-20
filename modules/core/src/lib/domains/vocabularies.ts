@@ -67,6 +67,16 @@ export const WEB_ANNOTATION_CONTEXT = "http://www.w3.org/ns/anno.jsonld";
 /** Each IRI this module declares that another module writes only through its constant: the namespaces above, with the vocabularies'. */
 export const COINED_IRI_ROOTS: readonly string[] = [...Object.values(NAMESPACE), HAIBUN_URN.namespace, N3_BUILT_INS, WEB_ANNOTATION_CONTEXT];
 
+/** A compact IRI: a prefix, then a local name, and not an absolute IRI's scheme and authority. */
+const COMPACT_IRI = /^([A-Za-z][\w-]*):(?!\/\/)(.+)$/;
+
+/** The IRI the compact IRI `compact` stands for where `NAMESPACE` binds its prefix, else undefined. */
+export function expandedIri(compact: string): string | undefined {
+	const [, prefix, local] = COMPACT_IRI.exec(compact) ?? [];
+	const namespace = prefix === undefined ? undefined : (NAMESPACE as Record<string, string>)[prefix];
+	return namespace === undefined || local === undefined ? undefined : `${namespace}${local}`;
+}
+
 /** A vocabulary by its prefix and the namespace the prefix binds, under which a module declares its terms. */
 export type TVocabularyBinding = { readonly prefix: string; readonly namespace: string };
 /** shu's vocabulary, under which shu declares its page targets. */
@@ -470,6 +480,8 @@ export const SCHEMA_FAILED_ACTION_STATUS = "schema:FailedActionStatus" as const;
 export const SCHEMA_HOW_TO = "schema:HowTo" as const;
 export const SCHEMA_INSTRUMENT = "schema:instrument" as const;
 export const SCHEMA_IS_PART_OF = "schema:isPartOf" as const;
+/** The inverse of schema:isPartOf: the things that are part of a thing. */
+export const SCHEMA_HAS_PART = "schema:hasPart" as const;
 export const SCHEMA_IS_RELATED_TO = "schema:isRelatedTo" as const;
 export const SCHEMA_LOCATION = "schema:location" as const;
 export const SCHEMA_MENTIONS = "schema:mentions" as const;

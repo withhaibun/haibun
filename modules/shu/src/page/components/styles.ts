@@ -237,6 +237,8 @@ export const disclosure = (
 /** `list` holding `member` where `holds`, else without it, as a disclosure's owner keeps the keys of its open disclosures. */
 export const listWith = <T>(list: readonly T[], member: T, holds: boolean): T[] => [...list.filter((held) => held !== member), ...(holds ? [member] : [])];
 
+/** A line of a record's parts, such as its task states or its links to the graph, each spaced from the next and on one baseline. */
+export const SHU_ROW_LINE_CSS = ".row-line { display: flex; flex-wrap: wrap; gap: var(--shu-space-2); align-items: baseline; }";
 export const SHU_ACCENT_CSS = "background: var(--shu-accent); color: var(--shu-accent-fg);";
 export const SHU_ACCENT_CONTROL_CSS = `${SHU_ACCENT_CSS} border-color: var(--shu-accent);`;
 export const SHU_SOFT_SELECTION_CSS = "background: var(--shu-accent-soft); border-color: var(--shu-accent);";

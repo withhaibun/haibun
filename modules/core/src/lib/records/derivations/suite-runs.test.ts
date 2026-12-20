@@ -4,7 +4,7 @@ import { EARL_ASSERTION_EDGE, EARL_OUTCOME } from "../../domains/earl.js";
 import { WAYPOINT_NAMESPACE } from "../../domains/vocabularies.js";
 import { EARL_LABEL } from "../../domains/earl.js";
 import { referenceTo } from "../domains/unit.js";
-import { assertionResultMissingRefusal, causeInfo, latestFeatures, suiteRunsOf } from "./suite-runs.js";
+import { assertionResultMissingRefusal, causeInfo, featureOfTestId, featureTestId, latestFeatures, notFeatureTestIdSaid, suiteRunsOf } from "./suite-runs.js";
 
 const A = "file:///suite/a/config.json";
 const B = "file:///suite/b/config.json";
@@ -61,5 +61,14 @@ describe("latestFeatures", () => {
 			run(B, "/f", "1", EARL_OUTCOME.untested),
 		]);
 		expect(latest).toEqual([run(A, "/f", "3", EARL_OUTCOME.passed), run(B, "/f", "1", EARL_OUTCOME.untested)]);
+	});
+});
+
+describe("featureOfTestId", () => {
+	it("returns the config and path a feature's test case id names", () => {
+		expect(featureOfTestId(featureTestId(A, "/features/a.feature.ts"))).toEqual({ config: A, path: "/features/a.feature.ts" });
+	});
+	it("throws for an id that names no feature", () => {
+		expect(() => featureOfTestId("waypoint")).toThrow(notFeatureTestIdSaid("waypoint"));
 	});
 });

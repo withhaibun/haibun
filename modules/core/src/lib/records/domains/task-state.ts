@@ -134,9 +134,18 @@ export type TCriteriaRead = {
 	readonly tests: readonly TTestRecord[];
 };
 
-/** A requirement with its verdict: its address, its name, the addresses of its parts, each a test case or a requirement, and its verdict,
- *  with whether an invalidation flags an assertion of a test beneath it. */
-export type TRequirement = TRequirementRecord & { readonly parts: readonly TIndividualAddress[]; readonly verdict: TVerdict; readonly stale: boolean };
+/** A requirement with its verdict: its address and name; the tests its targets name, the targets it conforms to, the criteria that are
+ *  part of it and the criteria it is part of; its verdict, with whether an invalidation flags an assertion of a test beneath it; and its
+ *  task states, where it is a task. */
+export type TRequirement = TRequirementRecord & {
+	readonly tests: readonly TIndividualAddress[];
+	readonly targets: readonly TIndividualAddress[];
+	readonly parts: readonly TIndividualAddress[];
+	readonly wholes: readonly TIndividualAddress[];
+	readonly verdict: TVerdict;
+	readonly stale: boolean;
+	readonly taskStates?: readonly TTaskState[];
+};
 
 /** A test case that is a part of a requirement, with its verdict: its address, its name and kind, and its verdict, unknown where no
  *  assertion states one. */

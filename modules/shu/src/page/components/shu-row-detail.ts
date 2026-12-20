@@ -6,7 +6,7 @@
  * Events dispatched:
  *   row-click: { individualId, label, ctrlKey }, from an outcome's card
  */
-import { html, css, nothing, type TemplateResult } from "lit";
+import { html, css, nothing, unsafeCSS, type TemplateResult } from "lit";
 import { property } from "lit/decorators.js";
 import * as z from "zod";
 import { TASK_STATES_FIELD, TaskStateSchema } from "@haibun/core/lib/records/domains/task-state.js";
@@ -18,7 +18,7 @@ import { defineElement } from "../controllers/element-controller.js";
 import { OutcomesController } from "../controllers/outcomes-controller.js";
 import { statedTotal } from "@haibun/core/lib/domains/counted-pages.js";
 import { ShuElement, EmptyStateSchema, type TLinkedData } from "./shu-element.js";
-import { shuBaseStyles } from "./styles.js";
+import { SHU_ROW_LINE_CSS, shuBaseStyles } from "./styles.js";
 import { taskStatesTpl } from "./task-states-mark.js";
 import { layoutLinksTpl } from "./layout-links.js";
 import { refusalTpl } from "./load-renders.js";
@@ -33,7 +33,7 @@ export class ShuRowDetail extends ShuElement<typeof EmptyStateSchema> {
 		shuBaseStyles,
 		css`
 			:host { display: flex; flex-direction: column; gap: var(--shu-space-1); padding: var(--shu-space-1) var(--shu-space-2); }
-			.row-line { display: flex; flex-wrap: wrap; gap: var(--shu-space-2); align-items: baseline; }
+			${unsafeCSS(SHU_ROW_LINE_CSS)}
 			.section-label { color: var(--shu-fg-muted); font-size: 0.85em; }
 		`,
 	];

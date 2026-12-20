@@ -5,9 +5,9 @@
  * identity across updates via the `data-key` attribute so its inner DOM
  * survives.
  */
-import { SHU_EVENT, SHU_TAG } from "../../domains/elements.js";
-import { SHU_CONCERNS } from "../../domains/concern-targets.js";
-import { GRAPH_PANE_LABEL, type TPaneOpen } from "../derivations/pane-kinds.js";
+import { SHU_TAG } from "../../domains/elements.js";
+import { pageConcern, SHU_CONCERNS } from "../../domains/concern-targets.js";
+import { graphShownTpl, type TGraphShown } from "./graph-shown.js";
 import { defineElement } from "../controllers/element-controller.js";
 import { html, css, nothing, type TemplateResult } from "lit";
 import { ref, createRef } from "lit/directives/ref.js";
@@ -34,6 +34,9 @@ import { writtenExpressionField } from "./sub-search-selects.js";
 import { requestPaneFrom } from "../controllers/pane-controller.js";
 import "./shu-spinner.js";
 import "./shu-result-table.js";
+
+/** What the filter column's graph control shows: the records its query selects. */
+export const SELECTED_RECORDS_SAID = "the selected records";
 
 type VertexData = Record<string, unknown>;
 
@@ -138,13 +141,11 @@ export class ShuFilterColumn extends ShuElement<typeof FilterColumnSchema> {
 		requestPaneFrom(this, expression === "" ? { paneType: "type", persistedAs } : { paneType: "filter-query", persistedAs, expression }, false);
 	};
 
-	/** Opens the graph on the records this column's query selects: its type's sample narrows to them. */
-	private drawAsGraph = (): void => {
+	/** The graph on the records this column's query selects, where it holds a query: its type's sample narrows to them. */
+	override graphShown(): TGraphShown | undefined {
 		const { persistedAs, expression } = this.state;
-		if (persistedAs === undefined || expression === undefined) throw new Error("this column has no type or no query, so there are no selected records to show as a graph");
-		const pane: TPaneOpen["pane"] = { paneType: "component", tag: SHU_TAG.POLYMORPHIC_GRAPH_VIEW, label: GRAPH_PANE_LABEL, data: { queries: { [persistedAs]: expression } } };
-		this.dispatchEvent(new CustomEvent(SHU_EVENT.PANE_OPEN, { detail: { pane, addToSelection: false } satisfies TPaneOpen, bubbles: true, composed: true }));
-	};
+		return persistedAs === undefined || expression === undefined ? super.graphShown() : { queries: { [persistedAs]: expression } };
+	}
 
 	private onRowClick = (e: Event): void => {
 		const { individualId: vid, label: rowLabel, ctrlKey } = (e as CustomEvent<{ individualId: string | null; label?: string; ctrlKey?: boolean }>).detail;
@@ -197,6 +198,12 @@ export class ShuFilterColumn extends ShuElement<typeof FilterColumnSchema> {
 		return this.tableRef.value;
 	}
 
+	/** The control that shows the records the column's query selects in the graph. */
+	private selectedGraphTpl(): TemplateResult | typeof nothing {
+		const graph = this.graphShown();
+		return graph === undefined ? nothing : graphShownTpl(graph, SELECTED_RECORDS_SAID, pageConcern("filter-draw-graph"));
+	}
+
 	render(): TemplateResult {
 		const shown = this.#page.completed;
 		return html`
@@ -205,7 +212,7 @@ export class ShuFilterColumn extends ShuElement<typeof FilterColumnSchema> {
 				this.state.expression === undefined
 					? nothing
 					: html`${writtenExpressionField(undefined, this.state.expression, SHU_CONCERNS["filter-query"], undefined, this.#changeQuery)}
-						<button type="button" data-concern=${SHU_CONCERNS["filter-draw-graph"]} @click=${this.drawAsGraph}>draw as graph</button>`
+						${this.selectedGraphTpl()}`
 			}
 			${shown ? html`<shu-result-table ${ref(this.tableRef)} style="flex:1" @row-click=${this.onRowClick} @sort-change=${this.onSortChange}></shu-result-table>` : nothing}
 		`;

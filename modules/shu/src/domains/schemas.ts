@@ -154,6 +154,7 @@ export const UnificationViewSchema = z.object({
 	closedFacets: z.array(z.enum(CRITERION_FACETS)).describe("The sections of criteria a reader closed"),
 	closedBindings: z.array(z.string()),
 	openProofs: z.array(z.string()).describe("The waypoints whose proof shows"),
+	openParts: z.array(z.string()).describe("The requirements, by their criteria's addresses, whose parts show"),
 });
 
 export const PageKeySchema = z.object({

@@ -60,6 +60,7 @@ import type { ICell } from "@haibun/core/lib/machines/cell.js";
 import type { TLinkedData, TRecordStep } from "@haibun/core/lib/domains/hypermedia.js";
 import type { TRecordName } from "@haibun/core/lib/records/domains/unit.js";
 import { openAxiomsPane } from "./axioms-pane.js";
+import { ACTIVE_IN_GRAPH, showInGraph, type TGraphShown } from "./graph-shown.js";
 import { unwrap as unwrapWrappers } from "@haibun/core/lib/domains/zod-unwrap.js";
 // Re-exported so every view can annotate its summarizeForContext as `TLinkedData | null` from the same import it already
 // takes for ShuElement, instead of each reaching into core for the node-object type.
@@ -578,9 +579,17 @@ export abstract class ShuElement<T extends z.ZodObject> extends SignalWatcher(Li
 		return [];
 	}
 
+	/** The graph this view shows what it shows in, which its graph tap action opens: the page's graph, which marks the page's active
+	 *  record, where the view presents records, and none otherwise. A view whose graph is a scene of its own, or the records a query
+	 *  selects, states it. */
+	graphShown(): TGraphShown | undefined {
+		return this.presents().length > 0 ? ACTIVE_IN_GRAPH : undefined;
+	}
+
 	/** The tap actions this element takes, each with whether it stands applied and the change that applies or reverses it. A
-	 *  view whose schema holds `showControls` takes settings, a copyable view takes copy, and a view that presents records takes
-	 *  inspect, which opens the logic view that explains them (review X6, L2). A view declares its others. */
+	 *  view whose schema holds `showControls` takes settings, a copyable view takes copy, a view that presents records takes
+	 *  inspect, which opens the logic view that explains them (review X6, L2), and a view that states its graph takes graph, which
+	 *  opens it. A view declares its others. */
 	/** The element's state schema as JSON Schema, which its inspection shows (review X6). */
 	stateSchema(): Record<string, unknown> {
 		return z.toJSONSchema(this._schema, { unrepresentable: "any" });
@@ -591,10 +600,12 @@ export abstract class ShuElement<T extends z.ZodObject> extends SignalWatcher(Li
 			"showControls" in this._schema.shape
 				? { applied: () => this.showControls, apply: () => this.setState({ showControls: !this.showControls } as unknown as Partial<z.infer<T>>) }
 				: undefined;
+		const graph = this.graphShown();
 		return {
 			...(settings && { settings }),
 			...(this.copyable && { copy: { applied: () => false, apply: () => copyToClipboard(this.copied()) } }),
 			...(this.presents().length > 0 && { inspect: { applied: () => false, apply: () => openAxiomsPane(this, EXPLAIN_LABEL, { records: this.presents() }) } }),
+			...(graph !== undefined && { graph: { applied: () => false, apply: () => showInGraph(this, graph) } }),
 		};
 	}
 

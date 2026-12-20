@@ -360,23 +360,23 @@ describe("the tasks gantt scene every deployment with scheduled or dependency-li
 
 describe("the proof scene every deployment whose records conform to tests has", () => {
 	const proofSite = {
-		types: ["Action", "TestCase", "Assertion", "FragmentSelector", "Email"],
+		types: ["Action", "TestCase", "Section", "Assertion", "FragmentSelector", "Email"],
 		instrumentationTypes: ["Assertion"],
 		rels: {
-			Action: { requires: "requires", conformsTo: "conformsTo", agent: "agent" },
+			Action: { requires: "requires", conformsTo: "conformsTo", agent: "agent", isPartOf: "isPartOf" },
 			Assertion: { test: "context" },
 			FragmentSelector: { conformsTo: "conformsTo" },
 			Email: { subject: "name" },
 		},
-		edgeRanges: { Action: { requires: ["Action"], conformsTo: ["TestCase"], agent: ["Email"] }, Assertion: { test: ["TestCase"] } },
+		edgeRanges: { Action: { requires: ["Action"], conformsTo: ["TestCase"], agent: ["Email"], isPartOf: ["Section"] }, Assertion: { test: ["TestCase"] } },
 		queryable: {},
 		validTimeFields: {},
 		ui: {},
 	} as unknown as TCatalogSpec;
 
-	it("selects the types that conform to a record through an edge, the tests they conform to and the tasks they wait for, and not a type that states a specification as a value", () => {
+	it("selects the types that conform to a record through an edge, the tests they conform to, the tasks they wait for and the records they are part of, and not a type that states a specification as a value", () => {
 		declareSpec(proofSite);
-		expect(typesOf(BUILT_IN_SCENE.proof)).toEqual(["Action", "TestCase"]);
+		expect(typesOf(BUILT_IN_SCENE.proof).sort()).toEqual(["Action", "Section", "TestCase"]);
 	});
 
 	it("offers the scene top-down with its nodes and edges labelled, showing those types alone, and names it as a layout that draws a task and a test", () => {

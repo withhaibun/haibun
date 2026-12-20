@@ -20,6 +20,7 @@ import { OpenDeclarationSchema } from "../transport/domains/rpc-wire.js";
 import { TEST_CASE_KIND, TEST_CASE_KIND_HOLDS, TEST_REQUIREMENT_HOLDS } from "./earl.js";
 import { IndividualAddressSchema, type TIndividualAddress } from "./references.js";
 import { curieOf } from "../records/domains/unit.js";
+import { TaskStateSchema } from "../records/domains/task-state.js";
 import { HAIBUN_URN } from "./vocabularies.js";
 import { RefusalCauseSchema } from "./refusal.js";
 
@@ -164,9 +165,15 @@ export type TCriterionClass = (typeof CRITERION_CLASS)[keyof typeof CRITERION_CL
 export const CRITERION_KINDS = [...Object.values(TEST_CASE_KIND), GOAL_KIND] as const;
 export type TCriterionKind = (typeof CRITERION_KINDS)[number];
 
+/** A target a requirement conforms to: its record, and the link of the file it names where the instance holds that file. */
+export const CriterionTargetSchema = z.object({ record: IndividualAddressSchema, source: SourceLinkSchema.optional() }).strict();
+export type TCriterionTarget = z.infer<typeof CriterionTargetSchema>;
+
 /** A criterion of the unification: its address, a stored record's typed CURIE or a goal's URN; the stored record where it is one; its class;
- *  its kind, where it is a test case; its name; its verdict; whether an invalidation flags its assertion or one of its parts'; and the
- *  addresses of its parts, each a criterion, where it is a requirement. */
+ *  its kind, where it is a test case; its name; its verdict; and whether an invalidation flags its assertion or one of its tests'. A
+ *  requirement states the addresses of the test cases its targets name, the targets it conforms to, the criteria that are part of it and
+ *  the criteria it is part of, and its task states where it is a task; a test case states the link of the file that declares it and of
+ *  the file of the subject it is asserted of, where the instance holds them. */
 export const CriterionSchema = z
 	.object({
 		address: z.string().min(1),
@@ -176,7 +183,13 @@ export const CriterionSchema = z
 		name: z.string(),
 		verdict: z.enum(VERDICT),
 		stale: z.boolean(),
+		tests: z.array(z.string().min(1)),
+		targets: z.array(CriterionTargetSchema),
 		parts: z.array(z.string().min(1)),
+		wholes: z.array(z.string().min(1)),
+		taskStates: z.array(TaskStateSchema).optional(),
+		source: SourceLinkSchema.optional(),
+		subject: SourceLinkSchema.optional(),
 	})
 	.strict();
 export type TCriterion = z.infer<typeof CriterionSchema>;
@@ -311,7 +324,8 @@ export function lintFindingLine(finding: TLintFinding): string {
 /** The unification: the snapshot, the waypoints, the watched statements, the features of this actuality, the lint findings of the step
  *  graph and of the chain of features and waypoints, the ways the chain is incomplete, the runs of the suite whose store the actuality
  *  reads, each config's features and waypoints with the cause of each feature's run or skip, and its criteria: each requirement, each test
- *  case it lists and each goal, with its verdict (C7). */
+ *  case it lists and each goal, with its verdict (C7); and the types whose records are test requirements, each a subclass of
+ *  earl:TestRequirement. */
 export const UnificationSchema = z
 	.object({
 		...snapshot,
@@ -321,6 +335,7 @@ export const UnificationSchema = z
 		findings: z.array(LintFindingSchema),
 		suite: SuiteRunsSchema,
 		criteria: z.array(CriterionSchema),
+		requirementClasses: z.array(z.string().min(1)),
 	})
 	.strict();
 export type TUnification = z.infer<typeof UnificationSchema>;

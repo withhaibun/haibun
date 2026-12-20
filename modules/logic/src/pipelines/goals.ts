@@ -22,6 +22,7 @@ import { actionRefused } from "@haibun/core/lib/rpc-wire.js";
 import { readSuiteRuns } from "@haibun/core/lib/records/pipelines/suite-runs.js";
 import type { TTaskStatesPorts } from "@haibun/core/lib/records/pipelines/task-states.js";
 import { requirementVerdicts } from "./requirements.js";
+import { criteriaLinks } from "@haibun/core/lib/records/pipelines/criteria-links.js";
 import { criteriaOf } from "@haibun/core/lib/records/derivations/criteria.js";
 import { inCall, readCeiling } from "@haibun/core/lib/domains/capability-context.js";
 import { DOMAIN_DOMAIN_KEY, refTargetOf } from "@haibun/core/lib/domains/domains.js";
@@ -239,7 +240,7 @@ export async function unificationAt(scope: TGoalScope, parent: TFeatureStep, asO
 	const read =
 		asOf === undefined
 			? await requirementVerdicts(scope.reasoner, taskStates, scope.ctx.world.runtime.records, heldDerivations(scope.ctx.registry))
-			: { requirements: [], tests: [] };
+			: { types: [], requirements: [], tests: [] };
 	if ("refused" in read) return actionRefused(read.refused, read.remedy);
 	const watchedStatements = watched.map(({ address, name, statement, evaluatedBy, verdict }) => ({
 		standingQuery: address,
@@ -254,8 +255,10 @@ export async function unificationAt(scope: TGoalScope, parent: TFeatureStep, asO
 	const impure = impureProofs(impureProofLines(waypointers), declaredLineLink(scope.ctx.world));
 	const findings = [...linted, ...impure, ...waypointers.flatMap((stepper) => stepper.chainFindings(features))];
 	const snapshot = await snapshotOf(scope, asOf);
-	const criteria = criteriaOf({ waypoints: entries, watched: watchedStatements, features: suite.features, goals: snapshot.goals }, read);
-	return actionOKWithProducts(UnificationSchema.parse({ ...snapshot, waypoints: entries, watched: watchedStatements, features, findings, suite, criteria }));
+	const sources = { waypoints: entries, watched: watchedStatements, features: suite.features, goals: snapshot.goals };
+	const criteria = criteriaOf(sources, read, criteriaLinks(scope.ctx.world));
+	const requirementClasses = [...read.types];
+	return actionOKWithProducts(UnificationSchema.parse({ ...snapshot, waypoints: entries, watched: watchedStatements, features, findings, suite, criteria, requirementClasses }));
 }
 
 /** The step graph's lint findings, as the reasoner derives them from the steps' signatures and the domains. */

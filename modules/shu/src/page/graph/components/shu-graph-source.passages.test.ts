@@ -80,6 +80,19 @@ describe("shu-graph-source passages", () => {
 		pane.remove();
 	});
 
+	it("reads the derivation of a test requirement's verdict it is given, and shows its frames", async () => {
+		const requirement = { persistedAs: "Action", id: "hang" };
+		const read = vi.fn(() => DERIVATION);
+		handle.teardown();
+		handle = setupShuTest({ dispatch: makeEntityDispatch({ entity: quotedTaskEntity, derivation: read, evaluated, concerns }) });
+		await getAvailableSteps();
+		const pane = document.body.appendChild(document.createElement(SHU_TAG.GRAPH_SOURCE)) as HTMLElement & { products: Record<string, unknown> };
+		pane.products = { requirement };
+		await vi.waitFor(() => expect(pane.shadowRoot?.querySelector(`li[data-name="${ASSUMPTION}"]`)).not.toBeNull());
+		expect(read).toHaveBeenCalledWith({ requirement });
+		pane.remove();
+	});
+
 	it("links the chosen graph edge to its vocabulary relation and declaring type", async () => {
 		await getAvailableSteps();
 		const relation = relationOfPredicate(EVIDENCE_EDGE.rel, "Task");

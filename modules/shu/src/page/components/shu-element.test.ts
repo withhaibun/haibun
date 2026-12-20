@@ -39,6 +39,8 @@ import { installTestMediaQueries, provideLayout } from "../../test/jsdom-layout.
 import { shuBaseStyles } from "./styles.js";
 import { getPageTapAction, TAP_ACTION_EVENT } from "../controllers/tap-action-controller.js";
 import { Cell } from "@haibun/core/lib/machines/cell.js";
+import * as PageHash from "../controllers/hash-controller.js";
+import { SCENE_PARAM } from "../derivations/address.js";
 
 /** The place zod's account of a refused value names the field it refused, as its issue's path. */
 const ZOD_ISSUE_PATH = "at label";
@@ -677,6 +679,32 @@ describe("findTapTarget", () => {
 		expect(opened).toEqual([
 			{ pane: { paneType: "component", tag: SHU_TAG.GRAPH_SOURCE, label: "logic view: explain what the view presents", data: { records } }, addToSelection: false },
 		]);
+	});
+
+	it("shows a view in the graph it states: the page's graph for a view that presents records, and its own scene where it states one", () => {
+		class SceneProbe extends FinalizeProbe {
+			override graphShown() {
+				return { scene: "proof" };
+			}
+		}
+		class RecordsProbe extends FinalizeProbe {
+			override presents() {
+				return [{ label: "Email", id: "m1" }];
+			}
+		}
+		customElements.define("shu-scene-probe", SceneProbe);
+		customElements.define("shu-records-probe", RecordsProbe);
+		const handle = setupShuTest();
+		const [plain, scene, records] = [new FinalizeProbe(), new SceneProbe(), new RecordsProbe()];
+		expect(findTapTarget([plain, document.body], "graph"), "a view that states no graph doesn't take the action").toBeNull();
+		const opened: TPaneOpen[] = [];
+		for (const view of [records, scene]) {
+			view.addEventListener(SHU_EVENT.PANE_OPEN, (e) => opened.push((e as CustomEvent<TPaneOpen>).detail));
+			applyTapTarget([view], view, "graph");
+		}
+		expect(opened.map(({ pane }) => pane.paneType === "component" && pane.tag)).toEqual([SHU_TAG.POLYMORPHIC_GRAPH_VIEW, SHU_TAG.POLYMORPHIC_GRAPH_VIEW]);
+		expect(PageHash.hashParam(SCENE_PARAM), "a view's own scene opens the graph in it").toBe("proof");
+		handle.teardown();
 	});
 
 	it("makes an accepting view focusable while an action is primed and applies it with Enter", () => {

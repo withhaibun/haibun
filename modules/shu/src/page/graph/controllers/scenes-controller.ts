@@ -148,6 +148,8 @@ type TSceneRule = {
 /** The relations the scenes select by. */
 const SPINE = { follows: LinkRelations.PRECEDED_BY, partOf: LinkRelations.PART_OF } as const;
 const TASK = { start: LinkRelations.START_TIME, end: LinkRelations.END_TIME, status: LinkRelations.ACTION_STATUS, after: LinkRelations.INTERVAL_AFTER } as const;
+/** The relations the proof scene reaches along from a record: the targets it conforms to, the records it waits for, and those it is part of. */
+const PROOF_REACH = [LinkRelations.CONFORMS_TO.rel, TASK.after.rel, LinkRelations.PART_OF.rel];
 
 /** Every relation a type's fields and edges declare, by field. */
 const relsOf = (label: string): Array<[string, string]> => [
@@ -236,13 +238,14 @@ export const BUILT_IN_RULES: Record<(typeof BUILT_IN_SCENE)[keyof typeof BUILT_I
 		},
 	},
 	// A proof is read from the types outside the hidden groups whose records conform to a record through an edge: a task that names the
-	// test whose proved verdict verifies it. The scene reaches the tests they conform to and the records they wait for, top-down, so a
-	// task reads beneath what it waits for and beside its test, each record marked by its task states.
+	// test whose proved verdict verifies it. The scene reaches the tests they conform to, the records they wait for and the records they
+	// are part of, top-down, so a task reads beneath what it waits for, beside its test and beneath the requirement it is part of, each
+	// record marked by its task states.
 	[BUILT_IN_SCENE.proof]: {
 		viewType: VIEW.td,
 		among: (label) => !typesOfGroups(typeGroups()).has(label),
 		seeds: [[{ relation: LinkRelations.CONFORMS_TO, toRecord: true }]],
-		reach: { out: (_edge, rel) => rel !== undefined && (isSubPropertyOf(rel, LinkRelations.CONFORMS_TO.rel) || isSubPropertyOf(rel, TASK.after.rel)) },
+		reach: { out: (_edge, rel) => rel !== undefined && PROOF_REACH.some((reached) => isSubPropertyOf(rel, reached)) },
 		state: (types) => ({ [SHU_TAG.POLYMORPHIC_GRAPH_VIEW]: { nodeLabels: true, edgeLabels: true }, [SHU_TAG.GRAPH_FILTER]: { overrides: typeOverrides(types) } }),
 	},
 };

@@ -330,7 +330,10 @@ const WindowedReadSchema = z.object({ statement: z.object({ params: z.object({ s
 /** The notes anchored in a record, as the annotations step returns them. */
 
 /** The step that reads the derivation actuality recorded for a step, which a site that serves a derivation holds. */
-const DERIVATION_STEP = { method: RPC_METHOD.RECORDED_DERIVATION, stepperName: "LogicStepper", stepName: "recordedDerivation", pattern: "show derivation of {step}" };
+const DERIVATION_STEPS = [
+	{ method: RPC_METHOD.RECORDED_DERIVATION, stepperName: "LogicStepper", stepName: "recordedDerivation", pattern: "show derivation of {step}" },
+	{ method: RPC_METHOD.REQUIREMENT_DERIVATION, stepperName: "LogicStepper", stepName: "requirementDerivation", pattern: "derivation of requirement {requirement}" },
+];
 /** The claims an axiom's line evaluates, and the readings it proves a claim under where the claim doesn't hold. */
 const CLAIM_STEPS = [
 	{ method: RPC_METHOD.NOT_THAT, stepperName: "LogicStepper", stepName: "notThat", pattern: "not that {statements}" },
@@ -343,7 +346,7 @@ export function makeEntityDispatch(over: {
 	entity: (params: Record<string, unknown>) => unknown;
 	annotations?: () => unknown;
 	claims?: (subject: string) => readonly TRecordClaim[];
-	/** The derivation recorded for the step the call names. */
+	/** The derivation the call names: recorded for a step, or of a test requirement's verdict. */
 	derivation?: (params: Record<string, unknown>) => unknown;
 	/** The verdict of each claim the page evaluates, and the refusal a reading returns where the claim doesn't hold. */
 	evaluated?: { verdict: TVerdict; refused: TRefusal };
@@ -353,13 +356,13 @@ export function makeEntityDispatch(over: {
 }): TDispatch {
 	const claimsOf = (subject: string) => (over.claims === undefined ? [] : over.claims(subject));
 	const { asks } = over;
-	const steps = [...ENTITY_STEPS, ...(over.derivation === undefined ? [] : [DERIVATION_STEP]), ...(over.evaluated === undefined ? [] : CLAIM_STEPS), ...(asks?.steps ?? [])];
+	const steps = [...ENTITY_STEPS, ...(over.derivation === undefined ? [] : DERIVATION_STEPS), ...(over.evaluated === undefined ? [] : CLAIM_STEPS), ...(asks?.steps ?? [])];
 	const concerns =
 		asks === undefined ? over.concerns : { ...(over.concerns ?? buildConcernCatalog({}, [])), persisted: { ...over.concerns?.persisted, ...asks.concerns.persisted } };
 	return (method, params) => {
 		if (method === SHOW_STEP_DEFINITIONS_METHOD)
 			return steps.length === ENTITY_STEPS.length && concerns === undefined ? ENTITY_STEP_LIST : stepsShown(steps, asks?.domains, concerns);
-		if (method === RPC_METHOD.RECORDED_DERIVATION && over.derivation !== undefined) return over.derivation(params);
+		if (DERIVATION_STEPS.some((step) => step.method === method) && over.derivation !== undefined) return over.derivation(params);
 		if (over.evaluated !== undefined) {
 			const { verdict, refused } = over.evaluated;
 			// A claim's step holds where it is proved, and each reading holds over a claim whose verdict it states.

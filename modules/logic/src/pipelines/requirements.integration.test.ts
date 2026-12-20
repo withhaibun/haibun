@@ -121,7 +121,7 @@ describe("verdictsOf", () => {
 		const { requirements, tests } = await verdictsOf(reasoner(), { read: READ, terms, facts: earlFacts(READ, TYPES, terms) });
 		return {
 			requirements: new Map(requirements.map(({ id, verdict, stale }) => [id, { verdict, stale }])),
-			parts: new Map(requirements.map(({ id, parts }) => [id, parts.map((part) => part.id).sort()])),
+			parts: new Map(requirements.map(({ id, tests, parts }) => [id, [...tests, ...parts].map((part) => part.id).sort()])),
 			tests: new Map(tests.map(({ id, verdict }) => [id, verdict])),
 		};
 	};

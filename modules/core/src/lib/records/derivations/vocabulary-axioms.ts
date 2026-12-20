@@ -6,20 +6,11 @@
  * vocabulary states disjoint are linked as disjoint.
  */
 import { CLASS_LABEL } from "../../domains/resources.js";
-import { NAMESPACE } from "../../domains/vocabularies.js";
+import { expandedIri, NAMESPACE } from "../../domains/vocabularies.js";
 import { registeredVocabularies, vocabularyOf } from "../../domains/vocabulary-registry.js";
 import type { TClusteredQuads, TQuad } from "../../steps/domains/quad-types.js";
 import { ONTOLOGY_FIELD } from "../domains/ontology.js";
 import { categoryOf, quadOf, superMap } from "./ontology.js";
-
-const CURIE = /^([A-Za-z][\w-]*):(?!\/\/)(.+)$/;
-
-/** The IRI a class's name stands for where its prefix is one a vocabulary namespace binds, else undefined. */
-function iriOfName(name: string): string | undefined {
-	const curie = CURIE.exec(name);
-	const namespace = curie?.[1] === undefined ? undefined : (NAMESPACE as Record<string, string>)[curie[1]];
-	return namespace === undefined || curie?.[2] === undefined ? undefined : `${namespace}${curie[2]}`;
-}
 
 /** The name an IRI of a registered vocabulary takes: the vocabulary's prefix and the IRI's local name. */
 function nameOfIri(iri: string): string | undefined {
@@ -55,7 +46,7 @@ export function withVocabularyAxioms(ontology: TClusteredQuads): TClusteredQuads
 	const pending = [...names];
 	while (pending.length > 0) {
 		const name = pending.pop();
-		const iri = name === undefined ? undefined : iriOfName(name);
+		const iri = name === undefined ? undefined : expandedIri(name);
 		if (name === undefined || iri === undefined) continue;
 		const held = supers.get(iri);
 		for (const sup of held === undefined ? [] : held) {
@@ -67,7 +58,7 @@ export function withVocabularyAxioms(ontology: TClusteredQuads): TClusteredQuads
 		}
 	}
 	for (const name of names) {
-		const iri = iriOfName(name);
+		const iri = expandedIri(name);
 		const held = iri === undefined ? undefined : vocabularyOf(iri);
 		if (held !== undefined) added.push(quadOf(name, ONTOLOGY_FIELD.definedBy, held.entry.source, CLASS_LABEL));
 	}

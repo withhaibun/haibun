@@ -29,6 +29,7 @@ export const TAP_ACTION_RUNS: Readonly<Record<TTapAction, TTapActionRun>> = {
 	position: { event: SHU_EVENT.COLUMN_DOCK },
 	copy: { event: TAP_ACTION_EVENT.COPIED },
 	inspect: { event: SHU_EVENT.PANE_OPEN, step: RPC_METHOD.SHOW_AXIOMS },
+	graph: { event: SHU_EVENT.PANE_OPEN },
 };
 
 export type TTapActionEvent =
