@@ -6,6 +6,7 @@ import { ariaOnControl } from "./aria.js";
 import { SortOrderSchema } from "@haibun/core/lib/quad-types.js";
 import { AccessLevelSchema, AccessQueryLevelSchema } from "@haibun/core/lib/domains/resources.js";
 import { EarlOutcomeSchema } from "@haibun/core/lib/domains/earl.js";
+import { CRITERION_FACETS } from "@haibun/core/lib/domains/goal-resolution.js";
 import { CountedSchema } from "@haibun/core/lib/domains/hypermedia.js";
 import { ChatStatusSchema } from "@haibun/core/lib/conversation/domains/turn-status.js";
 import { ContextQuerySchema } from "@haibun/core/lib/conversation/domains/context-patterns.js";
@@ -147,7 +148,10 @@ export const ClientCacheColumnSchema = z.object({ openSections: z.array(z.enum(C
 export const UnificationViewSchema = z.object({
 	openGoal: z.string().optional().describe("The goal whose steps show").meta(ariaOnControl("expanded")),
 	openWaypoint: z.string().optional(),
+	addressed: z.string().optional().describe("The criterion the address names, by its address"),
 	openSections: z.array(z.enum(Object.keys(UNIFICATION_SECTION) as [TUnificationSection, ...TUnificationSection[]])).describe("The sections whose entries show"),
+	openFacets: z.array(z.enum(CRITERION_FACETS)).describe("The sections of criteria a reader opened"),
+	closedFacets: z.array(z.enum(CRITERION_FACETS)).describe("The sections of criteria a reader closed"),
 	closedBindings: z.array(z.string()),
 	openProofs: z.array(z.string()).describe("The waypoints whose proof shows"),
 });

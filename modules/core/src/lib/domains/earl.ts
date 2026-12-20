@@ -71,18 +71,22 @@ export const EARL_LABEL = {
 } as const;
 
 /** The kinds of test case, each stated by the writer of its assertion: a waypoint's proof, a statement a subscriber watches, a feature of a
- *  config's run, a module of a test runner's run, the claim a record states, a record's quorum, and a check an assertor names by its own id,
- *  such as an accessibility rule. */
-export const TEST_CASE_KIND = {
-	waypoint: "Waypoint",
-	watchedStatement: "WatchedStatement",
-	feature: "Feature",
-	testModule: "TestModule",
-	claim: "Claim",
-	quorum: "Quorum",
-	check: "Check",
-} as const;
+ *  config's run, the claim a record states, a record's quorum, and a check an assertor names by its own id, such as an accessibility rule. */
+export const TEST_CASE_KIND = { waypoint: "Waypoint", watchedStatement: "WatchedStatement", feature: "Feature", claim: "Claim", quorum: "Quorum", check: "Check" } as const;
 export type TTestCaseKind = (typeof TEST_CASE_KIND)[keyof typeof TEST_CASE_KIND];
+
+/** What the test cases of each kind are, in EARL's terms, as a view's section of them states it in one line. */
+export const TEST_CASE_KIND_HOLDS: Record<TTestCaseKind, string> = {
+	[TEST_CASE_KIND.waypoint]: "A waypoint, a test case judged by its proof's latest verdict.",
+	[TEST_CASE_KIND.watchedStatement]: "A statement a subscriber watches, a test case judged by its latest evaluation.",
+	[TEST_CASE_KIND.feature]: "A feature of a suite's config, a test case judged by its latest run.",
+	[TEST_CASE_KIND.claim]: "The claim a record states, a test case the reasoner judges.",
+	[TEST_CASE_KIND.quorum]: "A record's quorum, a test case judged by the attestations it holds.",
+	[TEST_CASE_KIND.check]: "A check an assertor names by its own id, such as an accessibility rule.",
+};
+
+/** What a requirement is, in EARL's terms, as a view's section of requirements states it in one line. */
+export const TEST_REQUIREMENT_HOLDS = "A requirement, an earl:TestRequirement, proved where each test it conforms to and each requirement that is part of it is proved.";
 
 /** The EARL TestCase of the waypoint `outcome`: the record a record's dcterms:conformsTo names, and whose assertions state the waypoint's verdict. */
 export const waypointTestCase = (outcome: string) => ({ persistedAs: EARL_LABEL.testCase, id: `${WAYPOINT_NAMESPACE}${encodeURIComponent(outcome)}` });

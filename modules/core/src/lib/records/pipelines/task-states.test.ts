@@ -11,9 +11,9 @@ import { resolveOrigin } from "../../adapters/source-files.js";
 import { OPEN_TEST_LEVELS, storeOfDomains } from "../../test/declared-types.js";
 import { Access, AccessQuery, LinkRelations, PersistedVertexSchema, type AccessLevel } from "../../domains/resources.js";
 import { readerAt, runAsInstance, runInCall, runReadingAsTheInstance } from "../../domains/capability-context.js";
-import { EARL_LABEL, EARL_OUTCOME, earlDomainDefinitions, TEST_CASE_KIND, waypointTestCase, type TNamedTest } from "../../domains/earl.js";
+import { EARL_LABEL, EARL_OUTCOME, earlDomainDefinitions, TEST_CASE_KIND, TEST_SUBJECT_EDGE, waypointTestCase, type TNamedTest } from "../../domains/earl.js";
 import { EXCEEDED_BOUND, REFUSAL_CAUSE } from "../../domains/refusal.js";
-import { RECORDED_STATUS } from "../../domains/protocol.js";
+import { RECORDED_STATUS, VERDICT } from "../../domains/protocol.js";
 import { typeCollectionRemedy } from "../../domains/references.js";
 import { INVALIDATION_DOMAINS, INVALIDATION_LABEL } from "../domains/invalidation.js";
 import { NODE_KEY, referenceTo } from "../domains/unit.js";
@@ -23,8 +23,9 @@ import { getDefaultWorld } from "../../test/lib.js";
 import { GraphQuerySchema, MAX_REACHING_RECORDS, PAGE_ROWS, pageBound } from "../../steps/domains/quad-types.js";
 import { EDGES_FIELD } from "../domains/individual-with-edges.js";
 import { writeEarlAssertions } from "./earl-assertions.js";
-import { DECLARED_READ_BOUND } from "./declared-edge-reads.js";
-import { incompleteTasks, readConformedBy, readTaskStates, type TTaskStatesPorts } from "./task-states.js";
+import { incompleteTasks, readCriteria, readTaskStates, type TTaskStatesPorts } from "./task-states.js";
+import { DECLARED_READ_BOUND, exceeded } from "./declared-edge-reads.js";
+import { EARL_TEST_REQUIREMENT } from "../../domains/vocabularies.js";
 import { directStaleRecordsPorts } from "../../test/stale-records-ports.js";
 import { ACTION_STATUS, type TActionStatus } from "../../domains/action-status.js";
 import { RECORDS_STORE_TYPES } from "../domains/suite.js";
@@ -33,8 +34,17 @@ const TASK = "Task";
 const NOTE = "Remark";
 const ACTIVITY = "Activity";
 const DOCUMENT = "Document";
-/** The files of a working directory `suite` beneath its repository's top: a file's path from the top states that directory first. */
-const FILES: TTaskStatesPorts["files"] = { repositoryPath: (path) => `suite/${path}`, workingPath: (path) => path.replace(/^suite\//, "") };
+const ROW = "Row";
+/** The top of the repository of these tests' files, and of another repository that holds a file at the same path. */
+const [TOP, OTHER_TOP] = ["/repository", "/other"];
+/** The files of a working directory `suite` beneath its repository's top: a file's path from the top states that directory first, and a
+ *  config's file under the other top is held there. */
+const FILES: TTaskStatesPorts["files"] = {
+	location: (file) =>
+		file.startsWith(`${OTHER_TOP}/`)
+			? { top: OTHER_TOP, path: file.slice(OTHER_TOP.length + 1) }
+			: { top: TOP, path: file.startsWith(`${TOP}/`) ? file.slice(TOP.length + 1) : `suite/${file}` },
+};
 const AT = "2026-12-06T00:00:00.000Z";
 const Identified = PersistedVertexSchema.extend({ id: z.string() });
 const DOMAINS = [
@@ -83,6 +93,23 @@ const DOMAINS = [
 			accessLevel: [Access.private, Access.public],
 			properties: { id: LinkRelations.IDENTIFIER.rel, endedAtTime: LinkRelations.ENDED_AT_TIME.rel },
 			edges: { [LinkRelations.HAD_PLAN.rel]: { rel: LinkRelations.HAD_PLAN.rel, range: TASK, reference: true } },
+		},
+	}),
+	declareDomain({
+		selectors: ["row"],
+		schema: Identified.extend({ name: z.string() }),
+		description: "A row of a plan, a requirement whose verdict its parts state.",
+		topology: {
+			persistedAs: ROW,
+			id: "id",
+			subClassOf: EARL_TEST_REQUIREMENT,
+			accessLevel: [Access.private, Access.public],
+			properties: { id: LinkRelations.IDENTIFIER.rel, name: LinkRelations.NAME.rel },
+			displayLabel: "name",
+			edges: {
+				[LinkRelations.PART_OF.rel]: { rel: LinkRelations.PART_OF.rel, range: ROW, reference: true },
+				[LinkRelations.CONFORMS_TO.rel]: { rel: LinkRelations.CONFORMS_TO.rel, range: [EARL_LABEL.testCase, DOCUMENT], reference: true },
+			},
 		},
 	}),
 	...earlDomainDefinitions,
@@ -495,37 +522,90 @@ describe("readTaskStates as a public reader", () => {
 	});
 });
 
-describe("readConformedBy", () => {
-	it("reads the records of any type that conform to a test, each once with its states, and names each test's records by address", async () => {
+describe("readCriteria", () => {
+	/** The row `id`, named `id`, with `edges`. */
+	const row = (id: string, edges: Record<string, unknown> = {}) => ({ [NODE_KEY.type]: ROW, id, name: id, accessLevel: Access.public, ...edges });
+	/** The feature `path` of the config `config`, a file URL, as a supervised run names its test case. */
+	const featureOf = (config: string, path: string): TNamedTest => ({ id: `${config}#${path}`, name: path, kind: TEST_CASE_KIND.feature, sourcePath: `suite${path}` });
+	/** The assertion of the feature `test` of the config `config`, whose subject states the config's path and the suite it is part of. */
+	const ofConfig = async (
+		store: ReturnType<typeof storeWithPorts>["store"],
+		config: string,
+		test: TNamedTest,
+		outcome: (typeof EARL_OUTCOME)[keyof typeof EARL_OUTCOME],
+		at: string,
+	) => {
+		await runAsInstance(() => writeEarlAssertions(store, { ...asserted(at, outcome, test), subject: { id: config, url: config, sourcePath: "suite/config.json" } }, at));
+		await runAsInstance(() =>
+			store.merge({
+				[NODE_KEY.type]: EARL_LABEL.testSubject,
+				id: config,
+				accessLevel: Access.private,
+				[TEST_SUBJECT_EDGE.isPartOf]: referenceTo(EARL_LABEL.testSubject, SUITE_URL),
+			}),
+		);
+	};
+	const SUITE_URL = `file://${TOP}/e2e.json`;
+	const CONFIG_URL = `file://${TOP}/suite/config.json`;
+	const read = async (ports: TTaskStatesPorts) => {
+		const criteria = await readCriteria(ports);
+		if ("refused" in criteria) throw new Error(`the criteria read was refused: ${JSON.stringify(criteria)}`);
+		return criteria.requirements.map(({ id, verdict, parts }) => ({ id, verdict, parts: parts.map(({ id }) => id).sort() })).sort((a, b) => a.id.localeCompare(b.id));
+	};
+
+	it("lists a requirement whose file no test names as unknown, and reads no type that doesn't state the class", async () => {
 		const { store, ports } = storeWithPorts();
-		const conforms = { [LinkRelations.CONFORMS_TO.rel]: referenceTo(EARL_LABEL.testCase, WAYPOINT) };
-		await store.merge(taskNode("signed", ACTION_STATUS.potential, conforms));
-		await store.merge(taskNode("unrelated", ACTION_STATUS.potential));
-		await store.merge({ [NODE_KEY.type]: NOTE, id: "r1", accessLevel: Access.public, ...conforms });
-		const both = { [LinkRelations.CONFORMS_TO.rel]: [referenceTo(EARL_LABEL.testCase, WAYPOINT), referenceTo(EARL_LABEL.testCase, FEATURE_TEST)] };
-		await store.merge(taskNode("both", ACTION_STATUS.potential, both));
-		const tests = [WAYPOINT, FEATURE_TEST, "urn:test:unconformed"].map((id) => ({ persistedAs: EARL_LABEL.testCase, id }));
-		const ready = [TASK_STATE.open, TASK_STATE.unblocked, TASK_STATE.ready];
-		expect(await readConformedBy(ports, tests)).toEqual({
-			tasks: [
-				{ ...task("signed"), states: ready, prerequisites: [], waitsFor: [], unresolved: [] },
-				{ ...task("both"), states: ready, prerequisites: [], waitsFor: [], unresolved: [] },
-				{ persistedAs: NOTE, id: "r1", states: [], prerequisites: [], waitsFor: [], unresolved: [] },
-			],
-			conformedBy: new Map([
-				[WAYPOINT, [task("signed"), task("both"), { persistedAs: NOTE, id: "r1" }]],
-				[FEATURE_TEST, [task("both")]],
-			]),
-		});
+		await store.merge(row("untested", { [LinkRelations.CONFORMS_TO.rel]: referenceTo(DOCUMENT, "features/untested.feature") }));
+		await store.merge(taskNode("a task", ACTION_STATUS.potential));
+		expect(await read(ports)).toEqual([{ id: "untested", verdict: VERDICT.unknown, parts: [] }]);
 	});
 
-	it("names, under a test that states its source's path, the records that conform to the document at that path", async () => {
+	it("reads a requirement as proved where each test case beneath it is, through the requirements that are part of it", async () => {
 		const { store, ports } = storeWithPorts();
-		await store.merge(taskNode("released", ACTION_STATUS.completed, { [LinkRelations.CONFORMS_TO.rel]: releaseDocument }));
-		await store.merge(taskNode("elsewhere", ACTION_STATUS.completed, { [LinkRelations.CONFORMS_TO.rel]: referenceTo(DOCUMENT, "suite/features/other.feature") }));
-		await runAsInstance(() => writeEarlAssertions(store, asserted("step 1", EARL_OUTCOME.passed, FEATURE_AT_PATH), "2026-12-06T00:00:00.000Z"));
-		const read = await readConformedBy(ports, [{ persistedAs: EARL_LABEL.testCase, id: FEATURE_AT_PATH.id }]);
-		expect("refused" in read ? read : [...read.conformedBy]).toEqual([[FEATURE_AT_PATH.id, [task("released")]]]);
-		expect("refused" in read ? read : read.tasks).toEqual([{ ...task("released"), states: [TASK_STATE.verified], prerequisites: [], waitsFor: [], unresolved: [] }]);
+		await store.merge(row("heading"));
+		await store.merge(row("signed", { [LinkRelations.PART_OF.rel]: referenceTo(ROW, "heading"), [LinkRelations.CONFORMS_TO.rel]: referenceTo(EARL_LABEL.testCase, WAYPOINT) }));
+		await store.merge(row("released", { [LinkRelations.PART_OF.rel]: referenceTo(ROW, "heading"), [LinkRelations.CONFORMS_TO.rel]: releaseDocument }));
+		await runAsInstance(() => writeEarlAssertions(store, asserted("step 1", EARL_OUTCOME.passed), AT));
+		expect((await read(ports)).find(({ id }) => id === "heading")?.verdict, "a part has no verdict").toBe(VERDICT.unknown);
+		await runAsInstance(() => writeEarlAssertions(store, asserted("step 2", EARL_OUTCOME.passed, FEATURE_AT_PATH), AT));
+		expect(await read(ports)).toEqual([
+			{ id: "heading", verdict: VERDICT.proved, parts: ["released", "signed"] },
+			{ id: "released", verdict: VERDICT.proved, parts: [FEATURE_AT_PATH.id] },
+			{ id: "signed", verdict: VERDICT.proved, parts: [WAYPOINT] },
+		]);
+	});
+
+	it("reads a requirement that conforms to a config's file from each feature asserted of that config, and one of a suite's file from each config of it", async () => {
+		const { store, ports } = storeWithPorts();
+		await store.merge(row("config", { [LinkRelations.CONFORMS_TO.rel]: referenceTo(DOCUMENT, "config.json") }));
+		await store.merge(row("suite", { [LinkRelations.CONFORMS_TO.rel]: referenceTo(DOCUMENT, `${TOP}/e2e.json`) }));
+		await runAsInstance(() =>
+			store.merge({ [NODE_KEY.type]: EARL_LABEL.testSubject, id: SUITE_URL, url: SUITE_URL, sourcePath: "e2e.json", generatedAtTime: AT, accessLevel: Access.private }),
+		);
+		const [one, two] = [featureOf(CONFIG_URL, "/features/one.feature"), featureOf(CONFIG_URL, "/features/two.feature")];
+		await ofConfig(store, CONFIG_URL, one, EARL_OUTCOME.passed, "2026-12-06T00:01:00.000Z");
+		await ofConfig(store, CONFIG_URL, two, EARL_OUTCOME.failed, "2026-12-06T00:02:00.000Z");
+		expect(await read(ports)).toEqual([
+			{ id: "config", verdict: VERDICT.refuted, parts: [one.id, two.id] },
+			{ id: "suite", verdict: VERDICT.refuted, parts: [one.id, two.id] },
+		]);
+		await ofConfig(store, CONFIG_URL, two, EARL_OUTCOME.passed, "2026-12-06T00:03:00.000Z");
+		expect((await read(ports)).map(({ verdict }) => verdict)).toEqual([VERDICT.proved, VERDICT.proved]);
+	});
+
+	it("reads, of two tests at one path under two repositories' tops, the one under the file's own", async () => {
+		const { store, ports } = storeWithPorts();
+		await store.merge(row("released", { [LinkRelations.CONFORMS_TO.rel]: releaseDocument }));
+		const own = featureOf(CONFIG_URL, "/features/release.feature");
+		const other = featureOf(`file://${OTHER_TOP}/suite/config.json`, "/features/release.feature");
+		await ofConfig(store, CONFIG_URL, own, EARL_OUTCOME.passed, "2026-12-06T00:01:00.000Z");
+		await ofConfig(store, `file://${OTHER_TOP}/suite/config.json`, other, EARL_OUTCOME.failed, "2026-12-06T00:02:00.000Z");
+		expect(await read(ports)).toEqual([{ id: "released", verdict: VERDICT.proved, parts: [own.id] }]);
+	});
+
+	it("refuses a requirement type past its bound, with a remedy that opens the type's collection", async () => {
+		const { store, ports } = storeWithPorts();
+		for (let i = 0; i <= DECLARED_READ_BOUND; i++) await store.merge(row(`row ${i}`));
+		expect(await readCriteria(ports)).toEqual(exceeded(ROW, DECLARED_READ_BOUND + 1));
 	});
 });

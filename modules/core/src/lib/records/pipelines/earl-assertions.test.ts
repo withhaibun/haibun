@@ -143,7 +143,7 @@ describe("a test case's kind", () => {
 	it("is required, so a writer that doesn't state it is refused", () => {
 		expect(TestCaseSchema.safeParse(stated).success).toBe(false);
 		expect(TestCaseSchema.safeParse({ ...stated, kind: "Other" }).success).toBe(false);
-		expect(TestCaseSchema.safeParse({ ...stated, kind: TEST_CASE_KIND.testModule }).success).toBe(true);
+		expect(TestCaseSchema.safeParse({ ...stated, kind: TEST_CASE_KIND.feature }).success).toBe(true);
 	});
 	it("is a waypoint for a waypoint's verdict, a quorum for an attestation and a check for a claim the reasoner tests", () => {
 		const asserted = { step: STEP, info: "", used: [], accessLevel: Access.private, testCaseLevel: Access.private };

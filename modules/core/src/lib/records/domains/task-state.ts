@@ -7,7 +7,8 @@
  */
 import * as z from "zod";
 import { IndividualAddressSchema, type TIndividualAddress } from "../../domains/references.js";
-import { VERDICT } from "../../domains/protocol.js";
+import { VERDICT, type TVerdict } from "../../domains/protocol.js";
+import type { TTestCase } from "../../domains/earl.js";
 import { REFUSAL_CAUSE, RefusalCauseSchema, UnheldCauseSchema, type TRefusalCause } from "../../domains/refusal.js";
 import { RemedySchema, type TRemedy } from "../../transport/domains/rpc-wire.js";
 import { InvalidationSchema, type TInvalidation } from "./invalidation.js";
@@ -107,3 +108,14 @@ export type TTaskStatesRead = z.infer<typeof TaskStatesReadSchema>;
  *  as a task. */
 export const incompleteSaid = (incomplete: readonly TIncompleteTask[]): string =>
 	`it requires ${incomplete.map(({ prerequisite, actionStatus }) => `${curieOf({ label: prerequisite.persistedAs, id: prerequisite.id })}, ${actionStatus === undefined ? "which the store doesn't hold as a task" : `whose actionStatus is ${actionStatus}`}`).join(", and ")}`;
+
+/** A requirement as the criteria read states it: its address, its name, the addresses of its parts, each a test case or a requirement,
+ *  and its verdict, derived from its parts (verdictOfEach), with whether an invalidation flags an assertion of a part. */
+export type TRequirement = TIndividualAddress & { readonly name: string; readonly parts: readonly TIndividualAddress[]; readonly verdict: TVerdict; readonly stale: boolean };
+
+/** A test case that is a part of a requirement, as the criteria read states it: its address, its name and kind as its record states them,
+ *  and its latest verdict, unknown where no assertion states one. */
+export type TTestPart = TTestVerdict & Pick<TTestCase, "name" | "kind">;
+
+/** What the criteria read returns: each requirement, and each test case that is a part of one and that the store holds. */
+export type TCriteriaRead = { readonly requirements: readonly TRequirement[]; readonly tests: readonly TTestPart[] };

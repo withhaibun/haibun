@@ -17,7 +17,7 @@ import { Access, AccessLevelSchema } from "../../domains/resources.js";
 import { EntailmentSchema } from "../../records/domains/claim.js";
 import { RemedySchema } from "../../transport/domains/rpc-wire.js";
 import { contractLines, StepContractSchema } from "./contract.js";
-import { SourceLinkSchema, type TDeclaredLine, type TSourceLink } from "../../domains/source-link.js";
+import { SourceLinkSchema, type TDeclaredLine, type TRepositoryLocation, type TSourceLink } from "../../domains/source-link.js";
 import { DomainUiSchema } from "../../domains/domain-preview.js";
 import type { TRegisteredDomain } from "../../domains/resources.js";
 
@@ -262,6 +262,8 @@ export type TDeclaredSources = {
 	line(line: TDeclaredLine): TSourceLink | undefined;
 	/** The path from the working directory of the file at `fromRepository`, its path from the top of the working directory's repository. */
 	workingPath(fromRepository: string): string;
+	/** The top of the repository that holds the file at `file`, a path from the working directory, with its path from that top. */
+	location(file: string): TRepositoryLocation | undefined;
 };
 
 /** A step as a definition states it, with whether its caller may call it, and the source that declares it where this instance does. */

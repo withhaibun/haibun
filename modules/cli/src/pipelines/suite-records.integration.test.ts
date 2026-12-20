@@ -33,7 +33,7 @@ import Haibun from "@haibun/core/steps/haibun-stepper.js";
 import VariablesStepper from "@haibun/core/steps/variables-stepper.js";
 import WayfareStepper from "@haibun/core/steps/wayfare-stepper.js";
 import LogicStepper from "@haibun/logic/logic-stepper.js";
-import type { TUnification } from "@haibun/core/lib/domains/goal-resolution.js";
+import { recordCriterionAddress, type TUnification } from "@haibun/core/lib/domains/goal-resolution.js";
 import type { TWorld } from "@haibun/core/lib/actuality/domains/world.js";
 import { RECORDS_STORE_BOUND, RECORDS_STORE_FILE, RECORDS_STORE_TYPES } from "@haibun/core/lib/records/domains/suite.js";
 import { readSuiteRuns } from "@haibun/core/lib/records/pipelines/suite-runs.js";
@@ -352,8 +352,13 @@ describe("a suite's records read by the unification", () => {
 		const result = await testWithWorld(world, "set unification from show unification", [Haibun, VariablesStepper, WayfareStepper, LogicStepper]);
 		close();
 		expect(result.ok).toBe(true);
-		const { suite: runs } = (await result.world.shared.get("unification")) as TUnification;
+		const { suite: runs, criteria } = (await result.world.shared.get("unification")) as TUnification;
 		const configUrl = pathToFileURL(config).href;
+		const featureCase = { persistedAs: EARL_LABEL.testCase, id: featureTestId(configUrl, FEATURE) };
+		expect(
+			criteria.find(({ address }) => address === recordCriterionAddress(featureCase)),
+			"each feature is a criterion as its latest run left it",
+		).toMatchObject({ record: featureCase, kind: TEST_CASE_KIND.feature, verdict: VERDICT.proved });
 		expect(runs.configs).toEqual([configUrl]);
 		expect(runs.features).toMatchObject([{ config: configUrl, path: FEATURE, name: "/features/a", outcome: EARL_OUTCOME.passed, cause: CAUSE_OF_FEATURE }]);
 		expect(runs.waypoints).toMatchObject([{ config: configUrl, waypoint: "Runs are counted", outcome: EARL_OUTCOME.passed }]);

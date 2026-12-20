@@ -12,7 +12,7 @@ import { VERDICT } from "../../domains/protocol.js";
 import { REFUSAL_CAUSE } from "../../domains/refusal.js";
 import { itemAt, valueAt } from "../../domains/item-at.js";
 import { curieOf } from "../domains/unit.js";
-import { TASK_STATE, type TTaskRead, type TTaskRecord, type TTaskState, type TTaskStatesResult } from "../domains/task-state.js";
+import { TASK_STATE, type TTaskRead, type TTaskRecord, type TTaskState, type TTaskStatesResult, type TTestVerdict } from "../domains/task-state.js";
 import { stronglyConnected } from "./strongly-connected.js";
 import { ACTION_STATUS, isUnfinished } from "../../domains/action-status.js";
 
@@ -21,6 +21,16 @@ const REPLACES = LinkRelations.REPLACES.rel;
 const CONFORMS_TO = LinkRelations.CONFORMS_TO.rel;
 const PART_OF = LinkRelations.PART_OF.rel;
 const HAD_PLAN = LinkRelations.HAD_PLAN.rel;
+
+/** The verdict of a requirement's parts taken together (C2): proved where each holds a proved verdict, unknown where there is no part or
+ *  a part holds none, else the first verdict among them that isn't proved; stale where an invalidation flags an assertion of a part. */
+export const verdictOfEach = (verdicts: readonly (Pick<TTestVerdict, "verdict" | "stale"> | undefined)[]): Pick<TTestVerdict, "verdict" | "stale"> => ({
+	verdict:
+		verdicts.length > 0 && verdicts.every((each) => each?.verdict === VERDICT.proved)
+			? VERDICT.proved
+			: (verdicts.find((each) => each !== undefined && each.verdict !== VERDICT.proved)?.verdict ?? VERDICT.unknown),
+	stale: verdicts.some((each) => each?.stale === true),
+});
 
 const keyOf = ({ persistedAs, id }: TIndividualAddress): string => curieOf({ label: persistedAs, id });
 const addressOf = ({ persistedAs, id }: TIndividualAddress): TIndividualAddress => ({ persistedAs, id });
@@ -78,8 +88,7 @@ export function taskStates({ tasks, edges, verdicts, unresolved }: TTaskRead): T
 	/** The address of the prerequisite `prerequisite`, a task the read holds. */
 	const addressHeld = (prerequisite: string): TIndividualAddress => addressOf(valueAt(taskOf, prerequisite, "a prerequisite the read holds"));
 	const unresolvedOf = Map.groupBy(unresolved, ({ task }) => keyOf(task));
-	const proved = new Set(verdicts.filter(({ verdict }) => verdict === VERDICT.proved).map(keyOf));
-	const staleTests = new Set(verdicts.filter(({ stale }) => stale).map(keyOf));
+	const verdictOf = new Map(verdicts.map((verdict) => [keyOf(verdict), verdict]));
 	return {
 		tasks: tasks.map((task) => {
 			const key = keyOf(task);
@@ -97,8 +106,8 @@ export function taskStates({ tasks, edges, verdicts, unresolved }: TTaskRead): T
 				[TASK_STATE.ready]:
 					unblocked && !replaced.has(key) && !claimed.has(key) && task.actionStatus === ACTION_STATUS.potential && (parts.get(key) ?? []).every((part) => isCompleted(part)),
 				[TASK_STATE.superseded]: replaced.has(key),
-				[TASK_STATE.stale]: task.invalidation !== undefined || conformsTo.some((test) => staleTests.has(test)),
-				[TASK_STATE.verified]: conformsTo.length > 0 && conformsTo.every((test) => proved.has(test)),
+				[TASK_STATE.stale]: task.invalidation !== undefined || verdictOfEach(conformsTo.map((test) => verdictOf.get(test))).stale,
+				[TASK_STATE.verified]: verdictOfEach(conformsTo.map((test) => verdictOf.get(test))).verdict === VERDICT.proved,
 			};
 			return {
 				...addressOf(task),

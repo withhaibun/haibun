@@ -3,7 +3,9 @@
  * except those the test states.
  */
 import type { z } from "zod";
-import type { UnificationSchema } from "@haibun/core/lib/domains/goal-resolution.js";
+import { UnificationSchema } from "@haibun/core/lib/domains/goal-resolution.js";
+import { criteriaOf } from "@haibun/core/lib/records/derivations/criteria.js";
+import type { TCriteriaRead } from "@haibun/core/lib/records/domains/task-state.js";
 import { HYPERMEDIA, TRACE_SEQ_PATH } from "@haibun/core/lib/domains/protocol.js";
 
 /** The unification as the step that shows it returns it, before a reader parses it. */
@@ -13,23 +15,31 @@ export type TOfferedPlan = TOffered["goals"][number]["resolution"]["plans"][numb
 /** A step the unification offers. */
 type TOfferedStep = TOffered["forward"][number];
 
-/** Returns the unification of the actuality `actuality`, empty except what `offered` states. */
-export const offeredSteps = (actuality: string, offered: Partial<TOffered> = {}): TOffered => ({
-	actuality,
-	findings: [],
-	satisfiedDomains: [],
-	satisfiedFacts: {},
-	composites: {},
-	waypoints: [],
-	watched: [],
-	features: [],
-	tasks: [],
-	conformedBy: {},
-	suite: { configs: [], features: [], waypoints: [] },
-	forward: [],
-	goals: [],
-	...offered,
-});
+/** The criteria read that states no requirement and no test case. */
+export const NO_CRITERIA_READ: TCriteriaRead = { requirements: [], tests: [] };
+
+/** Returns the unification of the actuality `actuality`, empty except what `offered` states, with the criteria `criteriaOf` derives from
+ *  its waypoints, watched statements, suite's features and goals and from `read`, where `offered` doesn't state its criteria. */
+export const offeredSteps = (actuality: string, offered: Partial<TOffered> = {}, read: TCriteriaRead = NO_CRITERIA_READ): TOffered => {
+	const stated = {
+		actuality,
+		findings: [],
+		satisfiedDomains: [],
+		satisfiedFacts: {},
+		composites: {},
+		waypoints: [],
+		watched: [],
+		features: [],
+		criteria: [],
+		suite: { configs: [], features: [], waypoints: [] },
+		forward: [],
+		goals: [],
+		...offered,
+	};
+	if (offered.criteria !== undefined) return stated;
+	const { waypoints, watched, suite, goals } = UnificationSchema.parse(stated);
+	return { ...stated, criteria: criteriaOf({ waypoints, watched, features: suite.features, goals }, read) };
+};
 
 /** Returns the step `stepperName`'s `stepName` as the unification offers it: ready to run, with an empty list of inputs, returning `outputs`. */
 export const offeredStep = (stepperName: string, stepName: string, outputs: string[]): TOfferedStep => ({

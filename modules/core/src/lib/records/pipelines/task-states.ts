@@ -9,7 +9,11 @@ import * as z from "zod";
 import { LinkRelations, isSubPropertyOf } from "../../domains/link-relations.js";
 import { getPersistedDomains } from "../../domains/domains.js";
 import { relOfProperty } from "../../domains/domain-topology.js";
-import { EARL_ASSERTION_EDGE, EARL_LABEL, TEST_CASE_SOURCE, TestResultSchema, VERDICT_OF_OUTCOME } from "../../domains/earl.js";
+import { fileURLToPath } from "node:url";
+import { EARL_ASSERTION_EDGE, EARL_LABEL, TEST_CASE_SOURCE, TEST_SUBJECT_SOURCE, TestCaseSchema, TestResultSchema, VERDICT_OF_OUTCOME } from "../../domains/earl.js";
+import { EARL_TEST_REQUIREMENT } from "../../domains/vocabularies.js";
+import type { TRepositoryLocation } from "../../domains/source-link.js";
+import { CONFIG_URL_SCHEME } from "../derivations/suite-runs.js";
 import type { TIndividualAddress } from "../../domains/references.js";
 import { holdsOneOf } from "../../steps/domains/quad-types.js";
 import { itemAt, valueAt } from "../../domains/item-at.js";
@@ -24,6 +28,9 @@ import {
 	type TTaskStates,
 	type TTaskStatesRead,
 	type TTestVerdict,
+	type TCriteriaRead,
+	type TRequirement,
+	type TTestPart,
 } from "../domains/task-state.js";
 import {
 	DECLARED_READ_BOUND,
@@ -40,7 +47,7 @@ import {
 } from "./declared-edge-reads.js";
 import { readReferenceNamings } from "./reference-naming.js";
 import type { TUnheldCause } from "../../domains/refusal.js";
-import { taskStates } from "../derivations/task-state.js";
+import { taskStates, verdictOfEach } from "../derivations/task-state.js";
 import { declaresType, staleOfRecords, type TStaleRecordsPorts } from "./stale-reads.js";
 import { ACTION_STATUS } from "../../domains/action-status.js";
 
@@ -51,9 +58,9 @@ export type TTaskStatesPorts = TStaleRecordsPorts & {
 	readonly files?: TDeclaredFiles;
 };
 
-/** The two paths of a file: `repositoryPath` states its path from the top of its repository, given its path from the working directory,
- *  or undefined where no package holds it, and `workingPath` states the inverse for a file of the working directory's repository. */
-export type TDeclaredFiles = { repositoryPath(workingPath: string): string | undefined; workingPath(repositoryPath: string): string };
+/** Where a file is held: `location` states the top of the repository that holds the file at a path from the working directory, with its
+ *  path from that top, or undefined outside a checkout. */
+export type TDeclaredFiles = { location(file: string): TRepositoryLocation | undefined };
 
 /** The field of each type of `domains` whose rel is `ancestor` or below it, by type. */
 const fieldsUnder = (domains: TTaskStatesPorts["domains"], ancestor: string): Map<string, string> =>
@@ -77,8 +84,9 @@ const VERDICT_OF_EACH_OUTCOME: ReadonlyMap<string, TTestVerdict["verdict"]> = ne
 /** Whether the store of `ports` holds tests' assertions: whether its domains declare EARL assertions. */
 const holdsAssertions = (ports: TTaskStatesPorts): boolean => declaresType(ports.domains, EARL_LABEL.assertion);
 
-/** A test's latest verdict as one store states it: when its assertion was made, the verdict, and whether an invalidation flags the assertion. */
-type TLatestVerdict = { readonly at: string; readonly verdict: TVerdict; readonly stale: boolean };
+/** A test's latest verdict as one store states it: when its assertion was made, the verdict, whether an invalidation flags the assertion,
+ *  and the id of the subject it was asserted of. */
+type TLatestVerdict = { readonly at: string; readonly verdict: TVerdict; readonly stale: boolean; readonly subject: string };
 
 /** Reads from `source` the latest verdict of each test of `ids`, by the test's id, from the latest EARL assertion whose test names it and
  *  its result, with whether an invalidation flags that assertion at the reader's level: one read of the assertions, one of their results
@@ -86,13 +94,15 @@ type TLatestVerdict = { readonly at: string; readonly verdict: TVerdict; readonl
 async function latestVerdictsIn(source: TStaleRecordsPorts, ids: readonly string[]): Promise<Map<string, TLatestVerdict> | TTaskReadRefusal> {
 	const assertions = await readBounded(source, { label: EARL_LABEL.assertion, filters: [holdsOneOf(EARL_ASSERTION_EDGE.test, ids)] });
 	if ("refused" in assertions) return assertions;
-	const latest = new Map<string, { at: string; assertion: string; result: TRecordName }>();
+	const latest = new Map<string, { at: string; assertion: string; result: TRecordName; subject: string }>();
 	for (const { address, vertex } of assertions) {
 		const [test] = referencedNames(vertex[EARL_ASSERTION_EDGE.test]);
 		const [result] = referencedNames(vertex[EARL_ASSERTION_EDGE.result]);
+		const [subject] = referencedNames(vertex[EARL_ASSERTION_EDGE.subject]);
 		const at = String(vertex.generatedAtTime);
 		const held = test === undefined ? undefined : latest.get(test.id);
-		if (test !== undefined && result !== undefined && (held === undefined || held.at < at)) latest.set(test.id, { at, assertion: address.id, result });
+		if (test !== undefined && result !== undefined && subject !== undefined && (held === undefined || held.at < at))
+			latest.set(test.id, { at, assertion: address.id, result, subject: subject.id });
 	}
 	if (latest.size === 0) return new Map();
 	const results = await readNamed(
@@ -106,61 +116,174 @@ async function latestVerdictsIn(source: TStaleRecordsPorts, ids: readonly string
 	);
 	const outcomes = new Map(results.map(({ address, vertex }) => [address.id, TestResultSchema.pick({ outcome: true }).parse(vertex).outcome]));
 	return new Map(
-		[...latest].flatMap(([id, { at, assertion, result }]) => {
+		[...latest].flatMap(([id, { at, assertion, result, subject }]) => {
 			const outcome = outcomes.get(result.id);
 			const verdict = outcome === undefined ? undefined : VERDICT_OF_EACH_OUTCOME.get(outcome);
-			return verdict === undefined ? [] : [[id, { at, verdict, stale: flagged.has(curieOf({ label: EARL_LABEL.assertion, id: assertion })) }] as const];
+			return verdict === undefined ? [] : [[id, { at, verdict, stale: flagged.has(curieOf({ label: EARL_LABEL.assertion, id: assertion })), subject }] as const];
 		}),
 	);
 }
 
-/** Reads the test cases whose `sourcePath` is one of `paths`, each a file's path from the top of its repository: the ids of the tests
- *  each path's file declares, by the path. */
+/** Reads the ids of the tests each path of `paths` declares, a file's path from the top of its repository, by the path: the test cases
+ *  whose `sourcePath` is the path, and each test asserted of a subject whose `sourcePath` is the path or of a subject that is part of one,
+ *  as a config's features are asserted of the config and a suite's configs are part of the suite. */
 async function testsDeclaredAt(ports: TTaskStatesPorts, paths: readonly string[]): Promise<Map<string, string[]> | TTaskReadRefusal> {
 	const declared = new Map<string, string[]>();
 	if (paths.length === 0) return declared;
+	const add = (path: string, test: string): void => {
+		const held = declared.get(path) ?? [];
+		if (!held.includes(test)) declared.set(path, [...held, test]);
+	};
 	const tests = await readBounded(ports, { label: EARL_LABEL.testCase, filters: [holdsOneOf(TEST_CASE_SOURCE, paths)] });
 	if ("refused" in tests) return tests;
-	for (const { address, vertex } of tests) {
-		const path = String(vertex[TEST_CASE_SOURCE]);
-		const held = declared.get(path) ?? [];
-		if (!held.includes(address.id)) declared.set(path, [...held, address.id]);
+	for (const { address, vertex } of tests) add(String(vertex[TEST_CASE_SOURCE]), address.id);
+	const subjects = await readBounded(ports, { label: EARL_LABEL.testSubject, filters: [holdsOneOf(TEST_SUBJECT_SOURCE, paths)] });
+	if ("refused" in subjects) return subjects;
+	if (subjects.length === 0) return declared;
+	// A subject is read for its own path and for the path of each subject it is part of.
+	const pathsOf = new Map(subjects.map(({ address, vertex }) => [address.id, [String(vertex[TEST_SUBJECT_SOURCE])]]));
+	const parts = await reaching(
+		ports,
+		edgesUnder(declaredEdges(ports.domains), LinkRelations.PART_OF.rel).filter(({ label }) => label === EARL_LABEL.testSubject),
+		subjects.map(({ address }) => address),
+	);
+	if ("refused" in parts) return parts;
+	for (const { subject, object } of parts) pathsOf.set(subject.id, [...new Set([...(pathsOf.get(subject.id) ?? []), ...(pathsOf.get(object.id) ?? [])])]);
+	const asserted = await readBounded(ports, { label: EARL_LABEL.assertion, filters: [holdsOneOf(EARL_ASSERTION_EDGE.subject, [...pathsOf.keys()])] });
+	if ("refused" in asserted) return asserted;
+	for (const { vertex } of asserted) {
+		const [test] = referencedNames(vertex[EARL_ASSERTION_EDGE.test]);
+		const [subject] = referencedNames(vertex[EARL_ASSERTION_EDGE.subject]);
+		if (test !== undefined && subject !== undefined) for (const path of pathsOf.get(subject.id) ?? []) add(path, test.id);
 	}
 	return declared;
 }
 
-/** The verdict of a document's tests taken together: proved where each holds a proved verdict, else the first verdict among them that
- *  isn't proved, or unknown where one holds none, stale where an invalidation flags one of their assertions. */
-const verdictOfEach = (verdicts: readonly (TLatestVerdict | undefined)[]): Pick<TLatestVerdict, "verdict" | "stale"> => ({
-	verdict: verdicts.every((each) => each?.verdict === VERDICT.proved)
-		? VERDICT.proved
-		: (verdicts.find((each) => each !== undefined && each.verdict !== VERDICT.proved)?.verdict ?? VERDICT.unknown),
-	stale: verdicts.some((each) => each?.stale === true),
-});
+/** The latest verdicts of what records conform to: of each target, its verdict, and the tests that are its parts with each one's verdict. */
+type TTargetVerdicts = {
+	readonly verdicts: readonly TTestVerdict[];
+	readonly testsOf: ReadonlyMap<string, readonly string[]>;
+	readonly latest: ReadonlyMap<string, TLatestVerdict>;
+};
 
 // X-DECISION: a record conforms to a test either by naming its EARL TestCase or by naming the document that declares it, since a
 // document's link names a path and no test case's id. A target that isn't a test case is read as a file named by its path from the working
 // directory, whatever the target's type, so core names no type of file, and as each test whose `sourcePath` is that file's path from the
-// top of its repository, since a test's path is the same from every working directory and a file's name isn't.
+// top of its repository, since a test's path is the same from every working directory and a file's name isn't. Two repositories can hold
+// a file at one path, so a file's test is one whose subject's file is held in the file's own repository, where the subject is a file.
 /** Reads the latest verdict of each of `targets`, what records conform to: of an EARL TestCase, its own, and of any other record, that of
- *  the tests whose `sourcePath` is the path of the file it names taken together, or none where no test states it or the ports hold no files. */
-async function latestVerdicts(ports: TTaskStatesPorts, targets: readonly TIndividualAddress[]): Promise<TTestVerdict[] | TTaskReadRefusal> {
-	if (targets.length === 0 || !holdsAssertions(ports)) return [];
+ *  the tests whose `sourcePath` is the path of the file it names taken together, or none where no test states it or the ports hold no files;
+ *  with the tests each target names, by the target's key. */
+async function targetVerdicts(ports: TTaskStatesPorts, targets: readonly TIndividualAddress[]): Promise<TTargetVerdicts | TTaskReadRefusal> {
+	const none: TTargetVerdicts = { verdicts: [], testsOf: new Map(), latest: new Map() };
+	if (targets.length === 0 || !holdsAssertions(ports)) return none;
 	const isTest = ({ persistedAs }: TIndividualAddress): boolean => persistedAs === EARL_LABEL.testCase;
-	const pathOf = new Map(
-		targets.filter((target) => !isTest(target)).flatMap(({ id }) => [ports.files?.repositoryPath(id)].flatMap((path) => (path === undefined ? [] : [[id, path] as const]))),
+	const locationOf = new Map(
+		targets.filter((target) => !isTest(target)).flatMap(({ id }) => [ports.files?.location(id)].flatMap((location) => (location === undefined ? [] : [[id, location] as const]))),
 	);
-	const declared = await testsDeclaredAt(ports, [...new Set(pathOf.values())]);
+	const declared = await testsDeclaredAt(ports, [...new Set([...locationOf.values()].map(({ path }) => path))]);
 	if ("refused" in declared) return declared;
 	const ids = [...new Set([...targets.filter(isTest).map(({ id }) => id), ...[...declared.values()].flat()])];
-	if (ids.length === 0) return [];
+	if (ids.length === 0) return none;
 	const latest = await latestVerdictsIn(ports, ids);
 	if ("refused" in latest) return latest;
-	return [...new Map(targets.map((target) => [addressKey(target), target])).values()].flatMap((target): TTestVerdict[] => {
-		const tests = isTest(target) ? undefined : declared.get(pathOf.get(target.id) ?? "");
-		const stated = isTest(target) ? latest.get(target.id) : tests === undefined ? undefined : verdictOfEach(tests.map((id) => latest.get(id)));
-		return stated === undefined ? [] : [{ persistedAs: target.persistedAs, id: target.id, verdict: stated.verdict, stale: stated.stale }];
+	/** Whether the test `test` is of the repository at `top`: its latest assertion's subject is a file that repository holds, or isn't a file. */
+	const ofRepository = (test: string, top: string): boolean => {
+		const subject = latest.get(test)?.subject;
+		const held = subject?.startsWith(CONFIG_URL_SCHEME) ? ports.files?.location(fileURLToPath(subject))?.top : undefined;
+		return held === undefined || held === top;
+	};
+	const testsOf = new Map(
+		[...new Map(targets.map((target) => [addressKey(target), target])).values()].map((target): [string, string[]] => {
+			if (isTest(target)) return [addressKey(target), [target.id]];
+			const location = locationOf.get(target.id);
+			return [addressKey(target), location === undefined ? [] : (declared.get(location.path) ?? []).filter((test) => ofRepository(test, location.top))];
+		}),
+	);
+	const verdicts = [...new Map(targets.map((target) => [addressKey(target), target])).values()].flatMap((target): TTestVerdict[] => {
+		const tests = testsOf.get(addressKey(target)) ?? [];
+		if (tests.length === 0) return [];
+		const stated = verdictOfEach(tests.map((id) => latest.get(id)));
+		return [{ persistedAs: target.persistedAs, id: target.id, verdict: stated.verdict, stale: stated.stale }];
 	});
+	return { verdicts, testsOf, latest };
+}
+
+/** The types of `domains` that are requirements: each whose topology states `subClassOf` EARL's TestRequirement. */
+export const requirementTypes = (domains: TTaskStatesPorts["domains"]): string[] =>
+	getPersistedDomains(domains)
+		.filter(({ topology }) => [topology.subClassOf].flat().includes(EARL_TEST_REQUIREMENT))
+		.map(({ topology }) => topology.persistedAs);
+
+/** Reads each record of a requirement type (requirementTypes) with its parts and its verdict, or the refusal of the read. A requirement's
+ *  parts are the tests it conforms to, a test case directly or those a file it conforms to declares, and each requirement that is part of
+ *  it. One bounded read of each requirement type, then one read of the verdicts of every part. */
+export async function readCriteria(ports: TTaskStatesPorts): Promise<TCriteriaRead | TTaskReadRefusal> {
+	const types = requirementTypes(ports.domains);
+	const reads: TRead[] = [];
+	for (const label of types) {
+		const read = await readBounded(ports, { label });
+		if ("refused" in read) return read;
+		reads.push(...read);
+	}
+	const edges = declaredEdges(ports.domains);
+	const conforming = edgesThrough(reads, edgesUnder(edges, LinkRelations.CONFORMS_TO.rel));
+	const held = new Set(reads.map(({ address }) => addressKey(address)));
+	const partOf = edgesThrough(reads, edgesUnder(edges, LinkRelations.PART_OF.rel)).filter(
+		({ subject, object }) => held.has(addressKey(object)) && addressKey(subject) !== addressKey(object),
+	);
+	const read = await targetVerdicts(
+		ports,
+		conforming.map(({ object }) => object),
+	);
+	if ("refused" in read) return read;
+	const testParts = Map.groupBy(
+		conforming.flatMap(({ subject, object }) => (read.testsOf.get(addressKey(object)) ?? []).map((id) => ({ subject, test: { persistedAs: EARL_LABEL.testCase, id } }))),
+		({ subject }) => addressKey(subject),
+	);
+	const requirementParts = Map.groupBy(partOf, ({ object }) => addressKey(object));
+	const partsOf = (key: string): TIndividualAddress[] => [
+		...new Map(
+			[...(testParts.get(key) ?? []).map(({ test }) => test), ...(requirementParts.get(key) ?? []).map(({ subject }) => subject)].map((part) => [addressKey(part), part]),
+		).values(),
+	];
+	const derived = new Map<string, Pick<TLatestVerdict, "verdict" | "stale">>();
+	/** The verdict of the requirement `key`, from its parts; a part that is part of itself, through other requirements, holds none. */
+	const verdictOf = (key: string, within: ReadonlySet<string>): Pick<TLatestVerdict, "verdict" | "stale"> | undefined => {
+		const known = derived.get(key);
+		if (known !== undefined) return known;
+		if (within.has(key)) return undefined;
+		const stated = verdictOfEach(
+			partsOf(key).map((part) => (part.persistedAs === EARL_LABEL.testCase ? read.latest.get(part.id) : verdictOf(addressKey(part), new Set([...within, key])))),
+		);
+		derived.set(key, stated);
+		return stated;
+	};
+	const nameOf = new Map(getPersistedDomains(ports.domains).map(({ topology }) => [topology.persistedAs, topology.displayLabel]));
+	const requirements = reads.map(({ address, vertex }): TRequirement => {
+		const key = addressKey(address);
+		const field = nameOf.get(address.persistedAs);
+		const named = field === undefined ? undefined : vertex[field];
+		const { verdict, stale } = verdictOf(key, new Set()) ?? { verdict: VERDICT.unknown, stale: false };
+		return { ...address, name: typeof named === "string" ? named : address.id, parts: partsOf(key), verdict, stale };
+	});
+	const partTests = [
+		...new Map(requirements.flatMap(({ parts }) => parts.filter(({ persistedAs }) => persistedAs === EARL_LABEL.testCase)).map((part) => [part.id, part])).values(),
+	];
+	const cases = await readNamed(ports, partTests);
+	if ("refused" in cases) return cases;
+	const tests = cases.map(({ address, vertex }): TTestPart => {
+		const { name, kind } = TestCaseSchema.pick({ name: true, kind: true }).parse(vertex);
+		const latest = read.latest.get(address.id);
+		return { ...address, name, kind, verdict: latest?.verdict ?? VERDICT.unknown, stale: latest?.stale ?? false };
+	});
+	return { requirements, tests };
+}
+
+/** Reads the latest verdict of each of `targets`, what records conform to (targetVerdicts). */
+async function latestVerdicts(ports: TTaskStatesPorts, targets: readonly TIndividualAddress[]): Promise<TTestVerdict[] | TTaskReadRefusal> {
+	const read = await targetVerdicts(ports, targets);
+	return "refused" in read ? read : [...read.verdicts];
 }
 
 const QueuedStatusSchema = z.enum(ACTION_STATUS);
@@ -286,48 +409,6 @@ export async function readTaskStates(ports: TTaskStatesPorts, records: readonly 
 			}),
 		),
 	};
-}
-
-/** The records that conform to the tests a read lists: each record once with its states, and the records of each test that a record
- *  conforms to, by the test's id. */
-export type TConformance = { readonly tasks: readonly TTaskStates[]; readonly conformedBy: ReadonlyMap<string, readonly TIndividualAddress[]> };
-
-/** Reads the `sourcePath` each test of `tests` states, by the test's id, in one read of the test cases, where the store holds tests'
- *  assertions. */
-async function sourcePathsOf(ports: TTaskStatesPorts, tests: readonly TIndividualAddress[]): Promise<Map<string, string> | TTaskReadRefusal> {
-	const paths = new Map<string, string>();
-	const named = tests.filter(({ persistedAs }) => persistedAs === EARL_LABEL.testCase);
-	if (named.length === 0 || !holdsAssertions(ports)) return paths;
-	const read = await readNamed(ports, named);
-	if ("refused" in read) return read;
-	for (const { address, vertex } of read) if (typeof vertex[TEST_CASE_SOURCE] === "string") paths.set(address.id, vertex[TEST_CASE_SOURCE]);
-	return paths;
-}
-
-/** The records that conform to a test of `tests`, each once with its states, and each test's records by the test's id, or the refusal
- *  of the read. One read of each declared edge whose rel is `conformsTo` or below it, then one read of the states of every record it
- *  returned. */
-export async function readConformedBy(ports: TTaskStatesPorts, tests: readonly TIndividualAddress[]): Promise<TConformance | TTaskReadRefusal> {
-	const declaredAt = await sourcePathsOf(ports, tests);
-	if ("refused" in declaredAt) return declaredAt;
-	const declared = declaredEdges(ports.domains);
-	const documentTypes = [...new Set(declared.filter(({ rel }) => isSubPropertyOf(rel, LinkRelations.CONFORMS_TO.rel)).flatMap(({ ranges }) => ranges))].filter(
-		(type) => type !== EARL_LABEL.testCase,
-	);
-	const { files } = ports;
-	const documentOf = new Map(files === undefined ? [] : [...declaredAt].map(([test, path]) => [test, files.workingPath(path)] as const));
-	const documents = [...new Set(documentOf.values())].flatMap((id) => documentTypes.map((persistedAs) => ({ persistedAs, id })));
-	const edges = await reaching(ports, edgesUnder(declared, LinkRelations.CONFORMS_TO.rel), [...tests, ...documents]);
-	if ("refused" in edges) return edges;
-	const conforming = [...new Map(edges.map(({ subject }) => [addressKey(subject), subject])).values()];
-	const read = await readTaskStates(ports, conforming);
-	if ("refused" in read) return read;
-	const stated = new Set(read.tasks.map(addressKey));
-	const conformsTo = (object: TIndividualAddress, test: TIndividualAddress): boolean =>
-		object.persistedAs === test.persistedAs ? object.id === test.id : object.persistedAs !== EARL_LABEL.testCase && object.id === documentOf.get(test.id);
-	const recordsOf = (test: TIndividualAddress): TIndividualAddress[] =>
-		edges.filter(({ object, subject }) => conformsTo(object, test) && stated.has(addressKey(subject))).map(({ subject }) => ({ persistedAs: subject.persistedAs, id: subject.id }));
-	return { tasks: read.tasks, conformedBy: new Map(tests.flatMap((test) => [recordsOf(test)].flatMap((records) => (records.length === 0 ? [] : [[test.id, records] as const])))) };
 }
 
 /** Returns each record of `required`, in its order, that isn't a completed task: one the store doesn't hold as a task, a reference or an

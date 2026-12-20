@@ -22,6 +22,8 @@ import {
 	tapPane,
 } from "@haibun/shu/test/step-ui.js";
 import { PANES, SHU_CONCERNS, SHU_TARGETS as T } from "@haibun/shu/domains/concern-targets.js";
+import { GOAL_KIND } from "@haibun/core/lib/domains/goal-resolution.js";
+import { TEST_CASE_KIND } from "@haibun/core/lib/domains/earl.js";
 import { NOTE_DOMAIN, NOTE_LABEL } from "@haibun/core/lib/domains/resources.js";
 import { SEQ_PATH_LABEL } from "@haibun/core/lib/domains/record-labels.js";
 import { DOMAIN_PAGE_CONCERN, DOMAIN_PAGE_LOCATOR } from "@haibun/web-playwright/domains.js";
@@ -200,16 +202,16 @@ export const features: TKirejiExport = {
 		...enterStepMode,
 		...passesStepForm("LogicStepper-showUnification"),
 		page.waitFor(UNIFICATION_CONCERN),
-		page.waitFor(T["unification-goals"]),
+		page.waitFor(T["unification-facet"](GOAL_KIND)),
 
 		scenario({ scenario: "Ensure on a waypoint whose outcome holds a placeholder takes the placeholder's value" }),
 		"A waypoint's outcome can hold a placeholder, which makes the waypoint a rule. The rule's card holds the ensure form with the outcome as a sentence and an input for the placeholder, in place. The form calls ensure with the outcome and the value entered, and the waypoint's wayfare runs for that value. The card states no verdict and no refusal, since a rule is proved where a line binds its placeholders.",
 		wayfareHeading("Greet someone"),
 		"set greeted to {who}",
 		`waypoint ${GREETED} with variable greeted is {who}`,
-		"The reader puts the actions bar away, so the waypoints it would cover stand clear, and opens the panel's list of waypoints, which its summary leads.",
+		"The reader puts the actions bar away, so the waypoints it would cover stand clear, and opens the panel's section of waypoints, which its summary leads.",
 		...collapseActionsBar,
-		setAs({ what: "waypoints list", domain: DOMAIN_PAGE_LOCATOR, value: JSON.stringify(`${targetSelector(T["unification-waypoints"])} > summary`) }),
+		setAs({ what: "waypoints list", domain: DOMAIN_PAGE_LOCATOR, value: JSON.stringify(`${targetSelector(T["unification-facet"](TEST_CASE_KIND.waypoint))} > summary`) }),
 		click({ target: "waypoints list" }),
 		namedTarget("greeted-unwatched", T["waypoint-unwatched"](GREETED)),
 		namedTarget("greeted-verdict", T["waypoint-state"](GREETED)),
@@ -331,13 +333,13 @@ export const features: TKirejiExport = {
 		"A reader closes the Unification view. A later step runs, and the page reloads. Both leave the pane closed. The server replays its event history to every page that connects, and a view shown in that history must not reopen itself.",
 		...tapPane(T["tap-action-close"], PANES.UNIFICATION),
 		"page has settled",
-		page.waitForGone(T["unification-goals"]),
+		page.waitForGone(T["unification-facet"](GOAL_KIND)),
 		set({ what: "closed-pane-check", value: '"still closed"' }),
 		"page has settled",
-		page.waitForGone(T["unification-goals"]),
+		page.waitForGone(T["unification-facet"](GOAL_KIND)),
 		reloadPage({}),
 		"page has settled",
-		page.waitForGone(T["unification-goals"]),
+		page.waitForGone(T["unification-facet"](GOAL_KIND)),
 
 		scenario({ scenario: "Variable inspection: `show vars` should produce an entry per variable set above" }),
 

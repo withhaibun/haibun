@@ -8,7 +8,7 @@ import path from "node:path";
 import { SourceMap } from "node:module";
 import { fileURLToPath } from "node:url";
 import { moduleDirsOf, moduleRootOf } from "./dependency-state.js";
-import type { TDeclaredLine, TDeclaredSource } from "../domains/source-link.js";
+import type { TDeclaredLine, TDeclaredSource, TRepositoryLocation } from "../domains/source-link.js";
 import { ORIGIN_IN, type TCallSite, type TModuleOrigin, type TResolveOrigin } from "../domains/declared-at.js";
 import { packageLocation, packageNameOf } from "./workspace-lib.js";
 
@@ -45,6 +45,14 @@ export function checkoutOf(dir: string): string | undefined {
 export function repositoryPathOf(file: string): string | undefined {
 	const top = checkoutOf(path.dirname(file));
 	return top === undefined ? undefined : path.relative(top, file);
+}
+
+/** Returns the top of the git checkout that holds `file`, by the file's real path where it exists, with the file's path from that top, or
+ *  undefined outside a checkout. Two repositories that hold a file at one path name two files, which the top tells apart. */
+export function repositoryLocationOf(file: string): TRepositoryLocation | undefined {
+	const real = nodeFS.existsSync(file) ? nodeFS.realpathSync(file) : path.resolve(file);
+	const top = checkoutOf(path.dirname(real));
+	return top === undefined ? undefined : { top, path: path.relative(top, real) };
 }
 
 /** Returns the top of the git checkout that holds a directory. */

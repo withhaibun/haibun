@@ -36,3 +36,6 @@ export function sourceLink(location: TDeclaredSource, bases: TSourceBases, fileU
 
 /** Returns a source link's words: its package, its path from the top of its repository and its line, as a link to it reads. */
 export const sourceLinkSaid = (source: TSourceLink): string => `${source.package}:${source.path}#L${source.line}`;
+
+/** Where a file is held: the top of the git checkout that holds it, and its path from that top. */
+export type TRepositoryLocation = { readonly top: string; readonly path: string };

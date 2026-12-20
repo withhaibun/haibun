@@ -17,8 +17,10 @@ import { LEVEL_STATUS } from "../actuality/domains/level-status.js";
 import { CauseSchema } from "../actuality/domains/feature-trace.js";
 import { SuiteRunsSchema } from "../records/domains/suite.js";
 import { OpenDeclarationSchema } from "../transport/domains/rpc-wire.js";
-import { TaskStatesSchema } from "../records/domains/task-state.js";
-import { IndividualAddressSchema } from "./references.js";
+import { TEST_CASE_KIND, TEST_CASE_KIND_HOLDS, TEST_REQUIREMENT_HOLDS } from "./earl.js";
+import { IndividualAddressSchema, type TIndividualAddress } from "./references.js";
+import { curieOf } from "../records/domains/unit.js";
+import { HAIBUN_URN } from "./vocabularies.js";
 import { RefusalCauseSchema } from "./refusal.js";
 
 export const DOMAIN_GOAL_RESOLUTION = "goal-resolution";
@@ -150,10 +152,52 @@ const WatchedStatementSchema = z
 	.strict();
 export type TWatchedStatement = z.infer<typeof WatchedStatementSchema>;
 
-/** The records that conform to the tests the unification lists: each record of any type that states dcterms:conformsTo to the EARL
- *  TestCase of a waypoint, of a feature of a suite's config or of a watched statement, once with its task states, and the records of
- *  each such test by the test case's id, read within the bound of one read of task states. */
-const conformance = { tasks: z.array(TaskStatesSchema), conformedBy: z.record(z.string(), z.array(IndividualAddressSchema)) };
+/** The kind a goal states as a criterion: a goal is a test case computed from the loaded steps, and isn't stored (C6). */
+export const GOAL_KIND = "Goal" as const;
+/** What a goal is, in EARL's terms, as a view's section of goals states it in one line. */
+export const GOAL_HOLDS = "A goal, a test case proved where a fact of its domain is held.";
+
+/** The classes of a criterion: a requirement, whose verdict its parts state, and a test case, judged by its own latest verdict. */
+export const CRITERION_CLASS = { requirement: "TestRequirement", testCase: "TestCase" } as const;
+export type TCriterionClass = (typeof CRITERION_CLASS)[keyof typeof CRITERION_CLASS];
+/** The kinds of test case a criterion states: each of `TEST_CASE_KIND`, and a goal. */
+export const CRITERION_KINDS = [...Object.values(TEST_CASE_KIND), GOAL_KIND] as const;
+export type TCriterionKind = (typeof CRITERION_KINDS)[number];
+
+/** A criterion of the unification: its address, a stored record's typed CURIE or a goal's URN; the stored record where it is one; its class;
+ *  its kind, where it is a test case; its name; its verdict; whether an invalidation flags its assertion or one of its parts'; and the
+ *  addresses of its parts, each a criterion, where it is a requirement. */
+export const CriterionSchema = z
+	.object({
+		address: z.string().min(1),
+		record: IndividualAddressSchema.optional(),
+		class: z.enum(CRITERION_CLASS),
+		kind: z.enum(CRITERION_KINDS).optional(),
+		name: z.string(),
+		verdict: z.enum(VERDICT),
+		stale: z.boolean(),
+		parts: z.array(z.string().min(1)),
+	})
+	.strict();
+export type TCriterion = z.infer<typeof CriterionSchema>;
+
+/** The address of the criterion that is the stored record `record`: its typed CURIE. */
+export const recordCriterionAddress = ({ persistedAs, id }: TIndividualAddress): string => curieOf({ label: persistedAs, id });
+/** The address of the criterion that is the goal of `domain`: its URN, since no record is stored under a goal. */
+export const goalCriterionAddress = (domain: string): string => `${HAIBUN_URN.goal}${domain}`;
+
+/** The facets of the unification's criteria, in the order a view states them: the requirements, then each kind of test case in the
+ *  order of `TEST_CASE_KIND`, then the goals (C9). */
+export const CRITERION_FACETS = [CRITERION_CLASS.requirement, ...CRITERION_KINDS] as const;
+export type TCriterionFacet = (typeof CRITERION_FACETS)[number];
+/** The facet a criterion is listed under: its class where it is a requirement, else its kind. */
+export const facetOf = ({ class: stated, kind }: Pick<TCriterion, "class" | "kind">): TCriterionFacet => {
+	if (stated === CRITERION_CLASS.requirement) return CRITERION_CLASS.requirement;
+	if (kind === undefined) throw new Error("a criterion that is a test case states its kind, and this one states none");
+	return kind;
+};
+/** What the criteria of each facet are, in one line, declared once beside each class and kind. */
+export const FACET_HOLDS: Record<TCriterionFacet, string> = { [CRITERION_CLASS.requirement]: TEST_REQUIREMENT_HOLDS, ...TEST_CASE_KIND_HOLDS, [GOAL_KIND]: GOAL_HOLDS };
 
 /** Where a feature's status is read: its level in this actuality, once the level ends; the trace the last recorded actuality states of
  *  it, which the repository's store of records holds; or neither, where the feature has no recorded verdict. */
@@ -266,8 +310,8 @@ export function lintFindingLine(finding: TLintFinding): string {
 
 /** The unification: the snapshot, the waypoints, the watched statements, the features of this actuality, the lint findings of the step
  *  graph and of the chain of features and waypoints, the ways the chain is incomplete, the runs of the suite whose store the actuality
- *  reads, each config's features and waypoints with the cause of each feature's run or skip, and the records that conform to a test it
- *  lists. */
+ *  reads, each config's features and waypoints with the cause of each feature's run or skip, and its criteria: each requirement, each test
+ *  case it lists and each goal, with its verdict (C7). */
 export const UnificationSchema = z
 	.object({
 		...snapshot,
@@ -276,7 +320,7 @@ export const UnificationSchema = z
 		features: z.array(FeatureEntrySchema),
 		findings: z.array(LintFindingSchema),
 		suite: SuiteRunsSchema,
-		...conformance,
+		criteria: z.array(CriterionSchema),
 	})
 	.strict();
 export type TUnification = z.infer<typeof UnificationSchema>;

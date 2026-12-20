@@ -336,6 +336,10 @@ and a record the type it asserts (∈) and the types the ontology entails (⊨ �
 column, as it does in every view, and an open axioms pane moves to the frame that states the node, since the pane follows the
 page's active record. An edge a reader chooses opens the frame that states it in the axioms pane.
 
+### The unification
+
+`show unification` states what actuality can prove and what it has proved (`modules/logic/src/pipelines/goals.ts`): the steps on offer, each goal's resolution over the producer rules, the waypoints, the watched statements, the features of this actuality, the lint's findings over the step graph and the chain of features and waypoints, the runs of the suite whose store the actuality reads, and its criteria. A criterion is a requirement or a test case in EARL's terms, each once by its address (`modules/core/src/lib/records/derivations/criteria.ts`). A test case is a waypoint, a watched statement, a feature of a suite's config, a claim, a quorum, a check or a goal, judged by its own latest verdict. A requirement is a record whose type states `subClassOf` EARL's `TestRequirement`; its parts are the tests it states `dcterms:conformsTo` to, a test case or the file that declares tests, and each requirement that is part of it, and it is proved where each part is (`readCriteria` in `modules/core/src/lib/records/pipelines/task-states.ts`). The Unification view lists the criteria in one section for each facet, a requirement's class or a test case's kind, each section opening with the line its class or kind declares in core, what failed first, then what is stale or assumed, then what is proved, then what is unknown.
+
 ## Domains
 
 Domains are **safeguards**. They define exactly what values are allowed, preventing typos and invalid data from breaking tests. Often useful for observations.

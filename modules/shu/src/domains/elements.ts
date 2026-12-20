@@ -1,6 +1,8 @@
 /** Shared constants for custom events and data attributes across shu components. */
 import * as z from "zod";
 import { ChatStatusSchema } from "@haibun/core/lib/conversation/domains/turn-status.js";
+import { CRITERION_CLASS, GOAL_KIND, type TCriterionFacet } from "@haibun/core/lib/domains/goal-resolution.js";
+import { TEST_CASE_KIND } from "@haibun/core/lib/domains/earl.js";
 
 /** The author of a chat message: the reader's question or the model's reply. */
 export const ChatRoleSchema = z.enum(["user", "llm"]);
@@ -11,17 +13,22 @@ export const NOTHING_SELECTED_LABEL = "All";
 
 export const PASSAGE_REVEAL = { block: "center", inline: "nearest", behavior: "smooth" } as const;
 
-/** The sections of the Unification view, each named as its label states it, in the order the view shows them. */
-export const UNIFICATION_SECTION = {
-	tasks: "Tasks",
-	features: "Features",
-	waypoints: "Waypoints",
-	watched: "Watched statements",
-	goals: "Goals",
-	findings: "Findings",
-	chain: "Domain chain",
-} as const;
+/** The sections of the Unification view beside its criteria's, each named as its label states it, in the order the view shows them after
+ *  the criteria's. */
+export const UNIFICATION_SECTION = { findings: "Findings", chain: "Domain chain" } as const;
 export type TUnificationSection = keyof typeof UNIFICATION_SECTION;
+
+/** The label of the Unification view's section of each facet of its criteria. */
+export const UNIFICATION_FACET: Record<TCriterionFacet, string> = {
+	[CRITERION_CLASS.requirement]: "Requirements",
+	[TEST_CASE_KIND.waypoint]: "Waypoints",
+	[TEST_CASE_KIND.watchedStatement]: "Watched statements",
+	[TEST_CASE_KIND.feature]: "Features",
+	[TEST_CASE_KIND.claim]: "Claims",
+	[TEST_CASE_KIND.quorum]: "Quorums",
+	[TEST_CASE_KIND.check]: "Checks",
+	[GOAL_KIND]: "Goals",
+};
 
 export const CLIENT_CACHE_SECTION = {
 	server: "server",
@@ -48,7 +55,7 @@ export const STORED_TYPE_PROP = "vertexLabel";
 
 /** The hash params that carry a deep-link into the Unification view: the goal the view opens, or the waypoint it opens instead. The
  *  chain view and the projection's links write them. The Unification view and the chain view read them. */
-export const UNIFICATION_PARAM = { GOAL: "u-goal", WAYPOINT: "u-waypoint" } as const;
+export const UNIFICATION_PARAM = { GOAL: "u-goal", WAYPOINT: "u-waypoint", CRITERION: "u-criterion" } as const;
 
 /** The custom property a docked pane sets on its positioning host to the height of its closed strip. The host reserves
  *  that height, so the closed pane doesn't cover content. */

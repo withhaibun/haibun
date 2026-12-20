@@ -36,8 +36,9 @@ import { EDGE_KIND, NODE_KIND, featureNodeKind, waypointNodeKind, type TGraph, t
 import { producingStepRecord } from "@haibun/core/lib/seq-path.js";
 import { stepLabelOf } from "./steps.js";
 
-/** A link to the Unification view, opened on the goal or waypoint a node names. */
-const unificationAt = (param: (typeof UNIFICATION_PARAM)[keyof typeof UNIFICATION_PARAM], value: string): string => hashWithColumns([SHU_TAG.UNIFICATION], { [param]: value });
+/** A link to the Unification view, opened on the goal, the waypoint or the criterion `param` names as `value`. */
+export const unificationHref = (param: (typeof UNIFICATION_PARAM)[keyof typeof UNIFICATION_PARAM], value: string): string =>
+	hashWithColumns([SHU_TAG.UNIFICATION], { [param]: value });
 
 /** The chain projection consumes the waypoint fields it renders: a subset of the core panel entry. */
 type TWaypointSnapshot = Pick<TWaypointEntry, "outcome" | "method" | "verdict" | "proofStatements"> & { cause?: string };
@@ -167,7 +168,7 @@ export function projectDomainChain(a: TUnificationSnapshot): TGraph {
 	/** A domain's node: its verdict as its kind, a link to it in the Unification view, and its one producer, if one. */
 	const domainNode = (d: string): TGraphNode => {
 		if (d === SOURCE_DOMAIN) return { id: d, label: `${SOURCE_DOMAIN} without preconditions`, kind: NODE_KIND.default };
-		const node: TGraphNode = { id: d, label: d, kind: resolvedToKind(goalVerdicts.get(d)), link: { href: unificationAt(UNIFICATION_PARAM.GOAL, d) } };
+		const node: TGraphNode = { id: d, label: d, kind: resolvedToKind(goalVerdicts.get(d)), link: { href: unificationHref(UNIFICATION_PARAM.GOAL, d) } };
 		const producer = producersByDomain.get(d);
 		if (producer) node.invokes = { stepperName: producer.stepperName, stepName: producer.stepName };
 		return node;
@@ -207,7 +208,7 @@ export function projectDomainChain(a: TUnificationSnapshot): TGraph {
 		for (const [composite, ranges] of Object.entries(a.composites)) {
 			for (const [fieldName, fieldDomain] of Object.entries(ranges)) {
 				const fieldId = fieldNodeId(composite, fieldName);
-				nodes.push({ id: fieldId, label: `${fieldName} : ${fieldDomain}`, kind: NODE_KIND.field, link: { href: unificationAt(UNIFICATION_PARAM.GOAL, fieldDomain) } });
+				nodes.push({ id: fieldId, label: `${fieldName} : ${fieldDomain}`, kind: NODE_KIND.field, link: { href: unificationHref(UNIFICATION_PARAM.GOAL, fieldDomain) } });
 				declareDomain(fieldDomain);
 				declareDomain(composite);
 				edges.push({ from: fieldDomain, to: fieldId, label: undefined, kind: EDGE_KIND.default });
@@ -227,7 +228,7 @@ export function projectDomainChain(a: TUnificationSnapshot): TGraph {
 				label: `waypoint: ${w.outcome}`,
 				kind: waypointNodeKind(w.verdict),
 				hint: waypointHint(w),
-				link: { href: unificationAt(UNIFICATION_PARAM.WAYPOINT, w.outcome) },
+				link: { href: unificationHref(UNIFICATION_PARAM.WAYPOINT, w.outcome) },
 				invokes: { stepperName, stepName },
 			});
 			drawn.add(w.outcome);

@@ -411,10 +411,11 @@ export const {
 	"graph-source-reason": plain("The reason for the axioms pane's verdict"),
 
 	// The Unification view and the domain chain.
-	"unification-goals": plain("The section of the goals the Unification view lists"),
-	"unification-waypoints": plain("The section of the waypoints the Unification view lists"),
-	"unification-watched": plain("The section of the statements subscribers watch"),
-	"unification-features": plain("The section of the features of a suite's configs, each as its latest run left it"),
+	"unification-facet": keyed("A section of the Unification view's criteria, by its facet: a requirement's class or a test case's kind"),
+	"unification-facet-holds": keyed("The line that opens a section of criteria and states what its criteria are, by its facet"),
+	"unification-criterion": keyed("A criterion of the Unification view, by its address: a stored record's typed CURIE or a goal's URN"),
+	"unification-criterion-state": keyed("The badge of a criterion's verdict, which opens its record, by the criterion's address"),
+	"unification-part": keyed("A requirement's link to one of its parts, by the part's address"),
 	"unification-feature": keyed("A feature of a suite's config, how its latest run ended and why it ran or was skipped, by its test case's id"),
 	"unification-feature-state": keyed("The badge of a feature's verdict, which opens its test case, by its test case's id"),
 	"unification-findings": plain("The section of what the unification's lint found"),
@@ -437,11 +438,6 @@ export const {
 	"waypoint-select": keyed("The control that selects a waypoint, lighting the features that establish it and use it, by its outcome"),
 	"waypoint-standing-query": keyed("The link to the standing query a waypoint is registered as, by the waypoint's outcome"),
 	"waypoint-unwatched": keyed("The cause the read rule states of a waypoint whose proof isn't a read, which isn't registered as a standing query, by its outcome"),
-	"conformed-by": keyed(
-		"The list of the records that state dcterms:conformsTo to a test, a waypoint's, a watched statement's or a suite's feature's, each with its task states, by the test case's id",
-	),
-	"unification-tasks": plain("The tasks the Unification view lists: the records that conform to its tests"),
-	"unification-task": keyed("A task of the Unification view, with its task states and the tests it conforms to, by its record's typed CURIE"),
 	watched: keyed("A statement a subscriber watches, with its line and its verdict, by its standing query's id"),
 	"watched-state": keyed("The badge of a watched statement's verdict, which opens its derivation, by its standing query's id"),
 	"domain-chain-graph": plain("The domain chain's graph"),
