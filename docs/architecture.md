@@ -188,10 +188,10 @@ whose options start it. Throughout actuality, `onEvent(event)` is called for eac
 
 For example, when `click "Sign In"` executes:
 1. `beforeStep` debugger can pause here
-4. `onEvent` broadcasts the step start to monitors
-2. WebPlaywright's `click` step action runs
-3. `afterStep` monitors record the result, and each rule over step records that `after every` states proves its statement
-4. `onEvent` broadcasts the step completion to monitors
+2. `onEvent` broadcasts the step start to monitors
+3. WebPlaywright's `click` step action runs
+4. `afterStep` monitors record the result, and each rule over step records that `after every` states proves its statement. WebPlaywright fails the step where the page threw an uncaught error during it, and reads the page after each line of a feature for the targets a module declares as faults: a fault that no line located fails the line after which it leaves the page, or the feature's last line where it stays (`modules/web-playwright/src/pipelines/page-faults.ts`)
+5. `onEvent` broadcasts the step completion to monitors
 
 ## Logic System
 

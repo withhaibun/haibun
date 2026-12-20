@@ -20,7 +20,7 @@ export const typeText = (session: BrowserSession, text: string): Promise<void> =
 export const enterInto = (session: BrowserSession, what: string, field: TStepValue): Promise<TActionResult> =>
 	attempted(`enter "${what}" into ${String(field.value)}`, () =>
 		session.withScope(async (scope) => {
-			const locator = locateByDomain(scope, field, session.targets);
+			const locator = locateByDomain(scope, field, session);
 			if ((await locator.evaluate((element) => element.tagName.toLowerCase())) !== "select") return void (await locator.fill(what));
 			await locator.selectOption({ value: what }).catch((byValue: unknown) =>
 				locator.selectOption({ label: what }).catch((byLabel: unknown) => {
@@ -32,7 +32,7 @@ export const enterInto = (session: BrowserSession, what: string, field: TStepVal
 
 export const selectOption = (session: BrowserSession, option: string, field: TStepValue): Promise<TActionResult> =>
 	attempted(`select "${option}" for ${String(field.value)}`, () =>
-		session.withScope(async (scope) => void (await locateByDomain(scope, field, session.targets).selectOption({ label: option }))),
+		session.withScope(async (scope) => void (await locateByDomain(scope, field, session).selectOption({ label: option }))),
 	);
 
 /** Activates the target by pointer in the mode the step names: a single click, the double click a reader uses to select a word of the
@@ -40,7 +40,7 @@ export const selectOption = (session: BrowserSession, option: string, field: TSt
 export const click = (session: BrowserSession, target: TStepValue, mode: TClickMode = CLICK_MODE.pointer): Promise<TActionResult> =>
 	attempted(`click ${String(target.value)}${mode === CLICK_MODE.pointer ? "" : ` using ${mode}`}`, () =>
 		session.withScope(async (scope) => {
-			const located = locateByDomain(scope, target, session.targets);
+			const located = locateByDomain(scope, target, session);
 			if (mode === CLICK_MODE.double) {
 				await located.waitFor({ state: VISIBLE });
 				const at = await located.evaluate((element) => {
@@ -77,7 +77,7 @@ export type TPointIn = { across: number; down: number };
 
 /** Returns the page's pixel at `at` in the first element a target locates, and the element. Throws where the element isn't shown. */
 async function pointerAt(session: BrowserSession, scope: TPageScope, target: TStepValue, at: TPointIn) {
-	const located = locateByDomain(scope, target, session.targets).first();
+	const located = locateByDomain(scope, target, session).first();
 	const box = await located.boundingBox();
 	if (box === null) throw new Error(`${String(target.value)} isn't visible, so the pointer can't be moved to it`);
 	return { mouse: located.page().mouse, x: box.x + box.width * at.across, y: box.y + box.height * at.down };
@@ -110,7 +110,7 @@ export const dragOver = (session: BrowserSession, target: TStepValue, at: TPoint
 
 /** Moves the pointer over the element a target locates, as a reader pointing at it does; the pointer leaves it for the next target. */
 export const hoverOver = (session: BrowserSession, target: TStepValue): Promise<TActionResult> =>
-	attempted(`hover over ${String(target.value)}`, () => session.withScope((scope) => locateByDomain(scope, target, session.targets).first().hover()));
+	attempted(`hover over ${String(target.value)}`, () => session.withScope((scope) => locateByDomain(scope, target, session).first().hover()));
 
 /** Waits for the first element a target locates: a page target the catalog declares until it is attached to the DOM,
  *  since a panel that shows the key states it before a reader takes it, and every other locator until it is visible. */
@@ -121,7 +121,7 @@ export const waitFor = (session: BrowserSession, target: TStepValue): Promise<TA
 			const { targets } = session;
 			const { finds } = pageTargetOf(row, String(target.value), row.exact, targets);
 			const attached = "concern" in finds && targets[finds.concern] !== undefined;
-			await locateByDomain(scope, target, targets)
+			await locateByDomain(scope, target, session)
 				.first()
 				.waitFor({ state: attached ? "attached" : VISIBLE });
 		}),
@@ -129,13 +129,13 @@ export const waitFor = (session: BrowserSession, target: TStepValue): Promise<TA
 
 /** Waits until the first element a target locates is gone: detached or hidden, so a page that took it away is proved at once. */
 export const waitGone = (session: BrowserSession, target: TStepValue): Promise<TActionResult> =>
-	attempted(`wait until ${String(target.value)} is gone`, () => session.withScope((scope) => locateByDomain(scope, target, session.targets).first().waitFor({ state: "hidden" })));
+	attempted(`wait until ${String(target.value)} is gone`, () => session.withScope((scope) => locateByDomain(scope, target, session).first().waitFor({ state: "hidden" })));
 
 /** Turns the mouse wheel over the element a target locates, up by the element's own height, as a reader reading back does. */
 export const scrollUpAScreen = (session: BrowserSession, target: TStepValue): Promise<TActionResult> =>
 	attempted(`scroll ${String(target.value)} up a screen`, () =>
 		session.withScope(async (scope) => {
-			const located = locateByDomain(scope, target, session.targets).first();
+			const located = locateByDomain(scope, target, session).first();
 			await located.hover();
 			await located.page().mouse.wheel(0, -(await located.evaluate((element) => element.clientHeight)));
 		}),
@@ -143,13 +143,13 @@ export const scrollUpAScreen = (session: BrowserSession, target: TStepValue): Pr
 
 /** Clicks what a way finds. A click by way matches part of the element's text, as Playwright does by default. */
 export const clickBy = (session: BrowserSession, target: string, way: TFindWay): Promise<TActionResult> =>
-	attempted(`click "${target}" by ${way}`, () => session.withScope((scope) => locateWith(scope, wayLocator(way), target, false, session.targets).click()));
+	attempted(`click "${target}" by ${way}`, () => session.withScope((scope) => locateWith(scope, wayLocator(way), target, false, session).click()));
 
 export const blur = (session: BrowserSession, what: TStepValue): Promise<void> =>
-	session.withScope((scope) => locateByDomain(scope, what, session.targets).evaluate((element) => (element as HTMLElement).blur()));
+	session.withScope((scope) => locateByDomain(scope, what, session).evaluate((element) => (element as HTMLElement).blur()));
 
 export const uploadFile = (session: BrowserSession, file: string, selector: TStepValue): Promise<void> =>
-	session.withScope((scope) => locateByDomain(scope, selector, session.targets).setInputFiles(file));
+	session.withScope((scope) => locateByDomain(scope, selector, session).setInputFiles(file));
 
 export const resizeWindow = (session: BrowserSession, width: number, height: number): Promise<void> => session.withPage((page) => page.setViewportSize({ width, height }));
 
@@ -191,7 +191,7 @@ export async function withinContainer<T>(session: BrowserSession, container: TSt
 	// A container is found as any page target is, and a container nested in another is found within it. One read states its tag
 	// and whether its own tree slots in content from outside it; the read runs in the page, so it holds its check itself.
 	const found = await session.withScope(async (scope) => {
-		const located = locateByDomain(scope, container, session.targets);
+		const located = locateByDomain(scope, container, session);
 		const read = await located
 			.evaluate((element) => ({ tag: element.tagName, slotted: [...element.querySelectorAll("slot")].some((slot) => slot.assignedNodes({ flatten: true }).length > 0) }))
 			.catch((error: unknown) => {

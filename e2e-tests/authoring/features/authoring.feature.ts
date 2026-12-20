@@ -7,6 +7,8 @@ import { SHU_CONCERNS, SHU_TARGETS as T } from "@haibun/shu/domains/concern-targ
 import { SHU_TAG } from "@haibun/shu/domains/elements.js";
 import { SEQ_PATH_LABEL } from "@haibun/core/lib/domains/resources.js";
 import { DOMAIN_PAGE_LOCATOR, TARGET_ORDINAL } from "@haibun/web-playwright/domains.js";
+import { causeSaid } from "@haibun/core/lib/domains/refusal.js";
+import { UNDECLARED_DISJOINT } from "@haibun/core/lib/actuality/pipelines/declared-types.js";
 
 /** X-DECISION: the page proves no key, and a step's validation names the action a step lacks only for a caller that proved a key, so this
  *  feature proves the person's side of the declaring steps' gate through the configuration's allowance.
@@ -40,7 +42,7 @@ export const features: TKirejiExport = {
 		"Scenario: A declaration that names a type that isn't declared is refused, with the field to correct",
 		"The refusal states its cause and its remedy, an edit of the declaration's field that names the undeclared type.",
 		views.enterInStepInput('"set of Hue by id, with name, disjoint with Nonesuch, stored at private"'),
-		views.runLastStepFormRefused(),
+		views.lastStepFormRefuses(JSON.stringify(causeSaid(UNDECLARED_DISJOINT))),
 		holdsText(T["refusal-remedy"], "Correct @disjointWith", LAST_FORM),
 
 		"Scenario: A waypoint's rule saved through its form applies in the feature",

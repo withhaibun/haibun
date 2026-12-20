@@ -11,6 +11,9 @@ import { SHU_TAG } from "./elements.js";
 
 const plain = (description: string) => ({ keyed: false, description }) as const;
 const keyed = (description: string) => ({ keyed: true, description }) as const;
+/** A target a page draws where something failed, which a feature reads where it expects the failure. */
+const fault = (description: string) => ({ keyed: false, fault: true, description }) as const;
+const keyedFault = (description: string) => ({ keyed: true, fault: true, description }) as const;
 
 export const {
 	targets: SHU_TARGETS,
@@ -272,7 +275,8 @@ export const {
 
 	// A refusal, a record's claims and a step's proof.
 	refusal: plain("A refusal"),
-	"refusal-cause": plain("A refusal's cause"),
+	"refusal-cause": fault("A refusal's cause"),
+	"field-error": keyedFault("The error of a form's field, by the field's input"),
 	"refusal-status": plain("A refusal's status"),
 	"refusal-remedy": plain("A refusal's remedy, a control"),
 	"entity-claim-status": plain("The status of a claim of the whole record, or of a field the record's view doesn't show, which opens the derivation of the step that made it"),

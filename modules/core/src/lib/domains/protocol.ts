@@ -492,6 +492,14 @@ export type TProvenanceIdentifier = { in?: string; seq: number[]; when: string }
 // Result Types
 
 export type TSeqPath = number[];
+/** How many places of a line's seqPath come before its place in its feature: the host and the feature. */
+const FEATURE_PLACES = 2;
+/** The seqPath of a feature's line: `[hostId, featureNum, scenarioNum, ...resolved]`, where `resolved` is the line's place among its
+ *  scenario's lines, as the resolver numbers them. A multi-host deployment sets a hostId for each instance, so observations from
+ *  different instances don't collide, and a cross-host join can union them by seqPath. */
+export const lineSeqPath = (hostId: number, featureNum: number, scenarioNum: number, resolved: readonly number[]): TSeqPath => [hostId, featureNum, scenarioNum, ...resolved];
+/** The place in its feature of the line at `seqPath`, as `lineSeqPath` states it: its scenario, then its place among the scenario's lines. */
+export const placeInFeature = (seqPath: readonly number[]): TSeqPath => seqPath.slice(FEATURE_PLACES);
 
 /**
  * An action's result with the trace of its step.

@@ -15,6 +15,7 @@
 		"e2e-tests/tests",
 		"mcp-server",
 		"modules/shu/tests-basic-auth",
+		"modules/shu/tests-voice-ui",
 		"modules/shu/tests-profile/config.json",
 		"modules/shu/tests-profile/config-reopened.json",
 		"modules/shu/tests"

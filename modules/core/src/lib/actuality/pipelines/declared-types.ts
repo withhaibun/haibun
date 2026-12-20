@@ -20,9 +20,10 @@ import { ORIGIN_IN, type TDeclarationOrigin } from "../../domains/declared-at.js
 import type { TFeatureStep } from "../../steps/domains/stepper.js";
 import { formatSeqPath } from "../domains/seq-path.js";
 
-/** The field of a type's declaration that names the types it doesn't share a record with, and the issue of a name that isn't a declared type. */
+/** The field of a type's declaration that names the types it doesn't share a record with. */
 const DISJOINT_WITH = "@disjointWith";
-const UNDECLARED_TYPE = "undeclared-type";
+/** The cause of a declaration refused for naming, as a type it doesn't share a record with, a name that isn't a declared type. */
+export const UNDECLARED_DISJOINT = { cause: REFUSAL_CAUSE.invalid, field: DISJOINT_WITH, issue: "undeclared-type" } as const;
 /** The issue of a declaration whose domain is already registered. */
 export const REGISTERED_DOMAIN = "registered-domain";
 /** The fields of a `set of …` line a refusal names. */
@@ -73,7 +74,7 @@ export function declareType(world: TWorld, domain: string, spec: string, origin:
 		const doc: THypermediaContext = spec.startsWith("{") ? fromJsonText(HypermediaContextSchema).parse(spec) : parseHypermediaDeclProse(domain, spec);
 		const persisted = Object.values(world.domains).flatMap(({ topology }) => (isPersisted(topology) ? [topology.persistedAs] : []));
 		const unknown = (doc[DISJOINT_WITH] === undefined ? [] : doc[DISJOINT_WITH]).filter((type) => !persisted.includes(type));
-		if (unknown.length > 0) return actionRefused({ cause: REFUSAL_CAUSE.invalid, field: DISJOINT_WITH, issue: UNDECLARED_TYPE }, { do: REMEDY.edit, field: DISJOINT_WITH });
+		if (unknown.length > 0) return actionRefused(UNDECLARED_DISJOINT, { do: REMEDY.edit, field: DISJOINT_WITH });
 		const { topology, schema } = hypermediaDomainFromContext(domain, doc);
 		const definition: TDomainDefinition = { selectors: [domain.toLowerCase()], schema: fromJsonText(schema), description: domain, topology, ui: { declared: true }, origin };
 		registerDomains(world, [[definition]]);

@@ -8,7 +8,7 @@
  *   - SPA's whenSiteMetadataReady resolves; loadUiExtensions imports the JS.
  *   - Custom element renders inside shu-actions-bar in the `ask` mode.
  *
- * Used by tests/features/voice-ui.feature.ts.
+ * Used by tests-voice-ui/features/voice-ui.feature.ts, whose group alone loads it.
  */
 import { MEDIA_TYPE } from "@haibun/core/lib/domains/media-types.js";
 import * as z from "zod";
@@ -49,12 +49,8 @@ export default class VoiceUITestStepper extends AStepper implements IHasCycles {
 				}),
 			],
 		}),
-		// The ui concern is declared in every feature that loads this stepper (it is
-		// in the shared config.json), so every SPA tries to import the component JS.
-		// Serve the asset in every feature, not only the one that calls
-		// `serveTestComponent`: so the other features don't log a failed import.
-		// `clearMounted()` (web-server startFeature, runs first) drops the prior
-		// feature's routes, so re-registering here each feature is correct.
+		// The ui concern is declared in every feature of a group that loads this stepper, so each feature's page imports the
+		// component's script, which each feature's server serves. The web server's startFeature drops the last feature's routes.
 		startFeature: () => this.serveTestComponentRoute(),
 	};
 

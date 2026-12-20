@@ -4550,6 +4550,10 @@
 						"keyed": {
 							"type": "boolean"
 						},
+						"fault": {
+							"type": "boolean",
+							"const": true
+						},
 						"description": {
 							"type": "string",
 							"minLength": 1

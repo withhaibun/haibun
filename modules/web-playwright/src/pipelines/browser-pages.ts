@@ -16,7 +16,7 @@ const TIMEOUT_ERROR = "TimeoutError";
 export const timedOut = (error: unknown): boolean => error instanceof Error && error.name === TIMEOUT_ERROR;
 
 /** The page of the tab the subject numbers, or undefined where that tab is absent: a read never opens one. */
-async function pageOfTab(session: BrowserSession, world: TWorld, tab: number): Promise<Page | undefined> {
+export async function pageOfTab(session: BrowserSession, world: TWorld, tab: number): Promise<Page | undefined> {
 	const pages = session.pages;
 	if (pages === undefined || !pages.hasPage(world.tag.featureNum, tab)) return undefined;
 	return await pages.page(world.tag.featureNum, tab);
@@ -26,7 +26,7 @@ async function pageOfTab(session: BrowserSession, world: TWorld, tab: number): P
 export function browserPages(session: BrowserSession, world: TWorld): TBrowserPages {
 	const { featureNum } = world.tag;
 	/** The locator of the target, found the way the domain's row of `PAGE_LOCATORS` locates. */
-	const locate = (scope: TPageScope, mode: TLocatorMode, target: string): Locator => locateWith(scope, mode, target, mode.exact, session.targets);
+	const locate = (scope: TPageScope, mode: TLocatorMode, target: string): Locator => locateWith(scope, mode, target, mode.exact, session);
 	/** Runs the action at the first element the target locates, or undefined where the element doesn't arrive by the session's timeout. */
 	const atFirst = async <TReturn>(
 		mode: TLocatorMode,

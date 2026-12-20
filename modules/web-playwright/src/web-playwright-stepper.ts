@@ -33,7 +33,7 @@ import {
 	stringOrError,
 } from "@haibun/core/lib/domains/util.js";
 import type { TWorld } from "@haibun/core/lib/world.js";
-import { OK, Origin, type TActionResult } from "@haibun/core/lib/domains/protocol.js";
+import { OK, Origin, ownFailure, type TActionResult } from "@haibun/core/lib/domains/protocol.js";
 import type { AStorage } from "@haibun/domain-storage/domains/storage.js";
 import { WEBSERVER } from "@haibun/web-server-hono/domains/web-server.js";
 import type { IWebServer } from "@haibun/web-server-hono/defs.js";
@@ -70,7 +70,8 @@ import {
 	WebPlaywrightDomains,
 } from "./domains/web-playwright.js";
 import { BrowserSession, type TPageAction } from "./pipelines/browser-session.js";
-import { browserPages } from "./pipelines/browser-pages.js";
+import { browserPages, pageOfTab } from "./pipelines/browser-pages.js";
+import { faultConcerns, PageFaults, unreadFaultSaid, type TUnreadFault } from "./pipelines/page-faults.js";
 import { connecting, loadedResult, loadingExtension, type TLoadedExtension } from "./pipelines/browser-options.js";
 import { expectDownload, receiveDownload } from "./pipelines/downloads.js";
 import { runningExtension } from "./pipelines/extension.js";
@@ -106,7 +107,7 @@ import { captureScreenshot } from "./pipelines/screenshots.js";
 import type { TBrowserOptions, TBrowserRelay, TTwin } from "./ports.js";
 import { browserPorts, closeBrowsers, serveRelay, type TBrowserPorts } from "./root.js";
 import { counted } from "@haibun/core/lib/domains/hypermedia.js";
-import { declareSteps } from "@haibun/core/lib/steps/domains/stepper.js";
+import { declareSteps, type TFeatureStep } from "@haibun/core/lib/steps/domains/stepper.js";
 import { OUTSIDE_ACTION } from "@haibun/core/lib/domains/vocabularies.js";
 
 /** The action that attaches a browser a person runs to the relay. */
@@ -142,6 +143,15 @@ export class WebPlaywright extends AStepper implements IHasOptions, IHasCycles {
 	kind = StepperKinds.BROWSER;
 	static readonly PERSISTENT_DIRECTORY = "PERSISTENT_DIRECTORY";
 	description = "Navigate pages, click elements, fill forms, capture screenshots, and make REST API calls";
+	/** Reads the faults the current tab's page draws after `line`, and returns each that no line read and the line judges. A page the
+	 *  session didn't open, as one it adopted, is its owner's browsing, and a call after the features end isn't a line. */
+	async #unreadFaults(line: TFeatureStep): Promise<TUnreadFault[]> {
+		if (!this.#faults.reading) return [];
+		const page = await pageOfTab(this.session, this.getWorld(), this.session.tab);
+		if (page === undefined || page.isClosed() || this.session.pages?.isAdopted(page)) return [];
+		return await this.#faults.afterLine(page, faultConcerns(this.session.targets), this.session.stepLocated(), line);
+	}
+
 	cyclesWhen = { startActuality: CycleWhen.FIRST - 1, startFeature: CycleWhen.FIRST - 1 };
 	options = {
 		TWIN: { desc: "copy each element a step locates into a twin page", parse: (input: string) => boolOrError(input) },
@@ -176,6 +186,8 @@ export class WebPlaywright extends AStepper implements IHasOptions, IHasCycles {
 	/** The extension the launched browser loads, and what its manifest declares it runs. */
 	#extension: TLoadedExtension | undefined;
 	#twinPage: TTwin | undefined;
+	/** The faults the feature's page draws, read after each of its lines. */
+	readonly #faults = new PageFaults();
 
 	get storage(): AStorage {
 		return this.madeWithWorld(this.#storage, "storage");
@@ -313,18 +325,20 @@ export class WebPlaywright extends AStepper implements IHasOptions, IHasCycles {
 				this.getWorld().eventLogger.debug(`the failure screenshot wasn't captured: ${errorDetail(e)}`),
 			);
 		},
-		beforeStep: () => {
-			this.session.beforeStep();
+		beforeStep: ({ featureStep }) => {
+			this.session.beforeStep(ownFailure(featureStep));
 			return Promise.resolve();
 		},
 		afterStep: async ({ featureStep }) => {
 			await this.session.releaseAfter(inCall()?.step);
 			// A page error fails the step that acted on the page, never another stepper's step dispatched meanwhile.
-			if (featureStep.action.stepperName !== constructorName(this)) return {};
-			const thrown = this.session.stepErrors();
-			if (thrown.length === 0) return {};
+			const thrown = featureStep.action.stepperName === constructorName(this) ? this.session.stepErrors() : [];
 			// The page's uncaught exception during this step fails it with its cause, before a later wait times out without one.
-			const failed = `uncaught browser error during step: ${thrown.join(" | ")}`;
+			const errors = thrown.length === 0 ? [] : [`uncaught browser error during step: ${thrown.join(" | ")}`];
+			// A fault the page drew that no line read fails the feature's line it is judged at, whichever stepper states the line.
+			const faults = ownFailure(featureStep) ? (await this.#unreadFaults(featureStep)).map(unreadFaultSaid) : [];
+			if (errors.length + faults.length === 0) return {};
+			const failed = [...errors, ...faults].join("; ");
 			this.getWorld().eventLogger.log(featureStep, "error", failed);
 			return { failed };
 		},
@@ -333,6 +347,7 @@ export class WebPlaywright extends AStepper implements IHasOptions, IHasCycles {
 		},
 		startFeature: async ({ resolvedFeature, index }) => {
 			this.session.startFeature();
+			await this.#faults.startFeature(resolvedFeature);
 			// The property readers of the locator domains and of `browser-page` reach the page through the port, published
 			// once the session is made, the way a storage publishes its files to the FilePath readers.
 			(this.getWorld().runtime as Record<string, unknown>)[WEB_PAGES] = browserPages(this.session, this.getWorld());
@@ -340,6 +355,7 @@ export class WebPlaywright extends AStepper implements IHasOptions, IHasCycles {
 			await writeFeatureArtifact(this.storage, index, resolvedFeature);
 		},
 		endFeature: async ({ shouldClose }) => {
+			await this.#faults.endFeature();
 			// A failed or last feature leaves its browser open.
 			if (shouldClose) await endFeature({ session: this.session, world: this.getWorld(), storage: this.storage, files: this.#browser.files, captureVideo: this.captureVideo });
 			if (this.#twinPage) await this.#twinPage.writePage();

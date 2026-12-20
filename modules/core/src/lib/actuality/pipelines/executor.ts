@@ -9,7 +9,9 @@ import { basename } from "path";
 import { RUN_AUTHORITY, runAuthorizedWith } from "../../domains/capability-context.js";
 import { proverOf, type TWorld } from "../domains/world.js";
 import { hasCycles, type AStepper, type TResolvedFeature, type TEndFeature, type TEndActuality } from "../../steps/domains/stepper.js";
-import { STAY, STEP_DELAY, CONTINUE_AFTER_ERROR, FEATURE_START, SCENARIO_START, STATUS, ResolvedFeaturesArtifact, isPendingScenario } from "../../domains/protocol.js";
+import { STAY, STEP_DELAY, CONTINUE_AFTER_ERROR, FEATURE_START, STATUS, ResolvedFeaturesArtifact, lineSeqPath } from "../../domains/protocol.js";
+import { itemAt } from "../../domains/item-at.js";
+import { linePlaces, SCENARIO_STARTS } from "../derivations/line-places.js";
 import type { TLevelEnd } from "../machines/actuality.js";
 import type { TExecutorResult, TFeatureResult, TStepResult, THaibunEvent } from "../../domains/protocol.js";
 import { setStepperWorldsAndDomains } from "../../domains/util.js";
@@ -245,9 +247,9 @@ export class FeatureExecutor {
 			featureEvent(featureNum, { path: feature.path, name: featureNameOf(feature), sourcePath: featureSourcePath(world, feature) }, { stage: "start" }, world.clock.now()),
 		);
 
-		// The scenario a step is in, by its ordinal among the feature's scenarios, or 0 before the first scenario. A feature
-		// heading after a scenario starts a scenario too, from the variables the feature's steps before its first scenario
-		// left, so each step's path and its scenario's events state one number, and a number doesn't repeat.
+		// The scenario a step is in, and the lines that start one, as linePlaces states them. A feature heading after a scenario starts
+		// its scenario from the variables the feature's steps before its first scenario left.
+		const places = linePlaces(feature.featureSteps);
 		let running: { ordinal: number; name: string; at: number } | undefined;
 		let ordinal = 0;
 		let baseVars = new FeatureVariables(world);
@@ -266,35 +268,29 @@ export class FeatureExecutor {
 
 		for (const [at, step] of feature.featureSteps.entries()) {
 			const { actionName } = step.action;
-			const pendingHeading = actionName === SCENARIO_START && isPendingScenario(step.in);
+			const { scenario, starts } = itemAt(places, at);
 			// A pending scenario doesn't start a level. Its heading ends the running scenario, takes the next ordinal and runs as a step.
-			if (pendingHeading) {
+			if (starts === SCENARIO_STARTS.pending) {
 				if (running) await endScenario(STATUS.completed);
 				if (ordinal === 0) baseVars = await FeatureVariables.carrying(world, await world.shared.carried());
-				ordinal = ordinal + 1;
+				ordinal = scenario;
 				pending.push(step.in.replace(/^[\w ]+:\s*/, ""));
 			}
-			if ((actionName === SCENARIO_START && !pendingHeading) || (actionName === FEATURE_START && running)) {
+			if (starts === SCENARIO_STARTS.running) {
 				if (running) await endScenario(STATUS.completed);
 				// The steps before the first scenario end where it starts: every scenario, and the next feature, starts from
 				// what they left. Taken here once rather than after each of them, since a copy of the variables after every
 				// step grows with the steps a long background has run.
 				if (ordinal === 0) baseVars = await FeatureVariables.carrying(world, await world.shared.carried());
 				else if (actionName === FEATURE_START) world.shared = await FeatureVariables.carrying(world, await baseVars.carried());
-				ordinal = ordinal + 1;
+				ordinal = scenario;
 				running = { ordinal, name: step.in.replace(/^\w+:\s*/, ""), at };
 				const started = scenarioEvent(featureNum, running.ordinal, running.name, { stage: "start" }, world.clock.now());
 				await moveActuality(world, started, digestFields(scenarioDigest(feature.featureSteps, at)));
 				await doStepperCycle(this.steppers, "startScenario", { scopedVars: await FeatureVariables.carrying(world, await world.shared.carried()) });
 			}
 
-			const augmentedStep = {
-				...step,
-				// The seqPath is [hostId, featureNum, scenarioNum, ...resolverStepSeq]. A multi-host deployment sets a hostId
-				// for each instance, so observations from different instances don't collide. A cross-host join can union them
-				// by seqPath.
-				seqPath: [world.tag.hostId, featureNum, ordinal, ...step.seqPath],
-			};
+			const augmentedStep = { ...step, seqPath: lineSeqPath(world.tag.hostId, featureNum, ordinal, step.seqPath) };
 
 			const result = await proveStep({ registry: this.registry, world, steppers: this.steppers }, augmentedStep);
 			// A line that is unknown for a cause outside the actuality, a service that doesn't respond or a required task that isn't completed,

@@ -112,6 +112,9 @@ export const noPropertyRefusal = (label: string, field: string): string => `the 
 export const fieldMissingSaid = (where: string, missing: string, has: readonly string[]): string =>
 	has.length > 0 ? `${where} doesn't have ${missing}; it has ${has.join(", ")}` : `${where} doesn't have ${missing}, since it doesn't hold fields`;
 
+/** The refusal of a template whose placeholder `name` names no variable that is set. */
+export const placeholderUnsetSaid = (name: string): string => `the template's placeholder {${name}} names no variable that is set`;
+
 export class FeatureVariables {
 	private store: QuadStore;
 	/** Each secret variable's value, by name, apart from the graph, which holds the obscured value. Resolution, `carried`
@@ -358,7 +361,7 @@ export class FeatureVariables {
 			const resolved = await this.resolveTerm({ term: name, origin: Origin.defined }, featureStep, { secure: true });
 			if (resolved.value === undefined) {
 				if (options?.lenient) continue;
-				return { error: `Variable ${name} not found` };
+				return { error: placeholderUnsetSaid(name) };
 			}
 			// A value built from a secret is a secret.
 			if (resolved.secret === true || this.isSecret(name)) secret = true;

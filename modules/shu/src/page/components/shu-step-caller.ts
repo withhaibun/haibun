@@ -541,7 +541,7 @@ export class ShuStepCaller extends ShuElement<typeof EmptyStateSchema> {
 
 	#fieldError(name: string): TemplateResult | typeof nothing {
 		const error = this.#call.fieldErrors[name];
-		return error === undefined ? nothing : html`<span class="field-error">${error}</span>`;
+		return error === undefined ? nothing : html`<span class="field-error" data-concern=${SHU_CONCERNS["field-error"]} data-concern-key=${this.#concernKey(name)}>${error}</span>`;
 	}
 
 	#textInput(name: string, testName: string, placeholder: string, type: "text" | "number", onInput: (e: Event) => void = this.#resize): TemplateResult {

@@ -94,7 +94,10 @@ describe("a declared page target", () => {
 				.locator("p")
 				.nth(1)
 				.evaluate((element, key) => element.setAttribute("data-concern-key", key), ODD_KEY);
-			const located = locateWith(page, locateRow(DOMAIN_PAGE_CONCERN), targets["graph-node"](ODD_KEY), false, buildConcernCatalog({}, declarations).targets);
+			const located = locateWith(page, locateRow(DOMAIN_PAGE_CONCERN), targets["graph-node"](ODD_KEY), false, {
+				targets: buildConcernCatalog({}, declarations).targets,
+				located: () => undefined,
+			});
 			expect(await located.count()).toBe(1);
 			expect(await located.textContent()).toBe("odd");
 		} finally {

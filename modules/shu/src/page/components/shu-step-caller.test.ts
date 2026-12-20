@@ -23,7 +23,7 @@ import "./shu-step-caller.js";
 import type { ShuStepCaller } from "./shu-step-caller.js";
 import { resolveOrigin } from "@haibun/core/lib/adapters/source-files.js";
 import { pageConcern, SHU_CONCERNS, SHU_TARGETS } from "../../domains/concern-targets.js";
-import { concernSelector, targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
+import { CONCERN_ATTRIBUTE, concernSelector, targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
 import { PREVIEW_BOUND } from "@haibun/core/lib/domains/domain-preview.js";
 import { StepMethodSchema } from "@haibun/core/lib/steps/domains/step-method.js";
 import { LIMITED_TO_METHOD } from "@haibun/core/lib/step-discovery.js";
@@ -286,6 +286,21 @@ describe("shu-step-caller", () => {
 		expect(errorText(caller)).toMatch(/invalid input/i);
 		expect(calls, "the step isn't called").toBe(0);
 		expect(caller.executed).toBe(true);
+	});
+
+	it("states a field's error as the field-error target, keyed as the field's input is", async () => {
+		const caller = await aCaller({
+			method: "Test-name",
+			stepperName: "Test",
+			stepName: "name",
+			pattern: "name {who}",
+			paramDomains: { who: "string" },
+			inputSchema: { type: "object", properties: { who: { type: "string", minLength: 2 } }, required: ["who"] },
+		});
+		await called(caller, { who: "a" });
+		const input = caller.shadowRoot?.querySelector(concernSelector({ concern: SHU_CONCERNS["step-input"] }));
+		const fieldError = caller.shadowRoot?.querySelector(concernSelector({ concern: SHU_CONCERNS["field-error"] }));
+		expect([fieldError?.getAttribute(CONCERN_ATTRIBUTE.key), fieldError?.textContent]).toEqual([input?.getAttribute(CONCERN_ATTRIBUTE.key), expect.stringMatching(/.+/)]);
 	});
 
 	it("shows a fixed statement that holds placeholders as its sentence, and calls the statement with each placeholder's term", async () => {

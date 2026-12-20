@@ -1,0 +1,49 @@
+{
+	"$schema": "../../../node_modules/@haibun/cli/haibun-cli-actualities.schema.json",
+	"linux-x64-16x-amd-ryzen-7-pro-7840u-w-radeon-780m-graphics": {
+		"08b2d3e0830015b5": {
+			"actuality": {
+				"text": "modules/shu/tests-voice-ui, node_modules/@haibun/web-playwright/waypoints, modules/shu/waypoints",
+				"status": "failed",
+				"error": "0.1.2.3: page has settled (uncaught browser error during step: RefusedCall: client-blips: warn: MonitorStepper-logClient: the call isn't signed by a key that this instance has delegated to (sign the call with a key that this instance has delegated to. Until a call is signed that way, its refusal doesn't show whether the step exists or which action it requires)\n    at e.answerOf (http://localhost:12246/assets/page/chunks/chunk-KMOMPSCZ.js:1:50532)\n    at async http://localhost:12246/assets/page/chunks/chunk-KMOMPSCZ.js:1:48380\n    at async e.follow (http://localhost:12246/assets/page/chunks/chunk-KMOMPSCZ.js:1:48274))",
+				"tookMs": 1200,
+				"digest": {
+					"sources": "140ee2b728f0d089a8b98969e76f45d06761bae766c9607f0ca38c79cbc31e35"
+				}
+			},
+			"features": {
+				"/features/voice-ui.feature.ts": {
+					"text": "UI extension propagation: domain ui → concern catalog → SPA actions bar",
+					"status": "failed",
+					"error": "0.1.2.3: page has settled (uncaught browser error during step: RefusedCall: client-blips: warn: MonitorStepper-logClient: the call isn't signed by a key that this instance has delegated to (sign the call with a key that this instance has delegated to. Until a call is signed that way, its refusal doesn't show whether the step exists or which action it requires)\n    at e.answerOf (http://localhost:12246/assets/page/chunks/chunk-KMOMPSCZ.js:1:50532)\n    at async http://localhost:12246/assets/page/chunks/chunk-KMOMPSCZ.js:1:48380\n    at async e.follow (http://localhost:12246/assets/page/chunks/chunk-KMOMPSCZ.js:1:48274))",
+					"tookMs": 1000,
+					"digest": {
+						"source": "11b874ff1ae832ba9a3503af9cd0842db844b289"
+					},
+					"steps": 6
+				}
+			}
+		},
+		"13eb702e6bf5b31f": {
+			"actuality": {
+				"text": "modules/shu/tests-voice-ui, node_modules/@haibun/web-playwright/waypoints, modules/shu/waypoints",
+				"status": "passed",
+				"tookMs": 2300,
+				"digest": {
+					"sources": "aae18ff9b71c826c9c3fbe9915cbf6b2c7fd43f235a92975b3c6dbdf18ecfb5c"
+				}
+			},
+			"features": {
+				"/features/voice-ui.feature.ts": {
+					"text": "UI extension propagation: domain ui → concern catalog → SPA actions bar",
+					"status": "passed",
+					"tookMs": 1200,
+					"digest": {
+						"source": "11b874ff1ae832ba9a3503af9cd0842db844b289"
+					},
+					"steps": 17
+				}
+			}
+		}
+	}
+}

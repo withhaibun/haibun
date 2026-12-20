@@ -147,7 +147,7 @@ export const views = {
 	openStepInput: () => "open the actions bar's step input",
 	enterInStepInput: (statement: string) => `enter ${statement} in the actions bar's step input`,
 	runLastStepForm: () => "run the last step form in the actions bar",
-	runLastStepFormRefused: () => "run the last step form in the actions bar, which refuses it",
+	lastStepFormRefuses: (cause: string) => `run the last step form in the actions bar, which refuses it as ${cause}`,
 	askWhy: (view: string) => `ask why in ${targetTerm(view)}, which opens the frames of its proof`,
 };
 
@@ -261,12 +261,8 @@ const lastStepForm = [
 	`set ${LAST_FORM} as page-locator to "${TARGET_ORDINAL.last}${SHU_TAG.STEP_CALLER}"`,
 	`set ${RUN_CONTROL} as page-role to "${roleTarget(ROLE.button, RUN_LABEL, { exactly: true })}"`,
 ];
-/** The steps that run the last step form and wait for it to state `outcome`, one of `CALL_OUTCOME`. */
-const runLastStepForm = (outcome: string): string[] => [
-	...lastStepForm,
-	`in ${PANES.ACTIONS}, in ${LAST_FORM}, click ${RUN_CONTROL}`,
-	stateIs(LAST_FORM, SHU_ATTR.CALL_OUTCOME, outcome, PANES.ACTIONS),
-];
+/** The step that runs the last step form. */
+const runsLastStepForm = `in ${PANES.ACTIONS}, in ${LAST_FORM}, click ${RUN_CONTROL}`;
 
 export const backgrounds: TKirejiExport = {
 	"Shu views": [
@@ -293,8 +289,17 @@ export const backgrounds: TKirejiExport = {
 			[`enter {statement} into ${T["step-select"]}`, 'press "Enter"', ...lastStepForm, `in ${PANES.ACTIONS}, in ${LAST_FORM}, wait for ${RUN_CONTROL}`],
 			views.enterInStepInput("{statement}"),
 		),
-		...proved("Run the last step form", runLastStepForm(CALL_OUTCOME.result), views.runLastStepForm()),
-		...proved("Run the last step form to its refusal", runLastStepForm(CALL_OUTCOME.error), views.runLastStepFormRefused()),
+		...proved(
+			"Run the last step form",
+			[...lastStepForm, runsLastStepForm, stateIs(LAST_FORM, SHU_ATTR.CALL_OUTCOME, CALL_OUTCOME.result, PANES.ACTIONS)],
+			views.runLastStepForm(),
+		),
+		"A refused call states its cause in the form, which a feature reads by the refusal's cause.",
+		...proved(
+			"Run the last step form to its refusal",
+			[...lastStepForm, runsLastStepForm, holdsTextOf(T["refusal-cause"], "{cause}", `${PANES.ACTIONS}, in ${LAST_FORM}`)],
+			views.lastStepFormRefuses("{cause}"),
+		),
 		"A refused step, a step's result and a step's record offer why, which opens the proof actuality recorded for the step as frames in the axioms pane: each record of the proof with its line, its verdict and the actions that allowed it.",
 		...proved(
 			"Ask why",

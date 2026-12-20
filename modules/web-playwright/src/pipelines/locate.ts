@@ -9,15 +9,21 @@ import { globSource } from "@haibun/core/lib/domains/domains.js";
 import { locatorOf } from "../derivations/locators.js";
 import type { TPageScope } from "./browser-session.js";
 
+/** A target a step located, as its line writes it, and the locator that finds it. */
+export type TLocatedTarget = { readonly target: string; readonly locator: Locator };
+/** Where a step locates: the page targets the catalog declares, and the keeper of each target the step locates. */
+export type TLocating = { readonly targets: TPageTargets; located(target: TLocatedTarget): void };
+
 /** The Playwright locator of a value, from the method a row of `PAGE_LOCATORS` names and the prefix it takes, as the target
  *  the value states (`pageTargetOf`) reads: matching the element's whole text where `exact` holds, and at the position the value
- *  states among the elements the rest of it locates. */
-export function locateWith(scope: TPageScope, mode: TQualifiedMode, value: string, exact: boolean, targets: TPageTargets): Locator {
-	const { finds, position } = pageTargetOf(mode, value, exact, targets);
+ *  states among the elements the rest of it locates. `locating` keeps the target and its locator. */
+export function locateWith(scope: TPageScope, mode: TQualifiedMode, value: string, exact: boolean, locating: TLocating): Locator {
+	const { finds, position } = pageTargetOf(mode, value, exact, locating.targets);
 	const all =
 		"role" in finds ? locateRole(scope, finds.role, finds.name) : "concern" in finds ? locateConcern(scope, finds.concern, finds.key) : locateMatch(scope, mode, finds.match);
-	if (position === undefined) return all;
-	return position.at === "first" ? all.first() : position.at === "last" ? all.last() : all.nth(position.index);
+	const locator = position === undefined ? all : position.at === "first" ? all.first() : position.at === "last" ? all.last() : all.nth(position.index);
+	locating.located({ target: value, locator });
+	return locator;
 }
 
 /** Every element of `concern`, and of those, the elements whose key is `key`'s text, or matches it where `key` is a glob, which the test
@@ -48,9 +54,9 @@ function locateRole(scope: TPageScope, role: string, name: TTargetMatch | undefi
 }
 
 /** The Playwright locator of a page target, from the row of `PAGE_LOCATORS` its domain selects. */
-export function locateByDomain(scope: TPageScope, target: TStepValue, targets: TPageTargets): Locator {
+export function locateByDomain(scope: TPageScope, target: TStepValue, locating: TLocating): Locator {
 	const row = locatorOf(target);
-	return locateWith(scope, row, String(target.value), row.exact, targets);
+	return locateWith(scope, row, String(target.value), row.exact, locating);
 }
 
 /** The statement that an action on the page wasn't done, before the browser's reason for it. */

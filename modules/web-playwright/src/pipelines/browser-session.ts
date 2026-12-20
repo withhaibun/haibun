@@ -11,6 +11,7 @@ import { VideoStartArtifact } from "@haibun/core/lib/domains/protocol.js";
 import type { TBrowserPages, TTwin } from "../ports.js";
 import { concernCatalogOf } from "@haibun/core/lib/steps/pipelines/discover-steps.js";
 import type { TPageTargets } from "../derivations/page-target.js";
+import type { TLocatedTarget, TLocating } from "./locate.js";
 
 /** Where a step finds elements: within the container `in {container}, {what}` names, or on the page. */
 export type TPageScope = Page | Locator;
@@ -31,13 +32,15 @@ type TSessionContext = {
 /** The element a statement's finds are scoped to, and the way and value of the target that named it. */
 export type TContainerScope = { scope: Locator; source: string };
 
-export class BrowserSession {
+export class BrowserSession implements TLocating {
 	/** The tab of the current step's actions. */
 	tab = 0;
 	/** The uncaught errors the page threw since the feature started. A step during which one is thrown fails. */
 	browserErrors: string[] = [];
 	/** How many errors were thrown before the current step. */
 	errorMark = 0;
+	/** The targets the current step located, each with its locator, in the order it located them. */
+	#located: TLocatedTarget[] = [];
 	extraHTTPHeaders: Record<string, string> = {};
 	apiUserAgent: string | undefined;
 	/** The download a step expects, which the step that receives it saves, or the failure of the wait for it. */
@@ -168,9 +171,21 @@ export class BrowserSession {
 		this.apiUserAgent = undefined;
 	}
 
-	/** Marks where the current step's errors start. */
-	beforeStep(): void {
+	/** Marks where the current step's errors start. A feature's line clears the targets the last line located; a step the line calls
+	 *  adds to the line's, so the line's end reads every target the line and its calls located. */
+	beforeStep(line: boolean): void {
 		this.errorMark = this.browserErrors.length;
+		if (line) this.#located = [];
+	}
+
+	/** Keeps a target the current line located. */
+	located(target: TLocatedTarget): void {
+		this.#located.push(target);
+	}
+
+	/** The targets the current line located. */
+	stepLocated(): readonly TLocatedTarget[] {
+		return this.#located;
 	}
 
 	/** The errors the page threw during the current step. */

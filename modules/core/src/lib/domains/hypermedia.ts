@@ -541,9 +541,9 @@ export const pageTargetDeclaredTwiceRefusal = (concern: string): string =>
 /** Returns each declared page target by its concern, without its origin. Refuses a concern that two declarations state. */
 function targetsByConcern(declared: readonly TConcernTargetDeclaration[]): TConcernCatalog["targets"] {
 	const targets: TConcernCatalog["targets"] = {};
-	for (const { concern, keyed, description } of declared) {
-		if (targets[concern] !== undefined) throw new Error(pageTargetDeclaredTwiceRefusal(concern));
-		targets[concern] = { concern, keyed, description };
+	for (const { origin: _, ...target } of declared) {
+		if (targets[target.concern] !== undefined) throw new Error(pageTargetDeclaredTwiceRefusal(target.concern));
+		targets[target.concern] = target;
 	}
 	return targets;
 }

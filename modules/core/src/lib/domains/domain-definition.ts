@@ -41,8 +41,10 @@ export type TConcernTarget = string & { readonly [CONCERN_TARGET]: true };
 /** The target of a keyed concern, as a line writes it for one key. */
 export type TKeyedConcernTarget = (key: string) => TConcernTarget;
 /** A page element a stepper declares: its concern's CURIE, whether each element of it states a key that identifies it among the elements
- *  of its concern, and what it is. */
-export const ConcernTargetSchema = z.object({ concern: z.string().regex(CONCERN_CURIE), keyed: z.boolean(), description: z.string().min(1) }).strict();
+ *  of its concern, whether it is a fault, which a page draws where something failed, and what it is. */
+export const ConcernTargetSchema = z
+	.object({ concern: z.string().regex(CONCERN_CURIE), keyed: z.boolean(), fault: z.literal(true).optional(), description: z.string().min(1) })
+	.strict();
 export type TConcernTargetDeclaration = z.infer<typeof ConcernTargetSchema> & { readonly origin: TDeclaredOrigin };
 /** The page attribute that states an element's concern, and the attribute that states its key where its concern is keyed. */
 export const CONCERN_ATTRIBUTE = { concern: "data-concern", key: "data-concern-key" } as const;

@@ -8,7 +8,7 @@ import { SHU_TAG } from "../../domains/elements.js";
 import { failedReadSaid, OPEN_ADDRESS, readAgain, readPageAgain, unnotedReadAgain, type TPageRefusal, type TReadAgainCall } from "../domains/refusal.js";
 import { stepMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
 import { typeNotHeldCause, typeNotHeldRefusal } from "../derivations/view-query.js";
-import { pageConcern, SHU_TARGETS } from "../../domains/concern-targets.js";
+import { pageConcern, SHU_CONCERNS, SHU_TARGET_DECLARATIONS, SHU_TARGETS } from "../../domains/concern-targets.js";
 import { VERDICT, VERDICT_MARK } from "@haibun/core/lib/domains/protocol.js";
 import { OPEN_DECLARATION, PROVE_KEY, remedySaid, unprovenRefusal } from "@haibun/core/lib/rpc-wire.js";
 import { REFUSAL_CAUSE, causeSaid } from "@haibun/core/lib/domains/refusal.js";
@@ -51,6 +51,10 @@ describe("<shu-refusal>", () => {
 		expect([cause?.textContent, cause?.getAttribute("data-copy"), view.copyOf(cause?.getAttribute("data-copy") ?? "")]).toEqual([line, line, line]);
 		expect(cause?.querySelector("[aria-hidden]"), "the mark states the verdict, so a reader hears it").toBeNull();
 		expect(remedyOf(view)).toBeNull();
+	});
+
+	it("states its cause as a target declared a fault, so a page that draws it reports a fault", () => {
+		expect(SHU_TARGET_DECLARATIONS.find(({ concern }) => concern === SHU_CONCERNS["refusal-cause"])?.fault).toBe(true);
 	});
 
 	it("shows a structured refusal's cause from its data, and its remedy as a control without the remedy's text", async () => {
