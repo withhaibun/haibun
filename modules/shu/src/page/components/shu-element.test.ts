@@ -27,14 +27,13 @@ import {
 	ShowControlsSchema,
 	ShuElement,
 	sealedOverrideRefusal,
-	storedFieldsLead,
 	stateWriteLead,
 	type TLinkedData,
 } from "./shu-element.js";
 import { SHU_ATTR, SHU_EVENT, SHU_TAG } from "../../domains/elements.js";
 import type { TPaneOpen } from "../derivations/pane-kinds.js";
 import { ShuColumnPane } from "./shu-column-pane.js";
-import { clearStoredFields, reportedErrors, storeFields } from "../../test/setup.js";
+import { clearStoredFields, reportedErrors, setupShuTest, storeFields } from "../../test/setup.js";
 import { pagePreferences } from "../root.js";
 import { installTestMediaQueries, provideLayout } from "../../test/jsdom-layout.js";
 import { shuBaseStyles } from "./styles.js";
@@ -271,9 +270,18 @@ describe("ShuElement persistFields", () => {
 		expect(el.current.tone).toBe("cool");
 	});
 
-	it("stored fields the schema refuses throw at the first connection, naming the element and the field", () => {
+	it("stored fields the schema refuses, as an earlier version of a view stored them, are removed, and the view opens with its own state", () => {
+		const handle = setupShuTest();
 		storeFields("shu-persist-probe", "", { size: "not-a-number", tone: "cool" });
-		expect(reportedErrors(() => attach()).join()).toMatch(`${storedFieldsLead("shu-persist-probe")}size: `);
+		let el: PersistProbe | undefined;
+		expect(
+			reportedErrors(() => {
+				el = attach();
+			}),
+		).toEqual([]);
+		expect([el?.current.size, el?.current.tone]).toEqual([10, "plain"]);
+		expect(pagePreferences().read("shu-persist-probe", ""), "the refused fields are removed from the page's preferences").toBeUndefined();
+		handle.teardown();
 	});
 
 	it("a typo'd persistFields entry fails fast at construction", () => {

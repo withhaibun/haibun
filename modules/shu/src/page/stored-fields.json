@@ -1,0 +1,584 @@
+{
+	"shu-actions-bar": {
+		"$schema": "https://json-schema.org/draft/2020-12/schema",
+		"type": "object",
+		"properties": {
+			"mode": {
+				"type": "string",
+				"enum": [
+					"search",
+					"ask",
+					"step"
+				],
+				"description": "Mode"
+			}
+		},
+		"required": [
+			"mode"
+		]
+	},
+	"shu-annotated-body": {
+		"$schema": "https://json-schema.org/draft/2020-12/schema",
+		"type": "object",
+		"properties": {
+			"hiddenKinds": {
+				"type": "array",
+				"items": {
+					"type": "string"
+				}
+			}
+		},
+		"required": [
+			"hiddenKinds"
+		]
+	},
+	"shu-ask": {
+		"$schema": "https://json-schema.org/draft/2020-12/schema",
+		"type": "object",
+		"properties": {
+			"model": {
+				"description": "Model",
+				"type": "string"
+			},
+			"toolLimit": {
+				"type": "integer",
+				"minimum": 0,
+				"maximum": 99,
+				"description": "Tool calls"
+			}
+		},
+		"required": [
+			"toolLimit"
+		]
+	},
+	"shu-chat-message": {
+		"$schema": "https://json-schema.org/draft/2020-12/schema",
+		"type": "object",
+		"properties": {
+			"contextOpen": {
+				"type": "boolean"
+			},
+			"callsOpen": {
+				"type": "boolean"
+			}
+		},
+		"required": [
+			"contextOpen",
+			"callsOpen"
+		]
+	},
+	"shu-class-browser": {
+		"$schema": "https://json-schema.org/draft/2020-12/schema",
+		"type": "object",
+		"properties": {
+			"viewMode": {
+				"type": "string",
+				"enum": [
+					"declaration",
+					"individuals",
+					"type",
+					"connected",
+					"all",
+					"context"
+				]
+			},
+			"showControls": {
+				"type": "boolean"
+			}
+		},
+		"required": [
+			"viewMode",
+			"showControls"
+		]
+	},
+	"shu-client-cache-column": {
+		"$schema": "https://json-schema.org/draft/2020-12/schema",
+		"type": "object",
+		"properties": {
+			"openSections": {
+				"type": "array",
+				"items": {
+					"type": "string",
+					"enum": [
+						"server",
+						"registry",
+						"cursor",
+						"live",
+						"sources",
+						"held",
+						"indexedDb",
+						"graph"
+					]
+				}
+			}
+		},
+		"required": [
+			"openSections"
+		]
+	},
+	"shu-column-pane": {
+		"$schema": "https://json-schema.org/draft/2020-12/schema",
+		"type": "object",
+		"properties": {
+			"width": {
+				"type": "number",
+				"exclusiveMinimum": 0,
+				"maximum": 1
+			},
+			"height": {
+				"type": "number",
+				"exclusiveMinimum": 0,
+				"maximum": 1
+			},
+			"minimized": {
+				"type": "boolean"
+			},
+			"pinned": {
+				"type": "boolean"
+			},
+			"details": {
+				"type": "boolean"
+			},
+			"schemaOpen": {
+				"type": "boolean"
+			}
+		},
+		"required": [
+			"minimized",
+			"pinned",
+			"details",
+			"schemaOpen"
+		]
+	},
+	"shu-document-column": {
+		"$schema": "https://json-schema.org/draft/2020-12/schema",
+		"type": "object",
+		"properties": {
+			"level": {
+				"type": "string",
+				"enum": [
+					"debug",
+					"trace",
+					"log",
+					"info",
+					"warn",
+					"error"
+				]
+			},
+			"showControls": {
+				"type": "boolean"
+			}
+		},
+		"required": [
+			"level",
+			"showControls"
+		]
+	},
+	"shu-entity-column": {
+		"$schema": "https://json-schema.org/draft/2020-12/schema",
+		"type": "object",
+		"properties": {
+			"showAnnotations": {
+				"type": "boolean"
+			},
+			"showControls": {
+				"type": "boolean"
+			},
+			"openDisclosures": {
+				"type": "array",
+				"items": {
+					"type": "string"
+				}
+			}
+		},
+		"required": [
+			"showAnnotations",
+			"showControls",
+			"openDisclosures"
+		]
+	},
+	"shu-graph-filter": {
+		"$schema": "https://json-schema.org/draft/2020-12/schema",
+		"type": "object",
+		"properties": {
+			"overrides": {
+				"type": "object",
+				"propertyNames": {
+					"type": "string"
+				},
+				"additionalProperties": {
+					"type": "boolean"
+				}
+			},
+			"predicateOverrides": {
+				"type": "object",
+				"propertyNames": {
+					"type": "string"
+				},
+				"additionalProperties": {
+					"type": "boolean"
+				}
+			},
+			"perTypeLimit": {
+				"type": "integer",
+				"exclusiveMinimum": 0,
+				"maximum": 9007199254740991
+			},
+			"queries": {
+				"type": "object",
+				"propertyNames": {
+					"type": "string"
+				},
+				"additionalProperties": {
+					"type": "string"
+				}
+			},
+			"recency": {
+				"type": "string"
+			},
+			"recencyScope": {
+				"type": "string",
+				"enum": [
+					"both",
+					"reads",
+					"writes"
+				]
+			}
+		},
+		"required": [
+			"overrides",
+			"predicateOverrides",
+			"perTypeLimit",
+			"queries",
+			"recency",
+			"recencyScope"
+		]
+	},
+	"shu-graph-source": {
+		"$schema": "https://json-schema.org/draft/2020-12/schema",
+		"type": "object",
+		"properties": {
+			"format": {
+				"type": "string",
+				"enum": [
+					"manchester"
+				]
+			},
+			"openReasons": {
+				"type": "array",
+				"items": {
+					"type": "string"
+				}
+			}
+		},
+		"required": [
+			"format",
+			"openReasons"
+		]
+	},
+	"shu-monitor-column": {
+		"$schema": "https://json-schema.org/draft/2020-12/schema",
+		"type": "object",
+		"properties": {
+			"level": {
+				"type": "string",
+				"enum": [
+					"debug",
+					"trace",
+					"log",
+					"info",
+					"warn",
+					"error"
+				]
+			},
+			"substeps": {
+				"type": "boolean"
+			},
+			"showControls": {
+				"type": "boolean"
+			}
+		},
+		"required": [
+			"level",
+			"substeps",
+			"showControls"
+		]
+	},
+	"shu-permissions": {
+		"$schema": "https://json-schema.org/draft/2020-12/schema",
+		"type": "object",
+		"properties": {
+			"principalsOpen": {
+				"type": "boolean"
+			},
+			"actionsOpen": {
+				"type": "boolean"
+			}
+		},
+		"required": [
+			"principalsOpen",
+			"actionsOpen"
+		]
+	},
+	"shu-polymorphic-graph-view": {
+		"$schema": "https://json-schema.org/draft/2020-12/schema",
+		"type": "object",
+		"properties": {
+			"viewType": {
+				"type": "string",
+				"enum": [
+					"force",
+					"td",
+					"lr",
+					"gantt",
+					"calendar",
+					"sequence",
+					"spine"
+				]
+			},
+			"flatten": {
+				"type": "boolean"
+			},
+			"grouped": {
+				"type": "boolean"
+			},
+			"groupBy": {
+				"type": "string"
+			},
+			"zBasis": {
+				"type": "string",
+				"enum": [
+					"valid",
+					"indexed",
+					"connections"
+				]
+			},
+			"labelAsZ": {
+				"type": "boolean"
+			},
+			"nodeLabels": {
+				"type": "boolean"
+			},
+			"edgeLabels": {
+				"type": "boolean"
+			},
+			"monochrome": {
+				"type": "boolean"
+			},
+			"pins": {
+				"type": "object",
+				"propertyNames": {
+					"type": "string"
+				},
+				"additionalProperties": {
+					"type": "array",
+					"prefixItems": [
+						{
+							"type": "number"
+						},
+						{
+							"type": "number"
+						}
+					],
+					"items": false,
+					"minItems": 2,
+					"maxItems": 2
+				}
+			},
+			"follow": {
+				"type": "boolean"
+			},
+			"prune": {
+				"type": "boolean"
+			},
+			"hold": {
+				"type": "boolean"
+			},
+			"readAsDocument": {
+				"type": "boolean"
+			},
+			"dl": {
+				"type": "boolean"
+			},
+			"showControls": {
+				"type": "boolean"
+			}
+		},
+		"required": [
+			"viewType",
+			"flatten",
+			"grouped",
+			"groupBy",
+			"zBasis",
+			"labelAsZ",
+			"nodeLabels",
+			"edgeLabels",
+			"monochrome",
+			"pins",
+			"follow",
+			"prune",
+			"hold",
+			"readAsDocument",
+			"dl",
+			"showControls"
+		]
+	},
+	"shu-record-steps": {
+		"$schema": "https://json-schema.org/draft/2020-12/schema",
+		"type": "object",
+		"properties": {
+			"moreOpen": {
+				"type": "boolean"
+			}
+		},
+		"required": [
+			"moreOpen"
+		]
+	},
+	"shu-theme-switch": {
+		"$schema": "https://json-schema.org/draft/2020-12/schema",
+		"type": "object",
+		"properties": {
+			"theme": {
+				"type": "string",
+				"enum": [
+					"auto",
+					"light",
+					"dark"
+				],
+				"description": "Theme"
+			},
+			"scale": {
+				"type": "string",
+				"enum": [
+					"1",
+					"0.85",
+					"1.25",
+					"1.5"
+				],
+				"description": "Scale"
+			}
+		},
+		"required": [
+			"theme",
+			"scale"
+		]
+	},
+	"shu-thread-column": {
+		"$schema": "https://json-schema.org/draft/2020-12/schema",
+		"type": "object",
+		"properties": {
+			"mode": {
+				"type": "string",
+				"enum": [
+					"tree",
+					"graph"
+				]
+			},
+			"depth": {
+				"type": "number"
+			},
+			"showControls": {
+				"type": "boolean"
+			}
+		},
+		"required": [
+			"mode",
+			"depth",
+			"showControls"
+		]
+	},
+	"shu-unification": {
+		"$schema": "https://json-schema.org/draft/2020-12/schema",
+		"type": "object",
+		"properties": {
+			"openSections": {
+				"type": "array",
+				"items": {
+					"type": "string",
+					"enum": [
+						"findings",
+						"chain"
+					]
+				},
+				"description": "The sections whose entries show"
+			},
+			"openFacets": {
+				"type": "array",
+				"items": {
+					"type": "string",
+					"enum": [
+						"TestRequirement",
+						"Waypoint",
+						"WatchedStatement",
+						"Feature",
+						"Claim",
+						"Quorum",
+						"Check",
+						"Goal"
+					]
+				},
+				"description": "The sections of criteria a reader opened"
+			},
+			"closedFacets": {
+				"type": "array",
+				"items": {
+					"type": "string",
+					"enum": [
+						"TestRequirement",
+						"Waypoint",
+						"WatchedStatement",
+						"Feature",
+						"Claim",
+						"Quorum",
+						"Check",
+						"Goal"
+					]
+				},
+				"description": "The sections of criteria a reader closed"
+			},
+			"closedBindings": {
+				"type": "array",
+				"items": {
+					"type": "string"
+				}
+			},
+			"openProofs": {
+				"type": "array",
+				"items": {
+					"type": "string"
+				},
+				"description": "The waypoints whose proof shows"
+			}
+		},
+		"required": [
+			"openSections",
+			"openFacets",
+			"closedFacets",
+			"closedBindings",
+			"openProofs"
+		]
+	},
+	"shu-window-size": {
+		"$schema": "https://json-schema.org/draft/2020-12/schema",
+		"type": "object",
+		"properties": {
+			"rows": {
+				"type": "string",
+				"enum": [
+					"50",
+					"500",
+					"2000",
+					"5000",
+					"10000",
+					"20000",
+					"9000000000"
+				],
+				"description": "Window size"
+			}
+		},
+		"required": [
+			"rows"
+		]
+	}
+}
