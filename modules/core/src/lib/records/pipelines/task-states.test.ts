@@ -27,6 +27,7 @@ import { DECLARED_READ_BOUND } from "./declared-edge-reads.js";
 import { incompleteTasks, readConformedBy, readTaskStates, type TTaskStatesPorts } from "./task-states.js";
 import { directStaleRecordsPorts } from "../../test/stale-records-ports.js";
 import { ACTION_STATUS, type TActionStatus } from "../../domains/action-status.js";
+import { RECORDS_STORE_TYPES } from "../domains/suite.js";
 
 const TASK = "Task";
 const NOTE = "Remark";
@@ -214,7 +215,7 @@ describe("readTaskStates", () => {
 		expect((await states()).tasks.map((each) => each.states)).toEqual([[TASK_STATE.verified], []]);
 	});
 
-	it("reads a test's latest verdict from the suite's store where the ports hold one beside the instance's own", async () => {
+	it("reads a test's latest verdict from the repository's store attached beside the instance's own", async () => {
 		const { store, ports } = storeWithPorts();
 		const suite = storeWithPorts();
 		await store.merge(taskNode("released", ACTION_STATUS.completed, { [LinkRelations.CONFORMS_TO.rel]: releaseDocument }));
@@ -227,7 +228,8 @@ describe("readTaskStates", () => {
 				{ ...task("ran"), ...unverified },
 			],
 		});
-		expect(await readTaskStates({ ...ports, suite: suite.ports }, ["released", "ran"].map(task))).toEqual({
+		store.attachReadOnly(suite.store, RECORDS_STORE_TYPES);
+		expect(await readTaskStates(ports, ["released", "ran"].map(task))).toEqual({
 			tasks: [
 				{ ...task("released"), ...unverified, states: [TASK_STATE.verified] },
 				{ ...task("ran"), ...unverified, states: [TASK_STATE.verified] },

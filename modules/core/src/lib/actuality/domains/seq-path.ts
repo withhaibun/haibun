@@ -496,13 +496,14 @@ export const seqPathDomainDefinition: TDomainDefinition = declareDomain({
 		edges: {
 			// A held edge to a record the store doesn't hold is kept as a reference: a public RPC step's record points to a private actuality,
 			// and `precededBy` points to a read step that wrote no record.
-			[SEQ_PATH_EDGE.isPartOf]: { rel: LinkRelations.PART_OF.rel, range: SEQ_PATH_LABEL, reference: true },
-			[SEQ_PATH_EDGE.precededBy]: { rel: LinkRelations.PRECEDED_BY.rel, range: SEQ_PATH_LABEL, reference: true },
-			[SEQ_PATH_EDGE.performedBy]: { rel: LinkRelations.PERFORMED_BY.rel, range: PRINCIPAL_LABEL },
-			[SEQ_PATH_EDGE.askedIn]: { rel: LinkRelations.IN_REPLY_TO.rel, range: NOTE_LABEL },
+			// A step's position, its performer, its ask and its delegation are each one record, so each edge is functional; a step uses many sources.
+			[SEQ_PATH_EDGE.isPartOf]: { rel: LinkRelations.PART_OF.rel, range: SEQ_PATH_LABEL, reference: true, functional: true },
+			[SEQ_PATH_EDGE.precededBy]: { rel: LinkRelations.PRECEDED_BY.rel, range: SEQ_PATH_LABEL, reference: true, functional: true },
+			[SEQ_PATH_EDGE.performedBy]: { rel: LinkRelations.PERFORMED_BY.rel, range: PRINCIPAL_LABEL, functional: true },
+			[SEQ_PATH_EDGE.askedIn]: { rel: LinkRelations.IN_REPLY_TO.rel, range: NOTE_LABEL, functional: true },
 			// The deployment declares the type of its capability records, so the edge reaches a record of any type, which the store
 			// may not hold where the delegation is the root of its chain.
-			[SEQ_PATH_EDGE.delegation]: { rel: LinkRelations.CAPABILITY.rel, range: RESOURCE_LABEL, reference: true },
+			[SEQ_PATH_EDGE.delegation]: { rel: LinkRelations.CAPABILITY.rel, range: RESOURCE_LABEL, reference: true, functional: true },
 			[SEQ_PATH_EDGE.used]: { rel: LinkRelations.USED.rel, range: SOURCE_VERSION_LABEL },
 			[SEQ_PATH_EDGE.config]: { rel: LinkRelations.TARGET.rel, iri: EARL_SUBJECT, range: EARL_LABEL.testSubject, reference: true, functional: true },
 		},

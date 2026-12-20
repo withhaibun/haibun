@@ -88,7 +88,7 @@ export const features: TKirejiExport = {
 		"Essential, for leading a reader to the formal model. Source: class-expression.ts.",
 		`set universal from ${validated("individuals of isPartOf only SeqPath")}`,
 		'variable universal.valid is "false"',
-		'matches universal.error with "*uses `only`*State the positive check*"',
+		'matches universal.error with "*uses `only`*Write the positive check*"',
 		`set misspelled from ${validated("individuals of SeqPth")}`,
 		'variable misspelled.valid is "false"',
 		'matches misspelled.error with "*Did you mean SeqPath?*"',

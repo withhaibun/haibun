@@ -46,8 +46,6 @@ import { ACTION_STATUS } from "../../domains/action-status.js";
 
 /** What the read runs with: the store's read function, a read as the instance, and the domains whose declarations it reads. */
 export type TTaskStatesPorts = TStaleRecordsPorts & {
-	/** The ports over the suite's store, where the instance holds one beside its own: the read of a test's verdict reads both. */
-	readonly suite?: TStaleRecordsPorts;
 	/** The files a record names by path, where the instance holds its declared sources: a record that isn't a test case names a file by
 	 *  its path from the working directory, and a test states the path of its file from the top of its repository. */
 	readonly files?: TDeclaredFiles;
@@ -76,10 +74,8 @@ export const taskTypes = (domains: TTaskStatesPorts["domains"]): ReadonlySet<str
 /** The verdict each EARL outcome states, by the outcome; an outcome such as `untested` states none. */
 const VERDICT_OF_EACH_OUTCOME: ReadonlyMap<string, TTestVerdict["verdict"]> = new Map(Object.entries(VERDICT_OF_OUTCOME));
 
-/** The stores a test's assertions are read from: the instance's own and the suite's where the ports hold one, each where it declares
- *  EARL assertions. */
-const assertionSources = (ports: TTaskStatesPorts): TStaleRecordsPorts[] =>
-	[ports, ...(ports.suite === undefined ? [] : [ports.suite])].filter(({ domains }) => declaresType(domains, EARL_LABEL.assertion));
+/** Whether the store of `ports` holds tests' assertions: whether its domains declare EARL assertions. */
+const holdsAssertions = (ports: TTaskStatesPorts): boolean => declaresType(ports.domains, EARL_LABEL.assertion);
 
 /** A test's latest verdict as one store states it: when its assertion was made, the verdict, and whether an invalidation flags the assertion. */
 type TLatestVerdict = { readonly at: string; readonly verdict: TVerdict; readonly stale: boolean };
@@ -118,19 +114,17 @@ async function latestVerdictsIn(source: TStaleRecordsPorts, ids: readonly string
 	);
 }
 
-/** Reads the test cases whose `sourcePath` is one of `paths`, each a file's path from the top of its repository, from every store a
- *  test's assertions are read from: the ids of the tests each path's file declares, by the path. */
+/** Reads the test cases whose `sourcePath` is one of `paths`, each a file's path from the top of its repository: the ids of the tests
+ *  each path's file declares, by the path. */
 async function testsDeclaredAt(ports: TTaskStatesPorts, paths: readonly string[]): Promise<Map<string, string[]> | TTaskReadRefusal> {
 	const declared = new Map<string, string[]>();
 	if (paths.length === 0) return declared;
-	for (const source of assertionSources(ports)) {
-		const tests = await readBounded(source, { label: EARL_LABEL.testCase, filters: [holdsOneOf(TEST_CASE_SOURCE, paths)] });
-		if ("refused" in tests) return tests;
-		for (const { address, vertex } of tests) {
-			const path = String(vertex[TEST_CASE_SOURCE]);
-			const held = declared.get(path) ?? [];
-			if (!held.includes(address.id)) declared.set(path, [...held, address.id]);
-		}
+	const tests = await readBounded(ports, { label: EARL_LABEL.testCase, filters: [holdsOneOf(TEST_CASE_SOURCE, paths)] });
+	if ("refused" in tests) return tests;
+	for (const { address, vertex } of tests) {
+		const path = String(vertex[TEST_CASE_SOURCE]);
+		const held = declared.get(path) ?? [];
+		if (!held.includes(address.id)) declared.set(path, [...held, address.id]);
 	}
 	return declared;
 }
@@ -149,11 +143,9 @@ const verdictOfEach = (verdicts: readonly (TLatestVerdict | undefined)[]): Pick<
 // directory, whatever the target's type, so core names no type of file, and as each test whose `sourcePath` is that file's path from the
 // top of its repository, since a test's path is the same from every working directory and a file's name isn't.
 /** Reads the latest verdict of each of `targets`, what records conform to: of an EARL TestCase, its own, and of any other record, that of
- *  the tests whose `sourcePath` is the path of the file it names taken together, or none where no test states it or the ports hold no files. Each store a test's assertions are read from
- *  is read, the instance's own and the suite's, and the later assertion of a test states its verdict. */
+ *  the tests whose `sourcePath` is the path of the file it names taken together, or none where no test states it or the ports hold no files. */
 async function latestVerdicts(ports: TTaskStatesPorts, targets: readonly TIndividualAddress[]): Promise<TTestVerdict[] | TTaskReadRefusal> {
-	const sources = assertionSources(ports);
-	if (targets.length === 0 || sources.length === 0) return [];
+	if (targets.length === 0 || !holdsAssertions(ports)) return [];
 	const isTest = ({ persistedAs }: TIndividualAddress): boolean => persistedAs === EARL_LABEL.testCase;
 	const pathOf = new Map(
 		targets.filter((target) => !isTest(target)).flatMap(({ id }) => [ports.files?.repositoryPath(id)].flatMap((path) => (path === undefined ? [] : [[id, path] as const]))),
@@ -162,12 +154,8 @@ async function latestVerdicts(ports: TTaskStatesPorts, targets: readonly TIndivi
 	if ("refused" in declared) return declared;
 	const ids = [...new Set([...targets.filter(isTest).map(({ id }) => id), ...[...declared.values()].flat()])];
 	if (ids.length === 0) return [];
-	const latest = new Map<string, TLatestVerdict>();
-	for (const source of sources) {
-		const read = await latestVerdictsIn(source, ids);
-		if ("refused" in read) return read;
-		for (const [id, verdict] of read) if ((latest.get(id)?.at ?? "") < verdict.at) latest.set(id, verdict);
-	}
+	const latest = await latestVerdictsIn(ports, ids);
+	if ("refused" in latest) return latest;
 	return [...new Map(targets.map((target) => [addressKey(target), target])).values()].flatMap((target): TTestVerdict[] => {
 		const tests = isTest(target) ? undefined : declared.get(pathOf.get(target.id) ?? "");
 		const stated = isTest(target) ? latest.get(target.id) : tests === undefined ? undefined : verdictOfEach(tests.map((id) => latest.get(id)));
@@ -304,17 +292,15 @@ export async function readTaskStates(ports: TTaskStatesPorts, records: readonly 
  *  conforms to, by the test's id. */
 export type TConformance = { readonly tasks: readonly TTaskStates[]; readonly conformedBy: ReadonlyMap<string, readonly TIndividualAddress[]> };
 
-/** Reads the `sourcePath` each test of `tests` states, by the test's id, from every store a test's assertions are read from: one read
- *  of the test cases in each. */
+/** Reads the `sourcePath` each test of `tests` states, by the test's id, in one read of the test cases, where the store holds tests'
+ *  assertions. */
 async function sourcePathsOf(ports: TTaskStatesPorts, tests: readonly TIndividualAddress[]): Promise<Map<string, string> | TTaskReadRefusal> {
 	const paths = new Map<string, string>();
 	const named = tests.filter(({ persistedAs }) => persistedAs === EARL_LABEL.testCase);
-	if (named.length === 0) return paths;
-	for (const source of assertionSources(ports)) {
-		const read = await readNamed(source, named);
-		if ("refused" in read) return read;
-		for (const { address, vertex } of read) if (typeof vertex[TEST_CASE_SOURCE] === "string") paths.set(address.id, vertex[TEST_CASE_SOURCE]);
-	}
+	if (named.length === 0 || !holdsAssertions(ports)) return paths;
+	const read = await readNamed(ports, named);
+	if ("refused" in read) return read;
+	for (const { address, vertex } of read) if (typeof vertex[TEST_CASE_SOURCE] === "string") paths.set(address.id, vertex[TEST_CASE_SOURCE]);
 	return paths;
 }
 

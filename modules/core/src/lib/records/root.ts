@@ -7,7 +7,6 @@
 import type { TWorld } from "../actuality/domains/world.js";
 import { readAction, type TAction } from "../domains/actions.js";
 import { callerAt, readerAt, readLevel, runInCall, runReadingAsTheInstance } from "../domains/capability-context.js";
-import { holdsRecordsStore, suiteRunsStoreOf } from "./domains/suite.js";
 import type { TTaskStatesPorts } from "./pipelines/task-states.js";
 import type { TStalenessPorts } from "./pipelines/staleness.js";
 import { stalenessStoreOf } from "./domains/write-queues.js";
@@ -16,13 +15,9 @@ import type { TRecordStatesPorts } from "../actuality/ports.js";
 /** The ports of the read of the staleness of records over `store`, whose types `domains` declare. */
 export const staleRecordsPorts: TRecordStatesPorts = (store, domains) => ({ store, domains, asInstance: runReadingAsTheInstance });
 
-/** The ports of the read of task states over the store of `world`, with those over the suite's store where `world` opened one beside
- *  its own, so a task's verdict reads the tests a suite's runs asserted. */
-export const taskStatesPorts = (world: TWorld): TTaskStatesPorts => ({
-	...staleRecordsPorts(world.shared.getStore(), world.domains),
-	...(holdsRecordsStore(world) ? { suite: staleRecordsPorts(suiteRunsStoreOf(world), world.domains) } : {}),
-	...declaredFilesOf(world),
-});
+/** The ports of the read of task states over the store of `world`, which reads the repository's store of records beside its own where
+ *  `world` attached it, so a task's verdict reads the tests every run of the repository asserted. */
+export const taskStatesPorts = (world: TWorld): TTaskStatesPorts => ({ ...staleRecordsPorts(world.shared.getStore(), world.domains), ...declaredFilesOf(world) });
 
 /** The files port of the read of task states, where the runtime of `world` holds its declared sources. */
 const declaredFilesOf = ({ runtime: { declaredSources } }: TWorld): Pick<TTaskStatesPorts, "files"> =>
@@ -62,6 +57,3 @@ export const readingThrough = <T>(through: readonly TAction[], work: () => Promi
  *  from the trace of the feature that runs beside it. */
 export const readingKeys = <T>(world: TWorld, within: () => Promise<T>): Promise<{ readonly value: T; readonly readKeys: readonly string[] }> =>
 	stalenessStoreOf(world).readingKeys(within);
-
-/** The ports of the read of a suite's runs over the store of `world` that holds them. */
-export const suiteRunsPorts = (world: TWorld): TTaskStatesPorts => staleRecordsPorts(suiteRunsStoreOf(world), world.domains);

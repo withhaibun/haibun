@@ -1,10 +1,10 @@
 import * as z from "zod";
 import { QuadStore, newStoreChain } from "./quad-store.js";
-import { heldRecordIri, OPEN_TEST_LEVELS, storeDeclaring } from "../../test/declared-types.js";
+import { declaredTypes, heldRecordIri, OPEN_TEST_LEVELS, storeDeclaring } from "../../test/declared-types.js";
 import { bucketOf } from "../derivations/quad-sample.js";
 import { GraphQuerySchema, PAGE_ROWS, pageBound } from "../domains/quad-types.js";
 import { readUpTo, recordOf } from "../../records/pipelines/record-reads.js";
-import { describe, it, expect, beforeEach, beforeAll } from "vitest";
+import { describe, it, expect, beforeEach, beforeAll, vi } from "vitest";
 import { accessBound, runAuthorizedWith, runReadingAt, writeBound } from "../../domains/capability-context.js";
 import { readAction, readCeilingOf, undeclaredLevelRefusal, writeAction } from "../../domains/actions.js";
 import { Access, GeneratedAtTimeTextSchema, LinkRelations, SEQ_PATH_LABEL, type AccessLevel, AccessQuery } from "../../domains/resources.js";
@@ -15,7 +15,8 @@ import { notUniqueRefusal, NotUnique, referenceTo, WRITE_VERB } from "../../reco
 import { referenceNotTypedRefusal, undeclaredEdgeRefusal } from "../../records/derivations/unit-parts.js";
 import { unfitRecordRefusal, MISSING_VALUE } from "../../domains/json-text.js";
 import { typedReadSchemaRefusal } from "../domains/quad-types.js";
-import { federatedSiteRefusal, termSpansStoresRefusal } from "./quad-store.js";
+import { MERGED_READ_REACH, mergedReachRefusal } from "../../records/derivations/read-records.js";
+import { attachedTwiceRefusal, federatedSiteRefusal, termSpansStoresRefusal } from "./quad-store.js";
 
 describe("QuadStore Contexts", () => {
 	let store: QuadStore;
@@ -139,6 +140,97 @@ describe("backing routing is shared along the store chain, and a registration ne
 		expect(await first.all()).toHaveLength(0);
 		expect(await second.query({ namedGraph: "Letter" })).toHaveLength(0);
 		expect(await third.query({ namedGraph: "Body" })).toHaveLength(0);
+	});
+});
+
+describe("a store attached to a chain to be read beside it", () => {
+	const TYPES = { Letter: {}, Note: {} };
+	const letter = (id: string, subject: string) => ({ "@type": "Letter", id, subject, accessLevel: Access.private });
+	const read = (store: QuadStore, label: string) => readUpTo(store, { accessLevel: AccessQuery.all, label }, MAX_PAGE_ROWS);
+	const attachedBeside = async () => {
+		const attached = storeDeclaring(TYPES);
+		await attached.merge(letter("held there", "from the attached store"));
+		await attached.merge(letter("held in both", "from the attached store"));
+		await attached.merge({ "@type": "Note", id: "n1", accessLevel: Access.private });
+		const store = storeDeclaring(TYPES);
+		store.attachReadOnly(attached, ["Letter"]);
+		await store.merge(letter("held in both", "from this store"));
+		return { store, attached };
+	};
+
+	it("merges the records of the types it holds, and a record this store holds is read from this store alone", async () => {
+		const { store } = await attachedBeside();
+		const letters = await read(store, "Letter");
+		expect(letters.map(({ id, subject }) => [id, subject]).sort()).toEqual([
+			["held in both", "from this store"],
+			["held there", "from the attached store"],
+		]);
+		expect(await store.get("held there", "subject", "Letter")).toBe("from the attached store");
+		expect(await store.get("held in both", "subject")).toBe("from this store");
+	});
+
+	it("isn't read for a type it isn't attached for", async () => {
+		const { store, attached } = await attachedBeside();
+		const asked = vi.spyOn(attached, "query");
+		expect(await read(store, "Note")).toEqual([]);
+		expect(asked).not.toHaveBeenCalled();
+	});
+
+	it("receives no write, and its records join this store's sample", async () => {
+		const { store, attached } = await attachedBeside();
+		await store.merge(letter("written here", "from this store"));
+		expect((await read(attached, "Letter")).map(({ id }) => id).sort()).toEqual(["held in both", "held there"]);
+		const { clusters } = await store.getClusteredQuads({ perTypeLimit: 10, accessLevel: "private", records: "whole" });
+		expect(new Set(clusters.find((c) => c.type === "Letter")?.sampledSubjects)).toEqual(new Set(["held in both", "held there", "written here"]));
+	});
+
+	it("is read by every store of the chain, and a second attachment is refused", async () => {
+		const { store, attached } = await attachedBeside();
+		const next = new QuadStore(store.storeChain(), undefined, () => declaredTypes(TYPES));
+		expect(await next.get("held there", "subject", "Letter")).toBe("from the attached store");
+		expect(() => store.attachReadOnly(attached, ["Note"])).toThrow(attachedTwiceRefusal);
+	});
+});
+
+describe("a store attached beside the backing store that holds its types", () => {
+	const TYPES = { Letter: {} };
+	const writtenAt = (id: string) => new Date(Date.UTC(2026, 0, id.charCodeAt(0) - 96)).toISOString();
+	const letter = (id: string, from: string) => ({ "@type": "Letter", id, subject: `${id} ${from}`, generatedAtTime: writtenAt(id), accessLevel: Access.private });
+	const page = (store: QuadStore, offset: number, limit: number) =>
+		store.readRecords(GraphQuerySchema.parse({ label: "Letter", accessLevel: AccessQuery.all, bound: pageBound(limit), offset, sortOrder: "asc" }));
+	const ids = (read: { vertices: readonly Record<string, unknown>[] }) => read.vertices.map(({ id }) => id);
+	const backedBeside = async (backed: readonly string[], held: readonly string[]) => {
+		const attached = storeDeclaring(TYPES);
+		for (const id of held) await attached.merge(letter(id, "there"));
+		const store = storeDeclaring(TYPES);
+		await store.registerStore(storeDeclaring(TYPES), ["Letter"]);
+		store.attachReadOnly(attached, ["Letter"]);
+		for (const id of backed) await store.merge(letter(id, "here"));
+		return { store, attached };
+	};
+
+	it("reads the attached store's page where the backing store holds none of the read's records", async () => {
+		const { store } = await backedBeside([], ["a", "b", "c"]);
+		const read = await page(store, 1, 1);
+		expect({ ids: ids(read), total: read.total }).toEqual({ ids: ["b"], total: 3 });
+	});
+
+	it("merges both stores' records in the read's order, a record both hold read from the backing store, and counts each once", async () => {
+		const { store } = await backedBeside(["b", "d"], ["a", "b", "c", "e"]);
+		const whole = await page(store, 0, 10);
+		expect({ ids: ids(whole), total: whole.total, b: whole.vertices[1]?.subject }).toEqual({ ids: ["a", "b", "c", "d", "e"], total: 5, b: "b here" });
+		expect(ids(await page(store, 2, 2))).toEqual(["c", "d"]);
+	});
+
+	it("reads a record by its id from the attached store where the backing store doesn't hold it", async () => {
+		const { store } = await backedBeside(["b"], ["a", "b"]);
+		const read = await store.readRecords(GraphQuerySchema.parse({ label: "Letter", named: ["a", "b"], accessLevel: AccessQuery.all, bound: pageBound(2) }));
+		expect(read.vertices.map(({ subject }) => subject)).toEqual(["a there", "b here"]);
+	});
+
+	it("refuses a merged read whose offset and limit reach past what it merges", async () => {
+		const { store } = await backedBeside(["b"], ["a"]);
+		await expect(page(store, MERGED_READ_REACH, 1)).rejects.toThrow(mergedReachRefusal(MERGED_READ_REACH + 1));
 	});
 });
 

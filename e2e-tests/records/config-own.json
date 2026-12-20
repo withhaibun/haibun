@@ -1,0 +1,8 @@
+{
+	"$schema": "../../node_modules/@haibun/core/haibun-core-specl.schema.json",
+	"description": "A run that doesn't state readsRecords: it reads only what its own features wrote, though its records are written to the repository's store.",
+	"bases": ["."],
+	"filter": ["own-records"],
+	"extends": "@haibun/cli/config.base.json",
+	"steppers": []
+}

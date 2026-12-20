@@ -47,7 +47,10 @@ runs one config the same way, and `haibun-cli modules/shu/tests a-` runs its fea
 
 `npm run build`, `npm run lint`, `npm test` and `npm run test:e2e` check a change, as CI runs them. `npm run test:e2e -- --once` skips
 a group whose last pass holds against its present dependencies. The evidence it reads is the repository's store of records
-(`capture/records.sqlite`), which each run writes and git doesn't hold, so a clean checkout runs every feature.
+(`capture/records.sqlite`), which each run writes and git doesn't hold, so a clean checkout runs every feature. A run that a feature
+starts, such as `run all the tests in`, is recorded in the store of the process that started it, which reads and clears its evidence
+there, so a feature's runs don't reach the repository's store. A config that states `"readsRecords": true` reads the repository's store
+beside its own, without writing to it.
 
 A suite runs its configs at once where the ports they open lie more than 20 apart, and a stepper option declares a port it opens
 (`port` in its declaration). It also counts the instances a config declares: its own, beside every instance config under its directory and

@@ -35,7 +35,8 @@ import { inheritedBaseOptionNames } from "./domains/base-options.js";
 import { recordedOutcome } from "./pipelines/run-conditions.js";
 import { launchReadOf, runCommandOf, runStartOf, VERIFICATION_HANDOFF } from "./pipelines/run-command.js";
 import { handedOver } from "./adapters/actualities.js";
-import { supervisorPorts } from "./root.js";
+import { ownEvidencePorts, supervisorPorts } from "./root.js";
+import type { IQuadStore } from "@haibun/core/lib/steps/ports.js";
 import { execFileSync } from "node:child_process";
 import { gitEnv } from "@haibun/core/lib/adapters/listed-files.js";
 import nodeFS from "node:fs";
@@ -45,8 +46,9 @@ import { getConfigFromBase } from "./pipelines/specl.js";
 import { processBaseEnvToOptionsAndErrors } from "./domains/base-options.js";
 import { CAUSE } from "@haibun/core/lib/actuality/domains/feature-trace.js";
 import { verificationOf, type TVerification } from "./adapters/actualities.js";
-import { recordRun, type TFeatureRun } from "./test/recorded-runs.js";
+import { recordRun, recordRunIn, type TFeatureRun } from "./test/recorded-runs.js";
 import { RECORDS_STORE_FILE } from "@haibun/core/lib/records/domains/suite.js";
+import { QuadLayer } from "@haibun/core/lib/records/machines/quad-layer.js";
 import { fileSystem } from "./adapters/processes.js";
 import { emptyOutcome } from "./pipelines/run-outcome.js";
 import { runSubjectOf } from "./pipelines/run-records.js";
@@ -84,9 +86,10 @@ const FEATURE = "/features/a.feature";
 /** The code Node's permission model writes when it refuses a write. */
 const ACCESS_DENIED = "ERR_ACCESS_DENIED";
 
-/** Writes into the repository's store a run of the group's config `config` whose one feature ended as `status`, against the digests `v`
- *  read, as a run records itself. Returns the time it ended. */
-const recordOutcome = (v: TVerification, config: string, status: TFeatureRun["status"]) => recordRun(v, config, status, [{ path: FEATURE, status, steps: 1 }]);
+/** Writes a run of the group's config `config` whose one feature ended as `status`, against the digests `v` read, as a run records itself:
+ *  into `store` where it is given, as a supervisor records the runs it starts, else into the repository's store. Returns the time it ended. */
+const recordOutcome = (v: TVerification, config: string, status: TFeatureRun["status"], store?: IQuadStore) =>
+	store === undefined ? recordRun(v, config, status, [{ path: FEATURE, status, steps: 1 }]) : recordRunIn(store, v, config, status, [{ path: FEATURE, status, steps: 1 }]);
 
 /** A child process for a test: an EventEmitter with `fields`, which emits what a test emits as a child process does. */
 const aChild = (fields: Record<string, unknown>): ChildProcess => Object.assign(new EventEmitter(), fields) as unknown as ChildProcess;
@@ -97,7 +100,7 @@ const HELD_NAMING = { key: "1700000000000", hostId: 0 };
 /** InstanceStepper with a method that holds a run without a process. The products of the listing, reading, waiting and
  *  stopping steps don't depend on a child process. The feature tests start a real one. */
 class SupervisorWithHeldRun extends InstanceStepper {
-	hold(run: string, said = "", ended: number | null = null) {
+	hold(run: string, said = "", ended: number | null = null, standing = false) {
 		// A held run replaces a forked run in these tests. Its EventEmitter child emits `exit` when the held run ends, as a
 		// child process does.
 		const child: ChildProcess = aChild({ exitCode: null, kill: () => child.emit("exit", null) });
@@ -108,6 +111,7 @@ class SupervisorWithHeldRun extends InstanceStepper {
 			ended,
 			waiters: [],
 			forkedAt: 0,
+			standing,
 			naming: HELD_NAMING,
 			stated: {},
 			subject: runSubjectOf("/held/config.json"),
@@ -495,11 +499,12 @@ describe("a suite's run of a config to its end", () => {
 	it("doesn't fork a config given --once whose features each hold as they were when they passed, and returns 0, with a record of the skip", async () => {
 		const { dir, config } = aGroup();
 		const command = runCommandOf([config, "--once"], dir, fileSystem);
-		const read = await launchReadOf(command, {}, supervisorPorts);
-		const age = await recordOutcome(read.verification as never, config, STATUS.completed);
+		const supervisor = stepper();
+		const own = ownEvidencePorts(supervisor.getWorld().shared.getStore());
+		const read = await launchReadOf(command, {}, own);
+		const age = await recordOutcome(read.verification as never, config, STATUS.completed, own.ownEvidence);
 		const forked = vi.spyOn(supervisorPorts.processes, "forkCli");
 		const info = vi.spyOn(console, "info").mockImplementation(() => undefined);
-		const supervisor = stepper();
 		supervisor.beginSuite("e2e.json");
 		expect(await supervisor.runToEnd([config, "--once"], dir, LABEL, {})).toBe(0);
 		expect(info).toHaveBeenCalledWith(expect.stringMatching(/^e2e\.json: loaded the steppers and hashed \d+ roots in \d+ repositories in \d+\.\d s$/));
@@ -514,8 +519,8 @@ describe("a suite's run of a config to its end", () => {
 		expect(subject?.url, "the config is the test subject").toBe(pathToFileURL(config).href);
 		const results = await readUpTo(store, { accessLevel: AccessQuery.all, label: EARL_LABEL.testResult }, MAX_PAGE_ROWS);
 		expect(
-			results.map(({ outcome, info }) => [outcome, info]),
-			"each feature is untested, and states the cause unchanged with the instant of the actuality compared against",
+			results.filter(({ outcome }) => outcome !== EARL_OUTCOME.passed).map(({ outcome, info }) => [outcome, info]),
+			"beside the recorded pass, each feature is untested, and states the cause unchanged with the instant of the actuality compared against",
 		).toEqual([[EARL_OUTCOME.untested, causeInfo({ kind: CAUSE.unchanged, age })]]);
 	});
 });
@@ -523,19 +528,21 @@ describe("a suite's run of a config to its end", () => {
 describe("a start the recorded outcome refuses", () => {
 	it("doesn't fork a run whose features have a recorded failure against their present dependencies, and records the skip as a fact of the store", async () => {
 		const { dir, config } = aGroup();
-		const read = await launchReadOf(runCommandOf(["-c", config, dir, ""], dir, fileSystem), runEnvironment({}, 0, false, DEFAULT_HOST_ID, []), supervisorPorts);
-		await recordOutcome(read.verification as never, config, STATUS.failed);
+		const supervisor = stepper();
+		const own = ownEvidencePorts(supervisor.getWorld().shared.getStore());
+		const read = await launchReadOf(runCommandOf(["-c", config, dir, ""], dir, fileSystem), runEnvironment({}, 0, false, DEFAULT_HOST_ID, []), own);
+		await recordOutcome(read.verification as never, config, STATUS.failed, own.ownEvidence);
+		expect(nodeFS.existsSync(String(read.verification?.store)), "the outcome is recorded in the supervisor's own store, and the repository's store isn't written").toBe(false);
 		const forked = vi.spyOn(supervisorPorts.processes, "forkCli").mockImplementation(() => {
 			throw new Error("a recorded outcome refuses this start, so no child forks");
 		});
-		const supervisor = stepper();
 		const started = (await (
 			supervisor.steps.startRun.action as (a: { where: string; filter: string; from: string; port: number; run: string; hostId: number }) => Promise<TResult>
 		)({ where: dir, filter: "", from: dir, port: 0, run: "repeated", hostId: 0 })) as TResult;
 		expect(started.ok).toBe(false);
 		expect(forked).not.toHaveBeenCalled();
 		const results = await readUpTo(supervisor.getWorld().shared.getStore(), { accessLevel: AccessQuery.all, label: EARL_LABEL.testResult }, MAX_PAGE_ROWS);
-		expect(results.map(({ outcome }) => outcome)).toEqual([EARL_OUTCOME.untested]);
+		expect(results.map(({ outcome }) => outcome).sort(), "the recorded failure, and the skip").toEqual([EARL_OUTCOME.failed, EARL_OUTCOME.untested]);
 	});
 });
 
@@ -643,13 +650,27 @@ describe("waiting for a run", () => {
 describe("a run left standing", () => {
 	it("is done when its actuality ends, since its process doesn't exit", async () => {
 		const s = stepper();
-		const { say } = s.hold("standing-run", "");
+		const { say } = s.hold("standing-run", "", null, true);
 		const waited = ended<TRead>(s, "standing-run", 30_000);
 		say('{"id":"actuality","timestamp":1,"kind":"lifecycle","stage":"start","status":"running","type":"actuality","in":"/tests"}\n');
 		setImmediate(() => say('{"id":"actuality","timestamp":2,"kind":"lifecycle","stage":"end","status":"completed","type":"actuality"}\n'));
 		const result = await waited;
 		expect(result.products?.actuality, "the child reported its actuality ended, and its process kept serving").toBe("completed");
 		expect(result.products?.status, "the process didn't exit, so it is still running").toBe("running");
+	});
+});
+
+describe("a run that doesn't stay up", () => {
+	it("is done when its process exits, after its actuality ends, so its exit code is read", async () => {
+		const s = stepper();
+		const { say, end } = s.hold("a-run");
+		const waited = ended<TRead>(s, "a-run", 30_000);
+		say('{"id":"actuality","timestamp":1,"kind":"lifecycle","stage":"start","status":"running","type":"actuality","in":"/tests"}\n');
+		say('{"id":"actuality","timestamp":2,"kind":"lifecycle","stage":"end","status":"completed","type":"actuality"}\n');
+		setImmediate(() => end(0));
+		const result = await waited;
+		expect(result.products?.status, "the wait returned at exit, not when the actuality ended").toBe("ended");
+		expect(result.products?.exitCode).toBe(0);
 	});
 });
 
@@ -678,6 +699,20 @@ describe("the records of a run's levels", () => {
 		]);
 		const results = await readUpTo(s.getWorld().shared.getStore(), { accessLevel: AccessQuery.all, label: EARL_LABEL.testResult }, MAX_PAGE_ROWS);
 		expect(results.map(({ outcome }) => outcome).sort(), "each feature's end is asserted, a stopped one as cantTell").toEqual([EARL_OUTCOME.cantTell, EARL_OUTCOME.failed]);
+	});
+
+	it("are written to this process's own store, and not to the repository's store attached beside it", async () => {
+		const s = stepper();
+		const runs = new QuadLayer();
+		s.getWorld().shared.attachRecordsStore(runs);
+		const { say } = s.hold("a-run");
+		say(event({ id: "actuality", type: "actuality", stage: "start", status: "running", in: "/tests" }));
+		say(event({ id: "feat-1", type: "feature", stage: "start", status: "running", featurePath: "/features/a.feature", featureName: "a" }));
+		say(event({ id: "feat-1", type: "feature", stage: "end", status: "completed", featurePath: "/features/a.feature", featureName: "a" }));
+		await (s.steps.stopRun.action as (a: { run: string }) => Promise<TResult>)({ run: "a-run" });
+		const results = await readUpTo(s.getWorld().shared.getStore(), { accessLevel: AccessQuery.all, label: EARL_LABEL.testResult }, MAX_PAGE_ROWS);
+		expect(results.map(({ outcome }) => outcome)).toEqual([EARL_OUTCOME.passed]);
+		expect(runs.graphs(), "the repository's store holds no record of a supervised run").toEqual([]);
 	});
 });
 

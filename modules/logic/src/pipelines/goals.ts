@@ -262,18 +262,12 @@ async function snapshotOf(scope: TGoalScope, asOf: readonly number[] | undefined
 
 /** The unification over the facts that held at `asOf` where it is stated, with each stepper's waypoints, the features of this actuality and the chain lint's findings where it isn't.
  *  Each waypoint lists the records that state dcterms:conformsTo to its EARL TestCase with their task states, in one bounded read of task
- *  states over every waypoint through `taskStates`, or the unification is refused with that read's refusal. The runs of a suite are read
- *  through `suiteRuns` over the store that holds them, and its refusal refuses the unification too. */
-export async function unificationAt(
-	scope: TGoalScope,
-	parent: TFeatureStep,
-	asOf: readonly number[] | undefined,
-	taskStates: TTaskStatesPorts,
-	suiteRuns: TTaskStatesPorts,
-): Promise<TActionResult> {
+ *  states over every waypoint through `taskStates`, or the unification is refused with that read's refusal. The runs of the repository's
+ *  configs are read through `taskStates` too, and that read's refusal refuses the unification. */
+export async function unificationAt(scope: TGoalScope, parent: TFeatureStep, asOf: readonly number[] | undefined, taskStates: TTaskStatesPorts): Promise<TActionResult> {
 	const waypointers = asOf === undefined ? scope.ctx.steppers.filter(providesWaypoints) : [];
 	const entries = (await Promise.all(waypointers.map((stepper) => stepper.waypointEntries(parent)))).flat();
-	const suite = await readSuiteRuns(suiteRuns);
+	const suite = await readSuiteRuns(taskStates);
 	if ("refused" in suite) return actionRefused(suite.refused, suite.remedy);
 	const watched = asOf === undefined ? await watchedQueries(storeOf(scope)) : [];
 	// Each test the unification lists, an EARL test case: a waypoint's, a watched statement's and a feature's of a suite's config.

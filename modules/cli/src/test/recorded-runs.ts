@@ -48,9 +48,10 @@ export const conditionsOf = (dir: string, config: string, more: Partial<Paramete
 	...more,
 });
 
-/** Returns the verification of a run of `config` from `dir` under `conditionsOf` those conditions, with what the store holds of them. */
-export async function verifiedIn(dir: string, config: string, more: Partial<Parameters<typeof verificationOf>[0]> = {}): Promise<TVerification> {
-	const v = await verifiedWithEvidence(cliPorts(), conditionsOf(dir, config, more));
+/** Returns the verification of a run of `config` from `dir` under `conditionsOf` those conditions, with what the store holds of them: `ownEvidence`
+ *  where it is given, as a process that records the runs it starts holds them, else the repository's store. */
+export async function verifiedIn(dir: string, config: string, more: Partial<Parameters<typeof verificationOf>[0]> = {}, ownEvidence?: IQuadStore): Promise<TVerification> {
+	const v = await verifiedWithEvidence({ ...cliPorts(), ownEvidence }, conditionsOf(dir, config, more));
 	if (v === undefined) throw new Error(`${dir} doesn't have a readable state`);
 	return v;
 }
@@ -96,22 +97,24 @@ function runEvents(v: TVerification, status: string, features: readonly TFeature
 
 /** Writes a run of the config file `config` against `v` into the store `v` names, which starts at `began` (a time in milliseconds), runs
  *  `features` in order and ends as `status`. Returns the time it ended, which its evidence states as its age. */
-export async function recordRun(v: TVerification, config: string, status: string, features: readonly TFeatureRun[], began = Date.now()): Promise<number> {
+export const recordRun = (v: TVerification, config: string, status: string, features: readonly TFeatureRun[], began = Date.now()): Promise<number> =>
+	inStoreOf(v, false, (store) => recordRunIn(store, v, config, status, features, began));
+
+/** Writes a run of the config file `config` against `v` into `store`, as recordRun writes it into the store `v` names. */
+export async function recordRunIn(store: IQuadStore, v: TVerification, config: string, status: string, features: readonly TFeatureRun[], began = Date.now()): Promise<number> {
 	const subject = runSubjectOf(config);
 	const recording = recordingOf({ key: randomUUID(), hostId: 0 }, verifiedFields(v, subject), subject);
 	const events = runEvents(v, status, features, began);
 	const ended = Number(events.at(-1)?.timestamp);
 	const at = () => new Date(ended).toISOString();
-	await inStoreOf(v, false, async (store) => {
-		thenWrite(recording, () => writeRunSubject(store, subject, at()));
-		const outcome = emptyOutcome();
-		for (const event of events) {
-			const read: TRunRead = { moved: [], reached: [] };
-			readRunEvent(outcome, event, read);
-			writeRunRead(store, recording, read, at);
-		}
-		await recording.writing;
-	});
+	thenWrite(recording, () => writeRunSubject(store, subject, at()));
+	const outcome = emptyOutcome();
+	for (const event of events) {
+		const read: TRunRead = { moved: [], reached: [] };
+		readRunEvent(outcome, event, read);
+		writeRunRead(store, recording, read, at);
+	}
+	await recording.writing;
 	return ended;
 }
 

@@ -40,7 +40,7 @@ import { stepperContext } from "@haibun/core/lib/actuality/pipelines/step-dispat
 import { proverOf } from "./pipelines/prove.js";
 import { derivationOfRecord, derivationUnder, refuseDeclarations } from "./pipelines/registry-reads.js";
 import { callAndLine, lineAst, lineOfAst } from "@haibun/core/lib/steps/pipelines/statement-asts.js";
-import { declareVocabularies, logicEngine, reasoner, suiteRunsPorts, taskStatesPorts } from "./root.js";
+import { declareVocabularies, logicEngine, reasoner, taskStatesPorts } from "./root.js";
 import { checkedExpression, countedMembers, entailedMembers, expressionCompletions, expressionReading, queryBasis } from "./pipelines/members.js";
 import { claimEntailment, instanceChecked, retrievalChecked, subsumptionChecked, type TClaimScope } from "./pipelines/claims.js";
 import { featureClaim } from "./pipelines/feature-claims.js";
@@ -312,7 +312,7 @@ export default class LogicStepper extends AStepper implements IHasCycles, IHasOp
 			description:
 				"Returns the steps the caller may call next and the resolution of each goal a step returns, over the facts that hold now, or, under `as of`, at a step. Actuality records a call of it, and its products open the Unification view. The view reads it again after a step to follow actuality, and a call that requests a read isn't recorded.",
 			contract: { actionType: OUTSIDE_ACTION.view, products: DOMAIN_UNIFICATION },
-			action: (_args, featureStep) => unificationAt(this.goalScope(), featureStep, inCall()?.asOf, taskStatesPorts(this.getWorld()), suiteRunsPorts(this.getWorld())),
+			action: (_args, featureStep) => unificationAt(this.goalScope(), featureStep, inCall()?.asOf, taskStatesPorts(this.getWorld())),
 		},
 		showDerivation: {
 			gwta: `show derivation of {statement: ${DOMAIN_STATEMENT}}`,

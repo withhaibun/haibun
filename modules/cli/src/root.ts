@@ -22,6 +22,8 @@ import { recordsStore } from "./adapters/records-store.js";
 import { dockerContainers, runFile } from "./adapters/docker-containers.js";
 import { spaceFiles, wakeListeners } from "./adapters/spaces.js";
 import type { TCliPorts, TContainerPorts, THosts, TSupervisorPorts } from "./ports.js";
+import type { IQuadStore } from "@haibun/core/lib/steps/ports.js";
+import type { TEvidencePorts } from "./pipelines/group-evidence.js";
 import path from "node:path";
 import { namesPackage } from "@haibun/core/lib/actuality.js";
 
@@ -75,6 +77,9 @@ export const supervisorPorts: TSupervisorPorts = {
 	recordsStore,
 	resolveOrigin: declarationOrigins(),
 };
+
+/** The supervisor's ports, with the evidence of the runs a process starts read and changed in `store`, the process's own, where it records them. */
+export const ownEvidencePorts = (store: IQuadStore): TSupervisorPorts & TEvidencePorts => ({ ...supervisorPorts, ownEvidence: store });
 
 /** The directory a base names, by its path from `from` or by a package's export, which is found from `from` as Node finds a package. */
 export const locatedBase = (named: string, from: string): string => (namesPackage(named) ? supervisorPorts.fs.packageLocation(named, from) : path.resolve(from, named));

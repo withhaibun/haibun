@@ -1,7 +1,7 @@
 import { withAction, type TKirejiExport } from "@haibun/core/kireji/derivations/withAction.js";
 import Haibun from "@haibun/core/steps/haibun-stepper.js";
 import VariablesStepper from "@haibun/core/steps/variables-stepper.js";
-import { RPC_ROUTE } from "@haibun/core/lib/rpc-wire.js";
+import { RPC_ROUTE, remedySaid, requestRemedy } from "@haibun/core/lib/rpc-wire.js";
 import { configuredServiceHost } from "@haibun/shu/test/step-ui.js";
 
 const { feature, scenario } = withAction(new Haibun());
@@ -66,7 +66,7 @@ export const features: TKirejiExport = {
 		"Essential, for every surface. A quantifier reads its observation source under what its statement holds, and a statement that doesn't hold a read action doesn't read records. Source: prove.ts, members, and capability-context.ts, WITHOUT_READ.",
 		'set observed from show derivation of "holding only \\"LogicStepper:every,VariablesStepper:matches\\", every step in steps is matches {step} with \\"*\\""',
 		'variable observed.verdict is "unknown"',
-		'matches observed.reason with "*(request Read:public from a key that delegates it)"',
+		`matches observed.reason with "*(${remedySaid(requestRemedy("Read:public"))})"`,
 
 		scenario({ scenario: "A proof names the capability that allowed each call" }),
 		"Essential, for every surface. Source: step-records.ts, the fields capabilityAction and allowedAction.",

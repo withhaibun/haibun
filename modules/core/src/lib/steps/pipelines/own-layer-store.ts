@@ -40,10 +40,21 @@ export type TStoreChain = {
 	accessRing: AccessRing;
 	/** Named stores registered on this actuality, keyed by store name. */
 	named: Map<string, IQuadStore>;
+	/** The store read beside this chain's stores for the records of its types, which no write reaches. */
+	attached: TAttachedStore | undefined;
 };
 
-/** A chain of stores without a backing store or a federated peer. The first store of actuality starts one. */
-export const newStoreChain = (): TStoreChain => ({ routing: new Map(), federated: new Set(), accessRing: new AccessRing(ACCESS_RING_CAPACITY), named: new Map() });
+/** A store a chain reads beside its own for the records of `types`, and doesn't write. */
+export type TAttachedStore = { readonly store: IQuadStore; readonly types: ReadonlySet<string> };
+
+/** A chain of stores without a backing store, a federated peer or an attached store. The first store of actuality starts one. */
+export const newStoreChain = (): TStoreChain => ({
+	routing: new Map(),
+	federated: new Set(),
+	accessRing: new AccessRing(ACCESS_RING_CAPACITY),
+	named: new Map(),
+	attached: undefined,
+});
 
 /** Throws where a fact a write sets on a record of a declared type isn't a field its schema parses or an edge its topology
  *  declares, so a fact set alone fits the type as a whole record's write does. */

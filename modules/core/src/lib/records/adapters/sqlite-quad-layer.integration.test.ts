@@ -149,3 +149,23 @@ describe("SqliteQuadLayer file persistence, WAL, and readOnly", () => {
 		await store.close();
 	});
 });
+
+describe("the quads of a graph a read of their object reads", () => {
+	it("are each quad of that graph whose object is the value, an edge's or a field's, and no quad of another graph", () => {
+		const layer = new SqliteQuadLayer({ path: ":memory:", wal: false, readOnly: false, bound: BOUND });
+		const quad = (namedGraph: string, subject: string, predicate: string, object: unknown, objectType?: string): TQuad => ({
+			namedGraph,
+			subject,
+			predicate,
+			object,
+			...(objectType === undefined ? {} : { objectType }),
+			accessLevel: Access.private,
+			timestamp: 1,
+		});
+		const edge = quad("Note", "n1", "about", "t1", "Topic");
+		const field = quad("Note", "n2", "title", "t1");
+		for (const held of [edge, field, quad("Note", "n3", "about", "t2", "Topic"), quad("Comment", "c1", "about", "t1", "Topic")]) layer.add(held);
+		expect(layer.candidates({ namedGraph: "Note", object: "t1" })).toEqual([edge, field]);
+		layer.close();
+	});
+});

@@ -230,9 +230,10 @@ export const features: TKirejiExport = {
 
 		scenario({ scenario: "The Unification view holds the domain chain, drawn as a graph" }),
 
-		"`show unification` returns the steps on offer, each goal's verdict and the step graph's lint findings: unsupplied steps, unreachable domains and unproduced domains. The Unification view holds the domain chain in a section of its own, which the graph view draws from the forward edges and the goal verdicts. The feature opens the section and waits for the chain view, its graph slot and the canvas in that slot.",
+		"`show unification` returns the steps on offer, each goal's verdict and the step graph's lint findings: unsupplied steps, unreachable domains and unproduced domains. The Unification view holds the domain chain in its last section, which the graph view draws from the forward edges and the goal verdicts. The open Actions pane stands over the bottom of the columns, so the feature closes it, opens the section and waits for the chain view, its graph slot and the canvas in that slot.",
 		...passesStepForm("LogicStepper-showUnification"),
 		page.waitFor(UNIFICATION_CONCERN),
+		...collapseActionsBar,
 		click({ target: T["unification-chain"] }),
 		page.waitFor(CHAIN_CONCERN),
 		page.waitFor(T["domain-chain-graph"]),
@@ -252,8 +253,9 @@ export const features: TKirejiExport = {
 		views.graphReadsEdge(CHAIN_CONCERN, q(WAYPOINT_TERMS.uses)),
 		views.openGraphNode(CHAIN_CONCERN, q(LISTS_NODE)),
 		`matches BrowserPage:0.uri with "*${UNIFICATION_PARAM.WAYPOINT}=*"`,
-		"The chain lists its lint's findings beside the graph, each with a link to the declaration it names. The scenario above that ensures a greeting states its waypoint, and no line of a feature uses it, since the page ensures it, so the chain lint finds the waypoint unused.",
-		views.showsRowContaining(CHAIN_CONCERN, q(`no feature uses ${GREETED}`)),
+		"The Unification view lists the chain lint's findings in their own section, each with a link to the declaration it names. The scenario above that ensures a greeting states its waypoint, and no line of a feature uses it, since the page ensures it, so the chain lint finds the waypoint unused.",
+		click({ target: T["unification-findings"] }),
+		views.showsRowContaining(UNIFICATION_CONCERN, q(`no feature uses ${GREETED}`)),
 
 		scenario({ scenario: "A selected waypoint lights the features that use it, and a waypoint whose proof reads is watched as a standing query" }),
 

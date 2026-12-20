@@ -2,7 +2,6 @@
  * A run of the cli: it parses the command line and the environment, reads the configuration its bases name, and runs their
  * features or statements, each through the ports the program's entry point builds.
  */
-import { RECORDS_STORE } from "@haibun/core/lib/records/domains/suite.js";
 import { randomUUID } from "node:crypto";
 import { exitCaller, grantsOf, NET_GRANT_NOTE, PERMITTED_OUTPUT, type TGrantSources } from "../domains/permission.js";
 import type { TProcessGrant } from "@haibun/core/lib/steps/domains/stepper.js";
@@ -128,7 +127,12 @@ export async function runCli(args: string[], given: NodeJS.ProcessEnv, ports: TC
 			serves,
 			codeRoots: ports.permission.codeRoots(shell),
 			scratch: ports.permission.scratch(shell),
-			stores: launch.verification !== undefined && writesRecords(parsed, direct, launch.verificationInput.options) ? [path.dirname(launch.verification.store)] : [],
+			// SQLite reads a file another connection writes with a write-ahead log through its shared-memory file, so a run that only reads the
+			// store holds its directory as a run that writes it does.
+			stores:
+				launch.verification !== undefined && (writesRecords(parsed, direct, launch.verificationInput.options) || specl.readsRecords === true)
+					? [path.dirname(launch.verification.store)]
+					: [],
 		};
 		const permitted = fromRunDir(args, parsed, direct, runDir);
 		const declared = await processGrantsOf(command, permitted, sources, launch, shell, ports);
@@ -178,15 +182,18 @@ export async function runCli(args: string[], given: NodeJS.ProcessEnv, ports: TC
 		// its features end.
 		const handed = handoff === undefined ? undefined : ports.actualities.handedOver(handoff);
 		// A direct run records its actuality in its repository's store as a supervisor records its child's, from the events its actuality
-		// emits, beside the actuality's own store, so the graph's reader holds them without a supervisor and the actuality's own records
-		// don't outlive it. Its features read the store by name, and the recorder writes through a store of its own, which no feature's
-		// trace observes, since no feature wrote what it records. A supervised child, which writes its events as NDJSON for its supervisor,
-		// leaves its records to its supervisor.
-		if (handed !== undefined && writesRecords(parsed, direct, protoOptions.options)) records = ports.recordsStore(handed.store, false);
+		// emits, beside the actuality's own store, so the actuality's own records don't outlive it. The recorder writes through a store of its
+		// own, which no feature's trace observes, since no feature wrote what it records. A supervised child, which writes its events as NDJSON
+		// for its supervisor, leaves its records to its supervisor. Where the config reads records, actuality's store reads the repository's
+		// store beside its own for the types of a run's records, so every reader reads the repository's runs, and no feature writes to it; a
+		// run that doesn't write the store opens it read-only.
+		const writes = handed !== undefined && writesRecords(parsed, direct, protoOptions.options);
+		const reads = handed !== undefined && specl.readsRecords === true;
+		if (handed !== undefined && (writes || reads)) records = ports.recordsStore(handed.store, !writes);
 		world = getCliWorld(protoOptions, bases, ports, undefined);
 		if (records !== undefined && handed !== undefined) {
-			world.shared.openNamedStore(RECORDS_STORE, records);
-			recording = directRecording(world, world.shared.openRecordingStore(records), handed, configBases, ports);
+			if (reads) world.shared.attachRecordsStore(records);
+			if (writes) recording = directRecording(world, world.shared.openRecordingStore(records), handed, configBases, ports);
 		}
 		pr.world = world;
 		// The hosts the config names are the network its features reach, so the one gate that holds every connection this process opens

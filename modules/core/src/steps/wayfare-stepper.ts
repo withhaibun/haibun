@@ -57,7 +57,6 @@ import { WAYFARE_ACTIONS } from "./domains/wayfare-actions.js";
 import { WAYFARE_STEPPER, WAYPOINT_ENSURE_METHOD, WAYPOINT_OUTCOME_PARAM } from "../lib/steps/domains/waypoint-call.js";
 import { readUpTo } from "../lib/records/pipelines/record-reads.js";
 import { latestAssertionOfTests } from "../lib/records/pipelines/corrections.js";
-import { suiteRunsStoreOf } from "../lib/records/domains/suite.js";
 import { waypointTestCase } from "../lib/domains/earl.js";
 import { WRITE_VERB } from "../lib/records/domains/unit.js";
 import { MAX_PAGE_ROWS } from "../lib/domains/hypermedia.js";
@@ -379,9 +378,9 @@ export class WayfareStepper extends AStepper implements IHasCycles {
 					rules.map(({ outcome }) => outcome),
 				)
 			: new Map<string, TWaypointStandingQuery>();
-		// The assertions are the suite's records, which the actuality reads through the store that holds them.
+		// The assertions are the runs' records, which actuality's store reads beside its own where it attached the repository's store.
 		const asserted = await latestAssertionOfTests(
-			suiteRunsStoreOf(world),
+			world.shared.getStore(),
 			rules.map(({ outcome }) => waypointTestCase(outcome).id),
 		);
 		const waypoints: TWaypointEntry[] = [];

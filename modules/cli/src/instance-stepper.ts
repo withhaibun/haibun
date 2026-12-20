@@ -54,7 +54,7 @@ import {
 } from "@haibun/core/lib/domains/util.js";
 import { namesPackage } from "@haibun/core/lib/actuality.js";
 import { localOrigin } from "@haibun/core/lib/domains/local-origin.js";
-import { instanceSignIns, locatedBase, supervisorPorts } from "./root.js";
+import { instanceSignIns, locatedBase, ownEvidencePorts, supervisorPorts } from "./root.js";
 import type { TBasicAuthUser } from "@haibun/core/lib/domains/basic-auth.js";
 import { readRemoteHost, remoteTools } from "@haibun/core/lib/transport/pipelines/remote-host.js";
 import { requestSigner } from "@haibun/core/lib/domains/session-authority.js";
@@ -176,7 +176,7 @@ const launchResult = (launched: TLaunched) => (isRefused(launched) ? actionNotOK
  *  the child's actuality, `stated` holds what the actuality's record states of how it started, `subject` is the config the
  *  run's EARL assertions name, `levels` the records of its levels, and `writing` the writes of those records and assertions in
  *  the order of the moves. */
-export type TRun = TRecording & { child: ChildProcess; tail: RunTail; outcome: TRunOutcome; ended: number | null; waiters: Array<() => void>; forkedAt: number };
+export type TRun = TRecording & { child: ChildProcess; tail: RunTail; outcome: TRunOutcome; ended: number | null; waiters: Array<() => void>; forkedAt: number; standing: boolean };
 
 /** A run this process starts: its name, its child's command line and starting directory, its port and host id, whether it stays up
  *  after its features end, the environment its child receives, whether a recorded outcome against its present dependencies refuses
@@ -615,7 +615,7 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 				waitsForEvent: true,
 				capability: SUPERVISOR_CAPABILITIES.read,
 				description:
-					"Passes once a run has exited or reported that its features finished, and returns readRun's products since the cursor. It waits for either event up to the time limit of the `until` around it, and returns as soon as one arrives, so `until` calls it once. When the limit passes first, it fails with a message that the haibun run hasn't finished. The caller can then read that run, wait again, or stop it with `stop the haibun run`.",
+					"Passes once a run has exited, or, for a run that stays up, once it reports that its features finished, and returns readRun's products since the cursor. A run that doesn't stay up ends with its process, so its exit code is read once it passes. It waits for that event up to the time limit of the `until` around it, and returns as soon as one arrives, so `until` calls it once. When the limit passes first, it fails with a message that the haibun run hasn't finished. The caller can then read that run, wait again, or stop it with `stop the haibun run`.",
 				contract: { actionType: OUTSIDE_ACTION.check, products: RUN_DOMAIN.read, changes: [] },
 				action: ({ run, cursor }) => this.runEnded(run, remainingWait(this.getWorld()), cursor),
 			},
@@ -734,6 +734,7 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 			ended: null,
 			waiters: [],
 			forkedAt: this.getWorld().clock.now(),
+			standing,
 			...recordingOf(naming, stated, subject),
 		};
 		thenWrite(held, () => writeRunSubject(this.getWorld().shared.getStore(), subject, recordTime(this.getWorld()), this.suite?.subject));
@@ -765,7 +766,7 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 	): Promise<{ refusal: TStarted } | { handed: TVerified }> {
 		let read: Awaited<ReturnType<typeof launchReadOf>>;
 		try {
-			read = await launchReadOf(command, env, supervisorPorts, { hashed });
+			read = await launchReadOf(command, env, ownEvidencePorts(this.getWorld().shared.getStore()), { hashed });
 		} catch {
 			// The child's launcher reads the same options, states the error and returns 1, which the caller reads as the child's exit and output.
 			return { handed: undefined };
@@ -911,11 +912,11 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 		return outcome === undefined ? { stopped: `${url} ${beginWithinRefusal(withinMs)}`, field: BEGIN_WITHIN_MS_OPTION } : outcome;
 	}
 
-	/** Returns a run's read once it exits or reports that its features finished, or fails after `limit` milliseconds. The child's
-	 *  exit event and that report wake the wait, so this step doesn't poll. */
+	/** Returns a run's read once it exits, or, for a standing run, once it reports that its features finished, or fails after `limit` milliseconds.
+	 *  The child's exit event and that report wake the wait, so this step doesn't poll. */
 	private async runEnded(run: string, limit: number, cursor: number) {
 		const held = this.startedRun("wait for run", run);
-		const ended = (): boolean => held.ended !== null || actualityEnded(held.outcome.actuality);
+		const ended = (): boolean => held.ended !== null || (held.standing && actualityEnded(held.outcome.actuality));
 		if (!ended()) {
 			await new Promise<void>((resolve) => {
 				const done = () => {
@@ -926,8 +927,8 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 				};
 				const cancel = this.getWorld().clock.after(limit, done, true);
 				held.child.once("exit", done);
-				// A standing run doesn't exit, so its report that its features finished also wakes this wait.
-				held.waiters.push(done);
+				// A standing run doesn't exit, so its report that its features finished wakes this wait.
+				if (held.standing) held.waiters.push(done);
 			});
 		}
 		if (!ended()) return actionNotOK(runStillRunningRefusal(run, seconds(limit)));

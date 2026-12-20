@@ -34,6 +34,7 @@ import { EDGE, SEQ_PATH_LABEL, declaredLevels, isPersisted, AccessQuery } from "
 import { recordTime } from "../domains/record-time.js";
 import { actualityFeatureOf, formatRecordName } from "../domains/seq-path.js";
 import { type IQuadLayer, IQuadStore } from "../../steps/ports.js";
+import { RECORDS_STORE_TYPES } from "../../records/domains/suite.js";
 import { listOrder, PAGE_ROWS, pageBound, quadObservation, SHARED_GRAPH } from "../../steps/domains/quad-types.js";
 import { recordOfCurie, referenceTo } from "../../records/domains/unit.js";
 import { READ_STATES, isReadState } from "../../records/domains/individual-with-edges.js";
@@ -217,6 +218,12 @@ export class FeatureVariables {
 	/** Returns the names of registered named stores in sorted order. */
 	storeNames(): string[] {
 		return [...this.store.storeChain().named.keys()].sort();
+	}
+
+	/** Attaches the repository's store of records over `layer` to actuality's store, read beside it for the types a run's records hold
+	 *  (`RECORDS_STORE_TYPES`), so a reader of actuality's store reads every run of the repository. No write of actuality reaches it. */
+	attachRecordsStore(layer: IQuadLayer): void {
+		this.store.attachReadOnly(this.storeOver(layer), RECORDS_STORE_TYPES);
 	}
 
 	/** Returns the default store without consulting `at store` scope; used for actuality's own records. */

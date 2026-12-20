@@ -1,6 +1,7 @@
 /**
  * The in-memory store of quads, which routes each named graph to a backing store where one is registered for it. A write
- * reaches the store that holds its named graph, and a read merges this store's own layer with every backing store's.
+ * reaches the store that holds its named graph, and a read merges this store's own layer with every backing store's, and with the
+ * store attached to its chain for the types that store holds, which no write reaches.
  *
  * It holds actuality in one process, a report's records and a test's records. Its own layer is indexed by graph, by
  * subject and by predicate, so a write, a read of a subject and a read of a predicate read only those quads. A read of
@@ -21,6 +22,7 @@ import {
 	SHARED_GRAPH,
 	assertRegisteredSchema,
 	matchesQuadPattern,
+	statedQuery,
 	typedRecord,
 	type TCluster,
 	type TClusteredQuads,
@@ -45,6 +47,8 @@ import { outsideAudience, seenAt } from "../../domains/actions.js";
 import {
 	distinctOf,
 	idPrefixPageOf,
+	mergedPageOf,
+	mergedWindowOf,
 	offeredLinksOf,
 	ownedEdges,
 	readFromRecords,
@@ -83,9 +87,12 @@ import { assertWritesWithin } from "../../records/pipelines/step-writes.js";
 import { withProvenance, type TProvenance } from "../../records/derivations/provenance.js";
 import { editedParts } from "../../records/derivations/record-edits.js";
 import { ACCESS_KIND, ACCESS_SCOPE, STORE_ACCESS_FIELD, type TAccessEntry, type TAccessScope, type TRecentAccessOpts } from "../../records/domains/access-ring.js";
-import { marksReference, OwnLayerStore, subjectKey, type TStoreChain } from "./own-layer-store.js";
+import { marksReference, OwnLayerStore, subjectKey, type TAttachedStore, type TStoreChain } from "./own-layer-store.js";
 
 export { newStoreChain } from "./own-layer-store.js";
+
+/** The refusal of a second store attached to a chain, which reads one store beside its own. */
+export const attachedTwiceRefusal = "a store is already attached to this chain to be read beside it; a chain reads one attached store";
 
 /** Returns a record a read returns with the links of the calls its type offers, under `_links`, as a store that writes records
  *  attaches them. A reference, which doesn't hold the record's id field, doesn't offer a call. */
@@ -238,6 +245,45 @@ export class QuadStore extends OwnLayerStore implements IQuadStore {
 		for (const [ng, s] of [...this.chain.routing]) {
 			if (s === store) this.chain.routing.delete(ng);
 		}
+	}
+
+	/** Attaches `store` to this store's chain, to be read beside it for the records of `types`. A read of those types merges what
+	 *  `store` holds of a record this chain's own layer doesn't hold, and no write reaches `store`. */
+	attachReadOnly(store: IQuadStore, types: readonly string[]): void {
+		if (this.chain.attached !== undefined) throw new Error(attachedTwiceRefusal);
+		this.chain.attached = { store, types: new Set(types) };
+	}
+
+	/** The attached store where it holds records of `namedGraph` and no backing store does, or of some type where `namedGraph` is undefined. */
+	private attachedOf(namedGraph: string | undefined): TAttachedStore | undefined {
+		const { attached } = this.chain;
+		if (attached === undefined || namedGraph === undefined) return attached;
+		return attached.types.has(namedGraph) && this.storeFor(namedGraph) === undefined ? attached : undefined;
+	}
+
+	/** The types a pattern read of `namedGraph` reads from the attached store: that type where the store holds it, or else each type it holds that
+	 *  no backing store does, so a read of a graph the attached store doesn't hold doesn't reach it. */
+	private attachedGraphsOf(namedGraph: string | undefined): { store: IQuadStore; graphs: string[] } | undefined {
+		const attached = this.attachedOf(namedGraph);
+		if (attached === undefined) return undefined;
+		const graphs = namedGraph === undefined ? [...attached.types].filter((type) => this.storeFor(type) === undefined) : [namedGraph];
+		return { store: attached.store, graphs };
+	}
+
+	/** Returns the quads the attached store holds of `pattern`, apart from those of each record this store's own layer holds, which the
+	 *  layer alone states. */
+	private async attachedQuery(pattern: TQuadPattern): Promise<TQuad[]> {
+		const attached = this.attachedGraphsOf(pattern.namedGraph);
+		if (attached === undefined) return [];
+		const read = await Promise.all(attached.graphs.map((namedGraph) => attached.store.query({ ...pattern, namedGraph })));
+		return read.flat().filter((q) => !this.holds({ label: q.namedGraph, id: q.subject }));
+	}
+
+	/** Returns the quads of `pattern` this store's own layer holds, with those the attached store holds of the records the layer doesn't. */
+	private async mergedQuery(pattern: TQuadPattern): Promise<TQuad[]> {
+		const local = this.localQuery(pattern);
+		const attached = await this.attachedQuery(pattern);
+		return attached.length === 0 ? local : [...local, ...attached].sort((a, b) => a.timestamp - b.timestamp);
 	}
 
 	/**
@@ -520,11 +566,11 @@ export class QuadStore extends OwnLayerStore implements IQuadStore {
 		return version;
 	}
 
-	get(subject: string, predicate: string, namedGraph?: string): Promise<unknown | undefined> {
+	async get(subject: string, predicate: string, namedGraph?: string): Promise<unknown | undefined> {
 		this.observeRead(graphKeyOf(namedGraph));
 		if (namedGraph) {
 			const backing = this.storeFor(namedGraph);
-			if (backing) return backing.get(subject, predicate, namedGraph);
+			if (backing) return await backing.get(subject, predicate, namedGraph);
 		}
 		// This store's own layer is read first, through its smallest index of the pattern, the most recent quad first. That index
 		// can hold quads of every graph, so each quad is matched against the whole pattern. Under `assuming`, the read composes the set.
@@ -533,10 +579,17 @@ export class QuadStore extends OwnLayerStore implements IQuadStore {
 		const candidates = callAssuming() === undefined ? [...this.quads.candidates(pattern)] : this.localQuery(pattern);
 		for (let i = candidates.length - 1; i >= 0; i--) {
 			const q = itemAt(candidates, i);
-			if (matchesQuadPattern(q, pattern) && seen(q)) return Promise.resolve(q.object);
+			if (matchesQuadPattern(q, pattern) && seen(q)) return q.object;
 		}
-		// A read that doesn't name a graph then reads each backing store.
-		return namedGraph === undefined ? this.getFromBackingStores(subject, predicate) : Promise.resolve(undefined);
+		// A read that doesn't name a graph then reads each backing store, and then the attached store.
+		const backed = namedGraph === undefined ? await this.getFromBackingStores(subject, predicate) : undefined;
+		return backed === undefined ? this.getFromAttached(pattern) : backed;
+	}
+
+	/** Returns the most recent value the attached store holds of `pattern`'s subject and predicate, where this store's own layer doesn't hold
+	 *  the record. */
+	private async getFromAttached(pattern: TQuadPattern): Promise<unknown | undefined> {
+		return (await this.attachedQuery(pattern)).sort((a, b) => a.timestamp - b.timestamp).at(-1)?.object;
 	}
 
 	private async getFromBackingStores(subject: string, predicate: string): Promise<unknown | undefined> {
@@ -552,11 +605,11 @@ export class QuadStore extends OwnLayerStore implements IQuadStore {
 		if (pattern.namedGraph) {
 			const backing = this.storeFor(pattern.namedGraph);
 			if (backing) return backing.query(pattern);
-			return this.localQuery(pattern);
+			return this.mergedQuery(pattern);
 		}
-		// A query that doesn't name a graph merges this store's own layer and every backing store.
+		// A query that doesn't name a graph merges this store's own layer, every backing store and the attached store.
 		const local = this.localQuery(pattern);
-		const backingResults = await Promise.all(this.allStores.map((s) => s.query(pattern)));
+		const backingResults = await Promise.all([...this.allStores.map((s) => s.query(pattern)), this.attachedQuery(pattern)]);
 		return [...local, ...backingResults.flat()].sort((a, b) => a.timestamp - b.timestamp);
 	}
 
@@ -659,7 +712,7 @@ export class QuadStore extends OwnLayerStore implements IQuadStore {
 	async all(): Promise<TQuad[]> {
 		this.observeRead(STORE_WIDE);
 		const local = [...this.quads].filter(this.seen(undefined));
-		const backingResults = await Promise.all(this.allStores.map((s) => s.all()));
+		const backingResults = await Promise.all([...this.allStores.map((s) => s.all()), this.attachedQuery({})]);
 		return [...local, ...backingResults.flat()].sort((a, b) => a.timestamp - b.timestamp);
 	}
 
@@ -675,15 +728,43 @@ export class QuadStore extends OwnLayerStore implements IQuadStore {
 		if (query.label !== undefined && this.declarations?.().of(query.label)?.heldBy === HELD_BY.accessRing) return await this.readStoreAccess({ ...query, label: query.label });
 		if (query.idPrefix !== undefined && query.types !== undefined) return await this.idPrefixRecords({ ...query, types: query.types });
 		const routed = this.routeOf(query);
-		if (routed) return await routed.readRecords(query);
+		if (routed) return await this.routedRecords(routed, query);
 		return this.ownRecords(query, true);
+	}
+
+	/** Reads a page from `reader`, a store or reader the read routes to, and where the attached store holds the read's types, from both as
+	 *  one page: what `reader` holds of a record is read where both hold it. Where `reader` holds none of the read's records, the attached
+	 *  store's page is the page, so each order and offset reads exactly; else each reads the read's window and mergedPageOf merges them. */
+	private async routedRecords(reader: TRecordReader, query: TGraphQuery): Promise<TRecordsPage> {
+		const attached = this.attachedReaderOf(query);
+		const own = await reader.readRecords(query);
+		if (attached === undefined) return own;
+		const { offset, skipCount } = statedQuery(query);
+		if (own.total === 0 && (offset === 0 || skipCount !== true)) return await attached.readRecords(query);
+		const window = mergedWindowOf(query);
+		const [ownWindow, attachedWindow] = await Promise.all([window === query ? own : reader.readRecords(window), attached.readRecords(window)]);
+		return attachedWindow.vertices.length === 0 ? own : mergedPageOf(ownWindow, attachedWindow, query);
+	}
+
+	/** The attached store where it holds a type a read reads, so a read of a type a backing store holds reads it beside that store. A term
+	 *  isn't read from it, as this store's own layer doesn't search text. */
+	private attachedReaderOf(query: TGraphQuery): IQuadStore | undefined {
+		if (query.textQuery !== undefined) return undefined;
+		const label = query.label ?? query.references?.label ?? query.referencedBy?.label;
+		return this.attachedHolding([...(label === undefined ? [] : [label]), ...(query.types ?? []), ...(query.reachedFrom?.records.map((record) => record.label) ?? [])]);
+	}
+
+	/** The attached store where it holds one of `types`. */
+	private attachedHolding(types: readonly string[]): IQuadStore | undefined {
+		const { attached } = this.chain;
+		return attached !== undefined && types.some((type) => attached.types.has(type)) ? attached.store : undefined;
 	}
 
 	/** Reads an `idPrefix` read from each store that holds some of its types, each over the types it holds, as one page in the read's order. */
 	private async idPrefixRecords(query: TGraphQuery & { types: string[] }): Promise<TRecordsPage> {
 		const byReader = Map.groupBy(query.types, (type) => this.readerOf(type));
 		const pages = await Promise.all(
-			[...byReader].map(([reader, types]) => (reader === undefined ? this.ownRecords({ ...query, types }, true) : reader.readRecords({ ...query, types }))),
+			[...byReader].map(([reader, types]) => (reader === undefined ? this.ownRecords({ ...query, types }, true) : this.routedRecords(reader, { ...query, types }))),
 		);
 		return byReader.size === 1 ? itemAt(pages, 0) : idPrefixPageOf(pages, query);
 	}
@@ -732,7 +813,7 @@ export class QuadStore extends OwnLayerStore implements IQuadStore {
 		const held = recordsOfQuads(
 			await quadsOfRead(
 				query,
-				(pattern) => Promise.resolve(this.localQuery(pattern)),
+				(pattern) => this.mergedQuery(pattern),
 				(label) => ownedEdges(declared, label),
 			),
 		);
@@ -764,7 +845,11 @@ export class QuadStore extends OwnLayerStore implements IQuadStore {
 	async readRecord<S extends z.ZodType>(type: TRecordType<S>, id: string, accessLevel: AccessQueryLevel): Promise<z.output<S> | undefined> {
 		this.observeRead(curieOf({ label: type.label, id }));
 		const backing = this.storeFor(type.label);
-		if (backing) return await backing.readRecord(type, id, accessLevel);
+		if (backing) {
+			const held = await backing.readRecord(type, id, accessLevel);
+			const attached = this.attachedHolding([type.label]);
+			return held !== undefined || attached === undefined ? held : await attached.readRecord(type, id, accessLevel);
+		}
 		assertRegisteredSchema(this.declarations?.(), type);
 		const derived = this.derivedReaderOf(type.label);
 		const record = await typedRecord(type, id, accessLevel, (query) => (derived ? derived.readRecords(query) : this.ownRecords(query, false)));
@@ -865,7 +950,7 @@ export class QuadStore extends OwnLayerStore implements IQuadStore {
 		const own = opts.scope === "own";
 		const backing = own ? this.allStores.filter((s) => !s.isRemote) : this.allStores;
 		const peers = own ? [] : [...this.chain.federated];
-		const backingResults = await Promise.all([...backing.map((s) => s.getClusteredQuads(opts)), ...peers.map((f) => f.getClusteredQuads(opts))]);
+		const backingResults = await Promise.all([...backing.map((s) => s.getClusteredQuads(opts)), ...peers.map((f) => f.getClusteredQuads(opts)), this.attachedSample(opts)]);
 		for (const r of backingResults) {
 			for (const quad of r.quads) allQuads.push(quad);
 			for (const c of r.clusters) mergeCluster(c);
@@ -888,6 +973,16 @@ export class QuadStore extends OwnLayerStore implements IQuadStore {
 
 		allQuads.sort((a, b) => a.timestamp - b.timestamp);
 		return { quads: allQuads, clusters: [...clustersByType.values()] };
+	}
+
+	/** Returns the attached store's sample of the types `opts` reads that it holds, apart from the quads of each record this store's own layer
+	 *  holds, or no sample where it holds none of them. */
+	private async attachedSample(opts: TClusteredQuadsOpts): Promise<TClusteredQuads> {
+		const attached = this.attachedGraphsOf(undefined);
+		const types = attached === undefined ? [] : opts.types === undefined ? attached.graphs : opts.types.filter((type) => attached.graphs.includes(type));
+		if (attached === undefined || types.length === 0) return { quads: [], clusters: [] };
+		const sample = await attached.store.getClusteredQuads({ ...opts, types });
+		return { ...sample, quads: sample.quads.filter((q) => !this.holds({ label: q.namedGraph, id: q.subject })) };
 	}
 
 	density(query: TDensityQuery): Promise<TDensityResult> {

@@ -2,6 +2,7 @@ import { withAction, type TKirejiExport } from "@haibun/core/kireji/derivations/
 import InstanceStepper from "@haibun/cli/instance-stepper.js";
 import Haibun from "@haibun/core/steps/haibun-stepper.js";
 import VariablesStepper from "@haibun/core/steps/variables-stepper.js";
+import { NAMES_POLICY_SCHEMA } from "@haibun/cli/pipelines/run-command.js";
 
 const { startRun, runEnded } = withAction(new InstanceStepper());
 const { setFromStatement, is, matches } = withAction(new VariablesStepper());
@@ -31,7 +32,7 @@ export const features: TKirejiExport = {
 		...refused("writesToProd", `${REFUSALS}/writes-to-prod`, "Run policy validation failed"),
 
 		scenario({ scenario: "A policy whose config doesn't name a schema" }),
-		...refused("withoutSchema", `${REFUSALS}/without-schema`, "naming the policy's schema"),
+		...refused("withoutSchema", `${REFUSALS}/without-schema`, NAMES_POLICY_SCHEMA),
 
 		scenario({ scenario: "The policy features without a policy" }),
 		...ended("withoutPolicy", WITHOUT_POLICY, "the variable THIS_PLACE isn't set"),

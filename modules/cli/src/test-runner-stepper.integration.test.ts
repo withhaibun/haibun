@@ -28,7 +28,10 @@ import { RECORDED_STATUS, STATUS } from "@haibun/core/lib/domains/protocol.js";
 import { CAUSE } from "@haibun/core/lib/actuality/domains/feature-trace.js";
 import { evidenceAgainst } from "./adapters/actualities.js";
 import { planOf } from "./pipelines/plan-features.js";
-import { aCheckout, recordRun, verifiedIn } from "./test/recorded-runs.js";
+import { aCheckout, recordRunIn, verifiedIn } from "./test/recorded-runs.js";
+import { existsSync } from "node:fs";
+import { earlDomainDefinitions } from "@haibun/core/lib/domains/earl.js";
+import { readDeclarationsOf } from "@haibun/core/lib/records/derivations/read-records.js";
 import { Access } from "@haibun/core/lib/domains/resources.js";
 import { principalDomainDefinition } from "@haibun/core/lib/domains/resource-domains.js";
 import { readAction } from "@haibun/core/lib/domains/actions.js";
@@ -64,13 +67,14 @@ const outcomeOf = (output: string) => {
 	return outcome;
 };
 
-/** Test double for the CLI's run supervisor. Its class name matches the stepper name the agent calls. Its steps require
+/** Test double for the CLI's run supervisor. Its class name matches the stepper name the agent calls. It declares the run domains and
+ *  EARL's, as the supervisor does, so the store holds the records of the runs it starts. Its steps require
  *  the same capabilities as the real supervisor's steps. The agent calls it by dispatching a step, so the tests exercise
  *  the call the real supervisor handles, not an entry point added for the test. It returns fixed output and a fixed
  *  cursor, so each read is deterministic. */
 class InstanceStepper extends AStepper implements IHasCycles {
 	description = "A test double for the run supervisor. Its steps return fixed output.";
-	cycles: IStepperCycles = { getConcerns: () => ({ domains: runDomainDefinitions }) };
+	cycles: IStepperCycles = { getConcerns: () => ({ domains: [...runDomainDefinitions, ...earlDomainDefinitions] }) };
 	calls: Array<{ step: string; input: Record<string, unknown>; actingAs?: string }> = [];
 	ended: number | null = null;
 	/** The output the test run has logged. A test run writes its events to its output. The agent reads the events from that output. */
@@ -153,8 +157,10 @@ function harness({ supervised = true, standing = false }: { supervised?: boolean
 	const written: Array<{ label: string; data: Record<string, unknown> }> = [];
 	const stepper = new TestRunnerStepper();
 	const supervisor = new InstanceStepper();
-	// Wraps the writes of the framework's in-memory QuadStore to list each record it writes, in order.
-	const store = new QuadStore(newStoreChain());
+	const world = getDefaultWorld();
+	// Wraps the writes of the framework's in-memory QuadStore, which reads the types the world declares as a world's store does, to list
+	// each record it writes, in order.
+	const store = new QuadStore(newStoreChain(), undefined, () => readDeclarationsOf(world.domains, world.runtime.records));
 	for (const verb of [WRITE_VERB.create, WRITE_VERB.merge] as const) {
 		const write = store[verb].bind(store);
 		store[verb] = async (node: TNode) => {
@@ -163,7 +169,6 @@ function harness({ supervised = true, standing = false }: { supervised?: boolean
 			return await write(node);
 		};
 	}
-	const world = getDefaultWorld();
 	if (standing) world.moduleOptions = { [getStepperOptionName(stepper, "RUN_STANDS")]: "true", [getStepperOptionName(stepper, "RUN_PORT")]: "8331" };
 	world.shared.getStore = () => store;
 	// persistPrincipalIndividual writes the agent's Principal only where world.domains registers the Principal domain. A
@@ -207,29 +212,27 @@ describe("the test-runner agent's limits", () => {
 	});
 
 	const [one, two] = ["/features/one.feature", "/features/two.feature"];
-	/** A checkout of a config of two features whose store holds a run in which both passed. */
+	/** A checkout of a config of two features whose runs the test runner's store holds, with a run in which both passed. */
 	const passedBoth = async () => {
 		const { dir, config } = aCheckout([one, two]);
-		await recordRun(
-			await verifiedIn(dir, config),
-			config,
-			STATUS.completed,
-			[one, two].map((at) => ({ path: at, status: STATUS.completed })),
-		);
-		return { dir, config };
+		const store = h.stepper.getWorld().shared.getStore();
+		const ran = [one, two].map((at) => ({ path: at, status: STATUS.completed }));
+		await recordRunIn(store, await verifiedIn(dir, config, {}, store), config, STATUS.completed, ran);
+		return { dir, config, verified: () => verifiedIn(dir, config, {}, store) };
 	};
 
 	it("clears the digests of every actuality of a base's features when a change to every feature is noted, so the features run again in any state", async () => {
-		const { dir, config } = await passedBoth();
-		expect(evidenceAgainst(await verifiedIn(dir, config))).toBeDefined();
+		const { dir, verified } = await passedBoth();
+		expect(evidenceAgainst(await verified())).toBeDefined();
 		expect((await h.stepper.steps.noteEverythingChanged.action({ where: dir })).ok).toBe(true);
-		expect(evidenceAgainst(await verifiedIn(dir, config)), "the supervisor doesn't refuse the test run").toBeUndefined();
+		expect(evidenceAgainst(await verified()), "the supervisor doesn't refuse the test run").toBeUndefined();
+		expect(existsSync((await verified()).store), "the note changes the test runner's store, and the repository's store isn't written").toBe(false);
 	});
 
 	it("clears the source of each feature a noted change names, so those features run again in any state, and keeps the others'", async () => {
-		const { dir, config } = await passedBoth();
+		const { dir, verified } = await passedBoth();
 		expect((await h.stepper.steps.noteSourceChanged.action({ filter: "one", where: dir })).ok).toBe(true);
-		const evidence = evidenceAgainst(await verifiedIn(dir, config));
+		const evidence = evidenceAgainst(await verified());
 		if (evidence === undefined) throw new Error("the note cleared more than the source of one feature");
 		expect(planOf(evidence), "one runs for its source, and two after it, since one informed it and runs again").toMatchObject([
 			{ path: one, cause: { kind: CAUSE.source, of: one, was: null } },

@@ -1,7 +1,8 @@
 /**
- * A group's evidence in its repository's store of records: the verification of its dependencies with what the store holds of its last
- * actuality under the same conditions on this machine, and the changes a launcher and a note make to that evidence. A read opens the store
- * read-only, and a checkout without a store holds no evidence, so neither a read nor a change creates one.
+ * A group's evidence in its repository's store of records, or in the own store of a process that records the runs it starts: the
+ * verification of its dependencies with what the store holds of its last actuality under the same conditions on this machine, and the
+ * changes a launcher and a note make to that evidence. A read opens the repository's store read-only, and a checkout without a store holds
+ * no evidence, so neither a read nor a change creates one.
  */
 import path from "node:path";
 import { pathToFileURL } from "node:url";
@@ -11,15 +12,18 @@ import { RecordedEvidenceSchema } from "@haibun/core/lib/actuality/domains/recor
 import type { TCliPorts } from "../ports.js";
 import { CONFIG_JSON } from "./specl.js";
 
-/** The ports a group's evidence is read and changed through: its verification, its repository's store, and the origins its records name. */
-export type TEvidencePorts = Pick<TCliPorts, "fs" | "actualities" | "recordsStore" | "resolveOrigin">;
+/** The ports a group's evidence is read and changed through: its verification, its repository's store, and the origins its records name.
+ *  A process that records the runs it starts in its own store states that store as `ownEvidence`, and their evidence is read and changed
+ *  there alone, in place of the repository's store. */
+export type TEvidencePorts = Pick<TCliPorts, "fs" | "actualities" | "recordsStore" | "resolveOrigin"> & { readonly ownEvidence?: IQuadStore };
 
 /** A verification of a group's dependencies, with what the store held of its conditions as it was read. */
 type TVerification = NonNullable<Awaited<ReturnType<TEvidencePorts["actualities"]["verificationOf"]>>>;
 
-/** Opens the repository's store `file`, read-only where `readOnly` states it, as the store of a config's evidence, runs `use` with it, and
- *  closes it. Returns undefined without opening it where the file doesn't exist. */
+/** Runs `use` with the store of a config's evidence: the process's own where the ports state one, else the repository's store `file`, opened
+ *  read-only where `readOnly` states it and closed once `use` ends. Returns undefined without opening it where the file doesn't exist. */
 async function inEvidenceStore<T>(ports: TEvidencePorts, file: string, readOnly: boolean, use: (store: IQuadStore) => Promise<T>): Promise<T | undefined> {
+	if (ports.ownEvidence !== undefined) return await use(ports.ownEvidence);
 	if (!ports.fs.existsSync(file)) return undefined;
 	const layer = ports.recordsStore(file, readOnly);
 	try {
@@ -53,13 +57,14 @@ export const forgetOutcome = async (ports: TEvidencePorts, v: TVerification): Pr
 export const recordExternal = async (ports: TEvidencePorts, v: TVerification): Promise<void> =>
 	void (await inEvidenceStore(ports, v.store, false, (store) => stateExternal(store, v, v.external)));
 
-/** Clears what the repository's store holds of the actualities of the config in `configDir` of the features `filter` selects, so they run
+/** Clears what the evidence's store holds of the actualities of the config in `configDir` of the features `filter` selects, so they run
  *  again in any state, and the features that read what they wrote. Without a filter, it clears each actuality's digests, so every feature
  *  runs again. */
 export async function forgetOutcomes(ports: TEvidencePorts, configDir: string, filter?: string): Promise<void> {
-	const store = await ports.actualities.recordsStoreAt(configDir);
-	if (store === undefined) return;
 	const config = pathToFileURL(path.join(configDir, CONFIG_JSON)).href;
 	const selects = filter === undefined ? undefined : ports.actualities.selectorOf(filter);
+	if (ports.ownEvidence !== undefined) return await forgetConfig(ports.ownEvidence, config, selects);
+	const store = await ports.actualities.recordsStoreAt(configDir);
+	if (store === undefined) return;
 	await inEvidenceStore(ports, store, false, (opened) => forgetConfig(opened, config, selects));
 }

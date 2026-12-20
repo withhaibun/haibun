@@ -74,6 +74,9 @@ export function runCommandOf(args: readonly string[], started: string, fs: TConf
 	return { ...line, specl: getConfigFromBase(line.configBases, fs) };
 }
 
+/** What the refusal of a run policy whose config names no schema states the config's `runPolicy` entry does. */
+export const NAMES_POLICY_SCHEMA = "names the policy's schema";
+
 /** Returns the policy a run takes, from --run-policy or the RUN_POLICY option, and gives the features the parameters its config
  *  states for the policy's place. The config's `runPolicy` names the policy's schema by its path or by a package's export. Throws where
  *  a run has a policy and its config doesn't name a schema, or where the policy doesn't satisfy the schema. */
@@ -89,7 +92,7 @@ export function resolveRunPolicy(
 	if (!policyConfig && stated !== undefined) policyConfig = parseRunPolicyOption(stated);
 	if (policyConfig) {
 		if (!specl.runPolicy) {
-			throw new Error(`a run policy needs a "runPolicy" entry in the config that names the policy's schema. Add it, or run without ${OPTION_RUN_POLICY} and RUN_POLICY`);
+			throw new Error(`a run policy needs a "runPolicy" entry in the config that ${NAMES_POLICY_SCHEMA}. Add it, or run without ${OPTION_RUN_POLICY} and RUN_POLICY`);
 		}
 		const appParameters = specl.appParameters?.[policyConfig.place];
 		if (appParameters) {

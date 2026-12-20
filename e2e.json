@@ -8,6 +8,8 @@
 		"e2e-tests/policy-test/config-no-prod-writes.json",
 		"e2e-tests/policy-test/config-read-everything.json",
 		"e2e-tests/policy-test",
+		"e2e-tests/records/config-own.json",
+		"e2e-tests/records",
 		"e2e-tests/requirements",
 		"e2e-tests/shu-self-test",
 		"e2e-tests/tests",

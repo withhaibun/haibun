@@ -44,7 +44,7 @@ import { RUN_DOMAIN, SUPERVISOR_CAPABILITIES, TEST_RUN, runDomainDefinitions, ru
 import { bareMethodName, hostOfMethodName, hostScopedMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
 import { runRegistry } from "@haibun/core/lib/step-registry.js";
 import { isLevelEnd } from "@haibun/core/lib/actuality/machines/actuality.js";
-import { locatedBase, supervisorPorts } from "./root.js";
+import { locatedBase, ownEvidencePorts } from "./root.js";
 import { DOMAIN_FILE_PATH } from "@haibun/core/lib/domains/domains.js";
 import { declareSteps } from "@haibun/core/lib/steps/domains/stepper.js";
 import { declareDomain } from "@haibun/core/lib/domains/declared-at.js";
@@ -613,10 +613,10 @@ export default class TestRunnerStepper extends AStepper implements IHasOptions, 
 	}
 
 	/** Clears the recorded source of the named features, so they run again whatever their state, or every recorded outcome of the base where
-	 *  the filter is empty. A caller notes a change that doesn't show in the features' dependencies, or notes one to require another test run
-	 *  regardless. */
+	 *  the filter is empty, in this process's store, which holds the outcomes of the runs it starts. A caller notes a change that doesn't show
+	 *  in the features' dependencies, or notes one to require another test run regardless. */
 	async noteApplied(filter: string, where: string): Promise<void> {
-		await forgetOutcomes(supervisorPorts, locatedBase(where, process.cwd()), filter || undefined);
+		await forgetOutcomes(ownEvidencePorts(this.getWorld().shared.getStore()), locatedBase(where, process.cwd()), filter || undefined);
 	}
 
 	/** Clears the test run in flight, so the next one can start. */

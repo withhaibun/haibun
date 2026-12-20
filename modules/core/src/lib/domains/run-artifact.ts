@@ -118,7 +118,7 @@ export const runArtifactDomainDefinition: TDomainDefinition = declareDomain({
 			[RUN_ARTIFACT_FIELD.generatedAtTime]: LinkRelations.GENERATED_AT_TIME.rel,
 			[RUN_ARTIFACT_FIELD.recordedAtTime]: LinkRelations.RECORDED_AT_TIME.rel,
 		},
-		edges: { [RUN_ARTIFACT_EDGE.isPartOf]: { rel: LinkRelations.PART_OF.rel, range: SEQ_PATH_LABEL } },
+		edges: { [RUN_ARTIFACT_EDGE.isPartOf]: { rel: LinkRelations.PART_OF.rel, range: SEQ_PATH_LABEL, functional: true } },
 		// The path is a column, so a store that removes an artifact's record reads by key whether another record names its file.
 		sortColumns: { [RUN_ARTIFACT_FIELD.recordedAtTime]: "TIMESTAMPTZ", [RUN_ARTIFACT_FIELD.actuality]: "TEXT", [RUN_ARTIFACT_FIELD.path]: "TEXT" },
 	},

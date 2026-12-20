@@ -22,7 +22,7 @@ import { MAX_PAGE_ROWS } from "@haibun/core/lib/domains/hypermedia.js";
 import { RECORDED_STATUS, STATUS, VERDICT } from "@haibun/core/lib/domains/protocol.js";
 import { SEQ_PATH_LABEL, AccessQuery } from "@haibun/core/lib/domains/resources.js";
 import { FeatureVariables } from "@haibun/core/lib/actuality/pipelines/feature-variables.js";
-import { SqliteQuadLayer, storeFullStatement, storeReadOnlyRefusal } from "@haibun/core/lib/records/adapters/sqlite-quad-layer.js";
+import { SqliteQuadLayer, storeFullStatement } from "@haibun/core/lib/records/adapters/sqlite-quad-layer.js";
 import { readUpTo } from "@haibun/core/lib/records/pipelines/record-reads.js";
 import { READING } from "@haibun/core/lib/steps/domains/stepper.js";
 import { WAYFARE_STEPPER } from "@haibun/core/lib/steps/domains/waypoint-call.js";
@@ -35,9 +35,9 @@ import WayfareStepper from "@haibun/core/steps/wayfare-stepper.js";
 import LogicStepper from "@haibun/logic/logic-stepper.js";
 import type { TUnification } from "@haibun/core/lib/domains/goal-resolution.js";
 import type { TWorld } from "@haibun/core/lib/actuality/domains/world.js";
-import { RECORDS_STORE, RECORDS_STORE_BOUND, RECORDS_STORE_FILE } from "@haibun/core/lib/records/domains/suite.js";
+import { RECORDS_STORE_BOUND, RECORDS_STORE_FILE, RECORDS_STORE_TYPES } from "@haibun/core/lib/records/domains/suite.js";
 import { readSuiteRuns } from "@haibun/core/lib/records/pipelines/suite-runs.js";
-import { staleRecordsPorts, suiteRunsPorts, taskStatesPorts } from "@haibun/core/lib/records/root.js";
+import { staleRecordsPorts, taskStatesPorts } from "@haibun/core/lib/records/root.js";
 import { featureTestId } from "@haibun/core/lib/records/derivations/suite-runs.js";
 import { EXCEEDED_BOUND, REFUSAL_CAUSE } from "@haibun/core/lib/domains/refusal.js";
 import { runAsInstance, runReadingAt } from "@haibun/core/lib/domains/capability-context.js";
@@ -141,15 +141,12 @@ async function runTheSuite(suite: string, recordsStore = cliPorts().recordsStore
 	return code;
 }
 
-/** Opens the repository's store `store` read-only as the store of `world` that holds its runs, as a direct run opens it, and returns what
- *  closes it. */
+/** Opens the repository's store `store` read-only and attaches it beside the store of `world`, as a direct run attaches it, and returns
+ *  what closes it. */
 function openedRecordsStore(world: TWorld, store: string): () => void {
 	const layer = new SqliteQuadLayer({ path: store, wal: false, readOnly: true, bound: RECORDS_STORE_BOUND });
-	world.shared.openNamedStore(RECORDS_STORE, layer);
-	return () => {
-		world.shared.unregisterNamedStore(RECORDS_STORE);
-		layer.close();
-	};
+	world.shared.attachRecordsStore(layer);
+	return () => layer.close();
 }
 
 /** Reads the records of each type `labels` names from the store's file, opened read-only once the suites that wrote it ended. */
@@ -362,17 +359,28 @@ describe("a suite's records read by the unification", () => {
 		expect(runs.waypoints).toMatchObject([{ config: configUrl, waypoint: "Runs are counted", outcome: EARL_OUTCOME.passed }]);
 	});
 
-	it("state on a feature's test case the path of its file, and the read of task states reads the repository's store beside the actuality's own", async () => {
+	it("state on a feature's test case the path of its file, which actuality's store reads once it attaches the repository's store", async () => {
 		const { suite, config, store } = aSuite();
 		expect(await runTheSuite(suite)).toBe(0);
+		const featureTest = featureTestId(pathToFileURL(config).href, FEATURE);
 		const { [EARL_LABEL.testCase]: tests } = await recordsIn(store, [EARL_LABEL.testCase]);
-		expect(tests?.find(({ id }) => id === featureTestId(pathToFileURL(config).href, FEATURE))).toMatchObject({ name: "/features/a", sourcePath: FEATURE_SOURCE });
+		expect(tests?.find(({ id }) => id === featureTest)).toMatchObject({ name: "/features/a", sourcePath: FEATURE_SOURCE });
 		const world = getDefaultWorld({});
 		registerDomains(world, [earlDomainDefinitions]);
-		expect(taskStatesPorts(world).suite, "an actuality that opens no repository's store reads its own store alone").toBeUndefined();
+		const testCases = async () => (await readUpTo(world.shared.getStore(), { accessLevel: AccessQuery.all, label: EARL_LABEL.testCase }, MAX_PAGE_ROWS)).map(({ id }) => id);
+		expect(await testCases(), "an actuality that attaches no repository's store reads its own store alone").toEqual([]);
 		const close = openedRecordsStore(world, store);
-		expect(taskStatesPorts(world).suite?.store).toBe(suiteRunsPorts(world).store);
+		expect(await testCases()).toContain(featureTest);
 		close();
+	});
+
+	it("hold only the types actuality's store reads beside its own", async () => {
+		const { suite, store } = aSuite();
+		expect(await runTheSuite(suite)).toBe(0);
+		const layer = new SqliteQuadLayer({ path: store, wal: false, readOnly: true, bound: RECORDS_STORE_BOUND });
+		const held = layer.graphs();
+		layer.close();
+		expect(held.filter((type) => !RECORDS_STORE_TYPES.includes(type))).toEqual([]);
 	});
 
 	it("are empty for an actuality that opens no repository's store", async () => {
@@ -380,20 +388,17 @@ describe("a suite's records read by the unification", () => {
 		expect(((await result.world.shared.get("unification")) as TUnification).suite).toEqual({ configs: [], features: [], waypoints: [] });
 	});
 
-	it("are read at the level the caller holds, and a write to the store is refused", async () => {
+	it("are read at the level the caller holds", async () => {
 		const { suite, store } = aSuite();
 		expect(await runTheSuite(suite)).toBe(0);
 		const world = getDefaultWorld({});
 		registerDomains(world, [earlDomainDefinitions]);
 		const close = openedRecordsStore(world, store);
-		const ports = suiteRunsPorts(world);
+		const ports = taskStatesPorts(world);
 		const held = await readSuiteRuns(ports);
 		expect("refused" in held ? 0 : held.features.length).toBe(1);
 		const below = await runReadingAt(Access.public, () => readSuiteRuns(ports));
 		expect(below, "a caller below the records' level reads none of them").toEqual({ configs: [], features: [], waypoints: [] });
-		await expect(world.shared.getStore(RECORDS_STORE).merge({ accessLevel: Access.private, "@type": EARL_LABEL.testSubject, id: "x", generatedAtTime: "t" })).rejects.toThrow(
-			storeReadOnlyRefusal(store),
-		);
 		close();
 	});
 

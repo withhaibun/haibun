@@ -5,6 +5,7 @@
  */
 import type { z } from "zod";
 import { statedBound } from "../../steps/domains/query-bound.js";
+import { MAX_PAGE_ROWS } from "../../domains/counted-pages.js";
 import {
 	COUNT_CEILING,
 	REACHED_BY,
@@ -744,15 +745,78 @@ const firstIdsOfEachType = (reachedRecords: readonly TReached[]): TReached[] =>
 export function idPrefixPageOf(pages: readonly TRecordsPage[], read: TGraphQuery): TRecordsPage {
 	const query = statedQuery(read);
 	const order = readOrder(query, undefined);
-	const keyOf = (key: string, vertex: Record<string, unknown>): unknown =>
-		key === ORDER_KEY.type ? vertex[ORDER_KEY.type] : key === ORDER_KEY.idLength ? idLength(readIdOf(vertex)) : readIdOf(vertex);
 	const vertices = pages
 		.flatMap((page) => page.vertices)
-		.sort(compareByOrder(order, keyOf))
+		.sort(compareByOrder(order, pageKeyOf(query)))
 		.slice(0, query.bound.limit);
 	const matched = pages.reduce((sum, page) => sum + page.total, 0);
 	return { vertices, ...(query.skipCount ? skippedCount(vertices.length, readPage(query)) : heldCount(matched, countCeiling(query))), order };
 }
+
+/** The most records of each store a read of the records two stores hold merges: its offset and its limit, read from each store's first. */
+export const MERGED_READ_REACH = MAX_PAGE_ROWS;
+
+/** The refusal of a read of the records two stores hold whose offset and limit reach past `MERGED_READ_REACH`. */
+export const mergedReachRefusal = (reach: number): string =>
+	`a read of the records two stores hold merges the first ${MERGED_READ_REACH} records of each, and this read reaches ${reach}: read with a smaller offset, or after the last id read`;
+
+/** The refusal of a merge of two pages ordered by a key that only the store that read a page compares, such as a term's score. */
+export const mergedOrderRefusal = (key: string): string =>
+	`a read of the records two stores hold is ordered by ${key}, which only the store that read a page compares, so the two pages can't be merged: read each store's records in its own read`;
+
+/** Returns the read that each of two stores reads for a merged page: the read from its first record, to its offset and its limit. Throws
+ *  where that reaches past `MERGED_READ_REACH`. */
+export function mergedWindowOf(read: TGraphQuery): TGraphQuery {
+	const query = statedQuery(read);
+	if (query.bound.per === BOUND_PER.type || query.offset === 0) return read;
+	const reach = query.offset + query.bound.limit;
+	if (reach > MERGED_READ_REACH) throw new Error(mergedReachRefusal(reach));
+	return { ...read, offset: 0, bound: { ...query.bound, limit: reach } };
+}
+
+/** Returns the page of a read from the pages two stores returned for its window (mergedWindowOf): the records of both in the page's
+ *  order, a record both hold once as `own` states it, the read's offset and limit of them, of each type where the read bounds each type.
+ *  The total subtracts the records both pages hold, so where either store holds more than its page, the total is an upper bound. */
+export function mergedPageOf(own: TRecordsPage, attached: TRecordsPage, read: TGraphQuery): TRecordsPage {
+	const query = statedQuery(read);
+	const { order } = own;
+	const typeOf = (vertex: Record<string, unknown>): string => String(vertex[ORDER_KEY.type]);
+	const keyOfRecord = (vertex: Record<string, unknown>): string => `${typeOf(vertex)} ${readIdOf(vertex)}`;
+	const held = new Set(own.vertices.map(keyOfRecord));
+	const added = attached.vertices.filter((vertex) => !held.has(keyOfRecord(vertex)));
+	const merged = [...own.vertices, ...added].sort(compareByOrder(order, pageKeyOf(query)));
+	const heldByBoth = (type?: string): number => attached.vertices.filter((vertex) => held.has(keyOfRecord(vertex)) && (type === undefined || typeOf(vertex) === type)).length;
+	const { limit } = query.bound;
+	const vertices =
+		query.bound.per === BOUND_PER.type
+			? [...Map.groupBy(merged, (vertex) => String(vertex[ORDER_KEY.type])).values()].flatMap((ofType) => ofType.slice(0, limit))
+			: merged.slice(query.offset, query.offset + limit);
+	const ceiling = countCeiling(query);
+	const counted = query.skipCount ? skippedCount(vertices.length, readPage(query)) : heldCount(own.total + attached.total - heldByBoth(), ceiling);
+	const types = [...new Set([...Object.keys(own.perType ?? {}), ...Object.keys(attached.perType ?? {})])];
+	const countOf = (page: TRecordsPage, type: string): TCounted => page.perType?.[type] ?? countedTo(0, ceiling);
+	const perType = Object.fromEntries(
+		types.map((type) => {
+			const [ofOwn, ofAttached] = [countOf(own, type), countOf(attached, type)];
+			const total = heldCount(ofOwn.total + ofAttached.total - heldByBoth(type), ceiling);
+			return [type, { ...total, saturated: total.saturated || ofOwn.saturated || ofAttached.saturated }];
+		}),
+	);
+	return { vertices, ...counted, saturated: counted.saturated || own.saturated || attached.saturated, order, ...(types.length === 0 ? {} : { perType }) };
+}
+
+/** Returns the value of an order key of a record a page holds, as the read that returned the page ordered it. Throws for a key only the
+ *  store that read the page compares. */
+const pageKeyOf =
+	(query: TGraphQuery) =>
+	(key: string, vertex: Record<string, unknown>): unknown => {
+		if (key === ORDER_KEY.type) return vertex[ORDER_KEY.type];
+		if (key === ORDER_KEY.id) return readIdOf(vertex);
+		if (key === ORDER_KEY.idLength) return idLength(readIdOf(vertex));
+		if (key === ORDER_KEY.named) return query.named?.indexOf(readIdOf(vertex));
+		if (key === ORDER_KEY.score || key === THREAD_ORDER) throw new Error(mergedOrderRefusal(key));
+		return vertex[key];
+	};
 
 /**
  * Returns a page of the records a set of held records holds for a read. The in-memory store and the device store read

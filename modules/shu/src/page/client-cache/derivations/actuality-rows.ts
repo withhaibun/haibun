@@ -4,9 +4,20 @@
  */
 import { referencedName } from "@haibun/core/lib/records/domains/unit.js";
 import { HAIBUN_LOG_LEVELS, SUBSTEP_LEVEL, type THaibunLogLevel } from "@haibun/core/lib/domains/protocol.js";
-import { LOG_MESSAGE_EDGE, LOG_MESSAGE_FIELD, LOG_MESSAGE_LABEL, LogMessageSchema } from "@haibun/core/lib/domains/log-message.js";
-import { RUN_ARTIFACT_EDGE, RUN_ARTIFACT_FIELD, RUN_ARTIFACT_LABEL, RunArtifactSchema } from "@haibun/core/lib/domains/run-artifact.js";
-import { SEQ_PATH_EDGE, SEQ_PATH_FIELD, SeqPathSchema, compareSeqPath, type TSeqPath, parseRecordName, type TRecordName } from "@haibun/core/lib/seq-path.js";
+import { LOG_MESSAGE_FIELD, LOG_MESSAGE_LABEL, LogMessageSchema, logMessageDomainDefinition } from "@haibun/core/lib/domains/log-message.js";
+import { RUN_ARTIFACT_FIELD, RUN_ARTIFACT_LABEL, RunArtifactSchema, runArtifactDomainDefinition } from "@haibun/core/lib/domains/run-artifact.js";
+import {
+	SEQ_PATH_EDGE,
+	SEQ_PATH_FIELD,
+	SeqPathSchema,
+	compareSeqPath,
+	type TSeqPath,
+	parseRecordName,
+	type TRecordName,
+	seqPathDomainDefinition,
+} from "@haibun/core/lib/seq-path.js";
+import type { TDomainDefinition } from "@haibun/core/lib/domains/domain-definition.js";
+import { isPersisted, topologyEdges } from "@haibun/core/lib/domains/domain-topology.js";
 import { SEQ_PATH_LABEL } from "@haibun/core/lib/domains/resources.js";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
 import * as z from "zod";
@@ -99,16 +110,36 @@ function happenedAt(value: unknown, id: string): number {
 /** When a record was written, where it states. A time it states that doesn't read as an instant is refused, as `happenedAt` refuses it. */
 const recorded = (at: string | undefined, id: string): { recordedAt?: number } => (at === undefined ? {} : { recordedAt: happenedAt(at, id) });
 
-/** The id a record's edge reaches. A record the site served states an edge as the id; a record the device returns states it as the
- *  reference a read states for the edge, in a list of the one it reaches. Either is the one id, and an edge that reaches more than one
- *  isn't a step's position, so a record that states one is refused. */
+/** The id one reference names: a record the site served states it as the id, a record the device returns as the reference a read states. */
+const referenceId = (value: unknown): string | undefined => (typeof value === "string" ? value : referencedName(value)?.id);
+
+/** The ids a record's edge reaches, whichever way the record states them, or a refusal where one of them names no id. */
+function edgeIds(record: Record<string, unknown>, edge: string): string[] {
+	const stated = [record[edge]].flat();
+	const ids = stated.map(referenceId).filter((id): id is string => id !== undefined);
+	if (ids.length !== stated.length) throw new CachedRecordRefused(`the record ${String(record.id)} names what its ${edge} reaches as ${JSON.stringify(record[edge])}, not ids`);
+	return ids;
+}
+
+/** The id a record's functional edge reaches: a record that states more than one for it is refused, since the edge reaches one record. */
 function edgeId(record: Record<string, unknown>, edge: string): string | undefined {
 	if (record[edge] === undefined) return undefined;
-	const [reached, ...more] = [record[edge]].flat().map((value) => (typeof value === "string" ? value : referencedName(value)?.id));
+	const [reached, ...more] = edgeIds(record, edge);
 	if (reached === undefined || more.length > 0)
 		throw new CachedRecordRefused(`the record ${String(record.id)} names what its ${edge} reaches as ${JSON.stringify(record[edge])}, not one id`);
 	return reached;
 }
+
+/** Each edge a type declares, and whether the declaration states it functional: one that reaches one record. */
+function declaredEdges(definition: TDomainDefinition): Record<string, boolean> {
+	const { topology } = definition;
+	if (!isPersisted(topology)) throw new Error(`the type ${definition.selectors.join(", ")} declares no edges for its rows to read`);
+	return Object.fromEntries(Object.entries(topologyEdges(topology)).map(([edge, declared]) => [edge, declared.functional === true]));
+}
+
+const STEP_EDGES = declaredEdges(seqPathDomainDefinition);
+const LOG_MESSAGE_EDGES = declaredEdges(logMessageDomainDefinition);
+const RUN_ARTIFACT_EDGES = declaredEdges(runArtifactDomainDefinition);
 
 /** The step a logged or produced record names as its own, else the record itself: what is logged outside every step,
  *  which is where an actuality reports what went wrong after a step ended, is a record of its actuality feature by its own name. */
@@ -122,10 +153,13 @@ const named = (id: string, step: string): { name?: TRecordName; under: number[] 
 	return { name, under: of === undefined ? name.path : of.path };
 };
 
-/** A record with each of its edges stated as the id it reaches, which is how every reader of a row reads the record the row holds. */
-const withEdgeIds = (edges: readonly string[], record: Record<string, unknown>): Record<string, unknown> => ({
+/** A record with each of its edges stated as the id it reaches, or as the ids where the edge isn't functional, which is how every reader
+ *  of a row reads the record the row holds. */
+const withEdgeIds = (edges: Record<string, boolean>, record: Record<string, unknown>): Record<string, unknown> => ({
 	...record,
-	...Object.fromEntries(edges.flatMap((edge) => (record[edge] === undefined ? [] : [[edge, edgeId(record, edge)]]))),
+	...Object.fromEntries(
+		Object.entries(edges).flatMap(([edge, functional]) => (record[edge] === undefined ? [] : [[edge, functional ? edgeId(record, edge) : edgeIds(record, edge)]])),
+	),
 });
 
 /** A record as its type's schema states it, or a refusal that names the type, the record and each field the schema refuses, so a
@@ -137,7 +171,7 @@ function parsedRecord<S extends z.ZodType>(schema: S, label: string, record: Rec
 }
 
 /** A step's record, its edges as the ids they reach, whichever way the record states them. Everything that reads a step's record reads it here. */
-export const stepRecord = (record: Record<string, unknown>): Record<string, unknown> => withEdgeIds(Object.values(SEQ_PATH_EDGE), record);
+export const stepRecord = (record: Record<string, unknown>): Record<string, unknown> => withEdgeIds(STEP_EDGES, record);
 
 /** A step's record as its type states it. */
 export const parsedStep = (record: Record<string, unknown>): TSeqPath => parsedRecord(SeqPathSchema, SEQ_PATH_LABEL, stepRecord(record));
@@ -180,7 +214,7 @@ function stepRow(held: Record<string, unknown>): TActualityRow {
 
 /** Something logged, as a row. */
 function saidRow(held: Record<string, unknown>): TActualityRow {
-	const record = withEdgeIds(Object.values(LOG_MESSAGE_EDGE), held);
+	const record = withEdgeIds(LOG_MESSAGE_EDGES, held);
 	const said = parsedRecord(LogMessageSchema, LOG_MESSAGE_LABEL, record);
 	const id = said[LOG_MESSAGE_FIELD.id];
 	const step = stepOf(record, id);
@@ -203,7 +237,7 @@ function saidRow(held: Record<string, unknown>): TActualityRow {
 /** Something produced, as a row. What an actuality produced as its work reports where its steps do; a trace of its own
  *  machinery reports under them, which is what its level states. */
 function producedRow(held: Record<string, unknown>): TActualityRow {
-	const record = withEdgeIds(Object.values(RUN_ARTIFACT_EDGE), held);
+	const record = withEdgeIds(RUN_ARTIFACT_EDGES, held);
 	const made = parsedRecord(RunArtifactSchema, RUN_ARTIFACT_LABEL, record);
 	const id = made[RUN_ARTIFACT_FIELD.id];
 	const step = stepOf(record, id);

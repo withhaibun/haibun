@@ -54,7 +54,7 @@ CREATE TABLE IF NOT EXISTS quads (
 );
 CREATE INDEX IF NOT EXISTS idx_quads_graph_subject   ON quads (named_graph, subject);
 CREATE INDEX IF NOT EXISTS idx_quads_graph_predicate ON quads (named_graph, predicate);
-CREATE INDEX IF NOT EXISTS idx_quads_graph_target    ON quads (named_graph, object_type, object_json) WHERE object_type IS NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_quads_graph_object    ON quads (named_graph, object_json);
 CREATE INDEX IF NOT EXISTS idx_quads_graph_time      ON quads (named_graph, timestamp);
 CREATE TABLE IF NOT EXISTS meta (
 	key   TEXT PRIMARY KEY,
@@ -109,6 +109,7 @@ export class SqliteQuadLayer implements IQuadLayer {
 	readonly #selectBySubjectAllStmt: StatementSync;
 	readonly #selectByPredicateStmt: StatementSync;
 	readonly #selectByGraphPredicateStmt: StatementSync;
+	readonly #selectByGraphObjectStmt: StatementSync;
 
 	constructor(opts: TSqliteQuadLayerOptions) {
 		if (!Number.isInteger(opts.bound) || opts.bound < 1) throw new Error(storeLimitRefusal(opts.path, opts.bound));
@@ -148,6 +149,9 @@ export class SqliteQuadLayer implements IQuadLayer {
 		);
 		this.#selectByGraphPredicateStmt = this.#db.prepare(
 			"SELECT named_graph, subject, predicate, object_json, object_type, access_level, timestamp FROM quads WHERE named_graph = ? AND predicate = ? ORDER BY rowid ASC",
+		);
+		this.#selectByGraphObjectStmt = this.#db.prepare(
+			"SELECT named_graph, subject, predicate, object_json, object_type, access_level, timestamp FROM quads WHERE named_graph = ? AND object_json = ? ORDER BY rowid ASC",
 		);
 	}
 
@@ -204,11 +208,13 @@ export class SqliteQuadLayer implements IQuadLayer {
 	}
 
 	candidates(pattern: TQuadPattern): TQuad[] {
-		const { namedGraph, subject, predicate } = pattern;
+		const { namedGraph, subject, predicate, object } = pattern;
 		if (namedGraph !== undefined && subject !== undefined) return this.ofSubject(namedGraph, subject);
 		if (namedGraph !== undefined && predicate !== undefined) {
 			return this.#selectByGraphPredicateStmt.all(namedGraph, predicate).map(rowToQuad);
 		}
+		// A read of the edges that reach a record, such as its incoming edges, reads the quads of a graph whose object is that record's id.
+		if (namedGraph !== undefined && object !== undefined) return this.#selectByGraphObjectStmt.all(namedGraph, JSON.stringify(object)).map(rowToQuad);
 		if (namedGraph !== undefined) return this.ofGraph(namedGraph);
 		if (subject !== undefined) return this.#selectBySubjectAllStmt.all(subject).map(rowToQuad);
 		if (predicate !== undefined) return this.#selectByPredicateStmt.all(predicate).map(rowToQuad);
