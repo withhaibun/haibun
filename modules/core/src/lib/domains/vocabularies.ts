@@ -78,7 +78,7 @@ const termsIn = <T extends string>(prefix: keyof typeof NAMESPACE, names: readon
 	Object.fromEntries(names.map((name) => [name, `${NAMESPACE[prefix]}${name}`])) as Record<T, string>;
 
 export const RDF = /* @__PURE__ */ termsIn("rdf", ["type", "Property", "subject", "predicate", "object", "first", "rest", "nil", "JSON", "value"]);
-export const RDFS = /* @__PURE__ */ termsIn("rdfs", ["Class", "subClassOf", "subPropertyOf", "domain", "range", "comment"]);
+export const RDFS = /* @__PURE__ */ termsIn("rdfs", ["Class", "subClassOf", "subPropertyOf", "domain", "range", "comment", "isDefinedBy"]);
 /** PROV-O's terms that a control is named by. */
 export const PROV = /* @__PURE__ */ termsIn("prov", ["generatedAtTime"]);
 /** shu's terms that name what its controls choose. */
@@ -145,7 +145,10 @@ export const SEC = /* @__PURE__ */ termsIn("sec", ["allowedAction", "invocationT
 /** ODRL 2.2's terms a capability's meaning reads. */
 export const ODRL = /* @__PURE__ */ termsIn("odrl", ["action", "target", "assignee", "assigner", "constraint", "leftOperand", "operator", "rightOperand", "lt", "dateTime"]);
 /** EARL 1.0's classes and properties a proof's N3 export states. An outcome's IRI is its name in EARL's namespace. */
-export const EARL = /* @__PURE__ */ termsIn("earl", ["Assertion", "TestResult", "TestCase", "test", "result", "outcome"]);
+export const EARL = /* @__PURE__ */ termsIn("earl", ["Assertion", "TestResult", "TestCase", "TestRequirement", "test", "result", "outcome", "passed", "failed"]);
+/** The Dublin Core and schema.org terms a requirement's parts are stated by: the test it conforms to and the requirement it is part of. */
+export const DCTERMS = /* @__PURE__ */ termsIn("dcterms", ["conformsTo"]);
+export const SCHEMA = /* @__PURE__ */ termsIn("schema", ["isPartOf"]);
 
 /** The namespace of the individuals a proof's N3 export names: each part's assertion and result by its position, and each node's
  *  statement by its node. */

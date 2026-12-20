@@ -8,7 +8,7 @@
 import * as z from "zod";
 import { IndividualAddressSchema, type TIndividualAddress } from "../../domains/references.js";
 import { VERDICT, type TVerdict } from "../../domains/protocol.js";
-import type { TTestCase } from "../../domains/earl.js";
+import type { TEarlOutcome, TTestCase } from "../../domains/earl.js";
 import { REFUSAL_CAUSE, RefusalCauseSchema, UnheldCauseSchema, type TRefusalCause } from "../../domains/refusal.js";
 import { RemedySchema, type TRemedy } from "../../transport/domains/rpc-wire.js";
 import { InvalidationSchema, type TInvalidation } from "./invalidation.js";
@@ -109,13 +109,38 @@ export type TTaskStatesRead = z.infer<typeof TaskStatesReadSchema>;
 export const incompleteSaid = (incomplete: readonly TIncompleteTask[]): string =>
 	`it requires ${incomplete.map(({ prerequisite, actionStatus }) => `${curieOf({ label: prerequisite.persistedAs, id: prerequisite.id })}, ${actionStatus === undefined ? "which the store doesn't hold as a task" : `whose actionStatus is ${actionStatus}`}`).join(", and ")}`;
 
-/** A requirement as the criteria read states it: its address, its name, the addresses of its parts, each a test case or a requirement,
- *  and its verdict, derived from its parts (verdictOfEach), with whether an invalidation flags an assertion of a part. */
-export type TRequirement = TIndividualAddress & { readonly name: string; readonly parts: readonly TIndividualAddress[]; readonly verdict: TVerdict; readonly stale: boolean };
+/** A requirement as the criteria read states it: its address and its name. */
+export type TRequirementRecord = TIndividualAddress & { readonly name: string };
 
-/** A test case that is a part of a requirement, as the criteria read states it: its address, its name and kind as its record states them,
- *  and its latest verdict, unknown where no assertion states one. */
+/** An edge between two records the criteria read states: its subject and its object. */
+export type TCriteriaEdge = { readonly subject: TIndividualAddress; readonly object: TIndividualAddress };
+
+/** The latest EARL assertion of a test case: the assertion's id, its result's id, the result's outcome, and whether an invalidation flags
+ *  the assertion. */
+export type TLatestAssertion = { readonly assertion: string; readonly result: string; readonly outcome: TEarlOutcome; readonly stale: boolean };
+
+/** A test case a requirement's target names, as its record states it: its address, its name and kind, and its latest assertion, where an
+ *  assertion names it. */
+export type TTestRecord = TIndividualAddress & Pick<TTestCase, "name" | "kind"> & { readonly latest?: TLatestAssertion };
+
+/** What the criteria read returns, each a bounded read of the store: each record of a requirement type, each `conformsTo` edge from one of
+ *  them to its target, each `isPartOf` edge between two of them, each edge from a test case to the file that defines it where a requirement
+ *  conforms to that file, and each test case they name that the store holds, with its latest assertion. */
+export type TCriteriaRead = {
+	readonly requirements: readonly TRequirementRecord[];
+	readonly conformsTo: readonly TCriteriaEdge[];
+	readonly partOf: readonly TCriteriaEdge[];
+	readonly definedBy: readonly TCriteriaEdge[];
+	readonly tests: readonly TTestRecord[];
+};
+
+/** A requirement with its verdict: its address, its name, the addresses of its parts, each a test case or a requirement, and its verdict,
+ *  with whether an invalidation flags an assertion of a test beneath it. */
+export type TRequirement = TRequirementRecord & { readonly parts: readonly TIndividualAddress[]; readonly verdict: TVerdict; readonly stale: boolean };
+
+/** A test case that is a part of a requirement, with its verdict: its address, its name and kind, and its verdict, unknown where no
+ *  assertion states one. */
 export type TTestPart = TTestVerdict & Pick<TTestCase, "name" | "kind">;
 
-/** What the criteria read returns: each requirement, and each test case that is a part of one and that the store holds. */
-export type TCriteriaRead = { readonly requirements: readonly TRequirement[]; readonly tests: readonly TTestPart[] };
+/** The criteria a unification lists of the requirements: each requirement and each test case that is a part of one, with its verdict. */
+export type TCriteriaVerdicts = { readonly requirements: readonly TRequirement[]; readonly tests: readonly TTestPart[] };

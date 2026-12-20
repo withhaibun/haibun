@@ -13,7 +13,7 @@ import { Access, AccessQuery, LinkRelations, PersistedVertexSchema, type AccessL
 import { readerAt, runAsInstance, runInCall, runReadingAsTheInstance } from "../../domains/capability-context.js";
 import { EARL_LABEL, EARL_OUTCOME, earlDomainDefinitions, TEST_CASE_KIND, TEST_SUBJECT_EDGE, waypointTestCase, type TNamedTest } from "../../domains/earl.js";
 import { EXCEEDED_BOUND, REFUSAL_CAUSE } from "../../domains/refusal.js";
-import { RECORDED_STATUS, VERDICT } from "../../domains/protocol.js";
+import { RECORDED_STATUS } from "../../domains/protocol.js";
 import { typeCollectionRemedy } from "../../domains/references.js";
 import { INVALIDATION_DOMAINS, INVALIDATION_LABEL } from "../domains/invalidation.js";
 import { NODE_KEY, referenceTo } from "../domains/unit.js";
@@ -547,35 +547,48 @@ describe("readCriteria", () => {
 	};
 	const SUITE_URL = `file://${TOP}/e2e.json`;
 	const CONFIG_URL = `file://${TOP}/suite/config.json`;
+	/** Each requirement `readCriteria` reads of the rows, with the targets it conforms to, the rows it is part of, and each test its
+	 *  targets name with its latest outcome. */
 	const read = async (ports: TTaskStatesPorts) => {
-		const criteria = await readCriteria(ports);
+		const criteria = await readCriteria(ports, [ROW]);
 		if ("refused" in criteria) throw new Error(`the criteria read was refused: ${JSON.stringify(criteria)}`);
-		return criteria.requirements.map(({ id, verdict, parts }) => ({ id, verdict, parts: parts.map(({ id }) => id).sort() })).sort((a, b) => a.id.localeCompare(b.id));
+		const outcomeOf = new Map(criteria.tests.map(({ id, latest }) => [id, latest?.outcome]));
+		const ids = (edges: readonly { subject: { id: string }; object: { id: string } }[], of: string, end: "subject" | "object") =>
+			edges
+				.filter((edge) => edge[end === "object" ? "subject" : "object"].id === of)
+				.map((edge) => edge[end].id)
+				.sort();
+		return criteria.requirements
+			.map(({ id }) => {
+				const targets = ids(criteria.conformsTo, id, "object");
+				const tests = targets.flatMap((target) => [...ids(criteria.definedBy, target, "subject"), ...(outcomeOf.has(target) ? [target] : [])]);
+				return { id, conformsTo: targets, partOf: ids(criteria.partOf, id, "object"), tests: [...new Set(tests)].sort().map((test) => [test, outcomeOf.get(test)]) };
+			})
+			.sort((a, b) => a.id.localeCompare(b.id));
 	};
 
-	it("lists a requirement whose file no test names as unknown, and reads no type that doesn't state the class", async () => {
+	it("lists a requirement whose file no test names without a test, and reads only the types it is given", async () => {
 		const { store, ports } = storeWithPorts();
 		await store.merge(row("untested", { [LinkRelations.CONFORMS_TO.rel]: referenceTo(DOCUMENT, "features/untested.feature") }));
 		await store.merge(taskNode("a task", ACTION_STATUS.potential));
-		expect(await read(ports)).toEqual([{ id: "untested", verdict: VERDICT.unknown, parts: [] }]);
+		expect(await read(ports)).toEqual([{ id: "untested", conformsTo: ["features/untested.feature"], partOf: [], tests: [] }]);
 	});
 
-	it("reads a requirement as proved where each test case beneath it is, through the requirements that are part of it", async () => {
+	it("reads the requirements a requirement is part of, and each test case its targets name with its latest outcome", async () => {
 		const { store, ports } = storeWithPorts();
 		await store.merge(row("heading"));
 		await store.merge(row("signed", { [LinkRelations.PART_OF.rel]: referenceTo(ROW, "heading"), [LinkRelations.CONFORMS_TO.rel]: referenceTo(EARL_LABEL.testCase, WAYPOINT) }));
 		await store.merge(row("released", { [LinkRelations.PART_OF.rel]: referenceTo(ROW, "heading"), [LinkRelations.CONFORMS_TO.rel]: releaseDocument }));
 		await runAsInstance(() => writeEarlAssertions(store, asserted("step 1", EARL_OUTCOME.passed), AT));
-		expect((await read(ports)).find(({ id }) => id === "heading")?.verdict, "a part has no verdict").toBe(VERDICT.unknown);
-		await runAsInstance(() => writeEarlAssertions(store, asserted("step 2", EARL_OUTCOME.passed, FEATURE_AT_PATH), AT));
+		await runAsInstance(() => writeEarlAssertions(store, asserted("step 2", EARL_OUTCOME.failed, FEATURE_AT_PATH), AT));
 		expect(await read(ports)).toEqual([
-			{ id: "heading", verdict: VERDICT.proved, parts: ["released", "signed"] },
-			{ id: "released", verdict: VERDICT.proved, parts: [FEATURE_AT_PATH.id] },
-			{ id: "signed", verdict: VERDICT.proved, parts: [WAYPOINT] },
+			{ id: "heading", conformsTo: [], partOf: [], tests: [] },
+			{ id: "released", conformsTo: [RELEASE_FROM_WORKING], partOf: ["heading"], tests: [[FEATURE_AT_PATH.id, EARL_OUTCOME.failed]] },
+			{ id: "signed", conformsTo: [WAYPOINT], partOf: ["heading"], tests: [[WAYPOINT, EARL_OUTCOME.passed]] },
 		]);
 	});
 
-	it("reads a requirement that conforms to a config's file from each feature asserted of that config, and one of a suite's file from each config of it", async () => {
+	it("reads the tests of a config's file from each feature asserted of that config, and of a suite's file from each config of it, each by its latest assertion", async () => {
 		const { store, ports } = storeWithPorts();
 		await store.merge(row("config", { [LinkRelations.CONFORMS_TO.rel]: referenceTo(DOCUMENT, "config.json") }));
 		await store.merge(row("suite", { [LinkRelations.CONFORMS_TO.rel]: referenceTo(DOCUMENT, `${TOP}/e2e.json`) }));
@@ -585,12 +598,15 @@ describe("readCriteria", () => {
 		const [one, two] = [featureOf(CONFIG_URL, "/features/one.feature"), featureOf(CONFIG_URL, "/features/two.feature")];
 		await ofConfig(store, CONFIG_URL, one, EARL_OUTCOME.passed, "2026-12-06T00:01:00.000Z");
 		await ofConfig(store, CONFIG_URL, two, EARL_OUTCOME.failed, "2026-12-06T00:02:00.000Z");
-		expect(await read(ports)).toEqual([
-			{ id: "config", verdict: VERDICT.refuted, parts: [one.id, two.id] },
-			{ id: "suite", verdict: VERDICT.refuted, parts: [one.id, two.id] },
-		]);
 		await ofConfig(store, CONFIG_URL, two, EARL_OUTCOME.passed, "2026-12-06T00:03:00.000Z");
-		expect((await read(ports)).map(({ verdict }) => verdict)).toEqual([VERDICT.proved, VERDICT.proved]);
+		const tests = [
+			[one.id, EARL_OUTCOME.passed],
+			[two.id, EARL_OUTCOME.passed],
+		];
+		expect(await read(ports)).toEqual([
+			{ id: "config", conformsTo: ["config.json"], partOf: [], tests },
+			{ id: "suite", conformsTo: [`${TOP}/e2e.json`], partOf: [], tests },
+		]);
 	});
 
 	it("reads, of two tests at one path under two repositories' tops, the one under the file's own", async () => {
@@ -600,12 +616,12 @@ describe("readCriteria", () => {
 		const other = featureOf(`file://${OTHER_TOP}/suite/config.json`, "/features/release.feature");
 		await ofConfig(store, CONFIG_URL, own, EARL_OUTCOME.passed, "2026-12-06T00:01:00.000Z");
 		await ofConfig(store, `file://${OTHER_TOP}/suite/config.json`, other, EARL_OUTCOME.failed, "2026-12-06T00:02:00.000Z");
-		expect(await read(ports)).toEqual([{ id: "released", verdict: VERDICT.proved, parts: [own.id] }]);
+		expect(await read(ports)).toEqual([{ id: "released", conformsTo: [RELEASE_FROM_WORKING], partOf: [], tests: [[own.id, EARL_OUTCOME.passed]] }]);
 	});
 
 	it("refuses a requirement type past its bound, with a remedy that opens the type's collection", async () => {
 		const { store, ports } = storeWithPorts();
 		for (let i = 0; i <= DECLARED_READ_BOUND; i++) await store.merge(row(`row ${i}`));
-		expect(await readCriteria(ports)).toEqual(exceeded(ROW, DECLARED_READ_BOUND + 1));
+		expect(await readCriteria(ports, [ROW])).toEqual(exceeded(ROW, DECLARED_READ_BOUND + 1));
 	});
 });

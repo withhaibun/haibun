@@ -87,6 +87,7 @@
 	"LogicStepper.plan": "LogicStepper:plan",
 	"LogicStepper.recordedDerivation": "Read:private",
 	"LogicStepper.refused": "Read:public",
+	"LogicStepper.requirementDerivation": "Read:private",
 	"LogicStepper.resolve": "Read:public",
 	"LogicStepper.showDerivation": "Read:public",
 	"LogicStepper.showUnification": "Read:public",

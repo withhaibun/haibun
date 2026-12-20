@@ -1,0 +1,3 @@
+# Each member of earl:TestRequirement, where a member stands for any record of one type: the types whose records are test requirements.
+@prefix earl: <http://www.w3.org/ns/earl#> .
+{ ?x a earl:TestRequirement } => { ?x a earl:TestRequirement } .

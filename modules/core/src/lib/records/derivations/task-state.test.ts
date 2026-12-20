@@ -9,7 +9,7 @@ import { itemAt } from "../../domains/item-at.js";
 import { WAYPOINT_NAMESPACE } from "../../domains/vocabularies.js";
 import { InvalidationSchema } from "../domains/invalidation.js";
 import { TASK_STATE, incompleteSaid, TaskReadSchema, TaskRecordSchema, type TTaskEdge, type TTaskRead, type TTaskRecord, type TTaskStatesResult } from "../domains/task-state.js";
-import { taskStates } from "./task-state.js";
+import { taskStates, verdictOfEach } from "./task-state.js";
 import { ACTION_STATUS, type TActionStatus } from "../../domains/action-status.js";
 
 const ACTION = "Action";
@@ -199,5 +199,33 @@ describe("incompleteSaid", () => {
 			{ prerequisite: { persistedAs: "Task", id: "flour" } },
 		]);
 		expect(said).toBe(`it requires Task:oven, whose actionStatus is ${ACTION_STATUS.active}, and Task:flour, which the store doesn't hold as a task`);
+	});
+});
+
+describe("verdictOfEach", () => {
+	const of = (...verdicts: (keyof typeof VERDICT | undefined)[]) =>
+		verdictOfEach(verdicts.map((verdict) => (verdict === undefined ? undefined : { verdict, stale: false }))).verdict;
+
+	it("is proved where each part is proved, and unknown where there is no part or a part is told neither", () => {
+		expect(of(VERDICT.proved, VERDICT.proved)).toBe(VERDICT.proved);
+		expect(of()).toBe(VERDICT.unknown);
+		expect(of(VERDICT.proved, VERDICT.unknown)).toBe(VERDICT.unknown);
+		expect(of(VERDICT.proved, undefined)).toBe(VERDICT.unknown);
+	});
+
+	it("is refuted where any part is told false, whatever the order of its parts, and a contradiction where each is told true and one false", () => {
+		expect(of(VERDICT.unknown, VERDICT.refuted)).toBe(VERDICT.refuted);
+		expect(of(VERDICT.refuted, VERDICT.unknown)).toBe(VERDICT.refuted);
+		expect(of(VERDICT.proved, VERDICT.contradiction)).toBe(VERDICT.contradiction);
+		expect(of(VERDICT.contradiction, VERDICT.unknown)).toBe(VERDICT.refuted);
+	});
+
+	it("is stale where an invalidation flags a part", () => {
+		expect(
+			verdictOfEach([
+				{ verdict: VERDICT.proved, stale: true },
+				{ verdict: VERDICT.proved, stale: false },
+			]),
+		).toEqual({ verdict: VERDICT.proved, stale: true });
 	});
 });

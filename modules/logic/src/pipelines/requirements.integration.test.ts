@@ -1,0 +1,201 @@
+/**
+ * Test requirements through the reasoner: the types whose class is a subclass of earl:TestRequirement, directly or through another type,
+ * the verdict of each requirement as Belnap's conjunction of its parts, the criteria among the requirements, and the proof of one
+ * requirement's verdict.
+ */
+import { describe, expect, it } from "vitest";
+import * as z from "zod";
+import { declareDomain } from "@haibun/core/lib/domains/declared-at.js";
+import { mapDefinitionsToDomains } from "@haibun/core/lib/domains/domains.js";
+import { resolveOrigin } from "@haibun/core/lib/adapters/source-files.js";
+import { Access, LinkRelations, PersistedVertexSchema } from "@haibun/core/lib/domains/resources.js";
+import { HAIBUN_RECORD_NAMESPACE } from "@haibun/core/lib/domains/resource-identity.js";
+import { EARL_LABEL, EARL_OUTCOME, TEST_CASE_KIND, earlDomainDefinitions, waypointTestCase } from "@haibun/core/lib/domains/earl.js";
+import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
+import { EARL_TEST_REQUIREMENT } from "@haibun/core/lib/domains/vocabularies.js";
+import { runAsInstance } from "@haibun/core/lib/domains/capability-context.js";
+import { INVALIDATION_DOMAINS } from "@haibun/core/lib/records/domains/invalidation.js";
+import { NODE_KEY, referenceTo } from "@haibun/core/lib/records/domains/unit.js";
+import type { TCriteriaRead, TLatestAssertion } from "@haibun/core/lib/records/domains/task-state.js";
+import { writeEarlAssertions } from "@haibun/core/lib/records/pipelines/earl-assertions.js";
+import { OPEN_TEST_LEVELS, storeOfDomains } from "@haibun/core/lib/test/declared-types.js";
+import { directStaleRecordsPorts } from "@haibun/core/lib/test/stale-records-ports.js";
+import { reasoner } from "../root.js";
+import { earlFacts } from "../derivations/earl-rules.js";
+import { recordTermsOf } from "./record-terms.js";
+import { notCriterionSaid, notRequirementSaid, requirementClasses, requirementDerivation, verdictsOf } from "./requirements.js";
+
+const [ROW, SECTION, DOCUMENT, NOTE] = ["Row", "Section", "Document", "Remark"];
+const Identified = PersistedVertexSchema.extend({ id: z.string(), generatedAtTime: z.string() });
+const Named = Identified.extend({ name: z.string() });
+const requirementType = (persistedAs: string, subClassOf: string | undefined) =>
+	declareDomain({
+		selectors: [persistedAs.toLowerCase()],
+		schema: Named,
+		description: `A ${persistedAs.toLowerCase()} of a plan.`,
+		topology: {
+			persistedAs,
+			id: "id",
+			...(subClassOf === undefined ? {} : { subClassOf }),
+			accessLevel: [Access.private, Access.public],
+			properties: { id: LinkRelations.IDENTIFIER.rel, name: LinkRelations.NAME.rel },
+			displayLabel: "name",
+			edges: {
+				[LinkRelations.PART_OF.rel]: { rel: LinkRelations.PART_OF.rel, range: [ROW, SECTION], reference: true },
+				[LinkRelations.CONFORMS_TO.rel]: { rel: LinkRelations.CONFORMS_TO.rel, range: [EARL_LABEL.testCase, DOCUMENT], reference: true },
+			},
+		},
+	});
+const DEFINITIONS = [
+	requirementType(ROW, EARL_TEST_REQUIREMENT),
+	requirementType(SECTION, ROW),
+	requirementType(NOTE, undefined),
+	declareDomain({
+		selectors: ["document"],
+		schema: Identified,
+		description: "A document, whose id is its path.",
+		topology: { persistedAs: DOCUMENT, id: "id", accessLevel: [Access.private, Access.public], properties: { id: LinkRelations.IDENTIFIER.rel } },
+	}),
+	...earlDomainDefinitions,
+	...INVALIDATION_DOMAINS,
+];
+const DOMAINS = mapDefinitionsToDomains(DEFINITIONS, resolveOrigin);
+const TYPES = [ROW, SECTION];
+const AT = "2026-12-06T00:00:00.000Z";
+
+const row = (id: string) => ({ persistedAs: ROW, id, name: id });
+const testCase = (id: string) => ({ persistedAs: EARL_LABEL.testCase, id });
+const document = (id: string) => ({ persistedAs: DOCUMENT, id });
+const edge = (subject: { persistedAs: string; id: string }, object: { persistedAs: string; id: string }) => ({
+	subject: { persistedAs: subject.persistedAs, id: subject.id },
+	object: { persistedAs: object.persistedAs, id: object.id },
+});
+const latest = (id: string, outcome: TLatestAssertion["outcome"], stale = false): TLatestAssertion => ({ assertion: `assertion ${id}`, result: `result ${id}`, outcome, stale });
+const test = (id: string, assertion?: TLatestAssertion) => ({
+	...testCase(id),
+	name: id,
+	kind: TEST_CASE_KIND.waypoint,
+	...(assertion === undefined ? {} : { latest: assertion }),
+});
+
+describe("requirementClasses", () => {
+	it("derives each type whose class is a subclass of earl:TestRequirement, directly or through another type, and no other", async () => {
+		expect((await requirementClasses(reasoner(), DOMAINS)).sort()).toEqual(TYPES);
+	});
+});
+
+describe("verdictsOf", () => {
+	const passed = test("passed", latest("passed", EARL_OUTCOME.passed));
+	const failed = test("failed", latest("failed", EARL_OUTCOME.failed));
+	const flagged = test("flagged", latest("flagged", EARL_OUTCOME.passed, true));
+	const unasserted = test("unasserted");
+	const READ: TCriteriaRead = {
+		requirements: ["one", "both", "file", "bare file", "parent", "gapped", "child", "loop a", "loop b", "stale", "unasserted"].map(row),
+		conformsTo: [
+			edge(row("one"), passed),
+			edge(row("both"), passed),
+			edge(row("both"), failed),
+			edge(row("file"), document("release.feature")),
+			edge(row("bare file"), document("untested.feature")),
+			edge(row("loop a"), passed),
+			edge(row("stale"), flagged),
+			edge(row("unasserted"), unasserted),
+		],
+		partOf: [
+			edge(row("one"), row("parent")),
+			edge(row("file"), row("parent")),
+			edge(row("one"), row("gapped")),
+			edge(row("child"), row("gapped")),
+			edge(row("loop a"), row("loop b")),
+			edge(row("loop b"), row("loop a")),
+		],
+		definedBy: [edge(passed, document("release.feature"))],
+		tests: [passed, failed, flagged, unasserted],
+	};
+	const verdicts = async () => {
+		const terms = await recordTermsOf(DOMAINS, HAIBUN_RECORD_NAMESPACE);
+		const { requirements, tests } = await verdictsOf(reasoner(), { read: READ, terms, facts: earlFacts(READ, TYPES, terms) });
+		return { requirements: new Map(requirements.map(({ id, verdict, stale }) => [id, { verdict, stale }])), tests: new Map(tests.map(({ id, verdict }) => [id, verdict])) };
+	};
+
+	it("proves a requirement whose every part is told true, and refutes one where a part is told false", async () => {
+		const { requirements } = await verdicts();
+		expect(requirements.get("one")).toEqual({ verdict: VERDICT.proved, stale: false });
+		expect(requirements.get("both")).toEqual({ verdict: VERDICT.refuted, stale: false });
+		expect(requirements.get("file"), "a file's part is each test it defines").toEqual({ verdict: VERDICT.proved, stale: false });
+		expect(requirements.get("parent"), "a requirement's part is each requirement that is part of it").toEqual({ verdict: VERDICT.proved, stale: false });
+	});
+
+	it("leaves unknown a requirement with a part that is told neither: a file no test defines, a test without an assertion, or a requirement without a test", async () => {
+		const { requirements } = await verdicts();
+		expect(requirements.get("bare file")?.verdict).toBe(VERDICT.unknown);
+		expect(requirements.get("unasserted")?.verdict).toBe(VERDICT.unknown);
+		expect(requirements.get("gapped")?.verdict).toBe(VERDICT.unknown);
+	});
+
+	it("lists as criteria only the requirements that conform to a target, directly or through a part, and reads a cycle of parts once", async () => {
+		const { requirements } = await verdicts();
+		expect(requirements.has("child"), "a requirement that conforms to no target isn't a criterion").toBe(false);
+		expect(requirements.get("loop a")?.verdict).toBe(VERDICT.proved);
+		expect(requirements.get("loop b")?.verdict).toBe(VERDICT.proved);
+	});
+
+	it("states a requirement stale where an invalidation flags the assertion of a test beneath it, and each test's own verdict", async () => {
+		const { requirements, tests } = await verdicts();
+		expect(requirements.get("stale")).toEqual({ verdict: VERDICT.proved, stale: true });
+		expect(Object.fromEntries(tests)).toEqual({ passed: VERDICT.proved, failed: VERDICT.refuted, flagged: VERDICT.proved, unasserted: VERDICT.unknown });
+	});
+});
+
+describe("requirementDerivation", () => {
+	const WAYPOINT = waypointTestCase("the release is signed").id;
+	const stored = async () => {
+		const store = storeOfDomains(DEFINITIONS, OPEN_TEST_LEVELS);
+		const ports = directStaleRecordsPorts(store, DOMAINS);
+		const node = (persistedAs: string, id: string, edges: Record<string, unknown> = {}) => ({
+			[NODE_KEY.type]: persistedAs,
+			id,
+			name: id,
+			generatedAtTime: AT,
+			accessLevel: Access.public,
+			...edges,
+		});
+		await store.merge(node(ROW, "signed", { [LinkRelations.CONFORMS_TO.rel]: referenceTo(EARL_LABEL.testCase, WAYPOINT) }));
+		await store.merge(node(ROW, "heading"));
+		await store.merge(node(NOTE, "remark"));
+		await runAsInstance(() =>
+			writeEarlAssertions(
+				store,
+				{
+					accessLevel: Access.private,
+					assertor: { id: "urn:test:actuality", name: "the test's actuality" },
+					subject: { id: "urn:test:config" },
+					step: "step 1",
+					results: [{ test: { id: WAYPOINT, name: "the release is signed", kind: TEST_CASE_KIND.waypoint }, result: { outcome: EARL_OUTCOME.failed } }],
+				},
+				AT,
+			),
+		);
+		return ports;
+	};
+
+	it("states the verdict of a requirement with the frames of its proof, which name the test told false", async () => {
+		const derivation = await requirementDerivation(reasoner(), await stored(), HAIBUN_RECORD_NAMESPACE, row("signed"));
+		if ("refused" in derivation) throw new Error(`the read was refused: ${JSON.stringify(derivation)}`);
+		expect(derivation.verdict).toBe(VERDICT.refuted);
+		expect(derivation.calls).toEqual([]);
+		expect(
+			derivation.frames.some(({ nodes }) => nodes.includes(WAYPOINT)),
+			"a frame names the test the requirement conforms to",
+		).toBe(true);
+		expect(derivation.reason).toContain(`${EARL_LABEL.testCase}:${WAYPOINT}`);
+	});
+
+	it("refuses a record that isn't a requirement, and a requirement that conforms to no test", async () => {
+		const ports = await stored();
+		await expect(requirementDerivation(reasoner(), ports, HAIBUN_RECORD_NAMESPACE, { persistedAs: NOTE, id: "remark" })).rejects.toThrow(
+			notRequirementSaid(`${NOTE}:remark`, TYPES),
+		);
+		await expect(requirementDerivation(reasoner(), ports, HAIBUN_RECORD_NAMESPACE, row("heading"))).rejects.toThrow(notCriterionSaid(`${ROW}:heading`));
+	});
+});

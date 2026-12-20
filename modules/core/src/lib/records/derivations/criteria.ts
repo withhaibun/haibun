@@ -1,5 +1,5 @@
 /**
- * The criteria of a unification (C7): each requirement the criteria read states with its parts, each waypoint, watched statement and
+ * The criteria of a unification (C7): each requirement with its parts and verdict (TCriteriaVerdicts), each waypoint, watched statement and
  * feature of a suite's config as a test case, each test case a requirement names, and each goal, each criterion once by its address.
  */
 import { EARL_LABEL, TEST_CASE_KIND, TEST_VERDICT_OF_OUTCOME, watchedTestCase, waypointTestCase } from "../../domains/earl.js";
@@ -7,7 +7,7 @@ import { CRITERION_CLASS, GOAL_KIND, goalCriterionAddress, recordCriterionAddres
 import { VERDICT, type TVerdict } from "../../domains/protocol.js";
 import type { TIndividualAddress } from "../../domains/references.js";
 import type { TSuiteFeature } from "../domains/suite.js";
-import type { TCriteriaRead } from "../domains/task-state.js";
+import type { TCriteriaVerdicts } from "../domains/task-state.js";
 import { featureTestId, latestFeatures } from "./suite-runs.js";
 
 /** What a unification lists that its criteria are drawn from: its waypoints and watched statements with their verdicts, the runs of its
@@ -23,7 +23,7 @@ export type TCriteriaSources = {
  *  feature as its latest run left it, the test cases a requirement names, then the goals. A test case listed by its kind and named by a
  *  requirement is listed once, as its kind states it, stale where an invalidation flags its latest assertion. A watched statement not yet
  *  evaluated is unknown. */
-export function criteriaOf({ waypoints, watched, features, goals }: TCriteriaSources, read: TCriteriaRead): TCriterion[] {
+export function criteriaOf({ waypoints, watched, features, goals }: TCriteriaSources, read: TCriteriaVerdicts): TCriterion[] {
 	const staleOf = new Map(read.tests.map(({ id, stale }) => [id, stale]));
 	const testCase = (id: string, kind: TCriterionKind, name: string, verdict: TVerdict): TCriterion => {
 		const record = { persistedAs: EARL_LABEL.testCase, id };

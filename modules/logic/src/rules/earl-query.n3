@@ -1,0 +1,10 @@
+# Each criterion among the test requirements, and the truth values and staleness of each criterion and each test case.
+@prefix h: <urn:haibun:> .
+@prefix earl: <http://www.w3.org/ns/earl#> .
+{ ?r h:criterion true } => { ?r h:criterion true } .
+{ ?r h:criterion true ; h:hasTrue true } => { ?r h:hasTrue true } .
+{ ?r h:criterion true ; h:hasFalse true } => { ?r h:hasFalse true } .
+{ ?r h:criterion true ; h:stale true } => { ?r h:stale true } .
+{ ?c a earl:TestCase ; h:hasTrue true } => { ?c h:hasTrue true } .
+{ ?c a earl:TestCase ; h:hasFalse true } => { ?c h:hasFalse true } .
+{ ?c a earl:TestCase ; h:stale true } => { ?c h:stale true } .

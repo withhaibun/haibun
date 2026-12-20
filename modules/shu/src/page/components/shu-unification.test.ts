@@ -35,7 +35,7 @@ import {
 	recordCriterionAddress,
 } from "@haibun/core/lib/domains/goal-resolution.js";
 import { dispatchMarkers, offeredStep, offeredSteps, unknownGoal, type TOffered, type TOfferedPlan } from "../../test/unification-fixture.js";
-import type { TCriteriaRead } from "@haibun/core/lib/records/domains/task-state.js";
+import type { TCriteriaVerdicts } from "@haibun/core/lib/records/domains/task-state.js";
 import type { ShuDomainChainView } from "./shu-domain-chain-view.js";
 import { RPC_METHOD } from "../../domains/elements.js";
 import { readingActualityFeature } from "../client-cache/controllers/device-controller.js";
@@ -83,10 +83,10 @@ const applied = async (panel: { updateComplete: Promise<unknown> }): Promise<voi
 };
 
 /** A unification snapshot of the actuality, empty except what `offered` states. */
-const snapshot = (offered: Partial<TOffered>, read?: TCriteriaRead): TOffered => offeredSteps(ACTUALITY_FEATURE, offered, read);
+const snapshot = (offered: Partial<TOffered>, read?: TCriteriaVerdicts): TOffered => offeredSteps(ACTUALITY_FEATURE, offered, read);
 
 /** A mounted panel once it applied the snapshot `offered` states. */
-const offeredPanel = async (offered: Partial<TOffered>, read?: TCriteriaRead): Promise<ShuUnification> => {
+const offeredPanel = async (offered: Partial<TOffered>, read?: TCriteriaVerdicts): Promise<ShuUnification> => {
 	const panel = document.body.appendChild(new ShuUnification());
 	panel.products = snapshot(offered, read);
 	await applied(panel);

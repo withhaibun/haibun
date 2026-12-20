@@ -5,7 +5,7 @@
 import type { z } from "zod";
 import { UnificationSchema } from "@haibun/core/lib/domains/goal-resolution.js";
 import { criteriaOf } from "@haibun/core/lib/records/derivations/criteria.js";
-import type { TCriteriaRead } from "@haibun/core/lib/records/domains/task-state.js";
+import type { TCriteriaVerdicts } from "@haibun/core/lib/records/domains/task-state.js";
 import { HYPERMEDIA, TRACE_SEQ_PATH } from "@haibun/core/lib/domains/protocol.js";
 
 /** The unification as the step that shows it returns it, before a reader parses it. */
@@ -16,11 +16,11 @@ export type TOfferedPlan = TOffered["goals"][number]["resolution"]["plans"][numb
 type TOfferedStep = TOffered["forward"][number];
 
 /** The criteria read that states no requirement and no test case. */
-export const NO_CRITERIA_READ: TCriteriaRead = { requirements: [], tests: [] };
+export const NO_CRITERIA: TCriteriaVerdicts = { requirements: [], tests: [] };
 
 /** Returns the unification of the actuality `actuality`, empty except what `offered` states, with the criteria `criteriaOf` derives from
  *  its waypoints, watched statements, suite's features and goals and from `read`, where `offered` doesn't state its criteria. */
-export const offeredSteps = (actuality: string, offered: Partial<TOffered> = {}, read: TCriteriaRead = NO_CRITERIA_READ): TOffered => {
+export const offeredSteps = (actuality: string, offered: Partial<TOffered> = {}, read: TCriteriaVerdicts = NO_CRITERIA): TOffered => {
 	const stated = {
 		actuality,
 		findings: [],

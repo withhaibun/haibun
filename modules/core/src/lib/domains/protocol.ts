@@ -428,6 +428,17 @@ export const isTechnicalStep = (event: { actionName?: string; in?: string }): bo
  */
 export const VERDICT = { proved: "proved", refuted: "refuted", unknown: "unknown", contradiction: "contradiction" } as const;
 export type TVerdict = (typeof VERDICT)[keyof typeof VERDICT];
+/** The truth values each verdict is told, as Belnap's four values read it: proved is told true, refuted false, a contradiction both, and
+ *  unknown neither. */
+export const BELNAP_TOLD = {
+	[VERDICT.proved]: ["true"],
+	[VERDICT.refuted]: ["false"],
+	[VERDICT.contradiction]: ["true", "false"],
+	[VERDICT.unknown]: [],
+} as const satisfies Record<TVerdict, readonly ("true" | "false")[]>;
+/** The verdict of what is told true, told false, both or neither. */
+export const belnapVerdict = (hasTrue: boolean, hasFalse: boolean): TVerdict =>
+	hasTrue ? (hasFalse ? VERDICT.contradiction : VERDICT.proved) : hasFalse ? VERDICT.refuted : VERDICT.unknown;
 /** The mark a verdict shows beside its word, so colour isn't the only signal of a statement's status. */
 export const VERDICT_MARK = { proved: "✓", refuted: "✗", unknown: "?", contradiction: "⊥" } as const satisfies Record<TVerdict, string>;
 /** The mark of a feature that is untested, since a service it reads doesn't respond: the mark of its unknown line. */

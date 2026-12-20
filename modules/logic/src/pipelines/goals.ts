@@ -20,7 +20,8 @@ import { SEQ_PATH_LABEL } from "@haibun/core/lib/domains/resources.js";
 import { watchedQueries } from "@haibun/core/lib/actuality/pipelines/waypoint-queries.js";
 import { actionRefused } from "@haibun/core/lib/rpc-wire.js";
 import { readSuiteRuns } from "@haibun/core/lib/records/pipelines/suite-runs.js";
-import { readCriteria, type TTaskStatesPorts } from "@haibun/core/lib/records/pipelines/task-states.js";
+import type { TTaskStatesPorts } from "@haibun/core/lib/records/pipelines/task-states.js";
+import { requirementVerdicts } from "./requirements.js";
 import { criteriaOf } from "@haibun/core/lib/records/derivations/criteria.js";
 import { inCall, readCeiling } from "@haibun/core/lib/domains/capability-context.js";
 import { DOMAIN_DOMAIN_KEY, refTargetOf } from "@haibun/core/lib/domains/domains.js";
@@ -38,11 +39,8 @@ import {
 import { argumentsOf, compositeRanges, forwardOf, goalFactsOf, isTrivial, planOf, stepGraph, stepSignatures, unmetReason, type THeldFact } from "../derivations/goals.js";
 import { goalFacts, goalProofsOf, type TGoalFacts } from "../derivations/goal-rules.js";
 import { lintFacts, lintFindingsOf } from "../derivations/lint-rules.js";
-import { RULE_SET, type TRuleSet } from "../domains/reasoning.js";
-import { derive } from "./reason.js";
-import { quadsOf } from "../derivations/n3.js";
-import type { Quad } from "@rdfjs/types";
-import type { StepRegistry } from "@haibun/core/lib/steps/pipelines/step-registry.js";
+import { RULE_SET } from "../domains/reasoning.js";
+import { derivedOf, heldDerivations, type THeldDerivations } from "./held-derivations.js";
 import type { TGoalProof } from "../domains/logic.js";
 import type { TReasoner } from "../ports.js";
 import { readBackAt, readerOf, writeFacts } from "./reads.js";
@@ -52,40 +50,9 @@ import { PLAN_FIELD, PLAN_LABEL, PlanRecordSchema, type TPlanRecord } from "../d
  *  what the caller holds, and the name of the logic engine's stepper, whose steps a proof calls. */
 export type TGoalScope = { ctx: DispatchContext; reasoner: TReasoner; held: string | string[] | undefined; stepper: string };
 
-/** The most sessions of goals and lint a registry's version holds the results of, the oldest dropped first. */
-const MAX_HELD_DERIVATIONS = 64;
-/** What the goals and lint sessions of a registry derived, by the text each read, for the registry's version: the declarations
- *  are fixed between changes of its steps, which STEPS_CHANGED marks, so a session over the same facts derives the same again. */
-type THeldDerivations = Map<string, Promise<Quad[]>>;
-const heldByRegistry = new WeakMap<Pick<StepRegistry, "version">, { version: number; derived: THeldDerivations }>();
-
-/** The derivations a registry holds for its current version, emptied as its version changes. */
-export function heldDerivations(registry: Pick<StepRegistry, "version">): THeldDerivations {
-	const held = heldByRegistry.get(registry);
-	if (held !== undefined && held.version === registry.version) return held.derived;
-	const derived: THeldDerivations = new Map();
-	heldByRegistry.set(registry, { version: registry.version, derived });
-	return derived;
-}
-
-/** Returns what a session of the reasoner derives of `facts` under the rule set `rules` and its query, as quads, where it reads
- *  only its own facts; a registry's held derivations return a session's result again for the same text. */
-function derivedOf(reasoner: TReasoner, [rules, query]: [TRuleSet, TRuleSet], facts: string, what: string, held?: THeldDerivations): Promise<Quad[]> {
-	const key = `${rules}\n${facts}`;
-	const found = held?.get(key);
-	if (found !== undefined) return found;
-	const deriving = derive(reasoner, `${reasoner.rules(rules)}\n${facts}`, reasoner.rules(query), false, {}, `${what} reads only its own facts`).then(quadsOf);
-	if (held === undefined) return deriving;
-	held.set(key, deriving);
-	deriving.catch(() => held.delete(key));
-	const [oldest] = held.keys();
-	if (held.size > MAX_HELD_DERIVATIONS && oldest !== undefined) held.delete(oldest);
-	return deriving;
-}
-
 /** Returns each goal's proof over the producer rules `facts` state: its fact, its plans and its gap. */
 export const goalProofs = async (reasoner: TReasoner, facts: TGoalFacts, held?: THeldDerivations): Promise<TGoalProof[]> =>
-	goalProofsOf(await derivedOf(reasoner, [RULE_SET.goals, RULE_SET.goalsQuery], goalFacts(facts), "a proof of goals", held), facts.goals);
+	goalProofsOf(await derivedOf(reasoner, [RULE_SET.goals], RULE_SET.goalsQuery, goalFacts(facts), "a proof of goals", held), facts.goals);
 
 const storeOf = ({ ctx }: TGoalScope): IQuadStore => ctx.world.shared.getStore();
 
@@ -260,7 +227,7 @@ async function snapshotOf(scope: TGoalScope, asOf: readonly number[] | undefined
 }
 
 /** The unification over the facts that held at `asOf` where it is stated, with each stepper's waypoints, the features of this actuality, the
- *  chain lint's findings and its criteria (C7) where it isn't: each requirement the store holds with its parts, read through `readCriteria`,
+ *  chain lint's findings and its criteria (C7) where it isn't: each requirement the reasoner derives a verdict for (requirementVerdicts),
  *  each waypoint, watched statement and feature of a suite's config as a test case, each test case a requirement names, and each goal. Under
  *  `as of`, the criteria are the goals alone. A refused read of the suite's runs or of the criteria refuses the unification. */
 export async function unificationAt(scope: TGoalScope, parent: TFeatureStep, asOf: readonly number[] | undefined, taskStates: TTaskStatesPorts): Promise<TActionResult> {
@@ -269,7 +236,10 @@ export async function unificationAt(scope: TGoalScope, parent: TFeatureStep, asO
 	const suite = await readSuiteRuns(taskStates);
 	if ("refused" in suite) return actionRefused(suite.refused, suite.remedy);
 	const watched = asOf === undefined ? await watchedQueries(storeOf(scope)) : [];
-	const read = asOf === undefined ? await readCriteria(taskStates) : { requirements: [], tests: [] };
+	const read =
+		asOf === undefined
+			? await requirementVerdicts(scope.reasoner, taskStates, scope.ctx.world.runtime.records, heldDerivations(scope.ctx.registry))
+			: { requirements: [], tests: [] };
 	if ("refused" in read) return actionRefused(read.refused, read.remedy);
 	const watchedStatements = watched.map(({ address, name, statement, evaluatedBy, verdict }) => ({
 		standingQuery: address,
@@ -295,4 +265,4 @@ export const lintFindings = async (
 	domains: Record<string, TRegisteredDomain>,
 	held?: THeldDerivations,
 ): Promise<TLintFinding[]> =>
-	lintFindingsOf(await derivedOf(reasoner, [RULE_SET.lint, RULE_SET.lintQuery], lintFacts(stepGraph(stepSignatures(steppers), domains)), "the step graph's lint", held));
+	lintFindingsOf(await derivedOf(reasoner, [RULE_SET.lint], RULE_SET.lintQuery, lintFacts(stepGraph(stepSignatures(steppers), domains)), "the step graph's lint", held));

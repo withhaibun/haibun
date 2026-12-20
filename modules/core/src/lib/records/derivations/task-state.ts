@@ -8,7 +8,7 @@
  */
 import { LinkRelations, isSubPropertyOf } from "../../domains/link-relations.js";
 import { individualRemedy, type TIndividualAddress } from "../../domains/references.js";
-import { VERDICT } from "../../domains/protocol.js";
+import { BELNAP_TOLD, VERDICT, belnapVerdict } from "../../domains/protocol.js";
 import { REFUSAL_CAUSE } from "../../domains/refusal.js";
 import { itemAt, valueAt } from "../../domains/item-at.js";
 import { curieOf } from "../domains/unit.js";
@@ -22,15 +22,16 @@ const CONFORMS_TO = LinkRelations.CONFORMS_TO.rel;
 const PART_OF = LinkRelations.PART_OF.rel;
 const HAD_PLAN = LinkRelations.HAD_PLAN.rel;
 
-/** The verdict of a requirement's parts taken together (C2): proved where each holds a proved verdict, unknown where there is no part or
- *  a part holds none, else the first verdict among them that isn't proved; stale where an invalidation flags an assertion of a part. */
-export const verdictOfEach = (verdicts: readonly (Pick<TTestVerdict, "verdict" | "stale"> | undefined)[]): Pick<TTestVerdict, "verdict" | "stale"> => ({
-	verdict:
-		verdicts.length > 0 && verdicts.every((each) => each?.verdict === VERDICT.proved)
-			? VERDICT.proved
-			: (verdicts.find((each) => each !== undefined && each.verdict !== VERDICT.proved)?.verdict ?? VERDICT.unknown),
-	stale: verdicts.some((each) => each?.stale === true),
-});
+/** The verdict of parts taken together, as Belnap's conjunction of four values (C2): it is told true where each part is told true, and
+ *  told false where any part is told false. A proved part is told true, a refuted one false, a contradiction both, and an unknown part or
+ *  one without a verdict neither; no part leaves the conjunction told neither, so unknown. Stale where an invalidation flags a part. The
+ *  unification derives its requirements' verdicts by the same conjunction through the reasoner (`modules/logic/src/rules/earl.n3`). */
+export const verdictOfEach = (verdicts: readonly (Pick<TTestVerdict, "verdict" | "stale"> | undefined)[]): Pick<TTestVerdict, "verdict" | "stale"> => {
+	const told = (value: "true" | "false") => (each: Pick<TTestVerdict, "verdict"> | undefined) =>
+		each !== undefined && (BELNAP_TOLD[each.verdict] as readonly string[]).includes(value);
+	const hasTrue = verdicts.length > 0 && verdicts.every(told("true"));
+	return { verdict: belnapVerdict(hasTrue, verdicts.some(told("false"))), stale: verdicts.some((each) => each?.stale === true) };
+};
 
 const keyOf = ({ persistedAs, id }: TIndividualAddress): string => curieOf({ label: persistedAs, id });
 const addressOf = ({ persistedAs, id }: TIndividualAddress): TIndividualAddress => ({ persistedAs, id });

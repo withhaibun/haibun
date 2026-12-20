@@ -36,6 +36,9 @@ import { declaredLineLink } from "@haibun/core/lib/actuality/pipelines/waypoint-
 import { RefusedCall } from "@haibun/core/lib/transport/domains/rpc-wire.js";
 import { stepMembers } from "./pipelines/reads.js";
 import { unificationAt, ensured, planAdvanced, planBegun, resolved, type TGoalScope } from "./pipelines/goals.js";
+import { requirementDerivation } from "./pipelines/requirements.js";
+import { actionRefused } from "@haibun/core/lib/rpc-wire.js";
+import { heldDerivations } from "./pipelines/held-derivations.js";
 import { stepperContext } from "@haibun/core/lib/actuality/pipelines/step-dispatch.js";
 import { proverOf } from "./pipelines/prove.js";
 import { derivationOfRecord, derivationUnder, refuseDeclarations } from "./pipelines/registry-reads.js";
@@ -134,6 +137,7 @@ export default class LogicStepper extends AStepper implements IHasCycles, IHasOp
 				showUnification: "show unification",
 				showDerivation: "show derivation of",
 				recordedDerivation: "derivation of step",
+				requirementDerivation: "derivation of requirement",
 				individualsOf: "individuals of",
 				individualIsA: "state an individual's class",
 				everyIsA: "state every subclass",
@@ -331,6 +335,18 @@ export default class LogicStepper extends AStepper implements IHasCycles, IHasOp
 				"Reads the derivation of a step actuality recorded, from the records its proof wrote, without proving it again: its verdict, the frames of its records, the calls among them with the actions that allowed each, and the line of the first goal it couldn't prove.",
 			contract: { products: DOMAIN_DERIVATION },
 			action: async ({ step }) => actionOKWithProducts(await derivationOfRecord(this.getWorld(), this.steppers, reasoner(), step)),
+		},
+		requirementDerivation: {
+			readsAt: Access.private,
+			gwta: `derivation of requirement {requirement: ${DOMAIN_INDIVIDUAL_ADDRESS}}`,
+			description:
+				"Derives the verdict of a test requirement through the reasoner, from the tests it conforms to and the requirements that are part of it, and returns its proof: the verdict, the frames of the facts the proof read and of the statements it derived, and the parts beneath it that aren't told true.",
+			contract: { products: DOMAIN_DERIVATION },
+			action: async ({ requirement }) => {
+				const { ctx } = this.goalScope();
+				const derivation = await requirementDerivation(reasoner(), taskStatesPorts(ctx.world), ctx.world.runtime.records, requirement, heldDerivations(ctx.registry));
+				return "refused" in derivation ? actionRefused(derivation.refused, derivation.remedy) : actionOKWithProducts(derivation);
+			},
 		},
 		individualsOf: {
 			readsAt: Access.public,
