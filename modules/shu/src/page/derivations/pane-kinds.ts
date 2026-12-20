@@ -9,7 +9,7 @@ import { ActionSchema } from "@haibun/core/lib/domains/actions.js";
 import { StepMethodSchema } from "@haibun/core/lib/steps/domains/step-method.js";
 import { PART_DIRECTIVE, partDirectiveFor, splitPart } from "@haibun/core/lib/mdld/domains/typed-links.js";
 import { SHU_ATTR, SHU_TAG } from "../../domains/elements.js";
-import { splitPaneEntry } from "./address.js";
+import { hashWithColumns, splitPaneEntry } from "./address.js";
 import { objectId } from "./record-fields.js";
 import { PageRefusalSchema, type TPageRefusal } from "../domains/refusal.js";
 
@@ -262,6 +262,12 @@ export const paneIdOf = (d: DesiredPane): string => `${kindOf(d).prefix}${kindOf
 
 /** Returns the column entry that addresses a pane. */
 export const columnEntryOf = (d: DesiredPane): string => kindOf(d).entry(d, paneIdOf(d));
+
+/** The address of a pane, written as the address bar writes a column, with the view state `state` names, so a link to it can be
+ *  opened in a tab, copied and previewed. */
+export function paneHref(desired: DesiredPane, state?: Readonly<Record<string, string>>): string {
+	return hashWithColumns([columnEntryOf(desired)], state);
+}
 
 /** Returns the component that shows a pane. */
 export const tagOf = (d: DesiredPane, context: TPaneContext): string => kindOf(d).tag(d, context);

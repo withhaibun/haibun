@@ -24,14 +24,11 @@ export function whyTpl(step: string): TemplateResult {
 	return html`<button type="button" data-concern=${SHU_CONCERNS["why"]} title=${title} @click=${open}>${LOGIC_VIEW.explain}</button>`;
 }
 
-/** A control that opens why the test requirement `requirement` holds its verdict: the axioms pane reads the derivation of its verdict, the
- *  facts its proof read and the gaps beneath it, beside the pane that holds the control. */
-export function requirementWhyTpl(requirement: TIndividualAddress): TemplateResult {
-	const subject = `the requirement ${requirement.id}`;
-	const open = (e: Event) => e.target !== null && openAxiomsPane(e.target, logicViewLabel(subject), { requirement });
-	const title = `${LOGIC_VIEW.explain} the verdict of ${subject}, in the ${LOGIC_VIEW.name}`;
-	return html`<button type="button" data-concern=${SHU_CONCERNS["requirement-why"]} data-concern-key=${requirement.id} title=${title} @click=${open}>${LOGIC_VIEW.explain}</button>`;
-}
+/** Opens the derivation of the verdict of the test requirement `requirement` in the axioms pane: the facts its proof read and the gaps
+ *  beneath it, beside the pane that holds the control `e` pressed. */
+export const openRequirementDerivation = (e: Event, requirement: TIndividualAddress): void => {
+	if (e.target !== null) openAxiomsPane(e.target, logicViewLabel(`the requirement ${requirement.id}`), { requirement });
+};
 
 /** The control that opens why the step at `path` within the actuality feature the page reads holds or was refused. Before the page
  *  reads an actuality feature a step's path doesn't name a record, and the control isn't shown. */

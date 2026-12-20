@@ -6,7 +6,7 @@
 import { describe, it, expect, beforeEach } from "vitest";
 import { SHU_TAG } from "../../domains/elements.js";
 import { ShuViewsPicker } from "./shu-views-picker.js";
-import { paneHref } from "./ref-navigation.js";
+import { paneHref } from "../derivations/pane-kinds.js";
 import { pageConcern } from "../../domains/concern-targets.js";
 import { concernSelector } from "@haibun/core/lib/domains/domain-definition.js";
 

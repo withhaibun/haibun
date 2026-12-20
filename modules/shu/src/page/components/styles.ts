@@ -15,6 +15,7 @@ import type { TPageConcern } from "../../domains/concern-targets.js";
 import { css, html, nothing, unsafeCSS, type CSSResult, type TemplateResult } from "lit";
 import { SHU_LINK_CSS } from "./link-styles.js";
 import { FONT_PX, FONT_STACK } from "../../domains/typography.js";
+import { BADGE_STATE, type TBadgeState } from "@haibun/core/lib/domains/state-badge.js";
 export { SHU_LINK_CSS };
 
 /**
@@ -262,6 +263,36 @@ export const SHU_REDUCED_MOTION_CSS = `@media ${REDUCED_MOTION_QUERY} {
 	:host, *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
 }`;
 
+/** The colour token of each state a badge's pill and an entry's edge show. */
+export const STATE_TOKEN: Record<TBadgeState, string> = {
+	[BADGE_STATE.proved]: "--shu-success",
+	[BADGE_STATE.refuted]: "--shu-error",
+	[BADGE_STATE.unknown]: "--shu-info",
+	[BADGE_STATE.contradiction]: "--shu-error",
+	[BADGE_STATE.assumed]: "--shu-warn",
+	[BADGE_STATE.stale]: "--shu-warn",
+	[BADGE_STATE.revoked]: "--shu-error",
+};
+
+/** The soft background token of the colour token `token`, such as `--shu-bg-success-soft` of `--shu-success`. */
+const softOf = (token: string): string => token.replace(/^--shu-/, "--shu-bg-") + "-soft";
+
+/** A compact pill: a control that reads as a mark and a word beside the text it qualifies, such as a badge or a graph control. Its
+ *  text stays selectable, so a reader copies the mark with its words. */
+const CHIP_CSS =
+	"min-height: auto; min-width: auto; padding: 0 var(--shu-space-2); border-radius: 999px; font-size: var(--shu-font-sm); line-height: 1.6; user-select: text; -webkit-user-select: text;";
+
+/** The styles of a state badge and a chip: a badge is a pill tinted by its state's colour, and a chip is a pill in the muted colours. */
+export const STATE_BADGE_CSS = `
+	.state-badge { display: inline-flex; align-items: baseline; gap: var(--shu-space-1); }
+	.state-badge button.badge, .state-badge button.badge-discuss, button.chip { ${CHIP_CSS} }
+	.state-badge button.badge { font-weight: 600; }
+	button.chip, .state-badge button.badge-discuss { color: var(--shu-fg-muted); background: var(--shu-bg-elevated); border-color: var(--shu-border); }
+	${Object.entries(STATE_TOKEN)
+		.map(([state, token]) => `.state-badge button.badge[data-state="${state}"] { color: var(${token}); background: var(${softOf(token)}); border-color: var(${token}); }`)
+		.join("\n\t")}
+`;
+
 /** The size of a native control: the text of its surroundings, and the least width and height a pointer can press. */
 const CONTROL_SIZE_CSS = "font: inherit; min-width: var(--shu-control-target); min-height: var(--shu-control-target);";
 
@@ -332,6 +363,7 @@ export const SHU_BASE = `
 	.future-event { opacity: 0.4; }
 	${JSON_DISCLOSURE_CSS}
 	${SHU_DISCLOSURE_CSS}
+	${STATE_BADGE_CSS}
 	.time-current { background: var(--shu-accent-soft); border-left: calc(var(--shu-border-w) * 3) solid var(--shu-accent); }
 	.tap-undo-group { display: inline-flex; align-items: center; gap: var(--shu-space-1); margin-left: auto; flex-shrink: 0; }
 	${SHU_REDUCED_MOTION_CSS}
@@ -386,9 +418,10 @@ export function iconToggle(b: {
 	on?: boolean;
 	expanded?: boolean;
 	disabled?: boolean;
+	chip?: boolean;
 	press: (event: MouseEvent) => void;
 }): TemplateResult {
-	return html`<button type="button" class=${b.label === undefined ? "pane-icon" : ""} data-concern=${b.concern?.concern ?? nothing} data-concern-key=${b.concern?.key ?? nothing} ?disabled=${b.disabled === true}
+	return html`<button type="button" class=${b.label === undefined ? "pane-icon" : b.chip === true ? "chip" : ""} data-concern=${b.concern?.concern ?? nothing} data-concern-key=${b.concern?.key ?? nothing} ?disabled=${b.disabled === true}
 		title=${b.title} aria-label=${b.label === undefined ? b.title : `${b.label}: ${b.title}`}
 		aria-pressed=${b.on === undefined ? nothing : b.on} aria-expanded=${b.expanded === undefined ? nothing : b.expanded} @click=${b.press}>
 		${b.label === undefined ? b.glyph : `${b.glyph} ${b.label}`}

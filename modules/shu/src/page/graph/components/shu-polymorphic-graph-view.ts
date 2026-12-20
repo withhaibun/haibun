@@ -30,7 +30,7 @@ import type { TCluster, TQuad } from "@haibun/core/lib/quad-types.js";
 import { VIEW, VIEW_TYPES } from "../domains/views.js";
 import type { TPolymorphicOptionChange } from "./shu-polymorphic-settings.js";
 import { ViewAxiomsProductsSchema, type TGraphView, type TViewAxioms } from "../../../domains/graph-view.js";
-import { ClaimWitnessSchema, DisjointnessWitnessSchema, GraphAxiomsSchema, type TFrame } from "@haibun/core/lib/records/domains/axioms.js";
+import { ClaimWitnessSchema, DisjointnessWitnessSchema, DL_SYMBOL, GraphAxiomsSchema, type TFrame } from "@haibun/core/lib/records/domains/axioms.js";
 import { isStepEnd } from "@haibun/core/lib/domains/protocol.js";
 import type { TEvent } from "../../ports.js";
 import { LoadController } from "../../controllers/load-controller.js";
@@ -493,8 +493,8 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 								: [
 										{
 											concern: pageConcern("polymorphic-dl"),
-											glyph: "⊑",
-											title: `${LOGIC_VIEW.name} in the graph: each node and edge with the axioms the ontology has about it, entailed types marked ⊨`,
+											glyph: DL_SYMBOL.subsumedBy,
+											title: `${LOGIC_VIEW.name} in the graph: each node and edge with the axioms the ontology has about it, entailed types marked ${DL_SYMBOL.entails}`,
 											on: this.state.dl,
 											onToggle: (on: boolean) => this.setOption({ dl: on }),
 										},

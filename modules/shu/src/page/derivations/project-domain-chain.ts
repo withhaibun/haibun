@@ -2,9 +2,10 @@
  * Pure projection from the unification snapshot into the
  * renderer-agnostic `TGraph` shape consumed by `shu-graph`.
  *
- * The chain view is the type-centric variant: domains are nodes, steps are
- * labeled edges. Steps without inputs originate from a sentinel "no
- * preconditions" source node so they remain visible in the graph.
+ * The chain view is the type-centric variant: domains are nodes, steps are labeled edges from the domains a step takes to those it
+ * returns. Each node links what it stands for: a goal's domain its entry in the Unification view, any other domain and a composite's field
+ * the view of the type the domain persists as, a waypoint its entry, which selects it, a feature its file or, where a package doesn't hold the file,
+ * the record of its waypoints, and a fact the record of the step that produced it.
  *
  * Goal verdicts drive node `kind` via the built-in vocabulary:
  *   - satisfied  →  proved: a fact of the domain holds
@@ -21,20 +22,15 @@
  */
 import { UNIFICATION_PARAM, SHU_TAG } from "../../domains/elements.js";
 import { hashWithColumns } from "./address.js";
-import {
-	FEATURE_EVIDENCE_SAID,
-	SOURCE_DOMAIN,
-	type TCompositeRanges,
-	type TFeatureEntry,
-	type TForwardAffordance,
-	type TWaypointEntry,
-} from "@haibun/core/lib/domains/goal-resolution.js";
+import { FEATURE_EVIDENCE_SAID, type TCompositeRanges, type TFeatureEntry, type TForwardAffordance, type TWaypointEntry } from "@haibun/core/lib/domains/goal-resolution.js";
 import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
 import { PROV_WAS_INFORMED_BY, WAYPOINT_TERMS } from "@haibun/core/lib/domains/vocabularies.js";
 import { CAUSE, causeSaid } from "@haibun/core/lib/actuality/domains/feature-trace.js";
 import { EDGE_KIND, NODE_KIND, featureNodeKind, waypointNodeKind, type TGraph, type TGraphEdge, type TGraphNode } from "../domains/graph.js";
 import { producingStepRecord } from "@haibun/core/lib/seq-path.js";
+import { FEATURE_WAYPOINTS_LABEL } from "@haibun/core/lib/actuality/domains/feature-waypoints.js";
 import { stepLabelOf } from "./steps.js";
+import { paneHref } from "./pane-kinds.js";
 
 /** A link to the Unification view, opened on the goal, the waypoint or the criterion `param` names as `value`. */
 export const unificationHref = (param: (typeof UNIFICATION_PARAM)[keyof typeof UNIFICATION_PARAM], value: string): string =>
@@ -111,10 +107,12 @@ export const waypointRelatedNodes = (features: readonly TFeatureEntry[], outcome
 	...features.filter(({ uses, establishes }) => establishes.includes(outcome) || uses.includes(outcome)).map(({ path, name }) => featureNodeId(path, name)),
 ];
 
-/**
- * Id used for the sentinel "no-preconditions" source node.
- *
- */
+/** What the chain links a node to beyond the Unification view: the type each domain persists as, whose view a domain's node opens, and
+ *  the type a step's record is shown as, which a fact's node opens, read where the chain draws a fact. */
+export type TChainLinks = { readonly typeOf: (domain: string) => string; readonly stepShownAs: () => string };
+
+/** The link to the record `id` of the type `persistedAs`. */
+const recordLink = (persistedAs: string, id: string): TGraphNode["link"] => ({ href: paneHref({ paneType: "entity", persistedAs, id }) });
 
 /** A goal's resolution as the chain reads it: its verdict, and whether a plan would prove it. */
 type TResolved = { verdict: string; planned: boolean };
@@ -132,7 +130,8 @@ function fieldNodeId(domain: string, fieldName: string): string {
 	return `${domain}#${fieldName}`;
 }
 
-export function projectDomainChain(a: TUnificationSnapshot): TGraph {
+/** The chain of `a`, each node linked through `links`. */
+export function projectDomainChain(a: TUnificationSnapshot, links: TChainLinks): TGraph {
 	const goalVerdicts = new Map<string, TResolved>(a.goals.map((g) => [g.domain, { verdict: g.resolution.verdict, planned: g.resolution.unmet === undefined }]));
 	// Working-memory truth: a domain with a fact is satisfied, regardless of whether
 	// the goal-frontier kept it (trivial-filtered goals are absent from `goals[]` but
@@ -140,14 +139,16 @@ export function projectDomainChain(a: TUnificationSnapshot): TGraph {
 	const satisfied = new Set(a.satisfiedDomains);
 	for (const d of satisfied) goalVerdicts.set(d, { verdict: VERDICT.proved, planned: true });
 
+	const goals = new Set(a.goals.map(({ domain }) => domain));
+	/** The link of the domain `d`: its goal's entry in the Unification view, or the view of the type it persists as. */
+	const domainLink = (d: string): TGraphNode["link"] => ({
+		href: goals.has(d) ? unificationHref(UNIFICATION_PARAM.GOAL, d) : paneHref({ paneType: "type", persistedAs: links.typeOf(d) }),
+	});
 	const domains = new Set<string>();
-	let hasSource = false;
 	for (const f of a.forward) {
 		for (const d of f.inputDomains) domains.add(d);
 		for (const d of f.outputDomains) domains.add(d);
-		if (f.inputDomains.length === 0 && f.outputDomains.length > 0) hasSource = true;
 	}
-	if (hasSource) domains.add(SOURCE_DOMAIN);
 
 	// Producer index: for each domain, the unique step (if exactly one) that produces it.
 	// Used to route clicks on trivial-filtered domain nodes directly to the step-caller.
@@ -165,10 +166,9 @@ export function projectDomainChain(a: TUnificationSnapshot): TGraph {
 		}
 	}
 
-	/** A domain's node: its verdict as its kind, a link to it in the Unification view, and its one producer, if one. */
+	/** A domain's node: its verdict as its kind, its link, and its one producer, if one. */
 	const domainNode = (d: string): TGraphNode => {
-		if (d === SOURCE_DOMAIN) return { id: d, label: `${SOURCE_DOMAIN} without preconditions`, kind: NODE_KIND.default };
-		const node: TGraphNode = { id: d, label: d, kind: resolvedToKind(goalVerdicts.get(d)), link: { href: unificationHref(UNIFICATION_PARAM.GOAL, d) } };
+		const node: TGraphNode = { id: d, label: d, kind: resolvedToKind(goalVerdicts.get(d)), link: domainLink(d) };
 		const producer = producersByDomain.get(d);
 		if (producer) node.invokes = { stepperName: producer.stepperName, stepName: producer.stepName };
 		return node;
@@ -188,8 +188,7 @@ export function projectDomainChain(a: TUnificationSnapshot): TGraph {
 	const edgeKeys = new Set<string>();
 	for (const f of a.forward) {
 		const label = stepLabelOf(f);
-		const ins = f.inputDomains.length === 0 ? [SOURCE_DOMAIN] : f.inputDomains;
-		for (const from of ins) {
+		for (const from of f.inputDomains) {
 			for (const to of f.outputDomains) {
 				const key = `${from}${to}${f.stepperName}.${f.stepName}`;
 				if (edgeKeys.has(key)) continue;
@@ -202,13 +201,12 @@ export function projectDomainChain(a: TUnificationSnapshot): TGraph {
 	// Composite ranges: for each declared field, emit a synthetic field node and
 	// connect (component domain → field node → composite). The chain view then
 	// shows the structural decomposition the resolver follows. The field node
-	// deep-links to its component domain so clicking the typed slot opens the
-	// Unification view for the domain the slot accepts.
+	// links what its component domain links, so the typed slot opens the domain it accepts.
 	if (a.composites) {
 		for (const [composite, ranges] of Object.entries(a.composites)) {
 			for (const [fieldName, fieldDomain] of Object.entries(ranges)) {
 				const fieldId = fieldNodeId(composite, fieldName);
-				nodes.push({ id: fieldId, label: `${fieldName} : ${fieldDomain}`, kind: NODE_KIND.field, link: { href: unificationHref(UNIFICATION_PARAM.GOAL, fieldDomain) } });
+				nodes.push({ id: fieldId, label: `${fieldName} : ${fieldDomain}`, kind: NODE_KIND.field, link: domainLink(fieldDomain) });
 				declareDomain(fieldDomain);
 				declareDomain(composite);
 				edges.push({ from: fieldDomain, to: fieldId, label: undefined, kind: EDGE_KIND.default });
@@ -235,11 +233,17 @@ export function projectDomainChain(a: TUnificationSnapshot): TGraph {
 		}
 	}
 
-	// Feature nodes, which open their declaration where a package holds the feature's file. A waypoint whose rule applies in another
-	// feature's scope isn't a node here, so a feature's edge ends only at a waypoint the chain draws.
+	// Feature nodes, which open their declaration where a package holds the feature's file, else the record of the feature's waypoints. A
+	// waypoint whose rule applies in another feature's scope isn't a node here, so a feature's edge ends only at a waypoint the chain draws.
 	for (const f of a.features) {
 		const id = featureNodeId(f.path, f.name);
-		nodes.push({ id, label: `feature: ${f.name}`, kind: featureNodeKind(f.status), hint: featureHint(f), ...(f.declaration === null ? {} : { declaration: f.declaration }) });
+		nodes.push({
+			id,
+			label: `feature: ${f.name}`,
+			kind: featureNodeKind(f.status),
+			hint: featureHint(f),
+			...(f.declaration === null ? { link: recordLink(FEATURE_WAYPOINTS_LABEL, f.path) } : { declaration: f.declaration }),
+		});
 		const related = [
 			[EDGE_KIND.uses, WAYPOINT_TERMS.uses, f.uses],
 			[EDGE_KIND.establishes, WAYPOINT_TERMS.establishes, f.establishes],
@@ -291,7 +295,7 @@ export function projectDomainChain(a: TUnificationSnapshot): TGraph {
 			for (const factId of factIds) {
 				const id = factNodeId(factId);
 				const label = factId.length > 24 ? `${factId.slice(0, 12)}…${factId.slice(-10)}` : factId;
-				nodes.push({ id, label, kind: NODE_KIND.factInstance, wasGeneratedBy: { factId, domain } });
+				nodes.push({ id, label, kind: NODE_KIND.factInstance, wasGeneratedBy: { factId, domain }, link: recordLink(links.stepShownAs(), producingStepRecord(factId)) });
 				edges.push({ from: domain, to: id, label: undefined, kind: EDGE_KIND.default });
 			}
 		}

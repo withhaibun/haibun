@@ -6,13 +6,13 @@
  * an assertion, as a held correction's does, states the assertion to its discussion, which offers the hypothesis of its other outcome.
  */
 import { html, nothing, type TemplateResult } from "lit";
-import { BADGE_MARK, STEP_DERIVATION, type TBadgeDerivation, type TStateBadge } from "@haibun/core/lib/domains/state-badge.js";
+import { BADGE_MARK, REQUIREMENT_DERIVATION, STEP_DERIVATION, type TBadgeDerivation, type TBadgeState, type TStateBadge } from "@haibun/core/lib/domains/state-badge.js";
 import { OPEN_DECLARATION, REMEDY } from "@haibun/core/lib/rpc-wire.js";
 import type { TIndividualAddress } from "@haibun/core/lib/domains/references.js";
 import { SHU_CONCERNS, type TPageConcern } from "../../domains/concern-targets.js";
 import { SHU_EVENT, SHU_TAG } from "../../domains/elements.js";
 import { decorative, labelledAs } from "./accessible-attributes.js";
-import { openStepDerivation } from "./why.js";
+import { openRequirementDerivation, openStepDerivation } from "./why.js";
 import { openRef } from "./ref-navigation.js";
 import { offersAsk } from "../controllers/registry-controller.js";
 import { refOf } from "../derivations/markdown.js";
@@ -33,10 +33,11 @@ export type TBadgeShown = {
 /** An element that shows a turn of a conversation: a message, which states its turn by its question's record. */
 type TTurnShown = Element & { readonly turn?: string };
 
-/** Opens `derivation` from the control `e` pressed: a step's derivation in the axioms pane, a reference's pane, a declaration's source,
+/** Opens `derivation` from the control `e` pressed: a step's or a requirement's derivation in the axioms pane, a reference's pane, a declaration's source,
  *  or the step caller of the step a reader calls next. */
 function openDerivation(e: Event, derivation: TBadgeDerivation): void {
 	if (derivation.do === STEP_DERIVATION) return openStepDerivation(e, derivation.step);
+	if (derivation.do === REQUIREMENT_DERIVATION) return openRequirementDerivation(e, derivation.requirement);
 	if (derivation.do === OPEN_DECLARATION) return void window.open(derivation.source.href, "_blank", "noopener");
 	if (derivation.do === REMEDY.call) {
 		e.target?.dispatchEvent(new CustomEvent(SHU_EVENT.STEP_CHOOSE, { detail: { method: derivation.step }, bubbles: true, composed: true }));
@@ -54,6 +55,10 @@ const turnAround = (e: Event): string | undefined =>
 /** The page target of a badge's Discuss control: the badge's target and its key. */
 const discussKey = ({ concern, key }: TPageConcern): string => (key === undefined ? concern : `${concern}/${key}`);
 
+/** What a badge states as text, which its tooltip shows and a copy of it takes: its mark, its state and why it holds it, such as
+ *  `✗ refuted: the feature's run failed`. */
+export const badgeSaid = (state: TBadgeState, sentence: string): string => `${BADGE_MARK[state]} ${state}: ${sentence}`;
+
 /** Returns the badge `shown` describes, with its Discuss control where actuality offers the step that sends a turn. */
 export function stateBadgeTpl({ badge, concern, sentence, about, assertion }: TBadgeShown): TemplateResult {
 	const { state, derivation } = badge;
@@ -66,8 +71,9 @@ export function stateBadgeTpl({ badge, concern, sentence, about, assertion }: TB
 		e.stopPropagation();
 		document.dispatchEvent(new CustomEvent(SHU_EVENT.DISCUSS, { detail: discussionOf(about, derivation, turnAround(e), assertion) }));
 	};
+	const said = badgeSaid(state, sentence);
 	return html`<span class="state-badge badge-${state}"
-		><button type="button" class="badge" data-state=${state} data-concern=${concern.concern} data-concern-key=${concern.key ?? nothing} ${labelledAs(`${state}: ${sentence}`)} @click=${open}
+		><button type="button" class="badge" data-state=${state} data-concern=${concern.concern} data-concern-key=${concern.key ?? nothing} data-copy=${said} title=${said} ${labelledAs(`${state}: ${sentence}`)} @click=${open}
 			><span ${decorative()}>${BADGE_MARK[state]}</span> ${state}</button
 		>${
 			offersAsk()

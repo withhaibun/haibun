@@ -21,7 +21,6 @@ import { TEST_CASE_KIND, TEST_CASE_KIND_HOLDS, TEST_REQUIREMENT_HOLDS } from "./
 import { IndividualAddressSchema, type TIndividualAddress } from "./references.js";
 import { curieOf } from "../records/domains/unit.js";
 import { TaskStateSchema } from "../records/domains/task-state.js";
-import { HAIBUN_URN } from "./vocabularies.js";
 import { RefusalCauseSchema } from "./refusal.js";
 
 export const DOMAIN_GOAL_RESOLUTION = "goal-resolution";
@@ -153,23 +152,20 @@ const WatchedStatementSchema = z
 	.strict();
 export type TWatchedStatement = z.infer<typeof WatchedStatementSchema>;
 
-/** The kind a goal states as a criterion: a goal is a test case computed from the loaded steps, and isn't stored (C6). */
-export const GOAL_KIND = "Goal" as const;
-/** What a goal is, in EARL's terms, as a view's section of goals states it in one line. */
-export const GOAL_HOLDS = "A goal, a test case proved where a fact of its domain is held.";
+/** What a goal is, as a view's section of goals states it in one line: a goal of the logic program, which the reasoner proves backward over
+ *  the steps' producer rules (`goals.n3`), and isn't asserted, so it isn't a criterion. */
+export const GOAL_HOLDS =
+	"A goal of the logic program: the reasoner proves its domain backward over the rules each step's output states, from a fact it holds or through a plan of steps.";
 
 /** The classes of a criterion: a requirement, whose verdict its parts state, and a test case, judged by its own latest verdict. */
 export const CRITERION_CLASS = { requirement: "TestRequirement", testCase: "TestCase" } as const;
 export type TCriterionClass = (typeof CRITERION_CLASS)[keyof typeof CRITERION_CLASS];
-/** The kinds of test case a criterion states: each of `TEST_CASE_KIND`, and a goal. */
-export const CRITERION_KINDS = [...Object.values(TEST_CASE_KIND), GOAL_KIND] as const;
-export type TCriterionKind = (typeof CRITERION_KINDS)[number];
 
 /** A target a requirement conforms to: its record, and the link of the file it names where the instance holds that file. */
 export const CriterionTargetSchema = z.object({ record: IndividualAddressSchema, source: SourceLinkSchema.optional() }).strict();
 export type TCriterionTarget = z.infer<typeof CriterionTargetSchema>;
 
-/** A criterion of the unification: its address, a stored record's typed CURIE or a goal's URN; the stored record where it is one; its class;
+/** A criterion of the unification: its address, a stored record's typed CURIE; the stored record where it is one; its class;
  *  its kind, where it is a test case; its name; its verdict; and whether an invalidation flags its assertion or one of its tests'. A
  *  requirement states the addresses of the test cases its targets name, the targets it conforms to, the criteria that are part of it and
  *  the criteria it is part of, and its task states where it is a task; a test case states the link of the file that declares it and of
@@ -179,7 +175,7 @@ export const CriterionSchema = z
 		address: z.string().min(1),
 		record: IndividualAddressSchema.optional(),
 		class: z.enum(CRITERION_CLASS),
-		kind: z.enum(CRITERION_KINDS).optional(),
+		kind: z.enum(TEST_CASE_KIND).optional(),
 		name: z.string(),
 		verdict: z.enum(VERDICT),
 		stale: z.boolean(),
@@ -196,12 +192,10 @@ export type TCriterion = z.infer<typeof CriterionSchema>;
 
 /** The address of the criterion that is the stored record `record`: its typed CURIE. */
 export const recordCriterionAddress = ({ persistedAs, id }: TIndividualAddress): string => curieOf({ label: persistedAs, id });
-/** The address of the criterion that is the goal of `domain`: its URN, since no record is stored under a goal. */
-export const goalCriterionAddress = (domain: string): string => `${HAIBUN_URN.goal}${domain}`;
 
 /** The facets of the unification's criteria, in the order a view states them: the requirements, then each kind of test case in the
- *  order of `TEST_CASE_KIND`, then the goals (C9). */
-export const CRITERION_FACETS = [CRITERION_CLASS.requirement, ...CRITERION_KINDS] as const;
+ *  order of `TEST_CASE_KIND` (C9). */
+export const CRITERION_FACETS = [CRITERION_CLASS.requirement, ...Object.values(TEST_CASE_KIND)] as const;
 export type TCriterionFacet = (typeof CRITERION_FACETS)[number];
 /** The facet a criterion is listed under: its class where it is a requirement, else its kind. */
 export const facetOf = ({ class: stated, kind }: Pick<TCriterion, "class" | "kind">): TCriterionFacet => {
@@ -210,7 +204,7 @@ export const facetOf = ({ class: stated, kind }: Pick<TCriterion, "class" | "kin
 	return kind;
 };
 /** What the criteria of each facet are, in one line, declared once beside each class and kind. */
-export const FACET_HOLDS: Record<TCriterionFacet, string> = { [CRITERION_CLASS.requirement]: TEST_REQUIREMENT_HOLDS, ...TEST_CASE_KIND_HOLDS, [GOAL_KIND]: GOAL_HOLDS };
+export const FACET_HOLDS: Record<TCriterionFacet, string> = { [CRITERION_CLASS.requirement]: TEST_REQUIREMENT_HOLDS, ...TEST_CASE_KIND_HOLDS };
 
 /** Where a feature's status is read: its level in this actuality, once the level ends; the trace the last recorded actuality states of
  *  it, which the repository's store of records holds; or neither, where the feature has no recorded verdict. */

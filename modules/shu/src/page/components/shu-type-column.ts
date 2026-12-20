@@ -34,7 +34,8 @@ import { findDomain, stepsJoining } from "../controllers/registry-controller.js"
 import { stepRef } from "./shu-ref.js";
 import type { TStepDefinition } from "@haibun/core/lib/step-discovery.js";
 
-import { openRef, paneHref } from "./ref-navigation.js";
+import { openRef } from "./ref-navigation.js";
+import { paneHref } from "../derivations/pane-kinds.js";
 import { REF_DENOTES } from "@haibun/core/lib/domains/references.js";
 import { aType, type TContextPattern } from "@haibun/core/lib/conversation/domains/context-patterns.js";
 import { ShuProductView } from "./shu-product-view.js";

@@ -2,7 +2,7 @@
  * The badges a view shows and what each one names: the badge of a record's staleness, of its held correction, of a revoked record, of
  * an assumed field, and of a statement's status, each with its derivation, and the records a discussion of a badge is about.
  */
-import { BADGE_STATE, STEP_DERIVATION, stepDerivation, type TBadgeDerivation, type TStateBadge } from "@haibun/core/lib/domains/state-badge.js";
+import { BADGE_STATE, REQUIREMENT_DERIVATION, STEP_DERIVATION, stepDerivation, type TBadgeDerivation, type TStateBadge } from "@haibun/core/lib/domains/state-badge.js";
 import { individualRemedy, partRemedy, REF_DENOTES, type TIndividualAddress } from "@haibun/core/lib/domains/references.js";
 import { SEQ_PATH_LABEL, type TAnnotationView } from "@haibun/core/lib/domains/resources.js";
 import { CRED_CREDENTIAL_STATUS, NAMESPACE } from "@haibun/core/lib/domains/vocabularies.js";
@@ -98,9 +98,11 @@ export function revokedBadge(
 	return { state: BADGE_STATE.revoked, derivation: individualRemedy(opened) };
 }
 
-/** The records a derivation names, which a discussion of its badge is about: the record of a step, or the individual a reference opens. */
+/** The records a derivation names, which a discussion of its badge is about: the record of a step, the requirement whose verdict it
+ *  derives, or the individual a reference opens. */
 export function derivationPatterns(derivation: TBadgeDerivation): TContextPattern[] {
 	if (derivation.do === STEP_DERIVATION) return [anIndividual(SEQ_PATH_LABEL, derivation.step)];
+	if (derivation.do === REQUIREMENT_DERIVATION) return [anIndividual(derivation.requirement.persistedAs, derivation.requirement.id)];
 	if (derivation.do !== "open") return [];
 	const ref = refOf(derivation.ref.kind, derivation.ref.target);
 	return ref?.kind === REF_DENOTES.individual ? [anIndividual(ref.target.persistedAs, ref.target.id)] : [];

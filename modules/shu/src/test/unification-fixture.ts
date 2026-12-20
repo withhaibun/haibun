@@ -39,8 +39,8 @@ export const offeredSteps = (actuality: string, offered: Partial<TOffered> = {},
 		...offered,
 	};
 	if (offered.criteria !== undefined) return stated;
-	const { waypoints, watched, suite, goals } = UnificationSchema.parse(stated);
-	return { ...stated, criteria: criteriaOf({ waypoints, watched, features: suite.features, goals }, read, links) };
+	const { waypoints, watched, suite } = UnificationSchema.parse(stated);
+	return { ...stated, criteria: criteriaOf({ waypoints, watched, features: suite.features }, read, links) };
 };
 
 /** Returns the step `stepperName`'s `stepName` as the unification offers it: ready to run, with an empty list of inputs, returning `outputs`. */

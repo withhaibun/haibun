@@ -61,7 +61,8 @@ import {
 } from "../controllers/catalog-controller.js";
 import { formatInstant, isDateValue, readerZone } from "../derivations/time-format.js";
 import { propertyVocabulary } from "../../derivations/ontology-projection.js";
-import { linkTpl, revealNamedElement, openRef, paneHref, refHref } from "./ref-navigation.js";
+import { linkTpl, revealNamedElement, openRef, refHref } from "./ref-navigation.js";
+import { paneHref } from "../derivations/pane-kinds.js";
 import { passageTpl } from "./passage-link.js";
 import { ANCHOR_STATE } from "@haibun/core/lib/domains/quote-anchor.js";
 import { REF_DENOTES, type TIndividualAddress } from "@haibun/core/lib/domains/references.js";

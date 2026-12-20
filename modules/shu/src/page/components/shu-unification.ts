@@ -2,23 +2,23 @@
  * ShuUnification: the Unification view, which lists its criteria in one section for each facet, a requirement's class or a test case's
  * kind, each section headed by the ontology its criteria hold under: the persisted types whose classes are subclasses of
  * earl:TestRequirement, or each kind as a member of earl:TestCase. The requirements nest beneath the requirement they are part of, each
- * with the targets it conforms to, its task states and its verdict. The lint's findings follow, then a link to the domain chain's pane.
+ * with the targets it conforms to, its task states and its verdict, and the features nest beneath the config that runs them. The view
+ * shows its criteria in the graph's proof scene, and links each other built-in scene that draws their types where more than one does.
  *
  * Clicking a step hands the method to the actions-bar step input via STEP_CHOOSE:
  * the same flow as picking a step from the combo. The panel never invokes RPCs
  * itself; the step-caller in the actions-bar runs the step.
  */
 import { concernSelector } from "@haibun/core/lib/domains/domain-definition.js";
-import { pageConcern, SHU_CONCERNS } from "../../domains/concern-targets.js";
+import { pageConcern, SHU_CONCERNS, type TPageConcern } from "../../domains/concern-targets.js";
 import { html, css, nothing, unsafeCSS, type TemplateResult, type PropertyValues } from "lit";
 import { repeat } from "lit/directives/repeat.js";
 import { disclosure, listWith, SHU_ACCENT_CONTROL_CSS, SHU_ROW_LINE_CSS, SHU_SLOTTED_VIEW_CSS, shuBaseStyles } from "./styles.js";
 import { STATED_ENTRY_CSS, statedEntryTpl, stateTally } from "./stated-entry.js";
 import type { TBadgeShown } from "./state-badge.js";
 import { BADGE_STATE, type TBadgeState } from "@haibun/core/lib/domains/state-badge.js";
-import type { TOpenDeclaration } from "@haibun/core/lib/transport/domains/rpc-wire.js";
 import type { TSuiteFeature } from "@haibun/core/lib/records/domains/suite.js";
-import { causeSaid as featureCauseSaid } from "@haibun/core/lib/actuality/domains/feature-trace.js";
+import { CAUSE, causeSaid as featureCauseSaid, type TCause } from "@haibun/core/lib/actuality/domains/feature-trace.js";
 import "./shu-step-caller.js";
 import "./shu-refusal.js";
 import type { TStepDefinition } from "@haibun/core/lib/step-discovery.js";
@@ -34,22 +34,22 @@ import {
 	type TPlan,
 	type TWatchedStatement,
 	type TWaypointEntry,
-	type TLintFinding,
-	LINT_FINDING,
 	CRITERION_CLASS,
 	CRITERION_FACETS,
 	FACET_HOLDS,
 	facetOf,
-	goalCriterionAddress,
+	GOAL_HOLDS,
 	recordCriterionAddress,
 	type TCriterion,
 	type TCriterionFacet,
 } from "@haibun/core/lib/domains/goal-resolution.js";
-import { EARL_LABEL, TEST_CASE_KIND, TEST_VERDICT_OF_OUTCOME, watchedTestCase, waypointTestCase } from "@haibun/core/lib/domains/earl.js";
+import { EARL_LABEL, EARL_OUTCOME, TEST_CASE_KIND, TEST_VERDICT_OF_OUTCOME, watchedTestCase, waypointTestCase } from "@haibun/core/lib/domains/earl.js";
 import { VERDICT, isStepEnd } from "@haibun/core/lib/domains/protocol.js";
 import type { TDomainKey } from "@haibun/core/lib/domains/domains.js";
 import { stepMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
-import { SHU_EVENT, UNIFICATION_PARAM, SHU_TAG, SHU_VIEW_TITLE, UNIFICATION_FACET, UNIFICATION_SECTION, type TUnificationSection } from "../../domains/elements.js";
+import { SHU_EVENT, UNIFICATION_PARAM, SHU_TAG, UNIFICATION_FACET, UNIFICATION_GOALS_SAID } from "../../domains/elements.js";
+import { DL_SYMBOL } from "@haibun/core/lib/records/domains/axioms.js";
+import { PROGRAM_SYMBOL } from "@haibun/core/lib/domains/logic-symbols.js";
 import { UnificationViewSchema } from "../../domains/schemas.js";
 import { defineElement } from "../controllers/element-controller.js";
 import { subscribeBatchedEvents } from "../controllers/event-stream-controller.js";
@@ -64,14 +64,14 @@ import { domainRef, factIdRef, recordRef, sourceRef, stepRef, termRef, typeRef }
 import { findDomain, findStep } from "../controllers/registry-controller.js";
 import { pageLacksFor } from "../controllers/authority-controller.js";
 import { describedTpl } from "./shu-markdown.js";
-import { requirementWhyTpl, whyTpl } from "./why.js";
+import { whyTpl } from "./why.js";
 import { taskStatesTpl } from "./task-states-mark.js";
 import { EARL_TEST_CASE, EARL_TEST_REQUIREMENT, SCHEMA_HAS_PART } from "@haibun/core/lib/domains/vocabularies.js";
 import { LinkRelations } from "@haibun/core/lib/domains/resources.js";
-import { stepDerivation, type TBadgeDerivation } from "@haibun/core/lib/domains/state-badge.js";
+import { requirementDerivation, stepDerivation, type TBadgeDerivation } from "@haibun/core/lib/domains/state-badge.js";
 import { causeSaid } from "@haibun/core/lib/domains/refusal.js";
 import { eventsAffectLabel } from "@haibun/core/lib/steps/derivations/quad-events.js";
-import { linkTpl, openRef, paneHref } from "./ref-navigation.js";
+import { linkTpl, openRef } from "./ref-navigation.js";
 import { nodeIn, type TGraph } from "../domains/graph.js";
 import { ShuElement, type TLinkedData } from "./shu-element.js";
 import { noteActualityFeature } from "../client-cache/controllers/device-controller.js";
@@ -86,7 +86,7 @@ import { emptyState } from "./empty-state.js";
 import { SHOW_STEPS_METHOD } from "@haibun/core/lib/step-discovery.js";
 import { safeHTML } from "../derivations/safe-html.js";
 import { controlState, labelledAs } from "./accessible-attributes.js";
-import { featureTestId, latestFeatures } from "@haibun/core/lib/records/derivations/suite-runs.js";
+import { featureOfTestId, featureTestId, latestFeatures } from "@haibun/core/lib/records/derivations/suite-runs.js";
 import { layoutLinksTpl } from "./layout-links.js";
 import type { TGraphShown } from "./graph-shown.js";
 import { BUILT_IN_SCENE } from "@haibun/core/lib/domains/record-labels.js";
@@ -96,8 +96,6 @@ const REFRESH = "refresh";
 
 type TGoalAffordance = TUnification["goals"][number];
 
-/** The words before the links to the facts that satisfy a goal. */
-export const ALREADY_ASSERTED = "already asserted: ";
 const GOAL_PARAM = UNIFICATION_PARAM.GOAL;
 const WAYPOINT_PARAM = UNIFICATION_PARAM.WAYPOINT;
 const CRITERION_PARAM = UNIFICATION_PARAM.CRITERION;
@@ -124,15 +122,13 @@ type TSelection = { goal: string | undefined; waypoint: string | undefined };
 /** The scope every goal's graph keeps its settings under. */
 const GOAL_GRAPH_SCOPE = "goal-graph";
 
-/** The page target of each section of the view beside its criteria's. */
-const SECTION_CONCERN = { findings: "unification-findings" } as const satisfies Record<TUnificationSection, keyof typeof SHU_CONCERNS>;
-
 /** The most criteria a section opens with before a reader opens or closes it: a longer section stays closed until a reader opens it or
  *  addresses one of its criteria. */
 export const FACET_OPEN_AT = 12;
 
-/** What a requirement's verdict states, C20: a requirement is proved where each test and each requirement linked to it is. */
-export const REQUIREMENT_VERDICT_SAID = "judged by whether each linked test passed";
+/** The words before the tests a requirement's verdict is judged by, C20: a requirement is proved where each test and each requirement
+ *  linked to it is, as the opening line of the requirements' section states. */
+export const TESTED_BY_SAID = "tested by";
 
 /** The term of each relation a requirement's entry states, by its compact IRI: the targets it conforms to, the requirements that are part
  *  of it, and those it is part of. */
@@ -166,7 +162,6 @@ type TCards = {
 	readonly waypoints: ReadonlyMap<string, TWaypointEntry>;
 	readonly watched: ReadonlyMap<string, TWatchedStatement>;
 	readonly features: ReadonlyMap<string, TSuiteFeature>;
-	readonly goals: ReadonlyMap<string, number>;
 	readonly criteria: ReadonlyMap<string, TCriterion>;
 };
 
@@ -175,7 +170,6 @@ const cardsOf = (u: TUnification): TCards => ({
 	waypoints: new Map(u.waypoints.map((w) => [recordCriterionAddress(waypointTestCase(w.outcome)), w])),
 	watched: new Map(u.watched.map((w) => [recordCriterionAddress(watchedTestCase(w.standingQuery.id)), w])),
 	features: new Map(latestFeatures(u.suite.features).map((f) => [recordCriterionAddress({ persistedAs: EARL_LABEL.testCase, id: featureTestId(f.config, f.path) }), f])),
-	goals: new Map(u.goals.map(({ domain }, idx) => [goalCriterionAddress(domain), idx])),
 	criteria: new Map(u.criteria.map((criterion) => [criterion.address, criterion])),
 });
 
@@ -215,14 +209,14 @@ type TPlacements = { readonly under: ReadonlyMap<string | null, readonly TCriter
 
 /** The relation `relation` of a requirement as its entry names it, linked to its vocabulary's term, then an arrow to what it relates. */
 const relationTpl = (relation: keyof typeof REQUIREMENT_RELATION): TemplateResult =>
-	html`${termRef(REQUIREMENT_RELATION[relation], pageConcern("unification-relation", relation))} →`;
+	html`${termRef(REQUIREMENT_RELATION[relation], pageConcern("unification-relation", relation))} ${PROGRAM_SYMBOL.relates}`;
 
 /** The ontology a facet's criteria hold under, as its section's label states it: the types whose classes are subclasses of
  *  earl:TestRequirement, each linked to its view, or the facet's kind as a member of earl:TestCase. */
 function facetTermsTpl(facet: TCriterionFacet, classes: readonly string[]): TemplateResult {
-	if (facet !== CRITERION_CLASS.requirement) return html`∈ ${termRef(EARL_TEST_CASE, pageConcern("unification-term", facet))}`;
+	if (facet !== CRITERION_CLASS.requirement) return html`${DL_SYMBOL.member} ${termRef(EARL_TEST_CASE, pageConcern("unification-term", facet))}`;
 	const types = classes.map((label, i) => html`${i > 0 ? ", " : ""}${typeRef(label, pageConcern("unification-class", label))}`);
-	return html`${types} ⊑ ${termRef(EARL_TEST_REQUIREMENT, pageConcern("unification-term", facet))}`;
+	return html`${types} ${DL_SYMBOL.subsumedBy} ${termRef(EARL_TEST_REQUIREMENT, pageConcern("unification-term", facet))}`;
 }
 
 /** What a feature states of its cause where its run recorded none. */
@@ -238,41 +232,23 @@ function recordOf({ address, record }: TCriterion): TIndividualAddress {
 }
 
 /** The files a test case names, where a package holds them: the file that declares it and the file of what it is asserted of. */
-const filesTpl = ({ source, subject }: Pick<TCriterion, "source" | "subject">, key: string): TemplateResult =>
-	html`${source === undefined ? nothing : html`; declared in ${sourceRef(source, pageConcern("unification-source", key))}`}${subject === undefined ? nothing : html`; of ${sourceRef(subject, pageConcern("unification-subject", key))}`}`;
+const filesOf = ({ source, subject }: Pick<TCriterion, "source" | "subject">, key: string): (TemplateResult | typeof nothing)[] => [
+	source === undefined ? nothing : html`declared in ${sourceRef(source, pageConcern("unification-source", key))}`,
+	subject === undefined ? nothing : html`of ${sourceRef(subject, pageConcern("unification-subject", key))}`,
+];
 
-/** A finding's link to the declaration it names, where a package holds the declaration's file. */
-const declarationTpl = (remedy: TOpenDeclaration | null): TemplateResult | typeof nothing =>
-	remedy === null ? nothing : html`: ${sourceRef(remedy.source, pageConcern("unification-declaration"))}`;
+/** The line that states each of `parts` an entry states, each on its own line, or undefined where it states none. */
+const saidOf = (parts: readonly (TemplateResult | string | typeof nothing)[]): TemplateResult | undefined => {
+	const stated = parts.filter((part) => part !== nothing);
+	return stated.length === 0 ? undefined : html`${stated.map((part) => html`<span class="relation">${part}</span>`)}`;
+};
 
-/** A finding of the unification's lint, its step and its domain each a link to its view. */
-function findingSaid(f: TLintFinding): TemplateResult {
-	const step = (stepperName: string, stepName: string) => stepRef(stepMethodName(stepperName, stepName));
-	switch (f.kind) {
-		case LINT_FINDING.UNSUPPLIED_STEP:
-			return html`${step(f.stepperName, f.stepName)} takes ${domainRef(f.inputDomain)}, but no step returns it and a caller doesn't supply it`;
-		case LINT_FINDING.UNREACHABLE_DOMAIN:
-			return html`no step takes or returns ${domainRef(f.domain)}`;
-		case LINT_FINDING.UNPRODUCED_DOMAIN:
-			return html`a step takes ${domainRef(f.domain)}, but no step returns it`;
-		case LINT_FINDING.IMPURE_PROOF:
-			return html`the proof of ${f.waypoint} runs ${f.line}, which makes a change where a proof should only read${declarationTpl(f.remedy)}`;
-		case LINT_FINDING.UNREACHED_WAYPOINT:
-			return html`${f.feature} ensures ${f.line}, a line that doesn't name its waypoint until the feature runs`;
-		case LINT_FINDING.UNESTABLISHED_WAYPOINT:
-			return html`${f.usedBy.join(", ")} uses ${f.waypoint}, which has no wayfare, and no feature establishes it${declarationTpl(f.remedy)}`;
-		case LINT_FINDING.UNUSED_WAYPOINT:
-			return html`no feature uses ${f.waypoint}${declarationTpl(f.remedy)}`;
-		case LINT_FINDING.FEATURE_WITHOUT_EVIDENCE:
-			return html`${f.feature} has no recorded verdict${declarationTpl(f.remedy)}`;
-	}
-}
+/** The causes a feature's entry states of a passing run: those of a change since the actuality it was compared against. A passing run that
+ *  ran as requested, or held as it was, states no cause. */
+const CHANGE_CAUSES: ReadonlySet<TCause["kind"]> = new Set([CAUSE.source, CAUSE.input, CAUSE.read, CAUSE.informed, CAUSE.provides]);
 
-/** The pane of the domain chain, which draws the domains the steps take and return and the waypoints they reach. */
-const CHAIN_PANE = { paneType: "component", tag: SHU_TAG.DOMAIN_CHAIN_VIEW, label: SHU_VIEW_TITLE.domainChain } as const;
-
-/** The sections beside the criteria's open before the reader opens or closes one. */
-const OPEN_AT_FIRST: TUnificationSection[] = ["findings"];
+/** The config whose run a feature's criterion records, by the criterion's test case. */
+const configOf = (criterion: TCriterion): string => featureOfTestId(recordOf(criterion).id).config;
 
 /** The slot that shows a goal's graph, named by the goal's domain, which is also the key of its `shu:goal-graph` target. */
 const goalGraphSlot = (domain: string): string => `goal-graph-${domain}`;
@@ -347,7 +323,7 @@ function waypointDerivation({ evaluatedBy, standingQuery, method }: TWaypointEnt
 }
 
 export class ShuUnification extends ShuElement<typeof UnificationViewSchema> {
-	static override persistFields = ["openSections", "openFacets", "closedFacets", "closedBindings", "openProofs", "openParts"];
+	static override persistFields = ["goalsOpen", "openFacets", "closedFacets", "closedBindings", "openProofs", "openGroups", "closedGroups"];
 
 	/** The unification the panel shows: read from actuality, or given as a step's products. */
 	readonly #unification = new LoadController<TUnification>(this, async (signal) => {
@@ -356,9 +332,10 @@ export class ShuUnification extends ShuElement<typeof UnificationViewSchema> {
 		return read.ok ? { ok: true, value: this.noted(read.value) } : read;
 	});
 
-	/** The graph in the proof scene, which draws each requirement with the targets it conforms to, where the unification lists one. */
+	/** The graph in the proof scene, which draws each criterion with what it conforms to and what it is part of, where the unification
+	 *  lists a criterion. */
 	override graphShown(): TGraphShown | undefined {
-		return this.unification?.criteria.some((criterion) => criterion.class === CRITERION_CLASS.requirement) ? { scene: BUILT_IN_SCENE.proof } : undefined;
+		return (this.unification?.criteria.length ?? 0) > 0 ? { scene: BUILT_IN_SCENE.proof } : undefined;
 	}
 
 	/** The unification the panel shows, or null before it is read. */
@@ -393,13 +370,14 @@ export class ShuUnification extends ShuElement<typeof UnificationViewSchema> {
 		super(UnificationViewSchema, {
 			openGoal: goal,
 			openWaypoint: waypoint,
+			goalsOpen: false,
 			addressed,
-			openSections: OPEN_AT_FIRST,
 			openFacets: [],
 			closedFacets: [],
 			closedBindings: [],
 			openProofs: [],
-			openParts: [],
+			openGroups: [],
+			closedGroups: [],
 		});
 		provideGraphScope(this, persistingUnder(GOAL_GRAPH_SCOPE));
 	}
@@ -538,7 +516,7 @@ export class ShuUnification extends ShuElement<typeof UnificationViewSchema> {
 		const plansTpl = r.plans.length > 0 ? this.renderPlansSectionTpl(r.plans, goalIdx, r.verdict === VERDICT.proved) : "";
 		// A proved goal can be produced again, so its plans render after the facts that prove it.
 		if (r.verdict === VERDICT.proved)
-			return html`<div data-concern=${SHU_CONCERNS["goal-facts"]} data-concern-key=${g.domain}>${ALREADY_ASSERTED}${r.factIds.map((id, i) => html`${i > 0 ? ", " : ""}${safeHTML(factIdRef(id))}`)}</div>${plansTpl}`;
+			return html`<div data-concern=${SHU_CONCERNS["goal-facts"]} data-concern-key=${g.domain}>${r.factIds.map((id, i) => html`${i > 0 ? ", " : ""}${safeHTML(factIdRef(id))}`)} ${PROGRAM_SYMBOL.derives} ${g.domain}</div>${plansTpl}`;
 		return html`${plansTpl}`;
 	}
 
@@ -572,7 +550,7 @@ export class ShuUnification extends ShuElement<typeof UnificationViewSchema> {
 		const steps = path.steps.map((step) => stepMethodName(step.stepperName, step.stepName));
 		return statedEntryTpl({
 			concern: pageConcern("path-card", `${goalIdx}-${pathIdx}`),
-			subject: html`Path ${pathIdx + 1} ${start}`,
+			subject: html`Path ${pathIdx + 1}: ${goal} ${PROGRAM_SYMBOL.neck} ${start}`,
 			detail: html`<ol class="plan-steps">${path.steps.map((s) => html`<li>${stepRef(stepMethodName(s.stepperName, s.stepName))}${s.gwta ? html`, ${s.gwta}` : ""}</li>`)}</ol>
 				${path.bindings.length > 0 ? this.renderBindingsTpl(path.bindings, [goal, JSON.stringify(steps)]) : ""}`,
 			onPoint: (pointed) => this.previewPath(goalIdx, pointed ? pathIdx : undefined),
@@ -623,19 +601,22 @@ export class ShuUnification extends ShuElement<typeof UnificationViewSchema> {
 		)}</div>`;
 	}
 
-	/** A feature of a suite's config as its latest run left it: its verdict, which opens its test case; the config's folder and file, and the
-	 *  feature's path, which links its test case; how it ended and why it ran or was skipped; and the config's file and the feature's file,
-	 *  where a package holds them. */
+	/** A feature of a suite's config as its latest run left it: its verdict, which opens its test case, and its path, which links its file
+	 *  where a package holds it, else its test case; then, where its run didn't pass or ran for a change, how it ended and why. */
 	private featureTpl({ config, path, outcome, cause }: TSuiteFeature, criterion: TCriterion): TemplateResult {
 		const test = featureTestId(config, path);
 		const why = cause === null ? NO_CAUSE_RECORDED : featureCauseSaid(cause);
 		const about = { persistedAs: EARL_LABEL.testCase, id: test };
 		const badge = { state: TEST_VERDICT_OF_OUTCOME[outcome], derivation: individualRemedy(about) };
+		const stated = outcome !== EARL_OUTCOME.passed || (cause !== null && CHANGE_CAUSES.has(cause.kind));
 		return statedEntryTpl({
 			concern: pageConcern("unification-feature", test),
 			badge: { badge, concern: pageConcern("unification-feature-state", test), sentence: `${path} ${outcome}: ${why}`, about },
-			subject: html`${configShown(config)} ${recordRef(about, path, pageConcern("unification-test-case", test))}`,
-			said: html`${outcome}, ${why}${filesTpl(criterion, test)}`,
+			subject:
+				criterion.source === undefined
+					? recordRef(about, path, pageConcern("unification-test-case", test))
+					: sourceRef(criterion.source, pageConcern("unification-source", test), path),
+			said: stated ? `${outcome}, ${why}` : undefined,
 		});
 	}
 
@@ -730,7 +711,8 @@ export class ShuUnification extends ShuElement<typeof UnificationViewSchema> {
 		.criterion[data-addressed] > .stated-entry { background: var(--shu-bg-info-soft); }
 		.facet-terms { color: var(--shu-fg-muted); }
 		${unsafeCSS(SHU_ROW_LINE_CSS)}
-		.parts { margin-left: var(--shu-space-6); }
+		.group { margin-left: var(--shu-space-3); padding-left: var(--shu-space-3); border-left: var(--shu-border-w) solid var(--shu-border); }
+		.group > .shu-disclosure { margin-block: var(--shu-space-1); }
 		.relation { display: block; }
 	`,
 	];
@@ -754,15 +736,6 @@ export class ShuUnification extends ShuElement<typeof UnificationViewSchema> {
 		`;
 	}
 
-	/** A section of the view: its label, with the count of its entries and the tally of their states, and its entries while it is open. */
-	private sectionTpl(section: TUnificationSection, entries: TemplateResult, stated: { count?: number; tally?: string }): TemplateResult {
-		return disclosure(UNIFICATION_SECTION[section], entries, this.state.openSections.includes(section), {
-			...stated,
-			concern: pageConcern(SECTION_CONCERN[section]),
-			onToggle: (open) => this.setState({ openSections: listWith(this.state.openSections, section, open) }),
-		});
-	}
-
 	/** Whether the section of `facet` shows its criteria: where a reader opened it, where it holds the criterion the address names, or where
 	 *  a reader didn't close it and it holds at most `FACET_OPEN_AT` criteria. */
 	private facetOpen(facet: TCriterionFacet, criteria: readonly TCriterion[]): boolean {
@@ -781,20 +754,18 @@ export class ShuUnification extends ShuElement<typeof UnificationViewSchema> {
 
 	/** The section of `facet`: its label, the ontology its criteria hold under, its criteria's count and the tally of their states; open, the
 	 *  line that states what its criteria are, then each criterion in the order C9 states. The waypoints' section first states, once, each
-	 *  step a rule calls that the page may not call. The requirements' section first links each layout of the graph that draws their types,
-	 *  the proof scene among them, and nests each requirement beneath the one it is part of. */
+	 *  step a rule calls that the page may not call. The requirements' section nests each requirement beneath the one it is part of, and
+	 *  the features' section nests each feature beneath the config that runs it. */
 	private facetTpl(facet: TCriterionFacet, criteria: readonly TCriterion[], u: TUnification, cards: TCards): TemplateResult {
 		const open = this.facetOpen(facet, criteria);
-		const requirements = facet === CRITERION_CLASS.requirement;
 		const locked = facet === TEST_CASE_KIND.waypoint ? lockedRuleSteps(u.waypoints) : [];
-		const placements = requirements ? this.placements(criteria, cards) : undefined;
-		const listed = placements === undefined ? criteria : (placements.under.get(null) ?? []);
-		const body = html`<div class="facet-holds" data-concern=${SHU_CONCERNS["unification-facet-holds"]} data-concern-key=${facet}>${FACET_HOLDS[facet]}</div>${requirements ? layoutLinksTpl(criteria.flatMap(({ record }) => (record === undefined ? [] : [record.persistedAs]))) : nothing}
-			<div class="criteria" data-copy=${JSON.stringify(criteria, null, 2)}>${locked.map((step) => html`<shu-refusal .refusal=${lacksActionCallRefused(step.method, pageLacksFor(step))}></shu-refusal>`)}${repeat(
-				listed,
-				({ address }) => address,
-				(criterion) => this.criterionTpl(criterion, cards, u, placements),
-			)}</div>`;
+		const placements = facet === CRITERION_CLASS.requirement ? this.placements(criteria, cards) : undefined;
+		const entries =
+			facet === TEST_CASE_KIND.feature
+				? this.configsTpl(criteria, cards, u)
+				: this.criteriaTpl(placements === undefined ? criteria : (placements.under.get(null) ?? []), cards, u, placements);
+		const body = html`<div class="facet-holds" data-concern=${SHU_CONCERNS["unification-facet-holds"]} data-concern-key=${facet}>${FACET_HOLDS[facet]}</div>
+			<div class="criteria" data-copy=${JSON.stringify(criteria, null, 2)}>${locked.map((step) => html`<shu-refusal .refusal=${lacksActionCallRefused(step.method, pageLacksFor(step))}></shu-refusal>`)}${entries}</div>`;
 		const label = html`${UNIFICATION_FACET[facet]} <span class="facet-terms">${facetTermsTpl(facet, u.requirementClasses)}</span>`;
 		return disclosure(label, open ? body : html``, open, {
 			count: criteria.length,
@@ -802,6 +773,49 @@ export class ShuUnification extends ShuElement<typeof UnificationViewSchema> {
 			concern: pageConcern("unification-facet", facet),
 			onToggle: (opened) => this.toggleFacet(facet, criteria, opened),
 		});
+	}
+
+	/** Each criterion of `criteria`, in their order. */
+	private criteriaTpl(criteria: readonly TCriterion[], cards: TCards, u: TUnification, placements: TPlacements | undefined): TemplateResult {
+		return html`${repeat(
+			criteria,
+			({ address }) => address,
+			(criterion) => this.criterionTpl(criterion, cards, u, placements),
+		)}`;
+	}
+
+	/** The features of `features` beneath the config that runs them, each config in the order its first feature takes, labelled by its
+	 *  folder and file, which link the config's file where a package holds it. */
+	private configsTpl(features: readonly TCriterion[], cards: TCards, u: TUnification): TemplateResult[] {
+		const byConfig = new Map<string, TCriterion[]>();
+		for (const feature of features) byConfig.set(configOf(feature), [...(byConfig.get(configOf(feature)) ?? []), feature]);
+		return [...byConfig].map(([config, held]) => {
+			const subject = held.find((feature) => feature.subject !== undefined)?.subject;
+			const label = subject === undefined ? configShown(config) : sourceRef(subject, pageConcern("unification-config-source", config), configShown(config));
+			const addressed = held.some(({ address }) => address === this.state.addressed);
+			return this.groupTpl(config, label, held, addressed, () => this.criteriaTpl(held, cards, u, undefined), pageConcern("unification-config", config));
+		});
+	}
+
+	/** The criteria `held` beneath `label`, indented beside a guide line, with their count and the tally of their states. The group shows
+	 *  them where a reader opened it, where the address names one of them (`addressed`), or where a reader didn't close it and it holds at
+	 *  most `FACET_OPEN_AT` criteria; a group closed while the address names one of them ends the address. */
+	private groupTpl(
+		key: string,
+		label: TemplateResult | string,
+		held: readonly TCriterion[],
+		addressed: boolean,
+		entries: () => TemplateResult,
+		concern: TPageConcern,
+	): TemplateResult {
+		const { openGroups, closedGroups } = this.state;
+		const open = openGroups.includes(key) || addressed || (!closedGroups.includes(key) && held.length <= FACET_OPEN_AT);
+		const toggle = (opened: boolean): void => {
+			const ends = !opened && addressed;
+			if (ends) PageHash.mergeHashParams({ [CRITERION_PARAM]: undefined }, PageHash.HASH_WRITE.replacement);
+			this.setState({ openGroups: listWith(openGroups, key, opened), closedGroups: listWith(closedGroups, key, !opened), ...(ends ? { addressed: undefined } : {}) });
+		};
+		return html`<div class="group">${disclosure(label, open ? entries() : html``, open, { count: held.length, tally: stateTally(held.map(criterionState)), concern, onToggle: toggle })}</div>`;
 	}
 
 	/** The placements of `requirements`, each requirement's parts in the order C9 states. */
@@ -822,7 +836,6 @@ export class ShuUnification extends ShuElement<typeof UnificationViewSchema> {
 		const waypoint = cards.waypoints.get(address);
 		const watched = cards.watched.get(address);
 		const feature = cards.features.get(address);
-		const goal = cards.goals.get(address);
 		const card =
 			waypoint !== undefined
 				? this.renderWaypointEntryTpl(waypoint)
@@ -830,9 +843,7 @@ export class ShuUnification extends ShuElement<typeof UnificationViewSchema> {
 					? this.renderWatchedTpl(watched)
 					: feature !== undefined
 						? this.featureTpl(feature, criterion)
-						: goal !== undefined
-							? this.renderGoalTpl(this.goalAt(goal), goal, this.state.openGoal)
-							: undefined;
+						: undefined;
 		if (card !== undefined)
 			return html`<div class="criterion" ?data-addressed=${this.state.addressed === address} data-concern=${SHU_CONCERNS["unification-criterion"]} data-concern-key=${address}>${card}</div>`;
 		if (criterion.class !== CRITERION_CLASS.requirement) return this.testCaseEntryTpl(criterion);
@@ -840,15 +851,10 @@ export class ShuUnification extends ShuElement<typeof UnificationViewSchema> {
 		return this.requirementTpl(criterion, cards, u, placements);
 	}
 
-	/** The badge of a criterion's verdict, which opens its record. */
-	private criterionBadge(criterion: TCriterion, record: TIndividualAddress): TBadgeShown {
+	/** The badge of a criterion's verdict, which opens `derivation`: its record, or a requirement's the derivation of its verdict. */
+	private criterionBadge(criterion: TCriterion, record: TIndividualAddress, derivation: TBadgeDerivation = individualRemedy(record)): TBadgeShown {
 		const state = criterionState(criterion);
-		return {
-			badge: { state, derivation: individualRemedy(record) },
-			concern: pageConcern("unification-criterion-state", criterion.address),
-			sentence: `${criterion.name} is ${state}`,
-			about: record,
-		};
+		return { badge: { state, derivation }, concern: pageConcern("unification-criterion-state", criterion.address), sentence: `${criterion.name} is ${state}`, about: record };
 	}
 
 	/** A test case the unification reads from the store and lists no entry of its kind for: its badge, its record, whether an invalidation
@@ -859,57 +865,56 @@ export class ShuUnification extends ShuElement<typeof UnificationViewSchema> {
 			concern: pageConcern("unification-criterion", criterion.address),
 			badge: this.criterionBadge(criterion, record),
 			subject: recordRef(record, criterion.name),
-			said: html`${criterion.stale ? STALE_SAID : nothing}${filesTpl(criterion, criterion.address)}`,
+			said: saidOf([criterion.stale ? STALE_SAID : nothing, ...filesOf(criterion, criterion.address)]),
 			selected: this.state.addressed === criterion.address,
 		});
 	}
 
-	/** A requirement: its badge, which opens its record; its type where several types' records are requirements; its record, its task states
-	 *  and the control that opens the derivation of its verdict; what its verdict is judged by, with each test it names; each target it
-	 *  conforms to, linked to its record and its file; each requirement it is part of; and the requirements placed beneath it, which open on
-	 *  a reader's press or where the address names one of them. A relation that relates nothing isn't stated. */
+	/** A requirement: its badge, which opens the derivation of its verdict; its type where several types' records are requirements; its
+	 *  record and its task states; whether an invalidation flags it; the tests its verdict is judged by; each target it conforms to, linked
+	 *  to its record and its file; each requirement it is part of beyond the one it is placed beneath, and each part not placed beneath it;
+	 *  then the requirements placed beneath it. A relation that relates nothing isn't stated. */
 	private requirementTpl(criterion: TCriterion, cards: TCards, u: TUnification, placements: TPlacements): TemplateResult {
 		const { address, name, tests, targets, parts: held, wholes, taskStates } = criterion;
 		const record = recordOf(criterion);
-		const part = (linked: string, i: number) =>
-			html`${i > 0 ? ", " : ""}${linkTpl(unificationHref(CRITERION_PARAM, linked), criterionName(linked, cards), { concern: pageConcern("unification-part", linked) })}`;
+		const linked = (list: readonly string[]) =>
+			list.map(
+				(one, i) => html`${i > 0 ? ", " : ""}${linkTpl(unificationHref(CRITERION_PARAM, one), criterionName(one, cards), { concern: pageConcern("unification-part", one) })}`,
+			);
 		const targetsTpl = targets.map(
 			({ record: target, source }, i) =>
 				html`${i > 0 ? ", " : ""}${recordRef(target, target.id, pageConcern("unification-target", target.id))}${source === undefined ? nothing : html` (${sourceRef(source)})`}`,
 		);
 		const beneath = placements.under.get(address) ?? [];
-		const parts = beneath.length === 0 ? nothing : this.partsTpl(criterion, beneath, cards, u, placements);
-		const lines = [
-			html`<span class="relation">${criterion.stale ? `${STALE_SAID}; ` : nothing}${REQUIREMENT_VERDICT_SAID}${tests.length === 0 ? nothing : html`: ${tests.map(part)}`}</span>`,
-			targets.length === 0 ? nothing : html`<span class="relation">${relationTpl("targets")} ${targetsTpl}</span>`,
-			wholes.length === 0 ? nothing : html`<span class="relation">${relationTpl("wholes")} ${wholes.map(part)}</span>`,
-			held.length === 0 ? nothing : html`<span class="relation">${relationTpl("parts")} ${held.map(part)}</span>`,
-		];
+		const nested = new Set(beneath.map((part) => part.address));
+		const otherWholes = wholes.filter((whole) => whole !== placements.placed.get(address));
+		const otherParts = held.filter((part) => !nested.has(part));
+		const said = saidOf([
+			criterion.stale ? STALE_SAID : nothing,
+			tests.length === 0 ? nothing : html`${TESTED_BY_SAID} ${linked(tests)}`,
+			targets.length === 0 ? nothing : html`${relationTpl("targets")} ${targetsTpl}`,
+			otherWholes.length === 0 ? nothing : html`${relationTpl("wholes")} ${linked(otherWholes)}`,
+			otherParts.length === 0 ? nothing : html`${relationTpl("parts")} ${linked(otherParts)}`,
+		]);
 		const typed = u.requirementClasses.length > 1 ? html`${typeRef(record.persistedAs)} ` : nothing;
+		const parts =
+			beneath.length === 0
+				? nothing
+				: this.groupTpl(
+						address,
+						html`${name} ${relationTpl("parts")}`,
+						beneath,
+						this.addressedBeneath(address, placements),
+						() => this.criteriaTpl(beneath, cards, u, placements),
+						pageConcern("unification-parts", address),
+					);
 		return html`<div class="criterion" ?data-addressed=${this.state.addressed === address}>${statedEntryTpl({
 			concern: pageConcern("unification-criterion", address),
-			badge: this.criterionBadge(criterion, record),
-			subject: html`${typed}${recordRef(record, name)} ${taskStates === undefined ? nothing : taskStatesTpl(taskStates)} ${requirementWhyTpl(record)}`,
-			said: html`${lines}`,
+			badge: this.criterionBadge(criterion, record, requirementDerivation(record)),
+			subject: html`${typed}${recordRef(record, name)}${taskStates === undefined ? nothing : html` ${taskStatesTpl(taskStates)}`}`,
+			said,
 			selected: this.state.addressed === address,
 		})}${parts}</div>`;
-	}
-
-	/** The requirements placed beneath `whole`, in a disclosure that opens on a reader's press or where the address names one of them or a
-	 *  requirement beneath them. */
-	private partsTpl(whole: TCriterion, beneath: readonly TCriterion[], cards: TCards, u: TUnification, placements: TPlacements): TemplateResult {
-		const open = this.state.openParts.includes(whole.address) || this.addressedBeneath(whole.address, placements);
-		const body = html`<div class="parts">${repeat(
-			beneath,
-			({ address }) => address,
-			(criterion) => this.requirementTpl(criterion, cards, u, placements),
-		)}</div>`;
-		return disclosure(html`${relationTpl("parts")} ${whole.name}`, open ? body : html``, open, {
-			count: beneath.length,
-			tally: stateTally(beneath.map(criterionState)),
-			concern: pageConcern("unification-parts", whole.address),
-			onToggle: (opened) => this.setState({ openParts: listWith(this.state.openParts, whole.address, opened) }),
-		});
 	}
 
 	/** Whether the criterion the address names is placed beneath the requirement `address`, at any depth. */
@@ -925,30 +930,46 @@ export class ShuUnification extends ShuElement<typeof UnificationViewSchema> {
 		return false;
 	}
 
-	/** The goal at `idx` of the unification the view shows. */
-	private goalAt(idx: number): TGoalAffordance {
-		const goal = this.unification?.goals[idx];
-		if (goal === undefined) throw new Error(`shu-unification: goal ${idx} doesn't exist`);
-		return goal;
-	}
-
-	/** The view's sections: one for each facet that holds a criterion, in the order `CRITERION_FACETS` states, then the findings where the
-	 *  lint found one, then the link that opens the domain chain in its own pane; where no section holds an entry, what the view reads and
-	 *  where its steps are listed. */
+	/** The view's sections: the controls that open each built-in scene of the graph that draws the criteria's types, where more than one
+	 *  does, then one section for each facet that holds a criterion, in the order `CRITERION_FACETS` states, then the goals; where no
+	 *  section holds an entry, what the view reads and where its steps are listed. */
 	private sectionsTpl(u: TUnification): TemplateResult {
 		const cards = cardsOf(u);
-		const sections = [
-			...facetsOf(u.criteria).map(([facet, criteria]) => this.facetTpl(facet, criteria, u, cards)),
-			u.findings.length > 0 &&
-				this.sectionTpl("findings", html`${u.findings.map((f) => statedEntryTpl({ concern: pageConcern("unification-finding"), subject: findingSaid(f) }))}`, {
-					count: u.findings.length,
-				}),
-		].filter((section) => section !== false);
+		const sections = [...facetsOf(u.criteria).map(([facet, criteria]) => this.facetTpl(facet, criteria, u, cards)), ...(u.goals.length === 0 ? [] : [this.goalsTpl(u.goals)])];
 		if (sections.length > 0)
-			return html`${sections}<div class="row-line">${linkTpl(paneHref(CHAIN_PANE), SHU_VIEW_TITLE.domainChain, { concern: pageConcern("unification-chain") })}</div>`;
+			return html`${layoutLinksTpl(
+				u.criteria.flatMap(({ record }) => (record === undefined ? [] : [record.persistedAs])),
+				2,
+			)}${sections}`;
 		return emptyState({
 			message: "None of the loaded steps produces a goal, and actuality holds no criterion.",
 			next: html`The steps actuality declares: ${stepRef(SHOW_STEPS_METHOD)}.`,
+		});
+	}
+
+	/** The section of the logic program's goals, which aren't criteria: its label, the notation of a goal's query and its derivation, its
+	 *  goals' count and the tally of their verdicts; open, the line that states what a goal is, then each goal in the order C9 states. It
+	 *  stays closed unless a reader opens it or the address names a goal; closed while it names one, it ends the address. */
+	private goalsTpl(goals: readonly TGoalAffordance[]): TemplateResult {
+		const { goalsOpen, openGoal } = this.state;
+		const open = goalsOpen || openGoal !== undefined;
+		const ordered = [...goals].sort((a, b) => STATE_RANK[a.resolution.verdict] - STATE_RANK[b.resolution.verdict]);
+		const body = html`<div class="facet-holds" data-concern=${SHU_CONCERNS["unification-goals-holds"]}>${GOAL_HOLDS}</div>
+			<div class="criteria">${repeat(
+				ordered,
+				({ domain }) => domain,
+				(goal) => this.renderGoalTpl(goal, goals.indexOf(goal), openGoal),
+			)}</div>`;
+		const label = html`${UNIFICATION_GOALS_SAID} <span class="facet-terms">${PROGRAM_SYMBOL.query} domain, Body ${PROGRAM_SYMBOL.derives} Goal</span>`;
+		const toggle = (opened: boolean): void => {
+			if (!opened && openGoal !== undefined) PageHash.mergeHashParams({ [GOAL_PARAM]: undefined }, PageHash.HASH_WRITE.replacement);
+			this.setState({ goalsOpen: opened, ...(opened ? {} : { openGoal: undefined }) });
+		};
+		return disclosure(label, open ? body : html``, open, {
+			count: goals.length,
+			tally: stateTally(goals.map(({ resolution }) => resolution.verdict)),
+			concern: pageConcern("unification-goals"),
+			onToggle: toggle,
 		});
 	}
 
@@ -967,7 +988,7 @@ export class ShuUnification extends ShuElement<typeof UnificationViewSchema> {
 		return statedEntryTpl({
 			concern: pageConcern("goal", g.domain),
 			badge: { badge: { state: verdict, derivation }, concern: pageConcern("goal-state", g.domain), sentence, about: null },
-			subject: html`<button class="entry-control" type="button" data-goal-domain=${g.domain} ${this.controlOf("openGoal", g.domain)} data-concern=${SHU_CONCERNS["goal-toggle"]} data-concern-key=${g.domain} @click=${(e: Event): void => this.onGoalHeaderClick(e, g.domain)}>${g.domain}</button>`,
+			subject: html`<button class="entry-control" type="button" data-goal-domain=${g.domain} ${this.controlOf("openGoal", g.domain)} data-concern=${SHU_CONCERNS["goal-toggle"]} data-concern-key=${g.domain} @click=${(e: Event): void => this.onGoalHeaderClick(e, g.domain)}>${PROGRAM_SYMBOL.query} ${g.domain}</button>`,
 			said: describedTpl({ description: g.description, descriptionMedia: findDomain(g.domain)?.descriptionMedia }),
 			selected: isOpen,
 			detail: isOpen ? this.renderResolutionTpl(g, idx) : undefined,

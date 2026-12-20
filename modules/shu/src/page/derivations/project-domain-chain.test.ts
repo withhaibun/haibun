@@ -1,8 +1,20 @@
 import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
 import { describe, it, expect } from "vitest";
-import { SOURCE_DOMAIN } from "@haibun/core/lib/domains/goal-resolution.js";
-import { projectDomainChain, waypointNodeId, waypointRelatedNodes, factNodeId, featureNodeId, type TUnificationSnapshot } from "./project-domain-chain.js";
+import {
+	projectDomainChain,
+	waypointNodeId,
+	waypointRelatedNodes,
+	factNodeId,
+	featureNodeId,
+	unificationHref,
+	type TChainLinks,
+	type TUnificationSnapshot,
+} from "./project-domain-chain.js";
 import { FEATURE_EVIDENCE, FEATURE_EVIDENCE_SAID, type TFeatureEntry } from "@haibun/core/lib/domains/goal-resolution.js";
+import { FEATURE_WAYPOINTS_LABEL } from "@haibun/core/lib/actuality/domains/feature-waypoints.js";
+import { UNIFICATION_PARAM } from "../../domains/elements.js";
+import { paneHref } from "./pane-kinds.js";
+import { factIdWithoutRecordRefusal } from "@haibun/core/lib/seq-path.js";
 import { CAUSE, causeSaid } from "@haibun/core/lib/actuality/domains/feature-trace.js";
 import { LEVEL_STATUS } from "@haibun/core/lib/actuality/domains/level-status.js";
 import { PROV_WAS_INFORMED_BY, WAYPOINT_TERMS } from "@haibun/core/lib/domains/vocabularies.js";
@@ -13,6 +25,15 @@ import { DomainKeySchema } from "@haibun/core/lib/domains/domains.js";
 /** A domain's key, as a reader states one. */
 const d = (key: string) => DomainKeySchema.parse(key);
 
+/** The links the chain draws its nodes with: each domain persists as a type named for it, and a step's record is a Step. */
+const LINKS: TChainLinks = { typeOf: (domain) => `T-${domain}`, stepShownAs: () => "Step" };
+
+/** The link to the view of the type the domain `domain` persists as. */
+const typeLink = (domain: string): string => paneHref({ paneType: "type", persistedAs: LINKS.typeOf(domain) });
+
+/** A fact's id: the record of the step that produced it, then the fact's field. */
+const FACT_ID = "1790000000000-1.0.1.3.2";
+
 describe("projectDomainChain", () => {
 	it("maps the proved verdict to the satisfied node kind", () => {
 		const snap: TUnificationSnapshot = {
@@ -21,7 +42,7 @@ describe("projectDomainChain", () => {
 			forward: [{ stepperName: "S", stepName: "s", inputDomains: [d("a")], outputDomains: [d("b")], readyToRun: true }],
 			goals: [{ domain: d("b"), resolution: { verdict: "proved" } }],
 		};
-		const g = projectDomainChain(snap);
+		const g = projectDomainChain(snap, LINKS);
 		const b = g.nodes.find((n) => n.id === "b");
 		expect(b?.kind).toBe("satisfied");
 	});
@@ -33,21 +54,20 @@ describe("projectDomainChain", () => {
 			forward: [{ stepperName: "S", stepName: "s", inputDomains: [d("a")], outputDomains: [d("b")], readyToRun: false }],
 			goals: [{ domain: d("b"), resolution: { verdict: "unknown" } }],
 		};
-		const g = projectDomainChain(snap);
+		const g = projectDomainChain(snap, LINKS);
 		expect(g.nodes.find((n) => n.id === "b")?.kind).toBe("reachable");
 	});
 
-	it("introduces the sentinel source domain when any step doesn't have an input domain", () => {
+	it("draws the domain a step that takes no domain returns, and no edge for the step, since each edge runs from a domain the step takes", () => {
 		const snap: TUnificationSnapshot = {
 			features: [],
 			satisfiedDomains: [],
 			forward: [{ stepperName: "S", stepName: "s", inputDomains: [], outputDomains: [d("b")], readyToRun: true }],
 			goals: [],
 		};
-		const g = projectDomainChain(snap);
-		expect(g.nodes.some((n) => n.id === SOURCE_DOMAIN)).toBe(true);
-		const edge = g.edges.find((e) => e.to === "b");
-		expect(edge?.from).toBe(SOURCE_DOMAIN);
+		const g = projectDomainChain(snap, LINKS);
+		expect(g.nodes.map((n) => n.id)).toEqual(["b"]);
+		expect(g.edges).toEqual([]);
 	});
 
 	it("emits synthetic field nodes and edges from composites map (topology.ranges)", () => {
@@ -58,7 +78,7 @@ describe("projectDomainChain", () => {
 			goals: [],
 			composites: { order: { maker: "maker-vertex", proof: "proof" } },
 		};
-		const g = projectDomainChain(snap);
+		const g = projectDomainChain(snap, LINKS);
 		expect(g.nodes.find((n) => n.id === "order#maker")).toBeTruthy();
 		expect(g.nodes.find((n) => n.id === "order#proof")).toBeTruthy();
 		expect(g.nodes.find((n) => n.id === "maker-vertex")).toBeTruthy();
@@ -66,6 +86,7 @@ describe("projectDomainChain", () => {
 		const fieldToComposite = g.edges.find((e) => e.from === "order#maker" && e.to === "order");
 		expect(makerToField).toBeTruthy();
 		expect(fieldToComposite).toBeTruthy();
+		expect(g.nodes.find((n) => n.id === "order#maker")?.link?.href, "a field links the view of the domain it accepts").toBe(typeLink("maker-vertex"));
 	});
 
 	it("holds a node for every domain an edge ends at, including a composite that a step doesn't take or return, so the scene draws each edge", () => {
@@ -76,7 +97,7 @@ describe("projectDomainChain", () => {
 			goals: [],
 			composites: { unnamed: { part: "a" } },
 		};
-		const g = projectDomainChain(snap);
+		const g = projectDomainChain(snap, LINKS);
 		const ids = new Set(g.nodes.map((n) => n.id));
 		expect(g.edges.filter((e) => !ids.has(e.from) || !ids.has(e.to))).toEqual([]);
 		expect(() => graphToQuads(g)).not.toThrow();
@@ -92,21 +113,21 @@ describe("projectDomainChain", () => {
 			],
 			goals: [],
 		};
-		const g = projectDomainChain(snap);
+		const g = projectDomainChain(snap, LINKS);
 		expect(g.edges.find((e) => e.to === "y")?.kind).toBe("ready");
 		expect(g.edges.find((e) => e.to === "z")?.kind).toBe("blocked");
 	});
 
-	it("deep-links every non-source domain node to the Unification view", () => {
+	it("links a goal's domain to its entry in the Unification view, and any other domain to the view of the type it persists as", () => {
 		const snap: TUnificationSnapshot = {
 			features: [],
 			satisfiedDomains: [],
 			forward: [{ stepperName: "S", stepName: "s", inputDomains: [d("a")], outputDomains: [d("b")], readyToRun: true }],
 			goals: [{ domain: d("b"), resolution: { verdict: "unknown" } }],
 		};
-		const g = projectDomainChain(snap);
-		const b = g.nodes.find((n) => n.id === "b");
-		expect(b?.link?.href).toBe("#?col=shu-unification&u-goal=b");
+		const g = projectDomainChain(snap, LINKS);
+		expect(g.nodes.find((n) => n.id === "b")?.link?.href).toBe(unificationHref(UNIFICATION_PARAM.GOAL, "b"));
+		expect(g.nodes.find((n) => n.id === "a")?.link?.href).toBe(typeLink("a"));
 	});
 
 	it("exposes a unique producer via invokes so callers can dispatch directly", () => {
@@ -116,13 +137,13 @@ describe("projectDomainChain", () => {
 			forward: [{ stepperName: "Greeter", stepName: "createGreeting", inputDomains: [d("name")], outputDomains: [d("greeting")], readyToRun: true }],
 			goals: [],
 		};
-		const g = projectDomainChain(snap);
+		const g = projectDomainChain(snap, LINKS);
 		const greeting = g.nodes.find((n) => n.id === "greeting");
-		expect(greeting?.link?.href).toBe("#?col=shu-unification&u-goal=greeting");
+		expect(greeting?.link?.href).toBe(typeLink("greeting"));
 		expect(greeting?.invokes).toEqual({ stepperName: "Greeter", stepName: "createGreeting" });
 	});
 
-	it("does not set invokes on a domain produced by multiple steps (ambiguous), but still deep-links", () => {
+	it("does not set invokes on a domain produced by multiple steps (ambiguous), but still links it", () => {
 		const snap: TUnificationSnapshot = {
 			features: [],
 			satisfiedDomains: [],
@@ -132,10 +153,10 @@ describe("projectDomainChain", () => {
 			],
 			goals: [],
 		};
-		const g = projectDomainChain(snap);
+		const g = projectDomainChain(snap, LINKS);
 		const x = g.nodes.find((n) => n.id === "x");
 		expect(x?.invokes).toBeUndefined();
-		expect(x?.link?.href).toBe("#?col=shu-unification&u-goal=x");
+		expect(x?.link?.href).toBe(typeLink("x"));
 	});
 
 	it("colors a domain as satisfied when satisfiedDomains contains it, even when goals[] omits it (trivial-filtered)", () => {
@@ -149,11 +170,11 @@ describe("projectDomainChain", () => {
 			goals: [],
 			satisfiedDomains: [d("maker-vertex")],
 		};
-		const g = projectDomainChain(snap);
+		const g = projectDomainChain(snap, LINKS);
 		expect(g.nodes.find((n) => n.id === "maker-vertex")?.kind).toBe("satisfied");
 	});
 
-	it("renders fact-instance nodes attached to their satisfied domain", () => {
+	it("renders fact-instance nodes attached to their satisfied domain, each linked to the record of the step that produced it", () => {
 		// A created issuer surfaces as a specific instance node (its factId) in the
 		// chain, not just the green domain blob.
 		const snap: TUnificationSnapshot = {
@@ -161,13 +182,17 @@ describe("projectDomainChain", () => {
 			forward: [{ stepperName: "Cred", stepName: "createIssuer", inputDomains: [], outputDomains: [d("maker-vertex")], readyToRun: true }],
 			goals: [],
 			satisfiedDomains: [d("maker-vertex")],
-			satisfiedFacts: { "maker-vertex": ["0.1.3.2"] },
+			satisfiedFacts: { "maker-vertex": [FACT_ID] },
 		};
-		const g = projectDomainChain(snap);
-		const fact = g.nodes.find((n) => n.id === factNodeId("0.1.3.2"));
+		const g = projectDomainChain(snap, LINKS);
+		const fact = g.nodes.find((n) => n.id === factNodeId(FACT_ID));
 		expect(fact?.kind).toBe("fact-instance");
-		const edge = g.edges.find((e) => e.from === "maker-vertex" && e.to === factNodeId("0.1.3.2"));
+		expect(fact?.link?.href).toBe(paneHref({ paneType: "entity", persistedAs: LINKS.stepShownAs(), id: FACT_ID }));
+		const edge = g.edges.find((e) => e.from === "maker-vertex" && e.to === factNodeId(FACT_ID));
 		expect(edge).toBeTruthy();
+		expect(() => projectDomainChain({ ...snap, satisfiedFacts: { "maker-vertex": ["issuer-1"] } }, LINKS), "a fact no step produced is refused").toThrow(
+			factIdWithoutRecordRefusal("issuer-1"),
+		);
 	});
 
 	it("does NOT write the selected node into the projection, selection is a UI overlay handled in the view", () => {
@@ -180,7 +205,7 @@ describe("projectDomainChain", () => {
 			forward: [{ stepperName: "S", stepName: "s", inputDomains: [d("a")], outputDomains: [d("b")], readyToRun: true }],
 			goals: [{ domain: d("b"), resolution: { verdict: "unknown" } }],
 		};
-		const g = projectDomainChain(snap);
+		const g = projectDomainChain(snap, LINKS);
 		const b = g.nodes.find((n) => n.id === "b");
 		expect(b?.kind).toBe("reachable");
 		expect(b?.kind).not.toBe("current");
@@ -197,11 +222,11 @@ describe("projectDomainChain", () => {
 				{ outcome: "Logged in as admin", method: "WayfareStepper-Logged in as admin", verdict: VERDICT.proved, proofStatements: [] },
 			],
 		};
-		const g = projectDomainChain(snap);
+		const g = projectDomainChain(snap, LINKS);
 		const pending = g.nodes.find((n) => n.id === waypointNodeId("VC issued"));
 		const ensured = g.nodes.find((n) => n.id === waypointNodeId("Logged in as admin"));
 		expect(pending?.kind).toBe(waypointNodeKind(VERDICT.unknown));
-		expect(pending?.link?.href).toBe("#?col=shu-unification&u-waypoint=VC+issued");
+		expect(pending?.link?.href, "a waypoint links its entry").toBe(unificationHref(UNIFICATION_PARAM.WAYPOINT, "VC issued"));
 		expect(pending?.invokes).toEqual({ stepperName: "WayfareStepper", stepName: "VC issued" });
 		expect(pending?.hint, "the hint states the verdict, its cause and each line of the proof").toBe("unknown: the issuer doesn't respond\nthe issuer responds");
 		expect(ensured?.hint).toBe("proved");
@@ -221,7 +246,7 @@ describe("projectDomainChain", () => {
 				{ outcome: "Made", method: "WayfareStepper-ensure", verdict: VERDICT.refuted, cause: "its proof refuted", proofStatements: [] },
 			],
 		};
-		const g = projectDomainChain(snap);
+		const g = projectDomainChain(snap, LINKS);
 		const id = featureNodeId(used.path, used.name);
 		expect(g.nodes.find((n) => n.id === id)).toEqual({
 			id,
@@ -230,6 +255,10 @@ describe("projectDomainChain", () => {
 			hint: `${LEVEL_STATUS.completed}, ${FEATURE_EVIDENCE_SAID.trace}`,
 			declaration,
 		});
+		const unheld = projectDomainChain({ ...snap, features: [{ ...used, path: "/elsewhere/b.feature.ts", status: LEVEL_STATUS.completed, declaration: null }] }, LINKS);
+		expect(unheld.nodes.find((n) => n.label === "feature: A")?.link?.href, "a feature whose file a package doesn't hold links the record of its waypoints").toBe(
+			paneHref({ paneType: "entity", persistedAs: FEATURE_WAYPOINTS_LABEL, id: "/elsewhere/b.feature.ts" }),
+		);
 		expect(
 			g.edges.filter((e) => e.from === id),
 			"a waypoint the chain doesn't draw doesn't take an edge",
@@ -256,7 +285,8 @@ describe("projectDomainChain", () => {
 			declaration: null,
 		});
 		const hintOf = (cause: TFeatureEntry["cause"], evidence?: TFeatureEntry["evidence"]) =>
-			projectDomainChain({ features: [entry(cause, evidence)], satisfiedDomains: [], forward: [], goals: [], waypoints: [] }).nodes.find((n) => n.label === "feature: A")?.hint;
+			projectDomainChain({ features: [entry(cause, evidence)], satisfiedDomains: [], forward: [], goals: [], waypoints: [] }, LINKS).nodes.find((n) => n.label === "feature: A")
+				?.hint;
 		const recorded = `${LEVEL_STATUS.completed}, ${FEATURE_EVIDENCE_SAID.trace}`;
 		expect(hintOf({ kind: CAUSE.untested, line: "ensure The lamp answers", why: "the lamp doesn't respond", age: 1 })).toBe(
 			`${recorded}\n${causeSaid({ kind: CAUSE.untested, line: "ensure The lamp answers", why: "the lamp doesn't respond", age: 1 })}`,
@@ -283,7 +313,7 @@ describe("projectDomainChain", () => {
 		const [index, search, report] = [feature("index", null), feature("search", { kind: CAUSE.informed, of: "/features/index.feature.ts", age: 1 }), feature("report", null)];
 		const provider = { ...report, cause: { kind: CAUSE.provides, of: "/features/search.feature.ts", age: 1 } as const };
 		const edges = (features: TFeatureEntry[]) =>
-			projectDomainChain({ features, satisfiedDomains: [], forward: [], goals: [], waypoints: [] }).edges.filter((e) => e.kind === EDGE_KIND.informedBy);
+			projectDomainChain({ features, satisfiedDomains: [], forward: [], goals: [], waypoints: [] }, LINKS).edges.filter((e) => e.kind === EDGE_KIND.informedBy);
 		const idOf = ({ path, name }: TFeatureEntry) => featureNodeId(path, name);
 		expect(edges([index, search])).toEqual([{ from: idOf(search), to: idOf(index), kind: EDGE_KIND.informedBy, rel: PROV_WAS_INFORMED_BY }]);
 		expect(edges([search, provider]), "a feature that ran to provide another's input informs it").toEqual([

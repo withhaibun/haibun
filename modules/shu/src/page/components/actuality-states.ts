@@ -5,7 +5,8 @@
 import { html } from "lit";
 import { type TEmptyState, type TLeadsOn } from "./empty-state.js";
 import "./shu-refusal.js";
-import { linkTpl, paneHref } from "./ref-navigation.js";
+import { linkTpl } from "./ref-navigation.js";
+import { paneHref } from "../derivations/pane-kinds.js";
 import { noteReadAgain } from "../domains/refusal.js";
 import type { ActualitySource } from "../client-cache/ports.js";
 import { SHU_TAG, SHU_VIEW_TITLE } from "../../domains/elements.js";

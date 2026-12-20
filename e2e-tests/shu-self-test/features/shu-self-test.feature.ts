@@ -5,7 +5,7 @@ import VariablesStepper from "@haibun/core/steps/variables-stepper.js";
 import ResourcesStepper from "@haibun/core/steps/resources-stepper.js";
 import Haibun from "@haibun/core/steps/haibun-stepper.js";
 import ShuStepper from "@haibun/shu/shu-stepper.js";
-import { UNIFICATION_PARAM, CALL_OUTCOME, CLIENT_CACHE_SECTION, SHU_ATTR, SHU_TAG, SHU_VIEW_INSPECTS } from "@haibun/shu/domains/elements.js";
+import { UNIFICATION_PARAM, CALL_OUTCOME, CLIENT_CACHE_SECTION, SHU_ATTR, SHU_TAG, SHU_VIEW_INSPECTS, STEP_DOMAINS_SAID, DECLARATION_SAID } from "@haibun/shu/domains/elements.js";
 import {
 	cacheSectionOpen,
 	carries,
@@ -22,7 +22,6 @@ import {
 	tapPane,
 } from "@haibun/shu/test/step-ui.js";
 import { PANES, SHU_CONCERNS, SHU_TARGETS as T } from "@haibun/shu/domains/concern-targets.js";
-import { GOAL_KIND } from "@haibun/core/lib/domains/goal-resolution.js";
 import { TEST_CASE_KIND } from "@haibun/core/lib/domains/earl.js";
 import { NOTE_DOMAIN, NOTE_LABEL } from "@haibun/core/lib/domains/resources.js";
 import { SEQ_PATH_LABEL } from "@haibun/core/lib/domains/record-labels.js";
@@ -44,7 +43,7 @@ import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
 import { WAYPOINT_TERMS } from "@haibun/core/lib/domains/vocabularies.js";
 
 const wp = new WebPlaywright();
-const { click, gotoPage, reloadPage, inElement, setValue } = withAction(wp);
+const { click, gotoPage, reloadPage, inElement, setValue, selectionOption } = withAction(wp);
 const { serveShuApp } = withAction(new ShuStepper());
 const { set, setAs, exists, setFromStatement } = withAction(new VariablesStepper());
 const { note } = withAction(new ResourcesStepper());
@@ -198,11 +197,11 @@ export const features: TKirejiExport = {
 
 		scenario({ scenario: "Invoke `show unification` from Step mode and inspect the goals section" }),
 
-		"The Unification view renders the logic engine's verdict for each goal: proved, unknown or refuted. The panel doesn't list forward-reachable steps. The actions bar's step picker lists them. The goals list mounts in the panel.",
+		"The Unification view renders the logic engine's verdict for each goal: proved, unknown or refuted. The panel doesn't list forward-reachable steps. The actions bar's step picker lists them. The section of goals mounts in the panel, closed until a reader opens it.",
 		...enterStepMode,
 		...passesStepForm("LogicStepper-showUnification"),
 		page.waitFor(UNIFICATION_CONCERN),
-		page.waitFor(T["unification-facet"](GOAL_KIND)),
+		page.waitFor(T["unification-goals"]),
 
 		scenario({ scenario: "Ensure on a waypoint whose outcome holds a placeholder takes the placeholder's value" }),
 		"A waypoint's outcome can hold a placeholder, which makes the waypoint a rule. The rule's card holds the ensure form with the outcome as a sentence and an input for the placeholder, in place. The form calls ensure with the outcome and the value entered, and the waypoint's wayfare runs for that value. The card states no verdict and no refusal, since a rule is proved where a line binds its placeholders.",
@@ -230,13 +229,17 @@ export const features: TKirejiExport = {
 		"The reader opens the actions bar's step input again.",
 		...enterStepMode,
 
-		scenario({ scenario: "The Unification view links the domain chain, drawn as a graph" }),
+		scenario({ scenario: "A type's pane draws the domain chain, the domains steps take and return, as a graph" }),
 
-		"`show unification` returns the steps on offer, each goal's verdict and the step graph's lint findings: unsupplied steps, unreachable domains and unproduced domains. The Unification view ends with a link to the domain chain, which opens in its own pane, where the graph view draws it from the forward edges and the goal verdicts. The open Actions pane stands over the bottom of the columns, so the feature closes it, presses the link and waits for the chain view, its graph slot and the canvas in that slot.",
+		"`show unification` returns the steps on offer, each goal's verdict and the step graph's lint findings: unsupplied steps, unreachable domains and unproduced domains. The domain chain stands with the types: a type's pane offers it as its step domains view, where the graph view draws it from the forward edges and the goal verdicts. The reader addresses the page, in the same document, at the panes it shows and a type's pane after them, so the actions bar keeps its history. The type's pane opens on the type's declaration, and the reader chooses its step domains view, so the feature waits for the chain view, its graph slot and the canvas in that slot.",
 		...passesStepForm("LogicStepper-showUnification"),
 		page.waitFor(UNIFICATION_CONCERN),
-		...collapseActionsBar,
-		click({ target: T["unification-chain"] }),
+		gotoPage({
+			name: `"${host}/haibun#?label=${NOTE_LABEL}&col=${SHU_TAG.MONITOR_COLUMN}&col=${SHU_TAG.POLYMORPHIC_GRAPH_VIEW}&col=${SHU_TAG.UNIFICATION}&col=type:${NOTE_LABEL}"`,
+		}),
+		page.waitFor(UNIFICATION_CONCERN),
+		page.waitFor(T["class-browser-declaration"]),
+		selectionOption({ option: q(STEP_DOMAINS_SAID), field: T["class-browser-mode"] }),
 		page.waitFor(CHAIN_CONCERN),
 		page.waitFor(T["domain-chain-graph"]),
 		setAs({ what: CHAIN_GRAPH_CANVAS, domain: "page-locator", value: `"${CHAIN_GRAPH_CANVAS_SELECTOR}"` }),
@@ -247,7 +250,7 @@ export const features: TKirejiExport = {
 
 		scenario({ scenario: "The domain chain draws the features of this actuality and the waypoints they use" }),
 
-		"The chain draws each feature of this actuality as a node whose type is its status, with a prov:used edge to each waypoint the feature uses. This feature reads the chain through shu's view waypoints, so its node has an edge to the waypoint that reads a node of a graph. That waypoint takes arguments, so its proof leaves it unknown until a line binds them, and its node's type states the verdict. A feature's node opens its declaration, and a waypoint's node opens the Unification view at the waypoint, which states its proof and the features that use it.",
+		"The chain draws each feature of this actuality as a node whose type is its status, with a prov:used edge to each waypoint the feature uses. This feature reads the chain through shu's view waypoints, so its node has an edge to the waypoint that reads a node of a graph. That waypoint takes arguments, so its proof leaves it unknown until a line binds them, and its node's type states the verdict. Each node opens what it stands for: a feature's node its declaration, and a waypoint's node the Unification view at the waypoint, which states its proof and the features that use it.",
 		views.graphListsNode(CHAIN_CONCERN, q(SELF_TEST_NODE)),
 		views.graphNodeReads(CHAIN_CONCERN, q(SELF_TEST_NODE), q(`feature: ${SELF_TEST}`)),
 		views.graphListsNode(CHAIN_CONCERN, q(LISTS_NODE)),
@@ -255,8 +258,8 @@ export const features: TKirejiExport = {
 		views.graphReadsEdge(CHAIN_CONCERN, q(WAYPOINT_TERMS.uses)),
 		views.openGraphNode(CHAIN_CONCERN, q(LISTS_NODE)),
 		`matches BrowserPage:0.uri with "*${UNIFICATION_PARAM.WAYPOINT}=*"`,
-		"The Unification view lists the chain lint's findings in their own section, open at first, each with a link to the declaration it names. The scenario above that ensures a greeting states its waypoint, and no line of a feature uses it, since the page ensures it, so the chain lint finds the waypoint unused.",
-		views.showsRowContaining(UNIFICATION_CONCERN, q(`no feature uses ${GREETED}`)),
+		"The chain lists its lint's findings above its graph, open at first, each with a link to the declaration it names. The scenario above that ensures a greeting states its waypoint, and no line of a feature uses it, since the page ensures it, so the chain lint finds the waypoint unused.",
+		views.showsRowContaining(CHAIN_CONCERN, q(`no feature uses ${GREETED}`)),
 
 		scenario({ scenario: "A selected waypoint lights the features that use it, and a waypoint whose proof reads is watched as a standing query" }),
 
@@ -278,7 +281,7 @@ export const features: TKirejiExport = {
 
 		scenario({ scenario: "Repeated `show unification` invocations must not duplicate the pane" }),
 
-		"A view-open product is a request to mount a pane. Running the same show step twice reuses the open pane, and the chain's pane stays open beside it. Each refresh of the unification stream would add another pane without that reuse. This scenario invokes the step a second time, waits for the chain view's root and graph, and counts the Unification panes. A wait reads the first match alone, so the count is what shows that the step didn't add a second pane (workaround W2-11).",
+		"A view-open product is a request to mount a pane. Running the same show step twice reuses the open pane, and the type's pane that holds the chain stays open beside it. Each refresh of the unification stream would add another pane without that reuse. This scenario invokes the step a second time, waits for the chain view's root and graph, and counts the Unification panes. A wait reads the first match alone, so the count is what shows that the step didn't add a second pane (workaround W2-11).",
 		...enterStepMode,
 		...passesStepForm("LogicStepper-showUnification"),
 		page.waitFor(CHAIN_CONCERN),
@@ -298,6 +301,9 @@ export const features: TKirejiExport = {
 		page.waitFor(T["monitor-log-stream"]),
 		page.waitFor(T["scrollbar-cursor"]),
 		page.waitFor(T["polymorphic-graph-view-root"]),
+		"A type's pane keeps the view a reader chose. The reader puts it back on the type's declaration.",
+		selectionOption({ option: q(DECLARATION_SAID), field: T["class-browser-mode"] }),
+		page.waitFor(T["class-browser-declaration"]),
 
 		"The show document step opens the document beside the monitor. Both views read actuality the same way. Each reads at the level it shows. Each view spans all of actuality by index and pages a region in as a person scrolls to it. The views don't request a region twice. The document opens at the live edge with its newest events. The top glyph of its rail represents actuality's first row. Pressing the top glyph loads that region. The feature's own heading then appears on the page.",
 		"show document",
@@ -332,13 +338,13 @@ export const features: TKirejiExport = {
 		"A reader closes the Unification view. A later step runs, and the page reloads. Both leave the pane closed. The server replays its event history to every page that connects, and a view shown in that history must not reopen itself.",
 		...tapPane(T["tap-action-close"], PANES.UNIFICATION),
 		"page has settled",
-		page.waitForGone(T["unification-facet"](GOAL_KIND)),
+		page.waitForGone(T["unification-goals"]),
 		set({ what: "closed-pane-check", value: '"still closed"' }),
 		"page has settled",
-		page.waitForGone(T["unification-facet"](GOAL_KIND)),
+		page.waitForGone(T["unification-goals"]),
 		reloadPage({}),
 		"page has settled",
-		page.waitForGone(T["unification-facet"](GOAL_KIND)),
+		page.waitForGone(T["unification-goals"]),
 
 		scenario({ scenario: "Variable inspection: `show vars` should produce an entry per variable set above" }),
 

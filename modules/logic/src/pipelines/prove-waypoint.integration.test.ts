@@ -10,7 +10,7 @@ import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
 import Haibun from "@haibun/core/steps/haibun-stepper.js";
 import VariablesStepper from "@haibun/core/steps/variables-stepper.js";
 import WayfareStepper from "@haibun/core/steps/wayfare-stepper.js";
-import { CRITERION_CLASS, FEATURE_EVIDENCE, GOAL_KIND, LINT_FINDING, type TUnification } from "@haibun/core/lib/domains/goal-resolution.js";
+import { CRITERION_CLASS, FEATURE_EVIDENCE, LINT_FINDING, type TUnification } from "@haibun/core/lib/domains/goal-resolution.js";
 import { TEST_CASE_KIND } from "@haibun/core/lib/domains/earl.js";
 import { LEVEL_STATUS } from "@haibun/core/lib/actuality/domains/level-status.js";
 import { StalenessStepper } from "@haibun/core/lib/records/staleness-stepper.js";
@@ -65,10 +65,7 @@ describe("a waypoint's verdict", () => {
 			{ name: "the door", statement: 'variable opened is "yes"', standingQuery: { persistedAs: STANDING_QUERY_LABEL } },
 		]);
 		const criteria = unification.criteria.map(({ class: stated, kind, name, verdict }) => ({ stated, kind, name, verdict }));
-		expect(
-			criteria.filter(({ kind }) => kind !== GOAL_KIND),
-			"each waypoint and watched statement is a test case of its kind, with its verdict, and the store holds no requirement",
-		).toEqual([
+		expect(criteria, "each waypoint and watched statement is a test case of its kind, with its verdict, the store holds no requirement, and a goal isn't a criterion").toEqual([
 			...Object.entries(verdicts).map(([name, { verdict }]) => ({ stated: CRITERION_CLASS.testCase, kind: TEST_CASE_KIND.waypoint, name, verdict })),
 			{ stated: CRITERION_CLASS.testCase, kind: TEST_CASE_KIND.watchedStatement, name: "the door", verdict: VERDICT.proved },
 		]);

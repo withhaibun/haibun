@@ -14,7 +14,7 @@ import { fieldRef } from "./shu-ref.js";
 import "./shu-ref-element.js";
 import { ShuPageKey } from "./shu-page-key.js";
 import { ShuEntityColumn } from "./shu-entity-column.js";
-import { paneHref } from "./ref-navigation.js";
+import { paneHref } from "../derivations/pane-kinds.js";
 
 const [EMAIL, PERSON, NOTE] = ["Email", "Person", "Note"];
 const [SENDER, SUBJECT] = ["from", "subject"];

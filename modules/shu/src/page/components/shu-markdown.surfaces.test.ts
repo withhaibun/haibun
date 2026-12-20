@@ -12,7 +12,8 @@ import { offeredSteps, unknownGoal } from "../../test/unification-fixture.js";
 import { rendererLoaded } from "../controllers/markdown-renderer-controller.js";
 import { MEDIA_TYPE } from "@haibun/core/lib/domains/media-types.js";
 import { HYPERMEDIA } from "@haibun/core/lib/domains/protocol.js";
-import { SHU_TAG } from "../../domains/elements.js";
+import { SHU_TAG, UNIFICATION_PARAM } from "../../domains/elements.js";
+import * as PageHash from "../controllers/hash-controller.js";
 import { fieldRef } from "./shu-ref.js";
 import { provideLayout } from "../../test/jsdom-layout.js";
 import "./shu-column-pane.js";
@@ -59,6 +60,11 @@ const STEP = {
 };
 /** The unification the panel shows, with one goal of `domain` whose description is `description`. */
 const unificationWithGoal = (domain: string, description: string) => offeredSteps("test", { goals: [{ ...unknownGoal(domain), description }] });
+/** The Unification view of a goal of `domain` with `description`, whose section opens where the address names the goal. */
+const addressedGoalTpl = (domain: string, description: string): TemplateResult => {
+	PageHash.mergeHashParams({ [UNIFICATION_PARAM.GOAL]: domain }, PageHash.HASH_WRITE.navigation);
+	return html`<shu-unification .products=${unificationWithGoal(domain, description)}></shu-unification>`;
+};
 
 /** Each surface that shows a markdown field, as it renders the stored description its surface holds: the surface's name, the
  *  prefix of that description, and how the surface renders it. Each surface holds its own description, so a test passes only
@@ -93,11 +99,7 @@ const SURFACES: ReadonlyArray<{ surface: string; prefix: string; render: () => T
 			}}
 		></shu-record-card>`,
 	},
-	{
-		surface: "the Unification view's goal description",
-		prefix: "A goal’s description",
-		render: () => html`<shu-unification .products=${unificationWithGoal(ACTION, GOAL_STORED)}></shu-unification>`,
-	},
+	{ surface: "the Unification view's goal description", prefix: "A goal’s description", render: () => addressedGoalTpl(ACTION, GOAL_STORED) },
 	{
 		surface: "the step form's products",
 		prefix: "The step’s products",
@@ -178,7 +180,7 @@ describe("a surface whose declaration states no media", () => {
 
 	it("leaves the Unification view's goal description plain, where the domain states no description media", async () => {
 		const host = document.body.appendChild(document.createElement("div"));
-		render(html`<shu-unification .products=${unificationWithGoal(ACTION, GOAL_STORED)}></shu-unification>`, host);
+		render(addressedGoalTpl(ACTION, GOAL_STORED), host);
 		await rendererLoaded();
 		await Promise.all([...host.querySelectorAll<HTMLElement & { updateComplete?: Promise<unknown> }>("*")].map((el) => el.updateComplete));
 		expect(markdownsUnder(host)).toEqual([]);

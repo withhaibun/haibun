@@ -8,7 +8,7 @@
  */
 import { labelledAs } from "./accessible-attributes.js";
 import type { TPageConcern } from "../../domains/concern-targets.js";
-import { ACTIVE_PARAM, COLUMN_PARAM, hashParams, hashWithColumns } from "../derivations/address.js";
+import { ACTIVE_PARAM, COLUMN_PARAM, hashParams } from "../derivations/address.js";
 import { HASH_WRITE, mergeHashParams } from "../controllers/hash-controller.js";
 import { DEEP_LINK_PREFIX } from "../../domains/elements.js";
 import { formatRecordName } from "@haibun/core/lib/seq-path.js";
@@ -19,7 +19,7 @@ import { html, nothing, type TemplateResult } from "lit";
 import type { DirectiveResult } from "lit/directive.js";
 import { elementOf, externalOf, stepPathOf, unresolvedOf, type TNamedRef, type TRef, type TRefTarget } from "../derivations/markdown.js";
 import { paneOfEntry, requestPaneFrom } from "../controllers/pane-controller.js";
-import { addsToSelection, columnEntryOf, type DesiredPane } from "../derivations/pane-kinds.js";
+import { addsToSelection, paneHref, type DesiredPane } from "../derivations/pane-kinds.js";
 import { typeShownIn } from "../controllers/catalog-controller.js";
 import type { TEvidence } from "../domains/claims.js";
 import { SHU_TAG } from "../../domains/elements.js";
@@ -51,12 +51,6 @@ export function desiredPaneFor(ref: TRef): DesiredPane | null {
 	if (path === undefined) return (PANE_OF[(ref as TNamedRef).kind] as (target: TRef["target"]) => DesiredPane)(ref.target);
 	const actualityFeature = readingActualityFeature();
 	return actualityFeature === undefined ? null : { paneType: "entity", persistedAs: typeShownIn(SHU_TAG.STEP_DETAIL), id: formatRecordName({ actuality: actualityFeature, path }) };
-}
-
-/** The address of a pane, written as the address bar writes a column, with the view state `state` names, so a link to it can be
- *  opened in a tab, copied and previewed. */
-export function paneHref(desired: DesiredPane, state?: Readonly<Record<string, string>>): string {
-	return hashWithColumns([columnEntryOf(desired)], state);
 }
 
 /** What a link in the page addresses: the pane its one column names, and the view state its other params set. */

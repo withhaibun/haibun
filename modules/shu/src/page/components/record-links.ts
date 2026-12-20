@@ -7,7 +7,8 @@ import { html, type TemplateResult } from "lit";
 import { manchesterOf } from "@haibun/core/lib/records/domains/class-expression.js";
 import { curieOf, type TRecordName } from "@haibun/core/lib/records/domains/unit.js";
 import type { TPageConcern } from "../../domains/concern-targets.js";
-import { linkTpl, paneHref } from "./ref-navigation.js";
+import { linkTpl } from "./ref-navigation.js";
+import { paneHref } from "../derivations/pane-kinds.js";
 
 /** Returns the address of the column that lists `records` of the type `persistedAs` by the query that selects them. */
 const queryHref = (persistedAs: string, records: readonly TRecordName[]): string =>

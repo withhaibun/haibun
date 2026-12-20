@@ -1,7 +1,7 @@
 /** Shared constants for custom events and data attributes across shu components. */
 import * as z from "zod";
 import { ChatStatusSchema } from "@haibun/core/lib/conversation/domains/turn-status.js";
-import { CRITERION_CLASS, GOAL_KIND, type TCriterionFacet } from "@haibun/core/lib/domains/goal-resolution.js";
+import { CRITERION_CLASS, type TCriterionFacet } from "@haibun/core/lib/domains/goal-resolution.js";
 import { TEST_CASE_KIND } from "@haibun/core/lib/domains/earl.js";
 
 /** The author of a chat message: the reader's question or the model's reply. */
@@ -13,10 +13,13 @@ export const NOTHING_SELECTED_LABEL = "All";
 
 export const PASSAGE_REVEAL = { block: "center", inline: "nearest", behavior: "smooth" } as const;
 
-/** The sections of the Unification view beside its criteria's, each named as its label states it, in the order the view shows them after
- *  the criteria's. */
-export const UNIFICATION_SECTION = { findings: "Findings" } as const;
-export type TUnificationSection = keyof typeof UNIFICATION_SECTION;
+/** The label of a type pane's view of the domain chain, the domains steps take and return, among the pane's other views. */
+export const STEP_DOMAINS_SAID = "step domains";
+/** The label of a type pane's view of what the type declares, among the pane's other views. */
+export const DECLARATION_SAID = "declaration";
+
+/** The label of the Unification view's section of the logic program's goals, which aren't criteria. */
+export const UNIFICATION_GOALS_SAID = "Goals";
 
 /** The label of the Unification view's section of each facet of its criteria. */
 export const UNIFICATION_FACET: Record<TCriterionFacet, string> = {
@@ -27,7 +30,6 @@ export const UNIFICATION_FACET: Record<TCriterionFacet, string> = {
 	[TEST_CASE_KIND.claim]: "Claims",
 	[TEST_CASE_KIND.quorum]: "Quorums",
 	[TEST_CASE_KIND.check]: "Checks",
-	[GOAL_KIND]: "Goals",
 };
 
 export const CLIENT_CACHE_SECTION = {

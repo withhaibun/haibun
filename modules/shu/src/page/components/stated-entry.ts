@@ -5,10 +5,11 @@
  * states each of them as one, so each reads the same way.
  */
 import { html, nothing, type TemplateResult } from "lit";
-import { BADGE_STATE, type TBadgeState } from "@haibun/core/lib/domains/state-badge.js";
 import type { TPageConcern } from "../../domains/concern-targets.js";
 import { SHU_TAG } from "../../domains/elements.js";
+import type { TBadgeState } from "@haibun/core/lib/domains/state-badge.js";
 import { stateBadgeTpl, type TBadgeShown } from "./state-badge.js";
+import { STATE_BADGE_CSS, STATE_TOKEN } from "./styles.js";
 
 /** An entry as a view states it: its page target, its badge where it holds a state, its subject, why it holds its state, its detail where
  *  it is open, whether the reader selected it, and what the view previews while the pointer is on it. */
@@ -22,19 +23,9 @@ export type TStatedEntry = {
 	readonly onPoint?: (pointed: boolean) => void;
 };
 
-/** The colour token of each state an entry's edge shows. */
-const STATE_TOKEN: Record<TBadgeState, string> = {
-	[BADGE_STATE.proved]: "--shu-success",
-	[BADGE_STATE.refuted]: "--shu-error",
-	[BADGE_STATE.unknown]: "--shu-info",
-	[BADGE_STATE.contradiction]: "--shu-error",
-	[BADGE_STATE.assumed]: "--shu-warn",
-	[BADGE_STATE.stale]: "--shu-warn",
-	[BADGE_STATE.revoked]: "--shu-error",
-};
-
 /** The styles of a stated entry, which a view that lists entries includes in its sheet. */
 export const STATED_ENTRY_CSS = `
+	${STATE_BADGE_CSS}
 	.stated-entry { padding: var(--shu-space-2) var(--shu-space-3); border-left: calc(var(--shu-border-w) * 3) solid var(--shu-border); }
 	.stated-entry + .stated-entry { margin-top: var(--shu-space-1); }
 	.stated-entry[data-selected] { background: var(--shu-bg-info-soft); }

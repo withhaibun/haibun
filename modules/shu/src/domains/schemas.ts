@@ -10,7 +10,7 @@ import { CRITERION_FACETS } from "@haibun/core/lib/domains/goal-resolution.js";
 import { CountedSchema } from "@haibun/core/lib/domains/hypermedia.js";
 import { ChatStatusSchema } from "@haibun/core/lib/conversation/domains/turn-status.js";
 import { ContextQuerySchema } from "@haibun/core/lib/conversation/domains/context-patterns.js";
-import { CLIENT_CACHE_SECTION, UNIFICATION_SECTION, type TUnificationSection } from "./elements.js";
+import { CLIENT_CACHE_SECTION } from "./elements.js";
 import { aria } from "./aria.js";
 import { PageRefusalSchema } from "../page/domains/refusal.js";
 
@@ -142,19 +142,20 @@ export const BreadcrumbSchema = z.object({ queryLabel: z.string(), columns: z.ar
 /** The permissions view's open sections. */
 export const PermissionsSchema = z.object({ principalsOpen: z.boolean(), actionsOpen: z.boolean() });
 
-export const DomainChainViewSchema = z.object({});
+export const DomainChainViewSchema = z.object({ findingsOpen: z.boolean().describe("Whether the findings of the unification's lint show") });
 export const ChatMessageViewSchema = z.object({ contextOpen: z.boolean(), callsOpen: z.boolean() });
 export const ClientCacheColumnSchema = z.object({ openSections: z.array(z.enum(CLIENT_CACHE_SECTION)) });
 export const UnificationViewSchema = z.object({
 	openGoal: z.string().optional().describe("The goal whose steps show").meta(ariaOnControl("expanded")),
 	openWaypoint: z.string().optional(),
+	goalsOpen: z.boolean().describe("Whether a reader opened the section of goals, which stays closed unless a goal is addressed"),
 	addressed: z.string().optional().describe("The criterion the address names, by its address"),
-	openSections: z.array(z.enum(Object.keys(UNIFICATION_SECTION) as [TUnificationSection, ...TUnificationSection[]])).describe("The sections whose entries show"),
 	openFacets: z.array(z.enum(CRITERION_FACETS)).describe("The sections of criteria a reader opened"),
 	closedFacets: z.array(z.enum(CRITERION_FACETS)).describe("The sections of criteria a reader closed"),
 	closedBindings: z.array(z.string()),
 	openProofs: z.array(z.string()).describe("The waypoints whose proof shows"),
-	openParts: z.array(z.string()).describe("The requirements, by their criteria's addresses, whose parts show"),
+	openGroups: z.array(z.string()).describe("The groups of criteria a reader opened: a requirement's parts by its address, a config's features by its config"),
+	closedGroups: z.array(z.string()).describe("The groups of criteria a reader closed, by the same keys"),
 });
 
 export const PageKeySchema = z.object({

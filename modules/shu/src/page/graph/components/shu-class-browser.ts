@@ -8,7 +8,8 @@
  *    `type only` = the focus type's OWN vocabulary (its class, properties,
  *    superclass: scopeSchemaToType); `all types` = every class and property, where the focus type stays
  *    highlighted (its own focus, independent of the app-wide selection) while the rest dims; `context` = the focus type's
- *    JSON-LD @context, dereferenced from the served context document. The schema chips (Class, Property: each toggleable)
+ *    JSON-LD @context, dereferenced from the served context document; `step domains` = the domains the steps take and return, with
+ *    what the unification's lint found, as the domain chain draws them. The schema chips (Class, Property: each toggleable)
  *    stay behind the pane's view-settings control, persisted under an independent scope. It never reads or writes the
  *    main graph's choices, over a fixed layout (force view, grouped into the Class and Property containers).
  *  - Clicking a Class node opens its type column (its CLASS view); a Property node opens the windowed instances of a type
@@ -20,7 +21,7 @@
  * this host.
  */
 import { pageConcern, SHU_CONCERNS, type TShuConcern } from "../../../domains/concern-targets.js";
-import { SHU_TAG } from "../../../domains/elements.js";
+import { DECLARATION_SAID, SHU_TAG, STEP_DOMAINS_SAID } from "../../../domains/elements.js";
 import { defineElement } from "../../controllers/element-controller.js";
 import { html, nothing, type TemplateResult } from "lit";
 import { SHOW_CONTROLS_FIELD, type TLinkedData } from "../../components/shu-element.js";
@@ -40,6 +41,7 @@ import { idOf, instanceLabel } from "../../controllers/record-controller.js";
 import { listRecords } from "../../controllers/read-controller.js";
 import { TypeChangesController } from "../../controllers/type-changes-controller.js";
 import "./shu-graph-filter.js";
+import "../../components/shu-domain-chain-view.js";
 import "./scene.js";
 import { safeHTML, styleHtml } from "../../derivations/safe-html.js";
 import { provideGraphScope, type TGraphScope } from "../controllers/graph-scope.js";
@@ -55,7 +57,7 @@ import { typeDeclarationOf, type TTypeDeclaration } from "../derivations/type-de
 /** The product an embedding view hands the class browser: the type it fits the schema around, where it names one. */
 const FocusProductsSchema = z.looseObject({ focusType: z.string().optional() });
 
-const MODES = ["declaration", "individuals", "type", "connected", "all", "context"] as const;
+const MODES = ["declaration", "individuals", "type", "connected", "all", "context", "steps"] as const;
 type ViewMode = (typeof MODES)[number];
 
 const BrowserStateSchema = z.object({
@@ -69,15 +71,16 @@ const BrowserStateSchema = z.object({
 /** The browser before a reader picks a view: the focus type's declaration. */
 const BROWSER_INITIAL_STATE: z.input<typeof BrowserStateSchema> = { ...clusteredGraphInitialState, viewMode: "declaration", showControls: false };
 const MODE_LABELS: Record<ViewMode, string> = {
-	declaration: "declaration",
+	declaration: DECLARATION_SAID,
 	individuals: "individuals",
 	type: "type only",
 	connected: "connected",
 	all: "all types",
 	context: "vocabulary",
+	steps: STEP_DOMAINS_SAID,
 };
-/** The views that state text, which the scene isn't mounted for. */
-const TEXT_MODES: readonly ViewMode[] = ["declaration", "individuals", "context"];
+/** The views the browser's scene isn't mounted for: those that state text, and the domain chain, which draws its own graph. */
+const SCENELESS_MODES: readonly ViewMode[] = ["declaration", "individuals", "context", "steps"];
 type VertexData = Record<string, unknown>;
 
 /** The browser's fixed layout: the schema is a small, timeless graph: one force layout, grouped by @type so the
@@ -115,6 +118,7 @@ const BROWSER_CSS = `
 	shu-class-browser .declaration-view th { ${SHU_METADATA_CSS} text-align: left; font-weight: normal; }
 	shu-class-browser .declaration-view :is(th, td) { padding: var(--shu-space-1) var(--shu-space-3) var(--shu-space-1) 0; vertical-align: baseline; }
 	shu-class-browser .declaration-view td.code { font-family: var(--shu-font-family); }
+	shu-class-browser .chain-view { flex: 1 1 auto; min-height: 0; }
 	shu-class-browser .individuals-view { flex: 1 1 auto; min-height: 0; overflow: auto; padding: var(--shu-space-3) var(--shu-space-4); }
 	shu-class-browser .individuals-view ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--shu-space-1); }
 	shu-class-browser .individuals-view .empty { ${SHU_METADATA_CSS} }
@@ -220,7 +224,7 @@ class ShuClassBrowser extends ShuClusteredGraphView<typeof BrowserStateSchema> {
 		this.setState({ viewMode: mode });
 		if (mode === "context") void this.loadContext();
 		else if (mode === "individuals") void this.loadIndividuals();
-		else if (!TEXT_MODES.includes(mode)) this.pushSceneModel(); // type/all change the scene's scope
+		else if (!SCENELESS_MODES.includes(mode)) this.pushSceneModel(); // type/all change the scene's scope
 	}
 
 	/** Read the served JSON-LD context narrowed to the focus type: a self-contained @context for this one type. */
@@ -237,7 +241,7 @@ class ShuClassBrowser extends ShuClusteredGraphView<typeof BrowserStateSchema> {
 
 	override render(): TemplateResult {
 		const mode = this.state.viewMode;
-		const graphHidden = TEXT_MODES.includes(mode);
+		const graphHidden = SCENELESS_MODES.includes(mode);
 		return html`
 			${safeHTML(styleHtml(BROWSER_CSS))}
 			<div class="view-root">
@@ -267,6 +271,7 @@ class ShuClassBrowser extends ShuClusteredGraphView<typeof BrowserStateSchema> {
 			${mode === "context" ? html`<div class="context-view" data-concern=${SHU_CONCERNS["class-browser-context"]}>${this.#context.render<TemplateResult | string>({ pending: () => "Loading context…", running: () => "Loading context…", completed: (context) => jsonTpl(context), failed: (refusal) => refusalTpl(refusal) })}</div>` : ""}
 			${mode === "declaration" ? this.renderDeclaration() : ""}
 			${mode === "individuals" ? this.renderIndividuals() : ""}
+			${mode === "steps" ? html`<shu-domain-chain-view class="chain-view"></shu-domain-chain-view>` : ""}
 			</div>
 		`;
 	}

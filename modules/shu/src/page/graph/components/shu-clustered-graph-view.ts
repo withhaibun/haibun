@@ -91,6 +91,12 @@ export const clusteredGraphInitialState = {
 	expandedGraphs: [],
 } satisfies z.input<typeof ClusteredGraphStateSchema>;
 
+/** The graph view nearest above `el`, whose light DOM renders it. */
+export const graphHostOf = (el: Element): Element | null => {
+	for (let at = el.parentElement; at !== null; at = at.parentElement) if (at instanceof ShuClusteredGraphView) return at;
+	return null;
+};
+
 export abstract class ShuClusteredGraphView<T extends z.ZodObject<typeof clusteredGraphStateShape>> extends ShuElement<T> {
 	protected knownClusters = new Map<string, TCluster>();
 	protected fetchedSubjects = new Set<string>();
@@ -167,7 +173,14 @@ export abstract class ShuClusteredGraphView<T extends z.ZodObject<typeof cluster
 	/** The scene is a child of the host, and on a host that hides it (a text tab) it is out of the DOM rather than
 	 *  hidden, so its render loop never runs where it is not shown. */
 	protected get scene(): ShuGraphScene | null {
-		return this.querySelector<ShuGraphScene>("shu-graph-scene");
+		return this.ownElement<ShuGraphScene>("shu-graph-scene");
+	}
+
+	/** The element `tag` this host renders in its light DOM, never one a graph view nested in it renders, such as a presenter a view
+	 *  in the host mounts to draw its own graph. */
+	private ownElement<E extends Element>(tag: string): E | null {
+		const held = [...this.querySelectorAll<E>(tag)].find((el) => graphHostOf(el) === this);
+		return held === undefined ? null : held;
 	}
 
 	/** A copy takes the graph's JSON-LD as the scene states it. */
@@ -198,7 +211,7 @@ export abstract class ShuClusteredGraphView<T extends z.ZodObject<typeof cluster
 	private pendingQueries: Record<string, string> | undefined;
 
 	protected get filterEl(): ShuGraphFilter | null {
-		return this.querySelector("shu-graph-filter");
+		return this.ownElement<ShuGraphFilter>("shu-graph-filter");
 	}
 
 	/** Feed the scene the current data slice and refresh the filter's chip source (the filter is host-owned). A slice the

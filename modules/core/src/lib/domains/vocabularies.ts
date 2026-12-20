@@ -58,7 +58,6 @@ export const HAIBUN_URN = {
 	check: "urn:haibun:check:",
 	test: "urn:haibun:test:",
 	/** A goal as a test criterion, by its domain: a goal is computed from the loaded steps, so no record is stored under its address. */
-	goal: "urn:haibun:goal:",
 } as const;
 /** The namespace of N3's built-ins, `log:`, `math:`, `string:` and `r:`, which a rule reads and a record doesn't state. */
 export const N3_BUILT_INS = "http://www.w3.org/2000/10/swap/";

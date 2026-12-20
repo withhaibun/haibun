@@ -31,4 +31,4 @@ export function showInGraph(from: EventTarget, { scene, queries }: TGraphShown):
 
 /** The control that shows `shown` in the graph: the graph's mark, then `label`, the words that name what the graph shows. */
 export const graphShownTpl = (shown: TGraphShown, label: string, concern: TPageConcern): TemplateResult =>
-	iconToggle({ concern, glyph: GRAPH_MARK, label, title: showInGraphTitle(label), press: (e) => showInGraph(e.currentTarget ?? e.target ?? document, shown) });
+	iconToggle({ concern, glyph: GRAPH_MARK, label, chip: true, title: showInGraphTitle(label), press: (e) => showInGraph(e.currentTarget ?? e.target ?? document, shown) });

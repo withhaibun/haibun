@@ -79,7 +79,8 @@
 					"type",
 					"connected",
 					"all",
-					"context"
+					"context",
+					"steps"
 				]
 			},
 			"showControls": {
@@ -172,6 +173,19 @@
 		"required": [
 			"level",
 			"showControls"
+		]
+	},
+	"shu-domain-chain-view": {
+		"$schema": "https://json-schema.org/draft/2020-12/schema",
+		"type": "object",
+		"properties": {
+			"findingsOpen": {
+				"type": "boolean",
+				"description": "Whether the findings of the unification's lint show"
+			}
+		},
+		"required": [
+			"findingsOpen"
 		]
 	},
 	"shu-entity-column": {
@@ -492,15 +506,9 @@
 		"$schema": "https://json-schema.org/draft/2020-12/schema",
 		"type": "object",
 		"properties": {
-			"openSections": {
-				"type": "array",
-				"items": {
-					"type": "string",
-					"enum": [
-						"findings"
-					]
-				},
-				"description": "The sections whose entries show"
+			"goalsOpen": {
+				"type": "boolean",
+				"description": "Whether a reader opened the section of goals, which stays closed unless a goal is addressed"
 			},
 			"openFacets": {
 				"type": "array",
@@ -513,8 +521,7 @@
 						"Feature",
 						"Claim",
 						"Quorum",
-						"Check",
-						"Goal"
+						"Check"
 					]
 				},
 				"description": "The sections of criteria a reader opened"
@@ -530,8 +537,7 @@
 						"Feature",
 						"Claim",
 						"Quorum",
-						"Check",
-						"Goal"
+						"Check"
 					]
 				},
 				"description": "The sections of criteria a reader closed"
@@ -549,21 +555,29 @@
 				},
 				"description": "The waypoints whose proof shows"
 			},
-			"openParts": {
+			"openGroups": {
 				"type": "array",
 				"items": {
 					"type": "string"
 				},
-				"description": "The requirements, by their criteria's addresses, whose parts show"
+				"description": "The groups of criteria a reader opened: a requirement's parts by its address, a config's features by its config"
+			},
+			"closedGroups": {
+				"type": "array",
+				"items": {
+					"type": "string"
+				},
+				"description": "The groups of criteria a reader closed, by the same keys"
 			}
 		},
 		"required": [
-			"openSections",
+			"goalsOpen",
 			"openFacets",
 			"closedFacets",
 			"closedBindings",
 			"openProofs",
-			"openParts"
+			"openGroups",
+			"closedGroups"
 		]
 	},
 	"shu-window-size": {

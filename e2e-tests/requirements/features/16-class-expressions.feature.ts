@@ -1,5 +1,6 @@
 import { withAction, type TKirejiExport } from "@haibun/core/kireji/derivations/withAction.js";
 import Haibun from "@haibun/core/steps/haibun-stepper.js";
+import { DL_SYMBOL } from "@haibun/core/lib/records/domains/axioms.js";
 
 const { feature, scenario } = withAction(new Haibun());
 
@@ -57,7 +58,7 @@ export const features: TKirejiExport = {
 		"Essential, for leading a reader to the formal model. Validating a line returns the reading of each value whose domain states one, which a reader checks beside the line. Source: class-expression.ts, dlOf and readingOf.",
 		`set read from ${validated("individuals of SeqPath and isPartOf some SeqPath")}`,
 		'variable read.valid is "true"',
-		'variable read.readings.expression is "SeqPath ⊓ ∃isPartOf.SeqPath · a SeqPath and something that isPartOf a SeqPath"',
+		`variable read.readings.expression is "SeqPath ${DL_SYMBOL.intersection} ${DL_SYMBOL.some}isPartOf.SeqPath · a SeqPath and something that isPartOf a SeqPath"`,
 
 		scenario({ scenario: "A claim reads as the entailment it checks, and its result states it" }),
 		"Essential, for the formal model. A claim holds exactly where its axiom is entailed, K ⊨ axiom, and is unknown where K doesn't entail the axiom and doesn't contradict it. Validating a claim's line returns its reasoning task, its axiom in OWL 2 functional and Manchester syntax and the entailment in DL notation, and the claim's result states the task, the entailment, the verdict and the proof or witness. Source: claim.ts, entailmentOf.",
@@ -65,17 +66,17 @@ export const features: TKirejiExport = {
 		'variable instance.entailment.task is "instance check"',
 		'variable instance.entailment.functional is "ClassAssertion(SeqPath SeqPath:s1)"',
 		'variable instance.entailment.manchester is "Individual: SeqPath:s1 Types: SeqPath"',
-		'variable instance.entailment.dl is "K ⊨ SeqPath:s1 ∈ SeqPath"',
+		`variable instance.entailment.dl is "K ${DL_SYMBOL.entails} SeqPath:s1 ${DL_SYMBOL.member} SeqPath"`,
 		`set subsumption from ${validated("every SeqPath and isPartOf some SeqPath is a SeqPath")}`,
 		'variable subsumption.entailment.task is "subsumption check"',
 		'variable subsumption.entailment.functional is "SubClassOf(ObjectIntersectionOf(SeqPath ObjectSomeValuesFrom(isPartOf SeqPath)) SeqPath)"',
-		'variable subsumption.entailment.dl is "K ⊨ SeqPath ⊓ ∃isPartOf.SeqPath ⊑ SeqPath"',
+		`variable subsumption.entailment.dl is "K ${DL_SYMBOL.entails} SeqPath ${DL_SYMBOL.intersection} ${DL_SYMBOL.some}isPartOf.SeqPath ${DL_SYMBOL.subsumedBy} SeqPath"`,
 		`set retrieval from ${validated("some SeqPath")}`,
 		'variable retrieval.entailment.task is "instance retrieval"',
-		'variable retrieval.entailment.dl is "∃a. K ⊨ a ∈ SeqPath"',
+		`variable retrieval.entailment.dl is "${DL_SYMBOL.some}a. K ${DL_SYMBOL.entails} a ${DL_SYMBOL.member} SeqPath"`,
 		"The claim's result states its entailment and verdict, with its witness, as the subsumption's refusal above states its own:",
 		"set existence from some SeqPath",
-		'variable existence.claim.entails is "∃a. K ⊨ ClassAssertion(SeqPath a)"',
+		`variable existence.claim.entails is "${DL_SYMBOL.some}a. K ${DL_SYMBOL.entails} ClassAssertion(SeqPath a)"`,
 		'variable existence.claim.verdict is "proved"',
 		'matches existence.claim.proof with "the witness is SeqPath:*"',
 

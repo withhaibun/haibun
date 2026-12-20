@@ -11,7 +11,8 @@ import { ShuElement, type TLinkedData, EmptyStateSchema } from "./shu-element.js
 import { shuBaseStyles } from "./styles.js";
 import { domainsRead } from "../controllers/registry-controller.js";
 import { LoadController } from "../controllers/load-controller.js";
-import { linkTpl, paneHref } from "./ref-navigation.js";
+import { linkTpl } from "./ref-navigation.js";
+import { paneHref } from "../derivations/pane-kinds.js";
 import { declaredViews, type TDeclaredView } from "../derivations/declared-views.js";
 import { refusalTpl } from "./load-renders.js";
 

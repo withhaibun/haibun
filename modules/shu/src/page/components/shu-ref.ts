@@ -87,9 +87,9 @@ function termIri(compact: string): string {
 	return iri;
 }
 
-/** A declaration's source, named by its package, path and line. */
-export const sourceRef = (source: TSourceLink, concern?: TPageConcern): TemplateResult =>
-	html`<a href=${source.href} target="_blank" rel="noopener" data-concern=${concern?.concern ?? nothing} data-concern-key=${concern?.key ?? nothing} @click=${(e: Event) => e.stopPropagation()}>${sourceLinkSaid(source)}</a>`;
+/** A declaration's source, named `said`, or by its package, path and line where `said` is undefined, which its tooltip states either way. */
+export const sourceRef = (source: TSourceLink, concern?: TPageConcern, said?: string): TemplateResult =>
+	html`<a href=${source.href} target="_blank" rel="noopener" title=${sourceLinkSaid(source)} data-concern=${concern?.concern ?? nothing} data-concern-key=${concern?.key ?? nothing} @click=${(e: Event) => e.stopPropagation()}>${said ?? sourceLinkSaid(source)}</a>`;
 
 /** A domain, by its key, as a link to its view: the view of the type it persists as, or of the domain itself. */
 export const domainRef = (key: TDomainKey, concern?: TPageConcern): TemplateResult =>

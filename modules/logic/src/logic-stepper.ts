@@ -65,6 +65,7 @@ import { PLAN_CHANGES } from "./domains/plan.js";
 import { declareDomain } from "@haibun/core/lib/domains/declared-at.js";
 import { OUTSIDE_ACTION } from "@haibun/core/lib/domains/vocabularies.js";
 import { MEDIA_TYPE } from "@haibun/core/lib/domains/media-types.js";
+import { DL_SYMBOL } from "@haibun/core/lib/records/domains/axioms.js";
 
 /** The feature's step records, as the members of the steps domain. */
 const steps: TDomainDefinition = declareDomain({
@@ -266,15 +267,13 @@ export default class LogicStepper extends AStepper implements IHasCycles, IHasOp
 		some: {
 			contract: { changes: [] },
 			gwta: `some ${QUANTIFIED}`,
-			description:
-				"Holds where the statement holds for a member of the domain: ∃x ∈ D. P(x). An empty domain doesn't have one. A member's fields are read as x.field, and a list combinator stated before it, such as whose, selects the members.",
+			description: `Holds where the statement holds for a member of the domain: ${DL_SYMBOL.some}x ${DL_SYMBOL.member} D. P(x). An empty domain doesn't have one. A member's fields are read as x.field, and a list combinator stated before it, such as whose, selects the members.`,
 			reading: READING.some,
 		},
 		every: {
 			contract: { changes: [] },
 			gwta: `every ${QUANTIFIED}`,
-			description:
-				"Holds where the statement holds for every member of the domain: ∀x ∈ D. P(x). It holds over an empty domain. A member's fields are read as x.field, and a list combinator stated before it, such as whose, selects the members.",
+			description: `Holds where the statement holds for every member of the domain: ${DL_SYMBOL.all}x ${DL_SYMBOL.member} D. P(x). It holds over an empty domain. A member's fields are read as x.field, and a list combinator stated before it, such as whose, selects the members.`,
 			reading: READING.every,
 		},
 		resolve: {

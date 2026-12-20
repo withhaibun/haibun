@@ -255,7 +255,7 @@ export async function unificationAt(scope: TGoalScope, parent: TFeatureStep, asO
 	const impure = impureProofs(impureProofLines(waypointers), declaredLineLink(scope.ctx.world));
 	const findings = [...linted, ...impure, ...waypointers.flatMap((stepper) => stepper.chainFindings(features))];
 	const snapshot = await snapshotOf(scope, asOf);
-	const sources = { waypoints: entries, watched: watchedStatements, features: suite.features, goals: snapshot.goals };
+	const sources = { waypoints: entries, watched: watchedStatements, features: suite.features };
 	const criteria = criteriaOf(sources, read, criteriaLinks(scope.ctx.world));
 	const requirementClasses = [...read.types];
 	return actionOKWithProducts(UnificationSchema.parse({ ...snapshot, waypoints: entries, watched: watchedStatements, features, findings, suite, criteria, requirementClasses }));

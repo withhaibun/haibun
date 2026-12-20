@@ -5,15 +5,21 @@
  * The chain drawn by the site's graph presenter from the unification its host, the Unification view, gives it.
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
-import { CHAIN_GRAPH, chainNodeNoLinkRefusal, ShuDomainChainView, WAITING_FOR_UNIFICATION } from "./shu-domain-chain-view.js";
+import { CHAIN_GRAPH, chainNodeNoLinkRefusal, FINDINGS_SAID, ShuDomainChainView, WAITING_FOR_UNIFICATION } from "./shu-domain-chain-view.js";
 import * as PageHash from "../controllers/hash-controller.js";
 import { UNIFICATION_PARAM, RPC_METHOD, SHU_EVENT, SHU_TAG } from "../../domains/elements.js";
-import { DOMAIN_UNIFICATION } from "@haibun/core/lib/domains/goal-resolution.js";
-import { factIdOf, factIdWithoutRecordRefusal } from "@haibun/core/lib/seq-path.js";
+import { DOMAIN_UNIFICATION, LINT_FINDING, recordCriterionAddress } from "@haibun/core/lib/domains/goal-resolution.js";
+import { factIdOf } from "@haibun/core/lib/seq-path.js";
+import { OPEN_DECLARATION } from "@haibun/core/lib/rpc-wire.js";
+import { REF_DENOTES } from "@haibun/core/lib/domains/references.js";
+import { sourceLinkSaid } from "@haibun/core/lib/domains/source-link.js";
 import { readingActualityFeature } from "../client-cache/controllers/device-controller.js";
 import { declareFakeGraphPresenter, mountedPresenter } from "../../graph-presenter.test-fake.js";
 import { reportedErrors, setupShuTest, type TShuTestHandle } from "../../test/setup.js";
 import { NODE_KIND, nodeMissingRefusal, type TGraphNode } from "../domains/graph.js";
+import { factNodeId, waypointNodeId } from "../derivations/project-domain-chain.js";
+import { waypointTestCase } from "@haibun/core/lib/domains/earl.js";
+import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
 import { productsMismatchPrefix } from "./shu-element.js";
 import { followPaneRequests } from "../../test/pane-requests.js";
 import { offeredStep, offeredSteps, unknownGoal, type TOffered } from "../../test/unification-fixture.js";
@@ -194,7 +200,36 @@ describe("shu-domain-chain-view", () => {
 		expect(presenter.selected).toBeNull();
 	});
 
-	it("opens the node its presenter states, and stops the click at the chain, so the panel that holds the chain doesn't read it", async () => {
+	it("marks the waypoint whose criterion the address names, as a waypoint's node links it, and lights the features that use it", async () => {
+		const view = mount();
+		const outcome = "Logged in";
+		const waypoint = {
+			outcome,
+			description: "Log in",
+			verdict: VERDICT.unknown,
+			cause: "its proof doesn't hold",
+			method: "WayfareStepper-Logged in",
+			args: {},
+			paramSlots: [],
+			proofStatements: [],
+			wayfareStatements: [],
+			source: { path: "acts.feature.ts" },
+			isBackground: false,
+			usedBy: [],
+			establishedBy: [],
+			standingQuery: null,
+			evaluatedBy: null,
+			readRefusal: null,
+		};
+		view.products = snapshot({ waypoints: [waypoint] });
+		await view.updateComplete;
+		const presenter = await mountedPresenter(view, GRAPH);
+		PageHash.mergeHashParams({ [UNIFICATION_PARAM.CRITERION]: recordCriterionAddress(waypointTestCase(outcome)) }, PageHash.HASH_WRITE.navigation);
+		expect(presenter.selected).toBe(waypointNodeId(outcome));
+		PageHash.mergeHashParams({ [UNIFICATION_PARAM.CRITERION]: undefined }, PageHash.HASH_WRITE.replacement);
+	});
+
+	it("opens the node its presenter states, a domain that isn't a goal at its type's view, and stops the click at the chain, so the panel that holds the chain doesn't read it", async () => {
 		const view = mount();
 		view.products = mkSnap(1);
 		await view.updateComplete;
@@ -206,7 +241,7 @@ describe("shu-domain-chain-view", () => {
 		};
 		document.body.addEventListener(SHU_EVENT.GRAPH_NODE_CLICK, onHost);
 		presenter.dispatchEvent(new CustomEvent(SHU_EVENT.GRAPH_NODE_CLICK, { detail: { nodeId: "d0" }, bubbles: true, composed: true }));
-		expect(deepLink(UNIFICATION_PARAM.GOAL)).toBe("d0");
+		expect(opened.requested).toEqual([{ paneType: "type", persistedAs: "d0" }]);
 		expect(reachedHost).toBe(false);
 		document.body.removeEventListener(SHU_EVENT.GRAPH_NODE_CLICK, onHost);
 		opened.stop();
@@ -221,22 +256,48 @@ describe("shu-domain-chain-view", () => {
 		open.mockRestore();
 	});
 
-	it("routes a fact-instance node click to the step that produced it, a field's fact included, without writing a goal deep link", () => {
+	it("opens the step that produced a fact a reader opens in the graph, a field's fact included, without writing a goal deep link", async () => {
 		const view = mount();
-		const opened = followPaneRequests();
-		const initialAffGoal = deepLink(UNIFICATION_PARAM.GOAL);
 		const whole = factIdOf({ actuality: ACTUALITY_FEATURE, path: [0, 1, 3, 2] });
 		const field = factIdOf({ actuality: ACTUALITY_FEATURE, path: [0, 1, 4] }, "issuer");
-		view.routeNodeClick(chainNode({ id: `fact:${whole}`, kind: NODE_KIND.factInstance, wasGeneratedBy: { factId: whole, domain: "issuer" } }));
-		view.routeNodeClick(chainNode({ id: `fact:${field}`, kind: NODE_KIND.factInstance, wasGeneratedBy: { factId: field, domain: "issuer" } }));
+		view.products = snapshot({ forward: [offeredStep("S", "s", ["issuer"])], satisfiedDomains: ["issuer"], satisfiedFacts: { issuer: [whole, field] } });
+		await view.updateComplete;
+		const presenter = await mountedPresenter(view, GRAPH);
+		const opened = followPaneRequests();
+		const initialAffGoal = deepLink(UNIFICATION_PARAM.GOAL);
+		presenter.openNode(factNodeId(whole));
+		presenter.openNode(factNodeId(field));
 		expect(opened.requested).toEqual([
 			{ paneType: "entity", persistedAs: SEQ_PATH_LABEL, id: whole },
 			{ paneType: "entity", persistedAs: SEQ_PATH_LABEL, id: `${ACTUALITY_FEATURE}.0.1.4` },
 		]);
 		expect(deepLink(UNIFICATION_PARAM.GOAL)).toBe(initialAffGoal);
-		expect(() => view.routeNodeClick(chainNode({ id: "f", kind: NODE_KIND.factInstance, wasGeneratedBy: { factId: "issuer-1", domain: "issuer" } }))).toThrow(
-			factIdWithoutRecordRefusal("issuer-1"),
-		);
 		opened.stop();
+	});
+
+	it("lists what the unification's lint found above the graph, each step, domain and declaration a link to its view", async () => {
+		const source = { package: "@haibun/example", path: "features/a.feature.ts", line: 3, href: "https://example.org/features/a.feature.ts#L3" };
+		const view = mount();
+		view.products = snapshot({
+			findings: [
+				{ kind: LINT_FINDING.UNSUPPLIED_STEP, stepperName: "S", stepName: "s", inputDomain: "order" },
+				{ kind: LINT_FINDING.UNREACHABLE_DOMAIN, domain: "dead" },
+				{ kind: LINT_FINDING.UNUSED_WAYPOINT, waypoint: "Made", remedy: { do: OPEN_DECLARATION, source } },
+			],
+		});
+		await view.updateComplete;
+		const section = view.shadowRoot?.querySelector<HTMLDetailsElement>(targetSelector(SHU_TARGETS["domain-chain-findings"]));
+		expect(section?.querySelector("summary")?.textContent).toBe(`${FINDINGS_SAID} (3)`);
+		const refs = [...(section?.querySelectorAll(`${targetSelector(SHU_TARGETS["domain-chain-finding"])} shu-ref`) ?? [])].map((ref) => [
+			ref.getAttribute("kind"),
+			JSON.parse(ref.getAttribute("linkTarget") ?? "{}"),
+		]);
+		expect(refs).toEqual([
+			["step", { method: "S-s" }],
+			[REF_DENOTES.type, { domain: "order" }],
+			[REF_DENOTES.type, { domain: "dead" }],
+		]);
+		const link = section?.querySelector<HTMLAnchorElement>(targetSelector(SHU_TARGETS["domain-chain-declaration"]));
+		expect([link?.href, link?.textContent]).toEqual([source.href, sourceLinkSaid(source)]);
 	});
 });
