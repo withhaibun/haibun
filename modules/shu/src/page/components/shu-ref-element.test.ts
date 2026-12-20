@@ -2,8 +2,8 @@
 /**
  * A reference lit reuses for another record shows that record: its text and its address follow the attributes. A reference to a record
  * that carries bytes (its type declares a `content` call, as a File's does) is the page's one file view: it reads the bytes through the
- * call its type declares, shows them as an image where the reference shows its image, offers the control that saves them, and shows the
- * refusal's remedy where the caller may not read them.
+ * call its type declares, shows them as an image where the reference shows its image, and shows the refusal's remedy where the caller
+ * may not read them. It links the record's view, which saves the file.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { html, render, type TemplateResult } from "lit";
@@ -13,6 +13,7 @@ import { passedStatementTpl, recordRef } from "./shu-ref.js";
 import "./shu-ref-element.js";
 import type { ShuRef } from "./shu-ref-element.js";
 import { renderRef, type TRef } from "../derivations/markdown.js";
+import { refHref } from "./ref-navigation.js";
 import { safeHTML } from "../derivations/safe-html.js";
 import { newPage, stepsShown } from "../../test/setup.js";
 import { catalogOf, declareRegistry, type TCatalogSpec } from "../../test/catalog-fixture.js";
@@ -28,7 +29,6 @@ vi.mock("../controllers/file-controller.js", () => ({
 		fileReads.calls.push(call);
 		return fileReads.refuse === undefined ? Promise.resolve(FILE_BYTES) : Promise.reject(fileReads.refuse);
 	}),
-	downloadFile: vi.fn(async () => undefined),
 }));
 
 /** The File the reference names, and the words it shows it by. */
@@ -119,10 +119,11 @@ describe("a reference to a record that carries bytes", () => {
 		expect(image?.getAttribute("alt")).toBe(WORDS);
 	});
 
-	it("offers the control that saves the file beside its words, and no image", async () => {
+	it("links the record's view, which saves the file, with no control of its own and no image", async () => {
 		const ref = await openReference(recordRef(SHOT.target, WORDS), false);
 		expect(ref.shadowRoot?.querySelector("code")?.textContent).toBe(WORDS);
-		expect(ref.shadowRoot?.querySelector(".ref-download")?.getAttribute("title")).toBe(`Download ${WORDS}`);
+		expect(ref.shadowRoot?.querySelector("a")?.getAttribute("href")).toBe(refHref(SHOT));
+		expect(ref.shadowRoot?.querySelector("button")).toBeNull();
 		expect(ref.shadowRoot?.querySelector("img")).toBeNull();
 	});
 

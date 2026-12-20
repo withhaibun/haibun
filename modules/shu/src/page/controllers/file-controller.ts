@@ -1,4 +1,4 @@
-/** Saves a file a view offers, for a view's save or download control, and opens one a browser shows in a tab of its own, or the
+/** Saves a file a view offers, for a view's save control, and opens one a browser shows in a tab of its own, or the
  *  source of a declaration. */
 import { MEDIA_TYPE, isImageFormat } from "@haibun/core/lib/domains/media-types.js";
 import { SentFileSchema, fileDataBlob } from "@haibun/core/lib/domains/media-object.js";
@@ -29,12 +29,6 @@ export function showFile(content: Blob, name: string, fragment: string | undefin
  *  as a link of `sourceRef` opens it. */
 export function openDeclaration(source: TSourceLink): void {
 	window.open(source.href, "_blank", "noopener");
-}
-
-/** Reads the bytes a record's declared file call provides, and saves them through the browser. */
-export async function downloadFile(call: TFileCall): Promise<void> {
-	const { file, name } = await followCall(reads(call.method, call.params), call.summary, SentFileSchema);
-	saveFile(fileDataBlob(file), name);
 }
 
 /** Reads the bytes a record's declared file call provides, and returns an object URL where they are an image. Throws the read's failure. */

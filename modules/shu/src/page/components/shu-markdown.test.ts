@@ -23,7 +23,6 @@ vi.mock("../controllers/file-controller.js", () => ({
 		fileReads.calls.push(call);
 		return Promise.resolve(FILE_BYTES);
 	}),
-	downloadFile: vi.fn(async () => undefined),
 }));
 
 /** The catalog the text's image is read against, and the step its File's records offer. */

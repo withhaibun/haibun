@@ -13,9 +13,8 @@
  *   inline-image: show the bytes the record carries as an image, which is how a markdown image link and a record's attached file read
  *   data-concern, data-concern-key: the page target the reference is, which the host keeps in place of its element's concern
  *
- * A reference to a record whose type declares a `content` call (a File's record) is the page's one file view: it shows the control that
- * saves the file, and where it shows the record's image it reads the bytes by the file's own access rules, showing them or the
- * refusal that kept them.
+ * A reference to a record whose type declares a `content` call (a File's record) links the record's view, which saves the file, and
+ * where it shows the record's image it reads the bytes by the file's own access rules, showing them or the refusal that kept them.
  */
 import { labelledAs } from "./accessible-attributes.js";
 import { html, css, unsafeCSS, nothing, type TemplateResult } from "lit";
@@ -53,13 +52,6 @@ export class ShuRef extends ShuElement<typeof EmptyStateSchema> {
 		/* A view whose text a ref is part of states the ref's font through these, which cross the ref's shadow root. */
 		.unresolved { text-decoration: underline dotted; cursor: help; }
 		code { font-family: var(--shu-ref-font, var(--shu-font-family)); font-size: var(--shu-ref-font-size, var(--shu-font-sm)); }
-		.ref-download {
-			display: inline-flex; align-items: center; justify-content: center; padding: 0 var(--shu-space-2); font: inherit; font-size: var(--shu-font-sm);
-			min-width: var(--shu-control-target); min-height: var(--shu-control-target);
-			background: var(--shu-bg-input); color: var(--shu-fg); border: var(--shu-border-w) solid var(--shu-border-strong);
-			border-radius: var(--shu-radius); cursor: pointer; line-height: 1.2;
-		}
-		.ref-download:hover { background: var(--shu-bg-hover); }
 		.ref-inline-image { max-width: min(100%, 45ch); max-height: 20lh; border-radius: var(--shu-radius); border: var(--shu-border-w) solid var(--shu-border); object-fit: contain; }
 	`;
 
@@ -122,15 +114,6 @@ export class ShuRef extends ShuElement<typeof EmptyStateSchema> {
 		}
 	}
 
-	#onDownload = async (e: Event): Promise<void> => {
-		e.stopPropagation();
-		e.preventDefault();
-		const call = this.#fileCall(this.parsedRef());
-		if (call === undefined) return;
-		const { downloadFile } = await fileController();
-		await downloadFile(call);
-	};
-
 	render(): TemplateResult {
 		if (this.kind === "" || this.linkTarget === "") throw new Error("<shu-ref> has no kind or no linkTarget. Create it with renderRef or refTpl, which set both.");
 		const ref = this.parsedRef();
@@ -146,13 +129,9 @@ export class ShuRef extends ShuElement<typeof EmptyStateSchema> {
 					: unresolved !== undefined
 						? html`<span class="unresolved" title=${unresolved} ${labelledAs(`${this.text}: ${unresolved}`)}>${words}</span>`
 						: linkTpl(ref === undefined ? undefined : refHref(ref), words);
-		const downloadable = this.#fileCall(ref) !== undefined;
-		const downloadBtn = downloadable
-			? html`<button type="button" class="ref-download" title=${`Download ${this.text}`} ${labelledAs(`Download ${this.text}`)} @click=${this.#onDownload}>⬇</button>`
-			: nothing;
 		const image = this.inlineImage && this.imageUrl !== undefined ? html`<img class="ref-inline-image" src=${this.imageUrl} alt=${this.text} />` : nothing;
 		const refusal = this.inlineImage && this.fileRefusal !== undefined ? refusalTpl(this.fileRefusal) : nothing;
-		return downloadable || image !== nothing || refusal !== nothing ? html`${refusal}${image}<span class="ref-line">${link}${downloadBtn}</span>` : link;
+		return image !== nothing || refusal !== nothing ? html`${refusal}${image}<span class="ref-line">${link}</span>` : link;
 	}
 }
 
