@@ -13,12 +13,12 @@ export const SourceReachInputSchema = z.object({
 	bases: z.array(z.string()),
 	cwd: z.string(),
 });
-/** The files each listed stepper reaches by its key, and the files the bases reach. */
+/** The files each listed stepper reaches by its key, the files the bases reach, the files each feature source reaches by its path, and the files the backgrounds reach. */
 const ReachedFilesSchema = z.record(z.string(), z.array(z.string()));
-export const SourceReachOutputSchema = z.object({ steppers: ReachedFilesSchema, bases: z.array(z.string()), features: ReachedFilesSchema });
+export const SourceReachOutputSchema = z.object({ steppers: ReachedFilesSchema, bases: z.array(z.string()), features: ReachedFilesSchema, backgrounds: z.array(z.string()) });
 
 export default runTask(SourceReachInputSchema, ({ steppers, bases, cwd }) => {
 	const reach = sourceReach(steppers, bases, cwd);
 	const listed = (reached: ReadonlyMap<string, ReadonlySet<string>>) => Object.fromEntries([...reached].map(([key, files]) => [key, [...files]]));
-	return Promise.resolve({ steppers: listed(reach.steppers), bases: [...reach.bases], features: listed(reach.features) });
+	return Promise.resolve({ steppers: listed(reach.steppers), bases: [...reach.bases], features: listed(reach.features), backgrounds: [...reach.backgrounds] });
 });

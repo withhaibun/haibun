@@ -72,6 +72,8 @@ export const SpeclSchema = zr.looseObject({
 
 /** The directory of a base that holds its features. */
 export const FEATURES_DIR = "features";
+/** The directory of a base that holds its backgrounds. */
+export const BACKGROUNDS_DIR = "backgrounds";
 
 export type TSpecl = z.infer<typeof SpeclSchema>;
 

@@ -24,6 +24,14 @@ export const featureImportsKey = (path: string): string => `${FEATURE_IMPORTS}${
 /** Whether `key` names the digest of the sources a feature's file imports. */
 export const isFeatureImportsKey = (key: string): boolean => key.startsWith(FEATURE_IMPORTS);
 
+/** The key of the digest of the lines a config's backgrounds expand to, which every feature reads: a feature's lines resolve against every
+ *  background of its bases. */
+export const BACKGROUND_LINES = "background lines";
+
+/** The digest of the lines backgrounds expand to: the SHA-256 of each background's path from its base with its content, in the order read. */
+export const backgroundLinesDigest = (backgrounds: readonly { path: string; content: string }[]): string =>
+	sha256(backgrounds.map(({ path, content }) => JSON.stringify([path, content])).join("\n"));
+
 /** The digest of an actuality: the SHA-256 of each source its features could read with its digest, sorted, so a record states one digest
  *  however many steppers and roots its features read. */
 export const actualityDigest = (sources: TDigest): TDigest => ({

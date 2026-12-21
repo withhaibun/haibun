@@ -27,6 +27,7 @@ import type { watchEventLoop } from "@haibun/core/lib/adapters/event-loop-watch.
 type TActualities = Pick<
 	typeof actualities,
 	| "verificationOf"
+	| "expandedBackgroundsOf"
 	| "recordsStoreAt"
 	| "rootHashes"
 	| "handOver"

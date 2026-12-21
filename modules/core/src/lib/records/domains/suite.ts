@@ -6,7 +6,7 @@
 import * as z from "zod";
 import { CauseSchema } from "../../actuality/domains/feature-trace.js";
 import { EARL_LABEL, EarlOutcomeSchema } from "../../domains/earl.js";
-import { SEQ_PATH_LABEL, SOURCE_VERSION_LABEL, STORE_READ_LABEL } from "../../domains/record-labels.js";
+import { BACKGROUND_LINES_LABEL, SEQ_PATH_LABEL, SOURCE_VERSION_LABEL, STORE_READ_LABEL } from "../../domains/record-labels.js";
 
 /** The key whose presence makes a JSON file a suite. Any other JSON file a command line names first is a config. */
 export const SUITE_KEY = "configs";
@@ -22,8 +22,8 @@ export const RECORDS_STORE_BOUND = 5_000_000;
 export const SuiteSchema = z.object({ $schema: z.string().optional(), description: z.string().optional(), [SUITE_KEY]: z.array(z.string()).min(1) }).strict();
 
 /** The types of the records a run writes to its repository's store: the EARL assertions of its features and waypoints, with their
- *  assertors, subjects, test cases and results, the records of its levels, and the sources and store keys each feature's trace used. A
- *  direct run reads the store beside its own for these types alone. */
+ *  assertors, subjects, test cases and results, the records of its levels, the sources and store keys each feature's trace used, and the
+ *  lines each config's backgrounds expand to. A direct run reads the store beside its own for these types alone. */
 export const RECORDS_STORE_TYPES: readonly string[] = [
 	EARL_LABEL.assertion,
 	EARL_LABEL.assertor,
@@ -33,6 +33,7 @@ export const RECORDS_STORE_TYPES: readonly string[] = [
 	SEQ_PATH_LABEL,
 	SOURCE_VERSION_LABEL,
 	STORE_READ_LABEL,
+	BACKGROUND_LINES_LABEL,
 ];
 
 /** The domains of a run's name, its feature filter, and the products that starting, reading and stopping a run of a config's features

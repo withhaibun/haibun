@@ -19,13 +19,14 @@ import {
 	rootHashes,
 	sameSourceKeyRefusal,
 	sourceReach,
+	sourcesDigest,
 	tsconfigUnreadableLead,
 	type TRootHashes,
 } from "./dependency-state.js";
 import { conditionMapWithoutTargetRefusal } from "./workspace-lib.js";
 
 /** The state of `roots` with a reach that holds no stepper, so each root's digest holds every file. */
-const wholeState = (roots: readonly string[]) => dependencyState(roots, { steppers: new Map(), bases: new Set(), features: new Map() });
+const wholeState = (roots: readonly string[]) => dependencyState(roots, { steppers: new Map(), bases: new Set(), features: new Map(), backgrounds: new Set<string>() });
 
 /** Creates a temporary git repository with the given files and returns its real path. The files aren't committed,
  *  because the state is read from the working tree. */
@@ -50,7 +51,7 @@ describe("the state of a group's dependencies", () => {
 
 	it("reads each root once across the calls that share its hashed roots, and reads it again for a call that doesn't", async () => {
 		const repo = aRepository({ "features/a.feature": "Feature: a\n" });
-		const reach = { steppers: new Map(), bases: new Set<string>(), features: new Map() };
+		const reach = { steppers: new Map(), bases: new Set<string>(), features: new Map(), backgrounds: new Set<string>() };
 		const hashed: TRootHashes = rootHashes();
 		const before = await dependencyState([repo], reach, undefined, hashed);
 		nodeFS.writeFileSync(path.join(repo, "features/a.feature"), "Feature: a, changed\n");
@@ -61,7 +62,7 @@ describe("the state of a group's dependencies", () => {
 
 	it("reads a root once for groups that exclude different directories, and each digest leaves out its own", async () => {
 		const repo = aRepository({ "features/a.feature": "Feature: a\n", "other/b.txt": "b\n" });
-		const reach = { steppers: new Map(), bases: new Set<string>(), features: new Map() };
+		const reach = { steppers: new Map(), bases: new Set<string>(), features: new Map(), backgrounds: new Set<string>() };
 		const hashed = rootHashes();
 		const [plain, noFeatures, noOther] = [
 			await dependencyState([repo], reach, undefined, hashed),
@@ -391,13 +392,14 @@ describe("the sources a config's bases reach", () => {
 			"shared.ts": 'export const shared = "s";\n',
 		});
 		const [ofA, ofB] = [featureImportsKey("/features/a.feature.ts"), featureImportsKey("/features/b.feature.ts")];
-		const { features, bases } = sourceReach([], [repo], repo);
+		const { features, bases, backgrounds } = sourceReach([], [repo], repo);
 		expect([...(features.get("/features/a.feature.ts") ?? [])].map((file) => path.relative(repo, file)).sort(), "a's file imports its helper and the shared source").toEqual([
 			path.join("features", "support", "helper.ts"),
 			"shared.ts",
 		]);
 		expect([...(features.get("/features/b.feature.ts") ?? [])], "b's file imports nothing").toEqual([]);
-		expect([...bases].map((file) => path.relative(repo, file)).sort(), "the backgrounds and what they import, which every feature reads").toEqual([
+		expect([...bases].map((file) => path.relative(repo, file)).sort(), "the base's sources outside its features and backgrounds, which every feature reads").toEqual(["shared.ts"]);
+		expect([...backgrounds].map((file) => path.relative(repo, file)).sort(), "the backgrounds and what they import").toEqual([
 			path.join("backgrounds", "page.feature.ts"),
 			"shared.ts",
 		]);
@@ -412,7 +414,11 @@ describe("the sources a config's bases reach", () => {
 			[".", ofA, ofB, featureImportsKey("/features/support/helper.ts")].sort(),
 		);
 		expect(await changed("features/support/helper.ts"), "a source a alone imports").toEqual([ofA]);
-		expect(await changed("shared.ts"), "a source the backgrounds import, which a's file imports too").toEqual(["."]);
+		expect(await changed("shared.ts"), "a source of the base outside its features and backgrounds, which a's file imports too").toEqual(["."]);
+		const ofBackgrounds = () => sourcesDigest(sourceReach([], [repo], repo).backgrounds, repo);
+		const before = ofBackgrounds();
+		expect(await changed("backgrounds/page.feature.ts"), "a background's source, which a feature reads through the lines it expands to").toEqual([]);
+		expect(ofBackgrounds(), "the digest of the backgrounds' sources states the change").not.toBe(before);
 		expect(await changed("features/b.feature.ts"), "a feature's own file, whose digest a caller holds apart").toEqual([]);
 	});
 

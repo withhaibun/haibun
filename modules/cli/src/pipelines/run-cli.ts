@@ -43,7 +43,7 @@ import type { TCliPorts, TConfigFiles } from "../ports.js";
 import type { IQuadLayer, IQuadStore } from "@haibun/core/lib/steps/ports.js";
 import { recordTime } from "@haibun/core/lib/actuality/domains/record-time.js";
 import { recordEvents, recordingOf, runSubjectOf, verifiedFields, type TRecording } from "./run-records.js";
-import { forgetOutcome, recordExternal, verifiedWithEvidence } from "./group-evidence.js";
+import { forgetOutcome, recordExternal, verifiedDependencies, verifiedWithEvidence } from "./group-evidence.js";
 import { CLI, columns, terms, type THelpEntry } from "../domains/help.js";
 import { OPTION_LIST, rehearses } from "../domains/suite.js";
 import { runSuite, suiteOf, suiteStays, type TSuiteRead } from "./suite.js";
@@ -361,7 +361,7 @@ async function informantsRun(r: TRunCommand, shell: NodeJS.ProcessEnv, ports: TC
 		const at = path.resolve(r.runDir, informant);
 		const informing = runCommandOf([at], r.runDir, ports.fs);
 		const { verificationInput } = await runStartOf(informing, shell, ports);
-		const informingVerification = verificationInput === undefined ? undefined : await verifiedWithEvidence(ports, verificationInput);
+		const informingVerification = verificationInput === undefined ? undefined : await verifiedWithEvidence(ports, false, verificationInput);
 		const left = informingVerification === undefined ? undefined : ports.actualities.externalLeftAgainst(informingVerification);
 		if (verification.inputs.every((key) => left?.[key] === verification.external[key])) continue;
 		console.info(`${OPTION_ONCE}: ${informant} didn't leave the directory ${verification.inputs.join(", ")} as ${path.basename(r.runDir)} reads it, so it runs first`);
@@ -384,7 +384,7 @@ async function showSteppers(specl: TSpecl, steppers: TCliPorts["steppers"]): Pro
  *  evidence about them, and undefined where one changed. A directory the steppers keep outside the repository changes as features run, so
  *  the verification states it as the actuality left it. */
 async function heldThroughout(before: NonNullable<TVerified>, input: TVerificationInput, ports: TCliPorts): Promise<TVerified> {
-	const after = await ports.actualities.verificationOf(input);
+	const after = await verifiedDependencies(ports, false, input);
 	const held =
 		after !== undefined &&
 		Object.keys(before.digest).length === Object.keys(after.digest).length &&

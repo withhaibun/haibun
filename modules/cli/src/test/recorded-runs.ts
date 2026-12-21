@@ -44,6 +44,7 @@ export const conditionsOf = (dir: string, config: string, more: Partial<Paramete
 	filter: [],
 	options: {},
 	moduleOptions: {},
+	environment: {},
 	externalDirectories: [],
 	...more,
 });
@@ -51,7 +52,7 @@ export const conditionsOf = (dir: string, config: string, more: Partial<Paramete
 /** Returns the verification of a run of `config` from `dir` under `conditionsOf` those conditions, with what the store holds of them: `ownEvidence`
  *  where it is given, as a process that records the runs it starts holds them, else the repository's store. */
 export async function verifiedIn(dir: string, config: string, more: Partial<Parameters<typeof verificationOf>[0]> = {}, ownEvidence?: IQuadStore): Promise<TVerification> {
-	const v = await verifiedWithEvidence({ ...cliPorts(), ownEvidence }, conditionsOf(dir, config, more));
+	const v = await verifiedWithEvidence({ ...cliPorts(), ownEvidence }, false, conditionsOf(dir, config, more));
 	if (v === undefined) throw new Error(`${dir} doesn't have a readable state`);
 	return v;
 }

@@ -350,6 +350,7 @@ describe("whether a run would repeat the outcome of an earlier run", () => {
 				filter: [],
 				options,
 				moduleOptions,
+				environment: {},
 				externalDirectories: [],
 			})) as never;
 		await recordOutcome(await v(), config, STATUS.failed);
@@ -375,6 +376,7 @@ describe("whether a run would repeat the outcome of an earlier run", () => {
 					filter: [],
 					options,
 					moduleOptions,
+					environment: {},
 					externalDirectories: [],
 				})) as never,
 				config,

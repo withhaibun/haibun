@@ -20,18 +20,30 @@ import nodeFS from "node:fs";
 import { randomUUID } from "node:crypto";
 import os from "node:os";
 import path from "node:path";
+import { pathToFileURL } from "node:url";
 import { isDeepStrictEqual } from "node:util";
 import * as z from "zod";
 import type { TSpecl } from "@haibun/core/lib/actuality.js";
 import type { TRunPolicyConfig } from "@haibun/core/run-policy/domains/run-policy.js";
-import { EVENT_TYPE, NDJSON, PORT_OFFSET, RECORDED_STATUS, STAY, type TExecutorResult } from "@haibun/core/lib/domains/protocol.js";
-import { ACTUALITIES_FILE, dependencyRoots, dependencyState, featureSources, repositoryTop, rootHashes } from "@haibun/core/lib/adapters/dependency-state.js";
+import { BASE_PREFIX, EVENT_TYPE, NDJSON, PORT_OFFSET, RECORDED_STATUS, STAY, type TExecutorResult } from "@haibun/core/lib/domains/protocol.js";
+import {
+	ACTUALITIES_FILE,
+	dependencyRoots,
+	dependencyState,
+	featureSources,
+	repositoryTop,
+	rootHashes,
+	sameSourceKeyRefusal,
+	sourcesDigest,
+} from "@haibun/core/lib/adapters/dependency-state.js";
 import { sourceReachIn } from "@haibun/core/lib/adapters/source-reach.js";
+import { expandedBackgrounds } from "@haibun/core/lib/actuality/adapters/expanded-backgrounds.js";
+import type { TModuleOptions } from "@haibun/core/lib/world.js";
 import { workerPool } from "@haibun/core/lib/workers/adapters/piscina-pool.js";
 import { SEQ_PATH_FIELD, StepLineSchema, stepLine } from "@haibun/core/lib/seq-path.js";
 import type { TLevelRecords } from "@haibun/core/lib/actuality/pipelines/move-actuality.js";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
-import { DigestSchema, DigestTextSchema, FEATURE_SOURCE, sha256 } from "@haibun/core/lib/domains/digest.js";
+import { BACKGROUND_LINES, DigestSchema, DigestTextSchema, FEATURE_SOURCE, sha256 } from "@haibun/core/lib/domains/digest.js";
 import { CLI_SCHEMAS, SCHEMA_KEY, SCHEMA_PACKAGES, schemaHrefFor } from "@haibun/core/lib/adapters/schema-href.js";
 import { ExternalSchema, type TEvidence, type TExternal } from "@haibun/core/lib/actuality/domains/feature-trace.js";
 import { shouldProcess } from "@haibun/core/lib/actuality/adapters/feature-files.js";
@@ -70,10 +82,11 @@ export function machineKey(): string {
 }
 
 /** The conditions of an actuality of a group: the configuration path and its contents, the feature bases, the working
- *  directory, the feature filter, the options, the module options, the policy and the steppers added beyond the
- *  configuration. verificationOf reads the dependency state through the configuration, the bases and the working
- *  directory. actualityConditions derives the key from every condition except the bases, the working directory and
- *  PER_ACTUALITY_OPTIONS, with the configuration path relative to the top of its repository. */
+ *  directory, the feature filter, the options, the module options, the environment the configuration states, the policy and the
+ *  steppers added beyond the configuration. verificationOf reads the dependency state through the configuration, the bases and the
+ *  working directory. actualityConditions derives the key from every condition except the bases, the working directory, the
+ *  environment, which the configuration and the module options state already, and PER_ACTUALITY_OPTIONS, with the configuration path
+ *  relative to the top of its repository. */
 type TActualityConditions = {
 	configPath: string;
 	specl: TSpecl;
@@ -81,7 +94,9 @@ type TActualityConditions = {
 	cwd: string;
 	filter: readonly string[];
 	options: Record<string, unknown>;
-	moduleOptions: Record<string, unknown>;
+	moduleOptions: TModuleOptions;
+	/** Each variable the configuration's `.env` file and `env` state, at the value a run reads: the shell's where the shell states it. */
+	environment: Readonly<Record<string, string>>;
 	policy?: TRunPolicyConfig;
 	withSteppers?: readonly string[];
 	/** The directories the config's steppers keep outside the repository's tracked files, by path from the working directory. */
@@ -102,7 +117,7 @@ const stable = (value: unknown): string =>
  *  working directory. They determine the dependency roots, and the content of the roots determines the state. The
  *  configuration's path is the one the caller states, so a caller states it relative to the repository's top and the
  *  key is the same in every checkout. */
-export function actualityConditions(c: Omit<TActualityConditions, "externalDirectories">): string {
+export function actualityConditions(c: Omit<TActualityConditions, "externalDirectories" | "environment">): string {
 	const options = Object.fromEntries(Object.entries(c.options).filter(([k]) => !PER_ACTUALITY_OPTIONS.has(k)));
 	const keyed = {
 		configPath: c.configPath,
@@ -140,6 +155,22 @@ const VerificationSchema = z.object({
 });
 export type TVerification = z.infer<typeof VerificationSchema>;
 
+/** The backgrounds of a config's bases, as a reader of the lines they expand to takes them: the config by its file's URL, the digest of
+ *  the module options and environment they load under, the digest of their sources and of each source those import, and what a worker
+ *  loads them with: the bases by their absolute paths, the module options and the environment. */
+export type TBackgroundsRead = { config: string; options: string; sources: string; bases: string[]; moduleOptions: TModuleOptions; environment: Record<string, string> };
+
+/** A verification as `verificationOf` reads it: where the bases hold a background source, its digest states every source but the lines
+ *  the backgrounds expand to, and `backgrounds` states what a reader of those lines takes. */
+export type TDependenciesRead = TVerification & { backgrounds?: TBackgroundsRead };
+
+/** The variable that states PORT_OFFSET. A worker that loads backgrounds doesn't hold it, so a run that moves its ports reads the lines a
+ *  run that doesn't reads. */
+const PORT_OFFSET_VARIABLE = `${BASE_PREFIX}${PORT_OFFSET}`;
+
+/** Loads the backgrounds a verification states in a worker of their own, and returns the digest of the lines they expand to. */
+export const expandedBackgroundsOf = ({ bases, moduleOptions, environment }: TBackgroundsRead): Promise<string> => expandedBackgrounds({ bases, moduleOptions, environment });
+
 /** The name of a run that `v` verifies, by the digest of its conditions, the state of its dependencies and its features' sources, which a
  *  launcher names the process grants of its features by, so a run whose inputs hold as they were reads the grants found then. */
 export const verifiedRunKey = (v: TVerification): string => sha256(stable({ machine: v.machine, conditions: v.conditions, digest: v.digest, sources: v.sources }));
@@ -147,7 +178,8 @@ export const verifiedRunKey = (v: TVerification): string => sha256(stable({ mach
 /** Writes a verification to a file of its own in `dir`, for the process a launcher starts, and returns the file's path. */
 export function handOver(v: TVerification, dir: string): string {
 	const file = path.join(dir, `haibun-verification-${process.pid}-${randomUUID()}.json`);
-	nodeFS.writeFileSync(file, JSON.stringify(v));
+	// The file holds what the handoff's schema states, so it holds neither the options nor the environment a read of backgrounds takes.
+	nodeFS.writeFileSync(file, JSON.stringify(VerificationSchema.parse(v)));
 	return file;
 }
 
@@ -163,8 +195,10 @@ export { rootHashes };
 
 /** Returns the present state of a group's dependencies with an actuality's place in the actualities file. Returns undefined where the
  *  state can't be read. A caller then runs the group without consulting the file and doesn't record it. Every path the
- *  file records is relative to the top of the configuration's repository, so the file is the same in every checkout. A caller that passes `hashed` hashes each root once across its calls. */
-export async function verificationOf(c: TActualityConditions, hashed = rootHashes()): Promise<TVerification | undefined> {
+ *  file records is relative to the top of the configuration's repository, so the file is the same in every checkout. A caller that passes `hashed` hashes each root once across its calls.
+ *  Where the bases hold a background source, the digest leaves out the sources the backgrounds alone reach, and the result states the
+ *  backgrounds, for a caller to hold the digest of the lines they expand to under `BACKGROUND_LINES`. Throws where a source has that key. */
+export async function verificationOf(c: TActualityConditions, hashed = rootHashes()): Promise<TDependenciesRead | undefined> {
 	const configDir = path.dirname(path.resolve(c.configPath));
 	const top = await repositoryTop(configDir, hashed);
 	const roots = dependencyRoots(c.specl, c.bases, configDir, c.cwd);
@@ -179,7 +213,19 @@ export async function verificationOf(c: TActualityConditions, hashed = rootHashe
 	const inputs = directories.filter(({ directory }) => !cleared.includes(directory)).map(({ key }) => key);
 	const external = externalState(directories);
 	const [file, machine, filter, bases] = [path.join(configDir, ACTUALITIES_FILE), machineKey(), c.filter.join(","), c.bases.map(fromTop).join(", ")];
-	return { file, machine, conditions, filter, digest, bases, sources: sources.digests, external, inputs, store: path.join(top, RECORDS_STORE_FILE) };
+	const verification = { file, machine, conditions, filter, digest, bases, sources: sources.digests, external, inputs, store: path.join(top, RECORDS_STORE_FILE) };
+	if (reach.backgrounds.size === 0) return verification;
+	if (digest[BACKGROUND_LINES] !== undefined) throw new Error(sameSourceKeyRefusal(BACKGROUND_LINES));
+	const environment = Object.fromEntries(Object.entries(c.environment).filter(([name]) => name !== PORT_OFFSET_VARIABLE));
+	const backgrounds: TBackgroundsRead = {
+		config: pathToFileURL(path.resolve(c.configPath)).href,
+		options: sha256(stable({ moduleOptions: c.moduleOptions, environment })),
+		sources: sourcesDigest(reach.backgrounds, top),
+		bases: c.bases.map((base) => path.resolve(c.cwd, base)),
+		moduleOptions: c.moduleOptions,
+		environment,
+	};
+	return { ...verification, backgrounds };
 }
 
 /** Returns the file of the store of records of the repository that holds `dir`, by its absolute path, or undefined where no git checkout

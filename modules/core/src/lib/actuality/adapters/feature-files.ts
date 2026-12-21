@@ -5,7 +5,7 @@
  */
 import nodeFS from "fs";
 import path from "path";
-import { FEATURES_DIR, type TFeature, type TFeaturesBackgrounds } from "../domains/actuality.js";
+import { BACKGROUNDS_DIR, FEATURES_DIR, type TFeature, type TFeaturesBackgrounds } from "../domains/actuality.js";
 import type { TBase } from "../domains/world.js";
 import { BASE_WITHOUT_FEATURES, type TFeatureSource } from "../ports.js";
 import { KIREJI_FEATURE_EXTENSION, withName } from "../../domains/features.js";
@@ -52,7 +52,7 @@ export const toBdd = (feature: TkirejiFeature): TBddWithLineMap => {
 };
 
 /** The kind of a background, and the directory of a base that holds them. */
-const BACKGROUND_KIND = { kind: "background", plural: "backgrounds" } as const;
+const BACKGROUND_KIND = { kind: "background", plural: BACKGROUNDS_DIR } as const;
 
 /** The feature source that reads a file system. */
 export const featureFiles = (fs: TFileSystem): TFeatureSource => ({

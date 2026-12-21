@@ -74,6 +74,9 @@ export const SOURCE_VERSION_LABEL = "SourceVersion";
 /** A feature's read of a store key: PROV's qualified usage of the key, which states the feature whose write the read returned. */
 export const STORE_READ_LABEL = "StoreRead";
 
+/** The lines a config's backgrounds expand to under its options, by their digest, with the digest of the sources they were read from. */
+export const BACKGROUND_LINES_LABEL = "BackgroundLines";
+
 /** The facts graph. Each record is one product of a step, and links the step that produced it. */
 export const FACT_LABEL = "facts";
 

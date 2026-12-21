@@ -20,7 +20,7 @@ import { createRequire } from "node:module";
 import path from "node:path";
 import * as z from "zod";
 import { CAPTURE } from "../domains/protocol.js";
-import { FEATURES_DIR, namesPackage, type TSpecl } from "../actuality/domains/actuality.js";
+import { BACKGROUNDS_DIR, FEATURES_DIR, namesPackage, type TSpecl } from "../actuality/domains/actuality.js";
 import { gitEnv } from "./listed-files.js";
 import { createSteppers, errorDetail } from "../domains/util.js";
 import { constructorName } from "../domains/constructor-name.js";
@@ -280,9 +280,16 @@ function importedFiles(file: string, resolved: Map<string, string[]>): string[] 
 export type TStepperSource = { key: string; entry: string; pages: boolean };
 
 /** What a config's features can read of its sources: the files each listed stepper's imports reach, by its key, with the inputs of the
- *  browser bundles where it loads pages; the files the sources of each base outside its features directory import, which every feature
- *  reads; and the files each source in a base's features directory imports, by the path a feature's result states, which that feature reads. */
-export type TSourceReach = { steppers: ReadonlyMap<string, ReadonlySet<string>>; bases: ReadonlySet<string>; features: ReadonlyMap<string, ReadonlySet<string>> };
+ *  browser bundles where it loads pages; the files the sources of each base outside its features and backgrounds directories import, which
+ *  every feature reads; the files each source in a base's features directory imports, by the path a feature's result states, which that
+ *  feature reads; and the sources in each base's backgrounds directory with the files they import, which every feature reads through the
+ *  lines the backgrounds expand to. */
+export type TSourceReach = {
+	steppers: ReadonlyMap<string, ReadonlySet<string>>;
+	bases: ReadonlySet<string>;
+	features: ReadonlyMap<string, ReadonlySet<string>>;
+	backgrounds: ReadonlySet<string>;
+};
 
 /** Returns the path a feature's result states of the file `file` in the features directory `dir` of its base, such as `/features/login.feature.ts`. */
 const featurePathOf = (dir: string, file: string): string => `/${path.relative(path.dirname(dir), file)}`;
@@ -318,8 +325,9 @@ function bundleInputs(moduleDir: string): string[] {
  * reaches. A stepper whose entry doesn't map to a TypeScript source reaches its module's whole source directory. A stepper that loads pages
  * also reaches the inputs of the browser bundles of each module the walks reach that builds them (`BUNDLE_SCRIPT`), since a page reads its
  * sources through a bundle, which an import from a stepper doesn't name. A source in a base's features directory is walked apart from the
- * base's other sources, such as its backgrounds and waypoints, so a source one feature alone imports is that feature's and not every
- * feature's. Throws where two bases hold a feature source at one path.
+ * base's other sources, so a source one feature alone imports is that feature's and not every feature's. A source in a base's backgrounds
+ * directory is walked apart too, since a feature reads the lines the backgrounds expand to and not their sources. Throws where two bases
+ * hold a feature source at one path.
  */
 export function sourceReach(steppers: readonly TStepperSource[], bases: readonly string[], cwd: string): TSourceReach {
 	const imports = new Map<string, string[]>();
@@ -347,8 +355,11 @@ export function sourceReach(steppers: readonly TStepperSource[], bases: readonly
 	const located = bases.map((base) => whereItIs(path.resolve(cwd, base)));
 	const featureDirs = located.map((base) => path.join(base, FEATURES_DIR)).filter((dir) => nodeFS.existsSync(dir));
 	const featureDirOf = (file: string) => featureDirs.find((dir) => file.startsWith(`${dir}${path.sep}`));
+	const backgroundDirs = located.map((base) => path.join(base, BACKGROUNDS_DIR));
+	const isBackground = (file: string) => backgroundDirs.some((dir) => file.startsWith(`${dir}${path.sep}`));
 	const under = located.flatMap((base) => tsFilesUnder(base));
-	const fromBases = closureOf(under.filter((file) => featureDirOf(file) === undefined));
+	const fromBases = closureOf(under.filter((file) => featureDirOf(file) === undefined && !isBackground(file)));
+	const backgrounds = closureOf(under.filter(isBackground));
 	// A feature's reach holds what its file imports and not the file, whose digest a caller holds apart.
 	const features = new Map<string, Set<string>>();
 	for (const file of under) {
@@ -358,11 +369,11 @@ export function sourceReach(steppers: readonly TStepperSource[], bases: readonly
 		if (features.has(at)) throw new Error(sameFeaturePathRefusal(at));
 		features.set(at, new Set([...closureOf([file])].filter((reached) => reached !== file)));
 	}
-	const walked = [...closures.map(({ files }) => files), fromBases, ...features.values(), under];
+	const walked = [...closures.map(({ files }) => files), fromBases, backgrounds, ...features.values(), under];
 	const reachedDirs = new Set(walked.flatMap((files) => [...files].map((file) => path.dirname(file))));
 	const bundling = new Set([...reachedDirs].flatMap((dir) => [moduleRootOf(dir)].filter((found) => found !== undefined)));
 	const pages = [...bundling].filter((dir) => nodeFS.existsSync(path.join(dir, BUNDLE_SCRIPT))).flatMap(bundleInputs);
-	return { steppers: new Map(closures.map(({ key, loads, files }) => [key, loads ? new Set([...files, ...pages]) : files])), bases: fromBases, features };
+	return { steppers: new Map(closures.map(({ key, loads, files }) => [key, loads ? new Set([...files, ...pages]) : files])), bases: fromBases, features, backgrounds };
 }
 
 /**
@@ -513,7 +524,9 @@ const digestOfFiles = (files: readonly TRepositoryFile[]): string => sha256(file
  * the path and the content digest of each file it holds. A root's digest leaves out each file under an `excluded` directory, whose digest a
  * caller holds apart. A stepper's digest holds each file of a root that its reach holds. A root's digest, which every feature reads, holds
  * each of its files that isn't a source, and each source the bases reach and no stepper does; a root whose sources nothing reaches holds
- * every file. A feature's imports hold each file of a root that the feature's file reaches and neither a stepper nor the bases do. A source nothing reaches isn't read. A checkout at another directory
+ * every file. A feature's imports hold each file of a root that the feature's file reaches and neither a stepper nor the bases do. A source
+ * that the backgrounds alone reach is in no digest here: `sourcesDigest` states the backgrounds' sources, and a caller holds the digest of
+ * the lines they expand to. A source nothing reaches isn't read. A checkout at another directory
  * gives the same digests. Throws where git fails in a root for a reason other than a missing repository, and where two sources have one key.
  *
  * A caller that passes `hashed` reads each repository once across its calls. Returns undefined where a root's state can't be read. Undefined is an unknown state and differs from an empty state.
@@ -525,7 +538,7 @@ export async function dependencyState(roots: readonly string[], reach: TSourceRe
 	// Each root's files are read at once, and digested in the roots' order.
 	const read = await Promise.all(roots.map(async (root) => ({ held: await repositoryFiles(root, excluded, hashed), whole: await repositoryFiles(root, undefined, hashed) })));
 	const closed = new Set([...reach.steppers.values()].flatMap((files) => [...files]));
-	const reached = new Set([...closed, ...reach.bases, ...[...reach.features.values()].flatMap((files) => [...files])]);
+	const reached = new Set([...closed, ...reach.bases, ...reach.backgrounds, ...[...reach.features.values()].flatMap((files) => [...files])]);
 	const listed = new Map<string, TRepositoryFile>();
 	const digests: TDigest = {};
 	const hold = (key: string, digest: string) => {
@@ -549,6 +562,16 @@ export async function dependencyState(roots: readonly string[], reach: TSourceRe
 	}
 	return digests;
 }
+
+/** Returns the digest of the content of `files`, each by its path from `from`, in order, so a checkout at another directory gives the same
+ *  digest. It reads each file where it is, whether or not a dependency root holds it. */
+export const sourcesDigest = (files: Iterable<string>, from: string): string =>
+	sha256(
+		[...files]
+			.map((file) => `${sha256(nodeFS.readFileSync(file))} ${path.relative(from, file)}\n`)
+			.sort()
+			.join(""),
+	);
 
 /** Each base's features directory that exists, as a real path, and the content digest of each feature file under them by its path
  *  from its base, as a feature's result states it, such as `/features/login.feature`. A feature's own source is then evidence about that

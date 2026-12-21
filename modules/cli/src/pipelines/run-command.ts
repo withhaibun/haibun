@@ -120,12 +120,21 @@ export async function runStartOf(r: TRunCommand, shell: NodeJS.ProcessEnv, ports
 	const env: NodeJS.ProcessEnv = { ...shell };
 	const dotenv = path.join(runDir, DOTENV);
 	let redactions: string[] = [];
+	// Each variable the config's .env file and env state, at the value its features read, which a read of its backgrounds' lines loads them with.
+	const environment: Record<string, string> = {};
+	const states = (configured: Readonly<Record<string, string | undefined>>) => {
+		for (const [name, value] of Object.entries(configured)) {
+			env[name] ??= value;
+			const read = env[name];
+			if (read !== undefined) environment[name] = read;
+		}
+	};
 	if (readsDotenv(specl) && ports.fs.existsSync(dotenv)) {
 		const parsedDotenv = parseEnv(String(ports.fs.readFileSync(dotenv)));
-		for (const [name, value] of Object.entries(parsedDotenv)) env[name] ??= value;
+		states(parsedDotenv);
 		redactions = dotenvRedactions(parsedDotenv);
 	}
-	if (specl.env !== undefined) for (const [name, value] of Object.entries(specl.env)) env[name] ??= value;
+	if (specl.env !== undefined) states(specl.env);
 	const stated = processBaseEnvToOptionsAndErrors(env, specl);
 	const policyConfig = resolveRunPolicy(parsed.policyConfig, stated, specl, ports.fs, runDir);
 	const featureFilter = filter ? filter.split(",") : undefined;
@@ -141,6 +150,7 @@ export async function runStartOf(r: TRunCommand, shell: NodeJS.ProcessEnv, ports
 					options: stated.options,
 					// The ports a run opens don't change what it runs or reports, so its record is the one a run without the offset reads.
 					moduleOptions: stated.moduleOptions,
+					environment,
 					policy: policyConfig,
 					withSteppers: parsed.withSteppers,
 					externalDirectories: externalDirectoriesOf(stated.moduleOptions, declared),
@@ -165,7 +175,7 @@ export function onceOf(parsed: TParsed, start: TRunStart, verification: TVerifie
 
 /** Returns the verification a run given --once plans against: its own, or else its rehearsal's, which a process reads and doesn't record. */
 export async function plannedAgainst(start: TRunStart, verification: TVerified, ports: TEvidencePorts, hashed?: TRootHashes): Promise<TVerified> {
-	return verification ?? (start.rehearsalInput === undefined ? undefined : await verifiedWithEvidence(ports, start.rehearsalInput, hashed));
+	return verification ?? (start.rehearsalInput === undefined ? undefined : await verifiedWithEvidence(ports, true, start.rehearsalInput, hashed));
 }
 
 /** Returns the exit status of a run given --once whose features each hold as they were when they last ran, which it reports in place of
@@ -186,7 +196,7 @@ export async function launchReadOf(r: TRunCommand, shell: NodeJS.ProcessEnv, por
 	const rehearsing = r.parsed.dryRun;
 	const verification = rehearsing
 		? undefined
-		: (handed ?? (start.verificationInput === undefined ? undefined : await verifiedWithEvidence(ports, start.verificationInput, hashed)));
+		: (handed ?? (start.verificationInput === undefined ? undefined : await verifiedWithEvidence(ports, false, start.verificationInput, hashed)));
 	const planning = await plannedAgainst(start, rehearsing ? handed : verification, ports, hashed);
 	return { start, verification, planning, held: heldStatus(onceOf(r.parsed, start, planning, ports), start.bases, ports) };
 }
