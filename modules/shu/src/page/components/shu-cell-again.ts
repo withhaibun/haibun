@@ -14,7 +14,13 @@ import { liveStatus } from "./accessible-attributes.js";
 import { recordRef } from "./shu-ref.js";
 import { SHU_CONCERNS } from "../../domains/concern-targets.js";
 import { SHU_EVENT, SHU_TAG } from "../../domains/elements.js";
-import { CELL_KIND, type TCellAgain } from "../derivations/cell-again.js";
+import { CELL_KIND, cellAgainOf, type TCellAgain } from "../derivations/cell-again.js";
+import { RECORD_REL } from "@haibun/core/lib/domains/hypermedia.js";
+import type { TStaleness } from "@haibun/core/lib/records/domains/individual-with-edges.js";
+import type { TPageConcern } from "../../domains/concern-targets.js";
+import { callsAmongLinksOf } from "../derivations/card-model.js";
+import { conversations } from "../controllers/registry-controller.js";
+import { stalenessBadgeTpl } from "./state-badge.js";
 import { evaluateCellAgain } from "../controllers/cell-again-controller.js";
 import { defineElement } from "../controllers/element-controller.js";
 import type { TPageRefusal } from "../domains/refusal.js";
@@ -22,8 +28,8 @@ import { EmptyStateSchema, ShuElement, type TLinkedData } from "./shu-element.js
 import { shuBaseStyles } from "./styles.js";
 import "./shu-refusal.js";
 
-// X-DECISION: the control is in the record's view, beside its stale badge, since that view reads a record's staleness and the transcript
-// of a conversation doesn't. A question cell sent again isn't written: it stays flagged as the record of what its model was sent, and its
+// X-DECISION: the control is beside a record's stale badge, in the record's view and on the record's card in a thread, since each reads
+// the record's staleness. A question cell sent again isn't written: it stays flagged as the record of what its model was sent, and its
 // new turn is a branch beside it.
 /** What each kind of cell's control states. */
 const CONTROL_SAID = { [CELL_KIND.step]: "Evaluate again", [CELL_KIND.question]: "Ask again" } as const;
@@ -96,3 +102,24 @@ export class ShuCellAgain extends ShuElement<typeof EmptyStateSchema> {
 }
 
 defineElement(SHU_TAG.CELL_AGAIN, ShuCellAgain);
+
+/** The staleness badge `stale` states of the record `record` under `concern`, held as `vertex` with the records `addressees` its
+ *  `addressedTo` edges name, and beside it the control that evaluates the record again where it is a stale cell, which writes it through
+ *  the call its read states under its `edit` link. */
+export function staleCellTpl(
+	record: TIndividualAddress,
+	vertex: Readonly<Record<string, unknown>>,
+	addressees: readonly TIndividualAddress[],
+	stale: TStaleness,
+	concern: TPageConcern,
+): TemplateResult | typeof nothing {
+	const badge = stalenessBadgeTpl(stale, record, concern);
+	const cell = cellAgainOf(
+		record,
+		vertex,
+		addressees,
+		stale,
+		conversations().map(({ targetType }) => targetType),
+	);
+	return cell === undefined ? badge : html`${badge} <shu-cell-again .cell=${cell} .edit=${callsAmongLinksOf(vertex)[RECORD_REL.edit]}></shu-cell-again>`;
+}

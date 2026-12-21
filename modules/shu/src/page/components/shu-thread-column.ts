@@ -4,7 +4,7 @@
  */
 import { pageConcern, SHU_CONCERNS } from "../../domains/concern-targets.js";
 import { RecordsSchema } from "@haibun/core/lib/domains/json-text.js";
-import { html, css, unsafeCSS, type PropertyValues, type TemplateResult } from "lit";
+import { html, css, nothing, unsafeCSS, type PropertyValues, type TemplateResult } from "lit";
 import * as z from "zod";
 import { HYPERMEDIA } from "@haibun/core/lib/domains/protocol.js";
 import { SHU_SOFT_SELECTION_CSS, SHU_SLOTTED_VIEW_CSS, SHU_VIEWPORT_CSS, shuBaseStyles } from "./styles.js";
@@ -16,7 +16,10 @@ import { openRef } from "./ref-navigation.js";
 import { REF_DENOTES } from "@haibun/core/lib/domains/references.js";
 import { anIndividual, type TContextPattern } from "@haibun/core/lib/conversation/domains/context-patterns.js";
 import { ellipsize } from "@haibun/core/lib/domains/util.js";
-import { getFieldRel, getValidTimeField, nameMediaOf, threadEdgesOfType } from "../controllers/catalog-controller.js";
+import { edgeRecordType, getFieldRel, getValidTimeField, nameMediaOf, relationOfPredicate, threadEdgesOfType } from "../controllers/catalog-controller.js";
+import { stalenessOfRow } from "../derivations/state-badge.js";
+import { staleCellTpl } from "./shu-cell-again.js";
+import type { TIndividualAddress } from "@haibun/core/lib/domains/references.js";
 import { fieldRef, nameTpl, recordRef, typeRef } from "./shu-ref.js";
 import { graphPresenterTag, mountGraphPresenter, presenterIn } from "../controllers/presenter-controller.js";
 import { persistingUnder, provideGraphScope } from "../graph/controllers/graph-scope.js";
@@ -25,7 +28,7 @@ import type { TQuad } from "@haibun/core/lib/quad-types.js";
 import { isSubPropertyOf, LinkRelations, isNoteType } from "@haibun/core/lib/domains/resources.js";
 import { appAccessLevel } from "../controllers/view-query-controller.js";
 import { extractBodyLiterals, idOf, instanceLabel, instanceName, recordsOfRows, titleFields } from "../controllers/record-controller.js";
-import { MAX_PAGE_ROWS, validTimeOf } from "@haibun/core/lib/domains/hypermedia.js";
+import { MAX_PAGE_ROWS, RECORD_REL, validTimeOf } from "@haibun/core/lib/domains/hypermedia.js";
 import type { TRecordName } from "@haibun/core/lib/records/domains/unit.js";
 import { isProjectionKey, leveledQuad, recordLevel } from "@haibun/core/lib/quad-types.js";
 import { persistedTypeOf } from "../derivations/record-fields.js";
@@ -52,14 +55,18 @@ const ThreadColumnSchema = z.object({ label: z.string(), individualId: z.string(
 /** A related record carries its linked text in this key. The card renders that text as its preview. */
 const CARRIED_TEXT = "body";
 
-/** Merge a product item's `_links` affordances into `_edges` so the tree/graph render reply structure. */
+/** The rels of the calls a record offers on itself, which aren't edges to another record. */
+const OWN_CALL_RELS: ReadonlySet<string> = new Set(Object.values(RECORD_REL));
+
+/** Merge a product item's `_links` affordances into `_edges` so the tree/graph render reply structure. A call the record offers on
+ *  itself, such as its `edit`, isn't an edge. */
 function normalizeItem(item: Record<string, unknown>): TThreadVertex {
 	const existingEdges = (item._edges ?? []) as TThreadEdge[];
 	const links = item._links as Record<string, { params?: Record<string, unknown> }> | undefined;
 	const linkEdges: TThreadEdge[] = [];
 	if (links)
 		for (const [rel, link] of Object.entries(links)) {
-			if (link.params) {
+			if (link.params && !OWN_CALL_RELS.has(rel)) {
 				const targetId = String(Object.values(link.params)[0] ?? "");
 				if (targetId) linkEdges.push({ type: rel, targetId });
 			}
@@ -75,6 +82,15 @@ const threadingEdges = (v: TThreadVertex, label: string): TThreadEdge[] => {
 	const threads = threadEdgesOfType(persistedTypeOf(v) || label);
 	return v._edges.filter((edge) => threads.includes(edge.type));
 };
+
+/** The records the `addressedTo` edges of the thread's record `v`, of the type `label`, name: each typed as its type declares the edge's
+ *  target, else as the thread's record of its id `typeOf` names. An edge to a record whose type neither states isn't named. */
+const addresseesOf = (v: TThreadVertex, label: string, typeOf: ReadonlyMap<string, string>): TIndividualAddress[] =>
+	(v._edges ?? []).flatMap(({ type, targetId }) => {
+		if (!isSubPropertyOf(relationOfPredicate(type, label), LinkRelations.ADDRESSED_TO.rel)) return [];
+		const persistedAs = edgeRecordType(label, type) ?? typeOf.get(targetId);
+		return persistedAs === undefined ? [] : [{ persistedAs, id: targetId }];
+	});
 
 /** Whether a field's relation states who sent a record: `attributedTo`, or a relation beneath it. */
 const isAttribution = (rel: string | undefined): boolean => rel !== undefined && isSubPropertyOf(rel, LinkRelations.ATTRIBUTED_TO.rel);
@@ -281,6 +297,8 @@ export class ShuThreadColumn extends ShuElement<typeof ThreadColumnSchema> {
 	// rows are derived once for each read of the thread, which the virtualizer's source holds.
 	/** The thread's rows, which the virtualizer draws. */
 	readonly #rows = arrayWindowedSource<TThreadRow<TThreadVertex>>([], []);
+	/** The type of each record of the thread, by its id. */
+	#typeOf: ReadonlyMap<string, string> = new Map();
 	/** The thread whose rows `#rows` holds. */
 	#rowsOf: readonly TThreadVertex[] | undefined = undefined;
 
@@ -289,6 +307,7 @@ export class ShuThreadColumn extends ShuElement<typeof ThreadColumnSchema> {
 		const thread = this.thread;
 		if (thread === this.#rowsOf) return;
 		this.#rowsOf = thread;
+		this.#typeOf = new Map(thread.map((v) => [idOf(v), persistedTypeOf(v) || this.state.label]));
 		this.#rows.set(this.#threadRows(thread));
 	}
 
@@ -318,7 +337,7 @@ export class ShuThreadColumn extends ShuElement<typeof ThreadColumnSchema> {
 		const hasKnownContent = !!(sender || date || preview);
 		const extraFields = Object.entries(v).filter(([k, val]) => !isProjectionKey(k) && !shown.has(k) && val !== undefined && val !== null && val !== "");
 		return html`<div class=${`thread-card${isCurrent ? " current" : ""}`} data-id=${id} data-label=${label} tabindex="-1" @click=${this.onCardClick(id, label)} @keydown=${this.onCardKey(id, label)}>
-			${label ? html`<span class="type-badge">${typeRef(label, pageConcern("thread-item-type"))}</span>` : ""}
+			${label ? html`<span class="type-badge">${typeRef(label, pageConcern("thread-item-type"))}</span>` : ""}${this.staleTpl(v, id, label)}
 			${hasKnownContent ? html`<div class="meta"><span class="sender">${senderField && sender ? fieldRef(label, senderField, sender, pageConcern("thread-sender")) : isNoteType(label) ? label : ""}</span><span>${date}</span>${edited ? html`<span class="edited" data-concern=${SHU_CONCERNS["thread-edited"]} title=${edited}>edited ${edited}</span>` : ""}</div>` : ""}
 			<div class="subject">${nameTpl(name, nameMediaOf(label))}</div>
 			${preview ? html`<div class="preview">${ellipsize(preview, 120)}</div>` : ""}
@@ -332,11 +351,20 @@ export class ShuThreadColumn extends ShuElement<typeof ThreadColumnSchema> {
 		</div>`;
 	}
 
+	/** The staleness badge of the card's record `v`, of `id` and the type `label`, where its read states it, and beside it the control that
+	 *  evaluates a stale cell again. */
+	private staleTpl(v: TThreadVertex, id: string, label: string): TemplateResult | typeof nothing {
+		const stale = stalenessOfRow(v);
+		if (stale === undefined) return nothing;
+		const record = { persistedAs: label, id };
+		return staleCellTpl(record, v, addresseesOf(v, label, this.#typeOf), stale, pageConcern("thread-staleness", id));
+	}
+
 	/** Build quads from thread items. */
 	private threadToQuads(): TQuad[] {
 		const quads: TQuad[] = [];
 		const now = Date.now();
-		const labelById = new Map(this.thread.map((v) => [idOf(v), persistedTypeOf(v) || this.state.label]));
+		const labelById = this.#typeOf;
 		for (const v of this.thread) {
 			const id = idOf(v);
 			const vlabel = persistedTypeOf(v) || this.state.label;

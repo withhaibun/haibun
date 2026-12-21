@@ -69,7 +69,7 @@ import { passageTpl } from "./passage-link.js";
 import { ANCHOR_STATE } from "@haibun/core/lib/domains/quote-anchor.js";
 import { REF_DENOTES, type TIndividualAddress } from "@haibun/core/lib/domains/references.js";
 import { pageAddress } from "../controllers/hash-controller.js";
-import { counted, RECORD_REL, statedTotal, type TCallLink, type TCounted } from "@haibun/core/lib/domains/hypermedia.js";
+import { counted, statedTotal, type TCallLink, type TCounted } from "@haibun/core/lib/domains/hypermedia.js";
 import { isJsonMedia, MEDIA_TYPE } from "@haibun/core/lib/domains/media-types.js";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
 import { HYPERMEDIA, productData } from "@haibun/core/lib/domains/protocol.js";
@@ -81,7 +81,7 @@ import { recordClaimsRead, recordEvidenceRead } from "../controllers/read-contro
 import { TargetCountsController } from "../controllers/target-counts-controller.js";
 import { fieldOfRel, statusExpression } from "../derivations/target-counts.js";
 import type { TEvidence, TRecordClaim } from "../domains/claims.js";
-import { correctionBadgeTpl, stalenessBadgeTpl, stateBadgeTpl } from "./state-badge.js";
+import { correctionBadgeTpl, stateBadgeTpl } from "./state-badge.js";
 import { assumedBadge, claimBadge, revokedBadge } from "../derivations/state-badge.js";
 import type { TCorrectionRead, TStaleness } from "@haibun/core/lib/records/domains/individual-with-edges.js";
 import { BODY_READING_STYLE } from "../derivations/markdown.js";
@@ -112,9 +112,8 @@ import { refusalTpl } from "./load-renders.js";
 import "./shu-refusal.js";
 import { unaddressedRecord } from "../controllers/pane-controller.js";
 import "./shu-spinner.js";
-import { conversations, recordSteps } from "../controllers/registry-controller.js";
-import { cellAgainOf } from "../derivations/cell-again.js";
-import "./shu-cell-again.js";
+import { recordSteps } from "../controllers/registry-controller.js";
+import { staleCellTpl } from "./shu-cell-again.js";
 import { normalizeStepKey } from "../derivations/steps.js";
 import type { ShuRecordSteps } from "./shu-record-steps.js";
 import "./shu-record-steps.js";
@@ -1232,15 +1231,7 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 	private staleTpl(): TemplateResult | typeof nothing {
 		const { vertex } = this;
 		if (this.#stale === undefined || vertex === null) return nothing;
-		const badge = stalenessBadgeTpl(this.#stale, this.address(), pageConcern("record-staleness", this.state.individualId));
-		const cell = cellAgainOf(
-			this.address(),
-			vertex,
-			this.addressees(),
-			this.#stale,
-			conversations().map(({ targetType }) => targetType),
-		);
-		return cell === undefined ? badge : html`${badge} <shu-cell-again .cell=${cell} .edit=${callsAmongLinksOf(vertex)[RECORD_REL.edit]}></shu-cell-again>`;
+		return staleCellTpl(this.address(), vertex, this.addressees(), this.#stale, pageConcern("record-staleness", this.state.individualId));
 	}
 
 	/** The records the record's `addressedTo` edges name, each typed as its edge's target is addressed. */

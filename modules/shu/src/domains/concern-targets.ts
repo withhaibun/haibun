@@ -164,6 +164,7 @@ export const {
 	"thread-sender": plain("Who sent a thread card's record"),
 	"thread-unreplied": plain("The mark of a thread card that has no reply"),
 	"thread-edited": plain("The mark of a thread card whose record was edited"),
+	"thread-staleness": keyed("The staleness badge of a thread card's record, by the record's id, as a record's view states it"),
 
 	// A record's view.
 	"browser-column": plain("A column of the record browser"),

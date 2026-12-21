@@ -12,8 +12,20 @@ import { declareRegistry, declareSpec } from "../../test/catalog-fixture.js";
 import { recordIri } from "@haibun/core/lib/records/derivations/record-iri.js";
 import { ShuThreadColumn } from "./shu-thread-column.js";
 import "./shu-ref-element.js";
-import { SHU_TARGETS } from "../../domains/concern-targets.js";
+import { SHU_CONCERNS, SHU_TARGETS } from "../../domains/concern-targets.js";
 import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
+import { NOTE_LABEL } from "@haibun/core/lib/domains/resources.js";
+import { InvalidationSchema } from "@haibun/core/lib/records/domains/invalidation.js";
+import { ACTION_STATUS } from "@haibun/core/lib/domains/action-status.js";
+import { STALE_FIELD } from "@haibun/core/lib/records/domains/individual-with-edges.js";
+import { RECORD_REL } from "@haibun/core/lib/domains/hypermedia.js";
+import { ASK_PARAM, CONVERSATION_DOMAIN, CONVERSATION_LINK, CONVERSATION_MODEL_CLASS } from "@haibun/core/lib/conversation/domains/conversation-names.js";
+import { itemAt } from "@haibun/core/lib/domains/item-at.js";
+import { catalogOf } from "../../test/catalog-fixture.js";
+import { CHAT_DOMAINS } from "../ask/components/chat-pane.test-fake.js";
+import { CELL_KIND } from "../derivations/cell-again.js";
+import { SHU_TAG } from "../../domains/elements.js";
+import type { ShuCellAgain } from "./shu-cell-again.js";
 
 const RELATED = {
 	method: "GraphStepper-getRelated",
@@ -128,5 +140,78 @@ describe("a thread card's sender", () => {
 		await thread.updateComplete;
 		const sender = thread.shadowRoot?.querySelector(`shu-virtual-column ${targetSelector(SHU_TARGETS["thread-sender"])}`);
 		expect(sender?.getAttribute("linkTarget")).toBe(JSON.stringify({ persistedAs: PERSON, id: ADDRESS }));
+	});
+});
+
+describe("a thread's stale cells", () => {
+	const MODEL = "Model";
+	const ASK = { method: "ModelStepper-ask", stepperName: "ModelStepper", stepName: "ask", pattern: "ask ModelStepper" };
+	const AT = "2026-12-06T00:00:00.000Z";
+	const staleOf = (id: string) => ({
+		invalidation: InvalidationSchema.parse({
+			id: `inv-${id}`,
+			actionStatus: ACTION_STATUS.completed,
+			attempts: 1,
+			scheduledTime: AT,
+			invalidatedType: NOTE_LABEL,
+			invalidatedId: id,
+			atTime: AT,
+			depth: 1,
+			generatedAtTime: AT,
+			accessLevel: "private",
+		}),
+	});
+	const STATED = { statement: { functor: "shown", args: [], options: [] }, line: "show the records" };
+	const EDIT = { method: "GraphStepper-updateVertex", params: { label: NOTE_LABEL, id: "step" } };
+	let handle: TShuTestHandle;
+	beforeEach(() => {
+		const catalog = catalogOf({
+			types: [NOTE_LABEL, MODEL],
+			rels: { [NOTE_LABEL]: { [LinkRelations.ADDRESSED_TO.rel]: LinkRelations.ADDRESSED_TO.rel } },
+			edgeRanges: { [NOTE_LABEL]: { [LinkRelations.ADDRESSED_TO.rel]: [MODEL] } },
+			subClassOf: { [MODEL]: [CONVERSATION_MODEL_CLASS] },
+			links: { [MODEL]: { [CONVERSATION_LINK]: { method: ASK.method, param: ASK_PARAM.model, summary: "Ask a Model" } } },
+		});
+		const shown = stepsShown(
+			[
+				{
+					...ASK,
+					paramDomains: { [ASK_PARAM.model]: "text", [ASK_PARAM.question]: CONVERSATION_DOMAIN.QUESTION },
+					contract: { read: false, products: CONVERSATION_DOMAIN.RESPONSE },
+				},
+			],
+			CHAT_DOMAINS,
+			catalog,
+		);
+		handle = setupShuTest({ dispatch: (method) => (method === SHOW_STEP_DEFINITIONS_METHOD ? shown : { items: [] }) });
+		declareRegistry(shown);
+	});
+	afterEach(() => {
+		handle.teardown();
+		document.body.innerHTML = "";
+	});
+
+	it("shows each stale cell's badge with the control that evaluates it again, and takes the edit call a cell offers as no edge", async () => {
+		const view = document.body.appendChild(new ShuThreadColumn());
+		const note = (id: string, fields: Record<string, unknown>) => ({ id, name: id, generatedAtTime: AT, "@type": NOTE_LABEL, ...fields });
+		view.openProducts({
+			items: [
+				note("step", { statement: STATED, [STALE_FIELD]: staleOf("step"), _links: { [RECORD_REL.edit]: EDIT } }),
+				note("question", { [STALE_FIELD]: staleOf("question"), _edges: [{ type: LinkRelations.ADDRESSED_TO.rel, targetId: "provider:model" }] }),
+				note("current", { statement: STATED, [STALE_FIELD]: { invalidation: null } }),
+				{ id: "provider:model", name: "a model", "@type": MODEL },
+			],
+		});
+		await view.updateComplete;
+		const root = view.shadowRoot;
+		const stale = [...(root?.querySelectorAll(`[data-concern="${SHU_CONCERNS["thread-staleness"]}"]`) ?? [])].map((badge) => badge.getAttribute("data-concern-key"));
+		expect(stale, "the current cell shows no badge").toEqual(["step", "question"]);
+		const controls = [...(root?.querySelectorAll<ShuCellAgain>(SHU_TAG.CELL_AGAIN) ?? [])];
+		expect(controls.map(({ cell }) => cell)).toEqual([
+			{ kind: CELL_KIND.step, cell: { persistedAs: NOTE_LABEL, id: "step" }, statement: STATED },
+			{ kind: CELL_KIND.question, session: "question", question: "question", targetType: MODEL, target: "provider:model" },
+		]);
+		expect(itemAt(controls, 0).edit, "the step cell's control writes it through the edit call its item offers").toEqual(EDIT);
+		expect(view.summarizeForContext()?.items, "an edit call isn't a reply").toEqual(expect.not.arrayContaining([expect.objectContaining({ inReplyTo: NOTE_LABEL })]));
 	});
 });
