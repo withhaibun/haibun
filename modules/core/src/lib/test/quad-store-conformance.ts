@@ -15,6 +15,7 @@ import * as z from "zod";
 import {
 	FROM_FIELD,
 	GraphQuerySchema,
+	satisfies,
 	MAX_ID_PREFIX_ROWS,
 	MAX_REACHING_RECORDS,
 	PAGE_ROWS,
@@ -684,6 +685,32 @@ export function describeQuadStore(
 				await relate("c1", MENTIONS);
 				const page = await store.readRecords(query({ accessLevel: AccessQuery.all, label: MEMO, filters: [{ predicate: MENTIONS, operator: "eq", value: "i1" }] }));
 				expect(idsOf(page.vertices)).toEqual(["c1"]);
+			});
+
+			it("compares eq and in on a field, a relation and several at once as satisfies compares each record of the type", async () => {
+				await held(["c1", "c2", "c3", "c4"]);
+				for (const [id, status] of Object.entries({ c2: "closed", c3: "5", c4: "true" })) await store.merge({ "@type": MEMO, "@id": id, accessLevel: Access.public, status });
+				await relate("c3", MENTIONS);
+				const read = async (filters: TSearchCondition[]) => (await store.readRecords(query({ accessLevel: AccessQuery.all, label: MEMO, filters }))).vertices;
+				const every = await read([]);
+				const eq = (predicate: string, value: string): TSearchCondition => ({ predicate, operator: "eq", value });
+				const compared: TSearchCondition[][] = [
+					[eq("status", "open")],
+					[eq("status", "true")],
+					[eq("status", "5")],
+					[eq("status", "absent")],
+					[{ predicate: "status", operator: "in", value: "open", values: ["open", "closed"] }],
+					[{ predicate: "id", operator: "in", value: "c1", values: ["c1", "c4"] }],
+					[eq("status", "open"), eq("id", "c1")],
+					[eq("status", "open"), eq("id", "c2")],
+				];
+				for (const filters of compared) {
+					const satisfying = every.filter((vertex) => filters.every((filter) => satisfies(vertex[filter.predicate], filter)));
+					expect(idsOf(await read(filters)), JSON.stringify(filters)).toEqual(idsOf(satisfying));
+				}
+				expect(idsOf(await read([eq(MENTIONS, "i1")])), "a relation").toEqual(["c3"]);
+				expect(idsOf(await read([eq("status", "5"), eq(MENTIONS, "i1")])), "a field and a relation").toEqual(["c3"]);
+				expect(idsOf(await read([eq("status", "open"), eq(MENTIONS, "i1")])), "a field and a relation no record holds together").toEqual([]);
 			});
 
 			it("doesn't return a private record to a read at the public level, read whole or by a prefix of its id", async () => {

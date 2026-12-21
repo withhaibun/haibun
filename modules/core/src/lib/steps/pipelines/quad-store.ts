@@ -50,7 +50,6 @@ import {
 	mergedPageOf,
 	mergedWindowOf,
 	offeredLinksOf,
-	ownedEdges,
 	readFromRecords,
 	recordsOfQuads,
 	type THeldRecord,
@@ -810,13 +809,7 @@ export class QuadStore extends OwnLayerStore implements IQuadStore {
 		const declarations = this.declarations;
 		if (!declarations) throw new Error("this store doesn't hold the declarations of its types, so it doesn't read records by type; build it with the declarations it reads");
 		const declared = declarations();
-		const held = recordsOfQuads(
-			await quadsOfRead(
-				query,
-				(pattern) => this.mergedQuery(pattern),
-				(label) => ownedEdges(declared, label),
-			),
-		);
+		const held = recordsOfQuads(await quadsOfRead(query, (pattern) => this.mergedQuery(pattern), declared));
 		const elsewhere = await this.referencedElsewhere(held, query);
 		if (parsed)
 			for (const { label, fields } of held) {

@@ -36,6 +36,7 @@ import { statedLevel } from "../../domains/access-levels.js";
 import { keysetRefusal, ownedEdges, readFromRecords, recordKeyOf, recordsOfQuads, type TReadDeclarations } from "../derivations/read-records.js";
 import { curieOf, type TRecordName } from "../domains/unit.js";
 import { readIdOf } from "../derivations/record-iri.js";
+import { unwrap, unwrapToShape, zodTypeLabel } from "../../domains/zod-unwrap.js";
 
 /** The store port's read function. */
 export type TRecordReader = Pick<IQuadStore, "readRecords">;
@@ -64,15 +65,55 @@ const FromSchema = z.array(ReachingEdgeSchema).min(1);
 /** A record's unit, with each record it owns embedded, and its outgoing edges, each with the record it reaches. */
 export type TUnitWithEdges = { vertex: Record<string, unknown>; edges: Array<TQuadEdge & { direction: typeof EDGE_DIRECTION.out }> };
 
-/** Reads the quads of each subject of each graph that `of` names, with one read of each graph. */
+/** Reads the quads of each subject of each graph that `of` names, each subject once, by a read of the subject in its graph, which a
+ *  store reads through its index of subjects. */
 async function quadsOfSubjects(of: ReadonlyArray<{ graph: string; subject: string }>, read: TPatternRead): Promise<TQuad[]> {
-	const held = await Promise.all(
-		[...Map.groupBy(of, ({ graph }) => graph)].map(async ([namedGraph, named]) => {
-			const subjects = new Set(named.map(({ subject }) => subject));
-			return (await read({ namedGraph })).filter((quad) => subjects.has(quad.subject));
-		}),
+	const named = new Map(of.map(({ graph, subject }) => [recordKeyOf(graph, subject), { namedGraph: graph, subject }]));
+	return (await Promise.all([...named.values()].map((pattern) => read(pattern)))).flat();
+}
+
+/** The most values of an `in` condition that narrow a read through a store's index, each by a read of its own. */
+const MAX_NARROWING_VALUES = 16;
+/** The kinds of schema a field holds one text, number or boolean under, which a quad holds as its object. */
+const SCALAR_KINDS: readonly string[] = ["string", "number", "boolean", "enum", "literal", "template_literal"];
+
+/** Returns each value a quad may hold as the object of a scalar field that `satisfies` compares as equal to `value`: the text, the number
+ *  it writes as, and the boolean it writes as. `satisfies` compares a held value by its text, so a number and a boolean equal their text. */
+export function heldAs(value: string): unknown[] {
+	const number = Number(value);
+	return [value, ...(Number.isFinite(number) && String(number) === value ? [number] : []), ...(value === "true" || value === "false" ? [value === "true"] : [])];
+}
+
+/** Whether a filter narrows a read of `declared`'s type through a store's index: an `eq`, or an `in` of few values, on a relation or on
+ *  a field the type's schema declares as one text, number or boolean. A field of another kind may hold a value whose text equals the
+ *  filter's without a quad that holds the filter's value, so its records are found by a read of the type. A record's level may be its
+ *  quads' and not a field, so a filter on the level doesn't narrow. */
+function narrows(filter: TSearchCondition, declared: NonNullable<ReturnType<TReadDeclarations["of"]>>): boolean {
+	if (filter.predicate === LinkRelations.ACCESS_LEVEL.rel) return false;
+	if (filter.operator !== "eq" && !(filter.operator === "in" && (filter.values === undefined || filter.values.length <= MAX_NARROWING_VALUES))) return false;
+	if (filter.predicate in declared.edges || filter.predicate in declared.surface.references) return true;
+	const field = declared.schema === undefined ? undefined : unwrapToShape(declared.schema)?.[filter.predicate];
+	const kind = field === undefined ? undefined : zodTypeLabel(unwrap(field).inner);
+	return kind !== undefined && SCALAR_KINDS.includes(kind);
+}
+
+/** Reads the subjects of `label` that hold a value a filter compares as equal, by a read of each value the filter names in each form a
+ *  quad may hold it, which a store reads through its index of a graph, a predicate and an object. */
+async function subjectsHolding(label: string, filter: TSearchCondition, read: TPatternRead): Promise<Set<string>> {
+	const values = filter.operator === "in" && filter.values !== undefined ? filter.values : [filter.value];
+	const held = await Promise.all([...new Set(values)].flatMap(heldAs).map((object) => read({ namedGraph: label, predicate: filter.predicate, object })));
+	return new Set(held.flat().map(({ subject }) => subject));
+}
+
+/** Reads the quads of the records of `label` that hold a value each filter of `narrowing` compares as equal. The page a read returns is
+ *  still filtered, ordered and levelled by `readFromRecords`, so these quads hold at least the records the page holds. */
+async function quadsOfNarrowed(label: string, narrowing: readonly TSearchCondition[], read: TPatternRead): Promise<TQuad[]> {
+	const [first, ...rest] = (await Promise.all(narrowing.map((filter) => subjectsHolding(label, filter, read)))).sort((a, b) => a.size - b.size);
+	const subjects = first === undefined ? [] : [...first].filter((subject) => rest.every((holding) => holding.has(subject)));
+	return quadsOfSubjects(
+		subjects.map((subject) => ({ graph: label, subject })),
+		read,
 	);
-	return held.flat();
 }
 
 /** Reads the quads of each record that the records of `quads` own through the edges `owns` names, transitively. */
@@ -87,14 +128,15 @@ async function quadsOfParts(quads: readonly TQuad[], read: TPatternRead, owns: (
 
 /**
  * Reads the quads a read of a store of quads needs: the named records' quads, the quads of the records that reference a
- * record or that a record references, the quads of each type an `idPrefix` read names, or the quads of a type. A read that doesn't name one of them doesn't read a quad,
- * and `readFromRecords` refuses it.
+ * record or that a record references, the quads of each type an `idPrefix` read names, or the quads of a type. A read of a type whose
+ * filters name a value a store indexes reads the quads of the records that hold it, and not the type's every quad. A read that doesn't
+ * name one of them doesn't read a quad, and `readFromRecords` refuses it.
  */
-export async function quadsOfRead(query: TGraphQuery, read: TPatternRead, owns: (label: string) => readonly string[]): Promise<TQuad[]> {
+export async function quadsOfRead(query: TGraphQuery, read: TPatternRead, declarations: Pick<TReadDeclarations, "of">): Promise<TQuad[]> {
 	const { label, named, references, referencedBy, reachedFrom } = query;
 	if (named && label !== undefined) {
 		const quads = (await Promise.all(named.map((subject) => read({ subject, namedGraph: label })))).flat();
-		return query.owned ? [...quads, ...(await quadsOfParts(quads, read, owns))] : quads;
+		return query.owned ? [...quads, ...(await quadsOfParts(quads, read, (of) => ownedEdges(declarations, of)))] : quads;
 	}
 	if (references) {
 		const pointing = (await read({ object: references.id })).filter((quad) => quad.objectType === references.label);
@@ -110,12 +152,15 @@ export async function quadsOfRead(query: TGraphQuery, read: TPatternRead, owns: 
 		return [...held, ...(await quadsOfSubjects(targets, read))];
 	}
 	if (query.idPrefix !== undefined) return (await Promise.all((query.types ?? []).map((namedGraph) => read({ namedGraph })))).flat();
-	return label === undefined ? [] : read({ namedGraph: label });
+	if (label === undefined) return [];
+	const declared = declarations.of(label);
+	const narrowing = declared === undefined || query.filters === undefined ? [] : query.filters.filter((filter) => narrows(filter, declared));
+	return narrowing.length === 0 ? read({ namedGraph: label }) : quadsOfNarrowed(label, narrowing, read);
 }
 
 /** Reads a page of the records a store of quads holds, through its pattern read and its declarations. */
 export async function readQuadRecords(query: TGraphQuery, read: TPatternRead, declarations: TReadDeclarations): Promise<TRecordsPage> {
-	return readFromRecords(recordsOfQuads(await quadsOfRead(query, read, (label) => ownedEdges(declarations, label))), query, declarations);
+	return readFromRecords(recordsOfQuads(await quadsOfRead(query, read, declarations)), query, declarations);
 }
 
 /** Returns a condition for each field that compares the field's value for equality. */

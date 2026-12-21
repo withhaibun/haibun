@@ -204,7 +204,7 @@ async function levelsNamed(store: IQuadStore, ids: readonly string[]): Promise<R
 /** Removes each store read of the feature whose level record states the actuality feature `actuality`, a batch at a time. The reads are
  *  found by the quads that state the actuality feature, which the store's layer indexes, so the removal doesn't read every store read. */
 async function removeStoreReads(store: IQuadStore, level: string, actuality: string): Promise<void> {
-	const stating = (await store.query({ namedGraph: STORE_READ_LABEL, object: actuality })).filter(({ predicate }) => predicate === STORE_READ_FIELD.actuality);
+	const stating = await store.query({ namedGraph: STORE_READ_LABEL, predicate: STORE_READ_FIELD.actuality, object: actuality });
 	const reads = stating.map(({ subject }) => ({ label: STORE_READ_LABEL, id: subject }));
 	for (let from = 0; from < reads.length; from += STORE_READ_BATCH) {
 		for (const one of await store.removeMany(reads.slice(from, from + STORE_READ_BATCH))) if ("refused" in one) throw new Error(storeReadKeptRefusal(level, one.refused));

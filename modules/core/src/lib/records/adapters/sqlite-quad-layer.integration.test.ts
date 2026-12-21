@@ -73,6 +73,25 @@ describe("SqliteQuadLayer file persistence, WAL, and readOnly", () => {
 		expect(() => new SqliteQuadLayer({ path: file, wal: false, readOnly: false, bound: 0 })).toThrow(storeLimitRefusal(file, 0));
 	});
 
+	it("reads the quads of a graph, a predicate and an object, and of an object in every graph, and no other quad of the predicate", () => {
+		const layer = new SqliteQuadLayer({ path: tempFile("indexed.sqlite"), wal: false, readOnly: false, bound: BOUND });
+		const quad = (namedGraph: string, subject: string, predicate: string, object: unknown): TQuad => ({
+			accessLevel: Access.private,
+			namedGraph,
+			subject,
+			predicate,
+			object,
+			timestamp: 1,
+		});
+		const [five, text, other, elsewhere] = [quad("g", "a", "p", 5), quad("g", "b", "p", "5"), quad("g", "c", "q", 5), quad("h", "d", "p", 5)];
+		for (const one of [five, text, other, elsewhere, quad("g", "e", "p", true)]) layer.add(one);
+		expect(layer.candidates({ namedGraph: "g", predicate: "p", object: 5 }), "the number, and not the text that writes as it").toEqual([five]);
+		expect(layer.candidates({ namedGraph: "g", predicate: "p", object: "5" })).toEqual([text]);
+		expect(layer.candidates({ namedGraph: "g", predicate: "p", object: "absent" })).toEqual([]);
+		expect(layer.candidates({ object: 5 }), "the object in each graph, under each predicate").toEqual([five, other, elsewhere]);
+		layer.close();
+	});
+
 	it("counts the quads another connection to the file added, so two runs hold one bound", () => {
 		const file = tempFile("shared.sqlite");
 		const quad = (subject: string): TQuad => ({ accessLevel: Access.private, namedGraph: "g", subject, predicate: "p", object: "o", timestamp: 1 });

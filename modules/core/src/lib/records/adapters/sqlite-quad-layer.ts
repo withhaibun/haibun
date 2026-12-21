@@ -53,7 +53,8 @@ CREATE TABLE IF NOT EXISTS quads (
 	PRIMARY KEY (named_graph, subject, predicate, object_json)
 );
 CREATE INDEX IF NOT EXISTS idx_quads_graph_subject   ON quads (named_graph, subject);
-CREATE INDEX IF NOT EXISTS idx_quads_graph_predicate ON quads (named_graph, predicate);
+DROP INDEX IF EXISTS idx_quads_graph_predicate;
+CREATE INDEX IF NOT EXISTS idx_quads_graph_predicate_object ON quads (named_graph, predicate, object_json);
 CREATE INDEX IF NOT EXISTS idx_quads_graph_object    ON quads (named_graph, object_json);
 CREATE INDEX IF NOT EXISTS idx_quads_graph_time      ON quads (named_graph, timestamp);
 CREATE TABLE IF NOT EXISTS meta (
@@ -109,6 +110,7 @@ export class SqliteQuadLayer implements IQuadLayer {
 	readonly #selectBySubjectAllStmt: StatementSync;
 	readonly #selectByPredicateStmt: StatementSync;
 	readonly #selectByGraphPredicateStmt: StatementSync;
+	readonly #selectByGraphPredicateObjectStmt: StatementSync;
 	readonly #selectByGraphObjectStmt: StatementSync;
 
 	constructor(opts: TSqliteQuadLayerOptions) {
@@ -149,6 +151,9 @@ export class SqliteQuadLayer implements IQuadLayer {
 		);
 		this.#selectByGraphPredicateStmt = this.#db.prepare(
 			"SELECT named_graph, subject, predicate, object_json, object_type, access_level, timestamp FROM quads WHERE named_graph = ? AND predicate = ? ORDER BY rowid ASC",
+		);
+		this.#selectByGraphPredicateObjectStmt = this.#db.prepare(
+			"SELECT named_graph, subject, predicate, object_json, object_type, access_level, timestamp FROM quads WHERE named_graph = ? AND predicate = ? AND object_json = ? ORDER BY rowid ASC",
 		);
 		this.#selectByGraphObjectStmt = this.#db.prepare(
 			"SELECT named_graph, subject, predicate, object_json, object_type, access_level, timestamp FROM quads WHERE named_graph = ? AND object_json = ? ORDER BY rowid ASC",
@@ -207,16 +212,21 @@ export class SqliteQuadLayer implements IQuadLayer {
 		return this.#selectBySubjectStmt.all(namedGraph, subject).map(rowToQuad);
 	}
 
+	/** The quads a pattern can match, from the index of the most fields the pattern names. A pattern of a graph, a predicate and an object
+	 *  reads the quads that hold all three, so a read of the records with one value of a field doesn't read the field's every quad. A pattern
+	 *  of an object alone reads each graph's quads of the object. */
 	candidates(pattern: TQuadPattern): TQuad[] {
 		const { namedGraph, subject, predicate, object } = pattern;
 		if (namedGraph !== undefined && subject !== undefined) return this.ofSubject(namedGraph, subject);
 		if (namedGraph !== undefined && predicate !== undefined) {
+			if (object !== undefined) return this.#selectByGraphPredicateObjectStmt.all(namedGraph, predicate, JSON.stringify(object)).map(rowToQuad);
 			return this.#selectByGraphPredicateStmt.all(namedGraph, predicate).map(rowToQuad);
 		}
 		// A read of the edges that reach a record, such as its incoming edges, reads the quads of a graph whose object is that record's id.
 		if (namedGraph !== undefined && object !== undefined) return this.#selectByGraphObjectStmt.all(namedGraph, JSON.stringify(object)).map(rowToQuad);
 		if (namedGraph !== undefined) return this.ofGraph(namedGraph);
 		if (subject !== undefined) return this.#selectBySubjectAllStmt.all(subject).map(rowToQuad);
+		if (object !== undefined) return this.graphs().flatMap((graph) => this.#selectByGraphObjectStmt.all(graph, JSON.stringify(object)).map(rowToQuad));
 		if (predicate !== undefined) return this.#selectByPredicateStmt.all(predicate).map(rowToQuad);
 		return [...this];
 	}
