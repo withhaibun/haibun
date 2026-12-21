@@ -8,6 +8,9 @@
 	"engines": {
 		"node": ">=26.0.0"
 	},
+	"scripts": {
+		"bundle": "node scripts/bundles.ts once-pages"
+	},
 	"keywords": [],
 	"author": "vid",
 	"license": "ISC",
@@ -31,6 +34,7 @@
 		"express-fileupload": "^1.5.2"
 	},
 	"devDependencies": {
+		"@haibun/tooling": "*",
 		"qrcanvas": "^3.1.2"
 	}
 }

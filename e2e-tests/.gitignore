@@ -3,3 +3,4 @@ build
 capture
 junit.xml
 e2e-tests/test-output.log
+once-pages/files

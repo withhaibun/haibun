@@ -1,5 +1,6 @@
 import { MEDIA_TYPE } from "@haibun/core/lib/domains/media-types.js";
-import { rmSync, writeFileSync, readFileSync } from "fs";
+import nodeFS, { appendFileSync, rmSync, writeFileSync, readFileSync } from "fs";
+import { packageLocation } from "@haibun/core/lib/adapters/workspace-lib.js";
 import { createRequire } from "module";
 import { HANDSHAKE_TIMEOUT_MS, handshakeAt } from "@haibun/core/lib/transport/adapters/rpc-call.js";
 import { endpointFetch } from "@haibun/core/lib/transport/adapters/endpoint-fetch.js";
@@ -7,7 +8,7 @@ import type { Context } from "@haibun/web-server-hono/defs.js";
 import { setCookie } from "@haibun/web-server-hono/cookie.js";
 
 import { actionNotOK, actionOK, actionOKWithProducts, getFromRuntime } from "@haibun/core/lib/domains/util.js";
-import { createEnumDomainDefinition, DOMAIN_BEARER_TOKEN, DOMAIN_LINK, DOMAIN_STEP_METHOD, DOMAIN_ROUTE } from "@haibun/core/lib/domains/domains.js";
+import { createEnumDomainDefinition, DOMAIN_BEARER_TOKEN, DOMAIN_FILE_PATH, DOMAIN_LINK, DOMAIN_STEP_METHOD, DOMAIN_ROUTE, DOMAIN_TEXT } from "@haibun/core/lib/domains/domains.js";
 import { DOMAIN_STEP_SUMMARIES, SHOW_STEPS_ACTION, SHOW_STEPS_METHOD, readStepSummaries, type TStepSummaries } from "@haibun/core/lib/step-discovery.js";
 import { JsonObjectSchema } from "@haibun/core/lib/domains/json-text.js";
 import type { IStepperCycles } from "@haibun/core/lib/astepper.js";
@@ -166,6 +167,11 @@ const cycles = (ts: TestServer): IStepperCycles => ({
 		ts.currentAuthScheme = undefined;
 		ts.authSchemeHandler = undefined;
 	},
+	endFeature: () => {
+		for (const [file, contents] of ts.appended) writeFileSync(file, contents);
+		ts.appended.clear();
+		return Promise.resolve();
+	},
 });
 
 /** The records of the actuality's steps that called `called`, as `Stepper.action`. */
@@ -185,6 +191,8 @@ class TestServer extends AStepper {
 		this.steppers = steppers;
 	}
 	toDelete: { [name: string]: string } = {};
+	/** Each source a line appended to, by its path, with the contents it held before, which the feature's end writes again. */
+	appended = new Map<string, string>();
 
 	/** The auth scheme that the dynamic auth middleware applies to protected routes. The `make auth scheme` step sets it. The middleware responds 401 without a scheme. */
 	currentAuthScheme?: TSchemeType;
@@ -417,6 +425,17 @@ class TestServer extends AStepper {
 				} catch (error) {
 					return actionNotOK(`${featureStep.in}: ${error instanceof Error ? error.message : String(error)}`);
 				}
+			},
+		},
+		appendToSource: {
+			gwta: `append {text: ${DOMAIN_TEXT}} to the source {where: ${DOMAIN_FILE_PATH}} until the feature ends`,
+			description:
+				"Appends the text as a line to the source a package's path names, such as @haibun/e2e-tests/once-pages/page/view.ts. The feature's end writes the source as it was before its first append.",
+			action: ({ text, where }) => {
+				const file = packageLocation(where, process.cwd(), nodeFS);
+				if (!this.appended.has(file)) this.appended.set(file, readFileSync(file, "utf-8"));
+				appendFileSync(file, `${text}\n`);
+				return actionOK();
 			},
 		},
 		changeServerAuthToken: {

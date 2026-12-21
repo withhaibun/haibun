@@ -1,0 +1,65 @@
+{
+	"$schema": "../../node_modules/@haibun/cli/haibun-cli-actualities.schema.json",
+	"linux-x64-16x-amd-ryzen-7-pro-7840u-w-radeon-780m-graphics": {
+		"4cdb4ca5e62679a4": {
+			"actuality": {
+				"text": "e2e-tests/once-pages",
+				"status": "passed",
+				"tookMs": 800,
+				"digest": {
+					"sources": "de19cbd7686593330042cebe7b90950782d633c0d2d809c7c73261686cc18b4c"
+				}
+			},
+			"features": {
+				"/features/opens-the-view.feature.ts": {
+					"text": "A page whose view a line opens",
+					"status": "passed",
+					"tookMs": 600,
+					"digest": {
+						"source": "21666e4f153d0297389c9f33d5b895a26b9b9daa"
+					},
+					"steps": 7
+				},
+				"/features/reads-the-page.feature.ts": {
+					"text": "A page whose view stays closed",
+					"status": "passed",
+					"tookMs": 300,
+					"digest": {
+						"source": "1eea18bf7ba44060a42b06ed80ff5e8528e5671f"
+					},
+					"steps": 5
+				}
+			}
+		},
+		"99e67ab420b4b476": {
+			"actuality": {
+				"text": "e2e-tests/once-pages",
+				"status": "passed",
+				"tookMs": 1100,
+				"digest": {
+					"sources": "b1e1ea00e042806ea7a1cb4d03f6b7ad031e30b48c3a4de5669c1b51d9e1bc9f"
+				}
+			},
+			"features": {
+				"/features/opens-the-view.feature.ts": {
+					"text": "A page whose view a line opens",
+					"status": "passed",
+					"tookMs": 600,
+					"digest": {
+						"source": "21666e4f153d0297389c9f33d5b895a26b9b9daa"
+					},
+					"steps": 7
+				},
+				"/features/reads-the-page.feature.ts": {
+					"text": "A page whose view stays closed",
+					"status": "passed",
+					"tookMs": 300,
+					"digest": {
+						"source": "1eea18bf7ba44060a42b06ed80ff5e8528e5671f"
+					},
+					"steps": 5
+				}
+			}
+		}
+	}
+}

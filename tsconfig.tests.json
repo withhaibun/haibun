@@ -31,6 +31,8 @@
 	"include": [
 		"e2e-tests/*/features/**/*.ts",
 		"e2e-tests/*/backgrounds/**/*.ts",
+		"e2e-tests/*/page/**/*.ts",
+		"e2e-tests/scripts/**/*.ts",
 		"mcp-server/features/**/*.ts",
 		"modules/*/tests*/**/*.ts",
 		"modules/*/waypoints/**/*.ts",
