@@ -40,7 +40,7 @@ export function earlFacts(read: TCriteriaRead, types: readonly string[], terms: 
 			pattern(assertion, EARL.test, at(test)),
 			pattern(assertion, EARL.result, result),
 			pattern(result, EARL.outcome, `${NAMESPACE.earl}${latest.outcome}`),
-			...(latest.stale ? [pattern(assertion, EARL_TERM.stale, yes)] : []),
+			...(latest.invalidation !== null ? [pattern(assertion, EARL_TERM.stale, yes)] : []),
 		];
 	});
 	return [

@@ -6,7 +6,7 @@ import { BADGE_STATE, REQUIREMENT_DERIVATION, STEP_DERIVATION, stepDerivation, t
 import { individualRemedy, partRemedy, REF_DENOTES, type TIndividualAddress } from "@haibun/core/lib/domains/references.js";
 import { SEQ_PATH_LABEL, type TAnnotationView } from "@haibun/core/lib/domains/resources.js";
 import { CRED_CREDENTIAL_STATUS, NAMESPACE } from "@haibun/core/lib/domains/vocabularies.js";
-import { INVALIDATION_LABEL } from "@haibun/core/lib/records/domains/invalidation.js";
+import { INVALIDATION_LABEL, type TInvalidation } from "@haibun/core/lib/records/domains/invalidation.js";
 import {
 	CORRECTED_FIELD,
 	CorrectionReadSchema,
@@ -29,6 +29,9 @@ const UNREAD_SENTENCE: Record<TStalenessUnread, string> = {
 	[STALENESS_UNREAD.heldCopy]: "this page read the record from the copy it holds, which doesn't read whether a record it depends on was written after it",
 };
 
+/** What a stale badge opens: the invalidation that flags its record. */
+export const invalidationDerivation = ({ id }: Pick<TInvalidation, "id">): TBadgeDerivation => individualRemedy({ persistedAs: INVALIDATION_LABEL, id });
+
 /** The badge of `record`'s staleness `staleness`, with the sentence that states why it holds its state, or undefined where the record
  *  reads as current. A stale record's badge opens the invalidation, whose view links the invalidation that informed it, down to the
  *  invalidation of the written record, which names that record. A record whose read didn't read its staleness shows `unknown`, and
@@ -37,7 +40,7 @@ export function stalenessBadge(staleness: TStaleness, record: TIndividualAddress
 	if ("unread" in staleness) return { badge: { state: BADGE_STATE.unknown, derivation: individualRemedy(record) }, sentence: UNREAD_SENTENCE[staleness.unread] };
 	const { invalidation } = staleness;
 	if (invalidation === null) return undefined;
-	const badge = { state: BADGE_STATE.stale, derivation: individualRemedy({ persistedAs: INVALIDATION_LABEL, id: invalidation.id }) };
+	const badge = { state: BADGE_STATE.stale, derivation: invalidationDerivation(invalidation) };
 	return { badge, sentence: `a record it depends on was written at ${invalidation.atTime}, after it was` };
 }
 

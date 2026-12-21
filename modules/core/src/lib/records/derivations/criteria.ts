@@ -34,11 +34,25 @@ export const NO_LINKS: TCriteriaLinks = { target: () => undefined, feature: () =
  *  requirement is listed once, as its kind states it, stale where an invalidation flags its latest assertion. A watched statement not yet
  *  evaluated is unknown. Each file a criterion names is linked through `links`. */
 export function criteriaOf({ waypoints, watched, features }: TCriteriaSources, read: TCriteriaVerdicts, links: TCriteriaLinks = NO_LINKS): TCriterion[] {
-	const staleOf = new Map(read.tests.map(({ id, stale }) => [id, stale]));
+	const testOf = new Map(read.tests.map((test) => [test.id, test]));
 	const NO_RELATIONS = { tests: [], targets: [], parts: [], wholes: [] };
-	const testCase = (id: string, kind: TTestCaseKind, name: string, verdict: TVerdict, linked: Pick<TCriterion, "source" | "subject"> = {}): TCriterion => {
+	const testCase = (id: string, kind: TTestCaseKind, name: string, verdict: TVerdict, linked: Pick<TCriterion, "source" | "subject" | "generatedBy"> = {}): TCriterion => {
 		const record = { persistedAs: EARL_LABEL.testCase, id };
-		return { address: recordCriterionAddress(record), record, class: CRITERION_CLASS.testCase, kind, name, verdict, stale: staleOf.get(id) ?? false, ...NO_RELATIONS, ...linked };
+		const part = testOf.get(id);
+		const latest =
+			part?.latest === undefined ? {} : { generatedBy: part.latest.generatedBy, ...(part.latest.invalidation === null ? {} : { invalidation: part.latest.invalidation }) };
+		return {
+			address: recordCriterionAddress(record),
+			record,
+			class: CRITERION_CLASS.testCase,
+			kind,
+			name,
+			verdict,
+			stale: part?.stale ?? false,
+			...NO_RELATIONS,
+			...linked,
+			...latest,
+		};
 	};
 	const listed: TCriterion[] = [
 		...read.requirements.map(({ persistedAs, id, name, tests, targets, parts, wholes, verdict, stale, taskStates }): TCriterion => {
@@ -63,8 +77,8 @@ export function criteriaOf({ waypoints, watched, features }: TCriteriaSources, r
 		}),
 		...waypoints.map(({ outcome, verdict }) => testCase(waypointTestCase(outcome).id, TEST_CASE_KIND.waypoint, outcome, verdict)),
 		...watched.map(({ standingQuery, name, verdict }) => testCase(watchedTestCase(standingQuery.id).id, TEST_CASE_KIND.watchedStatement, name, verdict ?? VERDICT.unknown)),
-		...latestFeatures(features).map(({ config, path, outcome }) =>
-			testCase(featureTestId(config, path), TEST_CASE_KIND.feature, path, TEST_VERDICT_OF_OUTCOME[outcome], links.feature(config, path)),
+		...latestFeatures(features).map(({ config, path, outcome, generatedBy }) =>
+			testCase(featureTestId(config, path), TEST_CASE_KIND.feature, path, TEST_VERDICT_OF_OUTCOME[outcome], { ...links.feature(config, path), generatedBy }),
 		),
 		...read.tests.map(({ id, kind, name, verdict }) => {
 			const feature = kind === TEST_CASE_KIND.feature ? featureOfTestId(id) : undefined;

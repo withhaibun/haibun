@@ -111,7 +111,7 @@ export type TProofExport = z.infer<typeof ProofExportSchema>;
 export const CALL_OUTCOME = { passed: "passed", failed: "failed", refused: "refused", contradicted: "contradicted" } as const;
 
 /** The record of a call in a derivation: its position, its line, what it called, its verdict and the actions that allowed it. */
-const DerivationCallSchema = z.object({
+export const DerivationCallSchema = z.object({
 	path: z.string(),
 	stepText: z.string(),
 	called: z.string().optional(),
@@ -133,6 +133,7 @@ export const DerivationSchema = GraphAxiomsSchema.extend({
 	line: z.string().optional(),
 });
 export type TDerivation = z.infer<typeof DerivationSchema>;
+export type TDerivationCall = z.infer<typeof DerivationCallSchema>;
 
 /** The domain of a statement's derivation, which showDerivation returns, and of a line with its statement. */
 export const DOMAIN_DERIVATION = "derivation";

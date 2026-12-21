@@ -127,7 +127,16 @@ export async function verdictsOf(reasoner: TReasoner, { read, terms, facts }: Om
 		};
 	});
 	const named = new Set(requirements.flatMap(({ tests }) => tests.map(keyOf)));
-	const tests = read.tests.filter((test) => named.has(keyOf(test))).map(({ persistedAs, id, name, kind }) => ({ persistedAs, id, name, kind, ...verdictOf({ persistedAs, id }) }));
+	const tests = read.tests
+		.filter((test) => named.has(keyOf(test)))
+		.map(({ persistedAs, id, name, kind, latest }) => ({
+			persistedAs,
+			id,
+			name,
+			kind,
+			...verdictOf({ persistedAs, id }),
+			...(latest === undefined ? {} : { latest: { generatedBy: latest.generatedBy, invalidation: latest.invalidation } }),
+		}));
 	return { requirements, tests };
 }
 

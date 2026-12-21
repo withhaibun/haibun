@@ -14,7 +14,8 @@ import { EARL_LABEL, EARL_OUTCOME, TEST_CASE_KIND, earlDomainDefinitions, waypoi
 import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
 import { EARL_TEST_REQUIREMENT } from "@haibun/core/lib/domains/vocabularies.js";
 import { runAsInstance } from "@haibun/core/lib/domains/capability-context.js";
-import { INVALIDATION_DOMAINS } from "@haibun/core/lib/records/domains/invalidation.js";
+import { INVALIDATION_DOMAINS, InvalidationSchema, type TInvalidation } from "@haibun/core/lib/records/domains/invalidation.js";
+import { rootInvalidation } from "@haibun/core/lib/records/derivations/dependencies.js";
 import { NODE_KEY, referenceTo } from "@haibun/core/lib/records/domains/unit.js";
 import type { TCriteriaRead, TLatestAssertion } from "@haibun/core/lib/records/domains/task-state.js";
 import { writeEarlAssertions } from "@haibun/core/lib/records/pipelines/earl-assertions.js";
@@ -70,7 +71,15 @@ const edge = (subject: { persistedAs: string; id: string }, object: { persistedA
 	subject: { persistedAs: subject.persistedAs, id: subject.id },
 	object: { persistedAs: object.persistedAs, id: object.id },
 });
-const latest = (id: string, outcome: TLatestAssertion["outcome"], stale = false): TLatestAssertion => ({ assertion: `assertion ${id}`, result: `result ${id}`, outcome, stale });
+/** The invalidation that flags a test's assertion. */
+const FLAGGING = InvalidationSchema.parse(rootInvalidation({ label: EARL_LABEL.assertion, id: "assertion flagged" }, new Date("2026-01-01T00:00:00.000Z"), Access.private));
+const latest = (id: string, outcome: TLatestAssertion["outcome"], invalidation: TInvalidation | null = null): TLatestAssertion => ({
+	assertion: `assertion ${id}`,
+	result: `result ${id}`,
+	outcome,
+	generatedBy: `step ${id}`,
+	invalidation,
+});
 const test = (id: string, assertion?: TLatestAssertion) => ({
 	...testCase(id),
 	name: id,
@@ -87,7 +96,7 @@ describe("requirementClasses", () => {
 describe("verdictsOf", () => {
 	const passed = test("passed", latest("passed", EARL_OUTCOME.passed));
 	const failed = test("failed", latest("failed", EARL_OUTCOME.failed));
-	const flagged = test("flagged", latest("flagged", EARL_OUTCOME.passed, true));
+	const flagged = test("flagged", latest("flagged", EARL_OUTCOME.passed, FLAGGING));
 	const unasserted = test("unasserted");
 	const READ: TCriteriaRead = {
 		requirements: ["one", "both", "file", "bare file", "parent", "gapped", "child", "loop a", "loop b", "stale", "unasserted", "dead parent", "dead a", "dead b"].map(row),

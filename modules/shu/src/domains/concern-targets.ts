@@ -414,6 +414,9 @@ export const {
 	"graph-source-evaluate": plain("The control that evaluates the axioms pane's statement"),
 	"graph-source-verdict": plain("The verdict of the axioms pane's statement"),
 	"graph-source-reason": plain("The reason for the axioms pane's verdict"),
+	"graph-source-calls": plain("The calls of the derivation the axioms pane shows, each nested beneath the call that made it"),
+	"graph-source-call": keyed("A call of the derivation the axioms pane shows, by its step's record"),
+	"graph-source-call-state": keyed("The verdict of a call of the derivation the axioms pane shows, which opens that call's own derivation, by its step's record"),
 
 	// The Unification view and the domain chain.
 	"unification-facet": keyed("A section of the Unification view's criteria, by its facet: a requirement's class or a test case's kind"),

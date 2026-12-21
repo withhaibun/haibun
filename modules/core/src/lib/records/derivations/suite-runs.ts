@@ -66,7 +66,15 @@ export function suiteRunsOf(
 		if (name === undefined) throw new Error(`the assertion ${String(assertion.id)} links to the test case ${test}, which isn't among the test cases that were read`);
 		if (test.startsWith(WAYPOINT_NAMESPACE)) waypoints.push({ config, waypoint: name, outcome: EarlOutcomeSchema.parse(outcome), at });
 		else if (test.startsWith(`${config}${FEATURE_TEST_SEPARATOR}`)) {
-			features.push({ config, path: test.slice(config.length + FEATURE_TEST_SEPARATOR.length), name, outcome: EarlOutcomeSchema.parse(outcome), at, cause: causeOf(info) });
+			features.push({
+				config,
+				path: test.slice(config.length + FEATURE_TEST_SEPARATOR.length),
+				name,
+				outcome: EarlOutcomeSchema.parse(outcome),
+				at,
+				generatedBy: namedBy(assertion, EARL_ASSERTION_EDGE.wasGeneratedBy),
+				cause: causeOf(info),
+			});
 		}
 	}
 	return { configs: [...configs], features, waypoints };

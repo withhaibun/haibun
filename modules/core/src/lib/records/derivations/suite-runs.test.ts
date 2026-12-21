@@ -4,6 +4,7 @@ import { EARL_ASSERTION_EDGE, EARL_OUTCOME } from "../../domains/earl.js";
 import { WAYPOINT_NAMESPACE } from "../../domains/vocabularies.js";
 import { EARL_LABEL } from "../../domains/earl.js";
 import { referenceTo } from "../domains/unit.js";
+import { SEQ_PATH_LABEL } from "../../domains/record-labels.js";
 import { assertionResultMissingRefusal, causeInfo, featureOfTestId, featureTestId, latestFeatures, notFeatureTestIdSaid, suiteRunsOf } from "./suite-runs.js";
 
 const A = "file:///suite/a/config.json";
@@ -18,6 +19,7 @@ const assertion = (id: string, config: string, test: string) => ({
 	[EARL_ASSERTION_EDGE.subject]: referenceTo(EARL_LABEL.testSubject, config),
 	[EARL_ASSERTION_EDGE.test]: referenceTo(EARL_LABEL.testCase, test),
 	[EARL_ASSERTION_EDGE.result]: referenceTo(EARL_LABEL.testResult, `${id} result`),
+	[EARL_ASSERTION_EDGE.wasGeneratedBy]: referenceTo(SEQ_PATH_LABEL, `${id} step`),
 });
 
 describe("suiteRunsOf", () => {
@@ -38,8 +40,8 @@ describe("suiteRunsOf", () => {
 		expect(suiteRunsOf([A, B], assertions, results, names)).toEqual({
 			configs: [A, B],
 			features: [
-				{ config: A, path: "/f.feature", name: "f", outcome: EARL_OUTCOME.passed, at: "t", cause: CHANGED },
-				{ config: B, path: "/f.feature", name: "f", outcome: EARL_OUTCOME.untested, at: "t", cause: SKIPPED },
+				{ config: A, path: "/f.feature", name: "f", outcome: EARL_OUTCOME.passed, at: "t", generatedBy: "1 step", cause: CHANGED },
+				{ config: B, path: "/f.feature", name: "f", outcome: EARL_OUTCOME.untested, at: "t", generatedBy: "2 step", cause: SKIPPED },
 			],
 			waypoints: [{ config: A, waypoint: "Opened", outcome: EARL_OUTCOME.failed, at: "t" }],
 		});
@@ -52,7 +54,15 @@ describe("suiteRunsOf", () => {
 });
 
 describe("latestFeatures", () => {
-	const run = (config: string, path: string, at: string, outcome: (typeof EARL_OUTCOME)[keyof typeof EARL_OUTCOME]) => ({ config, path, name: path, outcome, at, cause: null });
+	const run = (config: string, path: string, at: string, outcome: (typeof EARL_OUTCOME)[keyof typeof EARL_OUTCOME]) => ({
+		config,
+		path,
+		name: path,
+		outcome,
+		at,
+		generatedBy: `${path} ${at}`,
+		cause: null,
+	});
 	it("states each config's feature once, as its latest assertion states it", () => {
 		const latest = latestFeatures([
 			run(A, "/f", "2", EARL_OUTCOME.failed),

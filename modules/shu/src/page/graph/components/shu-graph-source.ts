@@ -46,6 +46,9 @@ import { SOURCE_FORMATS, SOURCE_FORMAT_IDS, sourceFormat, type TSourceFormat } f
 import { frameOfNode, LITERAL_SHOWN_MAX, lineParts, linesOf, provenanceOf, statusOf, summaryOf } from "../derivations/source-lines.js";
 import { classOfFrame, frameClaim, type TFrameClaim } from "../derivations/frame-claims.js";
 import { stateBadgeTpl } from "../../components/state-badge.js";
+import { callTrees, type TCallTree } from "../derivations/derivation-calls.js";
+import { SEQ_PATH_LABEL } from "@haibun/core/lib/domains/resources.js";
+import { DerivationCallSchema } from "@haibun/logic/domains/logic.js";
 import { stepDerivation, type TBadgeDerivation } from "@haibun/core/lib/domains/state-badge.js";
 import { IndividualAddressSchema, individualRemedy, type TIndividualAddress } from "@haibun/core/lib/domains/references.js";
 import { REMEDY } from "@haibun/core/lib/rpc-wire.js";
@@ -65,8 +68,13 @@ type TPaneAxioms = z.output<typeof PaneAxiomsSchema>;
  *  and the fields of their own domain beside them, which the pane doesn't read. */
 const GivenAxiomsSchema = PaneAxiomsSchema.extend({
 	line: z.string().optional(),
+	calls: z.array(DerivationCallSchema).optional(),
 	selection: z.object({ key: z.string(), predicate: z.string(), declaredBy: DomainKeySchema }).optional(),
 });
+/** What a call of a derivation states where its record holds no verdict, as of a call whose proof didn't end. */
+export const NO_CALL_VERDICT = "no verdict recorded";
+/** The accessible name of the list of a derivation's calls. */
+const CALLS_LABEL = "the calls of the derivation, each beneath the call that made it";
 /** What the pane is given: axioms, the id of a step's record, whose derivation the pane reads, a test requirement's record, whose
  *  verdict's derivation the pane reads, or the records a view presents, whose axioms the pane reads at the page's level. */
 const GraphSourcePaneSchema = z.union([
@@ -171,6 +179,8 @@ class ShuGraphSource extends ShuElement<typeof GraphSourceStateSchema> {
 	#line: string | null = null;
 	/** The edge the scene opened this pane for, if any. */
 	#selection: TGraphEdgeChosen | undefined;
+	/** The calls of the derivation the pane shows, as trees, each beneath the call that made it; none where it shows no derivation. */
+	#calls: readonly TCallTree[] = [];
 	/** The lines that state the page's active record. */
 	#lit: ReadonlySet<string> = new Set();
 	/** Whether the reader's line or the lit lines moved since the last render, to bring them into view. */
@@ -206,6 +216,7 @@ class ShuGraphSource extends ShuElement<typeof GraphSourceStateSchema> {
 			return this.#axioms.hold(this.opened(given));
 		}
 		this.#selection = undefined;
+		this.#calls = [];
 		this.#evaluated = new Map();
 		this.#step = "step" in given ? given.step : undefined;
 		this.#requirement = "requirement" in given ? given.requirement : undefined;
@@ -224,9 +235,10 @@ class ShuGraphSource extends ShuElement<typeof GraphSourceStateSchema> {
 	}
 
 	/** Opens the pane at the line given axioms name, lights the lines of the reader's active record, and returns the axioms. */
-	private opened({ line, selection, ...axioms }: z.output<typeof GivenAxiomsSchema>): TPaneAxioms {
+	private opened({ line, selection, calls, ...axioms }: z.output<typeof GivenAxiomsSchema>): TPaneAxioms {
 		this.#line = line === undefined ? null : line;
 		this.#selection = selection;
+		this.#calls = callTrees(calls ?? []);
 		const record = this.#subject.record;
 		this.light(record === null ? [] : [record.id], axioms);
 		return axioms;
@@ -284,6 +296,8 @@ class ShuGraphSource extends ShuElement<typeof GraphSourceStateSchema> {
 			li.lit { background: var(--shu-accent-soft); }
 			li[aria-selected="true"] { ${unsafeCSS(SHU_ACCENT_CSS)} }
 			li + li { margin-top: var(--shu-space-1); }
+			ol.calls { flex: 0 0 auto; border-top: 1px solid var(--shu-border); }
+			ol.calls ol { padding-left: var(--shu-space-4); }
 		`,
 	];
 
@@ -324,7 +338,28 @@ class ShuGraphSource extends ShuElement<typeof GraphSourceStateSchema> {
 					(frame) =>
 						html`<li tabindex="-1" data-concern=${SHU_CONCERNS["graph-source-line"]} data-concern-key=${frame.name} data-name=${frame.name} ${controlState(ARIA_PARTS.current, frame.name === line)} class=${this.#lit.has(frame.name) ? "lit" : ""} title=${provenanceOf(frame)}>${lineTpl(frame)} ${termRef(frame)}${this.passageLinks(frame)}${this.renderEvaluation(frame)}</li>`,
 				)}
-			</ol>`;
+			</ol>
+			${this.renderCalls()}`;
+	}
+
+	/** The calls of the derivation the pane shows, each beneath the call that made it: its verdict, which opens its own derivation, and its
+	 *  line, which links its step's record. */
+	private renderCalls(): TemplateResult | typeof nothing {
+		if (this.#calls.length === 0) return nothing;
+		const callTpl = ({ path, line, verdict, error, made }: TCallTree): TemplateResult => {
+			const record = { persistedAs: SEQ_PATH_LABEL, id: path };
+			const state =
+				verdict === undefined
+					? html`<span class="status">${NO_CALL_VERDICT}</span>`
+					: stateBadgeTpl({
+							badge: { state: verdict, derivation: stepDerivation(path) },
+							concern: pageConcern("graph-source-call-state", path),
+							sentence: error ?? `${line} is ${verdict}`,
+							about: record,
+						});
+			return html`<li data-concern=${SHU_CONCERNS["graph-source-call"]} data-concern-key=${path}>${state} ${recordRef(record, line)}${made.length === 0 ? nothing : html`<ol>${made.map(callTpl)}</ol>`}</li>`;
+		};
+		return html`<ol class="calls" data-concern=${SHU_CONCERNS["graph-source-calls"]} ${labelledAs(CALLS_LABEL)}>${this.#calls.map(callTpl)}</ol>`;
 	}
 
 	private renderEdgeDeclaration({ predicate, declaredBy }: TGraphEdgeChosen): TemplateResult {
