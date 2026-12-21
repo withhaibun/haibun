@@ -213,6 +213,7 @@ export async function runCli(args: string[], given: NodeJS.ProcessEnv, ports: TC
 		if (verification) {
 			world.runtime.digest = verification.digest;
 			world.runtime.featureSources = verification.sources;
+			world.runtime.servedBundles = verification.served;
 		}
 		// The plan of a run given --once: each feature whose source and whose reads hold as they were runs again only where a feature that
 		// runs again needs it, so a group whose features all hold exits as passed without running. A feature that failed runs again, so a

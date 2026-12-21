@@ -2,7 +2,8 @@
 // shown at endFeature). A heavy external-component bundle is embedded when its view is shown, and omitted otherwise:
 // keeping ordinary reports small while never dropping a component the report displays.
 import { describe, it, expect } from "vitest";
-import { inlineScriptsForView } from "./page-html.js";
+import { INLINED_BUNDLES_ATTRIBUTE } from "@haibun/core/lib/domains/digest.js";
+import { buildReportHtml, inlineScriptsForView } from "./page-html.js";
 
 const VIEWER_JS = "/* heavy external viewer bundle */ customElements.define('x-heavy-viewer', class extends HTMLElement{});";
 const domains = {
@@ -35,5 +36,12 @@ describe("report inlines a component's JS only when its view is in the final rep
 	it("includes only the in-view components that carry jsContent (skips main-bundle and ui-less domains)", () => {
 		const scripts = inlineScriptsForView(domains, new Set(["x-heavy-viewer", "x-status-badge", "shu-polymorphic-graph-view", "graph-query"]));
 		expect(scripts.sort()).toEqual([VIEWER_JS, "/* badge */"].sort());
+	});
+});
+
+describe("a report's document", () => {
+	it("states the file names of the bundles its payload holds, whether or not the payload is gzipped", () => {
+		const stated = `${INLINED_BUNDLES_ATTRIBUTE}="shu-report-bundle.js x-heavy-viewer.js"`;
+		for (const payload of [{ plain: "{}" }, { gzipped: "H4sI" }]) expect(buildReportHtml(".", payload, ["shu-report-bundle.js", "x-heavy-viewer.js"])).toContain(stated);
 	});
 });

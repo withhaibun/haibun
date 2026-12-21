@@ -24,6 +24,19 @@ export const featureImportsKey = (path: string): string => `${FEATURE_IMPORTS}${
 /** Whether `key` names the digest of the sources a feature's file imports. */
 export const isFeatureImportsKey = (key: string): boolean => key.startsWith(FEATURE_IMPORTS);
 
+/** The start of the key of the digest of the sources one output of a browser bundle's build holds, which a feature reads where a page of
+ *  its own loaded the output. */
+const BUNDLE_OUTPUT = "bundle ";
+/** The key of the digest of the sources of the output that a build writing to `outdir` holds `input` in, each by its path from the
+ *  directory a config runs in. A build holds each input in one output, and an output's file name changes with its content, so its first
+ *  input names it from one build to the next. */
+export const bundleOutputKey = (outdir: string, input: string): string => `${BUNDLE_OUTPUT}${outdir}: ${input}`;
+/** Whether `key` names the digest of the sources of a bundle's output. */
+export const isBundleOutputKey = (key: string): boolean => key.startsWith(BUNDLE_OUTPUT);
+/** The attribute of an element of a document that holds bundles within itself, in place of loading their files: the file names of those
+ *  bundles, separated by spaces. A browser that opens the document reads each as loaded. */
+export const INLINED_BUNDLES_ATTRIBUTE = "data-haibun-bundles";
+
 /** The key of the digest of the lines a config's backgrounds expand to, which every feature reads: a feature's lines resolve against every
  *  background of its bases. */
 export const BACKGROUND_LINES = "background lines";

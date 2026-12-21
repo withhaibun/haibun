@@ -27,7 +27,7 @@ import { constructorName } from "../domains/constructor-name.js";
 import { StepperKinds } from "../steps/domains/stepper.js";
 import { getModuleLocation, getSteppers, isUnresolvedPackage, packageLocation } from "./workspace-lib.js";
 import { itemAt } from "../domains/item-at.js";
-import { featureImportsKey, sha256, type TDigest } from "../domains/digest.js";
+import { bundleOutputKey, featureImportsKey, sha256, type TDigest } from "../domains/digest.js";
 
 const PackageDependenciesSchema = z.object({ dependencies: z.record(z.string(), z.string()).optional() });
 const TsConfigSchema = z.object({ compilerOptions: z.object({ rootDir: z.string().optional(), outDir: z.string().optional() }).optional() });
@@ -190,7 +190,9 @@ const BUNDLE_SCRIPT = path.join("scripts", "bundles.ts");
 /** Where a module's bundle builds write their metafiles, each naming the inputs of its bundle, as `@haibun/tooling/bundles.js` writes them. */
 const BUNDLE_METAFILES = path.join("build", "metafiles");
 const METAFILE_SUFFIX = ".meta.json";
-const MetafileSchema = z.object({ inputs: z.record(z.string(), z.unknown()) });
+const MetafileSchema = z.object({ outputs: z.record(z.string(), z.object({ inputs: z.record(z.string(), z.unknown()) })) });
+/** The source map a build writes beside an output, which a page loads for a reader of its code and doesn't run. */
+const SOURCE_MAP_SUFFIX = ".map";
 /** Whether a file is a source an import reaches. Any other file under a root, such as a rule file a module reads as it runs, is part
  *  of the root's state whether or not a source names it. */
 const isSource = (file: string): boolean => TS_EXTENSIONS.some((ext) => file.endsWith(ext));
@@ -282,14 +284,21 @@ export type TStepperSource = { key: string; entry: string; pages: boolean };
 /** What a config's features can read of its sources: the files each listed stepper's imports reach, by its key, with the inputs of the
  *  browser bundles where it loads pages; the files the sources of each base outside its features and backgrounds directories import, which
  *  every feature reads; the files each source in a base's features directory imports, by the path a feature's result states, which that
- *  feature reads; and the sources in each base's backgrounds directory with the files they import, which every feature reads through the
- *  lines the backgrounds expand to. */
+ *  feature reads; the sources in each base's backgrounds directory with the files they import, which every feature reads through the
+ *  lines the backgrounds expand to; and, where a listed stepper loads pages, the sources of each output of each browser bundle a reached
+ *  module builds, by `bundleOutputKey`, with the keys of the outputs each output file name names, which a feature reads where a page of
+ *  its own loaded a file of that name. */
 export type TSourceReach = {
 	steppers: ReadonlyMap<string, ReadonlySet<string>>;
 	bases: ReadonlySet<string>;
 	features: ReadonlyMap<string, ReadonlySet<string>>;
 	backgrounds: ReadonlySet<string>;
+	bundles: ReadonlyMap<string, ReadonlySet<string>>;
+	served: ReadonlyMap<string, readonly string[]>;
 };
+
+/** An output of a browser bundle's build: the key of its sources' digest, its file's name, and its sources. */
+type TBundleOutput = { key: string; name: string; files: string[] };
 
 /** Returns the path a feature's result states of the file `file` in the features directory `dir` of its base, such as `/features/login.feature.ts`. */
 const featurePathOf = (dir: string, file: string): string => `/${path.relative(path.dirname(dir), file)}`;
@@ -307,24 +316,36 @@ export async function stepperSources(specl: Pick<TSpecl, "steppers">, cwd: strin
 	);
 }
 
-/** Returns the inputs of each browser bundle a module builds, from the metafiles its build writes, or its whole source directory where it
- *  hasn't built them. An installed package's input is outside the state. */
-function bundleInputs(moduleDir: string): string[] {
+/** Returns each output of each browser bundle the module at `moduleDir` builds that holds a source, from the metafiles its build writes,
+ *  keyed by paths from `cwd`, or undefined where it hasn't built them. An installed package's input is outside the state, and so is an
+ *  output that holds no other input. A metafile is in the folder of its build's output directory below `BUNDLE_METAFILES`. */
+function bundleOutputs(moduleDir: string, cwd: string): TBundleOutput[] | undefined {
 	const metafiles = path.join(moduleDir, BUNDLE_METAFILES);
-	if (!nodeFS.existsSync(metafiles)) return tsFilesUnder(sourcesOf(moduleDir));
+	if (!nodeFS.existsSync(metafiles)) return undefined;
 	const files = nodeFS.readdirSync(metafiles, { recursive: true, encoding: UTF8 }).filter((file) => file.endsWith(METAFILE_SUFFIX));
-	const inputs = files.flatMap((file) => Object.keys(MetafileSchema.parse(JSON.parse(nodeFS.readFileSync(path.join(metafiles, file), UTF8))).inputs));
-	return [...new Set(inputs)].flatMap((input) => {
-		const at = path.resolve(moduleDir, input);
-		return input.split("/").includes(NODE_MODULES) || !nodeFS.existsSync(at) ? [] : [nodeFS.realpathSync(at)];
+	return files.flatMap((file) => {
+		const outdir = path.relative(cwd, path.join(moduleDir, path.dirname(file)));
+		const { outputs } = MetafileSchema.parse(JSON.parse(nodeFS.readFileSync(path.join(metafiles, file), UTF8)));
+		return Object.entries(outputs).flatMap(([output, { inputs }]) => {
+			if (output.endsWith(SOURCE_MAP_SUFFIX)) return [];
+			const held = Object.keys(inputs)
+				.filter((input) => !input.split("/").includes(NODE_MODULES))
+				.map((input) => path.resolve(moduleDir, input))
+				.filter((at) => nodeFS.existsSync(at))
+				.map((at) => nodeFS.realpathSync(at))
+				.sort();
+			const [first] = held;
+			return first === undefined ? [] : [{ key: bundleOutputKey(outdir, path.relative(cwd, first)), name: path.basename(output), files: held }];
+		});
 	});
 }
 
 /**
  * Walks the imports of each stepper in `steppers` and of each TypeScript file under `bases`, returning the real path of each source each
- * reaches. A stepper whose entry doesn't map to a TypeScript source reaches its module's whole source directory. A stepper that loads pages
- * also reaches the inputs of the browser bundles of each module the walks reach that builds them (`BUNDLE_SCRIPT`), since a page reads its
- * sources through a bundle, which an import from a stepper doesn't name. A source in a base's features directory is walked apart from the
+ * reaches. A stepper whose entry doesn't map to a TypeScript source reaches its module's whole source directory. Where a stepper loads pages,
+ * the reach holds the sources of each output of the browser bundles of each module the walks reach that builds them (`BUNDLE_SCRIPT`), since
+ * a page reads its sources through a bundle, which an import from a stepper doesn't name; a stepper that loads pages reaches the whole
+ * source directory of such a module that hasn't built its bundles. A source in a base's features directory is walked apart from the
  * base's other sources, so a source one feature alone imports is that feature's and not every feature's. A source in a base's backgrounds
  * directory is walked apart too, since a feature reads the lines the backgrounds expand to and not their sources. Throws where two bases
  * hold a feature source at one path.
@@ -372,8 +393,24 @@ export function sourceReach(steppers: readonly TStepperSource[], bases: readonly
 	const walked = [...closures.map(({ files }) => files), fromBases, backgrounds, ...features.values(), under];
 	const reachedDirs = new Set(walked.flatMap((files) => [...files].map((file) => path.dirname(file))));
 	const bundling = new Set([...reachedDirs].flatMap((dir) => [moduleRootOf(dir)].filter((found) => found !== undefined)));
-	const pages = [...bundling].filter((dir) => nodeFS.existsSync(path.join(dir, BUNDLE_SCRIPT))).flatMap(bundleInputs);
-	return { steppers: new Map(closures.map(({ key, loads, files }) => [key, loads ? new Set([...files, ...pages]) : files])), bases: fromBases, features, backgrounds };
+	const built = closures.some(({ loads }) => loads)
+		? [...bundling].filter((dir) => nodeFS.existsSync(path.join(dir, BUNDLE_SCRIPT))).map((dir) => ({ dir, outputs: bundleOutputs(dir, cwd) }))
+		: [];
+	const unbuilt = built.flatMap(({ dir, outputs }) => (outputs === undefined ? tsFilesUnder(sourcesOf(dir)) : []));
+	const bundles = new Map<string, Set<string>>();
+	const served = new Map<string, string[]>();
+	for (const { key, name, files } of built.flatMap(({ outputs }) => (outputs === undefined ? [] : outputs))) {
+		bundles.set(key, new Set([...(bundles.get(key) ?? []), ...files]));
+		served.set(name, [...new Set([...(served.get(name) ?? []), key])]);
+	}
+	return {
+		steppers: new Map(closures.map(({ key, loads, files }) => [key, loads ? new Set([...files, ...unbuilt]) : files])),
+		bases: fromBases,
+		features,
+		backgrounds,
+		bundles,
+		served,
+	};
 }
 
 /**
@@ -520,7 +557,8 @@ const digestOfFiles = (files: readonly TRepositoryFile[]): string => sha256(file
 
 /**
  * Returns the digest of each source a feature can read: each root by its path relative to its repository's top, each stepper
- * of `reach` by its key, and the imports of each feature source of `reach` by `featureImportsKey` of its path. A digest is the SHA-256 of
+ * of `reach` by its key, the imports of each feature source of `reach` by `featureImportsKey` of its path, and the sources of each
+ * bundle output of `reach` by its key. A digest is the SHA-256 of
  * the path and the content digest of each file it holds. A root's digest leaves out each file under an `excluded` directory, whose digest a
  * caller holds apart. A stepper's digest holds each file of a root that its reach holds. A root's digest, which every feature reads, holds
  * each of its files that isn't a source, and each source the bases reach and no stepper does; a root whose sources nothing reaches holds
@@ -537,7 +575,7 @@ const digestOfFiles = (files: readonly TRepositoryFile[]): string => sha256(file
 export async function dependencyState(roots: readonly string[], reach: TSourceReach, excluded?: readonly string[], hashed = rootHashes()): Promise<TDigest | undefined> {
 	// Each root's files are read at once, and digested in the roots' order.
 	const read = await Promise.all(roots.map(async (root) => ({ held: await repositoryFiles(root, excluded, hashed), whole: await repositoryFiles(root, undefined, hashed) })));
-	const closed = new Set([...reach.steppers.values()].flatMap((files) => [...files]));
+	const closed = new Set([...reach.steppers.values(), ...reach.bundles.values()].flatMap((files) => [...files]));
 	const reached = new Set([...closed, ...reach.bases, ...reach.backgrounds, ...[...reach.features.values()].flatMap((files) => [...files])]);
 	const listed = new Map<string, TRepositoryFile>();
 	const digests: TDigest = {};
@@ -555,7 +593,7 @@ export async function dependencyState(roots: readonly string[], reach: TSourceRe
 		const common = narrowed ? held.files.filter((file) => !isSource(file.file) || (reach.bases.has(absOf(file)) && !closed.has(absOf(file)))) : held.files;
 		hold(path.join(".", held.rel), digestOfFiles(common));
 	}
-	for (const [key, files] of reach.steppers) hold(key, digestOfFiles(inOrder(files)));
+	for (const [key, files] of [...reach.steppers, ...reach.bundles]) hold(key, digestOfFiles(inOrder(files)));
 	for (const [at, files] of reach.features) {
 		const own = [...files].filter((file) => !closed.has(file) && !reach.bases.has(file));
 		hold(featureImportsKey(at), digestOfFiles(inOrder(own)));

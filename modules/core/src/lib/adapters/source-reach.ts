@@ -20,5 +20,12 @@ const SOURCE_REACH_TASK: TWorkerTask<z.infer<typeof SourceReachInputSchema>, z.i
 export async function sourceReachIn(pool: IWorkerPool, specl: Pick<TSpecl, "steppers">, bases: readonly string[], cwd: string): Promise<TSourceReach> {
 	const reach = await pool.run(SOURCE_REACH_TASK, { steppers: await stepperSources(specl, cwd), bases: [...bases], cwd });
 	const held = (reached: Record<string, string[]>) => new Map(Object.entries(reached).map(([key, files]) => [key, new Set(files)]));
-	return { steppers: held(reach.steppers), bases: new Set(reach.bases), features: held(reach.features), backgrounds: new Set(reach.backgrounds) };
+	return {
+		steppers: held(reach.steppers),
+		bases: new Set(reach.bases),
+		features: held(reach.features),
+		backgrounds: new Set(reach.backgrounds),
+		bundles: held(reach.bundles),
+		served: new Map(Object.entries(reach.served)),
+	};
 }

@@ -12,7 +12,7 @@ import Haibun from "../../../steps/haibun-stepper.js";
 import { READ_AS_STARTED, STORE_WIDE } from "../domains/feature-trace.js";
 import { OUTSIDE_ACTION } from "../../domains/vocabularies.js";
 import { OK } from "../../domains/protocol.js";
-import { featureImportsKey } from "../../domains/digest.js";
+import { bundleOutputKey, featureImportsKey } from "../../domains/digest.js";
 import { FeatureEffects } from "./feature-effects.js";
 import { FeatureVariables } from "./feature-variables.js";
 
@@ -78,6 +78,22 @@ describe("a feature's trace", () => {
 		effects.ran("Graph", false);
 		const digest = { src: "s1", Graph: "g1", Mail: "m1" };
 		expect(effects.trace(STEPPERS, digest).sources).toEqual({ src: "s1", Graph: "g1" });
+	});
+
+	it("reads the sources of each bundle output a file its pages loaded names, and of every output where a page loaded what no one observed", () => {
+		const [page, view, report] = [bundleOutputKey("build/page", "src/page.ts"), bundleOutputKey("build/page", "src/view.ts"), bundleOutputKey("build", "src/page.ts")];
+		const world = getDefaultWorld();
+		world.runtime.servedBundles = { "page.js": [page, report], "view-ABC123.js": [view] };
+		const digest = { src: "s1", [page]: "p1", [view]: "v1", [report]: "r1" };
+		const none = new FeatureEffects(world, "/features/none.feature", new Map());
+		expect(none.trace(STEPPERS, digest).sources, "a feature whose pages loaded no bundle").toEqual({ src: "s1" });
+		const loads = new FeatureEffects(world, "/features/loads.feature", new Map());
+		loads.loaded("page.js");
+		loads.loaded("favicon.ico");
+		expect(loads.trace(STEPPERS, digest).sources, "each output the file's name names").toEqual({ src: "s1", [page]: "p1", [report]: "r1" });
+		const unseen = new FeatureEffects(world, "/features/unseen.feature", new Map());
+		unseen.loadedUnseen();
+		expect(unseen.trace(STEPPERS, digest).sources).toEqual(digest);
 	});
 
 	it("reads the imports of its own file, and not the imports of another feature's", () => {

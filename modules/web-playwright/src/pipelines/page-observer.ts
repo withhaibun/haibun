@@ -1,11 +1,14 @@
 /**
  * What actuality records of a page's traffic: an HTTP trace artifact for each request and response it records, an
- * observation of each response, and a VisitedPage record for each navigation of the page's main frame.
+ * observation of each response, and a VisitedPage record for each navigation of the page's main frame. The trace of the feature in
+ * flight takes the name of each file the page requested, which may name a browser bundle's output, and of each bundle a document the
+ * page loaded holds within itself, as the document's `INLINED_BUNDLES_ATTRIBUTE` states them.
  */
 import { registeredPaths, type IRouteRegistry } from "@haibun/core/lib/actuality.js";
 import { blipHttpRequest, trackHttpRequest } from "@haibun/core/lib/pipelines/http-observations.js";
 import { recordTime } from "@haibun/core/lib/actuality/domains/record-time.js";
 import { errorDetail } from "@haibun/core/lib/domains/util.js";
+import { INLINED_BUNDLES_ATTRIBUTE } from "@haibun/core/lib/domains/digest.js";
 import type { TWorld } from "@haibun/core/lib/world.js";
 import { HttpTraceArtifact } from "@haibun/core/lib/domains/protocol.js";
 import { WEBSERVER } from "@haibun/web-server-hono/domains/web-server.js";
@@ -22,8 +25,32 @@ function traceOf({ frameUrl, pageUrl }: TPageRequest, fields: Record<string, unk
 	return { frameURL, requestingPage: pageUrl, requestingURL: frameURL === undefined ? pageUrl : `frame ${frameURL} on ${pageUrl}`, ...fields };
 }
 
-/** The observer of the page `pageKey` names among actuality's pages. Each visit it writes states that page. */
-export function pageObserver(world: TWorld, pageKey: string): TPageObserver {
+/** The file names an element of a document states as the bundles the document holds within itself. */
+const INLINED_BUNDLES = new RegExp(`${INLINED_BUNDLES_ATTRIBUTE}="([^"]*)"`, "g");
+
+/** The name of the file an address names: the last segment of its path, or the address itself where it doesn't parse. */
+const fileNameOf = (url: string): string => (URL.canParse(url) ? new URL(url).pathname.split("/").at(-1) : undefined) ?? url;
+
+/** The reads of documents' texts that haven't ended, which a caller waits for before a feature's trace is read. */
+export type TDocumentReads = { reading(read: Promise<void>): void; settled(): Promise<void> };
+
+/** Returns the reads of documents that haven't ended. */
+export function documentReads(): TDocumentReads {
+	const pending = new Set<Promise<void>>();
+	return {
+		reading: (read) => {
+			pending.add(read);
+			void read.finally(() => pending.delete(read));
+		},
+		settled: async () => {
+			while (pending.size > 0) await Promise.all(pending);
+		},
+	};
+}
+
+/** The observer of the page `pageKey` names among actuality's pages. Each visit it writes states that page. `documents` holds each read of
+ *  a document's text until it ends. */
+export function pageObserver(world: TWorld, pageKey: string, documents: TDocumentReads): TPageObserver {
 	const registry = world.runtime[WEBSERVER] as IRouteRegistry | undefined;
 	const routes = registry === undefined ? new Set<string>() : registeredPaths(registry);
 	let navigateCount = 0;
@@ -42,6 +69,7 @@ export function pageObserver(world: TWorld, pageKey: string): TPageObserver {
 		);
 	return {
 		request(request) {
+			world.runtime.featureEffects?.loaded(fileNameOf(request.url));
 			if (!isRecorded(request)) return;
 			trace("request", request, { method: request.method, headers: request.headers, postData: request.postData });
 		},
@@ -52,6 +80,23 @@ export function pageObserver(world: TWorld, pageKey: string): TPageObserver {
 			trace("response", response, { status: response.status, statusText: response.statusText, headers: response.headers });
 			const { url, status, durationMs, method } = response;
 			void trackHttpRequest(world, { url, status, durationMs, method }, routes, "client").catch(failed(`the response from ${url}`));
+		},
+		document(text) {
+			// A document whose text can't be read, as one whose page closed first, may hold a bundle within itself, so the feature reads every bundle.
+			documents.reading(
+				text.then(
+					(held) => {
+						for (const [, names] of held.matchAll(INLINED_BUNDLES)) for (const name of (names ?? "").split(" ")) if (name !== "") world.runtime.featureEffects?.loaded(name);
+					},
+					(error: unknown) => {
+						world.eventLogger.debug(`the document of page ${pageKey} couldn't be read, so its feature reads every browser bundle: ${errorDetail(error)}`);
+						world.runtime.featureEffects?.loadedUnseen();
+					},
+				),
+			);
+		},
+		unobserved() {
+			world.runtime.featureEffects?.loadedUnseen();
 		},
 		navigated(url) {
 			// A page event's listener doesn't wait, so each record is written in the background.

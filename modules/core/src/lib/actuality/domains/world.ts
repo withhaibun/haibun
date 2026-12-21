@@ -73,6 +73,9 @@ export type TRuntime = {
 	feature?: string;
 	/** The path of the feature file in progress, in the base it is read from, which a statement resolved while a feature runs reads. */
 	currentFeaturePath?: string;
+	/** The keys of the bundle outputs each output file name names, as the verification of the config read them, by which a feature's trace
+	 *  states the sources of each file its pages loaded. */
+	servedBundles?: Readonly<Record<string, readonly string[]>>;
 	/** The trace of the feature in progress, in which its store records what it reads and writes, and its steps' dispatch what it runs. */
 	featureEffects?: TFeatureEffects;
 	/** The steps a reader can still read in full: the most recent the feature has run. */

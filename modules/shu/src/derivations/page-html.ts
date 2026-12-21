@@ -3,6 +3,7 @@
  * bundle and hydration as a payload, and the component scripts a report inlines.
  */
 import { MEDIA_TYPE } from "@haibun/core/lib/domains/media-types.js";
+import { INLINED_BUNDLES_ATTRIBUTE } from "@haibun/core/lib/domains/digest.js";
 import { SHU_CONCERNS } from "../domains/concern-targets.js";
 import { DOCUMENTS_ID, HYDRATION_ID } from "../domains/elements.js";
 import type { TServedHydration } from "../domains/hydration.js";
@@ -49,15 +50,17 @@ export function buildSpaHtml(basePath: string, hydration: TServedHydration, nonc
  * as the served page's bundle is, run in the order the loader adds them (`async = false`), and reads the report's own URL as
  * `import.meta.url`. A gzipped payload is
  * in base64, which keeps a shared file small and doesn't need `</` escaped; its caller gzips it off the event loop. A plain
- * payload is JSON with `</` escaped, so a reader audits its redacted text in the file, as the check of obscured secrets does.
+ * payload is JSON with `</` escaped, so a reader audits its redacted text in the file, as the check of obscured secrets does. The
+ * payload's element states the file names of the bundles it holds, `inlined`, so a browser that opens the report reads each as loaded.
  */
-export function buildReportHtml(basePath: string, payload: { gzipped: string } | { plain: string }): string {
+export function buildReportHtml(basePath: string, payload: { gzipped: string } | { plain: string }, inlined: readonly string[]): string {
+	const holds = `${INLINED_BUNDLES_ATTRIBUTE}="${inlined.join(" ")}"`;
 	const inject = `const h = document.createElement("script"); h.type = "${MEDIA_TYPE.json}"; h.id = "${HYDRATION_ID}"; h.textContent = hydration; document.body.appendChild(h);
     if (documents !== undefined) { const d = document.createElement("script"); d.type = "${MEDIA_TYPE.jsonld}"; d.id = "${DOCUMENTS_ID}"; d.textContent = JSON.stringify(documents); document.body.appendChild(d); }
     for (const s of [...scripts, bundle]) { const el = document.createElement("script"); el.type = "module"; el.async = false; el.textContent = s; document.body.appendChild(el); }`;
 	const loader =
 		"gzipped" in payload
-			? `  <script type="${MEDIA_TYPE.bytes}" id="shu-payload">${payload.gzipped}</script>
+			? `  <script type="${MEDIA_TYPE.bytes}" id="shu-payload" ${holds}>${payload.gzipped}</script>
   <script>
   (async () => {
     const raw = Uint8Array.from(atob(document.getElementById("shu-payload").textContent), (c) => c.charCodeAt(0));
@@ -65,7 +68,7 @@ export function buildReportHtml(basePath: string, payload: { gzipped: string } |
     ${inject}
   })();
   </script>`
-			: `  <script type="${MEDIA_TYPE.json}" id="shu-payload">${payload.plain.replaceAll("</", "<\\/")}</script>
+			: `  <script type="${MEDIA_TYPE.json}" id="shu-payload" ${holds}>${payload.plain.replaceAll("</", "<\\/")}</script>
   <script>
   (() => {
     const { bundle, hydration, scripts, documents } = JSON.parse(document.getElementById("shu-payload").textContent);
@@ -78,14 +81,17 @@ export function buildReportHtml(basePath: string, payload: { gzipped: string } |
 /**
  * The component scripts a report inlines: each domain's `ui.jsContent`, for the components of the views the report shows. A
  * component's bundle is carried only where its view is shown, and a bundle that defines several components, which their domains
- * name by one `ui.js`, is carried once, since a second run of it defines its elements again.
+ * name by one `ui.js`, is carried once, since a second run of it defines its elements again. Each is by the file name its `ui.js` states.
  */
-export function inlineScriptsForView(domains: Record<string, unknown>, shownComponents: Set<string>): string[] {
+export function inlinedViewScripts(domains: Record<string, unknown>, shownComponents: Set<string>): Map<string, string> {
 	const shown = Object.values(domains)
 		.map((d) => (d as { ui?: { component?: string; js?: string; jsContent?: string } } | undefined)?.ui)
 		.filter(
 			(u): u is { component: string; js: string; jsContent: string } =>
 				typeof u?.jsContent === "string" && u.jsContent.length > 0 && typeof u.js === "string" && typeof u.component === "string" && shownComponents.has(u.component),
 		);
-	return [...new Map(shown.map((u) => [u.js, u.jsContent])).values()];
+	return new Map(shown.map((u) => [u.js, u.jsContent]));
 }
+
+/** The text of each component script a report inlines, as `inlinedViewScripts` reads them. */
+export const inlineScriptsForView = (domains: Record<string, unknown>, shownComponents: Set<string>): string[] => [...inlinedViewScripts(domains, shownComponents).values()];

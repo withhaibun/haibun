@@ -1,6 +1,6 @@
 // Tests moduleRootOf, dependencyRoots and dependencyState. Most cases create a temporary git repository, so their
 // results don't depend on this workspace's files.
-import { featureImportsKey } from "../domains/digest.js";
+import { bundleOutputKey, featureImportsKey } from "../domains/digest.js";
 import { testTempDir } from "../test/temp-dir.js";
 import { describe, it, expect, vitest } from "vitest";
 import { execFileSync } from "node:child_process";
@@ -26,7 +26,8 @@ import {
 import { conditionMapWithoutTargetRefusal } from "./workspace-lib.js";
 
 /** The state of `roots` with a reach that holds no stepper, so each root's digest holds every file. */
-const wholeState = (roots: readonly string[]) => dependencyState(roots, { steppers: new Map(), bases: new Set(), features: new Map(), backgrounds: new Set<string>() });
+const wholeState = (roots: readonly string[]) =>
+	dependencyState(roots, { steppers: new Map(), bases: new Set(), features: new Map(), backgrounds: new Set<string>(), bundles: new Map(), served: new Map() });
 
 /** Creates a temporary git repository with the given files and returns its real path. The files aren't committed,
  *  because the state is read from the working tree. */
@@ -51,7 +52,7 @@ describe("the state of a group's dependencies", () => {
 
 	it("reads each root once across the calls that share its hashed roots, and reads it again for a call that doesn't", async () => {
 		const repo = aRepository({ "features/a.feature": "Feature: a\n" });
-		const reach = { steppers: new Map(), bases: new Set<string>(), features: new Map(), backgrounds: new Set<string>() };
+		const reach = { steppers: new Map(), bases: new Set<string>(), features: new Map(), backgrounds: new Set<string>(), bundles: new Map(), served: new Map() };
 		const hashed: TRootHashes = rootHashes();
 		const before = await dependencyState([repo], reach, undefined, hashed);
 		nodeFS.writeFileSync(path.join(repo, "features/a.feature"), "Feature: a, changed\n");
@@ -62,7 +63,7 @@ describe("the state of a group's dependencies", () => {
 
 	it("reads a root once for groups that exclude different directories, and each digest leaves out its own", async () => {
 		const repo = aRepository({ "features/a.feature": "Feature: a\n", "other/b.txt": "b\n" });
-		const reach = { steppers: new Map(), bases: new Set<string>(), features: new Map(), backgrounds: new Set<string>() };
+		const reach = { steppers: new Map(), bases: new Set<string>(), features: new Map(), backgrounds: new Set<string>(), bundles: new Map(), served: new Map() };
 		const hashed = rootHashes();
 		const [plain, noFeatures, noOther] = [
 			await dependencyState([repo], reach, undefined, hashed),
@@ -335,9 +336,34 @@ describe("the dependency roots of a group", () => {
 		expect(await changesOf(repo, "../app/build/x-stepper"), "a stepper that doesn't load pages").toEqual(NARROWED);
 		expect(await changesOf(repo, "../app/build/x-stepper", true), "a module that hasn't built its bundles reads its sources whole").toEqual({ ...NARROWED, unimported: true });
 		nodeFS.mkdirSync(path.join(repo, "app/build/metafiles/build"), { recursive: true });
-		const metafile = { inputs: { "src/helper.ts": {}, "../node_modules/lit/index.js": {} } };
+		const metafile = { outputs: { "build/page.js": { inputs: { "src/helper.ts": {}, "../node_modules/lit/index.js": {} } }, "build/page.js.map": { inputs: {} } } };
 		nodeFS.writeFileSync(path.join(repo, "app/build/metafiles/build/page.meta.json"), JSON.stringify(metafile));
 		expect(await changesOf(repo, "../app/build/x-stepper", true), "a built bundle reads the inputs its metafile names").toEqual(NARROWED);
+	});
+
+	it("keys the sources of each output of a built bundle apart, and names each output's key by its file's name", async () => {
+		const repo = aBuiltModule({ "tsconfig.json": DIRS });
+		nodeFS.mkdirSync(path.join(repo, "app/scripts"));
+		nodeFS.writeFileSync(path.join(repo, "app/scripts/bundles.ts"), "");
+		nodeFS.mkdirSync(path.join(repo, "app/build/metafiles/build/page"), { recursive: true });
+		const outputs = {
+			"build/page/page.js": { inputs: { "src/helper.ts": {}, "../node_modules/lit/index.js": {} } },
+			"build/page/page.js.map": { inputs: {} },
+			"build/page/chunks/view-ABC123.js": { inputs: { "src/unrelated.ts": {} } },
+			"build/page/chunks/chunk-XYZ789.js": { inputs: { "../node_modules/lit/index.js": {} } },
+		};
+		nodeFS.writeFileSync(path.join(repo, "app/build/metafiles/build/page/page.meta.json"), JSON.stringify({ outputs }));
+		const configDir = path.join(repo, "tests");
+		const stepper = "../app/build/x-stepper";
+		const reach = (pages: boolean) => sourceReach([{ key: "X", entry: stepper, pages }], [configDir], configDir);
+		const [ofPage, ofView] = [bundleOutputKey("../app/build/page", "../app/src/helper.ts"), bundleOutputKey("../app/build/page", "../app/src/unrelated.ts")];
+		expect(Object.fromEntries(reach(true).served), "an output that holds no source of the repository has no key").toEqual({ "page.js": [ofPage], "view-ABC123.js": [ofView] });
+		expect([...reach(false).bundles.keys()], "a config whose steppers load no page reads no bundle").toEqual([]);
+		const state = () => dependencyState(dependencyRoots({ steppers: [stepper] }, [configDir], configDir, configDir), reach(true));
+		const before = await state();
+		nodeFS.appendFileSync(path.join(repo, "app/src/unrelated.ts"), "\n");
+		const after = await state();
+		expect(Object.keys(after ?? {}).filter((key) => after?.[key] !== before?.[key])).toEqual([ofView]);
 	});
 
 	it("keys each stepper's sources apart, so a change to a source one stepper alone imports changes that stepper's digest alone", async () => {

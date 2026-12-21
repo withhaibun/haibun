@@ -78,7 +78,7 @@ import { runningExtension } from "./pipelines/extension.js";
 import { endFeature, writeFeatureArtifact } from "./pipelines/feature-end.js";
 import { goBack, goTo, reload, settle } from "./pipelines/navigation.js";
 import { TRACE_MEMBER_DOMAINS } from "./pipelines/trace-members.js";
-import { pageObserver } from "./pipelines/page-observer.js";
+import { documentReads, pageObserver } from "./pipelines/page-observer.js";
 import {
 	acceptDialogs,
 	blur,
@@ -180,6 +180,8 @@ export class WebPlaywright extends AStepper implements IHasOptions, IHasCycles {
 	#storage: AStorage | undefined;
 	#options: TBrowserOptions | undefined;
 	#ports: TBrowserPorts | undefined;
+	/** The reads of the documents the pages loaded, which each step waits for, so a feature's trace states each bundle a document holds within itself. */
+	readonly #documents = documentReads();
 	#session: BrowserSession | undefined;
 	/** The relay a person's browser attaches through, where actuality serves one. */
 	#relay: TBrowserRelay | undefined;
@@ -234,7 +236,7 @@ export class WebPlaywright extends AStepper implements IHasOptions, IHasCycles {
 		this.#ports = browserPorts(
 			world,
 			() => this.#browserOptions,
-			(pageKey) => pageObserver(world, pageKey),
+			(pageKey) => pageObserver(world, pageKey, this.#documents),
 		);
 		this.#session = new BrowserSession({
 			world,
@@ -331,6 +333,7 @@ export class WebPlaywright extends AStepper implements IHasOptions, IHasCycles {
 		},
 		afterStep: async ({ featureStep }) => {
 			await this.session.releaseAfter(inCall()?.step);
+			await this.#documents.settled();
 			// A page error fails the step that acted on the page, never another stepper's step dispatched meanwhile.
 			const thrown = featureStep.action.stepperName === constructorName(this) ? this.session.stepErrors() : [];
 			// The page's uncaught exception during this step fails it with its cause, before a later wait times out without one.

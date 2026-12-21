@@ -91,6 +91,8 @@ export class BrowserFactory implements TBrowserPages {
 	registerPopup(featureNum: number, tab: number, popup: Page): void {
 		const holding = this.#makes.holding();
 		holding.opened();
+		// A popup loads before its opener's step holds it, so no one observed what it loaded.
+		this.#makes.observer(pageKey(featureNum, tab)).unobserved();
 		this.#hold(pageKey(featureNum, tab), popup, holding);
 	}
 
@@ -114,6 +116,7 @@ export class BrowserFactory implements TBrowserPages {
 		if (!context.holding.owned() && tab === ADOPTED_TAB) {
 			const page = adoptPage(context.context);
 			holding.adopted();
+			this.#makes.observer(key).unobserved();
 			this.#hold(key, page, holding);
 			return page;
 		}

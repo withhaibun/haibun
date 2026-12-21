@@ -22,7 +22,7 @@ import type { THydration } from "../domains/hydration.js";
 import { COLUMN_PARAM, hashOf, hashParams, hashWithColumns, SCENE_PARAM, splitPaneEntry } from "../page/derivations/address.js";
 import type { THaibunEvent } from "@haibun/core/lib/domains/protocol.js";
 import { carriedActuality } from "../page/client-cache/pipelines/carried-actuality.js";
-import { buildReportHtml, inlineScriptsForView } from "../derivations/page-html.js";
+import { buildReportHtml, inlinedViewScripts } from "../derivations/page-html.js";
 import { graphSource, sampleTaskStates } from "./graph-source.js";
 import { CLUSTERED_READ, type TCarriedSnapshot } from "../page/graph/domains/snapshot.js";
 import { carriedLabelFont } from "../derivations/carried-label-font.js";
@@ -230,8 +230,11 @@ export async function reportHtml(scope: TReportScope): Promise<string> {
 	// which every view scopes a field's term through, beside every context address the data this file carries names
 	// (`page/adapters/held-documents.ts` reads the hold from here).
 	const documents = heldDocuments(world, carried);
-	const bundle = scope.bundles.whole(bundleFileName(BUNDLE_NAMES.report));
-	const payload = JSON.stringify({ bundle, hydration, scripts: inlineScriptsForView(world.domains, components), documents });
+	const reportFile = bundleFileName(BUNDLE_NAMES.report);
+	const bundle = scope.bundles.whole(reportFile);
+	const scripts = inlinedViewScripts(world.domains, components);
+	const payload = JSON.stringify({ bundle, hydration, scripts: [...scripts.values()], documents });
 	const obscured = world.shared.obscured(payload);
-	return buildReportHtml(".", scope.compressed ? { gzipped: Buffer.from(await scope.gzip(obscured)).toString("base64") } : { plain: obscured });
+	const inlined = [reportFile, ...scripts.keys()];
+	return buildReportHtml(".", scope.compressed ? { gzipped: Buffer.from(await scope.gzip(obscured)).toString("base64") } : { plain: obscured }, inlined);
 }

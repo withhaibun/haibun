@@ -428,6 +428,7 @@ describe("the dependencies a launcher reads for the process it starts", () => {
 		sources: {},
 		external: {},
 		inputs: [],
+		served: {},
 		store: RECORDS_STORE_FILE,
 	};
 	const CURRENT: TEvidence = {
@@ -567,6 +568,7 @@ describe("a config informed by another, which leaves what it reads in a director
 		sources: {},
 		external: { [PROFILE]: read },
 		inputs: [PROFILE],
+		served: {},
 		store: join(testTempDir("records-"), "capture", "records.sqlite"),
 	});
 	const STALE: TEvidence = {

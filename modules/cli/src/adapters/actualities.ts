@@ -148,6 +148,8 @@ const VerificationSchema = z.object({
 	external: ExternalSchema,
 	/** The keys of the external directories the config doesn't clear, which its features read as an earlier run left them. */
 	inputs: z.array(z.string()),
+	/** The keys of the bundle outputs each output file name names, by which a feature's trace states the sources of each file its pages loaded. */
+	served: z.record(z.string(), z.array(z.string())),
 	/** The file of the store of records of the configuration's repository, by its absolute path. */
 	store: z.string(),
 	/** What the store held of these conditions on this machine as the verification was read, where it held evidence of them. */
@@ -213,7 +215,8 @@ export async function verificationOf(c: TActualityConditions, hashed = rootHashe
 	const inputs = directories.filter(({ directory }) => !cleared.includes(directory)).map(({ key }) => key);
 	const external = externalState(directories);
 	const [file, machine, filter, bases] = [path.join(configDir, ACTUALITIES_FILE), machineKey(), c.filter.join(","), c.bases.map(fromTop).join(", ")];
-	const verification = { file, machine, conditions, filter, digest, bases, sources: sources.digests, external, inputs, store: path.join(top, RECORDS_STORE_FILE) };
+	const served = Object.fromEntries([...reach.served].map(([name, keys]) => [name, [...keys]]));
+	const verification = { file, machine, conditions, filter, digest, bases, sources: sources.digests, external, inputs, served, store: path.join(top, RECORDS_STORE_FILE) };
 	if (reach.backgrounds.size === 0) return verification;
 	if (digest[BACKGROUND_LINES] !== undefined) throw new Error(sameSourceKeyRefusal(BACKGROUND_LINES));
 	const environment = Object.fromEntries(Object.entries(c.environment).filter(([name]) => name !== PORT_OFFSET_VARIABLE));

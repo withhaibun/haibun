@@ -1,4 +1,4 @@
-/** A page's traffic as its observer reads it: each request, each response with how long its exchange took, and each navigation of the page's main frame. */
+/** A page's traffic as its observer reads it: each request, each response with how long its exchange took, the text of each document a frame loaded, and each navigation of the page's main frame. */
 import type { Frame, Page, Request, Response } from "playwright";
 import type { TPageObserver, TPageRequest } from "../ports.js";
 
@@ -15,6 +15,11 @@ function requestOf(request: Request, page: Page): TPageRequest {
 	};
 }
 
+/** The resource type of a request for a frame's document. */
+const DOCUMENT = "document";
+/** The first status of a redirection, whose response holds no document, and the first status after them. */
+const [REDIRECTION, CLIENT_ERROR] = [300, 400];
+
 /** Sends `page`'s traffic to `observer` until the returned function is called. */
 export function observePage(page: Page, observer: TPageObserver): () => void {
 	const started = new Map<Request, number>();
@@ -28,6 +33,8 @@ export function observePage(page: Page, observer: TPageObserver): () => void {
 		started.delete(request);
 		const durationMs = at === undefined ? 0 : Date.now() - at;
 		observer.response({ ...requestOf(request, page), url: response.url(), status: response.status(), statusText: response.statusText(), headers: response.headers(), durationMs });
+		const redirects = response.status() >= REDIRECTION && response.status() < CLIENT_ERROR;
+		if (request.resourceType() === DOCUMENT && !redirects) observer.document(response.text());
 	};
 	const onFrameNavigated = (frame: Frame) => {
 		if (frame === page.mainFrame()) observer.navigated(frame.url());

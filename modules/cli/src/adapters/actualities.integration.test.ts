@@ -418,6 +418,7 @@ describe("a verification a launcher hands over", () => {
 			sources: { "/features/a.feature": "s" },
 			external: { "capture/profile": "e" },
 			inputs: ["capture/profile"],
+			served: {},
 			store: "/repo/capture/records.sqlite",
 		};
 		const file = handOver(v, dir);

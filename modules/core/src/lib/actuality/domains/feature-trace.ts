@@ -143,9 +143,12 @@ export const endedTrace = (trace: TStoreTrace | undefined, source: string | unde
 export type TStoreObserver = { read(key: string): void; wrote(label: string, id: string | undefined): void; openedEmpty(labels: readonly string[]): void };
 
 /** The trace of a feature in flight: its store's observer, the steppers whose steps it ran, whether a step's effects outlive the feature
- *  outside the store, and the trace it states once it ends from the names of actuality's steppers, which key their sources' digest, and
- *  the digest of each source, where its caller read them. */
+ *  outside the store, the files of browser bundles its pages loaded, by name, or that a page of its own loaded what no one observed, and
+ *  the trace it states once it ends from the names of actuality's steppers, which key their sources' digest, and the digest of each
+ *  source, where its caller read them. */
 export type TFeatureEffects = TStoreObserver & {
 	ran(stepperName: string, outlives: boolean): void;
+	loaded(file: string): void;
+	loadedUnseen(): void;
 	trace(stepperNames: readonly string[], digest: Readonly<Record<string, string>> | undefined): TStoreTrace;
 };

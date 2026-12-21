@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { getDefaultWorld } from "@haibun/core/lib/test/lib.js";
 import { browserPorts, closeBrowsers } from "../root.js";
 
-const unobserved = { request: () => undefined, response: () => undefined, navigated: () => undefined };
+const unobserved = { request: () => undefined, response: () => undefined, navigated: () => undefined, document: () => undefined, unobserved: () => undefined };
 const launched = { options: {}, browserType: "chromium" as const, launchOptions: { headless: true, devtools: false, args: [] } };
 
 describe("the browser factory", () => {

@@ -13,12 +13,26 @@ export const SourceReachInputSchema = z.object({
 	bases: z.array(z.string()),
 	cwd: z.string(),
 });
-/** The files each listed stepper reaches by its key, the files the bases reach, the files each feature source reaches by its path, and the files the backgrounds reach. */
+/** The files each listed stepper reaches by its key, the files the bases reach, the files each feature source reaches by its path, the files the backgrounds reach, the files of each bundle output by its key, and the keys each output file name names. */
 const ReachedFilesSchema = z.record(z.string(), z.array(z.string()));
-export const SourceReachOutputSchema = z.object({ steppers: ReachedFilesSchema, bases: z.array(z.string()), features: ReachedFilesSchema, backgrounds: z.array(z.string()) });
+export const SourceReachOutputSchema = z.object({
+	steppers: ReachedFilesSchema,
+	bases: z.array(z.string()),
+	features: ReachedFilesSchema,
+	backgrounds: z.array(z.string()),
+	bundles: ReachedFilesSchema,
+	served: ReachedFilesSchema,
+});
 
 export default runTask(SourceReachInputSchema, ({ steppers, bases, cwd }) => {
 	const reach = sourceReach(steppers, bases, cwd);
 	const listed = (reached: ReadonlyMap<string, ReadonlySet<string>>) => Object.fromEntries([...reached].map(([key, files]) => [key, [...files]]));
-	return Promise.resolve({ steppers: listed(reach.steppers), bases: [...reach.bases], features: listed(reach.features), backgrounds: [...reach.backgrounds] });
+	return Promise.resolve({
+		steppers: listed(reach.steppers),
+		bases: [...reach.bases],
+		features: listed(reach.features),
+		backgrounds: [...reach.backgrounds],
+		bundles: listed(reach.bundles),
+		served: Object.fromEntries([...reach.served].map(([name, keys]) => [name, [...keys]])),
+	});
 });

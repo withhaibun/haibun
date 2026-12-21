@@ -2,12 +2,13 @@
  * The trace of the feature in flight (L5, W3C PROV): what it read of the sources and the store, `prov:used`, and what it wrote,
  * `prov:generated`. The feature's store reports each read and write here, and its steps' dispatch each stepper whose steps ran. A type
  * that records the actuality itself, such as a step's own record, is left out, since every feature writes it and a feature reads its own
- * alone. A store read states the feature of the actuality that wrote what it read, which the actuality's writers hold, so a later
+ * alone. A page reports each file it loaded by its name, and the trace states the sources of each bundle output a loaded file names; a
+ * page whose loads no one observed, such as one a person's browser already held open, reads every bundle output. A store read states the feature of the actuality that wrote what it read, which the actuality's writers hold, so a later
  * actuality reads it as that feature's output. A trace is recorded where none of the feature's steps did something outside the store that
  * outlives the feature, as `outlivesFeature` derives from its contract; any other trace states its store reads as unrecorded, so a plan reruns the feature whenever anything listed before it ran,
  * which fails closed.
  */
-import { featureImportsKey, isFeatureImportsKey } from "../../domains/digest.js";
+import { featureImportsKey, isBundleOutputKey, isFeatureImportsKey } from "../../domains/digest.js";
 import { getPersistedDomains } from "../../domains/domains.js";
 import type { TWorld } from "../domains/world.js";
 import { writeKeysOf } from "../derivations/store-keys.js";
@@ -20,6 +21,9 @@ export class FeatureEffects implements TFeatureEffects {
 	readonly #used = new Map<string, string>();
 	readonly #generated = new Set<string>();
 	readonly #reached = new Set<string>();
+	readonly #loaded = new Set<string>();
+	#unseen = false;
+	readonly #served: Readonly<Record<string, readonly string[]>>;
 	readonly #instrumentation: ReadonlySet<string>;
 
 	/** The trace of the feature at `path` in `world`, whose actuality's `writers` hold the feature that last wrote each key. */
@@ -28,6 +32,7 @@ export class FeatureEffects implements TFeatureEffects {
 		private readonly path: string,
 		private readonly writers: Map<string, string>,
 	) {
+		this.#served = world.runtime.servedBundles === undefined ? {} : world.runtime.servedBundles;
 		this.#instrumentation = new Set(getPersistedDomains(world.domains).flatMap(({ topology }) => (topology.instrumentation === true ? [topology.persistedAs] : [])));
 	}
 
@@ -68,13 +73,29 @@ export class FeatureEffects implements TFeatureEffects {
 		if (outlives) this.#outlived = true;
 	}
 
+	/** A file a page of the feature loaded, by its name, which may name the output of a browser bundle. */
+	loaded(file: string): void {
+		this.#loaded.add(file);
+	}
+
+	/** A page of the feature loaded what no one observed, so the feature reads every bundle output. */
+	loadedUnseen(): void {
+		this.#unseen = true;
+	}
+
 	/** The trace: each source of `digest` the feature read, and its store reads and writes, recorded where none of its steps' effects
-	 *  outlive it. The feature read each digest that names neither one of `stepperNames` nor a feature's imports, each that names a stepper
-	 *  whose steps it ran, and the imports of its own file. */
+	 *  outlive it. The feature read each digest that names neither one of `stepperNames`, a feature's imports nor a bundle output, each
+	 *  that names a stepper whose steps it ran, the imports of its own file, and each bundle output a file its pages loaded names. */
 	trace(stepperNames: readonly string[], digest: Readonly<Record<string, string>>): TStoreTrace {
 		const named = new Set(stepperNames);
 		const own = featureImportsKey(this.path);
-		const sources = Object.entries(digest).filter(([key]) => (isFeatureImportsKey(key) ? key === own : !named.has(key) || this.#reached.has(key)));
+		const outputs = new Set([...this.#loaded].flatMap((file) => this.#served[file] ?? []));
+		const reads = (key: string): boolean => {
+			if (isFeatureImportsKey(key)) return key === own;
+			if (isBundleOutputKey(key)) return this.#unseen || outputs.has(key);
+			return !named.has(key) || this.#reached.has(key);
+		};
+		const sources = Object.entries(digest).filter(([key]) => reads(key));
 		return { sources: Object.fromEntries(sources), used: Object.fromEntries(this.#used), generated: [...this.#generated].sort(), recorded: !this.#outlived };
 	}
 }

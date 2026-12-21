@@ -53,8 +53,15 @@ export type TBrowserPages = {
 export type TPageRequest = { url: string; method: string; headers: Record<string, string>; postData?: string; frameUrl: string; pageUrl: string };
 /** A response a page received, with its request's method and body, and how long the exchange took. */
 type TPageResponse = TPageRequest & { status: number; statusText: string; durationMs: number };
-/** The observer of a page's traffic: each request, each response, and each navigation of its main frame. */
-export type TPageObserver = { request(request: TPageRequest): void; response(response: TPageResponse): void; navigated(url: string): void };
+/** The observer of a page's traffic: each request, each response, each document a frame loaded, by the read of its text, each navigation
+ *  of its main frame, and that the page loaded what no one observed, as a page does that was open before its observer was. */
+export type TPageObserver = {
+	request(request: TPageRequest): void;
+	response(response: TPageResponse): void;
+	document(text: Promise<string>): void;
+	navigated(url: string): void;
+	unobserved(): void;
+};
 
 /** The twin of actuality's pages: a page in a browser of its own, which copies each element a step locates. */
 export type TTwin = { patchPage(page: Page): Promise<void>; writePage(): Promise<void> };
