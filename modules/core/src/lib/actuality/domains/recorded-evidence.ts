@@ -8,6 +8,12 @@ import { ExternalSchema, FeatureTraceSchema, type TFeatureTrace } from "./featur
 /** The class of a machine and the digest of the conditions an actuality ran under, which key a config's evidence. */
 export type TEvidenceKey = { machine: string; conditions: string };
 
+/** The class of a machine and the test subject of a config, which key the one trace the store keeps of each of the config's features. */
+export type TTraceKey = { machine: string; config: string };
+
+/** A feature's level record as a later record of the feature names it: its id and the feature's path. */
+export type TTracedLevel = { id: string; path: string };
+
 /** A feature as the actuality that last ran it recorded it: its trace, how it ended, how many steps ended within it, and how long it took. */
 export type TRecordedFeature = { trace: TFeatureTrace; status: string; steps: number; tookMs: number };
 

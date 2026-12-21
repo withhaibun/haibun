@@ -15,6 +15,7 @@ import { ACCESS_BROADEST_FIRST, type AccessLevel } from "@haibun/core/lib/domain
 import { parseSeqPath, SEQ_PATH_FIELD, stepRecordOf } from "@haibun/core/lib/seq-path.js";
 import type { IQuadStore } from "@haibun/core/lib/steps/ports.js";
 import { referenceTo } from "@haibun/core/lib/records/domains/unit.js";
+import { removeSupersededTraces } from "@haibun/core/lib/actuality/pipelines/recorded-evidence.js";
 import { writeLevelRecord, type TLevelMoved, type TLevelRecords } from "@haibun/core/lib/actuality/pipelines/move-actuality.js";
 import type { TLevelNaming, TStepRecord } from "@haibun/core/lib/actuality/derivations/step-records.js";
 import { runAsInstance } from "@haibun/core/lib/domains/capability-context.js";
@@ -125,7 +126,21 @@ export function thenWrite(held: TRecording, write: () => Promise<unknown>): void
  *  feature ended, after the records of the moves before it, at the time `at` states as it is written. */
 export function writeLevel(store: IQuadStore, held: TRecording, moved: TLevelMoved, at: () => string): void {
 	const stated = moved.move.type === EVENT_TYPE.actuality ? held.stated : undefined;
-	thenWrite(held, async () => writeFeatureAssertion(store, held.subject, moved, await writeLevelRecord(store, held.levels, moved, held.naming, stated), at()));
+	thenWrite(held, async () => {
+		const written = await writeLevelRecord(store, held.levels, moved, held.naming, stated);
+		await writeFeatureAssertion(store, held.subject, moved, written, at());
+		await supersedeTraces(store, held, moved);
+	});
+}
+
+/** Removes the trace of each earlier record of each feature `held` recorded with a trace, where `moved` ends its actuality. The class of
+ *  its machine and its config key the traces. A recording whose state couldn't be read states no machine, and isn't evidence. */
+async function supersedeTraces(store: IQuadStore, held: TRecording, { move }: TLevelMoved): Promise<void> {
+	const machine = z.string().optional().parse(held.stated[SEQ_PATH_FIELD.machine]);
+	if (move.type !== EVENT_TYPE.actuality || move.stage !== LIFECYCLE_STAGE.end || machine === undefined) return;
+	const traced = [...held.levels.values()].filter((level) => level[SEQ_PATH_FIELD.actualityLevel] === EVENT_TYPE.feature && level[SEQ_PATH_FIELD.recordsWhole] !== undefined);
+	const latest = traced.map((level) => FeatureLevelSchema.parse(level)).map((level) => ({ id: level[SEQ_PATH_FIELD.id], path: level[SEQ_PATH_FIELD.path] }));
+	await removeSupersededTraces(store, { machine, config: held.subject.id }, latest);
 }
 
 /** Writes the records of what a read of a run's events moved and reached into `store`, each after the writes before it. */

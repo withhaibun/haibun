@@ -122,7 +122,7 @@ export async function recordRunIn(store: IQuadStore, v: TVerification, config: s
 export const recordedIn = (v: TVerification): Promise<TRecordedEvidence | undefined> => inStoreOf(v, true, (store) => recordedEvidence(store, v, selectedOf(v)));
 
 /** Opens the store `v` names, read-only where `readOnly` states it, as the store of a config's evidence, runs `use` with it, and closes it. */
-async function inStoreOf<T>(v: TVerification, readOnly: boolean, use: (store: IQuadStore) => Promise<T>): Promise<T> {
+export async function inStoreOf<T>(v: TVerification, readOnly: boolean, use: (store: IQuadStore) => Promise<T>): Promise<T> {
 	const ports = cliPorts();
 	const layer = ports.recordsStore(v.store, readOnly);
 	try {

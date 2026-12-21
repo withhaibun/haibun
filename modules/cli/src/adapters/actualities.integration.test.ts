@@ -208,14 +208,14 @@ describe("how a group last ran against its state", () => {
 		for (const name of ["one", "two"]) nodeFS.writeFileSync(path.join(dir, `features/${name}.feature`), `Feature: ${name}\n`);
 		const [a, b] = ["/features/one.feature", "/features/two.feature"];
 		const [whole, filtered] = [await verifiedIn(dir, config), await verifiedIn(dir, config, { filter: ["two"] })];
-		for (const v of [whole, filtered]) await ranFeatures(v, config, STATUS.completed, { [a]: 1000, [b]: 1000 });
+		for (const v of [filtered, whole]) await ranFeatures(v, config, STATUS.completed, { [a]: 1000, [b]: 1000 });
 		await forgetOutcomes(cliPorts(), dir, "one");
 		expect(planAgainst(await verifiedIn(dir, config))?.[0], "one runs again for its source").toMatchObject({ path: a, cause: { kind: CAUSE.source, of: a, was: null } });
 		expect(
 			planAgainst(await verifiedIn(dir, config))?.map(({ path: at }) => at),
 			"two runs after one, which may have written what it reads, and the feature no actuality ran runs last",
 		).toEqual([a, b, "/features/a.feature"]);
-		expect(outcomeAgainst(await verifiedIn(dir, config, { filter: ["two"] })), "two's actuality reads one's trace too").toBeUndefined();
+		expect(outcomeAgainst(await verifiedIn(dir, config, { filter: ["two"] })), "the later actuality superseded the filtered one's traces").toBeUndefined();
 		await forgetOutcomes(cliPorts(), dir);
 		expect(evidenceAgainst(await verifiedIn(dir, config)), "without a name, every feature runs again").toBeUndefined();
 		await ranFeatures(filtered, config, STATUS.completed, { [b]: 1000 });

@@ -1,0 +1,103 @@
+// Tests the one trace the repository's store keeps of each feature of a config: a later record of a feature with a trace removes the trace of each earlier one.
+import nodeFS from "node:fs";
+import path from "node:path";
+import { describe, expect, it } from "vitest";
+import { READ_AS_STARTED, type TEndedTrace } from "@haibun/core/lib/actuality/domains/feature-trace.js";
+import { SEQ_PATH_EDGE, SEQ_PATH_FIELD } from "@haibun/core/lib/actuality/domains/seq-path.js";
+import { SOURCE_VERSION_LABEL, STORE_READ_LABEL } from "@haibun/core/lib/domains/record-labels.js";
+import { EARL_LABEL } from "@haibun/core/lib/domains/earl.js";
+import { MAX_PAGE_ROWS } from "@haibun/core/lib/domains/hypermedia.js";
+import { EVENT_TYPE, STATUS } from "@haibun/core/lib/domains/protocol.js";
+import { AccessQuery, SEQ_PATH_LABEL } from "@haibun/core/lib/domains/resources.js";
+import { readUpTo } from "@haibun/core/lib/records/pipelines/record-reads.js";
+import { referencedIds } from "@haibun/core/lib/records/domains/unit.js";
+import type { TVerification } from "../adapters/actualities.js";
+import { aCheckout, inStoreOf, recordedIn, recordRun, verifiedIn, type TFeatureRun } from "../test/recorded-runs.js";
+
+const [A, B] = ["/features/a.feature", "/features/b.feature"];
+const READS = ["Note", "Note:1", "Note:2"];
+
+/** The trace of a feature at `at` that read each key of `READS`, generated a key, and states its reads whole where `recorded` states it. */
+const traceOf = (v: TVerification, at: string, recorded: boolean): TEndedTrace => ({
+	sources: v.digest,
+	used: Object.fromEntries(READS.map((key) => [key, READ_AS_STARTED])),
+	generated: [`Made:${at}`],
+	recorded,
+	source: v.sources[at],
+});
+
+const ran = (v: TVerification, at: string, status: TFeatureRun["status"] = STATUS.completed): TFeatureRun => ({
+	path: at,
+	status,
+	trace: traceOf(v, at, status === STATUS.completed),
+});
+
+/** The records of `label` the store `v` names holds. */
+const recordsOf = (v: TVerification, label: string) => inStoreOf(v, true, (store) => readUpTo(store, { label, accessLevel: AccessQuery.all }, MAX_PAGE_ROWS));
+
+/** The level records of the features the store `v` names holds, those that state a trace and those that don't. */
+async function featureLevels(v: TVerification) {
+	const levels = (await recordsOf(v, SEQ_PATH_LABEL)).filter((level) => level[SEQ_PATH_FIELD.actualityLevel] === EVENT_TYPE.feature);
+	const traced = levels.filter((level) => level[SEQ_PATH_FIELD.recordsWhole] !== undefined);
+	return { traced, superseded: levels.filter((level) => !traced.includes(level)) };
+}
+
+describe("the trace the store keeps of a config's feature", () => {
+	it("is its latest: three actualities, the second failing, leave the store reads of one, and each earlier record without the keys it generated", async () => {
+		const { dir, config } = aCheckout(["features/a.feature", "features/b.feature"]);
+		const v = await verifiedIn(dir, config);
+		await recordRun(v, config, STATUS.completed, [ran(v, A), ran(v, B)], 1000);
+		const afterOne = { reads: (await recordsOf(v, STORE_READ_LABEL)).length, versions: (await recordsOf(v, SOURCE_VERSION_LABEL)).length };
+		expect(afterOne.reads, "each feature's read of each key").toBe(2 * READS.length);
+		await recordRun(v, config, STATUS.failed, [ran(v, A, STATUS.failed), ran(v, B)], 2000);
+		expect(await recordsOf(v, STORE_READ_LABEL), "a failing feature's record supersedes the passing one before it").toHaveLength(afterOne.reads);
+		await recordRun(v, config, STATUS.completed, [ran(v, A), ran(v, B)], 3000);
+		expect(await recordsOf(v, STORE_READ_LABEL), "the store reads after three actualities").toHaveLength(afterOne.reads);
+		const { traced, superseded } = await featureLevels(v);
+		expect(traced.map((level) => level[SEQ_PATH_FIELD.generatedKeys]).sort(), "the latest record of each feature states what it generated").toEqual([[`Made:${A}`], [`Made:${B}`]]);
+		expect(superseded, "the two earlier records of each feature").toHaveLength(4);
+		expect(
+			superseded.filter((level) => level[SEQ_PATH_FIELD.generatedKeys] !== undefined),
+			"an earlier record states no generated keys",
+		).toEqual([]);
+		expect(
+			superseded.filter((level) => referencedIds(level[SEQ_PATH_EDGE.used]).length === 0),
+			"an earlier record keeps the versions it used",
+		).toEqual([]);
+		expect(await recordsOf(v, SOURCE_VERSION_LABEL), "the source versions").toHaveLength(afterOne.versions);
+		expect(await recordsOf(v, EARL_LABEL.assertion), "the assertion of each feature of each actuality").toHaveLength(6);
+		const evidence = await recordedIn(v);
+		expect(
+			evidence?.features.map(({ trace }) => ({ path: trace.path, used: Object.keys(trace.used).sort(), recorded: trace.recorded })),
+			"the evidence states the latest traces",
+		).toEqual([
+			{ path: A, used: READS, recorded: true },
+			{ path: B, used: READS, recorded: true },
+		]);
+	});
+
+	it("is superseded by a run under other conditions, whose evidence then states no trace of the feature, and isn't by another config's feature at the same path", async () => {
+		const { dir, config } = aCheckout(["features/a.feature", "features/b.feature"]);
+		const other = path.join(dir, "config-other.json");
+		nodeFS.writeFileSync(other, JSON.stringify({ steppers: [] }));
+		const v = await verifiedIn(dir, config);
+		const ofOther = await verifiedIn(dir, other);
+		await recordRun(ofOther, other, STATUS.completed, [ran(ofOther, A)], 1000);
+		await recordRun(v, config, STATUS.completed, [ran(v, A), ran(v, B)], 2000);
+		const filtered = await verifiedIn(dir, config, { filter: ["a"] });
+		await recordRun(filtered, config, STATUS.completed, [ran(filtered, A)], 3000);
+		expect(await recordsOf(v, STORE_READ_LABEL), "the reads of a under the filter, of b, and of the other config's a").toHaveLength(3 * READS.length);
+		expect(
+			(await recordedIn(v))?.features.map(({ trace }) => trace.path),
+			"the unfiltered conditions hold b's trace alone, so a runs again",
+		).toEqual([B]);
+		expect(
+			(await recordedIn(filtered))?.features.map(({ trace }) => trace.path),
+			"the filtered conditions hold a's trace",
+		).toEqual([A]);
+		expect(
+			(await recordedIn(ofOther))?.features.map(({ trace }) => trace.path),
+			"the other config holds its own trace of a",
+		).toEqual([A]);
+	});
+});
