@@ -1,8 +1,0 @@
-{
-	"$schema": "../../node_modules/@haibun/core/haibun-core-specl.schema.json",
-	"extends": "@haibun/cli/config.base.json",
-	"steppers": ["@haibun/web-playwright", "@haibun/recorder"],
-	"moduleOptions": {
-		"HAIBUN_O_RECORDERSTEPPER_OUTPUT": "recorded.feature"
-	}
-}

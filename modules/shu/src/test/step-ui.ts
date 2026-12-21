@@ -6,6 +6,7 @@ import { CONCERN_ATTRIBUTE, targetSelector, writtenTargetOf } from "@haibun/core
 import { BASIC_AUTH_OPTION, basicAuthUsers } from "@haibun/core/lib/domains/basic-auth.js";
 import { requiredModuleOption } from "@haibun/core/lib/held-module-options.js";
 import { wayfareHeading } from "@haibun/core/lib/domains/feature-headings.js";
+import { literalTerm } from "@haibun/core/lib/steps/derivations/named-vars.js";
 import { PANES, SHU_TARGETS, stepCallKey } from "../domains/concern-targets.js";
 import { CALL_OUTCOME, CHAT_MESSAGE_MATCH, SHU_ATTR, SHU_TAG, type TClientCacheSection, type TTapAction } from "../domains/elements.js";
 
@@ -78,11 +79,11 @@ export const untilNotThat = (outcome: string): string => settles(`not that ${out
  *  where one is named. */
 export const holdsTextOf = (target: string, expected: string, container?: string): string => settles(readAtOnce.holdsText(target, expected), container);
 /** Waits until the element `target` names holds `text` among its words, within `container` where one is named. */
-export const holdsText = (target: string, text: string, container?: string): string => holdsTextOf(target, `"${text}"`, container);
+export const holdsText = (target: string, text: string, container?: string): string => holdsTextOf(target, literalTerm(text, undefined), container);
 /** Waits until the element `target` names doesn't hold `expected`, a quoted text or a variable, within `container` where one is named. */
 export const lacksTextOf = (target: string, expected: string, container?: string): string => settles(`not that ${readAtOnce.holdsText(target, expected)}`, container);
 /** Waits until the element `target` names doesn't hold `text` among its words, within `container` where one is named. */
-export const lacksText = (target: string, text: string, container?: string): string => lacksTextOf(target, `"${text}"`, container);
+export const lacksText = (target: string, text: string, container?: string): string => lacksTextOf(target, literalTerm(text, undefined), container);
 /** Waits until the element `target` names reads `expected` whole, a quoted text or a variable, within `container` where one is named. */
 export const readsTextOf = (target: string, expected: string, container?: string): string => settles(readAtOnce.readsText(target, expected), container);
 /** Waits until the element `target` names reads other than `expected`, within `container` where one is named. */
@@ -350,7 +351,9 @@ export function createStepUI(wp: WebPlaywright) {
 		return next;
 	};
 
-	function buildStepBody(method: string, passes: boolean, params: Record<string, unknown> = {}, chosen: TByParam = {}, picked: TByParam = {}): TKirejiStep[] {
+	/** The lines that run `method` from its form and read its outcome: its result where `refusedAs` is undefined, or else its refusal, whose
+	 *  cause holds `refusedAs`. */
+	function buildStepBody(method: string, refusedAs: string | undefined, params: Record<string, unknown> = {}, chosen: TByParam = {}, picked: TByParam = {}): TKirejiStep[] {
 		const callIndex = nextCallIndex(method);
 		// An entry holds the text set into its input, or the lines of a list of scalars, which the form enters as a lines input.
 		const expandedEntries: Array<[string, string | string[]]> = [];
@@ -414,38 +417,26 @@ export function createStepUI(wp: WebPlaywright) {
 				: [waitFor({ target: runTarget })]),
 			click({ target: runTarget }),
 			carries(callNamed, SHU_ATTR.CALL_OUTCOME),
-			`variable ${callNamed}.attribute.${SHU_ATTR.CALL_OUTCOME} is "${passes ? CALL_OUTCOME.result : CALL_OUTCOME.error}"`,
+			`variable ${callNamed}.attribute.${SHU_ATTR.CALL_OUTCOME} is "${refusedAs === undefined ? CALL_OUTCOME.result : CALL_OUTCOME.error}"`,
+			...(refusedAs === undefined ? [] : [holdsText(T["refusal-cause"], refusedAs, callNamed)]),
 		];
 		return body;
-	}
-
-	/** Flat (inline) form: the ~9 mechanics emitted directly. Kept for callers that don't use the wayfare wrapper. */
-	function runStep(method: string, passes: boolean, params: Record<string, unknown> = {}, chosen: TByParam = {}, picked: TByParam = {}): TKirejiStep[] {
-		return buildStepBody(method, passes, params, chosen, picked);
 	}
 
 	/** Run a step from its form and see it pass. `chosen` names the options chosen first, each by its parameter. `picked` names
 	 *  the record each parameter takes by its title, which the form offers once the type is chosen. */
 	function passesStepForm(method: string, params: Record<string, unknown> = {}, chosen: TByParam = {}, picked: TByParam = {}): TKirejiStep[] {
-		return runStep(method, true, params, chosen, picked);
+		return buildStepBody(method, undefined, params, chosen, picked);
 	}
 
-	/** Run a step from its form and see it refused. `chosen` names the options chosen first, each by its parameter. */
-	function failsStepForm(method: string, params: Record<string, unknown> = {}, chosen: Record<string, string> = {}): TKirejiStep[] {
-		return runStep(method, false, params, chosen);
+	/** Run a step from its form and see it refused, with a cause that holds `cause`. `chosen` names the options chosen first, each by its parameter. */
+	function failsStepForm(method: string, cause: string, params: Record<string, unknown> = {}, chosen: Record<string, string> = {}): TKirejiStep[] {
+		return buildStepBody(method, cause, params, chosen);
 	}
 
 	/** Wayfare form: switching to step mode + the step-caller mechanics run as hidden substeps, so the document shows one declarative line per call (e.g. "the root recipe is created"), shown after the steps run. Entering step mode is idempotent, so callers never add it themselves. */
-	function stepWayfare(as: string, method: string, passes: boolean, params: Record<string, unknown> = {}): { setup: TKirejiStep[]; call: TKirejiStep[] } {
-		return wayfare(as, ...enterStepMode, ...buildStepBody(method, passes, params));
-	}
-
-	function willPassStepForm(as: string, method: string, params: Record<string, unknown> = {}) {
-		return stepWayfare(as, method, true, params);
-	}
-
-	function willFailStepForm(as: string, method: string, params: Record<string, unknown> = {}) {
-		return stepWayfare(as, method, false, params);
+	function willPassStepForm(as: string, method: string, params: Record<string, unknown> = {}): { setup: TKirejiStep[]; call: TKirejiStep[] } {
+		return wayfare(as, ...enterStepMode, ...buildStepBody(method, undefined, params));
 	}
 
 	/**
@@ -490,11 +481,9 @@ export function createStepUI(wp: WebPlaywright) {
 		askShowsTurns,
 		askStates,
 		selectQueryFirstRow,
-		runStep,
 		passesStepForm,
 		failsStepForm,
 		willPassStepForm,
-		willFailStepForm,
 		chooseGraphLabel,
 		selectGraphLabel,
 		pickFromCombobox,

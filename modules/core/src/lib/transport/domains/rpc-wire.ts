@@ -16,7 +16,7 @@ import { ActionSchema, type TAction } from "../../domains/actions.js";
 import type { TProveRequest } from "../ports.js";
 import { SourceLinkSchema, sourceLinkSaid } from "../../domains/source-link.js";
 import { OpenedRefSchema, openedRefSaid } from "../../domains/references.js";
-import { CAUSED_REFUSAL, causeSaid, REFUSAL_CAUSE, RefusalCauseSchema, RefusalError, RELOAD, REMEDY, type TRefusalCause } from "../../domains/refusal.js";
+import { CAUSED_REFUSAL, causeSaid, parseIssueOf, REFUSAL_CAUSE, RefusalCauseSchema, RefusalError, RELOAD, REMEDY, type TRefusalCause } from "../../domains/refusal.js";
 
 /** Identifies the actuality whose records a host holds. A host starts with a new one. A store that keeps its records
  *  across processes replaces it with the id stored beside those records. */
@@ -336,13 +336,13 @@ export class CausedRefusal extends RefusalError {
 }
 const CausedRefusalSchema = z.object({ name: z.literal(CAUSED_REFUSAL), refused: RefusalCauseSchema, remedy: RemedySchema });
 
-/** The refusal of a value its schema doesn't parse: the field its first issue is at, below the fields of `under`, and the issue's code,
+/** The refusal of a value its schema doesn't parse: the field its first issue is at, below the fields of `under`, and the issue (`parseIssueOf`),
  *  with that field to correct as its remedy. */
 export function parseRefused(error: z.ZodError, under: readonly string[]): CausedRefusal {
 	const [issue] = error.issues;
 	if (issue === undefined) throw new Error(`a failed parse reported no issue: ${error.message}`);
 	const field = [...under, ...issue.path.map(String)].join(".");
-	return new CausedRefusal({ cause: REFUSAL_CAUSE.invalid, field, issue: issue.code }, { do: REMEDY.edit, field }, `${field}: ${issue.message}`);
+	return new CausedRefusal({ cause: REFUSAL_CAUSE.invalid, field, issue: parseIssueOf(issue) }, { do: REMEDY.edit, field }, `${field}: ${issue.message}`);
 }
 
 /** The cause and remedy a failure carries, as a failed result states them: a thrown refusal's or a refused call's cause and remedy, a

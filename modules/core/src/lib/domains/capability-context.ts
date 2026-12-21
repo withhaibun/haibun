@@ -755,6 +755,9 @@ export function admitOpening(opening: TOpening): void {
 	throw new RefusedCall({ error: openingOutsideCaveatRefusal(opening, refusing), verdict: VERDICT.refuted });
 }
 
+/** What a refusal states of an opening that a caveat of type `type` doesn't admit. */
+export const outsideCaveatSaid = (type: string): string => `isn't allowed by the capability's ${type} caveat`;
+
 /** The refusal of `opening` where `refusing`, a caveat of the call's capability, doesn't admit it: the opening, the host, port or executable it names,
  *  and the caveat that refuses it. */
 export const openingOutsideCaveatRefusal = (opening: TOpening, refusing: TOpeningCaveat): string => {
@@ -765,5 +768,5 @@ export const openingOutsideCaveatRefusal = (opening: TOpening, refusing: TOpenin
 	]
 		.filter((part) => part !== "")
 		.join(", ");
-	return `${opening.what} (${opening.action} of ${named}) isn't allowed by the capability's ${refusing.type} caveat ${JSON.stringify(refusing)}. Request a delegation whose caveat allows it`;
+	return `${opening.what} (${opening.action} of ${named}) ${outsideCaveatSaid(refusing.type)} ${JSON.stringify(refusing)}. Request a delegation whose caveat allows it`;
 };

@@ -3,7 +3,7 @@
  */
 import { AStepper, IHasCycles, IHasOptions, CycleWhen } from "@haibun/core/lib/astepper.js";
 import { OK, TActionResult } from "@haibun/core/lib/domains/protocol.js";
-import { actionNotOK, getStepperOption, stringOrError } from "@haibun/core/lib/domains/util.js";
+import { actionNotOK, findStepper, getStepperOption, stringOrError } from "@haibun/core/lib/domains/util.js";
 import type { WebPlaywright } from "@haibun/web-playwright";
 import { DOMAIN_FILE_PATH } from "@haibun/core/lib/domains/domains.js";
 import { startRecording, type TRecording } from "./pipelines/recording.js";
@@ -16,6 +16,8 @@ const TITLE_OPTION = "TITLE";
 /** The title of a recorded feature where the TITLE option doesn't state one, as the option documents. */
 const RECORDED_TITLE = "Recorded Session";
 const WEB_PLAYWRIGHT = "WebPlaywright";
+/** The refusal of `stop recording` where no recording runs. */
+export const NO_RECORDING = "no recording runs, so none stops: start one with `record interactions to` a feature file";
 
 export class RecorderStepper extends AStepper implements IHasOptions, IHasCycles {
 	description = "Record browser interactions and generate Haibun .feature files";
@@ -28,22 +30,18 @@ export class RecorderStepper extends AStepper implements IHasOptions, IHasCycles
 	cyclesWhen = { startFeature: CycleWhen.LAST };
 
 	private recording?: TRecording;
-	private webPlaywright?: WebPlaywright;
 
 	cycles = {
 		getConcerns: () => ({ phrases: { startRecording: "record interactions", stopRecording: "stop recording" } }),
 		startFeature: async (): Promise<void> => {
-			if (!this.recording) return;
-			const steppers = this.getWorld().runtime.steppers as AStepper[] | undefined;
-			this.webPlaywright = steppers?.find((s): s is WebPlaywright => s.constructor.name === WEB_PLAYWRIGHT);
-			await this.instrumentCurrentPage();
+			if (this.recording) await this.instrumentPage(this.recording);
 		},
 	};
 
-	/** Captures the interactions of web-playwright's page, where web-playwright runs. */
-	private async instrumentCurrentPage(): Promise<void> {
-		if (!this.webPlaywright || !this.recording) return;
-		await this.recording.instrument(await this.webPlaywright.getPage());
+	/** Captures the interactions of web-playwright's page. Throws where web-playwright isn't loaded, since a recording captures its page. */
+	private async instrumentPage(recording: TRecording): Promise<void> {
+		const webPlaywright = findStepper<WebPlaywright>(this.getWorld().runtime.steppers as AStepper[], WEB_PLAYWRIGHT);
+		await recording.instrument(await webPlaywright.getPage());
 	}
 
 	steps = declareSteps(
@@ -51,13 +49,13 @@ export class RecorderStepper extends AStepper implements IHasOptions, IHasCycles
 			startRecording: {
 				gwta: `record interactions to {file: ${DOMAIN_FILE_PATH}}`,
 				description:
-					"Starts a recording of the page's interactions to the feature file at the path, with the title the TITLE option states. Each interaction is logged and appended to the file as the step that reproduces it, and a navigation to the address the page is at, or to an about: page, isn't recorded.",
+					"Starts a recording of web-playwright's page to the feature file at the path, with the title the TITLE option states. Each interaction is logged and appended to the file as the lines of web-playwright's steps that reproduce it, and a navigation to the address the page is at, or to an about: page, isn't recorded. Fails where web-playwright isn't loaded.",
 				// The recording is an in-memory value that the feature file accumulates; the step doesn't write a store record.
 				contract: { changes: [] },
 				action: async ({ file }): Promise<TActionResult> => {
 					const title = getStepperOption(this, TITLE_OPTION, this.getWorld().moduleOptions);
 					this.recording = await startRecording(recordingPorts(this.getWorld().eventLogger), String(file), title);
-					await this.instrumentCurrentPage();
+					await this.instrumentPage(this.recording);
 					return OK;
 				},
 			},
@@ -65,16 +63,14 @@ export class RecorderStepper extends AStepper implements IHasOptions, IHasCycles
 			stopRecording: {
 				gwta: "stop recording",
 				description:
-					"Ends the recording, clearing its captured steps, and logs the count of the steps the recording captured. Fails when a captured step couldn't be written to the file, and lists each one.",
+					"Ends the recording once its file holds each interaction's lines, and logs the count of the interactions it captured. Fails where no recording runs, and where an interaction's lines couldn't be written to the file, listing each one.",
 				contract: { changes: [] },
-				action: (): Promise<TActionResult> => {
-					const count = this.recording ? this.recording.steps.length : 0;
-					const unwritten = this.recording ? this.recording.unwritten : [];
+				action: async (): Promise<TActionResult> => {
+					if (!this.recording) return actionNotOK(NO_RECORDING);
+					const { interactions, unwritten } = await this.recording.stop();
 					this.recording = undefined;
-					this.getWorld().eventLogger.info(`RecorderStepper: Stopped recording. ${count} steps captured.`);
-					return Promise.resolve(
-						unwritten.length === 0 ? OK : actionNotOK(`${unwritten.length} recorded steps couldn't be written to the recording's file: ${unwritten.join("; ")}`),
-					);
+					this.getWorld().eventLogger.info(`RecorderStepper: Stopped recording. ${interactions.length} interactions captured.`);
+					return unwritten.length === 0 ? OK : actionNotOK(`${unwritten.length} recorded interactions couldn't be written to the recording's file: ${unwritten.join("; ")}`);
 				},
 			},
 		},

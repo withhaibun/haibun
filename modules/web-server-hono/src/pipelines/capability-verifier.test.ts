@@ -18,7 +18,9 @@ import {
 	SIGNATURE_MISMATCH,
 	SIGNATURE_NOT_DIGEST,
 	SIGNATURE_WITHOUT_ADDRESS,
+	STORE_CLOSING_REFUSAL,
 } from "./capability-verifier.js";
+import { StoreClosingError } from "@haibun/core/lib/domains/store-closing.js";
 import { DELEGATIONS_READ_ACTION } from "@haibun/core/lib/domains/authority-types.js";
 import { REFUSED_INVOCATION, RELOAD, unprovenRefusal } from "@haibun/core/lib/rpc-wire.js";
 import { SessionAuthority } from "@haibun/core/lib/pipelines/session-authority.js";
@@ -153,6 +155,18 @@ describe("what a request carries to a boundary", () => {
 		expect(carried.refused, "the request is refused, with the verifier's reason").toBe(authorityFailedVerification("not this one"));
 		expect(carried.allowedAction, "a refused proof doesn't allow an action, even one that doesn't need a delegation").toEqual([]);
 		expect(carried.principal, "and a refusal doesn't name an acting principal").toBeUndefined();
+	});
+
+	it("refuses a request whose verifier reads a store that closes as the instance's stop, and lets another throw of the verifier propagate", async () => {
+		const throwing = (thrown: Error): SessionAuthority => {
+			const authority = new SessionAuthority(actualityClock());
+			authority.registerVerifier(stubVerifier({ verify: () => Promise.reject(thrown) }));
+			return authority;
+		};
+		const closing = await grantedCapabilityForRequest(signedRequest(ACTION), runtimeWith(throwing(new StoreClosingError("the read of a chain"))), NOBODY);
+		expect([closing.refused, closing.allowedAction]).toEqual([STORE_CLOSING_REFUSAL, []]);
+		const broken = new Error("the verifier broke");
+		await expect(grantedCapabilityForRequest(signedRequest(ACTION), runtimeWith(throwing(broken)), NOBODY)).rejects.toBe(broken);
 	});
 
 	it("refuses a request presenting a proof that the runtime can't verify", async () => {

@@ -10,11 +10,9 @@ const MCP = `${localOrigin(Number(requiredModuleOption("HAIBUN_O_MCPSTEPPER_PORT
 export const features: TKirejiExport = {
 	"One path for every surface": [
 		feature({ feature: "One path for every surface" }),
-		`Every surface proves through one entry: the executor (executor.ts:216), RPC (dispatch-call.ts:141), MCP (mcp.ts:59), a call by name from a goal or a walk (call-step.ts:56), the remote stepper proxy (remote-proxy-stepper.ts:16), a model's tool call, the LSP's resolver (language-server.ts:160), show steps and the Unification view (discover-steps.ts, pipelines/goals.ts, unificationAt), and the step graph's lint (pipelines/goals.ts, lintFindings).
-		Accidental, and replaced by the one entry: the transport builders that each validate and build a call (dispatch-call.ts:125), and a second matcher in the LSP.`,
+		`Every surface proves through one entry: the executor, RPC, MCP, a call by name from a goal or a walk, the remote stepper proxy, a model's tool call, the LSP's resolver, show steps and the Unification view, and the step graph's lint.`,
 
 		scenario({ scenario: "Show steps lists only what the caller may call" }),
-		"Essential, for show steps, MCP and a model. Source: discover-steps.ts and identity-and-capability.feature.ts.",
 		'serve mcp tools at "/mcp"',
 		'webserver is listening for "surfaces"',
 		'accept authority from "ranger" for "TestServer:protected,Read:public"',
@@ -22,25 +20,21 @@ export const features: TKirejiExport = {
 		`mcp call "TestServer-protectedRpcPing" to "${MCP}" signed by "ranger" for "TestServer:protected"`,
 
 		scenario({ scenario: "The unification reads the same rules" }),
-		"Essential, for the Unification view. Source: pipelines/goals.ts, unificationAt.",
 		"show unification",
 		"The unification reads the facts that held at an earlier step, as a step records it and as a page reads it.",
 		'as of "0.1", show unification',
 
 		scenario({ scenario: "A model's tool call and a line reach the same term" }),
-		`Essential, for a model and the page.
-		Done for the record: a call writes one SeqPath record, which holds the call's parameters and result, the model and the ask of its turn, its delegation and the read level it ran under (step-records.ts).`,
+		`A call writes one SeqPath record, which holds the call's parameters and result, the model and the ask of its turn, its delegation and the read level it ran under.`,
 		'call "VariablesStepper-set" with {"what": "x", "value": "1"} is the line "set x to \\"1\\""',
 
 		scenario({ scenario: "The step definitions list the registry's predicates, and a domain's membership is member_of" }),
-		"Essential, for a model and a person writing a formula. Source: predicate-registry.ts and discover-steps.ts.",
 		"set shown from show step definitions",
 		'matches shown.predicates with "*\\"name\\":\\"member_of\\"*\\"method\\":\\"VariablesStepper-isIn\\"*"',
 		'set membership from line "\\"soup\\" is in courses" renders from its term as written',
 		'variable membership.statement.functor is "member_of"',
 
 		scenario({ scenario: "A list a read returns is narrowed, ordered, skipped, limited, counted and iterated by combinators that compose with the read" }),
-		"Essential, for a person, a model and the page reading a list. Source: domains/lists.ts and the combinators of haibun-stepper.ts.",
 		'set first from limited to 1, ordered by "method", matching "Haibun-show", show steps',
 		'variable first.steps.0.method is "Haibun-showStepDefinitions"',
 		"set counted from counting show steps",

@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 
+import { unheldStepSaid } from "../lib/pipelines/step-validation.js";
 import { DEF_PROTO_OPTIONS, failWithDefaults, getTestWorldWithOptions, passWithDefaults, testWithWorld, callOfTest } from "../lib/test/lib.js";
 import { LogicStepper } from "../lib/test/logic-stepper.js";
 import { Resolver, lineMatchesNoStepRefusal } from "../lib/actuality/pipelines/resolver.js";
@@ -373,11 +374,7 @@ describe("show steps", () => {
 	it("names the action a proven caller lacks for the one step a line states, and states a line that doesn't name a step alike for a proven and an unproven caller", () => {
 		const steppers = [new TestSteps()];
 		const action = requiredAction("TestSteps", "passes", new TestSteps().steps.passes);
-		expect(validateStep("passes", steppers, ["Read:public"], true)).toEqual({
-			valid: false,
-			error: `"passes" states a step that requires ${action}, which the caller doesn't hold`,
-			lacks: action,
-		});
+		expect(validateStep("passes", steppers, ["Read:public"], true)).toEqual({ valid: false, error: unheldStepSaid("passes", action), lacks: action });
 		expect(validateStep("no step reads this", steppers, ["Read:public"], true)).toEqual(validateStep("no step reads this", steppers, ["Read:public"], false));
 	});
 });

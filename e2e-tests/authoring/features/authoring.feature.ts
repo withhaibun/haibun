@@ -1,4 +1,5 @@
-import type { TKirejiExport } from "@haibun/core/kireji/derivations/withAction.js";
+import { withAction, type TKirejiExport } from "@haibun/core/kireji/derivations/withAction.js";
+import Haibun from "@haibun/core/steps/haibun-stepper.js";
 import { configuredServiceHost } from "@haibun/web-server-hono/domains/web-server.js";
 import { views } from "@haibun/shu/waypoints/backgrounds/views.feature.ts";
 import { domains } from "@haibun/shu/waypoints/backgrounds/domains.feature.ts";
@@ -18,14 +19,15 @@ const SAVED_LINES = ["set colour to chosen shade", `waypoint ${CHOSEN}`];
 /** The newest step form of the actions bar, and the preview of a class expression in it, by the page targets that name them. */
 const LAST_FORM = "last step form";
 const PREVIEW = "class expression preview";
+const { feature, scenario } = withAction(new Haibun());
 const named = (what: string, locator: string): string => `set ${what} as ${DOMAIN_PAGE_LOCATOR} to ${JSON.stringify(locator)}`;
 
 export const features: TKirejiExport = {
 	"Authoring in Shu": [
-		"Feature: Authoring types and rules in Shu",
+		feature({ feature: "Authoring types and rules in Shu" }),
 		"A person declares a type and a waypoint's rule from Shu's step input, without editing TypeScript. The page calls the steps a feature states: `set of … by …` declares a type and saves it, and `save declaration` saves a waypoint's wayfare lines and its waypoint line as one declaration. Each call passes the capability gate a feature's line and a model's turn pass: this deployment allows the page's calls of the two declaring steps without a delegation.",
 
-		"Scenario: Serve Shu and open the step input",
+		scenario({ scenario: "Serve Shu and open the step input" }),
 		'serve shu app at "/haibun"',
 		'webserver is listening for "authoring"',
 		`go to the "${configuredServiceHost()}/haibun" webpage`,
@@ -33,19 +35,19 @@ export const features: TKirejiExport = {
 		named(LAST_FORM, `${TARGET_ORDINAL.last}${SHU_TAG.STEP_CALLER}`),
 		named(PREVIEW, concernLocator(SHU_CONCERNS["step-preview"], { text: "some-of-", op: "^=" })),
 
-		"Scenario: A type declared through its form",
+		scenario({ scenario: "A type declared through its form" }),
 		"The statement entered in the step input opens the form of `set of … by …` with the type's name and its declaration in its inputs. Running the form declares the type, which the domains then hold.",
 		views.enterInStepInput('"set of Colour by id, with name, stored at private"'),
 		views.runLastStepForm(),
 		domains.hold('"colour"'),
 
-		"Scenario: A declaration that names a type that isn't declared is refused, with the field to correct",
+		scenario({ scenario: "A declaration that names a type that isn't declared is refused, with the field to correct" }),
 		"The refusal states its cause and its remedy, an edit of the declaration's field that names the undeclared type.",
 		views.enterInStepInput('"set of Hue by id, with name, disjoint with Nonesuch, stored at private"'),
 		views.lastStepFormRefuses(JSON.stringify(causeSaid(UNDECLARED_DISJOINT))),
 		holdsText(T["refusal-remedy"], "Correct @disjointWith", LAST_FORM),
 
-		"Scenario: A waypoint's rule saved through its form applies in the feature",
+		scenario({ scenario: "A waypoint's rule saved through its form applies in the feature" }),
 		"The form of `save declaration` takes the declaration's lines one a line. Running it saves the declaration and states its rule at once, so this feature's line that runs the saved waypoint runs its wayfare, which sets the colour to the shade this feature chose.",
 		'set chosen shade to "red"',
 		views.enterInStepInput(JSON.stringify(`save declaration ${JSON.stringify(SAVED_LINES)}`)),
@@ -53,7 +55,7 @@ export const features: TKirejiExport = {
 		`run the saved waypoint "${CHOSEN}"`,
 		'variable colour is "red"',
 
-		"Scenario: A class expression's form shows a preview of its first members",
+		scenario({ scenario: "A class expression's form shows a preview of its first members" }),
 		"The class expression domain declares its preview, the members `individuals of` returns, so the form of a step that takes a class expression shows the first of them under the expression's input. Each step of actuality is a member of the class of steps.",
 		views.enterInStepInput(`"some ${SEQ_PATH_LABEL}"`),
 		holdsText(PREVIEW, SEQ_PATH_LABEL),

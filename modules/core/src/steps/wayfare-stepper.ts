@@ -130,6 +130,10 @@ function wayfareBlocks(lines: readonly string[]): TWayfareBlock[] {
 export const afterEveryFailedStart = (stepperName: string): string => `a step run after every ${stepperName} step failed`;
 
 /** The message for a waypoint that two lines state: it names the outcome and where each line states it. */
+/** The word of the step that proves a waypoint's outcome, and its line for `outcome`. */
+const ENSURE = "ensure";
+export const ensureLine = (outcome: string): string => `${ENSURE} ${outcome}`;
+
 export const waypointStatedTwiceRefusal = (outcome: string, first: string, second: string): string =>
 	`the waypoint "${outcome}" is stated at ${first} and at ${second}; state each waypoint once`;
 
@@ -179,7 +183,7 @@ export class WayfareStepper extends AStepper implements IHasCycles {
 				waypointLabel: "waypoint",
 				forEvery: "for every",
 				afterEvery: "after every",
-				ensure: "ensure",
+				ensure: ENSURE,
 			},
 		}),
 		// Each feature's and each background's rules are stated as the features resolve, so their cycles are refused before actuality
@@ -342,7 +346,7 @@ export class WayfareStepper extends AStepper implements IHasCycles {
 			ensure: {
 				description:
 					"Proves a waypoint's outcome: where its proof doesn't hold, its wayfare runs and its proof is proved again, P ∨ (¬P ∧ [A]P). The record of the waypoint states each part of the proof.",
-				gwta: `ensure {${WAYPOINT_OUTCOME_PARAM}:${DOMAIN_STATEMENT}}`,
+				gwta: `${ENSURE} {${WAYPOINT_OUTCOME_PARAM}:${DOMAIN_STATEMENT}}`,
 				unique: true,
 				// An ensure of a waypoint whose proof reads registers the proof as the waypoint's standing query within its own call.
 				contract: { changes: [recordChange(STANDING_QUERY_LABEL)] },

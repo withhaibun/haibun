@@ -7,17 +7,16 @@ const { feature, scenario } = withAction(new Haibun());
 export const features: TKirejiExport = {
 	"Prose and steps": [
 		feature({ feature: "Prose and steps" }),
-		`The logic engine replaces the evaluation code. These features state what it keeps, one scenario per requirement, for every surface: a feature line, an RPC or MCP call, the LSP, a page's call and a model's tool call. A scenario whose step a stepper doesn't declare yet is a pending scenario: its lines don't resolve or run, and actuality's summary counts it as pending until the engine provides the step.
-		Accidental, and replaced by one pattern match per registry entry: the leading words dePolite removes, the unique, fallback and precludes tie-breakers, and the quote restoration of withStatementsAsWritten (resolver.ts:176-227).`,
+		`These features specify how the engine reads and proves lines, one scenario per requirement, for every surface: a feature line, an RPC or MCP call, the LSP, a page's call and a model's tool call. A scenario whose step a stepper doesn't declare yet is a pending scenario: its lines don't resolve or run, and actuality's summary counts it as pending until the engine provides the step.`,
 
 		scenario({ scenario: "A sentence is prose and a lowercase line is one step" }),
-		"Essential, for every surface. Source: resolver.ts:13 and resolver.ts:176.",
+		"A feature line, an RPC call, the LSP, a page and a model's tool call all read a line this way.",
 		"This sentence frames the steps that follow it, and it passes.",
 		'set greeting to "hello"',
 		'variable greeting is "hello"',
 
 		scenario({ scenario: "A placeholder takes a literal, a variable or a value of its domain" }),
-		"Essential, for every surface. A bare term that starts with a symbol, as a CSS selector does, is a literal, and any other bare term that isn't a variable or a domain value is refused. Source: named-vars.ts, feature-variables.ts and docs/architecture.md, Variable Resolution.",
+		"A bare term that starts with a symbol, as a CSS selector does, is a literal, and any other bare term that isn't a variable or a domain value is refused.",
 		"set alerts to #alerts .item.active",
 		'variable alerts is "#alerts .item.active"',
 		'set who to "Ada"',
@@ -26,16 +25,15 @@ export const features: TKirejiExport = {
 		"not that variable greeting is unsetTerm",
 
 		scenario({ scenario: "Every surface validates a line against the same steps" }),
-		"Essential, for the LSP, the page and a model. Source: haibun-stepper.ts:165 and step-validation.ts.",
+		"The LSP, a page and a model validate a line against the steps the executor runs.",
 		'set checked from validate step "variable greeting exists"',
 		'variable checked.method is "VariablesStepper-exists"',
 
 		scenario({ scenario: "A line and its term convert both ways through one registry" }),
-		"Essential, for proofs rendered as prose.",
 		'line "set greeting to \\"hello\\"" renders from its term as written',
 
 		scenario({ scenario: "A waypoint whose name starts with an article resolves" }),
-		"Essential. A waypoint's outcome is matched as written, so an ensured statement matches the name it states. Source: resolver.ts and wayfare-stepper.ts.",
+		"A waypoint's outcome is matched as written, so an ensured statement matches the name it states.",
 		wayfareHeading("Lay the table"),
 		'set laid to "yes"',
 		'waypoint The table is laid with variable laid is "yes"',

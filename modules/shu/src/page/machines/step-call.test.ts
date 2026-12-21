@@ -1,11 +1,16 @@
 /** The table of a call of a step from its form: each event from each state. */
 import { describe, expect, it } from "vitest";
 import { INITIAL_STEP_CALL, STEP_CALL_EVENT, STEP_CALL_STATUS, stepCallTransition, type TStepCallState } from "./step-call.js";
+import { FIELD_REQUIRED, invalidInputSaid } from "../derivations/step-input.js";
 
 const REFUSAL = { error: "the site refuses" };
 const CALLING: TStepCallState = { status: STEP_CALL_STATUS.CALLING };
 const RETURNED: TStepCallState = { status: STEP_CALL_STATUS.RETURNED, result: { done: true } };
-const INVALID: TStepCallState = { status: STEP_CALL_STATUS.INVALID, refusal: { error: "invalid input: did required" }, fieldErrors: { did: "required" } };
+const INVALID: TStepCallState = {
+	status: STEP_CALL_STATUS.INVALID,
+	refusal: { error: invalidInputSaid([{ field: "did", message: FIELD_REQUIRED }]) },
+	fieldErrors: { did: FIELD_REQUIRED },
+};
 const FAILED: TStepCallState = { status: STEP_CALL_STATUS.FAILED, refusal: REFUSAL };
 
 describe("a call of a step from its form", () => {
@@ -15,7 +20,7 @@ describe("a call of a step from its form", () => {
 	});
 
 	it("refuses the form's values in each state but a call under way", () => {
-		const event = { type: STEP_CALL_EVENT.REFUSE_INPUT, refusal: { error: "invalid input: did required" }, fieldErrors: { did: "required" } };
+		const event = { type: STEP_CALL_EVENT.REFUSE_INPUT, refusal: { error: invalidInputSaid([{ field: "did", message: FIELD_REQUIRED }]) }, fieldErrors: { did: FIELD_REQUIRED } };
 		for (const state of [INITIAL_STEP_CALL, RETURNED, FAILED]) expect(stepCallTransition(state, event)).toEqual(INVALID);
 		expect(stepCallTransition(CALLING, event)).toBe(CALLING);
 	});

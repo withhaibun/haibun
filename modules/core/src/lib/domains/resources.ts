@@ -38,7 +38,9 @@ export * from "./discourse-writes.js";
 
 /** The time a record was generated (`prov:generatedAtTime`): as a date, and as the ISO text a type declared by its context holds.
  *  Every record states it. A store refuses a write or a stored record without it. */
-export const GeneratedAtTimeSchema = z.coerce.date();
+/** The refusal of a record whose generatedAtTime is missing or isn't a time, which a coerced date can't tell apart. */
+export const GENERATED_AT_TIME_UNREAD = "the record states no generatedAtTime, or one that isn't a time: state when it was generated, as an ISO 8601 date and time";
+export const GeneratedAtTimeSchema = z.coerce.date({ error: GENERATED_AT_TIME_UNREAD });
 export const GeneratedAtTimeTextSchema = z.string();
 
 /** The field a type's records are sorted by where a query doesn't state one: the field it declares, or the time each was generated. */

@@ -17,7 +17,7 @@ import { described, expectWithinBaseline, readBaseline, REPOSITORY_SCAN_MS } fro
 import { adapterAssertionFindings, codeKindFindings, privateImportFindings, testTimerWaitFindings, UNPOSITIONED, type TPrivateModules } from "./code-kinds.js";
 import { optionDeclarationFindings, optionFallbackFindings } from "./option-rules.js";
 import { anyDeclarations, failedCompileConfigs } from "./declaration-rules.js";
-import { coinedIriFindings, compactIriFindings, messageLiteralFindings, oneRelationFindings } from "./literal-rules.js";
+import { coinedIriFindings, compactIriFindings, lineMessageFindings, messageLiteralFindings, oneRelationFindings } from "./literal-rules.js";
 import { ioAdaptersIn, ioPrimitiveFindings, packageSurfaceFindings, shellCommandFindings, type TPackageSurfaces } from "./package-surfaces.js";
 import { brokenPaths, jsonSchemaFindings, linksAndParentPaths, optionAssignments, recordsMergedByLine, trackedFiles, untrackedRecords } from "./group-rules.js";
 import { requiredAction } from "../domains/actions.js";
@@ -265,6 +265,13 @@ export function describeRepositoryRules(rules: TRepositoryRules): void {
 			it("checks each message the code under test produces through the constant or builder its module exports", () => {
 				const fix = "export the message beside the code that produces it, as a constant or a builder, and have the code and the test both use it";
 				expect(described(messageLiteralFindings(testSources())), fix).toEqual([]);
+			});
+
+			it("reads each message a line tests through the constant or builder its module exports", () => {
+				const fix = "export the message beside the code that produces it, as a constant or a builder, and write the line's text through it";
+				// A line is written in a feature, a waypoint, or a test that runs one, so the rule reads the TypeScript of the prose roots, which hold the features.
+				const lines = new Map([...sources, ...testSources(), ...parsedSources(repository, typescriptFiles(repository, proseRoots))]);
+				expect(described(lineMessageFindings(lines)), fix).toEqual([]);
 			});
 
 			it("parses what an adapter reads with its domain's schema, and doesn't assert a type with `as`", () => {

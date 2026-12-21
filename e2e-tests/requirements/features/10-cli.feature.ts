@@ -9,10 +9,10 @@ const GROUP = '"@haibun/e2e-tests/once"';
 export const features: TKirejiExport = {
 	"The command line": [
 		feature({ feature: "The command line" }),
-		`The engine serves every option of haibun-cli (run-cli.ts:339, base-options.ts:19, run-policy.ts:9): a base and its filters, --config, --cwd, --help, --show-steppers, --with-steppers, --statement, --run-policy and HAIBUN_RUN_POLICY, --dry-run, --once and HAIBUN_ONCE, and HAIBUN_KEY, HAIBUN_STAY, HAIBUN_NDJSON, HAIBUN_CONTINUE_AFTER_ERROR, HAIBUN_ENV, HAIBUN_STEP_DELAY, HAIBUN_HOST_ID, HAIBUN_LOG_LEVEL and HAIBUN_HOST_PROJECT_DIR, with a config's extends, options, moduleOptions, env, group, dependsOn and environments (actuality.ts:14). These are essential. run-cli.integration.test.ts and actualities.integration.test.ts hold most of them, and the policy-test and once groups hold the rest.`,
+		`The engine serves every option of haibun-cli: a base and its filters, --config, --cwd, --help, --show-steppers, --with-steppers, --statement, --run-policy and HAIBUN_RUN_POLICY, --dry-run, --once and HAIBUN_ONCE, and HAIBUN_KEY, HAIBUN_STAY, HAIBUN_NDJSON, HAIBUN_CONTINUE_AFTER_ERROR, HAIBUN_ENV, HAIBUN_STEP_DELAY, HAIBUN_HOST_ID, HAIBUN_LOG_LEVEL and HAIBUN_HOST_PROJECT_DIR, with a config's extends, options, moduleOptions, env, group, dependsOn and environments.`,
 
 		scenario({ scenario: "A group runs once per state of what it depends on" }),
-		"Essential, for --once and an agent's runs. A test run that follows a passed one is refused, since the group's dependencies are unchanged; its refusal names that state and the step that notes a change. Source: actualities.ts:142 and once.feature.ts.",
+		"A test run that follows a passed one is refused, since the group's dependencies are unchanged; its refusal names that state and the step that notes a change.",
 		`note that the tests in ${GROUP} have changed`,
 		testRuns.pass(GROUP, '"120s"'),
 		`set refusedRun from not that run all the tests in ${GROUP}`,
@@ -22,7 +22,7 @@ export const features: TKirejiExport = {
 		`variable refusedRun.remedy.step is "${NOTE_CHANGED_STEP}"`,
 
 		scenario({ scenario: "A run repeats the features whose reads changed" }),
-		"Essential, for --once. A run reads each feature's last trace, so after a change to one feature it runs that feature, and the features that read what it wrote, alone. Source: feature-currency.ts and actualities.ts.",
+		"A run reads each feature's last trace, so after a change to one feature it runs that feature, and the features that read what it wrote, alone.",
 		`note that "second" in ${GROUP} has changed`,
 		`run all the tests in ${GROUP}`,
 		'until the test run has passed within "120s"',
@@ -30,7 +30,7 @@ export const features: TKirejiExport = {
 		"variable examined.features is 1",
 
 		scenario({ scenario: "A supervised run's results are EARL assertions in the supervisor's store" }),
-		"Essential, for the persisted proof graph (P1). The supervisor writes an assertion of how each feature of a run ended, with the feature as its test case and the config as its subject. Source: run-records.ts and run-assertions.ts.",
+		"The supervisor writes an assertion of how each feature of a run ended, with the feature as its test case and the config as its subject, as the [W3C EARL 1.0 Guide](https://www.w3.org/TR/EARL10-Guide/) states an assertion.",
 		'some Assertion and test some (TestCase and name value "/features/second")',
 	],
 };

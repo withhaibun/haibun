@@ -121,6 +121,9 @@ const EGRESS_BLOCK_SAID: Record<(typeof EGRESS_BLOCK)[keyof typeof EGRESS_BLOCK]
 
 /** The clause that states a claim's subsumption and its verdict, as a refusal's cause says it. */
 export const subsumptionVerdictClause = (subsumption: string, verdict: string): string => `the claim ${subsumption} is ${verdict}`;
+/** The issue of a value its schema doesn't parse, as an invalid refusal states it: the issue's code, or the message of a custom check, whose
+ *  code names no check and whose message is what the check states. */
+export const parseIssueOf = (issue: z.core.$ZodIssue): string => (issue.code === "custom" ? issue.message : issue.code);
 /** The start of the refusal of a field whose value isn't valid, which the field's issue completes. */
 export const invalidFieldLead = (field: string): string => `${field} is invalid: `;
 

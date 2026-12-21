@@ -8,9 +8,6 @@
 	"engines": {
 		"node": ">=26.0.0"
 	},
-	"scripts": {
-		"record": "haibun-cli record"
-	},
 	"keywords": [],
 	"author": "vid",
 	"license": "ISC",

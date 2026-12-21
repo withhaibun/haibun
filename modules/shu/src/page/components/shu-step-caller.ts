@@ -39,7 +39,7 @@ import { getConcernCatalog } from "../controllers/catalog-controller.js";
 import { listRecords } from "../controllers/read-controller.js";
 import { idOf, instanceLabel } from "../controllers/record-controller.js";
 import { StepCallController } from "../controllers/step-call-controller.js";
-import { validateStepInput, type TFieldError } from "../derivations/step-input.js";
+import { FIELD_REQUIRED, invalidInput, invalidInputSaid, unfilledSaid, validateStepInput, type TFieldError } from "../derivations/step-input.js";
 import {
 	INPUT_KIND,
 	PAIR,
@@ -408,19 +408,18 @@ export class ShuStepCaller extends ShuElement<typeof EmptyStateSchema> {
 				params[param] = fixed.success && fields.success ? { ...fixed.data, ...fields.data } : built;
 			}
 		} catch (err) {
-			return this.#refuseInput(desc.method, `invalid input: ${errorDetail(err)}`, {});
+			return this.#refuseInput(desc.method, invalidInput(errorDetail(err)), {});
 		}
 		const unfilled: Record<string, string> = {};
 		for (const [param, phrase] of phrases) {
 			const phraseTerms = valueAt(terms, param, "the terms of a fixed statement");
-			for (const { name } of phraseParts(phrase)) if (phraseTerms[name] === undefined) unfilled[`${param}.${name}`] = "required";
+			for (const { name } of phraseParts(phrase)) if (phraseTerms[name] === undefined) unfilled[`${param}.${name}`] = FIELD_REQUIRED;
 			params[param] = lineOfCall(phrase, phraseTerms);
 		}
-		if (Object.keys(unfilled).length > 0) return this.#refuseInput(desc.method, `invalid input: fill ${Object.keys(unfilled).join(", ")}`, unfilled);
+		if (Object.keys(unfilled).length > 0) return this.#refuseInput(desc.method, unfilledSaid(Object.keys(unfilled)), unfilled);
 		// The schema is the one the server exposes through the step's definition, so the form states each field's cause before a call.
 		const fieldErrors = validateStepInput(params, schema as Parameters<typeof validateStepInput>[1]);
-		if (fieldErrors.length > 0)
-			return this.#refuseInput(desc.method, `invalid input: ${fieldErrors.map((e) => `${e.field} ${e.message}`).join("; ")}`, collectFieldErrors(fieldErrors));
+		if (fieldErrors.length > 0) return this.#refuseInput(desc.method, invalidInputSaid(fieldErrors), collectFieldErrors(fieldErrors));
 		await this.#send(desc.method, params);
 	}
 

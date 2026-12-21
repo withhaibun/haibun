@@ -5,7 +5,7 @@
 import { MAX_PAGE_ROWS } from "../../domains/hypermedia.js";
 import { itemAt } from "../../domains/item-at.js";
 import type { TListQuery } from "../../domains/lists.js";
-import { REFUSAL_CAUSE } from "../../domains/refusal.js";
+import { parseIssueOf, REFUSAL_CAUSE } from "../../domains/refusal.js";
 import { CausedRefusal, REMEDY } from "../../transport/domains/rpc-wire.js";
 import { conditionExpression, KEYWORD, manchesterOf } from "../../records/domains/class-expression.js";
 import { LIMITED_TO_METHOD } from "./step-discovery.js";
@@ -29,7 +29,7 @@ export const withoutListLimit = (lists: string): CausedRefusal =>
 export function statedBound(field: string, limit: number): number {
 	const parsed = PageBoundSchema.safeParse(limit);
 	if (parsed.success) return parsed.data;
-	throw new CausedRefusal({ cause: REFUSAL_CAUSE.invalid, field, issue: itemAt(parsed.error.issues, 0).code }, { do: REMEDY.edit, field });
+	throw new CausedRefusal({ cause: REFUSAL_CAUSE.invalid, field, issue: parseIssueOf(itemAt(parsed.error.issues, 0)) }, { do: REMEDY.edit, field });
 }
 
 /** Returns the most records a step reads under a list's limit: the lesser of the step's `ceiling` and the list's `limit`, or the ceiling

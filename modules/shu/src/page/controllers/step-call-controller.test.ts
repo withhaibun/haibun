@@ -17,6 +17,7 @@ import { REFUSAL_CAUSE } from "@haibun/core/lib/domains/refusal.js";
 import { pageConcern } from "../../domains/concern-targets.js";
 import { aControllerHost } from "../components/controller-host.test-fake.js";
 import { openReportingPage, reportingTo, setupShuTest, stepsShown, type TReportedToRun, type TShuTestHandle } from "../../test/setup.js";
+import { FIELD_REQUIRED, unfilledSaid } from "../derivations/step-input.js";
 
 /** The step the form calls, and the concern its call shows under, as the form states both. */
 const GREET = { method: "GreetStepper-greet", stepperName: "GreetStepper", stepName: "greet", pattern: "greet {name}", paramDomains: { name: "string" } };
@@ -75,8 +76,8 @@ describe("the log of a step call's end", () => {
 	it("states the values a form refused: its concern, the step it would have called, and the cause", async () => {
 		const reported: TReportedToRun[] = [];
 		const controller = await aPage(() => ({ greeted: "world" }), reported);
-		const cause = "invalid input: fill name";
-		controller.refuseInput(GREET.method, CALL, cause, { name: "required" });
+		const cause = unfilledSaid(["name"]);
+		controller.refuseInput(GREET.method, CALL, cause, { name: FIELD_REQUIRED });
 		expect(controller.refusal?.error).toBe(cause);
 		await vi.waitFor(() => expect(reported).toEqual([{ level: "warn", source: "step-call", message: stepCallReport(CALL, GREET.method, REFUSED_SAID, cause) }]));
 	});

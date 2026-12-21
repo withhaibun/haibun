@@ -11,15 +11,15 @@ import { LinkRelations } from "@haibun/core/lib/domains/resources.js";
 import type { TRecordName } from "@haibun/core/lib/records/domains/unit.js";
 import { outcomesOf, type TOutcomes } from "../derivations/card-model.js";
 import { noteReadAgain, type TPageRefusal } from "../domains/refusal.js";
-import { concernOfType, getRels } from "./catalog-controller.js";
+import { concernOfType, getEdgeRanges, getFieldRel } from "./catalog-controller.js";
 import { queryRead } from "./read-controller.js";
 import { appAccessLevel } from "./view-query-controller.js";
 
 /** The most outcome cards a row shows, before its count states the rest. */
 export const OUTCOME_CARDS = 10;
 
-/** Whether a record of `label` names the records it generated: its type states a field of the relation. */
-const generates = (label: string): boolean => Object.values(getRels(label) ?? {}).includes(LinkRelations.GENERATED.rel);
+/** Whether a record of `label` names the records it generated: its type states an edge of the relation, as a property can't name a record. */
+const generates = (label: string): boolean => Object.keys(getEdgeRanges(label) ?? {}).some((edge) => getFieldRel(label, edge) === LinkRelations.GENERATED.rel);
 
 export class OutcomesController implements ReactiveController {
 	/** The outcomes of the record the controller follows, once they are read. */

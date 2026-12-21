@@ -25,7 +25,7 @@ export const unreadFaultSaid = ({ cause, component, after, target }: TUnreadFaul
 	`the page drew "${cause}" in ${component} after "${after}", and no line reads it. Read it with ${target}, or repair what draws it`;
 
 /** The component a fault is drawn in where no element above it states a target. */
-const NO_COMPONENT = "the page";
+export const NO_COMPONENT = "the page";
 
 /** A fault's element as one read of the page finds it: its cause, its component, its concern and key, the targets near it that read it
  *  once it is gone, whether a target the line located reads it, and the open fault whose element it is, or -1. */

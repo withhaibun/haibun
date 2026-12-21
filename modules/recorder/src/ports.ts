@@ -6,8 +6,8 @@ import type { TInteraction } from "./domains/interaction.js";
 /** Captures a page's interactions, each passed to `onInteraction`. */
 export type TPageRecorder = { instrument(page: Page, onInteraction: (interaction: TInteraction) => void): Promise<void> };
 
-/** The feature file a recording writes at `path`: its title, then each step as a line. */
-export type TFeatureFile = { start(path: string, title: string): Promise<void>; append(path: string, step: string): Promise<void> };
+/** The feature file a recording writes at `path`: its title, then the lines of each interaction. */
+export type TFeatureFile = { start(path: string, title: string): Promise<void>; append(path: string, lines: string[]): Promise<void> };
 
 /** The log of what a recording captured. */
 export type TRecordingLog = { info(message: string): void };

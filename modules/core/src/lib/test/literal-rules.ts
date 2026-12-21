@@ -228,3 +228,47 @@ export function messageLiteralFindings(sources: TSources): TFound[] {
 			.map((literal): TFound => ({ file, finding: `${RETYPES_A_MESSAGE}: ${literal.getText()}`, line: lineOf(literal) }));
 	});
 }
+
+export const LINE_RETYPES_A_MESSAGE = "a line retypes a message the code produces, in place of the export that states it";
+/** The fields of a line's variable that hold a message, as a step's record states its `error`. */
+const LINE_MESSAGE_FIELDS = [...MESSAGE_FIELDS, "error"].join("|");
+/** A line's statement that tests a message field of a variable against a text: `matches x.error with "…"`, whose text is a glob, or
+ *  `variable x.error contains "…"` and `variable x.error is "…"`. Its group is the text as written. */
+const MESSAGE_STATEMENT = new RegExp(
+	`(?:matches \\S+\\.(?:${LINE_MESSAGE_FIELDS}) with|variable \\S+\\.(?:${LINE_MESSAGE_FIELDS}) (?:contains|is)) \\\\?"((?:[^"\\\\]|\\\\[^"])*)`,
+	"g",
+);
+/** A glob's wildcard, or a template's substitution, each of which stands for any text. */
+const ANY_TEXT = /\*|\$\{[^}]*\}/g;
+/** Whether a line's written text states words of its own, outside its wildcards and substitutions. */
+const statesWords = (written: string): boolean => /[A-Za-z]/.test(written.replace(ANY_TEXT, ""));
+/** The pattern a line's written text states: its words, with each wildcard and substitution read as any text. */
+const globPattern = (written: string): RegExp => new RegExp(written.split(ANY_TEXT).map(escaped).join("[^]*"));
+/** What a line's text holds in place of each substitution of its template, which a wildcard reads as any text. */
+const SUBSTITUTED = "${}";
+/** Each string and template a source writes, a template with each substitution as `SUBSTITUTED`, with the node that writes it. */
+function writtenLines(source: ts.SourceFile): Array<{ node: ts.Node; text: string }> {
+	const written: Array<{ node: ts.Node; text: string }> = [];
+	const visit = (node: ts.Node): void => {
+		if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) written.push({ node, text: node.text });
+		else if (ts.isTemplateExpression(node)) written.push({ node, text: [node.head.text, ...node.templateSpans.map((span) => span.literal.text)].join(SUBSTITUTED) });
+		ts.forEachChild(node, visit);
+	};
+	visit(source);
+	return written;
+}
+
+/** Each line a source writes that tests a message field against words it writes itself, as a feature's `matches step.error with "*refused*"`.
+ *  A message the source writes elsewhere is its own: a text that some other text of the source matches is one. Every other message is read
+ *  from the constant or the builder its module exports, so a line reads the words the code states, and a reworded message changes the line. */
+export function lineMessageFindings(sources: TSources): TFound[] {
+	return [...sources].flatMap(([file, source]) => {
+		const written = writtenLines(source);
+		return written.flatMap(({ node, text }) =>
+			[...text.matchAll(MESSAGE_STATEMENT)]
+				.map(([, expected]) => expected ?? "")
+				.filter((expected) => statesWords(expected) && !written.some((other) => other.node !== node && globPattern(expected).test(other.text)))
+				.map((expected): TFound => ({ file, finding: `${LINE_RETYPES_A_MESSAGE}: "${expected}"`, line: lineOf(node) })),
+		);
+	});
+}

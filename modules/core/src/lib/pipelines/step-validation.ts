@@ -9,6 +9,9 @@ import { requiredActions } from "../steps/domains/step-cases.js";
  * Result of validating a line against registered steppers. `lacks` is the action a proven caller lacks for the one step the line
  * states and it may not call.
  */
+/** The refusal of a line `text` that states a step requiring `lacks`, an action the caller doesn't hold. */
+export const unheldStepSaid = (text: string, lacks: string): string => `"${text}" states a step that requires ${lacks}, which the caller doesn't hold`;
+
 type StepValidationResult = { valid: true; action: TStepAction } | { valid: false; error: string; refused?: TRefusedTerm; lacks?: TAction };
 
 /**
@@ -32,7 +35,7 @@ export function validateStep(text: string, steppers: AStepper[], held: string | 
 		return { valid: true, action };
 	} catch (e) {
 		const lacks = proven ? lackedAction(text, steppers, held, features) : undefined;
-		if (lacks !== undefined) return { valid: false, error: `"${text}" states a step that requires ${lacks}, which the caller doesn't hold`, lacks };
+		if (lacks !== undefined) return { valid: false, error: unheldStepSaid(text, lacks), lacks };
 		return e instanceof TermRefused ? { valid: false, error: e.message, refused: e.refused } : { valid: false, error: errorDetail(e) };
 	}
 }

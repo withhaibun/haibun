@@ -1,7 +1,16 @@
 import ts from "typescript";
 import { describe, expect, it } from "vitest";
 import { HAIBUN_URN, hbnTerm, N3_BUILT_INS, NAMESPACE, WEB_ANNOTATION_CONTEXT } from "../domains/vocabularies.js";
-import { coinedIriFindings, compactIriFindings, messageLiteralFindings, oneRelationFindings, RETYPES_A_MESSAGE, TESTS_ONE_RELATION } from "./literal-rules.js";
+import {
+	coinedIriFindings,
+	compactIriFindings,
+	LINE_RETYPES_A_MESSAGE,
+	lineMessageFindings,
+	messageLiteralFindings,
+	oneRelationFindings,
+	RETYPES_A_MESSAGE,
+	TESTS_ONE_RELATION,
+} from "./literal-rules.js";
 import type { TSources } from "./repository-files.js";
 
 /** The sources `files` states, each parsed under its path. */
@@ -69,5 +78,29 @@ describe("a message a test states as a literal", () => {
 
 	it("allows a literal that a matcher tests apart from a message", () => {
 		expect(findings(`expect(result.status).toBe("running");\nexpect(names).toContain("a");`)).toEqual([]);
+	});
+});
+
+describe("a message a line states as a literal", () => {
+	const findings = (text: string) => lineMessageFindings(sourcesOf({ "features/a.feature.ts": text })).map(({ finding }) => finding);
+	/** A line that tests the field `field` of a variable, joined here so this source doesn't state the line it tests. */
+	const tests = (field: string, test: string, text: string): string => ["variable", `step.${field}`, test, `"${text}"`].join(" ");
+	const glob = (field: string, text: string): string => ["matches", `step.${field}`, "with", `"${text}"`].join(" ");
+
+	it.each([
+		["a glob of a message field", `export const lines = ['${glob("error", "*uses only*")}'];`],
+		["a text a message field contains", `export const lines = ['${tests("error", "contains", "refused by the HostCaveat")}'];`],
+		["the words of a template beside its substitution", `export const line = (type: string) => \`${tests("error", "contains", "refused by the \${type}")}\`;`],
+	])("refuses %s", (_name, text) => {
+		expect(findings(text)).toEqual([expect.stringContaining(LINE_RETYPES_A_MESSAGE)]);
+	});
+
+	it("allows a message read from an export, and one the source writes itself", () => {
+		expect(findings(`export const line = (type: string) => \`${tests("error", "contains", "\${outsideCaveatSaid(type)}")}\`;`)).toEqual([]);
+		expect(findings(`export const lines = ['set probe to "the probe is unset"', '${glob("error", "*probe is unset*")}'];`)).toEqual([]);
+	});
+
+	it("allows a line that tests a field apart from a message, and a glob without words", () => {
+		expect(findings(`export const lines = ['${glob("text", "*Sift the rye*")}', '${glob("error", "*")}'];`)).toEqual([]);
 	});
 });

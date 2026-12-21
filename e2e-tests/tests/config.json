@@ -1,6 +1,6 @@
 {
 	"$schema": "../../node_modules/@haibun/core/haibun-core-specl.schema.json",
-	"writes": ["@haibun/e2e-tests/once"],
+	"writes": ["@haibun/e2e-tests/once", "@haibun/e2e-tests/page-faults"],
 	"bases": [".", "@haibun/web-playwright/waypoints", "@haibun/cli/waypoints", "@haibun/web-server-hono/waypoints"],
 	"extends": "@haibun/cli/config.base.json",
 	"steppers": [
@@ -9,6 +9,7 @@
 		"@haibun/web-server-hono/web-server-stepper",
 		"@haibun/storage-fs/storage-fs",
 		"@haibun/web-accessibility-axe/a11y-axe-stepper",
+		"@haibun/recorder",
 		"wayfare-stepper",
 		"@haibun/cli/instance-stepper",
 		"@haibun/cli/test-runner-stepper",

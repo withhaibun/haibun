@@ -1,29 +1,41 @@
 import { describe, it, expect } from "vitest";
-import { interactionToStep } from "./interaction-step.js";
-import { TInteraction } from "../domains/interaction.js";
+import { LINE_COMMENT_MARK } from "@haibun/core/lib/domains/domains.js";
+import { DOMAIN_PAGE_LABEL, DOMAIN_PAGE_LOCATOR, DOMAIN_PAGE_PLACEHOLDER } from "@haibun/web-playwright/domains.js";
+import { interactionLines, UNLOCATED_ELEMENT } from "./interaction-step.js";
+import type { TInteraction } from "../domains/interaction.js";
 
 /**
- * A recorded interaction becomes the step a person would have written. The name an element is called by is whichever
- * of aria-label, text or placeholder it offers; what it is CALLED (button, link, field) comes from its tag.
+ * A recorded interaction becomes the lines of web-playwright's steps that reproduce it. An element is located by the first way it
+ * offers, and any element a click doesn't locate by its shown text is named as a variable of its locator domain first.
  */
-describe("interactionToStep", () => {
-	it.each<[string, TInteraction, string]>([
-		["a button by its aria-label", { type: "click", tagName: "BUTTON", ariaLabel: "Submit form" }, 'click the "Submit form" button'],
-		["a button by its text", { type: "click", tagName: "BUTTON", text: "Login", role: "button" }, 'click the "Login" button'],
-		["a link by its text", { type: "click", tagName: "A", text: "Learn more", href: "/about" }, 'click the "Learn more" link'],
-		["anything else is an element", { type: "click", tagName: "DIV", ariaLabel: "Menu item" }, 'click the "Menu item" element'],
-		["a field by its label", { type: "input", value: "test@example.com", label: "Email address" }, 'type "test@example.com" in the "Email address" field'],
-		["a field by its placeholder", { type: "input", value: "search query", placeholder: "Search..." }, 'type "search query" in the "Search..." field'],
-		["a field by its aria-label", { type: "input", value: "password123", ariaLabel: "Password" }, 'type "password123" in the "Password" field'],
-		["a navigation by its address", { type: "navigation", url: "https://example.com/dashboard" }, 'go to "https://example.com/dashboard"'],
-		["a keypress by its key", { type: "keypress", key: "Enter" }, 'press the "Enter" key'],
-	])("names %s", (_, interaction, step) => {
-		expect(interactionToStep(interaction)).toBe(step);
+describe("interactionLines", () => {
+	it.each<[string, TInteraction, string[]]>([
+		[
+			"a click by aria-label",
+			{ type: "click", tagName: "BUTTON", ariaLabel: "Submit form", text: "Go" },
+			[`set submit form as ${DOMAIN_PAGE_LABEL} to "Submit form"`, "click submit form"],
+		],
+		["a click by shown text", { type: "click", tagName: "A", text: " Learn more ", href: "/about" }, ['click "Learn more"']],
+		["a click by id", { type: "click", tagName: "INPUT", text: "", id: "submit" }, [`set submit as ${DOMAIN_PAGE_LOCATOR} to "#submit"`, "click submit"]],
+		["a click by name", { type: "click", tagName: "INPUT", name: "go" }, [`set go as ${DOMAIN_PAGE_LOCATOR} to "[name=\\"go\\"]"`, "click go"]],
+		[
+			"an entry by label",
+			{ type: "input", value: "a@example.com", label: "Email address" },
+			[`set email address as ${DOMAIN_PAGE_LABEL} to "Email address"`, 'enter "a@example.com" into email address'],
+		],
+		[
+			"an entry by placeholder",
+			{ type: "input", value: "query", placeholder: "Search..." },
+			[`set search as ${DOMAIN_PAGE_PLACEHOLDER} to "Search..."`, 'enter "query" into search'],
+		],
+		["an entry by id", { type: "input", value: 'say "hi"', id: "user.name" }, [`set user name as ${DOMAIN_PAGE_LOCATOR} to "#user\\.name"`, 'enter "say \\"hi\\"" into user name']],
+		["a navigation by its address", { type: "navigation", url: "https://example.com/dashboard" }, ['go to the "https://example.com/dashboard" webpage']],
+		["a keypress by its key", { type: "keypress", key: "Enter" }, ['press "Enter"']],
+	])("writes %s", (_, interaction, lines) => {
+		expect(interactionLines(interaction)).toEqual(lines);
 	});
 
-	// An element that doesn't offer a name cannot be written as a step, so the recording records so rather than emitting a step
-	// that would match the wrong element.
-	it("reports so when an element doesn't offer a name", () => {
-		expect(interactionToStep({ type: "click", tagName: "DIV" })).toContain("# Could not identify");
+	it("writes a comment where an element offers no way to locate it", () => {
+		expect(interactionLines({ type: "click", tagName: "DIV", text: " " })).toEqual([`${LINE_COMMENT_MARK} ${UNLOCATED_ELEMENT}`]);
 	});
 });

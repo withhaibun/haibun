@@ -14,7 +14,11 @@ describe("OutcomesController", () => {
 	beforeEach(() => {
 		queried.mockReset();
 		queried.mockResolvedValue({ ok: true, value: { vertices: [], total: 0, saturated: false } });
-		declareGraphSpec({ types: ["Task", "Note"], rels: { Task: { name: "name", produced: LinkRelations.GENERATED.rel }, Note: { name: "name" } } });
+		declareGraphSpec({
+			types: ["Task", "Note", "Commit"],
+			rels: { Task: { name: "name", produced: LinkRelations.GENERATED.rel }, Note: { name: "name", generated: LinkRelations.GENERATED.rel }, Commit: { name: "name" } },
+			edgeRanges: { Task: { produced: ["Commit"] } },
+		});
 	});
 
 	it("reads the records a record generated where its type states the relation", async () => {
@@ -23,7 +27,7 @@ describe("OutcomesController", () => {
 		expect(queried.mock.calls[0]?.[0]).toMatchObject({ referencedBy: { label: "Task", id: "t1", via: [LinkRelations.GENERATED.rel] } });
 	});
 
-	it("doesn't read the outcomes of a record whose type doesn't state the relation, which no record of the graph reaches", async () => {
+	it("doesn't read the outcomes of a record whose type states the relation of no edge, though a property is named as the relation's field", async () => {
 		const outcomes = new OutcomesController(host);
 		await outcomes.follow({ label: "Note", id: "n1" });
 		expect([queried.mock.calls.length, outcomes.outcomes, outcomes.refusal]).toEqual([0, undefined, undefined]);

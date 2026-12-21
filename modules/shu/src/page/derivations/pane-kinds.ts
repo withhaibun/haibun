@@ -64,6 +64,10 @@ export type TPaneOpen = z.infer<typeof PaneOpenSchema>;
  *  panes to the right of the pane where it was made. */
 export const addsToSelection = (e?: Pick<MouseEvent, "ctrlKey" | "shiftKey" | "metaKey">): boolean => Boolean(e && (e.ctrlKey || e.shiftKey || e.metaKey));
 
+/** The refusal for an address that gives a record's id without its type, so the record can't be opened. */
+export const addressWithoutTypeRefusal = (id: string): string =>
+	`this address gives the id ${id} without a type, so the record can't be opened. A record's address gives its type and its id.`;
+
 /** What a pane's kind reads from the page: the component a type's records open in, a component's title, and the refusal of a
  *  record's entry that names an id without its type. */
 export type TPaneContext = { recordComponent(type: string): string | undefined; componentTitle(tag: string): string; idWithoutType(id: string): TPageRefusal };

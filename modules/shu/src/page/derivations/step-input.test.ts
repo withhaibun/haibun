@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
-import { notOneOfRefusal, notUriRefusal, validateStepInput } from "./step-input.js";
+import { FIELD_REQUIRED, notOneOfRefusal, notUriRefusal, validateStepInput } from "./step-input.js";
 
 describe("validateStepInput", () => {
 	it("doesn't return an error when every required field passes its schema", () => {
@@ -20,7 +20,7 @@ describe("validateStepInput", () => {
 	it("flags a missing required field per-path so the form can render the message next to the field", () => {
 		const schema = { type: "object", properties: { owner: { type: "string", format: "uri" } }, required: ["owner"] };
 		const errors = validateStepInput({}, schema);
-		expect(errors).toEqual([{ field: "owner", message: "required" }]);
+		expect(errors).toEqual([{ field: "owner", message: FIELD_REQUIRED }]);
 	});
 
 	it("recurses into nested objects and reports the full dot-path of the failing field", () => {

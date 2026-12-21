@@ -29,6 +29,7 @@ import {
 	DOMAIN_DATE,
 	DOMAIN_DURATION,
 	DOMAIN_LINE_COMMENT,
+	LINE_COMMENT_MARK,
 	DOMAIN_LINK,
 	DOMAIN_NUMBER,
 	DOMAIN_PERSISTED_TYPES,
@@ -555,7 +556,7 @@ class Haibun extends AStepper implements IHasCycles {
 		},
 		comment: {
 			descriptionMedia: MEDIA_TYPE.markdown,
-			gwta: `;;{comment: ${DOMAIN_LINE_COMMENT}}`,
+			gwta: `${LINE_COMMENT_MARK}{comment: ${DOMAIN_LINE_COMMENT}}`,
 			description: "Matches a line's `;;` comment and passes.",
 			contract: { changes: [] },
 			action: () => OK,

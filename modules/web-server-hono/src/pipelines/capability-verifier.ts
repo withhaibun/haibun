@@ -11,7 +11,8 @@ import type { TRuntime } from "@haibun/core/lib/world.js";
 import { audienceFields, capabilityAllows } from "@haibun/core/lib/domains/actions.js";
 import { refusal } from "@haibun/core/lib/steps/pipelines/gate.js";
 import { getAuthority } from "@haibun/core/lib/domains/session-authority.js";
-import { provesDelegation, type TRestsOn } from "@haibun/core/lib/domains/authority-types.js";
+import { provesDelegation, type TRestsOn, type TVerdict } from "@haibun/core/lib/domains/authority-types.js";
+import { isStoreClosing } from "@haibun/core/lib/domains/store-closing.js";
 import { carriedSignature, SIGNATURE_HEADER } from "@haibun/core/lib/domains/signature-header.js";
 import { ORIGIN_HEADER } from "@haibun/core/lib/request-context.js";
 import { PRESENTED_ASSERTION_HEADER, PRESENTED_AUTHORITY_HEADER } from "../domains/web-server.js";
@@ -43,6 +44,8 @@ export const SIGNATURE_NOT_DIGEST = "the original-URL signature isn't a hexadeci
 export const SIGNATURE_MISMATCH = "the original-URL signature doesn't match the address under this deployment's secret";
 /** The refusal for a request that presents a proof of authority while no verifier is registered to check it. */
 export const NO_PROOF_VERIFIER = "the request presents a proof of authority, but no verifier is registered to check it";
+/** The refusal for a request that presents authority while this instance's store closes, which verifies no authority. */
+export const STORE_CLOSING_REFUSAL = "this instance is stopping, so its store is closed and it verifies no request's authority: send the request again once the instance serves";
 /** The refusal for presented authority that failed verification, naming the verifier's reason. */
 export const authorityFailedVerification = (reason: string): string => `the presented authority failed verification: ${reason}`;
 
@@ -83,7 +86,14 @@ export async function grantedCapabilityForRequest(request: TAuthorizedRequest | 
 	// what this server routes, not what the proof binds.
 	const covered = addressCoveredByProof(headers, originalUrlSecret, request.url);
 	if ("error" in covered) return { allowedAction: [], held: [], refused: covered.error };
-	const verdict = await authority.verifyEvidence({ kind: "request", method: request.method, url: covered.url, headers, body: request.body });
+	// A verifier reads the records of the chain, so a store that closes under it refuses the read, which states the instance's stop and no verdict.
+	let verdict: TVerdict;
+	try {
+		verdict = await authority.verifyEvidence({ kind: "request", method: request.method, url: covered.url, headers, body: request.body });
+	} catch (err) {
+		if (!isStoreClosing(err)) throw err;
+		return { allowedAction: [], held: [], refused: STORE_CLOSING_REFUSAL };
+	}
 	if (!verdict.ok) {
 		const cause = "refused" in verdict ? { cause: { refused: verdict.refused, remedy: verdict.remedy } } : {};
 		return { allowedAction: [], held: [], refused: authorityFailedVerification(verdict.error), ...cause };

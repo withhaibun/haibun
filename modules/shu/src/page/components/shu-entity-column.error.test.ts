@@ -3,7 +3,8 @@
 import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
 import { heldOwnRootActions, requiredActionOf } from "../controllers/registry-controller.js";
 import { describe, it, expect, beforeEach } from "vitest";
-import { ShuEntityColumn, addressWithoutTypeRefusal, fetchingIndividualStatus } from "./shu-entity-column.js";
+import { ShuEntityColumn, fetchingIndividualStatus } from "./shu-entity-column.js";
+import { addressWithoutTypeRefusal } from "../derivations/pane-kinds.js";
 import { SIGN_IN_LABEL } from "./shu-refusal.js";
 import { installServedConduit } from "../root.js";
 import { installCarriedEventStream } from "../root.js";

@@ -32,6 +32,21 @@ export const notUriRefusal = (value: string): string => `must be a uri (e.g. did
 /** The refusal of a value at a field whose enum doesn't hold it, which lists the values the enum allows. */
 export const notOneOfRefusal = (values: readonly unknown[]): string => `must be one of: ${values.join(", ")}`;
 
+/** The issue of a field the schema requires that a form leaves empty. */
+export const FIELD_REQUIRED = "required";
+
+/** What a form's refusal states of one field's error: the path of the field and its issue. */
+export const fieldErrorSaid = ({ field, message }: TFieldError): string => `${field} ${message}`;
+
+/** The refusal of a form whose input the step doesn't take, stating why. */
+export const invalidInput = (issue: string): string => `invalid input: ${issue}`;
+
+/** The refusal of a form whose input the step's schema refuses, stating each field's error. */
+export const invalidInputSaid = (errors: readonly TFieldError[]): string => invalidInput(errors.map(fieldErrorSaid).join("; "));
+
+/** The refusal of a form that leaves the placeholders of a phrase empty, naming each by its parameter and placeholder. */
+export const unfilledSaid = (unfilled: readonly string[]): string => invalidInput(`fill ${unfilled.join(", ")}`);
+
 /** Returns the errors of `value` against `schema`. Each error names the path of its field, so a form renders its message
  *  beside the field's input. */
 function validateAgainstSchema(value: unknown, schema: TJsonSchema, fieldPath: string): TFieldError[] {
@@ -82,7 +97,7 @@ function validateAgainstSchema(value: unknown, schema: TJsonSchema, fieldPath: s
 				const subPath = fieldPath ? `${fieldPath}.${k}` : k;
 				const present = obj[k] !== undefined && obj[k] !== null && obj[k] !== "";
 				if (!present && (schema.required ?? []).includes(k)) {
-					errors.push({ field: subPath, message: "required" });
+					errors.push({ field: subPath, message: FIELD_REQUIRED });
 					continue;
 				}
 				if (present) errors.push(...validateAgainstSchema(obj[k], sub, subPath));

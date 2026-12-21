@@ -11,10 +11,9 @@ const { set, is } = withAction(new VariablesStepper());
 const { setValue, click } = withAction(new WebPlaywright());
 
 export const features: TKirejiExport = {
-	"Counts feature": [
-		scenario({ scenario: "Counter form submission" }),
+	"A form and counter": [
+		scenario({ scenario: "A form and counter" }),
 		"Backgrounds: int/web-server, service/counter, int/counter",
-		"This should pause eh.",
 		"This scenario is written twice, here and as counter.feature, so the two ways of writing a feature are shown to describe one run. The two copies aren't redundant: together they are the only proof that gherkin and kireji express the same thing.",
 		`set username to 10 random characters`,
 		'serve files at "/static" from "counter"',

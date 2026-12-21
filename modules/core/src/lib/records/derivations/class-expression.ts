@@ -45,14 +45,23 @@ const PUNCTUATION: ReadonlySet<string> = new Set([OPEN, CLOSE, OPEN_RANGE, CLOSE
 const QUOTED = /^"((?:[^"\\]|\\.)*)"(?:\^\^(\S+))?$/;
 /** A number written bare, which reads as an integer or a decimal. */
 const NUMBER = /^-?\d+(?:\.\d+)?$/;
-/** The constructs of Manchester syntax a query refuses, each with the reason and the form to write instead. */
-const REFUSED: Readonly<Record<string, string>> = {
-	only: "OWL 2 RL doesn't evaluate `only` in a query, since a universal over an open graph can't be proved from the facts in it. Write the positive check `every {class} is a {class}`, or read a complete graph",
-	not: "`not` can't be evaluated, because a fact missing from the graph is unknown, not false. Name the class of the records, or declare a disjointness in the ontology",
-	min: "OWL 2 RL doesn't count a property's values in a class expression. Count a read with the `counting` combinator",
-	max: "OWL 2 RL doesn't count a property's values in a class expression. Count a read with the `counting` combinator",
-	exactly: "OWL 2 RL doesn't count a property's values in a class expression. Count a read with the `counting` combinator",
-};
+/** The constructs of Manchester syntax a query refuses, each with why a query refuses it and the form to write instead. */
+export const REFUSED_CONSTRUCTS = {
+	only: {
+		why: "OWL 2 RL doesn't evaluate `only` in a query, since a universal over an open graph can't be proved from the facts in it",
+		write: "Write the positive check `every {class} is a {class}`, or read a complete graph",
+	},
+	not: {
+		why: "`not` can't be evaluated, because a fact missing from the graph is unknown, not false",
+		write: "Name the class of the records, or declare a disjointness in the ontology",
+	},
+	min: { why: "OWL 2 RL doesn't count a property's values in a class expression", write: "Count a read with the `counting` combinator" },
+	max: { why: "OWL 2 RL doesn't count a property's values in a class expression", write: "Count a read with the `counting` combinator" },
+	exactly: { why: "OWL 2 RL doesn't count a property's values in a class expression", write: "Count a read with the `counting` combinator" },
+} as const satisfies Readonly<Record<string, { why: string; write: string }>>;
+
+/** Why a query refuses the construct `token` and the form to write instead, or undefined where a query doesn't refuse it. */
+const refusedConstruct = (token: string): { why: string; write: string } | undefined => Object.entries(REFUSED_CONSTRUCTS).find(([construct]) => construct === token)?.[1];
 
 /** Returns a literal's lexical form and datatype, or undefined where the token isn't one. Production `literal`: a `typedLiteral`
  *  (`lexicalValue '^^' Datatype`), a `stringLiteralNoLanguage`, an `integerLiteral` or a `decimalLiteral`. */
@@ -88,9 +97,16 @@ export const patternFacetFault = (facet: string, datatype: string): string =>
 /** The refusal of a class expression that doesn't parse, stating the fault and the word it fails at, with the forms to write. */
 export const classExpressionRefusal = (text: string, fault: string, word: number): string =>
 	`the class expression \`${text}\` ${fault} at word ${word}. Write a named class, \`and\`, \`or\`, \`{property} some {class}\`, \`{property} value {Type:id}\`, \`{property} value "{literal}"\` or \`{property} some xsd:{type}[{facet} "{literal}"]\` or a nominal \`{Type:id, …}\`, with parentheses around a mix of \`and\` and \`or\`.`;
+/** Why a query refuses `construct`, and the form to write instead. */
+const refusedConstructSaid = (construct: string): string => {
+	const refused = refusedConstruct(construct);
+	if (refused === undefined) throw new Error(`a query doesn't refuse the construct ${construct}, so no refusal states it`);
+	return `${refused.why}. ${refused.write}`;
+};
+
 /** The refusal of a construct a query refuses, naming the construct, the word it is at and the form to write instead. */
 export const refusedConstructRefusal = (text: string, construct: string, word: number): string =>
-	`the class expression \`${text}\` uses \`${construct}\` at word ${word}: ${REFUSED[construct]}.`;
+	`the class expression \`${text}\` uses \`${construct}\` at word ${word}: ${refusedConstructSaid(construct)}.`;
 
 /** Returns an expression's parts. Throws with the position and the remedy where the expression doesn't parse or uses a construct
  *  a query refuses. Each reader below follows the production of the W3C OWL 2 Manchester Syntax grammar its comment names. */
@@ -101,7 +117,7 @@ export function parseClassExpression(text: string): TClassExpression {
 		throw new Error(classExpressionRefusal(text, fault, at + 1));
 	};
 	if (tokens === null) return fail(EXPRESSION_FAULT.noWords);
-	const refused = tokens.findIndex((token) => REFUSED[token] !== undefined);
+	const refused = tokens.findIndex((token) => refusedConstruct(token) !== undefined);
 	if (refused >= 0) {
 		const construct = itemAt(tokens, refused);
 		throw new Error(refusedConstructRefusal(text, construct, refused + 1));
@@ -238,6 +254,9 @@ function distance(a: string, b: string): number {
 	return itemAt(row, b.length);
 }
 
+/** The refusal of a class that the ontology doesn't hold, with the nearest class it holds. */
+export const unknownClassRefusal = (name: string, nearestName: string): string => `the ontology has no class named ${name}. Did you mean ${nearestName}?`;
+
 /** The refusal of a property that the ontology, or the classes `scope` names, doesn't hold, with the nearest property the ontology holds. */
 export const unknownPropertyRefusal = (scope: readonly string[], name: string, nearestName: string): string => {
 	const holder = scope.length === 0 ? "the ontology has no property named" : `${scope.join(" and ")} has no field, and the ontology has no property, named`;
@@ -268,7 +287,7 @@ function propertyFor(name: string, scope: readonly string[], vocabulary: TVocabu
 export function resolvedExpression(expression: TClassExpression, vocabulary: TVocabulary): TClassExpression | { refused: string } {
 	const resolve = (part: TClassExpression, scope: readonly string[]): TClassExpression => {
 		if ("named" in part) {
-			if (!vocabulary.classes.includes(part.named)) throw new Error(`the ontology has no class named ${part.named}. Did you mean ${nearest(part.named, vocabulary.classes)}?`);
+			if (!vocabulary.classes.includes(part.named)) throw new Error(unknownClassRefusal(part.named, nearest(part.named, vocabulary.classes)));
 			return part;
 		}
 		if ("and" in part) return { and: part.and.map((each) => resolve(each, scopeOf(part.and, scope))) };

@@ -1,43 +1,49 @@
 /**
- * A recording of a page's interactions as a feature file: each interaction becomes the step that reproduces it, logged and
- * appended to the file as it happens. A navigation to the address the page is at, or to an `about:` page, isn't recorded.
+ * A recording of a page's interactions as a feature file: each interaction becomes the lines that reproduce it, logged and
+ * appended to the file in the order the page made them. A navigation to the address the page is at, or to an `about:` page,
+ * isn't recorded.
  */
 import type { Page } from "playwright";
 import { errorDetail } from "@haibun/core/lib/domains/util.js";
-import type { TInteraction, TRecordedStep } from "../domains/interaction.js";
-import { interactionToStep } from "../derivations/interaction-step.js";
+import type { TInteraction, TRecordedInteraction } from "../domains/interaction.js";
+import { interactionLines } from "../derivations/interaction-step.js";
 import type { TRecordingPorts } from "../ports.js";
 
 /** The prefix of an address the browser shows without a page. */
 const BLANK_SCHEME = "about:";
 
-/** A recording in progress: what it captured, each captured step its file didn't take with why, and the page it captures. */
-export type TRecording = { steps: TRecordedStep[]; unwritten: string[]; instrument(page: Page): Promise<void> };
+/** What a recording captured once its file holds every append: each interaction, and each line its file didn't take with why. */
+export type TRecorded = { interactions: TRecordedInteraction[]; unwritten: string[] };
+/** A recording in progress: it captures the page it instruments, and stops once its file has taken or refused each line. */
+export type TRecording = { instrument(page: Page): Promise<void>; stop(): Promise<TRecorded> };
 
 /** Starts a recording to the feature file at `path`, titled `title`. Throws where the file isn't created. */
 export async function startRecording(ports: TRecordingPorts, path: string, title: string): Promise<TRecording> {
 	const { pages, file, clock, log } = ports;
 	await file.start(path, title);
 	log.info(`RecorderStepper: Recording to ${path}`);
-	const steps: TRecordedStep[] = [];
+	const interactions: TRecordedInteraction[] = [];
 	const unwritten: string[] = [];
+	let appended = Promise.resolve();
 	let lastUrl: string | undefined;
 	const record = (interaction: TInteraction): void => {
 		if (interaction.type === "navigation") {
 			if (interaction.url === lastUrl || interaction.url.startsWith(BLANK_SCHEME)) return;
 			lastUrl = interaction.url;
 		}
-		const generatedStep = interactionToStep(interaction);
-		steps.push({ timestamp: clock.now(), interaction, generatedStep });
-		log.info(`[RECORDED] ${generatedStep}`);
-		void file.append(path, generatedStep).catch((e: unknown) => unwritten.push(`${generatedStep}: ${errorDetail(e)}`));
+		const lines = interactionLines(interaction);
+		interactions.push({ timestamp: clock.now(), interaction, lines });
+		log.info(`[RECORDED] ${lines.join("; ")}`);
+		appended = appended.then(() => file.append(path, lines).catch((e: unknown) => void unwritten.push(`${lines.join("; ")}: ${errorDetail(e)}`)));
 	};
 	return {
-		steps,
-		unwritten,
 		async instrument(page) {
 			await pages.instrument(page, record);
 			log.info("RecorderStepper: Page instrumented for recording");
+		},
+		async stop() {
+			await appended;
+			return { interactions, unwritten };
 		},
 	};
 }

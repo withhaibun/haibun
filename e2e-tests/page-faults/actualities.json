@@ -1,0 +1,173 @@
+{
+	"$schema": "../../node_modules/@haibun/cli/haibun-cli-actualities.schema.json",
+	"linux-x64-16x-amd-ryzen-7-pro-7840u-w-radeon-780m-graphics": {
+		"42096783cbd464a5": {
+			"actuality": {
+				"text": "e2e-tests/page-faults",
+				"status": "failed",
+				"error": "0.2.0.6: go to the \"http://localhost:8249/\" webpage (the page drew \"the record isn't held here\" in the page after \"go to the \"http://localhost:8249/\" webpage\", and no line reads it. Read it with shu:refusal-cause, or repair what draws it)",
+				"tookMs": 1200,
+				"digest": {
+					"sources": "0ccd8a5bae8421b734b52024ff5538ce270f1938f0e9822e18cf9d4e3634cd72"
+				}
+			},
+			"features": {
+				"/features/read.feature.ts": {
+					"text": "A refusal a line reads",
+					"status": "passed",
+					"tookMs": 500,
+					"digest": {
+						"source": "d783f698eae344d6a5fb5189ca8407e76af6869a"
+					},
+					"steps": 5
+				},
+				"/features/unread.feature.ts": {
+					"text": "A refusal no line reads",
+					"status": "failed",
+					"error": "0.2.0.6: go to the \"http://localhost:8249/\" webpage (the page drew \"the record isn't held here\" in the page after \"go to the \"http://localhost:8249/\" webpage\", and no line reads it. Read it with shu:refusal-cause, or repair what draws it)",
+					"tookMs": 300,
+					"digest": {
+						"source": "6aeb5c461198632f528b71fa8ed51c79f80fdbf4"
+					},
+					"steps": 4
+				}
+			}
+		},
+		"4c561f39308e1c33": {
+			"actuality": {
+				"text": "e2e-tests/page-faults",
+				"status": "passed",
+				"tookMs": 800,
+				"digest": {
+					"sources": "5a15bd463250c5222295b71418f394aaa4d234fee62c687eb0f93bd19578e651"
+				}
+			},
+			"features": {
+				"/features/reads-the-refusal.feature.ts": {
+					"text": "A refusal a line reads",
+					"status": "passed",
+					"tookMs": 600,
+					"digest": {
+						"source": "0ae66e7a73a4ece6e8872cd363228cd7307068ed"
+					},
+					"steps": 5
+				}
+			}
+		},
+		"6530fa01fcc58161": {
+			"actuality": {
+				"text": "e2e-tests/page-faults",
+				"status": "failed",
+				"error": "0.1.0.6: go to the \"http://localhost:8249/\" webpage (the page drew \"the record isn't held here\" in the page after \"go to the \"http://localhost:8249/\" webpage\", and no line reads it. Read it with shu:refusal-cause, or repair what draws it)",
+				"tookMs": 800,
+				"digest": {
+					"sources": "9c6e9fa4f5d03d242a408e0c595abee3a5beb2e86433481946f2e44253b27a69"
+				}
+			},
+			"features": {
+				"/features/leaves-the-refusal.feature.ts": {
+					"text": "A refusal no line reads",
+					"status": "failed",
+					"error": "0.1.0.6: go to the \"http://localhost:8249/\" webpage (the page drew \"the record isn't held here\" in the page after \"go to the \"http://localhost:8249/\" webpage\", and no line reads it. Read it with shu:refusal-cause, or repair what draws it)",
+					"tookMs": 500,
+					"digest": {
+						"source": "6aeb5c461198632f528b71fa8ed51c79f80fdbf4"
+					},
+					"steps": 4
+				}
+			}
+		},
+		"c21813e1d70df42d": {
+			"actuality": {
+				"text": "e2e-tests/page-faults",
+				"status": "failed",
+				"error": "0.1.0.6: go to the \"http://localhost:8249/\" webpage (the page drew \"the record isn't held here\" in the page after \"go to the \"http://localhost:8249/\" webpage\", and no line reads it. Read it with shu:refusal-cause, or repair what draws it)",
+				"tookMs": 700,
+				"digest": {
+					"sources": "0ccd8a5bae8421b734b52024ff5538ce270f1938f0e9822e18cf9d4e3634cd72"
+				}
+			},
+			"features": {
+				"/features/unread.feature.ts": {
+					"text": "A refusal no line reads",
+					"status": "failed",
+					"error": "0.1.0.6: go to the \"http://localhost:8249/\" webpage (the page drew \"the record isn't held here\" in the page after \"go to the \"http://localhost:8249/\" webpage\", and no line reads it. Read it with shu:refusal-cause, or repair what draws it)",
+					"tookMs": 500,
+					"digest": {
+						"source": "6aeb5c461198632f528b71fa8ed51c79f80fdbf4"
+					},
+					"steps": 4
+				}
+			}
+		},
+		"e047c9d17239bfd2": {
+			"actuality": {
+				"text": "e2e-tests/page-faults",
+				"status": "failed",
+				"error": "0.1.0.6: go to the \"http://localhost:8249/\" webpage (Did not go to http://localhost:8249/: the response was 403 Forbidden)",
+				"tookMs": 800,
+				"digest": {
+					"sources": "96394fc8e7c8cf0366218d8238a7b5372fb48fdb3c7d60c47315cd62efc20e1a"
+				}
+			},
+			"features": {
+				"/features/unread.feature.ts": {
+					"text": "A refusal no line reads",
+					"status": "failed",
+					"error": "0.1.0.6: go to the \"http://localhost:8249/\" webpage (Did not go to http://localhost:8249/: the response was 403 Forbidden)",
+					"tookMs": 600,
+					"digest": {
+						"source": "6aeb5c461198632f528b71fa8ed51c79f80fdbf4"
+					},
+					"steps": 4
+				}
+			}
+		},
+		"eda376c28b46a976": {
+			"actuality": {
+				"text": "e2e-tests/page-faults",
+				"status": "failed",
+				"error": "0.1.0.6: go to the \"http://localhost:8249/\" webpage (Did not go to http://localhost:8249/: the response was 403 Forbidden)",
+				"tookMs": 700,
+				"digest": {
+					"sources": "96394fc8e7c8cf0366218d8238a7b5372fb48fdb3c7d60c47315cd62efc20e1a"
+				}
+			},
+			"features": {
+				"/features/read.feature.ts": {
+					"text": "A refusal a line reads",
+					"status": "failed",
+					"error": "0.1.0.6: go to the \"http://localhost:8249/\" webpage (Did not go to http://localhost:8249/: the response was 403 Forbidden)",
+					"tookMs": 500,
+					"digest": {
+						"source": "d783f698eae344d6a5fb5189ca8407e76af6869a"
+					},
+					"steps": 4
+				}
+			}
+		},
+		"f142b12c0ac70643": {
+			"actuality": {
+				"text": "e2e-tests/page-faults",
+				"status": "failed",
+				"error": "0.1.0.7: go to the \"http://localhost:8249/\" webpage (the page drew \"the record isn't held here\" in the page after \"go to the \"http://localhost:8249/\" webpage\", and no line reads it. Read it with shu:refusal-cause, or repair what draws it)",
+				"tookMs": 900,
+				"digest": {
+					"sources": "5a15bd463250c5222295b71418f394aaa4d234fee62c687eb0f93bd19578e651"
+				}
+			},
+			"features": {
+				"/features/leaves-the-refusal.feature.ts": {
+					"text": "A refusal no line reads",
+					"status": "failed",
+					"error": "0.1.0.7: go to the \"http://localhost:8249/\" webpage (the page drew \"the record isn't held here\" in the page after \"go to the \"http://localhost:8249/\" webpage\", and no line reads it. Read it with shu:refusal-cause, or repair what draws it)",
+					"tookMs": 700,
+					"digest": {
+						"source": "041e462d63e5676882f60e2abce41a6bddee21c9"
+					},
+					"steps": 4
+				}
+			}
+		}
+	}
+}

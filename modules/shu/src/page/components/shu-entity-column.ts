@@ -62,7 +62,7 @@ import {
 import { formatInstant, isDateValue, readerZone } from "../derivations/time-format.js";
 import { propertyVocabulary } from "../../derivations/ontology-projection.js";
 import { linkTpl, revealNamedElement, openRef, refHref } from "./ref-navigation.js";
-import { paneHref } from "../derivations/pane-kinds.js";
+import { addressWithoutTypeRefusal, paneHref } from "../derivations/pane-kinds.js";
 import { passageTpl } from "./passage-link.js";
 import { ANCHOR_STATE } from "@haibun/core/lib/domains/quote-anchor.js";
 import { REF_DENOTES, type TIndividualAddress } from "@haibun/core/lib/domains/references.js";
@@ -172,10 +172,6 @@ export function foldedTargets(targets: readonly TShown[], more: (content: Templa
 
 /** The status a column shows while it fetches an individual, naming its label and the first 30 characters of its id. */
 export const fetchingIndividualStatus = (label: string, id: string): string => `Fetching ${label} ${id.slice(0, 30)}...`;
-
-/** The refusal for an address that gives a record's id without its type, so the record can't be opened. */
-export const addressWithoutTypeRefusal = (id: string): string =>
-	`this address gives the id ${id} without a type, so the record can't be opened. A record's address gives its type and its id.`;
 
 /** The refusal of products of `domain` about the column's record, where the column holds no presenter for that domain. */
 export const noPresenterRefusal = (domain: string): string =>
