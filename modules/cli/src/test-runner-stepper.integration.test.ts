@@ -45,7 +45,8 @@ import { openRunRegistry, runRegistry } from "@haibun/core/lib/step-registry.js"
 import { getStepperOptionName } from "@haibun/core/lib/domains/util.js";
 import { QuadStore, newStoreChain } from "@haibun/core/lib/quad-store.js";
 import { inCall, RUN_AUTHORITY, runAuthorizedWith, runBefore, stepAttributedTo } from "@haibun/core/lib/domains/capability-context.js";
-import { RUN_DOMAIN, SUPERVISOR_CAPABILITIES, runDomainDefinitions } from "./domains/run.js";
+import { SUPERVISOR_CAPABILITIES, runDomainDefinitions } from "./domains/run.js";
+import { RUN_DOMAIN } from "@haibun/core/lib/records/domains/suite.js";
 import { DomainKeySchema } from "@haibun/core/lib/domains/domains.js";
 import { TEST_STEP } from "@haibun/core/lib/test/test-step.js";
 import { WRITE_VERB, type TNode } from "@haibun/core/lib/records/domains/unit.js";

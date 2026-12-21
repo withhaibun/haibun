@@ -17,6 +17,7 @@ import { disclosure, listWith, SHU_ACCENT_CONTROL_CSS, SHU_ROW_LINE_CSS, SHU_SLO
 import { STATED_ENTRY_CSS, statedEntryTpl, stateTally } from "./stated-entry.js";
 import type { TBadgeShown } from "./state-badge.js";
 import { invalidationDerivation } from "../derivations/state-badge.js";
+import { noPathSaid, planAddress, testsRunsOf } from "../derivations/unification-plan.js";
 import { BADGE_STATE, type TBadgeState } from "@haibun/core/lib/domains/state-badge.js";
 import type { TSuiteFeature } from "@haibun/core/lib/records/domains/suite.js";
 import { CAUSE, causeSaid as featureCauseSaid, type TCause } from "@haibun/core/lib/actuality/domains/feature-trace.js";
@@ -62,7 +63,7 @@ import { mountGraphPresenter, presenterIn } from "../controllers/presenter-contr
 import { persistingUnder, provideGraphScope } from "../graph/controllers/graph-scope.js";
 import type { TGraphPresenter, TPresenterNodeClick } from "../ports.js";
 import { domainRef, factIdRef, recordRef, sourceRef, stepRef, termRef, typeRef } from "./shu-ref.js";
-import { findDomain, findStep } from "../controllers/registry-controller.js";
+import { findDomain, findStep, heldStepsOf } from "../controllers/registry-controller.js";
 import { pageLacksFor } from "../controllers/authority-controller.js";
 import { describedTpl } from "./shu-markdown.js";
 import { whyTpl } from "./why.js";
@@ -100,6 +101,7 @@ type TGoalAffordance = TUnification["goals"][number];
 const GOAL_PARAM = UNIFICATION_PARAM.GOAL;
 const WAYPOINT_PARAM = UNIFICATION_PARAM.WAYPOINT;
 const CRITERION_PARAM = UNIFICATION_PARAM.CRITERION;
+const PLAN_PARAM = UNIFICATION_PARAM.PLAN;
 
 /**
  * Mutually exclusive selections: when both URL params are set, the one that
@@ -301,6 +303,9 @@ export const RUN_AGAIN_SAID = "Run again to produce another.";
 
 /** The state a watched statement shows before its first evaluation. */
 export const NOT_EVALUATED_YET = "not evaluated yet";
+
+/** The label of the control that runs a requirement's feature tests that the config at `config` declares. */
+export const runTestsLabel = (config: string): string => `Run its tests in ${config}`;
 
 /** The label of the control that ensures a waypoint's outcome. */
 export const ensureRunLabel = (outcome: string): string => `Ensure ${outcome}`;
@@ -735,6 +740,7 @@ export class ShuUnification extends ShuElement<typeof UnificationViewSchema> {
 						})
 					: nothing
 			}
+			${this.#unplanned === undefined ? nothing : html`<p data-concern=${SHU_CONCERNS["unification-unplanned"]}>${noPathSaid(this.#unplanned)}</p>`}
 			${shown === null ? nothing : this.sectionsTpl(shown)}
 		`;
 	}
@@ -911,13 +917,20 @@ export class ShuUnification extends ShuElement<typeof UnificationViewSchema> {
 						() => this.criteriaTpl(beneath, cards, u, placements),
 						pageConcern("unification-parts", address),
 					);
+		const runs = testsRunsOf(
+			u.criteria.filter((one) => tests.includes(one.address)),
+			heldStepsOf(),
+		).map(
+			({ config, method, args }) =>
+				html` <button type="button" data-concern=${SHU_CONCERNS["unification-run-tests"]} data-concern-key=${`${address} ${config}`} @click=${() => this.chooseStep(method, args)}>${runTestsLabel(configShown(config))}</button>`,
+		);
 		return html`<div class="criterion" ?data-addressed=${this.state.addressed === address}>${statedEntryTpl({
 			concern: pageConcern("unification-criterion", address),
 			badge: this.criterionBadge(criterion, record, requirementDerivation(record)),
 			subject: html`${typed}${recordRef(record, name)}${taskStates === undefined ? nothing : html` ${taskStatesTpl(taskStates)}`}`,
 			said,
 			selected: this.state.addressed === address,
-		})}${parts}</div>`;
+		})}${runs}${parts}</div>`;
 	}
 
 	/** Whether the criterion the address names is placed beneath the requirement `address`, at any depth. */
@@ -998,6 +1011,21 @@ export class ShuUnification extends ShuElement<typeof UnificationViewSchema> {
 		});
 	}
 
+	/** The record a reader asked the view to plan a path to where it plans none, which the view states. */
+	#unplanned: string | undefined;
+
+	/** Moves the address that asks for a path to a record (PLAN_PARAM) to where the view plans it, once the unification is read: the
+	 *  record's criterion, else the goal of its type. Where the view plans none, it states so. */
+	private followPlan(): void {
+		const plan = PageHash.hashParam(PLAN_PARAM);
+		const u = this.unification;
+		if (plan === undefined || u === null) return;
+		const planned = planAddress(u, plan);
+		this.#unplanned = planned === undefined ? plan : undefined;
+		PageHash.mergeHashParams({ [PLAN_PARAM]: undefined, ...planned }, PageHash.HASH_WRITE.replacement);
+		if (planned === undefined) this.requestUpdate();
+	}
+
 	/** Header click intercepts text selection: a drag-select of the description (to copy it) must not also toggle open/closed. Otherwise route to `toggleGoal`. */
 	private onGoalHeaderClick(e: Event, domain: string): void {
 		const button = e.currentTarget as HTMLElement;
@@ -1008,6 +1036,7 @@ export class ShuUnification extends ShuElement<typeof UnificationViewSchema> {
 
 	protected updated(_changedProperties: PropertyValues): void {
 		if (!this.shadowRoot) return;
+		this.followPlan();
 		// Each open goal's paths are projected and drawn by the site's graph presenter, mounted in light DOM in the goal's
 		// slot, once for each resolution the goal holds: a read that leaves the goal as it was leaves its graph. A presenter
 		// whose goal is no longer open goes with it.

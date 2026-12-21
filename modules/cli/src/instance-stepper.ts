@@ -98,7 +98,6 @@ import {
 	KEY_ENV,
 	NOTE_CHANGED_STEP,
 	RUN_DEPENDENCIES,
-	RUN_DOMAIN,
 	RUN_TAIL_CHARS,
 	RunTail,
 	SUPERVISOR_CAPABILITIES,
@@ -107,6 +106,7 @@ import {
 	runEnvironment,
 	withEvents,
 } from "./domains/run.js";
+import { RUN_DOMAIN } from "@haibun/core/lib/records/domains/suite.js";
 import { inheritedBaseOptionNames } from "./domains/base-options.js";
 import { DOMAIN_FILE_PATH, DOMAIN_NUMBER } from "@haibun/core/lib/domains/domains.js";
 import { listOf } from "@haibun/core/lib/domains/lists.js";

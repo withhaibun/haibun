@@ -1,0 +1,61 @@
+/**
+ * Where the Unification view plans a path to a record a reader picked: the record's own criterion, which a requirement's tests and a
+ * waypoint's ensure are offered from, else the goal of the record's type, through which the reasoner plans the steps that produce one.
+ * A requirement's tests run through the step that starts a run of a config's features.
+ */
+import { UNIFICATION_PARAM } from "../../domains/elements.js";
+import { DOMAIN_FILE_PATH } from "@haibun/core/lib/domains/domains.js";
+import { TEST_CASE_KIND } from "@haibun/core/lib/domains/earl.js";
+import type { TCriterion } from "@haibun/core/lib/domains/goal-resolution.js";
+import { RUN_DOMAIN } from "@haibun/core/lib/records/domains/suite.js";
+import { featureOfTestId } from "@haibun/core/lib/records/derivations/suite-runs.js";
+import type { TStepDefinition } from "@haibun/core/lib/steps/domains/step-discovery.js";
+
+/** The address in the Unification view that plans a path to the record `plan`, a typed CURIE: its criterion, else its type's goal; or
+ *  undefined where the unification neither lists it as a criterion nor holds a goal of its type. */
+export function planAddress(
+	{ criteria, goals }: { readonly criteria: readonly { readonly address: string }[]; readonly goals: readonly { readonly domain: string }[] },
+	plan: string,
+): { readonly [UNIFICATION_PARAM.CRITERION]: string } | { readonly [UNIFICATION_PARAM.GOAL]: string } | undefined {
+	if (criteria.some(({ address }) => address === plan)) return { [UNIFICATION_PARAM.CRITERION]: plan };
+	const type = typeOfPlan(plan);
+	return goals.some(({ domain }) => domain === type) ? { [UNIFICATION_PARAM.GOAL]: type } : undefined;
+}
+
+/** The type a planned record's typed CURIE names: the part before its first colon, since a type's name holds none. */
+export const typeOfPlan = (plan: string): string => plan.slice(0, plan.indexOf(":"));
+
+/** What the Unification view states where it plans no path to the record `plan`. */
+export const noPathSaid = (plan: string): string => `no criterion names ${plan}, and no step produces a ${typeOfPlan(plan)}, so the unification plans no path to it`;
+
+/** A run of a requirement's feature tests in one config: the config's file, the step that runs them, and its arguments. */
+export type TTestsRun = { readonly config: string; readonly method: string; readonly args: Record<string, string> };
+
+/** The runs of the feature tests among `tests`, the criteria a requirement's verdict is judged by, one for each config that declares them, through the step among `steps` that starts a
+ *  run of a config's features matching a filter, found by its products and the domains of its two parameters. None where no step
+ *  starts one. */
+export function testsRunsOf(tests: readonly Pick<TCriterion, "kind" | "record">[], steps: readonly TStepDefinition[]): TTestsRun[] {
+	const runner = steps.find(({ contract, paramDomains }) => {
+		const domains: readonly string[] = Object.values(paramDomains);
+		return contract?.products === RUN_DOMAIN.started && domains.length === 2 && domains.includes(DOMAIN_FILE_PATH) && domains.includes(RUN_DOMAIN.featureFilter);
+	});
+	if (runner === undefined) return [];
+	const paramOf = (domain: string): string => {
+		const [param] = Object.entries(runner.paramDomains).find(([, held]) => held === domain) ?? [];
+		if (param === undefined) throw new Error(`the step ${runner.method} states no parameter of ${domain}`);
+		return param;
+	};
+	const features = tests.flatMap(({ kind, record }) => (kind === TEST_CASE_KIND.feature && record !== undefined ? [featureOfTestId(record.id)] : []));
+	const configs = [...new Set(features.map(({ config }) => config))];
+	return configs.map((config) => ({
+		config,
+		method: runner.method,
+		args: {
+			[paramOf(DOMAIN_FILE_PATH)]: new URL(config).pathname,
+			[paramOf(RUN_DOMAIN.featureFilter)]: features
+				.filter((feature) => feature.config === config)
+				.map(({ path }) => path)
+				.join(","),
+		},
+	}));
+}

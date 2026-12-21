@@ -1,7 +1,20 @@
 // @vitest-environment jsdom
 import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
-import { ShuUnification, NOT_EVALUATED_YET, RUN_AGAIN_SAID, FACET_OPEN_AT, TESTED_BY_SAID, ensureRunLabel, establishedByLine, waysToReach } from "./shu-unification.js";
+import {
+	ShuUnification,
+	NOT_EVALUATED_YET,
+	RUN_AGAIN_SAID,
+	FACET_OPEN_AT,
+	TESTED_BY_SAID,
+	ensureRunLabel,
+	establishedByLine,
+	runTestsLabel,
+	waysToReach,
+} from "./shu-unification.js";
+import { noPathSaid } from "../derivations/unification-plan.js";
+import { DOMAIN_FILE_PATH } from "@haibun/core/lib/domains/domains.js";
+import { RUN_DOMAIN } from "@haibun/core/lib/records/domains/suite.js";
 import { productsMismatchPrefix } from "./shu-element.js";
 import { installConduit, pagePreferences } from "../root.js";
 import { clearStoredFields, stepsShown, TestConduit, setupShuTest, type TShuTestHandle } from "../../test/setup.js";
@@ -152,7 +165,7 @@ describe("shu-unification", () => {
 		// The view hash holds the deep link, which is module state: clear it the way the app does, or one test's
 		// open goal is the next one's starting point.
 		PageHash.mergeHashParams(
-			{ [UNIFICATION_PARAM.GOAL]: undefined, [UNIFICATION_PARAM.WAYPOINT]: undefined, [UNIFICATION_PARAM.CRITERION]: undefined },
+			{ [UNIFICATION_PARAM.GOAL]: undefined, [UNIFICATION_PARAM.WAYPOINT]: undefined, [UNIFICATION_PARAM.CRITERION]: undefined, [UNIFICATION_PARAM.PLAN]: undefined },
 			PageHash.HASH_WRITE.replacement,
 		);
 		if (!customElements.get("shu-spinner")) {
@@ -627,6 +640,42 @@ describe("shu-unification", () => {
 		const part = root?.querySelector<HTMLAnchorElement>(targetSelector(SHU_TARGETS["unification-part"](recordCriterionAddress(featureCase))));
 		expect(part?.getAttribute("href")).toContain(`${UNIFICATION_PARAM.CRITERION}=${encodeURIComponent(recordCriterionAddress(featureCase))}`);
 		expect(root?.querySelector(targetSelector(SHU_TARGETS["unification-facet-holds"]("TestRequirement")))?.textContent).toBe(FACET_HOLDS.TestRequirement);
+	});
+
+	it("runs a requirement's feature tests in their config through the step that starts a run of a config's features, chosen with its arguments", async () => {
+		const config = "file:///suite/tests/config.json";
+		const feature = { config, path: "/features/hang.feature", name: "Hang", outcome: EARL_OUTCOME.failed, at: "2026-01-01T00:00:00.000Z", generatedBy: "hang step", cause: null };
+		const featureCase = { persistedAs: EARL_LABEL.testCase, id: featureTestId(config, feature.path) };
+		const RUN = { method: "TestRunnerStepper-runTests", stepperName: "TestRunnerStepper", stepName: "runTests", pattern: "run tests {where} matching {filter}" };
+		declareRegistry(stepsShown([{ ...RUN, paramDomains: { where: DOMAIN_FILE_PATH, filter: RUN_DOMAIN.featureFilter }, contract: { read: false, products: RUN_DOMAIN.started } }]));
+		const row = { persistedAs: "Action", id: "hang", name: "Hang the door", ...NO_RELATIONS, tests: [featureCase], verdict: VERDICT.unknown, stale: false };
+		installConduit(new TestConduit(async () => ({})));
+		const panel = await offeredPanel({ suite: { configs: [config], features: [feature], waypoints: [] } }, { requirements: [row], tests: [] });
+		const received: unknown[] = [];
+		document.addEventListener(SHU_EVENT.STEP_CHOOSE, (e) => received.push((e as CustomEvent).detail), { once: true });
+		const run = panel.shadowRoot?.querySelector<HTMLButtonElement>(targetSelector(SHU_TARGETS["unification-run-tests"](`${recordCriterionAddress(row)} ${config}`)));
+		expect(run?.textContent).toBe(runTestsLabel("tests/config.json"));
+		run?.click();
+		expect(received).toEqual([{ method: RUN.method, args: { where: "/suite/tests/config.json", filter: feature.path } }]);
+	});
+
+	it("plans a path to a picked record at its criterion, else at its type's goal, and states where it plans none", async () => {
+		const row = { persistedAs: "Action", id: "hang", name: "Hang the door", ...NO_RELATIONS, verdict: VERDICT.unknown, stale: false };
+		const goals = [{ domain: "report", description: "Audit report", resolution: { verdict: VERDICT.unknown, goal: "report", factIds: [], plans: [] } }];
+		installConduit(new TestConduit(async () => ({})));
+		const planned = async (plan: string): Promise<ShuUnification> => {
+			PageHash.mergeHashParams({ [UNIFICATION_PARAM.PLAN]: plan }, PageHash.HASH_WRITE.replacement);
+			const panel = await offeredPanel({ goals }, { requirements: [row], tests: [] });
+			await applied(panel);
+			expect(PageHash.hashParam(UNIFICATION_PARAM.PLAN), "the address no longer asks for the path").toBeUndefined();
+			return panel;
+		};
+		await planned(recordCriterionAddress(row));
+		expect(PageHash.hashParam(UNIFICATION_PARAM.CRITERION)).toBe(recordCriterionAddress(row));
+		await planned("report:r1");
+		expect(PageHash.hashParam(UNIFICATION_PARAM.GOAL)).toBe("report");
+		const panel = await planned("Other:x");
+		expect(panel.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["unification-unplanned"]))?.textContent).toBe(noPathSaid("Other:x"));
 	});
 
 	it("heads each section with the ontology its criteria hold under: the requirements' types ⊑ earl:TestRequirement, a kind ∈ earl:TestCase", async () => {

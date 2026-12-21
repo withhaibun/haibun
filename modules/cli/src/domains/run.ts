@@ -10,6 +10,7 @@ import { StepFailureSchema } from "@haibun/core/lib/actuality/domains/step-failu
 import { HAIBUN_HOST_ID_ENV, HAIBUN_SITE_KEY_ENV } from "@haibun/core/lib/domains/host-id.js";
 import { namesSelfPort, withSelfPorts } from "@haibun/core/lib/domains/self-port.js";
 import { NameSchema } from "@haibun/core/lib/domains/domains.js";
+import { RUN_DOMAIN } from "@haibun/core/lib/records/domains/suite.js";
 import type { TDomainDefinition } from "@haibun/core/lib/domains/resources.js";
 import { CountedFields } from "@haibun/core/lib/domains/hypermedia.js";
 import { listOf } from "@haibun/core/lib/domains/lists.js";
@@ -205,9 +206,6 @@ export function runEnvironment(shell: NodeJS.ProcessEnv, port: number, standing:
  *  its formatted log. Only the events carry the failures, their seqPaths and the final outcome. */
 export const withEvents = (env: NodeJS.ProcessEnv): NodeJS.ProcessEnv => ({ ...env, [NDJSON_ENV]: "true" });
 
-/** The domains of a run's name, its feature filter, and the products that starting, reading and stopping a run return.
- *  The test double of this supervisor in test-runner-stepper.integration.test.ts declares them too. */
-export const RUN_DOMAIN = { started: "run-started", read: "run-read", stopped: "run-stopped", name: "run-name", featureFilter: "feature-filter" } as const;
 /** Whether a part of a feature filter compiles as a regular expression. haibun-cli matches each part against a feature's path. */
 const isPattern = (part: string): boolean => {
 	try {

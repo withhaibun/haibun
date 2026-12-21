@@ -16,7 +16,9 @@ import { segmentedGroup } from "./segmented-group.js";
 import { shuSegmentedStyles } from "./segmented-styles.js";
 import { disclosure, listWith, shuBaseStyles, shuIconButtonStyles, SHU_METADATA_CSS } from "./styles.js";
 import { SHOW_CONTROLS_FIELD, ShuElement, type TColumnAction, type TLinkedData } from "./shu-element.js";
-import { BODY_FRAME_TITLE, SHU_EVENT, PRODUCTS_LABEL, SHU_TAG, TIME_SYNC_CLASS } from "../../domains/elements.js";
+import { BODY_FRAME_TITLE, SHU_EVENT, PRODUCTS_LABEL, SHU_TAG, TIME_SYNC_CLASS, UNIFICATION_PARAM } from "../../domains/elements.js";
+import { unificationHref } from "../derivations/project-domain-chain.js";
+import { recordCriterionAddress } from "@haibun/core/lib/domains/goal-resolution.js";
 import { defineElement, loadedOnFirstUse } from "../controllers/element-controller.js";
 import { MarkdownRendererController } from "../controllers/markdown-renderer-controller.js";
 import {
@@ -154,6 +156,8 @@ const copyTextOf = (value: unknown): string => {
 /** The key of the details' disclosure of the vocabulary of the record's fields, which its open state persists under. */
 const VOCABULARY_KEY = "record-vocabulary";
 
+/** The link that plans a path to a record in the Unification view. */
+export const PLAN_A_PATH_SAID = "Plan a path here";
 /** What a record's header names the time it was published. */
 const PUBLISHED_LABEL = "Date";
 
@@ -597,7 +601,11 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 		// where it states that, its reading (its body, or its fields where it doesn't hold one), what links it, and then its details,
 		// so opening the details doesn't move the body below the metadata.
 		const refused = this.#statedError === undefined ? nothing : html`<shu-refusal .refusal=${this.#statedError}></shu-refusal>`;
-		return html`${safeHTML(this.emitHypermediaScript(this.#augmentedProducts() ?? this.products))}${this.renderColumnSettings()}<div class="entity-content ${this.#isFuture() ? TIME_SYNC_CLASS.FUTURE : ""}" data-concern=${SHU_CONCERNS["entity-details"]}>${this.renderFromStore()}${identity}${recordStepsBar}${refused}${reading}${this.renderBodyArea(contentIframe)}${this.renderIncoming()}${this.renderLinks(true)}${details}</div>`;
+		const plan =
+			persistedAs && individualId && persistedAs !== PRODUCTS_LABEL
+				? html`<p>${linkTpl(unificationHref(UNIFICATION_PARAM.PLAN, recordCriterionAddress({ persistedAs, id: individualId })), PLAN_A_PATH_SAID, { concern: pageConcern("entity-plan") })}</p>`
+				: nothing;
+		return html`${safeHTML(this.emitHypermediaScript(this.#augmentedProducts() ?? this.products))}${this.renderColumnSettings()}<div class="entity-content ${this.#isFuture() ? TIME_SYNC_CLASS.FUTURE : ""}" data-concern=${SHU_CONCERNS["entity-details"]}>${this.renderFromStore()}${identity}${recordStepsBar}${plan}${refused}${reading}${this.renderBodyArea(contentIframe)}${this.renderIncoming()}${this.renderLinks(true)}${details}</div>`;
 	}
 
 	/** The field that shows the record's id as a link to the record, and the id field where another field shows it. A record whose id field and

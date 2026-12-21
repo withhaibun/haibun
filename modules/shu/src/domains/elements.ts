@@ -57,7 +57,7 @@ export const STORED_TYPE_PROP = "vertexLabel";
 
 /** The hash params that carry a deep-link into the Unification view: the goal the view opens, or the waypoint it opens instead. The
  *  chain view and the projection's links write them. The Unification view and the chain view read them. */
-export const UNIFICATION_PARAM = { GOAL: "u-goal", WAYPOINT: "u-waypoint", CRITERION: "u-criterion" } as const;
+export const UNIFICATION_PARAM = { GOAL: "u-goal", WAYPOINT: "u-waypoint", CRITERION: "u-criterion", PLAN: "u-plan" } as const;
 
 /** The custom property a docked pane sets on its positioning host to the height of its closed strip. The host reserves
  *  that height, so the closed pane doesn't cover content. */
