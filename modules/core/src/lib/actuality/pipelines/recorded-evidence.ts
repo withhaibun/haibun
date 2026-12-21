@@ -17,7 +17,7 @@ import { HAIBUN_RECORD_NAMESPACE } from "../../domains/resources.js";
 import { earlDomainDefinitions } from "../../domains/earl.js";
 import type { TResolveOrigin } from "../../domains/declared-at.js";
 import { seqPathDomainDefinition } from "../domains/seq-path.js";
-import { equalTo, readUpTo, recordsNamed } from "../../records/pipelines/record-reads.js";
+import { equalTo, readOneOver, readUpTo, recordsNamed } from "../../records/pipelines/record-reads.js";
 import { curieOf, referencedIds } from "../../records/domains/unit.js";
 import { LinkRelations } from "../../domains/link-relations.js";
 import { FEATURE_SEPARATOR, SEQ_PATH_EDGE, SEQ_PATH_FIELD } from "../domains/seq-path.js";
@@ -183,6 +183,8 @@ export const stateExternal = (store: IQuadStore, key: TEvidenceKey, external: TE
 /** The traced level records one read reads at a time, the most a store holds, and the store reads one removal removes at a time. */
 const TRACED_LEVEL_PAGE = 100;
 const STORE_READ_BATCH = 1000;
+/** Each value a traced level record states as `recordsWhole`, as a read's filter compares it. */
+const RECORDS_WHOLE_VALUES = [String(true), String(false)];
 
 /** A traced level record of a feature as a later record of the feature reads it: its id and level, and its actuality feature, which its
  *  store reads state. */
@@ -201,14 +203,31 @@ async function levelsNamed(store: IQuadStore, ids: readonly string[]): Promise<R
 	return (await store.readRecords({ label: SEQ_PATH_LABEL, named: [...ids], bound: pageBound(ids.length), skipCount: true, accessLevel: AccessQuery.all })).vertices;
 }
 
-/** Removes each store read of the feature whose level record states the actuality feature `actuality`, a batch at a time. The reads are
- *  found by the quads that state the actuality feature, which the store's layer indexes, so the removal doesn't read every store read. */
+/** Removes each store read of the feature whose level record states the actuality feature `actuality`, a batch at a time. Each batch is
+ *  read by the actuality feature its records state, through the store's paged read, which every store serves. */
 async function removeStoreReads(store: IQuadStore, level: string, actuality: string): Promise<void> {
-	const stating = await store.query({ namedGraph: STORE_READ_LABEL, predicate: STORE_READ_FIELD.actuality, object: actuality });
-	const reads = stating.map(({ subject }) => ({ label: STORE_READ_LABEL, id: subject }));
-	for (let from = 0; from < reads.length; from += STORE_READ_BATCH) {
-		for (const one of await store.removeMany(reads.slice(from, from + STORE_READ_BATCH))) if ("refused" in one) throw new Error(storeReadKeptRefusal(level, one.refused));
+	for (;;) {
+		const stating = await readOneOver(
+			store,
+			{ label: STORE_READ_LABEL, filters: equalTo({ [STORE_READ_FIELD.actuality]: actuality }), accessLevel: AccessQuery.all },
+			STORE_READ_BATCH,
+		);
+		if (stating.length === 0) return;
+		const reads = stating.map((read) => ({ label: STORE_READ_LABEL, id: z.string().parse(read[STORE_READ_FIELD.id]) }));
+		for (const one of await store.removeMany(reads)) if ("refused" in one) throw new Error(storeReadKeptRefusal(level, one.refused));
 	}
+}
+
+/** Reads the level record of each feature that states a trace: one that states `recordsWhole`, whichever it states. Throws where the
+ *  store holds more than `MAX_PAGE_ROWS` of them. */
+async function tracedLevels(store: IQuadStore): Promise<Record<string, unknown>[]> {
+	const traced: Record<string, unknown>[] = [];
+	for (const whole of RECORDS_WHOLE_VALUES) {
+		const filters = equalTo({ [SEQ_PATH_FIELD.actualityLevel]: EVENT_TYPE.feature, [SEQ_PATH_FIELD.recordsWhole]: whole });
+		traced.push(...(await readOneOver(store, { label: SEQ_PATH_LABEL, filters, accessLevel: AccessQuery.all }, MAX_PAGE_ROWS)));
+		if (traced.length > MAX_PAGE_ROWS) throw new Error(tracedLevelsOverRefusal(traced.length));
+	}
+	return traced;
 }
 
 /**
@@ -217,23 +236,22 @@ async function removeStoreReads(store: IQuadStore, level: string, actuality: str
  * it with one, so an earlier trace is never read again, whether the later feature passed or failed. An earlier record keeps its other
  * fields, the versions of the sources it used and its assertions. A record without a trace is read as a feature that ran without one, which
  * runs again, so the evidence of the config's other conditions doesn't state a trace the store no longer holds. The records with a trace
- * are found by the quads that state `recordsWhole`, which the store's layer indexes, so the removal reads the traces the store holds and
+ * are read by the `recordsWhole` they state, through the store's paged read, so the removal reads the traces the store holds and
  * not every level record. Throws where the store holds more than `MAX_PAGE_ROWS` of them.
  */
 export async function removeSupersededTraces(store: IQuadStore, key: TTraceKey, latest: readonly TTracedLevel[]): Promise<void> {
 	if (latest.length === 0) return;
 	const [paths, own] = [new Set(latest.map(({ path }) => path)), new Set(latest.map(({ id }) => id))];
-	const traced = (await store.query({ namedGraph: SEQ_PATH_LABEL, predicate: SEQ_PATH_FIELD.recordsWhole })).map(({ subject }) => subject).filter((id) => !own.has(id));
-	if (traced.length > MAX_PAGE_ROWS) throw new Error(tracedLevelsOverRefusal(traced.length));
-	for (let from = 0; from < traced.length; from += TRACED_LEVEL_PAGE) {
-		const earlier = (await levelsNamed(store, traced.slice(from, from + TRACED_LEVEL_PAGE))).filter((level) => paths.has(String(level[SEQ_PATH_FIELD.path])));
+	const earlier = (await tracedLevels(store)).filter((level) => !own.has(String(level[SEQ_PATH_FIELD.id])) && paths.has(String(level[SEQ_PATH_FIELD.path])));
+	for (let from = 0; from < earlier.length; from += TRACED_LEVEL_PAGE) {
+		const page = earlier.slice(from, from + TRACED_LEVEL_PAGE);
 		const actualities = new Map(
-			(await levelsNamed(store, [...new Set(earlier.flatMap((level) => referencedIds(level[SEQ_PATH_EDGE.isPartOf])))])).map((actuality) => [
+			(await levelsNamed(store, [...new Set(page.flatMap((level) => referencedIds(level[SEQ_PATH_EDGE.isPartOf])))])).map((actuality) => [
 				String(actuality[SEQ_PATH_FIELD.id]),
 				actuality,
 			]),
 		);
-		const superseded = earlier.filter((level) =>
+		const superseded = page.filter((level) =>
 			referencedIds(level[SEQ_PATH_EDGE.isPartOf]).some((id) => {
 				const actuality = actualities.get(id);
 				return actuality?.[SEQ_PATH_FIELD.machine] === key.machine && referencedIds(actuality[SEQ_PATH_EDGE.config]).includes(key.config);
