@@ -12,6 +12,7 @@ import Haibun from "../../../steps/haibun-stepper.js";
 import { READ_AS_STARTED, STORE_WIDE } from "../domains/feature-trace.js";
 import { OUTSIDE_ACTION } from "../../domains/vocabularies.js";
 import { OK } from "../../domains/protocol.js";
+import { featureImportsKey } from "../../domains/digest.js";
 import { FeatureEffects } from "./feature-effects.js";
 import { FeatureVariables } from "./feature-variables.js";
 
@@ -77,6 +78,12 @@ describe("a feature's trace", () => {
 		effects.ran("Graph", false);
 		const digest = { src: "s1", Graph: "g1", Mail: "m1" };
 		expect(effects.trace(STEPPERS, digest).sources).toEqual({ src: "s1", Graph: "g1" });
+	});
+
+	it("reads the imports of its own file, and not the imports of another feature's", () => {
+		const effects = new FeatureEffects(getDefaultWorld(), "/features/a.feature.ts", new Map());
+		const digest = { src: "s1", [featureImportsKey("/features/a.feature.ts")]: "a1", [featureImportsKey("/features/b.feature.ts")]: "b1" };
+		expect(effects.trace(STEPPERS, digest).sources).toEqual({ src: "s1", [featureImportsKey("/features/a.feature.ts")]: "a1" });
 	});
 
 	it("is whole where no step it ran did something outside the store that outlives it, and isn't where one did", async () => {

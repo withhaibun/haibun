@@ -1,5 +1,6 @@
 // Tests moduleRootOf, dependencyRoots and dependencyState. Most cases create a temporary git repository, so their
 // results don't depend on this workspace's files.
+import { featureImportsKey } from "../domains/digest.js";
 import { testTempDir } from "../test/temp-dir.js";
 import { describe, it, expect, vitest } from "vitest";
 import { execFileSync } from "node:child_process";
@@ -24,7 +25,7 @@ import {
 import { conditionMapWithoutTargetRefusal } from "./workspace-lib.js";
 
 /** The state of `roots` with a reach that holds no stepper, so each root's digest holds every file. */
-const wholeState = (roots: readonly string[]) => dependencyState(roots, { steppers: new Map(), bases: new Set() });
+const wholeState = (roots: readonly string[]) => dependencyState(roots, { steppers: new Map(), bases: new Set(), features: new Map() });
 
 /** Creates a temporary git repository with the given files and returns its real path. The files aren't committed,
  *  because the state is read from the working tree. */
@@ -49,7 +50,7 @@ describe("the state of a group's dependencies", () => {
 
 	it("reads each root once across the calls that share its hashed roots, and reads it again for a call that doesn't", async () => {
 		const repo = aRepository({ "features/a.feature": "Feature: a\n" });
-		const reach = { steppers: new Map(), bases: new Set<string>() };
+		const reach = { steppers: new Map(), bases: new Set<string>(), features: new Map() };
 		const hashed: TRootHashes = rootHashes();
 		const before = await dependencyState([repo], reach, undefined, hashed);
 		nodeFS.writeFileSync(path.join(repo, "features/a.feature"), "Feature: a, changed\n");
@@ -60,7 +61,7 @@ describe("the state of a group's dependencies", () => {
 
 	it("reads a root once for groups that exclude different directories, and each digest leaves out its own", async () => {
 		const repo = aRepository({ "features/a.feature": "Feature: a\n", "other/b.txt": "b\n" });
-		const reach = { steppers: new Map(), bases: new Set<string>() };
+		const reach = { steppers: new Map(), bases: new Set<string>(), features: new Map() };
 		const hashed = rootHashes();
 		const [plain, noFeatures, noOther] = [
 			await dependencyState([repo], reach, undefined, hashed),
@@ -378,6 +379,41 @@ describe("the sources a config's bases reach", () => {
 		const repo = aModule();
 		const { bases } = sourceReach([], [repo], repo);
 		expect([...bases].map((file) => path.relative(repo, file))).toEqual([path.join("src", "a.ts")]);
+	});
+
+	it("keys what each feature's file imports apart from what every feature reads, so a change to a source one feature imports changes that feature's imports alone", async () => {
+		const repo = aRepository({
+			"package.json": JSON.stringify({ name: "app" }),
+			"features/a.feature.ts": 'import { helper } from "./support/helper.js";\nimport { shared } from "../shared.js";\nexport const features = { a: [helper, shared] };\n',
+			"features/b.feature.ts": "export const features = { b: [] };\n",
+			"features/support/helper.ts": 'export const helper = "h";\n',
+			"backgrounds/page.feature.ts": 'import { shared } from "../shared.js";\nexport const backgrounds = { page: [shared] };\n',
+			"shared.ts": 'export const shared = "s";\n',
+		});
+		const [ofA, ofB] = [featureImportsKey("/features/a.feature.ts"), featureImportsKey("/features/b.feature.ts")];
+		const { features, bases } = sourceReach([], [repo], repo);
+		expect([...(features.get("/features/a.feature.ts") ?? [])].map((file) => path.relative(repo, file)).sort(), "a's file imports its helper and the shared source").toEqual([
+			path.join("features", "support", "helper.ts"),
+			"shared.ts",
+		]);
+		expect([...(features.get("/features/b.feature.ts") ?? [])], "b's file imports nothing").toEqual([]);
+		expect([...bases].map((file) => path.relative(repo, file)).sort(), "the backgrounds and what they import, which every feature reads").toEqual([
+			path.join("backgrounds", "page.feature.ts"),
+			"shared.ts",
+		]);
+		const state = () => dependencyState([repo], sourceReach([], [repo], repo), [path.join(repo, "features")]);
+		const changed = async (file: string) => {
+			const before = await state();
+			nodeFS.appendFileSync(path.join(repo, file), "\n");
+			const after = await state();
+			return Object.keys(after ?? {}).filter((key) => after?.[key] !== before?.[key]);
+		};
+		expect(Object.keys((await state()) ?? {}).sort(), "the root, and the imports of each source in the features directory").toEqual(
+			[".", ofA, ofB, featureImportsKey("/features/support/helper.ts")].sort(),
+		);
+		expect(await changed("features/support/helper.ts"), "a source a alone imports").toEqual([ofA]);
+		expect(await changed("shared.ts"), "a source the backgrounds import, which a's file imports too").toEqual(["."]);
+		expect(await changed("features/b.feature.ts"), "a feature's own file, whose digest a caller holds apart").toEqual([]);
 	});
 
 	it("leaves out a package that isn't installed, and throws where a package's exports don't read, rather than leaving its files out", () => {

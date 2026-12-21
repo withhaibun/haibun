@@ -17,6 +17,13 @@ export const FEATURE_SOURCE = "source";
 /** The part of an actuality's digest that holds the digest of every source its features could read, each of which a feature's trace states. */
 export const ACTUALITY_SOURCES = "sources";
 
+/** The start of the key of the digest of the sources a feature's own file imports, which the feature alone reads. */
+const FEATURE_IMPORTS = "imports of ";
+/** The key of the digest of the sources that the file of the feature at `path` imports. */
+export const featureImportsKey = (path: string): string => `${FEATURE_IMPORTS}${path}`;
+/** Whether `key` names the digest of the sources a feature's file imports. */
+export const isFeatureImportsKey = (key: string): boolean => key.startsWith(FEATURE_IMPORTS);
+
 /** The digest of an actuality: the SHA-256 of each source its features could read with its digest, sorted, so a record states one digest
  *  however many steppers and roots its features read. */
 export const actualityDigest = (sources: TDigest): TDigest => ({

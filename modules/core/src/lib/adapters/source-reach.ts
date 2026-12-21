@@ -19,5 +19,6 @@ const SOURCE_REACH_TASK: TWorkerTask<z.infer<typeof SourceReachInputSchema>, z.i
 /** Returns what `specl`'s features can read of its sources, as `stepperSources` and `sourceReach` read it, with the walk of the imports in a worker of `pool`. The steppers load in this process, which loads each once. */
 export async function sourceReachIn(pool: IWorkerPool, specl: Pick<TSpecl, "steppers">, bases: readonly string[], cwd: string): Promise<TSourceReach> {
 	const reach = await pool.run(SOURCE_REACH_TASK, { steppers: await stepperSources(specl, cwd), bases: [...bases], cwd });
-	return { steppers: new Map(Object.entries(reach.steppers).map(([key, files]) => [key, new Set(files)])), bases: new Set(reach.bases) };
+	const held = (reached: Record<string, string[]>) => new Map(Object.entries(reached).map(([key, files]) => [key, new Set(files)]));
+	return { steppers: held(reach.steppers), bases: new Set(reach.bases), features: held(reach.features) };
 }

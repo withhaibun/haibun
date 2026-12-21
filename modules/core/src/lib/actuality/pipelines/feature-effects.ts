@@ -7,6 +7,7 @@
  * outlives the feature, as `outlivesFeature` derives from its contract; any other trace states its store reads as unrecorded, so a plan reruns the feature whenever anything listed before it ran,
  * which fails closed.
  */
+import { featureImportsKey, isFeatureImportsKey } from "../../domains/digest.js";
 import { getPersistedDomains } from "../../domains/domains.js";
 import type { TWorld } from "../domains/world.js";
 import { writeKeysOf } from "../derivations/store-keys.js";
@@ -67,11 +68,13 @@ export class FeatureEffects implements TFeatureEffects {
 		if (outlives) this.#outlived = true;
 	}
 
-	/** The trace: each source of `digest` the feature read, which is each digest that doesn't name one of `stepperNames` and each that
-	 *  names a stepper whose steps it ran, and its store reads and writes, recorded where none of its steps' effects outlive it. */
+	/** The trace: each source of `digest` the feature read, and its store reads and writes, recorded where none of its steps' effects
+	 *  outlive it. The feature read each digest that names neither one of `stepperNames` nor a feature's imports, each that names a stepper
+	 *  whose steps it ran, and the imports of its own file. */
 	trace(stepperNames: readonly string[], digest: Readonly<Record<string, string>>): TStoreTrace {
 		const named = new Set(stepperNames);
-		const sources = Object.entries(digest).filter(([key]) => !named.has(key) || this.#reached.has(key));
+		const own = featureImportsKey(this.path);
+		const sources = Object.entries(digest).filter(([key]) => (isFeatureImportsKey(key) ? key === own : !named.has(key) || this.#reached.has(key)));
 		return { sources: Object.fromEntries(sources), used: Object.fromEntries(this.#used), generated: [...this.#generated].sort(), recorded: !this.#outlived };
 	}
 }

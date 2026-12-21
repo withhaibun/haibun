@@ -14,9 +14,11 @@ export const SourceReachInputSchema = z.object({
 	cwd: z.string(),
 });
 /** The files each listed stepper reaches by its key, and the files the bases reach. */
-export const SourceReachOutputSchema = z.object({ steppers: z.record(z.string(), z.array(z.string())), bases: z.array(z.string()) });
+const ReachedFilesSchema = z.record(z.string(), z.array(z.string()));
+export const SourceReachOutputSchema = z.object({ steppers: ReachedFilesSchema, bases: z.array(z.string()), features: ReachedFilesSchema });
 
 export default runTask(SourceReachInputSchema, ({ steppers, bases, cwd }) => {
 	const reach = sourceReach(steppers, bases, cwd);
-	return Promise.resolve({ steppers: Object.fromEntries([...reach.steppers].map(([key, files]) => [key, [...files]])), bases: [...reach.bases] });
+	const listed = (reached: ReadonlyMap<string, ReadonlySet<string>>) => Object.fromEntries([...reached].map(([key, files]) => [key, [...files]]));
+	return Promise.resolve({ steppers: listed(reach.steppers), bases: [...reach.bases], features: listed(reach.features) });
 });
