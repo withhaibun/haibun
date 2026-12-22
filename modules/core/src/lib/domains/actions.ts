@@ -258,6 +258,11 @@ export const outsideReadType = (label: string, reads: readonly string[]): string
 export const visibleInAudience = (level: AccessLevel | undefined, audience: string | undefined, inAudience: () => boolean): boolean =>
 	audience === undefined || level !== Access.private || inAudience();
 
+/** Whether a record of the type `label` at `level` is visible to a call whose delegation confines its private reads to the types `reads`: a
+ *  public or opened record is, and a private one where `reads` names its type. A call without the confinement reads by its ceiling alone. */
+export const visibleOfTypes = (level: AccessLevel | undefined, label: string, reads: readonly string[] | undefined): boolean =>
+	reads === undefined || level !== Access.private || reads.includes(label);
+
 /** The audience of a call, as fields of a read scope, or the refusal of a call that two audiences confine. */
 export type TNarrowedAudience = { audience?: string } | { refused: string };
 

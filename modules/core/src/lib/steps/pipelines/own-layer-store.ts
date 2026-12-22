@@ -12,7 +12,7 @@ import { leveledQuad, matchesQuadPattern, type TQuad, type TQuadPattern, type TU
 import type { IQuadLayer, IQuadStore, TFederatedGraphSource, TStoreLevels } from "../ports.js";
 import { Access, BODY_LABEL, LinkRelations, withinAccess, type AccessLevel } from "../../domains/resources.js";
 import { formsOfBody, keptBodyFields, storedFieldsOf } from "../../records/derivations/bodies.js";
-import { heldOutsideAudience, outsideAudience, seenAt, visibleInAudience, widenedInAudience, writesAtEveryLevel, writtenAt } from "../../domains/actions.js";
+import { heldOutsideAudience, outsideAudience, seenAt, visibleInAudience, visibleOfTypes, widenedInAudience, writesAtEveryLevel, writtenAt } from "../../domains/actions.js";
 import { ownedEdges, type TReadDeclaration, type TReadDeclarations } from "../../records/derivations/read-records.js";
 import { QuadLayer } from "../../records/machines/quad-layer.js";
 import { NotUnique, REFERENCE_MARK, uniqueValuesOf, type TRecordName } from "../../records/domains/unit.js";
@@ -214,7 +214,7 @@ export abstract class OwnLayerStore {
 
 	/** How a batch commits to this store's own layer, or undefined where the layer doesn't block its process in transactions. */
 	protected batchCommits(): TBatchCommits | undefined {
-		const pause = this.quads.pause?.bind(this.quads);
+		const pause = this.quads.pausing?.();
 		return this.quads.transact === undefined || pause === undefined ? undefined : { transact: (fn) => this.atomically(fn), pause };
 	}
 
@@ -337,12 +337,12 @@ export abstract class OwnLayerStore {
 		return (q) => !marksReference(q) && read(q);
 	}
 
-	/** Whether a read at `asked` returns a quad by its level and audience alone. */
+	/** Whether a read at `asked` returns a quad by its level, its audience and the types the call's delegation names. */
 	private seenAtLevel(asked: AccessLevel | undefined): (q: TQuad) => boolean {
 		if (!this.levels) return () => true;
-		const { ceiling, audience } = this.levels.bound();
+		const { ceiling, audience, reads } = this.levels.bound();
 		const level = asked === undefined ? ceiling : seenAt(asked, ceiling);
-		const within = level === undefined ? () => true : (q: TQuad) => withinAccess(q.accessLevel, level);
+		const within = (q: TQuad) => (level === undefined || withinAccess(q.accessLevel, level)) && visibleOfTypes(q.accessLevel, q.namedGraph, reads);
 		if (audience === undefined) return within;
 		// A read reads the audience's records at the first private record it checks, so a read of public records skips them.
 		let members: Set<string> | undefined;

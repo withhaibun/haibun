@@ -496,18 +496,27 @@ export class QuadStore extends OwnLayerStore implements IQuadStore {
 	 * file writes nothing between them.
 	 */
 	private async writeOwn(unit: TUnitParts): Promise<TWrittenRecord> {
-		const anchors = anchorWrites(unit);
-		if (anchors.length > 0) await assertAnchorsCurrent(unit, anchors, ({ id }) => heldDigestIn(this, id));
-		// A target a backing store holds is read there, so a unit whose targets this layer holds is applied without an await.
-		for (const edge of this.unheldTargets(unit)) if ((await this.storeFor(edge.label)?.versionOf(edge)) === null) unheldTarget(unit.record, edge);
-		await this.refuseCorrectedClaims(unit.parts);
+		for (const check of this.awaitedChecks(unit)) await check();
 		return this.applyOwnWhole(unit);
 	}
 
 	/** Writes a unit as `writeOwn` does, without an await, or returns undefined where one of the unit's checks awaits a read. */
 	private writeOwnAtOnce(unit: TUnitParts): { done: TWrittenRecord } | undefined {
-		if (anchorWrites(unit).length > 0 || this.unheldTargets(unit).length > 0 || this.readsCorrections(unit.parts)) return undefined;
-		return { done: this.applyOwnWhole(unit) };
+		return this.awaitedChecks(unit).next().done === true ? { done: this.applyOwnWhole(unit) } : undefined;
+	}
+
+	/** The checks of a unit that await a read, in the order they run: the digests its anchors name, each target a backing store holds, and
+	 *  the corrections of the claims it writes. Each is read once the one before it passes, so an anchor into a Body the store doesn't
+	 *  hold is refused as an edited Body's is. A unit that needs none is applied without an await. */
+	private *awaitedChecks(unit: TUnitParts): Generator<() => Promise<void>, void> {
+		const anchors = anchorWrites(unit);
+		if (anchors.length > 0) yield () => assertAnchorsCurrent(unit, anchors, ({ id }) => heldDigestIn(this, id));
+		for (const edge of this.unheldTargets(unit)) {
+			yield async () => {
+				if ((await this.storeFor(edge.label)?.versionOf(edge)) === null) unheldTarget(unit.record, edge);
+			};
+		}
+		if (this.readsCorrections(unit.parts)) yield () => this.refuseCorrectedClaims(unit.parts);
 	}
 
 	/** Checks and applies a unit's changes in one transaction of the layer, and returns its written record. */
@@ -711,9 +720,11 @@ export class QuadStore extends OwnLayerStore implements IQuadStore {
 		const audience = this.levels?.writeBound().audience;
 		// A confined removal of a record this store doesn't hold is refused as one outside the audience is.
 		if (audience !== undefined && held.length === 0) throw new Error(outsideAudience(label, id, audience));
-		this.assertWritesInAudience(this.ownedClosure({ label, id }));
+		const { own, inBacking } = this.ownedClosure({ label, id });
+		this.assertWritesInAudience(own);
 		if (audience !== undefined) this.assertHoldersInAudience({ label, id }, audience);
-		return this.removeOwning({ label, id });
+		this.removeRecords(own);
+		return inBacking;
 	}
 
 	/** Returns whether an edge of this store's own layer reaches the record `name` names. The layer doesn't index quads by their
@@ -733,16 +744,23 @@ export class QuadStore extends OwnLayerStore implements IQuadStore {
 		if (refusal !== undefined) throw refusal;
 	}
 
-	/** Returns `name` and each record of this store's own layer that it owns, transitively. */
-	private ownedClosure(name: TRecordName): TRecordName[] {
-		const closure = new Map<string, TRecordName>();
+	/** Returns `name` and each record it owns, transitively: `own` holds those of this store's own layer, and `inBacking` those a backing
+	 *  store holds, which this store doesn't read further. */
+	private ownedClosure(name: TRecordName): { own: TRecordName[]; inBacking: TBackedPart[] } {
+		const own = new Map<string, TRecordName>();
+		const inBacking = new Map<string, TBackedPart>();
 		for (let pending = [name], next = pending.pop(); next !== undefined; next = pending.pop()) {
 			const key = subjectKey(next.label, next.id);
-			if (closure.has(key) || this.storeFor(next.label)) continue;
-			closure.set(key, next);
+			if (own.has(key)) continue;
+			const backing = this.storeFor(next.label);
+			if (backing !== undefined) {
+				inBacking.set(key, { backing, part: next });
+				continue;
+			}
+			own.set(key, next);
 			pending.push(...this.ownedBy(next));
 		}
-		return [...closure.values()];
+		return { own: [...own.values()], inBacking: [...inBacking.values()] };
 	}
 
 	/** Returns the records that the record `name` of this store's own layer owns. */
@@ -753,26 +771,13 @@ export class QuadStore extends OwnLayerStore implements IQuadStore {
 			.map((q) => ({ label: String(q.objectType), id: String(q.object) }));
 	}
 
-	/** Removes the record `name` and each record it owns, after `remove` checked their audience. The records this store's own layer holds
-	 *  are removed in one transaction of the layer (`atomically`), so another process that reads the layer's file never reads part of a
-	 *  removed record. Returns each owned record a backing store holds, which isn't removed here. */
-	private removeOwning(name: TRecordName): TBackedPart[] {
-		const own: TRecordName[] = [];
-		const inBacking: TBackedPart[] = [];
+	/** Removes the records `names` of this store's own layer in one transaction of the layer (`atomically`), so another process that reads
+	 *  the layer's file never reads part of a removed record. */
+	private removeRecords(names: readonly TRecordName[]): void {
 		this.atomically(() => {
-			for (let pending = [name], next = pending.pop(); next !== undefined; next = pending.pop()) {
-				const backing = this.storeFor(next.label);
-				if (backing !== undefined) {
-					inBacking.push({ backing, part: next });
-					continue;
-				}
-				own.push(next);
-				pending.push(...this.ownedBy(next));
-				this.removeQuads(this.removableAtLevels([...this.quads.ofSubject(next.label, next.id)]));
-			}
+			for (const { label, id } of names) this.removeQuads(this.removableAtLevels([...this.quads.ofSubject(label, id)]));
 		});
-		for (const removed of own) this.versions.removed(removed);
-		return inBacking;
+		for (const removed of names) this.versions.removed(removed);
 	}
 
 	async all(): Promise<TQuad[]> {

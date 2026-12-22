@@ -24,6 +24,7 @@ import {
 	outlivesFeature,
 	seenAt,
 	visibleInAudience,
+	visibleOfTypes,
 	writeAction,
 	writesAtEveryLevel,
 	writtenAt,
@@ -383,6 +384,15 @@ describe("exhaustive audience and level checks", () => {
 					expect(visibleInAudience(level, audience, inAudience), `${level} / ${String(audience)} / ${String(member)}`).toBe(expected);
 					expect(inAudience).toHaveBeenCalledTimes(audience !== undefined && level === Access.private ? 1 : 0);
 				}
+			}
+		}
+	});
+
+	it("evaluates visibleOfTypes across every level and confinement, so a delegation's types confine its private reads alone", () => {
+		for (const level of LEVELS) {
+			for (const reads of [undefined, [], ["Bulletin"], ["Notice"]]) {
+				const expected = reads === undefined || level !== Access.private || reads.includes("Bulletin");
+				expect(visibleOfTypes(level, "Bulletin", reads), `${level} / ${String(reads)}`).toBe(expected);
 			}
 		}
 	});

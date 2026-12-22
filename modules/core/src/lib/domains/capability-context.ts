@@ -67,7 +67,7 @@ export type TStepInFlight = { seqPath: string; reportsAt: THaibunLogLevel | unde
  *  from, so a dispatch under the same list doesn't derive it again. `audience` is the one audience whose private records it reads,
  *  where its boundary names one. */
 export type TReadScope = ({ ceiling: AccessLevel | undefined } | { refusal: TRpcRefusal }) & { from?: string | string[] } & TConfinement;
-/** What confines a scope's private reads: `audience`, the one audience whose private records it reads, and `reads`, the one type whose
+/** What confines a scope's private reads: `audience`, the one audience whose private records it reads, and `reads`, the types whose
  *  private records a component's delegation names (`componentTargetPath`). */
 type TConfinement = { audience?: string; reads?: readonly string[] };
 

@@ -42,13 +42,13 @@ type TEnded<T> = { done: T } | { caught: unknown };
  *  commits far fewer times than it has units. */
 export const UNITS_PER_TRANSACTION = 100;
 
-/** Runs the units at the start of `units` that need no await, up to `UNITS_PER_TRANSACTION`, in one transaction, and returns how each
+/** Runs the units at the start of `units` that need no await in one transaction, and returns how each
  *  ended. A refused unit is undone alone. Where the transaction itself fails, each of its units ends with that failure. */
 function endTogether<T>(units: readonly TOwnUnit<T>[], transact: TBatchCommits["transact"]): TEnded<T>[] {
 	const ended: TEnded<T>[] = [];
 	try {
 		transact(() => {
-			for (const { atOnce } of units.slice(0, UNITS_PER_TRANSACTION)) {
+			for (const { atOnce } of units) {
 				try {
 					const one = atOnce === undefined ? undefined : transact(atOnce);
 					if (one === undefined) return;
@@ -67,7 +67,7 @@ function endTogether<T>(units: readonly TOwnUnit<T>[], transact: TBatchCommits["
 /** Runs the caller's own units in their order, and returns how each ended: in transactions of several units where `commits` is given, and
  *  one after another where it isn't. It pauses after each `UNITS_PER_TRANSACTION` units and after the last, so a caller's next batch or read
  *  doesn't extend the time the process is blocked. */
-export async function endEach<T>(units: readonly TOwnUnit<T>[], commits: TBatchCommits | undefined): Promise<TEnded<T>[]> {
+async function endEach<T>(units: readonly TOwnUnit<T>[], commits: TBatchCommits | undefined): Promise<TEnded<T>[]> {
 	const ended: TEnded<T>[] = [];
 	let paused = 0;
 	// Planning a batch of several transactions holds the process too, so the first transaction starts after a pause.

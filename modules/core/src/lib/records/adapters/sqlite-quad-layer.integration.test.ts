@@ -20,14 +20,16 @@ import { pageBound } from "../../steps/domains/quad-types.js";
 const domains = mapDefinitionsToDomains(Object.values(CONFORMANCE_DOMAINS), resolveOrigin);
 /** The bound of each store these tests open, above what any test writes, apart from the test of the bound. */
 const BOUND = 100_000;
-const storeOf = (path: string, opts: { wal: boolean; readOnly: boolean; bound: number }) =>
+/** A store of the conformance domains over `layer`. */
+const storeOver = (layer: SqliteQuadLayer) =>
 	new QuadStore(
 		newStoreChain(),
 		{ ...TEST_LEVELS, declared: (label) => declaredLevels(persistedDomainOf(domains, label)) },
 		() => readDeclarationsOf(domains, HAIBUN_RECORD_NAMESPACE),
 		undefined,
-		new SqliteQuadLayer({ path, ...opts }),
+		layer,
 	);
+const storeOf = (path: string, opts: { wal: boolean; readOnly: boolean; bound: number }) => storeOver(new SqliteQuadLayer({ path, ...opts }));
 
 describeQuadStore("SqliteQuadLayer (:memory:)", () => storeOf(":memory:", { wal: false, readOnly: false, bound: BOUND }), { nature: { discards: true, searches: false } });
 
@@ -142,13 +144,7 @@ describe("SqliteQuadLayer file persistence, WAL, and readOnly", () => {
 				depth--;
 			}
 		};
-		const store = new QuadStore(
-			newStoreChain(),
-			{ ...TEST_LEVELS, declared: (label) => declaredLevels(persistedDomainOf(domains, label)) },
-			() => readDeclarationsOf(domains, HAIBUN_RECORD_NAMESPACE),
-			undefined,
-			layer,
-		);
+		const store = storeOver(layer);
 		const outside: string[] = [];
 		const watched = ["changesOf", "assertOwnUnitWritable"] as const;
 		const prototype = QuadStore.prototype as unknown as Record<string, (...args: unknown[]) => unknown>;
@@ -172,13 +168,7 @@ describe("SqliteQuadLayer file persistence, WAL, and readOnly", () => {
 
 	it("keeps a record whole where its removal fails partway", async () => {
 		const layer = new SqliteQuadLayer({ path: ":memory:", wal: false, readOnly: false, bound: BOUND });
-		const store = new QuadStore(
-			newStoreChain(),
-			{ ...TEST_LEVELS, declared: (label) => declaredLevels(persistedDomainOf(domains, label)) },
-			() => readDeclarationsOf(domains, HAIBUN_RECORD_NAMESPACE),
-			undefined,
-			layer,
-		);
+		const store = storeOver(layer);
 		await store.create({ "@type": CONFORMANCE_TYPES.issue, id: "iss-1", status: "open", accessLevel: Access.public, generatedAtTime: "2026-01-01T00:00:00.000Z" });
 		const held = [...layer];
 		const failure = new Error("the second quad's removal failed");
@@ -203,13 +193,13 @@ describe("a batch in a store whose layer has transactions", () => {
 	const issue = ({ id }: { id: string }) => ({ "@type": CONFORMANCE_TYPES.issue, id, status: "open", accessLevel: Access.public, generatedAtTime: "2026-01-01T00:00:00.000Z" });
 	const opened = () => {
 		const layer = new SqliteQuadLayer({ path: ":memory:", wal: false, readOnly: false, bound: BOUND });
-		const levels = { ...TEST_LEVELS, declared: (label: string) => declaredLevels(persistedDomainOf(domains, label)) };
-		return { layer, store: new QuadStore(newStoreChain(), levels, () => readDeclarationsOf(domains, HAIBUN_RECORD_NAMESPACE), undefined, layer) };
+		return { layer, store: storeOver(layer) };
 	};
 
 	it("writes and removes its units, and pauses before the first of its transactions and after each", async () => {
 		const { layer, store } = opened();
-		const pause = vi.spyOn(layer, "pause");
+		const pause = vi.fn(layer.pausing());
+		vi.spyOn(layer, "pausing").mockReturnValue(pause);
 		const names = batchOf(2 * UNITS_PER_TRANSACTION + 1);
 		const written = await store.writeMany(names.map((name) => ({ verb: WRITE_VERB.create, node: issue(name) })));
 		expect(written.map((one) => isWritten(one) && one.id)).toEqual(names.map(({ id }) => id));

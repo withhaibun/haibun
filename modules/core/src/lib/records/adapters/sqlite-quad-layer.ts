@@ -102,7 +102,7 @@ export class SqliteQuadLayer implements IQuadLayer {
 	readonly #opts: TSqliteQuadLayerOptions;
 	#txDepth = 0;
 	#closed = false;
-	/** How long, in ms, the transactions since the last pause held the process. */
+	/** How long, in ms, the transactions of this layer have held the process. */
 	#heldMs = 0;
 
 	readonly #insertStmt: StatementSync | undefined;
@@ -260,11 +260,6 @@ export class SqliteQuadLayer implements IQuadLayer {
 		return this.#txDepth > 0 ? this.#inSavepoint(fn) : this.#inTransaction(fn);
 	}
 
-	/** Whether the connection holds a transaction. SQLite ends one itself on some errors, such as a full disk. */
-	#transactionOpen(): boolean {
-		return this.#db.isTransaction;
-	}
-
 	#inTransaction<T>(fn: () => T): T {
 		const began = performance.now();
 		this.#begin();
@@ -274,8 +269,8 @@ export class SqliteQuadLayer implements IQuadLayer {
 			this.#db.exec("COMMIT");
 			return result;
 		} catch (err) {
-			// A transaction SQLite ended holds nothing to roll back.
-			if (this.#transactionOpen()) this.#db.exec("ROLLBACK");
+			// SQLite ends a transaction itself on some errors, such as a full disk, and one it ended holds nothing to roll back.
+			if (this.#db.isTransaction) this.#db.exec("ROLLBACK");
 			throw err;
 		} finally {
 			this.#txDepth--;
@@ -283,9 +278,13 @@ export class SqliteQuadLayer implements IQuadLayer {
 		}
 	}
 
+	/** Refuses a savepoint once SQLite has ended the transaction, since a savepoint outside a transaction commits on its own. */
+	#assertInTransaction(): void {
+		if (!this.#db.isTransaction) throw new Error(transactionEndedRefusal(this.#opts.path));
+	}
+
 	#inSavepoint<T>(fn: () => T): T {
-		// A savepoint outside a transaction would commit on its own, so none is made once SQLite has ended the transaction.
-		if (!this.#transactionOpen()) throw new Error(transactionEndedRefusal(this.#opts.path));
+		this.#assertInTransaction();
 		const savepoint = `nested_${this.#txDepth}`;
 		this.#db.exec(`SAVEPOINT ${savepoint}`);
 		this.#txDepth++;
@@ -294,20 +293,23 @@ export class SqliteQuadLayer implements IQuadLayer {
 			this.#db.exec(`RELEASE ${savepoint}`);
 			return result;
 		} catch (err) {
-			if (this.#transactionOpen()) this.#db.exec(`ROLLBACK TO ${savepoint}; RELEASE ${savepoint}`);
+			if (this.#db.isTransaction) this.#db.exec(`ROLLBACK TO ${savepoint}; RELEASE ${savepoint}`);
 			throw err;
 		} finally {
 			this.#txDepth--;
 		}
 	}
 
-	/** Resolves after as long as the transactions since the last pause took, so a batch leaves its process at least half of its time. A request
-	 *  the process serves meanwhile takes many turns of the event loop, one for each message to its graph engine, so a pause of one turn
-	 *  would serve it one message for each transaction. */
-	async pause(): Promise<void> {
-		const held = this.#heldMs;
-		this.#heldMs = 0;
-		await setTimeout(held);
+	/** Returns the pause of a batch that starts: each call resolves after as long as the transactions since the batch started or last paused
+	 *  took, so a batch leaves its process at least half of its time. A request the process serves meanwhile takes many turns of the event
+	 *  loop, one for each message to its graph engine, so a pause of one turn would serve it one message for each transaction. */
+	pausing(): () => Promise<void> {
+		let from = this.#heldMs;
+		return async () => {
+			const held = this.#heldMs - from;
+			from = this.#heldMs;
+			await setTimeout(held);
+		};
 	}
 
 	/** Begins a transaction that holds the file for writing. Throws where another connection held it past `STORE_BUSY_WAIT_MS`. */

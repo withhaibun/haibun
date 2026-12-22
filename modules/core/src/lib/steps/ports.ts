@@ -34,9 +34,9 @@ export interface IQuadLayer extends Iterable<TQuad> {
 	clear(): void;
 	/** Runs `fn` in one transaction. A transaction inside another is undone alone where `fn` throws, and the outer one keeps its other changes. */
 	transact?<T>(fn: () => T): T;
-	/** Resolves once the process has served what waited for it. A layer whose transactions block the process offers it, and a batch
-	 *  pauses after each of its transactions. */
-	pause?(): Promise<void>;
+	/** Returns the pause of a batch that starts: each call resolves once the process has served what waited for it since the batch started or
+	 *  last paused. A layer whose transactions block the process offers it, and a batch pauses after each of its transactions. */
+	pausing?(): () => Promise<void>;
 	close?(): void;
 }
 
