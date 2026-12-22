@@ -59,6 +59,7 @@ describeRepositoryRules({
 	routeMounters: [
 		"modules/shu/src/monitor-stepper.ts",
 		"modules/shu/src/pipelines/address-reads.ts",
+		"modules/shu/src/pipelines/namespace-routes.ts",
 		"modules/shu/src/shu-stepper.ts",
 		"modules/web-playwright/src/root.ts",
 		"modules/web-server-hono/src/adapters/server-hono.ts",

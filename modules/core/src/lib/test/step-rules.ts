@@ -12,9 +12,10 @@
 import { execFileSync } from "node:child_process";
 import { stepForms } from "../steps/domains/step-cases.js";
 import { existsSync, readFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { dirname, join, relative } from "node:path";
 import ts from "typescript";
 import { itemAt } from "../domains/item-at.js";
+import { builtFileOf } from "../adapters/dependency-state.js";
 import { gitEnv } from "../adapters/listed-files.js";
 import * as z from "zod";
 import { AStepper, hasCycles } from "../steps/domains/stepper.js";
@@ -116,6 +117,15 @@ export const steppersUnder = (repository: string, roots: readonly string[]): Pro
 	steppersIn(
 		repository,
 		sourceFiles(repository, roots).filter((file) => STEPPER_FILE.test(file)),
+	);
+
+/** Each stepper class that `steppersUnder` names, constructed from the package's build, which a script that node runs loads in place of its sources. */
+export const builtSteppersUnder = (repository: string, roots: readonly string[]): Promise<{ file: string; stepper: AStepper }[]> =>
+	steppersIn(
+		repository,
+		sourceFiles(repository, roots)
+			.filter((file) => STEPPER_FILE.test(file))
+			.map((file) => relative(repository, builtFileOf(join(repository, file)))),
 	);
 
 /** Each step `steppers` declare, with its stepper's source file. A step a stepper inherits from another stepper in `steppers`

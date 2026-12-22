@@ -300,6 +300,15 @@ scoped negation (`log:notIncludes`) applies only over a complete graph, which th
 complete only to a reader at or above its type's access level; below it the graph is open, and a claim its records don't prove
 is unknown.
 
+Each term of haibun's namespace has a document at its own IRI. An instance serves `/ns/<Term>` as Turtle, or as a page where
+the request prefers HTML (`modules/shu/src/pipelines/namespace-routes.ts`): a class, a property, a type's shape, and a
+vocabulary whose terms are fragments, such as `/ns/shu` for the page targets. `/ns/` lists them, `/ns/ontology.ttl` states
+them all, and `/ns/caveats/v1` is the context a delegation's caveats are signed under. `npm run namespace -- <directory>`
+writes the same documents as files (`modules/core/src/lib/records/pipelines/namespace-files.ts`), which the Namespace
+workflow publishes to the repository that the variable `NAMESPACE_REPOSITORY` names, and `npm run namespace -- --check`
+compares the published `@context` with the one the types declare. The description of a type that a person declares in a
+feature or a call isn't stated, since every reader may read these documents.
+
 `modules/core/src/lib/records/derivations/owl.ts` derives the ontology as OWL 2: each type's class `hbn:<label>` with its
 declared `@type` IRI and its superclasses as superclasses, and each link relation with the union of the classes that declare it
 as its domain and the union of the classes it reaches as its range. `show axioms of {view}` states each term's axioms in DL

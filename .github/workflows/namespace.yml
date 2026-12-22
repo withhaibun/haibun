@@ -1,0 +1,69 @@
+name: Namespace
+
+# Publishes the haibun namespace to the repository that serves https://withhaibun.github.io/ns/, after a release and on a dispatch.
+# The job runs where the repository variable NAMESPACE_REPOSITORY names that repository, such as withhaibun/ns, and the secret
+# NAMESPACE_TOKEN may write its contents.
+on:
+  workflow_dispatch:
+  workflow_run:
+    workflows: [Release]
+    types: [completed]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: namespace
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: vars.NAMESPACE_REPOSITORY != '' && (github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_branch || github.ref }}
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 26
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build
+        run: npm run compile
+
+      # Read after the dependencies are installed, so no install script runs while the token is in the checkout.
+      - name: Checkout the published namespace
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ vars.NAMESPACE_REPOSITORY }}
+          token: ${{ secrets.NAMESPACE_TOKEN }}
+          path: published
+
+      - name: Write the namespace's files
+        run: npm run namespace -- published
+
+      - name: Publish the changed files
+        working-directory: published
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add --all
+          git diff --cached --quiet || git commit -m "Publish the namespace of haibun ${GITHUB_SHA}"
+          git push
+
+      # Pages serves a push within some minutes, so the comparison is tried again until it does.
+      - name: Compare the published context with the generated one
+        run: |
+          for attempt in $(seq 20); do
+            npm run namespace -- --check && exit 0
+            sleep 30
+          done
+          exit 1

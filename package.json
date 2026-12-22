@@ -60,6 +60,7 @@
 		"test:web-accessibility-axe": "wireit",
 		"test:web-playwright": "wireit",
 		"test:web-server-hono": "wireit",
+		"namespace": "node scripts/namespace.ts",
 		"test:rules": "wireit",
 		"test:scripts": "wireit"
 	},

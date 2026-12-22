@@ -161,6 +161,14 @@ export function moduleDirsOf(moduleDir: string): TModuleDirs {
 	return read;
 }
 
+/** Returns the built file of the TypeScript source `source`, in the outDir its module's tsconfig states. */
+export function builtFileOf(source: string): string {
+	const root = moduleRootOf(source);
+	const { rootDir, outDir } = root === undefined ? {} : moduleDirsOf(root);
+	if (rootDir === undefined || outDir === undefined) throw new Error(`${source} isn't in a module whose tsconfig states a rootDir and an outDir, so it has no built file.`);
+	return path.join(outDir, path.relative(rootDir, source)).replace(/\.ts$/, ".js");
+}
+
 function readModuleDirs(moduleDir: string): TModuleDirs {
 	const stated = MODULE_TSCONFIGS.map((name) => path.join(moduleDir, name))
 		.filter((file) => nodeFS.existsSync(file))
