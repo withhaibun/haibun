@@ -27,6 +27,7 @@ import { constructorName } from "../domains/constructor-name.js";
 import { tickerRefusals } from "../steps/derivations/ticker-declarations.js";
 import { declaredComponents, declaredDomains, declaredTickers } from "../steps/domains/stepper.js";
 import { ComponentDelegationSchema, componentTargetPath } from "../domains/authority-types.js";
+import { storedTypeSchemas, wireSchemasText } from "./wire-schemas.js";
 import { proseFindings } from "./prose-baseline.js";
 import { isProseFile } from "./prose-sources.js";
 
@@ -407,6 +408,14 @@ export function describeRepositoryRules(rules: TRepositoryRules): void {
 				const sorted = Object.fromEntries([...admitting, ...delegated].sort(([a], [b]) => a.localeCompare(b)));
 				const grants = schema === undefined ? sorted : { [SCHEMA_KEY]: schema, ...sorted };
 				await expect(`${JSON.stringify(grants, null, "\t")}\n`).toMatchFileSnapshot(targetFile);
+			});
+
+			// C-DECISION: the types' schemas change with their own files, which a scope of steppers and features doesn't name, so this reads them in every scope.
+			it("holds the JSON Schema of each persisted type stored-types.json records, which a reviewer reads before a stored record's shape changes", async () => {
+				const steppers = await steppersUnder(repository, rules.stepperRoots);
+				await expect(wireSchemasText(storedTypeSchemas(steppers.flatMap(({ stepper }) => declaredDomains(stepper))))).toMatchFileSnapshot(
+					join(rules.baselines, "stored-types.json"),
+				);
 			});
 
 			it("states each stepper option's default once, in its declaration's `default`, which getStepperOption returns", async () => {

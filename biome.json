@@ -2,6 +2,16 @@
 	"$schema": "https://biomejs.dev/schemas/2.5.15/schema.json",
 	"extends": ["@haibun/tooling/biome"],
 	"files": {
-		"includes": ["**", "!!**/dist", "!**/haibun-*.schema.json", "!**/*.html", "!**/scripts/grants.json", "!**/actualities.json", "!**/wire-schemas.json", "!**/stored-fields.json"]
+		"includes": [
+			"**",
+			"!!**/dist",
+			"!**/haibun-*.schema.json",
+			"!**/*.html",
+			"!**/scripts/grants.json",
+			"!**/actualities.json",
+			"!**/wire-schemas.json",
+			"!**/stored-types.json",
+			"!**/stored-fields.json"
+		]
 	}
 }

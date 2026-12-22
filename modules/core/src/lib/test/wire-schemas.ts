@@ -4,6 +4,7 @@
  * changes that file; the RPC protocol's version check reads the same JSON Schemas.
  */
 import * as z from "zod";
+import { isPersisted, type TDomainDefinition } from "../domains/resources.js";
 
 /** The JSON Schema of each of `schemas`, by its name, as a host reads its input. */
 export const wireJsonSchemas = (schemas: Readonly<Record<string, z.ZodType>>): Record<string, unknown> =>
@@ -11,3 +12,16 @@ export const wireJsonSchemas = (schemas: Readonly<Record<string, z.ZodType>>): R
 
 /** The text of the reviewed file that holds the JSON Schema of each of `schemas`. */
 export const wireSchemasText = (schemas: Readonly<Record<string, z.ZodType>>): string => `${JSON.stringify(wireJsonSchemas(schemas), null, "\t")}\n`;
+
+/** The schema of each type of `definitions` whose records a store holds, by its label, in the order of their names. Throws where two schemas
+ *  declare one label, since a store holds its records by the label alone. */
+export function storedTypeSchemas(definitions: readonly TDomainDefinition[]): Record<string, z.ZodType> {
+	const stored = new Map<string, z.ZodType>();
+	for (const { topology, schema } of definitions) {
+		if (!isPersisted(topology) || topology.heldBy !== undefined) continue;
+		const held = stored.get(topology.persistedAs);
+		if (held !== undefined && held !== schema) throw new Error(`two schemas declare the type ${topology.persistedAs}. Declare the type once, and import its declaration`);
+		stored.set(topology.persistedAs, schema);
+	}
+	return Object.fromEntries([...stored].sort(([a], [b]) => a.localeCompare(b)));
+}
