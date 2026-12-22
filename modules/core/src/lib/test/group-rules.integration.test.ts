@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { gitEnv } from "../adapters/listed-files.js";
-import { brokenPaths, jsonSchemaFindings, linksAndParentPaths, optionAssignments, recordsMergedByLine, untrackedRecords } from "./group-rules.js";
+import { brokenPaths, jsonSchemaFindings, linksAndParentPaths, optionAssignments, recordsMergedByLine, servedTestModules, untrackedRecords } from "./group-rules.js";
 
 describe("the parent paths and tracking files of a repository's groups", () => {
 	let repository = "";
@@ -20,6 +20,20 @@ describe("the parent paths and tracking files of a repository's groups", () => {
 		execFileSync("git", ["init", "-q"], { cwd: repository, env: gitEnv() });
 	});
 	afterEach(() => rmSync(repository, { recursive: true, force: true }));
+
+	it("find each test module a config an instance is served from loads, and refuse a pathspec that matches no config", () => {
+		committed({
+			"service/config.json": JSON.stringify({ steppers: [{ remote: "http://localhost:8123" }, "@scope/lib/test/any-authority"] }),
+			"service/config-start.json": JSON.stringify({ steppers: ["@scope/lib/store.test-fake", "latest/stepper"] }),
+			"service/accounts.json": JSON.stringify([]),
+			"tests/config.json": JSON.stringify({ steppers: ["@scope/lib/test/any-authority"] }),
+		});
+		expect(servedTestModules(repository, ["service/*.json"])).toEqual([
+			{ file: "service/config-start.json", finding: "loads @scope/lib/store.test-fake, a test module, in an instance it serves" },
+			{ file: "service/config.json", finding: "loads @scope/lib/test/any-authority, a test module, in an instance it serves" },
+		]);
+		expect(() => servedTestModules(repository, ["served/*.json"])).toThrow("served/*.json");
+	});
 
 	it("find a document's path the repository doesn't hold and its code's import of a module its workspace package doesn't export", () => {
 		committed({

@@ -214,6 +214,24 @@ export function untrackedRecords(repository: string, groupDirectories: readonly 
 	]);
 }
 
+/** Each test module, such as an authority that verifies any proof, that a config an instance is served from names among its steppers.
+ *  `configs` are the git pathspecs of those configs and of each config they extend. Throws where a pathspec matches no config. */
+export function servedTestModules(repository: string, configs: readonly string[]): TFound[] {
+	return configs.flatMap((pathspec) => {
+		const steppers = trackedFiles(repository, pathspec).flatMap((file) => {
+			const config = ConfigSchema.safeParse(jsonOf(repository, file));
+			return config.success ? [{ file, named: config.data.steppers }] : [];
+		});
+		if (steppers.length === 0) throw new Error(`${pathspec} matches no config that lists steppers. Correct the pathspec, or remove it.`);
+		return steppers.flatMap(({ file, named }) =>
+			named
+				.filter((name) => typeof name === "string")
+				.filter((name) => TEST_MODULE.test(`${name}.ts`))
+				.map((name) => ({ file, finding: `loads ${name}, a test module, in an instance it serves` })),
+		);
+	});
+}
+
 /** Each actualities file of a group directory that git's attributes don't merge through the actualities merge driver. Each run of a
  *  group rewrites its entry, so two branches that ran the same group conflict line by line, and the driver merges them entry by entry. */
 export function recordsMergedByLine(repository: string, groupDirectories: readonly string[]): TFound[] {

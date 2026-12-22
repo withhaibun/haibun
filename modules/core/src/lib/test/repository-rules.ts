@@ -19,7 +19,7 @@ import { optionDeclarationFindings, optionFallbackFindings } from "./option-rule
 import { anyDeclarations, failedCompileConfigs } from "./declaration-rules.js";
 import { coinedIriFindings, compactIriFindings, lineMessageFindings, messageLiteralFindings, oneRelationFindings } from "./literal-rules.js";
 import { ioAdaptersIn, ioPrimitiveFindings, packageSurfaceFindings, shellCommandFindings, type TPackageSurfaces } from "./package-surfaces.js";
-import { brokenPaths, jsonSchemaFindings, linksAndParentPaths, optionAssignments, recordsMergedByLine, trackedFiles, untrackedRecords } from "./group-rules.js";
+import { brokenPaths, jsonSchemaFindings, linksAndParentPaths, optionAssignments, recordsMergedByLine, servedTestModules, trackedFiles, untrackedRecords } from "./group-rules.js";
 import { requiredAction } from "../domains/actions.js";
 import { mapDefinitionsToDomains } from "../domains/domains.js";
 import { resolveOrigin } from "../adapters/source-files.js";
@@ -119,6 +119,9 @@ export type TRepositoryRules = {
 	downstreamNames?: readonly string[];
 	/** The git pathspecs of the configs the repository tracks, each of which leaves a secret's value empty, as the environment sets it. */
 	configFiles: readonly string[];
+	/** The git pathspecs of the configs an instance is served from, with each config they extend, none of which loads a test module. Undefined
+	 *  where the repository serves no instance of its own. */
+	servedConfigs?: readonly string[];
 	/** Each config the suite that CI runs lists, by its path from the root, which runs without a .env file. */
 	suite: () => readonly string[];
 	/** A config directory the suite lists, which shows the suite is read. */
@@ -494,6 +497,13 @@ export function describeRepositoryRules(rules: TRepositoryRules): void {
 		it("names only paths that the repository holds (TX13)", () => {
 			expect(described(brokenPaths(repository, rules.firstRead, rules.packages)), "correct each path or remove it").toEqual([]);
 		});
+
+		if (rules.servedConfigs !== undefined) {
+			const { servedConfigs } = rules;
+			it("doesn't load a test module in a config an instance is served from", () => {
+				expect(described(servedTestModules(repository, servedConfigs)), "load the test module in a test group's config").toEqual([]);
+			});
+		}
 
 		it("states a resolving $schema on every haibun JSON file", () => {
 			expect(described(jsonSchemaFindings(repository)), "add the file's $schema pointing to its generated schema in node_modules/@haibun").toEqual([]);
