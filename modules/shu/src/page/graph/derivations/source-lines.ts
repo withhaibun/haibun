@@ -42,8 +42,8 @@ export const LITERAL_SHOWN_MAX = 80;
 /** A part of a line: text as written, or a fact whose literal is longer than a line shows, by its property and its value. */
 export type TLinePart = string | { property: string; value: string };
 
-/** A property, then its literal as Manchester syntax quotes it. */
-const QUOTED_FACT = /([^\s,]+) ("(?:[^"\\]|\\.)*")/g;
+/** A property, read from its first character, then its literal as Manchester syntax quotes it. */
+const QUOTED_FACT = /(?<![^\s,])([^\s,]+) ("(?:[^"\\]|\\.)*")/g;
 
 /** Returns `manchester` as its parts: the text as written, and each fact whose literal's value is longer than `LITERAL_SHOWN_MAX`. */
 export function lineParts(manchester: string): TLinePart[] {

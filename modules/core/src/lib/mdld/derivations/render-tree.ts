@@ -27,8 +27,8 @@ export type TRenderContext = { readonly vocab: TLinkLocator; readonly document?:
 const LINK_NODE = "mdld_link";
 /** How the source of an image starts where the text carries the image's bytes (RFC 2397). */
 const CARRIED_IMAGE = "data:";
-/** A record named in brackets, `[Type:id]`, without a link target. */
-const BRACKETED = /\[([^[\]\s]+:[^[\]\s]+)\]/g;
+/** A record named in brackets, `[Type:id]`, without a link target. A type holds no colon, so a bracket is read once, whatever it holds. */
+const BRACKETED = /\[([^[\]\s:]+:[^[\]\s]+)\]/g;
 
 /** The environment a render passes to markdown-it's rules. */
 type TRenderEnv = { readonly mdld: TRenderContext };

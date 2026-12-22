@@ -3,6 +3,7 @@
  * reader's line, and the frames that state the reader's active records.
  */
 import { describe, expect, it } from "vitest";
+import { slowOver } from "@haibun/core/lib/test/linear-time.js";
 import { graphAxioms } from "../../../derivations/graph-axioms.js";
 import { frameOfNode, LITERAL_SHOWN_MAX, lineParts, linesOf, provenanceOf, statusOf, summaryOf } from "./source-lines.js";
 
@@ -56,6 +57,10 @@ describe("the line that states a record itself", () => {
 describe("lineParts", () => {
 	const factsOf = (stepText: string) => `Individual: s1\n    Facts: level "info", stepText ${JSON.stringify(stepText)}, verdict "proved"`;
 	const stepText = `create "Email" ${JSON.stringify({ subject: "Roadmap", body: "x".repeat(LITERAL_SHOWN_MAX) })}`;
+
+	it("reads a long line in linear time, whatever its literals hold", () => {
+		expect(slowOver(lineParts, ["a", "\\", '"', 'a "', "a, "])).toEqual([]);
+	});
 
 	it("keeps a line whose literals are short as written", () => {
 		const line = factsOf("x".repeat(LITERAL_SHOWN_MAX));

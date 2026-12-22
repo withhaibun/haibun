@@ -30,6 +30,7 @@ import {
 	configureLabelFonts,
 	fittedLength,
 	LABEL_ELLIPSIS,
+	leastLength,
 	makeTroikaChip,
 	makeTroikaText,
 	plateGeometry,
@@ -37,6 +38,7 @@ import {
 	CHIP_ANCHOR,
 } from "./troika-label.js";
 import { carriedLabelFont } from "../../../derivations/carried-label-font.js";
+import { slowOver } from "@haibun/core/lib/test/linear-time.js";
 import { TASK_STATE_MARKS } from "../../derivations/status-mark.js";
 
 /** A scene object as the chip builds one; a constructor returning an object makes `new` return it. */
@@ -180,6 +182,10 @@ describe("a label cut to its mark's width", () => {
 	it("keeps its first words past a width too narrow for them", () => {
 		expect(cutLabel("Write the plan row for labels", 4).drawn).toBe(`Write the plan${LABEL_ELLIPSIS}`);
 		expect(cutLabel("Write the plan row for labels", 0).drawn).toBe(`Write the plan${LABEL_ELLIPSIS}`);
+	});
+
+	it("reads a long name in linear time, whatever marks it holds", () => {
+		expect(slowOver(leastLength, ["=", "- ", "a", " "])).toEqual([]);
 	});
 
 	it("doesn't count a mark before the name as a word", () => {

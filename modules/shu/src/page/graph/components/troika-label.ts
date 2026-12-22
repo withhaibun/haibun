@@ -436,8 +436,8 @@ const cutText = (drawn: string, length: number): string => {
 
 /** Returns how many characters of `text` its first `LABEL_MIN_WORDS` words end within: all of them where it holds no more words than that.
  *  A word holds a letter or a digit, so a mark before a name, such as a task's state, doesn't count as one. */
-const leastLength = (text: string): number => {
-	const last = [...text.matchAll(/\S*[\p{L}\p{N}]\S*/gu)][LABEL_MIN_WORDS - 1];
+export const leastLength = (text: string): number => {
+	const last = [...text.matchAll(/\S+/g)].filter(([word]) => /[\p{L}\p{N}]/u.test(word))[LABEL_MIN_WORDS - 1];
 	return last === undefined ? text.length : last.index + last[0].length;
 };
 

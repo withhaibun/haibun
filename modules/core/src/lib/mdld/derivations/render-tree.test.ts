@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { relinkedText, renderedText, type TLinkNode } from "./render-tree.js";
 import { LINK_TARGET } from "../domains/typed-links.js";
+import { slowOver } from "../../test/linear-time.js";
 
 const TYPES = new Set(["File", "Action"]);
 const vocab = { isType: (name: string) => TYPES.has(name), locatedAt: (location: string) => ({ persistedAs: "File", id: location }) };
@@ -34,6 +35,13 @@ describe("renderedText", () => {
 			[LINK_TARGET.external, undefined],
 			[LINK_TARGET.unresolved, undefined],
 		]);
+	});
+	it("renders a long text in linear time, whatever its writer opens and doesn't close", () => {
+		expect(slowOver((text) => renderedText(text, "answer", { vocab, link }), ["[", "[a:", ":", "`", "<a ", "*a ", "|a"])).toEqual([]);
+		expect(
+			slowOver((text) => renderedText(`[${text} `, "answer", { vocab, link }), [":", "a:"]),
+			"one bracket that holds many colons",
+		).toEqual([]);
 	});
 	it("stamps each heading with its anchor, which an element fragment names", () => {
 		expect(renderedText("## Stage 5: measurement", "document", { vocab, link })).toContain('data-heading="stage-5-measurement"');

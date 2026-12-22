@@ -103,7 +103,7 @@ function placedLabels(description: string, labels: readonly TRowLabel[], vocab: 
 /** The period that closes a label's sentence, which ends the sentence rather than the value. */
 const CLOSING_PERIOD = /\.$/;
 /** The backticks that wrap a code span: a row writes a literal value, such as a record's address, in backticks, and the reader reads the value between them. */
-const CODE_SPAN = /^`+|`+$/g;
+const CODE_SPAN = /^`+|(?<!`)`+$/g;
 
 /** Returns the description of a row without the part of each literal-ranged label, and the value each such label states, by its rel. */
 function labelledParts(description: string, labels: readonly TRowLabel[], vocab: TLinkVocabulary): { description: string; values: Record<string, string> } {
