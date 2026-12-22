@@ -17,7 +17,7 @@ import { disclosure, listWith, SHU_ACCENT_CONTROL_CSS, SHU_ROW_LINE_CSS, SHU_SLO
 import { STATED_ENTRY_CSS, statedEntryTpl, stateTally } from "./stated-entry.js";
 import type { TBadgeShown } from "./state-badge.js";
 import { invalidationDerivation } from "../derivations/state-badge.js";
-import { noPathSaid, planAddress, testsRunsOf } from "../derivations/unification-plan.js";
+import { noPathSaid, planAddress, producedDirectlySaid, producersOf, testsRunsOf } from "../derivations/unification-plan.js";
 import { BADGE_STATE, type TBadgeState } from "@haibun/core/lib/domains/state-badge.js";
 import type { TSuiteFeature } from "@haibun/core/lib/records/domains/suite.js";
 import { CAUSE, causeSaid as featureCauseSaid, type TCause } from "@haibun/core/lib/actuality/domains/feature-trace.js";
@@ -294,6 +294,9 @@ const feedGoalGraph = (presenter: TGraphPresenter, graph: TGraph): void => {
 	const { quads, clusters } = graphToQuads(graph);
 	presenter.setQuads(quads, clusters);
 };
+
+/** The type the goal's domain `domain` persists as, or the domain where it persists no type of another name. */
+const persistedTypeOf = (domain: string): string => findDomain(domain)?.persistedAs ?? domain;
 
 /** The count of the plans that reach a goal, in words. */
 export const waysToReach = (count: number): string => (count === 1 ? "1 way to reach this" : `${count} ways to reach this`);
@@ -702,7 +705,7 @@ export class ShuUnification extends ShuElement<typeof UnificationViewSchema> {
 		${unsafeCSS(SHU_SLOTTED_VIEW_CSS)}
 		.entry-control { background: transparent; border: 0; padding: 0; font: inherit; color: var(--shu-link); cursor: pointer; text-align: left; }
 		.entry-control[aria-pressed="true"], .entry-control[aria-expanded="true"] { font-weight: 600; }
-		.ensure, .start-path { ${unsafeCSS(SHU_ACCENT_CONTROL_CSS)} }
+		button.ensure:not(:disabled), button.start-path:not(:disabled) { ${unsafeCSS(SHU_ACCENT_CONTROL_CSS)} }
 		.ensure:hover, .start-path:hover { filter: brightness(1.1); }
 		.stated-detail .ensure, .stated-detail shu-step-caller { display: block; margin-top: var(--shu-space-2); }
 		.goal-graph { display: block; height: 320px; margin: var(--shu-space-2) 0; }
@@ -740,9 +743,17 @@ export class ShuUnification extends ShuElement<typeof UnificationViewSchema> {
 						})
 					: nothing
 			}
-			${this.#unplanned === undefined ? nothing : html`<p data-concern=${SHU_CONCERNS["unification-unplanned"]}>${noPathSaid(this.#unplanned)}</p>`}
+			${this.#unplanned === undefined ? nothing : this.unplannedTpl(this.#unplanned)}
 			${shown === null ? nothing : this.sectionsTpl(shown)}
 		`;
+	}
+
+	/** What the view states of the record `plan` it plans no path to: the steps that each produce a record of its type, where the page may
+	 *  call one, or that it may call none. */
+	private unplannedTpl(plan: string): TemplateResult {
+		const producers = producersOf(this.unification?.forward ?? [], plan, persistedTypeOf);
+		const said = producers.length === 0 ? noPathSaid(plan) : html`${producedDirectlySaid(plan)} ${producers.map((method, at) => html`${at === 0 ? "" : ", "}${stepRef(method)}`)}`;
+		return html`<p data-concern=${SHU_CONCERNS["unification-unplanned"]}>${said}</p>`;
 	}
 
 	/** Whether the section of `facet` shows its criteria: where a reader opened it, where it holds the criterion the address names, or where
@@ -998,7 +1009,7 @@ export class ShuUnification extends ShuElement<typeof UnificationViewSchema> {
 		const isOpen = openGoal === g.domain;
 		const { verdict, unmet } = g.resolution;
 		const sentence = unmet === undefined ? `${g.domain} is ${verdict}` : `${g.domain} is ${verdict}: ${unmet}`;
-		const derivation = typeCollectionRemedy(findDomain(g.domain)?.persistedAs ?? g.domain);
+		const derivation = typeCollectionRemedy(persistedTypeOf(g.domain));
 		// A goal's description is its domain's declaration, not a record field, in the media the domain registry declares for it. The
 		// registry reads hold no catalog, so the view renders before the page reads actuality's steps.
 		return statedEntryTpl({
@@ -1020,7 +1031,7 @@ export class ShuUnification extends ShuElement<typeof UnificationViewSchema> {
 		const plan = PageHash.hashParam(PLAN_PARAM);
 		const u = this.unification;
 		if (plan === undefined || u === null) return;
-		const planned = planAddress(u, plan);
+		const planned = planAddress({ criteria: u.criteria, goals: u.goals.map(({ domain }) => ({ domain, type: persistedTypeOf(domain) })) }, plan);
 		this.#unplanned = planned === undefined ? plan : undefined;
 		PageHash.mergeHashParams({ [PLAN_PARAM]: undefined, ...planned }, PageHash.HASH_WRITE.replacement);
 		if (planned === undefined) this.requestUpdate();

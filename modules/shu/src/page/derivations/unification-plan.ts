@@ -6,27 +6,39 @@
 import { UNIFICATION_PARAM } from "../../domains/elements.js";
 import { DOMAIN_FILE_PATH } from "@haibun/core/lib/domains/domains.js";
 import { TEST_CASE_KIND } from "@haibun/core/lib/domains/earl.js";
-import type { TCriterion } from "@haibun/core/lib/domains/goal-resolution.js";
+import type { TCriterion, TForwardAffordance } from "@haibun/core/lib/domains/goal-resolution.js";
+import type { TStepMethod } from "@haibun/core/lib/steps/domains/step-method.js";
 import { RUN_DOMAIN } from "@haibun/core/lib/records/domains/suite.js";
 import { featureOfTestId } from "@haibun/core/lib/records/derivations/suite-runs.js";
 import type { TStepDefinition } from "@haibun/core/lib/steps/domains/step-discovery.js";
 
 /** The address in the Unification view that plans a path to the record `plan`, a typed CURIE: its criterion, else its type's goal; or
- *  undefined where the unification neither lists it as a criterion nor holds a goal of its type. */
+ *  undefined where the unification neither lists it as a criterion nor holds a goal of its type. A goal states its domain, and the type
+ *  the domain persists as, which a record's CURIE names. */
 export function planAddress(
-	{ criteria, goals }: { readonly criteria: readonly { readonly address: string }[]; readonly goals: readonly { readonly domain: string }[] },
+	{ criteria, goals }: { readonly criteria: readonly { readonly address: string }[]; readonly goals: readonly { readonly domain: string; readonly type: string }[] },
 	plan: string,
 ): { readonly [UNIFICATION_PARAM.CRITERION]: string } | { readonly [UNIFICATION_PARAM.GOAL]: string } | undefined {
 	if (criteria.some(({ address }) => address === plan)) return { [UNIFICATION_PARAM.CRITERION]: plan };
 	const type = typeOfPlan(plan);
-	return goals.some(({ domain }) => domain === type) ? { [UNIFICATION_PARAM.GOAL]: type } : undefined;
+	const goal = goals.find((held) => held.type === type);
+	return goal === undefined ? undefined : { [UNIFICATION_PARAM.GOAL]: goal.domain };
 }
 
 /** The type a planned record's typed CURIE names: the part before its first colon, since a type's name holds none. */
 export const typeOfPlan = (plan: string): string => plan.slice(0, plan.indexOf(":"));
 
-/** What the Unification view states where it plans no path to the record `plan`. */
-export const noPathSaid = (plan: string): string => `no criterion names ${plan}, and no step produces a ${typeOfPlan(plan)}, so the unification plans no path to it`;
+/** The methods of the steps among `forward`, the steps the page may call, that return a domain which persists as the type `plan` names. The
+ *  unification leaves out a goal that one of them reaches alone, since the step itself is on offer. */
+export const producersOf = (forward: readonly Pick<TForwardAffordance, "method" | "outputDomains">[], plan: string, typeOfDomain: (domain: string) => string): TStepMethod[] =>
+	forward.filter(({ outputDomains }) => outputDomains.some((domain) => typeOfDomain(domain) === typeOfPlan(plan))).map(({ method }) => method);
+
+/** What the Unification view states where it plans no path to the record `plan` and the page may call no step that produces its type. */
+export const noPathSaid = (plan: string): string =>
+	`no criterion names ${plan}, and this page may call no step that produces a ${typeOfPlan(plan)}, so the unification plans no path to it`;
+
+/** What the Unification view states before the steps that each produce a record of the type `plan` names. */
+export const producedDirectlySaid = (plan: string): string => `no criterion names ${plan}, and each of these steps produces a ${typeOfPlan(plan)} on its own:`;
 
 /** A run of a requirement's feature tests in one config: the config's file, the step that runs them, and its arguments. */
 export type TTestsRun = { readonly config: string; readonly method: string; readonly args: Record<string, string> };

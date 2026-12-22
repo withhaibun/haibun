@@ -1,19 +1,32 @@
 import { describe, expect, it } from "vitest";
 import { UNIFICATION_PARAM } from "../../domains/elements.js";
-import { planAddress, testsRunsOf } from "./unification-plan.js";
-import { DOMAIN_FILE_PATH } from "@haibun/core/lib/domains/domains.js";
+import { planAddress, producersOf, testsRunsOf } from "./unification-plan.js";
+import { DOMAIN_FILE_PATH, DomainKeySchema } from "@haibun/core/lib/domains/domains.js";
 import { EARL_LABEL, TEST_CASE_KIND } from "@haibun/core/lib/domains/earl.js";
 import { RUN_DOMAIN } from "@haibun/core/lib/records/domains/suite.js";
 import { featureTestId } from "@haibun/core/lib/records/derivations/suite-runs.js";
+import { StepMethodSchema } from "@haibun/core/lib/steps/domains/step-method.js";
 import type { TStepDefinition } from "@haibun/core/lib/steps/domains/step-discovery.js";
 
-const UNIFICATION = { criteria: [{ address: "Action:hang" }], goals: [{ domain: "Note" }] };
+const UNIFICATION = { criteria: [{ address: "Action:hang" }], goals: [{ domain: "discourse-note", type: "Note" }] };
 
 describe("planAddress", () => {
-	it("plans to a record's own criterion, else to the goal of its type, else to nothing", () => {
+	it("plans to a record's own criterion, else to the goal of the domain its type is persisted in, else to nothing", () => {
 		expect(planAddress(UNIFICATION, "Action:hang")).toEqual({ [UNIFICATION_PARAM.CRITERION]: "Action:hang" });
-		expect(planAddress(UNIFICATION, "Note:n1:part")).toEqual({ [UNIFICATION_PARAM.GOAL]: "Note" });
+		expect(planAddress(UNIFICATION, "Note:n1:part")).toEqual({ [UNIFICATION_PARAM.GOAL]: "discourse-note" });
 		expect(planAddress(UNIFICATION, "Body:b1")).toBeUndefined();
+	});
+});
+
+describe("producersOf", () => {
+	it("names the steps that return a domain persisted as the record's type", () => {
+		const forward = [
+			{ method: StepMethodSchema.parse("NoteStepper-write"), outputDomains: [DomainKeySchema.parse("discourse-note")] },
+			{ method: StepMethodSchema.parse("BodyStepper-write"), outputDomains: [DomainKeySchema.parse("body")] },
+		];
+		const typeOfDomain = (domain: string) => (domain === "discourse-note" ? "Note" : domain);
+		expect(producersOf(forward, "Note:n1", typeOfDomain)).toEqual(["NoteStepper-write"]);
+		expect(producersOf(forward, "Email:e1", typeOfDomain)).toEqual([]);
 	});
 });
 

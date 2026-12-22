@@ -12,7 +12,7 @@ import {
 	runTestsLabel,
 	waysToReach,
 } from "./shu-unification.js";
-import { noPathSaid } from "../derivations/unification-plan.js";
+import { noPathSaid, producedDirectlySaid } from "../derivations/unification-plan.js";
 import { DOMAIN_FILE_PATH } from "@haibun/core/lib/domains/domains.js";
 import { RUN_DOMAIN } from "@haibun/core/lib/records/domains/suite.js";
 import { productsMismatchPrefix } from "./shu-element.js";
@@ -676,6 +676,17 @@ describe("shu-unification", () => {
 		expect(PageHash.hashParam(UNIFICATION_PARAM.GOAL)).toBe("report");
 		const panel = await planned("Other:x");
 		expect(panel.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["unification-unplanned"]))?.textContent).toBe(noPathSaid("Other:x"));
+		installConduit(new TestConduit(async () => ({})));
+		PageHash.mergeHashParams({ [UNIFICATION_PARAM.PLAN]: "Other:x" }, PageHash.HASH_WRITE.replacement);
+		const produces = "OtherStepper-make";
+		const forward = [
+			{ method: produces, stepperName: "OtherStepper", stepName: "make", inputDomains: [], outputDomains: ["Other"], readyToRun: true, capability: "OtherStepper:make" },
+		];
+		const offered = await offeredPanel({ goals, forward }, { requirements: [row], tests: [] });
+		await applied(offered);
+		const unplanned = offered.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["unification-unplanned"]));
+		expect(unplanned?.textContent).toContain(producedDirectlySaid("Other:x"));
+		expect(unplanned?.querySelector("shu-ref")?.textContent, "a step that produces one is linked").toContain(produces);
 	});
 
 	it("heads each section with the ontology its criteria hold under: the requirements' types ⊑ earl:TestRequirement, a kind ∈ earl:TestCase", async () => {
