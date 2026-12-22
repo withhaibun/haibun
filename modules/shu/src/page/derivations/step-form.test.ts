@@ -12,6 +12,7 @@ const SCHEMA: TInputSchema = {
 		claims: { type: "array", items: { type: "object", properties: { name: text, weight: { type: "number" } } } },
 		subject: { type: "object", properties: {}, additionalProperties: {} },
 		opaque: { type: "object" },
+		stated: { type: "object", additionalProperties: { $ref: "#/$defs/json" } },
 		statement: { $ref: "#/$defs/statement" },
 	},
 };
@@ -28,6 +29,7 @@ describe("inputKindOf", () => {
 			claims: INPUT_KIND.rows,
 			subject: INPUT_KIND.pairs,
 			opaque: INPUT_KIND.text,
+			stated: INPUT_KIND.pairs,
 			statement: INPUT_KIND.text,
 		});
 	});
@@ -48,6 +50,10 @@ describe("paramsFromValues", () => {
 				"claims.1.weight": "2",
 				"subject.0.name": "sector",
 				"subject.0.value": "unlicensed",
+				"stated.0.name": "licence",
+				"stated.0.value": "unlicensed",
+				"stated.1.name": "regions",
+				"stated.1.value": '["north"]',
 				statement: '{"functor":"held","args":[]}',
 			},
 			SCHEMA,
@@ -59,6 +65,7 @@ describe("paramsFromValues", () => {
 			issuer: { did: "did:key:z", address: { city: "Ottawa", floor: 4 } },
 			claims: [{ name: "first" }, { name: "second", weight: 2 }],
 			subject: { sector: "unlicensed" },
+			stated: { licence: "unlicensed", regions: ["north"] },
 			statement: { functor: "held", args: [] },
 		});
 	});

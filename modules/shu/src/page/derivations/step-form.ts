@@ -40,7 +40,7 @@ export function resolved(prop: TInputProperty | undefined): TInputProperty | und
 }
 
 /** Whether `prop` names a definition of its schema, as a structure that holds itself does, such as a statement: the form doesn't follow
- *  the definition, so the property is entered as its JSON text. */
+ *  the definition, so a structure is entered as its JSON text. */
 export const namesDefinition = (prop: TInputProperty | undefined): boolean => prop?.type === undefined && prop?.$ref !== undefined;
 
 const SCALAR = ["string", "number", "integer", "boolean"];
@@ -72,6 +72,13 @@ export const valuesOfRecord = (prop: TInputProperty | undefined): TInputProperty
 	return typeof values === "object" ? values : undefined;
 };
 
+/** Text that opens a JSON object or list. */
+const OPENS_STRUCTURE = /^\s*[[{]/;
+/** Whether the text `value` of `prop` is a structure's JSON. A definition may also take a text, as a JSON value does, so its value is JSON
+ *  only where it opens a structure, and is otherwise the text a person entered, which the step's own check reads. */
+const isStructureText = (value: string, prop: TInputProperty | undefined): boolean =>
+	namesDefinition(prop) ? OPENS_STRUCTURE.test(value) : (prop?.type === "object" || prop?.type === "array") && value !== "";
+
 /** Returns a form value as its property states it: each line that holds text for a list, JSON for another structure, and a number for a
  *  number. */
 export function typedValue(value: string, declared: TInputProperty | undefined): unknown {
@@ -81,7 +88,7 @@ export function typedValue(value: string, declared: TInputProperty | undefined):
 		const lines = value.split("\n").filter((line) => line.trim() !== "");
 		return itemsOf(prop)?.type === "string" || itemsOf(prop) === undefined ? lines : lines.map((line) => typedValue(line, itemsOf(prop)));
 	}
-	if ((prop?.type === "object" || prop?.type === "array" || namesDefinition(prop)) && value !== "") return JSON.parse(value);
+	if (isStructureText(value, prop)) return JSON.parse(value);
 	if ((prop?.type === "number" || prop?.type === "integer") && value !== "") return Number(value);
 	if (prop?.type === "boolean" && value !== "") return value === "true";
 	return value;
