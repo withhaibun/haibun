@@ -81,6 +81,7 @@ import { assertWrittenAt, SERVED_LEVELS, writtenRecordOf, type TLevelRule } from
 import { EDGE_TARGET } from "../../records/derivations/edge-declarations.js";
 import { nodeOf, unitParts, type TPart, type TUnitEdge, type TUnitParts } from "../../records/derivations/unit-parts.js";
 import { refuseEngineWrite } from "../../records/domains/engine-writes.js";
+import { refuseLocalFileIdentity } from "../../records/derivations/outside-identity.js";
 import { RecordVersions } from "../../records/pipelines/record-versions.js";
 import { assertWritesWithin } from "../../records/pipelines/step-writes.js";
 import { withProvenance, type TProvenance } from "../../records/derivations/provenance.js";
@@ -427,6 +428,7 @@ export class QuadStore extends OwnLayerStore implements IQuadStore {
 		for (const part of unit.parts) {
 			this.refuseDerived(part.label);
 			refuseEngineWrite(this.partDeclaration(part.label), part.label, part.id);
+			refuseLocalFileIdentity(part);
 			this.observer?.wrote(part.label, part.id);
 		}
 		return unit;

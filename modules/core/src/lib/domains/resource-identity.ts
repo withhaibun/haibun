@@ -50,7 +50,8 @@ export const CONTEXT_DOCUMENT = { wellKnown: "/.well-known/haibun-context.jsonld
  *  the `haibunNs` of `haibunNsForHost`. */
 export const contextDocumentAddress = (haibunNs: string): string => new URL(CONTEXT_DOCUMENT.namespace.slice(CONTEXT_DOCUMENT.namespace.lastIndexOf("/") + 1), haibunNs).href;
 
-/** IRIs that identify the same resource as a record: an IRI another instance or a file names it by. */
+/** IRIs that identify the same resource as a record, such as the IRI another instance names it by. Every store refuses a write of the
+ *  address of a local file (`refuseLocalFileIdentity`). */
 export const SameAsSchema = z.union([z.string().min(1), z.array(z.string().min(1)).min(1)]);
 
 /**
@@ -63,11 +64,11 @@ export const PersistedVertexSchema = z.object({
 	accessLevel: AccessLevelSchema.describe("How widely the record is shared. A store writes each record at the level its writer states, one its type declares."),
 });
 
-/** The part a type composes where its records have identities outside the store: a file's address, an activity's id another server sent.
+/** The part a type composes where its records have identities outside the store: the address it is served at elsewhere, an activity's id another server sent.
  *  A type without outside identities doesn't state `sameAs`, so a write that states it is refused, and an identity value is read by value
  *  from the types that state it. */
 export const OutsideIdentityPart = z.object({
-	sameAs: SameAsSchema.optional().describe("IRIs that identify the same resource, such as a file:// address of its JSON-LD document."),
+	sameAs: SameAsSchema.optional().describe("IRIs that identify the same resource, each one that any reader can use, so not the address of a local file."),
 });
 /** Whether a type's schema derives from `PersistedVertexSchema`: its `accessLevel` is the base's required field, by its description,
  *  which a module loaded from source and from its build holds alike. A store's registration refuses a persisted type that doesn't. */

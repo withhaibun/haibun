@@ -71,6 +71,7 @@ import {
 	readDeclarationsOf,
 } from "../records/derivations/read-records.js";
 import { UNNAMED_TARGET } from "../records/derivations/filter-targets.js";
+import { LOCAL_FILE_ISSUE } from "../records/derivations/outside-identity.js";
 import { HAIBUN_RECORD_NAMESPACE } from "../domains/resource-identity.js";
 import type { TQuadPattern } from "../steps/domains/quad-types.js";
 
@@ -293,6 +294,23 @@ export function describeQuadStore(
 			await store.merge({ "@type": GRAPH, accessLevel: Access.public, "@id": "c1", content: "second" });
 			expect((await store.query({ subject: "c1", predicate: "content", namedGraph: GRAPH })).length).toBe(1);
 			expect(await store.get("c1", "content", GRAPH)).toBe("second");
+		});
+
+		// A store of copies holds what a site served, and the site refused the write.
+		it.skipIf(copies)("refuses a record that states the address of a local file as its same resource, as a field, one of several or an edge, and writes a hosted one", async () => {
+			const SAME_AS = LinkRelations.SAME_AS.rel;
+			const [local, hosted] = ["file:///srv/memos/m1.jsonld", "https://example.org/memos/m1"];
+			const memo = { "@type": MEMO, id: "m1", generatedAtTime: CREATED_AT, accessLevel: Access.public };
+			for (const stated of [local, local.replace("file", "FILE"), [hosted, local], referenceTo(MEMO, local)]) {
+				const refused = await store.merge({ ...memo, [SAME_AS]: stated }).then(() => undefined, carriedRefusal);
+				expect(refused, JSON.stringify(stated)).toMatchObject({
+					refused: { cause: REFUSAL_CAUSE.invalid, field: SAME_AS, issue: LOCAL_FILE_ISSUE },
+					remedy: { do: REMEDY.edit, field: SAME_AS },
+				});
+			}
+			expect(await store.versionOf({ label: MEMO, id: "m1" }), "a refused record isn't written").toBeNull();
+			await store.merge({ ...memo, [SAME_AS]: hosted });
+			expect(await store.get("m1", SAME_AS, MEMO)).toBe(hosted);
 		});
 
 		it("keeps named graphs apart: the same subject and predicate in two graphs are two facts", async () => {
