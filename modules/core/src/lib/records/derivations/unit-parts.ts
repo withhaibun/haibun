@@ -124,7 +124,7 @@ export const generatingStep = (label: string, step: string | undefined): string 
 /** Returns a node as its keys read it on a create or a merge: with the step `step` names as its `prov:wasGeneratedBy` where the node
  *  doesn't state its own, since a store states that edge on the record's first write. An update doesn't write that edge, so its keys
  *  read the node as stated. */
-function asGenerated(node: Readonly<Record<string, unknown>>, label: string, step: string | undefined): Readonly<Record<string, unknown>> {
+export function asGenerated(node: Readonly<Record<string, unknown>>, label: string, step: string | undefined): Readonly<Record<string, unknown>> {
 	const generating = generatingStep(label, step);
 	const rel = LinkRelations.WAS_GENERATED_BY.rel;
 	return generating === undefined || node[rel] !== undefined ? node : { ...node, [rel]: referenceTo(SEQ_PATH_LABEL, generating) };

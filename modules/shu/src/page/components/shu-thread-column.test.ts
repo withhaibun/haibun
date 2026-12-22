@@ -193,7 +193,7 @@ describe("a thread's stale cells", () => {
 
 	it("shows each stale cell's badge with the control that evaluates it again, and takes the edit call a cell offers as no edge", async () => {
 		const view = document.body.appendChild(new ShuThreadColumn());
-		const note = (id: string, fields: Record<string, unknown>) => ({ id, name: id, generatedAtTime: AT, "@type": NOTE_LABEL, ...fields });
+		const note = (id: string, fields: Record<string, unknown>) => ({ id, name: id, generatedAtTime: AT, accessLevel: Access.private, "@type": NOTE_LABEL, ...fields });
 		view.openProducts({
 			items: [
 				note("step", { statement: STATED, [STALE_FIELD]: staleOf("step"), _links: { [RECORD_REL.edit]: EDIT } }),
@@ -208,7 +208,7 @@ describe("a thread's stale cells", () => {
 		expect(stale, "the current cell shows no badge").toEqual(["step", "question"]);
 		const controls = [...(root?.querySelectorAll<ShuCellAgain>(SHU_TAG.CELL_AGAIN) ?? [])];
 		expect(controls.map(({ cell }) => cell)).toEqual([
-			{ kind: CELL_KIND.step, cell: { persistedAs: NOTE_LABEL, id: "step" }, statement: STATED },
+			{ kind: CELL_KIND.step, cell: { persistedAs: NOTE_LABEL, id: "step" }, accessLevel: Access.private, statement: STATED },
 			{ kind: CELL_KIND.question, session: "question", question: "question", targetType: MODEL, target: "provider:model" },
 		]);
 		expect(itemAt(controls, 0).edit, "the step cell's control writes it through the edit call its item offers").toEqual(EDIT);

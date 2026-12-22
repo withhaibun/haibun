@@ -8,7 +8,7 @@ import { annotationListOf, noteAnnotation, BODY_LABEL, HAS_BODY_EDGE, LinkRelati
  * the `offline` provenance. That provenance applies to a page that carries its own actuality record. The e2e suites
  * exercise that branch against a real browser.
  */
-import { describe, it, expect, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { openRecord, refreshAnnotations, recordView, followRecords } from "./entity-controller.js";
 import { setupShuTest, makeEntityDispatch, type TShuTestHandle } from "../../test/setup.js";
 import { MEDIA_TYPE } from "@haibun/core/lib/domains/media-types.js";
@@ -16,8 +16,11 @@ import { itemAt } from "@haibun/core/lib/domains/item-at.js";
 import type { TEvent } from "../ports.js";
 import { endPage } from "../adapters/page-held.js";
 import { LOAD_STATUS } from "../domains/load.js";
+import { ACTION_STATUS } from "@haibun/core/lib/domains/action-status.js";
+import { INVALIDATION_EDGE, INVALIDATION_LABEL, InvalidationSchema } from "@haibun/core/lib/records/domains/invalidation.js";
 import { quadObservation } from "@haibun/core/lib/steps/domains/quad-types.js";
 
+const AT = "2026-12-06T00:00:00.000Z";
 const flush = (): Promise<void> => new Promise((r) => setTimeout(r, 20));
 
 const entity = (subject: string) => ({
@@ -223,6 +226,30 @@ describe("an open record kept current", () => {
 		first.resolve(entity("Hi"));
 		await opened;
 		expect(recordView("Email", "e1").entity?.vertex[HAS_BODY_EDGE], "the read that started after the edge was written").toEqual([LINKED_BODY]);
+	});
+
+	it("reads a held record again when an invalidation names it, and when it is written while it reads as stale, so its staleness follows the store", async () => {
+		const invalidation = InvalidationSchema.parse({
+			id: "inv-1",
+			actionStatus: ACTION_STATUS.completed,
+			attempts: 1,
+			scheduledTime: AT,
+			invalidatedType: "Email",
+			invalidatedId: "e1",
+			atTime: AT,
+			depth: 1,
+			generatedAtTime: AT,
+			accessLevel: Access.private,
+		});
+		const reads = [entity("Hi"), { ...entity("Hi"), stale: { invalidation } }, entity("Rewritten")];
+		const { dispatch, calls } = stubDispatch({ entity: () => itemAt(reads, calls.entity - 1) });
+		handle = setupShuTest({ dispatch });
+		await openRecord("Email", "e1", "private");
+		handle.emit(quadEvent(INVALIDATION_LABEL, invalidation.id, INVALIDATION_EDGE.invalidated, "e1", "Email"));
+		await vi.waitFor(() => expect(recordView("Email", "e1").entity?.stale).toEqual({ invalidation }));
+		handle.emit(quadEvent("Email", "e1", "subject", "Rewritten"));
+		await vi.waitFor(() => expect(recordView("Email", "e1").entity?.stale).toEqual({ invalidation: null }));
+		expect(calls.entity).toBe(3);
 	});
 
 	it("doesn't fetch an individual the store doesn't hold when a live change names it", async () => {

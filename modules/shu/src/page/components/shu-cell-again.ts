@@ -80,7 +80,8 @@ export class ShuCellAgain extends ShuElement<typeof EmptyStateSchema> {
 		this.#refusal = undefined;
 		this.#provedAssuming = undefined;
 		this.requestUpdate();
-		const outcome = await evaluateCellAgain({ cell: cell.cell, statement: cell.statement, edit: this.edit, ...(cell.assuming === undefined ? {} : { assuming: cell.assuming }) });
+		const { kind: _kind, ...dispatched } = cell;
+		const outcome = await evaluateCellAgain({ ...dispatched, edit: this.edit });
 		this.#running = false;
 		this.#refusal = outcome.ok ? undefined : outcome.refusal;
 		this.#provedAssuming = outcome.ok && "assuming" in outcome.value ? outcome.value.assuming : undefined;

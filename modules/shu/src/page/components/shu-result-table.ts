@@ -413,8 +413,8 @@ export class ShuResultTable extends ShuElement<typeof ResultTableSchema> {
 		}
 		const reference = referenceOf(value);
 		if (reference) return { text: reference.text, content: recordRef({ persistedAs: reference.name.label, id: reference.name.id }) };
-		// A literal object is data, shown as the structure it has; its text is the JSON a copy or a sort reads.
-		if (value !== null && typeof value === "object") return { text: JSON.stringify(value), content: jsonTpl(value) };
+		// A literal object is data, shown as the structure it has, closed so the row stays one line; its text is the JSON a copy or a sort reads.
+		if (value !== null && typeof value === "object") return { text: JSON.stringify(value), content: jsonTpl(value, "", false) };
 		const text = String(value ?? "");
 		if (typeof value === "string" && label !== "") {
 			const content = fieldRef(label, field, value);

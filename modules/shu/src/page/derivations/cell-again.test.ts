@@ -10,6 +10,7 @@ import { NOTE_EDGE } from "@haibun/core/lib/domains/note-domain.js";
 import { EARL_LABEL } from "@haibun/core/lib/domains/earl.js";
 import { referenceTo } from "@haibun/core/lib/records/domains/unit.js";
 import { CELL_KIND, cellAgainOf } from "./cell-again.js";
+import { Access } from "@haibun/core/lib/domains/access-levels.js";
 import { ACTION_STATUS } from "@haibun/core/lib/domains/action-status.js";
 
 const AT = "2026-12-06T00:00:00.000Z";
@@ -37,14 +38,20 @@ const AUTHOR = { persistedAs: "Principal", id: "did:key:z6Mk" };
 
 describe("a stale cell's control", () => {
 	it("dispatches a step cell's statement again", () => {
-		expect(cellAgainOf(CELL, { statement: STATED }, [], STALE, [MODEL_TYPE])).toEqual({ kind: CELL_KIND.step, cell: CELL, statement: STATED });
+		expect(cellAgainOf(CELL, { statement: STATED, accessLevel: Access.private }, [], STALE, [MODEL_TYPE])).toEqual({
+			kind: CELL_KIND.step,
+			cell: CELL,
+			accessLevel: Access.private,
+			statement: STATED,
+		});
 	});
 
 	it("proves a step cell that states an assertion set again under that set", () => {
-		const stated = { statement: STATED, [NOTE_EDGE.assuming]: referenceTo(EARL_LABEL.assertionSet, "set-1") };
+		const stated = { statement: STATED, accessLevel: Access.private, [NOTE_EDGE.assuming]: referenceTo(EARL_LABEL.assertionSet, "set-1") };
 		expect(cellAgainOf(CELL, stated, [], STALE, [MODEL_TYPE])).toEqual({
 			kind: CELL_KIND.step,
 			cell: CELL,
+			accessLevel: Access.private,
 			statement: STATED,
 			assuming: { persistedAs: EARL_LABEL.assertionSet, id: "set-1" },
 		});
@@ -57,11 +64,11 @@ describe("a stale cell's control", () => {
 	});
 
 	it("offers none for a current cell, a cell whose staleness wasn't read, a prose cell, a reply to a person, or a record that isn't a Note", () => {
-		expect(cellAgainOf(CELL, { statement: STATED }, [], { invalidation: null }, [MODEL_TYPE])).toBeUndefined();
-		expect(cellAgainOf(CELL, { statement: STATED }, [], { unread: STALENESS_UNREAD.heldCopy }, [MODEL_TYPE])).toBeUndefined();
-		expect(cellAgainOf(CELL, { statement: STATED }, [], undefined, [MODEL_TYPE])).toBeUndefined();
+		expect(cellAgainOf(CELL, { statement: STATED, accessLevel: Access.private }, [], { invalidation: null }, [MODEL_TYPE])).toBeUndefined();
+		expect(cellAgainOf(CELL, { statement: STATED, accessLevel: Access.private }, [], { unread: STALENESS_UNREAD.heldCopy }, [MODEL_TYPE])).toBeUndefined();
+		expect(cellAgainOf(CELL, { statement: STATED, accessLevel: Access.private }, [], undefined, [MODEL_TYPE])).toBeUndefined();
 		expect(cellAgainOf(CELL, {}, [], STALE, [MODEL_TYPE]), "a prose cell").toBeUndefined();
 		expect(cellAgainOf(CELL, {}, [AUTHOR], STALE, [MODEL_TYPE]), "a response, addressed to the person who asked").toBeUndefined();
-		expect(cellAgainOf({ persistedAs: "Person", id: "p1" }, { statement: STATED }, [], STALE, [MODEL_TYPE])).toBeUndefined();
+		expect(cellAgainOf({ persistedAs: "Person", id: "p1" }, { statement: STATED, accessLevel: Access.private }, [], STALE, [MODEL_TYPE])).toBeUndefined();
 	});
 });

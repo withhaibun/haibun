@@ -1,12 +1,13 @@
 /**
  * The records the page shows (`page/domains/entity.ts`), each kept current: a record opens from the copy the page holds and
  * reads through the site on each open, and its notes read by the same provenance. An observed quad updates a field of a
- * held record in place, an observed edge of a held record reads the record again, and a note anchored in a held record from
- * any page reads its notes again.
+ * held record in place, an observed edge of a held record, an invalidation of it, and a write of a held stale record read the
+ * record again, and a note anchored in a held record from any page reads its notes again.
  */
 import * as z from "zod";
 import { errorDetail } from "@haibun/core/lib/domains/util.js";
 import { LinkRelations, SPECIFIC_RESOURCE_LABEL, type AccessQueryLevel } from "@haibun/core/lib/domains/resources.js";
+import { INVALIDATION_EDGE } from "@haibun/core/lib/records/domains/invalidation.js";
 import { bodiesOfRecord } from "@haibun/core/lib/records/derivations/bodies.js";
 import type { TQuad } from "@haibun/core/lib/quad-types.js";
 import type { TIndividualWithEdges } from "@haibun/core/lib/records/domains/individual-with-edges.js";
@@ -68,7 +69,11 @@ function notify(scope: TOpenScope, subject: string): void {
 	}
 }
 
-/** Applies observed quads. A field quad updates the held copy in place, without a read. An edge quad of a record the page
+/** Whether the read of a held record states it stale. */
+const readsStale = ({ view }: TEntry): boolean => view.entity !== undefined && "invalidation" in view.entity.stale && view.entity.stale.invalidation !== null;
+
+/** Applies observed quads. A field quad updates the held copy in place, without a read, apart from a record read as stale, which its
+ *  write states current, so it is read again. An invalidation's edge to a held record states that record stale, so it is read again too. An edge quad of a record the page
  *  holds or reads changes what the record links, as its bodies, so the record is read again: a read that started before the
  *  edge was written doesn't hold it. An `oa:hasSource` quad whose object is a Body of a held record, and an edge to a passage
  *  a held record's notes are anchored in, which another record now links, read that record's notes again. */
@@ -85,12 +90,15 @@ function onQuads(scope: TOpenScope, quads: TQuad[]): void {
 		if (q.objectType === SPECIFIC_RESOURCE_LABEL) linkedPassages.add(String(q.object));
 		const entry = scope.store.entries.get(keyOf(q.namedGraph, q.subject));
 		if (q.objectType) {
+			const invalidated = q.predicate === INVALIDATION_EDGE.invalidated ? scope.store.entries.get(keyOf(q.objectType, String(q.object))) : undefined;
+			if (invalidated) restructured.add(invalidated);
 			if (entry) restructured.add(entry);
 			continue;
 		}
 		if (entry?.view.entity === undefined) continue;
 		entry.view.entity.vertex[q.predicate] = q.object;
 		touched.add(q.subject);
+		if (readsStale(entry)) restructured.add(entry);
 	}
 	for (const subject of touched) notify(scope, subject);
 	for (const entry of restructured) void readRecordInto(scope, entry);

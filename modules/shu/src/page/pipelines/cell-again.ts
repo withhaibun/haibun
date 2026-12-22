@@ -8,6 +8,7 @@
  */
 import type * as z from "zod";
 import type { TNote } from "@haibun/core/lib/domains/resources.js";
+import type { AccessLevel } from "@haibun/core/lib/domains/access-levels.js";
 import type { TCallLink } from "@haibun/core/lib/domains/hypermedia.js";
 import type { TIndividualAddress } from "@haibun/core/lib/domains/references.js";
 import { TRACE_SEQ_PATH, type TracedSchema } from "@haibun/core/lib/domains/protocol.js";
@@ -29,10 +30,11 @@ export type TCellAgainScope = {
 /** How a step cell dispatched again ended: written with the path of the step that ran, or proved under the assertion set it states. */
 export type TCellRan = { readonly seqPath: string } | { readonly assuming: TIndividualAddress };
 
-/** A step cell dispatched again: the cell, the statement it holds, the call its read states under its `edit` link, and the assertion set
+/** A step cell dispatched again: the cell, the level its Note states, the statement it holds, the call its read states under its `edit` link, and the assertion set
  *  its Note states, where it states one. */
 export type TCellDispatch = {
 	readonly cell: TIndividualAddress;
+	readonly accessLevel: AccessLevel;
 	readonly statement: TStatedStatement;
 	readonly edit: TCallLink | undefined;
 	readonly assuming?: TIndividualAddress;
@@ -48,9 +50,9 @@ async function stepOf(scope: TCellAgainScope, statement: TStatedStatement): Prom
 }
 
 /** Dispatches the step cell `cell`, which holds `statement`, again. A cell that states `assuming` is proved under that set, and isn't
- *  written. Another is written through `edit` with the path of the step that ran. Returns how it ended, or the refusal of the first part
+ *  written. Another is written through `edit` at its level with the path of the step that ran. Returns how it ended, or the refusal of the first part
  *  refused. */
-export async function dispatchCellAgain(scope: TCellAgainScope, { cell, statement, edit, assuming }: TCellDispatch): Promise<TCallOutcome<TCellRan>> {
+export async function dispatchCellAgain(scope: TCellAgainScope, { cell, accessLevel, statement, edit, assuming }: TCellDispatch): Promise<TCallOutcome<TCellRan>> {
 	if (assuming !== undefined) {
 		const step = await stepOf(scope, statement);
 		if (!step.ok) return step;
@@ -64,8 +66,8 @@ export async function dispatchCellAgain(scope: TCellAgainScope, { cell, statemen
 	const ran = await scope.dispatch(actsInReplyTo(step.value.method, step.value.values, cell.id));
 	if (!ran.ok) return ran;
 	const seqPath = formatSeqPath(ran.value[TRACE_SEQ_PATH]);
-	// The Note's own field that states the path of the step that wrote it.
-	const data: Required<Pick<TNote, "seqPath">> = { seqPath };
+	// The Note's own field that states the path of the step that wrote it, at the level the Note states.
+	const data: Required<Pick<TNote, "seqPath">> & { accessLevel: AccessLevel } = { seqPath, accessLevel };
 	const written = await scope.write({ ...edit, params: { ...edit.params, data } });
 	return written.ok ? { ok: true, value: { seqPath } } : written;
 }

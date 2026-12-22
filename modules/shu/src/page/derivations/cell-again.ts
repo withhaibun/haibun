@@ -7,6 +7,7 @@
 import * as z from "zod";
 import { LinkRelations, NOTE_LABEL, NoteSchema } from "@haibun/core/lib/domains/resources.js";
 import { NOTE_EDGE } from "@haibun/core/lib/domains/note-domain.js";
+import { statedLevel, type AccessLevel } from "@haibun/core/lib/domains/access-levels.js";
 import { referencedNames } from "@haibun/core/lib/records/domains/unit.js";
 import type { TIndividualAddress } from "@haibun/core/lib/domains/references.js";
 import type { TStaleness } from "@haibun/core/lib/records/domains/individual-with-edges.js";
@@ -16,10 +17,16 @@ import type { TQuestionAgain } from "../../domains/schemas.js";
 /** The kinds of cell a control evaluates again. */
 export const CELL_KIND = { step: "step", question: "question" } as const;
 
-/** A stale cell's control: the step cell, the statement it dispatches and the assertion set it is proved under, where its Note states
+/** A stale cell's control: the step cell, the level its Note states, which it is written at, the statement it dispatches and the assertion set it is proved under, where its Note states
  *  one, or the question cell's turn and the model it is sent to. */
 export type TCellAgain =
-	| { readonly kind: typeof CELL_KIND.step; readonly cell: TIndividualAddress; readonly statement: TStatedStatement; readonly assuming?: TIndividualAddress }
+	| {
+			readonly kind: typeof CELL_KIND.step;
+			readonly cell: TIndividualAddress;
+			readonly accessLevel: AccessLevel;
+			readonly statement: TStatedStatement;
+			readonly assuming?: TIndividualAddress;
+	  }
 	| ({ readonly kind: typeof CELL_KIND.question } & TQuestionAgain);
 
 /** A Note's fields a control reads: the statement a step cell holds, and the session a question of a later turn is grouped to. */
@@ -41,7 +48,8 @@ export function cellAgainOf(
 	const fields = CellFieldsSchema.parse(vertex);
 	if (fields.statement !== undefined) {
 		const [set] = referencedNames(vertex[NOTE_EDGE.assuming]);
-		return { kind: CELL_KIND.step, cell: record, statement: fields.statement, ...(set === undefined ? {} : { assuming: { persistedAs: set.label, id: set.id } }) };
+		const accessLevel = statedLevel(vertex[LinkRelations.ACCESS_LEVEL.rel]);
+		return { kind: CELL_KIND.step, cell: record, accessLevel, statement: fields.statement, ...(set === undefined ? {} : { assuming: { persistedAs: set.label, id: set.id } }) };
 	}
 	const model = addressees.find(({ persistedAs }) => targetTypes.includes(persistedAs));
 	if (model === undefined) return undefined;

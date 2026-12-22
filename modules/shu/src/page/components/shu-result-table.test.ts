@@ -336,6 +336,7 @@ describe("shu-result-table", () => {
 		const cells = q(el, ".td").map((cell) => cell.textContent);
 		const structure = q(el, ".td .json-disclosure");
 		expect(structure, "the object is a disclosure of its fields").toHaveLength(1);
+		expect(itemAt(structure, 0).hasAttribute("open"), "closed, so the row stays one line").toBe(false);
 		expect(
 			cells.filter((cell) => cell.trim().startsWith("{")),
 			"no cell shows an object as its raw JSON text",

@@ -46,12 +46,13 @@ function entries(value: object): Array<[string, unknown]> {
 
 /**
  * `value` as nested disclosures: a disclosure for a value that has parts, a line for a value that doesn't, each open apart
- * from the `@context`. `name` titles the outermost one.
+ * from the `@context`. `name` titles the outermost one, which starts closed where `open` is false, as in a table's row, which stays
+ * one line until its reader opens the value.
  */
-export function jsonTpl(value: unknown, name = ""): TemplateResult {
+export function jsonTpl(value: unknown, name = "", open = name !== WRITTEN_IN): TemplateResult {
 	const named = name === "" ? nothing : html`<span class="json-name">${name}</span> `;
 	if (value === null || typeof value !== "object") return html`<div class="json-line">${named}<span class="json-value">${scalar(value)}</span></div>`;
-	return html`<details class="json-disclosure" ?open=${name !== WRITTEN_IN} data-concern=${SHU_CONCERNS.json} data-concern-key=${name || "root"}><summary>${named}<span class="json-holds">${holds(value)}</span></summary>${entries(value).map(([key, held]) => jsonTpl(held, key))}</details>`;
+	return html`<details class="json-disclosure" ?open=${open} data-concern=${SHU_CONCERNS.json} data-concern-key=${name || "root"}><summary>${named}<span class="json-holds">${holds(value)}</span></summary>${entries(value).map(([key, held]) => jsonTpl(held, key))}</details>`;
 }
 
 /** The whole of a record as JSON, last in the view that shows it, so what the view's fields leave out reads there. It starts

@@ -1,10 +1,11 @@
 /**
  * A step cell dispatched again by the person who reads it: its statement resolved, its step dispatched as a reply to the cell, and the
- * cell written with the step's path through its edit call; each part's refusal stops the parts after it. A cell that states an assertion
+ * cell written at its level with the step's path through its edit call; each part's refusal stops the parts after it. A cell that states an assertion
  * set is proved under the set and isn't written.
  */
 import { describe, expect, it, vi } from "vitest";
 import { NOTE_LABEL } from "@haibun/core/lib/domains/resources.js";
+import { Access } from "@haibun/core/lib/domains/access-levels.js";
 import { TRACE_SEQ_PATH } from "@haibun/core/lib/domains/protocol.js";
 import { formatSeqPath } from "@haibun/core/lib/seq-path.js";
 import { EARL_LABEL } from "@haibun/core/lib/domains/earl.js";
@@ -17,7 +18,7 @@ const RESOLVED = { valid: true as const, method: "GraphStepper-updateVertex", va
 const EDIT = { method: "GraphStepper-updateVertex", params: { label: NOTE_LABEL, id: CELL.id } };
 const PATH = [0, 1, 2];
 const SET = { persistedAs: EARL_LABEL.assertionSet, id: "set-1" };
-const DISPATCHED = { cell: CELL, statement: STATED, edit: EDIT };
+const DISPATCHED = { cell: CELL, accessLevel: Access.public, statement: STATED, edit: EDIT };
 
 /** A scope whose parts succeed, with each part's calls recorded. */
 const scopeOf = (over: Partial<TCellAgainScope> = {}) => ({
@@ -34,7 +35,7 @@ describe("a step cell dispatched again", () => {
 		expect(await dispatchCellAgain(scope, DISPATCHED)).toEqual({ ok: true, value: { seqPath: formatSeqPath(PATH) } });
 		expect(scope.resolve).toHaveBeenCalledWith(STATED.line);
 		expect(scope.dispatch).toHaveBeenCalledWith(expect.objectContaining({ method: RESOLVED.method, params: RESOLVED.values, askedIn: CELL.id }));
-		expect(scope.write).toHaveBeenCalledWith({ ...EDIT, params: { ...EDIT.params, data: { seqPath: formatSeqPath(PATH) } } });
+		expect(scope.write).toHaveBeenCalledWith({ ...EDIT, params: { ...EDIT.params, data: { seqPath: formatSeqPath(PATH), accessLevel: Access.public } } });
 	});
 
 	it("doesn't dispatch a cell whose read doesn't offer the page's key its edit call, since it couldn't write the cell after", async () => {

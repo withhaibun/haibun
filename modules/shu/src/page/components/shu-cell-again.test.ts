@@ -20,6 +20,7 @@ import { ShuEntityColumn } from "./shu-entity-column.js";
 import { ShuColumnPane } from "./shu-column-pane.js";
 import { provideLayout } from "../../test/jsdom-layout.js";
 import { ShuCellAgain } from "./shu-cell-again.js";
+import { Access } from "@haibun/core/lib/domains/access-levels.js";
 import { ACTION_STATUS } from "@haibun/core/lib/domains/action-status.js";
 
 const AT = "2026-12-06T00:00:00.000Z";
@@ -48,7 +49,7 @@ describe("a stale cell's control", () => {
 		endPage();
 		if (!customElements.get("shu-spinner")) customElements.define("shu-spinner", class extends HTMLElement {});
 		const entity = () => ({
-			vertex: { "@id": heldRecordIri(NOTE_LABEL, CELL.id), id: CELL.id, author: "did:key:z6Mk", generatedAtTime: AT, statement: STATED },
+			vertex: { "@id": heldRecordIri(NOTE_LABEL, CELL.id), id: CELL.id, author: "did:key:z6Mk", generatedAtTime: AT, accessLevel: Access.private, statement: STATED },
 			edges: [],
 			incomingCount: counted(0),
 			stale: STALE,
@@ -70,7 +71,7 @@ describe("a stale cell's control", () => {
 			if (!found) throw new Error("the cell's control isn't shown yet");
 			return found;
 		});
-		expect(cell.cell).toEqual({ kind: CELL_KIND.step, cell: CELL, statement: STATED });
+		expect(cell.cell).toEqual({ kind: CELL_KIND.step, cell: CELL, accessLevel: Access.private, statement: STATED });
 		await cell.updateComplete;
 		expect(control(cell.shadowRoot, CELL.id)?.textContent).toBe("Evaluate again");
 	});
@@ -89,7 +90,7 @@ describe("a stale cell's control", () => {
 
 	it("shows the refusal of a step cell whose read doesn't offer the page's key its edit call", async () => {
 		const cell = document.body.appendChild(new ShuCellAgain());
-		cell.cell = { kind: CELL_KIND.step, cell: CELL, statement: STATED };
+		cell.cell = { kind: CELL_KIND.step, cell: CELL, accessLevel: Access.private, statement: STATED };
 		await cell.updateComplete;
 		control(cell.shadowRoot, CELL.id)?.click();
 		const refusal = await vi.waitFor(() => {
@@ -114,7 +115,7 @@ describe("a stale cell's control", () => {
 			},
 		});
 		const cell = document.body.appendChild(new ShuCellAgain());
-		cell.cell = { kind: CELL_KIND.step, cell: CELL, statement: STATED, assuming: set };
+		cell.cell = { kind: CELL_KIND.step, cell: CELL, accessLevel: Access.private, statement: STATED, assuming: set };
 		await cell.updateComplete;
 		control(cell.shadowRoot, CELL.id)?.click();
 		const proved = await vi.waitFor(() => {
