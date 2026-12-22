@@ -83,6 +83,20 @@ export class FeatureEffects implements TFeatureEffects {
 		this.#unseen = true;
 	}
 
+	// C-DECISION: only a read of what a feature wrote informs a plan, so a read of a record the store held as actuality started states the
+	// record's type. A feature that reads a store of thousands of earlier records then states a read for each type, not for each record.
+	/** The store keys the feature read, each with the feature that wrote what it read: each key a feature wrote, and the type of each record
+	 *  read as actuality started, where the feature doesn't state a read of the type. */
+	#usedKeys(): Record<string, string> {
+		const used = new Map<string, string>();
+		for (const [key, writer] of this.#used) {
+			if (writer !== READ_AS_STARTED) used.set(key, writer);
+			else if (!this.#used.has(labelOf(key))) used.set(labelOf(key), writer);
+			else if (labelOf(key) === key) used.set(key, writer);
+		}
+		return Object.fromEntries(used);
+	}
+
 	/** The trace: each source of `digest` the feature read, and its store reads and writes, recorded where none of its steps' effects
 	 *  outlive it. The feature read each digest that names neither one of `stepperNames`, a feature's imports nor a bundle output, each
 	 *  that names a stepper whose steps it ran, the imports of its own file, and each bundle output a file its pages loaded names. */
@@ -96,6 +110,6 @@ export class FeatureEffects implements TFeatureEffects {
 			return !named.has(key) || this.#reached.has(key);
 		};
 		const sources = Object.entries(digest).filter(([key]) => reads(key));
-		return { sources: Object.fromEntries(sources), used: Object.fromEntries(this.#used), generated: [...this.#generated].sort(), recorded: !this.#outlived };
+		return { sources: Object.fromEntries(sources), used: this.#usedKeys(), generated: [...this.#generated].sort(), recorded: !this.#outlived };
 	}
 }

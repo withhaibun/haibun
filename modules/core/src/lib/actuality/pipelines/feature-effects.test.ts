@@ -30,7 +30,7 @@ describe("a feature's trace", () => {
 		await store.versionOf({ label: LABEL, id: "n1" });
 		await store.clear(LABEL);
 		await store.query({ namedGraph: LABEL });
-		expect(first.trace([], {})).toEqual({ sources: {}, used: { [`${LABEL}:n1`]: READ_AS_STARTED }, generated: [STORE_WIDE, LABEL].sort(), recorded: true });
+		expect(first.trace([], {})).toEqual({ sources: {}, used: { [LABEL]: READ_AS_STARTED }, generated: [STORE_WIDE, LABEL].sort(), recorded: true });
 		const second = new FeatureEffects(getDefaultWorld(), "/second", writers);
 		store.observeWith(second);
 		await store.query({});
@@ -58,7 +58,18 @@ describe("a feature's trace", () => {
 		const second = new FeatureEffects(getDefaultWorld(), "/second", writers);
 		second.openedEmpty([LABEL]);
 		for (const key of [`${LABEL}:n1`, LABEL, "Email:e1", STORE_WIDE]) second.read(key);
-		expect(second.trace([], {}).used).toEqual({ [`${LABEL}:n1`]: READ_AS_STARTED, [LABEL]: READ_AS_STARTED, "Email:e1": "/first", [STORE_WIDE]: "/first" });
+		expect(second.trace([], {}).used).toEqual({ [LABEL]: READ_AS_STARTED, "Email:e1": "/first", [STORE_WIDE]: "/first" });
+	});
+
+	it("states the records it read as actuality started by their type, and each record a feature wrote by itself, so its size doesn't grow with the store", () => {
+		const writers = new Map<string, string>();
+		new FeatureEffects(getDefaultWorld(), "/first", writers).wrote(LABEL, "made");
+		const reader = new FeatureEffects(getDefaultWorld(), "/reader", writers);
+		for (let at = 0; at < 1000; at++) for (const label of [LABEL, "Email"]) reader.read(`${label}:${at}`);
+		reader.read(`${LABEL}:made`);
+		expect(reader.trace([], {}).used).toEqual({ [LABEL]: READ_AS_STARTED, Email: READ_AS_STARTED, [`${LABEL}:made`]: "/first" });
+		reader.read(LABEL);
+		expect(reader.trace([], {}).used, "the read of the type itself states the type's writer").toEqual({ [LABEL]: "/first", Email: READ_AS_STARTED, [`${LABEL}:made`]: "/first" });
 	});
 
 	it("records a write a stepper's start cycle makes as the starting feature's own", async () => {

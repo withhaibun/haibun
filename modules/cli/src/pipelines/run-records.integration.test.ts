@@ -76,6 +76,14 @@ describe("the trace the store keeps of a config's feature", () => {
 		]);
 	});
 
+	it("reads back whole where a feature read more keys than one page of records holds", { timeout: 60_000 }, async () => {
+		const { dir, config } = aCheckout(["features/a.feature"]);
+		const v = await verifiedIn(dir, config);
+		const used = Object.fromEntries(Array.from({ length: MAX_PAGE_ROWS + 1 }, (_, at) => [`Note:${at}`, B]));
+		await recordRun(v, config, STATUS.completed, [{ path: A, status: STATUS.completed, trace: { ...traceOf(v, A, true), used } }], 1000);
+		expect((await recordedIn(v))?.features[0]?.trace.used).toEqual(used);
+	});
+
 	it("is superseded by a run under other conditions, whose evidence then states no trace of the feature, and isn't by another config's feature at the same path", async () => {
 		const { dir, config } = aCheckout(["features/a.feature", "features/b.feature"]);
 		const other = path.join(dir, "config-other.json");
