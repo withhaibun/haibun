@@ -31,7 +31,7 @@ import { RefusalError } from "@haibun/core/lib/domains/refusal-terms.js";
 import { DOMAIN_RECORD_ID, DOMAIN_LINK, DOMAIN_NUMBER, DOMAIN_PRINCIPAL_REF } from "@haibun/core/lib/domains/domains.js";
 import { clusteredQuads, federate, graphAxiomsOf, logicOf, sampleTaskStates, selectValues, servingSite } from "./pipelines/graph-source.js";
 import { DOMAIN_LOGIC_VIEW } from "@haibun/core/lib/records/domains/axioms.js";
-import { FramedIndividualSchema } from "@haibun/core/lib/records/domains/individual-with-edges.js";
+import { DOMAIN_INDIVIDUAL_WITH_EDGES, individualDomainDefinition } from "./domains/individual.js";
 import { ShownAxiomsSchema, ViewShownSchema } from "./domains/graph-view.js";
 import { LOGIC_VIEW, SHU_TAG } from "./domains/elements.js";
 import { POLYMORPHIC_VIEW_JS } from "./domains/serving.js";
@@ -70,7 +70,6 @@ const ClusteredQuadsSchema = z.object({
 
 /** What the graph a page reads returns: core's one shape for each, so a site serving its own store and a page
  *  reading what it holds return the same shape. */
-const DOMAIN_INDIVIDUAL_WITH_EDGES = "individual-with-edges";
 const DOMAIN_SELECT_VALUES = "select-values";
 const DOMAIN_CLUSTERED_QUADS = "clustered-quads";
 const DOMAIN_SUBJECT_SERVED = "subject-served";
@@ -105,11 +104,7 @@ const SiteFederatedSchema = z.object({ site: z.string() });
 /** How many records fall in each division of a span, with the count of the divisions. */
 const DensityListSchema = DensityResultSchema.extend(CountedFields);
 const GRAPH_SOURCE_DOMAINS: TDomainDefinition[] = [
-	declareDomain({
-		selectors: [DOMAIN_INDIVIDUAL_WITH_EDGES],
-		schema: FramedIndividualSchema,
-		description: "A record, the edges either way, how many edges point at it, the invalidation that states it stale, and the frame of a Class or Property record",
-	}),
+	individualDomainDefinition,
 	declareDomain({ selectors: [DOMAIN_SELECT_VALUES], schema: ShuSelectValuesSchema, description: "The options a field of a type offers, which a sub-search selects from" }),
 	declareDomain({ selectors: [DOMAIN_CLUSTERED_QUADS], schema: ClusteredQuadsSchema, description: "The clustered sample a graph view draws" }),
 	declareDomain({ selectors: [DOMAIN_SUBJECT_SERVED], schema: SubjectServedSchema, description: "A record in the graph merged from several sites, and the site it comes from" }),
