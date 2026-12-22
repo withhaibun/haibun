@@ -9,6 +9,7 @@ import * as z from "zod";
 import { MEDIA_TYPE } from "@haibun/core/lib/domains/media-types.js";
 import {
 	CallLinkSchema,
+	CallLinksSchema,
 	CountedSchema,
 	RECORD_REL,
 	cardSlotsOf,
@@ -87,9 +88,6 @@ const CARD_TIME_RELS: ReadonlySet<string> = new Set([LinkRelations.PUBLISHED.rel
 
 /** Returns the text of a field's value where it holds one, or undefined. */
 const textOf = (value: unknown): string | undefined => (typeof value === "string" && value.trim().length > 0 ? value : typeof value === "number" ? String(value) : undefined);
-
-/** The calls a record's `_links` states, by rel. */
-const CallLinksSchema = z.record(z.string(), CallLinkSchema);
 
 /** The write of a record: returns the call that writes `data` to it, at the level its read stated. */
 export type TRecordEdit = (data: Readonly<Record<string, unknown>>) => TCallLink;

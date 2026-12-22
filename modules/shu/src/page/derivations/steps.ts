@@ -8,34 +8,24 @@ import { capabilityAllows, requestsRead } from "@haibun/core/lib/domains/actions
 import type { TConcernCatalog } from "@haibun/core/lib/domains/hypermedia.js";
 import type { TDomainDiscoveryInfo, TStepDefinition } from "@haibun/core/lib/step-discovery.js";
 import { contractProducts } from "@haibun/core/lib/contract.js";
+import { stepsByName } from "@haibun/core/lib/steps/derivations/step-names.js";
 import type { TStepList } from "../machines/registry.js";
 import { acts, reads, type TLink } from "../domains/links.js";
 
 /** The index of each list's steps by both names of each step, made once per list. */
 const indexes = new WeakMap<TStepList, Map<string, TStepDefinition>>();
 
-/** Whether `step` precludes `other`, as the resolver reads a step's `precludes`: by the other's stepper and step name. */
-const precludes = (step: TStepDefinition, other: TStepDefinition): boolean => step.precludes !== undefined && step.precludes.includes(`${other.stepperName}.${other.stepName}`);
-
-/** Returns the index of every step `list` declares by name, whether or not the page may call it, which each step states as `callable`. Two steppers may offer one step name, and the name indexes the step a line of
- *  both resolves to: the one that isn't a fallback, then the one that precludes the other; where both are alike, the name
- *  indexes the first the site listed. A method names its stepper, so it names one step. */
-function stepsByName(list: TStepList): Map<string, TStepDefinition> {
+/** Returns the index of every step `list` declares by name (`stepsByName`), whether or not the page may call it, which each step states as `callable`. */
+function indexOf(list: TStepList): Map<string, TStepDefinition> {
 	const held = indexes.get(list);
 	if (held !== undefined) return held;
-	const byName = new Map<string, TStepDefinition>();
-	const answers = (current: TStepDefinition | undefined, step: TStepDefinition): boolean =>
-		current === undefined || (current.fallback === true && step.fallback !== true) || (current.fallback === step.fallback && precludes(step, current));
-	for (const step of list.declared) {
-		if (answers(byName.get(step.stepName), step)) byName.set(step.stepName, step);
-		if (!byName.has(step.method)) byName.set(step.method, step);
-	}
+	const byName = stepsByName(list.declared);
 	indexes.set(list, byName);
 	return byName;
 }
 
 /** Returns the step `name` names, by its friendly name or its method, or undefined where `list` doesn't declare one. */
-export const stepNamed = (list: TStepList, name: string): TStepDefinition | undefined => stepsByName(list).get(name);
+export const stepNamed = (list: TStepList, name: string): TStepDefinition | undefined => indexOf(list).get(name);
 
 /** Returns the definition of the step `name` names. Throws where `list` doesn't hold one. */
 export function definitionOf(list: TStepList, name: string): TStepDefinition {

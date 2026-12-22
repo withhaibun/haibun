@@ -193,7 +193,7 @@
 		"properties": {
 			"protocol": {
 				"type": "number",
-				"const": 38
+				"const": 39
 			},
 			"hostId": {
 				"type": "number"
@@ -797,6 +797,12 @@
 											"featureRuns"
 										],
 										"additionalProperties": false
+									},
+									"heldWhile": {
+										"type": "string",
+										"enum": [
+											"feature-runs"
+										]
 									}
 								},
 								"required": [
@@ -5185,6 +5191,12 @@
 																	"featureRuns"
 																],
 																"additionalProperties": false
+															},
+															"heldWhile": {
+																"type": "string",
+																"enum": [
+																	"feature-runs"
+																]
 															}
 														},
 														"required": [
@@ -6134,6 +6146,12 @@
 																	"featureRuns"
 																],
 																"additionalProperties": false
+															},
+															"heldWhile": {
+																"type": "string",
+																"enum": [
+																	"feature-runs"
+																]
 															}
 														},
 														"required": [
@@ -6673,6 +6691,12 @@
 															"featureRuns"
 														],
 														"additionalProperties": false
+													},
+													"heldWhile": {
+														"type": "string",
+														"enum": [
+															"feature-runs"
+														]
 													}
 												},
 												"required": [

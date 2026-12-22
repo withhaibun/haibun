@@ -14,19 +14,22 @@ import { fromJsonText } from "@haibun/core/lib/domains/json-text.js";
 import { listOf, type TListQuery } from "@haibun/core/lib/domains/lists.js";
 import { CountedFields, counted } from "@haibun/core/lib/domains/hypermedia.js";
 import { AStepper, type IHasCycles, type IStepperCycles } from "@haibun/core/lib/astepper.js";
-import { Access, AccessQuery, DOMAIN_PERSISTED_TYPE, LinkRelations, PRINCIPAL_LABEL, type TDomainDefinition } from "@haibun/core/lib/domains/resources.js";
+import { Access, DOMAIN_PERSISTED_TYPE, LinkRelations, PRINCIPAL_LABEL, type TDomainDefinition } from "@haibun/core/lib/domains/resources.js";
 import { recordChange } from "@haibun/core/lib/steps/domains/contract.js";
 import { actionNotOK, actionOKWithProducts, errorDetail } from "@haibun/core/lib/domains/util.js";
-import { typeCollectionRemedy } from "@haibun/core/lib/domains/references.js";
+import { MODIFIER, MODIFIER_USE, withModifiers } from "@haibun/core/lib/domains/modifiers.js";
+import { REFUSAL_CAUSE, REMEDY } from "@haibun/core/lib/domains/refusal-terms.js";
+import { stepMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
+import { requestHaibunNs } from "@haibun/core/lib/request-context.js";
+import { dereference, jsonLdText, type TRecordCalls } from "./pipelines/dereference.js";
 import { DOMAIN_GRAPH_QUERY, GraphQueryResultSchema, type TRecordQuery, QUERY_BOUND, DOMAIN_DENSITY_QUERY, DensityResultSchema } from "@haibun/core/lib/quad-types.js";
 import { queriedList } from "@haibun/core/lib/steps/domains/query-bound.js";
 import { compiledDensity, readRecordQuery } from "@haibun/core/lib/records/pipelines/record-query.js";
-import { withReadStates } from "@haibun/core/lib/records/pipelines/read-states.js";
 import { TaskStatesReadSchema } from "@haibun/core/lib/records/domains/task-state.js";
 import { actionRefused } from "@haibun/core/lib/transport/domains/rpc-wire.js";
 import { RefusalError } from "@haibun/core/lib/domains/refusal-terms.js";
 import { DOMAIN_RECORD_ID, DOMAIN_LINK, DOMAIN_NUMBER, DOMAIN_PRINCIPAL_REF } from "@haibun/core/lib/domains/domains.js";
-import { clusteredQuads, federate, graphAxiomsOf, logicOf, recordWithFrame, sampleTaskStates, selectValues, servingSite } from "./pipelines/graph-source.js";
+import { clusteredQuads, federate, graphAxiomsOf, logicOf, sampleTaskStates, selectValues, servingSite } from "./pipelines/graph-source.js";
 import { DOMAIN_LOGIC_VIEW } from "@haibun/core/lib/records/domains/axioms.js";
 import { FramedIndividualSchema } from "@haibun/core/lib/records/domains/individual-with-edges.js";
 import { ShownAxiomsSchema, ViewShownSchema } from "./domains/graph-view.js";
@@ -162,6 +165,12 @@ const GRAPH_SOURCE_DOMAINS: TDomainDefinition[] = [
 /** The refusal of a select of the filter options of `label`, which no filter topology is registered for. */
 export const filterTopologyMissingRefusal = (label: string): string => `a filter topology isn't registered for ${label}`;
 
+/** The issue of a format this read doesn't state a record in. */
+const unstatedFormatIssue = (format: string): string => `${format} isn't a format this instance states a record in. Name ${MEDIA_TYPE.jsonld}`;
+
+/** The steps this stepper reads a record and the records of a type with. An instance that changes records declares its own read, which offers those calls. */
+const RECORD_CALLS: TRecordCalls = { record: stepMethodName("GraphSourceStepper", "getIndividualWithEdges"), query: stepMethodName("GraphSourceStepper", "graphQuery") };
+
 export default class GraphSourceStepper extends AStepper implements IHasCycles {
 	description = "The graph a page reads: a query, a count over a span, the clustered sample a graph view draws, and the reads a federated peer serves.";
 	cycles: IStepperCycles = {
@@ -183,20 +192,23 @@ export default class GraphSourceStepper extends AStepper implements IHasCycles {
 	steps = declareSteps({
 		getIndividualWithEdges: {
 			readsAt: Access.public,
-			gwta: `get {label: ${DOMAIN_PERSISTED_TYPE}} {id: ${DOMAIN_RECORD_ID}}`,
-			description:
-				"Returns the record of the given type and id, the edges either way, how many edges point at it, the invalidation that states it stale or null where it reads as current, and the frame of a Class or Property record, from the store this instance holds. Fails where the record isn't held, stating the collection that lists the records the instance holds.",
+			descriptionMedia: MEDIA_TYPE.markdown,
+			gwta: withModifiers(`get {label: ${DOMAIN_PERSISTED_TYPE}} {id: ${DOMAIN_RECORD_ID}}`, { as: MODIFIER_USE.optional }),
+			description: `Returns the record of the given type and id with the graph's context and the calls its reader may follow, the edges either way, how many edges point at it and leave it, the invalidation that states it stale or null where it reads as current, and the frame of a Class or Property record, from the store this instance holds. With \`as\` and the media type ${MEDIA_TYPE.jsonld}, it also returns the record as the text of a JSON-LD document. Fails where the record isn't held, stating each record that names it and the collection that lists the records the instance holds.`,
 			recordIds: { id: "label" },
 			fallback: true,
+			formats: [{ mediaType: MEDIA_TYPE.jsonld }],
 			contract: { products: DOMAIN_INDIVIDUAL_WITH_EDGES },
 			// A page reads an individual with its edges the same way whatever serves the read. This step reads the store
 			// this instance holds, which is what a site without a graph engine of its own has; a deployment that gates a
 			// read by what a reader may see declares its own step, and the page reads through that one instead.
-			action: async ({ label, id }) => {
-				const held = await recordWithFrame(this.getWorld().shared.getStore(), label, id, AccessQuery.all);
-				return held === undefined
-					? actionNotOK(`actuality doesn't hold the ${label} record ${id}; the ${label} collection lists the records it holds`, { remedy: typeCollectionRemedy(label) })
-					: actionOKWithProducts(await withReadStates(taskStatesPorts(this.getWorld()), { label, id }, held));
+			action: async ({ label, id, format }) => {
+				if (format !== undefined && format !== MEDIA_TYPE.jsonld)
+					return actionRefused({ cause: REFUSAL_CAUSE.invalid, field: MODIFIER.as.slot, issue: unstatedFormatIssue(format) }, { do: REMEDY.edit, field: MODIFIER.as.slot });
+				const world = this.getWorld();
+				const read = await dereference(taskStatesPorts(world), { label, id }, RECORD_CALLS, requestHaibunNs());
+				if ("refused" in read) return actionRefused(read.refused, read.remedy);
+				return actionOKWithProducts(format === undefined ? read : { ...read, statements: jsonLdText(world.domains, read) });
 			},
 		},
 		getSelectValues: {

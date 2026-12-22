@@ -1,0 +1,139 @@
+/**
+ * The read of one record with what it offers its reader, over a store a test holds. The record's JSON-LD document is read by the jsonld
+ * processor through the context the instance serves, so the test holds the document to what that processor reads and not to its keys.
+ */
+import { beforeEach, describe, expect, it } from "vitest";
+import * as z from "zod";
+import { resolveOrigin } from "@haibun/core/lib/adapters/source-files.js";
+import { declareDomain } from "@haibun/core/lib/domains/declared-at.js";
+import { mapDefinitionsToDomains } from "@haibun/core/lib/domains/domains.js";
+import { getJsonLdContext } from "@haibun/core/lib/domains/hypermedia.js";
+import { itemAt } from "@haibun/core/lib/domains/item-at.js";
+import { HELD_WHILE, REFUSAL_CAUSE, REMEDY } from "@haibun/core/lib/domains/refusal.js";
+import { typeCollectionRemedy } from "@haibun/core/lib/domains/references.js";
+import {
+	Access,
+	HAIBUN_NS,
+	HELD_BY,
+	LinkRelations,
+	contextDocumentAddress,
+	recordsAt,
+	type TDomainDefinition,
+	type THypermediaTopology,
+} from "@haibun/core/lib/domains/resources.js";
+import { RECORD_REL } from "@haibun/core/lib/domains/call-links.js";
+import { recordAddress, recordIri } from "@haibun/core/lib/records/derivations/record-iri.js";
+import { referenceTo } from "@haibun/core/lib/records/domains/unit.js";
+import { quadsOfJsonLd } from "@haibun/core/lib/records/pipelines/rdf-projection.js";
+import { storeOfDomains, TEST_LEVELS } from "@haibun/core/lib/test/declared-types.js";
+import { measureResponse, statedAgainst } from "@haibun/core/lib/test/response-size.js";
+import { directStaleRecordsPorts } from "@haibun/core/lib/test/stale-records-ports.js";
+import { dereference, fullIdIssue, jsonLdText, recordLinkBy, type TDereferenced, type TRecordCalls, type TRefusedRead } from "./dereference.js";
+
+const [LETTER, ITEM, PASSING] = ["Letter", "Item", "Passing"];
+const REPLY = LinkRelations.IN_REPLY_TO.rel;
+const RECORDS = recordsAt("https://example.org");
+const CALLS: TRecordCalls = { record: "Reader-read", query: "Reader-query" };
+const LEVEL = { accessLevel: Access.private } as const;
+
+const typed = (persistedAs: string, topology: Partial<THypermediaTopology> = {}): TDomainDefinition =>
+	declareDomain({
+		selectors: [`test-${persistedAs.toLowerCase()}`],
+		schema: z.looseObject({ id: z.string() }),
+		description: `A ${persistedAs} a test reads`,
+		topology: { persistedAs, id: "id", accessLevel: Access.private, properties: { id: LinkRelations.IDENTIFIER.rel, name: LinkRelations.NAME.rel }, ...topology },
+	});
+const DELIVER = "deliver";
+const DEFINITIONS = [
+	typed(LETTER, { edges: { [REPLY]: { rel: REPLY, range: LETTER, reference: true } } }),
+	typed(ITEM, {
+		edges: { [LinkRelations.PART_OF.rel]: { rel: LinkRelations.PART_OF.rel, range: ITEM } },
+		links: { [DELIVER]: { method: "Post-deliver", params: ["name", "inbox"], template: "deliver {name} to {inbox}", summary: "Send this item" } },
+	} as unknown as Partial<THypermediaTopology>),
+	typed(PASSING, { heldBy: HELD_BY.inMemoryStore }),
+];
+const domains = mapDefinitionsToDomains(DEFINITIONS, resolveOrigin);
+
+describe("dereference", () => {
+	let store: ReturnType<typeof storeOfDomains>;
+	beforeEach(() => {
+		store = storeOfDomains(DEFINITIONS, TEST_LEVELS);
+	});
+	const read = (label: string, id: string, calls = CALLS) => dereference(directStaleRecordsPorts(store, domains), { label, id }, calls, HAIBUN_NS);
+	const found = async (...asked: Parameters<typeof read>): Promise<TDereferenced> => {
+		const result = await read(...asked);
+		if ("refused" in result) throw new Error(`the read was refused: ${JSON.stringify(result.refused)}`);
+		return result;
+	};
+	const refused = async (label: string, id: string): Promise<TRefusedRead> => (await read(label, id)) as TRefusedRead;
+	const replied = async () => {
+		await store.merge({ "@type": LETTER, id: "l-1", name: "first", ...LEVEL });
+		await store.merge({ "@type": LETTER, id: "l/2", name: "second", ...LEVEL, [REPLY]: referenceTo(LETTER, "l-1") });
+	};
+
+	it("refuses a record's full @id naming the short id the read takes", async () => {
+		const iri = recordIri(LETTER, "l/1");
+		expect(await refused(LETTER, iri)).toEqual({
+			refused: { cause: REFUSAL_CAUSE.invalid, field: "id", issue: fullIdIssue(iri, "l/1") },
+			remedy: { do: REMEDY.edit, field: "id" },
+		});
+	});
+
+	it("refuses a record it doesn't hold as unheld, with each record that names it and the collection of its type", async () => {
+		await store.merge({ "@type": LETTER, id: "l-3", ...LEVEL, [REPLY]: referenceTo(LETTER, "l-outside") });
+		const unheld = (id: string) => ({ cause: REFUSAL_CAUSE.unheld, ref: { persistedAs: LETTER, id } });
+		const remedy = typeCollectionRemedy(LETTER);
+		expect(await refused(LETTER, "l-absent")).toEqual({ refused: unheld("l-absent"), remedy });
+		expect(await refused(LETTER, "l-outside")).toEqual({ refused: { ...unheld("l-outside"), namedBy: [{ record: { persistedAs: LETTER, id: "l-3" }, rel: REPLY }] }, remedy });
+	});
+
+	it("states that the records of a type the instance doesn't keep are those of the feature in progress", async () => {
+		expect((await refused(PASSING, "p-1")).refused).toEqual({ cause: REFUSAL_CAUSE.unheld, ref: { persistedAs: PASSING, id: "p-1" }, heldWhile: HELD_WHILE.featureRuns });
+	});
+
+	it("states the context document's address, and the calls that read the record again, its type's records and each record its edges reach", async () => {
+		await replied();
+		const { vertex, edges } = await found(LETTER, "l/2");
+		expect(vertex["@context"], "the address of the context document, not the document").toBe(contextDocumentAddress(HAIBUN_NS));
+		expect(Object.keys(vertex._links)).toEqual([RECORD_REL.self, RECORD_REL.collection]);
+		expect(vertex._links.self).toEqual(recordLinkBy(CALLS.record, { label: LETTER, id: "l/2" }));
+		expect(vertex._links.collection).toMatchObject({ method: CALLS.query, params: { query: { label: LETTER } } });
+		const reached = itemAt(
+			edges.filter(({ type }) => type === REPLY),
+			0,
+		);
+		expect(reached.target._links).toEqual({ self: recordLinkBy(CALLS.record, { label: LETTER, id: "l-1" }) });
+	});
+
+	it("offers the changes the instance's own calls state, given the edges the type declares as replies", async () => {
+		await replied();
+		const edit = { method: "Writer-update" };
+		const { vertex } = await found(LETTER, "l-1", { ...CALLS, changes: (_record, replies) => Object.fromEntries([["edit", edit], ...replies.map((rel) => [rel, edit])]) });
+		expect(vertex._links).toMatchObject({ edit, [REPLY]: edit });
+	});
+
+	it("fills an offered call from the record, and from the whole it is part of where the record doesn't state a value", async () => {
+		await store.merge({ "@type": ITEM, id: "whole", name: "a parcel", ...LEVEL });
+		await store.merge({ "@type": ITEM, id: "part", inbox: "https://example.org/inbox", ...LEVEL, [LinkRelations.PART_OF.rel]: referenceTo(ITEM, "whole") });
+		expect((await found(ITEM, "part")).vertex._links[DELIVER]?.params).toEqual({ name: "a parcel", inbox: "https://example.org/inbox" });
+		expect((await found(ITEM, "whole")).vertex._links[DELIVER], "a call whose values nothing states isn't offered").toBeUndefined();
+	});
+
+	it("states a document from which a JSON-LD processor reads the record at its address, its fields and the addresses its edges reach", async () => {
+		await replied();
+		const document = JSON.parse(jsonLdText(domains, await found(LETTER, "l/2")));
+		const quads = await quadsOfJsonLd({ ...document, "@context": getJsonLdContext(domains, HAIBUN_NS, RECORDS)["@context"] });
+		expect(new Set(quads.map(({ subject }) => subject.value)), "each statement is the record's own").toEqual(new Set([recordAddress(RECORDS, LETTER, "l/2")]));
+		const objects = quads.map(({ object }) => object.value);
+		expect(objects).toEqual(expect.arrayContaining(["second", recordAddress(RECORDS, LETTER, "l-1")]));
+		expect(objects, "a call isn't a statement of the record").not.toContain(CALLS.record);
+	});
+
+	it("sends one record and no copy of the context, within the bound of a record's own bytes", async () => {
+		await replied();
+		const bound = { bytes: 1_600, repeats: 0 };
+		const sent = statedAgainst("a dereferenced record with one edge", measureResponse(await found(LETTER, "l/2")), bound);
+		expect(sent.bytes, sent.message).toBeLessThanOrEqual(bound.bytes);
+		expect(sent.repeats, sent.message).toBeLessThanOrEqual(bound.repeats);
+	});
+});

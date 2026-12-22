@@ -7,6 +7,7 @@ import { DomainKeySchema } from "../../domains/domains.js";
 import { jsonSchemaFor } from "../../domains/json-schema-of.js";
 import { declaredPhrases, type AStepper, type TStepCases, type TStepperStep } from "../domains/stepper.js";
 import { caseStep } from "../domains/step-cases.js";
+import { MODIFIER } from "../../domains/modifiers.js";
 import { DOMAIN_PERSISTED_TYPE } from "../../domains/resources.js";
 import { isRead, requiredAction } from "../../domains/actions.js";
 import { constructorName } from "../../domains/constructor-name.js";
@@ -32,6 +33,9 @@ export function contractSentences(step: TStepperStep): TContractSentences | unde
 	return StepContractSchema.parse({ read: isRead(step), ...typed, ...(contract.assumed ? { assumed: true } : {}), products, ...Object.fromEntries(sentences) });
 }
 
+/** The refusal of a step that states formats no call of it can name. */
+export const FORMATS_NOT_NAMED = `it states formats, and its pattern doesn't take the modifier that names one. Add \`${MODIFIER.as.phrase}\` to the pattern with withModifiers`;
+
 /** A step's descriptor and the domain key of each of its parameters, by parameter name. */
 type TStepDeclaration = { descriptor: TStepDescriptor; paramDomainKeys: Map<string, string> };
 
@@ -56,6 +60,7 @@ export function stepDeclaration(stepper: AStepper, stepName: string, stepDef: TS
 	if (of !== undefined && paramDomainKeys.get(of) !== DOMAIN_STATEMENT) throw new Error(`${step}: ${productsOfNotStatementRefusal(of)}`);
 	if (stepDef.transformsList !== undefined && of === undefined)
 		throw new Error(`${step}: transformsList makes something of its statement's list, so state the statement in contract.products.of`);
+	if (stepDef.formats !== undefined && !paramDomainKeys.has(MODIFIER.as.slot)) throw new Error(`${step}: ${FORMATS_NOT_NAMED}`);
 	assertRecordPairings(step, stepDef, paramDomainKeys);
 	if (stepDef.description.trim() === "") throw new Error(`${step} has an empty description. State what the step does in its description.`);
 	const outputSchema = resolveOutputSchema(stepperName, stepName, stepDef, world);
@@ -80,6 +85,7 @@ export function stepDeclaration(stepper: AStepper, stepName: string, stepDef: TS
 		kaname: stepDef.kaname === true,
 		fallback: stepDef.fallback === true,
 		...(stepDef.precludes === undefined ? {} : { precludes: stepDef.precludes }),
+		...(stepDef.formats === undefined ? {} : { formats: [...stepDef.formats] }),
 		answersTheTurn: stepDef.answersTheTurn === true,
 		...(stepDef.answeredBy ? { answeredBy: stepDef.answeredBy } : {}),
 		inputSchema,

@@ -8,6 +8,9 @@ import Haibun from "@haibun/core/steps/haibun-stepper.js";
 import ResourcesStepper from "@haibun/core/steps/resources-stepper.js";
 import type { TStepResult } from "@haibun/core/lib/domains/protocol.js";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
+import { MEDIA_TYPE } from "@haibun/core/lib/domains/media-types.js";
+import { MODIFIER, MODIFIER_USE, modifierGroup } from "@haibun/core/lib/domains/modifiers.js";
+import { REFUSAL_CAUSE } from "@haibun/core/lib/domains/refusal.js";
 import {
 	Access,
 	AccessLevelSchema,
@@ -192,8 +195,20 @@ describe("one individual with its edges, from the store this instance holds", ()
 		expect(read.incomingCount).toEqual({ total: 1, saturated: false });
 	});
 
-	it("states the read of a record as `get {label} {id}`, without words for what it returns", () => {
-		expect(new GraphSourceStepper().steps.getIndividualWithEdges.gwta).toMatch(/^get \{label: [^}]+\} \{id: [^}]+\}$/);
+	it("states the read of a record as `get {label} {id}`, without words for what it returns apart from its format", () => {
+		const { gwta, formats } = new GraphSourceStepper().steps.getIndividualWithEdges;
+		expect(gwta).toMatch(/^get \{label: [^}]+\} \{id: [^}]+\}/);
+		expect(gwta.endsWith(modifierGroup(MODIFIER.as, MODIFIER_USE.optional))).toBe(true);
+		expect(formats).toEqual([{ mediaType: MEDIA_TYPE.jsonld }]);
+	});
+
+	it("adds the record as the text of a JSON-LD document where the call names that format, and refuses another", async () => {
+		const stepper = await held();
+		const read = (format?: string) => stepper.steps.getIndividualWithEdges.action({ label: EMAIL, id: "a@test.com", format });
+		expect((await read()).products).not.toHaveProperty("statements");
+		const { statements } = (await read(MEDIA_TYPE.jsonld)).products as { statements: string };
+		expect(JSON.parse(statements)).toMatchObject({ "@id": recordIri(EMAIL, "a@test.com"), "@type": EMAIL, address: "a@test.com" });
+		expect(await read(MEDIA_TYPE.turtle)).toMatchObject({ ok: false, refused: { cause: REFUSAL_CAUSE.invalid, field: MODIFIER.as.slot } });
 	});
 
 	it("fails where the store doesn't hold the record", async () => {

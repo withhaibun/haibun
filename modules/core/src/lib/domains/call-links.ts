@@ -13,9 +13,10 @@ export type TWaypointFills = z.infer<typeof WaypointFillsSchema>;
 
 /** The IANA link relations a dereferenced record states among its links: `self` reads the record again, `collection` reads its
  *  type's records, `describes` reads the records of the type it describes (RFC 6892), and `edit` writes its fields (RFC 5023). `create` is the call that creates a record of a type, with the type and the data under
- *  the call's params, and `recall` is the call that recalls a claim for a reason a reader states. A
+ *  the call's params, `recall` is the call that recalls a claim for a reason a reader states, and `content` is the read of the bytes a
+ *  record describes, as a File's, which the record's content address serves. A
  *  page resolves an operation on a record through the link its record states, rather than naming a step. */
-export const RECORD_REL = { self: "self", collection: "collection", describes: "describes", edit: "edit", create: "create", recall: "recall" } as const;
+export const RECORD_REL = { self: "self", collection: "collection", describes: "describes", edit: "edit", create: "create", recall: "recall", content: "content" } as const;
 
 /** A call a link names: the step it runs, by method, and the parameters it takes. A view's `next` is one, and so is the
  *  link a record offers to read it. */
@@ -32,6 +33,10 @@ export const CallLinkSchema = z.object({
 	waypointFills: WaypointFillsSchema.optional(),
 });
 export type TCallLink = z.infer<typeof CallLinkSchema>;
+
+/** A record's `_links`: each call its reader may follow, by the call's relation. */
+export const CallLinksSchema = z.record(z.string(), CallLinkSchema);
+export type TCallLinks = z.infer<typeof CallLinksSchema>;
 
 /** A link to a step that takes a record: the step's description as its summary, whether it reads or acts, the action a caller
  *  holds to call it, and whether it is a kaname step of the record's type, which a viewport shows first. */

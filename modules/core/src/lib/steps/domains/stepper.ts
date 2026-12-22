@@ -230,6 +230,10 @@ export type TStepComparison = { part: string; operator: TComparisonOperator };
 // Stepper step shape
 // ============================================================================
 
+/** A format a step states its result as text in: its media type, and, where the format is one type's alone, as a calendar's is an event's, the
+ *  type whose records it states. */
+export type TStepFormat = { mediaType: string; of?: string };
+
 type TStepperStepBase = TStepReads & {
 	description: string;
 	/** The media type of the step's description, where the step declares one. A surface that shows the description renders it in
@@ -262,6 +266,8 @@ type TStepperStepBase = TStepReads & {
 	purityOfStatement?: boolean;
 	unique?: boolean;
 	fallback?: boolean;
+	/** The formats the step states its result as text in, beside its products, each of which a call names by its media type under `as`. */
+	formats?: readonly TStepFormat[];
 	/** A step a key calls proving only that it holds itself: an invocation of the key's own root, without a delegation from the
 	 *  instance, as a key reads what was delegated to it. The verifier admits such a proof for the action of each step that states
 	 *  this, with its reason. The step's descriptor serves the reason, and a repository's grants.json records it. */

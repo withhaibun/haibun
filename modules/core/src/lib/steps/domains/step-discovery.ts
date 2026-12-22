@@ -17,6 +17,7 @@ import { Access, AccessLevelSchema } from "../../domains/resources.js";
 import { EntailmentSchema } from "../../records/domains/claim.js";
 import { RemedySchema } from "../../transport/domains/rpc-wire.js";
 import { contractLines, StepContractSchema } from "./contract.js";
+import type { TStepFormat } from "./stepper.js";
 import { SourceLinkSchema, type TDeclaredLine, type TRepositoryLocation, type TSourceLink } from "../../domains/source-link.js";
 import { DomainUiSchema } from "../../domains/domain-preview.js";
 import type { TRegisteredDomain } from "../../domains/resources.js";
@@ -74,6 +75,8 @@ const StepCaseSchema = z
 	.strict();
 export type TStepCaseDescriptor = z.infer<typeof StepCaseSchema>;
 
+const StepFormatSchema = z.object({ mediaType: z.string().min(1), of: z.string().min(1).optional() }).strict() satisfies z.ZodType<TStepFormat>;
+
 export const StepDescriptorSchema = z
 	.object({
 		method: StepMethodSchema,
@@ -115,6 +118,9 @@ export const StepDescriptorSchema = z
 		/** The steps the resolver drops from a line's candidates where this step also matches the line, each by its stepper and its step's name
 		 *  with a point between them. A caller that names a step two steppers offer takes the one that precludes the other. */
 		precludes: z.array(z.string()).optional(),
+		/** The formats the step states its result as text in, each by its media type, which a call names under `as`, and the type it is limited
+		 *  to where it states that type's records alone. */
+		formats: z.array(StepFormatSchema).min(1).optional(),
 		/** Whether the step's result is the response to the turn that called it. That turn ends with the result and doesn't
 		 *  send its model another request. */
 		answersTheTurn: z.boolean(),

@@ -1208,6 +1208,12 @@
 									"featureRuns"
 								],
 								"additionalProperties": false
+							},
+							"heldWhile": {
+								"type": "string",
+								"enum": [
+									"feature-runs"
+								]
 							}
 						},
 						"required": [
@@ -3452,6 +3458,12 @@
 									"featureRuns"
 								],
 								"additionalProperties": false
+							},
+							"heldWhile": {
+								"type": "string",
+								"enum": [
+									"feature-runs"
+								]
 							}
 						},
 						"required": [

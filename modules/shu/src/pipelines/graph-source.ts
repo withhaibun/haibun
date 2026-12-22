@@ -5,7 +5,7 @@
  */
 import { MAX_PAGE_ROWS, buildResourceRels, isVocabularyEdge, pageLimit, enumValuesOf, selectFieldsOf } from "@haibun/core/lib/domains/hypermedia.js";
 import { hypermediaDomainMap, linkVocabularyFor } from "@haibun/core/lib/domains/domains.js";
-import { Access, AccessQuery, LinkRelations, RESOURCE_LABEL, storeScopeFor, type AccessLevel, type AccessQueryLevel } from "@haibun/core/lib/domains/resources.js";
+import { Access, AccessQuery, LinkRelations, RESOURCE_LABEL, storeScopeFor, type AccessLevel } from "@haibun/core/lib/domains/resources.js";
 import { topologyEdges, type THypermediaTopology } from "@haibun/core/lib/domains/domain-topology.js";
 import type { TLinkVocabulary } from "@haibun/core/lib/mdld/domains/typed-links.js";
 import { readCeiling, runReadingAt } from "@haibun/core/lib/domains/capability-context.js";
@@ -24,8 +24,7 @@ import { readTaskStates, taskTypes, type TTaskStatesPorts } from "@haibun/core/l
 import type { TTaskStatesRead } from "@haibun/core/lib/records/domains/task-state.js";
 import { withOntologySchema } from "../derivations/ontology-projection.js";
 import { buildGraphModelFromQuads } from "../derivations/graph-model.js";
-import { recordFrame } from "../derivations/record-frame.js";
-import { recordsWithEdges, recordWithEdges } from "@haibun/core/lib/records/pipelines/record-reads.js";
+import { recordsWithEdges } from "@haibun/core/lib/records/pipelines/record-reads.js";
 import { readIdOf } from "@haibun/core/lib/records/derivations/record-iri.js";
 import type { GraphEdge, GraphNode } from "../domains/graph-model.js";
 import type { TOpenPeerGraphSource, TPeerCalls } from "../ports.js";
@@ -306,11 +305,4 @@ export async function selectValues(world: TWorld, label: string): Promise<Record
 		}),
 	);
 	return Object.fromEntries(offered.flatMap((entry) => (entry === undefined ? [] : [entry])));
-}
-
-/** Returns the record of `label` and `id` in `store` with its edges either way, how many edges point at it, and the frame of a
- *  Class or Property record; undefined where the store doesn't hold it. */
-export async function recordWithFrame(store: Parameters<typeof recordWithEdges>[0], label: string, id: string, accessLevel: AccessQueryLevel) {
-	const held = await recordWithEdges(store, label, id, accessLevel);
-	return held === undefined ? undefined : { ...held, frame: recordFrame(label, held) };
 }

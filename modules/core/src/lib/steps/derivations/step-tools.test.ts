@@ -3,7 +3,9 @@ import { AStepper, declareSteps, type IStepperCycles } from "../domains/stepper.
 import { OK } from "../../domains/protocol.js";
 import { getDefaultWorld } from "../../test/lib.js";
 import { TEST_STEP } from "../../test/test-step.js";
-import { stepDeclaration } from "./step-tools.js";
+import { MODIFIER_USE, withModifiers } from "../../domains/modifiers.js";
+import { MEDIA_TYPE } from "../../domains/media-types.js";
+import { FORMATS_NOT_NAMED, stepDeclaration } from "./step-tools.js";
 
 /** A stepper whose concerns state the action phrase of one of its two steps. */
 class PhrasedStepper extends AStepper {
@@ -22,5 +24,21 @@ describe("a step's descriptor", () => {
 		await stepper.setWorld(world, [stepper]);
 		const phraseOf = (key: "archive" | "purge") => stepDeclaration(stepper, key, stepper.steps[key], world).descriptor.phrase;
 		expect([phraseOf("archive"), phraseOf("purge")]).toEqual(["archive the record", undefined]);
+	});
+
+	it("states the formats a step declares, and refuses formats that a call of the step can't name", async () => {
+		const formats = [{ mediaType: MEDIA_TYPE.jsonld }, { mediaType: MEDIA_TYPE.calendar, of: "Event" }];
+		class FormattedStepper extends AStepper {
+			description = "Two steps that state formats, one of which doesn't take the modifier that names one.";
+			steps = declareSteps({
+				named: { description: TEST_STEP, gwta: withModifiers("state the record", { as: MODIFIER_USE.optional }), formats, action: () => Promise.resolve(OK) },
+				unnamed: { description: TEST_STEP, gwta: "state the thing", formats, action: () => Promise.resolve(OK) },
+			});
+		}
+		const world = getDefaultWorld();
+		const stepper = new FormattedStepper();
+		await stepper.setWorld(world, [stepper]);
+		expect(stepDeclaration(stepper, "named", stepper.steps.named, world).descriptor.formats).toEqual(formats);
+		expect(() => stepDeclaration(stepper, "unnamed", stepper.steps.unnamed, world)).toThrow(FORMATS_NOT_NAMED);
 	});
 });
