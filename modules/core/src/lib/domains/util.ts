@@ -123,26 +123,17 @@ export function errorDetail(err: unknown): string {
 }
 
 /** Refuses a module option whose value doesn't parse, and warns of one whose prefix doesn't name a loaded stepper, apart from an option
- *  in `inherited`, which a supervisor's environment passed to this process for steppers of its own. */
-export function verifyExtraOptions(inExtraOptions: TModuleOptions, csteppers: CStepper[], inherited: readonly string[]) {
-	const moduleOptions = { ...inExtraOptions };
-	Object.entries(moduleOptions).map(([option, value]) => {
-		const foundStepperParseResult = getStepperOptionValue(option, value, csteppers);
-
-		if (foundStepperParseResult === undefined) {
+ *  in `inherited`, which a supervisor's environment passed to this process for steppers of its own. A refusal names the option alone,
+ *  since the values of the others can hold keys. */
+export function verifyExtraOptions(moduleOptions: TModuleOptions, csteppers: CStepper[], inherited: readonly string[]) {
+	for (const [option, value] of Object.entries(moduleOptions)) {
+		const parsed = getStepperOptionValue(option, value, csteppers);
+		if (parsed === undefined) {
 			if (!inherited.includes(option)) console.warn(`ignoring option ${option}: its prefix doesn't name a loaded stepper. Load that stepper or remove the option.`);
-			delete moduleOptions[option];
-			return;
-		} else if (foundStepperParseResult.parseError) {
-			throw Error(`the value of option ${option} in ${JSON.stringify(moduleOptions)} doesn't parse: ${foundStepperParseResult.parseError}. Correct the value.`);
+		} else if (parsed.parseError) {
+			throw Error(`the value of option ${option} doesn't parse: ${parsed.parseError}. Correct the value.`);
 		}
-		delete moduleOptions[option];
-	});
-
-	if (Object.keys(moduleOptions).length > 0) {
-		throw Error(`the loaded steppers don't declare the options ${JSON.stringify(moduleOptions)}. Remove them or load the steppers that declare them.`);
 	}
-	return;
 }
 
 export async function setStepperWorldsAndDomains(steppers: AStepper[], world: TWorld) {

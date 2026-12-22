@@ -164,6 +164,17 @@ describe("getStepperOptions", () => {
 		expect(spy).not.toHaveBeenCalled();
 		spy.mockRestore();
 	});
+	it("names only the option whose value doesn't parse, and none of the other options' values", () => {
+		class Keyed extends AStepper implements IHasOptions {
+			description = "a stepper with a key";
+			options = { KEY: { desc: "a key", parse: (result: string) => ({ result }) }, PORT: { desc: "a port", parse: () => ({ parseError: "not a port" }) } };
+			steps = declareSteps({});
+		}
+		const optionOf = (name: "KEY" | "PORT") => util.getStepperOptionName(Keyed, name);
+		const refused = () => util.verifyExtraOptions({ [optionOf("KEY")]: "sk-held-elsewhere", [optionOf("PORT")]: "x" }, [Keyed], []);
+		expect(refused).toThrow(optionOf("PORT"));
+		expect(refused).not.toThrow(/sk-held-elsewhere/);
+	});
 });
 
 describe("check module is class", () => {
