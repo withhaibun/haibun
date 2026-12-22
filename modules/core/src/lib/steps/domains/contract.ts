@@ -12,7 +12,7 @@ import type { TVerdict } from "../../domains/protocol.js";
 import type { TRecordName, WRITE_VERB } from "../../records/domains/unit.js";
 import { isRead, leavesRecord } from "../../domains/actions.js";
 import { HAIBUN_URN, OUTSIDE_ACTION, type TOutsideAction } from "../../domains/vocabularies.js";
-import { isPersisted, levelsOf, topologyEdges, type AccessLevel, type TDomainTopology, type THypermediaTopology } from "../../domains/resources.js";
+import { isPersisted, levelsOf, topologyEdges, type AccessLevel, type TDomainTopology, type THypermediaTopology, type TRecordNamespace } from "../../domains/resources.js";
 
 /** The key of the form that names the statement parameter whose products a step returns as its own. */
 const OF = "of";
@@ -296,9 +296,11 @@ export type TContractChecking = { readonly statements: readonly TStatement[]; re
 /** A call's check: each statement's verdict, and the N3 facts the check read, the call's and those of the records it read. */
 export type TContractChecked = { readonly verdicts: readonly TStatementVerdict[]; readonly facts: string };
 
-/** The namespace of the IRI of each check of a contract, and the predicate that relates a check to the formula of the facts it read. */
+/** The namespace of the IRI of each check of a contract, the predicate that relates a check to the formula of the facts it read, and the
+ *  predicate that relates it to the namespace those facts name the instance's records under, which changes with the instance's origin. */
 export const CHECK_NAMESPACE = HAIBUN_URN.check;
 export const CHECK_READ = `${CHECK_NAMESPACE}read`;
+export const CHECK_RECORDS = `${CHECK_NAMESPACE}records`;
 /** The check of the records an assumed step's call wrote, against the fields each one's type states every member has. */
 export const ASSUMED_CHECK = "assumed";
 
@@ -317,8 +319,10 @@ export const requiredRelation = ({ persistedAs, key }: TField, iri: string): TRe
 	rules: `{ ?record <${iri}> ?value } => { (?record) <${RELATION_NAMESPACE}${persistedAs}_has_${key}> true } .`,
 });
 
-/** Returns a check's facts as N3: the check's IRI related by `CHECK_READ` to the formula of the facts it read. */
-export const checkN3 = (check: TContractCheck | typeof ASSUMED_CHECK | TClaimCheck, facts: string): string => `<${CHECK_NAMESPACE}${check}> <${CHECK_READ}> { ${facts} } .`;
+/** Returns a check's facts as N3: the check's IRI related by `CHECK_RECORDS` to the namespace of `records`, which the facts name the
+ *  instance's records under, and by `CHECK_READ` to the formula of the facts it read. */
+export const checkN3 = (check: TContractCheck | typeof ASSUMED_CHECK | TClaimCheck, facts: string, { namespace }: TRecordNamespace): string =>
+	`<${CHECK_NAMESPACE}${check}> <${CHECK_RECORDS}> <${namespace}> ; <${CHECK_READ}> { ${facts} } .`;
 
 /** Returns the statements of a step's contract that a check of `check` reads, empty where the contract doesn't state them, and
  *  the fields the contract states complete. */

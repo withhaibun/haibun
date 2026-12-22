@@ -26,10 +26,8 @@ import { writeAnnotation } from "@haibun/core/lib/records/pipelines/discourse-wr
 import { testStepRecord } from "@haibun/core/lib/test/declared-types.js";
 import type { TRecordName } from "@haibun/core/lib/records/domains/unit.js";
 import { logicEngine, reasoner } from "../root.js";
-import { contractChecks, contractProofs } from "../pipelines/contract-checks.js";
+import { checkFrames, contractChecks, contractProofs } from "../pipelines/contract-checks.js";
 import { translatedChecks } from "../pipelines/translated.js";
-import { proofFrames } from "../derivations/proof-frames.js";
-import { recordTermsOf } from "../pipelines/record-terms.js";
 import { ANCHOR_RELATIONS, anchorCurrentCheck } from "./anchor-relations.js";
 import { declareDomain } from "@haibun/core/lib/domains/declared-at.js";
 
@@ -114,11 +112,7 @@ describe("anchor_current", () => {
 			(await assumedClaims(scope, [finding], check, claimChecks)).claims.find(({ test }) => test === `the ${finding.label}'s passages quote their Bodies as they read`)?.verdict;
 		expect(await passages()).toBe(VERDICT.proved);
 		const { checks } = await assumedClaims(scope, [finding], check, claimChecks);
-		const frames = proofFrames(
-			await contractProofs(ANCHOR_RELATIONS, reasoner(), checks.join("\n")),
-			{ persistedAs: "SeqPath", id: "the-step" },
-			await recordTermsOf(world.domains, world.runtime.records),
-		);
+		const frames = await checkFrames(world.domains, await contractProofs(ANCHOR_RELATIONS, reasoner(), checks.join("\n")), { persistedAs: "SeqPath", id: "the-step" });
 		expect(
 			frames.derived.map(({ dl }) => dl),
 			"the why view frames the claim's proof",

@@ -14,7 +14,7 @@ import { SHU_TAG } from "../../domains/elements.js";
 import { checkN3, CONTRACT_CHECK } from "@haibun/core/lib/steps/domains/contract.js";
 import { dataSetLabel, recordTypeNotShownRefusal, stepNotReadMessage, stepTitle, type ShuStepDetail } from "./shu-step-detail.js";
 import { readAgainSaid } from "./shu-refusal.js";
-import { Access, EDGE, SEQ_PATH_LABEL } from "@haibun/core/lib/domains/resources.js";
+import { Access, EDGE, SEQ_PATH_LABEL, UNSERVED_RECORDS } from "@haibun/core/lib/domains/resources.js";
 import { SHARED_GRAPH } from "@haibun/core/lib/quad-types.js";
 import { VARIABLE_FIELD } from "@haibun/core/lib/records/domains/variables.js";
 import { installServedConduit } from "../root.js";
@@ -94,7 +94,7 @@ describe("shu-step-detail", () => {
 			accessLevel: Access.private,
 			level: "info",
 			generatedAtTime: new Date(1000).toISOString(),
-			contract: checkN3(CONTRACT_CHECK.requires, ""),
+			contract: checkN3(CONTRACT_CHECK.requires, "", UNSERVED_RECORDS),
 		};
 		await store.merge({ ...contracted, id: `${ACTUALITY_FEATURE}.0.3`, actionStatus: "passed" });
 		await store.merge({ ...contracted, id: `${ACTUALITY_FEATURE}.0.4`, actionStatus: "failed", error: "The call is refused before its action runs" });

@@ -16,7 +16,7 @@ import { refDomainKey } from "@haibun/core/lib/domains/domains.js";
 import { DEF_PROTO_OPTIONS, failWithDefaults } from "@haibun/core/lib/test/lib.js";
 import { actionOKWithProducts } from "@haibun/core/lib/domains/util.js";
 import { CONTINUE_AFTER_ERROR, RECORDED_STATUS, VERDICT } from "@haibun/core/lib/domains/protocol.js";
-import { Access, LinkRelations, SEQ_PATH_LABEL, AccessQuery } from "@haibun/core/lib/domains/resources.js";
+import { Access, LinkRelations, recordsAt, SEQ_PATH_LABEL, AccessQuery } from "@haibun/core/lib/domains/resources.js";
 import { WRITE_VERB } from "@haibun/core/lib/records/domains/unit.js";
 import { CONTRACT_STATE, SEQ_PATH_FIELD, stepLine } from "@haibun/core/lib/actuality/domains/seq-path.js";
 import { readUpTo } from "@haibun/core/lib/records/pipelines/record-reads.js";
@@ -171,6 +171,8 @@ describe("dispatch's check of a call against its step's contract", () => {
 		const refutedBy = await why(required);
 		expect(refutedBy, "EYE's proof of the refused check concludes the revocation").toContain("revoked_grant(urn:grant:revoked)");
 		expect(refutedBy.join("\n"), "and lists the held grant's revocation among its assumptions").toContain("2026-11-01T00:00:00Z");
+		world.runtime.records = recordsAt("https://moved.example");
+		expect(await why(required), "a why reads the check's records under the namespace the check states, whatever origin the instance has since").toEqual(refutedBy);
 		expect(record(fromNamedRevoked)?.[SEQ_PATH_FIELD.error], "the check reads the held grant a derivation of the line's name names").toContain(
 			"its contract requires that not that TestGrant:grantNamed(name) is revoked, which is refuted",
 		);

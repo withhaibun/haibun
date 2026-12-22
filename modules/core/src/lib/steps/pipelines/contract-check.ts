@@ -57,7 +57,7 @@ export async function contractChecked(world: TWorld, step: TStepperStep, check: 
 	const products = call.products === undefined ? {} : { products: checkedValue(world, contractProducts(step).domain, call.products) };
 	const links = [...domainOf].flatMap(([name, domain]) => (normalizeDomainKey(domain) === DOMAIN_LINK ? [name] : []));
 	const { verdicts, facts } = await proverOf(world).checkContract(world, checking, { ...call, parameters, ...products, links });
-	const checked = checkN3(check, facts);
+	const checked = checkN3(check, facts, world.runtime.records);
 	const refusing = verdicts.find(({ verdict }) => verdict !== VERDICT.proved);
 	if (refusing === undefined) return { checked };
 	const { verdict, decidedBy, sentence } = refusing;
@@ -95,7 +95,7 @@ export async function assumedChecked(world: TWorld): Promise<TAssumedChecked | u
 		return { subject: name, test: `the ${name.label} has its ${key}`, field: key, verdict: held.verdict, proof: held.decidedBy };
 	});
 	const claimed = await prover.assumedClaims(world, [...records.values()]);
-	const checks = [...(checked === undefined ? [] : [checkN3(ASSUMED_CHECK, checked.facts)]), ...claimed.checks];
+	const checks = [...(checked === undefined ? [] : [checkN3(ASSUMED_CHECK, checked.facts, world.runtime.records)]), ...claimed.checks];
 	return { checks: checks.length === 0 ? undefined : checks.join("\n"), claims: [...fields, ...claimed.claims] };
 }
 

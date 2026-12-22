@@ -5,7 +5,19 @@
  */
 import { describe, expect, it } from "vitest";
 import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
-import { checkN3, CONTRACT_CHECK, doesntHold, field, holds, parameter, PRINCIPAL, PRODUCTS, type TStatement } from "@haibun/core/lib/steps/domains/contract.js";
+import {
+	CHECK_NAMESPACE,
+	CHECK_READ,
+	checkN3,
+	CONTRACT_CHECK,
+	doesntHold,
+	field,
+	holds,
+	parameter,
+	PRINCIPAL,
+	PRODUCTS,
+	type TStatement,
+} from "@haibun/core/lib/steps/domains/contract.js";
 import { CONTROLS_GRANT, GRANT, REVOKED_GRANT, SHARES_ACTION } from "@haibun/core/lib/test/contract-grants.js";
 import { declaredFieldIri } from "@haibun/core/lib/domains/hypermedia.js";
 import { registerDomains } from "@haibun/core/lib/domains/domains.js";
@@ -13,9 +25,8 @@ import { NODE_KEY } from "@haibun/core/lib/records/domains/unit.js";
 import { recordTermsOf } from "./record-terms.js";
 import { getDefaultWorld } from "@haibun/core/lib/test/lib.js";
 import { logicEngine, reasoner } from "../root.js";
-import { DERIVE, contractChecks, contractProofs } from "./contract-checks.js";
+import { DERIVE, checkFrames, checkRecordsRefusal, checksIn, contractChecks, contractProofs } from "./contract-checks.js";
 import { STATEMENT_REFERS_TO_PRODUCTS } from "../derivations/contract-terms.js";
-import { proofFrames } from "../derivations/proof-frames.js";
 import { declareDomain } from "@haibun/core/lib/domains/declared-at.js";
 
 /** A grant as a call states it: the node of a stored grant. */
@@ -72,8 +83,8 @@ describe("a call's check against its contract's statements", () => {
 		expect(checked.verdicts.map(({ verdict, decidedBy }) => [verdict, decidedBy])).toEqual([
 			[VERDICT.refuted, `the call's facts derive ( ${iri("urn:cap:parent")} ) <urn:haibun:relation:revoked_grant> true .`],
 		]);
-		const proofs = await contractProofs([SHARES_ACTION, REVOKED_GRANT, CONTROLS_GRANT], reasoner(), checkN3(CONTRACT_CHECK.requires, checked.facts));
-		const frames = proofFrames(proofs, { persistedAs: "SeqPath", id: "the-step" }, await recordTermsOf(world.domains, world.runtime.records));
+		const proofs = await contractProofs([SHARES_ACTION, REVOKED_GRANT, CONTROLS_GRANT], reasoner(), checkN3(CONTRACT_CHECK.requires, checked.facts, world.runtime.records));
+		const frames = await checkFrames(world.domains, proofs, { persistedAs: "SeqPath", id: "the-step" });
 		expect(frames.assumptions.map(({ dl }) => dl).join("\n"), "the revocation the check read is an assumption").toContain("2026-11-01T00:00:00Z");
 		expect(
 			frames.assumptions.map(({ fact }) => fact),
@@ -82,6 +93,11 @@ describe("a call's check against its contract's statements", () => {
 		const revoked = frames.derived.find(({ dl }) => dl === "revoked_grant(urn:cap:parent)");
 		expect(revoked?.name.split(" ")[0], "the selected triple is in the conclusion").toBe("conclusion");
 		expect(revoked?.nodes, "the conclusion names the record it states, which the graph view highlights").toEqual(["urn:cap:parent"]);
+	});
+
+	it("refuses a stored check that doesn't state the namespace its facts name records under", () => {
+		const check = `${CHECK_NAMESPACE}${CONTRACT_CHECK.requires}`;
+		expect(() => checksIn(`<${check}> <${CHECK_READ}> { <urn:a> <urn:b> <urn:c> } .`)).toThrow(checkRecordsRefusal(check));
 	});
 
 	it("reads a statement the call's facts don't derive as unknown, since the open world doesn't read it as false", { timeout: 60_000 }, async () => {

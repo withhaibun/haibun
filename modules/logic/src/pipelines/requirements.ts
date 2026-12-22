@@ -184,7 +184,7 @@ export async function requirementDerivation(
 	);
 	const gapsOf = proof.gives.filter(({ predicate }) => predicate.equals(EARL_TERM.gap)).map(({ subject }) => terms.recordAt(subject));
 	const named = [...new Set(gapsOf.flatMap((record) => (record === undefined ? [] : [curieOf({ label: record.persistedAs, id: record.id })])))];
-	const { assumptions, derived } = proofFrames([proof], { persistedAs: requirement.persistedAs, id: requirement.id }, terms);
+	const { assumptions, derived } = proofFrames([{ proof, terms }], { persistedAs: requirement.persistedAs, id: requirement.id });
 	const frames = [...assumptions, ...derived];
 	const causes = [
 		...(verdict === VERDICT.proved || named.length === 0 ? [] : [`${named.join(", ")}, part of ${key}, ${named.length === 1 ? "isn't" : "aren't"} told true`]),

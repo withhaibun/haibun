@@ -25,7 +25,7 @@ import { factsOfRecord, readerOf, recordsHoldingValues } from "./reads.js";
 import { explain } from "./reason.js";
 import type { TTranslatedCheck } from "./translated.js";
 import { ASSUMED_CHECK, CLAIM_CHECK, CLAIM_CHECK_IRIS, checkN3, type TClaimCheck, type TField, type TStatementVerdict } from "@haibun/core/lib/steps/domains/contract.js";
-import { checksIn } from "./contract-checks.js";
+import { checksIn, type TCheckProof } from "./contract-checks.js";
 import type { TAssumedClaims } from "@haibun/core/lib/actuality/ports.js";
 import type { TProof } from "../domains/reasoning.js";
 import { recordPremisesOf } from "../derivations/proof.js";
@@ -105,7 +105,10 @@ async function consistency(scope: TClaimScope, label: string, written: readonly 
 	return {
 		claims,
 		// Only a clash reads the reasoner's proof of the query, since each other claim states that nothing of it was derived.
-		checks: clashing.size === 0 ? [] : [checkN3(CLAIM_CHECK.consistency, premisesText(terms, await proofOf(scope, [basis.axioms, basis.closure, records].join("\n"), query)))],
+		checks:
+			clashing.size === 0
+				? []
+				: [checkN3(CLAIM_CHECK.consistency, premisesText(terms, await proofOf(scope, [basis.axioms, basis.closure, records].join("\n"), query)), scope.records)],
 	};
 }
 
@@ -188,7 +191,10 @@ async function identities(scope: TClaimScope, label: string, written: readonly T
 	return {
 		claims,
 		// Only an identity reads the reasoner's proof of the pairs, since each other record shares no value the rules read.
-		checks: pairs.length === 0 ? [] : [checkN3(CLAIM_CHECK.identity, premisesText(terms, await proofOf(scope, [basis.axioms, basis.closure, records].join("\n"), SAME_AS_QUERY)))],
+		checks:
+			pairs.length === 0
+				? []
+				: [checkN3(CLAIM_CHECK.identity, premisesText(terms, await proofOf(scope, [basis.axioms, basis.closure, records].join("\n"), SAME_AS_QUERY)), scope.records)],
 	};
 }
 
@@ -208,7 +214,7 @@ async function passageClaims(scope: TClaimScope, check: TAnchorCheck, written: r
 				const { verdict, decidedBy, facts } = await check(subject, [{ persistedAs: subject.label, key: EVIDENCE_EDGE.rel }]);
 				if (verdict === VERDICT.contradiction) throw new Error(`the check of the ${subject.label} ${subject.id}'s passages doesn't state a claim's verdict`);
 				const claim: TAssumedClaim = { subject, test: `the ${subject.label}'s passages quote their Bodies as they read`, verdict, proof: decidedBy };
-				return { claim, check: checkN3(ASSUMED_CHECK, facts) };
+				return { claim, check: checkN3(ASSUMED_CHECK, facts, scope.records) };
 			}),
 	);
 	return { claims: checked.map(({ claim }) => claim), checks: checked.map(({ check: read }) => read) };
@@ -238,14 +244,14 @@ const CLAIM_QUERIES: Record<TClaimCheck, (scope: TClaimScope) => string> = {
 
 /** Returns EYE's proof of each claim check of `checks`, the N3 an assumed step's record holds: the check's query proved again under
  *  the rules of OWL 2 RL from the ontology and the premises the check holds, so the why view frames what the claim's proof read. */
-export function claimProofs(scope: TClaimScope, checks: string): Promise<TProof[]> {
+export function claimProofs(scope: TClaimScope, checks: string): Promise<TCheckProof[]> {
 	const basis = queryBasis(scope.domains);
 	return Promise.all(
-		checksIn(checks).flatMap(({ check, facts }) => {
+		checksIn(checks).flatMap(({ check, facts, records }) => {
 			const claim = CLAIM_CHECK_IRIS.get(check);
 			if (claim === undefined) return [];
 			const reasoning = { ruleSets: [RULE_SET.owlRl], rules: [basis.axioms, basis.closure, facts].join("\n"), query: CLAIM_QUERIES[claim](scope), closedOver: [] };
-			return [explain(scope.reasoner, scope.store, scope.domains, scope.records, reasoning).then(({ proof }) => proof)];
+			return [explain(scope.reasoner, scope.store, scope.domains, records, reasoning).then(({ proof }) => ({ proof, records }))];
 		}),
 	);
 }

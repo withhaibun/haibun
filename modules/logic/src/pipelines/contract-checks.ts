@@ -11,12 +11,14 @@
 import type { TProver } from "@haibun/core/lib/actuality/ports.js";
 import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
 import { DataFactory } from "n3";
-import { CHECK_READ, CLAIM_CHECK_IRIS, type TRelation, type TStatement, type TStatementVerdict } from "@haibun/core/lib/steps/domains/contract.js";
+import { RECORD_PREFIX, type TRecordNamespace, type TRegisteredDomain } from "@haibun/core/lib/domains/resources.js";
+import { CHECK_READ, CHECK_RECORDS, CLAIM_CHECK_IRIS, type TRelation, type TStatement, type TStatementVerdict } from "@haibun/core/lib/steps/domains/contract.js";
 import { statementSentence } from "@haibun/core/lib/steps/derivations/predicate-registry.js";
 import { callFacts, callTriple, fieldPredicate, referencedRecords, relationPredicate, relationReads, relationsQuery, tripleKey } from "../derivations/contract-terms.js";
 import { patternText, quadsOf, quadsText } from "../derivations/n3.js";
 import { recordTermsOf } from "./record-terms.js";
 import { proofOf } from "../derivations/proof.js";
+import { proofFrames, type TProofFrames } from "../derivations/proof-frames.js";
 import type { TProof } from "../domains/reasoning.js";
 import type { TLogicEngine, TReasoner } from "../ports.js";
 import { derive } from "./reason.js";
@@ -67,22 +69,44 @@ export function contractChecks(relations: readonly TRelation[], reasoner: TReaso
 	};
 }
 
+/** EYE's proof of a check a step's record holds, with the namespace its terms name the instance's records under. */
+export type TCheckProof = { readonly proof: TProof; readonly records: TRecordNamespace };
+
+/** Returns the frames of the proofs of the checks of the step whose record `step` names, each proof's records named under the namespace its
+ *  check states, so a step's record reads the same after the instance's origin changes. */
+export const checkFrames = async (
+	domains: Readonly<Record<string, TRegisteredDomain>>,
+	proofs: readonly TCheckProof[],
+	step: Parameters<typeof proofFrames>[1],
+): Promise<TProofFrames> => proofFrames(await Promise.all(proofs.map(async ({ proof, records }) => ({ proof, terms: await recordTermsOf(domains, records) }))), step);
+
 /** Returns EYE's proof of each check whose facts `checks` states as N3, in the order it states them, over the rules of `relations`. */
-export function contractProofs(relations: readonly TRelation[], reasoner: TReasoner, checks: string): Promise<TProof[]> {
+export function contractProofs(relations: readonly TRelation[], reasoner: TReasoner, checks: string): Promise<TCheckProof[]> {
 	const rules = rulesOf(relations);
 	// A claim proved under the ontology is proved again under its rules (`claimProofs`), so a contract's proof reads the other checks.
 	const read = checksIn(checks).filter(({ check }) => !CLAIM_CHECK_IRIS.has(check));
 	return Promise.all(
-		read.map(async ({ facts }) => proofOf(await derive(reasoner, `${rules}\n${facts}`, relationsQuery(relations), true, {}, "a why view reads the facts a contract's check read"))),
+		read.map(async ({ facts, records }) => ({
+			proof: proofOf(await derive(reasoner, `${rules}\n${facts}`, relationsQuery(relations), true, {}, "a why view reads the facts a contract's check read")),
+			records,
+		})),
 	);
 }
 
-/** Returns each check `checks` states as N3, by the IRI of its check, with the facts it read as N3 of their own. */
-export function checksIn(checks: string): { check: string; facts: string }[] {
+/** The refusal of a check that doesn't state the namespace its facts name records under, so its facts can't be read as facts of records. */
+export const checkRecordsRefusal = (check: string): string =>
+	`the check ${check} of the step's record doesn't state the namespace its facts name records under, so the records its proof read can't be found. Call the step again, which records the check with its namespace.`;
+
+/** Returns each check `checks` states as N3, by the IRI of its check, with the facts it read as N3 of their own and the namespace they
+ *  name the instance's records under. */
+export function checksIn(checks: string): { check: string; facts: string; records: TRecordNamespace }[] {
 	const quads = quadsOf(checks);
-	return quads.flatMap(({ subject, predicate, object, graph }) =>
-		graph.termType === "DefaultGraph" && predicate.value === CHECK_READ
-			? [{ check: subject.value, facts: quadsText(quads.filter((quad) => quad.graph.equals(object)).map((quad) => DataFactory.quad(quad.subject, quad.predicate, quad.object))) }]
-			: [],
-	);
+	const stated = quads.filter(({ graph }) => graph.termType === "DefaultGraph");
+	return stated.flatMap(({ subject, predicate, object }) => {
+		if (predicate.value !== CHECK_READ) return [];
+		const namespace = stated.find((quad) => quad.subject.equals(subject) && quad.predicate.value === CHECK_RECORDS)?.object.value;
+		if (namespace === undefined) throw new Error(checkRecordsRefusal(subject.value));
+		const facts = quadsText(quads.filter((quad) => quad.graph.equals(object)).map((quad) => DataFactory.quad(quad.subject, quad.predicate, quad.object)));
+		return [{ check: subject.value, facts, records: { prefix: RECORD_PREFIX, namespace } }];
+	});
 }

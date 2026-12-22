@@ -30,6 +30,8 @@ type TNameOf = (term: Term) => string;
 
 /** The terms a proof's frames read: the record each IRI names. */
 type TFrameTerms = Pick<TRecordTerms, "recordAt">;
+/** A proof, with the terms that name its records. */
+type TProofRead = { readonly proof: TProof; readonly terms: TFrameTerms };
 
 /** Returns the names `terms` gives the graph: a record's IRI as the record's id, and any other term as its value. */
 const drawnNames =
@@ -90,9 +92,10 @@ function statedIn(proof: TProof): TStated[] {
 }
 
 /** Returns the frames of each proof of `proofs`, in their order, as the proofs of the checks of the step whose record `step` names,
- *  each term named as the graph draws the record `terms` reads it as. */
-export function proofFrames(proofs: readonly TProof[], step: NonNullable<TFrame["assertedBy"]>, terms: TFrameTerms): TProofFrames {
-	const stated = proofs.flatMap(statedIn);
-	const framesOf = (assumed: boolean): TFrame[] => stated.flatMap((one, at) => ((one.part === PROOF_PART.assumption) === assumed ? [frameOf(one, at + 1, step, terms)] : []));
+ *  each term named as the graph draws the record the proof's terms read it as. */
+export function proofFrames(proofs: readonly TProofRead[], step: NonNullable<TFrame["assertedBy"]>): TProofFrames {
+	const stated = proofs.flatMap(({ proof, terms }) => statedIn(proof).map((one) => ({ one, terms })));
+	const framesOf = (assumed: boolean): TFrame[] =>
+		stated.flatMap(({ one, terms }, at) => ((one.part === PROOF_PART.assumption) === assumed ? [frameOf(one, at + 1, step, terms)] : []));
 	return { assumptions: framesOf(true), derived: framesOf(false) };
 }
