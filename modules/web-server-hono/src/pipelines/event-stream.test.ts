@@ -12,8 +12,8 @@ import { storeDeclaring } from "@haibun/core/lib/test/declared-types.js";
 import type { TWorld } from "@haibun/core/lib/world.js";
 import { EndpointLabels } from "../domains/web-server.js";
 import type { TCapabilityVerifier } from "../ports.js";
-import { ServerHono } from "../adapters/server-hono.js";
-import { systemClock } from "@haibun/core/lib/actuality/adapters/system-clock.js";
+import type { ServerHono } from "../adapters/server-hono.js";
+import { serverOfTest } from "../test/server-of-test.js";
 import { SSETransport } from "./event-stream.js";
 import { callFailed } from "@haibun/core/lib/transport/domains/rpc-wire.js";
 
@@ -55,11 +55,6 @@ async function idsRead(reader: ReadableStreamDefaultReader<Uint8Array>, count: n
 	return { ids, ended: false };
 }
 
-/** A component call this suite doesn't make: the server's routes here aren't a component's. */
-const refusedComponent = (component: string): never => {
-	throw new Error(`the suite doesn't serve ${component}`);
-};
-
 describe("the event stream's followers", () => {
 	let world: TWorld;
 	let server: ServerHono;
@@ -68,14 +63,7 @@ describe("the event stream's followers", () => {
 	beforeEach(() => {
 		world = getDefaultWorld();
 		const store = storeDeclaring({ [EndpointLabels.Endpoint]: { id: "url" } });
-		server = new ServerHono(
-			eventHubOfTest(),
-			"/tmp",
-			() => store,
-			systemClock,
-			{ origins: [], allowedWithoutDelegation: [], admitted: [], originalUrlSecret: undefined },
-			refusedComponent,
-		);
+		server = serverOfTest(store);
 		transport = new SSETransport({ webserver: server, eventLogger: eventHubOfTest(), runtime: world.runtime, verifier: following, writesInFlight: WRITES_IN_FLIGHT });
 	});
 	afterEach(() => server.close());
@@ -121,14 +109,7 @@ describe("a follower confined to an audience", () => {
 	it("receives the public and opened events alone, since an event doesn't state the audience of its record", async () => {
 		const world = getDefaultWorld();
 		const store = storeDeclaring({ [EndpointLabels.Endpoint]: { id: "url" } });
-		const server = new ServerHono(
-			eventHubOfTest(),
-			"/tmp",
-			() => store,
-			systemClock,
-			{ origins: [], allowedWithoutDelegation: [], admitted: [], originalUrlSecret: undefined },
-			refusedComponent,
-		);
+		const server = serverOfTest(store);
 		const confined = { allowedAction: [FOLLOWS_THE_RUN], held: [FOLLOWS_THE_RUN, readAction(Access.private)], audience: "https://a.example/actors/circle" };
 		const verifier: TCapabilityVerifier = { ...following, allowing: () => Promise.resolve(confined) };
 		const transport = new SSETransport({ webserver: server, eventLogger: eventHubOfTest(), runtime: world.runtime, verifier, writesInFlight: WRITES_IN_FLIGHT });
@@ -153,14 +134,7 @@ describe("the calls served under a scoped path", () => {
 	beforeEach(() => {
 		const world = getDefaultWorld();
 		const store = storeDeclaring({ [EndpointLabels.Endpoint]: { id: "url" } });
-		server = new ServerHono(
-			eventHubOfTest(),
-			"/tmp",
-			() => store,
-			systemClock,
-			{ origins: [], allowedWithoutDelegation: [], admitted: [], originalUrlSecret: undefined },
-			refusedComponent,
-		);
+		server = serverOfTest(store);
 		transport = new SSETransport({ webserver: server, eventLogger: eventHubOfTest(), runtime: world.runtime, verifier: following, writesInFlight: WRITES_IN_FLIGHT });
 		dispatched.length = 0;
 		transport.onMessage(

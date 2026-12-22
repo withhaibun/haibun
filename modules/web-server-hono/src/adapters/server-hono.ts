@@ -33,10 +33,11 @@ import {
 	misdirected,
 	bodyLimitOf,
 	PRESENTED_AUTHORITY_HEADER,
+	ROUTE_READS,
 	isLoopback,
 } from "../domains/web-server.js";
 import type { TServing } from "../pipelines/server-settings.js";
-import type { Context, IWebServer, MiddlewareHandler, TRouteMap, TRoutePurpose, TRequestHandler } from "../ports.js";
+import type { Context, IWebServer, MiddlewareHandler, TRouteCalls, TRouteMap, TRoutePurpose, TRequestHandler } from "../ports.js";
 import { admitOpening } from "@haibun/core/lib/domains/capability-context.js";
 import { CAVEATED_ACTION } from "@haibun/core/lib/domains/caveats.js";
 
@@ -112,8 +113,8 @@ export class ServerHono implements IWebServer {
 		/** The origins the server is reached at, what every caller may do without a delegation, and the people every route
 		 *  admits by HTTP basic auth before anything else reads a request: empty, the server admits every visitor. */
 		private readonly serving: TServing,
-		/** Returns the call a route of a component runs under, which the authority holds while the component's delegation lasts. */
-		private readonly componentCall: (component: string) => TCallContext,
+		/** The call of a route of a component, and of a route that serves its reader's own reads. */
+		private readonly calls: TRouteCalls,
 	) {
 		this.allowedWithoutDelegation = serving.allowedWithoutDelegation;
 		this.origins = serving.origins;
@@ -270,14 +271,14 @@ export class ServerHono implements IWebServer {
 		return undefined;
 	}
 
-	addRoute(type: TRouteTypes, path: string, purpose: TRoutePurpose, ...handlers: TRequestHandler[]): void {
+	addRoute(type: TRouteTypes, path: string, purpose: TRoutePurpose, handler: TRequestHandler): void {
 		this.validatePurpose(purpose);
 		this.validateRouteType(type);
 		this.validatePath(path);
 		this.ensureNotMounted(type, path);
 		this.eventLogger.debug(`ServerHono: adding ${type} route at ${path} (${purpose.description})`);
-		this.registerRoute(type, path, handlers, purpose);
-		this.mount(type, path, handlers.toString(), purpose);
+		this._app.on(type.toUpperCase(), path, this.servedAs(purpose, handler));
+		this.mount(type, path, handler.toString(), purpose);
 	}
 
 	/** Mounts every HTTP method at `path` and `${path}/*` after checking purpose, path validity, and mount conflicts. */
@@ -299,9 +300,9 @@ export class ServerHono implements IWebServer {
 
 	/** Idempotent mount: no-op if the exact path is already mounted for the method. Use for
 	 *  routes that may legitimately be registered by repeated step invocations within a feature. */
-	addRouteIfAbsent(type: TRouteTypes, path: string, purpose: TRoutePurpose, ...handlers: TRequestHandler[]): void {
+	addRouteIfAbsent(type: TRouteTypes, path: string, purpose: TRoutePurpose, handler: TRequestHandler): void {
 		if (this._mounted[type][path]) return;
-		this.addRoute(type, path, purpose, ...handlers);
+		this.addRoute(type, path, purpose, handler);
 	}
 
 	checkAddStaticFolder(relativeFolder: string, mountAt: string, purpose: TRoutePurpose, ...before: MiddlewareHandler[]): void {
@@ -365,18 +366,22 @@ export class ServerHono implements IWebServer {
 		if (!statSync(folder).isDirectory()) throw new Error(`ServerHono: "${folder}" is not a directory`);
 	}
 
-	/** Returns `handler` running as its route's purpose states: a public reader for a route that states a public read, and the component's
-	 *  call for a route of a component, since a request holds only what its route states. */
-	private servedAs({ reads, component }: TRoutePurpose, handler: TRequestHandler): TRequestHandler {
-		const callOf = component !== undefined ? () => this.componentCall(component) : reads !== undefined ? () => readerAt(reads) : undefined;
-		return callOf === undefined ? handler : (c) => runInCall(callOf(), async () => await handler(c));
+	/** Returns the call a route's handler runs in, as its purpose states, or undefined for a route that states none, whose handler runs in
+	 *  the request's own call, which holds nothing. */
+	private callOf({ reads, component }: TRoutePurpose): ((c: Context) => TCallContext | Promise<TCallContext | Response>) | undefined {
+		if (component !== undefined) return () => this.calls.component(component);
+		if (reads === ROUTE_READS.proved) return (c) => this.calls.proved(c);
+		return reads === undefined ? undefined : () => readerAt(reads);
 	}
 
-	/** Mounts a route's handlers, each running as its route's purpose states. */
-	private registerRoute(type: TRouteTypes, path: string, handlers: TRequestHandler[], purpose: TRoutePurpose): void {
-		const [first, ...more] = handlers.map((handler) => this.servedAs(purpose, handler));
-		if (!first) throw new Error(`ServerHono: a ${type} route at "${path}" doesn't have a handler`);
-		this._app.on(type.toUpperCase(), path, first, ...more);
+	/** Returns `handler` running in the call its route's purpose states, or the response that refuses the request's proof. */
+	private servedAs(purpose: TRoutePurpose, handler: TRequestHandler): TRequestHandler {
+		const callOf = this.callOf(purpose);
+		if (callOf === undefined) return handler;
+		return async (c) => {
+			const call = await callOf(c);
+			return call instanceof Response ? call : await runInCall(call, async () => await handler(c));
+		};
 	}
 
 	/** What is served is recorded as its Endpoint, so the graph holds every route the instance serves. */

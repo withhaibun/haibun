@@ -29,6 +29,10 @@ describe("sentByAnotherSite", () => {
 	it("is false for a request that doesn't state an Origin, as a process sends one", () => {
 		expect(sentByAnotherSite({ host: HOST }, ORIGINS)).toBe(false);
 	});
+	it("is true for a GET without an Origin that a page of another origin caused, as its browser states, and false for one this site's page or the person caused", () => {
+		for (const site of ["cross-site", "same-site"]) expect(sentByAnotherSite({ host: HOST, "sec-fetch-site": site }, ORIGINS), site).toBe(true);
+		for (const site of ["same-origin", "none"]) expect(sentByAnotherSite({ host: HOST, "sec-fetch-site": site }, ORIGINS), site).toBe(false);
+	});
 	it("is false for a page of this site, reached directly or through a proxy that forwards a configured origin's host", () => {
 		expect(sentByAnotherSite({ host: HOST, origin: `http://${HOST}` }, ORIGINS)).toBe(false);
 		expect(sentByAnotherSite({ host: "127.0.0.1:8223", "x-forwarded-host": "example.org", origin: ORIGIN }, ORIGINS)).toBe(false);

@@ -18,29 +18,34 @@ import {
 	routeAlreadyMountedRefusal,
 	rpcFamilyRegisteredRefusal,
 	rpcPrefixRefusal,
-	ServerHono,
+	type ServerHono,
 } from "./server-hono.js";
 import { systemClock } from "@haibun/core/lib/actuality/adapters/system-clock.js";
 import { QuadStore, newStoreChain } from "@haibun/core/lib/quad-store.js";
-import { EndpointLabels, WEB_SERVER_PORT_OPTION, misdirected, PRESENTED_AUTHORITY_HEADER, REQUEST_BODY_LIMIT_BYTES, UNPROVED_BODY_LIMIT_BYTES } from "../domains/web-server.js";
+import {
+	EndpointLabels,
+	WEB_SERVER_PORT_OPTION,
+	misdirected,
+	PRESENTED_AUTHORITY_HEADER,
+	REQUEST_BODY_LIMIT_BYTES,
+	ROUTE_READS,
+	UNPROVED_BODY_LIMIT_BYTES,
+} from "../domains/web-server.js";
 import type { TServing } from "../pipelines/server-settings.js";
 import { PRODUCTION } from "@haibun/core/lib/domains/dev-mode.js";
 import { whyNotSignedInOnly } from "./auth.js";
 import { basicAuthUsers, malformedBasicAuthEntry } from "@haibun/core/lib/domains/basic-auth.js";
-import { eventHubOfTest, freePort, callOfTest } from "@haibun/core/lib/test/lib.js";
+import { freePort, callOfTest } from "@haibun/core/lib/test/lib.js";
+import { serverOfTest } from "../test/server-of-test.js";
 import { recordOf } from "@haibun/core/lib/records/pipelines/record-reads.js";
 import { storeDeclaring, TEST_LEVELS } from "@haibun/core/lib/test/declared-types.js";
 import { ActionSchema, readAction } from "@haibun/core/lib/domains/actions.js";
 import { Access, AccessQuery } from "@haibun/core/lib/domains/resources.js";
-import { callerAt, inCall, inStep, readingAt, runAuthorizedWith, runInCall, runReadingAt } from "@haibun/core/lib/domains/capability-context.js";
+import { callerAt, inCall, inStep, readerAt, readingAt, runAuthorizedWith, runInCall, runReadingAt } from "@haibun/core/lib/domains/capability-context.js";
 import { pageBound } from "@haibun/core/lib/quad-types.js";
 import { ACTION_BEGIN, RPC_ROUTE } from "@haibun/core/lib/transport/domains/rpc-wire.js";
 
-const mockLogger = eventHubOfTest();
-
 const P = { description: "test route" };
-/** A server that names an empty list of origins and admits every visitor. */
-const OPEN: TServing = { origins: [], allowedWithoutDelegation: [], admitted: [], originalUrlSecret: undefined };
 /** The component whose route the suite serves, and the call its delegation holds: a read of private records. */
 const STATUS_LIST = "status-list";
 const componentCallOf = (component: string) => {
@@ -56,7 +61,7 @@ describe("ServerHono", () => {
 
 	beforeEach(() => {
 		store = storeDeclaring({ [EndpointLabels.Endpoint]: { id: "url" } }, TEST_LEVELS);
-		server = new ServerHono(mockLogger, "/tmp", () => store, systemClock, OPEN, componentCallOf);
+		server = serverOfTest(store, { calls: { component: componentCallOf } });
 	});
 
 	afterEach(async () => {
@@ -162,7 +167,7 @@ describe("ServerHono", () => {
 
 	it("states when it last served a request from outside, which the handshake a supervisor reads isn't", async () => {
 		const AT = Date.UTC(2026, 11, 6);
-		const timed = new ServerHono(mockLogger, "/tmp", () => store, { ...systemClock, now: () => AT }, OPEN, componentCallOf);
+		const timed = serverOfTest(store, { clock: { ...systemClock, now: () => AT } });
 		timed.addRoute("get", "/test", P, (c) => c.text("ok"));
 		expect(timed.lastRequestAt).toBeNull();
 		await timed.app.request(`${RPC_ROUTE}${ACTION_BEGIN}`, { method: "POST" });
@@ -196,9 +201,7 @@ describe("ServerHono", () => {
 			await expect(server.listen("test", port, LOOPBACK_INTERFACE)).rejects.toThrow(WEB_SERVER_PORT_OPTION);
 			occupant.close();
 			await server.listen("test", port, LOOPBACK_INTERFACE);
-			await expect(new ServerHono(mockLogger, "/tmp", () => store, systemClock, OPEN, componentCallOf).listen("again", port, LOOPBACK_INTERFACE)).rejects.toThrow(
-				WEB_SERVER_PORT_OPTION,
-			);
+			await expect(serverOfTest(store).listen("again", port, LOOPBACK_INTERFACE)).rejects.toThrow(WEB_SERVER_PORT_OPTION);
 			await server.close();
 		});
 
@@ -211,7 +214,7 @@ describe("ServerHono", () => {
 
 		it("counts each request it is serving as in flight, a live stream among them, apart from the handshake a supervisor reads", async () => {
 			const port = await freePort();
-			const served = new ServerHono(mockLogger, "/tmp", () => store, systemClock, OPEN, componentCallOf);
+			const served = serverOfTest(store);
 			const answering = Promise.withResolvers<void>();
 			served.addRoute("get", "/query", P, async (c) => {
 				await answering.promise;
@@ -285,6 +288,19 @@ describe("ServerHono", () => {
 			expect(await (await fetch(`http://127.0.0.1:${port}/public`)).json()).toEqual({ read: Access.public, authorized: [readAction(Access.public)] });
 		});
 
+		it("runs a route that serves its request's reader in the call the request proves, and returns the refusal of a proof without running the route", async () => {
+			const proving = serverOfTest(store, {
+				calls: { proved: async (c) => (c.req.header("authorization") === undefined ? readerAt(Access.opened) : c.text("the proof doesn't verify", 403)) },
+			});
+			let served = 0;
+			proving.addRoute("get", "/kept", { ...P, reads: ROUTE_READS.proved }, (c) => c.json({ read: readingAt(), served: ++served }));
+			expect(await (await proving.app.request("/kept")).json()).toEqual({ read: Access.opened, served: 1 });
+			const refused = await proving.app.request("/kept", { headers: { authorization: "a proof of another request" } });
+			expect([refused.status, await refused.text(), served]).toEqual([403, "the proof doesn't verify", 1]);
+			await proving.close();
+			expect(await recordOf(store, EndpointLabels.Endpoint, "/kept", AccessQuery.all), "the route states whose reads it makes").toMatchObject({ reads: ROUTE_READS.proved });
+		});
+
 		it("runs a component's route under the call its delegation holds, refuses it where the component doesn't hold one, and records the component", async () => {
 			server.addRoute("get", "/statuslists/:id", { ...P, component: STATUS_LIST }, (c) => c.json({ read: readingAt(), principal: inCall()?.principal }));
 			expect(await (await server.app.request("/statuslists/1")).json()).toEqual({ read: Access.private, principal: "did:example:status-list" });
@@ -314,7 +330,7 @@ describe("ServerHono", () => {
 
 		it("on any interface, serves a request addressed to a loopback name in development or to a named origin's host, and refuses a name that rebinds to the machine", async () => {
 			const port = await freePort();
-			const named = new ServerHono(mockLogger, "/tmp", () => store, systemClock, { ...OPEN, origins: [NAMED] }, componentCallOf);
+			const named = serverOfTest(store, { serving: { origins: [NAMED] } });
 			named.addRoute("get", "/here", P, (c) => c.text("here"));
 			await named.listen("test", port, "0.0.0.0");
 			const addressedTo = async (host: string) => (await named.app.request(`http://${host}/here`)).status;
@@ -339,7 +355,7 @@ describe("ServerHono", () => {
 		it("in production, serves a request addressed to a named origin's host and not one addressed to a loopback name", async () => {
 			vi.stubEnv("NODE_ENV", PRODUCTION);
 			try {
-				const named = new ServerHono(mockLogger, "/tmp", () => store, systemClock, { ...OPEN, origins: [NAMED] }, componentCallOf);
+				const named = serverOfTest(store, { serving: { origins: [NAMED] } });
 				named.addRoute("get", "/here", P, (c) => c.text("here"));
 				const addressedTo = async (host: string) => (await named.app.request(`http://${host}/here`)).status;
 				expect([await addressedTo("example.org"), await addressedTo("localhost:8123")]).toEqual([200, 421]);
@@ -367,14 +383,14 @@ describe("ServerHono", () => {
 
 		it("serves only a folder its base holds", () => {
 			const base = testTempDir("served-");
-			const held = new ServerHono(mockLogger, base, () => store, systemClock, OPEN, componentCallOf);
+			const held = serverOfTest(store, { base });
 			expect(() => held.checkAddStaticFolder("../..", "/out", P)).toThrow(folderOutsideRefusal("../..", base));
 		});
 
 		it("gates the files a folder at the root holds, and passes a request for a route beside it to that route", async () => {
 			const base = testTempDir("rooted-");
 			writeFileSync(join(base, "page.html"), "a page");
-			const rooted = new ServerHono(mockLogger, base, () => store, systemClock, OPEN, componentCallOf);
+			const rooted = serverOfTest(store, { base });
 			rooted.checkAddStaticFolder(".", "/", P, (c) => Promise.resolve(c.text("held back", 403)));
 			rooted.addRoute("get", "/beside", P, (c) => c.text("beside"));
 			expect((await rooted.app.request("/page.html")).status, "a file the folder holds").toBe(403);
@@ -398,14 +414,7 @@ describe("a server that admits people by basic auth", () => {
 	const SITE = "https://site.test";
 	const signIn = (entry: string) => ({ authorization: `Basic ${Buffer.from(entry).toString("base64")}` });
 	const serving = () => {
-		const server = new ServerHono(
-			mockLogger,
-			"/tmp",
-			() => new QuadStore(newStoreChain()),
-			systemClock,
-			{ ...OPEN, origins: [SITE], admitted: basicAuthUsers(ADMITTED) },
-			componentCallOf,
-		);
+		const server = serverOfTest(new QuadStore(newStoreChain()), { serving: { origins: [SITE], admitted: basicAuthUsers(ADMITTED) } });
 		server.addRoute("get", "/held", { description: "a route every feature might add" }, (c) => c.text("held"));
 		return server.app;
 	};
@@ -421,7 +430,7 @@ describe("a server that admits people by basic auth", () => {
 	});
 
 	it("still requires a sign-in after a feature's routes are cleared, since the next feature's routes are as held", async () => {
-		const server = new ServerHono(mockLogger, "/tmp", () => new QuadStore(newStoreChain()), systemClock, { ...OPEN, admitted: basicAuthUsers(ADMITTED) }, componentCallOf);
+		const server = serverOfTest(new QuadStore(newStoreChain()), { serving: { admitted: basicAuthUsers(ADMITTED) } });
 		server.clearMounted();
 		expect((await server.app.request("/held")).status).toBe(401);
 	});
@@ -429,7 +438,7 @@ describe("a server that admits people by basic auth", () => {
 	it("passes the check that an address requires every visitor to sign in, which an open server fails with what to change", async () => {
 		const asking = serving();
 		expect(await whyNotSignedInOnly("https://site.test/held", (at) => Promise.resolve(asking.request(at)))).toBeUndefined();
-		const open = new ServerHono(mockLogger, "/tmp", () => new QuadStore(newStoreChain()), systemClock, { ...OPEN, origins: [SITE] }, componentCallOf);
+		const open = serverOfTest(new QuadStore(newStoreChain()), { serving: { origins: [SITE] } });
 		open.addRoute("get", "/held", { description: "a route anyone reaches" }, (c) => c.text("held"));
 		expect(await whyNotSignedInOnly("https://site.test/held", (at) => Promise.resolve(open.app.request(at)))).toBe(
 			"https://site.test/held returned 200 without a sign-in; it must return 401. Put basic auth on its proxy, or set the web server's BASIC_AUTH option.",
@@ -454,13 +463,13 @@ describe("global middleware order across every mounting method", () => {
 	const authHeader = { authorization: `Basic ${Buffer.from(ADMITTED).toString("base64")}` };
 
 	/** Mounts one route through every mounting method on `IWebServer` and returns their request paths and methods. */
-	function mountEveryWay(baseDir: string, options: TServing) {
+	function mountEveryWay(baseDir: string, serving: Partial<TServing>) {
 		mkdirSync(join(baseDir, "static"), { recursive: true });
 		mkdirSync(join(baseDir, "known"), { recursive: true });
 		writeFileSync(join(baseDir, "static", "page.txt"), "static");
 		writeFileSync(join(baseDir, "known", "page.txt"), "known");
 		const store = storeDeclaring({ [EndpointLabels.Endpoint]: { id: "url" } }, TEST_LEVELS);
-		const server = new ServerHono(mockLogger, baseDir, () => store, systemClock, options, componentCallOf);
+		const server = serverOfTest(store, { base: baseDir, serving });
 		server.addRoute("post", "/by-route", P, (c) => c.text("ok"));
 		server.addRouteIfAbsent("post", "/by-route-if-absent", P, (c) => c.text("ok"));
 		server.addAll("/by-all", P, (c) => c.text("ok"));
@@ -478,7 +487,7 @@ describe("global middleware order across every mounting method", () => {
 	}
 
 	it("enforces host admission and unproved and proved body limits on every mounted route", async () => {
-		const { server, mounted } = mountEveryWay(testTempDir("mw-order-"), { ...OPEN, origins: [ORIGIN] });
+		const { server, mounted } = mountEveryWay(testTempDir("mw-order-"), { origins: [ORIGIN] });
 		const oversizedUnproved = "x".repeat(UNPROVED_BODY_LIMIT_BYTES + 1);
 		for (const { method, path } of mounted) {
 			const ok = await server.app.request(`${ORIGIN}${path}`, { method });
@@ -498,7 +507,7 @@ describe("global middleware order across every mounting method", () => {
 
 	it("enforces basic auth before serving every mounted route", async () => {
 		// ServerHono applies basicAuth to "*" without exempting routes; list any future exemption here explicitly.
-		const { server, mounted } = mountEveryWay(testTempDir("mw-auth-"), { ...OPEN, origins: [ORIGIN], admitted: basicAuthUsers(ADMITTED) });
+		const { server, mounted } = mountEveryWay(testTempDir("mw-auth-"), { origins: [ORIGIN], admitted: basicAuthUsers(ADMITTED) });
 		for (const { method, path } of mounted) {
 			const unauthenticated = await server.app.request(`${ORIGIN}${path}`, { method });
 			expect(unauthenticated.status, `${method} ${path} unauthenticated`).toBe(401);

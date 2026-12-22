@@ -391,7 +391,10 @@
 			},
 			"reads": {
 				"type": "string",
-				"const": "public"
+				"enum": [
+					"public",
+					"proved"
+				]
 			},
 			"component": {
 				"type": "string"

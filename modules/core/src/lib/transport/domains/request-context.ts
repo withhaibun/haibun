@@ -50,10 +50,18 @@ export function requestBaseIri(headers: TRequestHeaders | undefined, origins: re
 	return host === undefined ? undefined : `${UNFORWARDED_SCHEME}://${host}`;
 }
 
-/** Returns whether a browser sent this request for a page of another site. Such a request states an `Origin` whose host
- *  isn't the host of the origin the request arrived on, or an `Origin` that doesn't parse. A request that doesn't state an
- *  `Origin` wasn't sent across sites by a browser. A browser doesn't let a page write the host or forwarding headers. */
+/** The header by which a browser states how the page that caused a request relates to the requested address (W3C Fetch Metadata Request
+ *  Headers), and the values it has where that page is of another origin. */
+const FETCH_SITE_HEADER = "sec-fetch-site";
+const FETCH_SITES_ELSEWHERE: readonly (string | undefined)[] = ["cross-site", "same-site"];
+
+// C-DECISION: a browser states no Origin on a GET that a link, an image or a frame of another site causes. Such a GET is recognized by the
+// browser's Sec-Fetch-Site, so a page of another site can't learn through a reader's browser which records this instance holds.
+/** Returns whether a browser sent this request for a page of another site. Such a request states so in its `Sec-Fetch-Site`, or states an
+ *  `Origin` whose host isn't the host of the origin the request arrived on, or an `Origin` that doesn't parse. A request that states
+ *  neither wasn't sent across sites by a browser. A browser doesn't let a page write these headers, the host or the forwarding headers. */
 export function sentByAnotherSite(headers: TRequestHeaders | undefined, origins: readonly string[]): boolean {
+	if (FETCH_SITES_ELSEWHERE.includes(headers?.[FETCH_SITE_HEADER])) return true;
 	const origin = headers?.origin;
 	if (origin === undefined) return false;
 	const arrived = requestBaseIri(headers, origins);

@@ -107,6 +107,7 @@ describeRepositoryRules({
 			"modules/web-server-hono/src/pipelines/dispatch-call.ts",
 			"modules/web-server-hono/src/pipelines/mcp.ts",
 			"modules/web-server-hono/src/pipelines/serve-rpc.ts",
+			"modules/web-server-hono/src/pipelines/proved-read.ts",
 		],
 	},
 	// The composition root and the module that holds the environment for every other reader, and a build tool, which runs in a process of

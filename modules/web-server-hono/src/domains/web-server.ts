@@ -109,6 +109,11 @@ export function misdirected(origins: readonly string[], host: string | undefined
 	return `This server only serves requests addressed to ${served.join(", ")}, and this request is addressed to ${addressed}. Open it at one of those addresses, or add this address to ${WEB_SERVER_ORIGINS_OPTION}.`;
 }
 
+/** Whose reads a route's handler makes: every reader's, or those of the reader who sent the request, as the request's proof states them, which
+ *  are every reader's where it has none. */
+export const ROUTE_READS = { public: Access.public, proved: "proved" } as const;
+export type TRouteReads = (typeof ROUTE_READS)[keyof typeof ROUTE_READS];
+
 /** The record a mounted route is persisted as, so an observed HTTP request can edge to the endpoint it reached.
  *  `endpointClass` distinguishes a page route from service plumbing (/rpc, /sse). */
 const EndpointSchema = PersistedVertexSchema.extend({
@@ -116,8 +121,8 @@ const EndpointSchema = PersistedVertexSchema.extend({
 	method: z.string(),
 	description: z.string(),
 	endpointClass: z.enum([ENDPOINT_CLASS.route, ENDPOINT_CLASS.service]).optional(),
-	/** Set on a route that serves what every reader may read. */
-	reads: z.literal(Access.public).optional(),
+	/** Whose reads the route's handler makes, where it reads records. */
+	reads: z.enum(ROUTE_READS).optional(),
 	/** The component whose delegation a route of a component runs under. */
 	component: z.string().optional(),
 	generatedAtTime: z.coerce.date(),

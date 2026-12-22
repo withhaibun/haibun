@@ -7,8 +7,8 @@ import type { Context, MiddlewareHandler, Hono } from "hono";
 import type { IRouteRegistry } from "@haibun/core/lib/actuality.js";
 import type { TRpcMethod } from "@haibun/core/lib/transport/ports.js";
 import type { TRestsOn, TSignedRequest } from "@haibun/core/lib/domains/authority-types.js";
-import type { TRouteTypes } from "./domains/web-server.js";
-import type { Access } from "@haibun/core/lib/domains/resources.js";
+import type { TRouteReads, TRouteTypes } from "./domains/web-server.js";
+import type { TCallContext } from "@haibun/core/lib/domains/capability-context.js";
 import type { TOpeningCaveat } from "@haibun/core/lib/domains/caveats.js";
 import type { TRefusalCause } from "@haibun/core/lib/domains/refusal.js";
 import type { TRemedy } from "@haibun/core/lib/transport/domains/rpc-wire.js";
@@ -27,18 +27,27 @@ export type TRoutePurpose = {
 	service?: true;
 } & (
 	| {
-			/** Set on a route that serves what every reader may read, such as a DID document: its handler runs as a public reader. A
-			 *  request otherwise holds only what its route states. */
-			reads?: typeof Access.public;
+			/** Set on a route that serves records. `public` serves what every reader may read, such as a DID document: its handler runs as a
+			 *  public reader. `proved` serves what the request's own reader may read, such as a record at its address: its handler runs as whoever
+			 *  the request's proof states, or as a public reader where it has none. A request otherwise holds only what its route states. */
+			reads?: TRouteReads;
 			component?: never;
 	  }
 	| {
 			/** The component whose calls the route runs, such as a status list a verifier reads: its handler runs under the delegation the
-			 *  instance recorded to that component, which the route's Endpoint names. A route reads what isn't public only as a component. */
+			 *  instance recorded to that component, which the route's Endpoint names. */
 			component: string;
 			reads?: never;
 	  }
 );
+
+/** The call each route's handler runs in where its purpose states one: a component's, or the reader's who sent the request. */
+export type TRouteCalls = {
+	/** Returns the call of a route of `component`, which the authority holds while the component's delegation lasts. */
+	component: (component: string) => TCallContext;
+	/** Returns the call of the reader who sent a request, or the response that refuses a proof that doesn't verify. */
+	proved: (c: Context) => Promise<TCallContext | Response>;
+};
 
 export interface IWebServer extends IRouteRegistry {
 	/** Serve the folder `relativeFolder` names under the server's base at `mountAt`, each request for a file it holds passing
@@ -56,8 +65,8 @@ export interface IWebServer extends IRouteRegistry {
 	/** How many requests from outside the server is serving now, apart from a handshake: each whose response hasn't ended, a live stream
 	 *  it holds open among them. A supervisor reads it through the handshake so it stops no server that is serving. */
 	readonly requestsInFlight: number;
-	addRoute(type: TRouteTypes, path: string, purpose: TRoutePurpose, ...handlers: TRequestHandler[]): void;
-	addRouteIfAbsent(type: TRouteTypes, path: string, purpose: TRoutePurpose, ...handlers: TRequestHandler[]): void;
+	addRoute(type: TRouteTypes, path: string, purpose: TRoutePurpose, handler: TRequestHandler): void;
+	addRouteIfAbsent(type: TRouteTypes, path: string, purpose: TRoutePurpose, handler: TRequestHandler): void;
 	addAll(path: string, purpose: TRoutePurpose, handler: TRequestHandler): void;
 	/** Serve a family of `/rpc` methods under `prefix`, which ends in ".", each gated by the action it declares as a step is
 	 *  by its capability. A family doesn't add a route: its methods are called over `/rpc`. */

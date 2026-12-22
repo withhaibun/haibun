@@ -15,6 +15,7 @@ import { DEFAULT_PORT, endpointDomainDefinition, originList, servedOrigins, WEB_
 import { FOLLOWER_WRITES_IN_FLIGHT } from "./machines/follower.js";
 import { capabilityVerifier } from "./pipelines/capability-verifier.js";
 import { SSETransport } from "./pipelines/event-stream.js";
+import { provedRead } from "./pipelines/proved-read.js";
 import { serveRpc } from "./pipelines/serve-rpc.js";
 import { servedFolderGates } from "./pipelines/served-folder.js";
 import { serverSettings, type TServing } from "./pipelines/server-settings.js";
@@ -211,7 +212,8 @@ class WebServerStepper extends AStepper implements IHasOptions, IHasCycles {
 
 	/** A server for this instance: its files, its store, and who it admits, as every server of this instance has them. */
 	newServer(): IWebServer {
-		return newServer(this.getWorld(), this.serving);
+		const world = this.getWorld();
+		return newServer(world, this.serving, (c) => provedRead(c, world.runtime, this.serving));
 	}
 
 	/** The event stream of `server`, and the `/rpc` calls it carries, each request verified through actuality's authority. */

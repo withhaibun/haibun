@@ -6,7 +6,7 @@ import { heldAuthority } from "@haibun/core/lib/domains/session-authority.js";
 import path from "path";
 import type { TWorld, TRuntime } from "@haibun/core/lib/world.js";
 import { WEBSERVER } from "./domains/web-server.js";
-import type { IWebServer } from "./ports.js";
+import type { IWebServer, TRouteCalls } from "./ports.js";
 import { ServerHono } from "./adapters/server-hono.js";
 import { currentVersion } from "@haibun/core/lib/adapters/current-version.js";
 import { unsignedRequest, whyNotSignedInOnly } from "./adapters/auth.js";
@@ -20,16 +20,13 @@ const SERVED_FILES = "files";
 /** The version an endpoint serves: haibun's, at which its modules release together. */
 export const servedVersion = currentVersion;
 
-/** A server of this instance: it serves its files and its store at the origins the settings name, and admits whom they name. */
-export function newServer(world: TWorld, serving: TServing): IWebServer {
-	return new ServerHono(
-		world.eventLogger,
-		path.join(process.cwd(), SERVED_FILES),
-		() => world.shared.getStore(),
-		world.clock,
-		serving,
-		(component) => heldAuthority(world.runtime, `a route of ${component}`).componentCall(component, undefined),
-	);
+/** A server of this instance: it serves its files and its store at the origins the settings name, and admits whom they name. A route
+ *  that serves its reader's own reads runs in the call `proved` returns for the request. */
+export function newServer(world: TWorld, serving: TServing, proved: TRouteCalls["proved"]): IWebServer {
+	return new ServerHono(world.eventLogger, path.join(process.cwd(), SERVED_FILES), () => world.shared.getStore(), world.clock, serving, {
+		component: (component) => heldAuthority(world.runtime, `a route of ${component}`).componentCall(component, undefined),
+		proved,
+	});
 }
 
 /** Holds the feature's server in the runtime, where other steppers read it under WEBSERVER. */
