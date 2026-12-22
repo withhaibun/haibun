@@ -96,7 +96,8 @@ export const principalDomainDefinition: TDomainDefinition = declareDomain({
 			service: { rel: LinkRelations.SERVICE.rel, range: ENDPOINT_LABEL },
 			[LinkRelations.ACTED_ON_BEHALF_OF.rel]: { rel: LinkRelations.ACTED_ON_BEHALF_OF.rel, range: PRINCIPAL_LABEL, reference: true },
 		},
-		sortColumns: { name: TEXT_COLUMN, controller: TEXT_COLUMN, generatedAtTime: TIME_COLUMN },
+		index: { threadEdges: [LinkRelations.ACTED_ON_BEHALF_OF.rel] },
+		sortColumns: { name: TEXT_COLUMN, controller: TEXT_COLUMN, kind: TEXT_COLUMN, generatedAtTime: TIME_COLUMN },
 	},
 });
 

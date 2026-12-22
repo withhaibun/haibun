@@ -43,7 +43,16 @@ import { itemAt } from "./item-at.js";
 import { contentHash } from "./content-address.js";
 import type { TDomainDefinition, THypermediaTopology, TIncomingTally } from "./resources.js";
 import { mapDefinitionsToDomains } from "./domains.js";
-import { Access, GeneratedAtTimeSchema, GeneratedAtTimeTextSchema, isPersisted, LinkRelations, MAX_CARD_PREVIEW_CHARS, noteDomainDefinition } from "./resources.js";
+import {
+	Access,
+	GeneratedAtTimeSchema,
+	GeneratedAtTimeTextSchema,
+	isPersisted,
+	LinkRelations,
+	MAX_CARD_PREVIEW_CHARS,
+	noteDomainDefinition,
+	PRINCIPAL_LABEL,
+} from "./resources.js";
 import { specificResourceDomainDefinition, textQuoteSelectorDomainDefinition, principalDomainDefinition } from "./resource-domains.js";
 import { CRED_THING, OA_SPECIFIC_RESOURCE, PROV_AGENT } from "./vocabularies.js";
 import { resolveOrigin } from "../adapters/source-files.js";
@@ -167,6 +176,14 @@ describe("composeDisplayLabel priority: headline → body → weak → id", () =
 		// A Note is titled by its own note text (as:name or content), so it doesn't declare a vocabulary-specific title.
 		expect(topologyOf(noteDomainDefinition).displayLabel).toBeUndefined();
 		expect(topologyOf(principalDomainDefinition).displayLabel).toBeUndefined();
+	});
+
+	it("Principal declares actedOnBehalfOf as a thread edge and kind as a sortable column", () => {
+		const domains = mapDefinitionsToDomains([principalDomainDefinition], resolveOrigin);
+		const concern = buildConcernCatalog(domains, []).persisted[PRINCIPAL_LABEL];
+		if (concern === undefined) throw new Error(`${PRINCIPAL_LABEL} concern missing`);
+		expect(threadEdgesOf(concern)).toEqual([LinkRelations.ACTED_ON_BEHALF_OF.rel]);
+		expect(concern.sortable).toContain("kind");
 	});
 
 	it("rejects a declared labeling property that the type doesn't carry, since the record would display without a title and without an error", () => {
