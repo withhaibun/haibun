@@ -94,7 +94,7 @@ describe("the page's HTML", () => {
 
 	it("keeps a style sheet and a JSON script from ending their element", () => {
 		expect(styleHtml("a{}</style><script>")).toBe("<style>a{}<\\/style><script></style>");
-		expect(jsonScriptHtml("application/ld+json", { text: "</script>" })).toBe('<script type="application/ld+json">{"text":"<\\/script>"}</script>');
+		expect(jsonScriptHtml("application/ld+json", { text: "</script>" })).toBe('<script type="application/ld+json">{"text":"\\u003c/script>"}</script>');
 	});
 
 	it("refuses a name that isn't a custom element's or an attribute's", () => {

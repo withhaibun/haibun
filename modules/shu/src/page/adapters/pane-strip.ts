@@ -77,7 +77,6 @@ export function browserPaneStrip(doc: Document, elements: CustomElementRegistry,
 			if (spec.minimized) pane.setMinimized(true);
 			strip.addPane(pane);
 			const view = doc.createElement(spec.viewTag);
-			for (const [name, value] of Object.entries(spec.viewAttributes)) view.setAttribute(name, value);
 			spec.seed(view);
 			pane.appendChild(view);
 			pane.setMinimized(spec.minimized);

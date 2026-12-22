@@ -11,7 +11,6 @@ import { PAGE_ADDRESS_BLIP } from "../../domains/blips.js";
 import { recordClientBlip } from "./blip-controller.js";
 import { pageConcern } from "../../domains/concern-targets.js";
 import { OPEN_ADDRESS, type TPageRefusal, type TRemedyAddress } from "../domains/refusal.js";
-import type { TPagePane } from "../machines/panes.js";
 import type { TPaneMarks, TStripElement } from "../ports.js";
 import type { ShuEntityColumn } from "../components/shu-entity-column.js";
 import type { ShuStepDefinition } from "../components/shu-step-definition.js";
@@ -90,7 +89,7 @@ const scope = (): Panes.TPanesScope => ({
 });
 
 /** Opens the panes on `strip`, with the panes the page always holds, and restores them at each arrival at an address. */
-export function openStrip(strip: TStripElement, hooks: Panes.TPaneHooks, pagePanes: ReadonlyArray<TPagePane>): void {
+export function openStrip(strip: TStripElement, hooks: Panes.TPaneHooks, pagePanes: ReadonlyArray<Kinds.DesiredPane>): void {
 	const paneStrip = pagePaneStrip(strip, MARKS);
 	// Set before the page writes its defaults: an arrival without panes (such as the app's frame recreated by the
 	// site embedding it, which doesn't carry the address the app wrote) gets the persisted layout restored, the

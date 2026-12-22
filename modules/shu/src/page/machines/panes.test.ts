@@ -13,7 +13,7 @@ const requested = (id: string, pane: DesiredPane, minimizedBefore = false, from?
 describe("the pane machine's table", () => {
 	it("restores the panes an address names, chooses the active pane it names, and adds each page pane as it stands", () => {
 		const state = after(
-			{ type: PANES_EVENT.DECLARE, pagePanes: new Map([["shu-actions-bar", { pane: ACTIONS, attributes: {} }]]) },
+			{ type: PANES_EVENT.DECLARE, pagePanes: new Map([["shu-actions-bar", ACTIONS]]) },
 			{
 				type: PANES_EVENT.RESTORE,
 				named: new Map([
@@ -74,7 +74,7 @@ describe("the pane machine's table", () => {
 	});
 
 	it("closes a pane, and makes the first pane that isn't a page pane active where it closes the active one", () => {
-		const pagePanes = new Map([["shu-actions-bar", { pane: ACTIONS, attributes: {} }]]);
+		const pagePanes = new Map([["shu-actions-bar", ACTIONS]]);
 		const state = after(
 			{ type: PANES_EVENT.DECLARE, pagePanes },
 			{ type: PANES_EVENT.RESTORE, named: new Map(), active: undefined, pageStanding: new Map([["shu-actions-bar", ACTIONS]]) },
@@ -87,7 +87,7 @@ describe("the pane machine's table", () => {
 	});
 
 	it("returns a page pane that closes to where the page declares it, docked where it docks", () => {
-		const pagePanes = new Map([["shu-actions-bar", { pane: ACTIONS, attributes: {} }]]);
+		const pagePanes = new Map([["shu-actions-bar", ACTIONS]]);
 		const state = after(
 			{ type: PANES_EVENT.DECLARE, pagePanes },
 			{
@@ -111,7 +111,7 @@ describe("the pane machine's table", () => {
 	});
 
 	it("names the newest column and the pane that opened it, apart from page and docked panes, and undefined where columns are absent", () => {
-		const declared = { type: PANES_EVENT.DECLARE, pagePanes: new Map([["shu-actions-bar", { pane: ACTIONS, attributes: {} }]]) } as const;
+		const declared = { type: PANES_EVENT.DECLARE, pagePanes: new Map([["shu-actions-bar", ACTIONS]]) } as const;
 		const state = after(declared, requested("g", GRAPH), requested("m", MONITOR, false, "g"), requested("shu-actions-bar", ACTIONS));
 		expect(newestColumn(state)).toEqual({ id: "m", from: "g" });
 		expect(newestColumn(panesTransition(state, { type: PANES_EVENT.DISMISS, id: "g" })), "the pane that opened it may be the page's own").toEqual({ id: "m", from: "g" });

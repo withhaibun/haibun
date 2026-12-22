@@ -236,5 +236,5 @@ export async function reportHtml(scope: TReportScope): Promise<string> {
 	const payload = JSON.stringify({ bundle, hydration, scripts: [...scripts.values()], documents });
 	const obscured = world.shared.obscured(payload);
 	const inlined = [reportFile, ...scripts.keys()];
-	return buildReportHtml(".", scope.compressed ? { gzipped: Buffer.from(await scope.gzip(obscured)).toString("base64") } : { plain: obscured }, inlined);
+	return buildReportHtml(scope.compressed ? { gzipped: Buffer.from(await scope.gzip(obscured)).toString("base64") } : { plain: obscured }, inlined);
 }

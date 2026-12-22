@@ -157,6 +157,8 @@ export type THydrationRead = {
 	carried(): TCachePayload | undefined;
 	/** Returns the address the page opens at for a reader who arrives without one, or undefined where it doesn't state one. */
 	opensAt(): string | undefined;
+	/** Returns the hash that opens the record whose address the page is served at, or undefined for a page at another address. */
+	servedRecord(): string | undefined;
 	/** Returns what the page carries of a view's products, by the step that produces them, or undefined where it doesn't. */
 	carriedProducts(method: string): unknown;
 	/** Returns the font of the labels the page carries, or undefined for a page a site serves, which reads the site's font. */
@@ -285,19 +287,9 @@ export type TPaneMarks = {
 	events: { minimize: string; maximize: string; dock: string; expand: string };
 };
 
-/** A pane element as the pane strip makes it: its id, label and column type, whether it closes, where it stands, and its view
- *  with the view's attributes. `seed` gives the view what it shows before it attaches. */
-export type TPaneSpec = {
-	id: string;
-	label: string;
-	columnType: string;
-	closable: boolean;
-	docked: boolean;
-	minimized: boolean;
-	viewTag: string;
-	viewAttributes: Readonly<Record<string, string>>;
-	seed(view: HTMLElement): void;
-};
+/** A pane element as the pane strip makes it: its id, label and column type, whether it closes, where it stands, and its view.
+ *  `seed` gives the view what it shows before it attaches. */
+export type TPaneSpec = { id: string; label: string; columnType: string; closable: boolean; docked: boolean; minimized: boolean; viewTag: string; seed(view: HTMLElement): void };
 
 /** A change a pane's own control makes: its flag, or where it stands. */
 export type TPaneControl = { flag: "min" | "max" | undefined } | { docked: boolean };

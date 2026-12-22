@@ -16,6 +16,9 @@ export const hydratedCache = (): TCachePayload | undefined => pageHydration().ca
 /** Returns the address the page opens at for a reader who arrives without one, or undefined where it doesn't state one. */
 export const getHydratedViewHash = (): string | undefined => pageHydration().opensAt();
 
+/** Returns the hash that opens the record whose address the page is served at, or undefined for a page at another address. */
+export const servedRecordHash = (): string | undefined => pageHydration().servedRecord();
+
 /** Returns the font of the labels the page carries. Throws for a page that doesn't carry it, since a page a site serves reads
  *  the site's font, and the writer of a report (`pipelines/monitor-report.ts`) states it. */
 export function carriedLabelFont(): TCarriedLabelFont {

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { setPageBundleUrl, viewScriptAt, viewScriptOriginRefusal } from "./view-script.js";
+import { PAGE_BUNDLE_JS } from "../../domains/serving.js";
+import { notServedBundleRefusal, servedUnder, setPageBundleUrl, viewScriptAt, viewScriptOriginRefusal } from "./view-script.js";
 
 const PAGE = "https://site.example/app/spa";
 
@@ -16,5 +17,16 @@ describe("the address of a view's script", () => {
 		expect(() => viewScriptAt(elsewhere, PAGE)).toThrow(viewScriptOriginRefusal(elsewhere, new URL(elsewhere).origin, origin));
 		const data = "data:text/javascript,alert(1)";
 		expect(() => viewScriptAt(data, PAGE)).toThrow(viewScriptOriginRefusal(data, new URL(data).origin, origin));
+	});
+});
+
+describe("the prefix the site's routes are served under", () => {
+	it("is what precedes the page bundle's path, whichever address the page is served at, and a bundle served elsewhere is refused", () => {
+		for (const prefix of ["", "/behind/a-proxy"]) {
+			setPageBundleUrl(`https://site.example${prefix}${PAGE_BUNDLE_JS}`);
+			expect(servedUnder()).toBe(prefix);
+		}
+		setPageBundleUrl("https://site.example/copied/bundle.js");
+		expect(() => servedUnder()).toThrow(notServedBundleRefusal("/copied/bundle.js"));
 	});
 });

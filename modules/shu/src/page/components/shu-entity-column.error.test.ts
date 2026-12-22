@@ -10,7 +10,13 @@ import { installServedConduit } from "../root.js";
 import { installCarriedEventStream } from "../root.js";
 import { rpcAnswer, HANDSHAKE_PATH } from "@haibun/core/lib/test/rpc-answer.js";
 import { SHOW_STEP_DEFINITIONS_METHOD } from "@haibun/core/lib/step-discovery.js";
-import { ENTITY_STEP_LIST, serveThePage, newPage } from "../../test/setup.js";
+import { ENTITY_STEP_LIST, PAGE_ACTUALITY, hydrate, serveThePage, servedWith, newPage } from "../../test/setup.js";
+import { hydrateFromDom } from "../controllers/hydration-controller.js";
+import { concernSelector } from "@haibun/core/lib/domains/domain-definition.js";
+import { REFUSAL_CAUSE } from "@haibun/core/lib/domains/refusal.js";
+import { typeCollectionRemedy } from "@haibun/core/lib/domains/references.js";
+import { callRefused } from "@haibun/core/lib/rpc-wire.js";
+import { pageConcern } from "../../domains/concern-targets.js";
 
 describe("shu-entity-column error surfacing", () => {
 	beforeEach(() => {
@@ -57,6 +63,28 @@ describe("shu-entity-column error surfacing", () => {
 		const refusal = el.shadowRoot?.querySelector("shu-refusal");
 		await (refusal as (Element & { updateComplete?: Promise<unknown> }) | null)?.updateComplete;
 		expect(refusal?.shadowRoot?.querySelector('a[href="https://example.org/sign-in"]')?.textContent).toBe(SIGN_IN_LABEL);
+	});
+
+	it("links the page that pairs the browser's key where a page without a delegation reads a record it isn't shown, and doesn't for another failure", async () => {
+		const failing = globalThis.fetch;
+		const pairingBeside = async (): Promise<string | null | undefined> => {
+			const el = document.body.appendChild(new ShuEntityColumn());
+			await el.open("private-1", "Issuer");
+			await el.updateComplete;
+			return el.shadowRoot?.querySelector(concernSelector(pageConcern("pairing-page")))?.getAttribute("href");
+		};
+		const unheld = callRefused("getIndividualWithEdges", { cause: REFUSAL_CAUSE.unheld, ref: { persistedAs: "Issuer", id: "private-1" } }, typeCollectionRemedy("Issuer"));
+		const refusing = (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
+			const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+			return url.includes("getIndividualWithEdges") ? Promise.resolve(rpcAnswer(unheld, 422)) : failing(input, init);
+		};
+		globalThis.fetch = refusing;
+		expect(await pairingBeside(), "a deployment that names no pairing page").toBeUndefined();
+		hydrate({ actualityId: PAGE_ACTUALITY, settings: servedWith({ pairingPage: "/pair" }) });
+		hydrateFromDom();
+		expect(await pairingBeside()).toBe("/pair");
+		globalThis.fetch = failing;
+		expect(await pairingBeside(), "a failure that isn't one of access").toBeUndefined();
 	});
 
 	it("shows an address that names a record without its type as a refusal that opens the page's addresses", async () => {

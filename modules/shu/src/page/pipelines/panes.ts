@@ -12,7 +12,7 @@ import type { Machine } from "@haibun/core/lib/machines/machine.js";
 import { INDEX_PANE_KEY } from "../../domains/elements.js";
 import * as Address from "../derivations/address.js";
 import * as Kinds from "../derivations/pane-kinds.js";
-import { newestColumn, PANES_EVENT, type TPagePane, type TPanesEvent, type TPanesState } from "../machines/panes.js";
+import { newestColumn, PANES_EVENT, type TPanesEvent, type TPanesState } from "../machines/panes.js";
 import type { TPaneControl, TPaneStrip } from "../ports.js";
 import type { ICell } from "@haibun/core/lib/machines/cell.js";
 import { HASH_WRITE, type THashWrite } from "./page-hash.js";
@@ -74,10 +74,10 @@ const withMinimized = (scope: TPanesScope, d: DesiredPane): DesiredPane =>
 	d.flag === undefined && scope.minimizedBefore(Kinds.paneIdOf(d)) ? ({ ...d, flag: "min" } as DesiredPane) : d;
 
 /** Opens the panes on `strip`, with the panes the page always holds. */
-export function openStrip(scope: TPanesScope, strip: TPaneStrip, hooks: TPaneHooks, pagePanes: ReadonlyArray<TPagePane>): void {
+export function openStrip(scope: TPanesScope, strip: TPaneStrip, hooks: TPaneHooks, pagePanes: ReadonlyArray<DesiredPane>): void {
 	scope.held.strip = strip;
 	scope.held.hooks = hooks;
-	move(scope, { type: PANES_EVENT.DECLARE, pagePanes: new Map(pagePanes.map((page) => [Kinds.paneIdOf(page.pane), { ...page, pane: Kinds.DesiredPaneSchema.parse(page.pane) }])) });
+	move(scope, { type: PANES_EVENT.DECLARE, pagePanes: new Map(pagePanes.map((page) => [Kinds.paneIdOf(page), Kinds.DesiredPaneSchema.parse(page)])) });
 }
 
 /** Takes the change a pane's own control made: a dock moves the pane, and a flag is written into the address, which carries
@@ -131,7 +131,7 @@ export function restoreFromAddress(scope: TPanesScope): void {
 	const pageStanding = new Map<string, DesiredPane>();
 	for (const [id, page] of scope.machine.state.get().pagePanes) {
 		const at = named.get(id);
-		pageStanding.set(id, at ? ({ ...page.pane, flag: at.flag, docked: at.docked } as DesiredPane) : withMinimized(scope, page.pane));
+		pageStanding.set(id, at ? ({ ...page, flag: at.flag, docked: at.docked } as DesiredPane) : withMinimized(scope, page));
 	}
 	const active = params.get(Address.ACTIVE_PARAM);
 	move(scope, { type: PANES_EVENT.RESTORE, named, active: active === null ? undefined : active, pageStanding });
@@ -273,7 +273,6 @@ async function openPane(scope: TPanesScope, strip: TPaneStrip, d: DesiredPane, i
 	const viewTag = Kinds.tagOf(d, scope.kinds);
 	await hooks.load(viewTag);
 	const page = scope.machine.state.get().pagePanes.get(id);
-	const viewAttributes = page === undefined ? {} : page.attributes;
 	const view = await strip.open({
 		id,
 		label: Kinds.labelOf(d),
@@ -283,7 +282,6 @@ async function openPane(scope: TPanesScope, strip: TPaneStrip, d: DesiredPane, i
 		docked: Boolean(d.docked),
 		minimized: d.flag === "min",
 		viewTag,
-		viewAttributes,
 		seed: (v) => Kinds.seedView(d, v),
 	});
 	if (view === undefined) return;
@@ -302,7 +300,7 @@ function writeAddress(scope: TPanesScope, write: THashWrite): void {
 	params.delete(Address.COLUMN_PARAM);
 	params.delete(Address.ACTIVE_PARAM);
 	for (const [id, d] of state.desired) {
-		const page = state.pagePanes.get(id)?.pane;
+		const page = state.pagePanes.get(id);
 		if (page && Boolean(page.docked) === Boolean(d.docked) && page.flag === d.flag) continue;
 		params.append(Address.COLUMN_PARAM, `${id}${d.docked ? Address.PANE_ENDING.dock : ""}${d.flag ? Address.PANE_ENDING[d.flag] : ""}`);
 	}

@@ -7,7 +7,7 @@
  * Light DOM: the query renders its results into the index pane from outside the pane, and the strip's panes find each
  * other through the document.
  */
-import { deploymentPairingPage } from "../controllers/hydration-controller.js";
+import { pairingTpl } from "./pairing-link.js";
 import { SHU_CONCERNS, pageConcern } from "../../domains/concern-targets.js";
 import { hasCatalog, landingType } from "../controllers/catalog-controller.js";
 import { html, nothing, type TemplateResult } from "lit";
@@ -24,7 +24,7 @@ import { activePane, pageContext, stripPanes, timeCursor } from "../controllers/
 import { paneOpsFor } from "../derivations/affordances.js";
 import { BreadcrumbNavSchema, FilterChangeSchema } from "../domains/page-state.js";
 import type { TPageOpening } from "../pipelines/open-page.js";
-import { followPaneLink, linkTpl } from "./ref-navigation.js";
+import { followPaneLink } from "./ref-navigation.js";
 import { dispatchSubjectEvent } from "../controllers/subject-controller.js";
 import { SCOPE, entryOf, entryOfContext } from "../domains/current-subject.js";
 import { reloadFor } from "../controllers/remedy-controller.js";
@@ -77,8 +77,6 @@ export class ShuPage extends ShuElement<typeof EmptyStateSchema> {
 
 	/** How the page opened, which the page's start sets before it mounts the page. */
 	opening: TPageOpening | undefined = undefined;
-	/** The path the site serves its routes under. */
-	apiBase: string | undefined = undefined;
 
 	constructor() {
 		super(EmptyStateSchema);
@@ -91,12 +89,6 @@ export class ShuPage extends ShuElement<typeof EmptyStateSchema> {
 	#opening(): TPageOpening {
 		if (this.opening === undefined) throw new Error("<shu-page> was mounted before its opening property was set. The page's start code sets how the page opened first.");
 		return this.opening;
-	}
-
-	#apiBase(): string {
-		if (this.apiBase === undefined)
-			throw new Error("<shu-page> was mounted before its apiBase property was set. The page's start code sets the path the site serves its routes under first.");
-		return this.apiBase;
 	}
 
 	/** Returns the page's strip of panes. Throws before the page renders it. */
@@ -300,10 +292,7 @@ export class ShuPage extends ShuElement<typeof EmptyStateSchema> {
 	#openPanes(shown: string[]): void {
 		const strip = this.#strip();
 		strip.activatePane(0);
-		const apiBase = this.#apiBase();
-		openStrip(strip, { load: (tag) => loadComponent(tag), attach: PANE_ATTACH }, [
-			{ pane: { paneType: "component", tag: SHU_TAG.ACTIONS_BAR, label: ACTIONS_LABEL, docked: true }, attributes: { "api-base": apiBase } },
-		]);
+		openStrip(strip, { load: (tag) => loadComponent(tag), attach: PANE_ATTACH }, [{ paneType: "component", tag: SHU_TAG.ACTIONS_BAR, label: ACTIONS_LABEL, docked: true }]);
 		// The page renders the index pane, so the pane machine doesn't create it or set it active. A hash that names panes replaces
 		// the active pane; one that doesn't leaves the index pane active.
 		if (activePane.get() === null) activePane.set(INDEX_PANE_KEY);
@@ -332,12 +321,6 @@ export class ShuPage extends ShuElement<typeof EmptyStateSchema> {
 		return html`<shu-live-region politeness="polite"></shu-live-region><shu-live-region politeness="assertive"></shu-live-region>${refusal}${stream}${this.#content()}`;
 	}
 
-	/** The link to the page this site serves that pairs the page's key, where the deployment names one. */
-	#pairing(): TemplateResult | typeof nothing {
-		const page = deploymentPairingPage();
-		return page === undefined ? nothing : html`<p>${linkTpl(page, "Pair this browser", { concern: pageConcern("pairing-page"), linkClass: "" })}, such as with a passkey.</p>`;
-	}
-
 	/** What the page shows: the key to give where the reader may not read, why the page didn't start, or the page's columns. */
 	#content(): TemplateResult {
 		const opening = this.#opening();
@@ -345,7 +328,7 @@ export class ShuPage extends ShuElement<typeof EmptyStateSchema> {
 			return html`<div class="keyed-page" data-concern=${SHU_CONCERNS["page-started"]}>
 				<p>This page doesn't have access. Give the key below to the person who controls this instance. They delegate to the key, for example by naming it in the
 				instance's configuration.</p>
-				${this.#pairing()}
+				${pairingTpl(", such as with a passkey.")}
 				<shu-page-key controller=${opening.controller}></shu-page-key>
 				<p>This browser keeps the key for ${location.origin}.</p>
 				<button type="button" data-concern=${REFUSAL_REMEDY.concern} @click=${() => reloadFor("client")}>Reload the page</button>
@@ -355,15 +338,14 @@ export class ShuPage extends ShuElement<typeof EmptyStateSchema> {
 				<shu-refusal .refusal=${{ error: `This page didn't start. ${opening.reason}`, remedy: { do: "reload", what: "client" } }}></shu-refusal>
 				<div data-concern=${SHU_CONCERNS["page-build"]}>${opening.build}</div>
 			</div>`;
-		const apiBase = this.#apiBase();
 		return html`<div class="app-container" data-concern=${SHU_CONCERNS["page-started"]}>
 				<shu-column-strip>
 					<shu-column-pane label="" column-type="query" closable="false" active data-column-key=${INDEX_PANE_KEY}>
-						<shu-graph-query api-base=${apiBase} label=${ifDefined(hasCatalog() ? landingType() : undefined)} sort-order="desc"></shu-graph-query>
+						<shu-graph-query label=${ifDefined(hasCatalog() ? landingType() : undefined)} sort-order="desc"></shu-graph-query>
 						<shu-index-summary slot="spine"></shu-index-summary>
 					</shu-column-pane>
 				</shu-column-strip>
-				<shu-page-strip api-base=${apiBase}></shu-page-strip>
+				<shu-page-strip></shu-page-strip>
 			</div>`;
 	}
 }

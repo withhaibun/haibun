@@ -79,8 +79,6 @@ export class ShuActionsBar extends ShuElement<typeof ActionsBarSchema> {
 		if (context) this.#query.setContext(context.patterns, context.readLevel, context);
 	});
 
-	static observedHtmlAttributes = ["api-base"];
-
 	/** The reader acts on another view through the bar, so acting in the bar leaves that view the active pane. */
 	static override activates = false;
 

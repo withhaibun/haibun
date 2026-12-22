@@ -366,15 +366,14 @@ export const installCarriedConduit = (): TConduit => installConduit(carriedCondu
 
 /** Installs the page's ports at its start, once it holds its hydration: the reader's authority, and the conduit and event
  *  stream of a page a site serves, whose calls are signed under the action `required` returns for each method and which the
- *  site serves under `routeBase`, or of a page that carries a record of actuality. `routeBase` is the path prefix below the
- *  site's origin the app's routes are served under: the empty string where the site serves them at its origin, and the prefix
- *  of a reverse proxy where the page is addressed under it, so the page's calls to the site pass through the proxy. */
-export function startPage(authority: TAuthority, required: (method: string) => string | undefined, ownRoot: () => readonly string[], routeBase: string): void {
+ *  site serves under the prefix `servedUnder` returns (`page/domains/view-script.ts`), or of a page that carries a record of actuality. */
+export function startPage(authority: TAuthority, required: (method: string) => string | undefined, ownRoot: () => readonly string[], servedUnder: () => string): void {
 	installAuthority(authority);
 	if (pageHydration().carried() !== undefined) {
 		installCarriedConduit();
 		installCarriedEventStream();
 	} else {
+		const routeBase = servedUnder();
 		installServedConduit(routeBase, required, ownRoot);
 		installServedEventStream(`${routeBase}${SSE_ROUTE}`);
 	}

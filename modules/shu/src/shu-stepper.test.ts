@@ -217,15 +217,13 @@ describe("the app a deployment serves", () => {
 
 describe("the page a deployment serves", () => {
 	it("carries the timings the deployment set, so the page applies them from its first paint", () => {
-		const page = buildSpaHtml("/spa", { actualityId: PAGE_ACTUALITY, settings: servedWith({ streamReconnectAfterMs: 500 }) }, NONCE);
+		const page = buildSpaHtml({ actualityId: PAGE_ACTUALITY, settings: servedWith({ streamReconnectAfterMs: 500 }) }, NONCE);
 		expect(page).toContain(`id="${HYDRATION_ID}"`);
 		expect(page).toContain(JSON.stringify({ actualityId: PAGE_ACTUALITY, settings: servedWith({ streamReconnectAfterMs: 500 }) }));
 	});
 
 	it("doesn't carry a timing where the deployment didn't set one", () => {
-		expect(buildSpaHtml("/spa", { actualityId: PAGE_ACTUALITY, settings: SERVED_SETTINGS }, NONCE)).toContain(
-			JSON.stringify({ actualityId: PAGE_ACTUALITY, settings: SERVED_SETTINGS }),
-		);
+		expect(buildSpaHtml({ actualityId: PAGE_ACTUALITY, settings: SERVED_SETTINGS }, NONCE)).toContain(JSON.stringify({ actualityId: PAGE_ACTUALITY, settings: SERVED_SETTINGS }));
 	});
 });
 

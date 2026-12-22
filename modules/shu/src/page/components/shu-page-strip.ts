@@ -40,7 +40,6 @@ export class ShuPageStrip extends ShuElement<typeof PageStripSchema> {
 
 	static schema = PageStripSchema;
 	static domainSelector = SHU_TAG.PAGE_STRIP;
-	static observedHtmlAttributes = ["api-base"];
 
 	static get styles(): CSSResultGroup {
 		return PAGE_STRIP_STYLES;

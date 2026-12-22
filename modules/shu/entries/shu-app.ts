@@ -25,11 +25,11 @@ import "../src/page/components/shu-product-view.js";
 import "../src/page/components/shu-views-picker.js";
 import "../src/page/components/shu-ref-element.js";
 import "../src/page/components/shu-theme-switch.js";
-import { setPageBundleUrl } from "../src/page/domains/view-script.js";
+import { servedUnder, setPageBundleUrl } from "../src/page/domains/view-script.js";
 import { readAction } from "@haibun/core/lib/domains/actions.js";
 import { Access } from "@haibun/core/lib/domains/resources.js";
 import { DELEGATIONS_READ_METHOD, DelegationsSchema } from "@haibun/core/lib/domains/authority-types.js";
-import { SHU_TAG } from "../src/domains/elements.js";
+import { SERVED_RECORD_ID, SHU_TAG } from "../src/domains/elements.js";
 import {
 	embeddedPageView,
 	givenDelegation,
@@ -66,6 +66,7 @@ import {
 	hydratedCache,
 	pageBuild,
 	responseTimeoutMs,
+	servedRecordHash,
 } from "../src/page/controllers/hydration-controller.js";
 import { getAvailableSteps, heldOwnRootActions, requiredActionOf } from "../src/page/controllers/registry-controller.js";
 import { hydrateClientCache } from "../src/page/client-cache/controllers/device-controller.js";
@@ -89,28 +90,21 @@ const VIEWS_LOADED_ON_OPEN = {
 
 /** The id of the served document's main element, which holds the page. */
 const MAIN_ID = "shu-main";
-/** The attribute of the main element that states the path the site serves its routes under. */
-const API_BASE_ATTRIBUTE = "data-api-base";
 
 async function start(): Promise<void> {
 	// Whether the reader arrived at an address that names views, read before anything writes the hash. An address that names
 	// views is the reader's own arrangement; a reader whose address doesn't name one is shown actuality's views.
+	// A page served at a record's address, opened without a hash, is addressed at that record.
+	const servedRecord = servedRecordHash();
+	if (getHash().length <= 1 && servedRecord !== undefined) writeHash(servedRecord, HASH_WRITE.replacement);
 	const arrivedWithAddress = getHash().length > 1;
 	const carried = hydratedCache();
 	// The page loads its signer's HTTP signature code at its first signed request.
 	holdInvocationSigner(signerLoadedOnFirstUse);
 	installViewLoaders(VIEWS_LOADED_ON_OPEN);
-	// The served document's main element, which holds the page, and the path the site serves its routes under: read before the
-	// page starts, since the page's calls to the site are rooted below the address up to that path.
 	const main = document.getElementById(MAIN_ID);
 	if (main === null) throw new Error(`the served document doesn't hold its main element, #${MAIN_ID}`);
-	const apiBase = main.getAttribute(API_BASE_ATTRIBUTE);
-	if (apiBase === null) throw new Error(`the served document's main element doesn't state ${API_BASE_ATTRIBUTE}`);
-	// The prefix below the site's origin the app's routes are served under. The document is addressed at that prefix plus the
-	// mount path, so the prefix is the address up to the mount path: empty where the site serves the app at its origin, and the
-	// reverse proxy's prefix where the page is addressed under it, so the page's calls to the site go through the proxy.
-	const routeBase = location.pathname.slice(0, Math.max(0, location.pathname.length - apiBase.length));
-	startPage(authorityPort(), requiredActionOf, heldOwnRootActions, routeBase);
+	startPage(authorityPort(), requiredActionOf, heldOwnRootActions, servedUnder);
 	// The page that embeds shu at the deployment's embedder origin posts the page the reader has open and a delegation to
 	// shu's key.
 	const embedder = carried === undefined && window.parent !== window ? deploymentEmbedderOrigin() : undefined;
@@ -174,8 +168,9 @@ async function start(): Promise<void> {
 	}
 	const page = document.createElement(SHU_TAG.PAGE) as ShuPage;
 	page.opening = opening;
-	page.apiBase = apiBase;
-	main.replaceChildren(page);
+	// A reader without access to the site's calls keeps the record the server wrote for them, above the key to give.
+	const readable = opening.status === "keyed" ? document.getElementById(SERVED_RECORD_ID) : null;
+	main.replaceChildren(...(readable === null ? [] : [readable]), page);
 }
 
 // The page bundle's own URL, recorded before any view is loaded, so a concern that names a view by its bare bundle file

@@ -7,6 +7,7 @@
  */
 import { unsafeHTML } from "lit/directives/unsafe-html.js";
 import { isCustomElementName } from "@haibun/core/lib/domains/domain-definition.js";
+import { scriptJson } from "../../derivations/script-json.js";
 
 declare const SAFE_HTML: unique symbol;
 /** HTML that one of this module's functions made: sanitized, escaped, or the page's own. */
@@ -65,9 +66,8 @@ export const joinedHtml = (parts: readonly TSafeHtml[]): TSafeHtml => branded(pa
 export const styleHtml = (css: string): TSafeHtml => branded(`<style>${css.replaceAll("</", "<\\/")}</style>`);
 
 /** A script element that carries `value` as JSON of `mediaType`, which the page reads and doesn't run. The JSON can't end its
- *  element, since `</` is escaped. */
-export const jsonScriptHtml = (mediaType: string, value: unknown): TSafeHtml =>
-	branded(`<script type="${escAttr(mediaType)}">${JSON.stringify(value).replaceAll("</", "<\\/")}</script>`);
+ *  element, since `<` is escaped. */
+export const jsonScriptHtml = (mediaType: string, value: unknown): TSafeHtml => branded(`<script type="${escAttr(mediaType)}">${scriptJson(JSON.stringify(value))}</script>`);
 
 /** An empty element of each custom element `tags` names, as a slot shows its extensions. Throws where a name isn't a custom
  *  element's, since a name stands in the markup as it is. */

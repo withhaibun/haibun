@@ -17,10 +17,15 @@ const SCRIPT_NONCE_BYTES = 16;
  *  serves a page older than its source recognizes it by this. */
 export const servedBuild = (bundles: TBundleFile, version: string): TPageBuild => ({ version, builtAt: bundles.pageBuiltAt(bundleFileName(BUNDLE_NAMES.page)) });
 
-/** The served page at `basePath`, and the Content-Security-Policy its response carries. */
-export function servedPage(basePath: string, hydration: TServedHydration): { html: string; policy: string } {
+/** Returns the path from an address of the route `route` to the root the server's routes stand under: one level up for each segment after the
+ *  first. An address below that root by a proxy's prefix reaches the same root. */
+export const rootFrom = (route: string): string => "../".repeat(Math.max(0, route.split("/").length - 2));
+
+/** The page served at an address of `route`, with `content`, markup the server escaped, in its main element, and the
+ *  Content-Security-Policy its response carries. */
+export function servedPage(route: string, hydration: TServedHydration, content = ""): { html: string; policy: string } {
 	const nonce = randomBytes(SCRIPT_NONCE_BYTES).toString("base64");
-	return { html: buildSpaHtml(basePath, hydration, nonce), policy: pagePolicy(hydration.settings.embedderOrigin, nonce) };
+	return { html: buildSpaHtml(hydration, nonce, { root: rootFrom(route), content }), policy: pagePolicy(hydration.settings.embedderOrigin, nonce) };
 }
 
 /** The response to a request of troika's lookup of fallback label fonts at `path`, below the fallback address: an index or

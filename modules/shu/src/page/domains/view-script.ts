@@ -4,6 +4,11 @@
  * chunk's folder rather than the page's. The page's entry records its own bundle URL here, so a bare name is resolved beside
  * the page bundle, under whatever prefix serves the page.
  */
+import { PAGE_BUNDLE_JS } from "../../domains/serving.js";
+
+/** The refusal of a page whose bundle a site didn't serve where it serves every page's. */
+export const notServedBundleRefusal = (at: string | undefined): string =>
+	`the page's bundle was loaded from ${at === undefined ? "no recorded address" : at}, and a site serves it at ${PAGE_BUNDLE_JS} below its prefix, from which the page reads where to call the site`;
 
 /** The page's own bundle URL, set by the page's entry before it loads a view. */
 let pageBundleUrl: string | undefined;
@@ -43,4 +48,13 @@ export function viewScriptAt(ref: string, page: string): string {
 export function resolvePageAsset(ref: string): string {
 	if (pageBundleUrl === undefined) throw new Error("the page records its own bundle URL before it reads an asset beside it");
 	return new URL(ref, pageBundleUrl).href;
+}
+
+/** Returns the path prefix the site's routes are served under, from the page bundle's own address: empty where the site serves the page's
+ *  assets at its origin, and a reverse proxy's prefix where the page is addressed under it. Every page a site serves loads the one bundle, so
+ *  the prefix is the same at each address a page is served at. Throws where the bundle's address isn't one a site serves it at. */
+export function servedUnder(): string {
+	const at = pageBundleUrl === undefined ? undefined : new URL(pageBundleUrl).pathname;
+	if (at?.endsWith(PAGE_BUNDLE_JS) !== true) throw new Error(notServedBundleRefusal(at));
+	return at.slice(0, -PAGE_BUNDLE_JS.length);
 }

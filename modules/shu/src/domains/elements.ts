@@ -269,6 +269,13 @@ export const PERMISSIONS_SLOT = "permissions";
 /** The element that holds a page's hydration: its settings, and the actuality a record of the page carries. */
 export const HYDRATION_ID = "shu-hydration";
 
+/** The element that holds a record as plain HTML in the page its address serves, until the page shows the record itself. */
+export const SERVED_RECORD_ID = "shu-served-record";
+
+/** What the link to the page that pairs a browser's key says, and what follows it where a record wasn't read. */
+export const PAIR_SAID = "Pair this browser";
+export const PAIR_READS_SAID = "to read the records you were given access to.";
+
 /** The element a report holds each shared document in, keyed by its address, so a page opened from the file reads a term's
  *  vocabulary without a site to fetch it from. */
 export const DOCUMENTS_ID = "shu-documents";

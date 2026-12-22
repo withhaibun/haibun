@@ -624,7 +624,7 @@ describe("the page's panes", () => {
 		const strip = document.querySelector("shu-column-strip");
 		reloadPage();
 		// biome-ignore lint/suspicious/noExplicitAny: test-only, strip facade is narrower than real ShuColumnStrip.
-		openStrip(strip as any, IMPORTED_VIEWS, [{ pane: { paneType: "component", tag: "shu-unification", label: "Actions", docked: true }, attributes: {} }]);
+		openStrip(strip as any, IMPORTED_VIEWS, [{ paneType: "component", tag: "shu-unification", label: "Actions", docked: true }]);
 	};
 
 	it("docks a pane in the address, and docking another returns the first to the strip", async () => {
@@ -657,13 +657,12 @@ describe("the page's panes", () => {
 		const strip = document.querySelector("shu-column-strip");
 		reloadPage();
 		// biome-ignore lint/suspicious/noExplicitAny: test-only, strip facade is narrower than real ShuColumnStrip.
-		openStrip(strip as any, IMPORTED_VIEWS, [{ pane: { paneType: "component", tag: "shu-unification", label: "Actions", docked: true }, attributes: { "api-base": "/api" } }]);
+		openStrip(strip as any, IMPORTED_VIEWS, [{ paneType: "component", tag: "shu-unification", label: "Actions", docked: true }]);
 		restorePanes();
 		await flush();
 		const page = paneKeyed("shu-unification");
 		expect(page.hasAttribute("docked"), "docked, as declared").toBe(true);
 		expect(page.getAttribute("closable"), "and it doesn't offer a close, since the page holds it either way").toBe("false");
-		expect(page.firstElementChild?.getAttribute("api-base"), "its view has the attributes declared for it").toBe("/api");
 		expect(cols(), "the address doesn't name a page pane that stands as declared").toEqual([]);
 		dock("shu-unification", false);
 		await flush();

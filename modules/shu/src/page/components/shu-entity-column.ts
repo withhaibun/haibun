@@ -109,6 +109,7 @@ import { preferredReading, readingsOf, type TReading } from "@haibun/core/lib/re
 import type { TWritten } from "../pipelines/call-step.js";
 import { noteReadAgain, type TPageRefusal } from "../domains/refusal.js";
 import { refusalTpl } from "./load-renders.js";
+import { pairingForRefusalTpl } from "./pairing-link.js";
 import "./shu-refusal.js";
 import { unaddressedRecord } from "../controllers/pane-controller.js";
 import "./shu-spinner.js";
@@ -536,7 +537,7 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 			return html`<shu-spinner .status=${fetchingIndividualStatus(lbl, vid)} .visible=${true}></shu-spinner>`;
 		}
 		const refusal = this.#refusal;
-		if (refusal !== undefined) return refusalTpl(refusal);
+		if (refusal !== undefined) return html`${refusalTpl(refusal)}${pairingForRefusalTpl(refusal)}`;
 		if (!this.vertex) {
 			if (this.state.individualId === "") return html`<shu-spinner status="Waiting..." visible></shu-spinner>`;
 			throw new Error(`<shu-entity-column> is set to show ${persistedAs}:${this.state.individualId}, but it has no record, no refusal and no read in progress for it`);

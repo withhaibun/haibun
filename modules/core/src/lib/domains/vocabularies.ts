@@ -262,6 +262,8 @@ export const AS_UPDATED = "as:updated" as const;
 export const AS_URL = "as:url" as const;
 /** The inbox of an ActivityPub actor, where other actors deliver activities to it. */
 export const LDP_INBOX = "ldp:inbox" as const;
+/** The relation of a resource to a document that states the constraints on its content (Linked Data Platform 1.0, section 4.2.1.6). */
+export const LDP_CONSTRAINED_BY = `${NAMESPACE.ldp}constrainedBy` as const;
 /** The compact term of an actor's inbox under the ActivityStreams 2.0 context (ActivityPub, section 5.1), the field an actor's
  *  document and a record of a delivery state. */
 export const AS_INBOX = "inbox" as const;

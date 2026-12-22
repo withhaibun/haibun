@@ -4,14 +4,12 @@
  */
 import type { DesiredPane, TPaneFlag } from "../derivations/pane-kinds.js";
 
-/** A pane the page always holds, as it declares it, and the attributes its view is given. The address names it only where it
- *  stands other than as declared. It doesn't close: a page that closes it returns it to where the page declares it. */
-export type TPagePane = { pane: DesiredPane; attributes: Readonly<Record<string, string>> };
-
 export type TPanesState = {
 	desired: ReadonlyMap<string, DesiredPane>;
 	active: string | null;
-	pagePanes: ReadonlyMap<string, TPagePane>;
+	/** The panes the page always holds, as it declares each. The address names one only where it stands other than as declared. It doesn't
+	 *  close: a page that closes it returns it to where the page declares it. */
+	pagePanes: ReadonlyMap<string, DesiredPane>;
 	/** Whether the page has read its address. A boot activation and an early request precede the first read, and a write
 	 *  before it would remove the columns the reloaded address names. */
 	read: boolean;
@@ -35,7 +33,7 @@ export const PANES_EVENT = {
 
 export type TPanesEvent =
 	/** The panes the page always holds, by id. */
-	| { type: typeof PANES_EVENT.DECLARE; pagePanes: ReadonlyMap<string, TPagePane> }
+	| { type: typeof PANES_EVENT.DECLARE; pagePanes: ReadonlyMap<string, DesiredPane> }
 	/** The panes the address names, by id, the pane it names active, and where each page pane stands. */
 	| { type: typeof PANES_EVENT.RESTORE; named: ReadonlyMap<string, DesiredPane>; active: string | undefined; pageStanding: ReadonlyMap<string, DesiredPane> }
 	/** A pane to show, under its id, whether the reader minimized it when it was last shown, and the pane whose view opened it. */
@@ -97,8 +95,8 @@ export function panesTransition(state: TPanesState, event: TPanesEvent): TPanesS
 			const page = state.pagePanes.get(event.id);
 			if (page !== undefined) {
 				if (!state.desired.has(event.id)) return state;
-				const returned = new Map(state.desired).set(event.id, page.pane);
-				return { ...state, desired: page.pane.docked ? docked(returned, event.id, true) : returned };
+				const returned = new Map(state.desired).set(event.id, page);
+				return { ...state, desired: page.docked ? docked(returned, event.id, true) : returned };
 			}
 			if (!state.desired.has(event.id)) return state;
 			const desired = new Map(state.desired);

@@ -67,7 +67,7 @@ describe("the panes a pass opens", () => {
 			kinds: { recordComponent: () => "shu-entity-column", componentTitle: (tag) => tag, idWithoutType: (id) => ({ error: id }) },
 		};
 		openStrip(scope, strip, { load: hooks.load ?? (() => Promise.resolve()), attach: hooks.entity === undefined ? {} : { entity: hooks.entity } }, [
-			{ pane: { paneType: "component", tag: ACTIONS, label: "Actions", docked: true }, attributes: {} },
+			{ paneType: "component", tag: ACTIONS, label: "Actions", docked: true },
 		]);
 		restoreFromAddress(scope);
 		return { opened, show: (tag: string) => request(scope, { paneType: "component", tag, label: tag }) };

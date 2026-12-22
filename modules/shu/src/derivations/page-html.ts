@@ -8,9 +8,11 @@ import { SHU_CONCERNS } from "../domains/concern-targets.js";
 import { DOCUMENTS_ID, HYDRATION_ID } from "../domains/elements.js";
 import type { TServedHydration } from "../domains/hydration.js";
 import { PAGE_BUNDLE_JS_RELATIVE } from "../domains/serving.js";
+import { scriptJson } from "./script-json.js";
 
-/** The document around the page's scripts: the app's mount point, into which the bundle renders. */
-function spaDocument(basePath: string, scriptsHtml: string): string {
+/** The document around the page's scripts: the app's mount point, into which the bundle renders, with `content`, markup the server escaped,
+ *  which a reader reads until then. */
+function spaDocument(content: string, scriptsHtml: string): string {
 	return `<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -29,7 +31,8 @@ function spaDocument(basePath: string, scriptsHtml: string): string {
 <body>
   <div data-concern="${SHU_CONCERNS["page-root"]}" style="height:100%;">
     <span data-concern="${SHU_CONCERNS.header}" style="position:absolute;width:1px;height:1px;overflow:hidden;">&nbsp;</span>
-    <main id="shu-main" data-concern="${SHU_CONCERNS.main}" data-api-base="${basePath}" style="height:100%;">
+    <main id="shu-main" data-concern="${SHU_CONCERNS.main}" style="height:100%;overflow:auto;">
+${content}
     </main>
   </div>
 ${scriptsHtml}
@@ -37,10 +40,11 @@ ${scriptsHtml}
 </html>`;
 }
 
-/** The page a server serves: its hydration element, and its bundle loaded as a module under the response's script nonce. */
-export function buildSpaHtml(basePath: string, hydration: TServedHydration, nonce: string): string {
-	const scripts = `  <script type="${MEDIA_TYPE.json}" id="${HYDRATION_ID}">${JSON.stringify(hydration)}</script>\n\n  <script type="module" nonce="${nonce}" src="${PAGE_BUNDLE_JS_RELATIVE}"></script>`;
-	return spaDocument(basePath, scripts);
+/** The page a server serves: its hydration element, and its bundle loaded as a module under the response's script nonce. `root` is the path
+ *  from the page's address to the root the server's assets stand under, and `content` is markup the server escaped. */
+export function buildSpaHtml(hydration: TServedHydration, nonce: string, { root = "", content = "" }: { root?: string; content?: string } = {}): string {
+	const scripts = `  <script type="${MEDIA_TYPE.json}" id="${HYDRATION_ID}">${scriptJson(JSON.stringify(hydration))}</script>\n\n  <script type="module" nonce="${nonce}" src="${root}${PAGE_BUNDLE_JS_RELATIVE}"></script>`;
+	return spaDocument(content, scripts);
 }
 
 /**
@@ -49,11 +53,11 @@ export function buildSpaHtml(basePath: string, hydration: TServedHydration, nonc
  * starts the page (`entries/shu-app.ts`). Each script is an ES module,
  * as the served page's bundle is, run in the order the loader adds them (`async = false`), and reads the report's own URL as
  * `import.meta.url`. A gzipped payload is
- * in base64, which keeps a shared file small and doesn't need `</` escaped; its caller gzips it off the event loop. A plain
- * payload is JSON with `</` escaped, so a reader audits its redacted text in the file, as the check of obscured secrets does. The
+ * in base64, which keeps a shared file small and doesn't need `<` escaped; its caller gzips it off the event loop. A plain
+ * payload is JSON with `<` escaped, so a reader audits its redacted text in the file, as the check of obscured secrets does. The
  * payload's element states the file names of the bundles it holds, `inlined`, so a browser that opens the report reads each as loaded.
  */
-export function buildReportHtml(basePath: string, payload: { gzipped: string } | { plain: string }, inlined: readonly string[]): string {
+export function buildReportHtml(payload: { gzipped: string } | { plain: string }, inlined: readonly string[]): string {
 	const holds = `${INLINED_BUNDLES_ATTRIBUTE}="${inlined.join(" ")}"`;
 	const inject = `const h = document.createElement("script"); h.type = "${MEDIA_TYPE.json}"; h.id = "${HYDRATION_ID}"; h.textContent = hydration; document.body.appendChild(h);
     if (documents !== undefined) { const d = document.createElement("script"); d.type = "${MEDIA_TYPE.jsonld}"; d.id = "${DOCUMENTS_ID}"; d.textContent = JSON.stringify(documents); document.body.appendChild(d); }
@@ -68,14 +72,14 @@ export function buildReportHtml(basePath: string, payload: { gzipped: string } |
     ${inject}
   })();
   </script>`
-			: `  <script type="${MEDIA_TYPE.json}" id="shu-payload" ${holds}>${payload.plain.replaceAll("</", "<\\/")}</script>
+			: `  <script type="${MEDIA_TYPE.json}" id="shu-payload" ${holds}>${scriptJson(payload.plain)}</script>
   <script>
   (() => {
     const { bundle, hydration, scripts, documents } = JSON.parse(document.getElementById("shu-payload").textContent);
     ${inject}
   })();
   </script>`;
-	return spaDocument(basePath, loader);
+	return spaDocument("", loader);
 }
 
 /**

@@ -20,12 +20,13 @@ import { DOMAIN_SHU_APPS, ShuAppsSchema } from "./domains/shu-apps.js";
 import type { TWorld } from "@haibun/core/lib/world.js";
 import { DOMAIN_ROUTE } from "@haibun/core/lib/domains/domains.js";
 import { listOf } from "@haibun/core/lib/domains/lists.js";
+import { assetResponse } from "./pipelines/served-asset.js";
 import { labelFontResponse, servedBuild, servedPage } from "./pipelines/served-page.js";
+import { serveRecordRoutes } from "./pipelines/record-routes.js";
 import { LABEL_FONT, LABEL_FONT_FALLBACK_ROUTES, LABEL_FONT_FALLBACKS, PAGE_ASSETS, PAGE_CHUNKS, POLYMORPHIC_VIEW_JS } from "./domains/serving.js";
 import { graphLayout } from "./pipelines/graph-source.js";
 import { deploymentBundles, servedBundles, servedVersion } from "./root.js";
 import type { TBundleFile } from "./ports.js";
-import type { TServedAsset } from "./ports.js";
 import { BUNDLE_NAMES, bundleFileName } from "./domains/bundle-files.js";
 import { declareSteps } from "@haibun/core/lib/steps/domains/stepper.js";
 import { declareDomain } from "@haibun/core/lib/domains/declared-at.js";
@@ -45,36 +46,8 @@ const GraphLayoutSchema = z.object({
 /** What a deployment sets for the pages a ShuStepper serves, from its options. */
 type TOptionSettings = Pick<TDeploymentSettings, "responseTimeoutMs" | "streamReconnectAfterMs" | "embedderOrigin" | "askToolLimit" | "pairingPage">;
 
-/** The page's response. `no-store` forbids a cached copy, since the page carries the hydration of its request. */
-function createSpaHandler(basePath: string, hydration: () => TServedHydration) {
-	return (c: Context) => {
-		const { html, policy } = servedPage(basePath, hydration());
-		c.header("Cache-Control", "no-store, must-revalidate");
-		c.header("Pragma", "no-cache");
-		c.header("Content-Security-Policy", policy);
-		return c.html(html);
-	};
-}
-
-/** An Accept-Encoding header that accepts gzip. */
-const GZIP = /\bgzip\b/;
 /** The media type of a served bundle file, by its name's extension. */
 const assetType = (path: string): string => (path.endsWith(".map") ? MEDIA_TYPE.json : MEDIA_TYPE.javascript);
-
-/** A served asset's response: a bundle file, read on each request so a rebuilt one is served after `npm run build` without a
- *  restart, or text a server derives. `no-cache` revalidates it, so an unchanged asset returns 304 and a changed one gets a fresh
- *  ETag and a full body, gzipped where the request accepts gzip. */
-async function assetResponse(c: Context, asset: TServedAsset, contentType: string): Promise<Response> {
-	c.header("ETag", asset.etag);
-	c.header("Cache-Control", "no-cache");
-	c.header("Vary", "Accept-Encoding");
-	if (c.req.header("if-none-match") === asset.etag) return c.body(null, 304);
-	c.header("Content-Type", contentType);
-	const accepted = c.req.header("accept-encoding");
-	if (accepted === undefined || !GZIP.test(accepted)) return c.body(asset.content);
-	c.header("Content-Encoding", "gzip");
-	return c.body(await asset.gzipped());
-}
 
 /** An origin as a page states it: a scheme and a host, such as `https://example.com` or `chrome-extension://<id>`. */
 const ORIGIN = /^[a-z][a-z0-9+.-]*:\/\/[^/\s]+$/;
@@ -295,7 +268,17 @@ export default class ShuStepper extends AStepper implements IHasOptions {
 			},
 			...(opensAt ? { viewHash: opensAt } : {}),
 		});
-		webserver.addRoute("get", path, { description: `Shu SPA mounted at ${path}` }, createSpaHandler(path, hydration));
+		/** The page at an address of `route`, with `content` until its scripts run. `no-store` forbids a cached copy, since the page carries the
+		 *  hydration of its request. */
+		const page = (c: Context, route: string, recordHash?: string, content?: string): string => {
+			const { html, policy } = servedPage(route, { ...hydration(), ...(recordHash === undefined ? {} : { recordHash }) }, content);
+			c.header("Cache-Control", "no-store, must-revalidate");
+			c.header("Pragma", "no-cache");
+			c.header("Content-Security-Policy", policy);
+			return html;
+		};
+		webserver.addRoute("get", path, { description: `Shu SPA mounted at ${path}` }, (c: Context) => c.html(page(c, path)));
+		serveRecordRoutes({ getWorld: () => this.getWorld(), webserver, bundles: servedBundles, page, pairingPage: settings.pairingPage });
 		// The context is built from the domains as they stand, so a type declared after the page was served is in it, and for
 		// the origin the request arrived on, so the handler doesn't keep anything per host. Its ETag is its content's hash, so a page
 		// revalidates it and fetches it again only once the domains change it.
