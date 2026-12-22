@@ -1,6 +1,7 @@
-import { readFileSync, readdirSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, readFileSync, readdirSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
 import { describe, expect, it } from "vitest";
 import { AStepper, declareSteps, type CStepper, type IHasCycles, type IStepperCycles } from "../lib/steps/domains/stepper.js";
 import { getDefaultWorld } from "../lib/test/lib.js";
@@ -17,6 +18,9 @@ import { declareDomain, ORIGIN_IN } from "../lib/domains/declared-at.js";
 import { resolveOrigin } from "../lib/adapters/source-files.js";
 import { buildConcernCatalog, getJsonLdContext } from "../lib/domains/hypermedia.js";
 import { HAIBUN_NS } from "../lib/domains/resources.js";
+import { UNSERVED_RECORDS } from "../lib/domains/resource-identity.js";
+import { sourceAddress } from "../lib/domains/source-link.js";
+import { gitEnv } from "../lib/adapters/listed-files.js";
 import { domainRecords } from "../lib/records/derivations/domain-records.js";
 
 /** Each stepper of core's steps directory, constructed. */
@@ -30,7 +34,7 @@ const asDescriptor = (stepper: AStepper, stepName: string) => ({ stepperName: co
 describe("the source that declares a step", () => {
 	it("is the line of each step's key in its stepper's module, as its package and its path from its repository's top state it", async () => {
 		const steppers = await coreSteppers();
-		const sourceOf = declaredSources(steppers, { "@haibun/": "https://example.org/haibun/blob/main/" }).step;
+		const sourceOf = declaredSources(steppers, { "@haibun/": "https://example.org/haibun/blob/main/" }, getDefaultWorld()).step;
 		const found = steppers.flatMap((stepper) =>
 			Object.keys(stepper.steps).map((stepName) => {
 				const source = sourceOf(asDescriptor(stepper, stepName));
@@ -46,16 +50,20 @@ describe("the source that declares a step", () => {
 	});
 
 	it("isn't linked for a step that a stepper of this instance doesn't declare, such as another host's", async () => {
-		const sourceOf = declaredSources(await coreSteppers(), {}).step;
+		const sourceOf = declaredSources(await coreSteppers(), {}, getDefaultWorld()).step;
 		expect(sourceOf({ stepperName: "peer/Haibun", stepName: "showSteps" } as TStepDescriptor)).toBeUndefined();
 	});
 
-	it("is the step's file URL where the bases don't name its package", async () => {
+	it("is the address the instance serves its file at where the bases don't name its package, by which the instance returns the file's text", async () => {
 		const steppers = await coreSteppers();
 		const haibun = steppers.find((stepper) => constructorName(stepper) === "Haibun");
 		if (haibun === undefined) throw new Error("core's steps directory doesn't hold the Haibun stepper");
-		const href = declaredSources(steppers, {}).step(asDescriptor(haibun, "showSteps"))?.href;
-		expect(href && fileURLToPath(href.replace(/#L\d+$/, ""))).toBe(join(import.meta.dirname, "haibun-stepper.ts"));
+		const sources = declaredSources(steppers, {}, getDefaultWorld());
+		const source = { package: "@haibun/core", path: "modules/core/src/steps/haibun-stepper.ts" };
+		const text = readFileSync(join(import.meta.dirname, "haibun-stepper.ts"), "utf-8");
+		expect(sources.read(source), "before a reader read the definition that links it").toEqual({ ...source, text });
+		const link = sources.step(asDescriptor(haibun, "showSteps"));
+		expect(link).toMatchObject({ ...source, href: `${sourceAddress(UNSERVED_RECORDS, source)}#L${link?.line}` });
 	});
 
 	it("is the line where declareDomain declares a domain, and isn't linked for a domain a feature declares", () => {
@@ -67,9 +75,9 @@ describe("the source that declares a step", () => {
 			origin: { in: ORIGIN_IN.feature, path: "features/probe.feature", seqPath: "0.1.1" } as const,
 		};
 		const domains = mapDefinitionsToDomains([declared, written], resolveOrigin);
-		const sources = declaredSources([], {});
+		const sources = declaredSources([], {}, getDefaultWorld());
 		const source = sources.domain(domains["source-probe"] as NonNullable<(typeof domains)[string]>);
-		const line = source === undefined ? undefined : readFileSync(fileURLToPath(source.href.replace(/#L\d+$/, "")), "utf-8").split("\n")[source.line - 1];
+		const line = source === undefined ? undefined : readFileSync(join(import.meta.dirname, "..", "..", "..", "..", source.path), "utf-8").split("\n")[source.line - 1];
 		expect(line, "the line of the call").toContain('declareDomain({ selectors: ["source-probe"]');
 		expect(sources.domain(domains["unlinked-probe"] as NonNullable<(typeof domains)[string]>)).toBeUndefined();
 	});
@@ -85,10 +93,10 @@ describe("the source that declares a step", () => {
 		const stepper = new Declaring();
 		const world = getDefaultWorld();
 		addStepperConcerns(world, [stepper]);
-		world.runtime.declaredSources = declaredSources([stepper], {});
+		world.runtime.declaredSources = declaredSources([stepper], {}, world);
 		const definitions = stepDefinitions(world, new StepRegistry([stepper], world), RUN_AUTHORITY);
 		const source = definitions.domains["registered-probe"]?._links?.source;
-		const line = source === undefined ? undefined : readFileSync(fileURLToPath(source.href.replace(/#L\d+$/, "")), "utf-8").split("\n")[source.line - 1];
+		const line = source === undefined ? undefined : readFileSync(join(import.meta.dirname, "..", "..", "..", "..", source.path), "utf-8").split("\n")[source.line - 1];
 		expect(world.domains["registered-probe"]?.stepperName, "registration copies the definition with its stepper").toBe("Declaring");
 		expect(line, "the copy holds the line of its declareDomain call").toContain('declareDomain({ selectors: ["registered-probe"]');
 	});
@@ -120,14 +128,31 @@ describe("the source link of a line of a feature", () => {
 	const file = join(import.meta.dirname, "root.test.ts");
 	it("is the line's path from its repository's top under the base of its package, without the host's path", () => {
 		const base = "https://example.org/haibun/blob/main/";
-		const link = declaredSources([], { "@haibun/": base }).line({ path: file, lineNumber: 3 });
+		const link = declaredSources([], { "@haibun/": base }, getDefaultWorld()).line({ path: file, lineNumber: 3 });
 		expect(link).toEqual({ package: "@haibun/core", path: "modules/core/src/steps/root.test.ts", line: 3, href: `${base}modules/core/src/steps/root.test.ts#L3` });
 		expect(link?.href, "the host's path isn't stated").not.toContain(import.meta.dirname);
 	});
 
-	it("is the file's URL where the bases don't name its package, and isn't linked where a package doesn't hold the file", () => {
-		const sources = declaredSources([], {});
-		expect(sources.line({ path: file, lineNumber: 3 })?.href).toBe(`${pathToFileURL(file).href}#L3`);
+	it("is the address the instance serves the file at where the bases don't name its package, and isn't linked where a package doesn't hold the file", () => {
+		const sources = declaredSources([], {}, getDefaultWorld());
+		const source = { package: "@haibun/core", path: "modules/core/src/steps/root.test.ts" };
+		expect(sources.read(source), "no declaration names the file").toBeUndefined();
+		expect(sources.line({ path: file, lineNumber: 3 })?.href).toBe(`${sourceAddress(UNSERVED_RECORDS, source)}#L3`);
+		expect(sources.read(source)?.text, "and once a line does, the instance returns its text").toBe(readFileSync(file, "utf-8"));
 		expect(sources.line({ path: "/features/sent-as-text.feature", lineNumber: 1 })).toBeUndefined();
+	});
+
+	it("isn't linked for a file of another kind than a source, a source's name that reaches one, or a file that doesn't exist, so a record that names one doesn't have it served", () => {
+		const dir = mkdtempSync(join(tmpdir(), "sources-"));
+		execFileSync("git", ["init", "-q"], { cwd: dir, env: gitEnv() });
+		writeFileSync(join(dir, "package.json"), JSON.stringify({ name: "held" }));
+		for (const name of [".env", "accounts.json", "config.json", "plan.md"]) writeFileSync(join(dir, name), "TOKEN=private");
+		symlinkSync(join(dir, ".env"), join(dir, "reached.md"));
+		const sources = declaredSources([], {}, getDefaultWorld());
+		const linked = [".env", "accounts.json", "package.json", "reached.md", "missing.md", "config.json", "plan.md"].filter((name) =>
+			sources.line({ path: join(dir, name), lineNumber: 1 }),
+		);
+		expect(linked).toEqual(["config.json", "plan.md"]);
+		expect([".env", "../.env", "reached.md"].map((path) => sources.read({ package: "held", path }))).toEqual([undefined, undefined, undefined]);
 	});
 });

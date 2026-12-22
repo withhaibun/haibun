@@ -23,6 +23,7 @@ import { listOf } from "@haibun/core/lib/domains/lists.js";
 import { assetResponse } from "./pipelines/served-asset.js";
 import { labelFontResponse, servedBuild, servedPage } from "./pipelines/served-page.js";
 import { serveRecordRoutes } from "./pipelines/record-routes.js";
+import { serveSourceRoute } from "./pipelines/source-routes.js";
 import { LABEL_FONT, LABEL_FONT_FALLBACK_ROUTES, LABEL_FONT_FALLBACKS, PAGE_ASSETS, PAGE_CHUNKS, POLYMORPHIC_VIEW_JS } from "./domains/serving.js";
 import { graphLayout } from "./pipelines/graph-source.js";
 import { deploymentBundles, servedBundles, servedVersion } from "./root.js";
@@ -270,15 +271,17 @@ export default class ShuStepper extends AStepper implements IHasOptions {
 		});
 		/** The page at an address of `route`, with `content` until its scripts run. `no-store` forbids a cached copy, since the page carries the
 		 *  hydration of its request. */
-		const page = (c: Context, route: string, recordHash?: string, content?: string): string => {
-			const { html, policy } = servedPage(route, { ...hydration(), ...(recordHash === undefined ? {} : { recordHash }) }, content);
+		const page = (c: Context, route: string, addressHash?: string, content?: string): string => {
+			const { html, policy } = servedPage(route, { ...hydration(), ...(addressHash === undefined ? {} : { addressHash }) }, content);
 			c.header("Cache-Control", "no-store, must-revalidate");
 			c.header("Pragma", "no-cache");
 			c.header("Content-Security-Policy", policy);
 			return html;
 		};
 		webserver.addRoute("get", path, { description: `Shu SPA mounted at ${path}` }, (c: Context) => c.html(page(c, path)));
-		serveRecordRoutes({ getWorld: () => this.getWorld(), webserver, bundles: servedBundles, page, pairingPage: settings.pairingPage });
+		const addresses = { getWorld: () => this.getWorld(), webserver, bundles: servedBundles, page, pairingPage: settings.pairingPage };
+		serveRecordRoutes(addresses);
+		serveSourceRoute(addresses);
 		// The context is built from the domains as they stand, so a type declared after the page was served is in it, and for
 		// the origin the request arrived on, so the handler doesn't keep anything per host. Its ETag is its content's hash, so a page
 		// revalidates it and fetches it again only once the domains change it.

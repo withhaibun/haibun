@@ -74,8 +74,8 @@ export const HydrationSchema = z
 		actualityId: ActualityIdSchema,
 		/** The address the page opens at for a reader who arrives without one. */
 		viewHash: z.string().optional(),
-		/** The hash that opens the record whose address the page is served at, for a reader who arrives without a hash. */
-		recordHash: z.string().optional(),
+		/** The hash that opens what the address the page is served at names, for a reader who arrives without a hash of the page. */
+		addressHash: z.string().optional(),
 		settings: DeploymentSettingsSchema.optional(),
 		cache: CachePayloadSchema.optional(),
 		viewProducts: z.record(z.string(), z.unknown()).optional(),

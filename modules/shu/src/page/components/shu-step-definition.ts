@@ -5,7 +5,7 @@
  * take and make it. A step the page may call can be chosen in the actions bar from here; for a step the page can't call,
  * this view states the action the page lacks and who holds it, each linked.
  */
-import { SHU_CONCERNS } from "../../domains/concern-targets.js";
+import { pageConcern, SHU_CONCERNS } from "../../domains/concern-targets.js";
 import { html, css, type TemplateResult } from "lit";
 import * as z from "zod";
 import type { TStepDefinition } from "@haibun/core/lib/step-discovery.js";
@@ -124,7 +124,7 @@ export class ShuStepDefinition extends ShuElement<typeof StateSchema> {
 			<dl>
 				<dt>Stepper</dt><dd>${step.stepperName}: ${step.stepperDescription}</dd>
 				<dt>Method</dt><dd><code>${step.method}</code></dd>
-				${step._links.source ? html`<dt>Source</dt><dd data-concern=${SHU_CONCERNS["step-definition-source"]}>${sourceRef(step._links.source)}</dd>` : ""}
+				${step._links.source ? html`<dt>Source</dt><dd>${sourceRef(step._links.source, pageConcern("step-definition-source"))}</dd>` : ""}
 				<dt>Requires</dt><dd>${actionRef(step.capability)}</dd>
 				${rows}
 			</dl>

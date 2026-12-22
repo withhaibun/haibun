@@ -5,7 +5,9 @@ import { SentFileSchema, fileDataBlob } from "@haibun/core/lib/domains/media-obj
 import { reads } from "../domains/links.js";
 import { followCall } from "./read-controller.js";
 import type { TFileCall } from "./catalog-controller.js";
-import type { TSourceLink } from "@haibun/core/lib/domains/source-link.js";
+import { isServedSource, type TSourceLink } from "@haibun/core/lib/domains/source-link.js";
+import { requestPaneFrom } from "./pane-controller.js";
+import { sourcePane } from "../derivations/pane-kinds.js";
 
 /** Saves `content` as a file named `name`, typed as bytes, so the browser saves it rather than opening it. */
 export function saveFile(content: BlobPart, name: string): void {
@@ -25,9 +27,10 @@ export function showFile(content: Blob, name: string, fragment: string | undefin
 	window.open(`${URL.createObjectURL(content)}${fragment === undefined ? "" : `#${fragment}`}`, "_blank", "noopener");
 }
 
-/** Opens the file and line of a declaration through its source link in a tab of its own, without a reference to this page (noopener),
- *  as a link of `sourceRef` opens it. */
-export function openDeclaration(source: TSourceLink): void {
+/** Opens the file and line of a declaration as a link of `sourceRef` opens it: in a pane beside the one that holds `from` where the instance
+ *  serves the file, and in a tab of its own, without a reference to this page (noopener), under another address. */
+export function openDeclaration(from: Element | Event, source: TSourceLink): void {
+	if (isServedSource(source)) return requestPaneFrom(from, sourcePane(source), false);
 	window.open(source.href, "_blank", "noopener");
 }
 

@@ -265,6 +265,7 @@ export const {
 	"action-column-step": plain("A step an action allows"),
 	"action-column-requirer": plain("A step that requires an action"),
 	"action-column-holds": plain("Whether the page holds an action"),
+	"source-line": plain("The line of a source that a link names"),
 	"step-definition": plain("A step as actuality declares it"),
 	"step-definition-pattern": plain("A step's line"),
 	"step-definition-source": plain("The source that declares a step"),

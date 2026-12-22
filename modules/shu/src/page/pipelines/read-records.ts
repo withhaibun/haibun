@@ -50,6 +50,7 @@ import {
 	type TTaskStatesOfRead,
 	type TIndividualWithEdges,
 	type TStaleness,
+	RECORD_READ,
 } from "@haibun/core/lib/records/domains/individual-with-edges.js";
 
 /** What a read reads: whether the page reads the site, actuality's steps, the conduit, the catalog, and the graph the page
@@ -183,7 +184,7 @@ export const readIndividual = (scope: TReadScope, label: string, id: string, acc
 	askElseHeld(
 		scope,
 		(list) => {
-			return scope.conduit().follow(atLevel(reads(Steps.methodOf(list, "getIndividualWithEdges"), { label, id }), accessLevel), `read ${label}:${id}`, PRODUCTS_OF.individual);
+			return scope.conduit().follow(atLevel(reads(Steps.methodOf(list, RECORD_READ), { label, id }), accessLevel), `read ${label}:${id}`, PRODUCTS_OF.individual);
 		},
 		async () => {
 			const held = await recordWithEdges(scope.held(), label, id, accessLevel);

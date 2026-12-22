@@ -19,6 +19,7 @@ import { recordChange } from "@haibun/core/lib/steps/domains/contract.js";
 import { actionNotOK, actionOKWithProducts, errorDetail } from "@haibun/core/lib/domains/util.js";
 import { MODIFIER, MODIFIER_USE, withModifiers } from "@haibun/core/lib/domains/modifiers.js";
 import { REFUSAL_CAUSE, REMEDY } from "@haibun/core/lib/domains/refusal-terms.js";
+import { RECORD_READ } from "@haibun/core/lib/records/domains/individual-with-edges.js";
 import { stepMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
 import { requestHaibunNs } from "@haibun/core/lib/request-context.js";
 import { dereference, jsonLdText, type TRecordCalls } from "./pipelines/dereference.js";
@@ -164,7 +165,7 @@ export const filterTopologyMissingRefusal = (label: string): string => `a filter
 const unstatedFormatIssue = (format: string): string => `${format} isn't a format this instance states a record in. Name ${MEDIA_TYPE.jsonld}`;
 
 /** The steps this stepper reads a record and the records of a type with. An instance that changes records declares its own read, which offers those calls. */
-const RECORD_CALLS: TRecordCalls = { record: stepMethodName("GraphSourceStepper", "getIndividualWithEdges"), query: stepMethodName("GraphSourceStepper", "graphQuery") };
+const RECORD_CALLS: TRecordCalls = { record: stepMethodName("GraphSourceStepper", RECORD_READ), query: stepMethodName("GraphSourceStepper", "graphQuery") };
 
 export default class GraphSourceStepper extends AStepper implements IHasCycles {
 	description = "The graph a page reads: a query, a count over a span, the clustered sample a graph view draws, and the reads a federated peer serves.";

@@ -66,6 +66,17 @@ export function hashParams(hash: string): URLSearchParams {
 	return new URLSearchParams(body);
 }
 
+/** The fragment that names a line of a source in its pane's entry, as a source's address names it. */
+export const LINE_ENDING = /#L([1-9]\d*)$/;
+/** Returns `served`, the hash that opens the source an address names, at its line `line`. */
+export function atLineOf(served: string, line: number): string {
+	const params = hashParams(served);
+	const entry = params.get(COLUMN_PARAM);
+	if (entry === null) throw new Error(`${served} names no pane, so it can't be opened at a line`);
+	params.set(COLUMN_PARAM, `${entry}#L${line}`);
+	return hashOf(params);
+}
+
 /** The endings of a `col=` or `open=` entry that state where its pane stands, after the pane's id. */
 export const PANE_ENDING = { dock: "~dock", min: "~min", max: "~max" } as const;
 type TPaneEnding = keyof typeof PANE_ENDING;

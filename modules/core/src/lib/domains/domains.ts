@@ -662,9 +662,11 @@ export const actionsSchema = listedSchema(z.string().min(1), "action");
 /** The backgrounds a `Backgrounds:` line includes, as its domain reads them. */
 export const backgroundNamesSchema = listedSchema(z.string().min(1), "background");
 
+/** The refusal of a record's id that holds the null character, which no record's id does, since PostgreSQL's text can't hold it. */
+export const NULL_CHARACTER_REFUSED = "a record's id can't hold the null character (U+0000)";
 /** The id of a record as a feature line or a call gives it: the id, or a reference or individual carrying it. The step
  *  takes the id. */
-export const recordIdInputSchema = individualRefInputSchema.transform((ref) => ref.id);
+export const recordIdInputSchema = individualRefInputSchema.transform((ref) => ref.id).refine((id) => !id.includes("\0"), NULL_CHARACTER_REFUSED);
 
 /**
  * A reusable "reference to individual X" input domain: a composite with one `id` field whose range is `targetKey`, a

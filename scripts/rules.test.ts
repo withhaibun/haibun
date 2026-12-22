@@ -58,7 +58,7 @@ describeRepositoryRules({
 	declarations: { roots: Object.values(packages).map(({ directory }) => `${directory}/${BUILD}`), sample: "modules/core/build/lib/domains/resources.d.ts", allowedAny: {} },
 	routeMounters: [
 		"modules/shu/src/monitor-stepper.ts",
-		"modules/shu/src/pipelines/record-routes.ts",
+		"modules/shu/src/pipelines/address-reads.ts",
 		"modules/shu/src/shu-stepper.ts",
 		"modules/web-playwright/src/root.ts",
 		"modules/web-server-hono/src/adapters/server-hono.ts",

@@ -6,6 +6,9 @@ import Haibun from "@haibun/core/steps/haibun-stepper.js";
 import { SEQ_PATH_LABEL } from "@haibun/core/lib/domains/resources.js";
 import { CLASS_LABEL } from "@haibun/core/lib/domains/record-labels.js";
 import { recordsAt } from "@haibun/core/lib/domains/resource-identity.js";
+import { sourceAddress } from "@haibun/core/lib/domains/source-link.js";
+import { SHOW_SOURCE_METHOD } from "@haibun/core/lib/step-discovery.js";
+import { paneHref } from "@haibun/shu/page/derivations/pane-kinds.js";
 import { recordAddress } from "@haibun/core/lib/records/derivations/record-iri.js";
 import { SHU_TARGETS } from "@haibun/shu/domains/concern-targets.js";
 import { typeNotHeldCause } from "@haibun/shu/page/derivations/view-query.js";
@@ -19,6 +22,8 @@ const { feature, scenario } = withAction(new Haibun());
 
 const host = configuredServiceHost();
 const NOT_HELD = "Nonesuch";
+/** The source that declares the core steps. */
+const DECLARING = { package: "@haibun/core", path: "modules/core/src/steps/haibun-stepper.ts" };
 /** The link to the query of the step records, which the refusal offers. */
 const HELD_STEPS = SHU_TARGETS["query-held-type"](SEQ_PATH_LABEL);
 /** The address of the class of the step records, below the instance's origin. */
@@ -46,6 +51,14 @@ export const features: TKirejiExport = {
 		waitFor({ target: SHU_TARGETS["entity-details"] }),
 		holdsText(SHU_TARGETS["entity-details"], `"${SEQ_PATH_LABEL}"`),
 		`matches BrowserPage:0.uri with "${host}${CLASS_ADDRESS}#*"`,
+
+		scenario({ scenario: "The source that declares a step is opened from the step" }),
+		"A step's definition links the line that declares it. This instance states no other address for its sources, so it serves the file itself, and the link opens it at that line beside the step. The file has an address of its own too, which a browser opens at the line its fragment names.",
+		gotoPage({ name: `"${host}/spa${paneHref({ paneType: "step", method: SHOW_SOURCE_METHOD })}"` }),
+		click({ target: SHU_TARGETS["step-definition-source"] }),
+		holdsText(SHU_TARGETS["source-line"], '"showSource"'),
+		gotoPage({ name: `"${sourceAddress(recordsAt(host), DECLARING)}#L2"` }),
+		holdsText(SHU_TARGETS["source-line"], '"import"'),
 
 		scenario({ scenario: "The query of the step records is captured in each theme and viewport" }),
 		"The query of the step records is captured in the light theme and the dark theme, each as a wide window, a narrow window and a phone show it, under the capture directory of the feature.",

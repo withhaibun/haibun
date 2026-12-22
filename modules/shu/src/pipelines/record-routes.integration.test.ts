@@ -30,10 +30,12 @@ import { declareSteps } from "@haibun/core/lib/steps/domains/stepper.js";
 import AuthorityStepper from "@haibun/core/steps/authority-stepper.js";
 import FakeAuthorityStepper, { FakeInvoker, SIGNING_AS_ITSELF } from "@haibun/core/lib/test/fake-authority.js";
 import { TEST_STEP } from "@haibun/core/lib/test/test-step.js";
+import { sourceAddress } from "@haibun/core/lib/domains/source-link.js";
+import { runRegistry } from "@haibun/core/lib/steps/pipelines/step-registry.js";
 import { runSteppers } from "@haibun/core/lib/world.js";
 import StorageFS from "@haibun/storage-fs/storage-fs-stepper.js";
 import { servingInstance, type TServingInstance } from "@haibun/web-server-hono/test/serving-instance.js";
-import { columnEntryOf } from "../page/derivations/pane-kinds.js";
+import { columnEntryOf, paneHref } from "../page/derivations/pane-kinds.js";
 import { hashWithColumns } from "../page/derivations/address.js";
 import { HydrationSchema } from "../domains/hydration.js";
 import { HYDRATION_ID, PAIR_SAID, SERVED_RECORD_ID } from "../domains/elements.js";
@@ -41,7 +43,9 @@ import { SERVED_REL } from "../derivations/link-header.js";
 import GraphSourceStepper from "../graph-source-stepper.js";
 import MonitorStepper from "../monitor-stepper.js";
 import ShuStepper from "../shu-stepper.js";
-import { NO_RECORD_SAID, READ_FAILED_SAID, notServedAsRefusal } from "./record-routes.js";
+import { READ_FAILED_SAID, notServedAsRefusal } from "./address-reads.js";
+import { NO_RECORD_SAID } from "./record-routes.js";
+import { NO_SOURCE_SAID } from "./source-routes.js";
 import { CACHED } from "./served-asset.js";
 
 const [LETTER, WRITES_ON_OPENING] = ["Letter", "WritesOnOpening"];
@@ -116,7 +120,7 @@ class LettersStepper extends AStepper implements IHasCycles {
 	});
 }
 
-describe("a record at its address", () => {
+describe("a record and a source at their addresses", () => {
 	let served: TServingInstance;
 	let address: (id: string, label?: string) => string;
 	const read = (at: string, headers: Record<string, string> = {}, method = "GET") => fetch(at, { method, headers });
@@ -255,7 +259,7 @@ describe("a record at its address", () => {
 		expect(stated?.querySelector("script, img"), "and none of it is markup").toBeNull();
 		expect(linksFrom(address(PLAIN), stated?.querySelector("dl"))).toContain("https://example.org/a?b=1&c=2");
 		const opening = HydrationSchema.parse(JSON.parse(String((await pageAt(address(PLAIN))).getElementById(HYDRATION_ID)?.textContent)));
-		expect(opening).toMatchObject({ recordHash: hashWithColumns([columnEntryOf({ paneType: "entity", persistedAs: LETTER, id: PLAIN })]) });
+		expect(opening).toMatchObject({ addressHash: hashWithColumns([columnEntryOf({ paneType: "entity", persistedAs: LETTER, id: PLAIN })]) });
 	});
 
 	it("shows a file a browser draws in place, and sends one a browser would run as a file to save", async () => {
@@ -276,5 +280,34 @@ describe("a record at its address", () => {
 		expect([response.status, await response.json()]).toEqual([500, { error: READ_FAILED_SAID, verdict: VERDICT.unknown }]);
 		const letters = runSteppers(served.world).find((stepper) => stepper instanceof LettersStepper);
 		expect(letters?.opened).toBe(0);
+	});
+
+	describe("of a source file", () => {
+		const SOURCE = { package: "@haibun/core", path: "modules/core/src/steps/haibun-stepper.ts" };
+		const sourceAt = (source = SOURCE) => sourceAddress(recordsAt(served.origin), source);
+
+		it("serves the text of a file a loaded step's declaration links to a reader whose proof states a private read", async () => {
+			const linked = served.world.runtime.declaredSources?.step(runRegistry(served.world).named("Haibun-showSource").descriptor);
+			const response = await readSigned(String(linked?.href));
+			expect([response.status, response.headers.get("content-type"), response.headers.get("cache-control")]).toEqual([200, MEDIA_TYPE.plain, CACHED.unkept]);
+			const line = (await response.text()).split("\n")[Number(linked?.line) - 1];
+			expect(line, "the line the link names").toContain("showSource: {");
+		});
+
+		it("writes the file into its page, each line under the id its fragment names, and opens the page at the file", async () => {
+			const page = new DOMParser().parseFromString(await (await readSigned(sourceAt(), as(MEDIA_TYPE.html))).text(), "text/html");
+			expect(page.getElementById(SERVED_RECORD_ID)?.querySelector("#L1")?.textContent).toBe('import * as z from "zod";');
+			const opening = HydrationSchema.parse(JSON.parse(String(page.getElementById(HYDRATION_ID)?.textContent)));
+			expect(opening.addressHash).toBe(paneHref({ paneType: "source", ...SOURCE }));
+		});
+
+		it("responds to a reader without a proof, and to a file no declaration links, as to no source", async () => {
+			const unlinked = ["package.json", ".env", "../sibling/.env", "modules/core/src/steps/../../package.json", "/etc/hostname"].map((path) => sourceAt({ ...SOURCE, path }));
+			const responses = [await read(sourceAt(), as(MEDIA_TYPE.plain)), ...(await Promise.all(unlinked.map((at) => readSigned(at, as(MEDIA_TYPE.plain)))))];
+			for (const response of responses) {
+				expect(response.status, response.url).toBe(404);
+				expect(await response.json(), response.url).toMatchObject({ error: NO_SOURCE_SAID });
+			}
+		});
 	});
 });

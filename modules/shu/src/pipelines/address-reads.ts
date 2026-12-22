@@ -1,0 +1,123 @@
+/**
+ * What the routes that serve a thing at its address share: the read of it by the instance's own step, as the reader the request proves, and
+ * the responses of an address that serves its reader nothing. A thing that isn't held and one its reader may not read have one response, in
+ * each format, so a request doesn't show which of them it named.
+ */
+import { noRecordHtml } from "../derivations/record-html.js";
+import { CACHED } from "./served-asset.js";
+import { rootFrom } from "./served-page.js";
+import type { TBundleFile } from "../ports.js";
+import { MEDIA_TYPE } from "@haibun/core/lib/domains/media-types.js";
+import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
+import { REFUSAL_CAUSE, type TRefusalCause } from "@haibun/core/lib/domains/refusal.js";
+import { errorDetail } from "@haibun/core/lib/domains/util.js";
+import { requestBaseIri, runWithRequestContext } from "@haibun/core/lib/request-context.js";
+import { callStatedStepFrom } from "@haibun/core/lib/steps/pipelines/call-step.js";
+import { carriedRefusal, type TRpcRefusal } from "@haibun/core/lib/transport/domains/rpc-wire.js";
+import { runSteppers, type TWorld } from "@haibun/core/lib/world.js";
+import type { Context, IWebServer } from "@haibun/web-server-hono/defs.js";
+import { negotiated } from "@haibun/web-server-hono/derivations/negotiation.js";
+import { PRESENTED_REQUEST_HEADERS, ROUTE, ROUTE_READS } from "@haibun/web-server-hono/domains/web-server.js";
+
+/** What a response says of a read the server failed to make, whose reason it logs. */
+export const READ_FAILED_SAID = "The server failed to read what this address names. Its log states why.";
+/** The refusal of a request that accepts none of the formats its address is served in. */
+export const notServedAsRefusal = (accept: string, formats: readonly string[]): string => `This address isn't served as ${accept}. Request it as ${formats.join(", ")}.`;
+
+/** The headers the response of an address depends on: the format the request accepts, and the proof of who asks. */
+export const ADDRESS_VARIES = ["Accept", ...PRESENTED_REQUEST_HEADERS];
+
+/** A format an address is served in: its media type, and the format its read writes, which HTML has none of. */
+export type TServedFormat = { mediaType: string; as?: string };
+
+/** What the routes serve with: the instance's world, its server, the build's tagged texts, the page at a path that opens at a hash with a
+ *  body before its scripts run, and the page that pairs a browser, where the deployment names one. */
+export type TAddressRoutes = {
+	getWorld: () => TWorld;
+	webserver: IWebServer;
+	bundles: Pick<TBundleFile, "derived">;
+	page: (c: Context, route: string, opensAt: string | undefined, body: string) => string;
+	pairingPage: string | undefined;
+};
+
+/** Mounts a route that reads as the reader its request proves. `respond` receives the origin the request arrived on. */
+export function mountAddress(
+	{ webserver }: TAddressRoutes,
+	route: string,
+	description: string,
+	respond: (c: Context, baseIri: string | undefined) => Response | Promise<Response>,
+): void {
+	webserver.addRouteIfAbsent(ROUTE.get, route, { description, reads: ROUTE_READS.proved }, async (c) => {
+		const baseIri = requestBaseIri(c.req.header(), webserver.origins);
+		c.header("X-Content-Type-Options", "nosniff");
+		return await runWithRequestContext({ baseIri }, async () => await respond(c, baseIri));
+	});
+}
+
+/** Whether a refused step states that its caller reaches no such thing: it isn't held to the caller, or the caller may not call the step that
+ *  reads it. Another refusal is a failure of the read. */
+const UNREACHED: readonly string[] = [REFUSAL_CAUSE.unheld, REFUSAL_CAUSE.lacksAction, REFUSAL_CAUSE.unproven];
+
+/** Calls the step `method` as the request's reader. Returns its products, or undefined where the reader reaches nothing under the parameter
+ *  `named`. Throws where the step fails for another reason. */
+export async function callAsReader({ getWorld }: TAddressRoutes, method: string, input: Record<string, unknown>, named: string): Promise<unknown> {
+	const unreached = (refused: TRefusalCause | undefined): boolean =>
+		refused !== undefined && (UNREACHED.includes(refused.cause) || (refused.cause === REFUSAL_CAUSE.invalid && refused.field === named));
+	try {
+		const { result } = await callStatedStepFrom({ getWorld, steppers: runSteppers(getWorld()) }, method, input);
+		if (result.ok) return result.products;
+		if (unreached(result.refused)) return undefined;
+		throw new Error(`${method}: ${result.errorMessage}`);
+	} catch (caught) {
+		// The gate throws its refusal of a caller that lacks the step's action, where a step returns its own.
+		if (unreached(carriedRefusal(caught).refused)) return undefined;
+		throw caught;
+	}
+}
+
+/** Returns the response `respond` makes in the format of `formats` the request prefers, or the refusal of a request that accepts none of
+ *  them. The format is chosen before anything is read, so that refusal states nothing of what the address names. */
+export async function inAcceptedFormat(
+	routes: TAddressRoutes,
+	c: Context,
+	formats: readonly TServedFormat[],
+	respond: (format: TServedFormat) => Promise<Response>,
+): Promise<Response> {
+	const accept = c.req.header("accept");
+	const format = negotiated(accept, formats);
+	c.header("Vary", ADDRESS_VARIES.join(", "));
+	if (format !== undefined) return await orFailure(routes, c, () => respond(format));
+	const served = formats.map(({ mediaType }) => mediaType);
+	return c.json({ error: notServedAsRefusal(String(accept), served), formats: served }, 406);
+}
+
+/** Returns the response `respond` makes, or the statement that the server failed, whose reason is logged rather than sent. */
+export async function orFailure({ getWorld }: TAddressRoutes, c: Context, respond: () => Promise<Response>): Promise<Response> {
+	try {
+		return await respond();
+	} catch (err) {
+		getWorld().eventLogger.error(`${new URL(c.req.url).pathname}: ${errorDetail(err)}`);
+		return refusalResponse(c, 500, { error: READ_FAILED_SAID, verdict: VERDICT.unknown });
+	}
+}
+
+/** Returns a refusal in the shape a call's refusal has, which no cache keeps. */
+export function refusalResponse(c: Context, status: 404 | 500, refusal: TRpcRefusal): Response {
+	c.header("Cache-Control", CACHED.unkept);
+	return c.json(refusal, status);
+}
+
+/** An address that serves its reader nothing: its route, what the response says of it, and the hash that opens what it names, where it names
+ *  something a page opens. */
+type TUnreached = { route: string; said: string; opensAt: string | undefined; baseIri: string | undefined };
+
+/** Returns the response of an address that serves its reader nothing: in HTML the page, which reads what the address names with the key the
+ *  reader's browser holds, since a browser doesn't sign the load of a page, and in another format the refusal. */
+export function unreachedResponse({ page, pairingPage }: TAddressRoutes, c: Context, { route, said, opensAt, baseIri }: TUnreached, { mediaType }: TServedFormat): Response {
+	if (mediaType === MEDIA_TYPE.html) {
+		const pairing = pairingPage === undefined ? undefined : `${rootFrom(route)}${pairingPage.slice(1)}`;
+		return c.html(page(c, route, opensAt, noRecordHtml(said, pairing)), 404);
+	}
+	const remedy = pairingPage === undefined || baseIri === undefined ? {} : { remedy: { do: "sign-in" as const, at: `${baseIri}${pairingPage}` } };
+	return refusalResponse(c, 404, { error: said, verdict: VERDICT.refuted, ...remedy });
+}

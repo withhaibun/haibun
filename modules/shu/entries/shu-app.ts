@@ -66,8 +66,10 @@ import {
 	hydratedCache,
 	pageBuild,
 	responseTimeoutMs,
-	servedRecordHash,
+	servedAddressHash,
 } from "../src/page/controllers/hydration-controller.js";
+import { atLineOf } from "../src/page/derivations/address.js";
+import { lineOfFragment } from "@haibun/core/lib/domains/source-link.js";
 import { getAvailableSteps, heldOwnRootActions, requiredActionOf } from "../src/page/controllers/registry-controller.js";
 import { hydrateClientCache } from "../src/page/client-cache/controllers/device-controller.js";
 import { viewsShown } from "../src/page/client-cache/controllers/actuality-controller.js";
@@ -85,6 +87,7 @@ const VIEWS_LOADED_ON_OPEN = {
 	[SHU_TAG.AUTHORING]: loadedOnFirstUse(() => import("../src/page/components/shu-authoring.js").then(() => undefined)),
 	[SHU_TAG.TYPE_COLUMN]: loadedOnFirstUse(() => import("../src/page/components/shu-type-column.js").then(() => undefined)),
 	[SHU_TAG.STEP_DEFINITION]: loadedOnFirstUse(() => import("../src/page/components/shu-step-definition.js").then(() => undefined)),
+	[SHU_TAG.SOURCE_COLUMN]: loadedOnFirstUse(() => import("../src/page/components/shu-source-column.js").then(() => undefined)),
 	[SHU_TAG.ACTION_COLUMN]: loadedOnFirstUse(() => import("../src/page/components/shu-action-column.js").then(() => undefined)),
 };
 
@@ -94,9 +97,12 @@ const MAIN_ID = "shu-main";
 async function start(): Promise<void> {
 	// Whether the reader arrived at an address that names views, read before anything writes the hash. An address that names
 	// views is the reader's own arrangement; a reader whose address doesn't name one is shown actuality's views.
-	// A page served at a record's address, opened without a hash, is addressed at that record.
-	const servedRecord = servedRecordHash();
-	if (getHash().length <= 1 && servedRecord !== undefined) writeHash(servedRecord, HASH_WRITE.replacement);
+	// A page served at the address of a record or a source, opened without a hash of the page, is addressed at what the address names, at the
+	// line a source's fragment names.
+	const servedAddress = servedAddressHash();
+	const line = lineOfFragment(getHash());
+	if (servedAddress !== undefined && (getHash().length <= 1 || line !== undefined))
+		writeHash(line === undefined ? servedAddress : atLineOf(servedAddress, line), HASH_WRITE.replacement);
 	const arrivedWithAddress = getHash().length > 1;
 	const carried = hydratedCache();
 	// The page loads its signer's HTTP signature code at its first signed request.

@@ -14,12 +14,14 @@ import { edgeRecordType, fieldMediaOf, getPropertyDefinition, nameMediaOf } from
 import { stepMethodName, type TStepMethod } from "@haibun/core/lib/steps/domains/step-method.js";
 import type { TAction } from "@haibun/core/lib/domains/actions.js";
 import type { TDomainKey } from "@haibun/core/lib/domains/domains.js";
-import { sourceLinkSaid, type TSourceLink } from "@haibun/core/lib/domains/source-link.js";
+import { isServedSource, sourceLinkSaid, type TSourceLink } from "@haibun/core/lib/domains/source-link.js";
 import { ICON_STEP_COMPLETED } from "@haibun/core/lib/domains/protocol.js";
 import { refLabel, renderRef, stepPathRef, type TRef } from "../derivations/markdown.js";
 import { whyOfPathTpl } from "./why.js";
 import "./shu-ref-element.js";
 import { markdownTpl } from "./shu-markdown.js";
+import { externalLinkTpl, linkTpl } from "./ref-navigation.js";
+import { paneHref, sourcePane } from "../derivations/pane-kinds.js";
 import { MEDIA_TYPE } from "@haibun/core/lib/domains/media-types.js";
 import { safeMarkup, type TSafeHtml } from "../derivations/safe-html.js";
 
@@ -87,9 +89,11 @@ function termIri(compact: string): string {
 	return iri;
 }
 
-/** A declaration's source, named `said`, or by its package, path and line where `said` is undefined, which its tooltip states either way. */
+/** A declaration's source, which opens in a pane where the instance serves it and in a tab of its own under another address, named `said`, or by its package, path and line where `said` is undefined, which its tooltip states either way. */
 export const sourceRef = (source: TSourceLink, concern?: TPageConcern, said?: string): TemplateResult =>
-	html`<a href=${source.href} target="_blank" rel="noopener" title=${sourceLinkSaid(source)} data-concern=${concern?.concern ?? nothing} data-concern-key=${concern?.key ?? nothing} @click=${(e: Event) => e.stopPropagation()}>${said ?? sourceLinkSaid(source)}</a>`;
+	isServedSource(source)
+		? linkTpl(paneHref(sourcePane(source)), said ?? sourceLinkSaid(source), { concern, title: sourceLinkSaid(source) })
+		: externalLinkTpl(source.href, said ?? sourceLinkSaid(source), { concern, title: sourceLinkSaid(source) });
 
 /** A domain, by its key, as a link to its view: the view of the type it persists as, or of the domain itself. */
 export const domainRef = (key: TDomainKey, concern?: TPageConcern): TemplateResult => refTpl({ kind: REF_DENOTES.type, target: { domain: persistedTypeOf(key) } }, key, concern);

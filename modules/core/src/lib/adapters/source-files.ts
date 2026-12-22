@@ -138,9 +138,14 @@ export function lineLocation({ path: at, lineNumber }: TDeclaredLine): TDeclared
 	return pkg === undefined || checkoutOf(path.dirname(file)) === undefined ? undefined : declaredIn(file, lineNumber, pkg);
 }
 
-/** Returns the path from the working directory of the file whose path from the top of the working directory's repository is `fromRepository`,
- *  which is the inverse of the path `lineLocation` states of a file in that repository. */
-export const workingPathOf = (fromRepository: string): string => path.relative(process.cwd(), path.join(checkoutTopOf(process.cwd()), fromRepository));
+/** The files a line or a record names as a source: a feature or a module, a document, and a config. */
+const SOURCE_FILE = /(?:\.(?:feature|ts|md|n3)|(?:^|[\\/])config\.json)$/;
+
+/** Returns whether `file` is a file of the kinds a line or a record names as a source. A symbolic link is judged by the file it reaches. */
+export const isSourceFile = (file: string): boolean => nodeFS.existsSync(file) && SOURCE_FILE.test(nodeFS.realpathSync(file));
+
+/** Returns the text of a source file, as the adapter read it to find the lines of its declarations. */
+export const sourceText = (file: string): string => linesOf(file).join("\n");
 
 /** Returns where a stepper of the classes `classNames`, its own first, declares the step `stepName`, in the module that declared its steps. */
 export function stepLocation(module: string, classNames: readonly string[], stepName: string): TDeclaredSource {

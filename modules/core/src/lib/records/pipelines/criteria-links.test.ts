@@ -11,7 +11,7 @@ const worldHolding = () => {
 		const held = path.replace(/^\/repo\//, "");
 		return held === path && path.startsWith("/") ? undefined : { package: "p", path: held, line: lineNumber, href: `https://example.org/${held}#L${lineNumber}` };
 	};
-	const declaredSources = { step: () => undefined, domain: () => undefined, line, workingPath: (path: string) => path, location: () => undefined };
+	const declaredSources = { step: () => undefined, domain: () => undefined, line, path: (file: string) => file, location: () => undefined, read: () => undefined };
 	return { ...world, runtime: { ...world.runtime, declaredSources } };
 };
 

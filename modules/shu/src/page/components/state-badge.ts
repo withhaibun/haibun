@@ -7,6 +7,7 @@
  */
 import { html, nothing, type TemplateResult } from "lit";
 import { BADGE_MARK, REQUIREMENT_DERIVATION, STEP_DERIVATION, type TBadgeDerivation, type TBadgeState, type TStateBadge } from "@haibun/core/lib/domains/state-badge.js";
+import { openDeclaration } from "../controllers/file-controller.js";
 import { OPEN_DECLARATION, REMEDY } from "@haibun/core/lib/rpc-wire.js";
 import type { TIndividualAddress } from "@haibun/core/lib/domains/references.js";
 import { SHU_CONCERNS, type TPageConcern } from "../../domains/concern-targets.js";
@@ -38,7 +39,7 @@ type TTurnShown = Element & { readonly turn?: string };
 function openDerivation(e: Event, derivation: TBadgeDerivation): void {
 	if (derivation.do === STEP_DERIVATION) return openStepDerivation(e, derivation.step);
 	if (derivation.do === REQUIREMENT_DERIVATION) return openRequirementDerivation(e, derivation.requirement);
-	if (derivation.do === OPEN_DECLARATION) return void window.open(derivation.source.href, "_blank", "noopener");
+	if (derivation.do === OPEN_DECLARATION) return openDeclaration(e, derivation.source);
 	if (derivation.do === REMEDY.call) {
 		e.target?.dispatchEvent(new CustomEvent(SHU_EVENT.STEP_CHOOSE, { detail: { method: derivation.step }, bubbles: true, composed: true }));
 		return;

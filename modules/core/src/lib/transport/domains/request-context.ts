@@ -56,7 +56,7 @@ const FETCH_SITE_HEADER = "sec-fetch-site";
 const FETCH_SITES_ELSEWHERE: readonly (string | undefined)[] = ["cross-site", "same-site"];
 
 // C-DECISION: a browser states no Origin on a GET that a link, an image or a frame of another site causes. Such a GET is recognized by the
-// browser's Sec-Fetch-Site, so a page of another site can't learn through a reader's browser which records this instance holds.
+// browser's Sec-Fetch-Site, so a page of another site can't learn through a reader's browser which private records this instance holds.
 /** Returns whether a browser sent this request for a page of another site. Such a request states so in its `Sec-Fetch-Site`, or states an
  *  `Origin` whose host isn't the host of the origin the request arrived on, or an `Origin` that doesn't parse. A request that states
  *  neither isn't recognized as another site's: a browser leaves `Sec-Fetch-Site` out of a request over plain HTTP to a host other than this

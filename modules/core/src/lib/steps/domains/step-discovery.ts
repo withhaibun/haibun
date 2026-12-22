@@ -18,7 +18,7 @@ import { EntailmentSchema } from "../../records/domains/claim.js";
 import { RemedySchema } from "../../transport/domains/rpc-wire.js";
 import { contractLines, StepContractSchema } from "./contract.js";
 import type { TStepFormat } from "./stepper.js";
-import { SourceLinkSchema, type TDeclaredLine, type TRepositoryLocation, type TSourceLink } from "../../domains/source-link.js";
+import { SourceLinkSchema, type TDeclaredLine, type TRepositoryLocation, type TSourceFile, type TSourceLink, type TSourceName } from "../../domains/source-link.js";
 import { DomainUiSchema } from "../../domains/domain-preview.js";
 import type { TRegisteredDomain } from "../../domains/resources.js";
 
@@ -29,6 +29,8 @@ export const SHOW_STEPS_LINE = "show steps";
 export const SHOW_STEPS_METHOD = "Haibun-showSteps" as TStepMethod;
 export const SHOW_STEP_DEFINITIONS_LINE = "show step definitions";
 export const SHOW_STEP_DEFINITIONS_METHOD = "Haibun-showStepDefinitions" as TStepMethod;
+/** The method of the read of a source file the instance links, and its parameters. */
+export const SHOW_SOURCE_METHOD = "Haibun-showSource" as TStepMethod;
 /** The method of the combinator that keeps the items of a statement's list that hold a text. */
 export const MATCHING_METHOD = "Haibun-matching" as TStepMethod;
 /** The methods of the combinators that keep the first items of a statement's list, and the items after the first. A caller
@@ -60,6 +62,8 @@ export const StepValidationSchema = z.discriminatedUnion("valid", [
 /** The product domains of the reads of actuality's declarations. Each holds a list, which the list combinators read. */
 export const DOMAIN_STEP_SUMMARIES = "step-summaries";
 export const DOMAIN_STEP_DEFINITIONS = "step-definitions";
+/** The product domain of the read of a source file the instance links. */
+export const DOMAIN_SOURCE_FILE = "source-file";
 
 /** The JSON Schema of a step's arguments. It is an object with a property for each argument, and every property is required. */
 /** A text a field may leave out, which each optional text field of these schemas shares. */
@@ -266,10 +270,12 @@ export type TDeclaredSources = {
 	step(step: TStepDescriptor): TSourceLink | undefined;
 	domain(domain: TRegisteredDomain): TSourceLink | undefined;
 	line(line: TDeclaredLine): TSourceLink | undefined;
-	/** The path from the working directory of the file at `fromRepository`, its path from the top of the working directory's repository. */
-	workingPath(fromRepository: string): string;
+	/** The path of the file at `file`, a path from the working directory, from the top of its repository, where a package holds the file. */
+	path(file: string): string | undefined;
 	/** The top of the repository that holds the file at `file`, a path from the working directory, with its path from that top. */
 	location(file: string): TRepositoryLocation | undefined;
+	/** The source file named, with its text, where the instance serves it, or undefined for any other file. */
+	read(source: TSourceName): TSourceFile | undefined;
 };
 
 /** A step as a definition states it, with whether its caller may call it, and the source that declares it where this instance does. */

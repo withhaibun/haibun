@@ -6,10 +6,11 @@
 import * as z from "zod";
 import { PartSchema, type TPart } from "@haibun/core/lib/domains/resources.js";
 import { ActionSchema } from "@haibun/core/lib/domains/actions.js";
+import { SourceLinkSchema, type TSourceLink } from "@haibun/core/lib/domains/source-link.js";
 import { StepMethodSchema } from "@haibun/core/lib/steps/domains/step-method.js";
 import { PART_DIRECTIVE, partDirectiveFor, splitPart } from "@haibun/core/lib/mdld/domains/typed-links.js";
 import { SHU_ATTR, SHU_TAG } from "../../domains/elements.js";
-import { hashWithColumns, splitPaneEntry } from "./address.js";
+import { LINE_ENDING, hashWithColumns, splitPaneEntry } from "./address.js";
 import { objectId } from "./record-fields.js";
 import { PageRefusalSchema, type TPageRefusal } from "../domains/refusal.js";
 
@@ -45,6 +46,8 @@ export const DesiredPaneSchema = z.discriminatedUnion("paneType", [
 	z.object({ paneType: z.literal("step"), method: StepMethodSchema, ...PLACEMENT }),
 	/** An action a caller holds, by what it allows. */
 	z.object({ paneType: z.literal("action"), action: ActionSchema, ...PLACEMENT }),
+	/** A source file, by the package that holds it and its path from the top of its repository, at a line of it. */
+	z.object({ paneType: z.literal("source"), ...SourceLinkSchema.pick({ package: true, path: true }).shape, line: SourceLinkSchema.shape.line.optional(), ...PLACEMENT }),
 	/** A record's entry the page refuses, by the entry as the address states it, with the refusal and its remedy. */
 	z.object({ paneType: z.literal("refused"), entry: z.string().min(1), refusal: PageRefusalSchema, ...PLACEMENT }),
 ]);
@@ -76,6 +79,9 @@ export type TPaneContext = { recordComponent(type: string): string | undefined; 
 type TProductsView = HTMLElement & { products?: Record<string, unknown> };
 /** A view that shows a part of the record it shows, and presents products about that record. */
 type TRecordView = HTMLElement & { revealPart?: (part: TPart) => void; presentAbout?: (products: Record<string, unknown>) => void };
+
+/** A view that shows a line of the source it shows. */
+type TSourceView = HTMLElement & { revealLine?: (line: number) => void };
 
 /** A pane of one kind. */
 type TPaneOf<K extends DesiredPaneType> = Extract<DesiredPane, { paneType: K }>;
@@ -232,6 +238,24 @@ export const PANE_KINDS = {
 		column: () => "action",
 		parse: (action) => ({ action }),
 	},
+	source: {
+		prefix: "src:",
+		// A package's name doesn't hold a space, so the first one ends it.
+		address: (d) => `${d.package} ${d.path}`,
+		// The entry of a source opened at a line names the line, and the pane is the source, so another line of it opens in the same pane.
+		entry: (d, id) => (d.line === undefined ? id : `${id}#L${d.line}`),
+		tag: () => SHU_TAG.SOURCE_COLUMN,
+		label: (d) => d.path,
+		column: () => "source",
+		parse: (body) => {
+			const line = LINE_ENDING.exec(body)?.[1];
+			const [pkg, ...path] = body.replace(LINE_ENDING, "").split(" ");
+			return pkg === undefined || path.length === 0 ? null : { package: pkg, path: path.join(" "), ...(line === undefined ? {} : { line: Number(line) }) };
+		},
+		update: (d, view) => {
+			if (d.line !== undefined) (view as TSourceView).revealLine?.(d.line);
+		},
+	},
 	// A record's entry that the entity kind refuses keeps its entry, so the address the reader followed stays as they wrote it.
 	refused: {
 		prefix: "e:",
@@ -272,6 +296,9 @@ export const columnEntryOf = (d: DesiredPane): string => kindOf(d).entry(d, pane
 export function paneHref(desired: DesiredPane, state?: Readonly<Record<string, string>>): string {
 	return hashWithColumns([columnEntryOf(desired)], state);
 }
+
+/** Returns the pane of the source `source` links, at its line. */
+export const sourcePane = ({ package: pkg, path, line }: TSourceLink): DesiredPane => ({ paneType: "source", package: pkg, path, line });
 
 /** Returns the component that shows a pane. */
 export const tagOf = (d: DesiredPane, context: TPaneContext): string => kindOf(d).tag(d, context);

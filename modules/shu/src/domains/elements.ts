@@ -269,7 +269,7 @@ export const PERMISSIONS_SLOT = "permissions";
 /** The element that holds a page's hydration: its settings, and the actuality a record of the page carries. */
 export const HYDRATION_ID = "shu-hydration";
 
-/** The element that holds a record as plain HTML in the page its address serves, until the page shows the record itself. */
+/** The element that holds a record or a source as plain HTML in the page its address serves, until the page shows it itself. */
 export const SERVED_RECORD_ID = "shu-served-record";
 
 /** What the link to the page that pairs a browser's key says, and what follows it where a record wasn't read. */
@@ -323,6 +323,7 @@ export const SHU_TAG = {
 	STEP_DETAIL: "shu-step-detail",
 	STEP_DEFINITION: "shu-step-definition",
 	ACTION_COLUMN: "shu-action-column",
+	SOURCE_COLUMN: "shu-source-column",
 	INDEX_SUMMARY: "shu-index-summary",
 	PLAYBACK: "shu-playback",
 	DOCUMENT_COLUMN: "shu-document-column",

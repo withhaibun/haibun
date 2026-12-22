@@ -100,7 +100,7 @@ describe("a step's view", () => {
 
 	it("links the step definition to its declared source", async () => {
 		const view = await opened(VERIFY.method);
-		const link = view.shadowRoot?.querySelector<HTMLAnchorElement>(`${targetSelector(SHU_TARGETS["step-definition-source"])} a`);
+		const link = view.shadowRoot?.querySelector<HTMLAnchorElement>(targetSelector(SHU_TARGETS["step-definition-source"]));
 		expect(link?.getAttribute("href")).toBe(SOURCE.href);
 		expect(link?.textContent).toBe(`${SOURCE.package}:${SOURCE.path}#L${SOURCE.line}`);
 	});

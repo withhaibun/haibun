@@ -83,7 +83,8 @@ export async function grantedCapabilityForRequest(request: TAuthorizedRequest | 
 	// What is allowed without a delegation is allowed to a caller. A page of another site sending a request through a
 	// reader's browser isn't that caller, and it can't present a proof, so it is allowed the public read alone, and only for a GET or a HEAD.
 	// C-DECISION: another site's page may load what this deployment lets everyone read, such as an image of a published site. The page can't
-	// read the response's text, and a public read shows it nothing that a request of its own server wouldn't.
+	// read the response's text. It can tell whether a public file loads, which a request of its own server shows too, or, for an instance only a
+	// reader's own network reaches, which that reader's browser alone shows.
 	const headers = request?.headers;
 	if (headers === undefined || headerOf(headers, PRESENTED_AUTHORITY_HEADER) === undefined) {
 		const allowed = sentByAnotherSite(headers, origins) ? allowedToAnotherSite(request?.method, allowedWithoutDelegation) : [...allowedWithoutDelegation];

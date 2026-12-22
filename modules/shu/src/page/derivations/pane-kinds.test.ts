@@ -26,6 +26,8 @@ const ADDRESSED: DesiredPane[] = [
 	{ paneType: "entity", persistedAs: "SeqPath", id: "1790000000000-1.0.1.2" },
 	{ paneType: "step", method: StepMethodSchema.parse("GraphStepper-graphQuery") },
 	{ paneType: "action", action: ActionSchema.parse("Read:public") },
+	{ paneType: "source", package: "@haibun/core", path: "modules/core/src/a file.ts" },
+	{ paneType: "source", package: "@haibun/core", path: "modules/core/src/a file.ts", line: 12 },
 	{ paneType: "refused", entry: "m-1", refusal: refusedId("m-1") },
 ];
 

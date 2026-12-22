@@ -17,6 +17,8 @@ import { REFUSAL_CAUSE } from "@haibun/core/lib/domains/refusal.js";
 import { typeCollectionRemedy } from "@haibun/core/lib/domains/references.js";
 import { callRefused } from "@haibun/core/lib/rpc-wire.js";
 import { pageConcern } from "../../domains/concern-targets.js";
+import { PAGE_BUNDLE_JS } from "../../domains/serving.js";
+import { setPageBundleUrl } from "../domains/view-script.js";
 
 describe("shu-entity-column error surfacing", () => {
 	beforeEach(() => {
@@ -82,7 +84,8 @@ describe("shu-entity-column error surfacing", () => {
 		expect(await pairingBeside(), "a deployment that names no pairing page").toBeUndefined();
 		hydrate({ actualityId: PAGE_ACTUALITY, settings: servedWith({ pairingPage: "/pair" }) });
 		hydrateFromDom();
-		expect(await pairingBeside()).toBe("/pair");
+		setPageBundleUrl(`https://site.example/behind/a-proxy${PAGE_BUNDLE_JS}`);
+		expect(await pairingBeside(), "under the prefix that serves the page").toBe("/behind/a-proxy/pair");
 		globalThis.fetch = failing;
 		expect(await pairingBeside(), "a failure that isn't one of access").toBeUndefined();
 	});

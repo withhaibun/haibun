@@ -21,7 +21,7 @@ import {
 import { actionNotOK, actionOK, actionOKWithProducts, getStepperOption } from "../lib/domains/util.js";
 import { DOMAIN_EARL_OUTCOME, EARL_OUTCOME, EarlOutcomeSchema, type TEarlOutcome } from "../lib/domains/earl.js";
 import { outcomeStated } from "../lib/records/pipelines/corrections.js";
-import { SourceBasesTextSchema } from "../lib/domains/source-link.js";
+import { SourceBasesTextSchema, SourceFileSchema } from "../lib/domains/source-link.js";
 import { heldToDomains, refuseUnread } from "../lib/actuality/pipelines/resolver.js";
 import { parsedStatement } from "../lib/steps/pipelines/populate-action-args.js";
 import {
@@ -52,9 +52,11 @@ import { stepMethodName } from "../lib/steps/domains/step-method.js";
 import { WAYPOINT_ENSURE_METHOD, WAYPOINT_OUTCOME_PARAM } from "../lib/steps/domains/waypoint-call.js";
 import { UNITS_GIVEN } from "../lib/steps/domains/contract.js";
 import {
+	DOMAIN_SOURCE_FILE,
 	DOMAIN_STEP_DEFINITIONS,
 	DOMAIN_STEP_SUMMARIES,
 	SHOW_STEP_DEFINITIONS_LINE,
+	SHOW_STEP_DEFINITIONS_METHOD,
 	SHOW_STEPS_ACTION,
 	SHOW_STEPS_LINE,
 	StepDefinitionsSchema,
@@ -93,7 +95,8 @@ import {
 } from "../lib/domains/capability-context.js";
 import { readAction, requiredAction } from "../lib/domains/actions.js";
 import { DOMAIN_INDIVIDUAL_ADDRESS, type TIndividualAddress } from "../lib/domains/references.js";
-import { carriedRefusal } from "../lib/transport/domains/rpc-wire.js";
+import { actionRefused, carriedRefusal } from "../lib/transport/domains/rpc-wire.js";
+import { REFUSAL_CAUSE, REMEDY } from "../lib/domains/refusal.js";
 import { assumedSetOf } from "../lib/records/pipelines/assertion-sets.js";
 import type { TContextRefusal, TStepContext } from "../lib/steps/domains/stepper.js";
 import { validateStep } from "../lib/pipelines/step-validation.js";
@@ -117,6 +120,9 @@ const SHOW_STEP_DEFINITIONS_DESCRIPTION = `Lists the definition of every step ac
 const StepPathValueSchema = z.array(z.number().int()).min(1);
 
 /** How `ends with` ends a feature. */
+/** The refusal of a read of a file the instance doesn't link, whether or not its host holds the file. */
+export const sourceNotLinkedRefusal = (path: string, pkg: string): string =>
+	`this instance doesn't link a source file ${path} of the package ${pkg}. A step's definition links the source that declares it`;
 const DOMAIN_ENDING = "ending";
 const ENDING = { ok: "OK", notOk: "not OK" } as const;
 declare module "../lib/domains/domains.js" {
@@ -131,7 +137,7 @@ class Haibun extends AStepper implements IHasCycles {
 	steppers: AStepper[] = [];
 	options = {
 		SOURCE_BASES: {
-			desc: 'The base IRI of the repository of each package whose steps a step definition links, by a prefix of the package\'s name, as JSON, such as {"@haibun/": "https://github.com/withhaibun/haibun/blob/main/"}. Unset, a step\'s source link is its file\'s URL on this host',
+			desc: 'The base IRI of the repository of each package whose steps a step definition links, by a prefix of the package\'s name, as JSON, such as {"@haibun/": "https://github.com/withhaibun/haibun/blob/main/"}. Unset, a step\'s source link is the address where this instance serves the file',
 			parse: (input: string) => {
 				const parsed = SourceBasesTextSchema.safeParse(input);
 				return parsed.success ? { result: input } : { parseError: `SOURCE_BASES isn't a JSON object of package prefixes and IRIs: ${z.prettifyError(parsed.error)}` };
@@ -175,7 +181,7 @@ class Haibun extends AStepper implements IHasCycles {
 		await super.setWorld(world, steppers);
 		this.steppers = steppers;
 		const bases = getStepperOption(this, "SOURCE_BASES", world.moduleOptions);
-		world.runtime.declaredSources = declaredSources(steppers, bases === undefined ? {} : SourceBasesTextSchema.parse(String(bases)));
+		world.runtime.declaredSources = declaredSources(steppers, bases === undefined ? {} : SourceBasesTextSchema.parse(String(bases)), world);
 	}
 	cycles: IStepperCycles = {
 		getConcerns: () => ({
@@ -184,6 +190,7 @@ class Haibun extends AStepper implements IHasCycles {
 				onHost: "on host",
 				showSteps: "show steps",
 				showStepDefinitions: "show step definitions",
+				showSource: "show the source",
 				matching: "matching",
 				counting: "counting",
 				limitedTo: "limited to",
@@ -225,6 +232,7 @@ class Haibun extends AStepper implements IHasCycles {
 					list: STEP_DEFINITIONS_LIST,
 					description: "The definition of every step, with whether a caller may call it, every domain, the concern catalog and the registry's predicates",
 				}),
+				declareDomain({ selectors: [DOMAIN_SOURCE_FILE], schema: SourceFileSchema, description: "A source file this instance links, with its text" }),
 				declareDomain({ selectors: [DOMAIN_STEP_VALIDATION], schema: StepValidationSchema, description: "Whether a line resolves to exactly one step, and which" }),
 				declareDomain({
 					selectors: [DOMAIN_STORE_IN_USE],
@@ -322,6 +330,20 @@ class Haibun extends AStepper implements IHasCycles {
 		showStepDefinitions: this.declarationRead(SHOW_STEP_DEFINITIONS_LINE, SHOW_STEP_DEFINITIONS_DESCRIPTION, DOMAIN_STEP_DEFINITIONS, () =>
 			stepDefinitions(this.getWorld(), runRegistry(this.getWorld()), shownTo()),
 		),
+		showSource: {
+			// A source states how the instance works, so reading one requires the private read action.
+			capability: readAction(Access.private),
+			gwta: `show the source {path: ${DOMAIN_TEXT}} of {package: ${DOMAIN_TEXT}}`,
+			description:
+				"Returns the text of a source file this instance links: a file that declares a loaded step or domain, or a feature, document or config that a line or a record names. The path is from the top of its repository, and the package is the one that holds the file, as a source link states them. The step refuses any other file.",
+			contract: { products: DOMAIN_SOURCE_FILE },
+			action: ({ path, package: pkg }) => {
+				const source = this.getWorld().runtime.declaredSources?.read({ package: pkg, path });
+				if (source === undefined)
+					return actionRefused({ cause: REFUSAL_CAUSE.invalid, field: "path", issue: sourceNotLinkedRefusal(path, pkg) }, { do: REMEDY.call, step: SHOW_STEP_DEFINITIONS_METHOD });
+				return actionOKWithProducts(source);
+			},
+		},
 		matching: this.listCombinator(
 			`matching {text: ${DOMAIN_TEXT}}, {statement: ${DOMAIN_STATEMENT}}`,
 			"Keeps the items of the statement's list that hold the text in one of their values, compared without regard to case, and counts them.",

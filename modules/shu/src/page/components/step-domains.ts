@@ -25,11 +25,10 @@ export const chainNodeNoLinkRefusal = (id: string): string => `chain node ${id} 
 /** The findings section's openness, as the view holds it. */
 export type TFindingsOpen = { readonly open: boolean; readonly toggle: (opened: boolean) => void };
 
-/** Opens what `node` stands for, beside the pane that holds `from`: a feature's file in a tab of its own, since the page doesn't show a
- *  feature's source, and every other node's link. */
+/** Opens what `node` stands for, beside the pane that holds `from`: a feature's source where it is declared, and every other node's link. */
 export function openChainNode(from: Element, node: TGraphNode): void {
 	if (node.declaration !== undefined) {
-		openDeclaration(node.declaration);
+		openDeclaration(from, node.declaration);
 		return;
 	}
 	const addressed = deepLinkOf(node.link?.href ?? "");

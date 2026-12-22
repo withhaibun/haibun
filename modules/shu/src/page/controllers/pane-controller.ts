@@ -15,6 +15,7 @@ import type { TPaneMarks, TStripElement } from "../ports.js";
 import type { ShuEntityColumn } from "../components/shu-entity-column.js";
 import type { ShuStepDefinition } from "../components/shu-step-definition.js";
 import type { ShuActionColumn } from "../components/shu-action-column.js";
+import type { ShuSourceColumn } from "../components/shu-source-column.js";
 import type { ShuFilterColumn } from "../components/shu-filter-column.js";
 import type { ShuTypeColumn } from "../components/shu-type-column.js";
 import type { ShuThreadColumn } from "../components/shu-thread-column.js";
@@ -61,6 +62,7 @@ export const PANE_ATTACH: Panes.TPaneAttach = {
 	thread: (d, view) => (view as ShuThreadColumn).open(d.persistedAs, d.subject),
 	step: (d, view) => (view as ShuStepDefinition).open(d.method),
 	action: (d, view) => (view as ShuActionColumn).open(d.action),
+	source: (d, view) => (view as ShuSourceColumn).open({ package: d.package, path: d.path }, d.line),
 };
 
 /** The names the strip's panes carry. */

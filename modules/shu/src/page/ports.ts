@@ -158,7 +158,7 @@ export type THydrationRead = {
 	/** Returns the address the page opens at for a reader who arrives without one, or undefined where it doesn't state one. */
 	opensAt(): string | undefined;
 	/** Returns the hash that opens the record whose address the page is served at, or undefined for a page at another address. */
-	servedRecord(): string | undefined;
+	servedAddress(): string | undefined;
 	/** Returns what the page carries of a view's products, by the step that produces them, or undefined where it doesn't. */
 	carriedProducts(method: string): unknown;
 	/** Returns the font of the labels the page carries, or undefined for a page a site serves, which reads the site's font. */

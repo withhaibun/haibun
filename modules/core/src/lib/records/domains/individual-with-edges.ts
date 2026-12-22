@@ -13,6 +13,9 @@ import { RecordFrameSchema, type TRecordFrame } from "./axioms.js";
 import { HeldCorrectionSchema, type THeldCorrection } from "./correction.js";
 import { TaskStatesReadSchema } from "./task-state.js";
 
+/** The name every stepper that reads a record with its edges gives the step. */
+export const RECORD_READ = "getIndividualWithEdges";
+
 /** The key under which a record of a page carries its staleness. A view reads it as a projection key, so it isn't a field of the record. */
 export const STALE_FIELD = "_stale";
 

@@ -507,6 +507,7 @@ export const SCHEMA_SCHEDULE = "schema:Schedule" as const;
 export const SCHEMA_SCHEDULED_TIME = "schema:scheduledTime" as const;
 export const SCHEMA_SEND_ACTION = "schema:SendAction" as const;
 export const SCHEMA_SHA256 = "schema:sha256" as const;
+export const SCHEMA_SOFTWARE_SOURCE_CODE = "schema:SoftwareSourceCode" as const;
 export const SCHEMA_START_DATE = "schema:startDate" as const;
 export const SCHEMA_START_TIME = "schema:startTime" as const;
 export const SCHEMA_STEP = "schema:step" as const;
