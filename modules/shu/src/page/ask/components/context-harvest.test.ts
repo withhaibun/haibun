@@ -42,7 +42,7 @@ describe("harvestChatViewLd: the active pane's linked data plus the pane manifes
 		const b = pane("second", view("shu-document-column", { "@id": "d1" }));
 		activePane.set("second");
 		mount(a, b);
-		const blocks = harvestChatViewLd(document);
+		const blocks = harvestChatViewLd(document, Access.private);
 		expect(blocks[0]).toEqual({ "@id": "d1" });
 		const manifest = blocks.at(-1) as { "@type"?: string; name: string; totalItems: number; items: Array<{ name: string; component: string; active: boolean }> };
 		expect(manifest["@type"], "a block a page carries doesn't claim a type, since what it describes isn't persisted").toBeUndefined();
@@ -63,33 +63,31 @@ describe("harvestChatViewLd: the active pane's linked data plus the pane manifes
 		const p = pane("graph", wrapper);
 		activePane.set("graph");
 		mount(p);
-		const blocks = harvestChatViewLd(document);
+		const blocks = harvestChatViewLd(document, Access.private);
 		// The harvest carries only the host's summary. The host's summary covers its nested scene.
 		expect(blocks.filter((b) => (b as { "@id"?: string })["@id"] === "graph")).toHaveLength(1);
 		expect(blocks.filter((b) => (b as { "@id"?: string })["@id"] === "scene")).toHaveLength(0);
 	});
 
-	it("leaves out the summary of a view that reads above the page's level, and states that it did", () => {
-		const log = Object.assign(view("shu-monitor-column", { "@id": "log" }), { summaryLevel: Access.private });
-		activePane.set("log");
-		mount(pane("log", log));
-		const at = (access: AccessLevel) => {
-			window.location.hash = `#?access=${access}`;
-			return harvestChatViewLd(document)[0];
+	it("leaves out the summary of a view that shows what was read above the turn's level, and states that it did", () => {
+		const at = (turn: AccessLevel, summaryLevel?: AccessLevel) => {
+			document.body.replaceChildren();
+			mount(pane("shown", Object.assign(view("shu-entity-column", { "@id": "record" }), summaryLevel === undefined ? {} : { summaryLevel })));
+			activePane.set("shown");
+			return harvestChatViewLd(document, turn)[0];
 		};
-		try {
-			expect(at(Access.opened)).toEqual({ name: aboveLevelSaid("shu-monitor-column", Access.private, Access.opened) });
-			expect(at(Access.private)).toEqual({ "@id": "log" });
-		} finally {
-			window.location.hash = "";
-		}
+		const leftOut = { name: aboveLevelSaid("shu-entity-column", Access.private, Access.opened) };
+		expect(at(Access.opened, Access.private)).toEqual(leftOut);
+		expect(at(Access.opened), "a view that states no level is taken as private").toEqual(leftOut);
+		expect(at(Access.opened, Access.opened)).toEqual({ "@id": "record" });
+		expect(at(Access.private)).toEqual({ "@id": "record" });
 	});
 
 	it("a null summary doesn't contribute a block; the manifest still lists the pane", () => {
 		const p = pane("controls", view("shu-views-picker", null));
 		activePane.set("controls");
 		mount(p);
-		const blocks = harvestChatViewLd(document);
+		const blocks = harvestChatViewLd(document, Access.private);
 		expect(blocks).toHaveLength(1); // manifest only
 		expect((blocks[0] as { items: unknown[] }).items).toHaveLength(1);
 	});
@@ -99,7 +97,7 @@ describe("harvestChatViewLd: the active pane's linked data plus the pane manifes
 		const actions = Object.assign(pane("Actions", view("shu-actions-bar", null)), { activates: false });
 		activePane.set("first");
 		mount(column, actions);
-		const manifest = harvestChatViewLd(document).at(-1) as { totalItems: number; items: Array<{ name: string }> };
+		const manifest = harvestChatViewLd(document, Access.private).at(-1) as { totalItems: number; items: Array<{ name: string }> };
 		expect(manifest.items.map((item) => item.name)).toEqual(["first"]);
 		expect(manifest.totalItems).toBe(1);
 	});
@@ -109,7 +107,7 @@ describe("harvestChatViewLd: the active pane's linked data plus the pane manifes
 		const actions = Object.assign(pane("Actions", view("shu-actions-bar", { "@id": "a1", exchanges: [{ "@id": "x1" }] })), { activates: false });
 		activePane.set("Actions");
 		mount(column, actions);
-		const blocks = harvestChatViewLd(document);
+		const blocks = harvestChatViewLd(document, Access.private);
 		// The harvest carries the bar's summary, since the bar's pane is active. The manifest lists only the columns.
 		expect(blocks.some((b) => (b as { "@id"?: string })["@id"] === "a1")).toBe(true);
 		const manifest = blocks.at(-1) as { totalItems: number; items: Array<{ name: string }> };
@@ -118,7 +116,7 @@ describe("harvestChatViewLd: the active pane's linked data plus the pane manifes
 	});
 
 	it("returns empty when a strip isn't mounted", () => {
-		expect(harvestChatViewLd(document)).toEqual([]);
+		expect(harvestChatViewLd(document, Access.private)).toEqual([]);
 	});
 });
 
@@ -151,11 +149,11 @@ describe("harvestChatViewLd: an activePane key that doesn't match an open pane",
 		activePane.set("a-pane-that-closed");
 		mount(a, b);
 		// The error names the key and the open panes, so a developer can find the writer that set the key.
-		expect(() => harvestChatViewLd(document)).toThrow(activePaneNotOpenRefusal("a-pane-that-closed", ["first", "second"]));
+		expect(() => harvestChatViewLd(document, Access.private)).toThrow(activePaneNotOpenRefusal("a-pane-that-closed", ["first", "second"]));
 	});
 
 	it("throws when the signal was never set, so a model's prompt doesn't state that a pane isn't selected", () => {
 		mount(pane("first", view("shu-entity-column", { "@id": "e1" })));
-		expect(() => harvestChatViewLd(document)).toThrow(activePaneNotOpenRefusal(null, ["first"]));
+		expect(() => harvestChatViewLd(document, Access.private)).toThrow(activePaneNotOpenRefusal(null, ["first"]));
 	});
 });

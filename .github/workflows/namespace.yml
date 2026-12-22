@@ -1,8 +1,8 @@
 name: Namespace
 
-# Publishes the haibun namespace to the repository that serves https://withhaibun.github.io/ns/, after a release and on a dispatch.
+# Publishes the haibun namespace to the repository that serves https://withhaibun.github.io/ns/, after a release of main and on a dispatch from main.
 # The job runs where the repository variable NAMESPACE_REPOSITORY names that repository, such as withhaibun/ns, and the secret
-# NAMESPACE_TOKEN may write its contents.
+# NAMESPACE_TOKEN may write its contents. A prerelease isn't published.
 on:
   workflow_dispatch:
   workflow_run:
@@ -18,7 +18,7 @@ concurrency:
 
 jobs:
   publish:
-    if: vars.NAMESPACE_REPOSITORY != '' && (github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success')
+    if: vars.NAMESPACE_REPOSITORY != '' && (github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main')
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -39,25 +39,31 @@ jobs:
       - name: Build
         run: npm run compile
 
-      # Read after the dependencies are installed, so no install script runs while the token is in the checkout.
+      - name: Write the namespace's files
+        run: npm run namespace -- "$RUNNER_TEMP/namespace"
+
       - name: Checkout the published namespace
         uses: actions/checkout@v4
         with:
           repository: ${{ vars.NAMESPACE_REPOSITORY }}
           token: ${{ secrets.NAMESPACE_TOKEN }}
           path: published
+          persist-credentials: false
 
-      - name: Write the namespace's files
-        run: npm run namespace -- published
-
+      # Only this step reads the token to write, so no code of a dependency runs while it can read it.
       - name: Publish the changed files
-        working-directory: published
+        env:
+          NAMESPACE_REPOSITORY: ${{ vars.NAMESPACE_REPOSITORY }}
+          NAMESPACE_TOKEN: ${{ secrets.NAMESPACE_TOKEN }}
         run: |
+          version=$(git rev-parse HEAD)
+          cp -R "$RUNNER_TEMP/namespace/." published/
+          cd published
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add --all
-          git diff --cached --quiet || git commit -m "Publish the namespace of haibun ${GITHUB_SHA}"
-          git push
+          git diff --cached --quiet || git commit -m "Publish the namespace of haibun ${version}"
+          git push "https://x-access-token:${NAMESPACE_TOKEN}@github.com/${NAMESPACE_REPOSITORY}.git" HEAD
 
       # Pages serves a push within some minutes, so the comparison is tried again until it does.
       - name: Compare the published context with the generated one

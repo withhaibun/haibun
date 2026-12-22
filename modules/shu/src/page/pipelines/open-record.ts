@@ -116,11 +116,12 @@ function onQuads(scope: TOpenScope, quads: TQuad[]): void {
  * superseded read resolves with the newest, so a caller awaits the record as the newest read returns it.
  */
 function readRecordInto(scope: TOpenScope, entry: TEntry): Promise<void> {
-	const reading: Promise<void> = scope.readAt(entry.label, entry.id, entry.accessLevel).then((read) => {
+	const readAt = entry.accessLevel;
+	const reading: Promise<void> = scope.readAt(entry.label, entry.id, readAt).then((read) => {
 		if (entry.reading !== reading) return entry.reading;
 		if (!read.ok && entry.view.entity) return scope.report(`${entry.label}:${entry.id} wasn't read again: ${read.refusal.error}`);
 		entry.view = read.ok
-			? { ...entry.view, status: LOAD_STATUS.COMPLETED, provenance: scope.offline ? "offline" : "live", entity: read.value }
+			? { ...entry.view, status: LOAD_STATUS.COMPLETED, provenance: scope.offline ? "offline" : "live", entity: read.value, readAt }
 			: { status: LOAD_STATUS.FAILED, annotations: [], refusal: read.refusal };
 		notify(scope, entry.id);
 	});

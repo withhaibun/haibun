@@ -59,8 +59,6 @@ function statementsOf(quads: readonly Quad[], roots: readonly string[]): Quad[] 
 	return stated;
 }
 
-// C-DECISION: the ontology states the label of every class, and the description of a class only where a module declares its type. Its label is in the
-// served context already, and a person can write private text in the description of a type they author, which an unproved request would then read.
 /** Returns the IRI of a compact term, by the prefixes the context binds and the vocabularies core names. */
 function expanded(term: string, prefixes: Readonly<Record<string, string>>): string {
 	const at = term.indexOf(":");
@@ -68,6 +66,8 @@ function expanded(term: string, prefixes: Readonly<Record<string, string>>): str
 	return bound === undefined ? term : `${bound}${term.slice(at + 1)}`;
 }
 
+// C-DECISION: the ontology states the label of every class, and the description of a class only where a module declares its type. Its label is in the
+// served context already, and a person can write private text in the description of a type they author, which an unproved request would then read.
 /** The label of each class, the description of each class a module declares, and the class that each field's term is stated of. */
 function describedTypes(domains: TDomains, namespace: string, prefixes: Readonly<Record<string, string>>): Quad[] {
 	const ours = (iri: string): boolean => iri.startsWith(namespace) || iri.startsWith(HAIBUN_NS);
@@ -128,8 +128,8 @@ export async function documentsOf(
 	};
 }
 
-/** The most namespaces whose documents are held for one set of declarations. A request's Host header names the namespace, so without a bound a caller
- *  could have the server hold one more set for each name it sends. */
+/** The most namespaces whose documents are held for one set of declarations. An instance is reached at its configured origins, and in development at each
+ *  loopback name and port, so what is held doesn't grow with the names requests use. */
 const HELD_NAMESPACES = 8;
 /** Each namespace's documents, by the domains and the page targets they are built from. An instance serves one namespace for each origin it is reached at. */
 const documentsPer = heldPerEntries(
@@ -142,6 +142,8 @@ export function namespaceDocuments(world: TWorld, namespace: string): Promise<TN
 	const held = documentsPer(world);
 	const documents = held.get(namespace) ?? documentsOf({ domains: world.domains, targets: runSteppers(world).flatMap(declaredTargets) }, namespace, world.runtime.records);
 	held.set(namespace, documents);
+	// A build that fails isn't held, so the next request builds the documents again.
+	documents.catch(() => held.get(namespace) === documents && held.delete(namespace));
 	const [oldest] = held.keys();
 	if (held.size > HELD_NAMESPACES && oldest !== undefined) held.delete(oldest);
 	return documents;

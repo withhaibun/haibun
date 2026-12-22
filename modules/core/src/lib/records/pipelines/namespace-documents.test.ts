@@ -1,5 +1,5 @@
 /** The documents of the haibun namespace: what each states is what a processor of the served context reads, each term a document names has one, and
- *  what is held for a caller that names many hosts is bounded. */
+ *  what is held for the names an instance is reached at is bounded. */
 import { describe, expect, it } from "vitest";
 import * as z from "zod";
 import type { Quad } from "@rdfjs/types";
@@ -105,7 +105,7 @@ describe("the documents of the haibun namespace", () => {
 		const first = namespaceDocuments(world, HOST_NS);
 		expect(namespaceDocuments(world, HOST_NS)).toBe(first);
 		for (let at = 0; at < 8; at++) await namespaceDocuments(world, `http://host-${at}.example.org/ns/`);
-		expect(namespaceDocuments(world, HOST_NS), "the oldest gave way to the names a caller sent").not.toBe(first);
+		expect(namespaceDocuments(world, HOST_NS), "the oldest gave way").not.toBe(first);
 	});
 });
 

@@ -12,6 +12,7 @@
  * carries a view that doesn't state a collection unchanged. A graph view that states its nodes and edges under their own
  * names is such a view.
  */
+import { Access } from "@haibun/core/lib/domains/access-levels.js";
 import { describe, it, expect, beforeEach } from "vitest";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
 import { HARVEST_MEMBERS, harvested, harvestChatViewLd, invalidSummaryRefusal, SUMMARY_MISMATCH_SAID } from "./context-harvest.js";
@@ -97,7 +98,7 @@ describe("the harvest rejects a non-conformant summary with an error that names 
 		strip.appendChild(pane("bad", view("shu-bad-view", { "@id": "view:bad", totalItems: "many", items: [{ at: 0 }] })));
 		document.body.appendChild(strip);
 		activePane.set("bad");
-		expect(() => harvestChatViewLd(document)).toThrow(
+		expect(() => harvestChatViewLd(document, Access.private)).toThrow(
 			expect.objectContaining({
 				message: expect.stringContaining(invalidSummaryRefusal("shu-bad-view")),
 				cause: expect.objectContaining({ message: expect.stringContaining(SUMMARY_MISMATCH_SAID) }),
@@ -110,7 +111,7 @@ describe("the harvest rejects a non-conformant summary with an error that names 
 		strip.appendChild(pane("only", view("shu-polymorphic-graph-view", collection(HARVEST_MEMBERS + 10))));
 		document.body.appendChild(strip);
 		activePane.set("only");
-		const block = itemAt(harvestChatViewLd(document) as Array<{ items: unknown[] }>, 0);
+		const block = itemAt(harvestChatViewLd(document, Access.private) as Array<{ items: unknown[] }>, 0);
 		expect(block.items).toHaveLength(HARVEST_MEMBERS);
 	});
 });

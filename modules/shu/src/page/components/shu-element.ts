@@ -32,7 +32,7 @@
  * resolve their children) override `createRenderRoot()` to return `this`.
  */
 
-import type { AccessLevel } from "@haibun/core/lib/domains/access-levels.js";
+import { Access, type AccessQueryLevel } from "@haibun/core/lib/domains/access-levels.js";
 import { ARIA_PARTS } from "../../domains/aria.js";
 import { controlState, labelledAs } from "./accessible-attributes.js";
 import { MEDIA_TYPE } from "@haibun/core/lib/domains/media-types.js";
@@ -475,9 +475,13 @@ export abstract class ShuElement<T extends z.ZodObject> extends SignalWatcher(Li
 	 */
 	abstract summarizeForContext(): TLinkedData | null;
 
-	/** The level of what the summary states, for a view that reads at the level of the page's key and not at the level the page reads at. A
-	 *  question sent at a lower level leaves such a summary out. */
-	readonly summaryLevel?: AccessLevel;
+	// C-DECISION: a view's summary counts as private unless the view states the level it read what it shows at. A view can read at the level of the page's
+	// key, or hold what it read before the reader lowered the page's level, and a question sent at a lower level can go to a model on another host.
+	/** The level of what the summary states: the level its read was made at, held as the read completes. A question sent at a lower level leaves the
+	 *  summary out. */
+	get summaryLevel(): AccessQueryLevel {
+		return Access.private;
+	}
 
 	/** The records this view draws, by type and id, whose axioms its explain opens. A view that draws records declares them; the
 	 *  default is an empty list, which refuses explain. */

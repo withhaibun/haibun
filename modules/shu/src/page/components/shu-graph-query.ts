@@ -146,6 +146,13 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 	/** The layout the current query shows, which the address names or the type declares. */
 	#layout: TIndexLayout = DEFAULT_INDEX_LAYOUT;
 
+	/** The level the shown results were read at. */
+	#resultsReadAt: TAccessQueryLevel | undefined = undefined;
+
+	override get summaryLevel(): TAccessQueryLevel {
+		return this.#resultsReadAt ?? super.summaryLevel;
+	}
+
 	/** The current search as linked data: the rows the visible page shows, with the query that produced them.
 	 *  `totalItems` carries the count. `saturated` reports whether the count stopped at a ceiling. */
 	summarizeForContext(): TLinkedData | null {
@@ -491,6 +498,7 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 		if (outcome.ok) {
 			const data = outcome.value;
 			this.results = data.vertices;
+			this.#resultsReadAt = reading.payload.accessLevel;
 			this.#counted = CountedSchema.parse(data);
 			// A page in thread order holds whole threads; a thread that runs past the page threads under the parent the page states off it.
 			if (reading.threaded) {

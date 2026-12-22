@@ -95,6 +95,24 @@ describe("an open of a record", () => {
 		expect(recordView("Email", "e1").entity?.frame?.lines).toEqual(["Email ⊑ Message"]);
 	});
 
+	it("holds the level the shown record was read at, until a read at another level returns it", async () => {
+		let refused = false;
+		const { dispatch } = stubDispatch({
+			entity: () => {
+				if (refused) throw new Error("the record isn't held at this level");
+				return entity("Hi");
+			},
+		});
+		handle = setupShuTest({ dispatch });
+		await openRecord("Email", "e1", Access.private);
+		refused = true;
+		await openRecord("Email", "e1", Access.opened);
+		expect(recordView("Email", "e1").readAt, "the page still shows what it read at private").toBe(Access.private);
+		refused = false;
+		await openRecord("Email", "e1", Access.opened);
+		expect(recordView("Email", "e1").readAt).toBe(Access.opened);
+	});
+
 	it("reports the server's error when the server rejects the read of the individual", async () => {
 		const { dispatch } = stubDispatch({
 			entity: () => {

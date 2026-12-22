@@ -3,6 +3,7 @@
  * Fetches individual+edges via RPC on open. Renders once per navigation.
  * HATEOAS rel-based links, each addressing the pane it opens. Fully type-agnostic, driven by schema metadata.
  */
+import type { AccessQueryLevel } from "@haibun/core/lib/domains/access-levels.js";
 import { taskStatesOfReadTpl } from "./task-states-mark.js";
 import type { TTaskStatesOfRead } from "@haibun/core/lib/records/domains/individual-with-edges.js";
 import { labelledAs } from "./accessible-attributes.js";
@@ -301,6 +302,13 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 		return this.products === null || !persistedAs || !individualId || persistedAs === PRODUCTS_LABEL ? [] : [{ label: persistedAs, id: individualId }];
 	}
 
+	/** The level the record the column shows was read at, or undefined where it shows what a call returned. */
+	#readAt: AccessQueryLevel | undefined = undefined;
+
+	override get summaryLevel(): AccessQueryLevel {
+		return this.#readAt ?? super.summaryLevel;
+	}
+
 	#augmentedProducts(): Record<string, unknown> | null {
 		if (this.products === null) return null;
 		const { persistedAs, individualId } = this.state;
@@ -337,6 +345,7 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 	 *  the view now, so a live change to the individual last opened here must not replace them. */
 	openProducts(products: Record<string, unknown>): void {
 		this.entity.release();
+		this.#readAt = undefined;
 		const label = String(products[HYPERMEDIA.TYPE] || PRODUCTS_LABEL);
 		const { [HYPERMEDIA.UNDO]: _undo, ...data } = productData(products);
 		this.vertex = data;
@@ -366,6 +375,7 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 	 *  annotations anchored in it, and the read's status and provenance the render branches read. */
 	private applyView(view: TEntityView): void {
 		if (view.entity) this.applyEntity(view.entity);
+		this.#readAt = view.readAt;
 		this.annotationsList = view.annotations;
 		this.#refusal =
 			view.status === LOAD_STATUS.FAILED && view.refusal !== undefined

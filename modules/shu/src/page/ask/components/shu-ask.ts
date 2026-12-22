@@ -5,6 +5,7 @@
  * activity history renders the transcript from them into this element's transcript slot. This element doesn't hold either, so
  * the bar removes it when it closes and the conversation continues.
  */
+import { appAccessLevel } from "../../controllers/view-query-controller.js";
 import { pageConcern, SHU_CONCERNS } from "../../../domains/concern-targets.js";
 import { fieldLabel } from "../../../domains/aria.js";
 import { controlState, labelledAs, liveStatus, roleOf } from "../../components/accessible-attributes.js";
@@ -843,12 +844,15 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 	 *  model `target`, with the tool limit and the context reading the reader set. The view data is the active pane's, whether
 	 *  it is a column of the workspace or the bar through which the reader acts. */
 	private askWith(prompt: string, patterns: TContextPattern[], inReplyTo: string | undefined, target: string): Promise<TAskedTurn> {
+		// Read once, so the views the turn states and the level it is sent at agree where the reader changes the page's level meanwhile.
+		const readLevel = appAccessLevel();
 		return startTurn({
 			prompt,
+			readLevel,
 			envelope: {
 				patterns,
 				// The page the reader is on, where a page embedding shu posts it, is part of the view with only the bar open.
-				viewLd: [...harvestChatViewLd(document), ...embeddedViewLd(embeddedPageView.get())],
+				viewLd: [...harvestChatViewLd(document, readLevel), ...embeddedViewLd(embeddedPageView.get())],
 				maxToolCalls: this.state.toolLimit,
 				session: this.#conversation.state.session ?? undefined,
 				inReplyTo,

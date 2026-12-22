@@ -6,6 +6,7 @@
  * after that is aborted once actuality has recorded its question. An abort between the two can leave a recorded question
  * that the page doesn't receive; where the reader sends the question again, actuality records it a second time.
  */
+import type { AccessQueryLevel } from "@haibun/core/lib/domains/access-levels.js";
 import type { TStreamChunk } from "@haibun/core/lib/step-stream-context.js";
 import type { TCalled } from "@haibun/core/lib/domains/called.js";
 import { errorDetail } from "@haibun/core/lib/domains/util.js";
@@ -22,12 +23,12 @@ import { askRefusal } from "../machines/conversation.js";
 import { heldTurnDelegation } from "./held-turn.js";
 import type { TTurnScope } from "../ports.js";
 
-/** What a turn sends: its words, the envelope that states its subject and the turn it replies to, and the target model. */
-export type TTurnRequest = { prompt: string; envelope: TTurnEnvelope; target: string };
+/** What a turn sends: its words, the envelope that states its subject and the turn it replies to, the target model, and the level it reads at. */
+export type TTurnRequest = { prompt: string; envelope: TTurnEnvelope; target: string; readLevel: AccessQueryLevel };
 
 /**
  * Returns the delegation the page signs to the turn's key, which states what a turn from this page may do. It grants a
- * read at the page's access level, capped at the page's read ceiling. It grants each action the page holds from two lists:
+ * read at the turn's level, capped at the page's read ceiling. It grants each action the page holds from two lists:
  * the actions the instance names for a turn, and the actions the reader allowed its turns. The page holds the delegation and
  * sends it with each later question while it serves (`heldTurnDelegation`), and opens another key once it doesn't. Returns undefined where the
  * deployment doesn't verify a delegation; there a turn holds what the deployment allows without one. Returns undefined too
@@ -35,7 +36,7 @@ export type TTurnRequest = { prompt: string; envelope: TTurnEnvelope; target: st
  * conversation, such as a post in a group, acts as the page itself, which the page's own delegation bounds, and a turn
  * key is for a conversation whose target acts on the turn's behalf, as a model's tool calls do.
  */
-async function turnDelegation(scope: TTurnScope): Promise<Record<string, unknown> | undefined> {
+async function turnDelegation(scope: TTurnScope, readLevel: AccessQueryLevel): Promise<Record<string, unknown> | undefined> {
 	if (!scope.verifiesDelegations()) return undefined;
 	const open = scope.chosen()?.steps.turnKey;
 	if (open === undefined) return undefined;
@@ -44,7 +45,7 @@ async function turnDelegation(scope: TTurnScope): Promise<Record<string, unknown
 		throw new Error(
 			`a turn can't start because this page's key has no read action delegated to it. A turn needs at least ${readAction(Access.public)}. Request it from the key that delegates the page's actions.`,
 		);
-	const reads = readAction(seenAt(storeScopeFor(scope.readLevel()), ceiling));
+	const reads = readAction(seenAt(storeScopeFor(readLevel), ceiling));
 	const allowed = await scope.allowance();
 	const wantedFor = (turnActions: readonly string[]) => [reads, ...[...new Set([...turnActions, ...allowed])].filter((action) => scope.may(action))];
 	return await heldTurnDelegation(scope.held, {
@@ -99,18 +100,18 @@ class ChunkEvents {
 /**
  * Sends a turn's question over the request stream. Throws the conversation's refusal where the conversation refuses a
  * new question. The promise resolves with the turn's final state. A turn that doesn't complete is reported to actuality,
- * so actuality's log holds the error the turn shows. A turn is sent at the page's current read level, which the address
- * can have narrowed after the turn's records were activated.
+ * so actuality's log holds the error the turn shows. A turn is sent at `readLevel`, the level its views were
+ * read against, which the page's level can have left since.
  */
-export async function startTurn(scope: TTurnScope, { prompt, envelope, target }: TTurnRequest): Promise<TAskedTurn> {
+export async function startTurn(scope: TTurnScope, { prompt, envelope, target, readLevel }: TTurnRequest): Promise<TAskedTurn> {
 	const refusal = askRefusal(scope.conversation.state.get());
 	if (refusal) throw new Error(refusal);
 	const ask = scope.chosen()?.steps.ask;
 	if (ask === undefined) throw new Error(`actuality doesn't declare a step that takes ${CONVERSATION_DOMAIN.QUESTION} and returns ${CONVERSATION_DOMAIN.RESPONSE}`);
 	// Parses and states the envelope before the `ask` event, so an envelope that fails the schema or holds a value JSON
 	// doesn't state throws and doesn't leave a turn in flight.
-	const delegation = await turnDelegation(scope);
-	const stated = TurnEnvelopeSchema.parse({ ...envelope, ...questionReadingAt(scope.readLevel()), ...(delegation ? { delegation } : {}) });
+	const delegation = await turnDelegation(scope, readLevel);
+	const stated = TurnEnvelopeSchema.parse({ ...envelope, ...questionReadingAt(readLevel), ...(delegation ? { delegation } : {}) });
 	const question = JSON.stringify(stated);
 	const delegated = delegation ? delegatedActions(delegation) : [];
 	scope.conversation.dispatch({ type: "ask", prompt, patterns: stated.patterns, session: stated.session, inReplyTo: stated.inReplyTo, delegated });

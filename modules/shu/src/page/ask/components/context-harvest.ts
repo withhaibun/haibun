@@ -10,13 +10,12 @@
  * its own ShuElement class.
  */
 import { errorDetail } from "@haibun/core/lib/domains/util.js";
-import { AccessQuery, withinAccess, type AccessLevel } from "@haibun/core/lib/domains/access-levels.js";
-import { appAccessLevel } from "../../controllers/view-query-controller.js";
+import { Access, storeScopeFor, withinAccess, type AccessQueryLevel } from "@haibun/core/lib/domains/access-levels.js";
 import { activePane } from "../../controllers/page-cell-controller.js";
 import { paneKeyOf } from "../../derivations/pane-kinds.js";
 import { PAGE_TERMS, ViewCollectionSchema, viewCollection, type TLinkedData, type TViewCollection } from "@haibun/core/lib/domains/hypermedia.js";
 
-type TSummarizes = Element & { summarizeForContext(): TLinkedData | null; readonly summaryLevel?: AccessLevel };
+type TSummarizes = Element & { summarizeForContext(): TLinkedData | null; readonly summaryLevel?: AccessQueryLevel };
 
 /** The name a manifest gives a pane: its label, or its key where the pane doesn't state a label. */
 function paneName(pane: HTMLElement): string {
@@ -50,9 +49,9 @@ export const SUMMARY_MISMATCH_SAID = `a view's summary has "items" but doesn't m
 /** The refusal of a view whose summary the harvest rejects, which names the view's tag. */
 export const invalidSummaryRefusal = (tag: string): string => `<${tag}> returned an invalid context summary`;
 
-/** What a turn states in place of the summary of a view whose level the page doesn't read at. */
-export const aboveLevelSaid = (tag: string, level: AccessLevel, page: AccessLevel): string =>
-	`<${tag}> shows ${level} content, and this question is sent at ${page}, so the content isn't included. The reader can include it by reading the page at ${level}.`;
+/** What a turn states in place of the summary of a view that shows what was read above the turn's level. */
+export const aboveLevelSaid = (tag: string, level: AccessQueryLevel, turn: AccessQueryLevel): string =>
+	`<${tag}> shows content read at ${level}, and this question is sent at ${turn}, so the content isn't included. The reader can include it by asking at ${level}, or by opening it again at ${turn}.`;
 
 /** The message for an active pane that is none of the open panes, which names the signal's value and each open pane's key. */
 export const activePaneNotOpenRefusal = (activeKey: string | null, keys: readonly string[]): string =>
@@ -83,7 +82,8 @@ type TPaneManifestEntry = { name: string; component: string; active: boolean };
  *  beyond the active pane from it, and its tool calls can read another pane's subject through the graph steps. */
 type TPaneManifest = TViewCollection & { items: TPaneManifestEntry[] };
 
-export function harvestChatViewLd(root: ParentNode): TLinkedData[] {
+/** Returns what a turn sent at `turn` states of the views on screen. A view that doesn't state the level of what it shows is taken as private. */
+export function harvestChatViewLd(root: ParentNode, turn: AccessQueryLevel): TLinkedData[] {
 	const strip = root.querySelector("shu-column-strip");
 	if (!strip) return [];
 	// A pane whose `activates` is false isn't a column of the workspace. The reader acts on other views through its view,
@@ -106,14 +106,14 @@ export function harvestChatViewLd(root: ParentNode): TLinkedData[] {
 			),
 		);
 	const blocks: TLinkedData[] = [];
-	const page = appAccessLevel();
 	for (const el of topSummarizers(active)) {
-		if (el.summaryLevel !== undefined && page !== AccessQuery.all && !withinAccess(el.summaryLevel, page)) {
-			blocks.push({ name: aboveLevelSaid(el.tagName.toLowerCase(), el.summaryLevel, page) });
-			continue;
-		}
 		const summary = el.summarizeForContext();
 		if (summary == null) continue;
+		const { summaryLevel = Access.private } = el;
+		if (!withinAccess(storeScopeFor(summaryLevel), storeScopeFor(turn))) {
+			blocks.push({ name: aboveLevelSaid(el.tagName.toLowerCase(), summaryLevel, turn) });
+			continue;
+		}
 		try {
 			blocks.push(harvested(summary, HARVEST_MEMBERS));
 		} catch (err) {

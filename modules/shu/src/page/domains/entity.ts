@@ -2,6 +2,7 @@
  * One record as the page shows it: the record with its edges, the notes anchored in it, the bodies the reader opened, and
  * how the page read it.
  */
+import type { AccessQueryLevel } from "@haibun/core/lib/domains/access-levels.js";
 import type { TAnchorSource, TAnnotationView } from "@haibun/core/lib/domains/resources.js";
 import type { TIndividualWithEdges } from "@haibun/core/lib/records/domains/individual-with-edges.js";
 import type { TPageRefusal } from "./refusal.js";
@@ -22,6 +23,8 @@ export type TEntityView = {
 	provenance?: TProvenance;
 	entity?: TEntityResult;
 	annotations: TAnnotationView[];
+	/** The level the entity was read at, held until a later read returns it at another. */
+	readAt?: AccessQueryLevel;
 	/** Why the record wasn't read, where the read was refused. */
 	refusal?: TPageRefusal;
 };

@@ -2,7 +2,6 @@
  * <shu-source-column>: a source file this instance links, with its lines numbered, open at the line a link names. The page reads it with its
  * own key, since a browser doesn't sign the load of an address, so a reader opens a private instance's source as they open its records.
  */
-import { Access } from "@haibun/core/lib/domains/access-levels.js";
 import { html, css, nothing, type TemplateResult } from "lit";
 import { classMap } from "lit/directives/class-map.js";
 import * as z from "zod";
@@ -23,8 +22,6 @@ import { shuBaseStyles } from "./styles.js";
 const StateSchema = z.object({ source: SourceNameSchema.optional(), line: z.number().int().positive().optional() });
 
 export class ShuSourceColumn extends ShuElement<typeof StateSchema> {
-	readonly summaryLevel = Access.private;
-
 	/** The source file, by its name and its package. */
 	summarizeForContext(): TLinkedData | null {
 		const shown = this.#load.page;

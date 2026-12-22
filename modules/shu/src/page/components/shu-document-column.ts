@@ -8,7 +8,6 @@
  * dimming, click-to-scrub, jump-to-row from another view, and failed-step glyphs on the rail all operate on the rows.
  * Product views are embedded inside their row (once per element, so the virtualizer recycling a row does not re-open it).
  */
-import { Access } from "@haibun/core/lib/domains/access-levels.js";
 import { decorative } from "./accessible-attributes.js";
 import { SHU_CONCERNS } from "../../domains/concern-targets.js";
 import { externalLinkMarkup } from "./ref-navigation.js";
@@ -151,8 +150,6 @@ export class ShuDocumentColumn extends ShuElement<typeof DocumentColumnSchema> {
 	get #first(): number {
 		return this.#run.extent().first ?? 0;
 	}
-
-	readonly summaryLevel = Access.private;
 
 	/** Actuality document as an as:Document, with what is cached rendered to markdown (mirrors what the column shows). */
 	summarizeForContext(): TLinkedData | null {
