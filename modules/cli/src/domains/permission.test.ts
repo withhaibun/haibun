@@ -2,7 +2,7 @@ import { spawnSync } from "node:child_process";
 import { describe, expect, it } from "vitest";
 import { LOOPBACK_HOSTS, NET_NARROWS_BY_HOST } from "@haibun/core/lib/domains/read-hosts.js";
 import { PROCESS_GRANT } from "@haibun/core/lib/steps/domains/stepper.js";
-import { exitCaller, grantFlags, grantsOf, HOST_FACTS, NET_FLAG, NET_GRANT_NOTE, PERMISSION_FLAG } from "./permission.js";
+import { exitCaller, forkedFlags, grantFlags, grantsOf, HOST_FACTS, NET_FLAG, NET_GRANT_NOTE, PERMISSION_FLAG } from "./permission.js";
 
 describe("the grants of a run", () => {
 	const sources = {
@@ -46,6 +46,13 @@ describe("the grants of a run", () => {
 			"--allow-addons",
 			"--disable-warning=PERM0001",
 		]);
+	});
+
+	it("print no warning of a process grant in a process a permitted process forks with its own flags", () => {
+		const forks = `require("node:child_process").fork("-e", ["0"], { execArgv: ${JSON.stringify(forkedFlags([...grantFlags(grants), "--import=a-loader"]))} });`;
+		const { stderr, status } = spawnSync(process.execPath, [...grantFlags(grants), "-e", forks], { encoding: "utf-8" });
+		expect(status, stderr).toBe(0);
+		expect(stderr).not.toMatch(/PERM\d+/);
 	});
 
 	it("print no warning of a process grant on the main thread or in a worker, and print every other warning in both", () => {

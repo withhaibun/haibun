@@ -9,6 +9,7 @@ import readline from "node:readline";
 import { superviseChild, terminate } from "@haibun/core/lib/adapters/owned-children.js";
 import { describePortOccupant, PROBE_TIMEOUT_MS } from "@haibun/core/lib/adapters/port-occupant.js";
 import { packageLocation } from "@haibun/core/lib/adapters/workspace-lib.js";
+import { forkedFlags } from "../domains/permission.js";
 import type { TConfigFiles, TProcesses } from "../ports.js";
 
 export const fileSystem: TConfigFiles = {
@@ -21,9 +22,9 @@ export const fileSystem: TConfigFiles = {
 };
 
 export const processes: TProcesses = {
-	// execArgv: [] runs the built cli in plain node, without a test runner's loader flags.
+	// The built cli runs in plain node, without a test runner's loader flags, and states the warnings this process disables.
 	forkCli: (args, { cwd, env }) => {
-		const child = fork(createRequire(import.meta.url).resolve("@haibun/cli"), args, { cwd, env, silent: true, execArgv: [] });
+		const child = fork(createRequire(import.meta.url).resolve("@haibun/cli"), args, { cwd, env, silent: true, execArgv: forkedFlags(process.execArgv) });
 		superviseChild(child);
 		return child;
 	},

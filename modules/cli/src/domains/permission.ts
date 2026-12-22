@@ -108,10 +108,17 @@ const PROCESS_GRANT_FLAGS = {
 	addons: { flag: "--allow-addons", warning: "PERM0001" },
 } as const;
 
+/** Node's flag that prints no warning of the code its value names. */
+const DISABLE_WARNING_FLAG = "--disable-warning=";
+
+/** Returns the flags of `execArgv`, this process's own, that a process it forks states again. Node passes a permitted process's grants to
+ *  each process it starts, and not the warnings it disables. */
+export const forkedFlags = (execArgv: readonly string[]): string[] => execArgv.filter((flag) => flag.startsWith(DISABLE_WARNING_FLAG));
+
 /** Returns the flags that pass a process grant, where a run is `granted` it, without the warning that only restates the grant. Node's other
  *  warnings still print. */
 const processGrantFlags = (granted: boolean, { flag, warning }: (typeof PROCESS_GRANT_FLAGS)[keyof typeof PROCESS_GRANT_FLAGS]): string[] =>
-	granted ? [flag, `--disable-warning=${warning}`] : [];
+	granted ? [flag, `${DISABLE_WARNING_FLAG}${warning}`] : [];
 
 /** Returns the flags of Node's command line that grant `grants`. */
 export const grantFlags = ({ read, write, net, serves, childProcess, worker, addons }: TGrants): string[] => [
