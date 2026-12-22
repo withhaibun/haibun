@@ -21,6 +21,8 @@ import {
 	STORE_CLOSING_REFUSAL,
 } from "./capability-verifier.js";
 import { StoreClosingError } from "@haibun/core/lib/domains/store-closing.js";
+import { readAction } from "@haibun/core/lib/domains/actions.js";
+import { Access } from "@haibun/core/lib/domains/resources.js";
 import { DELEGATIONS_READ_ACTION } from "@haibun/core/lib/domains/authority-types.js";
 import { REFUSED_INVOCATION, RELOAD, unprovenRefusal } from "@haibun/core/lib/rpc-wire.js";
 import { SessionAuthority } from "@haibun/core/lib/pipelines/session-authority.js";
@@ -191,6 +193,11 @@ describe("what a request carries to a boundary", () => {
 		const fromAnotherSite = { host: "site.test:8123", origin: "https://elsewhere.example" };
 		const unproven = { method: "POST", url: "http://site.test:8123/rpc/x", headers: fromAnotherSite };
 		expect(await grantedCapabilityForRequest(unproven, runtimeWith(authority), PUBLIC_SITE), "another site's page isn't the caller").toEqual({ allowedAction: [], held: [] });
+		const retrieved = { method: "GET", url: "http://site.test:8123/pub/image.png", headers: { host: "site.test:8123", "sec-fetch-site": "cross-site" } };
+		const readsPublic = { allowedAction: [READ_PUBLIC], held: [READ_PUBLIC] };
+		for (const allowed of [PUBLIC_SITE, { ...PUBLIC_SITE, allowedWithoutDelegation: ["*"] }, { ...PUBLIC_SITE, allowedWithoutDelegation: [readAction(Access.private)] }])
+			expect(await grantedCapabilityForRequest(retrieved, runtimeWith(authority), allowed), "another site's page loads what everyone reads, and no more").toEqual(readsPublic);
+		expect(await grantedCapabilityForRequest(retrieved, runtimeWith(authority), NOBODY), "where the deployment lets everyone read it").toEqual({ allowedAction: [], held: [] });
 		const ofThisSite = { ...unproven, headers: { host: "site.test:8123", origin: "http://site.test:8123" } };
 		expect((await grantedCapabilityForRequest(ofThisSite, runtimeWith(authority), PUBLIC_SITE)).allowedAction, "a page of this site is").toEqual([READ_PUBLIC]);
 		const proven = { ...signedRequest(ACTION), headers: { ...signedRequest(ACTION).headers, ...fromAnotherSite } };

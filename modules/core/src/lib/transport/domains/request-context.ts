@@ -59,7 +59,8 @@ const FETCH_SITES_ELSEWHERE: readonly (string | undefined)[] = ["cross-site", "s
 // browser's Sec-Fetch-Site, so a page of another site can't learn through a reader's browser which records this instance holds.
 /** Returns whether a browser sent this request for a page of another site. Such a request states so in its `Sec-Fetch-Site`, or states an
  *  `Origin` whose host isn't the host of the origin the request arrived on, or an `Origin` that doesn't parse. A request that states
- *  neither wasn't sent across sites by a browser. A browser doesn't let a page write these headers, the host or the forwarding headers. */
+ *  neither isn't recognized as another site's: a browser leaves `Sec-Fetch-Site` out of a request over plain HTTP to a host other than this
+ *  machine, so an instance that other hosts reach is served over HTTPS. A browser doesn't let a page write these headers, the host or the forwarding headers. */
 export function sentByAnotherSite(headers: TRequestHeaders | undefined, origins: readonly string[]): boolean {
 	if (FETCH_SITES_ELSEWHERE.includes(headers?.[FETCH_SITE_HEADER])) return true;
 	const origin = headers?.origin;

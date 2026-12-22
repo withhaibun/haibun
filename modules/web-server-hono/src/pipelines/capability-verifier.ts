@@ -8,8 +8,9 @@ import type { MiddlewareHandler } from "hono";
 import { authorityRefusal, REFUSED_INVOCATION, type TRpcRefusal } from "@haibun/core/lib/rpc-wire.js";
 import { sentByAnotherSite } from "@haibun/core/lib/request-context.js";
 import type { TRuntime } from "@haibun/core/lib/world.js";
-import { audienceFields, capabilityAllows } from "@haibun/core/lib/domains/actions.js";
+import { audienceFields, capabilityAllows, mayReadAt, readAction } from "@haibun/core/lib/domains/actions.js";
 import { refusal } from "@haibun/core/lib/steps/pipelines/gate.js";
+import { Access } from "@haibun/core/lib/domains/resources.js";
 import { getAuthority } from "@haibun/core/lib/domains/session-authority.js";
 import { provesDelegation, type TRestsOn, type TVerdict } from "@haibun/core/lib/domains/authority-types.js";
 import { isStoreClosing } from "@haibun/core/lib/domains/store-closing.js";
@@ -69,13 +70,23 @@ function addressCoveredByProof(headers: TRequestHeaders, secret: string | undefi
 	return { url: original };
 }
 
+/** The methods of a request that retrieves a resource (RFC 9110, sections 9.3.1 and 9.3.2). */
+const RETRIEVES: readonly (string | undefined)[] = ["GET", "HEAD"];
+
+/** Returns what a request that a page of another site caused is allowed: the public read, where the request retrieves a resource and the
+ *  deployment allows that read without a delegation. */
+const allowedToAnotherSite = (method: string | undefined, allowedWithoutDelegation: readonly string[]): string[] =>
+	RETRIEVES.includes(method) && mayReadAt([...allowedWithoutDelegation], Access.public, undefined, () => false) ? [readAction(Access.public)] : [];
+
 export async function grantedCapabilityForRequest(request: TAuthorizedRequest | undefined, runtime: TRuntime, served: TServed): Promise<TRequestAuthority> {
 	const { allowedWithoutDelegation, origins, originalUrlSecret } = served;
 	// What is allowed without a delegation is allowed to a caller. A page of another site sending a request through a
-	// reader's browser isn't that caller, and it can't present a proof, so it is allowed only what a step doesn't require.
+	// reader's browser isn't that caller, and it can't present a proof, so it is allowed the public read alone, and only for a GET or a HEAD.
+	// C-DECISION: another site's page may load what this deployment lets everyone read, such as an image of a published site. The page can't
+	// read the response's text, and a public read shows it nothing that a request of its own server wouldn't.
 	const headers = request?.headers;
 	if (headers === undefined || headerOf(headers, PRESENTED_AUTHORITY_HEADER) === undefined) {
-		const allowed = sentByAnotherSite(headers, origins) ? [] : [...allowedWithoutDelegation];
+		const allowed = sentByAnotherSite(headers, origins) ? allowedToAnotherSite(request?.method, allowedWithoutDelegation) : [...allowedWithoutDelegation];
 		return { allowedAction: allowed, held: allowed };
 	}
 	const authority = getAuthority(runtime);
