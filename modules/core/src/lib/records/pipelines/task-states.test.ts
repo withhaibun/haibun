@@ -621,7 +621,11 @@ describe("readCriteria", () => {
 
 	it("refuses a requirement type past its bound, with a remedy that opens the type's collection", async () => {
 		const { store, ports } = storeWithPorts();
-		for (let i = 0; i <= DECLARED_READ_BOUND; i++) await store.merge(row(`row ${i}`));
-		expect(await readCriteria(ports, [ROW])).toEqual(exceeded(ROW, DECLARED_READ_BOUND + 1));
+		// Each page the reader returns is full, as the pages of a type that holds more records than the bound are.
+		const readRecords: typeof store.readRecords = async (query) => ({
+			...(await store.readRecords(query)),
+			vertices: Array.from({ length: query.bound.limit }, (_, at) => row(`${query.after}${at}`)),
+		});
+		expect(await readCriteria({ ...ports, store: { readRecords } }, [ROW])).toEqual(exceeded(ROW, DECLARED_READ_BOUND + 1));
 	});
 });
