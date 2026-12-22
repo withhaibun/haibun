@@ -9,7 +9,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Page } from "playwright";
 import { mountPolymorphicPage, quadsNamed, type TMountedPage } from "../../../test/polymorphic-page.js";
-import { beforeAll, expect, test, vi } from "vitest";
+import { beforeAll, expect, test } from "vitest";
 
 const IDS = ["trail-a", "trail-b", "dock-c"] as const;
 const FEED = quadsNamed(IDS);
@@ -165,7 +165,7 @@ test("a search draws one node that links the nodes it found, frames them, and cl
 		reading.filter((e) => e.dimmed),
 		"no node dims to mark a found one",
 	).toEqual([]);
-	const box = await mounted.box();
+	const box = await mounted.canvasBox();
 	const found = await mounted.projections(["trail-a", "trail-b"]);
 	for (const id of ["trail-a", "trail-b"]) {
 		expect(found[id]?.x ?? -1, `${id} fits the canvas`).toBeGreaterThanOrEqual(box.x);
@@ -191,7 +191,7 @@ test("a search frames a found set wider than the viewport: the camera zooms out 
 	// The wheel sends its pointer to the middle of the view, where it hovers whatever node draws there and a focus dims that
 	// node's surroundings: the pointer leaves the canvas, so what dims afterwards is what a search dims.
 	await mounted.page.mouse.move(2, 2);
-	const box = await mounted.box();
+	const box = await mounted.canvasBox();
 	expect(outside(box, await mounted.projections(WIDE), WIDE).length, "the viewport holds neither or one of the found nodes before the search").toBeGreaterThan(0);
 	await field(mounted).fill("distant");
 	await foundCount(mounted.page, 2);
@@ -211,17 +211,11 @@ test("a found node the view leaves behind comes into it as a chip at the view's 
 	await mounted.atRest();
 	await mounted.wheel(-2500); // zoom in on the frame: the view leaves a found node behind
 	await mounted.atRest();
-	const box = await mounted.box();
-	// The view and its reading are compared at one rest, and again until they agree: a wheel the page handles after a rest moves the view.
-	await vi.waitFor(
-		async () => {
-			const left = outside(box, await mounted.projections(WIDE), WIDE);
-			const atEdge = (await mounted.reading()).filter((e) => e.atEdge).map((e) => e.id);
-			expect(left.length, "the zoomed view leaves at least one found node behind").toBeGreaterThan(0);
-			expect(atEdge.sort(), "the reading states each found node the view leaves behind at the edge").toEqual(left.sort());
-		},
-		{ timeout: 60_000 },
-	);
+	const box = await mounted.canvasBox();
+	const left = outside(box, await mounted.projections(WIDE), WIDE);
+	const atEdge = (await mounted.reading()).filter((e) => e.atEdge).map((e) => e.id);
+	expect(left.length, "the zoomed view leaves at least one found node behind").toBeGreaterThan(0);
+	expect(atEdge.sort(), "the reading states each found node the view leaves behind at the edge").toEqual(left.sort());
 	await field(mounted).fill("");
 	await foundCount(mounted.page, 0);
 	await mounted.atRest();

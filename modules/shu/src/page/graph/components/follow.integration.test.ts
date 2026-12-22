@@ -50,7 +50,7 @@ async function panLeft(px: number): Promise<void> {
 /** Whether the node draws inside the central half of the view, which is the position following guarantees. */
 async function centred(id: string): Promise<{ at: { x: number; y: number }; centred: boolean }> {
 	const at = await mounted.projection(id);
-	const box = await mounted.box();
+	const box = await mounted.canvasBox();
 	return { at, centred: Math.abs(at.x - (box.x + box.w / 2)) < box.w / 4 && Math.abs(at.y - (box.y + box.h / 2)) < box.h / 4 };
 }
 

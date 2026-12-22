@@ -250,7 +250,8 @@ export type TMountedPage = {
 	zoomAt(id: string): Promise<number>;
 	/** Drag the pointer from `from` by `dx` pixels across, as a reader pans. */
 	drag(from: TPixel, dx: number): Promise<void>;
-	/** Turn the wheel at the middle of the view by `deltaY`, as a reader zooms: a value below zero brings the camera closer. */
+	/** Turn the wheel at the middle of the canvas by `deltaY`, as a reader zooms, and wait until the page has handled it, from when the scene
+	 *  isn't at rest until the camera is. A value below zero brings the camera closer. */
 	wheel(deltaY: number): Promise<void>;
 	/** Click the real pointer at a pixel, and return the id of the node the scene opened, or null when it didn't open one.
 	 *  The scene opens a node in the click's own task, so the id is set when the click dispatch returns. */
@@ -268,7 +269,9 @@ export type TMountedPage = {
 	emptyPixel(side: "left" | "right"): Promise<TPixel>;
 	/** The calls the page made of its site, in order. */
 	dispatched(): Promise<string[]>;
-	box(): Promise<{ x: number; y: number; w: number; h: number }>;
+	/** The part of the page the canvas covers. The view is larger: its head and its status line are above the canvas, and a node that
+	 *  projects there isn't shown. */
+	canvasBox(): Promise<{ x: number; y: number; w: number; h: number }>;
 	close(): Promise<void>;
 };
 
@@ -380,11 +383,13 @@ export async function mountPolymorphicPage({ external = false, column = false, b
 			await page.evaluate(({ nid, at }) => document.querySelector<HTMLElement>(`${at.view} ${at.reading} [data-node-id="${nid}"]`)?.focus(), { nid: id, at: IN_PAGE });
 			await page.keyboard.press("Enter");
 		});
-	const boxOf = () =>
-		page.evaluate(() => {
-			const r = (document.querySelector("#box") as HTMLElement).getBoundingClientRect();
-			return { x: r.x, y: r.y, w: r.width, h: r.height };
-		});
+	const canvasBox = () =>
+		page.evaluate((view) => {
+			const canvas = document.querySelector(`${view} canvas`);
+			if (canvas === null) throw new Error(`${view} draws no canvas to measure`);
+			const { x, y, width: w, height: h } = canvas.getBoundingClientRect();
+			return { x, y, w, h };
+		}, IN_PAGE.view);
 
 	return {
 		page,
@@ -468,9 +473,15 @@ export async function mountPolymorphicPage({ external = false, column = false, b
 			await page.mouse.up();
 		},
 		async wheel(deltaY) {
-			const box = await boxOf();
-			await page.mouse.move(box.x + box.w / 2, box.y + box.h / 2);
+			const { x, y, w, h } = await canvasBox();
+			await page.mouse.move(x + w / 2, y + h / 2);
+			// The browser hands the page a wheel after the call that turns it returns, so the page states when the wheel has passed every listener.
+			type TWheelProbe = { wheelHandled: Promise<unknown> };
+			await page.evaluate(() => {
+				(globalThis as unknown as TWheelProbe).wheelHandled = new Promise((handled) => addEventListener("wheel", handled, { once: true, passive: true })).then(() => undefined);
+			});
 			await page.mouse.wheel(0, deltaY);
+			await page.evaluate(() => (globalThis as unknown as TWheelProbe).wheelHandled);
 		},
 		click,
 		activate,
@@ -501,7 +512,7 @@ export async function mountPolymorphicPage({ external = false, column = false, b
 			return found;
 		},
 		dispatched: () => page.evaluate((key) => (globalThis as unknown as Record<string, string[]>)[key] ?? [], DISPATCHED_KEY),
-		box: boxOf,
+		canvasBox,
 		close,
 	};
 }

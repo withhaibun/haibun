@@ -33,7 +33,7 @@ test("a feed of new records into a scene at rest is drawn in a few frames, and t
 });
 
 test("a pointer resting over the canvas doesn't draw a frame", { timeout: 60_000 }, async () => {
-	const box = await mounted.box();
+	const box = await mounted.canvasBox();
 	await mounted.page.mouse.move(box.x + box.w / 2, box.y + box.h / 2);
 	await mounted.atRest();
 	expect(await mounted.framesOver(REST_FRAMES), `frames drawn over ${REST_FRAMES} animation frames with the pointer at rest over the canvas`).toBe(0);

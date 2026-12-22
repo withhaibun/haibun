@@ -15,10 +15,10 @@ beforeAll(async () => {
 	return () => mounted.close();
 }, 90_000);
 
-/** The nodes that draw outside the view's box. */
+/** The nodes that draw outside the canvas. */
 async function outside(ids: readonly string[]): Promise<string[]> {
 	const drawn = await mounted.projections(ids);
-	const box = await mounted.box();
+	const box = await mounted.canvasBox();
 	const inBox = ({ x, y }: TPixel): boolean => x >= box.x && x <= box.x + box.w && y >= box.y && y <= box.y + box.h;
 	return Object.entries(drawn).flatMap(([id, at]) => (inBox(at) ? [] : [id]));
 }
