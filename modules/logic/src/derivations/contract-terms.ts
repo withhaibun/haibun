@@ -26,7 +26,7 @@ import {
 import type { TNamedRecord } from "../pipelines/reads.js";
 import { persistedDomainOf } from "@haibun/core/lib/domains/domains.js";
 import type { TFact } from "../domains/logic.js";
-import { ABSOLUTE_IRI } from "@haibun/core/lib/records/derivations/term-definitions.js";
+import { isAbsoluteIri } from "@haibun/core/lib/domains/iri.js";
 import { PRINCIPAL_LABEL } from "@haibun/core/lib/domains/record-labels.js";
 import { listItems, literalOf, pattern, quadsOf, quadsText, ruleText, type TN3List, type TN3Part, type TN3Pattern, type TRecordTerms } from "./n3.js";
 
@@ -81,7 +81,7 @@ function principalOf(call: TContractCall): string {
 /** Returns a value of a call that is an IRI by declaration as a named node, so a rule compares it with a field whose values are
  *  IRIs. A principal and a parameter the step declares in the link domain hold an IRI. Throws where the value isn't an absolute IRI. */
 function iriTerm(value: unknown, what: string): NamedNode {
-	if (typeof value !== "string" || !ABSOLUTE_IRI.test(value))
+	if (typeof value !== "string" || !isAbsoluteIri(value))
 		throw new Error(`a call's ${what} ${JSON.stringify(value)} isn't an absolute IRI, so the check has no term for it. Give it as an absolute IRI.`);
 	return namedNode(value);
 }

@@ -10,6 +10,7 @@ import { Access, HAIBUN_NS, LinkRelations } from "@haibun/core/lib/domains/resou
 import { recordsAt, RESOURCE_LABEL } from "@haibun/core/lib/domains/resource-identity.js";
 import { recordIri } from "@haibun/core/lib/records/derivations/record-iri.js";
 import { DataFactory } from "n3";
+import { notIriTextRefusal } from "@haibun/core/lib/domains/iri.js";
 import { LOG } from "@haibun/core/lib/domains/vocabularies.js";
 import { reasoner } from "../root.js";
 import { listItems, noNamespaceRefusal, notPersistedTypeRefusal, notRecordIriRefusal, pattern, patternText, quadsOf, quadsText, ruleText } from "./n3.js";
@@ -26,6 +27,8 @@ const typeOf = (persistedAs: string) =>
 	});
 const RECORDS = recordsAt("https://records.example");
 const ID = "work/INBOX é";
+/** Text that isn't an IRI: written between angle brackets it would end the first IRI and state a fact of its own. */
+const ENDS_ITS_IRI = "https://a.example/> <urn:t:p> <urn:t:o> . <urn:t:s";
 
 describe("recordTerms", () => {
 	it("names a record by its record IRI under an HTTP namespace, and reads its address back from it", async () => {
@@ -63,8 +66,9 @@ describe("an edge to Resource", () => {
 		const domains = mapDefinitionsToDomains([mailbox], resolveOrigin);
 		const context = getJsonLdContext(domains, HAIBUN_NS, RECORDS)["@context"];
 		const terms = await recordTermsUnder(buildConcernCatalog(domains, []), context, RECORDS);
-		const iri = "https://example.org/file/1";
-		expect(terms.objectOf({ namedGraph: "Mailbox", subject: "a", predicate: "attachment", object: iri }).value).toBe(iri);
+		const objectOf = (object: string) => terms.objectOf({ namedGraph: "Mailbox", subject: "a", predicate: "attachment", object });
+		for (const iri of ["https://example.org/file/1", "did:web:files.example"]) expect(objectOf(iri)).toMatchObject({ termType: "NamedNode", value: iri });
+		for (const text of ["the first attachment", ENDS_ITS_IRI]) expect(objectOf(text), "text that is no IRI is stated as text").toMatchObject({ termType: "Literal", value: text });
 	});
 });
 
@@ -88,6 +92,16 @@ describe("the formula writer", () => {
 		const fact = pattern(subject, predicate, DataFactory.literal(awkward));
 		expect(patternText(pattern({ formula: [fact] }, LOG.implies, { formula: [fact] }))).toBe(`{ ${patternText(fact)} } <${LOG.implies}> { ${patternText(fact)} } .`);
 		expect(patternText(fact)).toBe(`<urn:t:s> <urn:t:p> ${JSON.stringify(awkward)} .`);
+	});
+
+	it("refuses an IRI whose text would end it and state another fact, in a pattern, a rule and a fact", () => {
+		const held = DataFactory.namedNode(ENDS_ITS_IRI);
+		for (const write of [
+			() => patternText(pattern(subject, predicate, held)),
+			() => ruleText([pattern(held, predicate, "?v")], [pattern(subject, predicate, { list: [held] })]),
+			() => quadsText([DataFactory.quad(held, predicate, subject)]),
+		])
+			expect(write).toThrow(notIriTextRefusal(ENDS_ITS_IRI));
 	});
 
 	it("round-trips a literal that holds a placeholder's form, braces and an arrow through EYE unchanged", { timeout: 30_000 }, async () => {

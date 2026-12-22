@@ -6,13 +6,15 @@
  * The formula writer is the one exception to writing N3 through N3.js: N3.js writes Turtle, TriG and N-Quads, while N3 states
  * a formula as `{ … }` and a rule with `=>` (W3C Notation3 Language, Community Group report, the grammar's `formula`
  * production and the `=>` of its `verb` production), which N3.js doesn't write. EYE reads N3 only, so each triple pattern of a
- * formula is written by N3.js, which encodes and escapes every term, and the writer adds only the braces, a list's parentheses
- * and the rule's arrow, so a literal's text never reads as a formula or a list. A rule set that doesn't vary with the
- * declarations is an N3 file of its own under `src/rules`.
+ * formula is written by N3.js, which escapes a literal's text, and the writer adds only the braces, a list's parentheses and the
+ * rule's arrow. N3.js writes an IRI's text as it stands, so `writableTerm` checks each one first. Text of a literal or an IRI
+ * therefore never reads as a statement, a formula or a list. A rule set that doesn't vary with the declarations is an N3 file of
+ * its own under `src/rules`.
  */
 import { DataFactory, Parser, Store, Writer } from "n3";
 import type { Literal, NamedNode, Quad, Quad_Object, Quad_Predicate, Quad_Subject, Term, Variable } from "@rdfjs/types";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
+import { writableQuads, writableTerm } from "@haibun/core/lib/domains/iri.js";
 import { MEDIA_TYPE } from "@haibun/core/lib/domains/media-types.js";
 import { REL_CONTEXT, type TRecordNamespace, type TRel } from "@haibun/core/lib/domains/resources.js";
 import { edgeReach, isVocabularyEdge, type TConcernCatalog, iriIn } from "@haibun/core/lib/domains/hypermedia.js";
@@ -61,7 +63,7 @@ function partText(part: TN3Part): string {
 	if ("formula" in part) return formulaText(part);
 	if ("list" in part) return `(${part.list.map((item) => ` ${partText(item)}`).join("")} )`;
 	return writer
-		.quadToString(HOLDER, HOLDING, part as Quad_Object)
+		.quadToString(HOLDER, HOLDING, writableTerm(part) as Quad_Object)
 		.trim()
 		.slice(HELD_AFTER.length, -" .".length);
 }
@@ -110,7 +112,7 @@ export const termIn =
 export const dateTimeOf = (at: string): Literal => literal(at, namedNode(XSD.dateTime));
 
 /** Returns quads as N3, each a triple N3.js writes. */
-export const quadsText = (quads: readonly Quad[]): string => writer.quadsToString([...quads]);
+export const quadsText = (quads: readonly Quad[]): string => writer.quadsToString(writableQuads(quads));
 
 /** A triple pattern of terms, with an IRI where a term is a vocabulary's or a variable's name after `?`. */
 export const pattern = (
@@ -231,15 +233,14 @@ export function recordTerms(catalog: TConcernCatalog, context: Record<string, un
 		const referenced = referencedName(object);
 		if (referenced !== undefined) return namedNode(iriIn(context, recordIri(referenced.label, referenced.id)));
 		const { targets, definition } = fieldOf(fact);
-		if (targets.length === 0) {
+		// An open range reaches a record of any type or an IRI, so a value that isn't a typed reference is the IRI its definition reads it as.
+		if (targets.length === 0 || edgeReach(targets, [...types.keys()]).open) {
 			if (definition === undefined)
 				throw new Error(
 					`the served context doesn't define ${predicate} of ${namedGraph}, so its value ${JSON.stringify(object)} doesn't have a term. Reference a record by its typed CURIE.`,
 				);
 			return valueTerm(definition, object);
 		}
-		// An open range reaches a record of any type or an IRI, and a value that isn't a typed reference is the IRI it names.
-		if (edgeReach(targets, [...types.keys()]).open) return namedNode(iriIn(context, String(object)));
 		if (targets.length > 1)
 			throw new Error(
 				`the edge ${predicate} of ${namedGraph} reaches ${targets.join(", ")}, so its value ${String(object)} doesn't name one record. Reference the record by its typed CURIE.`,

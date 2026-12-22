@@ -4,10 +4,10 @@
  * may link to any record or IRI, so its value is a typed CURIE or an absolute IRI, and a bare id is refused.
  */
 import { edgeReach } from "../../domains/domain-topology.js";
+import { isAbsoluteIri } from "../../domains/iri.js";
 import { REFUSAL_CAUSE } from "../../domains/refusal.js";
 import { CausedRefusal, REMEDY } from "../../transport/domains/rpc-wire.js";
 import { recordOfCurie, type TRecordName } from "../domains/unit.js";
-import { ABSOLUTE_IRI } from "./term-definitions.js";
 
 /** The targets a relation filter names: records by type and id, and ids that a record of any type in `reaches` may hold. Where the relation is `open`,
  *  each of `ids` is an IRI, which the filtered record may also state as the value of its field, as it does for an IRI no record has as its id. */
@@ -32,7 +32,7 @@ export function filterTargets(label: string, relation: string, ranges: readonly 
 		if (named !== undefined) records.push(named);
 		if (!open) ids.push(value);
 		else if (named === undefined) {
-			if (!ABSOLUTE_IRI.test(value))
+			if (!isAbsoluteIri(value))
 				throw new CausedRefusal(
 					{ cause: REFUSAL_CAUSE.invalid, field: relation, issue: UNNAMED_TARGET },
 					{ do: REMEDY.edit, field: relation },

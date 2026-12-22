@@ -7,6 +7,7 @@
  */
 import { DataFactory, Writer } from "n3";
 import type { Quad_Object, NamedNode } from "@rdfjs/types";
+import { writableTerm } from "../../domains/iri.js";
 import { itemAt } from "../../domains/item-at.js";
 import { MEDIA_TYPE } from "../../domains/media-types.js";
 import { NAMESPACE, OWL, RDF, RDFS } from "../../domains/vocabularies.js";
@@ -22,7 +23,7 @@ import { DeclarationOriginSchema } from "../../domains/declared-at.js";
 export function ontologyOwl(ontology: TClusteredQuads, context: Record<string, unknown>): string {
 	const { namedNode, literal } = DataFactory;
 	const writer = new Writer({ format: MEDIA_TYPE.turtle, prefixes: { owl: NAMESPACE.owl, rdf: NAMESPACE.rdf, rdfs: NAMESPACE.rdfs } });
-	const ref = (term: string): NamedNode => namedNode(iriIn(context, term));
+	const ref = (term: string): NamedNode => writableTerm(namedNode(iriIn(context, term)));
 	const stated = (label: string, field: string): TQuad[] => ontology.quads.filter((q) => q.namedGraph === label && q.predicate === field);
 	const objectsBySubject = (label: string, field: string): Map<string, string[]> =>
 		new Map([...Map.groupBy(stated(label, field), (q) => q.subject)].map(([subject, held]) => [subject, held.map((q) => String(q.object))]));

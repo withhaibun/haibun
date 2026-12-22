@@ -3,6 +3,7 @@
  * resource. An address of a file on one computer isn't among them, since no other reader can open it. A segment of an address's path holds
  * any text, percent-encoded.
  */
+import { isIriText } from "./iri.js";
 
 /** The characters encodeURIComponent leaves that RFC 3986 reserves as sub-delimiters. */
 const SUB_DELIMITERS = /[!'()*]/g;
@@ -33,12 +34,11 @@ const FILE_SCHEME = "file:";
 /** Returns whether a value is a URL of a file on the computer that reads it. */
 export const isLocalFileAddress = (value: string): boolean => URL.canParse(value) && new URL(value).protocol === FILE_SCHEME;
 
-/** The address of a resource apart from any record of it: a web address, a DID (DID Core §3.1) or a UUID's URN (RFC 9562), of the characters an
- *  IRI takes between angle brackets in Turtle and N-Quads. */
-const RESOURCE_ADDRESS = /^(?:https?:\/\/|did:[a-z0-9]+:|urn:uuid:)[^\s\p{Cc}<>"{}|^`\\]+$/u;
+/** The start of the address of a resource apart from any record of it: a web address, a DID (DID Core §3.1) or a UUID's URN (RFC 9562). */
+const RESOURCE_ADDRESS = /^(?:https?:\/\/|did:[a-z0-9]+:|urn:uuid:)./;
 
 /** Returns whether an id is itself the address of a resource, so a reader can match the record that has it with whatever else names that address. */
-export const isResourceAddress = (id: string): boolean => RESOURCE_ADDRESS.test(id);
+export const isResourceAddress = (id: string): boolean => RESOURCE_ADDRESS.test(id) && isIriText(id);
 
 /** Returns the origin of a web address, or undefined for a value that isn't one, such as a record's id. */
 export const webOriginOf = (value: string): string | undefined => (isWebAddress(value) ? new URL(value).origin : undefined);

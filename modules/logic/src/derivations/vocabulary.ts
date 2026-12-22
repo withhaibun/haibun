@@ -6,6 +6,7 @@
  * every vocabulary.
  */
 import { DataFactory, Writer } from "n3";
+import { writableQuads } from "@haibun/core/lib/domains/iri.js";
 import { MEDIA_TYPE } from "@haibun/core/lib/domains/media-types.js";
 import { OWL, RDF, RDFS } from "@haibun/core/lib/domains/vocabularies.js";
 import { registeredVocabularies } from "@haibun/core/lib/domains/vocabulary-registry.js";
@@ -44,5 +45,5 @@ export function vocabularyClosure(classes: readonly string[], declared: Readonly
 		...[...closed].flatMap(([cls, ancestors]) => [...ancestors].map((ancestor) => quad(namedNode(cls), namedNode(RDFS.subClassOf), namedNode(ancestor)))),
 		...pairs.map(([a, b]) => quad(namedNode(a), namedNode(OWL.disjointWith), namedNode(b))),
 	];
-	return new Writer({ format: MEDIA_TYPE.nTriples }).quadsToString(quads);
+	return new Writer({ format: MEDIA_TYPE.nTriples }).quadsToString(writableQuads(quads));
 }
