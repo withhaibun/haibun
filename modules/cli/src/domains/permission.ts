@@ -100,6 +100,19 @@ export const NET_GRANT_NOTE = (hosts: readonly string[], serves: boolean): strin
 		: `its config names ${hosts.join(", ")} for the network, but Node ${process.versions.node}'s ${NET_FLAG} narrows by no host, so the actuality holds network beyond what its config states, and its egress gate refuses every host these don't name${binds}`;
 };
 
+/** Node's flag for each process grant, and the code of the security warning Node prints where the flag is passed, on the main thread and
+ *  again as each worker thread starts. */
+const PROCESS_GRANT_FLAGS = {
+	childProcess: { flag: "--allow-child-process", warning: "PERM0002" },
+	worker: { flag: "--allow-worker", warning: "PERM0006" },
+	addons: { flag: "--allow-addons", warning: "PERM0001" },
+} as const;
+
+/** Returns the flags that pass a process grant, where a run is `granted` it, without the warning that only restates the grant. Node's other
+ *  warnings still print. */
+const processGrantFlags = (granted: boolean, { flag, warning }: (typeof PROCESS_GRANT_FLAGS)[keyof typeof PROCESS_GRANT_FLAGS]): string[] =>
+	granted ? [flag, `--disable-warning=${warning}`] : [];
+
 /** Returns the flags of Node's command line that grant `grants`. */
 export const grantFlags = ({ read, write, net, serves, childProcess, worker, addons }: TGrants): string[] => [
 	PERMISSION_FLAG,
@@ -111,9 +124,9 @@ export const grantFlags = ({ read, write, net, serves, childProcess, worker, add
 	// Node that reads the flag as a boolean; NET_NARROWS_BY_HOST flipping is where a scoped value and a bind are weighed again, and
 	// permission.test.ts's probe of this Node fails there.
 	...(net.length === 0 ? (serves ? [NET_FLAG] : []) : [NET_NARROWS_BY_HOST ? `${NET_FLAG}=${[...net, ...LOOPBACK_HOSTS].join(",")}` : NET_FLAG]),
-	...(childProcess ? ["--allow-child-process"] : []),
-	...(worker ? ["--allow-worker"] : []),
-	...(addons ? ["--allow-addons"] : []),
+	...processGrantFlags(childProcess, PROCESS_GRANT_FLAGS.childProcess),
+	...processGrantFlags(worker, PROCESS_GRANT_FLAGS.worker),
+	...processGrantFlags(addons, PROCESS_GRANT_FLAGS.addons),
 ];
 
 const unique = (paths: readonly string[]): string[] => [...new Set(paths)];

@@ -40,9 +40,23 @@ describe("the grants of a run", () => {
 			// The network the hosts its config names, held as this Node reads its flag.
 			NET_NARROWS_BY_HOST ? `${NET_FLAG}=nextcloud.example,${LOOPBACK_HOSTS.join(",")}` : NET_FLAG,
 			"--allow-child-process",
+			"--disable-warning=PERM0002",
 			"--allow-worker",
+			"--disable-warning=PERM0006",
 			"--allow-addons",
+			"--disable-warning=PERM0001",
 		]);
+	});
+
+	it("print no warning of a process grant on the main thread or in a worker, and print every other warning in both", () => {
+		const WARNED = { main: "a warning of the main thread", worker: "a warning of the worker" };
+		const warns = (said: string) => `process.emitWarning(${JSON.stringify(said)}, "SecurityWarning", "PROBE")`;
+		const script = `${warns(WARNED.main)}; new (require("node:worker_threads").Worker)(${JSON.stringify(warns(WARNED.worker))}, { eval: true });`;
+		const { stderr, status } = spawnSync(process.execPath, [...grantFlags(grants), "-e", script], { encoding: "utf-8" });
+		expect(status, stderr).toBe(0);
+		expect(stderr).not.toMatch(/PERM\d+/);
+		expect(stderr).toContain(WARNED.main);
+		expect(stderr).toContain(WARNED.worker);
 	});
 
 	it("start a child process or a worker and load an addon only where a stepper or a step a run states declares the need", () => {
