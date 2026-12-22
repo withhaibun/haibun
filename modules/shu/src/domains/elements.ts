@@ -94,6 +94,7 @@ export const SHU_VIEW_TITLE = {
 	clientCache: "Client cache",
 	permissions: "Permissions",
 	views: "Views",
+	authoring: "Authoring",
 } as const;
 
 /** What each of shu's views inspects, in one line, which the views picker shows beside its title and the docs state. */
@@ -105,6 +106,7 @@ export const SHU_VIEW_INSPECTS = {
 	clientCache: "What this browser holds offline of each actuality",
 	permissions: "The key this page signs as, the level it reads at and the actions it holds",
 	views: "The views this instance declares, to open one",
+	authoring: "Forms that declare a type, preview a class expression's members and save a waypoint's rule, and the declarations saved",
 } as const satisfies Record<keyof typeof SHU_VIEW_TITLE, string>;
 
 /** The label of a logic view's pane: the surface's name and what it explains. */
@@ -320,6 +322,8 @@ export const SHU_TAG = {
 	CLIENT_CACHE_COLUMN: "shu-client-cache-column",
 	PRODUCT_VIEW: "shu-product-view",
 	VIEWS_PICKER: "shu-views-picker",
+	/** The forms of the steps that declare a type and a waypoint's rule, a class expression's preview, and the saved declarations. */
+	AUTHORING: "shu-authoring",
 	UNIFICATION: "shu-unification",
 	REF: "shu-ref",
 	TYPE_COLUMN: "shu-type-column",
@@ -348,6 +352,8 @@ export const SHU_TAG = {
 
 /** The index pane's key. Every other column is opened from the index pane, and the app builds only the index pane itself. */
 export const INDEX_PANE_KEY = "query";
+/** The number the authoring view's forms carry among the callers of their steps, which their page targets state. */
+export const AUTHORING_CALL = "authoring";
 
 /** The slot that holds a column's spine view, which the column shows when it collapses to a narrow strip. A collapsed
  *  pane renders this slot and not the default one, so only one of the two views is rendered at a time. */
@@ -480,6 +486,8 @@ export const RPC_METHOD = {
 	NOT_THAT: "LogicStepper-notThat",
 	UNKNOWN_WHETHER: "LogicStepper-unknownWhether",
 	/** The claims an axiom line evaluates: an individual's membership, and a class's subsumption. */
+	/** The members a class expression entails, which the authoring view previews. */
+	INDIVIDUALS_OF: "LogicStepper-individualsOf",
 	INDIVIDUAL_IS_A: "LogicStepper-individualIsA",
 	EVERY_IS_A: "LogicStepper-everyIsA",
 	SHOW_GRAPH_VIEW: "ShuStepper-showPolymorphicGraphView",

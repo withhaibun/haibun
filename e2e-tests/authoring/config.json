@@ -1,6 +1,6 @@
 {
 	"$schema": "../../node_modules/@haibun/core/haibun-core-specl.schema.json",
-	"description": "Authoring a type and a waypoint's rule in Shu through the steps that declare them, with a class expression's preview and the typed refusals of a declaration.",
+	"description": "Authoring a type and a waypoint's rule in Shu through the steps that declare them, from the step input and from the Authoring view, with a class expression's preview and the typed refusals of a declaration.",
 	"bases": [".", "@haibun/web-playwright/waypoints", "@haibun/shu/waypoints"],
 	"extends": "@haibun/cli/config.base.json",
 	"steppers": [

@@ -175,6 +175,12 @@ export default class ShuStepper extends AStepper implements IHasOptions {
 				declareDomain({ selectors: [DOMAIN_SHU_APPS], schema: ShuAppsSchema, list: listOf(ShuAppsSchema, "apps"), description: "Where an instance serves shu" }),
 				declareDomain({ selectors: [DOMAIN_GRAPH_LAYOUT], schema: GraphLayoutSchema, description: "Where a graph view placed each node" }),
 				declareDomain({
+					selectors: [SHU_TAG.AUTHORING],
+					schema: z.object({}),
+					description: "Authoring in one view: the forms that declare a type and save a waypoint's rule, a class expression's preview, and the declarations saved",
+					ui: { component: SHU_TAG.AUTHORING, summary: SHU_VIEW_TITLE.authoring, inspects: SHU_VIEW_INSPECTS.authoring },
+				}),
+				declareDomain({
 					selectors: [SHU_TAG.VIEWS_PICKER],
 					schema: z.object({}),
 					description: "The views the domains declare, each a Domain record that names the component drawing it, to open one",

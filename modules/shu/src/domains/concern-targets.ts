@@ -272,6 +272,10 @@ export const {
 	"step-definition-products": plain("The domain of what a step returns"),
 	"step-definition-choose": plain("A step's choice"),
 	"step-definition-lacks": plain("The action a step requires that the page lacks"),
+	authoring: plain("The forms that declare types and rules, and the declarations saved"),
+	"authoring-form": keyed("A form of the authoring view, by the method of the step it calls"),
+	"authoring-saved": plain("The list of saved declarations, on the authoring view"),
+	"authoring-saved-row": keyed("A saved declaration, by what it declares"),
 	"views-picker": plain("The list of views a deployment declares"),
 	"views-picker-row": keyed("A row of the list of views, by the component it opens"),
 
@@ -507,6 +511,7 @@ export const PANES = {
 	MONITOR: SHU_TARGETS.pane(SHU_TAG.MONITOR_COLUMN),
 	DOCUMENT: SHU_TARGETS.pane(SHU_TAG.DOCUMENT_COLUMN),
 	UNIFICATION: SHU_TARGETS.pane(SHU_TAG.UNIFICATION),
+	AUTHORING: SHU_TARGETS.pane(SHU_TAG.AUTHORING),
 } as const;
 
 /** The key of the `callIndex`th form of the step whose key is `stepKey`, which each part of the form states: the form, its run

@@ -62,6 +62,12 @@ export const findDomain = (key: string): TDomainDiscoveryInfo | undefined => hel
 /** Returns the steps that take a domain and the steps that return it. */
 export const stepsJoining = (name: string): ReturnType<typeof Steps.stepsJoining> => Steps.stepsJoining(readList(`the steps joining ${name}`), name);
 
+/** Returns the type a step's products persist as, or undefined where they aren't a persisted type or the page hasn't read the steps. */
+export function typeProducedBy(method: string): string | undefined {
+	const list = heldList();
+	return list === undefined ? undefined : Steps.typeProducedBy(list, method);
+}
+
 /** Returns the conversations the page offers, one for each conversation target type, or an empty list before the page's first read. */
 export function conversations(): TConversation[] {
 	const list = heldList();

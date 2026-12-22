@@ -67,6 +67,13 @@ export function stepsJoining(list: TStepList, name: string): { taking: TStepDefi
 	};
 }
 
+/** Returns the type a step's products persist as, or undefined where `list` doesn't declare the step or its products aren't a persisted type. */
+export function typeProducedBy(list: TStepList, method: string): string | undefined {
+	const step = stepNamed(list, method);
+	const domain = step === undefined ? undefined : contractProducts(step).domain;
+	return domain === undefined ? undefined : list.domains[domain]?.persistedAs;
+}
+
 /** Returns the steps whose required action `action` allows, read by `capabilityAllows`, the one reading every gate on a call uses. */
 export const stepsAllowedBy = <T extends { capability: string }>(steps: readonly T[], action: string): T[] => steps.filter((step) => capabilityAllows(action, step.capability));
 
