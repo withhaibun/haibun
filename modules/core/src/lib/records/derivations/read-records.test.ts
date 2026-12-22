@@ -113,6 +113,20 @@ describe("a read of the records that several records reach", () => {
 	});
 });
 
+describe("a filter of a relation", () => {
+	it("compares the record at its other end by its id and by its typed CURIE", () => {
+		const declarations = declaredTypes({ Source: { relations: { refers: ["Target"] } }, Target: {} });
+		const held: THeldRecord = { id: "s-1", label: "Source", fields: {}, edges: [{ rel: "refers", label: "Target", id: "t-1" }], level: undefined };
+		const found = (value: string) =>
+			readFromRecords(
+				[held],
+				GraphQuerySchema.parse({ accessLevel: AccessQuery.all, label: "Source", filters: [{ predicate: "refers", operator: "eq", value }], bound: pageBound(10) }),
+				declarations,
+			).vertices.length;
+		expect([found("t-1"), found("Target:t-1"), found("Other:t-1"), found("Target:t-2")]).toEqual([1, 1, 0, 0]);
+	});
+});
+
 describe("a read of the records whose id starts with a prefix", () => {
 	const NOTE = "Note";
 	const declarations = declaredTypes({ [NOTE]: {} });

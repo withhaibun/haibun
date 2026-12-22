@@ -39,11 +39,13 @@ import {
 	OutsideIdentityPart,
 	EDGE,
 	LinkRelations,
+	RESOURCE_LABEL,
+	type TEdgeDef,
 	type TRegisteredDomain,
 	type AccessLevel,
 	AccessQuery,
 } from "../domains/resources.js";
-import { ChangedSinceRead, NotUnique, notUniqueRefusal, referenceTo, WRITE_VERB } from "../records/domains/unit.js";
+import { ChangedSinceRead, curieOf, NotUnique, notUniqueRefusal, referenceTo, WRITE_VERB } from "../records/domains/unit.js";
 import { rereadAndRetry } from "../records/pipelines/record-versions.js";
 import { readIdOf } from "../records/derivations/record-iri.js";
 import { declareDomain, withResolvedOrigin } from "../domains/declared-at.js";
@@ -68,33 +70,44 @@ import {
 	unsearchingRefusal,
 	readDeclarationsOf,
 } from "../records/derivations/read-records.js";
+import { UNNAMED_TARGET } from "../records/derivations/filter-targets.js";
 import { HAIBUN_RECORD_NAMESPACE } from "../domains/resource-identity.js";
 import type { TQuadPattern } from "../steps/domains/quad-types.js";
 
 /** The types the suite declares. */
 export const CONFORMANCE_TYPES = { memo: "Memo", issue: "Issue" } as const;
-/** The relations from a note to an issue, and from an issue to the issue that contains it. A note reaches its issue
- *  through one or both. */
-export const CONFORMANCE_RELATIONS = { about: EDGE.hasTarget, mentions: EDGE.mentions, partOf: EDGE.isPartOf } as const;
+/** The relations from a memo to an issue, and from an issue to the issue that contains it. A memo reaches its issue
+ *  through one or both. A memo's `audience` and `addressedTo` reach any record or IRI: a memo links to a record as an edge, and
+ *  states an IRI that no record has as its id as the value of its field, one in `audience` and several in `addressedTo`. */
+export const CONFORMANCE_RELATIONS = {
+	about: EDGE.hasTarget,
+	mentions: EDGE.mentions,
+	partOf: EDGE.isPartOf,
+	audience: LinkRelations.AUDIENCE.rel,
+	addressedTo: LinkRelations.ADDRESSED_TO.rel,
+} as const;
 
 /** When each record the fixture writes was created, which every persisted type states. */
 const CREATED_AT = "2026-01-01T00:00:00.000Z";
 const MEMO = CONFORMANCE_TYPES.memo;
 const ISSUE = CONFORMANCE_TYPES.issue;
-const { about: ABOUT, mentions: MENTIONS, partOf: PART_OF } = CONFORMANCE_RELATIONS;
+const { about: ABOUT, mentions: MENTIONS, partOf: PART_OF, audience: AUDIENCE, addressedTo: ADDRESSED_TO } = CONFORMANCE_RELATIONS;
 
 const RecordSchema = PersistedVertexSchema.extend(OutsideIdentityPart.shape)
 	.extend({ id: z.string(), content: z.string().optional(), author: z.string().optional(), status: z.string().optional(), generatedAtTime: z.string() })
 	.strict();
 
+/** A memo, whose open relations also hold the IRIs that no record has as its id. */
+const MemoSchema = RecordSchema.extend({ [AUDIENCE]: z.string().optional(), [ADDRESSED_TO]: z.array(z.string()).optional() }).strict();
+
 /** Returns the declaration of one of the suite's types. `edges` are its relations, and `unique` the sets of its properties that
  *  two of its records don't share. */
-const domainOf = (persistedAs: string, edges: Record<string, { range: string; reference?: true }>, unique?: readonly (readonly string[])[]): TRegisteredDomain =>
+const domainOf = (persistedAs: string, schema: z.ZodType, edges: Record<string, TEdgeDef>, unique?: readonly (readonly string[])[]): TRegisteredDomain =>
 	withResolvedOrigin(
 		declareDomain({
 			selectors: [`conformance-${persistedAs.toLowerCase()}`],
-			schema: RecordSchema,
-			coerce: (proto) => RecordSchema.parse(proto.value),
+			schema,
+			coerce: (proto) => schema.parse(proto.value),
 			description: `${persistedAs} of the quad store specification`,
 			topology: {
 				persistedAs,
@@ -120,8 +133,13 @@ const domainOf = (persistedAs: string, edges: Record<string, { range: string; re
 
 /** The declarations every store under the suite holds. */
 export const CONFORMANCE_DOMAINS: Record<string, TRegisteredDomain> = {
-	"conformance-memo": domainOf(MEMO, { [ABOUT]: { range: ISSUE }, [MENTIONS]: { range: ISSUE } }),
-	"conformance-issue": domainOf(ISSUE, { [PART_OF]: { range: ISSUE, reference: true } }, [["author", "status"]]),
+	"conformance-memo": domainOf(MEMO, MemoSchema, {
+		[ABOUT]: { range: ISSUE },
+		[MENTIONS]: { range: ISSUE },
+		[AUDIENCE]: { rel: AUDIENCE, range: RESOURCE_LABEL, reference: true },
+		[ADDRESSED_TO]: { rel: ADDRESSED_TO, range: RESOURCE_LABEL, reference: true },
+	}),
+	"conformance-issue": domainOf(ISSUE, RecordSchema, { [PART_OF]: { range: ISSUE, reference: true } }, [["author", "status"]]),
 };
 
 /** How a store differs from the others by design. */
@@ -554,7 +572,7 @@ export function describeQuadStore(
 			});
 
 			it("refuses a filter on a field the type doesn't compare, and a sort on a field it doesn't declare a sort for, naming what it reads by", async () => {
-				const compared = ["accessLevel", "generatedAtTime", "id", "status", ABOUT, MENTIONS];
+				const compared = ["accessLevel", "generatedAtTime", "id", "status", ABOUT, MENTIONS, AUDIENCE, ADDRESSED_TO];
 				await expect(store.readRecords(query({ accessLevel: AccessQuery.all, label: MEMO, filters: [{ predicate: "author", operator: "eq", value: "a" }] }))).rejects.toThrow(
 					undeclaredRefusal(READ_RECORDS, MEMO, ["author"], compared, []),
 				);
@@ -685,6 +703,59 @@ export function describeQuadStore(
 				await relate("c1", MENTIONS);
 				const page = await store.readRecords(query({ accessLevel: AccessQuery.all, label: MEMO, filters: [{ predicate: MENTIONS, operator: "eq", value: "i1" }] }));
 				expect(idsOf(page.vertices)).toEqual(["c1"]);
+			});
+
+			describe("finds the memos a relation filter names", () => {
+				/** Ids an issue has: a plain id, and an IRI, as a principal's DID or another server's record has. */
+				const [PLAIN, DID] = ["i1", "did:key:z6MkHeld"];
+				/** IRIs that no record has as its id. */
+				const [STATED, FIRST, SECOND, ABSENT] = ["did:key:z6MkStated", "https://list.example/first", "https://list.example/second", "https://list.example/absent"];
+				beforeEach(async () => {
+					for (const id of [PLAIN, DID]) await store.merge({ "@type": ISSUE, id, generatedAtTime: CREATED_AT, accessLevel: Access.public });
+					const relations: Record<string, Record<string, unknown>> = {
+						mentionsPlain: { [MENTIONS]: referenceTo(ISSUE, PLAIN) },
+						mentionsDid: { [MENTIONS]: referenceTo(ISSUE, DID) },
+						forPlain: { [AUDIENCE]: referenceTo(ISSUE, PLAIN) },
+						forDid: { [AUDIENCE]: referenceTo(ISSUE, DID) },
+						forStated: { [AUDIENCE]: STATED },
+						toSeveral: { [ADDRESSED_TO]: [FIRST, SECOND] },
+					};
+					for (const [id, relation] of Object.entries(relations)) await store.merge({ "@type": MEMO, id, generatedAtTime: CREATED_AT, accessLevel: Access.public, ...relation });
+				});
+				const found = async (relation: string, ...named: string[]): Promise<unknown[]> => {
+					const filter: TSearchCondition = { predicate: relation, value: named[0] ?? "", ...(named.length > 1 ? { operator: "in", values: named } : { operator: "eq" }) };
+					return idsOf((await store.readRecords(query({ accessLevel: AccessQuery.all, label: MEMO, filters: [filter] }))).vertices).sort();
+				};
+				const issue = (id: string): string => curieOf({ label: ISSUE, id });
+
+				it("by the id or the typed CURIE of the record a relation to a declared type reaches", async () => {
+					for (const [id, memo] of [
+						[PLAIN, "mentionsPlain"],
+						[DID, "mentionsDid"],
+					] as const)
+						for (const named of [id, issue(id)]) expect(await found(MENTIONS, named), named).toEqual([memo]);
+					expect(await found(MENTIONS, ABSENT)).toEqual([]);
+				});
+
+				it("by the typed CURIE of the record an open relation reaches, and by its id where that is an IRI", async () => {
+					expect(await found(AUDIENCE, issue(PLAIN))).toEqual(["forPlain"]);
+					for (const named of [DID, issue(DID)]) expect(await found(AUDIENCE, named), named).toEqual(["forDid"]);
+				});
+
+				it("by an IRI that no record has as its id, which the memo states as its field's value or as one of several", async () => {
+					expect(await found(AUDIENCE, STATED)).toEqual(["forStated"]);
+					for (const named of [FIRST, SECOND]) expect(await found(ADDRESSED_TO, named), named).toEqual(["toSeveral"]);
+					expect(await found(ADDRESSED_TO, ABSENT)).toEqual([]);
+				});
+
+				it("by any of several targets, some of them records and some IRIs", async () => {
+					expect(await found(AUDIENCE, issue(PLAIN), DID, STATED, ABSENT)).toEqual(["forDid", "forPlain", "forStated"]);
+				});
+
+				it("and refuses a bare id on an open relation, since it identifies no target", async () => {
+					const refused = await found(AUDIENCE, PLAIN).then(() => undefined, carriedRefusal);
+					expect(refused).toMatchObject({ refused: { cause: REFUSAL_CAUSE.invalid, field: AUDIENCE, issue: UNNAMED_TARGET }, remedy: { do: REMEDY.edit, field: AUDIENCE } });
+				});
 			});
 
 			it("compares eq and in on a field, a relation and several at once as satisfies compares each record of the type", async () => {

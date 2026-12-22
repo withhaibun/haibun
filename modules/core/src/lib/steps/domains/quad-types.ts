@@ -539,6 +539,10 @@ export function compareHeld(a: unknown, b: unknown): number {
 	return x < y ? -1 : x > y ? 1 : 0;
 }
 
+/** Returns the values an equality condition names: each value of an `in` that states a list, and otherwise its one value. */
+export const valuesNamed = ({ operator, value, values }: Pick<TSearchCondition, "operator" | "value" | "values">): string[] =>
+	operator === "in" && values !== undefined ? values : [value];
+
 /** Returns true where a held value satisfies one condition. Numbers compare as numbers where both sides are numbers, and other
  *  values compare as text, which orders an ISO instant by time. A value the record doesn't hold doesn't satisfy a condition. */
 export function satisfies(held: unknown, condition: TSearchCondition): boolean {
@@ -554,7 +558,7 @@ export function satisfies(held: unknown, condition: TSearchCondition): boolean {
 		case "eq":
 			return String(held) === condition.value;
 		case "in":
-			return (condition.values === undefined ? [condition.value] : condition.values).includes(String(held));
+			return valuesNamed(condition).includes(String(held));
 		case "contains":
 			return String(held).includes(condition.value);
 		case "startsWith":

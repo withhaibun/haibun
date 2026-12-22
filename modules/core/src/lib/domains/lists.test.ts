@@ -120,6 +120,8 @@ describe("the combinators that keep items by a field's value", () => {
 			],
 		};
 		expect(names(whoseItems("record.hasBody", comparing('is "verified"'))(annotations)), "a reference compares by the id it reaches").toEqual(["Ada"]);
+		expect(names(whoseItems("record.hasBody", comparing('is "Concept:verified"'))(annotations)), "and by its typed CURIE").toEqual(["Ada"]);
+		expect(names(whoseItems("record.hasBody", comparing('is "Note:verified"'))(annotations)), "a record of another type").toEqual([]);
 		expect(names(whoseItems("record.attributedTo", callerComparison(comparing("is the caller"), "did:example:ada"))(annotations))).toEqual(["Ada"]);
 		expect(whoseQuery("record.hasBody", comparing('is "verified"')), "the path is compared as the items hold it").toEqual({});
 		expect(names(whoseItems("record.motivatedBy", comparing("is tagging"))(annotations))).toContain(unheldFieldRefusal("record.motivatedBy", "compare", ["name", "record"]));

@@ -12,7 +12,7 @@ import { FILTER_OPERATORS } from "../steps/domains/filter-operators.js";
 import { CONCEPT_OPERATOR, EXPR, notComparison, WHOSE_OPERATOR, whoseComparison } from "../steps/domains/statement-ast.js";
 import { actionList } from "./actions.js";
 import type { TFeatureStep } from "../steps/domains/stepper.js";
-import { referencedId } from "../records/domains/unit.js";
+import { namesOf, referencedName } from "../records/domains/unit.js";
 
 /** An item of a list. */
 export type TListItem = Record<string, unknown>;
@@ -159,9 +159,13 @@ const heldAt = (item: TListItem, field: string): unknown =>
 		? item[field]
 		: field.split(FIELD_PATH).reduce<unknown>((held, name) => (typeof held === "object" && held !== null && name in held ? (held as TListItem)[name] : undefined), item);
 
-/** The values a field's value compares by: each value of a field that holds several, and the id of the record a reference names, as a
- *  store's read compares an edge by the id it reaches. */
-const comparedValues = (held: unknown): unknown[] => (Array.isArray(held) ? held : [held]).map(referencedId);
+/** The values a field's value compares by: each value of a field that holds several, and the id and the typed CURIE of the record a
+ *  reference names, as a store's read compares an edge by either. */
+const comparedValues = (held: unknown): unknown[] =>
+	(Array.isArray(held) ? held : [held]).flatMap((one) => {
+		const named = referencedName(one);
+		return named === undefined ? [one] : namesOf(named);
+	});
 
 /** The refusal of a field the list's domain doesn't declare for its items, which names the fields it declares. */
 export const undeclaredFieldRefusal = (field: string, combinator: string, declared: readonly string[]): string =>

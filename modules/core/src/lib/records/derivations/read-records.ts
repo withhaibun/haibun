@@ -4,6 +4,7 @@
  * so a page holds the same records in the same order whichever store returns it.
  */
 import type { z } from "zod";
+import { filterTargets } from "./filter-targets.js";
 import { statedBound } from "../../steps/domains/query-bound.js";
 import { MAX_PAGE_ROWS } from "../../domains/counted-pages.js";
 import {
@@ -48,6 +49,7 @@ import {
 	type TPageBound,
 	BOUND_PER,
 	type TSearchCondition,
+	valuesNamed,
 	type TStatedQuery,
 } from "../../steps/domains/quad-types.js";
 import {
@@ -710,11 +712,17 @@ function reached(records: readonly THeldRecord[], query: TGraphQuery): TReached[
 	return records.filter((record) => record.label === label).map((record) => ({ record }));
 }
 
-/** Returns true where a record satisfies a filter: a field by its value, a relation by the id at its other end. */
-function filtered(record: THeldRecord, filter: TSearchCondition, relations: readonly string[]): boolean {
-	if (!relations.includes(filter.predicate)) return satisfies(record.fields[filter.predicate], filter);
-	const ids = filter.operator === "in" ? (filter.values ?? [filter.value]) : [filter.value];
-	return record.edges.some((edge) => edge.rel === filter.predicate && ids.includes(edge.id));
+/** Returns whether a record satisfies a filter of a read of `label`, whose relations reach the ranges `references` states among the types `persisted`: a field by its value, and a
+ *  relation by the targets the filter names (`filterTargets`). */
+function filterOf(filter: TSearchCondition, label: string, references: TQuerySurface["references"], persisted: readonly string[]): (record: THeldRecord) => boolean {
+	const relation = filter.predicate;
+	const ranges = references[relation];
+	if (ranges === undefined) return (record) => satisfies(record.fields[relation], filter);
+	const targets = filterTargets(label, relation, ranges, persisted, valuesNamed(filter));
+	const reaches = (edge: THeldEdge): boolean =>
+		edge.rel === relation && (targets.ids.includes(edge.id) || targets.records.some((named) => named.label === edge.label && named.id === edge.id));
+	const states = (held: unknown): boolean => targets.open && [held].flat().some((one) => typeof one === "string" && targets.ids.includes(one));
+	return (record) => record.edges.some(reaches) || states(record.fields[relation]);
 }
 
 /** Returns the reached records of one type in `THREAD_ORDER`, each threaded under the records of its type its thread edges reach. */
@@ -830,12 +838,13 @@ export function readFromRecords(records: readonly THeldRecord[], read: TGraphQue
 	const page = readPage(query);
 	const ceiling = countCeiling(query);
 	const declared = query.label === undefined ? undefined : declarations.of(query.label);
-	const relations = declared?.surface.references === undefined ? [] : Object.keys(declared.surface.references);
+	const { label } = query;
+	const filters = label === undefined || declared === undefined ? [] : query.filters.map((filter) => filterOf(filter, label, declared.surface.references, declarations.types));
 	const order = readOrder(query, declared?.defaultSort);
 	const narrowed = reached(records, query).filter(
 		({ record }) =>
 			(query.label === undefined || record.label === query.label) &&
-			query.filters.every((filter) => filtered(record, filter, relations)) &&
+			filters.every((holds) => holds(record)) &&
 			readsAtLevel(record.level, query.accessLevel) &&
 			(query.after === undefined || compareHeld(record.id, query.after) > 0),
 	);

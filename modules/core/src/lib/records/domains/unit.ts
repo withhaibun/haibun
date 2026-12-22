@@ -78,6 +78,9 @@ export function referencedId(value: unknown): unknown {
 	return named === undefined ? value : named.id;
 }
 
+/** The texts that name the record `name` in a comparison: its id, and its typed CURIE, which a relation of any type of record needs. */
+export const namesOf = (name: TRecordName): string[] => [name.id, curieOf(name)];
+
 /** The field that marks a reference: a record a store holds by its type, its id and its level alone, in place of a record it
  *  doesn't hold yet. A node that states its `@type`, its `@id` and its level alone writes one where the store doesn't hold the
  *  record. A read of records leaves a reference out, and a write of the record replaces it in place, so each edge that reaches it
