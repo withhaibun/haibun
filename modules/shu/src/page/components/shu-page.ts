@@ -342,7 +342,7 @@ export class ShuPage extends ShuElement<typeof EmptyStateSchema> {
 	#content(): TemplateResult {
 		const opening = this.#opening();
 		if (opening.status === "keyed")
-			return html`<div class="keyed-page">
+			return html`<div class="keyed-page" data-concern=${SHU_CONCERNS["page-started"]}>
 				<p>This page doesn't have access. Give the key below to the person who controls this instance. They delegate to the key, for example by naming it in the
 				instance's configuration.</p>
 				${this.#pairing()}
@@ -356,7 +356,7 @@ export class ShuPage extends ShuElement<typeof EmptyStateSchema> {
 				<div data-concern=${SHU_CONCERNS["page-build"]}>${opening.build}</div>
 			</div>`;
 		const apiBase = this.#apiBase();
-		return html`<div class="app-container">
+		return html`<div class="app-container" data-concern=${SHU_CONCERNS["page-started"]}>
 				<shu-column-strip>
 					<shu-column-pane label="" column-type="query" closable="false" active data-column-key=${INDEX_PANE_KEY}>
 						<shu-graph-query api-base=${apiBase} label=${ifDefined(hasCatalog() ? landingType() : undefined)} sort-order="desc"></shu-graph-query>

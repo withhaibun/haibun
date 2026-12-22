@@ -53,6 +53,7 @@ export const {
 	"page-key-did": plain("The did:key of the page's own key, alone, which a reader copies"),
 	"page-key-copy": plain("The control that copies the did:key of the page's own key"),
 	"page-key": plain("The view of the page's own key, which states its did:key and what a holder delegates to it"),
+	"page-started": plain("What the page shows once it started: its columns, or its key where the reader doesn't have access. A page that didn't start doesn't show it"),
 	"page-build": plain("The build the page's code is from, stated where the page didn't start"),
 	"search-summary": keyed("A search the actions bar holds in its history, by its number, counted from 0"),
 	"mode-select": plain("The actions bar's choice between its modes"),
