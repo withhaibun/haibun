@@ -12,18 +12,21 @@ function writtenForms(secret: string): string[] {
 	return [secret, encoded, new URLSearchParams([["", secret]]).toString().slice(1), JSON.stringify(secret).slice(1, -1)];
 }
 
-/** A text with each secret value it holds replaced by the obscured value, in every form a secret is written as, longest first so a full
- *  address obscures before its host. An empty value doesn't name a secret. */
-export const obscuredText = (text: string, secrets: readonly string[]): string =>
-	[...new Set(secrets.filter((secret) => secret !== "").flatMap(writtenForms))]
-		.sort((left, right) => right.length - left.length)
-		.reduce((obscured, secret) => obscured.replaceAll(secret, OBSCURED_VALUE), text);
+/** Returns what replaces each secret value a text holds by the obscured value, in every form a secret is written as, longest first so a full
+ *  address obscures before its host. An empty value doesn't name a secret. The forms are derived once for every text it obscures. */
+function obscuring(secrets: readonly string[]): (text: string) => string {
+	const forms = [...new Set(secrets.filter((secret) => secret !== "").flatMap(writtenForms))].sort((left, right) => right.length - left.length);
+	return (text) => forms.reduce((obscured, form) => obscured.replaceAll(form, OBSCURED_VALUE), text);
+}
+
+/** A text with each secret value it holds replaced by the obscured value. */
+export const obscuredText = (text: string, secrets: readonly string[]): string => obscuring(secrets)(text);
 
 /** A value with every text it holds obscured, at any depth of its lists and objects. */
-function obscuredValue(value: unknown, secrets: readonly string[]): unknown {
-	if (typeof value === "string") return obscuredText(value, secrets);
-	if (Array.isArray(value)) return value.map((item) => obscuredValue(item, secrets));
-	if (typeof value === "object" && value !== null) return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, obscuredValue(item, secrets)]));
+function obscuredValue(value: unknown, obscure: (text: string) => string): unknown {
+	if (typeof value === "string") return obscure(value);
+	if (Array.isArray(value)) return value.map((item) => obscuredValue(item, obscure));
+	if (typeof value === "object" && value !== null) return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, obscuredValue(item, obscure)]));
 	return value;
 }
 
@@ -37,17 +40,18 @@ const ARTIFACT_ADDRESS: readonly string[] = ["id", "level", "accessLevel", "kind
  *  is returned unchanged, as is every event while actuality doesn't hold a secret. */
 export function obscuredEvent(event: THaibunEvent, secrets: readonly string[]): THaibunEvent {
 	if (secrets.length === 0) return event;
+	const obscure = obscuring(secrets);
 	if (event.kind === EVENT_KIND.lifecycle) {
 		const { error } = event;
 		return {
 			...event,
-			...("in" in event && typeof event.in === "string" ? { in: obscuredText(event.in, secrets) } : {}),
-			...(error === undefined ? {} : { error: obscuredText(error, secrets) }),
+			...("in" in event && typeof event.in === "string" ? { in: obscure(event.in) } : {}),
+			...(error === undefined ? {} : { error: obscure(error) }),
 		} as THaibunEvent;
 	}
 	if (event.kind === EVENT_KIND.artifact)
-		return Object.fromEntries(Object.entries(event).map(([field, value]) => [field, ARTIFACT_ADDRESS.includes(field) ? value : obscuredValue(value, secrets)])) as THaibunEvent;
+		return Object.fromEntries(Object.entries(event).map(([field, value]) => [field, ARTIFACT_ADDRESS.includes(field) ? value : obscuredValue(value, obscure)])) as THaibunEvent;
 	if (event.kind !== EVENT_KIND.log) return event;
 	const { attributes } = event;
-	return { ...event, message: obscuredText(event.message, secrets), ...(attributes === undefined ? {} : { attributes: obscuredValue(attributes, secrets) as typeof attributes }) };
+	return { ...event, message: obscure(event.message), ...(attributes === undefined ? {} : { attributes: obscuredValue(attributes, obscure) as typeof attributes }) };
 }

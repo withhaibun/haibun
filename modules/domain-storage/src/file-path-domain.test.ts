@@ -1,7 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { AStorage, noFileRefusal } from "./domains/storage.js";
 import type { TStorageFiles } from "./ports.js";
-import { STORAGE_FILES, storageMissingRefusal } from "@haibun/core/lib/domains/storage-port.js";
+import { ACCESS_BROADEST_FIRST } from "@haibun/core/lib/domains/access-levels.js";
+import { requiredAction } from "@haibun/core/lib/domains/actions.js";
+import { callerAt, mayRun, readerAt, runInCall } from "@haibun/core/lib/domains/capability-context.js";
+import { lacksActionSaid } from "@haibun/core/lib/domains/refusal.js";
+import type { TStepperStep } from "@haibun/core/lib/steps/domains/stepper.js";
+import { READ_FILES_ACTION, STORAGE_FILES, storageMissingRefusal } from "@haibun/core/lib/domains/storage-port.js";
 import { getCoreDomains } from "@haibun/core/lib/pipelines/core-domains.js";
 import type { TRegisteredDomain, TSourceProperty } from "@haibun/core/lib/domains/resources.js";
 import type { TWorld } from "@haibun/core/lib/actuality/domains/world.js";
@@ -72,6 +77,26 @@ describe("the FilePath domain's readable properties", () => {
 	it("refuses a property read before any storage loaded, naming what to run", () => {
 		const bare = { runtime: {}, domains: {}, resolveOrigin } as unknown as TWorld;
 		expect(() => property(filePathProperties(bare), "text").read("a.md", bare)).toThrow(storageMissingRefusal("a.md"));
+	});
+
+	it("refuses each read of the host's files to a caller that holds only reads of records, and allows it to one that holds the files' read", async () => {
+		const world = await worldWithStorage("hello");
+		const properties = filePathProperties(world);
+		const stepper = new (class extends AStorage {})(filesWith("hello"));
+		for (const name of ["text", "size", "exists"]) {
+			const read = () => property(properties, name).read("a.md", world);
+			for (const level of ACCESS_BROADEST_FIRST)
+				await expect(
+					runInCall(readerAt(level), async () => read()),
+					`${name} at ${level}`,
+				).rejects.toThrow(lacksActionSaid(READ_FILES_ACTION));
+			await expect(runInCall(callerAt({ held: [READ_FILES_ACTION], principal: undefined }), async () => read())).resolves.toBeDefined();
+		}
+		for (const name of ["readFile", "listFiles", "isTheSame"] as const) {
+			const step: TStepperStep = stepper.steps[name];
+			const called = { capability: requiredAction("StorageFS", name, step) };
+			for (const level of ACCESS_BROADEST_FIRST) expect(mayRun(readerAt(level), called), `${name} at ${level}`).toBe(READ_FILES_ACTION);
+		}
 	});
 
 	it("publishes its files on the runtime as each feature starts", async () => {

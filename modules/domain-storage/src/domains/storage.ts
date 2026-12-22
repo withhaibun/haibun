@@ -11,7 +11,7 @@ import type { TTag } from "@haibun/core/lib/domains/ttag.js";
 import type { IFile, TStorageFiles } from "../ports.js";
 import { AStepper, StepperKinds, type IHasCycles, type IStepperCycles } from "@haibun/core/lib/astepper.js";
 import { actionNotOK, actionOKWithProducts, actionUnresponsive } from "@haibun/core/lib/domains/util.js";
-import { STORAGE_FILES } from "@haibun/core/lib/domains/storage-port.js";
+import { READ_FILES_ACTION, STORAGE_FILES } from "@haibun/core/lib/domains/storage-port.js";
 import { DOMAIN_FILE_PATH } from "@haibun/core/lib/domains/domains.js";
 import { listOf } from "@haibun/core/lib/domains/lists.js";
 import { Access } from "@haibun/core/lib/domains/resources.js";
@@ -22,9 +22,6 @@ import { OUTSIDE_ACTION } from "@haibun/core/lib/domains/vocabularies.js";
 import { MEDIA_TYPE } from "@haibun/core/lib/domains/media-types.js";
 
 const FileContentsSchema = z.object({ contents: z.string() });
-/** The most bytes a property read of a file's text may copy into Node. A larger text is checked at the file, or read in
- *  parts, never carried whole. */
-const _TEXT_MAX_BYTES = 4 * 1024 * 1024;
 /** The domain of a file's contents, as a storage read them. */
 const DOMAIN_FILE_CONTENTS = "file-contents";
 /** The files a directory holds, by name, as a counted list. */
@@ -37,6 +34,10 @@ const DOMAIN_FILE_LIST = "file-list";
  */
 /** The refusal of a path that holds no file or directory. */
 export const noFileRefusal = (where: string): string => `no file exists at ${where}`;
+
+/** The refusal of an artifact's name that addresses a file outside its capture directory. */
+export const artifactOutsideRefusal = (filename: string, dir: string): string =>
+	`an artifact can't be saved as ${JSON.stringify(filename)}, which is outside its directory ${dir}. Name a file in that directory.`;
 
 export interface TSavedArtifact {
 	/** Absolute path where file was saved */
@@ -155,7 +156,7 @@ export abstract class AStorage extends AStepper implements IHasCycles {
 	/**
 	 * Save an artifact and return paths for different consumption contexts. A text artifact is saved with each of actuality's
 	 * secrets obscured, as an event is, since an artifact holds what a page or a report shows, such as an accessibility report's
-	 * excerpts of a page. Uses this.world for tag/options - caller must ensure storage world is in sync.
+	 * excerpts of a page. A name that addresses a file outside the capture directory is refused, since a caller may state it. Uses this.world for tag/options - caller must ensure storage world is in sync.
 	 * @param filename - The filename to save as
 	 * @param contents - File contents (Buffer or string)
 	 * @param subpath - Optional subdirectory (e.g., 'image', 'video')
@@ -163,6 +164,7 @@ export abstract class AStorage extends AStepper implements IHasCycles {
 	async saveArtifact(filename: string, contents: string | Buffer, subpath?: string): Promise<TSavedArtifact> {
 		const dir = await this.ensureCaptureLocation(this.getWorld(), subpath);
 		const absolutePath = resolve(dir, filename);
+		if (!inside(resolve(dir), absolutePath)) throw new Error(artifactOutsideRefusal(filename, dir));
 		await this.writeFile(absolutePath, typeof contents === "string" ? this.getWorld().shared.obscured(contents) : contents);
 
 		// Feature-relative path for serialized HTML
@@ -213,7 +215,7 @@ export abstract class AStorage extends AStepper implements IHasCycles {
 			descriptionMedia: MEDIA_TYPE.markdown,
 			gwta: `list files from {where: ${DOMAIN_FILE_PATH}}`,
 			description: 'Lists the names of the files in a directory. Count them with `exactly` or `at least`, as in `exactly 2, list files from "tmp"`.',
-			readsAt: Access.public,
+			capability: READ_FILES_ACTION,
 			contract: { products: DOMAIN_FILE_LIST },
 			action: async ({ where }) => {
 				const files = await this.readdir(where);
@@ -223,7 +225,7 @@ export abstract class AStorage extends AStepper implements IHasCycles {
 		isTheSame: {
 			gwta: `{what: ${DOMAIN_FILE_PATH}} has the contents of {where: ${DOMAIN_FILE_PATH}}`,
 			description: "Compares the two files byte by byte and passes when their contents are the same. Fails with both paths when the contents differ.",
-			readsAt: Access.public,
+			capability: READ_FILES_ACTION,
 			contract: {},
 			action: ({ what, where }) => {
 				const c1 = this.readFile(what, "binary");
@@ -234,7 +236,7 @@ export abstract class AStorage extends AStepper implements IHasCycles {
 		readFile: {
 			gwta: `read file {where: ${DOMAIN_FILE_PATH}}`,
 			description: "Reads the file at the path as text and returns the file's contents in the file-contents domain.",
-			readsAt: Access.public,
+			capability: READ_FILES_ACTION,
 			contract: { products: DOMAIN_FILE_CONTENTS },
 			action: ({ where }) => {
 				const contents = this.readFile(where, "utf-8");

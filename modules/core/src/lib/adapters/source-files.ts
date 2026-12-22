@@ -161,6 +161,14 @@ export function isServableSource(file: string, checkouts: ReadonlySet<string>): 
 	return held !== undefined && checkouts.has(held.top) && SOURCE_FILE.test(held.path) && listedIn(held.top).has(held.path);
 }
 
+/** Returns whether git tracks `file` or lists it as new in the checkout that holds it. What git ignores, such as a file of credentials, isn't
+ *  listed, and neither is a file outside a checkout. A symbolic link is judged by the file it reaches. Git is asked at each call, so a file
+ *  made since the instance started is listed. */
+export function isListedByGit(file: string): boolean {
+	const held = nodeFS.existsSync(file) ? repositoryLocationOf(file) : undefined;
+	return held !== undefined && listedFiles(held.top, [held.path]).includes(held.path);
+}
+
 /** Returns the text of a source file, as the adapter read it to find the lines of its declarations. */
 export const sourceText = (file: string): string => linesOf(file).join("\n");
 

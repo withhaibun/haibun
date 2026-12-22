@@ -10,7 +10,7 @@ import { recordTime } from "@haibun/core/lib/actuality/domains/record-time.js";
 import { errorDetail } from "@haibun/core/lib/domains/util.js";
 import { INLINED_BUNDLES_ATTRIBUTE } from "@haibun/core/lib/domains/digest.js";
 import type { TWorld } from "@haibun/core/lib/world.js";
-import { SIGNATURE_HEADER } from "@haibun/core/lib/domains/signature-header.js";
+import { PRESENTED_ASSERTION_HEADER, SIGNATURE_HEADER } from "@haibun/core/lib/domains/signature-header.js";
 import { OBSCURED_VALUE } from "@haibun/core/lib/steps/domains/secrets.js";
 import { HttpTraceArtifact } from "@haibun/core/lib/domains/protocol.js";
 import { WEBSERVER } from "@haibun/web-server-hono/domains/web-server.js";
@@ -28,7 +28,16 @@ function traceOf({ frameUrl, pageUrl }: TPageRequest, fields: Record<string, unk
 }
 
 /** The headers whose value lets a reader of it act as the page's person: a credential, a session's cookie, or a request's signature. */
-const CREDENTIAL_HEADERS: readonly string[] = ["authorization", "proxy-authorization", "cookie", "set-cookie", SIGNATURE_HEADER];
+const CREDENTIAL_HEADERS: readonly string[] = [
+	"authorization",
+	"proxy-authorization",
+	"cookie",
+	"set-cookie",
+	"x-api-key",
+	"x-goog-api-key",
+	SIGNATURE_HEADER,
+	PRESENTED_ASSERTION_HEADER,
+];
 
 /** An exchange's headers with each credential obscured. Such a value is often one actuality doesn't hold as a secret, so it is obscured by
  *  its header's name. */

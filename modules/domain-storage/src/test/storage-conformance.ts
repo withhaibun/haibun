@@ -12,7 +12,7 @@ import { describe, it, expect } from "vitest";
 import { CAPTURE, DEFAULT_DEST } from "@haibun/core/lib/domains/protocol.js";
 import { getDefaultWorld, getTestWorldWithOptions } from "@haibun/core/lib/test/lib.js";
 import { relative, resolve } from "path";
-import type { AStorage } from "../domains/storage.js";
+import { artifactOutsideRefusal, type AStorage } from "../domains/storage.js";
 import { OBSCURED_VALUE } from "@haibun/core/lib/steps/domains/secrets.js";
 
 /**
@@ -113,6 +113,15 @@ export function describeStorage(name: string, make: () => AStorage, root: string
 			expect(storage.readFile(page.absolutePath, "utf-8")).toBe(`<p>signed in with ${OBSCURED_VALUE}</p>`);
 			const image = await storage.saveArtifact("held.png", Buffer.from(secret), "image");
 			expect(storage.readFile(image.absolutePath, "utf-8")).toBe(secret);
+		});
+
+		it("refuses to save an artifact under a name that addresses a file outside its directory, and leaves that file", async () => {
+			const storage = withWorld(make());
+			storage.writeFileBuffer(at("kept.txt"), Buffer.from("kept"));
+			const dir = await storage.getCaptureLocation(storage.getWorld(), "file");
+			for (const name of [resolve(at("kept.txt")), relative(resolve(dir), resolve(at("kept.txt")))])
+				await expect(storage.saveArtifact(name, Buffer.from("replaced"), "file"), name).rejects.toThrow(artifactOutsideRefusal(name, dir));
+			expect(storage.readFile(at("kept.txt"), "utf-8")).toBe("kept");
 		});
 
 		it("refuses a file an artifact's record names outside the instance's artifact directory, and leaves it", () => {
