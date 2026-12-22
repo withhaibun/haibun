@@ -14,7 +14,7 @@ import { VERDICT, type TVerdict } from "../../domains/protocol.js";
 import { inTestStep, OPEN_TEST_LEVELS, storeOfDomains } from "../../test/declared-types.js";
 import { NODE_KEY, WRITE_VERB, curieOf, referencedNames, referenceTo, type TUnitWrite, type TWriteVerb } from "../domains/unit.js";
 import { registeredWaypointQuery, rootInvalidation, standingQueryIdOf, waypointQueryIdOf } from "../derivations/dependencies.js";
-import { writeAll } from "./write-many.js";
+import { mergeAll, writeAll } from "./write-many.js";
 import { STORE_WIDE } from "../../actuality/domains/feature-trace.js";
 import {
 	INVALIDATION_DEPTH,
@@ -371,7 +371,7 @@ describe("the staleness engine", () => {
 			...ports,
 			evaluate: async (query) => ({ ...(await ports.evaluate(query)), readKeys: [EARL_LABEL.assertion, EARL_LABEL.testCase, STORE_WIDE] }),
 		};
-		await runEngineWrite(() => writeAll(store, [{ verb: WRITE_VERB.merge, node: registeredWaypointQuery(WAYPOINT_QUERY, PAGES_READ, Access.public, AT) }]));
+		await runEngineWrite(() => mergeAll(store, [registeredWaypointQuery(WAYPOINT_QUERY, PAGES_READ, Access.public, AT)]));
 		await stalenessTick(readsAssertions, at);
 		expect(evaluated).toHaveLength(1);
 		const labels = new Set(wrote.map(({ node }) => node[NODE_KEY.type]));
@@ -406,7 +406,7 @@ describe("the staleness engine", () => {
 				return { ...(await ports.evaluate(query)), readKeys: [EARL_LABEL.assertion, ...read] };
 			},
 		};
-		await runEngineWrite(() => writeAll(store, [{ verb: WRITE_VERB.merge, node: registeredWaypointQuery(WAYPOINT_QUERY, PAGES_READ, Access.public, AT) }]));
+		await runEngineWrite(() => mergeAll(store, [registeredWaypointQuery(WAYPOINT_QUERY, PAGES_READ, Access.public, AT)]));
 		await stalenessTick(readsOwn, at);
 		await joined(ports, wrote);
 		const other = waypointAssertions(
@@ -431,8 +431,8 @@ describe("the staleness engine", () => {
 			declaredStatements: (outcome) => (outcome === OTHER_OUTCOME ? [OTHER_READ] : ports.declaredStatements(outcome)),
 			evaluate: async (query) => ({ ...(await ports.evaluate(query)), readKeys: [EARL_LABEL.assertion] }),
 		};
-		await runEngineWrite(() => writeAll(store, [{ verb: WRITE_VERB.merge, node: registeredWaypointQuery(WAYPOINT_QUERY, PAGES_READ, Access.public, AT) }]));
-		await runEngineWrite(() => writeAll(store, [{ verb: WRITE_VERB.merge, node: registeredWaypointQuery(OTHER_OUTCOME, OTHER_READ, Access.public, AT) }]));
+		await runEngineWrite(() => mergeAll(store, [registeredWaypointQuery(WAYPOINT_QUERY, PAGES_READ, Access.public, AT)]));
+		await runEngineWrite(() => mergeAll(store, [registeredWaypointQuery(OTHER_OUTCOME, OTHER_READ, Access.public, AT)]));
 		const counts: number[] = [];
 		for (let ticks = 0; ticks < INVALIDATION_DEPTH; ticks++) {
 			const before = evaluated.length;
@@ -457,8 +457,7 @@ describe("the staleness engine", () => {
 			declaredStatements: (outcome) => (outcomes.includes(outcome) ? [PAGES_READ] : []),
 			evaluate: () => Promise.resolve({ verdict: VERDICT.proved, readKeys: [PAGE], step: evaluationStep(1) }),
 		};
-		for (const outcome of outcomes)
-			await runEngineWrite(() => writeAll(store, [{ verb: WRITE_VERB.merge, node: registeredWaypointQuery(outcome, PAGES_READ, Access.public, AT) }]));
+		for (const outcome of outcomes) await runEngineWrite(() => mergeAll(store, [registeredWaypointQuery(outcome, PAGES_READ, Access.public, AT)]));
 		const notes = Array.from({ length: 500 }, (_, n) => ({ verb: WRITE_VERB.create, node: rootInvalidation({ label: PAGE, id: `observed-${n}` }, AT, Access.private) }));
 		await runEngineWrite(() => writeAll(store, notes));
 		const tick = await stalenessTick(flooded, { now, signal: new AbortController().signal, startsRoundsUntil: new Date(AT.getTime() + 2_000) });
@@ -484,14 +483,13 @@ describe("the staleness engine", () => {
 				// The first evaluation starts a second tick and merges its query's registration again, and both run before it ends.
 				if (overlapping.length === 0) {
 					overlapping.push(stalenessTick(interleaved, tickAt()));
-					overlapping.push(runEngineWrite(() => writeAll(store, [{ verb: WRITE_VERB.merge, node: registeredWaypointQuery(query.name, PAGES_READ, Access.public, AT) }])));
+					overlapping.push(runEngineWrite(() => mergeAll(store, [registeredWaypointQuery(query.name, PAGES_READ, Access.public, AT)])));
 					await Promise.all(overlapping);
 				}
 				return { verdict: VERDICT.proved, readKeys: [PAGE], step: evaluationStep(1) };
 			},
 		};
-		for (const outcome of outcomes)
-			await runEngineWrite(() => writeAll(store, [{ verb: WRITE_VERB.merge, node: registeredWaypointQuery(outcome, PAGES_READ, Access.public, AT) }]));
+		for (const outcome of outcomes) await runEngineWrite(() => mergeAll(store, [registeredWaypointQuery(outcome, PAGES_READ, Access.public, AT)]));
 		const first = await stalenessTick(interleaved, tickAt());
 		expect(first.standingQueries.public.superseded, "the registration's merge supersedes the outcome of the attempt it overlapped").toBe(1);
 		await stalenessTick(interleaved, tickAt());

@@ -21,9 +21,9 @@ import type { IQuadStore } from "../../steps/ports.js";
 import { pageBound } from "../../steps/domains/quad-types.js";
 import { STANDING_QUERY_EDGE, STANDING_QUERY_LABEL, StandingQuerySchema, type TStandingQuery } from "../../records/domains/invalidation.js";
 import { declaredWaypointStatement, isWaypointQuery, registeredWaypointQuery, STANDING_QUERY_LEVELS, waypointQueryIdOf } from "../../records/derivations/dependencies.js";
-import { referencedNames, WRITE_VERB } from "../../records/domains/unit.js";
+import { referencedNames } from "../../records/domains/unit.js";
 import { recordOf } from "../../records/pipelines/record-reads.js";
-import { writeAll } from "../../records/pipelines/write-many.js";
+import { mergeAll } from "../../records/pipelines/write-many.js";
 import { runEngineWrite } from "../../records/domains/engine-writes.js";
 import { lineOfAst, statementOf } from "../../steps/pipelines/statement-asts.js";
 import { heldToDomains } from "./resolver.js";
@@ -83,7 +83,7 @@ export async function registerWaypointQuery(
 	const id = waypointQueryIdOf(outcome, level);
 	const held = await recordOf(store, STANDING_QUERY_LABEL, id, AccessQuery.all);
 	if (held === undefined || !evaluatesStatement(statement, StandingQuerySchema.parse(held)))
-		await runEngineWrite(() => writeAll(store, [{ verb: WRITE_VERB.merge, node: registeredWaypointQuery(outcome, statement, level, now, sourcePath) }]));
+		await runEngineWrite(() => mergeAll(store, [registeredWaypointQuery(outcome, statement, level, now, sourcePath)]));
 	await engine?.evaluateRegisteredQuery(id);
 }
 

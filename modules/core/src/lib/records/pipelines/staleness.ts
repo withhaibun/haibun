@@ -59,7 +59,7 @@ import {
 	type TStalenessDeclarations,
 } from "../derivations/dependencies.js";
 import { attemptDue, type TQueueAt, type TQueueStore } from "./queue.js";
-import { writeAll, writeUnlessChanged } from "./write-many.js";
+import { mergeAll, writeUnlessChanged } from "./write-many.js";
 import { readUpTo, recordOf, type TRecordReader } from "./record-reads.js";
 import { holdsOneOf, pageBound, type TSearchCondition } from "../../steps/domains/quad-types.js";
 import type { TRefusalCause } from "../../domains/refusal.js";
@@ -256,14 +256,7 @@ async function attemptInvalidation(ports: TStalenessPorts, invalidation: TInvali
 	const own = record.label === EARL_LABEL.assertion ? assertedSubject(held) : undefined;
 	const others = queries.filter(({ id }) => curieOf({ label: STANDING_QUERY_LABEL, id }) !== own);
 	const due = subscriptionsMatching(writeOf(record, level), others).map((query) => dueQuery(query, ports.now()));
-	await atEachLevel(ports, due, (nodes) =>
-		runEngineWrite(() =>
-			writeAll(
-				ports.store,
-				nodes.map((node) => ({ verb: WRITE_VERB.merge, node })),
-			),
-		),
-	);
+	await atEachLevel(ports, due, (nodes) => runEngineWrite(() => mergeAll(ports.store, nodes)));
 	return { completed: true };
 }
 
@@ -352,9 +345,7 @@ export async function evaluateAtRegistration(ports: TStalenessPorts, id: string)
 	const attempted = await ports.atLevel(query.accessLevel, () => runOutsideEngineWrite(() => attemptStandingQuery(ports, query))).catch(() => ({ completed: false }) as const);
 	if (!attempted.completed || attempted.fields === undefined) return;
 	await ports.atLevel(query.accessLevel, () =>
-		runEngineWrite(() =>
-			writeAll(ports.store, [{ verb: WRITE_VERB.merge, node: { [NODE_KEY.type]: STANDING_QUERY_LABEL, id, accessLevel: query.accessLevel, ...attempted.fields } }]),
-		),
+		runEngineWrite(() => mergeAll(ports.store, [{ [NODE_KEY.type]: STANDING_QUERY_LABEL, id, accessLevel: query.accessLevel, ...attempted.fields }])),
 	);
 }
 

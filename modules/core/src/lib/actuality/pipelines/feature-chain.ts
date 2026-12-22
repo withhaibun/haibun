@@ -7,14 +7,14 @@
 import type { TFeatureEntry, TLintFinding } from "../../domains/goal-resolution.js";
 import type { TResolvedFeature, TWaypointRule } from "../../steps/domains/stepper.js";
 import type { TWorld } from "../domains/world.js";
-import { WRITE_VERB, type TNode } from "../../records/domains/unit.js";
+import type { TNode } from "../../records/domains/unit.js";
 import { FEATURE_WAYPOINTS_LABEL, FeatureWaypointsSchema, type TFeatureWaypointsRecord } from "../domains/feature-waypoints.js";
 import { featureWaypoints, featureWaypointsNode, holdsRelationsOf } from "../derivations/feature-waypoints.js";
 import type { IQuadStore } from "../../steps/ports.js";
 import { AccessQuery } from "../../domains/access-levels.js";
 import { MAX_PAGE_ROWS } from "../../domains/hypermedia.js";
 import { readUpTo } from "../../records/pipelines/record-reads.js";
-import { writeAll } from "../../records/pipelines/write-many.js";
+import { mergeAll } from "../../records/pipelines/write-many.js";
 import { chainFindings, establishersOf, featureEntry, usersOf } from "../derivations/chain-lint.js";
 import { isLevelEnd } from "../machines/actuality.js";
 import { featureNameOf } from "./executor.js";
@@ -67,8 +67,5 @@ export async function writeUnheldFeatureWaypoints(store: IQuadStore, nodes: read
 		const record = held.get(String(node.id));
 		return record === undefined || !holdsRelationsOf(record, FeatureWaypointsSchema.parse(node));
 	});
-	await writeAll(
-		store,
-		unheld.map((node) => ({ verb: WRITE_VERB.merge, node })),
-	);
+	await mergeAll(store, unheld);
 }

@@ -14,8 +14,7 @@ import type { TActuality, TActualityMove } from "../machines/actuality.js";
 import { levelRecord, tracedFeatureOf, type TLevelNaming, type TStepRecord } from "../derivations/step-records.js";
 import { traceNodes } from "../derivations/trace-records.js";
 import { EVENT_TYPE, LIFECYCLE_STAGE } from "../../domains/protocol.js";
-import { writeAll } from "../../records/pipelines/write-many.js";
-import { WRITE_VERB } from "../../records/domains/unit.js";
+import { mergeAll } from "../../records/pipelines/write-many.js";
 
 /** The records of actuality's levels by their events' id: a level's start writes its record, and its end extends it. */
 export type TLevelRecords = Map<string, TStepRecord>;
@@ -43,10 +42,7 @@ export async function writeLevelRecord(
 	const { trace } = move;
 	const traced = move.type === EVENT_TYPE.feature && move.stage === LIFECYCLE_STAGE.end && trace !== undefined;
 	const nodes = traced ? traceNodes(tracedFeatureOf(written), trace, level, new Date(timestamp).toISOString()) : [];
-	await writeAll(
-		store,
-		[...nodes, levelNode(written)].map((node) => ({ verb: WRITE_VERB.merge, node })),
-	);
+	await mergeAll(store, [...nodes, levelNode(written)]);
 	return written;
 }
 

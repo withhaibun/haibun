@@ -8,7 +8,7 @@ import { EXPR } from "../../steps/domains/statement-ast.js";
 import { carriedRefusal } from "../../transport/domains/rpc-wire.js";
 import { OPEN_TEST_LEVELS, storeOfDomains } from "../../test/declared-types.js";
 import { registeredWaypointQuery, rootInvalidation, waypointQueryIdOf } from "../derivations/dependencies.js";
-import { writeAll } from "../pipelines/write-many.js";
+import { mergeAll } from "../pipelines/write-many.js";
 import { recordOf } from "../pipelines/record-reads.js";
 import { ENGINE_WRITE_ISSUE, runEngineWrite, runOutsideEngineWrite } from "./engine-writes.js";
 import { INVALIDATION_DOMAINS, INVALIDATION_LABEL, STANDING_QUERY_LABEL } from "./invalidation.js";
@@ -32,7 +32,7 @@ const refusalOf = async (write: () => Promise<unknown>) => {
 describe("the engine's write path", () => {
 	it("refuses a generic write, merge and removal of a standing query or an invalidation, and writes each on the engine's path", async () => {
 		const store = storeOfDomains(INVALIDATION_DOMAINS, OPEN_TEST_LEVELS);
-		await runEngineWrite(() => writeAll(store, [{ verb: WRITE_VERB.merge, node: registeredWaypointQuery(OUTCOME, STATEMENT, Access.private, AT) }]));
+		await runEngineWrite(() => mergeAll(store, [registeredWaypointQuery(OUTCOME, STATEMENT, Access.private, AT)]));
 		const forged = { [NODE_KEY.type]: STANDING_QUERY_LABEL, id: ID, accessLevel: Access.private, verdict: VERDICT.proved, readKeys: [] };
 		const refused = { refused: { cause: REFUSAL_CAUSE.invalid, field: NODE_KEY.type, issue: ENGINE_WRITE_ISSUE }, remedy: typeCollectionRemedy(STANDING_QUERY_LABEL) };
 		expect(await refusalOf(() => store.merge(forged)), "a merge of a verdict").toEqual(refused);

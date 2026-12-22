@@ -4,7 +4,7 @@ import { storeOfDomains } from "../../test/declared-types.js";
 import { factDomainDefinition, FACT_FIELD } from "../domains/facts.js";
 import { Access, FACT_LABEL, AccessQuery } from "../../domains/resources.js";
 import { WRITE_VERB, type TRemoval, type TUnitWrite } from "../domains/unit.js";
-import { refusedUnitsStart, removeEach, unitRefusedAt, writeAll } from "./write-many.js";
+import { mergeAll, refusedUnitsStart, removeEach, unitRefusedAt, writeAll } from "./write-many.js";
 import { pageBound } from "../../steps/domains/quad-types.js";
 
 const fact = (id: string) => ({
@@ -39,6 +39,13 @@ describe("a batch of units in a store without transactions", () => {
 		);
 		expect(removed).toEqual([{ removed: { label: FACT_LABEL, id: "one" } }, { refused: "the store refuses it" }, { removed: { label: FACT_LABEL, id: "two" } }]);
 		expect(await store.readRecords({ accessLevel: AccessQuery.all, label: FACT_LABEL, bound: pageBound(10) })).toMatchObject({ vertices: [] });
+	});
+});
+
+describe("mergeAll", () => {
+	it("merges each node and returns the id of each node's record in their order", async () => {
+		const store = storeOfDomains([factDomainDefinition]);
+		expect(await mergeAll(store, [fact("first"), fact("second"), fact("first")])).toEqual(["first", "second", "first"]);
 	});
 });
 
