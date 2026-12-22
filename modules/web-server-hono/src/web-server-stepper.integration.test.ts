@@ -15,7 +15,17 @@ import { Access } from "@haibun/core/lib/domains/resources.js";
 import { ARTIFACT_POLICY } from "@haibun/core/lib/domains/run-artifact.js";
 import { REFUSED_INVOCATION } from "@haibun/core/lib/rpc-wire.js";
 import { servedFileRefusal } from "./pipelines/served-folder.js";
-import { DEFAULT_PORT, notAnOriginRefusal, ORIGINS_REQUIRED, originList, statedOrigins, WEB_SERVER_ORIGINS_OPTION, WEB_SERVER_PORT_OPTION } from "./domains/web-server.js";
+import { localOrigin } from "@haibun/core/lib/domains/local-origin.js";
+import {
+	DEFAULT_PORT,
+	notAnOriginRefusal,
+	ORIGINS_REQUIRED,
+	originList,
+	servedOrigins,
+	statedOrigins,
+	WEB_SERVER_ORIGINS_OPTION,
+	WEB_SERVER_PORT_OPTION,
+} from "./domains/web-server.js";
 import { widenedWithoutAuthRefusal } from "./pipelines/server-settings.js";
 import { PRODUCTION } from "@haibun/core/lib/domains/dev-mode.js";
 import { TEST_STEP } from "@haibun/core/lib/test/test-step.js";
@@ -139,6 +149,11 @@ describe("WebServerStepper Integration", () => {
 			"http://127.0.0.1:5566",
 		]);
 		expect(statedOrigins({}), "where ORIGINS isn't set").toEqual([]);
+		expect(servedOrigins({ [WEB_SERVER_ORIGINS_OPTION]: "https://one.example, https://two.example" }), "the server is reached at each origin it states").toEqual([
+			"https://one.example",
+			"https://two.example",
+		]);
+		expect(servedOrigins({ [WEB_SERVER_PORT_OPTION]: "5556" }), "and at its own local origin where it states none").toEqual([localOrigin(5556)]);
 	});
 
 	it("refuses a served file to a caller that doesn't hold the read it requires, stating the cause and the remedy", async () => {

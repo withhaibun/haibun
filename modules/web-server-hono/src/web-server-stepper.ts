@@ -11,7 +11,7 @@ import { STORE_METHOD_PREFIX, storeMethods } from "@haibun/core/lib/domains/stor
 import { basicAuthUsers } from "@haibun/core/lib/domains/basic-auth.js";
 import type { IWebServer, MiddlewareHandler, TRoutePurpose } from "./ports.js";
 import { TRANSPORT, type ITransport } from "./domains/transport.js";
-import { DEFAULT_PORT, endpointDomainDefinition, originList, WEB_SERVER_CAPABILITIES } from "./domains/web-server.js";
+import { DEFAULT_PORT, endpointDomainDefinition, originList, servedOrigins, WEB_SERVER_CAPABILITIES } from "./domains/web-server.js";
 import { FOLLOWER_WRITES_IN_FLIGHT } from "./machines/follower.js";
 import { capabilityVerifier } from "./pipelines/capability-verifier.js";
 import { SSETransport } from "./pipelines/event-stream.js";
@@ -22,7 +22,7 @@ import { heldServer, holdServer, listeningPorts, newServer, stopProcess, whyNotS
 import { declareSteps } from "@haibun/core/lib/steps/domains/stepper.js";
 import { admitOpening } from "@haibun/core/lib/domains/capability-context.js";
 import { CAVEATED_ACTION } from "@haibun/core/lib/domains/caveats.js";
-import { localOrigin, LOOPBACK_INTERFACE } from "@haibun/core/lib/domains/local-origin.js";
+import { LOOPBACK_INTERFACE } from "@haibun/core/lib/domains/local-origin.js";
 import { OUTSIDE_ACTION } from "@haibun/core/lib/domains/vocabularies.js";
 import { MEDIA_TYPE } from "@haibun/core/lib/domains/media-types.js";
 
@@ -133,8 +133,8 @@ class WebServerStepper extends AStepper implements IHasOptions, IHasCycles {
 		this.hostname = settings.hostname;
 		this.serving = settings.serving;
 		this.rpc = settings.rpc;
-		// A record's address is under the first origin the instance states, whichever of its origins a reader reaches it at.
-		world.runtime.records = recordsAt(settings.serving.origins[0] ?? localOrigin(settings.port));
+		// A record's address is under the first origin the server is reached at, whichever of its origins a reader reaches it at.
+		world.runtime.records = recordsAt(servedOrigins(world.moduleOptions)[0]);
 		// Each feature's server serves RPC calls to actuality's steps where the option states it.
 		this.servesStepCalls = settings.rpc;
 	}

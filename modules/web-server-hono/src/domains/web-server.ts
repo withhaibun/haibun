@@ -56,6 +56,13 @@ export const statedOrigins = (moduleOptions: Record<string, string | undefined>)
 	return stated === undefined ? [] : originList(stated, statedPort(moduleOptions));
 };
 
+/** Returns the origins the web server is reached at: those its ORIGINS option states in `moduleOptions`, or its own local origin where the
+ *  option isn't set. The instance's records have their addresses under the first one. */
+export function servedOrigins(moduleOptions: Record<string, string | undefined>): [string, ...string[]] {
+	const [first, ...others] = statedOrigins(moduleOptions);
+	return first === undefined ? [localOrigin(statedPort(moduleOptions))] : [first, ...others];
+}
+
 /** The origins an ORIGINS value names, each `:self` or `:self+<offset>` port resolved against `selfPort`, the web server's own port.
  *  Throws, naming the entry, where an entry isn't an http or https origin. */
 export function originList(input: string, selfPort: number): string[] {

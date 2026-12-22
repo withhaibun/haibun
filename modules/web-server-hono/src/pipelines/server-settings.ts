@@ -11,7 +11,7 @@ import { actionList, EVERY_ACTION, readCeilingOf } from "@haibun/core/lib/domain
 import { Access } from "@haibun/core/lib/domains/resources.js";
 import { basicAuthUsers, type TBasicAuthUser } from "@haibun/core/lib/domains/basic-auth.js";
 import { isDev } from "@haibun/core/lib/domains/dev-mode.js";
-import { isLoopback, ORIGINS_REQUIRED, originList, WEB_SERVER_STEPPER } from "../domains/web-server.js";
+import { isLoopback, ORIGINS_REQUIRED, statedOrigins, statedPort, WEB_SERVER_STEPPER } from "../domains/web-server.js";
 
 /** The refusal for a server that allows a wildcard or a read wider than public to every caller, while other hosts can reach it without basic auth. */
 export const widenedWithoutAuthRefusal = (hostname: string): string =>
@@ -27,12 +27,9 @@ type TServerSettings = { port: number; hostname: string; serving: TServing; rpc:
 /** The settings a web server's stepper states in `moduleOptions`. Throws where its PORT isn't a positive whole number, where
  *  it runs in production without naming its origins, and where it would give a wildcard's actions or a read wider than public to other hosts that don't sign in. */
 export function serverSettings(stepper: WebServerStepper, moduleOptions: TModuleOptions): TServerSettings {
-	const portOption = getStepperOption(stepper, "PORT", moduleOptions);
-	const port = Number(portOption);
-	if (!Number.isInteger(port) || port <= 0) throw new Error(`${WEB_SERVER_STEPPER}: PORT option "${portOption}" must be a positive integer`);
+	const port = statedPort(moduleOptions);
 	const hostname = getStepperOption(stepper, "INTERFACE", moduleOptions);
-	const originsOption = getStepperOption(stepper, "ORIGINS", moduleOptions);
-	const origins = originsOption === undefined ? [] : originList(originsOption, port);
+	const origins = statedOrigins(moduleOptions);
 	if (origins.length === 0 && !isDev()) throw new Error(`${WEB_SERVER_STEPPER}: ${ORIGINS_REQUIRED}`);
 	const allowedWithoutDelegation = actionList(getStepperOption(stepper, "ALLOW_WITHOUT_DELEGATION", moduleOptions));
 	const originalUrlSecret = getStepperOption(stepper, "ORIGINAL_URL_SECRET", moduleOptions);
