@@ -36,7 +36,7 @@ export class ShuMarkdown extends ShuElement<typeof EmptyStateSchema> {
 	render(): TemplateResult {
 		const renderer = this.#markdown.renderer;
 		// A code span carries no padding of its own, so the punctuation around it stays as the source writes it.
-		return renderer === undefined ? html`${this.text}` : html`${safeHTML(renderer.sanitizeInlineBody(renderer.renderRefProse(this.text, refContext)))}`;
+		return renderer === undefined ? html`${this.text}` : html`${safeHTML(renderer.renderRefProse(this.text, refContext))}`;
 	}
 }
 

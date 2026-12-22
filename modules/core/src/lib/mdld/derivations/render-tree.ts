@@ -1,8 +1,9 @@
 /**
  * A text rendered through the area's one parse, with each link a typed link node: what its href denotes (`resolvedLink`) and its text. The area doesn't write a link's markup: the caller's one link component renders each node, so
  * every link of every text a surface renders opens what it denotes the same way, and no rendered text carries an href the area wrote.
- * A link written `[text](href)`, an address markdown-it links (`linkify`), an image whose source names a record or a type, and a record
- * a text names in brackets (`[Type:id]`, the form a model writes) are each one node.
+ * A link written `[text](href)`, an address markdown-it links (`linkify`), an image and a record a text names in brackets (`[Type:id]`, the
+ * form a model writes) are each one node. An image renders as an image where the text carries its bytes or its source names a record or a
+ * type. Any other image is a link to its source, so showing a text requests no address the text names.
  */
 import { itemAt } from "../../domains/item-at.js";
 import { REF_DENOTES } from "../../domains/references.js";
@@ -24,6 +25,8 @@ export type TRenderContext = { readonly vocab: TLinkLocator; readonly document?:
 
 /** The token a link becomes, which the link rule renders through the context's link component. */
 const LINK_NODE = "mdld_link";
+/** How the source of an image starts where the text carries the image's bytes (RFC 2397). */
+const CARRIED_IMAGE = "data:";
 /** A record named in brackets, `[Type:id]`, without a link target. */
 const BRACKETED = /\[([^[\]\s]+:[^[\]\s]+)\]/g;
 
@@ -70,10 +73,12 @@ function nodesOf(state: { Token: new (type: string, tag: string, nesting: -1 | 0
 			children.splice(i, 1, ...made);
 			i += made.length - 1;
 		} else if (token.type === "image") {
-			const resolved = resolvedLink(token.attrGet("src") ?? "", context.vocab, context.document);
-			if (resolved.kind !== LINK_TARGET.record && resolved.kind !== LINK_TARGET.type) continue;
-			const alt = token.children?.map((child) => child.content).join("") || token.content;
-			children.splice(i, 1, nodeToken(state, { resolved, text: alt, image: true }));
+			const source = token.attrGet("src") ?? "";
+			if (source.startsWith(CARRIED_IMAGE)) continue;
+			const resolved = resolvedLink(source, context.vocab, context.document);
+			const text = token.children?.map((child) => child.content).join("") || token.content;
+			const held = resolved.kind === LINK_TARGET.record || resolved.kind === LINK_TARGET.type;
+			children.splice(i, 1, nodeToken(state, { resolved, text, ...(held ? { image: true } : {}) }));
 		} else if (token.type === "link_open") {
 			let j = i + 1;
 			let text = "";

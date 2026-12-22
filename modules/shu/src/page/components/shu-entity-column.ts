@@ -966,7 +966,7 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 		const shown =
 			active.media === MEDIA_TYPE.html
 				? html`<iframe title=${BODY_FRAME_TITLE} class="body-iframe" data-reading=${active.key} sandbox="allow-same-origin allow-top-navigation-by-user-activation" src=${bodyFrameSource(raw, pageAddress())} data-concern=${SHU_CONCERNS["body-frame"]}></iframe>`
-				: html`<div class="body-content" data-reading=${active.key} data-concern=${SHU_CONCERNS["body-content"]}>${safeHTML(renderer.sanitizeInlineBody(renderer.renderContentHtml(raw, active.media, refContext, document)))}</div>`;
+				: html`<div class="body-content" data-reading=${active.key} data-concern=${SHU_CONCERNS["body-content"]}>${safeHTML(renderer.renderContentHtml(raw, active.media, refContext, document))}</div>`;
 		this.#copiedBody = raw;
 		const body = html`<div class="body-container" data-copy=${BODY_COPY_KEY}>${switcher}${shown}</div>`;
 		// A JSON body is a document's data, as a signed capability is, so it starts closed as the record's Data does.

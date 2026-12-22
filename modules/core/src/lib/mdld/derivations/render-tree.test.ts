@@ -22,6 +22,19 @@ describe("renderedText", () => {
 		expect(html).toBe("a path");
 		expect(nodes[0]?.resolved).toMatchObject({ kind: LINK_TARGET.unresolved });
 	});
+	it("renders an image as an image where the text carries it or its source names a record, and any other as a link to its source", () => {
+		const nodes: TLinkNode[] = [];
+		const html = renderedText("![held](#File:x.png) ![carried](data:image/png;base64,AA==) ![web](https://example.org/a.png) ![path](../a.png)", "answer", {
+			vocab,
+			link: (node) => (nodes.push(node), node.text),
+		});
+		expect(html).toBe('<p>held <img src="data:image/png;base64,AA==" alt="carried"> web path</p>\n');
+		expect(nodes.map(({ resolved, image }) => [resolved.kind, image])).toEqual([
+			[LINK_TARGET.record, true],
+			[LINK_TARGET.external, undefined],
+			[LINK_TARGET.unresolved, undefined],
+		]);
+	});
 	it("stamps each heading with its anchor, which an element fragment names", () => {
 		expect(renderedText("## Stage 5: measurement", "document", { vocab, link })).toContain('data-heading="stage-5-measurement"');
 	});

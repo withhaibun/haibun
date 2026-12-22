@@ -1,7 +1,7 @@
 /**
  * HTML the page renders as markup (review G6, U3). One branded type, `TSafeHtml`, holds it, and only the functions here and the
- * sanitizers of `sanitized-html.ts` return it: markup whose every value is escaped or is itself safe, a style sheet and a JSON script the page's own code states, and
- * custom elements by validated names. Each sink takes a `TSafeHtml`: `safeHTML` in a template and `setSafeHtml` on an element, so
+ * sanitizer of `sanitized-html.ts` return it: markup whose every value is escaped or is itself safe, a style sheet and a JSON script the
+ * page's own code states, and custom elements by validated names. Each sink takes a `TSafeHtml`: `safeHTML` in a template and `setSafeHtml` on an element, so
  * HTML that didn't pass one of these functions doesn't reach the page as markup. `parsedHtml` reads markup into an inert template,
  * which doesn't run a script.
  */
@@ -21,7 +21,7 @@ export const escAttr = (s: string): string => s.replace(/&/g, "&amp;").replace(/
 /** The empty markup, which a surface renders where it shows an empty place. */
 export const NO_HTML: TSafeHtml = branded("");
 
-/** HTML a sanitizer made, which `sanitized-html.ts` alone states, so the page's main bundle holds this module without DOMPurify. */
+/** HTML the sanitizer made, which `sanitized-html.ts` alone states, so the page's main bundle holds this module without DOMPurify. */
 export const markSanitized = (sanitized: string): TSafeHtml => branded(sanitized);
 
 /** Whether a value is markup one of this module's functions made, rather than text to escape. A `TSafeHtml` is a string at run

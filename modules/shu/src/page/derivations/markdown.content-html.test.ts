@@ -1,3 +1,5 @@
+// @vitest-environment jsdom
+// jsdom: a body's HTML is sanitized, which reads it through the DOM.
 import { describe, it, expect } from "vitest";
 import type { TRefContext } from "./markdown.js";
 import { renderContentHtml } from "./markdown-render.js";
@@ -19,8 +21,8 @@ describe("renderContentHtml", () => {
 		expect(out).toContain("{&quot;href&quot;:&quot;https://bare.example&quot;}");
 	});
 
-	it("passes text/html through unchanged", () => {
-		expect(renderContentHtml("<p>hi</p>", "text/html", REFS)).toBe("<p>hi</p>");
+	it("shows text/html as it reads, without its scripts", () => {
+		expect(renderContentHtml("<p>hi</p><script>x()</script>", "text/html", REFS)).toBe("<p>hi</p>");
 	});
 
 	it("escapes text/plain inside a pre block", () => {

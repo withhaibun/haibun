@@ -11,10 +11,9 @@ import { splitDocumentBlocks, finalizeBlocks, blocksByEvent, blockIndexForHeadin
 import { renderRefBody } from "./markdown-render.js";
 import { screenshotLabel } from "../../domains/elements.js";
 import { NO_HTML, type TSafeHtml } from "./safe-html.js";
-import { sanitizedHtml } from "./sanitized-html.js";
 
-/** A test's markup, sanitized with the artifact frame a document's blocks hold. */
-const markup = (html: string): TSafeHtml => sanitizedHtml(html, { ADD_TAGS: ["shu-artifact-frame"] });
+/** A test's markup, as the document's generator and the column's resolver make it. */
+const markup = (html: string): TSafeHtml => html as TSafeHtml;
 
 /** The prefix of a document that names one page of actuality: none. */
 const NO_PAGE = "";

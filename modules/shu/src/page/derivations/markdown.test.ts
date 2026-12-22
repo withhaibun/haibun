@@ -60,7 +60,7 @@ describe("each link of a rendered text", () => {
 		expect(html).toContain('text="Field Report"');
 		expect(html).toContain("&quot;domain&quot;:&quot;FieldReport&quot;"); // the linkTarget JSON, attribute-escaped
 		expect(html).toContain('<shu-ref kind="element"');
-		expect(html).toContain('<shu-ref kind="external" linkTarget="{&quot;href&quot;:&quot;https://x.test&quot;}"');
+		expect(html).toContain('<shu-ref kind="external" linktarget="{&quot;href&quot;:&quot;https://x.test&quot;}"');
 		expect(html).not.toContain("<a ");
 	});
 
@@ -120,6 +120,13 @@ describe("renderRefAnswer", () => {
 		expect(html).toContain('<shu-ref kind="entity"');
 		expect(html).toContain('text="Survey preview"');
 		expect(html).toContain('inline-image="true"');
+	});
+
+	it("renders an image of the web a model names as a link, so an answer sends its reader's browser nowhere until they open it", () => {
+		const html = renderRefAnswer("![the plan](https://elsewhere.example/a.png?read=private)", refs);
+		expect(html).not.toContain("<img");
+		expect(html).not.toContain("inline-image");
+		expect(html).toContain('<shu-ref kind="external" linktarget="{&quot;href&quot;:&quot;https://elsewhere.example/a.png?read=private&quot;}" text="the plan">');
 	});
 
 	it("renders a record the model names in brackets as a live reference, and leaves other bracketed words as text", () => {

@@ -15,7 +15,6 @@ import { html, css, unsafeCSS, type TemplateResult } from "lit";
 import { ARTIFACT_SANDBOX } from "@haibun/core/lib/domains/run-artifact.js";
 import * as z from "zod";
 import { asMarkup, joinedHtml, markupName, NO_HTML, safeHTML, safeMarkup, type TSafeHtml } from "../derivations/safe-html.js";
-import { sanitizedHtml } from "../derivations/sanitized-html.js";
 import { SHOW_CONTROLS_FIELD, ShuElement, type TLinkedData } from "./shu-element.js";
 import { SHU_ATTR, SHU_EVENT, SHU_TAG, TIME_SYNC_CLASS } from "../../domains/elements.js";
 import { defineElement } from "../controllers/element-controller.js";
@@ -49,30 +48,6 @@ const DocumentColumnSchema = z.object({ level: z.enum(HAIBUN_LOG_LEVELS), showCo
 /** The attribute that names an artifact's address, and the element of a JSON tree, which the page's code states. */
 const ARTIFACT_ATTR = asMarkup(markupName(SHU_ATTR.DATA_ARTIFACT));
 const JSON_TREE = asMarkup(markupName(SHU_TAG.JSON_TREE));
-const SANITIZE_OPTS = {
-	// `kind`/`linktarget`/`text` carry the shu-ref reference (a `#Type` link the refLinksPlugin rewrote); DOMPurify
-	// lowercases attribute names, so `linkTarget` is allowlisted as `linktarget`.
-	ADD_ATTR: [
-		"style",
-		"data-depth",
-		"data-nested",
-		"data-instigator",
-		"data-show-symbol",
-		"data-id",
-		"data-time",
-		"data-raw-time",
-		"data-heading",
-		"data-concern",
-		"data-concern-key",
-		"data-action",
-		"data-has-artifacts",
-		"data-ids",
-		"kind",
-		"linktarget",
-		"text",
-	],
-	ADD_TAGS: ["div", "shu-ref"],
-};
 
 /** One row of the document: an event of actuality at its index, and the blocks it produced. */
 type TDocRow = { index: number; event: TEventRecord; blocks: TDocBlock[] };
@@ -265,12 +240,12 @@ export class ShuDocumentColumn extends ShuElement<typeof DocumentColumnSchema> {
 	}
 
 	/** One page of events as rows: the document markdown of those events (headings, step lines, prose, artifact holders),
-	 *  rendered, sanitized, split into blocks, finalized (artifacts filled, reader classes, thumbnail strips stamped with
+	 *  rendered, split into blocks, finalized (artifacts filled, reader classes, thumbnail strips stamped with
 	 *  this page's name), and each block given to its own event. Raw times are from actuality's start, so rows of
 	 *  every page share one epoch. */
 	#buildRows(p: number, start: number, events: TEventRecord[]): TDocRow[] {
 		const typed = events as unknown as THaibunEvent[];
-		const html = sanitizedHtml(renderRefBody(generateDocumentMarkdown(typed, this.state.level, this.#first).md, refContext), SANITIZE_OPTS);
+		const html = renderRefBody(generateDocumentMarkdown(typed, this.state.level, this.#first).md, refContext);
 		// The artifacts this page's step rows carry, and this page's artifacts that a row doesn't carry, by id.
 		const artifactsById = carriedArtifacts(typed);
 		for (const e of typed) if (e.kind === "artifact") artifactsById.set(e.id, e);

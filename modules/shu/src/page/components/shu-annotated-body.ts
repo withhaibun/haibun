@@ -3,7 +3,7 @@
  *
  * A web annotation is a note bound to a specific passage: the note is shown IN CONTEXT with the
  * passage it concerns, not collected in a list. So an annotatable body (markdown / plain text) renders inline,
- * sanitized to the same privacy stance as the body iframe (it doesn't load from the network; only `data:` images survive); the
+ * sanitized, so it requests no address and shows only an image it carries itself (`sanitized-html.ts`); the
  * Recogito text annotator anchors each stored TextQuoteSelector and highlights it; and each note is shown in a
  * MARGIN RAIL beside the text, its card vertically aligned to its highlight. Hovering or clicking a highlight
  * selects its card and vice-versa. A linking annotation's card carries a "go to" that scrolls to the section it
@@ -56,7 +56,7 @@ import { railMarks, railTotalAndWindow } from "./annotation-rail.js";
 import { revealInDocument } from "./reveal.js";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
 import { BODY_READING_STYLE } from "../derivations/markdown.js";
-import { renderContentHtml, sanitizeInlineBody } from "../derivations/markdown-render.js";
+import { renderContentHtml } from "../derivations/markdown-render.js";
 import { classIriOf, getIdField, getPropertyOrder, getRels, getTitledBy, hasCatalog, refContext } from "../controllers/catalog-controller.js";
 import { extractFieldEntries, titleFields } from "../controllers/record-controller.js";
 import { instanceLabel } from "../derivations/record-fields.js";
@@ -347,11 +347,10 @@ export class ShuAnnotatedBody extends ShuElement<typeof AnnotatedBodySchema> {
 		this.mountedSignature = "";
 	}
 
-	/** The sanitized inline HTML for the body: markdown/plain rendered to HTML, then purged of scripts and remote loads.
-	 *  Markdown renders with its in-app references live. A text shown inline is read here, so a `#Type:id` link in it
-	 *  opens that individual in a column; as a plain anchor it would navigate the page to a hash the app cannot read. */
-	private sanitizedHtml(): TSafeHtml {
-		return sanitizeInlineBody(renderContentHtml(this.content, this.mediaType, refContext));
+	/** The body's HTML by its media type. Markdown renders with its in-app references live. A text shown inline is read here, so a
+	 *  `#Type:id` link in it opens that individual in a column; as a plain anchor it would navigate the page to a hash the app cannot read. */
+	private bodyHtml(): TSafeHtml {
+		return renderContentHtml(this.content, this.mediaType, refContext);
 	}
 
 	private contentEl(): HTMLElement | null {
@@ -415,7 +414,7 @@ export class ShuAnnotatedBody extends ShuElement<typeof AnnotatedBodySchema> {
 			return;
 		}
 		this.teardownAnnotator();
-		setSafeHtml(container, this.sanitizedHtml());
+		setSafeHtml(container, this.bodyHtml());
 		this.annotator = createTextAnnotator<TW3CTextAnnotation>(container, {
 			adapter: W3CTextFormat(this.sourceId, container),
 			annotatingEnabled: false,
@@ -679,7 +678,7 @@ export class ShuAnnotatedBody extends ShuElement<typeof AnnotatedBodySchema> {
 							<div class="annotation-card-quote">“${a.exact}”</div>
 							${this.#staleIds.has(annotationKey(a)) ? this.modifiedMark(a) : nothing}
 							${this.#renderAnnotating(a)}
-							${a.body ? html`<div class="annotation-card-body">${safeHTML(sanitizeInlineBody(renderContentHtml(a.body, MEDIA_TYPE.markdown, refContext)))}</div>` : html``}
+							${a.body ? html`<div class="annotation-card-body">${safeHTML(renderContentHtml(a.body, MEDIA_TYPE.markdown, refContext))}</div>` : html``}
 							${cardAuthor(a)}
 							${(a.links ?? []).map(
 								(link) => html`<span
