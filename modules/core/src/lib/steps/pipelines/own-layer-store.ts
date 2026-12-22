@@ -19,6 +19,7 @@ import { NotUnique, REFERENCE_MARK, uniqueValuesOf, type TRecordName } from "../
 import { changedFields, partDeclarationIn, restatesHeld, statesOnlyId, wholeFields, UNDECLARED_ID_FIELD, type TPart } from "../../records/derivations/unit-parts.js";
 import { contractChangesOf, type TPartChanges } from "../../records/derivations/contract-writes.js";
 import { callAssuming } from "../../domains/capability-context.js";
+import type { TBatchCommits } from "../../records/pipelines/write-many.js";
 import { EARL_LABEL } from "../../domains/earl.js";
 import { composedQuads, readsAssertions, replacedRecords } from "../../records/derivations/assumed-assertions.js";
 import { ACCESS_KIND, ACCESS_RING_CAPACITY } from "../../records/domains/access-ring.js";
@@ -209,6 +210,12 @@ export abstract class OwnLayerStore {
 	 *  file reads none of its changes before they are all made, and writes nothing between its reads and its writes. */
 	protected atomically<T>(fn: () => T): T {
 		return this.quads.transact === undefined ? fn() : this.quads.transact(fn);
+	}
+
+	/** How a batch commits to this store's own layer, or undefined where the layer doesn't block its process in transactions. */
+	protected batchCommits(): TBatchCommits | undefined {
+		const pause = this.quads.pause?.bind(this.quads);
+		return this.quads.transact === undefined || pause === undefined ? undefined : { transact: (fn) => this.atomically(fn), pause };
 	}
 
 	/** Removes `quads` from this store's own layer in one transaction of the layer (`atomically`). */

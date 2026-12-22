@@ -11,6 +11,8 @@ import { QuadStore, newStoreChain } from "../../steps/pipelines/quad-store.js";
 import { CONFORMANCE_DOMAINS, CONFORMANCE_TYPES, describeQuadStore } from "../../test/quad-store-conformance.js";
 import { TEST_LEVELS } from "../../test/declared-types.js";
 import { SqliteQuadLayer, storeFullStatement, storeLimitRefusal, storeReadOnlyRefusal } from "./sqlite-quad-layer.js";
+import { UNITS_PER_TRANSACTION } from "../pipelines/write-many.js";
+import { isWritten, WRITE_VERB } from "../domains/unit.js";
 import type { TQuad } from "../../steps/domains/quad-types.js";
 import { resolveOrigin } from "../../adapters/source-files.js";
 import { pageBound } from "../../steps/domains/quad-types.js";
@@ -192,6 +194,70 @@ describe("SqliteQuadLayer file persistence, WAL, and readOnly", () => {
 		failing.mockRestore();
 		await store.remove({ label: CONFORMANCE_TYPES.issue, id: "iss-1" });
 		expect([...layer]).toEqual([]);
+		await store.close();
+	});
+});
+
+describe("a batch in a store whose layer has transactions", () => {
+	const batchOf = (count: number) => Array.from({ length: count }, (_, at) => ({ label: CONFORMANCE_TYPES.issue, id: `iss-${at}` }));
+	const issue = ({ id }: { id: string }) => ({ "@type": CONFORMANCE_TYPES.issue, id, status: "open", accessLevel: Access.public, generatedAtTime: "2026-01-01T00:00:00.000Z" });
+	const opened = () => {
+		const layer = new SqliteQuadLayer({ path: ":memory:", wal: false, readOnly: false, bound: BOUND });
+		const levels = { ...TEST_LEVELS, declared: (label: string) => declaredLevels(persistedDomainOf(domains, label)) };
+		return { layer, store: new QuadStore(newStoreChain(), levels, () => readDeclarationsOf(domains, HAIBUN_RECORD_NAMESPACE), undefined, layer) };
+	};
+
+	it("writes and removes its units, and pauses before the first of its transactions and after each", async () => {
+		const { layer, store } = opened();
+		const pause = vi.spyOn(layer, "pause");
+		const names = batchOf(2 * UNITS_PER_TRANSACTION + 1);
+		const written = await store.writeMany(names.map((name) => ({ verb: WRITE_VERB.create, node: issue(name) })));
+		expect(written.map((one) => isWritten(one) && one.id)).toEqual(names.map(({ id }) => id));
+		expect(pause).toHaveBeenCalledTimes(4);
+		expect(await store.removeMany(names)).toEqual(names.map((removed) => ({ removed })));
+		expect(pause).toHaveBeenCalledTimes(8);
+		expect([...layer]).toEqual([]);
+		await store.close();
+	});
+
+	it("undoes a unit that fails partway, and keeps the units beside it", async () => {
+		const { layer, store } = opened();
+		const names = batchOf(3);
+		const [first, second, last] = names.map(({ id }) => id);
+		const failure = new Error("the second record's status failed");
+		const add = layer.add.bind(layer);
+		const failing = vi.spyOn(layer, "add").mockImplementation((quad) => {
+			add(quad);
+			if (quad.subject === second && quad.predicate === "status") throw failure;
+		});
+		const written = await store.writeMany(names.map((name) => ({ verb: WRITE_VERB.create, node: issue(name) })));
+		expect(written.map((one) => (isWritten(one) ? one.id : one.refused))).toEqual([first, failure.message, last]);
+		expect([...new Set([...layer].map(({ subject }) => subject))]).toEqual([first, last]);
+		failing.mockRestore();
+		await store.close();
+	});
+
+	it("refuses each unit of a transaction that doesn't commit, and holds none of them", async () => {
+		const { layer, store } = opened();
+		const failure = new Error("the commit failed");
+		const transact = layer.transact.bind(layer);
+		let depth = 0;
+		const failing = vi.spyOn(layer, "transact").mockImplementation((fn) => {
+			depth++;
+			try {
+				return transact(() => {
+					const result = fn();
+					if (depth === 1) throw failure;
+					return result;
+				});
+			} finally {
+				depth--;
+			}
+		});
+		const written = await store.writeMany(batchOf(2).map((name) => ({ verb: WRITE_VERB.create, node: issue(name) })));
+		expect(written.map((one) => !isWritten(one) && one.refused)).toEqual([failure.message, failure.message]);
+		expect([...layer]).toEqual([]);
+		failing.mockRestore();
 		await store.close();
 	});
 });

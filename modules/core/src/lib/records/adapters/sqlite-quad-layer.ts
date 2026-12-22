@@ -1,3 +1,4 @@
+import { setTimeout } from "node:timers/promises";
 import { DatabaseSync, type StatementSync } from "node:sqlite";
 import * as z from "zod";
 import { AccessLevelSchema } from "../../domains/resources.js";
@@ -92,12 +93,17 @@ export const storeLimitRefusal = (path: string, bound: number): string =>
 	`the store at ${path} is configured with a limit of ${bound} quads. The limit must be a whole number above 0.`;
 /** The message for a write to a store that was opened read-only. */
 export const storeReadOnlyRefusal = (path: string): string => `the store at ${path} was opened read-only, so it can't be written to`;
+/** The refusal of a change in a transaction that SQLite ended after an earlier error, such as a full disk. */
+export const transactionEndedRefusal = (path: string): string =>
+	`an earlier error ended the transaction on the store at ${path}, so none of its changes were kept. Free disk space if the disk is full, then try again.`;
 
 export class SqliteQuadLayer implements IQuadLayer {
 	readonly #db: DatabaseSync;
 	readonly #opts: TSqliteQuadLayerOptions;
 	#txDepth = 0;
 	#closed = false;
+	/** How long, in ms, the transactions since the last pause held the process. */
+	#heldMs = 0;
 
 	readonly #insertStmt: StatementSync | undefined;
 	readonly #heldStmt: StatementSync;
@@ -184,7 +190,7 @@ export class SqliteQuadLayer implements IQuadLayer {
 	add(quad: TQuad): void {
 		this.assertWritable();
 		const object = JSON.stringify(quad.object);
-		this.transact(() => {
+		this.#within(() => {
 			const isNew = this.#heldStmt.get(quad.namedGraph, quad.subject, quad.predicate, object) === undefined;
 			const held = isNew ? this.#count() : 0;
 			if (isNew && held >= this.#opts.bound)
@@ -243,9 +249,24 @@ export class SqliteQuadLayer implements IQuadLayer {
 		this.#db.exec("DELETE FROM quads");
 	}
 
+	/** Runs `fn` in the transaction in progress, or in one of its own where none is. */
+	#within<T>(fn: () => T): T {
+		return this.#txDepth > 0 ? fn() : this.transact(fn);
+	}
+
+	/** Runs `fn` in one transaction, or in a savepoint of the transaction in progress, so a failure of `fn` undoes its own changes alone. */
 	transact<T>(fn: () => T): T {
 		this.assertWritable();
-		if (this.#txDepth > 0) return fn();
+		return this.#txDepth > 0 ? this.#inSavepoint(fn) : this.#inTransaction(fn);
+	}
+
+	/** Whether the connection holds a transaction. SQLite ends one itself on some errors, such as a full disk. */
+	#transactionOpen(): boolean {
+		return this.#db.isTransaction;
+	}
+
+	#inTransaction<T>(fn: () => T): T {
+		const began = performance.now();
 		this.#begin();
 		this.#txDepth++;
 		try {
@@ -253,11 +274,40 @@ export class SqliteQuadLayer implements IQuadLayer {
 			this.#db.exec("COMMIT");
 			return result;
 		} catch (err) {
-			this.#db.exec("ROLLBACK");
+			// A transaction SQLite ended holds nothing to roll back.
+			if (this.#transactionOpen()) this.#db.exec("ROLLBACK");
+			throw err;
+		} finally {
+			this.#txDepth--;
+			this.#heldMs += performance.now() - began;
+		}
+	}
+
+	#inSavepoint<T>(fn: () => T): T {
+		// A savepoint outside a transaction would commit on its own, so none is made once SQLite has ended the transaction.
+		if (!this.#transactionOpen()) throw new Error(transactionEndedRefusal(this.#opts.path));
+		const savepoint = `nested_${this.#txDepth}`;
+		this.#db.exec(`SAVEPOINT ${savepoint}`);
+		this.#txDepth++;
+		try {
+			const result = fn();
+			this.#db.exec(`RELEASE ${savepoint}`);
+			return result;
+		} catch (err) {
+			if (this.#transactionOpen()) this.#db.exec(`ROLLBACK TO ${savepoint}; RELEASE ${savepoint}`);
 			throw err;
 		} finally {
 			this.#txDepth--;
 		}
+	}
+
+	/** Resolves after as long as the transactions since the last pause took, so a batch leaves its process at least half of its time. A request
+	 *  the process serves meanwhile takes many turns of the event loop, one for each message to its graph engine, so a pause of one turn
+	 *  would serve it one message for each transaction. */
+	async pause(): Promise<void> {
+		const held = this.#heldMs;
+		this.#heldMs = 0;
+		await setTimeout(held);
 	}
 
 	/** Begins a transaction that holds the file for writing. Throws where another connection held it past `STORE_BUSY_WAIT_MS`. */

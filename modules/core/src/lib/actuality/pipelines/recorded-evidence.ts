@@ -180,9 +180,8 @@ export const forgetLatest = (store: IQuadStore, key: TEvidenceKey): Promise<void
 export const stateExternal = (store: IQuadStore, key: TEvidenceKey, external: TExternal): Promise<void> =>
 	mergeLatest(store, key, { [SEQ_PATH_FIELD.external]: JSON.stringify(external) });
 
-/** The traced level records one read reads at a time, the most a store holds, and the store reads one removal removes at a time. */
+/** The traced level records one read reads at a time. */
 const TRACED_LEVEL_PAGE = 100;
-const STORE_READ_BATCH = 1000;
 /** Each value a traced level record states as `recordsWhole`, as a read's filter compares it. */
 const RECORDS_WHOLE_VALUES = [String(true), String(false)];
 
@@ -203,19 +202,12 @@ async function levelsNamed(store: IQuadStore, ids: readonly string[]): Promise<R
 	return (await store.readRecords({ label: SEQ_PATH_LABEL, named: [...ids], bound: pageBound(ids.length), skipCount: true, accessLevel: AccessQuery.all })).vertices;
 }
 
-/** Removes each store read of the feature whose level record states the actuality feature `actuality`, a batch at a time. Each batch is
- *  read by the actuality feature its records state, through the store's paged read, which every store serves. */
+/** Removes each store read of the feature whose level record states the actuality feature `actuality`. The reads are found by the one quad
+ *  of each that states it, so finding thousands of them doesn't read each record whole. */
 async function removeStoreReads(store: IQuadStore, level: string, actuality: string): Promise<void> {
-	for (;;) {
-		const stating = await readOneOver(
-			store,
-			{ label: STORE_READ_LABEL, filters: equalTo({ [STORE_READ_FIELD.actuality]: actuality }), accessLevel: AccessQuery.all },
-			STORE_READ_BATCH,
-		);
-		if (stating.length === 0) return;
-		const reads = stating.map((read) => ({ label: STORE_READ_LABEL, id: z.string().parse(read[STORE_READ_FIELD.id]) }));
-		for (const one of await store.removeMany(reads)) if ("refused" in one) throw new Error(storeReadKeptRefusal(level, one.refused));
-	}
+	const stating = await store.query({ namedGraph: STORE_READ_LABEL, predicate: STORE_READ_FIELD.actuality, object: actuality });
+	const removed = await store.removeMany(stating.map(({ subject }) => ({ label: STORE_READ_LABEL, id: subject })));
+	for (const one of removed) if ("refused" in one) throw new Error(storeReadKeptRefusal(level, one.refused));
 }
 
 /** Reads the level record of each feature that states a trace: one that states `recordsWhole`, whichever it states. Throws where the

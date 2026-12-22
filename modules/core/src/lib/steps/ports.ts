@@ -32,7 +32,11 @@ export interface IQuadLayer extends Iterable<TQuad> {
 	candidates(pattern: TQuadPattern): Iterable<TQuad>;
 	removeWhere(candidates: Iterable<TQuad>, matches: (quad: TQuad) => boolean): TQuad[];
 	clear(): void;
+	/** Runs `fn` in one transaction. A transaction inside another is undone alone where `fn` throws, and the outer one keeps its other changes. */
 	transact?<T>(fn: () => T): T;
+	/** Resolves once the process has served what waited for it. A layer whose transactions block the process offers it, and a batch
+	 *  pauses after each of its transactions. */
+	pause?(): Promise<void>;
 	close?(): void;
 }
 

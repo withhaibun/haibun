@@ -12,7 +12,7 @@
 import { actingFor, assumedWriteRefusal, attributedFor, callAssuming, callAttribution, inCall } from "../../domains/capability-context.js";
 import { attributedWrite, attributingRelsOf, reattributionRefusal, recallRefusal, recallRelsOf, unattributedRefusal, writerOf } from "../../records/derivations/recall.js";
 import { EARL_LABEL } from "../../domains/earl.js";
-import { refuseCorrectedClaims } from "../../records/pipelines/corrections.js";
+import { automaticClaims, refuseCorrectedClaims } from "../../records/pipelines/corrections.js";
 import { levelBoundBreach, levelBreachRefused } from "../../records/derivations/level-bounds.js";
 import { audienceWrites } from "../../records/derivations/audience-writes.js";
 import * as z from "zod";
@@ -124,6 +124,9 @@ function unheldTarget(record: TRecordName, edge: TUnitEdge): never {
 
 /** A unit of a batch as a quad store routes it: through the backing store that holds it, or into its own layer at its levels. */
 type TPlannedUnit = { write: TUnitWrite; through: IQuadStore } | { own: TUnitParts };
+
+/** A record that a record of this store's own layer owns, with the backing store that holds it. */
+type TBackedPart = { backing: IQuadStore; part: TRecordName };
 
 export class QuadStore extends OwnLayerStore implements IQuadStore {
 	private readonly versions = new RecordVersions();
@@ -320,9 +323,9 @@ export class QuadStore extends OwnLayerStore implements IQuadStore {
 
 	/** Writes each unit through its verb, in their order, and returns how each ended. Each consecutive run of units one backing store
 	 *  holds is written through that store's writeMany, in one transaction where the store offers one. A unit of this store's own
-	 *  layer is written after the units before it. */
+	 *  layer is written after the units before it, with the units beside it in one transaction where the layer has transactions. */
 	async writeMany(units: readonly TUnitWrite[]): Promise<TUnitWritten[]> {
-		return writeRouted(await this.routesOf(units));
+		return writeRouted(await this.routesOf(units), this.batchCommits());
 	}
 
 	/** Writes one unit as a batch of one, and returns the id of its record. Throws the unit's refusal. */
@@ -336,7 +339,11 @@ export class QuadStore extends OwnLayerStore implements IQuadStore {
 	 *  target may be written by an earlier unit of the batch, so each level bound reads the levels the batch writes first. */
 	private async routesOf(units: readonly TUnitWrite[]): Promise<TRoutedUnit[]> {
 		const planned = units.map((write) => this.plannedUnitOf(write));
-		const batch = planned.flatMap((plan) => ("own" in plan ? plan.own.parts : []));
+		const batch = new Map<string, TPart>();
+		for (const part of planned.flatMap((plan) => ("own" in plan ? plan.own.parts : []))) {
+			const key = subjectKey(part.label, part.id);
+			if (!batch.has(key)) batch.set(key, part);
+		}
 		return await Promise.all(planned.map((plan) => this.writeRouteOf(plan, batch)));
 	}
 
@@ -360,12 +367,12 @@ export class QuadStore extends OwnLayerStore implements IQuadStore {
 
 	/** A unit of a batch with the backing store that holds it, or this store's own write of it once its level bound holds, or what its
 	 *  refusal threw. */
-	private async writeRouteOf(plan: TPlannedUnit | { caught: unknown }, batch: readonly TPart[]): Promise<TRoutedUnit> {
+	private async writeRouteOf(plan: TPlannedUnit | { caught: unknown }, batch: ReadonlyMap<string, TPart>): Promise<TRoutedUnit> {
 		if (!("own" in plan)) return plan;
 		const unit = plan.own;
 		try {
 			await this.refuseLevelBreach(unit.parts, batch);
-			return { own: () => this.writeOwn(unit) };
+			return { own: () => this.writeOwn(unit), atOnce: () => this.writeOwnAtOnce(unit) };
 		} catch (caught) {
 			return { caught };
 		}
@@ -391,16 +398,17 @@ export class QuadStore extends OwnLayerStore implements IQuadStore {
 	}
 
 	/** Refuses a part of `parts` read more widely than a record its bounding edge reaches, reading the level of a record `written`
-	 *  holds as that write states it. A store without levels holds what was served, and doesn't bound it. */
-	private async refuseLevelBreach(parts: readonly TPart[], written: readonly TPart[]): Promise<void> {
+	 *  holds, by its key, as that write states it. A store without levels holds what was served, and doesn't bound it. */
+	private async refuseLevelBreach(parts: readonly TPart[], written: ReadonlyMap<string, TPart>): Promise<void> {
 		if (!this.levels) return;
 		const breach = await levelBoundBreach(parts, (name) => this.boundingLevelOf(written, name));
 		if (breach !== undefined) throw levelBreachRefused(breach);
 	}
 
-	/** Makes each removal, one after another, and returns how each ended. */
+	/** Makes each removal in order, several in one transaction where this store's own layer has transactions, and returns how each ended. */
 	removeMany(removals: readonly TRemoval[]): Promise<TUnitRemoved[]> {
-		return removeEach(this, removals);
+		const commits = this.batchCommits();
+		return removeEach(this, removals, commits && { commits, atOnce: (removal) => this.removeAtOnce(removal) });
 	}
 
 	/** Returns the one backing store of every part of a unit, or undefined where this store's own layer holds them. Refuses a unit
@@ -436,9 +444,20 @@ export class QuadStore extends OwnLayerStore implements IQuadStore {
 	/** Refuses an automatic write of a claim of `parts` that a person corrected (`refuseCorrectedClaims`). A store without levels holds a
 	 *  copy of what a site served, and a store that doesn't declare EARL assertions holds none. */
 	private async refuseCorrectedClaims(parts: readonly TPart[]): Promise<void> {
+		const writer = this.claimsWriter();
+		if (writer !== undefined) await refuseCorrectedClaims(this, writer, callAttribution(inCall()), parts, this.partDeclaration);
+	}
+
+	/** Whether a write of `parts` reads corrections of a claim first (`refuseCorrectedClaims`). */
+	private readsCorrections(parts: readonly TPart[]): boolean {
+		const writer = this.claimsWriter();
+		return writer !== undefined && automaticClaims(writer, callAttribution(inCall()), parts, this.partDeclaration).length > 0;
+	}
+
+	/** The writer of the call, or undefined in a store that doesn't check claims for corrections. */
+	private claimsWriter(): ReturnType<typeof writerOf> | undefined {
 		const { levels } = this;
-		if (levels === undefined || this.declarations?.().of(EARL_LABEL.assertion) === undefined) return;
-		await refuseCorrectedClaims(this, writerOf(attributedFor(), levels.instancePrincipal), callAttribution(inCall()), parts, this.partDeclaration);
+		return levels === undefined || this.declarations?.().of(EARL_LABEL.assertion) === undefined ? undefined : writerOf(attributedFor(), levels.instancePrincipal);
 	}
 
 	/** Refuses a write that changes who a held record of `parts` is attributed to, for a caller the recall's rule refuses, and a new record
@@ -482,6 +501,17 @@ export class QuadStore extends OwnLayerStore implements IQuadStore {
 		// A target a backing store holds is read there, so a unit whose targets this layer holds is applied without an await.
 		for (const edge of this.unheldTargets(unit)) if ((await this.storeFor(edge.label)?.versionOf(edge)) === null) unheldTarget(unit.record, edge);
 		await this.refuseCorrectedClaims(unit.parts);
+		return this.applyOwnWhole(unit);
+	}
+
+	/** Writes a unit as `writeOwn` does, without an await, or returns undefined where one of the unit's checks awaits a read. */
+	private writeOwnAtOnce(unit: TUnitParts): { done: TWrittenRecord } | undefined {
+		if (anchorWrites(unit).length > 0 || this.unheldTargets(unit).length > 0 || this.readsCorrections(unit.parts)) return undefined;
+		return { done: this.applyOwnWhole(unit) };
+	}
+
+	/** Checks and applies a unit's changes in one transaction of the layer, and returns its written record. */
+	private applyOwnWhole(unit: TUnitParts): TWrittenRecord {
 		const recordPart = unit.parts.find(({ label, id }) => label === unit.record.label && id === unit.record.id);
 		const sets = this.declarations?.().of(unit.record.label)?.unique;
 		const taken = () =>
@@ -495,8 +525,8 @@ export class QuadStore extends OwnLayerStore implements IQuadStore {
 		return this.atomically(() => this.applyOwn(unit, taken));
 	}
 
-	/** Checks and applies a unit's changes to this store's own layer, and returns its written record: the part of `writeOwn` that reads
-	 *  the layer and writes it, with no await. */
+	/** Checks and applies a unit's changes to this store's own layer, and returns its written record: the part of `applyOwnWhole` that
+	 *  runs in the transaction. */
 	private applyOwn(unit: TUnitParts, taken: () => ReturnType<typeof takenValues> | undefined): TWrittenRecord {
 		this.assertOwnUnitWritable(unit);
 		this.versions.check([{ name: unit.record, version: unit.version, held: this.holds(unit.record), taken }]);
@@ -548,8 +578,8 @@ export class QuadStore extends OwnLayerStore implements IQuadStore {
 
 	/** Returns the level of `name` as a write's level bound reads it: the level the write gives a part it writes, the level this store's
 	 *  own layer holds it at, or the level a backing store holds it at; undefined where a store doesn't hold it. */
-	private async boundingLevelOf(parts: readonly TPart[], name: TRecordName): Promise<AccessLevel | undefined> {
-		const written = parts.find(({ label, id }) => label === name.label && id === name.id);
+	private async boundingLevelOf(parts: ReadonlyMap<string, TPart>, name: TRecordName): Promise<AccessLevel | undefined> {
+		const written = parts.get(subjectKey(name.label, name.id));
 		if (written !== undefined) return written.fields.accessLevel;
 		if (this.holds(name)) return this.heldLevelOf(name);
 		const held = await this.storeFor(name.label)?.get(name.id, LinkRelations.ACCESS_LEVEL.rel, name.label);
@@ -630,26 +660,51 @@ export class QuadStore extends OwnLayerStore implements IQuadStore {
 	/** Removes what `removal` names from the backing store of its type, or from this store's own layer: a record with each record
 	 *  it owns, transitively, or one of its edges. */
 	async remove(removal: TRemoval): Promise<void> {
-		const { label, id, edge } = removal;
+		this.refuseUnremovable(removal);
+		if (this.recalls(removal)) await this.assertRecallable(removal);
+		const backing = this.storeFor(removal.label);
+		if (backing) return await backing.remove(removal);
+		for (const { backing: holder, part } of this.removeOwn(removal)) await holder.remove(part);
+	}
+
+	/** Makes a removal as `remove` does, without an await, or returns undefined where the removal reads who may recall the record, or may reach
+	 *  a backing store. */
+	private removeAtOnce(removal: TRemoval): { done: void } | undefined {
+		if (this.recalls(removal) || this.chain.routing.size > 0) return undefined;
+		this.refuseUnremovable(removal);
+		this.removeOwn(removal);
+		return { done: undefined };
+	}
+
+	/** Refuses a removal that no caller may make of a record of its type, and records the write for the feature that observes this store. */
+	private refuseUnremovable({ label, id }: TRemoval): void {
 		this.refuseAssumedWrite(label, id);
 		refuseEngineWrite(this.partDeclaration(label), label, id);
 		this.refuseDerived(label);
 		this.observer?.wrote(label, id);
-		// Removing the edge that names whoever made a record would leave it unattributed, which any caller removes, so it is a recall too.
-		if (edge === undefined || recallRelsOf(this.partDeclaration(label)?.edges).includes(edge.rel)) await this.assertRecallable({ label, id });
-		const backing = this.storeFor(label);
-		if (backing) return await backing.remove(removal);
+	}
+
+	/** Whether a removal recalls a record whose type states who may. Removing the edge that names whoever made a record would leave it
+	 *  unattributed, which any caller removes, so it is a recall too. */
+	private recalls({ label, edge }: TRemoval): boolean {
+		const rels = recallRelsOf(this.partDeclaration(label)?.edges);
+		return rels.length > 0 && (edge === undefined || rels.includes(edge.rel));
+	}
+
+	/** Makes a removal in this store's own layer, and returns each record it owns that a backing store holds, for the caller to remove there. */
+	private removeOwn(removal: TRemoval): TBackedPart[] {
+		const { label, id, edge } = removal;
 		const held = [...this.quads.ofSubject(label, id)];
 		if (removal.reference === true) {
-			if (this.holds(removal) || this.reached(removal)) return;
+			if (this.holds(removal) || this.reached(removal)) return [];
 			this.assertWritesInAudience([removal]);
 			this.removeQuads(this.removableAtLevels(held.filter(marksReference)));
-			return;
+			return [];
 		}
 		if (edge !== undefined) {
 			const { to } = edge;
 			this.removeQuads(this.removable(held.filter((q) => q.predicate === edge.rel && q.objectType === to.label && q.object === to.id)));
-			return;
+			return [];
 		}
 		// The audience of the record and of each record it owns is checked before any of them is removed. The owner's audience edge
 		// places what it owns in its audience, so a check after the owner's removal would read them as outside it.
@@ -658,7 +713,7 @@ export class QuadStore extends OwnLayerStore implements IQuadStore {
 		if (audience !== undefined && held.length === 0) throw new Error(outsideAudience(label, id, audience));
 		this.assertWritesInAudience(this.ownedClosure({ label, id }));
 		if (audience !== undefined) this.assertHoldersInAudience({ label, id }, audience);
-		await this.removeOwning({ label, id });
+		return this.removeOwning({ label, id });
 	}
 
 	/** Returns whether an edge of this store's own layer reaches the record `name` names. The layer doesn't index quads by their
@@ -700,10 +755,10 @@ export class QuadStore extends OwnLayerStore implements IQuadStore {
 
 	/** Removes the record `name` and each record it owns, after `remove` checked their audience. The records this store's own layer holds
 	 *  are removed in one transaction of the layer (`atomically`), so another process that reads the layer's file never reads part of a
-	 *  removed record. A backing store then removes each owned record it holds. */
-	private async removeOwning(name: TRecordName): Promise<void> {
+	 *  removed record. Returns each owned record a backing store holds, which isn't removed here. */
+	private removeOwning(name: TRecordName): TBackedPart[] {
 		const own: TRecordName[] = [];
-		const inBacking: { backing: IQuadStore; part: TRecordName }[] = [];
+		const inBacking: TBackedPart[] = [];
 		this.atomically(() => {
 			for (let pending = [name], next = pending.pop(); next !== undefined; next = pending.pop()) {
 				const backing = this.storeFor(next.label);
@@ -717,7 +772,7 @@ export class QuadStore extends OwnLayerStore implements IQuadStore {
 			}
 		});
 		for (const removed of own) this.versions.removed(removed);
-		for (const { backing, part } of inBacking) await backing.remove(part);
+		return inBacking;
 	}
 
 	async all(): Promise<TQuad[]> {

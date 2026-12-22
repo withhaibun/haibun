@@ -1,7 +1,8 @@
 /**
- * Writes and removes a batch of units through a store's verbs. A store without transactions writes and removes a batch one unit
- * after another, and each unit it refuses is reported in its place while the others are written or removed. A store that routes
- * units to other stores writes each consecutive run of units one store holds through that store's writeMany.
+ * Writes and removes a batch of units through a store's verbs. Each unit a store refuses is reported in its place while the others
+ * are written or removed. A store without transactions writes and removes a batch one unit after another. A store with transactions
+ * writes and removes up to `UNITS_PER_TRANSACTION` units in each, and pauses after it. A store that routes units to other stores
+ * writes each consecutive run of units one store holds through that store's writeMany.
  */
 import { errorDetail } from "../../domains/util.js";
 import { RefusalError } from "../../domains/refusal-terms.js";
@@ -25,7 +26,71 @@ type TUnitVerbs = Pick<TWritePort, "create" | "update" | "merge">;
 
 /** A unit of a batch with what writes it: a store that writes it, or the caller's own write of it, which returns the record it wrote.
  *  A unit the caller refused before its write holds what the refusal threw. */
-export type TRoutedUnit = TUnitThrough | { own: () => Promise<TWrittenRecord> } | { caught: unknown };
+export type TRoutedUnit = TUnitThrough | TOwnUnit<TWrittenRecord> | { caught: unknown };
+
+/** A unit the caller writes or removes itself. `atOnce` does so without an await, as a transaction of several units needs, and returns
+ *  undefined where the unit has a check that awaits a read, which `own` then makes. */
+export type TOwnUnit<T> = { own: () => Promise<T>; atOnce?: () => { done: T } | undefined };
+
+/** How a caller's own store commits a batch: in transactions, each unit in a transaction inside one, with a pause after each. */
+export type TBatchCommits = { transact: <T>(fn: () => T) => T; pause: () => Promise<void> };
+
+/** How one of the caller's own units ended: with what it returned, or with what its refusal threw. */
+type TEnded<T> = { done: T } | { caught: unknown };
+
+/** The most units one transaction of a batch writes or removes. It keeps the time a transaction blocks its process short, and a batch
+ *  commits far fewer times than it has units. */
+export const UNITS_PER_TRANSACTION = 100;
+
+/** Runs the units at the start of `units` that need no await, up to `UNITS_PER_TRANSACTION`, in one transaction, and returns how each
+ *  ended. A refused unit is undone alone. Where the transaction itself fails, each of its units ends with that failure. */
+function endTogether<T>(units: readonly TOwnUnit<T>[], transact: TBatchCommits["transact"]): TEnded<T>[] {
+	const ended: TEnded<T>[] = [];
+	try {
+		transact(() => {
+			for (const { atOnce } of units.slice(0, UNITS_PER_TRANSACTION)) {
+				try {
+					const one = atOnce === undefined ? undefined : transact(atOnce);
+					if (one === undefined) return;
+					ended.push(one);
+				} catch (caught) {
+					ended.push({ caught });
+				}
+			}
+		});
+		return ended;
+	} catch (caught) {
+		return ended.length === 0 ? [{ caught }] : ended.map((one) => ("caught" in one ? one : { caught }));
+	}
+}
+
+/** Runs the caller's own units in their order, and returns how each ended: in transactions of several units where `commits` is given, and
+ *  one after another where it isn't. It pauses after each `UNITS_PER_TRANSACTION` units and after the last, so a caller's next batch or read
+ *  doesn't extend the time the process is blocked. */
+export async function endEach<T>(units: readonly TOwnUnit<T>[], commits: TBatchCommits | undefined): Promise<TEnded<T>[]> {
+	const ended: TEnded<T>[] = [];
+	let paused = 0;
+	// Planning a batch of several transactions holds the process too, so the first transaction starts after a pause.
+	if (commits !== undefined && units.length > UNITS_PER_TRANSACTION) await commits.pause();
+	while (ended.length < units.length) {
+		const together = commits === undefined ? [] : endTogether(units.slice(ended.length, ended.length + UNITS_PER_TRANSACTION), commits.transact);
+		if (together.length > 0) ended.push(...together);
+		else
+			ended.push(
+				await itemAt(units, ended.length)
+					.own()
+					.then(
+						(done) => ({ done }),
+						(caught: unknown) => ({ caught }),
+					),
+			);
+		if (commits !== undefined && (ended.length - paused >= UNITS_PER_TRANSACTION || ended.length === units.length)) {
+			await commits.pause();
+			paused = ended.length;
+		}
+	}
+	return ended;
+}
 
 /** A unit of a batch that a store writes: through its writeMany in a batch, or through the unit's verb alone. */
 type TUnitThrough = { write: TUnitWrite; through: TUnitVerbs & Pick<TWritePort, "writeMany"> };
@@ -53,10 +118,21 @@ function runThrough(routed: readonly TRoutedUnit[], at: number, through: Pick<TW
 	return run;
 }
 
+/** The units of a run that start at `at` and that the caller writes itself, up to the first unit it doesn't. */
+function runOwn(routed: readonly TRoutedUnit[], at: number): TOwnUnit<TWrittenRecord>[] {
+	const run: TOwnUnit<TWrittenRecord>[] = [];
+	for (let next = at; next < routed.length; next++) {
+		const unit = itemAt(routed, next);
+		if (!("own" in unit)) break;
+		run.push(unit);
+	}
+	return run;
+}
+
 /** Writes routed units in their order, and returns how each ended: the record written with its level, or why it wasn't written. Each consecutive
  *  run of units one store writes is written through one call of that store's writeMany, in one transaction where the store offers
- *  one. Each unit the caller writes itself is written after the units before it. */
-export async function writeRouted(routed: readonly TRoutedUnit[]): Promise<TUnitWritten[]> {
+ *  one. Each run of units the caller writes itself is written after the units before it, as `commits` states (`endEach`). */
+export async function writeRouted(routed: readonly TRoutedUnit[], commits?: TBatchCommits): Promise<TUnitWritten[]> {
 	const written: TUnitWritten[] = [];
 	while (written.length < routed.length) {
 		const unit = itemAt(routed, written.length);
@@ -64,12 +140,7 @@ export async function writeRouted(routed: readonly TRoutedUnit[]): Promise<TUnit
 			const run = runThrough(routed, written.length, unit.through);
 			written.push(...outcomeOfEach(run, await unit.through.writeMany(run)));
 		} else if ("own" in unit)
-			written.push(
-				await unit.own().then(
-					(written): TUnitWritten => written,
-					(caught: unknown) => unitRefusal(caught, errorDetail(caught)),
-				),
-			);
+			written.push(...(await endEach(runOwn(routed, written.length), commits)).map((one) => ("done" in one ? one.done : unitRefusal(one.caught, errorDetail(one.caught)))));
 		else written.push(unitRefusal(unit.caught, errorDetail(unit.caught)));
 	}
 	return written;
@@ -84,16 +155,17 @@ export function writeRoutedOne(unit: TRoutedUnit): Promise<string> {
 }
 
 /** Makes each removal in order, and returns the record each removed, or why the store didn't make it. */
-export async function removeEach(port: Pick<TWritePort, "remove">, removals: readonly TRemoval[]): Promise<TUnitRemoved[]> {
-	const removed: TUnitRemoved[] = [];
-	for (const removal of removals)
-		removed.push(
-			await port.remove(removal).then(
-				() => ({ removed: { label: removal.label, id: removal.id } }),
-				(caught: unknown) => ({ refused: errorDetail(caught) }),
-			),
-		);
-	return removed;
+export async function removeEach(
+	port: Pick<TWritePort, "remove">,
+	removals: readonly TRemoval[],
+	batch?: { commits: TBatchCommits; atOnce: (removal: TRemoval) => { done: void } | undefined },
+): Promise<TUnitRemoved[]> {
+	const units = removals.map((removal) => ({ own: () => port.remove(removal), ...(batch === undefined ? {} : { atOnce: () => batch.atOnce(removal) }) }));
+	const ended = await endEach(units, batch?.commits);
+	return ended.map((one, at) => {
+		const { label, id } = itemAt(removals, at);
+		return "done" in one ? { removed: { label, id } } : { refused: errorDetail(one.caught) };
+	});
 }
 
 /** Writes `units` through `store.writeMany`, each merge that states the same node as an earlier one once, and returns the id of each

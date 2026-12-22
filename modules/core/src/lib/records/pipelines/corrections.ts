@@ -173,13 +173,23 @@ export async function refuseCorrectedClaims(
 	writer: TWriter,
 	call: TCallAttribution,
 	parts: readonly TPart[],
-	declarationOf: (label: string) => Pick<TPartDeclaration, "claim" | "edges"> | undefined,
+	declarationOf: TClaimDeclarationOf,
 ): Promise<void> {
-	if (writesManually(writer, call)) return;
-	for (const part of parts) {
-		const declaration = declarationOf(part.label);
-		if (declaration?.claim === undefined) continue;
-		const refusal = await correctedClaimRefusal(reader, { claim: declaration.claim, edges: declaration.edges }, part, part.fields.accessLevel);
+	for (const { part, claim, edges } of automaticClaims(writer, call, parts, declarationOf)) {
+		const refusal = await correctedClaimRefusal(reader, { claim, edges }, part, part.fields.accessLevel);
 		if (refusal !== undefined) throw refusal;
 	}
+}
+
+/** What a check for corrections reads of a type's declaration. */
+type TClaimDeclarationOf = (label: string) => Pick<TPartDeclaration, "claim" | "edges"> | undefined;
+
+/** The parts of `parts` that state a claim in an automatic write, each with its type's claim and edges: the parts `refuseCorrectedClaims`
+ *  reads corrections of. A person's write has none. */
+export function automaticClaims(writer: TWriter, call: TCallAttribution, parts: readonly TPart[], declarationOf: TClaimDeclarationOf) {
+	if (writesManually(writer, call)) return [];
+	return parts.flatMap((part) => {
+		const declaration = declarationOf(part.label);
+		return declaration?.claim === undefined ? [] : [{ part, claim: declaration.claim, edges: declaration.edges }];
+	});
 }
