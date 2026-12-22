@@ -1,0 +1,70 @@
+/** Registration refuses a type one of whose names an address or the served context would read as something else, and the types stay as they were. */
+import { describe, expect, it } from "vitest";
+import * as z from "zod";
+import { resolveOrigin } from "../adapters/source-files.js";
+import { getDefaultWorld } from "../test/lib.js";
+import { declareDomain } from "./declared-at.js";
+import { prefixClashRefusal, prefixNamedRefusal, sharedAddressRefusal, unplainNamesRefusal } from "./declared-names.js";
+import { mapDefinitionsToDomains, registerDomains } from "./domains.js";
+import { getJsonLdContext } from "./hypermedia.js";
+import { Access, HAIBUN_NS, HAIBUN_PREFIX, LinkRelations, RECORD_PREFIX, UNSERVED_RECORDS, type THypermediaTopology } from "./resources.js";
+import { NAMESPACE } from "./vocabularies.js";
+
+const VOCABULARY = "https://vocabulary.example/ns#";
+/** The declaration of a type under the domain `key`, with what `declares` states beside its id. */
+const typeOf = (persistedAs: string, declares: Partial<Pick<THypermediaTopology, "properties" | "edges" | "namespaces">> = {}, key = persistedAs.toLowerCase()) =>
+	declareDomain({
+		selectors: [key],
+		schema: z.object({ id: z.string(), generatedAtTime: z.string() }),
+		description: persistedAs,
+		topology: { persistedAs, id: "id", accessLevel: Access.private, ...declares, properties: { id: LinkRelations.IDENTIFIER.rel, ...declares.properties } },
+	});
+const NOTE = typeOf("Note", { namespaces: { app: VOCABULARY } });
+
+describe("the names a persisted type declares", () => {
+	it.each([
+		["a name another type has in another case, whose records would share its addresses", typeOf("NOTE", {}, "notes"), sharedAddressRefusal("NOTE", "notes", "Note", "note")],
+		["another type's own name under another domain", typeOf("Note", {}, "memo"), sharedAddressRefusal("Note", "memo", "Note", "note")],
+		["a name an address reads as a path", typeOf("..", {}, "parent"), unplainNamesRefusal("..", "parent", [".."])],
+		["the prefix the records' addresses use", typeOf(RECORD_PREFIX), prefixNamedRefusal(RECORD_PREFIX, RECORD_PREFIX, [RECORD_PREFIX])],
+		["a standard vocabulary's prefix", typeOf("prov"), prefixNamedRefusal("prov", "prov", ["prov"])],
+		["another type's prefix", typeOf("app"), prefixNamedRefusal("app", "app", ["app"])],
+		["a field that isn't a plain name", typeOf("Memo", { properties: { "a b": LinkRelations.NAME.rel } }), unplainNamesRefusal("Memo", "memo", ["a b"])],
+		["a field named as a prefix", typeOf("Memo", { properties: { [RECORD_PREFIX]: LinkRelations.NAME.rel } }), prefixNamedRefusal("Memo", "memo", [RECORD_PREFIX])],
+		["an edge named as a prefix", typeOf("Memo", { edges: { oa: { rel: LinkRelations.MENTIONS.rel, range: "Note" } } }), prefixNamedRefusal("Memo", "memo", ["oa"])],
+		[
+			"a standard's prefix for another namespace",
+			typeOf("Memo", { namespaces: { schema: VOCABULARY } }),
+			prefixClashRefusal("Memo", "memo", "schema", VOCABULARY, NAMESPACE.schema),
+		],
+		[
+			"haibun's prefix for another namespace",
+			typeOf("Memo", { namespaces: { [HAIBUN_PREFIX]: VOCABULARY } }),
+			prefixClashRefusal("Memo", "memo", HAIBUN_PREFIX, VOCABULARY, HAIBUN_NS),
+		],
+	])("are refused for %s", (_what, declaration, refusal) => {
+		const world = getDefaultWorld();
+		registerDomains(world, [[NOTE]]);
+		const before = Object.keys(world.domains);
+		expect(() => registerDomains(world, [[declaration]])).toThrow(refusal);
+		expect(Object.keys(world.domains)).toEqual(before);
+		expect(() => mapDefinitionsToDomains([NOTE, declaration], resolveOrigin)).toThrow(refusal);
+	});
+
+	it("can bind a prefix to the namespace it already stands for, as types of one vocabulary do", () => {
+		const domains = mapDefinitionsToDomains([NOTE, typeOf("Memo", { namespaces: { app: VOCABULARY, schema: NAMESPACE.schema } })], resolveOrigin);
+		expect(getJsonLdContext(domains, HAIBUN_NS, UNSERVED_RECORDS)["@context"]).toMatchObject({
+			app: VOCABULARY,
+			schema: NAMESPACE.schema,
+			[RECORD_PREFIX]: UNSERVED_RECORDS.namespace,
+		});
+	});
+
+	it("keep a field that another type is named as in its own type's scope, so the type's name stays the term of its class", () => {
+		const context = getJsonLdContext(mapDefinitionsToDomains([typeOf("colour"), typeOf("Memo", { properties: { colour: LinkRelations.NAME.rel } })], resolveOrigin), HAIBUN_NS)[
+			"@context"
+		];
+		expect(context.colour).toMatchObject({ "@id": `${HAIBUN_PREFIX}:colour` });
+		expect(context.Memo).toHaveProperty(["@context", "colour"]);
+	});
+});

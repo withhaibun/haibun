@@ -18,13 +18,11 @@ import {
 	emptyDescriptionRefusal,
 	punnedKeysRefusal,
 	redeclaredDomainRefusal,
-	sharedAddressRefusal,
 	sourceMaxBytesRefusal,
 	uiComponentNameRefusal,
 	outsideIdentityRefusal,
 	refDomainKey,
 	refTargetOf,
-	mapDefinitionsToDomains,
 	registerDomains,
 	registeredDomain,
 	registrationOf,
@@ -375,24 +373,6 @@ describe("a domain two steppers declare", () => {
 		expect(() => registerDomains(world, [[{ ...shared, stepperName: "FirstStepper" }], [other]])).toThrow(
 			redeclaredDomainRefusal("shared-question", "FirstStepper", "SecondStepper"),
 		);
-	});
-});
-
-describe("two types whose names differ only in case", () => {
-	const typeOf = (persistedAs: string) =>
-		declareDomain({
-			selectors: [persistedAs],
-			schema: z.object({ id: z.string(), generatedAtTime: z.string() }),
-			description: persistedAs,
-			topology: { persistedAs, id: "id", accessLevel: Access.private, properties: { id: LinkRelations.IDENTIFIER.rel } },
-		});
-
-	it("are refused as the second is declared, since their records would share addresses, and the first stays registered alone", () => {
-		const world = getDefaultWorld();
-		const refusal = sharedAddressRefusal("MailBox", "Mailbox");
-		expect(() => registerDomains(world, [[typeOf("Mailbox")], [typeOf("MailBox")]])).toThrow(refusal);
-		expect([world.domains.Mailbox !== undefined, world.domains.MailBox]).toEqual([true, undefined]);
-		expect(() => mapDefinitionsToDomains([typeOf("Mailbox"), typeOf("MailBox")], resolveOrigin)).toThrow(refusal);
 	});
 });
 

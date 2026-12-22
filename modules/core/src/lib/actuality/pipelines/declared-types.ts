@@ -11,10 +11,11 @@ import { CausedRefusal, REMEDY, actionRefused, carriedRefusal, parseRefused } fr
 import * as z from "zod";
 import { errorDetail } from "../../domains/util.js";
 import { itemAt } from "../../domains/item-at.js";
-import { normalizeDomainKey, registerDomains } from "../../domains/domains.js";
+import { typeNameRefusal } from "../../domains/declared-names.js";
+import { mapDefinitionsToDomains, normalizeDomainKey, registerDomains } from "../../domains/domains.js";
 import { fromJsonText } from "../../domains/json-text.js";
 import { typeCollectionRemedy } from "../../domains/references.js";
-import { HypermediaContextSchema, hypermediaDomainFromContext, type THypermediaContext } from "../../domains/hypermedia.js";
+import { buildConcernCatalog, HypermediaContextSchema, hypermediaDomainFromContext, type THypermediaContext } from "../../domains/hypermedia.js";
 import { AccessLevelSchema, REL_CONTEXT, LinkRelations, isPersisted, type TRel, type TDomainDefinition } from "../../domains/resources.js";
 import { ORIGIN_IN, type TDeclarationOrigin } from "../../domains/declared-at.js";
 import type { TFeatureStep } from "../../steps/domains/stepper.js";
@@ -64,12 +65,14 @@ export const unparsedRefusal = (field: string, error: unknown): TActionResult =>
 export const declaredTypeKey = (domain: string): string => normalizeDomainKey(domain.toLowerCase());
 
 /** Registers the persisted type `domain` from its declaration `spec` at `origin`, deriving its topology and schema and the declared types
- *  that don't share a record with it. Refuses a domain already registered, a declaration that doesn't parse and a type it names that
- *  isn't declared. */
+ *  that don't share a record with it. Refuses a domain already registered, a name another type or the served context has, a declaration
+ *  that doesn't parse and a type it names that isn't declared. A refused declaration leaves the registered types as they were. */
 export function declareType(world: TWorld, domain: string, spec: string, origin: TDeclarationOrigin): TActionResult {
 	const domainKey = declaredTypeKey(domain);
 	const registered = registeredRefusal(world, domainKey);
 	if (registered !== undefined) return registered;
+	const named = typeNameRefusal(world.domains, domainKey, domain);
+	if (named !== undefined) return unparsedRefusal(SET_OF_FIELD.domain, named);
 	try {
 		const doc: THypermediaContext = spec.startsWith("{") ? fromJsonText(HypermediaContextSchema).parse(spec) : parseHypermediaDeclProse(domain, spec);
 		const persisted = Object.values(world.domains).flatMap(({ topology }) => (isPersisted(topology) ? [topology.persistedAs] : []));
@@ -77,6 +80,8 @@ export function declareType(world: TWorld, domain: string, spec: string, origin:
 		if (unknown.length > 0) return actionRefused(UNDECLARED_DISJOINT, { do: REMEDY.edit, field: DISJOINT_WITH });
 		const { topology, schema } = hypermediaDomainFromContext(domain, doc);
 		const definition: TDomainDefinition = { selectors: [domain.toLowerCase()], schema: fromJsonText(schema), description: domain, topology, ui: { declared: true }, origin };
+		// The catalog checks each type by itself, so a declaration it refuses is refused here, before it registers.
+		buildConcernCatalog(mapDefinitionsToDomains([definition], world.resolveOrigin), []);
 		registerDomains(world, [[definition]]);
 		return OK;
 	} catch (error) {

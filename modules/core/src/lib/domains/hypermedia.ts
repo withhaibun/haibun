@@ -51,7 +51,6 @@ import { assertIndexView, assertTallies } from "./concern-tallies.js";
 import { statedLandings } from "./type-groups.js";
 import {
 	assertBoundPrefixes,
-	assertFieldsApartFromPrefixes,
 	assertFieldsNamed,
 	assertTagUnclaimed,
 	fieldTermOf,
@@ -442,7 +441,6 @@ export function buildConcernCatalog(domains: Record<string, TRegisteredDomain>, 
 		const shape = unwrapToShape(domain.schema);
 		if (!shape) throw new Error(`persisted domain "${label}" (${domainKey}) has a schema that isn't an object: a persisted type's value is an object of its fields`);
 		assertFieldsNamed(label, domainKey, topology, Object.keys(shape));
-		assertFieldsApartFromPrefixes(label, domainKey, topology, Object.keys(shape));
 		assertTagUnclaimed(label, domainKey, topology);
 		const fieldSchema = shape[generatedField];
 		if (!fieldSchema) throw new Error(`persisted domain "${label}" (${domainKey}) maps generatedAtTime rel to "${generatedField}" but the schema doesn't have that field`);
@@ -574,9 +572,6 @@ export const declarationNeedsIdRefusal = (domainName: string): string => `set of
 /** The refusal for an @queryable field that the declaration's @context doesn't declare. */
 export const queryableUndeclaredRefusal = (domainName: string, field: string): string =>
 	`set of ${domainName}: @queryable lists ${field}, which the @context doesn't declare. Declare it, or remove it from @queryable`;
-/** The refusal of a type whose vocabulary binds the prefix the record @ids use, to an IRI other than the record namespace. */
-export const prefixClashRefusal = (persistedAs: string, prefix: string, iri: string, namespace: string): string =>
-	`${persistedAs} maps the prefix ${prefix} to ${iri}, but record @ids already use that prefix for ${namespace}. Use a prefix for the record @ids that no type's namespaces use.`;
 /** The kind of a field a declaration states by its XSD `@type`: a string where it leaves `@type` out. Throws for a type TYPE_KINDS doesn't
  *  store, which a misspelled `@type` would otherwise store as text. */
 const kindOf = (typeHint?: string) => {
@@ -922,7 +917,7 @@ export type TJsonLdContextDocument = { "@context": Record<string, unknown>; "@gr
  *  namespace of the serving host. */
 export function getJsonLdContext(domains: Record<string, TRegisteredDomain>, haibunNs: string, records?: TRecordNamespace): TJsonLdContextDocument {
 	const context: Record<string, unknown> = { "@version": 1.1, ...STANDARD_NAMESPACES, hbn: haibunNs };
-	if (records !== undefined) context[records.prefix] ??= records.namespace;
+	if (records !== undefined) context[records.prefix] = records.namespace;
 	// JSON-LD 1.1 type-scoped context. Each @type carries a nested @context mapping ITS field/edge terms to the genuine
 	// IRIs its own rels declare, so a field name reused across domains (e.g. "expires", "author", "type") resolves to the
 	// CORRECT IRI under each type, honoring the per-domain rel (which also drives column-view presentation: filter via
@@ -976,11 +971,8 @@ export function getJsonLdContext(domains: Record<string, TRegisteredDomain>, hai
 		if (!isPersisted(domain.topology)) continue;
 		const topology = domain.topology;
 		// A type's own vocabulary prefixes (CURIEs its @types/rels use beyond the standards + haibun's own), merged into the
-		// served context. First declaration wins; core doesn't declare one of these itself.
-		for (const [prefix, iri] of topology.namespaces === undefined ? [] : Object.entries(topology.namespaces)) {
-			if (prefix === records?.prefix && iri !== records.namespace) throw new Error(prefixClashRefusal(topology.persistedAs, prefix, iri, records.namespace));
-			context[prefix] ??= iri;
-		}
+		// served context. Registration refuses a prefix that already stands for another namespace (`assertNamesFree`).
+		for (const [prefix, iri] of topology.namespaces === undefined ? [] : Object.entries(topology.namespaces)) context[prefix] = iri;
 		const scoped: Record<string, unknown> = {};
 		const fieldSchemas = jsonSchemaFor(`type ${topology.persistedAs}`, domain.schema, "output").properties as Record<string, unknown> | undefined;
 		const put = (key: string, node: Record<string, unknown>): void => {
@@ -1031,9 +1023,8 @@ export function getJsonLdContext(domains: Record<string, TRegisteredDomain>, hai
 		if (superclasses.length > 0) classNode[LinkRelations.SUB_CLASS_OF.uri] = iriRef(superclasses);
 		classNodes.push(classNode);
 	}
-	for (const [key, { node, consistent }] of topTerm) {
-		if (consistent) context[key] = node;
-	}
+	// A field named as a type or as another type's prefix is a term of its own type's scope alone.
+	for (const [key, { node, consistent }] of topTerm) if (consistent) context[key] ??= node;
 	// A record states a vocabulary edge, such as its provenance, whether or not its type declares the edge, so each such rel is a term where
 	// no type's scope or top-level term defines the key. A processor then expands the edge the record states instead of dropping it.
 	for (const [rel, iri] of Object.entries(REL_CONTEXT)) if (isVocabularyEdge(rel) && !topTerm.has(rel)) context[rel] ??= { "@id": iri, "@type": "@id" };

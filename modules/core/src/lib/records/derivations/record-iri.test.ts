@@ -3,13 +3,9 @@
  * the served context expands it to, which its instance serves the record at.
  */
 import { describe, expect, it } from "vitest";
-import { getJsonLdContext, iriIn, prefixClashRefusal } from "../../domains/hypermedia.js";
-import * as z from "zod";
-import { mapDefinitionsToDomains } from "../../domains/domains.js";
-import { Access, HAIBUN_NS, LinkRelations, RECORD_PREFIX, recordsAt, UNSERVED_RECORDS } from "../../domains/resources.js";
+import { getJsonLdContext, iriIn } from "../../domains/hypermedia.js";
+import { HAIBUN_NS, recordsAt } from "../../domains/resources.js";
 import { hasRecordAddress, recordAddress, recordIri, recordOfAddress, recordOfIri, recordServedAt } from "./record-iri.js";
-import { resolveOrigin } from "../../adapters/source-files.js";
-import { declareDomain } from "../../domains/declared-at.js";
 
 /** An id holding each kind of character a path segment reserves, a space, a non-ASCII letter and a percent sign. */
 const RESERVED_ID = "work/INBOX ?#[]@!$&'()*+,;=% é";
@@ -21,7 +17,7 @@ describe("recordIri", () => {
 		expect(recordOfIri(iri)).toEqual({ lowerLabel: "mailbox", id: RESERVED_ID });
 	});
 
-	it("names a record of a type a person named in their own words, whose label a path segment encodes too", () => {
+	it("encodes the label as a path segment too, as the name of a stored type that no declaration states may need", () => {
 		const iri = recordIri("Bread Recipe", "rye");
 		expect(iri).toBe("record:bread%20recipe/rye");
 		expect(recordOfIri(iri)).toEqual({ lowerLabel: "bread recipe", id: "rye" });
@@ -76,28 +72,5 @@ describe("recordIri", () => {
 			expect(hasRecordAddress(id), id).toBe(true);
 			expect(new URL(recordAddress(records, "Mailbox", id)).href).toBe(recordAddress(records, "Mailbox", id));
 		}
-	});
-
-	it("refuses records named under a prefix a type binds to its vocabulary", () => {
-		const domains = mapDefinitionsToDomains(
-			[
-				declareDomain({
-					selectors: ["note"],
-					schema: z.object({ id: z.string(), generatedAtTime: z.string() }),
-					description: "Note",
-					topology: {
-						persistedAs: "Note",
-						id: "id",
-						accessLevel: Access.private,
-						namespaces: { [RECORD_PREFIX]: "https://vocabulary.example/" },
-						properties: { id: LinkRelations.IDENTIFIER.rel },
-					},
-				}),
-			],
-			resolveOrigin,
-		);
-		expect(() => getJsonLdContext(domains, HAIBUN_NS, UNSERVED_RECORDS)).toThrow(
-			prefixClashRefusal("Note", RECORD_PREFIX, "https://vocabulary.example/", UNSERVED_RECORDS.namespace),
-		);
 	});
 });

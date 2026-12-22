@@ -2,11 +2,14 @@ import { beforeAll, describe, it, expect } from "vitest";
 import { passWithDefaults, warmPipeline } from "../lib/test/lib.js";
 import { LogicStepper } from "../lib/test/logic-stepper.js";
 import VariablesStepper from "./variables-stepper.js";
-import { Access, AccessQuery } from "../lib/domains/resources.js";
+import { Access, AccessQuery, LinkRelations, RECORD_PREFIX } from "../lib/domains/resources.js";
 import * as z from "zod";
 import { DOMAIN_LABEL, DomainRecordSchema } from "../lib/records/domains/domain-record.js";
 import { AS_NAME, SCHEMA_IS_PART_OF } from "../lib/domains/vocabularies.js";
-import { DECLARATION_ISSUE } from "../lib/actuality/pipelines/declared-types.js";
+import { DECLARATION_ISSUE, SET_OF_FIELD } from "../lib/actuality/pipelines/declared-types.js";
+import { tagUnclaimedRefusal } from "../lib/domains/context-terms.js";
+import { prefixNamedRefusal } from "../lib/domains/declared-names.js";
+import { buildConcernCatalog } from "../lib/domains/hypermedia.js";
 
 /** The topology of the domain `key`, as its Domain record states it. */
 const TopologySchema = z.object({
@@ -74,6 +77,21 @@ set of Ingredient by id, with name, disjoint with Recipe, stored at private`,
 		const refused = await passWithDefaults("set of Ingredient by id, with name, disjoint with Nonesuch, stored at private", [VariablesStepper, LogicStepper]);
 		expect(refused.ok).toBe(false);
 		expect(JSON.stringify(refused.failure)).toContain("@disjointWith is invalid: undeclared-type");
+	});
+
+	it("refuses a name the served context binds, a name another type has and a field the catalog can't state, and the declared types stay as they were", async () => {
+		const recipe = "set of Recipe by id, with name, stored at private";
+		const spec = (context: object) => JSON.stringify({ "@context": { id: "@id", ...context }, "@accessLevel": Access.private });
+		for (const [declaration, field, refusal] of [
+			[`set of ${RECORD_PREFIX} by id, with name, stored at private`, SET_OF_FIELD.domain, prefixNamedRefusal(RECORD_PREFIX, RECORD_PREFIX, [RECORD_PREFIX])],
+			[`set of Dish by ${spec({ [RECORD_PREFIX]: AS_NAME })}`, SET_OF_FIELD.spec, prefixNamedRefusal("Dish", "dish", [RECORD_PREFIX])],
+			[`set of Dish by ${spec({ name: LinkRelations.TAG.uri })}`, SET_OF_FIELD.spec, tagUnclaimedRefusal("Dish", "dish", "name", LinkRelations.NAME)],
+		] as const) {
+			const res = await passWithDefaults(`${recipe}\n${declaration}`, [VariablesStepper, LogicStepper]);
+			expect(res.ok, declaration).toBe(false);
+			expect(JSON.stringify(res.failure), declaration).toContain(JSON.stringify(`${field} is invalid: ${refusal}`).slice(1, -1));
+			expect(Object.keys(buildConcernCatalog(res.world.domains, []).persisted), "the catalog states the types declared before it").toContain("Recipe");
+		}
 	});
 
 	it("rejects a duplicate declaration", async () => {

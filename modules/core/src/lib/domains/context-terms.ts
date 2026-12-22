@@ -37,10 +37,6 @@ export const persistedDomainNamed = (label: string, domainKey: string): string =
 export const fieldsUnnamedRefusal = (label: string, domainKey: string, unnamed: string[]): string =>
 	`${persistedDomainNamed(label, domainKey)} has schema fields that are missing from its topology: ${unnamed.join(", ")}. Map each field to its relation in topology.properties or topology.edges, or remove it from the schema`;
 
-/** The refusal of fields named as a prefix the served @context binds for the type. */
-export const fieldsPrefixNamedRefusal = (label: string, domainKey: string, named: string[]): string =>
-	`${persistedDomainNamed(label, domainKey)} has fields named ${named.join(", ")}, which are also namespace prefixes in the served @context, so each field's term would replace that prefix's namespace. Rename each field`;
-
 /** The refusal of a property that maps to `tag` where a relation is named for the property. */
 export const tagUnclaimedRefusal = (label: string, domainKey: string, field: string, named: { rel: string; uri: string }): string =>
 	`${persistedDomainNamed(label, domainKey)} maps property "${field}" to "${LinkRelations.TAG.rel}", but a relation named "${named.rel}" (${named.uri}) exists for a property of that name. Map "${field}" to "${named.rel}"`;
@@ -54,14 +50,6 @@ export const prefixUnboundRefusal = (label: string, domainKey: string, where: st
 export function assertFieldsNamed(label: string, domainKey: string, topology: THypermediaTopology, fields: string[]): void {
 	const unnamed = fields.filter((field) => topology.properties[field] === undefined && topology.edges?.[field] === undefined);
 	if (unnamed.length > 0) throw new Error(fieldsUnnamedRefusal(label, domainKey, unnamed));
-}
-
-/** Refuses a field named as a prefix the served context binds for the type, since the field's term would replace the prefix's
- *  namespace and every term of the prefix would then expand wrongly. */
-export function assertFieldsApartFromPrefixes(label: string, domainKey: string, topology: THypermediaTopology, fields: string[]): void {
-	const prefixes = namespacesOfType(topology);
-	const named = fields.filter((field) => prefixes[field] !== undefined);
-	if (named.length > 0) throw new Error(fieldsPrefixNamedRefusal(label, domainKey, named));
 }
 
 /** Each relation by its rel and by the local name of its IRI. A rel takes precedence over another relation's local name. */

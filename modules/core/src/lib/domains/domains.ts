@@ -40,6 +40,7 @@ import type { TRefusalCauseName } from "./refusal-terms.js";
 import { unwrapToShape } from "./zod-unwrap.js";
 import type { TWorld } from "../actuality/domains/world.js";
 
+import { assertNamesFree } from "./declared-names.js";
 import { isCustomElementName } from "./domain-definition.js";
 import { DomainUiSchema } from "./domain-preview.js";
 
@@ -353,7 +354,7 @@ export const registerDomains = (world: TWorld, results: TDomainDefinition[][]) =
 			if (component !== undefined && !(typeof component === "string" && isCustomElementName(component))) throw new Error(uiComponentNameRefusal(domainKey, String(component)));
 			const ui = definition.ui === undefined ? undefined : DomainUiSchema.safeParse(definition.ui);
 			if (ui?.success === false) throw new Error(invalidPresentationRefusal(domainKey, ui.error.issues.map(({ message }) => message).join("; ")));
-			refuseSharedAddresses(world.domains, topology);
+			if (isPersisted(topology)) assertNamesFree(world.domains, domainKey, topology);
 			world.domains[domainKey] = toRegisteredDomain(definition, world.resolveOrigin);
 		}
 	}
@@ -558,18 +559,6 @@ const UNNAMED_DECLARER = "a definition that names no stepper";
 export const redeclaredDomainRefusal = (domainKey: string, registeredBy: string | undefined, redeclaredBy: string | undefined): string =>
 	`the domain ${domainKey} is declared by ${registeredBy ?? UNNAMED_DECLARER} and again, with another schema, by ${redeclaredBy ?? UNNAMED_DECLARER}. Declare it once, and share that definition`;
 
-/** The refusal of a persisted type whose name differs from a held type's only in case. */
-export const sharedAddressRefusal = (persistedAs: string, held: string): string =>
-	`the types ${held} and ${persistedAs} have the same name in lower case, which is how a record's address states its type, so their records would share addresses. Rename one of them.`;
-
-/** Throws for a type whose records would have the addresses of the records of a type that `domains` holds. */
-function refuseSharedAddresses(domains: Record<string, TRegisteredDomain>, topology: TDomainTopology | undefined): void {
-	if (!isPersisted(topology)) return;
-	const { persistedAs } = topology;
-	const shared = getPersistedDomains(domains).find(({ topology: held }) => held.persistedAs !== persistedAs && held.persistedAs.toLowerCase() === persistedAs.toLowerCase());
-	if (shared !== undefined) throw new Error(sharedAddressRefusal(persistedAs, shared.topology.persistedAs));
-}
-
 /** Registers a definition: checks its description, its source properties and its type's keys, and resolves its origin through `resolve`. */
 export const toRegisteredDomain = (definition: TDomainDefinition, resolve: TResolveOrigin): TRegisteredDomain => {
 	const identityError = isPersisted(definition.topology) ? outsideIdentityError(definition.topology, definition.schema) : undefined;
@@ -605,8 +594,9 @@ export const toRegisteredDomain = (definition: TDomainDefinition, resolve: TReso
 
 export const mapDefinitionsToDomains = (definitions: TDomainDefinition[], resolve: TResolveOrigin) => {
 	return definitions.reduce<Record<string, TRegisteredDomain>>((acc, definition) => {
-		refuseSharedAddresses(acc, definition.topology);
-		acc[asDomainKey(definition.selectors)] = toRegisteredDomain(definition, resolve);
+		const domainKey = asDomainKey(definition.selectors);
+		if (isPersisted(definition.topology)) assertNamesFree(acc, domainKey, definition.topology);
+		acc[domainKey] = toRegisteredDomain(definition, resolve);
 		return acc;
 	}, {});
 };

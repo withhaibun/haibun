@@ -1,0 +1,75 @@
+/**
+ * The names a persisted type declares: its own, its fields' and edges', and the prefixes of its vocabulary. A type's name is a segment of the
+ * address of each of its records and a term of the served JSON-LD context. Its fields and edges are the terms of the type's scope there, and
+ * a prefix stands for a namespace in the whole context. Registration refuses a type where one of its names can't be read there as it is
+ * written, or already names something else.
+ */
+import { HAIBUN_NS, HAIBUN_PREFIX, isPersisted, RECORD_PREFIX, topologyEdges, type THypermediaTopology, type TRegisteredDomain } from "./resources.js";
+import { persistedDomainNamed, STANDARD_NAMESPACES } from "./context-terms.js";
+
+type TDomains = Readonly<Record<string, TRegisteredDomain>>;
+
+/** A letter, then letters, digits, `_` and `-`: a name that an address, a compact IRI and a JSON-LD term each hold as it is written. */
+const PLAIN_NAME = /^[A-Za-z][\w-]*$/;
+
+/** What the records' prefix stands for, in the words of a refusal: each instance has its own namespace for its records. */
+const RECORDS_OF_THE_INSTANCE = "the records of the instance";
+
+/** The refusal of names that an address, a compact IRI or a term of the context can't hold as they are written. */
+export const unplainNamesRefusal = (label: string, domainKey: string, names: readonly string[]): string =>
+	`${persistedDomainNamed(label, domainKey)} declares the names ${names.map((name) => JSON.stringify(name)).join(", ")}. Start each name with a letter, and use only letters, digits, "_" and "-" in it`;
+
+/** The refusal of a type whose name in lower case is that of another domain's type. */
+export const sharedAddressRefusal = (label: string, domainKey: string, heldLabel: string, heldKey: string): string =>
+	`${persistedDomainNamed(label, domainKey)} has the same name in lower case as ${persistedDomainNamed(heldLabel, heldKey)}, and a record's address states its type in lower case, so their records would share addresses. Rename one of the two types`;
+
+/** The refusal of a type, or of fields and edges of it, named as a prefix the served context binds. */
+export const prefixNamedRefusal = (label: string, domainKey: string, named: readonly string[]): string =>
+	`${persistedDomainNamed(label, domainKey)} uses the names ${named.join(", ")}, which are also namespace prefixes in the served @context, so each name's term would replace that prefix's namespace. Rename each one`;
+
+/** The refusal of a prefix a type binds to a namespace where the served context uses the prefix for `held`. */
+export const prefixClashRefusal = (label: string, domainKey: string, prefix: string, namespace: string, held: string): string =>
+	`${persistedDomainNamed(label, domainKey)} binds the prefix ${prefix} to ${namespace}, but the served @context uses ${prefix} for ${held}. Bind another prefix`;
+
+/** Each persisted type of `domains` with its domain's key, apart from the type of `domainKey`. */
+const typesBeside = (domains: TDomains, domainKey: string): Array<readonly [string, THypermediaTopology]> =>
+	Object.entries(domains).flatMap(([key, { topology }]) => (key !== domainKey && isPersisted(topology) ? [[key, topology] as const] : []));
+
+/** What each prefix stands for in the context that serves `types`: a namespace of a type, of a standard or of haibun, or the instance's records. */
+const prefixesOf = (types: readonly Pick<THypermediaTopology, "namespaces">[]): Map<string, string> =>
+	new Map([
+		...types.flatMap(({ namespaces }) => (namespaces === undefined ? [] : Object.entries(namespaces))),
+		...Object.entries(STANDARD_NAMESPACES),
+		[HAIBUN_PREFIX, HAIBUN_NS],
+		[RECORD_PREFIX, RECORDS_OF_THE_INSTANCE],
+	]);
+
+/** Returns why the type of `domainKey` can't be named `label` beside the other types of `domains`, or undefined where it can. */
+export function typeNameRefusal(domains: TDomains, domainKey: string, label: string): string | undefined {
+	if (!PLAIN_NAME.test(label)) return unplainNamesRefusal(label, domainKey, [label]);
+	const beside = typesBeside(domains, domainKey);
+	const held = beside.find(([, { persistedAs }]) => persistedAs.toLowerCase() === label.toLowerCase());
+	if (held !== undefined) return sharedAddressRefusal(label, domainKey, held[1].persistedAs, held[0]);
+	return prefixesOf(beside.map(([, topology]) => topology)).has(label) ? prefixNamedRefusal(label, domainKey, [label]) : undefined;
+}
+
+/** Throws where a name the type of `domainKey` declares isn't plain, or already names something else beside the other types of `domains`. */
+export function assertNamesFree(domains: TDomains, domainKey: string, topology: THypermediaTopology): void {
+	const { persistedAs: label, properties, namespaces } = topology;
+	const refused = typeNameRefusal(domains, domainKey, label);
+	if (refused !== undefined) throw new Error(refused);
+	const terms = [...Object.keys(properties), ...Object.keys(topologyEdges(topology))];
+	const bound = namespaces === undefined ? [] : Object.entries(namespaces);
+	const unplain = [...terms, ...bound.map(([prefix]) => prefix)].filter((name) => !PLAIN_NAME.test(name));
+	if (unplain.length > 0) throw new Error(unplainNamesRefusal(label, domainKey, unplain));
+	const beside = typesBeside(domains, domainKey);
+	const held = prefixesOf(beside.map(([, other]) => other));
+	for (const [key, { persistedAs }] of [...beside, [domainKey, topology] as const]) held.set(persistedAs, persistedDomainNamed(persistedAs, key));
+	for (const [prefix, namespace] of bound) {
+		const stands = held.get(prefix);
+		if (stands !== undefined && stands !== namespace) throw new Error(prefixClashRefusal(label, domainKey, prefix, namespace, stands));
+	}
+	const scope = prefixesOf([topology]);
+	const replacing = terms.filter((term) => scope.has(term));
+	if (replacing.length > 0) throw new Error(prefixNamedRefusal(label, domainKey, replacing));
+}

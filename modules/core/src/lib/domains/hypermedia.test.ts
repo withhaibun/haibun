@@ -38,7 +38,7 @@ import {
 } from "./concern-tallies.js";
 import { ACTOR_BY_NEEDS_ACTOR_EDGE, ACTOR_EDGE_NEEDS_ACTOR_BY, IncomingTallySchema } from "./index-view.js";
 import { inlineInputRefusal, runsImmediatelyRefusal } from "./call-links.js";
-import { fieldsPrefixNamedRefusal, fieldsUnnamedRefusal, prefixUnboundRefusal, tagUnclaimedRefusal } from "./context-terms.js";
+import { fieldsUnnamedRefusal, prefixUnboundRefusal, tagUnclaimedRefusal } from "./context-terms.js";
 import { itemAt } from "./item-at.js";
 import { contentHash } from "./content-address.js";
 import type { TDomainDefinition, THypermediaTopology, TIncomingTally } from "./resources.js";
@@ -443,10 +443,6 @@ describe("buildConcernCatalog field declarations", () => {
 
 	it("rejects a schema field that the topology doesn't name, and names the field and the change", () => {
 		expect(() => buildConcernCatalog(domain(ADDRESS, { properties: {} }), [])).toThrow(fieldsUnnamedRefusal("Thing", "thing", [ADDRESS]));
-	});
-
-	it("rejects a field named as a prefix the served context binds, which its term would replace, and names the field", () => {
-		expect(() => buildConcernCatalog(domain("didv", { properties: { didv: LinkRelations.IDENTIFIER.rel } }), [])).toThrow(fieldsPrefixNamedRefusal("Thing", "thing", ["didv"]));
 	});
 
 	it("accepts a schema field that an edge names", () => {
