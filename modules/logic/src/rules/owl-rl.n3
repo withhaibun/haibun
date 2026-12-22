@@ -1,8 +1,9 @@
 # The rules of OWL 2 RL a query of members reads: a member of a class is a member of each superclass (cax-sco), a fact of a
 # property is a fact of each superproperty (prp-spo1), and two individuals with one value of an inverse functional property are
-# the same individual (prp-ifp).
+# the same individual (prp-ifp). Each rule states its axiom first: the engine proves a body in the order written, so a goal of one
+# class or property reads the facts of its subclasses or subproperties alone, where the fact first would read every fact held.
 @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
 @prefix owl: <http://www.w3.org/2002/07/owl#> .
-{ ?x a ?c . ?c rdfs:subClassOf ?d } => { ?x a ?d } .
-{ ?s ?p ?o . ?p rdfs:subPropertyOf ?q } => { ?s ?q ?o } .
+{ ?c rdfs:subClassOf ?d . ?x a ?c } => { ?x a ?d } .
+{ ?p rdfs:subPropertyOf ?q . ?s ?p ?o } => { ?s ?q ?o } .
 { ?p a owl:InverseFunctionalProperty . ?x1 ?p ?y . ?x2 ?p ?y } => { ?x1 owl:sameAs ?x2 } .

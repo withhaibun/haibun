@@ -17,8 +17,9 @@ export type TLogicEngine = {
 	exported: (top: string) => TProofExport;
 	/** Loads the clauses a translation wrote into their module. */
 	load: (translation: TTranslation) => void;
-	/** Returns the triples the translated query of a module selects over the facts, as N3. The facts are fact/3 terms. */
-	select: (module: string, facts: readonly string[]) => string;
+	/** Returns the triples the translated query of a module selects over the facts, as N3. The facts are fact/3 terms: `facts` are read by this
+	 *  selection alone, and the module keeps `held` for the selections after it, which read the same array without stating it again. */
+	select: (module: string, facts: readonly string[], held: readonly string[]) => string;
 };
 
 /** A session of the reasoner: it starts EYE over N3 sources and a query, and resumes it with the rows of the read it needed, or

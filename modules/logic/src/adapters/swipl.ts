@@ -48,6 +48,8 @@ export async function startSwipl(): Promise<TLogicEngine> {
 	for (const library of TRANSLATED_LIBRARIES) once(runtime, `use_module(library(${library}))`);
 	runtime.FS.writeFile(N3_BUILTINS, readFileSync(resolve(N3_BUILTINS_SOURCE), "utf8"));
 	once(runtime, `consult('${N3_BUILTINS}')`);
+	/** The facts each module of translated clauses holds, as the array that stated them. */
+	const holding = new Map<string, readonly string[]>();
 	return {
 		prove: (top, term) => ProofStateSchema.parse(once(runtime, "haibun:prove(Top, Term, Outcome)", { Top: top, Term: term }).Outcome),
 		resume: (top, outcome) => ProofStateSchema.parse(once(runtime, "haibun:resume(Top, Outcome, Next)", { Top: top, Outcome: outcome }).Next),
@@ -59,13 +61,12 @@ export async function startSwipl(): Promise<TLogicEngine> {
 			runtime.FS.writeFile(`${module}.pl`, clauses);
 			once(runtime, `consult('${module}.pl')`);
 		},
-		select: (module, facts) =>
-			String(
-				once(
-					runtime,
-					`atom_string(M, Module), forall(member(F, [${facts.join(", ")}]), assertz(M:F)), n3_builtins:n3_answers(M, Text), retractall(M:fact(_, _, _)), abolish_all_tables`,
-					{ Module: module },
-				).Text,
-			),
+		select: (module, facts, held) => {
+			if (holding.get(module) !== held) {
+				once(runtime, `atom_string(M, Module), n3_builtins:n3_hold(M, [${held.join(", ")}])`, { Module: module });
+				holding.set(module, held);
+			}
+			return String(once(runtime, `atom_string(M, Module), n3_builtins:n3_check(M, [${facts.join(", ")}], Text)`, { Module: module }).Text);
+		},
 	};
 }

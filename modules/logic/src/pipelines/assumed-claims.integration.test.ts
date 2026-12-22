@@ -220,28 +220,28 @@ describe("the claims about the records an assumed step wrote", () => {
 			},
 		};
 		const held = await logicEngine();
-		const asserted: number[] = [];
+		const holding: (readonly string[])[] = [];
 		const watched: TLogicEngine = {
 			...held,
-			select: (module, facts) => {
-				asserted.push(facts.length);
-				return held.select(module, facts);
+			select: (module, facts, keeps) => {
+				holding.push(keeps);
+				return held.select(module, facts, keeps);
 			},
 		};
 		const scope = await scopeWith(counted);
 		const checks = translatedChecks(counted, watched);
 		await assumedClaims(scope, [{ label: NOTE, id: "n1" }], UNCALLED_CHECK, checks);
 		expect(translated.length, "the first call translates the rules of OWL 2 RL with each claim's query").toBeGreaterThan(0);
-		const [built, checksRun] = [translated.length, asserted.length];
+		const [built, checksRun] = [translated.length, holding.length];
 		await assumedClaims(scope, [{ label: STEP, id: "s1" }], UNCALLED_CHECK, checks);
 		expect(translated.length, "the second call translates no rule set again").toBe(built);
-		expect(asserted.length, "the second call runs as many checks on the engine as the first").toBe(checksRun * 2);
+		expect(holding.length, "the second call runs as many checks on the engine as the first").toBe(checksRun * 2);
 		expect(sessions, "an assumed step reads nothing of the ontology through the reasoner, whose sessions take about 4 s each").toBe(0);
-		const ontology = queryBasis(scope.domains).ontologyFacts.length;
-		expect(ontology, "the basis holds the ontology's facts").toBeGreaterThan(0);
+		const ontology = queryBasis(scope.domains).ontologyFacts;
+		expect(ontology.length, "the basis holds the ontology's facts").toBeGreaterThan(0);
 		expect(
-			asserted.every((facts) => facts >= ontology),
-			`every check asserts the ${ontology} ontology facts the basis holds, made once for the declarations`,
+			holding.every((facts) => facts === ontology),
+			"every check passes the one array of the ontology's facts the basis holds, which the engine keeps between checks",
 		).toBe(true);
 	});
 });

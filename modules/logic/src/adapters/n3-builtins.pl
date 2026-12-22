@@ -49,6 +49,12 @@ num(literal(T, _), N) :- atom_number(T, N).
 '<http://www.w3.org/2000/10/swap/list#append>'(Ls, L) :- append(Ls, L).
 '<http://www.w3.org/2000/10/swap/list#length>'(L, N) :- length(L, N).
 
+% n3_hold(+Module, +Facts): Module holds Facts, in place of the facts it held.
+n3_hold(M, Facts) :- retractall(M:fact(_, _, _)), forall(member(F, Facts), assertz(M:F)), abolish_all_tables.
+% n3_check(+Module, +Facts, -Text): the answers of Module over the facts it holds and Facts, which it holds for this check alone,
+% whether the check succeeds or throws.
+n3_check(M, Facts, Text) :-
+	setup_call_cleanup(findall(Ref, (member(F, Facts), assertz(M:F, Ref)), Refs), n3_answers(M, Text), (forall(member(Ref, Refs), erase(Ref)), abolish_all_tables)).
 % n3_answers(+Module, -Text): the triples the translated query of Module selects, as N3, each once. A Skolem term the clauses
 % made for an existential variable is a blank node labelled by the term's hash.
 n3_answers(M, Text) :- findall(T, (M:answer(P, S, O), triple_text(S, P, O, T)), Ts0), sort(Ts0, Ts), atomic_list_concat(Ts, '\n', Text).

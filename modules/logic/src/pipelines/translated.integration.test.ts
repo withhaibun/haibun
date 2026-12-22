@@ -14,7 +14,7 @@ import type { TLogicEngine, TReasoner, TReasonerSession } from "../ports.js";
 import { startSwipl } from "../adapters/swipl.js";
 import { containment } from "./containment.js";
 import { instanceChecked, retrievalChecked, subsumptionChecked } from "./claims.js";
-import { translatedChecks } from "./translated.js";
+import { factsOf, translatedChecks } from "./translated.js";
 import { proofOf } from "../derivations/proof.js";
 import { quadsOf } from "../derivations/n3.js";
 import { GRAMMAR, NOW, UNDER } from "../test/containment-cases.js";
@@ -93,6 +93,22 @@ describe("the translation of N3 rule sets into the engine's clauses", () => {
 			"the second engine's check selects the clash too",
 		).toBe(true);
 		expect(onSecond, "the second engine selects exactly what the first did").toEqual(onFirst);
+	});
+
+	it("keeps the facts a caller holds between checks, and each check's own facts for that check alone", { timeout: 60_000 }, async () => {
+		const engine = await startSwipl();
+		const check = translatedChecks(reasoner(), engine);
+		const EX = "urn:haibun:test:held#";
+		const [rules, query] = [`{ ?x <${EX}in> ?y . ?y <${EX}in> ?z } => { ?x <${EX}within> ?z } .`, `{ ?x <${EX}within> ?z } => { ?x <${EX}within> ?z } .`];
+		const within = (one: string, other: string): string => `<${EX}${one}> <${EX}in> <${EX}${other}> .`;
+		const [held, others] = [factsOf(within("b", "c")), factsOf(within("b", "d"))];
+		const reached = async (facts: string, keeps?: readonly string[]): Promise<string[]> =>
+			(await check(rules, query, facts, keeps)).map(({ object }) => object.value.slice(EX.length));
+		expect(await reached(within("a", "b"), held), "a check reads its own facts and the held ones").toEqual(["c"]);
+		expect(await reached("", held), "the next check doesn't read the facts of the one before it").toEqual([]);
+		expect(await reached(within("a", "b"), held), "the held facts stay, and a fact is read once more").toEqual(["c"]);
+		expect(await reached(within("a", "b"), others), "facts held in their place replace them").toEqual(["d"]);
+		expect(await reached(within("a", "b")), "a caller that holds none reads its own facts alone").toEqual([]);
 	});
 
 	it("selects the triples EYE selects in each session of the containment and claim cases", { timeout: 300_000 }, async ({ annotate }) => {
