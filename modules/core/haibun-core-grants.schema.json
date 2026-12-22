@@ -41,10 +41,18 @@
                           "type": "string",
                           "minLength": 1
                         }
+                      },
+                      "reads": {
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "minLength": 1
+                        }
                       }
                     },
                     "required": [
-                      "steps"
+                      "steps",
+                      "reads"
                     ],
                     "additionalProperties": false
                   },
@@ -60,8 +68,12 @@
                         }
                       },
                       "reads": {
-                        "type": "string",
-                        "minLength": 1
+                        "minItems": 1,
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "minLength": 1
+                        }
                       }
                     },
                     "required": [

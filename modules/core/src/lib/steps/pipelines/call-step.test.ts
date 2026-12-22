@@ -28,6 +28,8 @@ const POSTER_PARTY = "did:example:poster";
 /** What the component's step held, and the principal it ran as. */
 let held: string | readonly string[] | undefined;
 let principal: string | undefined;
+/** The types the call's reads are confined to. */
+let reads: readonly string[] | undefined;
 
 class ComponentStepper extends AStepper implements IHasCycles {
 	description = "A component's step that changes a public record, and steps that hold the component's delegation and call the step as the component does.";
@@ -41,7 +43,7 @@ class ComponentStepper extends AStepper implements IHasCycles {
 					description: "A notice a component posts",
 				}),
 			],
-			components: [{ component: POSTER, allows: { steps: ["postNotice", "readNotice"] }, because: "the test's protocol proves who posts a notice" }],
+			components: [{ component: POSTER, allows: { steps: ["postNotice", "readNotice"], reads: [NOTICE] }, because: "the test's protocol proves who posts a notice" }],
 		}),
 	};
 	/** Calls `method` as the component, acting as `party`, the party its protocol proved, or as an unnamed principal. */
@@ -58,6 +60,7 @@ class ComponentStepper extends AStepper implements IHasCycles {
 			action: () => {
 				held = inCall()?.held;
 				principal = inCall()?.principal;
+				reads = accessBound().reads;
 				return actionOK();
 			},
 		},
@@ -84,7 +87,13 @@ class ComponentStepper extends AStepper implements IHasCycles {
 					delegation: { label: "Capability", id: DELEGATION },
 					holder: HOLDER_KIND.agent,
 				};
-				heldAuthority(this.getWorld().runtime, "the test").holdComponent(grant, { ok: true, principal: "did:example:component", allowedAction: [...grant.allowedAction], restsOn });
+				heldAuthority(this.getWorld().runtime, "the test").holdComponent(grant, {
+					ok: true,
+					principal: "did:example:component",
+					allowedAction: [...grant.allowedAction],
+					restsOn,
+					invocationTarget: `http://poster.test${componentTargetPath(grant)}`,
+				});
 				return actionOK();
 			},
 		},
@@ -111,6 +120,7 @@ describe("a component's call", () => {
 		expect(held, "the public notice the contract changes").toContain(writeAction(Access.public));
 		expect(held, "the read at the step's readsAt").toContain(readAction(Access.private));
 		expect(principal).toBe(POSTER_PARTY);
+		expect(reads, "the types its delegation's target names").toEqual([NOTICE]);
 	});
 
 	it("holds the actions of the step it calls alone, and acts as an unnamed principal where its protocol doesn't prove a party", async () => {
@@ -129,11 +139,20 @@ describe("a component's call", () => {
 	});
 });
 
+describe("the target of a component's delegation", () => {
+	it("names each type it reads once, in one order whatever order they are declared in, and is the component's own path where it reads none", () => {
+		const target = (reads: readonly string[]) => componentTargetPath({ component: POSTER, reads });
+		expect(target(["B", "A", "B"])).toBe(`${componentPath(POSTER)}/reads/A,B`);
+		expect(target(["A", "B"])).toBe(target(["B", "A"]));
+		expect(target([])).toBe(componentPath(POSTER));
+	});
+});
+
 /** A record type a reading component reads, stored private, and the component. */
 const BULLETIN = "Bulletin";
 const READER = "bulletin-reader";
 /** The type the reader declares it reads, which a case names as a type that isn't declared. */
-let readerReads = BULLETIN;
+let readerReads = [BULLETIN];
 /** What the reader's call reads within. */
 let readBound: ReturnType<typeof accessBound> | undefined;
 
@@ -171,7 +190,7 @@ class ReaderStepper extends AStepper implements IHasCycles {
 		holdOverType: {
 			description: TEST_STEP,
 			gwta: "hold the reader's delegation over its type",
-			action: () => this.holdOver(componentTargetPath({ component: READER, reads: BULLETIN })),
+			action: () => this.holdOver(componentTargetPath({ component: READER, reads: [BULLETIN] })),
 		},
 		holdOverOwnPath: { description: TEST_STEP, gwta: "hold the reader's delegation over its own path", action: () => this.holdOver(componentPath(READER)) },
 		readAsReader: {
@@ -190,18 +209,18 @@ describe("a component that reads one type", () => {
 	it("reads at private, confined to the type its delegation's target names under its own path", async () => {
 		const last = await run(["hold the reader's delegation over its type", "read as the reader"]);
 		expect(last?.ok, last?.errorMessage).toBe(true);
-		expect(readBound).toMatchObject({ ceiling: Access.private, reads: BULLETIN });
+		expect(readBound).toMatchObject({ ceiling: Access.private, reads: [BULLETIN] });
 	});
 
 	it("is refused a delegation over its own path, which doesn't name its type, and a type that isn't declared", async () => {
 		expect((await run(["hold the reader's delegation over its own path"]))?.errorMessage).toContain(
-			componentReadsAtClause(BULLETIN, componentTargetPath({ component: READER, reads: BULLETIN })),
+			componentReadsAtClause([BULLETIN], componentTargetPath({ component: READER, reads: [BULLETIN] })),
 		);
-		readerReads = "Undeclared";
+		readerReads = ["Undeclared"];
 		try {
 			expect((await run(["hold the reader's delegation over its type"]))?.errorMessage).toContain(undeclaredReadsRefusal("ReaderStepper", READER, "Undeclared"));
 		} finally {
-			readerReads = BULLETIN;
+			readerReads = [BULLETIN];
 		}
 	});
 });

@@ -69,7 +69,7 @@ export type TStepInFlight = { seqPath: string; reportsAt: THaibunLogLevel | unde
 export type TReadScope = ({ ceiling: AccessLevel | undefined } | { refusal: TRpcRefusal }) & { from?: string | string[] } & TConfinement;
 /** What confines a scope's private reads: `audience`, the one audience whose private records it reads, and `reads`, the one type whose
  *  private records a component's delegation names (`componentTargetPath`). */
-type TConfinement = { audience?: string; reads?: string };
+type TConfinement = { audience?: string; reads?: readonly string[] };
 
 /**
  * The record of one call.
@@ -244,7 +244,7 @@ export type TCallPrimitive = (typeof CALL_PRIMITIVES)[number];
 
 /** The audience a scope confines its reads to, as the fields of a scope that keeps it. */
 const audienceOf = (scope: TReadScope | undefined): { audience?: string } => audienceFields(scope?.audience);
-/** The audience and the type a scope confines its private reads to, as the fields of a scope that keeps them. */
+/** The audience and the types a scope confines its private reads to, as the fields of a scope that keeps them. */
 const confinementOf = (scope: TReadScope | undefined): TConfinement => ({ ...audienceOf(scope), ...(scope?.reads === undefined ? {} : { reads: scope.reads }) });
 
 /** Who a boundary states a call is: the actions it holds, the actions its request presented where they are narrower, as a
@@ -256,8 +256,8 @@ type TBoundaryCaller = {
 	principal: string | undefined;
 	restsOn?: TRestsOn;
 	audience?: string;
-	/** The one type whose private records the caller reads, which a component's delegation names. */
-	reads?: string;
+	/** The types whose private records the caller reads, which a component's delegation names. */
+	reads?: readonly string[];
 	remoteAsk?: string;
 	askedIn?: string;
 	caveats?: TOpeningCaveat[];

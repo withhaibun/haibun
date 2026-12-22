@@ -25,7 +25,7 @@ import type {
 	TVerdict,
 } from "../domains/authority-types.js";
 import { COMPONENTS_PATH, componentTargetPath, isUnderComponents } from "../domains/authority-types.js";
-import { AllowedActionsSchema, audienceFields } from "../domains/actions.js";
+import { AllowedActionsSchema, audienceFields, typesRead } from "../domains/actions.js";
 import { REFUSAL_CAUSE } from "../domains/refusal.js";
 import { RELOAD } from "../transport/domains/rpc-wire.js";
 import { itemAt } from "../domains/item-at.js";
@@ -78,8 +78,8 @@ export const noDelegationRecordedRefusal = (component: string): string =>
 	`this instance has no delegation recorded for the component ${component}, so ${component} can't make a call`;
 /** The opening of a refusal of a step a component's delegation doesn't declare, naming the component and the step. */
 export const undeclaredCallSaid = (component: string, method: string): string => `the component ${component} can't call ${method}`;
-/** The clause of a refusal that states the component's read type and the path its delegation targets. */
-export const componentReadsAtClause = (reads: string, path: string): string => `declares that the component reads ${reads} at ${path}`;
+/** The clause of a refusal that states the types the component reads and the path its delegation targets. */
+export const componentReadsAtClause = (reads: readonly string[], path: string): string => `declares that the component reads ${typesRead(reads)} at ${path}`;
 /** The reason a call held under the capability `capabilityId` is aborted with once that capability is revoked. */
 export const revokedReason = (capabilityId: string): string => `${capabilityId} was revoked`;
 
@@ -223,9 +223,9 @@ export class SessionAuthority implements IAuthority {
 			throw new Error(
 				`the delegation to the component ${component} is limited to the audience ${verdict.audience}. A component's delegation must target the component's own path, which is outside every audience.`,
 			);
-		// A component that reads one type holds a delegation over that type under its own path, from which its calls' reads are confined.
+		// A component holds a delegation over the types it reads under its own path, to which its calls' reads are confined.
 		const target = verdict.invocationTarget === undefined ? undefined : new URL(verdict.invocationTarget).pathname;
-		if (grant.reads !== undefined && target !== componentTargetPath(grant))
+		if (target !== componentTargetPath(grant))
 			throw new Error(
 				`the delegation to the component ${component} targets ${String(target)}, but ${grant.stepper} ${componentReadsAtClause(grant.reads, componentTargetPath(grant))}. Reissue the delegation from the declaration.`,
 			);
@@ -257,7 +257,7 @@ export class SessionAuthority implements IAuthority {
 				throw new Error(
 					`a call by the component ${component} didn't name the step it calls. ${grant.stepper} declares that ${component} calls ${declared}, so each of its calls must name one of them.`,
 				);
-			return callerAt({ held: [...grant.allowedAction], principal: undefined, restsOn, ...(grant.reads === undefined ? {} : { reads: grant.reads }) });
+			return callerAt({ held: [...grant.allowedAction], principal: undefined, restsOn, reads: grant.reads });
 		}
 		const called = grant.steps.find((declaredStep) => declaredStep.method === step.method && declaredStep.case === step.case);
 		if (called === undefined)
@@ -266,7 +266,7 @@ export class SessionAuthority implements IAuthority {
 					? `${undeclaredCallSaid(component, step.method)}: ${grant.stepper} declares no steps for it, only actions for its routes and stores. Declare ${step.method} in the component's delegation.`
 					: `${undeclaredCallSaid(component, step.method)}: ${grant.stepper} declares that it calls only ${declared}. Declare ${step.method} in the component's delegation.`,
 			);
-		return callerAt({ held: [...called.allowedAction], principal: step.principal, restsOn });
+		return callerAt({ held: [...called.allowedAction], principal: step.principal, restsOn, reads: grant.reads });
 	}
 
 	componentHold(component: string): TComponentHold {

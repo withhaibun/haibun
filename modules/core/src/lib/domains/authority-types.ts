@@ -62,17 +62,20 @@ export type TOwnRoot = z.infer<typeof OwnRootSchema>;
  * A component of a stepper that runs calls a protocol of its own proves, such as an inbox that verifies an activity's HTTP Signature
  * before it runs the step the activity names. The instance records a delegation to each component, and the component's calls run
  * under the verdict on that delegation, so what a component does rests on a chain that can be read, revoked, and expires. The delegation
- * targets the component's own path, `componentPath`, narrowed from the origin's root as ZCAP-LD attenuates a target. `allows` names the
- * steps of its stepper that the component calls, and the delegation allows the actions each requires, or it names the actions the
- * component holds where it calls a store in place of a step, with `reads`, the one type whose private records it reads. That delegation
- * targets `componentTargetPath`, a path under the component's own, so the component's root names the component and the target narrows
- * what it reads without a caveat of another kind. `because` states why the instance delegates to the component, which the delegation's
- * record and grants.json hold.
+ * targets `componentTargetPath`, narrowed from the origin's root as ZCAP-LD attenuates a target. `allows` names the steps of its stepper
+ * that the component calls, and the delegation allows the actions each requires, or it names the actions the component holds where it
+ * calls a store in place of a step. Its `reads` names each type the component reads, whose private records its calls read, and no other's.
+ * The target names those types under the component's own path, so the component's root names the component and the target narrows what
+ * it reads without a caveat of another kind. `because` states why the instance delegates to the component, which the delegation's record
+ * and grants.json hold.
  */
 export const ComponentDelegationSchema = z
 	.object({
 		component: z.string().regex(/^[a-z][a-z0-9-]*$/, "a component's name is lower-case words joined by hyphens"),
-		allows: z.union([z.object({ steps: z.array(z.string().min(1)).min(1) }).strict(), z.object({ actions: z.array(z.string().min(1)).min(1), reads: z.string().min(1) }).strict()]),
+		allows: z.union([
+			z.object({ steps: z.array(z.string().min(1)).min(1), reads: z.array(z.string().min(1)) }).strict(),
+			z.object({ actions: z.array(z.string().min(1)).min(1), reads: z.array(z.string().min(1)).min(1) }).strict(),
+		]),
 		because: z.string().min(1),
 	})
 	.strict();
@@ -83,12 +86,15 @@ export type TComponentDelegation = z.infer<typeof ComponentDelegationSchema>;
 export const COMPONENTS_PATH = "/components";
 /** Returns the path under the origin that names `component`, which its root targets. */
 export const componentPath = (component: string): string => `${COMPONENTS_PATH}/${component}`;
-/** The segment under a component's path that names the type a component reads. */
+/** The segment under a component's path that names the types a component reads. */
 export const COMPONENT_READS_SEGMENT = "reads";
-/** Returns the path under the origin that the delegation to a component targets: its own path, or, for a component that reads one type's
- *  private records, that type under its path. */
+// C-DECISION: a component names every type it reads, one that calls steps as one that calls a store does, and an empty list reads no private
+// record. A delegation names several types as one path segment, sorted and joined by commas, so a target states them without a caveat of
+// another kind, and a declaration's order doesn't change the target.
+/** Returns the path under the origin that the delegation to a component targets: the types it reads under its own path, in one order whatever
+ *  order its declaration states them in, or its own path where it reads none. */
 export const componentTargetPath = ({ component, reads }: Pick<TComponentGrant, "component" | "reads">): string =>
-	reads === undefined ? componentPath(component) : `${componentPath(component)}/${COMPONENT_READS_SEGMENT}/${encodeURIComponent(reads)}`;
+	reads.length === 0 ? componentPath(component) : `${componentPath(component)}/${COMPONENT_READS_SEGMENT}/${[...new Set(reads)].sort().map(encodeURIComponent).join(",")}`;
 /** Returns whether `path` is under COMPONENTS_PATH in any letter case, which a route and an audience scope stay outside. */
 export const isUnderComponents = (path: string): boolean => {
 	const lower = path.toLowerCase();
@@ -100,15 +106,8 @@ export const isUnderComponents = (path: string): boolean => {
 export type TComponentStep = { method: string; case?: string; allowedAction: readonly string[] };
 
 /** A component's delegation as the instance resolves it: the stepper that declares it, its reason, the steps it calls, the actions
- *  its delegation allows, which are the actions of every step it calls or the actions it states, and the type it reads where it states actions. */
-export type TComponentGrant = {
-	component: string;
-	stepper: string;
-	steps: readonly TComponentStep[];
-	allowedAction: readonly string[];
-	reads: string | undefined;
-	because: string;
-};
+ *  its delegation allows, which are the actions of every step it calls or the actions it states, and the types it reads. */
+export type TComponentGrant = { component: string; stepper: string; steps: readonly TComponentStep[]; allowedAction: readonly string[]; reads: readonly string[]; because: string };
 
 /** A step a component calls, acting as `principal`: the party its protocol proved, such as an activity's signer, or undefined where its
  *  protocol doesn't prove a party. */

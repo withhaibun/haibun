@@ -241,12 +241,16 @@ export const writeAction = (level: AccessLevel): string => `${WRITE_PREFIX}${lev
 /** The bounds on a caller. `ceiling` is the broadest level it may read, and is undefined where a ceiling doesn't bound
  *  the caller. `held` is the actions it holds. `audience`, where it is stated, is the one audience, such as a group, whose private
  *  records the caller reads: a caller whose capability names an audience as its target reads the public and opened records within
- *  its ceiling and the private records posted in that audience alone. */
-export type TAccessBound = { ceiling: AccessLevel | undefined; held: string | string[] | undefined; audience?: string; reads?: string };
+ *  its ceiling and the private records posted in that audience alone. `reads`, where it is stated, is the types a component's delegation
+ *  names, whose private records alone it reads. */
+export type TAccessBound = { ceiling: AccessLevel | undefined; held: string | string[] | undefined; audience?: string; reads?: readonly string[] };
 
-/** Returns the refusal of a read of `label` by a call whose delegation confines its private reads to the type `reads`. */
-export const outsideReadType = (label: string, reads: string): string =>
-	`the call reads ${label}, and its delegation names ${reads} under its component's path, so it reads the private records of ${reads} alone. Read ${label} through a public read, or delegate a read of ${label}`;
+/** The types a component's delegation names, as a refusal states them. */
+export const typesRead = (reads: readonly string[]): string => (reads.length === 0 ? "no type" : reads.join(", "));
+
+/** Returns the refusal of a read of `label` by a call whose delegation confines its private reads to the types `reads`. */
+export const outsideReadType = (label: string, reads: readonly string[]): string =>
+	`the call reads ${label}, and its delegation names ${typesRead(reads)} under its component's path, so it reads the private records of ${typesRead(reads)} alone. Read ${label} through a public read, or name ${label} among the types its component reads`;
 
 /** Whether a record at `level`, which `inAudience` states is posted in the bound's audience, is visible to a caller confined to
  *  `audience`: a public or opened record is, and a private one where it is posted there. A caller without an audience reads its

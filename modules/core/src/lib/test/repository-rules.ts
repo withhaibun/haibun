@@ -398,7 +398,7 @@ export function describeRepositoryRules(rules: TRepositoryRules): void {
 				);
 				const delegated = steppers.flatMap(({ stepper }) =>
 					declaredComponents(stepper).map(({ component, allows, because }) => {
-						const target = componentTargetPath({ component, reads: "reads" in allows ? allows.reads : undefined });
+						const target = componentTargetPath({ component, reads: allows.reads });
 						return [`${constructorName(stepper)}.${component}`, { component: { target, allows, because } }] as const;
 					}),
 				);

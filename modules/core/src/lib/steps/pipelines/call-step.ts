@@ -164,10 +164,9 @@ export function componentGrants(world: TWorld, steppers: readonly AStepper[]): T
 		declaredComponents(stepper).map((declared): TComponentGrant => {
 			const { component, allows, because } = ComponentDelegationSchema.parse(declared);
 			const name = constructorName(stepper);
-			if ("actions" in allows) {
-				if (persistedDomainOf(world.domains, allows.reads) === undefined) throw new Error(undeclaredReadsRefusal(name, component, allows.reads));
-				return { component, stepper: name, steps: [], allowedAction: allows.actions, reads: allows.reads, because };
-			}
+			const { reads } = allows;
+			for (const read of reads) if (persistedDomainOf(world.domains, read) === undefined) throw new Error(undeclaredReadsRefusal(name, component, read));
+			if ("actions" in allows) return { component, stepper: name, steps: [], allowedAction: allows.actions, reads, because };
 			// A step with cases is a step of the component for each case, so a call of one case holds that case's actions alone.
 			const steps = allows.steps.flatMap((step): TComponentStep[] => {
 				const method = stepMethodName(name, step);
@@ -175,7 +174,7 @@ export function componentGrants(world: TWorld, steppers: readonly AStepper[]): T
 				if (tool.cases === undefined) return [{ method, allowedAction: stepActions(world, method, tool) }];
 				return [...tool.cases].map(([stated, called]) => ({ method, case: stated, allowedAction: stepActions(world, method, called) }));
 			});
-			return { component, stepper: name, steps, allowedAction: [...new Set(steps.flatMap(({ allowedAction }) => allowedAction))], reads: undefined, because };
+			return { component, stepper: name, steps, allowedAction: [...new Set(steps.flatMap(({ allowedAction }) => allowedAction))], reads, because };
 		}),
 	);
 	const shared = grants.find((grant, i) => grants.findIndex((other) => other.component === grant.component) !== i);
@@ -184,7 +183,7 @@ export function componentGrants(world: TWorld, steppers: readonly AStepper[]): T
 }
 
 /** Runs `within` as `component`, under the delegation the instance recorded to it, holding the actions its declaration states and reading
- *  the private records of the type it names alone. A route that serves public records calls it for the private reads it computes from. */
+ *  the private records of the types it names alone. A route that serves public records calls it for the private reads it computes from. */
 export function runAsComponent<T>(world: TWorld, component: string, within: () => Promise<T>): Promise<T> {
 	return runInCall(heldAuthority(world.runtime, `a call of ${component}`).componentCall(component, undefined), within);
 }
@@ -192,7 +191,7 @@ export function runAsComponent<T>(world: TWorld, component: string, within: () =
 /**
  * Calls a step by name from a component, under the delegation the instance recorded to it, acting as `principal`, the party for which
  * the component acts once its protocol proved that party, such as an activity's signer, or as an unnamed principal where its protocol
- * doesn't prove one. The call holds the actions of that step alone, within the component's delegation, and the authority refuses a call
+ * doesn't prove one. The call holds the actions of that step alone and reads the private records of the component's types alone, within its delegation, and the authority refuses a call
  * of a component that doesn't hold its delegation or doesn't declare the step. The step's gate, record and proof are a call's, so what
  * the component did reads as that step, and why it holds reads as the delegation.
  */
