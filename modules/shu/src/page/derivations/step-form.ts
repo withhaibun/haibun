@@ -16,6 +16,7 @@ export type TInputProperty = {
 	properties?: Record<string, TInputProperty>;
 	additionalProperties?: boolean | TInputProperty;
 	required?: string[];
+	$ref?: string;
 	[key: string]: unknown;
 };
 export type TInputSchema = { properties?: Record<string, TInputProperty>; required?: string[] };
@@ -37,6 +38,10 @@ export function resolved(prop: TInputProperty | undefined): TInputProperty | und
 	const chosen = branches.find(({ type }) => type === "array") ?? branches.find(({ type }) => type === "object") ?? branches[0];
 	return chosen === undefined ? prop : { description: prop.description, ...chosen };
 }
+
+/** Whether `prop` names a definition of its schema, as a structure that holds itself does, such as a statement: the form doesn't follow
+ *  the definition, so the property is entered as its JSON text. */
+export const namesDefinition = (prop: TInputProperty | undefined): boolean => prop?.type === undefined && prop?.$ref !== undefined;
 
 const SCALAR = ["string", "number", "integer", "boolean"];
 const isScalar = (prop: TInputProperty | undefined): boolean => prop === undefined || prop.type === undefined || SCALAR.includes(prop.type);
@@ -76,7 +81,7 @@ export function typedValue(value: string, declared: TInputProperty | undefined):
 		const lines = value.split("\n").filter((line) => line.trim() !== "");
 		return itemsOf(prop)?.type === "string" || itemsOf(prop) === undefined ? lines : lines.map((line) => typedValue(line, itemsOf(prop)));
 	}
-	if ((prop?.type === "object" || prop?.type === "array") && value !== "") return JSON.parse(value);
+	if ((prop?.type === "object" || prop?.type === "array" || namesDefinition(prop)) && value !== "") return JSON.parse(value);
 	if ((prop?.type === "number" || prop?.type === "integer") && value !== "") return Number(value);
 	if (prop?.type === "boolean" && value !== "") return value === "true";
 	return value;

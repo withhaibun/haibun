@@ -10,7 +10,8 @@ import { REASONING_TASK } from "@haibun/core/lib/records/domains/claim.js";
 import { describe, it, expect, beforeAll, beforeEach, afterEach } from "vitest";
 import { buildConcernCatalog, type TConcernCatalog } from "@haibun/core/lib/domains/hypermedia.js";
 import { deriveNamingDomains, mapDefinitionsToDomains, refDomainKey } from "@haibun/core/lib/domains/domains.js";
-import { Access, LinkRelations } from "@haibun/core/lib/domains/resources.js";
+import { Access, LinkRelations, NOTE_LABEL } from "@haibun/core/lib/domains/resources.js";
+import { noteDomainDefinition } from "@haibun/core/lib/domains/note-domain.js";
 import { readAction } from "@haibun/core/lib/domains/actions.js";
 import { DOMAIN_INDIVIDUAL_ADDRESS } from "@haibun/core/lib/domains/references.js";
 import { rpcAnswer, HANDSHAKE_PATH } from "@haibun/core/lib/test/rpc-answer.js";
@@ -136,21 +137,20 @@ describe("shu-step-caller", () => {
 		expect(placeholder("issuer.name")).toBe("name?: string");
 	});
 
+	/** The step that creates a record of a type it takes, whose data's fields follow from the type. */
+	const CREATE_TYPED: TStepSpec = {
+		method: "StoreStepper-createTyped",
+		stepperName: "StoreStepper",
+		stepName: "createTyped",
+		pattern: "create {label: persisted-type} {data: record-data}",
+		paramDomains: { label: "persisted-type", data: "record-data" },
+		recordData: { data: "label" },
+		inputSchema: { type: "object", properties: { label: { type: "string" }, data: { type: "object" } }, required: ["label", "data"] },
+	};
+
 	it("renders the fields of the type a record's data is of, once the type is chosen", async () => {
 		const concerns = buildConcernCatalog(mapDefinitionsToDomains([persistedTypeDefinition(NOTE, { properties: { title: LinkRelations.NAME.rel } })], resolveOrigin), []);
-		const caller = await aCaller(
-			{
-				method: "StoreStepper-createTyped",
-				stepperName: "StoreStepper",
-				stepName: "createTyped",
-				pattern: "create {label: persisted-type} {data: record-data}",
-				paramDomains: { label: "persisted-type", data: "record-data" },
-				recordData: { data: "label" },
-				inputSchema: { type: "object", properties: { label: { type: "string" }, data: { type: "object" } }, required: ["label", "data"] },
-			},
-			{},
-			concerns,
-		);
+		const caller = await aCaller(CREATE_TYPED, {}, concerns);
 		const select = caller.shadowRoot?.querySelector<HTMLSelectElement>('select[name="label"]');
 		if (!select) throw new Error("the type isn't offered as a choice");
 		expect(
@@ -163,6 +163,25 @@ describe("shu-step-caller", () => {
 		expect(shown(caller), "the chosen type's fields").toContain('name="data.title"');
 		expect(shown(caller)).toContain('name="data.id"');
 		expect(shown(caller), "the step that writes the record states its time").not.toContain('name="data.generatedAtTime"');
+	});
+
+	it("renders the fields of a Note, whose statement names a definition its schema holds, as a line and its JSON", async () => {
+		const concerns = buildConcernCatalog(mapDefinitionsToDomains([noteDomainDefinition], resolveOrigin), []);
+		const caller = await aCaller(CREATE_TYPED, {}, concerns, { label: NOTE_LABEL });
+		const placeholder = (name: string) => caller.shadowRoot?.querySelector<HTMLInputElement>(`input[name="${name}"]`)?.placeholder;
+		expect(placeholder("data.statement.line")).toBe("line: string");
+		expect(placeholder("data.statement.statement")).toBe("statement: JSON");
+		expect(placeholder("data.id"), "the id is derived from the Note's keys").toBe("id?: string");
+	});
+
+	it("starts the fields of a record's data with the data it is given, by the type it is given", async () => {
+		const concerns = buildConcernCatalog(mapDefinitionsToDomains([noteDomainDefinition], resolveOrigin), []);
+		const caller = await aCaller(CREATE_TYPED, {}, concerns, {
+			label: NOTE_LABEL,
+			data: JSON.stringify({ id: "n1", statement: { line: "show vars", statement: { functor: "shown" } } }),
+		});
+		const held = (name: string) => caller.shadowRoot?.querySelector<HTMLInputElement>(`input[name="${name}"]`)?.value;
+		expect([held("data.id"), held("data.statement.line"), held("data.statement.statement")]).toEqual(["n1", "show vars", '{"functor":"shown"}']);
 	});
 
 	it("starts its inputs with the values it is given, which a reader changes before the call", async () => {

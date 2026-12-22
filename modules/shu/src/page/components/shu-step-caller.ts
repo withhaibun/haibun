@@ -46,6 +46,7 @@ import {
 	PATH_SEPARATOR,
 	inputKindOf,
 	itemsOf,
+	namesDefinition,
 	paramsFromValues,
 	propertiesOf,
 	resolved,
@@ -290,6 +291,11 @@ export class ShuStepCaller extends ShuElement<typeof EmptyStateSchema> {
 	 *  empty where `values` doesn't name it, a structure's JSON as the input of each of its fields and rows, and any other's as its
 	 *  input's text. Throws for a structure's or an address's value that isn't the JSON its schema states. */
 	#startWith(desc: TStepDefinition): void {
+		// A record's data starts the inputs of the fields its type states, so the type it is given is held before the data is read.
+		for (const typeParam of Object.values(desc.recordData ?? {})) {
+			const type = this.values[typeParam];
+			if (type !== undefined) this.formValues = { ...this.formValues, [typeParam]: type };
+		}
 		const properties = this.#inputSchemaOf(desc).properties;
 		for (const param of Object.keys(desc.paramDomains)) if (this.#takesRecord(desc, param)) this.#referenceIds.set(param, "");
 		let inputs: Record<string, string> = {};
@@ -330,7 +336,9 @@ export class ShuStepCaller extends ShuElement<typeof EmptyStateSchema> {
 			const fields = Object.entries(typeSchema.properties ?? {}).filter(([field]) => !generated.includes(field));
 			// The catalog states what a record holds, so a field its schema fills by default is one a caller may leave out.
 			const defaulted = new Set(fields.flatMap(([field, prop]) => ("default" in prop ? [field] : [])));
-			const required = (typeSchema.required ?? []).filter((field) => !defaulted.has(field) && !generated.includes(field));
+			// A type that declares keys derives a record's id from them, so its form doesn't require the id.
+			const derived = concern.keys.length > 0 ? concern.idField : undefined;
+			const required = (typeSchema.required ?? []).filter((field) => !defaulted.has(field) && !generated.includes(field) && field !== derived);
 			properties[data] = { ...typeSchema, properties: Object.fromEntries(fields), required };
 		}
 		return { ...schema, properties };
@@ -600,7 +608,7 @@ export class ShuStepCaller extends ShuElement<typeof EmptyStateSchema> {
 				?.map((p) => p.format ?? p.type)
 				.filter((t): t is string => t !== undefined)
 				.join(" | ");
-			const typeLabel = declared?.format ?? declared?.type ?? (unionLabel !== undefined && unionLabel !== "" ? unionLabel : undefined);
+			const typeLabel = namesDefinition(declared) ? "JSON" : (declared?.format ?? declared?.type ?? (unionLabel !== undefined && unionLabel !== "" ? unionLabel : undefined));
 			if (typeLabel === undefined) throw new Error(`<shu-step-caller>: the field "${path}.${name}" doesn't declare a type or a format in its JSON Schema`);
 			return this.#inputFor(`${path}.${name}`, field, `${name}${required.has(name) ? "" : "?"}: ${typeLabel}`);
 		});
