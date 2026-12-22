@@ -3,6 +3,7 @@ import { pagePinned } from "../adapters/page-held.js";
 import { cookiePreferences } from "../adapters/prefs-cookie.js";
 import { browserClipboard } from "../adapters/clipboard.js";
 import type { TClipboard, TPreferences } from "../ports.js";
+export { readAsDataUrl } from "../adapters/data-url.js";
 
 const PREFERENCES_KEY = "__SHU_PREFERENCES__";
 const CLIPBOARD_KEY = "__SHU_CLIPBOARD__";

@@ -8,13 +8,16 @@ import { featureTestId } from "@haibun/core/lib/records/derivations/suite-runs.j
 import { StepMethodSchema } from "@haibun/core/lib/steps/domains/step-method.js";
 import type { TStepDefinition } from "@haibun/core/lib/steps/domains/step-discovery.js";
 
-const UNIFICATION = { criteria: [{ address: "Action:hang" }], goals: [{ domain: "discourse-note", type: "Note" }] };
+const UNIFICATION = { criteria: [{ address: "Action:hang" }], goals: [{ domain: "discourse-note" }] };
+
+/** The type a domain persists as: Note for its domain, and the domain's own name for another. */
+const typeOfDomain = (domain: string) => (domain === "discourse-note" ? "Note" : domain);
 
 describe("planAddress", () => {
 	it("plans to a record's own criterion, else to the goal of the domain its type is persisted in, else to nothing", () => {
-		expect(planAddress(UNIFICATION, "Action:hang")).toEqual({ [UNIFICATION_PARAM.CRITERION]: "Action:hang" });
-		expect(planAddress(UNIFICATION, "Note:n1:part")).toEqual({ [UNIFICATION_PARAM.GOAL]: "discourse-note" });
-		expect(planAddress(UNIFICATION, "Body:b1")).toBeUndefined();
+		expect(planAddress(UNIFICATION, "Action:hang", typeOfDomain)).toEqual({ [UNIFICATION_PARAM.CRITERION]: "Action:hang" });
+		expect(planAddress(UNIFICATION, "Note:n1:part", typeOfDomain)).toEqual({ [UNIFICATION_PARAM.GOAL]: "discourse-note" });
+		expect(planAddress(UNIFICATION, "Body:b1", typeOfDomain)).toBeUndefined();
 	});
 });
 
@@ -24,7 +27,6 @@ describe("producersOf", () => {
 			{ method: StepMethodSchema.parse("NoteStepper-write"), outputDomains: [DomainKeySchema.parse("discourse-note")] },
 			{ method: StepMethodSchema.parse("BodyStepper-write"), outputDomains: [DomainKeySchema.parse("body")] },
 		];
-		const typeOfDomain = (domain: string) => (domain === "discourse-note" ? "Note" : domain);
 		expect(producersOf(forward, "Note:n1", typeOfDomain)).toEqual(["NoteStepper-write"]);
 		expect(producersOf(forward, "Email:e1", typeOfDomain)).toEqual([]);
 	});

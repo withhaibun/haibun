@@ -208,10 +208,13 @@ describe("a thread's stale cells", () => {
 		expect(stale, "the current cell shows no badge").toEqual(["step", "question"]);
 		const controls = [...(root?.querySelectorAll<ShuCellAgain>(SHU_TAG.CELL_AGAIN) ?? [])];
 		expect(controls.map(({ cell }) => cell)).toEqual([
-			{ kind: CELL_KIND.step, cell: { persistedAs: NOTE_LABEL, id: "step" }, accessLevel: Access.private, statement: STATED },
+			{ kind: CELL_KIND.step, cell: { persistedAs: NOTE_LABEL, id: "step" }, statement: STATED },
 			{ kind: CELL_KIND.question, session: "question", question: "question", targetType: MODEL, target: "provider:model" },
 		]);
-		expect(itemAt(controls, 0).edit, "the step cell's control writes it through the edit call its item offers").toEqual(EDIT);
+		expect(itemAt(controls, 0).edit?.({}), "the step cell's control writes it through the edit call its item offers, at its level").toEqual({
+			...EDIT,
+			params: { ...EDIT.params, data: { accessLevel: Access.private } },
+		});
 		expect(view.summarizeForContext()?.items, "an edit call isn't a reply").toEqual(expect.not.arrayContaining([expect.objectContaining({ inReplyTo: NOTE_LABEL })]));
 	});
 });

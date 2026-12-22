@@ -195,11 +195,11 @@ import { itemAt } from "@haibun/core/lib/domains/item-at.js";
 import { normalizeStepKey } from "../page/derivations/steps.js";
 export { normalizeStepKey };
 /** The key the parts of the `callIndex`th form of `method` state, counted from 0. */
-const callKey = (method: string, callIndex: number): string => stepCallKey(normalizeStepKey(method), callIndex);
-const stepRun = (method: string, callIndex: number) => T["step-run"](callKey(method, callIndex));
+export const callKey = (method: string, callIndex: number | string): string => stepCallKey(normalizeStepKey(method), callIndex);
+export const stepRun = (method: string, callIndex: number | string) => T["step-run"](callKey(method, callIndex));
 /** The target of the `callIndex`th form of `method`, counted from 0, which states its call's outcome and which a feature names as a container. */
-export const stepCall = (method: string, callIndex: number) => T["step-call"](callKey(method, callIndex));
-const stepInput = (method: string, callIndex: number, param: string) => T["step-input"](`${callKey(method, callIndex)}-${param}`);
+export const stepCall = (method: string, callIndex: number | string) => T["step-call"](callKey(method, callIndex));
+export const stepInput = (method: string, callIndex: number | string, param: string) => T["step-input"](`${callKey(method, callIndex)}-${param}`);
 /** An entry of a row of a list input, `<list>-<row>-<field>`, as the form keys each input of a row. */
 const ROW_ENTRY = /^(.+)-(\d+)-[^-]+$/;
 

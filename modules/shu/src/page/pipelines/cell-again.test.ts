@@ -10,6 +10,7 @@ import { TRACE_SEQ_PATH } from "@haibun/core/lib/domains/protocol.js";
 import { formatSeqPath } from "@haibun/core/lib/seq-path.js";
 import { EARL_LABEL } from "@haibun/core/lib/domains/earl.js";
 import { ASSUMING_PARAM, RPC_METHOD } from "../../domains/elements.js";
+import { recordEditOf } from "../derivations/card-model.js";
 import { dispatchCellAgain, type TCellAgainScope } from "./cell-again.js";
 
 const CELL = { persistedAs: NOTE_LABEL, id: "cell-1" };
@@ -18,7 +19,8 @@ const RESOLVED = { valid: true as const, method: "GraphStepper-updateVertex", va
 const EDIT = { method: "GraphStepper-updateVertex", params: { label: NOTE_LABEL, id: CELL.id } };
 const PATH = [0, 1, 2];
 const SET = { persistedAs: EARL_LABEL.assertionSet, id: "set-1" };
-const DISPATCHED = { cell: CELL, accessLevel: Access.public, statement: STATED, edit: EDIT };
+const EDITED = recordEditOf({ _links: { edit: EDIT }, accessLevel: Access.public });
+const DISPATCHED = { cell: CELL, statement: STATED, edit: EDITED };
 
 /** A scope whose parts succeed, with each part's calls recorded. */
 const scopeOf = (over: Partial<TCellAgainScope> = {}) => ({

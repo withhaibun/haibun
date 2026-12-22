@@ -63,7 +63,7 @@ import { mountGraphPresenter, presenterIn } from "../controllers/presenter-contr
 import { persistingUnder, provideGraphScope } from "../graph/controllers/graph-scope.js";
 import type { TGraphPresenter, TPresenterNodeClick } from "../ports.js";
 import { domainRef, factIdRef, recordRef, sourceRef, stepRef, termRef, typeRef } from "./shu-ref.js";
-import { findDomain, findStep, heldStepsOf } from "../controllers/registry-controller.js";
+import { findDomain, findStep, heldStepsOf, persistedTypeOf } from "../controllers/registry-controller.js";
 import { pageLacksFor } from "../controllers/authority-controller.js";
 import { describedTpl } from "./shu-markdown.js";
 import { whyTpl } from "./why.js";
@@ -73,6 +73,7 @@ import { LinkRelations } from "@haibun/core/lib/domains/resources.js";
 import { requirementDerivation, stepDerivation, type TBadgeDerivation } from "@haibun/core/lib/domains/state-badge.js";
 import { causeSaid } from "@haibun/core/lib/domains/refusal.js";
 import { eventsAffectLabel } from "@haibun/core/lib/steps/derivations/quad-events.js";
+import { joined } from "./joined.js";
 import { linkTpl, openRef } from "./ref-navigation.js";
 import { nodeIn, type TGraph } from "../domains/graph.js";
 import { ShuElement, type TLinkedData } from "./shu-element.js";
@@ -294,9 +295,6 @@ const feedGoalGraph = (presenter: TGraphPresenter, graph: TGraph): void => {
 	const { quads, clusters } = graphToQuads(graph);
 	presenter.setQuads(quads, clusters);
 };
-
-/** The type the goal's domain `domain` persists as, or the domain where it persists no type of another name. */
-const persistedTypeOf = (domain: string): string => findDomain(domain)?.persistedAs ?? domain;
 
 /** The count of the plans that reach a goal, in words. */
 export const waysToReach = (count: number): string => (count === 1 ? "1 way to reach this" : `${count} ways to reach this`);
@@ -752,7 +750,7 @@ export class ShuUnification extends ShuElement<typeof UnificationViewSchema> {
 	 *  call one, or that it may call none. */
 	private unplannedTpl(plan: string): TemplateResult {
 		const producers = producersOf(this.unification?.forward ?? [], plan, persistedTypeOf);
-		const said = producers.length === 0 ? noPathSaid(plan) : html`${producedDirectlySaid(plan)} ${producers.map((method, at) => html`${at === 0 ? "" : ", "}${stepRef(method)}`)}`;
+		const said = producers.length === 0 ? noPathSaid(plan) : html`${producedDirectlySaid(plan)} ${joined(producers.map((method) => stepRef(method)))}`;
 		return html`<p data-concern=${SHU_CONCERNS["unification-unplanned"]}>${said}</p>`;
 	}
 
@@ -1031,7 +1029,7 @@ export class ShuUnification extends ShuElement<typeof UnificationViewSchema> {
 		const plan = PageHash.hashParam(PLAN_PARAM);
 		const u = this.unification;
 		if (plan === undefined || u === null) return;
-		const planned = planAddress({ criteria: u.criteria, goals: u.goals.map(({ domain }) => ({ domain, type: persistedTypeOf(domain) })) }, plan);
+		const planned = planAddress(u, plan, persistedTypeOf);
 		this.#unplanned = planned === undefined ? plan : undefined;
 		PageHash.mergeHashParams({ [PLAN_PARAM]: undefined, ...planned }, PageHash.HASH_WRITE.replacement);
 		if (planned === undefined) this.requestUpdate();

@@ -121,7 +121,7 @@ export type TRepositoryRules = {
 	/** The git pathspecs of the configs the repository tracks, each of which leaves a secret's value empty, as the environment sets it. */
 	configFiles: readonly string[];
 	/** The git pathspecs of the configs an instance is served from, with each config they extend, none of which loads a test module. Undefined
-	 *  where the repository serves no instance of its own. */
+	 *  where no instance is served from a config of the repository. */
 	servedConfigs?: readonly string[];
 	/** Each config the suite that CI runs lists, by its path from the root, which runs without a .env file. */
 	suite: () => readonly string[];

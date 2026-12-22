@@ -485,9 +485,9 @@ export const RPC_METHOD = {
 	 *  and whether it is unknown. */
 	NOT_THAT: "LogicStepper-notThat",
 	UNKNOWN_WHETHER: "LogicStepper-unknownWhether",
-	/** The claims an axiom line evaluates: an individual's membership, and a class's subsumption. */
 	/** The members a class expression entails, which the authoring view previews. */
 	INDIVIDUALS_OF: "LogicStepper-individualsOf",
+	/** The claims an axiom line evaluates: an individual's membership, and a class's subsumption. */
 	INDIVIDUAL_IS_A: "LogicStepper-individualIsA",
 	EVERY_IS_A: "LogicStepper-everyIsA",
 	SHOW_GRAPH_VIEW: "ShuStepper-showPolymorphicGraphView",

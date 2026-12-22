@@ -3,9 +3,10 @@ import Haibun from "@haibun/core/steps/haibun-stepper.js";
 import { configuredServiceHost } from "@haibun/web-server-hono/domains/web-server.js";
 import { views } from "@haibun/shu/waypoints/backgrounds/views.feature.ts";
 import { domains } from "@haibun/shu/waypoints/backgrounds/domains.feature.ts";
-import { holdsText, namedTarget, normalizeStepKey, stateIs } from "@haibun/shu/test/step-ui.js";
-import { SHU_TARGETS as T, stepCallKey } from "@haibun/shu/domains/concern-targets.js";
+import { callKey, holdsText, namedTarget, stateIs, stepCall, stepInput, stepRun } from "@haibun/shu/test/step-ui.js";
+import { SHU_TARGETS as T } from "@haibun/shu/domains/concern-targets.js";
 import { AUTHORING_CALL, CALL_OUTCOME, RPC_METHOD, SHU_ATTR, SHU_TAG } from "@haibun/shu/domains/elements.js";
+import { hashWithColumns } from "@haibun/shu/page/derivations/address.js";
 import { stepMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
 import { VARIABLES_STEPPER } from "@haibun/core/steps/domains/variables-actions.js";
 import { WAYFARE_STEPPER } from "@haibun/core/lib/steps/domains/waypoint-call.js";
@@ -17,15 +18,12 @@ import { UNDECLARED_DISJOINT } from "@haibun/core/lib/actuality/pipelines/declar
 const { feature, scenario } = withAction(new Haibun());
 
 /** The form of the step `method` on the authoring view: its own target, an input of it, its run control and its preview of an input. */
-const formOf = (method: string) => {
-	const key = stepCallKey(normalizeStepKey(method), AUTHORING_CALL);
-	return {
-		form: T["step-call"](key),
-		input: (param: string) => T["step-input"](`${key}-${param}`),
-		preview: (param: string) => T["step-preview"](`${key}-${param}`),
-		run: T["step-run"](key),
-	};
-};
+const formOf = (method: string) => ({
+	form: stepCall(method, AUTHORING_CALL),
+	input: (param: string) => stepInput(method, AUTHORING_CALL, param),
+	preview: (param: string) => T["step-preview"](`${callKey(method, AUTHORING_CALL)}-${param}`),
+	run: stepRun(method, AUTHORING_CALL),
+});
 const PREVIEW = formOf(RPC_METHOD.INDIVIDUALS_OF);
 const TYPE = formOf(stepMethodName(VARIABLES_STEPPER, "defineHypermediaDomain"));
 const RULE = formOf(stepMethodName(WAYFARE_STEPPER, "saveDeclaration"));
@@ -51,7 +49,7 @@ export const features: TKirejiExport = {
 		scenario({ scenario: "Serve Shu and open the Authoring view" }),
 		'serve shu app at "/haibun"',
 		'webserver is listening for "authoring-panel"',
-		`go to the "${configuredServiceHost()}/haibun#?col=${SHU_TAG.AUTHORING}&active=${SHU_TAG.AUTHORING}" webpage`,
+		`go to the "${configuredServiceHost()}/haibun${hashWithColumns([SHU_TAG.AUTHORING], { active: SHU_TAG.AUTHORING })}" webpage`,
 		`wait for ${TYPE.run}`,
 
 		scenario({ scenario: "A class expression shows its members before anything is saved" }),

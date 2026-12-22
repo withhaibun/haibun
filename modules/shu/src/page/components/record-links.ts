@@ -7,6 +7,7 @@ import { html, type TemplateResult } from "lit";
 import { manchesterOf } from "@haibun/core/lib/records/domains/class-expression.js";
 import { curieOf, type TRecordName } from "@haibun/core/lib/records/domains/unit.js";
 import type { TPageConcern } from "../../domains/concern-targets.js";
+import { joined } from "./joined.js";
 import { linkTpl } from "./ref-navigation.js";
 import { paneHref } from "../derivations/pane-kinds.js";
 
@@ -21,5 +22,5 @@ export function recordsLinkTpl(text: string, records: readonly TRecordName[], co
 	const [only, ...others] = byType;
 	if (only === undefined) return text;
 	if (others.length === 0) return linkTpl(queryHref(...only), text, { concern });
-	return html`${text} (${[only, ...others].map(([type, held], at) => html`${at === 0 ? "" : ", "}${linkTpl(queryHref(type, held), `${type} ${held.length}`, { concern })}`)})`;
+	return html`${text} (${joined([only, ...others].map(([type, held]) => linkTpl(queryHref(type, held), `${type} ${held.length}`, { concern })))})`;
 }

@@ -23,6 +23,8 @@ import { declaredRow, rowLabelOf } from "./rows.js";
 
 /** What a text states: the records its rows declare, in the order the text declares them, and the facts its links state. */
 export type TTextStatements = { readonly declared: readonly TDeclaredRecord[]; readonly facts: readonly TTypedLinkFact[] };
+/** What a text states whose words are another party's, such as a passage of a web page: nothing, whatever its markdown holds. */
+export const NOTHING_STATED: TTextStatements = { declared: [], facts: [] };
 
 /** A link of a row: the fact it states, or the value a literal-ranged rel states of the record the row declares. */
 type TRowLink = { fact: TTypedLinkFact } | { rel: string; value: string; text: string } | undefined;

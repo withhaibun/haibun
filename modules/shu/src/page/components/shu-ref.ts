@@ -9,7 +9,7 @@ import { expandedIri } from "@haibun/core/lib/domains/vocabularies.js";
 import { calledParts, factSeqPath } from "@haibun/core/lib/seq-path.js";
 import { DENOTES, REF_DENOTES, type TIndividualAddress } from "@haibun/core/lib/domains/references.js";
 import type { TContextPattern } from "@haibun/core/lib/conversation/domains/context-patterns.js";
-import { findDomain } from "../controllers/registry-controller.js";
+import { persistedTypeOf } from "../controllers/registry-controller.js";
 import { edgeRecordType, fieldMediaOf, getPropertyDefinition, nameMediaOf } from "../controllers/catalog-controller.js";
 import { stepMethodName, type TStepMethod } from "@haibun/core/lib/steps/domains/step-method.js";
 import type { TAction } from "@haibun/core/lib/domains/actions.js";
@@ -92,8 +92,7 @@ export const sourceRef = (source: TSourceLink, concern?: TPageConcern, said?: st
 	html`<a href=${source.href} target="_blank" rel="noopener" title=${sourceLinkSaid(source)} data-concern=${concern?.concern ?? nothing} data-concern-key=${concern?.key ?? nothing} @click=${(e: Event) => e.stopPropagation()}>${said ?? sourceLinkSaid(source)}</a>`;
 
 /** A domain, by its key, as a link to its view: the view of the type it persists as, or of the domain itself. */
-export const domainRef = (key: TDomainKey, concern?: TPageConcern): TemplateResult =>
-	refTpl({ kind: REF_DENOTES.type, target: { domain: findDomain(key)?.persistedAs ?? key } }, key, concern);
+export const domainRef = (key: TDomainKey, concern?: TPageConcern): TemplateResult => refTpl({ kind: REF_DENOTES.type, target: { domain: persistedTypeOf(key) } }, key, concern);
 
 /** A declared vocabulary relation, linked to its IRI. */
 export const relationRef = (relation: string, concern?: TPageConcern): TemplateResult => {

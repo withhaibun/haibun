@@ -3,11 +3,9 @@
  * record states under its `edit` link. A page doesn't name the step that writes a record; the record's read states it, where
  * the reader holds the write.
  */
-import { LinkRelations } from "@haibun/core/lib/domains/link-relations.js";
-import { statedLevel } from "@haibun/core/lib/domains/access-levels.js";
 import { RECORD_REL, type TCallLink } from "@haibun/core/lib/domains/hypermedia.js";
 import type { TIndividualWithEdges } from "@haibun/core/lib/records/domains/individual-with-edges.js";
-import { callsAmongLinksOf } from "../../derivations/card-model.js";
+import { recordEditOf } from "../../derivations/card-model.js";
 import type { TCallOutcome } from "../../pipelines/call-step.js";
 
 /** One record a reschedule writes: its type, its id and the fields it writes. */
@@ -33,11 +31,8 @@ export async function writeReschedule(scope: TRescheduleScope, updates: readonly
 	for (const { label, id, data } of updates) {
 		const read = await scope.read(label, id);
 		if (!read.ok) throw new Error(unreadRescheduleRefusal(label, id, read.refusal.error));
-		const edit = callsAmongLinksOf(read.value.vertex)[RECORD_REL.edit];
+		const edit = recordEditOf(read.value.vertex);
 		if (edit === undefined) throw new Error(unofferedEditRefusal(label, id));
-		await scope.follow(
-			{ ...edit, params: { ...edit.params, data: { ...data, [LinkRelations.ACCESS_LEVEL.rel]: statedLevel(read.value.vertex[LinkRelations.ACCESS_LEVEL.rel]) } } },
-			RESCHEDULE_WHY,
-		);
+		await scope.follow(edit(data), RESCHEDULE_WHY);
 	}
 }

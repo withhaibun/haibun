@@ -18,6 +18,7 @@ import { defineElement } from "../controllers/element-controller.js";
 import { viewQuery } from "../controllers/view-query-controller.js";
 import { getConcernCatalog, hasCatalog, subSearchFields } from "../controllers/catalog-controller.js";
 import { CountedSchema, statedRecords, type TCounted } from "@haibun/core/lib/domains/hypermedia.js";
+import { joined } from "./joined.js";
 import { countRef, typeRef } from "./shu-ref.js";
 import { resolveLayout } from "../derivations/index-layout.js";
 import { indexOrder, orderText, subSearchesOf } from "../derivations/index-query.js";
@@ -63,7 +64,7 @@ export function summaryParts(query: TViewQuery, control: (text: string, setting:
 }
 
 /** Returns the parts joined by the summary's separator. */
-export const joinedParts = (parts: ReadonlyArray<TemplateResult | string>): TemplateResult => html`${parts.map((part, at) => html`${at === 0 ? "" : " · "}${part}`)}`;
+export const joinedParts = (parts: ReadonlyArray<TemplateResult | string>): TemplateResult => joined(parts, " · ");
 
 export class ShuIndexSummary extends ShuElement<typeof EmptyStateSchema> {
 	/** A one-line reading of a view the model can already read in full when the index is open. */

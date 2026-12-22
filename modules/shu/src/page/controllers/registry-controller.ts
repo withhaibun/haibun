@@ -59,6 +59,9 @@ export const requireStep = (name: string): string => Steps.methodOf(readList(`th
 /** Returns the domain actuality declares under `key`, or undefined where it doesn't declare one or the page hasn't read it. */
 export const findDomain = (key: string): TDomainDiscoveryInfo | undefined => heldList()?.domains[key];
 
+/** Returns the type the domain `domain` persists as, or the domain where it persists no type of another name. */
+export const persistedTypeOf = (domain: string): string => findDomain(domain)?.persistedAs ?? domain;
+
 /** Returns the steps that take a domain and the steps that return it. */
 export const stepsJoining = (name: string): ReturnType<typeof Steps.stepsJoining> => Steps.stepsJoining(readList(`the steps joining ${name}`), name);
 

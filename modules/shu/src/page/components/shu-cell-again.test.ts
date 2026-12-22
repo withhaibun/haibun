@@ -71,7 +71,7 @@ describe("a stale cell's control", () => {
 			if (!found) throw new Error("the cell's control isn't shown yet");
 			return found;
 		});
-		expect(cell.cell).toEqual({ kind: CELL_KIND.step, cell: CELL, accessLevel: Access.private, statement: STATED });
+		expect(cell.cell).toEqual({ kind: CELL_KIND.step, cell: CELL, statement: STATED });
 		await cell.updateComplete;
 		expect(control(cell.shadowRoot, CELL.id)?.textContent).toBe("Evaluate again");
 	});
@@ -90,7 +90,7 @@ describe("a stale cell's control", () => {
 
 	it("shows the refusal of a step cell whose read doesn't offer the page's key its edit call", async () => {
 		const cell = document.body.appendChild(new ShuCellAgain());
-		cell.cell = { kind: CELL_KIND.step, cell: CELL, accessLevel: Access.private, statement: STATED };
+		cell.cell = { kind: CELL_KIND.step, cell: CELL, statement: STATED };
 		await cell.updateComplete;
 		control(cell.shadowRoot, CELL.id)?.click();
 		const refusal = await vi.waitFor(() => {
@@ -115,7 +115,7 @@ describe("a stale cell's control", () => {
 			},
 		});
 		const cell = document.body.appendChild(new ShuCellAgain());
-		cell.cell = { kind: CELL_KIND.step, cell: CELL, accessLevel: Access.private, statement: STATED, assuming: set };
+		cell.cell = { kind: CELL_KIND.step, cell: CELL, statement: STATED, assuming: set };
 		await cell.updateComplete;
 		control(cell.shadowRoot, CELL.id)?.click();
 		const proved = await vi.waitFor(() => {

@@ -49,6 +49,8 @@ describeRepositoryRules({
 	},
 	prose: { roots: [...sources, ...features, "e2e-tests", "docs", "scripts"], exclude: [] },
 	downstreamNames: ["spopg", "muskeg", "Triton"],
+	// The config that the configs of served instances extend.
+	servedConfigs: ["modules/cli/config.base.json"],
 	configFiles: [":(glob)**/config*.json"],
 	suite: () => suiteConfigFiles(join(REPOSITORY, "e2e.json"), fileSystem).map((config) => relative(REPOSITORY, config)),
 	suiteSample: "modules/shu/tests",

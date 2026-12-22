@@ -4,11 +4,13 @@
  * declares, so a card doesn't take a component's own rule for any type.
  */
 import { LinkRelations, type TIncomingTally } from "@haibun/core/lib/domains/resources.js";
+import { statedLevel } from "@haibun/core/lib/domains/access-levels.js";
 import * as z from "zod";
 import { MEDIA_TYPE } from "@haibun/core/lib/domains/media-types.js";
 import {
 	CallLinkSchema,
 	CountedSchema,
+	RECORD_REL,
 	cardSlotsOf,
 	tallyEdgesOf,
 	talliesOf,
@@ -88,6 +90,18 @@ const textOf = (value: unknown): string | undefined => (typeof value === "string
 
 /** The calls a record's `_links` states, by rel. */
 const CallLinksSchema = z.record(z.string(), CallLinkSchema);
+
+/** The write of a record: returns the call that writes `data` to it, at the level its read stated. */
+export type TRecordEdit = (data: Readonly<Record<string, unknown>>) => TCallLink;
+
+/** Returns the write of the record a read returned as `record`, through the call the read states under its `edit` link, or undefined where
+ *  the reader isn't offered it. A write states the level the record is written at, which is the level its read stated. */
+export function recordEditOf(record: Readonly<Record<string, unknown>>): TRecordEdit | undefined {
+	const edit = callsAmongLinksOf(record)[RECORD_REL.edit];
+	if (edit === undefined) return undefined;
+	const level = { [LinkRelations.ACCESS_LEVEL.rel]: statedLevel(record[LinkRelations.ACCESS_LEVEL.rel]) };
+	return (data) => ({ ...edit, params: { ...edit.params, data: { ...data, ...level } } });
+}
 
 /** Returns the calls among the links a record's `_links` states: each link that names a step's method. A link to a record, such as a
  *  record's `self`, isn't a call. */

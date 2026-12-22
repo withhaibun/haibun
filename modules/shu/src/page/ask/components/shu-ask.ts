@@ -23,6 +23,7 @@ import { SHOW_CONTROLS_FIELD, ShuElement, type TLinkedData } from "../../compone
 import { disclosure, iconToggle, shuBaseStyles, shuIconButtonStyles, SHU_ACCENT_CONTROL_CSS, SHU_METADATA_CSS } from "../../components/styles.js";
 import { acts, actsInReplyTo, reads } from "../../domains/links.js";
 import { conduit } from "../../controllers/conduit-controller.js";
+import { readAsDataUrl } from "../../browser/controllers/file-controller.js";
 import { isImageFormat } from "@haibun/core/lib/domains/media-types.js";
 import { DENOTES, IndividualAddressSchema, individualRemedy, type TIndividualAddress } from "@haibun/core/lib/domains/references.js";
 import { REFUSAL_CAUSE, type TRefusalCause } from "@haibun/core/lib/domains/refusal.js";
@@ -88,6 +89,7 @@ import { sessionLabel, type TListedSession } from "../derivations/session-label.
 import "../../components/shu-combobox.js";
 import { LinkCompletionController } from "../../controllers/link-completion-controller.js";
 import { linkVocabulary, searchLinkTargets } from "../../controllers/read-controller.js";
+import { joined } from "../../components/joined.js";
 import { linkCompletionTemplate } from "../../components/link-completion.js";
 import "../../components/shu-field.js";
 import { LoadController } from "../../controllers/load-controller.js";
@@ -150,16 +152,6 @@ function modelTypes(): string[] {
 /** A file the reader added to a question: its name, the record actuality keeps it as, and the page's own copy of it where
  *  it is an image. */
 type TAddedFile = { name: string; record: TContextIndividual; shown?: string };
-
-/** A file's bytes as a data: URL. */
-function readAsDataUrl(file: Blob): Promise<string> {
-	return new Promise((resolve, reject) => {
-		const reader = new FileReader();
-		reader.onload = () => resolve(String(reader.result));
-		reader.onerror = () => reject(reader.error === null ? new Error(`the file ${file instanceof File ? file.name : "chosen"} couldn't be read`) : reader.error);
-		reader.readAsDataURL(file);
-	});
-}
 
 /** What the chat stores between visits: the model that receives a question, and how many chained tool calls a turn may make.
  *  The view hash addresses the conversation, so the chat doesn't store it. */
@@ -533,7 +525,7 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 		const writing = this.#assumeWriting;
 		const refused = this.#assumeRefused;
 		return html`<span class="forking" data-concern=${SHU_CONCERNS["chat-discussing"]}
-			>Discussing ${records.map((record, at) => html`${at === 0 ? "" : ", "}${record}`)}${inReplyTo === undefined ? "" : `, ${AS_BRANCH_OF_TURN}`}${
+			>Discussing ${joined(records)}${inReplyTo === undefined ? "" : `, ${AS_BRANCH_OF_TURN}`}${
 				assuming === undefined
 					? ""
 					: html`, <span data-concern=${SHU_CONCERNS["chat-assuming"]} ${liveStatus(`The steps of this branch run assuming ${assuming.persistedAs} ${assuming.id}`)}>assuming ${recordRef(assuming)}</span>`

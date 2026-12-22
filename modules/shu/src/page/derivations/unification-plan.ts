@@ -13,15 +13,16 @@ import { featureOfTestId } from "@haibun/core/lib/records/derivations/suite-runs
 import type { TStepDefinition } from "@haibun/core/lib/steps/domains/step-discovery.js";
 
 /** The address in the Unification view that plans a path to the record `plan`, a typed CURIE: its criterion, else its type's goal; or
- *  undefined where the unification neither lists it as a criterion nor holds a goal of its type. A goal states its domain, and the type
- *  the domain persists as, which a record's CURIE names. */
+ *  undefined where the unification neither lists it as a criterion nor holds a goal of its type. A goal states its domain, and
+ *  `typeOfDomain` returns the type the domain persists as, which a record's CURIE names. */
 export function planAddress(
-	{ criteria, goals }: { readonly criteria: readonly { readonly address: string }[]; readonly goals: readonly { readonly domain: string; readonly type: string }[] },
+	{ criteria, goals }: { readonly criteria: readonly { readonly address: string }[]; readonly goals: readonly { readonly domain: string }[] },
 	plan: string,
+	typeOfDomain: (domain: string) => string,
 ): { readonly [UNIFICATION_PARAM.CRITERION]: string } | { readonly [UNIFICATION_PARAM.GOAL]: string } | undefined {
 	if (criteria.some(({ address }) => address === plan)) return { [UNIFICATION_PARAM.CRITERION]: plan };
 	const type = typeOfPlan(plan);
-	const goal = goals.find((held) => held.type === type);
+	const goal = goals.find(({ domain }) => typeOfDomain(domain) === type);
 	return goal === undefined ? undefined : { [UNIFICATION_PARAM.GOAL]: goal.domain };
 }
 

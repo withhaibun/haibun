@@ -350,14 +350,15 @@ export async function readProseLinks(
 /** Creates a Note individual that owns its markdown body as a Body, with the period it describes and the edges `stated` adds,
  *  and returns its id. `step` is the record name of the step that writes it, which with its author and its text is the Note's
  *  key, and `at` (an ISO time) is the Note's `generatedAtTime`. The `note` and `annotate` acts both call it. `name` titles the node by the truncated note text and not by its id. The
- *  note is markdown, so readTypedLinks derives the facts its links state with the Note as their subject. */
+ *  note is markdown, so readTypedLinks derives the facts its links state with the Note as their subject, or records `provenance.statements`
+ *  in their place. */
 export async function createNote(
 	store: TReadingStore,
 	vocab: TLinkVocabulary,
 	written: TNoteWriter,
 	text: string,
 	stated?: { start?: string; end?: string; edges?: Readonly<Record<string, unknown>> },
-	provenance?: { seqPath?: string },
+	provenance?: { seqPath?: string; statements?: TTextStatements },
 ): Promise<string> {
 	const noteId = await store.create({
 		"@type": NOTE_LABEL,
@@ -429,12 +430,13 @@ async function anchorPassages(
 
 /** Writes a W3C Web Annotation anchored in (label, id): the anchor passage (oa:hasTarget), the note and, for a linking
  *  annotation, each further anchored passage the note cross-references (oa:hasBody linksTo). The quote carries optional
- *  prefix and suffix context so the annotated passage resolves to one occurrence. Every annotate variant calls it. */
+ *  prefix and suffix context so the annotated passage resolves to one occurrence. `statements` is what the note's text states, where
+ *  its writer didn't write the text itself. Every annotate variant calls it. */
 export async function writeAnnotation(
 	store: TReadingStore,
 	vocab: TLinkVocabulary,
 	written: TNoteWriter,
-	a: TAnnotatedPassage & { text: string; at?: string; until?: string; links?: TQuoteAnchor[]; audience?: string },
+	a: TAnnotatedPassage & { text: string; at?: string; until?: string; links?: TQuoteAnchor[]; audience?: string; statements?: TTextStatements },
 ): Promise<{ noteId: string; specificResourceId: string; linkedSpecificResourceIds?: string[] }> {
 	// `at` and `until` bound the period the note describes, such as a milestone's week. They are stored as
 	// startedAtTime and endedAtTime so time-placed views such as gantt show the note over its period. `generatedAtTime`
@@ -452,7 +454,14 @@ export async function writeAnnotation(
 	const reference = (id: string) => referenceTo(SPECIFIC_RESOURCE_LABEL, id);
 	const links = linkedSpecificResourceIds.length === 0 ? {} : { [LinkRelations.LINKS_TO.rel]: linkedSpecificResourceIds.map(reference) };
 	const edges = { [LinkRelations.TARGET.rel]: reference(specificResourceId), ...links, ...(posted === undefined ? {} : posted.edge) };
-	const noteId = await createNote(store, vocab, { ...written, accessLevel }, a.text, { start: a.at, end: a.until, edges });
+	const noteId = await createNote(
+		store,
+		vocab,
+		{ ...written, accessLevel },
+		a.text,
+		{ start: a.at, end: a.until, edges },
+		a.statements === undefined ? undefined : { statements: a.statements },
+	);
 	await assertNoteGrounded(store, noteId);
 	return { noteId, specificResourceId, ...(linkedSpecificResourceIds.length > 0 ? { linkedSpecificResourceIds } : {}) };
 }

@@ -16,7 +16,7 @@ import { ClockController } from "../../controllers/clock-controller.js";
 import { subscribeBatchedEvents } from "../../controllers/event-stream-controller.js";
 import { UNIFICATION_REREAD_MS, unificationRead } from "../../controllers/read-controller.js";
 import { hasConduit } from "../../controllers/conduit-controller.js";
-import { findDomain } from "../../controllers/registry-controller.js";
+import { persistedTypeOf } from "../../controllers/registry-controller.js";
 import { typeShownIn } from "../../controllers/catalog-controller.js";
 import { mountGraphPresenter, presenterIn } from "../../controllers/presenter-controller.js";
 import { noteActualityFeature } from "../../client-cache/controllers/device-controller.js";
@@ -31,7 +31,7 @@ import { persistingUnder, provideGraphScope } from "./graph-scope.js";
 export const CHAIN_GRAPH = { slot: "domain-chain-graph", scope: "domain-chain" } as const;
 
 /** What the chain links its nodes to: the view of the type each domain persists as, which the registry states, and a step's record. */
-const chainLinks = (): TChainLinks => ({ typeOf: (domain) => findDomain(domain)?.persistedAs ?? domain, stepShownAs: () => typeShownIn(SHU_TAG.STEP_DETAIL) });
+const chainLinks = (): TChainLinks => ({ typeOf: persistedTypeOf, stepShownAs: () => typeShownIn(SHU_TAG.STEP_DETAIL) });
 
 /** The name the step-end re-read is held under. */
 const REREAD = "reread";

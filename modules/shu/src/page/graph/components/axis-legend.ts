@@ -6,6 +6,7 @@ import { html, nothing, type TemplateResult } from "lit";
 import { effortText } from "@haibun/core/lib/actuality/domains/record-time.js";
 import { finishDay, forecastParts } from "@haibun/core/lib/records/domains/plan-forecast.js";
 import { curieOf, type TRecordName } from "@haibun/core/lib/records/domains/unit.js";
+import { joined } from "../../components/joined.js";
 import { recordsLinkTpl } from "../../components/record-links.js";
 import { pageConcern } from "../../../domains/concern-targets.js";
 import type { TAxisLegend } from "./render-type.js";
@@ -22,7 +23,7 @@ function forecastSentence({ forecast }: TAxisLegend): TemplateResult | typeof no
 	const { records } = forecast;
 	const read = [...new Map([...records.open, ...records.atWork, ...records.weighed].map((record) => [curieOf(record), record])).values()];
 	const atWork = records.atWork.length === 0 ? records.open : records.atWork;
-	const parts = forecastParts(forecast).map(({ of, text }, at) => html`${at === 0 ? "" : ", "}${linked(of, text, of === "atWork" ? atWork : records[of])}`);
+	const parts = joined(forecastParts(forecast).map(({ of, text }) => linked(of, text, of === "atWork" ? atWork : records[of])));
 	return sentence(html`Finish forecast ${linked("finish", finishDay(forecast.finishMs), read)}, from ${parts}`);
 }
 

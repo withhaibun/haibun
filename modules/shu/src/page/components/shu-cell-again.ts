@@ -8,17 +8,15 @@
  */
 import { html, css, nothing, type TemplateResult } from "lit";
 import { property } from "lit/decorators.js";
-import type { TCallLink } from "@haibun/core/lib/domains/hypermedia.js";
 import type { TIndividualAddress } from "@haibun/core/lib/domains/references.js";
 import { liveStatus } from "./accessible-attributes.js";
 import { recordRef } from "./shu-ref.js";
 import { SHU_CONCERNS } from "../../domains/concern-targets.js";
 import { SHU_EVENT, SHU_TAG } from "../../domains/elements.js";
 import { CELL_KIND, cellAgainOf, type TCellAgain } from "../derivations/cell-again.js";
-import { RECORD_REL } from "@haibun/core/lib/domains/hypermedia.js";
 import type { TStaleness } from "@haibun/core/lib/records/domains/individual-with-edges.js";
 import type { TPageConcern } from "../../domains/concern-targets.js";
-import { callsAmongLinksOf } from "../derivations/card-model.js";
+import { recordEditOf, type TRecordEdit } from "../derivations/card-model.js";
 import { conversations } from "../controllers/registry-controller.js";
 import { stalenessBadgeTpl } from "./state-badge.js";
 import { evaluateCellAgain } from "../controllers/cell-again-controller.js";
@@ -44,8 +42,8 @@ export class ShuCellAgain extends ShuElement<typeof EmptyStateSchema> {
 
 	/** The stale cell the control evaluates again. */
 	@property({ attribute: false }) accessor cell: TCellAgain | undefined = undefined;
-	/** The call the cell's read states under its `edit` link, which a step cell's dispatch writes it through. */
-	@property({ attribute: false }) accessor edit: TCallLink | undefined = undefined;
+	/** The write the cell's read offers of it, which a step cell's dispatch writes it through. */
+	@property({ attribute: false }) accessor edit: TRecordEdit | undefined = undefined;
 
 	/** Whether a step cell's dispatch runs, the refusal of the last one, and the assertion set the last one was proved under. */
 	#running = false;
@@ -122,5 +120,5 @@ export function staleCellTpl(
 		stale,
 		conversations().map(({ targetType }) => targetType),
 	);
-	return cell === undefined ? badge : html`${badge} <shu-cell-again .cell=${cell} .edit=${callsAmongLinksOf(vertex)[RECORD_REL.edit]}></shu-cell-again>`;
+	return cell === undefined ? badge : html`${badge} <shu-cell-again .cell=${cell} .edit=${recordEditOf(vertex)}></shu-cell-again>`;
 }
