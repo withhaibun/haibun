@@ -241,6 +241,8 @@ export const listWith = <T>(list: readonly T[], member: T, holds: boolean): T[] 
 /** A line of a record's parts, such as its task states or its links to the graph, each spaced from the next and on one baseline. */
 export const SHU_ROW_LINE_CSS = ".row-line { display: flex; flex-wrap: wrap; gap: var(--shu-space-2); align-items: baseline; }";
 export const SHU_ACCENT_CSS = "background: var(--shu-accent); color: var(--shu-accent-fg);";
+/** The look of a filled control. A rule that states it selects `button.<class>:not(:disabled)`, since a selector of a class alone gives way
+ *  to the base sheet's hover, which would replace the fill beneath the control's light text. */
 export const SHU_ACCENT_CONTROL_CSS = `${SHU_ACCENT_CSS} border-color: var(--shu-accent);`;
 export const SHU_SOFT_SELECTION_CSS = "background: var(--shu-accent-soft); border-color: var(--shu-accent);";
 export const SHU_CARD_CSS =

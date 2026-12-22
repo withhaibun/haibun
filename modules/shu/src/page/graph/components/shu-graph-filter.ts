@@ -145,7 +145,7 @@ export class ShuGraphFilter extends ShuElement<typeof StateSchema> {
 			input[type=range] { width: var(--shu-field-control-width); }
 			.quad-count { color: var(--shu-fg-faded); }
 			.solo { cursor: pointer; background: var(--shu-bg); color: var(--shu-fg); border: var(--shu-border-w) solid var(--shu-border); border-radius: var(--shu-radius); padding: var(--shu-space-1) var(--shu-space-2); line-height: 1; }
-			.solo[aria-pressed="true"] { ${unsafeCSS(SHU_ACCENT_CONTROL_CSS)} }
+			button.solo[aria-pressed="true"]:not(:disabled) { ${unsafeCSS(SHU_ACCENT_CONTROL_CSS)} }
 			:host([data-solo-waiting]) shu-chip-group { cursor: crosshair; }
 		`,
 	];

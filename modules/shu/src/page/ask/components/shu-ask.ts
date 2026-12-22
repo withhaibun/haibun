@@ -248,7 +248,7 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 			border-radius: var(--shu-radius); font: inherit; font-size: var(--shu-font-md);
 			cursor: pointer; flex-shrink: 0; min-height: var(--shu-input-h);
 		}
-		.send-btn { ${unsafeCSS(SHU_ACCENT_CONTROL_CSS)} }
+		button.send-btn:not(:disabled) { ${unsafeCSS(SHU_ACCENT_CONTROL_CSS)} }
 		.stop-btn { background: var(--shu-error); color: var(--shu-accent-fg); border-color: var(--shu-error); }
 		.send-btn:hover, .stop-btn:hover { filter: brightness(1.1); }
 	`,
@@ -533,7 +533,7 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 		const writing = this.#assumeWriting;
 		const refused = this.#assumeRefused;
 		return html`<span class="forking" data-concern=${SHU_CONCERNS["chat-discussing"]}
-			>Discussing ${records}${inReplyTo === undefined ? "" : `, ${AS_BRANCH_OF_TURN}`}${
+			>Discussing ${records.map((record, at) => html`${at === 0 ? "" : ", "}${record}`)}${inReplyTo === undefined ? "" : `, ${AS_BRANCH_OF_TURN}`}${
 				assuming === undefined
 					? ""
 					: html`, <span data-concern=${SHU_CONCERNS["chat-assuming"]} ${liveStatus(`The steps of this branch run assuming ${assuming.persistedAs} ${assuming.id}`)}>assuming ${recordRef(assuming)}</span>`

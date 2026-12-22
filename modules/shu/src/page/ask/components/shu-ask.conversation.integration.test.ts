@@ -879,7 +879,9 @@ describe("a discussion of a badge", () => {
 		barTurn();
 		const { pane } = await aPage();
 		await pane.discuss({ patterns: BADGE, inReplyTo: RESTORED });
-		expect(inside<HTMLElement>(pane.shadowRoot, targetSelector(SHU_TARGETS["chat-discussing"])).textContent).toContain(AS_BRANCH_OF_TURN);
+		const discussing = inside<HTMLElement>(pane.shadowRoot, targetSelector(SHU_TARGETS["chat-discussing"])).textContent;
+		expect(discussing).toContain(AS_BRANCH_OF_TURN);
+		expect(discussing, "a comma separates the records").toMatch(/^\s*Discussing [^,]*, [^,]*,/);
 		await submit(pane, "why is this refuted");
 		expect(sent.at(-1)).toMatchObject({ inReplyTo: RESTORED, patterns: [...OTHER.bundle.patterns, ...BADGE] });
 	});
