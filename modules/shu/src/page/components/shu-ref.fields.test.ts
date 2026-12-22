@@ -9,6 +9,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { render } from "lit";
 import { LinkRelations, PRINCIPAL_LABEL } from "@haibun/core/lib/domains/resources.js";
 import { REF_DENOTES } from "@haibun/core/lib/domains/references.js";
+import { recordIri } from "@haibun/core/lib/records/derivations/record-iri.js";
 import { provideLayout } from "../../test/jsdom-layout.js";
 import { fieldRef } from "./shu-ref.js";
 import "./shu-ref-element.js";
@@ -20,8 +21,6 @@ const [EMAIL, PERSON, NOTE] = ["Email", "Person", "Note"];
 const [SENDER, SUBJECT] = ["from", "subject"];
 const ADDRESS = "sender@example.com";
 const KEY = "did:key:z6MkexampleKey";
-/** The IRI prefix of the records a case names. */
-const RECORDS = "ex:";
 const META: TCatalogSpec = {
 	types: [EMAIL, PERSON, NOTE],
 	idFields: { [EMAIL]: "messageId", [PERSON]: "id", [NOTE]: "id" },
@@ -62,7 +61,7 @@ describe("a key a delegation names", () => {
 describe("an items table", () => {
 	it("links each item that names its type and identity to that record", async () => {
 		const column = document.body.appendChild(new ShuEntityColumn());
-		column.openProducts({ _type: NOTE, _summary: "n-1", id: "n-1", title: "a note", listed: [{ "@id": `${RECORDS}note/n-2`, "@type": NOTE, title: "another" }] });
+		column.openProducts({ _type: NOTE, _summary: "n-1", id: "n-1", title: "a note", listed: [{ "@id": recordIri(NOTE, "n-2"), "@type": NOTE, title: "another" }] });
 		await column.updateComplete;
 		const linked = [...(column.shadowRoot?.querySelectorAll(".items-table a") ?? [])].map((anchor) => anchor.getAttribute("href"));
 		expect(linked).toEqual([paneHref({ paneType: "entity", persistedAs: NOTE, id: "n-2" })]);

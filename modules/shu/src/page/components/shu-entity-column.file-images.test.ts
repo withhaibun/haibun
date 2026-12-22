@@ -5,7 +5,6 @@
  * one file reference, whose bytes are read through the call the File's type declares.
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
-import { heldRecordIri } from "@haibun/core/lib/test/declared-types.js";
 import { counted } from "@haibun/core/lib/domains/hypermedia.js";
 import { MEDIA_TYPE } from "@haibun/core/lib/domains/media-types.js";
 import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
@@ -16,6 +15,7 @@ import { catalogOf, type TCatalogSpec } from "../../test/catalog-fixture.js";
 import { endPage } from "../adapters/page-held.js";
 import { SHU_TARGETS } from "../../domains/concern-targets.js";
 import { SHU_TAG } from "../../domains/elements.js";
+import { recordIri } from "@haibun/core/lib/records/derivations/record-iri.js";
 
 /** A plan row that names one image it changed, and describes its goal with another. */
 const SPEC: TCatalogSpec = {
@@ -27,7 +27,7 @@ const SPEC: TCatalogSpec = {
 	links: { File: { content: { method: "FileStepper-contentOf", param: "file", summary: "Open the file" } } },
 };
 const ACTION_VERTEX = {
-	"@id": heldRecordIri("Action", "a1"),
+	"@id": recordIri("Action", "a1"),
 	id: "a1",
 	name: "Show the images",
 	description: "A goal ![the shot](#File:docs%2Fshot.png) shows what it leaves behind.",
@@ -53,7 +53,7 @@ async function openActionColumn(): Promise<ShuEntityColumn> {
 	const inner = makeEntityDispatch({
 		entity: () => ({
 			vertex: ACTION_VERTEX,
-			edges: [{ type: "object", direction: "out", target: { "@id": heldRecordIri("File", "docs/shot.png"), "@type": "File", id: "docs/shot.png", name: "shot.png" } }],
+			edges: [{ type: "object", direction: "out", target: { "@id": recordIri("File", "docs/shot.png"), "@type": "File", id: "docs/shot.png", name: "shot.png" } }],
 			incomingCount: counted(0),
 			stale: { invalidation: null },
 			corrected: { correction: null },

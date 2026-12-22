@@ -8,7 +8,7 @@ import type { TProcessGrant } from "@haibun/core/lib/steps/domains/stepper.js";
 import path from "node:path";
 import { holdEnvironment, holdShellEnvironment } from "@haibun/core/lib/actuality/domains/held-module-options.js";
 import { newActualityId } from "@haibun/core/lib/rpc-wire.js";
-import { HAIBUN_RECORD_NAMESPACE } from "@haibun/core/lib/domains/resources.js";
+import { UNSERVED_RECORDS } from "@haibun/core/lib/domains/resources.js";
 import type { TSpecl, TFeaturesBackgrounds } from "@haibun/core/lib/actuality.js";
 import type { TBase, TProtoOptions, TWorld } from "@haibun/core/lib/world.js";
 import { BASE_PREFIX, CHECK_NO, CHECK_YES, ICON_FEATURE, INHERITED_OPTIONS, NDJSON, PORT_OFFSET, STAY, Timer, TExecutorResult } from "@haibun/core/lib/domains/protocol.js";
@@ -581,7 +581,7 @@ function getCliWorld(protoOptions: TProtoOptions, bases: TBase, ports: TCliPorts
 		tag,
 		runtime: {
 			actualityId: newActualityId(),
-			records: HAIBUN_RECORD_NAMESPACE,
+			records: UNSERVED_RECORDS,
 			actuality: actualityMachine(),
 			levels: new Map(),
 			stepResults: [],

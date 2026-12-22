@@ -2,12 +2,12 @@
  * A test site's Task t1, whose title the Body b1 quotes in a passage a step extracted: the Task cites the passage as evidence of its
  * value, and the passage names its quote by its selector, its source and the step that generated it.
  */
-import { heldRecordIri } from "@haibun/core/lib/test/declared-types.js";
 import { counted } from "@haibun/core/lib/domains/hypermedia.js";
 import { BODY_DIGEST, BODY_LABEL, EVIDENCE_EDGE, LinkRelations, SEQ_PATH_LABEL, SOURCE_DIGEST, SPECIFIC_RESOURCE_LABEL } from "@haibun/core/lib/domains/resources.js";
 import { EARL_ASSERTION_EDGE, EARL_LABEL } from "@haibun/core/lib/domains/earl.js";
 import type { TCatalogSpec } from "./catalog-fixture.js";
 import { curieOf } from "@haibun/core/lib/records/domains/unit.js";
+import { recordIri } from "@haibun/core/lib/records/derivations/record-iri.js";
 
 /** The passage of the Body b1 that quotes the Task's title. */
 export const QUOTE = { exact: "a task", prefix: "the title is ", suffix: " today" };
@@ -24,11 +24,11 @@ export const B1_DIGEST = "the digest of b1";
 export const quotedTaskReads = (stated: string) => (params: Record<string, unknown>) =>
 	params.label === SPECIFIC_RESOURCE_LABEL
 		? {
-				vertex: { "@id": heldRecordIri(SPECIFIC_RESOURCE_LABEL, "sr1"), [SOURCE_DIGEST]: stated, [LinkRelations.WAS_GENERATED_BY.rel]: [{ "@id": curieOf(EXTRACTED_BY) }] },
+				vertex: { "@id": recordIri(SPECIFIC_RESOURCE_LABEL, "sr1"), [SOURCE_DIGEST]: stated, [LinkRelations.WAS_GENERATED_BY.rel]: [{ "@id": curieOf(EXTRACTED_BY) }] },
 				edges: [
 					{ type: LinkRelations.HAS_SELECTOR.rel, direction: "out", target: QUOTE },
-					{ type: LinkRelations.HAS_SOURCE.rel, direction: "out", target: { "@id": heldRecordIri(BODY_LABEL, "b1"), "@type": BODY_LABEL } },
-					{ type: LinkRelations.WAS_GENERATED_BY.rel, direction: "out", target: { "@id": heldRecordIri(SEQ_PATH_LABEL, EXTRACTING_STEP) } },
+					{ type: LinkRelations.HAS_SOURCE.rel, direction: "out", target: { "@id": recordIri(BODY_LABEL, "b1"), "@type": BODY_LABEL } },
+					{ type: LinkRelations.WAS_GENERATED_BY.rel, direction: "out", target: { "@id": recordIri(SEQ_PATH_LABEL, EXTRACTING_STEP) } },
 				],
 				incomingCount: counted(0),
 				stale: { invalidation: null },
@@ -37,7 +37,7 @@ export const quotedTaskReads = (stated: string) => (params: Record<string, unkno
 			}
 		: params.label === BODY_LABEL
 			? {
-					vertex: { "@id": heldRecordIri(BODY_LABEL, "b1"), id: "b1", [BODY_DIGEST]: B1_DIGEST },
+					vertex: { "@id": recordIri(BODY_LABEL, "b1"), id: "b1", [BODY_DIGEST]: B1_DIGEST },
 					edges: [],
 					incomingCount: counted(0),
 					stale: { invalidation: null },
@@ -45,8 +45,8 @@ export const quotedTaskReads = (stated: string) => (params: Record<string, unkno
 					taskStates: { tasks: [] },
 				}
 			: {
-					vertex: { "@id": heldRecordIri("Task", "t1"), title: QUOTE.exact, status: "open" },
-					edges: [{ type: EVIDENCE_EDGE.rel, direction: "out", target: { "@id": heldRecordIri(SPECIFIC_RESOURCE_LABEL, "sr1") } }],
+					vertex: { "@id": recordIri("Task", "t1"), title: QUOTE.exact, status: "open" },
+					edges: [{ type: EVIDENCE_EDGE.rel, direction: "out", target: { "@id": recordIri(SPECIFIC_RESOURCE_LABEL, "sr1") } }],
 					incomingCount: counted(0),
 					stale: { invalidation: null },
 					corrected: { correction: null },

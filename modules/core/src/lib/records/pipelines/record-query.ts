@@ -35,7 +35,7 @@ type TRecordRead = (query: TGraphQuery) => Promise<TGraphQueryResult | { refused
 /** Returns the parts of `expression` as the world's declarations compile them within `label`, or why it doesn't read. */
 function compiledIn(world: TWorld, expression: string, label: string | undefined): ReturnType<typeof compiledExpression> | { refused: string } {
 	try {
-		return compiledExpression(parseClassExpression(expression), label, filterableOf(readDeclarationsOf(world.domains, world.runtime.records)));
+		return compiledExpression(parseClassExpression(expression), label, filterableOf(readDeclarationsOf(world.domains)));
 	} catch (caught) {
 		return { refused: errorDetail(caught) };
 	}

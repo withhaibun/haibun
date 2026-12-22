@@ -69,7 +69,7 @@ describe("a thread without replies", () => {
 
 	it("presents the records of its items, each by its own type or the thread's", () => {
 		const view = new ShuThreadColumn();
-		view.openItems([{ "@id": recordIri("record", EMAIL, "e1"), "@type": EMAIL }, { "@id": recordIri("record", EMAIL, "e2") }], EMAIL);
+		view.openItems([{ "@id": recordIri(EMAIL, "e1"), "@type": EMAIL }, { "@id": recordIri(EMAIL, "e2") }], EMAIL);
 		expect(view.presents()).toEqual([
 			{ label: EMAIL, id: "e1" },
 			{ label: EMAIL, id: "e2" },
@@ -136,7 +136,7 @@ describe("a thread card's sender", () => {
 
 	it("links the sender, the field its type declares with the attribution rel, in a row the virtualizer draws", async () => {
 		const thread = document.body.appendChild(new ShuThreadColumn());
-		thread.openItems([{ "@id": `ex:email/${MESSAGE}`, "@type": EMAIL, messageId: MESSAGE, [SENDER]: ADDRESS, [SUBJECT]: "hello" }], EMAIL);
+		thread.openItems([{ "@id": recordIri(EMAIL, MESSAGE), "@type": EMAIL, messageId: MESSAGE, [SENDER]: ADDRESS, [SUBJECT]: "hello" }], EMAIL);
 		await thread.updateComplete;
 		const sender = thread.shadowRoot?.querySelector(`shu-virtual-column ${targetSelector(SHU_TARGETS["thread-sender"])}`);
 		expect(sender?.getAttribute("linkTarget")).toBe(JSON.stringify({ persistedAs: PERSON, id: ADDRESS }));

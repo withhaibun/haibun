@@ -135,10 +135,9 @@ export class FeatureVariables {
 		this.store = new QuadStore(
 			prevStore === undefined ? newStoreChain() : prevStore.storeChain(),
 			this.storeLevels(),
-			() => readDeclarationsOf(world.domains, world.runtime.records),
+			() => readDeclarationsOf(world.domains),
 			declaredRecordsReader(
 				() => world.domains,
-				() => world.runtime.records,
 				(message) => world.eventLogger.warn(message),
 			),
 			layer,
@@ -185,10 +184,9 @@ export class FeatureVariables {
 		return new QuadStore(
 			newStoreChain(),
 			this.storeLevels(),
-			() => readDeclarationsOf(this.world.domains, this.world.runtime.records),
+			() => readDeclarationsOf(this.world.domains),
 			declaredRecordsReader(
 				() => this.world.domains,
-				() => this.world.runtime.records,
 				(message) => this.world.eventLogger.warn(message),
 			),
 			layer,

@@ -11,7 +11,7 @@ vi.mock("../../controllers/read-controller.js", () => ({ queryRead: (query: unkn
 vi.mock("../../controllers/view-query-controller.js", () => ({ appAccessLevel: () => "private" }));
 
 const WORKER = "did:key:zWorker";
-const record = (label: string, id: string, fields: Record<string, unknown>) => ({ "@type": label, "@id": recordIri("hbn", label, id), id, ...fields });
+const record = (label: string, id: string, fields: Record<string, unknown>) => ({ "@type": label, "@id": recordIri(label, id), id, ...fields });
 const held = (vertices: Record<string, unknown>[]) => ({ ok: true, value: { vertices } });
 const settled = () => new Promise((done) => setTimeout(done));
 

@@ -13,7 +13,6 @@
  * deleting the cached module) sees the same singleton store.
  */
 import { hasValue } from "@haibun/core/lib/records/domains/class-expression.js";
-import { heldRecordIri } from "@haibun/core/lib/test/declared-types.js";
 import { catalogOf, declareCatalog, declareRegistry, declareSpec, declareGraphSpec } from "../../../test/catalog-fixture.js";
 import { heldOwnRootActions, requiredActionOf } from "../../controllers/registry-controller.js";
 import { serveThePage, setupShuTest, stepsShown, newPage, type TDispatch } from "../../../test/setup.js";
@@ -39,6 +38,7 @@ import { selectValuesFor, queryGraph, readIndividual } from "../../controllers/r
 import { SUB_SEARCH_BOUND } from "../../derivations/catalog.js";
 import { STALE_FIELD, STALENESS_UNREAD } from "@haibun/core/lib/records/domains/individual-with-edges.js";
 import { measureResponse, statedAgainst } from "@haibun/core/lib/test/response-size.js";
+import { recordIri } from "@haibun/core/lib/records/derivations/record-iri.js";
 
 /** Stream one subject's quads as a single batch, mirroring how SSE delivers an upsert. */
 function feedSubject(type: string, subject: string, props: number): void {
@@ -421,7 +421,7 @@ describe("the rows a graph query names, without a server to query", () => {
 		// doesn't read staleness, so the row states that its read didn't.
 		expect((await queryGraph({ label: "Email", accessLevel: AccessQuery.all, expression: hasValue("folder", "Sent"), bound: pageBound(PAGE_ROWS) })).vertices).toEqual([
 			{
-				"@id": heldRecordIri("Email", "b"),
+				"@id": recordIri("Email", "b"),
 				"@type": "Email",
 				id: "b",
 				accessLevel: Access.private,
@@ -462,7 +462,7 @@ describe("an individual the page holds a copy of", () => {
 
 	it("reads a record by the step's own arguments, and states a level narrower than every level its reader reads on the call", async () => {
 		const params = { label: "Email", id: "a" };
-		const vertex = { "@id": heldRecordIri("Email", "a"), "@type": "Email", folder: "Sent" };
+		const vertex = { "@id": recordIri("Email", "a"), "@type": "Email", folder: "Sent" };
 		const calls: Array<{ method: string; stated: unknown; readingAt: unknown }> = [];
 		await pageHolding((method, stated, link) => {
 			calls.push({ method, stated, readingAt: link.readingAt });

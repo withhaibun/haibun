@@ -5,9 +5,9 @@
 import { describe, expect, it } from "vitest";
 import * as z from "zod";
 import { mapDefinitionsToDomains } from "@haibun/core/lib/domains/domains.js";
-import { Access, fieldIri, GeneratedAtTimeSchema, HAIBUN_NS, HAIBUN_RECORD_NAMESPACE, LinkRelations, type AccessLevel } from "@haibun/core/lib/domains/resources.js";
+import { Access, fieldIri, GeneratedAtTimeSchema, HAIBUN_NS, UNSERVED_RECORDS, LinkRelations, type AccessLevel } from "@haibun/core/lib/domains/resources.js";
 import { runReadingAt } from "@haibun/core/lib/domains/capability-context.js";
-import { heldRecordIri, storeOfDomains } from "@haibun/core/lib/test/declared-types.js";
+import { storeOfDomains } from "@haibun/core/lib/test/declared-types.js";
 import { BOUND_PER, type TGraphQuery } from "@haibun/core/lib/steps/domains/quad-types.js";
 import { recordIri } from "@haibun/core/lib/records/derivations/record-iri.js";
 import { getJsonLdContext, iriIn } from "@haibun/core/lib/domains/hypermedia.js";
@@ -36,7 +36,7 @@ const typeOf = (persistedAs: string, complete: boolean) =>
 	});
 const definitions = [typeOf(STEP, true), typeOf(NOTE, false)];
 const domains = mapDefinitionsToDomains(definitions, resolveOrigin);
-const context = getJsonLdContext(domains, HAIBUN_NS)["@context"];
+const context = getJsonLdContext(domains, HAIBUN_NS, UNSERVED_RECORDS)["@context"];
 const iri = (term: string): string => iriIn(context, term);
 const [stepClass, outcome, content, about] = [
 	iri(STEP),
@@ -44,7 +44,7 @@ const [stepClass, outcome, content, about] = [
 	iri(fieldIri({ persistedAs: NOTE }, "content", LinkRelations.CONTENT.rel, undefined)),
 	iri(fieldIri({ persistedAs: NOTE }, "about", LinkRelations.PART_OF.rel, undefined)),
 ];
-const individual = (label: string, id: string) => `<${iriIn(context, recordIri(HAIBUN_RECORD_NAMESPACE.prefix, label, id))}>`;
+const individual = (label: string, id: string) => `<${iriIn(context, recordIri(label, id))}>`;
 const step = (id: string) => individual(STEP, id);
 /** A derived quad's subject, predicate and object, each by its value. */
 const valuesOf = (quads: readonly Quad[]) => quads.map(({ subject, predicate, object }) => [subject.value, predicate.value, object.value]);
@@ -79,25 +79,20 @@ async function storeWith(): Promise<IQuadStore> {
 
 describe("reason", () => {
 	it("closes over a complete graph with scoped negation", { timeout: 30_000 }, async () => {
-		const derived = await reason(reasoner(), await storeWith(), domains, HAIBUN_RECORD_NAMESPACE, { ruleSets: [], rules: WITHOUT_OUTCOME, query: QUERY, closedOver: [STEP] });
+		const derived = await reason(reasoner(), await storeWith(), domains, UNSERVED_RECORDS, { ruleSets: [], rules: WITHOUT_OUTCOME, query: QUERY, closedOver: [STEP] });
 		expect(valuesOf(derived)).toEqual([missingOf("s2", "outcome")]);
 	});
 
 	it("closes over a complete graph for a reader at its type's access level, and leaves it open for a reader below it", { timeout: 30_000 }, async () => {
 		const store = await storeWith();
 		const closed = (level: AccessLevel) =>
-			runReadingAt(level, () => reason(reasoner(), store, domains, HAIBUN_RECORD_NAMESPACE, { ruleSets: [], rules: WITHOUT_OUTCOME, query: QUERY, closedOver: [STEP] }));
+			runReadingAt(level, () => reason(reasoner(), store, domains, UNSERVED_RECORDS, { ruleSets: [], rules: WITHOUT_OUTCOME, query: QUERY, closedOver: [STEP] }));
 		expect(valuesOf(await closed(Access.private))).toEqual([missingOf("s2", "outcome")]);
 		expect(await closed(Access.public), "s3's outcome is private, so a public reader reads the graph as open and the rules don't derive a missing outcome").toEqual([]);
 	});
 
 	it("explains a proved claim by its inference chain, down to the complete graph and the rule it rests on", { timeout: 30_000 }, async () => {
-		const { proof, open } = await explain(reasoner(), await storeWith(), domains, HAIBUN_RECORD_NAMESPACE, {
-			ruleSets: [],
-			rules: WITHOUT_OUTCOME,
-			query: QUERY,
-			closedOver: [STEP],
-		});
+		const { proof, open } = await explain(reasoner(), await storeWith(), domains, UNSERVED_RECORDS, { ruleSets: [], rules: WITHOUT_OUTCOME, query: QUERY, closedOver: [STEP] });
 		expect(valuesOf(proof.gives)).toEqual([missingOf("s2", "outcome")]);
 		expect(open).toEqual([]);
 		const byName = new Map(proof.steps.map((held) => [held.step.value, held]));
@@ -122,7 +117,7 @@ describe("reason", () => {
 	it("explains an unknown claim by the graph that stayed open to the reader, and its type's access level", { timeout: 30_000 }, async () => {
 		const store = await storeWith();
 		const explained = await runReadingAt(Access.public, () =>
-			explain(reasoner(), store, domains, HAIBUN_RECORD_NAMESPACE, { ruleSets: [], rules: WITHOUT_OUTCOME, query: QUERY, closedOver: [STEP] }),
+			explain(reasoner(), store, domains, UNSERVED_RECORDS, { ruleSets: [], rules: WITHOUT_OUTCOME, query: QUERY, closedOver: [STEP] }),
 		);
 		expect(explained).toEqual({ proof: { gives: [], steps: [], lists: {}, text: "" }, open: [{ graph: STEP, accessLevel: Access.private }] });
 	});
@@ -139,31 +134,31 @@ describe("reason", () => {
 							if (offset === undefined || bound.per !== BOUND_PER.page) throw new Error("the reasoning reads a type's records in pages");
 							const { limit } = bound;
 							const ids = Array.from({ length: Math.max(0, Math.min(limit, REASONING_READ_CEILING + 1 - offset)) }, (_, at) => `s-${offset + at}`);
-							return Promise.resolve({ vertices: ids.map((id) => ({ "@id": heldRecordIri(STEP, id), "@type": STEP, id })), total: ids.length, saturated: false, order: [] });
+							return Promise.resolve({ vertices: ids.map((id) => ({ "@id": recordIri(STEP, id), "@type": STEP, id })), total: ids.length, saturated: false, order: [] });
 						}
 					: Reflect.get(target, property, receiver),
 		});
-		const explained = await explain(reasoner(), many, domains, HAIBUN_RECORD_NAMESPACE, { ruleSets: [], rules: WITHOUT_OUTCOME, query: QUERY, closedOver: [STEP] });
+		const explained = await explain(reasoner(), many, domains, UNSERVED_RECORDS, { ruleSets: [], rules: WITHOUT_OUTCOME, query: QUERY, closedOver: [STEP] });
 		expect(explained).toEqual({ proof: { gives: [], steps: [], lists: {}, text: "" }, open: [{ graph: STEP, readCeiling: REASONING_READ_CEILING }] });
 	});
 
 	it("refuses to close over an open graph", async () => {
-		await expect(
-			reason(reasoner(), await storeWith(), domains, HAIBUN_RECORD_NAMESPACE, { ruleSets: [], rules: WITHOUT_OUTCOME, query: QUERY, closedOver: [NOTE] }),
-		).rejects.toThrow(openGraphRefusal(NOTE));
+		await expect(reason(reasoner(), await storeWith(), domains, UNSERVED_RECORDS, { ruleSets: [], rules: WITHOUT_OUTCOME, query: QUERY, closedOver: [NOTE] })).rejects.toThrow(
+			openGraphRefusal(NOTE),
+		);
 	});
 
 	it("reads an open fact through the read built-in, with an edge's value as the record it reaches", { timeout: 30_000 }, async () => {
 		const note = individual(NOTE, "n1");
 		const rules = `{ (${note} <${about}>) <${REASONER_BUILTIN.read}> ?s . (${note} <${content}>) <${REASONER_BUILTIN.read}> ?c } => { ?s <${MISSING}> ?c } .`;
-		const derived = await reason(reasoner(), await storeWith(), domains, HAIBUN_RECORD_NAMESPACE, { ruleSets: [], rules, query: QUERY, closedOver: [] });
+		const derived = await reason(reasoner(), await storeWith(), domains, UNSERVED_RECORDS, { ruleSets: [], rules, query: QUERY, closedOver: [] });
 		expect(valuesOf(derived)).toEqual([missingOf("s2", "checked")]);
 	});
 
 	it("runs sessions that start together one after the other", { timeout: 30_000 }, async () => {
 		const [held, store] = [reasoner(), await storeWith()];
 		const both = await Promise.all(
-			[STEP, STEP].map(() => reason(held, store, domains, HAIBUN_RECORD_NAMESPACE, { ruleSets: [], rules: WITHOUT_OUTCOME, query: QUERY, closedOver: [STEP] })),
+			[STEP, STEP].map(() => reason(held, store, domains, UNSERVED_RECORDS, { ruleSets: [], rules: WITHOUT_OUTCOME, query: QUERY, closedOver: [STEP] })),
 		);
 		expect(both[0]).toEqual(both[1]);
 	});

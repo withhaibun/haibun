@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import * as z from "zod";
+import { Store } from "n3";
 import type { Quad } from "@rdfjs/types";
 import { clearKeyDocuments } from "../../domains/jsonld-loader.js";
 import { Access, HAIBUN_NS, LinkRelations, type TRecordNamespace } from "../../domains/resources.js";
@@ -7,7 +8,7 @@ import { mapDefinitionsToDomains } from "../../domains/domains.js";
 import { getJsonLdContext, iriIn } from "../../domains/hypermedia.js";
 import { ontologyToQuads } from "../derivations/ontology.js";
 import { ONTOLOGY_FIELD } from "../domains/ontology.js";
-import { NAMESPACE, RDF, RDFS, SH, XSD } from "../../domains/vocabularies.js";
+import { NAMESPACE, OWL, RDF, RDFS, SH, XSD } from "../../domains/vocabularies.js";
 import { resolveOrigin } from "../../adapters/source-files.js";
 import { declareDomain } from "../../domains/declared-at.js";
 import { projectShapeQuads } from "../derivations/shapes.js";
@@ -100,6 +101,13 @@ describe("a type's generated shape", () => {
 		expect(objectsOf(quads, SHAPE, RDF.type).map(({ value }) => value)).toEqual([SH.NodeShape]);
 		expect(objectsOf(quads, SHAPE, SH.targetClass).map(({ value }) => value)).toEqual([`${HAIBUN_NS}${TICKET}`]);
 		expect(objectsOf(quads, SHAPE, SH.closed).map(({ value }) => value)).toEqual(["true"]);
+	});
+
+	it("lets each record state its class and that it is the resource its own id addresses, which no type declares", () => {
+		const [ignored] = objectsOf(quads, SHAPE, SH.ignoredProperties);
+		if (ignored === undefined) throw new Error("the shape doesn't state the properties it ignores");
+		const stated = (new Store(quads).extractLists()[ignored.value] ?? []).map(({ value }) => value);
+		expect(stated).toEqual(expect.arrayContaining([RDF.type, OWL.sameAs]));
 	});
 
 	it("states a field's datatype from the processed context or its JSON Schema, and no datatype for a number that isn't an integer", () => {

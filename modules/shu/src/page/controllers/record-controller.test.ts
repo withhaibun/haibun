@@ -1,3 +1,4 @@
+import { recordIri } from "@haibun/core/lib/records/derivations/record-iri.js";
 import { describe, it, expect } from "vitest";
 import { declareSpec } from "../../test/catalog-fixture.js";
 import { STORED_TYPE_PROP } from "../../domains/elements.js";
@@ -67,7 +68,7 @@ describe("a record's id and title", () => {
 	});
 
 	it("reads the id from the record's @id where it carries one", () => {
-		expect(idOf({ ...concept, "@id": "ex:concept/c-2" })).toBe("c-2");
+		expect(idOf({ ...concept, "@id": recordIri(CONCEPT.type, "c-2") })).toBe("c-2");
 	});
 
 	it("rejects a record that doesn't carry an @id or its declared id field", () => {
@@ -131,7 +132,7 @@ describe("isReferenceEdge", () => {
 
 describe("extractFieldEntries", () => {
 	const emailWithInlinedBodies = {
-		"@id": "ex:email/abc",
+		"@id": recordIri("Email", "abc@example.com"),
 		"@type": "Email",
 		_label: "Email",
 		messageId: "abc@example.com",
@@ -142,7 +143,7 @@ describe("extractFieldEntries", () => {
 		account: "work",
 		accessLevel: "private",
 		seqPath: "0.1.2.26.1",
-		hasBody: [{ "@id": "ex:body/body-abc-default-text-plain", "@type": "Body", id: "body-abc-default-text-plain", content: "moocoo", mediaType: "text/plain" }],
+		hasBody: [{ "@id": recordIri("Body", "body-abc-default-text-plain"), "@type": "Body", id: "body-abc-default-text-plain", content: "moocoo", mediaType: "text/plain" }],
 	};
 
 	it("does NOT include hasBody as a field entry, even when it leaks back as a string", () => {

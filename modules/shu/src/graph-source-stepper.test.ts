@@ -1,6 +1,6 @@
 // The graph a page reads, over the store this instance holds: the values a filter offers for a type, one individual with the
 // edges its quads name, and the axioms of what a graph view shows.
-import { heldRecordIri, inTestStep, storeOfDomains, TEST_LEVELS } from "@haibun/core/lib/test/declared-types.js";
+import { inTestStep, storeOfDomains, TEST_LEVELS } from "@haibun/core/lib/test/declared-types.js";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { getDefaultWorld, getTestWorldWithOptions, testWithWorld, warmSteppers } from "@haibun/core/lib/test/lib.js";
 import { LogicStepper } from "@haibun/core/lib/test/logic-stepper.js";
@@ -39,6 +39,7 @@ import { SUB_SEARCH_BOUND, type TSelectOption } from "./page/derivations/catalog
 import type { TPropertyDef } from "@haibun/core/lib/domains/domain-topology.js";
 import { declareDomain, withResolvedOrigin } from "@haibun/core/lib/domains/declared-at.js";
 import { resolveOrigin } from "@haibun/core/lib/adapters/source-files.js";
+import { recordIri } from "@haibun/core/lib/records/derivations/record-iri.js";
 
 function mockQuadStore(overrides: Partial<IQuadStore> = {}): IQuadStore {
 	return {
@@ -186,7 +187,7 @@ describe("one individual with its edges, from the store this instance holds", ()
 		const result = await stepper.steps.getIndividualWithEdges.action({ label: EMAIL, id: "a@test.com" });
 		expect(result.ok).toBe(true);
 		const read = result.products as { vertex: Record<string, unknown>; edges: Array<{ type: string; direction: string }>; incomingCount: number };
-		expect(read.vertex).toMatchObject({ "@id": heldRecordIri(EMAIL, "a@test.com"), "@type": EMAIL, address: "a@test.com" });
+		expect(read.vertex).toMatchObject({ "@id": recordIri(EMAIL, "a@test.com"), "@type": EMAIL, address: "a@test.com" });
 		expect(read.edges, "the record doesn't hold an edge of its own").toEqual([]);
 		expect(read.incomingCount).toEqual({ total: 1, saturated: false });
 	});

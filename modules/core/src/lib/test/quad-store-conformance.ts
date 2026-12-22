@@ -72,7 +72,7 @@ import {
 } from "../records/derivations/read-records.js";
 import { UNNAMED_TARGET } from "../records/derivations/filter-targets.js";
 import { LOCAL_FILE_ISSUE } from "../records/derivations/outside-identity.js";
-import { HAIBUN_RECORD_NAMESPACE } from "../domains/resource-identity.js";
+import { UNADDRESSED_ID_ISSUE } from "../records/derivations/unit-parts.js";
 import type { TQuadPattern } from "../steps/domains/quad-types.js";
 
 /** The types the suite declares. */
@@ -311,6 +311,17 @@ export function describeQuadStore(
 			expect(await store.versionOf({ label: MEMO, id: "m1" }), "a refused record isn't written").toBeNull();
 			await store.merge({ ...memo, [SAME_AS]: hosted });
 			expect(await store.get("m1", SAME_AS, MEMO)).toBe(hosted);
+		});
+
+		it.skipIf(copies)("refuses a record whose id is one or two dots, which has no address, and writes one whose id only starts with them", async () => {
+			const memo = { "@type": MEMO, generatedAtTime: CREATED_AT, accessLevel: Access.public };
+			for (const id of [".", ".."]) {
+				expect(await store.merge({ ...memo, id }).then(() => undefined, carriedRefusal), id).toMatchObject({
+					refused: { cause: REFUSAL_CAUSE.invalid, field: "id", issue: UNADDRESSED_ID_ISSUE },
+					remedy: { do: REMEDY.edit, field: "id" },
+				});
+			}
+			for (const id of ["...", ".hidden", "../m1"]) expect(await store.merge({ ...memo, id }), id).toBe(id);
 		});
 
 		it("keeps named graphs apart: the same subject and predicate in two graphs are two facts", async () => {
@@ -612,7 +623,7 @@ export function describeQuadStore(
 			if (hooks.nature?.searches !== true)
 				it("refuses a term, and names the filter, relation and id routes that reach the type", async () => {
 					await expect(store.readRecords(query({ accessLevel: AccessQuery.all, label: MEMO, textQuery: "open" }))).rejects.toThrow(
-						unsearchingRefusal(MEMO, readDeclarationsOf(CONFORMANCE_DOMAINS, HAIBUN_RECORD_NAMESPACE).of(MEMO)),
+						unsearchingRefusal(MEMO, readDeclarationsOf(CONFORMANCE_DOMAINS).of(MEMO)),
 					);
 				});
 

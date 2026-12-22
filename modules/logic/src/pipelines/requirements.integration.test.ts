@@ -9,7 +9,7 @@ import { declareDomain } from "@haibun/core/lib/domains/declared-at.js";
 import { mapDefinitionsToDomains } from "@haibun/core/lib/domains/domains.js";
 import { resolveOrigin } from "@haibun/core/lib/adapters/source-files.js";
 import { Access, LinkRelations, PersistedVertexSchema } from "@haibun/core/lib/domains/resources.js";
-import { HAIBUN_RECORD_NAMESPACE } from "@haibun/core/lib/domains/resource-identity.js";
+import { UNSERVED_RECORDS } from "@haibun/core/lib/domains/resource-identity.js";
 import { EARL_LABEL, EARL_OUTCOME, TEST_CASE_KIND, earlDomainDefinitions, waypointTestCase } from "@haibun/core/lib/domains/earl.js";
 import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
 import { EARL_TEST_REQUIREMENT } from "@haibun/core/lib/domains/vocabularies.js";
@@ -126,7 +126,7 @@ describe("verdictsOf", () => {
 		tests: [passed, failed, flagged, unasserted],
 	};
 	const verdicts = async () => {
-		const terms = await recordTermsOf(DOMAINS, HAIBUN_RECORD_NAMESPACE);
+		const terms = await recordTermsOf(DOMAINS, UNSERVED_RECORDS);
 		const { requirements, tests } = await verdictsOf(reasoner(), { read: READ, terms, facts: earlFacts(READ, TYPES, terms) });
 		return {
 			requirements: new Map(requirements.map(({ id, verdict, stale }) => [id, { verdict, stale }])),
@@ -209,7 +209,7 @@ describe("requirementDerivation", () => {
 	};
 
 	it("states the verdict of a requirement with the frames of its proof, which name the test told false", async () => {
-		const derivation = await requirementDerivation(reasoner(), await stored(), HAIBUN_RECORD_NAMESPACE, row("signed"));
+		const derivation = await requirementDerivation(reasoner(), await stored(), UNSERVED_RECORDS, row("signed"));
 		if ("refused" in derivation) throw new Error(`the read was refused: ${JSON.stringify(derivation)}`);
 		expect(derivation.verdict).toBe(VERDICT.refuted);
 		expect(derivation.calls).toEqual([]);
@@ -222,9 +222,7 @@ describe("requirementDerivation", () => {
 
 	it("refuses a record that isn't a requirement, and a requirement that conforms to no test", async () => {
 		const ports = await stored();
-		await expect(requirementDerivation(reasoner(), ports, HAIBUN_RECORD_NAMESPACE, { persistedAs: NOTE, id: "remark" })).rejects.toThrow(
-			notRequirementSaid(`${NOTE}:remark`, TYPES),
-		);
-		await expect(requirementDerivation(reasoner(), ports, HAIBUN_RECORD_NAMESPACE, row("heading"))).rejects.toThrow(notCriterionSaid(`${ROW}:heading`));
+		await expect(requirementDerivation(reasoner(), ports, UNSERVED_RECORDS, { persistedAs: NOTE, id: "remark" })).rejects.toThrow(notRequirementSaid(`${NOTE}:remark`, TYPES));
+		await expect(requirementDerivation(reasoner(), ports, UNSERVED_RECORDS, row("heading"))).rejects.toThrow(notCriterionSaid(`${ROW}:heading`));
 	});
 });

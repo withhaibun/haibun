@@ -10,6 +10,7 @@ describe("a scoped path's audience", () => {
 		expect(routeParameters(ROUTE, "/federation/actors/two%20words")).toEqual({ identifier: "two words" });
 		expect(routeParameters(ROUTE, "/federation/actors/circle/rpc"), "a longer path").toBeUndefined();
 		expect(routeParameters(ROUTE, "/federation/groups/circle"), "another path").toBeUndefined();
+		expect(routeParameters(ROUTE, "/federation/actors/%FF"), "an escape that isn't text in UTF-8").toBeUndefined();
 	});
 
 	it("names a capability target as an audience where it is the audience the scope names for its path", () => {

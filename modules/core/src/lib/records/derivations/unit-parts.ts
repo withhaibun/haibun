@@ -8,7 +8,7 @@
  * doesn't declare `owns` is refused.
  */
 import { isVocabularyEdge } from "../../domains/hypermedia.js";
-import { recordOfIri } from "./record-iri.js";
+import { hasRecordAddress, recordOfIri } from "./record-iri.js";
 import type { z } from "zod";
 import { unwrap, unwrapToShape, zodTypeLabel } from "../../domains/zod-unwrap.js";
 import type { TReadDeclaration, TReadDeclarations } from "./read-records.js";
@@ -200,6 +200,16 @@ export function derivedId(label: string, keys: readonly TRecordKey[] | undefined
 	return id;
 }
 
+/** Why a write of a record whose id has no address is refused. */
+export const UNADDRESSED_ID_ISSUE = "unaddressed-id";
+/** The refusal of a record whose id has no address, which a store would hold and no reader could open. */
+const unaddressedIdRefusal = (label: string, idField: string, id: string): CausedRefusal =>
+	new CausedRefusal(
+		{ cause: REFUSAL_CAUSE.invalid, field: idField, issue: UNADDRESSED_ID_ISSUE },
+		{ do: REMEDY.edit, field: idField },
+		`a ${label} record can't have the id ${JSON.stringify(id)}, because a URL parser removes a path segment of dots and the record would have no address. Give it another id`,
+	);
+
 /**
  * Returns the id of a node's record. A type that declares keys identifies a record by the id its keys derive: a node that states
  * a key's fields is written under that id, and a node that states another id is refused. A node that doesn't state a key's fields
@@ -311,6 +321,7 @@ function partsOf(
 ): { part: TPart; owned: TPart[] } {
 	const declaration = declarationOf(label);
 	const id = idOf(node, label, declaration, verb, step);
+	if (!hasRecordAddress(id)) throw unaddressedIdRefusal(label, declaration === undefined ? UNDECLARED_ID_FIELD : declaration.id, id);
 	const iri = node[NODE_KEY.id];
 	const part = {
 		label,

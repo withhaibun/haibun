@@ -4,7 +4,7 @@
  * other lines, and a refused save doesn't write its record. A later actuality over the same store states each saved declaration again
  * from its statements, a waypoint's rule and a type that `set of … by …` declared.
  */
-import { HAIBUN_RECORD_NAMESPACE, AccessQuery } from "../lib/domains/resources.js";
+import { AccessQuery } from "../lib/domains/resources.js";
 import { describe, it, expect } from "vitest";
 import { failWithDefaults, passWithDefaults } from "../lib/test/lib.js";
 import { LogicStepper } from "../lib/test/logic-stepper.js";
@@ -235,7 +235,7 @@ describe("a saved declaration after a restart", () => {
 					const store = this.getWorld().shared.getStore();
 					if (!(store instanceof QuadStore)) throw new Error("the world's store isn't a QuadStore, which routes a graph to a backing store");
 					const { domains } = this.getWorld();
-					await store.registerStore(new QuadStore(newStoreChain(), undefined, () => readDeclarationsOf(domains, HAIBUN_RECORD_NAMESPACE)), [SAVED_DECLARATION_LABEL]);
+					await store.registerStore(new QuadStore(newStoreChain(), undefined, () => readDeclarationsOf(domains)), [SAVED_DECLARATION_LABEL]);
 					for (const record of held) await store.merge({ accessLevel: Access.private, "@type": SAVED_DECLARATION_LABEL, ...record });
 				},
 			};

@@ -1,7 +1,6 @@
 // @vitest-environment jsdom
 /** An individual that other records point at links to them, with how many there are: "or more" where the site's count
  *  stopped at its ceiling, since a stopped count is a floor. */
-import { heldRecordIri } from "@haibun/core/lib/test/declared-types.js";
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { countedTo } from "@haibun/core/lib/domains/hypermedia.js";
 import { ShuEntityColumn } from "./shu-entity-column.js";
@@ -11,6 +10,7 @@ import { SHU_EVENT, SHU_TAG } from "../../domains/elements.js";
 import { instanceLabel } from "../controllers/record-controller.js";
 import "./shu-column-pane.js";
 import { provideLayout } from "../../test/jsdom-layout.js";
+import { recordIri } from "@haibun/core/lib/records/derivations/record-iri.js";
 
 const CEILING = 3;
 
@@ -22,7 +22,7 @@ describe("shu-entity-column what links here", () => {
 		handle = setupShuTest({
 			dispatch: makeEntityDispatch({
 				entity: () => ({
-					vertex: { "@id": heldRecordIri("Task", "t1"), title: "a task" },
+					vertex: { "@id": recordIri("Task", "t1"), title: "a task" },
 					edges: [],
 					incomingCount: countedTo(CEILING, CEILING),
 					stale: { invalidation: null },
@@ -53,6 +53,6 @@ describe("shu-entity-column what links here", () => {
 		document.body.appendChild(pane);
 		await el.open("t1", "Task");
 		await el.updateComplete;
-		expect(titles.at(-1)).toEqual({ label: instanceLabel({ "@id": heldRecordIri("Task", "t1"), title: "a task" }) });
+		expect(titles.at(-1)).toEqual({ label: instanceLabel({ "@id": recordIri("Task", "t1"), title: "a task" }) });
 	});
 });

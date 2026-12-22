@@ -13,8 +13,8 @@ vi.mock("../controllers/read-controller.js", async (actual) => {
 	const { sortedReads } = await import("../../test/sorted-reads.js");
 	const { recordIri: iri } = await import("@haibun/core/lib/records/derivations/record-iri.js");
 	const { read } = sortedReads([
-		{ "@id": iri("record", "Issuer", "did:a"), "@type": "Issuer", name: "b" },
-		{ "@id": iri("record", "Issuer", "did:b"), name: "a" },
+		{ "@id": iri("Issuer", "did:a"), "@type": "Issuer", name: "b" },
+		{ "@id": iri("Issuer", "did:b"), name: "a" },
 	]);
 	return {
 		...(await actual<typeof import("../controllers/read-controller.js")>()),

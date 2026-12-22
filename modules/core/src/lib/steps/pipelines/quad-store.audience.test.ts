@@ -2,7 +2,7 @@
  * Runs core's audience specification against the store in memory, with levels that read the caller's bound from the call in progress.
  */
 import { describeAudience } from "../../test/audience-conformance.js";
-import { ACCESS_BROADEST_FIRST, HAIBUN_RECORD_NAMESPACE } from "../../domains/resources.js";
+import { ACCESS_BROADEST_FIRST } from "../../domains/resources.js";
 import { readDeclarationsOf } from "../../records/derivations/read-records.js";
 import { QuadStore, newStoreChain } from "./quad-store.js";
 import { describe, expect, it } from "vitest";
@@ -20,7 +20,7 @@ const LEVELS = { ...TEST_LEVELS, declared: (type: string) => ({ type, levels: [.
 
 describeAudience(
 	"in memory, with levels",
-	(domains) => Promise.resolve(new QuadStore(newStoreChain(), LEVELS, () => readDeclarationsOf(domains, HAIBUN_RECORD_NAMESPACE))),
+	(domains) => Promise.resolve(new QuadStore(newStoreChain(), LEVELS, () => readDeclarationsOf(domains))),
 	() => undefined,
 );
 

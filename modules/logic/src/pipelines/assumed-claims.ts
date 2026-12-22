@@ -156,7 +156,7 @@ async function identities(scope: TClaimScope, label: string, written: readonly T
 		return { iri: declaredFieldIri(own, field), facts, values: [...new Set(facts.map(({ object }) => String(object)))] };
 	});
 	const writtenFacts = ownValues.flatMap(({ facts }) => facts);
-	const declarations = readDeclarationsOf(scope.domains, scope.records);
+	const declarations = readDeclarationsOf(scope.domains);
 	const stated = (
 		await Promise.all(
 			sharing.map((topology) =>

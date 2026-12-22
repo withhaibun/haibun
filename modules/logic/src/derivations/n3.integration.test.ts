@@ -1,19 +1,18 @@
 /**
  * The N3 terms of records: each record is named by its record IRI as the served context expands it, under whatever namespace
- * the context binds to the records' prefix, and two types whose labels are one label in lower case are refused, since their
- * records would share IRIs.
+ * the context binds to the records' prefix.
  */
 import { describe, expect, it } from "vitest";
 import * as z from "zod";
 import { mapDefinitionsToDomains } from "@haibun/core/lib/domains/domains.js";
 import { buildConcernCatalog, getJsonLdContext, iriIn } from "@haibun/core/lib/domains/hypermedia.js";
 import { Access, HAIBUN_NS, LinkRelations } from "@haibun/core/lib/domains/resources.js";
-import { RESOURCE_LABEL } from "@haibun/core/lib/domains/resource-identity.js";
+import { recordsAt, RESOURCE_LABEL } from "@haibun/core/lib/domains/resource-identity.js";
 import { recordIri } from "@haibun/core/lib/records/derivations/record-iri.js";
 import { DataFactory } from "n3";
 import { LOG } from "@haibun/core/lib/domains/vocabularies.js";
 import { reasoner } from "../root.js";
-import { listItems, noNamespaceRefusal, notPersistedTypeRefusal, notRecordIriRefusal, pattern, patternText, quadsOf, quadsText, ruleText, sharedLowerLabelRefusal } from "./n3.js";
+import { listItems, noNamespaceRefusal, notPersistedTypeRefusal, notRecordIriRefusal, pattern, patternText, quadsOf, quadsText, ruleText } from "./n3.js";
 import { recordTermsOf, recordTermsUnder } from "../pipelines/record-terms.js";
 import { resolveOrigin } from "@haibun/core/lib/adapters/source-files.js";
 import { declareDomain } from "@haibun/core/lib/domains/declared-at.js";
@@ -25,7 +24,7 @@ const typeOf = (persistedAs: string) =>
 		description: persistedAs,
 		topology: { persistedAs, id: "id", accessLevel: Access.private, properties: { id: LinkRelations.IDENTIFIER.rel } },
 	});
-const RECORDS = { prefix: "record", namespace: "https://records.example/records/" };
+const RECORDS = recordsAt("https://records.example");
 const ID = "work/INBOX é";
 
 describe("recordTerms", () => {
@@ -34,18 +33,15 @@ describe("recordTerms", () => {
 		const context = getJsonLdContext(domains, HAIBUN_NS, RECORDS)["@context"];
 		const terms = await recordTermsUnder(buildConcernCatalog(domains, []), context, RECORDS);
 		const individual = terms.individualAt(`Mailbox:${ID}`);
-		expect(individual.value).toBe(iriIn(context, recordIri(RECORDS.prefix, "Mailbox", ID)));
+		expect(individual.value).toBe(iriIn(context, recordIri("Mailbox", ID)));
 		expect(individual.value.startsWith(`${RECORDS.namespace}mailbox/`)).toBe(true);
 		expect(terms.addressOf(individual)).toEqual({ persistedAs: "Mailbox", id: ID });
 		expect(() => terms.addressOf(DataFactory.namedNode(`${RECORDS.namespace}folder/a`))).toThrow(notRecordIriRefusal(`${RECORDS.namespace}folder/a`));
 	});
 
-	it("refuses a context that doesn't bind the records' prefix, and two types whose labels are one label in lower case", async () => {
-		const domains = mapDefinitionsToDomains([typeOf("Mailbox"), typeOf("MailBox")], resolveOrigin);
+	it("refuses a context that doesn't bind the records' prefix", async () => {
+		const domains = mapDefinitionsToDomains([typeOf("Mailbox")], resolveOrigin);
 		await expect(recordTermsUnder(buildConcernCatalog(domains, []), getJsonLdContext(domains, HAIBUN_NS)["@context"], RECORDS)).rejects.toThrow(noNamespaceRefusal(RECORDS.prefix));
-		await expect(recordTermsUnder(buildConcernCatalog(domains, []), getJsonLdContext(domains, HAIBUN_NS, RECORDS)["@context"], RECORDS)).rejects.toThrow(
-			sharedLowerLabelRefusal(["Mailbox", "MailBox"]),
-		);
 	});
 });
 

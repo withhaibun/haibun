@@ -5,7 +5,7 @@ import { actionNotOK, getStepperOptionName, intOrError, boolOrError, errorDetail
 import { AStepper, CycleWhen, type IHasCycles, type IHasOptions, type TEndActuality, type TEndFeature, type IStepperCycles } from "@haibun/core/lib/astepper.js";
 import type { StepRegistry } from "@haibun/core/lib/step-registry.js";
 import { actionList } from "@haibun/core/lib/domains/actions.js";
-import { Access } from "@haibun/core/lib/domains/resources.js";
+import { Access, recordsAt } from "@haibun/core/lib/domains/resources.js";
 import { DOMAIN_TEXT, DOMAIN_FILE_PATH, DOMAIN_ROUTE, DOMAIN_LINK } from "@haibun/core/lib/domains/domains.js";
 import { STORE_METHOD_PREFIX, storeMethods } from "@haibun/core/lib/domains/store-protocol.js";
 import { basicAuthUsers } from "@haibun/core/lib/domains/basic-auth.js";
@@ -22,7 +22,7 @@ import { heldServer, holdServer, listeningPorts, newServer, stopProcess, whyNotS
 import { declareSteps } from "@haibun/core/lib/steps/domains/stepper.js";
 import { admitOpening } from "@haibun/core/lib/domains/capability-context.js";
 import { CAVEATED_ACTION } from "@haibun/core/lib/domains/caveats.js";
-import { LOOPBACK_INTERFACE } from "@haibun/core/lib/domains/local-origin.js";
+import { localOrigin, LOOPBACK_INTERFACE } from "@haibun/core/lib/domains/local-origin.js";
 import { OUTSIDE_ACTION } from "@haibun/core/lib/domains/vocabularies.js";
 import { MEDIA_TYPE } from "@haibun/core/lib/domains/media-types.js";
 
@@ -133,6 +133,8 @@ class WebServerStepper extends AStepper implements IHasOptions, IHasCycles {
 		this.hostname = settings.hostname;
 		this.serving = settings.serving;
 		this.rpc = settings.rpc;
+		// A record's address is under the first origin the instance states, whichever of its origins a reader reaches it at.
+		world.runtime.records = recordsAt(settings.serving.origins[0] ?? localOrigin(settings.port));
 		// Each feature's server serves RPC calls to actuality's steps where the option states it.
 		this.servesStepCalls = settings.rpc;
 	}

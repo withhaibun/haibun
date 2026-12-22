@@ -1,5 +1,4 @@
 import { ACTION_BEGIN, callFailed } from "../domains/rpc-wire.js";
-import { heldRecordIri } from "../../test/declared-types.js";
 import { hostHandshake } from "../../test/rpc-answer.js";
 import { describe, expect, it } from "vitest";
 import { QuadStore, newStoreChain } from "../../steps/pipelines/quad-store.js";
@@ -27,6 +26,7 @@ import { ChangedSinceRead, WRITE_VERB, WriteOutsideContract, type TUnitWrite } f
 import type { TStepWrites } from "../../steps/domains/contract.js";
 import { declareSteps } from "../../steps/domains/stepper.js";
 import { declareDomain } from "../../domains/declared-at.js";
+import { recordIri } from "../../records/derivations/record-iri.js";
 
 const sign = new FakeInvoker("satellite").signer;
 const WIDGETS = { Widget: { filters: ["id"] } };
@@ -40,7 +40,7 @@ const WIDGET = {
 		properties: { id: LinkRelations.IDENTIFIER.rel, generatedAtTime: LinkRelations.GENERATED_AT_TIME.rel, name: LinkRelations.NAME.rel, colour: LinkRelations.TAG.rel },
 	},
 };
-const WIDGET_ONE = { "@id": heldRecordIri("Widget", "w-1"), "@type": "Widget", id: "w-1", name: "One", accessLevel: Access.private };
+const WIDGET_ONE = { "@id": recordIri("Widget", "w-1"), "@type": "Widget", id: "w-1", name: "One", accessLevel: Access.private };
 
 /** The caller a serving instance's boundary verified: in this test, one that holds every action. */
 const SERVED_CALLER = callerAt({ held: [EVERY_ACTION], principal: undefined });
@@ -90,7 +90,7 @@ describe("RemoteQuadStore", () => {
 		const satellite = new QuadStore(newStoreChain());
 		await satellite.registerStore(remote, ["Widget"]);
 		await satellite.merge({ "@type": "Widget", id: "w-9", name: "Nine", accessLevel: Access.private });
-		const nine = { "@id": heldRecordIri("Widget", "w-9"), "@type": "Widget", id: "w-9", name: "Nine", accessLevel: Access.private };
+		const nine = { "@id": recordIri("Widget", "w-9"), "@type": "Widget", id: "w-9", name: "Nine", accessLevel: Access.private };
 		expect(await recordOf(backing, "Widget", "w-9", AccessQuery.all)).toEqual(nine);
 		expect(await readUpTo(satellite, { accessLevel: AccessQuery.all, label: "Widget", filters: equalTo({ id: "w-9" }) }, MAX_PAGE_ROWS)).toEqual([nine]);
 	});

@@ -3,6 +3,7 @@
  * above it, whose menu (≡) offers the column's Information. The record's claims include its consistency with the ontology, which
  * the column shows only in its information view.
  */
+import { recordIri } from "@haibun/core/lib/records/derivations/record-iri.js";
 import { MEDIA_TYPE } from "@haibun/core/lib/domains/media-types.js";
 import { type CSSResult } from "lit";
 import { setupShuTest } from "./setup.js";
@@ -33,7 +34,7 @@ const CLAIMS: readonly TRecordClaim[] = [
 setupShuTest({
 	dispatch: makeEntityDispatch({
 		entity: () => ({
-			vertex: { "@id": "haibun:task/t1", "@type": "Task", description: DESCRIPTION },
+			vertex: { "@id": recordIri("Task", "t1"), "@type": "Task", description: DESCRIPTION },
 			edges: [],
 			incomingCount: counted(0),
 			stale: { invalidation: null },

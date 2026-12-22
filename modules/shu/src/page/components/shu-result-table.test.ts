@@ -46,10 +46,7 @@ async function settle(el: ShuResultTable): Promise<void> {
 	if (vc?.updateComplete) await vc.updateComplete;
 }
 
-/** The prefix the rows' record IRIs are stated under. */
-const RECORD_PREFIX = "record";
-const rows = (n: number, type = "Person"): Row[] =>
-	Array.from({ length: n }, (_, i) => ({ "@id": recordIri(RECORD_PREFIX, type, String(i)), "@type": type, name: `n${i}`, age: i }));
+const rows = (n: number, type = "Person"): Row[] => Array.from({ length: n }, (_, i) => ({ "@id": recordIri(type, String(i)), "@type": type, name: `n${i}`, age: i }));
 const q = (el: ShuResultTable, sel: string): Element[] => Array.from(el.shadowRoot?.querySelectorAll(sel) ?? []);
 /** The one element on which a case acts. Absent means the render did not produce it, which is what the case should report. */
 const one = (el: ShuResultTable, sel: string): HTMLElement => {
@@ -301,7 +298,13 @@ describe("shu-result-table", () => {
 	it("renders a cell that names another individual as a reference to open, not as text", async () => {
 		const el = await mount();
 		el.setResults([
-			{ "@id": "rdf:Statement/1", "@type": RDF_STATEMENT, subject: { "@id": "tests/a.feature.ts", "@type": "Document" }, predicate: "citesAsEvidence", outcome: "passed" },
+			{
+				"@id": recordIri(RDF_STATEMENT, "1"),
+				"@type": RDF_STATEMENT,
+				subject: { "@id": "tests/a.feature.ts", "@type": "Document" },
+				predicate: "citesAsEvidence",
+				outcome: "passed",
+			},
 		]);
 		await settle(el);
 		const refs = q(el, "shu-ref");
@@ -311,14 +314,12 @@ describe("shu-result-table", () => {
 	});
 
 	it.each([
-		{ form: "typed record IRIs", reference: (id: string) => ({ "@id": recordIri(RECORD_PREFIX, "Email", id), "@type": "Email" }) },
+		{ form: "typed record IRIs", reference: (id: string) => ({ "@id": recordIri("Email", id), "@type": "Email" }) },
 		{ form: "typed CURIE references", reference: (id: string) => referenceTo("Email", id) },
 	])("links every record in a reference list and a scalar whose field declares an edge ($form)", async ({ reference }) => {
 		declareSpec({ types: ["Email", "SeqPath"], edgeRanges: { Email: { wasGeneratedBy: ["SeqPath"] } } });
 		const el = await mount();
-		el.setResults([
-			{ "@id": recordIri(RECORD_PREFIX, "Email", "m1"), "@type": "Email", inReplyTo: reference("m0"), references: [reference("m0"), reference("m2")], wasGeneratedBy: "0.1.2" },
-		]);
+		el.setResults([{ "@id": recordIri("Email", "m1"), "@type": "Email", inReplyTo: reference("m0"), references: [reference("m0"), reference("m2")], wasGeneratedBy: "0.1.2" }]);
 		await settle(el);
 		expect(q(el, "shu-ref").map((ref) => JSON.parse(ref.getAttribute("linkTarget") ?? "{}"))).toEqual([
 			{ persistedAs: "Email", id: "m0" },
@@ -349,7 +350,7 @@ describe("shu-result-table", () => {
 	it("renders each prerequisite a row's read states the store doesn't hold as the refusal that names it, in its column", async () => {
 		const el = await mount();
 		const absent = { cause: REFUSAL_CAUSE.unheld, ref: { persistedAs: "Action", id: "absent" } };
-		el.setResults([{ "@id": recordIri(RECORD_PREFIX, "Action", "a1"), "@type": "Action", name: "a1", [TASK_UNRESOLVED_FIELD]: [absent] }]);
+		el.setResults([{ "@id": recordIri("Action", "a1"), "@type": "Action", name: "a1", [TASK_UNRESOLVED_FIELD]: [absent] }]);
 		await settle(el);
 		const refusals = q(el, "shu-refusal").map((refusal) => (refusal as ShuRefusal).refusal);
 		expect(refusals).toEqual([unresolvedRefusal(absent)]);
@@ -358,8 +359,8 @@ describe("shu-result-table", () => {
 	it("renders a row that doesn't state the prerequisites its read found, beside one that does", async () => {
 		const el = await mount();
 		el.setResults([
-			{ "@id": recordIri(RECORD_PREFIX, "Action", "a1"), "@type": "Action", name: "a1", [TASK_UNRESOLVED_FIELD]: [] },
-			{ "@id": recordIri(RECORD_PREFIX, "Action", "a2"), "@type": "Action", name: "a2" },
+			{ "@id": recordIri("Action", "a1"), "@type": "Action", name: "a1", [TASK_UNRESOLVED_FIELD]: [] },
+			{ "@id": recordIri("Action", "a2"), "@type": "Action", name: "a2" },
 		]);
 		await settle(el);
 		expect(q(el, "shu-refusal")).toHaveLength(0);
@@ -369,7 +370,7 @@ describe("shu-result-table", () => {
 	it("shows a type's id field beside the fixed field in pairs mode, where the id field isn't the first field", async () => {
 		declareSpec({ types: ["Email"], idFields: { Email: "messageId" }, rels: { Email: { sender: "attributedTo", messageId: "identifier", folder: "context" } } });
 		const el = await mount();
-		el.setResults([{ "@id": recordIri(RECORD_PREFIX, "Email", "m1"), "@type": "Email", sender: "a@example.org", messageId: "m1", folder: "INBOX" }]);
+		el.setResults([{ "@id": recordIri("Email", "m1"), "@type": "Email", sender: "a@example.org", messageId: "m1", folder: "INBOX" }]);
 		el.updateState({ displayMode: "pairs", fixedProperty: "folder" });
 		await settle(el);
 		expect(q(el, ".grid-header .th").map((h) => h.textContent.trim())).toEqual(["messageId", "folder"]);

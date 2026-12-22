@@ -5,16 +5,7 @@
  */
 import { describe, expect, it } from "vitest";
 import * as z from "zod";
-import {
-	Access,
-	EDIT_REVISIONS,
-	HAIBUN_RECORD_NAMESPACE,
-	LinkRelations,
-	PersistedVertexSchema,
-	REVISION_LABEL,
-	type THypermediaTopology,
-	AccessQuery,
-} from "../../domains/resources.js";
+import { Access, EDIT_REVISIONS, LinkRelations, PersistedVertexSchema, REVISION_LABEL, type THypermediaTopology, AccessQuery } from "../../domains/resources.js";
 import { editFieldUnheldPhrase, mapDefinitionsToDomains, nameFieldUnheldPhrase, nameFromUnheldPhrase, schemaMissingRefusal } from "../../domains/domains.js";
 import { accessBound, writeBound } from "../../domains/capability-context.js";
 import { readDeclarationsOf } from "../../records/derivations/read-records.js";
@@ -41,11 +32,11 @@ const levelsAt = (clock: TEditClock): TStoreLevels => ({
 	instancePrincipal: () => undefined,
 });
 
-describeStoreEdits("in memory, with levels", (domains, clock) => new QuadStore(newStoreChain(), levelsAt(clock), () => readDeclarationsOf(domains, HAIBUN_RECORD_NAMESPACE)));
+describeStoreEdits("in memory, with levels", (domains, clock) => new QuadStore(newStoreChain(), levelsAt(clock), () => readDeclarationsOf(domains)));
 
 describe("a record a store without levels holds", () => {
 	it("is held as it was served, without a stamp or a Revision", async () => {
-		const store = new QuadStore(newStoreChain(), undefined, () => readDeclarationsOf(EDITS_DOMAINS, HAIBUN_RECORD_NAMESPACE));
+		const store = new QuadStore(newStoreChain(), undefined, () => readDeclarationsOf(EDITS_DOMAINS));
 		await store.merge({ "@type": DRAFT, id: "d1", title: "First", generatedAtTime: WRITTEN, accessLevel: Access.private });
 		await store.merge({ accessLevel: Access.private, "@type": DRAFT, id: "d1", title: "Second" });
 		expect((await store.readRecord({ label: DRAFT, schema: DraftSchema }, "d1", AccessQuery.all))?.updated).toBeUndefined();

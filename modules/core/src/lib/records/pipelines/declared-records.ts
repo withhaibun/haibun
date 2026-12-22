@@ -5,7 +5,7 @@
  */
 import type { TGraphQuery, TRecordsPage } from "../../steps/domains/quad-types.js";
 import { ontologyRecords, ontologyToQuads, withStandardTerms } from "../derivations/ontology.js";
-import type { TRecordNamespace, TRegisteredDomain } from "../../domains/resources.js";
+import type { TRegisteredDomain } from "../../domains/resources.js";
 import { readDeclarationsOf, readFromRecords, type THeldRecord } from "../derivations/read-records.js";
 import { domainRecords } from "../derivations/domain-records.js";
 import { withVocabularyAxioms } from "../derivations/vocabulary-axioms.js";
@@ -35,11 +35,11 @@ function derivedOf(domains: Record<string, TRegisteredDomain>, warn: TVocabulary
  * `@context`, so a read returns the derived records at every level they state, each by its record IRI under the records'
  * namespace.
  */
-export function declaredRecordsReader(domains: () => Record<string, TRegisteredDomain>, records: () => TRecordNamespace, warn: TVocabularyWarning): TRecordReader {
+export function declaredRecordsReader(domains: () => Record<string, TRegisteredDomain>, warn: TVocabularyWarning): TRecordReader {
 	return {
 		async readRecords(query: TGraphQuery): Promise<TRecordsPage> {
 			const declared = domains();
-			return readFromRecords(await derivedOf(declared, warn).records, { ...query, accessLevel: AccessQuery.all }, readDeclarationsOf(declared, records()));
+			return readFromRecords(await derivedOf(declared, warn).records, { ...query, accessLevel: AccessQuery.all }, readDeclarationsOf(declared));
 		},
 	};
 }

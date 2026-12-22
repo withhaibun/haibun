@@ -4,6 +4,7 @@
  * inline: its code spans as code and each link as the page's link component. No surface shows the text a link stores, such as
  * `#File:<id>`. The surfaces are listed here, each with how it shows the field.
  */
+import { recordIri } from "@haibun/core/lib/records/derivations/record-iri.js";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { html, render, type TemplateResult } from "lit";
 import { catalogOf, declareRegistry, domainsOf } from "../../test/catalog-fixture.js";
@@ -150,7 +151,7 @@ describe("a field whose declared media is markdown", () => {
 
 	it("shows a type's name's markdown in the graph view's node label", async () => {
 		const column = document.body.appendChild(new ShuThreadColumn());
-		const item = { "@type": NAME_TYPE, "@id": "haibun:x/a1", [NAME_KEY]: NAME_TYPE };
+		const item = { "@type": NAME_TYPE, "@id": recordIri("Name", "a1"), [NAME_KEY]: NAME_TYPE };
 		// The column's card is the graph view's surface for a record; the method is private to the class, so name the cast.
 		const cardOf = column as unknown as { renderCardTemplate(v: Record<string, unknown>): TemplateResult };
 		const card = cardOf.renderCardTemplate(item);

@@ -26,13 +26,18 @@ export const HAIBUN_NS_PATH = "/ns/";
 export const HAIBUN_PREFIX = "hbn";
 export const HAIBUN_PREFIXES = [HAIBUN_PREFIX] as const;
 
-/** The namespace of the records' IRIs: the @context prefix a record's `@id` states, and the namespace the prefix stands for in
- *  the served context. An application serves its records under its own prefix and namespace, which its context states, and haibun serves
- *  its records under haibun's namespace. */
-const RecordNamespaceSchema = z.object({ prefix: z.string().min(1), namespace: z.string().min(1) });
-export type TRecordNamespace = z.infer<typeof RecordNamespaceSchema>;
-/** The namespace of haibun's records, which an application's runtime replaces with the application's namespace. */
-export const HAIBUN_RECORD_NAMESPACE: TRecordNamespace = { prefix: HAIBUN_PREFIX, namespace: HAIBUN_NS };
+/** The prefix of a record's `@id`, which every instance states: `record:note/n1`. */
+export const RECORD_PREFIX = "record";
+/** The path an instance serves its records under. A type's name follows it, so no type can take the address of another route. */
+export const RECORDS_PATH = "/records/";
+
+/** The namespace the records' prefix stands for in a served context and in RDF: `<origin>/records/`, where the instance serves each record. */
+export type TRecordNamespace = { readonly prefix: typeof RECORD_PREFIX; readonly namespace: string };
+/** Returns the namespace of the records of the instance served at `origin`. */
+export const recordsAt = (origin: string): TRecordNamespace => ({ prefix: RECORD_PREFIX, namespace: `${stripTrailingSlash(origin)}${RECORDS_PATH}` });
+/** The namespace of the records of a process that serves no origin, such as a unit test. Its domain is reserved and never resolves
+ *  (RFC 2606 §2), so an address under it can't be mistaken for one that serves the record. */
+export const UNSERVED_RECORDS: TRecordNamespace = recordsAt("https://instance.invalid");
 
 /** Returns the haibun namespace under a request origin (`https://192.0.2.9:8223` → `…/ns/`), or the canonical stem
  *  without an origin. Pass the result to getJsonLdContext's `haibunNs`. */

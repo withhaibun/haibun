@@ -134,16 +134,7 @@ import { requiredAction, type TStepReads } from "@haibun/core/lib/domains/action
 import { steppersOf } from "@haibun/core/lib/steps/pipelines/discover-steps.js";
 import { ARTIFACTS_ROUTE } from "@haibun/core/lib/domains/run-artifact.js";
 import { buildConcernCatalog, counted, type TConcernCatalog } from "@haibun/core/lib/domains/hypermedia.js";
-import {
-	Access,
-	HAIBUN_RECORD_NAMESPACE,
-	LinkRelations,
-	type TDomainDefinition,
-	type TEdgeDef,
-	type TOfferedCall,
-	type TRel,
-	annotationListOf,
-} from "@haibun/core/lib/domains/resources.js";
+import { Access, LinkRelations, type TDomainDefinition, type TEdgeDef, type TOfferedCall, type TRel, annotationListOf } from "@haibun/core/lib/domains/resources.js";
 import { fromJsonText } from "@haibun/core/lib/domains/json-text.js";
 import * as z from "zod";
 import { STEPS_CHANGED } from "@haibun/core/lib/domains/protocol.js";
@@ -390,7 +381,7 @@ export function makeEntityDispatch(over: {
 			const { test, verdict, proof, madeBy } = claim;
 			// The assertion states its step by reference, as a store returns it. A step the reader doesn't reach, such as one held at a narrower
 			// level, has no edge to it and reads by its id, which is the title such a claim states.
-			const step = { type: EARL_ASSERTION_EDGE.wasGeneratedBy, direction: "out", target: { "@id": recordIri(HAIBUN_RECORD_NAMESPACE.prefix, madeBy.label, madeBy.id) } };
+			const step = { type: EARL_ASSERTION_EDGE.wasGeneratedBy, direction: "out", target: { "@id": recordIri(madeBy.label, madeBy.id) } };
 			return {
 				vertex: { id: params.id, [EARL_ASSERTION_EDGE.wasGeneratedBy]: [{ "@id": curieOf(madeBy) }] },
 				edges: [

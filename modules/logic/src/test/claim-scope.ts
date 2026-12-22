@@ -2,7 +2,7 @@
  *  and the Note it generated recorded, the Note's edge to the Step stated as a reference. The conformance test replays the sessions of these checks through translated clauses. */
 import * as z from "zod";
 import { mapDefinitionsToDomains } from "@haibun/core/lib/domains/domains.js";
-import { Access, GeneratedAtTimeSchema, HAIBUN_RECORD_NAMESPACE, LinkRelations } from "@haibun/core/lib/domains/resources.js";
+import { Access, GeneratedAtTimeSchema, UNSERVED_RECORDS, LinkRelations } from "@haibun/core/lib/domains/resources.js";
 import { FOAF_MBOX, PROV_ACTIVITY, PROV_AGENT, PROV_ENTITY } from "@haibun/core/lib/domains/vocabularies.js";
 import { storeOfDomains } from "@haibun/core/lib/test/declared-types.js";
 import { referenceTo } from "@haibun/core/lib/records/domains/unit.js";
@@ -60,5 +60,5 @@ export async function scopeWith(reasoner: TReasoner, ...declared: TDomainDefinit
 	await store.merge({ "@type": STEP, id: "s1", generatedAtTime, accessLevel: Access.private });
 	await store.merge({ "@type": NOTE, id: "n1", generatedAtTime, accessLevel: Access.private, [LinkRelations.WAS_GENERATED_BY.rel]: referenceTo(STEP, "s1") });
 	for (const id of ["p1", "p2"]) await store.merge({ "@type": PERSON, id, email: SHARED_MAILBOX, generatedAtTime, accessLevel: Access.private });
-	return { reasoner, store, domains: mapDefinitionsToDomains(typed, resolveOrigin), records: HAIBUN_RECORD_NAMESPACE };
+	return { reasoner, store, domains: mapDefinitionsToDomains(typed, resolveOrigin), records: UNSERVED_RECORDS };
 }

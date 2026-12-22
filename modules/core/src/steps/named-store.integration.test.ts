@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { callStoreName } from "../lib/domains/capability-context.js";
 import { mapDefinitionsToDomains } from "../lib/domains/domains.js";
 import { principalDomainDefinition } from "../lib/domains/resource-domains.js";
-import { Access, HAIBUN_RECORD_NAMESPACE, PRINCIPAL_LABEL } from "../lib/domains/resources.js";
+import { Access, PRINCIPAL_LABEL } from "../lib/domains/resources.js";
 import { actionNotOK, actionOK } from "../lib/domains/util.js";
 import { SqliteQuadLayer } from "../lib/records/adapters/sqlite-quad-layer.js";
 import { readDeclarationsOf } from "../lib/records/derivations/read-records.js";
@@ -38,7 +38,7 @@ describe("named stores and at store combinator", () => {
 		const archive = new QuadStore(
 			newStoreChain(),
 			TEST_LEVELS,
-			() => readDeclarationsOf(domains, HAIBUN_RECORD_NAMESPACE),
+			() => readDeclarationsOf(domains),
 			undefined,
 			new SqliteQuadLayer({ path: ":memory:", wal: false, readOnly: false, bound: 1_000 }),
 		);

@@ -8,7 +8,7 @@ import * as z from "zod";
 import { declareDomain } from "../../domains/declared-at.js";
 import { mapDefinitionsToDomains } from "../../domains/domains.js";
 import { resolveOrigin } from "../../adapters/source-files.js";
-import { heldRecordIri, OPEN_TEST_LEVELS, storeOfDomains } from "../../test/declared-types.js";
+import { OPEN_TEST_LEVELS, storeOfDomains } from "../../test/declared-types.js";
 import { directStaleRecordsPorts } from "../../test/stale-records-ports.js";
 import { Access, PersistedVertexSchema, type AccessLevel } from "../../domains/resources.js";
 import { readerAt, runInCall } from "../../domains/capability-context.js";
@@ -21,6 +21,7 @@ import { withReadStates } from "./read-states.js";
 import type { TDomainDefinition } from "../../domains/domain-definition.js";
 import type { TRecordReader } from "./record-reads.js";
 import { ACTION_STATUS } from "../../domains/action-status.js";
+import { recordIri } from "../derivations/record-iri.js";
 
 const AT = "2026-12-05T00:00:00.000Z";
 const PAGE = "Page";
@@ -33,7 +34,7 @@ const PAGE_DOMAIN = declareDomain({
 const DOMAINS: TDomainDefinition[] = [PAGE_DOMAIN, ...INVALIDATION_DOMAINS];
 
 /** A row of a page of the page `id`, as a read of the store returns it. */
-const rowOf = (id: string) => ({ "@id": heldRecordIri(PAGE, id), [NODE_KEY.type]: PAGE, id });
+const rowOf = (id: string) => ({ "@id": recordIri(PAGE, id), [NODE_KEY.type]: PAGE, id });
 
 /** The completed invalidation at `accessLevel` that a write of a record the page `id` depends on started, which states the page stale. */
 const invalidationOf = (id: string, accessLevel: AccessLevel) =>

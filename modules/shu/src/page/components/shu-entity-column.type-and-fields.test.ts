@@ -123,7 +123,7 @@ describe("shu-entity-column type and fields", () => {
 
 	it.each([
 		{ reference: referenceTo(SEQ_PATH_LABEL, GENERATING_STEP.local), id: GENERATING_STEP.local },
-		{ reference: { "@id": recordIri("record", SEQ_PATH_LABEL, GENERATING_STEP.local), "@type": SEQ_PATH_LABEL }, id: GENERATING_STEP.local },
+		{ reference: { "@id": recordIri(SEQ_PATH_LABEL, GENERATING_STEP.local), "@type": SEQ_PATH_LABEL }, id: GENERATING_STEP.local },
 		{ reference: { "@id": GENERATING_STEP.external, "@type": SEQ_PATH_LABEL }, id: GENERATING_STEP.external },
 	])("links a resource-valued field to its record: $id", async ({ reference, id }) => {
 		const el = await open({ _type: "Widget", id: "x1", name: "Example", provenance: reference }, true);

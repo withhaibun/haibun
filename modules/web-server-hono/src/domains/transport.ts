@@ -7,6 +7,7 @@ import type { StepRegistry } from "@haibun/core/lib/step-registry.js";
 import type { THaibunEvent } from "@haibun/core/lib/domains/protocol.js";
 import type { TRpcRefusal } from "@haibun/core/lib/transport/domains/rpc-wire.js";
 import type { TAudienceScope } from "@haibun/core/lib/domains/authority-types.js";
+import { segmentText } from "@haibun/core/lib/domains/web-address.js";
 import type { TAuthorizedRequest, TRoutePurpose } from "../ports.js";
 
 /** The runtime key that holds the event stream of the feature in progress. */
@@ -48,8 +49,13 @@ export function routeParameters(route: string, pathname: string): Record<string,
 	for (const [index, part] of routeParts.entries()) {
 		const given = pathParts[index];
 		if (given === undefined) return undefined;
-		if (part.startsWith(ROUTE_PARAMETER)) parameters[part.slice(ROUTE_PARAMETER.length)] = decodeURIComponent(given);
-		else if (part !== given) return undefined;
+		if (!part.startsWith(ROUTE_PARAMETER)) {
+			if (part !== given) return undefined;
+			continue;
+		}
+		const text = segmentText(given);
+		if (text === undefined) return undefined;
+		parameters[part.slice(ROUTE_PARAMETER.length)] = text;
 	}
 	return parameters;
 }

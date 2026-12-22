@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { VERDICT } from "../../domains/protocol.js";
-import { HAIBUN_RECORD_NAMESPACE } from "../../domains/resources.js";
+import { UNSERVED_RECORDS } from "../../domains/resources.js";
 import * as z from "zod";
 import { StepRegistry, type StepTool, createStepHandler, createStepTool, stepThrewSaid } from "./step-registry.js";
 import { buildFeatureStepForTransport } from "./call-step.js";
@@ -174,7 +174,7 @@ describe("what a read of actuality's declarations shows", () => {
 			});
 		}
 		const world = {
-			runtime: { steppers: [], records: HAIBUN_RECORD_NAMESPACE },
+			runtime: { steppers: [], records: UNSERVED_RECORDS },
 			domains: {
 				"record-key": { selectors: ["record-key"], schema: z.string(), description: "the id of a record" },
 				colour: { selectors: ["colour"], schema: z.string(), description: "a colour" },

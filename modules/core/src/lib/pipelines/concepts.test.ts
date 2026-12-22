@@ -10,11 +10,7 @@ import { conceptComparison, expansionLimitRefusal, MAX_EXPANDED_CONCEPTS } from 
 const storeOf = (vertices: TRecordsPage["vertices"], total = vertices.length) => ({
 	readRecords: async (): Promise<TRecordsPage> => ({ vertices, total, saturated: false, order: [] }),
 });
-const read = (id: string, broader?: string) => ({
-	"@id": recordIri("rec", CONCEPT_LABEL, id),
-	id,
-	...(broader === undefined ? {} : { broader: referenceTo(CONCEPT_LABEL, broader) }),
-});
+const read = (id: string, broader?: string) => ({ "@id": recordIri(CONCEPT_LABEL, id), id, ...(broader === undefined ? {} : { broader: referenceTo(CONCEPT_LABEL, broader) }) });
 
 describe("a falls under comparison", () => {
 	it("compares a field with each concept that falls under its concept", async () => {

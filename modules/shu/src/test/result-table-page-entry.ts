@@ -13,8 +13,6 @@ import "../page/components/shu-result-table.js";
 import { installShuTokens } from "../page/components/styles.js";
 
 const TYPE = "Person";
-/** The prefix the rows' record IRIs are stated under. */
-const RECORD_PREFIX = "record";
 /** Enough rows that the rows overflow the page's height. */
 const ROWS = 200;
 
@@ -28,7 +26,7 @@ Object.assign(globalThis, {
 	[RESULT_TABLE_PAGE.showFields]: async (fields: number) => {
 		table.setResults(
 			Array.from({ length: ROWS }, (_, row) => ({
-				"@id": recordIri(RECORD_PREFIX, TYPE, String(row)),
+				"@id": recordIri(TYPE, String(row)),
 				"@type": TYPE,
 				...Object.fromEntries(Array.from({ length: fields }, (_, f) => [`field${f}`, `${row}.${f}`])),
 			})),

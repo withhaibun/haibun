@@ -14,7 +14,7 @@ import { documentLoader, jsonld as jsonldRaw, registerContext } from "@haibun/co
 import { getJsonLdContext, iriIn } from "@haibun/core/lib/domains/hypermedia.js";
 import type { Quad } from "@rdfjs/types";
 import { recordTermsOf } from "../pipelines/record-terms.js";
-import { Access, GeneratedAtTimeTextSchema, HAIBUN_NS, HAS_BODY_EDGE, LinkRelations } from "@haibun/core/lib/domains/resources.js";
+import { Access, GeneratedAtTimeTextSchema, HAIBUN_NS, HAS_BODY_EDGE, LinkRelations, recordsAt } from "@haibun/core/lib/domains/resources.js";
 import { createSteppers, setStepperWorldsAndDomains } from "@haibun/core/lib/domains/util.js";
 import { DID_DID_DOCUMENT, DID_SERVICE, DID_VERIFICATION_METHOD, EARL_OUTCOME_PROPERTY, NAMESPACE, RDF, SEC, XSD } from "@haibun/core/lib/domains/vocabularies.js";
 import { DEF_PROTO_OPTIONS, getTestWorldWithOptions } from "@haibun/core/lib/test/lib.js";
@@ -22,7 +22,7 @@ import LogicStepper from "../logic-stepper.js";
 import { equivalenceDifferences, fieldComparisons, VALUE_FORMS, type TFieldComparison } from "../test/rdf-equivalence.js";
 
 const jsonld: { toRDF: (document: unknown, options: { documentLoader: typeof documentLoader }) => Promise<Quad[]> } = jsonldRaw;
-const RECORDS = { prefix: "record", namespace: "https://records.example/records/" };
+const RECORDS = recordsAt("https://records.example");
 /** A context a standard publishes, which states `expires` a time under ZCAP-LD's term and `controller` an IRI under ZCAP-LD's term. */
 const STANDARD_CONTEXT = "https://context.example/standard/v1";
 registerContext(STANDARD_CONTEXT, { "@context": { expires: { "@id": SEC.expires, "@type": XSD.dateTime }, controller: { "@id": SEC.controller, "@type": "@id" } } });

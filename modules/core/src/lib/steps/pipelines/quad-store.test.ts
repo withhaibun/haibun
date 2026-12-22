@@ -1,6 +1,6 @@
 import * as z from "zod";
 import { QuadStore, newStoreChain } from "./quad-store.js";
-import { declaredTypes, heldRecordIri, OPEN_TEST_LEVELS, storeDeclaring } from "../../test/declared-types.js";
+import { declaredTypes, OPEN_TEST_LEVELS, storeDeclaring } from "../../test/declared-types.js";
 import { bucketOf } from "../derivations/quad-sample.js";
 import { GraphQuerySchema, PAGE_ROWS, pageBound } from "../domains/quad-types.js";
 import { readUpTo, recordOf } from "../../records/pipelines/record-reads.js";
@@ -17,6 +17,7 @@ import { unfitRecordRefusal, MISSING_VALUE } from "../../domains/json-text.js";
 import { typedReadSchemaRefusal } from "../domains/quad-types.js";
 import { MERGED_READ_REACH, mergedReachRefusal } from "../../records/derivations/read-records.js";
 import { attachedTwiceRefusal, federatedSiteRefusal, termSpansStoresRefusal } from "./quad-store.js";
+import { recordIri } from "../../records/derivations/record-iri.js";
 
 describe("QuadStore Contexts", () => {
 	let store: QuadStore;
@@ -110,7 +111,7 @@ describe("backing routing is shared along the store chain, and a registration ne
 	});
 
 	it("an id prefix's types read in each store that holds them, as one page in the read's order with the count of every store's records", async () => {
-		const letter = (id: string) => ({ "@id": heldRecordIri("Letter", id), "@type": "Letter", id });
+		const letter = (id: string) => ({ "@id": recordIri("Letter", id), "@type": "Letter", id });
 		const asked: unknown[] = [];
 		const readRecords = async (query: { types?: string[] }) => (asked.push(query.types), { vertices: [letter("ab"), letter("abcd")], total: 2, saturated: false, order: [] });
 		const store = storeDeclaring({ Letter: { filters: [] }, Note: { filters: [] } });
@@ -334,8 +335,8 @@ describe("the page a store of quads returns for a graph query", () => {
 	it("lists a type's records, narrowed by equality and windowed", async () => {
 		expect((await store.readRecords(GraphQuerySchema.parse({ accessLevel: AccessQuery.all, label: "Letter", bound: pageBound(PAGE_ROWS) }))).total).toBe(2);
 		const [inbox, sent] = [
-			{ "@id": heldRecordIri("Letter", "a"), "@type": "Letter", id: "a", folder: "INBOX", accessLevel: Access.private },
-			{ "@id": heldRecordIri("Letter", "b"), "@type": "Letter", id: "b", folder: "Sent", accessLevel: Access.private },
+			{ "@id": recordIri("Letter", "a"), "@type": "Letter", id: "a", folder: "INBOX", accessLevel: Access.private },
+			{ "@id": recordIri("Letter", "b"), "@type": "Letter", id: "b", folder: "Sent", accessLevel: Access.private },
 		];
 		expect(
 			(

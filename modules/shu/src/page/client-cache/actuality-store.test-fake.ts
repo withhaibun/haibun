@@ -1,7 +1,7 @@
 /**
  * An in-memory store that reads the records of an actuality's types, for a test that writes an actuality and reads it through a view.
  */
-import { HAIBUN_RECORD_NAMESPACE, type TDomainDefinition } from "@haibun/core/lib/domains/resources.js";
+import { type TDomainDefinition } from "@haibun/core/lib/domains/resources.js";
 import { mapDefinitionsToDomains } from "@haibun/core/lib/domains/domains.js";
 import { buildConcernCatalog } from "@haibun/core/lib/domains/hypermedia.js";
 import { filterableOf, readDeclarationsOf } from "@haibun/core/lib/records/derivations/read-records.js";
@@ -26,8 +26,7 @@ export const ACTUALITY_DOMAIN_DEFINITIONS: TDomainDefinition[] = [seqPathDomainD
 export const actualityStore = () => storeOfDomains(ACTUALITY_DOMAIN_DEFINITIONS, OPEN_TEST_LEVELS);
 
 /** The types actuality writes and the fields a filter of each names, against which a page-built expression compiles. */
-export const actualityFilterable = (): TFilterable =>
-	filterableOf(readDeclarationsOf(mapDefinitionsToDomains(ACTUALITY_DOMAIN_DEFINITIONS, resolveOrigin), HAIBUN_RECORD_NAMESPACE));
+export const actualityFilterable = (): TFilterable => filterableOf(readDeclarationsOf(mapDefinitionsToDomains(ACTUALITY_DOMAIN_DEFINITIONS, resolveOrigin)));
 
 /** Each type actuality writes, with its fields by relation, as a test's catalog states them. */
 export const ACTUALITY_RELS: Record<string, Record<string, string>> = Object.fromEntries(

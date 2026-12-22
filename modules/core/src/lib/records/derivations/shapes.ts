@@ -10,7 +10,7 @@ import { buildConcernCatalog, iriIn, isVocabularyEdge, type TConcernCatalog } fr
 import { hypermediaDomainMap } from "../../domains/domains.js";
 import { contentFieldsOf } from "../../domains/domain-topology.js";
 import { HAIBUN_PREFIX, LinkRelations, type THypermediaTopology, type TRegisteredDomain } from "../../domains/resources.js";
-import { RDF, SH, XSD } from "../../domains/vocabularies.js";
+import { OWL, RDF, SH, XSD } from "../../domains/vocabularies.js";
 import { TERM_KIND, type TTermDefinition, type TTermDefinitions } from "./term-definitions.js";
 
 const { namedNode, literal, quad } = DataFactory;
@@ -21,6 +21,10 @@ type TJsonSchema = Record<string, unknown>;
 
 /** The relations a store states for each record, which a write doesn't state: a record without one conforms. */
 const SERVER_MANAGED_RELS: readonly string[] = [LinkRelations.GENERATED_AT_TIME.rel, LinkRelations.ACCESS_LEVEL.rel];
+
+/** What any record may state that its type doesn't declare, apart from an edge of the vocabulary: its class, and `owl:sameAs`, by which RDF states that a record is
+ *  the resource its own id addresses. */
+const STATED_OF_ANY_RECORD: readonly string[] = [RDF.type, OWL.sameAs];
 
 /** The suffix of the name of a type's shape, which follows the type's label in the served namespace. */
 export const SHAPE_SUFFIX = "Shape";
@@ -144,7 +148,7 @@ function typeShapeQuads(
 	});
 	const ignored = listOf(
 		`${shape.value}-ignored`,
-		[RDF.type, ...vocabularyEdgesOf(context).keys()].map((iri) => namedNode(iri)),
+		[...STATED_OF_ANY_RECORD, ...vocabularyEdgesOf(context).keys()].map((iri) => namedNode(iri)),
 	);
 	return [
 		quad(shape, namedNode(RDF.type), namedNode(SH.NodeShape)),

@@ -8,7 +8,7 @@
 import { describe, expect, it } from "vitest";
 import * as z from "zod";
 import { VERDICT, type TActionResult } from "@haibun/core/lib/domains/protocol.js";
-import { Access, GeneratedAtTimeSchema, HAIBUN_RECORD_NAMESPACE, LinkRelations } from "@haibun/core/lib/domains/resources.js";
+import { Access, GeneratedAtTimeSchema, UNSERVED_RECORDS, LinkRelations } from "@haibun/core/lib/domains/resources.js";
 import { mapDefinitionsToDomains } from "@haibun/core/lib/domains/domains.js";
 import { storeOfDomains } from "@haibun/core/lib/test/declared-types.js";
 import { ClaimProductsSchema } from "@haibun/core/lib/records/domains/claim.js";
@@ -45,7 +45,7 @@ async function keyedScope() {
 	const definitions = [keyedType(MEMBER), keyedType(HOLDER)];
 	const store = storeOfDomains(definitions);
 	for (const label of [MEMBER, HOLDER]) await store.merge({ "@type": label, holderDid: SHARED_DID, generatedAtTime: "2026-07-01T00:00:00.000Z", accessLevel: Access.private });
-	return { reasoner: reasoner(), store, domains: mapDefinitionsToDomains(definitions, resolveOrigin), records: HAIBUN_RECORD_NAMESPACE };
+	return { reasoner: reasoner(), store, domains: mapDefinitionsToDomains(definitions, resolveOrigin), records: UNSERVED_RECORDS };
 }
 /** The axioms that refute a Note's membership of Step: PROV-O's disjointness, and the superclass each type declares. */
 const DISJOINT = "DisjointClasses(prov:Activity prov:Entity) (PROV-O W3C Recommendation 2013-04-30), SubClassOf(Note prov:Entity), SubClassOf(Step prov:Activity)";

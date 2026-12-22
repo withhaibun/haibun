@@ -13,7 +13,6 @@ import type { IQuadLayer, IQuadStore } from "../../steps/ports.js";
 import { QuadStore, newStoreChain } from "../../steps/pipelines/quad-store.js";
 import { mapDefinitionsToDomains } from "../../domains/domains.js";
 import { readDeclarationsOf } from "../../records/derivations/read-records.js";
-import { HAIBUN_RECORD_NAMESPACE } from "../../domains/resources.js";
 import { earlDomainDefinitions } from "../../domains/earl.js";
 import type { TResolveOrigin } from "../../domains/declared-at.js";
 import { seqPathDomainDefinition } from "../domains/seq-path.js";
@@ -29,7 +28,7 @@ import { SourceVersionSchema, STORE_READ_EDGE, STORE_READ_FIELD, StoreReadSchema
  *  and the test subjects and assertions they name. A process that holds no actuality, such as a launcher, reads and writes a repository's
  *  store through it. */
 export function evidenceStoreOver(layer: IQuadLayer, resolve: TResolveOrigin): IQuadStore {
-	const declarations = readDeclarationsOf(mapDefinitionsToDomains([seqPathDomainDefinition, ...TRACE_RECORD_DOMAINS, ...earlDomainDefinitions], resolve), HAIBUN_RECORD_NAMESPACE);
+	const declarations = readDeclarationsOf(mapDefinitionsToDomains([seqPathDomainDefinition, ...TRACE_RECORD_DOMAINS, ...earlDomainDefinitions], resolve));
 	return new QuadStore(newStoreChain(), undefined, () => declarations, undefined, layer);
 }
 

@@ -1,24 +1,57 @@
 /**
  * A record's IRI, which its JSON-LD `@id` states and its N3 individual expands: the records' prefix, its type's label in lower
- * case, a slash and its id percent-encoded as an RFC 3986 path segment. The served @context binds the prefix to the records'
- * namespace, so the IRI is the same whatever scheme the namespace has, and a change of namespace is a change of context.
+ * case, a slash and its id, with the label and the id each percent-encoded as an RFC 3986 path segment. The served @context binds the prefix to the records'
+ * namespace, `<origin>/records/`, so the IRI expands to the address its instance serves the record at.
  */
 import { itemAt } from "../../domains/item-at.js";
+import { RECORD_PREFIX, recordsAt, type TRecordNamespace } from "../../domains/resource-identity.js";
+import { pathSegment, segmentText, webOriginOf } from "../../domains/web-address.js";
 
-/** The characters encodeURIComponent leaves that RFC 3986 reserves as sub-delimiters. */
-const SUB_DELIMITERS = /[!'()*]/g;
-/** A record's IRI: a prefix, a label in lower case and an id of unreserved characters and percent-encoded octets. */
-const RECORD_IRI = /^([A-Za-z][\w-]*):([^/:]+)\/((?:[\w.~-]|%[\dA-F]{2})+)$/;
+/** The path of a record under its namespace: a label in lower case and an id, each of unreserved characters and percent-encoded octets. */
+const RECORD_PATH = /^((?:[\w.~-]|%[\dA-F]{2})+)\/((?:[\w.~-]|%[\dA-F]{2})+)$/;
+const RECORD_CURIE = `${RECORD_PREFIX}:`;
+
+/** Returns the path of a record under its namespace, which its short IRI and its address both end with. */
+const recordPath = (label: string, id: string): string => `${pathSegment(label.toLowerCase())}/${pathSegment(id)}`;
 
 /** Returns a record's IRI under the records' prefix, from its type's label and its id. */
-export const recordIri = (prefix: string, label: string, id: string): string =>
-	`${prefix}:${label.toLowerCase()}/${encodeURIComponent(id).replace(SUB_DELIMITERS, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`)}`;
+export const recordIri = (label: string, id: string): string => `${RECORD_CURIE}${recordPath(label, id)}`;
 
-/** Returns the prefix, the lower-case label and the id a record's IRI states, which reverses recordIri, or undefined where the
- *  value isn't a record's IRI, as a record's `@id` that another source states may not be. */
-export function recordOfIri(iri: unknown): { prefix: string; lowerLabel: string; id: string } | undefined {
-	const named = typeof iri === "string" ? RECORD_IRI.exec(iri) : null;
-	return named === null ? undefined : { prefix: itemAt(named, 1), lowerLabel: itemAt(named, 2), id: decodeURIComponent(itemAt(named, 3)) };
+/** Returns the address the instance whose records are `records` serves a record at, which its IRI expands to. */
+export const recordAddress = (records: TRecordNamespace, label: string, id: string): string => `${records.namespace}${recordPath(label, id)}`;
+
+/** Whether a record of the id has an address. An id of one or two dots has none: a URL parser removes a path segment of dots, even where it is
+ *  percent-encoded (RFC 3986 §5.2.4), and then asks for another address. */
+export const hasRecordAddress = (id: string): boolean => id !== "." && id !== "..";
+
+/** The lower-case label and the id of a record, as its IRI or its address states them. */
+export type TRecordOfIri = { lowerLabel: string; id: string };
+
+/** Returns the record whose path under its namespace is `path`, or undefined where it isn't a record's path. */
+function recordOfPath(path: string): TRecordOfIri | undefined {
+	const named = RECORD_PATH.exec(path);
+	const [lowerLabel, id] = named === null ? [] : [segmentText(itemAt(named, 1)), segmentText(itemAt(named, 2))];
+	return lowerLabel === undefined || id === undefined ? undefined : { lowerLabel, id };
+}
+
+/** Returns the lower-case label and the id a record's IRI states, which reverses recordIri, or undefined where the value isn't a
+ *  record's IRI, as a record's `@id` that another source states may not be. */
+export const recordOfIri = (iri: unknown): TRecordOfIri | undefined =>
+	typeof iri === "string" && iri.startsWith(RECORD_CURIE) ? recordOfPath(iri.slice(RECORD_CURIE.length)) : undefined;
+
+/** Returns the lower-case label and the id of the record `address` serves on the instance whose records are `records`, which reverses
+ *  recordAddress, or undefined where it isn't the address of one of its records. */
+export const recordOfAddress = (records: TRecordNamespace, address: string): TRecordOfIri | undefined =>
+	address.startsWith(records.namespace) ? recordOfPath(address.slice(records.namespace.length)) : undefined;
+
+/** Returns the record that `address` serves on whichever instance has it, with the namespace of that instance's records, or undefined where it isn't
+ *  a record's address, as an address of another site or an id of another scheme isn't. */
+export function recordServedAt(address: string): (TRecordOfIri & { records: TRecordNamespace }) | undefined {
+	const origin = webOriginOf(address);
+	if (origin === undefined) return undefined;
+	const records = recordsAt(origin);
+	const named = recordOfAddress(records, address);
+	return named === undefined ? undefined : { ...named, records };
 }
 
 /** Returns the id a read record's `@id` states. Every store states each record it reads with its record IRI, which holds the

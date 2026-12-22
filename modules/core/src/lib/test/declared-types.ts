@@ -10,7 +10,6 @@ import { ACCESS_BROADEST_FIRST } from "../domains/access-levels.js";
 import {
 	Access,
 	contentFieldsOf,
-	HAIBUN_RECORD_NAMESPACE,
 	isPersisted,
 	LinkRelations,
 	OWNED_BODY,
@@ -65,7 +64,7 @@ export function declaredTypes(types: Record<string, TDeclaredType>): TReadDeclar
 	return {
 		types: Object.keys(types).sort(),
 		relations,
-		idOf: ({ label, id }) => recordIri(HAIBUN_RECORD_NAMESPACE.prefix, label, id),
+		idOf: ({ label, id }) => recordIri(label, id),
 		of(label) {
 			const type = types[label];
 			if (!type) return undefined;
@@ -122,9 +121,6 @@ export function declaredTypeOf({ schema, topology }: TDomainDefinition): [string
  *  which the page holds with the record. */
 export const servedTypes = (types: Record<string, TDeclaredType>): TReadDeclarations => ({ ...declaredTypes(types), idOf: servedIdOf });
 
-/** Returns the record IRI of the record of `label` with `id`, under haibun's namespace. */
-export const heldRecordIri = (label: string, id: string): string => recordIri(HAIBUN_RECORD_NAMESPACE.prefix, label, id);
-
 /** The actuality feature of a test's steps. */
 const TEST_ACTUALITY = "test";
 
@@ -162,6 +158,6 @@ export function storeDeclaring(types: Record<string, TDeclaredType>, levels?: TS
 
 /** Returns an in-memory store that reads the records of the persisted types `definitions` declares. */
 export function storeOfDomains(definitions: TDomainDefinition[], levels?: TStoreLevels): QuadStore {
-	const declarations = readDeclarationsOf(mapDefinitionsToDomains(definitions, resolveOrigin), HAIBUN_RECORD_NAMESPACE);
+	const declarations = readDeclarationsOf(mapDefinitionsToDomains(definitions, resolveOrigin));
 	return new QuadStore(newStoreChain(), levels, () => declarations);
 }

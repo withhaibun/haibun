@@ -5,7 +5,6 @@
  * Each call the page makes of its site is kept, in order, for a test that reads which calls the page made.
  */
 import { counted } from "@haibun/core/lib/domains/hypermedia.js";
-import { HAIBUN_RECORD_NAMESPACE } from "@haibun/core/lib/domains/resource-identity.js";
 import { recordIri } from "@haibun/core/lib/records/derivations/record-iri.js";
 import { Access, annotationListOf } from "@haibun/core/lib/domains/resources.js";
 import { LIMITED_TO_METHOD } from "@haibun/core/lib/step-discovery.js";
@@ -34,7 +33,7 @@ const ANNOTATIONS_STEP = {
 /** What the page returns for each call a record's column makes, by method: the record the graph opens, by its type and id. */
 const COLUMN_ANSWERS: Record<string, (params: Record<string, unknown>) => unknown> = {
 	"GraphSourceStepper-getIndividualWithEdges": ({ label, id }) => ({
-		vertex: { "@id": recordIri(HAIBUN_RECORD_NAMESPACE.prefix, String(label), String(id)), "@type": label, id, name: id },
+		vertex: { "@id": recordIri(String(label), String(id)), "@type": label, id, name: id },
 		edges: [],
 		incomingCount: counted(0),
 		stale: { invalidation: null },

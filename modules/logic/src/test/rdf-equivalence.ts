@@ -48,8 +48,8 @@ const isUnexpanded = (definition: TTermDefinition | undefined, value: unknown): 
 /** Returns the comparison of the record of `label` that states `value` in `field`. */
 async function compared({ terms, context, definitions, records }: TComparing, label: string, field: string, form: string, value: unknown): Promise<TFieldComparison> {
 	const referenced = referencedName(value);
-	const served = referenced === undefined ? value : { [NODE_KEY.id]: recordIri(records.prefix, referenced.label, referenced.id) };
-	const document = { "@context": context, [NODE_KEY.id]: recordIri(records.prefix, label, SUBJECT_ID), [NODE_KEY.type]: label, [field]: served };
+	const served = referenced === undefined ? value : { [NODE_KEY.id]: recordIri(referenced.label, referenced.id) };
+	const document = { "@context": context, [NODE_KEY.id]: recordIri(label, SUBJECT_ID), [NODE_KEY.type]: label, [field]: served };
 	const n3 = quadKeys(terms.statements(label, [{ subject: SUBJECT_ID, predicate: field, object: value, namedGraph: label }]));
 	return { label, field, form, value, n3, jsonLd: quadKeys(await jsonld.toRDF(document, { documentLoader })), unexpanded: isUnexpanded(definitions.get(label)?.get(field), value) };
 }

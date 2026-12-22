@@ -17,7 +17,7 @@ import { MEDIA_TYPE } from "@haibun/core/lib/domains/media-types.js";
 import { REL_CONTEXT, type TRecordNamespace, type TRel } from "@haibun/core/lib/domains/resources.js";
 import { edgeReach, isVocabularyEdge, type TConcernCatalog, iriIn } from "@haibun/core/lib/domains/hypermedia.js";
 import { LOG, RDF, XSD } from "@haibun/core/lib/domains/vocabularies.js";
-import { recordIri, recordOfIri } from "@haibun/core/lib/records/derivations/record-iri.js";
+import { recordIri, recordOfAddress } from "@haibun/core/lib/records/derivations/record-iri.js";
 import { TERM_KIND, valueIri, type TTermDefinition, type TTermDefinitions } from "@haibun/core/lib/records/derivations/term-definitions.js";
 import { referencedName } from "@haibun/core/lib/records/domains/unit.js";
 import type { TFact } from "../domains/logic.js";
@@ -173,10 +173,6 @@ export type TRecordTerms = {
 /** The refusal of an IRI that is no record's IRI of a persisted type. */
 export const notRecordIriRefusal = (iri: string): string => `${iri} isn't the IRI of a record of a persisted type. Build a record's IRI with recordIri.`;
 
-/** The refusal of persisted types whose labels are one label in lower case, so their records share IRIs. */
-export const sharedLowerLabelRefusal = (labels: readonly string[]): string =>
-	`two persisted types share a label in lower case, so their records share IRIs. Rename one of ${labels.join(", ")}.`;
-
 /** The refusal of a label that names no persisted type, which has no N3 terms. */
 export const notPersistedTypeRefusal = (label: string): string => `${label} isn't a persisted type, so its records have no N3 terms. Use a type the steppers declare.`;
 
@@ -211,14 +207,13 @@ export function recordTerms(catalog: TConcernCatalog, context: Record<string, un
 		),
 	);
 	const byLowerLabel = new Map([...types.keys()].map((label) => [label.toLowerCase(), label]));
-	if (byLowerLabel.size < types.size) throw new Error(sharedLowerLabelRefusal([...types.keys()]));
 	const typeOf = (label: string): TTypeTerms => {
 		const held = types.get(label);
 		if (held === undefined) throw new Error(notPersistedTypeRefusal(label));
 		return held;
 	};
 	/** The IRI of a record of a persisted type: its record IRI, expanded through the context. */
-	const individualOf = (label: string, id: string): NamedNode => namedNode(iriIn(context, recordIri(records.prefix, typeOf(label).label, id)));
+	const individualOf = (label: string, id: string): NamedNode => namedNode(iriIn(context, recordIri(typeOf(label).label, id)));
 	/** Returns the term of a fact's key: its edge where the fact's object is a reference or the type doesn't declare the key a field,
 	 *  and its field otherwise. */
 	const fieldOf = ({ namedGraph: label, predicate: key, object }: Pick<TFact, "namedGraph" | "predicate" | "object">): TFieldTerm => {
@@ -234,7 +229,7 @@ export function recordTerms(catalog: TConcernCatalog, context: Record<string, un
 		const { namedGraph, predicate, object } = fact;
 		// A reference names its record by its typed CURIE, of a type the loaded steppers may not declare.
 		const referenced = referencedName(object);
-		if (referenced !== undefined) return namedNode(iriIn(context, recordIri(records.prefix, referenced.label, referenced.id)));
+		if (referenced !== undefined) return namedNode(iriIn(context, recordIri(referenced.label, referenced.id)));
 		const { targets, definition } = fieldOf(fact);
 		if (targets.length === 0) {
 			if (definition === undefined)
@@ -253,7 +248,7 @@ export function recordTerms(catalog: TConcernCatalog, context: Record<string, un
 	};
 	const recordAt = (individual: Term): { persistedAs: string; id: string } | undefined => {
 		const iri = individual.value;
-		const named = individual.termType === "NamedNode" && iri.startsWith(namespace) ? recordOfIri(`${records.prefix}:${iri.slice(namespace.length)}`) : undefined;
+		const named = individual.termType === "NamedNode" ? recordOfAddress({ ...records, namespace }, iri) : undefined;
 		const label = named === undefined ? undefined : byLowerLabel.get(named.lowerLabel);
 		return named === undefined || label === undefined ? undefined : { persistedAs: label, id: named.id };
 	};

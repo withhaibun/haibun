@@ -3,7 +3,6 @@
  *  read states no task state for, and a held copy whose read didn't read them, show none. */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { counted } from "@haibun/core/lib/domains/hypermedia.js";
-import { heldRecordIri } from "@haibun/core/lib/test/declared-types.js";
 import { STALENESS_UNREAD, type TTaskStatesOfRead } from "@haibun/core/lib/records/domains/individual-with-edges.js";
 import { TASK_STATE } from "@haibun/core/lib/records/domains/task-state.js";
 import { SHU_TAG } from "../../domains/elements.js";
@@ -14,6 +13,7 @@ import { ASKING } from "../ask/components/chat-pane.test-fake.js";
 import { ShuEntityColumn } from "./shu-entity-column.js";
 import { ShuColumnPane } from "./shu-column-pane.js";
 import { provideLayout } from "../../test/jsdom-layout.js";
+import { recordIri } from "@haibun/core/lib/records/derivations/record-iri.js";
 
 const ACTION = "Action";
 const TASK = { persistedAs: ACTION, id: "next" };
@@ -27,7 +27,7 @@ describe("a task's states in its view", () => {
 		endPage();
 		if (!customElements.get("shu-spinner")) customElements.define("shu-spinner", class extends HTMLElement {});
 		const entity = () => ({
-			vertex: { "@id": heldRecordIri(ACTION, TASK.id), id: TASK.id },
+			vertex: { "@id": recordIri(ACTION, TASK.id), id: TASK.id },
 			edges: [],
 			incomingCount: counted(0),
 			stale: { invalidation: null },

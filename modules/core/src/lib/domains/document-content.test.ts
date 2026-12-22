@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { generateDocumentMarkdown, headingAnchor, stepAncestors } from "./document-content.js";
-import { isWebAddress, webOriginOf } from "./web-address.js";
+import { isResourceAddress, isWebAddress, pathSegment, segmentText, webOriginOf } from "./web-address.js";
 import type { THaibunEvent } from "./protocol.js";
 import { LOG_LEVEL_INFO, LifecycleEvent } from "./protocol.js";
 import { itemAt } from "./item-at.js";
@@ -212,6 +212,40 @@ describe("generateDocumentMarkdown", () => {
 		it("lists a step's enclosing step ids innermost first", () => {
 			expect(stepAncestors("0.3.12")).toEqual(["0.3.12", "0.3", "0"]);
 		});
+	});
+});
+
+describe("a segment of an address's path", () => {
+	it("encodes every character RFC 3986 reserves, and reads back as the text", () => {
+		const text = "work/INBOX ?#[]@!$&'()*+,;=% é";
+		expect(pathSegment(text)).toBe("work%2FINBOX%20%3F%23%5B%5D%40%21%24%26%27%28%29%2A%2B%2C%3B%3D%25%20%C3%A9");
+		expect(segmentText(pathSegment(text))).toBe(text);
+	});
+
+	it("reads as undefined where its escapes don't encode text in UTF-8", () => {
+		for (const segment of ["%FF", "%", "%E0%A4"]) expect(segmentText(segment), segment).toBeUndefined();
+	});
+});
+
+describe("isResourceAddress", () => {
+	it("takes a web address, a DID and a UUID's URN, each of which names a resource apart from any record of it", () => {
+		for (const id of ["https://site.test/notes/1", "http://localhost:8123/a", "did:key:z6MkhaXg", "did:web:site.test", "urn:uuid:6f0c1d6e-5d0c-4a51-9f0b-0a1b2c3d4e5f"])
+			expect(isResourceAddress(id), id).toBe(true);
+	});
+
+	it("refuses other text, a file's address, a scheme alone, and a character that no IRI holds between angle brackets", () => {
+		for (const id of [
+			"a@site.test",
+			"feature.0.1",
+			"/files/a.txt",
+			"file:///files/a.txt",
+			"https://",
+			"did:key:",
+			"https://site.test/a b",
+			"https://site.test/<a>",
+			'https://site.test/"a"',
+		])
+			expect(isResourceAddress(id), id).toBe(false);
 	});
 });
 

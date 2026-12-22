@@ -18,27 +18,20 @@ import {
 	emptyDescriptionRefusal,
 	punnedKeysRefusal,
 	redeclaredDomainRefusal,
+	sharedAddressRefusal,
 	sourceMaxBytesRefusal,
 	uiComponentNameRefusal,
 	outsideIdentityRefusal,
 	refDomainKey,
 	refTargetOf,
+	mapDefinitionsToDomains,
 	registerDomains,
 	registeredDomain,
 	registrationOf,
 	toRegisteredDomain,
 	LineSchema,
 } from "./domains.js";
-import {
-	Access,
-	HAIBUN_RECORD_NAMESPACE,
-	LinkRelations,
-	OutsideIdentityPart,
-	PersistedVertexSchema,
-	type THypermediaTopology,
-	type TPropertyDef,
-	type TDomainDefinition,
-} from "./resources.js";
+import { Access, LinkRelations, OutsideIdentityPart, PersistedVertexSchema, type THypermediaTopology, type TPropertyDef, type TDomainDefinition } from "./resources.js";
 import { resolveOrigin } from "../adapters/source-files.js";
 import { declareDomain } from "./declared-at.js";
 import { DOMAIN_INDIVIDUAL_ADDRESS } from "./references.js";
@@ -262,8 +255,8 @@ describe("a reference to a record of a type", () => {
 describe("the read declarations of a world's domains", () => {
 	it("are derived once, and again after a domain is registered", () => {
 		const world = getDefaultWorld();
-		const before = readDeclarationsOf(world.domains, HAIBUN_RECORD_NAMESPACE);
-		expect(readDeclarationsOf(world.domains, HAIBUN_RECORD_NAMESPACE), "a read without a registration between reuses the derivation").toBe(before);
+		const before = readDeclarationsOf(world.domains);
+		expect(readDeclarationsOf(world.domains), "a read without a registration between reuses the derivation").toBe(before);
 		const registration = registrationOf(world.domains);
 		registerDomains(world, [
 			[
@@ -276,7 +269,7 @@ describe("the read declarations of a world's domains", () => {
 			],
 		]);
 		expect(registrationOf(world.domains), "a registration is counted").toBeGreaterThan(registration);
-		const after = readDeclarationsOf(world.domains, HAIBUN_RECORD_NAMESPACE);
+		const after = readDeclarationsOf(world.domains);
 		expect(after).not.toBe(before);
 		expect(after.types).toContain("Memo");
 	});
@@ -382,6 +375,24 @@ describe("a domain two steppers declare", () => {
 		expect(() => registerDomains(world, [[{ ...shared, stepperName: "FirstStepper" }], [other]])).toThrow(
 			redeclaredDomainRefusal("shared-question", "FirstStepper", "SecondStepper"),
 		);
+	});
+});
+
+describe("two types whose names differ only in case", () => {
+	const typeOf = (persistedAs: string) =>
+		declareDomain({
+			selectors: [persistedAs],
+			schema: z.object({ id: z.string(), generatedAtTime: z.string() }),
+			description: persistedAs,
+			topology: { persistedAs, id: "id", accessLevel: Access.private, properties: { id: LinkRelations.IDENTIFIER.rel } },
+		});
+
+	it("are refused as the second is declared, since their records would share addresses, and the first stays registered alone", () => {
+		const world = getDefaultWorld();
+		const refusal = sharedAddressRefusal("MailBox", "Mailbox");
+		expect(() => registerDomains(world, [[typeOf("Mailbox")], [typeOf("MailBox")]])).toThrow(refusal);
+		expect([world.domains.Mailbox !== undefined, world.domains.MailBox]).toEqual([true, undefined]);
+		expect(() => mapDefinitionsToDomains([typeOf("Mailbox"), typeOf("MailBox")], resolveOrigin)).toThrow(refusal);
 	});
 });
 

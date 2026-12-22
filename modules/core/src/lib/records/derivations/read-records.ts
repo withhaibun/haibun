@@ -67,7 +67,6 @@ import {
 	waypointInputOf,
 	isWaypointOffer,
 	type TRecordKey,
-	type TRecordNamespace,
 	type TRegisteredDomain,
 	type TEditRevisions,
 	declaredEdgeRel,
@@ -193,14 +192,14 @@ function withUniversalLabel(rels: Record<string, string>): Record<string, string
 }
 
 /** The read declarations derived from a set of domains, and the count of registrations into the domains when they were derived. */
-const declarationsFor = new WeakMap<Record<string, TRegisteredDomain>, { registration: number; records: TRecordNamespace; declarations: TReadDeclarations }>();
+const declarationsFor = new WeakMap<Record<string, TRegisteredDomain>, { registration: number; declarations: TReadDeclarations }>();
 
 /** Returns the read declarations of the persisted types among `domains`. A type's declaration is derived once, where a read
  *  first names it, and the declarations are derived again where a domain was registered since. */
-export function readDeclarationsOf(domains: Record<string, TRegisteredDomain>, records: TRecordNamespace): TReadDeclarations {
+export function readDeclarationsOf(domains: Record<string, TRegisteredDomain>): TReadDeclarations {
 	const registration = registrationOf(domains);
 	const held = declarationsFor.get(domains);
-	if (held?.registration === registration && held.records === records) return held.declarations;
+	if (held?.registration === registration) return held.declarations;
 	const persisted = Object.values(domains).flatMap(({ schema, topology }) => (isPersisted(topology) ? [{ schema, topology }] : []));
 	const derived = new Map<string, TReadDeclaration | undefined>();
 	const declarationOf = (label: string): TReadDeclaration | undefined => {
@@ -245,13 +244,13 @@ export function readDeclarationsOf(domains: Record<string, TRegisteredDomain>, r
 	const declarations: TReadDeclarations = {
 		types: unique(persisted.map(({ topology }) => topology.persistedAs)),
 		relations: unique(persisted.flatMap(({ topology }) => (topology.edges === undefined ? [] : Object.keys(topology.edges)))),
-		idOf: ({ label, id }) => recordIri(records.prefix, label, id),
+		idOf: ({ label, id }) => recordIri(label, id),
 		of(label) {
 			if (!derived.has(label)) derived.set(label, declarationOf(label));
 			return derived.get(label);
 		},
 	};
-	declarationsFor.set(domains, { registration, records, declarations });
+	declarationsFor.set(domains, { registration, declarations });
 	return declarations;
 }
 

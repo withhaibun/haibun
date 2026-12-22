@@ -2,7 +2,6 @@
 /** A record shows the records that reach it, in a group for each relation that points at its type, with the count and a card for each
  *  of the first records, and each card's headline opens its record. */
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
-import { heldRecordIri } from "@haibun/core/lib/test/declared-types.js";
 import { counted } from "@haibun/core/lib/domains/hypermedia.js";
 import { CARD_KEY } from "@haibun/core/lib/steps/domains/card-projection.js";
 import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
@@ -13,6 +12,7 @@ import { catalogOf, GRAPH_READ_STEPS, type TCatalogSpec } from "../../test/catal
 import { endPage } from "../adapters/page-held.js";
 import { SHU_TARGETS } from "../../domains/concern-targets.js";
 import { SHU_TAG } from "../../domains/elements.js";
+import { recordIri } from "@haibun/core/lib/records/derivations/record-iri.js";
 
 const SPEC: TCatalogSpec = {
 	types: ["Person", "Mail"],
@@ -22,7 +22,7 @@ const SPEC: TCatalogSpec = {
 };
 const GRAPH_QUERY = GRAPH_READ_STEPS.filter(({ stepName }) => stepName === "graphQuery");
 const CARDS = [1, 2].map((at) => ({
-	"@id": heldRecordIri("Mail", `m${at}`),
+	"@id": recordIri("Mail", `m${at}`),
 	id: `m${at}`,
 	subject: `mail ${at}`,
 	generatedAtTime: "2026-12-01T10:00:00.000Z",
@@ -38,7 +38,7 @@ describe("shu-entity-column the records that reach it", () => {
 		if (!customElements.get("shu-spinner")) customElements.define("shu-spinner", class extends HTMLElement {});
 		const inner = makeEntityDispatch({
 			entity: () => ({
-				vertex: { "@id": heldRecordIri("Person", "p1"), id: "p1", name: "Partner" },
+				vertex: { "@id": recordIri("Person", "p1"), id: "p1", name: "Partner" },
 				edges: [],
 				incomingCount: counted(2),
 				stale: { invalidation: null },

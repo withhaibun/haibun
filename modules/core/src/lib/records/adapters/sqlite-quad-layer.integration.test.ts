@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { Access, HAIBUN_RECORD_NAMESPACE, declaredLevels, AccessQuery } from "../../domains/resources.js";
+import { Access, declaredLevels, AccessQuery } from "../../domains/resources.js";
 import { mapDefinitionsToDomains, persistedDomainOf } from "../../domains/domains.js";
 import { readDeclarationsOf } from "../derivations/read-records.js";
 import { QuadStore, newStoreChain } from "../../steps/pipelines/quad-store.js";
@@ -22,13 +22,7 @@ const domains = mapDefinitionsToDomains(Object.values(CONFORMANCE_DOMAINS), reso
 const BOUND = 100_000;
 /** A store of the conformance domains over `layer`. */
 const storeOver = (layer: SqliteQuadLayer) =>
-	new QuadStore(
-		newStoreChain(),
-		{ ...TEST_LEVELS, declared: (label) => declaredLevels(persistedDomainOf(domains, label)) },
-		() => readDeclarationsOf(domains, HAIBUN_RECORD_NAMESPACE),
-		undefined,
-		layer,
-	);
+	new QuadStore(newStoreChain(), { ...TEST_LEVELS, declared: (label) => declaredLevels(persistedDomainOf(domains, label)) }, () => readDeclarationsOf(domains), undefined, layer);
 const storeOf = (path: string, opts: { wal: boolean; readOnly: boolean; bound: number }) => storeOver(new SqliteQuadLayer({ path, ...opts }));
 
 describeQuadStore("SqliteQuadLayer (:memory:)", () => storeOf(":memory:", { wal: false, readOnly: false, bound: BOUND }), { nature: { discards: true, searches: false } });

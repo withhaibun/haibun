@@ -161,7 +161,7 @@ function harness({ supervised = true, standing = false }: { supervised?: boolean
 	const world = getDefaultWorld();
 	// Wraps the writes of the framework's in-memory QuadStore, which reads the types the world declares as a world's store does, to list
 	// each record it writes, in order.
-	const store = new QuadStore(newStoreChain(), undefined, () => readDeclarationsOf(world.domains, world.runtime.records));
+	const store = new QuadStore(newStoreChain(), undefined, () => readDeclarationsOf(world.domains));
 	for (const verb of [WRITE_VERB.create, WRITE_VERB.merge] as const) {
 		const write = store[verb].bind(store);
 		store[verb] = async (node: TNode) => {

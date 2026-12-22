@@ -5,7 +5,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { counted } from "@haibun/core/lib/domains/hypermedia.js";
 import { NOTE_LABEL } from "@haibun/core/lib/domains/resources.js";
-import { heldRecordIri } from "@haibun/core/lib/test/declared-types.js";
 import { InvalidationSchema } from "@haibun/core/lib/records/domains/invalidation.js";
 import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
 import { ASSUMING_PARAM, RPC_METHOD, SHU_EVENT, SHU_TAG } from "../../domains/elements.js";
@@ -22,6 +21,7 @@ import { provideLayout } from "../../test/jsdom-layout.js";
 import { ShuCellAgain } from "./shu-cell-again.js";
 import { Access } from "@haibun/core/lib/domains/access-levels.js";
 import { ACTION_STATUS } from "@haibun/core/lib/domains/action-status.js";
+import { recordIri } from "@haibun/core/lib/records/derivations/record-iri.js";
 
 const AT = "2026-12-06T00:00:00.000Z";
 const CELL = { persistedAs: NOTE_LABEL, id: "n1" };
@@ -49,7 +49,7 @@ describe("a stale cell's control", () => {
 		endPage();
 		if (!customElements.get("shu-spinner")) customElements.define("shu-spinner", class extends HTMLElement {});
 		const entity = () => ({
-			vertex: { "@id": heldRecordIri(NOTE_LABEL, CELL.id), id: CELL.id, author: "did:key:z6Mk", generatedAtTime: AT, accessLevel: Access.private, statement: STATED },
+			vertex: { "@id": recordIri(NOTE_LABEL, CELL.id), id: CELL.id, author: "did:key:z6Mk", generatedAtTime: AT, accessLevel: Access.private, statement: STATED },
 			edges: [],
 			incomingCount: counted(0),
 			stale: STALE,

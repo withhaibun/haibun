@@ -23,7 +23,7 @@ import { consolePrompter } from "../prompts/root.js";
 import type { IPrompter, TPromptResponse } from "../prompts/ports.js";
 import { ReadlinePrompter } from "../prompts/adapters/readline-prompter.js";
 import { getCoreDomains } from "../pipelines/core-domains.js";
-import { HAIBUN_RECORD_NAMESPACE } from "../domains/resources.js";
+import { UNSERVED_RECORDS } from "../domains/resources.js";
 import assert from "assert";
 import { createServer } from "node:net";
 import { EventLogger } from "../steps/pipelines/event-logger.js";
@@ -171,7 +171,7 @@ export function getDefaultWorld(env: NodeJS.ProcessEnv = process.env): TWorld {
 		prompter: new Prompter(consolePrompter()),
 		runtime: {
 			actualityId: newActualityId(),
-			records: HAIBUN_RECORD_NAMESPACE,
+			records: UNSERVED_RECORDS,
 			actuality: actualityMachine(),
 			levels: new Map(),
 			stepResults: [],

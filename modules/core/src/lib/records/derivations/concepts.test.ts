@@ -7,7 +7,7 @@ import { conceptLinksOf, conceptsUnder, type TConceptLinks } from "./concepts.js
 /** A concept with its record IRI under the `rec` prefix, the broader concepts it names and the IRI it matches exactly. */
 const concept = (id: string, broader: string[] = [], exactMatch?: string): TConceptLinks => ({
 	id,
-	iri: recordIri("rec", CONCEPT_LABEL, id),
+	iri: recordIri(CONCEPT_LABEL, id),
 	broader,
 	...(exactMatch === undefined ? {} : { exactMatch }),
 });
@@ -28,7 +28,7 @@ describe("the concepts that fall under a concept", () => {
 		const held = [
 			concept("baking", [], remote),
 			concept("remote-baking", [], remote),
-			concept("bread", [], recordIri("rec", CONCEPT_LABEL, "baking")),
+			concept("bread", [], recordIri(CONCEPT_LABEL, "baking")),
 			concept("rye", ["remote-baking"]),
 			concept("knitting", [], "https://social.example/tags/knitting"),
 		];
@@ -41,7 +41,7 @@ describe("the concepts that fall under a concept", () => {
 	});
 
 	it("read a concept's links as a store reads its record", () => {
-		const read = { "@id": recordIri("rec", CONCEPT_LABEL, "sourdough"), id: "sourdough", broader: referenceTo(CONCEPT_LABEL, "baking"), exactMatch: "https://x.example/t" };
-		expect(conceptLinksOf(read)).toEqual({ id: "sourdough", iri: "rec:concept/sourdough", broader: ["baking"], exactMatch: "https://x.example/t" });
+		const read = { "@id": recordIri(CONCEPT_LABEL, "sourdough"), id: "sourdough", broader: referenceTo(CONCEPT_LABEL, "baking"), exactMatch: "https://x.example/t" };
+		expect(conceptLinksOf(read)).toEqual({ id: "sourdough", iri: recordIri(CONCEPT_LABEL, "sourdough"), broader: ["baking"], exactMatch: "https://x.example/t" });
 	});
 });

@@ -154,8 +154,6 @@ const dispatch: TDispatch = (method, params, link) => {
 	return created();
 };
 
-/** The prefix of the record IRIs a read states. */
-const RECORD_PREFIX = "record";
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 const EMAIL = entryOf([anIndividual("Email", "read-me@bakery.test")], "private");
 const OTHER = entryOf([anIndividual("Email", "other@bakery.test")], "private");
@@ -911,8 +909,8 @@ describe("a discussion of a badge", () => {
 	const assertionRead = (links: Record<string, unknown>) => ({
 		vertex: { id: "a-1", _links: links },
 		edges: [
-			{ type: EARL_ASSERTION_EDGE.subject, direction: EDGE_DIRECTION.out, target: { "@id": recordIri(RECORD_PREFIX, EARL_LABEL.testSubject, "Email:read-me@bakery.test") } },
-			{ type: EARL_ASSERTION_EDGE.test, direction: EDGE_DIRECTION.out, target: { "@id": recordIri(RECORD_PREFIX, EARL_LABEL.testCase, "urn:haibun:claim:Email:abc") } },
+			{ type: EARL_ASSERTION_EDGE.subject, direction: EDGE_DIRECTION.out, target: { "@id": recordIri(EARL_LABEL.testSubject, "Email:read-me@bakery.test") } },
+			{ type: EARL_ASSERTION_EDGE.test, direction: EDGE_DIRECTION.out, target: { "@id": recordIri(EARL_LABEL.testCase, "urn:haibun:claim:Email:abc") } },
 		],
 		incomingCount: counted(0),
 		stale: { invalidation: null },
