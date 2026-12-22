@@ -178,15 +178,16 @@ function edgesOf<D extends TQuadEdge["direction"]>(vertices: ReadonlyArray<Recor
 const outgoingRead = (label: string, id: string, accessLevel: AccessQueryLevel): TGraphQuery =>
 	GraphQuerySchema.parse({ referencedBy: { label, id }, bound: pageBound(OUTGOING_EDGE_LIMIT), accessLevel });
 
-/** Reads the edges one record holds, each with the record it reaches, in one read. Throws where the record holds more
- *  outgoing edges than `OUTGOING_EDGE_LIMIT`. */
+/** Reads the edges of the relations `via` that one record holds, each with the record it reaches, in one read. The read names no fields
+ *  of a reached record, so a store that reads a record's edges apart doesn't read those of the records it reaches. Throws where the
+ *  record holds more edges of the relations than `OUTGOING_EDGE_LIMIT`. */
 export async function outgoingEdgesOf(
 	store: TRecordReader,
-	label: string,
-	id: string,
+	{ label, id }: TRecordName,
+	via: readonly string[],
 	accessLevel: AccessQueryLevel,
 ): Promise<Array<TQuadEdge & { direction: typeof EDGE_DIRECTION.out }>> {
-	const read = await store.readRecords(outgoingRead(label, id, accessLevel));
+	const read = await store.readRecords({ ...outgoingRead(label, id, accessLevel), referencedBy: { label, id, via: [...via] }, fields: [] });
 	if (read.total > read.vertices.length) throw new Error(outgoingEdgeLimitRefusal(label, id, statedTotal(read), OUTGOING_EDGE_LIMIT));
 	return edgesOf(read.vertices, EDGE_DIRECTION.out);
 }

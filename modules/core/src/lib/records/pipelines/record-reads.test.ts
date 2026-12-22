@@ -114,12 +114,22 @@ const watched = (store: TRecordReader): TRecordReader & { reads: TGraphQuery[] }
 };
 
 describe("a read of a record's outgoing edges", () => {
+	it("reads the edges of the relations it names alone, and no field of the records they reach", async () => {
+		const held = storeDeclaring({ [SOURCE]: { relations: { refers: [TARGET], cites: [TARGET] } }, [TARGET]: {} }, TEST_LEVELS);
+		for (const id of ["t-1", "t-2"]) await held.create({ accessLevel: Access.private, "@type": TARGET, id });
+		await held.create({ accessLevel: Access.private, "@type": SOURCE, id: "s-1", refers: referenceTo(TARGET, "t-1"), cites: referenceTo(TARGET, "t-2") });
+		const reader = watched(held);
+		const edges = await outgoingEdgesOf(reader, { label: SOURCE, id: "s-1" }, ["refers"], AccessQuery.all);
+		expect(edges.map(({ type, target }) => [type, target.id])).toEqual([["refers", "t-1"]]);
+		expect(reader.reads).toMatchObject([{ referencedBy: { label: SOURCE, id: "s-1", via: ["refers"] }, fields: [] }]);
+	});
+
 	it("is refused where the record reaches more records than the read returns, below the count's ceiling", async () => {
 		const held = storeDeclaring({ [SOURCE]: { relations: { refers: [TARGET] } }, [TARGET]: {} }, TEST_LEVELS);
 		const targets = Array.from({ length: 201 }, (_, n) => `t-${n}`);
 		for (const id of targets) await held.create({ accessLevel: Access.private, "@type": TARGET, id });
 		await held.create({ accessLevel: Access.private, "@type": SOURCE, id: "s-1", refers: targets.map((id) => referenceTo(TARGET, id)) });
-		await expect(outgoingEdgesOf(held, SOURCE, "s-1", AccessQuery.all)).rejects.toThrow(outgoingEdgeLimitRefusal("Source", "s-1", "201", 200));
+		await expect(outgoingEdgesOf(held, { label: SOURCE, id: "s-1" }, ["refers"], AccessQuery.all)).rejects.toThrow(outgoingEdgeLimitRefusal("Source", "s-1", "201", 200));
 	});
 });
 

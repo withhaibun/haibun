@@ -163,12 +163,11 @@ async function edgeTargets(
 	name: TRecordName,
 	keys: readonly string[],
 ): Promise<Array<TRecordName & { key: string }>> {
-	return (await outgoingEdgesOf(store, name.label, name.id, HELD_LEVELS)).flatMap(({ type, target }) => {
-		if (!keys.includes(type)) return [];
+	return (await outgoingEdgesOf(store, name, keys, HELD_LEVELS)).map(({ type, target }) => {
 		const label = String(target[NODE_KEY.type]);
 		const domain = persistedDomainOf(domains, label);
 		if (domain === undefined) throw new Error(`a contract follows ${name.label}.${type} to a ${label} record, but none of the loaded steppers declares the type ${label}`);
-		return [{ key: type, label, id: String(target[domain.topology.id]) }];
+		return { key: type, label, id: String(target[domain.topology.id]) };
 	});
 }
 
