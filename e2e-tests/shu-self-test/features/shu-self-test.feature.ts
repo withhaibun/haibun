@@ -116,9 +116,8 @@ export const features: TKirejiExport = {
 		feature({ feature: SELF_TEST }),
 
 		"This feature drives the shu SPA in a browser through the steps a person takes. It opens the views, uses the Unification view, resolves goals, reloads the page and checks that the reload restores the views. Each scenario states the behaviour it checks. A reader can follow the system from the scenarios without reading the implementation.",
-		"The document view renders actuality's events and embeds each step's screenshot in the step's row. The next step takes a screenshot after each WebPlaywright step.",
+		"The document view renders actuality's events and embeds a step's screenshot in the step's row.",
 		"This deployment doesn't register a delegation verifier. It allows every action without a delegation, so it allows each call the page sends. The page doesn't sign its calls.",
-		"after every WebPlaywright, take a screenshot",
 		namedTarget(LAYOUT_SETTINGS, T["polymorphic-settings"]("layout")),
 
 		scenario({ scenario: "Start the server and write sample variables and notes" }),
@@ -140,6 +139,7 @@ export const features: TKirejiExport = {
 
 		"The server serves the SPA at /haibun. Loading that address starts the shu app shell. The shell connects to /sse for live events and to /rpc for step calls. A bundle that fails to register its web components makes the later waitFor steps time out. That timeout is how this feature reports the failure.",
 		gotoPage({ name: `"${host}/haibun"` }),
+		"take a screenshot",
 
 		scenario({ scenario: "Open the monitor column" }),
 
@@ -147,7 +147,7 @@ export const features: TKirejiExport = {
 		"show monitor",
 		page.waitFor(T["monitor-log-stream"]),
 
-		"The monitor shows a step's screenshot on that step's row. The screenshot doesn't get a row of its own, so a step and its product are read together. Actuality takes a screenshot after each WebPlaywright step. The navigation that opened this page produced one.",
+		"The monitor shows a step's screenshot on that step's row. The screenshot doesn't get a row of its own, so a step and its product are read together. The step after the page opened took one.",
 		page.waitFor(T["monitor-produced"]),
 
 		"Each column holds its own settings. The pane shows a column's settings when a person primes the settings tap action and taps the pane. The monitor's settings hold the log's level and whether the log shows substeps. A substep is a step that actuality runs to carry out another step. The log hides substeps by default, so a person reading what the feature did sees the feature's own steps. Showing substeps lists them. Each substep's row links to the step it carries out. The screenshot that actuality takes after each browser step is a substep, so showing substeps shows it.",

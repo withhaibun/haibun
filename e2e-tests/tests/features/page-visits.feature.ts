@@ -18,7 +18,6 @@ export const features: TKirejiExport = {
 	"Visit pages": [
 		feature({ feature: "Visit pages" }),
 		`This feature navigates the pages its own web server serves, with Wayfares and Waypoints.
-		after every WebPlaywright, take a screenshot
 		The feature uses waypoint statements with interpolated parameters.
 		The pattern 'Navigate to {page}' is defined once in the background.
 		Each ensure call checks the browser's current URI against its page value first. The calls pass mainUrl and haibunUrl as page values.`,
