@@ -1024,6 +1024,36 @@ describe("provisioning a peer space", () => {
 		expect(await listing()).toContainEqual(expect.objectContaining({ label: space.name, status: SPACE_STATUS.serving }));
 	});
 
+	it("stops an idle space, and one the ticker is stopping, so a request to its port doesn't start it", async () => {
+		const port = await freePort();
+		const { supervisor, space, forked, terminated, provision, listing, pass } = supervising(port);
+		const stop = () => (supervisor.steps.stopSpace.action as (a: { space: string }) => Promise<TResult>)({ space: space.name });
+		const goesIdle = async () => {
+			expect(await provision()).toMatchObject({ ok: true });
+			await supervisor.tickSpaces();
+			pass(IDLE_SECONDS * 1000);
+			return supervisor.tickSpaces();
+		};
+		const staysStopped = async (when: string) => {
+			await expect(fetch(`http://127.0.0.1:${port}/shu`), when).rejects.toThrow();
+			expect(await listing(), when).toContainEqual(expect.objectContaining({ label: space.name, status: SPACE_STATUS.stopped }));
+		};
+		await goesIdle();
+		expect(await stop(), "an idle space").toMatchObject({ ok: true });
+		await staysStopped("an idle space that was stopped");
+
+		const ending = Promise.withResolvers<void>();
+		terminated.mockImplementationOnce(() => ending.promise);
+		const ticked = goesIdle();
+		await vi.waitFor(async () => expect(terminated).toHaveBeenCalledTimes(2));
+		const stopped = stop();
+		ending.resolve();
+		await ticked;
+		expect(await stopped, "a space the ticker is stopping").toMatchObject({ ok: true });
+		await staysStopped("a space stopped as it went idle");
+		expect(forked, "one start for each provision").toHaveBeenCalledTimes(2);
+	});
+
 	it("ends a feature's serving space without holding its port, so the next feature provisions the space again", async () => {
 		const port = await freePort();
 		const { supervisor, space, forked, terminated, provision, listing } = supervising(port);

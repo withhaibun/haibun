@@ -210,7 +210,7 @@ type TBases = { dir: string; config: string; bases: string[] };
 type TLaunch = TBases & { port: number; hostId: number; own: NodeJS.ProcessEnv };
 /** A space this process provisioned: its record, the launch of its instance, when it last began serving, in ms, and the listener that
  *  holds its port while it is stopped. */
-type TSpaceHeld = { space: TPeerSpace; launch: TLaunch; servingSince: number; listener: TWakeListener | null };
+type TSpaceHeld = { space: TPeerSpace; launch: TLaunch; servingSince: number; listener: TWakeListener | null; stopping: Promise<void> | null };
 
 /** Whether a run is running or ended. */
 const runStatus = (held: TRun): string => (held.ended === null ? "running" : "ended");
@@ -497,7 +497,7 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 				gwta: `stop the space {space: ${PEER_SPACE_DOMAIN.name}}`,
 				capability: SUPERVISOR_CAPABILITIES.stop,
 				description:
-					"Stops a serving space this process provisioned. It ends the space's instance and doesn't listen on its port afterwards, so a request from an open page doesn't start the space again. The space starts again only when it is provisioned again, for example with owners an operator adds once they have enrolled their passkeys. The space's record shows that it stopped. Refused when this process didn't provision the space, or when the space isn't serving.",
+					"Stops a space this process provisioned, whether it serves or is idle. It ends the space's instance and doesn't listen on its port afterwards, so a request from an open page doesn't start the space again. The space starts again only when it is provisioned again, for example with owners an operator adds once they have enrolled their passkeys. The space's record shows that it stopped. Refused when this process didn't provision the space, or when the space is starting or already stopped this way.",
 				contract: { actionType: OUTSIDE_ACTION.update, changes: [field(PEER_SPACE_RECORD_DOMAIN, "status"), field(PEER_SPACE_RECORD_DOMAIN, "generatedAtTime")] },
 				action: ({ space }) => this.stopped(space),
 			},
@@ -1064,6 +1064,7 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 			launch: { dir, config, bases: provisioned.bases, port: space.port, hostId: space.hostId, own: { TMPDIR: path.join(dir, SPACE_TMP) } },
 			servingSince: 0,
 			listener: null,
+			stopping: null,
 		};
 		this.spaces.set(space.name, provisionedSpace);
 		await this.writeSpace(provisionedSpace);
@@ -1071,12 +1072,15 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 		return isRefused(started) ? actionNotOK(`provision the space ${space.name}: ${started.refused.error}`) : actionOKWithProducts(started);
 	}
 
-	/** Stops the serving space named `name` that this process provisioned. Refuses a space this process doesn't
-	 *  hold, and one that isn't serving. */
+	/** Stops the space named `name` that this process provisioned: ends its instance where it serves, and doesn't listen on its port
+	 *  afterwards. A space that is idle, or that the ticker is stopping for that, is stopped too, once its instance has ended. Refuses a space
+	 *  this process doesn't hold, and one that neither serves nor waits for a request. */
 	private async stopped(name: string): Promise<TActionResult> {
 		const held = this.spaces.get(name);
 		const remedy = { do: REMEDY.edit, field: SPACE_FIELD.space } as const;
 		if (held === undefined) return actionRefused({ cause: REFUSAL_CAUSE.unheld, ref: { persistedAs: PEER_SPACE_LABEL, id: name } }, remedy);
+		if (held.stopping !== null) await held.stopping;
+		if (await this.endWake(held)) return OK;
 		if (held.space.status !== SPACE_STATUS.serving)
 			return actionRefused(
 				{ cause: REFUSAL_CAUSE.lifecycle, record: { persistedAs: PEER_SPACE_LABEL, id: name }, state: held.space.status, requires: [SPACE_STATUS.serving] },
@@ -1109,8 +1113,7 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 		if (!this.moveSpace(held, SPACE_EVENT.start))
 			return launchRefusal(`the space ${held.space.name} is ${held.space.status}, and a space can be started only when it is stopped`, SPACE_FIELD.space);
 		await this.writeSpace(held);
-		await held.listener?.close();
-		held.listener = null;
+		await this.endWake(held);
 		const launched = await this.launch(held.launch, held.space.name);
 		if (isRefused(launched)) {
 			await this.endSpaceChild(held);
@@ -1126,9 +1129,10 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 		return launched;
 	}
 
-	/** Starts a stopped space on a request to its port. Every request while the space starts finds it starting, so one start serves them all. */
+	/** Starts a stopped space on a request to its port. Every request while the space starts finds it starting, so one start serves them all.
+	 *  A request that reaches the port as a stop closes its listener doesn't start the space. */
 	private wake(held: TSpaceHeld): void {
-		if (held.space.status !== SPACE_STATUS.stopped) return;
+		if (held.space.status !== SPACE_STATUS.stopped || held.listener === null) return;
 		void this.startSpace(held).then(
 			(launched) => isRefused(launched) && this.getWorld().eventLogger.warn(`the space ${held.space.name} didn't start on a request to its port: ${launched.refused.error}`),
 			(e: unknown) => this.getWorld().eventLogger.warn(`the space ${held.space.name} didn't start on a request to its port: ${errorDetail(e)}`),
@@ -1138,6 +1142,16 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 	/** Stops a serving space: it terminates the space's instance, and holds its port for a wake when `wake` is true. */
 	private async stopSpace(held: TSpaceHeld, wake: boolean): Promise<void> {
 		if (!this.moveSpace(held, SPACE_EVENT.stop)) return;
+		held.stopping = this.endSpace(held, wake);
+		try {
+			await held.stopping;
+		} finally {
+			held.stopping = null;
+		}
+	}
+
+	/** Ends the instance of a stopping space, states the space stopped, and holds its port for a wake when `wake` is true. */
+	private async endSpace(held: TSpaceHeld, wake: boolean): Promise<void> {
 		await this.writeSpace(held);
 		await this.endSpaceChild(held);
 		this.moveSpace(held, SPACE_EVENT.exited);
@@ -1160,6 +1174,15 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 		if (child === undefined) return;
 		this.children = this.children.filter((c) => c !== child);
 		await supervisorPorts.processes.terminate(child.child);
+	}
+
+	/** Closes a stopped space's wake listener, so a request to its port doesn't start it, and returns whether it had one. */
+	private async endWake(held: TSpaceHeld): Promise<boolean> {
+		const { listener } = held;
+		if (listener === null) return false;
+		held.listener = null;
+		await listener.close();
+		return true;
 	}
 
 	/** Holds a stopped space's port with a listener that responds 503 with `Retry-After` and wakes the space. A port another process holds
