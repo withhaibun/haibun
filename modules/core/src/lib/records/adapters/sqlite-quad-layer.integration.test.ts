@@ -167,6 +167,33 @@ describe("SqliteQuadLayer file persistence, WAL, and readOnly", () => {
 		for (const spy of spies) spy.mockRestore();
 		await store.close();
 	});
+
+	it("keeps a record whole where its removal fails partway", async () => {
+		const layer = new SqliteQuadLayer({ path: ":memory:", wal: false, readOnly: false, bound: BOUND });
+		const store = new QuadStore(
+			newStoreChain(),
+			{ ...TEST_LEVELS, declared: (label) => declaredLevels(persistedDomainOf(domains, label)) },
+			() => readDeclarationsOf(domains, HAIBUN_RECORD_NAMESPACE),
+			undefined,
+			layer,
+		);
+		await store.create({ "@type": CONFORMANCE_TYPES.issue, id: "iss-1", status: "open", accessLevel: Access.public, generatedAtTime: "2026-01-01T00:00:00.000Z" });
+		const held = [...layer];
+		const failure = new Error("the second quad's removal failed");
+		const remove = layer.delete.bind(layer);
+		const failing = vi
+			.spyOn(layer, "delete")
+			.mockImplementationOnce(remove)
+			.mockImplementationOnce(() => {
+				throw failure;
+			});
+		await expect(store.remove({ label: CONFORMANCE_TYPES.issue, id: "iss-1" })).rejects.toThrow(failure);
+		expect([...layer], "the quad removed before the failure is held again").toEqual(held);
+		failing.mockRestore();
+		await store.remove({ label: CONFORMANCE_TYPES.issue, id: "iss-1" });
+		expect([...layer]).toEqual([]);
+		await store.close();
+	});
 });
 
 describe("the quads of a graph a read of their object reads", () => {

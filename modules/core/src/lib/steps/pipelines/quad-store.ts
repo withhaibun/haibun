@@ -620,7 +620,7 @@ export class QuadStore extends OwnLayerStore implements IQuadStore {
 		if (namedGraph) {
 			// A backing store holds what persists, so a clear removes only what this store's own layer holds.
 			if (this.chain.routing.has(namedGraph)) return;
-			for (const q of this.removable([...this.quads.ofGraph(namedGraph)])) this.quads.delete(q);
+			this.removeQuads(this.removable([...this.quads.ofGraph(namedGraph)]));
 		} else {
 			this.removable([...this.quads]);
 			this.quads.clear();
@@ -643,12 +643,12 @@ export class QuadStore extends OwnLayerStore implements IQuadStore {
 		if (removal.reference === true) {
 			if (this.holds(removal) || this.reached(removal)) return;
 			this.assertWritesInAudience([removal]);
-			for (const q of this.removableAtLevels(held.filter(marksReference))) this.quads.delete(q);
+			this.removeQuads(this.removableAtLevels(held.filter(marksReference)));
 			return;
 		}
 		if (edge !== undefined) {
 			const { to } = edge;
-			for (const q of this.removable(held.filter((q) => q.predicate === edge.rel && q.objectType === to.label && q.object === to.id))) this.quads.delete(q);
+			this.removeQuads(this.removable(held.filter((q) => q.predicate === edge.rel && q.objectType === to.label && q.object === to.id)));
 			return;
 		}
 		// The audience of the record and of each record it owns is checked before any of them is removed. The owner's audience edge
@@ -698,14 +698,26 @@ export class QuadStore extends OwnLayerStore implements IQuadStore {
 			.map((q) => ({ label: String(q.objectType), id: String(q.object) }));
 	}
 
-	/** Removes the record `name` and each record it owns, after `remove` checked their audience. A backing store removes a record it holds. */
+	/** Removes the record `name` and each record it owns, after `remove` checked their audience. The records this store's own layer holds
+	 *  are removed in one transaction of the layer (`atomically`), so another process that reads the layer's file never reads part of a
+	 *  removed record. A backing store then removes each owned record it holds. */
 	private async removeOwning(name: TRecordName): Promise<void> {
-		const backing = this.storeFor(name.label);
-		if (backing) return await backing.remove(name);
-		const owned = this.ownedBy(name);
-		for (const q of this.removableAtLevels([...this.quads.ofSubject(name.label, name.id)])) this.quads.delete(q);
-		this.versions.removed(name);
-		for (const part of owned) await this.removeOwning(part);
+		const own: TRecordName[] = [];
+		const inBacking: { backing: IQuadStore; part: TRecordName }[] = [];
+		this.atomically(() => {
+			for (let pending = [name], next = pending.pop(); next !== undefined; next = pending.pop()) {
+				const backing = this.storeFor(next.label);
+				if (backing !== undefined) {
+					inBacking.push({ backing, part: next });
+					continue;
+				}
+				own.push(next);
+				pending.push(...this.ownedBy(next));
+				this.removeQuads(this.removableAtLevels([...this.quads.ofSubject(next.label, next.id)]));
+			}
+		});
+		for (const removed of own) this.versions.removed(removed);
+		for (const { backing, part } of inBacking) await backing.remove(part);
 	}
 
 	async all(): Promise<TQuad[]> {

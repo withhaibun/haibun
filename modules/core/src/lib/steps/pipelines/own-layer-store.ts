@@ -211,6 +211,13 @@ export abstract class OwnLayerStore {
 		return this.quads.transact === undefined ? fn() : this.quads.transact(fn);
 	}
 
+	/** Removes `quads` from this store's own layer in one transaction of the layer (`atomically`). */
+	protected removeQuads(quads: readonly TQuad[]): void {
+		this.atomically(() => {
+			for (const quad of quads) this.quads.delete(quad);
+		});
+	}
+
 	/** Applies changes in order in one transaction of the layer (`atomically`). */
 	protected apply(changes: readonly TChange[]): void {
 		const timestamp = Date.now();
