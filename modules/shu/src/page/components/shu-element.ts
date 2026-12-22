@@ -32,6 +32,7 @@
  * resolve their children) override `createRenderRoot()` to return `this`.
  */
 
+import type { AccessLevel } from "@haibun/core/lib/domains/access-levels.js";
 import { ARIA_PARTS } from "../../domains/aria.js";
 import { controlState, labelledAs } from "./accessible-attributes.js";
 import { MEDIA_TYPE } from "@haibun/core/lib/domains/media-types.js";
@@ -473,6 +474,10 @@ export abstract class ShuElement<T extends z.ZodObject> extends SignalWatcher(Li
 	 * button strip): the decision is required of every view, never implicit.
 	 */
 	abstract summarizeForContext(): TLinkedData | null;
+
+	/** The level of what the summary states, for a view that reads at the level of the page's key and not at the level the page reads at. A
+	 *  question sent at a lower level leaves such a summary out. */
+	readonly summaryLevel?: AccessLevel;
 
 	/** The records this view draws, by type and id, whose axioms its explain opens. A view that draws records declares them; the
 	 *  default is an empty list, which refuses explain. */

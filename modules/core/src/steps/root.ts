@@ -7,8 +7,8 @@ import { RemoteQuadStore, type TRemoteQuadStoreConfig } from "../lib/transport/a
 import { packageNameOf } from "../lib/adapters/workspace-lib.js";
 import { speech } from "./adapters/speech.js";
 import type { TSpeech } from "./ports.js";
-import { isSourceFile, lineLocation, originLocation, repositoryLocationOf, sourceText, stepLocation } from "../lib/adapters/source-files.js";
-import { sourceAddress, sourceLink, type TDeclaredSource, type TSourceBases, type TSourceName } from "../lib/domains/source-link.js";
+import { checkoutsOf, isServableSource, lineLocation, originLocation, repositoryLocationOf, sourceText, stepLocation } from "../lib/adapters/source-files.js";
+import { sourceAddress, sourceBase, sourceLink, type TDeclaredSource, type TSourceBases, type TSourceName } from "../lib/domains/source-link.js";
 import type { TWorld } from "../lib/actuality/domains/world.js";
 import { AStepper, stepsSource } from "../lib/steps/domains/stepper.js";
 import { constructorName } from "../lib/domains/constructor-name.js";
@@ -36,16 +36,19 @@ function classesOf(stepper: AStepper | undefined): string[] {
 /** The key a served source is held by. A package's name doesn't hold a space. */
 const namedAs = ({ package: pkg, path }: TSourceName): string => `${pkg} ${path}`;
 
-// C-DECISION: an instance serves a source file only where it linked it, or where a loaded stepper or domain declares it. A file that a
-// line or a record names is linked only where it is of a kind a source has (`isSourceFile`), since a caller who may write a record could
-// otherwise name any file of the host, such as an `.env`, and read it back.
+// C-DECISION: an instance serves a source file only where it linked it, or where a loaded stepper or domain declares it. A caller who may write a
+// record can name any file of the host in it, so a file that a line or a record names is served only where it is of a kind a source has and git lists
+// it in the checkout of the working directory or of a loaded stepper (`isServableSource`). A config isn't served, since its options can hold secrets.
 /** The source that declares each step of `steppers`, by the module that declared the stepper's steps, and each domain a module
  *  declares, by its origin, each under the base `bases` states for its package, or at the address where the instance serves it. A step
  *  another host declares isn't one of `steppers`, so it doesn't link a source. A domain a feature or a call declares doesn't link a
- *  module's source. A line of a feature links its file where a package holds the file. */
+ *  module's source. A line of a feature links its file where a package holds the file and a base names it or the instance may serve it. */
 export const declaredSources = (steppers: readonly AStepper[], bases: TSourceBases, world: Pick<TWorld, "domains" | "runtime">): TDeclaredSources => {
 	/** The file of each source the instance links at its own address. */
 	const served = new Map<string, string>();
+	/** The checkouts of the loaded steppers and the working directory, read once a line names a file. */
+	let held: ReadonlySet<string> | undefined;
+	const checkouts = () => (held ??= checkoutsOf(steppers.map(({ steps }) => stepsSource(steps).module)));
 	const linked = (declared: TDeclaredSource) =>
 		sourceLink(declared, bases, (source) => {
 			served.set(namedAs(source), declared.path);
@@ -60,7 +63,8 @@ export const declaredSources = (steppers: readonly AStepper[], bases: TSourceBas
 		domain: ({ origin }) => (origin.in === ORIGIN_IN.module ? linked(originLocation(origin)) : undefined),
 		line: (line) => {
 			const declared = lineLocation(line);
-			return declared === undefined || !isSourceFile(declared.path) ? undefined : linked(declared);
+			if (declared === undefined || (sourceBase(declared.package, bases) === undefined && !isServableSource(declared.path, checkouts()))) return undefined;
+			return linked(declared);
 		},
 		path: (file) => lineLocation({ path: file, lineNumber: 1 })?.fromRepository,
 		location: repositoryLocationOf,

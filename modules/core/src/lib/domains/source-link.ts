@@ -50,13 +50,18 @@ export function lineOfFragment(hash: string): number | undefined {
 	return line === undefined || Number(line) === 0 ? undefined : Number(line);
 }
 
+/** Returns the base of the longest prefix of the package's name that `bases` states, or undefined where none of them is one. */
+export function sourceBase(pkg: string, bases: TSourceBases): string | undefined {
+	const [prefix] = Object.keys(bases)
+		.filter((named) => pkg.startsWith(named))
+		.sort((a, b) => b.length - a.length);
+	return prefix === undefined ? undefined : bases[prefix];
+}
+
 /** Returns the source link of a location: its path under the base of the longest prefix of its package's name that `bases` states,
  *  or the address `served` returns for it, each with the line as the fragment. */
 export function sourceLink(location: TDeclaredSource, bases: TSourceBases, served: (source: TSourceName) => string): TSourceLink {
-	const [prefix] = Object.keys(bases)
-		.filter((named) => location.package.startsWith(named))
-		.sort((a, b) => b.length - a.length);
-	const base = prefix === undefined ? undefined : bases[prefix];
+	const base = sourceBase(location.package, bases);
 	const named = { package: location.package, path: location.fromRepository };
 	return { ...named, line: location.lineNumber, href: atLine(base === undefined ? served(named) : new URL(named.path, base).href, location.lineNumber) };
 }

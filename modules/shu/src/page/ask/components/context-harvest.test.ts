@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { describe, it, expect, beforeEach } from "vitest";
-import { activePaneNotOpenRefusal, harvestChatViewLd } from "./context-harvest.js";
+import { Access, type AccessLevel } from "@haibun/core/lib/domains/access-levels.js";
+import { aboveLevelSaid, activePaneNotOpenRefusal, harvestChatViewLd } from "./context-harvest.js";
 import { activePane } from "../../root.js";
 
 type TView = HTMLElement & { summarizeForContext(): unknown | null };
@@ -66,6 +67,22 @@ describe("harvestChatViewLd: the active pane's linked data plus the pane manifes
 		// The harvest carries only the host's summary. The host's summary covers its nested scene.
 		expect(blocks.filter((b) => (b as { "@id"?: string })["@id"] === "graph")).toHaveLength(1);
 		expect(blocks.filter((b) => (b as { "@id"?: string })["@id"] === "scene")).toHaveLength(0);
+	});
+
+	it("leaves out the summary of a view that reads above the page's level, and states that it did", () => {
+		const log = Object.assign(view("shu-monitor-column", { "@id": "log" }), { summaryLevel: Access.private });
+		activePane.set("log");
+		mount(pane("log", log));
+		const at = (access: AccessLevel) => {
+			window.location.hash = `#?access=${access}`;
+			return harvestChatViewLd(document)[0];
+		};
+		try {
+			expect(at(Access.opened)).toEqual({ name: aboveLevelSaid("shu-monitor-column", Access.private, Access.opened) });
+			expect(at(Access.private)).toEqual({ "@id": "log" });
+		} finally {
+			window.location.hash = "";
+		}
 	});
 
 	it("a null summary doesn't contribute a block; the manifest still lists the pane", () => {

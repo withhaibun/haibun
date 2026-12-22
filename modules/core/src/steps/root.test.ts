@@ -1,8 +1,8 @@
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, readFileSync, readdirSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, readdirSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { AStepper, declareSteps, type CStepper, type IHasCycles, type IStepperCycles } from "../lib/steps/domains/stepper.js";
 import { getDefaultWorld } from "../lib/test/lib.js";
 import { addStepperConcerns } from "../lib/actuality/pipelines/executor.js";
@@ -19,7 +19,7 @@ import { resolveOrigin } from "../lib/adapters/source-files.js";
 import { buildConcernCatalog, getJsonLdContext } from "../lib/domains/hypermedia.js";
 import { HAIBUN_NS } from "../lib/domains/resources.js";
 import { UNSERVED_RECORDS } from "../lib/domains/resource-identity.js";
-import { sourceAddress } from "../lib/domains/source-link.js";
+import { sourceAddress, type TSourceBases } from "../lib/domains/source-link.js";
 import { gitEnv } from "../lib/adapters/listed-files.js";
 import { domainRecords } from "../lib/records/derivations/domain-records.js";
 
@@ -142,17 +142,41 @@ describe("the source link of a line of a feature", () => {
 		expect(sources.line({ path: "/features/sent-as-text.feature", lineNumber: 1 })).toBeUndefined();
 	});
 
-	it("isn't linked for a file of another kind than a source, a source's name that reaches one, or a file that doesn't exist, so a record that names one doesn't have it served", () => {
-		const dir = mkdtempSync(join(tmpdir(), "sources-"));
+	/** A checkout of the package `name` that holds `files`, whose git ignores each name of `ignored`. */
+	const checkoutWith = (name: string, files: readonly string[], ignored: readonly string[] = []): string => {
+		const dir = realpathSync(mkdtempSync(join(tmpdir(), "sources-")));
 		execFileSync("git", ["init", "-q"], { cwd: dir, env: gitEnv() });
-		writeFileSync(join(dir, "package.json"), JSON.stringify({ name: "held" }));
-		for (const name of [".env", "accounts.json", "config.json", "plan.md"]) writeFileSync(join(dir, name), "TOKEN=private");
+		writeFileSync(join(dir, "package.json"), JSON.stringify({ name }));
+		writeFileSync(join(dir, ".gitignore"), ignored.join("\n"));
+		for (const file of files) writeFileSync(join(dir, file), "TOKEN=private");
+		return dir;
+	};
+	/** The sources of an instance whose working directory is `cwd`, and the names of `dir`'s files that a line links in it. */
+	const linkedFrom = (cwd: string, dir: string, names: readonly string[], bases: TSourceBases = {}) => {
+		const at = vi.spyOn(process, "cwd").mockReturnValue(cwd);
+		try {
+			const sources = declaredSources([], bases, getDefaultWorld());
+			return { sources, linked: names.filter((name) => sources.line({ path: join(dir, name), lineNumber: 1 })) };
+		} finally {
+			at.mockRestore();
+		}
+	};
+
+	it("isn't served for a file a record could name to have it read: one of another kind than a source, one git ignores, one a symbolic link reaches outside the checkout, or a missing one", () => {
+		const outside = checkoutWith("outside", ["private.md"]);
+		const names = [".env", "accounts.json", "config.json", "draft.md", "plan.md"];
+		const dir = checkoutWith("held", names, ["draft.md"]);
 		symlinkSync(join(dir, ".env"), join(dir, "reached.md"));
-		const sources = declaredSources([], {}, getDefaultWorld());
-		const linked = [".env", "accounts.json", "package.json", "reached.md", "missing.md", "config.json", "plan.md"].filter((name) =>
-			sources.line({ path: join(dir, name), lineNumber: 1 }),
-		);
-		expect(linked).toEqual(["config.json", "plan.md"]);
-		expect([".env", "../.env", "reached.md"].map((path) => sources.read({ package: "held", path }))).toEqual([undefined, undefined, undefined]);
+		symlinkSync(join(outside, "private.md"), join(dir, "left.md"));
+		const { sources, linked } = linkedFrom(dir, dir, [...names, "package.json", "reached.md", "left.md", "missing.md"]);
+		expect(linked).toEqual(["plan.md"]);
+		expect([".env", "../.env", "reached.md", "left.md", "draft.md"].filter((path) => sources.read({ package: "held", path }) !== undefined)).toEqual([]);
+	});
+
+	it("isn't served for a file of a checkout that holds neither the working directory nor a loaded stepper, which a base still links", () => {
+		const other = checkoutWith("other", ["plan.md"]);
+		const here = checkoutWith("here", []);
+		expect(linkedFrom(here, other, ["plan.md"]).linked).toEqual([]);
+		expect(linkedFrom(here, other, ["plan.md"], { other: "https://example.org/other/" }).linked).toEqual(["plan.md"]);
 	});
 });

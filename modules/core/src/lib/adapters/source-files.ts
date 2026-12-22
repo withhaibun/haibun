@@ -7,6 +7,7 @@ import nodeFS from "node:fs";
 import path from "node:path";
 import { SourceMap } from "node:module";
 import { fileURLToPath } from "node:url";
+import { listedFiles } from "./listed-files.js";
 import { moduleDirsOf, moduleRootOf } from "./dependency-state.js";
 import type { TDeclaredLine, TDeclaredSource, TRepositoryLocation } from "../domains/source-link.js";
 import { ORIGIN_IN, type TCallSite, type TModuleOrigin, type TResolveOrigin } from "../domains/declared-at.js";
@@ -138,11 +139,27 @@ export function lineLocation({ path: at, lineNumber }: TDeclaredLine): TDeclared
 	return pkg === undefined || checkoutOf(path.dirname(file)) === undefined ? undefined : declaredIn(file, lineNumber, pkg);
 }
 
-/** The files a line or a record names as a source: a feature or a module, a document, and a config. */
-const SOURCE_FILE = /(?:\.(?:feature|ts|md|n3)|(?:^|[\\/])config\.json)$/;
+/** The files a line or a record names as a source: a feature or a module, and a document. A config isn't one, since its options can hold secrets. */
+const SOURCE_FILE = /\.(?:feature|ts|md|n3)$/;
 
-/** Returns whether `file` is a file of the kinds a line or a record names as a source. A symbolic link is judged by the file it reaches. */
-export const isSourceFile = (file: string): boolean => nodeFS.existsSync(file) && SOURCE_FILE.test(nodeFS.realpathSync(file));
+/** Returns the tops of the git checkouts an instance's sources are in: the working directory's, and each that holds one of `modules`. */
+export const checkoutsOf = (modules: readonly string[]): ReadonlySet<string> =>
+	new Set([checkoutOf(nodeFS.realpathSync(process.cwd())), ...modules.map((module) => repositoryLocationOf(pathOf(module))?.top)].filter((top) => top !== undefined));
+
+/** The files git lists in each checkout the adapter read, by the checkout's top. What git ignores isn't among them. */
+const listedByTop = new Map<string, ReadonlySet<string>>();
+function listedIn(top: string): ReadonlySet<string> {
+	const held = listedByTop.get(top) ?? new Set(listedFiles(top, [""]));
+	listedByTop.set(top, held);
+	return held;
+}
+
+/** Returns whether an instance whose sources are in `checkouts` may serve `file`: a file of a source's kind that git lists in one of them. A
+ *  symbolic link is judged by the file it reaches. */
+export function isServableSource(file: string, checkouts: ReadonlySet<string>): boolean {
+	const held = nodeFS.existsSync(file) ? repositoryLocationOf(file) : undefined;
+	return held !== undefined && checkouts.has(held.top) && SOURCE_FILE.test(held.path) && listedIn(held.top).has(held.path);
+}
 
 /** Returns the text of a source file, as the adapter read it to find the lines of its declarations. */
 export const sourceText = (file: string): string => linesOf(file).join("\n");

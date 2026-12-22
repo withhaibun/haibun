@@ -10,11 +10,13 @@
  * its own ShuElement class.
  */
 import { errorDetail } from "@haibun/core/lib/domains/util.js";
+import { AccessQuery, withinAccess, type AccessLevel } from "@haibun/core/lib/domains/access-levels.js";
+import { appAccessLevel } from "../../controllers/view-query-controller.js";
 import { activePane } from "../../controllers/page-cell-controller.js";
 import { paneKeyOf } from "../../derivations/pane-kinds.js";
 import { PAGE_TERMS, ViewCollectionSchema, viewCollection, type TLinkedData, type TViewCollection } from "@haibun/core/lib/domains/hypermedia.js";
 
-type TSummarizes = Element & { summarizeForContext(): TLinkedData | null };
+type TSummarizes = Element & { summarizeForContext(): TLinkedData | null; readonly summaryLevel?: AccessLevel };
 
 /** The name a manifest gives a pane: its label, or its key where the pane doesn't state a label. */
 function paneName(pane: HTMLElement): string {
@@ -47,6 +49,10 @@ export const SUMMARY_MISMATCH_SAID = `a view's summary has "items" but doesn't m
 
 /** The refusal of a view whose summary the harvest rejects, which names the view's tag. */
 export const invalidSummaryRefusal = (tag: string): string => `<${tag}> returned an invalid context summary`;
+
+/** What a turn states in place of the summary of a view whose level the page doesn't read at. */
+export const aboveLevelSaid = (tag: string, level: AccessLevel, page: AccessLevel): string =>
+	`<${tag}> shows ${level} content, and this question is sent at ${page}, so the content isn't included. The reader can include it by reading the page at ${level}.`;
 
 /** The message for an active pane that is none of the open panes, which names the signal's value and each open pane's key. */
 export const activePaneNotOpenRefusal = (activeKey: string | null, keys: readonly string[]): string =>
@@ -100,7 +106,12 @@ export function harvestChatViewLd(root: ParentNode): TLinkedData[] {
 			),
 		);
 	const blocks: TLinkedData[] = [];
+	const page = appAccessLevel();
 	for (const el of topSummarizers(active)) {
+		if (el.summaryLevel !== undefined && page !== AccessQuery.all && !withinAccess(el.summaryLevel, page)) {
+			blocks.push({ name: aboveLevelSaid(el.tagName.toLowerCase(), el.summaryLevel, page) });
+			continue;
+		}
 		const summary = el.summarizeForContext();
 		if (summary == null) continue;
 		try {

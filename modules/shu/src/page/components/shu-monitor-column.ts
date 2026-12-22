@@ -3,6 +3,7 @@
  * A ShuEventConsumer: the base owns the shared event log (one backfill + live merge + dedup); this view only derives
  * its rows from it. Clickable time values dispatch TIME_SYNC for cross-view synchronization.
  */
+import { Access } from "@haibun/core/lib/domains/access-levels.js";
 import { pageConcern, SHU_CONCERNS } from "../../domains/concern-targets.js";
 import { html, css, unsafeCSS, nothing, type TemplateResult } from "lit";
 import { property } from "lit/decorators.js";
@@ -157,6 +158,8 @@ export class ShuMonitorColumn extends ShuElement<typeof MonitorColumnSchema> {
 	/** Set by the pane while this column is serving as its own strip. A plain reactive property, so the attribute the
 	 *  pane writes re-renders this column the way any other attribute-bound property does. */
 	@property({ type: Boolean }) accessor spine = false;
+
+	readonly summaryLevel = Access.private;
 
 	/** Actuality's live log as an ordered collection of rows (time, level, step, message). */
 	summarizeForContext(): TLinkedData | null {
