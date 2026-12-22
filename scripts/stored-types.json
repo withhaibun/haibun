@@ -1175,6 +1175,10 @@
 									"additionalProperties": false
 								}
 							},
+							"namedByMore": {
+								"type": "boolean",
+								"const": true
+							},
 							"definedBy": {
 								"type": "object",
 								"properties": {
@@ -3424,6 +3428,10 @@
 									],
 									"additionalProperties": false
 								}
+							},
+							"namedByMore": {
+								"type": "boolean",
+								"const": true
 							},
 							"definedBy": {
 								"type": "object",

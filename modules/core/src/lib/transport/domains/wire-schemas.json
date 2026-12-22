@@ -193,7 +193,7 @@
 		"properties": {
 			"protocol": {
 				"type": "number",
-				"const": 39
+				"const": 40
 			},
 			"hostId": {
 				"type": "number"
@@ -763,6 +763,10 @@
 											],
 											"additionalProperties": false
 										}
+									},
+									"namedByMore": {
+										"type": "boolean",
+										"const": true
 									},
 									"definedBy": {
 										"type": "object",
@@ -5158,6 +5162,10 @@
 																	"additionalProperties": false
 																}
 															},
+															"namedByMore": {
+																"type": "boolean",
+																"const": true
+															},
 															"definedBy": {
 																"type": "object",
 																"properties": {
@@ -6113,6 +6121,10 @@
 																	"additionalProperties": false
 																}
 															},
+															"namedByMore": {
+																"type": "boolean",
+																"const": true
+															},
 															"definedBy": {
 																"type": "object",
 																"properties": {
@@ -6657,6 +6669,10 @@
 															],
 															"additionalProperties": false
 														}
+													},
+													"namedByMore": {
+														"type": "boolean",
+														"const": true
 													},
 													"definedBy": {
 														"type": "object",

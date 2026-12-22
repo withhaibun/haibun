@@ -45,7 +45,7 @@ const DefiningDocumentSchema = z.object({ record: IndividualAddressSchema, held:
 export const HELD_WHILE = { featureRuns: "feature-runs" } as const;
 
 /** The instance doesn't hold the record a reference names, or holds it for another holder. Where the instance holds it as a reference, it
- *  states each record that names it (`namedBy`) and the document the link that named it names (`definedBy`). Where the instance holds the
+ *  states the records that name it (`namedBy`), whether its read left others unread (`namedByMore`), and the document the link that named it names (`definedBy`). Where the instance holds the
  *  records of its type for a time alone, it states that time (`heldWhile`). */
 export const UnheldCauseSchema = z
 	.object({
@@ -53,6 +53,7 @@ export const UnheldCauseSchema = z
 		ref: IndividualAddressSchema,
 		holder: z.string().optional(),
 		namedBy: z.array(NamingRecordSchema).optional(),
+		namedByMore: z.literal(true).optional(),
 		definedBy: DefiningDocumentSchema.optional(),
 		heldWhile: z.enum(HELD_WHILE).optional(),
 	})
@@ -109,9 +110,11 @@ export type TRefusalCause = z.infer<typeof RefusalCauseSchema>;
 const addressSaid = ({ persistedAs, id }: TIndividualAddress): string => `${persistedAs}:${id}`;
 
 /** Returns what names an unheld record and the document that declares it, as the clauses that follow the record in `causeSaid`. */
-function unheldSaid({ ref, namedBy, definedBy, heldWhile }: TUnheldCause): string {
+function unheldSaid({ ref, namedBy, namedByMore, definedBy, heldWhile }: TUnheldCause): string {
 	if (heldWhile !== undefined) return `. ${ref.persistedAs} records are kept in memory for the feature in progress only, so a record an earlier feature wrote can't be read`;
-	const named = namedBy === undefined || namedBy.length === 0 ? "" : `, which ${namedBy.map(({ record, rel }) => `${addressSaid(record)} refers to through ${rel}`).join(" and ")}`;
+	const more = namedByMore === undefined ? "" : ", and other records refer to it too";
+	const named =
+		namedBy === undefined || namedBy.length === 0 ? "" : `, which ${namedBy.map(({ record, rel }) => `${addressSaid(record)} refers to through ${rel}`).join(" and ")}${more}`;
 	if (definedBy === undefined) return named;
 	const document = addressSaid(definedBy.record);
 	const held = definedBy.held ? "" : `, and this instance has no record of ${document} either`;

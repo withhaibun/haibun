@@ -20,6 +20,9 @@ import type { TStaleRecordsPorts } from "./stale-reads.js";
 /** The most records one read returns, and each read it makes. */
 export const DECLARED_READ_BOUND = MAX_PAGE_ROWS;
 
+/** The query of a bounded read of one type, at each level its call reads. */
+type TDeclaredQuery = Omit<TGraphQueryFields, "accessLevel"> & { label: string };
+
 /** What a bounded read reads: the store, and the domains whose declarations name its edges. */
 export type TDeclaredReadPorts = TStaleRecordsPorts;
 
@@ -56,14 +59,18 @@ export const exceeded = (label: string, stated: number): TTaskReadRefusal => ({
 
 /** Reads the records of `query`, of the type `label`, in one read of up to `DECLARED_READ_BOUND` records, or the refusal of a read that
  *  holds more. */
-export async function readBounded(
-	ports: Pick<TDeclaredReadPorts, "store">,
-	query: Omit<TGraphQueryFields, "accessLevel"> & { label: string },
-): Promise<TRead[] | TTaskReadRefusal> {
-	const vertices = await readOneOver(ports.store, { ...query, accessLevel: AccessQuery.all }, DECLARED_READ_BOUND);
-	if (vertices.length > DECLARED_READ_BOUND) return exceeded(query.label, vertices.length);
-	return vertices.map((vertex) => ({ address: { persistedAs: query.label, id: readIdOf(vertex) }, vertex }));
+export async function readBounded(ports: Pick<TDeclaredReadPorts, "store">, query: TDeclaredQuery): Promise<TRead[] | TTaskReadRefusal> {
+	const vertices = await readOver(ports, query, DECLARED_READ_BOUND);
+	return vertices.length > DECLARED_READ_BOUND ? exceeded(query.label, vertices.length) : readsOf(query.label, vertices);
 }
+
+/** Reads the records of `query`, up to one more than `bound`, so a reader tells whether the store holds more. */
+const readOver = ({ store }: Pick<TDeclaredReadPorts, "store">, query: TDeclaredQuery, bound: number): Promise<Record<string, unknown>[]> =>
+	readOneOver(store, { ...query, accessLevel: AccessQuery.all }, bound);
+
+/** Returns each record of `vertices`, records of the type `label`, with its address. */
+const readsOf = (label: string, vertices: readonly Record<string, unknown>[]): TRead[] =>
+	vertices.map((vertex) => ({ address: { persistedAs: label, id: readIdOf(vertex) }, vertex }));
 
 /** Reads the records `addresses` name, one read of each type, or the refusal of a type past the bound. */
 export async function readNamed(ports: Pick<TDeclaredReadPorts, "store">, addresses: readonly TIndividualAddress[]): Promise<TRead[] | TTaskReadRefusal> {
@@ -99,13 +106,39 @@ export async function reaching(
 	keep: (read: TRead) => boolean = () => true,
 ): Promise<TTaskEdge[] | TTaskReadRefusal> {
 	const found: TTaskEdge[] = [];
-	const held = new Set(targets.map(addressKey));
-	for (const edge of edges) {
-		const ids = targets.filter(({ persistedAs }) => edge.ranges.includes(persistedAs)).map(({ id }) => id);
-		if (ids.length === 0) continue;
-		const read = await readBounded(ports, { label: edge.label, filters: [holdsOneOf(edge.key, ids)] });
+	for (const { edge, query } of reachingQueries(edges, targets)) {
+		const read = await readBounded(ports, query);
 		if ("refused" in read) return read;
-		found.push(...edgesThrough(read.filter(keep), [edge]).filter(({ object }) => held.has(addressKey(object))));
+		found.push(...edgesTo(read.filter(keep), edge, targets));
 	}
 	return found;
+}
+
+/** Reads the first records that reach `target` through each of `edges`, at most `bound` for an edge, with the edges they state to it, and
+ *  whether an edge has more. */
+export async function firstReaching(
+	ports: Pick<TDeclaredReadPorts, "store">,
+	edges: readonly TDeclaredEdge[],
+	target: TIndividualAddress,
+	bound: number,
+): Promise<{ edges: TTaskEdge[]; more: boolean }> {
+	const reads = [];
+	for (const { edge, query } of reachingQueries(edges, [target])) {
+		const vertices = await readOver(ports, query, bound);
+		reads.push({ edges: edgesTo(readsOf(edge.label, vertices.slice(0, bound)), edge, [target]), more: vertices.length > bound });
+	}
+	return { edges: reads.flatMap(({ edges: reached }) => reached), more: reads.some(({ more }) => more) };
+}
+
+/** The read of the records that state each edge whose range holds the type of one of `targets` to one of them. */
+const reachingQueries = (edges: readonly TDeclaredEdge[], targets: readonly TIndividualAddress[]): { edge: TDeclaredEdge; query: TDeclaredQuery }[] =>
+	edges.flatMap((edge) => {
+		const ids = targets.filter(({ persistedAs }) => edge.ranges.includes(persistedAs)).map(({ id }) => id);
+		return ids.length === 0 ? [] : [{ edge, query: { label: edge.label, filters: [holdsOneOf(edge.key, ids)] } }];
+	});
+
+/** The edges `records` state through `edge` to one of `targets`. */
+function edgesTo(records: readonly TRead[], edge: TDeclaredEdge, targets: readonly TIndividualAddress[]): TTaskEdge[] {
+	const named = new Set(targets.map(addressKey));
+	return edgesThrough(records, [edge]).filter(({ object }) => named.has(addressKey(object)));
 }

@@ -15,10 +15,9 @@ import { partsOfDomains, recordDocument } from "@haibun/core/lib/records/derivat
 import { readIdOf, recordIri, recordOfIri } from "@haibun/core/lib/records/derivations/record-iri.js";
 import type { TIndividualWithEdges } from "@haibun/core/lib/records/domains/individual-with-edges.js";
 import type { TRecordName } from "@haibun/core/lib/records/domains/unit.js";
-import { addressKey } from "@haibun/core/lib/records/pipelines/declared-edge-reads.js";
 import { withReadStates } from "@haibun/core/lib/records/pipelines/read-states.js";
 import { recordWithEdges, type TRecordWithEdges } from "@haibun/core/lib/records/pipelines/record-reads.js";
-import { readReferenceNamings } from "@haibun/core/lib/records/pipelines/reference-naming.js";
+import { readReferenceNaming } from "@haibun/core/lib/records/pipelines/reference-naming.js";
 import type { TStaleRecordsPorts } from "@haibun/core/lib/records/pipelines/stale-reads.js";
 import type { TRemedy } from "@haibun/core/lib/rpc-wire.js";
 import { recordFrame } from "../derivations/record-frame.js";
@@ -56,12 +55,12 @@ async function unread(ports: TStaleRecordsPorts, { label, id }: TRecordName): Pr
 	if (named !== undefined && recordIri(label, named.id) === id)
 		return { refused: { cause: REFUSAL_CAUSE.invalid, field: "id", issue: fullIdIssue(id, named.id) }, remedy: { do: REMEDY.edit, field: "id" } };
 	const ref = { persistedAs: label, id };
-	const unheld = { cause: REFUSAL_CAUSE.unheld, ref };
 	const remedy = typeCollectionRemedy(label);
 	// A type that core's in-memory store holds has the records of the feature in progress.
-	if (readDeclarationsOf(ports.domains).of(label)?.heldBy === HELD_BY.inMemoryStore) return { refused: { ...unheld, heldWhile: HELD_WHILE.featureRuns }, remedy };
-	const namings = await readReferenceNamings(ports, [ref]);
-	return "refused" in namings ? namings : { refused: namings.get(addressKey(ref)) ?? unheld, remedy };
+	if (readDeclarationsOf(ports.domains).of(label)?.heldBy === HELD_BY.inMemoryStore)
+		return { refused: { cause: REFUSAL_CAUSE.unheld, ref, heldWhile: HELD_WHILE.featureRuns }, remedy };
+	const naming = await readReferenceNaming(ports, ref);
+	return "refused" in naming ? naming : { refused: naming, remedy };
 }
 
 /** Reads the named record with its edges at each level its call reads, and returns it with what it offers its reader, the terms of its

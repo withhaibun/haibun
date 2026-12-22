@@ -26,6 +26,7 @@ import { recordAddress, recordIri } from "@haibun/core/lib/records/derivations/r
 import { referenceTo } from "@haibun/core/lib/records/domains/unit.js";
 import { quadsOfJsonLd } from "@haibun/core/lib/records/pipelines/rdf-projection.js";
 import { storeOfDomains, TEST_LEVELS } from "@haibun/core/lib/test/declared-types.js";
+import { PAGE_ROWS } from "@haibun/core/lib/quad-types.js";
 import { measureResponse, statedAgainst } from "@haibun/core/lib/test/response-size.js";
 import { directStaleRecordsPorts } from "@haibun/core/lib/test/stale-records-ports.js";
 import { dereference, fullIdIssue, jsonLdText, recordLinkBy, type TDereferenced, type TRecordCalls, type TRefusedRead } from "./dereference.js";
@@ -85,6 +86,13 @@ describe("dereference", () => {
 		const remedy = typeCollectionRemedy(LETTER);
 		expect(await refused(LETTER, "l-absent")).toEqual({ refused: unheld("l-absent"), remedy });
 		expect(await refused(LETTER, "l-outside")).toEqual({ refused: { ...unheld("l-outside"), namedBy: [{ record: { persistedAs: LETTER, id: "l-3" }, rel: REPLY }] }, remedy });
+	});
+
+	it("names a page of the records that name a record it doesn't hold, and states that there are others", async () => {
+		for (let at = 0; at <= PAGE_ROWS; at++) await store.merge({ "@type": LETTER, id: `n-${at}`, ...LEVEL, [REPLY]: referenceTo(LETTER, "l-often") });
+		const cause = (await refused(LETTER, "l-often")).refused;
+		expect(cause).toMatchObject({ cause: REFUSAL_CAUSE.unheld, namedByMore: true });
+		expect("namedBy" in cause && cause.namedBy).toHaveLength(PAGE_ROWS);
 	});
 
 	it("states that the records of a type the instance doesn't keep are those of the feature in progress", async () => {

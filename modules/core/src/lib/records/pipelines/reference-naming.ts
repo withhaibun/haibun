@@ -14,11 +14,12 @@ import type { TIndividualAddress } from "../../domains/references.js";
 import { SYNTHETIC_FEATURE_NUM } from "../../domains/host-id.js";
 import { fromJsonText } from "../../domains/json-text.js";
 import { SEQ_PATH_FIELD, formatRecordName, levelPath, parseRecordName } from "../../actuality/domains/seq-path.js";
+import { PAGE_ROWS } from "../../steps/domains/quad-types.js";
 import { REFERENCE_MARK } from "../domains/unit.js";
-import type { TTaskReadRefusal } from "../domains/task-state.js";
+import type { TTaskEdge, TTaskReadRefusal } from "../domains/task-state.js";
 import { declaresType } from "./stale-reads.js";
 import { declaringTexts, readingIdFor } from "./discourse-writes.js";
-import { DECLARED_READ_BOUND, addressKey, declaredEdges, exceeded, reaching, readNamed, type TDeclaredReadPorts, type TRead } from "./declared-edge-reads.js";
+import { DECLARED_READ_BOUND, addressKey, declaredEdges, exceeded, firstReaching, reaching, readNamed, type TDeclaredReadPorts, type TRead } from "./declared-edge-reads.js";
 
 /** What the read reads of a Reading: the statements it made and the step that read its text. */
 const ReadingStatedSchema = ReadingSchema.pick({ stated: true, seqPath: true });
@@ -63,7 +64,26 @@ export async function readReferenceNamings(ports: TDeclaredReadPorts, references
 	if (references.length === 0) return new Map();
 	if (references.length > DECLARED_READ_BOUND) return exceeded(itemAt(references, 0).persistedAs, references.length);
 	const named = await reaching(ports, declaredEdges(ports.domains), references);
-	if ("refused" in named) return named;
+	return "refused" in named ? named : await namingsOf(ports, references, named);
+}
+
+/** Returns the `unheld` cause of the one record `reference`, with the first records that name it, a page of them for each declared edge, and
+ *  whether there are others. A reader may ask for any id, so what one such read reads doesn't grow with how many records name it. */
+export async function readReferenceNaming(ports: TDeclaredReadPorts, reference: TIndividualAddress): Promise<TUnheldCause | TTaskReadRefusal> {
+	const { edges, more } = await firstReaching(ports, declaredEdges(ports.domains), reference, PAGE_ROWS);
+	const namings = await namingsOf(ports, [reference], edges);
+	if ("refused" in namings) return namings;
+	const cause = namings.get(addressKey(reference));
+	if (cause === undefined) throw new Error(`the read of what names ${addressKey(reference)} returned no cause for it`);
+	return more ? { ...cause, namedByMore: true } : cause;
+}
+
+/** Returns the `unheld` cause of each record of `references`, given the edges `named` that reach them. */
+async function namingsOf(
+	ports: TDeclaredReadPorts,
+	references: readonly TIndividualAddress[],
+	named: readonly TTaskEdge[],
+): Promise<ReadonlyMap<string, TUnheldCause> | TTaskReadRefusal> {
 	const namers = distinct(named.map(({ subject }) => subject));
 	const namedOf = (reference: TIndividualAddress) => named.filter(({ object }) => addressKey(object) === addressKey(reference));
 	const causeOf = (reference: TIndividualAddress): TUnheldCause => {
