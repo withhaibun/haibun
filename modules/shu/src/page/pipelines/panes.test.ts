@@ -8,7 +8,7 @@ import { machine } from "@haibun/core/lib/machines/machine.js";
 import { Cell } from "@haibun/core/lib/machines/cell.js";
 import { INITIAL_PANES, panesTransition } from "../machines/panes.js";
 import type { TPaneStrip } from "../ports.js";
-import { openStrip, restoreFromAddress, type TPanesScope } from "./panes.js";
+import { openStrip, request, restoreFromAddress, type TPanesScope } from "./panes.js";
 
 const WRITTEN = "#?col=shu-monitor-column&active=shu-monitor-column";
 
@@ -40,18 +40,24 @@ describe("a restore of the panes from the address", () => {
 	});
 });
 
-describe("a restore of a record's pane beside a pane the page always holds", () => {
-	it("stands the page's pane while the record's view still reads", async () => {
-		const ACTIONS = "shu-actions-bar";
-		let hash = "#?col=e%3AFile%3Adoor-note";
+describe("the panes a pass opens", () => {
+	const ACTIONS = "shu-actions-bar";
+	const MISSING = "shu-missing-view";
+	const RECORD = "e:File:door-note";
+	const NO_SCRIPT = "the view's script isn't served";
+	/** The panes at `hash` over a strip that lists what it opened, whose views load through `load` and whose records read through `entity`. */
+	function panesAt(at: string, hooks: { load?: (tag: string) => Promise<void>; entity?: () => Promise<void> }) {
+		let hash = at;
 		const opened: string[] = [];
 		const strip = {
 			ids: () => opened,
+			view: () => undefined,
+			paneOf: () => undefined,
+			update: () => false,
 			open: ({ id }: { id: string }) => Promise.resolve(opened.push(id) && ({} as HTMLElement)),
 			settle: () => undefined,
 			onControl: () => undefined,
 		} as unknown as TPaneStrip;
-		const reading = Promise.withResolvers<void>();
 		const scope: TPanesScope = {
 			machine: machine(INITIAL_PANES, panesTransition),
 			held: { strip: undefined, hooks: undefined, lastWritten: undefined, reconciling: false, navigated: false, requested: false },
@@ -60,11 +66,35 @@ describe("a restore of a record's pane beside a pane the page always holds", () 
 			minimizedBefore: () => false,
 			kinds: { recordComponent: () => "shu-entity-column", componentTitle: (tag) => tag, idWithoutType: (id) => ({ error: id }) },
 		};
-		openStrip(scope, strip, { load: () => Promise.resolve(), attach: { entity: () => reading.promise } }, [
+		openStrip(scope, strip, { load: hooks.load ?? (() => Promise.resolve()), attach: hooks.entity === undefined ? {} : { entity: hooks.entity } }, [
 			{ pane: { paneType: "component", tag: ACTIONS, label: "Actions", docked: true }, attributes: {} },
 		]);
 		restoreFromAddress(scope);
-		await vi.waitFor(() => expect(opened, "the record's pane and then the page's").toEqual(["e:File:door-note", ACTIONS]));
+		return { opened, show: (tag: string) => request(scope, { paneType: "component", tag, label: tag }) };
+	}
+
+	it("stand while a record's view still reads, and a pane requested during the read stands too", async () => {
+		const reading = Promise.withResolvers<void>();
+		const { opened, show } = panesAt("#?col=e%3AFile%3Adoor-note", { entity: () => reading.promise });
+		await vi.waitFor(() => expect(opened, "the record's pane and then the page's").toEqual([RECORD, ACTIONS]));
+		show("shu-unification");
+		await vi.waitFor(() => expect(opened).toEqual([RECORD, ACTIONS, "shu-unification"]));
 		reading.resolve();
+	});
+
+	it("stand beside a pane whose view doesn't load, whose failure reaches the page, and a pane requested after it stands", async () => {
+		const faults: string[] = [];
+		const onFault = (err: unknown) => void faults.push(String(err));
+		process.on("unhandledRejection", onFault);
+		try {
+			const { opened, show } = panesAt("#", { load: (tag) => (tag === MISSING ? Promise.reject(new Error(NO_SCRIPT)) : Promise.resolve()) });
+			await vi.waitFor(() => expect(opened).toEqual([ACTIONS]));
+			show(MISSING);
+			await vi.waitFor(() => expect(faults.join()).toContain(NO_SCRIPT));
+			show("shu-unification");
+			await vi.waitFor(() => expect(opened).toEqual([ACTIONS, "shu-unification"]));
+		} finally {
+			process.off("unhandledRejection", onFault);
+		}
 	});
 });
