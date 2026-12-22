@@ -1,6 +1,6 @@
 /** An event's secret values, obscured wherever the event states them. */
 import { describe, expect, it } from "vitest";
-import { EVENT_KIND, EVENT_TYPE, LIFECYCLE_STAGE, type THaibunEvent } from "../../domains/protocol.js";
+import { EVENT_KIND, EVENT_TYPE, HttpTraceArtifact, LIFECYCLE_STAGE, type THaibunEvent } from "../../domains/protocol.js";
 import { OBSCURED_VALUE } from "../domains/secrets.js";
 import { obscuredEvent, obscuredText } from "./obscured.js";
 
@@ -22,6 +22,23 @@ describe("an obscured event", () => {
 		const obscured = JSON.stringify(obscuredEvent(event, [SECRET]));
 		expect(obscured).not.toContain(SECRET);
 		expect(obscured).toContain(OBSCURED_VALUE);
+	});
+
+	it("obscures a secret in what an artifact holds, in each form a page sends it, and keeps the artifact's address", () => {
+		const secret = 'p@ss "word"&é';
+		const form = new URLSearchParams({ password: secret }).toString();
+		const trace = { requestingPage: `https://example.invalid/?p=${encodeURIComponent(secret)}`, headers: { "x-key": secret }, postData: `${form} ${JSON.stringify({ secret })}` };
+		const event: THaibunEvent = HttpTraceArtifact.parse({ id: "http-trace-1", timestamp: 0, kind: EVENT_KIND.artifact, artifactType: "http-trace", httpEvent: "request", trace });
+		expect(obscuredEvent(event, [secret])).toEqual({
+			...event,
+			trace: {
+				requestingPage: `https://example.invalid/?p=${OBSCURED_VALUE}`,
+				headers: { "x-key": OBSCURED_VALUE },
+				postData: `password=${OBSCURED_VALUE} {"secret":"${OBSCURED_VALUE}"}`,
+			},
+		});
+		const file = { ...event, artifactType: "file", mimetype: "text/plain", path: `/artifacts/${SECRET}.txt` } as THaibunEvent;
+		expect(obscuredEvent(file, [SECRET])).toHaveProperty("path", `/artifacts/${SECRET}.txt`);
 	});
 
 	it("replaces a longer secret before a shorter one so a full address obscures once", () => {

@@ -10,6 +10,8 @@ import { recordTime } from "@haibun/core/lib/actuality/domains/record-time.js";
 import { errorDetail } from "@haibun/core/lib/domains/util.js";
 import { INLINED_BUNDLES_ATTRIBUTE } from "@haibun/core/lib/domains/digest.js";
 import type { TWorld } from "@haibun/core/lib/world.js";
+import { SIGNATURE_HEADER } from "@haibun/core/lib/domains/signature-header.js";
+import { OBSCURED_VALUE } from "@haibun/core/lib/steps/domains/secrets.js";
 import { HttpTraceArtifact } from "@haibun/core/lib/domains/protocol.js";
 import { WEBSERVER } from "@haibun/web-server-hono/domains/web-server.js";
 import { VISITED_PAGE_LABEL } from "../domains/web-playwright.js";
@@ -24,6 +26,14 @@ function traceOf({ frameUrl, pageUrl }: TPageRequest, fields: Record<string, unk
 	const frameURL = frameUrl === pageUrl ? undefined : frameUrl;
 	return { frameURL, requestingPage: pageUrl, requestingURL: frameURL === undefined ? pageUrl : `frame ${frameURL} on ${pageUrl}`, ...fields };
 }
+
+/** The headers whose value lets a reader of it act as the page's person: a credential, a session's cookie, or a request's signature. */
+const CREDENTIAL_HEADERS: readonly string[] = ["authorization", "proxy-authorization", "cookie", "set-cookie", SIGNATURE_HEADER];
+
+/** An exchange's headers with each credential obscured. Such a value is often one actuality doesn't hold as a secret, so it is obscured by
+ *  its header's name. */
+const withoutCredentials = (headers: Record<string, string>): Record<string, string> =>
+	Object.fromEntries(Object.entries(headers).map(([name, value]) => [name, CREDENTIAL_HEADERS.includes(name.toLowerCase()) ? OBSCURED_VALUE : value]));
 
 /** The file names an element of a document states as the bundles the document holds within itself. */
 const INLINED_BUNDLES = new RegExp(`${INLINED_BUNDLES_ATTRIBUTE}="([^"]*)"`, "g");
@@ -71,13 +81,13 @@ export function pageObserver(world: TWorld, pageKey: string, documents: TDocumen
 		request(request) {
 			world.runtime.featureEffects?.loaded(fileNameOf(request.url));
 			if (!isRecorded(request)) return;
-			trace("request", request, { method: request.method, headers: request.headers, postData: request.postData });
+			trace("request", request, { method: request.method, headers: withoutCredentials(request.headers), postData: request.postData });
 		},
 		response(response) {
 			// A read isn't recorded as actuality's activity, and its blip states how often the page reads.
 			if (isHttpExchange(response.url) && asksToRead(response.method, response.postData)) blipHttpRequest(world, response, routes);
 			if (!isRecorded(response)) return;
-			trace("response", response, { status: response.status, statusText: response.statusText, headers: response.headers });
+			trace("response", response, { status: response.status, statusText: response.statusText, headers: withoutCredentials(response.headers) });
 			const { url, status, durationMs, method } = response;
 			void trackHttpRequest(world, { url, status, durationMs, method }, routes, "client").catch(failed(`the response from ${url}`));
 		},

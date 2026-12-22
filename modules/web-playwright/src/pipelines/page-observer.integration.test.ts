@@ -5,6 +5,8 @@ import { pathToFileURL } from "node:url";
 import { afterAll, describe, expect, it } from "vitest";
 import { FeatureEffects } from "@haibun/core/lib/actuality/pipelines/feature-effects.js";
 import { bundleOutputKey, INLINED_BUNDLES_ATTRIBUTE } from "@haibun/core/lib/domains/digest.js";
+import type { THaibunEvent } from "@haibun/core/lib/domains/protocol.js";
+import { OBSCURED_VALUE } from "@haibun/core/lib/steps/domains/secrets.js";
 import { getDefaultWorld } from "@haibun/core/lib/test/lib.js";
 import { testTempDir } from "@haibun/core/lib/test/temp-dir.js";
 import { browserPorts, closeBrowsers } from "../root.js";
@@ -68,5 +70,18 @@ describe("the files a feature's pages load", () => {
 		pages.registerPopup(0, 1, popup);
 		expect(effects.trace([], DIGEST).sources).toEqual(DIGEST);
 		await pages.closeContext(0);
+	});
+});
+
+describe("the trace of an exchange", () => {
+	it("states a request's headers with each credential obscured by its header's name", () => {
+		const world = getDefaultWorld();
+		const events: THaibunEvent[] = [];
+		world.eventLogger.subscribe((event) => void events.push(event));
+		const url = "https://example.com/sent";
+		const headers = { Authorization: "Bearer a-token", cookie: "session=1", signature: "keyId=1", accept: "*/*" };
+		pageObserver(world, "0", documentReads()).request({ url, method: "POST", headers, postData: "{}", frameUrl: url, pageUrl: url });
+		expect(events).toEqual([expect.objectContaining({ artifactType: "http-trace" })]);
+		expect(events[0]).toHaveProperty("trace.headers", { Authorization: OBSCURED_VALUE, cookie: OBSCURED_VALUE, signature: OBSCURED_VALUE, accept: "*/*" });
 	});
 });

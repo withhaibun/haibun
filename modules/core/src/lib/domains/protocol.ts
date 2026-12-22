@@ -20,7 +20,7 @@ export const LOG_LEVEL = HaibunLogLevelSchema.enum;
 /** The level of an ordinary step and of an event that doesn't state one, and the `LOG_LEVEL` option's default. */
 export const LOG_LEVEL_INFO = "info" satisfies THaibunLogLevel;
 /** The kinds of event a monitor reads by name, and the stages of a lifecycle event. */
-export const EVENT_KIND = { lifecycle: "lifecycle", log: "log" } as const;
+export const EVENT_KIND = { lifecycle: "lifecycle", log: "log", artifact: "artifact" } as const;
 export const LIFECYCLE_STAGE = { start: "start", end: "end" } as const;
 /** The values of the `LOG_LEVEL` option. They are the event levels and `none`. A monitor set to `none` doesn't show an event. */
 export const SHOWN_LOG_LEVELS = [...HAIBUN_LOG_LEVELS, "none"] as const;
@@ -661,7 +661,7 @@ export const LogEvent = BaseEvent.extend({
 
 // Artifact Events - Base
 const BaseArtifact = BaseEvent.extend({
-	kind: z.literal("artifact"),
+	kind: z.literal(EVENT_KIND.artifact),
 	/** The level of the artifact event. A view shows an artifact on the row of the step that produced it, whatever that
 	 *  step's level. This level doesn't determine whether a reader sees the artifact. */
 	level: HaibunLogLevelSchema.default(LOG_LEVEL_INFO),
