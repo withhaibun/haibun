@@ -9,7 +9,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Page } from "playwright";
 import { mountPolymorphicPage, quadsNamed, type TMountedPage } from "../../../test/polymorphic-page.js";
-import { beforeAll, expect, test } from "vitest";
+import { beforeAll, expect, test, vi } from "vitest";
 
 const IDS = ["trail-a", "trail-b", "dock-c"] as const;
 const FEED = quadsNamed(IDS);
@@ -212,19 +212,16 @@ test("a found node the view leaves behind comes into it as a chip at the view's 
 	await mounted.wheel(-2500); // zoom in on the frame: the view leaves a found node behind
 	await mounted.atRest();
 	const box = await mounted.box();
-	const left = outside(box, await mounted.projections(WIDE), WIDE);
-	expect(left.length, "the zoomed view leaves at least one found node behind").toBeGreaterThan(0);
-	// The camera comes to rest, the search's node re-reads the view, and the reading states each found node it holds at the edge.
-	await expect
-		.poll(
-			async () =>
-				(await mounted.reading())
-					.filter((e) => e.atEdge)
-					.map((e) => e.id)
-					.sort(),
-			{ timeout: 60_000 },
-		)
-		.toEqual([...left].sort());
+	// The view and its reading are compared at one rest, and again until they agree: a wheel the page handles after a rest moves the view.
+	await vi.waitFor(
+		async () => {
+			const left = outside(box, await mounted.projections(WIDE), WIDE);
+			const atEdge = (await mounted.reading()).filter((e) => e.atEdge).map((e) => e.id);
+			expect(left.length, "the zoomed view leaves at least one found node behind").toBeGreaterThan(0);
+			expect(atEdge.sort(), "the reading states each found node the view leaves behind at the edge").toEqual(left.sort());
+		},
+		{ timeout: 60_000 },
+	);
 	await field(mounted).fill("");
 	await foundCount(mounted.page, 0);
 	await mounted.atRest();

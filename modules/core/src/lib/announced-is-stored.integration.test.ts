@@ -6,30 +6,22 @@
  * announces a graph observation from somewhere that does not write one, which is how the two drifted apart before.
  */
 import { describe, it, expect } from "vitest";
-import { readdirSync, readFileSync, statSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { sourceDirectoryOf, sourceFiles, workspacePackages } from "./test/repository-files.js";
 
-const MODULES = fileURLToPath(new URL("../../../", import.meta.url));
-
-/** Every source file of every module, by its path from the modules directory, tests aside. */
-function sources(dir: string, from = ""): string[] {
-	return readdirSync(dir).flatMap((name) => {
-		const path = join(dir, name);
-		const rel = from ? `${from}/${name}` : name;
-		if (statSync(path).isDirectory()) return name === "build" || name === "node_modules" ? [] : sources(path, rel);
-		if (!name.endsWith(".ts") || name.endsWith(".test.ts") || name.endsWith(".d.ts")) return [];
-		return [rel];
-	});
-}
+const REPOSITORY = fileURLToPath(new URL("../../../../", import.meta.url));
 
 describe("a graph observation is announced by what writes it", () => {
 	// The one place that defines the announcement, and the one that writes a variable's quad and announces that same
 	// quad. A store announces its own writes, which is the store's to declare (topology.announceWrites).
-	const ANNOUNCE = ["core/src/lib/steps/domains/quad-types.ts", "core/src/lib/actuality/pipelines/feature-variables.ts"];
+	const ANNOUNCE = ["modules/core/src/lib/actuality/pipelines/feature-variables.ts", "modules/core/src/lib/steps/domains/quad-types.ts"];
 
 	it("is announced only where the same fact is written", () => {
-		const emitters = sources(MODULES).filter((f) => readFileSync(join(MODULES, f), "utf8").includes("quadObservation("));
+		const sources = sourceFiles(REPOSITORY, Object.values(workspacePackages(REPOSITORY, "modules")).map(sourceDirectoryOf));
+		const emitters = sources.filter((file) => readFileSync(join(REPOSITORY, file), "utf8").includes("quadObservation("));
+		expect(emitters.sort(), "the scan reads the modules that announce").toEqual(expect.arrayContaining(ANNOUNCE));
 		const unexpected = emitters.filter((f) => !ANNOUNCE.includes(f));
 		expect(
 			unexpected,
