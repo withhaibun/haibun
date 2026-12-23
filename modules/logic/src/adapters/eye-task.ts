@@ -8,6 +8,7 @@
 import { readFileSync } from "node:fs";
 import SWIPL from "swipl-wasm";
 import * as z from "zod";
+import { heldPromise } from "@haibun/core/lib/domains/held-promise.js";
 import { runTask } from "@haibun/core/lib/workers/adapters/run-task.js";
 import { TranslationRefusalKindSchema } from "@haibun/logic/domains/translation.js";
 
@@ -56,8 +57,8 @@ const AnswerSchema = z
 /** A Prolog string as the runtime returns it, as its text. */
 const PrologTextSchema = z.union([z.string(), z.object({ v: z.string() }).transform(({ v }) => v)]);
 
-/** The worker's runtime, started on its first session. */
-let held: Promise<TEye> | undefined;
+/** The worker's runtime, by the program it loads, started on its first session. One that fails to start isn't held, so the next session starts another. */
+const runtimes = new Map<string, Promise<TEye>>();
 
 /** Runs a goal once, and returns what it bound. Throws with the goal and the runtime's error where it doesn't succeed. */
 function once(runtime: TRuntime, goal: string, input?: Record<string, unknown>): z.infer<typeof AnswerSchema> {
@@ -94,13 +95,13 @@ async function startedEye({ program, builtins, translator, n3Builtins }: z.infer
 
 /** Ends a session: destroys its engine where it is held, resets the runtime and removes the session's files; drops a runtime
  *  whose reset fails. */
-function ended({ runtime }: TEye): void {
+function ended({ runtime }: TEye, program: string): void {
 	try {
 		once(runtime, `(is_engine(${ENGINE}) -> engine_destroy(${ENGINE}) ; true)`);
 		once(runtime, "reset_runtime");
 		for (const file of [SOURCES_FILE, QUERY_FILE]) runtime.FS.unlink(file);
 	} catch (err) {
-		held = undefined;
+		runtimes.delete(program);
 		throw err;
 	}
 }
@@ -116,8 +117,7 @@ function translated({ runtime }: TEye, module: string): z.infer<typeof EyeTransl
 }
 
 export default runTask(EyeTaskSchema, async (input, effect) => {
-	if (held === undefined) held = startedEye(input);
-	const eye = await held;
+	const eye = await heldPromise(runtimes, input.program, () => startedEye(input));
 	const { runtime, printed, errors } = eye;
 	const stepped = (answer: unknown) => ({ answer, printed: [...printed], errors: [...errors] });
 	printed.length = 0;
@@ -134,6 +134,6 @@ export default runTask(EyeTaskSchema, async (input, effect) => {
 		}
 		return stepped(answer.A);
 	} finally {
-		ended(eye);
+		ended(eye, input.program);
 	}
 });

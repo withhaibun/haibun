@@ -73,6 +73,10 @@ export type TDeviceQuads = Pick<IQuadStore, "get" | "query" | "clear" | "all"> &
 /** The graph of one actuality's records the device holds: its quads, read as records. */
 export type TDeviceGraph = TCachedGraph & Pick<TDeviceQuads, "database" | "saturation">;
 
+/** A graph the page holds records in. Where it is a database the page isn't served by, `database` states the actuality the
+ *  database is named by and deletes the database, with every record and the registry it holds. */
+export type THeldGraph = { readonly store: TCachedGraph; readonly database?: { readonly actuality: string; remove(): Promise<void> } };
+
 /** The site's registry as the device caches it: the step list response (steps, concerns, domains), and when it was cached. */
 export type TStoredRegistry = { savedAt: number; response: unknown };
 

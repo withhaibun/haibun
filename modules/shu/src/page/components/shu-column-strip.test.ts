@@ -16,7 +16,8 @@ import { SHU_EVENT, SHU_ATTR, SHU_TAG } from "../../domains/elements.js";
 import { activePane, stripPanes } from "../controllers/page-cell-controller.js";
 import { provideLayout } from "../../test/jsdom-layout.js";
 import { clearStoredFields, storeFields } from "../../test/setup.js";
-import { pagePreferences } from "../root.js";
+import { pageObservers, pagePaneStrip, pagePreferences } from "../root.js";
+import { PANE_MARKS } from "../controllers/pane-controller.js";
 import { html, type TemplateResult } from "lit";
 import { EmptyStateSchema, ShuElement, type TLinkedData } from "./shu-element.js";
 
@@ -357,6 +358,40 @@ describe("the panes a strip publishes", () => {
 	});
 });
 
+describe("the columns a maximize hides", () => {
+	/** A strip that holds the columns A, B and C, and the pane strip the page's panes are changed through. */
+	const threeColumns = () => {
+		clearStoredFields(SHU_TAG.COLUMN_PANE);
+		activePane.set(null);
+		document.body.innerHTML = "";
+		const strip = new ShuColumnStrip();
+		document.body.appendChild(strip);
+		const panes = ["A", "B", "C"].map(makePane);
+		for (const p of panes) strip.addPane(p as ShuColumnPane & HTMLElement);
+		return { strip, panes, paneStrip: pagePaneStrip(strip, PANE_MARKS) };
+	};
+	const shown = (panes: ShuColumnPane[]) => panes.filter((p) => p.isConnected && p.style.display === "").map((p) => p.dataset.columnKey);
+
+	it("are shown once the maximized column is removed", () => {
+		const { strip, panes } = threeColumns();
+		itemAt(panes, 1).setMaximized(true);
+		expect(shown(panes)).toEqual(["B"]);
+		strip.removePane(1);
+		expect(shown(panes)).toEqual(["A", "C"]);
+	});
+
+	it.each([
+		["A", "C"],
+		["C", "A"],
+	])("are every other column after the maximize moves from %s to %s", (from, to) => {
+		const { panes, paneStrip } = threeColumns();
+		paneStrip.settle(from, false);
+		expect(shown(panes)).toEqual([from]);
+		paneStrip.settle(to, false);
+		expect(shown(panes)).toEqual([to]);
+	});
+});
+
 describe("which pane grows into the strip's leftover width", () => {
 	let strip: ShuColumnStrip;
 	let panes: ShuColumnPane[];
@@ -429,5 +464,22 @@ describe("the active column's reading width", () => {
 		activePane.set("C");
 		strip.updateAccordion();
 		expect(collapsed(panes), "the active column takes two shares, so two columns before it collapse").toEqual(["A", "B"]);
+	});
+
+	it("lays the columns out again as the strip changes width", () => {
+		const resized = vi.spyOn(pageObservers(), "resizes");
+		const { strip, panes } = fiveColumns();
+		const relayout = resized.mock.calls.find(([target]) => target === strip)?.[1];
+		if (relayout === undefined) throw new Error("the strip doesn't observe its width");
+		activePane.set(null);
+		relayout();
+		expect(collapsed(panes)).toEqual([]);
+		Object.defineProperty(strip, "clientWidth", { value: FIVE_SHARES / 2, configurable: true });
+		relayout();
+		expect(collapsed(panes), "a narrower strip collapses the leftmost columns").toEqual(["A", "B", "C", "D"]);
+		Object.defineProperty(strip, "clientWidth", { value: FIVE_SHARES, configurable: true });
+		relayout();
+		expect(collapsed(panes), "a wider strip opens them").toEqual([]);
+		resized.mockRestore();
 	});
 });

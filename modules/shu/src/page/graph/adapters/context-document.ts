@@ -6,6 +6,7 @@
  * read ends at an RPC call's time limit (review C15).
  */
 import * as z from "zod";
+import { heldPromise } from "@haibun/core/lib/domains/held-promise.js";
 import { getFromSite } from "@haibun/core/lib/transport/adapters/rpc-call.js";
 import type { THeldDocuments } from "../../ports.js";
 import type { TGraphContextDocument } from "../ports.js";
@@ -23,15 +24,5 @@ export function contextDocument(held: () => THeldDocuments): TGraphContextDocume
 		const parsed = ContextDocumentSchema.safeParse(carried ?? (await (await getFromSite(address, {})).json()));
 		return parsed.success ? parsed.data["@context"] : undefined;
 	};
-	return {
-		read(address: string) {
-			const underway = reading.get(address);
-			if (underway !== undefined) return underway;
-			const opened = open(address);
-			reading.set(address, opened);
-			// A read that failed leaves nothing held, so the next view reads the address again.
-			opened.catch(() => reading.delete(address));
-			return opened;
-		},
-	};
+	return { read: (address: string) => heldPromise(reading, address, () => open(address)) };
 }

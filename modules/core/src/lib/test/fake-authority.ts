@@ -21,6 +21,7 @@ import { getAuthority, heldAuthority } from "../domains/session-authority.js";
 import { capabilityAllows } from "../domains/actions.js";
 import {
 	undelegatedRefusal,
+	OPENING_REQUEST,
 	STORED_REQUEST,
 	type IAuthorityInvoker,
 	type IAuthorityVerifier,
@@ -104,7 +105,7 @@ class FakeVerifier implements IAuthorityVerifier {
 		const holder = headers[HOLDER_HEADER];
 		const action = headers[INVOCATION_HEADER]?.match(/action="([^"]+)"/)?.[1];
 		if (!holder || !action) return Promise.resolve({ ok: false, error: "the request doesn't present both a holder and an action" });
-		if (headers.digest !== (request.body === undefined ? undefined : digestOf(request.body)))
+		if (!("kind" in request && request.kind === OPENING_REQUEST) && headers.digest !== (request.body === undefined ? undefined : digestOf(request.body)))
 			return Promise.resolve({ ok: false, error: "the presented digest is not of this request's body" });
 		const granted = this.grants.get(holder);
 		if (granted === undefined || !capabilityAllows(granted, action)) return Promise.resolve({ ok: false, error: `${holder} doesn't hold a grant for ${action}` });

@@ -6,13 +6,14 @@
 import { machine, type Machine } from "@haibun/core/lib/machines/machine.js";
 import { pagePinned } from "../adapters/page-held.js";
 import { pageHydration, pageLog } from "../root.js";
-import { databaseOf, deviceDatabase, heldDatabaseNames, IndexedDbDeviceStore, MemoryDeviceStore, type TDeviceConnections } from "./adapters/device-store.js";
+import { databaseOf, deleteDeviceDatabase, deviceDatabase, heldDatabaseNames, IndexedDbDeviceStore, MemoryDeviceStore, type TDeviceConnections } from "./adapters/device-store.js";
 import { IndexedDbQuads } from "./adapters/quad-store.js";
 import { indexedDbSummary, type TIdbDatabaseSummary } from "./adapters/idb-summary.js";
 import { INITIAL_ACTUALITY_FEATURES, actualityFeaturesTransition, type TActualityFeaturesEvent, type TActualityFeaturesState } from "./machines/actuality-features.js";
 import { GRAPH_BOUND, type TCachedGraph, type TDeviceDatabase, type TDeviceQuads, type TDeviceReport, type TDeviceStore, type TActualityRegistry } from "./ports.js";
 
 export { CACHE_SHAPE } from "./ports.js";
+export { actualityOfDatabase } from "./adapters/device-store.js";
 import type { TGraphActualitySource } from "./pipelines/actuality-sources.js";
 
 /** The source the device reports under. */
@@ -70,6 +71,12 @@ export function followDeviceWrites(fn: () => void): () => void {
 const wrote = (): void => {
 	for (const fn of deviceWrites()) fn();
 };
+
+/** Deletes the database `name` names, and calls the page's readers of the device. */
+export async function deleteDatabase(name: string): Promise<void> {
+	await deleteDeviceDatabase(name, connections());
+	wrote();
+}
 
 /** The device's store a report or a test installs, else the one the page makes of the actuality it reads. */
 const storeSlot = () => pagePinned(STORE_KEY, () => ({}));

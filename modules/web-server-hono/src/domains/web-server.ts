@@ -162,13 +162,9 @@ export const EndpointLabels = { Endpoint: ENDPOINT_LABEL } as const;
 /** The most a request's body may hold, which the server refuses before it reads more: a file a person keeps travels as a
  *  data address inside a call, so the limit is set by the files a deployment keeps, not by a step's arguments. */
 export const REQUEST_BODY_LIMIT_BYTES = 64 * 1024 * 1024;
-/** The most the body of a request that doesn't present a proof may hold. Such a request carries a call's envelope alone, since a file
+/** The most the body of a request may hold before a proof in its headers verifies. Such a request carries a call's envelope alone, since a file
  *  travels in a call that proves its caller, so an unproved caller can't hold the server reading a large body before it is refused. */
 export const UNPROVED_BODY_LIMIT_BYTES = 64 * 1024;
-
-/** Returns the most a request's body may hold: the request limit where the request presents a proof, and the unproved limit where it
- *  doesn't. */
-export const bodyLimitOf = (presentsProof: boolean): number => (presentsProof ? REQUEST_BODY_LIMIT_BYTES : UNPROVED_BODY_LIMIT_BYTES);
 
 /** Whether a host name or address is this machine's loopback. */
 export const isLoopback = (host: string): boolean => host === "localhost" || host === "::1" || host === "[::1]" || IPV4_LOOPBACK.test(host);

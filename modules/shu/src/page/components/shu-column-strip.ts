@@ -79,6 +79,8 @@ export class ShuColumnStrip extends ShuElement<typeof EmptyStateSchema> {
 		this.autoListen(this, "keydown", this.onKey);
 		// A pane titled anew, as a record's pane once its record is read, is stated to the breadcrumb.
 		this.#observers.attributes(this, ["label"], true, () => this.publishPanes());
+		// How many columns fit is read from the strip's width, so a window made wider or narrower lays them out again.
+		this.#observers.resizes(this, () => this.updateAccordion());
 		// The active pane is the `activePane` signal; repaint the DOM active state whenever it changes (a click, a
 		// restore, an open). Pane add/remove also repaints (see addPane/removePane), so a restore naming a not-yet-open
 		// pane lands the moment that pane attaches.
@@ -189,7 +191,9 @@ export class ShuColumnStrip extends ShuElement<typeof EmptyStateSchema> {
 		const removed = this.panes[index];
 		if (!removed) return;
 		const removedKey = paneKeyOf(removed);
-		this.savedLayout?.delete(removed); // a pane that leaves under a maximize doesn't have a layout to restore
+		// A maximized pane ends its maximize while the strip still holds it, which shows the columns the maximize hid.
+		removed.setMaximized(false);
+		this.savedLayout?.delete(removed); // a pane that leaves under another's maximize doesn't have a layout to restore
 		removed.remove();
 		const remaining = this.panes.filter((pane) => pane.activates);
 		// If the removed pane held focus, move it to the nearest remaining pane that takes activation (the one now at its slot, else the last).

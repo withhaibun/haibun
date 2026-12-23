@@ -95,8 +95,8 @@ describe("what a device holds of the actualities it has read", () => {
 	it("names the actualities it holds, newest first, by the features each ran in the order it ran them", async () => {
 		await aDevice();
 		expect((await actualitiesHeld()).map((one) => one.actuality)).toEqual([NEWER_ACTUALITY, OLDER_ACTUALITY]);
-		expect(itemAt(await actualitiesHeld(), 0).features).toEqual(["the first of the newer", "the second of the newer"]);
-		expect(itemAt(await actualitiesHeld(), 0).newest, "a reader of the actuality reads its newest feature").toBe(NEWER_SECOND);
+		expect(itemAt(await actualitiesHeld(), 0).ran?.features).toEqual(["the first of the newer", "the second of the newer"]);
+		expect(itemAt(await actualitiesHeld(), 0).ran?.newest, "a reader of the actuality reads its newest feature").toBe(NEWER_SECOND);
 	});
 
 	it("reports a change of the actuality feature being read when an actuality feature starts while the page follows the one before it", () => {

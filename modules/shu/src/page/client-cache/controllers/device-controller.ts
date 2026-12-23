@@ -6,8 +6,8 @@
 import { readDeclarationsOfCatalog, type TReadDeclarations } from "@haibun/core/lib/records/derivations/read-records.js";
 import type { TCachePayload } from "../../../domains/hydration.js";
 import { getConcernCatalog } from "../../controllers/catalog-controller.js";
-import { deviceQuads, graphSlot, heldDatabases, installMemoryDeviceStore, pageActualityFeatures, servedDatabase } from "../root.js";
-import type { TCachedGraph, TDeviceGraph, TGraphSaturation } from "../ports.js";
+import { actualityOfDatabase, deleteDatabase, deviceQuads, graphSlot, heldDatabases, installMemoryDeviceStore, pageActualityFeatures, servedDatabase } from "../root.js";
+import type { TCachedGraph, TDeviceGraph, TGraphSaturation, THeldGraph } from "../ports.js";
 import { DeviceGraph } from "../pipelines/device-graph.js";
 import { readCarriedActuality } from "../pipelines/carried-actuality.js";
 import { ACTUALITY_FEATURES_EVENT, readingOf } from "../machines/actuality-features.js";
@@ -63,10 +63,12 @@ export const graphSaturations = async (): Promise<Array<{ database: string; satu
 	Promise.all((await deviceGraphs()).map(async (graph) => ({ database: graph.database, saturation: await graph.saturation() })));
 
 /** The graph of each actuality the page holds records of, the one of what the site serves first. */
-export async function heldGraphs(): Promise<TCachedGraph[]> {
-	const served = servedGraph();
+export async function heldGraphs(): Promise<THeldGraph[]> {
 	const others = (await deviceGraphs()).filter((graph) => graph.database !== servedDatabase());
-	return [served, ...others];
+	return [
+		{ store: servedGraph() },
+		...others.map((store) => ({ store, database: { actuality: actualityOfDatabase(store.database), remove: () => deleteDatabase(store.database) } })),
+	];
 }
 
 /** The actuality feature a reader chose, or undefined while the page follows whichever one is being recorded. */

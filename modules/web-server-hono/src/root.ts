@@ -21,11 +21,11 @@ const SERVED_FILES = "files";
 export const servedVersion = currentVersion;
 
 /** A server of this instance: it serves its files and its store at the origins the settings name, and admits whom they name. A route
- *  that serves its reader's own reads runs in the call `proved` returns for the request. */
-export function newServer(world: TWorld, serving: TServing, proved: TRouteCalls["proved"]): IWebServer {
+ *  that serves its reader's own reads runs in the call `proved` returns for the request, and `largeBody` refuses a large body its sender doesn't prove. */
+export function newServer(world: TWorld, serving: TServing, requests: Pick<TRouteCalls, "proved" | "largeBody">): IWebServer {
 	return new ServerHono(world.eventLogger, path.join(process.cwd(), SERVED_FILES), () => world.shared.getStore(), world.clock, serving, {
 		component: (component) => heldAuthority(world.runtime, `a route of ${component}`).componentCall(component, undefined),
-		proved,
+		...requests,
 	});
 }
 

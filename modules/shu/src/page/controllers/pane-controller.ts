@@ -66,7 +66,7 @@ export const PANE_ATTACH: Panes.TPaneAttach = {
 };
 
 /** The names the strip's panes carry. */
-const MARKS: TPaneMarks = {
+export const PANE_MARKS: TPaneMarks = {
 	paneTag: SHU_TAG.COLUMN_PANE,
 	columnType: SHU_ATTR.COLUMN_TYPE,
 	pinned: SHU_ATTR.PINNED,
@@ -92,7 +92,7 @@ const scope = (): Panes.TPanesScope => ({
 
 /** Opens the panes on `strip`, with the panes the page always holds, and restores them at each arrival at an address. */
 export function openStrip(strip: TStripElement, hooks: Panes.TPaneHooks, pagePanes: ReadonlyArray<Kinds.DesiredPane>): void {
-	const paneStrip = pagePaneStrip(strip, MARKS);
+	const paneStrip = pagePaneStrip(strip, PANE_MARKS);
 	// Set before the page writes its defaults: an arrival without panes (such as the app's frame recreated by the
 	// site embedding it, which doesn't carry the address the app wrote) gets the persisted layout restored, the
 	// columns the reader last had. A named arrival (a shared link, or the browser keeping the frame's own address) is

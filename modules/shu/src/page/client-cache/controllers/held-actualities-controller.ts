@@ -13,13 +13,13 @@ export { FEATURES_READ, type THeldActuality } from "../pipelines/actualities.js"
 /** The actualities this device holds, newest first, each named by the features it ran. */
 export const actualitiesHeld = async (): Promise<Actualities.THeldActuality[]> => Actualities.actualitiesHeld(await heldGraphs());
 
-/** Deletes every record of one actuality this device holds, and returns how many went. */
+/** Deletes what this device holds of one actuality, and returns how many records went. */
 export const deleteActuality = (held: Actualities.THeldActuality): Promise<number> => Actualities.deleteActuality(held);
 
-/** Reads a held actuality from its newest actuality feature, in the graph of its records. */
-export function readHeldActuality(held: Actualities.THeldActuality): void {
-	readHeldGraph(held.store);
-	readActualityFeature(held.newest);
+/** Reads a held actuality from its newest actuality feature, `newest`, in the graph of its records. */
+export function readHeldActuality({ graph }: Actualities.THeldActuality, newest: string): void {
+	readHeldGraph(graph.store);
+	readActualityFeature(newest);
 }
 
 /** Holds what a window read on this device, in one write, deleting the oldest actuality the reader isn't reading where the

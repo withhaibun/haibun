@@ -107,6 +107,8 @@ export const NO_VIEW_READ_YET = "No view has read actuality yet.";
 export const NO_EVENT_SINCE_OPENED = "No event has arrived since this view opened.";
 /** The note that states the device time a view opened at, which the live counts are measured from. */
 export const SINCE_VIEW_OPENED = "Since this view opened";
+/** What the list states of an actuality whose database holds no feature record. */
+export const NO_FEATURE_RECORD = "no feature record";
 /** The prompt a press of delete shows before the deletion is confirmed. */
 export const DELETE_CONFIRM = "delete it?";
 /** The refusal of a deletion of `actuality` that failed with `detail`, which the device states. */
@@ -231,7 +233,7 @@ export class ShuClientCacheColumn extends ShuElement<typeof ClientCacheColumnSch
 			sources: actualitySources().map((s) => ({ level: s.level, ...s.extent(), cached: spans(s.cachedRanges()), cursorRow: this.#cursorRowIn(s) })),
 			openedAt: this.#openedAt,
 			live: Object.fromEntries(this.#liveByLevel),
-			actualities: this.#held,
+			actualities: this.#held.map(({ actuality, ran }) => ({ actuality, ...ran })),
 			deleted: this.#deleted === undefined ? null : this.#deleted,
 			indexedDb: this.#databases,
 		};
@@ -388,16 +390,17 @@ export class ShuClientCacheColumn extends ShuElement<typeof ClientCacheColumnSch
 		// The actuality being read: the one of the actuality feature a reader chose, else the newest this device holds, which is the
 		// one being recorded while a site is recording one.
 		const chosen = currentActualityFeature();
-		const reading = chosen === undefined ? this.#held[0]?.actuality : actualityOf(chosen);
-		const earlier = this.#held.find((a) => a.actuality !== reading);
+		const readable = this.#held.flatMap((held) => (held.ran === undefined ? [] : [{ held, newest: held.ran.newest }]));
+		const reading = chosen === undefined ? readable[0]?.held.actuality : actualityOf(chosen);
+		const earlier = readable.find(({ held }) => held.actuality !== reading);
 		const registry = registryOrigin();
 		const respondedAt = serverLastRespondedAt();
 		const cached = this.#registry;
 		// What the actuality being read ran, from the device's list, else from the rows read: a page names what it is reading
 		// as soon as it has read it.
 		const named = (actuality: string | undefined): string => {
-			const held = this.#held.find((a) => a.actuality === actuality);
-			if (held !== undefined && held.features.length > 0) return held.features.join(", ");
+			const ran = this.#held.find((a) => a.actuality === actuality)?.ran;
+			if (ran !== undefined) return ran.features.join(", ");
 			const declared = featureBeingRead(sources);
 			if (declared !== "") return declared;
 			return actuality === undefined ? "" : actuality;
@@ -495,11 +498,11 @@ export class ShuClientCacheColumn extends ShuElement<typeof ClientCacheColumnSch
 			${this.#section(
 				CLIENT_CACHE_SECTION.held,
 				"Actualities held",
-				html`<p class="note">Found in the ${FEATURES_READ} newest feature records, and listed with their features.</p>
+				html`<p class="note">Found in the ${FEATURES_READ} newest feature records of each database, and listed with their features. A database without a feature record is listed by the actuality it is named by.</p>
 			<div>
 				reading
 				<span data-concern=${SHU_CONCERNS["client-cache-reading"]}>${named(reading) === "" ? "not reading an actuality yet" : named(reading)}</span>
-				${earlier === undefined ? "" : html` <button data-concern=${SHU_CONCERNS["client-cache-read-earlier"]} @click=${() => readHeldActuality(earlier)}>read the one before it</button>`}
+				${earlier === undefined ? "" : html` <button data-concern=${SHU_CONCERNS["client-cache-read-earlier"]} @click=${() => readHeldActuality(earlier.held, earlier.newest)}>read the one before it</button>`}
 			</div>
 			${
 				this.#held.length === 0
@@ -516,12 +519,13 @@ export class ShuClientCacheColumn extends ShuElement<typeof ClientCacheColumnSch
 							${this.#held.map((a) => {
 								const id = (field: string): TPageConcern => cacheId("client-cache-actuality", `${a.actuality}-${field}`);
 								const [row, read] = [cacheId("client-cache-actuality", a.actuality), id("read")];
+								const { ran } = a;
 								return html`<tr data-concern=${row.concern} data-concern-key=${row.key ?? nothing} class=${a.actuality === reading ? "reading" : ""}>
 								<td>
-									${a.actuality === reading ? a.actuality : html`<button class="link" data-concern=${read.concern} data-concern-key=${read.key ?? nothing} title="read this actuality" @click=${() => readHeldActuality(a)}>${a.actuality}</button>`}
+									${a.actuality === reading || ran === undefined ? a.actuality : html`<button class="link" data-concern=${read.concern} data-concern-key=${read.key ?? nothing} title="read this actuality" @click=${() => readHeldActuality(a, ran.newest)}>${a.actuality}</button>`}
 								</td>
-								${cell(id("features"), a.features.join(", "))}${cell(id("reading"), a.actuality === reading ? "reading" : "")}
-								${this.#instant(id("began"), a.first)}${this.#instant(id("newest"), a.last)}
+								${cell(id("features"), ran === undefined ? NO_FEATURE_RECORD : ran.features.join(", "))}${cell(id("reading"), a.actuality === reading ? "reading" : "")}
+								${this.#instant(id("began"), ran?.first)}${this.#instant(id("newest"), ran?.last)}
 								<td>
 									${a.actuality === reading ? "" : this.#deleteControl(a, id)}
 								</td>

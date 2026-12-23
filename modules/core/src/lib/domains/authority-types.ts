@@ -28,7 +28,12 @@ import { REMEDY } from "./refusal-terms.js";
 export type TAuthorityEvidence =
 	| { kind: "document"; document: Record<string, unknown>; action?: string; target: string; presenter: TActingFor }
 	| { kind: "request"; method: string; url: string; headers: Record<string, string | undefined>; body?: string }
+	| { kind: typeof OPENING_REQUEST; method: string; url: string; headers: Record<string, string | undefined> }
 	| { kind: typeof STORED_REQUEST; request: TSignedRequest };
+
+/** The kind of evidence that is a request whose body hasn't been read. The verifier checks its signature and its chain, which must reach
+ *  the instance's root, and neither checks the body's digest nor takes the request's use: both wait for the whole request. */
+export const OPENING_REQUEST = "opening";
 
 /** The kind of evidence that is a signed request an attestation stores. The verifier checks its signature, the components the signature
  *  covers, its body's digest, its chain, the chain's revocation and expiry as of the check, and the holder its chain states. It doesn't

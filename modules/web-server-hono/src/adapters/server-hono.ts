@@ -31,8 +31,9 @@ import {
 	EndpointLabels,
 	admitsHost,
 	misdirected,
-	bodyLimitOf,
 	PRESENTED_AUTHORITY_HEADER,
+	REQUEST_BODY_LIMIT_BYTES,
+	UNPROVED_BODY_LIMIT_BYTES,
 	ROUTE_READS,
 	isLoopback,
 } from "../domains/web-server.js";
@@ -134,11 +135,16 @@ export class ServerHono implements IWebServer {
 			if (!admitsHost(this.origins, host, fromThisMachine)) return c.text(misdirected(this.origins, host), MISDIRECTED);
 			await next();
 		});
-		// A body is refused past its limit as it arrives, before a gate reads it whole to check what it proves. A request that doesn't
-		// present a proof is held to the smaller limit.
-		this._app.use("*", (c, next) => {
-			const maxSize = bodyLimitOf(c.req.header(PRESENTED_AUTHORITY_HEADER) !== undefined);
-			return bodyLimit({ maxSize, onError: (refused) => refused.text(`A request's body holds at most ${maxSize} bytes, and this one holds more.`, TOO_LARGE) })(c, next);
+		// A body is refused past its limit as it arrives, before a gate reads it whole to check the digest its proof covers. A request that
+		// presents a proof and states a body past the smaller limit is read once the proof in its headers verifies; every other request, one
+		// that doesn't state its body's length among them, is held to the smaller limit.
+		this._app.use("*", async (c, next) => {
+			const stated = Number(c.req.header("content-length") ?? 0);
+			const provesALargeBody = c.req.header(PRESENTED_AUTHORITY_HEADER) !== undefined && stated > UNPROVED_BODY_LIMIT_BYTES;
+			const refusal = provesALargeBody && stated <= REQUEST_BODY_LIMIT_BYTES ? await this.calls.largeBody(c) : undefined;
+			if (refusal !== undefined) return refusal;
+			const maxSize = provesALargeBody ? REQUEST_BODY_LIMIT_BYTES : UNPROVED_BODY_LIMIT_BYTES;
+			return await bodyLimit({ maxSize, onError: (refused) => refused.text(`A request's body holds at most ${maxSize} bytes, and this one holds more.`, TOO_LARGE) })(c, next);
 		});
 		// The server states when it last served a request from outside. A supervisor reads the handshake to read that time, so the
 		// handshake isn't such a request.

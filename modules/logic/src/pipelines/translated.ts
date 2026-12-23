@@ -6,6 +6,7 @@
  */
 import type { Quad } from "@rdfjs/types";
 import { LOG } from "@haibun/core/lib/domains/vocabularies.js";
+import { heldPromise } from "@haibun/core/lib/domains/held-promise.js";
 import { sha256 } from "@haibun/core/lib/domains/digest.js";
 import { quadsOf } from "../derivations/n3.js";
 import { factTermOf } from "../domains/prolog-terms.js";
@@ -44,14 +45,10 @@ export function translatedChecks(reasoner: Pick<TReasoner, "translate">, engine:
 	const modules = modulesOf(engine);
 	const moduleOf = (rules: string, query: string): Promise<string> => {
 		const module = `n3_${sha256(`${rules}\n${query}`).slice(0, MODULE_DIGEST)}`;
-		const held = modules.get(module);
-		if (held !== undefined) return held;
-		const loading = reasoner.translate(rules, query, module).then((translation) => {
-			engine.load(translation);
+		return heldPromise(modules, module, async () => {
+			engine.load(await reasoner.translate(rules, query, module));
 			return module;
 		});
-		modules.set(module, loading);
-		return loading;
 	};
 	return async (rules, query, facts, held = NONE_HELD) => quadsOf(engine.select(await moduleOf(rules, query), factsOf(facts), held));
 }

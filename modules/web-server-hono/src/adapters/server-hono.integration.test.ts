@@ -329,6 +329,25 @@ describe("ServerHono", () => {
 			expect((await server.app.request("/takes", { method: "POST", body: "within" })).status).toBe(200);
 		});
 
+		it("reads a body past the smaller limit only where the proof in its headers verifies", async () => {
+			const proves = "a proof that verifies";
+			const guarded = serverOfTest(store, {
+				calls: { largeBody: (c) => Promise.resolve(c.req.header(PRESENTED_AUTHORITY_HEADER) === proves ? undefined : c.text("the proof doesn't verify", 403)) },
+			});
+			let read = 0;
+			guarded.addRoute("post", "/takes-large", P, async (c) => {
+				read = (await c.req.text()).length;
+				return c.text("taken");
+			});
+			const body = "x".repeat(UNPROVED_BODY_LIMIT_BYTES + 1);
+			const send = async (proof: string, length: Record<string, string>) =>
+				(await guarded.app.request("/takes-large", { method: "POST", headers: { [PRESENTED_AUTHORITY_HEADER]: proof, ...length }, body })).status;
+			const stated = { "content-length": String(body.length) };
+			expect([await send("another proof", stated), read], "a proof that doesn't verify").toEqual([403, 0]);
+			expect([await send(proves, {}), read], "a body that doesn't state its length").toEqual([413, 0]);
+			expect([await send(proves, stated), read]).toEqual([200, body.length]);
+		});
+
 		it("on any interface, serves a request addressed to a loopback name in development or to a named origin's host, and refuses a name that rebinds to the machine", async () => {
 			const port = await freePort();
 			const named = serverOfTest(store, { serving: { origins: [NAMED] } });

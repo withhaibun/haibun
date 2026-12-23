@@ -47,6 +47,9 @@ export type TRouteCalls = {
 	component: (component: string) => TCallContext;
 	/** Returns the call of the reader who sent a request, or the response that refuses a proof that doesn't verify. */
 	proved: (c: Context) => Promise<TCallContext | Response>;
+	/** Returns the response that refuses a request whose large body isn't read, since the proof its headers present doesn't verify, or
+	 *  undefined where it does. */
+	largeBody: (c: Context) => Promise<Response | undefined>;
 };
 
 export interface IWebServer extends IRouteRegistry {

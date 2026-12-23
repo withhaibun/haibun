@@ -3,6 +3,7 @@
  * jsonld processor resolves. The terms are held for each set of domains and each records' namespace.
  */
 import { buildConcernCatalog, getJsonLdContext, type TConcernCatalog } from "@haibun/core/lib/domains/hypermedia.js";
+import { heldPromise } from "@haibun/core/lib/domains/held-promise.js";
 import { HAIBUN_NS, type TRecordNamespace, type TRegisteredDomain } from "@haibun/core/lib/domains/resources.js";
 import { resolveTermDefinitions } from "@haibun/core/lib/records/pipelines/term-definitions.js";
 import { recordTerms, type TRecordTerms } from "../derivations/n3.js";
@@ -22,10 +23,7 @@ export function recordTermsOf(domains: Readonly<Record<string, TRegisteredDomain
 	const held = termsHeld.get(domains);
 	const byNamespace = held !== undefined && held.declared === declared ? held.byNamespace : new Map<string, Promise<TRecordTerms>>();
 	if (held === undefined || held.byNamespace !== byNamespace) termsHeld.set(domains, { declared, byNamespace });
-	const key = `${records.prefix} ${records.namespace}`;
-	const made = byNamespace.get(key);
-	if (made !== undefined) return made;
-	const terms = recordTermsUnder(buildConcernCatalog(domains, []), getJsonLdContext(domains, HAIBUN_NS, records)["@context"], records);
-	byNamespace.set(key, terms);
-	return terms;
+	return heldPromise(byNamespace, `${records.prefix} ${records.namespace}`, () =>
+		recordTermsUnder(buildConcernCatalog(domains, []), getJsonLdContext(domains, HAIBUN_NS, records)["@context"], records),
+	);
 }

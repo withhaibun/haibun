@@ -19,6 +19,9 @@ const UNSTATED_CALLS: TRouteCalls = {
 	proved: (c) => {
 		throw new Error(`the test's server doesn't state the call of the reader of ${c.req.path}`);
 	},
+	largeBody: (c) => {
+		throw new Error(`the test's server doesn't state whether it reads a large body sent to ${c.req.path}`);
+	},
 };
 
 type TServerOfTest = { base?: string; clock?: TClock; serving?: Partial<TServing>; calls?: Partial<TRouteCalls> };

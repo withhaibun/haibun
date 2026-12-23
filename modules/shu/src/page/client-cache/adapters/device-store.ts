@@ -21,6 +21,12 @@ const VERSION = 7;
 /** Returns the name of the database of the actuality `actualityId` names. */
 export const databaseOf = (actualityId: string): string => `${DB_PREFIX}${actualityId}`;
 
+/** Returns the id of the actuality whose database `name` names. */
+export function actualityOfDatabase(name: string): string {
+	if (!name.startsWith(DB_PREFIX)) throw new Error(`the database ${name} isn't an actuality's: an actuality's database is named ${DB_PREFIX} and its id`);
+	return name.slice(DB_PREFIX.length);
+}
+
 /** The warning reported when a cache written in another shape is cleared. */
 export const cacheFormatClearedWarning = (writtenIn: string): string =>
 	`the cache on this device was written in the format ${writtenIn}, and this build reads ${CACHE_SHAPE}, so the cache is cleared`;
@@ -81,6 +87,20 @@ function openDb(name: string, connections: TDeviceConnections): Promise<IDBDatab
 	});
 	connections.opened.set(name, opening);
 	return opening;
+}
+
+/** Deletes the database `name` names, with everything it holds. The page's connection to it closes first, and the page doesn't
+ *  open it again: a read that began before the deletion reads nothing, where opening the database would create it anew. */
+export async function deleteDeviceDatabase(name: string, connections: TDeviceConnections): Promise<void> {
+	const opened = await connections.opened.get(name);
+	opened?.close();
+	connections.opened.set(name, Promise.resolve(null));
+	const deletion = indexedDB.deleteDatabase(name);
+	deletion.onblocked = () => connections.report.warn("another page of this origin has the database open that this page deletes, and this page waits for it to close");
+	await done(deletion).catch((err: unknown) => {
+		connections.opened.delete(name);
+		throw err;
+	});
 }
 
 /** Clears what was cached under a different shape, and records the shape this build reads. The shape is read first, and the

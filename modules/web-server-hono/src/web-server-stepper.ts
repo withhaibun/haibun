@@ -13,7 +13,7 @@ import type { IWebServer, MiddlewareHandler, TRoutePurpose } from "./ports.js";
 import { TRANSPORT, type ITransport } from "./domains/transport.js";
 import { DEFAULT_PORT, endpointDomainDefinition, originList, servedOrigins, WEB_SERVER_CAPABILITIES } from "./domains/web-server.js";
 import { FOLLOWER_WRITES_IN_FLIGHT } from "./machines/follower.js";
-import { capabilityVerifier } from "./pipelines/capability-verifier.js";
+import { capabilityVerifier, largeBodyRefusal } from "./pipelines/capability-verifier.js";
 import { SSETransport } from "./pipelines/event-stream.js";
 import { provedRead } from "./pipelines/proved-read.js";
 import { serveRpc } from "./pipelines/serve-rpc.js";
@@ -213,7 +213,7 @@ class WebServerStepper extends AStepper implements IHasOptions, IHasCycles {
 	/** A server for this instance: its files, its store, and who it admits, as every server of this instance has them. */
 	newServer(): IWebServer {
 		const world = this.getWorld();
-		return newServer(world, this.serving, (c) => provedRead(c, world.runtime, this.serving));
+		return newServer(world, this.serving, { proved: (c) => provedRead(c, world.runtime, this.serving), largeBody: (c) => largeBodyRefusal(c, world.runtime, this.serving) });
 	}
 
 	/** The event stream of `server`, and the `/rpc` calls it carries, each request verified through actuality's authority. */

@@ -90,7 +90,10 @@ export function browserPaneStrip(doc: Document, elements: CustomElementRegistry,
 		},
 		settle: (maximized, placementChanged) => {
 			if (placementChanged) strip.layoutColumns();
-			for (const pane of strip.panes) pane.setMaximized(maximized !== null && idOf(pane) === maximized);
+			// The pane that holds a maximize ends it first, so the strip shows every column before another pane hides them.
+			const maximizes = (pane: TPaneElement): boolean => maximized !== null && idOf(pane) === maximized;
+			for (const pane of strip.panes) if (!maximizes(pane)) pane.setMaximized(false);
+			strip.panes.find(maximizes)?.setMaximized(true);
 			strip.updateAccordion();
 			strip.applyActive();
 		},

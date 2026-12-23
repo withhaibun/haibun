@@ -3,6 +3,7 @@
  * the same facts and rules returns its result again until the registry's steps change.
  */
 import type { Quad } from "@rdfjs/types";
+import { heldPromise } from "@haibun/core/lib/domains/held-promise.js";
 import type { StepRegistry } from "@haibun/core/lib/steps/pipelines/step-registry.js";
 import type { TRuleSet } from "../domains/reasoning.js";
 import { quadsOf } from "../derivations/n3.js";
@@ -29,12 +30,9 @@ export function heldDerivations(registry: Pick<StepRegistry, "version">): THeldD
  *  only its own facts; a registry's held derivations return a session's result again for the same text. */
 export function derivedOf(reasoner: TReasoner, rules: readonly TRuleSet[], query: TRuleSet, facts: string, what: string, held?: THeldDerivations): Promise<Quad[]> {
 	const key = `${rules.join(" ")} ${query}\n${facts}`;
-	const found = held?.get(key);
-	if (found !== undefined) return found;
-	const deriving = derive(reasoner, [...rules.map(reasoner.rules), facts].join("\n"), reasoner.rules(query), false, {}, `${what} reads only its own facts`).then(quadsOf);
-	if (held === undefined) return deriving;
-	held.set(key, deriving);
-	deriving.catch(() => held.delete(key));
+	const start = () => derive(reasoner, [...rules.map(reasoner.rules), facts].join("\n"), reasoner.rules(query), false, {}, `${what} reads only its own facts`).then(quadsOf);
+	if (held === undefined) return start();
+	const deriving = heldPromise(held, key, start);
 	const [oldest] = held.keys();
 	if (held.size > MAX_HELD_DERIVATIONS && oldest !== undefined) held.delete(oldest);
 	return deriving;

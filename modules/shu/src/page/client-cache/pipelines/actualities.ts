@@ -5,19 +5,23 @@
  * separate what a device holds of many actualities, rather than a second index beside them. The actualities are read from
  * records of its features, each of which names a feature of an actuality for a reader.
  */
-import { ACTUALITY_FIELD, SEQ_PATH_FIELD, actualityFeatureOf, actualityOf, parseRecordName } from "@haibun/core/lib/seq-path.js";
+import { ACTUALITY_FIELD, SEQ_PATH_FIELD, actualityOf, parseRecordName } from "@haibun/core/lib/seq-path.js";
 import { EVENT_TYPE } from "@haibun/core/lib/domains/protocol.js";
 import { AccessQuery, SEQ_PATH_LABEL } from "@haibun/core/lib/domains/resources.js";
-import { GraphQuerySchema, pageBound, type TGraphQuery, type TQuad } from "@haibun/core/lib/quad-types.js";
+import { GraphQuerySchema, pageBound, type TQuad } from "@haibun/core/lib/quad-types.js";
 import { equalTo } from "@haibun/core/lib/records/pipelines/record-reads.js";
-import { MAX_PAGE_ROWS } from "@haibun/core/lib/domains/hypermedia.js";
-import { itemAt } from "@haibun/core/lib/domains/item-at.js";
-import type { TCachedGraph, TDeviceReport } from "../ports.js";
-import { ACTUALITY_TYPES, parsedStep } from "../derivations/actuality-rows.js";
+import type { TCachedGraph, TDeviceReport, THeldGraph } from "../ports.js";
+import { parsedStep } from "../derivations/actuality-rows.js";
+import { subjectKey } from "../derivations/quads.js";
 
-/** An actuality as this device holds it: its key, the graph of its records, the features it ran, the actuality feature of its
- *  newest feature, the moments its features span, and the actuality features its records state, its own first. */
-export type THeldActuality = { actuality: string; store: TCachedGraph; features: string[]; newest: string; first: number; last: number; held: string[] };
+/** What the feature records of an actuality state: the features it ran, the actuality feature of its newest feature, and the
+ *  moments its features span. */
+type TFeaturesRun = { features: string[]; newest: string; first: number; last: number };
+
+/** An actuality as this device holds it: its key, the graph of its records, whether that graph is this actuality's alone, and
+ *  what its feature records state. A database that holds no feature record is listed by the actuality it is named by, without
+ *  `ran`, so a reader can delete what it holds. */
+export type THeldActuality = { actuality: string; graph: THeldGraph; alone: boolean; ran?: TFeaturesRun };
 
 /** How many records of features the listing reads: what names the actualities a reader is offered. */
 export const FEATURES_READ = 500;
@@ -25,16 +29,24 @@ export const FEATURES_READ = 500;
 /** What holding an actuality reads and writes: the graphs of every actuality the device holds, the graph of the one the
  *  site serves, whether the page reads another graph the device holds, the actuality feature the page reads, and the report of
  *  what the device couldn't hold. */
-type THoldScope = { held: () => Promise<TCachedGraph[]>; served: () => TCachedGraph; readsHeld: () => boolean; reading: () => string | undefined; report: TDeviceReport };
+type THoldScope = { held: () => Promise<THeldGraph[]>; served: () => TCachedGraph; readsHeld: () => boolean; reading: () => string | undefined; report: TDeviceReport };
 
-/** The actualities of every graph, newest first, each named by the features it ran. */
-export async function actualitiesHeld(graphs: TCachedGraph[]): Promise<THeldActuality[]> {
+/** The actualities of every graph, newest first, each named by the features it ran, then those without a feature record. */
+export async function actualitiesHeld(graphs: THeldGraph[]): Promise<THeldActuality[]> {
+	const began = ({ ran }: THeldActuality): number => (ran === undefined ? Number.NEGATIVE_INFINITY : ran.first);
 	const held = await Promise.all(graphs.map(actualitiesIn));
-	return held.flat().sort((a, b) => b.first - a.first);
+	return held.flat().sort((a, b) => (began(a) === began(b) ? 0 : began(b) - began(a)));
 }
 
-/** The actualities one graph holds, from the records of its features, newest first, up to `FEATURES_READ` of them. */
-async function actualitiesIn(store: TCachedGraph): Promise<THeldActuality[]> {
+/** The actualities one graph holds: those its feature records name, or the one its database is named by where it holds none. */
+async function actualitiesIn(graph: THeldGraph): Promise<THeldActuality[]> {
+	const run = await featuresRunIn(graph.store);
+	if (run.size === 0) return graph.database === undefined ? [] : [{ actuality: graph.database.actuality, graph, alone: true }];
+	return [...run].map(([actuality, ran]) => ({ actuality, graph, alone: run.size === 1, ran }));
+}
+
+/** What the feature records of a graph state of each actuality, by its key, from the newest `FEATURES_READ` of them. */
+async function featuresRunIn(store: TCachedGraph): Promise<Map<string, TFeaturesRun>> {
 	const read = {
 		label: SEQ_PATH_LABEL,
 		accessLevel: AccessQuery.all,
@@ -43,7 +55,7 @@ async function actualitiesIn(store: TCachedGraph): Promise<THeldActuality[]> {
 		sortOrder: "desc",
 	};
 	const declared = (await store.readRecords(GraphQuerySchema.parse({ ...read, bound: pageBound(FEATURES_READ), skipCount: true }))).vertices.map((record) => parsedStep(record));
-	const byActuality = new Map<string, THeldActuality>();
+	const byActuality = new Map<string, TFeaturesRun>();
 	for (const step of declared) {
 		const name = parseRecordName(step.id);
 		if (name === undefined) throw new Error(`the id of the feature record ${step.id} doesn't contain the name of its actuality feature`);
@@ -51,56 +63,34 @@ async function actualitiesIn(store: TCachedGraph): Promise<THeldActuality[]> {
 		if (Number.isNaN(at)) throw new Error(`the feature record ${step.id} has the start time ${step[SEQ_PATH_FIELD.generatedAtTime]}, which isn't a valid date and time`);
 		const feature = step[SEQ_PATH_FIELD.stepText];
 		const actuality = actualityOf(name.actuality);
-		const held = byActuality.get(actuality);
+		const ran = byActuality.get(actuality);
 		// The newest feature comes first, so each later one is an earlier feature.
-		if (held === undefined)
-			byActuality.set(actuality, {
-				actuality,
-				store,
-				features: [feature],
-				newest: name.actuality,
-				first: at,
-				last: at,
-				held: [actualityFeatureOf({ key: actuality, featureNum: 0 }), name.actuality],
-			});
+		if (ran === undefined) byActuality.set(actuality, { features: [feature], newest: name.actuality, first: at, last: at });
 		else {
-			if (!held.features.includes(feature)) held.features.unshift(feature);
-			held.held.push(name.actuality);
-			held.first = at;
+			if (!ran.features.includes(feature)) ran.features.unshift(feature);
+			ran.first = at;
 		}
 	}
-	return [...byActuality.values()];
+	return byActuality;
 }
 
-/** Deletes every record of one actuality this device holds: its own record and the records of every feature, scenario and
- *  step it ran, with what they logged and produced, a page of each type at a time by the actuality features it holds. Returns
- *  how many went. */
-export async function deleteActuality({ held, store }: THeldActuality): Promise<number> {
-	let gone = 0;
-	for (const type of ACTUALITY_TYPES) {
-		const page = GraphQuerySchema.parse({
-			label: type.label,
-			accessLevel: AccessQuery.all,
-			filters: [{ predicate: ACTUALITY_FIELD, operator: "in", value: itemAt(held, 0), values: held }],
-			bound: pageBound(MAX_PAGE_ROWS),
-			skipCount: true,
-		});
-		for (let ids = await idsOf(store, page, type.label); ids.length > 0; ids = await idsOf(store, page, type.label)) {
-			for (const id of ids) await store.remove({ label: type.label, id });
-			gone += ids.length;
-		}
-	}
-	return gone;
-}
-
-/** The ids of a page of the records of a read. */
-const idsOf = async (store: TCachedGraph, read: TGraphQuery, label: string): Promise<string[]> => (await store.readRecords(read)).vertices.map((record) => recordId(record, label));
-
-/** A record's id, which every record of an actuality states. */
-function recordId(record: Record<string, unknown>, label: string): string {
-	const id = record[SEQ_PATH_FIELD.id];
-	if (typeof id !== "string") throw new Error(`a record of ${label} has an id of type ${typeof id}, where a string is required`);
-	return id;
+/**
+ * Deletes what this device holds of one actuality, and returns how many records went. A graph that is this actuality's alone also
+ * holds the records of other types a view read while the page was served by it, such as notes and mail, which state no actuality:
+ * its database is deleted, or the graph is emptied where the page is served by it. In a graph that holds other actualities, the
+ * records that state this one are removed.
+ */
+// C-DECISION: a graph that holds one actuality is deleted whole, so a deletion doesn't leave private records of other types on the device.
+export async function deleteActuality({ actuality, graph, alone }: THeldActuality): Promise<number> {
+	const { store, database } = graph;
+	const quads = await store.query(alone ? {} : { predicate: ACTUALITY_FIELD });
+	const records = new Map(
+		quads.filter(({ object }) => alone || actualityOf(String(object)) === actuality).map((quad) => [subjectKey(quad), { label: quad.namedGraph, id: quad.subject }]),
+	);
+	if (!alone) for (const record of records.values()) await store.remove(record);
+	else if (database === undefined) await store.clear();
+	else await database.remove();
+	return records.size;
 }
 
 /** Whether a write failed because the browser lacks room for what this page holds. */

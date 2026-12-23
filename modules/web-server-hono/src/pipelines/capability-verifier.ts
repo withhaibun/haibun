@@ -12,7 +12,7 @@ import { audienceFields, capabilityAllows, mayReadAt, readAction } from "@haibun
 import { refusal } from "@haibun/core/lib/steps/pipelines/gate.js";
 import { Access } from "@haibun/core/lib/domains/resources.js";
 import { getAuthority } from "@haibun/core/lib/domains/session-authority.js";
-import { provesDelegation, type TRestsOn, type TVerdict } from "@haibun/core/lib/domains/authority-types.js";
+import { OPENING_REQUEST, provesDelegation, type TAuthorityEvidence, type TRestsOn, type TVerdict } from "@haibun/core/lib/domains/authority-types.js";
 import { isStoreClosing } from "@haibun/core/lib/domains/store-closing.js";
 import { carriedSignature, SIGNATURE_HEADER } from "@haibun/core/lib/domains/signature-header.js";
 import { ORIGIN_HEADER } from "@haibun/core/lib/request-context.js";
@@ -78,6 +78,40 @@ const RETRIEVES: readonly (string | undefined)[] = ["GET", "HEAD"];
 const allowedToAnotherSite = (method: string | undefined, allowedWithoutDelegation: readonly string[]): string[] =>
 	RETRIEVES.includes(method) && mayReadAt([...allowedWithoutDelegation], Access.public, undefined, () => false) ? [readAction(Access.public)] : [];
 
+/** The verdict on what a request presents, as the evidence `evidenceAt` makes of the address its proof covers, or why it can't be verified. */
+async function presentedVerdict(
+	request: TAuthorizedRequest & { headers: TRequestHeaders },
+	runtime: TRuntime,
+	originalUrlSecret: string | undefined,
+	evidenceAt: (request: { method: string; url: string; headers: TRequestHeaders }) => TAuthorityEvidence,
+): Promise<{ verdict: TVerdict; method: string; url: string } | { refused: string }> {
+	const authority = getAuthority(runtime);
+	if (!authority?.hasVerifier()) return { refused: NO_PROOF_VERIFIER };
+	const { method, headers } = request;
+	if (!method || !request.url) return { refused: "the request presents a proof of authority, but lacks the method and address that the proof must cover" };
+	// The proof covers the address the caller used, which a re-addressing proxy attests; what the proxy forwarded is
+	// what this server routes, not what the proof binds.
+	const covered = addressCoveredByProof(headers, originalUrlSecret, request.url);
+	if ("error" in covered) return { refused: covered.error };
+	const { url } = covered;
+	// A verifier reads the records of the chain, so a store that closes under it refuses the read, which states the instance's stop and no verdict.
+	try {
+		return { verdict: await authority.verifyEvidence(evidenceAt({ method, url, headers })), method, url };
+	} catch (err) {
+		if (!isStoreClosing(err)) throw err;
+		return { refused: STORE_CLOSING_REFUSAL };
+	}
+}
+
+/** The response that refuses a request whose body is past what an unproved caller may send, where the proof its headers present doesn't
+ *  verify, or undefined where it does. The body isn't read, and the request is verified whole as its route reads it. */
+export async function largeBodyRefusal(c: Context, runtime: TRuntime, { originalUrlSecret }: TServed): Promise<Response | undefined> {
+	const request = { method: c.req.method, url: c.req.url, headers: c.req.header() };
+	const presented = await presentedVerdict(request, runtime, originalUrlSecret, (opening) => ({ kind: OPENING_REQUEST, ...opening }));
+	const refused = "refused" in presented ? presented.refused : presented.verdict.ok ? undefined : authorityFailedVerification(presented.verdict.error);
+	return refused === undefined ? undefined : refuseInvocation(c, `${c.req.path}: ${refused}`);
+}
+
 export async function grantedCapabilityForRequest(request: TAuthorizedRequest | undefined, runtime: TRuntime, served: TServed): Promise<TRequestAuthority> {
 	const { allowedWithoutDelegation, origins, originalUrlSecret } = served;
 	// What is allowed without a delegation is allowed to a caller. A page of another site sending a request through a
@@ -90,31 +124,18 @@ export async function grantedCapabilityForRequest(request: TAuthorizedRequest | 
 		const allowed = sentByAnotherSite(headers, origins) ? allowedToAnotherSite(request?.method, allowedWithoutDelegation) : [...allowedWithoutDelegation];
 		return { allowedAction: allowed, held: allowed };
 	}
-	const authority = getAuthority(runtime);
-	if (!authority?.hasVerifier()) return { allowedAction: [], held: [], refused: NO_PROOF_VERIFIER };
-	if (!request?.method || !request.url)
-		return { allowedAction: [], held: [], refused: "the request presents a proof of authority, but lacks the method and address that the proof must cover" };
-	// The proof covers the address the caller used, which a re-addressing proxy attests; what the proxy forwarded is
-	// what this server routes, not what the proof binds.
-	const covered = addressCoveredByProof(headers, originalUrlSecret, request.url);
-	if ("error" in covered) return { allowedAction: [], held: [], refused: covered.error };
-	// A verifier reads the records of the chain, so a store that closes under it refuses the read, which states the instance's stop and no verdict.
-	let verdict: TVerdict;
-	try {
-		verdict = await authority.verifyEvidence({ kind: "request", method: request.method, url: covered.url, headers, body: request.body });
-	} catch (err) {
-		if (!isStoreClosing(err)) throw err;
-		return { allowedAction: [], held: [], refused: STORE_CLOSING_REFUSAL };
-	}
+	const { body } = request ?? {};
+	const presented = await presentedVerdict({ ...request, headers }, runtime, originalUrlSecret, (opening) => ({ kind: "request", ...opening, body }));
+	if ("refused" in presented) return { allowedAction: [], held: [], refused: presented.refused };
+	const { verdict, method, url } = presented;
 	if (!verdict.ok) {
 		const cause = "refused" in verdict ? { cause: { refused: verdict.refused, remedy: verdict.remedy } } : {};
 		return { allowedAction: [], held: [], refused: authorityFailedVerification(verdict.error), ...cause };
 	}
 	if (!verdict.invoked) return { allowedAction: [], held: [], refused: "the request's proof verified, but it doesn't name the action it invokes" };
-	const { body } = request;
 	// X-DECISION: the request an attestation stores as its proof keeps only the headers its signature covers, so a proxy's Authorization,
 	// a cookie or another credential that admitted the request isn't written to a record a reader of the change request reads.
-	const signedRequest = { method: request.method, url: covered.url, headers: signedHeadersOf(headers), ...(body === undefined ? {} : { body }) };
+	const signedRequest = { method, url, headers: signedHeadersOf(headers), ...(body === undefined ? {} : { body }) };
 	return {
 		signedRequest,
 		allowedAction: [...allowedWithoutDelegation, verdict.invoked],

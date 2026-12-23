@@ -27,6 +27,6 @@ describe("the actualities a device lists", () => {
 			isPartOf: [referenceTo(SEQ_PATH_LABEL, `${FEATURE}`)],
 			precededBy: [referenceTo(SEQ_PATH_LABEL, `${FEATURE}.0`)],
 		};
-		expect((await actualitiesHeld([deviceReturning([feature])])).map((one) => one.features)).toEqual([["a placed one"]]);
+		expect((await actualitiesHeld([{ store: deviceReturning([feature]) }])).map((one) => one.ran?.features)).toEqual([["a placed one"]]);
 	});
 });

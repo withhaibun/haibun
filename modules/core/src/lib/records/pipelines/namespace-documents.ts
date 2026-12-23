@@ -8,6 +8,7 @@ import { DataFactory } from "n3";
 import type { Quad } from "@rdfjs/types";
 import { fieldTermOf, getJsonLdContext } from "../../domains/hypermedia.js";
 import { hypermediaDomainMap } from "../../domains/domains.js";
+import { heldPromise } from "../../domains/held-promise.js";
 import { ORIGIN_IN } from "../../domains/declared-at.js";
 import { HAIBUN_NS, HAIBUN_PREFIX, type TRecordNamespace } from "../../domains/resource-identity.js";
 import { topologyEdges, type TRegisteredDomain } from "../../domains/resources.js";
@@ -140,10 +141,9 @@ const documentsPer = heldPerEntries(
 /** Returns the documents of the namespace `namespace` of an instance, built once for one set of declarations. */
 export function namespaceDocuments(world: TWorld, namespace: string): Promise<TNamespaceDocuments> {
 	const held = documentsPer(world);
-	const documents = held.get(namespace) ?? documentsOf({ domains: world.domains, targets: runSteppers(world).flatMap(declaredTargets) }, namespace, world.runtime.records);
-	held.set(namespace, documents);
-	// A build that fails isn't held, so the next request builds the documents again.
-	documents.catch(() => held.get(namespace) === documents && held.delete(namespace));
+	const documents = heldPromise(held, namespace, () =>
+		documentsOf({ domains: world.domains, targets: runSteppers(world).flatMap(declaredTargets) }, namespace, world.runtime.records),
+	);
 	const [oldest] = held.keys();
 	if (held.size > HELD_NAMESPACES && oldest !== undefined) held.delete(oldest);
 	return documents;
