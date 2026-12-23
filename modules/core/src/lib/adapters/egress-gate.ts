@@ -31,6 +31,7 @@ import dgram from "node:dgram";
 import dns from "node:dns";
 import http from "node:http";
 import https from "node:https";
+import { syncBuiltinESMExports } from "node:module";
 import net from "node:net";
 import * as z from "zod";
 import {
@@ -329,18 +330,22 @@ function connectionIn(options: unknown, port: number | undefined): TConnection |
 }
 
 /** The connection a socket's `connect` states: its options, or a port and a host. Node passes the arguments of `net.connect` as one
- *  list. A path to a socket file doesn't state a host and port. */
+ *  list. A socket connects to its `host` and doesn't read a `hostname`. A path to a socket file doesn't state a host and port. */
 function socketConnection(args: readonly unknown[]): TConnection | undefined {
 	const [first, second] = Array.isArray(args[0]) ? args[0] : args;
-	if (typeof first === "object" && first !== null) return SocketFileSchema.safeParse(first).success ? undefined : connectionIn(first, undefined);
+	if (typeof first === "object" && first !== null) return SocketFileSchema.safeParse(first).success ? undefined : connectionIn({ ...first, hostname: undefined }, undefined);
 	return connectionIn({ port: first, ...(typeof second === "string" ? { host: second } : {}) }, undefined);
 }
 
-/** The connection a request of Node's HTTP client states: an address, or options with the port of its scheme where they don't state one. */
+/** The connection a request of Node's HTTP client states: an address with the options that replace parts of it, or options with the port of its scheme where
+ *  they don't state one. */
 const requestConnection =
 	(port: number) =>
-	([first]: readonly unknown[]): TConnection | undefined =>
-		typeof first === "string" || first instanceof URL ? connectionOf(first) : connectionIn(first, port);
+	([first, second]: readonly unknown[]): TConnection | undefined => {
+		if (typeof first !== "string" && !(first instanceof URL)) return connectionIn(first, port);
+		const addressed = connectionOf(first);
+		return typeof second !== "object" || second === null ? addressed : connectionIn({ hostname: addressed.host, port: addressed.port, ...second }, port);
+	};
 
 /** What a `fetch` opens: a connection to its address or its request's, or `IN_PROCESS` where the address holds its own content. */
 const fetchConnection = ([input]: readonly unknown[]): TOpens => {
@@ -488,5 +493,7 @@ function gate(): void {
 	holdResolverQueries(dns.promises, dns.promises);
 	holdResolverQueries(dns.Resolver.prototype, dns);
 	holdResolverQueries(dns.promises.Resolver.prototype, dns.promises);
+	// A named import of a function replaced above reads the replacement.
+	syncBuiltinESMExports();
 }
 gate();

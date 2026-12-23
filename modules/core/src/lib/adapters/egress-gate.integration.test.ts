@@ -1,6 +1,6 @@
 import dgram from "node:dgram";
-import dns from "node:dns";
-import http, { createServer, type Server } from "node:http";
+import dns, { lookup } from "node:dns";
+import http, { createServer, request, type Server } from "node:http";
 import os from "node:os";
 import net from "node:net";
 import { Worker } from "node:worker_threads";
@@ -286,6 +286,15 @@ describe("the hosts a run's config names", () => {
 		expect(accepted - before, "the refused request opened no connection").toBe(0);
 	});
 
+	it("reads the host each client connects to where its call states two: a socket's host, and the options of a request over its address", async () => {
+		holdReadsHosts(["nextcloud.example"]);
+		const socketOptions = { host: ELSEWHERE, hostname: "nextcloud.example", port: 9999 };
+		expect((await egress(endpointOn({ host: ELSEWHERE, port: 9999 }, OPTION), () => attempted(() => net.connect(socketOptions))))?.host).toBe(ELSEWHERE);
+		const listed = "http://nextcloud.example:9999/";
+		expect(() => egress(endpointAt(listed, OPTION), () => request(listed, { hostname: ELSEWHERE })), "the exit admits the address, not the options' host").toThrow(EgressRefused);
+		expect(() => egress(endpointAt(ELSEWHERE_URL, OPTION), () => request(listed, { hostname: ELSEWHERE }))).toThrow(ReadsHostRefused);
+	});
+
 	it("refuses a host for the port it states, where the config names the host for another", async () => {
 		holdReadsHosts([`${ELSEWHERE}:8443`]);
 		const refusal = await egress(endpointOn({ host: ELSEWHERE, port: 9999 }, OPTION), () => attempted(() => net.connect(9999, ELSEWHERE)));
@@ -312,6 +321,7 @@ describe("the hosts a run's config names", () => {
 		holdReadsHosts(["localhost"]);
 		expect(() => dns.lookup("elsewhere.example", () => undefined)).toThrow(ReadsHostRefused);
 		expect(() => dns.promises.lookup("elsewhere.example")).toThrow(ReadsHostRefused);
+		expect(() => lookup("elsewhere.example", () => undefined), "a named import of the lookup").toThrow(ReadsHostRefused);
 		const refused = ((): ReadsHostRefused | undefined => {
 			try {
 				dns.lookup("elsewhere.example", () => undefined);
