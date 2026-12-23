@@ -89,6 +89,7 @@ import {
 	SCHEMA_STEP,
 	SCHEMA_TARGET_COLLECTION,
 	SEC_ALLOWED_ACTION,
+	SEC_INVOCATION_TARGET,
 	SEC_CAPABILITY_ACTION,
 	SEC_CAPABILITY_PROPERTY,
 	SEC_CONTROLLER_PROPERTY,
@@ -365,6 +366,9 @@ export const LinkRelations = {
 	// The path of a file under which actuality serves a record's artifact, which a store that removes the record removes the file of
 	// where no other record names it. A type declares it on the field that holds the path.
 	ARTIFACT_PATH: { rel: "artifactPath", uri: hbnTerm("artifactPath"), range: REL_RANGE.address, servedUnder: ARTIFACTS_PATH },
+	// The path of a document from the directory its writer reads files in, which a link in another document names it by (`locatingField`). The
+	// record's own address serves the document, so the path is text.
+	FILE_PATH: { rel: "filePath", uri: hbnTerm("filePath"), range: REL_RANGE.literal },
 	// A directory or a file that has a meaning only on the computer that holds it. A read of a store leaves the field out, except the
 	// read of a backup kept on that computer.
 	HOST_PATH: { rel: "hostPath", uri: hbnTerm("hostPath"), range: REL_RANGE.literal, hostOnly: true },
@@ -404,6 +408,8 @@ export const LinkRelations = {
 	 *  services this way. */
 	SERVICE: { rel: "service", uri: DID_SERVICE, range: REL_RANGE.iri },
 	ALLOWED_ACTION: { rel: "allowedAction", uri: SEC_ALLOWED_ACTION, range: REL_RANGE.literal, presentation: REL_PRESENTATION.governance },
+	/** The address a capability permits its actions at, which ZCAP-LD names its invocation target. */
+	INVOCATION_TARGET: { rel: "invocationTarget", uri: SEC_INVOCATION_TARGET, range: REL_RANGE.address },
 	CAPABILITY_ACTION: { rel: "capabilityAction", uri: SEC_CAPABILITY_ACTION, range: REL_RANGE.literal, presentation: REL_PRESENTATION.governance },
 	/** The capability an act was performed under, as ZCAP-LD's invocation names it. */
 	CAPABILITY: { rel: "capability", uri: SEC_CAPABILITY_PROPERTY, range: REL_RANGE.iri, presentation: REL_PRESENTATION.governance },

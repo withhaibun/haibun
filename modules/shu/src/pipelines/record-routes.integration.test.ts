@@ -21,7 +21,7 @@ import { RECORDS_PATH, contextDocumentAddress, haibunNsForHost, recordsAt } from
 import { Access, LinkRelations, PersistedVertexSchema, type AccessLevel, type TDomainDefinition } from "@haibun/core/lib/domains/resources.js";
 import { OUTSIDE_ACTION } from "@haibun/core/lib/domains/vocabularies.js";
 import { refDomainKey } from "@haibun/core/lib/domains/domains.js";
-import { recordAddress } from "@haibun/core/lib/records/derivations/record-iri.js";
+import { contentAddressOf, recordAddress } from "@haibun/core/lib/records/derivations/record-iri.js";
 import { SHAPE_SUFFIX } from "@haibun/core/lib/records/derivations/shapes.js";
 import { referenceTo } from "@haibun/core/lib/records/domains/unit.js";
 import { quadsOfJsonLd } from "@haibun/core/lib/records/pipelines/rdf-projection.js";
@@ -40,6 +40,7 @@ import { hashWithColumns } from "../page/derivations/address.js";
 import { HydrationSchema } from "../domains/hydration.js";
 import { HYDRATION_ID, PAIR_SAID, SERVED_RECORD_ID } from "../domains/elements.js";
 import { SERVED_REL } from "../derivations/link-header.js";
+import { FILE_SAID } from "../derivations/record-html.js";
 import GraphSourceStepper from "../graph-source-stepper.js";
 import MonitorStepper from "../monitor-stepper.js";
 import ShuStepper from "../shu-stepper.js";
@@ -154,7 +155,7 @@ describe("a record and a source at their addresses", () => {
 	}, 60_000);
 	afterAll(() => served.stop());
 
-	it("serves the record in the format its request accepts, JSON-LD where the request prefers none, and links its canonical address, its other formats, its type and its shape", async () => {
+	it("serves the record in the format its request accepts, JSON-LD where the request prefers none, and links its canonical address, its other formats, its type, its file and its shape", async () => {
 		const at = address(PLAIN);
 		const unstated = await read(at, as("*/*"));
 		expect([unstated.status, unstated.headers.get("content-type")]).toEqual([200, MEDIA_TYPE.jsonld]);
@@ -164,6 +165,7 @@ describe("a record and a source at their addresses", () => {
 			`<${at}>; rel="${SERVED_REL.alternate}"; type="${MEDIA_TYPE.html}"`,
 			`<${at}>; rel="${SERVED_REL.alternate}"; type="${MEDIA_TYPE.json}"`,
 			`<${ns}${LETTER}>; rel="${SERVED_REL.type}"`,
+			`<${contentAddressOf(at)}>; rel="${SERVED_REL.enclosure}"`,
 			`<${ns}${LETTER}${SHAPE_SUFFIX}>; rel="${SERVED_REL.constrainedBy}"`,
 		]);
 		expect(unstated.headers.get("vary")?.split(", ")).toEqual(expect.arrayContaining(["Accept", "Accept-Encoding"]));
@@ -258,6 +260,8 @@ describe("a record and a source at their addresses", () => {
 		expect(stated?.textContent, "the field's text is shown").toContain(HOSTILE);
 		expect(stated?.querySelector("script, img"), "and none of it is markup").toBeNull();
 		expect(linksFrom(address(PLAIN), stated?.querySelector("dl"))).toContain("https://example.org/a?b=1&c=2");
+		const opened = [...(stated?.querySelectorAll("p a") ?? [])].find(({ textContent }) => textContent === FILE_SAID);
+		expect(new URL(String(opened?.getAttribute("href")), address(PLAIN)).href, "the page links the file the record holds").toBe(contentAddressOf(address(PLAIN)));
 		const opening = HydrationSchema.parse(JSON.parse(String((await pageAt(address(PLAIN))).getElementById(HYDRATION_ID)?.textContent)));
 		expect(opening).toMatchObject({ addressHash: hashWithColumns([columnEntryOf({ paneType: "entity", persistedAs: LETTER, id: PLAIN })]) });
 	});

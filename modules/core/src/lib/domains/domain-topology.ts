@@ -203,10 +203,18 @@ type TDomainRanges = Record<string, string>;
  *  state the same values are one record. */
 export type TRecordKey = { readonly inverseFunctional: string } | { readonly address: readonly string[] };
 
+/** The relations of a field that states where a document is: its path, or its web address. */
+export const LOCATING_RELS: readonly string[] = [LinkRelations.FILE_PATH.rel, LinkRelations.URL.rel];
+
 /** Returns the field whose value, a path or a web address, alone names a record of a type: an inverse-functional key whose field the
- *  type maps to `schema:url` (`relOf`). Such a record's id is that value, so a document's path names it. */
+ *  type maps to one of `LOCATING_RELS` (`relOf`). Such a record's id is that value, so a document's path names it. */
 export const locatingField = (keys: readonly TRecordKey[] | undefined, relOf: (field: string) => string | undefined): string | undefined =>
-	(keys === undefined ? [] : keys).flatMap((key) => ("inverseFunctional" in key && relOf(key.inverseFunctional) === LinkRelations.URL.rel ? [key.inverseFunctional] : [])).at(0);
+	(keys === undefined ? [] : keys)
+		.flatMap((key) => ("inverseFunctional" in key ? [key.inverseFunctional] : []))
+		.find((field) => {
+			const rel = relOf(field);
+			return rel !== undefined && LOCATING_RELS.includes(rel);
+		});
 
 /**
  * The hypermedia topology that describes a persisted domain. `persistedAs`, `id` and `properties` are required
@@ -253,7 +261,7 @@ export type THypermediaTopology = {
 	id: string;
 	/** The address scheme, or each address prefix, whose addresses name a record of this type by its id, such as `did:` for an agent
 	 *  whose id is its did. The link grammar's `locatedAt` reads it, so a resource-ranged label whose value is such an address names the record. Absent
-	 *  means the type is located by a path or web address alone, where it declares a `schema:url` key (`locatingField`). */
+	 *  means the type is located by a path or web address alone, where one of its keys states where a document is (`locatingField`). */
 	idScheme?: string | readonly string[];
 	/** What identifies a record of the type, each key an owl:hasKey of its own. A store derives a record's id from the first key
 	 *  whose fields the record states, and refuses a write that states another id. Absent means a record's id is the value its id

@@ -168,8 +168,8 @@ export const INVALIDATION_DOMAINS: TDomainDefinition[] = [
 			displayLabel: INVALIDATION_EDGE.invalidated,
 			properties: {
 				...QUEUED_PROPERTIES,
-				invalidatedType: LinkRelations.VALUE.rel,
-				invalidatedId: LinkRelations.IDENTIFIER.rel,
+				invalidatedType: LinkRelations.CONTEXT.rel,
+				invalidatedId: LinkRelations.CONTEXT.rel,
 				atTime: { rel: LinkRelations.INVALIDATED_AT_TIME.rel, iri: PROV_AT_TIME },
 				depth: { rel: LinkRelations.TAG.rel, iri: STANDING_QUERY_TERMS.depth },
 				generatedAtTime: LinkRelations.GENERATED_AT_TIME.rel,

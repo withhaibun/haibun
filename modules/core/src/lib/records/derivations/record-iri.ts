@@ -3,7 +3,9 @@
  * case, a slash and its id, with the label and the id each percent-encoded as an RFC 3986 path segment. The served @context binds the prefix to the records'
  * namespace, `<origin>/records/`, so the IRI expands to the address its instance serves the record at.
  */
+import type { THypermediaTopology } from "../../domains/domain-topology.js";
 import { itemAt } from "../../domains/item-at.js";
+import { RECORD_REL } from "../../domains/call-links.js";
 import { RECORD_PREFIX, recordsAt, type TRecordNamespace } from "../../domains/resource-identity.js";
 import { pathSegment, segmentText, webOriginOf } from "../../domains/web-address.js";
 
@@ -19,6 +21,12 @@ export const recordIri = (label: string, id: string): string => `${RECORD_CURIE}
 
 /** Returns the address the instance whose records are `records` serves a record at, which its IRI expands to. */
 export const recordAddress = (records: TRecordNamespace, label: string, id: string): string => `${records.namespace}${recordPath(label, id)}`;
+
+/** Whether a type's records link the file they hold, which an instance serves below each record's address. */
+export const linksContent = ({ links }: Pick<THypermediaTopology, "links">): boolean => links?.[RECORD_REL.content] !== undefined;
+
+/** Returns the address of the file a record holds, which an instance serves below the record's own address, `address`. */
+export const contentAddressOf = (address: string): string => `${address}/${RECORD_REL.content}`;
 
 /** Whether a record of the id has an address. An id of one or two dots has none: a URL parser removes a path segment of dots, even where it is
  *  percent-encoded (RFC 3986 §5.2.4), and then asks for another address. */

@@ -156,9 +156,9 @@ export const ODRL = /* @__PURE__ */ termsIn("odrl", ["action", "target", "assign
 /** EARL 1.0's classes and properties a proof's N3 export states. An outcome's IRI is its name in EARL's namespace. */
 export const EARL = /* @__PURE__ */ termsIn("earl", ["Assertion", "TestResult", "TestCase", "TestRequirement", "test", "result", "outcome", "passed", "failed"]);
 /** The Dublin Core and schema.org terms a requirement's parts are stated by, the test it conforms to and the requirement it is part of, with the term
- *  that states the types a property is of. */
+ *  that states the types a property is of and the term that states where a file is served. */
 export const DCTERMS = /* @__PURE__ */ termsIn("dcterms", ["conformsTo"]);
-export const SCHEMA = /* @__PURE__ */ termsIn("schema", ["isPartOf", "domainIncludes"]);
+export const SCHEMA = /* @__PURE__ */ termsIn("schema", ["contentUrl", "isPartOf", "domainIncludes"]);
 
 /** The namespace of the individuals a proof's N3 export names: each part's assertion and result by its position, and each node's
  *  statement by its node. */
@@ -589,6 +589,7 @@ export const DATA_INTEGRITY = {
 /** The base IRI of the Fediverse Enhancement Proposals, under which each proposal is named by its identifier. */
 export const FEP_BASE = "https://w3id.org/fep/" as const;
 export const SEC_EXPIRATION = "sec:expiration" as const;
+export const SEC_INVOCATION_TARGET = "sec:invocationTarget" as const;
 export const SEC_NONCE = "sec:nonce" as const;
 export const SEC_PROOF = "sec:proof" as const;
 export const SEC_PROOF_VALUE = "sec:proofValue" as const;

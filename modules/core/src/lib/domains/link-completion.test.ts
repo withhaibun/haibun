@@ -15,7 +15,7 @@ const vocab: TLinkVocabulary = {
 		name === "Action"
 			? { levels: [], id: "id", instrumentation: false, fieldOf: (term) => (term === LinkRelations.NAME.rel ? "name" : undefined), rangeOf: () => undefined }
 			: name === "File"
-				? { levels: [], id: "path", instrumentation: false, fieldOf: (term) => (term === LinkRelations.URL.rel ? "path" : undefined), rangeOf: () => undefined }
+				? { levels: [], id: "path", instrumentation: false, fieldOf: (term) => (term === LinkRelations.FILE_PATH.rel ? "path" : undefined), rangeOf: () => undefined }
 				: name === "LogMessage"
 					? { levels: [], id: "id", instrumentation: true, fieldOf: () => undefined, rangeOf: () => undefined }
 					: undefined,

@@ -5,7 +5,7 @@
  * each format, so a request doesn't show which of them it named.
  */
 import { SERVED_REL, linkHeader } from "../derivations/link-header.js";
-import { recordHtml } from "../derivations/record-html.js";
+import { contentCallOf, recordHtml } from "../derivations/record-html.js";
 import { columnEntryOf } from "../page/derivations/pane-kinds.js";
 import { hashWithColumns } from "../page/derivations/address.js";
 import { CACHED, assetResponse } from "./served-asset.js";
@@ -21,7 +21,7 @@ import {
 	type TServedFormat,
 } from "./address-reads.js";
 import { isRead } from "@haibun/core/lib/domains/actions.js";
-import { RECORD_REL, type TCallLinks } from "@haibun/core/lib/domains/call-links.js";
+import { RECORD_REL } from "@haibun/core/lib/domains/call-links.js";
 import { inCall } from "@haibun/core/lib/domains/capability-context.js";
 import { HAIBUN_PREFIX, RECORDS_PATH, haibunNsForHost } from "@haibun/core/lib/domains/resource-identity.js";
 import { iriIn, namespacesOfType } from "@haibun/core/lib/domains/context-terms.js";
@@ -32,7 +32,7 @@ import { MEDIA_TYPE, viewedInBrowser } from "@haibun/core/lib/domains/media-type
 import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
 import { Access } from "@haibun/core/lib/domains/resources.js";
 import { pathSegment } from "@haibun/core/lib/domains/web-address.js";
-import { recordAddress } from "@haibun/core/lib/records/derivations/record-iri.js";
+import { contentAddressOf, recordAddress } from "@haibun/core/lib/records/derivations/record-iri.js";
 import { SHAPE_SUFFIX } from "@haibun/core/lib/records/derivations/shapes.js";
 import { FramedIndividualSchema, RECORD_READ, type TFramedIndividual } from "@haibun/core/lib/records/domains/individual-with-edges.js";
 import type { TRecordName } from "@haibun/core/lib/records/domains/unit.js";
@@ -111,7 +111,7 @@ async function recordResponse(routes: TAddressRoutes, c: Context, request: TReco
 	return await inAcceptedFormat(routes, c, formats, async (format) => {
 		const read = await readNamed(routes, request, format.as);
 		if (read === undefined || named === undefined) return noRecord(routes, c, request, format);
-		c.header("Link", linkHeader(recordLinks(routes, request, named, formats, format)));
+		c.header("Link", linkHeader(recordLinks(routes, request, named, read, formats, format)));
 		// C-DECISION: the page states the record as plain HTML beside its scripts, so a reader without a key, or without scripts, reads a public
 		// record at its address.
 		if (format.as === undefined) {
@@ -131,7 +131,7 @@ async function contentResponse(routes: TAddressRoutes, c: Context, request: TRec
 		const { named } = request;
 		const read = await readNamed(routes, request);
 		if (read === undefined || named === undefined) return noRecord(routes, c, request, { mediaType: MEDIA_TYPE.json, as: MEDIA_TYPE.json });
-		const call = (read.vertex._links as TCallLinks | undefined)?.[RECORD_REL.content];
+		const call = contentCallOf(read);
 		if (call === undefined) return refusalResponse(c, 404, { error: NO_CONTENT_SAID, verdict: VERDICT.refuted });
 		if (!isRead(runRegistry(routes.getWorld()).named(call.method).descriptor)) throw new Error(contentNotReadRefusal(named.label, call.method));
 		const sent = await callAsReader(routes, call.method, call.params ?? {}, "id");
@@ -159,11 +159,12 @@ const recordHash = ({ label, id }: TRecordName): string => hashWithColumns([colu
 const typeIri = ({ baseIri }: TRecordRequest, topology: THypermediaTopology): string =>
 	iriIn({ ...namespacesOfType(topology), [HAIBUN_PREFIX]: haibunNsForHost(baseIri) }, topology.type ?? topology.persistedAs);
 
-/** The links of a served record: its canonical address, each other format its address serves, its type, and the shape its fields hold to. */
+/** The links of a served record: its canonical address, each other format its address serves, its type, the file it holds, and the shape its fields hold to. */
 function recordLinks(
 	{ getWorld }: TAddressRoutes,
 	request: TRecordRequest,
 	named: TRecordName & { topology: THypermediaTopology },
+	read: TFramedIndividual,
 	formats: readonly TServedFormat[],
 	chosen: TServedFormat,
 ) {
@@ -174,6 +175,7 @@ function recordLinks(
 		{ href: canonical, rel: SERVED_REL.canonical },
 		...formats.filter((format) => format !== chosen).map(({ mediaType }) => ({ href: canonical, rel: SERVED_REL.alternate, type: mediaType })),
 		{ href: typeIri(request, topology), rel: SERVED_REL.type },
+		...(contentCallOf(read) === undefined ? [] : [{ href: contentAddressOf(canonical), rel: SERVED_REL.enclosure }]),
 		{ href: `${haibunNsForHost(request.baseIri)}${label}${SHAPE_SUFFIX}`, rel: SERVED_REL.constrainedBy },
 	];
 }
