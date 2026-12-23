@@ -190,7 +190,7 @@ export const installRemedies = (remedies: TRemedies): TRemedies => pagePinned(RE
 export const pageRecords = (): TRecordStore =>
 	pagePinned(
 		RECORDS_KEY,
-		() => ({ entries: new Map(), listeners: new Set(), unsubscribe: undefined }),
+		() => ({ entries: new Map(), followers: new Set(), unsubscribe: undefined }),
 		(store) => store.unsubscribe?.(),
 	);
 

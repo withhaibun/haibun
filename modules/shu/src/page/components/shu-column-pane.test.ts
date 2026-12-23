@@ -19,7 +19,7 @@ import { ShuColumnPane } from "./shu-column-pane.js";
 import { ShuColumnStrip } from "./shu-column-strip.js";
 import { SHU_EVENT, SHU_ATTR, SHU_TAG, SPINE_SLOT, COLUMN_ACTIONS_ICON } from "../../domains/elements.js";
 import { pagePreferences } from "../root.js";
-import { clearStoredFields, storeFields } from "../../test/setup.js";
+import { clearStoredFields, serveThePage, storeFields } from "../../test/setup.js";
 import { installTestMediaQueries, provideLayout } from "../../test/jsdom-layout.js";
 import { pageDrawer } from "../controllers/page-cell-controller.js";
 import { PAGE_DRAWER } from "../domains/settings.js";
@@ -196,6 +196,7 @@ describe("shu-column-pane tap actions", () => {
 
 		it("links the type a pane presents through its declared domain", async () => {
 			endPage();
+			serveThePage();
 			declareCatalog({ persisted: {}, references: {}, targets: {} });
 			const view = new ShuTypeColumn();
 			pane.appendChild(view);

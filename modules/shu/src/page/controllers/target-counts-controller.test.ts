@@ -11,6 +11,8 @@ const INVOICE = "Invoice";
 const STATUSES = ["schema:PotentialActionStatus", "schema:CompletedActionStatus"];
 /** The batches the controller's stream subscription receives, which a test sends. */
 const subscribed: Array<(events: TEvent[]) => void> = [];
+/** What the stream opening again after a break calls, which a test calls. */
+const reconnected: Array<() => void> = [];
 /** The count each read returns, which a test sets. */
 const held = { total: 3, saturated: false };
 /** The count reads the page holds outstanding, and the most of them outstanding at once. */
@@ -29,7 +31,9 @@ const counted = vi.fn((_label: string, _expression: string) => {
 vi.mock("./read-controller.js", () => ({ statusCountRead: (label: string, expression: string) => counted(label, expression) }));
 vi.mock("./event-stream-controller.js", () => ({
 	hasEventStream: () => true,
-	subscribeBatchedEvents: ({ onBatch }: { onBatch: (events: TEvent[]) => void }) => (subscribed.push(onBatch), () => undefined),
+	subscribeBatchedEvents: ({ onBatch, onReconnect }: { onBatch: (events: TEvent[]) => void; onReconnect: () => void }) => (
+		subscribed.push(onBatch), reconnected.push(onReconnect), () => undefined
+	),
 }));
 vi.mock("./catalog-controller.js", () => ({
 	getConcernCatalog: () => ({
@@ -66,6 +70,11 @@ describe("TargetCountsController", () => {
 		for (const onBatch of subscribed) onBatch([writeOf(DELIVERY)]);
 		await vi.waitFor(() => expect(counted, "a write of one type counts that type's statuses alone").toHaveBeenCalledTimes(STATUSES.length * 3));
 		await vi.waitFor(() => expect(host.targets.counts[0]?.counts[0]?.count).toEqual({ total: 3, saturated: true }));
+		for (let batch = 0; batch < 4; batch++) for (const onBatch of subscribed) onBatch([writeOf(DELIVERY)]);
+		await vi.waitFor(() => expect(live).toBe(0));
+		await vi.waitFor(() => expect(counted, "the batches during one read cause one more").toHaveBeenCalledTimes(STATUSES.length * 5));
+		for (const onReconnect of reconnected) onReconnect();
+		await vi.waitFor(() => expect(counted, "the stream opening again counts every type").toHaveBeenCalledTimes(STATUSES.length * 7));
 		host.remove();
 	});
 });

@@ -17,7 +17,7 @@ import { getConcernCatalog, getRels } from "./catalog-controller.js";
 const scope = (): OpenRecord.TOpenScope => ({
 	store: pageRecords(),
 	offline: isOffline(),
-	subscribe: hasEventStream() ? (onQuads) => subscribeBatchedEvents({ onBatch: (events) => onQuads(extractQuadsFromEvents(events)) }) : undefined,
+	subscribe: hasEventStream() ? ({ onQuads, onReconnect }) => subscribeBatchedEvents({ onBatch: (events) => onQuads(extractQuadsFromEvents(events)), onReconnect }) : undefined,
 	readAt: recordReadAt,
 	read: recordRead,
 	annotations: {
@@ -45,8 +45,8 @@ export const annotatePassage = (label: string, id: string, draft: TAnnotationDra
 /** Returns a record's view, or a loading view until the record first opens. */
 export const recordView = (label: string, id: string): TEntityView => OpenRecord.recordView(pageRecords(), label, id);
 
-/** Adds a listener of changes to the records, by subject id, and returns its removal. */
-export const followRecords = (listener: OpenRecord.TRecordListener): (() => void) => OpenRecord.followRecords(pageRecords(), listener);
+/** Adds a view that follows the record it shows, and returns its removal. */
+export const followRecord = (follower: OpenRecord.TRecordFollower): (() => void) => OpenRecord.followRecord(pageRecords(), follower);
 
 /**
  * EntityController: a view's handle to one record (`page/pipelines/open-record.ts`): the record, the notes anchored in it,
@@ -70,9 +70,7 @@ export class EntityController implements ReactiveController {
 	}
 
 	hostConnected(): void {
-		this.unsubscribe = followRecords((subject) => {
-			if (subject === this.id) this.sync();
-		});
+		this.unsubscribe = followRecord({ shows: () => (this.id === "" ? undefined : { label: this.label, id: this.id }), changed: () => this.sync() });
 	}
 
 	hostDisconnected(): void {

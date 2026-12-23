@@ -24,6 +24,7 @@ import { assetResponse } from "./pipelines/served-asset.js";
 import { labelFontResponse, servedBuild, servedPage } from "./pipelines/served-page.js";
 import { serveRecordRoutes } from "./pipelines/record-routes.js";
 import { serveNamespaceRoutes } from "./pipelines/namespace-routes.js";
+import { pairingAddress } from "./domains/pairing-address.js";
 import { serveSourceRoute } from "./pipelines/source-routes.js";
 import { LABEL_FONT, LABEL_FONT_FALLBACK_ROUTES, LABEL_FONT_FALLBACKS, PAGE_ASSETS, PAGE_CHUNKS, POLYMORPHIC_VIEW_JS } from "./domains/serving.js";
 import { graphLayout } from "./pipelines/graph-source.js";
@@ -75,7 +76,7 @@ export default class ShuStepper extends AStepper implements IHasOptions {
 		await super.setWorld(world, steppers);
 		const count = (option: "STREAM_RECONNECT_AFTER_MS" | "RESPONSE_TIMEOUT_MS" | "ASK_TOOL_LIMIT"): number => Number(getStepperOption(this, option, world.moduleOptions));
 		const embedderOrigin = getStepperOption(this, "EMBEDDER_ORIGIN", world.moduleOptions);
-		const pairingPage = getStepperOption(this, "PAIRING_PAGE", world.moduleOptions);
+		const pairingPath = getStepperOption(this, "PAIRING_PAGE", world.moduleOptions);
 		const pageBundles = getStepperOption(this, "PAGE_BUNDLES", world.moduleOptions);
 		if (pageBundles !== undefined) this.pageBundles = deploymentBundles(pageBundles);
 		// A served page loads the page's bundle, so a stepper without a built bundle refuses to start.
@@ -85,7 +86,7 @@ export default class ShuStepper extends AStepper implements IHasOptions {
 			streamReconnectAfterMs: count("STREAM_RECONNECT_AFTER_MS"),
 			askToolLimit: count("ASK_TOOL_LIMIT"),
 			...(embedderOrigin === undefined ? {} : { embedderOrigin }),
-			...(pairingPage === undefined ? {} : { pairingPage }),
+			...(pairingPath === undefined ? {} : { pairingPage: pairingAddress(pairingPath) }),
 		};
 	}
 
@@ -187,7 +188,7 @@ export default class ShuStepper extends AStepper implements IHasOptions {
 			},
 		},
 		PAIRING_PAGE: {
-			desc: "The path of a page this site serves that pairs a browser's key, such as by a passkey, which a page without access links. Unset, a page without access states only its key, for the reader to give to the instance's owner",
+			desc: "The path of a page this site serves that pairs a browser's key, such as by a passkey, which a page without access links with the actions it reads by, unless the path states its own as a fragment. Unset, a page without access states only its key, for the reader to give to the instance's owner",
 			parse: (input: string) => (input.startsWith("/") ? { result: input } : { parseError: `${input} isn't a path on this site, such as /passkey` }),
 		},
 		PAGE_BUNDLES: {

@@ -5,6 +5,7 @@ import { describe, it, expect, beforeAll, vi } from "vitest";
 import { ShuTypeColumn } from "./shu-type-column.js";
 import { getUiPresenting, isSystemSchemaType } from "../controllers/catalog-controller.js";
 import { SCHEMA_PERSON } from "@haibun/core/lib/domains/vocabularies.js";
+import { serveThePage } from "../../test/setup.js";
 import { pressSortHeader } from "../../test/sorted-reads.js";
 
 /** The type's individuals a read returns, in the order the query states: one Issuer by its type, and one whose row doesn't state a type. */
@@ -36,6 +37,7 @@ const META: TCatalogSpec = {
 	ui: { "the-graph-view": { component: "site-graph-view", js: "/assets/site-graph-view.js", presents: "graph" } },
 };
 
+beforeAll(serveThePage);
 beforeAll(() => declareSpec(META));
 
 describe("getUiPresenting, discovering the site's presenter for a capability", () => {

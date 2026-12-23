@@ -1,13 +1,15 @@
 // @vitest-environment jsdom
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { parseViewQuery } from "./derivations/view-query.js";
+import { serveThePage } from "../test/setup.js";
 import { appAccessLevel } from "./controllers/view-query-controller.js";
 
 /**
  * appAccessLevel returns the access level of the page's reads. Every read and every question is sent at that level. It
- * is parsed from the address by the view query's parser, so a column's reads and a person's questions use one level.
+ * is parsed from the page's hash by the view query's parser, so a column's reads and a person's questions use one level.
  */
 describe("the access level of the page's reads", () => {
+	beforeEach(serveThePage);
 	afterEach(() => {
 		window.location.hash = "";
 	});

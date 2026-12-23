@@ -1,6 +1,7 @@
 /**
  * TypeChangesController: notifies a view where the type it shows gained or changed a record. The view states the type it follows, and the
- * controller calls `changed` once for each announced batch that writes a record of that type and of no other.
+ * controller calls `changed` once for each announced batch that writes a record of that type and of no other, and once as the stream opens again
+ * after a break, since the view didn't observe the writes between.
  */
 import type { ReactiveController, ReactiveControllerHost } from "lit";
 import { extractQuadsFromEvents } from "@haibun/core/lib/steps/derivations/quad-events.js";
@@ -24,6 +25,9 @@ export class TypeChangesController implements ReactiveController {
 			onBatch: (events) => {
 				const type = this.followed();
 				if (type !== undefined && extractQuadsFromEvents(events).some(({ namedGraph }) => namedGraph === type)) this.changed();
+			},
+			onReconnect: () => {
+				if (this.followed() !== undefined) this.changed();
 			},
 		});
 	}

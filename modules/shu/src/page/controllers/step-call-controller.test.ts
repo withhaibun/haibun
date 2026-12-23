@@ -110,6 +110,17 @@ describe("the log of a step call's end", () => {
 		await expect(controller.definitionOf("Absent-step")).rejects.toThrow(undeclaredMethodRefusal("Absent-step"));
 	});
 
+	it("makes one call where the form is sent again while a call is under way", async () => {
+		const ending = Promise.withResolvers<unknown>();
+		const ends = vi.fn(() => ending.promise);
+		const controller = await aPage(ends, []);
+		const made = controller.call(GREET.method, { name: "world" }, CALL);
+		expect(await controller.call(GREET.method, { name: "world" }, CALL)).toBe(false);
+		ending.resolve({ greeted: "world" });
+		expect(await made).toBe(true);
+		expect(ends).toHaveBeenCalledTimes(1);
+	});
+
 	it("states nothing for a call that returned", async () => {
 		const reported: TReportedToRun[] = [];
 		const controller = await aPage(() => ({ greeted: "world" }), reported);

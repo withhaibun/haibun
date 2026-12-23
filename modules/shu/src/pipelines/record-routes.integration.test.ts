@@ -44,6 +44,7 @@ import { FILE_SAID } from "../derivations/record-html.js";
 import GraphSourceStepper from "../graph-source-stepper.js";
 import MonitorStepper from "../monitor-stepper.js";
 import ShuStepper from "../shu-stepper.js";
+import { pairingAddress } from "../domains/pairing-address.js";
 import { READ_FAILED_SAID, notServedAsRefusal } from "./address-reads.js";
 import { NO_RECORD_SAID } from "./record-routes.js";
 import { NO_SOURCE_SAID } from "./source-routes.js";
@@ -213,10 +214,11 @@ describe("a record and a source at their addresses", () => {
 			expect(held.body).toContain(NO_RECORD_SAID);
 		}
 		const refused = await (await read(address(PRIVATE), as(MEDIA_TYPE.json))).json();
-		expect(refused).toEqual({ error: NO_RECORD_SAID, verdict: VERDICT.refuted, remedy: { do: "sign-in", at: `${served.origin}/pair` } });
+		const pairing = `${served.origin}${pairingAddress("/pair")}`;
+		expect(refused).toEqual({ error: NO_RECORD_SAID, verdict: VERDICT.refuted, remedy: { do: "sign-in", at: pairing } });
 		const page = await pageAt(address(PRIVATE));
 		expect(page.body.textContent).toContain(PAIR_SAID);
-		expect(linksFrom(address(PRIVATE), page), "the page links the pairing page from below the records' path").toEqual([`${served.origin}/pair`]);
+		expect(linksFrom(address(PRIVATE), page), "the page links the pairing page from below the records' path").toEqual([pairing]);
 
 		const signed = await readSigned(address(PRIVATE), as(MEDIA_TYPE.jsonld));
 		expect([signed.status, signed.headers.get("cache-control")]).toEqual([200, CACHED.unkept]);

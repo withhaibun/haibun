@@ -103,15 +103,17 @@ export class StepCallController {
 		if (this.#state.status === STEP_CALL_STATUS.INVALID) reportRefusedCall(concern, method, { error });
 	}
 
-	/** Calls the step `method` names with `params`, and resolves once the call ends. `concern` is the page concern the call shows under, which
+	/** Calls the step `method` names with `params`, and resolves once the call ends, with whether it was made: a call while another is under way isn't, so
+	 *  a form sent twice calls its step once. `concern` is the page concern the call shows under, which
 	 *  a call that ends refused states in actuality's log with the step it called and the refusal's cause. */
-	async call(method: string, params: Record<string, unknown>, concern: TPageConcern): Promise<void> {
+	async call(method: string, params: Record<string, unknown>, concern: TPageConcern): Promise<boolean> {
+		if (this.calling) return false;
 		this.approval = undefined;
 		this.#machine.dispatch({ type: STEP_CALL_EVENT.CALL });
 		const { link, outcome } = await followed({ method, params });
 		if (outcome.ok) {
 			this.#machine.dispatch({ type: STEP_CALL_EVENT.RETURN, result: outcome.value });
-			return;
+			return true;
 		}
 		const remedy = outcome.refusal.remedy;
 		// A call that holds only with the person's approval of the whole signed request is signed again, unsent, and held for the approval page.
@@ -120,6 +122,7 @@ export class StepCallController {
 		const refusal = held?.ok === false ? held.refusal : outcome.refusal;
 		this.#machine.dispatch({ type: STEP_CALL_EVENT.FAIL, refusal });
 		reportRefusedCall(concern, method, refusal);
+		return true;
 	}
 }
 

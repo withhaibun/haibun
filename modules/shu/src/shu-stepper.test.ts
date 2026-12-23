@@ -4,6 +4,7 @@ import { HYDRATION_ID, SHU_TAG } from "./domains/elements.js";
 import { CONTEXT_DOCUMENT, contextDocumentAddress, haibunNsForHost } from "@haibun/core/lib/domains/resources.js";
 import { beforeEach, describe, expect, it, vi, type Mock } from "vitest";
 import * as z from "zod";
+import { pairingAddress } from "./domains/pairing-address.js";
 import { getDefaultWorld } from "@haibun/core/lib/test/lib.js";
 import { getStepperOptionName } from "@haibun/core/lib/domains/util.js";
 import { WEBSERVER } from "@haibun/web-server-hono/domains/web-server.js";
@@ -176,7 +177,7 @@ describe("the app a deployment serves", () => {
 		await served.setWorld(w, []);
 		await served.steps.serveShuApp.action({ path: "/spa" });
 		const serve = routes.mock.calls.find(([, path]) => path === "/spa")?.[3] as (c: unknown) => string;
-		expect(serve({ req: REQUEST, header: () => undefined, html: (body: string) => body })).toContain(`"pairingPage":"/passkey"`);
+		expect(serve({ req: REQUEST, header: () => undefined, html: (body: string) => body })).toContain(`"pairingPage":"${pairingAddress("/passkey")}"`);
 		expect(served.options.PAIRING_PAGE.parse("passkey").parseError, "a path on this site").toMatch(/isn't a path/);
 	});
 

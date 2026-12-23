@@ -1,8 +1,10 @@
 /**
  * The records the page shows (`page/domains/entity.ts`), each kept current: a record opens from the copy the page holds and
  * reads through the site on each open, and its notes read by the same provenance. An observed quad updates a field of a
- * held record in place, an observed edge of a held record, an invalidation of it, and a write of a held stale record read the
- * record again, and a note anchored in a held record from any page reads its notes again.
+ * held record in place, an observed edge of a record a view shows, an invalidation of it, and a write of a stale one read the
+ * record again, and a note anchored in it from any page reads its notes again. The stream opening again after a break reads each record a
+ * view shows, since the page didn't observe the writes between. A record no view shows is read again as it next opens, and the page
+ * holds a bounded number of them.
  */
 import * as z from "zod";
 import { errorDetail } from "@haibun/core/lib/domains/util.js";
@@ -16,25 +18,29 @@ import { LOAD_STATUS } from "../domains/load.js";
 import { annotationsHeld, annotationsOnSite, type TAnnotationScope } from "./annotations.js";
 import type { TCallOutcome, TWritten } from "./call-step.js";
 
-/** A held record: its view, the level it was read at, the newest read of the record, and a count of the reads of its notes
- *  started. Only the newest read of each writes its result. */
-type TEntry = { label: string; id: string; accessLevel: AccessQueryLevel; view: TEntityView; reading: Promise<void>; annotationSeq: number };
+/** A held record: its view, the level it was read at, the newest read of the record while it is under way, whether the record changed during that
+ *  read, and a count of the reads of its notes started. Only the newest read of each writes its result. */
+type TEntry = { label: string; id: string; accessLevel: AccessQueryLevel; view: TEntityView; reading: Promise<void> | undefined; changed: boolean; annotationSeq: number };
 
 /** The Bodies a held record's notes are anchored in: the Bodies the record holds, or the record where it is a Body. */
 const anchorSourcesOf = ({ label, id, view }: TEntry): Set<string> =>
 	new Set(view.entity === undefined ? [id] : bodiesOfRecord(label, { ...view.entity.vertex, id }).map((body) => body.id));
-export type TRecordListener = (subject: string) => void;
+/** A view that follows the record it shows: the record it shows now, or undefined where it shows none, and what a change of it calls. */
+export type TRecordFollower = { shows: () => { label: string; id: string } | undefined; changed: () => void };
+
+/** The most records the page holds that no view shows, so a session that opens many records holds the latest of them. */
+export const MOST_UNSHOWN = 50;
 
 /** The records the page holds, the views that follow them, and the subscription to observed quads, which the first open
  *  installs where the page has an event stream. */
-export type TRecordStore = { entries: Map<string, TEntry>; listeners: Set<TRecordListener>; unsubscribe: (() => void) | undefined };
+export type TRecordStore = { entries: Map<string, TEntry>; followers: Set<TRecordFollower>; unsubscribe: (() => void) | undefined };
 
 /** What an open reads: the store, whether the page carries a record of actuality, the subscription to observed quads where
- *  the page has an event stream, the reads of a record and of a body, a call, the reads of notes, and a diagnostic report. */
+ *  the page has an event stream, with the stream opening again after a break, the reads of a record and of a body, a call, the reads of notes, and a diagnostic report. */
 export type TOpenScope = {
 	store: TRecordStore;
 	offline: boolean;
-	subscribe: ((onQuads: (quads: TQuad[]) => void) => () => void) | undefined;
+	subscribe: ((follow: { onQuads: (quads: TQuad[]) => void; onReconnect: () => void }) => () => void) | undefined;
 	readAt: (label: string, id: string, accessLevel: AccessQueryLevel) => Promise<TCallOutcome<TIndividualWithEdges>>;
 	read: (label: string, id: string) => Promise<TCallOutcome<TIndividualWithEdges>>;
 	annotations: TAnnotationScope;
@@ -45,6 +51,19 @@ export type TOpenScope = {
 // part can hold would give `label "A B" + id "C"` and `label "A" + id "B C"` one key.
 const keyOf = (label: string, id: string): string => `${label}\0${id}`;
 
+/** Whether a view shows the record of `entry`. */
+const isShown = (store: TRecordStore, entry: TEntry): boolean =>
+	[...store.followers].some(({ shows }) => {
+		const shown = shows();
+		return shown !== undefined && shown.label === entry.label && shown.id === entry.id;
+	});
+
+/** Removes the records opened first of those that no view shows and no read is under way for, past the most the page holds. */
+function dropUnshown(store: TRecordStore): void {
+	const unshown = [...store.entries].filter(([, entry]) => entry.reading === undefined && !isShown(store, entry));
+	for (const [key] of unshown.slice(0, Math.max(0, unshown.length - MOST_UNSHOWN))) store.entries.delete(key);
+}
+
 /** Returns the entry of a record the page opens at `accessLevel`. A later read of the record reads at that level. */
 function entryOf(store: TRecordStore, label: string, id: string, accessLevel: AccessQueryLevel): TEntry {
 	const key = keyOf(label, id);
@@ -53,18 +72,20 @@ function entryOf(store: TRecordStore, label: string, id: string, accessLevel: Ac
 		held.accessLevel = accessLevel;
 		return held;
 	}
-	const entry = { label, id, accessLevel, view: unreadView(LOAD_STATUS.PENDING), reading: Promise.resolve(), annotationSeq: 0 };
+	const entry = { label, id, accessLevel, view: unreadView(LOAD_STATUS.PENDING), reading: undefined, changed: false, annotationSeq: 0 };
+	dropUnshown(store);
 	store.entries.set(key, entry);
 	return entry;
 }
 
-/** Calls each listener with `subject`, which changed. A failing listener is reported, and the rest still run. */
-function notify(scope: TOpenScope, subject: string): void {
-	for (const listener of scope.store.listeners) {
+/** Calls each view that shows the record of `entry`, which changed. A failing view is reported, and the rest still run. */
+function notify(scope: TOpenScope, { label, id }: TEntry): void {
+	for (const { shows, changed } of scope.store.followers) {
 		try {
-			listener(subject);
+			const shown = shows();
+			if (shown !== undefined && shown.label === label && shown.id === id) changed();
 		} catch (err) {
-			scope.report(`a listener of ${subject} failed: ${errorDetail(err)}`);
+			scope.report(`a view of ${label}:${id} failed: ${errorDetail(err)}`);
 		}
 	}
 }
@@ -73,12 +94,12 @@ function notify(scope: TOpenScope, subject: string): void {
 const readsStale = ({ view }: TEntry): boolean => view.entity !== undefined && "invalidation" in view.entity.stale && view.entity.stale.invalidation !== null;
 
 /** Applies observed quads. A field quad updates the held copy in place, without a read, apart from a record read as stale, which its
- *  write states current, so it is read again. An invalidation's edge to a held record states that record stale, so it is read again too. An edge quad of a record the page
+ *  write states current, and a record whose read is under way, which may state the field as it was before, so each is read again. An invalidation's edge to a held record states that record stale, so it is read again too. An edge quad of a record the page
  *  holds or reads changes what the record links, as its bodies, so the record is read again: a read that started before the
  *  edge was written doesn't hold it. An `oa:hasSource` quad whose object is a Body of a held record, and an edge to a passage
  *  a held record's notes are anchored in, which another record now links, read that record's notes again. */
 function onQuads(scope: TOpenScope, quads: TQuad[]): void {
-	const touched = new Set<string>();
+	const touched = new Set<TEntry>();
 	const restructured = new Set<TEntry>();
 	const reanchored = new Set<string>();
 	const linkedPassages = new Set<string>();
@@ -95,35 +116,60 @@ function onQuads(scope: TOpenScope, quads: TQuad[]): void {
 			if (entry) restructured.add(entry);
 			continue;
 		}
-		if (entry?.view.entity === undefined) continue;
+		if (entry === undefined) continue;
+		if (entry.reading !== undefined || readsStale(entry)) restructured.add(entry);
+		if (entry.view.entity === undefined) continue;
 		entry.view.entity.vertex[q.predicate] = q.object;
-		touched.add(q.subject);
-		if (readsStale(entry)) restructured.add(entry);
+		touched.add(entry);
 	}
-	for (const subject of touched) notify(scope, subject);
-	for (const entry of restructured) void readRecordInto(scope, entry);
+	for (const entry of touched) notify(scope, entry);
+	for (const entry of restructured) readChanged(scope, entry);
 	if (reanchored.size === 0 && linkedPassages.size === 0) return;
-	for (const entry of scope.store.entries.values()) {
+	for (const entry of shownEntries(scope.store)) {
 		const anchored = [...anchorSourcesOf(entry)].some((source) => reanchored.has(source));
 		if (anchored || entry.view.annotations.some(({ specificResourceId }) => linkedPassages.has(specificResourceId))) void refreshAnnotations(scope, entry.label, entry.id);
 	}
 }
 
+/** The held records a view shows. */
+const shownEntries = (store: TRecordStore): TEntry[] => [...store.entries.values()].filter((entry) => isShown(store, entry));
+
+/** Reads the record of `entry`, which changed, again: once the read under way ends, so a stream of changes doesn't stop each read before it ends,
+ *  or at once where a view shows the record. A record no view shows is read as it next opens. */
+function readChanged(scope: TOpenScope, entry: TEntry): void {
+	if (entry.reading !== undefined) entry.changed = true;
+	else if (isShown(scope.store, entry)) void readRecordInto(scope, entry);
+}
+
+/** Reads each record a view shows, and its notes, again, since a break of the stream left the writes during it unobserved. */
+function onReconnect(scope: TOpenScope): void {
+	for (const entry of shownEntries(scope.store)) {
+		readChanged(scope, entry);
+		void refreshAnnotations(scope, entry.label, entry.id);
+	}
+}
+
 /**
- * Reads a record at the level it was opened at, keeps its notes and the bodies the reader read, and calls the listeners. A
+ * Reads a record at the level it was opened at, keeps its notes and the bodies the reader read, and calls the views that show it. A
  * refused read of a record the page holds keeps the held record and is reported, and a refused first read holds the refusal.
- * Only the newest read writes, so a read that started before an edge was written can't replace a read that holds it. A
- * superseded read resolves with the newest, so a caller awaits the record as the newest read returns it.
+ * Only the newest read writes, so a read of an earlier open can't replace a later one's. Where the record changed during the read, one read
+ * follows it, and the promise resolves once that read ends. A superseded read resolves with the newest, so a caller awaits the record as
+ * the newest read returns it.
  */
 function readRecordInto(scope: TOpenScope, entry: TEntry): Promise<void> {
 	const readAt = entry.accessLevel;
+	entry.changed = false;
 	const reading: Promise<void> = scope.readAt(entry.label, entry.id, readAt).then((read) => {
 		if (entry.reading !== reading) return entry.reading;
-		if (!read.ok && entry.view.entity) return scope.report(`${entry.label}:${entry.id} wasn't read again: ${read.refusal.error}`);
-		entry.view = read.ok
-			? { ...entry.view, status: LOAD_STATUS.COMPLETED, provenance: scope.offline ? "offline" : "live", entity: read.value, readAt }
-			: { status: LOAD_STATUS.FAILED, annotations: [], refusal: read.refusal };
-		notify(scope, entry.id);
+		entry.reading = undefined;
+		if (!read.ok && entry.view.entity) scope.report(`${entry.label}:${entry.id} wasn't read again: ${read.refusal.error}`);
+		else {
+			entry.view = read.ok
+				? { ...entry.view, status: LOAD_STATUS.COMPLETED, provenance: scope.offline ? "offline" : "live", entity: read.value, readAt }
+				: { status: LOAD_STATUS.FAILED, annotations: [], refusal: read.refusal };
+			notify(scope, entry);
+		}
+		return entry.changed ? readRecordInto(scope, entry) : undefined;
 	});
 	entry.reading = reading;
 	return reading;
@@ -131,7 +177,7 @@ function readRecordInto(scope: TOpenScope, entry: TEntry): Promise<void> {
 
 function followQuads(scope: TOpenScope): void {
 	if (scope.store.unsubscribe !== undefined || scope.subscribe === undefined) return;
-	scope.store.unsubscribe = scope.subscribe((quads) => onQuads(scope, quads));
+	scope.store.unsubscribe = scope.subscribe({ onQuads: (quads) => onQuads(scope, quads), onReconnect: () => onReconnect(scope) });
 }
 
 /** Reads a held record's notes by its provenance: an `offline` record's from the quads the page holds, and any other's
@@ -150,7 +196,7 @@ async function readAnnotationsInto(scope: TOpenScope, entry: TEntry): Promise<vo
 	if (seq === entry.annotationSeq) entry.view = { ...entry.view, annotations: read.value };
 }
 
-/** Opens a record and its notes, and calls the listeners at each step. A held record shows at once as `cache`, and every
+/** Opens a record and its notes, and calls the views that show it at each step. A held record shows at once as `cache`, and every
  *  open reads the record through `readAt`, as `offline` where the page carries a record of actuality and `live` otherwise:
  *  a held copy read at another level, or by a read that doesn't state every field, lacks fields this read returns. A
  *  refused first read holds the refusal. */
@@ -158,11 +204,11 @@ export async function openRecord(scope: TOpenScope, label: string, id: string, a
 	followQuads(scope);
 	const entry = entryOf(scope.store, label, id, accessLevel);
 	entry.view = entry.view.entity === undefined ? unreadView(LOAD_STATUS.RUNNING) : { ...entry.view, status: LOAD_STATUS.COMPLETED, provenance: "cache" };
-	notify(scope, id);
+	notify(scope, entry);
 	await readRecordInto(scope, entry);
 	if (entry.view.entity === undefined) return;
 	await readAnnotationsInto(scope, entry);
-	notify(scope, id);
+	notify(scope, entry);
 }
 
 /** Writes a note anchored in a passage of a held record through `annotateNote`, then reads the record's notes again so
@@ -175,19 +221,19 @@ export async function annotateRecord(scope: TOpenScope, label: string, id: strin
 	return { ok: true };
 }
 
-/** Reads a held record's notes again, and calls the listeners, without changing the record. */
+/** Reads a held record's notes again, and calls the views that show it, without changing the record. */
 export async function refreshAnnotations(scope: TOpenScope, label: string, id: string): Promise<void> {
 	const entry = scope.store.entries.get(keyOf(label, id));
 	if (entry?.view.entity === undefined) return;
 	await readAnnotationsInto(scope, entry);
-	notify(scope, id);
+	notify(scope, entry);
 }
 
 /** Returns a record's view, or a pending view until the record first opens. */
 export const recordView = (store: TRecordStore, label: string, id: string): TEntityView => store.entries.get(keyOf(label, id))?.view ?? unreadView(LOAD_STATUS.PENDING);
 
-/** Adds a listener of changes to the records, by subject id, and returns its removal. */
-export function followRecords(store: TRecordStore, listener: TRecordListener): () => void {
-	store.listeners.add(listener);
-	return () => store.listeners.delete(listener);
+/** Adds a view that follows the record it shows, and returns its removal. */
+export function followRecord(store: TRecordStore, follower: TRecordFollower): () => void {
+	store.followers.add(follower);
+	return () => store.followers.delete(follower);
 }

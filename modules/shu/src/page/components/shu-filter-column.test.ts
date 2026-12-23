@@ -4,6 +4,7 @@ import { declareSpec } from "../../test/catalog-fixture.js";
 import { SHU_CONCERNS } from "../../domains/concern-targets.js";
 import { concernSelector } from "@haibun/core/lib/domains/domain-definition.js";
 import { ShuFilterColumn } from "./shu-filter-column.js";
+import { serveThePage } from "../../test/setup.js";
 import { pressSortHeader } from "../../test/sorted-reads.js";
 
 const { reads } = vi.hoisted(() => ({ reads: [] as unknown[] }));
@@ -30,6 +31,7 @@ vi.mock("../controllers/pane-controller.js", async (actual) => ({
 
 const QUERY = "{Issuer:did:a, Issuer:did:b}";
 
+beforeAll(serveThePage);
 beforeAll(() =>
 	declareSpec({
 		types: ["Issuer"],

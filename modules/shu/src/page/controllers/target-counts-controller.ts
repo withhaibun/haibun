@@ -2,7 +2,8 @@
  * TargetCountsController: a view's counts of the records a ticker works over, by status. A view follows the types of a ticker's target
  * collection, and the controller reads, for each type that states its status, the count of its records at each status value. It reads
  * the counts of a type again as the event stream reports a record of it, and of no other type, so the counts follow the records as they change
- * and one announced write starts the reads of its own type alone.
+ * and one announced write starts the reads of its own type alone. The types that change during a read are read once as it ends, however many batches
+ * write them, and every type is read as the stream opens again after a break.
  *
  * The controller reads one count at a time: each count is a statement of its own at the site's store, whose reads share one connection, so a
  * view that read every type and status at once would hold that queue ahead of the records a reader of the page reads for itself.
@@ -24,10 +25,9 @@ export class TargetCountsController implements ReactiveController {
 	counts: readonly TTargetCounts[] = [];
 	private readonly host: ReactiveControllerHost;
 	private types: readonly string[] = [];
-	/** The number of the latest read of each type, so a read that a later read of the type follows doesn't replace the later one's counts. */
-	private readonly reads = new Map<string, number>();
-	/** The counts read so far, so the reads of a later batch follow the set before it instead of joining its burst. */
-	private turn: Promise<void> = Promise.resolve();
+	/** The types whose counts are to be read once the read under way ends, and whether one is. */
+	private readonly awaiting = new Set<string>();
+	private reading = false;
 	private unsubscribe: (() => void) | null = null;
 
 	constructor(host: ReactiveControllerHost) {
@@ -41,8 +41,9 @@ export class TargetCountsController implements ReactiveController {
 			onBatch: (events) => {
 				const written = new Set(extractQuadsFromEvents(events).map(({ namedGraph }) => namedGraph));
 				const changed = this.types.filter((type) => written.has(type));
-				if (changed.length > 0) this.count(changed);
+				void this.count(changed);
 			},
+			onReconnect: () => void this.count(this.types),
 		});
 	}
 
@@ -60,21 +61,29 @@ export class TargetCountsController implements ReactiveController {
 		if (followed.length === this.types.length && followed.every((type, at) => type === this.types[at])) return;
 		this.types = followed;
 		this.counts = [];
-		this.reads.clear();
-		this.count(followed);
+		void this.count(followed);
 	}
 
-	/** Reads the counts of `types` once the count reads that precede them have returned. */
-	private count(types: readonly string[]): void {
-		this.turn = this.turn.then(() => this.read(types));
+	/** Reads the counts of `types`, at once or as the read under way ends, which then reads each type that changed during it once. */
+	private async count(types: readonly string[]): Promise<void> {
+		for (const type of types) this.awaiting.add(type);
+		if (this.reading) return;
+		this.reading = true;
+		try {
+			while (this.awaiting.size > 0) {
+				const next = [...this.awaiting];
+				this.awaiting.clear();
+				await this.read(next);
+			}
+		} finally {
+			this.reading = false;
+		}
 	}
 
-	/** Reads the count of each status of each of `types` that states its status, one count at a time, replaces the counts of those types, and
-	 *  requests the host's update. */
+	/** Reads the count of each status of each of `types` that states its status, one count at a time, replaces the counts of those types the
+	 *  controller still follows, and requests the host's update. */
 	private async read(types: readonly string[]): Promise<void> {
 		const targets = targetStatuses(getConcernCatalog(), getRels, types);
-		for (const { type } of targets) this.reads.set(type, (this.reads.get(type) ?? 0) + 1);
-		const started = new Map(this.reads);
 		const read: TTargetCounts[] = [];
 		for (const target of targets) {
 			const counts: Array<{ status: string; count: TCounted | undefined }> = [];
@@ -84,7 +93,7 @@ export class TargetCountsController implements ReactiveController {
 			}
 			read.push({ ...target, counts });
 		}
-		const current = read.filter(({ type }) => this.reads.get(type) === started.get(type));
+		const current = read.filter(({ type }) => this.types.includes(type));
 		if (current.length === 0) return;
 		const replaced = new Set(current.map(({ type }) => type));
 		this.counts = [...this.counts.filter(({ type }) => !replaced.has(type)), ...current].sort((a, b) => this.types.indexOf(a.type) - this.types.indexOf(b.type));

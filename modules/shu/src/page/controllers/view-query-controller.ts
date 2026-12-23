@@ -98,9 +98,9 @@ export const viewQuery = {
 	},
 };
 
-/** Returns the page's access level, as its address states it, which each read and write of a record carries. A view's change
- *  of the level writes the address, so the level and the view query read one value. A page without a window, a test under
+/** Returns the page's access level, as its hash states it, which each read and write of a record carries. A view's change
+ *  of the level writes the hash, which a page that carries a record of actuality holds apart from its address, so the level and the view query read one value. A page without a window, a test under
  *  Node, reads at every level. */
 export function appAccessLevel(): TAccessQueryLevel {
-	return typeof window === "undefined" ? AccessQuery.all : parseViewQuery(window.location.hash).access;
+	return typeof window === "undefined" ? AccessQuery.all : parseViewQuery(PageHash.getHash()).access;
 }

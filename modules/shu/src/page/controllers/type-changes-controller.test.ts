@@ -8,9 +8,13 @@ import type { TEvent } from "../ports.js";
 const PROPOSAL = "Proposal";
 /** The batches the controller's stream subscription receives, which a test sends. */
 const subscribed: Array<(events: TEvent[]) => void> = [];
+/** What the stream opening again after a break calls, which a test calls. */
+const reconnected: Array<() => void> = [];
 vi.mock("./event-stream-controller.js", () => ({
 	hasEventStream: () => true,
-	subscribeBatchedEvents: ({ onBatch }: { onBatch: (events: TEvent[]) => void }) => (subscribed.push(onBatch), () => undefined),
+	subscribeBatchedEvents: ({ onBatch, onReconnect }: { onBatch: (events: TEvent[]) => void; onReconnect: () => void }) => (
+		subscribed.push(onBatch), reconnected.push(onReconnect), () => undefined
+	),
 }));
 const { TypeChangesController } = await import("./type-changes-controller.js");
 
@@ -33,9 +37,12 @@ describe("TypeChangesController", () => {
 		expect(changed, "a record of another type starts no read").not.toHaveBeenCalled();
 		for (const onBatch of subscribed) onBatch([writeOf(PROPOSAL)]);
 		expect(changed, "a record of the followed type does").toHaveBeenCalledTimes(1);
+		for (const onReconnect of reconnected) onReconnect();
+		expect(changed, "the stream opening again after a break").toHaveBeenCalledTimes(2);
 		following = undefined;
 		for (const onBatch of subscribed) onBatch([writeOf(PROPOSAL)]);
-		expect(changed, "a view that follows no type reads nothing").toHaveBeenCalledTimes(1);
+		for (const onReconnect of reconnected) onReconnect();
+		expect(changed, "a view that follows no type reads nothing").toHaveBeenCalledTimes(2);
 		host.remove();
 	});
 });

@@ -431,9 +431,9 @@ export class ShuStepCaller extends ShuElement<typeof EmptyStateSchema> {
 		await this.#send(desc.method, params);
 	}
 
-	/** Calls `method` with `params`, states what it returned or why it was refused, and reveals the form where it stays on the page. */
+	/** Calls `method` with `params`, unless a call is under way, states what it returned or why it was refused, and reveals the form where it stays on the page. */
 	async #send(method: string, params: Record<string, unknown>): Promise<void> {
-		await this.#call.call(method, params, pageConcern("step-call", this.#concernKey()));
+		if (!(await this.#call.call(method, params, pageConcern("step-call", this.#concernKey())))) return;
 		const returned = this.#call.returned;
 		if (returned === undefined) {
 			const refusal = this.#call.refusal;
@@ -454,6 +454,7 @@ export class ShuStepCaller extends ShuElement<typeof EmptyStateSchema> {
 	}
 
 	#refuseInput(method: string, error: string, fieldErrors: Record<string, string>): void {
+		if (this.#call.calling) return;
 		this.#call.refuseInput(method, pageConcern("step-call", this.#concernKey()), error, fieldErrors);
 		this.dispatchEvent(new CustomEvent(SHU_EVENT.STEP_ERROR, { bubbles: true, composed: true, detail: { error } satisfies TPageRefusal }));
 	}
@@ -693,11 +694,11 @@ export class ShuStepCaller extends ShuElement<typeof EmptyStateSchema> {
 	#renderForm(desc: TStepDefinition): TemplateResult {
 		const properties = this.#inputSchemaOf(desc).properties ?? {};
 		const parts = this.#sentence(desc.pattern, (name) => this.#paramInput(desc, properties, name));
-		const executed = this.#call.executed;
+		const { executed, calling } = this.#call;
 		const runLabel = executed ? RERUN_LABEL : RUN_LABEL;
 		const described = describedWithContract(desc);
 		return html`<form class="step-form step-sentence" title=${described} ${descriptionOf(described)} @submit=${this.#onSubmit}>${parts}
-			<button type="submit" class=${executed ? "pane-icon run-inline rerun" : "pane-icon run-inline"} title=${runLabel} ${labelledAs(runLabel)} data-concern=${SHU_CONCERNS["step-run"]} data-concern-key=${this.#concernKey()}>${executed ? "↻" : "▶"}</button></form>`;
+			<button type="submit" class=${executed ? "pane-icon run-inline rerun" : "pane-icon run-inline"} title=${runLabel} ${labelledAs(runLabel)} ?disabled=${calling} ${controlState(ARIA_PARTS.busy, calling)} data-concern=${SHU_CONCERNS["step-run"]} data-concern-key=${this.#concernKey()}>${executed ? "↻" : "▶"}</button></form>`;
 	}
 
 	/** The step's one open input in place, a text field for a text input and else a line, with its send control and its cancel. */
