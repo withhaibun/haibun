@@ -37,6 +37,12 @@ describe("offeredLinksOf", () => {
 		expect(Object.keys(offeredLinksOf(CALLS, "Request", "req-1", { activity: "a-1" }))).toEqual(["approve", "remove"]);
 	});
 
+	it("offers a call that names the field a record holds where it offers it to a record that holds the field alone", () => {
+		const open = OfferedCallsSchema.parse({ open: { method: "Stepper-open", param: "file", holding: "digest", summary: "Open the file" } });
+		expect(offeredLinksOf(open, "Report", "r-1", {})).toEqual({});
+		expect(offeredLinksOf(open, "Report", "r-1", { digest: "sha256-1" })).toEqual({ open: { method: "Stepper-open", params: { file: { id: "r-1" } }, summary: "Open the file" } });
+	});
+
 	it("offers a waypoint's call through ensure, with the record's type and id in the outcome's placeholders, and the ones a page fills", () => {
 		expect(offeredLinksOf(OfferedCallsSchema.parse(WAYPOINT_CALLS), "Note", "n-1", {})).toEqual({
 			like: { method: WAYPOINT_ENSURE_METHOD, params: outcome(WAYPOINT_CALLS.like.waypoint, { label: "Note", id: "n-1" }), summary: "Like this", waypointFills: {} },

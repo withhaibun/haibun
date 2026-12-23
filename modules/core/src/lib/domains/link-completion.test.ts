@@ -6,16 +6,22 @@ import { pageBound } from "../steps/domains/quad-types.js";
 import type { TLinkVocabulary } from "../mdld/domains/typed-links.js";
 
 const TYPES = ["Action", "File", "LogMessage"];
-/** A vocabulary of a LogMessage, which records actuality itself, an Action, whose id field is `id` and whose name is `name`, and a File, which maps no name and states its address in `path`. */
+/** A vocabulary of a LogMessage, which records actuality itself, an Action, whose id field is `id`, whose name is `name` and whose `asked` is a web address that doesn't name it, and a File, which maps no name and states its address in `path`. */
 const vocab: TLinkVocabulary = {
 	relRange: () => undefined,
 	isType: (name) => TYPES.includes(name),
 	types: () => TYPES,
 	typeOf: (name) =>
 		name === "Action"
-			? { levels: [], id: "id", instrumentation: false, fieldOf: (term) => (term === LinkRelations.NAME.rel ? "name" : undefined), rangeOf: () => undefined }
+			? {
+					levels: [],
+					id: "id",
+					instrumentation: false,
+					fieldOf: (term) => ({ [LinkRelations.NAME.rel]: "name", [LinkRelations.URL.rel]: "asked" })[term],
+					rangeOf: () => undefined,
+				}
 			: name === "File"
-				? { levels: [], id: "path", instrumentation: false, fieldOf: (term) => (term === LinkRelations.FILE_PATH.rel ? "path" : undefined), rangeOf: () => undefined }
+				? { levels: [], id: "path", locatedBy: "path", instrumentation: false, fieldOf: () => undefined, rangeOf: () => undefined }
 				: name === "LogMessage"
 					? { levels: [], id: "id", instrumentation: true, fieldOf: () => undefined, rangeOf: () => undefined }
 					: undefined,
@@ -68,9 +74,9 @@ describe("link completion's search", () => {
 		expect(refused).toEqual({ unread: "the store refused link completion's search: no" });
 	});
 
-	it("offers each row of a declared type by its id field, titled by its name or else its id, with its address, and no row of another type or without an id", () => {
+	it("offers each row of a declared type by its id field, titled by its name or else its id, with the address that names it, and no row of another type or without an id", () => {
 		const rows = [
-			{ "@type": "Action", id: "heat-oven", name: "Heat the oven" },
+			{ "@type": "Action", id: "heat-oven", name: "Heat the oven", asked: "https://example.org/oven" },
 			{ "@type": "File", path: "docs/oven.md" },
 			{ "@type": "Thing", id: "x" },
 			{ "@type": "Action", name: "no id" },

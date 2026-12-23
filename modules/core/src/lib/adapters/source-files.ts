@@ -46,10 +46,18 @@ export function checkoutOf(dir: string): string | undefined {
 /** Where a file is held: the top of the git checkout that holds it, and its path from that top. */
 type TRepositoryLocation = { readonly top: string; readonly path: string };
 
-/** Returns the top of the git checkout that holds `file`, by the file's real path where it exists, with the file's path from that top, or
+/** Returns the path `file` reaches through each symbolic link of its directories, and through its own where it exists, so a file has the same path before
+ *  it is written as after. */
+function reachedPathOf(file: string): string {
+	if (nodeFS.existsSync(file)) return nodeFS.realpathSync(file);
+	const dir = path.dirname(file);
+	return dir === file ? file : path.join(reachedPathOf(dir), path.basename(file));
+}
+
+/** Returns the top of the git checkout that holds `file`, by the path the file reaches, with the file's path from that top, or
  *  undefined outside a checkout. */
 function repositoryLocationOf(file: string): TRepositoryLocation | undefined {
-	const real = nodeFS.existsSync(file) ? nodeFS.realpathSync(file) : path.resolve(file);
+	const real = reachedPathOf(file);
 	const top = checkoutOf(path.dirname(real));
 	return top === undefined ? undefined : { top, path: path.relative(top, real) };
 }

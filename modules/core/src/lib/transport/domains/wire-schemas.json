@@ -4249,6 +4249,10 @@
 											"param": {
 												"type": "string"
 											},
+											"holding": {
+												"type": "string",
+												"minLength": 1
+											},
 											"summary": {
 												"type": "string"
 											},

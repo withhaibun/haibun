@@ -204,7 +204,7 @@ type TDomainRanges = Record<string, string>;
 export type TRecordKey = { readonly inverseFunctional: string } | { readonly address: readonly string[] };
 
 /** The relations of a field that states where a document is: its path, or its web address. */
-export const LOCATING_RELS: readonly string[] = [LinkRelations.FILE_PATH.rel, LinkRelations.URL.rel];
+const LOCATING_RELS: readonly string[] = [LinkRelations.FILE_PATH.rel, LinkRelations.URL.rel];
 
 /** Returns the field whose value, a path or a web address, alone names a record of a type: an inverse-functional key whose field the
  *  type maps to one of `LOCATING_RELS` (`relOf`). Such a record's id is that value, so a document's path names it. */

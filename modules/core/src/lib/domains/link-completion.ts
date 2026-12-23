@@ -4,7 +4,6 @@
  * through its own signed call, and states why it offers nothing where it reads none.
  */
 import { AccessQuery } from "./access-levels.js";
-import { LOCATING_RELS } from "./domain-topology.js";
 import { LinkRelations } from "./link-relations.js";
 import { pageBound, type TGraphQueryResult, type TRecordQuery } from "../steps/domains/quad-types.js";
 import type { TLinkDraft, TLinkHit, TLinkVocabulary } from "../mdld/domains/typed-links.js";
@@ -51,7 +50,7 @@ export async function searchedLinkTargets(draft: TLinkDraft, vocab: TLinkVocabul
 }
 
 /** The records a search's rows hold, each of a type the vocabulary declares, by the id field its type declares, titled by its name, or by
- *  its id where its type maps no name, with the path or the web address its type states (`LOCATING_RELS`). A row of another type, or without an id, isn't a target. */
+ *  its id where its type maps no name, with the path or the web address that names it, where its type declares one. A row of another type, or without an id, isn't a target. */
 export function linkHitsOf(rows: readonly Record<string, unknown>[], vocab: TLinkVocabulary): TLinkHit[] {
 	return rows.flatMap((row) => {
 		const persistedAs = row["@type"];
@@ -60,8 +59,7 @@ export function linkHitsOf(rows: readonly Record<string, unknown>[], vocab: TLin
 		if (typeof persistedAs !== "string" || type === undefined || (typeof id !== "string" && typeof id !== "number")) return [];
 		const nameField = type.fieldOf(LinkRelations.NAME.rel);
 		const name = nameField === undefined ? undefined : row[nameField];
-		const locatedBy = LOCATING_RELS.map((rel) => type.fieldOf(rel)).find((field) => field !== undefined);
-		const url = locatedBy === undefined ? undefined : row[locatedBy];
+		const url = type.locatedBy === undefined ? undefined : row[type.locatedBy];
 		return [{ persistedAs, id: String(id), title: typeof name === "string" && name !== "" ? name : String(id), ...(typeof url === "string" && url !== "" ? { url } : {}) }];
 	});
 }

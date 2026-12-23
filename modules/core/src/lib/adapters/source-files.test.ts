@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -43,6 +43,25 @@ describe("the source a file is stated as", () => {
 			fileOfSource(source, new Set()),
 			sourcePathOfFile("/features/sent-as-text.feature"),
 		]).toEqual([undefined, undefined, undefined, undefined]);
+	});
+});
+
+describe("a file below a linked directory", () => {
+	it("is stated by the directory the link reaches, before the file is written and after", () => {
+		const top = realpathSync(mkdtempSync(join(tmpdir(), "source-files-")));
+		try {
+			execFileSync("git", ["init", "-q"], { cwd: top, env: gitEnv() });
+			mkdirSync(join(top, "kept"));
+			symlinkSync(join(top, "kept"), join(top, "linked"));
+			writeFileSync(join(top, "package.json"), JSON.stringify({ name: "linked-sources" }));
+			const file = join(top, "linked", "new.feature");
+			const named = sourcePathOf({ package: "linked-sources", path: "kept/new.feature" });
+			expect(sourcePathOfFile(file)).toBe(named);
+			writeFileSync(file, "Feature: as written\n");
+			expect([sourcePathOfFile(file), sourcePathOfFile(join(top, "kept", "new.feature"))]).toEqual([named, named]);
+		} finally {
+			rmSync(top, { recursive: true, force: true });
+		}
 	});
 });
 

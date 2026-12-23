@@ -148,7 +148,17 @@ const WaypointOfferSchema = z
 export type TWaypointOffer = z.infer<typeof WaypointOfferSchema>;
 
 export const OfferedCallSchema = z.union([
-	z.object({ method: z.string(), param: z.string(), summary: z.string(), changedBy: ChangedBySchema, ...CallPresentationFields }).strict(),
+	z
+		.object({
+			method: z.string(),
+			param: z.string(),
+			/** The field a record holds where it offers the call, such as the digest of the bytes a call sends. Every record offers a call that names none. */
+			holding: z.string().min(1).optional(),
+			summary: z.string(),
+			changedBy: ChangedBySchema,
+			...CallPresentationFields,
+		})
+		.strict(),
 	z
 		.object({ method: z.string(), params: z.array(z.string()).readonly(), values: FixedValuesSchema, summary: z.string(), changedBy: ChangedBySchema, ...CallPresentationFields })
 		.strict(),

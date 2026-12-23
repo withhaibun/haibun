@@ -17,7 +17,15 @@ export function catalogVocabulary(catalog: Pick<TCatalog, "types" | "idFields" |
 			const id = catalog.idFields[name];
 			if (!types.has(name) || id === undefined) return undefined;
 			const fields = Object.entries(catalog.fieldRels[name] ?? {});
-			return { levels: [], id, instrumentation: catalog.instrumentationTypes.has(name), fieldOf: (term) => fields.find(([, rel]) => rel === term)?.[0], rangeOf: () => undefined };
+			const locatedBy = catalog.locatingFields[name];
+			return {
+				levels: [],
+				id,
+				...(locatedBy === undefined ? {} : { locatedBy }),
+				instrumentation: catalog.instrumentationTypes.has(name),
+				fieldOf: (term) => fields.find(([, rel]) => rel === term)?.[0],
+				rangeOf: () => undefined,
+			};
 		},
 		locatedAt: locatedAtOf(Object.keys(catalog.locatingFields).map((persistedAs) => ({ scheme: "", persistedAs }))),
 	};

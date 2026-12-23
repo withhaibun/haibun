@@ -52,10 +52,11 @@ type TLinkTarget = TAddressableTarget | { kind: typeof DENOTES.type; persistedAs
 export type TTypedLinkFact = { rel: string; typed?: true; linkText?: string; target: TAddressableTarget; subject?: TIndividualAddress };
 
 /** A persisted type as the grammar reads it: the levels it declares its records at, the field that identifies a record, the field
- *  or edge each vocabulary term maps to, by the term's rel or its IRI, and whether its records record actuality itself (`instrumentation`). */
+ *  whose path or web address alone names a record (`locatedBy`), where it declares one, the field or edge each vocabulary term maps to, by the term's rel or its IRI, and whether its records record actuality itself (`instrumentation`). */
 export type TLinkedType = {
 	readonly levels: readonly AccessLevel[];
 	readonly id: string;
+	readonly locatedBy?: string;
 	readonly instrumentation: boolean;
 	fieldOf(term: string): string | undefined;
 	rangeOf(field: string): string | undefined;

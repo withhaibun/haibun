@@ -720,7 +720,7 @@ export function linkVocabularyFromDomains(domains: Record<string, TRegisteredDom
 	for (const domain of getPersistedDomains(domains)) {
 		const { topology } = domain;
 		types.set(topology.persistedAs, linkedTypeOf(topology));
-		const located = locatingField(topology.keys, (field) => [topology.properties[field] ?? []].flat().map(relOfProperty).at(0));
+		const located = locatedByOf(topology);
 		if (located !== undefined) locating.push({ scheme: "", persistedAs: topology.persistedAs });
 		for (const scheme of [topology.idScheme ?? []].flat()) locating.push({ scheme, persistedAs: topology.persistedAs });
 		for (const key of domain.topology.edges === undefined ? [] : Object.keys(domain.topology.edges)) ranges.set(key, "iri");
@@ -733,6 +733,9 @@ export function linkVocabularyFromDomains(domains: Record<string, TRegisteredDom
 		locatedAt: locatedAtOf(locating),
 	};
 }
+
+/** Returns the field whose path or web address alone names a record of a type, where the type declares one (`locatingField`). */
+const locatedByOf = ({ keys, properties }: THypermediaTopology): string | undefined => locatingField(keys, (field) => [properties[field] ?? []].flat().map(relOfProperty).at(0));
 
 /** Returns a persisted type as the link grammar reads it: its levels, its id field, and the field or edge each term maps to, by the
  *  term's rel or its IRI. A field the type's properties name maps first, then an edge by its key, its rel or its IRI. */
@@ -752,9 +755,11 @@ function linkedTypeOf(topology: THypermediaTopology): TLinkedType {
 		map(edge.iri, key);
 		if (typeof edge.range === "string") ranges.set(key, edge.range);
 	}
+	const locatedBy = locatedByOf(topology);
 	return {
 		levels: levelsOf(topology),
 		id: topology.id,
+		...(locatedBy === undefined ? {} : { locatedBy }),
 		instrumentation: topology.instrumentation === true,
 		fieldOf: (term) => terms.get(term),
 		rangeOf: (field) => ranges.get(field),

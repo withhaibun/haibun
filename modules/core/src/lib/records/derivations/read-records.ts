@@ -139,9 +139,9 @@ export type TReadDeclaration = {
 
 /** Returns the params of a call a record of type `label`, id `id` and fields `record` offers: the record by its id under the call's
  *  `param`; under each of its `params` the record's field of that name, beside the values the call fixes; or a waypoint's call with the
- *  record's type and id under the outcome's placeholders that take them. Returns undefined where the record doesn't hold one of the fields. */
+ *  record's type and id under the outcome's placeholders that take them. Returns undefined where the record doesn't hold one of the fields, or the field the call is offered by (`holding`). */
 function offeredParams(call: TOfferedCall, label: string, id: unknown, record: Readonly<Record<string, unknown>>): Record<string, unknown> | undefined {
-	if ("param" in call) return { [call.param]: { id } };
+	if ("param" in call) return call.holding !== undefined && record[call.holding] === undefined ? undefined : { [call.param]: { id } };
 	if (isWaypointOffer(call)) {
 		const named = [...(call.record?.label === undefined ? [] : [[call.record.label, label]]), ...(call.record?.id === undefined ? [] : [[call.record.id, String(id)]])];
 		return { [WAYPOINT_OUTCOME_PARAM]: { waypoint: call.waypoint, params: Object.fromEntries(named) } };
