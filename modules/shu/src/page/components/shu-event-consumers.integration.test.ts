@@ -55,7 +55,6 @@ const producedRecord = (i: number, over: Record<string, unknown> = {}): Record<s
 	id: `0.${i}@0`,
 	isPartOf: `0.${i}`,
 	artifactType: "image",
-	featureRelativePath: `./image/event-0.${i}.png`,
 	path: `/tmp/image/event-0.${i}.png`,
 	mediaType: "image/png",
 	level: "info",
@@ -126,7 +125,7 @@ describe("the views of a run, over the records it wrote", () => {
 		expect(
 			shown.map((one) => one.what),
 			"the step a reader sees shows the shot taken during it",
-		).toEqual(["image ./image/event-0.1.png"]);
+		).toEqual(["image /tmp/image/event-0.1.png"]);
 	});
 
 	it("shows the steps run to carry other steps out when a reader asks for them, each naming the step that established it", async () => {

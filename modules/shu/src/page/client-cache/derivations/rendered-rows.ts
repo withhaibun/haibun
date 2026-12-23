@@ -40,7 +40,6 @@ function producedRecord(row: TActualityRow): TEventRecord {
 		level: row.level,
 		timestamp: row.at,
 		...(row.path === undefined ? {} : { path: row.path }),
-		...(row.featureRelativePath === undefined ? {} : { featureRelativePath: row.featureRelativePath }),
 		...(row.mediaType === undefined ? {} : { mimetype: row.mediaType }),
 		// The step record this artifact is part of, and the step whose row carries it.
 		isPartOf: row.step,

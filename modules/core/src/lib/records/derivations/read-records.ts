@@ -55,6 +55,7 @@ import {
 import {
 	AccessQuery,
 	contentFieldsOf,
+	hostOnlyFieldsOf,
 	edgeRanges,
 	LinkRelations,
 	isPersisted,
@@ -122,6 +123,8 @@ export type TReadDeclaration = {
 	claim?: { readonly key: readonly string[] };
 	/** The content fields the type declares, where it declares one. */
 	contents?: readonly TContentField[];
+	/** The fields that have a meaning only on the computer that holds the store (`hostOnlyFieldsOf`), where the type declares one. */
+	hostOnly?: readonly string[];
 	/** The calls each record of the type offers, by the rel that names each, where the type declares one. */
 	links?: Readonly<Record<string, TOfferedCall>>;
 	/** Set where the type's records record what actuality did, which a step's contract doesn't list. */
@@ -209,6 +212,7 @@ export function readDeclarationsOf(domains: Record<string, TRegisteredDomain>): 
 		const title = titledByOf(domain.topology);
 		const unique = uniqueFieldsOf(label, domain.topology);
 		const contents = contentFieldsOf(domain.topology.properties);
+		const hostOnly = hostOnlyFieldsOf(domain.topology.properties);
 		const rels = withUniversalLabel(Object.fromEntries(Object.entries(domain.topology.properties).map(([field, def]) => [field, relOf(def)])));
 		return {
 			id,
@@ -234,6 +238,7 @@ export function readDeclarationsOf(domains: Record<string, TRegisteredDomain>): 
 			...(keys === undefined ? {} : { keys }),
 			...(claim === undefined ? {} : { claim }),
 			...(contents.length === 0 ? {} : { contents }),
+			...(hostOnly.length === 0 ? {} : { hostOnly }),
 			...(links === undefined || Object.keys(links).length === 0 ? {} : { links }),
 			...(observesActuality === undefined ? {} : { observesActuality }),
 			...(writtenByEngine === undefined ? {} : { writtenByEngine }),
@@ -294,6 +299,13 @@ export function readDeclarationsOfCatalog(catalog: TConcernCatalog): TReadDeclar
 			return derived.get(label);
 		},
 	};
+}
+
+/** Returns whether a read returns the field `field` of a record of the type `label`: a field that has a meaning only on the computer that holds
+ *  the store is returned where the read states `hostFields` alone, as a backup kept there does (`readsHostFields`). */
+export function returnedFields(declarations: Pick<TReadDeclarations, "of"> | undefined, hostFields: boolean): (label: string, field: string) => boolean {
+	if (declarations === undefined || hostFields) return () => true;
+	return (label, field) => declarations.of(label)?.hostOnly?.includes(field) !== true;
 }
 
 /** The fields of a read's bound: the most records it reads, and whether it reads them of a page or of each type. */

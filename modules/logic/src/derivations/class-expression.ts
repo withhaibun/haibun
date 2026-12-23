@@ -125,12 +125,30 @@ export function expressionRules(expression: TClassExpression, namespace: string,
 	return { rules: rules.join("\n"), query: queryOf(X), membership: queryOf };
 }
 
+/** The most alternatives an expression has where a member of each is supposed. C-DECISION: each alternative runs a session of the
+ *  reasoner, so an expression with more is refused before any alternative is built. */
+export const ALTERNATIVES_MOST = 64;
+/** The refusal of an expression with more alternatives than `ALTERNATIVES_MOST`. */
+export const alternativesRefusal = (): string =>
+	`the class expression has more than ${ALTERNATIVES_MOST} alternatives, counting each combination of the alternatives it joins with \`and\`. State fewer alternatives, or ask about each separately.`;
+
+/** Returns how many alternatives an expression has: those of its parts added over a union, and multiplied over a conjunction. */
+function alternativesOf(part: TClassExpression): number {
+	if ("or" in part) return part.or.reduce((sum, alternative) => sum + alternativesOf(alternative), 0);
+	if ("oneOf" in part) return part.oneOf.length;
+	if ("and" in part) return part.and.reduce((product, each) => product * alternativesOf(each), 1);
+	return "some" in part ? alternativesOf(part.some) : 1;
+}
+
 /** Returns, for each alternative of an expression, the facts of a member that stands for any member of that alternative: the
  *  individual `subject`, with a fresh individual in `namespace` for each value an existential reaches. A datatype restriction
  *  states the value's fact and not its facets. A facet doesn't entail a class under the rules of OWL 2 RL, so a supposed member
  *  without it entails a membership or a contradiction only where every member of the restriction entails it. An expression
- *  subsumes another where each alternative's member is a member of the other. */
+ *  subsumes another where each alternative's member is a member of the other. Throws the refusal of an expression with more
+ *  alternatives than `ALTERNATIVES_MOST`. */
 export function frozenMembers(expression: TClassExpression, subject: NamedNode, namespace: string, iris: TExpressionIris): TN3Pattern[][] {
+	if (alternativesOf(expression) > ALTERNATIVES_MOST)
+		throw new RefusalError({ cause: REFUSAL_CAUSE.invalid, field: "expression", issue: "too many alternatives" }, { do: REMEDY.edit, field: "expression" }, alternativesRefusal());
 	let count = 0;
 	const factsOf = (part: TClassExpression, of: NamedNode): TN3Pattern[][] => {
 		if ("named" in part) return [[member(of, iris.classIri(part.named))]];

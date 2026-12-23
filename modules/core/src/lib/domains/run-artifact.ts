@@ -11,11 +11,13 @@ import { ACTUALITY_FIELD, RECORDED_AT_TIME_FIELD } from "../actuality/domains/se
 import { Access, LinkRelations, PersistedVertexSchema, SEQ_PATH_LABEL, type TDomainDefinition } from "./resources.js";
 import { PROV_ENTITY } from "./vocabularies.js";
 import { declareDomain } from "./declared-at.js";
+import { stripTrailingSlash } from "./local-origin.js";
+import { ARTIFACTS_PATH } from "./served-paths.js";
 
 const RUN_ARTIFACT_DOMAIN = "run-artifact";
 
 /** The route under which actuality serves the artifacts its steps captured. */
-export const ARTIFACTS_ROUTE = "/artifacts";
+export const ARTIFACTS_ROUTE = stripTrailingSlash(ARTIFACTS_PATH);
 
 /** The sandbox flags of an artifact a step saved, wherever the artifact is shown. An artifact can hold the page a step
  *  checked, so it doesn't run a script or access an origin. It can open a link in a tab of its own. A frame states these
@@ -27,7 +29,7 @@ export const ARTIFACT_SANDBOX = "allow-popups allow-popups-to-escape-sandbox";
 export const ARTIFACT_POLICY = `sandbox ${ARTIFACT_SANDBOX}`;
 
 /** Returns the address of the artifact at `path` under ARTIFACTS_ROUTE. */
-export const artifactAddress = (path: string): string => `${ARTIFACTS_ROUTE}/${path}`;
+export const artifactAddress = (path: string): string => `${ARTIFACTS_PATH}${path}`;
 export const RUN_ARTIFACT_LABEL = "Artifact";
 
 /** Artifact field names. The schema, the topology and each writer of an artifact read them. */
@@ -37,7 +39,7 @@ export const RUN_ARTIFACT_FIELD = {
 	artifactType: "artifactType",
 	/** The path under which actuality serves it. */
 	path: "path",
-	/** Its path relative to the feature's directory. A saved record of actuality references the artifact by this path. */
+	/** Its path relative to the feature's directory, which the artifact's event states to a report opened as a file beside it. */
 	featureRelativePath: "featureRelativePath",
 	mediaType: "mediaType",
 	/** The artifact's log level. An artifact of actuality's work has the level of its steps. A trace of actuality's
@@ -70,22 +72,17 @@ export const RunArtifactSchema = PersistedVertexSchema.extend({
 });
 /** An artifact as a reader names and finds it: its kind, the path under which actuality serves it, and its path relative to
  *  the feature's directory, by which a saved record of actuality references it. */
-type TArtifactLine = { kind: string; path?: string; besideFeature?: string };
+type TArtifactLine = { kind: string; path?: string };
 
 /** The fields an artifact's record and the artifact event it copies both hold. */
-const ArtifactFieldsSchema = z.object({
-	[RUN_ARTIFACT_FIELD.artifactType]: z.string(),
-	[RUN_ARTIFACT_FIELD.path]: z.string().optional(),
-	[RUN_ARTIFACT_FIELD.featureRelativePath]: z.string().optional(),
-});
+const ArtifactFieldsSchema = z.object({ [RUN_ARTIFACT_FIELD.artifactType]: z.string(), [RUN_ARTIFACT_FIELD.path]: z.string().optional() });
 
 /** Returns an artifact's line, from its record or from the artifact event its record copies. Throws for an object that
  *  doesn't state an artifact's kind. */
 export function artifactOf(artifact: Record<string, unknown>): TArtifactLine {
 	const fields = ArtifactFieldsSchema.parse(artifact);
 	const path = fields[RUN_ARTIFACT_FIELD.path];
-	const besideFeature = fields[RUN_ARTIFACT_FIELD.featureRelativePath];
-	return { kind: fields[RUN_ARTIFACT_FIELD.artifactType], ...(path === undefined ? {} : { path }), ...(besideFeature === undefined ? {} : { besideFeature }) };
+	return { kind: fields[RUN_ARTIFACT_FIELD.artifactType], ...(path === undefined ? {} : { path }) };
 }
 
 export const runArtifactDomainDefinition: TDomainDefinition = declareDomain({
@@ -111,7 +108,7 @@ export const runArtifactDomainDefinition: TDomainDefinition = declareDomain({
 			// The type offers each artifact type as a filter because this field is `groupedAs`. A reader doesn't write a condition for it.
 			[RUN_ARTIFACT_FIELD.artifactType]: LinkRelations.CONTEXT.rel,
 			[RUN_ARTIFACT_FIELD.path]: LinkRelations.ARTIFACT_PATH.rel,
-			[RUN_ARTIFACT_FIELD.featureRelativePath]: LinkRelations.SOURCE_PATH.rel,
+			[RUN_ARTIFACT_FIELD.featureRelativePath]: LinkRelations.HOST_PATH.rel,
 			[RUN_ARTIFACT_FIELD.mediaType]: LinkRelations.MEDIA_TYPE.rel,
 			[RUN_ARTIFACT_FIELD.level]: LinkRelations.CONTEXT.rel,
 			[RUN_ARTIFACT_FIELD.actuality]: LinkRelations.CONTEXT.rel,

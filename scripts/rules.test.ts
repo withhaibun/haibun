@@ -88,6 +88,7 @@ describeRepositoryRules({
 		runReadingAsTheInstance: ["modules/core/src/lib/pipelines/session-authority.ts", "modules/core/src/lib/records/root.ts"],
 		recordingTheCall: ["modules/core/src/lib/actuality/pipelines/step-dispatch.ts"],
 		runUnrecorded: ["modules/shu/src/pipelines/monitor-report.ts"],
+		runReadingHostFields: [],
 		runWritingIn: ["modules/core/src/lib/steps/pipelines/step-registry.ts"],
 		// A cycle writes beside the step in flight within the changes its own list names.
 		writingAsCycle: ["modules/core/src/lib/records/staleness-stepper.ts"],

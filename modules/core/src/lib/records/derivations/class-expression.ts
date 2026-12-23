@@ -108,9 +108,17 @@ const refusedConstructSaid = (construct: string): string => {
 export const refusedConstructRefusal = (text: string, construct: string, word: number): string =>
 	`the class expression \`${text}\` uses \`${construct}\` at word ${word}: ${refusedConstructSaid(construct)}.`;
 
+/** The most characters a class expression has. C-DECISION: a limit that no expression a person or a query writes comes near, so that one
+ *  sent to exhaust the parser or the reasoner is refused before it is read. */
+export const CLASS_EXPRESSION_MOST = 10_000;
+/** The refusal of an expression longer than `CLASS_EXPRESSION_MOST`, which doesn't repeat the expression. */
+export const longExpressionRefusal = (length: number): string =>
+	`the class expression has ${length} characters, and the most is ${CLASS_EXPRESSION_MOST}. State a shorter expression.`;
+
 /** Returns an expression's parts. Throws with the position and the remedy where the expression doesn't parse or uses a construct
  *  a query refuses. Each reader below follows the production of the W3C OWL 2 Manchester Syntax grammar its comment names. */
 export function parseClassExpression(text: string): TClassExpression {
+	if (text.length > CLASS_EXPRESSION_MOST) throw new Error(longExpressionRefusal(text.length));
 	const tokens = text.match(TOKEN);
 	let at = 0;
 	const fail = (fault: string): never => {

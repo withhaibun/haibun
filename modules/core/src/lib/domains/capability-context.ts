@@ -122,6 +122,8 @@ const CallContextSchema = z
 		/** Set within a read from outside, which isn't recorded as actuality's step. Each step it runs beneath it, such as a waypoint's
 		 *  proof the read evaluates, is part of the read, so it isn't recorded or announced either, and its verdict is the same. */
 		unrecorded: z.literal(true).optional(),
+		/** Set within the read of a backup that stays on this computer, whose reads return the fields that have a meaning only here. */
+		hostFields: z.literal(true).optional(),
 		/** The assertion set whose hypothesis the call's reads of EARL assertions compose (`assuming {set}, {statements}`). A call that
 		 *  states it holds read actions alone, isn't recorded, and the store refuses each write it makes. */
 		assuming: AssumedSetSchema.optional(),
@@ -142,7 +144,7 @@ const callStore = new AsyncLocalStorage<TCallContext>();
 /** The call of actuality's own work outside every call, which a call derived from it starts from. */
 const ACTUALITY_CALL: TCallContext = { callerKind: CALLER_KIND.instance };
 /** The call in progress, or actuality's own call outside every call, for a call derived from it. */
-const callInForce = (): TCallContext => inCall() ?? ACTUALITY_CALL;
+export const callInForce = (): TCallContext => inCall() ?? ACTUALITY_CALL;
 
 /** The level the call in progress writes its records at, where a combinator states it (`at {accessLevel}, {statement}`), or undefined
  *  where it doesn't. */
@@ -227,6 +229,7 @@ export const CALL_PRIMITIVES = [
 	"runReadingAsTheInstance",
 	"recordingTheCall",
 	"runUnrecorded",
+	"runReadingHostFields",
 	"runWritingIn",
 	"writingAsCycle",
 	"runDelegatedWrites",
@@ -656,6 +659,15 @@ export function resumingCall(): <T>(within: () => T) => T {
 export function runUnrecorded<T>(within: () => T): T {
 	return runInCall({ ...callInForce(), step: undefined, unrecorded: true }, within);
 }
+
+/** Runs `within`, whose reads return the fields that have a meaning only on this computer (`isHostOnly`), as a backup kept on it holds them. The
+ *  step that writes the backup requires the read of the host's files of its caller. */
+export function runReadingHostFields<T>(within: () => T): T {
+	return runInCall({ ...callInForce(), hostFields: true }, within);
+}
+
+/** Whether the reads of the call in progress return the fields that have a meaning only on this computer. */
+export const readsHostFields = (): boolean => inCall()?.hostFields === true;
 
 /** Runs `within` attributed to the agent `agent`, as `agent`, so each step it calls records that agent, where the call in force doesn't
  *  already state one (`attributedCall`). The agent isn't the call's principal, which only a boundary sets. */

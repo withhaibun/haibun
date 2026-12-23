@@ -27,6 +27,7 @@ import {
 	type TQuad,
 	type TSearchCondition,
 } from "../steps/domains/quad-types.js";
+import { runReadingHostFields } from "../domains/capability-context.js";
 import { carriedRefusal, REMEDY } from "../transport/domains/rpc-wire.js";
 import { REFUSAL_CAUSE } from "../domains/refusal.js";
 import { type IQuadStore } from "../steps/ports.js";
@@ -62,6 +63,7 @@ import {
 	reachingStatedRefusal,
 	relationOperatorRefusal,
 	READ_RECORDS,
+	undeclaredComparePrefix,
 	undeclaredRefusal,
 	UNLABELLED_COMPARE_REFUSAL,
 	unheldRelationStart,
@@ -98,7 +100,14 @@ const ISSUE = CONFORMANCE_TYPES.issue;
 const { about: ABOUT, mentions: MENTIONS, partOf: PART_OF, audience: AUDIENCE, addressedTo: ADDRESSED_TO, inReplyTo: IN_REPLY_TO, cites: CITES } = CONFORMANCE_RELATIONS;
 
 const RecordSchema = PersistedVertexSchema.extend(OutsideIdentityPart.shape)
-	.extend({ id: z.string(), content: z.string().optional(), author: z.string().optional(), status: z.string().optional(), generatedAtTime: z.string() })
+	.extend({
+		id: z.string(),
+		content: z.string().optional(),
+		author: z.string().optional(),
+		status: z.string().optional(),
+		directory: z.string().optional(),
+		generatedAtTime: z.string(),
+	})
 	.strict();
 
 /** A memo, whose open relations also hold the IRIs that no record has as its id, and whose edge fields hold the ids of the issues they reach. */
@@ -129,6 +138,8 @@ const domainOf = (persistedAs: string, schema: z.ZodType, edges: Record<string, 
 					author: LinkRelations.ATTRIBUTED_TO.rel,
 					// A context rel is a facet, which a store compares, so the density cases group by it.
 					status: LinkRelations.CONTEXT.rel,
+					// A directory has a meaning only on the computer that holds the store.
+					directory: LinkRelations.HOST_PATH.rel,
 					generatedAtTime: LinkRelations.GENERATED_AT_TIME.rel,
 					accessLevel: LinkRelations.ACCESS_LEVEL.rel,
 					sameAs: LinkRelations.SAME_AS.rel,
@@ -165,6 +176,8 @@ type TStoreNature = {
 	/** True for a store that holds a copy of what a site served, such as a page's. It holds each edge as it is stated, and doesn't
 	 *  refuse an edge whose target it doesn't hold, since the site refused such an edge where it was written. */
 	copies?: boolean;
+	/** True for a store whose records another instance holds, which doesn't return a field that has a meaning only on that instance's computer. */
+	apart?: boolean;
 };
 
 const sorted = (quads: TQuad[]): string[] => quads.map((q) => `${q.namedGraph}|${q.subject}|${q.predicate}=${JSON.stringify(q.object)}`).sort();
@@ -193,6 +206,7 @@ export function describeQuadStore(
 	const discards = hooks.nature?.discards !== false;
 	const keyed = hooks.nature?.keyed;
 	const copies = hooks.nature?.copies === true;
+	const apart = hooks.nature?.apart === true;
 	describe(`the quad store (${name})`, () => {
 		let store: IQuadStore;
 		beforeEach(async () => {
@@ -333,6 +347,28 @@ export function describeQuadStore(
 			}
 			for (const id of ["...", ".hidden", "../m1"]) expect(await store.merge({ ...memo, id }), id).toBe(id);
 		});
+
+		// A store of copies holds what a site served, which leaves the field out.
+		if (!copies)
+			it("holds a field that has a meaning only on its computer, leaves it out of every read, and returns it to a backup kept there", async () => {
+				const name = "placed";
+				await store.merge({ "@type": GRAPH, id: name, generatedAtTime: CREATED_AT, content: "first", directory: "/srv/placed", accessLevel: Access.public });
+				await store.merge({ "@type": GRAPH, accessLevel: Access.public, "@id": name, content: "second" });
+				const reads = async () => ({
+					value: await store.get(name, "directory", GRAPH),
+					quads: (await store.query({ subject: name, namedGraph: GRAPH })).filter(({ predicate }) => predicate === "directory").map(({ object }) => object),
+					records: (await store.readRecords(query({ label: GRAPH, accessLevel: AccessQuery.public }))).vertices.map(({ directory }) => directory),
+				});
+				const withheld = { value: undefined, quads: [], records: [undefined] };
+				expect(await reads(), "every read").toEqual(withheld);
+				expect(await runReadingHostFields(reads), "the backup, after a merge of another field").toEqual(
+					apart ? withheld : { value: "/srv/placed", quads: ["/srv/placed"], records: ["/srv/placed"] },
+				);
+				await expect(
+					store.readRecords(query({ label: GRAPH, accessLevel: AccessQuery.public, filters: [{ predicate: "directory", operator: "eq", value: "/srv/placed" }] })),
+					"a filter by it",
+				).rejects.toThrow(undeclaredComparePrefix(READ_RECORDS, GRAPH));
+			});
 
 		it("keeps named graphs apart: the same subject and predicate in two graphs are two facts", async () => {
 			await store.merge({ "@type": GRAPH, id: "x", generatedAtTime: CREATED_AT, content: "in the first", accessLevel: Access.public });

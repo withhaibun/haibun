@@ -108,9 +108,8 @@ const carried = (e: Record<string, unknown> | undefined): boolean => e?.carriedB
 
 /** What a produced thing is called: what kind it is and where it is, as actuality recorded it. */
 function producedName(e: Record<string, unknown>): string {
-	const artifact = artifactOf(e);
-	const at = artifact.besideFeature ?? artifact.path;
-	return at === undefined ? artifact.kind : `${artifact.kind} ${at}`;
+	const { kind, path } = artifactOf(e);
+	return path === undefined ? kind : `${kind} ${path}`;
 }
 
 const LEVEL_ICONS: Record<THaibunLogLevel, string> = { error: ICON_LOG_ERROR, warn: ICON_LOG_WARN, info: ICON_LOG_INFO, log: ICON_DEFAULT, debug: "💬", trace: "🔍" };

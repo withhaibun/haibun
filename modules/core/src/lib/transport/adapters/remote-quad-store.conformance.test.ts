@@ -5,6 +5,7 @@ import { errorDetail } from "../../domains/util.js";
 import { QuadStore, newStoreChain } from "../../steps/pipelines/quad-store.js";
 import { RemoteQuadStore } from "./remote-quad-store.js";
 import { handleStoreCall, isStoreMethod } from "../../domains/store-protocol.js";
+import { callInForce, runInCall } from "../../domains/capability-context.js";
 import { CONFORMANCE_TYPES, describeQuadStore } from "../../test/quad-store-conformance.js";
 import { readDeclarationsOf } from "../../records/derivations/read-records.js";
 import { hostHandshake, rpcAnswer } from "../../test/rpc-answer.js";
@@ -21,7 +22,8 @@ function servedBy(store: QuadStore): typeof fetch {
 		if (method === ACTION_BEGIN) return rpcAnswer(hostHandshake(1, "did:example:serving"), 200);
 		if (!isStoreMethod(method)) return rpcAnswer({ error: `no such method ${method} at ${url}` }, 404);
 		try {
-			return rpcAnswer(await handleStoreCall(store, method, params), 200);
+			// The serving instance's call is its own: the reader's call states nothing over the wire of what its reads return.
+			return rpcAnswer(await runInCall({ ...callInForce(), hostFields: undefined }, () => handleStoreCall(store, method, params)), 200);
 		} catch (err) {
 			const { refused, remedy } = carriedRefusal(err);
 			return rpcAnswer(refused !== undefined && remedy !== undefined ? callRefused(method, refused, remedy) : callFailed(method, errorDetail(err)), CALL_FAILED_STATUS);
@@ -30,14 +32,18 @@ function servedBy(store: QuadStore): typeof fetch {
 }
 
 // The store connects before use, as an instance that mounts it does, so it holds the serving site's principal.
-describeQuadStore("served by another instance", async (domains) => {
-	const serving = new QuadStore(newStoreChain(), undefined, () => readDeclarationsOf(domains));
-	const remote = new RemoteQuadStore({
-		url: "http://serving.example",
-		sign: new FakeInvoker("delegated").signer,
-		graphs: Object.values(CONFORMANCE_TYPES),
-		fetchImpl: servedBy(serving),
-	});
-	await remote.connect();
-	return remote;
-});
+describeQuadStore(
+	"served by another instance",
+	async (domains) => {
+		const serving = new QuadStore(newStoreChain(), undefined, () => readDeclarationsOf(domains));
+		const remote = new RemoteQuadStore({
+			url: "http://serving.example",
+			sign: new FakeInvoker("delegated").signer,
+			graphs: Object.values(CONFORMANCE_TYPES),
+			fetchImpl: servedBy(serving),
+		});
+		await remote.connect();
+		return remote;
+	},
+	{ nature: { apart: true } },
+);

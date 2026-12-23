@@ -63,9 +63,7 @@ describe("where a view shows an artifact of actuality", () => {
 		expect(artifactUrl({ url: SCRIPT }), "a record's own address").toBeUndefined();
 		expect(artifactUrl({ url: "https://example.com/door.png" })).toBe("https://example.com/door.png");
 		carryAnActuality();
-		expect(artifactUrl({ featureRelativePath: SCRIPT, path: "featn-1/image/event-0.4.png" }), "a page opened as a file reads the artifact from its own directory").toBe(
-			"./image/event-0.4.png",
-		);
+		expect(artifactUrl({ url: SCRIPT, path: "featn-1/image/event-0.4.png" }), "a page opened as a file reads the artifact from its own directory").toBe("./image/event-0.4.png");
 	});
 
 	it("reports to actuality why an artifact it refused isn't shown, and reads it again when a view next shows it", async () => {

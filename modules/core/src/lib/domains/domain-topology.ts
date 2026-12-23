@@ -6,7 +6,7 @@ import { itemAt } from "./item-at.js";
 import { ACCESS_BROADEST_FIRST, type AccessLevel } from "./access-levels.js";
 import { HAIBUN_PREFIX, RESOURCE_LABEL } from "./resource-identity.js";
 import { HAS_BODY_EDGE, OWNED_BODY } from "./record-labels.js";
-import { LinkRelations, REL_CONTEXT, type TRel } from "./link-relations.js";
+import { isHostOnly, LinkRelations, REL_CONTEXT, type TRel } from "./link-relations.js";
 import type { TIncomingTally, TIndexView, TOfferedCall } from "./index-view.js";
 import type { TRegisteredDomain } from "./domain-definition.js";
 
@@ -55,6 +55,10 @@ export const contentFieldsOf = (properties: Readonly<Record<string, TPropertyDef
 	Object.entries(properties).flatMap(([field, def]) =>
 		isContentPropertyDef(def) ? [{ field, mediaType: def.mediaType, ...(def.kind === undefined ? {} : { kind: def.kind }) }] : [],
 	);
+
+/** Returns the fields of a type whose values have a meaning only on the computer that holds the store. */
+export const hostOnlyFieldsOf = (properties: Readonly<Record<string, TPropertyDef>>): string[] =>
+	Object.entries(properties).flatMap(([field, def]) => (isHostOnly(relOfProperty(def)) ? [field] : []));
 
 /** The media type a name property declares, where it declares one. */
 export const nameMediaOfDef = (def: TPropertyDef | undefined): string | undefined =>

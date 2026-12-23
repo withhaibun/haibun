@@ -19,7 +19,7 @@ import {
 	type TRelRange,
 } from "./resources.js";
 import { locatedAtOf, type TLinkedType, type TLinkVocabulary, type TLocator } from "../mdld/domains/typed-links.js";
-import { locatingField, relOfProperty } from "./domain-topology.js";
+import { hostOnlyFieldsOf, locatingField, relOfProperty } from "./domain-topology.js";
 import type { TStepValue } from "./protocol.js";
 import type { TFieldComparison } from "./lists.js";
 import type { TFeatureStep } from "../steps/domains/stepper.js";
@@ -559,6 +559,10 @@ const UNNAMED_DECLARER = "a definition that names no stepper";
 export const redeclaredDomainRefusal = (domainKey: string, registeredBy: string | undefined, redeclaredBy: string | undefined): string =>
 	`the domain ${domainKey} is declared by ${registeredBy ?? UNNAMED_DECLARER} and again, with another schema, by ${redeclaredBy ?? UNNAMED_DECLARER}. Declare it once, and share that definition`;
 
+/** The refusal of a type whose schema requires a host-only field, which a read leaves out. */
+export const hostOnlyRequiredRefusal = (persistedAs: string, fields: readonly string[]): string =>
+	`${persistedAs} requires ${fields.join(", ")}, which a read leaves out since a path of this computer has no meaning elsewhere. Make each field optional in the type's schema`;
+
 /** Registers a definition: checks its description, its source properties and its type's keys, and resolves its origin through `resolve`. */
 export const toRegisteredDomain = (definition: TDomainDefinition, resolve: TResolveOrigin): TRegisteredDomain => {
 	const identityError = isPersisted(definition.topology) ? outsideIdentityError(definition.topology, definition.schema) : undefined;
@@ -575,6 +579,8 @@ export const toRegisteredDomain = (definition: TDomainDefinition, resolve: TReso
 		const punned = Object.keys(topology.edges === undefined ? {} : topology.edges).filter((key) => key in topology.properties);
 		if (punned.length > 0) throw new Error(punnedKeysRefusal(topology.persistedAs, punned));
 		const shape = unwrapToShape(definition.schema);
+		const needed = hostOnlyFieldsOf(topology.properties).filter((field) => shape?.[field]?.safeParse(undefined).success === false);
+		if (needed.length > 0) throw new Error(hostOnlyRequiredRefusal(topology.persistedAs, needed));
 		// An edit is stamped on the record, and a name read from a text is written as the record's name, so the schema holds each.
 		const unheld = [
 			...(topology.edits !== undefined && shape?.[UPDATED_FIELD] === undefined ? [editFieldUnheldPhrase(UPDATED_FIELD)] : []),

@@ -8,7 +8,7 @@
  * the record follows it without the document.
  */
 import { LinkRelations } from "../../domains/link-relations.js";
-import { REL_RANGE } from "../../domains/resources.js";
+import { isTextRange, REL_RANGE } from "../../domains/resources.js";
 import { iriIn, namespacesOfType } from "../../domains/context-terms.js";
 import type { TIndividualAddress } from "../../domains/references.js";
 import {
@@ -61,7 +61,7 @@ export function rowLabelOf(link: { text: string; href: string }, vocab: TLinkVoc
 	const typed = classifyLinkText(link.text, vocab);
 	const term = typed === null ? undefined : REL_TERMS.get(typed.rel);
 	const range = typed === null ? undefined : vocab.relRange(typed.rel);
-	if (typed === null || typed.linkText === undefined || (range !== REL_RANGE.literal && range !== REL_RANGE.iri) || term === undefined) return undefined;
+	if (typed === null || typed.linkText === undefined || (!isTextRange(range) && range !== REL_RANGE.iri) || term === undefined) return undefined;
 	const iri = iriIn(TERM_NAMESPACES, term);
 	return link.href === iri ? { label: typed.linkText, rel: typed.rel, iri } : undefined;
 }

@@ -10,7 +10,7 @@
  * These tests cover RunTail, runEnvironment, a run's recorded outcome, a run to its end, the steps against a held run, and a launch against a child that
  * writes events, which ends where the child stops before it serves. The feature tests fork a real cli.
  */
-import { callerAt, RUN_AUTHORITY, runAuthorizedWith, runBefore, runInCall } from "@haibun/core/lib/domains/capability-context.js";
+import { callerAt, RUN_AUTHORITY, runAuthorizedWith, runBefore, runInCall, runReadingHostFields } from "@haibun/core/lib/domains/capability-context.js";
 import { testTempDir } from "@haibun/core/lib/test/temp-dir.js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { z } from "zod";
@@ -967,7 +967,11 @@ describe("provisioning a peer space", () => {
 		const read = await runStartOf(runCommandOf(args ?? [], dir, fileSystem), {}, supervisorPorts);
 		expect(read.env[OWNER_KEYS_ENV]).toBe(`${KEIKO},${TAMPOPO}`);
 		expect(read.stated.moduleOptions).toMatchObject({ [INSTANCE_ORIGINS_ENV]: "http://localhost:8461", [INSTANCE_PORT_ENV]: "8461" });
-		expect((await recorded()).map(({ status, dataDirectory }) => [status, dataDirectory])).toEqual([[SPACE_STATUS.serving, dir]]);
+		expect(
+			(await recorded()).map(({ status, dataDirectory }) => [status, dataDirectory]),
+			"a read of the space leaves its directory out",
+		).toEqual([[SPACE_STATUS.serving, undefined]]);
+		expect((await runReadingHostFields(recorded)).map(({ dataDirectory }) => dataDirectory)).toEqual([dir]);
 	});
 
 	it("confines the child's writes to its directory under Node's permission model, so a write beside it is refused", async () => {

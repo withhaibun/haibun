@@ -16,6 +16,7 @@ import {
 	globSource,
 	globWildcardsRefusal,
 	emptyDescriptionRefusal,
+	hostOnlyRequiredRefusal,
 	punnedKeysRefusal,
 	redeclaredDomainRefusal,
 	sourceMaxBytesRefusal,
@@ -161,6 +162,18 @@ describe("a persisted type's keys", () => {
 			},
 		});
 		expect(() => toRegisteredDomain(punned, resolveOrigin)).toThrow(punnedKeysRefusal("Note", ["author"]));
+	});
+
+	it("refuses a schema that requires a field which a read leaves out, naming the type and the field", () => {
+		const placed = (directory: z.ZodType) =>
+			declareDomain({
+				selectors: ["space"],
+				schema: PersistedVertexSchema.extend({ id: z.string(), directory }),
+				description: "A space.",
+				topology: { persistedAs: "Space", accessLevel: Access.private, id: "id", properties: { id: LinkRelations.IDENTIFIER.rel, directory: LinkRelations.HOST_PATH.rel } },
+			});
+		expect(() => toRegisteredDomain(placed(z.string()), resolveOrigin)).toThrow(hostOnlyRequiredRefusal("Space", ["directory"]));
+		expect(() => toRegisteredDomain(placed(z.string().optional()), resolveOrigin)).not.toThrow();
 	});
 });
 

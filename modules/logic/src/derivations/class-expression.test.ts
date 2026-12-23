@@ -10,7 +10,7 @@ import { LOG, MATH, NAMESPACE, OWL, RDF, STRING } from "@haibun/core/lib/domains
 import { TERM_KIND, type TTermDefinition } from "@haibun/core/lib/records/derivations/term-definitions.js";
 import { parseClassExpression } from "@haibun/core/lib/records/derivations/class-expression.js";
 import { patternText } from "./n3.js";
-import { expressionRules, frozenMembers } from "./class-expression.js";
+import { ALTERNATIVES_MOST, alternativesRefusal, expressionRules, frozenMembers } from "./class-expression.js";
 
 /** The definition of `outcome`, whose values are EARL's terms. */
 const OUTCOME: TTermDefinition = { iri: "urn:p:outcome", kind: TERM_KIND.vocabulary, scope: { terms: new Map(), prefixes: new Map(), vocab: NAMESPACE.earl } };
@@ -52,6 +52,14 @@ describe("expressionRules", () => {
 });
 
 describe("an expression's member", () => {
+	it("refuses an expression whose combinations of alternatives are more than the most, before it builds one", () => {
+		const union = (count: number) => `(${Array.from({ length: count }, (_, at) => `Type${at}`).join(" or ")})`;
+		const supposed = (text: string) => frozenMembers(parseClassExpression(text), DataFactory.namedNode("urn:m"), "urn:q#", IRIS);
+		expect(supposed(union(ALTERNATIVES_MOST))).toHaveLength(ALTERNATIVES_MOST);
+		expect(() => supposed(union(ALTERNATIVES_MOST + 1))).toThrow(alternativesRefusal());
+		expect(() => supposed(Array.from({ length: 40 }, () => union(4)).join(" and "))).toThrow(alternativesRefusal());
+	});
+
 	it("states a member that stands for any member of each alternative, with a fresh individual for each value an existential or a datatype restriction reaches", () => {
 		const expression = parseClassExpression('Note and (isPartOf some Step or isPartOf value Step:s2 or title value "x")');
 		expect(frozenMembers(expression, DataFactory.namedNode("urn:m"), "urn:q#", IRIS).map((facts) => facts.map(patternText))).toEqual([

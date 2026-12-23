@@ -13,12 +13,12 @@ import type { IQuadLayer, IQuadStore, TFederatedGraphSource, TStoreLevels } from
 import { Access, BODY_LABEL, LinkRelations, withinAccess, type AccessLevel } from "../../domains/resources.js";
 import { formsOfBody, keptBodyFields, storedFieldsOf } from "../../records/derivations/bodies.js";
 import { heldOutsideAudience, outsideAudience, seenAt, visibleInAudience, visibleOfTypes, widenedInAudience, writesAtEveryLevel, writtenAt } from "../../domains/actions.js";
-import { ownedEdges, type TReadDeclaration, type TReadDeclarations } from "../../records/derivations/read-records.js";
+import { ownedEdges, returnedFields, type TReadDeclaration, type TReadDeclarations } from "../../records/derivations/read-records.js";
 import { QuadLayer } from "../../records/machines/quad-layer.js";
 import { NotUnique, REFERENCE_MARK, uniqueValuesOf, type TRecordName } from "../../records/domains/unit.js";
 import { changedFields, partDeclarationIn, restatesHeld, statesEdge, statesOnlyId, wholeFields, UNDECLARED_ID_FIELD, type TPart } from "../../records/derivations/unit-parts.js";
 import { contractChangesOf, type TPartChanges } from "../../records/derivations/contract-writes.js";
-import { callAssuming } from "../../domains/capability-context.js";
+import { callAssuming, readsHostFields } from "../../domains/capability-context.js";
 import type { TBatchCommits } from "../../records/pipelines/write-many.js";
 import { EARL_LABEL } from "../../domains/earl.js";
 import { composedQuads, readsAssertions, replacedRecords } from "../../records/derivations/assumed-assertions.js";
@@ -334,8 +334,9 @@ export abstract class OwnLayerStore {
 	 *  level reads at the caller's ceiling, and the instance's own read returns every level. */
 	protected seen(asked: AccessLevel | undefined): (q: TQuad) => boolean {
 		const read = this.seenAtLevel(asked);
+		const returned = returnedFields(this.declarations?.(), readsHostFields());
 		// A reference's mark isn't a fact of a record, so a read doesn't return it.
-		return (q) => !marksReference(q) && read(q);
+		return (q) => !marksReference(q) && returned(q.namedGraph, q.predicate) && read(q);
 	}
 
 	/** Whether a read at `asked` returns a quad by its level, its audience and the types the call's delegation names. */

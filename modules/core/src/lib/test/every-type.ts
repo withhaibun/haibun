@@ -147,7 +147,8 @@ function madeOf({ topology, schema }: { topology: THypermediaTopology; schema: z
 	const held = Object.entries(root.properties ?? {}).filter(([key]) => !(key in edges) && !(key in stated) && key !== "accessLevel" && key !== LinkRelations.SAME_AS.rel);
 	const isAddress = (key: string): boolean => {
 		const def = topology.properties[key];
-		return def !== undefined && getRelRange(relOfProperty(def)) === REL_RANGE.iri;
+		const range = def === undefined ? undefined : getRelRange(relOfProperty(def));
+		return range === REL_RANGE.iri || range === REL_RANGE.address;
 	};
 	const fields = {
 		...Object.fromEntries(held.map(([key, field]) => [key, statedValueOf(field, root, `${label}-${key}`, isAddress(key))])),

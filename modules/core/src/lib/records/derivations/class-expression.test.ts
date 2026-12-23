@@ -5,6 +5,8 @@
  */
 import { describe, expect, it } from "vitest";
 import {
+	CLASS_EXPRESSION_MOST,
+	longExpressionRefusal,
 	classExpressionRefusal,
 	dlOf,
 	EXPRESSION_FAULT,
@@ -22,6 +24,12 @@ import {
 import { PROV_ENTITY, XSD_DATE_TIME, XSD_STRING } from "../../domains/vocabularies.js";
 
 describe("parseClassExpression", () => {
+	it("refuses an expression longer than the most characters", () => {
+		const long = "a".repeat(CLASS_EXPRESSION_MOST);
+		expect(parseClassExpression(long)).toEqual({ named: long });
+		expect(() => parseClassExpression(`${long}a`)).toThrow(longExpressionRefusal(CLASS_EXPRESSION_MOST + 1));
+	});
+
 	it("reads a named class, a conjunction, a disjunction, an existential and a value", () => {
 		expect(parseClassExpression("Note")).toEqual({ named: "Note" });
 		expect(parseClassExpression("Note and prov:Entity")).toEqual({ and: [{ named: "Note" }, { named: PROV_ENTITY }] });

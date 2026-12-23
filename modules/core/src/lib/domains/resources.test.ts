@@ -7,6 +7,7 @@ import {
 	type TAnchorSource,
 	LinkRelations,
 	REL_CONTEXT,
+	REL_RANGE,
 	EdgePredicates,
 	edgeRel,
 	getRelRange,
@@ -156,7 +157,7 @@ describe("LinkRelations extensions", () => {
 
 	it("range is declared on every entry", () => {
 		for (const entry of Object.values(LinkRelations)) {
-			expect(["iri", "literal", "container"]).toContain(entry.range);
+			expect(Object.values(REL_RANGE)).toContain(entry.range);
 		}
 	});
 

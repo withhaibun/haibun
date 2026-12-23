@@ -656,7 +656,6 @@
 			"origin",
 			"hostId",
 			"site",
-			"directory",
 			"generatedAtTime"
 		]
 	},
@@ -2336,7 +2335,6 @@
 			"quorum",
 			"port",
 			"hostId",
-			"dataDirectory",
 			"status",
 			"generatedAtTime"
 		]

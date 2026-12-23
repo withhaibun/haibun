@@ -119,6 +119,7 @@ import {
 	SCHEMA_START_TIME,
 	TASK_TERMS,
 } from "./vocabularies.js";
+import { ARTIFACTS_PATH } from "./served-paths.js";
 
 /**
  * Link relation types are the set of semantic rels for node properties and edges.
@@ -126,6 +127,9 @@ import {
  *
  * `range` is the predicate's RDF range, the kind of value it points at:
  *   - "iri":       another resource (an IRI or node id). Renders as a navigable item.
+ *   - "address":   the address of something that isn't a record: a web address, a DID, a vocabulary's term, or a path the
+ *                  instance serves (`servedUnder`). A property states it as text, and RDF states it as an IRI where the text is
+ *                  one. No edge carries it, so a store doesn't look for a record at its other end.
  *   - "literal":   a literal value (string, number, date). Renders as a filter.
  *   - "container": a multi-valued structure (bag, list or nested context).
  *                  Renders as a select or select-like control.
@@ -135,8 +139,11 @@ import {
  *
  * Reply and conversation semantics use per-entry `subPropertyOf: PARENT_REL.inReplyTo`, and ancestry checks walk the chain through `isSubPropertyOf`.
  */
-/** What a relation reaches: a record by its IRI, a literal value, or a container of records. Each relation names its range through it. */
-export const REL_RANGE = { iri: "iri", literal: "literal", container: "container" } as const;
+// C-DECISION: an address is a range of its own beside the IRI of a record. A relation of IRI range is an edge any record may hold
+// (`isVocabularyEdge`), and a store looks for the record it reaches, which a web address or a DID doesn't name.
+/** What a relation reaches: a record by its IRI, the address of something that isn't a record, a literal value, or a container of records.
+ *  Each relation names its range through it. */
+export const REL_RANGE = { iri: "iri", address: "address", literal: "literal", container: "container" } as const;
 export type TRelRange = (typeof REL_RANGE)[keyof typeof REL_RANGE];
 
 /**
@@ -153,7 +160,11 @@ export type TRelRange = (typeof REL_RANGE)[keyof typeof REL_RANGE];
 type TRelPresentation = "summary" | "body" | "governance";
 
 /**
- * Optional per-rel metadata, aligned with RDFS:
+ * Optional per-rel metadata:
+ *   servedUnder: the path an instance serves the rel's values under. A value is a path below it, which the served context expands
+ *                   to the address on the instance that states the record.
+ *   hostOnly: the rel's values have a meaning only on the computer that holds the store.
+ * and aligned with RDFS:
  *   subPropertyOf: names one parent rel or several (rdfs:subPropertyOf). The rel inherits each parent's semantics
  *                   for ancestry walks.
  *   label: the human-readable display name (rdfs:label). Renderers show it in place of the raw rel string when it
@@ -219,7 +230,7 @@ export const LinkRelations = {
 	ATTACHMENT: { rel: "attachment", uri: AS_ATTACHMENT, range: REL_RANGE.iri },
 	TAG: { rel: "tag", uri: AS_TAG, range: REL_RANGE.literal },
 	IDENTIFIER: { rel: "identifier", uri: DCTERMS_IDENTIFIER, range: REL_RANGE.literal },
-	URL: { rel: "url", uri: AS_URL, range: REL_RANGE.literal },
+	URL: { rel: "url", uri: AS_URL, range: REL_RANGE.address },
 	// schema.org: a work references an entity it names but doesn't describe (schema:mentions). A body-bearing individual,
 	// such as an email or a document, has this edge to each person, place, organization or other entity extracted from it.
 	// An untyped link also states this rel. A link whose text doesn't name a property type still indicates that the text refers to its target.
@@ -347,13 +358,16 @@ export const LinkRelations = {
 	REVOKE: { rel: "revoke", uri: hbnTerm("revoke"), range: REL_RANGE.iri, subPropertyOf: PARENT_REL.inReplyTo, label: "Revoke", icon: "↩️" },
 	// Other haibun-native rels
 	SEQ_PATH: { rel: "seqPath", uri: hbnTerm("seqPath"), range: REL_RANGE.iri },
-	// The feature document a step was written in, as a path a reader can open. It is a literal location and not the
+	// The feature document a step was written in, as an address a reader can open. It is a location and not the
 	// step's identity. The step's identity is its seqPath id. A second `identifier` on one record would state that the
 	// record has two names.
-	SOURCE_PATH: { rel: "sourcePath", uri: hbnTerm("sourcePath"), range: REL_RANGE.literal },
+	SOURCE_PATH: { rel: "sourcePath", uri: hbnTerm("sourcePath"), range: REL_RANGE.address },
 	// The path of a file under which actuality serves a record's artifact, which a store that removes the record removes the file of
 	// where no other record names it. A type declares it on the field that holds the path.
-	ARTIFACT_PATH: { rel: "artifactPath", uri: hbnTerm("artifactPath"), range: REL_RANGE.literal },
+	ARTIFACT_PATH: { rel: "artifactPath", uri: hbnTerm("artifactPath"), range: REL_RANGE.address, servedUnder: ARTIFACTS_PATH },
+	// A directory or a file that has a meaning only on the computer that holds it. A read of a store leaves the field out, except the
+	// read of a backup kept on that computer.
+	HOST_PATH: { rel: "hostPath", uri: hbnTerm("hostPath"), range: REL_RANGE.literal, hostOnly: true },
 	// The stepper and action that ran for a step, as `Stepper.action`. The step's text states the request, and this rel states the call.
 	CALLED: { rel: "called", uri: hbnTerm("called"), range: REL_RANGE.literal },
 	HOST_ID: { rel: "hostId", uri: hbnTerm("hostId"), range: REL_RANGE.literal },
@@ -454,6 +468,17 @@ const RELATION_BY_REL: ReadonlyMap<string, (typeof LinkRelations)[keyof typeof L
 export function getRelRange(rel: string): TRelRange | undefined {
 	return RELATION_BY_REL.get(rel)?.range;
 }
+
+/** Whether a record states what a relation of the range `range` reaches as the text of a field: a literal or an address. */
+export const isTextRange = (range: TRelRange | undefined): boolean => range === REL_RANGE.literal || range === REL_RANGE.address;
+
+/** Returns the path an instance serves the values of a rel under, where the rel declares one: a value is a path below it. */
+export function servedUnder(rel: string): string | undefined {
+	return (RELATION_BY_REL.get(rel) as { servedUnder?: string } | undefined)?.servedUnder;
+}
+
+/** Whether the values of a rel have a meaning only on the computer that holds the store, so a read leaves them out. */
+export const isHostOnly = (rel: string): boolean => (RELATION_BY_REL.get(rel) as { hostOnly?: boolean } | undefined)?.hostOnly === true;
 
 /** Returns a rel's declared presentation hint. Clients render a rel that declares one outside the default field table. Other rels render as regular field cells. */
 export function getRelPresentation(rel: string): TRelPresentation | undefined {

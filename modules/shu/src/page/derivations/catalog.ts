@@ -17,6 +17,7 @@ import {
 } from "@haibun/core/lib/domains/resources.js";
 import { ownedEdgesOf, titledByOf, type TConcernCatalog, type TTitledBy } from "@haibun/core/lib/domains/hypermedia.js";
 import type { TDomainDiscoveryInfo } from "@haibun/core/lib/step-discovery.js";
+import type { TRelRange } from "@haibun/core/lib/domains/link-relations.js";
 import type { TSourceLink } from "@haibun/core/lib/domains/source-link.js";
 import { DomainKeySchema, type TDomainKey } from "@haibun/core/lib/domains/domains.js";
 import { locatingField } from "@haibun/core/lib/domains/domain-topology.js";
@@ -29,7 +30,7 @@ export type TCatalogSource = { concerns: TConcernCatalog; domains: Record<string
 /** What the ontology declares of one relation: its IRI, its range, and how a view shows it. */
 export type TPropertyDefinition = {
 	iri: string;
-	range: "iri" | "literal" | "container";
+	range: TRelRange;
 	label?: string;
 	icon?: string;
 	subPropertyOf?: string | string[];

@@ -60,7 +60,6 @@ export type TActualityRow = {
 	/** What a produced thing is and where it is: an artifact is a file, and a row of it points at that file. */
 	artifactType?: string;
 	path?: string;
-	featureRelativePath?: string;
 	mediaType?: string;
 	/** This record's own name, as written and as read: a step's is the step; what it logged or produced is named under it.
 	 *  Read once here, so the code that orders, groups or shows a row doesn't parse the same id again. */
@@ -243,7 +242,6 @@ function producedRow(held: Record<string, unknown>): TActualityRow {
 	const step = stepOf(record, id);
 	const { name, under } = named(id, step);
 	const path = made[RUN_ARTIFACT_FIELD.path];
-	const featureRelativePath = made[RUN_ARTIFACT_FIELD.featureRelativePath];
 	const mediaType = made[RUN_ARTIFACT_FIELD.mediaType];
 	return {
 		kind: "produced",
@@ -259,7 +257,6 @@ function producedRow(held: Record<string, unknown>): TActualityRow {
 		text: made[RUN_ARTIFACT_FIELD.artifactType],
 		artifactType: made[RUN_ARTIFACT_FIELD.artifactType],
 		...(path === undefined ? {} : { path }),
-		...(featureRelativePath === undefined ? {} : { featureRelativePath }),
 		...(mediaType === undefined ? {} : { mediaType }),
 	};
 }

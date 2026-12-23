@@ -4,7 +4,7 @@
  * the area's one resolution (`link-resolution.ts`).
  */
 import { itemAt } from "../../domains/item-at.js";
-import { LinkRelations, REL_RANGE, isSubPropertyOf } from "../../domains/resources.js";
+import { isTextRange, LinkRelations, REL_RANGE, isSubPropertyOf } from "../../domains/resources.js";
 import { nameIn, namespacesOfType } from "../../domains/context-terms.js";
 import { DENOTES, type TIndividualAddress } from "../../domains/references.js";
 import {
@@ -64,7 +64,7 @@ function locatedTarget(href: string, vocab: TLinkVocabulary, document: TDocument
 
 /** Returns what a link states. Throws for a typed link with an undeclared rel, or a target other than a `#Type:id` reference to a
  *  persisted type, or, in a document, a path from it or a web address. In a document, a typed link's target is one a markdown renderer
- *  follows (`unfollowedTarget`), and a value is a term's IRI, which the record states by its compact IRI. An untyped link to any other
+ *  follows (`unfollowedTarget`), and a value is an address, which the record states as it is, or a term's IRI, which it states by its compact IRI. An untyped link to any other
  *  target is prose and doesn't state a fact. */
 function linkStatement(link: { text: string; href: string }, vocab: TLinkVocabulary, document: TDocumentAt | undefined): TRowLink {
 	const typed = classifyLinkText(link.text, vocab);
@@ -72,9 +72,9 @@ function linkStatement(link: { text: string; href: string }, vocab: TLinkVocabul
 	const range = vocab.relRange(rel);
 	const unfollowed = typed && document ? unfollowedTarget(link.href, document.declared) : undefined;
 	if (unfollowed !== undefined) throw new Error(`typed link "[${link.text}](${link.href})": ${unfollowed}`);
-	if (typed && range === REL_RANGE.literal) {
+	if (typed && isTextRange(range)) {
 		if (document && !WEB_ADDRESS.test(link.href)) throw new Error(`typed link "[${link.text}](${link.href})": ${valueLinkNotWebAddressRefusal(rel)}`);
-		return { rel, value: nameIn(TERM_NAMESPACES, link.href), text: link.text };
+		return { rel, value: range === REL_RANGE.address ? link.href : nameIn(TERM_NAMESPACES, link.href), text: link.text };
 	}
 	if (typed && range !== REL_RANGE.iri) throw new Error(`typed link "[${link.text}]": ${relNotResourceOrValueRefusal(rel)}`);
 	const target = resolveLinkTarget(link.href, vocab.isType) ?? (typed && document ? locatedTarget(link.href, vocab, document) : null);

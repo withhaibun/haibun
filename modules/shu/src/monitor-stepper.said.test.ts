@@ -196,7 +196,6 @@ describe("what a run produced, as a record", () => {
 		expect(record).toMatchObject({
 			[RUN_ARTIFACT_FIELD.artifactType]: "image",
 			[RUN_ARTIFACT_FIELD.path]: "/artifacts/shot.png",
-			[RUN_ARTIFACT_FIELD.featureRelativePath]: "./image/shot.png",
 			[RUN_ARTIFACT_FIELD.mediaType]: "image/png",
 			isPartOf: formatRecordName({ actuality: actualityFeatureOf(TAG), path: [0, 1, 2] }),
 		});

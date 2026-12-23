@@ -102,7 +102,7 @@ const ARRIVAL_DEBOUNCE_MS = 400;
 
 /** A query the index reads: its key, the page query it sends, the row it starts at, whether it reads whole threads, the rows a page holds, and whether
  *  its rows replace another query's. */
-type TQueryRead = { key: string; payload: TPageQuery; offset: number; threaded: boolean; pageRows: number; resultsChanged: boolean };
+type TQueryRead = { key: string; payload: TPageQuery; readAt: TAccessQueryLevel; offset: number; threaded: boolean; pageRows: number; resultsChanged: boolean };
 
 export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 	static styles = [
@@ -473,7 +473,7 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 			// Each record states its held correction, which a row and a card show as the refuted badge.
 			corrections: true,
 		};
-		this.#reading = { key: queryKey, payload, offset: this.qOffset, threaded, pageRows, resultsChanged };
+		this.#reading = { key: queryKey, payload, readAt: accessLevel, offset: this.qOffset, threaded, pageRows, resultsChanged };
 		this.#countGroups(order, label, expression, accessLevel, resultsChanged);
 		// A newer query replaces this read while it is under way, so its response never overwrites the newer query's rows.
 		return this.#page.run();
@@ -498,7 +498,7 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 		if (outcome.ok) {
 			const data = outcome.value;
 			this.results = data.vertices;
-			this.#resultsReadAt = reading.payload.accessLevel;
+			this.#resultsReadAt = reading.readAt;
 			this.#counted = CountedSchema.parse(data);
 			// A page in thread order holds whole threads; a thread that runs past the page threads under the parent the page states off it.
 			if (reading.threaded) {

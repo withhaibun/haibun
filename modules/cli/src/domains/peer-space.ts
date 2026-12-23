@@ -66,11 +66,11 @@ export const PeerSpaceRequestSchema = z
 	.refine(({ ownerKeys, quorum }) => new Set(ownerKeys).size >= quorum, { path: ["quorum"], message: QUORUM_ABOVE_OWNERS });
 export type TPeerSpaceRequest = z.output<typeof PeerSpaceRequestSchema>;
 
-/** A space's record: its request, the directory it runs in and holds its data in, its status, when its web server last served a request
+/** A space's record: its request, the directory it runs in and holds its data in, which a read leaves out, its status, when its web server last served a request
  *  from outside as its last handshake stated it, and when the record was written. */
 export const PeerSpaceSchema = PersistedVertexSchema.extend({
 	...PeerSpaceRequestSchema.shape,
-	dataDirectory: z.string().min(1),
+	dataDirectory: z.string().min(1).optional(),
 	status: z.enum(SPACE_STATUS),
 	/** Absent until the space's web server serves a request from outside, as the store holds an absent value. */
 	lastRequestAt: z.iso.datetime({ offset: true }).optional(),
@@ -104,7 +104,7 @@ export const PEER_SPACE_RECORD_DOMAIN = declareDomain({
 			quorum: LinkRelations.TAG.rel,
 			port: LinkRelations.TAG.rel,
 			hostId: LinkRelations.HOST_ID.rel,
-			dataDirectory: LinkRelations.SOURCE_PATH.rel,
+			dataDirectory: LinkRelations.HOST_PATH.rel,
 			status: LinkRelations.ACTION_STATUS.rel,
 			lastRequestAt: LinkRelations.UPDATED.rel,
 			generatedAtTime: LinkRelations.GENERATED_AT_TIME.rel,

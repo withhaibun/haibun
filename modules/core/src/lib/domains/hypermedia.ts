@@ -20,6 +20,8 @@ import {
 	edgeRelOf,
 	GeneratedAtTimeTextSchema,
 	getRelRange,
+	REL_RANGE,
+	servedUnder,
 	IncomingTallySchema,
 	AccessLevelSchema,
 	IndexViewSchema,
@@ -98,7 +100,7 @@ export * from "./counted-pages.js";
 export { declaredFieldIri, fieldTermOf, HypermediaContextSchema, iriIn, nameIn, namespacesOfType, type THypermediaContext, type TLinkedData } from "./context-terms.js";
 export { jsonDocumentTitle, MAX_DISPLAY_LABEL_LEN, TITLE_RELS, type TDeclaredTitle, titledByOf, type TTitledBy } from "./title-sources.js";
 export { type ResourceRels, type TEnding, uniqueFieldsOf } from "./resource-rels.js";
-import { contentFieldsOf, edgeReach, nameMediaOfDef } from "./domain-topology.js";
+import { contentFieldsOf, edgeReach, hostOnlyFieldsOf, nameMediaOfDef } from "./domain-topology.js";
 export { edgeReach, isOpenRange } from "./domain-topology.js";
 
 /** Schema field kinds that are queryable by their nature, bounded values a store can index and compare.
@@ -170,7 +172,7 @@ export function queryableFields(domain: { schema: z.ZodType | undefined; topolog
 		if (rel === LinkRelations.CONTEXT.rel || rel === LinkRelations.GENERATED_AT_TIME.rel) out.add(field);
 	}
 	for (const [field, zodField] of Object.entries(schemaShape(domain.schema))) if (boundedPrimitiveKind(zodField) !== undefined) out.add(field);
-	out.delete(topology.id);
+	for (const field of [topology.id, ...hostOnlyFieldsOf(topology.properties)]) out.delete(field);
 	return [...out].sort();
 }
 
@@ -897,6 +899,7 @@ export function parseTimestampValue(val: unknown): number | null {
 /**
  * Map a rel's RDF range to its UI rendering category.
  *   iri       → "item"    (navigable link to another individual)
+ *   address   → "item"    (navigable link to an address that isn't a record's)
  *   container → "select"  (multi-valued structure; select-like control)
  *   literal   → "filter"  (scalar value; filter/text control)
  *
@@ -904,7 +907,7 @@ export function parseTimestampValue(val: unknown): number | null {
  */
 function linkRelFromSemantic(rel: string): "item" | "filter" | "select" {
 	const range = getRelRange(rel);
-	if (range === "iri") return "item";
+	if (range === REL_RANGE.iri || range === REL_RANGE.address) return "item";
 	if (range === "container") return "select";
 	return "filter";
 }
@@ -985,7 +988,9 @@ export function getJsonLdContext(domains: Record<string, TRegisteredDomain>, hai
 			// share a rel stay apart.
 			const uri = fieldTermOf(topology, prop);
 			const linkRel = linkRelFromSemantic(rel);
-			const vocab = propertyVocabOf(def);
+			// A path the instance serves expands under the origin of the records, so a context without their namespace leaves it a path.
+			const served = records === undefined ? undefined : servedUnder(rel);
+			const vocab = served === undefined ? propertyVocabOf(def) : new URL(served, records?.namespace).href;
 			const node: Record<string, unknown> = { "@id": uri };
 			if (vocab !== undefined) {
 				node["@type"] = "@vocab";

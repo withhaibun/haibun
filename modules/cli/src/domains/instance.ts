@@ -19,13 +19,13 @@ export const INSTANCE_RECORD_DOMAIN = "instance-record";
 // site principal, and where it was launched from. It doesn't state a status, since the verdict of the handshake is the waypoint assertion
 // `instanceServes` names. The record is the cli's own type, since core declares no type for an instance a supervisor launches and a
 // space's record states owners and a quorum that a launched instance doesn't hold.
-/** An instance's record: the origin it serves at, which is its id, its host id, its site principal, the directory it was launched from, and
- *  when the record was written. */
+/** An instance's record: the origin it serves at, which is its id, its host id, its site principal, the directory it was launched from,
+ *  which a read leaves out, and when the record was written. */
 export const InstanceSchema = PersistedVertexSchema.extend({
 	origin: z.url(),
 	hostId: z.number().int().min(0),
 	site: z.string().min(1),
-	directory: z.string().min(1),
+	directory: z.string().min(1).optional(),
 	generatedAtTime: GeneratedAtTimeTextSchema,
 });
 export type TInstance = z.output<typeof InstanceSchema>;
@@ -44,7 +44,7 @@ export const instanceRecordDomainDefinition: TDomainDefinition = declareDomain({
 			origin: LinkRelations.IDENTIFIER.rel,
 			hostId: LinkRelations.HOST_ID.rel,
 			site: LinkRelations.CONTROLLER.rel,
-			directory: LinkRelations.SOURCE_PATH.rel,
+			directory: LinkRelations.HOST_PATH.rel,
 			generatedAtTime: LinkRelations.GENERATED_AT_TIME.rel,
 		},
 	},
