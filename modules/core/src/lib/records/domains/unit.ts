@@ -62,8 +62,9 @@ export const referenceTo = (label: string, id: string): TReference => ({ [NODE_K
  *  the literals aren't references. */
 export const referencedNames = (value: unknown): TRecordName[] => [value].flat().flatMap((one) => [referencedName(one)].flatMap((name) => (name === undefined ? [] : [name])));
 
-/** Returns the ids of the records the references of a record's key name. */
-export const referencedIds = (value: unknown): string[] => referencedNames(value).map(({ id }) => id);
+/** Returns the ids of the records an edge's key names, as a read states the edge: each reference's id, and each text, since an edge field holds
+ *  its target's id beside the edge. */
+export const referencedIds = (value: unknown): string[] => [value].flat().flatMap((one) => (typeof one === "string" ? [one] : referencedNames(one).map(({ id }) => id)));
 
 /** Returns the record a reference names by its typed CURIE, or undefined where the value isn't a reference. */
 export function referencedName(value: unknown): TRecordName | undefined {

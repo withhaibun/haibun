@@ -36,7 +36,7 @@ export type TAddressRoutes = {
 	getWorld: () => TWorld;
 	webserver: IWebServer;
 	bundles: Pick<TBundleFile, "derived">;
-	page: (c: Context, route: string, opensAt: string | undefined, body: string) => string;
+	page: (c: Context, opensAt: string | undefined, body: string) => string;
 	pairingPage: string | undefined;
 };
 
@@ -107,16 +107,16 @@ export function refusalResponse(c: Context, status: 404 | 500, refusal: TRpcRefu
 	return c.json(refusal, status);
 }
 
-/** An address that serves its reader nothing: its route, what the response says of it, and the hash that opens what it names, where it names
+/** An address that serves its reader nothing: what the response says of it, and the hash that opens what it names, where it names
  *  something a page opens. */
-type TUnreached = { route: string; said: string; opensAt: string | undefined; baseIri: string | undefined };
+type TUnreached = { said: string; opensAt: string | undefined; baseIri: string | undefined };
 
 /** Returns the response of an address that serves its reader nothing: in HTML the page, which reads what the address names with the key the
  *  reader's browser holds, since a browser doesn't sign the load of a page, and in another format the refusal. */
-export function unreachedResponse({ page, pairingPage }: TAddressRoutes, c: Context, { route, said, opensAt, baseIri }: TUnreached, { mediaType }: TServedFormat): Response {
+export function unreachedResponse({ page, pairingPage }: TAddressRoutes, c: Context, { said, opensAt, baseIri }: TUnreached, { mediaType }: TServedFormat): Response {
 	if (mediaType === MEDIA_TYPE.html) {
-		const pairing = pairingPage === undefined ? undefined : `${rootFrom(route)}${pairingPage.slice(1)}`;
-		return c.html(page(c, route, opensAt, noRecordHtml(said, pairing)), 404);
+		const pairing = pairingPage === undefined ? undefined : `${rootFrom(c.req.url)}${pairingPage.slice(1)}`;
+		return c.html(page(c, opensAt, noRecordHtml(said, pairing)), 404);
 	}
 	const remedy = pairingPage === undefined || baseIri === undefined ? {} : { remedy: { do: "sign-in" as const, at: `${baseIri}${pairingPage}` } };
 	return refusalResponse(c, 404, { error: said, verdict: VERDICT.refuted, ...remedy });

@@ -349,8 +349,10 @@ export class ServerHono implements IWebServer {
 	}
 
 	private validatePath(path: string): void {
-		const sanitized = path.replace(/[^a-zA-Z0-9/\-:_.]/g, "").replace(/:(?![a-zA-Z0-9_-])/g, "");
-		if (path !== sanitized) throw new Error(illegalPathCharactersRefusal(path));
+		// A route may end in a wildcard segment, which matches every path below it.
+		const stated = path.replace(/\/\*$/, "/");
+		const sanitized = stated.replace(/[^a-zA-Z0-9/\-:_.]/g, "").replace(/:(?![a-zA-Z0-9_-])/g, "");
+		if (stated !== sanitized) throw new Error(illegalPathCharactersRefusal(path));
 		if (/\.\./g.test(path)) throw new Error(dotDotPathRefusal(path));
 		// A component's delegation targets a path under COMPONENTS_PATH, so a route there would register an audience scope over it.
 		if (isUnderComponents(path)) throw new Error(reservedPathRefusal(path));

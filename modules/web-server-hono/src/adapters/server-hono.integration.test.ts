@@ -87,6 +87,7 @@ describe("ServerHono", () => {
 
 		it("throws on invalid path characters", () => {
 			expect(() => server.addRoute("get", "/test<script>", P, (c) => c.text("ok"))).toThrow(illegalPathCharactersRefusal("/test<script>"));
+			expect(() => server.addRoute("get", "/test/*/below", P, (c) => c.text("ok")), "a wildcard ends a path").toThrow(illegalPathCharactersRefusal("/test/*/below"));
 		});
 
 		it("throws when purpose.description is empty", () => {

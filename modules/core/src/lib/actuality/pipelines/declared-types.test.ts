@@ -46,7 +46,7 @@ describe("a type's declaration", () => {
 
 describe("a declaration's origin", () => {
 	it("is its feature's step, or the step of a call outside a feature", () => {
-		expect(originOf({ source: { path: ORIGIN.path }, seqPath: [0, 1] })).toEqual(ORIGIN);
-		expect(originOf({ source: undefined, seqPath: [2] })).toEqual({ in: ORIGIN_IN.call, seqPath: "2" });
+		expect(originOf(getDefaultWorld({}), { source: { path: ORIGIN.path }, seqPath: [0, 1] })).toEqual(ORIGIN);
+		expect(originOf(getDefaultWorld({}), { source: undefined, seqPath: [2] })).toEqual({ in: ORIGIN_IN.call, seqPath: "2" });
 	});
 });

@@ -3,6 +3,10 @@
  * through and the hosts it calls, and the sign-ins this process holds for the sites of the instances it starts, which every call it makes to such a
  * site carries.
  */
+import { SOURCES_PATH } from "@haibun/core/lib/domains/served-paths.js";
+import { sourceNamed } from "@haibun/core/lib/domains/source-link.js";
+import { segmentText } from "@haibun/core/lib/domains/web-address.js";
+import { runSubject } from "./adapters/run-subject.js";
 import { endpointFetch } from "@haibun/core/lib/transport/adapters/endpoint-fetch.js";
 import type { TBasicAuthUser } from "@haibun/core/lib/domains/basic-auth.js";
 import { holdSignIn, releaseSignIn } from "@haibun/core/lib/transport/adapters/rpc-call.js";
@@ -14,7 +18,7 @@ import { consolePrompter } from "@haibun/core/lib/prompts/root.js";
 import { staleRecordsPorts } from "@haibun/core/lib/records/root.js";
 import { eventSink } from "@haibun/core/lib/steps/root.js";
 import { watchEventLoop } from "@haibun/core/lib/adapters/event-loop-watch.js";
-import { isInstalledPlace, repositoryPathOf, untrackedAt } from "@haibun/core/lib/adapters/source-files.js";
+import { checkoutsOf, fileOfSource, isInstalledPlace, untrackedAt } from "@haibun/core/lib/adapters/source-files.js";
 import * as actualities from "./adapters/actualities.js";
 import { fileSystem, processes } from "./adapters/processes.js";
 import { permission, suiteLanes } from "./adapters/suite.js";
@@ -49,7 +53,7 @@ export const cliPorts = (): TCliPorts => ({
 	recordsStore,
 	eventLoop: watchEventLoop,
 	permission,
-	repositoryPath: repositoryPathOf,
+	runSubject,
 });
 
 /** One handshake attempt with an instance, and the steps of a host. */
@@ -75,7 +79,7 @@ export const supervisorPorts: TSupervisorPorts = {
 	hosts,
 	spaces: spaceFiles,
 	wakes: wakeListeners,
-	repositoryPath: repositoryPathOf,
+	runSubject,
 	recordsStore,
 	resolveOrigin: declarationOrigins(),
 };
@@ -83,8 +87,21 @@ export const supervisorPorts: TSupervisorPorts = {
 /** The supervisor's ports, with the evidence of the runs a process starts read and changed in `store`, the process's own, where it records them. */
 export const ownEvidencePorts = (store: IQuadStore): TSupervisorPorts & TEvidencePorts => ({ ...supervisorPorts, ownEvidence: store });
 
-/** The directory a base names, by its path from `from` or by a package's export, which is found from `from` as Node finds a package. */
-export const locatedBase = (named: string, from: string): string => (namesPackage(named) ? supervisorPorts.fs.packageLocation(named, from) : path.resolve(from, named));
+// C-DECISION: a page names a config by its source address, `/source/<package>/<path>`, since a record of a run doesn't state a path of the host.
+/** The file or directory a base names: by its path from `from`, by a package's export, which is found from `from` as Node finds a package, or by
+ *  its source address below `SOURCES_PATH`, as a record of a run names its config, which names a file of the checkout that holds `from`, or the
+ *  path of a config no package holds, from the top of that checkout or from `from`. */
+export function locatedBase(named: string, from: string): string {
+	if (namesPackage(named)) return supervisorPorts.fs.packageLocation(named, from);
+	if (!named.startsWith(SOURCES_PATH) || supervisorPorts.fs.existsSync(named)) return path.resolve(from, named);
+	const stated = named.slice(SOURCES_PATH.length);
+	const source = sourceNamed(stated);
+	const checkouts = checkoutsOf([]);
+	const held = source === undefined ? undefined : fileOfSource(source, checkouts);
+	if (held !== undefined) return held;
+	const segments = stated.split("/").map((segment) => segmentText(segment) ?? segment);
+	return [...checkouts].map((top) => path.resolve(top, ...segments)).find((file) => supervisorPorts.fs.existsSync(file)) ?? path.resolve(from, ...segments);
+}
 
 /** The containers a feature starts, through `docker`, the clock that times their readiness, and the log of each stage. */
 export const containerPorts = (logged: TContainerPorts["logged"]): TContainerPorts => ({ containers: dockerContainers(runFile), clock: actualityClock(), logged });

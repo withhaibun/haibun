@@ -3,7 +3,7 @@
  * Property record describes a link relation, or a term that a type's standard context declares. Core derives
  * both from the declarations, so each type states `heldBy: declarations`.
  */
-import { RDFS_CLASS, RDF_PROPERTY, SKOS_EXACT_MATCH } from "../../domains/vocabularies.js";
+import { DECLARED_IN, RDFS_CLASS, RDF_PROPERTY, SKOS_EXACT_MATCH } from "../../domains/vocabularies.js";
 import * as z from "zod";
 import { Access, CLASS_LABEL, DOMAIN_PERSISTED_TYPE, HELD_BY, LinkRelations, PROPERTY_LABEL, PersistedVertexSchema, type TDomainDefinition } from "../../domains/resources.js";
 import { DeclarationOriginSchema, declareDomain } from "../../domains/declared-at.js";
@@ -27,6 +27,8 @@ export const ONTOLOGY_FIELD = {
 	definedBy: "definedBy",
 	/** Where a type was declared: its module's source, or its feature's step. Each axiom the type states cites it. */
 	declaredIn: "declaredIn",
+	/** The source of the file that declares a class, as a record states a source. */
+	sourcePath: "sourcePath",
 	/** The classes that declare a property, whose union is its domain. */
 	domain: "domain",
 	/** The classes an edge reaches, whose union is its range. With `domain` it relates each property to the classes it connects. */
@@ -57,6 +59,7 @@ const ClassSchema = PersistedVertexSchema.extend({
 	[ONTOLOGY_FIELD.definedBy]: z.url().optional(),
 	// A class a type declares states its declaration's origin; a class a standard vocabulary defines isn't declared here.
 	[ONTOLOGY_FIELD.declaredIn]: DeclarationOriginSchema.optional(),
+	[ONTOLOGY_FIELD.sourcePath]: z.string().min(1).optional(),
 	[ONTOLOGY_FIELD.generatedAtTime]: z.string(),
 });
 
@@ -90,7 +93,8 @@ export const classDomainDefinition: TDomainDefinition = declareDomain({
 			[ONTOLOGY_FIELD.category]: LinkRelations.CONTEXT.rel,
 			[ONTOLOGY_FIELD.description]: LinkRelations.DESCRIPTION.rel,
 			[ONTOLOGY_FIELD.definedBy]: LinkRelations.IS_DEFINED_BY.rel,
-			[ONTOLOGY_FIELD.declaredIn]: LinkRelations.SOURCE_PATH.rel,
+			[ONTOLOGY_FIELD.declaredIn]: { rel: LinkRelations.TAG.rel, iri: DECLARED_IN },
+			[ONTOLOGY_FIELD.sourcePath]: LinkRelations.SOURCE_PATH.rel,
 			[ONTOLOGY_FIELD.generatedAtTime]: LinkRelations.GENERATED_AT_TIME.rel,
 			[ONTOLOGY_FIELD.accessLevel]: LinkRelations.ACCESS_LEVEL.rel,
 		},

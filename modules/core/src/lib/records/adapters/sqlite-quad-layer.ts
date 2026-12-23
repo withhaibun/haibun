@@ -22,7 +22,7 @@ const QuadRowSchema = z.object({
 	subject: z.string(),
 	predicate: z.string(),
 	object_json: z.string(),
-	object_type: z.string().nullable(),
+	object_type: z.string(),
 	access_level: AccessLevelSchema,
 	timestamp: z.number(),
 });
@@ -42,17 +42,36 @@ const SQLITE_BUSY = 5;
 /** The result code `node:sqlite` states on an error SQLite returned. */
 const SqliteErrorSchema = z.object({ errcode: z.number() });
 
-const SCHEMA_SQL = `
-CREATE TABLE IF NOT EXISTS quads (
+/** The type of the object of a quad that isn't an edge. A literal and an edge under one relation can hold one text, as an edge field holds its
+ *  target's id beside the edge, so the object's type is in a quad's key, where SQLite would hold each null apart from every other. */
+const LITERAL = "";
+
+/** The columns of the table of quads, and the key that names one. */
+const QUADS_COLUMNS = `(
 	named_graph  TEXT NOT NULL,
 	subject      TEXT NOT NULL,
 	predicate    TEXT NOT NULL,
 	object_json  TEXT NOT NULL,
-	object_type  TEXT,
+	object_type  TEXT NOT NULL DEFAULT '${LITERAL}',
 	access_level TEXT NOT NULL,
 	timestamp    INTEGER NOT NULL,
-	PRIMARY KEY (named_graph, subject, predicate, object_json)
-);
+	PRIMARY KEY (named_graph, subject, predicate, object_json, object_type)
+)`;
+
+/** Whether the file holds a table of quads whose key doesn't hold the object's type. */
+const KEY_WITHOUT_TYPE_SQL = "SELECT 1 FROM pragma_table_info('quads') WHERE name = 'object_type' AND pk = 0";
+// C-DECISION: a file whose quads were keyed without the object's type is keyed again as it opens, with each quad it holds, since a store of
+// records and an archive outlive the code that made them. A read-only connection reads such a file as it is.
+/** Keys the quads of a file by their object's type too: SQLite changes no key in place, so the rows move to a table of the new key. */
+const KEY_BY_TYPE_SQL = `
+CREATE TABLE quads_by_type ${QUADS_COLUMNS};
+INSERT INTO quads_by_type SELECT named_graph, subject, predicate, object_json, COALESCE(object_type, '${LITERAL}'), access_level, timestamp FROM quads ORDER BY rowid ASC;
+DROP TABLE quads;
+ALTER TABLE quads_by_type RENAME TO quads;
+`;
+
+const SCHEMA_SQL = `
+CREATE TABLE IF NOT EXISTS quads ${QUADS_COLUMNS};
 CREATE INDEX IF NOT EXISTS idx_quads_graph_subject   ON quads (named_graph, subject);
 DROP INDEX IF EXISTS idx_quads_graph_predicate;
 CREATE INDEX IF NOT EXISTS idx_quads_graph_predicate_object ON quads (named_graph, predicate, object_json);
@@ -67,7 +86,13 @@ CREATE TRIGGER IF NOT EXISTS quads_held_added AFTER INSERT ON quads BEGIN UPDATE
 CREATE TRIGGER IF NOT EXISTS quads_held_removed AFTER DELETE ON quads BEGIN UPDATE meta SET value = value - 1 WHERE key = '${HELD_KEY}'; END;
 `;
 
+/** The read of each quad's row, whose conditions follow. */
+const SELECT_QUADS = `SELECT named_graph, subject, predicate, object_json, COALESCE(object_type, '${LITERAL}') AS object_type, access_level, timestamp FROM quads`;
+
 const MEMORY_PATH = ":memory:";
+
+/** The type of a quad's object as its row states it. */
+const typeOf = ({ objectType }: TQuad): string => (objectType === undefined ? LITERAL : objectType);
 
 function rowToQuad(raw: unknown): TQuad {
 	const row = QuadRowSchema.parse(raw);
@@ -76,7 +101,7 @@ function rowToQuad(raw: unknown): TQuad {
 		subject: row.subject,
 		predicate: row.predicate,
 		object: z.unknown().parse(JSON.parse(row.object_json)),
-		...(row.object_type === null ? {} : { objectType: row.object_type }),
+		...(row.object_type === LITERAL ? {} : { objectType: row.object_type }),
 		accessLevel: row.access_level,
 		timestamp: row.timestamp,
 	};
@@ -128,42 +153,30 @@ export class SqliteQuadLayer implements IQuadLayer {
 				this.#db.exec("PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL;");
 			}
 			// The count is taken and its triggers made in one transaction, so no other connection's insert falls between them.
-			this.transact(() => this.#db.exec(SCHEMA_SQL));
+			this.transact(() => {
+				if (this.#db.prepare(KEY_WITHOUT_TYPE_SQL).get() !== undefined) this.#db.exec(KEY_BY_TYPE_SQL);
+				this.#db.exec(SCHEMA_SQL);
+			});
 			this.#insertStmt = this.#db.prepare(
 				`INSERT INTO quads (named_graph, subject, predicate, object_json, object_type, access_level, timestamp)
 				 VALUES (?, ?, ?, ?, ?, ?, ?)
-				 ON CONFLICT (named_graph, subject, predicate, object_json) DO UPDATE SET
-				   object_type = excluded.object_type,
+				 ON CONFLICT (named_graph, subject, predicate, object_json, object_type) DO UPDATE SET
 				   access_level = excluded.access_level,
 				   timestamp = excluded.timestamp`,
 			);
-			this.#deleteStmt = this.#db.prepare("DELETE FROM quads WHERE named_graph = ? AND subject = ? AND predicate = ? AND object_json = ?");
+			this.#deleteStmt = this.#db.prepare("DELETE FROM quads WHERE named_graph = ? AND subject = ? AND predicate = ? AND object_json = ? AND object_type = ?");
 		}
-		this.#heldStmt = this.#db.prepare("SELECT 1 FROM quads WHERE named_graph = ? AND subject = ? AND predicate = ? AND object_json = ?");
+		this.#heldStmt = this.#db.prepare("SELECT 1 FROM quads WHERE named_graph = ? AND subject = ? AND predicate = ? AND object_json = ? AND object_type = ?");
 		this.#countStmt = opts.readOnly ? undefined : this.#db.prepare(`SELECT CAST(value AS INTEGER) AS held FROM meta WHERE key = '${HELD_KEY}'`);
-		this.#selectAllStmt = this.#db.prepare("SELECT named_graph, subject, predicate, object_json, object_type, access_level, timestamp FROM quads ORDER BY rowid ASC");
+		this.#selectAllStmt = this.#db.prepare(`${SELECT_QUADS} ORDER BY rowid ASC`);
 		this.#selectGraphsStmt = this.#db.prepare("SELECT DISTINCT named_graph FROM quads");
-		this.#selectByGraphStmt = this.#db.prepare(
-			"SELECT named_graph, subject, predicate, object_json, object_type, access_level, timestamp FROM quads WHERE named_graph = ? ORDER BY rowid ASC",
-		);
-		this.#selectBySubjectStmt = this.#db.prepare(
-			"SELECT named_graph, subject, predicate, object_json, object_type, access_level, timestamp FROM quads WHERE named_graph = ? AND subject = ? ORDER BY rowid ASC",
-		);
-		this.#selectBySubjectAllStmt = this.#db.prepare(
-			"SELECT named_graph, subject, predicate, object_json, object_type, access_level, timestamp FROM quads WHERE subject = ? ORDER BY rowid ASC",
-		);
-		this.#selectByPredicateStmt = this.#db.prepare(
-			"SELECT named_graph, subject, predicate, object_json, object_type, access_level, timestamp FROM quads WHERE predicate = ? ORDER BY rowid ASC",
-		);
-		this.#selectByGraphPredicateStmt = this.#db.prepare(
-			"SELECT named_graph, subject, predicate, object_json, object_type, access_level, timestamp FROM quads WHERE named_graph = ? AND predicate = ? ORDER BY rowid ASC",
-		);
-		this.#selectByGraphPredicateObjectStmt = this.#db.prepare(
-			"SELECT named_graph, subject, predicate, object_json, object_type, access_level, timestamp FROM quads WHERE named_graph = ? AND predicate = ? AND object_json = ? ORDER BY rowid ASC",
-		);
-		this.#selectByGraphObjectStmt = this.#db.prepare(
-			"SELECT named_graph, subject, predicate, object_json, object_type, access_level, timestamp FROM quads WHERE named_graph = ? AND object_json = ? ORDER BY rowid ASC",
-		);
+		this.#selectByGraphStmt = this.#db.prepare(`${SELECT_QUADS} WHERE named_graph = ? ORDER BY rowid ASC`);
+		this.#selectBySubjectStmt = this.#db.prepare(`${SELECT_QUADS} WHERE named_graph = ? AND subject = ? ORDER BY rowid ASC`);
+		this.#selectBySubjectAllStmt = this.#db.prepare(`${SELECT_QUADS} WHERE subject = ? ORDER BY rowid ASC`);
+		this.#selectByPredicateStmt = this.#db.prepare(`${SELECT_QUADS} WHERE predicate = ? ORDER BY rowid ASC`);
+		this.#selectByGraphPredicateStmt = this.#db.prepare(`${SELECT_QUADS} WHERE named_graph = ? AND predicate = ? ORDER BY rowid ASC`);
+		this.#selectByGraphPredicateObjectStmt = this.#db.prepare(`${SELECT_QUADS} WHERE named_graph = ? AND predicate = ? AND object_json = ? ORDER BY rowid ASC`);
+		this.#selectByGraphObjectStmt = this.#db.prepare(`${SELECT_QUADS} WHERE named_graph = ? AND object_json = ? ORDER BY rowid ASC`);
 	}
 
 	/** Returns the number of quads the file holds, as the last committed transaction of any connection to it left it. */
@@ -185,25 +198,25 @@ export class SqliteQuadLayer implements IQuadLayer {
 		for (const row of this.#selectAllStmt.all()) yield rowToQuad(row);
 	}
 
-	/** Adds a quad, or replaces the one held under its graph, subject, predicate and object. Throws where the quad is new and the
+	/** Adds a quad, or replaces the one held under its graph, subject, predicate, object and object's type. Throws where the quad is new and the
 	 *  database holds its bound. */
 	add(quad: TQuad): void {
 		this.assertWritable();
-		const object = JSON.stringify(quad.object);
+		const [object, type] = [JSON.stringify(quad.object), typeOf(quad)];
 		this.#within(() => {
-			const isNew = this.#heldStmt.get(quad.namedGraph, quad.subject, quad.predicate, object) === undefined;
+			const isNew = this.#heldStmt.get(quad.namedGraph, quad.subject, quad.predicate, object, type) === undefined;
 			const held = isNew ? this.#count() : 0;
 			if (isNew && held >= this.#opts.bound)
 				throw new Error(
 					`${storeFullStatement(this.#opts.path, held)}, so ${quad.subject} can't be written. Remove the store's file to start an empty one, or raise the store's configured limit.`,
 				);
-			this.#insertStmt?.run(quad.namedGraph, quad.subject, quad.predicate, object, quad.objectType === undefined ? null : quad.objectType, quad.accessLevel, quad.timestamp);
+			this.#insertStmt?.run(quad.namedGraph, quad.subject, quad.predicate, object, type, quad.accessLevel, quad.timestamp);
 		});
 	}
 
 	delete(quad: TQuad): void {
 		this.assertWritable();
-		this.#deleteStmt?.run(quad.namedGraph, quad.subject, quad.predicate, JSON.stringify(quad.object));
+		this.#deleteStmt?.run(quad.namedGraph, quad.subject, quad.predicate, JSON.stringify(quad.object), typeOf(quad));
 	}
 
 	graphs(): string[] {

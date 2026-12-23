@@ -3,6 +3,7 @@
  * actuality machine, its record, its facts and its result. Every surface proves a step through `proveStep`, and the logic
  * engine's prover dispatches each call and each node of the proof here.
  */
+import { declaredPathOf } from "./waypoint-cycles.js";
 import { claimAssertions, writeEachEarlAssertions } from "../../records/pipelines/earl-assertions.js";
 import type { AStepper, TStepperStep, TFeatureStep, TBeforeStep, TAfterStep, TAfterStepResult } from "../../steps/domains/stepper.js";
 import { proverOf, type TWorld } from "../domains/world.js";
@@ -390,7 +391,7 @@ function productFacts(world: TWorld, step: TStepperStep, products: Record<string
  * holds a record at the path refuses the start. Returns the record, which the step's end writes again with how it ended.
  */
 async function writeStepStart(world: TWorld, featureStep: TFeatureStep, authorization: TStepAuthorization, ran: TStepRan, call: TStepCall): Promise<TStepRecord> {
-	const record = startRecord(actualityFeatureOf(world.tag), featureStep, authorization, ran, call, recordTime(world));
+	const record = startRecord(actualityFeatureOf(world.tag), featureStep, authorization, ran, call, declaredPathOf(world, featureStep.source), recordTime(world));
 	await recordingTheCall(() => world.shared.defaultStore().create({ "@type": SEQ_PATH_LABEL, ...record }));
 	return record;
 }

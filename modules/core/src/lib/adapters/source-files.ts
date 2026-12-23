@@ -10,7 +10,7 @@ import { fileURLToPath } from "node:url";
 import { listedFiles, trackedFiles, untrackedFiles } from "./listed-files.js";
 import { isFeaturePath } from "../domains/features.js";
 import { moduleDirsOf, moduleRootOf } from "./dependency-state.js";
-import type { TDeclaredLine, TDeclaredSource, TRepositoryLocation } from "../domains/source-link.js";
+import { readableSegments, sourcePathOf, type TDeclaredLine, type TDeclaredSource, type TSourceName } from "../domains/source-link.js";
 import { ORIGIN_IN, type TCallSite, type TModuleOrigin, type TResolveOrigin } from "../domains/declared-at.js";
 import { packageLocation, packageNameOf } from "./workspace-lib.js";
 
@@ -43,15 +43,12 @@ export function checkoutOf(dir: string): string | undefined {
 	}
 }
 
-/** Returns the path of `file` from the top of the git checkout that holds it, or undefined outside a checkout. */
-export function repositoryPathOf(file: string): string | undefined {
-	const top = checkoutOf(path.dirname(file));
-	return top === undefined ? undefined : path.relative(top, file);
-}
+/** Where a file is held: the top of the git checkout that holds it, and its path from that top. */
+type TRepositoryLocation = { readonly top: string; readonly path: string };
 
 /** Returns the top of the git checkout that holds `file`, by the file's real path where it exists, with the file's path from that top, or
- *  undefined outside a checkout. Two repositories that hold a file at one path name two files, which the top tells apart. */
-export function repositoryLocationOf(file: string): TRepositoryLocation | undefined {
+ *  undefined outside a checkout. */
+function repositoryLocationOf(file: string): TRepositoryLocation | undefined {
 	const real = nodeFS.existsSync(file) ? nodeFS.realpathSync(file) : path.resolve(file);
 	const top = checkoutOf(path.dirname(real));
 	return top === undefined ? undefined : { top, path: path.relative(top, real) };
@@ -138,6 +135,38 @@ export function lineLocation({ path: at, lineNumber }: TDeclaredLine): TDeclared
 	const file = path.resolve(at);
 	const pkg = packageNameOf(file);
 	return pkg === undefined || checkoutOf(path.dirname(file)) === undefined ? undefined : declaredIn(file, lineNumber, pkg);
+}
+
+/** The source path of each file the adapter named, by the file. A file's package and its place in its repository don't change while actuality runs. */
+const sourcePathsByFile = new Map<string, string>();
+
+/** Returns the source path of the file at `at`, a path from the working directory, as a record states it (`sourcePathOf`), or undefined where
+ *  no package in a git checkout holds the file. A symbolic link is named by the file it reaches. */
+export function sourcePathOfFile(at: string): string | undefined {
+	const file = path.resolve(at);
+	const held = sourcePathsByFile.get(file);
+	if (held !== undefined) return held;
+	const location = repositoryLocationOf(file);
+	const pkg = location === undefined ? undefined : packageNameOf(path.join(location.top, location.path));
+	if (location === undefined || pkg === undefined) return undefined;
+	const named = sourcePathOf({ package: pkg, path: location.path });
+	sourcePathsByFile.set(file, named);
+	return named;
+}
+
+// C-DECISION: a file that no package holds, such as a config of a checkout without a package.json, is named by its path from the top of its
+// checkout, which each process that runs it states alike, and one outside a checkout by its path from the working directory.
+/** Returns what names the file at `at` where no package holds it: its path from the top of the checkout that holds it, or from the working
+ *  directory outside a checkout, with each segment encoded as a source path's is. */
+export function unpackagedPathOf(at: string): string {
+	const location = repositoryLocationOf(path.resolve(at));
+	return readableSegments(location === undefined ? path.relative(process.cwd(), path.resolve(at)) : location.path);
+}
+
+/** Returns the file `source` names in one of `checkouts`, or undefined where none of them holds it. */
+export function fileOfSource(source: TSourceName, checkouts: ReadonlySet<string>): string | undefined {
+	const named = sourcePathOf(source);
+	return [...checkouts].map((top) => path.join(top, source.path)).find((file) => nodeFS.existsSync(file) && sourcePathOfFile(file) === named);
 }
 
 /** The files a line or a record names as a source: a feature or a module, and a document. A config isn't one, since its options can hold secrets. */
@@ -245,7 +274,8 @@ export const resolveOrigin: TResolveOrigin = (site) => {
 	const held = originsBySite.get(key);
 	if (held !== undefined) return held;
 	const { file, line, column } = callPosition(site);
-	const origin: TModuleOrigin = { in: ORIGIN_IN.module, module: packagedModuleOf(file), line, column };
+	const sourcePath = sourcePathOfFile(file);
+	const origin: TModuleOrigin = { in: ORIGIN_IN.module, module: packagedModuleOf(file), line, column, ...(sourcePath === undefined ? {} : { sourcePath }) };
 	originsBySite.set(key, origin);
 	return origin;
 };

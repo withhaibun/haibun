@@ -47,7 +47,7 @@ import { WHOSE_OPERATOR, type TOrderingOperator } from "../lib/steps/domains/sta
 import { isRecord } from "../lib/domains/json-text.js";
 import { typeCollectionRemedy } from "../lib/domains/references.js";
 import { Access, type TRegisteredDomain } from "../lib/domains/resources.js";
-import { declareDomain } from "../lib/domains/declared-at.js";
+import { declareDomain, originSource } from "../lib/domains/declared-at.js";
 import {
 	SAVED_DECLARATION_DOMAIN,
 	SAVED_DECLARATION_LABEL,
@@ -552,7 +552,9 @@ class VariablesStepper extends AStepper implements IHasCycles {
 			const uniqueValues = Array.from(new Set(enumSources.flatMap((entry) => entry.values)));
 			const description = `Values inherited from ${uniqueNames.join(", ")}`;
 			if (enumSources.length === superdomainDefs.length && uniqueValues.length) {
-				registerDomains(this.getWorld(), [[{ ...createEnumDomainDefinition({ name: domainKey, values: uniqueValues, description }), origin: originOf(featureStep) }]]);
+				registerDomains(this.getWorld(), [
+					[{ ...createEnumDomainDefinition({ name: domainKey, values: uniqueValues, description }), origin: originOf(this.getWorld(), featureStep) }],
+				]);
 				return OK;
 			}
 			const [firstSchema, ...moreSchemas] = superdomainDefs.map((entry) => entry.schema);
@@ -560,7 +562,7 @@ class VariablesStepper extends AStepper implements IHasCycles {
 				throw new Error("Superdomains did not expose any schema to derive from");
 			}
 			const mergedSchema = moreSchemas.reduce<z.ZodType>((merged, schema) => z.union([merged, schema]), firstSchema);
-			registerDomains(this.getWorld(), [[{ selectors: [domainKey], schema: mergedSchema, description, origin: originOf(featureStep) }]]);
+			registerDomains(this.getWorld(), [[{ selectors: [domainKey], schema: mergedSchema, description, origin: originOf(this.getWorld(), featureStep) }]]);
 			return OK;
 		} catch (error) {
 			return unparsedRefusal(SET_OF_FIELD.superdomains, error);
@@ -579,7 +581,7 @@ class VariablesStepper extends AStepper implements IHasCycles {
 			const registered = registeredRefusal(this.getWorld(), domainKey);
 			if (registered !== undefined) return registered;
 			const definition = createEnumDomainDefinition({ name: domainKey, values, description: options?.description, ordered: options?.ordered });
-			registerDomains(this.getWorld(), [[{ ...definition, origin: originOf(featureStep) }]]);
+			registerDomains(this.getWorld(), [[{ ...definition, origin: originOf(this.getWorld(), featureStep) }]]);
 			return OK;
 		} catch (error) {
 			return unparsedRefusal(SET_OF_FIELD.values, error);
@@ -591,13 +593,15 @@ class VariablesStepper extends AStepper implements IHasCycles {
 	 *  step states the same line at the same origin, and returns the held record. */
 	private async declareSavedType(domain: string, spec: string, featureStep: TFeatureStep): Promise<TActionResult> {
 		const world = this.getWorld();
-		const origin = originOf(featureStep);
+		const origin = originOf(this.getWorld(), featureStep);
 		const statements = [{ statement: statementOf(featureStep, world.domains), line: featureStep.in }];
 		const id = declaredTypeKey(domain);
 		const held = await world.shared.getStore().readRecord({ label: SAVED_DECLARATION_LABEL, schema: SavedDeclarationSchema }, id, AccessQuery.all);
 		if (held !== undefined && world.domains[id] !== undefined && sameDeclaration(held, { origin, statements })) return actionOKWithProducts(held);
 		const declared = declareType(world, domain, spec, origin);
-		return declared.ok ? actionOKWithProducts({ id, statements, origin, generatedAtTime: recordTime(world), accessLevel: SAVED_DECLARATION_LEVEL }) : declared;
+		return declared.ok
+			? actionOKWithProducts({ id, statements, origin, ...originSource(origin), generatedAtTime: recordTime(world), accessLevel: SAVED_DECLARATION_LEVEL })
+			: declared;
 	}
 }
 

@@ -393,6 +393,9 @@ export const WAYPOINT_TERMS = {
 	verdict: "hbn:verdict",
 	readDigest: "hbn:readDigest",
 } as const;
+/** Where a declaration was made: a module's call, a feature's step or the step of a call. */
+export const DECLARED_IN = "hbn:declaredIn" as const;
+
 /** The terms of a feature's trace, the evidence a plan of the features to run reads: a source at a digest is an entity every feature that
  *  read it at that digest used, and a feature's read of a store key is PROV's qualified usage of the key, which states the feature whose
  *  write it read. A store key is text, as a standing query's read keys are, so the keys a feature wrote aren't PROV's `generated`. The
@@ -400,6 +403,8 @@ export const WAYPOINT_TERMS = {
  *  the terms PROV doesn't. */
 export const TRACE_TERMS = {
 	SourceVersion: "hbn:SourceVersion",
+	/** A feature's path below its config's base, by which the features of one config are told apart. */
+	featurePath: "hbn:featurePath",
 	source: "hbn:source",
 	storeKey: "hbn:storeKey",
 	writtenBy: "hbn:writtenBy",

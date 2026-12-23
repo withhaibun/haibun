@@ -61,8 +61,17 @@ export type TStepRan = { ranVia: string; ranOn?: string };
 export type TStepRecord = Record<string, unknown> & TLeveledFields;
 
 /** A step's record at its start, written at `at` (an ISO time), which is also its `generatedAtTime`. It states every field the
- *  SeqPath schema requires, so a reader that reads the record during the step reads a whole record. */
-export function startRecord(actualityFeature: string, featureStep: TFeatureStep, authorization: TStepAuthorization, ran: TStepRan, call: TStepCall, at: string): TStepRecord {
+ *  SeqPath schema requires, so a reader that reads the record during the step reads a whole record. `sourcePath` names the file that states
+ *  the step's line, where a package holds it. */
+export function startRecord(
+	actualityFeature: string,
+	featureStep: TFeatureStep,
+	authorization: TStepAuthorization,
+	ran: TStepRan,
+	call: TStepCall,
+	sourcePath: string | undefined,
+	at: string,
+): TStepRecord {
 	const params = paramsOf(featureStep);
 	const record: TStepRecord = {
 		[SEQ_PATH_FIELD.id]: formatRecordName({ actuality: actualityFeature, path: featureStep.seqPath }),
@@ -90,7 +99,7 @@ export function startRecord(actualityFeature: string, featureStep: TFeatureStep,
 		...(authorization.capabilityAction === undefined ? {} : { [SEQ_PATH_FIELD.capabilityAction]: authorization.capabilityAction }),
 		...(authorization.allowedAction === undefined ? {} : { [SEQ_PATH_FIELD.allowedAction]: authorization.allowedAction }),
 		...(authorization.controller === undefined ? {} : { [LinkRelations.PERFORMED_BY.rel]: authorization.controller }),
-		...(featureStep.source?.path ? { [SEQ_PATH_FIELD.path]: featureStep.source.path } : {}),
+		...(sourcePath === undefined ? {} : { [SEQ_PATH_FIELD.sourcePath]: sourcePath }),
 	};
 	if (featureStep.seqPath.length > 1) {
 		record[LinkRelations.PART_OF.rel] = formatRecordName({ actuality: actualityFeature, path: featureStep.seqPath.slice(0, -1) });
@@ -219,6 +228,7 @@ export function levelRecord(
 		[SEQ_PATH_FIELD.actualityLevel]: level,
 		[LinkRelations.ACCESS_LEVEL.rel]: accessLevel,
 		...(source === undefined ? {} : { [SEQ_PATH_FIELD.path]: source }),
+		...(move.featureSourcePath === undefined ? {} : { [SEQ_PATH_FIELD.sourcePath]: move.featureSourcePath }),
 		...(partOf === undefined ? {} : { [LinkRelations.PART_OF.rel]: formatRecordName(partOf) }),
 		...(precededBy === undefined ? {} : { [LinkRelations.PRECEDED_BY.rel]: formatRecordName(precededBy) }),
 	};

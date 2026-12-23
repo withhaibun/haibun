@@ -1,21 +1,14 @@
+import { runSubjectOf } from "../domains/run-subject.js";
 import { describe, expect, it } from "vitest";
-import { EARL_OUTCOME, TEST_CASE_KIND } from "@haibun/core/lib/domains/earl.js";
+import { EARL_OUTCOME, TEST_CASE_KIND, TEST_SUBJECT_KIND } from "@haibun/core/lib/domains/earl.js";
 import { Access } from "@haibun/core/lib/domains/access-levels.js";
 import { LifecycleEvent, STATUS, VERDICT, type TStepEvent, type TVerdict } from "@haibun/core/lib/domains/protocol.js";
 import { READING } from "@haibun/core/lib/steps/domains/stepper.js";
 import { WAYFARE_STEPPER } from "@haibun/core/lib/steps/domains/waypoint-call.js";
-import {
-	ACTUALITY_ASSERTOR,
-	configSubject,
-	featureAssertions,
-	OUTCOME_OF_FEATURE_END,
-	waypointAssertions,
-	withStepEvent,
-	type TApplying,
-	type TWaypointReached,
-} from "./run-assertions.js";
+import { ACTUALITY_ASSERTOR, featureAssertions, OUTCOME_OF_FEATURE_END, waypointAssertions, withStepEvent, type TApplying, type TWaypointReached } from "./run-assertions.js";
 
-const SUBJECT = configSubject("file:///suite/tests/config.json");
+const SOURCE = "suite/tests/config.json";
+const SUBJECT = runSubjectOf(SOURCE, "tests/config.json", TEST_SUBJECT_KIND.config);
 
 /** A step's event at `id`, of the stepper and action `called`, as a run emits it: its start, or its end with `verdict`. */
 function stepEvent(id: string, line: string, called: { stepperName: string; actionName: string }, end?: { verdict: TVerdict; error?: string }): TStepEvent {
@@ -44,14 +37,10 @@ function read(events: TStepEvent[]): { applying: TApplying; reached: TWaypointRe
 	return { applying, reached };
 }
 
-describe("a config's test subject", () => {
-	it("is the config by its file's URL, with the file's path from the top of its repository where a checkout holds it", () => {
-		expect(SUBJECT).toEqual({ id: "file:///suite/tests/config.json", url: "file:///suite/tests/config.json" });
-		expect(configSubject("file:///suite/tests/config.json", "tests/config.json")).toEqual({
-			id: "file:///suite/tests/config.json",
-			url: "file:///suite/tests/config.json",
-			sourcePath: "tests/config.json",
-		});
+describe("the test subject of a run", () => {
+	it("is the file by its source, where a package in a checkout holds it, and else by its path outside a package", () => {
+		expect(SUBJECT).toEqual({ id: SOURCE, kind: TEST_SUBJECT_KIND.config, sourcePath: SOURCE });
+		expect(runSubjectOf(undefined, "one%20two/e2e.json", TEST_SUBJECT_KIND.suite)).toEqual({ id: "one%20two/e2e.json", kind: TEST_SUBJECT_KIND.suite });
 	});
 });
 
@@ -107,7 +96,7 @@ describe("a supervised run's assertions", () => {
 			step: "17-1.0",
 			results: [
 				{
-					test: { id: "file:///suite/tests/config.json#/features/a.feature", name: "/features/a", kind: TEST_CASE_KIND.feature, accessLevel: Access.public },
+					test: { id: "suite/tests/config.json#/features/a.feature", name: "/features/a", kind: TEST_CASE_KIND.feature, accessLevel: Access.public },
 					result: { outcome: EARL_OUTCOME.untested },
 				},
 			],
@@ -115,10 +104,10 @@ describe("a supervised run's assertions", () => {
 		expect(Object.values(OUTCOME_OF_FEATURE_END)).toEqual([EARL_OUTCOME.passed, EARL_OUTCOME.failed, EARL_OUTCOME.untested, EARL_OUTCOME.cantTell]);
 	});
 
-	it("state the path of the feature's file from the top of its repository on the feature's test case, where the feature's end states it", () => {
+	it("state the source of the feature's file on the feature's test case, where the feature's end states it", () => {
 		const ended = { record: "17-1.0", path: "/features/a.feature", name: "/features/a", status: STATUS.completed, sourcePath: "suite/tests/features/a.feature" };
 		expect(featureAssertions(SUBJECT, ended, Access.public, Access.public).results[0]?.test).toEqual({
-			id: "file:///suite/tests/config.json#/features/a.feature",
+			id: "suite/tests/config.json#/features/a.feature",
 			name: "/features/a",
 			kind: TEST_CASE_KIND.feature,
 			sourcePath: "suite/tests/features/a.feature",

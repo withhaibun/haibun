@@ -8,7 +8,7 @@ import {
 	savedDeclarationDomainDefinition,
 	type TSavedDeclaration,
 } from "../lib/domains/saved-declaration.js";
-import { DeclarationOriginSchema, ORIGIN_IN, type TDeclarationOrigin } from "../lib/domains/declared-at.js";
+import { DeclarationOriginSchema, ORIGIN_IN, originSource, type TDeclarationOrigin } from "../lib/domains/declared-at.js";
 import { REFUSAL_CAUSE } from "../lib/domains/refusal.js";
 import { CausedRefusal, REMEDY, actionRefused } from "../lib/transport/domains/rpc-wire.js";
 import { typeCollectionRemedy } from "../lib/domains/references.js";
@@ -191,7 +191,7 @@ export class WayfareStepper extends AStepper implements IHasCycles {
 		startActuality: (features) => {
 			this.refuseCycles();
 			const at = recordTime(this.getWorld());
-			this.featureWaypoints = features.map((feature) => this.inScopeOf(feature.path, () => featureReach(feature, this.waypointRules(), at)));
+			this.featureWaypoints = features.map((feature) => this.inScopeOf(feature.path, () => featureReach(this.getWorld(), feature, this.waypointRules(), at)));
 		},
 		// Writes the record of each feature's waypoints the store doesn't hold, and states each saved declaration again from its record once,
 		// as the first feature starts, so a read of every record doesn't grow each later feature's start with the records the store
@@ -259,7 +259,7 @@ export class WayfareStepper extends AStepper implements IHasCycles {
 				gwta: `save declaration {statements: ${DOMAIN_STATEMENT_LINES}}`,
 				capability: WAYFARE_ACTIONS.saveDeclaration,
 				contract: { products: SAVED_DECLARATION_DOMAIN, written: WRITE_VERB.merge, changes: [] },
-				action: async ({ statements }, featureStep) => actionOKWithProducts(await this.saveDeclaration(statements, originOf(featureStep))),
+				action: async ({ statements }, featureStep) => actionOKWithProducts(await this.saveDeclaration(statements, originOf(this.getWorld(), featureStep))),
 			},
 			runSavedWaypoint: {
 				description:
@@ -553,7 +553,14 @@ export class WayfareStepper extends AStepper implements IHasCycles {
 		// Saving the same lines again returns the existing record; every other outcome that is already a rule's is refused before the record is written.
 		const held = await world.shared.getStore().readRecord({ label: SAVED_DECLARATION_LABEL, schema: SavedDeclarationSchema }, parts.outcome, AccessQuery.all);
 		if (held !== undefined && sameLines(held, { statements })) return held;
-		const declaration = { id: parts.outcome, statements, origin: located.data, generatedAtTime: recordTime(world), accessLevel: SAVED_DECLARATION_LEVEL };
+		const declaration = {
+			id: parts.outcome,
+			statements,
+			origin: located.data,
+			...originSource(located.data),
+			generatedAtTime: recordTime(world),
+			accessLevel: SAVED_DECLARATION_LEVEL,
+		};
 		this.stateSavedWaypoints([{ declaration, parts }], ({ in: line, source: at }) => resolver.statementOfLine(line, at, [0]));
 		return declaration;
 	}

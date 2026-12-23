@@ -20,14 +20,11 @@ export type TCriteriaSources = {
 	readonly features: readonly TSuiteFeature[];
 };
 
-/** How the criteria link files where the instance holds them: a target a requirement conforms to, by its record, and a feature of a
- *  config's run, by the config's URL and the feature's path, with the file that declares it and the config's file it is asserted of. */
-export type TCriteriaLinks = {
-	readonly target: (record: TIndividualAddress) => TSourceLink | undefined;
-	readonly feature: (config: string, path: string) => Pick<TCriterion, "source" | "subject">;
-};
+/** How the criteria link files where the instance holds them: a target a requirement conforms to, by its record, and a file
+ *  a record names as its source. */
+export type TCriteriaLinks = { readonly target: (record: TIndividualAddress) => TSourceLink | undefined; readonly source: (sourcePath: string) => TSourceLink | undefined };
 /** The links of criteria where the instance holds no files. */
-export const NO_LINKS: TCriteriaLinks = { target: () => undefined, feature: () => ({}) };
+export const NO_LINKS: TCriteriaLinks = { target: () => undefined, source: () => undefined };
 
 /** The criteria of `sources` and `read`, in the order they are listed: the requirements, the waypoints, the watched statements, each
  *  feature as its latest run left it, then the test cases a requirement names. A test case listed by its kind and named by a
@@ -35,6 +32,11 @@ export const NO_LINKS: TCriteriaLinks = { target: () => undefined, feature: () =
  *  evaluated is unknown. Each file a criterion names is linked through `links`. */
 export function criteriaOf({ waypoints, watched, features }: TCriteriaSources, read: TCriteriaVerdicts, links: TCriteriaLinks = NO_LINKS): TCriterion[] {
 	const testOf = new Map(read.tests.map((test) => [test.id, test]));
+	/** The links of a feature of a config's run: the file that declares it, and the config's file, whose id is its source path. */
+	const featureLinks = (config: string, sourcePath: string | undefined): Pick<TCriterion, "source" | "subject"> => {
+		const [source, subject] = [sourcePath === undefined ? undefined : links.source(sourcePath), links.source(config)];
+		return { ...(source === undefined ? {} : { source }), ...(subject === undefined ? {} : { subject }) };
+	};
 	const NO_RELATIONS = { tests: [], targets: [], parts: [], wholes: [] };
 	const testCase = (id: string, kind: TTestCaseKind, name: string, verdict: TVerdict, linked: Pick<TCriterion, "source" | "subject" | "generatedBy"> = {}): TCriterion => {
 		const record = { persistedAs: EARL_LABEL.testCase, id };
@@ -77,13 +79,12 @@ export function criteriaOf({ waypoints, watched, features }: TCriteriaSources, r
 		}),
 		...waypoints.map(({ outcome, verdict }) => testCase(waypointTestCase(outcome).id, TEST_CASE_KIND.waypoint, outcome, verdict)),
 		...watched.map(({ standingQuery, name, verdict }) => testCase(watchedTestCase(standingQuery.id).id, TEST_CASE_KIND.watchedStatement, name, verdict ?? VERDICT.unknown)),
-		...latestFeatures(features).map(({ config, path, outcome, generatedBy }) =>
-			testCase(featureTestId(config, path), TEST_CASE_KIND.feature, path, TEST_VERDICT_OF_OUTCOME[outcome], { ...links.feature(config, path), generatedBy }),
+		...latestFeatures(features).map(({ config, path, sourcePath, outcome, generatedBy }) =>
+			testCase(featureTestId(config, path), TEST_CASE_KIND.feature, path, TEST_VERDICT_OF_OUTCOME[outcome], { ...featureLinks(config, sourcePath), generatedBy }),
 		),
-		...read.tests.map(({ id, kind, name, verdict }) => {
-			const feature = kind === TEST_CASE_KIND.feature ? featureOfTestId(id) : undefined;
-			return testCase(id, kind, name, verdict, feature === undefined ? {} : links.feature(feature.config, feature.path));
-		}),
+		...read.tests.map(({ id, kind, name, sourcePath, verdict }) =>
+			testCase(id, kind, name, verdict, kind === TEST_CASE_KIND.feature ? featureLinks(featureOfTestId(id).config, sourcePath) : {}),
+		),
 	];
 	const first = new Map<string, TCriterion>();
 	for (const criterion of listed) if (!first.has(criterion.address)) first.set(criterion.address, criterion);

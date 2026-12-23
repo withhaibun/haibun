@@ -11,7 +11,7 @@ import { recordsNamed } from "../../records/pipelines/record-reads.js";
 import type { IQuadStore } from "../../steps/ports.js";
 import { BACKGROUND_LINES_FIELD, BackgroundLinesSchema } from "../domains/trace-records.js";
 
-/** The backgrounds a record names: their config by its file's URL, and the digest of the options and environment they load under. */
+/** The backgrounds a record names: their config by the id of its test subject, and the digest of the options and environment they load under. */
 export type TBackgroundsKey = { config: string; options: string };
 
 /** The id of the record of the backgrounds `key` names, so a later load under the same config and options replaces it. */

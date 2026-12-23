@@ -270,16 +270,16 @@ export default class ShuStepper extends AStepper implements IHasOptions {
 			},
 			...(opensAt ? { viewHash: opensAt } : {}),
 		});
-		/** The page at an address of `route`, with `content` until its scripts run. `no-store` forbids a cached copy, since the page carries the
+		/** The page at the address of a request, with `content` until its scripts run. `no-store` forbids a cached copy, since the page carries the
 		 *  hydration of its request. */
-		const page = (c: Context, route: string, addressHash?: string, content?: string): string => {
-			const { html, policy } = servedPage(route, { ...hydration(), ...(addressHash === undefined ? {} : { addressHash }) }, content);
+		const page = (c: Context, addressHash?: string, content?: string): string => {
+			const { html, policy } = servedPage(c.req.url, { ...hydration(), ...(addressHash === undefined ? {} : { addressHash }) }, content);
 			c.header("Cache-Control", "no-store, must-revalidate");
 			c.header("Pragma", "no-cache");
 			c.header("Content-Security-Policy", policy);
 			return html;
 		};
-		webserver.addRoute("get", path, { description: `Shu SPA mounted at ${path}` }, (c: Context) => c.html(page(c, path)));
+		webserver.addRoute("get", path, { description: `Shu SPA mounted at ${path}` }, (c: Context) => c.html(page(c)));
 		const addresses = { getWorld: () => this.getWorld(), webserver, bundles: servedBundles, page, pairingPage: settings.pairingPage };
 		serveRecordRoutes(addresses);
 		serveSourceRoute(addresses);

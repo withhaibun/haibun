@@ -2,6 +2,7 @@ import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
+import { DatabaseSync } from "node:sqlite";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Access, declaredLevels, AccessQuery } from "../../domains/resources.js";
@@ -71,6 +72,36 @@ describe("SqliteQuadLayer file persistence, WAL, and readOnly", () => {
 		expect(() => new SqliteQuadLayer({ path: file, wal: false, readOnly: false, bound: 0 })).toThrow(storeLimitRefusal(file, 0));
 	});
 
+	it("holds a field beside the edge that names the same record, and keys a file made without the edge's type again with each quad it holds", () => {
+		const file = tempFile("keyed.sqlite");
+		const quad = (subject: string, objectType?: string): TQuad => ({
+			accessLevel: Access.private,
+			namedGraph: "g",
+			subject,
+			predicate: "config",
+			object: "suite/config.json",
+			...(objectType === undefined ? {} : { objectType }),
+			timestamp: 1,
+		});
+		const old = new DatabaseSync(file);
+		old.exec(`CREATE TABLE quads (named_graph TEXT NOT NULL, subject TEXT NOT NULL, predicate TEXT NOT NULL, object_json TEXT NOT NULL, object_type TEXT,
+			access_level TEXT NOT NULL, timestamp INTEGER NOT NULL, PRIMARY KEY (named_graph, subject, predicate, object_json))`);
+		const insert = old.prepare("INSERT INTO quads VALUES (?, ?, ?, ?, ?, ?, ?)");
+		for (const { namedGraph, subject, predicate, object, objectType, accessLevel, timestamp } of [quad("literal"), quad("edge", "Config")])
+			insert.run(namedGraph, subject, predicate, JSON.stringify(object), objectType === undefined ? null : objectType, accessLevel, timestamp);
+		old.close();
+		const reader = new SqliteQuadLayer({ path: file, wal: false, readOnly: true, bound: BOUND });
+		expect([...reader], "a read-only connection reads the file as it is").toEqual([quad("literal"), quad("edge", "Config")]);
+		reader.close();
+		const layer = new SqliteQuadLayer({ path: file, wal: true, readOnly: false, bound: 4 });
+		layer.add(quad("edge"));
+		layer.add(quad("edge"));
+		expect([...layer]).toEqual([quad("literal"), quad("edge", "Config"), quad("edge")]);
+		layer.delete(quad("edge", "Config"));
+		expect(layer.ofSubject("g", "edge")).toEqual([quad("edge")]);
+		layer.close();
+	});
+
 	it("reads the quads of a graph, a predicate and an object, and of an object in every graph, and no other quad of the predicate", () => {
 		const layer = new SqliteQuadLayer({ path: tempFile("indexed.sqlite"), wal: false, readOnly: false, bound: BOUND });
 		const quad = (namedGraph: string, subject: string, predicate: string, object: unknown): TQuad => ({
@@ -112,7 +143,7 @@ describe("SqliteQuadLayer file persistence, WAL, and readOnly", () => {
 			'const { DatabaseSync } = require("node:sqlite");',
 			`const db = new DatabaseSync(${JSON.stringify(file)});`,
 			'db.exec("BEGIN IMMEDIATE");',
-			"db.prepare(\"INSERT INTO quads (named_graph, subject, predicate, object_json, object_type, access_level, timestamp) VALUES ('g', 'held', 'p', '\\\"o\\\"', NULL, 'private', 1)\").run();",
+			"db.prepare(\"INSERT INTO quads (named_graph, subject, predicate, object_json, object_type, access_level, timestamp) VALUES ('g', 'held', 'p', '\\\"o\\\"', '', 'private', 1)\").run();",
 			'process.stdout.write("held");',
 			"Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 500);",
 			'db.exec("COMMIT");',

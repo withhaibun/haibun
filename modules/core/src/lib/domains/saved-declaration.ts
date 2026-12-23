@@ -1,7 +1,7 @@
 /** The saved declaration type: statements a feature can declare, a waypoint with its proof and its wayfare or a type, parsed once as
  *  they are saved, which the instance states again from their statements as each feature starts after a restart. */
 import * as z from "zod";
-import { PROV_PLAN } from "./vocabularies.js";
+import { DECLARED_IN, PROV_PLAN } from "./vocabularies.js";
 import { Access, LinkRelations, PersistedVertexSchema, type TDomainDefinition } from "./resources.js";
 import { DeclarationOriginSchema, declareDomain, ORIGIN_IN, originSaid, type TDeclarationOrigin } from "./declared-at.js";
 import { StatedStatementSchema } from "../steps/domains/statement-value.js";
@@ -17,6 +17,8 @@ export const SavedDeclarationSchema = PersistedVertexSchema.extend({
 	statements: z.array(StatedStatementSchema).min(1),
 	/** Where the declaration was stated: a feature's step, or the step of a call outside a feature. */
 	origin: DeclarationOriginSchema,
+	/** The source of the file that states it, where a package holds the file. */
+	sourcePath: z.string().min(1).optional(),
 	generatedAtTime: z.string(),
 });
 export type TSavedDeclaration = z.infer<typeof SavedDeclarationSchema>;
@@ -35,7 +37,12 @@ export const savedDeclarationDomainDefinition: TDomainDefinition = declareDomain
 		accessLevel: SAVED_DECLARATION_LEVEL,
 		type: PROV_PLAN,
 		id: "id",
-		properties: { id: LinkRelations.IDENTIFIER.rel, statements: LinkRelations.STEP.rel, origin: LinkRelations.SOURCE_PATH.rel },
+		properties: {
+			id: LinkRelations.IDENTIFIER.rel,
+			statements: LinkRelations.STEP.rel,
+			origin: { rel: LinkRelations.TAG.rel, iri: DECLARED_IN },
+			sourcePath: LinkRelations.SOURCE_PATH.rel,
+		},
 		displayLabel: "id",
 		sortColumns: { generatedAtTime: "TIMESTAMPTZ" },
 	},

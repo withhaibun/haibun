@@ -52,7 +52,6 @@ import { execFileSync } from "node:child_process";
 import { gitEnv } from "@haibun/core/lib/adapters/listed-files.js";
 import nodeFS from "node:fs";
 import path from "node:path";
-import { pathToFileURL } from "node:url";
 import { getConfigFromBase } from "./pipelines/specl.js";
 import { processBaseEnvToOptionsAndErrors } from "./domains/base-options.js";
 import { CAUSE } from "@haibun/core/lib/actuality/domains/feature-trace.js";
@@ -62,7 +61,6 @@ import { RECORDS_STORE_FILE } from "@haibun/core/lib/records/domains/suite.js";
 import { QuadLayer } from "@haibun/core/lib/records/machines/quad-layer.js";
 import { fileSystem } from "./adapters/processes.js";
 import { emptyOutcome } from "./pipelines/run-outcome.js";
-import { runSubjectOf } from "./pipelines/run-records.js";
 import { freePort, getDefaultWorld } from "@haibun/core/lib/test/lib.js";
 import { addStepperConcerns } from "@haibun/core/phases/Executor.js";
 import { DEFAULT_HOST_ID } from "@haibun/core/lib/domains/host-id.js";
@@ -70,7 +68,7 @@ import { getStepperOptionName } from "@haibun/core/lib/domains/util.js";
 import { readUpTo } from "@haibun/core/lib/records/pipelines/record-reads.js";
 import { MAX_PAGE_ROWS } from "@haibun/core/lib/domains/hypermedia.js";
 import { SEQ_PATH_LABEL, AccessQuery } from "@haibun/core/lib/domains/resources.js";
-import { EARL_LABEL, EARL_OUTCOME, waypointTestCase } from "@haibun/core/lib/domains/earl.js";
+import { EARL_LABEL, EARL_OUTCOME, TEST_SUBJECT_KIND, waypointTestCase } from "@haibun/core/lib/domains/earl.js";
 import { INSTANCE_LABEL, instanceServes } from "./domains/instance.js";
 import { RpcRefusalSchema } from "@haibun/core/lib/transport/domains/rpc-wire.js";
 import { SEQ_PATH_EDGE, SEQ_PATH_FIELD } from "@haibun/core/lib/seq-path.js";
@@ -125,7 +123,7 @@ class SupervisorWithHeldRun extends InstanceStepper {
 			standing,
 			naming: HELD_NAMING,
 			stated: {},
-			subject: runSubjectOf("/held/config.json"),
+			subject: supervisorPorts.runSubject("/held/config.json", TEST_SUBJECT_KIND.config),
 			levels: new Map(),
 			writing: Promise.resolve(),
 		};
@@ -549,8 +547,11 @@ describe("a suite's run of a config to its end", () => {
 		expect(info).toHaveBeenCalledWith(expect.stringMatching(/^\[tests\] planned: 0 stale, \d+ current$/));
 		expect(forked).not.toHaveBeenCalled();
 		const store = supervisor.getWorld().shared.getStore();
-		const [subject] = await readUpTo(store, { accessLevel: AccessQuery.all, label: EARL_LABEL.testSubject }, MAX_PAGE_ROWS);
-		expect(subject?.url, "the config is the test subject").toBe(pathToFileURL(config).href);
+		const subjects = await readUpTo(store, { accessLevel: AccessQuery.all, label: EARL_LABEL.testSubject }, MAX_PAGE_ROWS);
+		expect(
+			subjects.find(({ kind }) => kind === TEST_SUBJECT_KIND.config),
+			"the config is a test subject",
+		).toMatchObject(supervisorPorts.runSubject(config, TEST_SUBJECT_KIND.config));
 		const results = await readUpTo(store, { accessLevel: AccessQuery.all, label: EARL_LABEL.testResult }, MAX_PAGE_ROWS);
 		expect(
 			results.filter(({ outcome }) => outcome !== EARL_OUTCOME.passed).map(({ outcome, info }) => [outcome, info]),

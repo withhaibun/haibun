@@ -4,9 +4,9 @@
  * feature ended, made by the feature's level record, and an EARL assertion of each waypoint a line reached, made by the record of that line
  * in the run's actuality. Each assertion is written through the one EARL writer, `writeEachEarlAssertions`.
  */
-import { pathToFileURL } from "node:url";
+import type { TRunSubject } from "../domains/run-subject.js";
 import * as z from "zod";
-import { EARL_LABEL, TEST_SUBJECT_EDGE, waypointTestCase } from "@haibun/core/lib/domains/earl.js";
+import { EARL_LABEL, TEST_SUBJECT_EDGE, waypointTestCase, type TStatedSubject } from "@haibun/core/lib/domains/earl.js";
 import { EVENT_TYPE, LIFECYCLE_STAGE } from "@haibun/core/lib/domains/protocol.js";
 import { sharedTestCaseLevel, writeEachEarlAssertions } from "@haibun/core/lib/records/pipelines/earl-assertions.js";
 import { writeBound } from "@haibun/core/lib/domains/capability-context.js";
@@ -24,21 +24,14 @@ import { EVENT_KIND } from "@haibun/core/lib/domains/protocol.js";
 import { SEQ_PATH_EDGE } from "@haibun/core/lib/actuality/domains/seq-path.js";
 import type { TExternal } from "@haibun/core/lib/actuality/domains/feature-trace.js";
 import type { IEventLogger } from "@haibun/core/lib/steps/ports.js";
-import { configSubject, FEATURE_ENDS, featureAssertions, waypointAssertions, type TWaypointReached } from "../derivations/run-assertions.js";
+import { FEATURE_ENDS, featureAssertions, waypointAssertions, type TWaypointReached } from "../derivations/run-assertions.js";
 import { emptyOutcome, readRunEvent, type TRunRead } from "./run-outcome.js";
-
-/** The test subject of a run of a config's file, or of a suite's: the file by its URL, with its path from the top of its repository. */
-export type TRunSubject = ReturnType<typeof configSubject>;
-
-/** Returns the test subject of a run of the config or suite file `file`, by its absolute path, with `sourcePath`, its path from the top of
- *  its repository, where a checkout holds it. */
-export const runSubjectOf = (file: string, sourcePath?: string): TRunSubject => configSubject(pathToFileURL(file).href, sourcePath);
 
 /** The level a record of `type` is written at by the call in progress: the broadest level EARL's declaration of the type allows it. */
 const levelOf = (type: string): AccessLevel => writtenAt(undefined, { type, levels: ACCESS_BROADEST_FIRST }, writeBound());
 
 /** The test subject as a write of it states it: with the level the call in progress writes a test subject at. */
-const leveledSubject = (subject: TRunSubject) => ({ ...subject, accessLevel: levelOf(EARL_LABEL.testSubject) });
+const leveledSubject = (subject: TStatedSubject) => ({ ...subject, accessLevel: levelOf(EARL_LABEL.testSubject) });
 
 /** Writes the record of the config a run executes at `at` (an ISO time), as the test subject each of its assertions names, and, where a
  *  suite runs the config, the record of `suite`, the suite's file, with the config as part of it. */
@@ -77,7 +70,7 @@ export async function writeFeatureAssertion(store: IQuadStore, subject: TRunSubj
 
 /** Writes the assertion of each waypoint a line of a run reached at `at` (an ISO time), made by the record of that line in the
  *  actuality `naming` names. */
-export async function writeWaypointAssertions(store: IQuadStore, subject: TRunSubject, naming: TLevelNaming, reached: readonly TWaypointReached[], at: string): Promise<void> {
+export async function writeWaypointAssertions(store: IQuadStore, subject: TStatedSubject, naming: TLevelNaming, reached: readonly TWaypointReached[], at: string): Promise<void> {
 	if (reached.length === 0) return;
 	const recordOf = (seqPath: string): string => {
 		const path = parseSeqPath(seqPath);

@@ -68,8 +68,8 @@ export const StandingQuerySchema = PersistedVertexSchema.extend({
 	name: z.string().min(1),
 	/** The statement the standing query evaluates, which dispatch reads, with its canonical line. */
 	statement: StatedStatementSchema,
-	/** The path, from the top of its repository, of the file that declares what it evaluates: a waypoint's rule, or the line that watches
-	 *  the statement. Absent where the line that registered it stated no source a package holds. Its test case states the same path. */
+	/** The source of the file that declares what it evaluates: a waypoint's rule, or the line that watches the statement. Absent where the line
+	 *  that registered it stated no source a package holds. Its test case states the same source. */
 	sourcePath: z.string().min(1).optional(),
 	/** The verdict of its last evaluation. Absent where it hasn't been evaluated. */
 	verdict: z.enum(VERDICT).optional(),

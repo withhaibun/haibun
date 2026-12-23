@@ -35,11 +35,14 @@ export function declaringCaller(declaring: string, stack: string | undefined): T
 /** The discriminator of a declaration's origin. */
 export const ORIGIN_IN = { module: "module", feature: "feature", call: "call", stack: "stack" } as const;
 
+/** The file that states a declaration, as a record states a source (`sourcePathOf`), where a package in a checkout holds it. */
+const SourcePathSchema = z.string().min(1).optional();
+
 /** Where a domain was declared: a module's call of declareDomain, as its source in its package names it, the step of a feature that
  *  states `set of … by …`, or the step a call made outside a feature, such as an RPC or MCP call. */
 export const DeclarationOriginSchema = z.discriminatedUnion("in", [
-	z.object({ in: z.literal(ORIGIN_IN.module), module: z.string().min(1), line: z.number().int(), column: z.number().int() }).strict(),
-	z.object({ in: z.literal(ORIGIN_IN.feature), path: z.string().min(1), seqPath: z.string().min(1) }).strict(),
+	z.object({ in: z.literal(ORIGIN_IN.module), module: z.string().min(1), line: z.number().int(), column: z.number().int(), sourcePath: SourcePathSchema }).strict(),
+	z.object({ in: z.literal(ORIGIN_IN.feature), path: z.string().min(1), seqPath: z.string().min(1), sourcePath: SourcePathSchema }).strict(),
 	// U-DECISION: a domain a call declares outside a feature, such as an RPC's `set of … by …`, states the call's seqPath, since it doesn't have a feature's path.
 	z.object({ in: z.literal(ORIGIN_IN.call), seqPath: z.string().min(1) }).strict(),
 ]);
@@ -91,6 +94,11 @@ export function declareTargets<const T extends Readonly<Record<string, TTargetEn
 
 /** Returns a declaration's origin, resolving a call site to its module's source through `resolve`. */
 export const resolvedOrigin = (origin: TDeclaredOrigin, resolve: TResolveOrigin): TDeclarationOrigin => (origin.in === ORIGIN_IN.stack ? resolve(origin.site) : origin);
+
+/** Returns the source of the file that states a declaration, as a field of its record, or no field where no package's file states it, as where
+ *  a call does. */
+export const originSource = (origin: TDeclarationOrigin): { sourcePath?: string } =>
+	origin.in === ORIGIN_IN.call || origin.sourcePath === undefined ? {} : { sourcePath: origin.sourcePath };
 
 /** Returns a declaration's origin as text: a module's source and line, a feature's path and step, or a call's step. */
 export const originSaid = (origin: TDeclarationOrigin): string =>

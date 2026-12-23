@@ -113,7 +113,11 @@ describe("the source that declares a step", () => {
 		const world = getDefaultWorld();
 		addStepperConcerns(world, [stepper]);
 		const origin = world.domains["origin-probe"]?.origin;
-		expect(origin, "registration resolves the call site to the module's source").toMatchObject({ in: ORIGIN_IN.module, module: "@haibun/core/steps/root.test.ts" });
+		expect(origin, "registration resolves the call site to the module's source").toMatchObject({
+			in: ORIGIN_IN.module,
+			module: "@haibun/core/steps/root.test.ts",
+			sourcePath: "@haibun/core/modules/core/src/steps/root.test.ts",
+		});
 		const read = JSON.stringify([
 			stepDefinitions(world, new StepRegistry([stepper], world), RUN_AUTHORITY),
 			buildConcernCatalog(world.domains, []),
@@ -136,9 +140,8 @@ describe("the source link of a line of a feature", () => {
 	it("is the address the instance serves the file at where the bases don't name its package, and isn't linked where a package doesn't hold the file", () => {
 		const sources = declaredSources([], {}, getDefaultWorld());
 		const source = { package: "@haibun/core", path: "modules/core/src/steps/root.test.ts" };
-		expect(sources.read(source), "no declaration names the file").toBeUndefined();
+		expect(sources.read(source)?.text, "the instance returns its text though it linked no line of it, as after a restart").toBe(readFileSync(file, "utf-8"));
 		expect(sources.line({ path: file, lineNumber: 3 })?.href).toBe(`${sourceAddress(UNSERVED_RECORDS, source)}#L3`);
-		expect(sources.read(source)?.text, "and once a line does, the instance returns its text").toBe(readFileSync(file, "utf-8"));
 		expect(sources.line({ path: "/features/sent-as-text.feature", lineNumber: 1 })).toBeUndefined();
 	});
 

@@ -121,14 +121,14 @@ export const unreachedWaypoints = (path: string, { unreached }: TFeatureWaypoint
 /** The record of the relations of the feature `feature` names to its waypoints, written at `generatedAtTime`: the outcome of each waypoint
  *  it uses, each it defines and each it establishes. */
 export const featureWaypointsNode = (
-	feature: { path: string; name: string; source: string },
+	feature: { path: string; name: string; sourcePath: string | undefined },
 	{ outcomes, defines, establishes }: TFeatureWaypoints,
 	generatedAtTime: string,
 ): TNode => ({
 	[NODE_KEY.type]: FEATURE_WAYPOINTS_LABEL,
 	id: feature.path,
 	name: feature.name,
-	source: feature.source,
+	...(feature.sourcePath === undefined ? {} : { sourcePath: feature.sourcePath }),
 	uses: outcomes,
 	defines,
 	establishes,
@@ -136,7 +136,7 @@ export const featureWaypointsNode = (
 	accessLevel: FEATURE_WAYPOINTS_LEVEL,
 });
 
-const FEATURE_WAYPOINTS_RELATIONS = ["name", "source", "uses", "defines", "establishes"] as const;
+const FEATURE_WAYPOINTS_RELATIONS = ["name", "sourcePath", "uses", "defines", "establishes"] as const;
 /** Whether `record`, a record the store holds, states the relations `node` states, so a write of `node` changes no relation. */
 export const holdsRelationsOf = (record: TFeatureWaypointsRecord, node: TFeatureWaypointsRecord): boolean =>
 	FEATURE_WAYPOINTS_RELATIONS.every((key) => JSON.stringify(record[key]) === JSON.stringify(node[key]));

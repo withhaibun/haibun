@@ -7,8 +7,8 @@ import { referenceTo } from "../domains/unit.js";
 import { SEQ_PATH_LABEL } from "../../domains/record-labels.js";
 import { assertionResultMissingRefusal, causeInfo, featureOfTestId, featureTestId, latestFeatures, notFeatureTestIdSaid, suiteRunsOf } from "./suite-runs.js";
 
-const A = "file:///suite/a/config.json";
-const B = "file:///suite/b/config.json";
+const A = "suite/a/config.json";
+const B = "suite/b/config.json";
 const WAYPOINT = `${WAYPOINT_NAMESPACE}Opened`;
 const CHANGED: TCause = { kind: CAUSE.source, of: "src/a.ts", was: "1", now: "2", age: 10 };
 const SKIPPED: TCause = { kind: CAUSE.unchanged, age: 10 };
@@ -30,17 +30,18 @@ describe("suiteRunsOf", () => {
 		["3 result", { outcome: EARL_OUTCOME.failed }],
 		["4 result", { outcome: EARL_OUTCOME.passed }],
 	]);
-	const names = new Map([
-		[`${A}#/f.feature`, "f"],
-		[`${B}#/f.feature`, "f"],
-		[WAYPOINT, "Opened"],
+	const SOURCE = "suite/a/f.feature";
+	const names = new Map<string, { name: string; sourcePath?: string }>([
+		[`${A}#/f.feature`, { name: "f", sourcePath: SOURCE }],
+		[`${B}#/f.feature`, { name: "f" }],
+		[WAYPOINT, { name: "Opened" }],
 	]);
 
 	it("states each config's features with the cause of their run or skip, and its waypoints, and leaves out a subject that isn't a config", () => {
 		expect(suiteRunsOf([A, B], assertions, results, names)).toEqual({
 			configs: [A, B],
 			features: [
-				{ config: A, path: "/f.feature", name: "f", outcome: EARL_OUTCOME.passed, at: "t", generatedBy: "1 step", cause: CHANGED },
+				{ config: A, path: "/f.feature", name: "f", sourcePath: SOURCE, outcome: EARL_OUTCOME.passed, at: "t", generatedBy: "1 step", cause: CHANGED },
 				{ config: B, path: "/f.feature", name: "f", outcome: EARL_OUTCOME.untested, at: "t", generatedBy: "2 step", cause: SKIPPED },
 			],
 			waypoints: [{ config: A, waypoint: "Opened", outcome: EARL_OUTCOME.failed, at: "t" }],

@@ -5,6 +5,7 @@
  * the ontology's records reads the records.
  */
 import { PROV_ACTIVITY, PROV_AGENT, PROV_ENTITY, SOSA_OBSERVATION } from "../../domains/vocabularies.js";
+import { originSource } from "../../domains/declared-at.js";
 import {
 	Access,
 	CLASS_LABEL,
@@ -129,6 +130,8 @@ export function ontologyToQuads(domains: Record<string, TRegisteredDomain>): TCl
 		// A class a type declares carries its declaration's description; a class a type names as its superclass from a
 		// standard vocabulary isn't described by a declaration.
 		quads.push(quadOf(persistedAs, ONTOLOGY_FIELD.description, d.description, CLASS_LABEL), quadOf(persistedAs, ONTOLOGY_FIELD.declaredIn, d.origin, CLASS_LABEL));
+		const { sourcePath } = originSource(d.origin);
+		if (sourcePath !== undefined) quads.push(quadOf(persistedAs, ONTOLOGY_FIELD.sourcePath, sourcePath, CLASS_LABEL));
 		const supers = subClassOf === undefined ? [] : Array.isArray(subClassOf) ? subClassOf : [subClassOf];
 		for (const s of supers) {
 			addClass(s);

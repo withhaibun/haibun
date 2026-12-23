@@ -3,19 +3,22 @@
  * reads of the store `ports` name. The store is the actuality's own or a suite's, since a supervisor's actuality writes the same records
  * that a suite's file holds.
  */
-import { EARL_ASSERTION_EDGE, EARL_LABEL } from "../../domains/earl.js";
+import { EARL_ASSERTION_EDGE, EARL_LABEL, TEST_SUBJECT_KIND, TestCaseSchema } from "../../domains/earl.js";
 import { holdsOneOf } from "../../steps/domains/quad-types.js";
 import { readIdOf } from "../derivations/record-iri.js";
 import { ACTUALITY_PRINCIPAL } from "../../steps/domains/contract.js";
 import type { TIndividualAddress } from "../../domains/references.js";
-import { CONFIG_URL_SCHEME, suiteRunsOf } from "../derivations/suite-runs.js";
+import { suiteRunsOf } from "../derivations/suite-runs.js";
 import type { TSuiteRuns } from "../domains/suite.js";
 import type { TTaskReadRefusal } from "../domains/task-state.js";
 import { referencedIds } from "../domains/unit.js";
 import { readBounded, readNamed, type TRead } from "./declared-edge-reads.js";
 import type { TTaskStatesPorts } from "./task-states.js";
 
-/** Reads the runs of the configs `ports`' store holds as test subjects whose URL is a file's, from the assertions the actuality made of
+/** What a run states of a test case beside its id. */
+const StatedTestSchema = TestCaseSchema.pick({ name: true, sourcePath: true });
+
+/** Reads the runs of the configs `ports`' store holds as test subjects of that kind, from the assertions the actuality made of
  *  them, with the assertions' subjects and test cases, or the refusal of a read that holds more records than the bound of a read. A
  *  caller reads the records its level allows. */
 export async function readSuiteRuns(ports: TTaskStatesPorts): Promise<TSuiteRuns | TTaskReadRefusal> {
@@ -31,8 +34,8 @@ export async function readSuiteRuns(ports: TTaskStatesPorts): Promise<TSuiteRuns
 		vertices.flatMap((vertex) => referencedIds(vertex[EARL_ASSERTION_EDGE.result]).map((id) => ({ persistedAs: EARL_LABEL.testResult, id }))),
 	);
 	if ("refused" in results) return results;
-	const configs = subjects.filter(({ vertex }) => String(vertex.url).startsWith(CONFIG_URL_SCHEME)).map(({ vertex }) => readIdOf(vertex));
-	return suiteRunsOf(configs, vertices, named(results), new Map(tests.map(({ vertex }) => [readIdOf(vertex), String(vertex.name)])));
+	const configs = subjects.filter(({ vertex }) => vertex.kind === TEST_SUBJECT_KIND.config).map(({ vertex }) => readIdOf(vertex));
+	return suiteRunsOf(configs, vertices, named(results), new Map(tests.map(({ vertex }) => [readIdOf(vertex), StatedTestSchema.parse(vertex)])));
 }
 
 /** The vertex of each of `read` by its id. */

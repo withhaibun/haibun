@@ -8,7 +8,6 @@ import { EventEmitter } from "node:events";
 import nodeFS from "node:fs";
 import path from "node:path";
 import { PassThrough } from "node:stream";
-import { pathToFileURL } from "node:url";
 import type { ChildProcess } from "node:child_process";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { CAUSE, READ_AS_STARTED, type TCause, type TEndedTrace } from "@haibun/core/lib/actuality/domains/feature-trace.js";
@@ -16,7 +15,7 @@ import { SEQ_PATH_EDGE, SEQ_PATH_FIELD } from "@haibun/core/lib/actuality/domain
 import { SOURCE_VERSION_LABEL, STORE_READ_LABEL } from "@haibun/core/lib/domains/record-labels.js";
 import { sourceVersionId } from "@haibun/core/lib/actuality/derivations/trace-records.js";
 import { gitEnv } from "@haibun/core/lib/adapters/listed-files.js";
-import { EARL_LABEL, EARL_OUTCOME, earlDomainDefinitions, TEST_CASE_KIND, TEST_SUBJECT_EDGE } from "@haibun/core/lib/domains/earl.js";
+import { EARL_LABEL, EARL_OUTCOME, earlDomainDefinitions, TEST_CASE_KIND, TEST_SUBJECT_EDGE, TEST_SUBJECT_KIND } from "@haibun/core/lib/domains/earl.js";
 import { registerDomains } from "@haibun/core/lib/domains/domains.js";
 import { MAX_PAGE_ROWS } from "@haibun/core/lib/domains/hypermedia.js";
 import { RECORDED_STATUS, STATUS, VERDICT } from "@haibun/core/lib/domains/protocol.js";
@@ -170,17 +169,17 @@ describe("a suite's records", () => {
 		expect(await runTheSuite(suite)).toBe(0);
 		expect(await runTheSuite(suite), "a later suite opens the same store").toBe(0);
 		const records = await recordsIn(store, [SEQ_PATH_LABEL, EARL_LABEL.testSubject, EARL_LABEL.testCase, EARL_LABEL.assertion, EARL_LABEL.testResult]);
-		const configUrl = pathToFileURL(config).href;
-		const suiteUrl = pathToFileURL(suite).href;
+		const configId = supervisorPorts.runSubject(config, TEST_SUBJECT_KIND.config).id;
+		const suiteId = supervisorPorts.runSubject(suite, TEST_SUBJECT_KIND.suite).id;
 		const subjects = records[EARL_LABEL.testSubject] ?? [];
-		expect(subjects.map(({ id }) => id).sort(), "the suite and its config are each one subject, which each suite's run names").toEqual([configUrl, suiteUrl].sort());
-		expect(referencedIds(subjects.find(({ id }) => id === configUrl)?.[TEST_SUBJECT_EDGE.isPartOf]), "the config is part of its suite").toEqual([suiteUrl]);
+		expect(subjects.map(({ id }) => id).sort(), "the suite and its config are each one subject, which each suite's run names").toEqual([configId, suiteId].sort());
+		expect(referencedIds(subjects.find(({ id }) => id === configId)?.[TEST_SUBJECT_EDGE.isPartOf]), "the config is part of its suite").toEqual([suiteId]);
 		expect(records[EARL_LABEL.testCase]?.map(({ kind }) => kind).sort(), "each test case states its kind").toEqual([TEST_CASE_KIND.feature, TEST_CASE_KIND.waypoint]);
 		expect(
 			records[SEQ_PATH_LABEL]?.filter(({ actualityLevel }) => actualityLevel === "actuality"),
 			"each suite's run holds its actuality",
 		).toHaveLength(2);
-		expect(records[EARL_LABEL.testCase]?.map(({ id }) => id).sort()).toEqual([`${configUrl}#${FEATURE}`, "urn:haibun:waypoint:Runs%20are%20counted"]);
+		expect(records[EARL_LABEL.testCase]?.map(({ id }) => id).sort()).toEqual([`${configId}#${FEATURE}`, "urn:haibun:waypoint:Runs%20are%20counted"]);
 		expect(records[EARL_LABEL.assertion], "each suite's run asserts its feature and its waypoint").toHaveLength(4);
 		const results = records[EARL_LABEL.testResult]?.map(({ outcome, info }) => ({ outcome, info }));
 		expect(results).toContainEqual({ outcome: EARL_OUTCOME.passed, info: '✗ variable runs is "1"\n✓ set runs to runs + 1\n✓ variable runs is "1"' });
@@ -270,7 +269,7 @@ describe("a direct run's records", () => {
 		const records = (await recordsIn(store, [SEQ_PATH_LABEL]))[SEQ_PATH_LABEL] ?? [];
 		const [actuality, feature] = ["actuality", "feature"].map((level) => records.find(({ actualityLevel }) => actualityLevel === level));
 		expect(actuality).toBeDefined();
-		expect(feature?.isPartOf, "the feature is part of the actuality").toEqual([{ "@id": `${SEQ_PATH_LABEL}:${String(actuality?.id)}` }]);
+		expect(referencedIds(feature?.isPartOf), "the feature is part of the actuality").toEqual([actuality?.id]);
 		expect(JSON.parse(String(actuality?.digest)), "the actuality states the digest of the sources its features could read").toHaveProperty("sources");
 	});
 
@@ -278,17 +277,17 @@ describe("a direct run's records", () => {
 		const { config, store } = aConfig();
 		expect(await runDirect(config)).toBe(0);
 		const records = await recordsIn(store, [SEQ_PATH_LABEL, SOURCE_VERSION_LABEL, EARL_LABEL.testSubject, EARL_LABEL.assertion]);
-		const configUrl = pathToFileURL(config).href;
+		const configId = supervisorPorts.runSubject(config, TEST_SUBJECT_KIND.config).id;
 		expect(
 			records[EARL_LABEL.testSubject]?.map(({ id }) => id),
 			"the config is the test subject",
-		).toEqual([configUrl]);
+		).toEqual([configId]);
 		expect(records[EARL_LABEL.assertion], "the feature's end is asserted").toHaveLength(1);
 		const levels = records[SEQ_PATH_LABEL] ?? [];
 		const [actuality, feature] = ["actuality", "feature"].map((level) => levels.find(({ actualityLevel }) => actualityLevel === level));
 		expect(actuality?.[SEQ_PATH_FIELD.machine], "the actuality states its machine's class").toEqual(expect.any(String));
 		expect(actuality?.[SEQ_PATH_FIELD.conditions], "the actuality states the digest of its conditions").toEqual(expect.any(String));
-		expect(referencedIds(actuality?.[SEQ_PATH_EDGE.config]), "the actuality states the config it ran").toEqual([configUrl]);
+		expect(referencedIds(actuality?.[SEQ_PATH_EDGE.config]), "the actuality states the config it ran").toEqual([configId]);
 		const own = records[SOURCE_VERSION_LABEL]?.find(({ source }) => source === feature?.path);
 		expect(own, "the feature's own file is a source version").toBeDefined();
 		expect(referencedIds(feature?.[SEQ_PATH_EDGE.used]), "the feature used its own file at its digest").toContain(own?.id);
@@ -353,21 +352,21 @@ describe("a suite's records read by the unification", () => {
 		close();
 		expect(result.ok).toBe(true);
 		const { suite: runs, criteria } = (await result.world.shared.get("unification")) as TUnification;
-		const configUrl = pathToFileURL(config).href;
-		const featureCase = { persistedAs: EARL_LABEL.testCase, id: featureTestId(configUrl, FEATURE) };
+		const configId = supervisorPorts.runSubject(config, TEST_SUBJECT_KIND.config).id;
+		const featureCase = { persistedAs: EARL_LABEL.testCase, id: featureTestId(configId, FEATURE) };
 		expect(
 			criteria.find(({ address }) => address === recordCriterionAddress(featureCase)),
 			"each feature is a criterion as its latest run left it",
 		).toMatchObject({ record: featureCase, kind: TEST_CASE_KIND.feature, verdict: VERDICT.proved });
-		expect(runs.configs).toEqual([configUrl]);
-		expect(runs.features).toMatchObject([{ config: configUrl, path: FEATURE, name: "/features/a", outcome: EARL_OUTCOME.passed, cause: CAUSE_OF_FEATURE }]);
-		expect(runs.waypoints).toMatchObject([{ config: configUrl, waypoint: "Runs are counted", outcome: EARL_OUTCOME.passed }]);
+		expect(runs.configs).toEqual([configId]);
+		expect(runs.features).toMatchObject([{ config: configId, path: FEATURE, name: "/features/a", outcome: EARL_OUTCOME.passed, cause: CAUSE_OF_FEATURE }]);
+		expect(runs.waypoints).toMatchObject([{ config: configId, waypoint: "Runs are counted", outcome: EARL_OUTCOME.passed }]);
 	});
 
 	it("state on a feature's test case the path of its file, which actuality's store reads once it attaches the repository's store", async () => {
 		const { suite, config, store } = aSuite();
 		expect(await runTheSuite(suite)).toBe(0);
-		const featureTest = featureTestId(pathToFileURL(config).href, FEATURE);
+		const featureTest = featureTestId(supervisorPorts.runSubject(config, TEST_SUBJECT_KIND.config).id, FEATURE);
 		const { [EARL_LABEL.testCase]: tests } = await recordsIn(store, [EARL_LABEL.testCase]);
 		expect(tests?.find(({ id }) => id === featureTest)).toMatchObject({ name: "/features/a", sourcePath: FEATURE_SOURCE });
 		const world = getDefaultWorld({});
@@ -414,7 +413,7 @@ describe("a suite's records read by the unification", () => {
 		const world = getDefaultWorld({});
 		registerDomains(world, [earlDomainDefinitions]);
 		const store = new FeatureVariables(world, layer).getStore();
-		const config = pathToFileURL(path.join(dir, "config.json")).href;
+		const config = supervisorPorts.runSubject(path.join(dir, "config.json"), TEST_SUBJECT_KIND.config).id;
 		const at = "2026-01-01T00:00:00Z";
 		const assertion = (n: number): TUnitWrite => ({
 			verb: WRITE_VERB.create,

@@ -30,6 +30,7 @@
  * open among them, spares the space until it ends. While a space is stopped, this process holds its port with a listener that
  * responds 503 with `Retry-After` and starts the space once, however many requests arrive, and closes before the space's instance binds.
  */
+import type { TRunSubject } from "./domains/run-subject.js";
 import { remainingWait } from "@haibun/core/lib/steps/pipelines/event-wait.js";
 import { shellEnvironment } from "@haibun/core/lib/actuality/domains/held-module-options.js";
 import { ACTION_BEGIN, actionRefused, REMEDY, type THandshake, type TRemedy, type TRpcRefusal } from "@haibun/core/lib/transport/domains/rpc-wire.js";
@@ -80,18 +81,7 @@ import type { TFeatureStep } from "@haibun/core/lib/steps/domains/stepper.js";
 import { INSTANCE_LABEL, INSTANCE_LEVEL, instanceRecordDomainDefinition, instanceServes, instanceSubject } from "./domains/instance.js";
 import { admitOpening, inCall, runAsInstance, stepAttributedTo } from "@haibun/core/lib/domains/capability-context.js";
 import { recordedOutcome, signInOf } from "./pipelines/run-conditions.js";
-import {
-	recordingOf,
-	runSubjectOf,
-	thenWrite,
-	verifiedFields,
-	writeLevel,
-	writeRunRead,
-	writeRunSubject,
-	writeWaypointAssertions,
-	type TRecording,
-	type TRunSubject,
-} from "./pipelines/run-records.js";
+import { recordingOf, thenWrite, verifiedFields, writeLevel, writeRunRead, writeRunSubject, writeWaypointAssertions, type TRecording } from "./pipelines/run-records.js";
 import {
 	INSTANCE_DOMAIN,
 	INSTANCE_PORT_ENV,
@@ -116,7 +106,7 @@ import { CountedFields, counted } from "@haibun/core/lib/domains/hypermedia.js";
 import { declareSteps } from "@haibun/core/lib/steps/domains/stepper.js";
 import { declareDomain } from "@haibun/core/lib/domains/declared-at.js";
 import { CAVEATED_ACTION } from "@haibun/core/lib/domains/caveats.js";
-import { earlDomainDefinitions } from "@haibun/core/lib/domains/earl.js";
+import { TEST_SUBJECT_KIND, earlDomainDefinitions } from "@haibun/core/lib/domains/earl.js";
 import type { TActionResult } from "@haibun/core/lib/domains/protocol.js";
 import type { TTickerDeclaration } from "@haibun/core/lib/domains/urakata.js";
 import {
@@ -284,9 +274,6 @@ function stoppedBeforeServing(dir: string, child: ChildProcess, actuality: TActu
 const runStopped = (held: TRun): string | undefined =>
 	held.ended !== null ? `it exited with code ${held.ended}` : actualityEnded(held.outcome.actuality) ? "its features ended" : undefined;
 
-/** Returns the test subject of the config or suite `file`, by its absolute path, with its path from the top of its repository. */
-const subjectOf = (file: string): TRunSubject => runSubjectOf(file, supervisorPorts.repositoryPath(file));
-
 /** Why a call doesn't start what `place` holds: git doesn't track it, and a file that steps can write, such as a kept file or a mail's attachment,
  *  names steppers whose code a start would run. */
 export const untrackedPlaceRefusal = (doing: string, place: string): string =>
@@ -412,7 +399,7 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 
 	/** Records that this process supervises the suite `name`, which begins now. */
 	beginSuite(name: string): void {
-		this.suite = { name, began: this.getWorld().clock.now(), setupStated: false, subject: subjectOf(path.resolve(name)) };
+		this.suite = { name, began: this.getWorld().clock.now(), setupStated: false, subject: supervisorPorts.runSubject(path.resolve(name), TEST_SUBJECT_KIND.suite) };
 	}
 
 	/** Returns the TRun this process holds under the name `run`. Throws with `doing` as the prefix when this process didn't start a run of that name. */
@@ -750,7 +737,7 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 		// A run is performed by the principal its caller proved, else by the agent its call is attributed to, such as the test runner.
 		const performedBy = inCall()?.principal ?? stepAttributedTo();
 		const ask = inCall()?.ask;
-		const subject = subjectOf(config);
+		const subject = supervisorPorts.runSubject(config, TEST_SUBJECT_KIND.config);
 		const stated = {
 			...(performedBy === undefined ? {} : { [SEQ_PATH_EDGE.performedBy]: performedBy }),
 			...(ask === undefined ? {} : { [SEQ_PATH_EDGE.askedIn]: ask }),
@@ -844,7 +831,7 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 	private async writeSkipped(config: string, naming: TLevelNaming, verification: NonNullable<Awaited<ReturnType<typeof launchReadOf>>["verification"]>): Promise<void> {
 		const evidence = supervisorPorts.actualities.evidenceAgainst(verification);
 		if (evidence === undefined) throw new Error(`${config} was skipped as unchanged, but its repository's store holds no earlier actuality to compare against`);
-		const subject = subjectOf(config);
+		const subject = supervisorPorts.runSubject(config, TEST_SUBJECT_KIND.config);
 		const recording = recordingOf(naming, {}, subject);
 		thenWrite(recording, () => writeRunSubject(this.getWorld().shared.getStore(), subject, recordTime(this.getWorld()), this.suite?.subject));
 		const ids = supervisorPorts.actualities.lastResultsAgainst(verification).map(({ path: featurePath }, i) => ({ id: `feature ${i + 1}`, featurePath }));

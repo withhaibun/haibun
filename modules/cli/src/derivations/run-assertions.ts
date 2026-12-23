@@ -27,10 +27,6 @@ export const OUTCOME_OF_FEATURE_END = {
 	[STATUS.stopped]: EARL_OUTCOME.cantTell,
 } as const satisfies Record<TFeatureEnd, string>;
 
-/** The test subject of a config's run, or of a suite's: the file, by its URL, with its path from the top of its repository where a
- *  checkout holds it. */
-export const configSubject = (configUrl: string, sourcePath?: string) => ({ id: configUrl, url: configUrl, ...(sourcePath === undefined ? {} : { sourcePath }) });
-
 /** A feature a run ended: the record of its level, its path, its name and how it ended, and why it ran or was skipped where the process
  *  that states its features planned it. */
 export type TFeatureEnded = { record: string; path: string; name: string; status: TFeatureEnd; sourcePath?: string; cause?: TCause };
@@ -43,7 +39,7 @@ export type TWaypointReached = { seqPath: string; outcome: string; verdict: TVer
 export type TApplying = ReadonlyMap<string, TWaypointReached["lines"]>;
 
 /** Returns the assertion of how a feature of the config `subject` ran, made by the record of the feature's level. U-DECISION: the
- *  feature's test case is named by the config's URL with the feature's path as its fragment, since one path names a feature in each config. */
+ *  feature's test case is named by the config's id with the feature's path as its fragment, since one path names a feature in each config. */
 export const featureAssertions = (subject: TEarlAssertions["subject"], feature: TFeatureEnded, accessLevel: AccessLevel, testCaseLevel: AccessLevel): TEarlAssertions => ({
 	accessLevel,
 	assertor: ACTUALITY_ASSERTOR,

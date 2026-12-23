@@ -430,7 +430,7 @@
 				"type": "string",
 				"minLength": 1
 			},
-			"source": {
+			"sourcePath": {
 				"type": "string",
 				"minLength": 1
 			},
@@ -462,7 +462,6 @@
 			"accessLevel",
 			"id",
 			"name",
-			"source",
 			"uses",
 			"defines",
 			"establishes",
@@ -897,6 +896,10 @@
 																				"type": "integer",
 																				"minimum": -9007199254740991,
 																				"maximum": 9007199254740991
+																			},
+																			"sourcePath": {
+																				"type": "string",
+																				"minLength": 1
 																			}
 																		},
 																		"required": [
@@ -919,6 +922,10 @@
 																				"minLength": 1
 																			},
 																			"seqPath": {
+																				"type": "string",
+																				"minLength": 1
+																			},
+																			"sourcePath": {
 																				"type": "string",
 																				"minLength": 1
 																			}
@@ -2582,6 +2589,10 @@
 								"type": "integer",
 								"minimum": -9007199254740991,
 								"maximum": 9007199254740991
+							},
+							"sourcePath": {
+								"type": "string",
+								"minLength": 1
 							}
 						},
 						"required": [
@@ -2604,6 +2615,10 @@
 								"minLength": 1
 							},
 							"seqPath": {
+								"type": "string",
+								"minLength": 1
+							},
+							"sourcePath": {
 								"type": "string",
 								"minLength": 1
 							}
@@ -2634,6 +2649,10 @@
 						"additionalProperties": false
 					}
 				]
+			},
+			"sourcePath": {
+				"type": "string",
+				"minLength": 1
 			},
 			"generatedAtTime": {
 				"type": "string"
@@ -3150,6 +3169,10 @@
 																				"type": "integer",
 																				"minimum": -9007199254740991,
 																				"maximum": 9007199254740991
+																			},
+																			"sourcePath": {
+																				"type": "string",
+																				"minLength": 1
 																			}
 																		},
 																		"required": [
@@ -3172,6 +3195,10 @@
 																				"minLength": 1
 																			},
 																			"seqPath": {
+																				"type": "string",
+																				"minLength": 1
+																			},
+																			"sourcePath": {
 																				"type": "string",
 																				"minLength": 1
 																			}
@@ -4503,6 +4530,13 @@
 			},
 			"id": {
 				"type": "string"
+			},
+			"kind": {
+				"type": "string",
+				"enum": [
+					"config",
+					"suite"
+				]
 			},
 			"url": {
 				"type": "string"

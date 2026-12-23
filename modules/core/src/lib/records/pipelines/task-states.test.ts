@@ -11,7 +11,7 @@ import { resolveOrigin } from "../../adapters/source-files.js";
 import { OPEN_TEST_LEVELS, storeOfDomains } from "../../test/declared-types.js";
 import { Access, AccessQuery, LinkRelations, PersistedVertexSchema, type AccessLevel } from "../../domains/resources.js";
 import { readerAt, runAsInstance, runInCall, runReadingAsTheInstance } from "../../domains/capability-context.js";
-import { EARL_LABEL, EARL_OUTCOME, earlDomainDefinitions, TEST_CASE_KIND, TEST_SUBJECT_EDGE, waypointTestCase, type TNamedTest } from "../../domains/earl.js";
+import { EARL_LABEL, EARL_OUTCOME, earlDomainDefinitions, TEST_CASE_KIND, TEST_SUBJECT_EDGE, TEST_SUBJECT_KIND, waypointTestCase, type TNamedTest } from "../../domains/earl.js";
 import { EXCEEDED_BOUND, REFUSAL_CAUSE } from "../../domains/refusal.js";
 import { RECORDED_STATUS } from "../../domains/protocol.js";
 import { typeCollectionRemedy } from "../../domains/references.js";
@@ -35,16 +35,10 @@ const NOTE = "Remark";
 const ACTIVITY = "Activity";
 const DOCUMENT = "Document";
 const ROW = "Row";
-/** The top of the repository of these tests' files, and of another repository that holds a file at the same path. */
-const [TOP, OTHER_TOP] = ["/repository", "/other"];
-/** The files of a working directory `suite` beneath its repository's top: a file's path from the top states that directory first, and a
- *  config's file under the other top is held there. */
-const FILES: TTaskStatesPorts["files"] = {
-	location: (file) =>
-		file.startsWith(`${OTHER_TOP}/`)
-			? { top: OTHER_TOP, path: file.slice(OTHER_TOP.length + 1) }
-			: { top: TOP, path: file.startsWith(`${TOP}/`) ? file.slice(TOP.length + 1) : `suite/${file}` },
-};
+/** The top of the repository of these tests' files. */
+const TOP = "/repository";
+/** The files of a working directory `suite` beneath the top of the repository, each held by the package `p`. */
+const FILES: TTaskStatesPorts["files"] = { path: (file) => (file.startsWith(`${TOP}/`) ? `p/${file.slice(TOP.length + 1)}` : `p/suite/${file}`) };
 const AT = "2026-12-06T00:00:00.000Z";
 const Identified = PersistedVertexSchema.extend({ id: z.string() });
 const DOMAINS = [
@@ -133,13 +127,12 @@ function storeWithPorts() {
 	const ports: TTaskStatesPorts = { ...directStaleRecordsPorts(counted, mapDefinitionsToDomains(DOMAINS, resolveOrigin)), files: FILES };
 	return { store, ports, reads };
 }
-/** The path of the file that declares the feature and the waypoint, from the top of its repository. */
-/** A feature's file, by its path from the top of its repository, which its tests state, and by its path from the working directory `suite`,
+/** The file that declares the feature and the waypoint, by its source, which its tests state, and by its path from the working directory `suite`,
  *  which a record that conforms to it names it by. */
-const RELEASE_PATH = "suite/features/release.feature";
+const RELEASE_PATH = "p/suite/features/release.feature";
 const RELEASE_FROM_WORKING = "features/release.feature";
 const releaseDocument = referenceTo(DOCUMENT, RELEASE_FROM_WORKING);
-const FEATURE_AT_PATH = { id: "file:///suite/config.json#/features/release.feature", name: "Release", kind: TEST_CASE_KIND.feature, sourcePath: RELEASE_PATH };
+const FEATURE_AT_PATH = { id: "p/suite/config.json#/features/release.feature", name: "Release", kind: TEST_CASE_KIND.feature, sourcePath: RELEASE_PATH };
 const WAYPOINT_AT_PATH = { id: waypointTestCase("the release is signed").id, name: "the release is signed", kind: TEST_CASE_KIND.waypoint, sourcePath: RELEASE_PATH };
 /** The node of the task `id` at `actionStatus`, with `edges`. */
 const taskNode = (id: string, actionStatus: TActionStatus, edges: Record<string, unknown> = {}) => ({
@@ -149,8 +142,8 @@ const taskNode = (id: string, actionStatus: TActionStatus, edges: Record<string,
 	accessLevel: Access.public,
 	...edges,
 });
-/** A feature's test case, as a supervised run names it: its config's URL with the feature's path as its fragment. */
-const FEATURE_TEST = "file:///suite/config.json#/features/release.feature";
+/** A feature's test case, as a supervised run names it: its config's id with the feature's path as its fragment. */
+const FEATURE_TEST = "p/suite/config.json#/features/release.feature";
 /** The EARL assertion of the `outcome` of the test `test`, the waypoint's where none is stated, made by the step `step`. */
 const asserted = (
 	step: string,
@@ -525,9 +518,9 @@ describe("readTaskStates as a public reader", () => {
 describe("readCriteria", () => {
 	/** The row `id`, named `id`, with `edges`. */
 	const row = (id: string, edges: Record<string, unknown> = {}) => ({ [NODE_KEY.type]: ROW, id, name: id, accessLevel: Access.public, ...edges });
-	/** The feature `path` of the config `config`, a file URL, as a supervised run names its test case. */
-	const featureOf = (config: string, path: string): TNamedTest => ({ id: `${config}#${path}`, name: path, kind: TEST_CASE_KIND.feature, sourcePath: `suite${path}` });
-	/** The assertion of the feature `test` of the config `config`, whose subject states the config's path and the suite it is part of. */
+	/** The feature `path` of the config `config`, by its source, as a supervised run names its test case. */
+	const featureOf = (config: string, path: string): TNamedTest => ({ id: `${config}#${path}`, name: path, kind: TEST_CASE_KIND.feature, sourcePath: `p/suite${path}` });
+	/** The assertion of the feature `test` of the config `config`, whose subject states the config's source and the suite it is part of. */
 	const ofConfig = async (
 		store: ReturnType<typeof storeWithPorts>["store"],
 		config: string,
@@ -535,18 +528,13 @@ describe("readCriteria", () => {
 		outcome: (typeof EARL_OUTCOME)[keyof typeof EARL_OUTCOME],
 		at: string,
 	) => {
-		await runAsInstance(() => writeEarlAssertions(store, { ...asserted(at, outcome, test), subject: { id: config, url: config, sourcePath: "suite/config.json" } }, at));
+		await runAsInstance(() => writeEarlAssertions(store, { ...asserted(at, outcome, test), subject: { id: config, kind: TEST_SUBJECT_KIND.config, sourcePath: config } }, at));
 		await runAsInstance(() =>
-			store.merge({
-				[NODE_KEY.type]: EARL_LABEL.testSubject,
-				id: config,
-				accessLevel: Access.private,
-				[TEST_SUBJECT_EDGE.isPartOf]: referenceTo(EARL_LABEL.testSubject, SUITE_URL),
-			}),
+			store.merge({ [NODE_KEY.type]: EARL_LABEL.testSubject, id: config, accessLevel: Access.private, [TEST_SUBJECT_EDGE.isPartOf]: referenceTo(EARL_LABEL.testSubject, SUITE) }),
 		);
 	};
-	const SUITE_URL = `file://${TOP}/e2e.json`;
-	const CONFIG_URL = `file://${TOP}/suite/config.json`;
+	const SUITE = "p/e2e.json";
+	const CONFIG = "p/suite/config.json";
 	/** Each requirement `readCriteria` reads of the rows, with the targets it conforms to, the rows it is part of, and each test its
 	 *  targets name with its latest outcome. */
 	const read = async (ports: TTaskStatesPorts) => {
@@ -593,12 +581,12 @@ describe("readCriteria", () => {
 		await store.merge(row("config", { [LinkRelations.CONFORMS_TO.rel]: referenceTo(DOCUMENT, "config.json") }));
 		await store.merge(row("suite", { [LinkRelations.CONFORMS_TO.rel]: referenceTo(DOCUMENT, `${TOP}/e2e.json`) }));
 		await runAsInstance(() =>
-			store.merge({ [NODE_KEY.type]: EARL_LABEL.testSubject, id: SUITE_URL, url: SUITE_URL, sourcePath: "e2e.json", generatedAtTime: AT, accessLevel: Access.private }),
+			store.merge({ [NODE_KEY.type]: EARL_LABEL.testSubject, id: SUITE, kind: TEST_SUBJECT_KIND.suite, sourcePath: SUITE, generatedAtTime: AT, accessLevel: Access.private }),
 		);
-		const [one, two] = [featureOf(CONFIG_URL, "/features/one.feature"), featureOf(CONFIG_URL, "/features/two.feature")];
-		await ofConfig(store, CONFIG_URL, one, EARL_OUTCOME.passed, "2026-12-06T00:01:00.000Z");
-		await ofConfig(store, CONFIG_URL, two, EARL_OUTCOME.failed, "2026-12-06T00:02:00.000Z");
-		await ofConfig(store, CONFIG_URL, two, EARL_OUTCOME.passed, "2026-12-06T00:03:00.000Z");
+		const [one, two] = [featureOf(CONFIG, "/features/one.feature"), featureOf(CONFIG, "/features/two.feature")];
+		await ofConfig(store, CONFIG, one, EARL_OUTCOME.passed, "2026-12-06T00:01:00.000Z");
+		await ofConfig(store, CONFIG, two, EARL_OUTCOME.failed, "2026-12-06T00:02:00.000Z");
+		await ofConfig(store, CONFIG, two, EARL_OUTCOME.passed, "2026-12-06T00:03:00.000Z");
 		const tests = [
 			[one.id, EARL_OUTCOME.passed],
 			[two.id, EARL_OUTCOME.passed],
@@ -609,13 +597,13 @@ describe("readCriteria", () => {
 		]);
 	});
 
-	it("reads, of two tests at one path under two repositories' tops, the one under the file's own", async () => {
+	it("reads, of two tests at one path of two packages, the one of the file's own", async () => {
 		const { store, ports } = storeWithPorts();
 		await store.merge(row("released", { [LinkRelations.CONFORMS_TO.rel]: releaseDocument }));
-		const own = featureOf(CONFIG_URL, "/features/release.feature");
-		const other = featureOf(`file://${OTHER_TOP}/suite/config.json`, "/features/release.feature");
-		await ofConfig(store, CONFIG_URL, own, EARL_OUTCOME.passed, "2026-12-06T00:01:00.000Z");
-		await ofConfig(store, `file://${OTHER_TOP}/suite/config.json`, other, EARL_OUTCOME.failed, "2026-12-06T00:02:00.000Z");
+		const own = featureOf(CONFIG, "/features/release.feature");
+		const other = { ...featureOf("q/suite/config.json", "/features/release.feature"), sourcePath: "q/suite/features/release.feature" };
+		await ofConfig(store, CONFIG, own, EARL_OUTCOME.passed, "2026-12-06T00:01:00.000Z");
+		await ofConfig(store, "q/suite/config.json", other, EARL_OUTCOME.failed, "2026-12-06T00:02:00.000Z");
 		expect(await read(ports)).toEqual([{ id: "released", conformsTo: [RELEASE_FROM_WORKING], partOf: [], tests: [[own.id, EARL_OUTCOME.passed]] }]);
 	});
 

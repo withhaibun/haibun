@@ -193,7 +193,7 @@
 		"properties": {
 			"protocol": {
 				"type": "number",
-				"const": 40
+				"const": 41
 			},
 			"hostId": {
 				"type": "number"
@@ -487,6 +487,10 @@
 																						"type": "integer",
 																						"minimum": -9007199254740991,
 																						"maximum": 9007199254740991
+																					},
+																					"sourcePath": {
+																						"type": "string",
+																						"minLength": 1
 																					}
 																				},
 																				"required": [
@@ -509,6 +513,10 @@
 																						"minLength": 1
 																					},
 																					"seqPath": {
+																						"type": "string",
+																						"minLength": 1
+																					},
+																					"sourcePath": {
 																						"type": "string",
 																						"minLength": 1
 																					}
@@ -1968,7 +1976,7 @@
 								"description": "Feature display name"
 							},
 							"featureSourcePath": {
-								"description": "The feature file's path from the top of its repository, where a package holds the file",
+								"description": "The feature file, by the package that holds it and its path from the top of its repository, where a package holds the file",
 								"type": "string",
 								"minLength": 1
 							},
@@ -4887,6 +4895,10 @@
 																												"type": "integer",
 																												"minimum": -9007199254740991,
 																												"maximum": 9007199254740991
+																											},
+																											"sourcePath": {
+																												"type": "string",
+																												"minLength": 1
 																											}
 																										},
 																										"required": [
@@ -4909,6 +4921,10 @@
 																												"minLength": 1
 																											},
 																											"seqPath": {
+																												"type": "string",
+																												"minLength": 1
+																											},
+																											"sourcePath": {
 																												"type": "string",
 																												"minLength": 1
 																											}
@@ -6395,6 +6411,10 @@
 																										"type": "integer",
 																										"minimum": -9007199254740991,
 																										"maximum": 9007199254740991
+																									},
+																									"sourcePath": {
+																										"type": "string",
+																										"minLength": 1
 																									}
 																								},
 																								"required": [
@@ -6417,6 +6437,10 @@
 																										"minLength": 1
 																									},
 																									"seqPath": {
+																										"type": "string",
+																										"minLength": 1
+																									},
+																									"sourcePath": {
 																										"type": "string",
 																										"minLength": 1
 																									}

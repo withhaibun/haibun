@@ -86,20 +86,20 @@ describe("a feature's waypoints", () => {
 	it("states its relations as the record of the feature's waypoints, which changes where a relation changes", () => {
 		const at = "2026-01-01T00:00:00.000Z";
 		const relations = { uses: ["A"], outcomes: ["A"], defines: ["B"], establishes: [], unreached: [] };
-		const record = FeatureWaypointsSchema.parse(featureWaypointsNode({ path: FEATURE, name: "reaches", source: FEATURE }, relations, at));
+		const record = FeatureWaypointsSchema.parse(featureWaypointsNode({ path: FEATURE, name: "reaches", sourcePath: `p${FEATURE}` }, relations, at));
 		expect(record).toEqual({
 			id: FEATURE,
 			name: "reaches",
-			source: FEATURE,
+			sourcePath: `p${FEATURE}`,
 			uses: ["A"],
 			defines: ["B"],
 			establishes: [],
 			generatedAtTime: at,
 			accessLevel: FEATURE_WAYPOINTS_LEVEL,
 		});
-		const later = FeatureWaypointsSchema.parse(featureWaypointsNode({ path: FEATURE, name: "reaches", source: FEATURE }, relations, "2026-01-02T00:00:00.000Z"));
+		const later = FeatureWaypointsSchema.parse(featureWaypointsNode({ path: FEATURE, name: "reaches", sourcePath: `p${FEATURE}` }, relations, "2026-01-02T00:00:00.000Z"));
 		expect(holdsRelationsOf(record, later)).toBe(true);
-		const moved = FeatureWaypointsSchema.parse(featureWaypointsNode({ path: FEATURE, name: "reaches", source: FEATURE }, { ...relations, establishes: ["B"] }, at));
+		const moved = FeatureWaypointsSchema.parse(featureWaypointsNode({ path: FEATURE, name: "reaches", sourcePath: `p${FEATURE}` }, { ...relations, establishes: ["B"] }, at));
 		expect(holdsRelationsOf(record, moved)).toBe(false);
 	});
 });

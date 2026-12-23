@@ -213,7 +213,7 @@ export const waypointQueryIdOf = (outcome: string, level: AccessLevel): string =
 export const isWaypointQuery = (query: Pick<TStandingQuery, "id" | "name" | "accessLevel">): boolean => query.id === waypointQueryIdOf(query.name, query.accessLevel);
 
 /** The EARL test case `query`'s evaluations assert, by its id, its name and its kind: the waypoint's where it is a waypoint's standing
- *  query, and else the watched statement's own, which its id names, with the path of the file that declares it where the query states it. */
+ *  query, and else the watched statement's own, which its id names, with the source of the file that declares it where the query states it. */
 export const standingQueryTest = (query: Pick<TStandingQuery, "id" | "name" | "accessLevel" | "sourcePath">): TNamedTest => ({
 	...(isWaypointQuery(query)
 		? { id: waypointTestCase(query.name).id, kind: TEST_CASE_KIND.waypoint }
@@ -237,8 +237,8 @@ export const undeclaredWaypointRefused = (
 	remedy: individualRemedy({ persistedAs: STANDING_QUERY_LABEL, id: query.id }),
 });
 
-/** The record of a standing query `id` that a subscriber who reads at `level` registers as `name` for `statement` at `now`, with the path
- *  `sourcePath` of the file that declares it, from the top of its repository, where the line that registers it states one. */
+/** The record of a standing query `id` that a subscriber who reads at `level` registers as `name` for `statement` at `now`, with
+ *  `sourcePath`, the source of the file that declares it, where the line that registers it states one. */
 const registered = (id: string, name: string, statement: TStatedStatement, level: AccessLevel, now: Date, sourcePath?: string): TNode => ({
 	[NODE_KEY.type]: STANDING_QUERY_LABEL,
 	id,

@@ -244,7 +244,10 @@ export const SEQ_PATH_FIELD = {
 	allowedAction: "allowedAction",
 	generatedAtTime: "generatedAtTime",
 	endedAtTime: "endedAtTime",
+	/** The feature's path below its config's base, on the record of a feature or a scenario. */
 	path: "path",
+	/** The source of the file that states the line or the feature, as a record states a source. */
+	sourcePath: "sourcePath",
 	/** How the logic engine ended the step's goal: proved, refuted, unknown or a contradiction. A nested call that is
 	 *  refuted doesn't fail its line, so a reader that looks for failures reads the verdict of each line. */
 	verdict: "verdict",
@@ -344,6 +347,7 @@ export const SeqPathSchema = PersistedVertexSchema.extend({
 	[SEQ_PATH_FIELD.generatedAtTime]: z.string(),
 	[SEQ_PATH_FIELD.endedAtTime]: OPTIONAL_TEXT,
 	[SEQ_PATH_FIELD.path]: OPTIONAL_TEXT,
+	[SEQ_PATH_FIELD.sourcePath]: OPTIONAL_TEXT,
 	[SEQ_PATH_FIELD.verdict]: z.enum(VERDICT).optional(),
 	[SEQ_PATH_FIELD.ranVia]: z.enum(RAN_VIA).optional(),
 	[SEQ_PATH_FIELD.ranOn]: OPTIONAL_TEXT,
@@ -466,7 +470,8 @@ export const seqPathDomainDefinition: TDomainDefinition = declareDomain({
 			[SEQ_PATH_FIELD.allowedAction]: LinkRelations.ALLOWED_ACTION.rel,
 			[SEQ_PATH_FIELD.generatedAtTime]: LinkRelations.GENERATED_AT_TIME.rel,
 			[SEQ_PATH_FIELD.endedAtTime]: LinkRelations.ENDED_AT_TIME.rel,
-			[SEQ_PATH_FIELD.path]: LinkRelations.SOURCE_PATH.rel,
+			[SEQ_PATH_FIELD.path]: { rel: LinkRelations.TAG.rel, iri: TRACE_TERMS.featurePath },
+			[SEQ_PATH_FIELD.sourcePath]: LinkRelations.SOURCE_PATH.rel,
 			[SEQ_PATH_FIELD.verdict]: LinkRelations.OUTCOME.rel,
 			// Grouped-as, so the type offers "the steps another host ran" as a filter, and a reader doesn't write a condition.
 			[SEQ_PATH_FIELD.ranVia]: LinkRelations.CONTEXT.rel,

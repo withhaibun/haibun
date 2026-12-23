@@ -609,7 +609,11 @@ const FeatureEvent = LifecycleEventCommon.extend({
 	type: z.literal(EVENT_TYPE.feature),
 	featurePath: z.string().describe("Feature file path"),
 	featureName: z.string().describe("Feature display name"),
-	featureSourcePath: z.string().min(1).optional().describe("The feature file's path from the top of its repository, where a package holds the file"),
+	featureSourcePath: z
+		.string()
+		.min(1)
+		.optional()
+		.describe("The feature file, by the package that holds it and its path from the top of its repository, where a package holds the file"),
 	cause: CauseSchema.optional().describe("Why the feature ran or was skipped, which its end states where its process planned it"),
 	trace: EndedTraceSchema.optional().describe("What the feature read and wrote, which its end states where its process read the digests of its sources"),
 	untested: UntestedSchema.optional().describe("The line the feature stopped at untested and why, which its end states where it ended untested"),

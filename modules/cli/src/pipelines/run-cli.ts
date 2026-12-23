@@ -2,6 +2,7 @@
  * A run of the cli: it parses the command line and the environment, reads the configuration its bases name, and runs their
  * features or statements, each through the ports the program's entry point builds.
  */
+import { TEST_SUBJECT_KIND } from "@haibun/core/lib/domains/earl.js";
 import { randomUUID } from "node:crypto";
 import { exitCaller, grantsOf, NET_GRANT_NOTE, PERMITTED_OUTPUT, type TGrantSources } from "../domains/permission.js";
 import type { TProcessGrant } from "@haibun/core/lib/steps/domains/stepper.js";
@@ -42,7 +43,7 @@ import { LOOP_BLOCK_WARN_MS, type TLoopWatch } from "@haibun/core/lib/domains/ev
 import type { TCliPorts, TConfigFiles } from "../ports.js";
 import type { IQuadLayer, IQuadStore } from "@haibun/core/lib/steps/ports.js";
 import { recordTime } from "@haibun/core/lib/actuality/domains/record-time.js";
-import { recordEvents, recordingOf, runSubjectOf, verifiedFields, type TRecording } from "./run-records.js";
+import { recordEvents, recordingOf, verifiedFields, type TRecording } from "./run-records.js";
 import { forgetOutcome, recordExternal, verifiedDependencies, verifiedWithEvidence } from "./group-evidence.js";
 import { CLI, columns, terms, type THelpEntry } from "../domains/help.js";
 import { OPTION_LIST, rehearses } from "../domains/suite.js";
@@ -290,7 +291,7 @@ export async function runCli(args: string[], given: NodeJS.ProcessEnv, ports: TC
  *  records of its levels are named by the actuality's id, which names one actuality in every store, as a supervisor names each run it starts. */
 function directRecording(world: TWorld, store: IQuadStore, v: NonNullable<TVerified>, configBases: TBase, ports: TCliPorts): TRecording {
 	const file = path.resolve(configFileFrom(configBases, ports.fs));
-	const subject = runSubjectOf(file, ports.repositoryPath(file));
+	const subject = ports.runSubject(file, TEST_SUBJECT_KIND.config);
 	const naming = { key: world.runtime.actualityId, hostId: world.tag.hostId };
 	return recordEvents(world.eventLogger, store, recordingOf(naming, verifiedFields(v, subject), subject), () => recordTime(world));
 }

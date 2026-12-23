@@ -1,5 +1,4 @@
 /** A screenshot of the page, saved into actuality's storage as an image artifact of the step it shows. */
-import { pathToFileURL } from "node:url";
 import type { TImageReference } from "@haibun/core/lib/domains/media-object.js";
 import { MEDIA_TYPE } from "@haibun/core/lib/domains/media-types.js";
 import { artifactAddress } from "@haibun/core/lib/domains/run-artifact.js";
@@ -20,6 +19,7 @@ export async function captureScreenshot(session: BrowserSession, world: TWorld, 
 	const filename = `event-${step.seqPath.join(".")}.png`;
 	const buffer = await session.withPage((page) => page.screenshot());
 	const saved = await saveImageArtifact(world, storage, { seqPath: step.seqPath, in: step.in, source: { path: step.path } }, filename, buffer, SCREENSHOT_FORMAT);
-	world.eventLogger.debug(`${event} screenshot to ${pathToFileURL(saved.absolutePath).href}`);
-	return { contentUrl: artifactAddress(saved.baseRelativePath), encodingFormat: SCREENSHOT_FORMAT };
+	const contentUrl = artifactAddress(saved.baseRelativePath);
+	world.eventLogger.debug(`${event} screenshot at ${contentUrl}`);
+	return { contentUrl, encodingFormat: SCREENSHOT_FORMAT };
 }

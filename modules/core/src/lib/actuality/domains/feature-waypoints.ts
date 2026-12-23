@@ -17,8 +17,8 @@ export const FeatureWaypointsSchema = PersistedVertexSchema.extend({
 	/** The feature's path, as actuality's levels state it. */
 	id: z.string().min(1),
 	name: z.string().min(1),
-	/** The feature's path from its base, which a declaration's source link reads. */
-	source: z.string().min(1),
+	/** The source of the feature's file, which a link to its declaration reads, where a package holds the file. */
+	sourcePath: z.string().min(1).optional(),
 	/** The outcome of each waypoint its lines ensure or apply, and of each waypoint their proofs name. */
 	uses: z.array(z.string()),
 	/** The outcome of each waypoint whose rule it states. */
@@ -44,7 +44,7 @@ export const featureWaypointsDomainDefinition: TDomainDefinition = declareDomain
 		properties: {
 			id: LinkRelations.IDENTIFIER.rel,
 			name: LinkRelations.NAME.rel,
-			source: LinkRelations.SOURCE_PATH.rel,
+			sourcePath: LinkRelations.SOURCE_PATH.rel,
 			uses: { rel: LinkRelations.TAG.rel, iri: WAYPOINT_TERMS.uses },
 			defines: { rel: LinkRelations.TAG.rel, iri: WAYPOINT_TERMS.defines },
 			establishes: { rel: LinkRelations.TAG.rel, iri: WAYPOINT_TERMS.establishes },

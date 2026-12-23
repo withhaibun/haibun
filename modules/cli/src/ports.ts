@@ -4,6 +4,8 @@
  * prompter and event sink of the actuality it runs, the run of each config of a suite and the store of its records, the watch of
  * its event loop, and the hosts a supervisor calls.
  */
+import type { TRunSubject } from "./domains/run-subject.js";
+import type { TTestSubjectKind } from "@haibun/core/lib/domains/earl.js";
 import type { TResolveOrigin } from "@haibun/core/lib/domains/declared-at.js";
 import type { TGrants, TPermittedOutput } from "./domains/permission.js";
 import type { TProcessGrant } from "@haibun/core/lib/steps/domains/stepper.js";
@@ -70,8 +72,8 @@ export type TCliPorts = {
 	recordsStore: TRecordsStore;
 	eventLoop: typeof watchEventLoop;
 	permission: TPermission;
-	/** The path of a file from the top of the git checkout that holds it, or undefined outside a checkout. */
-	repositoryPath(file: string): string | undefined;
+	/** The test subject of a run of the config or suite file at an absolute path. */
+	runSubject(file: string, kind: TTestSubjectKind): TRunSubject;
 };
 
 /** A run's permissions under Node's permission model (review C1): whether this process holds them, the code a run reads and the scratch it
@@ -121,7 +123,7 @@ export type TWakes = { hold(port: number, retryAfterSeconds: number, wake: () =>
 
 /** The ports that fork the instances and runs of a supervisor, read their configurations and actualities, call their hosts, load a
  *  template's steppers, write its spaces' files and hold its stopped spaces' ports. */
-export type TSupervisorPorts = Pick<TCliPorts, "fs" | "actualities" | "steppers" | "repositoryPath" | "recordsStore" | "resolveOrigin"> & {
+export type TSupervisorPorts = Pick<TCliPorts, "fs" | "actualities" | "steppers" | "runSubject" | "recordsStore" | "resolveOrigin"> & {
 	/** The path that keeps a place from being one whose every file git tracks, or undefined where git tracks them all (`untrackedAt`). */
 	untrackedAt: (place: string) => string | undefined;
 	/** Whether a place is in a package a package manager installed (`isInstalledPlace`). */

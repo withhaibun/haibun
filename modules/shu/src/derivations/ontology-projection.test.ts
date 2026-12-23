@@ -1,4 +1,5 @@
 import { describe, it, expect } from "vitest";
+import { ORIGIN_IN } from "@haibun/core/lib/domains/declared-at.js";
 import { pruneOntologyToUse, withOntologySchema, scopeSchemaToType, isSchemaType, propertyVocabulary, isHaibunTerm } from "./ontology-projection.js";
 import { categoryOf, ontologyToQuads, typesDeclaringRel } from "@haibun/core/lib/records/derivations/ontology.js";
 import { ONTOLOGY_FIELD } from "@haibun/core/lib/records/domains/ontology.js";
@@ -7,6 +8,9 @@ import { LinkRelations, HAIBUN_NS, type TRegisteredDomain } from "@haibun/core/l
 import { principalDomainDefinition } from "@haibun/core/lib/domains/resource-domains.js";
 import type { TQuad } from "@haibun/core/lib/quad-types.js";
 import { AS_NAME, CRED_ISSUER, PROV_ACTIVITY, PROV_AGENT, PROV_ENTITY, PROV_GENERATED_AT_TIME, SEC_PROOF } from "@haibun/core/lib/domains/vocabularies.js";
+
+/** Where the types these tests state are declared. */
+const ORIGIN = { in: ORIGIN_IN.call, seqPath: "1" };
 
 const edge = (quads: ReturnType<typeof ontologyToQuads>["quads"], predicate: string, from: string, to: string): boolean =>
 	quads.some((q) => q.predicate === predicate && q.subject === from && q.object === to && q.objectType !== undefined);
@@ -75,6 +79,7 @@ describe("ontologyToQuads: the schema rendered as a graph", () => {
 					edges: { maker: { range: "Person", rel: LinkRelations.ATTRIBUTED_TO.rel } },
 				},
 				schema: { parse: (v: unknown) => v },
+				origin: ORIGIN,
 			} as unknown as TRegisteredDomain,
 		};
 		const { quads, clusters } = ontologyToQuads(domains);
@@ -213,6 +218,7 @@ const catDomain = (persistedAs: string, subClassOf?: string): TRegisteredDomain 
 	({
 		topology: { persistedAs, type: `ex:${persistedAs}`, ...(subClassOf ? { subClassOf } : {}), id: "id", properties: { id: LinkRelations.IDENTIFIER.rel } },
 		schema: { parse: (v: unknown) => v },
+		origin: ORIGIN,
 	}) as unknown as TRegisteredDomain;
 
 describe("category designation, read off the standard subClassOf axioms", () => {

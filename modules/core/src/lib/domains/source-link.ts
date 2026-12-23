@@ -8,7 +8,8 @@ import * as z from "zod";
 import type { TSourceLocation } from "../actuality/domains/actuality.js";
 import { fromJsonText } from "./json-text.js";
 import type { TRecordNamespace } from "./resource-identity.js";
-import { pathSegment } from "./web-address.js";
+import { SOURCES_PATH } from "./served-paths.js";
+import { pathSegment, segmentText } from "./web-address.js";
 
 /** A line of a source file on this host, as a feature line's source states it with its line. */
 export type TDeclaredLine = Required<TSourceLocation["source"]>;
@@ -19,8 +20,6 @@ export type TDeclaredSource = TDeclaredLine & { package: string; fromRepository:
 export const SourceLinkSchema = z.object({ package: z.string().min(1), path: z.string().min(1), line: z.number().int().positive(), href: z.string().min(1) }).strict();
 export type TSourceLink = z.infer<typeof SourceLinkSchema>;
 
-/** The path an instance serves the sources it links under: `/source/<package>/<path>`, each one path segment, as a record's type and id are. */
-export const SOURCES_PATH = "/source/";
 /** What names a source file: the package that holds it, and its path from the top of its repository. */
 export const SourceNameSchema = SourceLinkSchema.pick({ package: true, path: true });
 export type TSourceName = z.infer<typeof SourceNameSchema>;
@@ -28,9 +27,38 @@ export type TSourceName = z.infer<typeof SourceNameSchema>;
 export const SourceFileSchema = z.object({ ...SourceNameSchema.shape, text: z.string() });
 export type TSourceFile = z.infer<typeof SourceFileSchema>;
 
+/** The mark a scoped package's name starts with, and its form where a segment is percent-encoded. A path segment may hold it (RFC 3986). */
+const SCOPE = "@";
+const ENCODED_SCOPE = pathSegment(SCOPE);
+/** The segments a URL's parser removes from a path, so an address that holds one names another file. */
+const DOT_SEGMENTS: readonly string[] = [".", ".."];
+
+/** Returns the segments of a path, as an address below `SOURCES_PATH` states them: each percent-encoded, with `@` as it is read. */
+export const readableSegments = (path: string): string =>
+	path
+		.split("/")
+		.map((segment) => pathSegment(segment).replaceAll(ENCODED_SCOPE, SCOPE))
+		.join("/");
+
+// C-DECISION: a source is stated as it is read, `@haibun/core/modules/core/src/lib/resources.ts`, so a record's text names the file to a
+// person, and the served context expands it to the address that serves the file.
+/** Returns the text a record states a source file as: the package that holds it and its path from the top of its repository, which is also
+ *  its address below `SOURCES_PATH`. */
+export const sourcePathOf = ({ package: pkg, path }: TSourceName): string => readableSegments(`${pkg}/${path}`);
+
+/** Returns the source file `sourcePath` names, which reverses `sourcePathOf`: a scoped package's name is the first two segments, and another
+ *  package's the first. Returns undefined for text that names no file: one without a path, or with a segment that is empty, that is `.` or
+ *  `..`, or that encodes a slash. */
+export function sourceNamed(sourcePath: string): TSourceName | undefined {
+	const segments = sourcePath.split("/").map(segmentText);
+	const named = segments.filter((segment) => segment !== undefined && segment !== "" && !DOT_SEGMENTS.includes(segment) && !segment.includes("/"));
+	const inPackage = sourcePath.startsWith(SCOPE) || sourcePath.startsWith(ENCODED_SCOPE) ? 2 : 1;
+	if (named.length !== segments.length || segments.length <= inPackage) return undefined;
+	return { package: segments.slice(0, inPackage).join("/"), path: segments.slice(inPackage).join("/") };
+}
+
 /** Returns the address of a source file on the instance that serves the records of `records`. */
-export const sourceAddress = ({ namespace }: Pick<TRecordNamespace, "namespace">, { package: pkg, path }: TSourceName): string =>
-	new URL(`${SOURCES_PATH}${pathSegment(pkg)}/${pathSegment(path)}`, namespace).href;
+export const sourceAddress = ({ namespace }: Pick<TRecordNamespace, "namespace">, source: TSourceName): string => new URL(`${SOURCES_PATH}${sourcePathOf(source)}`, namespace).href;
 
 /** Returns whether `source` links the address an instance serves the file at, rather than one under a base SOURCE_BASES states. */
 export const isServedSource = (source: TSourceLink): boolean => URL.canParse(source.href) && source.href === atLine(sourceAddress({ namespace: source.href }, source), source.line);
@@ -58,6 +86,11 @@ export function sourceBase(pkg: string, bases: TSourceBases): string | undefined
 	return prefix === undefined ? undefined : bases[prefix];
 }
 
+/** Returns the link of the first line of a source file, under the base of the longest prefix of its package's name that `bases` states, or at the
+ *  address `served` returns for it. */
+export const sourceFileLink = (source: TSourceName, bases: TSourceBases, served: (source: TSourceName) => string): TSourceLink =>
+	sourceLink({ path: source.path, lineNumber: 1, package: source.package, fromRepository: source.path }, bases, served);
+
 /** Returns the source link of a location: its path under the base of the longest prefix of its package's name that `bases` states,
  *  or the address `served` returns for it, each with the line as the fragment. */
 export function sourceLink(location: TDeclaredSource, bases: TSourceBases, served: (source: TSourceName) => string): TSourceLink {
@@ -68,6 +101,3 @@ export function sourceLink(location: TDeclaredSource, bases: TSourceBases, serve
 
 /** Returns a source link's words: its package, its path from the top of its repository and its line, as a link to it reads. */
 export const sourceLinkSaid = (source: TSourceLink): string => `${source.package}:${source.path}#L${source.line}`;
-
-/** Where a file is held: the top of the git checkout that holds it, and its path from that top. */
-export type TRepositoryLocation = { readonly top: string; readonly path: string };

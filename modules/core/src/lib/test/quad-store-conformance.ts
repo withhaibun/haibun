@@ -428,6 +428,8 @@ export function describeQuadStore(
 					.sort();
 			await store.merge({ ...memo, generatedAtTime: CREATED_AT, [IN_REPLY_TO]: "i1", [CITES]: ["i1", "i2"] });
 			expect([await reached(IN_REPLY_TO), await reached(CITES)]).toEqual([["i1"], ["i1", "i2"]]);
+			const held = await store.readRecord({ label: MEMO, schema: MemoSchema }, "c1", AccessQuery.all);
+			expect([held?.[IN_REPLY_TO], held?.[CITES]], "the field beside its edges").toEqual(["i1", ["i1", "i2"]]);
 			await store.merge({ ...memo, [IN_REPLY_TO]: "i2", [CITES]: ["i2", "i3"] });
 			expect([await reached(IN_REPLY_TO), await reached(CITES)], "the edges to the earlier values").toEqual([["i2"], ["i2", "i3"]]);
 			await store.merge({ ...memo, [CITES]: [referenceTo(ISSUE, "i4")] });

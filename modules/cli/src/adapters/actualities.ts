@@ -20,7 +20,8 @@ import nodeFS from "node:fs";
 import { randomUUID } from "node:crypto";
 import os from "node:os";
 import path from "node:path";
-import { pathToFileURL } from "node:url";
+import { TEST_SUBJECT_KIND } from "@haibun/core/lib/domains/earl.js";
+import { runSubject } from "./run-subject.js";
 import { isDeepStrictEqual } from "node:util";
 import * as z from "zod";
 import type { TSpecl } from "@haibun/core/lib/actuality.js";
@@ -221,7 +222,7 @@ export async function verificationOf(c: TActualityConditions, hashed = rootHashe
 	if (digest[BACKGROUND_LINES] !== undefined) throw new Error(sameSourceKeyRefusal(BACKGROUND_LINES));
 	const environment = Object.fromEntries(Object.entries(c.environment).filter(([name]) => name !== PORT_OFFSET_VARIABLE));
 	const backgrounds: TBackgroundsRead = {
-		config: pathToFileURL(path.resolve(c.configPath)).href,
+		config: runSubject(path.resolve(c.cwd, c.configPath), TEST_SUBJECT_KIND.config).id,
 		options: sha256(stable({ moduleOptions: c.moduleOptions, environment })),
 		sources: sourcesDigest(reach.backgrounds, top),
 		bases: c.bases.map((base) => path.resolve(c.cwd, base)),

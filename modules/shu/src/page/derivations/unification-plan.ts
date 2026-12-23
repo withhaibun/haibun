@@ -3,6 +3,7 @@
  * waypoint's ensure are offered from, else the goal of the record's type, through which the reasoner plans the steps that produce one.
  * A requirement's tests run through the step that starts a run of a config's features.
  */
+import { SOURCES_PATH } from "@haibun/core/lib/domains/served-paths.js";
 import { UNIFICATION_PARAM } from "../../domains/elements.js";
 import { DOMAIN_FILE_PATH } from "@haibun/core/lib/domains/domains.js";
 import { TEST_CASE_KIND } from "@haibun/core/lib/domains/earl.js";
@@ -64,7 +65,7 @@ export function testsRunsOf(tests: readonly Pick<TCriterion, "kind" | "record">[
 		config,
 		method: runner.method,
 		args: {
-			[paramOf(DOMAIN_FILE_PATH)]: new URL(config).pathname,
+			[paramOf(DOMAIN_FILE_PATH)]: `${SOURCES_PATH}${config}`,
 			[paramOf(RUN_DOMAIN.featureFilter)]: features
 				.filter((feature) => feature.config === config)
 				.map(({ path }) => path)

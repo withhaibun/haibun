@@ -7,8 +7,18 @@ import { RemoteQuadStore, type TRemoteQuadStoreConfig } from "../lib/transport/a
 import { packageNameOf } from "../lib/adapters/workspace-lib.js";
 import { speech } from "./adapters/speech.js";
 import type { TSpeech } from "./ports.js";
-import { checkoutsOf, isServableSource, lineLocation, originLocation, repositoryLocationOf, sourceText, stepLocation } from "../lib/adapters/source-files.js";
-import { sourceAddress, sourceBase, sourceLink, type TDeclaredSource, type TSourceBases, type TSourceName } from "../lib/domains/source-link.js";
+import { checkoutsOf, fileOfSource, isServableSource, lineLocation, originLocation, sourcePathOfFile, sourceText, stepLocation } from "../lib/adapters/source-files.js";
+import {
+	sourceAddress,
+	sourceBase,
+	sourceFileLink,
+	sourceLink,
+	sourceNamed,
+	sourcePathOf,
+	type TDeclaredSource,
+	type TSourceBases,
+	type TSourceName,
+} from "../lib/domains/source-link.js";
 import type { TWorld } from "../lib/actuality/domains/world.js";
 import { AStepper, stepsSource } from "../lib/steps/domains/stepper.js";
 import { constructorName } from "../lib/domains/constructor-name.js";
@@ -33,27 +43,31 @@ function classesOf(stepper: AStepper | undefined): string[] {
 	return names;
 }
 
-/** The key a served source is held by. A package's name doesn't hold a space. */
-const namedAs = ({ package: pkg, path }: TSourceName): string => `${pkg} ${path}`;
-
-// C-DECISION: an instance serves a source file only where it linked it, or where a loaded stepper or domain declares it. A caller who may write a
-// record can name any file of the host in it, so a file that a line or a record names is served only where it is of a kind a source has and git lists
-// it in the checkout of the working directory or of a loaded stepper (`isServableSource`). A config isn't served, since its options can hold secrets.
+// C-DECISION: an instance serves a source file where a loaded stepper or domain declares it, and any other file only where it is of a kind a
+// source has and git lists it in the checkout of the working directory or of a loaded stepper (`isServableSource`), whichever record or line names
+// it. A record's source address therefore resolves in each later process as it does in the one that wrote it, and a caller who writes a record that
+// names another file of the host can't read that file back. A config isn't served, since its options can hold secrets.
 /** The source that declares each step of `steppers`, by the module that declared the stepper's steps, and each domain a module
  *  declares, by its origin, each under the base `bases` states for its package, or at the address where the instance serves it. A step
  *  another host declares isn't one of `steppers`, so it doesn't link a source. A domain a feature or a call declares doesn't link a
  *  module's source. A line of a feature links its file where a package holds the file and a base names it or the instance may serve it. */
 export const declaredSources = (steppers: readonly AStepper[], bases: TSourceBases, world: Pick<TWorld, "domains" | "runtime">): TDeclaredSources => {
-	/** The file of each source the instance links at its own address. */
+	/** The file of each source the instance links at its own address, by its source path. */
 	const served = new Map<string, string>();
-	/** The checkouts of the loaded steppers and the working directory, read once a line names a file. */
+	/** The checkouts of the loaded steppers and the working directory, read once a line or a record names a file. */
 	let held: ReadonlySet<string> | undefined;
 	const checkouts = () => (held ??= checkoutsOf(steppers.map(({ steps }) => stepsSource(steps).module)));
+	const addressOf = (source: TSourceName) => sourceAddress(world.runtime.records, source);
 	const linked = (declared: TDeclaredSource) =>
 		sourceLink(declared, bases, (source) => {
-			served.set(namedAs(source), declared.path);
-			return sourceAddress(world.runtime.records, source);
+			served.set(sourcePathOf(source), declared.path);
+			return addressOf(source);
 		});
+	/** The file of `source`, where a declaration read before linked it, or where git lists it in one of the checkouts. */
+	const servedFile = (source: TSourceName): string | undefined => {
+		const file = served.get(sourcePathOf(source)) ?? fileOfSource(source, checkouts());
+		return file !== undefined && (served.has(sourcePathOf(source)) || isServableSource(file, checkouts())) ? file : undefined;
+	};
 	const stepOf = (stepper: AStepper, stepName: string) => linked(stepLocation(stepsSource(stepper.steps).module, classesOf(stepper), stepName));
 	const sources: TDeclaredSources = {
 		step: ({ stepperName, stepName }) => {
@@ -66,10 +80,14 @@ export const declaredSources = (steppers: readonly AStepper[], bases: TSourceBas
 			if (declared === undefined || (sourceBase(declared.package, bases) === undefined && !isServableSource(declared.path, checkouts()))) return undefined;
 			return linked(declared);
 		},
-		path: (file) => lineLocation({ path: file, lineNumber: 1 })?.fromRepository,
-		location: repositoryLocationOf,
+		path: sourcePathOfFile,
+		linkOf: (sourcePath) => {
+			const source = sourceNamed(sourcePath);
+			if (source === undefined || (sourceBase(source.package, bases) === undefined && servedFile(source) === undefined)) return undefined;
+			return sourceFileLink(source, bases, addressOf);
+		},
 		read: (source) => {
-			const held = served.get(namedAs(source)) ?? declaredFile(source);
+			const held = servedFile(source) ?? declaredFile(source);
 			return held === undefined ? undefined : { package: source.package, path: source.path, text: sourceText(held) };
 		},
 	};
@@ -77,7 +95,7 @@ export const declaredSources = (steppers: readonly AStepper[], bases: TSourceBas
 	const declaredFile = (source: TSourceName): string | undefined => {
 		for (const stepper of steppers) for (const stepName of Object.keys(stepper.steps)) stepOf(stepper, stepName);
 		for (const domain of Object.values(world.domains)) sources.domain(domain);
-		return served.get(namedAs(source));
+		return served.get(sourcePathOf(source));
 	};
 	return sources;
 };

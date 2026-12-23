@@ -18,14 +18,16 @@ import { mergeAll } from "../../records/pipelines/write-many.js";
 import { chainFindings, establishersOf, featureEntry, usersOf } from "../derivations/chain-lint.js";
 import { isLevelEnd } from "../machines/actuality.js";
 import { featureNameOf } from "./executor.js";
-import { declaredLineLink } from "./waypoint-cycles.js";
+import { declaredLineLink, declaredPathOf } from "./waypoint-cycles.js";
 
 // U-DECISION: an `hbn:establishes` edge goes from a feature to a waypoint it states without a wayfare, as L3's relation states, and a
 // waypoint with a wayfare is established by its own wayfare, which `unestablished-waypoint` reads.
-/** The record of the waypoints `feature` reaches, with `rules` the rules in its scope, written at `generatedAtTime`. */
-export function featureReach(feature: TResolvedFeature, rules: readonly TWaypointRule[], generatedAtTime: string): TNode {
-	const source = feature.base + feature.path;
-	return featureWaypointsNode({ path: feature.path, name: featureNameOf(feature), source }, featureWaypoints(source, feature.featureSteps, rules), generatedAtTime);
+/** The record of the waypoints `feature` reaches, with `rules` the rules in its scope, written at `generatedAtTime`. It states the source of
+ *  the feature's file where `world`'s declared sources name it. */
+export function featureReach(world: TWorld, feature: TResolvedFeature, rules: readonly TWaypointRule[], generatedAtTime: string): TNode {
+	const file = feature.base + feature.path;
+	const sourcePath = declaredPathOf(world, { path: file });
+	return featureWaypointsNode({ path: feature.path, name: featureNameOf(feature), sourcePath }, featureWaypoints(file, feature.featureSteps, rules), generatedAtTime);
 }
 
 /** Each feature of `records`, the records of the features' waypoints, with its status, read from its level in `world`'s actuality or from
@@ -34,10 +36,9 @@ export function featureReach(feature: TResolvedFeature, rules: readonly TWaypoin
 export function featureEntries(world: TWorld, records: readonly TFeatureWaypointsRecord[]): TFeatureEntry[] {
 	const { runtime } = world;
 	const levels = runtime.actuality.state.get().features;
-	const link = declaredLineLink(world);
-	return records.map(({ id: path, name, source, uses, establishes }) => {
+	return records.map(({ id: path, name, sourcePath, uses, establishes }) => {
 		const level = levels.find((one) => one.path === path && one.name === name);
-		const declaration = link({ path: source, lineNumber: 1 });
+		const declaration = sourcePath === undefined ? undefined : runtime.declaredSources?.linkOf(sourcePath);
 		const trace = runtime.featureTraces?.find((one) => one.path === path);
 		const status = level === undefined ? undefined : { status: level.status, ended: isLevelEnd(level.status) };
 		const cause = runtime.featureCauses?.[path];

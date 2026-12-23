@@ -37,6 +37,9 @@ const fakeServer = (addRoute: TAddRoute, allowedWithoutDelegation: string[]) => 
 	origins: [],
 });
 
+/** The request for an address of the page. */
+const REQUEST = { url: "https://site.test/spa" };
+
 describe("the app a deployment serves", () => {
 	let stepper: ShuStepper;
 	let world: TWorld;
@@ -73,7 +76,7 @@ describe("the app a deployment serves", () => {
 		const servedAt = (path: string): string => {
 			const route = addRoute.mock.calls.find(([, at]) => at === path);
 			if (!route) throw new Error(`the stepper didn't add a route at ${path}`);
-			return (route[3] as (c: unknown) => string)({ header: () => undefined, html: (body: string) => body });
+			return (route[3] as (c: unknown) => string)({ req: REQUEST, header: () => undefined, html: (body: string) => body });
 		};
 		const server = world.runtime[WEBSERVER] as Parameters<ShuStepper["serveApp"]>[0];
 		stepper.serveApp(server, "/monitor", OPENS_AT);
@@ -85,7 +88,7 @@ describe("the app a deployment serves", () => {
 	it("sends the page what the deployment allows without a delegation, and whether a delegation verifies here, as each page is served", async () => {
 		await stepper.steps.serveShuApp.action({ path: "/spa" });
 		const serve = addRoute.mock.calls.find(([, path]) => path === "/spa")?.[3] as (c: unknown) => string;
-		const served = () => serve({ header: () => undefined, html: (body: string) => body });
+		const served = () => serve({ req: REQUEST, header: () => undefined, html: (body: string) => body });
 		expect(served()).toContain('"allowedWithoutDelegation":["Read:public"],"verifiesDelegations":false');
 		expect(served(), "and the build its code is from, so a deployment serving an old page is recognized").toMatch(
 			new RegExp(`"build":\\{"version":"${currentVersion}","builtAt":"\\d{4}-\\d{2}-\\d{2}T`),
@@ -150,7 +153,7 @@ describe("the app a deployment serves", () => {
 			await served.steps.serveShuApp.action({ path: "/spa" });
 			const serve = routes.mock.calls.find(([, path]) => path === "/spa")?.[3] as (c: unknown) => string;
 			const headers: Record<string, string> = {};
-			const page = serve({ header: (name: string, value: string) => (headers[name] = value), html: (body: string) => body });
+			const page = serve({ req: REQUEST, header: (name: string, value: string) => (headers[name] = value), html: (body: string) => body });
 			return { headers, page };
 		};
 		const own = (await headersOf({})).headers["Content-Security-Policy"];
@@ -173,7 +176,7 @@ describe("the app a deployment serves", () => {
 		await served.setWorld(w, []);
 		await served.steps.serveShuApp.action({ path: "/spa" });
 		const serve = routes.mock.calls.find(([, path]) => path === "/spa")?.[3] as (c: unknown) => string;
-		expect(serve({ header: () => undefined, html: (body: string) => body })).toContain(`"pairingPage":"/passkey"`);
+		expect(serve({ req: REQUEST, header: () => undefined, html: (body: string) => body })).toContain(`"pairingPage":"/passkey"`);
 		expect(served.options.PAIRING_PAGE.parse("passkey").parseError, "a path on this site").toMatch(/isn't a path/);
 	});
 
@@ -202,7 +205,7 @@ describe("the app a deployment serves", () => {
 		const serve = addRoute.mock.calls.find(([, path]) => path === "/spa")?.[3] as (c: unknown) => string;
 		const respond = () => {
 			const headers: Record<string, string> = {};
-			const page = serve({ header: (name: string, value: string) => (headers[name] = value), html: (body: string) => body });
+			const page = serve({ req: REQUEST, header: (name: string, value: string) => (headers[name] = value), html: (body: string) => body });
 			const nonce = /script-src 'nonce-([^']+)'/.exec(headers["Content-Security-Policy"] ?? "")?.[1];
 			return { page, nonce };
 		};

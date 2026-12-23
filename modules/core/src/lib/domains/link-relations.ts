@@ -119,7 +119,7 @@ import {
 	SCHEMA_START_TIME,
 	TASK_TERMS,
 } from "./vocabularies.js";
-import { ARTIFACTS_PATH } from "./served-paths.js";
+import { ARTIFACTS_PATH, SOURCES_PATH } from "./served-paths.js";
 
 /**
  * Link relation types are the set of semantic rels for node properties and edges.
@@ -358,10 +358,10 @@ export const LinkRelations = {
 	REVOKE: { rel: "revoke", uri: hbnTerm("revoke"), range: REL_RANGE.iri, subPropertyOf: PARENT_REL.inReplyTo, label: "Revoke", icon: "↩️" },
 	// Other haibun-native rels
 	SEQ_PATH: { rel: "seqPath", uri: hbnTerm("seqPath"), range: REL_RANGE.iri },
-	// The feature document a step was written in, as an address a reader can open. It is a location and not the
-	// step's identity. The step's identity is its seqPath id. A second `identifier` on one record would state that the
-	// record has two names.
-	SOURCE_PATH: { rel: "sourcePath", uri: hbnTerm("sourcePath"), range: REL_RANGE.address },
+	// The source file a record names, such as the feature a step was written in: the package that holds the file and its path from the top
+	// of its repository, which is its address below the path the instance serves its sources under. It is a location and not the record's
+	// identity.
+	SOURCE_PATH: { rel: "sourcePath", uri: hbnTerm("sourcePath"), range: REL_RANGE.address, servedUnder: SOURCES_PATH },
 	// The path of a file under which actuality serves a record's artifact, which a store that removes the record removes the file of
 	// where no other record names it. A type declares it on the field that holds the path.
 	ARTIFACT_PATH: { rel: "artifactPath", uri: hbnTerm("artifactPath"), range: REL_RANGE.address, servedUnder: ARTIFACTS_PATH },

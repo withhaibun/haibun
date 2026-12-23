@@ -2,6 +2,7 @@
  * Writes the records of a run of a config into its repository's store as a run writes them: the config as the test subject, then the
  * record of each level its events move, with each feature's trace, so a test states the evidence a later run reads.
  */
+import { TEST_SUBJECT_KIND } from "@haibun/core/lib/domains/earl.js";
 import { randomUUID } from "node:crypto";
 import { EVENT_KIND, EVENT_TYPE, LIFECYCLE_STAGE, STATUS, VERDICT } from "@haibun/core/lib/domains/protocol.js";
 import type { TEndedTrace, TUntested } from "@haibun/core/lib/actuality/domains/feature-trace.js";
@@ -16,9 +17,9 @@ import { evidenceStoreOver, recordedEvidence } from "@haibun/core/lib/actuality/
 import type { TRecordedEvidence } from "@haibun/core/lib/actuality/domains/recorded-evidence.js";
 import type { IQuadStore } from "@haibun/core/lib/steps/ports.js";
 import { verifiedWithEvidence } from "../pipelines/group-evidence.js";
-import { cliPorts } from "../root.js";
+import { cliPorts, supervisorPorts } from "../root.js";
 import { emptyOutcome, readRunEvent, type TRunRead } from "../pipelines/run-outcome.js";
-import { recordingOf, runSubjectOf, thenWrite, verifiedFields, writeRunRead, writeRunSubject } from "../pipelines/run-records.js";
+import { recordingOf, thenWrite, verifiedFields, writeRunRead, writeRunSubject } from "../pipelines/run-records.js";
 
 /** Creates a git checkout of a config that loads no steppers and holds a file of each feature of `features`, by its path from the checkout,
  *  and ignores its store of records, as a checkout that holds a config does. */
@@ -103,7 +104,7 @@ export const recordRun = (v: TVerification, config: string, status: string, feat
 
 /** Writes a run of the config file `config` against `v` into `store`, as recordRun writes it into the store `v` names. */
 export async function recordRunIn(store: IQuadStore, v: TVerification, config: string, status: string, features: readonly TFeatureRun[], began = Date.now()): Promise<number> {
-	const subject = runSubjectOf(config);
+	const subject = supervisorPorts.runSubject(config, TEST_SUBJECT_KIND.config);
 	const recording = recordingOf({ key: randomUUID(), hostId: 0 }, verifiedFields(v, subject), subject);
 	const events = runEvents(v, status, features, began);
 	const ended = Number(events.at(-1)?.timestamp);

@@ -160,11 +160,18 @@ export const EARL_ASSERTION_EDGE = {
 } as const;
 
 const AssertorSchema = PersistedVertexSchema.extend({ id: z.string(), name: z.string(), generatedAtTime: z.string() });
+/** The kinds of test subject that are files of a run: a config, whose features and waypoints its run's assertions are of, and the suite that
+ *  runs configs. A subject of another assertion, such as a web page, states no kind. */
+export const TEST_SUBJECT_KIND = { config: "config", suite: "suite" } as const;
+export type TTestSubjectKind = (typeof TEST_SUBJECT_KIND)[keyof typeof TEST_SUBJECT_KIND];
 const TestSubjectSchema = PersistedVertexSchema.extend({
+	/** What names the subject: a config or a suite by its source path, and another subject by its address. */
 	id: z.string(),
+	kind: z.enum(TEST_SUBJECT_KIND).optional(),
+	/** The address of a subject that isn't a file of a repository, such as a web page. */
 	url: z.string().optional(),
-	/** The path, from the top of its repository, of the file the subject is, where its writer holds it: a config's file or a suite's. A
-	 *  record conforms to each test asserted of the subject by conforming to the document at that path. */
+	/** The source of the file the subject is, where a package in a checkout holds it: a config's file or a suite's. A record conforms to each
+	 *  test asserted of the subject by conforming to that file. */
 	sourcePath: z.string().min(1).optional(),
 	generatedAtTime: z.string(),
 });
@@ -178,9 +185,8 @@ export const TestCaseSchema = PersistedVertexSchema.extend({
 	description: z.string().optional(),
 	/** Where the test case's guidance is read. */
 	url: z.string().optional(),
-	/** The path, from the top of its repository, of the file that declares the test, where the writer of its assertion holds it: a feature's
-	 *  file, or the file of the line that declares a waypoint or watches a statement. A record conforms to the test by conforming to the
-	 *  document at that path. */
+	/** The source of the file that declares the test, where a package in a checkout holds it: a feature's file, or the file of the line that
+	 *  declares a waypoint or watches a statement. A record conforms to the test by conforming to that file. */
 	sourcePath: z.string().min(1).optional(),
 	/** The criteria the test case checks, as its assertor names them. */
 	tags: z.array(z.string()).optional(),
@@ -250,10 +256,12 @@ export type TAssumedSet = z.infer<typeof AssumedSetSchema>;
 
 type TAssertor = z.infer<typeof AssertorSchema>;
 type TTestSubject = z.infer<typeof TestSubjectSchema>;
+/** What a writer states of a test subject: what names it, and its kind, its address or its source where it has one. */
+export type TStatedSubject = Pick<TTestSubject, "id" | "kind" | "url" | "sourcePath">;
 export type TTestCase = z.infer<typeof TestCaseSchema>;
-/** The field of a test case that states the path of the file that declares it. */
+/** The field of a test case that states the source of the file that declares it. */
 export const TEST_CASE_SOURCE = TestCaseSchema.keyof().enum.sourcePath;
-/** The field of a test subject that states the path of the file it is. */
+/** The field of a test subject that states the source of the file it is. */
 export const TEST_SUBJECT_SOURCE = TestSubjectSchema.keyof().enum.sourcePath;
 type TTestResult = z.infer<typeof TestResultSchema>;
 
@@ -290,7 +298,12 @@ export const earlDomainDefinitions: TDomainDefinition[] = [
 			accessLevel: ACCESS_BROADEST_FIRST,
 			type: EARL_TEST_SUBJECT,
 			id: "id",
-			properties: { id: LinkRelations.IDENTIFIER.rel, url: LinkRelations.URL.rel, sourcePath: LinkRelations.SOURCE_PATH.rel },
+			properties: {
+				id: LinkRelations.IDENTIFIER.rel,
+				kind: { rel: LinkRelations.ADDITIONAL_TYPE.rel, iri: SCHEMA_ADDITIONAL_TYPE },
+				url: LinkRelations.URL.rel,
+				sourcePath: LinkRelations.SOURCE_PATH.rel,
+			},
 			edges: { [TEST_SUBJECT_EDGE.isPartOf]: { rel: LinkRelations.PART_OF.rel, iri: SCHEMA_IS_PART_OF, range: EARL_LABEL.testSubject, reference: true } },
 			displayLabel: "id",
 			// A read of the tests asserted of a file's subject compares the path each subject states.

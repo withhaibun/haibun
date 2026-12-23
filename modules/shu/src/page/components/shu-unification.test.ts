@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { SOURCES_PATH } from "@haibun/core/lib/domains/served-paths.js";
 import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import {
@@ -414,7 +415,7 @@ describe("shu-unification", () => {
 	});
 
 	it("lists each feature of the suite's runs once beneath its config, as its latest run left it, and states why only where its run didn't pass or ran for a change", async () => {
-		const config = "file:///suite/tests/config.json";
+		const config = "suite/tests/config.json";
 		const run = (path: string, at: string, outcome: TEarlOutcome, cause: TSuiteFeature["cause"]) => ({
 			config,
 			path,
@@ -620,7 +621,7 @@ describe("shu-unification", () => {
 	});
 
 	it("lists each requirement first, with what its verdict is judged by and a link to each part's criterion, a suite's feature by its config's folder", async () => {
-		const config = "file:///suite/tests/config.json";
+		const config = "suite/tests/config.json";
 		const feature = { config, path: "/features/hang.feature", name: "Hang", outcome: EARL_OUTCOME.passed, at: "2026-01-01T00:00:00.000Z", generatedBy: "hang step", cause: null };
 		const featureCase = { persistedAs: EARL_LABEL.testCase, id: featureTestId(config, feature.path) };
 		const doorCase = watchedTestCase("q1");
@@ -643,7 +644,7 @@ describe("shu-unification", () => {
 	});
 
 	it("runs a requirement's feature tests in their config through the step that starts a run of a config's features, chosen with its arguments", async () => {
-		const config = "file:///suite/tests/config.json";
+		const config = "suite/tests/config.json";
 		const feature = { config, path: "/features/hang.feature", name: "Hang", outcome: EARL_OUTCOME.failed, at: "2026-01-01T00:00:00.000Z", generatedBy: "hang step", cause: null };
 		const featureCase = { persistedAs: EARL_LABEL.testCase, id: featureTestId(config, feature.path) };
 		const RUN = { method: "TestRunnerStepper-runTests", stepperName: "TestRunnerStepper", stepName: "runTests", pattern: "run tests {where} matching {filter}" };
@@ -656,7 +657,7 @@ describe("shu-unification", () => {
 		const run = panel.shadowRoot?.querySelector<HTMLButtonElement>(targetSelector(SHU_TARGETS["unification-run-tests"](`${recordCriterionAddress(row)} ${config}`)));
 		expect(run?.textContent).toBe(runTestsLabel("tests/config.json"));
 		run?.click();
-		expect(received).toEqual([{ method: RUN.method, args: { where: "/suite/tests/config.json", filter: feature.path } }]);
+		expect(received).toEqual([{ method: RUN.method, args: { where: `${SOURCES_PATH}${config}`, filter: feature.path } }]);
 	});
 
 	it("plans a path to a picked record at its criterion, else at its type's goal, and states where it plans none", async () => {
@@ -707,7 +708,7 @@ describe("shu-unification", () => {
 	it("nests each requirement beneath the one it is part of, stating each relation the nesting doesn't show, and opens the derivation of its verdict from its badge", async () => {
 		const plan = { persistedAs: "File", id: "docs/plan.md" };
 		const source: TSourceLink = { package: "p", path: "docs/plan.md", line: 1, href: "https://example.org/docs/plan.md#L1" };
-		const links: TCriteriaLinks = { target: ({ id }) => (id === plan.id ? source : undefined), feature: () => ({}) };
+		const links: TCriteriaLinks = { target: ({ id }) => (id === plan.id ? source : undefined), source: () => undefined };
 		const [whole, other, part] = [
 			{ persistedAs: "Action", id: "build" },
 			{ persistedAs: "Action", id: "paint" },
@@ -783,7 +784,7 @@ describe("shu-unification", () => {
 	});
 
 	it("links a feature's file by its path, and its config's file by the config's heading", async () => {
-		const config = "file:///suite/tests/config.json";
+		const config = "suite/tests/config.json";
 		const path = "/features/a.feature";
 		const [source, subject]: TSourceLink[] = ["features/a.feature", "config.json"].map((file) => ({
 			package: "p",
@@ -791,10 +792,11 @@ describe("shu-unification", () => {
 			line: 1,
 			href: `https://example.org/${file}`,
 		}));
-		const feature = { config, path, name: "a", outcome: EARL_OUTCOME.passed, at: "2026-12-07T00:00:00.000Z", generatedBy: "a step", cause: null };
+		const SOURCE = "suite/tests/features/a.feature";
+		const feature = { config, path, name: "a", sourcePath: SOURCE, outcome: EARL_OUTCOME.passed, at: "2026-12-07T00:00:00.000Z", generatedBy: "a step", cause: null };
 		const panel = await offeredPanel({ suite: { configs: [config], features: [feature], waypoints: [] } }, undefined, {
 			target: () => undefined,
-			feature: () => ({ source, subject }),
+			source: (named) => (named === config ? subject : named === SOURCE ? source : undefined),
 		});
 		const test = featureTestId(config, path);
 		const entry = targetSelector(SHU_TARGETS["unification-feature"](test));

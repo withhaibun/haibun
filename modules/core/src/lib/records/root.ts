@@ -21,7 +21,7 @@ export const taskStatesPorts = (world: TWorld): TTaskStatesPorts => ({ ...staleR
 
 /** The files port of the read of task states, where the runtime of `world` holds its declared sources. */
 const declaredFilesOf = ({ runtime: { declaredSources } }: TWorld): Pick<TTaskStatesPorts, "files"> =>
-	declaredSources === undefined ? {} : { files: { location: (file) => declaredSources.location(file) } };
+	declaredSources === undefined ? {} : { files: { path: (file) => declaredSources.path(file) } };
 
 /** Returns the engine's ports over the store that states itself as the staleness store of `world`, whose standing queries `evaluate`
  *  evaluates and whose step cells `redispatch` dispatches again. A read of dependents runs as the instance, and a reader at a level runs

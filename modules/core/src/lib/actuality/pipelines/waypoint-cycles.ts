@@ -15,8 +15,8 @@ export const declaredLineLink =
 	(line) =>
 		world.runtime.declaredSources?.line(line);
 
-/** The path, from the top of its repository, of the file `source` names, where a line states a source, `world`'s runtime holds the declared
- *  sources and a package holds the file. */
+/** The source path of the file `source` names, as a record states it, where a line states a source, `world`'s runtime holds the declared
+ *  sources and a package in a checkout holds the file. */
 export const declaredPathOf = (world: TWorld, source: TSourceLocation["source"] | undefined): string | undefined =>
 	source === undefined ? undefined : world.runtime.declaredSources?.path(source.path);
 

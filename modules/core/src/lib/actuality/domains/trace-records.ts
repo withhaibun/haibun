@@ -8,6 +8,7 @@ import * as z from "zod";
 import { ACCESS_BROADEST_FIRST, LinkRelations, PersistedVertexSchema, SEQ_PATH_LABEL, type TDomainDefinition, type TTypeLevels } from "../../domains/resources.js";
 import { BACKGROUND_LINES_LABEL, SOURCE_VERSION_LABEL, STORE_READ_LABEL } from "../../domains/record-labels.js";
 import { PROV_ENTITY, PROV_USAGE, TRACE_TERMS } from "../../domains/vocabularies.js";
+import { EARL_LABEL } from "../../domains/earl.js";
 import { declareDomain } from "../../domains/declared-at.js";
 import { ACTUALITY_FIELD } from "./seq-path.js";
 
@@ -49,7 +50,7 @@ export const BACKGROUND_LINES_LEVELS: TTypeLevels = { type: BACKGROUND_LINES_LAB
 
 export const BACKGROUND_LINES_FIELD = { id: "id", config: "config", options: "options", sources: "sources", digest: "digest", generatedAtTime: "generatedAtTime" } as const;
 
-/** The lines a config's backgrounds expand to under its options: the config by its file's URL, the digest of the options and environment
+/** The lines a config's backgrounds expand to under its options: the config by the id of its test subject, the digest of the options and environment
  *  the backgrounds were loaded under, the digest of the sources they were loaded from, and the digest of the lines. A store holds one for
  *  each config and options, which a later load replaces. */
 export const BackgroundLinesSchema = PersistedVertexSchema.extend({
@@ -79,12 +80,13 @@ export const TRACE_RECORD_DOMAINS: TDomainDefinition[] = [
 			observesActuality: true,
 			properties: {
 				[BACKGROUND_LINES_FIELD.id]: LinkRelations.IDENTIFIER.rel,
-				[BACKGROUND_LINES_FIELD.config]: { rel: LinkRelations.SOURCE_PATH.rel, iri: TRACE_TERMS.config },
 				[BACKGROUND_LINES_FIELD.options]: { rel: LinkRelations.VALUE.rel, iri: TRACE_TERMS.optionsDigest },
 				[BACKGROUND_LINES_FIELD.sources]: { rel: LinkRelations.TEXT_DIGEST.rel, iri: TRACE_TERMS.sourcesDigest },
 				[BACKGROUND_LINES_FIELD.digest]: LinkRelations.TEXT_DIGEST.rel,
 				[BACKGROUND_LINES_FIELD.generatedAtTime]: LinkRelations.GENERATED_AT_TIME.rel,
 			},
+			// The config is a test subject, whose record the store may not hold before the config's first run.
+			edges: { [BACKGROUND_LINES_FIELD.config]: { rel: LinkRelations.TARGET.rel, iri: TRACE_TERMS.config, range: EARL_LABEL.testSubject, reference: true, functional: true } },
 			sortColumns: { [BACKGROUND_LINES_FIELD.generatedAtTime]: "TIMESTAMPTZ" },
 		},
 	}),
@@ -104,7 +106,7 @@ export const TRACE_RECORD_DOMAINS: TDomainDefinition[] = [
 			observesActuality: true,
 			properties: {
 				[SOURCE_VERSION_FIELD.id]: LinkRelations.IDENTIFIER.rel,
-				[SOURCE_VERSION_FIELD.source]: { rel: LinkRelations.SOURCE_PATH.rel, iri: TRACE_TERMS.source },
+				[SOURCE_VERSION_FIELD.source]: { rel: LinkRelations.VALUE.rel, iri: TRACE_TERMS.source },
 				[SOURCE_VERSION_FIELD.digest]: LinkRelations.TEXT_DIGEST.rel,
 				[SOURCE_VERSION_FIELD.generatedAtTime]: LinkRelations.GENERATED_AT_TIME.rel,
 			},
@@ -127,7 +129,7 @@ export const TRACE_RECORD_DOMAINS: TDomainDefinition[] = [
 			properties: {
 				[STORE_READ_FIELD.id]: LinkRelations.IDENTIFIER.rel,
 				[STORE_READ_FIELD.key]: { rel: LinkRelations.VALUE.rel, iri: TRACE_TERMS.storeKey },
-				[STORE_READ_FIELD.writtenBy]: { rel: LinkRelations.SOURCE_PATH.rel, iri: TRACE_TERMS.writtenBy },
+				[STORE_READ_FIELD.writtenBy]: { rel: LinkRelations.VALUE.rel, iri: TRACE_TERMS.writtenBy },
 				[STORE_READ_FIELD.actuality]: LinkRelations.CONTEXT.rel,
 				[STORE_READ_FIELD.generatedAtTime]: LinkRelations.GENERATED_AT_TIME.rel,
 			},

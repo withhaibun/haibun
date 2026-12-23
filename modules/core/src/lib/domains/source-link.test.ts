@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { SourceBasesTextSchema, isServedSource, lineOfFragment, sourceAddress, sourceLink, type TSourceName } from "./source-link.js";
+import { SourceBasesTextSchema, isServedSource, lineOfFragment, sourceAddress, sourceLink, sourceNamed, sourcePathOf, type TSourceName } from "./source-link.js";
 
 const location = {
 	path: "/checkout/modules/core/src/steps/haibun-stepper.ts",
@@ -22,9 +22,29 @@ describe("a declaration's source link", () => {
 
 	it("is the address the instance serves the file at where the bases don't name a prefix of its package's name", () => {
 		const link = sourceLink(location, { "@other/": "https://example.org/other/" }, served);
-		expect(link.href).toBe("https://example.org/source/%40haibun%2Fcore/modules%2Fcore%2Fsrc%2Fsteps%2Fhaibun-stepper.ts#L12");
+		expect(link.href).toBe("https://example.org/source/@haibun/core/modules/core/src/steps/haibun-stepper.ts#L12");
 		expect(isServedSource(link), "a page tells it from a link under a base").toBe(true);
 		expect(isServedSource(sourceLink(location, { "@haibun/": "https://example.org/source/" }, served))).toBe(false);
+	});
+
+	it("is stated in a record as the package and the path a person reads, which names the same file again", () => {
+		const names: TSourceName[] = [
+			{ package: "@haibun/core", path: "modules/core/src/lib/resources.ts" },
+			{ package: "unscoped", path: "features/a.feature.ts" },
+			{ package: "unscoped", path: "features/two words, 50% #1?.feature" },
+		];
+		expect(names.map(sourcePathOf)).toEqual([
+			"@haibun/core/modules/core/src/lib/resources.ts",
+			"unscoped/features/a.feature.ts",
+			`unscoped/features/${encodeURIComponent("two words, 50% #1?.feature")}`,
+		]);
+		expect(names.map((name) => sourceNamed(sourcePathOf(name)))).toEqual(names);
+		expect(sourceNamed("%40haibun/core/a.ts"), "a client may encode the mark of a scope").toEqual({ package: "@haibun/core", path: "a.ts" });
+	});
+
+	it("names no file in text without a path, or with a segment that is empty, that climbs, that holds a slash, or that isn't text", () => {
+		const texts = ["", "package", "@haibun/core", "package/", "package//a.ts", "package/../a.ts", "package/%2E%2E/a.ts", "package/./a.ts", "package/a%2Fb.ts", "package/%FF"];
+		expect(texts.map(sourceNamed)).toEqual(texts.map(() => undefined));
 	});
 
 	it("names its line in its fragment, and another fragment names none", () => {

@@ -18,6 +18,7 @@ import { typeCollectionRemedy } from "../../domains/references.js";
 import { buildConcernCatalog, HypermediaContextSchema, hypermediaDomainFromContext, type THypermediaContext } from "../../domains/hypermedia.js";
 import { AccessLevelSchema, REL_CONTEXT, LinkRelations, isPersisted, type TRel, type TDomainDefinition } from "../../domains/resources.js";
 import { ORIGIN_IN, type TDeclarationOrigin } from "../../domains/declared-at.js";
+import { declaredPathOf } from "./waypoint-cycles.js";
 import type { TFeatureStep } from "../../steps/domains/stepper.js";
 import { formatSeqPath } from "../domains/seq-path.js";
 
@@ -44,9 +45,13 @@ export const DECLARATION_ISSUE = {
 const declarationRefused = (issue: (typeof DECLARATION_ISSUE)[keyof typeof DECLARATION_ISSUE], detail: string): CausedRefusal =>
 	new CausedRefusal({ cause: REFUSAL_CAUSE.invalid, field: SET_OF_FIELD.spec, issue }, { do: REMEDY.edit, field: SET_OF_FIELD.spec }, detail);
 
-/** Where a step declares: its feature's step, or the step of a call outside a feature, such as an RPC's. */
-export const originOf = ({ source, seqPath }: Pick<TFeatureStep, "source" | "seqPath">): TDeclarationOrigin =>
-	source === undefined ? { in: ORIGIN_IN.call, seqPath: formatSeqPath(seqPath) } : { in: ORIGIN_IN.feature, path: source.path, seqPath: formatSeqPath(seqPath) };
+/** Where a step declares: its feature's step, with the source of the feature's file where a package holds it, or the step of a call outside a
+ *  feature, such as an RPC's. */
+export function originOf(world: TWorld, { source, seqPath }: Pick<TFeatureStep, "source" | "seqPath">): TDeclarationOrigin {
+	if (source === undefined) return { in: ORIGIN_IN.call, seqPath: formatSeqPath(seqPath) };
+	const sourcePath = declaredPathOf(world, source);
+	return { in: ORIGIN_IN.feature, path: source.path, seqPath: formatSeqPath(seqPath), ...(sourcePath === undefined ? {} : { sourcePath }) };
+}
 
 /** Returns the refusal of a declaration of `domainKey` where `world` registers that domain already, with the remedy that opens the
  *  registered type, or undefined where it doesn't. */

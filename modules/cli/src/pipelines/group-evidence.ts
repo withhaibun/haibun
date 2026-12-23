@@ -6,7 +6,7 @@
  * to, which a verification takes from it while the backgrounds' sources hold as they were, in place of loading the backgrounds.
  */
 import path from "node:path";
-import { pathToFileURL } from "node:url";
+import { TEST_SUBJECT_KIND } from "@haibun/core/lib/domains/earl.js";
 import type { IQuadStore } from "@haibun/core/lib/steps/ports.js";
 import { evidenceStoreOver, forgetConfig, forgetLatest, recordedEvidence, stateExternal } from "@haibun/core/lib/actuality/pipelines/recorded-evidence.js";
 import { RecordedEvidenceSchema } from "@haibun/core/lib/actuality/domains/recorded-evidence.js";
@@ -18,7 +18,7 @@ import { CONFIG_JSON } from "./specl.js";
 /** The ports a group's evidence is read and changed through: its verification, its repository's store, and the origins its records name.
  *  A process that records the runs it starts in its own store states that store as `ownEvidence`, and their evidence is read and changed
  *  there alone, in place of the repository's store. */
-export type TEvidencePorts = Pick<TCliPorts, "fs" | "actualities" | "recordsStore" | "resolveOrigin"> & { readonly ownEvidence?: IQuadStore };
+export type TEvidencePorts = Pick<TCliPorts, "fs" | "actualities" | "recordsStore" | "resolveOrigin" | "runSubject"> & { readonly ownEvidence?: IQuadStore };
 
 /** What a read of a group's dependencies returns: a verification, with the backgrounds whose lines its digest doesn't state yet. */
 type TDependenciesRead = NonNullable<Awaited<ReturnType<TEvidencePorts["actualities"]["verificationOf"]>>>;
@@ -95,7 +95,7 @@ export const recordExternal = async (ports: TEvidencePorts, v: TVerification): P
  *  again in any state, and the features that read what they wrote. Without a filter, it clears each actuality's digests, so every feature
  *  runs again. */
 export async function forgetOutcomes(ports: TEvidencePorts, configDir: string, filter?: string): Promise<void> {
-	const config = pathToFileURL(path.join(configDir, CONFIG_JSON)).href;
+	const config = ports.runSubject(path.resolve(configDir, CONFIG_JSON), TEST_SUBJECT_KIND.config).id;
 	const selects = filter === undefined ? undefined : ports.actualities.selectorOf(filter);
 	if (ports.ownEvidence !== undefined) return await forgetConfig(ports.ownEvidence, config, selects);
 	const store = await ports.actualities.recordsStoreAt(configDir);

@@ -110,13 +110,13 @@ async function recordResponse(routes: TAddressRoutes, c: Context, request: TReco
 	const formats = servedFormats(reads, named?.label);
 	return await inAcceptedFormat(routes, c, formats, async (format) => {
 		const read = await readNamed(routes, request, format.as);
-		if (read === undefined || named === undefined) return noRecord(routes, c, request, RECORD_ROUTE, format);
+		if (read === undefined || named === undefined) return noRecord(routes, c, request, format);
 		c.header("Link", linkHeader(recordLinks(routes, request, named, formats, format)));
 		// C-DECISION: the page states the record as plain HTML beside its scripts, so a reader without a key, or without scripts, reads a public
 		// record at its address.
 		if (format.as === undefined) {
 			const served = formats.map(({ mediaType }) => mediaType).filter((mediaType) => mediaType !== MEDIA_TYPE.html && mediaType !== MEDIA_TYPE.json);
-			return c.html(routes.page(c, RECORD_ROUTE, recordHash(named), recordHtml(named, read, typeIri(request, named.topology), served)), 200);
+			return c.html(routes.page(c, recordHash(named), recordHtml(named, read, typeIri(request, named.topology), served)), 200);
 		}
 		if (read.statements === undefined) throw new Error(`${reads.method} declares ${format.as} among its formats and returned no text in it`);
 		return await assetResponse(c, routes.bundles.derived(read.statements), format.mediaType, { cached: cachedAs(read), varies: ADDRESS_VARIES });
@@ -130,12 +130,12 @@ async function contentResponse(routes: TAddressRoutes, c: Context, request: TRec
 	return await orFailure(routes, c, async () => {
 		const { named } = request;
 		const read = await readNamed(routes, request);
-		if (read === undefined || named === undefined) return noRecord(routes, c, request, RECORD_CONTENT_ROUTE, { mediaType: MEDIA_TYPE.json, as: MEDIA_TYPE.json });
+		if (read === undefined || named === undefined) return noRecord(routes, c, request, { mediaType: MEDIA_TYPE.json, as: MEDIA_TYPE.json });
 		const call = (read.vertex._links as TCallLinks | undefined)?.[RECORD_REL.content];
 		if (call === undefined) return refusalResponse(c, 404, { error: NO_CONTENT_SAID, verdict: VERDICT.refuted });
 		if (!isRead(runRegistry(routes.getWorld()).named(call.method).descriptor)) throw new Error(contentNotReadRefusal(named.label, call.method));
 		const sent = await callAsReader(routes, call.method, call.params ?? {}, "id");
-		if (sent === undefined) return noRecord(routes, c, request, RECORD_CONTENT_ROUTE, { mediaType: MEDIA_TYPE.json, as: MEDIA_TYPE.json });
+		if (sent === undefined) return noRecord(routes, c, request, { mediaType: MEDIA_TYPE.json, as: MEDIA_TYPE.json });
 		const { name, file } = SentFileSchema.parse(sent);
 		const { encodingFormat, base64 } = fileDataParts(file);
 		const { etag } = routes.bundles.derived(file);
@@ -149,8 +149,8 @@ async function contentResponse(routes: TAddressRoutes, c: Context, request: TRec
 }
 
 /** Returns the response of an address that serves its reader no record. */
-const noRecord = (routes: TAddressRoutes, c: Context, { named, baseIri }: TRecordRequest, route: string, format: TServedFormat): Response =>
-	unreachedResponse(routes, c, { route, said: NO_RECORD_SAID, opensAt: named === undefined ? undefined : recordHash(named), baseIri }, format);
+const noRecord = (routes: TAddressRoutes, c: Context, { named, baseIri }: TRecordRequest, format: TServedFormat): Response =>
+	unreachedResponse(routes, c, { said: NO_RECORD_SAID, opensAt: named === undefined ? undefined : recordHash(named), baseIri }, format);
 
 /** The page's hash that opens the pane of a record. */
 const recordHash = ({ label, id }: TRecordName): string => hashWithColumns([columnEntryOf({ paneType: "entity", persistedAs: label, id })]);

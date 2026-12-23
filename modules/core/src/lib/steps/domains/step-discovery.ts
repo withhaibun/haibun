@@ -18,7 +18,7 @@ import { EntailmentSchema } from "../../records/domains/claim.js";
 import { RemedySchema } from "../../transport/domains/rpc-wire.js";
 import { contractLines, StepContractSchema } from "./contract.js";
 import type { TStepFormat } from "./stepper.js";
-import { SourceLinkSchema, type TDeclaredLine, type TRepositoryLocation, type TSourceFile, type TSourceLink, type TSourceName } from "../../domains/source-link.js";
+import { SourceLinkSchema, type TDeclaredLine, type TSourceFile, type TSourceLink, type TSourceName } from "../../domains/source-link.js";
 import { DomainUiSchema } from "../../domains/domain-preview.js";
 import type { TRegisteredDomain } from "../../domains/resources.js";
 
@@ -270,10 +270,10 @@ export type TDeclaredSources = {
 	step(step: TStepDescriptor): TSourceLink | undefined;
 	domain(domain: TRegisteredDomain): TSourceLink | undefined;
 	line(line: TDeclaredLine): TSourceLink | undefined;
-	/** The path of the file at `file`, a path from the working directory, from the top of its repository, where a package holds the file. */
+	/** The source path of the file at `file`, a path from the working directory, as a record states it, where a package in a checkout holds the file. */
 	path(file: string): string | undefined;
-	/** The top of the repository that holds the file at `file`, a path from the working directory, with its path from that top. */
-	location(file: string): TRepositoryLocation | undefined;
+	/** The link of the file `sourcePath` names, where a base names its package or the instance serves it, or undefined for any other text. */
+	linkOf(sourcePath: string): TSourceLink | undefined;
 	/** The source file named, with its text, where the instance serves it, or undefined for any other file. */
 	read(source: TSourceName): TSourceFile | undefined;
 };
