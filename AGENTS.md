@@ -359,7 +359,7 @@ A step is a general-purpose primitive. A combination of primitives that features
 
 The list combinators compose before a comma, innermost first. A count states how many items a list holds, and fails where it doesn't, so `until` waits for it; a field's value keeps the items that hold a text; and `as of` reads actuality at a step.
 
-    exactly 2, matching "Haibun-show", show steps
+    exactly 2, matching "Haibun-showStep", show steps
     at least 3, whose "stepperName" matches "Haibun", show steps
     limited to 1, skipping 1, ordered by "method" descending, matching "Haibun-show", show steps
     limited to 1 per "stepperName", show steps

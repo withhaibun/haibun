@@ -195,10 +195,16 @@ function isListedIn(top: string, at: string): boolean {
 	return held.has(at);
 }
 
+/** Returns whether this process may start git: Node's permission model is off, or it grants child processes. Node defines
+ *  `process.permission` only where the model is on, so the property is looked for first. */
+const mayStartGit = (): boolean => !("permission" in process) || process.permission.has("child");
+
+// C-DECISION: a process that isn't granted child processes can't read what git ignores, so it serves only the sources its loaded steppers and
+// domains declare, in place of a grant for every process that states its lines.
 /** Returns whether an instance whose sources are in `checkouts` may serve `file`: a file of a source's kind that git lists in one of them. A
- *  symbolic link is judged by the file it reaches. */
+ *  symbolic link is judged by the file it reaches. No file is one where this process may not start git. */
 export function isServableSource(file: string, checkouts: ReadonlySet<string>): boolean {
-	const held = nodeFS.existsSync(file) ? repositoryLocationOf(file) : undefined;
+	const held = mayStartGit() && nodeFS.existsSync(file) ? repositoryLocationOf(file) : undefined;
 	return held !== undefined && checkouts.has(held.top) && SOURCE_FILE.test(held.path) && isListedIn(held.top, held.path);
 }
 

@@ -79,7 +79,10 @@ describe("the text an instance serves of a source", () => {
 			for (const file of [first, later]) writeFileSync(file, "Feature: as edited\n");
 			expect(sourceText(first)).toBe("Feature: as edited\n");
 			expect(isServableSource(later, checkouts)).toBe(true);
+			Object.defineProperty(process, "permission", { value: { has: (scope: string) => scope !== "child" }, configurable: true });
+			expect(isServableSource(first, checkouts), "a process that may not start git serves no file by its listing").toBe(false);
 		} finally {
+			Reflect.deleteProperty(process, "permission");
 			rmSync(top, { recursive: true, force: true });
 		}
 	});
