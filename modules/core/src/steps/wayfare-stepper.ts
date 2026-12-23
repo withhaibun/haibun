@@ -8,7 +8,7 @@ import {
 	savedDeclarationDomainDefinition,
 	type TSavedDeclaration,
 } from "../lib/domains/saved-declaration.js";
-import { DeclarationOriginSchema, ORIGIN_IN, originSource, type TDeclarationOrigin } from "../lib/domains/declared-at.js";
+import { DeclarationOriginSchema, ORIGIN_IN, originSaid, originSource, type TDeclarationOrigin } from "../lib/domains/declared-at.js";
 import { REFUSAL_CAUSE } from "../lib/domains/refusal.js";
 import { CausedRefusal, REMEDY, actionRefused } from "../lib/transport/domains/rpc-wire.js";
 import { typeCollectionRemedy } from "../lib/domains/references.js";
@@ -88,6 +88,10 @@ const SAVED_FIELD = { statements: "statements", origin: "origin" } as const;
 /** The refusal of a saved declaration's statements, with the remedy that edits them. */
 const statementsRefused = (issue: string): CausedRefusal =>
 	new CausedRefusal({ cause: REFUSAL_CAUSE.invalid, field: SAVED_FIELD.statements, issue }, { do: REMEDY.edit, field: SAVED_FIELD.statements });
+
+/** The report of a saved declaration that an instance starts without, since what it states is refused. */
+export const savedUnappliedWarning = ({ id, origin }: Pick<TSavedDeclaration, "id" | "origin">, reason: string): string =>
+	`the saved declaration "${id}", stated at ${originSaid(origin)}, isn't applied, because this instance refuses it: ${reason}. Its record is kept. Remove the record, or change what it conflicts with and start again`;
 
 /** A saved declaration with the step each of its statements resolves to, in order. */
 type TResolvedDeclaration = { declaration: TSavedDeclaration; steps: readonly TFeatureStep[] };
@@ -567,35 +571,47 @@ export class WayfareStepper extends AStepper implements IHasCycles {
 
 	/** States each saved declaration again from its statements, each resolved through the steps in scope without a parse of its line: a
 	 *  type first, with the origin it was first declared at, and then each waypoint's rule, so a waypoint's line reads the types. The rules
-	 *  are stated together, and a line that applies another saved waypoint resolves once that waypoint's rule is held. Throws the refusal of
-	 *  a type or a waypoint that isn't stated again. */
+	 *  are stated together, and a line that applies another saved waypoint resolves once that waypoint's rule is held. A declaration that is
+	 *  refused is reported and not applied, and its record stays as it was saved. */
+	// C-DECISION: a saved declaration can conflict with what a later release declares, such as its outcome or its type. The instance starts without
+	// it, since the person who removes or changes the record needs the instance running.
 	private stateSavedDeclarations(saved: readonly TSavedDeclaration[]): void {
 		const world = this.getWorld();
 		const steppers = runSteppers(world);
-		const resolved: TResolvedDeclaration[] = saved.map((declaration) => {
-			const base = declaration.origin.in === ORIGIN_IN.feature ? declaration.origin.path : undefined;
-			return { declaration, steps: declaration.statements.map((stated, at) => featureStepOfStatement(stated, steppers, world.domains, base, [at])) };
-		});
+		const stated = <T>(declaration: TSavedDeclaration, state: () => T): T[] => {
+			try {
+				return [state()];
+			} catch (refusal) {
+				world.eventLogger.warn(savedUnappliedWarning(declaration, errorDetail(refusal)));
+				return [];
+			}
+		};
+		const resolved = saved.flatMap((declaration) =>
+			stated(declaration, (): TResolvedDeclaration => {
+				const base = declaration.origin.in === ORIGIN_IN.feature ? declaration.origin.path : undefined;
+				return { declaration, steps: declaration.statements.map((one, at) => featureStepOfStatement(one, steppers, world.domains, base, [at])) };
+			}),
+		);
 		const [types, waypoints] = [resolved.filter(({ steps }) => this.declaresType(steps)), resolved.filter(({ steps }) => !this.declaresType(steps))];
-		for (const { declaration, steps } of types) {
-			const values = itemAt(steps, 0).action.stepValuesMap;
-			const declared = declareType(world, String(values?.domain?.term), String(values?.spec?.term), declaration.origin);
-			if (!declared.ok)
-				throw new CausedRefusal(
-					declared.refused ?? { cause: REFUSAL_CAUSE.invalid, field: SAVED_FIELD.statements, issue: declared.errorMessage },
-					declared.remedy ?? typeCollectionRemedy(SAVED_DECLARATION_LABEL),
-				);
-		}
-		const byLine = new Map(saved.flatMap(({ statements, origin }) => statements.map((stated) => [stated.line, { stated, origin }] as const)));
+		for (const { declaration, steps } of types)
+			stated(declaration, () => {
+				const values = itemAt(steps, 0).action.stepValuesMap;
+				const declared = declareType(world, String(values?.domain?.term), String(values?.spec?.term), declaration.origin);
+				if (!declared.ok) throw new Error(declared.errorMessage);
+			});
+		const byLine = new Map(saved.flatMap(({ statements, origin }) => statements.map((one) => [one.line, { one, origin }] as const)));
 		const again = ({ in: line, source }: TStepInput): TFeatureStep => {
 			const held = byLine.get(line);
 			if (held === undefined) return new Resolver(steppers, []).statementOfLine(line, source, [0]);
-			return featureStepOfStatement(held.stated, steppers, world.domains, held.origin.in === ORIGIN_IN.feature ? held.origin.path : undefined, [0]);
+			return featureStepOfStatement(held.one, steppers, world.domains, held.origin.in === ORIGIN_IN.feature ? held.origin.path : undefined, [0]);
 		};
-		this.stateSavedWaypoints(
-			waypoints.map(({ declaration, steps }) => ({ declaration, parts: this.savedWaypointParts(steps) })),
-			again,
-		);
+		const parted = waypoints.flatMap(({ declaration, steps }) => stated(declaration, () => ({ declaration, parts: this.savedWaypointParts(steps) })));
+		try {
+			this.stateSavedWaypoints(parted, again);
+		} catch {
+			// One of them is refused, and stating them together states none, so each is stated by itself and the refused one reported.
+			for (const one of parted) stated(one.declaration, () => this.stateSavedWaypoints([one], again));
+		}
 	}
 
 	/** Whether a saved declaration's steps declare a persisted type: one step, which `set of … by …` states. */
@@ -624,7 +640,7 @@ export class WayfareStepper extends AStepper implements IHasCycles {
 	 *  already has an outcome, and removes the rules it stated where the cycle check refuses them. */
 	private stateSavedWaypoints(saved: readonly { declaration: TSavedDeclaration; parts: TSavedWaypointParts }[], again: (line: TStepInput) => TFeatureStep): void {
 		const stating = saved.map(({ declaration, parts }) => {
-			if (this.inScope().some(({ outcome }) => outcome === parts.outcome)) throw statementsRefused(`the outcome "${parts.outcome}" is already registered`);
+			if (this.rules.some(({ outcome }) => outcome === parts.outcome)) throw statementsRefused(`the outcome "${parts.outcome}" is already registered`);
 			const source = { path: originPath(declaration.origin) };
 			const lineOf = ({ in: line }: TFeatureStep) => ({ in: line, source });
 			const rule: TStatedRule = {

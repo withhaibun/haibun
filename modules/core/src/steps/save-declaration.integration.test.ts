@@ -5,7 +5,7 @@
  * from its statements, a waypoint's rule and a type that `set of … by …` declared.
  */
 import { AccessQuery } from "../lib/domains/resources.js";
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import { failWithDefaults, passWithDefaults } from "../lib/test/lib.js";
 import { LogicStepper } from "../lib/test/logic-stepper.js";
 import { AStepper, declareSteps } from "../lib/steps/domains/stepper.js";
@@ -16,8 +16,9 @@ import Haibun from "./haibun-stepper.js";
 import { callStatedStepFrom } from "../lib/steps/pipelines/call-step.js";
 import { STANDING_QUERY_LABEL } from "../lib/records/domains/invalidation.js";
 import { proveStatements, stepperContext } from "../lib/actuality/pipelines/step-dispatch.js";
-import WayfareStepper from "./wayfare-stepper.js";
-import { SAVED_DECLARATION_LABEL } from "../lib/domains/saved-declaration.js";
+import WayfareStepper, { savedUnappliedWarning } from "./wayfare-stepper.js";
+import { EventLogger } from "../lib/steps/pipelines/event-logger.js";
+import { SAVED_DECLARATION_LABEL, SavedDeclarationSchema } from "../lib/domains/saved-declaration.js";
 import AuthorityStepper from "./authority-stepper.js";
 import { WAYFARE_ACTIONS } from "./domains/wayfare-actions.js";
 import { VARIABLES_ACTIONS } from "./domains/variables-actions.js";
@@ -219,28 +220,30 @@ describe("a declaration a step saves", () => {
 	});
 });
 
+/** Returns a stepper that keeps saved declarations in a store that outlasts each feature's, holding `records` as an actuality starts, as the
+ *  store a later process opens holds them. */
+const holdingSaved = (records: readonly Record<string, unknown>[]) =>
+	class HoldsTheRecords extends AStepper {
+		description = "Keeps saved declarations in a store that outlasts each feature's, and holds an earlier actuality's records in it.";
+		steps = declareSteps({});
+		cycles = {
+			startActuality: async () => {
+				const store = this.getWorld().shared.getStore();
+				if (!(store instanceof QuadStore)) throw new Error("the world's store isn't a QuadStore, which routes a graph to a backing store");
+				const { domains } = this.getWorld();
+				await store.registerStore(new QuadStore(newStoreChain(), undefined, () => readDeclarationsOf(domains)), [SAVED_DECLARATION_LABEL]);
+				for (const record of records) await store.merge({ accessLevel: Access.private, "@type": SAVED_DECLARATION_LABEL, ...record });
+			},
+		};
+	};
+
 describe("a saved declaration after a restart", () => {
 	it("is stated again from its statements by a new actuality over the same store: the waypoint's rule and the declared type", async () => {
 		const first = await passWithDefaults(`${SAVE}\n${RECIPE}\n`, STEPPERS);
 		expect(first.ok, JSON.stringify(first.failure)).toBe(true);
 		const held = await savedIn(first.world);
 		expect(held.map(({ id }) => id).sort(), "the type and the waypoint are each saved").toEqual([OUTCOME, "recipe"].sort());
-		/** Keeps saved declarations in a store that outlasts each feature's, holding the first actuality's records as a later actuality
-		 *  starts, as the store a later process opens holds them. */
-		class HoldsTheRecords extends AStepper {
-			description = "Keeps saved declarations in a store that outlasts each feature's, and holds the first actuality's records in it.";
-			steps = declareSteps({});
-			cycles = {
-				startActuality: async () => {
-					const store = this.getWorld().shared.getStore();
-					if (!(store instanceof QuadStore)) throw new Error("the world's store isn't a QuadStore, which routes a graph to a backing store");
-					const { domains } = this.getWorld();
-					await store.registerStore(new QuadStore(newStoreChain(), undefined, () => readDeclarationsOf(domains)), [SAVED_DECLARATION_LABEL]);
-					for (const record of held) await store.merge({ accessLevel: Access.private, "@type": SAVED_DECLARATION_LABEL, ...record });
-				},
-			};
-		}
-		const steppers = [...STEPPERS, HoldsTheRecords];
+		const steppers = [...STEPPERS, holdingSaved(held)];
 		seen.applied = false;
 		const applying = { path: "/features/apply", content: "apply the saved waypoint" };
 		const restarted = await passWithDefaults([applying, { ...applying, path: "/features/apply-again" }], steppers);
@@ -252,5 +255,27 @@ describe("a saved declaration after a restart", () => {
 			refused: { cause: REFUSAL_CAUSE.invalid, field: SET_OF_FIELD.domain, issue: REGISTERED_DOMAIN },
 			remedy: typeCollectionRemedy("Recipe"),
 		});
+	});
+
+	it("that a later release conflicts with is reported and not applied, and the instance starts with the others and keeps its record", async () => {
+		const other = "Ring once";
+		const first = await passWithDefaults(`${SAVE}\n${saving(['set rings to "1"', `waypoint ${other}`])}\n${RECIPE}\n`, STEPPERS);
+		expect(first.ok, JSON.stringify(first.failure)).toBe(true);
+		// The type is as an earlier release let a person save it, with a field whose relation now needs its form stated.
+		const held = (await savedIn(first.world)).map((record) => (record.id === "recipe" ? JSON.parse(JSON.stringify(record).replaceAll("with name", "with author")) : record));
+		const warned = vi.spyOn(EventLogger.prototype, "warn");
+		const states = [wayfareHeading("Knock"), 'set knocks to "3"', `waypoint ${OUTCOME}`, `prove later "${other}"`].join("\n");
+		const restarted = await passWithDefaults(states, [...STEPPERS, holdingSaved(held)]);
+		expect(restarted.ok, JSON.stringify(restarted.failure)).toBe(true);
+		expect(await restarted.world.shared.get("rings"), "the saved waypoint without a conflict applies").toBe("1");
+		expect(restarted.world.domains.recipe).toBeUndefined();
+		const reports = warned.mock.calls.map(([message]) => message);
+		for (const { id, origin } of held.filter(({ id }) => id !== other).map((record) => SavedDeclarationSchema.parse(record)))
+			expect(
+				reports.some((report) => report.startsWith(savedUnappliedWarning({ id, origin }, "").split(": ")[0] ?? "")),
+				id,
+			).toBe(true);
+		expect((await savedIn(restarted.world)).map(({ id }) => id).sort()).toEqual([OUTCOME, "recipe", other].sort());
+		warned.mockRestore();
 	});
 });
