@@ -18,7 +18,7 @@ import { gitEnv } from "@haibun/core/lib/adapters/listed-files.js";
 import { EARL_LABEL, EARL_OUTCOME, earlDomainDefinitions, TEST_CASE_KIND, TEST_SUBJECT_EDGE, TEST_SUBJECT_KIND } from "@haibun/core/lib/domains/earl.js";
 import { registerDomains } from "@haibun/core/lib/domains/domains.js";
 import { MAX_PAGE_ROWS } from "@haibun/core/lib/domains/hypermedia.js";
-import { RECORDED_STATUS, STATUS, VERDICT } from "@haibun/core/lib/domains/protocol.js";
+import { BASE_PREFIX, NDJSON, RECORDED_STATUS, STATUS, VERDICT } from "@haibun/core/lib/domains/protocol.js";
 import { SEQ_PATH_LABEL, AccessQuery } from "@haibun/core/lib/domains/resources.js";
 import { FeatureVariables } from "@haibun/core/lib/actuality/pipelines/feature-variables.js";
 import { SqliteQuadLayer, storeFullStatement } from "@haibun/core/lib/records/adapters/sqlite-quad-layer.js";
@@ -51,7 +51,8 @@ import { recordedEvidence } from "@haibun/core/lib/actuality/pipelines/recorded-
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
 import { planOf } from "./plan-features.js";
 import { cliPorts, supervisorPorts } from "../root.js";
-import { runCli } from "./run-cli.js";
+import { recordsStoreMadeSaid, runCli } from "./run-cli.js";
+import { EventLogger } from "@haibun/core/lib/EventLogger.js";
 
 const FEATURE = "/features/a.feature";
 /** The feature's file by its path from the top of the suite's repository, as a run's feature event states it. */
@@ -242,7 +243,7 @@ describe("a direct run's records", () => {
 	/** The verification each direct run's permitted process was handed, in order. */
 	const handed: TVerification[] = [];
 	/** Runs the config from its directory, where a direct run starts, and returns to the directory the test started in. */
-	const runDirect = async (config: string, options: readonly string[] = []) => {
+	const runDirect = async (config: string, options: readonly string[] = [], shell: NodeJS.ProcessEnv = {}) => {
 		const started = process.cwd();
 		process.chdir(path.dirname(config));
 		try {
@@ -257,7 +258,7 @@ describe("a direct run's records", () => {
 			};
 			const permitted = { ...cliPorts(), actualities, permission: { ...cliPorts().permission, held: () => true } };
 			const run = (args: readonly string[], _grants: unknown, _cwd: string, env: NodeJS.ProcessEnv) => runCli([...args], env, permitted);
-			return await runCli([config, ...options], {}, { ...cliPorts(), permission: { ...cliPorts().permission, held: () => false, run } });
+			return await runCli([config, ...options], shell, { ...cliPorts(), permission: { ...cliPorts().permission, held: () => false, run } });
 		} finally {
 			process.chdir(started);
 		}
@@ -337,6 +338,24 @@ describe("a direct run's records", () => {
 		const { config, store } = aConfig();
 		expect(await runDirect(config, ["--dry-run"])).toBe(0);
 		expect(nodeFS.existsSync(store)).toBe(false);
+	});
+
+	it("are none for a run that writes its events for its reader, of a config that reads records, where no run has made the store", async () => {
+		const { config, store } = aConfig();
+		nodeFS.writeFileSync(config, JSON.stringify({ ...JSON.parse(nodeFS.readFileSync(config, "utf-8")), readsRecords: true }));
+		expect(await runDirect(config, [], { [`${BASE_PREFIX}${NDJSON}`]: "true" })).toBe(0);
+		expect(nodeFS.existsSync(store)).toBe(false);
+	});
+
+	it("make their store on the first run of a config that reads them, which states the file it made, and a later run doesn't state it", async () => {
+		const { config, store } = aConfig();
+		nodeFS.writeFileSync(config, JSON.stringify({ ...JSON.parse(nodeFS.readFileSync(config, "utf-8")), readsRecords: true }));
+		const said = vi.spyOn(EventLogger.prototype, "info");
+		const statesMade = () => said.mock.calls.filter(([message]) => message === recordsStoreMadeSaid(store)).length;
+		expect(await runDirect(config)).toBe(0);
+		expect(statesMade()).toBe(1);
+		expect(await runDirect(config)).toBe(0);
+		expect(statesMade()).toBe(1);
 	});
 });
 

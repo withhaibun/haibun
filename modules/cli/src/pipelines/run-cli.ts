@@ -76,6 +76,9 @@ import {
 
 /** What a run states where a dependency changed while its features ran, so its outcome isn't evidence about them. */
 const DEPENDENCIES_CHANGED = "the group's dependencies changed while it ran, so its outcome isn't evidence for a later --once run";
+/** What a run states where it made its repository's store of records, `file`, since no earlier run had. */
+export const recordsStoreMadeSaid = (file: string): string =>
+	`this repository had no store of records, so actuality made ${file}, where each run records its features and their verdicts`;
 /** The message for a run under Node's permission model that is started outside its own directory, where it must start. */
 export const startFromOwnDirRefusal = (runDir: string): string =>
 	`a run under Node's permission model must be started from its own directory, ${runDir}. Start it there, or run without --permission.`;
@@ -187,12 +190,14 @@ export async function runCli(args: string[], given: NodeJS.ProcessEnv, ports: TC
 		// own, which no feature's trace observes, since no feature wrote what it records. A supervised child, which writes its events as NDJSON
 		// for its supervisor, leaves its records to its supervisor. Where the config reads records, actuality's store reads the repository's
 		// store beside its own for the types of a run's records, so every reader reads the repository's runs, and no feature writes to it; a
-		// run that doesn't write the store opens it read-only.
+		// run that doesn't write the store opens it read-only, and reads no records where no run has made it.
 		const writes = handed !== undefined && writesRecords(parsed, direct, protoOptions.options);
 		const reads = handed !== undefined && specl.readsRecords === true;
-		if (handed !== undefined && (writes || reads)) records = ports.recordsStore(handed.store, !writes);
+		const made = handed !== undefined && ports.fs.existsSync(handed.store);
+		if (handed !== undefined && (writes || (reads && made))) records = ports.recordsStore(handed.store, !writes);
 		world = getCliWorld(protoOptions, bases, ports, undefined);
 		if (records !== undefined && handed !== undefined) {
+			if (!made) world.eventLogger.info(recordsStoreMadeSaid(handed.store));
 			if (reads) world.shared.attachRecordsStore(records);
 			if (writes) recording = directRecording(world, world.shared.openRecordingStore(records), handed, configBases, ports);
 		}

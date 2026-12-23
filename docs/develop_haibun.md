@@ -50,7 +50,7 @@ a group whose last pass holds against its present dependencies. The evidence it 
 (`capture/records.sqlite`), which each run writes and git doesn't hold, so a clean checkout runs every feature. A run that a feature
 starts, such as `run all the tests in`, is recorded in the store of the process that started it, which reads and clears its evidence
 there, so a feature's runs don't reach the repository's store. A config that states `"readsRecords": true` reads the repository's store
-beside its own, without writing to it.
+beside its own, without writing to it. The first run of a clean checkout makes the store and states its file.
 
 A suite runs its configs at once where the ports they open lie more than 20 apart, and a stepper option declares a port it opens
 (`port` in its declaration). It also counts the instances a config declares: its own, beside every instance config under its directory and
