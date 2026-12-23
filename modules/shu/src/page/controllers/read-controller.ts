@@ -4,12 +4,13 @@
  * holds where the site doesn't respond.
  */
 import * as z from "zod";
-import { type TDensityResult, type TGraphQueryResult, type TIncomingEdges, pageBound, type TReachingWindow, SHARED_GRAPH } from "@haibun/core/lib/quad-types.js";
+import { type TDensityResult, type TGraphQueryResult, type TIncomingEdges, pageBound, type TReachingWindow } from "@haibun/core/lib/quad-types.js";
+import { variablesSetBy } from "../derivations/step-variables.js";
 import { ShownUnificationSchema, type TUnification } from "@haibun/core/lib/domains/goal-resolution.js";
 import { RelatedRecordsSchema } from "../domains/related-records.js";
 import type { TClaimStep, TEvidence, TRecordClaim } from "../domains/claims.js";
 import { BodyDigestSchema } from "@haibun/core/lib/domains/body-digest.js";
-import { BODY_DIGEST, EDGE, EVIDENCE_EDGE, LinkRelations, QuoteAnchorSchema, SOURCE_DIGEST, SpecificResourceSchema } from "@haibun/core/lib/domains/resources.js";
+import { BODY_DIGEST, EVIDENCE_EDGE, LinkRelations, QuoteAnchorSchema, SOURCE_DIGEST, SpecificResourceSchema } from "@haibun/core/lib/domains/resources.js";
 import { anchorStateOf } from "@haibun/core/lib/domains/quote-anchor.js";
 import { edgeRecordType } from "./catalog-controller.js";
 import { idOf, instanceLabel } from "./record-controller.js";
@@ -124,7 +125,7 @@ export const heldSelectedRecords = (ask: Parameters<typeof Reads.heldSelectedRec
 /** Returns the first `limit` variables the step `id` set, by the edge each variable's record holds to the steps that set it, and how many
  *  there are, or the refusal. */
 export const variablesSetByRead = (persistedAs: string, id: string, limit: number): Promise<CallStep.TCallOutcome<TGraphQueryResult>> =>
-	queryRead({ label: SHARED_GRAPH, references: { label: persistedAs, id, via: [EDGE.wasGeneratedBy] }, accessLevel: appAccessLevel(), bound: pageBound(limit), offset: 0 });
+	queryRead({ ...variablesSetBy({ label: persistedAs, id }), accessLevel: appAccessLevel(), bound: pageBound(limit), offset: 0 });
 
 /** The step that reads the records related to a record. */
 const RELATED_STEP = "getRelated";
