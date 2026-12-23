@@ -21,7 +21,7 @@ import { locateQuoteOffsets } from "../../domains/quote-anchor.js";
 import type { TRecordName } from "../domains/unit.js";
 import { formsOfBody } from "../derivations/bodies.js";
 import { maximalText } from "../derivations/body-text.js";
-import type { TPart, TUnitParts } from "../derivations/unit-parts.js";
+import type { TStatedPart, TStatedUnit } from "../derivations/unit-parts.js";
 import { bodyIn, unitBodiesOf } from "./body-reads.js";
 import type { TRecordReader } from "./record-reads.js";
 
@@ -84,11 +84,11 @@ export async function heldDigestIn(store: TRecordReader, bodyId: string): Promis
 
 /** An anchor a unit writes with its source or its digest: the anchor's part, and the record its `hasSource` edge names, where the part
  *  states the edge. */
-export type TAnchorWrite = { readonly part: TPart; readonly source: TRecordName | undefined };
+export type TAnchorWrite = { readonly part: TStatedPart; readonly source: TRecordName | undefined };
 
 /** Returns each anchor `unit` writes with its source or its digest. A store whose write applies a unit without an await reads the
  *  Bodies of the anchors only where the unit writes one. */
-export const anchorWrites = (unit: TUnitParts): TAnchorWrite[] =>
+export const anchorWrites = (unit: TStatedUnit): TAnchorWrite[] =>
 	unit.parts.flatMap((part) => {
 		if (part.label !== SPECIFIC_RESOURCE_LABEL) return [];
 		const source = part.edges.find(({ rel }) => rel === LinkRelations.HAS_SOURCE.rel);
@@ -110,7 +110,7 @@ export const anchorStaleBodyRefusal = (anchorId: string, bodyId: string): string
  *  without its source or without that digest: an anchor's source and digest are written together, so a write can't state a digest
  *  the check doesn't compare. A source the store doesn't hold is refused as an edited one is. A Body the unit writes states its digest in the unit, as its write stamped it, and each other Body is
  *  read once, through `digestOf`, from the store that writes the unit. */
-export async function assertAnchorsCurrent(unit: TUnitParts, anchors: readonly TAnchorWrite[], digestOf: (source: TRecordName) => Promise<string | undefined>): Promise<void> {
+export async function assertAnchorsCurrent(unit: TStatedUnit, anchors: readonly TAnchorWrite[], digestOf: (source: TRecordName) => Promise<string | undefined>): Promise<void> {
 	const sourced = anchors.map(({ part, source }) => {
 		if (source === undefined) throw new Error(anchorDigestWithoutSourceRefusal(part.id));
 		if (source.label !== BODY_LABEL)

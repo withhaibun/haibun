@@ -25,7 +25,7 @@ import type { TRegisteredDomain } from "../../domains/domain-definition.js";
 import { writeKeysOf } from "../../actuality/derivations/store-keys.js";
 import type { TAttemptOutcome, TQueue, TQueued, TQueueTick } from "../domains/queue.js";
 import { curieOf, NODE_KEY, recordOfCurie, referencedNames, referenceTo, WRITE_VERB, type TNode, type TRecordName } from "../domains/unit.js";
-import type { TUnitParts } from "../derivations/unit-parts.js";
+import type { TStatedUnit } from "../derivations/unit-parts.js";
 import {
 	INVALIDATION_FANOUT,
 	INVALIDATION_LABEL,
@@ -199,7 +199,7 @@ export async function staleInvalidation(ports: TStaleReadPorts, record: TRecordN
  *  unit's record takes part and a record reaches it through a dependency relation, an invalidation flags it stale, or a standing query
  *  read a key the write generates. A created record has no dependents yet and isn't flagged, so a create is matched against the standing
  *  queries alone. */
-export async function invalidationOfWrite(ports: TStalenessPorts, unit: TUnitParts): Promise<readonly TNode[]> {
+export async function invalidationOfWrite(ports: TStalenessPorts, unit: TStatedUnit): Promise<readonly TNode[]> {
 	const { record, verb } = unit;
 	const declarations = stalenessDeclarations(ports.domains);
 	if (!declarations.starts(record.label)) return [];

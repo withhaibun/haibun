@@ -18,7 +18,7 @@ import { ClaimAssertionSchema, type TClaimAssertion, type THeldCorrection } from
 import { curieOf, referencedNames, type TRecordName } from "../domains/unit.js";
 import { claimTestCaseOf, heldCorrection, outcomeVerdict, standingAssertions, recordClaimTestCase, type TClaimDeclaration } from "../derivations/corrections.js";
 import { readIdOf } from "../derivations/record-iri.js";
-import type { TPart } from "../derivations/unit-parts.js";
+import type { TPart, TStatedPart } from "../derivations/unit-parts.js";
 import type { TPartDeclaration } from "../derivations/edge-declarations.js";
 import { writesManually, type TWriter } from "../derivations/recall.js";
 import type { TRecordReader } from "./record-reads.js";
@@ -186,7 +186,7 @@ type TClaimDeclarationOf = (label: string) => Pick<TPartDeclaration, "claim" | "
 
 /** The parts of `parts` that state a claim in an automatic write, each with its type's claim and edges: the parts `refuseCorrectedClaims`
  *  reads corrections of. A person's write has none. */
-export function automaticClaims(writer: TWriter, call: TCallAttribution, parts: readonly TPart[], declarationOf: TClaimDeclarationOf) {
+export function automaticClaims<P extends TStatedPart>(writer: TWriter, call: TCallAttribution, parts: readonly P[], declarationOf: TClaimDeclarationOf) {
 	if (writesManually(writer, call)) return [];
 	return parts.flatMap((part) => {
 		const declaration = declarationOf(part.label);

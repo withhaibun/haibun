@@ -9,7 +9,7 @@
 import * as z from "zod";
 import { RefusalError } from "../../domains/refusal-terms.js";
 import type { TRefusalCause } from "../../domains/refusal.js";
-import type { AccessLevel } from "../../domains/resources.js";
+import { AccessLevelSchema, type AccessLevel } from "../../domains/access-levels.js";
 import type { TRemedy } from "../../transport/domains/rpc-wire.js";
 
 /** The JSON-LD keywords a node states: the type of its record, and the id of a record a reference names. */
@@ -24,6 +24,17 @@ export type TLeveledFields = Readonly<Record<string, unknown>> & { readonly acce
  *  type declares `owns` holds the node of each record it owns, which states its own level. A caller that read a record states the
  *  level it read, and a level that differs from the held one changes the record's level. */
 export type TNode = TLeveledFields & { readonly [NODE_KEY.type]: string };
+
+/** The level of a merge that changes a record and not its level: the level the store holds the record at as it writes, whatever the level was
+ *  when the caller read it. `unheld` is the level of a record the store doesn't hold; without it, the store refuses such a merge. */
+export const KeptLevelSchema = z.strictObject({ kept: z.literal(true), unheld: AccessLevelSchema.optional() });
+export type TKeptLevel = Readonly<z.infer<typeof KeptLevelSchema>>;
+
+/** Returns the level that keeps a held record's own, or is `unheld` where the store doesn't hold the record. */
+export const keptLevel = (unheld?: AccessLevel): TKeptLevel => (unheld === undefined ? { kept: true } : { kept: true, unheld });
+
+/** A record as a merge states it: at a level of its own, or at the level the store holds the record at (`keptLevel`). */
+export type TMergeNode = Readonly<Record<string, unknown>> & { readonly accessLevel: AccessLevel | TKeptLevel; readonly [NODE_KEY.type]: string };
 
 /** The verbs that write a node to a store. */
 export const WRITE_VERB = { create: "create", update: "update", merge: "merge" } as const;
@@ -103,7 +114,7 @@ export type TWritePort = {
 	update(node: TNode, version: TReadVersion): Promise<string>;
 	/** Writes the node's fields into what the store holds of the record, or writes the record where it doesn't hold it, and
 	 *  returns its id. */
-	merge(node: TNode): Promise<string>;
+	merge(node: TMergeNode): Promise<string>;
 	/** Writes each unit through its verb, and returns how each ended in their order. A unit the store refuses, or whose write
 	 *  fails, isn't written, and the other units are written. A store with transactions writes the units in one. */
 	writeMany(units: readonly TUnitWrite[]): Promise<TUnitWritten[]>;
@@ -118,7 +129,10 @@ export type TWritePort = {
 export type TUnitRemoved = { removed: TRecordName } | { refused: string };
 
 /** One unit a batch writes: its verb and its node, and for an update the version its caller read. */
-export type TUnitWrite = { verb: typeof WRITE_VERB.create | typeof WRITE_VERB.merge; node: TNode } | { verb: typeof WRITE_VERB.update; node: TNode; version: TReadVersion };
+export type TUnitWrite =
+	| { verb: typeof WRITE_VERB.create; node: TNode }
+	| { verb: typeof WRITE_VERB.merge; node: TMergeNode }
+	| { verb: typeof WRITE_VERB.update; node: TNode; version: TReadVersion };
 
 /** Why the store didn't write one unit of a batch, where it is the cause, that the unit's record changed since the version its update
  *  states, and the cause and the remedy of a refusal the store stated as data, such as the refusal of an attribution. */

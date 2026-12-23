@@ -7,22 +7,21 @@
 import { BODY_DIGEST, BODY_LABEL, HAS_BODY_EDGE, LinkRelations } from "../../domains/resources.js";
 import { bodyDigestOf, bodyIdOf, bodyOfForms, formsByKind } from "./bodies.js";
 import { edgeWriteOf, type TPartDeclaration } from "./edge-declarations.js";
-import type { TPart, TUnitParts } from "./unit-parts.js";
-import type { TLeveledFields } from "../domains/unit.js";
+import type { TStatedPart, TStatedUnit } from "./unit-parts.js";
 import { BodyTextSchema } from "../domains/body.js";
 
 /** Returns the Bodies of a part, then the part. Each Body holds the forms of one kind that the part states as text. The part
  *  returned doesn't hold those content fields, and holds an edge to each Body. A Body is written at its record's level, since a reader
  *  reads a record's content at the record's level, and states the `generatedAtTime` its record states, and its text is the form `bodyOfForms` chooses. A content field that doesn't hold text stays a field. */
-function withBodiesOf(part: TPart, declaration: TPartDeclaration | undefined): TPart[] {
+function withBodiesOf(part: TStatedPart, declaration: TPartDeclaration | undefined): TStatedPart[] {
 	if (part.label === BODY_LABEL) return [withDigest(part)];
 	if (declaration?.contents === undefined) return [part];
 	const level = part.fields[LinkRelations.ACCESS_LEVEL.rel];
 	// A Body's type holds the time as ISO text, which a record whose type holds it as a date states as a Date.
 	const time = part.fields[LinkRelations.GENERATED_AT_TIME.rel];
 	const generated = time instanceof Date ? time.toISOString() : time;
-	const fields: Record<string, unknown> & TLeveledFields = { ...part.fields };
-	const bodies = [...formsByKind(part.label, declaration.contents)].flatMap(([kind, declared]): TPart[] => {
+	const fields: Record<string, unknown> & TStatedPart["fields"] = { ...part.fields };
+	const bodies = [...formsByKind(part.label, declaration.contents)].flatMap(([kind, declared]): TStatedPart[] => {
 		const stated = declared.filter(({ field }) => typeof fields[field] === "string" && fields[field] !== "");
 		if (stated.length === 0) return [];
 		const forms = stated.map(({ field, mediaType }) => ({ mediaType, content: String(fields[field]) }));
@@ -55,7 +54,7 @@ export const bodyFormWithoutTextRefusal = (id: string): string =>
 /** Returns a Body written as a record of its own with the digest of the forms it states. A write of its level alone leaves its
  *  digest as the store holds it, and a write that states a form states its text and its media type, from which its digest is
  *  drawn. */
-function withDigest(part: TPart): TPart {
+function withDigest(part: TStatedPart): TStatedPart {
 	if (!BODY_FORM_FIELDS.some((field) => part.fields[field] !== undefined)) {
 		// The digest is drawn from the forms, so a write that doesn't state them can't state it.
 		if (part.fields[BODY_DIGEST] !== undefined) throw new Error(bodyDigestWithoutFormsRefusal(part.id));
@@ -67,7 +66,7 @@ function withDigest(part: TPart): TPart {
 }
 
 /** Returns a unit whose records' content fields are Bodies they own, each written before the record that owns it. */
-export const withBodies = (unit: TUnitParts, declarationOf: (label: string) => TPartDeclaration | undefined): TUnitParts => ({
+export const withBodies = (unit: TStatedUnit, declarationOf: (label: string) => TPartDeclaration | undefined): TStatedUnit => ({
 	...unit,
 	parts: unit.parts.flatMap((part) => withBodiesOf(part, declarationOf(part.label))),
 });

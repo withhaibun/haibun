@@ -59,7 +59,7 @@ describe("handleStoreCall", () => {
 	it("refuses a write whose node doesn't state its level, naming the node's level field, with its edit as the remedy, and writes nothing", async () => {
 		const store = new QuadStore(newStoreChain());
 		const unleveled = { "@type": "Widget", id: "w-2" };
-		const refusalAt = (field: string) => ({ refused: { cause: REFUSAL_CAUSE.invalid, field, issue: "invalid_value" }, remedy: { do: REMEDY.edit, field } });
+		const refusalAt = (field: string) => ({ refused: { cause: REFUSAL_CAUSE.invalid, field, issue: "invalid_union" }, remedy: { do: REMEDY.edit, field } });
 		const LEVEL = LinkRelations.ACCESS_LEVEL.rel;
 		const units = [
 			{ verb: "merge", node: { "@type": "Widget", id: "w-1", accessLevel: Access.opened } },

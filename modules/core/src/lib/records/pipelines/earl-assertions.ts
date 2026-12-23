@@ -136,6 +136,7 @@ function earlUnits(
 	attribution: TAssertionAttribution,
 	generatedAtTime: string,
 	idOf: TAssertionIdOf,
+	request: { readonly signedRequest?: string },
 ): { units: TUnitWrite[]; assertionIndices: number[] } {
 	const assertedBy = assertedByOf(attribution, assertor, generatedAtTime);
 	const units: TUnitWrite[] = [...assertedBy.units, { verb: WRITE_VERB.merge, node: { "@type": EARL_LABEL.testSubject, ...subject, generatedAtTime } }];
@@ -157,6 +158,7 @@ function earlUnits(
 				mode: attribution.mode,
 				generatedAtTime,
 				accessLevel,
+				...request,
 				...assertedBy.edge,
 				[EARL_ASSERTION_EDGE.subject]: referenceTo(EARL_LABEL.testSubject, subject.id),
 				[EARL_ASSERTION_EDGE.test]: referenceTo(EARL_LABEL.testCase, test.id),
@@ -204,7 +206,7 @@ export async function writeEachEarlAssertions(
 ): Promise<string[][]> {
 	const attribution = attributionInForce();
 	const held = await heldShared(store, sets);
-	const made = sets.map((set) => leveledSet(held, set)).map(({ assertor, asserted }) => earlUnits(asserted, assertor, attribution, at, stepAssertionIds(asserted.step)));
+	const made = sets.map((set) => leveledSet(held, set)).map(({ assertor, asserted }) => earlUnits(asserted, assertor, attribution, at, stepAssertionIds(asserted.step), {}));
 	const ids = await writeAll(
 		store,
 		await keepingGeneration(
@@ -321,6 +323,7 @@ export async function writeCorrection(ports: TCorrectionPorts, { claim, reason, 
 		attribution,
 		at,
 		stepAssertionIds(step),
+		{},
 	);
 	// A person's correction marks the claim at the level it read. The assertion is written at the claim's level, so a reader of the
 	// correction reads the claim it corrects.
@@ -384,10 +387,16 @@ export async function writeAttestation(
 	const signed = callSignedRequest();
 	const set = { assertor, ...asserted };
 	const leveled = leveledSet(await heldShared(store, [set]), set);
-	const { units, assertionIndices } = earlUnits(leveled.asserted, leveled.assertor, attribution, at, () => id);
+	const { units, assertionIndices } = earlUnits(
+		leveled.asserted,
+		leveled.assertor,
+		attribution,
+		at,
+		() => id,
+		signed === undefined ? {} : { signedRequest: canonicalJson(signed) },
+	);
 	const at0 = itemAt(assertionIndices, 0);
-	const proved = signed === undefined ? units : units.map((unit, index) => (index === at0 ? { ...unit, node: { ...unit.node, signedRequest: canonicalJson(signed) } } : unit));
-	const ids = await writeAll(store, proved);
+	const ids = await writeAll(store, units);
 	return { label: EARL_LABEL.assertion, id: itemAt(ids, at0) };
 }
 

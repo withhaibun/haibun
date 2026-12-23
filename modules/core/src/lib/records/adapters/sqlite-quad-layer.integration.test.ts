@@ -171,7 +171,7 @@ describe("SqliteQuadLayer file persistence, WAL, and readOnly", () => {
 		};
 		const store = storeOver(layer);
 		const outside: string[] = [];
-		const watched = ["changesOf", "assertOwnUnitWritable"] as const;
+		const watched = ["changesOf", "writableOwnUnit"] as const;
 		const prototype = QuadStore.prototype as unknown as Record<string, (...args: unknown[]) => unknown>;
 		const spies = watched.map((method) => {
 			const original = prototype[method];
@@ -186,7 +186,7 @@ describe("SqliteQuadLayer file persistence, WAL, and readOnly", () => {
 		await store.merge({ ...issue, status: "closed" });
 		const called = spies.map((spy) => spy.mock.calls.length > 0);
 		expect(called, "the write computes changes and checks its levels").toEqual([true, true]);
-		expect(outside, "each runs inside the write's transaction, apart from the checks a batch's planning makes first").toEqual(["assertOwnUnitWritable", "assertOwnUnitWritable"]);
+		expect(outside, "each runs inside the write's transaction, apart from the checks a batch's planning makes first").toEqual(["writableOwnUnit", "writableOwnUnit"]);
 		for (const spy of spies) spy.mockRestore();
 		await store.close();
 	});

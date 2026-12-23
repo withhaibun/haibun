@@ -21,6 +21,9 @@ import {
 	referenceTo,
 	statedVersion,
 	WRITE_VERB,
+	KeptLevelSchema,
+	type TKeptLevel,
+	type TMergeNode,
 	type TNode,
 	type TLeveledFields,
 	type TReadVersion,
@@ -56,6 +59,12 @@ function levelOf(node: Readonly<Record<string, unknown>>, label: string, id: str
 	return stated.data;
 }
 
+/** Returns the level a node's part states: the level the node states, or, where a merge keeps a held level, the record whose level it keeps. */
+function partLevelOf(node: Readonly<Record<string, unknown>>, label: string, id: string, verb: TWriteVerb): AccessLevel | TKeptLevelOf {
+	const kept = verb === WRITE_VERB.merge ? KeptLevelSchema.safeParse(node[LEVEL]) : undefined;
+	return kept?.success === true ? { ...kept.data, of: { label, id } } : levelOf(node, label, id);
+}
+
 /** Returns a node a caller holds as data, such as a step's products or a node of a document, as a write states it. Throws
  *  `unleveledRefusal` where the node doesn't state its level. */
 export function leveledNode(node: Readonly<Record<string, unknown>> & { readonly [NODE_KEY.type]: string }): TNode {
@@ -79,6 +88,13 @@ export type TPart = TRecordName & {
 	/** The record and the content fields a Body holds, for a Body the unit writes from a record's content fields. */
 	readonly contentOf?: TPartChanges;
 };
+
+/** The level of a part a merge keeps: the level the store holds the record `of` at, which a Body derived from that record takes as well. */
+export type TKeptLevelOf = TKeptLevel & { readonly of: TRecordName };
+/** A part as its node states it, before its store reads the level a merge keeps (`leveledUnit`). */
+export type TStatedPart = Omit<TPart, "fields"> & { readonly fields: Readonly<Record<string, unknown>> & { readonly accessLevel: AccessLevel | TKeptLevelOf } };
+/** A unit as its node states it, before its store reads the level a merge keeps. */
+export type TStatedUnit = Omit<TUnitParts, "parts"> & { readonly parts: readonly TStatedPart[] };
 
 /** A unit as a store writes it: the verb, the version of its record the verb states (null for a record the store doesn't hold,
  *  undefined where the verb doesn't depend on a read), its record, and its parts in the order a store writes them, the record's
@@ -324,7 +340,7 @@ function partsOf(
 	declarationOf: (label: string) => TPartDeclaration | undefined,
 	verb: TWriteVerb,
 	step: string | undefined,
-): { part: TPart; owned: TPart[] } {
+): { part: TStatedPart; owned: TStatedPart[] } {
 	const declaration = declarationOf(label);
 	const id = idOf(node, label, declaration, verb, step);
 	if (!hasRecordAddress(id)) throw unaddressedIdRefusal(label, declaration === undefined ? UNDECLARED_ID_FIELD : declaration.id, id);
@@ -332,14 +348,14 @@ function partsOf(
 	const part = {
 		label,
 		id,
-		fields: { [LEVEL]: levelOf(node, label, id) } as Record<string, unknown> & TLeveledFields,
+		fields: { [LEVEL]: partLevelOf(node, label, id, verb) } as Record<string, unknown> & TStatedPart["fields"],
 		edges: [] as TUnitEdge[],
 		...(typeof iri === "string" ? { iri } : {}),
 	};
 	const removes: string[] = [];
-	const owned: TPart[] = [];
+	const owned: TStatedPart[] = [];
 	for (const [key, value] of Object.entries(node)) {
-		if (key === NODE_KEY.type || key === NODE_KEY.id || value === undefined) continue;
+		if (key === NODE_KEY.type || key === NODE_KEY.id || key === LEVEL || value === undefined) continue;
 		const targets = [value].flat();
 		const declared = edgeOf(declaration, key, value);
 		if (declared?.composed === true && value !== null) throw composedEdgeRefusal(label, key);
@@ -404,11 +420,11 @@ function literalsOf(label: string, key: string, literals: readonly unknown[], de
  *  name of the step in progress, which a key reads as a record's `prov:wasGeneratedBy`, or undefined outside a step. */
 export function unitParts(
 	verb: TWriteVerb,
-	node: TNode,
+	node: TMergeNode,
 	version: TReadVersion | undefined,
 	declarationOf: (label: string) => TPartDeclaration | undefined,
 	step: string | undefined,
-): TUnitParts {
+): TStatedUnit {
 	const label = node[NODE_KEY.type];
 	if (typeof label !== "string" || label.length === 0)
 		throw new Error(`a node to write must give its record's type in "${NODE_KEY.type}", and this node has none: ${JSON.stringify(node)}`);

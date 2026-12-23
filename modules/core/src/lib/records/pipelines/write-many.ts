@@ -100,7 +100,10 @@ type TUnitThrough = { write: TUnitWrite; through: TUnitVerbs & Pick<TWritePort, 
 const isThrough = (unit: TRoutedUnit): unit is TUnitThrough => "through" in unit;
 
 /** Writes one unit of a batch through its verb, and returns the id of its record. */
-const writeUnitOf = (port: TUnitVerbs, unit: TUnitWrite): Promise<string> => (unit.verb === WRITE_VERB.update ? port.update(unit.node, unit.version) : port[unit.verb](unit.node));
+function writeUnitOf(port: TUnitVerbs, unit: TUnitWrite): Promise<string> {
+	if (unit.verb === WRITE_VERB.update) return port.update(unit.node, unit.version);
+	return unit.verb === WRITE_VERB.create ? port.create(unit.node) : port.merge(unit.node);
+}
 
 /** Returns a store's outcomes of a batch's units. Throws where the store didn't return one outcome for each unit. */
 function outcomeOfEach(units: readonly TUnitWrite[], outcomes: TUnitWritten[]): TUnitWritten[] {

@@ -2,10 +2,10 @@ import { describe, expect, it } from "vitest";
 import { readAction, undeclaredLevelRefusal, writeAction, type TAccessBound } from "../../domains/actions.js";
 import { REFUSAL_CAUSE, REMEDY } from "../../domains/refusal-terms.js";
 import { Access, BODY_LABEL, LinkRelations, type AccessLevel } from "../../domains/resources.js";
-import { assertWrittenAt, SERVED_LEVELS, unitWithoutRecordRefusal, writtenRecordOf, type TLevelRule } from "./write-levels.js";
+import { assertWrittenAt, leveledUnit, SERVED_LEVELS, unitWithoutRecordRefusal, writtenRecordOf, type TLevelRule } from "./write-levels.js";
 import { unitParts, type TPart } from "./unit-parts.js";
 import { withBodies } from "./unit-bodies.js";
-import { WRITE_VERB, type TNode } from "../domains/unit.js";
+import { keptLevel, WRITE_VERB, type TMergeNode, type TNode } from "../domains/unit.js";
 import type { TEdgeDeclaration, TPartDeclaration } from "./edge-declarations.js";
 import { MEDIA_TYPE } from "../../domains/media-types.js";
 
@@ -39,17 +39,33 @@ const DECLARATIONS: Record<string, TPartDeclaration> = {
 	[NOTE]: { id: "id", fields: new Set(["id", "says"]), lists: new Set(), edges: {}, contents: [{ field: "says", mediaType: MEDIA_TYPE.plain }] },
 	[FOLDER]: { id: "id", fields: new Set(["id"]), lists: new Set(), edges: { holds: OWNS } },
 };
-const partsOf = (node: TNode): readonly TPart[] =>
+const statedUnitOf = (node: TMergeNode) =>
 	withBodies(
 		unitParts(WRITE_VERB.merge, node, undefined, (label) => DECLARATIONS[label], undefined),
 		(label) => DECLARATIONS[label],
-	).parts;
+	);
+const partsOf = (node: TNode): readonly TPart[] => leveledUnit(statedUnitOf(node), UNHELD).parts;
 
 describe("the level a store checks of each part", () => {
 	it("admits a part at the level it states, within its type's levels and the writer's bound", () => {
 		expect(() => assertWrittenAt([partOf(NOTE, "n1", Access.opened)], UNBOUNDED, UNHELD)).not.toThrow();
 		expect(() => assertWrittenAt([partOf(NOTE, "n1", Access.private)], PRIVATE_WRITER, UNHELD)).not.toThrow();
 		expect(() => assertWrittenAt([partOf("Undeclared", "u1", Access.public)], SERVED_LEVELS, UNHELD), "what a site served, at the level it states").not.toThrow();
+	});
+
+	it("reads each level a merge keeps from the record that states it, a Body's from the record that holds its text", () => {
+		const keeping: TMergeNode = {
+			"@type": FOLDER,
+			id: "f1",
+			accessLevel: keptLevel(),
+			holds: [{ "@type": NOTE, id: "n1", says: "a text", accessLevel: keptLevel(Access.opened) }],
+		};
+		const { parts } = leveledUnit(statedUnitOf(keeping), ({ label }) => (label === FOLDER ? Access.private : undefined));
+		expect(parts.map(({ label, fields }) => [label, fields[LEVEL]])).toEqual([
+			[BODY_LABEL, Access.opened],
+			[NOTE, Access.opened],
+			[FOLDER, Access.private],
+		]);
 	});
 
 	it("refuses a stated level above the writer's bound, and a level the part's type doesn't declare", () => {

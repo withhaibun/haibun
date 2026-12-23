@@ -17,6 +17,7 @@ import type { IQuadStore } from "../../steps/ports.js";
 import {
 	ReadVersionSchema,
 	WRITE_VERB,
+	type TMergeNode,
 	type TNode,
 	type TReadVersion,
 	type TRecordName,
@@ -81,7 +82,7 @@ export class RemoteQuadStore implements IQuadStore {
 		return this.write(WRITE_VERB.update, WrittenIdSchema, { node, version });
 	}
 
-	merge(node: TNode): Promise<string> {
+	merge(node: TMergeNode): Promise<string> {
 		return this.write(WRITE_VERB.merge, WrittenIdSchema, { node });
 	}
 

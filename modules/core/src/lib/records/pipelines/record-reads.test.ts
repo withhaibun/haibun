@@ -8,7 +8,6 @@ import { bodiesByMediaType } from "./body-reads.js";
 import { OWNED_WITHOUT_NAMED_REFUSAL, recordKeyOf } from "../derivations/read-records.js";
 import {
 	heldLevelIn,
-	heldLevelMissingRefusal,
 	heldLevelOf,
 	outgoingEdgeLimitRefusal,
 	outgoingEdgesOf,
@@ -21,6 +20,7 @@ import {
 	type TRecordReader,
 } from "./record-reads.js";
 import { Access, AccessQuery } from "../../domains/resources.js";
+import { heldLevelMissingRefusal } from "../derivations/write-levels.js";
 
 const [NOTE, RESOURCE, SELECTOR, BODY] = ["Note", "SpecificResource", "TextQuoteSelector", "Body"];
 /** A Note owns its Body and the SpecificResource it anchors, which owns its selector. */

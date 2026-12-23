@@ -47,7 +47,7 @@ import {
 	type AccessLevel,
 	AccessQuery,
 } from "../domains/resources.js";
-import { ChangedSinceRead, curieOf, isWritten, NotUnique, notUniqueRefusal, referenceTo, WRITE_VERB } from "../records/domains/unit.js";
+import { ChangedSinceRead, curieOf, isWritten, keptLevel, NotUnique, notUniqueRefusal, referenceTo, WRITE_VERB } from "../records/domains/unit.js";
 import { rereadAndRetry } from "../records/pipelines/record-versions.js";
 import { readIdOf } from "../records/derivations/record-iri.js";
 import { declareDomain, withResolvedOrigin } from "../domains/declared-at.js";
@@ -247,6 +247,40 @@ export function describeQuadStore(
 			const refused = store.update({ "@type": GRAPH, accessLevel: Access.public, "@id": "versioned", content: "stale" }, read);
 			await expect(refused).rejects.toThrow(new ChangedSinceRead({ label: GRAPH, id: "versioned" }, read, held).message);
 			expect(await store.get("versioned", "content", GRAPH), "the refused unit isn't written").toBe("second");
+		});
+
+		it("keeps the level a record is held at in a merge that states no level of its own, whatever the level was when its caller read it", async () => {
+			const name = { label: GRAPH, id: "narrowed" };
+			await store.merge({ "@type": GRAPH, id: name.id, generatedAtTime: CREATED_AT, content: "first", accessLevel: Access.public });
+			await store.merge({ "@type": GRAPH, "@id": name.id, accessLevel: Access.private });
+			await store.merge({ "@type": GRAPH, "@id": name.id, accessLevel: keptLevel(), author: "did:example:a" });
+			const wrote = await store.writeMany([
+				{ verb: WRITE_VERB.merge, node: { "@type": GRAPH, "@id": name.id, accessLevel: keptLevel(Access.public), content: "second" } },
+				{ verb: WRITE_VERB.merge, node: { "@type": GRAPH, id: "unheld", generatedAtTime: CREATED_AT, content: "new", accessLevel: keptLevel(Access.opened) } },
+			]);
+			expect(wrote, "the held level is kept, and a record the store didn't hold takes the level the merge states for one").toEqual([
+				expect.objectContaining({ id: name.id, accessLevel: Access.private }),
+				expect.objectContaining({ id: "unheld", accessLevel: Access.opened }),
+			]);
+			const narrowed = await store.query({ subject: name.id, namedGraph: GRAPH });
+			expect(
+				narrowed.filter(({ accessLevel }) => accessLevel !== Access.private),
+				"a field of the narrowed record read at the level it was held at before",
+			).toEqual([]);
+			await store.merge({ "@type": GRAPH, "@id": name.id, accessLevel: Access.public });
+			expect(sorted(await store.query({ subject: name.id, namedGraph: GRAPH })), "the fields the merges wrote").toEqual(
+				expect.arrayContaining([`${GRAPH}|narrowed|author="did:example:a"`, `${GRAPH}|narrowed|content="second"`]),
+			);
+		});
+
+		it("refuses a merge that keeps the level of a record the store doesn't hold, and writes nothing", async () => {
+			const node = { "@type": GRAPH, id: "absent", generatedAtTime: CREATED_AT, content: "new", accessLevel: keptLevel() };
+			const [ended] = await store.writeMany([{ verb: WRITE_VERB.merge, node }]);
+			expect(ended).toMatchObject({ caused: { refused: { cause: REFUSAL_CAUSE.unheld, ref: { persistedAs: GRAPH, id: "absent" } } } });
+			expect(await store.merge(node).then(() => undefined, carriedRefusal), "merged alone").toMatchObject({
+				refused: { cause: REFUSAL_CAUSE.unheld, ref: { persistedAs: GRAPH, id: "absent" } },
+			});
+			expect(await store.versionOf({ label: GRAPH, id: "absent" })).toBeNull();
 		});
 
 		it("keeps the version of a record whose merge states the fields it holds, writes nothing, and gives the next version to a merge that changes a field", async () => {

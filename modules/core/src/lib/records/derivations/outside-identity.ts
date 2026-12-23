@@ -8,7 +8,7 @@ import { LinkRelations } from "../../domains/link-relations.js";
 import { REFUSAL_CAUSE } from "../../domains/refusal.js";
 import { isLocalFileAddress } from "../../domains/web-address.js";
 import { CausedRefusal, REMEDY } from "../../transport/domains/rpc-wire.js";
-import type { TPart } from "./unit-parts.js";
+import type { TStatedPart } from "./unit-parts.js";
 
 const SAME_AS = LinkRelations.SAME_AS.rel;
 
@@ -16,7 +16,7 @@ const SAME_AS = LinkRelations.SAME_AS.rel;
 export const LOCAL_FILE_ISSUE = "local-file";
 
 /** Throws for a part whose `sameAs` states the address of a local file, as a field's value or as the id of the record an edge reaches. */
-export function refuseLocalFileIdentity({ label, id, fields, edges }: Pick<TPart, "label" | "id" | "fields" | "edges">): void {
+export function refuseLocalFileIdentity({ label, id, fields, edges }: Pick<TStatedPart, "label" | "id" | "fields" | "edges">): void {
 	const stated = [fields[SAME_AS], edges.filter(({ rel }) => rel === SAME_AS).map((edge) => edge.id)].flat(2);
 	const local = stated.find((value) => typeof value === "string" && isLocalFileAddress(value));
 	if (local === undefined) return;

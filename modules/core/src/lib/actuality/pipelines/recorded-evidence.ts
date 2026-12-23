@@ -4,7 +4,7 @@
  * trace is read from the actuality that last ran it.
  */
 import * as z from "zod";
-import { AccessLevelSchema, AccessQuery } from "../../domains/access-levels.js";
+import { AccessQuery } from "../../domains/access-levels.js";
 import { RECORDED_STATUS, EVENT_TYPE } from "../../domains/protocol.js";
 import { SEQ_PATH_LABEL, SOURCE_VERSION_LABEL, STORE_READ_LABEL } from "../../domains/record-labels.js";
 import { MAX_PAGE_ROWS } from "../../domains/counted-pages.js";
@@ -17,7 +17,7 @@ import { earlDomainDefinitions } from "../../domains/earl.js";
 import type { TResolveOrigin } from "../../domains/declared-at.js";
 import { seqPathDomainDefinition } from "../domains/seq-path.js";
 import { equalTo, readOneOver, readUpTo, recordsNamed } from "../../records/pipelines/record-reads.js";
-import { curieOf, referencedIds, type TRecordName } from "../../records/domains/unit.js";
+import { curieOf, keptLevel, referencedIds, type TRecordName } from "../../records/domains/unit.js";
 import { LinkRelations } from "../../domains/link-relations.js";
 import { FEATURE_SEPARATOR, SEQ_PATH_EDGE, SEQ_PATH_FIELD } from "../domains/seq-path.js";
 import { ExternalSchema, READ_AS_STARTED, type TExternal, type TFeatureTrace } from "../domains/feature-trace.js";
@@ -50,11 +50,10 @@ const FeatureLevelSchema = z.object({
 	[SEQ_PATH_FIELD.untestedWhy]: z.string().optional(),
 });
 
-/** The latest actuality as the evidence reads it: its record's id and level, its actuality feature, its outcome, when it ended where it
+/** The latest actuality as the evidence reads it: its record's id, its actuality feature, its outcome, when it ended where it
  *  ended, its config, and its digests where they aren't cleared. */
 const ActualityLevelSchema = z.object({
 	[SEQ_PATH_FIELD.id]: z.string(),
-	accessLevel: AccessLevelSchema,
 	[SEQ_PATH_FIELD.actuality]: z.string(),
 	[SEQ_PATH_FIELD.actionStatus]: z.string(),
 	[SEQ_PATH_FIELD.endedAtTime]: z.string().optional(),
@@ -178,7 +177,7 @@ export async function recordedEvidence(store: IQuadStore, key: TEvidenceKey, wan
 async function mergeLatest(store: IQuadStore, key: TEvidenceKey, fields: Record<string, unknown>): Promise<void> {
 	const [latest] = await actualitiesOf(store, key, 0);
 	if (latest === undefined) return;
-	await store.merge({ "@type": SEQ_PATH_LABEL, [SEQ_PATH_FIELD.id]: latest[SEQ_PATH_FIELD.id], accessLevel: latest.accessLevel, ...fields });
+	await store.merge({ "@type": SEQ_PATH_LABEL, [SEQ_PATH_FIELD.id]: latest[SEQ_PATH_FIELD.id], accessLevel: keptLevel(), ...fields });
 }
 
 /** Clears the digests of the latest actuality of `key`, so it isn't evidence about the state: its dependencies changed while it ran. */
@@ -193,9 +192,9 @@ const TRACED_LEVEL_PAGE = 100;
 /** Each value a traced level record states as `recordsWhole`, as a read's filter compares it. */
 const RECORDS_WHOLE_VALUES = [String(true), String(false)];
 
-/** A traced level record of a feature as a later record of the feature reads it: its id and level, and its actuality feature, which its
+/** A traced level record of a feature as a later record of the feature reads it: its id and its actuality feature, which its
  *  store reads state. */
-const TracedLevelSchema = z.object({ [SEQ_PATH_FIELD.id]: z.string(), accessLevel: AccessLevelSchema, [SEQ_PATH_FIELD.actuality]: z.string() });
+const TracedLevelSchema = z.object({ [SEQ_PATH_FIELD.id]: z.string(), [SEQ_PATH_FIELD.actuality]: z.string() });
 
 /** The refusal of a store read the store didn't remove, which names the feature's level record and the store's reason. */
 export const storeReadKeptRefusal = (level: string, why: string): string => `a store read of the superseded feature record ${level} wasn't removed: ${why}`;
@@ -259,7 +258,7 @@ export async function removeSupersededTraces(store: IQuadStore, key: TTraceKey, 
 			const record = TracedLevelSchema.parse(level);
 			await removeStoreReads(store, record[SEQ_PATH_FIELD.id], record[SEQ_PATH_FIELD.actuality]);
 			const cleared = { [SEQ_PATH_FIELD.generatedKeys]: null, [SEQ_PATH_FIELD.recordsWhole]: null };
-			await store.merge({ "@type": SEQ_PATH_LABEL, [SEQ_PATH_FIELD.id]: record[SEQ_PATH_FIELD.id], accessLevel: record.accessLevel, ...cleared });
+			await store.merge({ "@type": SEQ_PATH_LABEL, [SEQ_PATH_FIELD.id]: record[SEQ_PATH_FIELD.id], accessLevel: keptLevel(), ...cleared });
 		}
 	}
 }
@@ -277,7 +276,7 @@ export async function forgetConfig(store: IQuadStore, config: string, selects?: 
 	for (const actuality of ofConfig) {
 		if (selects === undefined) {
 			if (actuality[SEQ_PATH_FIELD.digest] !== undefined)
-				await store.merge({ "@type": SEQ_PATH_LABEL, [SEQ_PATH_FIELD.id]: actuality[SEQ_PATH_FIELD.id], accessLevel: actuality.accessLevel, [SEQ_PATH_FIELD.digest]: null });
+				await store.merge({ "@type": SEQ_PATH_LABEL, [SEQ_PATH_FIELD.id]: actuality[SEQ_PATH_FIELD.id], accessLevel: keptLevel(), [SEQ_PATH_FIELD.digest]: null });
 			continue;
 		}
 		const within = [{ predicate: SEQ_PATH_FIELD.actuality, operator: "startsWith" as const, value: levelsOf(actuality[SEQ_PATH_FIELD.actuality]) }];

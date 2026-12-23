@@ -20,6 +20,8 @@ import {
 	ReadVersionSchema,
 	WRITE_VERB,
 	WriteOutsideContract,
+	KeptLevelSchema,
+	type TMergeNode,
 	type TNode,
 	type TRemoval,
 	type TUnitRemoved,
@@ -40,6 +42,10 @@ const RecordNameSchema = z.object({ label: z.string(), id: z.string() });
 
 /** A node as a transport carries it: the type of its record, the level it is written at, and its fields and edges. */
 const NodeSchema: z.ZodType<TNode> = z.object({ [NODE_KEY.type]: z.string(), [LinkRelations.ACCESS_LEVEL.rel]: AccessLevelSchema }).catchall(z.unknown());
+/** A node a merge states, as a transport carries it: at a level of its own, or at the level the serving store holds the record at. */
+const MergeNodeSchema: z.ZodType<TMergeNode> = z
+	.object({ [NODE_KEY.type]: z.string(), [LinkRelations.ACCESS_LEVEL.rel]: z.union([AccessLevelSchema, KeptLevelSchema]) })
+	.catchall(z.unknown());
 
 /** The writes the contract of the caller's step in progress allows, which the serving store checks a write against. */
 const StepWritesSchema = z.object({
@@ -89,7 +95,7 @@ export const sentWrites = (writes: TStepWrites | undefined) =>
 /** A unit of a batch as a transport carries it. */
 const UnitWriteSchema: z.ZodType<TUnitWrite> = z.discriminatedUnion("verb", [
 	z.object({ verb: z.literal(WRITE_VERB.create), node: NodeSchema }),
-	z.object({ verb: z.literal(WRITE_VERB.merge), node: NodeSchema }),
+	z.object({ verb: z.literal(WRITE_VERB.merge), node: MergeNodeSchema }),
 	z.object({ verb: z.literal(WRITE_VERB.update), node: NodeSchema, version: ReadVersionSchema }),
 ]);
 
@@ -103,7 +109,7 @@ export const UnitsRemovedSchema: z.ZodType<TUnitRemoved[]> = z.array(z.union([z.
 const STORE_METHODS = {
 	create: { write: true, params: WriteParamsSchema },
 	update: { write: true, params: WriteParamsSchema.extend({ version: ReadVersionSchema }) },
-	merge: { write: true, params: WriteParamsSchema },
+	merge: { write: true, params: WriteParamsSchema.extend({ node: MergeNodeSchema }) },
 	writeMany: { write: true, params: z.object({ units: z.array(UnitWriteSchema), writes: StepWritesSchema.optional() }) },
 	remove: { write: true, params: z.object({ removal: RemovalSchema }) },
 	removeMany: { write: true, params: z.object({ removals: z.array(RemovalSchema) }) },
@@ -170,10 +176,13 @@ function paramsOf<S extends z.ZodType>(schema: S, raw: unknown): z.output<S> {
 export async function handleStoreCall(store: IQuadStore, method: string, rawParams: unknown): Promise<{ result: unknown }> {
 	const name = storeMethodOf(method);
 	switch (name) {
-		case WRITE_VERB.create:
+		case WRITE_VERB.create: {
+			const { node, writes } = paramsOf(STORE_METHODS.create.params, rawParams);
+			return { result: await inCallerWrites(writes, () => store.create(node)) };
+		}
 		case WRITE_VERB.merge: {
-			const { node, writes } = paramsOf(STORE_METHODS[name].params, rawParams);
-			return { result: await inCallerWrites(writes, () => store[name](node)) };
+			const { node, writes } = paramsOf(STORE_METHODS.merge.params, rawParams);
+			return { result: await inCallerWrites(writes, () => store.merge(node)) };
 		}
 		case WRITE_VERB.update: {
 			const { node, writes, version } = paramsOf(STORE_METHODS.update.params, rawParams);

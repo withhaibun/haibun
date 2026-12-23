@@ -38,6 +38,7 @@ import { keysetRefusal, ownedEdges, readFromRecords, recordKeyOf, recordsOfQuads
 import { filterTargets } from "../derivations/filter-targets.js";
 import { curieOf, type TRecordName } from "../domains/unit.js";
 import { readIdOf } from "../derivations/record-iri.js";
+import { heldLevelMissingRefusal } from "../derivations/write-levels.js";
 import { unwrap, unwrapToShape, zodTypeLabel } from "../../domains/zod-unwrap.js";
 
 /** The store port's read function. */
@@ -56,7 +57,6 @@ export const outgoingEdgeLimitRefusal = (label: string, id: string, total: strin
 export const readOverLimitRefusal = (label: string, bound: number): string =>
 	`the read of ${label} matched more than its limit of ${bound} records. Narrow it by a field, an edge or an access level.`;
 /** The refusal of a level read for a record the store doesn't hold, which has no level to read. */
-export const heldLevelMissingRefusal = (name: TRecordName): string => `${curieOf(name)} isn't in the store, so the access level to write it at can't be read from it`;
 
 /** A record, its outgoing edges, the count of its outgoing edges and the count of the records that reference it. */
 export type TRecordWithEdges = { vertex: Record<string, unknown>; edges: TQuadEdge[]; incomingCount: TCounted; outgoingCount: TCounted };

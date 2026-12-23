@@ -8,8 +8,11 @@ import { writtenAt, type TAccessBound } from "../../domains/actions.js";
 import type { AccessLevel } from "../../domains/access-levels.js";
 import type { TTypeLevels } from "../../domains/domain-topology.js";
 import { LinkRelations } from "../../domains/resources.js";
-import { curieOf, type TReadVersion, type TRecordName, type TWrittenRecord } from "../domains/unit.js";
-import type { TPart } from "./unit-parts.js";
+import { REFUSAL_CAUSE } from "../../domains/refusal.js";
+import { typeCollectionRemedy } from "../../domains/references.js";
+import { CausedRefusal } from "../../transport/domains/rpc-wire.js";
+import { curieOf, WRITE_VERB, type TReadVersion, type TRecordName, type TWrittenRecord } from "../domains/unit.js";
+import type { TKeptLevelOf, TPart, TStatedUnit, TUnitParts } from "./unit-parts.js";
 
 const LEVEL = LinkRelations.ACCESS_LEVEL.rel;
 
@@ -30,6 +33,31 @@ export function assertWrittenAt(parts: readonly TPart[], rule: TLevelRule, heldL
 		if (held !== undefined && held !== stated) writtenAt(held, undefined, rule.bound);
 	}
 }
+
+/** The refusal of a write that keeps the level of a record the store doesn't hold. */
+export const heldLevelMissingRefusal = (name: TRecordName): string => `${curieOf(name)} isn't in the store, so the access level to write it at can't be read from it`;
+
+/** Returns `unit` with each level a merge keeps read as `heldLevelOf` returns it, which its store reads in the transaction that writes the
+ *  unit, so a write between the caller's read and the merge keeps the level it gave the record. A record the store doesn't hold takes the level
+ *  the merge states for one, and is refused where the merge states none. */
+export function leveledUnit(unit: TStatedUnit, heldLevelOf: (name: TRecordName) => AccessLevel | undefined): TUnitParts {
+	const levelOf = (level: AccessLevel | TKeptLevelOf): AccessLevel => {
+		if (typeof level === "string") return level;
+		const { of, unheld } = level;
+		const kept = heldLevelOf(of) ?? unheld;
+		if (kept === undefined)
+			throw new CausedRefusal({ cause: REFUSAL_CAUSE.unheld, ref: { persistedAs: of.label, id: of.id } }, typeCollectionRemedy(of.label), heldLevelMissingRefusal(of));
+		return kept;
+	};
+	return { ...unit, parts: unit.parts.map((part) => ({ ...part, fields: { ...part.fields, [LEVEL]: levelOf(part.fields[LEVEL]) } })) };
+}
+
+/** Whether `unit` writes only a record its store holds: an update, or a merge that keeps the held level and states none for a record the
+ *  store doesn't hold. */
+export const writesHeldRecord = ({ verb, record, parts }: TStatedUnit): boolean => {
+	const level = parts.find(({ label, id }) => label === record.label && id === record.id)?.fields[LEVEL];
+	return verb === WRITE_VERB.update || (typeof level === "object" && level.unheld === undefined);
+};
 
 /** The refusal of a unit whose parts don't hold the record it writes. */
 export const unitWithoutRecordRefusal = (record: TRecordName): string => `the parts of the unit that writes ${curieOf(record)} don't include the record itself`;
