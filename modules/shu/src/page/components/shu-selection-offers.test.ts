@@ -187,6 +187,18 @@ describe("a column's offers on a selected passage", () => {
 		await vi.waitFor(() => expect(offer(pane, "selection-compose-input")).toBeNull());
 	});
 
+	it("writes a note once where Enter is pressed again while it is being written", async () => {
+		selectPassage(column, PASSAGE);
+		await vi.waitFor(() => {
+			if (offer(pane, "selection-annotate") === null) throw new Error("the column offers no annotation of the passage");
+		});
+		const field = await openNoteField(pane);
+		typeNote(field, NOTE);
+		for (let press = 0; press < 2; press++) field.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, composed: true }));
+		await vi.waitFor(() => expect(offer(pane, "selection-compose-input")).toBeNull());
+		expect(followed.filter(({ method }) => method === ANNOTATE_METHOD)).toHaveLength(1);
+	});
+
 	it("keeps the compose field and its note when focus leaves the input, and closes on Escape", async () => {
 		selectPassage(column, PASSAGE);
 		await vi.waitFor(() => {

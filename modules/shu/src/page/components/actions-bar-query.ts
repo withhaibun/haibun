@@ -176,6 +176,11 @@ export class ActionsBarQuery implements ReactiveController {
 		this.#recordSearch();
 	}
 
+	/** The search box, where the bar renders it. */
+	get inputElement(): Element | null {
+		return this.#searchBox();
+	}
+
 	/** Moves the focus to the search box. */
 	focus(): void {
 		this.#searchBox()?.focus();

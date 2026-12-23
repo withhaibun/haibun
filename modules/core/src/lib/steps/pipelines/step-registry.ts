@@ -330,7 +330,10 @@ export function createStepHandler(stepperName: string, stepName: string, stepDef
 			const assumed = stepDef.contract?.assumed === true ? await assumedChecked(world) : undefined;
 			const checks = [...[required, stated].flatMap((outcome) => (outcome === undefined ? [] : [outcome.checked])), ...(assumed?.checks === undefined ? [] : [assumed.checks])];
 			if (stated?.refused !== undefined) return contractRefusal(stated.refused, checks);
-			if (result.products !== undefined) await writeProducts(world, stepDef, `${stepperName}.${stepName}`, result.products);
+			if (result.products !== undefined) {
+				await writeProducts(world, stepDef, `${stepperName}.${stepName}`, result.products);
+				stepDef.onWritten?.(result.products);
+			}
 			const claims = assumed === undefined || assumed.claims.length === 0 ? undefined : assumed.claims;
 			if (checks.length === 0 && claims === undefined) return result;
 			return { ...result, contract: { checks: checks.join("\n"), ...(claims === undefined ? {} : { assumed: claims }) } };

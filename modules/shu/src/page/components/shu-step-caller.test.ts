@@ -7,7 +7,7 @@
 import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
 import { ADD_ROW_LABEL, CALL_OUTCOME, REMOVE_ROW_LABEL, RERUN_LABEL, SHU_ATTR, SHU_TAG } from "../../domains/elements.js";
 import { REASONING_TASK } from "@haibun/core/lib/records/domains/claim.js";
-import { describe, it, expect, beforeAll, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, beforeAll, beforeEach, afterEach, vi } from "vitest";
 import { buildConcernCatalog, type TConcernCatalog } from "@haibun/core/lib/domains/hypermedia.js";
 import { deriveNamingDomains, mapDefinitionsToDomains, refDomainKey } from "@haibun/core/lib/domains/domains.js";
 import { Access, LinkRelations, NOTE_LABEL } from "@haibun/core/lib/domains/resources.js";
@@ -67,6 +67,33 @@ const ENSURE: TStepSpec = {
 	pattern: "ensure {outcome: statement}",
 	paramDomains: { outcome: "statement" },
 	inputSchema: { type: "object", properties: { outcome: { type: "string" } }, required: ["outcome"] },
+};
+
+/** A step that takes an individual's address. */
+const INDIVIDUAL_IS_A: TStepSpec = {
+	method: "LogicStepper-individualIsA",
+	stepperName: "LogicStepper",
+	stepName: "individualIsA",
+	pattern: "individual {address: individual-address} is a {expression: class-expression}",
+	paramDomains: { address: DOMAIN_INDIVIDUAL_ADDRESS, expression: "class-expression" },
+	inputSchema: {
+		type: "object",
+		properties: {
+			address: { type: "object", properties: { persistedAs: { type: "string" }, id: { type: "string" } }, required: ["persistedAs", "id"] },
+			expression: { type: "string" },
+		},
+		required: ["address", "expression"],
+	},
+};
+
+/** The step that reads the records a parameter offers. */
+const GRAPH_QUERY: TStepSpec = {
+	method: "GraphStepper-graphQuery",
+	stepperName: "GraphStepper",
+	stepName: "graphQuery",
+	pattern: "graph query {query}",
+	contract: { read: true },
+	capability: readAction(Access.public),
 };
 
 /** Returns `answer(method, params)` for each call of a step, as the site's RPC does. */
@@ -214,42 +241,19 @@ describe("shu-step-caller", () => {
 
 	it("offers the records of the type an individual's address names by their titles, and calls with the picked record's address", async () => {
 		const concerns = buildConcernCatalog(mapDefinitionsToDomains([persistedTypeDefinition(NOTE, { properties: { title: LinkRelations.NAME.rel } })], resolveOrigin), []);
-		const CHECK: TStepSpec = {
-			method: "LogicStepper-individualIsA",
-			stepperName: "LogicStepper",
-			stepName: "individualIsA",
-			pattern: "individual {address: individual-address} is a {expression: class-expression}",
-			paramDomains: { address: DOMAIN_INDIVIDUAL_ADDRESS, expression: "class-expression" },
-			inputSchema: {
-				type: "object",
-				properties: {
-					address: { type: "object", properties: { persistedAs: { type: "string" }, id: { type: "string" } }, required: ["persistedAs", "id"] },
-					expression: { type: "string" },
-				},
-				required: ["address", "expression"],
-			},
-		};
-		const QUERY: TStepSpec = {
-			method: "GraphStepper-graphQuery",
-			stepperName: "GraphStepper",
-			stepName: "graphQuery",
-			pattern: "graph query {query}",
-			contract: { read: true },
-			capability: readAction(Access.public),
-		};
 		const sent: unknown[] = [];
 		restore = siteAnswering((method, params) => {
-			if (method === QUERY.method)
+			if (method === GRAPH_QUERY.method)
 				return rpcAnswer(
 					{ vertices: [{ "@type": NOTE, id: "note-1", title: "Shopping list", generatedAtTime: "2026-11-06T00:00:00Z" }], edges: [], total: 1, saturated: false },
 					200,
 				);
-			if (method === CHECK.method) sent.push(params);
+			if (method === INDIVIDUAL_IS_A.method) sent.push(params);
 			return rpcAnswer({}, 200);
 		});
-		declareRegistry(stepsShown([CHECK, QUERY], {}, concerns));
+		declareRegistry(stepsShown([INDIVIDUAL_IS_A, GRAPH_QUERY], {}, concerns));
 		const caller = document.createElement("shu-step-caller") as ShuStepCaller;
-		caller.setAttribute("step", CHECK.method);
+		caller.setAttribute("step", INDIVIDUAL_IS_A.method);
 		document.body.appendChild(caller);
 		await new Promise((resolve) => setTimeout(resolve, 0));
 		await caller.updateComplete;
@@ -279,6 +283,47 @@ describe("shu-step-caller", () => {
 		await new Promise((resolve) => setTimeout(resolve, 0));
 		await caller.updateComplete;
 		expect(sent).toEqual([{ address: { persistedAs: NOTE, id: "note-1" }, expression: NOTE }]);
+	});
+
+	it("offers the records of the type chosen last where the read of the type chosen before ends after it", async () => {
+		const OTHER = "Memo";
+		const typed = (label: string) => persistedTypeDefinition(label, { properties: { title: LinkRelations.NAME.rel } });
+		const concerns = buildConcernCatalog(mapDefinitionsToDomains([typed(NOTE), typed(OTHER)], resolveOrigin), []);
+		const answers = new Map<string, () => void>();
+		const realFetch = globalThis.fetch;
+		restore = () => {
+			globalThis.fetch = realFetch;
+		};
+		globalThis.fetch = async (input: unknown, init?: RequestInit): Promise<Response> => {
+			const url = typeof input === "string" ? input : input instanceof URL ? input.href : (input as Request).url;
+			if (url.endsWith(HANDSHAKE_PATH)) return rpcAnswer({ seqPath: [0, -1, 1] }, 200);
+			const { label } = JSON.parse(String(init?.body)).params.query as { label: string };
+			await new Promise<void>((resolve) => answers.set(label, resolve));
+			return rpcAnswer({ vertices: [{ "@type": label, id: `${label}-1`, title: label, generatedAtTime: "2026-11-06T00:00:00Z" }], edges: [], total: 1, saturated: false }, 200);
+		};
+		declareRegistry(stepsShown([INDIVIDUAL_IS_A, GRAPH_QUERY], {}, concerns));
+		const caller = document.createElement("shu-step-caller") as ShuStepCaller;
+		caller.setAttribute("step", INDIVIDUAL_IS_A.method);
+		document.body.appendChild(caller);
+		const choose = async (label: string) => {
+			const select = await vi.waitFor(() => {
+				const found = caller.shadowRoot?.querySelector<HTMLSelectElement>('select[name="address.persistedAs"]');
+				if (!found) throw new Error("the address's type isn't offered yet");
+				return found;
+			});
+			select.value = label;
+			select.dispatchEvent(new Event("change"));
+			await vi.waitFor(() => expect(answers.has(label)).toBe(true));
+		};
+		const offered = () => (caller.shadowRoot?.querySelector("shu-combobox") as (HTMLElement & { options: { value: string }[] }) | null)?.options.map(({ value }) => value);
+		await choose(NOTE);
+		await choose(OTHER);
+		answers.get(OTHER)?.();
+		await vi.waitFor(() => expect(offered()).toEqual([`${OTHER}-1`]));
+		answers.get(NOTE)?.();
+		await new Promise((resolve) => setTimeout(resolve, 0));
+		await caller.updateComplete;
+		expect(offered()).toEqual([`${OTHER}-1`]);
 	});
 
 	it("carries its number among its step's callers in its inputs' page targets, joined with `-` so a variable doesn't read them as paths", async () => {

@@ -147,6 +147,24 @@ describe("SessionAuthority", () => {
 			expect(other.signal.reason, "and on a revoked ancestor").toBe("urn:root was revoked");
 		});
 
+		it("ends when a revocation also ends a capability it rests on, as the verifier's records state, or where they can't be read", async () => {
+			const authority = new SessionAuthority(actualityClock());
+			const ended = new Set<string>();
+			authority.registerVerifier(
+				stubVerifier({
+					verify: () => Promise.reject(new Error("the test presents no evidence")),
+					revokedIn: (ids) => (ids.includes("urn:cap:unread") ? Promise.reject(new Error("the store is closed")) : Promise.resolve(ids.find((id) => ended.has(id)))),
+				}),
+			);
+			const [paired, other, unread] = ["urn:cap:paired", "urn:cap:other", "urn:cap:unread"].map((id) => authority.holdWhile({ capabilities: [id] }).signal);
+			ended.add("urn:cap:paired");
+			authority.revoked("urn:cap:owner");
+			await vi.waitFor(() => expect([paired, unread].map((signal) => signal?.aborted)).toEqual([true, true]));
+			expect(paired?.reason).toBe("urn:cap:paired");
+			expect(String(unread?.reason)).toContain("the store is closed");
+			expect(other?.aborted).toBe(false);
+		});
+
 		it("ends when its authority expires after more than the longest setTimeout delay", () => {
 			vi.useFakeTimers({ now: Date.parse("2026-01-01T00:00:00Z") });
 			const authority = new SessionAuthority(actualityClock());

@@ -4,20 +4,12 @@
  * holds where the site doesn't respond.
  */
 import * as z from "zod";
-import {
-	ClusteredQuadsSchema,
-	type TClusteredQuads,
-	type TDensityResult,
-	type TGraphQueryResult,
-	type TIncomingEdges,
-	pageBound,
-	type TReachingWindow,
-} from "@haibun/core/lib/quad-types.js";
+import { type TDensityResult, type TGraphQueryResult, type TIncomingEdges, pageBound, type TReachingWindow, SHARED_GRAPH } from "@haibun/core/lib/quad-types.js";
 import { ShownUnificationSchema, type TUnification } from "@haibun/core/lib/domains/goal-resolution.js";
 import { RelatedRecordsSchema } from "../domains/related-records.js";
 import type { TClaimStep, TEvidence, TRecordClaim } from "../domains/claims.js";
 import { BodyDigestSchema } from "@haibun/core/lib/domains/body-digest.js";
-import { BODY_DIGEST, EVIDENCE_EDGE, LinkRelations, QuoteAnchorSchema, SOURCE_DIGEST, SpecificResourceSchema } from "@haibun/core/lib/domains/resources.js";
+import { BODY_DIGEST, EDGE, EVIDENCE_EDGE, LinkRelations, QuoteAnchorSchema, SOURCE_DIGEST, SpecificResourceSchema } from "@haibun/core/lib/domains/resources.js";
 import { anchorStateOf } from "@haibun/core/lib/domains/quote-anchor.js";
 import { edgeRecordType } from "./catalog-controller.js";
 import { idOf, instanceLabel } from "./record-controller.js";
@@ -43,7 +35,7 @@ import { searchedLinkTargets, type TSearchLinkTargets } from "@haibun/core/lib/d
 import type { TLinkVocabulary } from "@haibun/core/lib/mdld/domains/typed-links.js";
 import * as Reads from "../pipelines/read-records.js";
 import * as CallStep from "../pipelines/call-step.js";
-import { atLevel, reads, type TLink } from "../domains/links.js";
+import type { TLink } from "../domains/links.js";
 import { noteFailedRead } from "../domains/refusal.js";
 import type { TConduit } from "../ports.js";
 import type { TCallLink } from "@haibun/core/lib/domains/hypermedia.js";
@@ -129,9 +121,10 @@ export const relatedRecords = (label: string, id: string, depth: number, signal?
 /** Returns the ids of the records each type's query selects in the graph the page holds, at most `perTypeLimit` of each. */
 export const heldSelectedRecords = (ask: Parameters<typeof Reads.heldSelectedRecords>[1]): ReturnType<typeof Reads.heldSelectedRecords> => Reads.heldSelectedRecords(scope(), ask);
 
-/** Returns a sample of the quads of each type, `perTypeLimit` of each, at the page's access level. */
-export const clusteredQuads = (perTypeLimit: number): Promise<CallStep.TCallOutcome<TClusteredQuads>> =>
-	followLink(atLevel(reads(RPC_METHOD.CLUSTERED_QUADS, { perTypeLimit }), appAccessLevel()), `a sample of ${perTypeLimit} quads of each type`, ClusteredQuadsSchema);
+/** Returns the first `limit` variables the step `id` set, by the edge each variable's record holds to the steps that set it, and how many
+ *  there are, or the refusal. */
+export const variablesSetByRead = (persistedAs: string, id: string, limit: number): Promise<CallStep.TCallOutcome<TGraphQueryResult>> =>
+	queryRead({ label: SHARED_GRAPH, references: { label: persistedAs, id, via: [EDGE.wasGeneratedBy] }, accessLevel: appAccessLevel(), bound: pageBound(limit), offset: 0 });
 
 /** The step that reads the records related to a record. */
 const RELATED_STEP = "getRelated";

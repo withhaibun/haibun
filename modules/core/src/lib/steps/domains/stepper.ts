@@ -312,6 +312,9 @@ type TStepperStepBase = TStepReads & {
 	 * refuses products whose domain the step doesn't name; the producer rules, discovery and the JSON Schema a step exposes read it.
 	 */
 	contract?: TStepContract;
+	/** For a step whose contract declares `written`, applies what its products declare, such as a rule or a type. Dispatch calls it once it has
+	 *  written the products, so products the store refuses don't apply. */
+	onWritten?(products: Readonly<Record<string, unknown>>): void;
 	/**
 	 * For a step that returns the products of its statement (`contract.products.of`), the listing its line's values state, which makes
 	 * something of the list the domain of the statement's last step declares. Dispatch refuses a statement whose last step

@@ -56,7 +56,7 @@ import {
 	sameDeclaration,
 	savedDeclarationDomainDefinition,
 } from "../lib/domains/saved-declaration.js";
-import { SET_OF_FIELD, declareType, originOf, declaredTypeKey, registeredRefusal, unparsedRefusal } from "../lib/actuality/pipelines/declared-types.js";
+import { SET_OF_FIELD, checkedType, originOf, declaredTypeKey, registeredRefusal, unparsedRefusal, UnwrittenDeclarations } from "../lib/actuality/pipelines/declared-types.js";
 import { statementOf } from "../lib/steps/pipelines/statement-asts.js";
 import { recordTime } from "../lib/actuality/domains/record-time.js";
 import { WRITE_VERB } from "../lib/records/domains/unit.js";
@@ -202,6 +202,7 @@ class VariablesStepper extends AStepper implements IHasCycles {
 		defineHypermediaDomain: {
 			capability: VARIABLES_ACTIONS.defineHypermediaDomain,
 			contract: { products: SAVED_DECLARATION_DOMAIN, written: WRITE_VERB.merge, changes: [] },
+			onWritten: ({ id }) => this.#unwritten.apply(String(id)),
 			gwta: `set of {domain: ${DOMAIN_DOMAIN_NAME}} by {spec: ${DOMAIN_HYPERMEDIA_DECLARATION}}`,
 			description:
 				"Registers the domain as a persisted hypermedia domain from the declaration, a JSON-LD context or its prose shorthand, deriving its topology and schema, and the declared types that don't share a record with it, and saves the line as a saved declaration, which each feature's start declares again after a restart. It refuses where the domain is already registered from another line or origin, the declaration doesn't parse or it names a type that isn't declared.",
@@ -588,8 +589,11 @@ class VariablesStepper extends AStepper implements IHasCycles {
 		}
 	}
 
-	/** Declares the persisted type `domain` from its declaration `spec` and returns its saved declaration, which dispatch writes, so a
-	 *  restart declares it again. The type a saved declaration declared again as the feature started is the same declaration where this
+	/** The types whose declarations dispatch hasn't written yet. */
+	readonly #unwritten = new UnwrittenDeclarations();
+
+	/** Returns the saved declaration of the persisted type `domain` from its declaration `spec`, which dispatch writes, so a restart declares
+	 *  the type again. The type registers once it is written. The type a saved declaration declared again as the feature started is the same declaration where this
 	 *  step states the same line at the same origin, and returns the held record. */
 	private async declareSavedType(domain: string, spec: string, featureStep: TFeatureStep): Promise<TActionResult> {
 		const world = this.getWorld();
@@ -598,10 +602,11 @@ class VariablesStepper extends AStepper implements IHasCycles {
 		const id = declaredTypeKey(domain);
 		const held = await world.shared.getStore().readRecord({ label: SAVED_DECLARATION_LABEL, schema: SavedDeclarationSchema }, id, AccessQuery.all);
 		if (held !== undefined && world.domains[id] !== undefined && sameDeclaration(held, { origin, statements })) return actionOKWithProducts(held);
-		const declared = declareType(world, domain, spec, origin);
-		return declared.ok
-			? actionOKWithProducts({ id, statements, origin, ...originSource(origin), generatedAtTime: recordTime(world), accessLevel: SAVED_DECLARATION_LEVEL })
-			: declared;
+		const checked = checkedType(world, domain, spec, origin);
+		if ("ok" in checked) return checked;
+		const declaration = { id, statements, origin, ...originSource(origin), generatedAtTime: recordTime(world), accessLevel: SAVED_DECLARATION_LEVEL };
+		this.#unwritten.hold(id, () => registerDomains(world, [[checked.definition]]));
+		return actionOKWithProducts(declaration);
 	}
 }
 

@@ -69,10 +69,18 @@ export const unparsedRefusal = (field: string, error: unknown): TActionResult =>
 /** The domain key a persisted type's name registers as. */
 export const declaredTypeKey = (domain: string): string => normalizeDomainKey(domain.toLowerCase());
 
-/** Registers the persisted type `domain` from its declaration `spec` at `origin`, deriving its topology and schema and the declared types
- *  that don't share a record with it. Refuses a domain already registered, a name another type or the served context has, a declaration
- *  that doesn't parse and a type it names that isn't declared. A refused declaration leaves the registered types as they were. */
+/** Registers the persisted type `domain` as `checkedType` returns it. A refused declaration leaves the registered types as they were. */
 export function declareType(world: TWorld, domain: string, spec: string, origin: TDeclarationOrigin): TActionResult {
+	const checked = checkedType(world, domain, spec, origin);
+	if ("ok" in checked) return checked;
+	registerDomains(world, [[checked.definition]]);
+	return OK;
+}
+
+/** Returns the definition of the persisted type `domain` from its declaration `spec` at `origin`, which registers in `world`, with its
+ *  topology and schema and the declared types that don't share a record with it. Refuses a domain already registered, a name another type
+ *  or the served context has, a declaration that doesn't parse and a type it names that isn't declared. */
+export function checkedType(world: TWorld, domain: string, spec: string, origin: TDeclarationOrigin): { definition: TDomainDefinition } | TActionResult {
 	const domainKey = declaredTypeKey(domain);
 	const registered = registeredRefusal(world, domainKey);
 	if (registered !== undefined) return registered;
@@ -87,11 +95,30 @@ export function declareType(world: TWorld, domain: string, spec: string, origin:
 		const definition: TDomainDefinition = { selectors: [domain.toLowerCase()], schema: fromJsonText(schema), description: domain, topology, ui: { declared: true }, origin };
 		// The catalog checks each type by itself, so a declaration it refuses is refused here, before it registers.
 		buildConcernCatalog(mapDefinitionsToDomains([definition], world.resolveOrigin), []);
-		registerDomains(world, [[definition]]);
-		return OK;
+		// Registering it among a copy of the registered types refuses what registering it would.
+		registerDomains({ ...world, domains: { ...world.domains } }, [[definition]]);
+		return { definition };
 	} catch (error) {
 		const { refused, remedy } = error instanceof z.ZodError ? carriedRefusal(parseRefused(error, [SET_OF_FIELD.spec])) : carriedRefusal(error);
 		return refused === undefined || remedy === undefined ? unparsedRefusal(SET_OF_FIELD.spec, error) : actionRefused(refused, remedy);
+	}
+}
+
+/** What each saved declaration declares, by its id, until dispatch has written the declaration's record, so a declaration whose write is
+ *  refused doesn't apply. */
+export class UnwrittenDeclarations {
+	readonly #declares = new Map<string, () => unknown>();
+
+	/** Holds what the declaration `id` declares, in place of what an earlier one whose write was refused does. */
+	hold(id: string, declares: () => unknown): void {
+		this.#declares.set(id, declares);
+	}
+
+	/** Applies what the declaration `id` declares, once its record is written. A declaration that already applies holds nothing. */
+	apply(id: string): void {
+		const declares = this.#declares.get(id);
+		this.#declares.delete(id);
+		declares?.();
 	}
 }
 

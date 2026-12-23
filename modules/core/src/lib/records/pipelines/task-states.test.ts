@@ -11,7 +11,17 @@ import { resolveOrigin } from "../../adapters/source-files.js";
 import { OPEN_TEST_LEVELS, storeOfDomains } from "../../test/declared-types.js";
 import { Access, AccessQuery, LinkRelations, PersistedVertexSchema, type AccessLevel } from "../../domains/resources.js";
 import { readerAt, runAsInstance, runInCall, runReadingAsTheInstance } from "../../domains/capability-context.js";
-import { EARL_LABEL, EARL_OUTCOME, earlDomainDefinitions, TEST_CASE_KIND, TEST_SUBJECT_EDGE, TEST_SUBJECT_KIND, waypointTestCase, type TNamedTest } from "../../domains/earl.js";
+import {
+	EARL_ASSERTION_EDGE,
+	EARL_LABEL,
+	EARL_OUTCOME,
+	earlDomainDefinitions,
+	TEST_CASE_KIND,
+	TEST_SUBJECT_EDGE,
+	TEST_SUBJECT_KIND,
+	waypointTestCase,
+	type TNamedTest,
+} from "../../domains/earl.js";
 import { EXCEEDED_BOUND, REFUSAL_CAUSE } from "../../domains/refusal.js";
 import { RECORDED_STATUS } from "../../domains/protocol.js";
 import { typeCollectionRemedy } from "../../domains/references.js";
@@ -464,6 +474,21 @@ describe("readRecordQuery's withEdges", () => {
 });
 
 describe("readTaskStates as a public reader", () => {
+	it("reads a public assertion whose step the reader doesn't read, without that step", async () => {
+		const { store, ports } = storeWithPorts();
+		await store.merge(taskNode("signed", ACTION_STATUS.completed, { [LinkRelations.CONFORMS_TO.rel]: referenceTo(EARL_LABEL.testCase, WAYPOINT) }));
+		await runAsInstance(() => writeEarlAssertions(store, { ...asserted("step 1", EARL_OUTCOME.passed), accessLevel: Access.public }, AT));
+		const withoutStep = {
+			...ports.store,
+			readRecords: async (query: Parameters<typeof store.readRecords>[0]) => {
+				const read = await ports.store.readRecords(query);
+				return { ...read, vertices: read.vertices.map(({ [EARL_ASSERTION_EDGE.wasGeneratedBy]: _step, ...vertex }) => vertex) };
+			},
+		};
+		const read = await readTaskStates({ ...ports, store: withoutStep }, [task("signed")]);
+		expect(read).toMatchObject({ tasks: [{ ...task("signed"), states: [TASK_STATE.verified] }] });
+	});
+
 	/** The ports a reader holds: its reads at the call in force, and whether a flagged record was written again read as the instance. */
 	const instancePorts = (ports: TTaskStatesPorts): TTaskStatesPorts => ({ ...ports, asInstance: runReadingAsTheInstance });
 	const asPublic = <T>(work: () => Promise<T>): Promise<T> => runInCall(readerAt(Access.public), work);

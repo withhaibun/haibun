@@ -18,7 +18,7 @@ import { SHU_EVENT, SHU_TAG, SHU_ATTR } from "../../domains/elements.js";
 import { defineElement } from "../controllers/element-controller.js";
 import { shuBaseStyles } from "./styles.js";
 import { subscribeBatchedEvents } from "../controllers/event-stream-controller.js";
-import { variablesSetBy, type TVariableSet } from "../derivations/step-variables.js";
+import { variablesOf, type TVariableSet } from "../derivations/step-variables.js";
 import { anIndividual, type TContextPattern } from "@haibun/core/lib/conversation/domains/context-patterns.js";
 import { CONTRACT_STATE, formatSeqPath, parseRecordName, stepLine, type TStepLine } from "@haibun/core/lib/seq-path.js";
 import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
@@ -30,7 +30,7 @@ import { whyTpl } from "./why.js";
 import { ClockController } from "../controllers/clock-controller.js";
 import { appAccessLevel } from "../controllers/view-query-controller.js";
 import { typeShownIn } from "../controllers/catalog-controller.js";
-import { clusteredQuads, recordRead } from "../controllers/read-controller.js";
+import { recordRead, variablesSetByRead } from "../controllers/read-controller.js";
 import { LoadController } from "../controllers/load-controller.js";
 import { loadRenders, refusalTpl } from "./load-renders.js";
 import { emptyState, waitingTpl } from "./empty-state.js";
@@ -42,8 +42,8 @@ const CONTRACT_VERDICT = { [CONTRACT_STATE.holds]: VERDICT.proved, [CONTRACT_STA
 /** The name of the delay before the pane reads a running step again. */
 const STEP_RE_READ = "step-re-read";
 
-/** How many records of each type a sample holds, which holds more variables than the sample a graph view draws. */
-const VARIABLE_SAMPLE = 1000;
+/** The most variables of a step the pane lists. */
+const LISTED_VARIABLES = 200;
 
 /** How long a burst of announcements is collected before a still-running step's record is read again. */
 const STEP_RE_READ_AFTER_MS = 400;
@@ -54,8 +54,8 @@ export const stepTitle = (key: string): string => `Step [${key}]`;
 /** The message a step the page can't read shows in place of its record. */
 export const stepNotReadMessage = (key: string): string => `${stepTitle(key)} wasn't read.`;
 
-/** The label that counts the variables a step set. */
-export const dataSetLabel = (count: number): string => `Data set (${count}):`;
+/** The label that counts the `count` variables a step set, of which the pane lists the first `listed`. */
+export const dataSetLabel = (count: number, listed = count): string => `Data set (${listed < count ? `the first ${listed} of ${count}` : count}):`;
 
 /** The refusal for a pane that opens a step detail at a record of a type it doesn't show. */
 export const recordTypeNotShownRefusal = (shown: string, persistedAs: string): string =>
@@ -64,7 +64,8 @@ export const recordTypeNotShownRefusal = (shown: string, persistedAs: string): s
 /** The record of the step the view shows, its type and its id, or undefined before a pane opens it. */
 const StateSchema = z.object({ record: z.object({ persistedAs: z.string(), id: z.string() }).optional() });
 
-type TStepData = { step?: Record<string, unknown>; variablesSet: TVariableSet[] };
+/** The step's record, the variables of it the pane lists, and how many it set. */
+type TStepData = { step?: Record<string, unknown>; variablesSet: TVariableSet[]; variableCount: number };
 
 export class ShuStepDetail extends ShuElement<typeof StateSchema> {
 	/** One step as a prov:Activity: its record, and the variables it set. */
@@ -99,15 +100,15 @@ export class ShuStepDetail extends ShuElement<typeof StateSchema> {
 		super(StateSchema, {});
 	}
 
-	/** The step's record and the variables it set, read from a sample of `VARIABLE_SAMPLE` records of each type. */
+	/** The step's record and the first `LISTED_VARIABLES` variables it set. */
 	readonly #load = new LoadController<TStepData>(this, async () => {
 		const { record } = this.state;
-		if (record === undefined) return { ok: true, value: { variablesSet: [] } };
+		if (record === undefined) return { ok: true, value: { variablesSet: [], variableCount: 0 } };
 		// One record, read by the name it carries: a step is a record a reader opens, not a query they run.
-		const [read, sampled] = await Promise.all([recordRead(record.persistedAs, record.id), clusteredQuads(VARIABLE_SAMPLE)]);
+		const [read, set] = await Promise.all([recordRead(record.persistedAs, record.id), variablesSetByRead(record.persistedAs, record.id, LISTED_VARIABLES)]);
 		if (!read.ok) return read;
-		if (!sampled.ok) return sampled;
-		return { ok: true, value: { step: read.value.vertex, variablesSet: variablesSetBy(sampled.value.quads, record.id) } };
+		if (!set.ok) return set;
+		return { ok: true, value: { step: read.value.vertex, variablesSet: variablesOf(set.value.vertices), variableCount: set.value.total } };
 	});
 
 	/** The step this pane reads, as the record it is. */
@@ -193,7 +194,7 @@ export class ShuStepDetail extends ShuElement<typeof StateSchema> {
 
 	private renderContent(key: string, data: TStepData, record: TIndividualAddress): TemplateResult {
 		const { id } = record;
-		const { step, variablesSet } = data;
+		const { step, variablesSet, variableCount } = data;
 		if (!step && variablesSet.length === 0) return emptyState({ message: `Actuality has no record of step [${key}].`, next: actualityStepsNext() });
 		const line = step === undefined ? undefined : stepLine(step);
 		return html`<div class="step-detail">
@@ -202,7 +203,7 @@ export class ShuStepDetail extends ShuElement<typeof StateSchema> {
 			${
 				variablesSet.length > 0
 					? html`
-				<div class="section"><span class="label">${dataSetLabel(variablesSet.length)}</span>
+				<div class="section"><span class="label">${dataSetLabel(variableCount, variablesSet.length)}</span>
 					${variablesSet.map((v) => html`<div class="var-row"><span style="color:var(--shu-fg-faded);font-size:var(--shu-font-sm)">${v.graph}</span> ${this.variableRef(v)}</div>`)}
 				</div>
 			`

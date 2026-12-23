@@ -42,7 +42,12 @@ export function criteriaOf({ waypoints, watched, features }: TCriteriaSources, r
 		const record = { persistedAs: EARL_LABEL.testCase, id };
 		const part = testOf.get(id);
 		const latest =
-			part?.latest === undefined ? {} : { generatedBy: part.latest.generatedBy, ...(part.latest.invalidation === null ? {} : { invalidation: part.latest.invalidation }) };
+			part?.latest === undefined
+				? {}
+				: {
+						...(part.latest.generatedBy === undefined ? {} : { generatedBy: part.latest.generatedBy }),
+						...(part.latest.invalidation === null ? {} : { invalidation: part.latest.invalidation }),
+					};
 		return {
 			address: recordCriterionAddress(record),
 			record,

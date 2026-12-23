@@ -12,7 +12,7 @@ import { DeclarationOriginSchema, ORIGIN_IN, originSaid, originSource, type TDec
 import { REFUSAL_CAUSE } from "../lib/domains/refusal.js";
 import { CausedRefusal, REMEDY, actionRefused } from "../lib/transport/domains/rpc-wire.js";
 import { typeCollectionRemedy } from "../lib/domains/references.js";
-import { declareType, originOf } from "../lib/actuality/pipelines/declared-types.js";
+import { declareType, originOf, UnwrittenDeclarations } from "../lib/actuality/pipelines/declared-types.js";
 import { VARIABLES_ACTIONS } from "./domains/variables-actions.js";
 import {
 	AStepper,
@@ -58,7 +58,6 @@ import { WAYFARE_STEPPER, WAYPOINT_ENSURE_METHOD, WAYPOINT_OUTCOME_PARAM } from 
 import { readUpTo } from "../lib/records/pipelines/record-reads.js";
 import { latestAssertionOfTests } from "../lib/records/pipelines/corrections.js";
 import { waypointTestCase } from "../lib/domains/earl.js";
-import { WRITE_VERB } from "../lib/records/domains/unit.js";
 import { MAX_PAGE_ROWS } from "../lib/domains/hypermedia.js";
 import { packageOf } from "./root.js";
 import { FEATURE_HEADING, FEATURE_HEADING_LINE, WAYFARE_HEADING_LINE } from "../lib/domains/feature-headings.js";
@@ -77,6 +76,7 @@ import {
 } from "../lib/actuality/pipelines/waypoint-queries.js";
 import { STANDING_QUERY_LABEL, standingQueryDomainDefinition } from "../lib/records/domains/invalidation.js";
 import { recordChange } from "../lib/steps/domains/contract.js";
+import { WRITE_VERB } from "../lib/records/domains/unit.js";
 import { AccessQuery } from "../lib/domains/access-levels.js";
 import type { TNode } from "../lib/records/domains/unit.js";
 import { OUTSIDE_ACTION } from "@haibun/core/lib/domains/vocabularies.js";
@@ -263,6 +263,7 @@ export class WayfareStepper extends AStepper implements IHasCycles {
 				gwta: `save declaration {statements: ${DOMAIN_STATEMENT_LINES}}`,
 				capability: WAYFARE_ACTIONS.saveDeclaration,
 				contract: { products: SAVED_DECLARATION_DOMAIN, written: WRITE_VERB.merge, changes: [] },
+				onWritten: ({ id }) => this.#unwritten.apply(String(id)),
 				action: async ({ statements }, featureStep) => actionOKWithProducts(await this.saveDeclaration(statements, originOf(this.getWorld(), featureStep))),
 			},
 			runSavedWaypoint: {
@@ -532,10 +533,13 @@ export class WayfareStepper extends AStepper implements IHasCycles {
 		};
 	}
 
+	/** The waypoints whose declarations dispatch hasn't written yet. */
+	readonly #unwritten = new UnwrittenDeclarations();
+
 	/**
-	 * Saves the declaration `lines` states at `origin`, a waypoint's wayfare and then its waypoint line, whose rule applies in every feature,
-	 * and returns its record, which dispatch writes. Each line is parsed once, here, and the record holds each line's statement, from which a
-	 * later actuality states it again. Throws the refusal of an origin that doesn't parse, a line that doesn't resolve to one step, a list
+	 * Returns the declaration `lines` states at `origin`, a waypoint's wayfare and then its waypoint line, whose rule applies in every feature
+	 * once dispatch has written its record. Each line is parsed once, here, and the record holds each line's statement, from which a later
+	 * actuality states it again. Throws the refusal of an origin that doesn't parse, a line that doesn't resolve to one step, a list
 	 * whose last line isn't its one waypoint line, an outcome that is already a rule's and a rule that applies itself again.
 	 */
 	async saveDeclaration(lines: readonly string[], origin: TDeclarationOrigin): Promise<TSavedDeclaration> {
@@ -565,7 +569,10 @@ export class WayfareStepper extends AStepper implements IHasCycles {
 			generatedAtTime: recordTime(world),
 			accessLevel: SAVED_DECLARATION_LEVEL,
 		};
-		this.stateSavedWaypoints([{ declaration, parts }], ({ in: line, source: at }) => resolver.statementOfLine(line, at, [0]));
+		const state = () => this.stateSavedWaypoints([{ declaration, parts }], ({ in: line, source: at }) => resolver.statementOfLine(line, at, [0]));
+		// A taken outcome and a cycle are refused before the record is written, and the rule applies once it is.
+		state()();
+		this.#unwritten.hold(declaration.id, state);
 		return declaration;
 	}
 
@@ -637,8 +644,8 @@ export class WayfareStepper extends AStepper implements IHasCycles {
 	/** States the rules of saved waypoints, each from its parsed steps, which apply in every feature. Applying one requires
 	 *  WAYFARE_ACTIONS.applyWaypoint, as applying any waypoint does, and running its wayfare WAYFARE_ACTIONS.runSavedWaypoint. `again`
 	 *  parses each line of the rules in scope that didn't resolve, for the cycle check. Throws before it states any rule where a rule
-	 *  already has an outcome, and removes the rules it stated where the cycle check refuses them. */
-	private stateSavedWaypoints(saved: readonly { declaration: TSavedDeclaration; parts: TSavedWaypointParts }[], again: (line: TStepInput) => TFeatureStep): void {
+	 *  already has an outcome, and removes the rules it stated where the cycle check refuses them. Returns the function that removes them. */
+	private stateSavedWaypoints(saved: readonly { declaration: TSavedDeclaration; parts: TSavedWaypointParts }[], again: (line: TStepInput) => TFeatureStep): () => void {
 		const stating = saved.map(({ declaration, parts }) => {
 			if (this.rules.some(({ outcome }) => outcome === parts.outcome)) throw statementsRefused(`the outcome "${parts.outcome}" is already registered`);
 			const source = { path: originPath(declaration.origin) };
@@ -654,13 +661,17 @@ export class WayfareStepper extends AStepper implements IHasCycles {
 			};
 			return { rule, parts };
 		});
+		const withdraw = () => {
+			this.rules = this.rules.filter((rule) => !stating.some((one) => one.rule === rule));
+		};
 		for (const { rule, parts } of stating) holdParsedRule(this.steps.apply, this.state(rule), parts.proof, parts.wayfare);
 		try {
 			this.refuseCycles(again);
 		} catch (refusal) {
-			this.rules = this.rules.filter((rule) => !stating.some((one) => one.rule === rule));
+			withdraw();
 			throw refusal;
 		}
+		return withdraw;
 	}
 
 	// U-DECISION: each feature's rules are read with that feature in scope, since the apply step resolves an outcome through the rules

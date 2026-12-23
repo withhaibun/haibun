@@ -10,7 +10,7 @@ import type { TStatedStatement } from "../../steps/domains/statement-value.js";
 import { phraseParts } from "../../steps/domains/phrase.js";
 import { readCheck, UNREAD_ISSUE, unreadCause } from "../../steps/derivations/read-statement.js";
 import { REFUSAL_CAUSE, type TRefusalCause } from "../../domains/refusal.js";
-import { AccessQuery } from "../../domains/access-levels.js";
+import { ACCESS_BROADEST_FIRST, AccessQuery, statedLevel } from "../../domains/access-levels.js";
 import { writeBound } from "../../domains/capability-context.js";
 import { writtenAt } from "../../domains/actions.js";
 import { getPersistedDomains } from "../../domains/domains.js";
@@ -118,12 +118,16 @@ export async function watchedQueries(store: IQuadStore): Promise<TWatchedQuery[]
 }
 
 /** The standing query each waypoint of `outcomes` is registered as, by its outcome, among those the call in force reads, in one read of
- *  at most `MAX_PAGE_ROWS` standing queries. A standing query `watch` registers under a waypoint's outcome isn't the waypoint's. */
+ *  at most `MAX_PAGE_ROWS` standing queries. A waypoint registered at more than one level is read by its query at the narrowest level the call
+ *  reads, whose evaluation read the most. A standing query `watch` registers under a waypoint's outcome isn't the waypoint's. */
 export async function waypointQueries(store: IQuadStore, outcomes: readonly string[]): Promise<Map<string, TWaypointStandingQuery>> {
 	if (outcomes.length === 0) return new Map();
 	const filters = [{ predicate: "name", operator: "in" as const, value: itemAt(outcomes, 0), values: [...new Set(outcomes)] }];
 	const { vertices } = await store.readRecords({ label: STANDING_QUERY_LABEL, filters, bound: pageBound(MAX_PAGE_ROWS), skipCount: true, accessLevel: AccessQuery.all });
 	const queries = vertices.map((vertex) => ({ vertex, query: StandingQuerySchema.parse(vertex) })).filter(({ query }) => isWaypointQuery(query));
+	const placeOf = ({ vertex }: { vertex: Readonly<Record<string, unknown>> }) => ACCESS_BROADEST_FIRST.indexOf(statedLevel(vertex.accessLevel));
+	// The query at the narrowest level is last, so the map holds it in place of the others of its outcome.
+	queries.sort((one, other) => placeOf(other) - placeOf(one));
 	return new Map(queries.map(({ vertex, query }) => [query.name, standingQueryRead(vertex, query)]));
 }
 

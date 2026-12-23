@@ -6,6 +6,7 @@
  */
 import { describe, expect, it } from "vitest";
 import { runEngineWrite } from "../../records/domains/engine-writes.js";
+import { readerAt, runInCall } from "../../domains/capability-context.js";
 import { Resolver } from "./resolver.js";
 import { asExpandedFeatures } from "../../test/resolver-features.js";
 import { getDefaultWorld } from "../../test/lib.js";
@@ -103,6 +104,20 @@ describe("a waypoint as a standing query", () => {
 		);
 		const evaluated = (await waypointQueries(store, ["The door is open"])).get("The door is open");
 		expect(evaluated?.verdict, "the verdict of its last evaluation, with its cause").toEqual({ verdict: VERDICT.refuted, cause: "the door is shut" });
+	});
+
+	it("reads a waypoint registered at two levels by its query at the narrowest level the call reads", async () => {
+		const { world, steppers, rule } = await library();
+		const query = waypointQuery(world, steppers, rule("The door is open"));
+		if ("refused" in query) throw new Error("the door's proof reads");
+		const levels = [Access.private, Access.public];
+		for (const written of [levels, [...levels].reverse()]) {
+			const store = storeOfDomains(INVALIDATION_DOMAINS, OPEN_TEST_LEVELS);
+			for (const level of written) await runEngineWrite(() => store.merge(registeredWaypointQuery("The door is open", query.statement, level, AT)));
+			const read = async () => (await waypointQueries(store, ["The door is open"])).get("The door is open")?.address.id;
+			expect(await read()).toBe(waypointQueryIdOf("The door is open", Access.private));
+			expect(await runInCall(readerAt(Access.public), read), "a public reader reads the public one").toBe(waypointQueryIdOf("The door is open", Access.public));
+		}
 	});
 
 	it("states the statement of a feature's waypoint as declared while another feature is in scope, so its standing query's evaluation asserts it", async () => {

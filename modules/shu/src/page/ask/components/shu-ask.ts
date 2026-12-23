@@ -893,13 +893,18 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 
 	/** Moves the focus to the question draft once the pane renders it, as the input line of the ask mode takes it. */
 	override focus(options?: FocusOptions): void {
-		void this.updateComplete.then(() => this.shadowRoot?.querySelector<HTMLTextAreaElement>(".chat-input")?.focus(options));
+		void this.updateComplete.then(() => this.inputElement?.focus(options));
+	}
+
+	/** The question draft, once the pane renders it. */
+	get inputElement(): HTMLTextAreaElement | null {
+		return this.renderRoot.querySelector<HTMLTextAreaElement>(".chat-input");
 	}
 
 	/** Sends `text`, as the reader typing it and pressing Send does. */
 	async enter(text: string): Promise<void> {
 		await this.updateComplete;
-		const input = this.shadowRoot?.querySelector<HTMLTextAreaElement>(".chat-input");
+		const input = this.inputElement;
 		if (!input) throw new Error("the ask pane's question input isn't rendered, so the text can't be entered");
 		input.value = text;
 		askDraft.set(text);

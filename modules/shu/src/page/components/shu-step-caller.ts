@@ -245,6 +245,11 @@ export class ShuStepCaller extends ShuElement<typeof EmptyStateSchema> {
 		return this.#call.executed;
 	}
 
+	/** Whether the form neither called its step nor refused its values, so removing it loses no call or result. */
+	get uncalled(): boolean {
+		return !this.#call.executed && !this.#call.calling;
+	}
+
 	/** The step's definition, which `what` reads. Throws before the form reads it. */
 	#definitionFor(what: string): TStepDefinition {
 		if (this.definition === undefined) throw new Error(`<shu-step-caller> can't handle ${what} of ${this.step} yet: the step's definition hasn't loaded`);
@@ -373,15 +378,19 @@ export class ShuStepCaller extends ShuElement<typeof EmptyStateSchema> {
 		}
 	}
 
-	/** Reads the records of `label` as the options of `paramName`, each with its id as its value and its title as its label. */
+	/** Reads the records of `label` as the options of `paramName`, each with its id as its value and its title as its label. A read that ends
+	 *  once the parameter takes another type is dropped. */
 	async #loadReference(paramName: string, label: string): Promise<void> {
 		const read = await listRecords(label, `the records of ${label} that ${paramName} offers`);
+		if (this.#offeredTypes.get(paramName) !== label) return;
 		if (!read.ok) {
 			this.referenceRefusals = { ...this.referenceRefusals, [paramName]: read.refusal };
 			return;
 		}
 		const options = read.value.vertices.map((v) => ({ value: idOf(v), label: instanceLabel(v), secondary: label, details: JSON.stringify(v, null, 2) }));
 		this.referenceOptions = { ...this.referenceOptions, [paramName]: options };
+		const { [paramName]: _answered, ...refusals } = this.referenceRefusals;
+		this.referenceRefusals = refusals;
 	}
 
 	/** Assembles the step's parameters from the form's values, validates them against its input schema, and calls the

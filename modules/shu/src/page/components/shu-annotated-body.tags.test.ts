@@ -156,7 +156,8 @@ describe("shu-annotated-body's taggings and calls on a passage", () => {
 		await vi.waitFor(() => expect(body.querySelector(SHU_TAG.STEP_CALLER), "a recall that returns closes its form").toBeNull());
 	});
 
-	it("offers the record's call on a selected passage, and calls it with the passage and the concept the reader writes", async () => {
+	/** Selects "hiking" in the body, without the release of a mouse. */
+	const selectHiking = async (): Promise<void> => {
 		const content = body.querySelector(targetSelector(SHU_TARGETS["annotated-content"]));
 		const text = await vi.waitFor(() => {
 			const node = content?.firstChild?.firstChild;
@@ -168,16 +169,57 @@ describe("shu-annotated-body's taggings and calls on a passage", () => {
 		range.setEnd(text, CONTENT.indexOf("hiking") + "hiking".length);
 		document.getSelection()?.removeAllRanges();
 		document.getSelection()?.addRange(range);
+	};
+	const passageCall = () => body.querySelector<HTMLButtonElement>(targetSelector(SHU_TARGETS["annotation-passage-call"]));
+	const composeInput = () => body.querySelector<HTMLInputElement>(targetSelector(SHU_TARGETS["annotation-compose-input"]));
+	/** Selects the passage, opens the input of the record's call on it and writes `concept` in it. */
+	const writeConcept = async (concept: string): Promise<HTMLInputElement> => {
+		await selectHiking();
 		body.dispatchEvent(new MouseEvent("mouseup", { bubbles: true }));
 		await body.updateComplete;
-		const offered = body.querySelector<HTMLButtonElement>(targetSelector(SHU_TARGETS["annotation-passage-call"]));
-		expect(offered?.textContent.trim()).toBe("＋ Tag the passage");
-		offered?.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true }));
+		expect(passageCall()?.textContent.trim()).toBe("＋ Tag the passage");
+		passageCall()?.click();
 		await body.updateComplete;
-		const input = body.querySelector<HTMLInputElement>(targetSelector(SHU_TARGETS["annotation-compose-input"]));
-		expect(input?.placeholder).toBe("concept…");
+		const input = composeInput();
 		if (input === null) throw new Error("the body doesn't offer the concept's input");
-		input.value = "trail";
+		expect(input.placeholder).toBe("concept…");
+		input.value = concept;
+		input.dispatchEvent(new Event("input", { bubbles: true }));
+		return input;
+	};
+
+	it("offers the call on a passage selected with the keyboard, once the selection stops changing", async () => {
+		await selectHiking();
+		document.dispatchEvent(new Event("selectionchange"));
+		await vi.waitFor(() => expect(passageCall()).not.toBeNull());
+		expect(passageCall()?.localName, "a control the keyboard reaches").toBe("button");
+	});
+
+	it("keeps what the reader wrote where the focus leaves the input, and closes it on Escape", async () => {
+		const input = await writeConcept("trail");
+		input.dispatchEvent(new FocusEvent("blur"));
+		await body.updateComplete;
+		expect(composeInput()?.value).toBe("trail");
+		composeInput()?.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+		await body.updateComplete;
+		expect(composeInput()).toBeNull();
+	});
+
+	it("opens the input again with what the reader wrote where the call is refused", async () => {
+		installConduit(
+			new TestConduit((method) => {
+				if (method === WAYPOINT_ENSURE_METHOD) throw new Error("the concept isn't declared");
+				return {};
+			}),
+		);
+		const input = await writeConcept("trial");
+		input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+		await vi.waitFor(() => expect(composeInput()?.value).toBe("trial"));
+		await vi.waitFor(() => expect(body.querySelector(SHU_TAG.REFUSAL)).not.toBeNull());
+	});
+
+	it("offers the record's call on a selected passage, and calls it with the passage and the concept the reader writes", async () => {
+		const input = await writeConcept("trail");
 		input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
 		await vi.waitFor(() => expect(followed).toHaveLength(1));
 		expect(followed[0]).toEqual({ method: WAYPOINT_ENSURE_METHOD, params: outcome(TAG_PASSAGE, { label: EMAIL, id: "e1", concept: "trail", exact: "hiking" }) });

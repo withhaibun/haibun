@@ -159,7 +159,7 @@ export class ActionsBarSteps implements ReactiveController {
 	open(method: string, { args, auto, values, entailment }: TStepOpening): void {
 		const history = this.#deps.history;
 		const last = history.querySelector<ShuStepCaller>(`${SHU_TAG.STEP_CALLER}:last-of-type`);
-		if (last && !last.executed && !args && !auto) last.remove();
+		if (last?.uncalled === true && !args && !auto) last.remove();
 		const highestStanding = Array.from(history.querySelectorAll<ShuStepCaller>(`${SHU_TAG.STEP_CALLER}[method="${method}"]`)).reduce(
 			(highest, standing) => Math.max(highest, Number(standing.callIndex)),
 			-1,
@@ -222,14 +222,19 @@ export class ActionsBarSteps implements ReactiveController {
 
 	/** Filters the steps by `text`, as the reader typing it in the step selector does. */
 	enter(text: string): void {
-		const selector = this.#host.renderRoot.querySelector<ShuCombobox>(".step-combo");
+		const selector = this.inputElement;
 		if (!selector) throw new Error("the actions bar has no step selector to type into: the selector appears once actuality offers at least one step");
 		selector.enter(text);
 	}
 
+	/** The step selector, where the bar renders it. */
+	get inputElement(): ShuCombobox | null {
+		return this.#host.renderRoot.querySelector<ShuCombobox>(".step-combo");
+	}
+
 	/** Moves the focus to the step selector, where actuality offers steps. */
 	focus(): void {
-		this.#host.renderRoot.querySelector<ShuCombobox>(".step-combo")?.focusInput();
+		this.inputElement?.focusInput();
 	}
 
 	/** A pick of a step opens its caller, and a pick of a waypoint's outcome the caller of the step that ensures it; text that doesn't

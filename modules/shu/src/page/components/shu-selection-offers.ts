@@ -30,6 +30,7 @@ import { SHU_CONCERNS } from "../../domains/concern-targets.js";
 import { shuBaseStyles } from "./styles.js";
 import { barModeLabel } from "../derivations/step-input.js";
 import { annotatePassage } from "../controllers/entity-controller.js";
+import { reportToRun } from "../controllers/client-log-controller.js";
 import { selectionWithin } from "../derivations/selection.js";
 import type { TPageRefusal } from "../domains/refusal.js";
 import type { TRecordName } from "@haibun/core/lib/records/domains/unit.js";
@@ -89,6 +90,9 @@ function recordOfPassage(node: Node, column: HTMLElement): TRecordName | undefin
 	return undefined;
 }
 
+/** What the log states of a note that wasn't written once the reader had selected another passage. */
+const noteUnwrittenReport = (label: string, id: string, cause: string): string => `the note on a passage of ${label} ${id} wasn't written: ${cause}`;
+
 export class ShuSelectionOffers extends ShuElement<typeof EmptyStateSchema> {
 	/** The offers are controls over text another view shows, so they add nothing of their own to a conversation's context. */
 	summarizeForContext(): TLinkedData | null {
@@ -126,6 +130,8 @@ export class ShuSelectionOffers extends ShuElement<typeof EmptyStateSchema> {
 	@state() private accessor refusal: TPageRefusal | null = null;
 	/** The note the reader is writing on the passage, kept so a refused write leaves it where the reader can correct it. */
 	@state() private accessor note = "";
+	/** The passage whose note is being written, so a second Enter doesn't write it again. */
+	#writing: TPassage | undefined = undefined;
 
 	constructor() {
 		super(EmptyStateSchema);
@@ -206,11 +212,19 @@ export class ShuSelectionOffers extends ShuElement<typeof EmptyStateSchema> {
 	 *  over a passage that no longer shows them. */
 	async #annotate(note: string): Promise<void> {
 		const { passage } = this;
-		if (passage === null || note.trim() === "" || passage.record === undefined) return;
+		if (passage === null || note.trim() === "" || passage.record === undefined || this.#writing === passage) return;
 		const { label, id } = passage.record;
 		const { text, prefix, suffix } = passage;
 		this.refusal = null;
-		const written = await annotatePassage(label, id, { exact: text, prefix, suffix, text: note });
+		this.#writing = passage;
+		const written = await annotatePassage(label, id, { exact: text, prefix, suffix, text: note }).finally(() => {
+			if (this.#writing === passage) this.#writing = undefined;
+		});
+		// The reader may have selected another passage since, whose controls and note stay as they are.
+		if (this.passage !== passage) {
+			if (!written.ok) reportToRun("warn", SHU_TAG.SELECTION_OFFERS, noteUnwrittenReport(label, id, written.refusal.error));
+			return;
+		}
 		if (written.ok) this.clear();
 		else this.refusal = written.refusal;
 	}

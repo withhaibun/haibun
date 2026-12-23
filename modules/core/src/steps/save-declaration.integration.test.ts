@@ -9,7 +9,7 @@ import { describe, it, expect, vi } from "vitest";
 import { failWithDefaults, passWithDefaults } from "../lib/test/lib.js";
 import { LogicStepper } from "../lib/test/logic-stepper.js";
 import { AStepper, declareSteps } from "../lib/steps/domains/stepper.js";
-import { actionOK } from "../lib/domains/util.js";
+import { actionNotOK, actionOK } from "../lib/domains/util.js";
 import { findFeatureStepsFromStatement } from "../lib/actuality/pipelines/resolver.js";
 import { StepValidationSchema, VALIDATE_STEP_METHOD } from "../lib/steps/domains/step-discovery.js";
 import Haibun from "./haibun-stepper.js";
@@ -86,6 +86,20 @@ class SavedWaypointProbe extends AStepper {
 				const queries = await readUpTo(world.shared.getStore(), { accessLevel: AccessQuery.all, label: STANDING_QUERY_LABEL }, MAX_PAGE_ROWS);
 				Object.assign(entered, { valid: true, ok: result.ok, queries: queries.map((query) => String(query.name)) });
 				return actionOK();
+			},
+		},
+		whileRefusing: {
+			description: TEST_STEP,
+			gwta: `while the store refuses a write, {line: ${DOMAIN_TEXT}}`,
+			action: async ({ line }, featureStep) => {
+				const world = this.getWorld();
+				const steppers = world.runtime.steppers as AStepper[];
+				const refusing = vi.spyOn(world.shared.getStore(), "merge").mockRejectedValue(new Error("the store refuses the record"));
+				const saved = await proveStatements(stepperContext(world, steppers), featureStep, findFeatureStepsFromStatement(String(line), steppers, world, undefined, [0]));
+				refusing.mockRestore();
+				if (saved.ok) return actionNotOK("the declaration was saved without its record");
+				const applied = steppers.some((stepper) => stepper instanceof WayfareStepper && stepper.waypointRules().some(({ outcome }) => outcome === OUTCOME && line === SAVE));
+				return applied || (line === RECIPE && world.domains.recipe !== undefined) ? actionNotOK("the declaration applies without its record") : actionOK();
 			},
 		},
 		proveLater: {
@@ -198,6 +212,14 @@ describe("a declaration a step saves", () => {
 		const twice = await failWithDefaults(`${SAVE}\n${saving(['set knocks to "3"', `waypoint ${OUTCOME}`])}\n`, STEPPERS);
 		expect(twice.featureResults[0]?.stepResults.at(-1)).toMatchObject({ ok: false, refused: { ...invalid, issue: `the outcome "${OUTCOME}" is already registered` } });
 		expect(await savedIn(twice.world), "the refused save doesn't write its lines").toMatchObject([{ id: OUTCOME, statements: [{ line: KNOCK_LINE }, {}] }]);
+	});
+
+	it("doesn't apply where the store refuses its record, for a waypoint and for a type, and applies once saved again", async () => {
+		const { world } = await passWithDefaults(
+			`while the store refuses a write, ${JSON.stringify(SAVE)}\n${SAVE}\napply the saved waypoint\nwhile the store refuses a write, ${JSON.stringify(RECIPE)}\n${RECIPE}\n`,
+			STEPPERS,
+		);
+		expect((await savedIn(world)).map(({ id }) => id).sort()).toEqual([OUTCOME, "recipe"].sort());
 	});
 
 	it("is applied by a rule's line that loaded before it was saved, once it is saved", async () => {

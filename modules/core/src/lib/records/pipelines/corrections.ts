@@ -4,8 +4,6 @@
  * bounded read of each kind of record over the whole set, so a read of one record and a read of a page take the same count of reads.
  */
 import { AccessQuery, type AccessLevel } from "../../domains/access-levels.js";
-import { LinkRelations } from "../../domains/resources.js";
-import { SORT_ORDER } from "../../domains/type-fields.js";
 import { MAX_PAGE_ROWS } from "../../domains/hypermedia.js";
 import { getPersistedDomains } from "../../domains/domains.js";
 import { topologyEdges, type TEdgeDef } from "../../domains/domain-topology.js";
@@ -24,6 +22,7 @@ import type { TPart } from "../derivations/unit-parts.js";
 import type { TPartDeclaration } from "../derivations/edge-declarations.js";
 import { writesManually, type TWriter } from "../derivations/recall.js";
 import type { TRecordReader } from "./record-reads.js";
+import { latestAssertionRecords } from "./latest-assertions.js";
 import { declaresType, type TStaleRecordsPorts } from "./stale-reads.js";
 
 /** The most records each read of corrections returns. A read that holds more is refused. */
@@ -58,26 +57,27 @@ export const claimAssertionsOf = (store: TRecordReader, testCases: readonly stri
 /** Reads the assertions of each test case `testCases` names that also match `conditions`, such as naming one subject, as `claimAssertionsOf`
  *  reads them. Under `assuming`, the read composes the set's members with the stored assertions. */
 export const assertionsOfTests = (store: TRecordReader, testCases: readonly string[], conditions: readonly TSearchCondition[]): Promise<ReadonlyMap<string, TClaimAssertion[]>> =>
-	assertionsOf(store, testCases, conditions, {});
+	assertionsOf(store, testCases, conditions);
 
-/** Reads the assertion each test case `testCases` names was last tested by, by the test case's id. The read of those cases' assertions
- *  orders them by their `generatedAtTime`, latest first, so the latest of each test case is read however many the store holds. */
+/** Reads the assertion each test case `testCases` names was last tested by, by the test case's id, however many the store holds, with one
+ *  read of their results. */
 export async function latestAssertionOfTests(store: TRecordReader, testCases: readonly string[]): Promise<ReadonlyMap<string, TClaimAssertion>> {
-	const lastOf = await assertionsOf(store, testCases, [], { sortBy: LinkRelations.GENERATED_AT_TIME.rel, sortOrder: SORT_ORDER.desc });
-	return new Map([...lastOf].flatMap(([test, [latest]]) => (latest === undefined ? [] : [[test, latest] as [string, TClaimAssertion]])));
+	const stated = (vertex: Readonly<Record<string, unknown>>) => referencedNames(vertex[EARL_ASSERTION_EDGE.assertedBy]).length > 0;
+	const latest = await statedAssertions(store, [...(await latestAssertionRecords(store, testCases, stated)).values()]);
+	return new Map([...latest].flatMap(([test, [assertion]]) => (assertion === undefined ? [] : [[test, assertion] as const])));
 }
 
-/** The assertions of each test case `testCases` names that also match `conditions`, by the test case's id, in the read's `order`, as one
- *  bounded read of the assertions and one of their results. */
-async function assertionsOf(
-	store: TRecordReader,
-	testCases: readonly string[],
-	conditions: readonly TSearchCondition[],
-	order: Pick<TGraphQueryFields, "sortBy" | "sortOrder">,
-): Promise<ReadonlyMap<string, TClaimAssertion[]>> {
+/** The assertions of each test case `testCases` names that also match `conditions`, by the test case's id, as one bounded read of the
+ *  assertions and one of their results. */
+async function assertionsOf(store: TRecordReader, testCases: readonly string[], conditions: readonly TSearchCondition[]): Promise<ReadonlyMap<string, TClaimAssertion[]>> {
 	if (testCases.length === 0) return new Map();
 	const filters = [holdsOneOf(EARL_ASSERTION_EDGE.test, testCases), ...conditions];
-	const assertions = await readBounded(store, { label: EARL_LABEL.assertion, filters, ...order, accessLevel: AccessQuery.all });
+	return statedAssertions(store, await readBounded(store, { label: EARL_LABEL.assertion, filters, accessLevel: AccessQuery.all }));
+}
+
+/** What each of `assertions`, assertion records a read returned, states, by its test case's id, in their order, with what its result states,
+ *  as one read of the results. An assertion whose agent or result the call doesn't read is left out. */
+async function statedAssertions(store: TRecordReader, assertions: readonly Record<string, unknown>[]): Promise<ReadonlyMap<string, TClaimAssertion[]>> {
 	const resultOf = (vertex: Record<string, unknown>) => referencedNames(vertex[EARL_ASSERTION_EDGE.result])[0];
 	const named = [...new Set(assertions.flatMap((vertex) => [resultOf(vertex)].flatMap((result) => (result === undefined ? [] : [result.id]))))];
 	const results = named.length === 0 ? [] : await readBounded(store, { label: EARL_LABEL.testResult, named, accessLevel: AccessQuery.all });

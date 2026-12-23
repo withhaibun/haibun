@@ -2,7 +2,7 @@
 /**
  * shu-step-detail reads one step's record and the variables whose records link it, through a LoadController that a new
  * step reads again, so switching steps stops the earlier read and shows the new step's data alone. The record is read from
- * the graph; the variables' quads come from a stubbed RPC behind LiveConduit.
+ * the graph; the variables come from a stubbed RPC behind LiveConduit.
  */
 import { declareGraphSpec } from "../../test/catalog-fixture.js";
 import { heldOwnRootActions, requiredActionOf } from "../controllers/registry-controller.js";
@@ -27,17 +27,17 @@ import { VERDICT, VERDICT_MARK } from "@haibun/core/lib/domains/protocol.js";
 
 const ACTUALITY_FEATURE = "1700000000000-1";
 const STEP = `${ACTUALITY_FEATURE}.0.1`;
-/** The record of a variable the step set: its value, and its edge to the step's record. */
-const SET_BY_STEP = [
-	{ accessLevel: Access.private, subject: "myVar", predicate: VARIABLE_FIELD.value, object: "42", namedGraph: SHARED_GRAPH, timestamp: 1 },
-	{ accessLevel: Access.private, subject: "myVar", predicate: EDGE.wasGeneratedBy, object: STEP, objectType: SEQ_PATH_LABEL, namedGraph: SHARED_GRAPH, timestamp: 1 },
-];
+/** The record of a variable the step set, as a query of the variables that reach the step returns it. */
+const SET_BY_STEP = { "@type": SHARED_GRAPH, accessLevel: Access.private, [VARIABLE_FIELD.name]: "myVar", [VARIABLE_FIELD.value]: "42" };
 
 describe("shu-step-detail", () => {
+	/** How many variables the site states the step set. */
+	let variableCount = 1;
 	/** The store that holds the actuality the page reads. */
 	let store = actualityStore();
 	beforeEach(async () => {
 		newPage();
+		variableCount = 1;
 		document.body.innerHTML = "";
 		installServedConduit("", requiredActionOf, heldOwnRootActions);
 		serveThePage();
@@ -60,10 +60,14 @@ describe("shu-step-detail", () => {
 		installGraph(cachedGraphOver(store));
 		declareGraphSpec({ types: [SEQ_PATH_LABEL], rels: ACTUALITY_RELS, ui: { [SEQ_PATH_LABEL]: { component: SHU_TAG.STEP_DETAIL } } });
 		noteActualityFeature(ACTUALITY_FEATURE);
-		globalThis.fetch = (input: unknown): Promise<Response> => {
+		globalThis.fetch = (input: unknown, init?: RequestInit): Promise<Response> => {
 			const url = typeof input === "string" ? input : input instanceof URL ? input.href : (input as Request).url;
 			if (url.endsWith(HANDSHAKE_PATH)) return Promise.resolve(rpcAnswer({ seqPath: [0, -1, 1] }, 200));
-			if (url.includes("getClusteredQuads")) return Promise.resolve(rpcAnswer({ quads: SET_BY_STEP, clusters: [] }, 200));
+			if (url.includes("graphQuery")) {
+				const { label, references } = JSON.parse(String(init?.body)).params.query;
+				const reached = label === SHARED_GRAPH && references.id === STEP && references.via.includes(EDGE.wasGeneratedBy);
+				return Promise.resolve(rpcAnswer({ vertices: reached ? [SET_BY_STEP] : [], total: reached ? variableCount : 0, saturated: false }, 200));
+			}
 			// The page reads the step's record from what it holds, as it does where the site doesn't respond.
 			return Promise.reject(new TypeError("the step's record is read from the page"));
 		};
@@ -84,6 +88,15 @@ describe("shu-step-detail", () => {
 		expect(t, "where it ran and how long it took, which its record states").toContain("remote 5ms");
 		expect(t).toContain(dataSetLabel(1));
 		expect(t).toContain("myVar");
+	});
+
+	it("states how many variables the step set where the pane lists the first of them", async () => {
+		variableCount = 1200;
+		const el = document.createElement("shu-step-detail") as ShuStepDetail;
+		document.body.appendChild(el);
+		await el.open(STEP, SEQ_PATH_LABEL);
+		await el.updateComplete;
+		expect(text(el)).toContain(dataSetLabel(1200, 1));
 	});
 
 	it("states whether the step's contract held, as a mark and a word", async () => {

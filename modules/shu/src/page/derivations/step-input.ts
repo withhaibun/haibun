@@ -130,7 +130,7 @@ export const SLASH_COMMANDS: readonly string[] = [...BAR_MODES, STOP_COMMAND];
 export type TSlashCommand = { kind: "mode"; mode: TBarMode; rest: string } | { kind: "stop" } | { kind: "literal"; text: string } | { kind: "unknown"; name: string };
 
 /** An input line of a mode, which enters text as the reader typing it does, and takes the focus as the reader chooses its mode. */
-export type TInputLine = { enter(text: string): void | Promise<void>; focus(): void };
+export type TInputLine = { enter(text: string): void | Promise<void>; focus(): void; readonly inputElement: Element | null };
 
 const isBarMode = (name: string): name is TBarMode => (BAR_MODES as readonly string[]).includes(name);
 

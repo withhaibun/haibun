@@ -174,7 +174,8 @@ describe("the language server's completion", () => {
 		registerStepperNames(world, steppers.map(constructorName));
 		world.runtime.steppers = steppers;
 		openRunRegistry(world, steppers);
-		await stepper.saveDeclaration(['set knocks to "2"', "waypoint Knocked twice"], { in: ORIGIN_IN.call, seqPath: "0" });
+		// The waypoint applies once its declaration is written, which dispatch states to the step.
+		stepper.steps.saveDeclaration.onWritten(await stepper.saveDeclaration(['set knocks to "2"', "waypoint Knocked twice"], { in: ORIGIN_IN.call, seqPath: "0" }));
 		const document = featureDocument("/tmp/features/dinner.feature", `${FEATURE_HEADING.wayfare}: Cook\nwaypoint {m:meal} is ready with set meal to m`);
 		const { server, registered } = serverOver(steppers, { open: [document], world });
 		await server.processDocument(featureDocument("/tmp/backgrounds/table.feature", `${FEATURE_HEADING.wayfare}: Lay\nwaypoint Table is laid`));

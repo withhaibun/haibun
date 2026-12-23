@@ -28,6 +28,7 @@ import { COMPONENTS_PATH, componentTargetPath, isUnderComponents } from "../doma
 import { AllowedActionsSchema, audienceFields, typesRead } from "../domains/actions.js";
 import { REFUSAL_CAUSE } from "../domains/refusal.js";
 import { RELOAD } from "../transport/domains/rpc-wire.js";
+import { errorDetail } from "../domains/util.js";
 import { itemAt } from "../domains/item-at.js";
 import { LinkRelations } from "../domains/link-relations.js";
 
@@ -94,6 +95,8 @@ export class SessionAuthority implements IAuthority {
 	private invoker?: IAuthorityInvoker;
 	/** The held calls that rest on each capability, keyed by the capability's id. */
 	private held = new Map<string, Set<AbortController>>();
+	/** The capabilities each held call rests on. */
+	private readonly heldChains = new Map<AbortController, TChain["capabilities"]>();
 	/** Each component's held call, with the delegation it presents, its expiry and its hold, or why it doesn't hold its delegation. */
 	private readonly components = new Map<string, THeldComponent | { refused: string }>();
 	/** The audience scopes that the server's scoped paths register, by route. */
@@ -175,7 +178,15 @@ export class SessionAuthority implements IAuthority {
 
 	revoked(capabilityId: string): void {
 		const calls = this.held.get(capabilityId);
-		if (calls !== undefined) for (const call of calls) call.abort(revokedReason(capabilityId));
+		if (calls !== undefined) for (const call of [...calls]) call.abort(revokedReason(capabilityId));
+		for (const [call, capabilities] of this.heldChains) void this.endWhereRevoked(call, capabilities);
+	}
+
+	/** Ends `call` where a revocation also ends a capability it rests on that isn't the one revoked, such as one whose holder's own
+	 *  delegation bounded it. A call whose revocations can't be read ends too, since nothing then states that it still holds. */
+	private async endWhereRevoked(call: AbortController, capabilities: TChain["capabilities"]): Promise<void> {
+		const reason = await this.lapsed({ capabilities }).catch((err: unknown) => `the revocations of the capabilities it rests on can't be read: ${errorDetail(err)}`);
+		if (reason !== undefined) call.abort(reason);
 	}
 
 	async lapsed({ capabilities, expires }: TChain): Promise<string | undefined> {
@@ -192,6 +203,7 @@ export class SessionAuthority implements IAuthority {
 			if (calls === undefined) this.held.set(id, new Set([call]));
 			else calls.add(call);
 		}
+		this.heldChains.set(call, capabilities);
 		let cancel: (() => void) | undefined;
 		const until = expires === undefined ? undefined : Date.parse(expires);
 		if (expires !== undefined && Number.isNaN(until)) throw new Error(invalidHoldExpiryRefusal(expires));
@@ -203,6 +215,7 @@ export class SessionAuthority implements IAuthority {
 		if (until !== undefined) expiring();
 		const release = () => {
 			cancel?.();
+			this.heldChains.delete(call);
 			for (const id of capabilities) {
 				const calls = this.held.get(id);
 				calls?.delete(call);

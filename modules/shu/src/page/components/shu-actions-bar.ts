@@ -322,12 +322,16 @@ export class ShuActionsBar extends ShuElement<typeof ActionsBarSchema> {
 		return this.#inputLine(mode);
 	}
 
-	/** Enter in an input line whose text opens with a slash runs the command, and the line's own Enter doesn't read it. A
+	/** Enter in the input line of a mode whose text opens with a slash runs the command, and the line's own Enter doesn't read it. A
 	 *  double slash leaves the line's text with one slash for its own Enter. */
 	private onInputLineKeydown = (e: KeyboardEvent): void => {
 		if (e.key !== "Enter" || e.shiftKey) return;
-		const line = e.composedPath()[0];
+		const path = e.composedPath();
+		const line = path[0];
 		if (!(line instanceof HTMLInputElement || line instanceof HTMLTextAreaElement)) return;
+		// A field of a step's form or of the search's filters takes a value that starts with a slash as it is.
+		const lines: (TInputLine | null)[] = [this.#query, this.#steps, this.renderRoot.querySelector<ShuAsk>(SHU_TAG.ASK)];
+		if (!lines.some((one) => one?.inputElement && path.includes(one.inputElement))) return;
 		const command = readSlashCommand(line.value);
 		if (!command) return;
 		if (command.kind === "literal") {

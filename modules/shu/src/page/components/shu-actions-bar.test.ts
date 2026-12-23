@@ -181,6 +181,19 @@ describe("the actions bar reads the page's state", () => {
 		expect(bar.state.mode, "the mode stays").toBe("search");
 	});
 
+	it("leaves a value that starts with a slash to the field of a step's form in the history", async () => {
+		const bar = await openBar();
+		const history = bar.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["chat-output"]));
+		const field = document.createElement("input");
+		history?.append(field);
+		pageStatus.set("");
+		pressEnterWith(field, "/mnt/graph.ttl");
+		expect(field.value).toBe("/mnt/graph.ttl");
+		pressEnterWith(field, "//host/graph.ttl");
+		expect(field.value).toBe("//host/graph.ttl");
+		expect(pageStatus.get()).toBe("");
+	});
+
 	it("describes to the page strip the context a view stated before the bar connected", async () => {
 		pageContext.set({ patterns: [aType("Email")], readLevel: Access.private, label: "Email" });
 		await mountBar();

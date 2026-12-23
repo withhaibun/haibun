@@ -139,6 +139,19 @@ describe("the actions bar's step mode", () => {
 		expect((await aStepsPage()).steps.offersAsk).toBe(true);
 	});
 
+	it("removes a caller that wasn't called as another opens, and keeps one whose call is under way", async () => {
+		const { history, steps } = await aStepsPage();
+		const waiting = await aCaller(history, SHOW.method, false);
+		steps.open(LIST.method, {});
+		expect(callers(history).includes(waiting)).toBe(false);
+		const running = await aCaller(history, SHOW.method, false);
+		const ended = running.callStep({ name: "all" });
+		expect([running.executed, running.uncalled], "the call is under way").toEqual([false, false]);
+		steps.open(LIST.method, {});
+		expect(callers(history).includes(running)).toBe(true);
+		await ended;
+	});
+
 	it("opens a caller for a picked step in the history, numbered among the callers of its method, and keeps it in view", async () => {
 		const { history, steps } = await aStepsPage();
 		await aCaller(history, SHOW.method, true);

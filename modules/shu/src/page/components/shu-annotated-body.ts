@@ -66,6 +66,7 @@ import { SHU_METADATA_CSS } from "./styles.js";
 import { RECORD_REL, type TCallLink } from "@haibun/core/lib/domains/hypermedia.js";
 import { consumeRecord } from "../controllers/record-context.js";
 import { StepCallController } from "../controllers/step-call-controller.js";
+import { ClockController } from "../controllers/clock-controller.js";
 import { findStep } from "../controllers/registry-controller.js";
 import { pageMay } from "../controllers/authority-controller.js";
 import { refreshAnnotations } from "../controllers/entity-controller.js";
@@ -79,6 +80,10 @@ import "./shu-refusal.js";
 /** How long a quoted passage stays marked after the view reveals it, and the name of that delay. */
 /** The class of the passage the body shows selected. */
 const QUOTE_SELECTED = "quote-selected";
+
+/** The name of the wait for a selection to stop changing, and how long it stays unchanged once it has settled. */
+const SELECTION_SETTLE = "selection-settle";
+const SELECTION_SETTLE_MS = 150;
 
 /** Characters of surrounding text captured as a selection's prefix/suffix, so a short or repeated quote re-anchors to the right spot. */
 const CONTEXT_CHARS = 32;
@@ -140,7 +145,8 @@ const ANNOTATED_BODY_STYLE = `
 	shu-annotated-body .annotation-rail { flex: 0 0 ${RAIL_WIDTH}px; width: ${RAIL_WIDTH}px; position: relative; align-self: stretch; }
 	shu-annotated-body .annotation-card { position: absolute; left: 0; width: 100%; box-sizing: border-box; padding: var(--shu-space-2); border: var(--shu-border-w) solid var(--shu-border); border-left: calc(3 * var(--shu-border-w)) solid var(--shu-accent); border-radius: var(--shu-radius); background: var(--shu-bg-elevated); font-size: var(--shu-font-sm); cursor: pointer; transition: box-shadow 0.15s, border-color 0.15s; }
 	shu-annotated-body .annotation-card:hover, shu-annotated-body .annotation-card.selected { box-shadow: 0 var(--shu-border-w) var(--shu-space-3) var(--shu-shadow); border-left-color: var(--shu-link); }
-	shu-annotated-body .annotation-card-quote { color: var(--shu-fg-muted); font-style: italic; margin-bottom: var(--shu-space-1); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+	shu-annotated-body .annotation-card-quote, shu-annotated-body .annotation-card-link { font: inherit; text-align: start; background: none; border: 0; padding: 0; min-height: var(--shu-control-target); cursor: pointer; }
+	shu-annotated-body .annotation-card-quote { display: block; width: 100%; color: var(--shu-fg-muted); font-style: italic; margin-bottom: var(--shu-space-1); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 	shu-annotated-body .annotation-card-body { color: var(--shu-fg); }
 	shu-annotated-body .annotation-record dl { display: grid; grid-template-columns: max-content 1fr; gap: 0 var(--shu-space-2); margin: var(--shu-space-1) 0; }
 	shu-annotated-body .annotation-record dt { color: var(--shu-fg-muted); }
@@ -249,6 +255,8 @@ export class ShuAnnotatedBody extends ShuElement<typeof AnnotatedBodySchema> {
 	@state() private accessor draft: DraftSelection | null = null;
 	/** True while the input for the current draft is open. */
 	@state() private accessor drafting = false;
+	/** What the reader has written in the open input, kept until it is written or the reader presses Escape. */
+	@state() private accessor draftText = "";
 	/** The rel of the record's call on a passage whose one input the open draft fills, or undefined while it is a note. */
 	@state() private accessor draftCall: string | undefined = undefined;
 	/** The tagging whose recall's form is open, by its id, or undefined while none is. */
@@ -258,6 +266,7 @@ export class ShuAnnotatedBody extends ShuElement<typeof AnnotatedBodySchema> {
 	/** A call the view makes through a link of the record: under way, which disables its controls, returned, or refused, which the view
 	 *  shows until the next call. */
 	readonly #call = new StepCallController(this);
+	readonly #clock = new ClockController(this);
 	/** Optimistic annotations just authored here, shown immediately while the write and reload are in flight. Cleared when
 	 *  the reloaded `annotations` property arrives (which then carries the real ones). */
 	@state() private accessor pending: TAnnotationView[] = [];
@@ -292,8 +301,10 @@ export class ShuAnnotatedBody extends ShuElement<typeof AnnotatedBodySchema> {
 			this.resizeObserver = new ResizeObserver(() => this.placeCards());
 			this.autoTeardown(() => this.resizeObserver?.disconnect());
 		}
-		// Authoring: a text selection inside the body offers an "Annotate" affordance; mouseup is when the selection settles.
+		// A text selection inside the body offers an "Annotate" affordance: a release of the mouse settles one, and a selection made with the
+		// keyboard or by touch, or whose release is outside the body, settles once it stops changing.
 		this.autoListen(this, "mouseup", () => this.onSelectionSettled());
+		this.autoListen(document, "selectionchange", () => this.#clock.trailing(SELECTION_SETTLE, SELECTION_SETTLE_MS, () => this.onSelectionSettled()));
 		// The glyph rail seeks the scroll ancestor; it emits scroll-to-index (a pixel here) which bubbles from the child rail.
 		this.autoListen(this, SCROLL_TO_INDEX, (e) => this.#onRailSeek(e as CustomEvent<{ index: number }>));
 		if (typeof requestAnimationFrame === "function") requestAnimationFrame(() => this.#attachScroll());
@@ -575,12 +586,11 @@ export class ShuAnnotatedBody extends ShuElement<typeof AnnotatedBodySchema> {
 	/** Hand the drafted note to the host to write: this view shows a body and reports what the reader selected and
 	 *  wrote; the host holds the individual (and its entity handle), so the write and the re-resolve are its to make. An
 	 *  optimistic card + highlight show at once; the written note arrives as a fresh `annotations` (which clears the
-	 *  placeholder), and a failed write drops it. */
+	 *  placeholder), and a failed write drops it and opens the input again with the note in it. */
 	private async createDraft(text: string): Promise<void> {
 		const { draft, quoted } = this;
 		if (!draft || !text.trim() || !this.sourceLabel || !this.annotate || quoted === null) return;
-		this.drafting = false;
-		this.draft = null;
+		this.#closeDraft();
 		const placeholderId = `pending-${this.sourceId}-${draft.exact}-${text}`;
 		const placeholder = noteAnnotation(placeholderId, {
 			specificResourceId: "",
@@ -594,17 +604,33 @@ export class ShuAnnotatedBody extends ShuElement<typeof AnnotatedBodySchema> {
 		this.pending = [...this.pending, placeholder];
 		this.rootSelection()?.removeAllRanges();
 		const res = await this.annotate({ exact: draft.exact, prefix: draft.prefix, suffix: draft.suffix, text, quoted });
-		if (!res.ok) this.pending = this.pending.filter((p) => p.id !== placeholderId);
+		if (res.ok) return;
+		this.pending = this.pending.filter((p) => p.id !== placeholderId);
+		this.#reopen(draft, undefined, text);
+	}
+
+	/** Opens the input for `draft` again with `text` in it, where what the reader wrote wasn't written and the reader isn't writing
+	 *  something else. */
+	#reopen(draft: DraftSelection, draftCall: string | undefined, text: string): void {
+		if (this.drafting) return;
+		this.draft = draft;
+		this.draftCall = draftCall;
+		this.draftText = text;
+		this.drafting = true;
+	}
+
+	/** Closes the input and lets go of the passage and of what was written in it. */
+	#closeDraft(): void {
+		this.drafting = false;
+		this.draft = null;
+		this.draftText = "";
 	}
 
 	private onDraftKeydown(e: KeyboardEvent): void {
 		if (e.key === "Enter") {
 			const value = (e.target as HTMLInputElement).value;
 			void (this.draftCall === undefined ? this.createDraft(value) : this.#callOnPassage(this.draftCall, value));
-		} else if (e.key === "Escape") {
-			this.drafting = false;
-			this.draft = null;
-		}
+		} else if (e.key === "Escape") this.#closeDraft();
 	}
 
 	/** The passage the body shows selected, which holds the keyboard's focus until another passage is revealed. */
@@ -675,19 +701,19 @@ export class ShuAnnotatedBody extends ShuElement<typeof AnnotatedBodySchema> {
 							style="top: ${Math.round(top)}px"
 							@click=${() => this.selectCard(annotationKey(a))}
 						>
-							<div class="annotation-card-quote">“${a.exact}”</div>
+							<button type="button" class="annotation-card-quote">“${a.exact}”</button>
 							${this.#staleIds.has(annotationKey(a)) ? this.modifiedMark(a) : nothing}
 							${this.#renderAnnotating(a)}
 							${a.body ? html`<div class="annotation-card-body">${safeHTML(renderContentHtml(a.body, MEDIA_TYPE.markdown, refContext))}</div>` : html``}
 							${cardAuthor(a)}
 							${(a.links ?? []).map(
-								(link) => html`<span
-										class="annotation-card-link" data-concern=${SHU_CONCERNS["annotation-card-link"]}
+								(link) => html`<button
+										type="button" class="annotation-card-link" data-concern=${SHU_CONCERNS["annotation-card-link"]}
 										@click=${(e: Event) => {
 											e.stopPropagation();
 											this.revealQuote(link);
 										}}
-										>→ “${link.exact}”</span
+										>→ “${link.exact}”</button
 									>`,
 							)}
 						</div>`,
@@ -823,25 +849,33 @@ export class ShuAnnotatedBody extends ShuElement<typeof AnnotatedBodySchema> {
 		if (this.drafting) {
 			const input = this.draftCall === undefined ? undefined : this.#passageCalls().find(([rel]) => rel === this.draftCall)?.[1].link.waypointFills?.input;
 			return html`<div class="annotation-compose" data-concern=${SHU_CONCERNS["annotation-compose"]} style="${pos}">
-				<input type="text" data-concern=${SHU_CONCERNS["annotation-compose-input"]} placeholder=${input === undefined ? "Add a note…" : `${input}…`} @keydown=${this.onDraftKeydown} @blur=${() => {
-					this.drafting = false;
+				<input type="text" data-concern=${SHU_CONCERNS["annotation-compose-input"]} placeholder=${input === undefined ? "Add a note…" : `${input}…`} .value=${this.draftText} @keydown=${this.onDraftKeydown} @input=${(
+					e: Event,
+				) => {
+					this.draftText = (e.target as HTMLInputElement).value;
+				}} @blur=${() => {
+					// What the reader wrote stays open where the focus moves away, and an empty input closes.
+					if (this.draftText === "") this.drafting = false;
 				}} />
 			</div>`;
 		}
-		const compose = (draftCall: string | undefined) => (e: Event) => {
-			e.preventDefault();
+		// A press on a control keeps the reader's selection, and the control acts on the click that follows, which Enter or Space also sends.
+		const keepSelection = (e: Event) => e.preventDefault();
+		const compose = (draftCall: string | undefined) => () => {
+			this.draftText = "";
 			this.draftCall = draftCall;
 			this.drafting = true;
 		};
 		return html`<div class="annotation-affordances" style="${pos}">
-			<button class="annotation-add" @mousedown=${compose(undefined)}>＋ Annotate</button>
+			<button type="button" class="annotation-add" @mousedown=${keepSelection} @click=${compose(undefined)}>＋ Annotate</button>
 			${this.#passageCalls().map(
 				([rel, { summary, capability }]) => html`<button
-					class="annotation-add" data-concern=${SHU_CONCERNS["annotation-passage-call"]}
+					type="button" class="annotation-add" data-concern=${SHU_CONCERNS["annotation-passage-call"]}
 					data-rel=${rel}
 					title=${pageMay(capability) ? summary : `requires ${capability}`}
 					?disabled=${this.#call.calling}
-					@mousedown=${compose(rel)}
+					@mousedown=${keepSelection}
+					@click=${compose(rel)}
 				>${pageMay(capability) ? "＋" : "🔒"} ${summary}</button>`,
 			)}
 		</div>`;
@@ -862,11 +896,11 @@ export class ShuAnnotatedBody extends ShuElement<typeof AnnotatedBodySchema> {
 	async #callOnPassage(rel: string, value: string): Promise<void> {
 		const { draft } = this;
 		const call = this.#passageCalls().find(([held]) => held === rel);
-		if (!draft || !value.trim() || call === undefined) return;
-		this.drafting = false;
-		this.draft = null;
+		if (!draft || !value.trim() || call === undefined || this.#call.calling) return;
+		this.#closeDraft();
 		this.rootSelection()?.removeAllRanges();
 		await this.#follow(call[1].link, value, draft.exact);
+		if (this.#call.refusal !== undefined) this.#reopen(draft, rel, value);
 	}
 
 	/** Follows `link` with its one open input taking `value`, and its selection taking `selected` where it takes one, then reads the
