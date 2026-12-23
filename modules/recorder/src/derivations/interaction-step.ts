@@ -6,7 +6,7 @@
 import { literalTerm } from "@haibun/core/lib/steps/derivations/named-vars.js";
 import { LINE_COMMENT_MARK } from "@haibun/core/lib/domains/domains.js";
 import { DOMAIN_PAGE_LABEL, DOMAIN_PAGE_LOCATOR, DOMAIN_PAGE_PLACEHOLDER, DOMAIN_PAGE_TEXT } from "@haibun/web-playwright/domains.js";
-import type { TInteraction, TClickInteraction, TInputInteraction } from "../domains/interaction.js";
+import type { TInteraction, TClickInteraction, TInputInteraction, TSecretInputInteraction } from "../domains/interaction.js";
 
 /** An element as a line locates it: the locator domain, the value the domain locates by, and the variable a line names it as. */
 type TLocated = { domain: string; value: string; variable: string };
@@ -30,7 +30,7 @@ const variableOf = (offered: string): string =>
 		.trim();
 
 /** The way a line locates the element of `interaction`, or undefined where the element offers none. */
-const locatedBy = (interaction: TClickInteraction | TInputInteraction): TLocated | undefined => {
+const locatedBy = (interaction: TClickInteraction | TInputInteraction | TSecretInputInteraction): TLocated | undefined => {
 	const label = interaction.ariaLabel || ("label" in interaction ? interaction.label : undefined);
 	const text = "text" in interaction ? interaction.text?.trim() : undefined;
 	const ways: TWay[] = [
@@ -61,6 +61,19 @@ const inputLines = (interaction: TInputInteraction): string[] => {
 	return element === undefined ? UNLOCATED_LINES : [naming(element), `enter ${quoted(interaction.value)} into ${element.variable}`];
 };
 
+/** The name of the variable an entry into a field that takes a password reads, which `isSecretName` marks, so its value is obscured wherever
+ *  a line's values are stated. */
+const secretVariableOf = (variable: string): string => `SECRET_${variable.toUpperCase().replaceAll(" ", "_")}`;
+/** The comment that says where the value of a password's field is stated, since a recording doesn't hold it. */
+export const secretNotRecorded = (variable: string): string => `the recording doesn't hold the value of a password's field: set ${variable} in the environment`;
+
+const secretInputLines = (interaction: TSecretInputInteraction): string[] => {
+	const element = locatedBy(interaction);
+	if (element === undefined) return UNLOCATED_LINES;
+	const secret = secretVariableOf(element.variable);
+	return [`${LINE_COMMENT_MARK} ${secretNotRecorded(secret)}`, naming(element), `enter ${secret} into ${element.variable}`];
+};
+
 /** The lines that reproduce `interaction`. */
 export const interactionLines = (interaction: TInteraction): string[] => {
 	switch (interaction.type) {
@@ -68,6 +81,8 @@ export const interactionLines = (interaction: TInteraction): string[] => {
 			return clickLines(interaction);
 		case "input":
 			return inputLines(interaction);
+		case "secret input":
+			return secretInputLines(interaction);
 		case "navigation":
 			return [`go to the ${quoted(interaction.url)} webpage`];
 		case "keypress":

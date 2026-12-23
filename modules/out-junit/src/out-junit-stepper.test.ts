@@ -41,4 +41,10 @@ describe("AsXML transforms", () => {
 		expect(obj).not.toHaveProperty(["testsuites", "testsuite", "testcase", 0, "failure"]);
 		expect(obj).toHaveProperty(["testsuites", "testsuite", "testcase", 1, "failure"]);
 	});
+	it("states a failure without the terminal's colors and without a character XML doesn't allow", async () => {
+		const result = await failWithDefaults([{ path: "/features/fails.feature", content: "fails" }], [TestSteps, LogicStepper]);
+		const features = result.actuality.features.map((feature) => ({ ...feature, firstFailure: { id: "1.1", step: "fails", message: "\u001b[31mred\u001b[39m and \u0000" } }));
+		const report = await new OutJUnit().featureResultAsJunit({ ...result, actuality: { ...result.actuality, features } });
+		expect(convert(report, { format: "object" })).toHaveProperty(["testsuites", "testsuite", "testcase", "failure", "@message"], "1.1: fails: red and \uFFFD");
+	});
 });

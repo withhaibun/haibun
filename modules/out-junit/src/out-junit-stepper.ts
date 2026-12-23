@@ -1,5 +1,6 @@
 import { create } from "xmlbuilder2";
 import { EOL } from "os";
+import { stripVTControlCharacters } from "node:util";
 
 import { AStorage } from "@haibun/domain-storage/domains/storage.js";
 import { findStepperFromOptionOrKind, getStepperOption, stringOrError } from "@haibun/core/lib/domains/util.js";
@@ -18,6 +19,9 @@ type TJunit = {
 	testsuites: { "@tests": number; "@name": string; "@failures": number; testsuite: { "@name": string; "@tests": number; "@failures": number; testcase: TTestCase[] } };
 };
 
+/** The character that stands for one XML 1.0 doesn't allow in a document. */
+const NOT_IN_XML = "\uFFFD";
+
 /** A feature's test case: failed where the feature failed, with the step the machine holds as its first failure. */
 function testCaseOf(feature: TFeatureState): TTestCase {
 	const testCase: TTestCase = { "@name": feature.path ?? feature.id, "@id": feature.id };
@@ -26,7 +30,7 @@ function testCaseOf(feature: TFeatureState): TTestCase {
 	// A feature fails without a failure of its own where only a handed-out call or a nested call failed in it.
 	const message =
 		first === undefined ? `${feature.id} failed without a failed step of its own` : [first.id, first.step, first.message].filter((part) => part !== undefined).join(": ");
-	return { ...testCase, failure: { "@message": message, "@type": "fail" } };
+	return { ...testCase, failure: { "@message": stripVTControlCharacters(message), "@type": "fail" } };
 }
 
 /** The file the report is written to, which the OUTPUT_FILE option declares as its default. */
@@ -77,7 +81,7 @@ export default class OutJUnit extends AStepper implements IHasOptions, IHasCycle
 				testsuite: { "@name": this.classname, "@tests": features.length, "@failures": failures, testcase: features.map((feature) => testCaseOf(feature)) },
 			},
 		};
-		return Promise.resolve(create(forXML).end({ prettyPrint: this.prettyPrint, newline: EOL }));
+		return Promise.resolve(create({ invalidCharReplacement: NOT_IN_XML }, forXML).end({ prettyPrint: this.prettyPrint, newline: EOL }));
 	}
 
 	steps = declareSteps({});

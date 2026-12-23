@@ -16,7 +16,7 @@ type TGetsPage = { getPage: () => Promise<Page> };
 
 class A11yStepper extends AStepper implements IHasOptions, IHasCycles {
 	description =
-		"Checks the current page with axe, records the result of each rule that applies to it as an EARL assertion, and passes when the page's serious and moderate accessibility violations are within the given counts.";
+		"Checks the current page with axe, records the result of each rule that applies to it as an EARL assertion, and passes when the page's serious and moderate accessibility violations are within the given counts, a critical one counted as serious.";
 	cycles = { getConcerns: () => ({ domains: earlDomainDefinitions, phrases: { checkA11yRuntime: "page is accessible" } }) };
 	options = { [StepperKinds.STORAGE]: { desc: "Storage for results", parse: stringOrError } };
 	pageGetter?: TGetsPage;
@@ -33,7 +33,7 @@ class A11yStepper extends AStepper implements IHasOptions, IHasCycles {
 				gwta: `page is accessible accepting serious {serious:number} and moderate {moderate:number}`,
 				readsQualifiers: ["atAccess", "atStore"],
 				description:
-					"Checks the page the runtime holds with axe, records the result of each rule that applies to it as an EARL assertion, saves the report as an HTML artifact where a storage stepper keeps artifacts, and passes when the page's serious and moderate violations are within the given counts. Fails where the runtime doesn't hold a page, and where the page's serious or moderate violations exceed the counts accepted, stating the counts found and the counts accepted.",
+					"Checks the page the runtime holds with axe, records the result of each rule that applies to it as an EARL assertion, saves the report as an HTML artifact where a storage stepper keeps artifacts, and passes when the page's serious and moderate violations are within the given counts. A critical violation counts as a serious one. Fails where the runtime doesn't hold a page, and where the page's serious or moderate violations exceed the counts accepted, stating the counts found and the counts accepted.",
 				// The check's EARL assertions record a check actuality made, which actuality writes in any step, so the contract's changes are empty.
 				contract: { changes: [] },
 				action: async ({ serious, moderate }, featureStep) => {
@@ -57,7 +57,7 @@ class A11yStepper extends AStepper implements IHasOptions, IHasCycles {
 		if (evaluation.ok) return actionOK({ artifact });
 		const { found } = evaluation;
 		return actionNotOK(
-			`the page has ${found.serious} serious and ${found.moderate} moderate accessibility violations, and the step accepts at most ${serious} serious and ${moderate} moderate`,
+			`the page has ${found.serious} serious or critical and ${found.moderate} moderate accessibility violations, and the step accepts at most ${serious} serious or critical and ${moderate} moderate`,
 			{ artifact },
 		);
 	}

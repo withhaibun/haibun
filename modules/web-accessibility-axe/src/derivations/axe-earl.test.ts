@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { EARL_OUTCOME, TEST_CASE_KIND } from "@haibun/core/lib/domains/earl.js";
-import { axeAssertions } from "./axe-earl.js";
+import { axeAssertions, evalSeverity } from "./axe-earl.js";
 import { axeResults, axeRule } from "./axe-results.test-fake.js";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
 import { Access } from "@haibun/core/lib/domains/access-levels.js";
@@ -15,6 +15,13 @@ const results = axeResults("https://example.com/page", {
 	incomplete: [axeRule("color-contrast", "serious", WCAG, [at("p")])],
 	passes: [axeRule("document-title", null, WCAG, [at("html")]), axeRule("image-alt", null, WCAG, [at("#footer")])],
 	inapplicable: [axeRule("video-caption", null, WCAG, [])],
+});
+
+describe("evalSeverity", () => {
+	it("counts a critical violation as a serious one, so a page that holds one isn't within counts of 0", () => {
+		expect(evalSeverity(results, { serious: 0, moderate: 0 })).toMatchObject({ ok: false, found: { serious: 1, moderate: 0 } });
+		expect(evalSeverity(results, { serious: 1, moderate: 0 }).ok).toBe(true);
+	});
 });
 
 describe("axeAssertions", () => {

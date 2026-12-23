@@ -11,7 +11,7 @@ const capturing = () => {
 	const pages = {
 		instrument: (_page: Page, on: (interaction: TInteraction) => void) => {
 			captured.interact = on;
-			return Promise.resolve();
+			return Promise.resolve(() => void (captured.interact = () => undefined));
 		},
 	};
 	return { pages, captured };
@@ -48,6 +48,8 @@ describe("a recording", () => {
 		expect(held).toEqual(['go to the "https://example.org/" webpage', 'press "Enter"']);
 		expect(recorded.interactions.map(({ lines }) => lines)).toEqual([['go to the "https://example.org/" webpage'], ['press "Enter"']]);
 		expect(recorded.unwritten).toEqual([]);
+		captured.interact({ type: "keypress", key: "Escape" });
+		expect(recorded.interactions, "a stopped recording captures no more").toHaveLength(2);
 	});
 
 	it("holds each interaction its file didn't take", async () => {

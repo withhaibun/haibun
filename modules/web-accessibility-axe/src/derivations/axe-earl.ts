@@ -48,12 +48,12 @@ export function axeAssertions(results: AxeResults, step: string, accessLevel: Ac
 	};
 }
 
-/** The counts of serious and moderate violations a check accepts. */
+/** The counts of violations a check accepts: those axe states as serious or critical, its two highest impacts, and those it states as moderate. */
 export type TSeverity = { serious: number; moderate: number };
 
-/** Whether the serious and moderate violations axe found are within the counts accepted, with the counts found. */
+/** Whether the serious or critical violations and the moderate ones axe found are within the counts accepted, with the counts found. */
 export function evalSeverity(axeResults: AxeResults, acceptable: TSeverity) {
-	const serious = axeResults.violations.filter((violation) => violation.impact === "serious");
+	const serious = axeResults.violations.filter((violation) => violation.impact === "serious" || violation.impact === "critical");
 	const moderate = axeResults.violations.filter((violation) => violation.impact === "moderate");
 	return { ok: serious.length <= acceptable.serious && moderate.length <= acceptable.moderate, acceptable, found: { serious: serious.length, moderate: moderate.length } };
 }

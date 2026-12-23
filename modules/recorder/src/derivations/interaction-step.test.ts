@@ -1,7 +1,8 @@
 import { describe, it, expect } from "vitest";
 import { LINE_COMMENT_MARK } from "@haibun/core/lib/domains/domains.js";
 import { DOMAIN_PAGE_LABEL, DOMAIN_PAGE_LOCATOR, DOMAIN_PAGE_PLACEHOLDER } from "@haibun/web-playwright/domains.js";
-import { interactionLines, UNLOCATED_ELEMENT } from "./interaction-step.js";
+import { isSecretName } from "@haibun/core/lib/steps/domains/secrets.js";
+import { interactionLines, secretNotRecorded, UNLOCATED_ELEMENT } from "./interaction-step.js";
 import type { TInteraction } from "../domains/interaction.js";
 
 /**
@@ -33,6 +34,16 @@ describe("interactionLines", () => {
 		["a keypress by its key", { type: "keypress", key: "Enter" }, ['press "Enter"']],
 	])("writes %s", (_, interaction, lines) => {
 		expect(interactionLines(interaction)).toEqual(lines);
+	});
+
+	it("enters a password from a variable whose name marks its value secret, and says to set it", () => {
+		const secret = "SECRET_PASS_PHRASE";
+		expect(isSecretName(secret)).toBe(true);
+		expect(interactionLines({ type: "secret input", label: "Pass phrase" })).toEqual([
+			`${LINE_COMMENT_MARK} ${secretNotRecorded(secret)}`,
+			`set pass phrase as ${DOMAIN_PAGE_LABEL} to "Pass phrase"`,
+			`enter ${secret} into pass phrase`,
+		]);
 	});
 
 	it("writes a comment where an element offers no way to locate it", () => {

@@ -10,14 +10,23 @@ export interface TClickInteraction {
 	placeholder?: string;
 }
 
-export interface TInputInteraction {
-	type: "input";
-	value: string;
+/** How a field a person changed is found. */
+interface TChangedField {
 	name?: string;
 	placeholder?: string;
 	label?: string;
 	ariaLabel?: string;
 	id?: string;
+}
+
+export interface TInputInteraction extends TChangedField {
+	type: "input";
+	value: string;
+}
+
+/** A change of a field that takes a password. The page keeps its value. */
+export interface TSecretInputInteraction extends TChangedField {
+	type: "secret input";
 }
 
 interface TNavigationInteraction {
@@ -30,7 +39,7 @@ interface TKeypressInteraction {
 	key: string;
 }
 
-export type TInteraction = TClickInteraction | TInputInteraction | TNavigationInteraction | TKeypressInteraction;
+export type TInteraction = TClickInteraction | TInputInteraction | TSecretInputInteraction | TNavigationInteraction | TKeypressInteraction;
 
 /** An interaction a recording captured, when it captured it, and the lines that reproduce it. */
 export interface TRecordedInteraction {
