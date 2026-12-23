@@ -52,6 +52,7 @@ import { isOffline } from "../controllers/hydration-controller.js";
 import { getActionBarChatExtensionTags } from "../controllers/catalog-controller.js";
 import { reportToRun } from "../controllers/client-log-controller.js";
 import { SHU_CONCERNS } from "../../domains/concern-targets.js";
+import { isEntered } from "../domains/keys.js";
 
 /** The ask pane and its chat, loaded where the bar first shows its ask mode. The element upgrades once it loads; a call
  *  into the pane waits for the load. */
@@ -325,7 +326,7 @@ export class ShuActionsBar extends ShuElement<typeof ActionsBarSchema> {
 	/** Enter in the input line of a mode whose text opens with a slash runs the command, and the line's own Enter doesn't read it. A
 	 *  double slash leaves the line's text with one slash for its own Enter. */
 	private onInputLineKeydown = (e: KeyboardEvent): void => {
-		if (e.key !== "Enter" || e.shiftKey) return;
+		if (!isEntered(e) || e.shiftKey) return;
 		const path = e.composedPath();
 		const line = path[0];
 		if (!(line instanceof HTMLInputElement || line instanceof HTMLTextAreaElement)) return;

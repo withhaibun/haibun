@@ -85,6 +85,7 @@ import { reads } from "../domains/links.js";
 import type { TCallOutcome } from "../pipelines/call-step.js";
 import { filledCall, oneOpenInput } from "../derivations/record-steps.js";
 import type { TWaypointFills } from "@haibun/core/lib/domains/call-links.js";
+import { isEntered } from "../domains/keys.js";
 
 /** A parameter of a pattern: `{name}` or `{name: domain}`. */
 const PARAM = /\{(\w+)(?::\s*[^}]*)?\}/g;
@@ -748,7 +749,7 @@ export class ShuStepCaller extends ShuElement<typeof EmptyStateSchema> {
 	/** Sends the inline form on Ctrl or Cmd with Enter, and closes it on Escape. */
 	#onInlineKey = (e: KeyboardEvent): void => {
 		if (e.key === "Escape") this.#cancel();
-		else if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) (e.currentTarget as HTMLFormElement).requestSubmit();
+		else if (isEntered(e) && (e.ctrlKey || e.metaKey)) (e.currentTarget as HTMLFormElement).requestSubmit();
 	};
 
 	/** Closes the form without a call, for the view that opened it. */

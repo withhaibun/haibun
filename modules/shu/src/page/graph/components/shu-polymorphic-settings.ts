@@ -30,6 +30,7 @@ import { predicateIri } from "../../controllers/catalog-controller.js";
 import "@haibun/shu/page/components/shu-field.js";
 import "../../components/shu-field.js";
 import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
+import { isEntered } from "../../domains/keys.js";
 
 /** The options a reader sets: the scene's own config, with what the graph draws in place of the scene's view type. */
 
@@ -212,7 +213,7 @@ class ShuPolymorphicSettings extends ShuElement<z.ZodObject> {
 				</select>
 			</shu-field>
 			<shu-field label="save as">
-				<input type="text" data-concern=${SHU_CONCERNS["polymorphic-scene-name"]} @keydown=${(e: KeyboardEvent) => e.key === "Enter" && this.saveNamed()}>
+				<input type="text" data-concern=${SHU_CONCERNS["polymorphic-scene-name"]} @keydown=${(e: KeyboardEvent) => isEntered(e) && this.saveNamed()}>
 				<button type="button" data-concern=${SHU_CONCERNS["polymorphic-scene-save"]} @click=${() => this.saveNamed()}>save</button>
 			</shu-field>
 			${this.sceneError ? html`<shu-refusal data-concern=${SHU_CONCERNS["polymorphic-scene-error"]} .refusal=${this.sceneError}></shu-refusal>` : ""}

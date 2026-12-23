@@ -76,6 +76,7 @@ import "./shu-step-caller.js";
 import { ARIA_PARTS } from "../../domains/aria.js";
 import { controlState } from "./accessible-attributes.js";
 import "./shu-refusal.js";
+import { isEntered } from "../domains/keys.js";
 
 /** How long a quoted passage stays marked after the view reveals it, and the name of that delay. */
 /** The class of the passage the body shows selected. */
@@ -627,7 +628,7 @@ export class ShuAnnotatedBody extends ShuElement<typeof AnnotatedBodySchema> {
 	}
 
 	private onDraftKeydown(e: KeyboardEvent): void {
-		if (e.key === "Enter") {
+		if (isEntered(e)) {
 			const value = (e.target as HTMLInputElement).value;
 			void (this.draftCall === undefined ? this.createDraft(value) : this.#callOnPassage(this.draftCall, value));
 		} else if (e.key === "Escape") this.#closeDraft();

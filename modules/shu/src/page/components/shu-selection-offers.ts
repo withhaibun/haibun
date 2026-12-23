@@ -36,6 +36,7 @@ import type { TPageRefusal } from "../domains/refusal.js";
 import type { TRecordName } from "@haibun/core/lib/records/domains/unit.js";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
 import "./shu-refusal.js";
+import { isEntered } from "../domains/keys.js";
 
 /** Characters of the text around a selection captured as its prefix and suffix, so a short or repeated quote re-anchors to the right passage. */
 const CONTEXT_CHARS = 32;
@@ -234,7 +235,7 @@ export class ShuSelectionOffers extends ShuElement<typeof EmptyStateSchema> {
 	};
 
 	private onNoteKeydown = (event: KeyboardEvent): void => {
-		if (event.key === "Enter") void this.#annotate((event.target as HTMLInputElement).value);
+		if (isEntered(event)) void this.#annotate((event.target as HTMLInputElement).value);
 		else if (event.key === "Escape") this.clear();
 	};
 

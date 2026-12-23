@@ -99,6 +99,7 @@ import { accessibleAttributes } from "./accessible-attributes.js";
 import type { DirectiveResult } from "lit/directive.js";
 import { indexAfterKey } from "../derivations/item-steps.js";
 import { segmentedGroup, type TSegmentedChoice } from "./segmented-group.js";
+import { isEntered } from "../domains/keys.js";
 
 const ARIA_ATTRIBUTE_PREFIX = "aria-";
 const BOOLEAN_TEXT = { TRUE: "true", FALSE: "false" } as const;
@@ -569,7 +570,7 @@ export abstract class ShuElement<T extends z.ZodObject> extends SignalWatcher(Li
 		this.watchSignal(getPageTapAction().state, update);
 		this.autoTeardown(restoreTabStop);
 		this.autoListen(this, "keydown", (event) => {
-			if (!(event instanceof KeyboardEvent) || event.key !== "Enter" || event.isComposing || event.altKey || event.ctrlKey || event.metaKey) return;
+			if (!(event instanceof KeyboardEvent) || !isEntered(event) || event.altKey || event.ctrlKey || event.metaKey) return;
 			const path = event.composedPath();
 			if (path[0] !== this || withinTapToolbar(path)) return;
 			const { primed } = getPageTapAction().state.get();

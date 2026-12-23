@@ -16,6 +16,7 @@ import { revealInDocument } from "./reveal.js";
 import { placeAt } from "./popover-place.js";
 import { ClockController } from "../controllers/clock-controller.js";
 import { ComboboxController } from "../controllers/combobox-controller.js";
+import { isEntered } from "../domains/keys.js";
 
 /** How long after the input loses focus the list closes, so a click on an option lands before it closes, and the name of
  *  that delay. */
@@ -181,7 +182,7 @@ export class ShuCombobox extends ShuElement<typeof ComboboxSchema> {
 		if (e.key === "ArrowDown" || e.key === "ArrowUp") {
 			e.preventDefault();
 			this.#list.move(e.key === "ArrowDown" ? 1 : -1, offered.length);
-		} else if (e.key === "Enter") {
+		} else if (isEntered(e)) {
 			e.preventDefault();
 			const picked = this.#entered(offered);
 			if (picked !== undefined) this.#pick(picked);

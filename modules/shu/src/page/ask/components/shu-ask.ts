@@ -99,6 +99,7 @@ import { readOutcome } from "../../controllers/read-controller.js";
 import { AnnounceController } from "../../controllers/announce-controller.js";
 import { POLITENESS } from "../../../domains/announcement.js";
 import { ASK_TOOL_LIMIT_MOST } from "../../../domains/hydration.js";
+import { isEntered } from "../../domains/keys.js";
 
 const TOOL_LIMIT_MIN = 0;
 /** The attach icon's glyph and its title, which names what it does. */
@@ -770,7 +771,7 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 	}
 	private onChatKeydown = (e: KeyboardEvent): void => {
 		if (this.#links.keydown(e)) return;
-		if (e.key === "Enter" && !e.shiftKey) {
+		if (isEntered(e) && !e.shiftKey) {
 			e.preventDefault();
 			void this.submitChat();
 		}
