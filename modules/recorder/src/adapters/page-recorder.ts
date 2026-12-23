@@ -8,7 +8,9 @@ const CAPTURE = "__haibunRecorderCapture";
 
 /**
  * The script that runs inside the browser page to capture interactions. A page runs it as it loads, and the open page runs it as its
- * recording starts. It doesn't send the value of a field a person enters a password in, whether the page shows the value or not.
+ * recording starts. It doesn't send the value of a field a person enters a password in, whether the page shows the value or not: a field
+ * that took a password when a person last did something on the page stays one where the page turns it into a text field. A field's value
+ * goes before the key that ends its entry, since a browser reports the change after the key.
  */
 const CAPTURE_SCRIPT = `
 (() => {
@@ -30,7 +32,35 @@ const CAPTURE_SCRIPT = `
     };
   };
 
+  const secrets = new WeakSet();
+  const sent = new WeakMap();
+  const noteSecrets = () => document.querySelectorAll('input[type="password"]').forEach((el) => secrets.add(el));
+  const isField = (el) => el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement || el instanceof HTMLSelectElement;
+
+  const sendValue = (el) => {
+    if (sent.get(el) === el.value) return;
+    sent.set(el, el.value);
+    const labelEl = el.id ? document.querySelector(\`label[for="\${el.id}"]\`) : null;
+    const secret = secrets.has(el) || el.type === 'password' || /password|one-time-code/.test(el.getAttribute('autocomplete') || '');
+    
+    window.${CAPTURE}?.({
+      ...(secret ? { type: 'secret input' } : { type: 'input', value: el.value }),
+      name: el.name || undefined,
+      placeholder: el.getAttribute('placeholder') || undefined,
+      label: labelEl?.textContent?.trim(),
+      ariaLabel: el.getAttribute('aria-label') || undefined,
+      id: el.id || undefined,
+    });
+  };
+
+  noteSecrets();
+  document.addEventListener('focusin', (e) => {
+    noteSecrets();
+    if (isField(e.target)) sent.set(e.target, e.target.value);
+  }, true);
+
   document.addEventListener('click', (e) => {
+    noteSecrets();
     const el = e.target;
     if (!el || !(el instanceof HTMLElement)) return;
     
@@ -41,23 +71,12 @@ const CAPTURE_SCRIPT = `
   }, true);
 
   document.addEventListener('change', (e) => {
-    const el = e.target;
-    if (!(el instanceof HTMLInputElement) && !(el instanceof HTMLTextAreaElement) && !(el instanceof HTMLSelectElement)) return;
-    
-    const labelEl = el.id ? document.querySelector(\`label[for="\${el.id}"]\`) : null;
-    const secret = el.type === 'password' || /password|one-time-code/.test(el.getAttribute('autocomplete') || '');
-    
-    window.${CAPTURE}?.({
-      ...(secret ? { type: 'secret input' } : { type: 'input', value: el.value }),
-      name: el.name || undefined,
-      placeholder: el.getAttribute('placeholder') || undefined,
-      label: labelEl?.textContent?.trim(),
-      ariaLabel: el.getAttribute('aria-label') || undefined,
-      id: el.id || undefined,
-    });
+    if (isField(e.target)) sendValue(e.target);
   }, true);
 
   document.addEventListener('keydown', (e) => {
+    noteSecrets();
+    if ((e.key === 'Enter' || e.key === 'Tab') && isField(e.target)) sendValue(e.target);
     if (e.key === 'Enter' || e.key === 'Escape' || e.key === 'Tab') {
       window.${CAPTURE}?.({
         type: 'keypress',
@@ -68,23 +87,33 @@ const CAPTURE_SCRIPT = `
 })();
 `;
 
-type TReceiver = (interaction: TInteraction) => void;
-/** Where each page that ran the script passes its interactions: the recording in progress, or none. Playwright exposes a function to a page
- *  once and keeps it there, so a page's later recording takes the place of its earlier one. */
-const receivers = new WeakMap<Page, { current: TReceiver | undefined }>();
+type TReceiver = {
+	/** The recording in progress, or none. */
+	current: ((interaction: TInteraction) => void) | undefined;
+	/** Whether the page has the capture function, and whether it has the script. */
+	exposed: boolean;
+	scripted: boolean;
+};
+/** Where each page passes its interactions. Playwright exposes a function to a page once and keeps it there, so a page's later recording
+ *  takes the place of its earlier one, and a start after a failed one goes on from what the page has. */
+const receivers = new WeakMap<Page, TReceiver>();
 
-/** Returns the receiver of `page`, which exposes the capture function and runs the script the first time. */
-async function receiverOf(page: Page): Promise<{ current: TReceiver | undefined }> {
-	const held = receivers.get(page);
-	if (held !== undefined) return held;
-	const receiver: { current: TReceiver | undefined } = { current: undefined };
+/** Returns the receiver of `page`, which has the capture function and the script from its first recording. */
+async function receiverOf(page: Page): Promise<TReceiver> {
+	const receiver = receivers.get(page) ?? { current: undefined, exposed: false, scripted: false };
 	receivers.set(page, receiver);
-	await page.exposeFunction(CAPTURE, (interaction: TInteraction) => receiver.current?.(interaction));
-	page.on("framenavigated", (frame) => {
-		if (frame === page.mainFrame()) receiver.current?.({ type: "navigation", url: frame.url() });
-	});
-	await page.addInitScript(CAPTURE_SCRIPT);
-	await page.evaluate(CAPTURE_SCRIPT);
+	if (!receiver.exposed) {
+		await page.exposeFunction(CAPTURE, (interaction: TInteraction) => receiver.current?.(interaction));
+		page.on("framenavigated", (frame) => {
+			if (frame === page.mainFrame()) receiver.current?.({ type: "navigation", url: frame.url() });
+		});
+		receiver.exposed = true;
+	}
+	if (!receiver.scripted) {
+		await page.addInitScript(CAPTURE_SCRIPT);
+		await page.evaluate(CAPTURE_SCRIPT);
+		receiver.scripted = true;
+	}
 	return receiver;
 }
 

@@ -8,7 +8,7 @@ import type { TInteraction } from "../domains/interaction.js";
 import { pageRecorder } from "./page-recorder.js";
 
 const PASSWORD = "correct horse battery";
-const FORM = `data:text/html,${encodeURIComponent('<input aria-label="Name"><input aria-label="Password" type="password"><input aria-label="Shown password" autocomplete="current-password">')}`;
+const FORM = `data:text/html,${encodeURIComponent('<input aria-label="Name"><input aria-label="Password" type="password"><input aria-label="Shown password" autocomplete="current-password"><button onclick="document.querySelector(`[aria-label=Password]`).type=`text`">Show</button>')}`;
 
 describe("a page's recorder", () => {
 	let browser: Browser;
@@ -30,6 +30,38 @@ describe("a page's recorder", () => {
 		const received: TInteraction[] = [];
 		return { received, end: await pageRecorder.instrument(page, (interaction) => void received.push(interaction)) };
 	};
+
+	it("keeps a password's value in the page where the page shows it as text, and passes a value before the key that ends its entry", async () => {
+		const { received, end } = await capture();
+		await page.getByRole("button", { name: "Show" }).click();
+		await enter("Password", PASSWORD);
+		await page.getByLabel("Name", { exact: true }).pressSequentially("Ada");
+		await page.keyboard.press("Tab");
+		await expect.poll(() => received.map(({ type }) => type)).toEqual(["click", "secret input", "input", "keypress"]);
+		expect(JSON.stringify(received)).not.toContain(PASSWORD);
+		end();
+		await page.reload();
+	});
+
+	it("captures a page whose first recording failed to start", async () => {
+		const other = await browser.newPage();
+		await other.goto(FORM);
+		let refuses = true;
+		const failing = new Proxy(other, {
+			get: (target, name) => {
+				if (name === "addInitScript" && refuses) return () => Promise.reject(new Error("the page didn't take the script"));
+				const held: unknown = Reflect.get(target, name);
+				return typeof held === "function" ? (held as (...args: unknown[]) => unknown).bind(target) : held;
+			},
+		});
+		await expect(pageRecorder.instrument(failing, () => undefined)).rejects.toThrow("didn't take the script");
+		refuses = false;
+		const received: TInteraction[] = [];
+		await pageRecorder.instrument(failing, (interaction) => void received.push(interaction));
+		await other.getByRole("button", { name: "Show" }).click();
+		await expect.poll(() => received.map(({ type }) => type)).toEqual(["click"]);
+		await other.close();
+	});
 
 	it("captures the open page, keeps a password's value in the page, and stops where the capture ends, so another can start", async () => {
 		const first = await capture();

@@ -12,7 +12,6 @@ import { requireHeld, WRITE_FILES_ACTION } from "@haibun/core/lib/domains/storag
 import { declareSteps } from "@haibun/core/lib/steps/domains/stepper.js";
 import { OUTSIDE_ACTION } from "@haibun/core/lib/domains/vocabularies.js";
 
-const OUTPUT_OPTION = "OUTPUT";
 const TITLE_OPTION = "TITLE";
 /** The title of a recorded feature where the TITLE option doesn't state one, as the option documents. */
 const RECORDED_TITLE = "Recorded Session";
@@ -25,10 +24,7 @@ export const NO_RECORDING = "no recording runs, so none stops: start one with `r
 export class RecorderStepper extends AStepper implements IHasOptions, IHasCycles {
 	description = "Record browser interactions and generate Haibun .feature files";
 
-	options = {
-		[OUTPUT_OPTION]: { desc: "Output file path for recorded .feature file", parse: stringOrError },
-		[TITLE_OPTION]: { desc: "Title for the recorded feature", default: RECORDED_TITLE, parse: stringOrError },
-	};
+	options = { [TITLE_OPTION]: { desc: "Title for the recorded feature", default: RECORDED_TITLE, parse: stringOrError } };
 
 	cyclesWhen = { startFeature: CycleWhen.LAST };
 
@@ -37,14 +33,13 @@ export class RecorderStepper extends AStepper implements IHasOptions, IHasCycles
 	cycles = {
 		getConcerns: () => ({ phrases: { startRecording: "record interactions", stopRecording: "stop recording" } }),
 		startFeature: async (): Promise<void> => {
-			if (this.recording) await this.instrumentPage(this.recording);
+			if (this.recording) await this.recording.instrument(await this.recordedPage());
 		},
 	};
 
-	/** Captures the interactions of web-playwright's page. Throws where web-playwright isn't loaded, since a recording captures its page. */
-	private async instrumentPage(recording: TRecording): Promise<void> {
-		const webPlaywright = findStepper<WebPlaywright>(this.getWorld().runtime.steppers as AStepper[], WEB_PLAYWRIGHT);
-		await recording.instrument(await webPlaywright.getPage());
+	/** The page a recording captures, web-playwright's. Throws where web-playwright isn't loaded. */
+	private recordedPage() {
+		return findStepper<WebPlaywright>(this.getWorld().runtime.steppers as AStepper[], WEB_PLAYWRIGHT).getPage();
 	}
 
 	steps = declareSteps(
@@ -58,8 +53,11 @@ export class RecorderStepper extends AStepper implements IHasOptions, IHasCycles
 					requireHeld(WRITE_FILES_ACTION);
 					if (this.recording !== undefined) return actionNotOK(RECORDING_RUNS);
 					const title = getStepperOption(this, TITLE_OPTION, this.getWorld().moduleOptions);
-					this.recording = await startRecording(recordingPorts(this.getWorld().eventLogger), String(file), title);
-					await this.instrumentPage(this.recording);
+					// The page comes first, so a start without one writes no file, and a recording runs only once it captures the page.
+					const page = await this.recordedPage();
+					const recording = await startRecording(recordingPorts(this.getWorld().eventLogger), String(file), title);
+					await recording.instrument(page);
+					this.recording = recording;
 					return OK;
 				},
 			},
