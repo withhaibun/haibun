@@ -14,6 +14,7 @@ import * as z from "zod";
 import { ConcernTargetSchema, type TConcernTargetDeclaration } from "./domain-definition.js";
 import { RDFS_CLASS, hbnTerm, RDF_PROPERTY, XSD_BOOLEAN, XSD_DATE, XSD_DATE_TIME, XSD_DECIMAL, XSD_DOUBLE, XSD_INTEGER } from "./vocabularies.js";
 import {
+	CLASS_LABEL,
 	DOMAIN_PERSISTED_TYPE,
 	declaredEdgeRel,
 	edgeRanges,
@@ -205,12 +206,16 @@ export function sortableFields({ schema, topology }: { schema: z.ZodType | undef
 
 /**
  * Returns the persisted type a record names through a field whose declared range (`topology.ranges`) is the persisted
- * types, or undefined where the record doesn't name one. A Class record names the type it describes. Throws where a
+ * types, or through an edge field that reaches one Class, or undefined where the record doesn't name one. A Class record names the type it describes. Throws where a
  * record names more than one type.
  */
 export function typeDescribedBy(domains: Record<string, TRegisteredDomain>, label: string, record: Record<string, unknown>): string | undefined {
 	const declared = hypermediaDomainMap(domains);
-	const typeFields = Object.entries(declared.get(label)?.topology.ranges ?? {}).flatMap(([field, range]) => (range === DOMAIN_PERSISTED_TYPE ? [field] : []));
+	const { ranges, edges } = declared.get(label)?.topology ?? {};
+	const typeFields = [
+		...Object.entries(ranges ?? {}).flatMap(([field, range]) => (range === DOMAIN_PERSISTED_TYPE ? [field] : [])),
+		...Object.entries(edges ?? {}).flatMap(([field, { range }]) => (range === CLASS_LABEL ? [field] : [])),
+	];
 	const named = typeFields.map((field) => record[field]).filter((value): value is string => typeof value === "string" && declared.has(value));
 	if (named.length > 1) throw new Error(`a ${label} record refers to the types ${named.join(", ")}, and it can describe the records of only one type`);
 	return named[0];

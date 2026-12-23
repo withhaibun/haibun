@@ -147,12 +147,13 @@ export function shortestBody(values: ReadonlyArray<string | null | undefined>): 
 	return best;
 }
 
-/** The type's declared title resolved to text: the title of the record its edge points at, else its property's value. */
+/** The type's declared title resolved to text: the title of the record its edge points at, or its id where the record states the edge as a
+ *  field and the target's title isn't read, else its property's value. */
 export function resolveDeclaredLabel(args: { getProperty: (field: string) => unknown; displayLabel?: TDeclaredTitle }): string | undefined {
 	const declared = args.displayLabel;
 	if (!declared) return undefined;
-	if (declared.through) return declared.linkedLabel?.trim() || undefined;
-	return titleOfValue(args.getProperty(declared.key));
+	const linked = declared.through ? declared.linkedLabel?.trim() : undefined;
+	return linked || titleOfValue(args.getProperty(declared.key));
 }
 
 /**

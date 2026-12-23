@@ -44,7 +44,7 @@ import { RULE_SET } from "../domains/reasoning.js";
 import { derivedOf, heldDerivations, type THeldDerivations } from "./held-derivations.js";
 import type { TGoalProof } from "../domains/logic.js";
 import type { TReasoner } from "../ports.js";
-import { readBackAt, readerOf, writeFacts } from "./reads.js";
+import { HELD_LEVELS, readBackAt, readerOf, writeFacts } from "./reads.js";
 import { PLAN_FIELD, PLAN_LABEL, PlanRecordSchema, type TPlanRecord } from "../domains/plan.js";
 
 /** What a goal's proof reads: the context whose steps and domains state the rules and whose store holds the facts, the reasoner,
@@ -151,10 +151,9 @@ async function writePlan(scope: TGoalScope, plan: string, { goal, owner, factIds
 
 /** Reads a plan's record. Refuses a plan the store doesn't hold. */
 async function readPlan(store: IQuadStore, plan: string): Promise<TPlanRecord> {
-	const held = Object.fromEntries((await readerOf(store).facts({ subject: plan, namedGraph: PLAN_LABEL })).map(({ predicate, object }) => [predicate, object]));
-	const read = PlanRecordSchema.pick({ goal: true, owner: true, factIds: true }).safeParse(held);
-	if (!read.success) throw new Error(`The store has no plan ${plan}. Begin a plan with \`plan\` and its goal, and advance the plan it returns.`);
-	return read.data;
+	const held = await store.readRecord({ label: PLAN_LABEL, schema: PlanRecordSchema }, plan, HELD_LEVELS);
+	if (held === undefined) throw new Error(`The store has no plan ${plan}. Begin a plan with \`plan\` and its goal, and advance the plan it returns.`);
+	return held;
 }
 
 /** A plan's products: the step its next advance calls and the parameters that step takes, from its goal's plan as it holds now. */

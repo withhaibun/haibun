@@ -10,7 +10,7 @@ import { declareDomain } from "./declared-at.js";
 import type { TRecordType } from "../steps/domains/quad-types.js";
 import { ACCESS_BROADEST_FIRST } from "./access-levels.js";
 import { OutsideIdentityPart, PersistedVertexSchema, RESOURCE_LABEL } from "./resource-identity.js";
-import { ASSERTION_SET_LABEL, HAS_BODY_EDGE, NOTE_DOMAIN, NOTE_LABEL, OWNED_BODY, SPECIFIC_RESOURCE_LABEL } from "./record-labels.js";
+import { ASSERTION_SET_LABEL, HAS_BODY_EDGE, NOTE_DOMAIN, NOTE_LABEL, OWNED_BODY, SEQ_PATH_LABEL, SPECIFIC_RESOURCE_LABEL } from "./record-labels.js";
 import { LinkRelations } from "./link-relations.js";
 import { EDIT_REVISIONS, type THypermediaTopology, type TTypeLevels } from "./domain-topology.js";
 
@@ -47,6 +47,7 @@ export const NoteSchema = PersistedVertexSchema.extend(OutsideIdentityPart.shape
 	/** The end of the period the note describes. Time-placed views read a note with both `startedAtTime` and this field
 	 *  as an interval. A start without an end reads as an instant milestone. */
 	endedAtTime: z.string().optional(),
+	/** The record of the step that wrote the note, or of the step a step cell last ran, by its id. */
 	seqPath: z.string().optional(),
 	body: z.string().optional(),
 	/** The lines a conversation's turn stated about the context it sent its model, one to a line: what the response was made from,
@@ -109,7 +110,6 @@ export const NOTE_TOPOLOGY: THypermediaTopology = {
 		[NOTE_AUTHOR_FIELD]: LinkRelations.ATTRIBUTED_TO.rel,
 		startedAtTime: LinkRelations.STARTED_AT_TIME.rel,
 		endedAtTime: LinkRelations.ENDED_AT_TIME.rel,
-		seqPath: LinkRelations.SEQ_PATH.rel,
 		body: { rel: LinkRelations.CONTENT.rel, mediaType: MEDIA_TYPE.markdown },
 		sentContext: { rel: LinkRelations.CONTENT.rel, mediaType: NOTE_CONTEXT_MEDIA },
 		updated: LinkRelations.UPDATED.rel,
@@ -123,6 +123,8 @@ export const NOTE_TOPOLOGY: THypermediaTopology = {
 	},
 	edges: {
 		[HAS_BODY_EDGE]: OWNED_BODY,
+		// A step of another host, or one whose record is no longer kept, isn't held.
+		seqPath: { rel: LinkRelations.SEQ_PATH.rel, range: SEQ_PATH_LABEL, reference: true },
 		// The author as a navigable edge to that agent. A note links to the person, service or model that wrote it
 		// and doesn't only name it in a string. The edge reaches any type, since an author is a Principal or a model's
 		// record that responds, as the addressee is. The property with the same rel remains because author is a sort

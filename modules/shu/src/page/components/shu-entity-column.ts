@@ -51,6 +51,7 @@ import {
 	getSummaryFields,
 	getIdField,
 	getQueryableFields,
+	edgeOfRel,
 	getRels,
 	refContext,
 	locatingFieldOf,
@@ -80,7 +81,7 @@ import { appAccessLevel } from "../controllers/view-query-controller.js";
 import { contextOfType } from "../graph/controllers/context-controller.js";
 import { recordClaimsRead, recordEvidenceRead } from "../controllers/read-controller.js";
 import { TargetCountsController } from "../controllers/target-counts-controller.js";
-import { fieldOfRel, statusExpression } from "../derivations/target-counts.js";
+import { statusExpression } from "../derivations/target-counts.js";
 import type { TEvidence, TRecordClaim } from "../domains/claims.js";
 import { correctionBadgeTpl, stateBadgeTpl } from "./state-badge.js";
 import { assumedBadge, claimBadge, revokedBadge } from "../derivations/state-badge.js";
@@ -402,10 +403,10 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 	/** The records that reach the record the column shows, in a group for each relation that points at its type. */
 	readonly #incoming = new IncomingGroupsController(this);
 
-	/** Returns the types the open record names in the field its type maps to `targetCollection`, or an empty list where its type
+	/** Returns the types the open record names in the edge field its type maps to `targetCollection`, or an empty list where its type
 	 *  doesn't map one, as a record other than a ticker's doesn't. */
 	private targetTypes(persistedAs: string): string[] {
-		const field = fieldOfRel(getRels(persistedAs), LinkRelations.TARGET_COLLECTION.rel);
+		const field = edgeOfRel(persistedAs, LinkRelations.TARGET_COLLECTION.rel);
 		const held = field === undefined ? undefined : this.vertex?.[field];
 		return Array.isArray(held) ? held.filter((type): type is string => typeof type === "string") : [];
 	}

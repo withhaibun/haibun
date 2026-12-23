@@ -53,7 +53,7 @@ import { roundsUntil } from "../domains/pacing.js";
 import { readingKeys, readingThrough, stalenessPorts } from "./root.js";
 import { writeAll } from "./pipelines/write-many.js";
 import { WRITE_VERB } from "./domains/unit.js";
-import { formatSeqPath, stepRecordOf } from "../actuality/domains/seq-path.js";
+import { stepRecordOf } from "../actuality/domains/seq-path.js";
 import { DOMAIN_STANDING_QUERY_NAME, STALENESS_STEP_DOMAINS } from "./domains/staleness-steps.js";
 
 /** The option naming how many milliseconds pass between ticks of the engine. */
@@ -193,7 +193,7 @@ export class StalenessStepper extends AStepper implements IHasOptions, IHasCycle
 	}
 
 	/** Dispatches the statement the step cell `cell` holds again, within the call in force, as a recorded step whose record replies to the
-	 *  cell, and returns its record and its path. Returns the refusal of a statement that isn't a read: where its step's contract states the
+	 *  cell, and returns its record. Returns the refusal of a statement that isn't a read: where its step's contract states the
 	 *  changes it writes, the action the step requires, which a reader doesn't hold, and else the read rule's refusal. */
 	private async redispatched(cell: TStepCell): Promise<TRedispatch> {
 		const world = this.getWorld();
@@ -201,7 +201,7 @@ export class StalenessStepper extends AStepper implements IHasOptions, IHasCycle
 		const held = this.readHeld(step, cell.statement.line);
 		if ("refused" in held) return held;
 		await readingThrough(held.through, () => proveClaimed(stepperContext(world, this.steppers), step), cell.id);
-		return { step: stepRecordOf(world.tag, seqPath), seqPath: formatSeqPath(seqPath) };
+		return { step: stepRecordOf(world.tag, seqPath) };
 	}
 
 	// A step cell whose step's contract states the changes it writes isn't dispatched again by the engine.

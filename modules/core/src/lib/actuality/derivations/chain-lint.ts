@@ -14,19 +14,18 @@ import type { TSourceLink } from "../../domains/source-link.js";
 import { LEVEL_STATUS, type TLevelStatus } from "../domains/level-status.js";
 import type { TCause, TFeatureTrace } from "../domains/feature-trace.js";
 import type { TLinkLine } from "./feature-waypoints.js";
-import type { TFeatureWaypointsRecord } from "../domains/feature-waypoints.js";
 
 /** A feature's level in this actuality: its status, and whether the status ends the level. */
 type TFeatureLevel = { status: TLevelStatus; ended: boolean };
 
 // U-DECISION: a level that ended in this actuality states the verdict before the last recorded trace does, since it is newer.
-/** A feature as the chain reads it, by its path and its name, with the waypoints it reaches, the status of its level in this actuality
+/** A feature as the chain reads it, by its path and its name, with the outcomes of the waypoints it reaches, the status of its level in this actuality
  *  where it started, its trace in the last recorded actuality where one states it, and the source link of its file, or null where a
  *  package doesn't hold it. A level that ended states the verdict; else the trace states it, completed where it passed and failed where
  *  it didn't; else the feature has no recorded verdict, and its status is its level's, pending where it hasn't started. */
 export function featureEntry(
 	{ path, name }: { path: string; name: string },
-	{ uses, establishes }: Pick<TFeatureWaypointsRecord, "uses" | "establishes">,
+	{ uses, establishes }: Pick<TFeatureEntry, "uses" | "establishes">,
 	level: TFeatureLevel | undefined,
 	trace: TFeatureTrace | undefined,
 	cause: TCause | null,

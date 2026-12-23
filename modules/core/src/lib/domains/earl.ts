@@ -91,6 +91,15 @@ export const TEST_REQUIREMENT_HOLDS = "A requirement, an earl:TestRequirement, p
 /** The EARL TestCase of the waypoint `outcome`: the record a record's dcterms:conformsTo names, and whose assertions state the waypoint's verdict. */
 export const waypointTestCase = (outcome: string) => ({ persistedAs: EARL_LABEL.testCase, id: `${WAYPOINT_NAMESPACE}${encodeURIComponent(outcome)}` });
 
+/** Returns the outcome of the waypoint whose test case is `id`, which reverses `waypointTestCase`. Throws for the id of another test. */
+export function waypointOutcomeOf(id: string): string {
+	if (!id.startsWith(WAYPOINT_NAMESPACE)) throw new Error(notWaypointTestRefusal(id));
+	return decodeURIComponent(id.slice(WAYPOINT_NAMESPACE.length));
+}
+
+/** The refusal of a test's id that isn't a waypoint's. */
+export const notWaypointTestRefusal = (id: string): string => `${id} isn't the id of a waypoint's test case, which starts with ${WAYPOINT_NAMESPACE}`;
+
 /** The EARL TestCase of the statement a subscriber watches as the standing query `query`, by the query's id: a subscriber's own, since
  *  another subscriber, or one at another level, watches another statement under the same name. */
 export const watchedTestCase = (query: string) => ({ persistedAs: EARL_LABEL.testCase, id: `${WATCHED_NAMESPACE}${query}` });

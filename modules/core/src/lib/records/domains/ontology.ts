@@ -3,15 +3,13 @@
  * Property record describes a link relation, or a term that a type's standard context declares. Core derives
  * both from the declarations, so each type states `heldBy: declarations`.
  */
-import { DECLARED_IN, RDFS_CLASS, RDF_PROPERTY, SKOS_EXACT_MATCH } from "../../domains/vocabularies.js";
+import { DECLARED_IN, RDFS_CLASS, RDF_PROPERTY } from "../../domains/vocabularies.js";
 import * as z from "zod";
 import { Access, CLASS_LABEL, DOMAIN_PERSISTED_TYPE, HELD_BY, LinkRelations, PROPERTY_LABEL, PersistedVertexSchema, type TDomainDefinition } from "../../domains/resources.js";
 import { DeclarationOriginSchema, declareDomain } from "../../domains/declared-at.js";
 
 const CLASS_DOMAIN = "ontology-class";
 const PROPERTY_DOMAIN = "ontology-property";
-/** The term that relates a Class or a Property record to the IRI of the term it describes. */
-const EXACT_MATCH = SKOS_EXACT_MATCH;
 
 /** The fields and relations of the ontology's records. The projection that writes them and every view that reads them use these names. */
 export const ONTOLOGY_FIELD = {
@@ -88,7 +86,7 @@ export const classDomainDefinition: TDomainDefinition = declareDomain({
 		displayLabel: ONTOLOGY_FIELD.name,
 		properties: {
 			[ONTOLOGY_FIELD.name]: LinkRelations.IDENTIFIER.rel,
-			[ONTOLOGY_FIELD.classIri]: { rel: LinkRelations.TAG.rel, iri: EXACT_MATCH },
+			[ONTOLOGY_FIELD.classIri]: LinkRelations.EXACT_MATCH.rel,
 			// Grouped-as, so a filter reads the classes of one designation.
 			[ONTOLOGY_FIELD.category]: LinkRelations.CONTEXT.rel,
 			[ONTOLOGY_FIELD.description]: LinkRelations.DESCRIPTION.rel,
@@ -122,7 +120,7 @@ export const propertyDomainDefinition: TDomainDefinition = declareDomain({
 		displayLabel: ONTOLOGY_FIELD.name,
 		properties: {
 			[ONTOLOGY_FIELD.name]: LinkRelations.IDENTIFIER.rel,
-			[ONTOLOGY_FIELD.uri]: { rel: LinkRelations.TAG.rel, iri: EXACT_MATCH },
+			[ONTOLOGY_FIELD.uri]: LinkRelations.EXACT_MATCH.rel,
 			[ONTOLOGY_FIELD.abstract]: LinkRelations.TAG.rel,
 			[ONTOLOGY_FIELD.field]: LinkRelations.TAG.rel,
 			[ONTOLOGY_FIELD.inData]: LinkRelations.TAG.rel,

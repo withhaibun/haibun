@@ -1,21 +1,21 @@
 /**
  * A step cell dispatched again by the person who reads it: the cell's statement resolves to its step, the step is
  * dispatched under the page's own key as a reply to the cell, so the step's record replies to it and the site checks that the page's key
- * wrote the cell, and the cell is written with that step's path through the call its read states under its `edit` link, which states it
+ * wrote the cell, and the cell is written with that step's record through the call its read states under its `edit` link, which states it
  * current. A cell whose read doesn't offer the page's key that call isn't dispatched, since the page couldn't write it after. A cell
  * that states the assertion set it was proved under is proved under that set, through the `assuming` combinator, which reads: the proof
  * records no step, so the cell isn't written and stays flagged.
  */
 import type * as z from "zod";
+import { TRACE_RECORD } from "@haibun/core/lib/domains/protocol.js";
 import type { TNote } from "@haibun/core/lib/domains/resources.js";
 import type { TCallLink } from "@haibun/core/lib/domains/hypermedia.js";
 import type { TIndividualAddress } from "@haibun/core/lib/domains/references.js";
-import { TRACE_SEQ_PATH, type TracedSchema } from "@haibun/core/lib/domains/protocol.js";
-import { formatSeqPath } from "@haibun/core/lib/seq-path.js";
 import type { StepValidationSchema } from "@haibun/core/lib/step-discovery.js";
 import type { TStatedStatement } from "@haibun/core/lib/steps/domains/statement-value.js";
 import { actsInReplyTo, type TLink } from "../domains/links.js";
 import type { TRecordEdit } from "../derivations/card-model.js";
+import type { RecordedCallSchema } from "../derivations/step-products.js";
 import type { TStepCell } from "../derivations/cell-again.js";
 import { assumingLink } from "../derivations/assume-otherwise.js";
 import type { TCallOutcome } from "./call-step.js";
@@ -23,12 +23,12 @@ import type { TCallOutcome } from "./call-step.js";
 /** What a cell's dispatch reads and calls: the step a line states, a link's call, a link's read, and the call a record's link names. */
 export type TCellAgainScope = {
 	readonly resolve: (line: string) => Promise<TCallOutcome<z.output<typeof StepValidationSchema>>>;
-	readonly dispatch: (link: TLink) => Promise<TCallOutcome<z.output<typeof TracedSchema>>>;
+	readonly dispatch: (link: TLink) => Promise<TCallOutcome<z.output<typeof RecordedCallSchema>>>;
 	readonly prove: (link: TLink) => Promise<TCallOutcome<unknown>>;
 	readonly write: (link: TCallLink) => Promise<TCallOutcome<unknown>>;
 };
 
-/** How a step cell dispatched again ended: written with the path of the step that ran, or proved under the assertion set it states. */
+/** How a step cell dispatched again ended: written with the record of the step that ran, or proved under the assertion set it states. */
 export type TCellRan = { readonly seqPath: string } | { readonly assuming: TIndividualAddress };
 
 /** A step cell dispatched again, with the write its read offers of it. */
@@ -44,7 +44,7 @@ async function stepOf(scope: TCellAgainScope, statement: TStatedStatement): Prom
 }
 
 /** Dispatches the step cell `cell`, which holds `statement`, again. A cell that states `assuming` is proved under that set, and isn't
- *  written. Another is written through `edit` at its level with the path of the step that ran. Returns how it ended, or the refusal of the first part
+ *  written. Another is written through `edit` at its level with the record of the step that ran. Returns how it ended, or the refusal of the first part
  *  refused. */
 export async function dispatchCellAgain(scope: TCellAgainScope, { cell, statement, edit, assuming }: TCellDispatch): Promise<TCallOutcome<TCellRan>> {
 	if (assuming !== undefined) {
@@ -59,8 +59,8 @@ export async function dispatchCellAgain(scope: TCellAgainScope, { cell, statemen
 	if (!step.ok) return step;
 	const ran = await scope.dispatch(actsInReplyTo(step.value.method, step.value.values, cell.id));
 	if (!ran.ok) return ran;
-	const seqPath = formatSeqPath(ran.value[TRACE_SEQ_PATH]);
-	// The Note's own field that states the path of the step that wrote it.
+	const seqPath = ran.value[TRACE_RECORD].id;
+	// The Note's own field that names the record of the step that wrote it.
 	const data: Required<Pick<TNote, "seqPath">> = { seqPath };
 	const written = await scope.write(edit(data));
 	return written.ok ? { ok: true, value: { seqPath } } : written;

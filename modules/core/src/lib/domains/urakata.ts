@@ -5,7 +5,7 @@
 import * as z from "zod";
 import { NameSchema } from "./domains.js";
 import { RECORDED_STATUS, type TSeqPath } from "./protocol.js";
-import { Access, GeneratedAtTimeSchema, LinkRelations, PersistedVertexSchema, type TDomainDefinition } from "./resources.js";
+import { Access, CLASS_LABEL, GeneratedAtTimeSchema, LinkRelations, PRINCIPAL_LABEL, SEQ_PATH_LABEL, PersistedVertexSchema, type TDomainDefinition } from "./resources.js";
 import { ENDED_BY_FIELD, ACTUALITY_FIELD } from "../actuality/domains/seq-path.js";
 import { declareDomain } from "./declared-at.js";
 
@@ -21,6 +21,9 @@ export const UrakataSchema = PersistedVertexSchema.extend({
 	description: z.string(),
 	/** The actuality instance (world.tag.key) that ran this task. A persisted row from another instance is never running. */
 	[ACTUALITY_FIELD]: z.string(),
+	// C-DECISION: the path a ticker's ticks run under stays numbers and isn't an edge, since no step runs at that path and so no record is
+	// written there. The step that started the ticker is the record's `wasGeneratedBy`.
+	/** The path under which each tick runs. */
 	seqPath: z.array(z.number()),
 	startedAt: z.string(),
 	lastTickAt: z.string().optional(),
@@ -89,11 +92,14 @@ export const urakataTaskDomainDefinition: TDomainDefinition = declareDomain({
 			errorCount: LinkRelations.TAG.rel,
 			actionStatus: LinkRelations.ACTION_STATUS.rel,
 			stoppedAt: LinkRelations.ENDED_AT_TIME.rel,
-			[ENDED_BY_FIELD]: LinkRelations.WAS_ENDED_BY.rel,
-			startedBy: LinkRelations.PERFORMED_BY.rel,
 			holds: LinkRelations.ALLOWED_ACTION.rel,
-			targetCollection: LinkRelations.TARGET_COLLECTION.rel,
 			stopReason: LinkRelations.OUTCOME_REASON.rel,
+		},
+		// The store may not hold the starter's record, and it holds the steps' records for a time of their own.
+		edges: {
+			[ENDED_BY_FIELD]: { rel: LinkRelations.WAS_ENDED_BY.rel, range: SEQ_PATH_LABEL, reference: true },
+			startedBy: { rel: LinkRelations.PERFORMED_BY.rel, range: PRINCIPAL_LABEL, reference: true },
+			targetCollection: { rel: LinkRelations.TARGET_COLLECTION.rel, range: CLASS_LABEL, reference: true },
 		},
 		sortColumns: { stoppedAt: "TIMESTAMPTZ" },
 	},

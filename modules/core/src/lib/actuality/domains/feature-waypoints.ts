@@ -1,11 +1,12 @@
 /**
- * The record of a feature's relations to the waypoints it reaches (the waypoint roadmap's L3 and L6): the outcome of each waypoint it
+ * The record of a feature's relations to the waypoints it reaches (the waypoint roadmap's L3 and L6): the test case of each waypoint it
  * uses, each it defines and each it establishes, which WayfareStepper reads from the feature's resolved steps and writes into the
  * instance's store, and which the Unification view and the chain lint read back.
  */
 import * as z from "zod";
 import { WAYPOINT_TERMS } from "../../domains/vocabularies.js";
 import { Access, LinkRelations, PersistedVertexSchema, type TDomainDefinition } from "../../domains/resources.js";
+import { EARL_LABEL } from "../../domains/earl.js";
 import { declareDomain } from "../../domains/declared-at.js";
 
 export const FEATURE_WAYPOINTS_LABEL = "FeatureWaypoints";
@@ -19,11 +20,11 @@ export const FeatureWaypointsSchema = PersistedVertexSchema.extend({
 	name: z.string().min(1),
 	/** The source of the feature's file, which a link to its declaration reads, where a package holds the file. */
 	sourcePath: z.string().min(1).optional(),
-	/** The outcome of each waypoint its lines ensure or apply, and of each waypoint their proofs name. */
+	/** The test case of each waypoint its lines ensure or apply, and of each waypoint their proofs name. */
 	uses: z.array(z.string()),
-	/** The outcome of each waypoint whose rule it states. */
+	/** The test case of each waypoint whose rule it states. */
 	defines: z.array(z.string()),
-	/** The outcome of each waypoint whose rule it states without a wayfare, whose proof its own lines make hold. */
+	/** The test case of each waypoint whose rule it states without a wayfare, whose proof its own lines make hold. */
 	establishes: z.array(z.string()),
 	generatedAtTime: z.iso.datetime(),
 });
@@ -35,19 +36,18 @@ export const featureWaypointsDomainDefinition: TDomainDefinition = declareDomain
 	noun: { singular: "waypoint list", plural: "waypoint lists" },
 	selectors: [FEATURE_WAYPOINTS_DOMAIN],
 	schema: FeatureWaypointsSchema,
-	description: "A feature's relations to its waypoints: the outcome of each waypoint it uses, defines and establishes.",
+	description: "A feature's relations to its waypoints: the test case of each waypoint it uses, defines and establishes.",
 	topology: {
 		persistedAs: FEATURE_WAYPOINTS_LABEL,
 		accessLevel: FEATURE_WAYPOINTS_LEVEL,
 		type: WAYPOINT_TERMS.FeatureWaypoints,
 		id: "id",
-		properties: {
-			id: LinkRelations.IDENTIFIER.rel,
-			name: LinkRelations.NAME.rel,
-			sourcePath: LinkRelations.SOURCE_PATH.rel,
-			uses: { rel: LinkRelations.TAG.rel, iri: WAYPOINT_TERMS.uses },
-			defines: { rel: LinkRelations.TAG.rel, iri: WAYPOINT_TERMS.defines },
-			establishes: { rel: LinkRelations.TAG.rel, iri: WAYPOINT_TERMS.establishes },
+		properties: { id: LinkRelations.IDENTIFIER.rel, name: LinkRelations.NAME.rel, sourcePath: LinkRelations.SOURCE_PATH.rel },
+		// A waypoint's test case is recorded as its verdict is, so a feature that hasn't run reaches one the store doesn't hold.
+		edges: {
+			uses: { rel: LinkRelations.USED.rel, iri: WAYPOINT_TERMS.uses, range: EARL_LABEL.testCase, reference: true },
+			defines: { rel: LinkRelations.IS_RELATED_TO.rel, iri: WAYPOINT_TERMS.defines, range: EARL_LABEL.testCase, reference: true },
+			establishes: { rel: LinkRelations.IS_RELATED_TO.rel, iri: WAYPOINT_TERMS.establishes, range: EARL_LABEL.testCase, reference: true },
 		},
 		displayLabel: "name",
 		sortColumns: { generatedAtTime: "TIMESTAMPTZ" },

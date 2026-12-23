@@ -487,7 +487,6 @@ export const seqPathDomainDefinition: TDomainDefinition = declareDomain({
 			[SEQ_PATH_FIELD.attributedTo]: LinkRelations.ATTRIBUTED_TO.rel,
 			// Grouped-as, so the type offers the records of one state as a filter, such as the scenarios that declare the same lines.
 			[SEQ_PATH_FIELD.digest]: LinkRelations.CONTEXT.rel,
-			[SEQ_PATH_FIELD.endedBy]: LinkRelations.WAS_ENDED_BY.rel,
 			[SEQ_PATH_FIELD.generatedKeys]: { rel: LinkRelations.TAG.rel, iri: TRACE_TERMS.generatedKeys },
 			[SEQ_PATH_FIELD.recordsWhole]: { rel: LinkRelations.TAG.rel, iri: TRACE_TERMS.recordsWhole },
 			[SEQ_PATH_FIELD.untestedLine]: { rel: LinkRelations.CONTENT.rel, iri: TRACE_TERMS.untestedLine },
@@ -510,6 +509,7 @@ export const seqPathDomainDefinition: TDomainDefinition = declareDomain({
 			// may not hold where the delegation is the root of its chain.
 			[SEQ_PATH_EDGE.delegation]: { rel: LinkRelations.CAPABILITY.rel, range: RESOURCE_LABEL, reference: true, functional: true },
 			[SEQ_PATH_EDGE.used]: { rel: LinkRelations.USED.rel, range: SOURCE_VERSION_LABEL },
+			[SEQ_PATH_FIELD.endedBy]: { rel: LinkRelations.WAS_ENDED_BY.rel, range: SEQ_PATH_LABEL, reference: true, functional: true },
 			[SEQ_PATH_EDGE.config]: { rel: LinkRelations.TARGET.rel, iri: EARL_SUBJECT, range: EARL_LABEL.testSubject, reference: true, functional: true },
 		},
 		// A step threads under the scenario it is part of, and a scenario under its feature, so the index shows an actuality's outline.

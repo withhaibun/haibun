@@ -6,10 +6,12 @@ import {
 	HELD_BY,
 	LinkRelations,
 	PersistedVertexSchema,
+	RESOURCE_LABEL,
 	type TDomainDefinition,
 } from "../../domains/resources.js";
 import { PROV_ACTIVITY } from "../../domains/vocabularies.js";
 import { declareDomain } from "../../domains/declared-at.js";
+import { referencedNames, type TRecordName } from "./unit.js";
 
 /** Maximum number of read/write access entries held in a store's in-memory ring buffer. */
 export const ACCESS_RING_CAPACITY = 1000;
@@ -29,14 +31,7 @@ export const AccessScopeSchema = z.enum([ACCESS_SCOPE.both, ACCESS_SCOPE.reads, 
 export type TAccessScope = z.output<typeof AccessScopeSchema>;
 
 /** Fields of a `StoreAccess` record returned by `graphQuery`. */
-export const STORE_ACCESS_FIELD = {
-	id: "id",
-	accessKind: "accessKind",
-	accessedLabel: "accessedLabel",
-	accessedId: "accessedId",
-	generatedAtTime: "generatedAtTime",
-	accessLevel: "accessLevel",
-} as const;
+export const STORE_ACCESS_FIELD = { id: "id", accessKind: "accessKind", accessed: "accessed", generatedAtTime: "generatedAtTime", accessLevel: "accessLevel" } as const;
 
 /** One read or write observed by a store. */
 export const AccessEntrySchema = z.object({ kind: AccessKindSchema, label: z.string(), id: z.string(), accessLevel: AccessLevelSchema, at: z.number().int() });
@@ -46,15 +41,25 @@ export type TAccessEntry = z.output<typeof AccessEntrySchema>;
 export const StoreAccessSchema = PersistedVertexSchema.extend({
 	[STORE_ACCESS_FIELD.id]: z.string(),
 	[STORE_ACCESS_FIELD.accessKind]: AccessKindSchema,
-	[STORE_ACCESS_FIELD.accessedLabel]: z.string(),
-	[STORE_ACCESS_FIELD.accessedId]: z.string(),
 	[STORE_ACCESS_FIELD.generatedAtTime]: z.string(),
 	[STORE_ACCESS_FIELD.accessLevel]: AccessLevelSchema,
 });
-export type TStoreAccess = z.output<typeof StoreAccessSchema>;
+
+/** A `StoreAccess` record as a page states it: its fields, with the record it accessed as the reference of its edge. */
+const StoreAccessVertexSchema = StoreAccessSchema.extend({ [STORE_ACCESS_FIELD.accessed]: z.unknown().transform((stated, ctx) => accessedIn(stated, ctx)) });
+export type TStoreAccessVertex = z.output<typeof StoreAccessVertexSchema>;
+
+/** Why a `StoreAccess` record that doesn't reference one record isn't read. */
+export const ACCESSED_UNREAD = "the access states no single record it accessed";
+function accessedIn(stated: unknown, ctx: z.RefinementCtx): TRecordName {
+	const [name, ...others] = referencedNames(stated);
+	if (name !== undefined && others.length === 0) return name;
+	ctx.addIssue({ code: "custom", message: ACCESSED_UNREAD });
+	return z.NEVER;
+}
 
 /** Page schema returned by `graphQuery` over `StoreAccess`. */
-export const StoreAccessPageSchema = z.object({ vertices: z.array(StoreAccessSchema) });
+export const StoreAccessPageSchema = z.object({ vertices: z.array(StoreAccessVertexSchema) });
 
 /** Builds a `graphQuery` JSON payload for `StoreAccess` from recency parameters and an access level. */
 export function storeAccessQueryJson(opts: TRecentAccessParams, accessLevel: z.output<typeof AccessQueryLevelSchema>): string {
@@ -71,11 +76,10 @@ export function storeAccessQueryJson(opts: TRecentAccessParams, accessLevel: z.o
 }
 
 /** Converts a `StoreAccess` vertex returned by `graphQuery` into a `TAccessEntry`. */
-export function storeAccessToEntry(vertex: TStoreAccess): TAccessEntry {
+export function storeAccessToEntry(vertex: TStoreAccessVertex): TAccessEntry {
 	return {
 		kind: vertex[STORE_ACCESS_FIELD.accessKind],
-		label: vertex[STORE_ACCESS_FIELD.accessedLabel],
-		id: vertex[STORE_ACCESS_FIELD.accessedId],
+		...vertex[STORE_ACCESS_FIELD.accessed],
 		accessLevel: vertex[STORE_ACCESS_FIELD.accessLevel],
 		at: Date.parse(vertex[STORE_ACCESS_FIELD.generatedAtTime]),
 	};
@@ -110,11 +114,10 @@ export const storeAccessDomainDefinition: TDomainDefinition = declareDomain({
 		properties: {
 			[STORE_ACCESS_FIELD.id]: LinkRelations.IDENTIFIER.rel,
 			[STORE_ACCESS_FIELD.accessKind]: LinkRelations.TAG.rel,
-			[STORE_ACCESS_FIELD.accessedLabel]: LinkRelations.CONTEXT.rel,
-			[STORE_ACCESS_FIELD.accessedId]: LinkRelations.VALUE.rel,
 			[STORE_ACCESS_FIELD.generatedAtTime]: LinkRelations.GENERATED_AT_TIME.rel,
 			[STORE_ACCESS_FIELD.accessLevel]: LinkRelations.ACCESS_LEVEL.rel,
 		},
+		edges: { [STORE_ACCESS_FIELD.accessed]: { rel: LinkRelations.USED.rel, range: RESOURCE_LABEL, reference: true, composed: true } },
 		sortColumns: { [STORE_ACCESS_FIELD.generatedAtTime]: TEXT_COLUMN, [STORE_ACCESS_FIELD.accessKind]: TEXT_COLUMN },
 	},
 });

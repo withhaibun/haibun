@@ -3,7 +3,7 @@
  * record, the retention of ended records, and the sets of properties two records don't share.
  */
 import * as z from "zod";
-import { LinkRelations, type THypermediaTopology } from "./resources.js";
+import { LinkRelations, declaredEdgeRel, isSubPropertyOf, type THypermediaTopology } from "./resources.js";
 import { ACTUALITY_FIELD } from "../actuality/domains/seq-path.js";
 import { unwrap, unwrapToShape } from "./zod-unwrap.js";
 import type { TTitledBy } from "./title-sources.js";
@@ -59,12 +59,14 @@ export const retentionNotWholeRefusal = (type: string, unwhole: ReadonlyArray<re
 
 /** Returns the ending of an instrumentation type that maps a property to `prov:endedAtTime`, or undefined where it doesn't
  *  map one. Throws where it doesn't also state its status, the step that ended it and its actuality, since a start-up ends
- *  a record an interrupted actuality left open by those fields. */
+ *  a record an interrupted actuality left open by those fields. The step is an edge field, which names the step's record by its id. */
 export function endingOf(type: string, topology: THypermediaTopology, fieldByRel: (rel: string) => string | undefined): TEnding | undefined {
 	const end = fieldByRel(LinkRelations.ENDED_AT_TIME.rel);
 	if (!topology.instrumentation || end === undefined) return undefined;
 	const status = fieldByRel(LinkRelations.ACTION_STATUS.rel);
-	const endedBy = fieldByRel(LinkRelations.WAS_ENDED_BY.rel);
+	const endedBy = Object.entries(topology.edges === undefined ? {} : topology.edges).find(([edge, def]) =>
+		isSubPropertyOf(declaredEdgeRel(type, edge, def), LinkRelations.WAS_ENDED_BY.rel),
+	)?.[0];
 	const actuality = topology.properties[ACTUALITY_FIELD] === undefined ? undefined : ACTUALITY_FIELD;
 	if (status === undefined || endedBy === undefined || actuality === undefined) throw new Error(endingIncompleteRefusal(type, end));
 	const recordedAt = fieldByRel(LinkRelations.RECORDED_AT_TIME.rel);

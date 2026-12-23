@@ -7,6 +7,7 @@
  * states it as `unreached` instead of leaving it out. A waypoint whose proof or wayfare applies itself again, directly or through other
  * waypoints, states a cycle, which the rules' load refuses with a remedy that opens the source link of the cycle's declaration.
  */
+import { waypointTestCase } from "../../domains/earl.js";
 import { VERDICT } from "../../domains/protocol.js";
 import { LINT_FINDING, type TLintFinding } from "../../domains/goal-resolution.js";
 import { itemAt, valueAt } from "../../domains/item-at.js";
@@ -118,7 +119,10 @@ export function waypointCycleRefusal(cycles: readonly (readonly TWaypointRule[])
 export const unreachedWaypoints = (path: string, { unreached }: TFeatureWaypoints): TLintFinding[] =>
 	unreached.map((line) => ({ kind: LINT_FINDING.UNREACHED_WAYPOINT, feature: path, line }));
 
-/** The record of the relations of the feature `feature` names to its waypoints, written at `generatedAtTime`: the outcome of each waypoint
+/** The id of the test case of each waypoint `outcomes` names. */
+const testCasesOf = (outcomes: readonly string[]): string[] => outcomes.map((outcome) => waypointTestCase(outcome).id);
+
+/** The record of the relations of the feature `feature` names to its waypoints, written at `generatedAtTime`: the test case of each waypoint
  *  it uses, each it defines and each it establishes. */
 export const featureWaypointsNode = (
 	feature: { path: string; name: string; sourcePath: string | undefined },
@@ -129,9 +133,9 @@ export const featureWaypointsNode = (
 	id: feature.path,
 	name: feature.name,
 	...(feature.sourcePath === undefined ? {} : { sourcePath: feature.sourcePath }),
-	uses: outcomes,
-	defines,
-	establishes,
+	uses: testCasesOf(outcomes),
+	defines: testCasesOf(defines),
+	establishes: testCasesOf(establishes),
 	generatedAtTime,
 	accessLevel: FEATURE_WAYPOINTS_LEVEL,
 });

@@ -42,6 +42,7 @@ import {
 	RevisionSchema,
 	RESOURCE_LABEL,
 	SCENE_LABEL,
+	SEQ_PATH_LABEL,
 	SPECIFIC_RESOURCE_LABEL,
 	SpecificResourceSchema,
 	TEXT_QUOTE_SELECTOR_LABEL,
@@ -61,8 +62,8 @@ const REVISION_DOMAIN = "revision";
  * node. `generatedAtTime` is required because buildConcernCatalog (hypermedia.ts) rejects a persisted domain whose
  * GENERATED_AT_TIME-rel field is optional.
  *
- * `controller` is a plain property. Every persist path sets `controller === id` because a Principal controls itself,
- * and a self-referential edge doesn't add a useful link. It stays a scalar in `properties` and `sortColumns`.
+ * `controller` is an edge field: the principal that controls this one, which is itself where no other does. `provenBy` is the record of
+ * the registration that proves a person, whose type the deployment declares, so its writer states the record's id and a reference to it.
  */
 export const principalDomainDefinition: TDomainDefinition = declareDomain({
 	noun: { singular: "principal", plural: "principals" },
@@ -86,14 +87,14 @@ export const principalDomainDefinition: TDomainDefinition = declareDomain({
 		properties: {
 			id: LinkRelations.IDENTIFIER.rel,
 			name: LinkRelations.NAME.rel,
-			controller: LinkRelations.CONTROLLER.rel,
 			publicKey: LinkRelations.PUBLIC_KEY.rel,
 			kind: { rel: LinkRelations.ADDITIONAL_TYPE.rel, iri: SCHEMA_ADDITIONAL_TYPE, vocab: NAMESPACE.prov },
-			provenBy: LinkRelations.WAS_DERIVED_FROM.rel,
 		},
 		// The key a delegation names acts for the key that signed it, which can be recorded after it, so the edge reaches a reference.
 		edges: {
 			service: { rel: LinkRelations.SERVICE.rel, range: ENDPOINT_LABEL },
+			controller: { rel: LinkRelations.CONTROLLER.rel, range: PRINCIPAL_LABEL, reference: true },
+			provenBy: { rel: LinkRelations.WAS_DERIVED_FROM.rel, range: RESOURCE_LABEL, reference: true },
 			[LinkRelations.ACTED_ON_BEHALF_OF.rel]: { rel: LinkRelations.ACTED_ON_BEHALF_OF.rel, range: PRINCIPAL_LABEL, reference: true },
 		},
 		index: { threadEdges: [LinkRelations.ACTED_ON_BEHALF_OF.rel] },
@@ -215,8 +216,9 @@ export const readingDomainDefinition: TDomainDefinition = declareDomain({
 		instrumentation: true,
 		type: PROV_ACTIVITY,
 		id: "id",
-		properties: { id: LinkRelations.IDENTIFIER.rel, seqPath: LinkRelations.SEQ_PATH.rel, stated: LinkRelations.STATED.rel },
-		edges: { used: { rel: LinkRelations.USED.rel, range: RESOURCE_LABEL } },
+		properties: { id: LinkRelations.IDENTIFIER.rel, stated: LinkRelations.STATED.rel },
+		// The step that read the text may not have written a record, as a read step doesn't.
+		edges: { used: { rel: LinkRelations.USED.rel, range: RESOURCE_LABEL }, seqPath: { rel: LinkRelations.SEQ_PATH.rel, range: SEQ_PATH_LABEL, reference: true } },
 		sortColumns: { generatedAtTime: TIME_COLUMN },
 	},
 });

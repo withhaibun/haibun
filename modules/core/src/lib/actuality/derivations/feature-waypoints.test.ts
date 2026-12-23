@@ -10,6 +10,7 @@ import { asExpandedFeatures } from "../../test/resolver-features.js";
 import { getDefaultWorld } from "../../test/lib.js";
 import { createSteppers, setStepperWorldsAndDomains } from "../../domains/util.js";
 import { FEATURE_HEADING } from "../../domains/feature-headings.js";
+import { waypointTestCase } from "../../domains/earl.js";
 import { FEATURE_WAYPOINTS_LEVEL, FeatureWaypointsSchema } from "../domains/feature-waypoints.js";
 import Haibun from "../../../steps/haibun-stepper.js";
 import VariablesStepper from "../../../steps/variables-stepper.js";
@@ -91,8 +92,8 @@ describe("a feature's waypoints", () => {
 			id: FEATURE,
 			name: "reaches",
 			sourcePath: `p${FEATURE}`,
-			uses: ["A"],
-			defines: ["B"],
+			uses: [waypointTestCase("A").id],
+			defines: [waypointTestCase("B").id],
 			establishes: [],
 			generatedAtTime: at,
 			accessLevel: FEATURE_WAYPOINTS_LEVEL,

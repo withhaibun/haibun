@@ -6,6 +6,7 @@ import { PROV_ENTITY } from "../../domains/vocabularies.js";
 import * as z from "zod";
 import { ACCESS_BROADEST_FIRST, EDGE, HELD_BY, LinkRelations, PersistedVertexSchema, SEQ_PATH_LABEL, type TDomainDefinition } from "../../domains/resources.js";
 import { SHARED_GRAPH } from "../../steps/domains/quad-types.js";
+import { DOMAIN_LABEL } from "./domain-record.js";
 import { declareDomain } from "../../domains/declared-at.js";
 import type { TTypeLevels } from "../../domains/domain-topology.js";
 
@@ -53,8 +54,6 @@ export const variableDomainDefinition: TDomainDefinition = declareDomain({
 		displayLabel: VARIABLE_FIELD.name,
 		properties: {
 			[VARIABLE_FIELD.name]: LinkRelations.IDENTIFIER.rel,
-			// Grouped-as, so a filter reads the variables of one domain.
-			[VARIABLE_FIELD.domain]: LinkRelations.CONTEXT.rel,
 			[VARIABLE_FIELD.value]: LinkRelations.VALUE.rel,
 			[VARIABLE_FIELD.origin]: LinkRelations.TAG.rel,
 			[VARIABLE_FIELD.readonly]: LinkRelations.TAG.rel,
@@ -62,6 +61,11 @@ export const variableDomainDefinition: TDomainDefinition = declareDomain({
 			[VARIABLE_FIELD.generatedAtTime]: LinkRelations.GENERATED_AT_TIME.rel,
 			[VARIABLE_FIELD.accessLevel]: LinkRelations.ACCESS_LEVEL.rel,
 		},
-		edges: { [EDGE.wasGeneratedBy]: { rel: LinkRelations.WAS_GENERATED_BY.rel, range: SEQ_PATH_LABEL, reference: true } },
+		// A filter reads the variables of one domain.
+		sortColumns: { [VARIABLE_FIELD.domain]: "TEXT" },
+		edges: {
+			[EDGE.wasGeneratedBy]: { rel: LinkRelations.WAS_GENERATED_BY.rel, range: SEQ_PATH_LABEL, reference: true },
+			[VARIABLE_FIELD.domain]: { rel: LinkRelations.CONTEXT.rel, range: DOMAIN_LABEL, reference: true },
+		},
 	},
 });

@@ -111,7 +111,7 @@ const DOMAINS = [
 /** The step cells' statement the tests dispatch again: a read of the pages, which the fake dispatch runs. */
 const CELL_READ = PAGES_READ;
 /** The record of the step of a cell's `count`th dispatch again, and its path. */
-const redispatchOf = (count: number): TRedispatch => ({ step: `1790000000000-1.0.${count}`, seqPath: `0.0.${count}` });
+const redispatchOf = (count: number): TRedispatch => ({ step: `1790000000000-1.0.${count}` });
 
 /** A store of `domains`, and the engine's ports over it, whose evaluation of a standing query returns `verdicts`' entry and whose dispatch
  *  of a step cell again records the cell and returns the next step's record. */
@@ -612,7 +612,7 @@ describe("the staleness engine", () => {
 		expect(await edit(question, "the question, edited")).toBe(1);
 		await settled(ports);
 		expect(redispatched, "the step cell alone is dispatched again").toEqual([cell]);
-		expect(await store.readRecord(NoteRecord, cell, AccessQuery.all), "the cell states the path of the step that ran").toMatchObject({ seqPath: "0.0.1" });
+		expect(await store.readRecord(NoteRecord, cell, AccessQuery.all), "the cell states the record of the step that ran").toMatchObject({ seqPath: "1790000000000-1.0.1" });
 		expect(await invalidationOf(cell)).toMatchObject({ actionStatus: ACTION_STATUS.completed });
 		expect(await stale(answer), "a model's turn stays flagged for its control").toMatchObject({ depth: 1 });
 		expect(await invalidationOf(answer)).toMatchObject({ actionStatus: ACTION_STATUS.completed });

@@ -3,7 +3,7 @@
  * its step under the page's key and write the cell through the call its read states, or prove its step under the assertion set it states.
  */
 import * as z from "zod";
-import { TracedSchema } from "@haibun/core/lib/domains/protocol.js";
+import { RecordedCallSchema } from "../derivations/step-products.js";
 import { StepValidationSchema, VALIDATE_STEP_METHOD } from "@haibun/core/lib/step-discovery.js";
 import { dispatchCellAgain, type TCellAgainScope, type TCellDispatch, type TCellRan } from "../pipelines/cell-again.js";
 import { outcomeOf, type TCallOutcome } from "../pipelines/call-step.js";
@@ -12,7 +12,7 @@ import { callStep, followCall, followLink } from "./read-controller.js";
 /** The page's calls a step cell's dispatch makes. */
 const PAGE_CELL_SCOPE: TCellAgainScope = {
 	resolve: (line) => callStep(VALIDATE_STEP_METHOD, { text: line }, "cell: resolve the statement a step cell holds", StepValidationSchema),
-	dispatch: (link) => followLink(link, "cell: dispatch a step cell's step again under the page's key", TracedSchema),
+	dispatch: (link) => followLink(link, "cell: dispatch a step cell's step again under the page's key", RecordedCallSchema),
 	prove: (link) => followLink(link, "cell: prove a step cell's step again under the assertion set it states", z.unknown()),
 	write: (link) => outcomeOf(() => followCall(link, "cell: write a step cell with the path of the step that ran again", z.unknown())),
 };

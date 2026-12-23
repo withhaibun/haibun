@@ -1,13 +1,12 @@
 /**
  * A step cell dispatched again by the person who reads it: its statement resolved, its step dispatched as a reply to the cell, and the
- * cell written at its level with the step's path through its edit call; each part's refusal stops the parts after it. A cell that states an assertion
+ * cell written at its level with the step's record through its edit call; each part's refusal stops the parts after it. A cell that states an assertion
  * set is proved under the set and isn't written.
  */
 import { describe, expect, it, vi } from "vitest";
-import { NOTE_LABEL } from "@haibun/core/lib/domains/resources.js";
+import { NOTE_LABEL, SEQ_PATH_LABEL } from "@haibun/core/lib/domains/resources.js";
 import { Access } from "@haibun/core/lib/domains/access-levels.js";
-import { TRACE_SEQ_PATH } from "@haibun/core/lib/domains/protocol.js";
-import { formatSeqPath } from "@haibun/core/lib/seq-path.js";
+import { TRACE_RECORD } from "@haibun/core/lib/domains/protocol.js";
 import { EARL_LABEL } from "@haibun/core/lib/domains/earl.js";
 import { ASSUMING_PARAM, RPC_METHOD } from "../../domains/elements.js";
 import { recordEditOf } from "../derivations/card-model.js";
@@ -17,7 +16,8 @@ const CELL = { persistedAs: NOTE_LABEL, id: "cell-1" };
 const STATED = { statement: { functor: "updated", args: [], options: [] }, line: 'update Person "p1" {"name":"Ada"}' };
 const RESOLVED = { valid: true as const, method: "GraphStepper-updateVertex", values: { label: "Person", id: "p1", data: '{"name":"Ada"}' }, readings: {} };
 const EDIT = { method: "GraphStepper-updateVertex", params: { label: NOTE_LABEL, id: CELL.id } };
-const PATH = [0, 1, 2];
+/** The record of the step the cell's dispatch ran. */
+const RAN = "1790000000000-0.0.1.2";
 const SET = { persistedAs: EARL_LABEL.assertionSet, id: "set-1" };
 const EDITED = recordEditOf({ _links: { edit: EDIT }, accessLevel: Access.public });
 const DISPATCHED = { cell: CELL, statement: STATED, edit: EDITED };
@@ -25,19 +25,19 @@ const DISPATCHED = { cell: CELL, statement: STATED, edit: EDITED };
 /** A scope whose parts succeed, with each part's calls recorded. */
 const scopeOf = (over: Partial<TCellAgainScope> = {}) => ({
 	resolve: vi.fn<TCellAgainScope["resolve"]>(async () => ({ ok: true, value: RESOLVED })),
-	dispatch: vi.fn<TCellAgainScope["dispatch"]>(async () => ({ ok: true, value: { [TRACE_SEQ_PATH]: PATH } })),
+	dispatch: vi.fn<TCellAgainScope["dispatch"]>(async () => ({ ok: true, value: { [TRACE_RECORD]: { persistedAs: SEQ_PATH_LABEL, id: RAN } } })),
 	prove: vi.fn<TCellAgainScope["prove"]>(async () => ({ ok: true, value: {} })),
 	write: vi.fn<TCellAgainScope["write"]>(async () => ({ ok: true, value: CELL })),
 	...over,
 });
 
 describe("a step cell dispatched again", () => {
-	it("dispatches the cell's step as a reply to the cell, and writes the cell with the step's path through its edit call", async () => {
+	it("dispatches the cell's step as a reply to the cell, and writes the cell with the step's record through its edit call", async () => {
 		const scope = scopeOf();
-		expect(await dispatchCellAgain(scope, DISPATCHED)).toEqual({ ok: true, value: { seqPath: formatSeqPath(PATH) } });
+		expect(await dispatchCellAgain(scope, DISPATCHED)).toEqual({ ok: true, value: { seqPath: RAN } });
 		expect(scope.resolve).toHaveBeenCalledWith(STATED.line);
 		expect(scope.dispatch).toHaveBeenCalledWith(expect.objectContaining({ method: RESOLVED.method, params: RESOLVED.values, askedIn: CELL.id }));
-		expect(scope.write).toHaveBeenCalledWith({ ...EDIT, params: { ...EDIT.params, data: { seqPath: formatSeqPath(PATH), accessLevel: Access.public } } });
+		expect(scope.write).toHaveBeenCalledWith({ ...EDIT, params: { ...EDIT.params, data: { seqPath: RAN, accessLevel: Access.public } } });
 	});
 
 	it("doesn't dispatch a cell whose read doesn't offer the page's key its edit call, since it couldn't write the cell after", async () => {

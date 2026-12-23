@@ -106,6 +106,10 @@ export const getEdgeTargetLabels = (edgeType: string, sourceLabel?: string): str
 /** Returns the type of the record a field of `label` names, where the field is an edge to one type. */
 export const edgeRecordType = (label: string, field: string): string | undefined => Catalog.edgeRecordType(catalog(`the record type of ${label}.${field}`), label, field);
 
+/** Returns the edge of a type whose relation is `rel`, or undefined where the type doesn't declare one. */
+export const edgeOfRel = (label: string, rel: string): string | undefined =>
+	Object.entries(getConcernCatalog().persisted[label]?.edges ?? {}).find(([, edge]) => edge.rel === rel)?.[0];
+
 /** Whether the type `label` declares `edge` among its own edges, where an edge the store adds to every record, such as its provenance, isn't. */
 export const declaresEdge = (label: string, edge: string): boolean => catalog(`the edges of ${label}`).edgeRanges[label]?.[edge] !== undefined;
 

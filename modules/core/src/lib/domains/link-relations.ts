@@ -306,7 +306,7 @@ export const LinkRelations = {
 	REPLACEE: { rel: "replacee", uri: SCHEMA_REPLACEE, range: REL_RANGE.literal },
 	REPLACEMENT: { rel: "replacement", uri: SCHEMA_REPLACEMENT, range: REL_RANGE.literal },
 	ACTION_STATUS: { rel: "actionStatus", uri: SCHEMA_ACTION_STATUS, range: REL_RANGE.literal, presentation: REL_PRESENTATION.summary },
-	TARGET_COLLECTION: { rel: "targetCollection", uri: SCHEMA_TARGET_COLLECTION, range: REL_RANGE.literal },
+	TARGET_COLLECTION: { rel: "targetCollection", uri: SCHEMA_TARGET_COLLECTION, range: REL_RANGE.iri },
 	PART_OF: { rel: "isPartOf", uri: SCHEMA_IS_PART_OF, range: REL_RANGE.iri },
 	PRECEDED_BY: { rel: "precededBy", uri: hbnTerm("precededBy"), range: REL_RANGE.iri },
 	// Scheduling rels for a task's times, durations and prerequisites. A calendar reads each through isSubPropertyOf, so a rel of any vocabulary
@@ -374,7 +374,7 @@ export const LinkRelations = {
 	/** Whether a step ran in this process or on another host. */
 	RAN_VIA: { rel: "ranVia", uri: hbnTerm("ranVia"), range: REL_RANGE.literal },
 	/** The host that ran a step when another host ran it. */
-	RAN_ON: { rel: "ranOn", uri: hbnTerm("ranOn"), range: REL_RANGE.literal },
+	RAN_ON: { rel: "ranOn", uri: hbnTerm("ranOn"), range: REL_RANGE.address },
 	ACCESS_LEVEL: { rel: "accessLevel", uri: hbnTerm("accessLevel"), range: REL_RANGE.literal, presentation: REL_PRESENTATION.governance },
 	MEASUREMENT_KIND: { rel: "measurementKind", uri: hbnTerm("measurementKind"), range: REL_RANGE.literal },
 	SHAPE_DIGEST: { rel: "shapeDigest", uri: hbnTerm("shapeDigest"), range: REL_RANGE.container },

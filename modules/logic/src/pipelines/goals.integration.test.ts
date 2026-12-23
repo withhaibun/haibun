@@ -17,6 +17,16 @@ import { reasoner } from "../root.js";
 import { goalProofs, lintFindings } from "./goals.js";
 import { heldDerivations } from "./held-derivations.js";
 import type { TReasoner } from "../ports.js";
+import { actionOKWithProducts } from "@haibun/core/lib/domains/util.js";
+import { getTestWorldWithOptions, testWithWorld } from "@haibun/core/lib/test/lib.js";
+import Haibun from "@haibun/core/steps/haibun-stepper.js";
+import VariablesStepper from "@haibun/core/steps/variables-stepper.js";
+import ResourcesStepper from "@haibun/core/steps/resources-stepper.js";
+import LogicStepper from "../logic-stepper.js";
+import { FACT_LABEL } from "@haibun/core/lib/domains/resources.js";
+import { PLAN_FIELD, PLAN_LABEL } from "../domains/plan.js";
+import { AccessQuery } from "@haibun/core/lib/domains/access-levels.js";
+import { recordOf } from "@haibun/core/lib/records/pipelines/record-reads.js";
 import { TEST_STEP } from "@haibun/core/lib/test/test-step.js";
 import { resolveOrigin } from "@haibun/core/lib/adapters/source-files.js";
 import { declareDomain } from "@haibun/core/lib/domains/declared-at.js";
@@ -159,5 +169,41 @@ describe("goals over producer rules", () => {
 		registry.version = 1;
 		await lintFindings(counted, [new Shop()], domains, heldDerivations(registry));
 		expect(sessions, "a changed registry runs the session again").toBe(2);
+	});
+});
+
+describe("a plan of several steps", () => {
+	/** A stepper whose steps return a record of the domain each states, so a plan's later step reads an earlier one's. */
+	class Bakery extends AStepper {
+		description = "Mixes a dough, proofs it and makes a loaf of it.";
+		cycles = { getConcerns: () => ({ domains: [value("dough"), value("proofed"), value("loaf")] }) };
+		steps = declareSteps(
+			{
+				mix: { description: TEST_STEP, gwta: "mix a dough of {flour: text}", contract: { products: "dough" }, action: async () => actionOKWithProducts({ id: "d1" }) },
+				proof: { description: TEST_STEP, gwta: "let {dough: dough} rise", contract: { products: "proofed" }, action: async () => actionOKWithProducts({ id: "p1" }) },
+				bake: { description: TEST_STEP, gwta: "bake {proofed: proofed}", contract: { products: "loaf" }, action: async () => actionOKWithProducts({ id: "l1" }) },
+			},
+			OUTSIDE_ACTION.create,
+		);
+	}
+
+	it("holds the fact of each step it called, and its record links each fact", async () => {
+		const lines = [
+			'set planned from plan "loaf"',
+			'set first from advance plan `planned.plan` with {"flour": "rye"}',
+			'set second from advance plan `planned.plan` with {"dough": {"id": "d1"}}',
+			'set third from advance plan `planned.plan` with {"proofed": {"id": "p1"}}',
+			'variable third.status is "ended"',
+			"variable third.factIds.length is 3",
+		];
+		const world = getTestWorldWithOptions();
+		const ran = await testWithWorld(world, lines.join("\n"), [Haibun, VariablesStepper, ResourcesStepper, LogicStepper, Bakery]);
+		expect(ran.ok, JSON.stringify(ran.failure)).toBe(true);
+		const store = ran.world.shared.getStore();
+		const [plan] = (await store.query({ namedGraph: PLAN_LABEL, predicate: PLAN_FIELD.goal })).map(({ subject }) => subject);
+		const edges = (await store.query({ namedGraph: PLAN_LABEL, predicate: PLAN_FIELD.factIds })).filter(({ objectType }) => objectType === FACT_LABEL);
+		const held = await recordOf(store, PLAN_LABEL, String(plan), AccessQuery.all);
+		expect(held?.[PLAN_FIELD.factIds]).toEqual(edges.map(({ object }) => object));
+		expect(edges).toHaveLength(3);
 	});
 });

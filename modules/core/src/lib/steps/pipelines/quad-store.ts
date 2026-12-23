@@ -75,6 +75,7 @@ import {
 	type TUnitWritten,
 	type TWrittenRecord,
 	type TWriteVerb,
+	referenceTo,
 } from "../../records/domains/unit.js";
 import { removeEach, writeRouted, writeRoutedOne, type TRoutedUnit } from "../../records/pipelines/write-many.js";
 import { assertWrittenAt, SERVED_LEVELS, writtenRecordOf, type TLevelRule } from "../../records/derivations/write-levels.js";
@@ -868,8 +869,7 @@ export class QuadStore extends OwnLayerStore implements IQuadStore {
 				"@type": query.label,
 				[STORE_ACCESS_FIELD.id]: id,
 				[STORE_ACCESS_FIELD.accessKind]: entry.kind,
-				[STORE_ACCESS_FIELD.accessedLabel]: entry.label,
-				[STORE_ACCESS_FIELD.accessedId]: entry.id,
+				[STORE_ACCESS_FIELD.accessed]: [referenceTo(entry.label, entry.id)],
 				[STORE_ACCESS_FIELD.generatedAtTime]: new Date(entry.at).toISOString(),
 				[STORE_ACCESS_FIELD.accessLevel]: entry.accessLevel,
 			};

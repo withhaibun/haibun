@@ -1,7 +1,7 @@
 /**
  * The Domain records core derives from the declarations: one for each registered domain, by its key.
  */
-import { Access, isPersisted, type TRegisteredDomain } from "../../domains/resources.js";
+import { Access, CLASS_LABEL, isPersisted, type TRegisteredDomain } from "../../domains/resources.js";
 import { DOMAIN_FIELD, DOMAIN_LABEL } from "../domains/domain-record.js";
 import { ONTOLOGY_GENERATED_AT } from "./ontology.js";
 import type { THeldRecord } from "./read-records.js";
@@ -23,7 +23,7 @@ export function domainRecords(domains: Record<string, TRegisteredDomain>): THeld
 			[DOMAIN_FIELD.generatedAtTime]: ONTOLOGY_GENERATED_AT,
 			[DOMAIN_FIELD.accessLevel]: Access.public,
 		},
-		edges: [],
+		edges: isPersisted(topology) ? [{ rel: DOMAIN_FIELD.persisted, label: CLASS_LABEL, id: topology.persistedAs }] : [],
 		level: Access.public,
 	}));
 }

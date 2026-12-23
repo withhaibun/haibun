@@ -74,9 +74,9 @@ export type TEvaluation = TWaypointVerdict & { readonly readKeys: readonly strin
 /** A step cell of a thread: a Note that holds the statement it dispatches, at the Note's level. */
 export type TStepCell = { readonly id: string; readonly accessLevel: AccessLevel; readonly statement: TStatedStatement };
 
-/** What a dispatch of a step cell again did: the record of the step it ran with that step's path, which the cell states as its `seqPath`,
+/** What a dispatch of a step cell again did: the record of the step it ran, which the cell states as its `seqPath`,
  *  or the refusal of a statement the engine doesn't dispatch again, with its cause and its remedy. */
-export type TRedispatch = { readonly step: string; readonly seqPath: string } | { readonly refused: TRefusalCause; readonly remedy: TRemedy };
+export type TRedispatch = { readonly step: string } | { readonly refused: TRefusalCause; readonly remedy: TRemedy };
 
 /**
  * What the engine runs with: the store, the registered domains it reads dependencies from, the time, and three boundaries its caller holds.
@@ -268,7 +268,7 @@ const assertedSubject = (assertion: Readonly<Record<string, unknown>>): string |
 // reader at the cell's level, without the principal of its author, whose proof the engine doesn't hold. A cell refused past the bound, or whose
 // statement the engine doesn't dispatch again, fails its invalidation with the refusal and isn't attempted again; it stays flagged.
 /** Dispatches the step cell `record` again, held as `held`, where it is a Note that holds a statement and a write of it since doesn't read it
- *  current, within `REDISPATCH_BOUND` dispatches in the tick, and writes it again with the path of the step that ran, so its own write's
+ *  current, within `REDISPATCH_BOUND` dispatches in the tick, and writes it again with the record of the step that ran, so its own write's
  *  invalidation states it current and flags the later cells of its branch. A cell written while its statement ran isn't written again,
  *  since that write starts an invalidation of its own. Each other record has nothing to dispatch. */
 async function attemptStepCell(ports: TStalenessPorts, record: TRecordName, held: Record<string, unknown>, redispatches: TRedispatches): Promise<TAttemptOutcome> {
@@ -282,7 +282,7 @@ async function attemptStepCell(ports: TStalenessPorts, record: TRecordName, held
 	const version = await ports.asInstance(() => ports.store.versionOf(record));
 	const dispatched = await ports.atLevel(level, () => ports.redispatch({ id: record.id, accessLevel: level, statement }));
 	if ("refused" in dispatched) return { completed: false, ...dispatched, again: false };
-	const cell = { [NODE_KEY.type]: NOTE_LABEL, id: record.id, accessLevel: level, seqPath: dispatched.seqPath };
+	const cell = { [NODE_KEY.type]: NOTE_LABEL, id: record.id, accessLevel: level, seqPath: dispatched.step };
 	await ports.atLevel(level, () => writeUnlessChanged(ports.store, [{ verb: WRITE_VERB.update, node: cell, version }]));
 	return { completed: true };
 }

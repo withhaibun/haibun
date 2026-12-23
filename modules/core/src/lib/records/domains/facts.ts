@@ -7,6 +7,7 @@ import { PROV_ENTITY } from "../../domains/vocabularies.js";
 import { ACTUALITY_FIELD } from "../../actuality/domains/seq-path.js";
 import * as z from "zod";
 import { ACCESS_BROADEST_FIRST, EDGE, FACT_LABEL, LinkRelations, PersistedVertexSchema, SEQ_PATH_LABEL, type TDomainDefinition } from "../../domains/resources.js";
+import { DOMAIN_LABEL } from "./domain-record.js";
 import { declareDomain } from "../../domains/declared-at.js";
 import type { TTypeLevels } from "../../domains/domain-topology.js";
 
@@ -43,15 +44,19 @@ export const factDomainDefinition: TDomainDefinition = declareDomain({
 		displayLabel: FACT_FIELD.domain,
 		properties: {
 			[FACT_FIELD.id]: LinkRelations.IDENTIFIER.rel,
-			// Grouped-as, so a filter reads the facts of one domain.
-			[FACT_FIELD.domain]: LinkRelations.CONTEXT.rel,
 			[FACT_FIELD.value]: LinkRelations.VALUE.rel,
 			[FACT_FIELD.generatedAtTime]: LinkRelations.GENERATED_AT_TIME.rel,
 			[FACT_FIELD.accessLevel]: LinkRelations.ACCESS_LEVEL.rel,
 			// Grouped-as, so a reader reads the facts of one actuality feature.
 			[FACT_FIELD.actuality]: LinkRelations.CONTEXT.rel,
 		},
+		// A filter reads the facts of one domain.
+		sortColumns: { [FACT_FIELD.domain]: "TEXT" },
 		// A step's caller may not hold a read action, so its write of a fact doesn't read whether the store holds the step's record.
-		edges: { [EDGE.wasGeneratedBy]: { rel: LinkRelations.WAS_GENERATED_BY.rel, range: SEQ_PATH_LABEL, reference: true } },
+		edges: {
+			[EDGE.wasGeneratedBy]: { rel: LinkRelations.WAS_GENERATED_BY.rel, range: SEQ_PATH_LABEL, reference: true },
+			// The declarations hold a domain's record, and a kept fact can outlast the declaration of its domain.
+			[FACT_FIELD.domain]: { rel: LinkRelations.CONTEXT.rel, range: DOMAIN_LABEL, reference: true },
+		},
 	},
 });

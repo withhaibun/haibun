@@ -17,6 +17,7 @@ import {
 	CLASS_LABEL,
 	FACT_LABEL,
 	LinkRelations,
+	NOTE_LABEL,
 	PROPERTY_LABEL,
 	SEQ_PATH_LABEL,
 	noteDomainDefinition,
@@ -36,7 +37,7 @@ import { callStatedStepFrom } from "@haibun/core/lib/call-step.js";
 import GraphSourceStepper, { filterTopologyMissingRefusal } from "./graph-source-stepper.js";
 import { RecordsAxiomsProductsSchema, ViewAxiomsProductsSchema, type TGraphView, type TViewAxioms } from "./domains/graph-view.js";
 import { augmentViewHypermedia } from "@haibun/core/lib/steps/derivations/step-hypermedia.js";
-import { referenceTo } from "@haibun/core/lib/records/domains/unit.js";
+import { referencedIds, referencedNames, referenceTo } from "@haibun/core/lib/records/domains/unit.js";
 import { graphAxiomsOf, sampleOmitsNote } from "./pipelines/graph-source.js";
 import { SUB_SEARCH_BOUND, type TSelectOption } from "./page/derivations/catalog.js";
 import type { TPropertyDef } from "@haibun/core/lib/domains/domain-topology.js";
@@ -507,9 +508,11 @@ describe("the counts a shape reads, and the rows of a graph query a time bounds"
 		const ran = await testWithWorld(world, `${pubLine}\n${writesLine}`, [Haibun, ResourcesStepper, GraphSourceStepper]);
 		expect(ran.ok, JSON.stringify(ran.failure)).toBe(true);
 		const results = ran.world.runtime.stepResults as TStepResult[];
-		const pubResult = results.find((step) => step.in === pubLine)?.products as { vertices: Array<{ accessedLabel: string; accessedId: string }> };
-		expect(pubResult.vertices.map((entry) => entry.accessedId)).toEqual(["pub-1"]);
-		const writesResult = results.find((step) => step.in === writesLine)?.products as { vertices: Array<{ accessedLabel: string; accessedId: string }> };
-		expect(writesResult.vertices.filter((entry) => entry.accessedLabel === "Note").map((entry) => entry.accessedId)).toEqual(["pub-1", "priv-1"]);
+		const pubResult = results.find((step) => step.in === pubLine)?.products as { vertices: Array<{ accessed: unknown }> };
+		expect(pubResult.vertices.flatMap(({ accessed }) => referencedIds(accessed))).toEqual(["pub-1"]);
+		const writesResult = results.find((step) => step.in === writesLine)?.products as { vertices: Array<{ accessed: unknown }> };
+		expect(writesResult.vertices.flatMap(({ accessed }) => referencedNames(accessed)).filter(({ label }) => label === NOTE_LABEL)).toEqual(
+			["pub-1", "priv-1"].map((id) => ({ label: NOTE_LABEL, id })),
+		);
 	});
 });

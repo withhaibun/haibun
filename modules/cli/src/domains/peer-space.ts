@@ -5,7 +5,7 @@
  * its web server last served a request from outside.
  */
 import * as z from "zod";
-import { Access, GeneratedAtTimeTextSchema, LinkRelations, PersistedVertexSchema, type TDomainDefinition } from "@haibun/core/lib/domains/resources.js";
+import { Access, GeneratedAtTimeTextSchema, LinkRelations, PRINCIPAL_LABEL, PersistedVertexSchema, type TDomainDefinition } from "@haibun/core/lib/domains/resources.js";
 import { declareDomain } from "@haibun/core/lib/domains/declared-at.js";
 import { fromJsonText } from "@haibun/core/lib/domains/json-text.js";
 import { AS_SERVICE } from "@haibun/core/lib/domains/vocabularies.js";
@@ -99,7 +99,6 @@ export const PEER_SPACE_RECORD_DOMAIN = declareDomain({
 		id: "name",
 		properties: {
 			name: LinkRelations.IDENTIFIER.rel,
-			ownerKeys: LinkRelations.CONTROLLER.rel,
 			origins: LinkRelations.URL.rel,
 			quorum: LinkRelations.TAG.rel,
 			port: LinkRelations.TAG.rel,
@@ -109,6 +108,8 @@ export const PEER_SPACE_RECORD_DOMAIN = declareDomain({
 			lastRequestAt: LinkRelations.UPDATED.rel,
 			generatedAtTime: LinkRelations.GENERATED_AT_TIME.rel,
 		},
+		// An owner is named by its did:key, whose record this store may not hold.
+		edges: { ownerKeys: { rel: LinkRelations.CONTROLLER.rel, range: PRINCIPAL_LABEL, reference: true } },
 	},
 });
 

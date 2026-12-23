@@ -4,7 +4,7 @@
  * it ran on are joined by that value.
  */
 import * as z from "zod";
-import { Access, GeneratedAtTimeTextSchema, LinkRelations, PersistedVertexSchema, type TDomainDefinition } from "@haibun/core/lib/domains/resources.js";
+import { Access, GeneratedAtTimeTextSchema, LinkRelations, PRINCIPAL_LABEL, PersistedVertexSchema, type TDomainDefinition } from "@haibun/core/lib/domains/resources.js";
 import { declareDomain } from "@haibun/core/lib/domains/declared-at.js";
 import { AS_SERVICE } from "@haibun/core/lib/domains/vocabularies.js";
 
@@ -43,10 +43,11 @@ export const instanceRecordDomainDefinition: TDomainDefinition = declareDomain({
 		properties: {
 			origin: LinkRelations.IDENTIFIER.rel,
 			hostId: LinkRelations.HOST_ID.rel,
-			site: LinkRelations.CONTROLLER.rel,
 			directory: LinkRelations.HOST_PATH.rel,
 			generatedAtTime: LinkRelations.GENERATED_AT_TIME.rel,
 		},
+		// The site is the principal another instance states, whose record this store may not hold.
+		edges: { site: { rel: LinkRelations.CONTROLLER.rel, range: PRINCIPAL_LABEL, reference: true } },
 	},
 });
 

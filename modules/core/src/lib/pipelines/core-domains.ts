@@ -16,7 +16,7 @@ import { MEDIA_TYPE } from "../domains/media-types.js";
 import { mediaTypeForPath } from "../domains/media-type-extensions.js";
 import { storageFilesOf } from "../domains/storage-port.js";
 import { RDFS_DATATYPE } from "../domains/vocabularies.js";
-import { Access, AccessLevelSchema, PRINCIPAL_DOMAIN, DOMAIN_PERSISTED_TYPE, HELD_BY, LinkRelations, type TDomainDefinition } from "../domains/resources.js";
+import { Access, AccessLevelSchema, CLASS_LABEL, PRINCIPAL_DOMAIN, HELD_BY, LinkRelations, type TDomainDefinition } from "../domains/resources.js";
 import type { TWorld } from "../actuality/domains/world.js";
 import { DOMAIN_INDIVIDUAL_ADDRESS, IndividualAddressSchema } from "../domains/references.js";
 import {
@@ -148,13 +148,12 @@ const domainRecordDefinition: TDomainDefinition = declareDomain({
 			[DOMAIN_FIELD.description]: LinkRelations.DESCRIPTION.rel,
 			[DOMAIN_FIELD.values]: LinkRelations.TAG.rel,
 			[DOMAIN_FIELD.component]: LinkRelations.TAG.rel,
-			[DOMAIN_FIELD.persisted]: LinkRelations.TAG.rel,
 			[DOMAIN_FIELD.topology]: { rel: LinkRelations.CONTENT.rel, mediaType: MEDIA_TYPE.json },
 			[DOMAIN_FIELD.generatedAtTime]: LinkRelations.GENERATED_AT_TIME.rel,
 			[DOMAIN_FIELD.accessLevel]: LinkRelations.ACCESS_LEVEL.rel,
 		},
-		// A persisted domain's record names the type it is persisted as, so the record links the type's Class and its records.
-		ranges: { [DOMAIN_FIELD.persisted]: DOMAIN_PERSISTED_TYPE },
+		// A persisted domain's record links the Class of the type it is persisted as.
+		edges: { [DOMAIN_FIELD.persisted]: { rel: LinkRelations.IS_RELATED_TO.rel, range: CLASS_LABEL } },
 	},
 });
 

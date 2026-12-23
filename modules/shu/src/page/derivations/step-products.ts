@@ -18,6 +18,9 @@ const ProductsMarkersSchema = z.looseObject({
 	verdict: z.enum(VERDICT).optional(),
 });
 
+/** What a recorded call returns: the record of the step it ran, beside its products. */
+export const RecordedCallSchema = z.looseObject({ [TRACE_RECORD]: IndividualAddressSchema });
+
 /** A field that holds one value, as a person reads it. */
 export type TProductField = { readonly name: string; readonly value: string };
 

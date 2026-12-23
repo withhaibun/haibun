@@ -47,7 +47,7 @@ export function factsOfRecord(namedGraph: string, record: Record<string, unknown
 /** The level a logic read of the store states: every level its caller holds. The call's scope (`runInCall`, the store's read scope)
  *  bounds it, as a read that stated no level was bounded before every read stated one; the ceiling is stated where a level is written
  *  or compared (`readBackAt`, `writeFacts`, a proof's completeness). */
-const HELD_LEVELS = AccessQuery.all;
+export const HELD_LEVELS = AccessQuery.all;
 
 /** The field a logic read states its ceiling in. */
 const CEILING_FIELD = LinkRelations.ACCESS_LEVEL.rel;

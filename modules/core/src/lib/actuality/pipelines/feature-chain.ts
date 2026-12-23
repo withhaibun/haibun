@@ -4,6 +4,7 @@
  * last recorded actuality state it, and the chain lint's findings, each linked to its declaration through the declared sources actuality
  * holds.
  */
+import { waypointOutcomeOf } from "../../domains/earl.js";
 import type { TFeatureEntry, TLintFinding } from "../../domains/goal-resolution.js";
 import type { TResolvedFeature, TWaypointRule } from "../../steps/domains/stepper.js";
 import type { TWorld } from "../domains/world.js";
@@ -42,7 +43,8 @@ export function featureEntries(world: TWorld, records: readonly TFeatureWaypoint
 		const trace = runtime.featureTraces?.find((one) => one.path === path);
 		const status = level === undefined ? undefined : { status: level.status, ended: isLevelEnd(level.status) };
 		const cause = runtime.featureCauses?.[path];
-		return featureEntry({ path, name }, { uses, establishes }, status, trace, cause === undefined ? null : cause, declaration === undefined ? null : declaration);
+		const reached = { uses: uses.map(waypointOutcomeOf), establishes: establishes.map(waypointOutcomeOf) };
+		return featureEntry({ path, name }, reached, status, trace, cause === undefined ? null : cause, declaration === undefined ? null : declaration);
 	});
 }
 

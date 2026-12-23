@@ -54,6 +54,7 @@ import { anIndividual, type TContextIndividual, type TContextPattern } from "@ha
 import { GraphQueryResultSchema, pageBound } from "@haibun/core/lib/quad-types.js";
 import { extractQuadsFromEvents } from "@haibun/core/lib/steps/derivations/quad-events.js";
 import { AccessQuery, LinkRelations, NOTE_LABEL } from "@haibun/core/lib/domains/resources.js";
+import { RecordedCallSchema } from "../../derivations/step-products.js";
 import { STATUS, TRACE_RECORD } from "@haibun/core/lib/domains/protocol.js";
 import { hasEventStream, subscribeBatchedEvents } from "../../controllers/event-stream-controller.js";
 import { currentSubjectState } from "../../controllers/subject-controller.js";
@@ -183,8 +184,6 @@ function restoreQuestion(input: HTMLTextAreaElement, prompt: string): void {
 /** The key of a refused call: its turn's question, its step and its arguments, so two calls of one step with other arguments, or of
  *  another turn, run apart. The step leads the key, so a reader locates a call's control by its step. */
 const runKey = (askId: string, { step, args }: TRefusedCall): string => `${step} ${askId} ${JSON.stringify(args)}`;
-/** What a run of a refused call returns: the record of the step it ran. */
-const RanSchema = z.looseObject({ [TRACE_RECORD]: IndividualAddressSchema });
 
 /** A discussion the next question carries, with the assertion set its branch runs under once the reader assumed otherwise. */
 type TDiscussing = TDiscussion & { readonly assuming?: TIndividualAddress };
@@ -688,7 +687,7 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 
 	/** Runs the refused call `call` as a reply to the question `askId`, and carries its step's record to the session's next question. */
 	private async ranRecorded(call: TRefusedCall, askId: string, session: string | null): Promise<TRan> {
-		const ran = await followLink(actsInReplyTo(call.step, call.args, askId), "ask: run a refused call with the page's key", RanSchema);
+		const ran = await followLink(actsInReplyTo(call.step, call.args, askId), "ask: run a refused call with the page's key", RecordedCallSchema);
 		if (!ran.ok) return { refusal: ran.refusal };
 		const record = ran.value[TRACE_RECORD];
 		this.#runsCarried = [...this.#runsCarried, { session, pattern: anIndividual(record.persistedAs, record.id) }];
