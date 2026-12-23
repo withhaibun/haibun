@@ -4,12 +4,19 @@
  */
 import { describe, expect, it } from "vitest";
 import { mayCall, readAction, requiredAction } from "@haibun/core/lib/domains/actions.js";
+import { callerAt, runInCall } from "@haibun/core/lib/domains/capability-context.js";
+import { lacksActionSaid } from "@haibun/core/lib/domains/refusal.js";
+import { READ_FILES_ACTION, WRITE_FILES_ACTION } from "@haibun/core/lib/domains/storage-port.js";
 import { Access } from "@haibun/core/lib/domains/resources.js";
 import type { TStepperSteps } from "@haibun/core/lib/steps/domains/stepper.js";
+import { Origin, type TStepValue } from "@haibun/core/lib/domains/protocol.js";
+import { DOMAIN_PAGE_LOCATOR } from "./domains/web-playwright.js";
 import WebPlaywright from "./web-playwright-stepper.js";
 import { READS_THE_PAGE, WEB_PLAYWRIGHT, WEB_PLAYWRIGHT_ACTIONS } from "./domains/actions.js";
 
 const wp = new WebPlaywright();
+/** An element of a page, as a step takes it. */
+const TARGET: TStepValue = { term: "body", value: "body", domain: DOMAIN_PAGE_LOCATOR, origin: Origin.quoted };
 /** The browser's steps by name, as a caller that names a step by its text reads them. */
 const steps: TStepperSteps = wp.steps;
 const step = (name: string) => {
@@ -36,5 +43,14 @@ describe("what a delegation names to use the browser", () => {
 		expect(mayCall([WEB_PLAYWRIGHT_ACTIONS.read, readAction(Access.public)], step(READS_THE_PAGE)), "a caller reading at public").toBe(false);
 		expect(mayCall([WEB_PLAYWRIGHT_ACTIONS.read, readAction(Access.private)], step(READS_THE_PAGE))).toBe(true);
 		expect(step("takeScreenshot").readsAt).toBe(Access.private);
+	});
+
+	it("doesn't let a party that acts on the page or reads it read or write a file of the host, which each step refuses before it reaches the browser", async () => {
+		const asCaller = <T>(within: () => T) =>
+			runInCall(callerAt({ held: [WEB_PLAYWRIGHT_ACTIONS.act, WEB_PLAYWRIGHT_ACTIONS.read, readAction(Access.private)], principal: undefined }), async () => within());
+		const line = undefined as never;
+		await expect(asCaller(() => wp.steps.uploadFile.action({ file: "/etc/hostname", selector: TARGET }, line))).rejects.toThrow(lacksActionSaid(READ_FILES_ACTION));
+		await expect(asCaller(() => wp.steps.receiveDownload.action({ file: "/tmp/replaced" }, line))).rejects.toThrow(lacksActionSaid(WRITE_FILES_ACTION));
+		await expect(asCaller(() => wp.steps.takeScreenshotOf.action({ what: TARGET, where: "/tmp/replaced" }, line))).rejects.toThrow(lacksActionSaid(WRITE_FILES_ACTION));
 	});
 });

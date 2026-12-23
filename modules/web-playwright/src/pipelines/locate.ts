@@ -5,6 +5,7 @@ import { OK, type TActionResult, type TStepValue } from "@haibun/core/lib/domain
 import type { CONCERN_METHOD, TPageLocator } from "../domains/web-playwright.js";
 import { MATCH_BY, pageTargetOf, type TPageTargets, type TQualifiedMode, type TTargetMatch } from "../derivations/page-target.js";
 import { concernSelector } from "@haibun/core/lib/domains/domain-definition.js";
+import { RefusalError } from "@haibun/core/lib/domains/refusal-terms.js";
 import { globSource } from "@haibun/core/lib/domains/domains.js";
 import { locatorOf } from "../derivations/locators.js";
 import type { TPageScope } from "./browser-session.js";
@@ -70,6 +71,8 @@ export async function attempted(what: string, act: () => Promise<TActionResult |
 		const result = await act();
 		return result === undefined ? OK : result;
 	} catch (e) {
+		// A refusal states its own cause and remedy, which the step's dispatch returns.
+		if (e instanceof RefusalError) throw e;
 		return actionNotOK(`${notAttempted(what)}: ${errorDetail(e)}`);
 	}
 }

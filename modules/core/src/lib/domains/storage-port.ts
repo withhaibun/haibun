@@ -15,6 +15,18 @@ export const STORAGE_FILES = "storage-files";
 // doesn't include it. A feature the instance runs holds it, as it holds every action, and a caller holds it only where a delegation names it.
 export const READ_FILES_ACTION = NamedActionSchema.parse("Storage:files.read");
 
+/** The action a write of a file on the host takes, beside the action of the step that makes what is written. */
+export const WRITE_FILES_ACTION = NamedActionSchema.parse("Storage:files.write");
+
+/** Throws where the call in progress has a caller that doesn't hold `action`, which a step requires beside its own, as an upload to a page
+ *  requires the read of the host's files. */
+export function requireHeld(action: typeof READ_FILES_ACTION | typeof WRITE_FILES_ACTION): void {
+	const call = inCall();
+	if (call === undefined || capabilityAllows(call.held, action)) return;
+	const { refused, remedy } = widening(action);
+	throw new CausedRefusal(refused, remedy);
+}
+
 /** What the FilePath property readers need of a storage's files. A storage's port satisfies it structurally. */
 type TStorageFilesPort = { readFile(path: string, coding?: string): string | Buffer; lstatToIFile(file: string): Promise<{ size: number }>; exists(path: string): boolean };
 
@@ -25,11 +37,7 @@ export const storageMissingRefusal = (path: unknown): string =>
 /** The files of the storage actuality loaded, for the call in progress. Throws where the call's caller doesn't hold the read of the host's files,
  *  and, naming what to run, where actuality loaded a feature without a storage. */
 export function storageFilesOf(world: TWorld, path: unknown): TStorageFilesPort {
-	const call = inCall();
-	if (call !== undefined && !capabilityAllows(call.held, READ_FILES_ACTION)) {
-		const { refused, remedy } = widening(READ_FILES_ACTION);
-		throw new CausedRefusal(refused, remedy);
-	}
+	requireHeld(READ_FILES_ACTION);
 	const files = (world.runtime as Record<string, unknown>)[STORAGE_FILES] as TStorageFilesPort | undefined;
 	if (files === undefined) throw new Error(storageMissingRefusal(path));
 	return files;

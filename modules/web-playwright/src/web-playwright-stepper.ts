@@ -76,7 +76,8 @@ import { connecting, loadedResult, loadingExtension, type TLoadedExtension } fro
 import { expectDownload, receiveDownload } from "./pipelines/downloads.js";
 import { runningExtension } from "./pipelines/extension.js";
 import { endFeature, writeFeatureArtifact } from "./pipelines/feature-end.js";
-import { goBack, goTo, reload, settle } from "./pipelines/navigation.js";
+import { READ_FILES_ACTION, requireHeld, WRITE_FILES_ACTION } from "@haibun/core/lib/domains/storage-port.js";
+import { goBack, goTo, reload, requireOpenable, settle } from "./pipelines/navigation.js";
 import { TRACE_MEMBER_DOMAINS } from "./pipelines/trace-members.js";
 import { documentReads, pageObserver } from "./pipelines/page-observer.js";
 import {
@@ -692,7 +693,10 @@ export class WebPlaywright extends AStepper implements IHasOptions, IHasCycles {
 				gwta: `open {url: ${DOMAIN_LINK}} in a tab of the attached browser`,
 				description: "Opens a tab in the browser a person attached through the relay, where actuality's steps may then act as they act in the tab the person attached.",
 				contract: { products: DOMAIN_BROWSER_TAB, changes: [] },
-				action: ({ url }) => this.#withRelay(async (relay) => actionOKWithProducts(await openTab(relay, url))),
+				action: ({ url }) => {
+					requireOpenable(new URL(url));
+					return this.#withRelay(async (relay) => actionOKWithProducts(await openTab(relay, url)));
+				},
 			},
 			closeBrowserTab: {
 				capability: WEB_PLAYWRIGHT_ACTIONS.closeTab,
@@ -707,9 +711,10 @@ export class WebPlaywright extends AStepper implements IHasOptions, IHasCycles {
 				processGrants: LAUNCHES_BROWSER,
 				capability: WEB_PLAYWRIGHT_ACTIONS.act,
 				gwta: `upload file {file: ${DOMAIN_FILE_PATH}} using {selector: ${DOMAIN_PAGE_TARGET}}`,
-				description: "Uploads the file at the path to the input the selector locates.",
+				description: `Uploads the file at the path to the input the selector locates. It also requires ${READ_FILES_ACTION}, since the page receives a file of the host.`,
 				contract: { changes: [] },
 				action: async ({ file, selector }) => {
+					requireHeld(READ_FILES_ACTION);
 					await uploadFile(this.session, file, selector);
 					return OK;
 				},
@@ -728,10 +733,12 @@ export class WebPlaywright extends AStepper implements IHasOptions, IHasCycles {
 				processGrants: LAUNCHES_BROWSER,
 				capability: WEB_PLAYWRIGHT_ACTIONS.act,
 				gwta: `receive download as {file: ${DOMAIN_FILE_PATH}}`,
-				description:
-					"Saves the download that `expect a download` waited for to the file, which is removed when the feature ends. Fails when no download is expected, when the download doesn't arrive, or when the file can't be saved.",
+				description: `Saves the download that \`expect a download\` waited for to the file, which is removed when the feature ends. It also requires ${WRITE_FILES_ACTION}, since it writes a file of the host. Fails when no download is expected, when the download doesn't arrive, or when the file can't be saved.`,
 				contract: { changes: [] },
-				action: ({ file }) => receiveDownload(this.session, file),
+				action: ({ file }) => {
+					requireHeld(WRITE_FILES_ACTION);
+					return receiveDownload(this.session, file);
+				},
 			},
 
 			// DIALOGS, CANVAS, SCREENSHOTS AND CONTENTS
@@ -768,9 +775,12 @@ export class WebPlaywright extends AStepper implements IHasOptions, IHasCycles {
 				processGrants: LAUNCHES_BROWSER,
 				...PAGE_READ,
 				gwta: `take a screenshot of {what: ${DOMAIN_PAGE_TARGET}} to {where: ${DOMAIN_FILE_PATH}}`,
-				description: "Saves a screenshot of the element the target locates to the file.",
+				description: `Saves a screenshot of the element the target locates to the file. It also requires ${WRITE_FILES_ACTION}, since it writes a file of the host.`,
 				contract: { changes: [] },
-				action: ({ what, where }) => screenshotOf(this.session, what, where),
+				action: ({ what, where }) => {
+					requireHeld(WRITE_FILES_ACTION);
+					return screenshotOf(this.session, what, where);
+				},
 			},
 			takeScreenshot: {
 				processGrants: LAUNCHES_BROWSER,
