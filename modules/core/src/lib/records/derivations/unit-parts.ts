@@ -183,6 +183,9 @@ export const referenceNotTypedRefusal = (label: string, rel: string, ranges: rea
 /** The refusal of a field that must name the one record of its edge's single target type, with the value it holds. */
 export const namedByFieldRefusal = (label: string, field: string, ranges: readonly string[], literal: unknown): string =>
 	`${label}'s field "${field}" must be the id, as non-empty text, of a record of its edge's single target type. The edge's target types are (${ranges.join(", ")}) and the field's value is ${JSON.stringify(literal)}.`;
+/** The refusal of a text under an edge that no field of the type's schema holds, which would be stored as a field and link nothing. */
+export const edgeNamedAsTextRefusal = (label: string, key: string, ranges: readonly string[], value: unknown): string =>
+	`${label}'s edge ${key} names its target as ${JSON.stringify(value)}, and the type's schema has no field ${key}. State the target as a reference to ${ranges.length === 0 ? "its record" : `a record of ${ranges.join(" or ")}`}.`;
 /** The refusal of a record that is a reference under an edge the type doesn't declare. */
 export const undeclaredEdgeRefusal = (label: string, key: string): string =>
 	`the type ${label} declares no edge named ${key}, and this record has a reference under ${key}. Declare the edge in the type's topology, or use an edge the type declares.`;
@@ -351,6 +354,9 @@ function partsOf(
 		const functional = declared?.functional === true || named.length > 0;
 		if (declared === undefined || records.length === 0) {
 			if (targets.some(isReference)) throw new Error(undeclaredEdgeRefusal(label, key));
+			// A type whose schema doesn't hold the key has the edge alone, so a target named by text would be stored as a field no reader follows.
+			if (declared !== undefined && value !== null && declaration?.fields !== undefined && !declaration.fields.has(key))
+				throw new Error(edgeNamedAsTextRefusal(label, key, declared.ranges, value));
 			part.fields[key] = value;
 			continue;
 		}

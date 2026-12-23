@@ -37,8 +37,8 @@ export const LOG_MESSAGE_EDGE = {
 	isPartOf: "isPartOf",
 } as const;
 
-// Non-strict for the same reason as SeqPathSchema. `isPartOf` is declared as an edge, and the writer sends it in the same
-// write as the properties. A strict schema would reject `isPartOf` before the store's write routes it to an edge.
+// Non-strict for the same reason as SeqPathSchema. `isPartOf` is an edge field: its writer states the id of the step's record, and a store writes the
+// edge to that record beside it. A message of a step whose record isn't written, such as a read's, reaches a record the store doesn't hold.
 export const LogMessageSchema = PersistedVertexSchema.extend({
 	[LOG_MESSAGE_FIELD.id]: z.string(),
 	[LOG_MESSAGE_FIELD.message]: z.string(),
@@ -46,6 +46,7 @@ export const LogMessageSchema = PersistedVertexSchema.extend({
 	[LOG_MESSAGE_FIELD.generatedAtTime]: z.string(),
 	[LOG_MESSAGE_FIELD.actuality]: z.string().optional(),
 	[LOG_MESSAGE_FIELD.recordedAtTime]: z.string().optional(),
+	[LOG_MESSAGE_EDGE.isPartOf]: z.string().optional(),
 });
 export const logMessageDomainDefinition: TDomainDefinition = declareDomain({
 	noun: { singular: "log message", plural: "log messages" },
@@ -71,7 +72,7 @@ export const logMessageDomainDefinition: TDomainDefinition = declareDomain({
 			[LOG_MESSAGE_FIELD.generatedAtTime]: LinkRelations.GENERATED_AT_TIME.rel,
 			[LOG_MESSAGE_FIELD.recordedAtTime]: LinkRelations.RECORDED_AT_TIME.rel,
 		},
-		edges: { [LOG_MESSAGE_EDGE.isPartOf]: { rel: LinkRelations.PART_OF.rel, range: SEQ_PATH_LABEL, functional: true } },
+		edges: { [LOG_MESSAGE_EDGE.isPartOf]: { rel: LinkRelations.PART_OF.rel, range: SEQ_PATH_LABEL, reference: true, functional: true } },
 		sortColumns: { [LOG_MESSAGE_FIELD.recordedAtTime]: "TIMESTAMPTZ", [LOG_MESSAGE_FIELD.actuality]: "TEXT" },
 	},
 });

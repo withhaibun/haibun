@@ -58,7 +58,7 @@ export const RUN_ARTIFACT_EDGE = {
 	isPartOf: "isPartOf",
 } as const;
 
-// Non-strict for the same reason as SeqPath: `isPartOf` is declared as an edge and written in the same upsert.
+// Non-strict for the same reason as SeqPathSchema.
 export const RunArtifactSchema = PersistedVertexSchema.extend({
 	[RUN_ARTIFACT_FIELD.id]: z.string(),
 	[RUN_ARTIFACT_FIELD.artifactType]: z.string(),
@@ -69,6 +69,8 @@ export const RunArtifactSchema = PersistedVertexSchema.extend({
 	[RUN_ARTIFACT_FIELD.generatedAtTime]: z.string(),
 	[RUN_ARTIFACT_FIELD.actuality]: z.string().optional(),
 	[RUN_ARTIFACT_FIELD.recordedAtTime]: z.string().optional(),
+	/** The id of the record of the step that produced the artifact, beside which a store writes the edge to that record. */
+	[RUN_ARTIFACT_EDGE.isPartOf]: z.string().optional(),
 });
 /** An artifact as a reader names and finds it: its kind, the path under which actuality serves it, and its path relative to
  *  the feature's directory, by which a saved record of actuality references it. */
@@ -115,7 +117,7 @@ export const runArtifactDomainDefinition: TDomainDefinition = declareDomain({
 			[RUN_ARTIFACT_FIELD.generatedAtTime]: LinkRelations.GENERATED_AT_TIME.rel,
 			[RUN_ARTIFACT_FIELD.recordedAtTime]: LinkRelations.RECORDED_AT_TIME.rel,
 		},
-		edges: { [RUN_ARTIFACT_EDGE.isPartOf]: { rel: LinkRelations.PART_OF.rel, range: SEQ_PATH_LABEL, functional: true } },
+		edges: { [RUN_ARTIFACT_EDGE.isPartOf]: { rel: LinkRelations.PART_OF.rel, range: SEQ_PATH_LABEL, reference: true, functional: true } },
 		// The path is a column, so a store that removes an artifact's record reads by key whether another record names its file.
 		sortColumns: { [RUN_ARTIFACT_FIELD.recordedAtTime]: "TIMESTAMPTZ", [RUN_ARTIFACT_FIELD.actuality]: "TEXT", [RUN_ARTIFACT_FIELD.path]: "TEXT" },
 	},

@@ -319,11 +319,6 @@ export const SEQ_PATH_EDGE = {
 	config: "config",
 } as const;
 
-// Non-strict: emitSeqPathStart writes isPartOf, precededBy and performedBy in the
-// same upsert as the individual properties. The topology declares them as edges,
-// and the start record inlines them. Strict mode would reject those keys before
-// the store's write routes them. NoteSchema and BodySchema are non-strict for
-// the same reason.
 /** Where a step ran: in this process, or on another host. */
 const RAN_VIA = ["local", "remote"] as const;
 
@@ -331,6 +326,8 @@ const RAN_VIA = ["local", "remote"] as const;
 const OPTIONAL_TEXT = z.string().optional();
 const OPTIONAL_ACTION = ActionSchema.optional();
 
+// Non-strict: a step's writer states edges the schema doesn't hold, such as the sources it used, in the write of its fields, and a strict schema would
+// refuse those keys. NoteSchema and BodySchema are non-strict for the same reason.
 export const SeqPathSchema = PersistedVertexSchema.extend({
 	[SEQ_PATH_FIELD.id]: z.string(),
 	[SEQ_PATH_FIELD.stepText]: z.string(),
@@ -371,8 +368,9 @@ export const SeqPathSchema = PersistedVertexSchema.extend({
 	// The ask is an edge field, so every store writes it as an edge as well, and a read of the records that reply to an ask
 	// selects them.
 	[SEQ_PATH_EDGE.askedIn]: OPTIONAL_TEXT,
-	// The parent and the step before are edge fields too, so each store writes a level record's position as edges.
+	// The parent, the step before and the performer are edge fields too, so each store writes them as edges.
 	[SEQ_PATH_EDGE.isPartOf]: OPTIONAL_TEXT,
+	[SEQ_PATH_EDGE.performedBy]: OPTIONAL_TEXT,
 	[SEQ_PATH_EDGE.precededBy]: OPTIONAL_TEXT,
 });
 export type TSeqPath = z.infer<typeof SeqPathSchema>;
@@ -406,9 +404,7 @@ export function stepLine(record: Record<string, unknown>): TStepLine {
 	const on = step[SEQ_PATH_FIELD.ranOn];
 	const capabilityAction = step[SEQ_PATH_FIELD.capabilityAction];
 	const allowedAction = step[SEQ_PATH_FIELD.allowedAction];
-	const performedBy = record[SEQ_PATH_EDGE.performedBy];
-	if (performedBy !== undefined && typeof performedBy !== "string")
-		throw new Error(`the record of the step ${step.id} gives the principal who performed it as a ${typeof performedBy}, where a principal's id (a string) is expected`);
+	const performedBy = step[SEQ_PATH_EDGE.performedBy];
 	const called = step[SEQ_PATH_FIELD.called];
 	const error = step[SEQ_PATH_FIELD.error];
 	return {
@@ -499,11 +495,11 @@ export const seqPathDomainDefinition: TDomainDefinition = declareDomain({
 		},
 		edges: {
 			// A held edge to a record the store doesn't hold is kept as a reference: a public RPC step's record points to a private actuality,
-			// and `precededBy` points to a read step that wrote no record.
+			// `precededBy` points to a read step that wrote no record, and a caller's key can call before a record names it.
 			// A step's position, its performer, its ask and its delegation are each one record, so each edge is functional; a step uses many sources.
 			[SEQ_PATH_EDGE.isPartOf]: { rel: LinkRelations.PART_OF.rel, range: SEQ_PATH_LABEL, reference: true, functional: true },
 			[SEQ_PATH_EDGE.precededBy]: { rel: LinkRelations.PRECEDED_BY.rel, range: SEQ_PATH_LABEL, reference: true, functional: true },
-			[SEQ_PATH_EDGE.performedBy]: { rel: LinkRelations.PERFORMED_BY.rel, range: PRINCIPAL_LABEL, functional: true },
+			[SEQ_PATH_EDGE.performedBy]: { rel: LinkRelations.PERFORMED_BY.rel, range: PRINCIPAL_LABEL, reference: true, functional: true },
 			[SEQ_PATH_EDGE.askedIn]: { rel: LinkRelations.IN_REPLY_TO.rel, range: NOTE_LABEL, functional: true },
 			// The deployment declares the type of its capability records, so the edge reaches a record of any type, which the store
 			// may not hold where the delegation is the root of its chain.

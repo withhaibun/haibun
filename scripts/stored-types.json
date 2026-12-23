@@ -46,6 +46,9 @@
 			},
 			"recordedAtTime": {
 				"type": "string"
+			},
+			"isPartOf": {
+				"type": "string"
 			}
 		},
 		"required": [
@@ -1961,6 +1964,9 @@
 				"type": "string"
 			},
 			"recordedAtTime": {
+				"type": "string"
+			},
+			"isPartOf": {
 				"type": "string"
 			}
 		},

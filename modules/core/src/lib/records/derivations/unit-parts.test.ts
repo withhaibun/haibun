@@ -8,6 +8,7 @@ import {
 	derivedId,
 	derivedIdMismatchRefusal,
 	edgeFieldOf,
+	edgeNamedAsTextRefusal,
 	edgesAsNode,
 	keyFieldsMissingRefusal,
 	keyFieldsMissingWriteRefusal,
@@ -154,6 +155,12 @@ describe("the parts of a unit", () => {
 		expect(() =>
 			unitParts(WRITE_VERB.merge, { accessLevel: Access.private, "@type": MESSAGE, id: "m4", wroteBy: referenceTo(PERSON, "alice") }, undefined, declarationOf, undefined),
 		).toThrow(undeclaredEdgeRefusal(MESSAGE, "wroteBy"));
+	});
+
+	it("refuses a target named by text under an edge the type's schema has no field for, which no reader would follow, and takes a null, which removes it", () => {
+		const writing = (folder: unknown) => unitParts(WRITE_VERB.merge, { accessLevel: Access.private, "@type": MESSAGE, id: "m5", folder }, undefined, declarationOf, undefined);
+		expect(() => writing("inbox")).toThrow(edgeNamedAsTextRefusal(MESSAGE, "folder", [FOLDER], "inbox"));
+		expect(() => writing(null)).not.toThrow();
 	});
 
 	it("refuses a reference that isn't a typed CURIE, that states its type beside its id, or that names a type its edge doesn't reach", () => {
