@@ -122,14 +122,15 @@ const statedSchema = (schema: z.ZodType): TJsonSchema =>
 		},
 	}) as TJsonSchema;
 
-/** A type whose record is made: its declaration, the edges a write states, the fields that aren't edges, the edges its id or its schema reads, its id
- *  field where the store derives the id, which a write leaves out, and whether each edge field, which
- *  names its target by the target's id, holds a list of ids. */
+/** A type whose record is made: its declaration, the edges a write states, the fields that aren't edges, the fields and edges its keys read, the
+ *  edges its id or its schema reads, its id field where the store derives the id, which a write leaves out, and whether each edge field, which names
+ *  its target by the target's id, holds a list of ids. */
 type TMade = {
 	label: string;
 	topology: THypermediaTopology;
 	edges: Record<string, TEdgeDeclaration>;
 	fields: Record<string, unknown>;
+	keyed: ReadonlySet<string>;
 	keyEdges: string[];
 	derivedId?: string;
 	listing: Readonly<Record<string, boolean>>;
@@ -168,6 +169,7 @@ function madeOf({ topology, schema }: { topology: THypermediaTopology; schema: z
 		topology,
 		edges,
 		fields,
+		keyed,
 		...(derived === undefined ? {} : { derivedId: derived }),
 		// A record whose key names another record of its own type, as a delegated capability's names its parent, is made by the key of one without it.
 		keyEdges: Object.entries(edges).flatMap(([key, { ranges }]) => (required.includes(key) || (keyed.has(key) && !ranges.includes(label)) ? [key] : [])),
@@ -226,7 +228,8 @@ export async function writeEveryType(
 			throw new Error(`the records of ${all.map(({ label }) => label).join(", ")} each wait for another to be written. State the edges their ids read in \`stated\`.`);
 		const stating = reached(next, Object.keys(next.edges));
 		ids.set(next.label, await write(next, { ...withoutDerivedId(next), ...referencesOf(next, stating) }));
-		later.push({ type: next, keys: Object.keys(next.edges).filter((key) => !stating.includes(key)) });
+		// An edge a key reads is stated as a record is created or not at all, since the record's id was derived with it or without it.
+		later.push({ type: next, keys: Object.keys(next.edges).filter((key) => !stating.includes(key) && !next.keyed.has(key)) });
 		waiting.delete(next);
 	}
 	for (const { type, keys } of later)
