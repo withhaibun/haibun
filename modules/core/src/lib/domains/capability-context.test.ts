@@ -520,6 +520,15 @@ describe("acting for a principal", () => {
 		expect(acting).toEqual([{ root: false, controller: "did:example:sender" }, held]);
 		expect(() => runActingFor("did:example:sender", () => undefined)).toThrow(actingOutsideCallRefusal("did:example:sender"));
 	});
+	it("names the person a proved key's delegation rests on beside the key, and no person for a software agent's", () => {
+		const held = [readAction(Access.private)];
+		const id = "urn:cap:keiko";
+		const links = { capabilities: [id], controllers: [`${id}#controller`], delegation: { label: "Capability", id } };
+		const [controller, person] = ["did:example:page", "did:key:zDnaePasskey"];
+		const byPerson: TRestsOn = { ...links, holder: HOLDER_KIND.person, person, provenBy: "urn:webauthn:assertion:keiko", perCall: false };
+		expect(runInCall(callerAt({ held, principal: controller, restsOn: byPerson }), () => actingFor())).toEqual({ root: false, controller, person });
+		expect(runInCall(callerAt({ held, principal: controller, restsOn: { ...links, holder: HOLDER_KIND.agent } }), () => actingFor())).toEqual({ root: false, controller });
+	});
 	it("attributes a write of actuality's own call that a statement narrows to the instance, without its authority, and an outside call's to no one", async () => {
 		const held = [readAction(Access.private)];
 		const narrowed = await runAuthorizedWith(RUN_AUTHORITY, () => runAuthorizedWith(held, () => Promise.resolve([attributedFor(), actingFor()])));

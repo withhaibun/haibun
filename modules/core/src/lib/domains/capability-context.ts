@@ -437,12 +437,13 @@ export function shownTo(): TActions {
 }
 
 /** Returns the principal of an authority act. It returns the root where actuality acts as itself: an outside caller isn't
- *  present and the call holds every action. Else it returns the key the caller proved. That key acts only within its
- *  delegation. Else it returns undefined. */
+ *  present and the call holds every action. Else it returns the key the caller proved, with the person the key's delegation rests on.
+ *  That key acts only within its delegation. Else it returns undefined. */
 export function actingFor(): TActingFor | undefined {
 	const call = inCall();
 	if (actsAsItself(call)) return { root: true };
-	return call?.principal ? { root: false, controller: call.principal } : undefined;
+	if (!call?.principal) return undefined;
+	return { root: false, controller: call.principal, ...(call.restsOn?.holder === HOLDER_KIND.person ? { person: call.restsOn.person } : {}) };
 }
 
 // A narrowed feature line is recorded as the instance's, and authority checks, such as recording a delegation, presenting a capability or

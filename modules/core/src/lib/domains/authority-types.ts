@@ -196,8 +196,8 @@ export interface IAuthorityVerifier {
 	/** Records a delegation, so the key it names can read it and a delegator above it can revoke it. It records a delegation
 	 *  that `by` signed from a delegation `by` holds here, or any delegation that verifies for the root. */
 	record(document: Record<string, unknown>, by: TActingFor): Promise<TAuthorityAct>;
-	/** Records a capability's revocation. `by` may revoke a capability it signed or one below it, and the root may revoke
-	 *  any capability. */
+	/** Records a capability's revocation. `by` may revoke a capability it signed or one below it, a person one that a delegation to
+	 *  that person bounds, and the root any capability. */
 	revoke(capabilityId: string, by: TActingFor): Promise<TAuthorityAct>;
 	/** Returns why a chain doesn't hold where one of its capabilities, or an ancestor of one, was revoked. Returns undefined
 	 *  while each holds. */
@@ -205,8 +205,8 @@ export interface IAuthorityVerifier {
 }
 
 /** The principal of an authority act. It is the root where the caller holds every action, or else the key the caller
- *  proved. */
-export type TActingFor = { root: true } | { root: false; controller: string };
+ *  proved, with the person its delegation proves, where its chain rests on one. */
+export type TActingFor = { root: true } | { root: false; controller: string; person?: string };
 
 /** The result of an authority act: the id of the record or revocation and its time, or the reason the authority refused the act. */
 export type TAuthorityAct = { ok: true; id: string; at: string } | { ok: false; error: string };

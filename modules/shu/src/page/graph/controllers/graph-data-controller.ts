@@ -8,7 +8,7 @@ import type { AccessLevel } from "@haibun/core/lib/domains/resources.js";
 import { pageConduit, registryScope } from "../../root.js";
 import { pageGraphSnapshots } from "../root.js";
 import { readSteps } from "../../pipelines/read-steps.js";
-import { readSnapshot, snapshotKey } from "../pipelines/snapshot.js";
+import { readSnapshot } from "../pipelines/snapshot.js";
 import { INCOMING_LIMIT, neighbourhoodOf } from "../derivations/neighbourhood.js";
 import { DEFAULT_PER_TYPE_LIMIT, type TGraphSnapshot, type TReadSnapshot, type TSnapshotListener, type TViewContext } from "../domains/snapshot.js";
 import { getOwnedEdges, getRels, getTitledBy } from "../../controllers/catalog-controller.js";
@@ -23,10 +23,7 @@ import { appAccessLevel } from "../../controllers/view-query-controller.js";
 const accessLevel = (): AccessLevel => appAccessLevel() as AccessLevel;
 const model = (perTypeLimit: number): QuadGraphModel => new QuadGraphModel(perTypeLimit, getRels, getTitledBy, getOwnedEdges);
 /** The snapshot a scope starts with where streamed data or a pin arrives before its first read. */
-const fresh = () => ({
-	model: model(DEFAULT_PER_TYPE_LIMIT),
-	key: snapshotKey({ scope: "", perTypeLimit: DEFAULT_PER_TYPE_LIMIT, types: undefined, queries: {}, again: false }, accessLevel()),
-});
+const fresh = () => model(DEFAULT_PER_TYPE_LIMIT);
 
 /** Listen to a scope's snapshot and to the view context. Returns the end of the subscription. */
 export const subscribeSnapshot = (listener: TSnapshotListener, scope: string): (() => void) => pageGraphSnapshots().subscribe(listener, scope);
@@ -64,7 +61,7 @@ export class GraphDataController {
 			accessLevel: accessLevel(),
 			heldSelected: (queries: Readonly<Record<string, string>>) => heldSelectedRecords({ accessLevel: accessLevel(), queries }),
 		};
-		return readSnapshot(scope, pageGraphSnapshots(), { scope: this.scope(), perTypeLimit, types, queries, again: true });
+		return readSnapshot(scope, pageGraphSnapshots(), { scope: this.scope(), perTypeLimit, types, queries });
 	}
 
 	/** Bring the neighbourhood of the record `label` `id` names into the snapshot, pinned, and return the types it touched. */

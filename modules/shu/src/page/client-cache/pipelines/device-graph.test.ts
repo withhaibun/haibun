@@ -205,13 +205,22 @@ describe("the bound of a database's graph", () => {
 		expect(await quads.saturation(), "the count dropped adds up across writes").toEqual({ held: 5, bound: 5, dropped: 4 });
 	});
 
-	it("drops a record whole where it holds one of the oldest quads, and keeps another type's record of its id", async () => {
+	it("drops whole records, those that changed least recently first, so a record that changed in one field stays", async () => {
 		const quads = boundedQuads(4);
 		const later = { ...fact(1), predicate: "author", timestamp: 2000 };
 		const ofAnotherType = { ...fact(1), namedGraph: "Task", timestamp: 2001 };
 		await quads.setMany([fact(1), fact(2), fact(3), later, ofAnotherType]);
-		expect((await quads.all()).map(({ namedGraph, subject }) => `${namedGraph} ${subject}`).sort()).toEqual(["Note s2", "Note s3", "Task s1"]);
-		expect(await quads.saturation()).toEqual({ held: 3, bound: 4, dropped: 2 });
+		expect((await quads.all()).map(({ namedGraph, subject }) => `${namedGraph} ${subject}`).sort()).toEqual(["Note s1", "Note s1", "Note s3", "Task s1"]);
+		expect(await quads.saturation()).toEqual({ held: 4, bound: 4, dropped: 1 });
+		await quads.setMany([
+			{ ...fact(4), timestamp: 3000 },
+			{ ...fact(5), timestamp: 3001 },
+		]);
+		expect((await quads.all()).map(({ namedGraph, subject }) => `${namedGraph} ${subject}`).sort(), "a record goes with each of its quads").toEqual([
+			"Note s4",
+			"Note s5",
+			"Task s1",
+		]);
 	});
 });
 

@@ -8,7 +8,7 @@ import { DeviceGraph } from "../../client-cache/pipelines/device-graph.js";
 import { MemoryQuads } from "../../client-cache/pipelines/memory-quads.js";
 import { SnapshotStore } from "../machines/snapshot-store.js";
 import { CLUSTERED_READ } from "../domains/snapshot.js";
-import { readSnapshot, snapshotKey, type TSnapshotScope } from "./snapshot.js";
+import { readSnapshot, type TSnapshotScope } from "./snapshot.js";
 
 /** A sample the site drew of one Artifact: its generated time, without the kind and the level its type requires of a whole record. */
 const DRAWN: TQuad[] = [{ subject: "a-1", predicate: "generatedAtTime", object: "2026-12-15T00:00:00.000Z", namedGraph: "Artifact", accessLevel: Access.private, timestamp: 1 }];
@@ -38,7 +38,7 @@ const scopeOver = (device: DeviceGraph): TSnapshotScope => ({
 const sampleOf = (id: string) => ({ ...SERVED, quads: DRAWN.map((quad) => ({ ...quad, subject: id })) });
 /** The subjects a scope's snapshot draws. */
 const drawnIn = (store: SnapshotStore): string[] => store.current("graph").quads.map(({ subject }) => subject);
-const ASK = { scope: "graph", perTypeLimit: 10, types: undefined, queries: {}, again: true };
+const ASK = { scope: "graph", perTypeLimit: 10, types: undefined, queries: {} };
 
 describe("a graph snapshot read again", () => {
 	/** A scope whose site returns each read's sample when the test releases it, in the order the reads started. */
@@ -63,7 +63,7 @@ describe("a graph snapshot read again", () => {
 		await started(2);
 		expect(drawnIn(store)).toEqual(["a-1"]);
 		store.pin("graph", ["a-9"], unstarted);
-		store.pin("", [], () => ({ model: scope.model(1), key: snapshotKey(ASK, scope.accessLevel) }));
+		store.pin("", [], () => scope.model(1));
 		store.merge(sampleOf("a-9").quads, unstarted);
 		replies[1]?.(sampleOf("a-2"));
 		await again;
@@ -85,7 +85,7 @@ describe("a graph snapshot read again", () => {
 describe("a graph snapshot the site serves", () => {
 	it("draws the site's sample and doesn't keep it on the device, which holds records only as a read stated them whole", async () => {
 		const device = new DeviceGraph(new MemoryQuads("snapshot-test", 1000), () => servedTypes({ Artifact: {} }));
-		const snapshot = await readSnapshot(scopeOver(device), new SnapshotStore(() => undefined), { scope: "graph", perTypeLimit: 10, types: undefined, queries: {}, again: true });
+		const snapshot = await readSnapshot(scopeOver(device), new SnapshotStore(() => undefined), { scope: "graph", perTypeLimit: 10, types: undefined, queries: {} });
 		expect(snapshot.quads.map(({ subject }) => subject)).toEqual(["a-1"]);
 		expect(await device.all()).toEqual([]);
 	});

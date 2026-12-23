@@ -14,7 +14,7 @@ import type { TStepList } from "../../machines/registry.js";
 import type { TConduit } from "../../ports.js";
 import type { TCachedGraph } from "../../client-cache/ports.js";
 import type { SnapshotStore, TStartedRead } from "../machines/snapshot-store.js";
-import { CLUSTERED_READ, CarriedSnapshotSchema, ServedSnapshotSchema, type TReadSnapshot, type TSnapshotKey } from "../domains/snapshot.js";
+import { CLUSTERED_READ, CarriedSnapshotSchema, ServedSnapshotSchema, type TReadSnapshot } from "../domains/snapshot.js";
 import type * as z from "zod";
 
 /** What a snapshot read reads: actuality's steps, the conduit, the products a report carries by a step's method, the graph the page
@@ -32,24 +32,12 @@ export type TSnapshotScope = {
 	heldSelected: (queries: Readonly<Record<string, string>>) => Promise<TOnlyRecords>;
 };
 
-/** What a view reads of a snapshot: its scope, the per-type limit, the types it shows, and whether it reads again what it holds. */
-type TSnapshotAsk = { scope: string; perTypeLimit: number; types: readonly string[] | undefined; queries: Readonly<Record<string, string>>; again: boolean };
+/** What a view reads of a snapshot: its scope, the per-type limit, the types it shows, and the query of each type it narrows. */
+type TSnapshotAsk = { scope: string; perTypeLimit: number; types: readonly string[] | undefined; queries: Readonly<Record<string, string>> };
 
-/** The key a snapshot is held under: its limit, its types in one order, and its ceiling. */
-export const snapshotKey = (ask: TSnapshotAsk, accessLevel: string): TSnapshotKey => ({
-	perTypeLimit: ask.perTypeLimit,
-	types: ask.types === undefined || ask.types.length === 0 ? "*" : [...ask.types].sort().join(","),
-	accessLevel,
-	queries: JSON.stringify(Object.entries(ask.queries).sort(([a], [b]) => a.localeCompare(b))),
-});
-
-/** Returns the snapshot `ask` names: the one its scope holds under the same key, unless the ask reads it again, else a new read. The scope holds what
- *  it held until the read returns. */
+/** Reads the snapshot `ask` names. The scope holds what it held until the read returns. */
 export function readSnapshot(scope: TSnapshotScope, store: SnapshotStore, ask: TSnapshotAsk): Promise<TReadSnapshot> {
-	const key = snapshotKey(ask, scope.accessLevel);
-	const held = store.heldUnder(ask.scope, key);
-	if (!ask.again && held !== undefined) return Promise.resolve(held);
-	return store.reading(ask.scope, (started) => read(scope, store, ask, key, started));
+	return store.reading(ask.scope, (started) => read(scope, store, ask, started));
 }
 
 /** The site's read of its clustered sample, or why the site doesn't serve it: actuality's steps don't hold the read, or the site
@@ -73,7 +61,7 @@ async function siteRead(
 	}
 }
 
-async function read(scope: TSnapshotScope, store: SnapshotStore, ask: TSnapshotAsk, key: TSnapshotKey, started: TStartedRead): Promise<TReadSnapshot> {
+async function read(scope: TSnapshotScope, store: SnapshotStore, ask: TSnapshotAsk, started: TStartedRead): Promise<TReadSnapshot> {
 	const model = scope.model(ask.perTypeLimit);
 	const types = ask.types === undefined ? undefined : [...ask.types];
 	const site = await siteRead(scope, ask, types);
@@ -83,7 +71,7 @@ async function read(scope: TSnapshotScope, store: SnapshotStore, ask: TSnapshotA
 	const clustered: TClusteredQuads = "unread" in site ? await held() : site;
 	if ("unread" in site && clustered.quads.length === 0) throw site.unread;
 	model.seed({ quads: clustered.quads, clusters: clustered.clusters, site: clustered.site });
-	store.adopt(ask.scope, model, key, started);
+	store.adopt(ask.scope, model, started);
 	const taskStates = "unread" in site ? site.carried?.taskStates : site.taskStates;
 	return taskStates === undefined ? model.snapshot : { ...model.snapshot, taskStates };
 }

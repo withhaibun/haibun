@@ -6,19 +6,15 @@
  */
 import type { QuadGraphModel } from "@haibun/core/lib/derivations/quad-graph-model.js";
 import type { TQuad } from "@haibun/core/lib/quad-types.js";
-import type { TGraphSnapshot, TReadSnapshot, TSnapshotKey, TSnapshotListener, TViewContext } from "../domains/snapshot.js";
+import type { TGraphSnapshot, TReadSnapshot, TSnapshotListener, TViewContext } from "../domains/snapshot.js";
 
-type THeld = { model: QuadGraphModel; key: TSnapshotKey };
 /** A read of a scope's snapshot that has started, with the quads that arrived since, which the read may not have found, until it ends. */
 export type TStartedRead = { received: TQuad[] | undefined };
 /** What a scope holds, and its newest read: what it returns, and its record while it runs. */
-type TScope = { held: THeld | undefined; newest: { started: TStartedRead; result: Promise<TReadSnapshot> } | undefined };
+type TScope = { held: QuadGraphModel | undefined; newest: { started: TStartedRead; result: Promise<TReadSnapshot> } | undefined };
 
 /** A scope's snapshot before anything is read into it. */
 const EMPTY: TGraphSnapshot = { quads: [], clusters: [] };
-
-const sameKey = (a: TSnapshotKey, b: TSnapshotKey): boolean =>
-	a.perTypeLimit === b.perTypeLimit && a.types === b.types && a.accessLevel === b.accessLevel && a.queries === b.queries;
 
 export class SnapshotStore {
 	readonly #scopes = new Map<string, TScope>();
@@ -48,13 +44,7 @@ export class SnapshotStore {
 	/** A scope's snapshot, read without a read; empty before anything is read into it. */
 	current(scope: string): TGraphSnapshot {
 		const held = this.#scope(scope).held;
-		return held === undefined ? EMPTY : held.model.snapshot;
-	}
-
-	/** The snapshot a scope holds under `key`, or undefined where it lacks one or holds one read under another key. */
-	heldUnder(scope: string, key: TSnapshotKey): TGraphSnapshot | undefined {
-		const held = this.#scope(scope).held;
-		return held !== undefined && sameKey(held.key, key) ? held.model.snapshot : undefined;
+		return held === undefined ? EMPTY : held.snapshot;
 	}
 
 	/**
@@ -81,33 +71,33 @@ export class SnapshotStore {
 
 	/** Holds the snapshot the read `started` returned for a scope, with the subjects the scope pins and the quads that arrived during the read, and
 	 *  notifies the scope's listeners. A snapshot whose read a later one overtook isn't held. */
-	adopt(scope: string, model: QuadGraphModel, key: TSnapshotKey, started: TStartedRead): void {
+	adopt(scope: string, model: QuadGraphModel, started: TStartedRead): void {
 		const st = this.#scope(scope);
 		if (st.newest?.started !== started) return;
-		if (st.held !== undefined) model.pin(st.held.model.pinnedSubjects);
+		if (st.held !== undefined) model.pin(st.held.pinnedSubjects);
 		if (started.received !== undefined) model.merge(started.received);
-		st.held = { model, key };
+		st.held = model;
 		this.#notify(scope);
 	}
 
 	/** Pin subjects into a scope so streamed data never evicts them, starting the scope with `fresh` where it lacks a snapshot. */
-	pin(scope: string, subjects: Iterable<string>, fresh: () => THeld): void {
-		this.#heldOrFresh(scope, fresh).model.pin(subjects);
+	pin(scope: string, subjects: Iterable<string>, fresh: () => QuadGraphModel): void {
+		this.#heldOrFresh(scope, fresh).pin(subjects);
 	}
 
 	/** Merge observed quads into every scope that holds a snapshot, each bounded by its own limit. Streamed data can arrive
 	 *  before a read, so the shared scope starts with `fresh` where it lacks a snapshot. */
-	merge(quads: readonly TQuad[], fresh: () => THeld): void {
+	merge(quads: readonly TQuad[], fresh: () => QuadGraphModel): void {
 		this.#heldOrFresh("", fresh);
 		for (const [scope, st] of this.#scopes) {
 			st.newest?.started.received?.push(...quads);
 			if (st.held === undefined) continue;
-			st.held.model.merge([...quads]);
+			st.held.merge([...quads]);
 			this.#notify(scope);
 		}
 	}
 
-	#heldOrFresh(scope: string, fresh: () => THeld): THeld {
+	#heldOrFresh(scope: string, fresh: () => QuadGraphModel): QuadGraphModel {
 		const st = this.#scope(scope);
 		if (st.held === undefined) st.held = fresh();
 		return st.held;
@@ -127,7 +117,7 @@ export class SnapshotStore {
 			if (changed !== undefined && scope !== changed) continue;
 			const held = this.#scopes.get(scope)?.held;
 			try {
-				fn(held === undefined ? null : held.model.snapshot, this.#context);
+				fn(held === undefined ? null : held.snapshot, this.#context);
 			} catch (err) {
 				this.failed(err);
 			}

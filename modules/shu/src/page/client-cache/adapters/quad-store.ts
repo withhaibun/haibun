@@ -2,7 +2,7 @@
  * The quads one actuality's database holds on the device. A quad observation is an upsert by subject, predicate and named
  * graph, so the database holds one row per fact rather than a row per update. Without IndexedDB (a report, or a context
  * without it) every read returns empty and a write is dropped. The database holds at most its bound: past it,
- * the records that hold the oldest quads are dropped whole, so a read doesn't show a part of a record as the record, and the database states how
+ * the records that changed least recently are dropped whole, so a read doesn't show a part of a record as the record, and the database states how
  * many quads it dropped (CA4D13).
  *
  * The page writes the database one write at a time, in the order the writes were requested, and the facts that arrive while
@@ -32,6 +32,10 @@ type THeld = { keys: IDBValidKey[]; rows: StoredQuad[] };
 
 /** The facts waiting for the next replace, by their subject, predicate and graph, and that replace. */
 type TWaiting = { facts: Map<string, TQuad>; written: Promise<void> };
+
+/** The keys of a record's rows, and how many of them a read by time hasn't passed. */
+type TRecordRows = { keys: IDBValidKey[]; left: number };
+const recordOf = ({ namedGraph, subject }: TQuad): string => `${namedGraph}|${subject}`;
 
 export class IndexedDbQuads implements TDeviceQuads {
 	readonly database: string;
@@ -81,8 +85,8 @@ export class IndexedDbQuads implements TDeviceQuads {
 		);
 	}
 
-	/** Holds each fact in place of the rows held under its subject, predicate and graph, and drops the records with the oldest quads
-	 *  past the bound. A fact the device holds as it is isn't written again: an object is compared as the JSON it is held as, so a record
+	/** Holds each fact in place of the rows held under its subject, predicate and graph, and drops the records that changed
+	 *  least recently past the bound. A fact the device holds as it is isn't written again: an object is compared as the JSON it is held as, so a record
 	 *  read back from the device compares as what was held, whenever it was held. Without IndexedDB, the facts drop. */
 	private async replace(quads: readonly TQuad[]): Promise<void> {
 		const held = await this.held(quads);
@@ -101,31 +105,58 @@ export class IndexedDbQuads implements TDeviceQuads {
 		await this.keepWithinBound();
 	}
 
-	/** Drops the records that hold the oldest quads past the bound, each whole, and adds the count dropped to what the database states it dropped. A write calls
-	 *  it in its turn, so two writes don't drop the same quads and count them twice. */
+	/** Drops the records whose newest quad is the oldest, each whole, until the graph is within the bound, and adds the count dropped to what the database states
+	 *  it dropped, so a record that changed in one field goes after the records that didn't change since. A write calls it in its turn, so two writes don't drop
+	 *  the same quads and count them twice. */
 	private async keepWithinBound(): Promise<void> {
 		const { held, dropped } = await this.saturation();
 		const excess = held - this.bound;
 		if (excess <= 0) return;
-		const oldest = await this.read(async (store) => storedQuads(await done(store.index(QUAD_INDEX.TIME).getAll(null, excess))));
-		if (oldest === undefined) return;
-		const records = [...new Map(oldest.map((quad) => [`${quad.namedGraph}|${quad.subject}`, quad])).values()];
-		const keys = await this.read((store) =>
-			Promise.all(
-				records.map(async ({ subject, namedGraph }) => {
-					const index = store.index(QUAD_INDEX.SUBJECT);
-					const [held, rows] = await Promise.all([done(index.getAllKeys(subject)), done(index.getAll(subject))]);
-					const quads = storedQuads(rows);
-					return held.filter((_, at) => itemAt(quads, at).namedGraph === namedGraph);
-				}),
-			),
-		);
-		if (keys === undefined) return;
-		const gone = keys.flat();
+		const gone = await this.leastRecent(excess);
+		if (gone === undefined) return;
 		await this.db.within("readwrite", [DEVICE_STORES.QUADS, DEVICE_STORES.META], (tx) => {
 			for (const key of gone) tx.objectStore(DEVICE_STORES.QUADS).delete(key);
 			tx.objectStore(DEVICE_STORES.META).put(dropped + gone.length, META_KEY.DROPPED);
 		});
+	}
+
+	/** The keys of the rows of the records that changed least recently, whole records and at least `excess` rows. It reads the rows in the order of their time, and a
+	 *  record is passed at its newest row, so it reads twice as many until enough records are passed. */
+	private async leastRecent(excess: number): Promise<IDBValidKey[] | undefined> {
+		const records = new Map<string, TRecordRows>();
+		const gone: IDBValidKey[] = [];
+		for (let passed = 0, take = excess; ; take *= 2) {
+			const oldest = await this.read(async (store) => storedQuads(await done(store.index(QUAD_INDEX.TIME).getAll(null, take))));
+			if (oldest === undefined) return undefined;
+			const met = oldest.slice(passed);
+			const unread = [...new Map(met.map((quad) => [recordOf(quad), quad]))].filter(([record]) => !records.has(record));
+			const rows = await this.rowsOf(unread.map(([, quad]) => quad));
+			if (rows === undefined) return undefined;
+			for (const [at, [record]] of unread.entries()) records.set(record, itemAt(rows, at));
+			for (const quad of met) {
+				const record = records.get(recordOf(quad));
+				if (record === undefined || --record.left > 0) continue;
+				gone.push(...record.keys);
+				if (gone.length >= excess) return gone;
+			}
+			if (oldest.length < take) return gone;
+			passed = oldest.length;
+		}
+	}
+
+	/** The rows of the record each of `quads` states a fact of, read in one transaction. */
+	private rowsOf(quads: readonly TQuad[]): Promise<TRecordRows[] | undefined> {
+		return this.read((store) =>
+			Promise.all(
+				quads.map(async ({ subject, namedGraph }) => {
+					const index = store.index(QUAD_INDEX.SUBJECT);
+					const [held, rows] = await Promise.all([done(index.getAllKeys(subject)), done(index.getAll(subject))]);
+					const stored = storedQuads(rows);
+					const keys = held.filter((_, at) => itemAt(stored, at).namedGraph === namedGraph);
+					return { keys, left: keys.length };
+				}),
+			),
+		);
 	}
 
 	/** Returns how full the database's graph is: what it holds, its bound, and how many quads it dropped to stay within it. */
