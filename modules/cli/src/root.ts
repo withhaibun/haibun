@@ -18,7 +18,7 @@ import { consolePrompter } from "@haibun/core/lib/prompts/root.js";
 import { staleRecordsPorts } from "@haibun/core/lib/records/root.js";
 import { eventSink } from "@haibun/core/lib/steps/root.js";
 import { watchEventLoop } from "@haibun/core/lib/adapters/event-loop-watch.js";
-import { checkoutsOf, fileOfSource, isInstalledPlace, untrackedAt } from "@haibun/core/lib/adapters/source-files.js";
+import { checkoutsOf, fileOfSource, isInstalledPlace, sourcePathOfFile, untrackedAt } from "@haibun/core/lib/adapters/source-files.js";
 import * as actualities from "./adapters/actualities.js";
 import { fileSystem, processes } from "./adapters/processes.js";
 import { permission, suiteLanes } from "./adapters/suite.js";
@@ -29,6 +29,8 @@ import { spaceFiles, wakeListeners } from "./adapters/spaces.js";
 import type { TCliPorts, TContainerPorts, THosts, TSupervisorPorts } from "./ports.js";
 import type { IQuadStore } from "@haibun/core/lib/steps/ports.js";
 import type { TEvidencePorts } from "./pipelines/group-evidence.js";
+import type { TRecordedResult } from "./pipelines/run-records.js";
+import { TEST_SUBJECT_KIND } from "@haibun/core/lib/domains/earl.js";
 import path from "node:path";
 import { namesPackage } from "@haibun/core/lib/actuality.js";
 
@@ -87,6 +89,13 @@ export const supervisorPorts: TSupervisorPorts = {
 
 /** The supervisor's ports, with the evidence of the runs a process starts read and changed in `store`, the process's own, where it records them. */
 export const ownEvidencePorts = (store: IQuadStore): TSupervisorPorts & TEvidencePorts => ({ ...supervisorPorts, ownEvidence: store });
+
+/** Returns each feature the actualities files of the checkout that holds `directory` record, with its config as the test subject and the source of its file. */
+export const resultsOf = async (directory: string): Promise<TRecordedResult[]> =>
+	(await actualities.recordedFeatures(path.resolve(directory))).map(({ config, file, ...feature }) => {
+		const sourcePath = sourcePathOfFile(file);
+		return { ...feature, subject: runSubject(config, TEST_SUBJECT_KIND.config), ...(sourcePath === undefined ? {} : { sourcePath }) };
+	});
 
 // C-DECISION: a page names a config by its source address, `/source/<package>/<path>`, since a record of a run doesn't state a path of the host.
 /** The file or directory a base names: by its path from `from`, by a package's export, which is found from `from` as Node finds a package, or by

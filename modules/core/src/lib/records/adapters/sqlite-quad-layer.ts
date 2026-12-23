@@ -11,8 +11,9 @@ export type TSqliteQuadLayerOptions = {
 	path: string;
 	/** Enable `PRAGMA journal_mode = WAL` and `PRAGMA synchronous = FULL` for crash-safe file writes. */
 	wal: boolean;
-	/** Open in read-only mode, refusing all mutations. */
-	readOnly: boolean;
+	/** Whether the file holds only what can be made again, such as the evidence of tests a run repeats: opening a file whose quads are laid out
+	 *  otherwise then empties it. A file that isn't disposable is refused, as it is. */
+	disposable: boolean;
 	/** The most quads the database holds. A write of a quad it doesn't hold, once it holds this many, is refused. */
 	bound: number;
 };
@@ -46,6 +47,8 @@ const SqliteErrorSchema = z.object({ errcode: z.number() });
  *  target's id beside the edge, so the object's type is in a quad's key, where SQLite would hold each null apart from every other. */
 const LITERAL = "";
 
+const MEMORY_PATH = ":memory:";
+
 /** The columns of the table of quads, and the key that names one. */
 const QUADS_COLUMNS = `(
 	named_graph  TEXT NOT NULL,
@@ -58,22 +61,36 @@ const QUADS_COLUMNS = `(
 	PRIMARY KEY (named_graph, subject, predicate, object_json, object_type)
 )`;
 
-/** Whether the file holds a table of quads whose key doesn't hold the object's type. */
-const KEY_WITHOUT_TYPE_SQL = "SELECT 1 FROM pragma_table_info('quads') WHERE name = 'object_type' AND pk = 0";
-// C-DECISION: a file whose quads were keyed without the object's type is keyed again as it opens, with each quad it holds, since a store of
-// records and an archive outlive the code that made them. A read-only connection reads such a file as it is.
-/** Keys the quads of a file by their object's type too: SQLite changes no key in place, so the rows move to a table of the new key. */
-const KEY_BY_TYPE_SQL = `
-CREATE TABLE quads_by_type ${QUADS_COLUMNS};
-INSERT INTO quads_by_type SELECT named_graph, subject, predicate, object_json, COALESCE(object_type, '${LITERAL}'), access_level, timestamp FROM quads ORDER BY rowid ASC;
-DROP TABLE quads;
-ALTER TABLE quads_by_type RENAME TO quads;
-`;
+/** The columns of the table `quads` of a file, each with its type, whether it refuses null, its default and its place in the key. */
+const LAYOUT_SQL = "SELECT name, type, [notnull], dflt_value, pk FROM pragma_table_info('quads')";
+
+/** Returns the layout of the quads `db` holds as text, which is empty where it holds no table of them. */
+const layoutOf = (db: DatabaseSync): string =>
+	db
+		.prepare(LAYOUT_SQL)
+		.all()
+		.map((column) => Object.values(column).join(" "))
+		.join(", ");
+
+/** Returns the layout this layer reads and writes, as SQLite states the one `QUADS_COLUMNS` makes. */
+function ownLayout(): string {
+	const db = new DatabaseSync(MEMORY_PATH);
+	try {
+		db.exec(`CREATE TABLE quads ${QUADS_COLUMNS}`);
+		return layoutOf(db);
+	} finally {
+		db.close();
+	}
+}
+
+// C-DECISION: a file laid out otherwise is never converted. A disposable one starts again empty, as a file that isn't there does, and one that
+// may hold the only copy of its records is refused and left as it is.
+/** Removes the tables of a file, whose triggers and indexes go with them. */
+const EMPTY_SQL = "DROP TABLE IF EXISTS quads; DROP TABLE IF EXISTS meta;";
 
 const SCHEMA_SQL = `
 CREATE TABLE IF NOT EXISTS quads ${QUADS_COLUMNS};
 CREATE INDEX IF NOT EXISTS idx_quads_graph_subject   ON quads (named_graph, subject);
-DROP INDEX IF EXISTS idx_quads_graph_predicate;
 CREATE INDEX IF NOT EXISTS idx_quads_graph_predicate_object ON quads (named_graph, predicate, object_json);
 CREATE INDEX IF NOT EXISTS idx_quads_graph_object    ON quads (named_graph, object_json);
 CREATE INDEX IF NOT EXISTS idx_quads_graph_time      ON quads (named_graph, timestamp);
@@ -87,9 +104,7 @@ CREATE TRIGGER IF NOT EXISTS quads_held_removed AFTER DELETE ON quads BEGIN UPDA
 `;
 
 /** The read of each quad's row, whose conditions follow. */
-const SELECT_QUADS = `SELECT named_graph, subject, predicate, object_json, COALESCE(object_type, '${LITERAL}') AS object_type, access_level, timestamp FROM quads`;
-
-const MEMORY_PATH = ":memory:";
+const SELECT_QUADS = `SELECT named_graph, subject, predicate, object_json, object_type, access_level, timestamp FROM quads`;
 
 /** The type of a quad's object as its row states it. */
 const typeOf = ({ objectType }: TQuad): string => (objectType === undefined ? LITERAL : objectType);
@@ -109,15 +124,16 @@ function rowToQuad(raw: unknown): TQuad {
 
 /**
  * SQLite-backed implementation of `IQuadLayer` over Node's built-in `node:sqlite`.
- * Supports `:memory:` or file-backed persistence, optional WAL durability, and `readOnly` mode.
+ * Supports `:memory:` or file-backed persistence, and optional WAL durability.
  */
 /** The statement that a store holds its bound of quads, which a refused write states with the subject it refused. */
 export const storeFullStatement = (path: string, held: number): string => `the store at ${path} is full: it has ${held} quads, which is its configured limit`;
 /** The refusal of a store whose bound is not a whole number above 0, naming the bound it was configured with. */
 export const storeLimitRefusal = (path: string, bound: number): string =>
 	`the store at ${path} is configured with a limit of ${bound} quads. The limit must be a whole number above 0.`;
-/** The message for a write to a store that was opened read-only. */
-export const storeReadOnlyRefusal = (path: string): string => `the store at ${path} was opened read-only, so it can't be written to`;
+/** The refusal of a file whose quads are laid out otherwise than this layer reads them, where it may hold the only copy of its records. */
+export const storeLayoutRefusal = (path: string): string =>
+	`the store at ${path} has a different layout from the one this version reads, so it was left unchanged. Name another file for the store.`;
 /** The refusal of a change in a transaction that SQLite ended after an earlier error, such as a full disk. */
 export const transactionEndedRefusal = (path: string): string =>
 	`an earlier error ended the transaction on the store at ${path}, so none of its changes were kept. Free disk space if the disk is full, then try again.`;
@@ -130,10 +146,10 @@ export class SqliteQuadLayer implements IQuadLayer {
 	/** How long, in ms, the transactions of this layer have held the process. */
 	#heldMs = 0;
 
-	readonly #insertStmt: StatementSync | undefined;
+	readonly #insertStmt: StatementSync;
 	readonly #heldStmt: StatementSync;
-	readonly #countStmt: StatementSync | undefined;
-	readonly #deleteStmt: StatementSync | undefined;
+	readonly #countStmt: StatementSync;
+	readonly #deleteStmt: StatementSync;
 	readonly #selectAllStmt: StatementSync;
 	readonly #selectGraphsStmt: StatementSync;
 	readonly #selectByGraphStmt: StatementSync;
@@ -147,27 +163,27 @@ export class SqliteQuadLayer implements IQuadLayer {
 	constructor(opts: TSqliteQuadLayerOptions) {
 		if (!Number.isInteger(opts.bound) || opts.bound < 1) throw new Error(storeLimitRefusal(opts.path, opts.bound));
 		this.#opts = opts;
-		this.#db = new DatabaseSync(opts.path, { readOnly: opts.readOnly, timeout: STORE_BUSY_WAIT_MS });
-		if (!opts.readOnly) {
-			if (opts.wal && opts.path !== MEMORY_PATH) {
-				this.#db.exec("PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL;");
+		this.#db = new DatabaseSync(opts.path, { timeout: STORE_BUSY_WAIT_MS });
+		if (opts.wal && opts.path !== MEMORY_PATH) this.#db.exec("PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL;");
+		// The layout is read, the count taken and its triggers made in one transaction, so no other connection's change falls between them.
+		this.transact(() => {
+			const layout = layoutOf(this.#db);
+			if (layout !== "" && layout !== ownLayout()) {
+				if (!opts.disposable) throw new Error(storeLayoutRefusal(opts.path));
+				this.#db.exec(EMPTY_SQL);
 			}
-			// The count is taken and its triggers made in one transaction, so no other connection's insert falls between them.
-			this.transact(() => {
-				if (this.#db.prepare(KEY_WITHOUT_TYPE_SQL).get() !== undefined) this.#db.exec(KEY_BY_TYPE_SQL);
-				this.#db.exec(SCHEMA_SQL);
-			});
-			this.#insertStmt = this.#db.prepare(
-				`INSERT INTO quads (named_graph, subject, predicate, object_json, object_type, access_level, timestamp)
-				 VALUES (?, ?, ?, ?, ?, ?, ?)
-				 ON CONFLICT (named_graph, subject, predicate, object_json, object_type) DO UPDATE SET
-				   access_level = excluded.access_level,
-				   timestamp = excluded.timestamp`,
-			);
-			this.#deleteStmt = this.#db.prepare("DELETE FROM quads WHERE named_graph = ? AND subject = ? AND predicate = ? AND object_json = ? AND object_type = ?");
-		}
+			this.#db.exec(SCHEMA_SQL);
+		});
+		this.#insertStmt = this.#db.prepare(
+			`INSERT INTO quads (named_graph, subject, predicate, object_json, object_type, access_level, timestamp)
+			 VALUES (?, ?, ?, ?, ?, ?, ?)
+			 ON CONFLICT (named_graph, subject, predicate, object_json, object_type) DO UPDATE SET
+			   access_level = excluded.access_level,
+			   timestamp = excluded.timestamp`,
+		);
+		this.#deleteStmt = this.#db.prepare("DELETE FROM quads WHERE named_graph = ? AND subject = ? AND predicate = ? AND object_json = ? AND object_type = ?");
 		this.#heldStmt = this.#db.prepare("SELECT 1 FROM quads WHERE named_graph = ? AND subject = ? AND predicate = ? AND object_json = ? AND object_type = ?");
-		this.#countStmt = opts.readOnly ? undefined : this.#db.prepare(`SELECT CAST(value AS INTEGER) AS held FROM meta WHERE key = '${HELD_KEY}'`);
+		this.#countStmt = this.#db.prepare(`SELECT CAST(value AS INTEGER) AS held FROM meta WHERE key = '${HELD_KEY}'`);
 		this.#selectAllStmt = this.#db.prepare(`${SELECT_QUADS} ORDER BY rowid ASC`);
 		this.#selectGraphsStmt = this.#db.prepare("SELECT DISTINCT named_graph FROM quads");
 		this.#selectByGraphStmt = this.#db.prepare(`${SELECT_QUADS} WHERE named_graph = ? ORDER BY rowid ASC`);
@@ -181,17 +197,13 @@ export class SqliteQuadLayer implements IQuadLayer {
 
 	/** Returns the number of quads the file holds, as the last committed transaction of any connection to it left it. */
 	#count(): number {
-		return HeldRowSchema.parse(this.#countStmt?.get()).held;
+		return HeldRowSchema.parse(this.#countStmt.get()).held;
 	}
 
 	/** Human-readable summary of the store's backing path and durability mode. */
 	describe(): string {
-		const mode = this.#opts.readOnly ? ", read-only" : this.#opts.wal && this.#opts.path !== MEMORY_PATH ? ", WAL" : "";
+		const mode = this.#opts.wal && this.#opts.path !== MEMORY_PATH ? ", WAL" : "";
 		return `sqlite ${this.#opts.path}${mode}`;
-	}
-
-	private assertWritable(): void {
-		if (this.#opts.readOnly) throw new Error(storeReadOnlyRefusal(this.#opts.path));
 	}
 
 	*[Symbol.iterator](): IterableIterator<TQuad> {
@@ -201,7 +213,6 @@ export class SqliteQuadLayer implements IQuadLayer {
 	/** Adds a quad, or replaces the one held under its graph, subject, predicate, object and object's type. Throws where the quad is new and the
 	 *  database holds its bound. */
 	add(quad: TQuad): void {
-		this.assertWritable();
 		const [object, type] = [JSON.stringify(quad.object), typeOf(quad)];
 		this.#within(() => {
 			const isNew = this.#heldStmt.get(quad.namedGraph, quad.subject, quad.predicate, object, type) === undefined;
@@ -210,13 +221,12 @@ export class SqliteQuadLayer implements IQuadLayer {
 				throw new Error(
 					`${storeFullStatement(this.#opts.path, held)}, so ${quad.subject} can't be written. Remove the store's file to start an empty one, or raise the store's configured limit.`,
 				);
-			this.#insertStmt?.run(quad.namedGraph, quad.subject, quad.predicate, object, type, quad.accessLevel, quad.timestamp);
+			this.#insertStmt.run(quad.namedGraph, quad.subject, quad.predicate, object, type, quad.accessLevel, quad.timestamp);
 		});
 	}
 
 	delete(quad: TQuad): void {
-		this.assertWritable();
-		this.#deleteStmt?.run(quad.namedGraph, quad.subject, quad.predicate, JSON.stringify(quad.object), typeOf(quad));
+		this.#deleteStmt.run(quad.namedGraph, quad.subject, quad.predicate, JSON.stringify(quad.object), typeOf(quad));
 	}
 
 	graphs(): string[] {
@@ -251,14 +261,12 @@ export class SqliteQuadLayer implements IQuadLayer {
 	}
 
 	removeWhere(candidates: Iterable<TQuad>, matches: (quad: TQuad) => boolean): TQuad[] {
-		this.assertWritable();
 		const removed = [...candidates].filter(matches);
 		for (const quad of removed) this.delete(quad);
 		return removed;
 	}
 
 	clear(): void {
-		this.assertWritable();
 		this.#db.exec("DELETE FROM quads");
 	}
 
@@ -269,7 +277,6 @@ export class SqliteQuadLayer implements IQuadLayer {
 
 	/** Runs `fn` in one transaction, or in a savepoint of the transaction in progress, so a failure of `fn` undoes its own changes alone. */
 	transact<T>(fn: () => T): T {
-		this.assertWritable();
 		return this.#txDepth > 0 ? this.#inSavepoint(fn) : this.#inTransaction(fn);
 	}
 

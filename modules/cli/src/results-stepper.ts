@@ -1,0 +1,35 @@
+/**
+ * ResultsStepper reads the test results a repository keeps in its actualities files into actuality's store, as the EARL assertions a run writes
+ * of its features, so a record that conforms to a feature's file, such as a row of a plan, reads the feature's verdict.
+ */
+import { AStepper, PROCESS_GRANT, type IHasCycles, type IStepperCycles } from "@haibun/core/lib/astepper.js";
+import { actionOK } from "@haibun/core/lib/domains/util.js";
+import { DOMAIN_FILE_PATH } from "@haibun/core/lib/domains/domains.js";
+import { earlDomainDefinitions } from "@haibun/core/lib/domains/earl.js";
+import { stepRecordOf } from "@haibun/core/lib/seq-path.js";
+import { recordTime } from "@haibun/core/lib/actuality/domains/record-time.js";
+import { declareSteps } from "@haibun/core/lib/steps/domains/stepper.js";
+import { writeRecordedResults } from "./pipelines/run-records.js";
+import { resultsOf } from "./root.js";
+
+export default class ResultsStepper extends AStepper implements IHasCycles {
+	description = "Imports the test results a repository keeps in its actualities files";
+
+	cycles: IStepperCycles = { getConcerns: () => ({ domains: earlDomainDefinitions, phrases: { importResults: "import the test results of repository" } }) };
+
+	steps = declareSteps({
+		importResults: {
+			processGrants: [PROCESS_GRANT.childProcess],
+			gwta: `import the test results of repository {path: ${DOMAIN_FILE_PATH}}`,
+			description:
+				"Reads each actualities.json file of a git repository and records how each feature ended, as an EARL assertion that links the feature's file. Only runs of the feature as its file is now count: it failed if any of them failed, passed if at least one passed and none failed, and is untested otherwise.",
+			contract: { assumed: true, changes: [] },
+			readsQualifiers: ["atAccess"],
+			action: async ({ path }, featureStep) => {
+				const world = this.getWorld();
+				await writeRecordedResults(world.shared.getStore(), await resultsOf(path), stepRecordOf(world.tag, featureStep.seqPath), recordTime(world));
+				return actionOK();
+			},
+		},
+	});
+}

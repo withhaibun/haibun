@@ -26,7 +26,7 @@ import { isDeepStrictEqual } from "node:util";
 import * as z from "zod";
 import type { TSpecl } from "@haibun/core/lib/actuality.js";
 import type { TRunPolicyConfig } from "@haibun/core/run-policy/domains/run-policy.js";
-import { BASE_PREFIX, EVENT_TYPE, NDJSON, PORT_OFFSET, RECORDED_STATUS, STAY, type TExecutorResult } from "@haibun/core/lib/domains/protocol.js";
+import { BASE_PREFIX, EVENT_TYPE, NDJSON, PORT_OFFSET, RECORDED_STATUS, STAY, type TExecutorResult, type TRecordedStatus } from "@haibun/core/lib/domains/protocol.js";
 import {
 	ACTUALITIES_FILE,
 	dependencyRoots,
@@ -37,6 +37,8 @@ import {
 	sameSourceKeyRefusal,
 	sourcesDigest,
 } from "@haibun/core/lib/adapters/dependency-state.js";
+import { listedFiles } from "@haibun/core/lib/adapters/listed-files.js";
+import { CONFIG_JSON } from "../domains/config-file.js";
 import { sourceReachIn } from "@haibun/core/lib/adapters/source-reach.js";
 import { expandedBackgrounds } from "@haibun/core/lib/actuality/adapters/expanded-backgrounds.js";
 import type { TModuleOptions } from "@haibun/core/lib/world.js";
@@ -132,6 +134,8 @@ export function actualityConditions(c: Omit<TActualityConditions, "externalDirec
 	return sha256(stable(keyed)).slice(0, 16);
 }
 
+/** The separator of the bases an actuality's line states. */
+const BASES_SEPARATOR = ", ";
 /** An actuality's place in the actualities file: the file, the machine, the conditions, the filter comma-joined, the digest of the
  *  present content of each dependency, the bases relative to the repository's top, comma-joined, which the actuality's line states,
  *  and each feature file's digest by its path. `digest` leaves the feature files out, so a change to one feature is a change to it alone. */
@@ -215,7 +219,7 @@ export async function verificationOf(c: TActualityConditions, hashed = rootHashe
 	const cleared = (c.specl.clears === undefined ? [] : c.specl.clears).map((at) => path.resolve(c.cwd, at));
 	const inputs = directories.filter(({ directory }) => !cleared.includes(directory)).map(({ key }) => key);
 	const external = externalState(directories);
-	const [file, machine, filter, bases] = [path.join(configDir, ACTUALITIES_FILE), machineKey(), c.filter.join(","), c.bases.map(fromTop).join(", ")];
+	const [file, machine, filter, bases] = [path.join(configDir, ACTUALITIES_FILE), machineKey(), c.filter.join(","), c.bases.map(fromTop).join(BASES_SEPARATOR)];
 	const served = Object.fromEntries([...reach.served].map(([name, keys]) => [name, [...keys]]));
 	const verification = { file, machine, conditions, filter, digest, bases, sources: sources.digests, external, inputs, served, store: path.join(top, RECORDS_STORE_FILE) };
 	if (reach.backgrounds.size === 0) return verification;
@@ -268,6 +272,39 @@ function writeActualities(file: string, actualities: TActualityFile, schema: str
 	const beside = `${file}.${process.pid}`;
 	nodeFS.writeFileSync(beside, `${JSON.stringify(payload, null, "\t")}\n`);
 	nodeFS.renameSync(beside, file);
+}
+
+/** The statement that no git checkout holds the directory whose results a read names. */
+export const noCheckoutRefusal = (directory: string): string => `${directory} isn't inside a git checkout, so it has no recorded results to read. Name a directory of a checkout.`;
+
+/** A feature as a repository's actualities files record it: the config.json of its group, its path and name, its file, and how it ended in each
+ *  actuality that ran it as its file is now. */
+export type TRecordedFeature = { readonly config: string; readonly path: string; readonly name: string; readonly file: string; readonly ended: readonly TRecordedStatus[] };
+
+// C-DECISION: an entry states its bases and not which config of its group ran, so each feature is of the group's own config, its config.json.
+/** Returns each feature that the actualities files of the checkout holding `directory` record and that the checkout still holds. An actuality that
+ *  ran a feature whose file was different states nothing of the feature as it is now. */
+export async function recordedFeatures(directory: string): Promise<TRecordedFeature[]> {
+	const hashed = rootHashes();
+	const top = await repositoryTop(directory, hashed);
+	if (top === undefined) throw new Error(noCheckoutRefusal(directory));
+	const recorded = new Map<string, TRecordedFeature>();
+	for (const at of listedFiles(top, [ACTUALITIES_FILE, `:(glob)**/${ACTUALITIES_FILE}`])) {
+		const file = path.join(top, at);
+		const config = path.join(path.dirname(file), CONFIG_JSON);
+		for (const { actuality, features } of Object.values(readActualities(file)).flatMap(Object.values<TActualityEntry>)) {
+			const sources = await featureSources(actuality.text.split(BASES_SEPARATOR), top, hashed);
+			for (const [feature, { text, status, digest }] of Object.entries(features)) {
+				const present = sources?.digests[feature];
+				const dir = sources?.dirs.find((features) => nodeFS.existsSync(path.join(path.dirname(features), feature)));
+				if (present === undefined || dir === undefined) continue;
+				const key = `${config} ${feature}`;
+				const ended = [...(recorded.get(key)?.ended ?? []), ...(digest?.[FEATURE_SOURCE] === present ? [status] : [])];
+				recorded.set(key, { config, path: feature, name: text, file: path.join(path.dirname(dir), feature), ended });
+			}
+		}
+	}
+	return [...recorded.values()];
 }
 
 /** The digest of each external directory the group's last actuality under these conditions on this machine left, as its launcher stated

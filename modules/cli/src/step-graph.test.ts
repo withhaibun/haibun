@@ -10,11 +10,12 @@ import VariablesStepper from "@haibun/core/steps/variables-stepper.js";
 import InstanceStepper from "./instance-stepper.js";
 import TestRunnerStepper from "./test-runner-stepper.js";
 import ContainerStepper from "./container-stepper.js";
+import ResultsStepper from "./results-stepper.js";
 
 describe("the typed step graph of cli's steppers", () => {
 	it("has only the findings its baseline records", { timeout: 60_000 }, async () => {
 		await expectStepGraphAsRecorded({
-			owned: [InstanceStepper, TestRunnerStepper, ContainerStepper],
+			owned: [InstanceStepper, TestRunnerStepper, ContainerStepper, ResultsStepper],
 			alongside: [Haibun, VariablesStepper],
 			baselineFile: path.join(import.meta.dirname, "step-graph.baseline.json"),
 			sourceDir: import.meta.dirname,

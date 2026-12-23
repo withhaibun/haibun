@@ -38,7 +38,6 @@ import { DECLARED_READ_BOUND, exceeded } from "./declared-edge-reads.js";
 import { EARL_TEST_REQUIREMENT } from "../../domains/vocabularies.js";
 import { directStaleRecordsPorts } from "../../test/stale-records-ports.js";
 import { ACTION_STATUS, type TActionStatus } from "../../domains/action-status.js";
-import { RECORDS_STORE_TYPES } from "../domains/suite.js";
 
 const TASK = "Task";
 const NOTE = "Remark";
@@ -243,28 +242,6 @@ describe("readTaskStates", () => {
 		).toEqual([[], []]);
 		await runAsInstance(() => writeEarlAssertions(store, asserted("step 3", EARL_OUTCOME.passed, WAYPOINT_AT_PATH), "2026-12-06T00:02:00.000Z"));
 		expect((await states()).tasks.map((each) => each.states)).toEqual([[TASK_STATE.verified], []]);
-	});
-
-	it("reads a test's latest verdict from the repository's store attached beside the instance's own", async () => {
-		const { store, ports } = storeWithPorts();
-		const suite = storeWithPorts();
-		await store.merge(taskNode("released", ACTION_STATUS.completed, { [LinkRelations.CONFORMS_TO.rel]: releaseDocument }));
-		await store.merge(taskNode("ran", ACTION_STATUS.completed, { [LinkRelations.CONFORMS_TO.rel]: referenceTo(EARL_LABEL.testCase, FEATURE_AT_PATH.id) }));
-		await runAsInstance(() => writeEarlAssertions(suite.store, asserted("step 1", EARL_OUTCOME.passed, FEATURE_AT_PATH), "2026-12-06T00:00:00.000Z"));
-		const unverified = { prerequisites: [], waitsFor: [], unresolved: [], states: [] };
-		expect(await readTaskStates(ports, ["released", "ran"].map(task)), "the instance's own store holds no assertion").toEqual({
-			tasks: [
-				{ ...task("released"), ...unverified },
-				{ ...task("ran"), ...unverified },
-			],
-		});
-		store.attachReadOnly(suite.store, RECORDS_STORE_TYPES);
-		expect(await readTaskStates(ports, ["released", "ran"].map(task))).toEqual({
-			tasks: [
-				{ ...task("released"), ...unverified, states: [TASK_STATE.verified] },
-				{ ...task("ran"), ...unverified, states: [TASK_STATE.verified] },
-			],
-		});
 	});
 
 	it("reads the prerequisites of the task a task is part of, and a parent's parts, from what the store holds", async () => {

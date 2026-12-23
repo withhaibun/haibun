@@ -106,8 +106,8 @@ export type TSuiteRun = (args: readonly string[], cwd: string, label: string) =>
  *  the port a stepper listens on where the option is unset. */
 export type TSuite = { concurrency: number; rehearsalConcurrency: number; instanceCapacity: number; portOptions(steppers: readonly TStepperEntry[]): Promise<TDeclaredPort[]> };
 
-/** Opens a repository's store of records at the file `file`, which outlives each run, read-only where `readOnly` states it. */
-export type TRecordsStore = (file: string, readOnly: boolean) => IQuadLayer;
+/** Opens a repository's store of records at the file `file`, which outlives each run. */
+export type TRecordsStore = (file: string) => IQuadLayer;
 
 /** The hosts a supervisor calls: one handshake attempt with an instance, and the steps of a host, each call signed through `sign`. */
 export type THosts = { begin(origin: string): Promise<THandshake>; steps(origin: string, sign: TRequestSigner): TRemoteSteps };

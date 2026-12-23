@@ -1,0 +1,106 @@
+// Tests the import of a repository's test results from its actualities files into actuality's store.
+import { execFileSync } from "node:child_process";
+import nodeFS from "node:fs";
+import path from "node:path";
+import { describe, expect, it } from "vitest";
+import Haibun from "@haibun/core/steps/haibun-stepper.js";
+import VariablesStepper from "@haibun/core/steps/variables-stepper.js";
+import WayfareStepper from "@haibun/core/steps/wayfare-stepper.js";
+import LogicStepper from "@haibun/logic/logic-stepper.js";
+import { recordCriterionAddress, type TUnification } from "@haibun/core/lib/domains/goal-resolution.js";
+import { ACTUALITIES_FILE } from "@haibun/core/lib/adapters/dependency-state.js";
+import { gitEnv } from "@haibun/core/lib/adapters/listed-files.js";
+import { Access, AccessQuery } from "@haibun/core/lib/domains/access-levels.js";
+import { FEATURE_SOURCE } from "@haibun/core/lib/domains/digest.js";
+import { EARL_LABEL, EARL_OUTCOME, TEST_SUBJECT_KIND } from "@haibun/core/lib/domains/earl.js";
+import { MAX_PAGE_ROWS } from "@haibun/core/lib/domains/hypermedia.js";
+import { RECORDED_STATUS, VERDICT, type TRecordedStatus } from "@haibun/core/lib/domains/protocol.js";
+import { readUpTo } from "@haibun/core/lib/records/pipelines/record-reads.js";
+import { readSuiteRuns } from "@haibun/core/lib/records/pipelines/suite-runs.js";
+import { featureTestId } from "@haibun/core/lib/records/derivations/suite-runs.js";
+import { taskStatesPorts } from "@haibun/core/lib/records/root.js";
+import { failWithDefaults, passWithDefaults } from "@haibun/core/lib/test/lib.js";
+import { testTempDir } from "@haibun/core/lib/test/temp-dir.js";
+import { runSubject } from "./adapters/run-subject.js";
+import { noCheckoutRefusal } from "./adapters/actualities.js";
+import ResultsStepper from "./results-stepper.js";
+
+const [PASSED, FAILED, NOT_RUN, GONE] = ["passed", "failed", "not-run", "gone"].map((name) => `/features/${name}.feature`) as [string, string, string, string];
+
+/** Makes a repository of a package whose group `tests` holds a feature file for each path but GONE, and records in the group's actualities file
+ *  each of `runs`, one entry for each, which states how each feature it ran ended and whether its file was as it is now. */
+function aRepository(runs: readonly Record<string, { status: TRecordedStatus; present: boolean }>[]): { dir: string; config: string } {
+	const dir = testTempDir("haibun-results-");
+	const git = (...args: string[]) => execFileSync("git", args, { cwd: dir, env: gitEnv(), encoding: "utf-8" }).trim();
+	git("init", "-q");
+	nodeFS.mkdirSync(path.join(dir, "tests", "features"), { recursive: true });
+	nodeFS.writeFileSync(path.join(dir, "package.json"), JSON.stringify({ name: "results" }));
+	for (const at of [PASSED, FAILED, NOT_RUN]) nodeFS.writeFileSync(path.join(dir, "tests", at), `${at}\n`);
+	const line = (at: string, status: TRecordedStatus, present: boolean) => ({
+		text: at,
+		status,
+		tookMs: 100,
+		steps: 1,
+		digest: { [FEATURE_SOURCE]: present ? git("hash-object", path.join("tests", at)) : "another" },
+	});
+	const entries = runs.map((run, at) => [
+		`run-${at}`,
+		{
+			actuality: { text: "tests", status: RECORDED_STATUS.completed, tookMs: 100 },
+			features: Object.fromEntries(Object.entries(run).map(([feature, { status, present }]) => [feature, line(feature, status, present)])),
+		},
+	]);
+	nodeFS.writeFileSync(path.join(dir, "tests", ACTUALITIES_FILE), JSON.stringify({ machine: Object.fromEntries(entries) }));
+	return { dir, config: path.join(dir, "tests", "config.json") };
+}
+
+describe("a repository's test results", () => {
+	it("are asserted of each feature the repository holds: passed where one run of its present file passed and none failed, failed where one failed, and else untested", async () => {
+		const [passed, failed] = [RECORDED_STATUS.completed, RECORDED_STATUS.failed].map((status) => ({ status, present: true })) as [
+			{ status: TRecordedStatus; present: boolean },
+			{ status: TRecordedStatus; present: boolean },
+		];
+		const { dir, config } = aRepository([
+			{ [PASSED]: passed, [FAILED]: passed, [NOT_RUN]: { ...passed, present: false } },
+			{ [PASSED]: { ...failed, present: false }, [FAILED]: failed },
+		]);
+		const { world } = await passWithDefaults(`at access public, import the test results of repository "${dir}"\nset unification from show unification`, [
+			Haibun,
+			VariablesStepper,
+			WayfareStepper,
+			LogicStepper,
+			ResultsStepper,
+		]);
+		const runs = await readSuiteRuns(taskStatesPorts(world));
+		if ("refused" in runs) throw new Error("the read of the results was refused");
+		expect(runs.configs).toEqual([runSubject(config, TEST_SUBJECT_KIND.config).id]);
+		expect(
+			runs.features.map(({ path: at, outcome, sourcePath }) => ({ at, outcome, sourcePath })).sort((a, b) => (a.at < b.at ? -1 : 1)),
+			"each feature links its file, by which a record conforms to it",
+		).toEqual([
+			{ at: FAILED, outcome: EARL_OUTCOME.failed, sourcePath: `results/tests${FAILED}` },
+			{ at: NOT_RUN, outcome: EARL_OUTCOME.untested, sourcePath: `results/tests${NOT_RUN}` },
+			{ at: PASSED, outcome: EARL_OUTCOME.passed, sourcePath: `results/tests${PASSED}` },
+		]);
+		const { criteria } = (await world.shared.get("unification")) as TUnification;
+		const verdictOf = (at: string) =>
+			criteria.find(
+				({ address }) => address === recordCriterionAddress({ persistedAs: EARL_LABEL.testCase, id: featureTestId(runSubject(config, TEST_SUBJECT_KIND.config).id, at) }),
+			)?.verdict;
+		expect([PASSED, FAILED, NOT_RUN].map(verdictOf), "each feature is a criterion of the unification by its verdict").toEqual([VERDICT.proved, VERDICT.refuted, VERDICT.unknown]);
+		const assertions = await readUpTo(world.shared.getStore(), { accessLevel: AccessQuery.all, label: EARL_LABEL.assertion }, MAX_PAGE_ROWS);
+		expect(new Set(assertions.map(({ accessLevel }) => accessLevel)), "an import states its results at the level its line states").toEqual(new Set([Access.public]));
+	});
+
+	it("leave out a feature whose file the repository no longer holds", async () => {
+		const { dir } = aRepository([{ [GONE]: { status: RECORDED_STATUS.completed, present: false } }]);
+		const { world } = await passWithDefaults(`import the test results of repository "${dir}"`, [Haibun, ResultsStepper]);
+		expect(await readSuiteRuns(taskStatesPorts(world))).toEqual({ configs: [], features: [], waypoints: [] });
+	});
+
+	it("aren't read from a directory outside a git checkout", async () => {
+		const dir = testTempDir("haibun-no-checkout-");
+		const result = await failWithDefaults(`import the test results of repository "${dir}"`, [Haibun, ResultsStepper]);
+		expect(JSON.stringify(result.featureResults[0]?.stepResults)).toContain(noCheckoutRefusal(dir));
+	});
+});

@@ -49,8 +49,8 @@ runs one config the same way, and `haibun-cli modules/shu/tests a-` runs its fea
 a group whose last pass holds against its present dependencies. The evidence it reads is the repository's store of records
 (`capture/records.sqlite`), which each run writes and git doesn't hold, so a clean checkout runs every feature. A run that a feature
 starts, such as `run all the tests in`, is recorded in the store of the process that started it, which reads and clears its evidence
-there, so a feature's runs don't reach the repository's store. A config that states `"readsRecords": true` reads the repository's store
-beside its own, without writing to it. The first run of a clean checkout makes the store and states its file.
+there, so a feature's runs don't reach the repository's store. The store is a cache: a run makes it where it isn't there, and starts it
+again empty where its layout isn't the one this version reads, and nothing but `--once` reads it.
 
 A suite runs its configs at once where the ports they open lie more than 20 apart, and a stepper option declares a port it opens
 (`port` in its declaration). It also counts the instances a config declares: its own, beside every instance config under its directory and
@@ -71,6 +71,10 @@ both branches changed keeps the current branch's durations and leaves out its di
 each branch read. A linked worktree holds its hooks and its driver in its
 own configuration, so `npm install` in a worktree leaves the main checkout's settings as they are. Core's repository rules report each
 actualities file that `.gitattributes` doesn't merge through the driver.
+
+These files are the source of the repository's test results. `import the test results of repository {path}`
+(`@haibun/cli/results-stepper`) records them as EARL assertions in the store of the instance that runs it, so a record that conforms to a
+feature's file reads its verdict. Only a run of the feature as its file is now counts.
 
 ## Developing a repository on Haibun
 

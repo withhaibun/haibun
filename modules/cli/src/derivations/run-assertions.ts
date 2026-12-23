@@ -4,7 +4,7 @@
  * how the feature ended, or the verdict the waypoint's proof gave with the lines beneath it as they ran.
  */
 import { EARL_OUTCOME, TEST_CASE_KIND, waypointAssertions as assertedWaypoint, type TEarlAssertions } from "@haibun/core/lib/domains/earl.js";
-import { LIFECYCLE_STAGE, STATUS, VERDICT_MARK, type TStepEvent, type TVerdict } from "@haibun/core/lib/domains/protocol.js";
+import { LIFECYCLE_STAGE, RECORDED_STATUS, STATUS, VERDICT_MARK, type TRecordedStatus, type TStepEvent, type TVerdict } from "@haibun/core/lib/domains/protocol.js";
 import { READING } from "@haibun/core/lib/steps/domains/stepper.js";
 import type { AccessLevel } from "@haibun/core/lib/domains/access-levels.js";
 import { WAYFARE_STEPPER } from "@haibun/core/lib/steps/domains/waypoint-call.js";
@@ -26,6 +26,11 @@ export const OUTCOME_OF_FEATURE_END = {
 	[STATUS.untested]: EARL_OUTCOME.untested,
 	[STATUS.stopped]: EARL_OUTCOME.cantTell,
 } as const satisfies Record<TFeatureEnd, string>;
+
+/** Returns how a feature ended by the actualities that ran it as its file is now, which state no time: failed where one failed, completed where one
+ *  passed and none failed, and else untested. */
+export const endedAcross = (ended: readonly TRecordedStatus[]): TFeatureEnd =>
+	ended.includes(RECORDED_STATUS.failed) ? STATUS.failed : ended.includes(RECORDED_STATUS.completed) ? STATUS.completed : STATUS.untested;
 
 /** A feature a run ended: the record of its level, its path, its name and how it ended, and why it ran or was skipped where the process
  *  that states its features planned it. */

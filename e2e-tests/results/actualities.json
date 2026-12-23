@@ -1,0 +1,26 @@
+{
+	"$schema": "../../node_modules/@haibun/cli/haibun-cli-actualities.schema.json",
+	"linux-x64-20x-12th-gen-intel-core-i7-12700k": {
+		"72ef08660a603877": {
+			"actuality": {
+				"text": "e2e-tests/results",
+				"status": "passed",
+				"tookMs": 1000,
+				"digest": {
+					"sources": "7e0d8c079fc507944c3fe955f61bb474b524bafc4b474989d38c2b8be6b203a1"
+				}
+			},
+			"features": {
+				"/features/repository-results.feature.ts": {
+					"text": "A run imports its repository's test results",
+					"status": "passed",
+					"tookMs": 900,
+					"digest": {
+						"source": "974b39b3b5765446a4d15fbfb0b03cd695de49b9"
+					},
+					"steps": 11
+				}
+			}
+		}
+	}
+}

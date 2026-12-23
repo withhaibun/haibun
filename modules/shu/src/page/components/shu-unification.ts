@@ -610,13 +610,13 @@ export class ShuUnification extends ShuElement<typeof UnificationViewSchema> {
 		)}</div>`;
 	}
 
-	/** A feature of a suite's config as its latest run left it: its verdict, which opens the derivation of the feature's run, and its path, which links its file
+	/** A feature of a suite's config as its latest run left it: its verdict, which opens what `testCaseDerivation` names, and its path, which links its file
 	 *  where a package holds it, else its test case; then, where its run didn't pass or ran for a change, how it ended and why. */
-	private featureTpl({ config, path, outcome, generatedBy, cause }: TSuiteFeature, criterion: TCriterion): TemplateResult {
+	private featureTpl({ config, path, outcome, cause }: TSuiteFeature, criterion: TCriterion): TemplateResult {
 		const test = featureTestId(config, path);
 		const why = cause === null ? NO_CAUSE_RECORDED : featureCauseSaid(cause);
 		const about = { persistedAs: EARL_LABEL.testCase, id: test };
-		const badge = { state: TEST_VERDICT_OF_OUTCOME[outcome], derivation: stepDerivation(generatedBy) };
+		const badge = { state: TEST_VERDICT_OF_OUTCOME[outcome], derivation: testCaseDerivation(criterion, about) };
 		const stated = outcome !== EARL_OUTCOME.passed || (cause !== null && CHANGE_CAUSES.has(cause.kind));
 		return statedEntryTpl({
 			concern: pageConcern("unification-feature", test),

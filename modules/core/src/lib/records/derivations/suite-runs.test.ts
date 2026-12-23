@@ -48,6 +48,13 @@ describe("suiteRunsOf", () => {
 		});
 	});
 
+	it("states a feature without the step of its assertion where the caller doesn't read that step's record, whose edge the read leaves out", () => {
+		const { [EARL_ASSERTION_EDGE.wasGeneratedBy]: _unread, ...stepless } = assertion("1", A, `${A}#/f.feature`);
+		expect(suiteRunsOf([A], [stepless], results, names).features).toEqual([
+			{ config: A, path: "/f.feature", name: "f", sourcePath: SOURCE, outcome: EARL_OUTCOME.passed, at: "t", cause: CHANGED },
+		]);
+	});
+
 	it("states a null cause for a feature whose result states none, and throws for a result that isn't held", () => {
 		expect(suiteRunsOf([A], [assertions[0] ?? {}], new Map([["1 result", { outcome: EARL_OUTCOME.passed }]]), names).features[0]?.cause).toBeNull();
 		expect(() => suiteRunsOf([A], [assertions[0] ?? {}], new Map(), names)).toThrow(assertionResultMissingRefusal("1"));

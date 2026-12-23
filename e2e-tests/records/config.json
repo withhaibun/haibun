@@ -1,9 +1,0 @@
-{
-	"$schema": "../../node_modules/@haibun/core/haibun-core-specl.schema.json",
-	"description": "A run that reads its repository's store of records beside its own: it reads the test subjects the repository's runs wrote.",
-	"bases": ["."],
-	"filter": ["reads-records"],
-	"extends": "@haibun/cli/config.base.json",
-	"steppers": [],
-	"readsRecords": true
-}

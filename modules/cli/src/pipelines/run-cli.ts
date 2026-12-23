@@ -76,9 +76,6 @@ import {
 
 /** What a run states where a dependency changed while its features ran, so its outcome isn't evidence about them. */
 const DEPENDENCIES_CHANGED = "the group's dependencies changed while it ran, so its outcome isn't evidence for a later --once run";
-/** What a run states where it made its repository's store of records, `file`, since no earlier run had. */
-export const recordsStoreMadeSaid = (file: string): string =>
-	`this repository had no store of records, so actuality made ${file}, where each run records its features and their verdicts`;
 /** The message for a run under Node's permission model that is started outside its own directory, where it must start. */
 export const startFromOwnDirRefusal = (runDir: string): string =>
 	`a run under Node's permission model must be started from its own directory, ${runDir}. Start it there, or run without --permission.`;
@@ -131,12 +128,7 @@ export async function runCli(args: string[], given: NodeJS.ProcessEnv, ports: TC
 			serves,
 			codeRoots: ports.permission.codeRoots(shell),
 			scratch: ports.permission.scratch(shell),
-			// SQLite reads a file another connection writes with a write-ahead log through its shared-memory file, so a run that only reads the
-			// store holds its directory as a run that writes it does.
-			stores:
-				launch.verification !== undefined && (writesRecords(parsed, direct, launch.verificationInput.options) || specl.readsRecords === true)
-					? [path.dirname(launch.verification.store)]
-					: [],
+			stores: launch.verification !== undefined && writesRecords(parsed, direct, launch.verificationInput.options) ? [path.dirname(launch.verification.store)] : [],
 		};
 		const permitted = fromRunDir(args, parsed, direct, runDir);
 		const declared = await processGrantsOf(command, permitted, sources, launch, shell, ports);
@@ -188,18 +180,11 @@ export async function runCli(args: string[], given: NodeJS.ProcessEnv, ports: TC
 		// A direct run records its actuality in its repository's store as a supervisor records its child's, from the events its actuality
 		// emits, beside the actuality's own store, so the actuality's own records don't outlive it. The recorder writes through a store of its
 		// own, which no feature's trace observes, since no feature wrote what it records. A supervised child, which writes its events as NDJSON
-		// for its supervisor, leaves its records to its supervisor. Where the config reads records, actuality's store reads the repository's
-		// store beside its own for the types of a run's records, so every reader reads the repository's runs, and no feature writes to it; a
-		// run that doesn't write the store opens it read-only, and reads no records where no run has made it.
-		const writes = handed !== undefined && writesRecords(parsed, direct, protoOptions.options);
-		const reads = handed !== undefined && specl.readsRecords === true;
-		const made = handed !== undefined && ports.fs.existsSync(handed.store);
-		if (handed !== undefined && (writes || (reads && made))) records = ports.recordsStore(handed.store, !writes);
+		// for its supervisor, leaves its records to its supervisor.
 		world = getCliWorld(protoOptions, bases, ports, undefined);
-		if (records !== undefined && handed !== undefined) {
-			if (!made) world.eventLogger.info(recordsStoreMadeSaid(handed.store));
-			if (reads) world.shared.attachRecordsStore(records);
-			if (writes) recording = directRecording(world, world.shared.openRecordingStore(records), handed, configBases, ports);
+		if (handed !== undefined && writesRecords(parsed, direct, protoOptions.options)) {
+			records = ports.recordsStore(handed.store);
+			recording = directRecording(world, world.shared.openRecordingStore(records), handed, configBases, ports);
 		}
 		pr.world = world;
 		// The hosts the config names are the network its features reach, so the one gate that holds every connection this process opens
@@ -327,7 +312,7 @@ async function supervisedSuite(
 	const [supervisor] = createSteppers(await ports.steppers([SUPERVISOR_STEPPER]));
 	if (!supervisesSuites(supervisor)) throw new Error(`${SUPERVISOR_STEPPER} doesn't supervise a suite's runs; restore its build`);
 	// X-DECISION: a rehearsal reads no record from the suite's store and writes none to it, so it holds records in memory and leaves the store closed.
-	const records = rehearses(args) ? undefined : ports.recordsStore(await suiteStoreOf(file, ports), false);
+	const records = rehearses(args) ? undefined : ports.recordsStore(await suiteStoreOf(file, ports));
 	try {
 		// U-DECISION: the supervisor's world takes the default options, since the shell's options are the options of the runs it starts.
 		const world = getCliWorld(processBaseEnvToOptionsAndErrors({}, getDefaultOptions()), [], ports, records);

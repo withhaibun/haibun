@@ -7,6 +7,7 @@ import { execFileSync } from "node:child_process";
 import { EventEmitter } from "node:events";
 import nodeFS from "node:fs";
 import path from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { PassThrough } from "node:stream";
 import type { ChildProcess } from "node:child_process";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -18,7 +19,7 @@ import { gitEnv } from "@haibun/core/lib/adapters/listed-files.js";
 import { EARL_LABEL, EARL_OUTCOME, earlDomainDefinitions, TEST_CASE_KIND, TEST_SUBJECT_EDGE, TEST_SUBJECT_KIND } from "@haibun/core/lib/domains/earl.js";
 import { registerDomains } from "@haibun/core/lib/domains/domains.js";
 import { MAX_PAGE_ROWS } from "@haibun/core/lib/domains/hypermedia.js";
-import { BASE_PREFIX, NDJSON, RECORDED_STATUS, STATUS, VERDICT } from "@haibun/core/lib/domains/protocol.js";
+import { RECORDED_STATUS, STATUS, VERDICT } from "@haibun/core/lib/domains/protocol.js";
 import { SEQ_PATH_LABEL, AccessQuery } from "@haibun/core/lib/domains/resources.js";
 import { FeatureVariables } from "@haibun/core/lib/actuality/pipelines/feature-variables.js";
 import { SqliteQuadLayer, storeFullStatement } from "@haibun/core/lib/records/adapters/sqlite-quad-layer.js";
@@ -27,14 +28,14 @@ import { READING } from "@haibun/core/lib/steps/domains/stepper.js";
 import { WAYFARE_STEPPER } from "@haibun/core/lib/steps/domains/waypoint-call.js";
 import { getDefaultWorld } from "@haibun/core/lib/test/lib.js";
 import { testTempDir } from "@haibun/core/lib/test/temp-dir.js";
-import { passWithDefaults, testWithWorld } from "@haibun/core/lib/test/lib.js";
+import { passWithDefaults } from "@haibun/core/lib/test/lib.js";
 import Haibun from "@haibun/core/steps/haibun-stepper.js";
 import VariablesStepper from "@haibun/core/steps/variables-stepper.js";
 import WayfareStepper from "@haibun/core/steps/wayfare-stepper.js";
 import LogicStepper from "@haibun/logic/logic-stepper.js";
-import { recordCriterionAddress, type TUnification } from "@haibun/core/lib/domains/goal-resolution.js";
+import { type TUnification } from "@haibun/core/lib/domains/goal-resolution.js";
 import type { TWorld } from "@haibun/core/lib/actuality/domains/world.js";
-import { RECORDS_STORE_BOUND, RECORDS_STORE_FILE, RECORDS_STORE_TYPES } from "@haibun/core/lib/records/domains/suite.js";
+import { RECORDS_STORE_FILE } from "@haibun/core/lib/records/domains/suite.js";
 import { readSuiteRuns } from "@haibun/core/lib/records/pipelines/suite-runs.js";
 import { staleRecordsPorts, taskStatesPorts } from "@haibun/core/lib/records/root.js";
 import { featureTestId } from "@haibun/core/lib/records/derivations/suite-runs.js";
@@ -51,8 +52,7 @@ import { recordedEvidence } from "@haibun/core/lib/actuality/pipelines/recorded-
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
 import { planOf } from "./plan-features.js";
 import { cliPorts, supervisorPorts } from "../root.js";
-import { recordsStoreMadeSaid, runCli } from "./run-cli.js";
-import { EventLogger } from "@haibun/core/lib/EventLogger.js";
+import { runCli } from "./run-cli.js";
 
 const FEATURE = "/features/a.feature";
 /** The feature's file by its path from the top of the suite's repository, as a run's feature event states it. */
@@ -141,24 +141,23 @@ async function runTheSuite(suite: string, recordsStore = cliPorts().recordsStore
 	return code;
 }
 
-/** Opens the repository's store `store` read-only and attaches it beside the store of `world`, as a direct run attaches it, and returns
- *  what closes it. */
+/** Opens the repository's store `store` as the store of `world`, as a suite's supervisor holds it, and returns what closes it. */
 function openedRecordsStore(world: TWorld, store: string): () => void {
-	const layer = new SqliteQuadLayer({ path: store, wal: false, readOnly: true, bound: RECORDS_STORE_BOUND });
-	world.shared.attachRecordsStore(layer);
-	return () => layer.close();
+	const layer = cliPorts().recordsStore(store);
+	world.shared = new FeatureVariables(world, layer);
+	return () => layer.close?.();
 }
 
-/** Reads the records of each type `labels` names from the store's file, opened read-only once the suites that wrote it ended. */
+/** Reads the records of each type `labels` names from the store's file, once the suites that wrote it ended. */
 async function recordsIn(store: string, labels: readonly string[]): Promise<Record<string, Record<string, unknown>[]>> {
-	const layer = new SqliteQuadLayer({ path: store, wal: false, readOnly: true, bound: RECORDS_STORE_BOUND });
+	const layer = cliPorts().recordsStore(store);
 	const world = getDefaultWorld({});
 	registerDomains(world, [earlDomainDefinitions]);
 	const read = new FeatureVariables(world, layer).getStore();
 	const records = Object.fromEntries(
 		await Promise.all(labels.map(async (label) => [label, await readUpTo(read, { accessLevel: AccessQuery.all, label }, MAX_PAGE_ROWS)] as const)),
 	);
-	layer.close();
+	layer.close?.();
 	return records;
 }
 
@@ -214,9 +213,9 @@ describe("a suite's records", () => {
 	it("refuse a write once the store holds its bound, and the suite fails, stating the store and its bound", async () => {
 		const { suite, store } = aSuite();
 		const said = vi.spyOn(console, "error").mockImplementation(() => undefined);
-		const bounded = (file: string, readOnly: boolean) => {
+		const bounded = (file: string) => {
 			nodeFS.mkdirSync(path.dirname(file), { recursive: true });
-			return new SqliteQuadLayer({ path: file, wal: true, readOnly, bound: 10 });
+			return new SqliteQuadLayer({ path: file, wal: true, disposable: true, bound: 10 });
 		};
 		expect(await runTheSuite(suite, bounded)).toBe(1);
 		expect(said.mock.calls.flat().join("\n")).toContain(storeFullStatement(store, 10));
@@ -243,7 +242,7 @@ describe("a direct run's records", () => {
 	/** The verification each direct run's permitted process was handed, in order. */
 	const handed: TVerification[] = [];
 	/** Runs the config from its directory, where a direct run starts, and returns to the directory the test started in. */
-	const runDirect = async (config: string, options: readonly string[] = [], shell: NodeJS.ProcessEnv = {}) => {
+	const runDirect = async (config: string, options: readonly string[] = []) => {
 		const started = process.cwd();
 		process.chdir(path.dirname(config));
 		try {
@@ -258,7 +257,7 @@ describe("a direct run's records", () => {
 			};
 			const permitted = { ...cliPorts(), actualities, permission: { ...cliPorts().permission, held: () => true } };
 			const run = (args: readonly string[], _grants: unknown, _cwd: string, env: NodeJS.ProcessEnv) => runCli([...args], env, permitted);
-			return await runCli([config, ...options], shell, { ...cliPorts(), permission: { ...cliPorts().permission, held: () => false, run } });
+			return await runCli([config, ...options], {}, { ...cliPorts(), permission: { ...cliPorts().permission, held: () => false, run } });
 		} finally {
 			process.chdir(started);
 		}
@@ -307,9 +306,9 @@ describe("a direct run's records", () => {
 			lastResultsAgainst(v).map(({ path: at, status }) => ({ path: at, status })),
 			"each feature's result",
 		).toEqual([{ path: FEATURE, status: RECORDED_STATUS.completed }]);
-		const layer = new SqliteQuadLayer({ path: store, wal: false, readOnly: true, bound: RECORDS_STORE_BOUND });
+		const layer = cliPorts().recordsStore(store);
 		const latest = await recordedEvidence(new FeatureVariables(getDefaultWorld({}), layer).getStore(), v, selectedOf(v));
-		layer.close();
+		layer.close?.();
 		expect(latest?.age, "the second run's actuality is the latest").toBeGreaterThan(evidence.age);
 	});
 
@@ -340,22 +339,14 @@ describe("a direct run's records", () => {
 		expect(nodeFS.existsSync(store)).toBe(false);
 	});
 
-	it("are none for a run that writes its events for its reader, of a config that reads records, where no run has made the store", async () => {
+	it("start again in an empty store where the store's file has another layout, as they start where it isn't there", async () => {
 		const { config, store } = aConfig();
-		nodeFS.writeFileSync(config, JSON.stringify({ ...JSON.parse(nodeFS.readFileSync(config, "utf-8")), readsRecords: true }));
-		expect(await runDirect(config, [], { [`${BASE_PREFIX}${NDJSON}`]: "true" })).toBe(0);
-		expect(nodeFS.existsSync(store)).toBe(false);
-	});
-
-	it("make their store on the first run of a config that reads them, which states the file it made, and a later run doesn't state it", async () => {
-		const { config, store } = aConfig();
-		nodeFS.writeFileSync(config, JSON.stringify({ ...JSON.parse(nodeFS.readFileSync(config, "utf-8")), readsRecords: true }));
-		const said = vi.spyOn(EventLogger.prototype, "info");
-		const statesMade = () => said.mock.calls.filter(([message]) => message === recordsStoreMadeSaid(store)).length;
-		expect(await runDirect(config)).toBe(0);
-		expect(statesMade()).toBe(1);
-		expect(await runDirect(config)).toBe(0);
-		expect(statesMade()).toBe(1);
+		nodeFS.mkdirSync(path.dirname(store), { recursive: true });
+		const other = new DatabaseSync(store);
+		other.exec("CREATE TABLE quads (subject TEXT NOT NULL)");
+		other.close();
+		expect(await runDirect(config, ["--once"])).toBe(0);
+		expect((await recordsIn(store, [EARL_LABEL.assertion]))[EARL_LABEL.assertion], "the feature ran, and its end is asserted").toHaveLength(1);
 	});
 });
 
@@ -366,44 +357,23 @@ describe("a suite's records read by the unification", () => {
 		const { suite, config, store } = aSuite();
 		expect(await runTheSuite(suite)).toBe(0);
 		const world = getDefaultWorld({});
+		registerDomains(world, [earlDomainDefinitions]);
 		const close = openedRecordsStore(world, store);
-		const result = await testWithWorld(world, "set unification from show unification", [Haibun, VariablesStepper, WayfareStepper, LogicStepper]);
+		const runs = await readSuiteRuns(taskStatesPorts(world));
 		close();
-		expect(result.ok).toBe(true);
-		const { suite: runs, criteria } = (await result.world.shared.get("unification")) as TUnification;
+		if ("refused" in runs) throw new Error("the read of the suite's records was refused");
 		const configId = supervisorPorts.runSubject(config, TEST_SUBJECT_KIND.config).id;
-		const featureCase = { persistedAs: EARL_LABEL.testCase, id: featureTestId(configId, FEATURE) };
-		expect(
-			criteria.find(({ address }) => address === recordCriterionAddress(featureCase)),
-			"each feature is a criterion as its latest run left it",
-		).toMatchObject({ record: featureCase, kind: TEST_CASE_KIND.feature, verdict: VERDICT.proved });
 		expect(runs.configs).toEqual([configId]);
 		expect(runs.features).toMatchObject([{ config: configId, path: FEATURE, name: "/features/a", outcome: EARL_OUTCOME.passed, cause: CAUSE_OF_FEATURE }]);
 		expect(runs.waypoints).toMatchObject([{ config: configId, waypoint: "Runs are counted", outcome: EARL_OUTCOME.passed }]);
 	});
 
-	it("state on a feature's test case the path of its file, which actuality's store reads once it attaches the repository's store", async () => {
+	it("state on a feature's test case the path of its file", async () => {
 		const { suite, config, store } = aSuite();
 		expect(await runTheSuite(suite)).toBe(0);
 		const featureTest = featureTestId(supervisorPorts.runSubject(config, TEST_SUBJECT_KIND.config).id, FEATURE);
 		const { [EARL_LABEL.testCase]: tests } = await recordsIn(store, [EARL_LABEL.testCase]);
 		expect(tests?.find(({ id }) => id === featureTest)).toMatchObject({ name: "/features/a", sourcePath: FEATURE_SOURCE });
-		const world = getDefaultWorld({});
-		registerDomains(world, [earlDomainDefinitions]);
-		const testCases = async () => (await readUpTo(world.shared.getStore(), { accessLevel: AccessQuery.all, label: EARL_LABEL.testCase }, MAX_PAGE_ROWS)).map(({ id }) => id);
-		expect(await testCases(), "an actuality that attaches no repository's store reads its own store alone").toEqual([]);
-		const close = openedRecordsStore(world, store);
-		expect(await testCases()).toContain(featureTest);
-		close();
-	});
-
-	it("hold only the types actuality's store reads beside its own", async () => {
-		const { suite, store } = aSuite();
-		expect(await runTheSuite(suite)).toBe(0);
-		const layer = new SqliteQuadLayer({ path: store, wal: false, readOnly: true, bound: RECORDS_STORE_BOUND });
-		const held = layer.graphs();
-		layer.close();
-		expect(held.filter((type) => !RECORDS_STORE_TYPES.includes(type))).toEqual([]);
 	});
 
 	it("are empty for an actuality that opens no repository's store", async () => {
@@ -428,7 +398,7 @@ describe("a suite's records read by the unification", () => {
 	it("refuse a read of more than MAX_PAGE_ROWS assertions, with the exceeded bound and a remedy that opens the type", async () => {
 		const dir = testTempDir("haibun-suite-bound-");
 		const file = path.join(dir, "records.sqlite");
-		const layer = new SqliteQuadLayer({ path: file, wal: false, readOnly: false, bound: 10_000_000 });
+		const layer = new SqliteQuadLayer({ path: file, wal: false, disposable: false, bound: 10_000_000 });
 		const world = getDefaultWorld({});
 		registerDomains(world, [earlDomainDefinitions]);
 		const store = new FeatureVariables(world, layer).getStore();

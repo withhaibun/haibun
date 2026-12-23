@@ -100,7 +100,7 @@ function runEvents(v: TVerification, status: string, features: readonly TFeature
 /** Writes a run of the config file `config` against `v` into the store `v` names, which starts at `began` (a time in milliseconds), runs
  *  `features` in order and ends as `status`. Returns the time it ended, which its evidence states as its age. */
 export const recordRun = (v: TVerification, config: string, status: string, features: readonly TFeatureRun[], began = Date.now()): Promise<number> =>
-	inStoreOf(v, false, (store) => recordRunIn(store, v, config, status, features, began));
+	inStoreOf(v, (store) => recordRunIn(store, v, config, status, features, began));
 
 /** Writes a run of the config file `config` against `v` into `store`, as recordRun writes it into the store `v` names. */
 export async function recordRunIn(store: IQuadStore, v: TVerification, config: string, status: string, features: readonly TFeatureRun[], began = Date.now()): Promise<number> {
@@ -121,12 +121,12 @@ export async function recordRunIn(store: IQuadStore, v: TVerification, config: s
 }
 
 /** Returns the evidence the store `v` names holds of `v`'s conditions, as the next verification reads it, or undefined where it holds none. */
-export const recordedIn = (v: TVerification): Promise<TRecordedEvidence | undefined> => inStoreOf(v, true, (store) => recordedEvidence(store, v, selectedOf(v)));
+export const recordedIn = (v: TVerification): Promise<TRecordedEvidence | undefined> => inStoreOf(v, (store) => recordedEvidence(store, v, selectedOf(v)));
 
-/** Opens the store `v` names, read-only where `readOnly` states it, as the store of a config's evidence, runs `use` with it, and closes it. */
-export async function inStoreOf<T>(v: TVerification, readOnly: boolean, use: (store: IQuadStore) => Promise<T>): Promise<T> {
+/** Opens the store `v` names as the store of a config's evidence, runs `use` with it, and closes it. */
+export async function inStoreOf<T>(v: TVerification, use: (store: IQuadStore) => Promise<T>): Promise<T> {
 	const ports = cliPorts();
-	const layer = ports.recordsStore(v.store, readOnly);
+	const layer = ports.recordsStore(v.store);
 	try {
 		return await use(evidenceStoreOver(layer, ports.resolveOrigin));
 	} finally {

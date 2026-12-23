@@ -33,7 +33,7 @@ const ran = (v: TVerification, at: string, status: TFeatureRun["status"] = STATU
 });
 
 /** The records of `label` the store `v` names holds. */
-const recordsOf = (v: TVerification, label: string) => inStoreOf(v, true, (store) => readUpTo(store, { label, accessLevel: AccessQuery.all }, MAX_PAGE_ROWS));
+const recordsOf = (v: TVerification, label: string) => inStoreOf(v, (store) => readUpTo(store, { label, accessLevel: AccessQuery.all }, MAX_PAGE_ROWS));
 
 /** The level records of the features the store `v` names holds, those that state a trace and those that don't. */
 async function featureLevels(v: TVerification) {

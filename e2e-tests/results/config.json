@@ -1,0 +1,7 @@
+{
+	"$schema": "../../node_modules/@haibun/core/haibun-core-specl.schema.json",
+	"description": "A run that imports its repository's test results from the actualities files the repository keeps.",
+	"bases": ["."],
+	"extends": "@haibun/cli/config.base.json",
+	"steppers": ["@haibun/cli/results-stepper"]
+}

@@ -116,6 +116,7 @@
 	"ResourcesStepper.note": "ResourcesStepper:note",
 	"ResourcesStepper.recallClaim": "ResourcesStepper:recallClaim",
 	"ResourcesStepper.statements": "Read:private",
+	"ResultsStepper.importResults": "ResultsStepper:importResults",
 	"ShuStepper.getGraphLayout": "Read:public",
 	"ShuStepper.serveShuApp": "ShuStepper:serveShuApp",
 	"ShuStepper.showPolymorphicGraphView": "Read:public",

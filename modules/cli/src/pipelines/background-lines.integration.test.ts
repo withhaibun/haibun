@@ -54,7 +54,7 @@ function aCheckoutWithBackground() {
 }
 
 /** The records of the backgrounds' lines the store `v` names holds. */
-const heldLines = (v: TVerification) => inStoreOf(v, true, (store) => readUpTo(store, { label: BACKGROUND_LINES_LABEL, accessLevel: AccessQuery.all }, MAX_PAGE_ROWS));
+const heldLines = (v: TVerification) => inStoreOf(v, (store) => readUpTo(store, { label: BACKGROUND_LINES_LABEL, accessLevel: AccessQuery.all }, MAX_PAGE_ROWS));
 
 /** The features that run again against `v`, or undefined where its store holds no evidence of it. */
 const rerunsOf = (v: TVerification): string[] | undefined => {

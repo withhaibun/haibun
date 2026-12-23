@@ -1,8 +1,8 @@
 /**
  * A group's evidence in its repository's store of records, or in the own store of a process that records the runs it starts: the
  * verification of its dependencies with what the store holds of its last actuality under the same conditions on this machine, and the
- * changes a launcher and a note make to that evidence. A read opens the repository's store read-only, and a checkout without a store holds
- * no evidence, so neither a read nor a change creates one. The store also holds the digest of the lines each config's backgrounds expand
+ * changes a launcher and a note make to that evidence. A checkout without a store holds no evidence, so neither a read nor a change creates
+ * one. The store also holds the digest of the lines each config's backgrounds expand
  * to, which a verification takes from it while the backgrounds' sources hold as they were, in place of loading the backgrounds.
  */
 import path from "node:path";
@@ -24,12 +24,12 @@ type TDependenciesRead = NonNullable<Awaited<ReturnType<TEvidencePorts["actualit
 /** A verification of a group's dependencies, with what the store held of its conditions as it was read. */
 type TVerification = Omit<TDependenciesRead, "backgrounds">;
 
-/** Runs `use` with the store of a config's evidence: the process's own where the ports state one, else the repository's store `file`, opened
- *  read-only where `readOnly` states it and closed once `use` ends. Returns undefined without opening it where the file doesn't exist. */
-async function inEvidenceStore<T>(ports: TEvidencePorts, file: string, readOnly: boolean, use: (store: IQuadStore) => Promise<T>): Promise<T | undefined> {
+/** Runs `use` with the store of a config's evidence: the process's own where the ports state one, else the repository's store `file`,
+ *  closed once `use` ends. Returns undefined without opening it where the file doesn't exist. */
+async function inEvidenceStore<T>(ports: TEvidencePorts, file: string, use: (store: IQuadStore) => Promise<T>): Promise<T | undefined> {
 	if (ports.ownEvidence !== undefined) return await use(ports.ownEvidence);
 	if (!ports.fs.existsSync(file)) return undefined;
-	const layer = ports.recordsStore(file, readOnly);
+	const layer = ports.recordsStore(file);
 	try {
 		return await use(evidenceStoreOver(layer, ports.resolveOrigin));
 	} finally {
@@ -42,10 +42,10 @@ async function inEvidenceStore<T>(ports: TEvidencePorts, file: string, readOnly:
  *  returns, which the store then holds in place of its last. A read that `readOnly` states writes nothing, and neither does a read in
  *  a checkout without a store. */
 async function backgroundLinesOf(ports: TEvidencePorts, file: string, readOnly: boolean, read: NonNullable<TDependenciesRead["backgrounds"]>): Promise<string> {
-	const held = await inEvidenceStore(ports, file, true, (store) => heldBackgroundLines(store, read, read.sources));
+	const held = await inEvidenceStore(ports, file, (store) => heldBackgroundLines(store, read, read.sources));
 	if (held !== undefined) return held;
 	const digest = await ports.actualities.expandedBackgroundsOf(read);
-	if (!readOnly) await inEvidenceStore(ports, file, false, (store) => holdBackgroundLines(store, read, read.sources, digest, new Date().toISOString()));
+	if (!readOnly) await inEvidenceStore(ports, file, (store) => holdBackgroundLines(store, read, read.sources, digest, new Date().toISOString()));
 	return digest;
 }
 
@@ -75,20 +75,19 @@ export async function verifiedWithEvidence(
 ): Promise<TVerification | undefined> {
 	const v = await verifiedDependencies(ports, readOnly, input, hashed);
 	if (v === undefined) return undefined;
-	const recorded = await inEvidenceStore(ports, v.store, true, (store) => recordedEvidence(store, v, ports.actualities.selectedOf(v)));
+	const recorded = await inEvidenceStore(ports, v.store, (store) => recordedEvidence(store, v, ports.actualities.selectedOf(v)));
 	return recorded === undefined ? v : { ...v, recorded: RecordedEvidenceSchema.parse(recorded) };
 }
 
 /** Clears the digests of the group's last actuality under `v`'s conditions on this machine, so it isn't evidence about the state: its
  *  dependencies changed while it ran. */
-export const forgetOutcome = async (ports: TEvidencePorts, v: TVerification): Promise<void> =>
-	void (await inEvidenceStore(ports, v.store, false, (store) => forgetLatest(store, v)));
+export const forgetOutcome = async (ports: TEvidencePorts, v: TVerification): Promise<void> => void (await inEvidenceStore(ports, v.store, (store) => forgetLatest(store, v)));
 
 /** States the digest of each directory the steppers keep outside the repository, as `v` reads them once an actuality ended, on the group's
  *  last actuality under `v`'s conditions on this machine. The directories change while features run, so the record states them as the
  *  actuality left them. */
 export const recordExternal = async (ports: TEvidencePorts, v: TVerification): Promise<void> =>
-	void (await inEvidenceStore(ports, v.store, false, (store) => stateExternal(store, v, v.external)));
+	void (await inEvidenceStore(ports, v.store, (store) => stateExternal(store, v, v.external)));
 
 /** Clears what the evidence's store holds of the actualities of the config at `configFile` of the features `filter` selects, so they run
  *  again in any state, and the features that read what they wrote. Without a filter, it clears each actuality's digests, so every feature
@@ -99,5 +98,5 @@ export async function forgetOutcomes(ports: TEvidencePorts, configFile: string, 
 	if (ports.ownEvidence !== undefined) return await forgetConfig(ports.ownEvidence, config, selects);
 	const store = await ports.actualities.recordsStoreAt(path.dirname(configFile));
 	if (store === undefined) return;
-	await inEvidenceStore(ports, store, false, (opened) => forgetConfig(opened, config, selects));
+	await inEvidenceStore(ports, store, (opened) => forgetConfig(opened, config, selects));
 }

@@ -54,10 +54,6 @@ export const SpeclSchema = zr.looseObject({
 	 *  don't name, and a Node that scopes no more than every host or none holds the whole network and states that widening on the
 	 *  actuality's log (`@haibun/cli`'s domains/permission.ts). */
 	readsHosts: zr.array(zr.string().regex(READ_HOST_ENTRY, READ_HOST_GRAMMAR)).optional(),
-	/** Whether a direct run reads its repository's store of records beside actuality's own store, for the types a run's records hold
-	 *  (`RECORDS_STORE_TYPES`), so its readers read every run of the repository, as a plan's page does. Without it, a run reads only what
-	 *  its own features wrote, and its own records are still written to the repository's store. */
-	readsRecords: zr.boolean().optional(),
 	/** Whether a run reads the .env file of its starting directory, which holds the values of the external services its features
 	 *  use, such as a mail server or a model. Without it, a run skips the file, so it runs the same with or without one. */
 	dotenv: zr.boolean().optional(),

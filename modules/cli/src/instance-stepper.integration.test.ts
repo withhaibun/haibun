@@ -58,7 +58,6 @@ import { CAUSE } from "@haibun/core/lib/actuality/domains/feature-trace.js";
 import { verificationOf, type TVerification } from "./adapters/actualities.js";
 import { recordRun, recordRunIn, type TFeatureRun } from "./test/recorded-runs.js";
 import { RECORDS_STORE_FILE } from "@haibun/core/lib/records/domains/suite.js";
-import { QuadLayer } from "@haibun/core/lib/records/machines/quad-layer.js";
 import { fileSystem } from "./adapters/processes.js";
 import { emptyOutcome } from "./pipelines/run-outcome.js";
 import { freePort, getDefaultWorld } from "@haibun/core/lib/test/lib.js";
@@ -734,20 +733,6 @@ describe("the records of a run's levels", () => {
 		]);
 		const results = await readUpTo(s.getWorld().shared.getStore(), { accessLevel: AccessQuery.all, label: EARL_LABEL.testResult }, MAX_PAGE_ROWS);
 		expect(results.map(({ outcome }) => outcome).sort(), "each feature's end is asserted, a stopped one as cantTell").toEqual([EARL_OUTCOME.cantTell, EARL_OUTCOME.failed]);
-	});
-
-	it("are written to this process's own store, and not to the repository's store attached beside it", async () => {
-		const s = stepper();
-		const runs = new QuadLayer();
-		s.getWorld().shared.attachRecordsStore(runs);
-		const { say } = s.hold("a-run");
-		say(event({ id: "actuality", type: "actuality", stage: "start", status: "running", in: "/tests" }));
-		say(event({ id: "feat-1", type: "feature", stage: "start", status: "running", featurePath: "/features/a.feature", featureName: "a" }));
-		say(event({ id: "feat-1", type: "feature", stage: "end", status: "completed", featurePath: "/features/a.feature", featureName: "a" }));
-		await (s.steps.stopRun.action as (a: { run: string }) => Promise<TResult>)({ run: "a-run" });
-		const results = await readUpTo(s.getWorld().shared.getStore(), { accessLevel: AccessQuery.all, label: EARL_LABEL.testResult }, MAX_PAGE_ROWS);
-		expect(results.map(({ outcome }) => outcome)).toEqual([EARL_OUTCOME.passed]);
-		expect(runs.graphs(), "the repository's store holds no record of a supervised run").toEqual([]);
 	});
 });
 

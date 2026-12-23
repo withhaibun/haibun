@@ -58,6 +58,8 @@ export function suiteRunsOf(
 		const result = results.get(namedBy(assertion, EARL_ASSERTION_EDGE.result));
 		if (result === undefined) throw new Error(assertionResultMissingRefusal(String(assertion.id)));
 		const { outcome, info } = result;
+		// The read leaves out an edge to a step the caller doesn't read, so an assertion may state no step here.
+		const [generatedBy] = referencedIds(assertion[EARL_ASSERTION_EDGE.wasGeneratedBy]);
 		const at = String(assertion.generatedAtTime);
 		const held = tests.get(test);
 		if (held === undefined) throw new Error(`the assertion ${String(assertion.id)} links to the test case ${test}, which isn't among the test cases that were read`);
@@ -69,7 +71,7 @@ export function suiteRunsOf(
 				...held,
 				outcome: EarlOutcomeSchema.parse(outcome),
 				at,
-				generatedBy: namedBy(assertion, EARL_ASSERTION_EDGE.wasGeneratedBy),
+				...(generatedBy === undefined ? {} : { generatedBy }),
 				cause: causeOf(info),
 			});
 		}
