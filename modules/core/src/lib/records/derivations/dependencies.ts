@@ -13,7 +13,7 @@ import { DISCOURSE_RELS } from "../../domains/note-domain.js";
 import { getPersistedDomains } from "../../domains/domains.js";
 import type { TRegisteredDomain } from "../../domains/domain-definition.js";
 import { topologyEdges, type TEdgeDef, type THypermediaTopology, type TTypeLevels } from "../../domains/domain-topology.js";
-import { ACCESS_BROADEST_FIRST, statedLevel, withinAccess, type AccessLevel } from "../../domains/access-levels.js";
+import { ACCESS_BROADEST_FIRST, moreRestricted, statedLevel, withinAccess, type AccessLevel } from "../../domains/access-levels.js";
 import { individualRemedy } from "../../domains/references.js";
 import { canonicalJson, contentAddress } from "../../domains/content-address.js";
 import { EARL_LABEL, TEST_CASE_KIND, watchedTestCase, waypointTestCase, type TNamedTest } from "../../domains/earl.js";
@@ -32,7 +32,6 @@ import {
 	STANDING_QUERY_EDGE,
 	STANDING_QUERY_LABEL,
 	invalidationIdOf,
-	invalidationLevel,
 	type TInvalidation,
 	type TStandingQuery,
 } from "../domains/invalidation.js";
@@ -164,7 +163,9 @@ export function childInvalidations(parent: TInvalidation, upstream: AccessLevel,
 			invalidatedId: dependent.id,
 			atTime: parent.atTime,
 			depth: parent.depth + 1,
-			accessLevel: invalidationLevel(upstream, dependent.accessLevel),
+			// A reader who doesn't read the upstream record doesn't read that it changed, and one who doesn't read the dependent doesn't
+			// read its staleness.
+			accessLevel: moreRestricted(upstream, dependent.accessLevel),
 			[INVALIDATION_EDGE.invalidated]: referenceTo(dependent.label, dependent.id),
 			[INVALIDATION_EDGE.wasInformedBy]: referenceTo(INVALIDATION_LABEL, parent.id),
 			...generatedAt(now),

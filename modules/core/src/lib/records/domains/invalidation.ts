@@ -6,7 +6,7 @@
  * queue, so a reader of the store reads how each one stands, and a ticker attempts the due ones.
  */
 import * as z from "zod";
-import { ACCESS_BROADEST_FIRST, readMoreWidely, type AccessLevel } from "../../domains/access-levels.js";
+import { ACCESS_BROADEST_FIRST } from "../../domains/access-levels.js";
 import { PersistedVertexSchema, RESOURCE_LABEL } from "../../domains/resource-identity.js";
 import { SEQ_PATH_LABEL } from "../../domains/record-labels.js";
 import { LinkRelations } from "../../domains/link-relations.js";
@@ -93,10 +93,6 @@ export const StandingQueryRecord = { label: STANDING_QUERY_LABEL, schema: Standi
 /** The id of the invalidation of `record` by the write at `atTime`: a content address of both, so a write that reaches one record
  *  through two dependency paths, or through a cycle, writes one invalidation of it. */
 export const invalidationIdOf = (record: TRecordName, atTime: string): string => contentAddress(INVALIDATION_LABEL, [curieOf(record), atTime]);
-
-/** The level of an invalidation that `parent`'s attempt writes of a dependent at `dependent`: the more restricted of the two, so a reader
- *  who doesn't read the upstream record doesn't read that it changed, and one who doesn't read the dependent doesn't read its staleness. */
-export const invalidationLevel = (parent: AccessLevel, dependent: AccessLevel): AccessLevel => (readMoreWidely(parent, dependent) ? dependent : parent);
 
 /** The pacing of the staleness engine's queues: twenty records a round, one attempt at a time, each held for a minute, and three attempts
  *  before a record fails, the first retry after a second. */

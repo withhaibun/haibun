@@ -45,7 +45,11 @@ export const ACCESS_BROADEST_FIRST = (Object.keys(ACCESS_BREADTH) as AccessLevel
  *  one does and more, and an opened one reaches more than a private one. */
 export const readMoreWidely = (level: AccessLevel, than: AccessLevel): boolean => ACCESS_BREADTH[level] < ACCESS_BREADTH[than];
 
-/** Returns the narrower of the level in force and a requested level. It applies when code inside a scope requests a level of its own. */
+/** Returns the more restricted of two records' levels: the one fewer readers read. */
+export const moreRestricted = (level: AccessLevel, other: AccessLevel): AccessLevel => (readMoreWidely(level, other) ? other : level);
+
+/** Returns the narrower of two levels a reader reads at: the level in force and a requested one. For a private and a public level it is
+ *  the public one, at which a reader sees less, so it doesn't restrict a record; `moreRestricted` does. It applies when code inside a scope requests a level of its own. */
 export function narrowerAccess(inForce: AccessLevel, asked: AccessLevel): AccessLevel {
 	return ACCESS_BREADTH[asked] < ACCESS_BREADTH[inForce] ? asked : inForce;
 }

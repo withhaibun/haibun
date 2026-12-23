@@ -2,6 +2,7 @@
  * The dependency relations come from the declarations, an invalidation's children state their levels and refuse past their bounds, and a
  * write makes due only the standing queries whose level reads it.
  */
+import { moreRestricted } from "../../domains/access-levels.js";
 import { describe, expect, it } from "vitest";
 import * as z from "zod";
 import { Access, LinkRelations, PersistedVertexSchema, RESOURCE_LABEL } from "../../domains/resources.js";
@@ -17,7 +18,6 @@ import {
 	INVALIDATION_FANOUT,
 	STANDING_QUERY_BOUND,
 	invalidationIdOf,
-	invalidationLevel,
 	type TInvalidation,
 	type TStandingQuery,
 } from "../domains/invalidation.js";
@@ -140,8 +140,8 @@ describe("an invalidation's children", () => {
 			{ id: invalidationIdOf({ label: SUMMARY, id: "s1" }, AT.toISOString()), accessLevel: Access.public, depth: 1 },
 			{ id: invalidationIdOf({ label: SUMMARY, id: "s2" }, AT.toISOString()), accessLevel: Access.private, depth: 1 },
 		]);
-		expect(invalidationLevel(Access.private, Access.public)).toBe(Access.private);
-		expect(invalidationLevel(Access.opened, Access.public)).toBe(Access.opened);
+		expect(moreRestricted(Access.private, Access.public)).toBe(Access.private);
+		expect(moreRestricted(Access.opened, Access.public)).toBe(Access.opened);
 	});
 
 	it("refuse whole past the fan-out bound and past the depth bound, with the bound, what the attempt states of it and the remedy that opens the upstream record", () => {
