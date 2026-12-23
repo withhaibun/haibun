@@ -135,6 +135,8 @@ export type TReadDeclaration = {
 	edits?: { revisions: TEditRevisions };
 	/** The content field whose text names each record, where the type states it. */
 	nameFrom?: string;
+	/** Set where a published context the type conforms to (`standardContexts`) names the record by the type's id field, as the W3C's does by `id`. */
+	idNamesNode?: true;
 };
 
 /** Returns the params of a call a record of type `label`, id `id` and fields `record` offers: the record by its id under the call's
@@ -197,6 +199,9 @@ function withUniversalLabel(rels: Record<string, string>): Record<string, string
 /** The read declarations derived from a set of domains, and the count of registrations into the domains when they were derived. */
 const declarationsFor = new WeakMap<Record<string, TRegisteredDomain>, { registration: number; declarations: TReadDeclarations }>();
 
+/** The key by which the published contexts of standards name a node, as JSON-LD's `@id` does (JSON-LD 1.1 §4.1.2). */
+const STANDARD_ID = "id";
+
 /** Returns the read declarations of the persisted types among `domains`. A type's declaration is derived once, where a read
  *  first names it, and the declarations are derived again where a domain was registered since. */
 export function readDeclarationsOf(domains: Record<string, TRegisteredDomain>): TReadDeclarations {
@@ -208,7 +213,7 @@ export function readDeclarationsOf(domains: Record<string, TRegisteredDomain>): 
 	const declarationOf = (label: string): TReadDeclaration | undefined => {
 		const domain = persistedDomainOf(domains, label);
 		if (!domain) return undefined;
-		const { id, heldBy, digests, keys, claim, links, observesActuality, writtenByEngine, edits, nameFrom } = domain.topology;
+		const { id, heldBy, digests, keys, claim, links, observesActuality, writtenByEngine, edits, nameFrom, standardContexts = [] } = domain.topology;
 		const title = titledByOf(domain.topology);
 		const unique = uniqueFieldsOf(label, domain.topology);
 		const contents = contentFieldsOf(domain.topology.properties);
@@ -244,6 +249,7 @@ export function readDeclarationsOf(domains: Record<string, TRegisteredDomain>): 
 			...(writtenByEngine === undefined ? {} : { writtenByEngine }),
 			...(edits === undefined ? {} : { edits }),
 			...(nameFrom === undefined ? {} : { nameFrom }),
+			...(standardContexts.length > 0 && id === STANDARD_ID ? { idNamesNode: true as const } : {}),
 		};
 	};
 	const declarations: TReadDeclarations = {

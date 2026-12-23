@@ -1,0 +1,54 @@
+/** What a record of each type that core and haibun's modules declare states where the type's schema refines its fields, for `writeEveryType`. */
+import { MEDIA_TYPE } from "../domains/media-types.js";
+import { FACT_LABEL, NOTE_LABEL } from "../domains/resources.js";
+import { SOFTWARE_AGENT_KIND } from "../domains/principal-record.js";
+import { ASSERTION_SET_EDGE, EARL_ASSERTION_EDGE, TEST_CASE_KIND, TEST_SUBJECT_KIND, waypointTestCase } from "../domains/earl.js";
+import { VERDICT } from "../domains/protocol.js";
+import { ORIGIN_IN } from "../domains/declared-at.js";
+import { SAVED_DECLARATION_LABEL } from "../domains/saved-declaration.js";
+import { sourcePathOf } from "../domains/source-link.js";
+import { stepRecordOf } from "../actuality/domains/seq-path.js";
+import { bodyDigestOf } from "../records/derivations/bodies.js";
+import { featureTestId } from "../records/derivations/suite-runs.js";
+import type { TStatedFields } from "./every-type.js";
+
+/** The principal that writes a record of every type, which the Principal's record is of. */
+export const EVERY_TYPE_WRITER = "did:web:principal.example";
+
+/** The text of the Body's record, whose digest the store derives and the anchor that quotes it states. */
+const BODY_TEXT = { content: "the text of a Body", mediaType: MEDIA_TYPE.plain, representations: undefined };
+
+/** The step the records name, by its record's id. */
+export const EVERY_TYPE_STEP = stepRecordOf({ key: "every-type", featureNum: 1 }, [1, 1]);
+
+/** The config a run of features names, by its source, and the path of a feature it runs. */
+const [CONFIG, FEATURE_PATH] = ["every-type/tests/config.json", "/features/every-type.feature.ts"];
+
+/** A source file every instance links, since each loads the stepper it declares: the one a record names where its field is a source's address. */
+export const EVERY_TYPE_SOURCE = sourcePathOf({ package: "@haibun/core", path: "modules/core/src/steps/haibun-stepper.ts" });
+
+/** The waypoint a feature's record names by its id alone. */
+const WAYPOINT = waypointTestCase("Every type is written").id;
+
+export const HAIBUN_STATED: TStatedFields = {
+	BackgroundLines: { config: CONFIG },
+	FeatureWaypoints: { sourcePath: EVERY_TYPE_SOURCE, uses: [WAYPOINT], defines: [WAYPOINT], establishes: [WAYPOINT] },
+	Instance: { site: EVERY_TYPE_WRITER, directory: "/repository" },
+	Plan: { owner: EVERY_TYPE_WRITER },
+	Reading: { seqPath: EVERY_TYPE_STEP },
+	[SAVED_DECLARATION_LABEL]: { origin: { in: ORIGIN_IN.feature, path: FEATURE_PATH, seqPath: EVERY_TYPE_STEP, sourcePath: EVERY_TYPE_SOURCE } },
+	SeqPath: { id: EVERY_TYPE_STEP, path: FEATURE_PATH, sourcePath: EVERY_TYPE_SOURCE, endedBy: EVERY_TYPE_STEP },
+	TestCase: { id: featureTestId(CONFIG, FEATURE_PATH), url: undefined, kind: TEST_CASE_KIND.feature, sourcePath: EVERY_TYPE_SOURCE },
+	TestSubject: { id: CONFIG, kind: TEST_SUBJECT_KIND.config, url: undefined, sourcePath: EVERY_TYPE_SOURCE },
+	[FACT_LABEL]: { domain: "note" },
+	Urakata: { targetCollection: [NOTE_LABEL], seqPath: [1, 1], endedBy: EVERY_TYPE_STEP, startedBy: EVERY_TYPE_WRITER },
+	Assertion: { [EARL_ASSERTION_EDGE.assertedBy]: undefined },
+	AssertionSet: { [ASSERTION_SET_EDGE.attributedTo]: undefined },
+	Body: BODY_TEXT,
+	EmojiReact: { content: "👍" },
+	Note: { name: undefined, seqPath: EVERY_TYPE_STEP },
+	PeerSpace: { origins: ["https://space.example"], ownerKeys: ["did:key:z6MkhaXgBZDvotDkL5257faiztiGiC2QtKLGpbnnEGta2doK"], dataDirectory: "/repository/spaces/every-type" },
+	Principal: { id: EVERY_TYPE_WRITER, controller: EVERY_TYPE_WRITER, kind: SOFTWARE_AGENT_KIND, provenBy: undefined },
+	SpecificResource: { sourceDigest: bodyDigestOf(BODY_TEXT) },
+	StandingQuery: { verdict: VERDICT.proved, cause: undefined, refused: undefined, remedy: undefined },
+};

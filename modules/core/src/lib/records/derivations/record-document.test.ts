@@ -3,7 +3,7 @@ import { resolveOrigin } from "../../adapters/source-files.js";
 import { mapDefinitionsToDomains } from "../../domains/domains.js";
 import { HYPERMEDIA } from "../../domains/protocol.js";
 import { readingDomainDefinition } from "../../domains/resource-domains.js";
-import { Access, NOTE_LABEL, READING_LABEL, noteDomainDefinition } from "../../domains/resources.js";
+import { Access, isPersisted, NOTE_LABEL, READING_LABEL, noteDomainDefinition } from "../../domains/resources.js";
 import { CORRECTED_FIELD, STALE_FIELD, correctionRead, stalenessRead } from "../domains/individual-with-edges.js";
 import { referenceTo } from "../domains/unit.js";
 import { documentNode, partsOfDomains, recordDocument } from "./record-document.js";
@@ -16,6 +16,16 @@ const LINKS = { self: { method: "Stepper-read", params: { id: reading.id } } };
 describe("documentNode", () => {
 	it("states a record's fields without the calls its type offers, which no record states", () => {
 		expect(documentNode(partOf)({ ...reading, [HYPERMEDIA.LINKS]: LINKS })).toEqual(reading);
+	});
+
+	it("states the id of a record that a published context names by its id field once, as its @id", () => {
+		const { topology } = readingDomainDefinition;
+		if (!isPersisted(topology)) throw new Error("the Reading type is persisted");
+		const conforming = { ...readingDomainDefinition, topology: { ...topology, standardContexts: ["https://standard.example/context"] } };
+		const node = { "@id": recordIri(READING_LABEL, reading.id), ...reading };
+		const { id: _id, ...named } = node;
+		expect(documentNode(partsOfDomains(mapDefinitionsToDomains([conforming], resolveOrigin)))(node)).toEqual(named);
+		expect(documentNode(partOf)(node), "a type that conforms to none").toEqual(node);
 	});
 
 	it("states a reference by the record IRI of its target, in a list and within a record it embeds", () => {

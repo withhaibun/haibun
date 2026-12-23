@@ -1,31 +1,32 @@
 import type { AccessLevel } from "../../domains/resources.js";
-import { ACCESS_KIND, ACCESS_SCOPE, type TAccessEntry, type TAccessScope } from "../domains/access-ring.js";
+import { ACCESS_KIND, ACCESS_SCOPE, type TAccessEntry, type TAccessScope, type THeldAccess } from "../domains/access-ring.js";
 
 /**
  * Bounded circular buffer of recent store reads and writes. Overwrites the oldest slot once full so memory stays
  * constant without touching the database on reads.
  */
 export class AccessRing {
-	private readonly slots: Array<TAccessEntry | undefined>;
+	private readonly slots: Array<THeldAccess | undefined>;
 	private next = 0;
 	private filled = 0;
+	private recorded = 0;
 
 	constructor(private readonly capacity: number) {
 		if (!Number.isInteger(capacity) || capacity <= 0) throw new Error(`AccessRing capacity must be a positive integer, got ${capacity}`);
-		this.slots = new Array<TAccessEntry | undefined>(capacity);
+		this.slots = new Array<THeldAccess | undefined>(capacity);
 	}
 
 	/** Appends an entry, overwriting the oldest slot when at capacity. */
 	record(entry: TAccessEntry): void {
-		this.slots[this.next] = entry;
+		this.slots[this.next] = { ...entry, serial: this.recorded++ };
 		this.next = (this.next + 1) % this.capacity;
 		if (this.filled < this.capacity) this.filled++;
 	}
 
 	/** Returns up to `limit` matching entries, newest first, bounded by `seeing` and optional `since` / `scope`. */
-	recent(opts: { limit: number; since?: number; scope: TAccessScope; seeing: readonly AccessLevel[] }): TAccessEntry[] {
+	recent(opts: { limit: number; since?: number; scope: TAccessScope; seeing: readonly AccessLevel[] }): THeldAccess[] {
 		const allowed = new Set<AccessLevel>(opts.seeing);
-		const out: TAccessEntry[] = [];
+		const out: THeldAccess[] = [];
 		for (let offset = 1; offset <= this.filled && out.length < opts.limit; offset++) {
 			const idx = (this.next - offset + this.capacity) % this.capacity;
 			const entry = this.slots[idx];

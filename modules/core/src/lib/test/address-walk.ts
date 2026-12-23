@@ -1,0 +1,153 @@
+/**
+ * A walk of the addresses an instance serves, over its own HTTP. It reads each type's class and shape, one record of each type in every format its
+ * response names, and each address of the instance that those responses link, once. A link that opens nothing is a finding, so a type or a format
+ * added later is walked without a change to a test.
+ */
+import { Parser, type Quad } from "n3";
+import { documentLoader, jsonld as jsonldRaw } from "../domains/jsonld-loader.js";
+import { MEDIA_TYPE } from "../domains/media-types.js";
+import { errorDetail } from "../domains/util.js";
+import { isResourceAddress } from "../domains/web-address.js";
+import { SHAPE_SUFFIX } from "../records/derivations/shapes.js";
+
+/** What a GET of an address returned: its status, the links its header states, and its text. */
+export type TAddressResponse = { status: number; links: string | null; text: string };
+
+/** What the walk reads through: a GET of an address in a format, and whether the instance holds what one of its addresses below its records names, or
+ *  undefined where its store doesn't state that, as it doesn't of a record's file. */
+export type TWalkPorts = { get: (address: string, accept: string) => Promise<TAddressResponse>; holds: (address: string) => Promise<boolean | undefined> };
+
+/** The instance a walk reads: the origin it is reached at, the namespace of its terms and of its records, and each type with the address of one record it
+ *  holds, or undefined where it holds none. `unserved` is the path below which an address names an authority and no document. */
+export type TWalked = { origin: string; terms: string; records: string; unserved: string; types: ReadonlyMap<string, string | undefined> };
+
+/** What a walk found: how many types it read, how many linked addresses it followed, how many of those name a record the instance doesn't hold, how many
+ *  lead outside the instance or name an authority alone, how many the limit left unread, and each address that doesn't lead where it says. */
+export type TWalk = { types: number; followed: number; unheld: number; outside: number; left: number; findings: string[] };
+
+/** The finding of a type that no record of the store shows. */
+export const typeWithoutRecordFinding = (label: string): string => `${label}: the store holds no record of it, so no address of one is read. Write a record of the type`;
+/** The finding of an address that doesn't respond as what links it says. */
+export const addressFinding = (address: string, from: string, status: number): string => `${address}, linked from ${from}, responded ${status}`;
+/** The finding of a record that one of its formats doesn't name by its address. */
+export const unnamedRecordFinding = (address: string, format: string): string => `${address} served as ${format} doesn't state its own address`;
+/** The finding of a record that a library of a format's standard doesn't read. */
+export const unreadableFinding = (address: string, format: string, reason: string): string => `${address} served as ${format} isn't read: ${reason}`;
+/** The finding of a link to something other than an address a reader can open or resolve. */
+export const malformedLinkFinding = (link: string, from: string): string => `${from} links ${link}, which isn't an https:, http:, did:, urn: or mailto: address`;
+
+/** The schemes of an address outside the instance. */
+const OUTSIDE_SCHEME = /^(?:https?|did|urn|mailto):/i;
+/** How many addresses are read at once. */
+const AT_ONCE = 8;
+/** A link of a `Link` header, with its relation and its media type, where it states one. */
+const LINK = /<([^>]*)>\s*;\s*rel="([^"]*)"(?:\s*;\s*type="([^"]*)")?/g;
+/** A link of an HTML page. */
+const HREF = /\shref="([^"]*)"/g;
+const NAMED_NODE = "NamedNode";
+
+const jsonld = jsonldRaw as { toRDF: (document: unknown, options: object) => Promise<string> };
+
+/** Returns `address` as a URL states it, without its fragment, so two ways to write one address are read once. */
+const withoutFragment = (address: string): string => {
+	const url = new URL(address);
+	url.hash = "";
+	return url.href;
+};
+
+/** Returns the addresses an HTML page links, each resolved against the page's own address, so an empty link is that address. */
+const hrefsOf = (html: string, address: string): string[] =>
+	[...html.matchAll(HREF)].map(([, href = ""]) => {
+		const link = href.replaceAll("&amp;", "&");
+		return URL.canParse(link, address) ? new URL(link, address).href : link;
+	});
+
+/** Reads each of `items` by `read`, `AT_ONCE` at a time. */
+async function readEach<T>(items: readonly T[], read: (item: T) => Promise<void>): Promise<void> {
+	const waiting = items.values();
+	await Promise.all(
+		Array.from({ length: AT_ONCE }, async () => {
+			for (const item of waiting) await read(item);
+		}),
+	);
+}
+
+/** Returns the statements of a text in an RDF format, or undefined where the format isn't one. A JSON-LD document is expanded by the context it links. */
+async function statementsOf(text: string, format: string, address: string, get: TWalkPorts["get"]): Promise<Quad[] | undefined> {
+	if (format === MEDIA_TYPE.turtle || format === MEDIA_TYPE.nQuads) return new Parser({ baseIRI: address, format }).parse(text);
+	if (format !== MEDIA_TYPE.jsonld) return undefined;
+	const origin = new URL(address).origin;
+	const load = async (url: string) =>
+		new URL(url).origin === origin ? { contextUrl: null, documentUrl: url, document: JSON.parse((await get(url, MEDIA_TYPE.jsonld)).text) } : await documentLoader(url);
+	return new Parser({ format: MEDIA_TYPE.nQuads }).parse(await jsonld.toRDF(JSON.parse(text), { base: address, documentLoader: load, format: MEDIA_TYPE.nQuads }));
+}
+
+/** Walks the addresses of an instance, following at most `limit` of the addresses its types and records link. */
+export async function walkAddresses({ get, holds }: TWalkPorts, { origin, terms, records, unserved, types }: TWalked, limit: number): Promise<TWalk> {
+	const findings: string[] = [];
+	/** Each address found, by what linked it first. */
+	const linked = new Map<string, string>();
+	const read = new Set<string>();
+	const outside = new Set<string>();
+	const found = (link: string, from: string): void => {
+		if (!URL.canParse(link) || !OUTSIDE_SCHEME.test(link) || !isResourceAddress(link)) {
+			findings.push(malformedLinkFinding(link, from));
+			return;
+		}
+		const address = withoutFragment(link);
+		if (new URL(link).origin !== new URL(origin).origin || address.startsWith(new URL(unserved, origin).href)) outside.add(address);
+		else if (!linked.has(address)) linked.set(address, from);
+	};
+	const statedIn = (quads: readonly Quad[], from: string): void => {
+		for (const { subject, predicate, object } of quads) for (const term of [subject, predicate, object]) if (term.termType === NAMED_NODE) found(term.value, from);
+	};
+	/** GETs an address that must be served, and returns its response, or undefined where it isn't. */
+	const served = async (address: string, accept: string, from: string): Promise<TAddressResponse | undefined> => {
+		const response = await get(address, accept);
+		read.add(withoutFragment(address));
+		if (response.status === 200) return response;
+		findings.push(addressFinding(`${address} as ${accept}`, from, response.status));
+		return undefined;
+	};
+	const readRecord = async (label: string, address: string): Promise<void> => {
+		const first = await served(address, MEDIA_TYPE.jsonld, label);
+		if (first === undefined) return;
+		const links = [...(first.links ?? "").matchAll(LINK)].map(([, href = "", rel, type]) => ({ href, rel, type }));
+		for (const { href } of links) found(href, address);
+		const others = links.flatMap(({ rel, type }) => (rel === "alternate" && type !== undefined ? [type] : []));
+		await readEach([MEDIA_TYPE.jsonld, ...others], async (format) => {
+			const response = format === MEDIA_TYPE.jsonld ? first : await served(address, format, label);
+			if (response === undefined) return;
+			let quads: Quad[] | undefined;
+			try {
+				quads = await statementsOf(response.text, format, address, get);
+			} catch (caught) {
+				findings.push(unreadableFinding(address, format, errorDetail(caught)));
+				return;
+			}
+			const hrefs = format === MEDIA_TYPE.html ? hrefsOf(response.text, address) : undefined;
+			const naming = quads === undefined ? hrefs : quads.map(({ subject }) => subject.value);
+			if (naming !== undefined && !naming.some((name) => URL.canParse(name) && new URL(name).href === new URL(address).href)) findings.push(unnamedRecordFinding(address, format));
+			if (quads !== undefined) statedIn(quads, address);
+			for (const href of hrefs ?? []) found(href, address);
+		});
+	};
+	await readEach([...types], async ([label, address]) => {
+		for (const term of [`${terms}${label}`, `${terms}${label}${SHAPE_SUFFIX}`]) {
+			const document = await served(term, MEDIA_TYPE.turtle, label);
+			if (document !== undefined) statedIn(new Parser({ baseIRI: term }).parse(document.text), term);
+		}
+		if (address === undefined) findings.push(typeWithoutRecordFinding(label));
+		else await readRecord(label, address);
+	});
+	const unread = [...linked].filter(([address]) => !read.has(address));
+	let unheld = 0;
+	await readEach(unread.slice(0, limit), async ([address, from]) => {
+		const { status } = await get(address, "*/*");
+		const held = address.startsWith(records) ? await holds(address) : true;
+		if (held === undefined ? status === 404 : !held) unheld++;
+		const expected = held === undefined ? [200, 404] : [held ? 200 : 404];
+		if (!expected.includes(status)) findings.push(addressFinding(address, from, status));
+	});
+	return { types: types.size, followed: Math.min(unread.length, limit), unheld, outside: outside.size, left: Math.max(0, unread.length - limit), findings: findings.sort() };
+}

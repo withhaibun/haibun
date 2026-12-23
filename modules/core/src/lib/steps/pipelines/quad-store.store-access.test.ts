@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { STORE_ACCESS_LABEL } from "../../records/domains/access-ring.js";
+import { ACCESS_KIND, STORE_ACCESS_FIELD, STORE_ACCESS_LABEL } from "../../records/domains/access-ring.js";
 import { recordOfIri } from "../../records/derivations/record-iri.js";
 import { storeDeclaring } from "../../test/declared-types.js";
-import { pageBound } from "../domains/quad-types.js";
+import { GraphQuerySchema, pageBound } from "../domains/quad-types.js";
+import { referencedIds } from "../../records/domains/unit.js";
 import { AccessQuery, HELD_BY } from "../../domains/resources.js";
 
 describe("the records of what a store read and wrote", () => {
@@ -13,6 +14,23 @@ describe("the records of what a store read and wrote", () => {
 		const { vertices } = await store.readRecords({ accessLevel: AccessQuery.all, label: STORE_ACCESS_LABEL, bound: pageBound(10), offset: 0 });
 		expect(vertices.length, "the store recorded its write and its read").toBeGreaterThan(0);
 		for (const vertex of vertices) expect(recordOfIri(vertex["@id"]), JSON.stringify(vertex)).toMatchObject({ lowerLabel: STORE_ACCESS_LABEL.toLowerCase(), id: vertex.id });
+	});
+
+	it("is read by its id, also after later accesses, and by a field its type declares", async () => {
+		const store = storeDeclaring({ Note: {}, [STORE_ACCESS_LABEL]: { heldBy: HELD_BY.accessRing, filters: [STORE_ACCESS_FIELD.accessKind] } });
+		const read = async (query: object) =>
+			(await store.readRecords(GraphQuerySchema.parse({ accessLevel: AccessQuery.all, label: STORE_ACCESS_LABEL, bound: pageBound(10), ...query }))).vertices;
+		await store.merge({ "@type": "Note", id: "n1", accessLevel: "public" });
+		const [first] = await read({});
+		await store.merge({ "@type": "Note", id: "n2", accessLevel: "public" });
+		await store.readRecords({ accessLevel: AccessQuery.all, label: "Note", bound: pageBound(10), offset: 0 });
+		expect(await read({ named: [first?.id] }), "the access of the first write").toEqual([first]);
+		expect(await read({ named: ["none"] })).toEqual([]);
+		const written = await read({ filters: [{ predicate: STORE_ACCESS_FIELD.accessKind, operator: "eq", value: ACCESS_KIND.write }] });
+		expect(
+			written.flatMap((vertex) => referencedIds(vertex[STORE_ACCESS_FIELD.accessed])),
+			"newest first",
+		).toEqual(["n2", "n1"]);
 	});
 
 	it("reads a second type that declares the same holding as the ring, as the ring's type is read", async () => {

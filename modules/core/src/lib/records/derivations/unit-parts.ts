@@ -496,9 +496,10 @@ export function partDeclarationOf({
 	edits,
 	nameFrom,
 	claim,
+	idNamesNode,
 }: Pick<
 	TReadDeclaration,
-	"id" | "keys" | "schema" | "edges" | "digests" | "contents" | "observesActuality" | "writtenByEngine" | "edits" | "nameFrom" | "claim"
+	"id" | "keys" | "schema" | "edges" | "digests" | "contents" | "observesActuality" | "writtenByEngine" | "edits" | "nameFrom" | "claim" | "idNamesNode"
 >): TPartDeclaration {
 	const digested = {
 		...(digests === undefined ? {} : { digests }),
@@ -509,6 +510,7 @@ export function partDeclarationOf({
 		...(edits === undefined ? {} : { edits }),
 		...(nameFrom === undefined ? {} : { nameFrom }),
 		...(claim === undefined ? {} : { claim }),
+		...(idNamesNode === undefined ? {} : { idNamesNode }),
 	};
 	if (schema === undefined) return { id, fields: undefined, lists: new Set(), edges, ...digested };
 	let held = schemaFields.get(schema);

@@ -6,7 +6,7 @@ import { HYPERMEDIA } from "../../domains/protocol.js";
 import type { TRegisteredDomain } from "../../domains/resources.js";
 import { isRecord } from "../../domains/json-text.js";
 import { CORRECTED_FIELD, STALE_FIELD, type TIndividualWithEdges } from "../domains/individual-with-edges.js";
-import { referencedName } from "../domains/unit.js";
+import { NODE_KEY, referencedName } from "../domains/unit.js";
 import type { TPartDeclaration } from "./edge-declarations.js";
 import { readDeclarationsOf } from "./read-records.js";
 import { recordIri } from "./record-iri.js";
@@ -29,7 +29,8 @@ const iriReference = ({ label, id }: { label: string; id: string }): { "@id": st
  * it: a reference by its target's record IRI, a record the read embeds as a node, and a literal as it is. A literal under an edge field
  * of the record's type is the id of the edge's target, as a write reads it (`edgeFieldOf`), and the node states it as a reference too. A
  * JSON-LD processor reads the id alone as a relative IRI and drops its statement. The node leaves out the record's links, the calls its
- * type offers a reader, which each read derives from the type and no record states.
+ * type offers a reader, which each read derives from the type and no record states. Where a published context of the type names the record
+ * by its id field, the node states its `@id` alone, since a JSON-LD processor refuses a node named twice.
  */
 export const documentNode =
 	(partOf: TPartOf) =>
@@ -43,7 +44,8 @@ export const documentNode =
 			const fieldEdge = edgeFieldOf(declaration, key);
 			return fieldEdge === undefined || value === null ? value : iriReference(namedByField(String(label), key, fieldEdge, value));
 		};
-		const fields = Object.entries(record).filter(([key]) => key !== HYPERMEDIA.LINKS);
+		const named = declaration?.idNamesNode === true && record[NODE_KEY.id] !== undefined;
+		const fields = Object.entries(record).filter(([key]) => key !== HYPERMEDIA.LINKS && !(named && key === declaration.id));
 		return Object.fromEntries(fields.map(([key, value]) => [key, Array.isArray(value) ? value.map((one) => stated(key, one)) : stated(key, value)]));
 	};
 

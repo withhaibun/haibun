@@ -1,0 +1,90 @@
+import { describe, expect, it } from "vitest";
+import { MEDIA_TYPE } from "../domains/media-types.js";
+import { SHAPE_SUFFIX } from "../records/derivations/shapes.js";
+import { addressFinding, malformedLinkFinding, type TAddressResponse, typeWithoutRecordFinding, unnamedRecordFinding, unreadableFinding, walkAddresses } from "./address-walk.js";
+
+const ORIGIN = "https://instance.example";
+const [TERMS, RECORDS] = [`${ORIGIN}/ns/`, `${ORIGIN}/records/`];
+const [NOTE, SECOND, ABSENT] = [`${RECORDS}note/n1`, `${RECORDS}note/n2`, `${RECORDS}note/absent`];
+const UNSERVED = "/authorities/";
+const REL = "https://vocabulary.example/rel";
+const linking = (subject: string, ...objects: string[]): string => objects.map((object) => `<${subject}> <${REL}> <${object}> .`).join("\n");
+const ALTERNATES = [MEDIA_TYPE.turtle, MEDIA_TYPE.html].map((type) => `<${NOTE}>; rel="alternate"; type="${type}"`).join(", ");
+
+/** The documents of an instance that holds two Notes, by address and format, with `changed` in place of the ones it names. */
+const documents = (changed: Record<string, string> = {}): Record<string, string> => ({
+	[`${TERMS}Note ${MEDIA_TYPE.turtle}`]: linking(`${TERMS}Note`, `${TERMS}Note${SHAPE_SUFFIX}`),
+	[`${TERMS}Note${SHAPE_SUFFIX} ${MEDIA_TYPE.turtle}`]: linking(`${TERMS}Note${SHAPE_SUFFIX}`, `${TERMS}Note`),
+	[`${NOTE} ${MEDIA_TYPE.jsonld}`]: JSON.stringify({ "@id": NOTE, [REL]: [{ "@id": SECOND }, { "@id": "did:example:one" }] }),
+	[`${NOTE} ${MEDIA_TYPE.turtle}`]: linking(NOTE, ABSENT),
+	[`${NOTE} ${MEDIA_TYPE.html}`]: `<a href="">this record</a><a href="n2?a=1&amp;b=2">another</a>`,
+	[`${SECOND} */*`]: "",
+	[`${SECOND}?a=1&b=2 */*`]: "",
+	...changed,
+});
+
+const walk = (served: Record<string, string>, { limit = 100, record = NOTE }: { limit?: number; record?: string | undefined } = {}) => {
+	const get = (address: string, accept: string): Promise<TAddressResponse> => {
+		const text = served[`${address} ${accept}`];
+		return Promise.resolve({ status: text === undefined ? 404 : 200, links: address === NOTE ? ALTERNATES : null, text: text ?? "" });
+	};
+	return walkAddresses(
+		{ get, holds: (address) => Promise.resolve(address.endsWith("/content") ? undefined : address.startsWith(SECOND)) },
+		{ origin: ORIGIN, terms: TERMS, records: RECORDS, unserved: UNSERVED, types: new Map([["Note", record]]) },
+		limit,
+	);
+};
+
+describe("walkAddresses", () => {
+	it("follows each address the types, the record and its formats link, once, and counts what it doesn't open", async () => {
+		// The two vocabulary terms outside the instance are the relation and the DID.
+		expect(await walk(documents())).toEqual({ types: 1, followed: 3, unheld: 1, outside: 2, left: 0, findings: [] });
+	});
+
+	it("finds a held record whose address doesn't open, and one not held whose address does", async () => {
+		const { [`${SECOND} */*`]: _absent, ...served } = documents({ [`${ABSENT} */*`]: "" });
+		expect((await walk(served)).findings).toEqual([addressFinding(ABSENT, NOTE, 200), addressFinding(SECOND, NOTE, 404)].sort());
+	});
+
+	it("finds a format that doesn't state the record's address", async () => {
+		const others = { [`${NOTE} ${MEDIA_TYPE.turtle}`]: linking(SECOND, ABSENT), [`${NOTE} ${MEDIA_TYPE.html}`]: `<a href="/">the instance</a>`, [`${ORIGIN}/ */*`]: "" };
+		expect((await walk(documents(others))).findings).toEqual([MEDIA_TYPE.turtle, MEDIA_TYPE.html].map((format) => unnamedRecordFinding(NOTE, format)).sort());
+	});
+
+	it("finds a format its standard's library doesn't read", async () => {
+		const [finding, ...others] = (await walk(documents({ [`${NOTE} ${MEDIA_TYPE.turtle}`]: "<unclosed" }))).findings;
+		expect(finding?.startsWith(unreadableFinding(NOTE, MEDIA_TYPE.turtle, "")), finding).toBe(true);
+		expect(others).toEqual([]);
+	});
+
+	it("finds a link no reader can open", async () => {
+		const link = "file:///etc/hosts";
+		expect((await walk(documents({ [`${NOTE} ${MEDIA_TYPE.turtle}`]: linking(NOTE, link) }))).findings).toEqual([malformedLinkFinding(link, NOTE)]);
+	});
+
+	it("expects no document at an address that names an authority, and either response where the store doesn't state what is held", async () => {
+		const file = `${NOTE}/content`;
+		const served = documents({ [`${NOTE} ${MEDIA_TYPE.turtle}`]: linking(NOTE, `${ORIGIN}${UNSERVED}one`, file) });
+		expect(await walk(served)).toMatchObject({ followed: 3, unheld: 1, outside: 3, findings: [] });
+		expect(await walk({ ...served, [`${file} */*`]: "" })).toMatchObject({ followed: 3, unheld: 0, findings: [] });
+	});
+
+	it("finds a type no record shows, and a type whose shape isn't served", async () => {
+		const shape = `${TERMS}Note${SHAPE_SUFFIX}`;
+		const { [`${shape} ${MEDIA_TYPE.turtle}`]: _shape, ...served } = documents();
+		const types = new Map([["Note", undefined]]);
+		const { findings } = await walkAddresses(
+			{
+				get: (address, accept) => Promise.resolve({ status: served[`${address} ${accept}`] === undefined ? 404 : 200, links: null, text: served[`${address} ${accept}`] ?? "" }),
+				holds: () => Promise.resolve(false),
+			},
+			{ origin: ORIGIN, terms: TERMS, records: RECORDS, unserved: UNSERVED, types },
+			0,
+		);
+		expect(findings).toEqual([addressFinding(`${shape} as ${MEDIA_TYPE.turtle}`, "Note", 404), typeWithoutRecordFinding("Note")].sort());
+	});
+
+	it("counts the addresses its limit leaves unread", async () => {
+		expect(await walk(documents(), { limit: 1 })).toMatchObject({ followed: 1, left: 2 });
+	});
+});

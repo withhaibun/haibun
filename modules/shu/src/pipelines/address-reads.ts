@@ -54,9 +54,9 @@ export function mountAddress(
 	});
 }
 
-/** Whether a refused step states that its caller reaches no such thing: it isn't held to the caller, or the caller may not call the step that
- *  reads it. Another refusal is a failure of the read. */
-const UNREACHED: readonly string[] = [REFUSAL_CAUSE.unheld, REFUSAL_CAUSE.lacksAction, REFUSAL_CAUSE.unproven];
+/** Whether a refused step states that its caller reaches no such thing: it isn't held to the caller, the record isn't in a state that has it, or the
+ *  caller may not call the step that reads it. Another refusal is a failure of the read. */
+const UNREACHED: readonly string[] = [REFUSAL_CAUSE.unheld, REFUSAL_CAUSE.lifecycle, REFUSAL_CAUSE.lacksAction, REFUSAL_CAUSE.unproven];
 
 /** Calls the step `method` as the request's reader. Returns its products, or undefined where the reader reaches nothing under the parameter
  *  `named`. Throws where the step fails for another reason. */

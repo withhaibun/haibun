@@ -58,6 +58,8 @@ export type TPartDeclaration = {
 	readonly edits?: { readonly revisions: TEditRevisions };
 	/** The content field whose text names each record. */
 	readonly nameFrom?: string;
+	/** Set where the context of a record's document names the record by its id field, so the document states the id as `@id` alone. */
+	readonly idNamesNode?: true;
 	/** The fields and edges that state the claim a record of the type makes, where the type declares one. */
 	readonly claim?: { readonly key: readonly string[] };
 };

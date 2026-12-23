@@ -75,7 +75,6 @@ import {
 	type TUnitWritten,
 	type TWrittenRecord,
 	type TWriteVerb,
-	referenceTo,
 } from "../../records/domains/unit.js";
 import { removeEach, writeRouted, writeRoutedOne, type TRoutedUnit } from "../../records/pipelines/write-many.js";
 import { assertWrittenAt, SERVED_LEVELS, writtenRecordOf, type TLevelRule } from "../../records/derivations/write-levels.js";
@@ -87,7 +86,7 @@ import { RecordVersions } from "../../records/pipelines/record-versions.js";
 import { assertWritesWithin } from "../../records/pipelines/step-writes.js";
 import { withProvenance, type TProvenance } from "../../records/derivations/provenance.js";
 import { editedParts } from "../../records/derivations/record-edits.js";
-import { ACCESS_KIND, ACCESS_SCOPE, STORE_ACCESS_FIELD, type TAccessEntry, type TAccessScope, type TRecentAccessOpts } from "../../records/domains/access-ring.js";
+import { ACCESS_KIND, ACCESS_SCOPE, STORE_ACCESS_FIELD, storeAccessId, type THeldAccess, type TRecentAccessOpts } from "../../records/domains/access-ring.js";
 import { marksReference, OwnLayerStore, subjectKey, type TAttachedStore, type TStoreChain } from "./own-layer-store.js";
 
 export { newStoreChain } from "./own-layer-store.js";
@@ -799,7 +798,8 @@ export class QuadStore extends OwnLayerStore implements IQuadStore {
 	 */
 	async readRecords(query: TGraphQuery): Promise<TRecordsPage> {
 		for (const key of readKeysOf(query)) this.observeRead(key);
-		if (query.label !== undefined && this.declarations?.().of(query.label)?.heldBy === HELD_BY.accessRing) return await this.readStoreAccess({ ...query, label: query.label });
+		const declared = this.declarations?.();
+		if (query.label !== undefined && declared?.of(query.label)?.heldBy === HELD_BY.accessRing) return await this.readStoreAccess({ ...query, label: query.label }, declared);
 		if (query.idPrefix !== undefined && query.types !== undefined) return await this.idPrefixRecords({ ...query, types: query.types });
 		const routed = this.routeOf(query);
 		if (routed) return await this.routedRecords(routed, query);
@@ -843,38 +843,27 @@ export class QuadStore extends OwnLayerStore implements IQuadStore {
 		return byReader.size === 1 ? itemAt(pages, 0) : idPrefixPageOf(pages, query);
 	}
 
-	/** Serves the reads of a type declared `heldBy: access ring` (`StoreAccess`) from the bounded in-memory access ring without recording self-reads. */
-	private async readStoreAccess(query: TGraphQuery & { label: string }): Promise<TRecordsPage> {
-		const filters = query.filters === undefined ? [] : query.filters;
-		let scope: TAccessScope = ACCESS_SCOPE.both;
-		let since: number | undefined;
-		for (const filter of filters) {
-			if (filter.predicate === STORE_ACCESS_FIELD.accessKind && filter.operator === "eq") {
-				if (filter.value === ACCESS_KIND.read) scope = ACCESS_SCOPE.reads;
-				else if (filter.value === ACCESS_KIND.write) scope = ACCESS_SCOPE.writes;
-			} else if (filter.predicate === STORE_ACCESS_FIELD.generatedAtTime && (filter.operator === "gte" || filter.operator === "gt")) {
-				const parsed = Date.parse(String(filter.value));
-				if (Number.isFinite(parsed)) since = filter.operator === "gt" ? parsed + 1 : parsed;
-			}
-		}
-		// The access ring is one type, so a read of each type's first records reads its first `bound.limit`.
-		const { limit } = query.bound;
-		const entries = await this.recentAccess({ limit, since, scope, accessLevel: query.accessLevel });
-		const { declarations } = this;
-		const vertices = entries.map((entry, idx) => {
-			const id = `${entry.kind}:${entry.label}:${entry.id}:${entry.at}:${idx}`;
-			// A store that names its records states each access's record IRI, as it states every record's, so a reader names it.
+	/** Reads the records of a type declared `heldBy: access ring` (`StoreAccess`) from the accesses the rings hold, by the read every held record answers,
+	 *  so a filter, a named id and an order hold as they do for any type. The read records no access of its own. */
+	private async readStoreAccess(query: TGraphQuery & { label: string }, declarations: TReadDeclarations): Promise<TRecordsPage> {
+		const entries = await this.recentAccess({ limit: Number.MAX_SAFE_INTEGER, scope: ACCESS_SCOPE.both, accessLevel: query.accessLevel });
+		const held = entries.map((entry): THeldRecord => {
+			const id = storeAccessId(entry);
 			return {
-				...(declarations === undefined ? {} : { "@id": declarations().idOf({ label: query.label, id, fields: {}, edges: [], level: entry.accessLevel }) }),
-				"@type": query.label,
-				[STORE_ACCESS_FIELD.id]: id,
-				[STORE_ACCESS_FIELD.accessKind]: entry.kind,
-				[STORE_ACCESS_FIELD.accessed]: [referenceTo(entry.label, entry.id)],
-				[STORE_ACCESS_FIELD.generatedAtTime]: new Date(entry.at).toISOString(),
-				[STORE_ACCESS_FIELD.accessLevel]: entry.accessLevel,
+				id,
+				label: query.label,
+				fields: {
+					[STORE_ACCESS_FIELD.id]: id,
+					[STORE_ACCESS_FIELD.accessKind]: entry.kind,
+					[STORE_ACCESS_FIELD.generatedAtTime]: new Date(entry.at).toISOString(),
+					[STORE_ACCESS_FIELD.accessLevel]: entry.accessLevel,
+				},
+				edges: [{ rel: STORE_ACCESS_FIELD.accessed, label: entry.label, id: entry.id }],
+				level: entry.accessLevel,
 			};
 		});
-		return { vertices, total: vertices.length, saturated: false, order: [] };
+		// The rings returned the accesses the read's level and its caller's bound allow.
+		return readFromRecords(held, { ...query, accessLevel: AccessQuery.all }, declarations);
 	}
 
 	/** Reads a page of this store's own layer. A held record crosses into code only where its type's schema parses it: here, where
@@ -1064,7 +1053,7 @@ export class QuadStore extends OwnLayerStore implements IQuadStore {
 		return distinctOf(quads.map((q) => String(q.object)));
 	}
 
-	async recentAccess(opts: TRecentAccessOpts): Promise<TAccessEntry[]> {
+	async recentAccess(opts: TRecentAccessOpts): Promise<THeldAccess[]> {
 		this.observeRead(STORE_WIDE);
 		const level = opts.accessLevel === AccessQuery.all ? this.levels?.bound().ceiling : this.levels ? seenAt(opts.accessLevel, this.levels.bound().ceiling) : opts.accessLevel;
 		// The ring of recent reads doesn't hold a record's audience, so a read confined to an audience reads its public and opened entries alone.
