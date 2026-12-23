@@ -6,7 +6,7 @@
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { ShuCombobox } from "./shu-combobox.js";
 import { manualClock } from "../../test/setup.js";
-import { installTestMediaQueries } from "../../test/jsdom-layout.js";
+import { provideLayout } from "../../test/jsdom-layout.js";
 import { installClock } from "../root.js";
 import { endPage } from "../adapters/page-held.js";
 
@@ -43,7 +43,7 @@ async function offered(combo: TCombobox): Promise<string[]> {
 
 describe("the combobox", () => {
 	beforeEach(() => {
-		installTestMediaQueries();
+		provideLayout();
 	});
 	afterEach(() => endPage());
 
@@ -146,6 +146,44 @@ describe("the combobox", () => {
 		expect(await offered(combo)).toEqual(["File"]);
 		combo.enter("zz");
 		expect(await offered(combo)).toEqual(["The text doesn't match an option"]);
+	});
+
+	it("keeps what it holds, and shows it again, where a reader types and closes the list without a pick", async () => {
+		for (const key of ["Escape", "Tab"]) {
+			const combo = await aCombobox();
+			combo.enter("fi");
+			await combo.updateComplete;
+			input(combo).dispatchEvent(new KeyboardEvent("keydown", { key, cancelable: true }));
+			await combo.updateComplete;
+			expect([combo.value, input(combo).value], key).toEqual(["email-domain", "Email"]);
+		}
+	});
+
+	it("holds the text a reader typed where it accepts any, and its value where they typed none, once its list closes", async () => {
+		const combo = await aCombobox();
+		combo.accepts = true;
+		const tab = () => input(combo).dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", cancelable: true }));
+		input(combo).dispatchEvent(new FocusEvent("focus"));
+		tab();
+		expect(combo.value).toBe("email-domain");
+		combo.enter("did:key:z6MkNew");
+		await combo.updateComplete;
+		tab();
+		await combo.updateComplete;
+		expect([combo.value, input(combo).value]).toEqual(["did:key:z6MkNew", "did:key:z6MkNew"]);
+	});
+
+	it("tells a screen reader whether its list is open, and which option the arrow keys focus", async () => {
+		const combo = await aCombobox();
+		const stated = () => ["role", "aria-expanded", "aria-activedescendant"].map((name) => input(combo).getAttribute(name));
+		expect(stated()).toEqual(["combobox", "false", null]);
+		input(combo).dispatchEvent(new FocusEvent("focus"));
+		input(combo).dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", cancelable: true }));
+		await combo.updateComplete;
+		const focused = combo.shadowRoot?.querySelector("li.focused");
+		expect(focused?.textContent).toContain("Email");
+		expect(stated()).toEqual(["combobox", "true", focused?.id]);
+		expect(combo.shadowRoot?.getElementById(String(input(combo).getAttribute("aria-controls")))?.getAttribute("role")).toBe("listbox");
 	});
 
 	it("offers the text a reader enters as a new value first where it accepts one, and holds it once picked", async () => {

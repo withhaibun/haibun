@@ -104,20 +104,21 @@ export function checkedType(world: TWorld, domain: string, spec: string, origin:
 	}
 }
 
-/** What each saved declaration declares, by its id, until dispatch has written the declaration's record, so a declaration whose write is
- *  refused doesn't apply. */
+/** What each saved declaration declares, held with the products its step returned until dispatch has written them, so a declaration whose write is
+ *  refused doesn't apply, and is dropped with its products. */
 export class UnwrittenDeclarations {
-	readonly #declares = new Map<string, () => unknown>();
+	readonly #declares = new WeakMap<object, () => unknown>();
 
-	/** Holds what the declaration `id` declares, in place of what an earlier one whose write was refused does. */
-	hold(id: string, declares: () => unknown): void {
-		this.#declares.set(id, declares);
+	/** Holds what the declaration `products` states declares, and returns the products. */
+	hold<T extends object>(products: T, declares: () => unknown): T {
+		this.#declares.set(products, declares);
+		return products;
 	}
 
-	/** Applies what the declaration `id` declares, once its record is written. A declaration that already applies holds nothing. */
-	apply(id: string): void {
-		const declares = this.#declares.get(id);
-		this.#declares.delete(id);
+	/** Applies what the declaration `products` states declares, once its record is written. A declaration that already applies holds nothing. */
+	apply(products: object): void {
+		const declares = this.#declares.get(products);
+		this.#declares.delete(products);
 		declares?.();
 	}
 }

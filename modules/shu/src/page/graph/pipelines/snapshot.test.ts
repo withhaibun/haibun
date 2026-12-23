@@ -8,7 +8,7 @@ import { DeviceGraph } from "../../client-cache/pipelines/device-graph.js";
 import { MemoryQuads } from "../../client-cache/pipelines/memory-quads.js";
 import { SnapshotStore } from "../machines/snapshot-store.js";
 import { CLUSTERED_READ } from "../domains/snapshot.js";
-import { readSnapshot, type TSnapshotScope } from "./snapshot.js";
+import { readSnapshot, snapshotKey, type TSnapshotScope } from "./snapshot.js";
 
 /** A sample the site drew of one Artifact: its generated time, without the kind and the level its type requires of a whole record. */
 const DRAWN: TQuad[] = [{ subject: "a-1", predicate: "generatedAtTime", object: "2026-12-15T00:00:00.000Z", namedGraph: "Artifact", accessLevel: Access.private, timestamp: 1 }];
@@ -32,6 +32,54 @@ const scopeOver = (device: DeviceGraph): TSnapshotScope => ({
 	model: (perTypeLimit) => new QuadGraphModel(perTypeLimit, UNDECLARED, UNDECLARED, () => new Set()),
 	accessLevel: Access.private,
 	heldSelected: () => Promise.resolve({}),
+});
+
+/** The sample of the Artifact `id`. */
+const sampleOf = (id: string) => ({ ...SERVED, quads: DRAWN.map((quad) => ({ ...quad, subject: id })) });
+/** The subjects a scope's snapshot draws. */
+const drawnIn = (store: SnapshotStore): string[] => store.current("graph").quads.map(({ subject }) => subject);
+const ASK = { scope: "graph", perTypeLimit: 10, types: undefined, queries: {}, again: true };
+
+describe("a graph snapshot read again", () => {
+	/** A scope whose site returns each read's sample when the test releases it, in the order the reads started. */
+	const held = () => {
+		const replies: ((served: unknown) => void)[] = [];
+		const site = { follow: (_link, _why, schema) => new Promise((resolve) => replies.push((served) => resolve(schema.parse(served)))) } as ReturnType<TSnapshotScope["conduit"]>;
+		const scope = { ...scopeOver(new DeviceGraph(new MemoryQuads("snapshot-again", 1000), () => servedTypes({ Artifact: {} }))), conduit: () => site };
+		return { scope, replies, started: (count: number) => expect.poll(() => replies.length).toBe(count) };
+	};
+	const unstarted = () => {
+		throw new Error("the scope holds a snapshot, so streamed data doesn't start one");
+	};
+
+	it("holds its snapshot until the reply arrives, and keeps the records written and the subjects pinned meanwhile", async () => {
+		const store = new SnapshotStore(() => undefined);
+		const { scope, replies, started } = held();
+		const first = readSnapshot(scope, store, ASK);
+		await started(1);
+		replies[0]?.(sampleOf("a-1"));
+		await first;
+		const again = readSnapshot(scope, store, { ...ASK, perTypeLimit: 1 });
+		await started(2);
+		expect(drawnIn(store)).toEqual(["a-1"]);
+		store.pin("graph", ["a-9"], unstarted);
+		store.pin("", [], () => ({ model: scope.model(1), key: snapshotKey(ASK, scope.accessLevel) }));
+		store.merge(sampleOf("a-9").quads, unstarted);
+		replies[1]?.(sampleOf("a-2"));
+		await again;
+		expect(drawnIn(store), "a pinned subject is drawn past the limit").toEqual(["a-2", "a-9"]);
+	});
+
+	it("holds the newest read's snapshot, whichever reply arrives first, and each read returns it", async () => {
+		const store = new SnapshotStore(() => undefined);
+		const { scope, replies, started } = held();
+		const reads = [readSnapshot(scope, store, ASK), readSnapshot(scope, store, { ...ASK, perTypeLimit: 20 })];
+		await started(2);
+		replies[1]?.(sampleOf("newer"));
+		replies[0]?.(sampleOf("older"));
+		expect((await Promise.all(reads)).map(({ quads }) => quads.map(({ subject }) => subject))).toEqual([["newer"], ["newer"]]);
+		expect(drawnIn(store)).toEqual(["newer"]);
+	});
 });
 
 describe("a graph snapshot the site serves", () => {

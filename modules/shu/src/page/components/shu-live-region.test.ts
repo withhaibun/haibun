@@ -30,6 +30,19 @@ describe("the page's live regions (review A5)", () => {
 		expect([polite.state.text, assertive.state.text]).toEqual(["3 records arrived", ""]);
 	});
 
+	it("change the document at each announcement, so a reader speaks the same text again", async () => {
+		document.body.replaceChildren();
+		const { assertive } = await regions();
+		const spoken = async () => {
+			announce({ text: "the site refused the call", politeness: POLITENESS.assertive });
+			await assertive.updateComplete;
+			return assertive.shadowRoot?.querySelector("span");
+		};
+		const [first, second] = [await spoken(), await spoken()];
+		expect(second?.textContent).toBe("the site refused the call");
+		expect(second).not.toBe(first);
+	});
+
 	it("speak a refusal at once as the page shows it", async () => {
 		document.body.replaceChildren();
 		const { assertive } = await regions();

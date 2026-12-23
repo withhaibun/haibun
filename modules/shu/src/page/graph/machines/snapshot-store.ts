@@ -6,10 +6,13 @@
  */
 import type { QuadGraphModel } from "@haibun/core/lib/derivations/quad-graph-model.js";
 import type { TQuad } from "@haibun/core/lib/quad-types.js";
-import type { TGraphSnapshot, TSnapshotKey, TSnapshotListener, TViewContext } from "../domains/snapshot.js";
+import type { TGraphSnapshot, TReadSnapshot, TSnapshotKey, TSnapshotListener, TViewContext } from "../domains/snapshot.js";
 
 type THeld = { model: QuadGraphModel; key: TSnapshotKey };
-type TScope = { held: THeld | undefined };
+/** A read of a scope's snapshot that has started, with the quads that arrived since, which the read may not have found, until it ends. */
+export type TStartedRead = { received: TQuad[] | undefined };
+/** What a scope holds, and its newest read: what it returns, and its record while it runs. */
+type TScope = { held: THeld | undefined; newest: { started: TStartedRead; result: Promise<TReadSnapshot> } | undefined };
 
 /** A scope's snapshot before anything is read into it. */
 const EMPTY: TGraphSnapshot = { quads: [], clusters: [] };
@@ -54,19 +57,36 @@ export class SnapshotStore {
 		return held !== undefined && sameKey(held.key, key) ? held.model.snapshot : undefined;
 	}
 
-	/** The subjects a scope pins, which a read carries across into the snapshot it reads. */
-	pinned(scope: string): ReadonlySet<string> | undefined {
-		return this.#scope(scope).held?.model.pinnedSubjects;
+	/**
+	 * Runs `read` as the scope's newest read, and returns what the scope's newest read returns once it ends: a read that a later one overtook
+	 * returns the later one's snapshot, or its failure, whichever reply arrives first. The scope holds its snapshot while the read runs.
+	 */
+	reading(scope: string, read: (started: TStartedRead) => Promise<TReadSnapshot>): Promise<TReadSnapshot> {
+		const st = this.#scope(scope);
+		const started: TStartedRead = { received: [] };
+		const newestResult = (own: () => TReadSnapshot): TReadSnapshot | Promise<TReadSnapshot> => {
+			started.received = undefined;
+			return st.newest === undefined || st.newest.started === started ? own() : st.newest.result;
+		};
+		const result = read(started).then(
+			(snapshot) => newestResult(() => snapshot),
+			(err: unknown) =>
+				newestResult(() => {
+					throw err;
+				}),
+		);
+		st.newest = { started, result };
+		return result;
 	}
 
-	/** A read under a new key replaces what the scope holds, so the view never shows a snapshot of another limit, type set or ceiling. */
-	forget(scope: string): void {
-		this.#scope(scope).held = undefined;
-	}
-
-	/** Hold a read snapshot for a scope, and notify its listeners. */
-	adopt(scope: string, model: QuadGraphModel, key: TSnapshotKey): void {
-		this.#scope(scope).held = { model, key };
+	/** Holds the snapshot the read `started` returned for a scope, with the subjects the scope pins and the quads that arrived during the read, and
+	 *  notifies the scope's listeners. A snapshot whose read a later one overtook isn't held. */
+	adopt(scope: string, model: QuadGraphModel, key: TSnapshotKey, started: TStartedRead): void {
+		const st = this.#scope(scope);
+		if (st.newest?.started !== started) return;
+		if (st.held !== undefined) model.pin(st.held.model.pinnedSubjects);
+		if (started.received !== undefined) model.merge(started.received);
+		st.held = { model, key };
 		this.#notify(scope);
 	}
 
@@ -80,6 +100,7 @@ export class SnapshotStore {
 	merge(quads: readonly TQuad[], fresh: () => THeld): void {
 		this.#heldOrFresh("", fresh);
 		for (const [scope, st] of this.#scopes) {
+			st.newest?.started.received?.push(...quads);
 			if (st.held === undefined) continue;
 			st.held.model.merge([...quads]);
 			this.#notify(scope);
@@ -95,7 +116,7 @@ export class SnapshotStore {
 	#scope(scope: string): TScope {
 		const found = this.#scopes.get(scope);
 		if (found !== undefined) return found;
-		const created: TScope = { held: undefined };
+		const created: TScope = { held: undefined, newest: undefined };
 		this.#scopes.set(scope, created);
 		return created;
 	}

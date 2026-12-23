@@ -202,7 +202,7 @@ class VariablesStepper extends AStepper implements IHasCycles {
 		defineHypermediaDomain: {
 			capability: VARIABLES_ACTIONS.defineHypermediaDomain,
 			contract: { products: SAVED_DECLARATION_DOMAIN, written: WRITE_VERB.merge, changes: [] },
-			onWritten: ({ id }) => this.#unwritten.apply(String(id)),
+			onWritten: (products) => this.#unwritten.apply(products),
 			gwta: `set of {domain: ${DOMAIN_DOMAIN_NAME}} by {spec: ${DOMAIN_HYPERMEDIA_DECLARATION}}`,
 			description:
 				"Registers the domain as a persisted hypermedia domain from the declaration, a JSON-LD context or its prose shorthand, deriving its topology and schema, and the declared types that don't share a record with it, and saves the line as a saved declaration, which each feature's start declares again after a restart. It refuses where the domain is already registered from another line or origin, the declaration doesn't parse or it names a type that isn't declared.",
@@ -605,8 +605,7 @@ class VariablesStepper extends AStepper implements IHasCycles {
 		const checked = checkedType(world, domain, spec, origin);
 		if ("ok" in checked) return checked;
 		const declaration = { id, statements, origin, ...originSource(origin), generatedAtTime: recordTime(world), accessLevel: SAVED_DECLARATION_LEVEL };
-		this.#unwritten.hold(id, () => registerDomains(world, [[checked.definition]]));
-		return actionOKWithProducts(declaration);
+		return actionOKWithProducts(this.#unwritten.hold(declaration, () => registerDomains(world, [[checked.definition]])));
 	}
 }
 

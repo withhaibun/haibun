@@ -32,7 +32,7 @@ export const emptyState = stateOf("empty");
 export const unavailableState = stateOf("empty unavailable");
 
 /** A wait for a read, stating what it reads. */
-export const waitingTpl = (reading: TemplateResult | typeof nothing): TemplateResult => html`<div class="empty"><shu-spinner></shu-spinner> ${reading}</div>`;
+export const waitingTpl = (reading: TemplateResult | typeof nothing): TemplateResult => html`<div class="empty"><shu-spinner visible></shu-spinner> ${reading}</div>`;
 
 /** A wait for a read within a line of text, stating what it reads. It stays in the line, so the line keeps its height and the
  *  controls under it keep their place while the read runs. */

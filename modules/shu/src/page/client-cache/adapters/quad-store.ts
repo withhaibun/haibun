@@ -1,8 +1,9 @@
 /**
  * The quads one actuality's database holds on the device. A quad observation is an upsert by subject, predicate and named
  * graph, so the database holds one row per fact rather than a row per update. Without IndexedDB (a report, or a context
- * without it) every read returns empty and a write is dropped. The database holds at most its bound, and states how
- * many of the oldest quads it dropped to keep within it (CA4D13).
+ * without it) every read returns empty and a write is dropped. The database holds at most its bound: past it,
+ * the records that hold the oldest quads are dropped whole, so a read doesn't show a part of a record as the record, and the database states how
+ * many quads it dropped (CA4D13).
  *
  * The page writes the database one write at a time, in the order the writes were requested, and the facts that arrive while
  * a write runs wait together for the next one. The browser runs every database of an origin through one queue, so writes
@@ -80,8 +81,8 @@ export class IndexedDbQuads implements TDeviceQuads {
 		);
 	}
 
-	/** Holds each fact in place of the rows held under its subject, predicate and graph, and drops the oldest quads past the
-	 *  bound. A fact the device holds as it is isn't written again: an object is compared as the JSON it is held as, so a record
+	/** Holds each fact in place of the rows held under its subject, predicate and graph, and drops the records with the oldest quads
+	 *  past the bound. A fact the device holds as it is isn't written again: an object is compared as the JSON it is held as, so a record
 	 *  read back from the device compares as what was held, whenever it was held. Without IndexedDB, the facts drop. */
 	private async replace(quads: readonly TQuad[]): Promise<void> {
 		const held = await this.held(quads);
@@ -100,17 +101,30 @@ export class IndexedDbQuads implements TDeviceQuads {
 		await this.keepWithinBound();
 	}
 
-	/** Drops the oldest quads past the bound, and adds the count dropped to what the database states it dropped. A write calls
+	/** Drops the records that hold the oldest quads past the bound, each whole, and adds the count dropped to what the database states it dropped. A write calls
 	 *  it in its turn, so two writes don't drop the same quads and count them twice. */
 	private async keepWithinBound(): Promise<void> {
 		const { held, dropped } = await this.saturation();
 		const excess = held - this.bound;
 		if (excess <= 0) return;
-		const oldest = await this.read((store) => done(store.index(QUAD_INDEX.TIME).getAllKeys(null, excess)));
+		const oldest = await this.read(async (store) => storedQuads(await done(store.index(QUAD_INDEX.TIME).getAll(null, excess))));
 		if (oldest === undefined) return;
+		const records = [...new Map(oldest.map((quad) => [`${quad.namedGraph}|${quad.subject}`, quad])).values()];
+		const keys = await this.read((store) =>
+			Promise.all(
+				records.map(async ({ subject, namedGraph }) => {
+					const index = store.index(QUAD_INDEX.SUBJECT);
+					const [held, rows] = await Promise.all([done(index.getAllKeys(subject)), done(index.getAll(subject))]);
+					const quads = storedQuads(rows);
+					return held.filter((_, at) => itemAt(quads, at).namedGraph === namedGraph);
+				}),
+			),
+		);
+		if (keys === undefined) return;
+		const gone = keys.flat();
 		await this.db.within("readwrite", [DEVICE_STORES.QUADS, DEVICE_STORES.META], (tx) => {
-			for (const key of oldest) tx.objectStore(DEVICE_STORES.QUADS).delete(key);
-			tx.objectStore(DEVICE_STORES.META).put(dropped + oldest.length, META_KEY.DROPPED);
+			for (const key of gone) tx.objectStore(DEVICE_STORES.QUADS).delete(key);
+			tx.objectStore(DEVICE_STORES.META).put(dropped + gone.length, META_KEY.DROPPED);
 		});
 	}
 

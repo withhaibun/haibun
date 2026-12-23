@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import { COMBO_EVENT, COMBO_STATUS, INITIAL_COMBO, UNFOCUSED, comboTransition, type TComboState } from "./combobox.js";
 
-const open = (filter: string, focus: number): TComboState => ({ status: COMBO_STATUS.OPEN, filter, focus });
+const open = (filter: string, focus: number): TComboState => ({ status: COMBO_STATUS.OPEN, filter, typed: filter !== "", focus });
 
 describe("a combobox's list", () => {
 	it("opens on every option at an offer, and keeps an open list as it is", () => {
@@ -11,8 +11,8 @@ describe("a combobox's list", () => {
 	});
 
 	it("filters by typed text, and the focus starts again", () => {
-		expect(comboTransition(INITIAL_COMBO, { type: COMBO_EVENT.FILTER, text: "f" })).toEqual(open("f", UNFOCUSED));
-		expect(comboTransition(open("e", 2), { type: COMBO_EVENT.FILTER, text: "em" })).toEqual(open("em", UNFOCUSED));
+		expect(comboTransition(INITIAL_COMBO, { type: COMBO_EVENT.FILTER, text: "f", typed: true })).toEqual(open("f", UNFOCUSED));
+		expect(comboTransition(open("e", 2), { type: COMBO_EVENT.FILTER, text: "em", typed: true })).toEqual(open("em", UNFOCUSED));
 	});
 
 	it("moves the focus within the options it offers", () => {

@@ -22,7 +22,12 @@ export function readHeldActuality({ graph }: Actualities.THeldActuality, newest:
 	readActualityFeature(newest);
 }
 
+/** What holding records on this device reads and writes. */
+const holding = { held: heldGraphs, served: servedGraph, reading: readingActualityFeature, report: deviceReport };
+
+/** Holds records the site sent as they were written, which belong to the actuality it serves, whichever one the page reads. */
+export const holdServedOnDevice = (quads: TQuad[]): Promise<void> => Actualities.holdOnDevice({ ...holding, readsHeld: () => false }, quads);
+
 /** Holds what a window read on this device, in one write, deleting the oldest actuality the reader isn't reading where the
  *  device is full. A window read from another graph the device holds isn't written again. */
-export const holdOnDevice = (quads: TQuad[]): Promise<void> =>
-	Actualities.holdOnDevice({ held: heldGraphs, served: servedGraph, readsHeld: readsHeldGraph, reading: readingActualityFeature, report: deviceReport }, quads);
+export const holdOnDevice = (quads: TQuad[]): Promise<void> => Actualities.holdOnDevice({ ...holding, readsHeld: readsHeldGraph }, quads);

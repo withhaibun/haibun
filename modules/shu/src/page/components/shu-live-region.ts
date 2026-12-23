@@ -3,13 +3,15 @@
  * states its role and politeness through its element internals, in place of attributes a view writes by hand.
  */
 import { css, html, type TemplateResult } from "lit";
+import { keyed } from "lit/directives/keyed.js";
 import * as z from "zod";
 import { ShuElement, type TLinkedData } from "./shu-element.js";
 import { defineElement } from "../controllers/element-controller.js";
 import { SHU_EVENT, SHU_TAG } from "../../domains/elements.js";
 import { AnnouncementSchema, LIVE_ROLE, POLITENESS, PolitenessSchema } from "../../domains/announcement.js";
 
-const LiveRegionSchema = z.object({ politeness: PolitenessSchema, text: z.string() });
+/** What the region holds: its politeness, the text it speaks, and how many announcements it has received. */
+const LiveRegionSchema = z.object({ politeness: PolitenessSchema, text: z.string(), announced: z.number().int() });
 
 export class ShuLiveRegion extends ShuElement<typeof LiveRegionSchema> {
 	static attributeFields = { politeness: "politeness" };
@@ -21,7 +23,7 @@ export class ShuLiveRegion extends ShuElement<typeof LiveRegionSchema> {
 	`;
 
 	constructor() {
-		super(LiveRegionSchema, { politeness: POLITENESS.polite, text: "" });
+		super(LiveRegionSchema, { politeness: POLITENESS.polite, text: "", announced: 0 });
 	}
 
 	/** A live region speaks what the page announces; it doesn't present data of its own. */
@@ -35,12 +37,14 @@ export class ShuLiveRegion extends ShuElement<typeof LiveRegionSchema> {
 		this.#internals.ariaLive = politeness;
 		this.autoListen(document, SHU_EVENT.ANNOUNCE, ((e: CustomEvent<unknown>) => {
 			const announcement = AnnouncementSchema.parse(e.detail);
-			if (announcement.politeness === this.state.politeness) this.setState({ text: announcement.text });
+			if (announcement.politeness === this.state.politeness) this.setState({ text: announcement.text, announced: this.state.announced + 1 });
 		}) as EventListener);
 	}
 
+	/** Each announcement is an element of its own, since a reader speaks a change of the document, and the same text again, such as the refusal of a
+	 *  second call, isn't one. */
 	render(): TemplateResult {
-		return html`${this.state.text}`;
+		return html`${keyed(this.state.announced, html`<span>${this.state.text}</span>`)}`;
 	}
 }
 

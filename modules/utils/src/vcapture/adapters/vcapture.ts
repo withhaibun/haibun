@@ -1,7 +1,7 @@
 import { execFileSync } from "child_process";
 import { shellEnvironment } from "@haibun/core/lib/actuality/domains/held-module-options.js";
 import { join, resolve } from "path";
-import { copyFileSync, writeFileSync, unlinkSync, readFileSync, readdirSync, mkdirSync, existsSync, rmSync } from "fs";
+import { copyFileSync, writeFileSync, readFileSync, readdirSync, mkdirSync, mkdtempSync, existsSync, rmSync } from "fs";
 import { tmpdir } from "os";
 
 import { getPackageLocation, workspaceRoot } from "@haibun/core/lib/adapters/workspace-lib.js";
@@ -24,13 +24,17 @@ export type TCaptureOptions = {
 
 export const runContainer = (testToRun: string, includeDirs: string[], thisCaptureOptions: TCaptureOptions) => {
 	try {
-		const { tmpFile, composeEnvironment, utilDir, composeVolumes, projectDir, buildContextDir } = getContainerSetup(thisCaptureOptions, includeDirs, testToRun);
+		const { composeEnvironment, utilDir, composeVolumes, projectDir } = getContainerSetup(thisCaptureOptions, includeDirs, testToRun);
 		const captureDir = resolve(projectDir, "capture");
 		if (!existsSync(captureDir)) {
 			console.info("Creating capture directory");
 			mkdirSync(captureDir, { recursive: true });
 		}
-		mkdirSync(buildContextDir, { recursive: true });
+		// The compose file states the project's .env values, so both are in a directory only this user can read.
+		const workDir = mkdtempSync(join(tmpdir(), "haibun-vcapture-"));
+		const tmpFile = join(workDir, "docker-compose.override.yml");
+		const buildContextDir = join(workDir, "build-context");
+		mkdirSync(buildContextDir);
 		copyEndingIn(projectDir, ".json", buildContextDir);
 		copyEndingIn(utilDir, ".sh", buildContextDir);
 		const composeFile = `
@@ -53,8 +57,7 @@ ${asYamlOptions(composeEnvironment)}
 			console.info("building with: docker", args.join(" "));
 			execFileSync("docker", args, { cwd: utilDir, stdio: "inherit", env: { ...shellEnvironment(), CURRENT_DIR: projectDir } });
 		} finally {
-			unlinkSync(tmpFile);
-			rmSync(buildContextDir, { recursive: true, force: true });
+			rmSync(workDir, { recursive: true, force: true });
 		}
 	} catch (error) {
 		const stderr = error instanceof Error && "stderr" in error ? String(error.stderr ?? "") : "";
@@ -71,7 +74,6 @@ function copyEndingIn(dir: string, ending: string, into: string): void {
 export function getContainerSetup(thisRunOptions: TCaptureOptions, includeDirs: string[], testToRun: string) {
 	const utilDir = resolve(getPackageLocation(import.meta), "..", "..", "..", "vcapture");
 	const projectDir = workspaceRoot;
-	const tmpFile = resolve(tmpdir(), `docker-compose.override-${Date.now()}.yml`);
 
 	const envs = existsSync(`${projectDir}/.env`)
 		? readFileSync(`${projectDir}/.env`, "utf8")
@@ -83,7 +85,6 @@ export function getContainerSetup(thisRunOptions: TCaptureOptions, includeDirs: 
 	}
 
 	const haibunCliEnvc = envs.length > 0 ? `HAIBUN_ENV=${envs.join(",").replace(/,$/, "")} ` : "";
-	const buildContextDir = resolve(tmpdir(), `build-context-${Date.now()}`);
 	const dirsToMount = [...includeDirs, "capture"];
 	const composeVolumes = [`${projectDir}/capture:/app/capture`, `${projectDir}:/app/output`, ...dirsToMount.map((dir) => `${resolve(projectDir, dir)}:/app/${dir}`)];
 	const flags = thisRunOptions.featureFilter ? ` -- ${thisRunOptions.featureFilter}` : "";
@@ -100,7 +101,7 @@ export function getContainerSetup(thisRunOptions: TCaptureOptions, includeDirs: 
 		composeEnvironment.push('HAIBUN_O_NARRATOR_CAPTURE_START=["/app/capture-start.sh"]', 'HAIBUN_O_NARRATOR_CAPTURE_STOP=["/app/capture-stop.sh"]');
 	}
 
-	return { tmpFile, composeEnvironment, utilDir, composeVolumes, projectDir, buildContextDir };
+	return { composeEnvironment, utilDir, composeVolumes, projectDir };
 }
 
 /** Returns `options` as the items of a YAML list, each a double-quoted string, as JSON writes one, so a value that holds a bracket, a

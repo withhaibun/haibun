@@ -263,7 +263,7 @@ export class WayfareStepper extends AStepper implements IHasCycles {
 				gwta: `save declaration {statements: ${DOMAIN_STATEMENT_LINES}}`,
 				capability: WAYFARE_ACTIONS.saveDeclaration,
 				contract: { products: SAVED_DECLARATION_DOMAIN, written: WRITE_VERB.merge, changes: [] },
-				onWritten: ({ id }) => this.#unwritten.apply(String(id)),
+				onWritten: (products) => this.#unwritten.apply(products),
 				action: async ({ statements }, featureStep) => actionOKWithProducts(await this.saveDeclaration(statements, originOf(this.getWorld(), featureStep))),
 			},
 			runSavedWaypoint: {
@@ -572,8 +572,7 @@ export class WayfareStepper extends AStepper implements IHasCycles {
 		const state = () => this.stateSavedWaypoints([{ declaration, parts }], ({ in: line, source: at }) => resolver.statementOfLine(line, at, [0]));
 		// A taken outcome and a cycle are refused before the record is written, and the rule applies once it is.
 		state()();
-		this.#unwritten.hold(declaration.id, state);
-		return declaration;
+		return this.#unwritten.hold(declaration, state);
 	}
 
 	/** States each saved declaration again from its statements, each resolved through the steps in scope without a parse of its line: a

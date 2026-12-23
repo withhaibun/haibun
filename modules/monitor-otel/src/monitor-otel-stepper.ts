@@ -115,6 +115,12 @@ export default class MonitorOtelStepper extends AStepper implements IHasCycles, 
 			this.featureSpan = tracer.startSpan(`feature: ${after.path ?? after.id}`, { attributes: { "haibun.event.type": "feature", "haibun.event.id": after.id } });
 	}
 
+	/** Ends the span that stands for a feature where a step ran outside one, such as a call to an instance that stays up, with the last of its steps. */
+	private endUnstartedFeature(): void {
+		this.featureSpan?.end();
+		this.featureSpan = undefined;
+	}
+
 	private processEvent(event: THaibunEvent) {
 		const tracer = this.tracer;
 		// The machine takes every move, so it holds the levels whether or not the tracer has started.
@@ -161,6 +167,7 @@ export default class MonitorOtelStepper extends AStepper implements IHasCycles, 
 						}
 						stepSpan.end();
 						this.stepSpans.delete(event.id);
+						if (this.stepSpans.size === 0 && runningFeature(this.actuality.state.get()) === undefined) this.endUnstartedFeature();
 					}
 				}
 			}

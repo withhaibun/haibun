@@ -9,8 +9,9 @@ const CAPTURE = "__haibunRecorderCapture";
 /**
  * The script that runs inside the browser page to capture interactions. A page runs it as it loads, and the open page runs it as its
  * recording starts. It doesn't send the value of a field a person enters a password in, whether the page shows the value or not: a field
- * that took a password when a person last did something on the page stays one where the page turns it into a text field. A field's value
- * goes before the key that ends its entry, since a browser reports the change after the key.
+ * that took a password when a person last did something on the page stays one where the page turns it into a text field, or puts a text field of its
+ * name or id in its place. A field's value goes before the key that ends its entry, since a browser reports the change after the key. A checkbox
+ * and a radio button are recorded by the click a browser reports for a press, a key and a label alike.
  */
 const CAPTURE_SCRIPT = `
 (() => {
@@ -34,14 +35,19 @@ const CAPTURE_SCRIPT = `
 
   const secrets = new WeakSet();
   const sent = new WeakMap();
-  const noteSecrets = () => document.querySelectorAll('input[type="password"]').forEach((el) => secrets.add(el));
-  const isField = (el) => el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement || el instanceof HTMLSelectElement;
+  const secretNames = new Set();
+  const namesOf = (el) => [el.name, el.id].filter(Boolean);
+  const noteSecrets = () => document.querySelectorAll('input[type="password"]').forEach((el) => {
+    secrets.add(el);
+    namesOf(el).forEach((name) => secretNames.add(name));
+  });
+  const isField = (el) => (el instanceof HTMLInputElement && el.type !== 'checkbox' && el.type !== 'radio') || el instanceof HTMLTextAreaElement || el instanceof HTMLSelectElement;
 
   const sendValue = (el) => {
     if (sent.get(el) === el.value) return;
     sent.set(el, el.value);
     const labelEl = el.id ? document.querySelector(\`label[for="\${el.id}"]\`) : null;
-    const secret = secrets.has(el) || el.type === 'password' || /password|one-time-code/.test(el.getAttribute('autocomplete') || '');
+    const secret = secrets.has(el) || namesOf(el).some((name) => secretNames.has(name)) || el.type === 'password' || /password|one-time-code/.test(el.getAttribute('autocomplete') || '');
     
     window.${CAPTURE}?.({
       ...(secret ? { type: 'secret input' } : { type: 'input', value: el.value }),

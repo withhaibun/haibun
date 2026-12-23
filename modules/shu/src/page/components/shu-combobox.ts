@@ -3,7 +3,7 @@
  * The list renders in the combobox's own shadow root as a manual popover, so it shows in the top layer above a container
  * that clips, and a click on it lands within the view that holds the combobox. A pick dispatches `combo-change`.
  */
-import { roleOf, optionPart, labelledAs, decorative } from "./accessible-attributes.js";
+import { comboboxPart, roleOf, optionPart, labelledAs, decorative } from "./accessible-attributes.js";
 import { comboboxReadyKey, SHU_CONCERNS } from "../../domains/concern-targets.js";
 import { html, css, nothing, unsafeCSS, type TemplateResult } from "lit";
 import { state } from "lit/decorators.js";
@@ -23,6 +23,9 @@ const BLUR_MS = 150;
 const BLUR = "blur";
 /** The least width of the list, which is as wide as the input where the input is wider. */
 const LIST_MIN_WIDTH = 200;
+/** The id of the list in the combobox's own root, and of the option at `index`, which the input names to a screen reader. */
+const LIST_ID = "options";
+const optionId = (index: number): string => `${LIST_ID}-${index}`;
 /** The line under typed text the control offers as a value of its own. */
 const NEW_ENTRY = "new";
 
@@ -153,19 +156,27 @@ export class ShuCombobox extends ShuElement<typeof ComboboxSchema> {
 		this.#list.offer();
 	};
 
+	/** Filters the options by what the reader typed. The control holds its value until a pick, as its holder does. */
 	#onInput(text: string): void {
-		this.setState({ value: "" });
-		this.#list.filterBy(text);
+		this.#list.filterBy(text, true);
+	}
+
+	/** Closes the list without a pick. A control that accepts any text holds what the reader typed, and any other keeps its value. */
+	#putAway(): void {
+		const { typed } = this.#list;
+		if (this.state.accepts && typed !== undefined) this.setState({ value: typed });
+		this.#list.close();
 	}
 
 	#onKeydown = (e: KeyboardEvent): void => {
 		if (e.key === "Tab") {
-			this.#list.close();
+			this.#putAway();
 			return;
 		}
 		const input = e.target as HTMLInputElement;
 		// A driver that fills the input can press a key before the input event commits its text.
-		if (!this.#list.open || input.value !== this.#list.filter) this.#list.filterBy(input.value);
+		if (!this.#list.open) this.#list.filterBy(input.value, input.value !== this.#held);
+		else if (input.value !== this.#list.filter) this.#list.filterBy(input.value, true);
 		const offered = this.#offered;
 		if (e.key === "ArrowDown" || e.key === "ArrowUp") {
 			e.preventDefault();
@@ -175,7 +186,7 @@ export class ShuCombobox extends ShuElement<typeof ComboboxSchema> {
 			const picked = this.#entered(offered);
 			if (picked !== undefined) this.#pick(picked);
 		} else if (e.key === "Escape") {
-			this.#list.close();
+			this.#putAway();
 			input.blur();
 		}
 	};
@@ -195,7 +206,7 @@ export class ShuCombobox extends ShuElement<typeof ComboboxSchema> {
 	}
 
 	#onBlur = (): void => {
-		this.#clock.trailing(BLUR, BLUR_MS, () => this.#list.close());
+		this.#clock.trailing(BLUR, BLUR_MS, () => this.#putAway());
 	};
 
 	/** A press on an option picks it: on mousedown, so the input's blur doesn't close the list first, and on click, which a
@@ -242,12 +253,12 @@ export class ShuCombobox extends ShuElement<typeof ComboboxSchema> {
 			const header = o.group !== undefined && o.group !== group ? html`<li class="group" ${roleOf("presentation")}>${o.group}</li>` : nothing;
 			group = o.group;
 			const chosen = o.value === this.state.value;
-			const option = html`<li ${optionPart(chosen)} data-value=${o.value} class=${i === focus ? "focused" : ""}
+			const option = html`<li ${optionPart(chosen, optionId(i))} data-value=${o.value} class=${i === focus ? "focused" : ""}
 				@mouseenter=${() => (this.hovered = i)}><span class="mark" ${decorative()}>${chosen ? "✓" : ""}</span><div class="option"><div class=${chosen ? "chosen" : ""}>${o.mark}${o.label}</div>${o.secondary === undefined ? nothing : html`<div class="secondary">${o.secondary}</div>`}</div></li>`;
 			return [header, option];
 		});
 		return html`<div class="list" popover="manual">
-			<ul ${roleOf("listbox")} tabindex="-1" @mousedown=${this.#onPress} @click=${this.#onPress}>${offered.length === 0 ? html`<li class="unmatched">The text doesn't match an option</li>` : items}</ul>
+			<ul id=${LIST_ID} ${roleOf("listbox")} tabindex="-1" @mousedown=${this.#onPress} @click=${this.#onPress}>${offered.length === 0 ? html`<li class="unmatched">The text doesn't match an option</li>` : items}</ul>
 			${detailed ? html`<aside data-role="details-panel">${shownDetails}</aside>` : nothing}
 		</div>`;
 	}
@@ -262,7 +273,8 @@ export class ShuCombobox extends ShuElement<typeof ComboboxSchema> {
 			concern !== null && this.state.options.length > 0
 				? html`<span data-concern=${SHU_CONCERNS["combobox-ready"]} data-concern-key=${comboboxReadyKey(concern, concernKey ?? undefined)} hidden></span>`
 				: nothing;
-		return html`<input type="text" class="combo-input" placeholder=${this.state.placeholder} ${labelledAs(this.state.label === "" ? undefined : this.state.label)} .value=${open ? this.#list.filter : this.#held} autocomplete="off" data-concern=${concern === null ? nothing : concern} data-concern-key=${concernKey === null ? nothing : concernKey}
+		const focus = open ? this.#list.focus : undefined;
+		return html`<input type="text" class="combo-input" ${comboboxPart(LIST_ID, open, focus === undefined ? undefined : optionId(focus))} placeholder=${this.state.placeholder} ${labelledAs(this.state.label === "" ? undefined : this.state.label)} .value=${open ? this.#list.filter : this.#held} autocomplete="off" data-concern=${concern === null ? nothing : concern} data-concern-key=${concernKey === null ? nothing : concernKey}
 				@focus=${this.#offer} @pointerdown=${this.#offer} @input=${(e: Event) => this.#onInput((e.target as HTMLInputElement).value)} @keydown=${this.#onKeydown} @blur=${this.#onBlur} />${ready}${open ? this.renderList() : nothing}`;
 	}
 }

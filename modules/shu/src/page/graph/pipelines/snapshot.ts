@@ -13,7 +13,7 @@ import { atLevel, reads } from "../../domains/links.js";
 import type { TStepList } from "../../machines/registry.js";
 import type { TConduit } from "../../ports.js";
 import type { TCachedGraph } from "../../client-cache/ports.js";
-import type { SnapshotStore } from "../machines/snapshot-store.js";
+import type { SnapshotStore, TStartedRead } from "../machines/snapshot-store.js";
 import { CLUSTERED_READ, CarriedSnapshotSchema, ServedSnapshotSchema, type TReadSnapshot, type TSnapshotKey } from "../domains/snapshot.js";
 import type * as z from "zod";
 
@@ -43,13 +43,13 @@ export const snapshotKey = (ask: TSnapshotAsk, accessLevel: string): TSnapshotKe
 	queries: JSON.stringify(Object.entries(ask.queries).sort(([a], [b]) => a.localeCompare(b))),
 });
 
-/** Returns the snapshot `ask` names: the one its scope holds under the same key, unless the ask reads it again, else a new read. */
+/** Returns the snapshot `ask` names: the one its scope holds under the same key, unless the ask reads it again, else a new read. The scope holds what
+ *  it held until the read returns. */
 export function readSnapshot(scope: TSnapshotScope, store: SnapshotStore, ask: TSnapshotAsk): Promise<TReadSnapshot> {
 	const key = snapshotKey(ask, scope.accessLevel);
 	const held = store.heldUnder(ask.scope, key);
 	if (!ask.again && held !== undefined) return Promise.resolve(held);
-	store.forget(ask.scope);
-	return read(scope, store, ask, key);
+	return store.reading(ask.scope, (started) => read(scope, store, ask, key, started));
 }
 
 /** The site's read of its clustered sample, or why the site doesn't serve it: actuality's steps don't hold the read, or the site
@@ -73,8 +73,7 @@ async function siteRead(
 	}
 }
 
-async function read(scope: TSnapshotScope, store: SnapshotStore, ask: TSnapshotAsk, key: TSnapshotKey): Promise<TReadSnapshot> {
-	const priorPinned = store.pinned(ask.scope);
+async function read(scope: TSnapshotScope, store: SnapshotStore, ask: TSnapshotAsk, key: TSnapshotKey, started: TStartedRead): Promise<TReadSnapshot> {
 	const model = scope.model(ask.perTypeLimit);
 	const types = ask.types === undefined ? undefined : [...ask.types];
 	const site = await siteRead(scope, ask, types);
@@ -84,8 +83,7 @@ async function read(scope: TSnapshotScope, store: SnapshotStore, ask: TSnapshotA
 	const clustered: TClusteredQuads = "unread" in site ? await held() : site;
 	if ("unread" in site && clustered.quads.length === 0) throw site.unread;
 	model.seed({ quads: clustered.quads, clusters: clustered.clusters, site: clustered.site });
-	if (priorPinned !== undefined) model.pin(priorPinned);
-	store.adopt(ask.scope, model, key);
+	store.adopt(ask.scope, model, key, started);
 	const taskStates = "unread" in site ? site.carried?.taskStates : site.taskStates;
 	return taskStates === undefined ? model.snapshot : { ...model.snapshot, taskStates };
 }

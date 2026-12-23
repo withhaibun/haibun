@@ -427,11 +427,17 @@ export abstract class ShuClusteredGraphView<T extends z.ZodObject<typeof cluster
 
 	/** Commit the hidden set the current overrides state, read at `perTypeLimit`. */
 	protected commitOverrides(perTypeLimit: number): void {
+		const { hidden, visibleTypes } = this.#visibility();
+		this.commitHidden(hidden, visibleTypes, perTypeLimit);
+	}
+
+	/** The hidden set the current overrides state, and the types a read of the visible ones names, or undefined where none is known. */
+	#visibility(): { hidden: string[]; visibleTypes: string[] | undefined } {
 		const hidden = this.computeHiddenGraphs();
 		const shown = [...this.allKnownGraphs()].filter((t) => !hidden.includes(t));
 		// What a shown record generated, such as a task's commits, is read with it: a calendar reads its times, whether or not its type is shown.
 		const visibleTypes = [...new Set([...shown, ...shown.flatMap((type) => getEdgeRanges(type)?.[LinkRelations.GENERATED.rel] ?? [])])];
-		this.commitHidden(hidden, visibleTypes.length > 0 ? visibleTypes : undefined, perTypeLimit);
+		return { hidden, visibleTypes: visibleTypes.length > 0 ? visibleTypes : undefined };
 	}
 
 	/** Refreshes the active `(label, id)` key set when a recency window or last-N filter is active. */
@@ -471,7 +477,7 @@ export abstract class ShuClusteredGraphView<T extends z.ZodObject<typeof cluster
 			let read: number;
 			do {
 				read = this.#taskStatesChanges;
-				await this.refetchSnapshot({ perTypeLimit: this.cgState.perTypeLimit });
+				await this.refetchSnapshot({ types: this.narrowsRefetchToVisible ? this.#visibility().visibleTypes : undefined, perTypeLimit: this.cgState.perTypeLimit });
 			} while (read !== this.#taskStatesChanges);
 		} finally {
 			this.#taskStatesReading = false;
@@ -482,10 +488,15 @@ export abstract class ShuClusteredGraphView<T extends z.ZodObject<typeof cluster
 	 *  once a read returns. */
 	protected snapshotRefusal: TPageRefusal | undefined;
 
+	/** The reads of the snapshot this view has started, so the outcome of one that a later one overtook isn't drawn. */
+	#snapshotReads = 0;
+
 	/** Read the scope's snapshot again and draw it. A refused read keeps the snapshot the view holds and states its refusal. */
 	protected async refetchSnapshot(opts: { perTypeLimit: number; types?: string[] }): Promise<void> {
+		const read = ++this.#snapshotReads;
 		try {
 			const snap = await this.data.readSnapshot(opts.perTypeLimit, opts.types, this.filterQueries);
+			if (read !== this.#snapshotReads) return;
 			this.snapshotRefusal = undefined;
 			this.taskStatesRead = snap.taskStates;
 			for (const c of snap.clusters) this.knownClusters.set(c.type, c);
@@ -494,6 +505,7 @@ export abstract class ShuClusteredGraphView<T extends z.ZodObject<typeof cluster
 			this.setGraphState({ quads: snap.quads, clusters: snap.clusters, site: snap.site, perTypeLimit: opts.perTypeLimit, hiddenGraphs: this.hiddenForSnapshot(snap) });
 			this.onGraphData();
 		} catch (err) {
+			if (read !== this.#snapshotReads) return;
 			this.snapshotRefusal = refusalOf(err, () => void this.refetchSnapshot({ perTypeLimit: opts.perTypeLimit, types: opts.types }));
 			this.requestUpdate();
 			reportToRun(LOG_WARN, CLUSTERED_SOURCE, `the graph snapshot could not be read again, so the view still shows its previous snapshot: ${errorDetail(err)}`);

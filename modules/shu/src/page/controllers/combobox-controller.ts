@@ -29,6 +29,12 @@ export class ComboboxController {
 		return state.filter;
 	}
 
+	/** The text a reader typed into the open list, or undefined where the list is closed or they typed none. */
+	get typed(): string | undefined {
+		const state = this.#state;
+		return state.status === COMBO_STATUS.OPEN && state.typed ? state.filter : undefined;
+	}
+
 	/** The index of the option the keys focus in the open list, or undefined where the keys haven't moved it. */
 	get focus(): number | undefined {
 		const state = this.#state;
@@ -40,9 +46,9 @@ export class ComboboxController {
 		this.#machine.dispatch({ type: COMBO_EVENT.OFFER });
 	}
 
-	/** Opens the list on the options `text` matches. */
-	filterBy(text: string): void {
-		this.#machine.dispatch({ type: COMBO_EVENT.FILTER, text });
+	/** Opens the list on the options `text` matches, which a reader typed, or which the closed control showed. */
+	filterBy(text: string, typed: boolean): void {
+		this.#machine.dispatch({ type: COMBO_EVENT.FILTER, text, typed });
 	}
 
 	/** Moves the focus by `by` among the `offered` options the list shows. */

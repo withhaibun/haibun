@@ -56,8 +56,19 @@ export const roleOf = (role: string, label?: string): DirectiveResult => accessi
 export const frameRole = (expanded: boolean, label?: string): DirectiveResult =>
 	accessibleAttributes({ role: expanded ? "dialog" : "figure", ...(expanded ? { "aria-modal": "true" } : {}), ...(label === undefined ? {} : { [ARIA_PART.label]: label }) });
 
-/** An option of a listbox, selected where the listbox chooses it. */
-export const optionPart = (selected: boolean): DirectiveResult => accessibleAttributes({ role: "option", [ARIA_PART.selected]: String(selected) });
+/** A text input that offers a list: whether the list `list` is open, and the option `focused` the keys focus, each by its id in the input's own root. */
+export const comboboxPart = (list: string, open: boolean, focused: string | undefined): DirectiveResult =>
+	accessibleAttributes({
+		role: "combobox",
+		"aria-autocomplete": "list",
+		[ARIA_PART.expanded]: String(open),
+		...(open ? { "aria-controls": list } : {}),
+		...(focused === undefined ? {} : { "aria-activedescendant": focused }),
+	});
+
+/** An option of a listbox, selected where the listbox chooses it, with the id a combobox names it by where it has one. */
+export const optionPart = (selected: boolean, id?: string): DirectiveResult =>
+	accessibleAttributes({ role: "option", ...(id === undefined ? {} : { id }), [ARIA_PART.selected]: String(selected) });
 
 /** A vertical scrollbar's part, standing at `now` of `max` from 0. */
 export const scrollbarPart = (max: number, now: number): DirectiveResult =>

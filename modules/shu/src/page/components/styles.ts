@@ -342,6 +342,7 @@ export const SHU_BASE = `
 	.muted { ${SHU_METADATA_CSS} }
 	.faded { color: var(--shu-fg-faded); }
 	.empty { color: var(--shu-fg-faded); font-style: italic; font-size: var(--shu-font-sm); padding: var(--shu-space-3) 0; }
+	.empty > shu-spinner { display: inline-block; vertical-align: middle; }
 	.tag {
 		${SHU_METADATA_CSS}
 		background: var(--shu-bg-elevated);

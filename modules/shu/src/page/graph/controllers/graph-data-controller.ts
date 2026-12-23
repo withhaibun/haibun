@@ -15,7 +15,8 @@ import { getOwnedEdges, getRels, getTitledBy } from "../../controllers/catalog-c
 import { idOf } from "../../controllers/record-controller.js";
 import { incomingEdges, readIndividual, callStep, heldSelectedRecords } from "../../controllers/read-controller.js";
 import { StoreAccessPageSchema, storeAccessQueryJson, storeAccessToEntry, type TAccessEntry, type TRecentAccessParams } from "@haibun/core/lib/records/domains/access-ring.js";
-import { cachedGraph, servedGraph } from "../../client-cache/controllers/device-controller.js";
+import { cachedGraph } from "../../client-cache/controllers/device-controller.js";
+import { holdServedOnDevice } from "../../client-cache/controllers/held-actualities-controller.js";
 import { carriedProducts } from "../../controllers/hydration-controller.js";
 import { appAccessLevel } from "../../controllers/view-query-controller.js";
 
@@ -42,7 +43,7 @@ export const setActiveViewId = (id: string | null): void => pageGraphSnapshots()
 export function mergeIntoSnapshots(quads: readonly TQuad[]): void {
 	if (quads.length === 0) return;
 	pageGraphSnapshots().merge(quads, fresh);
-	void servedGraph().setMany([...quads]);
+	void holdServedOnDevice([...quads]);
 }
 
 /** Pin subjects into a scope's snapshot, so streamed data never evicts what a reader revealed. */

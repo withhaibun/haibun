@@ -43,6 +43,22 @@ describe("a page's recorder", () => {
 		await page.reload();
 	});
 
+	it("keeps a password's value in the page where the page puts a text field of its name in its place, and records a checkbox by its click", async () => {
+		const swapped = '<input aria-label="Secret" name="secret" type="password"><button>Show</button><input aria-label="Remember" type="checkbox">';
+		await page.goto(`data:text/html,${encodeURIComponent(swapped)}`);
+		const { received, end } = await capture();
+		await page.getByRole("button", { name: "Show" }).click();
+		await page.evaluate(() => {
+			document.querySelector('[name="secret"]')?.replaceWith(Object.assign(document.createElement("input"), { name: "secret", ariaLabel: "Secret" }));
+		});
+		await enter("Secret", PASSWORD);
+		await page.getByLabel("Remember").press("Space");
+		await expect.poll(() => received.map(({ type }) => type)).toEqual(["click", "secret input", "click"]);
+		expect(JSON.stringify(received)).not.toContain(PASSWORD);
+		end();
+		await page.goto(FORM);
+	});
+
 	it("captures a page whose first recording failed to start", async () => {
 		const other = await browser.newPage();
 		await other.goto(FORM);
