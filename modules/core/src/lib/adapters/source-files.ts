@@ -169,6 +169,15 @@ export function isListedByGit(file: string): boolean {
 	return held !== undefined && listedFiles(held.top, [held.path]).includes(held.path);
 }
 
+/** Returns whether git lists `place`, a file or a directory: the file itself (`isListedByGit`), or at least one file in the directory. */
+export function listsPlace(place: string): boolean {
+	if (!nodeFS.existsSync(place)) return false;
+	const real = nodeFS.realpathSync(place);
+	if (!nodeFS.statSync(real).isDirectory()) return isListedByGit(real);
+	const top = checkoutOf(real);
+	return top !== undefined && listedFiles(top, [path.relative(top, real)]).length > 0;
+}
+
 /** Returns the text of a source file, as the adapter read it to find the lines of its declarations. */
 export const sourceText = (file: string): string => linesOf(file).join("\n");
 

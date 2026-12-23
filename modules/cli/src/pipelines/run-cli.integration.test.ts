@@ -179,6 +179,10 @@ describe("processArgs", () => {
 		expect(() => command.processArgs(["--statement"])).toThrow(command.optionNeedsStatementRefusal(command.OPTION_STATEMENT));
 	});
 	it("gets parameters", () => {
+		expect(
+			command.processArgs([command.OPTION_ONCE, command.OPTIONS_END, "foo", "--statement=set one to 1"]),
+			"a word after the end of the options isn't read as one",
+		).toMatchObject({ once: true, statements: [], params: ["foo", "--statement=set one to 1"] });
 		const { params } = command.processArgs(s("foo bar"));
 		expect(params).toEqual(["foo", "bar"]);
 	});

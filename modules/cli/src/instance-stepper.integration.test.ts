@@ -10,7 +10,7 @@
  * These tests cover RunTail, runEnvironment, a run's recorded outcome, a run to its end, the steps against a held run, and a launch against a child that
  * writes events, which ends where the child stops before it serves. The feature tests fork a real cli.
  */
-import { RUN_AUTHORITY, runAuthorizedWith, runBefore } from "@haibun/core/lib/domains/capability-context.js";
+import { callerAt, RUN_AUTHORITY, runAuthorizedWith, runBefore, runInCall } from "@haibun/core/lib/domains/capability-context.js";
 import { testTempDir } from "@haibun/core/lib/test/temp-dir.js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { z } from "zod";
@@ -20,6 +20,7 @@ import InstanceStepper, {
 	instanceFailedRefusal,
 	instanceFeaturesEndedRefusal,
 	instanceNotLaunchedRefusal,
+	unlistedPlaceRefusal,
 	portInUseRefusal,
 	runAlreadyHeldRefusal,
 	runLimitRefusal,
@@ -27,13 +28,23 @@ import InstanceStepper, {
 	runStillRunningRefusal,
 	type TRun,
 } from "./instance-stepper.js";
-import { FILTER_PART_NOT_REGEX, KEY_ENV, RUN_TAIL_CHARS, RunTail, featureFilterDomainDefinition, runEnvironment, runReadSchema, unreadInherited } from "./domains/run.js";
+import {
+	FILTER_PART_NOT_REGEX,
+	KEY_ENV,
+	RUN_TAIL_CHARS,
+	RunTail,
+	featureFilterDomainDefinition,
+	runEnvironment,
+	runReadSchema,
+	unreadInherited,
+	SUPERVISOR_CAPABILITIES,
+} from "./domains/run.js";
 import { seconds } from "./pipelines/run-outcome.js";
 import { withoutLimit } from "@haibun/core/lib/steps/derivations/event-wait.js";
 import { notHaibunHostSaid } from "@haibun/core/lib/adapters/port-occupant.js";
 import { inheritedBaseOptionNames } from "./domains/base-options.js";
 import { recordedOutcome } from "./pipelines/run-conditions.js";
-import { launchReadOf, runCommandOf, runStartOf, VERIFICATION_HANDOFF } from "./pipelines/run-command.js";
+import { launchReadOf, OPTIONS_END, runCommandOf, runStartOf, VERIFICATION_HANDOFF } from "./pipelines/run-command.js";
 import { handedOver } from "./adapters/actualities.js";
 import { ownEvidencePorts, supervisorPorts } from "./root.js";
 import type { IQuadStore } from "@haibun/core/lib/steps/ports.js";
@@ -314,6 +325,21 @@ describe("restarting an instance", () => {
 			hostId: 9,
 		});
 		await expect(starting).rejects.toThrow(configMissingRefusal("start instance", "/nonexistent-instance-dir/config.json"));
+	});
+
+	it("refuses a caller that may not write the host's files a config, a waypoint library or a template that git doesn't list, before it forks a child", async () => {
+		const forked = vi.spyOn(supervisorPorts.processes, "forkCli");
+		const [listed, unlisted] = [aGroup(), testTempDir("haibun-unlisted-")];
+		const config = path.join(unlisted, "config.json");
+		nodeFS.writeFileSync(config, JSON.stringify({ steppers: [] }));
+		const starting = (where: string) =>
+			runInCall(callerAt({ principal: "did:key:zCaller", held: Object.values(SUPERVISOR_CAPABILITIES) }), () =>
+				(stepper().steps.startInstance.action as (a: { where: string; port: number; hostId: number }) => Promise<TResult>)({ where, port: 8298, hostId: 9 }),
+			);
+		await expect(starting(unlisted)).rejects.toThrow(unlistedPlaceRefusal("start instance", config));
+		await expect(starting(`${listed.dir},${unlisted}`)).rejects.toThrow(unlistedPlaceRefusal("start instance", unlisted));
+		expect(forked).not.toHaveBeenCalled();
+		forked.mockRestore();
 	});
 });
 
@@ -791,7 +817,7 @@ describe("launching an instance", () => {
 		const { started, where, forked } = launching(() => Promise.resolve(SERVES(HOST_ID)), installed);
 		await started;
 		const bases = [where, path.join(where, "node_modules", LIBRARY, "waypoints"), path.join(where, "own-waypoints")];
-		expect(forked.mock.calls[0]?.[0]).toEqual(["-c", path.join(where, "config.json"), bases.join(",")]);
+		expect(forked.mock.calls[0]?.[0]).toEqual(["-c", path.join(where, "config.json"), OPTIONS_END, bases.join(",")]);
 	});
 
 	it("returns the instance once its handshake states that it serves", async () => {
@@ -928,7 +954,7 @@ describe("provisioning a peer space", () => {
 		expect(started).toMatchObject({ ok: true, products: { url: "http://localhost:8461", site: "did:key:site", hostId: HOST_ID } });
 		const dir = path.join(spacesDir, "dessert-review");
 		const [args, options] = forked.mock.calls[0] ?? [];
-		expect(args).toEqual(["-c", path.join(dir, "config.json"), templateDir]);
+		expect(args).toEqual(["-c", path.join(dir, "config.json"), OPTIONS_END, templateDir]);
 		expect(options?.cwd).toBe(dir);
 		expect(options?.env.TMPDIR, "the child's scratch is its own").toBe(path.join(dir, "tmp"));
 		// The child reads its command line as its launcher does: its owners and origins from its config's environment, and its port.

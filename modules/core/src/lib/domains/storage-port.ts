@@ -19,12 +19,12 @@ export const READ_FILES_ACTION = NamedActionSchema.parse("Storage:files.read");
 export const WRITE_FILES_ACTION = NamedActionSchema.parse("Storage:files.write");
 
 /** Throws where the call in progress has a caller that doesn't hold `action`, which a step requires beside its own, as an upload to a page
- *  requires the read of the host's files. */
-export function requireHeld(action: typeof READ_FILES_ACTION | typeof WRITE_FILES_ACTION): void {
+ *  requires the read of the host's files. `why`, where it is stated, is what the refusal says of the call. */
+export function requireHeld(action: typeof READ_FILES_ACTION | typeof WRITE_FILES_ACTION, why?: string): void {
 	const call = inCall();
 	if (call === undefined || capabilityAllows(call.held, action)) return;
 	const { refused, remedy } = widening(action);
-	throw new CausedRefusal(refused, remedy);
+	throw new CausedRefusal(refused, remedy, why);
 }
 
 /** What the FilePath property readers need of a storage's files. A storage's port satisfies it structurally. */

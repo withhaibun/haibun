@@ -38,6 +38,8 @@ export const optionNeedsStatementRefusal = (option: string): string => `${option
  *  of features records its outcome with those digests whether or not this option is given. The CLI reads that record when
  *  this option or HAIBUN_ONCE is given. */
 export const OPTION_ONCE = "--once";
+/** The word that ends a command line's options, after which each word is a base or a filter, whatever it starts with. */
+export const OPTIONS_END = "--";
 
 /** The variable by which a launcher, or the supervisor that starts it, names the file of the verification it hands the process it starts. That process takes it out of its
  *  shell's environment before it reads its options, so an instance it launches doesn't read it. */
@@ -266,7 +268,9 @@ export function processArgs(args: string[]) {
 	while (args.length > 0) {
 		const cur = args.shift();
 
-		if (cur === OPTION_CONFIG || cur === "-c") {
+		if (cur === OPTIONS_END) {
+			params.push(...args.splice(0));
+		} else if (cur === OPTION_CONFIG || cur === "-c") {
 			configLoc = args.shift()?.replace(/\/config.json$/, "");
 		} else if (cur === OPTION_CWD) {
 			const dir = args.shift();

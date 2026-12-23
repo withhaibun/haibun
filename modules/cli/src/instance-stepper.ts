@@ -34,6 +34,8 @@ import { remainingWait } from "@haibun/core/lib/steps/pipelines/event-wait.js";
 import { shellEnvironment } from "@haibun/core/lib/actuality/domains/held-module-options.js";
 import { ACTION_BEGIN, actionRefused, REMEDY, type THandshake, type TRemedy, type TRpcRefusal } from "@haibun/core/lib/transport/domains/rpc-wire.js";
 import { REFUSAL_CAUSE, type TRefusalCause } from "@haibun/core/lib/domains/refusal.js";
+import { RefusalError } from "@haibun/core/lib/domains/refusal-terms.js";
+import { requireHeld, WRITE_FILES_ACTION } from "@haibun/core/lib/domains/storage-port.js";
 import { waitUntil } from "@haibun/core/lib/pipelines/polling.js";
 import type { ChildProcess } from "node:child_process";
 import os from "node:os";
@@ -68,7 +70,7 @@ import { DEFAULT_HOST_ID } from "@haibun/core/lib/domains/host-id.js";
 import { type TRunOutcome, emptyOutcome, endedLine, firstFailure, isEvent, readRunOutput } from "./pipelines/run-outcome.js";
 import { seconds } from "./pipelines/run-outcome.js";
 import { planOf } from "./pipelines/plan-features.js";
-import { launchReadOf, OPTION_ONCE, runCommandOf, runsOnce, type TRunCommand, type TVerified, VERIFICATION_HANDOFF } from "./pipelines/run-command.js";
+import { launchReadOf, OPTION_ONCE, OPTIONS_END, runCommandOf, runsOnce, type TRunCommand, type TVerified, VERIFICATION_HANDOFF } from "./pipelines/run-command.js";
 import type { TRootHashes } from "@haibun/core/lib/adapters/dependency-state.js";
 import { CONFIG_JSON, configFileFrom } from "./pipelines/specl.js";
 import { actualityEnded, INITIAL_ACTUALITY, transition, type TActuality, type TActualityMove } from "@haibun/core/lib/actuality/machines/actuality.js";
@@ -285,6 +287,20 @@ const runStopped = (held: TRun): string | undefined =>
 /** Returns the test subject of the config or suite `file`, by its absolute path, with its path from the top of its repository. */
 const subjectOf = (file: string): TRunSubject => runSubjectOf(file, supervisorPorts.repositoryPath(file));
 
+/** Why a call doesn't start what `place` holds: git doesn't list it, and a file that steps can write, such as a kept file or a mail's attachment,
+ *  names steppers whose code a start would run. */
+export const unlistedPlaceRefusal = (doing: string, place: string): string =>
+	`${doing}: git doesn't list ${place}, and starting from it runs the code its config names. Add it to its repository, or make the call with ${WRITE_FILES_ACTION}`;
+
+/** Returns `place`, which `named` names. Throws where `named` is a path, git doesn't list the place, and the call in progress has a caller that may
+ *  not write the host's files, since that caller could have had another step write it there. An installed package's export is taken as it is. */
+// C-DECISION: the action that writes the host's files admits a place git doesn't list, since its holder can write a config where git lists it. A
+// feature of this process holds the action, so a run from a temporary directory needs nothing more.
+function admittedPlace(doing: string, named: string, place: string): string {
+	if (!namesPackage(named) && !supervisorPorts.listsPlace(place)) requireHeld(WRITE_FILES_ACTION, unlistedPlaceRefusal(doing, place));
+	return place;
+}
+
 /** Returns the bases `where` names, comma-separated as a command line names them: the first a config the child reads, or a directory
  *  that holds the config.json it reads, by its path or its package's export, and each after it a waypoint library by its path or its
  *  package, which is found from the config's directory. Each is resolved, so the child reads the bases this process names. Throws with
@@ -295,7 +311,8 @@ function configIn(doing: string, where: string): TBases {
 	const config = named.endsWith(JSON_FILE) ? named : path.join(named, CONFIG_JSON);
 	const dir = path.dirname(config);
 	if (!supervisorPorts.fs.existsSync(config)) throw new Error(configMissingRefusal(doing, config));
-	return { dir, config, bases: [dir, ...libraries.map((library) => locatedBase(library, namesPackage(library) ? dir : process.cwd()))] };
+	admittedPlace(doing, String(first), config);
+	return { dir, config, bases: [dir, ...libraries.map((library) => admittedPlace(doing, library, locatedBase(library, namesPackage(library) ? dir : process.cwd())))] };
 }
 
 /** Returns the bases of the space template `template` names: a config file, by its path or its package's export, which a space's config
@@ -305,6 +322,7 @@ function templateIn(template: string): TBases {
 	const config = locatedBase(template, process.cwd());
 	if (!config.endsWith(JSON_FILE) || !supervisorPorts.fs.existsSync(config))
 		throw new Error(`provision the space: the template ${config} isn't an existing .json config file. Give the path of the template's config file`);
+	admittedPlace("provision the space", template, config);
 	const dir = path.dirname(config);
 	return { dir, config, bases: [dir] };
 }
@@ -549,13 +567,14 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 					const runHost = standing ? hostId : DEFAULT_HOST_ID;
 					// A run's starting directory determines how its relative paths resolve, so the caller passes it. An empty `from` uses this
 					// process's directory.
-					const cwd = from ? locatedBase(from, process.cwd()) : process.cwd();
+					const cwd = from ? admittedPlace("start run", from, locatedBase(from, process.cwd())) : process.cwd();
 					// A port above zero makes a run addressable. A standing run also gets STAY, so its endpoint stays up after its features finish.
 					// Port 0 leaves a run on the ports its features declare. A feature that asserts a default port needs port 0. A run that isn't
 					// standing ends when its features end.
 					const env = runEnvironment(shellEnvironment(), port, standing, runHost, this.inheritedOptions());
 					// The started process reads its features' last traces. It runs each feature whose reads changed, and each feature that read its output.
-					const args = ["-c", config, bases.join(","), filter, OPTION_ONCE];
+					// The filter is a caller's text, so it follows the end of the options and isn't read as one.
+					const args = ["-c", config, OPTION_ONCE, OPTIONS_END, bases.join(","), filter];
 					const started = await this.startRun({ run, args, cwd, port, standing, hostId: runHost, env, refusesRepeat: true });
 					if (notStarted(started)) return started.refusal === undefined ? actionNotOK(`start run: ${started.why}`) : actionRefused(started.refusal.refused, started.refusal.remedy);
 					const { held } = started;
@@ -1005,7 +1024,7 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 		// stepper paths resolved against the launcher's directory couldn't load its own steppers. The child ends with this
 		// process: a staying session that ends by signal terminates its children.
 		admitOpening({ action: CAVEATED_ACTION.spawn, what: `an instance of ${config} in ${dir}`, executable: process.execPath, port });
-		const child = supervisorPorts.processes.forkCli(["-c", config, bases.join(",")], { cwd: dir, env });
+		const child = supervisorPorts.processes.forkCli(["-c", config, OPTIONS_END, bases.join(",")], { cwd: dir, env });
 		const stderrTail = new RunTail(STDERR_TAIL_CHARS);
 		child.stderr?.on("data", (data: Buffer) => {
 			process.stderr.write(`[instance:${hostId}] ${data.toString()}`);
@@ -1049,6 +1068,7 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 		try {
 			bases = templateIn(template);
 		} catch (e) {
+			if (e instanceof RefusalError) throw e;
 			return actionRefused(
 				{ cause: REFUSAL_CAUSE.invalid, field: SPACE_FIELD.template, issue: TEMPLATE_UNREAD },
 				{ do: REMEDY.edit, field: SPACE_FIELD.template },

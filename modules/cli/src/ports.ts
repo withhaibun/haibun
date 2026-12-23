@@ -122,6 +122,8 @@ export type TWakes = { hold(port: number, retryAfterSeconds: number, wake: () =>
 /** The ports that fork the instances and runs of a supervisor, read their configurations and actualities, call their hosts, load a
  *  template's steppers, write its spaces' files and hold its stopped spaces' ports. */
 export type TSupervisorPorts = Pick<TCliPorts, "fs" | "actualities" | "steppers" | "repositoryPath" | "recordsStore" | "resolveOrigin"> & {
+	/** Whether git lists a file, or a file in a directory (`listsPlace`). */
+	listsPlace: (place: string) => boolean;
 	processes: TProcesses;
 	hosts: THosts;
 	spaces: TSpaceFiles;
