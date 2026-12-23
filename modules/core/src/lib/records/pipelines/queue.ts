@@ -204,6 +204,10 @@ const versionedUpdate = (label: string, { id, accessLevel }: TQueued, fields: Re
 	version,
 });
 
+/** The longest wait an attempt's `notBefore` sets, one day: another party states that time, and a later one would leave the record, and the
+ *  whole it is a part of, waiting without an end. */
+export const LONGEST_STATED_WAIT_MS = 86_400_000;
+
 /** The node that states how `record` stands after `outcome`, and its count. A whole that awaits its parts completes where each of
  *  them has ended, and else waits one hold. The part that ends last makes it due sooner, and a whole whose last part's end another
  *  process wrote is due again once the hold passes. */
@@ -222,7 +226,7 @@ async function outcomeNode<T extends TQueued>(store: TQueueStore, queue: TQueue<
 	const stated = notCompletedFields(outcome);
 	if (!outcome.again || record.attempts >= queue.attempts) return { node: { ...node, ...stated, ...endedAs(queue, record, ACTION_STATUS.failed, ended) }, count: COUNT.refused };
 	const waited = now.getTime() + backoffMs(queue.retry, record.attempts);
-	const due = outcome.notBefore === undefined ? waited : Math.max(waited, outcome.notBefore.getTime());
+	const due = outcome.notBefore === undefined ? waited : Math.max(waited, Math.min(outcome.notBefore.getTime(), now.getTime() + LONGEST_STATED_WAIT_MS));
 	return { node: { ...node, ...stated, actionStatus: ACTION_STATUS.potential, [QUEUE_ORDER]: new Date(due).toISOString() }, count: COUNT.again };
 }
 

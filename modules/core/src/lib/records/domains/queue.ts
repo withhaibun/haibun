@@ -96,7 +96,8 @@ export type TAttemptResult =
 
 /** How one attempt ended:
  *  - completed;
- *  - not completed, with what it returned and whether a later attempt may complete, at the earliest at `notBefore`;
+ *  - not completed, with what it returned and whether a later attempt may complete, at the earliest at `notBefore`, or a day later where
+ *    that is sooner;
  *  - continued, where the attempt did part of its work and the rest is due at once, which doesn't count as an attempt;
  *  - awaiting its parts, where a whole's parts are written, so the whole completes once each has ended, which doesn't count either.
  *  A completed, continued or awaiting outcome may state fields to write with its status. */

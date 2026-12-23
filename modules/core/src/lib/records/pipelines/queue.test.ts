@@ -8,7 +8,7 @@ import { Access, LinkRelations, PersistedVertexSchema, AccessQuery } from "../..
 import { storeOfDomains } from "../../test/declared-types.js";
 import { QUEUE_ORDER, QUEUED_PROPERTIES, QUEUED_REFUSAL_CHECK, QUEUED_SORT_COLUMNS, QueuedFields, type TAttemptOutcome, type TQueue } from "../domains/queue.js";
 import { NODE_KEY, type TUnitWrite } from "../domains/unit.js";
-import { attemptDue, type TQueueAt } from "./queue.js";
+import { LONGEST_STATED_WAIT_MS, attemptDue, type TQueueAt } from "./queue.js";
 import { refusedWritesRefusal, unitWriteRefusal } from "./write-many.js";
 import { declareDomain } from "../../domains/declared-at.js";
 import { EXCEEDED_BOUND, REFUSAL_CAUSE, type TRefusalCause } from "../../domains/refusal.js";
@@ -115,6 +115,12 @@ describe("a tick of a queue", () => {
 		expect((await jobOf(store, "a"))[QUEUE_ORDER], "the later of the wait and the time the attempt returns").toBe(later(30_000).toISOString());
 		await attemptDue(store, QUEUE, again, at(later(30_000)));
 		expect(await jobOf(store, "a")).toMatchObject({ actionStatus: ACTION_STATUS.failed, attempts: 3, error: "the host returned 503" });
+	});
+
+	it("waits a day at most where an attempt returns a later time than that", async () => {
+		const store = await storeOfJobs("a");
+		await attemptDue(store, QUEUE, answering({ completed: false, error: "the host returned 429", again: true, notBefore: later(LONGEST_STATED_WAIT_MS * 400) }), at(START));
+		expect((await jobOf(store, "a"))[QUEUE_ORDER]).toBe(later(LONGEST_STATED_WAIT_MS).toISOString());
 	});
 
 	it("fails a record at once where its attempt returns that a later one doesn't complete, or throws, and attempts the others", async () => {
