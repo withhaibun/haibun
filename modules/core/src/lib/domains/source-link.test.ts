@@ -20,6 +20,16 @@ describe("a declaration's source link", () => {
 		});
 	});
 
+	it("stays under the base for a path that reads as an address, and for one that holds a character an address reserves", () => {
+		const base = "https://example.org/blob/main/";
+		const hrefOf = (fromRepository: string) => sourceLink({ ...location, fromRepository }, { "@haibun/": base }, served).href;
+		expect(["https://other.example/a.ts", "//other.example/a.ts", "notes: #1 at 50%?.md"].map(hrefOf)).toEqual([
+			`${base}${encodeURIComponent("https:")}//other.example/a.ts#L12`,
+			`${base}//other.example/a.ts#L12`,
+			`${base}${encodeURIComponent("notes: #1 at 50%?.md")}#L12`,
+		]);
+	});
+
 	it("is the address the instance serves the file at where the bases don't name a prefix of its package's name", () => {
 		const link = sourceLink(location, { "@other/": "https://example.org/other/" }, served);
 		expect(link.href).toBe("https://example.org/source/@haibun/core/modules/core/src/steps/haibun-stepper.ts#L12");

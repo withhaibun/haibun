@@ -13,7 +13,6 @@ import { RecordedEvidenceSchema } from "@haibun/core/lib/actuality/domains/recor
 import { heldBackgroundLines, holdBackgroundLines } from "@haibun/core/lib/actuality/pipelines/background-lines.js";
 import { BACKGROUND_LINES } from "@haibun/core/lib/domains/digest.js";
 import type { TCliPorts } from "../ports.js";
-import { CONFIG_JSON } from "./specl.js";
 
 /** The ports a group's evidence is read and changed through: its verification, its repository's store, and the origins its records name.
  *  A process that records the runs it starts in its own store states that store as `ownEvidence`, and their evidence is read and changed
@@ -91,14 +90,14 @@ export const forgetOutcome = async (ports: TEvidencePorts, v: TVerification): Pr
 export const recordExternal = async (ports: TEvidencePorts, v: TVerification): Promise<void> =>
 	void (await inEvidenceStore(ports, v.store, false, (store) => stateExternal(store, v, v.external)));
 
-/** Clears what the evidence's store holds of the actualities of the config in `configDir` of the features `filter` selects, so they run
+/** Clears what the evidence's store holds of the actualities of the config at `configFile` of the features `filter` selects, so they run
  *  again in any state, and the features that read what they wrote. Without a filter, it clears each actuality's digests, so every feature
  *  runs again. */
-export async function forgetOutcomes(ports: TEvidencePorts, configDir: string, filter?: string): Promise<void> {
-	const config = ports.runSubject(path.resolve(configDir, CONFIG_JSON), TEST_SUBJECT_KIND.config).id;
+export async function forgetOutcomes(ports: TEvidencePorts, configFile: string, filter?: string): Promise<void> {
+	const config = ports.runSubject(path.resolve(configFile), TEST_SUBJECT_KIND.config).id;
 	const selects = filter === undefined ? undefined : ports.actualities.selectorOf(filter);
 	if (ports.ownEvidence !== undefined) return await forgetConfig(ports.ownEvidence, config, selects);
-	const store = await ports.actualities.recordsStoreAt(configDir);
+	const store = await ports.actualities.recordsStoreAt(path.dirname(configFile));
 	if (store === undefined) return;
 	await inEvidenceStore(ports, store, false, (opened) => forgetConfig(opened, config, selects));
 }

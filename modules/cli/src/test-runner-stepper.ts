@@ -28,7 +28,7 @@ import { fromJsonText, JsonObjectTextSchema } from "@haibun/core/lib/domains/jso
 import { CountedFields } from "@haibun/core/lib/domains/hypermedia.js";
 import { listOf } from "@haibun/core/lib/domains/lists.js";
 import { AStepper, type IHasCycles, type IHasOptions, type IStepperCycles } from "@haibun/core/lib/astepper.js";
-import { actionNotOK, actionOK, actionOKWithProducts, boolOrError, getStepperOption, intOrError } from "@haibun/core/lib/domains/util.js";
+import { actionNotOK, actionOK, actionOKWithProducts, basesFrom, boolOrError, getStepperOption, intOrError } from "@haibun/core/lib/domains/util.js";
 import { actionRefused, REMEDY, type TRemedy } from "@haibun/core/lib/transport/domains/rpc-wire.js";
 import { REFUSAL_CAUSE, type TRefusalCause } from "@haibun/core/lib/domains/refusal.js";
 import { callStepFrom } from "@haibun/core/lib/call-step.js";
@@ -45,7 +45,7 @@ import { RUN_DOMAIN } from "@haibun/core/lib/records/domains/suite.js";
 import { bareMethodName, hostOfMethodName, hostScopedMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
 import { runRegistry } from "@haibun/core/lib/step-registry.js";
 import { isLevelEnd } from "@haibun/core/lib/actuality/machines/actuality.js";
-import { locatedBase, ownEvidencePorts } from "./root.js";
+import { locatedConfig, ownEvidencePorts } from "./root.js";
 import { DOMAIN_FILE_PATH } from "@haibun/core/lib/domains/domains.js";
 import { declareSteps } from "@haibun/core/lib/steps/domains/stepper.js";
 import { declareDomain } from "@haibun/core/lib/domains/declared-at.js";
@@ -617,7 +617,7 @@ export default class TestRunnerStepper extends AStepper implements IHasOptions, 
 	 *  the filter is empty, in this process's store, which holds the outcomes of the runs it starts. A caller notes a change that doesn't show
 	 *  in the features' dependencies, or notes one to require another test run regardless. */
 	async noteApplied(filter: string, where: string): Promise<void> {
-		await forgetOutcomes(ownEvidencePorts(this.getWorld().shared.getStore()), locatedBase(where, process.cwd()), filter || undefined);
+		await forgetOutcomes(ownEvidencePorts(this.getWorld().shared.getStore()), locatedConfig(String(basesFrom(where)[0]), process.cwd()), filter || undefined);
 	}
 
 	/** Clears the test run in flight, so the next one can start. */

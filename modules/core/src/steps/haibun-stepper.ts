@@ -335,7 +335,7 @@ class Haibun extends AStepper implements IHasCycles {
 			capability: readAction(Access.private),
 			gwta: `show the source {path: ${DOMAIN_TEXT}} of {package: ${DOMAIN_TEXT}}`,
 			description:
-				"Returns the text of a source file this instance links: a file that declares a loaded step or domain, or a feature, document or config that a line or a record names. The path is from the top of its repository, and the package is the one that holds the file, as a source link states them. The step refuses any other file.",
+				"Returns the text of a source file this instance links: a feature, module, document or rule set that git lists in a checkout the instance was loaded from. The path is from the top of its repository, and the package is the one that holds the file, as a source link states them. The step refuses any other file.",
 			contract: { products: DOMAIN_SOURCE_FILE },
 			action: ({ path, package: pkg }) => {
 				const source = this.getWorld().runtime.declaredSources?.read({ package: pkg, path });

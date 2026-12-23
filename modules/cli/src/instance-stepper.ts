@@ -57,7 +57,7 @@ import {
 } from "@haibun/core/lib/domains/util.js";
 import { namesPackage } from "@haibun/core/lib/actuality.js";
 import { localOrigin } from "@haibun/core/lib/domains/local-origin.js";
-import { instanceSignIns, locatedBase, ownEvidencePorts, supervisorPorts } from "./root.js";
+import { instanceSignIns, locatedBase, locatedConfig, ownEvidencePorts, supervisorPorts } from "./root.js";
 import type { TBasicAuthUser } from "@haibun/core/lib/domains/basic-auth.js";
 import { readRemoteHost, remoteTools } from "@haibun/core/lib/transport/pipelines/remote-host.js";
 import { requestSigner } from "@haibun/core/lib/domains/session-authority.js";
@@ -73,7 +73,8 @@ import { seconds } from "./pipelines/run-outcome.js";
 import { planOf } from "./pipelines/plan-features.js";
 import { launchReadOf, OPTION_ONCE, OPTIONS_END, runCommandOf, runsOnce, type TRunCommand, type TVerified, VERIFICATION_HANDOFF } from "./pipelines/run-command.js";
 import type { TRootHashes } from "@haibun/core/lib/adapters/dependency-state.js";
-import { CONFIG_JSON, configFileFrom } from "./pipelines/specl.js";
+import { JSON_FILE } from "./domains/config-file.js";
+import { configFileFrom } from "./pipelines/specl.js";
 import { actualityEnded, INITIAL_ACTUALITY, transition, type TActuality, type TActualityMove } from "@haibun/core/lib/actuality/machines/actuality.js";
 import type { TLevelNaming } from "@haibun/core/lib/actuality/derivations/step-records.js";
 import { SEQ_PATH_EDGE, SEQ_PATH_FIELD, actualityFeatureOf, formatRecordName, formatSeqPath } from "@haibun/core/lib/seq-path.js";
@@ -136,8 +137,6 @@ const BEGIN_WITHIN_MS_OPTION = "BEGIN_WITHIN_MS";
 const LAUNCH_FIELD = { where: "where", port: "port" } as const;
 /** How many runs this process holds at once, which the MAX_RUNNING option declares as its default: the processors this host holds, as a suite's lanes are bounded. */
 const MAX_RUNNING = os.availableParallelism();
-/** The extension of a config's file, which a run names in place of the directory that holds its config.json. */
-const JSON_FILE = ".json";
 const STDERR_TAIL_CHARS = 4_000;
 /** The HAIBUN_ENV variable a launched instance reads to address its launcher: `use the store of $LAUNCHED_FROM$ …`. */
 const LAUNCHED_FROM = "LAUNCHED_FROM";
@@ -297,8 +296,7 @@ function admittedPlace(doing: string, named: string, place: string): string {
  *  `doing` as the prefix when the config isn't there. */
 function configIn(doing: string, where: string): TBases {
 	const [first, ...libraries] = basesFrom(where);
-	const named = locatedBase(String(first), process.cwd());
-	const config = named.endsWith(JSON_FILE) ? named : path.join(named, CONFIG_JSON);
+	const config = locatedConfig(String(first), process.cwd());
 	const dir = path.dirname(config);
 	// The place is admitted before it is looked for, so a refused caller doesn't learn whether the host has a file.
 	admittedPlace(doing, String(first), config);

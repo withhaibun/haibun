@@ -61,7 +61,7 @@ function checkoutTopOf(dir: string): string {
 	return top;
 }
 
-/** The lines of each file the adapter read, by the file. A file's text doesn't change while actuality runs. */
+/** The lines of each module the adapter searched for a declaration, by its file. A loaded module keeps the lines it was loaded with. */
 const linesByFile = new Map<string, readonly string[]>();
 const linesOf = (file: string): readonly string[] => {
 	const held = linesByFile.get(file);
@@ -177,18 +177,21 @@ export const checkoutsOf = (modules: readonly string[]): ReadonlySet<string> =>
 	new Set([checkoutOf(nodeFS.realpathSync(process.cwd())), ...modules.map((module) => repositoryLocationOf(pathOf(module))?.top)].filter((top) => top !== undefined));
 
 /** The files git lists in each checkout the adapter read, by the checkout's top. What git ignores isn't among them. */
-const listedByTop = new Map<string, ReadonlySet<string>>();
-function listedIn(top: string): ReadonlySet<string> {
+const listedByTop = new Map<string, Set<string>>();
+/** Returns whether git lists the file at `at` from the top of the checkout `top`. Git is asked again for a file that isn't in the held list,
+ *  so a file made since the list was read is found. */
+function isListedIn(top: string, at: string): boolean {
 	const held = listedByTop.get(top) ?? new Set(listedFiles(top, [""]));
 	listedByTop.set(top, held);
-	return held;
+	if (!held.has(at) && listedFiles(top, [at]).includes(at)) held.add(at);
+	return held.has(at);
 }
 
 /** Returns whether an instance whose sources are in `checkouts` may serve `file`: a file of a source's kind that git lists in one of them. A
  *  symbolic link is judged by the file it reaches. */
 export function isServableSource(file: string, checkouts: ReadonlySet<string>): boolean {
 	const held = nodeFS.existsSync(file) ? repositoryLocationOf(file) : undefined;
-	return held !== undefined && checkouts.has(held.top) && SOURCE_FILE.test(held.path) && listedIn(held.top).has(held.path);
+	return held !== undefined && checkouts.has(held.top) && SOURCE_FILE.test(held.path) && isListedIn(held.top, held.path);
 }
 
 /** Returns whether git tracks `file` or lists it as new in the checkout that holds it. What git ignores, such as a file of credentials, isn't
@@ -223,8 +226,9 @@ export function untrackedAt(place: string): string | undefined {
 	return feature === undefined ? undefined : path.join(top, feature);
 }
 
-/** Returns the text of a source file, as the adapter read it to find the lines of its declarations. */
-export const sourceText = (file: string): string => linesOf(file).join("\n");
+/** Returns the text of a source file: of a module the adapter searched for a declaration, the text its declarations' lines are from, and of
+ *  any other, such as a feature or a document, its text now. */
+export const sourceText = (file: string): string => linesByFile.get(file)?.join("\n") ?? nodeFS.readFileSync(file, UTF8);
 
 /** Returns where a stepper of the classes `classNames`, its own first, declares the step `stepName`, in the module that declared its steps. */
 export function stepLocation(module: string, classNames: readonly string[], stepName: string): TDeclaredSource {

@@ -92,11 +92,12 @@ export const sourceFileLink = (source: TSourceName, bases: TSourceBases, served:
 	sourceLink({ path: source.path, lineNumber: 1, package: source.package, fromRepository: source.path }, bases, served);
 
 /** Returns the source link of a location: its path under the base of the longest prefix of its package's name that `bases` states,
- *  or the address `served` returns for it, each with the line as the fragment. */
+ *  or the address `served` returns for it, each with the line as the fragment. The path's segments are encoded, so a path a record states
+ *  can't name another address. */
 export function sourceLink(location: TDeclaredSource, bases: TSourceBases, served: (source: TSourceName) => string): TSourceLink {
 	const base = sourceBase(location.package, bases);
 	const named = { package: location.package, path: location.fromRepository };
-	return { ...named, line: location.lineNumber, href: atLine(base === undefined ? served(named) : new URL(named.path, base).href, location.lineNumber) };
+	return { ...named, line: location.lineNumber, href: atLine(base === undefined ? served(named) : new URL(`./${readableSegments(named.path)}`, base).href, location.lineNumber) };
 }
 
 /** Returns a source link's words: its package, its path from the top of its repository and its line, as a link to it reads. */

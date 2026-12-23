@@ -4,6 +4,7 @@
  */
 import path from "node:path";
 import { namesPackage, SpeclSchema, type TSpecl, type TStepperEntry } from "@haibun/core/lib/actuality.js";
+import { CONFIG_JSON } from "../domains/config-file.js";
 import type { TConfigFiles } from "../ports.js";
 import type { TBase } from "@haibun/core/lib/world.js";
 import { errorDetail } from "@haibun/core/lib/domains/util.js";
@@ -15,9 +16,6 @@ export const DOTENV = ".env";
 /** Returns whether a run reads the .env file of its starting directory: where its configuration states `dotenv`. A configuration
  *  that doesn't state it runs the same with or without the file. */
 export const readsDotenv = (specl: TSpecl): boolean => specl.dotenv === true;
-
-/** The name of the configuration file a directory holds. */
-export const CONFIG_JSON = "config.json";
 
 /** Returns the config file a word names: a JSON file that exists, or the config.json of a directory. Returns undefined where the
  *  word names a different path. */

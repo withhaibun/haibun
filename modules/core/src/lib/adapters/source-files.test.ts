@@ -1,9 +1,12 @@
-import { readFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { ORIGIN_IN } from "../domains/declared-at.js";
 import { sourcePathOf } from "../domains/source-link.js";
-import { checkoutsOf, fileOfSource, originLocation, resolveOrigin, sourcePathOfFile } from "./source-files.js";
+import { gitEnv } from "./listed-files.js";
+import { checkoutsOf, fileOfSource, isServableSource, originLocation, resolveOrigin, sourcePathOfFile, sourceText } from "./source-files.js";
 
 /** A module core builds, whose built file and source map the watch build writes. */
 const BUILT = join(import.meta.dirname, "../../../build/lib/domains/resource-domains.js");
@@ -40,5 +43,25 @@ describe("the source a file is stated as", () => {
 			fileOfSource(source, new Set()),
 			sourcePathOfFile("/features/sent-as-text.feature"),
 		]).toEqual([undefined, undefined, undefined, undefined]);
+	});
+});
+
+describe("the text an instance serves of a source", () => {
+	it("is a feature's text now, and a feature made after git's list was read is served, while a file git ignores isn't", () => {
+		const top = realpathSync(mkdtempSync(join(tmpdir(), "source-files-")));
+		const checkouts = new Set([top]);
+		const [first, later, ignored] = ["first.feature", "later.feature", "ignored.feature"].map((name) => join(top, name)) as [string, string, string];
+		try {
+			execFileSync("git", ["init", "-q"], { cwd: top, env: gitEnv() });
+			writeFileSync(join(top, ".gitignore"), "ignored.feature\n");
+			for (const file of [first, ignored]) writeFileSync(file, "Feature: as written\n");
+			expect([first, ignored].map((file) => isServableSource(file, checkouts))).toEqual([true, false]);
+			expect(sourceText(first)).toBe("Feature: as written\n");
+			for (const file of [first, later]) writeFileSync(file, "Feature: as edited\n");
+			expect(sourceText(first)).toBe("Feature: as edited\n");
+			expect(isServableSource(later, checkouts)).toBe(true);
+		} finally {
+			rmSync(top, { recursive: true, force: true });
+		}
 	});
 });

@@ -24,6 +24,7 @@ import { fileSystem, processes } from "./adapters/processes.js";
 import { permission, suiteLanes } from "./adapters/suite.js";
 import { recordsStore } from "./adapters/records-store.js";
 import { dockerContainers, runFile } from "./adapters/docker-containers.js";
+import { CONFIG_JSON, JSON_FILE } from "./domains/config-file.js";
 import { spaceFiles, wakeListeners } from "./adapters/spaces.js";
 import type { TCliPorts, TContainerPorts, THosts, TSupervisorPorts } from "./ports.js";
 import type { IQuadStore } from "@haibun/core/lib/steps/ports.js";
@@ -89,8 +90,8 @@ export const ownEvidencePorts = (store: IQuadStore): TSupervisorPorts & TEvidenc
 
 // C-DECISION: a page names a config by its source address, `/source/<package>/<path>`, since a record of a run doesn't state a path of the host.
 /** The file or directory a base names: by its path from `from`, by a package's export, which is found from `from` as Node finds a package, or by
- *  its source address below `SOURCES_PATH`, as a record of a run names its config, which names a file of the checkout that holds `from`, or the
- *  path of a config no package holds, from the top of that checkout or from `from`. */
+ *  its source address below `SOURCES_PATH`, as a record of a run names its config, which names a file of the working directory's checkout, or
+ *  the path of a config no package holds, from the top of that checkout or from `from`. */
 export function locatedBase(named: string, from: string): string {
 	if (namesPackage(named)) return supervisorPorts.fs.packageLocation(named, from);
 	if (!named.startsWith(SOURCES_PATH) || supervisorPorts.fs.existsSync(named)) return path.resolve(from, named);
@@ -101,6 +102,12 @@ export function locatedBase(named: string, from: string): string {
 	if (held !== undefined) return held;
 	const segments = stated.split("/").map((segment) => segmentText(segment) ?? segment);
 	return [...checkouts].map((top) => path.resolve(top, ...segments)).find((file) => supervisorPorts.fs.existsSync(file)) ?? path.resolve(from, ...segments);
+}
+
+/** The config `named` names from `from`, as `locatedBase` finds it: a config's own file, or the config.json of a directory. */
+export function locatedConfig(named: string, from: string): string {
+	const base = locatedBase(named, from);
+	return base.endsWith(JSON_FILE) ? base : path.join(base, CONFIG_JSON);
 }
 
 /** The containers a feature starts, through `docker`, the clock that times their readiness, and the log of each stage. */
