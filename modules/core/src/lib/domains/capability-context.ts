@@ -224,12 +224,14 @@ function heldScope(scope: TReadScope | undefined, held: TActions): TReadScope {
 export const CALL_PRIMITIVES = [
 	"runInCall",
 	"callerAt",
+	"startedCall",
 	"runAuthorizedWith",
 	"readerAt",
 	"runReadingAsTheInstance",
 	"recordingTheCall",
 	"runUnrecorded",
 	"runReadingHostFields",
+	"runReadingEveryTypeAt",
 	"runWritingIn",
 	"writingAsCycle",
 	"runDelegatedWrites",
@@ -510,6 +512,19 @@ export function runReadingAt<T>(ceiling: AccessLevel | undefined, within: () => 
 	const scope = call?.readScope;
 	if (scope !== undefined && "refusal" in scope) return within();
 	return runInCall({ ...callInForce(), readScope: { ceiling: narrowerCeiling(scope?.ceiling, ceiling), from: scope?.from, ...confinementOf(scope) } }, within);
+}
+
+/**
+ * Runs a check a store makes of a write it was given, reading at `ceiling` as `runReadingAt` does, of the caller's audience, and of
+ * every type: the types a component's delegation names confine what the component reads, and the check decides whether the store
+ * writes the record, so a type the delegation leaves out can't stop the check or be read past it.
+ */
+export function runReadingEveryTypeAt<T>(ceiling: AccessLevel, within: () => Promise<T>): Promise<T> {
+	const call = inCall();
+	const scope = call?.readScope;
+	if (scope === undefined || "refusal" in scope || scope.reads === undefined) return runReadingAt(ceiling, within);
+	const { reads: _reads, ...unconfined } = scope;
+	return runInCall({ ...callInForce(), readScope: unconfined }, () => runReadingAt(ceiling, within));
 }
 
 /** Returns the ceiling in force, or undefined where a ceiling doesn't bound the caller. A line of actuality's own

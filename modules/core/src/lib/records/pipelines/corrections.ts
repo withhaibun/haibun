@@ -14,7 +14,7 @@ import type { TVerdict } from "../../domains/protocol.js";
 import { EXCEEDED_BOUND, REFUSAL_CAUSE } from "../../domains/refusal.js";
 import { individualRemedy, typeCollectionRemedy } from "../../domains/references.js";
 import { CausedRefusal } from "../../transport/domains/rpc-wire.js";
-import { runReadingAt, type TCallAttribution } from "../../domains/capability-context.js";
+import { runReadingEveryTypeAt, type TCallAttribution } from "../../domains/capability-context.js";
 import { holdsOneOf, pageBound, type TGraphQueryFields, type TSearchCondition } from "../../steps/domains/quad-types.js";
 import { ClaimAssertionSchema, type TClaimAssertion, type THeldCorrection } from "../domains/correction.js";
 import { curieOf, referencedNames, type TRecordName } from "../domains/unit.js";
@@ -151,7 +151,7 @@ export async function correctedClaimRefusal(store: TRecordReader, declaration: T
 		(field) => part.edges.filter(({ rel }) => rel === field),
 	);
 	if (testCase === undefined) return undefined;
-	const held = heldCorrection((await runReadingAt(level, () => claimAssertionsOf(store, [testCase.id]))).get(testCase.id) ?? []);
+	const held = heldCorrection((await runReadingEveryTypeAt(level, () => claimAssertionsOf(store, [testCase.id]))).get(testCase.id) ?? []);
 	if (held === undefined) return undefined;
 	const claim = { persistedAs: part.label, id: part.id };
 	const correction = { persistedAs: EARL_LABEL.assertion, id: held.assertion };

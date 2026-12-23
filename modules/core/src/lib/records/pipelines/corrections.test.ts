@@ -206,6 +206,15 @@ describe("an automatic write of a claim a person corrected", () => {
 		expect(await refusalOf(runInCall(modelCall, () => at.store.create(tagging(at.note, OPERATOR, Access.private))))).toMatchObject(expected);
 	});
 
+	it("is refused for a component whose delegation confines its reads to other types, which reads no correction itself", async () => {
+		const at = await held();
+		const claim = await tagged(at, TAGGER, Access.private);
+		const correction = await corrected(at.ports, CORRECTOR, claim);
+		const component = callerAt({ held: [EVERY_ACTION], principal: MODEL, reads: [NOTE_LABEL] });
+		const write = runInCall(component, () => at.store.create(tagging(at.note, MODEL, Access.private)));
+		expect(await refusalOf(write)).toMatchObject({ refused: { cause: REFUSAL_CAUSE.corrected, correction: { persistedAs: EARL_LABEL.assertion, id: correction.id } } });
+	});
+
 	it("is written where the claim is broader than the correction, and a person's write of a corrected claim is written", async () => {
 		const at = await held();
 		const claim = await tagged(at, TAGGER, Access.private);

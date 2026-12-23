@@ -83,12 +83,16 @@ describeRepositoryRules({
 			"modules/web-server-hono/src/pipelines/serve-rpc.ts",
 		],
 		callerAt: ["modules/core/src/lib/pipelines/session-authority.ts", "modules/core/src/lib/records/root.ts"],
+		// A ticker's tick runs as whoever started the ticker.
+		startedCall: ["modules/core/src/lib/pipelines/urakata.ts"],
 		runAuthorizedWith: ["modules/core/src/lib/actuality/pipelines/executor.ts", "modules/core/src/steps/authority-stepper.ts"],
 		readerAt: ["modules/core/src/lib/records/root.ts", "modules/web-server-hono/src/adapters/server-hono.ts"],
 		runReadingAsTheInstance: ["modules/core/src/lib/pipelines/session-authority.ts", "modules/core/src/lib/records/root.ts"],
 		recordingTheCall: ["modules/core/src/lib/actuality/pipelines/step-dispatch.ts"],
 		runUnrecorded: ["modules/shu/src/pipelines/monitor-report.ts"],
 		runReadingHostFields: [],
+		// A store reads the corrections of a claim it is asked to write, whatever types the writer reads.
+		runReadingEveryTypeAt: ["modules/core/src/lib/records/pipelines/corrections.ts"],
 		runWritingIn: ["modules/core/src/lib/steps/pipelines/step-registry.ts"],
 		// A cycle writes beside the step in flight within the changes its own list names.
 		writingAsCycle: ["modules/core/src/lib/records/staleness-stepper.ts"],
