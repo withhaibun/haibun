@@ -45,6 +45,9 @@ import type { TFeatureEffects } from "../domains/feature-trace.js";
 
 export { SHARED_GRAPH };
 
+/** A term that is a reference to a variable by its name in braces. A JSON object, the empty one among them, isn't one. */
+const BRACED_NAME = /^\{([^{}":]+)\}$/;
+
 /** A value as a message, an event or a record states it: a secret's value is obscured. */
 export const statedValue = (value: unknown, secret: boolean | undefined): unknown => (secret === true ? OBSCURED_VALUE : value);
 
@@ -384,8 +387,8 @@ export class FeatureVariables {
 		const resolved: Partial<TStepValue> = { term: input.term, value: undefined };
 		// A literal, an environment variable's value and a runtime argument are coerced by the parameter's domain.
 		const writtenDomain = domainOfTerm(input.domain);
-		let lookupTerm = input.term;
-		if (lookupTerm.startsWith("{") && lookupTerm.endsWith("}")) lookupTerm = lookupTerm.slice(1, -1);
+		const braced = BRACED_NAME.exec(input.term)?.[1];
+		const lookupTerm = braced ?? input.term;
 
 		const declared = input.domain === undefined ? undefined : this.world.domains[input.domain];
 		// A written domain takes its term as the line writes it, apart from a variable it reads by its backticked name.
@@ -427,14 +430,14 @@ export class FeatureVariables {
 				}
 			}
 		} else {
-			if (input.term.startsWith("{") && input.term.endsWith("}") && !input.term.includes(":")) {
-				const bound = featureStep?.runtimeArgs?.[lookupTerm];
+			if (braced !== undefined) {
+				const bound = featureStep?.runtimeArgs?.[braced];
 				if (bound !== undefined) {
 					resolved.value = bound;
 					resolved.domain = boundDomain(bound, writtenDomain);
 					resolved.origin = Origin.var;
 				} else {
-					Object.assign(resolved, await this.lookupVariable(lookupTerm, featureStep));
+					Object.assign(resolved, await this.lookupVariable(braced, featureStep));
 				}
 			} else {
 				resolved.value = input.term.replace(/^"(.*)"$/s, "$1");

@@ -176,16 +176,23 @@ describe("a plan of several steps", () => {
 	/** A stepper whose steps return a record of the domain each states, so a plan's later step reads an earlier one's. */
 	class Bakery extends AStepper {
 		description = "Mixes a dough, proofs it and makes a loaf of it.";
-		cycles = { getConcerns: () => ({ domains: [value("dough"), value("proofed"), value("loaf")] }) };
+		cycles = { getConcerns: () => ({ domains: [value("heat"), value("dough"), value("proofed"), value("loaf")] }) };
 		steps = declareSteps(
 			{
 				mix: { description: TEST_STEP, gwta: "mix a dough of {flour: text}", contract: { products: "dough" }, action: async () => actionOKWithProducts({ id: "d1" }) },
 				proof: { description: TEST_STEP, gwta: "let {dough: dough} rise", contract: { products: "proofed" }, action: async () => actionOKWithProducts({ id: "p1" }) },
+				heat: { description: TEST_STEP, gwta: "heat the oven", contract: { products: "heat" }, action: async () => actionOKWithProducts({ id: "h1" }) },
 				bake: { description: TEST_STEP, gwta: "bake {proofed: proofed}", contract: { products: "loaf" }, action: async () => actionOKWithProducts({ id: "l1" }) },
 			},
 			OUTSIDE_ACTION.create,
 		);
 	}
+
+	it("advances over a step that takes no parameter, with an empty object", async () => {
+		const lines = ['set planned from plan "heat"', "set done from advance plan `planned.plan` with {}", 'variable done.status is "ended"', "variable done.factIds.length is 1"];
+		const ran = await testWithWorld(getTestWorldWithOptions(), lines.join("\n"), [Haibun, VariablesStepper, ResourcesStepper, LogicStepper, Bakery]);
+		expect(ran.ok, JSON.stringify(ran.failure)).toBe(true);
+	});
 
 	it("holds the fact of each step it called, and its record links each fact", async () => {
 		const lines = [
