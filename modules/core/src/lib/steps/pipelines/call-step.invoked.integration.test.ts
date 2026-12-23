@@ -16,12 +16,15 @@ import { RUN_AUTHORITY, runAuthorizedWith } from "../../domains/capability-conte
 import { REFUSAL_CAUSE, REMEDY } from "../../domains/refusal.js";
 import { stepMethodName } from "../domains/step-method.js";
 import { carriedRefusal } from "../../transport/domains/rpc-wire.js";
+import { HOLDER_KIND } from "../../domains/caveats.js";
 import { callInvokedStepFrom, callStatedStepFrom, callStepFrom, NO_INPUT } from "./call-step.js";
 
 const ISSUER = "IssuerStepper";
 const [ISSUE, NOTIFY, ISSUE_THEN_NOTIFY] = [stepMethodName(ISSUER, "issue"), stepMethodName(ISSUER, "notify"), stepMethodName(ISSUER, "issueThenNotify")];
 const QUORUM = DeclaredQuorumSchema.parse({
 	required: 2,
+	attesterKinds: [HOLDER_KIND.person],
+	agentKeys: [],
 	actions: [`${ISSUER}:issue`, `${ISSUER}:notify`],
 	invokeStep: stepMethodName(ISSUER, "invoke"),
 	proposeStep: stepMethodName(ISSUER, "propose"),

@@ -8,7 +8,7 @@ import type { TSpecl } from "@haibun/core/lib/actuality.js";
 import { REFUSAL_CAUSE, type TRefusalCause } from "@haibun/core/lib/domains/refusal.js";
 import { REMEDY, type TRemedy } from "@haibun/core/lib/transport/domains/rpc-wire.js";
 import { INSTANCE_ORIGINS_ENV, INSTANCE_PORT_ENV } from "../domains/run.js";
-import { OWNER_KEYS_ENV, QUORUM_ISSUE, QUORUM_OPTION, SPACE_FIELD, type TPeerSpace, type TPeerSpaceRequest } from "../domains/peer-space.js";
+import { OWNER_KEYS_ENV, QUORUM_ISSUE, QUORUM_OPTION, SPACE_FIELD, statedQuorumOf, type TPeerSpace, type TPeerSpaceRequest } from "../domains/peer-space.js";
 
 /** A refusal of a space, with the field to correct and the reason a reader reads. */
 export type TSpaceRefusal = { refused: TRefusalCause; remedy: TRemedy; reason: string };
@@ -56,7 +56,7 @@ export function spaceConfigOf(space: TPeerSpaceRequest, dir: string, template: s
 		extends: path.relative(dir, template),
 		steppers: [],
 		env: { [OWNER_KEYS_ENV]: space.ownerKeys.join(","), [INSTANCE_ORIGINS_ENV]: space.origins.join(",") },
-		moduleOptions: { [INSTANCE_PORT_ENV]: String(space.port), ...(quorumOption === undefined ? {} : { [quorumOption]: String(space.quorum) }) },
+		moduleOptions: { [INSTANCE_PORT_ENV]: String(space.port), ...(quorumOption === undefined ? {} : { [quorumOption]: JSON.stringify(statedQuorumOf(space)) }) },
 	};
 }
 

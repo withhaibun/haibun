@@ -11,6 +11,7 @@ import { authorizeToolCapability, readLevelRefusal } from "../../steps/pipelines
 import { DeclaredQuorumSchema, type TDeclaredQuorum } from "../../domains/quorum.js";
 import { REFUSAL_CAUSE, lacksActionSaid } from "../../domains/refusal.js";
 import { carriedRefusal, REMEDY } from "../../transport/domains/rpc-wire.js";
+import { HOLDER_KIND } from "../../domains/caveats.js";
 import {
 	invalidInputRefusal,
 	passingOnSaid,
@@ -303,7 +304,14 @@ describe("step-dispatch", () => {
 
 		it("refuses an action the quorum lists outside an invoked call of that action, after the action the caller lacks", () => {
 			const tool = { method: StepMethodSchema.parse("CapabilityStepper-protectedPing"), capability: ActionSchema.parse("CapabilityStepper:protected") };
-			const quorum = DeclaredQuorumSchema.parse({ required: 2, actions: [tool.capability], invokeStep: "Autonomic-invokeGranted", proposeStep: "Autonomic-proposeChange" });
+			const quorum = DeclaredQuorumSchema.parse({
+				required: 2,
+				attesterKinds: [HOLDER_KIND.person],
+				agentKeys: [],
+				actions: [tool.capability],
+				invokeStep: "Autonomic-invokeGranted",
+				proposeStep: "Autonomic-proposeChange",
+			});
 			const every: TCallContext = { capabilityAction: "*", held: "*", callerKind: CALLER_KIND.instance };
 			const refusalOf = (call: TCallContext, stated: TDeclaredQuorum | undefined) => {
 				try {

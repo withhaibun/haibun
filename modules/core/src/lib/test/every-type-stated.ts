@@ -1,4 +1,5 @@
 /** What a record of each type that core and haibun's modules declare states where the type's schema refines its fields, for `writeEveryType`. */
+import { HOLDER_KIND } from "../domains/caveats.js";
 import { MEDIA_TYPE } from "../domains/media-types.js";
 import { FACT_LABEL, NOTE_LABEL } from "../domains/resources.js";
 import { SOFTWARE_AGENT_KIND } from "../domains/principal-record.js";
@@ -47,7 +48,13 @@ export const HAIBUN_STATED: TStatedFields = {
 	Body: BODY_TEXT,
 	EmojiReact: { content: "👍" },
 	Note: { name: undefined, seqPath: EVERY_TYPE_STEP },
-	PeerSpace: { origins: ["https://space.example"], ownerKeys: ["did:key:z6MkhaXgBZDvotDkL5257faiztiGiC2QtKLGpbnnEGta2doK"], dataDirectory: "/repository/spaces/every-type" },
+	PeerSpace: {
+		origins: ["https://space.example"],
+		ownerKeys: ["did:key:z6MkhaXgBZDvotDkL5257faiztiGiC2QtKLGpbnnEGta2doK"],
+		attesterKinds: [HOLDER_KIND.agent],
+		agentKeys: ["did:key:z6MkfrQREj6ptzHkmGc9ky7Q5EbYsdYdZ3drC6iXk9gjUJxa"],
+		dataDirectory: "/repository/spaces/every-type",
+	},
 	Principal: { id: EVERY_TYPE_WRITER, controller: EVERY_TYPE_WRITER, kind: SOFTWARE_AGENT_KIND, provenBy: undefined },
 	SpecificResource: { sourceDigest: bodyDigestOf(BODY_TEXT) },
 	StandingQuery: { verdict: VERDICT.proved, cause: undefined, refused: undefined, remedy: undefined },

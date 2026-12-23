@@ -2480,6 +2480,23 @@
 				"minimum": 1,
 				"maximum": 9007199254740991
 			},
+			"attesterKinds": {
+				"type": "array",
+				"items": {
+					"type": "string",
+					"enum": [
+						"prov:Person",
+						"prov:SoftwareAgent"
+					]
+				}
+			},
+			"agentKeys": {
+				"type": "array",
+				"items": {
+					"type": "string",
+					"pattern": "^did:key:z[1-9A-HJ-NP-Za-km-z]+$"
+				}
+			},
 			"port": {
 				"type": "integer",
 				"minimum": 1,
@@ -2519,6 +2536,8 @@
 			"ownerKeys",
 			"origins",
 			"quorum",
+			"attesterKinds",
+			"agentKeys",
 			"port",
 			"hostId",
 			"status",
@@ -2528,13 +2547,15 @@
 			"name": "id",
 			"origins": "address",
 			"quorum": "text",
+			"attesterKinds": "term",
 			"port": "text",
 			"hostId": "text",
 			"dataDirectory": "host only",
 			"status": "text",
 			"lastRequestAt": "text",
 			"generatedAtTime": "text",
-			"ownerKeys": "edge: Principal"
+			"ownerKeys": "edge: Principal",
+			"agentKeys": "edge: Principal"
 		}
 	},
 	"Plan": {

@@ -70,6 +70,7 @@ import { SEQ_PATH_LABEL, AccessQuery } from "@haibun/core/lib/domains/resources.
 import { EARL_LABEL, EARL_OUTCOME, TEST_SUBJECT_KIND, waypointTestCase } from "@haibun/core/lib/domains/earl.js";
 import { INSTANCE_LABEL, instanceServes } from "./domains/instance.js";
 import { RpcRefusalSchema } from "@haibun/core/lib/transport/domains/rpc-wire.js";
+import { HOLDER_KIND } from "@haibun/core/lib/domains/caveats.js";
 import { SEQ_PATH_EDGE, SEQ_PATH_FIELD } from "@haibun/core/lib/seq-path.js";
 import { ACTUALITY_LEVELS, RECORDED_STATUS, STATUS } from "@haibun/core/lib/domains/protocol.js";
 import { LEVEL_STATUS } from "@haibun/core/lib/actuality/domains/level-status.js";
@@ -83,7 +84,7 @@ import { connect } from "node:net";
 import { listenOn } from "@haibun/core/lib/adapters/listen.js";
 import { LOOPBACK_INTERFACE } from "@haibun/core/lib/domains/local-origin.js";
 import { REFUSAL_CAUSE } from "@haibun/core/lib/domains/refusal.js";
-import { OWNER_KEYS_ENV, PEER_SPACE_LABEL, QUORUM_ISSUE, SPACE_FIELD, SPACE_STATUS, type TPeerSpaceRequest } from "./domains/peer-space.js";
+import { OWNER_KEYS_ENV, PEER_SPACE_LABEL, QUORUM_ISSUE, SPACE_FIELD, SPACE_STATUS, statedQuorumOf, type TPeerSpaceRequest } from "./domains/peer-space.js";
 import { TEMPLATE_UNREAD } from "./pipelines/peer-spaces.js";
 import { INSTANCE_ORIGINS_ENV, INSTANCE_PORT_ENV } from "./domains/run.js";
 import { grantFlags, grantsOf } from "./domains/permission.js";
@@ -900,6 +901,8 @@ describe("provisioning a peer space", () => {
 	const [KEIKO, TAMPOPO] = ["did:key:z6MkhaXgBZDvotDkL5257faiztiGiC2QtKLGpbnnEGta2doK", "did:key:z6MkfrQREj6ptzHkmGc9ky7Q5EbYsdYdZ3drC6iXk9gjUJxa"];
 	const HOST_ID = 21;
 	const IDLE_SECONDS = 2;
+	/** The request `space` with a quorum of two persons. */
+	const ofTwo = (space: TPeerSpaceRequest): TPeerSpaceRequest => ({ ...space, quorum: 2, attesterKinds: [HOLDER_KIND.person] });
 	type TProvision = (a: { space: TPeerSpaceRequest; template: string }) => Promise<TResult & { products?: Record<string, unknown>; refused?: Record<string, unknown> }>;
 	type TListing = { ok: boolean; products: { instances: { label: string; status: string }[] } };
 
@@ -933,7 +936,16 @@ describe("provisioning a peer space", () => {
 			lastRequestAt: served.lastRequestAt,
 			requestsInFlight: served.requestsInFlight,
 		}));
-		const space: TPeerSpaceRequest = { name: "dessert-review", ownerKeys: [KEIKO, TAMPOPO], origins: [`http://localhost:${port}`], quorum: 1, port, hostId: HOST_ID };
+		const space: TPeerSpaceRequest = {
+			name: "dessert-review",
+			ownerKeys: [KEIKO, TAMPOPO],
+			origins: [`http://localhost:${port}`],
+			quorum: 1,
+			attesterKinds: [],
+			agentKeys: [],
+			port,
+			hostId: HOST_ID,
+		};
 		const provision = (request: TPeerSpaceRequest = space) => (supervisor.steps.provisionSpace.action as TProvision)({ space: request, template });
 		const listing = async () => (await (supervisor.steps.showInstances.action as () => Promise<TListing>)()).products.instances;
 		const recorded = async () => readUpTo(world.shared.getStore(), { accessLevel: AccessQuery.all, label: PEER_SPACE_LABEL }, MAX_PAGE_ROWS);
@@ -973,7 +985,7 @@ describe("provisioning a peer space", () => {
 
 	it("refuses a space without SPACES_DIR, a template that isn't a config file that is there, a quorum its template's steppers don't declare, and a space that serves", async () => {
 		const { supervisor, world, space, templateDir, provision } = supervising(8463);
-		expect((await provision({ ...space, quorum: 2 })).refused).toEqual({ cause: REFUSAL_CAUSE.invalid, field: SPACE_FIELD.quorum, issue: QUORUM_ISSUE.undeclared });
+		expect((await provision(ofTwo(space))).refused).toEqual({ cause: REFUSAL_CAUSE.invalid, field: SPACE_FIELD.quorum, issue: QUORUM_ISSUE.undeclared });
 		for (const named of ["/nowhere.json", templateDir])
 			expect(await (supervisor.steps.provisionSpace.action as TProvision)({ space, template: named }), named).toMatchObject({
 				refused: { cause: REFUSAL_CAUSE.invalid, field: SPACE_FIELD.template, issue: TEMPLATE_UNREAD },
@@ -990,9 +1002,9 @@ describe("provisioning a peer space", () => {
 			options = { ...new InstanceStepper().options, QUORUM: { desc: "a quorum", default: "1", parse: (input: string) => ({ result: input }) } };
 		}
 		vi.spyOn(supervisorPorts, "steppers").mockResolvedValue([QuorumStepper]);
-		await provision({ ...space, quorum: 2 });
+		await provision(ofTwo(space));
 		const config = JSON.parse(nodeFS.readFileSync(path.join(spacesDir, "dessert-review", "config.json"), "utf-8"));
-		expect(config.moduleOptions).toMatchObject({ [getStepperOptionName(new QuorumStepper(), "QUORUM")]: "2" });
+		expect(config.moduleOptions).toMatchObject({ [getStepperOptionName(new QuorumStepper(), "QUORUM")]: JSON.stringify(statedQuorumOf(ofTwo(space))) });
 	});
 
 	it("stops a space idle for IDLE_STOP_SECONDS, responds 503 with Retry-After at its port, and starts it once for concurrent requests", async () => {

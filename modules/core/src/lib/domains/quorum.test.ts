@@ -1,10 +1,48 @@
 import { describe, expect, it } from "vitest";
-import { declareQuorum, DeclaredQuorumSchema, invokedOnly, twoQuorumsRefusal, type TDeclaredQuorum } from "./quorum.js";
+import {
+	AGENTS_UNCOUNTED,
+	ATTESTER_KINDS_UNSTATED,
+	declareQuorum,
+	DeclaredQuorumSchema,
+	eligibleAttesters,
+	invokedOnly,
+	StatedQuorumSchema,
+	StatedQuorumTextSchema,
+	twoQuorumsRefusal,
+	UNCOUNTED_QUORUM,
+	type TDeclaredQuorum,
+} from "./quorum.js";
+import { HOLDER_KIND } from "./caveats.js";
 import { ActionSchema } from "./actions.js";
 import { getDefaultWorld } from "../test/lib.js";
 import { causeSaid, REFUSAL_CAUSE, RefusalCauseSchema } from "./refusal.js";
 
-const QUORUM = { required: 2, actions: ["Issuer:issue"], invokeStep: "Autonomic-invokeGranted", proposeStep: "Autonomic-proposeChange" };
+const COUNTED = { required: 2, attesterKinds: [HOLDER_KIND.person], agentKeys: [] };
+const QUORUM = { ...COUNTED, actions: ["Issuer:issue"], invokeStep: "Autonomic-invokeGranted", proposeStep: "Autonomic-proposeChange" };
+
+/** The messages of the issues a stated quorum's parse returns. */
+const issuesOf = (stated: Record<string, unknown>) => StatedQuorumSchema.safeParse(stated).error?.issues.map(({ message }) => message);
+
+describe("a stated quorum", () => {
+	const [keiko, reviewer] = ["did:key:keiko", "did:key:reviewer"];
+	it("states the kinds of attester it counts where it counts any, with no default", () => {
+		expect(issuesOf(COUNTED)).toBeUndefined();
+		expect(issuesOf({ ...COUNTED, attesterKinds: [] })).toEqual([ATTESTER_KINDS_UNSTATED]);
+		expect(StatedQuorumSchema.safeParse({ required: 2, agentKeys: [] }).success).toBe(false);
+		expect(issuesOf({ ...COUNTED, attesterKinds: ["prov:Organization"] })).toHaveLength(1);
+		expect(StatedQuorumTextSchema.parse(JSON.stringify(UNCOUNTED_QUORUM))).toEqual(UNCOUNTED_QUORUM);
+	});
+	it("names agent keys only where it counts software agents", () => {
+		expect(issuesOf({ ...COUNTED, agentKeys: [reviewer] })).toEqual([AGENTS_UNCOUNTED]);
+		expect(issuesOf({ ...COUNTED, attesterKinds: [HOLDER_KIND.agent], agentKeys: [reviewer] })).toBeUndefined();
+	});
+	it("is reached by the owners where it counts persons, and by the agents it names, each once", () => {
+		const both = { required: 2, attesterKinds: [HOLDER_KIND.person, HOLDER_KIND.agent], agentKeys: [reviewer, reviewer] };
+		expect([...eligibleAttesters(COUNTED, [keiko, keiko])]).toEqual([keiko]);
+		expect([...eligibleAttesters({ ...both, attesterKinds: [HOLDER_KIND.agent] }, [keiko])]).toEqual([reviewer]);
+		expect([...eligibleAttesters(both, [keiko])]).toEqual([keiko, reviewer]);
+	});
+});
 
 describe("a declared quorum", () => {
 	it("lists actions that each name one action, and none at a quorum of 1", () => {

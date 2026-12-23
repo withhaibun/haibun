@@ -1,13 +1,15 @@
 /**
  * The declarations of a peer space: an instance a supervisor provisions from a template for its owners, in a directory of its own under
  * the supervisor's `SPACES_DIR`, with its own port and origin. The request states the space's name, its owners' keys, its origins, its
- * quorum, its port and its host id; the record, which the supervisor's store holds at `private`, adds its directory, its status and when
+ * quorum and the attesters it counts, its port and its host id; the record, which the supervisor's store holds at `private`, adds its directory, its status and when
  * its web server last served a request from outside.
  */
 import * as z from "zod";
 import { Access, GeneratedAtTimeTextSchema, LinkRelations, PRINCIPAL_LABEL, PersistedVertexSchema, type TDomainDefinition } from "@haibun/core/lib/domains/resources.js";
 import { declareDomain } from "@haibun/core/lib/domains/declared-at.js";
 import { fromJsonText } from "@haibun/core/lib/domains/json-text.js";
+import { COUNTED_QUORUM, eligibleAttesters, StatedQuorumSchema, type TStatedQuorum } from "@haibun/core/lib/domains/quorum.js";
+import { HolderKindSchema } from "@haibun/core/lib/domains/caveats.js";
 import { AS_SERVICE } from "@haibun/core/lib/domains/vocabularies.js";
 
 /** The type of a space's record in the supervisor's store. */
@@ -25,7 +27,7 @@ export type TSpaceStatus = (typeof SPACE_STATUS)[keyof typeof SPACE_STATUS];
 /** The environment variable that names a deployment's owners' keys, comma-separated, which an instance delegates every action to over
  *  each of its origins. */
 export const OWNER_KEYS_ENV = "OWNER_KEYS";
-/** The option a template's stepper declares to state how many distinct principals' grants settle a quorum action. */
+/** The option a template's stepper declares to state the quorum, as `StatedQuorumTextSchema` reads it. */
 export const QUORUM_OPTION = "QUORUM";
 /** The file a space's config is written to, in its directory. */
 export const SPACE_CONFIG = "config.json";
@@ -47,23 +49,37 @@ const MAX_PORT = 65_535;
 
 /** The issue of an origin that states a path, a query or a trailing slash, which a delegation's target and the web server's ORIGINS don't. */
 const NOT_AN_ORIGIN = "isn't an origin: give only its scheme, host and port, such as http://localhost:8123";
-/** The issue of a space whose quorum is larger than the count of its distinct owners, which no set of its owners' grants can reach. */
-export const QUORUM_ABOVE_OWNERS = "quorum-above-owners";
+/** The issue of a space whose quorum is larger than the count of the distinct attesters it counts, which no set of their grants can reach. */
+export const QUORUM_ABOVE_ATTESTERS = "quorum-above-attesters";
 
-/** The space a supervisor provisions: its name, its owners' keys, the origins it serves at, how many distinct principals' grants settle a
- *  quorum action, its port and its host id. A quorum larger than its distinct owners is refused, so a space doesn't start whose quorum
- *  can't be reached. */
+/** Returns the quorum a space's request states, as its instance's stepper reads it. */
+export const statedQuorumOf = ({ quorum, attesterKinds, agentKeys }: Pick<TStatedQuorum, "attesterKinds" | "agentKeys"> & { quorum: number }): TStatedQuorum => ({
+	required: quorum,
+	attesterKinds,
+	agentKeys,
+});
+
+/** The space a supervisor provisions: its name, its owners' keys, the origins it serves at, how many distinct attesters' grants settle a
+ *  quorum action, the kinds of attester its quorum counts and the did:key of each software agent it counts, its port and its host id. A
+ *  quorum larger than the distinct attesters it counts is refused, so a space doesn't start whose quorum can't be reached. */
 export const PeerSpaceRequestSchema = z
 	.object({
 		name: z.string().regex(SPACE_NAME),
 		ownerKeys: z.array(z.string().regex(DID_KEY)).min(1),
 		origins: z.array(z.url({ protocol: /^https?$/ }).refine((url) => URL.parse(url)?.origin === url, NOT_AN_ORIGIN)).min(1),
 		quorum: z.number().int().min(1),
+		attesterKinds: z.array(HolderKindSchema),
+		agentKeys: z.array(z.string().regex(DID_KEY)),
 		port: z.number().int().min(1).max(MAX_PORT),
 		hostId: z.number().int().min(1),
 	})
 	.strict()
-	.refine(({ ownerKeys, quorum }) => new Set(ownerKeys).size >= quorum, { path: ["quorum"], message: QUORUM_ABOVE_OWNERS });
+	.superRefine((space, ctx) => {
+		const stated = StatedQuorumSchema.safeParse(statedQuorumOf(space));
+		if (!stated.success) for (const { path, message } of stated.error.issues) ctx.addIssue({ code: "custom", path, message });
+		else if (space.quorum >= COUNTED_QUORUM && eligibleAttesters(stated.data, space.ownerKeys).size < space.quorum)
+			ctx.addIssue({ code: "custom", path: ["quorum"], message: QUORUM_ABOVE_ATTESTERS });
+	});
 export type TPeerSpaceRequest = z.output<typeof PeerSpaceRequestSchema>;
 
 /** A space's record: its request, the directory it runs in and holds its data in, which a read leaves out, its status, when its web server last served a request
@@ -90,7 +106,8 @@ export const PEER_SPACE_RECORD_DOMAIN = declareDomain({
 	noun: { singular: "peer space", plural: "peer spaces" },
 	selectors: [PEER_SPACE_DOMAIN.record],
 	schema: PeerSpaceSchema,
-	description: "A space a supervisor provisioned: its owners, origins, quorum, port and host id, the directory it runs in, its status, and when it last served a request",
+	description:
+		"A space a supervisor provisioned: its owners, origins, quorum and the attesters it counts, port and host id, the directory it runs in, its status, and when it last served a request",
 	topology: {
 		persistedAs: PEER_SPACE_LABEL,
 		// A space is an ActivityStreams Service: an instance that serves its owners at its origins.
@@ -101,6 +118,7 @@ export const PEER_SPACE_RECORD_DOMAIN = declareDomain({
 			name: LinkRelations.IDENTIFIER.rel,
 			origins: LinkRelations.URL.rel,
 			quorum: LinkRelations.TAG.rel,
+			attesterKinds: LinkRelations.TAG.rel,
 			port: LinkRelations.TAG.rel,
 			hostId: LinkRelations.HOST_ID.rel,
 			dataDirectory: LinkRelations.HOST_PATH.rel,
@@ -108,8 +126,11 @@ export const PEER_SPACE_RECORD_DOMAIN = declareDomain({
 			lastRequestAt: LinkRelations.UPDATED.rel,
 			generatedAtTime: LinkRelations.GENERATED_AT_TIME.rel,
 		},
-		// An owner is named by its did:key, whose record this store may not hold.
-		edges: { ownerKeys: { rel: LinkRelations.CONTROLLER.rel, range: PRINCIPAL_LABEL, reference: true } },
+		// An owner and an agent are each named by a did:key, whose record this store may not hold.
+		edges: {
+			ownerKeys: { rel: LinkRelations.CONTROLLER.rel, range: PRINCIPAL_LABEL, reference: true },
+			agentKeys: { rel: LinkRelations.IS_RELATED_TO.rel, range: PRINCIPAL_LABEL, reference: true },
+		},
 	},
 });
 
@@ -118,7 +139,7 @@ export const peerSpaceDomainDefinitions: TDomainDefinition[] = [
 		selectors: [PEER_SPACE_DOMAIN.request],
 		schema: fromJsonText(PeerSpaceRequestSchema),
 		description:
-			"A space to provision, as a JSON object: its name, its owners' did:keys, the origins it is served at, its quorum (no larger than its number of distinct owners), its port and its host id",
+			"A space to provision, as a JSON object: its name, its owners' did:keys, the origins it is served at, its quorum, the kinds of attester the quorum counts (attesterKinds) and the did:key of each software agent it counts (agentKeys), with at least as many distinct attesters as the quorum, its port and its host id",
 	}),
 	declareDomain({
 		selectors: [PEER_SPACE_DOMAIN.name],

@@ -4,11 +4,22 @@ import { describe, expect, it } from "vitest";
 import { REFUSAL_CAUSE } from "@haibun/core/lib/domains/refusal.js";
 import { isIdle, quorumOptionOf, spaceConfigOf, spaceDirectory, spaceNameOutsideRefusal } from "../derivations/peer-spaces.js";
 import type { TServingSpace } from "../derivations/peer-spaces.js";
-import { OWNER_KEYS_ENV, PeerSpaceRequestSchema, QUORUM_ABOVE_OWNERS, QUORUM_ISSUE, SPACE_FIELD } from "./peer-space.js";
+import { OWNER_KEYS_ENV, PeerSpaceRequestSchema, QUORUM_ABOVE_ATTESTERS, QUORUM_ISSUE, SPACE_FIELD, statedQuorumOf } from "./peer-space.js";
+import { HOLDER_KIND } from "@haibun/core/lib/domains/caveats.js";
+import { ATTESTER_KINDS_UNSTATED, StatedQuorumTextSchema } from "@haibun/core/lib/domains/quorum.js";
 import { INSTANCE_ORIGINS_ENV, INSTANCE_PORT_ENV } from "./run.js";
 
 const [KEIKO, TAMPOPO] = ["did:key:z6MkhaXgBZDvotDkL5257faiztiGiC2QtKLGpbnnEGta2doK", "did:key:z6MkfrQREj6ptzHkmGc9ky7Q5EbYsdYdZ3drC6iXk9gjUJxa"];
-const SPACE = { name: "dessert-review", ownerKeys: [KEIKO, TAMPOPO], origins: ["http://localhost:8461"], quorum: 2, port: 8461, hostId: 21 };
+const SPACE = {
+	name: "dessert-review",
+	ownerKeys: [KEIKO, TAMPOPO],
+	origins: ["http://localhost:8461"],
+	quorum: 2,
+	attesterKinds: [HOLDER_KIND.person],
+	agentKeys: [],
+	port: 8461,
+	hostId: 21,
+};
 /** The field and message of the first issue a request's parse states. */
 const firstIssue = (request: Record<string, unknown>) => {
 	const parsed = PeerSpaceRequestSchema.safeParse(request);
@@ -25,8 +36,15 @@ describe("a space's request", () => {
 	});
 
 	it("counts an owner named twice once, so a quorum larger than the distinct owners is refused and the space doesn't start", () => {
-		expect(firstIssue({ ...SPACE, ownerKeys: [KEIKO, KEIKO] })).toEqual({ path: "quorum", message: QUORUM_ABOVE_OWNERS });
+		expect(firstIssue({ ...SPACE, ownerKeys: [KEIKO, KEIKO] })).toEqual({ path: "quorum", message: QUORUM_ABOVE_ATTESTERS });
 		expect(firstIssue({ ...SPACE, ownerKeys: [KEIKO], quorum: 1 })).toBeUndefined();
+	});
+
+	it("counts the agents its quorum names in place of the owners, so two owners don't reach a quorum of agents", () => {
+		const ofAgents = { ...SPACE, attesterKinds: [HOLDER_KIND.agent] };
+		expect(firstIssue(ofAgents)).toEqual({ path: "quorum", message: QUORUM_ABOVE_ATTESTERS });
+		expect(firstIssue({ ...ofAgents, ownerKeys: [KEIKO], agentKeys: [KEIKO, TAMPOPO] })).toBeUndefined();
+		expect(firstIssue({ ...SPACE, attesterKinds: [] })).toEqual({ path: "attesterKinds", message: ATTESTER_KINDS_UNSTATED });
 	});
 
 	it("refuses an owner that isn't a did:key, an origin with a path or another scheme, and a port outside TCP's", () => {
@@ -51,8 +69,9 @@ describe("a space's directory and config", () => {
 			extends: "../../templates/review/config.json",
 			steppers: [],
 			env: { [OWNER_KEYS_ENV]: `${KEIKO},${TAMPOPO}`, [INSTANCE_ORIGINS_ENV]: "http://localhost:8461" },
-			moduleOptions: { [INSTANCE_PORT_ENV]: "8461", HAIBUN_O_GRAPHSTEPPER_QUORUM: "2" },
+			moduleOptions: { [INSTANCE_PORT_ENV]: "8461", HAIBUN_O_GRAPHSTEPPER_QUORUM: JSON.stringify(statedQuorumOf(SPACE)) },
 		});
+		expect(StatedQuorumTextSchema.parse(JSON.stringify(statedQuorumOf(SPACE)))).toEqual(statedQuorumOf(SPACE));
 		expect(spaceConfigOf({ ...SPACE, quorum: 1 }, dir, "/srv/templates/review/config.json", undefined).moduleOptions).toEqual({ [INSTANCE_PORT_ENV]: "8461" });
 	});
 });
