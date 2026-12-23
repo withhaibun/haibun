@@ -37,15 +37,16 @@ export const STORE_ACCESS_FIELD = { id: "id", accessKind: "accessKind", accessed
 export const AccessEntrySchema = z.object({ kind: AccessKindSchema, label: z.string(), id: z.string(), accessLevel: AccessLevelSchema, at: z.number().int() });
 export type TAccessEntry = z.output<typeof AccessEntrySchema>;
 
-/** An access as a ring holds it: with the count of the accesses the ring recorded before it, which no later access of the ring shares. */
+/** An access as a ring holds it: with the count of the accesses of its level the ring recorded before it, so a reader of one level can't tell from
+ *  the counts how many accesses of a narrower level lie between two it reads. */
 export type THeldAccess = TAccessEntry & { serial: number };
 
 /** The digits an access's serial is written with in its id, so ids of one time sort in the order the ring recorded them. */
 const SERIAL_DIGITS = 15;
 
-/** Returns the id of an access's record: its time, its serial, and what it read or wrote. The id names the access for as long as its ring holds it. */
-export const storeAccessId = ({ kind, label, id, at, serial }: THeldAccess): string =>
-	`${new Date(at).toISOString()}:${String(serial).padStart(SERIAL_DIGITS, "0")}:${kind}:${label}:${id}`;
+/** Returns the id of an access's record: its time, its level's serial, its level, and what it read or wrote. The id names the access for as long as its ring holds it. */
+export const storeAccessId = ({ kind, label, id, at, accessLevel, serial }: THeldAccess): string =>
+	`${new Date(at).toISOString()}:${String(serial).padStart(SERIAL_DIGITS, "0")}:${accessLevel}:${kind}:${label}:${id}`;
 
 /** Schema of a `StoreAccess` record as `graphQuery` returns it. */
 export const StoreAccessSchema = PersistedVertexSchema.extend({

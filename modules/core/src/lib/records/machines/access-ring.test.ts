@@ -18,6 +18,20 @@ describe("AccessRing", () => {
 		expect(ring.recent({ limit: 2, scope: ACCESS_SCOPE.both, seeing: [Access.private] }).map((e) => e.id)).toEqual(["n-4", "n-3"]);
 	});
 
+	it("counts each level's accesses apart, so a public reader reads nothing of how many private ones there are", () => {
+		const ring = new AccessRing(5);
+		for (const [id, level] of [
+			["pub-1", Access.public],
+			["priv", Access.private],
+			["pub-2", Access.public],
+		] as const)
+			ring.record(entry(ACCESS_KIND.read, id, 100, level));
+		expect(ring.recent({ limit: 5, scope: ACCESS_SCOPE.both, seeing: [Access.public] }).map(({ id, serial }) => ({ id, serial }))).toEqual([
+			{ id: "pub-2", serial: 1 },
+			{ id: "pub-1", serial: 0 },
+		]);
+	});
+
 	it("filters by seeing levels, since timestamp, and read/write scope", () => {
 		const ring = new AccessRing(5);
 		ring.record(entry(ACCESS_KIND.write, "priv", 100, Access.private));

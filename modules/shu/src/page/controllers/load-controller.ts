@@ -45,13 +45,13 @@ export class LoadController<T> implements ReactiveController {
 	hostConnected(): void {
 		if (!this.#interrupted) return;
 		this.#interrupted = false;
-		void this.run();
+		void this.refresh();
 	}
 
 	/** Stops the read under way, whose outcome the view no longer shows. */
 	hostDisconnected(): void {
 		if (this.#reading === undefined) return;
-		this.#interrupted = this.running;
+		this.#interrupted = true;
 		this.#stop();
 	}
 
@@ -85,16 +85,18 @@ export class LoadController<T> implements ReactiveController {
 
 	// U-DECISION: a refusal of a read names the read its remedy re-calls, and this load makes that read, so a failed read notes its
 	// refusal with the read that starts it over, rather than each view wiring its control to a read of its own.
-	/** Starts the read, and resolves once it ends. A read that a later run replaced doesn't move the machine. */
+	/** Starts the read, and resolves once it ends, and once the read that follows it ends where a change was noted during it (`reread`). A read that a
+	 *  later run replaced doesn't move the machine. */
 	run(): Promise<void> {
 		const { started, signal } = this.#begin();
 		this.#machine.dispatch({ type: LOAD_EVENT.START });
-		this.#underWay = this.#read(signal).then((outcome) => {
+		this.#underWay = this.#read(signal).then(async (outcome) => {
 			if (!this.#endedRead(started)) return;
 			this.#machine.dispatch(
 				outcome.ok ? { type: LOAD_EVENT.COMPLETE, page: outcome.value } : { type: LOAD_EVENT.FAIL, refusal: noteReadAgain(outcome.refusal, () => void this.run()) },
 			);
 			this.#ended?.(outcome);
+			if (this.#changedUnread()) await this.refresh();
 		});
 		return this.#underWay;
 	}
@@ -112,29 +114,26 @@ export class LoadController<T> implements ReactiveController {
 		const outcome = await this.#read(signal);
 		if (!this.#endedRead(started)) return undefined;
 		this.#ended?.(outcome);
-		if (!outcome.ok) return noteReadAgain(outcome.refusal, () => void this.run());
-		this.hold(outcome.value);
-		return undefined;
+		if (outcome.ok) this.hold(outcome.value);
+		if (this.#changedUnread()) return this.refresh();
+		return outcome.ok ? undefined : noteReadAgain(outcome.refusal, () => void this.run());
+	}
+
+	/** Whether what the read reads changed during a read, and no read is under way, so one read follows the read that ended. */
+	#changedUnread(): boolean {
+		return this.#changed && this.#reading === undefined;
 	}
 
 	/** Reads again because what the read reads changed, as a stream reports it, with the read's question unchanged. A change during a
 	 *  read under way is noted and one read follows that read, so a stream of changes doesn't stop each read before it ends, and the
 	 *  site computes one read of the view at a time. `run` and `refresh` start a read of another question, and stop the read
 	 *  under way. Returns the refusal of the last read where it failed, and undefined otherwise. */
-	/** Whether what the read reads changed during a read, and no read is under way. A method, so each loop of `reread` reads the
-	 *  fields as the read that just ended left them. */
-	#changedUnread(): boolean {
-		return this.#changed && this.#reading === undefined;
-	}
-
-	async reread(): Promise<TPageRefusal | undefined> {
+	reread(): Promise<TPageRefusal | undefined> {
 		if (this.#reading !== undefined) {
 			this.#changed = true;
-			return undefined;
+			return Promise.resolve(undefined);
 		}
-		let refused = await this.refresh();
-		while (this.#changedUnread()) refused = await this.refresh();
-		return refused;
+		return this.refresh();
 	}
 
 	/** Returns what the read completed with, for a view that acts on it: it reads where the read hasn't started or failed, and

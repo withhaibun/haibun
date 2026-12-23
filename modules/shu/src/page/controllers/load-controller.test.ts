@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { ReactiveController, ReactiveControllerHost } from "lit";
 import { LoadController } from "./load-controller.js";
 import type { TCallOutcome } from "../pipelines/call-step.js";
@@ -103,6 +103,38 @@ describe("a view's read (item C12)", () => {
 		expect(await first).toBeUndefined();
 		expect(load.page).toBe("second");
 		expect(signals, "and no read after it without a change").toHaveLength(2);
+	});
+
+	it.each(["run", "refresh"] as const)("reads a change during a %s once that read ends", async (started) => {
+		const { signals, ends, read } = heldReads();
+		const load = new LoadController(aHost().host, read);
+		if (started === "refresh") load.hold("held");
+		const first = load[started]();
+		void load.reread();
+		expect(signals, "the read under way isn't stopped").toHaveLength(1);
+		ends[0]?.({ ok: true, value: "before the change" });
+		await vi.waitFor(() => expect(signals).toHaveLength(2));
+		expect(load.page, "what the first read returned shows until the second ends").toBe("before the change");
+		ends[1]?.({ ok: true, value: "after the change" });
+		await first;
+		expect(load.page).toBe("after the change");
+	});
+
+	it("reads again as the view returns where a refresh was under way as it left, and keeps what it shows", async () => {
+		const { host, connect, disconnect } = aHost();
+		const { signals, ends, read } = heldReads();
+		const load = new LoadController(host, read);
+		load.hold("held");
+		const left = load.refresh();
+		disconnect();
+		connect();
+		expect(signals).toHaveLength(2);
+		expect(load.page).toBe("held");
+		ends[0]?.({ ok: true, value: "what the view no longer waits for" });
+		await left;
+		expect(load.page).toBe("held");
+		ends[1]?.({ ok: true, value: "read again" });
+		await vi.waitFor(() => expect(load.page).toBe("read again"));
 	});
 
 	it("gives the view each read that ends as the current one, the read again as it returns among them, and never a replaced one", async () => {

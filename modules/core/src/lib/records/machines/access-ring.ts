@@ -9,7 +9,7 @@ export class AccessRing {
 	private readonly slots: Array<THeldAccess | undefined>;
 	private next = 0;
 	private filled = 0;
-	private recorded = 0;
+	private readonly recorded = new Map<AccessLevel, number>();
 
 	constructor(private readonly capacity: number) {
 		if (!Number.isInteger(capacity) || capacity <= 0) throw new Error(`AccessRing capacity must be a positive integer, got ${capacity}`);
@@ -18,7 +18,9 @@ export class AccessRing {
 
 	/** Appends an entry, overwriting the oldest slot when at capacity. */
 	record(entry: TAccessEntry): void {
-		this.slots[this.next] = { ...entry, serial: this.recorded++ };
+		const serial = this.recorded.get(entry.accessLevel) ?? 0;
+		this.recorded.set(entry.accessLevel, serial + 1);
+		this.slots[this.next] = { ...entry, serial };
 		this.next = (this.next + 1) % this.capacity;
 		if (this.filled < this.capacity) this.filled++;
 	}

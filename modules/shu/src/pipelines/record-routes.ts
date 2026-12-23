@@ -49,8 +49,8 @@ export const RECORD_CONTENT_ROUTE = `${RECORD_ROUTE}/${RECORD_REL.content}`;
 
 /** What a response says of an address that serves its reader no record, whichever the reason. */
 export const NO_RECORD_SAID = "This instance has no record at this address that this request may read.";
-/** What a response says of a record that holds no file. */
-export const NO_CONTENT_SAID = "This record doesn't hold a file.";
+/** What a response says of a record its reader read, whose file this instance doesn't hold or its reader may not read. */
+export const NO_CONTENT_SAID = "This instance has no file of this record that this request may read.";
 /** The failure of an instance that serves records and loads no step that reads one. */
 export const NO_RECORD_READ = `this instance serves records at their addresses and no stepper declares ${RECORD_READ}, the step that reads one. Load GraphSourceStepper, or a stepper that reads the instance's own store`;
 /** The failure of a type whose content link names a step that isn't a read, which a GET may not run. */
@@ -135,7 +135,7 @@ async function contentResponse(routes: TAddressRoutes, c: Context, request: TRec
 		if (call === undefined) return refusalResponse(c, 404, { error: NO_CONTENT_SAID, verdict: VERDICT.refuted });
 		if (!isRead(runRegistry(routes.getWorld()).named(call.method).descriptor)) throw new Error(contentNotReadRefusal(named.label, call.method));
 		const sent = await callAsReader(routes, call.method, call.params ?? {}, "id");
-		if (sent === undefined) return noRecord(routes, c, request, { mediaType: MEDIA_TYPE.json, as: MEDIA_TYPE.json });
+		if (sent === undefined) return refusalResponse(c, 404, { error: NO_CONTENT_SAID, verdict: VERDICT.refuted });
 		const { name, file } = SentFileSchema.parse(sent);
 		const { encodingFormat, base64 } = fileDataParts(file);
 		const { etag } = routes.bundles.derived(file);
