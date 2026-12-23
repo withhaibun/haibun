@@ -1,4 +1,4 @@
-import { defineConfig, type THaibunConfig, UNIT_TEST_TIMEOUT_MS, workspacePreset } from "@haibun/tooling/vitest-preset.js";
+import { defineConfig, INTEGRATION_WORKERS, type THaibunConfig, UNIT_TEST_TIMEOUT_MS, workspacePreset } from "@haibun/tooling/vitest-preset.js";
 
 // `*.integration.test.ts` is the convention for a test that uses a network, a browser, a child process, a database, a git repository or
 // a directory tree, or that runs for more than about a second. `npm run test:integration` runs them in their own capped group, since a
@@ -24,7 +24,7 @@ const config: THaibunConfig = {
 		environmentOptions: { jsdom: { pretendToBeVisual: true } },
 		// The projects below say what runs; a root `include` beside them would be a third project running everything again.
 		projects: [
-			{ extends: true, test: { name: "integration", include: INTEGRATION_TESTS, exclude: EXCLUDE, maxWorkers: 2, sequence: { groupOrder: 0 } } },
+			{ extends: true, test: { name: "integration", include: INTEGRATION_TESTS, exclude: EXCLUDE, maxWorkers: INTEGRATION_WORKERS, sequence: { groupOrder: 0 } } },
 			{
 				extends: true,
 				test: {

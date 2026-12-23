@@ -3,6 +3,7 @@
  * resolution, and Vitest's globals in Node. A repository's own config adds its projects, its timeouts and its worker caps. A repository
  * that depends on haibun resolves each package's build, as with any dependency; haibun's own workspace resolves its packages' source.
  */
+import { availableParallelism } from "node:os";
 import { defaultClientConditions, type UserConfig } from "vite";
 import type { TestUserConfig } from "vitest/config";
 import { standardDecorators } from "./adapters/standard-decorators.ts";
@@ -32,6 +33,10 @@ export { defineConfig } from "vitest/config";
  *  network, a browser, a child process, a database, a git repository or a directory tree, so it ends well within this. A test that
  *  needs more time is named `*.integration.test.ts` and runs in the `integration` project, apart from `npm test`. */
 export const UNIT_TEST_TIMEOUT_MS = 2_000;
+
+/** How many files of a repository's `integration` project run at once: half the host's processors, as many as a suite runs configs at once. Each file
+ *  holds more than one processor, for its browser, its child processes or its database engine beside the test. */
+export const INTEGRATION_WORKERS = Math.max(1, Math.floor(availableParallelism() / 2));
 
 /** The shared config, which a repository's vitest.config.ts spreads: each package resolves to its build. */
 export const haibunPreset = presetUnder([]);
