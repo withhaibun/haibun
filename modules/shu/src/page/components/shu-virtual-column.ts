@@ -134,6 +134,12 @@ export class ShuVirtualColumn extends ShuElement<typeof EmptyStateSchema> {
 			: new ResizeObserver((entries) => {
 					for (const entry of entries) {
 						const el = entry.target;
+						// The virtualizer makes a new element for a row that returns to the window, so a row that left it is let go of.
+						if (!el.isConnected) {
+							this.#rowGrowth?.unobserve(el);
+							this.#rowHeights.delete(el);
+							continue;
+						}
 						const height = el.getBoundingClientRect().height;
 						const before = this.#rowHeights.get(el);
 						this.#rowHeights.set(el, height);

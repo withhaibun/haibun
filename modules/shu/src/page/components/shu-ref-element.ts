@@ -69,11 +69,22 @@ export class ShuRef extends ShuElement<typeof EmptyStateSchema> {
 		super(EmptyStateSchema);
 	}
 
+	/** Shows `url` as the image, and lets go of the bytes of the one it replaces. */
+	#showImage(url: string | undefined): void {
+		if (this.#blobUrl !== undefined) URL.revokeObjectURL(this.#blobUrl);
+		this.#blobUrl = url;
+		this.imageUrl = url;
+	}
+
+	/** A reference that returns to the page renders again, which reads the image it let go of. */
+	protected override onConnected(): void {
+		this.requestUpdate();
+	}
+
+	/** Lets go of the image. */
 	protected override onDisconnected(): void {
-		if (this.#blobUrl !== undefined) {
-			URL.revokeObjectURL(this.#blobUrl);
-			this.#blobUrl = undefined;
-		}
+		this.#showImage(undefined);
+		this.#loadedImageKey = "";
 	}
 
 	private parsedRef(): TRef | undefined {
@@ -89,9 +100,9 @@ export class ShuRef extends ShuElement<typeof EmptyStateSchema> {
 
 	protected override updated(): void {
 		const key = `${this.kind}:${this.linkTarget}:${String(this.inlineImage)}`;
-		if (!this.inlineImage || key === this.#loadedImageKey) return;
+		if (!this.isConnected || !this.inlineImage || key === this.#loadedImageKey) return;
 		this.#loadedImageKey = key;
-		this.imageUrl = undefined;
+		this.#showImage(undefined);
 		this.fileRefusal = undefined;
 		void this.#loadFile();
 	}
@@ -100,15 +111,17 @@ export class ShuRef extends ShuElement<typeof EmptyStateSchema> {
 	async #loadFile(): Promise<void> {
 		const call = this.#fileCall(this.parsedRef());
 		if (call === undefined) return;
+		const key = this.#loadedImageKey;
 		const { loadFile } = await fileController();
 		// A file the caller may not read shows its refusal and its remedy, and the page reports why.
 		try {
 			const url = await loadFile(call);
 			if (url === undefined) return;
-			if (this.#blobUrl !== undefined) URL.revokeObjectURL(this.#blobUrl);
-			this.#blobUrl = url;
-			this.imageUrl = url;
+			// A read that outlives what it was made for, since the reference left the page or names another record, shows nothing.
+			if (key !== this.#loadedImageKey) return URL.revokeObjectURL(url);
+			this.#showImage(url);
 		} catch (err: unknown) {
+			if (key !== this.#loadedImageKey) return;
 			this.fileRefusal = refusalOf(err, () => void this.#loadFile());
 			reportToRun("warn", "shu-ref", `the image of ${this.linkTarget} wasn't read: ${errorDetail(err)}`);
 		}

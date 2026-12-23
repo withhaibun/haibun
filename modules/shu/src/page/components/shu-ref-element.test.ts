@@ -119,6 +119,19 @@ describe("a reference to a record that carries bytes", () => {
 		expect(image?.getAttribute("alt")).toBe(WORDS);
 	});
 
+	it("reads the image again where the reference moves in the page, and lets go of bytes that come after it left", async () => {
+		const ref = await openReference(html`${safeHTML(renderRef(SHOT, WORDS, true))}`);
+		document.body.appendChild(ref);
+		await vi.waitFor(() => expect(fileReads.calls).toHaveLength(2));
+		await vi.waitFor(() => expect(ref.shadowRoot?.querySelector("img")?.getAttribute("src")).toBe(FILE_BYTES));
+		const revoked = vi.spyOn(URL, "revokeObjectURL");
+		document.body.appendChild(ref);
+		await vi.waitFor(() => expect(fileReads.calls).toHaveLength(3));
+		ref.remove();
+		await vi.waitFor(() => expect(revoked.mock.calls, "the bytes shown before the move, and the bytes read for a reference that left").toEqual([[FILE_BYTES], [FILE_BYTES]]));
+		revoked.mockRestore();
+	});
+
 	it("links the record's view, which saves the file, with no control of its own and no image", async () => {
 		const ref = await openReference(recordRef(SHOT.target, WORDS), false);
 		expect(ref.shadowRoot?.querySelector("code")?.textContent).toBe(WORDS);
