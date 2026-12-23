@@ -26,7 +26,7 @@
 
 import { allocateSyntheticSeqPath } from "../domains/host-id.js";
 import { releaseSeqPaths } from "../actuality/pipelines/step-dispatch.js";
-import { callAudience, callerAt, inCall, runInCall, turnBound } from "../domains/capability-context.js";
+import { callAudience, inCall, runInCall, startedCall, turnBound, type TCallContext } from "../domains/capability-context.js";
 import { capabilityAllows } from "../domains/actions.js";
 import type { TRestsOn } from "../domains/authority-types.js";
 import { getAuthority } from "../domains/session-authority.js";
@@ -133,7 +133,7 @@ export class UrakataRegistry implements IUrakataRegistry {
 			accessLevel: URAKATA_LEVEL,
 		};
 		const restsOn = inCall()?.restsOn;
-		this.entries.set(spec.id, this.startTicker(spec, urakata, restsOn));
+		this.entries.set(spec.id, this.startTicker(spec, urakata, startedCall(inCall(), [...spec.needs])));
 		if (restsOn) this.stopWhenLapsed(urakata, restsOn);
 		this.persistStart(urakata);
 		return urakata;
@@ -188,7 +188,7 @@ export class UrakataRegistry implements IUrakataRegistry {
 		if (entry) this.entries.set(urakata.id, { ...entry, stop: () => entry.stop().finally(held.release) });
 	}
 
-	private startTicker(spec: IUrakataTicker, urakata: TUrakata, restsOn: TRestsOn | undefined): RuntimeEntry {
+	private startTicker(spec: IUrakataTicker, urakata: TUrakata, tickCall: TCallContext): RuntimeEntry {
 		let cancel: (() => void) | null = null;
 		let stopped = false;
 		/** The running tick's controller and settlement, or null between ticks. stop() aborts the tick through it and awaits the settlement. */
@@ -207,7 +207,7 @@ export class UrakataRegistry implements IUrakataRegistry {
 			// reads at the access ceiling those actions grant, and acts as its starter. It doesn't inherit the actions the
 			// starting step held through the async context. That context lasts for the life of the process and would grant
 			// a tick more than its work requires.
-			const settled: Promise<void> = runInCall(callerAt({ held: [...spec.needs], principal: urakata.startedBy, restsOn }), async () => {
+			const settled: Promise<void> = runInCall(tickCall, async () => {
 				try {
 					await Promise.resolve(spec.tick({ seqPath: tickSeqPath, tickIndex: urakata.tickIndex - 1, signal: controller.signal }));
 					if (!controller.signal.aborted) this.tickHeld(urakata, tickSeqPath);

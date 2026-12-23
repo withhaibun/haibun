@@ -82,7 +82,7 @@ describeRepositoryRules({
 			"modules/web-server-hono/src/pipelines/mcp.ts",
 			"modules/web-server-hono/src/pipelines/serve-rpc.ts",
 		],
-		callerAt: ["modules/core/src/lib/pipelines/session-authority.ts", "modules/core/src/lib/pipelines/urakata.ts", "modules/core/src/lib/records/root.ts"],
+		callerAt: ["modules/core/src/lib/pipelines/session-authority.ts", "modules/core/src/lib/records/root.ts"],
 		runAuthorizedWith: ["modules/core/src/lib/actuality/pipelines/executor.ts", "modules/core/src/steps/authority-stepper.ts"],
 		readerAt: ["modules/core/src/lib/records/root.ts", "modules/web-server-hono/src/adapters/server-hono.ts"],
 		runReadingAsTheInstance: ["modules/core/src/lib/pipelines/session-authority.ts", "modules/core/src/lib/records/root.ts"],

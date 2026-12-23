@@ -343,6 +343,17 @@ function boundaryCall(caller: TBoundaryCaller, callerKind: TCallerKind): TCallCo
 	});
 }
 
+/**
+ * Returns the call that work `starter` started runs in later, such as a ticker's tick: it holds `held` alone, reads at the broadest read
+ * those actions hold, and acts as `starter` under the delegation `starter`'s proof presented. Work that actuality itself started is
+ * actuality's own act, so its caller isn't outside, and work a caller outside actuality started stays that caller's.
+ */
+export function startedCall(starter: TCallContext | undefined, held: string[]): TCallContext {
+	const { principal, restsOn, outside } = starter ?? ACTUALITY_CALL;
+	const call = callerAt({ held, principal, restsOn });
+	return principal === undefined && outside !== true ? { ...call, outside: undefined, callerKind: CALLER_KIND.instance } : call;
+}
+
 /** Returns `call` inside the step `step`: each write, log and record of the call names that step, and the outermost step of
  *  the call stays the first step the call ran. */
 export function inStep(call: TCallContext | undefined, step: Omit<TStepInFlight, "outermost">): TCallContext {

@@ -4,7 +4,7 @@ import { undeclaredTickerTypesRefusal } from "../steps/derivations/ticker-declar
 import { RETAINED_TYPES, URAKATA_LABEL, type IUrakataTicker } from "../domains/urakata.js";
 import { ENDED_BY_FIELD } from "../actuality/domains/seq-path.js";
 import { getDefaultWorld as defaultWorld, callOfTest } from "../test/lib.js";
-import { accessBound, callerAt, inCall, runAuthorizedWith, runInCall } from "../domains/capability-context.js";
+import { accessBound, actingFor, callerAt, inCall, runAuthorizedWith, runInCall } from "../domains/capability-context.js";
 import { SessionAuthority } from "./session-authority.js";
 import { AUTHORITY_KEY } from "../domains/session-authority.js";
 import { actionsToReadAndWrite, EVERY_ACTION, readAction, writeAction, writtenAt } from "../domains/actions.js";
@@ -135,6 +135,17 @@ describe("UrakataRegistry", () => {
 		expect(actors[0]).toBe(STARTER);
 		expect(writtenAt(Access.public, { type: "Published", levels: [Access.public] }, itemAt(bounds, 0)), "a tick writes a public record at public").toBe(Access.public);
 		expect(u).toMatchObject({ startedBy: STARTER, holds: needs });
+	});
+
+	it("runs a tick of a ticker that actuality starts as actuality itself, and a tick of one an unproven caller outside it starts as nobody's", async () => {
+		const registry = makeRegistry();
+		const acting = new Map<string, unknown>();
+		const ticker = (id: string) => ({ id, description: id, targetCollection: TICKED, intervalMs: 10, needs: [EVERY_ACTION], tick: () => void acting.set(id, actingFor()) });
+		runInCall(callOfTest(), () => registry.register(ticker("own")));
+		runInCall(callerAt({ held: [EVERY_ACTION], principal: undefined }), () => registry.register(ticker("outside")));
+		await until(() => expect([...acting.keys()].sort()).toEqual(["outside", "own"]));
+		await registry.stopAll();
+		expect(Object.fromEntries(acting)).toEqual({ own: { root: true }, outside: undefined });
 	});
 
 	it("refuses a start by a caller that doesn't hold the ticker's needs, and names the actions to delegate", () => {
