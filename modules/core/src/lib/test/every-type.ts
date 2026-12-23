@@ -1,0 +1,234 @@
+/**
+ * A record of every type a store holds, made from the types' own declarations, so a test of what each record states, such as its export, its
+ * formats or its address, reads each type, and a type added later is read without a change to the test. A record states every field of its
+ * type's schema and an edge to a record of each type its edges name. A type whose schema refines what its fields may state together is
+ * given those fields by the test.
+ */
+import * as z from "zod";
+import { relOfProperty } from "../domains/domain-topology.js";
+import { getRelRange, isPersisted, levelsOf, LinkRelations, REL_RANGE, type TRegisteredDomain, type THypermediaTopology } from "../domains/resources.js";
+import { ACCESS_BROADEST_FIRST } from "../domains/access-levels.js";
+import { itemAt } from "../domains/item-at.js";
+import { runEngineWrite } from "../records/domains/engine-writes.js";
+import { edgeDeclarationsOf, type TEdgeDeclaration } from "../records/derivations/edge-declarations.js";
+import { keyFieldsOf } from "../records/derivations/unit-parts.js";
+import { NODE_KEY, referenceTo, type TNode } from "../records/domains/unit.js";
+import { zodTypeLabel } from "../domains/zod-unwrap.js";
+
+/** The time each record states where a field is a time. */
+export const EVERY_TYPE_AT = "2026-01-01T00:00:00.000Z";
+
+/** The fields a test states of the types whose schemas refine what their fields may state together, by type. An undefined value leaves the field out. */
+export type TStatedFields = Readonly<Record<string, Readonly<Record<string, unknown>>>>;
+
+/** What a record of every type is written to. */
+type TWrittenStore = { merge(node: TNode): Promise<string> };
+
+type TJsonSchema = {
+	type?: string;
+	format?: string;
+	pattern?: string;
+	enum?: unknown[];
+	const?: unknown;
+	$ref?: string;
+	$defs?: Record<string, TJsonSchema>;
+	anyOf?: TJsonSchema[];
+	oneOf?: TJsonSchema[];
+	allOf?: TJsonSchema[];
+	properties?: Record<string, TJsonSchema>;
+	required?: string[];
+	additionalProperties?: TJsonSchema | boolean;
+	propertyNames?: TJsonSchema;
+	items?: TJsonSchema | false;
+	prefixItems?: TJsonSchema[];
+	minimum?: number;
+	exclusiveMinimum?: number;
+	minLength?: number;
+	minItems?: number;
+};
+
+/** A field whose name says its text is a time, though its schema takes any text. */
+const TIME_FIELD = /(?:Time|Date|At|updated|published|expires|revoked|dateSent|dateReceived)$/;
+
+/** The texts a patterned field may take, of which the first that matches its pattern is stated. */
+const TEXT_FORMS = [
+	EVERY_TYPE_AT,
+	EVERY_TYPE_AT.slice(0, 10),
+	"https://example.org/stated",
+	"did:key:z6MkhaXgBZDvotDkL5257faiztiGiC2QtKLGpbnnEGta2doK",
+	"zStated",
+	"/stated",
+	"stated",
+	"A".repeat(64),
+];
+
+/** Returns a text for the field `path` names, in its schema's pattern or format, or as an address or a time where the field states one. */
+function textOf(schema: TJsonSchema, path: string, isAddress: boolean): string {
+	const { pattern, format, minLength } = schema;
+	if (pattern !== undefined) {
+		const matching = TEXT_FORMS.find((form) => new RegExp(pattern, "u").test(form));
+		if (matching === undefined) throw new Error(`no text of every-type.ts matches the pattern ${pattern} of ${path}. Add one that does to TEXT_FORMS.`);
+		return matching;
+	}
+	if (format === "date-time" || TIME_FIELD.test(path)) return EVERY_TYPE_AT;
+	const slug = path.replace(/[^\w]+/g, "-");
+	return format === "uri" || isAddress ? `https://example.org/${slug}` : `${slug}`.padEnd(minLength ?? 0, "-");
+}
+
+/** Returns a value that a JSON Schema takes: each property of an object, one member of a list, and the first of several forms. */
+function statedValueOf(schema: TJsonSchema, root: TJsonSchema, path: string, isAddress: boolean): unknown {
+	const nested = (inner: TJsonSchema, at: string) => statedValueOf(inner, root, `${path}${at}`, isAddress);
+	if (schema.$ref !== undefined) {
+		const named = schema.$ref === "#" ? root : root.$defs?.[schema.$ref.replace("#/$defs/", "")];
+		if (named === undefined) throw new Error(`${path} refers to ${schema.$ref}, which its schema doesn't define`);
+		return statedValueOf(named, root, path, isAddress);
+	}
+	if (schema.const !== undefined) return schema.const;
+	if (schema.enum !== undefined) return schema.enum[0];
+	const form = (schema.anyOf ?? schema.oneOf ?? schema.allOf)?.[0];
+	if (form !== undefined) return nested(form, "");
+	switch (schema.type) {
+		case "string":
+			return textOf(schema, path, isAddress);
+		case "integer":
+		case "number":
+			return Math.max(1, schema.minimum ?? 1, (schema.exclusiveMinimum ?? 0) + 1);
+		case "boolean":
+			return true;
+		case "null":
+			return null;
+		case "array":
+			if (schema.prefixItems !== undefined) return schema.prefixItems.map((item, at) => nested(item, `-${at}`));
+			return Array.from({ length: Math.max(1, schema.minItems ?? 1) }, () => (typeof schema.items === "object" ? nested(schema.items, "") : path));
+		case "object": {
+			const { properties = {}, additionalProperties } = schema;
+			// A schema that names itself ends at its required properties.
+			const named = Object.entries(properties).filter(([key, { $ref }]) => $ref === undefined || schema.required?.includes(key));
+			const open = named.length === 0 && typeof additionalProperties === "object" ? [["stated", nested(additionalProperties, "-stated")] as const] : [];
+			return Object.fromEntries([...named.map(([key, inner]) => [key, nested(inner, `-${key}`)] as const), ...open]);
+		}
+		default:
+			return path;
+	}
+}
+
+/** Returns the JSON Schema of what a writer states of a type, with a date as its text. */
+const statedSchema = (schema: z.ZodType): TJsonSchema =>
+	z.toJSONSchema(schema, {
+		io: "input",
+		unrepresentable: "any",
+		override: ({ zodSchema, jsonSchema }) => {
+			if (zodTypeLabel(zodSchema) === "date") Object.assign(jsonSchema, { type: "string", format: "date-time" });
+		},
+	}) as TJsonSchema;
+
+/** A type whose record is made: its declaration, the edges a write states, the fields that aren't edges, the edges its id or its schema reads, its id
+ *  field where the store derives the id, which a write leaves out, and whether each edge field, which
+ *  names its target by the target's id, holds a list of ids. */
+type TMade = {
+	label: string;
+	topology: THypermediaTopology;
+	edges: Record<string, TEdgeDeclaration>;
+	fields: Record<string, unknown>;
+	keyEdges: string[];
+	derivedId?: string;
+	listing: Readonly<Record<string, boolean>>;
+};
+
+/** Returns what a record of a type states apart from its edges. */
+function madeOf({ topology, schema }: { topology: THypermediaTopology; schema: z.ZodType }, stated: Readonly<Record<string, unknown>>): TMade {
+	const label = topology.persistedAs;
+	const edges = Object.fromEntries(Object.entries(edgeDeclarationsOf(topology.edges)).filter(([key, { composed, owns }]) => !composed && !owns && !(key in stated)));
+	const root = statedSchema(schema);
+	const levels = levelsOf(topology);
+	const keyed = new Set((topology.keys ?? []).flatMap(keyFieldsOf));
+	// A store derives the id of a record that declares keys, so its id is stated only where it is a key itself.
+	const derived = topology.keys !== undefined && !keyed.has(topology.id) ? topology.id : undefined;
+	const held = Object.entries(root.properties ?? {}).filter(([key]) => !(key in edges) && !(key in stated) && key !== "accessLevel" && key !== LinkRelations.SAME_AS.rel);
+	const isAddress = (key: string): boolean => {
+		const def = topology.properties[key];
+		return def !== undefined && getRelRange(relOfProperty(def)) === REL_RANGE.iri;
+	};
+	const fields = {
+		...Object.fromEntries(held.map(([key, field]) => [key, statedValueOf(field, root, `${label}-${key}`, isAddress(key))])),
+		// A record is written at the level of its type that the most readers may read, since a record may not be read more widely than what it is about.
+		accessLevel: ACCESS_BROADEST_FIRST.filter((level) => levels.includes(level)).at(-1),
+		...Object.fromEntries(Object.entries(stated).filter(([, value]) => value !== undefined)),
+	};
+	const required = root.required ?? [];
+	const listing = Object.fromEntries(
+		Object.entries(root.properties ?? {}).flatMap(([key, field]) =>
+			edges[key]?.ranges.length === 1 ? [[key, [field, ...(field.anyOf ?? [])].some(({ type }) => type === "array")] as const] : [],
+		),
+	);
+	return {
+		listing,
+		label,
+		topology,
+		edges,
+		fields,
+		...(derived === undefined ? {} : { derivedId: derived }),
+		// A record whose key names another record of its own type, as a delegated capability's names its parent, is made by the key of one without it.
+		keyEdges: Object.entries(edges).flatMap(([key, { ranges }]) => (required.includes(key) || (keyed.has(key) && !ranges.includes(label)) ? [key] : [])),
+	};
+}
+
+/** Returns the fields a write of a made record states. */
+const withoutDerivedId = ({ fields, derivedId }: TMade): Record<string, unknown> => Object.fromEntries(Object.entries(fields).filter(([key]) => key !== derivedId));
+
+/**
+ * Writes a record of every type of `domains` that a store holds, and returns the id of each, by type. A record is written after each record its
+ * edges reach, apart from an edge of a cycle, which is written once every record is. An edge to any type reaches a record of the type `anyType`.
+ */
+export async function writeEveryType(
+	store: TWrittenStore,
+	domains: Readonly<Record<string, TRegisteredDomain>>,
+	{ anyType, stated }: { anyType: string; stated: TStatedFields },
+): Promise<Map<string, string>> {
+	const persisted = Object.values(domains).flatMap(({ topology, schema }) => (isPersisted(topology) && topology.heldBy === undefined ? [{ topology, schema }] : []));
+	const types = [...new Map(persisted.map((type) => [type.topology.persistedAs, type])).values()];
+	const made = types.map((type) => madeOf(type, stated[type.topology.persistedAs] ?? {}));
+	const unfit = types.flatMap(({ topology, schema }, at) => {
+		// A field that names an edge's target is written with the edge, so its absence here isn't a refusal.
+		const { fields, edges } = itemAt(made, at);
+		const issues = schema.safeParse(fields).error?.issues.filter(({ path }) => !(String(path[0]) in edges));
+		return issues === undefined || issues.length === 0 ? [] : [`${topology.persistedAs}: ${issues.map(({ path, message }) => `${path.join(".")} ${message}`).join("; ")}`];
+	});
+	if (unfit.length > 0) throw new Error(`these types need fields in \`stated\`, since their schemas refuse the ones made for them:\n${unfit.join("\n")}`);
+	const ids = new Map<string, string>();
+	const write = (type: TMade, node: Record<string, unknown>): Promise<string> => {
+		const merged = () => store.merge({ [NODE_KEY.type]: type.label, ...node } as TNode);
+		return type.topology.writtenByEngine === true ? runEngineWrite(merged) : merged();
+	};
+	const targetOf = ({ ranges }: TEdgeDeclaration): string => ranges[0] ?? anyType;
+	const referencesOf = ({ edges, listing }: TMade, keys: readonly string[]): Record<string, unknown> =>
+		Object.fromEntries(
+			keys.map((key) => {
+				const target = targetOf(edges[key] as TEdgeDeclaration);
+				const id = ids.get(target);
+				if (id === undefined) throw new Error(`the edge ${key} reaches the type ${target}, which the store doesn't hold`);
+				const list = listing[key];
+				return [key, list === undefined ? referenceTo(target, id) : list ? [id] : id];
+			}),
+		);
+	const reached = ({ edges }: TMade, keys: readonly string[]) => keys.filter((key) => ids.has(targetOf(edges[key] as TEdgeDeclaration)));
+	const later: { type: TMade; keys: string[] }[] = [];
+	const waiting = new Set(made);
+	while (waiting.size > 0) {
+		// A type whose edges all reach a written record is written first. Where each waits for another, the first whose id can be derived is
+		// written with the edges it can state, and its others are written once every record is.
+		const all = [...waiting];
+		const next =
+			all.find((type) => reached(type, Object.keys(type.edges)).length === Object.keys(type.edges).length) ??
+			all.find((type) => reached(type, type.keyEdges).length === type.keyEdges.length);
+		if (next === undefined)
+			throw new Error(`the records of ${all.map(({ label }) => label).join(", ")} each wait for another to be written. State the edges their ids read in \`stated\`.`);
+		const stating = reached(next, Object.keys(next.edges));
+		ids.set(next.label, await write(next, { ...withoutDerivedId(next), ...referencesOf(next, stating) }));
+		later.push({ type: next, keys: Object.keys(next.edges).filter((key) => !stating.includes(key)) });
+		waiting.delete(next);
+	}
+	for (const { type, keys } of later)
+		if (keys.length > 0) await write(type, { [NODE_KEY.id]: ids.get(type.label), accessLevel: type.fields.accessLevel, ...referencesOf(type, keys) });
+	return ids;
+}
