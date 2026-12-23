@@ -7,7 +7,8 @@ import nodeFS from "node:fs";
 import path from "node:path";
 import { SourceMap } from "node:module";
 import { fileURLToPath } from "node:url";
-import { listedFiles } from "./listed-files.js";
+import { listedFiles, trackedFiles, untrackedFiles } from "./listed-files.js";
+import { isFeaturePath } from "../domains/features.js";
 import { moduleDirsOf, moduleRootOf } from "./dependency-state.js";
 import type { TDeclaredLine, TDeclaredSource, TRepositoryLocation } from "../domains/source-link.js";
 import { ORIGIN_IN, type TCallSite, type TModuleOrigin, type TResolveOrigin } from "../domains/declared-at.js";
@@ -169,13 +170,28 @@ export function isListedByGit(file: string): boolean {
 	return held !== undefined && listedFiles(held.top, [held.path]).includes(held.path);
 }
 
-/** Returns whether git lists `place`, a file or a directory: the file itself (`isListedByGit`), or at least one file in the directory. */
-export function listsPlace(place: string): boolean {
-	if (!nodeFS.existsSync(place)) return false;
+/** The directory a package manager installs packages in. */
+const INSTALLED_DIR = "node_modules";
+const inInstalledDir = (file: string): boolean => file.split(path.sep).includes(INSTALLED_DIR);
+
+/** Returns whether `place` is in a package a package manager installed, and not in a workspace's own package that a link in `node_modules` reaches. */
+export const isInstalledPlace = (place: string): boolean => nodeFS.existsSync(place) && inInstalledDir(nodeFS.realpathSync(place));
+
+/** Returns the first path that keeps `place` from being one whose every file a run starts from is tracked by git, or undefined where git
+ *  tracks them all: a file itself, or, of a directory, one that holds no tracked file, and any feature in it that git doesn't track, one it
+ *  ignores among them. A place that doesn't exist, or that is outside a checkout, is returned. A symbolic link is judged by what it reaches. */
+export function untrackedAt(place: string): string | undefined {
+	if (!nodeFS.existsSync(place)) return place;
 	const real = nodeFS.realpathSync(place);
-	if (!nodeFS.statSync(real).isDirectory()) return isListedByGit(real);
-	const top = checkoutOf(real);
-	return top !== undefined && listedFiles(top, [path.relative(top, real)]).length > 0;
+	const isDirectory = nodeFS.statSync(real).isDirectory();
+	const top = checkoutOf(isDirectory ? real : path.dirname(real));
+	if (top === undefined) return place;
+	const from = path.relative(top, real);
+	const tracked = trackedFiles(top, from);
+	if (!isDirectory) return tracked.includes(from) ? undefined : place;
+	if (tracked.length === 0) return place;
+	const feature = untrackedFiles(top, from).find((file) => isFeaturePath(file) && !inInstalledDir(file));
+	return feature === undefined ? undefined : path.join(top, feature);
 }
 
 /** Returns the text of a source file, as the adapter read it to find the lines of its declarations. */

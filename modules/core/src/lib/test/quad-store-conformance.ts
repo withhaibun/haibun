@@ -45,7 +45,7 @@ import {
 	type AccessLevel,
 	AccessQuery,
 } from "../domains/resources.js";
-import { ChangedSinceRead, curieOf, NotUnique, notUniqueRefusal, referenceTo, WRITE_VERB } from "../records/domains/unit.js";
+import { ChangedSinceRead, curieOf, isWritten, NotUnique, notUniqueRefusal, referenceTo, WRITE_VERB } from "../records/domains/unit.js";
 import { rereadAndRetry } from "../records/pipelines/record-versions.js";
 import { readIdOf } from "../records/derivations/record-iri.js";
 import { declareDomain, withResolvedOrigin } from "../domains/declared-at.js";
@@ -79,27 +79,35 @@ import type { TQuadPattern } from "../steps/domains/quad-types.js";
 export const CONFORMANCE_TYPES = { memo: "Memo", issue: "Issue" } as const;
 /** The relations from a memo to an issue, and from an issue to the issue that contains it. A memo reaches its issue
  *  through one or both. A memo's `audience` and `addressedTo` reach any record or IRI: a memo links to a record as an edge, and
- *  states an IRI that no record has as its id as the value of its field, one in `audience` and several in `addressedTo`. */
+ *  states an IRI that no record has as its id as the value of its field, one in `audience` and several in `addressedTo`. A memo's
+ *  `inReplyTo` and `cites` are fields that hold the ids of the issues their edges reach: one, and several. */
 export const CONFORMANCE_RELATIONS = {
 	about: EDGE.hasTarget,
 	mentions: EDGE.mentions,
 	partOf: EDGE.isPartOf,
 	audience: LinkRelations.AUDIENCE.rel,
 	addressedTo: LinkRelations.ADDRESSED_TO.rel,
+	inReplyTo: LinkRelations.IN_REPLY_TO.rel,
+	cites: LinkRelations.CITES.rel,
 } as const;
 
 /** When each record the fixture writes was created, which every persisted type states. */
 const CREATED_AT = "2026-01-01T00:00:00.000Z";
 const MEMO = CONFORMANCE_TYPES.memo;
 const ISSUE = CONFORMANCE_TYPES.issue;
-const { about: ABOUT, mentions: MENTIONS, partOf: PART_OF, audience: AUDIENCE, addressedTo: ADDRESSED_TO } = CONFORMANCE_RELATIONS;
+const { about: ABOUT, mentions: MENTIONS, partOf: PART_OF, audience: AUDIENCE, addressedTo: ADDRESSED_TO, inReplyTo: IN_REPLY_TO, cites: CITES } = CONFORMANCE_RELATIONS;
 
 const RecordSchema = PersistedVertexSchema.extend(OutsideIdentityPart.shape)
 	.extend({ id: z.string(), content: z.string().optional(), author: z.string().optional(), status: z.string().optional(), generatedAtTime: z.string() })
 	.strict();
 
-/** A memo, whose open relations also hold the IRIs that no record has as its id. */
-const MemoSchema = RecordSchema.extend({ [AUDIENCE]: z.string().optional(), [ADDRESSED_TO]: z.array(z.string()).optional() }).strict();
+/** A memo, whose open relations also hold the IRIs that no record has as its id, and whose edge fields hold the ids of the issues they reach. */
+const MemoSchema = RecordSchema.extend({
+	[AUDIENCE]: z.string().optional(),
+	[ADDRESSED_TO]: z.array(z.string()).optional(),
+	[IN_REPLY_TO]: z.string().optional(),
+	[CITES]: z.array(z.string()).optional(),
+}).strict();
 
 /** Returns the declaration of one of the suite's types. `edges` are its relations, and `unique` the sets of its properties that
  *  two of its records don't share. */
@@ -139,6 +147,8 @@ export const CONFORMANCE_DOMAINS: Record<string, TRegisteredDomain> = {
 		[MENTIONS]: { range: ISSUE },
 		[AUDIENCE]: { rel: AUDIENCE, range: RESOURCE_LABEL, reference: true },
 		[ADDRESSED_TO]: { rel: ADDRESSED_TO, range: RESOURCE_LABEL, reference: true },
+		[IN_REPLY_TO]: { rel: IN_REPLY_TO, range: ISSUE, reference: true },
+		[CITES]: { rel: CITES, range: ISSUE, reference: true },
 	}),
 	"conformance-issue": domainOf(ISSUE, RecordSchema, { [PART_OF]: { range: ISSUE, reference: true } }, [["author", "status"]]),
 };
@@ -373,6 +383,29 @@ export function describeQuadStore(
 			expect((await store.query({ predicate: ABOUT, object: "i1", namedGraph: MEMO })).map((q) => q.subject)).toEqual(["c1"]);
 		});
 
+		it("holds the edges an edge field's ids name: another value replaces them, a null and an empty list remove them, and a reference adds one", async () => {
+			const memo = { "@type": MEMO, "@id": "c1", accessLevel: Access.public };
+			const reached = async (relation: string) =>
+				(await store.query({ subject: "c1", predicate: relation, namedGraph: MEMO }))
+					.filter(({ objectType }) => objectType !== undefined)
+					.map(({ object }) => object)
+					.sort();
+			await store.merge({ ...memo, generatedAtTime: CREATED_AT, [IN_REPLY_TO]: "i1", [CITES]: ["i1", "i2"] });
+			expect([await reached(IN_REPLY_TO), await reached(CITES)]).toEqual([["i1"], ["i1", "i2"]]);
+			await store.merge({ ...memo, [IN_REPLY_TO]: "i2", [CITES]: ["i2", "i3"] });
+			expect([await reached(IN_REPLY_TO), await reached(CITES)], "the edges to the earlier values").toEqual([["i2"], ["i2", "i3"]]);
+			await store.merge({ ...memo, [CITES]: [referenceTo(ISSUE, "i4")] });
+			expect(await reached(CITES), "a reference states an edge beside the field's").toEqual(["i2", "i3", "i4"]);
+			await store.merge({ ...memo, [IN_REPLY_TO]: null, [CITES]: [] });
+			expect([await reached(IN_REPLY_TO), await reached(CITES)], "a cleared field").toEqual([[], []]);
+			const wrote = await store.writeMany([
+				{ verb: WRITE_VERB.merge, node: { ...memo, [IN_REPLY_TO]: "i1", [CITES]: ["i1"] } },
+				{ verb: WRITE_VERB.merge, node: { ...memo, [IN_REPLY_TO]: null, [CITES]: ["i5"] } },
+			]);
+			expect(wrote.every(isWritten)).toBe(true);
+			expect([await reached(IN_REPLY_TO), await reached(CITES)], "the units of one batch").toEqual([[], ["i5"]]);
+		});
+
 		describe("holds a reference in place of a record it doesn't hold yet", () => {
 			// A reader reads a reference at its level, as it reads a record, and the suite's stores read at the public level.
 			/** Writes the reference to an issue: its type, its id and its level alone. */
@@ -601,7 +634,7 @@ export function describeQuadStore(
 			});
 
 			it("refuses a filter on a field the type doesn't compare, and a sort on a field it doesn't declare a sort for, naming what it reads by", async () => {
-				const compared = ["accessLevel", "generatedAtTime", "id", "status", ABOUT, MENTIONS, AUDIENCE, ADDRESSED_TO];
+				const compared = ["accessLevel", "generatedAtTime", "id", "status", ABOUT, MENTIONS, AUDIENCE, ADDRESSED_TO, IN_REPLY_TO, CITES];
 				await expect(store.readRecords(query({ accessLevel: AccessQuery.all, label: MEMO, filters: [{ predicate: "author", operator: "eq", value: "a" }] }))).rejects.toThrow(
 					undeclaredRefusal(READ_RECORDS, MEMO, ["author"], compared, []),
 				);

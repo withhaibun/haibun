@@ -85,6 +85,12 @@ describe("packageLocation", () => {
 		expect(TFileSystemJs.packageLocation("@scope/app-group/config.shared.json", join(root, "group", "instance"), nodeFS)).toBe(join(root, "group/config.shared.json"));
 	});
 
+	it("refuses a name whose segments lead out of the package, whether or not the package has an exports map", () => {
+		const root = workspace();
+		for (const name of ["@scope/app-group/../../outside.json", "@scope/lib/../../../outside.json", "@scope/..", "@scope/app/service/./config.json"])
+			expect(() => TFileSystemJs.packageLocation(name, join(root, "group"), nodeFS), name).toThrow(TFileSystemJs.packageSegmentRefusal(name));
+	});
+
 	it("refuses a package that isn't installed, and names where it looked", () => {
 		const root = workspace();
 		expect(() => TFileSystemJs.packageLocation("@scope/absent/x", root, nodeFS)).toThrow(TFileSystemJs.packageNotInstalledRefusal("@scope/absent", root));

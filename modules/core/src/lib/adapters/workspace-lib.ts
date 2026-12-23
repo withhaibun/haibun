@@ -158,9 +158,15 @@ function exportedPath(pkgDir: string, pkgName: string, subpath: string, exports:
 	return path.join(pkgDir, target(patternTarget).replace("*", subpath.slice(pattern.length - 1)));
 }
 
-/** Returns the file or directory a package export names, such as `@haibun/cli/config.base.json`, as Node finds the package from `from`. */
+/** The refusal of a package's export whose name has a segment that leads out of the package's directory. */
+export const packageSegmentRefusal = (name: string): string =>
+	`${name} isn't a package's export: a segment of the name is "." or "..". Name the export by its path within the package`;
+
+/** Returns the file or directory a package export names, such as `@haibun/cli/config.base.json`, as Node finds the package from `from`.
+ *  Throws where a segment of the name is `.` or `..`, as Node refuses one, so an export stays inside its package's directory. */
 export function packageLocation(name: string, from: string, fs: Pick<TFileSystem, "existsSync" | "readFileSync">): string {
 	const parts = name.split("/");
+	if (parts.some((part) => part === "." || part === "..")) throw new Error(packageSegmentRefusal(name));
 	const pkgName = `${parts[0]}/${parts[1]}`;
 	const pkgDir = packageDir(pkgName, from, fs);
 	if (parts.length === 2) return pkgDir;

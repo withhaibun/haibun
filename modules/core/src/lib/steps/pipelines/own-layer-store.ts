@@ -16,7 +16,7 @@ import { heldOutsideAudience, outsideAudience, seenAt, visibleInAudience, visibl
 import { ownedEdges, type TReadDeclaration, type TReadDeclarations } from "../../records/derivations/read-records.js";
 import { QuadLayer } from "../../records/machines/quad-layer.js";
 import { NotUnique, REFERENCE_MARK, uniqueValuesOf, type TRecordName } from "../../records/domains/unit.js";
-import { changedFields, partDeclarationIn, restatesHeld, statesOnlyId, wholeFields, UNDECLARED_ID_FIELD, type TPart } from "../../records/derivations/unit-parts.js";
+import { changedFields, partDeclarationIn, restatesHeld, statesEdge, statesOnlyId, wholeFields, UNDECLARED_ID_FIELD, type TPart } from "../../records/derivations/unit-parts.js";
 import { contractChangesOf, type TPartChanges } from "../../records/derivations/contract-writes.js";
 import { callAssuming } from "../../domains/capability-context.js";
 import type { TBatchCommits } from "../../records/pipelines/write-many.js";
@@ -263,9 +263,10 @@ export abstract class OwnLayerStore {
 			// objectType states the target's type, so the quad reads back as an edge rather than a literal property.
 			const quad = { subject: id, predicate: rel, object: toId, namedGraph: label, objectType: toLabel, accessLevel };
 			// An edge replaces edges alone: an edge field holds its target's id as a field beside the edge.
-			return holding(quad, (q) => q.objectType !== undefined && q.predicate === rel && (replaces || q.object === toId));
+			return holding(quad, (q) => q.objectType !== undefined && q.predicate === rel && (q.object === toId || (replaces && !statesEdge(part, q))));
 		});
-		return [...moved, ...records, ...edges];
+		const removed = (part.removes ?? []).map((rel): TChange => ({ namedGraph: label, subject: id, replaces: (q) => q.objectType !== undefined && q.predicate === rel }));
+		return [...moved, ...records, ...removed, ...edges];
 	}
 
 	/** Returns the change that writes a reference in place of a record this store's own layer doesn't hold: the reference's mark at the

@@ -14,7 +14,7 @@ import { consolePrompter } from "@haibun/core/lib/prompts/root.js";
 import { staleRecordsPorts } from "@haibun/core/lib/records/root.js";
 import { eventSink } from "@haibun/core/lib/steps/root.js";
 import { watchEventLoop } from "@haibun/core/lib/adapters/event-loop-watch.js";
-import { listsPlace, repositoryPathOf } from "@haibun/core/lib/adapters/source-files.js";
+import { isInstalledPlace, repositoryPathOf, untrackedAt } from "@haibun/core/lib/adapters/source-files.js";
 import * as actualities from "./adapters/actualities.js";
 import { fileSystem, processes } from "./adapters/processes.js";
 import { permission, suiteLanes } from "./adapters/suite.js";
@@ -67,7 +67,8 @@ const hosts: THosts = {
  *  steppers, write its spaces' files and hold its stopped spaces' ports. */
 export const supervisorPorts: TSupervisorPorts = {
 	fs: fileSystem,
-	listsPlace,
+	untrackedAt,
+	isInstalledPlace,
 	actualities,
 	steppers: getSteppers,
 	processes,

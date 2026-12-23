@@ -73,6 +73,8 @@ export type TUnitEdge = TEdgeWrite & { readonly rel: string; readonly label: str
 export type TPart = TRecordName & {
 	readonly fields: TLeveledFields;
 	readonly edges: readonly TUnitEdge[];
+	/** Each relation the part removes every edge of, since the node states its edge field as null or as an empty list. */
+	readonly removes?: readonly string[];
 	readonly iri?: string;
 	/** The record and the content fields a Body holds, for a Body the unit writes from a record's content fields. */
 	readonly contentOf?: TPartChanges;
@@ -304,7 +306,8 @@ const composedEdgeRefusal = (label: string, rel: string): CausedRefusal =>
  * Derives a node's own part and the parts of the records it owns, transitively. A key is an edge where the type declares it, or
  * the vocabulary holds it and each value is a reference, and it holds a record; else it is a field. A key that names both a field
  * of the type's schema and an edge is an edge field: each literal it holds is the id of a record of the edge's range, and the part
- * writes the field and an edge to that record, so every store holds the same edges for the same node. The field holds its
+ * writes the field and an edge to that record, so every store holds the same edges for the same node. The field holds one value, so
+ * those edges replace the record's earlier edges of the relation, and a null or an empty list removes them. The field holds its
  * literals beside the edge's records, as a JSON-LD property holds literals and nodes: as a list where the schema's field is a
  * list, and its one literal otherwise. An empty list under an edge that isn't a list field of the schema doesn't state a target,
  * so it doesn't write a field or an edge.
@@ -330,6 +333,7 @@ function partsOf(
 		edges: [] as TUnitEdge[],
 		...(typeof iri === "string" ? { iri } : {}),
 	};
+	const removes: string[] = [];
 	const owned: TPart[] = [];
 	for (const [key, value] of Object.entries(node)) {
 		if (key === NODE_KEY.type || key === NODE_KEY.id || value === undefined) continue;
@@ -339,8 +343,12 @@ function partsOf(
 		const records = targets.filter(isObject);
 		if (declared !== undefined && targets.length === 0 && declaration?.lists.has(key) !== true) continue;
 		const fieldEdge = edgeFieldOf(declaration, key);
-		if (fieldEdge !== undefined && value !== null)
-			for (const named of targets.filter((target) => !isObject(target))) addEdge(part, { rel: key, ...namedByField(label, key, fieldEdge, named), ...edgeWriteOf(fieldEdge) });
+		const named = fieldEdge === undefined ? [] : targets.filter((target) => target !== null && !isObject(target));
+		if (fieldEdge !== undefined)
+			for (const id of named) addEdge(part, { rel: key, ...namedByField(label, key, fieldEdge, id), ...edgeWriteOf({ ...fieldEdge, functional: true }) });
+		if (fieldEdge !== undefined && named.length === 0 && records.length === 0) removes.push(key);
+		// The references a field states beside its ids are of the one value it holds, so each of its edges replaces the relation's earlier ones.
+		const functional = declared?.functional === true || named.length > 0;
 		if (declared === undefined || records.length === 0) {
 			if (targets.some(isReference)) throw new Error(undeclaredEdgeRefusal(label, key));
 			part.fields[key] = value;
@@ -351,7 +359,7 @@ function partsOf(
 		for (const target of records) {
 			if (isReference(target)) {
 				const to = referencedBy(label, key, declared, target);
-				addEdge(part, { rel: key, ...to, ...edgeWriteOf(declared) });
+				addEdge(part, { rel: key, ...to, ...edgeWriteOf({ ...declared, functional }) });
 				continue;
 			}
 			const [{ ranges }, stated] = [declared, target[NODE_KEY.type]];
@@ -360,7 +368,7 @@ function partsOf(
 			if (!declared.owns) throw new Error(unownedEmbeddingRefusal(toLabel, label, key));
 			const embedded = partsOf(target, toLabel, declarationOf, verb, step);
 			owned.push(...embedded.owned, embedded.part);
-			addEdge(part, { rel: key, label: toLabel, id: embedded.part.id, ...edgeWriteOf({ reference: false, functional: declared.functional }) });
+			addEdge(part, { rel: key, label: toLabel, id: embedded.part.id, ...edgeWriteOf({ reference: false, functional }) });
 		}
 	}
 	// A text the type indexes by its digest is written with its digest.
@@ -375,7 +383,7 @@ function partsOf(
 		if (part.fields[NAME] !== undefined && part.fields[NAME] !== name) throw new Error(nameMismatchRefusal(label, String(declaration?.nameFrom)));
 		part.fields[NAME] = name;
 	}
-	return { part, owned };
+	return { part: removes.length === 0 ? part : { ...part, removes }, owned };
 }
 
 /** Returns the field a key holds beside its edge's records: its literals as a list where the type's schema holds the field as a
@@ -414,6 +422,10 @@ export function changedFields({ fields }: TPart, held: Readonly<Record<string, u
 		.map(([field]) => field);
 }
 
+/** Whether a part writes the edge a held quad states. A write that replaces a relation's edges keeps those it states itself. */
+export const statesEdge = ({ edges }: Pick<TPart, "edges">, { predicate, objectType, object }: Pick<TQuad, "predicate" | "objectType" | "object">): boolean =>
+	edges.some(({ rel, label, id }) => rel === predicate && label === objectType && id === object);
+
 /** Whether a part states nothing a store doesn't hold of its record, as the quads `held` are what the store holds of it: each field it
  *  states equals the held field, the level included, and each edge it states is held, a replacing edge beside no other held edge of its
  *  relation. A store writes nothing for such a part and leaves its record's version, so a writer that read the record isn't refused. */
@@ -423,8 +435,9 @@ export function restatesHeld(part: TPart, held: readonly TQuad[], idField: strin
 	const fields = { ...Object.fromEntries(held.filter((q) => !q.objectType).map((q) => [q.predicate, q.object])), [LEVEL]: first.accessLevel };
 	const edges = held.filter((q) => q.objectType !== undefined);
 	const edgeHeld = ({ rel, id }: TUnitEdge) => edges.some((q) => q.predicate === rel && q.object === id);
-	const otherEdge = ({ rel, id }: TUnitEdge) => edges.some((q) => q.predicate === rel && q.object !== id);
-	return changedFields(part, fields, idField).length === 0 && part.edges.every((edge) => edgeHeld(edge) && !(edge.replaces && otherEdge(edge)));
+	const otherEdge = ({ rel }: TUnitEdge) => edges.some((q) => q.predicate === rel && !statesEdge(part, q));
+	const removesHeld = part.removes?.some((rel) => edges.some((q) => q.predicate === rel)) === true;
+	return !removesHeld && changedFields(part, fields, idField).length === 0 && part.edges.every((edge) => edgeHeld(edge) && !(edge.replaces && otherEdge(edge)));
 }
 
 /** Returns the node of a record a store holds: its type and its fields, as a write of it states them. */

@@ -287,17 +287,20 @@ const runStopped = (held: TRun): string | undefined =>
 /** Returns the test subject of the config or suite `file`, by its absolute path, with its path from the top of its repository. */
 const subjectOf = (file: string): TRunSubject => runSubjectOf(file, supervisorPorts.repositoryPath(file));
 
-/** Why a call doesn't start what `place` holds: git doesn't list it, and a file that steps can write, such as a kept file or a mail's attachment,
+/** Why a call doesn't start what `place` holds: git doesn't track it, and a file that steps can write, such as a kept file or a mail's attachment,
  *  names steppers whose code a start would run. */
-export const unlistedPlaceRefusal = (doing: string, place: string): string =>
-	`${doing}: git doesn't list ${place}, and starting from it runs the code its config names. Add it to its repository, or make the call with ${WRITE_FILES_ACTION}`;
+export const untrackedPlaceRefusal = (doing: string, place: string): string =>
+	`${doing}: git doesn't track ${place}, and starting from it runs the code its config names. Add it to its repository, or make the call with ${WRITE_FILES_ACTION}`;
 
-/** Returns `place`, which `named` names. Throws where `named` is a path, git doesn't list the place, and the call in progress has a caller that may
- *  not write the host's files, since that caller could have had another step write it there. An installed package's export is taken as it is. */
-// C-DECISION: the action that writes the host's files admits a place git doesn't list, since its holder can write a config where git lists it. A
+/** Returns `place`, which `named` names. Throws where git doesn't track what a run would read there, and the call in progress has a caller
+ *  that may not write the host's files, since that caller could have had another step write it there. The export of an installed package is
+ *  taken as it is; one of a workspace's own package is judged as a path is. */
+// C-DECISION: the action that writes the host's files admits a place git doesn't track, since its holder can change a config that git tracks. A
 // feature of this process holds the action, so a run from a temporary directory needs nothing more.
 function admittedPlace(doing: string, named: string, place: string): string {
-	if (!namesPackage(named) && !supervisorPorts.listsPlace(place)) requireHeld(WRITE_FILES_ACTION, unlistedPlaceRefusal(doing, place));
+	if (namesPackage(named) && supervisorPorts.isInstalledPlace(place)) return place;
+	const untracked = supervisorPorts.untrackedAt(place);
+	if (untracked !== undefined) requireHeld(WRITE_FILES_ACTION, untrackedPlaceRefusal(doing, untracked));
 	return place;
 }
 
@@ -310,9 +313,17 @@ function configIn(doing: string, where: string): TBases {
 	const named = locatedBase(String(first), process.cwd());
 	const config = named.endsWith(JSON_FILE) ? named : path.join(named, CONFIG_JSON);
 	const dir = path.dirname(config);
-	if (!supervisorPorts.fs.existsSync(config)) throw new Error(configMissingRefusal(doing, config));
+	// The place is admitted before it is looked for, so a refused caller doesn't learn whether the host has a file.
 	admittedPlace(doing, String(first), config);
-	return { dir, config, bases: [dir, ...libraries.map((library) => admittedPlace(doing, library, locatedBase(library, namesPackage(library) ? dir : process.cwd())))] };
+	if (!supervisorPorts.fs.existsSync(config)) throw new Error(configMissingRefusal(doing, config));
+	return {
+		dir,
+		config,
+		bases: [
+			admittedPlace(doing, String(first), dir),
+			...libraries.map((library) => admittedPlace(doing, library, locatedBase(library, namesPackage(library) ? dir : process.cwd()))),
+		],
+	};
 }
 
 /** Returns the bases of the space template `template` names: a config file, by its path or its package's export, which a space's config
@@ -320,11 +331,11 @@ function configIn(doing: string, where: string): TBases {
  *  that is there. */
 function templateIn(template: string): TBases {
 	const config = locatedBase(template, process.cwd());
+	admittedPlace("provision the space", template, config);
 	if (!config.endsWith(JSON_FILE) || !supervisorPorts.fs.existsSync(config))
 		throw new Error(`provision the space: the template ${config} isn't an existing .json config file. Give the path of the template's config file`);
-	admittedPlace("provision the space", template, config);
 	const dir = path.dirname(config);
-	return { dir, config, bases: [dir] };
+	return { dir, config, bases: [admittedPlace("provision the space", template, dir)] };
 }
 
 export default class InstanceStepper extends AStepper implements IHasCycles, IHasOptions {

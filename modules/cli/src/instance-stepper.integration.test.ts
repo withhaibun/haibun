@@ -20,7 +20,7 @@ import InstanceStepper, {
 	instanceFailedRefusal,
 	instanceFeaturesEndedRefusal,
 	instanceNotLaunchedRefusal,
-	unlistedPlaceRefusal,
+	untrackedPlaceRefusal,
 	portInUseRefusal,
 	runAlreadyHeldRefusal,
 	runLimitRefusal,
@@ -327,17 +327,23 @@ describe("restarting an instance", () => {
 		await expect(starting).rejects.toThrow(configMissingRefusal("start instance", "/nonexistent-instance-dir/config.json"));
 	});
 
-	it("refuses a caller that may not write the host's files a config, a waypoint library or a template that git doesn't list, before it forks a child", async () => {
+	it("refuses a caller that may not write the host's files a config, a waypoint library or a template that git doesn't track, before it forks a child", async () => {
 		const forked = vi.spyOn(supervisorPorts.processes, "forkCli");
 		const [listed, unlisted] = [aGroup(), testTempDir("haibun-unlisted-")];
+		execFileSync("git", ["add", "."], { cwd: listed.dir, env: gitEnv() });
 		const config = path.join(unlisted, "config.json");
 		nodeFS.writeFileSync(config, JSON.stringify({ steppers: [] }));
 		const starting = (where: string) =>
 			runInCall(callerAt({ principal: "did:key:zCaller", held: Object.values(SUPERVISOR_CAPABILITIES) }), () =>
 				(stepper().steps.startInstance.action as (a: { where: string; port: number; hostId: number }) => Promise<TResult>)({ where, port: 8298, hostId: 9 }),
 			);
-		await expect(starting(unlisted)).rejects.toThrow(unlistedPlaceRefusal("start instance", config));
-		await expect(starting(`${listed.dir},${unlisted}`)).rejects.toThrow(unlistedPlaceRefusal("start instance", unlisted));
+		await expect(starting(unlisted)).rejects.toThrow(untrackedPlaceRefusal("start instance", config));
+		await expect(starting(`${listed.dir},${unlisted}`)).rejects.toThrow(untrackedPlaceRefusal("start instance", unlisted));
+		const missing = path.join(unlisted, "missing", "config.json");
+		await expect(starting(missing), "a refused caller doesn't learn that the host has no such file").rejects.toThrow(untrackedPlaceRefusal("start instance", missing));
+		const added = path.join(listed.dir, "features", "added.feature");
+		nodeFS.writeFileSync(added, "Feature: added\n");
+		await expect(starting(listed.dir), "a feature written beside the ones git tracks").rejects.toThrow(untrackedPlaceRefusal("start instance", nodeFS.realpathSync(added)));
 		expect(forked).not.toHaveBeenCalled();
 		forked.mockRestore();
 	});

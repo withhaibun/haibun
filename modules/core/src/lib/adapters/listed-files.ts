@@ -25,20 +25,26 @@ export function runInRepository(exe: string, cwd: string, args: string[]): strin
 	return execFileSync(exe, args, { cwd, encoding: "utf-8", env: gitEnv() }).trim();
 }
 
-/** The files under `paths` of the repository at `root`, by their paths from `root`, sorted. Throws where git doesn't list them, naming
- *  the remedy. */
-export function listedFiles(root: string, paths: readonly string[]): string[] {
+/** The paths `git ls-files` lists with `flags` under `paths` of the repository at `root`. Throws where git doesn't list them, naming the remedy. */
+function lsFiles(root: string, flags: readonly string[], paths: readonly string[]): string[] {
 	const pathspecs = paths.map((path) => (path === "" ? ROOT : path));
-	let listed: string[];
 	try {
-		listed = execFileSync("git", ["ls-files", "--cached", "--others", "--exclude-standard", "-z", "--", ...pathspecs], {
-			cwd: root,
-			encoding: "utf-8",
-			maxBuffer: 64 * 1024 * 1024,
-			env: gitEnv(),
-		}).split("\0");
+		const listed = execFileSync("git", ["ls-files", ...flags, "-z", "--", ...pathspecs], { cwd: root, encoding: "utf-8", maxBuffer: 64 * 1024 * 1024, env: gitEnv() });
+		return listed.split("\0").filter((file) => file !== "");
 	} catch (e) {
 		throw new Error(`git couldn't list the files of ${root}: ${errorDetail(e)}. The directory must be inside a git checkout.`);
 	}
-	return [...new Set(listed.filter((file) => file !== "" && existsSync(join(root, file))))].sort();
 }
+
+/** The files under `paths` of the repository at `root`, by their paths from `root`, sorted. Throws where git doesn't list them, naming
+ *  the remedy. */
+export function listedFiles(root: string, paths: readonly string[]): string[] {
+	const listed = lsFiles(root, ["--cached", "--others", "--exclude-standard"], paths);
+	return [...new Set(listed.filter((file) => existsSync(join(root, file))))].sort();
+}
+
+/** The files under `path` of the repository at `root` that git tracks, by their paths from `root`. */
+export const trackedFiles = (root: string, path: string): string[] => lsFiles(root, ["--cached"], [path]);
+
+/** The files under `path` of the repository at `root` that git doesn't track, those it ignores among them, by their paths from `root`. */
+export const untrackedFiles = (root: string, path: string): string[] => lsFiles(root, ["--others"], [path]);

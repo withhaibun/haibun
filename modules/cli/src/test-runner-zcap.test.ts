@@ -3,14 +3,15 @@
  *
  * The supervisor's steps fork a process on this machine, so these tests cover the refusals. The steppers are the
  * production steppers. The gate refuses a call before a process starts. A call expected to pass the gate targets a
- * directory without a config.json. The supervisor's error about that directory shows that the call passed the gate. A
- * refused call fails with a capability error instead.
+ * directory that git doesn't track. The supervisor's refusal, which names the action that writes the host's files, shows that
+ * the call passed the gate. A refused call names the supervisor's own action instead.
  */
 import { describe, expect, it, beforeAll, beforeEach } from "vitest";
 import TestRunnerStepper, { noTestRunRefusal } from "./test-runner-stepper.js";
-import InstanceStepper, { configMissingRefusal } from "./instance-stepper.js";
+import InstanceStepper from "./instance-stepper.js";
 import { SUPERVISOR_CAPABILITIES } from "./domains/run.js";
 import { openRunRegistry } from "@haibun/core/lib/step-registry.js";
+import { WRITE_FILES_ACTION } from "@haibun/core/lib/domains/storage-port.js";
 import { lacksActionSaid } from "@haibun/core/lib/domains/refusal.js";
 import { callStepByName } from "@haibun/core/lib/call-step.js";
 import { runAuthorizedWith, runInCall } from "@haibun/core/lib/domains/capability-context.js";
@@ -65,10 +66,10 @@ describe("what a caller must hold to run a test", () => {
 		await expect(h.call("TestRunnerStepper-runTest", { where: NOWHERE, filter: "any" })).rejects.toThrow(lacksActionSaid(SUPERVISOR_CAPABILITIES.run));
 	});
 
-	it("allows a caller that holds only the action that starts a run, and the call fails on the missing base rather than on authority", async () => {
+	it("allows a caller that holds only the action that starts a run, and the call fails on the base rather than on the authority to start", async () => {
 		const called = await h.call("TestRunnerStepper-runTest", { where: NOWHERE, filter: "any" }, [SUPERVISOR_CAPABILITIES.run]);
-		expect(called.result.ok, "the base doesn't exist").toBe(false);
-		expect(called.result.errorMessage, "the call reached the supervisor, so it passed the gate").toContain(configMissingRefusal("start run", `${NOWHERE}/config.json`));
+		expect(called.result.ok, "git doesn't track the base").toBe(false);
+		expect(called.result.errorMessage, "the call reached the supervisor, so it passed the gate").toContain(lacksActionSaid(WRITE_FILES_ACTION));
 	});
 
 	it("gates each action separately: the read action doesn't allow starting a run", async () => {
@@ -98,6 +99,6 @@ describe("what a caller must hold to run a test", () => {
 		// An explicit capability authorizes the agent's tool, as it authorizes an RPC or MCP caller. The tool's inner call to
 		// the supervisor runs under the same authority.
 		const called = await h.call("TestRunnerStepper-runTest", { where: NOWHERE, filter: "any" }, undefined, SUPERVISOR_CAPABILITIES.run);
-		expect(called.result.errorMessage, "the outer call's authority authorized the inner call").toContain(configMissingRefusal("start run", `${NOWHERE}/config.json`));
+		expect(called.result.errorMessage, "the outer call's authority authorized the inner call").toContain(lacksActionSaid(WRITE_FILES_ACTION));
 	});
 });
