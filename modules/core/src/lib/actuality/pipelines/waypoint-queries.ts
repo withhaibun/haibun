@@ -22,7 +22,7 @@ import { pageBound } from "../../steps/domains/quad-types.js";
 import { STANDING_QUERY_EDGE, STANDING_QUERY_LABEL, StandingQuerySchema, type TStandingQuery } from "../../records/domains/invalidation.js";
 import { declaredWaypointStatement, isWaypointQuery, registeredWaypointQuery, STANDING_QUERY_LEVELS, waypointQueryIdOf } from "../../records/derivations/dependencies.js";
 import { referencedNames } from "../../records/domains/unit.js";
-import { recordOf } from "../../records/pipelines/record-reads.js";
+import { readUpTo, recordOf } from "../../records/pipelines/record-reads.js";
 import { mergeAll } from "../../records/pipelines/write-many.js";
 import { runEngineWrite } from "../../records/domains/engine-writes.js";
 import { lineOfAst, statementOf } from "../../steps/pipelines/statement-asts.js";
@@ -107,10 +107,10 @@ const standingQueryRead = (vertex: Readonly<Record<string, unknown>>, { id, verd
 	verdict: storedVerdict(verdict, cause),
 });
 
-/** The statements `watch` registered, among those the call in force reads, in one read of at most `MAX_PAGE_ROWS` standing queries: each
+/** The statements `watch` registered, among those the call in force reads, up to `MAX_PAGE_ROWS` standing queries, past which it throws: each
  *  standing query that isn't a waypoint's, with the verdict of its last evaluation. */
 export async function watchedQueries(store: IQuadStore): Promise<TWatchedQuery[]> {
-	const { vertices } = await store.readRecords({ label: STANDING_QUERY_LABEL, bound: pageBound(MAX_PAGE_ROWS), skipCount: true, accessLevel: AccessQuery.all });
+	const vertices = await readUpTo(store, { label: STANDING_QUERY_LABEL, accessLevel: AccessQuery.all }, MAX_PAGE_ROWS);
 	return vertices.flatMap((vertex) => {
 		const query = StandingQuerySchema.parse(vertex);
 		return isWaypointQuery(query) ? [] : [{ ...standingQueryRead(vertex, query), name: query.name }];

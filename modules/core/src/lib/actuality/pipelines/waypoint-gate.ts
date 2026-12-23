@@ -1,7 +1,7 @@
 /**
  * The gate of a feature's waypoints (the waypoint roadmap's L5). Before a feature's lines run, the proof of each waypoint it uses is read, where
  * the waypoint's rule is stated outside the feature and states no wayfare: nothing in the feature establishes it, so its verdict is the state of
- * something outside actuality. A refuted proof fails the feature before its lines run, and an unknown proof whose service doesn't respond ends
+ * something outside actuality. A proof that is refuted, or both proved and refuted, fails the feature before its lines run, and an unknown proof whose service doesn't respond ends
  * it untested, which a plan then states as skipped.
  */
 import { VERDICT } from "../../domains/protocol.js";
@@ -19,7 +19,7 @@ export const gatedRules = (steps: readonly TFeatureStep[]): TWaypointRule[] => {
 
 /**
  * Proves each gated rule of the feature at `path` under `parent`, and returns the instruction that fails `parent` for the first waypoint that isn't
- * proved: refuted, or unknown where `untested` is true, a read beneath `parent` having a service that doesn't respond. Returns undefined where each is
+ * proved: refuted, a contradiction, or unknown where `untested` is true, a read beneath `parent` having a service that doesn't respond. Returns undefined where each is
  * proved, or unknown for another cause, such as a line the loaded steppers don't resolve, which the feature's own lines state.
  */
 export async function gateOf(
@@ -33,8 +33,8 @@ export async function gateOf(
 		const proved = await proveWaypoint(ctx, parent, rule);
 		if (proved.verdict === VERDICT.proved) continue;
 		const failed = `the waypoint "${rule.outcome}" is ${proved.verdict} before ${path} runs: ${proved.cause}`;
-		if (proved.verdict === VERDICT.refuted) return { failed };
-		if (proved.verdict === VERDICT.unknown && untested()) return { failed, verdict: VERDICT.unknown };
+		if (proved.verdict !== VERDICT.unknown) return { failed };
+		if (untested()) return { failed, verdict: VERDICT.unknown };
 	}
 	return undefined;
 }
