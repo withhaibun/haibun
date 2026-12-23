@@ -10,6 +10,7 @@ import { ACCESS_BROADEST_FIRST } from "./access-levels.js";
 import { PersistedVertexSchema, RESOURCE_LABEL } from "./resource-identity.js";
 import { CONCEPT_DOMAIN, CONCEPT_LABEL, TAGGING_DOMAIN, TAGGING_LABEL } from "./record-labels.js";
 import { LinkRelations } from "./link-relations.js";
+import { PROPERTY_HOLDS } from "./domain-topology.js";
 import type { TDomainDefinition } from "./domain-definition.js";
 import type { TRecordType } from "../steps/domains/quad-types.js";
 
@@ -35,7 +36,7 @@ export const conceptDomainDefinition: TDomainDefinition = declareDomain({
 		properties: {
 			id: LinkRelations.IDENTIFIER.rel,
 			prefLabel: LinkRelations.PREF_LABEL.rel,
-			exactMatch: LinkRelations.EXACT_MATCH.rel,
+			exactMatch: { rel: LinkRelations.EXACT_MATCH.rel, holds: PROPERTY_HOLDS.address },
 			generatedAtTime: LinkRelations.GENERATED_AT_TIME.rel,
 		},
 		edges: { [LinkRelations.BROADER.rel]: { rel: LinkRelations.BROADER.rel, range: CONCEPT_LABEL, reference: true, functional: true } },

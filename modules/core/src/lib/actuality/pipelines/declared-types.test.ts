@@ -2,6 +2,7 @@
  * The refusals of a type's declaration: each states its cause and its remedy as data, and a declaration stated again of a registered
  * domain opens the registered type.
  */
+import { undecidedFormRefusal } from "../../domains/property-forms.js";
 import { describe, it, expect } from "vitest";
 import { getDefaultWorld } from "../../test/lib.js";
 import { DECLARATION_ISSUE, REGISTERED_DOMAIN, SET_OF_FIELD, declareType, originOf } from "./declared-types.js";
@@ -23,6 +24,15 @@ describe("a type's declaration", () => {
 			refused: { cause: REFUSAL_CAUSE.invalid, field: SET_OF_FIELD.domain, issue: REGISTERED_DOMAIN },
 			remedy: typeCollectionRemedy("Recipe"),
 		});
+	});
+
+	it("registers a field stated as an address, and refuses its relation without the statement", () => {
+		const world = getDefaultWorld();
+		expect(declareType(world, "Recipe", "id, with author, stored at private", ORIGIN)).toMatchObject({
+			ok: false,
+			errorMessage: expect.stringContaining(undecidedFormRefusal("Recipe", ["author"])),
+		});
+		expect(declareType(world, "Recipe", "id, with author as address, stored at private", ORIGIN).ok).toBe(true);
 	});
 
 	it.each([

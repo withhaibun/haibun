@@ -8,7 +8,7 @@ import { render as renderInto } from "lit";
 import { ShuEntityColumn, foldedTargets } from "./shu-entity-column.js";
 import { buildConcernCatalog } from "@haibun/core/lib/domains/hypermedia.js";
 import { mapDefinitionsToDomains } from "@haibun/core/lib/domains/domains.js";
-import { CONTEXT_DOCUMENT, contextDocumentAddress, HAIBUN_NS, LinkRelations, SEQ_PATH_LABEL } from "@haibun/core/lib/domains/resources.js";
+import { CONTEXT_DOCUMENT, contextDocumentAddress, HAIBUN_NS, LinkRelations, PROPERTY_HOLDS, SEQ_PATH_LABEL } from "@haibun/core/lib/domains/resources.js";
 import { REF_DENOTES } from "@haibun/core/lib/domains/references.js";
 import { refHref } from "./ref-navigation.js";
 import { disclosure } from "./styles.js";
@@ -252,7 +252,12 @@ describe("a field whose relation points at a record (HM17)", () => {
 		declareCatalog(
 			buildConcernCatalog(
 				mapDefinitionsToDomains(
-					[persistedTypeDefinition("Widget", { description: "A widget.", properties: { name: LinkRelations.NAME.rel, owner: LinkRelations.ATTRIBUTED_TO.rel } })],
+					[
+						persistedTypeDefinition("Widget", {
+							description: "A widget.",
+							properties: { name: LinkRelations.NAME.rel, owner: { rel: LinkRelations.ATTRIBUTED_TO.rel, holds: PROPERTY_HOLDS.address } },
+						}),
+					],
 					resolveOrigin,
 				),
 				[],

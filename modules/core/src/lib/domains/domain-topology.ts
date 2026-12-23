@@ -36,7 +36,14 @@ export type TNamePropertyDef = { rel: "name"; mediaType: string; iri?: string };
  */
 export type TTermPropertyDef = { rel: TRel; iri: string; vocab?: string };
 
-export type TPropertyDef = TRel | TContentPropertyDef | TTermPropertyDef | TNamePropertyDef;
+/** What a property holds whose relation reaches a resource (`REL_RANGE.iri`) and whose values aren't records of a store: an address outside the
+ *  store, such as another server's actor or a standard's IRI, or an id that no edge links, since the declaration
+ *  can't name the type of its record or no record is written for it. */
+export const PROPERTY_HOLDS = { address: "address", unlinkedId: "unlinkedId" } as const;
+/** A property that states what its values are, under a relation that an edge to a record also uses. */
+export type THeldPropertyDef = { rel: TRel; holds: (typeof PROPERTY_HOLDS)[keyof typeof PROPERTY_HOLDS]; iri?: string };
+
+export type TPropertyDef = TRel | TContentPropertyDef | TTermPropertyDef | TNamePropertyDef | THeldPropertyDef;
 
 /** Returns the relation a property declares, written as the relation alone or as a definition that states it. */
 export const relOfProperty = (def: string | { rel: string }): string => (typeof def === "string" ? def : def.rel);

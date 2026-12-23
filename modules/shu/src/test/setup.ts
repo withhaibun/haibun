@@ -134,7 +134,7 @@ import { requiredAction, type TStepReads } from "@haibun/core/lib/domains/action
 import { steppersOf } from "@haibun/core/lib/steps/pipelines/discover-steps.js";
 import { ARTIFACTS_ROUTE } from "@haibun/core/lib/domains/run-artifact.js";
 import { buildConcernCatalog, counted, type TConcernCatalog } from "@haibun/core/lib/domains/hypermedia.js";
-import { Access, LinkRelations, type TDomainDefinition, type TEdgeDef, type TOfferedCall, type TRel, annotationListOf } from "@haibun/core/lib/domains/resources.js";
+import { Access, LinkRelations, type TDomainDefinition, type TEdgeDef, type TOfferedCall, type TPropertyDef, annotationListOf } from "@haibun/core/lib/domains/resources.js";
 import { fromJsonText } from "@haibun/core/lib/domains/json-text.js";
 import * as z from "zod";
 import { STEPS_CHANGED } from "@haibun/core/lib/domains/protocol.js";
@@ -219,7 +219,7 @@ export function persistedTypeDefinition(
 	}: {
 		selector?: string;
 		description?: string;
-		properties?: Record<string, TRel>;
+		properties?: Record<string, TPropertyDef>;
 		edges?: Record<string, TEdgeDef>;
 		declared?: boolean;
 		subClassOf?: string;

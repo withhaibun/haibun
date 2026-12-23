@@ -23,6 +23,7 @@ import {
 	EARL_TEST_CRITERION,
 	EARL_TEST_RESULT,
 	EARL_TEST_SUBJECT,
+	hbnTerm,
 	NAMESPACE,
 	PROV_AGENT,
 	PROV_BUNDLE,
@@ -32,7 +33,6 @@ import {
 	WAYPOINT_NAMESPACE,
 	CLAIM_NAMESPACE,
 	QUORUM_NAMESPACE,
-	SCHEMA_ADDITIONAL_TYPE,
 	SCHEMA_IS_PART_OF,
 	SEC_PROOF,
 } from "./vocabularies.js";
@@ -309,7 +309,7 @@ export const earlDomainDefinitions: TDomainDefinition[] = [
 			id: "id",
 			properties: {
 				id: LinkRelations.IDENTIFIER.rel,
-				kind: { rel: LinkRelations.ADDITIONAL_TYPE.rel, iri: SCHEMA_ADDITIONAL_TYPE },
+				kind: { rel: LinkRelations.TAG.rel, iri: hbnTerm("testKind") },
 				url: LinkRelations.URL.rel,
 				sourcePath: LinkRelations.SOURCE_PATH.rel,
 			},
@@ -334,7 +334,7 @@ export const earlDomainDefinitions: TDomainDefinition[] = [
 			properties: {
 				id: LinkRelations.IDENTIFIER.rel,
 				name: LinkRelations.NAME.rel,
-				kind: { rel: LinkRelations.ADDITIONAL_TYPE.rel, iri: SCHEMA_ADDITIONAL_TYPE },
+				kind: { rel: LinkRelations.TAG.rel, iri: hbnTerm("testKind") },
 				description: { rel: LinkRelations.CONTENT.rel, iri: DCTERMS_DESCRIPTION },
 				url: LinkRelations.URL.rel,
 				sourcePath: LinkRelations.SOURCE_PATH.rel,

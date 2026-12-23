@@ -4,7 +4,7 @@ import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { mapDefinitionsToDomains } from "@haibun/core/lib/domains/domains.js";
 import { buildConcernCatalog } from "@haibun/core/lib/domains/hypermedia.js";
-import { LinkRelations } from "@haibun/core/lib/domains/resources.js";
+import { LinkRelations, PROPERTY_HOLDS } from "@haibun/core/lib/domains/resources.js";
 import { persistedTypeDefinition } from "./setup.js";
 import { catalogNameFindings, catalogNames } from "./catalog-names-scan.js";
 import { resolveOrigin } from "@haibun/core/lib/adapters/source-files.js";
@@ -14,7 +14,14 @@ const VIEW = "src/components/shu-note.ts";
 const DECLARATION = "src/domains/note.ts";
 const names = catalogNames(
 	buildConcernCatalog(
-		mapDefinitionsToDomains([persistedTypeDefinition(NOTE, { properties: { attributedTo: LinkRelations.ATTRIBUTED_TO.rel, content: LinkRelations.CONTENT.rel } })], resolveOrigin),
+		mapDefinitionsToDomains(
+			[
+				persistedTypeDefinition(NOTE, {
+					properties: { attributedTo: { rel: LinkRelations.ATTRIBUTED_TO.rel, holds: PROPERTY_HOLDS.address }, content: LinkRelations.CONTENT.rel },
+				}),
+			],
+			resolveOrigin,
+		),
 		[],
 	),
 );

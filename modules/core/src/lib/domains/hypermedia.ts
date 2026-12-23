@@ -101,7 +101,7 @@ export * from "./counted-pages.js";
 export { declaredFieldIri, fieldTermOf, HypermediaContextSchema, iriIn, nameIn, namespacesOfType, type THypermediaContext, type TLinkedData } from "./context-terms.js";
 export { jsonDocumentTitle, MAX_DISPLAY_LABEL_LEN, TITLE_RELS, type TDeclaredTitle, titledByOf, type TTitledBy } from "./title-sources.js";
 export { type ResourceRels, type TEnding, uniqueFieldsOf } from "./resource-rels.js";
-import { contentFieldsOf, edgeReach, hostOnlyFieldsOf, nameMediaOfDef } from "./domain-topology.js";
+import { contentFieldsOf, edgeReach, hostOnlyFieldsOf, nameMediaOfDef, PROPERTY_HOLDS, type TPropertyDef } from "./domain-topology.js";
 export { edgeReach, isOpenRange } from "./domain-topology.js";
 
 /** Schema field kinds that are queryable by their nature, bounded values a store can index and compare.
@@ -587,19 +587,21 @@ const kindOf = (typeHint?: string) => {
 	if (kind === undefined) throw new Error(unsupportedXsdTypeRefusal(typeHint));
 	return kind;
 };
+/** The `@type` of a field whose values are addresses, as JSON-LD states it. */
+export const ADDRESS_TYPE = "@id";
 /** The kind of a field a declaration doesn't type. */
 const STRING_KIND = { zod: () => z.string(), sql: "TEXT" };
 
 /**
  * Build a persisted domain's topology + schema from a JSON-LD `@context` (inverse of the emission above).
  * The field mapped to `@id` is the identifier (required: a persisted type is invalid without one);
- * entries with a `range` are edges; others are properties whose rel comes from the IRI (canonical
+ * entries with a `range` are edges; one typed `@id` holds an address outside the store; others are properties whose rel comes from the IRI (canonical
  * REL_CONTEXT vocabulary). `published` (structural timeline field) is auto-injected if absent;
  * `@queryable` fields become typed sortColumns. `@disjointWith` names the declared types that don't share a record with it.
  */
 export function hypermediaDomainFromContext(domainName: string, doc: THypermediaContext): { topology: THypermediaTopology; schema: z.ZodType } {
 	const ctx = doc["@context"];
-	const properties: Record<string, TRel> = {};
+	const properties: Record<string, TPropertyDef> = {};
 	const edges: Record<string, { range: string; rel: TRel }> = {};
 	const fields: Record<string, z.ZodType> = {};
 	const sqlKinds: Record<string, string> = {};
@@ -618,8 +620,10 @@ export function hypermediaDomainFromContext(domainName: string, doc: THypermedia
 			edges[field] = { range: obj.range, rel };
 			continue;
 		}
-		const kind = kindOf(obj["@type"]);
-		properties[field] = rel;
+		// JSON-LD states a field whose values are addresses by the type "@id".
+		const isAddress = obj["@type"] === ADDRESS_TYPE;
+		const kind = isAddress ? STRING_KIND : kindOf(obj["@type"]);
+		properties[field] = isAddress ? { rel, holds: PROPERTY_HOLDS.address } : rel;
 		fields[field] = kind.zod();
 		sqlKinds[field] = kind.sql;
 	}

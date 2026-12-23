@@ -57,7 +57,19 @@
 			"artifactType",
 			"level",
 			"generatedAtTime"
-		]
+		],
+		"forms": {
+			"id": "id",
+			"artifactType": "filter column",
+			"path": "source",
+			"featureRelativePath": "host only",
+			"mediaType": "text",
+			"level": "filter column",
+			"actuality": "filter column",
+			"generatedAtTime": "text",
+			"recordedAtTime": "text",
+			"isPartOf": "edge: SeqPath"
+		}
 	},
 	"Assertion": {
 		"$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -97,7 +109,19 @@
 			"id",
 			"mode",
 			"generatedAtTime"
-		]
+		],
+		"forms": {
+			"id": "id",
+			"mode": "term",
+			"signedRequest": "text",
+			"assertedBy": "edge: Assertor, Principal",
+			"subject": "edge: TestSubject",
+			"test": "edge: TestCase",
+			"result": "edge: TestResult",
+			"wasGeneratedBy": "edge: SeqPath",
+			"used": "edge: Resource",
+			"assumedIn": "edge: AssertionSet"
+		}
 	},
 	"AssertionSet": {
 		"$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -187,7 +211,15 @@
 			"testMode",
 			"members",
 			"generatedAtTime"
-		]
+		],
+		"forms": {
+			"id": "id",
+			"name": "text",
+			"mode": "filter column",
+			"testMode": "term",
+			"members": "text",
+			"attributedTo": "edge: Assertor, Principal"
+		}
 	},
 	"Assertor": {
 		"$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -217,7 +249,11 @@
 			"id",
 			"name",
 			"generatedAtTime"
-		]
+		],
+		"forms": {
+			"id": "id",
+			"name": "text"
+		}
 	},
 	"Body": {
 		"$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -274,7 +310,14 @@
 			"mediaType",
 			"generatedAtTime",
 			"digest"
-		]
+		],
+		"forms": {
+			"id": "id",
+			"content": "text",
+			"mediaType": "text",
+			"representations": "text",
+			"digest": "text"
+		}
 	},
 	"Concept": {
 		"$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -312,7 +355,14 @@
 			"id",
 			"prefLabel",
 			"generatedAtTime"
-		]
+		],
+		"forms": {
+			"id": "id",
+			"prefLabel": "text",
+			"exactMatch": "address",
+			"generatedAtTime": "text",
+			"broader": "edge: Concept"
+		}
 	},
 	"EmojiReact": {
 		"$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -361,10 +411,27 @@
 			"id",
 			"generatedAtTime",
 			"content"
-		]
+		],
+		"forms": {
+			"id": "id",
+			"generatedAtTime": "text",
+			"sameAs": "address",
+			"content": "text",
+			"actor": "edge: Resource",
+			"object": "edge: Resource"
+		}
 	},
 	"Endpoint": {
 		"$schema": "https://json-schema.org/draft/2020-12/schema",
+		"forms": {
+			"url": "id",
+			"method": "text",
+			"description": "text",
+			"endpointClass": "text",
+			"reads": "text",
+			"component": "text",
+			"isPartOf": "edge: HttpHost"
+		},
 		"type": "object",
 		"properties": {
 			"accessLevel": {
@@ -469,7 +536,15 @@
 			"defines",
 			"establishes",
 			"generatedAtTime"
-		]
+		],
+		"forms": {
+			"id": "id",
+			"name": "text",
+			"sourcePath": "source",
+			"uses": "edge: TestCase",
+			"defines": "edge: TestCase",
+			"establishes": "edge: TestCase"
+		}
 	},
 	"FragmentSelector": {
 		"$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -510,7 +585,13 @@
 			"accessLevel",
 			"id",
 			"generatedAtTime"
-		]
+		],
+		"forms": {
+			"id": "id",
+			"value": "text",
+			"conformsTo": "term",
+			"wasGeneratedBy": "edge: Reading"
+		}
 	},
 	"HttpClient": {
 		"$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -539,7 +620,11 @@
 			"accessLevel",
 			"id",
 			"generatedAtTime"
-		]
+		],
+		"forms": {
+			"id": "id",
+			"name": "text"
+		}
 	},
 	"HttpHost": {
 		"$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -571,7 +656,12 @@
 			"accessLevel",
 			"id",
 			"generatedAtTime"
-		]
+		],
+		"forms": {
+			"id": "id",
+			"name": "text",
+			"requestCount": "text"
+		}
 	},
 	"HttpRequest": {
 		"$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -617,7 +707,17 @@
 			"accessLevel",
 			"id",
 			"generatedAtTime"
-		]
+		],
+		"forms": {
+			"id": "id",
+			"method": "text",
+			"status": "text",
+			"durationMs": "text",
+			"url": "address",
+			"endpointClass": "text",
+			"performedBy": "edge: HttpClient, HttpHost",
+			"target": "edge: Endpoint, HttpHost"
+		}
 	},
 	"Instance": {
 		"$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -659,7 +759,14 @@
 			"hostId",
 			"site",
 			"generatedAtTime"
-		]
+		],
+		"forms": {
+			"origin": "id",
+			"hostId": "text",
+			"directory": "host only",
+			"generatedAtTime": "text",
+			"site": "edge: Principal"
+		}
 	},
 	"Invalidation": {
 		"$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -1881,7 +1988,24 @@
 			"atTime",
 			"depth",
 			"generatedAtTime"
-		]
+		],
+		"forms": {
+			"id": "id",
+			"actionStatus": "term",
+			"attempts": "text",
+			"scheduledTime": "text",
+			"error": "text",
+			"refused": "text",
+			"remedy": "text",
+			"endedAtTime": "text",
+			"invalidatedType": "filter column",
+			"invalidatedId": "filter column",
+			"atTime": "text",
+			"depth": "text",
+			"generatedAtTime": "text",
+			"invalidated": "edge: Resource",
+			"wasInformedBy": "edge: Invalidation"
+		}
 	},
 	"Like": {
 		"$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -1925,7 +2049,14 @@
 			"accessLevel",
 			"id",
 			"generatedAtTime"
-		]
+		],
+		"forms": {
+			"id": "id",
+			"generatedAtTime": "text",
+			"sameAs": "address",
+			"actor": "edge: Resource",
+			"object": "edge: Resource"
+		}
 	},
 	"LogMessage": {
 		"$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -1976,7 +2107,16 @@
 			"message",
 			"level",
 			"generatedAtTime"
-		]
+		],
+		"forms": {
+			"id": "id",
+			"message": "text",
+			"level": "filter column",
+			"actuality": "filter column",
+			"generatedAtTime": "text",
+			"recordedAtTime": "text",
+			"isPartOf": "edge: SeqPath"
+		}
 	},
 	"Note": {
 		"$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -2068,6 +2208,39 @@
 			"author",
 			"generatedAtTime"
 		],
+		"forms": {
+			"id": "id",
+			"name": "text",
+			"author": "address",
+			"startedAtTime": "text",
+			"endedAtTime": "text",
+			"body": "content",
+			"sentContext": "content",
+			"updated": "text",
+			"unverified": "text",
+			"statement": "text",
+			"sameAs": "address",
+			"groupedAs": "filter column",
+			"hasBody": "edge: Body",
+			"seqPath": "edge: SeqPath",
+			"attributedTo": "edge: Resource",
+			"hasTarget": "edge: Resource",
+			"addressedTo": "edge: Resource",
+			"audience": "edge: Resource",
+			"attachment": "edge: Resource",
+			"used": "edge: Resource",
+			"assuming": "edge: AssertionSet",
+			"linksTo": "edge: SpecificResource",
+			"measure": "edge: Resource",
+			"narrate": "edge: Resource",
+			"question": "edge: Resource",
+			"play": "edge: Resource",
+			"changeRequest": "edge: Resource",
+			"grant": "edge: Resource",
+			"deny": "edge: Resource",
+			"invoke": "edge: Resource",
+			"revoke": "edge: Resource"
+		},
 		"$defs": {
 			"__schema0": {
 				"type": "object",
@@ -2350,7 +2523,19 @@
 			"hostId",
 			"status",
 			"generatedAtTime"
-		]
+		],
+		"forms": {
+			"name": "id",
+			"origins": "address",
+			"quorum": "text",
+			"port": "text",
+			"hostId": "text",
+			"dataDirectory": "host only",
+			"status": "text",
+			"lastRequestAt": "text",
+			"generatedAtTime": "text",
+			"ownerKeys": "edge: Principal"
+		}
 	},
 	"Plan": {
 		"$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -2390,7 +2575,15 @@
 			"goal",
 			"factIds",
 			"generatedAtTime"
-		]
+		],
+		"forms": {
+			"id": "id",
+			"goal": "text",
+			"generatedAtTime": "text",
+			"accessLevel": "text",
+			"owner": "edge: Principal",
+			"factIds": "edge: facts"
+		}
 	},
 	"Pointer": {
 		"$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -2420,7 +2613,11 @@
 			"id",
 			"expression",
 			"generatedAtTime"
-		]
+		],
+		"forms": {
+			"id": "id",
+			"expression": "text"
+		}
 	},
 	"Principal": {
 		"$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -2467,7 +2664,17 @@
 			"id",
 			"kind",
 			"generatedAtTime"
-		]
+		],
+		"forms": {
+			"id": "id",
+			"name": "text",
+			"publicKey": "text",
+			"kind": "term",
+			"service": "edge: Endpoint",
+			"controller": "edge: Principal",
+			"provenBy": "edge: Resource",
+			"actedOnBehalfOf": "edge: Principal"
+		}
 	},
 	"Reading": {
 		"$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -2503,7 +2710,13 @@
 			"id",
 			"generatedAtTime",
 			"stated"
-		]
+		],
+		"forms": {
+			"id": "id",
+			"stated": "text",
+			"used": "edge: Resource",
+			"seqPath": "edge: SeqPath"
+		}
 	},
 	"Revision": {
 		"$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -2533,7 +2746,12 @@
 			"id",
 			"generatedAtTime",
 			"fields"
-		]
+		],
+		"forms": {
+			"id": "id",
+			"fields": "text",
+			"revisionOf": "edge: Resource"
+		}
 	},
 	"SavedDeclaration": {
 		"$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -2671,6 +2889,12 @@
 			"origin",
 			"generatedAtTime"
 		],
+		"forms": {
+			"id": "id",
+			"statements": "text",
+			"origin": "text",
+			"sourcePath": "source"
+		},
 		"$defs": {
 			"__schema0": {
 				"type": "object",
@@ -2874,6 +3098,10 @@
 	},
 	"Scene": {
 		"$schema": "https://json-schema.org/draft/2020-12/schema",
+		"forms": {
+			"id": "id",
+			"state": "text"
+		},
 		"type": "object",
 		"properties": {
 			"accessLevel": {
@@ -2935,7 +3163,15 @@
 			"id",
 			"generatedAtTime",
 			"sourceDigest"
-		]
+		],
+		"forms": {
+			"id": "id",
+			"label": "text",
+			"sourceDigest": "text",
+			"hasSource": "edge: Body",
+			"hasSelector": "edge: TextQuoteSelector, FragmentSelector",
+			"wasGeneratedBy": "edge: Reading"
+		}
 	},
 	"StandingQuery": {
 		"$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -4182,6 +4418,24 @@
 			"statement",
 			"generatedAtTime"
 		],
+		"forms": {
+			"id": "id",
+			"actionStatus": "term",
+			"attempts": "text",
+			"scheduledTime": "text",
+			"error": "text",
+			"refused": "text",
+			"remedy": "text",
+			"endedAtTime": "text",
+			"name": "text",
+			"statement": "text",
+			"sourcePath": "source",
+			"verdict": "text",
+			"cause": "text",
+			"readKeys": "text",
+			"generatedAtTime": "text",
+			"wasGeneratedBy": "edge: SeqPath"
+		},
 		"$defs": {
 			"__schema0": {
 				"type": "object",
@@ -4418,7 +4672,16 @@
 			"id",
 			"motivatedBy",
 			"generatedAtTime"
-		]
+		],
+		"forms": {
+			"id": "id",
+			"motivatedBy": "term",
+			"generatedAtTime": "text",
+			"invalidatedAtTime": "text",
+			"hasTarget": "edge: Resource",
+			"hasBody": "edge: Concept",
+			"attributedTo": "edge: Resource"
+		}
 	},
 	"TestCase": {
 		"$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -4476,7 +4739,16 @@
 			"name",
 			"kind",
 			"generatedAtTime"
-		]
+		],
+		"forms": {
+			"id": "id",
+			"name": "text",
+			"kind": "text",
+			"description": "text",
+			"url": "address",
+			"sourcePath": "source",
+			"tags": "text"
+		}
 	},
 	"TestResult": {
 		"$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -4519,7 +4791,14 @@
 			"id",
 			"outcome",
 			"generatedAtTime"
-		]
+		],
+		"forms": {
+			"id": "id",
+			"outcome": "term",
+			"info": "text",
+			"impact": "filter column",
+			"pointers": "edge: Pointer"
+		}
 	},
 	"TestSubject": {
 		"$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -4559,7 +4838,14 @@
 			"accessLevel",
 			"id",
 			"generatedAtTime"
-		]
+		],
+		"forms": {
+			"id": "id",
+			"kind": "text",
+			"url": "address",
+			"sourcePath": "source",
+			"isPartOf": "edge: TestSubject"
+		}
 	},
 	"TextQuoteSelector": {
 		"$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -4598,7 +4884,14 @@
 			"accessLevel",
 			"id",
 			"generatedAtTime"
-		]
+		],
+		"forms": {
+			"id": "id",
+			"exact": "text",
+			"prefix": "text",
+			"suffix": "text",
+			"wasGeneratedBy": "edge: Reading"
+		}
 	},
 	"Urakata": {
 		"$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -4690,7 +4983,24 @@
 			"holds",
 			"targetCollection",
 			"generatedAtTime"
-		]
+		],
+		"forms": {
+			"id": "id",
+			"description": "text",
+			"actuality": "filter column",
+			"seqPath": "unlinked id",
+			"startedAt": "text",
+			"lastTickAt": "text",
+			"tickIndex": "text",
+			"errorCount": "text",
+			"actionStatus": "text",
+			"stoppedAt": "text",
+			"holds": "text",
+			"stopReason": "text",
+			"endedBy": "edge: SeqPath",
+			"startedBy": "edge: Principal",
+			"targetCollection": "edge: Class"
+		}
 	},
 	"VisitedPage": {
 		"$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -4727,6 +5037,12 @@
 			"page",
 			"navigation",
 			"generatedAtTime"
-		]
+		],
+		"forms": {
+			"id": "id",
+			"page": "text",
+			"navigation": "text",
+			"name": "text"
+		}
 	}
 }

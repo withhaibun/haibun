@@ -27,6 +27,8 @@ import { constructorName } from "../domains/constructor-name.js";
 import { tickerRefusals } from "../steps/derivations/ticker-declarations.js";
 import { declaredComponents, declaredDomains, declaredTickers } from "../steps/domains/stepper.js";
 import { ComponentDelegationSchema, componentTargetPath } from "../domains/authority-types.js";
+import { undeclaredTargets } from "../domains/property-forms.js";
+import { builtSteppersOf, declarationsOf, type TStepperRoots } from "./built-declarations.js";
 import { storedTypeSchemas, wireSchemasText } from "./wire-schemas.js";
 import { proseFindings } from "./prose-baseline.js";
 import { isProseFile } from "./prose-sources.js";
@@ -109,6 +111,8 @@ export type TRepositoryRules = {
 	packageSurfaces?: TPackageSurfaces;
 	/** The roots of the steppers the step rules read. */
 	stepperRoots: readonly string[];
+	/** The steppers of each repository this one builds on, whose types its edges may reach. */
+	declaredWith: readonly TStepperRoots[];
 	/** Each file of a stepper that a test group loads beside the steppers an instance serves. The rules of a pattern's words read its steps with theirs. */
 	testSteppers: readonly string[];
 	/** The steps whose pattern selects what they act on with a word a list operation also uses, each with why it isn't a list's. */
@@ -416,6 +420,13 @@ export function describeRepositoryRules(rules: TRepositoryRules): void {
 				await expect(wireSchemasText(storedTypeSchemas(steppers.flatMap(({ stepper }) => declaredDomains(stepper))))).toMatchFileSnapshot(
 					join(rules.baselines, "stored-types.json"),
 				);
+			});
+
+			it("declares each type an edge reaches, in this repository or one it builds on", async () => {
+				const own = (await steppersUnder(repository, rules.stepperRoots)).map(({ stepper }) => stepper);
+				const { domains } = declarationsOf([...(await builtSteppersOf(rules.declaredWith)), ...own]);
+				const fix = "name the type by its label's constant, declare it, or widen the edge to any record, since no store holds a record of the type and the link would open nothing";
+				expect(undeclaredTargets(Object.values(domains)), fix).toEqual([]);
 			});
 
 			it("states each stepper option's default once, in its declaration's `default`, which getStepperOption returns", async () => {

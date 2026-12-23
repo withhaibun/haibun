@@ -15,7 +15,7 @@ import { typeNameRefusal } from "../../domains/declared-names.js";
 import { mapDefinitionsToDomains, normalizeDomainKey, registerDomains } from "../../domains/domains.js";
 import { fromJsonText } from "../../domains/json-text.js";
 import { typeCollectionRemedy } from "../../domains/references.js";
-import { buildConcernCatalog, HypermediaContextSchema, hypermediaDomainFromContext, type THypermediaContext } from "../../domains/hypermedia.js";
+import { buildConcernCatalog, HypermediaContextSchema, ADDRESS_TYPE, hypermediaDomainFromContext, type THypermediaContext } from "../../domains/hypermedia.js";
 import { AccessLevelSchema, REL_CONTEXT, LinkRelations, isPersisted, type TRel, type TDomainDefinition } from "../../domains/resources.js";
 import { ORIGIN_IN, type TDeclarationOrigin } from "../../domains/declared-at.js";
 import { declaredPathOf } from "./waypoint-cycles.js";
@@ -105,11 +105,12 @@ const XSD_FOR: Record<string, string> = {
 	boolean: XSD_BOOLEAN,
 	date: XSD_DATE,
 	datetime: XSD_DATE_TIME,
+	address: ADDRESS_TYPE,
 	string: "",
 };
 
 /** Prose shorthand → JSON-LD @context: `id, with name [as number], used in Recipe, stored at private`. The first clause is
- * the id field; `with {field}` maps the field to its same-named relation (queryable); `used in {Range}`
+ * the id field; `with {field}` maps the field to its same-named relation (queryable), and `as address` states that it holds addresses; `used in {Range}`
  * is the usedIn (isPartOf) edge; `disjoint with {Type}` names a declared type that doesn't share a record with it; `stored at {level}` states the level the type's records are stored at, and a declaration
  * without it is refused. Non-relation field names need the JSON-LD form with an explicit @id. */
 function parseHypermediaDeclProse(domain: string, spec: string): THypermediaContext {

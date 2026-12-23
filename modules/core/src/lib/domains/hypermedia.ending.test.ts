@@ -7,7 +7,7 @@ import * as z from "zod";
 import { buildResourceRels, statusUncountedRefusal } from "./hypermedia.js";
 import { endingIncompleteRefusal } from "./resource-rels.js";
 import { mapDefinitionsToDomains } from "./domains.js";
-import { Access, LinkRelations, PersistedVertexSchema, SEQ_PATH_LABEL, type TDomainDefinition } from "./resources.js";
+import { Access, LinkRelations, PersistedVertexSchema, PROPERTY_HOLDS, SEQ_PATH_LABEL, type TDomainDefinition, type TPropertyDef } from "./resources.js";
 import { LOG_MESSAGE_LABEL, logMessageDomainDefinition } from "./log-message.js";
 import { ENDED_BY_FIELD, ACTUALITY_FIELD, SEQ_PATH_FIELD, seqPathDomainDefinition } from "../actuality/domains/seq-path.js";
 import { URAKATA_LABEL } from "./urakata.js";
@@ -17,7 +17,7 @@ import { declareDomain } from "./declared-at.js";
 
 /** A type that states an end, with the instrumentation flag `instrumentation` and the properties `extra` beside its id, its
  *  times and its end. */
-const ended = (label: string, instrumentation: boolean, extra: Record<string, string>): TDomainDefinition =>
+const ended = (label: string, instrumentation: boolean, extra: Record<string, TPropertyDef>): TDomainDefinition =>
 	declareDomain({
 		selectors: [label.toLowerCase()],
 		schema: PersistedVertexSchema.extend({
@@ -63,7 +63,7 @@ describe("what a start-up writes in a record an interrupted actuality left witho
 	it("refuses an instrumentation type that states its status and isn't counted by it, since the retention's counts state how removed records ended", () => {
 		const uncounted = ended("Probe", true, {
 			actionStatus: LinkRelations.ACTION_STATUS.rel,
-			[ENDED_BY_FIELD]: LinkRelations.WAS_ENDED_BY.rel,
+			[ENDED_BY_FIELD]: { rel: LinkRelations.WAS_ENDED_BY.rel, holds: PROPERTY_HOLDS.unlinkedId },
 			[ACTUALITY_FIELD]: LinkRelations.CONTEXT.rel,
 		});
 		expect(() => buildResourceRels(mapDefinitionsToDomains([uncounted], resolveOrigin))).toThrow(statusUncountedRefusal("Probe", "actionStatus"));

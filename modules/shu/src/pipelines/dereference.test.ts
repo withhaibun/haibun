@@ -49,6 +49,7 @@ const DEFINITIONS = [
 	typed(LETTER, { edges: { [REPLY]: { rel: REPLY, range: LETTER, reference: true } } }),
 	typed(ITEM, {
 		edges: { [LinkRelations.PART_OF.rel]: { rel: LinkRelations.PART_OF.rel, range: ITEM } },
+		properties: { id: LinkRelations.IDENTIFIER.rel, name: LinkRelations.NAME.rel, inbox: LinkRelations.URL.rel },
 		links: { [DELIVER]: { method: "Post-deliver", params: ["name", "inbox"], template: "deliver {name} to {inbox}", summary: "Send this item" } },
 	} as unknown as Partial<THypermediaTopology>),
 	typed(PASSING, { heldBy: HELD_BY.inMemoryStore }),

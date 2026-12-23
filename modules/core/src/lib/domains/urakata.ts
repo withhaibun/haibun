@@ -5,7 +5,17 @@
 import * as z from "zod";
 import { NameSchema } from "./domains.js";
 import { RECORDED_STATUS, type TSeqPath } from "./protocol.js";
-import { Access, CLASS_LABEL, GeneratedAtTimeSchema, LinkRelations, PRINCIPAL_LABEL, SEQ_PATH_LABEL, PersistedVertexSchema, type TDomainDefinition } from "./resources.js";
+import {
+	Access,
+	CLASS_LABEL,
+	GeneratedAtTimeSchema,
+	LinkRelations,
+	PRINCIPAL_LABEL,
+	PROPERTY_HOLDS,
+	SEQ_PATH_LABEL,
+	PersistedVertexSchema,
+	type TDomainDefinition,
+} from "./resources.js";
 import { ENDED_BY_FIELD, ACTUALITY_FIELD } from "../actuality/domains/seq-path.js";
 import { declareDomain } from "./declared-at.js";
 
@@ -85,7 +95,7 @@ export const urakataTaskDomainDefinition: TDomainDefinition = declareDomain({
 			id: LinkRelations.IDENTIFIER.rel,
 			description: LinkRelations.NAME.rel,
 			[ACTUALITY_FIELD]: LinkRelations.CONTEXT.rel,
-			seqPath: LinkRelations.SEQ_PATH.rel,
+			seqPath: { rel: LinkRelations.SEQ_PATH.rel, holds: PROPERTY_HOLDS.unlinkedId },
 			startedAt: LinkRelations.STARTED_AT_TIME.rel,
 			lastTickAt: LinkRelations.UPDATED.rel,
 			tickIndex: LinkRelations.TAG.rel,

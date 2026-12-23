@@ -41,6 +41,7 @@ import { unwrapToShape } from "./zod-unwrap.js";
 import type { TWorld } from "../actuality/domains/world.js";
 
 import { assertNamesFree } from "./declared-names.js";
+import { declaredFormsError } from "./property-forms.js";
 import { isCustomElementName } from "./domain-definition.js";
 import { DomainUiSchema } from "./domain-preview.js";
 
@@ -578,6 +579,8 @@ export const toRegisteredDomain = (definition: TDomainDefinition, resolve: TReso
 	if (isPersisted(topology)) {
 		const punned = Object.keys(topology.edges === undefined ? {} : topology.edges).filter((key) => key in topology.properties);
 		if (punned.length > 0) throw new Error(punnedKeysRefusal(topology.persistedAs, punned));
+		const formsError = declaredFormsError({ topology, schema: definition.schema });
+		if (formsError !== undefined) throw new Error(formsError);
 		const shape = unwrapToShape(definition.schema);
 		const needed = hostOnlyFieldsOf(topology.properties).filter((field) => shape?.[field]?.safeParse(undefined).success === false);
 		if (needed.length > 0) throw new Error(hostOnlyRequiredRefusal(topology.persistedAs, needed));

@@ -40,6 +40,7 @@ import {
 	OutsideIdentityPart,
 	EDGE,
 	LinkRelations,
+	PROPERTY_HOLDS,
 	RESOURCE_LABEL,
 	type TEdgeDef,
 	type TRegisteredDomain,
@@ -135,7 +136,7 @@ const domainOf = (persistedAs: string, schema: z.ZodType, edges: Record<string, 
 				properties: {
 					id: LinkRelations.IDENTIFIER.rel,
 					content: LinkRelations.CONTENT.rel,
-					author: LinkRelations.ATTRIBUTED_TO.rel,
+					author: { rel: LinkRelations.ATTRIBUTED_TO.rel, holds: PROPERTY_HOLDS.address },
 					// A context rel is a facet, which a store compares, so the density cases group by it.
 					status: LinkRelations.CONTEXT.rel,
 					// A directory has a meaning only on the computer that holds the store.

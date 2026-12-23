@@ -4,7 +4,7 @@
  * declares, as a check states the facts of the records it reads.
  */
 import * as z from "zod";
-import { Access, AccessLevelSchema, GeneratedAtTimeTextSchema, LinkRelations } from "../domains/resources.js";
+import { Access, AccessLevelSchema, GeneratedAtTimeTextSchema, LinkRelations, PROPERTY_HOLDS } from "../domains/resources.js";
 import { declaredFieldIri } from "../domains/hypermedia.js";
 import { RELATION_NAMESPACE, type TRelation } from "../steps/domains/contract.js";
 
@@ -30,7 +30,7 @@ export const GRANT = {
 			generatedAtTime: LinkRelations.GENERATED_AT_TIME.rel,
 			allowedAction: LinkRelations.ALLOWED_ACTION.rel,
 			revoked: LinkRelations.REVOKED.rel,
-			controller: LinkRelations.ATTRIBUTED_TO.rel,
+			controller: { rel: LinkRelations.ATTRIBUTED_TO.rel, holds: PROPERTY_HOLDS.address },
 		},
 	},
 };

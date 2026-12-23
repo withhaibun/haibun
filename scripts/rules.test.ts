@@ -41,6 +41,7 @@ describeRepositoryRules({
 	],
 	packages,
 	stepperRoots: sources,
+	declaredWith: [],
 	testSteppers: ["e2e-tests/src/test-server.ts"],
 	inputSelections: {
 		"InstanceStepper.startRun": "matching names the features a run starts, a selection of its input",

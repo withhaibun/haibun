@@ -1,9 +1,17 @@
 import { describe, it, expect } from "vitest";
-import { buildConcernCatalog, declarationNeedsIdRefusal, hypermediaDomainFromContext, queryableUndeclaredRefusal, unsupportedXsdTypeRefusal } from "./domains/hypermedia.js";
-import { Access, LinkRelations, REL_CONTEXT } from "./domains/resources.js";
+import {
+	ADDRESS_TYPE,
+	buildConcernCatalog,
+	declarationNeedsIdRefusal,
+	hypermediaDomainFromContext,
+	queryableUndeclaredRefusal,
+	unsupportedXsdTypeRefusal,
+} from "./domains/hypermedia.js";
+import { Access, LinkRelations, PROPERTY_HOLDS, REL_CONTEXT } from "./domains/resources.js";
 import { toRegisteredDomain } from "./domains/domains.js";
 import { fromJsonText } from "./domains/json-text.js";
 import { XSD_INTEGER } from "./domains/vocabularies.js";
+import { undecidedFormRefusal } from "./domains/property-forms.js";
 import { resolveOrigin } from "./adapters/source-files.js";
 import { declareDomain } from "./domains/declared-at.js";
 
@@ -65,6 +73,17 @@ describe("hypermediaDomainFromContext, declare a hypermedia domain from a JSON-L
 	it("refuses an @type it doesn't store, which would otherwise store as text", () => {
 		const context = { id: "@id", qty: { "@id": iri(LinkRelations.NAME.rel), "@type": "xsd:integr" } };
 		expect(() => hypermediaDomainFromContext("Item", { "@context": context, "@accessLevel": Access.private })).toThrow(unsupportedXsdTypeRefusal("xsd:integr"));
+	});
+
+	it('holds an address where the @context types a field "@id", which registers, and the same relation without the type is refused', () => {
+		const typed = (maker: string | { "@id": string; "@type": string }) => {
+			const { topology, schema } = hypermediaDomainFromContext("Item", { "@context": { id: "@id", maker }, "@accessLevel": Access.private });
+			return declareDomain({ selectors: ["item"], schema, description: "An item.", topology });
+		};
+		const relation = iri(LinkRelations.ATTRIBUTED_TO.rel);
+		const { topology } = toRegisteredDomain(typed({ "@id": relation, "@type": ADDRESS_TYPE }), resolveOrigin);
+		expect(topology).toMatchObject({ properties: { maker: { rel: LinkRelations.ATTRIBUTED_TO.rel, holds: PROPERTY_HOLDS.address } } });
+		expect(() => toRegisteredDomain(typed(relation), resolveOrigin)).toThrow(undecidedFormRefusal("Item", ["maker"]));
 	});
 
 	it("refuses an @queryable field its @context doesn't declare", () => {

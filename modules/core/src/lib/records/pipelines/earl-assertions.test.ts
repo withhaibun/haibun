@@ -51,7 +51,7 @@ import {
 	PTR_EXPRESSION,
 	PTR_POINTER,
 	RDFS_SUB_CLASS_OF,
-	SCHEMA_ADDITIONAL_TYPE,
+	hbnTerm,
 	SCHEMA_IS_PART_OF,
 } from "../../domains/vocabularies.js";
 import { resolveOrigin } from "../../adapters/source-files.js";
@@ -124,12 +124,12 @@ describe("EARL types", () => {
 		] as const)
 			expect(superclassOf(label)).toContainEqual({ "@id": earl });
 	});
-	it("serve a test case as a test criterion, EARL's root of what is tested, with its kind as an additional type", () => {
+	it("serve a test case as a test criterion, EARL's root of what is tested, with its kind as a term of its own", () => {
 		const served = getJsonLdContext(registered, HAIBUN_NS);
 		const context = served["@context"] as Record<string, { "@id": string; "@context": Record<string, { "@id": string }> }>;
 		const testCase = context[EARL_LABEL.testCase];
 		expect(served["@graph"].find((node) => node["@id"] === testCase?.["@id"])?.[RDFS_SUB_CLASS_OF]).toContainEqual({ "@id": EARL_TEST_CRITERION });
-		expect(testCase?.["@context"].kind?.["@id"]).toBe(SCHEMA_ADDITIONAL_TYPE);
+		expect(testCase?.["@context"].kind?.["@id"]).toBe(hbnTerm("testKind"));
 	});
 	it("serve a test subject's file by its path, and the subject it is part of", () => {
 		const subject = (getJsonLdContext(registered, HAIBUN_NS)["@context"] as Record<string, { "@context": Record<string, { "@id": string }> }>)[EARL_LABEL.testSubject];

@@ -12,7 +12,7 @@ import { ACCESS_BROADEST_FIRST } from "./access-levels.js";
 import { OutsideIdentityPart, PersistedVertexSchema, RESOURCE_LABEL } from "./resource-identity.js";
 import { ASSERTION_SET_LABEL, HAS_BODY_EDGE, NOTE_DOMAIN, NOTE_LABEL, OWNED_BODY, SEQ_PATH_LABEL, SPECIFIC_RESOURCE_LABEL } from "./record-labels.js";
 import { LinkRelations } from "./link-relations.js";
-import { EDIT_REVISIONS, type THypermediaTopology, type TTypeLevels } from "./domain-topology.js";
+import { EDIT_REVISIONS, PROPERTY_HOLDS, type THypermediaTopology, type TTypeLevels } from "./domain-topology.js";
 
 import type { TDomainDefinition } from "./domain-definition.js";
 
@@ -107,7 +107,7 @@ export const NOTE_TOPOLOGY: THypermediaTopology = {
 	properties: {
 		id: LinkRelations.IDENTIFIER.rel,
 		name: LinkRelations.NAME.rel,
-		[NOTE_AUTHOR_FIELD]: LinkRelations.ATTRIBUTED_TO.rel,
+		[NOTE_AUTHOR_FIELD]: { rel: LinkRelations.ATTRIBUTED_TO.rel, holds: PROPERTY_HOLDS.address },
 		startedAtTime: LinkRelations.STARTED_AT_TIME.rel,
 		endedAtTime: LinkRelations.ENDED_AT_TIME.rel,
 		body: { rel: LinkRelations.CONTENT.rel, mediaType: MEDIA_TYPE.markdown },

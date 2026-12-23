@@ -14,7 +14,7 @@ import { documentLoader, jsonld as jsonldRaw, registerContext } from "@haibun/co
 import { getJsonLdContext, iriIn } from "@haibun/core/lib/domains/hypermedia.js";
 import type { Quad } from "@rdfjs/types";
 import { recordTermsOf } from "../pipelines/record-terms.js";
-import { Access, GeneratedAtTimeTextSchema, HAIBUN_NS, HAS_BODY_EDGE, LinkRelations, recordsAt } from "@haibun/core/lib/domains/resources.js";
+import { Access, GeneratedAtTimeTextSchema, HAIBUN_NS, HAS_BODY_EDGE, LinkRelations, PROPERTY_HOLDS, recordsAt } from "@haibun/core/lib/domains/resources.js";
 import { createSteppers, setStepperWorldsAndDomains } from "@haibun/core/lib/domains/util.js";
 import { DID_DID_DOCUMENT, DID_SERVICE, DID_VERIFICATION_METHOD, EARL_OUTCOME_PROPERTY, NAMESPACE, RDF, SEC, XSD } from "@haibun/core/lib/domains/vocabularies.js";
 import { DEF_PROTO_OPTIONS, getTestWorldWithOptions } from "@haibun/core/lib/test/lib.js";
@@ -50,7 +50,7 @@ const kindsDomain = declareDomain({
 			id: LinkRelations.IDENTIFIER.rel,
 			generatedAtTime: LinkRelations.GENERATED_AT_TIME.rel,
 			name: LinkRelations.NAME.rel,
-			attributedTo: LinkRelations.ATTRIBUTED_TO.rel,
+			attributedTo: { rel: LinkRelations.ATTRIBUTED_TO.rel, holds: PROPERTY_HOLDS.address },
 			outcome: { rel: LinkRelations.CONTEXT.rel, iri: EARL_OUTCOME_PROPERTY, vocab: NAMESPACE.earl },
 			expires: LinkRelations.PUBLISHED.rel,
 			controller: LinkRelations.NAME.rel,

@@ -27,6 +27,7 @@ import {
 	LinkRelations,
 	PersistedVertexSchema,
 	PRINCIPAL_LABEL,
+	PROPERTY_HOLDS,
 	RESOURCE_LABEL,
 	SEQ_PATH_LABEL,
 	type TDomainDefinition,
@@ -480,7 +481,8 @@ export const seqPathDomainDefinition: TDomainDefinition = declareDomain({
 			[SEQ_PATH_FIELD.params]: { rel: LinkRelations.CONTENT.rel, mediaType: MEDIA_TYPE.json },
 			// The result is a text of its own, so it is a Body of its own kind beside the parameters.
 			[SEQ_PATH_FIELD.result]: { rel: LinkRelations.CONTENT.rel, mediaType: MEDIA_TYPE.plain, kind: SEQ_PATH_FIELD.result },
-			[SEQ_PATH_FIELD.attributedTo]: LinkRelations.ATTRIBUTED_TO.rel,
+			// C-DECISION: the agent is the id a deployment gives its model, whose type haibun doesn't know, so the field states an id that no edge links.
+			[SEQ_PATH_FIELD.attributedTo]: { rel: LinkRelations.ATTRIBUTED_TO.rel, holds: PROPERTY_HOLDS.unlinkedId },
 			// Grouped-as, so the type offers the records of one state as a filter, such as the scenarios that declare the same lines.
 			[SEQ_PATH_FIELD.digest]: LinkRelations.CONTEXT.rel,
 			[SEQ_PATH_FIELD.generatedKeys]: { rel: LinkRelations.TAG.rel, iri: TRACE_TERMS.generatedKeys },

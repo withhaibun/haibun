@@ -44,6 +44,7 @@ import {
 	ACCESS_BROADEST_FIRST,
 	type AccessLevel,
 	AccessQuery,
+	PROPERTY_HOLDS,
 } from "./resources.js";
 import { MEDIA_TYPE } from "./media-types.js";
 import type { QuadStore } from "../steps/pipelines/quad-store.js";
@@ -545,7 +546,7 @@ describe("noteDomainDefinition", () => {
 		expect(t.persistedAs).toBe(NOTE_LABEL);
 		expect(t.id).toBe("id");
 		expect((t.properties as Record<string, unknown>).discourse).toBeUndefined();
-		expect(t.properties.author).toBe(LinkRelations.ATTRIBUTED_TO.rel);
+		expect(t.properties.author).toEqual({ rel: LinkRelations.ATTRIBUTED_TO.rel, holds: PROPERTY_HOLDS.address });
 	});
 
 	it("passes buildConcernCatalog validation", () => {
