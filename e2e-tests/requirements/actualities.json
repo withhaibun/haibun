@@ -1,6 +1,624 @@
 {
 	"$schema": "../../node_modules/@haibun/cli/haibun-cli-actualities.schema.json",
-	"linux-x64-16x-amd-ryzen-7-pro-7840u-w-radeon-780m-graphics": {},
+	"linux-x64-16x-amd-ryzen-7-pro-7840u-w-radeon-780m-graphics": {
+		"27c742ae91717f8d": {
+			"actuality": {
+				"text": "e2e-tests/requirements, node_modules/@haibun/cli/waypoints, node_modules/@haibun/logic/waypoints, node_modules/@haibun/core/waypoints",
+				"status": "failed",
+				"error": "0.1.9.4: matches universal.error with \"*uses `only`*State the positive check*\" (\"\"individuals of isPartOf only SeqPath\" doesn't resolve: {expression} the class expression `isPartOf only SeqPath` uses `only` at word 2: OWL 2 RL doesn't evaluate `only` in a query, since a universal over an open graph can't be proved from the facts in it. Write the positive check `every {class} is a {class}`, or read a complete graph.\" does not match pattern \"*uses `only`*State the positive check*\")",
+				"tookMs": 5700,
+				"digest": {
+					"sources": "ca4ce5c2288f37c3c00f50b322a55666842ab71b288e85ba16b4c8f52bb01303"
+				}
+			},
+			"features": {
+				"/features/16-class-expressions.feature.ts": {
+					"text": "Class expressions",
+					"status": "failed",
+					"error": "0.1.9.4: matches universal.error with \"*uses `only`*State the positive check*\" (\"\"individuals of isPartOf only SeqPath\" doesn't resolve: {expression} the class expression `isPartOf only SeqPath` uses `only` at word 2: OWL 2 RL doesn't evaluate `only` in a query, since a universal over an open graph can't be proved from the facts in it. Write the positive check `every {class} is a {class}`, or read a complete graph.\" does not match pattern \"*uses `only`*State the positive check*\")",
+					"tookMs": 5500,
+					"digest": {
+						"source": "6c09e9d2a63efff6eca2ea998c8751aa332fb9b7"
+					},
+					"steps": 83
+				}
+			}
+		},
+		"38aad258be858c05": {
+			"actuality": {
+				"text": "e2e-tests/requirements, node_modules/@haibun/cli/waypoints, node_modules/@haibun/logic/waypoints, node_modules/@haibun/core/waypoints",
+				"status": "passed",
+				"tookMs": 6700,
+				"digest": {
+					"sources": "ca4ce5c2288f37c3c00f50b322a55666842ab71b288e85ba16b4c8f52bb01303"
+				}
+			},
+			"features": {
+				"/features/16-class-expressions.feature.ts": {
+					"text": "Class expressions",
+					"status": "passed",
+					"tookMs": 6400,
+					"digest": {
+						"source": "eae650c01031f472164a7092d43438129823da13"
+					},
+					"steps": 91
+				}
+			}
+		},
+		"659ae626e3065cd1": {
+			"actuality": {
+				"text": "e2e-tests/requirements, node_modules/@haibun/cli/waypoints, node_modules/@haibun/logic/waypoints, node_modules/@haibun/core/waypoints",
+				"status": "passed",
+				"tookMs": 2800,
+				"digest": {
+					"sources": "cc8972481fb9ebca4d8f5cddf18878eee8581f785c482cbb2a3c69560f97e00b"
+				}
+			},
+			"features": {
+				"/features/05-goals.feature.ts": {
+					"text": "Goals over producer rules",
+					"status": "passed",
+					"tookMs": 2600,
+					"digest": {
+						"source": "24fc83b4861e6bbb515bfe2067b875c4783cebe4"
+					},
+					"steps": 38
+				}
+			}
+		},
+		"85cdb075a3d03b7b": {
+			"actuality": {
+				"text": "e2e-tests/requirements, node_modules/@haibun/cli/waypoints, node_modules/@haibun/logic/waypoints, node_modules/@haibun/core/waypoints",
+				"status": "passed",
+				"tookMs": 52100,
+				"digest": {
+					"sources": "6e1a370ee40d1ed1e74090a5031c84ef4ce3d611f33f84099e2e86cbbddc8b77"
+				}
+			},
+			"features": {
+				"/features/01-prose-and-steps.feature.ts": {
+					"text": "Prose and steps",
+					"status": "passed",
+					"tookMs": 500,
+					"digest": {
+						"source": "49e5577d1ce13e3de106f3611b801627ee9cda73"
+					},
+					"steps": 24
+				},
+				"/features/02-authority.feature.ts": {
+					"text": "Capabilities authorize every call",
+					"status": "passed",
+					"tookMs": 600,
+					"digest": {
+						"source": "063bf450c310a32ecc699b8a68aa0bd6ebea3982"
+					},
+					"steps": 57
+				},
+				"/features/03-wayfares.feature.ts": {
+					"text": "Waypoints and ensure",
+					"status": "passed",
+					"tookMs": 500,
+					"digest": {
+						"source": "686c09c083fd8b27ef07cb28c8f2ce709ec65d0e"
+					},
+					"steps": 61
+				},
+				"/features/04-combinators.feature.ts": {
+					"text": "Combinators and quantifiers",
+					"status": "passed",
+					"tookMs": 200,
+					"digest": {
+						"source": "482316bb71915d197a6d6b395e890b6603f7c676"
+					},
+					"steps": 61
+				},
+				"/features/05-goals.feature.ts": {
+					"text": "Goals over producer rules",
+					"status": "passed",
+					"tookMs": 2300,
+					"digest": {
+						"source": "24fc83b4861e6bbb515bfe2067b875c4783cebe4"
+					},
+					"steps": 38
+				},
+				"/features/06-world-and-products.feature.ts": {
+					"text": "The world's data and a step's products",
+					"status": "passed",
+					"tookMs": 500,
+					"digest": {
+						"source": "8f59ae0a2f4b480fba8c865f352bc17ae7f00293"
+					},
+					"steps": 17
+				},
+				"/features/07-records.feature.ts": {
+					"text": "Records, events and actualities",
+					"status": "passed",
+					"tookMs": 1700,
+					"digest": {
+						"source": "42828373bcb43e04c4c709cd78e9a2b16237d7d4"
+					},
+					"steps": 32
+				},
+				"/features/08-timing.feature.ts": {
+					"text": "Time and concurrent callers",
+					"status": "passed",
+					"tookMs": 500,
+					"digest": {
+						"source": "5333c996801f748d3733079412f9995161b0a823"
+					},
+					"steps": 15
+				},
+				"/features/09-surfaces.feature.ts": {
+					"text": "One path for every surface",
+					"status": "passed",
+					"tookMs": 1100,
+					"digest": {
+						"source": "1429d88455244a844b30534b3b3efb96d9488eeb"
+					},
+					"steps": 70
+				},
+				"/features/10-cli.feature.ts": {
+					"text": "The command line",
+					"status": "passed",
+					"tookMs": 2900,
+					"digest": {
+						"source": "37041db7a621765cb363ebce8d7ad7a98e32f36b"
+					},
+					"steps": 30
+				},
+				"/features/11-performance.feature.ts": {
+					"text": "Performance",
+					"status": "passed",
+					"tookMs": 0,
+					"digest": {
+						"source": "63b4a35153f809359b42c9da96d4d33a48e34ab8"
+					},
+					"steps": 6
+				},
+				"/features/12-conversations.feature.ts": {
+					"text": "Conversations as features",
+					"status": "passed",
+					"tookMs": 100,
+					"digest": {
+						"source": "a6038e2008f8296c4595e75fe49aa94cd95b44b1"
+					},
+					"steps": 5
+				},
+				"/features/13-conjunctions.feature.ts": {
+					"text": "Conjunctions",
+					"status": "passed",
+					"tookMs": 100,
+					"digest": {
+						"source": "6997c3ed100ca96171cb65e6707f6983ca19b96f"
+					},
+					"steps": 18
+				},
+				"/features/14-model-loop.feature.ts": {
+					"text": "A model proposes lines and the engine proves them",
+					"status": "passed",
+					"tookMs": 100,
+					"digest": {
+						"source": "00d45420a2e906464cdc45f1b83c2a2c764f0ed1"
+					},
+					"steps": 10
+				},
+				"/features/15-combined-statements.feature.ts": {
+					"text": "Combined statements",
+					"status": "passed",
+					"tookMs": 400,
+					"digest": {
+						"source": "7b21f2cb360a163e51e6716a5b2bcc947af9d654"
+					},
+					"steps": 39
+				},
+				"/features/16-class-expressions.feature.ts": {
+					"text": "Class expressions",
+					"status": "passed",
+					"tookMs": 38900,
+					"digest": {
+						"source": "2246b1cf9e6607d095e82aa67a0256c87c16a218"
+					},
+					"steps": 89
+				}
+			}
+		},
+		"9558d70066905f84": {
+			"actuality": {
+				"text": "e2e-tests/requirements, node_modules/@haibun/cli/waypoints, node_modules/@haibun/logic/waypoints, node_modules/@haibun/core/waypoints",
+				"status": "passed",
+				"tookMs": 1100,
+				"digest": {
+					"sources": "ca4ce5c2288f37c3c00f50b322a55666842ab71b288e85ba16b4c8f52bb01303"
+				}
+			},
+			"features": {
+				"/features/07-records.feature.ts": {
+					"text": "Records, events and actualities",
+					"status": "passed",
+					"tookMs": 800,
+					"digest": {
+						"source": "6acdcfc957b0a9868fea445f1c4c2dc9bdd0ca5b"
+					},
+					"steps": 34
+				}
+			}
+		},
+		"95a0a6dac56c5c21": {
+			"actuality": {
+				"text": "e2e-tests/requirements, node_modules/@haibun/cli/waypoints, node_modules/@haibun/logic/waypoints, node_modules/@haibun/core/waypoints",
+				"status": "passed",
+				"tookMs": 21200,
+				"digest": {
+					"sources": "afbf592f0c0ae4faaf9b952ffddd37598d7f38039a9e45dd0684f040decc9cfd"
+				}
+			},
+			"features": {
+				"/features/16-class-expressions.feature.ts": {
+					"text": "Class expressions",
+					"status": "passed",
+					"tookMs": 19800,
+					"digest": {
+						"source": "a5376671dbc3d42acb1f649327af4e1e7d9f8bb2"
+					},
+					"steps": 91
+				}
+			}
+		},
+		"a0c2402db395b88d": {
+			"actuality": {
+				"text": "e2e-tests/requirements, node_modules/@haibun/cli/waypoints, node_modules/@haibun/logic/waypoints, node_modules/@haibun/core/waypoints",
+				"status": "passed",
+				"tookMs": 700,
+				"digest": {
+					"sources": "cc8972481fb9ebca4d8f5cddf18878eee8581f785c482cbb2a3c69560f97e00b"
+				}
+			},
+			"features": {
+				"/features/08-timing.feature.ts": {
+					"text": "Time and concurrent callers",
+					"status": "passed",
+					"tookMs": 500,
+					"digest": {
+						"source": "5333c996801f748d3733079412f9995161b0a823"
+					},
+					"steps": 15
+				}
+			}
+		},
+		"b5bc26a4365a08a7": {
+			"actuality": {
+				"text": "e2e-tests/requirements, node_modules/@haibun/cli/waypoints, node_modules/@haibun/logic/waypoints, node_modules/@haibun/core/waypoints",
+				"status": "passed",
+				"tookMs": 1200,
+				"digest": {
+					"sources": "cc8972481fb9ebca4d8f5cddf18878eee8581f785c482cbb2a3c69560f97e00b"
+				}
+			},
+			"features": {
+				"/features/07-records.feature.ts": {
+					"text": "Records, events and actualities",
+					"status": "passed",
+					"tookMs": 900,
+					"digest": {
+						"source": "42828373bcb43e04c4c709cd78e9a2b16237d7d4"
+					},
+					"steps": 32
+				}
+			}
+		},
+		"e1ac3abf1c9695b5": {
+			"actuality": {
+				"text": "e2e-tests/requirements, node_modules/@haibun/cli/waypoints, node_modules/@haibun/logic/waypoints, node_modules/@haibun/core/waypoints",
+				"status": "passed",
+				"tookMs": 53200,
+				"digest": {
+					"sources": "529e0812cbad29ced4b26ec9d6d83555748117bffaef7f8b621442c38c98544b"
+				}
+			},
+			"features": {
+				"/features/01-prose-and-steps.feature.ts": {
+					"text": "Prose and steps",
+					"status": "passed",
+					"tookMs": 500,
+					"digest": {
+						"source": "49e5577d1ce13e3de106f3611b801627ee9cda73"
+					},
+					"steps": 24
+				},
+				"/features/02-authority.feature.ts": {
+					"text": "Capabilities authorize every call",
+					"status": "passed",
+					"tookMs": 500,
+					"digest": {
+						"source": "063bf450c310a32ecc699b8a68aa0bd6ebea3982"
+					},
+					"steps": 57
+				},
+				"/features/03-wayfares.feature.ts": {
+					"text": "Waypoints and ensure",
+					"status": "passed",
+					"tookMs": 500,
+					"digest": {
+						"source": "686c09c083fd8b27ef07cb28c8f2ce709ec65d0e"
+					},
+					"steps": 61
+				},
+				"/features/04-combinators.feature.ts": {
+					"text": "Combinators and quantifiers",
+					"status": "passed",
+					"tookMs": 300,
+					"digest": {
+						"source": "482316bb71915d197a6d6b395e890b6603f7c676"
+					},
+					"steps": 61
+				},
+				"/features/05-goals.feature.ts": {
+					"text": "Goals over producer rules",
+					"status": "passed",
+					"tookMs": 2200,
+					"digest": {
+						"source": "24fc83b4861e6bbb515bfe2067b875c4783cebe4"
+					},
+					"steps": 38
+				},
+				"/features/06-world-and-products.feature.ts": {
+					"text": "The world's data and a step's products",
+					"status": "passed",
+					"tookMs": 500,
+					"digest": {
+						"source": "8f59ae0a2f4b480fba8c865f352bc17ae7f00293"
+					},
+					"steps": 17
+				},
+				"/features/07-records.feature.ts": {
+					"text": "Records, events and actualities",
+					"status": "passed",
+					"tookMs": 1800,
+					"digest": {
+						"source": "42828373bcb43e04c4c709cd78e9a2b16237d7d4"
+					},
+					"steps": 32
+				},
+				"/features/08-timing.feature.ts": {
+					"text": "Time and concurrent callers",
+					"status": "passed",
+					"tookMs": 500,
+					"digest": {
+						"source": "5333c996801f748d3733079412f9995161b0a823"
+					},
+					"steps": 15
+				},
+				"/features/09-surfaces.feature.ts": {
+					"text": "One path for every surface",
+					"status": "passed",
+					"tookMs": 1100,
+					"digest": {
+						"source": "1429d88455244a844b30534b3b3efb96d9488eeb"
+					},
+					"steps": 70
+				},
+				"/features/10-cli.feature.ts": {
+					"text": "The command line",
+					"status": "passed",
+					"tookMs": 2900,
+					"digest": {
+						"source": "37041db7a621765cb363ebce8d7ad7a98e32f36b"
+					},
+					"steps": 30
+				},
+				"/features/11-performance.feature.ts": {
+					"text": "Performance",
+					"status": "passed",
+					"tookMs": 0,
+					"digest": {
+						"source": "63b4a35153f809359b42c9da96d4d33a48e34ab8"
+					},
+					"steps": 6
+				},
+				"/features/12-conversations.feature.ts": {
+					"text": "Conversations as features",
+					"status": "passed",
+					"tookMs": 100,
+					"digest": {
+						"source": "a6038e2008f8296c4595e75fe49aa94cd95b44b1"
+					},
+					"steps": 5
+				},
+				"/features/13-conjunctions.feature.ts": {
+					"text": "Conjunctions",
+					"status": "passed",
+					"tookMs": 100,
+					"digest": {
+						"source": "6997c3ed100ca96171cb65e6707f6983ca19b96f"
+					},
+					"steps": 18
+				},
+				"/features/14-model-loop.feature.ts": {
+					"text": "A model proposes lines and the engine proves them",
+					"status": "passed",
+					"tookMs": 100,
+					"digest": {
+						"source": "00d45420a2e906464cdc45f1b83c2a2c764f0ed1"
+					},
+					"steps": 10
+				},
+				"/features/15-combined-statements.feature.ts": {
+					"text": "Combined statements",
+					"status": "passed",
+					"tookMs": 400,
+					"digest": {
+						"source": "7b21f2cb360a163e51e6716a5b2bcc947af9d654"
+					},
+					"steps": 39
+				},
+				"/features/16-class-expressions.feature.ts": {
+					"text": "Class expressions",
+					"status": "passed",
+					"tookMs": 40100,
+					"digest": {
+						"source": "2246b1cf9e6607d095e82aa67a0256c87c16a218"
+					},
+					"steps": 89
+				}
+			}
+		},
+		"e37862e64a6885ce": {
+			"actuality": {
+				"text": "e2e-tests/requirements, node_modules/@haibun/cli/waypoints, node_modules/@haibun/logic/waypoints, node_modules/@haibun/core/waypoints",
+				"status": "passed",
+				"tookMs": 55300,
+				"digest": {
+					"sources": "c58dde0fd17c0321a52a56913d64a065840acbb5b02f0cf6cc42f614b0ee022e"
+				}
+			},
+			"features": {
+				"/features/01-prose-and-steps.feature.ts": {
+					"text": "Prose and steps",
+					"status": "passed",
+					"tookMs": 500,
+					"digest": {
+						"source": "9caabbab4736188952b4dbc2912f8945f35d2093"
+					},
+					"steps": 26
+				},
+				"/features/02-authority.feature.ts": {
+					"text": "Capabilities authorize every call",
+					"status": "passed",
+					"tookMs": 600,
+					"digest": {
+						"source": "179c9a1bb7b48290b4b2bc3cdfbfd605e9bf09c0"
+					},
+					"steps": 60
+				},
+				"/features/03-wayfares.feature.ts": {
+					"text": "Waypoints and ensure",
+					"status": "passed",
+					"tookMs": 400,
+					"digest": {
+						"source": "1231c2736f50e628560c952bb4a4fbec60f8fa31"
+					},
+					"steps": 65
+				},
+				"/features/04-combinators.feature.ts": {
+					"text": "Combinators and quantifiers",
+					"status": "passed",
+					"tookMs": 200,
+					"digest": {
+						"source": "d6f61ec7711a862d6fea031624a6f4e23ccd7c2a"
+					},
+					"steps": 66
+				},
+				"/features/05-goals.feature.ts": {
+					"text": "Goals over producer rules",
+					"status": "passed",
+					"tookMs": 2200,
+					"digest": {
+						"source": "b5c060ad496ecb0e363205e4bd9e2c52ce0385c1"
+					},
+					"steps": 43
+				},
+				"/features/06-world-and-products.feature.ts": {
+					"text": "The world's data and a step's products",
+					"status": "passed",
+					"tookMs": 500,
+					"digest": {
+						"source": "9991db477cb396f74d9da126d436310fcf64a470"
+					},
+					"steps": 21
+				},
+				"/features/07-records.feature.ts": {
+					"text": "Records, events and actualities",
+					"status": "passed",
+					"tookMs": 1800,
+					"digest": {
+						"source": "6acdcfc957b0a9868fea445f1c4c2dc9bdd0ca5b"
+					},
+					"steps": 34
+				},
+				"/features/08-timing.feature.ts": {
+					"text": "Time and concurrent callers",
+					"status": "passed",
+					"tookMs": 500,
+					"digest": {
+						"source": "e42ae2f6ac5580039b2bd738ad0eb71460cced09"
+					},
+					"steps": 19
+				},
+				"/features/09-surfaces.feature.ts": {
+					"text": "One path for every surface",
+					"status": "passed",
+					"tookMs": 1100,
+					"digest": {
+						"source": "39ab455a967685b20f3a5c463a58834adb0b61c7"
+					},
+					"steps": 76
+				},
+				"/features/10-cli.feature.ts": {
+					"text": "The command line",
+					"status": "passed",
+					"tookMs": 3100,
+					"digest": {
+						"source": "1fda6fe25de9c9327c5b08dd7c09481a0a8ab659"
+					},
+					"steps": 30
+				},
+				"/features/11-performance.feature.ts": {
+					"text": "Performance",
+					"status": "passed",
+					"tookMs": 100,
+					"digest": {
+						"source": "0c364db3ef6747a56d6dfaf19be6bf4b96f1a2bb"
+					},
+					"steps": 7
+				},
+				"/features/12-conversations.feature.ts": {
+					"text": "Conversations as features",
+					"status": "passed",
+					"tookMs": 100,
+					"digest": {
+						"source": "e9aa25b05196ad06a4a21351443db78859a03609"
+					},
+					"steps": 6
+				},
+				"/features/13-conjunctions.feature.ts": {
+					"text": "Conjunctions",
+					"status": "passed",
+					"tookMs": 100,
+					"digest": {
+						"source": "c675445c1638f94fe86b7b42f3d0c99f285da10e"
+					},
+					"steps": 18
+				},
+				"/features/14-model-loop.feature.ts": {
+					"text": "A model proposes lines and the engine proves them",
+					"status": "passed",
+					"tookMs": 100,
+					"digest": {
+						"source": "1d797139f7429c2366b04353ac6bed6b59f3e584"
+					},
+					"steps": 10
+				},
+				"/features/15-combined-statements.feature.ts": {
+					"text": "Combined statements",
+					"status": "passed",
+					"tookMs": 400,
+					"digest": {
+						"source": "05a988e8abbed453c5436e16f6df263507369f7d"
+					},
+					"steps": 43
+				},
+				"/features/16-class-expressions.feature.ts": {
+					"text": "Class expressions",
+					"status": "passed",
+					"tookMs": 42100,
+					"digest": {
+						"source": "3ce83770a8ef2c2654d2e44f5984207c2f3094f3"
+					},
+					"steps": 91
+				}
+			}
+		}
+	},
 	"linux-x64-20x-12th-gen-intel-core-i7-12700k": {},
 	"linux-x64-4x-intel-xeon-processor-2-10ghz": {},
 	"linux-x64-4x-intel-xeon-processor-2-30ghz": {},

@@ -22,13 +22,34 @@
 				}
 			}
 		},
+		"060f7a57746017c0": {
+			"actuality": {
+				"text": "e2e-tests/records",
+				"status": "passed",
+				"tookMs": 700,
+				"digest": {
+					"sources": "6b9cda0b85c35077a55e1f960ff6dbe53ca5fd2e71fdc72deeb85efdac118f7c"
+				}
+			},
+			"features": {
+				"/features/reads-records.feature.ts": {
+					"text": "A run reads its repository's records",
+					"status": "passed",
+					"tookMs": 600,
+					"digest": {
+						"source": "bfc86837f8ce65f17f04dbed110fbffc08ae00a5"
+					},
+					"steps": 5
+				}
+			}
+		},
 		"1cdc528f90e77642": {
 			"actuality": {
 				"text": "e2e-tests/records",
 				"status": "passed",
-				"tookMs": 800,
+				"tookMs": 700,
 				"digest": {
-					"sources": "9333e13657940c6671d6c3fec8da353b51aae57b3fbcd4797950d5237824b97d"
+					"sources": "f34d73621e7e8a6546164864ed0179554aea24429af330a71b90cd8b2e608dc5"
 				}
 			},
 			"features": {
@@ -47,16 +68,37 @@
 			"actuality": {
 				"text": "e2e-tests/records",
 				"status": "passed",
-				"tookMs": 800,
+				"tookMs": 600,
 				"digest": {
-					"sources": "9333e13657940c6671d6c3fec8da353b51aae57b3fbcd4797950d5237824b97d"
+					"sources": "f34d73621e7e8a6546164864ed0179554aea24429af330a71b90cd8b2e608dc5"
 				}
 			},
 			"features": {
 				"/features/own-records.feature.ts": {
 					"text": "A run reads its own records",
 					"status": "passed",
-					"tookMs": 700,
+					"tookMs": 500,
+					"digest": {
+						"source": "628fd4ebb3fa41f9dbab39f739f9a69c832fd422"
+					},
+					"steps": 5
+				}
+			}
+		},
+		"632fd83dad8f884a": {
+			"actuality": {
+				"text": "e2e-tests/records",
+				"status": "passed",
+				"tookMs": 700,
+				"digest": {
+					"sources": "6b9cda0b85c35077a55e1f960ff6dbe53ca5fd2e71fdc72deeb85efdac118f7c"
+				}
+			},
+			"features": {
+				"/features/own-records.feature.ts": {
+					"text": "A run reads its own records",
+					"status": "passed",
+					"tookMs": 600,
 					"digest": {
 						"source": "628fd4ebb3fa41f9dbab39f739f9a69c832fd422"
 					},
@@ -80,6 +122,48 @@
 					"tookMs": 500,
 					"digest": {
 						"source": "e253b90083fd74ea7a8352024ecf6af5b06d7ea2"
+					},
+					"steps": 5
+				}
+			}
+		},
+		"de0a76297877f873": {
+			"actuality": {
+				"text": "e2e-tests/records",
+				"status": "passed",
+				"tookMs": 700,
+				"digest": {
+					"sources": "b14dd2628ec9e2aa037d6cd90af2c64817be5f24f07f6e185601b890fd090f80"
+				}
+			},
+			"features": {
+				"/features/own-records.feature.ts": {
+					"text": "A run reads its own records",
+					"status": "passed",
+					"tookMs": 600,
+					"digest": {
+						"source": "628fd4ebb3fa41f9dbab39f739f9a69c832fd422"
+					},
+					"steps": 5
+				}
+			}
+		},
+		"e9c4249f303a5939": {
+			"actuality": {
+				"text": "e2e-tests/records",
+				"status": "passed",
+				"tookMs": 800,
+				"digest": {
+					"sources": "b14dd2628ec9e2aa037d6cd90af2c64817be5f24f07f6e185601b890fd090f80"
+				}
+			},
+			"features": {
+				"/features/reads-records.feature.ts": {
+					"text": "A run reads its repository's records",
+					"status": "passed",
+					"tookMs": 600,
+					"digest": {
+						"source": "bfc86837f8ce65f17f04dbed110fbffc08ae00a5"
 					},
 					"steps": 5
 				}

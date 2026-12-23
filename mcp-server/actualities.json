@@ -1,5 +1,70 @@
 {
 	"$schema": "../node_modules/@haibun/cli/haibun-cli-actualities.schema.json",
+	"linux-x64-16x-amd-ryzen-7-pro-7840u-w-radeon-780m-graphics": {
+		"0c3a1dd3cc9efb76": {
+			"actuality": {
+				"text": "mcp-server",
+				"status": "passed",
+				"tookMs": 700,
+				"digest": {
+					"sources": "f6c85f896f91402e83ac016227221ffdd0ec173da21018c39470b5cd0001fcba"
+				}
+			},
+			"features": {
+				"/features/mcp-client.feature.ts": {
+					"text": "The MCP server responds to an MCP client",
+					"status": "passed",
+					"tookMs": 600,
+					"digest": {
+						"source": "b66c66b94c6d55b3907f66e6b6edec2cd47b63ee"
+					},
+					"steps": 9
+				}
+			}
+		},
+		"7bd824e4f37469a1": {
+			"actuality": {
+				"text": "mcp-server",
+				"status": "passed",
+				"tookMs": 700,
+				"digest": {
+					"sources": "0503323ae61b0b0d881cceee7f304c75c22694c6ea01a6340ddb629f27956515"
+				}
+			},
+			"features": {
+				"/features/mcp-client.feature.ts": {
+					"text": "The MCP server responds to an MCP client",
+					"status": "passed",
+					"tookMs": 600,
+					"digest": {
+						"source": "b66c66b94c6d55b3907f66e6b6edec2cd47b63ee"
+					},
+					"steps": 9
+				}
+			}
+		},
+		"f362e1a1fa19a965": {
+			"actuality": {
+				"text": "mcp-server",
+				"status": "passed",
+				"tookMs": 600,
+				"digest": {
+					"sources": "4387abccea9c6b9d7f7654f64f648978e7ebd18924937455be76e2935648f18f"
+				}
+			},
+			"features": {
+				"/features/mcp-client.feature.ts": {
+					"text": "The MCP server responds to an MCP client",
+					"status": "passed",
+					"tookMs": 500,
+					"digest": {
+						"source": "b66c66b94c6d55b3907f66e6b6edec2cd47b63ee"
+					},
+					"steps": 9
+				}
+			}
+		}
+	},
 	"linux-x64-20x-12th-gen-intel-core-i7-12700k": {},
 	"linux-x64-4x-intel-xeon-processor-2-10ghz": {},
 	"linux-x64-4x-intel-xeon-processor-2-30ghz": {},

@@ -1,5 +1,91 @@
 {
 	"$schema": "../../node_modules/@haibun/cli/haibun-cli-actualities.schema.json",
+	"linux-x64-16x-amd-ryzen-7-pro-7840u-w-radeon-780m-graphics": {
+		"0d4b05ca717a9e78": {
+			"actuality": {
+				"text": "e2e-tests/capability, node_modules/@haibun/web-playwright/waypoints, node_modules/@haibun/cli/waypoints, node_modules/@haibun/web-server-hono/waypoints",
+				"status": "passed",
+				"tookMs": 1500,
+				"digest": {
+					"sources": "5958a970116da06d25c3e8d9035f3fca99604e519e7297c9d21b306649148e00"
+				}
+			},
+			"features": {
+				"/features/identity-and-capability.feature.ts": {
+					"text": "Identity and capability authorization",
+					"status": "passed",
+					"tookMs": 1200,
+					"digest": {
+						"source": "3d08771c905aad4939f66c188559ae9439cf1870"
+					},
+					"steps": 37
+				}
+			}
+		},
+		"2deb8b2a0f58cd7d": {
+			"actuality": {
+				"text": "e2e-tests/capability, node_modules/@haibun/web-playwright/waypoints, node_modules/@haibun/cli/waypoints, node_modules/@haibun/web-server-hono/waypoints",
+				"status": "passed",
+				"tookMs": 900,
+				"digest": {
+					"sources": "8fe4c80191467dc19c9be443e2262574b1accb3e5e9d55602bfd4c7270ea4639"
+				}
+			},
+			"features": {
+				"/features/identity-and-capability.feature.ts": {
+					"text": "Identity and capability authorization",
+					"status": "passed",
+					"tookMs": 800,
+					"digest": {
+						"source": "3d08771c905aad4939f66c188559ae9439cf1870"
+					},
+					"steps": 37
+				}
+			}
+		},
+		"96e6b84dfb59e780": {
+			"actuality": {
+				"text": "e2e-tests/capability, node_modules/@haibun/web-playwright/waypoints, node_modules/@haibun/cli/waypoints, node_modules/@haibun/web-server-hono/waypoints",
+				"status": "passed",
+				"tookMs": 1000,
+				"digest": {
+					"sources": "937e646b4de48fdcb6ca4b9bfadb42868bd991f3dd94c4787e15279df412d3df"
+				}
+			},
+			"features": {
+				"/features/identity-and-capability.feature.ts": {
+					"text": "Identity and capability authorization",
+					"status": "passed",
+					"tookMs": 800,
+					"digest": {
+						"source": "3d08771c905aad4939f66c188559ae9439cf1870"
+					},
+					"steps": 37
+				}
+			}
+		},
+		"ee2a64336b7cc909": {
+			"actuality": {
+				"text": "e2e-tests/capability, node_modules/@haibun/web-playwright/waypoints, node_modules/@haibun/cli/waypoints, node_modules/@haibun/web-server-hono/waypoints",
+				"status": "passed",
+				"tookMs": 1100,
+				"digest": {
+					"sources": "dadf571ebf0ce1d081dad6c4f50bc719ea6878fc870ab7627cc18e43bad2beff"
+				}
+			},
+			"features": {
+				"/features/identity-and-capability.feature.ts": {
+					"text": "Identity and capability authorization",
+					"status": "passed",
+					"tookMs": 900,
+					"digest": {
+						"source": "3d08771c905aad4939f66c188559ae9439cf1870"
+					},
+					"steps": 37
+				}
+			}
+		}
+	},
 	"linux-x64-20x-12th-gen-intel-core-i7-12700k": {},
 	"linux-x64-4x-intel-xeon-processor-2-10ghz": {},
 	"linux-x64-4x-intel-xeon-processor-2-30ghz": {},

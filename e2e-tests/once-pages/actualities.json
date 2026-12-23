@@ -1,6 +1,36 @@
 {
 	"$schema": "../../node_modules/@haibun/cli/haibun-cli-actualities.schema.json",
 	"linux-x64-16x-amd-ryzen-7-pro-7840u-w-radeon-780m-graphics": {
+		"2ef4e65ecda1bb90": {
+			"actuality": {
+				"text": "e2e-tests/once-pages",
+				"status": "passed",
+				"tookMs": 1100,
+				"digest": {
+					"sources": "58904ab80b338c59c9ff9f2e232a39ecc41f9354fc0cca7de762968f4a721af5"
+				}
+			},
+			"features": {
+				"/features/opens-the-view.feature.ts": {
+					"text": "A page whose view a line opens",
+					"status": "passed",
+					"tookMs": 600,
+					"digest": {
+						"source": "21666e4f153d0297389c9f33d5b895a26b9b9daa"
+					},
+					"steps": 7
+				},
+				"/features/reads-the-page.feature.ts": {
+					"text": "A page whose view stays closed",
+					"status": "passed",
+					"tookMs": 300,
+					"digest": {
+						"source": "0476956c17329c3c947f2962621dcdfc0ff5e5e0"
+					},
+					"steps": 5
+				}
+			}
+		},
 		"4cdb4ca5e62679a4": {
 			"actuality": {
 				"text": "e2e-tests/once-pages",
@@ -44,7 +74,7 @@
 				"/features/opens-the-view.feature.ts": {
 					"text": "A page whose view a line opens",
 					"status": "passed",
-					"tookMs": 600,
+					"tookMs": 500,
 					"digest": {
 						"source": "21666e4f153d0297389c9f33d5b895a26b9b9daa"
 					},
@@ -55,7 +85,7 @@
 					"status": "passed",
 					"tookMs": 300,
 					"digest": {
-						"source": "1eea18bf7ba44060a42b06ed80ff5e8528e5671f"
+						"source": "0476956c17329c3c947f2962621dcdfc0ff5e5e0"
 					},
 					"steps": 5
 				}

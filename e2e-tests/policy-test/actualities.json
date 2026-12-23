@@ -1,6 +1,385 @@
 {
 	"$schema": "../../node_modules/@haibun/cli/haibun-cli-actualities.schema.json",
-	"linux-x64-16x-amd-ryzen-7-pro-7840u-w-radeon-780m-graphics": {},
+	"linux-x64-16x-amd-ryzen-7-pro-7840u-w-radeon-780m-graphics": {
+		"07aa1b1e8a27dc6c": {
+			"actuality": {
+				"text": "e2e-tests/policy-test",
+				"status": "passed",
+				"tookMs": 200,
+				"digest": {
+					"sources": "2306e7411b9a1265970fdd989c379160bf2d0c4ca9a321da5fc137a64f6a2ae1"
+				}
+			},
+			"features": {
+				"/features/api/r_list.feature": {
+					"text": "/features/api/r_list",
+					"status": "passed",
+					"tookMs": 0,
+					"digest": {
+						"source": "4bc7e6ed031de79e9aacc1326385b8e9f58bf9e5"
+					},
+					"steps": 2
+				},
+				"/features/smoke/r_health.feature": {
+					"text": "/features/smoke/r_health",
+					"status": "passed",
+					"tookMs": 0,
+					"digest": {
+						"source": "b1da444c3dbacc2763a95e6b9eabae34501d23d1"
+					},
+					"steps": 12
+				}
+			}
+		},
+		"08afd7ee06f63bb7": {
+			"actuality": {
+				"text": "e2e-tests/policy-test",
+				"status": "passed",
+				"tookMs": 300,
+				"digest": {
+					"sources": "c136c3d12ba9c482411e8d91acb181c1adb3ac66eb89d893ceba725a42884a47"
+				}
+			},
+			"features": {
+				"/features/api/a_profile.feature": {
+					"text": "/features/api/a_profile",
+					"status": "passed",
+					"tookMs": 0,
+					"digest": {
+						"source": "6e4afc98af763227daad96e9ac262b03c2541087"
+					},
+					"steps": 2
+				},
+				"/features/api/r_list.feature": {
+					"text": "/features/api/r_list",
+					"status": "passed",
+					"tookMs": 0,
+					"digest": {
+						"source": "4bc7e6ed031de79e9aacc1326385b8e9f58bf9e5"
+					},
+					"steps": 2
+				},
+				"/features/api/w_create.feature": {
+					"text": "/features/api/w_create",
+					"status": "passed",
+					"tookMs": 0,
+					"digest": {
+						"source": "0135a242ff1668d4f32e5ebb1aaa5d7dfb7748c3"
+					},
+					"steps": 2
+				},
+				"/features/smoke/a_auth_check.feature": {
+					"text": "/features/smoke/a_auth_check",
+					"status": "passed",
+					"tookMs": 0,
+					"digest": {
+						"source": "371b42ab3011491c83be78a41f7275383cc7406e"
+					},
+					"steps": 2
+				},
+				"/features/smoke/r_health.feature": {
+					"text": "/features/smoke/r_health",
+					"status": "passed",
+					"tookMs": 0,
+					"digest": {
+						"source": "b1da444c3dbacc2763a95e6b9eabae34501d23d1"
+					},
+					"steps": 11
+				},
+				"/features/smoke/w_write_check.feature": {
+					"text": "/features/smoke/w_write_check",
+					"status": "passed",
+					"tookMs": 0,
+					"digest": {
+						"source": "cbe632ce9ae2f9b9b411937edb41f19704c337b1"
+					},
+					"steps": 2
+				}
+			}
+		},
+		"0d64bc45aaa68e4d": {
+			"actuality": {
+				"text": "e2e-tests/policy-test",
+				"status": "passed",
+				"tookMs": 100,
+				"digest": {
+					"sources": "b06439a044736944f6b3498f52545748b90aaf252748f9c963a5ab17bce74b39"
+				}
+			},
+			"features": {
+				"/features/api/r_list.feature": {
+					"text": "/features/api/r_list",
+					"status": "passed",
+					"tookMs": 0,
+					"digest": {
+						"source": "4bc7e6ed031de79e9aacc1326385b8e9f58bf9e5"
+					},
+					"steps": 2
+				},
+				"/features/smoke/r_health.feature": {
+					"text": "/features/smoke/r_health",
+					"status": "passed",
+					"tookMs": 0,
+					"digest": {
+						"source": "b1da444c3dbacc2763a95e6b9eabae34501d23d1"
+					},
+					"steps": 12
+				}
+			}
+		},
+		"142b083d36d9a233": {
+			"actuality": {
+				"text": "e2e-tests/policy-test",
+				"status": "passed",
+				"tookMs": 200,
+				"digest": {
+					"sources": "c136c3d12ba9c482411e8d91acb181c1adb3ac66eb89d893ceba725a42884a47"
+				}
+			},
+			"features": {
+				"/features/api/r_list.feature": {
+					"text": "/features/api/r_list",
+					"status": "passed",
+					"tookMs": 0,
+					"digest": {
+						"source": "4bc7e6ed031de79e9aacc1326385b8e9f58bf9e5"
+					},
+					"steps": 2
+				},
+				"/features/smoke/r_health.feature": {
+					"text": "/features/smoke/r_health",
+					"status": "passed",
+					"tookMs": 0,
+					"digest": {
+						"source": "b1da444c3dbacc2763a95e6b9eabae34501d23d1"
+					},
+					"steps": 11
+				}
+			}
+		},
+		"1d1183707a3be630": {
+			"actuality": {
+				"text": "e2e-tests/policy-test",
+				"status": "passed",
+				"tookMs": 200,
+				"digest": {
+					"sources": "5b62e71e0d44773c265acf322f83562175aa1f0bbb7602f1d5992adfdeea739d"
+				}
+			},
+			"features": {
+				"/features/api/r_list.feature": {
+					"text": "/features/api/r_list",
+					"status": "passed",
+					"tookMs": 0,
+					"digest": {
+						"source": "4bc7e6ed031de79e9aacc1326385b8e9f58bf9e5"
+					},
+					"steps": 2
+				},
+				"/features/smoke/r_health.feature": {
+					"text": "/features/smoke/r_health",
+					"status": "passed",
+					"tookMs": 0,
+					"digest": {
+						"source": "b1da444c3dbacc2763a95e6b9eabae34501d23d1"
+					},
+					"steps": 11
+				}
+			}
+		},
+		"3ad035dbfd265b16": {
+			"actuality": {
+				"text": "e2e-tests/policy-test",
+				"status": "passed",
+				"tookMs": 300,
+				"digest": {
+					"sources": "dab77babf0e5e5fa6172b9415203be710eb20a439005a2830a707cc018a63ea3"
+				}
+			},
+			"features": {
+				"/features/api/a_profile.feature": {
+					"text": "/features/api/a_profile",
+					"status": "passed",
+					"tookMs": 0,
+					"digest": {
+						"source": "6e4afc98af763227daad96e9ac262b03c2541087"
+					},
+					"steps": 2
+				},
+				"/features/api/r_list.feature": {
+					"text": "/features/api/r_list",
+					"status": "passed",
+					"tookMs": 0,
+					"digest": {
+						"source": "4bc7e6ed031de79e9aacc1326385b8e9f58bf9e5"
+					},
+					"steps": 2
+				},
+				"/features/api/w_create.feature": {
+					"text": "/features/api/w_create",
+					"status": "passed",
+					"tookMs": 0,
+					"digest": {
+						"source": "0135a242ff1668d4f32e5ebb1aaa5d7dfb7748c3"
+					},
+					"steps": 2
+				},
+				"/features/smoke/a_auth_check.feature": {
+					"text": "/features/smoke/a_auth_check",
+					"status": "passed",
+					"tookMs": 0,
+					"digest": {
+						"source": "371b42ab3011491c83be78a41f7275383cc7406e"
+					},
+					"steps": 2
+				},
+				"/features/smoke/r_health.feature": {
+					"text": "/features/smoke/r_health",
+					"status": "passed",
+					"tookMs": 0,
+					"digest": {
+						"source": "b1da444c3dbacc2763a95e6b9eabae34501d23d1"
+					},
+					"steps": 11
+				},
+				"/features/smoke/w_write_check.feature": {
+					"text": "/features/smoke/w_write_check",
+					"status": "passed",
+					"tookMs": 0,
+					"digest": {
+						"source": "cbe632ce9ae2f9b9b411937edb41f19704c337b1"
+					},
+					"steps": 2
+				}
+			}
+		},
+		"97c498d5a9f610b1": {
+			"actuality": {
+				"text": "e2e-tests/policy-test",
+				"status": "passed",
+				"tookMs": 100,
+				"digest": {
+					"sources": "dab77babf0e5e5fa6172b9415203be710eb20a439005a2830a707cc018a63ea3"
+				}
+			},
+			"features": {
+				"/features/api/r_list.feature": {
+					"text": "/features/api/r_list",
+					"status": "passed",
+					"tookMs": 0,
+					"digest": {
+						"source": "4bc7e6ed031de79e9aacc1326385b8e9f58bf9e5"
+					},
+					"steps": 2
+				},
+				"/features/smoke/r_health.feature": {
+					"text": "/features/smoke/r_health",
+					"status": "passed",
+					"tookMs": 0,
+					"digest": {
+						"source": "b1da444c3dbacc2763a95e6b9eabae34501d23d1"
+					},
+					"steps": 11
+				}
+			}
+		},
+		"d58da39781fd9cf5": {
+			"actuality": {
+				"text": "e2e-tests/policy-test",
+				"status": "passed",
+				"tookMs": 100,
+				"digest": {
+					"sources": "7feb6e668e2585e0aad6322c80767600fb315f1997ccb2012a69cdaf01c06086"
+				}
+			},
+			"features": {
+				"/features/api/r_list.feature": {
+					"text": "/features/api/r_list",
+					"status": "passed",
+					"tookMs": 0,
+					"digest": {
+						"source": "4bc7e6ed031de79e9aacc1326385b8e9f58bf9e5"
+					},
+					"steps": 2
+				},
+				"/features/smoke/r_health.feature": {
+					"text": "/features/smoke/r_health",
+					"status": "passed",
+					"tookMs": 0,
+					"digest": {
+						"source": "b1da444c3dbacc2763a95e6b9eabae34501d23d1"
+					},
+					"steps": 12
+				}
+			}
+		},
+		"fd784592f43a684a": {
+			"actuality": {
+				"text": "e2e-tests/policy-test",
+				"status": "passed",
+				"tookMs": 300,
+				"digest": {
+					"sources": "5b62e71e0d44773c265acf322f83562175aa1f0bbb7602f1d5992adfdeea739d"
+				}
+			},
+			"features": {
+				"/features/api/a_profile.feature": {
+					"text": "/features/api/a_profile",
+					"status": "passed",
+					"tookMs": 0,
+					"digest": {
+						"source": "6e4afc98af763227daad96e9ac262b03c2541087"
+					},
+					"steps": 2
+				},
+				"/features/api/r_list.feature": {
+					"text": "/features/api/r_list",
+					"status": "passed",
+					"tookMs": 0,
+					"digest": {
+						"source": "4bc7e6ed031de79e9aacc1326385b8e9f58bf9e5"
+					},
+					"steps": 2
+				},
+				"/features/api/w_create.feature": {
+					"text": "/features/api/w_create",
+					"status": "passed",
+					"tookMs": 0,
+					"digest": {
+						"source": "0135a242ff1668d4f32e5ebb1aaa5d7dfb7748c3"
+					},
+					"steps": 2
+				},
+				"/features/smoke/a_auth_check.feature": {
+					"text": "/features/smoke/a_auth_check",
+					"status": "passed",
+					"tookMs": 0,
+					"digest": {
+						"source": "371b42ab3011491c83be78a41f7275383cc7406e"
+					},
+					"steps": 2
+				},
+				"/features/smoke/r_health.feature": {
+					"text": "/features/smoke/r_health",
+					"status": "passed",
+					"tookMs": 0,
+					"digest": {
+						"source": "b1da444c3dbacc2763a95e6b9eabae34501d23d1"
+					},
+					"steps": 11
+				},
+				"/features/smoke/w_write_check.feature": {
+					"text": "/features/smoke/w_write_check",
+					"status": "passed",
+					"tookMs": 0,
+					"digest": {
+						"source": "cbe632ce9ae2f9b9b411937edb41f19704c337b1"
+					},
+					"steps": 2
+				}
+			}
+		}
+	},
 	"linux-x64-20x-12th-gen-intel-core-i7-12700k": {},
 	"linux-x64-4x-intel-xeon-processor-2-10ghz": {},
 	"linux-x64-4x-intel-xeon-processor-2-30ghz": {},

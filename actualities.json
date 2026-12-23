@@ -1,5 +1,61 @@
 {
 	"$schema": "./node_modules/@haibun/cli/haibun-cli-actualities.schema.json",
+	"linux-x64-16x-amd-ryzen-7-pro-7840u-w-radeon-780m-graphics": {
+		"86dc5ac708af9a33": {
+			"actuality": {
+				"text": "AGENTS.md",
+				"status": "passed",
+				"tookMs": 2000,
+				"digest": {
+					"sources": "6f8df8be113cf1d36e0b9a077b32c48e6e876085d33875bdfc8caac6266d7623"
+				}
+			},
+			"features": {
+				"/AGENTS.md": {
+					"text": "/AGENTS",
+					"status": "passed",
+					"tookMs": 1900,
+					"steps": 392
+				}
+			}
+		},
+		"c987d91500d2b59a": {
+			"actuality": {
+				"text": "AGENTS.md",
+				"status": "passed",
+				"tookMs": 2300,
+				"digest": {
+					"sources": "ad68d866fe6d3ae8c24a203cdf50f00c182cdaf53272fe418196685a49d48288"
+				}
+			},
+			"features": {
+				"/AGENTS.md": {
+					"text": "/AGENTS",
+					"status": "passed",
+					"tookMs": 2200,
+					"steps": 392
+				}
+			}
+		},
+		"ca073397a380b495": {
+			"actuality": {
+				"text": "AGENTS.md",
+				"status": "passed",
+				"tookMs": 2000,
+				"digest": {
+					"sources": "9db791f3a8a3be2745cb4676afbb42e0910c4346a12c7fdcc7af3ba9f2f8a8fc"
+				}
+			},
+			"features": {
+				"/AGENTS.md": {
+					"text": "/AGENTS",
+					"status": "passed",
+					"tookMs": 1900,
+					"steps": 392
+				}
+			}
+		}
+	},
 	"linux-x64-20x-12th-gen-intel-core-i7-12700k": {},
 	"linux-x64-4x-intel-xeon-processor-2-10ghz": {},
 	"linux-x64-4x-intel-xeon-processor-2-30ghz": {},

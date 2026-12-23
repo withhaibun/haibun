@@ -1,4 +1,99 @@
 {
 	"$schema": "../../node_modules/@haibun/cli/haibun-cli-actualities.schema.json",
+	"linux-x64-16x-amd-ryzen-7-pro-7840u-w-radeon-780m-graphics": {
+		"0dd2c81cc8e748d2": {
+			"actuality": {
+				"text": "e2e-tests/authoring, node_modules/@haibun/web-playwright/waypoints, node_modules/@haibun/shu/waypoints",
+				"status": "passed",
+				"tookMs": 3400,
+				"digest": {
+					"sources": "bf3ff0d4b60b1174254d01012653f2b8a32e819bf8360de520a2538d2a236d8b"
+				}
+			},
+			"features": {
+				"/features/authoring-panel.feature.ts": {
+					"text": "Authoring in one view",
+					"status": "passed",
+					"tookMs": 3100,
+					"digest": {
+						"source": "5b2515862a88401df13c7c9db96c42fb58ca54ba"
+					},
+					"steps": 46
+				}
+			}
+		},
+		"190a20dcc0dc52d7": {
+			"actuality": {
+				"text": "e2e-tests/authoring, node_modules/@haibun/web-playwright/waypoints, node_modules/@haibun/shu/waypoints",
+				"status": "passed",
+				"tookMs": 7000,
+				"digest": {
+					"sources": "fc04c7d63dcfc10a9ee436eb69a029ad7650ce07dcb4d0efd43a6c61248ac19c"
+				}
+			},
+			"features": {
+				"/features/authoring-panel.feature.ts": {
+					"text": "Authoring in one view",
+					"status": "passed",
+					"tookMs": 3300,
+					"digest": {
+						"source": "41dd72429e3399a3c637a4a20d7752a74df4dc6b"
+					},
+					"steps": 46
+				},
+				"/features/authoring.feature.ts": {
+					"text": "Authoring in Shu",
+					"status": "passed",
+					"tookMs": 3400,
+					"digest": {
+						"source": "502323ae12fc07a9d07225d853cc66a895d6d986"
+					},
+					"steps": 111
+				}
+			}
+		},
+		"84ae388d34114d49": {
+			"actuality": {
+				"text": "e2e-tests/authoring, node_modules/@haibun/web-playwright/waypoints, node_modules/@haibun/shu/waypoints",
+				"status": "passed",
+				"tookMs": 3800,
+				"digest": {
+					"sources": "367f2b764f429907f45da2d4f92d87854ba0f31141e43441634f82bda4043b22"
+				}
+			},
+			"features": {
+				"/features/authoring.feature.ts": {
+					"text": "Authoring in Shu",
+					"status": "passed",
+					"tookMs": 3600,
+					"digest": {
+						"source": "502323ae12fc07a9d07225d853cc66a895d6d986"
+					},
+					"steps": 109
+				}
+			}
+		},
+		"caee05126845e801": {
+			"actuality": {
+				"text": "e2e-tests/authoring, node_modules/@haibun/web-playwright/waypoints, node_modules/@haibun/shu/waypoints",
+				"status": "passed",
+				"tookMs": 3700,
+				"digest": {
+					"sources": "553fd118950125da353de361d50616cb481b216ee1e0712f66e0694185b72c6d"
+				}
+			},
+			"features": {
+				"/features/authoring.feature.ts": {
+					"text": "Authoring in Shu",
+					"status": "passed",
+					"tookMs": 3500,
+					"digest": {
+						"source": "cf7b5ffd911365b764dea56930574a4bfdcee1ad"
+					},
+					"steps": 109
+				}
+			}
+		}
+	},
 	"linux-x64-20x-12th-gen-intel-core-i7-12700k": {}
 }

@@ -1,6 +1,67 @@
 {
 	"$schema": "../../node_modules/@haibun/cli/haibun-cli-actualities.schema.json",
-	"linux-x64-16x-amd-ryzen-7-pro-7840u-w-radeon-780m-graphics": {},
+	"linux-x64-16x-amd-ryzen-7-pro-7840u-w-radeon-780m-graphics": {
+		"a01b27e3a63c7da4": {
+			"actuality": {
+				"text": "e2e-tests/once",
+				"status": "passed",
+				"tookMs": 100,
+				"digest": {
+					"sources": "27d1d51d58beb87e456d4fa975d7732713a3a62feaef9dedf1975760454f73e4"
+				}
+			},
+			"features": {
+				"/features/once.feature": {
+					"text": "/features/once",
+					"status": "passed",
+					"tookMs": 0,
+					"digest": {
+						"source": "bf628e10c2086cbedfe7d9f7028c4e0f1f821b7b"
+					},
+					"steps": 1
+				},
+				"/features/second.feature": {
+					"text": "/features/second",
+					"status": "passed",
+					"tookMs": 0,
+					"digest": {
+						"source": "9ae7d46174210f50ff07afb78597b79a11ec05b9"
+					},
+					"steps": 1
+				}
+			}
+		},
+		"d80d6b9534ca8e73": {
+			"actuality": {
+				"text": "e2e-tests/once",
+				"status": "passed",
+				"tookMs": 100,
+				"digest": {
+					"sources": "de3fb0a2b7a78d73fdb4b9c2327a9060aa5763d3f4f2bdd9e6443c856bc767f0"
+				}
+			},
+			"features": {
+				"/features/once.feature": {
+					"text": "/features/once",
+					"status": "passed",
+					"tookMs": 0,
+					"digest": {
+						"source": "bf628e10c2086cbedfe7d9f7028c4e0f1f821b7b"
+					},
+					"steps": 1
+				},
+				"/features/second.feature": {
+					"text": "/features/second",
+					"status": "passed",
+					"tookMs": 0,
+					"digest": {
+						"source": "9ae7d46174210f50ff07afb78597b79a11ec05b9"
+					},
+					"steps": 1
+				}
+			}
+		}
+	},
 	"linux-x64-20x-12th-gen-intel-core-i7-12700k": {},
 	"linux-x64-4x-intel-xeon-processor-2-10ghz": {},
 	"linux-x64-4x-intel-xeon-processor-2-30ghz": {},

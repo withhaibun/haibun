@@ -1,3 +1,68 @@
 {
-	"$schema": "../../node_modules/@haibun/cli/haibun-cli-actualities.schema.json"
+	"$schema": "../../node_modules/@haibun/cli/haibun-cli-actualities.schema.json",
+	"linux-x64-16x-amd-ryzen-7-pro-7840u-w-radeon-780m-graphics": {
+		"bb5d17179448ef66": {
+			"actuality": {
+				"text": "vscode-extension/lsp-server",
+				"status": "passed",
+				"tookMs": 100,
+				"digest": {
+					"sources": "3cea4086b0a7d79d4e0e966cb1d8f19d6fbbb42969d9c706c1fd253f4ed5a867"
+				}
+			},
+			"features": {
+				"/features/serve-lsp.feature": {
+					"text": "/features/serve-lsp",
+					"status": "passed",
+					"tookMs": 0,
+					"digest": {
+						"source": "bd6bd51bde3345b5db03a3ba1c679cc64ba9fb3d"
+					},
+					"steps": 2
+				}
+			}
+		},
+		"dcf67e88d170aabb": {
+			"actuality": {
+				"text": "vscode-extension/lsp-server",
+				"status": "passed",
+				"tookMs": 100,
+				"digest": {
+					"sources": "8ee76d9e7b0f7e0682c01b8e7e285a7441af2502bec64c4ee5d0220cb516cb2c"
+				}
+			},
+			"features": {
+				"/features/serve-lsp.feature": {
+					"text": "/features/serve-lsp",
+					"status": "passed",
+					"tookMs": 0,
+					"digest": {
+						"source": "bd6bd51bde3345b5db03a3ba1c679cc64ba9fb3d"
+					},
+					"steps": 2
+				}
+			}
+		},
+		"ee346afc9ed71978": {
+			"actuality": {
+				"text": "vscode-extension/lsp-server",
+				"status": "passed",
+				"tookMs": 200,
+				"digest": {
+					"sources": "25d65c4cf1e95280c0ce788de989f9a57c0c41af62c4fbabb0917d61369d030b"
+				}
+			},
+			"features": {
+				"/features/serve-lsp.feature": {
+					"text": "/features/serve-lsp",
+					"status": "passed",
+					"tookMs": 0,
+					"digest": {
+						"source": "bd6bd51bde3345b5db03a3ba1c679cc64ba9fb3d"
+					},
+					"steps": 2
+				}
+			}
+		}
+	}
 }

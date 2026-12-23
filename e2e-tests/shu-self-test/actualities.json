@@ -1,6 +1,158 @@
 {
 	"$schema": "../../node_modules/@haibun/cli/haibun-cli-actualities.schema.json",
-	"linux-x64-16x-amd-ryzen-7-pro-7840u-w-radeon-780m-graphics": {},
+	"linux-x64-16x-amd-ryzen-7-pro-7840u-w-radeon-780m-graphics": {
+		"40dbe207c5be13a1": {
+			"actuality": {
+				"text": "e2e-tests/shu-self-test, node_modules/@haibun/web-playwright/waypoints, node_modules/@haibun/shu/waypoints",
+				"status": "failed",
+				"error": "0.1.11.2: node \"waypoint:graph {view} lists node {id}\" of graph \"[data-concern='shu:domain-chain-view']\" is active (`node \"waypoint:graph {view} lists node {id}\" of graph \"[data-concern='shu:domain-chain-view']\" is active` is refuted, since `until variable shu graph node.attribute.aria-current exists within \"30s\"` is refuted: `until variable shu graph node.attribute.aria-current exists within \"30s\"` is refuted: its statements didn't hold within 30000ms, the last time since `variable shu graph node.attribute.aria-current exists` is refuted: shu graph node.attribute.aria-current isn't there, read 0 bytes in place)",
+				"tookMs": 53800,
+				"digest": {
+					"sources": "01e14877e943f8aa65d49123a603827e5d7cc0db30ae36d2d163d516ff2f55ae"
+				}
+			},
+			"features": {
+				"/features/shu-self-test.feature.ts": {
+					"text": "Shu SPA Self-Test",
+					"status": "failed",
+					"error": "0.1.11.2: node \"waypoint:graph {view} lists node {id}\" of graph \"[data-concern='shu:domain-chain-view']\" is active (`node \"waypoint:graph {view} lists node {id}\" of graph \"[data-concern='shu:domain-chain-view']\" is active` is refuted, since `until variable shu graph node.attribute.aria-current exists within \"30s\"` is refuted: `until variable shu graph node.attribute.aria-current exists within \"30s\"` is refuted: its statements didn't hold within 30000ms, the last time since `variable shu graph node.attribute.aria-current exists` is refuted: shu graph node.attribute.aria-current isn't there, read 0 bytes in place)",
+					"tookMs": 52600,
+					"digest": {
+						"source": "62d90ff2c4d6c2c04bd35aff89011a7005fcd0c7"
+					},
+					"steps": 516
+				}
+			}
+		},
+		"7181355858910822": {
+			"actuality": {
+				"text": "e2e-tests/shu-self-test, node_modules/@haibun/web-playwright/waypoints, node_modules/@haibun/shu/waypoints",
+				"status": "passed",
+				"tookMs": 68400,
+				"digest": {
+					"sources": "435420e780b0eb4d1c0c0df7746313fa205a8588f7aea3bb18616cd167406c5e"
+				}
+			},
+			"features": {
+				"/features/shu-self-test.feature.ts": {
+					"text": "Shu SPA Self-Test",
+					"status": "passed",
+					"tookMs": 67500,
+					"digest": {
+						"source": "d4eed229f36f401e59261326163e42868527859b"
+					},
+					"steps": 699
+				}
+			}
+		},
+		"99d029e108f2d43a": {
+			"actuality": {
+				"text": "e2e-tests/shu-self-test, node_modules/@haibun/web-playwright/waypoints, node_modules/@haibun/shu/waypoints",
+				"status": "passed",
+				"tookMs": 90300,
+				"digest": {
+					"sources": "e6e00ce3f65d3758ae972279c5b469e6c7f98e698b00e9f1a27a89ec975f43d8"
+				}
+			},
+			"features": {
+				"/features/shu-self-test.feature.ts": {
+					"text": "Shu SPA Self-Test",
+					"status": "passed",
+					"tookMs": 89200,
+					"digest": {
+						"source": "3e54c2b2b2a880274af0a7b01aebda87bc8dd2f3"
+					},
+					"steps": 917
+				}
+			}
+		},
+		"a59e99a6139579bc": {
+			"actuality": {
+				"text": "e2e-tests/shu-self-test, node_modules/@haibun/web-playwright/waypoints, node_modules/@haibun/shu/waypoints",
+				"status": "failed",
+				"error": "0.1.8.17: enter \"Ada\" into greeted-who (Did not enter \"Ada\" into [data-concern='shu:waypoint'][data-concern-key='Greeted {who}'] [data-concern='shu:step-input'][data-concern-key^='ensure-'][data-concern-key$='-outcome-who']: locator.evaluate: Timeout 30000ms exceeded.\nCall log:\n\u001b[2m  - waiting for locator('[data-concern=\\'shu:waypoint\\'][data-concern-key=\\'Greeted {who}\\'] [data-concern=\\'shu:step-input\\'][data-concern-key^=\\'ensure-\\'][data-concern-key$=\\'-outcome-who\\']')\u001b[22m\n)",
+				"tookMs": 44700,
+				"digest": {
+					"sources": "d621ac2bd22673d077f978b8cb34e1afca3c504d74a5e3af336b91b2719d92ef"
+				}
+			},
+			"features": {
+				"/features/shu-self-test.feature.ts": {
+					"text": "Shu SPA Self-Test",
+					"status": "failed",
+					"error": "0.1.8.17: enter \"Ada\" into greeted-who (Did not enter \"Ada\" into [data-concern='shu:waypoint'][data-concern-key='Greeted {who}'] [data-concern='shu:step-input'][data-concern-key^='ensure-'][data-concern-key$='-outcome-who']: locator.evaluate: Timeout 30000ms exceeded.\nCall log:\n\u001b[2m  - waiting for locator('[data-concern=\\'shu:waypoint\\'][data-concern-key=\\'Greeted {who}\\'] [data-concern=\\'shu:step-input\\'][data-concern-key^=\\'ensure-\\'][data-concern-key$=\\'-outcome-who\\']')\u001b[22m\n)",
+					"tookMs": 43600,
+					"digest": {
+						"source": "52482caca8246a50e3035517fb7ceb854539a9f3"
+					},
+					"steps": 217
+				}
+			}
+		},
+		"b814b310e7105285": {
+			"actuality": {
+				"text": "e2e-tests/shu-self-test, node_modules/@haibun/web-playwright/waypoints, node_modules/@haibun/shu/waypoints",
+				"status": "passed",
+				"tookMs": 106100,
+				"digest": {
+					"sources": "44b139ea0f7c797d99a625d63ea0a4158257272f077be1d819fdae4b071609d2"
+				}
+			},
+			"features": {
+				"/features/shu-self-test.feature.ts": {
+					"text": "Shu SPA Self-Test",
+					"status": "passed",
+					"tookMs": 105100,
+					"digest": {
+						"source": "3e54c2b2b2a880274af0a7b01aebda87bc8dd2f3"
+					},
+					"steps": 917
+				}
+			}
+		},
+		"bd6ce5499f461641": {
+			"actuality": {
+				"text": "e2e-tests/shu-self-test, node_modules/@haibun/web-playwright/waypoints, node_modules/@haibun/shu/waypoints",
+				"status": "passed",
+				"tookMs": 150500,
+				"digest": {
+					"sources": "b87822a6abb1954c8cc5f61e777f353934fa3cbc06336d707c48fb43530077fd"
+				}
+			},
+			"features": {
+				"/features/shu-self-test.feature.ts": {
+					"text": "Shu SPA Self-Test",
+					"status": "passed",
+					"tookMs": 149100,
+					"digest": {
+						"source": "3e54c2b2b2a880274af0a7b01aebda87bc8dd2f3"
+					},
+					"steps": 911
+				}
+			}
+		},
+		"d87a2181ce3608df": {
+			"actuality": {
+				"text": "e2e-tests/shu-self-test, node_modules/@haibun/web-playwright/waypoints, node_modules/@haibun/shu/waypoints",
+				"status": "passed",
+				"tookMs": 100800,
+				"digest": {
+					"sources": "f1db4d9ab0ec94aba86c84cce2c7aaa22d2b84e4770482566165daca179ee279"
+				}
+			},
+			"features": {
+				"/features/shu-self-test.feature.ts": {
+					"text": "Shu SPA Self-Test",
+					"status": "passed",
+					"tookMs": 99800,
+					"digest": {
+						"source": "3e54c2b2b2a880274af0a7b01aebda87bc8dd2f3"
+					},
+					"steps": 917
+				}
+			}
+		}
+	},
 	"linux-x64-20x-12th-gen-intel-core-i7-12700k": {},
 	"linux-x64-4x-intel-xeon-processor-2-10ghz": {},
 	"linux-x64-4x-intel-xeon-processor-2-30ghz": {},

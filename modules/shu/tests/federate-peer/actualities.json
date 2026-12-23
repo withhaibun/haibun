@@ -1,12 +1,52 @@
 {
 	"$schema": "../../../../node_modules/@haibun/cli/haibun-cli-actualities.schema.json",
-	"linux-x64-16x-amd-ryzen-7-pro-7840u-w-radeon-780m-graphics": {},
+	"linux-x64-16x-amd-ryzen-7-pro-7840u-w-radeon-780m-graphics": {
+		"edf5413a707ea23c": {
+			"actuality": {
+				"text": "modules/shu/tests/federate-peer",
+				"status": "passed",
+				"tookMs": 400,
+				"digest": {
+					"sources": "412c2af8ca4c312e51936d583e69be4a6bbbbec7114f5d61779e2f9f5ece0e1a"
+				}
+			},
+			"features": {
+				"/features/serve.feature": {
+					"text": "/features/serve",
+					"status": "passed",
+					"tookMs": 0,
+					"digest": {
+						"source": "2059b753110a65cc60026505ef6030f32291345b"
+					},
+					"steps": 4
+				}
+			}
+		},
+		"ffdd8a8771e9ee2f": {
+			"actuality": {
+				"text": "modules/shu/tests/federate-peer",
+				"status": "passed",
+				"tookMs": 400,
+				"digest": {
+					"sources": "412c2af8ca4c312e51936d583e69be4a6bbbbec7114f5d61779e2f9f5ece0e1a"
+				}
+			},
+			"features": {
+				"/features/serve.feature": {
+					"text": "/features/serve",
+					"status": "passed",
+					"tookMs": 0,
+					"digest": {
+						"source": "2059b753110a65cc60026505ef6030f32291345b"
+					},
+					"steps": 4
+				}
+			}
+		}
+	},
 	"linux-x64-20x-12th-gen-intel-core-i7-12700k": {},
 	"linux-x64-4x-intel-xeon-processor-2-10ghz": {
 		"ffdd8a8771e9ee2f": {
-			"filter": "",
-			"writes": [],
-			"external": {},
 			"actuality": {
 				"text": "modules/shu/tests/federate-peer",
 				"status": "passed",
@@ -23,34 +63,7 @@
 					"digest": {
 						"source": "2059b753110a65cc60026505ef6030f32291345b"
 					},
-					"steps": 4,
-					"cause": {
-						"kind": "requested"
-					},
-					"sources": {
-						"modules/core/src": "d35a8f0df5e8246dcc7ee1bdb71b240a0f8550eaf9c7ea0087dcaf7ebe1766de",
-						"modules/domain-storage/src": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-						"modules/logic/src": "5e28822297ca75ad9318bb9402368d4a14436b6a6eddafbd78794b3da947f5c8",
-						"modules/shu/src": "6af4e3b60427c9cf5b38b35f785596e6c982452b663e8681c4fde7e36de9f986",
-						"modules/shu/tests/federate-peer": "324adac7666494a7879acabb7a22dbda190e519a9cd6486fca4a4533a98ba1b5",
-						"modules/storage-fs/src": "bf012d6744ad1436f96040c11db64632fa852512203afeadb255bc3bd6969301",
-						"modules/storage-mem/src": "baf9b9b5fd44fb4bf4c82d14b7644b7a0f5c448f5a2a52b0946a22ef51e9eef0",
-						"modules/web-playwright/src": "2b7026b5343385a1ce43982842ec5e1eaf23c0c7b5d7a00bb193bcd5ddf633f0",
-						"modules/web-server-hono/src": "44af358cb6d6bed621ef500d00f01c614759ed7c78fd6bbb06de4601282ef5bf",
-						"AuthorityStepper": "c97422a2e9a303c1398db9bf2963cffa47eb6f453b0ba385451b28461bfc59b4",
-						"FakeAuthorityStepper": "2db52e1fd74c574287d5e2a04e0b35c0798338ce7e1297a2516bec2e0b46c18d",
-						"WebServerStepper": "3c89ab5dc9c807224f78d55a31363b7b4b6f3cb38c5bfd255334774e4c6f537d"
-					},
-					"used": {
-						"Principal": ""
-					},
-					"generated": [
-						"*",
-						"Principal",
-						"Principal:did:site:7",
-						"Principal:did:site:7.1"
-					],
-					"recorded": true
+					"steps": 4
 				}
 			}
 		}

@@ -37,20 +37,43 @@
 			"actuality": {
 				"text": "e2e-tests/page-faults",
 				"status": "passed",
-				"tookMs": 800,
+				"tookMs": 700,
 				"digest": {
-					"sources": "5a15bd463250c5222295b71418f394aaa4d234fee62c687eb0f93bd19578e651"
+					"sources": "1db7b1a2a0527a50d2f3377076dca24c036da9e26b51b0bf242ac0b5f46caa2d"
 				}
 			},
 			"features": {
 				"/features/reads-the-refusal.feature.ts": {
 					"text": "A refusal a line reads",
 					"status": "passed",
-					"tookMs": 600,
+					"tookMs": 500,
 					"digest": {
 						"source": "0ae66e7a73a4ece6e8872cd363228cd7307068ed"
 					},
 					"steps": 5
+				}
+			}
+		},
+		"54598f073e8e281d": {
+			"actuality": {
+				"text": "e2e-tests/page-faults",
+				"status": "failed",
+				"error": "0.1.0.7: go to the \"http://localhost:8249/\" webpage (the page drew \"the record isn't held here\" in the page after \"go to the \"http://localhost:8249/\" webpage\", and no line reads it. Read it with shu:refusal-cause, or repair what draws it)",
+				"tookMs": 800,
+				"digest": {
+					"sources": "0bac320c89dea29b17509274bb12fa3a063cfa394fd522cbd3faa0087dd81907"
+				}
+			},
+			"features": {
+				"/features/leaves-the-refusal.feature.ts": {
+					"text": "A refusal no line reads",
+					"status": "failed",
+					"error": "0.1.0.7: go to the \"http://localhost:8249/\" webpage (the page drew \"the record isn't held here\" in the page after \"go to the \"http://localhost:8249/\" webpage\", and no line reads it. Read it with shu:refusal-cause, or repair what draws it)",
+					"tookMs": 600,
+					"digest": {
+						"source": "041e462d63e5676882f60e2abce41a6bddee21c9"
+					},
+					"steps": 4
 				}
 			}
 		},
@@ -74,6 +97,27 @@
 						"source": "6aeb5c461198632f528b71fa8ed51c79f80fdbf4"
 					},
 					"steps": 4
+				}
+			}
+		},
+		"6598ca443c696c4a": {
+			"actuality": {
+				"text": "e2e-tests/page-faults",
+				"status": "passed",
+				"tookMs": 700,
+				"digest": {
+					"sources": "0bac320c89dea29b17509274bb12fa3a063cfa394fd522cbd3faa0087dd81907"
+				}
+			},
+			"features": {
+				"/features/reads-the-refusal.feature.ts": {
+					"text": "A refusal a line reads",
+					"status": "passed",
+					"tookMs": 500,
+					"digest": {
+						"source": "0ae66e7a73a4ece6e8872cd363228cd7307068ed"
+					},
+					"steps": 5
 				}
 			}
 		},
@@ -151,9 +195,9 @@
 				"text": "e2e-tests/page-faults",
 				"status": "failed",
 				"error": "0.1.0.7: go to the \"http://localhost:8249/\" webpage (the page drew \"the record isn't held here\" in the page after \"go to the \"http://localhost:8249/\" webpage\", and no line reads it. Read it with shu:refusal-cause, or repair what draws it)",
-				"tookMs": 900,
+				"tookMs": 700,
 				"digest": {
-					"sources": "5a15bd463250c5222295b71418f394aaa4d234fee62c687eb0f93bd19578e651"
+					"sources": "1db7b1a2a0527a50d2f3377076dca24c036da9e26b51b0bf242ac0b5f46caa2d"
 				}
 			},
 			"features": {
@@ -161,7 +205,7 @@
 					"text": "A refusal no line reads",
 					"status": "failed",
 					"error": "0.1.0.7: go to the \"http://localhost:8249/\" webpage (the page drew \"the record isn't held here\" in the page after \"go to the \"http://localhost:8249/\" webpage\", and no line reads it. Read it with shu:refusal-cause, or repair what draws it)",
-					"tookMs": 700,
+					"tookMs": 600,
 					"digest": {
 						"source": "041e462d63e5676882f60e2abce41a6bddee21c9"
 					},

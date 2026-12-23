@@ -1,6 +1,360 @@
 {
 	"$schema": "../../../node_modules/@haibun/cli/haibun-cli-actualities.schema.json",
-	"linux-x64-16x-amd-ryzen-7-pro-7840u-w-radeon-780m-graphics": {},
+	"linux-x64-16x-amd-ryzen-7-pro-7840u-w-radeon-780m-graphics": {
+		"1d6395ee10195d93": {
+			"actuality": {
+				"text": "modules/shu/tests, node_modules/@haibun/web-playwright/waypoints, modules/shu/waypoints",
+				"status": "passed",
+				"tookMs": 6000,
+				"digest": {
+					"sources": "bd90baf52a902f59e165b2e3f33f1b758bfe823f706986134b9505a9004c27d8"
+				}
+			},
+			"features": {
+				"/features/address.feature.ts": {
+					"text": "An address names a type",
+					"status": "passed",
+					"tookMs": 4600,
+					"digest": {
+						"source": "f5883466a657901cdfb8f5d1540d3237735b738d"
+					},
+					"steps": 80
+				}
+			}
+		},
+		"1eb4beb0c96363e9": {
+			"actuality": {
+				"text": "modules/shu/tests, node_modules/@haibun/web-playwright/waypoints, modules/shu/waypoints",
+				"status": "failed",
+				"error": "0.1.2.2: set walked from every address of the instance leads where it says, following at most 2000 (set from statement failed: this instance doesn't allow an outgoing connection to localhost:8237: it isn't in the list of allowed destinations (correct destination))",
+				"tookMs": 1900,
+				"digest": {
+					"sources": "ec45a6c656f8620c7490acb4b7c79bb549c66b4bcf8cbf4d52b11702950c160f"
+				}
+			},
+			"features": {
+				"/features/every-address.feature.ts": {
+					"text": "Every address leads where it says",
+					"status": "failed",
+					"error": "0.1.2.2: set walked from every address of the instance leads where it says, following at most 2000 (set from statement failed: this instance doesn't allow an outgoing connection to localhost:8237: it isn't in the list of allowed destinations (correct destination))",
+					"tookMs": 200,
+					"digest": {
+						"source": "6285d13f6336c26dbfd7793636a46e806fe547ab"
+					},
+					"steps": 6
+				}
+			}
+		},
+		"4243205927f2a531": {
+			"actuality": {
+				"text": "modules/shu/tests, node_modules/@haibun/web-playwright/waypoints, modules/shu/waypoints",
+				"status": "passed",
+				"tookMs": 71500,
+				"digest": {
+					"sources": "74326cd9660e8ab6f049175f4e53e961ff1cb0921b0c8b09015ffa0b2a2cf1f1"
+				}
+			},
+			"features": {
+				"/features/address.feature.ts": {
+					"text": "An address names a type",
+					"status": "passed",
+					"tookMs": 3300,
+					"digest": {
+						"source": "6acf4205ddf18a6f9fd058885401ac0e57a286f5"
+					},
+					"steps": 66
+				},
+				"/features/federate.feature.ts": {
+					"text": "Federated graph reads from a sibling instance",
+					"status": "passed",
+					"tookMs": 1400,
+					"digest": {
+						"source": "184e53fb0ceed046dd83dc1b32c757ebdd59a3df"
+					},
+					"steps": 6
+				},
+				"/features/monitor-serves.feature.ts": {
+					"text": "The monitor serves shu on a port of its own",
+					"status": "passed",
+					"tookMs": 600,
+					"digest": {
+						"source": "28d8f863b48a72d9bde9019a4cf785e06c94b1f3"
+					},
+					"steps": 4
+				},
+				"/features/monitor.feature.ts": {
+					"text": "Monitor view collects and displays actuality's events",
+					"status": "passed",
+					"tookMs": 60200,
+					"digest": {
+						"source": "546687c66f1466e454a03d436ed0ce9d189ca548"
+					},
+					"steps": 1551
+				},
+				"/features/remote-store.feature.ts": {
+					"text": "A satellite instance keeps its records in the main instance's store",
+					"status": "passed",
+					"tookMs": 1700,
+					"digest": {
+						"source": "9b6ad73f1c04bc4c1a15d23e45634a484daee56f"
+					},
+					"steps": 8
+				}
+			}
+		},
+		"4449ef97cdf82821": {
+			"actuality": {
+				"text": "modules/shu/tests, node_modules/@haibun/web-playwright/waypoints, modules/shu/waypoints",
+				"status": "passed",
+				"tookMs": 70400,
+				"digest": {
+					"sources": "e4336b99c67f354d6a38cca2f08474beece020c9b60a1c9bb9ba37729f1aa57e"
+				}
+			},
+			"features": {
+				"/features/address.feature.ts": {
+					"text": "An address names a type",
+					"status": "passed",
+					"tookMs": 3100,
+					"digest": {
+						"source": "6acf4205ddf18a6f9fd058885401ac0e57a286f5"
+					},
+					"steps": 66
+				},
+				"/features/federate.feature.ts": {
+					"text": "Federated graph reads from a sibling instance",
+					"status": "passed",
+					"tookMs": 1400,
+					"digest": {
+						"source": "184e53fb0ceed046dd83dc1b32c757ebdd59a3df"
+					},
+					"steps": 6
+				},
+				"/features/monitor-serves.feature.ts": {
+					"text": "The monitor serves shu on a port of its own",
+					"status": "passed",
+					"tookMs": 600,
+					"digest": {
+						"source": "28d8f863b48a72d9bde9019a4cf785e06c94b1f3"
+					},
+					"steps": 4
+				},
+				"/features/monitor.feature.ts": {
+					"text": "Monitor view collects and displays actuality's events",
+					"status": "passed",
+					"tookMs": 59800,
+					"digest": {
+						"source": "546687c66f1466e454a03d436ed0ce9d189ca548"
+					},
+					"steps": 1560
+				},
+				"/features/remote-store.feature.ts": {
+					"text": "A satellite instance keeps its records in the main instance's store",
+					"status": "passed",
+					"tookMs": 1400,
+					"digest": {
+						"source": "9b6ad73f1c04bc4c1a15d23e45634a484daee56f"
+					},
+					"steps": 8
+				}
+			}
+		},
+		"64edb03b492a21ec": {
+			"actuality": {
+				"text": "modules/shu/tests, node_modules/@haibun/web-playwright/waypoints, modules/shu/waypoints",
+				"status": "passed",
+				"tookMs": 5000,
+				"digest": {
+					"sources": "fee325ae3d7be6d6da64651e7f3aa66b63d47183493e2d5d154e72b5392c8af6"
+				}
+			},
+			"features": {
+				"/features/address.feature.ts": {
+					"text": "An address names a type",
+					"status": "passed",
+					"tookMs": 3600,
+					"digest": {
+						"source": "cad5d174501a6ef041e91daa3818cf901d3a2ecf"
+					},
+					"steps": 72
+				}
+			}
+		},
+		"7c543f37dd56c2ff": {
+			"actuality": {
+				"text": "modules/shu/tests, node_modules/@haibun/web-playwright/waypoints, modules/shu/waypoints",
+				"status": "failed",
+				"error": "0.3.1.4: wait for shu:client-cache-view (the page drew \"✗ A part of this page didn't load: Failed to fetch dynamically imported module: http://localhost:12238/assets/voice-ui-test-component.js\" in shu:page after \"wait for shu:monitor-log-stream\", and no line reads it. Read it with shu:refusal-cause, or repair what draws it)",
+				"tookMs": 7600,
+				"digest": {
+					"sources": "9e1096658eaddd051e4e611fd7204916cc3b1c5afeefadedf9b32e7198b8b83a"
+				}
+			},
+			"features": {
+				"/features/address.feature.ts": {
+					"text": "An address names a type",
+					"status": "passed",
+					"tookMs": 3000,
+					"digest": {
+						"source": "6acf4205ddf18a6f9fd058885401ac0e57a286f5"
+					},
+					"steps": 66
+				},
+				"/features/federate.feature.ts": {
+					"text": "Federated graph reads from a sibling instance",
+					"status": "passed",
+					"tookMs": 1400,
+					"digest": {
+						"source": "184e53fb0ceed046dd83dc1b32c757ebdd59a3df"
+					},
+					"steps": 6
+				},
+				"/features/monitor-serves.feature.ts": {
+					"text": "The monitor serves shu on a port of its own",
+					"status": "failed",
+					"error": "0.3.1.4: wait for shu:client-cache-view (the page drew \"✗ A part of this page didn't load: Failed to fetch dynamically imported module: http://localhost:12238/assets/voice-ui-test-component.js\" in shu:page after \"wait for shu:monitor-log-stream\", and no line reads it. Read it with shu:refusal-cause, or repair what draws it)",
+					"tookMs": 700,
+					"digest": {
+						"source": "28d8f863b48a72d9bde9019a4cf785e06c94b1f3"
+					},
+					"steps": 4
+				}
+			}
+		},
+		"88cff9357215d534": {
+			"actuality": {
+				"text": "modules/shu/tests, node_modules/@haibun/web-playwright/waypoints, modules/shu/waypoints",
+				"status": "passed",
+				"tookMs": 5100,
+				"digest": {
+					"sources": "28ddfc514f8b5d5589f9bdd6d135e8ca412391ff9f3ca1c8fe64ca962045ac6b"
+				}
+			},
+			"features": {
+				"/features/every-address.feature.ts": {
+					"text": "Every address leads where it says",
+					"status": "passed",
+					"tookMs": 3500,
+					"digest": {
+						"source": "b315fa8e75461aea34b644463b9fa39bcb4074fb"
+					},
+					"steps": 8
+				}
+			}
+		},
+		"8c334f41f0ee7227": {
+			"actuality": {
+				"text": "modules/shu/tests, node_modules/@haibun/web-playwright/waypoints, modules/shu/waypoints",
+				"status": "failed",
+				"error": "0.2.5.14: variable axioms.frames.0.name is \"Class SeqPath\" (axioms.frames.0.name is \"Class Assertor\", not \"Class SeqPath\")",
+				"tookMs": 7300,
+				"digest": {
+					"sources": "26fffa0f25f077c9327f498805932a2d6f6d218538ff3f0336e8d4033182ef7b"
+				}
+			},
+			"features": {
+				"/features/monitor-serves.feature.ts": {
+					"text": "The monitor serves shu on a port of its own",
+					"status": "passed",
+					"tookMs": 800,
+					"digest": {
+						"source": "28d8f863b48a72d9bde9019a4cf785e06c94b1f3"
+					},
+					"steps": 4
+				},
+				"/features/monitor.feature.ts": {
+					"text": "Monitor view collects and displays actuality's events",
+					"status": "failed",
+					"error": "0.2.5.14: variable axioms.frames.0.name is \"Class SeqPath\" (axioms.frames.0.name is \"Class Assertor\", not \"Class SeqPath\")",
+					"tookMs": 4800,
+					"digest": {
+						"source": "546687c66f1466e454a03d436ed0ce9d189ca548"
+					},
+					"steps": 256
+				}
+			}
+		},
+		"b171535f0fd0f9f6": {
+			"actuality": {
+				"text": "modules/shu/tests, node_modules/@haibun/web-playwright/waypoints, modules/shu/waypoints",
+				"status": "passed",
+				"tookMs": 71200,
+				"digest": {
+					"sources": "a7a4147deb07960576cf270dd4e5bf8afc1e6622c82d7a683ab2ece47c933b2a"
+				}
+			},
+			"features": {
+				"/features/address.feature.ts": {
+					"text": "An address names a type",
+					"status": "passed",
+					"tookMs": 3100,
+					"digest": {
+						"source": "6acf4205ddf18a6f9fd058885401ac0e57a286f5"
+					},
+					"steps": 66
+				},
+				"/features/federate.feature.ts": {
+					"text": "Federated graph reads from a sibling instance",
+					"status": "passed",
+					"tookMs": 1400,
+					"digest": {
+						"source": "184e53fb0ceed046dd83dc1b32c757ebdd59a3df"
+					},
+					"steps": 6
+				},
+				"/features/monitor-serves.feature.ts": {
+					"text": "The monitor serves shu on a port of its own",
+					"status": "passed",
+					"tookMs": 600,
+					"digest": {
+						"source": "28d8f863b48a72d9bde9019a4cf785e06c94b1f3"
+					},
+					"steps": 4
+				},
+				"/features/monitor.feature.ts": {
+					"text": "Monitor view collects and displays actuality's events",
+					"status": "passed",
+					"tookMs": 60600,
+					"digest": {
+						"source": "546687c66f1466e454a03d436ed0ce9d189ca548"
+					},
+					"steps": 1561
+				},
+				"/features/remote-store.feature.ts": {
+					"text": "A satellite instance keeps its records in the main instance's store",
+					"status": "passed",
+					"tookMs": 1400,
+					"digest": {
+						"source": "9b6ad73f1c04bc4c1a15d23e45634a484daee56f"
+					},
+					"steps": 8
+				}
+			}
+		},
+		"f3e48268b5be0b4a": {
+			"actuality": {
+				"text": "modules/shu/tests, node_modules/@haibun/web-playwright/waypoints, modules/shu/waypoints",
+				"status": "failed",
+				"error": "0.1.2.2: go to the \"http://localhost:12237/spa#?label=Nonesuch\" webpage (the page drew \"✗ The address names the type Nonesuch, and actuality doesn't hold that type.\" in shu:query after \"go to the \"http://localhost:12237/spa#?label=Nonesuch\" webpage\", and no line reads it. Read it with shu:refusal-cause, or repair what draws it)",
+				"tookMs": 2100,
+				"digest": {
+					"sources": "2cd09b583c202c4b0bf71b12234180a8232810cf53af8c9c2447d647103ab24d"
+				}
+			},
+			"features": {
+				"/features/address.feature.ts": {
+					"text": "An address names a type",
+					"status": "failed",
+					"error": "0.1.2.2: go to the \"http://localhost:12237/spa#?label=Nonesuch\" webpage (the page drew \"✗ The address names the type Nonesuch, and actuality doesn't hold that type.\" in shu:query after \"go to the \"http://localhost:12237/spa#?label=Nonesuch\" webpage\", and no line reads it. Read it with shu:refusal-cause, or repair what draws it)",
+					"tookMs": 800,
+					"digest": {
+						"source": "6acf4205ddf18a6f9fd058885401ac0e57a286f5"
+					},
+					"steps": 7
+				}
+			}
+		}
+	},
 	"linux-x64-20x-12th-gen-intel-core-i7-12700k": {},
 	"linux-x64-4x-intel-xeon-processor-2-10ghz": {},
 	"linux-x64-4x-intel-xeon-processor-2-30ghz": {},

@@ -44,6 +44,48 @@
 					"steps": 17
 				}
 			}
+		},
+		"c8cbfee5c580f357": {
+			"actuality": {
+				"text": "modules/shu/tests-voice-ui, node_modules/@haibun/web-playwright/waypoints, modules/shu/waypoints",
+				"status": "passed",
+				"tookMs": 2500,
+				"digest": {
+					"sources": "21786536569a5d85976facc0c16d522a51036d931b290d6cc34ad5d23eb16921"
+				}
+			},
+			"features": {
+				"/features/voice-ui.feature.ts": {
+					"text": "UI extension propagation: domain ui → concern catalog → SPA actions bar",
+					"status": "passed",
+					"tookMs": 1200,
+					"digest": {
+						"source": "11b874ff1ae832ba9a3503af9cd0842db844b289"
+					},
+					"steps": 17
+				}
+			}
+		},
+		"cebccebc6bf45389": {
+			"actuality": {
+				"text": "modules/shu/tests-voice-ui, node_modules/@haibun/web-playwright/waypoints, modules/shu/waypoints",
+				"status": "passed",
+				"tookMs": 2500,
+				"digest": {
+					"sources": "18fcad1112b2c0f9a35bc011a76534b272c5112faf796b49af30bcbd2bf243b1"
+				}
+			},
+			"features": {
+				"/features/voice-ui.feature.ts": {
+					"text": "UI extension propagation: domain ui → concern catalog → SPA actions bar",
+					"status": "passed",
+					"tookMs": 1300,
+					"digest": {
+						"source": "11b874ff1ae832ba9a3503af9cd0842db844b289"
+					},
+					"steps": 17
+				}
+			}
 		}
 	}
 }

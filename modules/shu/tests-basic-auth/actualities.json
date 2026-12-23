@@ -1,6 +1,70 @@
 {
 	"$schema": "../../../node_modules/@haibun/cli/haibun-cli-actualities.schema.json",
-	"linux-x64-16x-amd-ryzen-7-pro-7840u-w-radeon-780m-graphics": {},
+	"linux-x64-16x-amd-ryzen-7-pro-7840u-w-radeon-780m-graphics": {
+		"7f94ea4176b394da": {
+			"actuality": {
+				"text": "modules/shu/tests-basic-auth, node_modules/@haibun/web-playwright/waypoints",
+				"status": "passed",
+				"tookMs": 2800,
+				"digest": {
+					"sources": "6b35aa14a64d295615e4e01429d9a263d2e931f69c5e252c2c82d37b1ffac7d6"
+				}
+			},
+			"features": {
+				"/features/behind-basic-auth.feature.ts": {
+					"text": "A page behind basic auth",
+					"status": "passed",
+					"tookMs": 1600,
+					"digest": {
+						"source": "911ae0339c59c4e245865d82d6262ea1c84f849a"
+					},
+					"steps": 40
+				}
+			}
+		},
+		"a5bd3dadf3171fc6": {
+			"actuality": {
+				"text": "modules/shu/tests-basic-auth, node_modules/@haibun/web-playwright/waypoints",
+				"status": "passed",
+				"tookMs": 2700,
+				"digest": {
+					"sources": "281a80e50766ef1c28b04c325825fc17bcbb01c452fcfd480ed0bbea81ec311c"
+				}
+			},
+			"features": {
+				"/features/behind-basic-auth.feature.ts": {
+					"text": "A page behind basic auth",
+					"status": "passed",
+					"tookMs": 1500,
+					"digest": {
+						"source": "911ae0339c59c4e245865d82d6262ea1c84f849a"
+					},
+					"steps": 40
+				}
+			}
+		},
+		"d39d145e63db6708": {
+			"actuality": {
+				"text": "modules/shu/tests-basic-auth, node_modules/@haibun/web-playwright/waypoints",
+				"status": "passed",
+				"tookMs": 2600,
+				"digest": {
+					"sources": "c7b7ea331872a15ed2437b0695602c31cd67e207e3d6adc2710821743c278be5"
+				}
+			},
+			"features": {
+				"/features/behind-basic-auth.feature.ts": {
+					"text": "A page behind basic auth",
+					"status": "passed",
+					"tookMs": 1500,
+					"digest": {
+						"source": "911ae0339c59c4e245865d82d6262ea1c84f849a"
+					},
+					"steps": 40
+				}
+			}
+		}
+	},
 	"linux-x64-20x-12th-gen-intel-core-i7-12700k": {},
 	"linux-x64-4x-intel-xeon-processor-2-10ghz": {},
 	"linux-x64-4x-intel-xeon-processor-2-30ghz": {},
