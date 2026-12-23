@@ -327,7 +327,11 @@ export class ShuRecordSteps extends ShuElement<typeof RecordStepsStateSchema> {
 					?inline=${step.invoke === CALL_INVOKE.inline}
 					verb=${step.verb}
 					.fills=${step.waypointFills}
-					@step-success=${(e: CustomEvent<unknown>) => this.#onStepSuccess(step, e.detail)}
+					@step-success=${(e: CustomEvent<unknown>) => {
+						// The record's steps report each success once, in their own event, whether a form or a press made the call.
+						e.stopPropagation();
+						this.#onStepSuccess(step, e.detail);
+					}}
 					@step-error=${(e: CustomEvent<TPageRefusal>) => this.#onStepError(step, e.detail)}
 					@step-cancel=${() => this.setState({ activeStep: undefined })}
 				></shu-step-caller>

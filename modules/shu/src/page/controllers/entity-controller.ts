@@ -6,7 +6,7 @@ import type { TWritten } from "../pipelines/call-step.js";
 import { unreadView, type TAnnotationDraft, type TEntityView } from "../domains/entity.js";
 import { LOAD_STATUS } from "../domains/load.js";
 import { hasEventStream, pageRecords } from "../root.js";
-import { callStep, recordRead, recordReadAt } from "./read-controller.js";
+import { callStep, recordReadAt } from "./read-controller.js";
 import { subscribeBatchedEvents } from "./event-stream-controller.js";
 import { isOffline } from "./hydration-controller.js";
 import { reportToRun } from "./client-log-controller.js";
@@ -19,7 +19,6 @@ const scope = (): OpenRecord.TOpenScope => ({
 	offline: isOffline(),
 	subscribe: hasEventStream() ? ({ onQuads, onReconnect }) => subscribeBatchedEvents({ onBatch: (events) => onQuads(extractQuadsFromEvents(events)), onReconnect }) : undefined,
 	readAt: recordReadAt,
-	read: recordRead,
 	annotations: {
 		call: callStep,
 		quads: (pattern) => cachedGraph().query(pattern),

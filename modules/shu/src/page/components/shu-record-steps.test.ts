@@ -24,6 +24,7 @@ import { WAYPOINT_ENSURE_METHOD, WAYPOINT_OUTCOME_PARAM } from "@haibun/core/lib
 import type { TCallLink } from "@haibun/core/lib/domains/hypermedia.js";
 import { SHU_TARGETS, stepCallKey } from "../../domains/concern-targets.js";
 import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
+import { SHU_EVENT } from "../../domains/elements.js";
 
 const PERMIT = "Permit";
 
@@ -162,8 +163,11 @@ describe("<shu-record-steps>", () => {
 		expect(caller).not.toBeNull();
 		expect(caller?.getAttribute("step")).toBe("Permits-renewPermit");
 
-		caller?.dispatchEvent(new CustomEvent("step-success", { detail: { ok: true } }));
+		const reported = vi.fn();
+		el.addEventListener(SHU_EVENT.STEP_SUCCESS, reported);
+		caller?.dispatchEvent(new CustomEvent(SHU_EVENT.STEP_SUCCESS, { bubbles: true, composed: true, detail: { ok: true } }));
 		await el.updateComplete;
+		expect(reported, "a form's success is reported once").toHaveBeenCalledOnce();
 
 		const outcome = el.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["record-step-outcome"]));
 		expect(outcome).not.toBeNull();

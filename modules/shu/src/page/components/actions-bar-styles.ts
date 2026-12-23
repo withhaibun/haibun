@@ -23,7 +23,6 @@ const STYLES = css`
 		padding: var(--shu-space-2) var(--shu-space-3); flex-wrap: wrap;
 		border-bottom: var(--shu-border-w) solid var(--shu-border);
 	}
-	.filter-bar .select-filter { width: auto; flex: 0 0 auto; }
 	.filter-bar .text-search { flex: 1 1 20ch; min-width: 16ch; }
 	.filter-bar .expression { flex: 1 1 30ch; min-width: 20ch; }
 	shu-step-caller {

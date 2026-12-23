@@ -206,6 +206,12 @@ describe("shu-column-strip activation invariant", () => {
 		strip.addPane(opened);
 		await settled();
 		expect(opened.shadowRoot?.activeElement, "a column Enter opened takes the focus").toBe(titleOf(opened));
+		one.dispatchEvent(arrow("Enter"));
+		one.dispatchEvent(new Event("pointerdown", { bubbles: true, composed: true }));
+		const later = makePane("E");
+		strip.addPane(later);
+		await settled();
+		expect(later.shadowRoot?.activeElement, "a column opened after a press leaves the focus where the person is").toBeNull();
 	});
 
 	it("isn't itself focusable, so a press on a column's content starts the keyboard's order there, and its title is its keyboard stop", async () => {

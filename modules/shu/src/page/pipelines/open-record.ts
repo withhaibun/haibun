@@ -36,13 +36,12 @@ export const MOST_UNSHOWN = 50;
 export type TRecordStore = { entries: Map<string, TEntry>; followers: Set<TRecordFollower>; unsubscribe: (() => void) | undefined };
 
 /** What an open reads: the store, whether the page carries a record of actuality, the subscription to observed quads where
- *  the page has an event stream, with the stream opening again after a break, the reads of a record and of a body, a call, the reads of notes, and a diagnostic report. */
+ *  the page has an event stream, with the stream opening again after a break, the read of a record, the reads of notes, and a diagnostic report. */
 export type TOpenScope = {
 	store: TRecordStore;
 	offline: boolean;
 	subscribe: ((follow: { onQuads: (quads: TQuad[]) => void; onReconnect: () => void }) => () => void) | undefined;
 	readAt: (label: string, id: string, accessLevel: AccessQueryLevel) => Promise<TCallOutcome<TIndividualWithEdges>>;
-	read: (label: string, id: string) => Promise<TCallOutcome<TIndividualWithEdges>>;
 	annotations: TAnnotationScope;
 	report: (message: string) => void;
 };

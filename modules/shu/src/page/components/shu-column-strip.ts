@@ -77,6 +77,7 @@ export class ShuColumnStrip extends ShuElement<typeof EmptyStateSchema> {
 		this.autoListen(this, SHU_EVENT.COLUMN_MINIMIZE, this.handlePaneMinimize as EventListener);
 		this.autoListen(this, SHU_EVENT.COLUMN_DOCK, this.handlePaneDock);
 		this.autoListen(this, "keydown", this.onKey);
+		this.autoListen(this, "pointerdown", () => (this.#focusOpened = false));
 		// A pane titled anew, as a record's pane once its record is read, is stated to the breadcrumb.
 		this.#observers.attributes(this, ["label"], true, () => this.publishPanes());
 		// How many columns fit is read from the strip's width, so a window made wider or narrower lays them out again.
@@ -163,7 +164,7 @@ export class ShuColumnStrip extends ShuElement<typeof EmptyStateSchema> {
 		revealInDocument(pane, { behavior: SCROLL_BEHAVIOR, block: NEAREST, inline: NEAREST });
 	}
 
-	/** Whether the next pane added was opened by Enter on an item, so the strip focuses it. */
+	/** Whether the next pane added was opened by Enter on an item, so the strip focuses it. A later key or press ends that. */
 	#focusOpened = false;
 
 	/** Add a new pane (appends at end). A pane arriving minimized, pre-marked by the pane strip or restored from its persisted state on attach, never takes activation or scroll. */
