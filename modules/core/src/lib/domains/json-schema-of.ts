@@ -66,6 +66,20 @@ export const UI_ONLY = "uiOnly";
 /** Marks `schema` as a field that only the page sets. */
 export const uiOnly = <T extends z.ZodType>(schema: T): T => schema.meta({ [UI_ONLY]: true });
 
+/** The refusal of a record that states `field` and leaves out `needed`, which every record that states `field` holds. */
+export const dependentFieldRefusal = (needed: string, field: string): string => `${needed} is required where ${field} is stated`;
+
+/** Returns `schema` requiring, of a record that states a field `needs` names, each field `needs` lists for it, as JSON Schema's `dependentRequired` keyword states it. */
+export function dependentRequired<S extends z.ZodRawShape>(schema: z.ZodObject<S>, needs: { [Field in keyof S & string]?: readonly (keyof S & string)[] }): z.ZodObject<S> {
+	return schema
+		.superRefine((record: Record<string, unknown>, ctx) => {
+			for (const [field, needed] of Object.entries<readonly string[] | undefined>(needs))
+				for (const name of record[field] === undefined ? [] : (needed ?? []))
+					if (record[name] === undefined) ctx.addIssue({ code: "custom", path: [name], message: dependentFieldRefusal(name, field) });
+		})
+		.meta({ ...schema.meta(), dependentRequired: needs });
+}
+
 /** Returns `schema` without the fields `uiOnly` marks, at any depth, and without their names in each `required` list. */
 export function withoutUiOnly(schema: Record<string, unknown>): Record<string, unknown> {
 	const kept = Object.entries(schema).map(([key, value]) => {

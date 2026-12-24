@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import * as z from "zod";
 import { Access, BODY_DIGEST, BODY_LABEL, LinkRelations } from "../../domains/resources.js";
 import { bodyDigestWithoutFormsRefusal, bodyFormWithoutTextRefusal, withBodies } from "./unit-bodies.js";
 import { MEDIA_TYPE } from "../../domains/media-types.js";
@@ -16,7 +17,10 @@ import {
 	preferredReading,
 	readingKey,
 	readingsOf,
+	storedFieldsOf,
 } from "./bodies.js";
+import { dependentRequired } from "../../domains/json-schema-of.js";
+import { fromJsonText } from "../../domains/json-text.js";
 
 const CONTENT = LinkRelations.CONTENT.rel;
 /** A type whose records link their Bodies. */
@@ -40,6 +44,18 @@ describe("a Body's text, chosen among its forms", () => {
 		expect(() => preferredMediaType([], "a Body")).toThrow(bodyNoTextRefusal("a Body"));
 		expect(() => preferredMediaType([MEDIA_TYPE.plain, MEDIA_TYPE.plain], "a Body")).toThrow(bodyTwoTextsRefusal("a Body", [MEDIA_TYPE.plain, MEDIA_TYPE.plain]));
 		expect(() => preferredMediaType([MEDIA_TYPE.plain, MEDIA_TYPE.json], "a Body")).toThrow(bodyUnrankedRefusal("a Body", [MEDIA_TYPE.plain, MEDIA_TYPE.json], [MEDIA_TYPE.json]));
+	});
+});
+
+describe("the stored fields of a type with content fields", () => {
+	const Grant = z.object({ id: z.string(), parent: z.string().optional(), expires: z.string().optional(), document: z.string() }).strict();
+	const stored = storedFieldsOf(fromJsonText(dependentRequired(Grant, { parent: ["expires"] })), [{ field: "document", mediaType: MEDIA_TYPE.json }], "Grant");
+
+	it("are its schema's without the content fields, strict where the schema is, and under the schema's rules over several fields", () => {
+		expect(stored.safeParse({ id: "root" }).success).toBe(true);
+		expect(stored.safeParse({ id: "grant", parent: "root", expires: "2030-01-01T00:00:00Z" }).success).toBe(true);
+		expect(stored.safeParse({ id: "grant", parent: "root" }).error?.issues).toMatchObject([{ path: ["expires"] }]);
+		expect(stored.safeParse({ id: "root", document: "{}" }).success, "a Body holds the content field").toBe(false);
 	});
 });
 

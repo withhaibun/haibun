@@ -180,17 +180,17 @@ export function preferredReading<T extends { media: string; text?: string }>(rea
 const STORED_FIELDS = new WeakMap<z.ZodType, z.ZodType>();
 
 /** Returns the schema of a record's stored fields: its type's schema without the content fields its Bodies hold, since a store
- *  writes each content field as a form of a Body the record owns. A type without content fields stores its schema's fields. `label` names the type in a refusal. Throws where the schema
- *  doesn't state its fields as an object. */
+ *  writes each content field as a form of a Body the record owns. A rule of the type over several fields holds of the stored ones, so it names no content field.
+ *  A type without content fields stores its schema's fields. `label` names the type in a refusal. Throws where the schema doesn't state its fields as an object. */
 export function storedFieldsOf(schema: z.ZodType, contents: readonly TContentField[] | undefined, label: string): z.ZodType {
 	if (contents === undefined || contents.length === 0) return schema;
-	const held = STORED_FIELDS.get(schema);
-	if (held !== undefined) return held;
+	const known = STORED_FIELDS.get(schema);
+	if (known !== undefined) return known;
 	const object = unwrapToObject(schema);
 	if (object === null) throw new Error(`${label}'s schema isn't an object schema, so the fields of its records can't be determined. Declare the schema as an object.`);
-	// omit keeps the object's handling of a field it doesn't declare, as a strict schema refuses one.
-	const omitted: Record<string, true> = Object.fromEntries(contents.flatMap(({ field }) => (field in object.shape ? [[field, true as const]] : [])));
-	const stored = object.omit(omitted as Record<string, true> & Record<number, never>);
+	// A clone keeps the object's handling of a field it doesn't declare, as a strict schema refuses one, and its rules over several fields, which `omit` refuses.
+	const held = new Set(contents.map(({ field }) => field));
+	const stored = object.clone({ ...object.def, shape: Object.fromEntries(Object.entries(object.shape).filter(([field]) => !held.has(field))) });
 	STORED_FIELDS.set(schema, stored);
 	return stored;
 }
