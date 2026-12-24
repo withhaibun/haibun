@@ -10,7 +10,7 @@
  */
 import { describe, it, expect } from "vitest";
 import { CAPTURE, DEFAULT_DEST } from "@haibun/core/lib/domains/protocol.js";
-import { getDefaultWorld, getTestWorldWithOptions } from "@haibun/core/lib/test/lib.js";
+import { getDefaultWorld, getTestWorldWithOptions, TEST_BASE_OPTIONS } from "@haibun/core/lib/test/lib.js";
 import { relative, resolve } from "path";
 import { artifactOutsideRefusal, type AStorage } from "../domains/storage.js";
 import { OBSCURED_VALUE } from "@haibun/core/lib/steps/domains/secrets.js";
@@ -105,6 +105,14 @@ export function describeStorage(name: string, make: () => AStorage, root: string
 			expect(storage.removeArtifactFile(key, saved.baseRelativePath), "a file already gone isn't an error").toEqual({ gone: resolve(saved.absolutePath) });
 		});
 
+		it("saves an artifact in a recording's container under the working directory, which its container mounts, and addresses and removes it there", async () => {
+			const storage = withWorld(make(), getTestWorldWithOptions({ options: { ...TEST_BASE_OPTIONS, HOST_PROJECT_DIR: "/home/person/project" }, moduleOptions: {} }));
+			const { key } = storage.getWorld().tag;
+			const saved = await storage.saveArtifact("hosted.png", Buffer.from("an artifact"), "image");
+			expect(saved.absolutePath).toBe(resolve(CAPTURE, DEFAULT_DEST, key, saved.baseRelativePath));
+			expect(storage.removeArtifactFile(key, saved.baseRelativePath)).toEqual({ removed: saved.absolutePath });
+		});
+
 		it("saves a text artifact with each of actuality's secrets obscured, and a binary artifact as it is", async () => {
 			const storage = withWorld(make());
 			const secret = "s3cr3t-pass";
@@ -148,7 +156,7 @@ export function describeStorage(name: string, make: () => AStorage, root: string
 }
 
 /** Returns `storage` with a world, whose options and tag locate the artifact directory. */
-function withWorld(storage: AStorage): AStorage {
-	storage.world = getDefaultWorld();
+function withWorld(storage: AStorage, world = getDefaultWorld()): AStorage {
+	storage.world = world;
 	return storage;
 }

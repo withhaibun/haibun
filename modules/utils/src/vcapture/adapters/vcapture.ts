@@ -9,7 +9,7 @@ import { HOST_PROJECT_DIR } from "@haibun/core/lib/domains/actual-uri.js";
 import { BASE_PREFIX } from "@haibun/core/lib/domains/protocol.js";
 import { errorDetail } from "@haibun/core/lib/domains/util.js";
 
-/** The environment variable that passes a run in a recording's container the directory where the container mounts the project. */
+/** The environment variable that passes a run in a recording's container the project's directory on the host. */
 const PROJECT_DIR_ENV = `${BASE_PREFIX}${HOST_PROJECT_DIR}`;
 
 export type TCaptureOptions = {

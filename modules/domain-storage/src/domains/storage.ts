@@ -4,8 +4,8 @@
  */
 import { isAbsolute, resolve, relative, sep } from "path";
 import * as z from "zod";
-import { CAPTURE, OK } from "@haibun/core/lib/domains/protocol.js";
-import { captureLocator } from "@haibun/core/lib/domains/capture-locator.js";
+import { OK } from "@haibun/core/lib/domains/protocol.js";
+import { artifactRootOf, captureLocator } from "@haibun/core/lib/domains/capture-locator.js";
 import type { TModuleOptions, TBaseOptions } from "@haibun/core/lib/world.js";
 import type { TTag } from "@haibun/core/lib/domains/ttag.js";
 import type { IFile, TStorageFiles } from "../ports.js";
@@ -29,9 +29,6 @@ const FileListSchema = z.object({ files: z.array(z.object({ name: z.string() }))
 /** The domain of the files a directory holds. */
 const DOMAIN_FILE_LIST = "file-list";
 
-/**
- * Result from saveArtifact with paths for different consumption contexts.
- */
 /** The refusal of a path that holds no file or directory. */
 export const noFileRefusal = (where: string): string => `no file exists at ${where}`;
 
@@ -39,6 +36,7 @@ export const noFileRefusal = (where: string): string => `no file exists at ${whe
 export const artifactOutsideRefusal = (filename: string, dir: string): string =>
 	`an artifact can't be saved as ${JSON.stringify(filename)}, which is outside its directory ${dir}. Name a file in that directory.`;
 
+/** A saved artifact's paths, one for each reader. */
 export interface TSavedArtifact {
 	/** Absolute path where file was saved */
 	absolutePath: string;
@@ -124,7 +122,7 @@ export abstract class AStorage extends AStepper implements IHasCycles {
 
 	/** Returns the instance's artifact directory (capture/DEST), which holds the directory of each actuality's artifacts. */
 	getArtifactRoot(): string {
-		return `./${CAPTURE}/${this.getWorld().options.DEST}`;
+		return artifactRootOf(this.getWorld().options);
 	}
 
 	/**

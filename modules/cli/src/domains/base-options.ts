@@ -77,7 +77,10 @@ export class BaseOptions implements IHasOptions {
 			desc: "the DID of this instance, such as a did:web whose document the instance serves. A value that isn't a DID becomes did:site:<value>. When unset, the instance is did:site:<HOST_ID>",
 			parse: stringOrError,
 		},
-		HOST_PROJECT_DIR: { desc: "the directory where a recording's container mounts the project, from which a run writes the paths it reports", parse: stringOrError },
+		HOST_PROJECT_DIR: {
+			desc: "the project's directory on the host, which a recording's container mounts as its working directory. The address of each file a run reports is under it",
+			parse: stringOrError,
+		},
 	};
 }
 
