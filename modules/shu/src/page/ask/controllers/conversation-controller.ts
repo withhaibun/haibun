@@ -24,11 +24,12 @@ import * as Sessions from "../pipelines/sessions.js";
 import * as Turn from "../pipelines/start-turn.js";
 import * as Allowance from "../pipelines/turn-allowance.js";
 
-export { askDraft, sessionsRead, turnAllowance } from "../root.js";
+export { askCarries, askDraft, sessionsRead, turnAllowance } from "../root.js";
 export { STOPPED_BY_THE_READER, inFlight, turnEnded, type TAskedTurn, type TConversationState } from "../domains/conversation.js";
 export { CLOSED_CONVERSATION, askRefusal } from "../machines/conversation.js";
 export { transcript } from "../derivations/transcript.js";
 export { nextQuestion } from "../derivations/next-question.js";
+export { putBack, questionStates, takenFrom } from "../derivations/question-draft.js";
 export { TURN_ALLOWANCE_KEPT_AS } from "../pipelines/turn-allowance.js";
 export type { TTurnRequest } from "../pipelines/start-turn.js";
 

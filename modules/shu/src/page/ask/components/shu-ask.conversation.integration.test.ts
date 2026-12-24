@@ -31,7 +31,16 @@ import "../../components/shu-combobox.js";
 import { ShuActivityHistory } from "../../components/shu-activity-history.js";
 import { AS_BRANCH_OF_TURN, FORK_STARTS_BRANCH, ShuAsk, NEW_CONVERSATION, removeFileLabel } from "./shu-ask.js";
 import { CONVERSATION_OPENING, TURN_IN_FLIGHT } from "../domains/conversation.js";
-import { CLOSED_CONVERSATION, STOPPED_BY_THE_READER, askDraft, conversationState, dispatchConversationEvent, openConversation } from "../controllers/conversation-controller.js";
+import { CARRIES_NOTHING } from "../domains/question-draft.js";
+import {
+	CLOSED_CONVERSATION,
+	STOPPED_BY_THE_READER,
+	askCarries,
+	askDraft,
+	conversationState,
+	dispatchConversationEvent,
+	openConversation,
+} from "../controllers/conversation-controller.js";
 import { CONVERSATION_PARAM, SHU_ATTR, SHU_TAG } from "../../../domains/elements.js";
 import { pagePreferences, embeddedPageView } from "../../root.js";
 import { HASH_WRITE, hashParam, mergeHashParams } from "../../controllers/hash-controller.js";
@@ -168,7 +177,9 @@ beforeEach(async () => {
 	await nextTask();
 	conversationState.set(CLOSED_CONVERSATION);
 	currentSubjectState.set(INITIAL_SUBJECT);
-	for (const list of [stated, sent, turnSeqPaths, sessionReads, recordReads, creates]) list.length = 0;
+	askDraft.set("");
+	askCarries.set(CARRIES_NOTHING);
+	for (const list of [stated, sent, turnSeqPaths, sessionReads, recordReads, creates, keptFiles]) list.length = 0;
 	recordRead = () => ({});
 	created = () => ({});
 	streamFails = undefined;
@@ -281,8 +292,6 @@ describe("a question refused", () => {
 });
 
 describe("the question being written", () => {
-	beforeEach(() => askDraft.set(""));
-
 	/** Write in the input, as a reader types. */
 	const write = (pane: Driven, text: string): void => {
 		chatInput(pane).value = text;
@@ -341,6 +350,84 @@ describe("a question not sent", () => {
 		expect(conversationState.get().asked, "the next question is not refused as in flight").toBeNull();
 		expect(chatInput(pane).value).toBe("what does this say");
 		expect(refusalOn(pane)).toContain("BigInt");
+	});
+
+	describe("keeps what the question carries with its text", () => {
+		const forkingLine = (pane: Driven) => pane.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["chat-forking"])) ?? null;
+		const discussingLine = (pane: Driven) => pane.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["chat-discussing"])) ?? null;
+		/** The earlier question a case edits, which was about `EMAIL` and replied to `RESTORED`. */
+		const EDITED = { prompt: "what is this", patterns: EMAIL.bundle.patterns, inReplyTo: RESTORED, send: false };
+		/** The discussion a case opens, about another record. */
+		const DISCUSSED = { patterns: OTHER.bundle.patterns, inReplyTo: question("0.1.3") };
+
+		it("where an edited question is sent while the conversation opens, so sending it again replies where that question did", async () => {
+			const { pane } = await aPage();
+			await pane.fork(EDITED);
+			pickSession(pane, RESTORED);
+			await submit(pane, EDITED.prompt);
+			expect(refusalOn(pane)).toBe(CONVERSATION_OPENING);
+			await answerTheSessionRead();
+			await pane.updateComplete;
+			expect(forkingLine(pane), "the line that names the edit stays").not.toBeNull();
+			await submit(pane, EDITED.prompt);
+			expect(sent.at(-1)).toMatchObject({ inReplyTo: RESTORED, patterns: EMAIL.bundle.patterns });
+		});
+
+		it("where actuality refuses it before recording it, so sending it again names its files, and an image keeps its thumbnail until then", async () => {
+			const DOOR = { name: "door.png", type: "image/png" };
+			const released = vi.spyOn(URL, "revokeObjectURL");
+			const { pane } = await aPage();
+			const control = inside<HTMLInputElement>(pane.shadowRoot, "input[type=file]");
+			Object.defineProperty(control, "files", { value: [new File(["png"], DOOR.name, { type: DOOR.type })], configurable: true });
+			control.dispatchEvent(new Event("change"));
+			await vi.waitFor(() => expect(pane.shadowRoot?.querySelector(".ask-files img")).not.toBeNull());
+			refusedBeforeRecording = "the model isn't offered";
+			await submit(pane, "what does the door look like");
+			await vi.waitFor(() => expect(chatInput(pane).value).toBe("what does the door look like"));
+			await pane.updateComplete;
+			expect(pane.shadowRoot?.querySelector(".ask-files img"), "the file returns with the text").not.toBeNull();
+			expect(released, "the thumbnail shown still has its image").not.toHaveBeenCalled();
+			refusedBeforeRecording = undefined;
+			await submit(pane, "what does the door look like");
+			expect(sent.at(-1)?.patterns).toEqual(expect.arrayContaining([{ kind: DENOTES.individual, ...keptAs(DOOR.name) }]));
+			stream.finish?.();
+			await vi.waitFor(() => expect(released, "the recorded question releases it").toHaveBeenCalledTimes(1));
+			released.mockRestore();
+		});
+
+		it("where no model is offered to receive it, so the discussion stays", async () => {
+			catalog = () => ({ ...A_CATALOG, vertices: [], ...counted(0) });
+			const { pane } = await aPage();
+			await pane.discuss(DISCUSSED);
+			await submit(pane, "why is this refuted");
+			expect(sent).toHaveLength(0);
+			expect(refusalOn(pane)).not.toBeNull();
+			expect(discussingLine(pane)).not.toBeNull();
+		});
+
+		it("where the pane closes and opens again, so an edited question still replies where it did", async () => {
+			conversationState.set({ status: "open", session: RESTORED, turns: [], asked: null });
+			const { pane } = await aPage();
+			await pane.fork(EDITED);
+			pane.remove();
+			const reopened = await aPane();
+			expect(chatInput(reopened).value).toBe(EDITED.prompt);
+			expect(forkingLine(reopened)).not.toBeNull();
+			await submit(reopened, EDITED.prompt);
+			expect(sent.at(-1)).toMatchObject({ inReplyTo: RESTORED, patterns: EMAIL.bundle.patterns });
+		});
+
+		it("as one branch, so a discussion opened during an edit replaces it, an edit opened during a discussion replaces that, and the line shown is what is sent", async () => {
+			conversationState.set({ status: "open", session: RESTORED, turns: [], asked: null });
+			const { pane } = await aPage();
+			await pane.fork(EDITED);
+			await pane.discuss(DISCUSSED);
+			expect([forkingLine(pane), discussingLine(pane)].map((line) => line !== null)).toEqual([false, true]);
+			await pane.fork(EDITED);
+			expect([forkingLine(pane), discussingLine(pane)].map((line) => line !== null)).toEqual([true, false]);
+			await submit(pane, EDITED.prompt);
+			expect(sent.at(-1)).toMatchObject({ inReplyTo: RESTORED, patterns: EMAIL.bundle.patterns });
+		});
 	});
 
 	it("while a turn is in flight, is not refused again for a conversation the reader opens after the turn ended", async () => {
@@ -523,7 +610,6 @@ describe("the ask and the active record", () => {
 			expect.arrayContaining([DOOR, LEASE].map((file) => ({ kind: DENOTES.individual, ...keptAs(file.name) }))),
 		);
 		expect(pane.shadowRoot?.querySelectorAll(".ask-files"), "the files went with the question").toHaveLength(0);
-		keptFiles.length = 0;
 	});
 
 	it("offers a file control only where the conversation holds a step that keeps a question's file", async () => {
@@ -550,7 +636,6 @@ describe("the ask and the active record", () => {
 		expect(sent.at(-1)?.patterns, "the question names the kept file").toEqual(expect.arrayContaining([{ kind: DENOTES.individual, ...keptAs(NOTE.name) }]));
 		holdingKeeps = false;
 		heldKeeps.length = 0;
-		keptFiles.length = 0;
 	});
 
 	it("activates each note its turn records with the turn's bundle, and the note leads while the bar is open", async () => {

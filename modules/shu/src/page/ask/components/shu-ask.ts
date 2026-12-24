@@ -42,14 +42,26 @@ import {
 } from "../../controllers/catalog-controller.js";
 import type { TComboboxOption, TDiscussion, TPassageQuote, TQuestionAgain, TQuestionFork } from "../../../domains/schemas.js";
 import { ConversationModelSchema, ConversationProviderSchema, type TConversationModel, type TConversationProvider } from "@haibun/core/lib/conversation/domains/conversation.js";
-import { anIndividual, type TContextIndividual, type TContextPattern } from "@haibun/core/lib/conversation/domains/context-patterns.js";
+import { anIndividual, type TContextPattern } from "@haibun/core/lib/conversation/domains/context-patterns.js";
 import { LinkRelations, NOTE_LABEL } from "@haibun/core/lib/domains/resources.js";
 import { RecordedCallSchema } from "../../derivations/step-products.js";
 import { STATUS, TRACE_RECORD } from "@haibun/core/lib/domains/protocol.js";
 import { currentSubjectState } from "../../controllers/subject-controller.js";
 import { SignalController } from "../../controllers/signal-controller.js";
-import { nextQuestion, startTurn, allowForTurns, readTurnAllowance, turnAllowance, withdrawFromTurns } from "../controllers/conversation-controller.js";
 import {
+	nextQuestion,
+	putBack,
+	questionStates,
+	startTurn,
+	takenFrom,
+	allowForTurns,
+	readTurnAllowance,
+	turnAllowance,
+	withdrawFromTurns,
+} from "../controllers/conversation-controller.js";
+import { BRANCHES_FROM, CARRIES_NOTHING, type TAddedFile, type TQuestionCarries } from "../domains/question-draft.js";
+import {
+	askCarries,
 	askDraft,
 	closeConversation,
 	conversationState,
@@ -136,10 +148,6 @@ function modelTypes(): string[] {
 		return providers === undefined ? [targets] : [targets, providers];
 	});
 }
-/** A file the reader added to a question: its name, the record actuality keeps it as, and the page's own copy of it where
- *  it is an image. */
-type TAddedFile = { name: string; record: TContextIndividual; shown?: string };
-
 /** What the chat stores between visits: the model that receives a question, and how many chained tool calls a turn may make.
  *  The view hash addresses the conversation, so the chat doesn't store it. */
 const ChatSchema = z.object({
@@ -160,25 +168,17 @@ function fitToText(input: HTMLTextAreaElement): void {
 	input.style.height = `${input.scrollHeight}px`;
 }
 
-/** Put a question that wasn't sent back in the input and in the page's draft, where the reader hasn't written another. */
-function restoreQuestion(input: HTMLTextAreaElement, prompt: string): void {
-	input.value ||= prompt;
-	askDraft.set(input.value);
+/** Changes what the question being written carries. */
+const carry = (change: Partial<TQuestionCarries>): void => askCarries.set({ ...askCarries.get(), ...change });
+
+/** Releases the page's own copies of the images among `files`, which no view shows. */
+function releaseImages(files: readonly TAddedFile[]): void {
+	for (const { shown } of files) if (shown) URL.revokeObjectURL(shown);
 }
 
 /** The key of a refused call: its turn's question, its step and its arguments, so two calls of one step with other arguments, or of
  *  another turn, run apart. The step leads the key, so a reader locates a call's control by its step. */
 const runKey = (askId: string, { step, args }: TRefusedCall): string => `${step} ${askId} ${JSON.stringify(args)}`;
-
-/** A discussion the next question carries, with the assertion set its branch runs under once the reader assumed otherwise. */
-type TDiscussing = TDiscussion & { readonly assuming?: TIndividualAddress };
-
-/** The records the next question of `discussing` names: the discussion's, and the assertion set its branch runs under, by which the
- *  branch's turns name the set. */
-const discussedPatterns = ({ patterns, assuming }: TDiscussing): TContextPattern[] => [
-	...patterns,
-	...(assuming === undefined ? [] : [anIndividual(assuming.persistedAs, assuming.id)]),
-];
 
 /** How a call the reader ran ended: as the record of its step, as proved under the assertion set of its branch, which records no step,
  *  or as refused. */
@@ -275,23 +275,11 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 	#refusal: TPageRefusal | undefined = undefined;
 	/** The records of the site's store a typed link in the question can name. */
 	readonly #links = new LinkCompletionController(this, searchLinkTargets, linkVocabulary);
-	/** The files the reader added to the question being written: the record actuality keeps each as, which the question
-	 *  names among the records it is about, and the page's own copy of an image, which it shows. */
-	#files: TAddedFile[] = [];
 	/** Whether the disclosure of the added files is open. */
 	#filesOpen = false;
 	/** Each refused call the reader ran, by its turn, its step and its arguments: running, or how it ended. A call is marked running
 	 *  before its request is sent, so a second press doesn't run it twice. */
 	#ran = new Map<string, TRan>();
-	/** The records of the steps the reader ran since the last question, each with the session of its turn, which the next question
-	 *  of that session names among the records it is about, so the model reads what each step did. */
-	#runsCarried: Array<{ session: string | null; pattern: TContextPattern }> = [];
-	/** A question from the history put in the input to edit: the records it was about and the turn it replied to, which
-	 *  the edited question is sent with in place of the active record and the bar's turn. */
-	#forking: Omit<TQuestionFork, "prompt" | "send"> | null = null;
-	/** The records a badge's Discuss control added to the next question, the turn it replies to where the badge is inside a turn, the
-	 *  assertion the badge's state rests on, and the assertion set the reader assumed in its place. */
-	#discussing: TDiscussing | null = null;
 	/** Whether the discussion's assertion set is being written, and the refusal of its last write. */
 	#assumeWriting = false;
 	#assumeRefused: TPageRefusal | null = null;
@@ -322,6 +310,7 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 		// What this page has read of a session sets what the list shows each gained, so opening one states the list again.
 		this.watchSignal(sessionsRead);
 		this.watchSignal(turnAllowance);
+		this.watchSignal(askCarries);
 		this.watchSignal(embeddedPageView);
 		readTurnAllowance().catch((err: unknown) => reportToRun("error", "shu-ask", `what this page allows its turns was not read: ${errorDetail(err)}`));
 	}
@@ -447,9 +436,9 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 	// U-DECISION: an edited earlier question states its branch on one line beside the draft, with Cancel, rather than a block above the line.
 	/** The line beside the draft that states a question from the history is being edited, with the control that cancels the edit. */
 	private forkingTemplate(): TemplateResult | typeof nothing {
-		if (this.#forking === null) return nothing;
+		if (askCarries.get().branch?.from !== BRANCHES_FROM.question) return nothing;
 		return html`<span class="forking" ${roleOf("status")} data-concern=${SHU_CONCERNS["chat-forking"]}
-			>Editing an earlier question. ${FORK_STARTS_BRANCH} <button type="button" @click=${this.onCancelFork}>Cancel</button></span
+			>Editing an earlier question. ${FORK_STARTS_BRANCH} <button type="button" @click=${this.onCancelBranch}>Cancel</button></span
 		>`;
 	}
 
@@ -457,8 +446,8 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 	 *  removes them. A discussion of a badge whose state rests on an assertion offers "Assume otherwise", which writes the assertion set
 	 *  that states the assertion's other outcome; the line then names the set, which the branch's steps run under. */
 	private discussingTemplate(): TemplateResult | typeof nothing {
-		const discussing = this.#discussing;
-		if (discussing === null) return nothing;
+		const discussing = askCarries.get().branch;
+		if (discussing?.from !== BRANCHES_FROM.discussion) return nothing;
 		const { assertion, assuming, inReplyTo } = discussing;
 		const records = discussing.patterns.flatMap((pattern) => (pattern.kind === DENOTES.individual ? [recordRef({ persistedAs: pattern.persistedAs, id: pattern.id })] : []));
 		const other = assertion === undefined || assuming !== undefined ? undefined : otherOutcome(assertion.outcome);
@@ -480,7 +469,7 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 						@click=${this.onAssumeOtherwise}
 					>Assume otherwise</button>`
 			}
-			<button type="button" @click=${this.onCancelDiscussion}>Cancel</button>
+			<button type="button" @click=${this.onCancelBranch}>Cancel</button>
 			${refused === null ? nothing : refusalTpl(refused, { target: SHU_CONCERNS["chat-assume-refusal"] })}</span
 		>`;
 	}
@@ -488,16 +477,16 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 	/** Writes the assertion set that states the other outcome of the assertion the discussed badge's state rests on, and adds the set to
 	 *  the discussion, or shows the refusal of its write. A discussion the reader cancelled or replaced during the write doesn't take it. */
 	private onAssumeOtherwise = async (): Promise<void> => {
-		const discussing = this.#discussing;
-		if (discussing?.assertion === undefined || this.#assumeWriting) return;
+		const discussing = askCarries.get().branch;
+		if (discussing?.from !== BRANCHES_FROM.discussion || discussing.assertion === undefined || this.#assumeWriting) return;
 		this.#assumeWriting = true;
 		this.#assumeRefused = null;
 		this.requestUpdate();
 		const written = await writeAssumedOtherwise(discussing.assertion);
 		this.#assumeWriting = false;
 		this.requestUpdate();
-		if (this.#discussing !== discussing) return;
-		if (written.ok) this.#discussing = { ...discussing, assuming: written.value };
+		if (askCarries.get().branch !== discussing) return;
+		if (written.ok) carry({ branch: { ...discussing, assuming: written.value } });
 		else this.#assumeRefused = noteReadAgain(written.refusal, () => void this.onAssumeOtherwise());
 	};
 
@@ -517,7 +506,7 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 	// line's disclosure.
 	/** The files added to the question being written: one line with their count and names, each file with Remove behind it. */
 	private filesTemplate(): TemplateResult | typeof nothing {
-		const files = this.#files;
+		const { files } = askCarries.get();
 		if (files.length === 0) return nothing;
 		const named = `${files.length} ${files.length === 1 ? "file" : "files"}: ${files.map((file) => file.name).join(", ")}`;
 		const each = html`<ul>
@@ -629,7 +618,7 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 		const ran = await followLink(actsInReplyTo(call.step, call.args, askId), "ask: run a refused call with the page's key", RecordedCallSchema);
 		if (!ran.ok) return { refusal: ran.refusal };
 		const record = ran.value[TRACE_RECORD];
-		this.#runsCarried = [...this.#runsCarried, { session, pattern: anIndividual(record.persistedAs, record.id) }];
+		carry({ runs: [...askCarries.get().runs, { session, pattern: anIndividual(record.persistedAs, record.id) }] });
 		return { record };
 	}
 
@@ -729,56 +718,35 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 	 * the latest response, or the message the reader selected, where the conversation branches.
 	 */
 	private submitChat = async (): Promise<void> => {
-		const chatInput = this.shadowRoot?.querySelector(".chat-input") as HTMLTextAreaElement | null;
+		const chatInput = this.inputElement;
 		const prompt = chatInput?.value;
 		if (!chatInput || !prompt) return;
+		let taken = CARRIES_NOTHING;
+		// The page's draft shows in whichever pane is open, so a question returns to it where this pane closed meanwhile, unless the reader
+		// has written another.
+		const returnToDraft = (): void => {
+			askDraft.set(askDraft.get() || prompt);
+			askCarries.set(putBack(askCarries.get(), taken));
+		};
 		try {
 			await this.#catalog.settled();
 			// A file the reader added is kept before the question names it, so a question sent during the keep carries it.
 			await this.#keeping;
-			const { carries, repliesTo } = nextQuestion(currentSubjectState.get());
-			const forking = this.#forking;
-			this.#forking = null;
-			const discussing = this.#discussing;
-			this.#discussing = null;
-			// A file the reader added is a record actuality keeps, so the question names it as it names any record, and so is each
-			// step the reader ran.
-			const { session } = this.#conversation.state;
-			// The runs of this session are carried, and the runs of another session wait for its next question.
-			const carried = this.#runsCarried.filter((run) => run.session === session);
-			const added = [...this.#files.map((file) => file.record), ...carried.map(({ pattern }) => pattern)];
-			this.#runsCarried = this.#runsCarried.filter((run) => run.session !== session);
-			// A question that isn't sent leaves its runs for the next question, as it leaves its files.
-			const keepCarried = () => (this.#runsCarried = [...carried, ...this.#runsCarried]);
+			const taking = takenFrom(askCarries.get(), this.#conversation.state.session);
+			taken = taking.taken;
+			askCarries.set(taking.stays);
 			// The reader's own question returns the transcript to the newest, as sending a message does in any chat.
 			this.querySelector<ShuActivityHistory>(SHU_TAG.ACTIVITY_HISTORY)?.followNewest();
-			const asking = forking
-				? this.askWith(prompt, [...forking.patterns, ...added], forking.inReplyTo, this.offeredModel())
-				: this.askWith(
-						prompt,
-						[...(carries === null ? [] : carries.bundle.patterns), ...(discussing === null ? [] : discussedPatterns(discussing)), ...added],
-						discussing?.inReplyTo ?? repliesTo?.turn,
-						this.offeredModel(),
-					);
-			const files = this.#files;
-			this.#files = [];
+			const { patterns, inReplyTo } = questionStates(taken, nextQuestion(currentSubjectState.get()));
+			const asking = this.askWith(prompt, patterns, inReplyTo, this.offeredModel());
 			chatInput.value = "";
 			askDraft.set("");
 			chatInput.style.height = "auto";
-			const ended = await asking.catch((err: unknown) => {
-				this.#files = files;
-				this.#discussing = discussing;
-				keepCarried();
-				throw err;
-			});
-			for (const file of files) if (file.shown) URL.revokeObjectURL(file.shown);
-			if (ended.askId === null) {
-				restoreQuestion(chatInput, prompt);
-				this.#discussing = discussing;
-				keepCarried();
-			}
+			const ended = await asking;
+			if (ended.askId === null) return returnToDraft();
+			releaseImages(taken.files);
 		} catch (err) {
-			restoreQuestion(chatInput, prompt);
+			returnToDraft();
 			this.#refuse(err);
 		}
 	};
@@ -816,19 +784,17 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 			for (const file of input.files) {
 				const { persistedAs, id } = await keepFile(file.name, await readAsDataUrl(file));
 				const shown = isImageFormat(file.type) ? URL.createObjectURL(file) : undefined;
-				this.#files = [...this.#files, { name: file.name, record: anIndividual(persistedAs, id), shown }];
+				carry({ files: [...askCarries.get().files, { name: file.name, record: anIndividual(persistedAs, id), shown }] });
 			}
 		} catch (err) {
 			this.#refuse(err);
 		}
 		input.value = "";
-		this.requestUpdate();
 	}
 
 	private removeFile(file: TAddedFile): void {
-		if (file.shown) URL.revokeObjectURL(file.shown);
-		this.#files = this.#files.filter((kept) => kept !== file);
-		this.requestUpdate();
+		releaseImages([file]);
+		carry({ files: askCarries.get().files.filter((kept) => kept !== file) });
 	}
 
 	/** Moves the focus to the question draft once the pane renders it, as the input line of the ask mode takes it. */
@@ -864,9 +830,8 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 			});
 			return;
 		}
-		this.#forking = { patterns, inReplyTo };
+		this.#branch({ from: BRANCHES_FROM.question, patterns, inReplyTo });
 		askDraft.set(prompt);
-		this.requestUpdate();
 		await this.updateComplete;
 		this.focus();
 	}
@@ -899,23 +864,18 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 	/** Adds the records `discussion` names to the next question, which replies to its turn where it names one, and moves the focus to the
 	 *  draft. */
 	async discuss(discussion: TDiscussion): Promise<void> {
-		this.#discussing = discussion;
-		this.#assumeRefused = null;
-		this.requestUpdate();
+		this.#branch({ from: BRANCHES_FROM.discussion, ...discussion });
 		await this.updateComplete;
 		this.focus();
 	}
 
-	private onCancelDiscussion = (): void => {
-		this.#discussing = null;
+	/** Starts the next question's branch from `branch`, in place of the one the draft holds, or has the question continue the conversation. */
+	#branch(branch: TQuestionCarries["branch"]): void {
 		this.#assumeRefused = null;
-		this.requestUpdate();
-	};
+		carry({ branch });
+	}
 
-	private onCancelFork = (): void => {
-		this.#forking = null;
-		this.requestUpdate();
-	};
+	private onCancelBranch = (): void => this.#branch(null);
 
 	private onStop = (): void => {
 		dispatchConversationEvent({ type: "stop", reason: STOPPED_BY_THE_READER });

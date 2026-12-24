@@ -8,6 +8,7 @@ import { SharedCell } from "../adapters/shared-cell.js";
 import { Machine, type TMove } from "@haibun/core/lib/machines/machine.js";
 import { pageKeyStore } from "../authority/root.js";
 import type { TConversationEvent, TConversationState } from "./domains/conversation.js";
+import { CARRIES_NOTHING, type TQuestionCarries } from "./domains/question-draft.js";
 import { CLOSED_CONVERSATION, transition } from "./machines/conversation.js";
 import type { TAllowanceScope, THeldTurnHolder, TKept } from "./ports.js";
 
@@ -23,6 +24,7 @@ declare global {
 		conversation: TConversationState;
 		"conversation:moves": TMove<TConversationState, TConversationEvent> | null;
 		askDraft: string;
+		askCarries: TQuestionCarries;
 		sessionsRead: Readonly<Record<string, number>>;
 		turnAllowance: readonly TAction[];
 	}
@@ -34,6 +36,8 @@ export const conversationMachine = new Machine(new SharedCell("conversation", CL
 /** The question the reader is writing. The page holds it while the ask pane closes and opens again, and while the actions
  *  bar changes mode. */
 export const askDraft = new SharedCell("askDraft", "");
+/** What that question carries besides its text. */
+export const askCarries = new SharedCell("askCarries", CARRIES_NOTHING);
 
 /**
  * The number of turns this page last read of each session, while the page is open. A session the reader opened counts as
