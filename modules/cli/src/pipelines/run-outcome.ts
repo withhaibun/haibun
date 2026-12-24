@@ -9,6 +9,7 @@
  */
 import * as z from "zod";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
+import { errorDetail } from "@haibun/core/lib/util/index.js";
 import { ActualityMoveSchema, INITIAL_ACTUALITY, transition, type TActuality } from "@haibun/core/lib/actuality/machines/actuality.js";
 import type { TLevelMoved, TLineEnded } from "@haibun/core/lib/actuality/pipelines/move-actuality.js";
 import { failureText } from "@haibun/core/lib/actuality/derivations/step-records.js";
@@ -62,8 +63,9 @@ export function runEvents(output: string): TRunEvent[] {
  * What a supervised run has emitted so far: the state the actuality machine reaches over its events, when each open line began, the lines
  * open that apply a waypoint's rule, the paths of the latest images it captured, up to IMAGES_KEPT, and its report path. A run that InstanceStepper starts emits events because `runEnvironment` sets NDJSON output. The
  * report is the path in the latest HTML artifact event, or the last HTML file URL in the output. `pending` holds the line a read ended within.
+ * `unread` is why the first event that couldn't be read wasn't, so the outcome may lack what that event stated.
  */
-export type TRunOutcome = { actuality: TActuality; began: Map<string, number>; applying: TApplying; images: readonly string[]; report?: string; pending: string };
+export type TRunOutcome = { actuality: TActuality; began: Map<string, number>; applying: TApplying; images: readonly string[]; report?: string; pending: string; unread?: string };
 
 /** The most image paths an outcome keeps, so a run that captures one at each step stays within what a read returns. */
 export const IMAGES_KEPT = 20;
@@ -157,7 +159,14 @@ export function readRunOutput(outcome: TRunOutcome, output: string): TRunRead {
 	const lines = (outcome.pending + output).split("\n");
 	// A split returns at least one part, and its last part is the line the read ended within.
 	outcome.pending = itemAt(lines, lines.length - 1);
-	for (const event of runEvents(lines.slice(0, -1).join("\n"))) readRunEvent(outcome, event, read);
+	for (const event of runEvents(lines.slice(0, -1).join("\n"))) {
+		try {
+			readRunEvent(outcome, event, read);
+		} catch (e) {
+			// The output is the child's, so what it writes doesn't end the process that reads it. The outcome states the reason, and the later events are read.
+			outcome.unread ??= errorDetail(e);
+		}
+	}
 	// A run that writes its report path only to a log line doesn't emit an artifact event. The last HTML file URL in
 	// this chunk sets the report.
 	const announced = output.match(/(file:\/\/\S+\.html)/g);

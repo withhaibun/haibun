@@ -86,7 +86,7 @@ import {
 import type { TRootHashes } from "@haibun/core/lib/adapters/dependency-state.js";
 import { JSON_FILE } from "./domains/config-file.js";
 import { configFileFrom } from "./pipelines/specl.js";
-import { actualityEnded, INITIAL_ACTUALITY, transition, type TActuality, type TActualityMove } from "@haibun/core/lib/actuality/machines/actuality.js";
+import { actualityEnded, INITIAL_ACTUALITY, transition, type TActualityMove } from "@haibun/core/lib/actuality/machines/actuality.js";
 import type { TLevelNaming } from "@haibun/core/lib/actuality/derivations/step-records.js";
 import { SEQ_PATH_EDGE, SEQ_PATH_FIELD, actualityFeatureOf, formatRecordName, formatSeqPath } from "@haibun/core/lib/seq-path.js";
 import type { TFeatureStep } from "@haibun/core/lib/steps/domains/stepper.js";
@@ -279,6 +279,8 @@ export const instanceFeaturesEndedRefusal = (dir: string, shown: string): string
 	`the features of the instance at ${dir} ended before it was ready to serve. Correct the cause shown in its error output${shown}`;
 /** The message for a child that didn't respond to the handshake within `withinMs`, which names the option that raises the time. */
 export const beginWithinRefusal = (withinMs: number): string => `didn't respond to ${ACTION_BEGIN} within ${withinMs}ms. Raise BEGIN_WITHIN_MS if its setup takes longer`;
+/** The message for a run whose child wrote an event that can't be read for the reason `unread`. */
+const unreadEventSaid = (unread: string): string => `an event in a child's output can't be read, so its outcome may lack a failure: ${unread}`;
 /** The refusal of a start of a run whose name this process already holds. */
 export const runHeldRefusal = (run: string): TCausedRefusal =>
 	fieldRefusal(RUN_FIELD.run, `this process already has a run named "${run}". Read it, stop it, or choose another name`);
@@ -299,9 +301,8 @@ export const configMissingRefusal = (config: string): TCausedRefusal =>
 
 /** Why a launched instance stopped before it served, or undefined while it starts: it exited, a step of its actuality failed,
  *  or its features ended without its handshake stating that it serves. `said` holds its error output. */
-function stoppedBeforeServing(dir: string, child: ChildProcess, actuality: TActuality, said: RunTail): string | undefined {
-	const { output } = said.since(0);
-	const shown = output ? `\n${output}` : "";
+function stoppedBeforeServing(dir: string, child: ChildProcess, { actuality, unread }: TRunOutcome, said: RunTail): string | undefined {
+	const shown = [said.since(0).output, unread === undefined ? "" : unreadEventSaid(unread)].map((text) => (text === "" ? "" : `\n${text}`)).join("");
 	if (child.exitCode !== null) return instanceExitedRefusal(dir, child.exitCode, shown);
 	const failed = firstFailure(actuality);
 	if (failed !== undefined) return instanceFailedRefusal(dir, failed);
@@ -691,9 +692,10 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 				action: async ({ run }) => {
 					const held = this.startedRun(run);
 					await supervisorPorts.processes.terminate(held.child);
+					// The child has ended, so another run may take its name whether or not the records of its levels can be written.
+					this.runs.delete(run);
 					await this.stopLevels(held);
 					await held.writing;
-					this.runs.delete(run);
 					return actionOKWithProducts({ run });
 				},
 			},
@@ -733,10 +735,13 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 		// The child's streams close after it exits, so its last output is read, and the records of its last moves written, once they close.
 		if (held.child.exitCode === null && held.child.signalCode === null) await new Promise((resolve) => held.child.once("close", resolve));
 		this.runs.delete(label);
-		try {
-			await held.writing;
-		} catch (e) {
-			console.error(`${label} ${CHECK_NO} this process couldn't write the records of its run: ${errorDetail(e)}`);
+		const unread = held.outcome.unread === undefined ? undefined : unreadEventSaid(held.outcome.unread);
+		const incomplete = await held.writing.then(
+			() => unread,
+			(e: unknown) => `this process couldn't write the records of its run: ${errorDetail(e)}`,
+		);
+		if (incomplete !== undefined) {
+			console.error(`${label} ${CHECK_NO} ${incomplete}`);
 			return 1;
 		}
 		const ended = held.ended === null ? EXIT_SIGNALLED : held.ended;
@@ -903,12 +908,7 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 	protected take(held: TRun, text: string): void {
 		held.tail.append(text);
 		const wasFinished = actualityEnded(held.outcome.actuality);
-		try {
-			writeRunRead(this.getWorld().shared.getStore(), held, readRunOutput(held.outcome, text), this.at);
-		} catch (unread) {
-			// The child wrote what doesn't read as its events. A read of the run fails with the reason, and the supervisor's other runs continue.
-			thenWrite(held, () => Promise.reject(unread));
-		}
+		writeRunRead(this.getWorld().shared.getStore(), held, readRunOutput(held.outcome, text), this.at);
 		if (!wasFinished && actualityEnded(held.outcome.actuality)) for (const wake of held.waiters.splice(0)) wake();
 	}
 
@@ -1002,12 +1002,12 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 	}
 
 	/** Returns a run's output since `cursor`, its status, and the outcome accrued from its events, once the records of its
-	 *  levels are written. */
+	 *  levels are written. The read of a run with an event that couldn't be read fails, since that event may state a failure the outcome lacks. */
 	private async readRun(run: string, cursor: number) {
 		const held = this.startedRun(run);
 		await held.writing;
-		const { actuality, images, report } = held.outcome;
-		return actionOKWithProducts({
+		const { actuality, images, report, unread } = held.outcome;
+		const products = {
 			run,
 			images,
 			status: runStatus(held),
@@ -1019,7 +1019,8 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 			failures: recordedFailures(held.naming, actuality),
 			...counted(actuality.failures.length),
 			...(report === undefined ? {} : { report }),
-		});
+		};
+		return unread === undefined ? actionOKWithProducts(products) : { ...actionNotOK(unreadEventSaid(unread)), products };
 	}
 
 	/** Returns the environment names of the options a child receives: the base options and this process's steppers' options that declare
@@ -1073,14 +1074,15 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 		admitOpening({ action: CAVEATED_ACTION.spawn, what: `an instance of ${config} in ${dir}`, executable: process.execPath, port });
 		const child = supervisorPorts.processes.forkCli(["-c", config, OPTIONS_END, bases.join(",")], { cwd: dir, env });
 		const stderrTail = new RunTail(STDERR_TAIL_CHARS);
-		child.stderr?.on("data", (data: Buffer) => {
-			process.stderr.write(`[instance:${hostId}] ${data.toString()}`);
-			stderrTail.append(data.toString());
+		child.stderr?.on("data", (data) => {
+			const text = String(data);
+			process.stderr.write(`[instance:${hostId}] ${text}`);
+			stderrTail.append(text);
 		});
 		// The child writes its events on its output, as a run does, and its actuality holds the step that fails before it serves.
 		// This process doesn't echo that output, since it carries the instance's event stream.
 		const outcome = emptyOutcome();
-		child.stdout?.on("data", (data: Buffer) => void readRunOutput(outcome, data.toString()));
+		child.stdout?.on("data", (data) => void readRunOutput(outcome, String(data)));
 		this.children.push({ child, label: `${dir} host ${hostId}`, launch, space });
 
 		// The child reads the config its command line names, which a space's config names beside its template's directory.
@@ -1088,7 +1090,7 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 		const url = localOrigin(port);
 		// Ready means serving: the instance's feature has executed every step that sets it up. Its port responds before then, and
 		// a caller that treated that response as ready would race the steps the feature executes after listening.
-		const begun = await this.awaitBegin(url, true, () => stoppedBeforeServing(dir, child, outcome.actuality, stderrTail));
+		const begun = await this.awaitBegin(url, true, () => stoppedBeforeServing(dir, child, outcome, stderrTail));
 		if ("stopped" in begun) return launchRefusal(begun.stopped, begun.field);
 		// The handshake verifies that the child took the assigned host id. An unchecked wrong hostId would break seqPath and site uniqueness.
 		if (begun.hostId !== hostId)

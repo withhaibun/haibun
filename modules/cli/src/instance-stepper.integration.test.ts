@@ -801,6 +801,35 @@ describe("the records of a run's levels", () => {
 	});
 });
 
+describe("a run whose child writes an event that can't be read", () => {
+	const event = (fields: Record<string, unknown>) => `${JSON.stringify({ kind: "lifecycle", timestamp: 1700000000000, ...fields })}\n`;
+	const UNSTARTED = event({ id: "0.1.0.9", type: "step", stage: "end", status: "failed", verdict: "refuted", in: "a step", error: "it failed" });
+
+	it("has its later events read, fails each read with the reason beside the output, and stops as any other run does, which releases its name", async () => {
+		const s = stepper();
+		const { say } = s.hold("a-run");
+		say(`${event({ id: "actuality", type: "actuality", stage: "start", status: "running", in: "/tests" })}${UNSTARTED}`);
+		say(event({ id: "feat-1", type: "feature", stage: "start", status: "running", featurePath: FEATURE, featureName: "a" }));
+		const reading = await read(s, "a-run", 0);
+		expect(reading).toMatchObject({ ok: false, errorMessage: expect.stringContaining(lineNotStartedRefusal("0.1.0.9")), products: { features: 1 } });
+		const stop = s.steps.stopRun.action as (a: { run: string }) => Promise<TResult>;
+		expect(await stop({ run: "a-run" })).toMatchObject({ ok: true });
+		await expect(stop({ run: "a-run" }), "the name is free").rejects.toMatchObject(runUnheldRefusal("a-run"));
+		const records = await readUpTo(s.getWorld().shared.getStore(), { accessLevel: AccessQuery.all, label: SEQ_PATH_LABEL }, MAX_PAGE_ROWS);
+		expect(records.map((record) => record[SEQ_PATH_FIELD.actionStatus])).toEqual([RECORDED_STATUS.stopped, RECORDED_STATUS.stopped]);
+	});
+
+	it("releases its name as it is stopped where the store refuses a record of its levels, and the stop states that refusal", async () => {
+		const s = stepper();
+		const { say } = s.hold("a-run");
+		vi.spyOn(s.getWorld().shared.getStore(), "writeMany").mockRejectedValue(new Error("the store is closed"));
+		say(event({ id: "actuality", type: "actuality", stage: "start", status: "running", in: "/tests" }));
+		const stop = s.steps.stopRun.action as (a: { run: string }) => Promise<TResult>;
+		await expect(stop({ run: "a-run" })).rejects.toThrow("the store is closed");
+		await expect(stop({ run: "a-run" })).rejects.toMatchObject(runUnheldRefusal("a-run"));
+	});
+});
+
 describe("a run's feature filter", () => {
 	it("accepts patterns of feature paths and an empty filter, and refuses a part that isn't a regular expression", () => {
 		const { schema } = featureFilterDomainDefinition;
@@ -844,6 +873,16 @@ describe("launching an instance", () => {
 		say({ id: "0.1.0.1", type: "step", stage: "start", status: "running", in: "index the files in t" });
 		say({ id: "0.1.0.1", type: "step", stage: "end", status: "failed", verdict: "refuted", in: "index the files in t", error: "t doesn't exist" });
 		expect((await started).errorMessage).toContain(instanceFailedRefusal(where, "0.1.0.1: index the files in t (t doesn't exist)"));
+	});
+
+	it("reads the events after one that can't be read, so an instance's output doesn't end its supervisor", async () => {
+		const { started, say, where } = launching(notListening);
+		say(STARTED);
+		expect(() => say({ id: "0.1.0.9", type: "step", stage: "end", status: "failed", verdict: "refuted", in: "a step", error: "it failed" })).not.toThrow();
+		say({ id: ACTUALITY, type: ACTUALITY, stage: "end", status: LEVEL_STATUS.completed });
+		const { errorMessage } = await started;
+		expect(errorMessage).toContain(instanceFeaturesEndedRefusal(where, ""));
+		expect(errorMessage, "the reason, beside the child's error output").toContain(lineNotStartedRefusal("0.1.0.9"));
 	});
 
 	it("refuses a child that doesn't respond within BEGIN_WITHIN_MS, as the world's clock reads it, and names the option", async () => {
