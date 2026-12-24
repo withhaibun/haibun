@@ -8,6 +8,7 @@ import { featureLineRefusal, lineMatchesNoStepRefusal, lineTermRefusal, Resolver
 import { createSteppers } from "../../domains/util.js";
 import { DOMAIN_STATEMENT } from "../../domains/domains.js";
 import { itemAt } from "../../domains/item-at.js";
+import { quotedTerm } from "../../steps/domains/quoted-term.js";
 import { TEST_STEP } from "../../test/test-step.js";
 import { declareSteps } from "../../steps/domains/stepper.js";
 import { declareDomain } from "../../domains/declared-at.js";
@@ -25,6 +26,8 @@ class StatementStepper extends AStepper {
 		base: { description: TEST_STEP, gwta: "base action", action: async () => Promise.resolve(OK) },
 		each: { description: TEST_STEP, gwta: `each of {statements: ${DOMAIN_LISTED}}`, action: async () => Promise.resolve(OK) },
 		named: { description: TEST_STEP, gwta: `named {name: ${DOMAIN_NAMED}}`, action: async () => Promise.resolve(OK) },
+		holds: { description: TEST_STEP, gwta: '"{item}" is in {list}', action: async () => Promise.resolve(OK) },
+		prose: { description: TEST_STEP, prose: true, action: async () => Promise.resolve(OK) },
 	});
 	cycles = {
 		getConcerns: () => ({
@@ -38,6 +41,10 @@ class StatementStepper extends AStepper {
 
 /** The steps the feature `content` resolves to, or the refusal of its resolution. */
 const resolving = (content: string) => new Resolver(createSteppers([StatementStepper]), []).resolveStepsFromFeatures(asExpandedFeatures([{ path: "f1", content }]));
+/** The first step the feature `content` resolves to. */
+const stepOf = async (content: string) => itemAt(itemAt(await resolving(content), 0).featureSteps, 0);
+/** The lines of the statements the step of `line` holds. */
+const heldBy = async (line: string) => [...(await stepOf(line)).statements.values()].flat().map((held) => held.in);
 
 describe("statement variable validation", () => {
 	it("accepts valid statement expansion", async () => {
@@ -74,6 +81,31 @@ describe("a statement a line holds", () => {
 			featureLineRefusal("f1", 2, statementDoesNotResolve("meta not-an-action", statementDoesNotResolve("not-an-action", notResolving))),
 		);
 		await expect(resolving("each of base action, not-an-action")).rejects.toThrow(featureLineRefusal("f1", 1, statementDoesNotResolve("not-an-action", notResolving)));
+	});
+
+	it("is the text of the one quoted or backticked term that states it, and is as it is written where it starts and ends with terms of its own", async () => {
+		const [soup, bread, said] = ['"soup" is in "courses"', '"bread" is in "baskets"', `${quotedTerm('"a" is in "b"')} is in "courses"`];
+		for (const statement of [soup, said]) for (const written of [statement, quotedTerm(statement)]) expect(await heldBy(`meta ${written}`), written).toEqual([statement]);
+		expect(await heldBy("meta `base action`")).toEqual(["base action"]);
+		for (const list of [`${soup}, ${bread}`, quotedTerm(`${soup}, ${bread}`)]) expect(await heldBy(`each of ${list}`), list).toEqual([soup, bread]);
+		expect(await heldBy(`each of ${quotedTerm(`each of ${soup}, ${bread}`)}, base action`), "an item in quotes is one statement").toEqual([
+			`each of ${soup}, ${bread}`,
+			"base action",
+		]);
+	});
+
+	it("refuses a statement that matches no step where it is written as prose, which passes without an action", async () => {
+		expect((await stepOf("- a list item")).action.actionName, "a feature's own line is prose").toBe("prose");
+		for (const prose of ["The soup is hot.", "- a list item", "[]"]) {
+			const refusal = featureLineRefusal("f1", 1, statementDoesNotResolve(prose, lineMatchesNoStepRefusal(prose)));
+			for (const line of [`meta ${prose}`, `each of ${prose}`, `each of base action, ${prose}`]) await expect(resolving(line), line).rejects.toThrow(refusal);
+		}
+	});
+
+	it("refuses a statement in quotes that holds a quote without a backslash, and states how to write it", async () => {
+		const written = '"named "declared""';
+		await expect(resolving(`meta ${written}`)).rejects.toThrow(statementDoesNotResolve(written, lineMatchesNoStepRefusal(written)));
+		expect(lineMatchesNoStepRefusal(written)).toContain("Escape each quote");
 	});
 
 	it("holds a line's terms to their domains at load, and a nested statement's where it runs, after the lines that declare them", async () => {

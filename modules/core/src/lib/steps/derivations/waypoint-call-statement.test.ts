@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { waypointCallStatement } from "./waypoint-call-statement.js";
 import { waypointDeclared } from "../pipelines/statement-asts.js";
 import { waypointPattern } from "../domains/waypoint-pattern.js";
-import { phraseValues } from "./named-vars.js";
+import { phraseMatch } from "./named-vars.js";
 
 const OUTCOME = "react to {label} {id} with {reaction}";
 /** The line a call of OUTCOME with `params` renders as, or why the call is refused. */
@@ -14,7 +14,7 @@ const waypointCallLine = (outcome: string, params: Record<string, string>): stri
 const readBack = (params: Record<string, string>): Record<string, unknown> => {
 	const line = waypointCallLine(OUTCOME, params);
 	if (typeof line !== "string") throw new Error(line.refused);
-	const read = phraseValues(waypointPattern(OUTCOME), line);
+	const read = phraseMatch(waypointPattern(OUTCOME), line)?.values;
 	return Object.fromEntries(Object.entries(read === undefined ? {} : read).map(([name, { term }]) => [name, term]));
 };
 
@@ -53,9 +53,10 @@ describe("a waypoint call's line", () => {
 });
 
 describe("a waypoint line", () => {
-	it("states its outcome and its proof through the waypoint step's pattern, a proof that states `with` or quotes its terms as written", () => {
+	it("states its outcome and its proof through the waypoint step's pattern, a proof that states `with` or quotes its terms as written, and a proof in quotes as its text", () => {
 		expect(waypointDeclared('waypoint Hosts match with matches host with "*.org"')).toEqual({ outcome: "Hosts match", proof: 'matches host with "*.org"' });
 		expect(waypointDeclared('waypoint Said with "Le Artiste" is past negotiating on "signed"')).toEqual({ outcome: "Said", proof: '"Le Artiste" is past negotiating on "signed"' });
+		expect(waypointDeclared('waypoint Named with "variable name is \\"Ada\\""')).toEqual({ outcome: "Named", proof: 'variable name is "Ada"' });
 		expect(waypointDeclared("waypoint Logged in")).toEqual({ outcome: "Logged in" });
 		expect(waypointDeclared("set x to 1")).toBeUndefined();
 	});

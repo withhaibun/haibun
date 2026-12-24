@@ -29,6 +29,7 @@ import { readAction } from "../lib/domains/actions.js";
 import { SEQ_PATH_FIELD } from "../lib/actuality/domains/seq-path.js";
 import EventCollectorStepper from "../lib/test/EventCollectorStepper.js";
 import { dispatchStep } from "../lib/actuality/pipelines/step-dispatch.js";
+import { lineMatchesNoStepRefusal, statementDoesNotResolve } from "../lib/actuality/pipelines/resolver.js";
 import { buildFeatureStepForTransport } from "../lib/steps/pipelines/call-step.js";
 import { StepRegistry } from "../lib/steps/pipelines/step-registry.js";
 import { addStepperConcerns } from "../lib/actuality/pipelines/executor.js";
@@ -405,10 +406,10 @@ describe("enum superdomains", () => {
 });
 
 describe("a set's refusal", () => {
-	it("refuses a set whose values aren't stated, and states what failed and why", async () => {
+	it("refuses a set whose values aren't stated, and names the values", async () => {
 		const res = await failWithDefaults("set of empty is []", steppers);
 		expect(res.ok).toBe(false);
-		expect(res.failure?.error.message).toContain(invalidFieldLead("values"));
+		expect(res.failure?.error.message).toContain(statementDoesNotResolve("[]", lineMatchesNoStepRefusal("[]")));
 	});
 
 	it("refuses a hypermedia declaration that its schema rejects, and states what failed and why", async () => {

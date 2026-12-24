@@ -5,7 +5,7 @@
  */
 import { describe, expect, it } from "vitest";
 import { EXPR, StatementAstSchema, whoseOperatorRefusal, type TStatementAst } from "../domains/statement-ast.js";
-import { astOfValues, astToLine, sameStatement, statementList, unstatedPlaceholderRefusal, universalOf } from "./statement-ast.js";
+import { astOfValues, astToLine, sameStatement, statedUnder, statementList, statementListTerm, unstatedPlaceholderRefusal, universalOf } from "./statement-ast.js";
 import { Origin } from "../../domains/protocol.js";
 import { DOMAIN_FIELD_COMPARISON, DOMAIN_STRING } from "../../domains/domains.js";
 
@@ -18,13 +18,35 @@ const ast = (functor: string, ...args: [string, TStatementAst["args"][number]["e
 
 describe("a list of statements", () => {
 	it("is separated at its commas, apart from a comma inside a quoted or backticked term or a JSON value", () => {
-		expect(statementList('fails, variable pair is "a,b", `x,y`, set j to {"a": 1, "b": [2, 3]}')).toEqual([
+		expect(statementList('fails, variable pair is "a,b", show `x,y`, set j to {"a": 1, "b": [2, 3]}')).toEqual([
 			"fails",
 			'variable pair is "a,b"',
-			"`x,y`",
+			"show `x,y`",
 			'set j to {"a": 1, "b": [2, 3]}',
 		]);
-		expect(statementList('"at least 1, show steps", passes')).toEqual(['"at least 1, show steps"', "passes"]);
+	});
+
+	it("reads a statement that is one quoted or backticked term as its text, and one that starts and ends with terms of its own as it is written", () => {
+		expect(statementList('"at least 1, show steps", `counting show steps`, "say \\"a\\", then \\"b\\""')).toEqual([
+			"at least 1, show steps",
+			"counting show steps",
+			'say "a", then "b"',
+		]);
+		expect(statementList('"soup" is in "courses", `pot` is on `stove`')).toEqual(['"soup" is in "courses"', "`pot` is on `stove`"]);
+	});
+
+	it("is stated by one term that reads back as its statements, whatever commas and quotes they hold", () => {
+		const lists = [
+			["passes"],
+			["passes", "fails"],
+			["any of passes, fails"],
+			["any of passes, fails", "passes"],
+			['any of "soup" is in "courses", passes', '"bread" is in "courses"'],
+		];
+		for (const list of lists) {
+			const read = statedUnder("all of {statements: listed}", `all of ${statementListTerm(list)}`, (domain) => domain === "listed")?.values.statements;
+			expect(statementList(read === undefined ? "" : read.term), statementListTerm(list)).toEqual(list);
+		}
 	});
 });
 
@@ -35,6 +57,10 @@ describe("a universal rule", () => {
 			domain: "Dishes",
 			body: 'all of variable {dish} is "a, b", variable x exists',
 			outcome: '{dish} is "hot, sweet"',
+		});
+		expect(universalOf('{dish: Dishes} where "any of {dish} is hot, {dish} is cold", {dish} is served')).toMatchObject({
+			body: "any of {dish} is hot, {dish} is cold",
+			outcome: "{dish} is served",
 		});
 		expect(universalOf("{dish: Dishes} where {dish} is edible")).toBeUndefined();
 	});

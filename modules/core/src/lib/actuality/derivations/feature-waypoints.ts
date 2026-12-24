@@ -3,8 +3,7 @@
  * waypoint its lines ensure or apply, and each waypoint their proofs name, so `uses` is closed over the proofs. A feature `defines` a
  * waypoint whose rule it states, and `establishes` one whose rule it states without a wayfare: its own lines produce the state the
  * proof reads, where a waypoint with a wayfare is produced by that wayfare. A waypoint is keyed by its line as written. An `ensure`
- * whose statement names its waypoint at run time, such as from a variable, can't be followed before the feature runs, and the extraction
- * states it as `unreached` instead of leaving it out. A waypoint whose proof or wayfare applies itself again, directly or through other
+ * whose statement isn't a waypoint's outcome fails where it runs, and the extraction states it as `unreached`. A waypoint whose proof or wayfare applies itself again, directly or through other
  * waypoints, states a cycle, which the rules' load refuses with a remedy that opens the source link of the cycle's declaration.
  */
 import { waypointTestCase } from "../../domains/earl.js";
@@ -20,15 +19,14 @@ import { FEATURE_WAYPOINTS_LABEL, FEATURE_WAYPOINTS_LEVEL, type TFeatureWaypoint
 import { stepMethodName } from "../../steps/domains/step-method.js";
 import { READING, ruleStatedAt, type TFeatureStep, type TWaypointRule } from "../../steps/domains/stepper.js";
 
-/** The waypoints a feature reaches, each by its key, the outcome of each waypoint it uses, and each line whose waypoint is built at
- *  run time. */
+/** The waypoints a feature reaches, each by its key, the outcome of each waypoint it uses, and each line that ensures a statement that isn't a
+ *  waypoint's outcome. */
 export type TFeatureWaypoints = { uses: string[]; outcomes: string[]; defines: string[]; establishes: string[]; unreached: string[] };
 
 type TApplied = { applied: [string, TWaypointRule][]; unreached: string[] };
 
 /** Each waypoint `steps` apply, by its line as written, with its rule, following the parsed steps of each statement a step takes into
- *  the waypoints it applies. An `ensure` whose statement resolves to its waypoint only at run time, such as one a variable holds, is
- *  unreached. */
+ *  the waypoints it applies. An `ensure` whose statement doesn't apply a waypoint is unreached. */
 export function applied(steps: readonly TFeatureStep[]): TApplied {
 	const found = steps.map((step): TApplied => {
 		const { rule, reading } = step.action.step;
@@ -135,7 +133,7 @@ export function waypointCycleRefusal(cycles: readonly (readonly TWaypointRule[])
 	return remedy === undefined ? { error, verdict: VERDICT.refuted } : { error, remedy, verdict: VERDICT.refuted };
 }
 
-/** The `unreached-waypoint` finding of each line of the feature at `path` that ensures a waypoint it names at run time. */
+/** The `unreached-waypoint` finding of each line of the feature at `path` that ensures a statement that isn't a waypoint's outcome. */
 export const unreachedWaypoints = (path: string, { unreached }: TFeatureWaypoints): TLintFinding[] =>
 	unreached.map((line) => ({ kind: LINT_FINDING.UNREACHED_WAYPOINT, feature: path, line }));
 

@@ -7,6 +7,16 @@ import WayfareStepper, { afterEveryFailedStart } from "./wayfare-stepper.js";
 import VariablesStepper from "./variables-stepper.js";
 import Haibun from "./haibun-stepper.js";
 import { FEATURE_HEADING } from "../lib/domains/feature-headings.js";
+import { AStepper, declareSteps } from "../lib/steps/domains/stepper.js";
+import { TEST_STEP } from "../lib/test/test-step.js";
+import { actionOK } from "../lib/domains/util.js";
+
+const RINGS = "the bell rings";
+/** A stepper whose one step a rule over the records of another stepper's steps states. */
+class Bell extends AStepper {
+	description = "A bell.";
+	steps = declareSteps({ rings: { description: TEST_STEP, exact: RINGS, action: () => actionOK() } });
+}
 
 describe("WayfareStepper with after every hook", () => {
 	it("after every hook triggers during waypoint proof verification (substeps)", async () => {
@@ -73,11 +83,11 @@ ensure Ready`,
 
 describe("a rule over step records", () => {
 	it("proves its statement after each step of its stepper", async () => {
-		const feature = { path: "/features/test.feature", content: 'have a test\nafter every "TestSteps", Noodles, man.\npasses\npasses' };
-		const result = await passWithDefaults([feature], [Haibun, TestSteps, WayfareStepper, LogicStepper]);
+		const feature = { path: "/features/test.feature", content: `have a test\nafter every "TestSteps", ${RINGS}\npasses\npasses` };
+		const result = await passWithDefaults([feature], [Haibun, TestSteps, Bell, WayfareStepper, LogicStepper]);
 		expect(result.ok).toBe(true);
 		const ins = itemAt(result.featureResults, 0).stepResults.map((r) => r.in);
-		expect(ins).toEqual(["have a test", 'after every "TestSteps", Noodles, man.', "passes", "Noodles, man.", "passes", "Noodles, man."]);
+		expect(ins).toEqual(["have a test", `after every "TestSteps", ${RINGS}`, "passes", RINGS, "passes", RINGS]);
 	});
 
 	it("fails a step whose after-every step fails, states why, and records the step before its after-every step", async () => {
@@ -106,10 +116,10 @@ describe("a rule over step records", () => {
 	});
 
 	it("runs once after a step of the feature and doesn't run after its substeps", async () => {
-		const feature = { path: "/features/test.feature", content: ["have a test", 'after every "TestSteps", Noodles, man.', "passes", "not that fails"].join("\n") };
-		const result = await passWithDefaults([feature], [Haibun, TestSteps, WayfareStepper, LogicStepper]);
+		const feature = { path: "/features/test.feature", content: ["have a test", `after every "TestSteps", ${RINGS}`, "passes", "not that fails"].join("\n") };
+		const result = await passWithDefaults([feature], [Haibun, TestSteps, Bell, WayfareStepper, LogicStepper]);
 		expect(result.ok).toBe(true);
-		const said = itemAt(result.featureResults, 0).stepResults.filter((r) => r.in === "Noodles, man.").length;
+		const said = itemAt(result.featureResults, 0).stepResults.filter((r) => r.in === RINGS).length;
 		expect(said, "the statement runs for the step the feature holds and doesn't run for the substep that another step ran").toBe(1);
 	});
 });

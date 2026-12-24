@@ -7,6 +7,7 @@ import type { TWorld } from "../../actuality/domains/world.js";
 import { casedAction, undeclaredCase } from "../domains/step-cases.js";
 import { Origin, productData, type TStepArgs, type TStepValue, type TStepValueValue } from "../../domains/protocol.js";
 import {
+	DOMAIN_BACKGROUND_NAMES,
 	DOMAIN_FIELD_COMPARISON,
 	DOMAIN_STATEMENT,
 	DOMAIN_STRING,
@@ -29,7 +30,7 @@ import { carriedRefusal, parseRefused, refusalError } from "../../transport/doma
 import { valueOfTerm } from "./value-terms.js";
 import { patternOfStep } from "../derivations/predicate-registry.js";
 import { literalTerm, renderStepLine, statesText } from "../derivations/named-vars.js";
-import { STATEMENT_SEPARATOR } from "../derivations/statement-ast.js";
+import { STATEMENT_SEPARATOR, statementListTerm } from "../derivations/statement-ast.js";
 
 /** One parameter read: its name, the domain it takes, and its resolved value coerced to that domain. */
 type TParam = { name: string; takes: string; read: TStepValue };
@@ -175,23 +176,25 @@ async function literalComparison(inStep: string, name: string, stated: TStepValu
 }
 
 /** The line of a step of a statement a host runs, where the launcher states each variable it holds as the value it holds, as the host
- *  doesn't hold the launcher's variables. Each statement the step holds is stated the same way, at any depth. */
+ *  doesn't hold the launcher's variables. Each statement the step holds is stated the same way, at any depth, and a background as its name. */
 async function literalLine(featureStep: TFeatureStep, world: TWorld): Promise<string> {
 	const { action, statements } = featureStep;
 	const { stepperName, actionName, stepValuesMap } = action;
 	const terms = await Promise.all(
 		Object.entries(stepValuesMap === undefined ? {} : stepValuesMap).map(async ([name, stated]): Promise<[string, string]> => {
-			const nested = statements.get(name);
-			if (nested !== undefined) return [name, await literalLines(nested, world)];
-			return [name, await literalTermOf(`step ${stepperName}.${actionName}: {${name}}`, name, stated, featureStep, world)];
+			const nested = await literalStatements(statements.get(name), paramDomainKey(stated.domain), world);
+			return [name, nested === undefined ? await literalTermOf(`step ${stepperName}.${actionName}: {${name}}`, name, stated, featureStep, world) : nested];
 		}),
 	);
 	return renderStepLine(patternOfStep(action, action.step.rule), Object.fromEntries(terms), statedOptions(action));
 }
 
-/** The lines of a statement's steps, each stated by its values. */
-async function literalLines(steps: readonly TFeatureStep[], world: TWorld): Promise<string> {
-	return (await Promise.all(steps.map((step) => literalLine(step, world)))).join(STATEMENT_SEPARATOR);
+/** The term of a parameter of the domain `takes` that states the statement, or the list of them, that `steps` holds, each line stated by its values. Undefined where the
+ *  parameter doesn't hold a statement, or names backgrounds. */
+async function literalStatements(steps: readonly TFeatureStep[] | undefined, takes: string, world: TWorld): Promise<string | undefined> {
+	if (steps === undefined || takes === DOMAIN_BACKGROUND_NAMES) return undefined;
+	const lines = await Promise.all(steps.map((step) => literalLine(step, world)));
+	return world.domains[takes]?.statements === true ? statementListTerm(lines) : lines.join(STATEMENT_SEPARATOR);
 }
 
 /** The input a transport sends for a call: each parameter's coerced value, a statement as its line with each variable it references
@@ -203,9 +206,9 @@ export async function callInput(featureStep: TFeatureStep, world: TWorld): Promi
 	if ("refused" in read) throw read.invalid === undefined ? new Error(read.refused) : refusalError(read.invalid, read.refused);
 	const sent = await Promise.all(
 		read.params.map(async ({ name, takes, read: value }): Promise<[string, TStepValueValue]> => {
-			const nested = takes === DOMAIN_STATEMENT ? featureStep.statements.get(name) : undefined;
-			if (takes !== DOMAIN_STATEMENT) return [name, value.value];
-			return [name, nested === undefined ? lineOfStatementValue(StatementValueSchema.parse(value.value)) : await literalLines(nested, world)];
+			const nested = await literalStatements(featureStep.statements.get(name), takes, world);
+			if (nested !== undefined) return [name, nested];
+			return [name, takes === DOMAIN_STATEMENT ? lineOfStatementValue(StatementValueSchema.parse(value.value)) : value.value];
 		}),
 	);
 	return Object.fromEntries(sent);

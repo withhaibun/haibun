@@ -18,9 +18,9 @@ import { stepMethodName } from "../domains/step-method.js";
 import { phraseParts, stepParts, type TPart } from "../domains/phrase.js";
 import type { TPredicate } from "../domains/step-discovery.js";
 import { argumentTerm, NEGATED_PLACE, NOT_THAT_GWTA, type TRelation, type TStatement } from "../domains/contract.js";
-import { phraseMatch, phraseValues, renderStepLine } from "./named-vars.js";
+import { phraseMatch, renderStepLine } from "./named-vars.js";
 import { EXPR, type TStatementAst } from "../domains/statement-ast.js";
-import { astOfValues, astToLine, type TPatternOf } from "./statement-ast.js";
+import { astOfValues, astToLine, statedUnder, type TPatternOf } from "./statement-ast.js";
 
 /** A part that takes a member of a domain. */
 const member = (name: string): TPart => ({ name, domain: DOMAIN_VARIABLE_VALUE, optional: false });
@@ -129,11 +129,11 @@ export function statementSentence(statement: TStatement): string {
 /** The statement a sentence states through the first of `relations`' phrases that parses it, read inside the `not that` combinator
  *  where the sentence states a negation, or undefined where each phrase refuses it. */
 export function sentenceTerm(relations: Iterable<TRelation>, sentence: string): TStatementAst | undefined {
-	const negation = phraseValues(NOT_THAT_GWTA, sentence)?.[NEGATED_PLACE];
-	const stated = negation === undefined ? sentence : negation.term;
+	const negated = statedUnder(NOT_THAT_GWTA, sentence, () => false)?.values[NEGATED_PLACE];
+	const stated = negated === undefined ? sentence : negated.term;
 	for (const { name, phrase } of relations) {
 		const matched = phraseMatch(phrase, stated);
-		const functor = `${negation === undefined ? "" : NEGATION}${name}`;
+		const functor = `${negated === undefined ? "" : NEGATION}${name}`;
 		if (matched !== undefined) return astOfValues({ functor, values: matched.values, options: matched.options, compares: undefined }, phrase, SENTENCE_DOMAINS, unnested);
 	}
 	return undefined;

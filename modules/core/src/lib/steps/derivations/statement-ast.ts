@@ -27,7 +27,8 @@ import {
 	type TFieldComparisonPhrase,
 	type TStatementAst,
 } from "../domains/statement-ast.js";
-import { literalTerm, namedInterpolation, renderStepLine } from "./named-vars.js";
+import { isQuotedTerm, quotedTerm, quotedText } from "../domains/quoted-term.js";
+import { literalTerm, namedInterpolation, phraseMatch, renderStepLine, type TPhraseMatch } from "./named-vars.js";
 
 type TDomains = Readonly<Record<string, TRegisteredDomain>>;
 /** Parses a nested line to its statement. */
@@ -37,12 +38,14 @@ export type TPatternOf = (functor: string) => string;
 
 /** The separator of a list of statements, as a line writes it. */
 export const STATEMENT_SEPARATOR = ", ";
-/** The delimiters a statement list reads past a comma within: a quoted or backticked term, and a JSON value. */
+/** The delimiters a list of statements reads past a comma within: a quoted or backticked term, and a JSON value. */
 const PAIRED: Readonly<Record<string, string>> = { '"': '"', "`": "`", "{": "}", "[": "]" };
+/** One term in backticks. */
+const BACKTICKED_TERM = /^`[^`]*`$/;
 
-/** Reads a list of statements: the statements its commas separate. A comma inside a quoted or backticked term or a JSON
- *  value doesn't separate statements. */
-export function statementList(text: string): string[] {
+/** Returns the text a line writes for each statement of a list: its commas separate them, apart from a comma inside a quoted or
+ *  backticked term or a JSON value. */
+function writtenStatements(text: string): string[] {
 	const statements: string[] = [];
 	const open: string[] = [];
 	let start = 0;
@@ -62,23 +65,51 @@ export function statementList(text: string): string[] {
 	return [...statements, text.slice(start).trim()];
 }
 
+/** Returns the statement a line writes as `written`: the text of the one quoted or backticked term it is, or itself where it isn't one, as `"a" is in "b"`, which
+ *  starts and ends with a term of its own, isn't. */
+export function statementText(written: string): string {
+	const text = written.trim();
+	if (isQuotedTerm(text)) return quotedText(text.slice(1, -1));
+	return BACKTICKED_TERM.test(text) ? text.slice(1, -1) : text;
+}
+
+/** Reads a list of statements, each as its text. */
+export const statementList = (text: string): string[] => writtenStatements(text).map(statementText);
+
+/** Returns the term that states a list of `statements`, which a line reads as those statements: a statement that holds a comma of its own is quoted, and so is a
+ *  list that would read as one quoted term. */
+export function statementListTerm(statements: readonly string[]): string {
+	const list = statements.map((statement) => (writtenStatements(statement).length > 1 ? quotedTerm(statement) : statement)).join(STATEMENT_SEPARATOR);
+	return statementText(list) === list ? list : quotedTerm(list);
+}
+
+/** What `line` states under `pattern`, as `phraseMatch` reads it, with each statement it holds, and each list of them, as its text. `listed` returns whether a
+ *  domain's value is a list of statements. */
+export function statedUnder(pattern: string, line: string, listed: (domain: string) => boolean): TPhraseMatch | undefined {
+	const matched = phraseMatch(pattern, line);
+	for (const [name, written] of Object.entries(matched === undefined ? {} : matched.written)) {
+		const value = matched?.values[name];
+		if (value !== undefined && (value.domain === DOMAIN_STATEMENT || listed(value.domain))) value.term = statementText(written);
+	}
+	return matched;
+}
+
 /** A universal rule's opening: its variable and its domain, then the statements `where` states. */
 const UNIVERSAL_OPENING = /^\{(\w+):\s*([^}]+)\} where (.+)$/;
 /** A universal rule, `{x: D} where B, H`: its variable, its domain, its body and its outcome. */
 export type TUniversal = { variable: string; domain: string; body: string; outcome: string };
 
 /** Reads a universal rule, or returns undefined where the text doesn't state one. Its outcome is the last statement of the list `where`
- *  states, and its body each statement before the outcome, so a comma inside a quoted or backticked term or a JSON value doesn't
- *  separate the outcome. */
+ *  states, and its body the one statement before the outcome, which may state a list of its own. */
 export function universalOf(text: string): TUniversal | undefined {
 	const opened = UNIVERSAL_OPENING.exec(text);
 	if (opened === null) return undefined;
 	const [, variable, domain, statements] = opened;
 	if (variable === undefined || domain === undefined || statements === undefined) return undefined;
-	const listed = statementList(statements);
+	const listed = writtenStatements(statements);
 	const outcome = listed.at(-1);
 	if (listed.length < 2 || outcome === undefined || outcome === "") return undefined;
-	return { variable, domain: domain.trim(), body: listed.slice(0, -1).join(STATEMENT_SEPARATOR), outcome };
+	return { variable, domain: domain.trim(), body: statementText(listed.slice(0, -1).join(STATEMENT_SEPARATOR)), outcome: statementText(outcome) };
 }
 
 /** The lines a value states, where its domain holds statements: a statement's one line, or each line of a list of statements where
@@ -157,7 +188,7 @@ function exprLine(expr: TExpr, domain: string | undefined, patternOf: TPatternOf
 	if (expr.kind === EXPR.literal) return domain !== undefined && domains[domain]?.written === true ? expr.text : literalTerm(expr.text, domain);
 	if (expr.kind === EXPR.term) return expr.text;
 	if (expr.kind === EXPR.statement) return astToLine(expr.statement, patternOf, domains);
-	if (expr.kind === EXPR.statements) return expr.statements.map((one) => astToLine(one, patternOf, domains)).join(STATEMENT_SEPARATOR);
+	if (expr.kind === EXPR.statements) return statementListTerm(expr.statements.map((one) => astToLine(one, patternOf, domains)));
 	if (expr.kind === EXPR.arithmetic) return `${operandLine(expr.left, patternOf, domains)} ${ARITHMETIC_SYMBOL[expr.operator]} ${operandLine(expr.right, patternOf, domains)}`;
 	if (expr.kind === EXPR.next) return `${NEXT_VALUE_WORDS} ${operandLine(expr.value, patternOf, domains)}`;
 	if (domain !== DOMAIN_FIELD_COMPARISON) return exprLine(expr.value, domain, patternOf, domains);

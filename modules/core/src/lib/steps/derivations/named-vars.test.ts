@@ -2,16 +2,7 @@ import { describe, it, test, expect } from "vitest";
 
 import { OK, Origin } from "../../domains/protocol.js";
 import { AStepper } from "../domains/stepper.js";
-import {
-	getNamedMatches,
-	leadingLiteral,
-	lineOfCall,
-	mapInputToStepValues,
-	matchGwtaToAction,
-	namedInterpolation,
-	phraseValues,
-	undeclaredParameterRefusal,
-} from "./named-vars.js";
+import { getNamedMatches, leadingLiteral, lineOfCall, mapInputToStepValues, namedInterpolation, phraseMatch, undeclaredParameterRefusal } from "./named-vars.js";
 import { statementList } from "./statement-ast.js";
 import { Resolver } from "../../actuality/pipelines/resolver.js";
 import { createSteppers } from "../../domains/util.js";
@@ -23,6 +14,9 @@ import { DOMAIN_STRING } from "../../domains/domains.js";
 import { itemAt } from "../../domains/item-at.js";
 import { TEST_STEP } from "../../test/test-step.js";
 import { declareSteps } from "../domains/stepper.js";
+
+/** The values `line` gives the placeholders of `phrase`, or undefined where it doesn't match. */
+const valuesIn = (phrase: string, line: string) => phraseMatch(phrase, line)?.values;
 
 describe("namedMatches", () => {
 	it("gets named matches", () => {
@@ -97,20 +91,19 @@ describe("a phrase's leading literal", () => {
 	});
 	it("is empty where the phrase alternates outside a group, since each alternative starts its own match", () => {
 		expect(leadingLiteral("start|stop")).toBe("");
-		expect(phraseValues("start|stop", "stop")).toEqual({});
+		expect(valuesIn("start|stop", "stop")).toEqual({});
 		expect(leadingLiteral("(start|stop) it")).toBe("");
 		expect(leadingLiteral("go [a|b] now")).toBe("go ");
 	});
 	it("refuses a line that doesn't start with it, and matches a line that does without case, as the phrase's expression does", () => {
-		expect(phraseValues("Show steps", "SHOW STEPS")).toEqual({});
-		expect(phraseValues("pages? load", "page load")).toEqual({});
-		expect(phraseValues("show steps", "shew steps")).toBeUndefined();
+		expect(valuesIn("Show steps", "SHOW STEPS")).toEqual({});
+		expect(valuesIn("pages? load", "page load")).toEqual({});
+		expect(valuesIn("show steps", "shew steps")).toBeUndefined();
 	});
 });
 
 describe("a bare term's origin", () => {
-	const step = { gwta: "click {target}", description: "Clicks a target.", action: () => Promise.resolve(OK) };
-	const originOf = (line: string) => matchGwtaToAction(step.gwta, line, "click", "Test", step)?.stepValuesMap?.target;
+	const originOf = (line: string) => valuesIn("click {target}", line)?.target;
 	it.each(["#alerts", ".item.active", "[data-id=a.b]", "/api/items", "*.json", "> li"])("reads %s, which starts with a symbol, as a literal", (term) => {
 		expect(originOf(`click ${term}`)).toMatchObject({ term, origin: Origin.quoted });
 	});
@@ -141,14 +134,14 @@ describe("a quoted term", () => {
 
 	it("reads back as the text it states, whatever quotes, backslashes and words of its phrase the text holds", () => {
 		for (const { terms, line } of lines) {
-			const read = phraseValues(ENTER, line);
+			const read = valuesIn(ENTER, line);
 			expect(Object.fromEntries(Object.entries(read === undefined ? {} : read).map(([name, { term }]) => [name, term])), line).toEqual(terms);
 		}
 	});
 
 	it("stays within its statement, in a statement that holds that one and in a list of statements", () => {
 		for (const { line } of lines) {
-			expect(phraseValues("until {statements: statement} within {limit: duration}", `until ${line} within 10s`), line).toMatchObject({
+			expect(valuesIn("until {statements: statement} within {limit: duration}", `until ${line} within 10s`), line).toMatchObject({
 				statements: { term: line },
 				limit: { term: "10s" },
 			});
@@ -157,7 +150,7 @@ describe("a quoted term", () => {
 	});
 
 	it("takes a quote without a backslash where the line reads after a later quote, as a line that quotes JSON states one", () => {
-		expect(phraseValues(ENTER, 'enter "{"a": "b"}" into "x"')).toMatchObject({ what: { term: '{"a": "b"}' }, field: { term: "x" } });
+		expect(valuesIn(ENTER, 'enter "{"a": "b"}" into "x"')).toMatchObject({ what: { term: '{"a": "b"}' }, field: { term: "x" } });
 	});
 });
 

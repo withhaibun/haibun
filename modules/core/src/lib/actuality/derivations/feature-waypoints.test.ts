@@ -1,7 +1,7 @@
 /**
  * A feature's waypoints, read from its resolved steps before it runs: what it uses through an `ensure`, an outcome alone, a background's
  * waypoint and the waypoints a proof names, closed over the proofs and ending where an outcome repeats; what it defines; and what it
- * establishes, a waypoint whose rule it states without a wayfare. A line whose waypoint is built at run time is stated as unreached.
+ * establishes, a waypoint whose rule it states without a wayfare. A line that ensures a statement that isn't a waypoint's outcome is stated as unreached.
  */
 import { VERDICT } from "../../domains/protocol.js";
 import { describe, expect, it } from "vitest";
@@ -98,10 +98,11 @@ describe("a feature's waypoints", () => {
 		expect(found.establishes).toEqual(["Proved here"]);
 	});
 
-	it("states a line whose waypoint is built at run time as unreached", async () => {
-		const found = await reached(['set goal to "The room is lit"', "ensure {goal}"].join("\n"));
-		expect(found.unreached).toEqual(["ensure {goal}"]);
-		expect(unreachedWaypoints(FEATURE, found)).toEqual([{ kind: LINT_FINDING.UNREACHED_WAYPOINT, feature: FEATURE, line: "ensure {goal}" }]);
+	it("states a line that ensures a statement that isn't a waypoint's outcome as unreached", async () => {
+		const line = "ensure variable lit is set";
+		const found = await reached(line);
+		expect(found.unreached).toEqual([line]);
+		expect(unreachedWaypoints(FEATURE, found)).toEqual([{ kind: LINT_FINDING.UNREACHED_WAYPOINT, feature: FEATURE, line }]);
 	});
 
 	it("states its relations as the record of the feature's waypoints, which changes where a relation changes", () => {

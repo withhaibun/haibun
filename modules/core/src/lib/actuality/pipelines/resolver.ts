@@ -1,7 +1,7 @@
 import { statedCase } from "../../steps/domains/step-cases.js";
 import type { TExpandedFeature, TExpandedLine, TFeatures, TFeature } from "../domains/actuality.js";
 import type { TWorld } from "../domains/world.js";
-import { type TSeqPath, SCENARIO_START, HEADINGS, Origin, isPendingScenario } from "../../domains/protocol.js";
+import { type TSeqPath, SCENARIO_START, HEADINGS, isPendingScenario } from "../../domains/protocol.js";
 import {
 	AStepper,
 	READING,
@@ -16,7 +16,7 @@ import {
 	untilWithoutDuration,
 } from "../../steps/domains/stepper.js";
 import type { TDomainDefinition } from "../../domains/resources.js";
-import { leadingLiteral, matchGwtaToAction } from "../../steps/derivations/named-vars.js";
+import { leadingLiteral } from "../../steps/derivations/named-vars.js";
 import { getActionable, actionNotOK, asError, errorDetail, Refused } from "../../domains/util.js";
 import { constructorName } from "../../domains/constructor-name.js";
 import { itemAt } from "../../domains/item-at.js";
@@ -24,7 +24,7 @@ import { DOMAIN_BACKGROUND_NAMES, DOMAIN_READ_STATEMENT, DOMAIN_STATEMENT, backg
 import type { TRegisteredDomain } from "../../domains/resources.js";
 import { heldPerEntries, heldPerSteps } from "../../steps/derivations/held-per-entries.js";
 import { declaredSteps, patternOfStep, predicateOf, provedPattern } from "../../steps/derivations/predicate-registry.js";
-import { astToLine, statementList, statementsOf, valuesOf } from "../../steps/derivations/statement-ast.js";
+import { astToLine, statedUnder, statementList, statementsOf, valuesOf } from "../../steps/derivations/statement-ast.js";
 import { refuseUnqualified } from "../../steps/derivations/qualifier-refusal.js";
 import { refuseUnlimitedWaits } from "../../steps/derivations/event-wait.js";
 import { refuseUnboundedLists } from "../../steps/derivations/list-bound.js";
@@ -105,8 +105,9 @@ export class TermRefused extends Refused {
 
 /** The message for a line that doesn't resolve because the domain of its placeholder `name` refuses the term it writes, with the refusal. */
 export const lineTermRefusal = (line: string, name: string, refusal: string): string => `"${line}" doesn't resolve: {${name}} ${refusal}`;
-/** The message for a line that matches no step of any stepper. */
-export const lineMatchesNoStepRefusal = (line: string): string => `"${line}" doesn't match a step`;
+/** The message for a line that matches no step of any stepper. A line that starts and ends with a quote is a statement in quotes, which its own first quote ends. */
+export const lineMatchesNoStepRefusal = (line: string): string =>
+	`"${line}" doesn't match a step${/^".*"$/.test(line) ? '. Escape each quote within a statement in quotes as \\", or state the statement without its outer quotes' : ""}`;
 /** The message for a statement a line holds that doesn't resolve to one step, with the detail of why it doesn't. */
 export const statementDoesNotResolve = (line: string, detail: string): string => `statement '${line}' doesn't resolve: ${detail}`;
 /** The message of a feature's line that fails to load, which begins with the feature's path and the line's number. */
@@ -286,7 +287,7 @@ export class Resolver {
 		const found = this.findActionableSteps(line).filter((a) => !sentence || writtenCapitalized(a.step));
 		if (found.length === 0 && (sentence || STARTS_WITH_NON_LETTER.test(line))) return this.selectStep(line, this.proseSteps());
 		const admitted = found.length > 1 ? found.filter((action) => this.refusalOf(action) === undefined) : found;
-		return this.withStatementsAsWritten(this.selectStep(line, admitted.length === 0 ? found : admitted));
+		return this.selectStep(line, admitted.length === 0 ? found : admitted);
 	}
 
 	/** The first term of an action that its placeholder's domain refuses, by the placeholder's name, with its domain and the refusal. A
@@ -318,23 +319,6 @@ export class Resolver {
 				),
 			),
 	);
-
-	/**
-	 * Restores the outer quotes of a statement where its quoted text matches a step. A statement that a line passes in
-	 * quotes is matched without the quotes. A statement that starts and ends with a quoted term loses the quotes of its own
-	 * terms in the same way. `"Le Artiste" is past negotiating on "signed"` is such a statement. The statement keeps its
-	 * outer quotes when its text without them doesn't match a step and its text with them does.
-	 */
-	private withStatementsAsWritten(action: TStepAction): TStepAction {
-		if (action.stepValuesMap === undefined) return action;
-		for (const value of Object.values(action.stepValuesMap)) {
-			// Only a statement that contains a quote can lose the quotes of its own terms, so other statements aren't matched again.
-			if (value.domain !== DOMAIN_STATEMENT || value.origin !== Origin.quoted || !value.term.includes('"')) continue;
-			const written = `"${value.term}"`;
-			if (!this.matchesAStep(value.term) && this.matchesAStep(written)) value.term = written;
-		}
-		return action;
-	}
 
 	/** Selects one step from the steps a line matched. It returns the unique step when exactly one candidate is unique.
 	 *  Otherwise it keeps the candidates that read a closing reading's words as the reading, and removes fallback steps when a non-fallback step remains. It then removes each step that another
@@ -432,20 +416,16 @@ export class Resolver {
 	 *  naming the statement. */
 	private statementStep(line: string, { source, seqPath }: Pick<TFeatureStep, "source" | "seqPath">, at: number): TFeatureStep {
 		try {
-			return this.nestedStep(line, source, [...seqPath, at]);
+			return refuseProse(this.nestedStep(line, source, [...seqPath, at]));
 		} catch (e) {
 			throw statedAs(e, statementDoesNotResolve(line, errorDetail(e)));
 		}
 	}
 
-	/** The step a statement, a rule's line or a background's line a statement names parses to at `seqPath`, or, where it doesn't resolve to
-	 *  one step, a Resolver error step whose action returns why. Its terms are held to their domains where it runs (`heldToDomains`). */
+	/** The step a rule's line, or a background's line a statement names, parses to at `seqPath`, or, where it doesn't resolve to one step, a Resolver error
+	 *  step whose action returns why. Its terms are held to their domains where it runs (`heldToDomains`). */
 	statementOfLine(line: string, source: TFeatureStep["source"], seqPath: TSeqPath): TFeatureStep {
-		try {
-			return this.nestedStep(line, source, seqPath);
-		} catch (e) {
-			return unresolvedStep(line, source, seqPath, e);
-		}
+		return orUnresolved(line, source, seqPath, () => this.nestedStep(line, source, seqPath));
 	}
 
 	/** The step a nested line parses to at `seqPath`, without holding its terms to their domains. Each resolveFeatureLine hook reads the
@@ -498,9 +478,18 @@ export class Resolver {
 	 *  its rules whose outcome the line unifies with, which holds that rule. */
 	private stepApplies(step: TStepperStep, line: string, actionName: string, stepperName: string): TStepAction[] {
 		if (step.rules !== undefined && step.reading !== undefined)
-			return step.rules().flatMap((stated) => patternApplies(stated.pattern, line, actionName, stepperName, { ...step, rule: parsedRule(step, stated) }));
-		if (step.gwta) return patternApplies(step.gwta, line, actionName, stepperName, step);
+			return step.rules().flatMap((stated) => this.patternApplies(stated.pattern, line, { actionName, stepperName, step: { ...step, rule: parsedRule(step, stated) } }));
+		if (step.gwta) return this.patternApplies(step.gwta, line, { actionName, stepperName, step });
 		return step.exact === line ? [{ actionName, stepperName, step }] : [];
+	}
+
+	/** The step action a line resolves to under a pattern, with the values and the options the line states, where the pattern matches it. A line that
+	 *  starts with an uppercase letter matches only a pattern that starts with an uppercase letter or a placeholder. Prose starts with an
+	 *  uppercase letter and a step starts with a lowercase letter, so this check separates them. */
+	private patternApplies(pattern: string, line: string, declared: TStepAction): TStepAction[] {
+		if (/^[A-Z]/.test(line) && !CAPITALIZED.test(pattern) && !pattern.startsWith("{")) return [];
+		const stated = statedUnder(pattern, line, (domain) => this.statementLists(this.steppers).has(domain));
+		return stated === undefined ? [] : [{ ...declared, stepValuesMap: stated.values, options: stated.options }];
 	}
 }
 
@@ -533,15 +522,6 @@ function statingDuration(line: string, action: TStepAction): TStepAction {
 	return action;
 }
 
-/** The step action a line resolves to under a pattern, where the pattern matches it. A line that starts with an uppercase
- *  letter matches only a pattern that starts with an uppercase letter or a placeholder. Prose starts with an
- *  uppercase letter and a step starts with a lowercase letter, so this check separates them. */
-function patternApplies(pattern: string, line: string, actionName: string, stepperName: string, step: TStepperStep): TStepAction[] {
-	if (/^[A-Z]/.test(line) && !CAPITALIZED.test(pattern) && !pattern.startsWith("{")) return [];
-	const applied = matchGwtaToAction(pattern, line, actionName, stepperName, step);
-	return applied === undefined ? [] : [applied];
-}
-
 export function findFeatureStepsFromStatement(statement: string, steppers: AStepper[], world: TWorld, base: string | undefined, seqStart: number[]): TFeatureStep[] {
 	const featureSteps: TFeatureStep[] = [];
 	if (!world.runtime.backgrounds) {
@@ -557,8 +537,14 @@ export function findFeatureStepsFromStatement(statement: string, steppers: AStep
 	const prefix = seqStart.slice(0, -1);
 	let latest = itemAt(seqStart, seqStart.length - 1);
 	const resolver = new Resolver(steppers, []);
-	for (const x of expanded) {
-		const step = featureStepOfLine(resolver, x.line, { path: x.feature.base + x.feature.path, lineNumber: x.lineNumber }, [...prefix, latest]);
+	for (const { line, lineNumber, feature } of expanded) {
+		const source = { path: feature.base + feature.path, lineNumber };
+		const seqPath = [...prefix, latest];
+		const step = orUnresolved(line, source, seqPath, () => {
+			const parsed = resolver.parsedStep(line, source, seqPath);
+			// A line of a background the statement names may be prose, and the statement itself may not.
+			return feature === contextFeature ? refuseProse(parsed) : parsed;
+		});
 		if (!isUnresolved(step)) latest += 1;
 		featureSteps.push(step);
 	}
@@ -596,10 +582,17 @@ export function refuseUnread(line: string, name: string, statements: readonly TF
 	return checked.through;
 }
 
-/** The step a line parses to at `seqPath`, or, where it or a statement it holds doesn't resolve to one step, a Resolver error step. */
-export function featureStepOfLine(resolver: Resolver, line: string, source: TFeatureStep["source"], seqPath: number[]): TFeatureStep {
+/** Returns `step`, which a statement parsed to. Throws where it is a prose step: prose passes without an action, so what holds the statement would hold on a
+ *  statement that states nothing. */
+function refuseProse(step: TFeatureStep): TFeatureStep {
+	if (step.action.step.prose === true) throw Error(lineMatchesNoStepRefusal(step.in));
+	return step;
+}
+
+/** The step `parse` returns for `line` at `seqPath`, or, where the line or a statement it holds doesn't resolve to one step, a Resolver error step. */
+function orUnresolved(line: string, source: TFeatureStep["source"], seqPath: TSeqPath, parse: () => TFeatureStep): TFeatureStep {
 	try {
-		return resolver.parsedStep(line, source, seqPath);
+		return parse();
 	} catch (e) {
 		return unresolvedStep(line, source, seqPath, e);
 	}

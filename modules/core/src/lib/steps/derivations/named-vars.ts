@@ -3,7 +3,6 @@
  * that matches the pattern gives each placeholder its term and its origin. Each phrase is compiled once, and a match
  * reads the compiled pattern, so resolving a statement at runtime doesn't compile a step's pattern again.
  */
-import type { TStepperStep, TStepAction } from "../domains/stepper.js";
 import { type TStepValue, type TOrigin, Origin } from "../../domains/protocol.js";
 import { DOMAIN_DURATION, DOMAIN_STATEMENT, DURATION_TERM } from "../../domains/domains.js";
 import { itemAt } from "../../domains/item-at.js";
@@ -179,15 +178,6 @@ export function phraseMatch(phrase: string, line: string): TPhraseMatch | undefi
 	const written = Object.fromEntries(names.flatMap((name, at) => (matched.groups === undefined ? [] : writtenTerm(matched.groups, at, name))));
 	return { values: stepValuesMap === undefined ? {} : matchedValues(matched, copiedValues(stepValuesMap)), written, options: stated };
 }
-
-/** Each placeholder's term and origin in a line that a phrase matches, or undefined where it doesn't match. */
-export const phraseValues = (phrase: string, line: string): Record<string, TStepValue> | undefined => phraseMatch(phrase, line)?.values;
-
-/** The step action a line resolves to under a phrase, with the options the line states, or undefined where the line doesn't match it. */
-export const matchGwtaToAction = (gwta: string, actionable: string, actionName: string, stepperName: string, step: TStepperStep): TStepAction | undefined => {
-	const matched = phraseMatch(gwta, actionable);
-	return matched === undefined ? undefined : { actionName, stepperName, step, stepValuesMap: matched.values, options: matched.options };
-};
 
 export function getNamedMatches(regexp: RegExp, what: string) {
 	const named = regexp.exec(what);

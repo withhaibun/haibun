@@ -270,7 +270,7 @@ export const LINT_FINDING = {
 	UNPRODUCED_DOMAIN: "unproduced-domain",
 	/** A waypoint's proof runs a line that isn't a read, so evaluating the proof would change what it reads. */
 	IMPURE_PROOF: "impure-proof",
-	/** A feature ensures a waypoint it names at run time, so the waypoints it reaches can't be read before it runs. */
+	/** A feature ensures a statement that isn't a waypoint's outcome, which fails where it runs. */
 	UNREACHED_WAYPOINT: "unreached-waypoint",
 	/** A feature uses a waypoint that doesn't state a wayfare, and no feature of this actuality establishes it. */
 	UNESTABLISHED_WAYPOINT: "unestablished-waypoint",

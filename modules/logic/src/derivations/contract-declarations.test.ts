@@ -24,6 +24,7 @@ import {
 } from "./contract-declarations.js";
 import { sentenceTerm, statementSentence, statementTerm } from "@haibun/core/lib/steps/derivations/predicate-registry.js";
 import { declareDomain } from "@haibun/core/lib/domains/declared-at.js";
+import { EXPR } from "@haibun/core/lib/steps/domains/statement-ast.js";
 
 const GrantSchema = z.object({ id: z.string(), revoked: z.string() });
 /** The edge field of a grant to the grant it is held under, which its schema doesn't hold. */
@@ -41,6 +42,7 @@ const GRANT = declareDomain({
 	},
 });
 const REVOKED: TRelation = { name: "revoked_grant", phrase: "{grant} is revoked", rules: "" };
+const CONTROLS: TRelation = { name: "controls", phrase: "{principal} controls {grant}", rules: "" };
 const UNDECLARED: TRelation = { name: "undeclared", phrase: "{grant} is undeclared", rules: "" };
 
 /** A stepper that declares a grant type, the relation `revoked_grant`, and one step with `contract`. */
@@ -94,5 +96,13 @@ describe("the declarations check of contracts", () => {
 		const negated = doesntHold(REVOKED, parameter("grant"));
 		expect(statementSentence(negated)).toBe("not that grant is revoked");
 		expect(sentenceTerm([REVOKED], statementSentence(negated))).toEqual(statementTerm(negated));
+	});
+
+	it("reads each quoted place of a negated sentence that starts and ends with one", () => {
+		const places = sentenceTerm([CONTROLS], 'not that "a key" controls "a grant"')?.args.map(({ name, expr }) => [name, expr]);
+		expect(places).toEqual([
+			["principal", { kind: EXPR.literal, text: "a key" }],
+			["grant", { kind: EXPR.literal, text: "a grant" }],
+		]);
 	});
 });

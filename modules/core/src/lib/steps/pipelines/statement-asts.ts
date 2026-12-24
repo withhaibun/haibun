@@ -11,7 +11,7 @@ import { statedOptions, type AStepper, type TFeatureStep } from "../domains/step
 import { valueAt } from "../../domains/item-at.js";
 import type { TStatementAst } from "../domains/statement-ast.js";
 import { declaredSteps, patternOfStep, predicateOf, provedPattern } from "../derivations/predicate-registry.js";
-import { astOfValues, astToLine, sameStatement, universalOf } from "../derivations/statement-ast.js";
+import { astOfValues, astToLine, sameStatement, statementText, universalOf } from "../derivations/statement-ast.js";
 import { phraseMatch } from "../derivations/named-vars.js";
 import {
 	UNIVERSAL_PART,
@@ -73,13 +73,13 @@ export function lineOfAst(world: TWorld, steppers: AStepper[], ast: TStatementAs
 	return astToLine(ast, provedPattern(declaredSteps(steppers)), world.domains);
 }
 
-/** A waypoint line's outcome and its proof as the line writes them, through the pattern of the step that states a waypoint with a proof,
- *  or its outcome alone where it doesn't state a proof, or undefined where the line doesn't state a waypoint. */
+/** A waypoint line's outcome as the line writes it and the statement of its proof, through the pattern of the step that states a waypoint with a
+ *  proof, or its outcome alone where it doesn't state a proof, or undefined where the line doesn't state a waypoint. */
 export function waypointDeclared(line: string): TWaypointDeclared | undefined {
 	const proved = phraseMatch(WAYPOINT_WITH_PROOF_PATTERN, line)?.written;
 	const outcome = proved?.[WAYPOINT_OUTCOME_PARAM];
 	const proof = proved?.[WAYPOINT_PROOF_PART];
-	if (outcome !== undefined && proof !== undefined) return { outcome: outcome.trim(), proof: proof.trim() };
+	if (outcome !== undefined && proof !== undefined) return { outcome: outcome.trim(), proof: statementText(proof) };
 	const labelled = phraseMatch(WAYPOINT_LABEL_PATTERN, line)?.written[WAYPOINT_OUTCOME_PARAM];
 	return labelled === undefined ? undefined : { outcome: labelled.trim() };
 }

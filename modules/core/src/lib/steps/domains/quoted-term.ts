@@ -12,6 +12,10 @@ export const QUOTED_CHARACTER = String.raw`(?:\\.|(?!\\).)`;
 export const QUOTED_SPAN = String.raw`"(?:[^"\\]|\\.)*"`;
 
 const QUOTED_TERM = new RegExp(`^"(${QUOTED_CHARACTER}*)"$`);
+const ONE_QUOTED_TERM = new RegExp(`^${QUOTED_SPAN}$`);
+
+/** Whether `written` is one quoted term, in which each quote within the text is written after a backslash. */
+export const isQuotedTerm = (written: string): boolean => ONE_QUOTED_TERM.test(written);
 
 /** Returns the quoted term that states `text`. */
 export const quotedTerm = (text: string): string =>
