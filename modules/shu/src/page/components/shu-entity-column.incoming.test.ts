@@ -7,7 +7,7 @@ import { CARD_KEY } from "@haibun/core/lib/steps/domains/card-projection.js";
 import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
 import { SHOW_STEP_DEFINITIONS_METHOD } from "@haibun/core/lib/steps/domains/step-discovery.js";
 import { ShuEntityColumn } from "./shu-entity-column.js";
-import { makeEntityDispatch, refusalsIn, setupShuTest, stepsShown, type TShuTestHandle, stepNames } from "../../test/setup.js";
+import { makeEntityDispatch, mounted, refusalsIn, setupShuTest, stepsShown, type TShuTestHandle, stepNames } from "../../test/setup.js";
 import { catalogOf, GRAPH_READ_STEPS, type TCatalogSpec } from "../../test/catalog-fixture.js";
 import { endPage } from "../adapters/page-held.js";
 import { SHU_TARGETS } from "../../domains/concern-targets.js";
@@ -35,8 +35,11 @@ describe("shu-entity-column the records that reach it", () => {
 	const queries: unknown[] = [];
 	/** The edge whose read the site refuses. */
 	let refused: string | undefined;
+	/** The records that reach the record, as the store holds them. */
+	let held: typeof CARDS;
 	beforeEach(() => {
 		refused = undefined;
+		held = CARDS;
 		endPage();
 		queries.length = 0;
 		if (!customElements.get(SHU_TAG.SPINNER)) customElements.define(SHU_TAG.SPINNER, class extends HTMLElement {});
@@ -44,7 +47,7 @@ describe("shu-entity-column the records that reach it", () => {
 			entity: () => ({
 				vertex: { "@id": recordIri("Person", "p1"), id: "p1", name: "Partner" },
 				edges: [],
-				incomingCount: counted(2),
+				incomingCount: counted(held.length),
 				stale: { invalidation: null },
 				corrected: { correction: null },
 				taskStates: { tasks: [] },
@@ -58,7 +61,7 @@ describe("shu-entity-column the records that reach it", () => {
 				if (method === GRAPH_QUERY[0]?.method) {
 					queries.push(params);
 					if (refused !== undefined && JSON.stringify(params).includes(`"via":["${refused}"]`)) throw new Error(REFUSED);
-					return { vertices: CARDS, ...counted(CARDS.length) };
+					return { vertices: held, ...counted(held.length) };
 				}
 				return inner(method, params, link);
 			},
@@ -80,6 +83,17 @@ describe("shu-entity-column the records that reach it", () => {
 		expect(group.querySelectorAll(SHU_TAG.RECORD_CARD)).toHaveLength(CARDS.length);
 		expect(group.querySelector(".ref-count")?.textContent).toBe(`(${CARDS.length})`);
 		expect(JSON.stringify(queries[0])).toContain('"via":["from"]');
+	});
+
+	it("reads its groups again where the record is read again, so a record written since shows beside the count", async () => {
+		held = CARDS.slice(0, 1);
+		const el = await mounted(new ShuEntityColumn());
+		await el.open("p1", "Person");
+		const cards = () => el.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["entity-incoming"]("Mail:from")))?.querySelectorAll(SHU_TAG.RECORD_CARD).length;
+		await vi.waitFor(() => expect(cards()).toBe(1));
+		held = CARDS;
+		await el.open("p1", "Person");
+		await vi.waitFor(() => expect(cards()).toBe(CARDS.length));
 	});
 
 	it("draws the refusal of one group's read beside the groups the other reads returned", async () => {

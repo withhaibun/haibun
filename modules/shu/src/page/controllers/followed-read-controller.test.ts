@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 /** A read about what a view follows: made once for each thing the view follows, and holding what the view follows now, whichever read ends last. */
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ReactiveControllerHost } from "lit";
 import { newPage } from "../../test/setup.js";
 import type { TCallOutcome } from "../pipelines/call-step.js";
@@ -24,6 +24,20 @@ describe("a read about what a view follows", () => {
 		expect([read, followed.page]).toEqual([["t1", "t2"], 2]);
 		await followed.follow(undefined);
 		expect([read.length, followed.page]).toEqual([2, undefined]);
+	});
+
+	it("reads again, and shows what it holds until that read ends, where what it follows was read again, and not where one read of it is stated twice", async () => {
+		let count = 0;
+		const followed = new FollowedReadController(host, async (_record: typeof T1) => ({ ok: true, value: ++count }));
+		const first = {};
+		await followed.follow(T1, first);
+		await followed.follow(T1, first);
+		expect(followed.page).toBe(1);
+		await followed.follow(T1, {});
+		expect(followed.page, "what the earlier read returned stays").toBe(1);
+		await vi.waitFor(() => expect(followed.page).toBe(2));
+		await followed.follow(undefined, {});
+		expect([count, followed.page]).toEqual([2, undefined]);
 	});
 
 	it("holds what it read about the record it follows now, where the read of the one before ends last", async () => {

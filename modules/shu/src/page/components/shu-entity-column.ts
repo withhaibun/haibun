@@ -448,10 +448,10 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 		const address = this.#address;
 		if (address === undefined) return;
 		const { persistedAs, id } = address;
-		void this.#claimsRead.follow({ label: persistedAs, id });
+		void this.#claimsRead.follow({ label: persistedAs, id }, result);
 		void this.#servedContext.follow(persistedAs);
 		this.#targets.follow(this.targetTypes(persistedAs));
-		void this.#incoming.follow(result.incomingCount.total > 0 ? { label: persistedAs, id } : undefined);
+		void this.#incoming.follow(result.incomingCount.total > 0 ? { label: persistedAs, id } : undefined, result);
 	}
 
 	/** The reason the open record states for its failure, as a refused verification does, shown first as the page shows a
