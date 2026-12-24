@@ -17,7 +17,8 @@ import ResourcesStepper from "../../../steps/resources-stepper.js";
 import AuthorityStepper from "../../../steps/authority-stepper.js";
 import { TEST_STEP } from "../../test/test-step.js";
 import { REFUSAL_CAUSE } from "../../domains/refusal.js";
-import { carriedRefusal, REMEDY } from "../../transport/domains/rpc-wire.js";
+import { REMEDY } from "../../transport/domains/rpc-wire.js";
+import { refusalOf } from "../../test/refusals.js";
 import { QUALIFIER, type TQualifierName } from "../../domains/qualifiers.js";
 import { stepMethodName } from "../../steps/domains/step-method.js";
 import { qualifiersReadBy } from "../../steps/derivations/qualifier-refusal.js";
@@ -40,27 +41,20 @@ class Writing extends AStepper {
 
 const resolving = (line: string) =>
 	new Resolver(createSteppers([Haibun, AuthorityStepper, Writing]), []).resolveStepsFromFeatures(asExpandedFeatures([{ path: "f1", content: line }]));
-const refusalOf = async (line: string) =>
-	carriedRefusal(
-		await resolving(line).then(
-			() => undefined,
-			(err: unknown) => err,
-		),
-	);
 
 describe("a step that requires a qualifier", () => {
 	it.each(["at access private, write the note", "at access private, at store notes, write the note", "as of 0.1, at access public, at store notes, write the note"])(
 		"resolves `%s`, which states it",
-		async (line) => {
-			await expect(resolving(line)).resolves.toBeDefined();
+		(line) => {
+			expect(resolving(line)).toBeDefined();
 		},
 	);
 
 	it.each(["write the note", "at store notes, write the note", "as of 0.1, at store notes, write the note", "at access private, on host 2, write the note"])(
 		"is refused as `%s` loads, which doesn't state it",
-		async (line) => {
+		(line) => {
 			const refused = { cause: REFUSAL_CAUSE.invalid, field: QUALIFIER.atAccess.step, issue: "Writing.writeNote requires at access" };
-			expect(await refusalOf(line)).toEqual({ refused, remedy: { do: REMEDY.call, step: stepMethodName(QUALIFIER.atAccess.stepper, QUALIFIER.atAccess.step) } });
+			expect(refusalOf(() => resolving(line))).toEqual({ refused, remedy: { do: REMEDY.call, step: stepMethodName(QUALIFIER.atAccess.stepper, QUALIFIER.atAccess.step) } });
 		},
 	);
 });
@@ -76,19 +70,19 @@ describe("a qualifier whose statement has no reader", () => {
 		["at store notes, on host 2, at access private, write the note", "atStore"],
 		["as of 0.1, on host 2, at access private, write the note", "asOf"],
 		["reading at public, on host 2, plain step", "readingAt"],
-	] as const)("refuses `%s` as unread, naming %s through its typed fields", async (line, qualifier: TQualifierName) => {
+	] as const)("refuses `%s` as unread, naming %s through its typed fields", (line, qualifier: TQualifierName) => {
 		const { step, phrase } = QUALIFIER[qualifier];
 		const refused = { cause: REFUSAL_CAUSE.invalid, field: step, issue: `no step inside ${phrase} reads it` };
-		expect(await refusalOf(line)).toEqual({ refused, remedy: { do: REMEDY.edit, field: step } });
+		expect(refusalOf(() => resolving(line))).toEqual({ refused, remedy: { do: REMEDY.edit, field: step } });
 	});
 
-	it("resolves when a descendant step reads the qualifier directly or by contract", async () => {
-		await expect(resolving("at access private, write only")).resolves.toBeDefined();
-		await expect(resolving('signing as "did:key:z1", on host 2, plain step')).resolves.toBeDefined();
-		await expect(resolving('holding only "Read:public", plain step')).resolves.toBeDefined();
-		await expect(resolving("on host 2, plain step")).resolves.toBeDefined();
-		await expect(resolving("on host 2, at store notes, at access private, write the note"), "a qualifier the statement sent to the host states").resolves.toBeDefined();
-		await expect(resolving("on host 2, on host 3, plain step")).resolves.toBeDefined();
+	it("resolves when a descendant step reads the qualifier directly or by contract", () => {
+		expect(resolving("at access private, write only")).toBeDefined();
+		expect(resolving('signing as "did:key:z1", on host 2, plain step')).toBeDefined();
+		expect(resolving('holding only "Read:public", plain step')).toBeDefined();
+		expect(resolving("on host 2, plain step")).toBeDefined();
+		expect(resolving("on host 2, at store notes, at access private, write the note"), "a qualifier the statement sent to the host states").toBeDefined();
+		expect(resolving("on host 2, on host 3, plain step")).toBeDefined();
 	});
 });
 

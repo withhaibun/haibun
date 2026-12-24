@@ -17,11 +17,11 @@ import { declareSteps } from "../../steps/domains/stepper.js";
 import { FEATURE_HEADING } from "../../domains/feature-headings.js";
 
 describe("resolve steps", () => {
-	it("resolves steps", async () => {
+	it("resolves steps", () => {
 		const features = asExpandedFeatures([{ path: "l1", content: "passes" }]);
 		const steppers = createSteppers([TestSteps]);
 		const resolver = new Resolver(steppers, []);
-		const steps = await resolver.resolveStepsFromFeatures(features);
+		const steps = resolver.resolveStepsFromFeatures(features);
 		expect(steps.length).toBe(1);
 	});
 });
@@ -36,40 +36,40 @@ describe("validate map steps", () => {
 		});
 	}
 
-	const getResolvedSteps = async (features: TExpandedFeature[]) => {
+	const getResolvedSteps = (features: TExpandedFeature[]) => {
 		const steppers = createSteppers([TestStepper]);
 		const resolver = new Resolver(steppers, []);
-		return await resolver.resolveStepsFromFeatures(features);
+		return resolver.resolveStepsFromFeatures(features);
 	};
 	describe("exact", () => {
-		test("exact", async () => {
+		test("exact", () => {
 			const features = asExpandedFeatures([{ path: "l1", content: `exact1` }]);
-			const res = await getResolvedSteps(features);
+			const res = getResolvedSteps(features);
 			const { featureSteps } = itemAt(res, 0);
 			// exact steps don't have stepValuesMap
 			expect(itemAt(featureSteps, 0).action.stepValuesMap).toBeUndefined();
 		});
 	});
 	describe("gwta regex", () => {
-		test("gwta", async () => {
+		test("gwta", () => {
 			const features = asExpandedFeatures([{ path: "l1", content: `gwta2\ngwta3\ngwta4\ngwta5\ngwta6` }]);
-			const res = await getResolvedSteps(features);
+			const res = getResolvedSteps(features);
 			const { featureSteps } = itemAt(res, 0);
 			// gwta pattern using regex groups directly uses empty stepValuesMap
 			featureSteps.forEach((fs) => expect(fs.action.stepValuesMap).toEqual({}));
 		});
 	});
 	describe("gwta interpolated", () => {
-		test("gets quoted", async () => {
+		test("gets quoted", () => {
 			const features = asExpandedFeatures([{ path: "l1", content: 'is "string"' }]);
-			const res = await getResolvedSteps(features);
+			const res = getResolvedSteps(features);
 			const { featureSteps } = itemAt(res, 0);
 			const sv = itemAt(featureSteps, 0).action.stepValuesMap?.["what"];
 			expect(sv?.term).toEqual("string");
 		});
-		test("gets uri", async () => {
+		test("gets uri", () => {
 			const features = asExpandedFeatures([{ path: "l1", content: "is http://url" }]);
-			const res = await getResolvedSteps(features);
+			const res = getResolvedSteps(features);
 			const { featureSteps } = itemAt(res, 0);
 			const sv = itemAt(featureSteps, 0).action.stepValuesMap?.["what"];
 			expect(sv?.term).toEqual("http://url");
@@ -86,11 +86,11 @@ describe("unique stepper", () => {
 			normalStep: { description: TEST_STEP, gwta: astep, action: async () => Promise.resolve(OK) },
 		});
 	}
-	test("uses unique step when multiple match", async () => {
+	test("uses unique step when multiple match", () => {
 		const features = asExpandedFeatures([{ path: "l1", content: astep }]);
 		const steppers = createSteppers([UniqueStepper]);
 		const resolver = new Resolver(steppers, []);
-		const steps = await resolver.resolveStepsFromFeatures(features);
+		const steps = resolver.resolveStepsFromFeatures(features);
 		expect(steps.length).toBe(1);
 		expect(itemAt(steps, 0).featureSteps.length).toBe(1);
 		expect(itemAt(itemAt(steps, 0).featureSteps, 0).action.stepperName).toBe("UniqueStepper");
@@ -107,11 +107,11 @@ describe("preclude stepper", () => {
 			doesSomething: { description: TEST_STEP, gwta: "does {something} else", precludes: ["PrecludedStepper.doesSomething"], action: async () => Promise.resolve(OK) },
 		});
 	}
-	test("precludes stepper", async () => {
+	test("precludes stepper", () => {
 		const features = asExpandedFeatures([{ path: "l1", content: "does something else" }]);
 		const steppers = createSteppers([PrecludedStepper, PrecluderStepper]);
 		const resolver = new Resolver(steppers, []);
-		const steps = await resolver.resolveStepsFromFeatures(features);
+		const steps = resolver.resolveStepsFromFeatures(features);
 		expect(steps.length).toBe(1);
 		expect(itemAt(steps, 0).featureSteps.length).toBe(1);
 		expect(itemAt(itemAt(steps, 0).featureSteps, 0).action.stepperName).toBe("PrecluderStepper");
@@ -203,7 +203,7 @@ describe("a line that applies a waypoint", () => {
 		await wayfareStepper.setWorld(getDefaultWorld(), [wayfareStepper]);
 		const background = { base: "", name: "kitchen", path: "/backgrounds/kitchen.feature", content: `${FEATURE_HEADING.wayfare}: Cook\nwaypoint dinner is ready` };
 		const feature = itemAt(asExpandedFeatures([{ path: "/features/dinner.feature", content: "Scenario: Dinner\n\ndinner is ready" }]), 0);
-		const steps = await new Resolver([new Haibun(), wayfareStepper], [background]).findFeatureSteps(feature);
+		const steps = new Resolver([new Haibun(), wayfareStepper], [background]).findFeatureSteps(feature);
 		const applying = itemAt(steps, steps.length - 1);
 		expect(applying.source).toEqual({ path: `${feature.base}/features/dinner.feature`, lineNumber: 3 });
 		expect(applying.action.step.rule?.source).toEqual({ path: "/backgrounds/kitchen.feature", lineNumber: 2 });

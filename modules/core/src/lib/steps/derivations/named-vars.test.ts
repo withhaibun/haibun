@@ -54,7 +54,7 @@ describe("getNamedWithVars", () => {
 		const resolver = new Resolver(steppers, []);
 		await world.shared.set({ term: "exact", value: "res", domain: DOMAIN_STRING, origin: Origin.var }, { seq: [0], when: "test" });
 		const features = asExpandedFeatures([withName(TEST_BASE, "l1", "is `exact`")]);
-		const steps = await resolver.resolveStepsFromFeatures(features);
+		const steps = resolver.resolveStepsFromFeatures(features);
 		const featureStep = itemAt(itemAt(steps, 0).featureSteps, 0);
 		expect(featureStep.action).toBeDefined();
 		expect(await argumentsOf(featureStep, world)).toMatchObject({ args: { what: "res" } });

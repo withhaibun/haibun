@@ -197,13 +197,17 @@ export class LanguageServer {
 		const path = pathOf(document.uri);
 		if (isMarkdown(document.languageId, path)) return this.#ports.connection.sendDiagnostics(document.uri, []);
 		if (isTypeScript(document.languageId, path, text)) return this.#processKireji(document, path, text);
-		const isBackground = await this.#updateBackgrounds(path, text);
+		const { version } = document;
+		const isBackground = this.#updateBackgrounds(path, text);
 		// A background's change validates every other open document, in a later turn, so a validation doesn't recurse within this one.
 		if (isBackground) this.#ports.clock.later(() => this.#revalidateAllBut(path));
 		// A background resolves without backgrounds: its own waypoints were registered from its current text.
 		const backgrounds = isBackground ? [] : await this.#backgroundsFor(path);
+		// An edit changes the document the connection holds, and is processed itself, so an earlier text's problems aren't sent after a later one's. The
+		// steppers hold the rules of one document at a time, so nothing from here on waits.
+		if (document.version !== version) return;
 		const feature: TFeature = { base: "", path, name: path, content: text };
-		const expansion = await this.#expanded(feature, backgrounds);
+		const expansion = this.#expanded(feature, backgrounds);
 		if ("refusal" in expansion) {
 			this.#placed.delete(path);
 			this.#ports.connection.sendDiagnostics(document.uri, [expansion.refusal]);
@@ -212,7 +216,7 @@ export class LanguageServer {
 		this.#startResolution(path);
 		const resolver = new Resolver(this.#steppers, backgrounds);
 		if (resolver.backgroundWarnings.length > 0) this.#log.warn(`[LspStepper] a background line of ${path} doesn't resolve: ${JSON.stringify(resolver.backgroundWarnings)}`);
-		const { steps, stated, errors } = await resolver.findFeatureStepsTolerant(expansion.feature);
+		const { steps, stated, errors } = resolver.findFeatureStepsTolerant(expansion.feature);
 		// A line of a wayfare and a universal rule paint as the step they state, though they don't run where the feature reaches them.
 		const statedSteps = stated.map((line) => resolver.statementOfLine(getActionable(line.line), { path: line.feature.path, lineNumber: line.lineNumber }, []));
 		// The document's own lines hold its steps. A background's line is numbered within the background's file.
@@ -229,9 +233,9 @@ export class LanguageServer {
 	}
 
 	/** The feature with the backgrounds its Backgrounds: lines name, or an error on the Backgrounds: line where a background it names isn't found. */
-	async #expanded(feature: TFeature, backgrounds: TFeature[]): Promise<{ feature: TExpandedFeature } | { refusal: Diagnostic }> {
+	#expanded(feature: TFeature, backgrounds: TFeature[]): { feature: TExpandedFeature } | { refusal: Diagnostic } {
 		try {
-			return { feature: itemAt(await expand({ features: [feature], backgrounds }), 0) };
+			return { feature: itemAt(expand({ features: [feature], backgrounds }), 0) };
 		} catch (e) {
 			return { refusal: backgroundNotFound(feature.content, errorDetail(e)) };
 		}
@@ -263,7 +267,7 @@ export class LanguageServer {
 	}
 
 	/** Where `path` is a background, holds its current text as the background and registers every background's waypoints again. */
-	async #updateBackgrounds(path: string, content: string): Promise<boolean> {
+	#updateBackgrounds(path: string, content: string): boolean {
 		const held = this.#backgrounds.some((background) => samePath(pathOf(background.path), path));
 		if (!isBackgroundPath(path) && !held) return false;
 		// The list holds one current version of each background.
@@ -273,7 +277,7 @@ export class LanguageServer {
 		const resolver = new Resolver(this.#steppers, []);
 		for (const background of this.#backgrounds) {
 			try {
-				await resolver.findFeatureStepsTolerant(itemAt(await expand({ features: [background], backgrounds: [] }), 0));
+				resolver.findFeatureStepsTolerant(itemAt(expand({ features: [background], backgrounds: [] }), 0));
 			} catch (e) {
 				this.#log.error(`[LspStepper] the background ${background.name} doesn't parse, so its waypoints aren't registered: ${errorDetail(e)}`);
 			}

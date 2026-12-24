@@ -13,7 +13,8 @@ import { DOMAIN_READ_STATEMENT, DOMAIN_STATEMENT, mapDefinitionsToDomains } from
 import { TEST_STEP } from "../../test/test-step.js";
 import { NOT_THAT_GWTA } from "../../steps/domains/contract.js";
 import { REFUSAL_CAUSE } from "../../domains/refusal.js";
-import { carriedRefusal, REMEDY } from "../../transport/domains/rpc-wire.js";
+import { REMEDY } from "../../transport/domains/rpc-wire.js";
+import { refusalOf } from "../../test/refusals.js";
 import { UNREAD_ISSUE } from "../../steps/derivations/read-statement.js";
 import { waypointPattern } from "../../steps/domains/waypoint-pattern.js";
 import { EXPR, type TStatementAst } from "../../steps/domains/statement-ast.js";
@@ -66,14 +67,6 @@ class Reads extends AStepper {
 const steppers = () => createSteppers([Reads]);
 /** The steps the line resolves to as a feature states it, or the refusal of its resolution. */
 const resolving = (line: string) => new Resolver(steppers(), []).resolveStepsFromFeatures(asExpandedFeatures([{ path: "f1", content: line }]));
-/** The refusal the resolution of the line carries: its cause and its remedy. */
-const refusalOf = async (line: string) =>
-	carriedRefusal(
-		await resolving(line).then(
-			() => undefined,
-			(err: unknown) => err,
-		),
-	);
 const unread = (field: string, issue: string) => ({ refused: { cause: REFUSAL_CAUSE.invalid, field, issue }, remedy: { do: REMEDY.edit, field: "statement" } });
 
 describe("a line that takes a read statement", () => {
@@ -87,8 +80,8 @@ describe("a line that takes a read statement", () => {
 		"watching not that the pages are fetched",
 		"watching not that the held pages are read",
 		"watching read pages, not that read pages",
-	])("resolves `%s`, whose statements each read", async (line) => {
-		const resolved = await resolving(line);
+	])("resolves `%s`, whose statements each read", (line) => {
+		const resolved = resolving(line);
 		expect(resolved.flatMap(({ featureSteps }) => featureSteps.map(({ action: { actionName } }) => actionName))).toEqual(["watching"]);
 	});
 
@@ -112,8 +105,8 @@ describe("a line that takes a read statement", () => {
 		["a waypoint that doesn't state a proof", "watching the pages are named", "statement", UNREAD_ISSUE.unproved],
 		["a waypoint whose proof states a line that doesn't resolve", "watching the pages are counted", "statement", UNREAD_ISSUE.unresolved],
 		["a waypoint whose proof states a hypothesis, under which a standing query doesn't evaluate", "watching the pages are assumed held", "statement", UNREAD_ISSUE.assumes],
-	])("refuses %s as its line loads, with the placeholder and the issue", async (_what, line, field, issue) => {
-		expect(await refusalOf(line)).toEqual(unread(field, issue));
+	])("refuses %s as its line loads, with the placeholder and the issue", (_what, line, field, issue) => {
+		expect(refusalOf(() => resolving(line))).toEqual(unread(field, issue));
 	});
 });
 

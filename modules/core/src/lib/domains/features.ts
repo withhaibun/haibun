@@ -19,23 +19,9 @@ export function featureAsData({ featureSteps, ...feature }: TResolvedFeature) {
 	return { ...feature, featureSteps: featureSteps.map(({ action: { step: _definition, ...action }, statements: _statements, ...featureStep }) => ({ ...featureStep, action })) };
 }
 
-export async function expand({ features, backgrounds }: { features: TFeatures; backgrounds: TFeatures }): Promise<TExpandedFeature[]> {
-	const expandedFeatures = await expandFeatures(features, backgrounds);
-	return expandedFeatures;
-}
-// Expand backgrounds by prepending 'upper' features to 'lower' features
-// biome-ignore lint/suspicious/useAwait: it's nice to be able to .catch this inline
-export async function expandFeatures(features: TFeature[], backgrounds: TFeature[]): Promise<TExpandedFeature[]> {
-	const expandeds: TExpandedFeature[] = [];
-
-	for (const feature of features) {
-		const expanded = expandIncluded(feature as TFeature, backgrounds);
-		const ex: TExpandedFeature = { path: feature.path, base: feature.base, name: feature.name, expanded };
-		expandeds.push(ex);
-	}
-
-	return Promise.resolve(expandeds);
-}
+/** Each of `features` with its lines, where a line that names backgrounds is replaced by their lines. Throws where a name doesn't name one of `backgrounds`. */
+export const expand = ({ features, backgrounds }: { features: TFeatures; backgrounds: TFeatures }): TExpandedFeature[] =>
+	features.map((feature) => ({ path: feature.path, base: feature.base, name: feature.name, expanded: expandIncluded(feature, backgrounds) }));
 
 /** The lines of `feature`, with each line that names backgrounds replaced by the lines of the backgrounds it names. */
 function expandIncluded(feature: TFeature, backgrounds: TFeatures): TExpandedLine[] {

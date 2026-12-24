@@ -193,16 +193,14 @@ export class Resolver {
 		return lines.map((line, at) => (inCode[at] ? LINE_KIND.code : consumed(line, at) ? LINE_KIND.rule : LINE_KIND.step));
 	}
 
-	public async resolveStepsFromFeatures(features: TExpandedFeature[]) {
-		const steps: TResolvedFeature[] = [];
-		for (const feature of features) {
+	public resolveStepsFromFeatures(features: TExpandedFeature[]): TResolvedFeature[] {
+		return features.map((feature) => {
 			// Steppers select what applies in each feature before it resolves.
 			this.startFeatureResolution(feature.path);
-			const featureSteps = await this.findFeatureSteps(feature);
+			const featureSteps = this.findFeatureSteps(feature);
 			const { expanded: _expanded, ...resolved } = feature;
-			steps.push({ ...resolved, featureSteps });
-		}
-		return steps;
+			return { ...resolved, featureSteps };
+		});
 	}
 
 	/** Calls each stepper's startFeatureResolution before a feature resolves, so a stepper selects what applies in that
@@ -215,8 +213,8 @@ export class Resolver {
 		}
 	}
 
-	public async findFeatureSteps(feature: TExpandedFeature): Promise<TFeatureStep[]> {
-		const { steps, errors } = await this.findFeatureStepsTolerant(feature);
+	public findFeatureSteps(feature: TExpandedFeature): TFeatureStep[] {
+		const { steps, errors } = this.findFeatureStepsTolerant(feature);
 		const [firstError] = errors;
 		if (firstError) {
 			const { featureLine, error } = firstError;
@@ -225,11 +223,7 @@ export class Resolver {
 		return steps;
 	}
 
-	public findFeatureStepsTolerant(feature: TExpandedFeature): Promise<TFeatureResolution> {
-		return Promise.resolve(this.findFeatureStepsTolerantSync(feature));
-	}
-
-	public findFeatureStepsTolerantSync(feature: TExpandedFeature): TFeatureResolution {
+	public findFeatureStepsTolerant(feature: TExpandedFeature): TFeatureResolution {
 		const steps: TFeatureStep[] = [];
 		const stated: TExpandedLine[] = [];
 		const errors: TFeatureResolution["errors"] = [];

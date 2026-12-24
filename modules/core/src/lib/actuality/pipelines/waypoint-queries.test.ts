@@ -47,7 +47,7 @@ async function library() {
 	world.runtime.backgrounds = [];
 	const steppers = createSteppers([Haibun, VariablesStepper, WayfareStepper]);
 	await setStepperWorldsAndDomains(steppers, world);
-	await new Resolver(steppers, []).resolveStepsFromFeatures(asExpandedFeatures([{ path: "/backgrounds/library.feature", content: LIBRARY }]));
+	new Resolver(steppers, []).resolveStepsFromFeatures(asExpandedFeatures([{ path: "/backgrounds/library.feature", content: LIBRARY }]));
 	const wayfare = steppers.find((stepper) => stepper instanceof WayfareStepper) as WayfareStepper;
 	const rule = (outcome: string) =>
 		itemAt(
@@ -126,7 +126,7 @@ describe("a waypoint as a standing query", () => {
 		const steppers = createSteppers([Haibun, VariablesStepper, WayfareStepper]);
 		await setStepperWorldsAndDomains(steppers, world);
 		const window = [`${FEATURE_HEADING.wayfare}: Window`, 'set window to "open"', 'waypoint The window is open with variable window is "open"'].join("\n");
-		await new Resolver(steppers, []).resolveStepsFromFeatures(
+		new Resolver(steppers, []).resolveStepsFromFeatures(
 			asExpandedFeatures([
 				{ path: "/features/window.feature", content: window },
 				{ path: "/features/door.feature", content: 'set door to "shut"' },

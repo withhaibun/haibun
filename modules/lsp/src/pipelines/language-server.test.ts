@@ -24,7 +24,7 @@ import { LanguageServer } from "./language-server.js";
 import { BACKGROUND_NOT_FOUND } from "../derivations/diagnostics.js";
 import { lineMatchesNoStepRefusal } from "@haibun/core/lib/actuality/pipelines/resolver.js";
 import { TEST_STEP } from "@haibun/core/lib/test/test-step.js";
-import { declareSteps } from "@haibun/core/lib/steps/domains/stepper.js";
+import { declareSteps, isUnresolved } from "@haibun/core/lib/steps/domains/stepper.js";
 import { BACKGROUNDS_HEADING, FEATURE_HEADING } from "@haibun/core/lib/domains/feature-headings.js";
 import { TYPE_MORE, type TSearchLinkTargets } from "@haibun/core/lib/domains/link-completion.js";
 import type { TLinkDraft } from "@haibun/core/lib/mdld/domains/typed-links.js";
@@ -197,6 +197,48 @@ describe("the language server's documents", () => {
 		const sentBefore = sent.length;
 		for (const task of later) task();
 		await vi.waitFor(() => expect(sent.slice(sentBefore).map(({ uri }) => uri)).toContain(other.uri));
+	});
+});
+
+describe("the language server's documents, processed at once", () => {
+	/** A document whose second wayfare applies the waypoint its first states. */
+	const applying = (path: string, outcome: string) =>
+		featureDocument(path, `${FEATURE_HEADING.wayfare}: Prepare\nwaypoint ${outcome}\n\n${FEATURE_HEADING.wayfare}: Use\n${outcome}\nwaypoint ${outcome} twice`);
+
+	it("resolve each by the waypoints it states itself", async () => {
+		const { server } = serverOver([await wayfareStepper()]);
+		const paths = ["/tmp/features/dinner.feature", "/tmp/features/knock.feature"];
+		await Promise.all(paths.map((path) => server.processDocument(applying(path, `${path} is read`))));
+		expect(paths.map((path) => server.placedSteps(path)?.map(({ step }) => isUnresolved(step)))).toEqual(paths.map(() => Array(5).fill(false)));
+	});
+
+	it("resolve against the backgrounds' waypoints, where a background changes meanwhile", async () => {
+		const table = featureDocument("/tmp/backgrounds/table.feature", `${FEATURE_HEADING.wayfare}: Lay\nwaypoint The table is laid`);
+		const { server, sent } = serverOver([await wayfareStepper()]);
+		await server.processDocument(table);
+		const applies = TextDocument.create("file:///tmp/features/dinner.feature.ts", "typescript", 1, 'const steps: TKirejiStep = ["The table is laid"];');
+		await Promise.all([server.processDocument(table), server.processDocument(applies)]);
+		expect(sent.filter(({ uri }) => uri === applies.uri)).toEqual([{ uri: applies.uri, diagnostics: [] }]);
+	});
+
+	it("send the diagnostics of a document's newest text alone, where its earlier text is still being read", async () => {
+		const counted: (() => void)[] = [];
+		const workspaces: TWorkspaces = {
+			...outsideAWorkspace,
+			find: () => ({ base: "/tmp/ws", configPath: "/tmp/ws/config.json", backgroundsPath: null }),
+			countFeatures: () => new Promise((resolve) => counted.push(() => resolve(1))),
+		};
+		const { server, sent } = serverOver([new SampleStepper()], { workspaces });
+		const document = featureDocument("/tmp/ws/features/edited.feature", "not a step");
+		const earlier = server.processDocument(document);
+		await vi.waitFor(() => expect(counted).toHaveLength(1));
+		const newest = server.processDocument(TextDocument.update(document, [{ text: "set x to 1" }], 2));
+		await vi.waitFor(() => expect(counted).toHaveLength(2));
+		counted[1]?.();
+		await newest;
+		counted[0]?.();
+		await earlier;
+		expect(sent).toEqual([{ uri: document.uri, diagnostics: [] }]);
 	});
 });
 

@@ -43,14 +43,9 @@ export class Runner {
 		const expandedFeatures = await this.prepared(phaseRunner, csteppers, featuresBackgrounds);
 		const resolver = new Resolver(this.steppers, featuresBackgrounds.backgrounds);
 		// Each feature resolves alone and is read before the next, since a waypoint a feature states applies in that feature alone.
-		const reached = await phaseRunner.tryPhase("Resolve", async () => {
-			const each: ReturnType<typeof reachedGrants>[] = [];
-			for (const feature of expandedFeatures) {
-				const [resolved] = await resolver.resolveStepsFromFeatures([feature]);
-				each.push(reachedGrants(this.steppers, resolved === undefined ? [] : resolved.featureSteps));
-			}
-			return each;
-		});
+		const reached = await phaseRunner.tryPhase("Resolve", () =>
+			expandedFeatures.flatMap((feature) => resolver.resolveStepsFromFeatures([feature]).map(({ featureSteps }) => reachedGrants(this.steppers, featureSteps))),
+		);
 		return runGrants(this.steppers, reached);
 	}
 

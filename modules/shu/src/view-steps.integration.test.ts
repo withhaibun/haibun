@@ -64,12 +64,12 @@ describe(
 			expect(described(findings), fix).toEqual([]);
 		});
 
-		it("calls only core's and web-playwright's steps in the wayfares of the waypoints of shu's views", async () => {
+		it("calls only core's and web-playwright's steps in the wayfares of the waypoints of shu's views", () => {
 			const calls = Object.values(backgrounds)
 				.flatMap((lines) => (typeof lines === "string" ? lines.split("\n") : lines))
 				.filter((line): line is string => typeof line === "string" && !NOT_A_CALL.test(line) && !PROSE.test(line));
 			const resolver = new Resolver(createSteppers(GENERIC_STEPPERS), []);
-			const resolved = await resolver.resolveStepsFromFeatures(asExpandedFeatures([{ path: "/features/shu-views.feature", content: calls.join("\n") }]));
+			const resolved = resolver.resolveStepsFromFeatures(asExpandedFeatures([{ path: "/features/shu-views.feature", content: calls.join("\n") }]));
 			expect(
 				resolved.flatMap(({ featureSteps }) => featureSteps.map(({ action }) => action.stepperName)).filter((name) => !GENERIC_STEPPERS.some((stepper) => stepper.name === name)),
 			).toEqual([]);

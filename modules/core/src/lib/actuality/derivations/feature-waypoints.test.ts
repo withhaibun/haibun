@@ -41,7 +41,7 @@ async function resolved(libraryLines: readonly string[], content: string) {
 	const steppers = createSteppers([Haibun, VariablesStepper, WayfareStepper]);
 	await setStepperWorldsAndDomains(steppers, world);
 	const library = [`${FEATURE_HEADING.wayfare}: Library`, ...libraryLines].join("\n");
-	const [, feature] = await new Resolver(steppers, []).resolveStepsFromFeatures(
+	const [, feature] = new Resolver(steppers, []).resolveStepsFromFeatures(
 		asExpandedFeatures([
 			{ path: LIBRARY, content: library },
 			{ path: FEATURE, content },

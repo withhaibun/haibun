@@ -42,23 +42,23 @@ describe("feature finding", () => {
 });
 
 describe("expand features", () => {
-	test("applies backgrounds", async () => {
+	test("applies backgrounds", () => {
 		const features = asFeatures([{ path: "/f1", content: "Backgrounds: b1\nExtant" }]);
 		const backgrounds = asFeatures([{ path: "/b1.feature", content: "result" }]);
-		const res = await steps.expandFeatures(features, backgrounds);
+		const res = steps.expand({ features, backgrounds });
 
 		expect(itemAt(res, 0).expanded.map((e) => e.line)).toEqual(["result", "Extant"]);
 		expect(itemAt(res, 0).expanded.map((e) => e.feature.name)).toEqual(["/b1", "/f1"]);
 		expect(itemAt(res, 0).expanded.map((e) => e.feature.path)).toEqual(["/b1.feature", "/f1"]);
 	});
 
-	test("applies backgrounds hierarchical", async () => {
+	test("applies backgrounds hierarchical", () => {
 		const features = asFeatures([{ path: "/l1/f1", content: "Backgrounds: b2" }]);
 		const backgrounds = asFeatures([
 			{ path: "/l1/b1.feature", content: "non-result" },
 			{ path: "/l2/b2.feature", content: "result" },
 		]);
-		const res = await steps.expandFeatures(features, backgrounds);
+		const res = steps.expand({ features, backgrounds });
 
 		const { expanded } = itemAt(res, 0);
 		expect(expanded.length).toBe(1);
@@ -68,7 +68,7 @@ describe("expand features", () => {
 		expect(only.feature.path).toEqual("/l2/b2.feature");
 	});
 
-	test("multiple features and backgrounds", async () => {
+	test("multiple features and backgrounds", () => {
 		const features = asFeatures([
 			{ path: "/f1", content: "Backgrounds: b1\nFeature step 1" },
 			{ path: "/f2", content: "Backgrounds: b2\nFeature step 2" },
@@ -77,7 +77,7 @@ describe("expand features", () => {
 			{ path: "/b1.feature", content: "Background step 1" },
 			{ path: "/b2.feature", content: "Background step 2" },
 		]);
-		const res = await steps.expandFeatures(features, backgrounds);
+		const res = steps.expand({ features, backgrounds });
 
 		expect(itemAt(res, 0).expanded.map((e) => e.line)).toEqual(["Background step 1", "Feature step 1"]);
 		expect(itemAt(res, 0).expanded.map((e) => e.feature.path)).toEqual(["/b1.feature", "/f1"]);
@@ -107,13 +107,13 @@ describe("env vars", () => {
 });
 
 describe("does not include backgrounds that are not referenced", () => {
-	it("does not include unreferenced backgrounds", async () => {
+	it("does not include unreferenced backgrounds", () => {
 		const features = asFeatures([{ path: "/f1", content: "Backgrounds: b1\nFeature step 1" }]);
 		const backgrounds = asFeatures([
 			{ path: "/b1.feature", content: "Background step 1" },
 			{ path: "/b2.feature", content: "Scenario: Foo\nBackground step 2" },
 		]);
-		const res = await steps.expandFeatures(features, backgrounds);
+		const res = steps.expand({ features, backgrounds });
 		expect(itemAt(res, 0).expanded.map((e) => e.line)).toEqual(["Background step 1", "Feature step 1"]);
 		expect(itemAt(res, 0).expanded.map((e) => e.feature.path)).toEqual(["/b1.feature", "/f1"]);
 		expect(itemAt(res, 0).expanded.map((e) => e.feature.name)).toEqual(["/b1", "/f1"]);

@@ -48,8 +48,8 @@ async function grantsOf(lines: readonly string[], extra: readonly CStepper[] = [
 	const [library] = asExpandedFeatures([{ path: LIBRARY, content: LIBRARY_LINES.join("\n") }]);
 	const [feature] = asExpandedFeatures([{ path: "/features/run.feature", content: lines.join("\n") }]);
 	if (library === undefined || feature === undefined) throw new Error("the test states a library and a feature");
-	await resolver.resolveStepsFromFeatures([library]);
-	const [resolved] = await resolver.resolveStepsFromFeatures([feature]);
+	resolver.resolveStepsFromFeatures([library]);
+	const [resolved] = resolver.resolveStepsFromFeatures([feature]);
 	if (resolved === undefined) throw new Error("the Resolver didn't return the feature");
 	return runGrants(steppers, [reachedGrants(steppers, resolved.featureSteps)]);
 }
