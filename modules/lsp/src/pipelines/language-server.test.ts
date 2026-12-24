@@ -20,7 +20,7 @@ import Haibun from "@haibun/core/steps/haibun-stepper.js";
 import { OK } from "@haibun/core/lib/domains/protocol.js";
 import { OUTSIDE_A_WORKSPACE } from "../domains/lsp.js";
 import type { TLspConnection, TLspHandlers, TLspLog, TWorkspace, TWorkspaces } from "../ports.js";
-import { LanguageServer, toolStepperMissingRefusal } from "./language-server.js";
+import { LanguageServer } from "./language-server.js";
 import { BACKGROUND_NOT_FOUND } from "../derivations/diagnostics.js";
 import { lineMatchesNoStepRefusal } from "@haibun/core/lib/actuality/pipelines/resolver.js";
 import { TEST_STEP } from "@haibun/core/lib/test/test-step.js";
@@ -239,8 +239,8 @@ describe("the language server's workspace status", () => {
 		expect(workspaces.countFeatures).toHaveBeenCalledTimes(2);
 		expect(workspaces.backgrounds).toHaveBeenCalledTimes(1);
 		expect(statuses).toEqual([
-			{ base: "/w", config: "/w/config.json", backgroundCount: 0, featureCount: 3, stepperCount: 1, mcpTools: [] },
-			{ base: "/w", config: "/w/config.json", backgroundCount: 0, featureCount: 3, stepperCount: 1, mcpTools: [] },
+			{ base: "/w", config: "/w/config.json", backgroundCount: 0, featureCount: 3, stepperCount: 1 },
+			{ base: "/w", config: "/w/config.json", backgroundCount: 0, featureCount: 3, stepperCount: 1 },
 		]);
 	});
 
@@ -255,31 +255,17 @@ describe("the language server's workspace status", () => {
 	it("reports a document outside a workspace with the server's backgrounds", async () => {
 		const { server, statuses } = serverOver([new SampleStepper()]);
 		await server.processDocument(featureDocument("/tmp/loose.feature", "set a to 1"));
-		expect(statuses).toEqual([{ base: OUTSIDE_A_WORKSPACE, config: null, backgroundCount: 0, stepperCount: 1, mcpTools: [] }]);
+		expect(statuses).toEqual([{ base: OUTSIDE_A_WORKSPACE, config: null, backgroundCount: 0, stepperCount: 1 }]);
 	});
 });
 
-describe("the language server's tool handler", () => {
-	class McpStepper extends AStepper {
-		description = "Lists and runs one tool, for the tool handler to reach.";
-		steps = declareSteps({});
-		getTools = () => [{ name: "echo" }];
-		executeTool = (name: string, args: Record<string, unknown>) => Promise.resolve({ name, args });
-	}
-
-	it("is registered once, however many workspace statuses the server sends", async () => {
-		const { server, registered, statuses } = serverOver([new McpStepper(), new SampleStepper()]);
+describe("the language server's handlers", () => {
+	it("are registered once, however many workspace statuses the server sends", async () => {
+		const { server, registered, statuses } = serverOver([new SampleStepper()]);
 		await server.processDocument(featureDocument("/tmp/a.feature", "set a to 1"));
 		await server.processDocument(featureDocument("/tmp/b.feature", "set b to 2"));
 		expect(statuses).toHaveLength(2);
 		expect(registered).toHaveLength(1);
-		await expect(registered[0]?.executeTool({ name: "echo", arguments: { said: "hi" } })).resolves.toEqual({ name: "echo", args: { said: "hi" } });
-		expect(statuses[0]?.mcpTools).toEqual([{ name: "echo" }]);
-	});
-
-	it("refuses a call where actuality doesn't hold a stepper that runs tools", async () => {
-		const { registered } = serverOver([new SampleStepper()]);
-		await expect(registered[0]?.executeTool({ name: "echo", arguments: {} })).rejects.toThrow(toolStepperMissingRefusal("echo"));
 	});
 });
 

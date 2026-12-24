@@ -3,7 +3,7 @@ import type { CompletionList, CompletionParams, Diagnostic, Hover, HoverParams, 
 import type { TextDocument } from "vscode-languageserver-textdocument";
 import type { TFeature } from "@haibun/core/lib/actuality.js";
 import type { findHaibunWorkspace } from "@haibun/core/lib/adapters/workspace-discovery.js";
-import type { TExecuteToolParams, TWorkspaceStatus } from "./domains/lsp.js";
+import type { TWorkspaceStatus } from "./domains/lsp.js";
 import type { TSearchLinkTargets } from "@haibun/core/lib/domains/link-completion.js";
 
 /** A painted span as the protocol encodes it: its line, where it starts, how long it is, and its type's index in the legend. */
@@ -16,7 +16,6 @@ export type TLspHandlers = {
 	hover(params: HoverParams): Hover | null;
 	/** The tokens a document paints, each type as its index in the legend `initialize` states. */
 	semanticTokens(uri: string): TEncodedToken[];
-	executeTool(params: TExecuteToolParams): Promise<unknown>;
 	/** A document the editor opened or changed. */
 	changed(document: TextDocument): void;
 };
@@ -26,7 +25,7 @@ export type TLspConnection = {
 	/** Registers each handler once and starts reading the editor's messages. */
 	listen(handlers: TLspHandlers): void;
 	sendDiagnostics(uri: string, diagnostics: Diagnostic[]): void;
-	sendWorkspaceInfo(info: TWorkspaceStatus & { stepperCount: number; mcpTools: unknown[] }): void;
+	sendWorkspaceInfo(info: TWorkspaceStatus & { stepperCount: number }): void;
 	/** Shows the editor's user a warning. */
 	showWarning(message: string): void;
 	document(uri: string): TextDocument | undefined;

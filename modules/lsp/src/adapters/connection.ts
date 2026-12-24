@@ -3,9 +3,8 @@ import { createConnection, SemanticTokensBuilder, TextDocuments, type Connection
 import { TextDocument } from "vscode-languageserver-textdocument";
 import type { TLspConnection } from "../ports.js";
 
-/** The methods beside the protocol's own: the workspace status the server sends, and the tool call the editor makes. */
+/** The method beside the protocol's own: the workspace status the server sends. */
 const WORKSPACE_INFO = "haibun/workspaceInfo";
-const EXECUTE_TOOL = "haibun/executeTool";
 
 /** The connection over `connection`, which the root makes over the process's standard input and output. */
 function lspConnection(connection: Connection): TLspConnection {
@@ -21,7 +20,6 @@ function lspConnection(connection: Connection): TLspConnection {
 				for (const { line, char, length, typeIndex } of handlers.semanticTokens(textDocument.uri)) builder.push(line, char, length, typeIndex, 0);
 				return builder.build();
 			});
-			connection.onRequest(EXECUTE_TOOL, handlers.executeTool);
 			documents.onDidChangeContent(({ document }) => handlers.changed(document));
 			documents.listen(connection);
 			connection.listen();

@@ -21,9 +21,6 @@ export type TWorkspaceStatus = { base: string; config: string | null; background
 /** The base a document outside a workspace reports. */
 export const OUTSIDE_A_WORKSPACE = "Default";
 
-/** A tool call the editor makes: the tool's name and its arguments. */
-export type TExecuteToolParams = { name: string; arguments: Record<string, unknown> };
-
 /** The source each diagnostic names. */
 export const DIAGNOSTIC_SOURCE = "haibun";
 

@@ -13,9 +13,8 @@ import type { TWorld } from "@haibun/core/lib/world.js";
 import { Resolver } from "@haibun/core/phases/Resolver.js";
 import { expand } from "@haibun/core/lib/domains/features.js";
 import { errorDetail } from "@haibun/core/lib/domains/util.js";
-import { constructorName } from "@haibun/core/lib/domains/constructor-name.js";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
-import { OUTSIDE_A_WORKSPACE, TOKEN_TYPES, type TExecuteToolParams, type TPlacedStep, type TToken, type TWorkspaceStatus } from "../domains/lsp.js";
+import { OUTSIDE_A_WORKSPACE, TOKEN_TYPES, type TPlacedStep, type TToken, type TWorkspaceStatus } from "../domains/lsp.js";
 import { completionItems, linkCompletionItem } from "../derivations/completion.js";
 import { linkDraft, type TLinkDraft, type TLinkHit } from "@haibun/core/lib/mdld/domains/typed-links.js";
 import { TYPE_MORE } from "@haibun/core/lib/domains/link-completion.js";
@@ -40,19 +39,11 @@ const CAPABILITIES: InitializeResult = {
 	},
 };
 const FEATURE_EXTENSION = ".feature";
-const MCP_STEPPER = "McpStepper";
-
-/** The refusal of a tool whose run needs a stepper that runs tools, which isn't loaded. */
-export const toolStepperMissingRefusal = (name: string): string =>
-	`the tool ${name} can't be run because no ${MCP_STEPPER} that runs tools is loaded. Add ${MCP_STEPPER} to the config's steppers.`;
 
 /** A stepper that selects the waypoints a document's lines apply: WayfareStepper. */
 type TResolvesFeatures = AStepper & { startFeatureResolution(path: string): void };
 /** A stepper that holds the backgrounds' waypoints: WayfareStepper. */
 type THoldsBackgroundRules = AStepper & { forgetBackgroundRules(): void };
-/** A stepper that lists and calls tools: the MCP stepper. */
-type TCallsTools = AStepper & { getTools?(): unknown[]; executeTool?(name: string, args: Record<string, unknown>): Promise<unknown> };
-
 /** An expanded line's number, which expansion states for each line of a feature and of a background it includes. */
 function lineNumberOf({ lineNumber, line, feature }: TExpandedLine): number {
 	if (lineNumber === undefined) throw new Error(`the line "${line}" of ${feature.path} has no line number after expansion, so a problem on it can't be shown at its place`);
@@ -129,7 +120,6 @@ export class LanguageServer {
 				return step === undefined ? null : hoverOf(step);
 			},
 			semanticTokens: (uri) => this.semanticTokens(uri).map(({ type, ...span }) => ({ ...span, typeIndex: TOKEN_TYPES.indexOf(type) })),
-			executeTool: (params) => this.#executeTool(params),
 			changed: (document) => void this.processDocument(document),
 		};
 		this.#ports.connection.listen(handlers);
@@ -324,18 +314,7 @@ export class LanguageServer {
 	}
 
 	#sendWorkspaceInfo(status: TWorkspaceStatus): void {
-		const tools = this.#toolStepper()?.getTools?.();
-		this.#ports.connection.sendWorkspaceInfo({ ...status, stepperCount: this.#steppers.length, mcpTools: tools === undefined ? [] : tools });
-	}
-
-	#toolStepper(): TCallsTools | undefined {
-		return this.#steppers.find((stepper) => constructorName(stepper) === MCP_STEPPER) as TCallsTools | undefined;
-	}
-
-	async #executeTool({ name, arguments: args }: TExecuteToolParams): Promise<unknown> {
-		const stepper = this.#toolStepper();
-		if (stepper?.executeTool === undefined) throw new Error(toolStepperMissingRefusal(name));
-		return await stepper.executeTool(name, args);
+		this.#ports.connection.sendWorkspaceInfo({ ...status, stepperCount: this.#steppers.length });
 	}
 
 	#revalidateAllBut(path: string): void {
