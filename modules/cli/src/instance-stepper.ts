@@ -68,7 +68,8 @@ import { OK, ACTUALITY_LEVELS, RECORDED_STATUS, EVENT_TYPE, CHECK_NO, VERDICT } 
 import { LEVEL_STATUS } from "@haibun/core/lib/actuality/domains/level-status.js";
 import { CAUSE, type TCause } from "@haibun/core/lib/actuality/domains/feature-trace.js";
 import { recordTime } from "@haibun/core/lib/actuality/domains/record-time.js";
-import { activeSitePrincipal, DEFAULT_HOST_ID } from "@haibun/core/lib/domains/host-id.js";
+import { DEFAULT_HOST_ID } from "@haibun/core/lib/domains/host-id.js";
+import { writingPrincipal } from "@haibun/core/lib/pipelines/principal.js";
 import { type TRunOutcome, emptyOutcome, endedLine, firstFailure, readRunEvents } from "./pipelines/run-outcome.js";
 import { seconds } from "./pipelines/run-outcome.js";
 import { planOf } from "./pipelines/plan-features.js";
@@ -711,18 +712,10 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 		try {
 			// U-DECISION: a suite's config reads the shell environment a person started the suite from, as it did when the suite spawned
 			// it, and not only the operating system's variables that runEnvironment passes a run a feature starts.
-			started = await this.startRun({
-				run: label,
-				args: [...args],
-				cwd,
-				port: 0,
-				standing: false,
-				hostId: DEFAULT_HOST_ID,
-				env: shell,
-				refusesRepeat: false,
-				label,
-				hashed: this.suiteHashes,
-			});
+			// A suite's run has no caller, so this instance starts it as its own act.
+			started = await runAsInstance(() =>
+				this.startRun({ run: label, args: [...args], cwd, port: 0, standing: false, hostId: DEFAULT_HOST_ID, env: shell, refusesRepeat: false, label, hashed: this.suiteHashes }),
+			);
 		} catch (e) {
 			console.error(`${label} ${errorDetail(e)}`);
 			return 1;
@@ -910,9 +903,9 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 		if (!wasFinished && actualityEnded(held.outcome.actuality)) for (const wake of held.waiters.splice(0)) wake();
 	}
 
-	/** The principal that performs a run: the one its caller proved, else the agent its call is attributed to, such as the test runner, else
-	 *  this instance, which starts the runs of a suite. */
-	private readonly performer = (): string => inCall()?.principal ?? stepAttributedTo() ?? activeSitePrincipal(this.getWorld());
+	/** The principal that performs a run: the one its caller proved, else the agent its call is attributed to, such as the test runner, else whom a
+	 *  write of the call is attributed to, which is this instance for its own call, as a suite's, and no one for an outside caller that proved no key. */
+	private readonly performer = (): string | undefined => inCall()?.principal ?? stepAttributedTo() ?? writingPrincipal(this.getWorld());
 
 	/** The time a record of a run is written at, as this process's clock reads it. A read of a run awaits the writes, so a write that fails
 	 *  fails the read with its cause. */

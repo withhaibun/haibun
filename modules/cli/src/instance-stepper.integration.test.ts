@@ -10,7 +10,7 @@
  * These tests cover RunTail, runEnvironment, a run's recorded outcome, a run to its end, the steps against a held run, and a launch against a child that
  * writes events, which ends where the child stops before it serves. The feature tests fork a real cli.
  */
-import { callerAt, RUN_AUTHORITY, runAuthorizedWith, runBefore, runInCall, runReadingHostFields } from "@haibun/core/lib/domains/capability-context.js";
+import { callerAt, RUN_AUTHORITY, runAsInstance, runAuthorizedWith, runBefore, runInCall, runReadingHostFields } from "@haibun/core/lib/domains/capability-context.js";
 import { testTempDir } from "@haibun/core/lib/test/temp-dir.js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { z } from "zod";
@@ -63,11 +63,12 @@ import { fileSystem } from "./adapters/processes.js";
 import { emptyOutcome, lineNotStartedRefusal } from "./pipelines/run-outcome.js";
 import { freePort, getDefaultWorld } from "@haibun/core/lib/test/lib.js";
 import { addStepperConcerns } from "@haibun/core/phases/Executor.js";
-import { DEFAULT_HOST_ID } from "@haibun/core/lib/domains/host-id.js";
+import { readAction } from "@haibun/core/lib/domains/actions.js";
+import { activeSitePrincipal, DEFAULT_HOST_ID } from "@haibun/core/lib/domains/host-id.js";
 import { getStepperOptionName } from "@haibun/core/lib/domains/util.js";
 import { readUpTo } from "@haibun/core/lib/records/pipelines/record-reads.js";
 import { MAX_PAGE_ROWS } from "@haibun/core/lib/domains/hypermedia.js";
-import { SEQ_PATH_LABEL, AccessQuery } from "@haibun/core/lib/domains/resources.js";
+import { Access, SEQ_PATH_LABEL, AccessQuery } from "@haibun/core/lib/domains/resources.js";
 import { EARL_LABEL, EARL_OUTCOME, TEST_SUBJECT_KIND, waypointTestCase } from "@haibun/core/lib/domains/earl.js";
 import { INSTANCE_LABEL, instanceServes } from "./domains/instance.js";
 import { boundRefusal } from "@haibun/core/lib/domains/refusal-terms.js";
@@ -169,6 +170,8 @@ const stepper = () => {
 
 /** A line a child writes for the lifecycle event `fields` states. */
 const event = (fields: Record<string, unknown>) => `${JSON.stringify({ kind: "lifecycle", timestamp: 1700000000000, ...fields })}\n`;
+/** An outside caller that proved no key, which holds what the supervisor's steps require and the read of the outcomes it recorded. */
+const UNPROVEN = callerAt({ principal: undefined, held: [...Object.values(SUPERVISOR_CAPABILITIES), readAction(Access.private)] });
 /** The fields of a step's event that name what the step called. */
 const STEP = { type: "step", ...RECORDED_CALL };
 
@@ -666,6 +669,7 @@ describe("a suite's run of a config to its end", () => {
 describe("a start the recorded outcome refuses", () => {
 	it("doesn't fork a run whose features have a recorded failure against their present dependencies, and records the skip as a fact of the store", async () => {
 		const { dir, config } = aGroup();
+		execFileSync("git", ["add", "."], { cwd: dir, env: gitEnv() });
 		const supervisor = stepper();
 		const own = ownEvidencePorts(supervisor.getWorld().shared.getStore());
 		const read = await launchReadOf(runCommandOf(["-c", config, dir, ""], dir, fileSystem), runEnvironment({}, 0, false, DEFAULT_HOST_ID, []), own);
@@ -674,13 +678,26 @@ describe("a start the recorded outcome refuses", () => {
 		const forked = vi.spyOn(supervisorPorts.processes, "forkCli").mockImplementation(() => {
 			throw new Error("a recorded outcome refuses this start, so no child forks");
 		});
-		const started = (await (
-			supervisor.steps.startRun.action as (a: { where: string; filter: string; from: string; port: number; run: string; hostId: number }) => Promise<TResult>
-		)({ where: dir, filter: "", from: dir, port: 0, run: "repeated", hostId: 0 })) as TResult;
-		expect(started.ok).toBe(false);
+		const start = () =>
+			(supervisor.steps.startRun.action as (a: { where: string; filter: string; from: string; port: number; run: string; hostId: number }) => Promise<TResult>)({
+				where: dir,
+				filter: "",
+				from: dir,
+				port: 0,
+				run: "repeated",
+				hostId: 0,
+			});
+		expect((await runInCall(UNPROVEN, start)).ok).toBe(false);
 		expect(forked).not.toHaveBeenCalled();
-		const results = await readUpTo(supervisor.getWorld().shared.getStore(), { accessLevel: AccessQuery.all, label: EARL_LABEL.testResult }, MAX_PAGE_ROWS);
+		const store = supervisor.getWorld().shared.getStore();
+		const results = await readUpTo(store, { accessLevel: AccessQuery.all, label: EARL_LABEL.testResult }, MAX_PAGE_ROWS);
 		expect(results.map(({ outcome }) => outcome).sort(), "the recorded failure, and the skip").toEqual([EARL_OUTCOME.failed, EARL_OUTCOME.untested]);
+		const actualities = await readUpTo(store, { accessLevel: AccessQuery.all, label: SEQ_PATH_LABEL }, MAX_PAGE_ROWS);
+		const performers = actualities.filter(({ actualityLevel }) => actualityLevel === "actuality").map((actuality) => String(actuality[SEQ_PATH_EDGE.performedBy]));
+		expect(performers.sort(), "this instance performed the recorded run, and no one is stated for the start of a caller that proved no key").toEqual([
+			activeSitePrincipal(supervisor.getWorld()),
+			"undefined",
+		]);
 	});
 });
 
@@ -831,6 +848,26 @@ describe("the records of a run's levels", () => {
 		]);
 		const results = await readUpTo(s.getWorld().shared.getStore(), { accessLevel: AccessQuery.all, label: EARL_LABEL.testResult }, MAX_PAGE_ROWS);
 		expect(results.map(({ outcome }) => outcome).sort(), "each feature's end is asserted, a stopped one as cantTell").toEqual([EARL_OUTCOME.cantTell, EARL_OUTCOME.failed]);
+	});
+
+	it("state a performer: the key its caller proved, this instance for its own call, and no one for an outside caller that proved no key", async () => {
+		const { dir } = aGroup();
+		execFileSync("git", ["add", "."], { cwd: dir, env: gitEnv() });
+		const performerOf = async (called: (start: () => Promise<TResult>) => Promise<TResult>) => {
+			const child = aChild({});
+			const forked = vi.spyOn(supervisorPorts.processes, "forkCli").mockImplementation(() => child);
+			const s = stepper();
+			const start = () => (s.steps.startRun.action as (a: Record<string, unknown>) => Promise<TResult>)({ where: dir, filter: "", from: "", port: 0, run: "a-run", hostId: 0 });
+			expect(await called(start)).toMatchObject({ ok: true });
+			forked.mockRestore();
+			child.events.emit("data", event({ id: "actuality", type: "actuality", stage: "start", status: "running", in: "/tests" }));
+			await read(s, "a-run", 0);
+			const [actuality] = await readUpTo(s.getWorld().shared.getStore(), { accessLevel: AccessQuery.all, label: SEQ_PATH_LABEL }, MAX_PAGE_ROWS);
+			return actuality?.[SEQ_PATH_EDGE.performedBy];
+		};
+		expect(await performerOf(runAsInstance)).toBe(activeSitePrincipal(getDefaultWorld()));
+		expect(await performerOf((start) => runInCall({ ...UNPROVEN, principal: "did:key:zCaller" }, start))).toBe("did:key:zCaller");
+		expect(await performerOf((start) => runInCall(UNPROVEN, start))).toBeUndefined();
 	});
 });
 

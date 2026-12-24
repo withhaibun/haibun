@@ -113,10 +113,11 @@ export async function writeWaypointAssertions(store: IQuadStore, subject: TState
 export type TRecording = { naming: TLevelNaming; stated: Readonly<Record<string, unknown>>; subject: TRunSubject; levels: TLevelRecords; writing: Promise<unknown> };
 
 /** Returns the recording of a run whose levels `naming` names, whose actuality's record states the principal that performed it, `performedBy`,
- *  beside `stated`, and whose assertions name `subject`. */
-export const recordingOf = (naming: TLevelNaming, performedBy: string, stated: Readonly<Record<string, unknown>>, subject: TRunSubject): TRecording => ({
+ *  beside `stated`, and whose assertions name `subject`. Each caller states `performedBy`, as undefined where an outside caller that proved no key
+ *  started it, and its record then states no performer. */
+export const recordingOf = (naming: TLevelNaming, performedBy: string | undefined, stated: Readonly<Record<string, unknown>>, subject: TRunSubject): TRecording => ({
 	naming,
-	stated: { ...stated, [SEQ_PATH_EDGE.performedBy]: performedBy },
+	stated: performedBy === undefined ? stated : { ...stated, [SEQ_PATH_EDGE.performedBy]: performedBy },
 	subject,
 	levels: new Map(),
 	writing: Promise.resolve(),
