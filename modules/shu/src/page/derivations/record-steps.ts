@@ -3,7 +3,9 @@
  * the record's own `_links` offer, then its other acts and reads.
  */
 import { invokeOf, STEP_ASKS, type TCallLink, type TRecordStep } from "@haibun/core/lib/domains/hypermedia.js";
-import { CALL_INVOKE } from "@haibun/core/lib/domains/resources.js";
+import { CALL_INVOKE, DOMAIN_PERSISTED_TYPE } from "@haibun/core/lib/domains/resources.js";
+import { DOMAIN_RECORD_ID, DOMAIN_STRING } from "@haibun/core/lib/domains/domains.js";
+import { RECORD_READ } from "@haibun/core/lib/records/domains/individual-with-edges.js";
 import type { TStepList } from "../machines/registry.js";
 import { stepNamed } from "./steps.js";
 import { requestsRead } from "@haibun/core/lib/domains/actions.js";
@@ -246,13 +248,14 @@ export function recordSteps(list: TStepList, label: string, id: string, recordLi
 
 	for (const step of list.steps) {
 		if (seenMethods.has(step.method)) continue;
-		if (step.method === "GraphStepper-getIndividual" || step.method === "GraphStepper-getIndividualWithEdges") continue;
+		// The view that shows the record read it through this step.
+		if (step.stepName === RECORD_READ) continue;
 
 		const paramEntries = Object.entries(step.paramDomains);
 		const bound: Record<string, unknown> = {};
 
-		const hasLabelParam = paramEntries.some(([name, domain]) => name === "label" && (domain === "persisted-type" || domain === "string"));
-		const hasIdParam = paramEntries.some(([name, domain]) => name === "id" && (domain === "record-id" || domain === "string"));
+		const hasLabelParam = paramEntries.some(([name, domain]) => name === "label" && (domain === DOMAIN_PERSISTED_TYPE || domain === DOMAIN_STRING));
+		const hasIdParam = paramEntries.some(([name, domain]) => name === "id" && (domain === DOMAIN_RECORD_ID || domain === DOMAIN_STRING));
 
 		// A step that takes any record by its type and id, such as a note, isn't a kaname step of this type, whatever it states.
 		const anyRecord = hasLabelParam && hasIdParam;

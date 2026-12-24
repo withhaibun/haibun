@@ -22,7 +22,10 @@ import {
 import { domainOptions, methodOf, stepNamed } from "./steps.js";
 import { stepListOf } from "../machines/registry.js";
 import { WAYPOINT_ENSURE_METHOD, WAYPOINT_OUTCOME_PARAM } from "@haibun/core/lib/steps/domains/waypoint-call.js";
-import { Access } from "@haibun/core/lib/domains/resources.js";
+import { Access, DOMAIN_PERSISTED_TYPE } from "@haibun/core/lib/domains/resources.js";
+import { RECORD_READ } from "@haibun/core/lib/records/domains/individual-with-edges.js";
+import { stepMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
+import { DOMAIN_RECORD_ID } from "@haibun/core/lib/domains/domains.js";
 
 const PERMIT = "Permit";
 const catalog = { ...catalogOf({ types: [PERMIT] }), references: { "permit-ref": { refDomain: "permit-ref", targetDomain: "permit", targetPersistedAs: PERMIT } } };
@@ -119,6 +122,21 @@ const WAYPOINT_LINKS = {
 	},
 };
 const ENSURE = { paramDomains: { outcome: "statement" } };
+
+describe("the step that reads a record", () => {
+	it("isn't offered on the record, whichever stepper declares it, since the view the steps show in read the record through it", () => {
+		const read = {
+			method: stepMethodName("Reads", RECORD_READ),
+			stepperName: "Reads",
+			stepName: RECORD_READ,
+			pattern: "get {label} {id}",
+			description: "Reads a record.",
+			paramDomains: { label: DOMAIN_PERSISTED_TYPE, id: DOMAIN_RECORD_ID },
+		};
+		const { steps } = stepsShown([read], {}, catalog);
+		expect(recordSteps({ ...list, steps, declared: steps }, PERMIT, "permit-1")).toEqual([]);
+	});
+});
 
 describe("a record's links to waypoints", () => {
 	it("each follow ensure, named by the waypoint's verb, with the waypoint's open placeholder as its one input, apart from a passage's, which a reader selects in the text", () => {
