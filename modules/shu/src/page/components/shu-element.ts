@@ -37,7 +37,7 @@ import { ARIA_PARTS } from "../../domains/aria.js";
 import { controlState, labelledAs } from "./accessible-attributes.js";
 import { MEDIA_TYPE } from "@haibun/core/lib/domains/media-types.js";
 import { errorDetail } from "@haibun/core/lib/domains/util.js";
-import { html, nothing, LitElement, type TemplateResult } from "lit";
+import { html, nothing, LitElement, type ReactiveController, type TemplateResult } from "lit";
 import { property } from "lit/decorators.js";
 import { SignalWatcher } from "@lit-labs/signals";
 import * as z from "zod";
@@ -417,9 +417,19 @@ export abstract class ShuElement<T extends z.ZodObject> extends SignalWatcher(Li
 		this.#installTapAction();
 		this.onConnected();
 		const left = new AbortController();
-		this.autoTeardown(() => left.abort());
-		void this.updateComplete.then(() => {
-			if (!left.signal.aborted) this.onRendered(left.signal);
+		// A controller hears of an update that rendered, so a render that fails is reported by the update alone.
+		const rendered: ReactiveController = {
+			hostUpdated: () => {
+				this.removeController(rendered);
+				queueMicrotask(() => {
+					if (!left.signal.aborted) this.onRendered(left.signal);
+				});
+			},
+		};
+		this.addController(rendered);
+		this.autoTeardown(() => {
+			left.abort();
+			this.removeController(rendered);
 		});
 	}
 
