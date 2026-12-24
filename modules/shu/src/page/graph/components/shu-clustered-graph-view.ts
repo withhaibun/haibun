@@ -23,7 +23,7 @@ import { QuadSchema, type TCluster, type TQuad } from "@haibun/core/lib/quad-typ
 import { getConcernCatalog, getRels, typeGroups, hasCatalog } from "../../controllers/catalog-controller.js";
 import { typesAlong } from "../../derivations/catalog.js";
 import { DEFAULT_PER_TYPE_LIMIT, MAX_PER_TYPE_LIMIT, type TGraphSnapshot, type TReadSnapshot } from "../domains/snapshot.js";
-import { GraphDataController, currentSnapshot, mergeStreamed, movedFromSnapshot } from "../controllers/graph-data-controller.js";
+import { GraphDataController, currentSnapshot, mergeIntoSnapshots } from "../controllers/graph-data-controller.js";
 import { SubjectController } from "../../controllers/subject-controller.js";
 import type { TRecord } from "../../domains/current-subject.js";
 import { ShuGraphFilter, type TFilterReport } from "./shu-graph-filter.js";
@@ -367,14 +367,14 @@ export abstract class ShuClusteredGraphView<T extends z.ZodObject<typeof cluster
 				onBatch: (events) => {
 					const quads = extractQuadsFromEvents(events);
 					if (quads.length === 0) return;
-					mergeStreamed(quads);
+					const behind = mergeIntoSnapshots(quads);
 					// Repaint on EVERY batch. Instrumentation graphs (SeqPath, observation/*, variables, facts) are ordinary
 					// toggleable graph elements, not a special case: they must stream in and render like any other type. The
 					// render→RPC→observe→render loop this once guarded against is gone: the overview now paints client-side
 					// (graphToSvg), so a repaint doesn't issue an RPC to re-observe. Frequent batches are coalesced by the paint debounce.
 					this.syncFromSnapshot();
 					const restated = changesTaskStates(this.taskStatesRead, quads, hasCatalog() ? getConcernCatalog().persisted : {});
-					if (restated || movedFromSnapshot(quads, this.graphScope().snapshot)) this.snapshot.reread();
+					if (restated || behind.has(this.graphScope().snapshot)) this.snapshot.reread();
 					if (this.recencyFilter.preset !== RECENCY_ALL) this.#recent.reread();
 				},
 				// What was written while the stream was down didn't arrive in a batch.

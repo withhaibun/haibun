@@ -14,7 +14,7 @@ import { hasValue } from "@haibun/core/lib/records/domains/class-expression.js";
 import { catalogOf, declareCatalog, declareRegistry, declareSpec, declareGraphSpec } from "../../../test/catalog-fixture.js";
 import { setupShuTest, stepsShown, type TDispatch, stepNames, type TShuTestHandle } from "../../../test/setup.js";
 import { afterEach, describe, it, expect, beforeEach } from "vitest";
-import { GraphDataController, currentSnapshot, mergeIntoSnapshots, mergeStreamed, movedFromSnapshot, pinSubjects } from "./graph-data-controller.js";
+import { GraphDataController, currentSnapshot, mergeIntoSnapshots, pinSubjects } from "./graph-data-controller.js";
 import { DEFAULT_PER_TYPE_LIMIT } from "../domains/snapshot.js";
 import { SNAPSHOTS_KEY } from "../root.js";
 import { GRAPH_SLOT_KEY } from "../../client-cache/root.js";
@@ -127,20 +127,20 @@ describe("a merge into the snapshots is bounded by the limit (the OOM fix)", () 
 		});
 		const drawn = () => currentSnapshot("").quads.map(({ subject }) => subject);
 		selectAccessLevel(Access.private);
-		mergeStreamed(ACCESS_BROADEST_FIRST.map(streamed));
+		mergeIntoSnapshots(ACCESS_BROADEST_FIRST.map(streamed));
 		expect(drawn()).toEqual([`note-${Access.private}`]);
 		selectAccessLevel(AccessQuery.all);
-		mergeStreamed(ACCESS_BROADEST_FIRST.map(streamed));
+		mergeIntoSnapshots(ACCESS_BROADEST_FIRST.map(streamed));
 		expect(drawn().sort()).toEqual(ACCESS_BROADEST_FIRST.map((level) => `note-${level}`).sort());
 	});
 
-	it("states that a record a snapshot holds moved to a level its read doesn't return, and not that another record is at that level", () => {
+	it("names the scope whose record moved to a level its read doesn't return, and none where another record is at that level", () => {
 		const named = (subject: string, accessLevel: AccessLevel): TQuad => ({ accessLevel, subject, predicate: "name", object: subject, namedGraph: "Note", timestamp: 1 });
 		selectAccessLevel(Access.public);
-		mergeStreamed([named("shown", Access.public)]);
-		expect(movedFromSnapshot([named("shown", Access.public), named("another", Access.private)], "")).toBe(false);
-		expect(movedFromSnapshot([{ ...named("shown", Access.private), predicate: "seeAlso", objectType: "Note" }], ""), "an edge to a private record").toBe(false);
-		expect(movedFromSnapshot([named("shown", Access.private)], "")).toBe(true);
+		mergeIntoSnapshots([named("shown", Access.public)]);
+		expect([...mergeIntoSnapshots([named("shown", Access.public), named("another", Access.private)])]).toEqual([]);
+		expect([...mergeIntoSnapshots([{ ...named("shown", Access.private), predicate: "seeAlso", objectType: "Note" }])], "an edge to a private record").toEqual([]);
+		expect([...mergeIntoSnapshots([named("shown", Access.private)])]).toEqual([""]);
 	});
 
 	it("relabels the parent when its linked body arrives in a later merge (the body is emitted before the hasBody edge)", () => {
@@ -272,6 +272,34 @@ describe("the records a filter's query narrows the graph to, without a server to
 		const snapshot = await new GraphDataController(() => "queried").readSnapshot(10, undefined, { Email: 'folder value "Sent"' });
 		expect(new Set(snapshot.quads.filter((q) => q.namedGraph === "Email").map((q) => q.subject)), "the record the query selects").toEqual(new Set(["b"]));
 		expect(snapshot.clusters.find((c) => c.type === "Email")?.omittedCount, "the record it leaves out").toBe(1);
+	});
+
+	it("draws no streamed record of the type before the store is read again, since the page doesn't run its query on it, and names the scope to read", async () => {
+		await held();
+		const scope = "streamed";
+		await new GraphDataController(() => scope).readSnapshot(10, undefined, { Email: 'folder value "Sent"' });
+		const folders = () => currentSnapshot(scope).quads.flatMap(({ subject, predicate, object }) => (predicate === "folder" ? [[subject, object]] : []));
+		const streamed = (subject: string, folder: string, namedGraph = "Email"): TQuad => ({
+			accessLevel: Access.private,
+			subject,
+			predicate: "folder",
+			object: folder,
+			namedGraph,
+			timestamp: 2,
+		});
+		const behind = [...mergeIntoSnapshots([streamed("c", "INBOX")])];
+		expect(folders(), "a record the query leaves out").toEqual([["b", "Sent"]]);
+		expect(behind).toEqual([scope]);
+		expect([...mergeIntoSnapshots([streamed("b", "Archive")])], "a record that leaves the query").toEqual([scope]);
+		expect(folders()).toEqual([["b", "Sent"]]);
+		expect([...mergeIntoSnapshots([streamed("n", "INBOX", "Note")])], "a type no query narrows").toEqual([]);
+		pinSubjects(["c"], scope);
+		expect([...mergeIntoSnapshots([streamed("c", "Archive")])], "a record a reader revealed").toEqual([]);
+		expect(folders()).toEqual([
+			["b", "Sent"],
+			["n", "INBOX"],
+			["c", "Archive"],
+		]);
 	});
 
 	it("samples the setting's count of a query that selects more records than it, and counts what the sample leaves out", async () => {

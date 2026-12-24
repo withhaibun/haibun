@@ -38,7 +38,7 @@ type TSnapshotAsk = { scope: string; perTypeLimit: number; types: readonly strin
 
 /** Reads the snapshot `ask` names. The scope holds what it held until the read returns. */
 export function readSnapshot(scope: TSnapshotScope, store: SnapshotStore, ask: TSnapshotAsk): Promise<TReadSnapshot> {
-	return store.reading(ask.scope, (started) => read(scope, store, ask, started));
+	return store.reading(ask.scope, ask.queries, (started) => read(scope, store, ask, started));
 }
 
 /** The site's read of its clustered sample, or why the site doesn't serve it: actuality's steps don't hold the read, or the site

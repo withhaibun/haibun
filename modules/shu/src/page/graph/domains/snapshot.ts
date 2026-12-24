@@ -3,7 +3,7 @@
  * travels beside it.
  */
 import type * as z from "zod";
-import { ClusteredQuadsSchema, type TClusteredQuads } from "@haibun/core/lib/quad-types.js";
+import { ClusteredQuadsSchema, type TClusteredQuads, type TQuad } from "@haibun/core/lib/quad-types.js";
 import { TaskStatesReadSchema, type TTaskStatesRead } from "@haibun/core/lib/records/domains/task-state.js";
 
 /** The per-type sample a snapshot reads where a view hasn't chosen one. */
@@ -26,3 +26,10 @@ export type TCarriedSnapshot = z.infer<typeof CarriedSnapshotSchema>;
 
 /** A snapshot a view reads, with the task states the site read with it, or that a report carries for the graph it holds. */
 export type TReadSnapshot = TGraphSnapshot & { taskStates?: TTaskStatesRead };
+
+/** The query of each type a read narrows to the records it selects, by the type. */
+export type TNarrowedTypes = Readonly<Record<string, string>>;
+
+/** What a snapshot that holds `held` takes of the `quads` the page merges, given the types its read narrowed and the subjects a reader revealed in it,
+ *  and whether the quads leave it behind the store. */
+export type TMergeRule = (held: readonly TQuad[], quads: readonly TQuad[], read: { queries: TNarrowedTypes; pinned: ReadonlySet<string> }) => { taken: TQuad[]; behind: boolean };

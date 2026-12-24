@@ -8,6 +8,7 @@ import { DeviceGraph } from "../../client-cache/pipelines/device-graph.js";
 import { MemoryQuads } from "../../client-cache/pipelines/memory-quads.js";
 import { SnapshotStore } from "../machines/snapshot-store.js";
 import { CLUSTERED_READ } from "../domains/snapshot.js";
+import { mergeSelecting } from "../derivations/snapshot-merge.js";
 import { readSnapshot, type TSnapshotScope } from "./snapshot.js";
 
 /** A sample the site drew of one Artifact: its generated time, without the kind and the level its type requires of a whole record. */
@@ -48,6 +49,7 @@ describe("a graph snapshot read again", () => {
 		const scope = { ...scopeOver(new DeviceGraph(new MemoryQuads("snapshot-again", 1000), () => servedTypes({ Artifact: {} }))), conduit: () => site };
 		return { scope, replies, started: (count: number) => expect.poll(() => replies.length).toBe(count) };
 	};
+	const everyLevel = mergeSelecting(() => true);
 	const unstarted = () => {
 		throw new Error("the scope holds a snapshot, so streamed data doesn't start one");
 	};
@@ -64,10 +66,22 @@ describe("a graph snapshot read again", () => {
 		expect(drawnIn(store)).toEqual(["a-1"]);
 		store.pin("graph", ["a-9"], unstarted);
 		store.pin("", [], () => scope.model(1));
-		store.merge(sampleOf("a-9").quads, unstarted);
+		store.merge(sampleOf("a-9").quads, everyLevel, unstarted);
 		replies[1]?.(sampleOf("a-2"));
 		await again;
 		expect(drawnIn(store), "a pinned subject is drawn past the limit").toEqual(["a-2", "a-9"]);
+	});
+
+	it("takes no record written during a read that narrows its type, and names the scope to read again", async () => {
+		const store = new SnapshotStore();
+		const { scope, replies, started } = held();
+		store.pin("", [], () => scope.model(1));
+		const narrowed = readSnapshot(scope, store, { ...ASK, queries: { Artifact: 'kind value "log"' } });
+		await started(1);
+		expect([...store.merge(sampleOf("a-9").quads, everyLevel, unstarted)]).toEqual([ASK.scope]);
+		replies[0]?.(sampleOf("a-1"));
+		await narrowed;
+		expect(drawnIn(store)).toEqual(["a-1"]);
 	});
 
 	it("holds the newest read's snapshot, whichever reply arrives first, and each read returns it", async () => {

@@ -5,13 +5,13 @@
 import { QuadGraphModel } from "@haibun/core/lib/derivations/quad-graph-model.js";
 import { PageRefused } from "../../domains/refusal.js";
 import { selectsLevel } from "../../derivations/access.js";
-import { subjectKey } from "../../client-cache/derivations/quads.js";
 import { pageBound, type TQuad } from "@haibun/core/lib/quad-types.js";
 import { pageConduit, registryScope } from "../../root.js";
 import { pageGraphSnapshots } from "../root.js";
 import { readSteps } from "../../pipelines/read-steps.js";
 import { readSnapshot } from "../pipelines/snapshot.js";
 import { INCOMING_LIMIT, neighbourhoodOf } from "../derivations/neighbourhood.js";
+import { mergeSelecting } from "../derivations/snapshot-merge.js";
 import { DEFAULT_PER_TYPE_LIMIT, type TGraphSnapshot, type TReadSnapshot } from "../domains/snapshot.js";
 import { getOwnedEdges, getRels, getTitledBy } from "../../controllers/catalog-controller.js";
 import { idOf } from "../../controllers/record-controller.js";
@@ -29,27 +29,12 @@ const fresh = () => model(DEFAULT_PER_TYPE_LIMIT);
 /** A scope's snapshot, read without a read; empty before anything is read into it. */
 export const currentSnapshot = (scope: string): TGraphSnapshot => pageGraphSnapshots().current(scope);
 
-/** Merges the quads of the records a reader revealed into every scope's snapshot, and keeps them on the device for the next load. */
-export function mergeIntoSnapshots(quads: readonly TQuad[]): void {
-	if (quads.length === 0) return;
-	pageGraphSnapshots().merge(quads, fresh);
+/** Merges quads the event stream announced, or of the records a reader revealed, into every scope's snapshot: those its next read of the store would
+ *  return. The device keeps them all for the next load. Returns the scopes whose snapshot is left behind the store, which read again. */
+export function mergeIntoSnapshots(quads: readonly TQuad[]): ReadonlySet<string> {
+	const behind = pageGraphSnapshots().merge(quads, mergeSelecting(selectsLevel(appAccessLevel())), fresh);
 	void holdServedOnDevice([...quads]);
-}
-
-/** Merges the quads the event stream announced: every scope's snapshot takes those of the levels a read at the page's level returns, as its next
- *  read of the store would, and the device keeps them all. */
-export function mergeStreamed(quads: readonly TQuad[]): void {
-	const drawn = quads.filter(selectsLevel(appAccessLevel()));
-	if (drawn.length > 0) pageGraphSnapshots().merge(drawn, fresh);
-	void holdServedOnDevice([...quads]);
-}
-
-/** Returns whether a record a scope's snapshot holds moved, by the quads the event stream announced, to a level a read at the page's level doesn't
- *  return. The snapshot then holds the record as it was, and its next read leaves the record out. */
-export function movedFromSnapshot(quads: readonly TQuad[], scope: string): boolean {
-	const selects = selectsLevel(appAccessLevel());
-	const moved = new Set(quads.filter((quad) => quad.objectType === undefined && !selects(quad)).map(subjectKey));
-	return moved.size > 0 && currentSnapshot(scope).quads.some((quad) => moved.has(subjectKey(quad)));
+	return behind;
 }
 
 /** Pin subjects into a scope's snapshot, so streamed data never evicts what a reader revealed. */
