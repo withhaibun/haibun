@@ -465,6 +465,32 @@ describe("the rows a graph query names, without a server to query", () => {
 			expect((await queryGraph({ label: "Email", accessLevel: AccessQuery.all, expression, bound: pageBound(PAGE_ROWS) })).vertices).toEqual([sent]);
 	});
 
+	it("lists the records that a part the index doesn't compare selects among the facts it holds, as the site's reasoner does", async () => {
+		declareGraphSpec({
+			types: ["Action", "Agent"],
+			rels: { Agent: { name: LinkRelations.NAME.rel } },
+			edgeRanges: { Action: { agent: ["Agent"] } },
+			queryable: { Action: ["actionStatus"] },
+		});
+		const store = storeDeclaring({ Action: { filters: ["actionStatus"], edges: edgeDeclarationsOf({ agent: { range: "Agent", reference: true } }) }, Agent: {} });
+		for (const name of ["Rye", "Wheat"]) {
+			await store.merge({ "@type": "Agent", id: name, name, accessLevel: Access.private });
+			for (const actionStatus of ["open", "done"])
+				await store.merge({ "@type": "Action", id: `${name} ${actionStatus}`, actionStatus, agent: referenceTo("Agent", name), accessLevel: Access.private });
+		}
+		installGraph(cachedGraphOver(store));
+		const listed = async (label: string, expression: string) => {
+			const { vertices, total, ran } = await queryGraph({ label, accessLevel: AccessQuery.all, expression, bound: pageBound(PAGE_ROWS) });
+			return { ids: vertices.map(({ id }) => id).sort(), total, ran };
+		};
+		const byRye = 'agent some (name value "Rye")';
+		expect(await listed("Agent", 'name value "Rye"'), "a field the type's filters don't compare").toEqual({ ids: ["Rye"], total: 1, ran: {} });
+		expect(await listed("Action", byRye), "a link to a record").toEqual({ ids: ["Rye done", "Rye open"], total: 2, ran: {} });
+		const isDone = 'actionStatus value "done"';
+		expect(await listed("Action", `${isDone} and ${byRye}`), "beside a part the index compares").toEqual({ ids: ["Rye done"], total: 1, ran: { index: isDone } });
+		expect(await listed("Agent", 'name value "Spelt"'), "no record is a member").toEqual({ ids: [], total: 0, ran: {} });
+	});
+
 	it("reports the failure for a type the site never declared, rather than an empty list", async () => {
 		installGraph(pageCache());
 		await expect(queryGraph({ label: "NeverDeclared", accessLevel: AccessQuery.all, bound: pageBound(PAGE_ROWS) })).rejects.toThrow();

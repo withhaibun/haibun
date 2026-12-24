@@ -19,11 +19,9 @@ import { html } from "lit";
 import { timeCursor } from "../controllers/page-cell-controller.js";
 import { newPage, rowsDrawn, setupShuTest, storeFields, type TShuTestHandle, mounted, refusalsIn, movedPageClock, type TManualClock } from "../../test/setup.js";
 import { PAGE_SETTING_KEY } from "../domains/settings.js";
-import { ACTUALITY_RELS, actualityStore, cachedGraphOver } from "../client-cache/actuality-store.test-fake.js";
+import { ACTUALITY_SPEC, actualityStore, cachedGraphOver } from "../client-cache/actuality-store.test-fake.js";
 import { SHU_TAG } from "../../domains/elements.js";
 import { SEQ_PATH_LABEL } from "@haibun/core/lib/domains/resources.js";
-import { LOG_MESSAGE_LABEL } from "@haibun/core/lib/domains/log-message.js";
-import { RUN_ARTIFACT_LABEL } from "@haibun/core/lib/domains/run-artifact.js";
 import { installGraph } from "../client-cache/controllers/device-controller.js";
 
 import { pagePreferences } from "../root.js";
@@ -57,7 +55,7 @@ async function anActuality(...records: Array<ReturnType<typeof aStepRecord | typ
 	const store = actualityStore();
 	for (const record of records) await store.merge(record);
 	installGraph(cachedGraphOver(store));
-	declareGraphSpec({ types: [SEQ_PATH_LABEL, LOG_MESSAGE_LABEL, RUN_ARTIFACT_LABEL], rels: ACTUALITY_RELS, ui: SEQ_PATH_OPENS });
+	declareGraphSpec({ ...ACTUALITY_SPEC, ui: SEQ_PATH_OPENS });
 }
 
 describe("the views of a run, over the records it wrote", () => {
@@ -240,7 +238,7 @@ describe("the views of a run, over the records it wrote", () => {
 
 	it("records the step that showed a view, and doesn't open a copy of that view in the manual", async () => {
 		await anActuality(stepRecord(1), stepRecord(2, { stepText: "show the graph", called: "TestStepper.showGraph", showed: "test-view" }));
-		declareGraphSpec({ types: [SEQ_PATH_LABEL], rels: ACTUALITY_RELS, ui: { ...SEQ_PATH_OPENS, "test-view": { component: "test-view-element" } } });
+		declareGraphSpec({ ...ACTUALITY_SPEC, ui: { ...SEQ_PATH_OPENS, "test-view": { component: "test-view-element" } } });
 		const doc = await open(ShuDocumentColumn);
 		expect(doc.shadowRoot?.textContent).toContain("show the graph");
 		expect(doc.shadowRoot?.querySelector(SHU_TAG.PRODUCT_VIEW), "a manual records what a step showed; what that view looked like is actuality's own screenshot").toBeNull();

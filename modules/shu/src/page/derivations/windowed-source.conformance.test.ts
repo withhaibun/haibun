@@ -5,15 +5,12 @@ import { aStepRecord } from "@haibun/core/lib/test/actuality-records.js";
 import { declareGraphSpec } from "../../test/catalog-fixture.js";
 import { ServerUnreachable } from "@haibun/core/lib/rpc-wire.js";
 import { beforeEach } from "vitest";
-import { LOG_MESSAGE_LABEL } from "@haibun/core/lib/domains/log-message.js";
-import { RUN_ARTIFACT_LABEL } from "@haibun/core/lib/domains/run-artifact.js";
-import { SEQ_PATH_LABEL } from "@haibun/core/lib/domains/resources.js";
 import { counted } from "@haibun/core/lib/domains/hypermedia.js";
 import { arrayWindowedSource, lazyWindowedSource, MAX_RESIDENT_PAGES, readWindowedSource } from "./windowed-source.js";
 import { describeWindowedSource, CONFORMANCE_ROWS } from "../../test/windowed-source-conformance.js";
 import { installGraph } from "../client-cache/controllers/device-controller.js";
 import { setupShuTest } from "../../test/setup.js";
-import { ACTUALITY_RELS, actualityStore, cachedGraphOver } from "../client-cache/actuality-store.test-fake.js";
+import { ACTUALITY_SPEC, actualityStore, cachedGraphOver } from "../client-cache/actuality-store.test-fake.js";
 import { graphActualitySource } from "../client-cache/controllers/actuality-controller.js";
 import { endPage } from "../adapters/page-held.js";
 import { SHU_SYMBOLS } from "../../domains/symbols.js";
@@ -68,7 +65,7 @@ describeWindowedSource("the window of a run", async () => {
 			throw new ServerUnreachable("/rpc", new Error("this specification reads the records, not a server"));
 		},
 	});
-	declareGraphSpec({ types: [SEQ_PATH_LABEL, LOG_MESSAGE_LABEL, RUN_ARTIFACT_LABEL], rels: ACTUALITY_RELS });
+	declareGraphSpec(ACTUALITY_SPEC);
 	const store = actualityStore();
 	for (let i = 0; i < CONFORMANCE_ROWS; i++) {
 		await store.merge(aStepRecord(`${RUN}.0.${i}`, 1000 + i, { stepText: shouldName(i), endedAtTime: iso(1000 + i) }));

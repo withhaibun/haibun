@@ -12,6 +12,7 @@ import type { TClassExpression } from "@haibun/core/lib/records/domains/class-ex
 import { DensityQuerySchema, GraphQuerySchema, subjectKey } from "@haibun/core/lib/quad-types.js";
 import type { IQuadStore } from "@haibun/core/lib/steps/ports.js";
 import type { TActualityGraph, TCachedGraph } from "./ports.js";
+import type { TCatalogSpec } from "../../test/catalog-fixture.js";
 import type { TQuad } from "@haibun/core/lib/quad-types.js";
 import { WRITE_VERB, isWritten, referenceTo, type TNode } from "@haibun/core/lib/records/domains/unit.js";
 import type { QuadStore } from "@haibun/core/lib/quad-store.js";
@@ -30,13 +31,15 @@ export const actualityStore = () => storeOfDomains(ACTUALITY_DOMAIN_DEFINITIONS,
 /** The types actuality writes and the fields a filter of each names, against which a page-built expression compiles. */
 export const actualityFilterable = (): TFilterable => filterableOf(readDeclarationsOf(mapDefinitionsToDomains(ACTUALITY_DOMAIN_DEFINITIONS, resolveOrigin)));
 
-/** Each type actuality writes, with its fields by relation, as a test's catalog states them. */
-export const ACTUALITY_RELS: Record<string, Record<string, string>> = Object.fromEntries(
-	Object.entries(buildConcernCatalog(mapDefinitionsToDomains(ACTUALITY_DOMAIN_DEFINITIONS, resolveOrigin), []).persisted).map(([label, concern]) => [
-		label,
-		Object.fromEntries(Object.entries(concern.properties).map(([field, { rel }]) => [field, rel])),
-	]),
-);
+const { persisted } = buildConcernCatalog(mapDefinitionsToDomains(ACTUALITY_DOMAIN_DEFINITIONS, resolveOrigin), []);
+/** The types actuality writes, each with its fields by relation and the fields a filter compares, as a test's catalog states them. */
+export const ACTUALITY_SPEC = {
+	types: Object.keys(persisted),
+	rels: Object.fromEntries(
+		Object.entries(persisted).map(([label, { properties }]) => [label, Object.fromEntries(Object.entries(properties).map(([field, { rel }]) => [field, rel]))]),
+	),
+	queryable: Object.fromEntries(Object.entries(persisted).map(([label, { queryable }]) => [label, queryable])),
+} satisfies TCatalogSpec;
 
 /** An actuality read over a store a test made: each page-built expression compiles to the store's filters by the fields of the
  *  types actuality writes. A store without the reasoner runs its index alone. */

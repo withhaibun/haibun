@@ -7,7 +7,7 @@
 import { aStepRecord } from "@haibun/core/lib/test/actuality-records.js";
 import { declareGraphSpec } from "../../test/catalog-fixture.js";
 import { refusalsIn, movedPageClock, type TManualClock, setupShuTest, type TShuTestHandle } from "../../test/setup.js";
-import { ACTUALITY_RELS, actualityStore, cachedGraphOver } from "../client-cache/actuality-store.test-fake.js";
+import { ACTUALITY_SPEC, actualityStore, cachedGraphOver } from "../client-cache/actuality-store.test-fake.js";
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import "./shu-step-detail.js"; // the module defines the element
 import { SHU_TAG } from "../../domains/elements.js";
@@ -56,7 +56,7 @@ describe("shu-step-detail", () => {
 		store = actualityStore();
 		await store.merge(aStepRecord(STEP, 1000, { called: "S.does", ranVia: "remote", endedAtTime: new Date(1005).toISOString() }));
 		installGraph(cachedGraphOver(store));
-		declareGraphSpec({ types: [SEQ_PATH_LABEL], rels: ACTUALITY_RELS, ui: { [SEQ_PATH_LABEL]: { component: SHU_TAG.STEP_DETAIL } } });
+		declareGraphSpec({ ...ACTUALITY_SPEC, ui: { [SEQ_PATH_LABEL]: { component: SHU_TAG.STEP_DETAIL } } });
 		noteActualityFeature(ACTUALITY_FEATURE);
 	});
 	afterEach(() => page.teardown());

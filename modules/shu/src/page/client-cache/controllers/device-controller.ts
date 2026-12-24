@@ -18,7 +18,7 @@ export type { TGraphSaturation, TStoredRegistry } from "../ports.js";
 export type { TIdbDatabaseSummary } from "../adapters/idb-summary.js";
 
 /** Returns the read declarations of the types the page's concern catalog lists. */
-const pageReadDeclarations = (): TReadDeclarations => readDeclarationsOfCatalog(getConcernCatalog());
+export const pageReadDeclarations = (): TReadDeclarations => readDeclarationsOfCatalog(getConcernCatalog());
 
 /** The device's graph of the actuality `database` names. */
 export const deviceGraph = (database: string): TDeviceGraph => new DeviceGraph(deviceQuads(database), pageReadDeclarations);

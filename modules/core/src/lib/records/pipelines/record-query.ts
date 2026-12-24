@@ -17,7 +17,7 @@ import {
 } from "../../steps/domains/quad-types.js";
 import { allOf, manchesterOf } from "../domains/class-expression.js";
 import { parseClassExpression } from "../derivations/class-expression.js";
-import { compiledExpression } from "../derivations/compiled-expression.js";
+import { compiledExpression, unlabelledEntailmentRefusal } from "../derivations/compiled-expression.js";
 import { filterableOf, readDeclarationsOf, recordKeyOf } from "../derivations/read-records.js";
 import { readIdOf } from "../derivations/record-iri.js";
 import { curieOf, NODE_KEY, referenceTo } from "../domains/unit.js";
@@ -58,10 +58,6 @@ export function compiledDensity(world: TWorld, request: TDensityRequest): TDensi
 /** A caller's query compiled to a store's read: the read, where each part of its expression ran, and whether the members the
  *  reasoner entails are a floor; or that the members the reasoner entails are empty; or why it doesn't compile. */
 type TCompiledRead = { query: TGraphQuery; ran?: TRan; floor: boolean } | { none: TRan } | { refused: string };
-
-/** The refusal of a read narrowed by `expression`, which needs the reasoner, that names no type of record to return. */
-export const unlabelledEntailmentRefusal = (expression: string): string =>
-	`\`${expression}\` needs the reasoner, and this read doesn't say which type of record to return. Name the type of the records in label, or read them with \`individuals of\`.`;
 
 /** Returns `query` compiled to a store's read: its expression's index part as filters, and a part that needs entailment as the
  *  members the reasoner entails, which needs a type. */

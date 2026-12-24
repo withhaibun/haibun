@@ -42,7 +42,7 @@ import type { TConduit } from "../ports.js";
 import type { TCallLink } from "@haibun/core/lib/domains/hypermedia.js";
 import type { TApproveCall } from "@haibun/core/lib/rpc-wire.js";
 import { RPC_METHOD } from "../../domains/elements.js";
-import { cachedGraph, readsHeldGraph } from "../client-cache/controllers/device-controller.js";
+import { cachedGraph, pageReadDeclarations, readsHeldGraph } from "../client-cache/controllers/device-controller.js";
 import { appAccessLevel } from "./view-query-controller.js";
 import { readWindowedSource, unmarked, type WindowedSource } from "../derivations/windowed-source.js";
 import type { TAccessQueryLevel } from "../domains/view-query.js";
@@ -74,6 +74,7 @@ const scope = (): Reads.TReadScope => ({
 	conduit: readConduit,
 	catalog: () => heldCatalog(pageRegistry(), "the catalog a read of the records reads"),
 	held: cachedGraph,
+	declarations: pageReadDeclarations,
 	compiler,
 });
 

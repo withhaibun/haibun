@@ -77,6 +77,10 @@ export function compiledExpression(expression: TClassExpression, label: string |
 	return { ...(read === undefined ? {} : { label: read }), filters, ...(entailed.length === 0 ? {} : { entailed: allOf(entailed) }), ran };
 }
 
+/** The refusal of a read narrowed by `expression`, which needs the reasoner, that names no type of record to return. */
+export const unlabelledEntailmentRefusal = (expression: string): string =>
+	`\`${expression}\` needs the reasoner, and this read doesn't say which type of record to return. Name the type of the records in label, or read them with \`individuals of\`.`;
+
 /** Returns `expression` compiled within `label` for a read that runs a store's index alone, which `reader` names: a part that
  *  needs entailment throws, naming the part and the reader. */
 export function indexCompiled(expression: TClassExpression, label: string | undefined, filterable: TFilterable, reader: string): TCompiledExpression {

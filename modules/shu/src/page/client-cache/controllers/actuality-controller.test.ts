@@ -5,15 +5,12 @@ import { aLogMessage, aStepRecord } from "@haibun/core/lib/test/actuality-record
 import { declareGraphSpec } from "../../../test/catalog-fixture.js";
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import type { QuadStore } from "@haibun/core/lib/quad-store.js";
-import { LOG_MESSAGE_LABEL } from "@haibun/core/lib/domains/log-message.js";
-import { RUN_ARTIFACT_LABEL } from "@haibun/core/lib/domains/run-artifact.js";
-import { SEQ_PATH_LABEL } from "@haibun/core/lib/domains/resources.js";
 import type { THaibunLogLevel } from "@haibun/core/lib/domains/protocol.js";
 import { clearStoredFields, setupShuTest, storeFields, type TShuTestHandle, movedPageClock, type TManualClock, nextTask } from "../../../test/setup.js";
 import { SHU_TAG } from "../../../domains/elements.js";
 import { PAGE_SETTING_KEY } from "../../domains/settings.js";
 import "../../components/shu-window-size.js";
-import { ACTUALITY_RELS, actualityStore, cachedGraphOver } from "../actuality-store.test-fake.js";
+import { ACTUALITY_SPEC, actualityStore, cachedGraphOver } from "../actuality-store.test-fake.js";
 import { ServerUnreachable } from "@haibun/core/lib/rpc-wire.js";
 import { installGraph } from "./device-controller.js";
 import { graphActualitySource as readingAt, readActualityAt, ActualityController, actualityReadingAt, actualitySourceScope, type ActualitySource } from "./actuality-controller.js";
@@ -48,7 +45,7 @@ describe("the actuality a view reads, over the records it wrote", () => {
 				throw new ServerUnreachable(`/rpc/${method}`, new Error("this test reads the records, not a server"));
 			},
 		});
-		declareGraphSpec({ types: [SEQ_PATH_LABEL, LOG_MESSAGE_LABEL, RUN_ARTIFACT_LABEL], rels: ACTUALITY_RELS });
+		declareGraphSpec(ACTUALITY_SPEC);
 		store = actualityStore();
 		await store.merge(aStepRecord(`${RUN}.0.1`, 1000, { endedAtTime: iso(1300), recordedAtTime: iso(1300) }));
 		await store.merge(aLogMessage(`${RUN}.0.1@0`, 1100, { message: "it said this", level: "warn", isPartOf: `${RUN}.0.1` }));

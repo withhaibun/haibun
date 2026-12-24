@@ -13,8 +13,7 @@ import { describe, it, expect, beforeEach, vi } from "vitest";
 import { ShuPlayback } from "./shu-playback.js";
 import { timeCursor } from "../controllers/page-cell-controller.js";
 import { setupShuTest, mounted } from "../../test/setup.js";
-import { ACTUALITY_RELS, actualityStore, cachedGraphOver } from "../client-cache/actuality-store.test-fake.js";
-import { SEQ_PATH_LABEL } from "@haibun/core/lib/domains/resources.js";
+import { ACTUALITY_SPEC, actualityStore, cachedGraphOver } from "../client-cache/actuality-store.test-fake.js";
 import { currentActualityFeature, installGraph, readActualityFeature } from "../client-cache/controllers/device-controller.js";
 import { graphActualitySource } from "../client-cache/controllers/actuality-controller.js";
 
@@ -32,7 +31,7 @@ async function anActuality(): Promise<void> {
 	const store = actualityStore();
 	for (const [i, at] of [FIRST, LAST].entries()) await store.merge(aStepRecord(`1700000000000-1.0.${i}`, at, { stepText: `step ${i}` }));
 	installGraph(cachedGraphOver(store));
-	declareGraphSpec({ types: [SEQ_PATH_LABEL], rels: ACTUALITY_RELS });
+	declareGraphSpec(ACTUALITY_SPEC);
 }
 
 /** A page that reads actuality from its records alone, with the cursor released. The sources are one per page, so its teardown

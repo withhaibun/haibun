@@ -9,7 +9,7 @@ import { mapDefinitionsToDomains } from "@haibun/core/lib/domains/domains.js";
 import { ServerUnreachable } from "@haibun/core/lib/rpc-wire.js";
 import "fake-indexeddb/auto";
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
-import { SEQ_PATH_LABEL, Access } from "@haibun/core/lib/domains/resources.js";
+import { Access } from "@haibun/core/lib/domains/resources.js";
 import { actualityOf } from "@haibun/core/lib/seq-path.js";
 import { EVENT_TYPE } from "@haibun/core/lib/domains/protocol.js";
 import {
@@ -30,7 +30,7 @@ import "../../components/shu-monitor-column.js";
 import { CLIENT_CACHE_SECTION, SHU_TAG } from "../../../domains/elements.js";
 import { clearStoredFields, setupShuTest, stepsShown, type TShuTestHandle, mounted, refusalsIn } from "../../../test/setup.js";
 import { pagePreferences } from "../../root.js";
-import { ACTUALITY_DOMAIN_DEFINITIONS, ACTUALITY_RELS, actualityStore, cachedGraphOver } from "../actuality-store.test-fake.js";
+import { ACTUALITY_DOMAIN_DEFINITIONS, ACTUALITY_SPEC, actualityStore, cachedGraphOver } from "../actuality-store.test-fake.js";
 import { timeCursor } from "../../controllers/page-cell-controller.js";
 import { currentActualityFeature, deviceGraph, installGraph } from "../controllers/device-controller.js";
 import { servedDatabase } from "../root.js";
@@ -89,7 +89,7 @@ describe("the client cache view", () => {
 	/** A view reading actuality at info, which is what this view reports on: the source, not whoever opened it. The view
 	 *  reads after the page reads actuality's steps. */
 	const readingTheActuality = async (): Promise<void> => {
-		declareGraphSpec({ types: [SEQ_PATH_LABEL], rels: ACTUALITY_RELS });
+		declareGraphSpec(ACTUALITY_SPEC);
 		await graphActualitySource("info", false).ready();
 	};
 

@@ -5,7 +5,7 @@
  * site's refusal is what it returns, a record it doesn't hold among them. The page reads what it holds only of a type the
  * catalog declares, and otherwise the site's failure is what the read throws.
  */
-import { MAX_PAGE_ROWS } from "@haibun/core/lib/domains/hypermedia.js";
+import { counted, MAX_PAGE_ROWS } from "@haibun/core/lib/domains/hypermedia.js";
 import * as z from "zod";
 import {
 	DensityQuerySchema,
@@ -37,7 +37,8 @@ import { LIMITED_TO_METHOD, SKIPPING_METHOD } from "@haibun/core/lib/step-discov
 import * as Steps from "../derivations/steps.js";
 import { edgeOptions, edgeSubSearchRanges, enumValuesIn, categoryFields, SUB_SEARCH_BOUND, type TCatalog, type TSelectOption } from "../derivations/catalog.js";
 import { manchesterOf, type TClassExpression } from "@haibun/core/lib/records/domains/class-expression.js";
-import type { TCompiledExpression, TFilterable } from "@haibun/core/lib/records/derivations/compiled-expression.js";
+import type { TCompiledExpression } from "@haibun/core/lib/records/derivations/compiled-expression.js";
+import { filterableOf, type TReadDeclarations } from "@haibun/core/lib/records/derivations/read-records.js";
 import { atLevel, reads } from "../domains/links.js";
 import type { TStepList } from "../machines/registry.js";
 import type { TConduit } from "../ports.js";
@@ -54,13 +55,15 @@ import {
 } from "@haibun/core/lib/records/domains/individual-with-edges.js";
 
 /** What a read reads: whether the page reads the site, actuality's steps, the conduit, the catalog, and the graph the page
- *  holds. A page that carries a record of actuality, or reads another actuality's records, reads only what it holds. */
+ *  holds with the declarations that graph reads each type by. A page that carries a record of actuality, or reads another
+ *  actuality's records, reads only what it holds. */
 export type TReadScope = {
 	readsSite: boolean;
 	steps: () => Promise<TStepList>;
 	conduit: () => TConduit;
 	catalog: () => TCatalog;
 	held: () => TCachedGraph;
+	declarations: () => TReadDeclarations;
 	compiler: () => Promise<typeof import("@haibun/core/lib/records/derivations/compiled-expression.js")>;
 };
 
@@ -117,12 +120,8 @@ export type TPageQuery = Omit<TRecordQueryFields, "expression"> & { bound: TPage
 /** A page query that states its window's first row, so each later window reads from it. The read states the level it is made at. */
 export type TWindowQuery = Omit<TPageQuery, "accessLevel"> & { offset: number };
 
-/** Returns an expression, as the page built it or a reader typed it, compiled within `label` by what the catalog declares. The graph the
- *  page holds is read only where the site doesn't respond, so its compiler loads on that path. */
-async function heldCompiled(scope: TReadScope, expression: TClassExpression | string, label: string | undefined): Promise<TCompiledExpression> {
-	const { indexCompiled } = await scope.compiler();
-	return indexCompiled(typeof expression === "string" ? parseClassExpression(expression) : expression, label, heldFilterable(scope.catalog()), "the graph the page holds");
-}
+/** Returns an expression, as the page built it or a reader typed it, as its parts. */
+const partsOf = (expression: TClassExpression | string): TClassExpression => (typeof expression === "string" ? parseClassExpression(expression) : expression);
 
 /** Returns an expression as the site reads it, in Manchester syntax. */
 const writtenFor = (expression: TClassExpression | string): string => (typeof expression === "string" ? expression : manchesterOf(expression));
@@ -135,13 +134,21 @@ const relsIn =
 		return rels === undefined ? {} : rels;
 	};
 
-/** The types the page holds and each one's fields and edges, as the catalog declares them. The store the page holds refuses a
- *  filter of a field it doesn't compare, as the site's does. */
-const heldFilterable = (catalog: TCatalog): TFilterable => ({
-	types: catalog.types,
-	fieldsOf: (label) => Object.keys(relsIn(catalog)(label)),
-	relsOf: (label) => Object.fromEntries(Object.entries(relsIn(catalog)(label)).filter(([field]) => catalog.edgeRanges[label]?.[field] !== undefined)),
-});
+/** What the graph the page holds reads by an expression: the type, the filters its index runs, the members its facts state of the part that
+ *  the index doesn't compare, and what the index ran. */
+type THeldNarrowing = Pick<TCompiledExpression, "label" | "filters" | "ran"> & { named?: string[] };
+
+/** Returns what the graph the page holds reads by `expression` within `label`, compiled by the fields its index compares, as the site
+ *  compiles it. The facts the graph holds state the members of the part the site's reasoner reads. The page reads this graph only where the
+ *  site doesn't respond, so the compiler loads on that path. Throws the refusal of a part the facts don't state. */
+async function heldNarrowing(scope: TReadScope, expression: TClassExpression | string, stated: string | undefined): Promise<THeldNarrowing> {
+	const { compiledExpression, unlabelledEntailmentRefusal } = await scope.compiler();
+	const { label, filters, entailed, ran } = compiledExpression(partsOf(expression), stated, filterableOf(scope.declarations()));
+	if (entailed === undefined) return { label, filters, ran };
+	if (label === undefined) throw new Error(unlabelledEntailmentRefusal(manchesterOf(entailed)));
+	const { reasoner: _site, ...index } = ran;
+	return { label, filters, named: [...heldMembers(entailed, label, await scope.held().all(), relsIn(scope.catalog()))], ran: index };
+}
 
 /** Reads the rows `query` names from the site, as `rows` reads them. */
 const siteRows = <S extends z.ZodType>(scope: TReadScope, list: TStepList, query: { label?: string | undefined }, rows: S): Promise<z.output<S>> =>
@@ -166,32 +173,28 @@ export function queryGraph(scope: TReadScope, query: TPageQuery): Promise<TGraph
 			return siteRows(scope, list, read, PRODUCTS_OF.rows);
 		},
 		async () => {
-			const compiled = expression === undefined ? undefined : await heldCompiled(scope, expression, label);
-			const read = label === undefined ? compiled?.label : label;
-			const parsed = GraphQuerySchema.safeParse({ ...stated, label: read, ...(compiled === undefined ? {} : { filters: compiled.filters }) });
-			return parsed.success && read !== undefined && declares(scope, read)
-				? { ...heldRows(await scope.held().readRecords(parsed.data), stated.corrections === true), ...(compiled === undefined ? {} : { ran: compiled.ran }) }
-				: undefined;
+			if (label !== undefined && !declares(scope, label)) return undefined;
+			const { ran, ...narrowed }: Partial<THeldNarrowing> = expression === undefined ? {} : await heldNarrowing(scope, expression, label);
+			if (narrowed.named?.length === 0) return { vertices: [], ...counted(0), ran };
+			const parsed = GraphQuerySchema.safeParse({ ...stated, label, ...narrowed });
+			if (!parsed.success || parsed.data.label === undefined) return undefined;
+			return { ...heldRows(await scope.held().readRecords(parsed.data), stated.corrections === true), ...(ran === undefined ? {} : { ran }) };
 		},
 	);
 }
 
 /** Returns the ids of the records of each type `queries` states a class expression of, read from the graph the page holds as the site's
- *  clustered read selects them: each expression compiled by what the catalog declares, its index part run by the held graph's index and
- *  the part the site's reasoner reads read from the facts the held graph states. Throws the refusal of an expression the held graph doesn't read, such as a class other than the type, and of a
- *  query that selects more records than a page holds, each naming the query's field. */
+ *  clustered read selects them (`heldNarrowing`). Throws the refusal of an expression the held graph doesn't read, such as a class other than
+ *  the type, and of a query that selects more records than a page holds, each naming the query's field. */
 export function heldSelectedRecords(
 	scope: TReadScope,
 	{ accessLevel, queries }: { accessLevel: AccessQueryLevel; queries: Readonly<Record<string, string>> },
 ): Promise<TOnlyRecords> {
-	const catalog = scope.catalog();
 	const compile = async (label: string, expression: string): Promise<TSelectionCompiled> => {
 		try {
-			const { compiledExpression } = await scope.compiler();
-			const { filters, entailed } = compiledExpression(parseClassExpression(expression), label, heldFilterable(catalog));
-			const named = entailed === undefined ? undefined : [...heldMembers(entailed, label, await scope.held().all(), relsIn(catalog))];
-			if (named?.length === 0) return { none: true };
-			return { query: GraphQuerySchema.parse({ label, filters, accessLevel, bound: pageBound(MAX_PAGE_ROWS), ...(named === undefined ? {} : { named }) }) };
+			const { ran: _index, ...narrowed } = await heldNarrowing(scope, expression, label);
+			if (narrowed.named?.length === 0) return { none: true };
+			return { query: GraphQuerySchema.parse({ ...narrowed, accessLevel, bound: pageBound(MAX_PAGE_ROWS) }) };
 		} catch (err) {
 			return { refused: errorDetail(err) };
 		}
@@ -272,8 +275,9 @@ export function densityOf(scope: TReadScope, query: TPageDensity): Promise<TDens
 		},
 		async () => {
 			if (!declares(scope, query.label)) return undefined;
-			const compiled = expression === undefined ? undefined : await heldCompiled(scope, expression, query.label);
-			return await scope.held().density(DensityQuerySchema.parse({ ...stated, ...(compiled === undefined ? {} : { filters: compiled.filters }) }));
+			const reader = "a count of the graph the page holds";
+			const compiled = expression === undefined ? undefined : (await scope.compiler()).indexCompiled(partsOf(expression), query.label, filterableOf(scope.declarations()), reader);
+			return await scope.held().density(DensityQuerySchema.parse({ ...stated, filters: compiled?.filters }));
 		},
 	);
 }
