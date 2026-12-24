@@ -31,7 +31,7 @@ export function servedPage(url: string, hydration: TServedHydration, content = "
 /** The response to a request of troika's lookup of fallback label fonts at `path`, below the fallback address: an index or
  *  a fallback font's metadata as JSON, the label font or the math font as a fallback font's file, or undefined for another path. */
 export function labelFontResponse(bundles: TBundleFile, path: string): { json: unknown } | { font: ArrayBuffer } | undefined {
-	const answer = labelFontFallback(path);
+	const answer = labelFontFallback(path, bundles.labelFontRanges());
 	if (answer === undefined) return undefined;
 	if (answer.kind === "json") return { json: answer.body };
 	return { font: answer.font === FALLBACK_FONT.math ? bundles.mathFont() : bundles.labelFont() };

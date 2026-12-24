@@ -1,12 +1,14 @@
 /**
  * The responses to troika's lookup of fallback fonts, for a label character the label font lacks. troika requests from a
  * resolver the font that covers each such character: an index of a range of code points, the metadata of the font the
- * index names, and that font's file. shu's index names its math font for the symbols of DL notation, which the label font
- * lacks, and leaves every other character uncovered, which the resolver reads as the font named `latin`; shu serves its label
- * font as that font, so another character the label font lacks draws as the font's missing glyph. The page doesn't read a font
- * service (CA3D10), and doesn't read the math font before a label holds a DL symbol.
+ * index names, and that font's file. shu's index names its math font for the symbols of DL notation and of a label's marks, which
+ * the label font lacks, and its label font, which the resolver names `latin`, for the characters that font covers: troika also looks
+ * up the white space that follows a symbol, and the resolver writes a line to the console for each character no font covers. It reads
+ * a character that neither covers as `latin` too, so that character draws as the label font's missing glyph. The page doesn't read a
+ * font service (CA3D10), and doesn't read the math font before a label holds one of its symbols.
  */
 import { DL_SYMBOL } from "@haibun/core/lib/records/domains/axioms.js";
+import { codePointRanges } from "./carried-label-font.js";
 import { LABEL_MARK_ICONS } from "../page/derivations/status-mark.js";
 
 /** The fonts the resolver names: the label font, where an index leaves a character uncovered, and the math font. */
@@ -34,13 +36,13 @@ export const MATH_CODE_POINTS: readonly number[] = [...new Set(MATH_SYMBOLS)].ma
 	return point;
 });
 
-/** The coverage of `points` within the index that starts at `start`, as the resolver reads it: a character for each six code
- *  points, each bit a code point. Empty where the index doesn't hold one of them. */
-function indexCoverage(points: readonly number[], start: number): string {
-	const held = points.filter((point) => point >= start && point < start + INDEX_SIZE).map((point) => point - start);
-	if (held.length === 0) return "";
+/** The coverage of the code points `covers` accepts within the index that starts at `start`, as the resolver reads it: a character for
+ *  each six code points, each bit a code point. Undefined where the index doesn't hold one of them. */
+function indexCoverage(covers: (point: number) => boolean, start: number): string | undefined {
+	const offsets = Array.from({ length: INDEX_SIZE }, (_, offset) => offset).filter((offset) => covers(start + offset));
+	if (offsets.length === 0) return undefined;
 	const cells = Array.from({ length: Math.ceil(INDEX_SIZE / COVERAGE.bits) }, (_, cell) =>
-		held.filter((offset) => Math.floor(offset / COVERAGE.bits) === cell).reduce((bits, offset) => bits | (1 << (offset % COVERAGE.bits)), 0),
+		offsets.filter((offset) => Math.floor(offset / COVERAGE.bits) === cell).reduce((bits, offset) => bits | (1 << (offset % COVERAGE.bits)), 0),
 	);
 	return String.fromCharCode(...cells.map((cell) => cell + COVERAGE.base));
 }
@@ -56,16 +58,24 @@ const META = /^font-meta\/(\w+)\.json$/;
 const FILE = /^font-files\/(\w+)\/([\w-]+)\.(\w+)\.(\d+)\.woff$/;
 const isFallbackFont = (id: string | undefined): id is TFallbackFont => Object.values(FALLBACK_FONT).some((font) => font === id);
 
-/** Returns the response to `path`, the request's path below the fallback address, or undefined for a path the resolver
- *  doesn't request. */
-export function labelFontFallback(path: string): TLabelFontFallback | undefined {
+/** Returns the response to `path`, the request's path below the fallback address, where `labelRanges`, a CSS `unicode-range`, names the
+ *  code points the label font covers. Returns undefined for a path the resolver doesn't request. */
+export function labelFontFallback(path: string, labelRanges: string): TLabelFontFallback | undefined {
 	const index = INDEX.exec(path);
 	if (index !== null) {
 		const start = index[2];
 		if (start === undefined) throw new Error(`the index ${path} doesn't state its first code point`);
-		const coverage = indexCoverage(MATH_CODE_POINTS, Number.parseInt(start, 16));
+		const ranges = codePointRanges(labelRanges);
+		const covers: Record<TFallbackFont, (point: number) => boolean> = {
+			math: (point) => MATH_CODE_POINTS.includes(point),
+			latin: (point) => !MATH_CODE_POINTS.includes(point) && ranges.some(([first, last]) => point >= first && point <= last),
+		};
+		const fonts = Object.values(FALLBACK_FONT).flatMap((font) => {
+			const coverage = indexCoverage(covers[font], Number.parseInt(start, 16));
+			return coverage === undefined ? [] : [[font, coverage]];
+		});
 		// The resolver tests each language key as a pattern against the label's language; an empty pattern holds for every one.
-		return { kind: "json", body: [SCHEMA_VERSION, coverage === "" ? {} : { "": { [FALLBACK_FONT.math]: coverage } }] };
+		return { kind: "json", body: [SCHEMA_VERSION, fonts.length === 0 ? {} : { "": Object.fromEntries(fonts) }] };
 	}
 	const meta = META.exec(path)?.[1];
 	if (isFallbackFont(meta)) {
