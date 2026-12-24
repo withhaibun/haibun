@@ -309,8 +309,8 @@ describe("the tasks gantt scene every deployment with scheduled or dependency-li
 
 	it("names each built-in layout that draws a type, and none for a type no layout draws", () => {
 		declareSpec(ganttSite);
-		expect(layoutsDrawing("Action")).toContainEqual({ id: BUILT_IN_SCENE.tasksGantt, viewType: "gantt" });
-		expect(layoutsDrawing("Note").map(({ id }) => id)).not.toContain(BUILT_IN_SCENE.tasksGantt);
+		expect(layoutsDrawing(["Action"])).toContainEqual({ id: BUILT_IN_SCENE.tasksGantt, viewType: "gantt" });
+		expect(layoutsDrawing(["Note"]).map(({ id }) => id)).not.toContain(BUILT_IN_SCENE.tasksGantt);
 	});
 
 	it("opens on each task type's working set: the records whose declared status is open, named from the type's declarations", () => {
@@ -393,8 +393,8 @@ describe("the proof scene every deployment whose records conform to tests has", 
 		const scene = builtInScenes().find((s) => s.id === BUILT_IN_SCENE.proof);
 		expect(scene?.state["shu-polymorphic-graph-view"]).toEqual({ viewType: "td", nodeLabels: true, edgeLabels: true });
 		expect(scene?.state["shu-graph-filter"]).toMatchObject({ overrides: { Action: true, TestCase: true, Assertion: false, FragmentSelector: false, Email: false } });
-		expect(layoutsDrawing("TestCase")).toContainEqual({ id: BUILT_IN_SCENE.proof, viewType: "td" });
-		expect(layoutsDrawing("Action").map(({ id }) => id)).toContain(BUILT_IN_SCENE.proof);
+		expect(layoutsDrawing(["TestCase"])).toContainEqual({ id: BUILT_IN_SCENE.proof, viewType: "td" });
+		expect(layoutsDrawing(["Action"]).map(({ id }) => id)).toContain(BUILT_IN_SCENE.proof);
 	});
 
 	it("isn't offered where no type conforms to a record through an edge, and a request for it states the term, linking its definition", () => {

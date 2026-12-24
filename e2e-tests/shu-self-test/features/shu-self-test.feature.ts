@@ -6,17 +6,7 @@ import VariablesStepper from "@haibun/core/steps/variables-stepper.js";
 import ResourcesStepper from "@haibun/core/steps/resources-stepper.js";
 import Haibun from "@haibun/core/steps/haibun-stepper.js";
 import ShuStepper from "@haibun/shu/shu-stepper.js";
-import {
-	UNIFICATION_PARAM,
-	CALL_OUTCOME,
-	CLIENT_CACHE_SECTION,
-	SHU_ATTR,
-	SHU_TAG,
-	SHU_VIEW_INSPECTS,
-	STEP_DOMAINS_SAID,
-	DECLARATION_SAID,
-	GRAPH_MARK,
-} from "@haibun/shu/domains/elements.js";
+import { UNIFICATION_PARAM, CALL_OUTCOME, CLIENT_CACHE_SECTION, SHU_ATTR, SHU_TAG, SHU_VIEW_INSPECTS, STEP_DOMAINS_SAID, DECLARATION_SAID } from "@haibun/shu/domains/elements.js";
 import {
 	cacheSectionOpen,
 	carries,
@@ -35,8 +25,7 @@ import {
 import { PANES, SHU_CONCERNS, SHU_TARGETS as T } from "@haibun/shu/domains/concern-targets.js";
 import { TEST_CASE_KIND } from "@haibun/core/lib/domains/earl.js";
 import { NOTE_DOMAIN, NOTE_LABEL } from "@haibun/core/lib/domains/resources.js";
-import { BUILT_IN_SCENE, SEQ_PATH_LABEL } from "@haibun/core/lib/domains/record-labels.js";
-import { SCENE_PARAM } from "@haibun/shu/page/derivations/address.js";
+import { SEQ_PATH_LABEL } from "@haibun/core/lib/domains/record-labels.js";
 import { DOMAIN_PAGE_CONCERN, DOMAIN_PAGE_LOCATOR } from "@haibun/web-playwright/domains.js";
 import { domains } from "@haibun/shu/waypoints/backgrounds/domains.feature.ts";
 import { captures } from "@haibun/shu/waypoints/backgrounds/capture.feature.ts";
@@ -343,20 +332,6 @@ export const features: TKirejiExport = {
 		page.waitFor(T["playback-play"]),
 		"A second press closes the popover again.",
 		click({ target: T["time-offset"] }),
-
-		scenario({ scenario: "The Unification view opens its criteria in the graph's proof scene" }),
-
-		`The Unification view's ${GRAPH_MARK} opens the graph on its proof scene, which draws each criterion with what it conforms to and what it is part of. The address names the scene.`,
-		...tapPane(T["tap-action-graph"], PANES.UNIFICATION),
-		`matches BrowserPage:0.uri with "*${SCENE_PARAM}=${BUILT_IN_SCENE.proof}*"`,
-		page.waitFor(T["polymorphic-graph-view-root"]),
-		"The graph opens from the Unification view, so the panes after that view close. The document and the client cache view open again for the scenarios that read them.",
-		page.waitForGone(T["document-view"]),
-		page.waitForGone(T["client-cache-view"]),
-		"show document",
-		page.waitFor(T["document-view"]),
-		"show client cache",
-		page.waitFor(T["client-cache-view"]),
 
 		scenario({ scenario: "A closed Unification view stays closed through a later step and a reload" }),
 

@@ -14,9 +14,9 @@ export const layoutLinkSaid = (id: string, viewType: ViewType): string => `${VIE
 /** A line of controls, one for each layout of the graph that draws a type among `types`, each once, or nothing where fewer than `least`
  *  layouts draw one. */
 export function layoutLinksTpl(types: readonly string[], least = 1): TemplateResult | typeof nothing {
-	const layouts = new Map([...new Set(types)].flatMap((type) => layoutsDrawing(type)).map((layout) => [layout.id, layout]));
-	if (layouts.size < least) return nothing;
-	return html`<div class="row-line"><span class="section-label">drawn in</span>${[...layouts.values()].map(({ id, viewType }) =>
+	const layouts = layoutsDrawing(types);
+	if (layouts.length < least) return nothing;
+	return html`<div class="row-line"><span class="section-label">drawn in</span>${layouts.map(({ id, viewType }) =>
 		graphShownTpl({ scene: id }, layoutLinkSaid(id, viewType), pageConcern("row-layout", id)),
 	)}</div>`;
 }

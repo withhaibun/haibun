@@ -268,9 +268,12 @@ const builtInLayouts = (): TBuiltInLayout[] =>
 		return types.length === 0 ? [] : [{ id, viewType: rule.viewType, types, rule }];
 	});
 
-/** The built-in scenes that draw the records of `type`, each by its name and the layout it draws them in. */
-export const layoutsDrawing = (type: string): Pick<TBuiltInLayout, "id" | "viewType">[] =>
-	builtInLayouts().flatMap(({ id, viewType, types }) => (types.includes(type) ? [{ id, viewType }] : []));
+/** The built-in scenes that draw the records of a type among `drawn`, each by its name and the layout it draws them in. None where `drawn`
+ *  is empty, which reads no catalog. */
+export function layoutsDrawing(drawn: readonly string[]): Pick<TBuiltInLayout, "id" | "viewType">[] {
+	const among = new Set(drawn);
+	return among.size === 0 ? [] : builtInLayouts().flatMap(({ id, viewType, types }) => (types.some((type) => among.has(type)) ? [{ id, viewType }] : []));
+}
 
 /** The scenes a deployment always has, whatever anyone saved. Their state is derived, so it is right for this site. */
 export function builtInScenes(): TScene[] {

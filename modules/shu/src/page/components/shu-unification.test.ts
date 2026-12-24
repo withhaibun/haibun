@@ -1007,6 +1007,10 @@ describe("shu-unification", () => {
 
 	it("opens the proof scene as the view's graph, and heads the view with each built-in scene that draws its criteria's types where more than one does", async () => {
 		const row = { persistedAs: "Action", id: "mix", name: "Mix", ...NO_RELATIONS, verdict: VERDICT.unknown, stale: false };
+		declareSpec({ types: ["Action", "TestCase"] });
+		const undrawn = await offeredPanel({}, { requirements: [row], tests: [] });
+		expect(undrawn.graphShown(), "no graph where no type conforms to a record, since the page offers no proof scene").toBeUndefined();
+		undrawn.remove();
 		declareSpec({ types: ["Action", "TestCase"], rels: { Action: { conformsTo: "conformsTo" } }, edgeRanges: { Action: { conformsTo: ["TestCase"] } } });
 		const single = await offeredPanel({}, { requirements: [row], tests: [] });
 		expect(single.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["row-layout"](BUILT_IN_SCENE.proof))), "one scene is the view's graph, without a bar").toBeNull();

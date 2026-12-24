@@ -84,6 +84,7 @@ import { safeHTML } from "../derivations/safe-html.js";
 import { controlState, labelledAs } from "./accessible-attributes.js";
 import { latestFeatures } from "@haibun/core/lib/records/derivations/suite-runs.js";
 import { layoutLinksTpl } from "./layout-links.js";
+import { layoutsDrawing } from "../graph/controllers/scenes-controller.js";
 import type { TGraphShown } from "./graph-shown.js";
 import { BUILT_IN_SCENE } from "@haibun/core/lib/domains/record-labels.js";
 
@@ -299,10 +300,15 @@ export class ShuUnification extends ShuElement<typeof UnificationViewSchema> {
 	/** The unification the panel shows: read from actuality, or given as a step's products. */
 	readonly #unification = new UnificationController(this, () => this.getAttribute("as-of") ?? undefined);
 
-	/** The graph in the proof scene, which draws each criterion with what it conforms to and what it is part of, where the unification
-	 *  lists a criterion. */
+	/** The graph in the proof scene, which draws each criterion with what it conforms to and what it is part of, where the page offers that
+	 *  scene and it draws the record of a criterion. */
 	override graphShown(): TGraphShown | undefined {
-		return (this.unification?.criteria.length ?? 0) > 0 ? { scene: BUILT_IN_SCENE.proof } : undefined;
+		return layoutsDrawing(this.#criteriaTypes()).some(({ id }) => id === BUILT_IN_SCENE.proof) ? { scene: BUILT_IN_SCENE.proof } : undefined;
+	}
+
+	/** The type of each criterion's record. */
+	#criteriaTypes(): string[] {
+		return this.unification?.criteria.flatMap(({ record }) => (record === undefined ? [] : [record.persistedAs])) ?? [];
 	}
 
 	/** The unification the panel shows, or null before it is read. */
@@ -881,11 +887,7 @@ export class ShuUnification extends ShuElement<typeof UnificationViewSchema> {
 	private sectionsTpl(u: TUnification): TemplateResult {
 		const cards = cardsOf(u);
 		const sections = [...facetsOf(u.criteria).map(([facet, criteria]) => this.facetTpl(facet, criteria, u, cards)), ...(u.goals.length === 0 ? [] : [this.goalsTpl(u.goals)])];
-		if (sections.length > 0)
-			return html`${layoutLinksTpl(
-				u.criteria.flatMap(({ record }) => (record === undefined ? [] : [record.persistedAs])),
-				2,
-			)}${sections}`;
+		if (sections.length > 0) return html`${layoutLinksTpl(this.#criteriaTypes(), 2)}${sections}`;
 		return emptyState({
 			message: "None of the loaded steps produces a goal, and actuality holds no criterion.",
 			next: html`The steps actuality declares: ${stepRef(SHOW_STEPS_METHOD)}.`,
