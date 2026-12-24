@@ -48,13 +48,14 @@ export class ShuActivityHistory extends ShuElement<typeof EmptyStateSchema> {
 		view: this.#view,
 		arrivedAfter: () => this.#turnsAfterThePlace,
 		// The reader's place is the newest turn they have been shown, so a turn asked after they stopped following is one
-		// they haven't read. The page's cursor is null while actuality is live, which wouldn't hold a place.
-		placeNow: () => this.#newestShown,
+		// they haven't read. A turn shown before its record is read leaves the place open until the record states its time.
+		placeNow: () => (this.#awaitsTime ? null : this.#newestShown),
 	});
 	/** Where this view's last jump to the end set its scroll, which a scroll event at that place reports. */
 	#jumpedTo: number | undefined;
-	/** When the newest turn this view shows was sent. */
+	/** When the newest turn this view shows was sent, and whether it shows a turn that awaits its time. */
 	#newestShown: number | null = null;
+	#awaitsTime = false;
 	/** The turns sent after the place this reader holds, which the history offers as a place to scroll. */
 	#turnsAfterThePlace = 0;
 	/** What the control last stated, so a render that doesn't change the arrived count leaves its text as it is. */
@@ -159,6 +160,8 @@ export class ShuActivityHistory extends ShuElement<typeof EmptyStateSchema> {
 		this.#turnsAfterThePlace = afterTurns + afterAppended;
 		const turnTimes = entries.flatMap((entry) => (entry.askedAt !== undefined ? [entry.askedAt] : []));
 		this.#newestShown = [...turnTimes, ...appended].reduce<number | null>((at, entryAt) => (this.#view.shows(entryAt) ? Math.max(at ?? 0, entryAt) : at), null);
+		this.#awaitsTime = entries.some(({ shown, awaitsTime }) => shown && awaitsTime);
+		if (!this.#view.tracking && this.#view.cursor === null && !this.#awaitsTime) this.#view.hold(this.#newestShown);
 	}
 
 	/** Place the transcript's messages: remove the ones it no longer holds, update the ones that changed, and append new

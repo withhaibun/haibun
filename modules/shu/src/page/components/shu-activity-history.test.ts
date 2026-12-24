@@ -8,20 +8,26 @@ import { question, readBack } from "../ask/components/chat-pane.test-fake.js";
 import { setupShuTest } from "../../test/setup.js";
 import { declareSpec } from "../../test/catalog-fixture.js";
 import { NOTE_LABEL } from "@haibun/core/lib/domains/resources.js";
-import { conversationState, dispatchConversationEvent } from "../ask/controllers/conversation-controller.js";
+import { CLOSED_CONVERSATION, conversationState, dispatchConversationEvent } from "../ask/controllers/conversation-controller.js";
 import { ShuActivityHistory } from "./shu-activity-history.js";
 import { timeCursor } from "../controllers/page-cell-controller.js";
+import { SHU_TAG } from "../../domains/elements.js";
 import { SHU_TARGETS } from "../../domains/concern-targets.js";
 import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
 
 const SESSION = question("0.1.1");
 const arrivedIn = (history: ShuActivityHistory) => history.querySelector<HTMLElement>(targetSelector(SHU_TARGETS["chat-arrived"]));
 
+/** The session is read back with its first `turns` turns. */
+function readTurns(turns: number): void {
+	dispatchConversationEvent({ type: "read", session: SESSION, turns: Array.from({ length: turns }, (_, at) => readBack(`0.1.${at + 1}`, at === 0 ? undefined : `0.1.${at}`)) });
+}
+
 /** A history mounted on a session of `turns` turns, with its own scroller standing in for a browser's. */
 async function aHistory(turns: number): Promise<ShuActivityHistory> {
-	dispatchConversationEvent({ type: "close" });
+	conversationState.set(CLOSED_CONVERSATION);
 	dispatchConversationEvent({ type: "open", session: SESSION });
-	dispatchConversationEvent({ type: "read", session: SESSION, turns: Array.from({ length: turns }, (_, at) => readBack(`0.1.${at + 1}`, at === 0 ? undefined : `0.1.${at}`)) });
+	readTurns(turns);
 	const history = new ShuActivityHistory();
 	document.body.replaceChildren(history);
 	await history.updateComplete;
@@ -97,6 +103,27 @@ describe("the actions bar's history", () => {
 		dispatchConversationEvent({ type: "text", piece: "\n\nThird paragraph after the reader scrolled up." });
 		await history.updateComplete;
 		expect(history.scrollTop, "streaming chunks leave scrollTop where the reader scrolled").toBe(120);
+	});
+
+	it("holds the place of a reader who scrolls up while their question is in flight at that question, once its record states when it was sent", async () => {
+		const history = await aHistory(1);
+		withLayout(history, () => 1000);
+		dispatchConversationEvent({ type: "ask", prompt: "Explain the graph", patterns: [], session: SESSION, inReplyTo: SESSION, delegated: [] });
+		dispatchConversationEvent({ type: "started" });
+		dispatchConversationEvent({ type: "recorded", record: { label: NOTE_LABEL, id: question("0.1.2") } });
+		await history.updateComplete;
+		scrolledTo(history, 50);
+		dispatchConversationEvent({ type: "ended" });
+		readTurns(2);
+		await history.updateComplete;
+		expect(arrivedIn(history)?.hidden, "the question the reader sent didn't arrive after their place").toBe(true);
+		expect(
+			[...history.querySelectorAll<HTMLElement>(SHU_TAG.CHAT_MESSAGE)].filter(({ hidden }) => hidden),
+			"and stays shown",
+		).toEqual([]);
+		readTurns(3);
+		await history.updateComplete;
+		expect(arrivedIn(history)?.textContent, "a turn asked after it is stated").toContain("1 turn");
 	});
 
 	it("tracks appended step results while following and reports arrived entries when paused", async () => {

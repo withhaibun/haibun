@@ -1402,16 +1402,16 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		return this.hoverSubject ?? this.activeSubject;
 	}
 
-	/** The selected subject IF it is in the graph. A selection made elsewhere (a reply column, a search) can name a node
-	 *  this graph does not show, filtered out by type, dropped by prune, or never fetched. The graph then doesn't have an active node:
-	 *  the graph carries on exactly as it is, rather than dimming every node against a focus that is not on screen or
-	 *  following a node that cannot be seen. The selection itself is untouched, so hiding and re-showing the type brings
-	 *  the active node back. */
 	/** The colour a glow is built with: the one it holds while the breath rests, so a mark built again at rest keeps the glow it had. */
 	private get activeHighlightColor(): string {
 		return glowColorAt(RESTING_INTENSITY, this.palette.glowRamp);
 	}
 
+	/** The selected subject IF it is in the graph. A selection made elsewhere (a reply column, a search) can name a node
+	 *  this graph does not show, filtered out by type, dropped by prune, or never fetched. The graph then doesn't have an active node:
+	 *  the graph carries on exactly as it is, rather than dimming every node against a focus that is not on screen or
+	 *  following a node that cannot be seen. The selection itself is untouched, so hiding and re-showing the type brings
+	 *  the active node back. */
 	private get activeSubject(): string | null {
 		return this.selectedSubject && this.nodeMap.has(this.selectedSubject) ? this.selectedSubject : null;
 	}

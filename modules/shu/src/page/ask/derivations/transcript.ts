@@ -61,9 +61,9 @@ function branch(
 	return { onPath, first, others };
 }
 
-/** One message of the transcript, whether the shown branch contains it, and the time its turn was sent. The timeline
- *  compares that time with the reader's place. */
-type TTranscriptEntry = { message: TChatMessage; shown: boolean; askedAt: number | undefined };
+/** One message of the transcript, whether the shown branch contains it, and the time its turn was sent, which the timeline compares with
+ *  the reader's place. A turn that `awaitsTime` is sent, and its record hasn't been read yet, which states the time. */
+type TTranscriptEntry = { message: TChatMessage; shown: boolean; askedAt: number | undefined; awaitsTime: boolean };
 
 /**
  * Returns the transcript's messages in order: each turn's question and response, keyed by the turn. Every turn's
@@ -81,12 +81,14 @@ export function transcript(conversation: TConversationState, onTurn: string | un
 		const asked = Date.parse(turn.generatedAtTime);
 		const askedAt = Number.isFinite(asked) ? asked : undefined;
 		const running = inFlight(status);
+		const awaitsTime = askedAt === undefined && (running || askId !== null);
 		const otherBranch = others.get(key);
 		const common = { turn: askId ?? undefined, inReplyTo, bundle: turn.bundle, spinnerSpinning: running, recordType: NOTE_LABEL };
 		return [
 			{
 				shown,
 				askedAt,
+				awaitsTime,
 				message: {
 					...common,
 					id: `${key}:ask`,
@@ -106,6 +108,7 @@ export function transcript(conversation: TConversationState, onTurn: string | un
 			{
 				shown,
 				askedAt,
+				awaitsTime,
 				message: {
 					...common,
 					id: `${key}:say`,
