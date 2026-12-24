@@ -412,6 +412,11 @@ describe("what a test run reports", () => {
 		).toBe(true);
 	});
 
+	it("reads a line of prose that quotes an event as prose, since a page or a model may have written the text a step prints", () => {
+		const ended = OUTPUT.split("\n").at(-2);
+		expect([runEvents(`the page returned ${ended}`), outcomeOf(`the page returned ${ended}`).actuality.steps], "an event is a line of its own").toEqual([[], 0]);
+	});
+
 	it("returns the failed step with its seqPath and logged message", () => {
 		const { actuality } = outcomeOf(OUTPUT);
 		expect(actuality.steps).toBe(2);

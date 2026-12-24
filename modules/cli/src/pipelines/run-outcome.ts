@@ -36,15 +36,15 @@ import { type TApplying, type TWaypointReached, withStepEvent } from "../derivat
 const RunEventSchema = z.looseObject({ kind: z.string(), timestamp: z.number().optional(), artifactType: z.string().optional(), path: z.unknown().optional() });
 type TRunEvent = z.infer<typeof RunEventSchema>;
 
-/** Parses one line of a run's output as an event. Returns undefined for a line of console prose. */
+/** Parses one line of a run's output as an event, which is the whole line. Returns undefined for a line of console prose, one that quotes an event among them:
+ *  its text may be a page's or a model's. */
 function eventOf(line: string): TRunEvent | undefined {
-	const start = line.indexOf("{");
-	if (start < 0 || !line.trimEnd().endsWith("}")) return undefined;
+	if (!line.startsWith("{")) return undefined;
 	try {
-		const parsed = RunEventSchema.safeParse(JSON.parse(line.slice(start)));
+		const parsed = RunEventSchema.safeParse(JSON.parse(line));
 		return parsed.success ? parsed.data : undefined;
 	} catch {
-		// A line that contains `{`, ends with `}` and doesn't parse as JSON is console prose. A supervised run's report holds it.
+		// A line that starts with `{` and doesn't parse as JSON is console prose. A supervised run's report holds it.
 		return undefined;
 	}
 }
