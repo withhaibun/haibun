@@ -19,8 +19,7 @@ export const staleRecordsPorts = (store: TStaleRecordsPorts["store"], domains: T
 	asInstance: runReadingAsTheInstance,
 });
 
-/** The ports of the read of task states over the store of `world`, which reads the repository's store of records beside its own where
- *  `world` attached it, so a task's verdict reads the tests every run of the repository asserted. */
+/** The ports of the read of task states over the store of `world`, with the declared sources it reads the files of a task's plan through. */
 export const taskStatesPorts: TRecordStatesPorts = (world) => ({ ...staleRecordsPorts(world.shared.getStore(), world.domains), files: world.runtime.declaredSources });
 
 /** Returns the engine's ports over the store that states itself as the staleness store of `world`, whose standing queries `evaluate`

@@ -782,8 +782,7 @@ export class QuadStore extends OwnLayerStore implements IQuadStore {
 				level: entry.accessLevel,
 			};
 		});
-		// The rings returned the accesses the read's level and its caller's bound allow.
-		return readFromRecords(held, { ...query, accessLevel: AccessQuery.all }, declarations);
+		return readFromRecords(held, query, declarations);
 	}
 
 	/** Reads a page of this store's own layer. A held record crosses into code only where its type's schema parses it: here, where

@@ -66,7 +66,6 @@ export const outgoingEdgeLimitRefusal = (label: string, id: string, total: strin
 /** The refusal of a read that matches more records than its bound, naming the type it reads. */
 export const readOverLimitRefusal = (label: string, bound: number): string =>
 	`the read of ${label} matched more than its limit of ${bound} records. Narrow it by a field, an edge or an access level.`;
-/** The refusal of a level read for a record the store doesn't hold, which has no level to read. */
 
 /** A record, its outgoing edges, the count of its outgoing edges and the count of the records that reference it. */
 export type TRecordWithEdges = { vertex: Record<string, unknown>; edges: TQuadEdge[]; incomingCount: TCounted; outgoingCount: TCounted };

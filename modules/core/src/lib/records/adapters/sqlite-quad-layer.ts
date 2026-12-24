@@ -122,10 +122,6 @@ function rowToQuad(raw: unknown): TQuad {
 	};
 }
 
-/**
- * SQLite-backed implementation of `IQuadLayer` over Node's built-in `node:sqlite`.
- * Supports `:memory:` or file-backed persistence, and optional WAL durability.
- */
 /** The statement that a store holds its bound of quads, which a refused write states with the subject it refused. */
 export const storeFullStatement = (path: string, held: number): string => `the store at ${path} is full: it has ${held} quads, which is its configured limit`;
 /** The refusal of a store whose bound is not a whole number above 0, naming the bound it was configured with. */
@@ -138,6 +134,10 @@ export const storeLayoutRefusal = (path: string): string =>
 export const transactionEndedRefusal = (path: string): string =>
 	`an earlier error ended the transaction on the store at ${path}, so none of its changes were kept. Free disk space if the disk is full, then try again.`;
 
+/**
+ * SQLite-backed implementation of `IQuadLayer` over Node's built-in `node:sqlite`.
+ * Supports `:memory:` or file-backed persistence, and optional WAL durability.
+ */
 export class SqliteQuadLayer implements IQuadLayer {
 	readonly #db: DatabaseSync;
 	readonly #opts: TSqliteQuadLayerOptions;

@@ -167,8 +167,7 @@ export class Resolver {
 	 *  reads `world`'s backgrounds, whose own lines aren't resolved again. */
 	static within(steppers: AStepper[], world: TWorld): Resolver {
 		const resolver = new Resolver(steppers, []);
-		const { backgrounds = [] } = world.runtime;
-		resolver.backgrounds = backgrounds;
+		resolver.backgrounds = world.runtime.backgrounds ?? [];
 		resolver.domains = world.domains;
 		return resolver;
 	}

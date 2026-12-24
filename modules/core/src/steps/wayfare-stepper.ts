@@ -398,7 +398,6 @@ export class WayfareStepper extends AStepper implements IHasCycles {
 					rules.map(({ outcome }) => outcome),
 				)
 			: new Map<string, TWaypointStandingQuery>();
-		// The assertions are the runs' records, which actuality's store reads beside its own where it attached the repository's store.
 		const asserted = await latestAssertionOfTests(
 			world.shared.getStore(),
 			rules.map(({ outcome }) => waypointTestCase(outcome).id),

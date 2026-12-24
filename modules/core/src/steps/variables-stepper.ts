@@ -539,11 +539,7 @@ class VariablesStepper extends AStepper implements IHasCycles {
 				]);
 				return OK;
 			}
-			const [firstSchema, ...moreSchemas] = superdomainDefs.map((entry) => entry.schema);
-			if (!firstSchema) {
-				throw new Error("Superdomains did not expose any schema to derive from");
-			}
-			const mergedSchema = moreSchemas.reduce<z.ZodType>((merged, schema) => z.union([merged, schema]), firstSchema);
+			const mergedSchema = superdomainDefs.map((entry): z.ZodType => entry.schema).reduce((merged, schema) => z.union([merged, schema]));
 			registerDomains(this.getWorld(), [[{ selectors: [domainKey], schema: mergedSchema, description, origin: originOf(this.getWorld(), featureStep) }]]);
 			return OK;
 		} catch (error) {
