@@ -1,10 +1,21 @@
 /**
  * Saves what a step captured, such as a page's screenshot, a graph's still, an accessibility report or the body of a response, and emits the
- * artifact event from which the artifact's record is written. A reader reaches the file through that record, at the address of its artifact path.
+ * artifact event from which the artifact's record is written. A reader, such as a request for the artifact's address or a model's turn whose
+ * call names it, reaches the file through that record, which it reads in its own call.
  */
-import type { TWorld } from "@haibun/core/lib/world.js";
-import { ArtifactEvent, type TArtifactEvent } from "@haibun/core/lib/domains/protocol.js";
+import * as z from "zod";
+import { READS_THE_RUNS_ARTIFACTS } from "@haibun/core/lib/domains/actions.js";
+import { writeBound } from "@haibun/core/lib/domains/capability-context.js";
+import { observationsSettled } from "@haibun/core/lib/domains/observation.js";
+import { ArtifactEvent, VERDICT, type TArtifactEvent } from "@haibun/core/lib/domains/protocol.js";
+import { AccessQuery } from "@haibun/core/lib/domains/resources.js";
+import { RUN_ARTIFACT_FIELD, RUN_ARTIFACT_LABEL } from "@haibun/core/lib/domains/run-artifact.js";
+import { GraphQuerySchema, pageBound } from "@haibun/core/lib/quad-types.js";
+import { equalTo } from "@haibun/core/lib/records/pipelines/record-reads.js";
 import { formatSeqPath } from "@haibun/core/lib/seq-path.js";
+import type { IQuadStore } from "@haibun/core/lib/steps/ports.js";
+import { requestRemedy } from "@haibun/core/lib/transport/domains/rpc-wire.js";
+import type { TWorld } from "@haibun/core/lib/world.js";
 import type { AStorage } from "../domains/storage.js";
 
 /** What a step captured: the kind of its artifact, which is also the directory its file is in, and the file's name, contents and media type. */
@@ -23,4 +34,25 @@ export async function saveStepArtifact(
 	const artifact = ArtifactEvent.parse({ id, timestamp: Date.now(), kind: "artifact", artifactType, path, mimetype });
 	world.eventLogger.artifact(artifact);
 	return { ...artifact, path };
+}
+
+/** The refusal of an artifact whose record the caller may not read, which no record names, or whose file is gone. It is the same for each, so it
+ *  doesn't show which of them the caller named. */
+export const NO_ARTIFACT_REFUSAL = {
+	error: "This instance has no artifact at this address that the caller may read",
+	verdict: VERDICT.refuted,
+	remedy: requestRemedy(READS_THE_RUNS_ARTIFACTS),
+};
+
+/** What a reader of an artifact reads of its record. */
+const ReadableArtifactSchema = z.object({ [RUN_ARTIFACT_FIELD.id]: z.string(), [RUN_ARTIFACT_FIELD.mediaType]: z.string().optional() });
+
+/** Reads the Artifact record that names the artifact path `path`, in the call in progress, once the records of the artifacts saved before it are
+ *  written. Returns undefined where the call may read none. */
+export async function readableArtifact(store: Pick<IQuadStore, "readRecords">, path: string): Promise<z.output<typeof ReadableArtifactSchema> | undefined> {
+	if (!writeBound().readsRecords) return undefined;
+	await observationsSettled();
+	const query = { label: RUN_ARTIFACT_LABEL, filters: equalTo({ [RUN_ARTIFACT_FIELD.path]: path }), bound: pageBound(1), skipCount: true, accessLevel: AccessQuery.all };
+	const [artifact] = (await store.readRecords(GraphQuerySchema.parse(query))).vertices;
+	return artifact === undefined ? undefined : ReadableArtifactSchema.parse(artifact);
 }

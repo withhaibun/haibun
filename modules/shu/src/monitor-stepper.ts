@@ -158,7 +158,7 @@ export default class MonitorStepper extends AStepper implements IHasCycles, IHas
 
 	/** Serves the files of the artifacts whose records this stepper writes, each to the readers of its record. */
 	private serveArtifacts(webserver: IWebServer): void {
-		serveArtifactRoute({ getWorld: () => this.getWorld(), webserver, storage: this.storage, recorded: () => this.writing });
+		serveArtifactRoute({ getWorld: () => this.getWorld(), webserver, storage: this.storage });
 	}
 
 	cycles: IStepperCycles = {

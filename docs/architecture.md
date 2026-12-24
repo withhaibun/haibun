@@ -608,7 +608,8 @@ after years as after a day, and each thing it holds has a bound.
   its process did. The running actuality's records stay as they are.
 - **An artifact is reached through its record.** An Artifact record names its file by its artifact path (`artifactPathOf`):
   the file's path below the instance's artifact directory (`capture/DEST`), which starts with the directory of its actuality,
-  each segment percent-encoded. `/artifacts/<artifact path>` serves the file of a record its reader may read, and responds to a
+  each segment percent-encoded. Each reader reads the record in its own call through `readableArtifact`, so an address alone
+  doesn't allow a read. `/artifacts/<artifact path>` serves the file of a record its reader may read, and responds to a
   path no record names as it does to a record its reader may not read. `AStorage` reads and removes a file by that path, and refuses
   a text that isn't the artifact path of a file and a file a link redirects. A file already gone isn't an error. A store's
   retention removes the file with the last record that names it, in the same pass.

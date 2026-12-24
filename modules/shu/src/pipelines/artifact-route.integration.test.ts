@@ -15,10 +15,9 @@ import { ARTIFACT_POLICY, RUN_ARTIFACT_LABEL, artifactAddress } from "@haibun/co
 import { heldAuthority } from "@haibun/core/lib/domains/session-authority.js";
 import { findStepper } from "@haibun/core/lib/domains/util.js";
 import { FakeInvoker, SIGNING_AS_ITSELF, stubVerifier } from "@haibun/core/lib/test/fake-authority.js";
-import { requestRemedy } from "@haibun/core/lib/transport/domains/rpc-wire.js";
 import { runSteppers, type TWorld } from "@haibun/core/lib/world.js";
 import LogicStepper from "@haibun/logic/logic-stepper.js";
-import { saveStepArtifact } from "@haibun/domain-storage/pipelines/step-artifact.js";
+import { NO_ARTIFACT_REFUSAL, saveStepArtifact } from "@haibun/domain-storage/pipelines/step-artifact.js";
 import StorageFS from "@haibun/storage-fs/storage-fs-stepper.js";
 import { POLICY_HEADER } from "@haibun/web-server-hono/served-folder.js";
 import { servingInstance, type TServingInstance } from "@haibun/web-server-hono/test/serving-instance.js";
@@ -26,7 +25,6 @@ import GraphSourceStepper from "../graph-source-stepper.js";
 import MonitorStepper from "../monitor-stepper.js";
 import ShuStepper from "../shu-stepper.js";
 import { READ_FAILED_SAID } from "./address-reads.js";
-import { NO_ARTIFACT_SAID } from "./artifact-route.js";
 import { CACHED } from "./served-asset.js";
 
 const [READER, MEMBER] = ["reader", "member"];
@@ -106,7 +104,6 @@ describe("an artifact at its address", () => {
 	});
 
 	it("responds alike to a reader who may not read the record, to a file no record names, to a file that is gone and to a path nothing was saved at", async () => {
-		const refused = { error: NO_ARTIFACT_SAID, verdict: VERDICT.refuted, remedy: requestRemedy(READS_THE_RUNS_ARTIFACTS) };
 		const responses = {
 			"no proof": await fetch(at(paths.own)),
 			"a private read confined to an audience": await readAs(MEMBER, paths.own),
@@ -114,7 +111,7 @@ describe("an artifact at its address", () => {
 			gone: await readAs(READER, paths.gone),
 			"never saved": await readAs(READER, `${paths.own}x`),
 		};
-		for (const [why, response] of Object.entries(responses)) expect([response.status, await response.json()], why).toEqual([404, refused]);
+		for (const [why, response] of Object.entries(responses)) expect([response.status, await response.json()], why).toEqual([404, NO_ARTIFACT_REFUSAL]);
 	});
 
 	it("doesn't serve a file outside the artifact directory that a record names", async () => {
