@@ -14,7 +14,7 @@ import { SHU_TAG } from "../../domains/elements.js";
 import { heldOwnRootActions, requiredActionOf } from "./registry-controller.js";
 import { describe, it, expect, beforeEach } from "vitest";
 import { FRAGMENT_SPEC } from "@haibun/core/lib/domains/media-fragments.js";
-import { getHash, HASH_WRITE, writeHash } from "./hash-controller.js";
+import { getHash, HASH_WRITE, changeHash } from "./hash-controller.js";
 import * as Address from "../derivations/address.js";
 import { installConduit, installServedConduit, pagePreferences } from "../root.js";
 import { TestConduit, newPage } from "../../test/setup.js";
@@ -174,7 +174,7 @@ describe("the page's panes", () => {
 		// restore its panes onto this page.
 		pagePreferences().forget(SHU_TAG.COLUMN_PANE, LAYOUT_KEY);
 		offline();
-		writeHash("#?", HASH_WRITE.replacement);
+		changeHash("#?", HASH_WRITE.replacement);
 		if (!customElements.get("shu-column-pane"))
 			customElements.define(
 				"shu-column-pane",
@@ -289,7 +289,7 @@ describe("the page's panes", () => {
 	});
 
 	it("hash round-trip preserves the col= set", async () => {
-		writeHash("#?col=shu-polymorphic-graph-view&col=shu-monitor-column&active=shu-monitor-column", HASH_WRITE.replacement);
+		changeHash("#?col=shu-polymorphic-graph-view&col=shu-monitor-column&active=shu-monitor-column", HASH_WRITE.replacement);
 		restorePanes();
 		await flush();
 		const cols = new URLSearchParams(getHash().slice(2)).getAll("col").sort();
@@ -300,7 +300,7 @@ describe("the page's panes", () => {
 		// The last page left a layout naming the graph and the monitor. This arrival names a pane of its own: a shared
 		// link, not a recreated frame. The boot must not queue the saved layout over the panes the address names.
 		pagePreferences().write(SHU_TAG.COLUMN_PANE, LAYOUT_KEY, () => ({ hash: "#?col=shu-polymorphic-graph-view&col=shu-monitor-column" }));
-		writeHash("#?col=shu-unification", HASH_WRITE.replacement);
+		changeHash("#?col=shu-unification", HASH_WRITE.replacement);
 		const arrived = document.createElement("shu-column-strip");
 		document.body.appendChild(arrived);
 		// biome-ignore lint/suspicious/noExplicitAny: test-only, strip facade is narrower than real ShuColumnStrip.
@@ -314,7 +314,7 @@ describe("the page's panes", () => {
 
 	it("restores the saved layout's panes onto an arrival that names a type and no pane, and keeps the type", async () => {
 		pagePreferences().write(SHU_TAG.COLUMN_PANE, LAYOUT_KEY, () => ({ hash: "#?label=StandingQuery&col=shu-unification&active=shu-unification" }));
-		writeHash("#?label=Invalidation", HASH_WRITE.replacement);
+		changeHash("#?label=Invalidation", HASH_WRITE.replacement);
 		const arrived = document.createElement("shu-column-strip");
 		document.body.appendChild(arrived);
 		// biome-ignore lint/suspicious/noExplicitAny: test-only, strip facade is narrower than real ShuColumnStrip.
@@ -329,7 +329,7 @@ describe("the page's panes", () => {
 
 	it("a boot column activation BEFORE fromHash must not strip the restored col= views (regression)", async () => {
 		// A reloaded URL carries two restored views and a remembered active pane.
-		writeHash("#?col=shu-polymorphic-graph-view&col=shu-unification&active=shu-unification", HASH_WRITE.replacement);
+		changeHash("#?col=shu-polymorphic-graph-view&col=shu-unification&active=shu-unification", HASH_WRITE.replacement);
 		// The app activates the query column on start (app.ts), which fires setActivePane BEFORE the first fromHash.
 		// That write must be suppressed, writing a still-empty `desired` would delete every col= entry.
 		activatePane("query");
@@ -366,7 +366,7 @@ describe("the page's panes", () => {
 	});
 
 	it("malformed col= entries are skipped, not crashed-on", async () => {
-		writeHash("#?col=Bad+Tag&col=shu-polymorphic-graph-view", HASH_WRITE.replacement);
+		changeHash("#?col=Bad+Tag&col=shu-polymorphic-graph-view", HASH_WRITE.replacement);
 		restorePanes();
 		await flush();
 		const cols = new URLSearchParams(getHash().slice(2)).getAll("col");
@@ -374,7 +374,7 @@ describe("the page's panes", () => {
 	});
 
 	it("shows a record's entry that names an id without its type as its refusal, which keeps the entry in the address", async () => {
-		writeHash("#?col=e:m-1", HASH_WRITE.replacement);
+		changeHash("#?col=e:m-1", HASH_WRITE.replacement);
 		restorePanes();
 		await flush();
 		const shown = document.querySelector<HTMLElement & { refusal?: TPageRefusal }>(SHU_TAG.REFUSAL);
@@ -383,7 +383,7 @@ describe("the page's panes", () => {
 	});
 
 	it("dismiss after open rewrites the hash so the closed pane's col= entry is gone", async () => {
-		restorePanes(); // hydrate, production reads the reloaded hash on boot before any runtime open (writeHash is gated until then)
+		restorePanes(); // hydrate, production reads the reloaded hash on boot before any runtime open (changeHash is gated until then)
 		requestPane({ paneType: "component", tag: "shu-polymorphic-graph-view", label: "G" });
 		requestPane({ paneType: "component", tag: "shu-monitor-column", label: "M" });
 		await flush();
@@ -408,7 +408,7 @@ describe("the page's panes", () => {
 	});
 
 	it("reload-style fromHash with many col= entries never creates duplicates", async () => {
-		writeHash("#?col=shu-polymorphic-graph-view&col=shu-monitor-column&col=shu-unification&col=shu-polymorphic-graph-view&col=shu-monitor-column", HASH_WRITE.replacement);
+		changeHash("#?col=shu-polymorphic-graph-view&col=shu-monitor-column&col=shu-unification&col=shu-polymorphic-graph-view&col=shu-monitor-column", HASH_WRITE.replacement);
 		restorePanes();
 		await flush();
 		const panes = Array.from(document.querySelectorAll("shu-column-pane")) as HTMLElement[];
@@ -425,7 +425,7 @@ describe("the page's panes", () => {
 		document.body.innerHTML = "";
 		const strip = document.createElement("shu-column-strip") as HTMLElement;
 		document.body.appendChild(strip);
-		writeHash(hash, HASH_WRITE.replacement); // the reloaded URL carries the hash from the start
+		changeHash(hash, HASH_WRITE.replacement); // the reloaded URL carries the hash from the start
 		// biome-ignore lint/suspicious/noExplicitAny: test-only strip facade.
 		openStrip(strip as any, IMPORTED_VIEWS, []);
 		return strip;
@@ -509,7 +509,7 @@ describe("the page's panes", () => {
 	});
 
 	it("requestFrom prunes every non-pinned pane to the right of the source (pane tracked + hash updated)", async () => {
-		restorePanes(); // hydrate, production reads the reloaded hash on boot before any runtime open (writeHash is gated until then)
+		restorePanes(); // hydrate, production reads the reloaded hash on boot before any runtime open (changeHash is gated until then)
 		requestPane({ paneType: "component", tag: "shu-polymorphic-graph-view", label: "G" });
 		requestPane({ paneType: "component", tag: "shu-monitor-column", label: "M" });
 		requestPane({ paneType: "component", tag: "shu-unification", label: "A" });
@@ -570,7 +570,7 @@ describe("the page's panes", () => {
 	});
 
 	it("requestFrom honours pinned panes and addToSelection skips the prune (hash kept in sync)", async () => {
-		restorePanes(); // hydrate, production reads the reloaded hash on boot before any runtime open (writeHash is gated until then)
+		restorePanes(); // hydrate, production reads the reloaded hash on boot before any runtime open (changeHash is gated until then)
 		requestPane({ paneType: "component", tag: "shu-polymorphic-graph-view", label: "G" });
 		requestPane({ paneType: "component", tag: "shu-monitor-column", label: "M" });
 		requestPane({ paneType: "component", tag: "shu-unification", label: "A" });
@@ -644,7 +644,7 @@ describe("the page's panes", () => {
 	});
 
 	it("keeps a pane a reload names docked docked, and a re-request leaves it docked", async () => {
-		writeHash("#?col=shu-monitor-column~dock", HASH_WRITE.replacement);
+		changeHash("#?col=shu-monitor-column~dock", HASH_WRITE.replacement);
 		restorePanes();
 		await flush();
 		expect(paneKeyed("shu-monitor-column").hasAttribute("docked")).toBe(true);
@@ -667,7 +667,7 @@ describe("the page's panes", () => {
 		dock("shu-unification", false);
 		await flush();
 		expect(cols(), "a page pane returned to the strip is named").toEqual(["shu-unification"]);
-		writeHash("#?", HASH_WRITE.replacement);
+		changeHash("#?", HASH_WRITE.replacement);
 		restorePanes();
 		await flush();
 		expect(paneKeyed("shu-unification").hasAttribute("docked"), "an address that doesn't name it docks it again").toBe(true);
@@ -675,7 +675,7 @@ describe("the page's panes", () => {
 
 	it("doesn't make a page pane active, at a reload or when the active pane closes", async () => {
 		withPagePane();
-		writeHash("#?col=shu-monitor-column", HASH_WRITE.replacement);
+		changeHash("#?col=shu-monitor-column", HASH_WRITE.replacement);
 		restorePanes();
 		await flush();
 		expect(activePane.get()).toBe("shu-monitor-column");
@@ -686,7 +686,7 @@ describe("the page's panes", () => {
 
 	it("a prune leaves a docked pane, and returns a page pane it closes to its place", async () => {
 		withPagePane();
-		writeHash("#?col=shu-polymorphic-graph-view&col=shu-monitor-column&col=shu-unification", HASH_WRITE.replacement);
+		changeHash("#?col=shu-polymorphic-graph-view&col=shu-monitor-column&col=shu-unification", HASH_WRITE.replacement);
 		restorePanes();
 		await flush();
 		dock("shu-monitor-column", true);
@@ -701,7 +701,7 @@ describe("the page's panes", () => {
 
 	it("returns a page pane the page closes to where it declares it, closed and unpinned, and returns the pane docked there to the strip", async () => {
 		withPagePane();
-		writeHash("#?col=shu-monitor-column&col=shu-unification", HASH_WRITE.replacement);
+		changeHash("#?col=shu-monitor-column&col=shu-unification", HASH_WRITE.replacement);
 		restorePanes();
 		await flush();
 		const page = paneKeyed("shu-unification");
@@ -727,7 +727,7 @@ describe("the page's panes", () => {
 		// (registered at import, so it runs before the pane controller's) before any consumer reads the hash.
 		reloadPage();
 		installServedConduit("", requiredActionOf, heldOwnRootActions);
-		writeHash("#?label=File&sort=dateModified&col=shu-monitor-column&active=shu-monitor-column", HASH_WRITE.replacement);
+		changeHash("#?label=File&sort=dateModified&col=shu-monitor-column&active=shu-monitor-column", HASH_WRITE.replacement);
 		restorePanes();
 		await flush();
 

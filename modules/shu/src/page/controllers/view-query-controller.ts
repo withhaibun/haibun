@@ -62,6 +62,9 @@ function mergedHash(next: TViewQuery): string {
 	return merged.toString() ? Address.hashOf(Address.panesLast(merged)) : "";
 }
 
+/** Returns the query the page's hash states with `patch` applied, whether or not a view has read that hash into the store. */
+const changed = (patch: Partial<TViewQuery>): TViewQuery => ViewQuerySchema.parse({ ...parseViewQuery(PageHash.getHash()), ...patch });
+
 export const viewQuery = {
 	/** The signal set, read `viewQuery.signals.q.get()` inside a render() to subscribe reactively. */
 	get signals(): TViewQueryStore {
@@ -84,23 +87,27 @@ export const viewQuery = {
 		assign(parseViewQuery(hash));
 	},
 
-	/** Validates and applies a partial change, and writes the merged hash through the history `write` states, keeping the pane
-	 *  and affordance params. */
+	/** Validates and applies a partial change of the query the page's hash states, and writes the merged hash through the history `write` states,
+	 *  keeping the pane and affordance params. Each view that follows the hash is called. */
 	set(patch: Partial<TViewQuery>, write: THashWrite): void {
-		const next = ViewQuerySchema.parse({ ...snapshot(), ...patch });
+		const next = changed(patch);
 		assign(next);
-		PageHash.writeHash(mergedHash(next), write);
+		PageHash.changeHash(mergedHash(next), write);
 	},
 
 	/** Returns the hash a partial change states, with the pane and affordance params kept, without applying it. */
 	hashWith(patch: Partial<TViewQuery>): string {
-		return mergedHash(ViewQuerySchema.parse({ ...snapshot(), ...patch }));
+		return mergedHash(changed(patch));
 	},
 };
 
-/** Returns the page's access level, as its hash states it, which each read and write of a record carries. A view's change
- *  of the level writes the hash, which a page that carries a record of actuality holds apart from its address, so the level and the view query read one value. A page without a window, a test under
- *  Node, reads at every level. */
+/** Returns the page's access level, as its hash states it, which each read and write of a record carries. The hash is the level's one
+ *  statement: a reader's choice writes it (`selectAccessLevel`), and each read a view shows follows it (`AccessLevelController`). A page without
+ *  a window, a test under Node, reads at every level. */
 export function appAccessLevel(): TAccessQueryLevel {
 	return typeof window === "undefined" ? AccessQuery.all : parseViewQuery(PageHash.getHash()).access;
 }
+
+// C-DECISION: a choice of a level adds a history entry, so Back returns to the page at the level it was read at before.
+/** Chooses the level the page's reads select records at, reading the query from its first page. */
+export const selectAccessLevel = (access: TAccessQueryLevel): void => PageHash.changeHash(viewQuery.hashWith({ access, offset: 0 }), PageHash.HASH_WRITE.navigation);

@@ -24,10 +24,8 @@ import { CAUSE, causeSaid as featureCauseSaid, type TCause } from "@haibun/core/
 import "./shu-step-caller.js";
 import "./shu-refusal.js";
 import type { TStepDefinition } from "@haibun/core/lib/step-discovery.js";
-import { hasConduit } from "../controllers/conduit-controller.js";
-import { UNIFICATION_REREAD_MS, unificationRead } from "../controllers/read-controller.js";
-import { LoadController } from "../controllers/load-controller.js";
-import { loadRenders } from "./load-renders.js";
+import { UnificationController } from "../controllers/unification-controller.js";
+import { loadTpl } from "./load-renders.js";
 import {
 	ShownUnificationSchema,
 	type TUnification,
@@ -46,7 +44,7 @@ import {
 	type TCriterionFacet,
 } from "@haibun/core/lib/domains/goal-resolution.js";
 import { EARL_LABEL, EARL_OUTCOME, TEST_CASE_KIND, TEST_VERDICT_OF_OUTCOME, watchedTestCase, waypointTestCase } from "@haibun/core/lib/domains/earl.js";
-import { VERDICT, isStepEnd } from "@haibun/core/lib/domains/protocol.js";
+import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
 import type { TDomainKey } from "@haibun/core/lib/domains/domains.js";
 import { stepMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
 import { SHU_EVENT, UNIFICATION_PARAM, SHU_TAG, UNIFICATION_FACET, UNIFICATION_GOALS_SAID } from "../../domains/elements.js";
@@ -54,7 +52,6 @@ import { DL_SYMBOL } from "@haibun/core/lib/records/domains/axioms.js";
 import { PROGRAM_SYMBOL } from "@haibun/core/lib/domains/logic-symbols.js";
 import { UnificationViewSchema } from "../../domains/schemas.js";
 import { defineElement } from "../controllers/element-controller.js";
-import { subscribeBatchedEvents } from "../controllers/event-stream-controller.js";
 import * as PageHash from "../controllers/hash-controller.js";
 import { pathNodeIds, projectGoalPaths } from "../derivations/project-goal-paths.js";
 import { producingStepOf, unificationHref } from "../derivations/project-domain-chain.js";
@@ -72,14 +69,11 @@ import { EARL_TEST_CASE, EARL_TEST_REQUIREMENT, SCHEMA_HAS_PART } from "@haibun/
 import { LinkRelations } from "@haibun/core/lib/domains/resources.js";
 import { requirementDerivation, stepDerivation, type TBadgeDerivation } from "@haibun/core/lib/domains/state-badge.js";
 import { causeSaid } from "@haibun/core/lib/domains/refusal.js";
-import { eventsAffectLabel } from "@haibun/core/lib/steps/derivations/quad-events.js";
 import { joined } from "./joined.js";
 import { linkTpl, openRef } from "./ref-navigation.js";
 import { nodeIn, type TGraph } from "../domains/graph.js";
 import { ShuElement, type TLinkedData } from "./shu-element.js";
-import { noteActualityFeature } from "../client-cache/controllers/device-controller.js";
 import { revealInDocument } from "./reveal.js";
-import { ClockController } from "../controllers/clock-controller.js";
 import { individualRemedy, REF_DENOTES, typeCollectionRemedy, type TIndividualAddress } from "@haibun/core/lib/domains/references.js";
 import { lacksActionCallRefused, REMEDY } from "@haibun/core/lib/rpc-wire.js";
 import { typeShownIn } from "../controllers/catalog-controller.js";
@@ -95,7 +89,6 @@ import type { TGraphShown } from "./graph-shown.js";
 import { BUILT_IN_SCENE } from "@haibun/core/lib/domains/record-labels.js";
 
 /** The name of the delay before the panel reads the unification again. */
-const REFRESH = "refresh";
 
 type TGoalAffordance = TUnification["goals"][number];
 
@@ -259,34 +252,6 @@ const configOf = (criterion: TCriterion): string => featureOfTestId(recordOf(cri
 /** The slot that shows a goal's graph, named by the goal's domain, which is also the key of its `shu:goal-graph` target. */
 const goalGraphSlot = (domain: string): string => `goal-graph-${domain}`;
 
-/** A term as its JSON states it, by which two reads of a term are compared. */
-const stated = (term: unknown): string => JSON.stringify(term);
-
-/** Returns `next` with each term `held` states the same replaced by the term `held` holds, and `held` itself where every term is
- *  the same, so a term's identity states whether a read changed it. */
-function keepingHeld<T>(held: readonly T[], next: readonly T[], keyOf: (term: T) => string): readonly T[] {
-	const heldBy = new Map(held.map((term) => [keyOf(term), term]));
-	const kept = next.map((term) => {
-		const before = heldBy.get(keyOf(term));
-		return before !== undefined && stated(before) === stated(term) ? before : term;
-	});
-	return kept.length === held.length && kept.every((term, i) => term === held[i]) ? held : kept;
-}
-
-/** Returns the unification `next` with the goals, waypoints, watched statements and criteria `held` states the same kept as `held` holds
- *  them, and `held` itself where the read changed nothing. */
-function unificationKeeping(held: TUnification | null, next: TUnification): TUnification {
-	if (held === null) return next;
-	const goals = keepingHeld(held.goals, next.goals, (goal) => goal.domain) as TUnification["goals"];
-	const waypoints = keepingHeld(held.waypoints, next.waypoints, (waypoint) => waypoint.outcome) as TUnification["waypoints"];
-	const watched = keepingHeld(held.watched, next.watched, ({ standingQuery }) => standingQuery.id) as TUnification["watched"];
-	const criteria = keepingHeld(held.criteria, next.criteria, ({ address }) => address) as TUnification["criteria"];
-	const kept = { goals, waypoints, watched, criteria };
-	const beside = (a: TUnification): string => stated({ ...a, goals: undefined, waypoints: undefined, watched: undefined, criteria: undefined });
-	const unchanged = goals === held.goals && waypoints === held.waypoints && watched === held.watched && criteria === held.criteria && beside(held) === beside(next);
-	return unchanged ? held : { ...next, ...kept };
-}
-
 /** An open goal's resolution as its graph draws it, and the paths projected from it. */
 type TDrawnGoal = { readonly resolution: TGoalAffordance["resolution"]; readonly graph: TGraph };
 
@@ -335,11 +300,7 @@ export class ShuUnification extends ShuElement<typeof UnificationViewSchema> {
 	static override persistFields = ["goalsOpen", "openFacets", "closedFacets", "closedBindings", "openProofs", "openGroups", "closedGroups"];
 
 	/** The unification the panel shows: read from actuality, or given as a step's products. */
-	readonly #unification = new LoadController<TUnification>(this, async (signal) => {
-		const asOf = this.getAttribute("as-of");
-		const read = await unificationRead(asOf === null ? undefined : asOf, signal);
-		return read.ok ? { ok: true, value: this.noted(read.value) } : read;
-	});
+	readonly #unification = new UnificationController(this, () => this.getAttribute("as-of") ?? undefined);
 
 	/** The graph in the proof scene, which draws each criterion with what it conforms to and what it is part of, where the unification
 	 *  lists a criterion. */
@@ -349,8 +310,7 @@ export class ShuUnification extends ShuElement<typeof UnificationViewSchema> {
 
 	/** The unification the panel shows, or null before it is read. */
 	private get unification(): TUnification | null {
-		const page = this.#unification.page;
-		return page === undefined ? null : page;
+		return this.#unification.page ?? null;
 	}
 
 	/** The discovery surface as linked data: every forward step (the deployment's callable verbs) and each goal's verdict: the core affordance shapes, uninvented. The served vocabulary terms don't type this composite, so it doesn't carry a type. */
@@ -397,14 +357,7 @@ export class ShuUnification extends ShuElement<typeof UnificationViewSchema> {
 		// Hash restoration mounts the panel without products. Fetch the current snapshot
 		// directly so real data shows instead of a forever-spinner. The setter path
 		// still wins when products are threaded through (step invocation).
-		if (this.unification === null) this.fetchInitial();
-		// A step's end can change the facts the unification reads, so the panel reads the snapshot again after it. A read isn't
-		// recorded as actuality's step, so the panel's own read doesn't end a step. Batched (rAF), so the connect-time history
-		// replay collapses to one re-fetch per frame.
-		this.autoTeardown(subscribeBatchedEvents({ onBatch: () => this.scheduleRefresh(), filter: isStepEnd }));
-		// A standing query's evaluation writes its verdict outside any step, so a waypoint's verdict follows the store's announcement of a
-		// write of the type of a standing query an entry links. A waypoint's registration is a step's, whose end reads its entry.
-		this.autoTeardown(subscribeBatchedEvents({ onBatch: (events) => this.standingQueryTypes().some((label) => eventsAffectLabel(events, label)) && this.scheduleRefresh() }));
+		if (this.unification === null) this.#unification.open();
 		// Back/forward navigation should re-sync the open goal / waypoint from the URL so the
 		// panel reflects the address bar. Storing in history rather than state means
 		// a copy-pasted URL also opens the right entry on first load.
@@ -417,18 +370,6 @@ export class ShuUnification extends ShuElement<typeof UnificationViewSchema> {
 				this.setState({ openGoal: goal, openWaypoint: waypoint, addressed });
 		};
 		this.autoTeardown(PageHash.onHashChanged(fromHash));
-	}
-
-	readonly #clock = new ClockController(this);
-	/** The types of the standing queries the waypoint entries link. */
-	private standingQueryTypes(): string[] {
-		return [...new Set((this.unification?.waypoints ?? []).flatMap(({ standingQuery }) => (standingQuery === null ? [] : [standingQuery.persistedAs])))];
-	}
-
-	/** Reads the unification again once per `UNIFICATION_REREAD_MS`, however many steps end: the first step end starts the
-	 *  delay, and the rest arrive within it. */
-	private scheduleRefresh(): void {
-		this.#clock.coalesce(REFRESH, UNIFICATION_REREAD_MS, () => this.fetchInitial(true));
 	}
 
 	/** Selects the waypoint `outcome`, or ends its selection where it is selected: the address names it. */
@@ -452,8 +393,7 @@ export class ShuUnification extends ShuElement<typeof UnificationViewSchema> {
 	set products(p: Record<string, unknown>) {
 		// <shu-page> coalesces the connect-time replay (one pane request per pane per frame), so a burst never reaches
 		// here: apply the latest synchronously. The products carry the whole snapshot, waypoints included.
-		const shown = this.noted(this.productsAs(ShownUnificationSchema, p));
-		if (shown !== this.unification) this.#unification.hold(shown);
+		this.#unification.show(this.productsAs(ShownUnificationSchema, p));
 	}
 
 	/** A step on a path opens in the actions bar to be run; a fact opens the step that produced it. */
@@ -471,25 +411,10 @@ export class ShuUnification extends ShuElement<typeof UnificationViewSchema> {
 		if (step !== undefined) openRef(e, { kind: REF_DENOTES.individual, target: { persistedAs: typeShownIn(SHU_TAG.STEP_DETAIL), id: step } }, false);
 	}
 
-	/** Notes the actuality feature the unification is of, whose facts the panel shows, so a fact's step opens there, and
-	 *  returns it with each term the panel holds unchanged kept as the panel holds it. */
-	private noted(a: TUnification): TUnification {
-		noteActualityFeature(a.actuality);
-		return unificationKeeping(this.unification, a);
-	}
-
-	/** Reads the unification, or where the panel shows it, reads it again without leaving what it shows. A page
-	 *  without a conduit, a standalone HTML before the page starts, doesn't have a site to read, and the panel stays on its
-	 *  prompt until a snapshot arrives. */
-	private fetchInitial(quiet = false): void {
-		if (!hasConduit()) return;
-		void (quiet ? this.#unification.reread() : this.#unification.run());
-	}
-
 	static observedHtmlAttributes = ["as-of"];
 
 	protected override onAttributeChanged(name: string, oldValue: string | null, newValue: string | null): void {
-		if (name === "as-of" && oldValue !== newValue && this.isConnected) this.fetchInitial();
+		if (name === "as-of" && oldValue !== newValue && this.isConnected) this.#unification.open();
 	}
 
 	private chooseStep(method: string, args?: Record<string, unknown>, auto?: boolean): void {
@@ -731,16 +656,14 @@ export class ShuUnification extends ShuElement<typeof UnificationViewSchema> {
 		return html`
 			${this.unification ? safeHTML(this.emitHypermediaScript({ "@type": "goal-unification", ...this.unification })) : ""}
 			${this.renderAsOfBannerTpl()}
-			${this.#unification.render<TemplateResult | typeof nothing>({ ...loadRenders(html`Loading unification`), pending: () => nothing, completed: () => nothing })}
-			${
-				this.#unification.pending
-					? emptyState({
-							message: "The Unification view has nothing to show yet.",
-							next: html`Read it with ${stepRef(SHOW_UNIFICATION_METHOD)}, or run any step: this panel updates each time a step ends.`,
-							concern: pageConcern("unification-empty"),
-						})
-					: nothing
-			}
+			${loadTpl(this.#unification, html`Loading unification`, () => nothing, {
+				pending: () =>
+					emptyState({
+						message: "The Unification view has nothing to show yet.",
+						next: html`Read it with ${stepRef(SHOW_UNIFICATION_METHOD)}, or run any step: this panel updates as steps end and as the records it lists are written.`,
+						concern: pageConcern("unification-empty"),
+					}),
+			})}
 			${this.#unplanned === undefined ? nothing : this.unplannedTpl(this.#unplanned)}
 			${shown === null ? nothing : this.sectionsTpl(shown)}
 		`;

@@ -21,7 +21,6 @@ import * as z from "zod";
 import { FRAME_KIND, GraphAxiomsSchema, type TFrame } from "@haibun/core/lib/records/domains/axioms.js";
 import { LOGIC_VIEW, RPC_METHOD, SHU_EVENT, SHU_TAG } from "../../../domains/elements.js";
 import { GraphViewSchema, PresentedRecordsSchema, ViewAxiomsProductsSchema, type TPresentedRecords } from "../../../domains/graph-view.js";
-import { appAccessLevel } from "../../controllers/view-query-controller.js";
 import { defineElement } from "../../controllers/element-controller.js";
 import { saveFile } from "../../controllers/file-controller.js";
 import { LoadController } from "../../controllers/load-controller.js";
@@ -41,13 +40,13 @@ import { emptyState } from "../../components/empty-state.js";
 import { StepMethodSchema } from "@haibun/core/lib/steps/domains/step-method.js";
 import { passageTpl } from "../../components/passage-link.js";
 import type { TEvidence } from "../../domains/claims.js";
-import "../../components/shu-refusal.js";
+import { loadTpl, refusalTpl } from "../../components/load-renders.js";
 import { SOURCE_FORMATS, SOURCE_FORMAT_IDS, sourceFormat, type TSourceFormat } from "../domains/sources.js";
 import { frameOfNode, LITERAL_SHOWN_MAX, lineParts, linesOf, provenanceOf, statusOf, summaryOf } from "../derivations/source-lines.js";
 import { classOfFrame, frameClaim, type TFrameClaim } from "../derivations/frame-claims.js";
 import { stateBadgeTpl } from "../../components/state-badge.js";
 import { callTrees, type TCallTree } from "../derivations/derivation-calls.js";
-import { SEQ_PATH_LABEL } from "@haibun/core/lib/domains/resources.js";
+import { AccessQuery, SEQ_PATH_LABEL } from "@haibun/core/lib/domains/resources.js";
 import { DerivationCallSchema } from "@haibun/logic/domains/logic.js";
 import { stepDerivation, type TBadgeDerivation } from "@haibun/core/lib/domains/state-badge.js";
 import { IndividualAddressSchema, individualRemedy, type TIndividualAddress } from "@haibun/core/lib/domains/references.js";
@@ -220,7 +219,7 @@ class ShuGraphSource extends ShuElement<typeof GraphSourceStateSchema> {
 		this.#evaluated = new Map();
 		this.#step = "step" in given ? given.step : undefined;
 		this.#requirement = "requirement" in given ? given.requirement : undefined;
-		this.#presented = "records" in given ? { records: given.records, accessLevel: appAccessLevel() } : undefined;
+		this.#presented = "records" in given ? { records: given.records, accessLevel: AccessQuery.all } : undefined;
 		void this.#axioms.run();
 	}
 
@@ -303,7 +302,7 @@ class ShuGraphSource extends ShuElement<typeof GraphSourceStateSchema> {
 	];
 
 	override render(): TemplateResult {
-		return this.#axioms.render<TemplateResult>({
+		return loadTpl(this.#axioms, html`Reading the graph as ${sourceFormat(this.state.format).label}`, (axioms) => this.renderAxioms(axioms), {
 			// U-DECISION: an empty source pane states its state and links the step that reads a view's axioms, in place of a sentence
 			// that names the step as code.
 			pending: () =>
@@ -311,9 +310,6 @@ class ShuGraphSource extends ShuElement<typeof GraphSourceStateSchema> {
 					message: NO_AXIOMS_SHOWN,
 					next: html`${stepRef(StepMethodSchema.parse(RPC_METHOD.SHOW_AXIOMS))} shows a graph view's axioms here, as the view's ¶ control does. A step's why shows its proof here.`,
 				}),
-			running: () => html`<p>reading the graph as ${sourceFormat(this.state.format).label}…</p>`,
-			completed: (axioms) => this.renderAxioms(axioms),
-			failed: (refusal) => html`<shu-refusal .refusal=${refusal}></shu-refusal>`,
 		});
 	}
 
@@ -333,7 +329,7 @@ class ShuGraphSource extends ShuElement<typeof GraphSourceStateSchema> {
 				<button type="button" title=${`download the ${format.label} text as ${file}`} @click=${() => saveFile(axioms.text, file)}>⤓</button>
 			</div>
 			${this.#selection ? html`<p data-concern=${SHU_CONCERNS["graph-source-edge-declaration"]}>${this.renderEdgeDeclaration(this.#selection)}</p>` : nothing}
-			${this.#passagesRefusal === undefined ? nothing : html`<shu-refusal .refusal=${this.#passagesRefusal}></shu-refusal>`}
+			${this.#passagesRefusal === undefined ? nothing : refusalTpl(this.#passagesRefusal)}
 			<ol class="bounded-body" data-concern=${SHU_CONCERNS["graph-source-lines"]} ${labelledAs(`${LOGIC_VIEW.name}: the axioms in ${format.label}`)} @keydown=${this.onKey} @click=${this.onPress} @focusin=${this.onFocus}>
 				${axioms.frames.map(
 					(frame) =>
@@ -379,7 +375,7 @@ class ShuGraphSource extends ShuElement<typeof GraphSourceStateSchema> {
 		if (evaluated === undefined)
 			return html` <button type="button" data-concern=${SHU_CONCERNS["graph-source-evaluate"]} title=${`${LOGIC_VIEW.evaluate} the claim of ${frame.name}`} @click=${evaluate}>${LOGIC_VIEW.evaluate}</button>`;
 		if ("running" in evaluated) return html` <span class="status">${this.#status.holds("evaluating…")}</span>`;
-		if (!evaluated.ok) return html`<shu-refusal .refusal=${evaluated.refusal}></shu-refusal>`;
+		if (!evaluated.ok) return refusalTpl(evaluated.refusal);
 		const { verdict, reason } = evaluated.value;
 		const badge = {
 			badge: { state: verdict, derivation: this.derivationOf(frame, claim) },

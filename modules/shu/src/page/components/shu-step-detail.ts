@@ -27,26 +27,19 @@ import type { TIndividualAddress } from "@haibun/core/lib/domains/references.js"
 import { stateBadgeTpl } from "./state-badge.js";
 import { actionRef, calledRef, originLink, recordRef } from "./shu-ref.js";
 import { whyTpl } from "./why.js";
-import { ClockController } from "../controllers/clock-controller.js";
 import { appAccessLevel } from "../controllers/view-query-controller.js";
 import { typeShownIn } from "../controllers/catalog-controller.js";
 import { recordRead, variablesSetByRead } from "../controllers/read-controller.js";
 import { LoadController } from "../controllers/load-controller.js";
-import { loadRenders, refusalTpl } from "./load-renders.js";
+import { loadTpl, refusalTpl } from "./load-renders.js";
 import { emptyState, waitingTpl } from "./empty-state.js";
 import { actualityStepsNext } from "./actuality-states.js";
 
 /** The verdict whether a step's contract held states, which its badge shows. */
 const CONTRACT_VERDICT = { [CONTRACT_STATE.holds]: VERDICT.proved, [CONTRACT_STATE.refused]: VERDICT.refuted } as const;
 
-/** The name of the delay before the pane reads a running step again. */
-const STEP_RE_READ = "step-re-read";
-
 /** The most variables of a step the pane lists. */
 const LISTED_VARIABLES = 200;
-
-/** How long a burst of announcements is collected before a still-running step's record is read again. */
-const STEP_RE_READ_AFTER_MS = 400;
 
 /** The title of a step, naming it by its key. */
 export const stepTitle = (key: string): string => `Step [${key}]`;
@@ -133,20 +126,15 @@ export class ShuStepDetail extends ShuElement<typeof StateSchema> {
 		await this.#load.run();
 	}
 
-	readonly #clock = new ClockController(this);
-
 	protected override onConnected(): void {
 		// A step still running reaches its end while this pane is open, and its record then shows it. A step that has
 		// ended will not change again, so it is read once: a pane that re-read on every announcement would never settle,
 		// since reading actuality is itself something actuality announces. In snapshot mode actuality doesn't change.
 		if (this.hasAttribute(SHU_ATTR.SNAPSHOT_TIME)) return;
-		const unsubscribe = subscribeBatchedEvents({
-			onBatch: () => {
-				if (!this.#load.completed || this.#ended()) return;
-				this.#clock.coalesce(STEP_RE_READ, STEP_RE_READ_AFTER_MS, () => void this.#load.reread());
-			},
-		});
-		this.autoTeardown(unsubscribe);
+		const readUntilEnded = (): void => {
+			if (!this.#load.pending && !this.#ended()) this.#load.reread();
+		};
+		this.autoTeardown(subscribeBatchedEvents({ onBatch: readUntilEnded, onReconnect: readUntilEnded }));
 	}
 
 	/** Whether the step this pane shows has ended, which is when its record stops changing. */
@@ -165,10 +153,8 @@ export class ShuStepDetail extends ShuElement<typeof StateSchema> {
 		if (record === undefined) return waitingTpl(html`Loading step…`);
 		const name = parseRecordName(record.id);
 		const key = name === undefined ? record.id : formatSeqPath(name.path);
-		return this.#load.render({
-			...loadRenders(html`Loading step [${key}]`),
+		return loadTpl(this.#load, html`Loading step [${key}]`, (data) => this.renderContent(key, data, record), {
 			failed: (refusal) => emptyState({ message: stepNotReadMessage(key), next: refusalTpl(refusal) }),
-			completed: (data) => this.renderContent(key, data, record),
 		});
 	}
 

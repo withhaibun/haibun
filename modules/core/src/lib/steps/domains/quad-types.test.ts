@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import * as z from "zod";
-import { extractQuadsFromEvents, eventsAffectLabel } from "../derivations/quad-events.js";
+import { extractQuadsFromEvents, typesWritten } from "../derivations/quad-events.js";
 import {
 	BOUND_PER,
 	GraphQuerySchema,
@@ -15,7 +15,8 @@ import {
 } from "./quad-types.js";
 import { MAX_PAGE_ROWS } from "../../domains/hypermedia.js";
 import { itemAt } from "../../domains/item-at.js";
-import { Access, LinkRelations, type AccessLevel } from "../../domains/resources.js";
+import { EVENT_KIND, EVENT_TYPE, LIFECYCLE_STAGE } from "../../domains/protocol.js";
+import { Access, LinkRelations, SEQ_PATH_LABEL, type AccessLevel } from "../../domains/resources.js";
 import { REFUSAL_CAUSE, REMEDY } from "../../domains/refusal-terms.js";
 import { refusalOf } from "../../test/refusals.js";
 
@@ -76,22 +77,17 @@ describe("extractQuadsFromEvents", () => {
 	});
 });
 
-describe("eventsAffectLabel", () => {
-	it("is true when a quad matches the label", () => {
-		expect(eventsAffectLabel([quadEvent("FieldReport")], "FieldReport")).toBe(true);
+describe("the types a batch states a written record of", () => {
+	const step = (stage: (typeof LIFECYCLE_STAGE)[keyof typeof LIFECYCLE_STAGE]) => ({ id: "0.1", timestamp: 1, kind: EVENT_KIND.lifecycle, type: EVENT_TYPE.step, stage });
+
+	it("are the type of each quad it announces, and none for an event that announces no quad", () => {
+		expect(typesWritten([quadEvent("FieldReport"), quadEvent("Letter"), { id: "log-1", timestamp: 1, kind: "log", level: "info" }])).toEqual(new Set(["FieldReport", "Letter"]));
+		expect(typesWritten([])).toEqual(new Set());
 	});
 
-	it("is false when the quads aren't in the label's named graph", () => {
-		expect(eventsAffectLabel([quadEvent("Letter")], "FieldReport")).toBe(false);
-	});
-
-	it("is false when the batch doesn't carry quads (e.g. a plain log event)", () => {
-		expect(eventsAffectLabel([{ id: "log-1", timestamp: 1, kind: "log", level: "info" }], "FieldReport")).toBe(false);
-	});
-
-	it("without a label, any quad is relevant (unscoped view); an empty batch is not", () => {
-		expect(eventsAffectLabel([quadEvent("Letter")])).toBe(true);
-		expect(eventsAffectLabel([])).toBe(false);
+	it("include a step's record as the step ends, whose write a store may leave unannounced, and not as it starts", () => {
+		expect(typesWritten([step(LIFECYCLE_STAGE.end)])).toEqual(new Set([SEQ_PATH_LABEL]));
+		expect(typesWritten([step(LIFECYCLE_STAGE.start)])).toEqual(new Set());
 	});
 });
 

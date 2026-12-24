@@ -7,7 +7,7 @@ import { CONVERSATION_PARAM } from "../../../domains/elements.js";
 import { appAccessLevel } from "../../controllers/view-query-controller.js";
 import { reportToRun } from "../../controllers/client-log-controller.js";
 import { dispatchSubjectEvent } from "../../controllers/subject-controller.js";
-import { pageClock } from "../../root.js";
+import { pageClock, pageLiveReads } from "../../root.js";
 import { conduit } from "../../controllers/conduit-controller.js";
 import { chosenConversation, getAvailableSteps } from "../../controllers/registry-controller.js";
 import { hasEventStream, subscribeBatchedEvents } from "../../controllers/event-stream-controller.js";
@@ -42,6 +42,7 @@ const conversationScope = (): TConversationScope => ({
 	conduit,
 	streams: hasEventStream,
 	batched: subscribeBatchedEvents,
+	live: pageLiveReads,
 	subject: dispatchSubjectEvent,
 	readLevel: appAccessLevel,
 	address: (session) => mergeHashParams({ [CONVERSATION_PARAM]: session === null ? undefined : session }, HASH_WRITE.navigation),

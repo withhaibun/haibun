@@ -12,20 +12,18 @@ import { viewQuery } from "../controllers/view-query-controller.js";
 import { HASH_WRITE } from "../controllers/hash-controller.js";
 import { setupShuTest, type TShuTestHandle } from "../../test/setup.js";
 
-type TFilterChange = { asked: boolean; readLevel: string };
-
 async function aQueryPage(hash = "") {
 	history.replaceState(null, "", hash || location.pathname);
 	const host = aControllerHost();
 	const searches = document.createElement("div");
 	host.append(searches);
-	const changes: TFilterChange[] = [];
-	host.addEventListener(SHU_EVENT.FILTER_CHANGE, (e) => changes.push((e as CustomEvent<TFilterChange>).detail));
+	const searched = vi.fn();
+	host.addEventListener(SHU_EVENT.SEARCHED, searched);
 	const query = new ActionsBarQuery(host, { history: searches as never, onTrailChange: () => undefined });
 	host.connect();
 	await settled();
 	render(query.template(html``), host);
-	return { host, query, searches, changes };
+	return { host, query, searches, searched };
 }
 
 const settled = () => new Promise((resolve) => setTimeout(resolve, 0));
@@ -50,8 +48,7 @@ describe("the actions bar's search mode", () => {
 	});
 
 	it("commits typed text once typing rests, and records the search once while it is the newest entry", async () => {
-		const { host, query, changes, searches } = await aQueryPage();
-		changes.length = 0;
+		const { host, searched, searches } = await aQueryPage();
 		vi.useFakeTimers();
 		const input = host.querySelector<HTMLInputElement>(".text-search") as HTMLInputElement;
 		for (const typed of ["c", "cr", "crumb"]) {
@@ -60,7 +57,7 @@ describe("the actions bar's search mode", () => {
 		}
 		vi.advanceTimersByTime(SEARCH_DEBOUNCE_MS);
 		expect(viewQuery.current.q).toBe("crumb");
-		expect(changes).toEqual([{ asked: true, readLevel: query.readLevel }]);
+		expect(searched).toHaveBeenCalledTimes(1);
 		vi.useRealTimers();
 		input.dispatchEvent(new Event("blur"));
 		input.dispatchEvent(new Event("blur"));

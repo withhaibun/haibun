@@ -8,11 +8,10 @@ import { labelledAs } from "./accessible-attributes.js";
 import { SHU_CONCERNS } from "../../domains/concern-targets.js";
 import { fieldLabel } from "../../domains/aria.js";
 import { ViewQuerySchema } from "../domains/view-query.js";
-import type { AccessQueryLevel } from "@haibun/core/lib/domains/resources.js";
 import { html, type ReactiveController, type TemplateResult } from "lit";
 import { SHU_EVENT, SHU_TAG, NOTHING_SELECTED_LABEL } from "../../domains/elements.js";
 import type { TContextPattern } from "@haibun/core/lib/conversation/domains/context-patterns.js";
-import { viewQuery, appAccessLevel } from "../controllers/view-query-controller.js";
+import { viewQuery } from "../controllers/view-query-controller.js";
 import { HASH_WRITE } from "../controllers/hash-controller.js";
 import { serializeViewQuery } from "../derivations/view-query.js";
 import { contextLabel, isEntitySelection, type TContextExtra } from "../derivations/layout.js";
@@ -36,9 +35,6 @@ export class ActionsBarQuery implements ReactiveController {
 	readonly #host: TControllerHost;
 	readonly #deps: TActionsBarQueryDeps;
 	#contextPatterns: TContextPattern[] = [];
-	/** The level every query here selects records at, opening at the level the page opened at, so the bar and the snapshot
-	 *  cannot open at different levels. */
-	#readLevel = appAccessLevel();
 	#trailLabel = NOTHING_SELECTED_LABEL;
 	/** Each recorded search's number, never reused, so removing one never leaves two sharing a page target key. */
 	#searchNumber = 0;
@@ -68,10 +64,6 @@ export class ActionsBarQuery implements ReactiveController {
 		if (input.value !== text) input.value = text;
 	}
 
-	get readLevel(): AccessQueryLevel {
-		return this.#readLevel;
-	}
-
 	/** The type the index reads, which the Index settings choose, or empty text where it doesn't read one. */
 	get selectedLabel(): string {
 		const label = viewQuery.signals.label.get();
@@ -82,10 +74,9 @@ export class ActionsBarQuery implements ReactiveController {
 		return this.#trailLabel;
 	}
 
-	/** Take the context a view offers: its patterns, the access it reads at, and its total and label, which the trail names. */
-	setContext(patterns: TContextPattern[], readLevel: AccessQueryLevel, extra?: TContextExtra): void {
+	/** Takes the context a view offers: its patterns, and its total and label, which the trail names. */
+	setContext(patterns: TContextPattern[], extra?: TContextExtra): void {
 		this.#contextPatterns = patterns;
-		this.#readLevel = readLevel;
 		if (!isEntitySelection(patterns)) this.#trailLabel = contextLabel(patterns, extra);
 		this.#deps.onTrailChange();
 	}
@@ -98,11 +89,11 @@ export class ActionsBarQuery implements ReactiveController {
 		</div>`;
 	}
 
-	/** Emit the search the bar now describes, with its read level. A reader's search restores the index pane from its spine. */
+	/** States that the reader searched, which restores the index pane from its spine. */
 	#announce(): void {
 		this.#trailLabel = contextLabel(this.#contextPatterns, { label: this.selectedLabel });
 		this.#deps.onTrailChange();
-		this.#host.dispatchEvent(new CustomEvent(SHU_EVENT.FILTER_CHANGE, { detail: { asked: true, readLevel: this.#readLevel }, bubbles: true, composed: true }));
+		this.#host.dispatchEvent(new CustomEvent(SHU_EVENT.SEARCHED, { bubbles: true, composed: true }));
 	}
 
 	/** Commit the search text to the view query, the source of the hash and a restore, and announce the search. Typing,

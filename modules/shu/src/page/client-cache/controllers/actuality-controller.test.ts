@@ -8,7 +8,7 @@ import { LOG_MESSAGE_LABEL } from "@haibun/core/lib/domains/log-message.js";
 import { RUN_ARTIFACT_LABEL } from "@haibun/core/lib/domains/run-artifact.js";
 import { SEQ_PATH_LABEL } from "@haibun/core/lib/domains/resources.js";
 import type { THaibunLogLevel } from "@haibun/core/lib/domains/protocol.js";
-import { clearStoredFields, setupShuTest, storeFields, type TShuTestHandle } from "../../../test/setup.js";
+import { clearStoredFields, manualClock, setupShuTest, storeFields, type TShuTestHandle } from "../../../test/setup.js";
 import { SHU_TAG } from "../../../domains/elements.js";
 import { PAGE_SETTING_KEY } from "../../domains/settings.js";
 import "../../components/shu-window-size.js";
@@ -17,26 +17,20 @@ import { ServerUnreachable } from "@haibun/core/lib/rpc-wire.js";
 import { installGraph } from "./device-controller.js";
 import { graphActualitySource as readingAt, readActualityAt, ActualityController, actualityReadingAt, actualitySourceScope, type ActualitySource } from "./actuality-controller.js";
 import { makeGraphActualitySource, type TGraphActualitySource } from "../pipelines/actuality-sources.js";
-import { ACTUALITY_WINDOW_SIZE } from "../derivations/actuality-rows.js";
-import { timeCursor } from "../../root.js";
+import { installClock, timeCursor } from "../../root.js";
 import { endPage } from "../../adapters/page-held.js";
 import { Access } from "@haibun/core/lib/domains/access-levels.js";
 
 const iso = (n: number): string => new Date(n).toISOString();
 const RUN = "1700000000000-1";
 
-/** The readings made with a size or a delay of their own, which the page doesn't hold, so each case closes them. */
+/** The readings made with a size of their own, which the page doesn't hold, so each case closes them. */
 const made: TGraphActualitySource[] = [];
 
-/** A reading of actuality at `level`: the page's, or one of its own size and delay before it reads again. */
-function graphActualitySource(level: THaibunLogLevel, own?: { size?: number; reReadAfterMs?: number }): ActualitySource {
-	if (own === undefined) return readingAt(level, false);
-	const source = makeGraphActualitySource(actualitySourceScope(), level, {
-		size: own.size ?? ACTUALITY_WINDOW_SIZE,
-		reReadAfterMs: own.reReadAfterMs ?? 250,
-		substeps: false,
-		release: () => undefined,
-	});
+/** A reading of actuality at `level`: the page's, or one of its own `size`. */
+function graphActualitySource(level: THaibunLogLevel, size?: number): ActualitySource {
+	if (size === undefined) return readingAt(level, false);
+	const source = makeGraphActualitySource(actualitySourceScope(), level, { size, substeps: false, release: () => undefined });
 	made.push(source);
 	return source;
 }
@@ -44,8 +38,11 @@ function graphActualitySource(level: THaibunLogLevel, own?: { size?: number; reR
 describe("the actuality a view reads, over the records it wrote", () => {
 	let handle: TShuTestHandle;
 	let store: QuadStore;
+	let time: ReturnType<typeof manualClock>;
 	beforeEach(async () => {
 		endPage();
+		time = manualClock(0);
+		installClock(time.clock);
 		// A server doesn't respond: the page reads the records it holds.
 		handle = setupShuTest({
 			dispatch: (method) => {
@@ -159,7 +156,7 @@ describe("the actuality a view reads, over the records it wrote", () => {
 	});
 
 	it("moves to a moment, so a reader reads an actuality far from its newest records", async () => {
-		const source = graphActualitySource("debug", { size: 2 });
+		const source = graphActualitySource("debug", 2);
 		await source.ready();
 		expect(source.count()).toBe(2);
 		await source.readAt(1000);
@@ -167,8 +164,8 @@ describe("the actuality a view reads, over the records it wrote", () => {
 	});
 
 	it("reads every source at the moment actuality is read around, and follows the newest records again when a moment isn't named", async () => {
-		const info = graphActualitySource("info", { size: 2 });
-		const debug = graphActualitySource("debug", { size: 2 });
+		const info = graphActualitySource("info", 2);
+		const debug = graphActualitySource("debug", 2);
 		await Promise.all([info.ready(), debug.ready()]);
 		await readActualityAt(1000);
 		expect(actualityReadingAt(), "the moment is the page's, so every view of actuality reads the same one").toBe(1000);
@@ -181,7 +178,7 @@ describe("the actuality a view reads, over the records it wrote", () => {
 
 	it("makes a source at the moment actuality is read around, so a view opened while a reader reads the past reads it too", async () => {
 		await readActualityAt(1000);
-		const source = graphActualitySource("debug", { size: 2 });
+		const source = graphActualitySource("debug", 2);
 		await source.ready();
 		expect(source.rowAt(0), "where the reader is, rather than the newest records").toMatchObject({ timestamp: 1000 });
 	});
@@ -206,7 +203,7 @@ describe("the actuality a view reads, over the records it wrote", () => {
 				isPartOf: `${RUN}.0.1`,
 			});
 		}
-		const source = graphActualitySource("info", { size });
+		const source = graphActualitySource("info", size);
 		await source.ready();
 		expect(source.count(), "the newest of actuality, at the window's size").toBe(size);
 		const early = began + 100 * each;
@@ -295,7 +292,7 @@ describe("the actuality a view reads, over the records it wrote", () => {
 	});
 
 	it("reads again when the stream comes back, since what was recorded while it was down didn't arrive in a batch", async () => {
-		const source = graphActualitySource("debug", { reReadAfterMs: 0 });
+		const source = graphActualitySource("debug");
 		await source.ready();
 		expect(source.count()).toBe(4);
 		await store.merge({
@@ -311,38 +308,38 @@ describe("the actuality a view reads, over the records it wrote", () => {
 		});
 		handle.eventStream.disconnect();
 		handle.eventStream.reconnect();
-		await new Promise((r) => setTimeout(r, 5));
+		await time.turn();
 		expect(source.count(), "the actuality it held, and what happened while the stream was down").toBe(5);
 		expect(source.rowAt(4)).toMatchObject({ in: "a step nobody was told about" });
 	});
 
 	it("is behind an announcement until it has read for it, and current once it has", async () => {
-		const source = graphActualitySource("debug", { reReadAfterMs: 0 });
+		const source = graphActualitySource("debug");
 		await source.ready();
 		expect(source.behind, "read once and a record hasn't been announced since").toBe(false);
 		handle.eventStream.emit({ level: "info", kind: "log", message: "a message actuality logged", timestamp: 1600 } as never);
-		await new Promise((r) => requestAnimationFrame(() => r(undefined)));
+		await time.turn();
 		expect(source.behind, "announced, and the read for it has not finished").toBe(true);
-		await new Promise((r) => setTimeout(r, 5));
+		await time.turn();
 		expect(source.behind, "the read the announcement scheduled has finished").toBe(false);
 	});
 
 	it("is ended once the stream carries its actuality's end, as the actuality machine holds it", async () => {
-		const source = graphActualitySource("debug", { reReadAfterMs: 0 });
+		const source = graphActualitySource("debug");
 		await source.ready();
 		const lifecycle = (type: string, stage: string, id: string, status: string) => ({ level: "info", kind: "lifecycle", type, stage, id, status, timestamp: 1600 }) as never;
 		handle.eventStream.emit(lifecycle("actuality", "start", "actuality-start", "running"));
 		handle.eventStream.emit(lifecycle("feature", "start", "feat-1", "running"));
-		await new Promise((r) => requestAnimationFrame(() => r(undefined)));
+		await time.turn();
 		expect(source.ended, "the actuality has started and hasn't ended").toBe(false);
 		handle.eventStream.emit(lifecycle("feature", "end", "feat-1", "completed"));
 		handle.eventStream.emit(lifecycle("actuality", "end", "actuality-end", "completed"));
-		await new Promise((r) => requestAnimationFrame(() => r(undefined)));
+		await time.turn();
 		expect(source.ended, "the actuality's end moved the machine to completed").toBe(true);
 	});
 
 	it("reports it is cut off while the stream is down, and behind from the stream's return until it has read again", async () => {
-		const source = graphActualitySource("debug", { reReadAfterMs: 0 });
+		const source = graphActualitySource("debug");
 		await source.ready();
 		expect(source.disconnected).toBe(false);
 		handle.eventStream.disconnect();
@@ -350,7 +347,7 @@ describe("the actuality a view reads, over the records it wrote", () => {
 		handle.eventStream.reconnect();
 		expect(source.disconnected).toBe(false);
 		expect(source.behind, "the stream coming back reports there may be something to read again for").toBe(true);
-		await new Promise((r) => setTimeout(r, 5));
+		await time.turn();
 		expect(source.behind, "read again since the stream came back").toBe(false);
 	});
 

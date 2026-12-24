@@ -90,53 +90,37 @@ export function followReportedTurns(scope: TConversationScope, onReport: () => v
 	return scope.batched({ filter: reportsATurn, onBatch: onReport, onReconnect: onReport });
 }
 
-/** Reads the open conversation's session again on each report of a turn, one read at a time: a report that arrives during
- *  a read causes one more read after that read returns. A report that arrives while the conversation opens causes a read once
- *  it opens, since the open's read may have read the session before the turn the report names reached its record (TX21).
- *  Returns a function that stops following. */
+/** Reads the open conversation's session again on each report of a turn, in its turn among the page's live reads. A report that arrives while
+ *  the conversation opens causes a read once it opens, since the open's read may have read the session before the turn the report names
+ *  reached its record (TX21). Returns a function that stops following. */
 export function followRunningTurns(scope: TConversationScope): () => void {
-	let reading = false;
-	let reportedMeanwhile = false;
-	const readAgain = (): void => {
+	let reportedAsItOpened = false;
+	const readAgain = async (): Promise<void> => {
 		const { status, session } = scope.conversation.state.get();
-		if (status === "opening") {
-			reportedMeanwhile = true;
-			return;
-		}
 		if (status !== "open" || session === null) return;
-		if (reading) {
-			reportedMeanwhile = true;
-			return;
+		try {
+			const read = await readSession(scope, session);
+			const now = scope.conversation.state.get();
+			if (now.status !== "open" || now.session !== session) return;
+			readTurnsOf(scope, session, read.length);
+			scope.conversation.dispatch({ type: "read", session, turns: read });
+		} catch (err) {
+			scope.report(`the conversation ${session} was not read again: ${errorDetail(err)}`);
 		}
-		reading = true;
-		readSession(scope, session)
-			.then(
-				(read) => {
-					const now = scope.conversation.state.get();
-					if (now.status !== "open" || now.session !== session) return;
-					readTurnsOf(scope, session, read.length);
-					scope.conversation.dispatch({ type: "read", session, turns: read });
-				},
-				(err: unknown) => scope.report(`the conversation ${session} was not read again: ${errorDetail(err)}`),
-			)
-			.finally(() => {
-				reading = false;
-				readReported();
-			});
-	};
-	/** Reads again where a report arrived during the last read or while the conversation opened. */
-	const readReported = (): void => {
-		if (!reportedMeanwhile) return;
-		reportedMeanwhile = false;
-		readAgain();
 	};
 	const stopOpening = scope.conversation.follow(({ before, after }) => {
-		if (before.status === "opening" && after.status === "open") readReported();
+		if (before.status !== "opening" || after.status !== "open" || !reportedAsItOpened) return;
+		reportedAsItOpened = false;
+		scope.live().again(readAgain);
 	});
-	const stopReports = followReportedTurns(scope, readAgain);
+	const stopReports = followReportedTurns(scope, () => {
+		if (scope.conversation.state.get().status === "opening") reportedAsItOpened = true;
+		else scope.live().again(readAgain);
+	});
 	return () => {
 		stopOpening();
 		stopReports();
+		scope.live().withdraw(readAgain);
 	};
 }
 

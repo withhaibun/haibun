@@ -21,7 +21,7 @@ import { holderOf, type THolder } from "../controllers/authority-controller.js";
 import { LoadController } from "../controllers/load-controller.js";
 import type { TCallOutcome } from "../pipelines/call-step.js";
 import { actionRef, recordRef, stepRef } from "./shu-ref.js";
-import { loadRenders } from "./load-renders.js";
+import { loadTpl } from "./load-renders.js";
 import { pageKeyControl } from "./shu-refusal.js";
 const StateSchema = z.object({ action: ActionSchema.or(z.literal("")) });
 
@@ -96,7 +96,7 @@ export class ShuActionColumn extends ShuElement<typeof StateSchema> {
 	}
 
 	render(): TemplateResult {
-		return this.#load.render({ ...loadRenders(html`Reading what ${this.state.action} allows`), completed: (shown) => this.renderAllows(shown) });
+		return loadTpl(this.#load, html`Reading what ${this.state.action} allows`, (shown) => this.renderAllows(shown));
 	}
 
 	/** What the action allows, and who holds it here. */

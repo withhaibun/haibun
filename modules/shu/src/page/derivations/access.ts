@@ -8,7 +8,8 @@
  * record was private and is now shared, and a public record was always meant to be shared.
  */
 import * as z from "zod";
-import { ACCESS_BROADEST_FIRST, AccessLevelSchema, AccessQuery, LinkRelations, type AccessLevel } from "@haibun/core/lib/domains/resources.js";
+import { ACCESS_BROADEST_FIRST, AccessLevelSchema, AccessQuery, LinkRelations, type AccessLevel, type AccessQueryLevel } from "@haibun/core/lib/domains/resources.js";
+import { readableBy } from "@haibun/core/lib/domains/readable.js";
 import type { THypermediaConcern } from "@haibun/core/lib/domains/hypermedia.js";
 import type { TQuad } from "@haibun/core/lib/quad-types.js";
 import { levelsOf, subjectKey } from "../client-cache/derivations/quads.js";
@@ -108,6 +109,12 @@ export function accessScopeText(scope: TAccessScope): string {
 
 /** Returns the count of a scope's anomalies as a view writes it, where the scope holds any. */
 export const anomaliesText = (scope: Pick<TAccessScope, "anomalies">): string[] => (scope.anomalies === 0 ? [] : [`⚠ ${scope.anomalies} unexpected`]);
+
+/** Returns the quads of the records a read at `level` returns, of the quads the event stream announces, which the site bounded by what the page may read. */
+export function quadsAtLevel(quads: readonly TQuad[], level: AccessQueryLevel): TQuad[] {
+	const { whole } = readableBy({ ceiling: undefined }, level);
+	return quads.filter(({ accessLevel }) => whole.includes(accessLevel));
+}
 
 // U-DECISION: a named graph the catalog doesn't declare, such as a graph a host feeds its own view, doesn't state the levels its
 // records are expected at, so the scope of quads reads the records of the declared types alone.

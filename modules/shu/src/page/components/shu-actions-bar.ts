@@ -41,14 +41,11 @@ import type { ShuAsk } from "../ask/components/shu-ask.js";
 // customElements.define side effect and leaving un-upgraded elements at runtime.
 import { ShuActivityHistory } from "./shu-activity-history.js";
 import { SignalController } from "../controllers/signal-controller.js";
-import { subscribeBatchedEvents } from "../controllers/event-stream-controller.js";
 import { pageContext, pageStatus, pageTrail } from "../controllers/page-cell-controller.js";
 import { loadSlotExtensions } from "./slot-extensions.js";
 import { isServerUnreachable } from "@haibun/core/lib/rpc-wire.js";
 import { closeConversation, conversationState, dispatchConversationEvent, openConversation, STOPPED_BY_THE_READER } from "../ask/controllers/conversation-controller.js";
 import { hashParam, onHashChanged } from "../controllers/hash-controller.js";
-import { eventsAffectLabel } from "@haibun/core/lib/steps/derivations/quad-events.js";
-import { isOffline } from "../controllers/hydration-controller.js";
 import { getActionBarChatExtensionTags } from "../controllers/catalog-controller.js";
 import { reportToRun } from "../controllers/client-log-controller.js";
 import { SHU_CONCERNS } from "../../domains/concern-targets.js";
@@ -77,7 +74,7 @@ export class ShuActionsBar extends ShuElement<typeof ActionsBarSchema> {
 	#steps = new ActionsBarSteps(this, { selectedLabel: () => this.#query.selectedLabel, history: this._history });
 	/** The page's context, which the search describes, read wherever the bar is placed. */
 	#context = new SignalController(this, pageContext, (context) => {
-		if (context) this.#query.setContext(context.patterns, context.readLevel, context);
+		if (context) this.#query.setContext(context.patterns, context);
 	});
 
 	/** The reader acts on another view through the bar, so acting in the bar leaves that view the active pane. */
@@ -213,18 +210,6 @@ export class ShuActionsBar extends ShuElement<typeof ActionsBarSchema> {
 			if (isServerUnreachable(err)) return this.setStatus("The server didn't respond, so this bar offers only the steps the page had already read.");
 			this.failFast(`The actions bar couldn't read the steps actuality offers: ${errorDetail(err)}`);
 		});
-
-		// A batch that announces a write to the selected type means the results shown are behind, which the page marks.
-		if (!isOffline()) {
-			this.autoTeardown(
-				subscribeBatchedEvents({
-					onBatch: (events) => {
-						if (!eventsAffectLabel(events, this.#query.selectedLabel)) return;
-						this.dispatchEvent(new CustomEvent(SHU_EVENT.SYNC_AVAILABLE, { bubbles: true, composed: true }));
-					},
-				}),
-			);
-		}
 	}
 
 	protected override onDisconnected(): void {

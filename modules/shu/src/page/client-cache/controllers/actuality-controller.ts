@@ -7,7 +7,7 @@ import type { THaibunLogLevel } from "@haibun/core/lib/domains/protocol.js";
 import { SHU_TAG } from "../../../domains/elements.js";
 import { INITIAL_WINDOW_SIZE, PAGE_SETTING_KEY, WindowSizeSchema } from "../../domains/settings.js";
 import { storedSetting, windowRows } from "../../derivations/settings.js";
-import { pageClock, pageEventStream, pagePreferences, timeCursor } from "../../root.js";
+import { pageClock, pageEventStream, pageLiveReads, pagePreferences, timeCursor } from "../../root.js";
 import { pageActualityGraph, selectValuesFor } from "../../controllers/read-controller.js";
 import { componentOfView, declaredViews } from "../../controllers/catalog-controller.js";
 import { graphActualitySources, actualityRegistry, actualityReport } from "../root.js";
@@ -20,9 +20,6 @@ import { holdOnDevice } from "./held-actualities-controller.js";
 
 export type { ActualitySource, TEventRecord, TActualityExtent } from "../ports.js";
 
-/** How long a burst of changes is collected before the window is read again. */
-const RE_READ_AFTER_MS = 250;
-
 /** What a reading of actuality reads and writes on this page. */
 export const actualitySourceScope = (): Sources.TActualitySourceScope => ({
 	registry: actualityRegistry(),
@@ -30,6 +27,7 @@ export const actualitySourceScope = (): Sources.TActualitySourceScope => ({
 	actualities: { chosen: currentActualityFeature, reading: readingActualityFeature, observe: noteActualityFeature, onSwitch: subscribeActualityFeatureSwitch },
 	hold: holdOnDevice,
 	events: pageEventStream(),
+	live: pageLiveReads(),
 	clock: pageClock(),
 	setCursor: (moment) => timeCursor.set(moment),
 	pageSize: windowRows(storedSetting(`<${SHU_TAG.WINDOW_SIZE}>`, WindowSizeSchema, pagePreferences().read(SHU_TAG.WINDOW_SIZE, PAGE_SETTING_KEY), INITIAL_WINDOW_SIZE)),
@@ -53,12 +51,7 @@ export function graphActualitySource(level: THaibunLogLevel, substeps: boolean):
 	const sources = graphActualitySources();
 	const held = sources.get(key);
 	if (held) return held;
-	const made = Sources.makeGraphActualitySource(actualitySourceScope(), level, {
-		size: ACTUALITY_WINDOW_SIZE,
-		reReadAfterMs: RE_READ_AFTER_MS,
-		substeps,
-		release: () => release(key),
-	});
+	const made = Sources.makeGraphActualitySource(actualitySourceScope(), level, { size: ACTUALITY_WINDOW_SIZE, substeps, release: () => release(key) });
 	sources.set(key, made);
 	return made;
 }

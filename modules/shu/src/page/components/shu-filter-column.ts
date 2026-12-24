@@ -24,12 +24,12 @@ import type { ShuResultTable } from "./shu-result-table.js";
 import { readWindowedSource, unmarked, type WindowedSource } from "../derivations/windowed-source.js";
 import { CountedSchema } from "@haibun/core/lib/domains/hypermedia.js";
 import { PAGE_ROWS, pageBound } from "@haibun/core/lib/quad-types.js";
-import { appAccessLevel } from "../controllers/view-query-controller.js";
-import { incomingEdges, incomingRead, queryWindowRead, type TWindowQuery } from "../controllers/read-controller.js";
+import { incomingEdges, incomingRead, queryWindowRead } from "../controllers/read-controller.js";
+import type { TWindowQuery } from "../pipelines/read-records.js";
 import { LoadController } from "../controllers/load-controller.js";
 import type { TCallOutcome } from "../pipelines/call-step.js";
 import { hasValue, manchesterOf } from "@haibun/core/lib/records/domains/class-expression.js";
-import { loadRenders } from "./load-renders.js";
+import { loadTpl } from "./load-renders.js";
 import { writtenExpressionField } from "./sub-search-selects.js";
 import { requestPaneFrom } from "../controllers/pane-controller.js";
 import "./shu-spinner.js";
@@ -87,7 +87,7 @@ export class ShuFilterColumn extends ShuElement<typeof FilterColumnSchema> {
 	}
 
 	#readSelected(label: string, expression: string): Promise<void> {
-		return this.fetchResults({ label, expression, sortOrder: "desc", bound: pageBound(PAGE_ROWS), offset: 0, accessLevel: appAccessLevel() });
+		return this.fetchResults({ label, expression, sortOrder: "desc", bound: pageBound(PAGE_ROWS), offset: 0 });
 	}
 
 	async openProperty(property: string, label: string): Promise<void> {
@@ -96,7 +96,7 @@ export class ShuFilterColumn extends ShuElement<typeof FilterColumnSchema> {
 		// not in sortColumns, e.g. a SeqPath's id) fall back to the default sort so browsing all of this type still works
 		// instead of the store rejecting an undeclared sortBy.
 		const sorted = getQueryableFields(label).includes(property) ? { sortBy: property } : {};
-		await this.fetchResults({ label, ...sorted, sortOrder: "asc", bound: pageBound(PAGE_ROWS), offset: 0, accessLevel: appAccessLevel() });
+		await this.fetchResults({ label, ...sorted, sortOrder: "asc", bound: pageBound(PAGE_ROWS), offset: 0 });
 	}
 
 	async openIncoming(targetId: string, targetLabel: string): Promise<void> {
@@ -207,7 +207,7 @@ export class ShuFilterColumn extends ShuElement<typeof FilterColumnSchema> {
 	render(): TemplateResult {
 		const shown = this.#page.completed;
 		return html`
-			${this.#page.render<TemplateResult | typeof nothing>({ ...loadRenders(html`Reading the records`), completed: () => nothing })}
+			${loadTpl(this.#page, html`Reading the records`, () => nothing)}
 			${
 				this.state.expression === undefined
 					? nothing

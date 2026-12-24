@@ -46,8 +46,8 @@ import { safeHTML, styleHtml } from "../../derivations/safe-html.js";
 import { provideGraphScope, type TGraphScope } from "../controllers/graph-scope.js";
 import { LoadController } from "../../controllers/load-controller.js";
 import { readOutcome } from "../../controllers/read-controller.js";
-import { refusalTpl } from "../../components/load-renders.js";
-import { emptyState, waitingTpl } from "../../components/empty-state.js";
+import { loadTpl } from "../../components/load-renders.js";
+import { emptyState } from "../../components/empty-state.js";
 import { recordRef, typeRef } from "../../components/shu-ref.js";
 import { LOAD_STATUS } from "../../domains/load.js";
 import { getConcernCatalog, getTypes } from "../../controllers/catalog-controller.js";
@@ -178,8 +178,8 @@ class ShuClassBrowser extends ShuClusteredGraphView<typeof BrowserStateSchema> {
 	/** Reads the individuals again as the stream reports a record of the focus type, once they were read for it. */
 	readonly #typeChanges = new TypeChangesController(
 		this,
-		() => (this.#individualsFocus === this.focusType && this.focusType !== "" ? this.focusType : undefined),
-		() => void this.#individuals.reread(),
+		() => new Set(this.#individualsFocus === this.focusType && this.focusType !== "" ? [this.focusType] : []),
+		() => this.#individuals.reread(),
 	);
 
 	/** The step domains: the unification's lint findings and the domain chain, read while the browser shows them. */
@@ -285,7 +285,7 @@ class ShuClassBrowser extends ShuClusteredGraphView<typeof BrowserStateSchema> {
 			<shu-graph-filter class=${graphHidden ? "hidden" : ""} ?data-show-controls=${this.showControls} data-schema-only></shu-graph-filter>
 			<!-- The scene is mounted only on a graph tab (not CSS-hidden) so its render loop never runs on a text tab. -->
 			${!graphHidden ? html`<div class="graph-area"><shu-graph-scene></shu-graph-scene></div>` : ""}
-			${mode === "context" ? html`<div class="context-view" data-concern=${SHU_CONCERNS["class-browser-context"]}>${this.#context.render<TemplateResult | string>({ pending: () => "Loading context…", running: () => "Loading context…", completed: (context) => jsonTpl(context), failed: (refusal) => refusalTpl(refusal) })}</div>` : ""}
+			${mode === "context" ? html`<div class="context-view" data-concern=${SHU_CONCERNS["class-browser-context"]}>${loadTpl(this.#context, html`Reading the context`, jsonTpl)}</div>` : ""}
 			${mode === "declaration" ? this.renderDeclaration() : ""}
 			${mode === "individuals" ? this.renderIndividuals() : ""}
 			${mode === "steps" ? stepDomainsTpl(this.#steps, { open: this.state.findingsOpen, toggle: (opened) => this.setState({ findingsOpen: opened }) }) : ""}
@@ -307,19 +307,14 @@ class ShuClassBrowser extends ShuClusteredGraphView<typeof BrowserStateSchema> {
 	// refused, and an empty type through the one empty-state pathway, with the type's own view as its next operation, so a failed read
 	// never reads as an empty list.
 	private renderIndividuals(): TemplateResult {
-		const loading = (): TemplateResult => html`<div class="individuals-view">${waitingTpl(html`Reading the ${this.focusType} records…`)}</div>`;
-		return this.#individuals.render({
-			pending: loading,
-			running: loading,
-			failed: (refusal) => html`<div class="individuals-view">${refusalTpl(refusal)}</div>`,
-			completed: (list) => html`<div class="individuals-view" data-concern=${SHU_CONCERNS["class-browser-individuals"]}>
+		const listTpl = (list: VertexData[]): TemplateResult => html`<div data-concern=${SHU_CONCERNS["class-browser-individuals"]}>
 				${
 					list.length
 						? html`<ul>${list.map((v) => html`<li>${recordRef({ persistedAs: this.focusType, id: idOf(v) }, instanceLabel(v), pageConcern("class-browser-individual", idOf(v)))}</li>`)}</ul>`
 						: emptyState({ message: "The store has no individual of this type.", next: html`The type's declaration: ${typeRef(this.focusType)}.` })
 				}
-			</div>`,
-		});
+			</div>`;
+		return html`<div class="individuals-view">${loadTpl(this.#individuals, html`Reading the ${this.focusType} records`, listTpl)}</div>`;
 	}
 
 	/** The scene is only in the DOM on a graph tab; configure it on each mount. */

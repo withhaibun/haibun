@@ -22,7 +22,7 @@ import { isRead, leavesRecord, type TAction } from "@haibun/core/lib/domains/act
 import { LoadController } from "../controllers/load-controller.js";
 import type { TCallOutcome } from "../pipelines/call-step.js";
 import { actionRef, domainRef, originLink, sourceRef } from "./shu-ref.js";
-import { loadRenders } from "./load-renders.js";
+import { loadTpl } from "./load-renders.js";
 import { holderTpl } from "./shu-action-column.js";
 import { PROV_PLAN } from "@haibun/core/lib/domains/vocabularies.js";
 import { describedTpl } from "./shu-markdown.js";
@@ -90,17 +90,15 @@ export class ShuStepDefinition extends ShuElement<typeof StateSchema> {
 	};
 
 	render(): TemplateResult {
-		return this.#load.render({
-			...loadRenders(html`Reading ${this.state.method}`),
-			completed: ({ step, lacks }) =>
-				this.renderDefinition(step, {
-					rows: this.rowsOf(step),
-					after:
-						lacks === undefined
-							? html`<button type="button" class="primary" data-concern=${SHU_CONCERNS["step-definition-choose"]} @click=${this.onChoose}>Choose this step</button>`
-							: html`<p data-concern=${SHU_CONCERNS["step-definition-lacks"]}>This page can't call it: it doesn't hold ${actionRef(lacks.action)}.</p>${holderTpl(lacks.action, lacks.holder)}`,
-				}),
-		});
+		return loadTpl(this.#load, html`Reading ${this.state.method}`, ({ step, lacks }) =>
+			this.renderDefinition(step, {
+				rows: this.rowsOf(step),
+				after:
+					lacks === undefined
+						? html`<button type="button" class="primary" data-concern=${SHU_CONCERNS["step-definition-choose"]} @click=${this.onChoose}>Choose this step</button>`
+						: html`<p data-concern=${SHU_CONCERNS["step-definition-lacks"]}>This page can't call it: it doesn't hold ${actionRef(lacks.action)}.</p>${holderTpl(lacks.action, lacks.holder)}`,
+			}),
+		);
 	}
 
 	/** The domain of each argument and of what a step returns, whether it reads or acts, and where it runs. */

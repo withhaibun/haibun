@@ -114,6 +114,6 @@ describe("a record that holds no state, as a test case or a completed task whose
 
 describe("the Index's derived column", () => {
 	it("is read again on a change to the type, a type reaching it through hadPlan or replaces, an invalidation or an assertion", () => {
-		expect([...taskStatesReads("Action", PERSISTED)]).toEqual(["Action", INVALIDATION_LABEL, EARL_LABEL.assertion, "Claim", "Superseder"]);
+		expect([...taskStatesReads(["Action"], PERSISTED)]).toEqual(["Action", INVALIDATION_LABEL, EARL_LABEL.assertion, "Claim", "Superseder"]);
 	});
 });

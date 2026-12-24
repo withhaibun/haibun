@@ -33,7 +33,7 @@ import { ViewQuerySchema } from "../domains/view-query.js";
 import { pageBound, SortOrderSchema } from "@haibun/core/lib/quad-types.js";
 import { anIndividual, aType, type TContextPattern } from "@haibun/core/lib/conversation/domains/context-patterns.js";
 import { typeNotHeld, viewQuery } from "../controllers/view-query-controller.js";
-import { getHash, HASH_WRITE } from "../controllers/hash-controller.js";
+import { getHash, HASH_WRITE, onHashChanged } from "../controllers/hash-controller.js";
 import { subscribeBatchedEvents } from "../controllers/event-stream-controller.js";
 import type { TAccessQueryLevel, TViewQuery } from "../domains/view-query.js";
 import { DEFAULT_INDEX_LAYOUT, INDEX_LAYOUT, type TIndexLayout } from "@haibun/core/lib/domains/resources.js";
@@ -44,9 +44,9 @@ import { rowTypeOf } from "../derivations/record-fields.js";
 import { availableLayouts, resolveLayout } from "../derivations/index-layout.js";
 import { SHU_VIEWPORT_CSS, listWith, shuBaseStyles, shuFieldRowStyles, FIELD_ROW_CLASS, shuIconButtonStyles } from "./styles.js";
 import { emptyState, waitingInLineTpl, waitingTpl } from "./empty-state.js";
+import { loadRefusalTpl, readEarlierTpl, refusalTpl } from "./load-renders.js";
 import type { ShuResultTable } from "./shu-result-table.js";
 import "./shu-result-table.js";
-import "./shu-refusal.js";
 import { isOffline } from "../controllers/hydration-controller.js";
 import { domainOptions, getAvailableSteps } from "../controllers/registry-controller.js";
 import { QueryController } from "../controllers/query-controller.js";
@@ -54,12 +54,10 @@ import { arrayWindowedSource, readWindowedSource, unmarked, type WindowedSource 
 import { SettingController } from "../controllers/setting-controller.js";
 import { INITIAL_WINDOW_SIZE, WindowSizeSchema } from "../domains/settings.js";
 import { windowRows } from "../derivations/settings.js";
-import { ClockController } from "../controllers/clock-controller.js";
 import { LoadController } from "../controllers/load-controller.js";
 import { densityOf, readOutcome, selectValuesFor } from "../controllers/read-controller.js";
 import { reportToRun } from "../controllers/client-log-controller.js";
-import { errorDetail } from "@haibun/core/lib/domains/util.js";
-import { eventsAffectLabel, extractQuadsFromEvents } from "@haibun/core/lib/steps/derivations/quad-events.js";
+import { extractQuadsFromEvents, typesWritten } from "@haibun/core/lib/steps/derivations/quad-events.js";
 import { typeRef } from "./shu-ref.js";
 import type { TCallOutcome } from "../pipelines/call-step.js";
 import type { TPageDensity, TPageQuery } from "../pipelines/read-records.js";
@@ -78,7 +76,6 @@ import { segmentedGroup, type TSegmentedChoice } from "./segmented-group.js";
 import { shuSegmentedStyles } from "./segmented-styles.js";
 import { concernSelector } from "@haibun/core/lib/domains/domain-definition.js";
 
-/** The name of the delay before the query reads again after arrivals. */
 /** A layout as the layout control offers it, the thread layout titled with the order it states. */
 const layoutChoice = (layout: TIndexLayout): TSegmentedChoice<TIndexLayout> => ({
 	value: layout,
@@ -86,7 +83,6 @@ const layoutChoice = (layout: TIndexLayout): TSegmentedChoice<TIndexLayout> => (
 	title: layout === INDEX_LAYOUT.thread ? THREAD_ORDER_STATED : undefined,
 	concern: pageConcern("query-layout", layout),
 });
-const ARRIVAL = "arrival";
 /** The cards and threads of the index, loaded the first time a reader shows a type as cards or threads, since a type opens in its
  *  table. */
 const recordStream = loadedOnFirstUse(() => import("./shu-record-stream.js").then(() => undefined));
@@ -95,10 +91,6 @@ const streamLoaded = (): boolean => customElements.get(SHU_TAG.RECORD_STREAM) !=
 
 /** A vertex row: flat property object. */
 type VertexRow = Record<string, unknown>;
-
-/** How long the view waits after a record arrives before querying again. One record arrives as many quads and mail
- *  arrives in bursts, so a trailing pause turns a burst into one query. */
-const ARRIVAL_DEBOUNCE_MS = 400;
 
 /** The layouts in which this pane renders records. The index offers a layout a type has where the pane renders it. */
 
@@ -232,6 +224,18 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 			this.#groupCounts = outcome.ok ? outcome.value.buckets[0] : undefined;
 		},
 	);
+	/** The read of the distinct values the fields of the query's type take, which its sub-searches offer. */
+	readonly #subSearchValues = new LoadController<void>(
+		this,
+		() =>
+			readOutcome(async () => {
+				const label = this.qLabel;
+				if (label !== undefined && this.labels.includes(label)) setSelectValues(label, await selectValuesFor(label));
+			}),
+		(outcome) => {
+			if (!outcome.ok) reportToRun("warn", SHU_TAG.GRAPH_QUERY, "the sub-searches' values were not read", { error: outcome.refusal.error });
+		},
+	);
 	private selectedIds = new Set<string>();
 
 	static observedHtmlAttributes = ["label", "sort-by", "sort-order"];
@@ -247,16 +251,19 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 	protected override onConnected(): void {
 		viewQuery.hydrate(); // store ← URL hash (fail-fast); defaults when empty
 		if (!this.hasHash()) this.seedFromAttributes(); // alternate input when the URL doesn't carry a query
-		// An arrival at an address, by a link, Back or Forward, reads the query it states. An arrival that changes only the panes
-		// leaves the query's rows as they are.
-		this.autoListen(window, "hashchange", () => {
-			if (viewQuery.holds(getHash())) return;
-			viewQuery.hydrate();
-			void this.executeQuery();
-		});
+		// An arrival at an address, by a link, Back or Forward, and another view's change of it, such as a choice of the access level, reads the
+		// query it states. A change of the panes alone leaves the query's rows as they are.
+		this.autoTeardown(
+			onHashChanged(() => {
+				if (viewQuery.holds(getHash())) return;
+				viewQuery.hydrate();
+				void this.executeQuery();
+			}),
+		);
 		this.#metadata = this.loadMetadata();
 		void this.#metadata.then(() => {
-			this.#loadSubSearchValues(false);
+			const label = this.qLabel;
+			if (label !== undefined && !hasUsableSelectValues(label)) void this.#subSearchValues.run();
 			return this.executeQuery();
 		});
 
@@ -275,18 +282,14 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 		});
 
 		if (!isOffline()) {
-			this.autoTeardown(subscribeBatchedEvents({ onBatch: (events) => this.applyLiveQuads(events) }));
+			const onReconnect = (): void => {
+				this.#subSearchValues.reread();
+				this.#rereadRows();
+			};
+			this.autoTeardown(subscribeBatchedEvents({ onBatch: (events) => this.applyLiveQuads(events), onReconnect }));
 		}
 		// A call a record's card or steps make changes the records the index shows, so the index reads them again.
-		this.autoListen(this, SHU_EVENT.STEP_SUCCESS, () => this.#requeryOnArrival());
-	}
-
-	/** Reads at the level the page strip or the actions bar states, from the first page. A level the query already reads at leaves its
-	 *  rows as they are: the bar states its level with each search, and rows drawn again under a press don't take it. */
-	setFilters(filters: { readLevel?: string }): void {
-		if (filters.readLevel === undefined) return;
-		const access = ViewQuerySchema.shape.access.parse(filters.readLevel);
-		if (access !== this.qAccess) this.#apply({ access });
+		this.autoListen(this, SHU_EVENT.STEP_SUCCESS, () => this.#rereadRows());
 	}
 
 	/** Reads the records of the type `label` names, keeping what the type declares of the query and clearing the rest (`queryOfType`).
@@ -295,7 +298,7 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 		const concern = getConcernCatalog().persisted[label];
 		if (concern === undefined) return this.#hold(typeNotHeld(label, this.labels));
 		this.#apply(queryOfType(viewQuery.current, concern, categoryFieldsOf(concern.label)));
-		this.#loadSubSearchValues(true);
+		void this.#subSearchValues.run();
 	}
 
 	/** Writes `patch` to the query from its first page, and reads it again. A control of the Index settings and the table's sort take
@@ -320,20 +323,6 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 	/** Sets the expression a reader wrote, keeping the sub-searches, each as the restriction its field takes. */
 	#applyWritten(written: string): void {
 		this.#apply({ x: withWritten(this.qLabel, viewQuery.signals.x.get(), written) });
-	}
-
-	/** Reads the distinct values the fields of the query's type take, which its sub-searches offer. Values the page already holds are
-	 *  kept, unless `force`: a read made before the type's records were written doesn't return values. */
-	#loadSubSearchValues(force: boolean): void {
-		const label = this.qLabel;
-		if (label === undefined || !this.labels.includes(label) || (!force && hasUsableSelectValues(label))) return;
-		void selectValuesFor(label).then(
-			(values) => {
-				setSelectValues(label, values);
-				this.requestUpdate();
-			},
-			(err: unknown) => reportToRun("warn", SHU_TAG.GRAPH_QUERY, "the sub-searches' values were not read", { error: errorDetail(err) }),
-		);
 	}
 
 	/** Restores a search the reader recorded: the store takes its query, and the view queries again. */
@@ -524,6 +513,8 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 		}
 		this.requestUpdate();
 		if (reading.resultsChanged) this.selectedIds.clear(); // a fresh result set invalidates the row selection
+		// A live read of the same query follows this one, whose rows replace the same query's.
+		this.#reading = { ...reading, resultsChanged: false };
 		this.dispatchContextChange();
 	}
 
@@ -538,18 +529,18 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 	private applyLiveQuads(events: Record<string, unknown>[]): void {
 		if (!this.qLabel) return;
 		// A write can add a distinct value, such as a new folder, which the sub-searches then offer.
-		if (eventsAffectLabel(events, this.qLabel)) this.#loadSubSearchValues(true);
+		if (typesWritten(events).has(this.qLabel)) this.#subSearchValues.reread();
 		const quads = extractQuadsFromEvents(events);
 		// A card reads its record's bodies, the records its tallies count and the records its links change, so a change to any of
 		// them, or to a record of the type, reads the page again; a card repaints from the page it reads. A record's task states derive
 		// from other records of its type, invalidations and assertions, so a change to one of those reads the page again too, as
 		// the end of a feature does where a row states a record a later step of it may still write.
 		const cards = this.#cardsWatch();
-		const states = this.#holdsTaskStates() ? taskStatesReads(this.qLabel, getConcernCatalog().persisted) : undefined;
+		const states = this.#holdsTaskStates() ? taskStatesReads([this.qLabel], getConcernCatalog().persisted) : undefined;
 		const watched = cards === undefined || states === undefined ? (cards ?? states) : new Set([...cards, ...states]);
 		if (watched !== undefined) {
 			const awaited = () => endsFeature(quads) && this.results.some((row) => unresolvedOfRow(row).some(mayArrive));
-			if (quads.some(({ namedGraph }) => watched.has(namedGraph)) || awaited()) this.#requeryOnArrival();
+			if (quads.some(({ namedGraph }) => watched.has(namedGraph)) || awaited()) this.#rereadRows();
 			return;
 		}
 		let changed = false;
@@ -570,7 +561,7 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 			// A record that moves to another group changes the count of both groups, which the read states.
 			if (quad.predicate === this.#countRead?.groupBy) arrived = true;
 		}
-		if (arrived) this.#requeryOnArrival();
+		if (arrived) this.#rereadRows();
 		else if (changed) this.requestUpdate();
 	}
 
@@ -591,12 +582,12 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 		return concern !== undefined && holdsTaskStates(concern.label, concern.properties);
 	}
 
-	readonly #clock = new ClockController(this);
-
-	/** Reads the query again `ARRIVAL_DEBOUNCE_MS` after the first arrival of a burst. A record arrives as many quads, and
-	 *  mail arrives in bursts, so one read covers them. */
-	#requeryOnArrival(): void {
-		this.#clock.coalesce(ARRIVAL, ARRIVAL_DEBOUNCE_MS, () => void this.executeQuery());
+	/** Reads the rows of the query under way, and the counts of its groups, again in their turns among the page's live reads, as a record arrives
+	 *  or changes. */
+	#rereadRows(): void {
+		if (this.#reading === undefined) return;
+		this.#page.reread();
+		if (this.#countRead !== undefined) this.#counts.reread();
 	}
 
 	/** The rows of the current query, read a page at a time by the same graphQuery the first read used, with that page
@@ -694,8 +685,8 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 
 	render(): TemplateResult {
 		const refusal = this.#refusal;
-		if (refusal !== undefined)
-			return html`<div class="results-pane" data-concern=${SHU_CONCERNS["query"]}>${this.#summary()}${this.#indexHead()}<shu-refusal .refusal=${refusal}></shu-refusal></div>`;
+		if (refusal !== undefined && this.#counted === null)
+			return html`<div class="results-pane" data-concern=${SHU_CONCERNS["query"]}>${this.#summary()}${this.#indexHead()}${refusalTpl(refusal)}</div>`;
 		if (this.qLabel === undefined && !this.qText?.trim())
 			return html`<div class="results-pane" data-concern=${SHU_CONCERNS["query"]}>${this.#summary()}${this.#indexHead()}${this.#typeChoices()}</div>`;
 		// A stream shows one type's records, so a text query across every type shows the table.
@@ -705,18 +696,13 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 		const shown = streamed
 			? html`<shu-record-stream ${ref(this.#stream)} .layout=${this.#layout as TStreamLayout} @row-click=${this.onRowClick}></shu-record-stream>`
 			: html`<shu-result-table ${ref(this.#table)} @sort-change=${this.onSortChange} @row-click=${this.onRowClick}></shu-result-table>`;
-		return html`<div class="results-pane" data-concern=${SHU_CONCERNS["query"]}>${this.#summary()}${this.#indexHead()}${this.#countRefusal()}${shown}</div>`;
+		return html`<div class="results-pane" data-concern=${SHU_CONCERNS["query"]}>${this.#summary()}${this.#indexHead()}${refusal === undefined ? nothing : readEarlierTpl(refusal)}${this.#countRefusal()}${shown}</div>`;
 	}
 
 	/** Why the groups weren't counted, where their count read was refused: the rows show without their counts. */
 	#countRefusal(): TemplateResult | typeof nothing {
 		if (this.#countRead === undefined) return nothing;
-		return this.#counts.render<TemplateResult | typeof nothing>({
-			pending: () => nothing,
-			running: () => nothing,
-			completed: () => nothing,
-			failed: (refusal) => html`<shu-refusal .refusal=${refusal}></shu-refusal>`,
-		});
+		return loadRefusalTpl(this.#counts);
 	}
 
 	/** The index where the address holds no query: each type a reader opens as a link to it, and one chip for each group of types the index

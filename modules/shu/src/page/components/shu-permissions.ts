@@ -23,7 +23,7 @@ import { actionRef, refTpl, recordRef } from "./shu-ref.js";
 import type { TRef } from "../derivations/markdown.js";
 import { levelsChosen } from "../derivations/access.js";
 import { LoadController } from "../controllers/load-controller.js";
-import { refusalTpl } from "./load-renders.js";
+import { loadTpl } from "./load-renders.js";
 import "./shu-page-key.js";
 import { AnnounceController } from "../controllers/announce-controller.js";
 import { POLITENESS } from "../../domains/announcement.js";
@@ -131,12 +131,7 @@ export class ShuPermissions extends ShuElement<typeof PermissionsSchema> {
 				<span>${this.#awaits.holds(this.awaiting <= 0 ? "" : this.awaiting === 1 ? "change request awaits your decision" : "change requests await your decision")}</span>
 				${this.awaitingRef === null ? nothing : refTpl(this.awaitingRef, "read them", pageConcern("permissions-awaiting"))}
 			</div>
-			${this.#held.render<TemplateResult>({
-				pending: () => html`<p class="none">Reading this page's key and permissions</p>`,
-				running: () => html`<p class="none">Reading this page's key and permissions</p>`,
-				completed: (held) => this.renderHeld(held),
-				failed: (refusal) => refusalTpl(refusal),
-			})}
+			${loadTpl(this.#held, html`Reading this page's key and permissions`, (held) => this.renderHeld(held))}
 		`;
 	}
 

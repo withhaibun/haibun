@@ -75,7 +75,7 @@ export function changesTaskStates(
 	return quads.some(({ namedGraph }) => graphs.has(namedGraph)) || (endsFeature(quads) && read.tasks.some(({ unresolved }) => unresolved.some(mayArrive)));
 }
 
-/** The types whose changes change the task states of `label`'s records: its own, any type declaring an edge beneath `isPartOf`,
- *  `replaces` or `hadPlan` to it, the invalidations and the EARL assertions. */
-export const taskStatesReads = (label: string, persisted: Readonly<Record<string, Pick<THypermediaConcern, "edges">>>): ReadonlySet<string> =>
-	new Set([label, INVALIDATION_LABEL, EARL_LABEL.assertion, ...reachingTypes(persisted, new Set([label]))]);
+/** The types whose changes change the task states of the records of `labels`: their own, any type declaring an edge beneath `isPartOf`,
+ *  `replaces` or `hadPlan` to one, the invalidations and the EARL assertions. */
+export const taskStatesReads = (labels: readonly string[], persisted: Readonly<Record<string, Pick<THypermediaConcern, "edges">>>): ReadonlySet<string> =>
+	new Set([...labels, INVALIDATION_LABEL, EARL_LABEL.assertion, ...reachingTypes(persisted, new Set(labels))]);

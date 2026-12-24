@@ -15,10 +15,11 @@ import { shuBaseStyles, SHU_METADATA_CSS } from "./styles.js";
 import { recordsOfRows } from "../controllers/record-controller.js";
 import { MAX_PAGE_ROWS } from "@haibun/core/lib/domains/hypermedia.js";
 import type { TRecordName } from "@haibun/core/lib/records/domains/unit.js";
-import { queryWindowRead, type TWindowQuery } from "../controllers/read-controller.js";
+import { queryWindowRead } from "../controllers/read-controller.js";
+import type { TWindowQuery } from "../pipelines/read-records.js";
 import { LoadController } from "../controllers/load-controller.js";
 import type { TCallOutcome } from "../pipelines/call-step.js";
-import { loadRenders } from "./load-renders.js";
+import { loadTpl } from "./load-renders.js";
 import { getQueryableFields, getTypeDescription, getTypes, getUiPresenting, isSystemSchemaType, refContext } from "../controllers/catalog-controller.js";
 import { arrayWindowedSource, type WindowedSource } from "../derivations/windowed-source.js";
 
@@ -123,7 +124,7 @@ export class ShuTypeColumn extends ShuElement<typeof TypeColumnSchema> {
 			this.#instancesRead.hold(arrayWindowedSource<VertexData>([], []));
 			return;
 		}
-		await this.#readQuery({ label: persistedAs, accessLevel: appAccessLevel(), bound: pageBound(INSTANCES_PAGE), offset: 0 });
+		await this.#readQuery({ label: persistedAs, bound: pageBound(INSTANCES_PAGE), offset: 0 });
 	}
 
 	/** The query the column read the type's individuals through, which a sort header reads again. */
@@ -217,11 +218,12 @@ export class ShuTypeColumn extends ShuElement<typeof TypeColumnSchema> {
 					? ""
 					: html`<div class="instances">
 				<span class="section-label">Individuals${this.#instances.count() ? ` (${this.#instances.count()})` : ""}</span>
-				${this.#instancesRead.render<TemplateResult | typeof nothing>({
-					...loadRenders(html`Reading the records of ${type}`),
-					completed: () =>
+				${loadTpl(
+					this.#instancesRead,
+					html`Reading the records of ${type}`,
+					() =>
 						html`<shu-result-table ${ref(this.tableRef)} data-concern=${SHU_CONCERNS["type-instances"]} @row-click=${this.onRowClick} @sort-change=${this.onSortChange}></shu-result-table>`,
-				})}
+				)}
 			</div>`
 			}`;
 	}

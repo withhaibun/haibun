@@ -64,6 +64,13 @@ export function writeHash(scope: THashScope, hash: string, write: THashWrite): v
 	scope.location.navigateHash(hash);
 }
 
+/** Writes `hash` as the page's hash through the history `write` states, and calls each view that follows it where it changed. */
+export function changeHash(scope: THashScope, hash: string, write: THashWrite): void {
+	if (hash === getHash(scope)) return;
+	writeHash(scope, hash, write);
+	announce(arrived(scope));
+}
+
 /** Returns the value of the parameter `name` in the page's hash, or undefined where the hash doesn't state it. */
 export function hashParam(scope: THashScope, name: string): string | undefined {
 	const value = hashParams(getHash(scope)).get(name);
@@ -83,10 +90,7 @@ export function mergeHashParams(scope: THashScope, values: Readonly<Record<strin
 		if (value === undefined) params.delete(name);
 		else params.set(name, value);
 	}
-	const next = hashOf(panesLast(params));
-	if (next === getHash(scope)) return;
-	writeHash(scope, next, write);
-	announce(arrived(scope));
+	changeHash(scope, hashOf(panesLast(params)), write);
 }
 
 /** Returns the page's address without the hash, which an embedded body's `<base>` resolves against, or undefined for a page

@@ -3,7 +3,7 @@
  * a column's sort headers reads in place of the site. A column that lists rows through `queryWindowRead` is tested with it.
  */
 import { arrayWindowedSource, type WindowedSource } from "../page/derivations/windowed-source.js";
-import type { TWindowQuery } from "../page/controllers/read-controller.js";
+import type { TWindowQuery } from "../page/pipelines/read-records.js";
 import type { TCallOutcome } from "../page/pipelines/call-step.js";
 
 type TRow = Record<string, unknown>;

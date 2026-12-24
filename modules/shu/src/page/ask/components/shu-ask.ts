@@ -52,11 +52,9 @@ import {
 } from "@haibun/core/lib/conversation/domains/conversation.js";
 import { anIndividual, type TContextIndividual, type TContextPattern } from "@haibun/core/lib/conversation/domains/context-patterns.js";
 import { GraphQueryResultSchema, pageBound } from "@haibun/core/lib/quad-types.js";
-import { extractQuadsFromEvents } from "@haibun/core/lib/steps/derivations/quad-events.js";
 import { AccessQuery, LinkRelations, NOTE_LABEL } from "@haibun/core/lib/domains/resources.js";
 import { RecordedCallSchema } from "../../derivations/step-products.js";
 import { STATUS, TRACE_RECORD } from "@haibun/core/lib/domains/protocol.js";
-import { hasEventStream, subscribeBatchedEvents } from "../../controllers/event-stream-controller.js";
 import { currentSubjectState } from "../../controllers/subject-controller.js";
 import { SignalController } from "../../controllers/signal-controller.js";
 import { nextQuestion, startTurn, allowForTurns, readTurnAllowance, turnAllowance, withdrawFromTurns } from "../controllers/conversation-controller.js";
@@ -95,6 +93,7 @@ import { joined } from "../../components/joined.js";
 import { linkCompletionTemplate } from "../../components/link-completion.js";
 import "../../components/shu-field.js";
 import { LoadController } from "../../controllers/load-controller.js";
+import { TypeChangesController } from "../../controllers/type-changes-controller.js";
 import { readOutcome } from "../../controllers/read-controller.js";
 import { AnnounceController } from "../../controllers/announce-controller.js";
 import { POLITENESS } from "../../../domains/announcement.js";
@@ -261,10 +260,28 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 
 	/** The targets the reader may choose, of each conversation target type. A question asked while it reads waits on that read
 	 *  rather than making another, and a read that fails is left for the next question to make again. */
-	readonly #catalog = new LoadController<TAskCatalog>(this, () => readOutcome(() => this.readCatalog()));
-	/** The sessions actuality lists, as data: what each is called is derived where it renders, so what a session gained
-	 *  goes as soon as this page reads it. */
-	readonly #sessions = new LoadController<TListedSession[]>(this, (signal) => readOutcome(() => this.listSessions(signal)));
+	readonly #catalog = new LoadController<TAskCatalog>(
+		this,
+		() => readOutcome(() => this.readCatalog()),
+		(outcome) => (outcome.ok ? this.#settleModel() : reportToRun("error", "shu-ask", `the model catalog was not read: ${outcome.refusal.error}`)),
+	);
+	/** Actuality's models are the records of its model type, which discovery and a new profile write, and discovery records each provider it
+	 *  queried, so the models are read again as actuality records either. */
+	readonly #modelChanges = new TypeChangesController(
+		this,
+		() => new Set(modelTypes()),
+		() => this.#catalog.reread(),
+	);
+	/** The sessions actuality lists, as data: what each is called is derived where it renders, so what a session gained goes as soon as this
+	 *  page reads it. A failed read leaves the selector as it was and is reported: which sessions exist is beside the conversation, which
+	 *  continues whether or not the list came back. */
+	readonly #sessions = new LoadController<TListedSession[]>(
+		this,
+		(signal) => readOutcome(() => this.listSessions(signal)),
+		(outcome) => {
+			if (!outcome.ok) reportToRun("error", "shu-ask", `the session list was not read: ${outcome.refusal.error}`);
+		},
+	);
 	/** Why the reader's last question was not sent. It shows beside the input until the turn or the conversation moves,
 	 *  so a refusal is never shown for a question the reader did not submit. */
 	#refusal: string | null = null;
@@ -313,23 +330,11 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 	}
 
 	protected override onConnected(): void {
-		this.#readModels();
-		// Actuality's models are the records of its model type, which discovery and a new profile write, and discovery records
-		// each provider it queried, so the models are read again when actuality records either.
-		if (hasEventStream())
-			this.autoTeardown(
-				subscribeBatchedEvents({
-					onBatch: (events) => {
-						const read = modelTypes();
-						if (!extractQuadsFromEvents(events).some((quad) => read.includes(quad.namedGraph))) return;
-						void this.#catalog.refresh().then(() => this.#settleModel());
-					},
-				}),
-			);
-		void this.refreshSessionList();
+		void this.#catalog.run();
+		void this.#sessions.run();
 		// A turn that any page sends changes what a session holds, so the list is read again on actuality's reports rather
 		// than on this page's own turns alone.
-		this.autoTeardown(followReportedTurns(() => void this.refreshSessionList()));
+		this.autoTeardown(followReportedTurns(() => this.#sessions.reread()));
 		// What this page has read of a session sets what the list shows each gained, so opening one states the list again.
 		this.watchSignal(sessionsRead);
 		this.watchSignal(turnAllowance);
@@ -357,13 +362,6 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 		return (await conduit().follow(reads(list.method), "ask: list the sessions", SessionListSchema, signal)).sessions;
 	}
 
-	/** Refresh the selector's sessions. A failed read leaves the selector as it was and is reported: which sessions exist
-	 *  is beside the conversation, which continues whether or not the list came back. */
-	private async refreshSessionList(): Promise<void> {
-		const refused = await this.#sessions.refresh();
-		if (refused !== undefined) reportToRun("error", "shu-ask", `the session list did not refresh: ${refused.error}`);
-	}
-
 	/** Any move clears the refusal. The page's turn that ends while the pane is mounted lists its session, and a completed
 	 *  response is spoken. */
 	private onConversationMove(conversation: TConversationState, before: TConversationState | undefined): void {
@@ -378,7 +376,7 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 			});
 		}
 		// Actuality writes the turn, so the session list changes.
-		void this.refreshSessionList();
+		void this.#sessions.refresh();
 	}
 
 	private onSessionChange = (e: CustomEvent<{ value: string }>): void => {
@@ -386,17 +384,6 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 		if (value === NEW_CONVERSATION.value) closeConversation();
 		else void openConversation(value, "activate");
 	};
-
-	/** Read the model catalog, reporting a read that fails to actuality. */
-	#readModels(): void {
-		this.loadModels().catch((err: unknown) => reportToRun("error", "shu-ask", `the model catalog was not read: ${errorDetail(err)}`));
-	}
-
-	/** Reads the model catalog where it isn't read, and settles the chosen model on one it offers. */
-	private async loadModels(): Promise<void> {
-		await this.#catalog.settled();
-		this.#settleModel();
-	}
 
 	/** The targets the catalog read, empty before it completes. */
 	get #models(): TConversationModel[] {
@@ -790,7 +777,7 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 		const prompt = chatInput?.value;
 		if (!chatInput || !prompt) return;
 		try {
-			await this.loadModels();
+			await this.#catalog.settled();
 			// A file the reader added is kept before the question names it, so a question sent during the keep carries it.
 			await this.#keeping;
 			const { carries, repliesTo } = nextQuestion(currentSubjectState.get());
@@ -920,7 +907,7 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 	async fork({ prompt, patterns, inReplyTo, send }: TQuestionFork): Promise<void> {
 		if (send) {
 			void this.showingRefusal(async () => {
-				await this.loadModels();
+				await this.#catalog.settled();
 				await this.askWith(prompt, patterns, inReplyTo, this.offeredModel());
 			});
 			return;

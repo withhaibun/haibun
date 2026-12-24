@@ -43,7 +43,6 @@ import { graphDrawing } from "../controllers/drawing-controller.js";
 import { causeSaid } from "@haibun/core/lib/domains/refusal.js";
 import { type TStepMethod } from "@haibun/core/lib/steps/domains/step-method.js";
 import { appAccessLevel, viewQuery } from "../../controllers/view-query-controller.js";
-import { ClockController } from "../../controllers/clock-controller.js";
 import { SOURCE_FORMATS } from "../domains/sources.js";
 import type { TDrawn } from "../derivations/source-lines.js";
 import { axiomOverlay, sameOverlay, type TAxiomOverlay, type TCarried, type TWitness } from "../derivations/axiom-overlay.js";
@@ -54,7 +53,7 @@ const nodeHolds = (n: FGNode, word: string): boolean =>
 	n.name.toLowerCase().includes(word) || Object.values(n.properties ?? {}).some((v) => typeof v === "string" && v.toLowerCase().includes(word));
 import "./shu-graph-source.js";
 import type { TGraphSourcePane } from "./shu-graph-source.js";
-import "../../components/shu-refusal.js";
+import { loadRefusalTpl, refusalTpl } from "../../components/load-renders.js";
 import type { TViewForces } from "./render-type.js";
 import "./shu-polymorphic-settings.js";
 import { viewHeadCss, viewActions, rotateControls, SETTINGS_GROUP_NAMES } from "./view-head.js";
@@ -72,11 +71,6 @@ import "./shu-graph-filter.js";
 // A cursor move re-styles (depth re-place, positions pinned), fast, so it paints promptly. NOT the streamed-data
 // window (which would stack to ~1s); the base coalesces continuous scrubbing to this before it reaches onTimeCursorPaint.
 const CURSOR_COALESCE_MS = 100;
-/** A change of what the graph shows reads its axioms again once per this window, so a stream of batches or a scrub reads them
- *  once rather than once a batch. A reader's own choice reads them at once. */
-const AXIOMS_COALESCE_MS = 500;
-/** The name the coalesced read of the axioms is held under. */
-const AXIOMS_READ = "axioms-read";
 /** The format the DL view and the axioms pane read the graph's axioms in first. */
 const [AXIOMS_FORMAT] = SOURCE_FORMATS;
 
@@ -208,12 +202,12 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 	/** The latest step the graph shows, which the status line states, or the refusal of a sample that holds it without its label. */
 	private latestStep: TLatestStep = { label: null };
 	private sceneConfig!: GraphSceneConfig;
-	/** The page's clock, which holds the coalesced read of the axioms and cancels it as the view leaves the page. */
-	readonly #clock = new ClockController(this);
 	/** The axioms of what the graph shows, which the DL view maps onto the scene and the ¶ control opens in a pane. */
-	readonly #axioms = new LoadController<TViewAxioms>(this, async (signal) => {
-		return await callStep(AXIOMS_FORMAT.step, { view: this.shownView() }, `the graph as ${AXIOMS_FORMAT.label}`, ViewAxiomsProductsSchema, signal);
-	});
+	readonly #axioms = new LoadController<TViewAxioms>(
+		this,
+		(signal) => callStep(AXIOMS_FORMAT.step, { view: this.shownView() }, `the graph as ${AXIOMS_FORMAT.label}`, ViewAxiomsProductsSchema, signal),
+		() => this.mapAxioms(),
+	);
 	/** The axioms the DL view maps onto the nodes and edges the scene draws; null outside the DL view. */
 	#overlay: TAxiomOverlay | null = null;
 	/** The witness the latest step end named, which the DL view marks in place. */
@@ -515,7 +509,7 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 							})
 				}
 				<div class="view-status">
-					${this.#axioms.render<TemplateResult | string>({ pending: () => "", running: () => "", completed: () => "", failed: (refusal) => html`<shu-refusal .refusal=${refusal}></shu-refusal>` })}
+					${loadRefusalTpl(this.#axioms)}
 					${this.refusalShown(this.snapshotRefusal)}
 					${this.refusalShown(taskStatesShown(this.taskStatesRead).refusal)}
 					${this.refusalShown(this.rescheduleRefusal === null ? undefined : this.rescheduleRefusal)}
@@ -601,8 +595,9 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 		this.autoListen(this, GRAPH_SCENE_EVENT.EDGE_CHOSEN, ((e: CustomEvent<TGraphEdgeChosen>) =>
 			this.openFrameOf(this.#overlay?.edges.get(e.detail.key), false, e.detail)) as EventListener);
 		// A claim a step refuses names its witness in its products, and in the products of `not that` and `unknown whether` over it; a
-		// derivation names the frames of its proof's records.
-		if (!this.usesExternalData) this.autoTeardown(subscribeBatchedEvents({ onBatch: (events) => this.noteWitness(events), filter: carriesWitness }));
+		// derivation names the frames of its proof's records. The view marks the witness of a step as the step ends, so it doesn't mark one that
+		// ended while the stream was down.
+		if (!this.usesExternalData) this.autoTeardown(subscribeBatchedEvents({ onBatch: (events) => this.noteWitness(events), filter: carriesWitness, onReconnect: () => undefined }));
 		// A proof the axioms pane read from a step's why is a witness as a derivation's step end is.
 		if (!this.usesExternalData) this.autoListen(document, SHU_EVENT.PROOF_READ, ((e: CustomEvent<TFrame[]>) => this.markWitness({ proof: e.detail })) as EventListener);
 		if (this.usesExternalData) {
@@ -702,13 +697,13 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 	protected override onGraphData(): void {
 		this.pushSceneModel();
 		this.offerNewScenes();
-		this.scheduleAxiomsRead();
+		this.rereadAxioms();
 	}
 
 	/** A cursor move changes the axioms of what the graph shows, as a change of the data does. */
 	protected override onTimeCursorPaint(): void {
 		super.onTimeCursorPaint();
-		this.scheduleAxiomsRead();
+		this.rereadAxioms();
 	}
 
 	/** Whether the main graph shows its DL view, which reads its axioms. */
@@ -735,19 +730,16 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 		};
 	}
 
-	/** Reads the axioms again where the DL view shows them, keeping what it shows until the read completes, and maps the new
-	 *  read onto the nodes and edges the scene draws. */
+	/** Reads the axioms again at once where the DL view shows them, as a reader's own choice changes what they state, keeping what it shows
+	 *  until the read completes. */
 	private readAxioms(): void {
-		if (this.readsAxioms) void this.#axioms.refresh().then(() => this.mapAxioms());
+		if (this.readsAxioms) void this.#axioms.refresh();
 	}
 
-	/** Reads the axioms again once per window, for a change of what the graph shows that a stream or a scrub repeats. A change during
-	 *  a read under way is followed by one read, since a read that each batch stopped would never end while actuality writes. */
-	private scheduleAxiomsRead(): void {
-		if (!this.readsAxioms) return;
-		this.#clock.coalesce(AXIOMS_READ, AXIOMS_COALESCE_MS, () => {
-			if (this.readsAxioms) void this.#axioms.reread().then(() => this.mapAxioms());
-		});
+	/** Reads the axioms again in their turn among the page's live reads where the DL view shows them, for a change of what the graph shows that a
+	 *  stream or a scrub repeats. */
+	private rereadAxioms(): void {
+		if (this.readsAxioms) this.#axioms.reread();
 	}
 
 	/** Maps the axioms read onto the nodes and edges the scene draws, in the DL view; outside it, the scene draws them without. The
@@ -816,7 +808,7 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 	private refusalShown(refusal: TPageRefusal | undefined): TemplateResult | typeof nothing {
 		if (refusal === undefined) return nothing;
 		const noted = readAgainFor(refusal) === undefined ? noteReadAgain(refusal, () => void this.refetchSnapshot({ perTypeLimit: this.cgState.perTypeLimit })) : refusal;
-		return html`<shu-refusal .refusal=${noted}></shu-refusal>`;
+		return refusalTpl(noted);
 	}
 
 	/** Writes each record a gantt-bar drag reschedules, through the call the record states under `edit`, then reads the graph
@@ -845,7 +837,10 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 		// scene without them.
 		const readsNow = this.readsAxioms;
 		if (readsNow && (!readBefore || "prune" in change)) this.readAxioms();
-		if (readBefore && !readsNow) this.mapAxioms();
+		if (readBefore && !readsNow) {
+			this.#axioms.stop();
+			this.mapAxioms();
+		}
 	}
 
 	/** Moves the view away from the scene of its last return: it no longer states one, here or in the page's address. */

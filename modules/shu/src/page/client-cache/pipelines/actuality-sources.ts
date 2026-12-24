@@ -10,7 +10,7 @@ import { machine } from "@haibun/core/lib/machines/machine.js";
 import { ActualityMoveSchema, actualityMachine, actualityEnded } from "@haibun/core/lib/actuality/machines/actuality.js";
 import type { TQuad } from "@haibun/core/lib/quad-types.js";
 import { EventLevelSchema, HAIBUN_LOG_LEVELS, type THaibunLogLevel, EVENT_KIND } from "@haibun/core/lib/domains/protocol.js";
-import type { TClock, TEvent, TEventStream } from "../../ports.js";
+import type { TClock, TEvent, TEventStream, TLiveReads } from "../../ports.js";
 import { batchedEvents } from "../../pipelines/batched-events.js";
 import { railAt, momentAt, type Range, type TActualityFocus, type TActualitySpan, type TScrollMarker } from "../../derivations/rail.js";
 import type { ActualitySource, TEventRecord, TActualityExtent, TActualityGraph, TActualityRegistry } from "../ports.js";
@@ -112,30 +112,27 @@ const RAIL_PLACES = 1000;
 export type TGraphActualitySource = ActualitySource & { close(): void };
 
 /** What a reading of actuality reads and writes: the page's readings, the graph of actuality's records, the actuality feature the
- *  page reads, the device that holds what a window read, the stream of what actuality announces, the clock, the time
- *  cursor, the page size, and the report of a failure. */
+ *  page reads, the device that holds what a window read, the stream of what actuality announces, the page's live reads, the clock, the
+ *  time cursor, the page size, and the report of a failure. */
 export type TActualitySourceScope = {
 	registry: TActualityRegistry;
 	graph: () => TActualityGraph;
 	actualities: { chosen(): string | undefined; reading(): string | undefined; observe(actualityFeature: string): void; onSwitch(fn: () => void): () => void };
 	hold: (quads: TQuad[]) => Promise<void>;
 	events: TEventStream;
+	live: TLiveReads;
 	clock: TClock;
 	setCursor: (moment: number | null) => void;
 	pageSize: number;
 	report: (message: string, err: unknown) => void;
 };
 
-/** The options of a reading: how many records its window holds, how long a burst of changes is collected before it reads
- *  again, whether it reads the steps run to carry other steps out, and what it does once the views let it go. */
-type TActualitySourceOptions = { size: number; reReadAfterMs: number; substeps: boolean; release: () => void };
+/** The options of a reading: how many records its window holds, whether it reads the steps run to carry other steps out, and what it does
+ *  once the views let it go. */
+type TActualitySourceOptions = { size: number; substeps: boolean; release: () => void };
 
 /** Returns a reading of actuality at `level`. */
-export function makeGraphActualitySource(
-	scope: TActualitySourceScope,
-	level: THaibunLogLevel,
-	{ size, reReadAfterMs, substeps, release }: TActualitySourceOptions,
-): TGraphActualitySource {
+export function makeGraphActualitySource(scope: TActualitySourceScope, level: THaibunLogLevel, { size, substeps, release }: TActualitySourceOptions): TGraphActualitySource {
 	let rows: TEventRecord[] = [];
 	let extent: TActualityExtent = { total: 0 };
 	let loaded = false;
@@ -144,7 +141,6 @@ export function makeGraphActualitySource(
 	// rather than at the newest records, so two views of one actuality cannot show two moments of it.
 	let at: number | undefined = actualityReadingAt(scope.registry);
 	let reading: Promise<void> | null = null;
-	let due: (() => void) | undefined;
 	// How current the reading is, as facts of the reading rather than inferences from what arrives: each announcement
 	// this source shows (or the stream coming back, which reports the same) is numbered, a read that begins has read for
 	// every announcement numbered so far once it finishes, and the stream is down or not. Numbers rather than clocks,
@@ -199,6 +195,7 @@ export function makeGraphActualitySource(
 	 * window is read around where the reader is.
 	 */
 	const read = async (): Promise<void> => {
+		scope.live.withdraw(readAgain);
 		const readFor = currency.state.get().announced;
 		// A read that has finished has read for every announcement made before it began; what it read is announced once,
 		// where the reading is complete.
@@ -261,24 +258,19 @@ export function makeGraphActualitySource(
 		if (newest) scope.actualities.observe(newest.actuality);
 	};
 
+	/** The read again in its turn among the page's live reads. It reports its own failure: a view left showing an older window without a report of
+	 *  why is one a reader can't tell apart from a view that is current. */
+	const readAgain = (): Promise<void> => read().catch((err: unknown) => scope.report("actuality could not be read again", err));
+
 	// What actuality reports has changed is what makes the window stale, and a burst of changes reads it once. Only a change
 	// this view would show counts. What keeps a view from reading for its own reading is that serving a read is not
 	// announced at all, which is stated where a call is served: a view reading at the lowest level would otherwise
 	// announce, read, be served, and announce again without end.
 	const shows = new Set(HAIBUN_LOG_LEVELS.slice(HAIBUN_LOG_LEVELS.indexOf(level)));
-	const readSoon = () => {
-		if (due) return;
-		due = scope.clock.after(reReadAfterMs, () => {
-			due = undefined;
-			// A read that a caller doesn't await still reports when it failed: a view left showing an older window without a
-			// report of why is a view a reader cannot tell apart from one that is current.
-			read().catch((err: unknown) => scope.report("actuality could not be read again", err));
-		});
-	};
 	const announce = (): void => {
 		currency.dispatch({ type: READING_EVENT.ANNOUNCE });
 		notify();
-		readSoon();
+		scope.live.again(readAgain);
 	};
 	const unsubscribe = batchedEvents(scope.events, scope.clock, {
 		onBatch: (events) => {
@@ -295,7 +287,7 @@ export function makeGraphActualitySource(
 		onReconnect: () => {
 			currency.dispatch({ type: READING_EVENT.RECONNECT });
 			notify();
-			readSoon();
+			scope.live.again(readAgain);
 		},
 		onDisconnect: () => {
 			currency.dispatch({ type: READING_EVENT.DISCONNECT });
@@ -408,7 +400,7 @@ export function makeGraphActualitySource(
 			stopReading();
 			stopWatchingSwitch();
 			unsubscribe();
-			due?.();
+			scope.live.withdraw(readAgain);
 		},
 	};
 	// A view of what this page holds lists what is being read, whichever kind of source reads it.

@@ -112,6 +112,9 @@ const offeredPanel = async (offered: Partial<TOffered>, read?: TCriteriaVerdicts
 
 /** The cause a waypoint's entry states where its proof isn't a read. */
 const UNREAD = { cause: REFUSAL_CAUSE.invalid, field: "proof", issue: UNREAD_ISSUE.notRead } as const;
+/** The type of the requirements a test's unification lists. */
+const REQUIREMENT_TYPE = "Action";
+
 /** A waypoint entry whose proof is `watched` as a standing query, or isn't a read. */
 const wp = (outcome: string, watched: boolean) => ({
 	outcome,
@@ -896,24 +899,31 @@ describe("shu-unification", () => {
 		expect(root?.querySelector(targetSelector(SHU_TARGETS.waypoint("watched")))?.hasAttribute("data-selected")).toBe(true);
 	});
 
-	it("reads the unification again after the store announces the verdict of a standing query an entry links, which a step's end doesn't carry", async () => {
+	it("reads the unification again as a record it states is written, so a page that isn't sent the end of a private step follows the public records the step writes", async () => {
 		let snapshotCalls = 0;
 		installConduit(
 			new TestConduit((method: string) => {
 				if (method === RPC_METHOD.SHOW_UNIFICATION) snapshotCalls++;
-				return snapshot({ waypoints: [wp("watched", true)] });
+				return snapshot({ waypoints: [wp("watched", true)], requirementClasses: [REQUIREMENT_TYPE] });
 			}),
 		);
 		declareRegistry(stepsShown([UNIFICATION_STEP]));
 		const stream = installCarriedEventStream();
-		document.body.appendChild(new ShuUnification());
-		await vi.waitFor(() => expect(snapshotCalls, "the read as the panel mounts").toBe(1));
-		stream.emit(
-			quadObservation("unit-sq", 1, [
-				{ subject: "watched-query", predicate: "verdict", object: VERDICT.refuted, namedGraph: STANDING_QUERY_LABEL, timestamp: 1, accessLevel: Access.private },
-			]) as unknown as TEvent,
-		);
-		await vi.waitFor(() => expect(snapshotCalls, "the read after the standing query's announcement").toBe(2));
+		const writeOf = (namedGraph: string) =>
+			stream.emit(
+				quadObservation(`unit-${namedGraph}`, 1, [{ subject: "r-1", predicate: "name", object: "x", namedGraph, timestamp: 1, accessLevel: Access.public }]) as unknown as TEvent,
+			);
+		const panel = document.body.appendChild(new ShuUnification());
+		await vi.waitFor(() => expect(entryPart(panel.shadowRoot, targetSelector(SHU_TARGETS.waypoint("watched")), "said")).toBeTruthy());
+		expect(snapshotCalls, "the read as the panel mounts").toBe(1);
+		writeOf("Unrelated");
+		for (const [read, type] of [REQUIREMENT_TYPE, EARL_LABEL.assertion, STANDING_QUERY_LABEL].entries()) {
+			writeOf(type);
+			await vi.waitFor(() => expect(snapshotCalls, `the read after a write of ${type}, and none after a write of a type it doesn't state`).toBe(read + 2));
+		}
+		stream.disconnect();
+		stream.reconnect();
+		await vi.waitFor(() => expect(snapshotCalls, "the read as the stream opens again, since the page wasn't sent what happened between").toBe(5));
 	});
 
 	it("a burst of step ends coalesces to ONE snapshot refetch (without a spurious-RPC flood)", async () => {

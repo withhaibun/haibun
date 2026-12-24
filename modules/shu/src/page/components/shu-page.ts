@@ -22,7 +22,7 @@ import { ARIA_PART } from "../../domains/aria.js";
 import { concernSelector } from "@haibun/core/lib/domains/domain-definition.js";
 import { activePane, pageContext, stripPanes, timeCursor } from "../controllers/page-cell-controller.js";
 import { paneOpsFor } from "../derivations/affordances.js";
-import { BreadcrumbNavSchema, FilterChangeSchema } from "../domains/page-state.js";
+import { BreadcrumbNavSchema } from "../domains/page-state.js";
 import type { TPageOpening } from "../pipelines/open-page.js";
 import { followPaneLink } from "./ref-navigation.js";
 import { dispatchSubjectEvent } from "../controllers/subject-controller.js";
@@ -230,6 +230,8 @@ export class ShuPage extends ShuElement<typeof EmptyStateSchema> {
 				onBatch: (events) => {
 					for (const op of paneOpsFor(events).values()) requestPane({ paneType: "component", tag: op.tag, label: op.label, data: op.data });
 				},
+				// A view a step showed while the stream was down is one its reader didn't watch, so its pane doesn't open late.
+				onReconnect: () => undefined,
 			}),
 		);
 		// A view's context becomes the page's context, and a context from the active pane activates its subject.
@@ -239,16 +241,6 @@ export class ShuPage extends ShuElement<typeof EmptyStateSchema> {
 			const activeView = this.#viewOf(this.#activePaneElement());
 			if (activeView !== null && e.target === activeView) dispatchSubjectEvent({ type: "activate", scope: SCOPE.page, entry: entryOfContext(context) });
 		}) as EventListener);
-		// The shown results are older than what actuality holds: the result total pulses with a sync glyph until a read again.
-		this.autoListen(this, SHU_EVENT.SYNC_AVAILABLE, () => this.querySelector(".result-total")?.classList.add("has-sync"));
-		this.autoListen(this, "sync-request", () => {
-			const query = this.#query();
-			if (query) {
-				void query.loadMetadata();
-				void query.executeQuery();
-			}
-			this.querySelector(".result-total")?.classList.remove("has-sync");
-		});
 		// The time cursor holds the moment of each read of actuality. A window holds a few thousand records, so the page reads
 		// actuality around each moment the cursor names.
 		this.autoTeardown(
@@ -256,13 +248,8 @@ export class ShuPage extends ShuElement<typeof EmptyStateSchema> {
 				(at) => void readActualityAt(at).catch((err: unknown) => reportFailure(SHU_TAG.PAGE, "actuality could not be read at the time the cursor is set to", err)),
 			),
 		);
-		this.autoListen(this, SHU_EVENT.FILTER_CHANGE, ((e: CustomEvent) => {
-			const { asked, ...filters } = FilterChangeSchema.parse(e.detail);
-			this.#query()?.setFilters(filters);
-			// A search the reader asked for restores the index pane from its spine; the bar's restore of its own search at load
-			// leaves the pane as it is.
-			if (asked) this.#indexPane()?.setMinimized(false);
-		}) as EventListener);
+		// A search the reader asked for restores the index pane from its spine.
+		this.autoListen(this, SHU_EVENT.SEARCHED, () => this.#indexPane()?.setMinimized(false));
 		this.autoListen(this, SHU_EVENT.SEARCH_RESTORE, ((e: CustomEvent) => {
 			const query = this.#query();
 			if (!query) throw new Error("the page has no <shu-graph-query>, so the search can't be restored");

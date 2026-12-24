@@ -13,7 +13,7 @@ import type { TGraphNode } from "../domains/graph.js";
 import type { StepDomainsController } from "../graph/controllers/step-domains-controller.js";
 import { deepLinkOf, followDeepLink, linkTpl } from "./ref-navigation.js";
 import { emptyState } from "./empty-state.js";
-import { loadRenders } from "./load-renders.js";
+import { loadTpl } from "./load-renders.js";
 import { lintFindingsTpl } from "./lint-findings.js";
 
 /** What the step domains state while the unification is read. */
@@ -38,9 +38,10 @@ export function openChainNode(from: Element, node: TGraphNode): void {
 
 /** The step domains `steps` reads: the lint's findings, open as `findings` states, and the chain's graph. */
 export const stepDomainsTpl = (steps: StepDomainsController, findings: TFindingsOpen): TemplateResult =>
-	steps.read.render({
-		...loadRenders(html`${READING_STEP_DOMAINS}`),
-		completed: (u) =>
+	loadTpl(
+		steps.read,
+		html`${READING_STEP_DOMAINS}`,
+		(u) =>
 			html`<div class="step-domains" data-concern=${SHU_CONCERNS["class-browser-steps"]}>
 				<div class="findings">${lintFindingsTpl(u.findings, findings.open, findings.toggle)}</div>
 				${
@@ -52,4 +53,4 @@ export const stepDomainsTpl = (steps: StepDomainsController, findings: TFindings
 							})
 				}
 			</div>`,
-	});
+	);

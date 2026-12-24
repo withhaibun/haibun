@@ -3,6 +3,7 @@
  * and the neighbourhood of a record a reader chooses (CA3D7).
  */
 import { QuadGraphModel } from "@haibun/core/lib/derivations/quad-graph-model.js";
+import { quadsAtLevel } from "../../derivations/access.js";
 import { pageBound, type TQuad } from "@haibun/core/lib/quad-types.js";
 import { pageConduit, registryScope } from "../../root.js";
 import { pageGraphSnapshots } from "../root.js";
@@ -34,10 +35,18 @@ export const viewContext = (): TViewContext => pageGraphSnapshots().context;
 /** Which column has keyboard and actions focus. The active record, which every view dims around, is the current-subject machine's. */
 export const setActiveViewId = (id: string | null): void => pageGraphSnapshots().setActiveViewId(id);
 
-/** Merge observed quads into every scope's snapshot, and keep them on the device for the next load. */
+/** Merges the quads of the records a reader revealed into every scope's snapshot, and keeps them on the device for the next load. */
 export function mergeIntoSnapshots(quads: readonly TQuad[]): void {
 	if (quads.length === 0) return;
 	pageGraphSnapshots().merge(quads, fresh);
+	void holdServedOnDevice([...quads]);
+}
+
+/** Merges the quads the event stream announced: every scope's snapshot takes those of the levels a read at the page's level returns, as its next
+ *  read of the store would, and the device keeps them all. */
+export function mergeStreamed(quads: readonly TQuad[]): void {
+	const drawn = quadsAtLevel(quads, appAccessLevel());
+	if (drawn.length > 0) pageGraphSnapshots().merge(drawn, fresh);
 	void holdServedOnDevice([...quads]);
 }
 

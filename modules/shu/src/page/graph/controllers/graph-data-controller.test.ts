@@ -17,13 +17,13 @@ import { catalogOf, declareCatalog, declareRegistry, declareSpec, declareGraphSp
 import { heldOwnRootActions, requiredActionOf } from "../../controllers/registry-controller.js";
 import { serveThePage, setupShuTest, stepsShown, newPage, type TDispatch } from "../../../test/setup.js";
 import { describe, it, expect, beforeEach } from "vitest";
-import { GraphDataController, currentSnapshot, mergeIntoSnapshots, pinSubjects, setActiveViewId, subscribeSnapshot, viewContext } from "./graph-data-controller.js";
+import { GraphDataController, currentSnapshot, mergeIntoSnapshots, mergeStreamed, pinSubjects, setActiveViewId, subscribeSnapshot, viewContext } from "./graph-data-controller.js";
 import { DEFAULT_PER_TYPE_LIMIT } from "../domains/snapshot.js";
 import { SNAPSHOTS_KEY } from "../root.js";
 import { GRAPH_SLOT_KEY } from "../../client-cache/root.js";
 import { cachedGraph, installGraph } from "../../client-cache/controllers/device-controller.js";
 import { PAGE_ROWS, type TQuad, pageBound } from "@haibun/core/lib/quad-types.js";
-import { ACCESS_BROADEST_FIRST, Access, BODY_LABEL, AccessQuery } from "@haibun/core/lib/domains/resources.js";
+import { ACCESS_BROADEST_FIRST, Access, BODY_LABEL, AccessQuery, type AccessLevel } from "@haibun/core/lib/domains/resources.js";
 import { DeviceGraph } from "../../client-cache/pipelines/device-graph.js";
 import { MemoryQuads } from "../../client-cache/pipelines/memory-quads.js";
 import { cachedGraphOver } from "../../client-cache/actuality-store.test-fake.js";
@@ -34,6 +34,7 @@ import { REFUSAL_CAUSE } from "@haibun/core/lib/domains/refusal.js";
 import { installCarriedEventStream } from "../../root.js";
 import { pagePinned } from "../../adapters/page-held.js";
 import { OPEN_TEST_LEVELS, servedTypes, storeDeclaring } from "@haibun/core/lib/test/declared-types.js";
+import { selectAccessLevel } from "../../controllers/view-query-controller.js";
 import { selectValuesFor, queryGraph, readIndividual } from "../../controllers/read-controller.js";
 import { SUB_SEARCH_BOUND } from "../../derivations/catalog.js";
 import { STALE_FIELD, STALENESS_UNREAD } from "@haibun/core/lib/records/domains/individual-with-edges.js";
@@ -147,6 +148,24 @@ describe("a merge into the snapshots is bounded by the limit (the OOM fix)", () 
 		const label = currentSnapshot("").clusters.find((c) => c.type === "Note")?.displayLabels["cmt-1"];
 		expect(label).toContain("Lawrence vouches");
 		expect(label).not.toContain("seqPath");
+	});
+
+	it("draws a streamed record where the page's level selects it, and every record at all", () => {
+		const streamed = (accessLevel: AccessLevel): TQuad => ({
+			accessLevel,
+			subject: `note-${accessLevel}`,
+			predicate: "name",
+			object: accessLevel,
+			namedGraph: "Note",
+			timestamp: 1,
+		});
+		const drawn = () => currentSnapshot("").quads.map(({ subject }) => subject);
+		selectAccessLevel(Access.private);
+		mergeStreamed(ACCESS_BROADEST_FIRST.map(streamed));
+		expect(drawn()).toEqual([`note-${Access.private}`]);
+		selectAccessLevel(AccessQuery.all);
+		mergeStreamed(ACCESS_BROADEST_FIRST.map(streamed));
+		expect(drawn().sort()).toEqual(ACCESS_BROADEST_FIRST.map((level) => `note-${level}`).sort());
 	});
 
 	it("relabels the parent when its linked body arrives in a later merge (the body is emitted before the hasBody edge)", () => {

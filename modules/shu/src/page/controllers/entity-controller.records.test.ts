@@ -11,7 +11,8 @@ import { annotationListOf, noteAnnotation, BODY_LABEL, HAS_BODY_EDGE, LinkRelati
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { openRecord, refreshAnnotations, recordView, followRecord } from "./entity-controller.js";
 import { MOST_UNSHOWN } from "../pipelines/open-record.js";
-import { setupShuTest, makeEntityDispatch, type TShuTestHandle } from "../../test/setup.js";
+import { setupShuTest, makeEntityDispatch, manualClock, type TShuTestHandle } from "../../test/setup.js";
+import { installClock } from "../root.js";
 import { MEDIA_TYPE } from "@haibun/core/lib/domains/media-types.js";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
 import type { TEvent } from "../ports.js";
@@ -22,7 +23,14 @@ import { INVALIDATION_EDGE, INVALIDATION_LABEL, InvalidationSchema } from "@haib
 import { quadObservation } from "@haibun/core/lib/steps/domains/quad-types.js";
 
 const AT = "2026-12-06T00:00:00.000Z";
-const flush = (): Promise<void> => new Promise((r) => setTimeout(r, 20));
+/** The page's clock, which each test moves. */
+let time: ReturnType<typeof manualClock>;
+/** Starts a page whose clock the test moves. */
+const startPage = (): void => {
+	endPage();
+	time = manualClock(0);
+	installClock(time.clock);
+};
 
 const entity = (subject: string) => ({
 	vertex: { "@id": "e1", "@type": "Email", subject },
@@ -34,9 +42,9 @@ const entity = (subject: string) => ({
 });
 /** The id of the body a record links once its edge is written. */
 const BODY_ID = "e1-body";
-/** Returns a read of a record that links its body. */
 /** The body a record links once its edge is written, as a read names it. */
 const LINKED_BODY = { id: BODY_ID, mediaType: MEDIA_TYPE.plain };
+/** Returns a read of a record that links its body. */
 const withBody = (read: ReturnType<typeof entity>) => ({ ...read, vertex: { ...read.vertex, [HAS_BODY_EDGE]: [LINKED_BODY] } });
 /** A note on the record's body, as the annotations step returns it with the body's digest as the note quoted it. */
 const note = (noteId: string, body: string) => noteAnnotation(noteId, { specificResourceId: `sr-${noteId}`, exact: "a passage", body, source: BODY_ID, sourceDigest: "digest-1" });
@@ -72,7 +80,7 @@ function stubDispatch(over: { entity?: () => unknown; annotations?: () => unknow
 describe("an open of a record", () => {
 	let handle: TShuTestHandle;
 	afterEach(() => handle.teardown());
-	beforeEach(endPage);
+	beforeEach(startPage);
 
 	it("is a pending stub until an individual is opened", () => {
 		handle = setupShuTest(stubDispatch());
@@ -157,7 +165,7 @@ describe("an open of a record", () => {
 describe("the notes of an open record", () => {
 	let handle: TShuTestHandle;
 	afterEach(() => handle.teardown());
-	beforeEach(endPage);
+	beforeEach(startPage);
 
 	it("re-resolves a held individual's annotations when a note is anchored on it from anywhere", async () => {
 		let round = 0;
@@ -168,7 +176,7 @@ describe("the notes of an open record", () => {
 		expect(recordView("Email", "e1").annotations).toEqual([]);
 
 		handle.emit(quadEvent(SPECIFIC_RESOURCE_LABEL, "sr-c1", LinkRelations.HAS_SOURCE.rel, BODY_ID, BODY_LABEL));
-		await flush();
+		await time.idle();
 		expect(recordView("Email", "e1").annotations.map((a) => a.body)).toEqual(["written elsewhere"]);
 	});
 
@@ -180,11 +188,11 @@ describe("the notes of an open record", () => {
 		showing("Email", "e1");
 		await openRecord("Email", "e1", "private");
 		handle.emit(quadEvent("Person", "carol@acme.com", LinkRelations.CITES_AS_EVIDENCE.rel, "sr-unrelated", SPECIFIC_RESOURCE_LABEL));
-		await flush();
+		await time.idle();
 		expect(round, "a link to a passage the record's notes aren't anchored in doesn't read them again").toBe(1);
 
 		handle.emit(quadEvent("Person", "carol@acme.com", LinkRelations.CITES_AS_EVIDENCE.rel, "sr-c1", SPECIFIC_RESOURCE_LABEL));
-		await flush();
+		await time.idle();
 		expect(recordView("Email", "e1").annotations.map((a) => `${a.type} ${a.rel}`)).toEqual([`Note ${LinkRelations.TARGET.rel}`, `Person ${LinkRelations.CITES_AS_EVIDENCE.rel}`]);
 	});
 
@@ -215,7 +223,7 @@ describe("the notes of an open record", () => {
 describe("an open record kept current", () => {
 	let handle: TShuTestHandle;
 	afterEach(() => handle.teardown());
-	beforeEach(endPage);
+	beforeEach(startPage);
 
 	it("applies a live property change in place and notifies without a refetch", async () => {
 		const { dispatch, calls } = stubDispatch();
@@ -223,7 +231,7 @@ describe("an open record kept current", () => {
 		await openRecord("Email", "e1", "private");
 		const changed = showing("Email", "e1");
 		handle.emit(quadEvent("Email", "e1", "subject", "Updated"));
-		await flush();
+		await time.idle();
 		expect(recordView("Email", "e1").entity?.vertex.subject).toBe("Updated");
 		expect(changed).toHaveBeenCalled();
 		expect(calls.entity).toBe(1);
@@ -237,7 +245,7 @@ describe("an open record kept current", () => {
 		await openRecord("Email", "e1", "private");
 		expect(recordView("Email", "e1").entity?.vertex[HAS_BODY_EDGE], "the record is read before its body's edge is written").toBeUndefined();
 		handle.emit(quadEvent("Email", "e1", HAS_BODY_EDGE, BODY_ID, BODY_LABEL));
-		await flush();
+		await time.idle();
 		expect(recordView("Email", "e1").entity?.vertex[HAS_BODY_EDGE]).toEqual([LINKED_BODY]);
 		expect(calls.entity).toBe(2);
 	});
@@ -249,11 +257,12 @@ describe("an open record kept current", () => {
 		handle = setupShuTest({ dispatch });
 		showing("Email", "e1");
 		const opened = openRecord("Email", "e1", "private");
-		await flush();
+		await time.idle();
 		handle.emit(quadEvent("Email", "e1", HAS_BODY_EDGE, BODY_ID, BODY_LABEL));
-		await flush();
+		await time.idle();
 		first.resolve(entity("Hi"));
 		await opened;
+		await time.idle();
 		expect(recordView("Email", "e1").entity?.vertex[HAS_BODY_EDGE], "the read that started after the edge was written").toEqual([LINKED_BODY]);
 	});
 
@@ -276,42 +285,38 @@ describe("an open record kept current", () => {
 		showing("Email", "e1");
 		await openRecord("Email", "e1", "private");
 		handle.emit(quadEvent(INVALIDATION_LABEL, invalidation.id, INVALIDATION_EDGE.invalidated, "e1", "Email"));
-		await vi.waitFor(() => expect(recordView("Email", "e1").entity?.stale).toEqual({ invalidation }));
+		await time.idle();
+		expect(recordView("Email", "e1").entity?.stale).toEqual({ invalidation });
 		handle.emit(quadEvent("Email", "e1", "subject", "Rewritten"));
-		await vi.waitFor(() => expect(recordView("Email", "e1").entity?.stale).toEqual({ invalidation: null }));
+		await time.idle();
+		expect(recordView("Email", "e1").entity?.stale).toEqual({ invalidation: null });
 		expect(calls.entity).toBe(3);
 	});
 
-	/** Emits `events` and a field of an open record in one batch, and resolves once the page applied the batch, which a view of that record states. */
-	async function applied(...events: TEvent[]): Promise<void> {
-		await openRecord("Email", "marker", "private");
-		const changed = showing("Email", "marker");
-		for (const event of [...events, quadEvent("Email", "marker", "subject", "applied")]) handle.emit(event);
-		await vi.waitFor(() => expect(changed).toHaveBeenCalled());
-	}
-
 	it("reads a record again once its first read ends where a field of it was written during that read", async () => {
 		const first = Promise.withResolvers<unknown>();
-		const reads = [() => first.promise, () => entity("the marker"), () => entity("Rewritten")];
+		const reads = [() => first.promise, () => entity("Rewritten")];
 		const { dispatch, calls } = stubDispatch({ entity: () => itemAt(reads, calls.entity - 1)() });
 		handle = setupShuTest({ dispatch });
 		showing("Email", "e1");
 		const opened = openRecord("Email", "e1", "private");
-		await vi.waitFor(() => expect(calls.entity).toBe(1));
-		await applied(...["Written", "Rewritten"].map((subject) => quadEvent("Email", "e1", "subject", subject)));
-		expect(calls.entity, "the read under way, and the marker's").toBe(2);
+		for (const subject of ["Written", "Rewritten"]) handle.emit(quadEvent("Email", "e1", "subject", subject));
+		await time.idle();
+		expect(calls.entity, "the read under way").toBe(1);
 		first.resolve(entity("Hi"));
 		await opened;
+		await time.idle();
 		expect(recordView("Email", "e1").entity?.vertex.subject).toBe("Rewritten");
-		expect(calls.entity, "one read follows it, however many writes it missed").toBe(3);
+		expect(calls.entity, "one read follows it, however many writes it missed").toBe(2);
 	});
 
 	it("doesn't read a record no view shows when an edge of it is written, and holds the latest of those records", async () => {
 		const { dispatch, calls } = stubDispatch();
 		handle = setupShuTest({ dispatch });
 		for (let at = 0; at <= MOST_UNSHOWN + 1; at++) await openRecord("Email", `u${at}`, "private");
-		await applied(quadEvent("Email", `u${MOST_UNSHOWN}`, HAS_BODY_EDGE, BODY_ID, BODY_LABEL));
-		expect(calls.entity, "each open, and the marker's").toBe(MOST_UNSHOWN + 3);
+		handle.emit(quadEvent("Email", `u${MOST_UNSHOWN}`, HAS_BODY_EDGE, BODY_ID, BODY_LABEL));
+		await time.idle();
+		expect(calls.entity, "each open alone").toBe(MOST_UNSHOWN + 2);
 		expect(recordView("Email", "u0").status, "the record opened first").toBe(LOAD_STATUS.PENDING);
 		expect(recordView("Email", `u${MOST_UNSHOWN + 1}`).status, "the latest").toBe(LOAD_STATUS.COMPLETED);
 	});
@@ -321,7 +326,7 @@ describe("an open record kept current", () => {
 		handle = setupShuTest({ dispatch });
 		await openRecord("Email", "e1", "private");
 		handle.emit(quadEvent("Email", "e2", "subject", "Other"));
-		await flush();
+		await time.idle();
 		expect(recordView("Email", "e2").status).toBe(LOAD_STATUS.PENDING);
 	});
 });

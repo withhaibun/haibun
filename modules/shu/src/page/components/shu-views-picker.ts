@@ -14,7 +14,7 @@ import { LoadController } from "../controllers/load-controller.js";
 import { linkTpl } from "./ref-navigation.js";
 import { paneHref } from "../derivations/pane-kinds.js";
 import { declaredViews, type TDeclaredView } from "../derivations/declared-views.js";
-import { refusalTpl } from "./load-renders.js";
+import { loadRefusalTpl } from "./load-renders.js";
 
 export class ShuViewsPicker extends ShuElement<typeof EmptyStateSchema> {
 	/** A control doesn't contribute to a conversation's context, since it isn't a view of data. */
@@ -58,10 +58,9 @@ export class ShuViewsPicker extends ShuElement<typeof EmptyStateSchema> {
 	}
 
 	render(): TemplateResult {
-		const refused = this.#domains.render<TemplateResult | string>({ pending: () => "", running: () => "", completed: () => "", failed: (refusal) => refusalTpl(refusal) });
 		// U-DECISION: a row's title is a link to the view's pane, so it reads as a link, opens in a tab or copies like any reference, and
 		// the page opens it beside this pane as it opens every link to a pane.
-		return html`${refused}<ul class="views-list">${this.views.map(
+		return html`${loadRefusalTpl(this.#domains)}<ul class="views-list">${this.views.map(
 			(v) => html`
 			<li class="view-row" data-concern=${SHU_CONCERNS["views-picker-row"]} data-concern-key=${v.component} data-component=${v.component}>
 				<span class="view-title">${linkTpl(paneHref({ paneType: "component", tag: v.component, label: v.title }), v.title)}</span>

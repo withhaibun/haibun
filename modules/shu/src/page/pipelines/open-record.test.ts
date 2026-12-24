@@ -8,6 +8,8 @@ import { levelPath, SEQ_PATH_FIELD, stepRecordOf } from "@haibun/core/lib/seq-pa
 import type { TQuad } from "@haibun/core/lib/quad-types.js";
 import { refusalSaid } from "@haibun/core/lib/rpc-wire.js";
 import { LOAD_STATUS } from "../domains/load.js";
+import { manualClock } from "../../test/setup.js";
+import { LiveReads } from "../adapters/live-reads.js";
 import { followRecord, openRecord, recordView, type TOpenScope, type TRecordStore } from "./open-record.js";
 
 const EMAIL = { label: "Email", id: "e1" };
@@ -16,7 +18,7 @@ const FEATURE_END = quad(SEQ_PATH_LABEL, stepRecordOf({ key: "1", featureNum: 1 
 const WRITTEN = quad(EMAIL.label, EMAIL.id, "subject");
 
 /** Opens a record a view shows, whose first read is refused by a cause that states whether the feature that read its link runs. Every later
- *  read returns the record. Returns the store, the count of reads and what sends an observed quad. */
+ *  read returns the record. Returns the store, the count of reads and what sends an observed quad and makes the live read it causes. */
 async function refusedRecord(featureRuns: boolean) {
 	const cause: TUnheldCause = {
 		cause: REFUSAL_CAUSE.unheld,
@@ -28,6 +30,7 @@ async function refusedRecord(featureRuns: boolean) {
 	let send: (quads: TQuad[]) => void = () => {
 		throw new Error("the open didn't follow the observed quads");
 	};
+	const time = manualClock(0);
 	const readAt = vi
 		.fn<TOpenScope["readAt"]>()
 		.mockResolvedValue({
@@ -42,6 +45,7 @@ async function refusedRecord(featureRuns: boolean) {
 			send = onQuads;
 			return () => undefined;
 		},
+		live: new LiveReads(time.clock),
 		readAt,
 		annotations: { call: () => Promise.reject(new Error("no note is read")), quads: () => Promise.resolve([]), declaresRelation: () => false, properties: () => undefined },
 		report: (message) => {
@@ -51,22 +55,26 @@ async function refusedRecord(featureRuns: boolean) {
 	followRecord(store, { shows: () => EMAIL, changed: () => undefined });
 	await openRecord(scope, EMAIL.label, EMAIL.id, Access.private);
 	expect(recordView(store, EMAIL.label, EMAIL.id).status).toBe(LOAD_STATUS.FAILED);
-	return { readAt, send: (sent: TQuad) => send([sent]), status: () => recordView(store, EMAIL.label, EMAIL.id).status };
+	const sendInTurn = async (sent: TQuad): Promise<void> => {
+		send([sent]);
+		await time.idle();
+	};
+	return { readAt, send: sendInTurn, status: () => recordView(store, EMAIL.label, EMAIL.id).status };
 }
 
 describe("a record whose read was refused", () => {
 	it("is read again as it is written", async () => {
 		const { send, status } = await refusedRecord(false);
-		send(WRITTEN);
-		await vi.waitFor(() => expect(status()).toBe(LOAD_STATUS.COMPLETED));
+		await send(WRITTEN);
+		expect(status()).toBe(LOAD_STATUS.COMPLETED);
 	});
 
 	it("is read again as a feature ends where a later step of a running feature may write it, and isn't where none may", async () => {
 		const awaiting = await refusedRecord(true);
-		awaiting.send(FEATURE_END);
-		await vi.waitFor(() => expect(awaiting.status()).toBe(LOAD_STATUS.COMPLETED));
+		await awaiting.send(FEATURE_END);
+		expect(awaiting.status()).toBe(LOAD_STATUS.COMPLETED);
 		const ended = await refusedRecord(false);
-		ended.send(FEATURE_END);
+		await ended.send(FEATURE_END);
 		expect(ended.readAt).toHaveBeenCalledTimes(1);
 	});
 });

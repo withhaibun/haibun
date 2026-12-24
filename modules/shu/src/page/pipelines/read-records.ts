@@ -114,6 +114,8 @@ export type TPageDensity = Omit<TDensityRequest, "expression"> & { expression?: 
 
 /** A read as the page states it: a record query whose expression the page builds as its parts, or a reader typed as text. */
 export type TPageQuery = Omit<TRecordQueryFields, "expression"> & { bound: TPageBound; expression?: TClassExpression | string };
+/** A page query that states its window's first row, so each later window reads from it. The read states the level it is made at. */
+export type TWindowQuery = Omit<TPageQuery, "accessLevel"> & { offset: number };
 
 /** Returns a page-built expression compiled within `label` by what the catalog declares. The graph the page holds is read only
  *  where the site doesn't respond, so its compiler loads on that path. */

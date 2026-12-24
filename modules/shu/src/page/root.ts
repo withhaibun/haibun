@@ -77,6 +77,7 @@ import { INITIAL_PANES, panesTransition, type TPanesEvent, type TPanesState } fr
 import { liveEventStream, type TLiveStreamSource } from "./adapters/live-event-stream.js";
 import { CarriedEventStream } from "./adapters/carried-event-stream.js";
 import { INITIAL_STREAM_STATUS, STREAM_EVENT, streamTransition, type TStreamEvent, type TStreamStatus } from "./machines/event-stream.js";
+import { LiveReads } from "./adapters/live-reads.js";
 import { INITIAL_REGISTRY, registryTransition, type TRegistryEvent, type TRegistryState } from "./machines/registry.js";
 import type { TReadStepsScope, TRegistryReads } from "./pipelines/read-steps.js";
 import type { TRecordStore } from "./pipelines/open-record.js";
@@ -91,6 +92,7 @@ const EMBEDDER_KEY = "__SHU_EMBEDDER__";
 const PRESENTER_MOUNT_KEY = "__SHU_PRESENTER_MOUNT__";
 const BLIPS_KEY = "__SHU_CLIENT_BLIPS__";
 const EVENT_STREAM_KEY = "__SHU_EVENT_STREAM__";
+const LIVE_READS_KEY = "__SHU_LIVE_READS__";
 const STREAM_STATUS_KEY = "__SHU_STREAM_STATUS__";
 const STREAM_REFUSAL_KEY = "__SHU_STREAM_REFUSAL__";
 const CONDUIT_KEY = "__SHU_CONDUIT__";
@@ -120,6 +122,7 @@ declare global {
 		[PRESENTER_MOUNT_KEY]: TPresenterMount;
 		[BLIPS_KEY]: { ring: TBlipRing; sending: TBlipSending };
 		[EVENT_STREAM_KEY]: { stream?: TEventStream };
+		[LIVE_READS_KEY]: LiveReads;
 		[STREAM_STATUS_KEY]: Machine<TStreamStatus, TStreamEvent>;
 		[STREAM_REFUSAL_KEY]: ICell<string | null>;
 		[CONDUIT_KEY]: { conduit?: TConduit };
@@ -226,16 +229,17 @@ export const pageRegistry = (): Machine<TRegistryState, TRegistryEvent> => pageP
 const registryReads = (): TRegistryReads =>
 	pagePinned(
 		REGISTRY_READS_KEY,
-		() => ({ pending: undefined, againQueued: false, unfollow: undefined }),
+		() => ({ pending: undefined, unfollow: undefined }),
 		(reads) => reads.unfollow?.(),
 	);
 
-/** Returns what a read of actuality's steps reads: the registry, the reads under way, the conduit and the stream. */
+/** Returns what a read of actuality's steps reads: the registry, the reads under way, the conduit, the stream and the page's live reads. */
 export const registryScope = (): TReadStepsScope => ({
 	registry: pageRegistry(),
 	reads: registryReads(),
 	conduit: pageConduit,
 	stream: pageEventStream,
+	live: pageLiveReads,
 	device: pageDeviceStore,
 	log: pageLog,
 });
@@ -306,6 +310,14 @@ export function pageEventStream(): TEventStream {
 	if (!stream) throw new Error(NO_EVENT_STREAM_REFUSAL);
 	return stream;
 }
+
+/** Returns the page's live reads: what a view reads again as the stream reports a change of it, one at a time across the page's bundles. */
+export const pageLiveReads = (): LiveReads =>
+	pagePinned(
+		LIVE_READS_KEY,
+		() => new LiveReads(pageClock()),
+		(live) => live.end(),
+	);
 
 const installedHydration = () => pagePinned(HYDRATION_KEY, () => ({ hydration: undefined }));
 

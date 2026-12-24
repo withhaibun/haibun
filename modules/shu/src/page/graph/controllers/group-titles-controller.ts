@@ -3,6 +3,7 @@
  * Each is read once, the records of a type together through the graph query, and titled by the display-label rule its type declares.
  * A record is read again once a later quad of it is stated.
  */
+import { AccessQuery } from "@haibun/core/lib/domains/resources.js";
 import { MAX_REACHING_RECORDS, pageBound } from "@haibun/core/lib/quad-types.js";
 import { EDGES_FIELD, type TIndividualWithEdges } from "@haibun/core/lib/records/domains/individual-with-edges.js";
 import { curieOf } from "@haibun/core/lib/records/domains/unit.js";
@@ -10,7 +11,6 @@ import { getRels, getTitledBy } from "../../controllers/catalog-controller.js";
 import { reportToRun } from "../../controllers/client-log-controller.js";
 import { queryRead } from "../../controllers/read-controller.js";
 import { idOf, titleOfRead } from "../../controllers/record-controller.js";
-import { appAccessLevel } from "../../controllers/view-query-controller.js";
 import type { TGroupRecord } from "../derivations/grouping.js";
 
 const SOURCE = "graph-group-titles";
@@ -41,14 +41,7 @@ export class GroupTitlesController {
 
 	async #readNamed(label: string, ids: string[]): Promise<void> {
 		const through = getTitledBy(label)?.through === true;
-		const read = await queryRead({
-			label,
-			named: ids,
-			bound: pageBound(ids.length),
-			accessLevel: appAccessLevel(),
-			skipCount: true,
-			...(through ? { withEdges: ids.length } : {}),
-		});
+		const read = await queryRead({ label, named: ids, bound: pageBound(ids.length), accessLevel: AccessQuery.all, skipCount: true, ...(through ? { withEdges: ids.length } : {}) });
 		if (!read.ok) {
 			// Removed from the records read, so the next repaint reads them again.
 			for (const id of ids) this.#asked.delete(curieOf({ label, id }));

@@ -47,6 +47,17 @@ export type TClock = {
 	frame(fn: () => void): () => void;
 };
 
+/** A read of what a view shows, which the view holds as one function, so its changes ask for one read. It handles its own failure. */
+export type TLiveRead = () => Promise<unknown>;
+
+/** The page's live reads: what it reads again because the event stream reported a change of what it shows, one at a time. */
+export type TLiveReads = {
+	/** Makes `read` again in its turn. A change while it waits for its turn doesn't add a read, and a change while it is under way adds one after it. */
+	again(read: TLiveRead): void;
+	/** Withdraws `read` where it waits for its turn, as where a read that starts now reads the change. Returns whether it waited. */
+	withdraw(read: TLiveRead): boolean;
+};
+
 /** The page's location. */
 export type TLocation = {
 	/** Returns the address's hash. */

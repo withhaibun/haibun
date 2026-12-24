@@ -7,7 +7,8 @@ export function browserLocation(page: Window): TLocation {
 	 *  browsers. Its views read the hash the page holds, so the refusal leaves the address as it arrived. */
 	const written = (write: (data: null, unused: string, url: string) => void, hash: string): void => {
 		try {
-			write.call(page.history, null, "", hash);
+			// The history keeps the current address, its hash included, where it is given an empty one, so an empty hash is written as a bare "#".
+			write.call(page.history, null, "", hash === "" ? "#" : hash);
 		} catch (err) {
 			if (!(err instanceof DOMException && err.name === "SecurityError")) throw err;
 		}

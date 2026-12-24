@@ -135,7 +135,7 @@ export const FilterColumnSchema = z.object({
 
 // --- Breadcrumb ---
 
-export const BreadcrumbSchema = z.object({ queryLabel: z.string(), columns: z.array(z.string()), activeIndex: z.number(), hasSync: z.boolean() });
+export const BreadcrumbSchema = z.object({ queryLabel: z.string(), columns: z.array(z.string()), activeIndex: z.number() });
 
 // --- Permissions ---
 

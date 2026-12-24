@@ -3,7 +3,6 @@
  *
  * Trail: [query label] › [column 1] › [column 2] › ...
  * Clicking a crumb dispatches `breadcrumb-nav` with { index, subject }.
- * Sync indicator shown on the query crumb when new data is available.
  */
 import { html, css, type TemplateResult } from "lit";
 import { ShuElement, type TLinkedData } from "./shu-element.js";
@@ -28,25 +27,16 @@ class ShuBreadcrumb extends ShuElement<typeof BreadcrumbSchema> {
 			.crumb:hover { color: var(--shu-fg); text-decoration: underline; }
 			.crumb.active { background: var(--shu-accent); color: var(--shu-accent-fg); font-weight: 500; }
 			.crumb-sep { color: var(--shu-fg-faded); padding: 0 var(--shu-space-1); flex-shrink: 0; }
-			.sync-btn { background: none; border: none; cursor: pointer; padding: 0 var(--shu-space-2); color: var(--shu-accent); font-weight: 700; font-size: inherit; animation: sync-pulse 2s ease-in-out infinite; }
-			.sync-btn:hover { color: var(--shu-accent); filter: brightness(0.85); }
-			@keyframes sync-pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.6; } }
 		`,
 	];
 
 	constructor() {
-		super(BreadcrumbSchema, { queryLabel: NOTHING_SELECTED_LABEL, columns: [], activeIndex: 0, hasSync: false });
+		super(BreadcrumbSchema, { queryLabel: NOTHING_SELECTED_LABEL, columns: [], activeIndex: 0 });
 	}
 
 	/** Replace the trail in one batched mutation. Renamed from the original `update` to avoid clashing with Lit's reactive `update(changedProperties)` lifecycle method. */
 	setTrail(queryLabel: string, columns: string[], activeIndex: number): void {
 		this.setState({ queryLabel: queryLabel || NOTHING_SELECTED_LABEL, columns, activeIndex: Math.min(activeIndex, columns.length) });
-	}
-
-	/** Show or hide the sync-available indicator. */
-	setSyncAvailable(available: boolean): void {
-		if (this.state.hasSync === available) return;
-		this.setState({ hasSync: available });
 	}
 
 	get activeIndex(): number {
@@ -61,13 +51,7 @@ class ShuBreadcrumb extends ShuElement<typeof BreadcrumbSchema> {
 
 	private stopProp = (e: Event): void => {
 		const target = e.composedPath()[0] as HTMLElement | undefined;
-		if (target?.closest(".crumb") || target?.closest(".sync-btn")) e.stopPropagation();
-	};
-
-	private onSync = (e: Event): void => {
-		e.stopPropagation();
-		this.setState({ hasSync: false });
-		this.dispatchEvent(new CustomEvent("sync-request", { bubbles: true, composed: true }));
+		if (target?.closest(".crumb")) e.stopPropagation();
 	};
 
 	private onCrumb =
@@ -80,10 +64,10 @@ class ShuBreadcrumb extends ShuElement<typeof BreadcrumbSchema> {
 		};
 
 	render(): TemplateResult {
-		const { queryLabel, columns, activeIndex, hasSync } = this.state;
+		const { queryLabel, columns, activeIndex } = this.state;
 		const crumbs = [queryLabel, ...columns.map((c) => c.replace(/^Email:/, ""))];
 		// The search's entry states the type the search reads and what it found.
-		return html`${crumbs.map((label, i) => html`${i > 0 ? html`<span class="crumb-sep">›</span>` : ""}<span class=${i === activeIndex ? "crumb active" : "crumb"} data-index=${i} title=${label} @click=${this.onCrumb(i)}>${i === 0 && hasSync ? html`<button class="sync-btn" title="New data available, click to refresh" @click=${this.onSync}>⟳</button>` : ""}${label}</span>`)}`;
+		return html`${crumbs.map((label, i) => html`${i > 0 ? html`<span class="crumb-sep">›</span>` : ""}<span class=${i === activeIndex ? "crumb active" : "crumb"} data-index=${i} title=${label} @click=${this.onCrumb(i)}>${label}</span>`)}`;
 	}
 }
 

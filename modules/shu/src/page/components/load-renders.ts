@@ -1,18 +1,37 @@
-/** What a view renders of a read it shows while the read is under way and where it was refused: a read's refusal carries its
- *  own remedy, so a read again names the failed call the reader re-calls. */
+/** What a view draws of a read (`page/controllers/load-controller.ts`): a wait before and while it is under way, what it completed with, and its
+ *  refusal, whose remedy names the call the reader makes again. A read again that failed leaves the view on what an earlier read returned, so its
+ *  refusal is drawn above that, whichever view draws it. */
 import { html, nothing, type TemplateResult } from "lit";
+import type { LoadController } from "../controllers/load-controller.js";
+import { LOAD_STATUS } from "../domains/load.js";
 import type { TPageRefusal } from "../domains/refusal.js";
 import "./shu-refusal.js";
 import "./shu-spinner.js";
-import { waitingTpl } from "./empty-state.js";
+import { emptyState, waitingTpl } from "./empty-state.js";
+
+/** The statement above what an earlier read returned that the last read was refused. */
+export const READ_EARLIER = "The last read was refused, so this shows what an earlier one returned.";
+
+/** What a view draws in place of the wait before a read starts, or of a refusal alone. */
+type TOwnRenders = { pending?: () => TemplateResult | typeof nothing; failed?: (refusal: TPageRefusal) => TemplateResult };
 
 /** A read's refusal, whose remedy the refusal renders as its control. */
 export const refusalTpl = (refusal: TPageRefusal): TemplateResult => html`<shu-refusal .refusal=${refusal}></shu-refusal>`;
 
-/** The renders of a read a view shows other than what it completes with: a spinner before the read, a spinner that states
- *  `reading` during it, and its refusal, with its remedy as its control. */
-export const loadRenders = (reading: TemplateResult) => ({
-	pending: (): TemplateResult => waitingTpl(nothing),
-	running: (): TemplateResult => waitingTpl(html`${reading}…`),
-	failed: (refusal: TPageRefusal): TemplateResult => refusalTpl(refusal),
-});
+/** The refusal of a read again, above what the view still shows of an earlier read. */
+export const readEarlierTpl = (refusal: TPageRefusal): TemplateResult => emptyState({ message: READ_EARLIER, next: refusalTpl(refusal) });
+
+/** The read `load`: a wait that states `reading`, what `completed` draws of what the read completed with, and its refusal. */
+export const loadTpl = <T>(
+	load: LoadController<T>,
+	reading: TemplateResult,
+	completed: (page: T) => unknown,
+	{ pending = () => waitingTpl(nothing), failed = refusalTpl }: TOwnRenders = {},
+): TemplateResult =>
+	html`${load.missed === undefined ? nothing : readEarlierTpl(load.missed)}${load.render<unknown>({ pending, running: () => waitingTpl(html`${reading}…`), completed, failed })}`;
+
+/** The refusal of the read `load`, for a view that draws what the read returns elsewhere, and nothing where the last read wasn't refused. */
+export function loadRefusalTpl<T>({ missed, state }: LoadController<T>): TemplateResult | typeof nothing {
+	if (missed !== undefined) return readEarlierTpl(missed);
+	return state.status === LOAD_STATUS.FAILED ? refusalTpl(state.refusal) : nothing;
+}

@@ -569,27 +569,45 @@ export function storeFields(tag: string, key: string, fields: Record<string, unk
 	pagePreferences().flush();
 }
 
-/** A clock a test advances: its instant moves only by `advance`, which runs each delay and frame due by then, in order. */
-export function manualClock(start: number): { clock: TClock; advance(ms: number): void } {
+/** Resolves once the promises and events under way have settled. */
+const settled = (): Promise<void> => new Promise((resolve) => setTimeout(resolve));
+
+/** A clock a test moves, which runs each delay and frame as its instant reaches it, in order. `advance` moves it by `ms`. `turn` moves it to the
+ *  instant the first of them is due, once what is under way has settled, and resolves once what that one starts has settled, with whether one was
+ *  held. `idle` takes a turn until none is held. */
+export function manualClock(start: number): { clock: TClock; advance(ms: number): void; turn(): Promise<boolean>; idle(): Promise<void> } {
 	let now = start;
-	let next = 0;
+	let held = 0;
 	const due = new Map<number, { at: number; fn: () => void }>();
 	const hold = (at: number, fn: () => void): (() => void) => {
-		const id = next++;
+		const id = held++;
 		due.set(id, { at, fn });
 		return () => due.delete(id);
 	};
+	const advance = (ms: number): void => {
+		const until = now + ms;
+		for (let first = earliest(due, until); first !== undefined; first = earliest(due, until)) {
+			const [id, { at, fn }] = first;
+			due.delete(id);
+			now = at;
+			fn();
+		}
+		now = until;
+	};
+	const turn = async (): Promise<boolean> => {
+		await settled();
+		const first = earliest(due, Number.POSITIVE_INFINITY);
+		if (first === undefined) return false;
+		advance(first[1].at - now);
+		await settled();
+		return true;
+	};
 	return {
 		clock: { now: () => now, elapsed: () => now, after: (ms, fn) => hold(now + ms, fn), frame: (fn) => hold(now, fn) },
-		advance: (ms) => {
-			const until = now + ms;
-			for (let first = earliest(due, until); first !== undefined; first = earliest(due, until)) {
-				const [id, { at, fn }] = first;
-				due.delete(id);
-				now = at;
-				fn();
-			}
-			now = until;
+		advance,
+		turn,
+		idle: async () => {
+			while (await turn());
 		},
 	};
 }

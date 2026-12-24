@@ -5,7 +5,7 @@ import * as OpenRecord from "../pipelines/open-record.js";
 import type { TWritten } from "../pipelines/call-step.js";
 import { unreadView, type TAnnotationDraft, type TEntityView } from "../domains/entity.js";
 import { LOAD_STATUS } from "../domains/load.js";
-import { hasEventStream, pageRecords } from "../root.js";
+import { hasEventStream, pageLiveReads, pageRecords } from "../root.js";
 import { callStep, recordReadAt } from "./read-controller.js";
 import { subscribeBatchedEvents } from "./event-stream-controller.js";
 import { isOffline } from "./hydration-controller.js";
@@ -13,11 +13,12 @@ import { reportToRun } from "./client-log-controller.js";
 import { cachedGraph } from "../client-cache/controllers/device-controller.js";
 import { getConcernCatalog, getRels } from "./catalog-controller.js";
 
-/** What an open of a record reads: the page's records, its reads and calls, its stream of observed quads, and its report. */
+/** What an open of a record reads: the page's records, its reads and calls, its stream of observed quads, its live reads, and its report. */
 const scope = (): OpenRecord.TOpenScope => ({
 	store: pageRecords(),
 	offline: isOffline(),
 	subscribe: hasEventStream() ? ({ onQuads, onReconnect }) => subscribeBatchedEvents({ onBatch: (events) => onQuads(extractQuadsFromEvents(events)), onReconnect }) : undefined,
+	live: pageLiveReads(),
 	readAt: recordReadAt,
 	annotations: {
 		call: callStep,

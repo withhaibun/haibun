@@ -1,20 +1,20 @@
 /**
- * TypeChangesController: notifies a view where the type it shows gained or changed a record. The view states the type it follows, and the
- * controller calls `changed` once for each announced batch that writes a record of that type and of no other, and once as the stream opens again
- * after a break, since the view didn't observe the writes between.
+ * TypeChangesController: notifies a view where a type it shows gained or changed a record. The view states the types it follows, and the
+ * controller calls `changed` with those an announced batch writes a record of, and with all of them as the stream opens again after a break,
+ * since the view didn't observe the writes between.
  */
 import type { ReactiveController, ReactiveControllerHost } from "lit";
-import { extractQuadsFromEvents } from "@haibun/core/lib/steps/derivations/quad-events.js";
+import { typesWritten } from "@haibun/core/lib/steps/derivations/quad-events.js";
 import { hasEventStream, subscribeBatchedEvents } from "./event-stream-controller.js";
 
 export class TypeChangesController implements ReactiveController {
 	private unsubscribe: (() => void) | null = null;
 
-	/** `followed` returns the type the view follows now, or undefined where it follows none. */
+	/** `followed` returns the types the view follows now, none where it follows no type. */
 	constructor(
 		host: ReactiveControllerHost,
-		private readonly followed: () => string | undefined,
-		private readonly changed: () => void,
+		private readonly followed: () => ReadonlySet<string>,
+		private readonly changed: (types: ReadonlySet<string>) => void,
 	) {
 		host.addController(this);
 	}
@@ -23,17 +23,19 @@ export class TypeChangesController implements ReactiveController {
 		if (!hasEventStream()) return;
 		this.unsubscribe = subscribeBatchedEvents({
 			onBatch: (events) => {
-				const type = this.followed();
-				if (type !== undefined && extractQuadsFromEvents(events).some(({ namedGraph }) => namedGraph === type)) this.changed();
+				const followed = this.followed();
+				if (followed.size > 0) this.notify([...typesWritten(events)].filter((type) => followed.has(type)));
 			},
-			onReconnect: () => {
-				if (this.followed() !== undefined) this.changed();
-			},
+			onReconnect: () => this.notify([...this.followed()]),
 		});
 	}
 
 	hostDisconnected(): void {
 		this.unsubscribe?.();
 		this.unsubscribe = null;
+	}
+
+	private notify(types: readonly string[]): void {
+		if (types.length > 0) this.changed(new Set(types));
 	}
 }

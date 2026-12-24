@@ -44,23 +44,16 @@ import {
 	type TStoredRegistry,
 } from "../controllers/device-controller.js";
 import { renderedAt } from "../derivations/rendered-rows.js";
-import { ClockController } from "../../controllers/clock-controller.js";
 import { TimelineViewController } from "../../controllers/timeline-view-controller.js";
 import { AS_NOTE } from "@haibun/core/lib/domains/vocabularies.js";
 import { LoadController } from "../../controllers/load-controller.js";
 import { readOutcome } from "../../controllers/read-controller.js";
-import { refusalTpl } from "../../components/load-renders.js";
-
-/** The name of the delay before the column reads the device again. */
-const DEVICE_READ = "device-read";
+import { loadRefusalTpl } from "../../components/load-renders.js";
 
 /** The keyed page targets of the view's values. */
 type TCacheKeyed = "client-cache-live" | "client-cache-source" | "client-cache-actuality" | "client-cache-idb" | "client-cache-graph";
 /** A value's page target, keyed by `key`. */
 const cacheId = (local: TCacheKeyed, key: string): TPageConcern => pageConcern(local, key);
-/** How soon after a change the device is read again: the stream can change many times a second, the device once in this.
- *  Short enough that what the device caches is reported as it happens, long enough that a burst is one read. */
-const DEVICE_READ_DELAY_MS = 150;
 
 const at = (t: number | undefined): string => (t === undefined || !Number.isFinite(t) ? "" : new Date(t).toISOString().slice(11, 23));
 /** The feature the actuality feature being read declared, from its first rows a view has read. An actuality feature declares its feature at
@@ -126,8 +119,7 @@ export class ShuClientCacheColumn extends ShuElement<typeof ClientCacheColumnSch
 	/** The instant this view shows, which is the page's time cursor or the moment `data-snapshot-time` states. */
 	readonly #timeline = new TimelineViewController(this);
 	#unsubscribes = new Map<ActualitySource, () => void>();
-	/** What the device holds. A read that starts while one is under way replaces it, so what changed since is read, and the last
-	 *  read the view shows is the device's latest. */
+	/** What the device holds. */
 	readonly #device = new LoadController<TDeviceRead>(this, () =>
 		readOutcome(async () => {
 			const [held, databases, registry, graphs] = await Promise.all([actualitiesHeld(), deviceSummary(), pageDeviceStore().registry(), graphSaturations()]);
@@ -155,7 +147,6 @@ export class ShuClientCacheColumn extends ShuElement<typeof ClientCacheColumnSch
 	get #graphs(): TGraphHeld[] {
 		return this.#read.graphs;
 	}
-	readonly #clock = new ClockController(this);
 	#liveByLevel = new Map<string, { count: number; newest?: number }>(); // what the live stream delivered since this view opened
 	#openedAt = 0; // the device's time when this view opened: what "since this view opened" is measured from
 	#deleted: { actuality: string; records: number } | undefined; // what the last deletion removed
@@ -242,7 +233,7 @@ export class ShuClientCacheColumn extends ShuElement<typeof ClientCacheColumnSch
 	protected override onConnected(): void {
 		this.#openedAt = Date.now();
 		this.#watchSources();
-		void this.#readDevice(); // the device at once on open; after changes, at the bounded cadence
+		void this.#device.refresh(); // the device at once on open; after changes, in its turn among the page's live reads
 		// A source made from now on (a view opened at another level) is watched from the moment it exists.
 		this.autoTeardown(subscribeActualitySources(() => this.#changed()));
 		// An actuality feature the reader chose, or a new one the server began: both change what every view reads.
@@ -262,6 +253,7 @@ export class ShuClientCacheColumn extends ShuElement<typeof ClientCacheColumnSch
 					}
 					this.#changed();
 				},
+				onReconnect: () => this.#changed(),
 			}),
 		);
 		this.autoTeardown(() => {
@@ -270,11 +262,11 @@ export class ShuClientCacheColumn extends ShuElement<typeof ClientCacheColumnSch
 		});
 	}
 
-	/** Something moved: what is in memory shows at once; the device is read again soon, once for however many changes. */
+	/** Something moved: what is in memory shows at once, and the device is read again in its turn, once for however many changes. */
 	#changed(): void {
 		this.#watchSources();
 		this.requestUpdate();
-		this.#clock.coalesce(DEVICE_READ, DEVICE_READ_DELAY_MS, () => void this.#readDevice());
+		this.#device.reread();
 	}
 
 	/** Every source built so far is watched for its changes (a page landing, the extent growing, a new actuality). */
@@ -286,11 +278,6 @@ export class ShuClientCacheColumn extends ShuElement<typeof ClientCacheColumnSch
 				src.subscribe(() => this.#changed()),
 			);
 		}
-	}
-
-	/** Reads the device again, keeping what it shows until the read completes. */
-	async #readDevice(): Promise<void> {
-		await this.#device.refresh();
 	}
 
 	/** Delete one actuality this device holds, and report what went. The actuality being read doesn't have a control for it:
@@ -308,7 +295,7 @@ export class ShuClientCacheColumn extends ShuElement<typeof ClientCacheColumnSch
 			(error: unknown) => ({ error: deleteFailedSaid(held.actuality, errorDetail(error)) }),
 		);
 		if ("error" in deleting) {
-			this.#deleteRefused = { error: deleting.error, remedy: readPageAgain(THE_HELD_ACTUALITIES, () => void this.#readDevice()) };
+			this.#deleteRefused = { error: deleting.error, remedy: readPageAgain(THE_HELD_ACTUALITIES, () => void this.#device.refresh()) };
 			return this.requestUpdate();
 		}
 		// The read after the deletion replaces a read begun before it, which still lists the actuality.
@@ -410,7 +397,7 @@ export class ShuClientCacheColumn extends ShuElement<typeof ClientCacheColumnSch
 			<p class="status" data-concern=${SHU_CONCERNS["client-cache-status"]}>
 				<span>Server ${respondedAt === undefined ? "has not responded" : `last responded at ${at(respondedAt)}`}</span>
 				<span>${this.#deviceRead ? `${this.#held.length} actualities held` : "Reading device"}</span>
-				${this.#device.render<TemplateResult | typeof nothing>({ pending: () => nothing, running: () => nothing, completed: () => nothing, failed: (refusal) => refusalTpl(refusal) })}
+				${loadRefusalTpl(this.#device)}
 				<span>Cursor ${cursor === null ? CURSOR_LIVE_EDGE : at(cursor)}</span>
 			</p>
 			${this.#section(

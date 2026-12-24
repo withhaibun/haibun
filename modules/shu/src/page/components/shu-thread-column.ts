@@ -40,7 +40,7 @@ import { addsToSelection } from "../derivations/pane-kinds.js";
 import type { TThreadEdge, TThreadVertex } from "../domains/related-records.js";
 import { relatedRecords } from "../controllers/read-controller.js";
 import { LoadController } from "../controllers/load-controller.js";
-import { loadRenders } from "./load-renders.js";
+import { loadTpl } from "./load-renders.js";
 import { emptyState } from "./empty-state.js";
 import { AS_ORDERED_COLLECTION } from "@haibun/core/lib/domains/vocabularies.js";
 
@@ -243,10 +243,7 @@ export class ShuThreadColumn extends ShuElement<typeof ThreadColumnSchema> {
 	 *  to their type. */
 	render(): TemplateResult {
 		const { individualId } = this.state;
-		return this.#thread.render({
-			...loadRenders(html`Reading the thread of ${individualId}`),
-			completed: (thread) => (thread.length ? this.threadTemplate() : this.unrepliedTpl()),
-		});
+		return loadTpl(this.#thread, html`Reading the thread of ${individualId}`, (thread) => (thread.length ? this.threadTemplate() : this.unrepliedTpl()));
 	}
 
 	/** The record the thread was read from, or for items the column was given, their type, which doesn't have a reply. */

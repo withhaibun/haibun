@@ -1,18 +1,34 @@
-import { describe, expect, it, vi } from "vitest";
+// @vitest-environment jsdom
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ReactiveController, ReactiveControllerHost } from "lit";
+import { installClock } from "../root.js";
+import { manualClock, newPage } from "../../test/setup.js";
 import { LoadController } from "./load-controller.js";
+import { LiveReadController } from "./live-read-controller.js";
+import { changeHash, HASH_WRITE, onHashChanged } from "./hash-controller.js";
+import { appAccessLevel, selectAccessLevel } from "./view-query-controller.js";
+import { Access, AccessQuery } from "@haibun/core/lib/domains/resources.js";
 import type { TCallOutcome } from "../pipelines/call-step.js";
+
+let time: ReturnType<typeof manualClock>;
+beforeEach(() => {
+	newPage();
+	time = manualClock(0);
+	installClock(time.clock);
+	changeHash("", HASH_WRITE.replacement);
+});
 
 /** A view that holds its controllers, as a Lit element does, and connects and disconnects them. */
 const aHost = () => {
 	const controllers: ReactiveController[] = [];
+	const requestUpdate = vi.fn();
 	const host: ReactiveControllerHost = {
 		addController: (controller) => void controllers.push(controller),
 		removeController: () => undefined,
-		requestUpdate: () => undefined,
+		requestUpdate,
 		updateComplete: Promise.resolve(true),
 	};
-	return { host, connect: () => controllers.forEach((c) => c.hostConnected?.()), disconnect: () => controllers.forEach((c) => c.hostDisconnected?.()) };
+	return { host, requestUpdate, connect: () => controllers.forEach((c) => c.hostConnected?.()), disconnect: () => controllers.forEach((c) => c.hostDisconnected?.()) };
 };
 
 /** A read that waits until the test ends it, and keeps the signal each run passed it. */
@@ -91,51 +107,104 @@ describe("a view's read (item C12)", () => {
 		const first = load.run();
 		ends[0]?.({ ok: false, refusal: { error: "the tasks form a cycle" } });
 		await first;
-		const second = load.reread();
+		load.reread();
+		await time.turn();
 		expect(shown(), "while the second read is under way").toBe("the tasks form a cycle");
 		ends[1]?.({ ok: false, refusal: { error: "two other tasks form a cycle" } });
-		expect(await second).toEqual({ error: "two other tasks form a cycle" });
-		expect(shown()).toBe("two other tasks form a cycle");
-		const third = load.reread();
+		await vi.waitFor(() => expect(shown()).toBe("two other tasks form a cycle"));
+		load.reread();
+		await time.turn();
 		ends[2]?.({ ok: true, value: "the tasks in order" });
-		expect(await third).toBeUndefined();
-		expect(shown()).toBe("the tasks in order");
+		await vi.waitFor(() => expect(shown()).toBe("the tasks in order"));
 	});
 
-	it("reads a change during a read under way once that read ends, without stopping it, however many changes it notes", async () => {
-		const { host } = aHost();
-		const { signals, ends, read } = heldReads();
+	it("states the refusal of a later read beside what an earlier read completed with, until a read completes", async () => {
+		const { ends, read } = heldReads();
+		const { host, requestUpdate } = aHost();
 		const load = new LoadController(host, read);
 		load.hold("held");
-		const first = load.reread();
-		void load.reread();
-		void load.reread();
-		expect(signals, "the changes don't start a read beside the read under way").toHaveLength(1);
+		requestUpdate.mockClear();
+		load.reread();
+		await time.turn();
+		ends[0]?.({ ok: false, refusal: { error: "the site refused" } });
+		await vi.waitFor(() => expect(load.missed).toEqual({ error: "the site refused" }));
+		expect(load.page).toBe("held");
+		expect(requestUpdate, "the view draws again, so its reader is told").toHaveBeenCalled();
+		load.reread();
+		await time.turn();
+		expect(load.missed, "while the next read is under way").toEqual({ error: "the site refused" });
+		ends[1]?.({ ok: true, value: "read again" });
+		await vi.waitFor(() => expect(load.page).toBe("read again"));
+		expect(load.missed).toBeUndefined();
+	});
+
+	it("reads a change in its turn, and a change during that read once the read ends, without stopping it, however many changes it notes", async () => {
+		const { signals, ends, read } = heldReads();
+		const load = new LoadController(aHost().host, read);
+		load.hold("held");
+		load.reread();
+		load.reread();
+		expect(signals, "a change waits for its turn among the page's live reads").toHaveLength(0);
+		await time.turn();
+		expect(signals, "and the changes of one burst are one read").toHaveLength(1);
+		load.reread();
+		load.reread();
+		await time.turn();
+		expect(signals, "the changes during the read don't start a read beside it").toHaveLength(1);
 		expect(signals[0]?.aborted, "nor stop it").toBe(false);
 		ends[0]?.({ ok: true, value: "first" });
-		await Promise.resolve();
-		await Promise.resolve();
-		expect(load.page).toBe("first");
+		await vi.waitFor(() => expect(load.page).toBe("first"));
+		await time.turn();
 		expect(signals, "one read follows for the changes").toHaveLength(2);
 		ends[1]?.({ ok: true, value: "second" });
-		expect(await first).toBeUndefined();
-		expect(load.page).toBe("second");
+		await vi.waitFor(() => expect(load.page).toBe("second"));
+		await time.turn();
 		expect(signals, "and no read after it without a change").toHaveLength(2);
 	});
 
-	it.each(["run", "refresh"] as const)("reads a change during a %s once that read ends", async (started) => {
+	it.each(["run", "refresh"] as const)("reads a change during a %s in its turn once that read ends", async (started) => {
 		const { signals, ends, read } = heldReads();
 		const load = new LoadController(aHost().host, read);
 		if (started === "refresh") load.hold("held");
 		const first = load[started]();
-		void load.reread();
+		load.reread();
+		await time.turn();
 		expect(signals, "the read under way isn't stopped").toHaveLength(1);
 		ends[0]?.({ ok: true, value: "before the change" });
-		await vi.waitFor(() => expect(signals).toHaveLength(2));
+		await first;
+		await time.turn();
+		expect(signals).toHaveLength(2);
 		expect(load.page, "what the first read returned shows until the second ends").toBe("before the change");
 		ends[1]?.({ ok: true, value: "after the change" });
-		await first;
-		expect(load.page).toBe("after the change");
+		await vi.waitFor(() => expect(load.page).toBe("after the change"));
+	});
+
+	it.each(["run", "refresh"] as const)("reads a change that waits for its turn through a %s, which starts at once", async (started) => {
+		const { signals, read } = heldReads();
+		const load = new LoadController(aHost().host, read);
+		load.hold("held");
+		load.reread();
+		void load[started]();
+		expect(signals).toHaveLength(1);
+		await time.turn();
+		expect(signals, "the change isn't read a second time").toHaveLength(1);
+	});
+
+	it("reads no change that waits for its turn once the view stops the read, and reads it as the view returns to the page", async () => {
+		const { host, connect, disconnect } = aHost();
+		const { signals, read } = heldReads();
+		const load = new LoadController(host, read);
+		load.hold("held");
+		load.reread();
+		load.stop();
+		await time.turn();
+		expect(signals, "a view that no longer shows the read").toHaveLength(0);
+		load.reread();
+		disconnect();
+		await time.turn();
+		expect(signals, "a view that left the page").toHaveLength(0);
+		connect();
+		expect(signals, "and returned to it").toHaveLength(1);
 	});
 
 	it("reads again as the view returns where a refresh was under way as it left, and keeps what it shows", async () => {
@@ -173,5 +242,79 @@ describe("a view's read (item C12)", () => {
 		ends[3]?.({ ok: false, refusal: { error: "refused again" } });
 		await load.settled().catch(() => undefined);
 		expect(ended).toEqual(["current", "refused again"]);
+	});
+});
+
+describe("a view's read and the page's access level", () => {
+	/** A view of one read that ends at once with the level it was read at, on the page. */
+	const levelsRead = () => {
+		const view = aHost();
+		const levels: string[] = [];
+		const load = new LoadController<string>(view.host, () => {
+			levels.push(appAccessLevel());
+			return Promise.resolve({ ok: true, value: appAccessLevel() });
+		});
+		view.connect();
+		return { ...view, levels, load };
+	};
+
+	it("reads again once a reader chooses another level, and shows what it read at the earlier level until then", async () => {
+		const { levels, load } = levelsRead();
+		selectAccessLevel(Access.private);
+		await time.idle();
+		expect(levels, "a read that hasn't started isn't made for a change of the level").toEqual([]);
+		await load.run();
+		selectAccessLevel(Access.public);
+		expect(load.page).toBe(Access.private);
+		await time.idle();
+		expect([levels, load.page]).toEqual([[Access.private, Access.public], Access.public]);
+		changeHash("#?access=public&col=shu-monitor-column", HASH_WRITE.navigation);
+		await time.idle();
+		expect(levels, "a change of the panes doesn't read").toHaveLength(2);
+	});
+
+	it("doesn't read twice where the view starts its own read as the level changes", async () => {
+		const { levels, load } = levelsRead();
+		await load.run();
+		const stop = onHashChanged(() => void load.run());
+		selectAccessLevel(Access.private);
+		await time.idle();
+		stop();
+		expect(levels).toEqual([AccessQuery.all, Access.private]);
+	});
+
+	it("reads at the level chosen while its view was off the page, as the view returns", async () => {
+		const { levels, load, connect, disconnect } = levelsRead();
+		await load.run();
+		disconnect();
+		selectAccessLevel(Access.private);
+		await time.idle();
+		expect(levels).toHaveLength(1);
+		connect();
+		await time.idle();
+		expect(levels).toEqual([AccessQuery.all, Access.private]);
+	});
+
+	it("leaves what the view was given, and what a view stopped or ended, as it is", async () => {
+		const [given, stopped, ended] = [levelsRead(), levelsRead(), levelsRead()];
+		for (const { load } of [given, stopped, ended]) await load.run();
+		given.load.hold("what a pane was opened with");
+		stopped.load.stop();
+		ended.load.end();
+		selectAccessLevel(Access.private);
+		await time.idle();
+		expect([given.levels, stopped.levels, ended.levels].map(({ length }) => length)).toEqual([1, 1, 1]);
+	});
+
+	it("reads a live read again at once, and only where the view has made it", () => {
+		const [made, unmade] = [vi.fn(), vi.fn()].map((read) => ({ read, view: aHost() }));
+		if (made === undefined || unmade === undefined) throw new Error("the test holds no reads");
+		const live = new LiveReadController(made.view.host, () => Promise.resolve(made.read()));
+		new LiveReadController(unmade.view.host, () => Promise.resolve(unmade.read()));
+		for (const { view } of [made, unmade]) view.connect();
+		live.began();
+		selectAccessLevel(Access.private);
+		time.advance(0);
+		expect([made.read.mock.calls.length, unmade.read.mock.calls.length]).toEqual([1, 0]);
 	});
 });

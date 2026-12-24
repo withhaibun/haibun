@@ -47,7 +47,7 @@ import { authorityPort, openPageAuthority, pageMay } from "../src/page/authority
 import { holdInvocationSigner } from "../src/page/authority/root.js";
 import { signerLoadedOnFirstUse } from "../src/page/authority/adapters/invocation-signer-loaded.js";
 import { conduit } from "../src/page/controllers/conduit-controller.js";
-import { getHash, HASH_WRITE, writeHash } from "../src/page/controllers/hash-controller.js";
+import { getHash, HASH_WRITE, changeHash } from "../src/page/controllers/hash-controller.js";
 import { pageBlipChannel } from "../src/page/controllers/blip-controller.js";
 import { ACTIVE_PARAM, COLUMN_PARAM, hashFromQuery, hashParams, hashWithColumns } from "../src/page/derivations/address.js";
 import { reads } from "../src/page/domains/links.js";
@@ -102,7 +102,7 @@ async function start(): Promise<void> {
 	const servedAddress = servedAddressHash();
 	const line = lineOfFragment(getHash());
 	if (servedAddress !== undefined && (getHash().length <= 1 || line !== undefined))
-		writeHash(line === undefined ? servedAddress : atLineOf(servedAddress, line), HASH_WRITE.replacement);
+		changeHash(line === undefined ? servedAddress : atLineOf(servedAddress, line), HASH_WRITE.replacement);
 	const arrivedWithAddress = getHash().length > 1;
 	const carried = hydratedCache();
 	// The page loads its signer's HTTP signature code at its first signed request.
@@ -134,12 +134,12 @@ async function start(): Promise<void> {
 	installShuTokens();
 	applyStoredTheme();
 	const seeded = hashFromQuery(location.search);
-	if (getHash().length <= 2 && seeded !== undefined) writeHash(seeded, HASH_WRITE.replacement);
+	if (getHash().length <= 2 && seeded !== undefined) changeHash(seeded, HASH_WRITE.replacement);
 	// A page that carries a record of actuality writes it into the client cache before anything reads actuality.
 	if (carried !== undefined) {
 		await hydrateClientCache(carried);
 		const opensAt = getHydratedViewHash();
-		if (opensAt !== undefined) writeHash(opensAt, HASH_WRITE.replacement);
+		if (opensAt !== undefined) changeHash(opensAt, HASH_WRITE.replacement);
 	}
 	const opening = await openPage({
 		carried: carried !== undefined,
@@ -166,10 +166,10 @@ async function start(): Promise<void> {
 		// A reader without an arrangement is shown actuality's views, or the hash the site served the page to open at.
 		if (opening.shown.length > 0) {
 			const preserved = Object.fromEntries([...hashParams(getHash()).entries()].filter(([name]) => name !== COLUMN_PARAM && name !== ACTIVE_PARAM));
-			writeHash(hashWithColumns(opening.shown, preserved), HASH_WRITE.replacement);
+			changeHash(hashWithColumns(opening.shown, preserved), HASH_WRITE.replacement);
 		} else if (!arrivedWithAddress && seeded === undefined && carried === undefined) {
 			const servedAt = getHydratedViewHash();
-			if (servedAt !== undefined) writeHash(servedAt, HASH_WRITE.replacement);
+			if (servedAt !== undefined) changeHash(servedAt, HASH_WRITE.replacement);
 		}
 	}
 	const page = document.createElement(SHU_TAG.PAGE) as ShuPage;

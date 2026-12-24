@@ -4,7 +4,8 @@
  * was recorded, and the principals this deployment holds.
  */
 import { VERDICT_MARK } from "@haibun/core/lib/domains/protocol.js";
-import { describe, it, expect } from "vitest";
+import { beforeEach, describe, it, expect } from "vitest";
+import { newPage } from "../../test/setup.js";
 import { ShuPermissions, type TPermissionsSummary } from "./shu-permissions.js";
 import "./shu-page-key.js";
 import type { TAuthority } from "../controllers/authority-controller.js";
@@ -36,6 +37,8 @@ async function mounted(authority = held) {
 	await el.updateComplete;
 	return el;
 }
+
+beforeEach(newPage);
 
 describe("what a reader may do here", () => {
 	it("shows what this reader holds, so a refusal is explicable", async () => {

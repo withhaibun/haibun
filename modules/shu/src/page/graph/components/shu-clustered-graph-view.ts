@@ -23,7 +23,7 @@ import { QuadSchema, type TCluster, type TQuad } from "@haibun/core/lib/quad-typ
 import { getConcernCatalog, getRels, typeGroups, hasCatalog } from "../../controllers/catalog-controller.js";
 import { typesAlong } from "../../derivations/catalog.js";
 import { DEFAULT_PER_TYPE_LIMIT, MAX_PER_TYPE_LIMIT } from "../domains/snapshot.js";
-import { GraphDataController, currentSnapshot, mergeIntoSnapshots } from "../controllers/graph-data-controller.js";
+import { GraphDataController, currentSnapshot, mergeStreamed } from "../controllers/graph-data-controller.js";
 import { SubjectController } from "../../controllers/subject-controller.js";
 import { ShuGraphFilter } from "./shu-graph-filter.js";
 import { consumeGraphScope, heldGraphScope, type TGraphScope } from "../controllers/graph-scope.js";
@@ -42,6 +42,7 @@ import {
 } from "../derivations/graph-filter.js";
 import { ACCESS_SCOPE } from "@haibun/core/lib/records/domains/access-ring.js";
 import { ClockController } from "../../controllers/clock-controller.js";
+import { LiveReadController } from "../../controllers/live-read-controller.js";
 import { TimelineViewController } from "../../controllers/timeline-view-controller.js";
 import type { TCopied } from "../../ports.js";
 
@@ -353,18 +354,20 @@ export abstract class ShuClusteredGraphView<T extends z.ZodObject<typeof cluster
 				onBatch: (events) => {
 					const quads = extractQuadsFromEvents(events);
 					if (quads.length === 0) return;
-					mergeIntoSnapshots(quads);
+					mergeStreamed(quads);
 					// Repaint on EVERY batch. Instrumentation graphs (SeqPath, observation/*, variables, facts) are ordinary
 					// toggleable graph elements, not a special case: they must stream in and render like any other type. The
 					// render→RPC→observe→render loop this once guarded against is gone: the overview now paints client-side
 					// (graphToSvg), so a repaint doesn't issue an RPC to re-observe. Frequent batches are coalesced by the paint debounce.
 					this.syncFromSnapshot();
-					if (changesTaskStates(this.taskStatesRead, quads, hasCatalog() ? getConcernCatalog().persisted : {})) void this.readTaskStatesAgain();
-					if (this.recencyFilter.preset !== RECENCY_ALL) void this.refreshRecentAccess();
+					if (changesTaskStates(this.taskStatesRead, quads, hasCatalog() ? getConcernCatalog().persisted : {})) this.#snapshot.again();
+					if (this.recencyFilter.preset !== RECENCY_ALL) this.#recentAccess.again();
 				},
-				// What was written while the stream was down didn't arrive in a batch, so the snapshot is read again through the
-				// same commit a visibility change makes, at the view's own scope and its current limit.
-				onReconnect: () => this.commitOverrides(this.cgState.perTypeLimit),
+				// What was written while the stream was down didn't arrive in a batch.
+				onReconnect: () => {
+					this.#snapshot.again();
+					if (this.recencyFilter.preset !== RECENCY_ALL) this.#recentAccess.again();
+				},
 			}),
 		);
 	}
@@ -455,6 +458,7 @@ export abstract class ShuClusteredGraphView<T extends z.ZodObject<typeof cluster
 			}
 			return;
 		}
+		this.#recentAccess.began();
 		try {
 			const entries = await this.data.readRecentAccess({ ...bounds, scope: this.recencyFilter.scope });
 			this.activeAccessKeys = accessKeysOf(entries);
@@ -467,26 +471,12 @@ export abstract class ShuClusteredGraphView<T extends z.ZodObject<typeof cluster
 	/** The task states the site read with the last snapshot this view read, or undefined where the page's held graph returned it. */
 	protected taskStatesRead: TTaskStatesRead | undefined;
 
-	/** The batches that changed what task states derive from, and whether a read of the snapshot for them runs. */
-	#taskStatesChanges = 0;
-	#taskStatesReading = false;
-
-	/** Reads the snapshot again, with its task states, after a batch changed what they derive from. Every batch that arrives while
-	 *  the read runs leads to one more read after it, not one read each. */
-	private async readTaskStatesAgain(): Promise<void> {
-		this.#taskStatesChanges++;
-		if (this.#taskStatesReading) return;
-		this.#taskStatesReading = true;
-		try {
-			let read: number;
-			do {
-				read = this.#taskStatesChanges;
-				await this.refetchSnapshot({ types: this.narrowsRefetchToVisible ? this.#visibility().visibleTypes : undefined, perTypeLimit: this.cgState.perTypeLimit });
-			} while (read !== this.#taskStatesChanges);
-		} finally {
-			this.#taskStatesReading = false;
-		}
-	}
+	/** The read of the snapshot, with its task states, after a batch changed what they derive from, or after a break of the stream. */
+	readonly #snapshot = new LiveReadController(this, () =>
+		this.refetchSnapshot({ types: this.narrowsRefetchToVisible ? this.#visibility().visibleTypes : undefined, perTypeLimit: this.cgState.perTypeLimit }),
+	);
+	/** The read of the store's recent activity after a batch, which a recency filter narrows the records by. */
+	readonly #recentAccess = new LiveReadController(this, () => this.refreshRecentAccess());
 
 	/** The refusal of the last read of the snapshot, such as a filter's query the site or the graph the page holds doesn't run; undefined
 	 *  once a read returns. */
@@ -498,6 +488,7 @@ export abstract class ShuClusteredGraphView<T extends z.ZodObject<typeof cluster
 	/** Read the scope's snapshot again and draw it. A refused read keeps the snapshot the view holds and states its refusal. */
 	protected async refetchSnapshot(opts: { perTypeLimit: number; types?: string[] }): Promise<void> {
 		const read = ++this.#snapshotReads;
+		this.#snapshot.began();
 		try {
 			const snap = await this.data.readSnapshot(opts.perTypeLimit, opts.types, this.filterQueries);
 			if (read !== this.#snapshotReads) return;

@@ -7,15 +7,14 @@
 import { pageConcern } from "../../domains/concern-targets.js";
 import { html, type CSSResultGroup, type TemplateResult } from "lit";
 import * as z from "zod";
-import type { AccessQueryLevel } from "@haibun/core/lib/domains/resources.js";
 import { errorDetail } from "@haibun/core/lib/domains/util.js";
 import { ShuElement, type TLinkedData, type TTapActions } from "./shu-element.js";
 import { PageStripCorners } from "./page-strip-corners.js";
 import { FootprintController } from "./footprint.js";
 import { loadSlotExtensions } from "./slot-extensions.js";
 import { SignalController } from "../controllers/signal-controller.js";
-import { activePane, dockedPane, pageContext, pageStatus, pageTrail, stripPanes } from "../controllers/page-cell-controller.js";
-import { PAGE_STRIP_FOOTPRINT, PERMISSIONS_SLOT, SHU_ATTR, SHU_EVENT, SHU_TAG } from "../../domains/elements.js";
+import { activePane, dockedPane, pageStatus, pageTrail, stripPanes } from "../controllers/page-cell-controller.js";
+import { PAGE_STRIP_FOOTPRINT, PERMISSIONS_SLOT, SHU_ATTR, SHU_TAG } from "../../domains/elements.js";
 import { defineElement } from "../controllers/element-controller.js";
 import { isOffline } from "../controllers/hydration-controller.js";
 import { subscribeBatchedEvents } from "../controllers/event-stream-controller.js";
@@ -24,7 +23,7 @@ import { PAGE_STRIP_STYLES } from "./page-strip-styles.js";
 import { iconToggle } from "./styles.js";
 import type { ShuColumnPane } from "./shu-column-pane.js";
 import { TimelineViewController } from "../controllers/timeline-view-controller.js";
-import { appAccessLevel } from "../controllers/view-query-controller.js";
+import { onHashChanged } from "../controllers/hash-controller.js";
 import { PAGE_DRAWER } from "../domains/settings.js";
 import "./shu-breadcrumb.js";
 
@@ -45,18 +44,8 @@ export class ShuPageStrip extends ShuElement<typeof PageStripSchema> {
 		return PAGE_STRIP_STYLES;
 	}
 
-	/** The level records are selected at, which the access indicator shows. It holds the context's level until a reader changes it. */
-	#readLevel: AccessQueryLevel = appAccessLevel();
 	/** The corner controls and their popover. They hold the settings, the access level and authority, the time offset and playback, and the status. */
-	#corners = new PageStripCorners(this, {
-		anchorTop: () => this.#anchorTop(),
-		readLevel: () => this.#readLevel,
-		setReadLevel: (level) => this.#setReadLevel(level),
-		activePane: () => this.#paneElement(activePane.get() ?? undefined),
-	});
-	#context = new SignalController(this, pageContext, (context) => {
-		if (context) this.#readLevel = context.readLevel;
-	});
+	#corners = new PageStripCorners(this, { anchorTop: () => this.#anchorTop(), activePane: () => this.#paneElement(activePane.get() ?? undefined) });
 	#trail = new SignalController(this, pageTrail, () => this.#updateBreadcrumb());
 	#panes = new SignalController(this, stripPanes, () => this.#updateBreadcrumb());
 	#activePane = new SignalController(this, activePane, () => this.#updateBreadcrumb());
@@ -79,21 +68,17 @@ export class ShuPageStrip extends ShuElement<typeof PageStripSchema> {
 		void loadSlotExtensions(SHU_TAG.PAGE_STRIP, [PERMISSIONS_SLOT], () => this.requestUpdate()).catch((err) =>
 			reportToRun("warn", SHU_TAG.PAGE_STRIP, "optional UI extensions failed to load", { error: errorDetail(err) }),
 		);
+		// The access indicator shows the level the page's address states.
+		this.autoTeardown(onHashChanged(() => this.requestUpdate()));
 		// Actuality moving on changes the cursor's position in it.
-		if (!isOffline()) this.autoTeardown(subscribeBatchedEvents({ onBatch: () => this.#corners.showTime(this.#timeline.cursor) }));
+		const showTime = (): void => this.#corners.showTime(this.#timeline.cursor);
+		if (!isOffline()) this.autoTeardown(subscribeBatchedEvents({ onBatch: showTime, onReconnect: showTime }));
 	}
 
 	/** Shows the cursor's position in actuality. It reads `now` while every view shows now, and an offset once a reader pins a moment. */
 
 	protected updated(): void {
 		this.#updateBreadcrumb();
-	}
-
-	/** Changes the level the query selects records at, as the access panel requests. */
-	#setReadLevel(level: AccessQueryLevel): void {
-		this.#readLevel = level;
-		this.dispatchEvent(new CustomEvent(SHU_EVENT.FILTER_CHANGE, { detail: { asked: true, readLevel: level }, bubbles: true, composed: true }));
-		this.requestUpdate();
 	}
 
 	/** Names the search, then the columns, then the reader's active column. A docked pane isn't a column. */

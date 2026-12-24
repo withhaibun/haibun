@@ -81,7 +81,7 @@ import { appAccessLevel } from "../controllers/view-query-controller.js";
 import { contextOfType } from "../graph/controllers/context-controller.js";
 import { recordClaimsRead, recordEvidenceRead } from "../controllers/read-controller.js";
 import { TargetCountsController } from "../controllers/target-counts-controller.js";
-import { statusExpression } from "../derivations/target-counts.js";
+import { countAt, statusExpression } from "../derivations/target-counts.js";
 import type { TEvidence, TRecordClaim } from "../domains/claims.js";
 import { correctionBadgeTpl, stateBadgeTpl } from "./state-badge.js";
 import { assumedBadge, claimBadge, revokedBadge } from "../derivations/state-badge.js";
@@ -110,7 +110,7 @@ import { isReferenceEdge, isReferenceList, persistedTypeOf, referenceOf } from "
 import { preferredReading, readingsOf, type TReading } from "@haibun/core/lib/records/derivations/bodies.js";
 import type { TWritten } from "../pipelines/call-step.js";
 import { noteReadAgain, type TPageRefusal } from "../domains/refusal.js";
-import { refusalTpl } from "./load-renders.js";
+import { loadRefusalTpl, refusalTpl } from "./load-renders.js";
 import { referenceTpl } from "./reference-statement.js";
 import { referenceCauseOf } from "../derivations/reference.js";
 import { pairingForRefusalTpl } from "./pairing-link.js";
@@ -820,21 +820,22 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 	};
 
 	/** The records of each type a ticker's record names in its target collection, by status: under each type, a link to the type's
-	 *  pane filtered to each status, with the count of its records at that status, "or more" where the count reached its ceiling. */
+	 *  pane filtered to each status, with the count of its records at that status once they are counted. */
 	private renderTargetCounts(): TemplateResult | typeof nothing {
-		const targets = this.#targets.counts;
-		if (targets.length === 0) return nothing;
-		return html`<div class="roles-explanation"><span class="section-label">Records by status</span>${targets.map(
-			({ type, statusField, counts }) =>
+		const { followed } = this.#targets;
+		if (followed.length === 0) return nothing;
+		return html`<div class="roles-explanation"><span class="section-label">Records by status</span>${followed.map(
+			({ target: { type, statusField, statuses }, count }) =>
 				html`<div class="role-row"><span class="role-phrase">${type}</span> ${listed(
-					counts.map(({ status, count }) =>
-						linkTpl(
+					statuses.map((status) => {
+						const held = countAt({ counts: count.page }, status);
+						return linkTpl(
 							`${paneHref({ paneType: "type", persistedAs: type })}&x=${encodeURIComponent(statusExpression(statusField, status))}`,
-							`${status}${count === undefined ? "" : ` (${statedTotal(count)})`}`,
-						),
-					),
+							`${status}${held === undefined ? "" : ` (${held})`}`,
+						);
+					}),
 					" · ",
-				)}</div>`,
+				)}</div>${loadRefusalTpl(count)}`,
 		)}</div>`;
 	}
 

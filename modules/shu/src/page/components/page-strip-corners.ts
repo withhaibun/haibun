@@ -9,7 +9,8 @@ import { ARIA_PARTS } from "../../domains/aria.js";
 import { controlState, roleOf, labelledAs } from "./accessible-attributes.js";
 import { html, nothing, type ReactiveController, type TemplateResult } from "lit";
 import { customElementsHtml, safeHTML } from "../derivations/safe-html.js";
-import { AccessQueryLevelSchema, type AccessQueryLevel } from "@haibun/core/lib/domains/resources.js";
+import { AccessQueryLevelSchema } from "@haibun/core/lib/domains/resources.js";
+import { appAccessLevel, selectAccessLevel } from "../controllers/view-query-controller.js";
 import { AuthorityController } from "../controllers/authority-controller.js";
 import { PAGE_SETTINGS_TITLE, PERMISSIONS_SLOT, SHU_TAG, SHU_VIEW_TITLE } from "../../domains/elements.js";
 import { actualitySpan } from "../client-cache/controllers/actuality-controller.js";
@@ -130,12 +131,10 @@ const LIVE_OFFSET: TTimeOffset = { label: "now", described: LATEST_MOMENT };
 /** The log corner's accessible name: the label it shows, then the log at the moment the label describes. */
 export const timeOffsetName = (offset: TTimeOffset): string => `${offset.label}: the log at ${offset.described}`;
 
-/** What the corners read from the page strip: the level records are selected at and how to change it, and the pane a popover opens above. */
+/** What the corners read from the page strip: the pane a popover opens above, and the active pane. */
 type TPageStripCornersDeps = {
 	/** The top edge a popover opens above: the strip's, or an open docked pane's above it, whose input line it keeps clear. */
 	anchorTop: () => number;
-	readLevel: () => string;
-	setReadLevel: (level: AccessQueryLevel) => void;
 	/** The active pane, whose state names each tap action. */
 	activePane: () => ShuColumnPane | null;
 };
@@ -332,11 +331,11 @@ export class PageStripCorners implements ReactiveController {
 									? this.#tapActionsTemplate(true)
 									: this.#open === CORNER.ACCESS
 										? html`<shu-permissions
-								.level=${this.#deps.readLevel()}
+								.level=${appAccessLevel()}
 								.levels=${AccessQueryLevelSchema.options}
 								.awaiting=${this.#awaiting.count}
 								.awaitingRef=${this.#awaiting.ref}
-								.onLevelChange=${(level: string) => this.#deps.setReadLevel(AccessQueryLevelSchema.parse(level))}
+								.onLevelChange=${(level: string) => selectAccessLevel(AccessQueryLevelSchema.parse(level))}
 							></shu-permissions>`
 										: nothing;
 		const extensions = safeHTML(customElementsHtml(getUiExtensionTags(PERMISSIONS_SLOT)));
@@ -376,7 +375,7 @@ export class PageStripCorners implements ReactiveController {
 	/** The access indicator with what the reader holds and what awaits them, the time offset, and the drawer of tap actions
 	 *  with the notice of the one primed and its cancel. */
 	controlsTemplate(): TemplateResult {
-		const level = this.#deps.readLevel();
+		const level = appAccessLevel();
 		const { holds, principals } = this.#summary;
 		const awaiting = this.#awaiting.count;
 		const { primed, copied } = getPageTapAction().state.get();

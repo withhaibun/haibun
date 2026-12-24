@@ -7,7 +7,7 @@
  */
 import { describe, expect, it } from "vitest";
 import { canonicalizeArrival, hashParams, panesLast } from "../derivations/address.js";
-import { HASH_WRITE, hashParam, mergeHashParams, onHashChanged, pageAddress, writeHash } from "../controllers/hash-controller.js";
+import { HASH_WRITE, hashParam, mergeHashParams, onHashChanged, pageAddress, changeHash } from "../controllers/hash-controller.js";
 import { carryAnActuality, serveThePage } from "../../test/setup.js";
 import { emptyHashParamRefusal } from "./page-hash.js";
 
@@ -68,7 +68,7 @@ describe("pageAddress", () => {
 
 describe("params a view writes into the hash", () => {
 	it("keeps every parameter the merge doesn't name, and an undefined value removes one", () => {
-		writeHash("#?label=File&u-goal=vc", HASH_WRITE.replacement);
+		changeHash("#?label=File&u-goal=vc", HASH_WRITE.replacement);
 		mergeHashParams({ "u-waypoint": "VC issued" }, HASH_WRITE.replacement);
 		expect(hashParam("label"), "the rest of the view state is untouched").toBe("File");
 		expect(hashParam("u-waypoint")).toBe("VC issued");
@@ -81,21 +81,23 @@ describe("params a view writes into the hash", () => {
 	});
 
 	it("calls each view that follows it, since a write through the history doesn't raise an event", () => {
-		writeHash("#?", HASH_WRITE.replacement);
+		changeHash("#?", HASH_WRITE.replacement);
 		let announced = 0;
 		const heard = onHashChanged(() => announced++);
 		mergeHashParams({ "u-goal": "vc" }, HASH_WRITE.replacement);
 		expect(announced).toBe(1);
 		mergeHashParams({ "u-goal": "vc" }, HASH_WRITE.replacement);
 		expect(announced, "writing what is already there doesn't announce a change").toBe(1);
+		changeHash("#?u-goal=second", HASH_WRITE.replacement);
+		expect(announced, "a write of the whole hash calls them too").toBe(2);
 		heard();
 		mergeHashParams({ "u-goal": "other" }, HASH_WRITE.replacement);
-		expect(announced, "and a view that stopped following it isn't called").toBe(1);
+		expect(announced, "and a view that stopped following it isn't called").toBe(2);
 	});
 
 	it("round-trips in a record of a run, where the page doesn't have an address to write to", () => {
 		carryAnActuality();
-		writeHash("#?", HASH_WRITE.replacement);
+		changeHash("#?", HASH_WRITE.replacement);
 		let announced = 0;
 		const heard = onHashChanged(() => announced++);
 		mergeHashParams({ "u-goal": "vc" }, HASH_WRITE.replacement);
@@ -111,10 +113,10 @@ const nextTask = (): Promise<void> => new Promise<void>((resolve) => setTimeout(
 
 describe("the history entries a write of the hash makes", () => {
 	it("adds an entry for a navigation and rewrites the current entry for a replacement", async () => {
-		writeHash("#?", HASH_WRITE.replacement);
+		changeHash("#?", HASH_WRITE.replacement);
 		await nextTask();
 		const opened = history.length;
-		writeHash("#?layout=cards", HASH_WRITE.navigation);
+		changeHash("#?layout=cards", HASH_WRITE.navigation);
 		expect(history.length).toBe(opened + 1);
 		await nextTask();
 		mergeHashParams({ q: "invoice" }, HASH_WRITE.replacement);
@@ -125,7 +127,7 @@ describe("the history entries a write of the hash makes", () => {
 	it("adds one entry for the navigations of one task", async () => {
 		await nextTask();
 		const opened = history.length;
-		writeHash("#?layout=table", HASH_WRITE.navigation);
+		changeHash("#?layout=table", HASH_WRITE.navigation);
 		mergeHashParams({ col: "shu-monitor-column" }, HASH_WRITE.navigation);
 		expect(history.length, "the second navigation replaces the entry the first added").toBe(opened + 1);
 		await nextTask();
@@ -137,7 +139,7 @@ describe("the history entries a write of the hash makes", () => {
 		carryAnActuality();
 		await nextTask();
 		const opened = history.length;
-		writeHash("#?layout=thread", HASH_WRITE.navigation);
+		changeHash("#?layout=thread", HASH_WRITE.navigation);
 		expect(history.length).toBe(opened);
 		serveThePage();
 	});
@@ -150,7 +152,7 @@ const anotherBundle = (): Promise<typeof import("../controllers/hash-controller.
 describe("the page's hash, across its bundles", () => {
 	it("reaches a view in another bundle, which reads the same hash and is called once for an arrival", async () => {
 		const other = await anotherBundle();
-		writeHash("#?", HASH_WRITE.replacement);
+		changeHash("#?", HASH_WRITE.replacement);
 		let heard = 0;
 		const stop = other.onHashChanged(() => heard++);
 		mergeHashParams({ "u-goal": "vc" }, HASH_WRITE.replacement);
@@ -159,7 +161,7 @@ describe("the page's hash, across its bundles", () => {
 		expect(heard, "the page follows an arrival once, whatever bundles it loads").toBe(2);
 		stop();
 		carryAnActuality();
-		writeHash("#?u-goal=offline", HASH_WRITE.replacement);
+		changeHash("#?u-goal=offline", HASH_WRITE.replacement);
 		expect(other.hashParam("u-goal"), "a record of a run holds one hash for the page").toBe("offline");
 		serveThePage();
 	});

@@ -8,7 +8,8 @@
  */
 import { newPage } from "../../test/setup.js";
 import { describe, expect, it, beforeEach } from "vitest";
-import { viewQuery, appAccessLevel } from "./view-query-controller.js";
+import { Access, AccessQuery } from "@haibun/core/lib/domains/resources.js";
+import { viewQuery, appAccessLevel, selectAccessLevel } from "./view-query-controller.js";
 import { HASH_WRITE } from "./hash-controller.js";
 import { ViewQuerySchema, type TViewQuery } from "../domains/view-query.js";
 import { parseViewQuery, serializeViewQuery } from "../derivations/view-query.js";
@@ -112,5 +113,15 @@ describe("viewQuery store", () => {
 		// What set() wrote must hydrate back to the same query.
 		expect(parseViewQuery(serializeViewQuery(viewQuery.current))).toEqual(viewQuery.current);
 		expect(() => viewQuery.set({ offset: -1 }, HASH_WRITE.replacement)).toThrow();
+	});
+
+	it("keeps the level a reader chose where no view has read the address into the store", () => {
+		viewQuery.hydrate("");
+		viewQuery.set({ offset: 40 }, HASH_WRITE.replacement);
+		selectAccessLevel(Access.private);
+		viewQuery.set({ q: "widgets" }, HASH_WRITE.replacement);
+		expect([viewQuery.current.access, viewQuery.current.offset, viewQuery.current.q], "read from its first page").toEqual([Access.private, 0, "widgets"]);
+		selectAccessLevel(AccessQuery.all);
+		expect(appAccessLevel()).toBe(AccessQuery.all);
 	});
 });

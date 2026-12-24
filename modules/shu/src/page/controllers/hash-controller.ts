@@ -12,8 +12,8 @@ export const onHashChanged = (listener: () => void): (() => void) => PageHash.on
 /** Returns the page's hash. */
 export const getHash = (): string => PageHash.getHash(scope());
 
-/** Writes `hash` as the page's hash through the history `write` states, and doesn't call the views that follow it. */
-export const writeHash = (hash: string, write: PageHash.THashWrite): void => PageHash.writeHash(scope(), hash, write);
+/** Writes `hash` as the page's hash through the history `write` states, and calls each view that follows it where it changed. */
+export const changeHash = (hash: string, write: PageHash.THashWrite): void => PageHash.changeHash(scope(), hash, write);
 
 /** Returns the value of the parameter `name` in the page's hash, or undefined where the hash doesn't state it. */
 export const hashParam = (name: string): string | undefined => PageHash.hashParam(scope(), name);

@@ -5,27 +5,44 @@
  * the summary above the records states the type, the sub-searches and the order outside the settings, across layouts.
  */
 import type { ShuChoices } from "./shu-choices.js";
-import { declaringSteps, newPage, persistedTypeDefinition, serveThePage, setupShuTest, stepsShown } from "../../test/setup.js";
+import { declaringSteps, manualClock, newPage, persistedTypeDefinition, serveThePage, setupShuTest, stepsShown } from "../../test/setup.js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { TGraphQueryResult } from "@haibun/core/lib/quad-types.js";
 import { QueryController } from "../controllers/query-controller.js";
-import { viewQuery } from "../controllers/view-query-controller.js";
+import { selectAccessLevel, viewQuery } from "../controllers/view-query-controller.js";
 import { HASH_WRITE } from "../controllers/hash-controller.js";
 import { ViewQuerySchema } from "../domains/view-query.js";
+import { installClock } from "../root.js";
+import { READ_EARLIER } from "./load-renders.js";
 import { ShuGraphQuery } from "./shu-graph-query.js";
 import { buildConcernCatalog } from "@haibun/core/lib/domains/hypermedia.js";
 import { mapDefinitionsToDomains } from "@haibun/core/lib/domains/domains.js";
 import { SHU_TAG } from "../../domains/elements.js";
-import { LinkRelations, Access } from "@haibun/core/lib/domains/resources.js";
+import { LinkRelations, Access, AccessQuery } from "@haibun/core/lib/domains/resources.js";
 import { ORDER_DIRECTION } from "../derivations/index-query.js";
 import { ServerUnreachable } from "@haibun/core/lib/rpc-wire.js";
 import { CARD_KEY } from "@haibun/core/lib/steps/domains/card-projection.js";
 import { quadObservation } from "@haibun/core/lib/steps/domains/quad-types.js";
+import { recordIri } from "@haibun/core/lib/records/derivations/record-iri.js";
 import { resolveOrigin } from "@haibun/core/lib/adapters/source-files.js";
 import { SHU_TARGETS } from "../../domains/concern-targets.js";
 import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
 
 const make = () => new ShuGraphQuery();
+/** The page of a search that finds the one file `id`. */
+const onePage = (id: string): TGraphQueryResult => ({ vertices: [{ "@type": "File", "@id": recordIri("File", id), id }], total: 1, saturated: false });
+
+/** Runs `test` with an index on a page whose actuality declares no type. */
+async function withIndex(test: (el: ShuGraphQuery) => Promise<void>): Promise<void> {
+	const services = setupShuTest({ dispatch: declaringSteps(() => stepsShown([], {}, buildConcernCatalog({}, []))) });
+	const el = document.body.appendChild(make());
+	try {
+		await test(el);
+	} finally {
+		el.remove();
+		services.teardown();
+	}
+}
 
 describe("shu-graph-query → viewQuery", () => {
 	beforeEach(() => {
@@ -34,12 +51,16 @@ describe("shu-graph-query → viewQuery", () => {
 		viewQuery.hydrate("");
 	});
 
-	it("reads at the level the page strip states, from the first page, and writes it to the store and the URL hash", () => {
-		const el = make();
-		viewQuery.set({ offset: 40 }, HASH_WRITE.replacement);
-		el.setFilters({ readLevel: "private" });
-		expect([viewQuery.current.access, viewQuery.current.offset]).toEqual(["private", 0]);
-		expect(window.location.hash).toContain("access=private");
+	it("reads once at the level a reader chooses", async () => {
+		const read = vi.spyOn(QueryController.prototype, "run").mockResolvedValue(onePage("door-note"));
+		viewQuery.set({ q: "door" }, HASH_WRITE.replacement);
+		await withIndex(async () => {
+			await vi.waitFor(() => expect(read).toHaveBeenCalledTimes(1));
+			selectAccessLevel(Access.private);
+			await vi.waitFor(() => expect(read).toHaveBeenCalledTimes(2));
+			await new Promise((turn) => setTimeout(turn));
+			expect(read.mock.calls.map(([payload]) => payload.accessLevel)).toEqual([AccessQuery.all, Access.private]);
+		});
 	});
 
 	it("drops the rows of the previous search while the next search is in flight", async () => {
@@ -83,32 +104,29 @@ describe("shu-graph-query → viewQuery", () => {
 		}
 	});
 
-	it("leaves its rows as they are where the bar states the level it already reads at, as leaving the search box does under a press on a row", async () => {
-		const read = vi
-			.spyOn(QueryController.prototype, "run")
-			.mockResolvedValue({ vertices: [{ "@type": "File", id: "door-note" }], total: 1, saturated: false } as unknown as TGraphQueryResult);
-		const el = make();
-		viewQuery.set({ q: "door", offset: 40 }, HASH_WRITE.replacement);
-		await el.executeQuery();
-		el.setFilters({ readLevel: viewQuery.current.access });
-		await new Promise((turn) => setTimeout(turn));
-		expect([read.mock.calls.length, viewQuery.current.offset], "the query is read once, and its page stays").toEqual([1, 40]);
+	it("leaves its rows as they are where a reader chooses the level it already reads at", async () => {
+		const read = vi.spyOn(QueryController.prototype, "run").mockResolvedValue(onePage("door-note"));
+		viewQuery.set({ q: "door", access: Access.public }, HASH_WRITE.replacement);
+		await withIndex(async () => {
+			await vi.waitFor(() => expect(read).toHaveBeenCalledTimes(1));
+			selectAccessLevel(Access.public);
+			await new Promise((turn) => setTimeout(turn));
+			expect(read, "the query is read once").toHaveBeenCalledTimes(1);
+		});
 	});
 
 	it("reads a level stated while the query is being read at another, and drops that read's rows", async () => {
-		const page = (id: string) => ({ vertices: [{ "@type": "File", id }], total: 1, saturated: false }) as unknown as TGraphQueryResult;
 		const first = Promise.withResolvers<TGraphQueryResult>();
-		const read = vi.spyOn(QueryController.prototype, "run").mockReturnValueOnce(first.promise).mockResolvedValueOnce(page("kept-privately"));
-		const el = make();
-		const rows = () => (el as unknown as { results: Array<{ id: string }> }).results.map(({ id }) => id);
+		const read = vi.spyOn(QueryController.prototype, "run").mockReturnValueOnce(first.promise).mockResolvedValueOnce(onePage("kept-privately"));
 		viewQuery.set({ q: "door", access: Access.public }, HASH_WRITE.replacement);
-		const reading = el.executeQuery();
-		await vi.waitFor(() => expect(read).toHaveBeenCalledTimes(1));
-		el.setFilters({ readLevel: Access.private });
-		await vi.waitFor(() => expect(read.mock.calls.map(([payload]) => payload.accessLevel)).toEqual([Access.public, Access.private]));
-		first.resolve(page("open"));
-		await reading;
-		await vi.waitFor(() => expect(rows()).toEqual(["kept-privately"]));
+		await withIndex(async (el) => {
+			const rows = () => (el as unknown as { results: Array<{ id: string }> }).results.map(({ id }) => id);
+			await vi.waitFor(() => expect(read).toHaveBeenCalledTimes(1));
+			selectAccessLevel(Access.private);
+			await vi.waitFor(() => expect(read.mock.calls.map(([payload]) => payload.accessLevel)).toEqual([Access.public, Access.private]));
+			first.resolve(onePage("open"));
+			await vi.waitFor(() => expect(rows()).toEqual(["kept-privately"]));
+		});
 	});
 
 	it("doesn't show the rows of a query read while the address stops naming a type or a search", async () => {
@@ -185,6 +203,46 @@ describe("shu-graph-query → viewQuery", () => {
 			await again;
 			await el.updateComplete;
 			expect(refusal()).toBeNull();
+		} finally {
+			el.remove();
+			services.teardown();
+		}
+	});
+
+	it("keeps its rows under the refusal of a read a change made, and shows what the read after the stream opens again returns", async () => {
+		const catalog = buildConcernCatalog(mapDefinitionsToDomains([persistedTypeDefinition("Memo")], resolveOrigin), []);
+		const time = manualClock(0);
+		installClock(time.clock);
+		const services = setupShuTest({ dispatch: declaringSteps(() => stepsShown([], {}, catalog)) });
+		const page = (...ids: string[]) => ({ vertices: ids.map((id) => ({ "@type": "Memo", id })), total: ids.length, saturated: false }) as unknown as TGraphQueryResult;
+		vi.spyOn(QueryController.prototype, "run")
+			.mockResolvedValueOnce(page("door-note"))
+			.mockRejectedValueOnce(new Error("the store is closed"))
+			.mockResolvedValueOnce(page("door-note", "window-note"));
+		viewQuery.set({ label: "Memo" }, HASH_WRITE.replacement);
+		const el = document.body.appendChild(make());
+		const shown = () => ({
+			rows: (el as unknown as { results: Array<{ id: string }> }).results.map(({ id }) => id),
+			earlier: el.shadowRoot?.textContent.includes(READ_EARLIER),
+			refusal: el.shadowRoot?.querySelector<HTMLElement & { refusal: { error: string } }>(SHU_TAG.REFUSAL)?.refusal.error,
+			table: el.shadowRoot?.querySelector(SHU_TAG.RESULT_TABLE) !== null,
+		});
+		const readAgain = async (): Promise<void> => {
+			await time.idle();
+			await el.updateComplete;
+		};
+		try {
+			await el.loadMetadata();
+			await el.executeQuery();
+			await readAgain();
+			expect(shown()).toEqual({ rows: ["door-note"], earlier: false, refusal: undefined, table: true });
+			services.emit(quadObservation("q-memo", 1, [{ accessLevel: Access.private, subject: "window-note", predicate: "name", object: "x", namedGraph: "Memo", timestamp: 1 }]));
+			await readAgain();
+			expect(shown(), "the rows of the read before").toEqual({ rows: ["door-note"], earlier: true, refusal: "the store is closed", table: true });
+			services.eventStream.disconnect();
+			services.eventStream.reconnect();
+			await readAgain();
+			expect(shown()).toEqual({ rows: ["door-note", "window-note"], earlier: false, refusal: undefined, table: true });
 		} finally {
 			el.remove();
 			services.teardown();

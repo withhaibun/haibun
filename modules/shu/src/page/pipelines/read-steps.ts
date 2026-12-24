@@ -1,9 +1,9 @@
 /**
  * Reads actuality's steps: the step list, the domains and the concern catalog. The page reads them from the site, caches the
  * response on the device, and reads the device's copy where the site doesn't respond; a site's refusal of the read is
- * returned to the caller, so the page doesn't read from the device what the site refuses. The page reads them again
- * each time actuality signals they changed, and each time its stream opens after its first read began, since a change
- * actuality signals while the stream is closed doesn't reach the page.
+ * returned to the caller, so the page doesn't read from the device what the site refuses. The page reads them again, in the turn of
+ * its live reads (`page/adapters/live-reads.ts`), each time actuality signals they changed, and each time its stream opens after its
+ * first read began, since a change actuality signals while the stream is closed doesn't reach the page.
  */
 import { errorDetail } from "@haibun/core/lib/domains/util.js";
 import { isServerUnreachable } from "@haibun/core/lib/rpc-wire.js";
@@ -12,23 +12,24 @@ import { SHOW_STEP_DEFINITIONS_METHOD, ShownStepDefinitionsSchema, readStepDefin
 import type { Machine } from "@haibun/core/lib/machines/machine.js";
 import { reads } from "../domains/links.js";
 import { REGISTRY_EVENT, REGISTRY_STATUS, stepListOf, type TRegistryEvent, type TRegistryRead, type TRegistryState, type TStepList } from "../machines/registry.js";
-import type { TClientLog, TConduit, TEventStream } from "../ports.js";
+import type { TClientLog, TConduit, TEventStream, TLiveReads } from "../ports.js";
 import type { TDeviceStore } from "../client-cache/ports.js";
 
 /** The source the registry reports under. */
 const REGISTRY_SOURCE = "rpc-registry";
 
-/** What the page holds of its reads of actuality's steps, across its bundles: the read under way, whether a read again waits
- *  for it, and the call that stops following actuality's signals, undefined until the first read. */
-export type TRegistryReads = { pending: Promise<TStepList> | undefined; againQueued: boolean; unfollow: (() => void) | undefined };
+/** What the page holds of its reads of actuality's steps, across its bundles: the read under way, and the call that stops following
+ *  actuality's signals, undefined until the first read. */
+export type TRegistryReads = { pending: Promise<TStepList> | undefined; unfollow: (() => void) | undefined };
 
-/** What reading actuality's steps reads and writes: the registry machine, the reads under way, the conduit, the stream, and
+/** What reading actuality's steps reads and writes: the registry machine, the reads under way, the conduit, the stream, the page's live reads, and
  *  the device's store, which holds the steps a site served for a page the site doesn't serve. */
 export type TReadStepsScope = {
 	registry: Machine<TRegistryState, TRegistryEvent>;
 	reads: TRegistryReads;
 	conduit: () => TConduit;
 	stream: () => TEventStream;
+	live: () => TLiveReads;
 	device: () => TDeviceStore;
 	log: TClientLog;
 };
@@ -79,33 +80,30 @@ async function discover(conduit: TConduit, device: TDeviceStore, log: TClientLog
  *  the first read is one that read follows, so the stream's call at subscription doesn't add a read. */
 function followActuality(scope: TReadStepsScope): () => void {
 	const stream = scope.stream();
+	const again = (): Promise<void> => readAgain(scope);
 	const stopSignals = stream.subscribe(
-		() => readAgain(scope),
+		() => scope.live().again(again),
 		(event) => event.kind === "control" && event.signal === STEPS_CHANGED,
 	);
 	let subscribed = false;
 	const stopOpenings = stream.opened(() => {
-		if (subscribed) readAgain(scope);
+		if (subscribed) scope.live().again(again);
 	});
 	subscribed = true;
 	return () => {
 		stopSignals();
 		stopOpenings();
+		scope.live().withdraw(again);
 	};
 }
 
-/** Reads actuality's steps again once the read under way ends, since that read may have begun before the change. Signals
- *  that arrive before the read again begins don't add a read. A site that doesn't respond leaves the page on the steps it
- *  holds, as every read does, and any other failure is reported. */
-function readAgain(scope: TReadStepsScope): void {
-	if (scope.reads.againQueued) return;
-	scope.reads.againQueued = true;
-	// The read under way reports its own failure, so the read again waits for it to settle either way.
-	const under = scope.reads.pending === undefined ? Promise.resolve() : Promise.allSettled([scope.reads.pending]);
-	void under
-		.then(async () => {
-			scope.reads.againQueued = false;
-			await (scope.reads.pending === undefined ? read(scope, REGISTRY_EVENT.READ_AGAIN) : scope.reads.pending);
-		})
-		.catch((err) => (isServerUnreachable(err) ? undefined : scope.log.failure(REGISTRY_SOURCE, "actuality's steps were not read again", err)));
+/** Reads actuality's steps again once the read under way ends, since that read may have begun before the change, and reports its own failure. A
+ *  site that doesn't respond leaves the page on the steps it holds, as every read does, and any other failure is reported. */
+async function readAgain(scope: TReadStepsScope): Promise<void> {
+	await Promise.allSettled([scope.reads.pending]);
+	try {
+		await read(scope, REGISTRY_EVENT.READ_AGAIN);
+	} catch (err) {
+		if (!isServerUnreachable(err)) scope.log.failure(REGISTRY_SOURCE, "actuality's steps were not read again", err);
+	}
 }

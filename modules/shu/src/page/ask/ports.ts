@@ -5,7 +5,7 @@ import type { TAction } from "@haibun/core/lib/domains/actions.js";
 import type { ICell } from "@haibun/core/lib/machines/cell.js";
 import type { Machine } from "@haibun/core/lib/machines/machine.js";
 import type { AccessQueryLevel } from "@haibun/core/lib/domains/resources.js";
-import type { TClock, TConduit } from "../ports.js";
+import type { TClock, TConduit, TLiveReads } from "../ports.js";
 import type { TBatchedEvents } from "../pipelines/batched-events.js";
 import type { TSubjectEvent } from "../machines/current-subject.js";
 import type { TConversationEvent, TConversationState } from "./domains/conversation.js";
@@ -15,7 +15,7 @@ import type { THeldTurn } from "./derivations/held-turn.js";
 
 /** What reading and following a conversation reads and writes: the conversation, the turns the page read of each session,
  *  the read of actuality's steps, the conversation the reader chose of those the steps offer, the conduit, actuality's stream
- *  where the page has one, the active record's scopes, the page's read level, the view hash's session, and the report of a failure. */
+ *  where the page has one, the page's live reads, the active record's scopes, the page's read level, the view hash's session, and the report of a failure. */
 export type TConversationScope = {
 	conversation: Machine<TConversationState, TConversationEvent>;
 	sessionsRead: ICell<Readonly<Record<string, number>>>;
@@ -24,6 +24,7 @@ export type TConversationScope = {
 	conduit: () => TConduit;
 	streams: () => boolean;
 	batched: (events: TBatchedEvents) => () => void;
+	live: () => TLiveReads;
 	subject: (event: TSubjectEvent) => void;
 	readLevel: () => AccessQueryLevel;
 	address: (session: string | null) => void;

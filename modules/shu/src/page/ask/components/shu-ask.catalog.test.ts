@@ -10,7 +10,9 @@ import { buildConcernCatalog, counted } from "@haibun/core/lib/domains/hypermedi
 import { mapDefinitionsToDomains } from "@haibun/core/lib/domains/domains.js";
 import { CHAT_STEP, CONVERSE_LINKS, captureViewDrawer, chatDispatch } from "./chat-pane.test-fake.js";
 import type { TDriven } from "../../../test/driven-ask.js";
-import { persistedTypeDefinition, setupShuTest, type TShuTestHandle } from "../../../test/setup.js";
+import { manualClock, persistedTypeDefinition, setupShuTest, type TShuTestHandle } from "../../../test/setup.js";
+import { endPage } from "../../adapters/page-held.js";
+import { installClock } from "../../root.js";
 import "../../components/shu-combobox.js";
 import { DISCOVERY_NO_RESPONSE, NO_MODELS_SAID, ShuAsk } from "./shu-ask.js";
 import { SHU_ATTR } from "../../../domains/elements.js";
@@ -40,7 +42,11 @@ const MODELS_BY_PROVIDER = buildConcernCatalog(
 
 let t: TShuTestHandle;
 let drawer: ReturnType<typeof captureViewDrawer>;
+let time: ReturnType<typeof manualClock>;
 beforeEach(() => {
+	endPage();
+	time = manualClock(0);
+	installClock(time.clock);
 	drawer = captureViewDrawer();
 	const listing = (vertices: unknown[]) => ({ vertices, ...counted(vertices.length) });
 	// The read of a type returns the records of the type its query names: the models, or their providers.
@@ -55,14 +61,13 @@ afterEach(() => {
 });
 
 const MODEL = { id: "openai:a-model", displayName: "a model" };
-const flush = () => new Promise((resolve) => setTimeout(resolve, 20));
 
 describe("the models the ask pane offers", () => {
 	it("don't include a model where actuality doesn't have one, and are the ones actuality records after the pane opened", async () => {
 		const pane = new ShuAsk() as unknown as TDriven;
 		pane.setAttribute(SHU_ATTR.SHOW_CONTROLS, "");
 		document.body.appendChild(pane);
-		await flush();
+		await time.idle();
 		await pane.updateComplete;
 		expect(drawer.root.querySelector(targetSelector(SHU_TARGETS["no-models"]))?.textContent).toBe(NO_MODELS_SAID);
 		expect(drawer.root.querySelector(".model-select")).toBeNull();
@@ -71,7 +76,7 @@ describe("the models the ask pane offers", () => {
 		t.emit(
 			quadObservation(`${MODEL.id}.q`, 1, [{ accessLevel: Access.private, subject: MODEL.id, predicate: "name", object: MODEL.displayName, namedGraph: MODELS, timestamp: 1 }]),
 		);
-		await flush();
+		await time.idle();
 		await pane.updateComplete;
 		expect(drawer.root.querySelector(targetSelector(SHU_TARGETS["no-models"]))).toBeNull();
 		expect(drawer.root.querySelector(".model-select"), "the model actuality recorded is offered").not.toBeNull();
@@ -88,7 +93,7 @@ describe("the providers the ask pane lists", () => {
 		const pane = new ShuAsk() as unknown as TDriven;
 		pane.setAttribute(SHU_ATTR.SHOW_CONTROLS, "");
 		document.body.appendChild(pane);
-		await flush();
+		await time.idle();
 		await pane.updateComplete;
 		const listed = drawer.root.querySelector(targetSelector(SHU_TARGETS["providers-without"]));
 		expect(listed?.textContent).toContain(`${DISCOVERY_NO_RESPONSE}: it refused the key`);

@@ -5,14 +5,15 @@
  */
 import { declareCatalog } from "../../test/catalog-fixture.js";
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
-import { Access } from "@haibun/core/lib/domains/resources.js";
+import { Access, AccessQuery } from "@haibun/core/lib/domains/resources.js";
 import { buildConcernCatalog } from "@haibun/core/lib/domains/hypermedia.js";
 import { mapDefinitionsToDomains } from "@haibun/core/lib/domains/domains.js";
 import { provideLayout } from "../../test/jsdom-layout.js";
 import { ShuPageStrip } from "./shu-page-strip.js";
 import { ShuColumnPane } from "./shu-column-pane.js";
 import "./shu-breadcrumb.js";
-import { SHU_ATTR, SHU_EVENT, SHU_TAG } from "../../domains/elements.js";
+import { SHU_ATTR, SHU_TAG } from "../../domains/elements.js";
+import { appAccessLevel, selectAccessLevel } from "../controllers/view-query-controller.js";
 import { activePane, dockedPane, pageContext, pageDrawer, pageStatus, pageTrail, stripPanes } from "../controllers/page-cell-controller.js";
 import { openAuthority } from "../controllers/remedy-controller.js";
 import { carryAnActuality, setupShuTest, storeFields } from "../../test/setup.js";
@@ -152,21 +153,21 @@ describe("the page strip", () => {
 		expect(pane.isCollapsed, "and closes it").toBe(true);
 	});
 
-	it("changes the level the query selects records at", async () => {
-		pageContext.set({ patterns: [], readLevel: Access.private });
+	it("changes the level the page selects records at, and shows the level the page's address states", async () => {
 		const strip = await mountStrip();
 		const popover = strip.shadowRoot?.querySelector<HTMLElement>(".corner-popover") as HTMLElement;
 		// jsdom doesn't have a top layer, so the popover's show doesn't change its state.
 		popover.showPopover = () => undefined;
-		const asked = vi.fn();
-		document.addEventListener(SHU_EVENT.FILTER_CHANGE, (e) => asked((e as CustomEvent).detail), { once: true });
 		control(strip, SHU_TARGETS["access-indicator"]).click();
 		await strip.updateComplete;
 		const permissions = strip.shadowRoot?.querySelector(SHU_TAG.PERMISSIONS) as HTMLElement & { onLevelChange: (level: string) => void };
 		permissions.onLevelChange(Access.public);
-		expect(asked).toHaveBeenCalledWith({ asked: true, readLevel: Access.public });
+		expect(appAccessLevel()).toBe(Access.public);
 		await strip.updateComplete;
-		expect(control(strip, SHU_TARGETS["access-indicator"]).textContent, "the indicator shows the level requested").toContain(Access.public);
+		expect(control(strip, SHU_TARGETS["access-indicator"]).textContent, "the indicator shows the level chosen").toContain(Access.public);
+		selectAccessLevel(AccessQuery.all);
+		await strip.updateComplete;
+		expect(control(strip, SHU_TARGETS["access-indicator"]).textContent, "and the level another control of the page chooses").toContain(AccessQuery.all);
 	});
 
 	it("opens the authority panel above the access indicator where a remedy opens it from elsewhere in the page", async () => {

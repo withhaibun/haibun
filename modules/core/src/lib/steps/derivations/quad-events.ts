@@ -1,7 +1,9 @@
 /**
- * The quads a batch of events announces, and whether a batch changes what a view of one type shows.
+ * The quads a batch of events announces, and the types it states a written record of, which a live view compares with the types it shows.
  */
 import * as z from "zod";
+import { isStepEnd } from "../../domains/protocol.js";
+import { SEQ_PATH_LABEL } from "../../domains/resources.js";
 import { QuadSchema, type TQuad } from "../domains/quad-types.js";
 
 /** A quad observation event: a json artifact whose json holds the quads of the fields and edges one unit a store committed changed. */
@@ -25,14 +27,7 @@ export function extractQuadsFromEvents(events: Record<string, unknown>[]): TQuad
 	});
 }
 
-/**
- * Whether a batch of events carries a data change relevant to a view scoped to `label`: the single relevance test a
- * live view applies before re-deriving itself from the graph. True when the batch yields at least one quad and, if a
- * `label` is given, at least one quad in that named graph; without a `label` any quad is relevant (an unscoped view).
- * A caller that only refreshes when scoped (e.g. label-specific filter values) guards the no-label case itself.
- */
-export function eventsAffectLabel(events: Record<string, unknown>[], label?: string): boolean {
-	const quads = extractQuadsFromEvents(events);
-	if (quads.length === 0) return false;
-	return !label || quads.some((q) => q.namedGraph === label);
-}
+/** The types a batch of events states a written record of: the type of each quad it announces, and a step's record for a step that ends,
+ *  whose end states the write of its record where the store doesn't announce its writes. */
+export const typesWritten = (events: Record<string, unknown>[]): ReadonlySet<string> =>
+	new Set([...extractQuadsFromEvents(events).map(({ namedGraph }) => namedGraph), ...(events.some(isStepEnd) ? [SEQ_PATH_LABEL] : [])]);

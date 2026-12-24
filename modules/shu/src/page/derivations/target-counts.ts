@@ -6,13 +6,18 @@ import * as z from "zod";
 import { LinkRelations } from "@haibun/core/lib/domains/resources.js";
 import type { TConcernCatalog } from "@haibun/core/lib/domains/hypermedia.js";
 import { REF_DENOTES } from "@haibun/core/lib/domains/references.js";
-import type { TCounted } from "@haibun/core/lib/domains/hypermedia.js";
 import { refOf, type TRef } from "./markdown.js";
 import { hasValue, manchesterOf } from "@haibun/core/lib/records/domains/class-expression.js";
 import { ACTION_STATUS } from "@haibun/core/lib/domains/action-status.js";
 
 /** A type a ticker works over, the field that states each record's status, and the values the field holds. */
 export type TTargetStatuses = { type: string; statusField: string; statuses: readonly string[] };
+
+/** A type a ticker works over, with the count of its records at each status that holds any, or without counts before they are read. */
+export type TTargetCounts = TTargetStatuses & { counts: Readonly<Record<string, number>> | undefined };
+
+/** Returns the count of the records of `target` at `status`, or undefined before its counts are read. A status that isn't among the counts holds no record. */
+export const countAt = ({ counts }: Pick<TTargetCounts, "counts">, status: string): number | undefined => (counts === undefined ? undefined : (counts[status] ?? 0));
 
 /** The values each property of a type's JSON Schema states as its enum. */
 const EnumsSchema = z.object({ properties: z.record(z.string(), z.object({ enum: z.array(z.string()).optional() }).loose()) }).loose();
@@ -40,11 +45,9 @@ export const statusExpression = (statusField: string, status: string): string =>
 export type TAwaiting = { count: number; ref: TRef | null };
 
 /** Returns what awaits a decision among the counts of the types that state their status: the records of each type whose status is
- *  potential. A type whose count wasn't read adds none and the reference is the first type, in the catalog's order, that has records waiting. */
-export function awaitingOf(counted: ReadonlyArray<{ type: string; counts: ReadonlyArray<{ status: string; count: TCounted | undefined }> }>): TAwaiting {
-	const waiting = counted
-		.map(({ type, counts }) => ({ type, total: counts.find(({ status }) => status === ACTION_STATUS.potential)?.count?.total ?? 0 }))
-		.filter(({ total }) => total > 0);
+ *  potential. A type whose counts aren't read adds none and the reference is the first type, in the catalog's order, that has records waiting. */
+export function awaitingOf(counted: ReadonlyArray<Pick<TTargetCounts, "type" | "counts">>): TAwaiting {
+	const waiting = counted.map((target) => ({ type: target.type, total: countAt(target, ACTION_STATUS.potential) ?? 0 })).filter(({ total }) => total > 0);
 	const first = waiting[0];
 	return { count: waiting.reduce((sum, { total }) => sum + total, 0), ref: first === undefined ? null : (refOf(REF_DENOTES.type, { domain: first.type }) ?? null) };
 }

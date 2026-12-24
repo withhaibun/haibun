@@ -1,5 +1,6 @@
 /** The titles of the records a graph's groups name and the view doesn't draw: read once by type, titled by the display-label rule of each type. */
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { AccessQuery } from "@haibun/core/lib/domains/resources.js";
 import { MAX_REACHING_RECORDS } from "@haibun/core/lib/quad-types.js";
 import { EDGES_FIELD } from "@haibun/core/lib/records/domains/individual-with-edges.js";
 import { recordIri } from "@haibun/core/lib/records/derivations/record-iri.js";
@@ -8,7 +9,6 @@ import { GroupTitlesController } from "./group-titles-controller.js";
 
 const queried = vi.fn();
 vi.mock("../../controllers/read-controller.js", () => ({ queryRead: (query: unknown) => queried(query) }));
-vi.mock("../../controllers/view-query-controller.js", () => ({ appAccessLevel: () => "private" }));
 
 const WORKER = "did:key:zWorker";
 const record = (label: string, id: string, fields: Record<string, unknown>) => ({ "@type": label, "@id": recordIri(label, id), id, ...fields });
@@ -34,7 +34,7 @@ describe("GroupTitlesController", () => {
 		titles.read([{ label: "Agent", id: WORKER, stated: 1 }]);
 		await settled();
 		expect(queried).toHaveBeenCalledTimes(1);
-		expect(queried.mock.calls[0]?.[0]).toMatchObject({ label: "Agent", named: [WORKER], bound: { limit: 1 }, accessLevel: "private" });
+		expect(queried.mock.calls[0]?.[0]).toMatchObject({ label: "Agent", named: [WORKER], bound: { limit: 1 }, accessLevel: AccessQuery.all });
 		expect(titles.titles.get(WORKER)).toBe("local/1");
 		expect(read).toHaveBeenCalledTimes(1);
 	});

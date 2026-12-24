@@ -4,6 +4,7 @@
  * declares and linked to the view's pane; whoever declares the views determines what they are.
  */
 import { describe, it, expect, beforeEach } from "vitest";
+import { newPage } from "../../test/setup.js";
 import { SHU_TAG } from "../../domains/elements.js";
 import { ShuViewsPicker } from "./shu-views-picker.js";
 import { paneHref } from "../derivations/pane-kinds.js";
@@ -25,6 +26,7 @@ const rowsOf = (picker: ShuViewsPicker): HTMLElement[] => [...(picker.shadowRoot
 
 describe("the views a deployment offers", () => {
 	beforeEach(() => {
+		newPage();
 		document.body.innerHTML = "";
 	});
 

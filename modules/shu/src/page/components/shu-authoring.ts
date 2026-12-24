@@ -22,9 +22,8 @@ import { listRecords } from "../controllers/read-controller.js";
 import { idOf } from "../controllers/record-controller.js";
 import { availableStepsRead, typeProducedBy } from "../controllers/registry-controller.js";
 import { TypeChangesController } from "../controllers/type-changes-controller.js";
-import type { TPageRefusal } from "../domains/refusal.js";
 import { emptyState } from "./empty-state.js";
-import { loadRenders, refusalTpl } from "./load-renders.js";
+import { loadTpl } from "./load-renders.js";
 import { EmptyStateSchema, ShuElement, type TLinkedData } from "./shu-element.js";
 import { recordRef, typeRef } from "./shu-ref.js";
 import { shuBaseStyles } from "./styles.js";
@@ -83,10 +82,11 @@ export class ShuAuthoring extends ShuElement<typeof EmptyStateSchema> {
 	});
 	/** The declarations saved. */
 	readonly #saved = new LoadController<TGraphQueryResult>(this, () => listRecords(requiredSavedType(), "the saved declarations"));
-	/** The refusal of the last read that followed a change, while the list shows what the read before it returned. */
-	#refusal: TPageRefusal | undefined = undefined;
-
-	readonly #changes = new TypeChangesController(this, savedType, () => void this.#follow());
+	readonly #changes = new TypeChangesController(
+		this,
+		() => new Set([savedType()].filter((type) => type !== undefined)),
+		() => this.#saved.reread(),
+	);
 
 	constructor() {
 		super(EmptyStateSchema);
@@ -101,14 +101,9 @@ export class ShuAuthoring extends ShuElement<typeof EmptyStateSchema> {
 	protected override onConnected(): void {
 		void this.#steps.run();
 		// A store that keeps no database doesn't announce a record's write, so the view reads again after a form of its own returns too.
-		this.autoListen(this.renderRoot, SHU_EVENT.STEP_SUCCESS, () => void this.#follow());
-	}
-
-	/** Reads the saved declarations again after one is written. */
-	async #follow(): Promise<void> {
-		if (savedType() === undefined) return;
-		this.#refusal = await this.#saved.reread();
-		this.requestUpdate();
+		this.autoListen(this.renderRoot, SHU_EVENT.STEP_SUCCESS, () => {
+			if (savedType() !== undefined) this.#saved.reread();
+		});
 	}
 
 	/** The forms of the steps this instance declares. */
@@ -132,14 +127,13 @@ export class ShuAuthoring extends ShuElement<typeof EmptyStateSchema> {
 	}
 
 	render(): TemplateResult {
-		return html`${this.#steps.render<TemplateResult | TemplateResult[]>({ ...loadRenders(html`Reading the steps that declare`), completed: (steps) => this.#formsTpl(steps) })}
+		return html`${loadTpl(this.#steps, html`Reading the steps that declare`, (steps) => this.#formsTpl(steps))}
 			${
 				savedType() === undefined
 					? nothing
 					: html`<section data-concern=${SHU_CONCERNS["authoring-saved"]}>
 				<h3>Saved declarations</h3>
-				${this.#refusal === undefined ? nothing : refusalTpl(this.#refusal)}
-				${this.#saved.render({ ...loadRenders(html`Reading the saved declarations`), completed: (saved) => this.#savedTpl(saved) })}
+				${loadTpl(this.#saved, html`Reading the saved declarations`, (saved) => this.#savedTpl(saved))}
 			</section>`
 			}`;
 	}

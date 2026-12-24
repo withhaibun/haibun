@@ -5,7 +5,8 @@
  * the popover's show and hide are stated by each case.
  */
 import { pageConcern, SHU_CONCERNS, SHU_TARGETS } from "../../domains/concern-targets.js";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { newPage } from "../../test/setup.js";
 import { html, render } from "lit";
 import { SHU_ATTR, SHU_EVENT, TAP_ACTIONS_DRAWER_ICON } from "../../domains/elements.js";
 import { PageStripCorners, CORNERS, timeOffsetDescription, timeOffsetLabel, timeOffsetName } from "./page-strip-corners.js";
@@ -33,6 +34,7 @@ const PANEL = "playback";
 type TCornersPage = { host: ControllerHostFake; corners: PageStripCorners; popover: HTMLElement & { shown: boolean }; active: { pane: ShuColumnPane | null } };
 const connected: PageStripCorners[] = [];
 
+beforeEach(newPage);
 afterEach(() => {
 	for (const corners of connected.splice(0)) corners.hostDisconnected();
 	pageDrawer.set(null);
@@ -55,12 +57,7 @@ function aCornersPage(): TCornersPage {
 		popover.shown = false;
 	});
 	popover.matches = ((selector: string) => selector === ":popover-open" && popover.shown) as typeof popover.matches;
-	const corners = new PageStripCorners(host, {
-		anchorTop: () => host.getBoundingClientRect().top,
-		readLevel: () => "all",
-		activePane: () => active.pane,
-		setReadLevel: () => undefined,
-	});
+	const corners = new PageStripCorners(host, { anchorTop: () => host.getBoundingClientRect().top, activePane: () => active.pane });
 	corners.hostConnected();
 	connected.push(corners);
 	return { host, corners, popover, active };

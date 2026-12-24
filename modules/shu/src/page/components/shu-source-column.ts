@@ -14,7 +14,7 @@ import { defineElement } from "../controllers/element-controller.js";
 import { LoadController } from "../controllers/load-controller.js";
 import { followLink } from "../controllers/read-controller.js";
 import { reads } from "../domains/links.js";
-import { loadRenders } from "./load-renders.js";
+import { loadTpl } from "./load-renders.js";
 import { revealInDocument } from "./reveal.js";
 import { ShuElement, type TLinkedData } from "./shu-element.js";
 import { shuBaseStyles } from "./styles.js";
@@ -65,7 +65,7 @@ export class ShuSourceColumn extends ShuElement<typeof StateSchema> {
 	}
 
 	render(): TemplateResult {
-		return this.#load.render({ ...loadRenders(html`Reading ${this.state.source?.path}`), completed: ({ text }) => this.#lines(text) });
+		return loadTpl(this.#load, html`Reading ${this.state.source?.path}`, ({ text }) => this.#lines(text));
 	}
 
 	#lines(text: string): TemplateResult {

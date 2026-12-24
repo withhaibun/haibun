@@ -6,7 +6,7 @@
  */
 import { declareGraphSpec } from "../../test/catalog-fixture.js";
 import { heldOwnRootActions, requiredActionOf } from "../controllers/registry-controller.js";
-import { serveThePage, newPage } from "../../test/setup.js";
+import { manualClock, newPage, serveThePage } from "../../test/setup.js";
 import { ACTUALITY_RELS, actualityStore, cachedGraphOver } from "../client-cache/actuality-store.test-fake.js";
 import { describe, it, expect, beforeEach } from "vitest";
 import "./shu-step-detail.js"; // the module defines the element
@@ -17,8 +17,7 @@ import { readAgainSaid } from "./shu-refusal.js";
 import { Access, EDGE, SEQ_PATH_LABEL, UNSERVED_RECORDS } from "@haibun/core/lib/domains/resources.js";
 import { SHARED_GRAPH } from "@haibun/core/lib/quad-types.js";
 import { VARIABLE_FIELD } from "@haibun/core/lib/records/domains/variables.js";
-import { installServedConduit } from "../root.js";
-import { installCarriedEventStream } from "../root.js";
+import { installCarriedEventStream, installClock, installServedConduit } from "../root.js";
 import { installGraph, noteActualityFeature } from "../client-cache/controllers/device-controller.js";
 import { rpcAnswer, HANDSHAKE_PATH } from "@haibun/core/lib/test/rpc-answer.js";
 import { SHU_TARGETS } from "../../domains/concern-targets.js";
@@ -35,13 +34,18 @@ describe("shu-step-detail", () => {
 	let variableCount = 1;
 	/** The store that holds the actuality the page reads. */
 	let store = actualityStore();
+	/** The page's clock and event stream, which a case moves. */
+	let time: ReturnType<typeof manualClock>;
+	let stream: ReturnType<typeof installCarriedEventStream>;
 	beforeEach(async () => {
 		newPage();
+		time = manualClock(0);
+		installClock(time.clock);
 		variableCount = 1;
 		document.body.innerHTML = "";
 		installServedConduit("", requiredActionOf, heldOwnRootActions);
 		serveThePage();
-		installCarriedEventStream();
+		stream = installCarriedEventStream();
 		if (!customElements.get("shu-spinner")) customElements.define("shu-spinner", class extends HTMLElement {});
 		// One step of the actuality feature being read: what it requested, what ran, how it went and where.
 		store = actualityStore();
@@ -151,6 +155,35 @@ describe("shu-step-detail", () => {
 		await el.updateComplete;
 		expect(text(el)).toContain(stepNotReadMessage("0.3"));
 		expect(refusalOf(el)?.textContent, "the site's refusal, as the site stated it").toContain("boom");
+	});
+
+	it("reads a running step again as the stream opens again, since the page wasn't sent the step's end, and an ended step no more", async () => {
+		const running = {
+			"@type": SEQ_PATH_LABEL,
+			id: `${ACTUALITY_FEATURE}.0.5`,
+			stepText: "a slow step",
+			actionStatus: "running",
+			accessLevel: Access.private,
+			ranVia: "remote",
+			level: "info",
+			generatedAtTime: new Date(1000).toISOString(),
+		};
+		const ended = { ...running, actionStatus: "passed", endedAtTime: new Date(1009).toISOString() };
+		await store.merge(running);
+		const el = document.body.appendChild(document.createElement("shu-step-detail")) as ShuStepDetail;
+		const afterReopening = async (): Promise<string> => {
+			stream.disconnect();
+			stream.reconnect();
+			await time.idle();
+			await el.updateComplete;
+			return text(el);
+		};
+		await el.open(running.id, SEQ_PATH_LABEL);
+		await store.merge(ended);
+		expect(text(el)).not.toContain("remote 9ms");
+		expect(await afterReopening()).toContain("remote 9ms");
+		await store.merge({ ...ended, stepText: "a changed step" });
+		expect(await afterReopening(), "the record of a step that ended is read once").toContain("a slow step");
 	});
 
 	it("throws where a pane opens it at a record of a type whose declaration doesn't name it", async () => {

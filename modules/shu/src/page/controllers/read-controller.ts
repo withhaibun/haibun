@@ -26,7 +26,7 @@ import {
 	VERDICT_OF_OUTCOME,
 } from "@haibun/core/lib/domains/earl.js";
 import { curieOf, referencedNames } from "@haibun/core/lib/records/domains/unit.js";
-import { MAX_PAGE_ROWS, type TCounted } from "@haibun/core/lib/domains/hypermedia.js";
+import { MAX_PAGE_ROWS } from "@haibun/core/lib/domains/hypermedia.js";
 import { loadedOnFirstUse, pageConduit, pageHydration, pageRegistry, registryScope } from "../root.js";
 import { readSteps } from "../pipelines/read-steps.js";
 import { heldCatalog } from "../pipelines/held-catalog.js";
@@ -105,10 +105,6 @@ export const heldForApproval = (link: TCallLink, remedy: TApproveCall): Promise<
 export const followLink = <S extends z.ZodType>(link: TLink, why: string, schema: S, signal?: AbortSignal): Promise<CallStep.TCallOutcome<z.output<S>>> =>
 	CallStep.outcomeOf(() => readConduit().follow(link, why, schema, signal));
 
-/** The window within which the step ends a view hears cause one read of the unification again, however many steps end: a read per
- *  step end would flood the site with reads. */
-export const UNIFICATION_REREAD_MS = 400;
-
 /** Returns the unification, as a read: at the moment `asOf` names, or now. `signal` stops the read. */
 export const unificationRead = (asOf: string | undefined, signal?: AbortSignal): Promise<CallStep.TCallOutcome<TUnification>> =>
 	asOf === undefined
@@ -162,14 +158,13 @@ export const recordRead = (label: string, id: string): Promise<CallStep.TCallOut
 /** Returns the rows a graph query names, or the refusal. */
 export const queryRead = (query: Reads.TPageQuery): Promise<CallStep.TCallOutcome<TGraphQueryResult>> => CallStep.outcomeOf(() => queryGraph(query));
 
-/** A graph query that states its window's first row, so each later window reads from it. */
-export type TWindowQuery = Reads.TPageQuery & { offset: number };
-
-/** Returns the rows `query` names from its offset, as a source that reads each later window as a table reaches it, or the refusal. */
-export async function queryWindowRead(query: TWindowQuery): Promise<CallStep.TCallOutcome<WindowedSource<Record<string, unknown>>>> {
-	const first = await queryRead(query);
+/** Returns the rows `query` names from its offset at the page's access level, as a source that reads each later window at that level as a table
+ *  reaches it, or the refusal. */
+export async function queryWindowRead(query: Reads.TWindowQuery): Promise<CallStep.TCallOutcome<WindowedSource<Record<string, unknown>>>> {
+	const leveled = { ...query, accessLevel: appAccessLevel() };
+	const first = await queryRead(leveled);
 	if (!first.ok) return first;
-	const read = (start: number, end: number) => queryGraph({ ...query, bound: pageBound(end - start), offset: start });
+	const read = (start: number, end: number) => queryGraph({ ...leveled, bound: pageBound(end - start), offset: start });
 	return { ok: true, value: readWindowedSource<Record<string, unknown>>({ size: query.bound.limit, read, held: first.value, from: query.offset, markers: unmarked }) };
 }
 
@@ -281,13 +276,6 @@ export async function listRecords(label: string, why: string): Promise<CallStep.
 	const listed = await CallStep.outcomeOf(() => queryGraph({ label, accessLevel: appAccessLevel(), bound: pageBound(LIST_LIMIT) }));
 	return listed.ok ? listed : { ok: false, refusal: { ...listed.refusal, error: `${why}: ${listed.refusal.error}` } };
 }
-
-/** Returns the count of the `label` records that `expression` states at the page's access level, to the count's ceiling, or the refusal. */
-export const statusCountRead = (label: string, expression: string): Promise<CallStep.TCallOutcome<TCounted>> =>
-	CallStep.outcomeOf(async () => {
-		const { total, saturated } = await queryGraph({ label, accessLevel: appAccessLevel(), bound: pageBound(1), expression });
-		return { total, saturated };
-	});
 
 /** Returns actuality as the page reads it: what the site returns, and what the page holds where the site doesn't respond. A view
  *  reads actuality through it where the view is made. */
