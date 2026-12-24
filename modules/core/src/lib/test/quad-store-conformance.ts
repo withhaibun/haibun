@@ -46,6 +46,7 @@ import {
 	type TRegisteredDomain,
 	type AccessLevel,
 	AccessQuery,
+	AccessQueryLevelSchema,
 } from "../domains/resources.js";
 import { ChangedSinceRead, curieOf, isWritten, keptLevel, NotUnique, notUniqueRefusal, referenceTo, WRITE_VERB } from "../records/domains/unit.js";
 import { rereadAndRetry } from "../records/pipelines/record-versions.js";
@@ -591,6 +592,16 @@ export function describeQuadStore(
 					{ id: "unstated", minute: 5 },
 				]);
 				expect((await store.density(counts)).buckets).toEqual([{ passed: 2, failed: 1, "": 1 }]);
+			});
+
+			it("counts at each level the records a read at that level returns", async () => {
+				await held([{ id: "published", minute: 1, status: "passed" }]);
+				await store.merge({ "@type": GRAPH, id: "kept", generatedAtTime: at(2), accessLevel: Access.private, status: "failed" });
+				expect((await store.density({ ...counts, accessLevel: AccessQuery.public })).buckets).toEqual([{ passed: 1 }]);
+				for (const accessLevel of AccessQueryLevelSchema.options) {
+					const { vertices } = await store.readRecords(query({ label: GRAPH, accessLevel }));
+					expect((await store.density({ ...counts, accessLevel })).buckets, accessLevel).toEqual([Object.fromEntries(vertices.map(({ status }) => [status, 1]))]);
+				}
 			});
 		});
 

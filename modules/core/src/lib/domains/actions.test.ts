@@ -23,9 +23,6 @@ import {
 	isSafe,
 	leavesRecord,
 	outlivesFeature,
-	seenAt,
-	visibleInAudience,
-	visibleOfTypes,
 	writeAction,
 	writesAtEveryLevel,
 	writtenAt,
@@ -339,12 +336,6 @@ describe("the level of a written record", () => {
 });
 
 describe("what a read returns", () => {
-	it("is bounded by the requested level narrowed to the caller's ceiling", () => {
-		expect(seenAt(Access.private, Access.opened)).toBe(Access.opened);
-		expect(seenAt(Access.public, Access.private)).toBe(Access.public);
-		expect(seenAt(Access.private, undefined), "and is the requested level where a ceiling doesn't bound the caller").toBe(Access.private);
-	});
-
 	it("is the records at that level and at each narrower one, so a public reader doesn't read an opened record", () => {
 		expect(levelsWithin(Access.public)).toEqual([Access.public]);
 		expect(levelsWithin(Access.opened)).toEqual([Access.opened, Access.public]);
@@ -376,28 +367,6 @@ describe("exhaustive audience and level checks", () => {
 	const LEVELS = [Access.public, Access.opened, Access.private] as const;
 	const AUD_A = "urn:group:a";
 	const AUD_B = "urn:group:b";
-
-	it("evaluates visibleInAudience across every level, audience, and membership tuple without probing non-private or unconfined calls", () => {
-		for (const level of LEVELS) {
-			for (const audience of [undefined, AUD_A]) {
-				for (const member of [true, false]) {
-					const inAudience = vi.fn(() => member);
-					const expected = audience === undefined || level !== Access.private || member;
-					expect(visibleInAudience(level, audience, inAudience), `${level} / ${String(audience)} / ${String(member)}`).toBe(expected);
-					expect(inAudience).toHaveBeenCalledTimes(audience !== undefined && level === Access.private ? 1 : 0);
-				}
-			}
-		}
-	});
-
-	it("evaluates visibleOfTypes across every level and confinement, so a delegation's types confine its private reads alone", () => {
-		for (const level of LEVELS) {
-			for (const reads of [undefined, [], ["Bulletin"], ["Notice"]]) {
-				const expected = reads === undefined || level !== Access.private || reads.includes("Bulletin");
-				expect(visibleOfTypes(level, "Bulletin", reads), `${level} / ${String(reads)}`).toBe(expected);
-			}
-		}
-	});
 
 	it("evaluates mayReadAt across every held read action, record level, audience, and membership tuple", () => {
 		const heldCases = [

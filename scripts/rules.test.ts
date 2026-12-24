@@ -121,6 +121,18 @@ describeRepositoryRules({
 	// The composition root and the module that holds the environment for every other reader, and a build tool, which runs in a process of
 	// its own that builds core, so it reads the environment its shell gave it (review C19).
 	linkComponents: { views: ["modules/shu/src/page"], homes: ["modules/shu/src/page/components/shu-ref.ts", "modules/shu/src/page/components/ref-navigation.ts"] },
+	// `readable.ts` decides which records a read returns. The others decide something else: which levels a model may be sent, which standing
+	// query a write makes due, whether a caller's limit reaches a step's declared level, whether a graph was read whole, and whether a turn
+	// carries a view.
+	levelComparisons: [
+		"modules/core/src/lib/conversation/derivations/egress-ceiling.ts",
+		"modules/core/src/lib/domains/access-levels.ts",
+		"modules/core/src/lib/domains/readable.ts",
+		"modules/core/src/lib/records/derivations/dependencies.ts",
+		"modules/core/src/lib/steps/pipelines/gate.ts",
+		"modules/logic/src/pipelines/reason.ts",
+		"modules/shu/src/page/ask/components/context-harvest.ts",
+	],
 	envReaders: ["modules/cli/src/cli.ts", "modules/core/src/lib/actuality/domains/held-module-options.ts", "modules/tooling/src/adapters/bundles.ts"],
 });
 

@@ -76,6 +76,7 @@ import {
 	processEnvFindings,
 	callerKindFindings,
 	callPrimitiveFindings,
+	levelComparisonFindings,
 	type TCallPrimitives,
 	routeSurfaceFindings,
 	handBuiltLinkFindings,
@@ -96,6 +97,8 @@ export type TRepositoryRules = {
 	envReaders: readonly string[];
 	/** The source files that import each call primitive, which sets or widens a call's authority: the boundaries of a call. */
 	callPrimitives: TCallPrimitives;
+	/** The source files that compare a level with a limit for a decision other than which records a read returns, which `readableBy` alone makes. */
+	levelComparisons: readonly string[];
 	/** The directory that holds the baselines and the prose allowance file. */
 	baselines: string;
 	/** The roots of the code the code rules read: the source, the libraries of waypoints and the scripts. */
@@ -225,7 +228,7 @@ export function describeRepositoryRules(rules: TRepositoryRules): void {
 			it("runs each command as an executable and an argument array, without a shell (review C8, C9)", () => {
 				expect(described(shellCommandFindings(sources)), "spawn or execFile the executable with an argument array, so a path or a name stays one argument").toEqual([]);
 			});
-			const { routeMounters, envReaders, callPrimitives } = rules;
+			const { routeMounters, envReaders, callPrimitives, levelComparisons } = rules;
 			it("imports each call primitive only in the boundaries its callPrimitives entry lists", () => {
 				if (scoped === undefined)
 					expect(
@@ -237,6 +240,16 @@ export function describeRepositoryRules(rules: TRepositoryRules): void {
 					"take a call's authority from a verdict at a listed boundary, and run the work beneath through the narrow helpers",
 				).toEqual([]);
 				expect(described(callerKindFindings(sources)), "derive a call from the call in force, which keeps or narrows its kind, and never state the kind").toEqual([]);
+			});
+			it("compares a level with a limit only in the files levelComparisons lists", () => {
+				if (scoped === undefined)
+					expect(
+						levelComparisons.filter((path) => !sources.has(path)),
+						"each levelComparisons entry is a source the rules read",
+					).toEqual([]);
+				expect(described(levelComparisonFindings(sources, levelComparisons)), "decide which records a read returns with readableBy(accessBound(), level) and isReadable").toEqual(
+					[],
+				);
 			});
 			it("mounts HTTP routes and touches the web app only in the files routeMounters lists", () => {
 				if (scoped === undefined)

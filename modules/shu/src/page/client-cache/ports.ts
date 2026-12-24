@@ -3,6 +3,8 @@
  * view's rows of actuality.
  */
 import type { IQuadStore } from "@haibun/core/lib/steps/ports.js";
+import type { AccessLevel } from "@haibun/core/lib/domains/access-levels.js";
+import type { TRecordReader } from "@haibun/core/lib/records/pipelines/record-reads.js";
 import type { TDensityResult, TGraphQueryResult, TQuad, TQuadPattern } from "@haibun/core/lib/quad-types.js";
 import type { TPageDensity, TPageQuery } from "../pipelines/read-records.js";
 import type { THaibunEvent, THaibunLogLevel } from "@haibun/core/lib/domains/protocol.js";
@@ -54,8 +56,9 @@ export type TGraphSaturation = { held: number; bound: number; dropped: number };
 /** The most quads a graph of one actuality holds (CA4D13). A write past it drops the oldest quads by the time each was held. */
 export const GRAPH_BOUND = 100_000;
 
-/** A graph the page caches, which holds facts in one write. */
-export type TCachedGraph = IQuadStore & { setMany(quads: TQuad[]): Promise<void> };
+/** A graph the page caches, which holds facts in one write. `within` reads its records as a reader limited to a level reads them, as a site
+ *  bounds the reads of a call that states `reading at`. */
+export type TCachedGraph = IQuadStore & { setMany(quads: TQuad[]): Promise<void>; within(limit: AccessLevel | undefined): TRecordReader };
 
 /** The quads one actuality's database holds: the facts as the device writes and reads them, and how full it is. */
 /** One unit's change of the quads a device holds: the patterns of the quads it removes, then the quads it adds. */

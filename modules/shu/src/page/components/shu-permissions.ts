@@ -5,10 +5,10 @@
  * they themselves hold. Three things show that: the key this page signs as, the actions delegated to it, and the
  * principals this deployment holds.
  *
- * Shown from the access indicator, beside the level a read is bounded by: a capability determines whether a call may
- * be made, the level determines how much of the result comes back, and a reader is looking at both in one place.
+ * Shown from the access indicator, beside the control that selects records by the level they are stored at: the actions this
+ * page holds limit what it may read, and the selection chooses among those records, so a reader sees both in one place.
  */
-import { pageConcern } from "../../domains/concern-targets.js";
+import { pageConcern, SHU_CONCERNS } from "../../domains/concern-targets.js";
 import { property } from "lit/decorators.js";
 import type { TAction } from "@haibun/core/lib/domains/actions.js";
 import { SHU_TAG } from "../../domains/elements.js";
@@ -21,11 +21,15 @@ import { AuthorityController, type TAuthority } from "../controllers/authority-c
 import { principalAddress } from "@haibun/core/lib/domains/resources.js";
 import { actionRef, refTpl, recordRef } from "./shu-ref.js";
 import type { TRef } from "../derivations/markdown.js";
+import { levelsChosen } from "../derivations/access.js";
 import { LoadController } from "../controllers/load-controller.js";
 import { refusalTpl } from "./load-renders.js";
 import "./shu-page-key.js";
 import { AnnounceController } from "../controllers/announce-controller.js";
 import { POLITENESS } from "../../domains/announcement.js";
+
+/** What the control of the level states of what a choice does. */
+const READ_LEVEL_TITLE = "Shows the records stored at exactly the chosen level. The actions this page holds limit which records it can read, whatever the choice.";
 
 /** What the access indicator shows beside the level, and the event carrying it: one count per thing this panel lists. */
 export const PERMISSIONS_SUMMARY = "permissions-summary";
@@ -46,7 +50,7 @@ export class ShuPermissions extends ShuElement<typeof PermissionsSchema> {
 	/** The change requests that await the reader's decision, announced at once as they arrive. */
 	readonly #awaits = new AnnounceController(this, POLITENESS.assertive);
 
-	/** The read access in force and the ones on offer, owned by the host that reads them from the view hash. */
+	/** The level records are selected at and the ones on offer, owned by the host that reads them from the view hash. */
 	declare level: string;
 	declare levels: readonly string[];
 	declare onLevelChange: (level: string) => void;
@@ -116,9 +120,9 @@ export class ShuPermissions extends ShuElement<typeof PermissionsSchema> {
 	render(): TemplateResult {
 		return html`
 			<div class="level">
-				<label for="read-access">Read access</label>
-				<select id="read-access" @change=${(e: Event) => this.onLevelChange((e.target as HTMLSelectElement).value)}>
-					${this.levels.map((l) => html`<option value=${l} ?selected=${l === this.level}>${l}</option>`)}
+				<label for="read-level">Records stored at</label>
+				<select id="read-level" data-concern=${SHU_CONCERNS["read-level"]} title=${READ_LEVEL_TITLE} @change=${(e: Event) => this.onLevelChange((e.target as HTMLSelectElement).value)}>
+					${this.levels.map((l) => html`<option value=${l} ?selected=${l === this.level}>${levelsChosen(l)}</option>`)}
 				</select>
 			</div>
 

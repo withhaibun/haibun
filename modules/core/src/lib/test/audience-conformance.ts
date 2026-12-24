@@ -5,6 +5,9 @@
  * outside its audience, a record of another audience at any level, and an owning edge to a private record outside it. An update or a
  * removal of a record the store doesn't hold reads the same refusal, so the refusal doesn't reveal whether a record outside the audience
  * exists. Every caller is refused a write that opens a private record of an audience, and opens it once its audience edge is removed.
+ *
+ * It also specifies which records each read that states a level returns: those stored at exactly that level, or at every level for a read
+ * of every level, within the limit of its caller. A record a read names, or follows a link to, is bounded by that limit alone.
  */
 import { afterEach, describe, expect, it } from "vitest";
 import * as z from "zod";
@@ -22,6 +25,10 @@ import {
 	type TDomainDefinition,
 	type TRegisteredDomain,
 	AccessQuery,
+	AccessQueryLevelSchema,
+	levelsWithin,
+	withinAccess,
+	type AccessQueryLevel,
 } from "../domains/resources.js";
 import { bodyDomainDefinition } from "../domains/resource-domains.js";
 import { seqPathDomainDefinition } from "../actuality/domains/seq-path.js";
@@ -31,9 +38,12 @@ import { writeOnlyToAudience } from "../records/derivations/audience-writes.js";
 import { notRecordOf } from "../domains/refusal-terms.js";
 import { callerAt, runInCall } from "../domains/capability-context.js";
 import { MAX_PAGE_ROWS } from "../domains/hypermedia.js";
-import { referenceTo } from "../records/domains/unit.js";
-import { readUpTo } from "../records/pipelines/record-reads.js";
+import { curieOf, referenceTo } from "../records/domains/unit.js";
+import { equalTo, readUpTo } from "../records/pipelines/record-reads.js";
 import type { IQuadStore } from "../steps/ports.js";
+import { ACCESS_SCOPE } from "../records/domains/access-ring.js";
+import { GraphQuerySchema, pageBound, type TGraphQuery } from "../steps/domains/quad-types.js";
+import { readIdOf } from "../records/derivations/record-iri.js";
 import { declareDomain } from "../domains/declared-at.js";
 import { resolveOrigin } from "../adapters/source-files.js";
 
@@ -87,6 +97,44 @@ const noteOf = (body: string, accessLevel: AccessLevel, audience: string | undef
 	...(audience === undefined ? {} : { [LinkRelations.AUDIENCE.rel]: referenceTo(LEDGER, audience) }),
 	...extra,
 });
+
+/** Whether a read's parameter is a level the read states, or states one in a field. */
+type TStatesLevel<P> = P extends AccessQueryLevel | { accessLevel: AccessQueryLevel }
+	? typeof AccessQuery.all extends (P extends { accessLevel: infer L } ? L : P)
+		? true
+		: never
+	: never;
+/** The store's methods that read at a level their caller states. */
+type TReadAtLevel = {
+	[M in keyof IQuadStore]-?: NonNullable<IQuadStore[M]> extends (...args: infer P) => unknown
+		? [{ [K in keyof P]-?: TStatesLevel<P[K]> }[number]] extends [never]
+			? never
+			: M
+		: never;
+}[keyof IQuadStore];
+
+/** The ids of the Ledgers each read that states a level returns. A read the port gains is stated here before the suite compiles. */
+const LEDGERS_READ: Record<TReadAtLevel, (store: IQuadStore, accessLevel: AccessQueryLevel) => Promise<string[]>> = {
+	readRecords: async (store, accessLevel) =>
+		(await store.readRecords(GraphQuerySchema.parse({ label: LEDGER, accessLevel, bound: pageBound(MAX_PAGE_ROWS) }))).vertices.map(readIdOf),
+	readRecord: async (store, accessLevel) => {
+		const read = await Promise.all(ACCESS_BROADEST_FIRST.map((id) => store.readRecord({ label: LEDGER, schema: LedgerSchema }, id, accessLevel)));
+		return read.flatMap((ledger) => (ledger === undefined ? [] : [ledger.id]));
+	},
+	density: async (store, accessLevel) => (await store.density({ label: LEDGER, accessLevel, groupBy: "accessLevel" })).buckets.flatMap((bucket) => Object.keys(bucket)),
+	getClusteredQuads: async (store, accessLevel) => {
+		const { clusters } = await store.getClusteredQuads({ perTypeLimit: MAX_PAGE_ROWS, types: [LEDGER], accessLevel, records: "drawn" });
+		return clusters.flatMap(({ sampledSubjects }) => sampledSubjects);
+	},
+	recentAccess: async (store, accessLevel) => {
+		if (store.recentAccess === undefined) throw new Error("a store under the suite holds its recent accesses");
+		return (await store.recentAccess({ limit: MAX_PAGE_ROWS, scope: ACCESS_SCOPE.writes, accessLevel })).filter(({ label }) => label === LEDGER).map(({ id }) => id);
+	},
+};
+
+/** Runs `within` as a caller whose reads the limit `ceiling` bounds, and whose private reads the types `reads` confine where they are stated. */
+const readingTo = <T>(ceiling: AccessLevel, within: () => Promise<T>, reads?: readonly string[]): Promise<T> =>
+	runInCall(callerAt({ held: [readAction(ceiling)], principal: undefined, ...(reads === undefined ? {} : { reads }) }), within);
 
 /**
  * Runs the specification against one store. `make` returns a store over `AUDIENCE_DOMAINS` that reads the caller's bound from the call
@@ -225,6 +273,65 @@ export function describeAudience(name: string, make: (domains: Record<string, TR
 			);
 			expect(refused).toContain(heldOutsideAudience(NOTE_LABEL, ids.inCircle, CIRCLE));
 			expect(refused, "the refusal doesn't name the record outside the audience").not.toContain(foreign);
+		});
+	});
+
+	describe(`the records a read returns (${name})`, () => {
+		afterEach(done);
+		const LINK = LinkRelations.TARGET.rel;
+		/** A store that holds a Ledger at each level, whose id is its level, and a Note at each level that targets each Ledger every reader of the
+		 *  Note reads.
+		 *  `levelOf` returns the level a record's id states. */
+		async function held() {
+			const store = await make(AUDIENCE_DOMAINS);
+			for (const level of ACCESS_BROADEST_FIRST) await store.merge({ "@type": LEDGER, id: level, name: level, generatedAtTime: WRITTEN, accessLevel: level });
+			const notes = new Map<AccessLevel, string>();
+			for (const level of ACCESS_BROADEST_FIRST)
+				notes.set(level, await store.merge(noteOf(`at ${level}`, level, undefined, { [LINK]: levelsWithin(level).map((within) => referenceTo(LEDGER, within)) })));
+			const levelOf = new Map<string, string>([...notes].map(([level, id]) => [id, level]));
+			return { store, noteAt: (level: AccessLevel): string => String(notes.get(level)), levelOf: (id: string): string => levelOf.get(id) ?? id };
+		}
+		const atLimits = ACCESS_BROADEST_FIRST.flatMap((ceiling) => AccessQueryLevelSchema.options.map((stated) => ({ ceiling, stated })));
+		/** The levels of the records a read that states `stated` returns within the limit `ceiling`. */
+		const returned = (ceiling: AccessLevel, stated: AccessQueryLevel) => levelsWithin(ceiling).filter((level) => stated === AccessQuery.all || stated === level);
+
+		it("are those stored at exactly the level it states, or at every level, within its caller's limit, whichever read it is", async () => {
+			const { store } = await held();
+			for (const { ceiling, stated } of atLimits)
+				for (const [read, ledgersRead] of Object.entries(LEDGERS_READ))
+					expect((await readingTo(ceiling, () => ledgersRead(store, stated))).sort(), `${read} at ${stated} within ${ceiling}`).toEqual(returned(ceiling, stated).sort());
+		});
+
+		it("reach a record it names, and a record a link reaches, at each level within its caller's limit", async () => {
+			const { store, noteAt, levelOf } = await held();
+			const levelsRead = async (query: Partial<TGraphQuery>) =>
+				(await store.readRecords(GraphQuerySchema.parse({ bound: pageBound(MAX_PAGE_ROWS), ...query }))).vertices.map((record) => levelOf(readIdOf(record))).sort();
+			for (const { ceiling, stated } of atLimits)
+				for (const named of ACCESS_BROADEST_FIRST) {
+					const notes = ACCESS_BROADEST_FIRST.filter((level) => withinAccess(named, level));
+					const ledgers = levelsWithin(named);
+					const reads: Record<string, [Partial<TGraphQuery>, AccessLevel[]]> = {
+						"the Notes that target a Ledger": [{ label: NOTE_LABEL, references: { label: LEDGER, id: named, via: [LINK] } }, notes],
+						"the Notes whose target is a Ledger": [{ label: NOTE_LABEL, filters: equalTo({ [LINK]: curieOf({ label: LEDGER, id: named }) }) }, notes],
+						"the Ledgers a Note targets": [{ label: LEDGER, referencedBy: { label: NOTE_LABEL, id: noteAt(named), via: [LINK] } }, ledgers],
+						"the records a link of a Note reaches": [{ reachedFrom: { records: [{ label: NOTE_LABEL, id: noteAt(named) }], via: [LINK] } }, ledgers],
+					};
+					for (const [read, [query, linked]] of Object.entries(reads)) {
+						const expected = withinAccess(named, ceiling) ? returned(ceiling, stated).filter((level) => linked.includes(level)) : [];
+						expect(await readingTo(ceiling, () => levelsRead({ ...query, accessLevel: stated })), `${read} ${named}, at ${stated} within ${ceiling}`).toEqual(expected.sort());
+					}
+				}
+		});
+
+		it("are, of the private records, those of the types a component's delegation names alone, in each read of more than one type", async () => {
+			const { store } = await held();
+			const privateTypes = async () => {
+				const { clusters } = await store.getClusteredQuads({ perTypeLimit: MAX_PAGE_ROWS, accessLevel: AccessQuery.private, records: "drawn" });
+				const recent = await store.recentAccess?.({ limit: MAX_PAGE_ROWS, scope: ACCESS_SCOPE.both, accessLevel: AccessQuery.private });
+				return { sampled: clusters.filter(({ sampledCount }) => sampledCount > 0).map(({ type }) => type), recent: [...new Set(recent?.map(({ label }) => label))] };
+			};
+			expect((await readingTo(Access.private, privateTypes)).recent, "a caller its delegation doesn't confine to types").toContain(LEDGER);
+			expect(await readingTo(Access.private, privateTypes, [NOTE_LABEL])).toEqual({ sampled: [NOTE_LABEL], recent: [NOTE_LABEL] });
 		});
 	});
 }

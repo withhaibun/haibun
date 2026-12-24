@@ -24,8 +24,8 @@ import {
 	type TReachingWindow,
 	type TOnlyRecords,
 } from "@haibun/core/lib/quad-types.js";
-import { type IQuadStore } from "@haibun/core/lib/steps/ports.js";
-import { Access, type AccessQueryLevel } from "@haibun/core/lib/domains/access-levels.js";
+import type { TCachedGraph } from "../client-cache/ports.js";
+import { AccessQuery, ceilingFor, type AccessQueryLevel } from "@haibun/core/lib/domains/access-levels.js";
 import { incomingEdges as incomingEdgesHeld, recordWithEdges } from "@haibun/core/lib/records/pipelines/record-reads.js";
 import { selectedRecords, type TSelectionCompiled } from "@haibun/core/lib/records/pipelines/selected-records.js";
 import { parseClassExpression } from "@haibun/core/lib/records/derivations/class-expression.js";
@@ -60,7 +60,7 @@ export type TReadScope = {
 	steps: () => Promise<TStepList>;
 	conduit: () => TConduit;
 	catalog: () => TCatalog;
-	held: () => IQuadStore;
+	held: () => TCachedGraph;
 	compiler: () => Promise<typeof import("@haibun/core/lib/records/derivations/compiled-expression.js")>;
 };
 
@@ -179,7 +179,8 @@ export function heldSelectedRecords(
 	return selectedRecords(compile, scope.held(), heldIdOf, queries);
 }
 
-/** Returns a record with its edges, read at `accessLevel`, which the call states where it is narrower than every level its reader reads. */
+/** Returns a record with its edges as a reader limited to `accessLevel` reads it, which the call states where it is narrower than every level its
+ *  reader reads. The record is named and not selected, so a record of another level within the limit is read. */
 export const readIndividual = (scope: TReadScope, label: string, id: string, accessLevel: AccessQueryLevel): Promise<TIndividualWithEdges> =>
 	askElseHeld(
 		scope,
@@ -187,7 +188,7 @@ export const readIndividual = (scope: TReadScope, label: string, id: string, acc
 			return scope.conduit().follow(atLevel(reads(Steps.methodOf(list, RECORD_READ), { label, id }), accessLevel), `read ${label}:${id}`, PRODUCTS_OF.individual);
 		},
 		async () => {
-			const held = await recordWithEdges(scope.held(), label, id, accessLevel);
+			const held = await recordWithEdges(scope.held().within(ceilingFor(accessLevel)), label, id, AccessQuery.all);
 			return held === undefined ? undefined : { ...held, stale: HELD_STALENESS, corrected: HELD_CORRECTION, taskStates: HELD_TASK_STATES };
 		},
 	);
@@ -202,7 +203,7 @@ export const incomingEdges = (scope: TReadScope, label: string, id: string, acce
 			const windowed = { count: window.bound.limit, statement: { method: SKIPPING_METHOD, params: { count: window.offset, statement: read } } };
 			return scope.conduit().follow(atLevel(reads(LIMITED_TO_METHOD, windowed), accessLevel), `what points at ${label}:${id}`, PRODUCTS_OF.incoming);
 		},
-		async () => (declares(scope, label) ? await incomingEdgesHeld(scope.held(), label, id, window, accessLevel) : undefined),
+		async () => (declares(scope, label) ? await incomingEdgesHeld(scope.held().within(ceilingFor(accessLevel)), label, id, window, AccessQuery.all) : undefined),
 	);
 
 /** Returns the options each of a type's sub-search fields offers: what the site returns, and where the site doesn't respond,
@@ -228,7 +229,7 @@ export const selectValuesFor = (scope: TReadScope, label: string): Promise<Recor
 					if (held.length <= SUB_SEARCH_BOUND) values[field] = held.map((value) => ({ value, label: value }));
 					continue;
 				}
-				const page = await scope.held().readRecords({ label: range.range, accessLevel: Access.private, bound: pageBound(SUB_SEARCH_BOUND + 1) });
+				const page = await scope.held().readRecords({ label: range.range, accessLevel: AccessQuery.all, bound: pageBound(SUB_SEARCH_BOUND + 1) });
 				const options = edgeOptions(
 					range,
 					page.vertices.map((vertex) => recordFieldsOf(vertex)),

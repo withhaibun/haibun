@@ -1,7 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { Access, type AccessLevel } from "../../domains/resources.js";
+import { ACCESS_BROADEST_FIRST, Access, AccessQuery, type AccessLevel, type AccessQueryLevel } from "../../domains/resources.js";
 import { ACCESS_KIND, ACCESS_SCOPE, type TAccessEntry } from "../domains/access-ring.js";
+import { readableBy, type TReadBound } from "../../domains/readable.js";
 import { AccessRing } from "./access-ring.js";
+
+const EVERY = readableBy({ ceiling: undefined }, AccessQuery.all);
+const PUBLIC = readableBy({ ceiling: Access.public }, AccessQuery.all);
 
 const entry = (kind: "read" | "write", id: string, at: number, accessLevel: AccessLevel = Access.private): TAccessEntry => ({ kind, label: "Note", id, accessLevel, at });
 
@@ -13,9 +17,9 @@ describe("AccessRing", () => {
 		ring.record(entry(ACCESS_KIND.write, "n-3", 300));
 		ring.record(entry(ACCESS_KIND.read, "n-4", 400));
 
-		const all = ring.recent({ limit: 10, scope: ACCESS_SCOPE.both, seeing: [Access.private] });
+		const all = ring.recent({ limit: 10, scope: ACCESS_SCOPE.both, readable: EVERY });
 		expect(all.map((e) => e.id)).toEqual(["n-4", "n-3", "n-2"]);
-		expect(ring.recent({ limit: 2, scope: ACCESS_SCOPE.both, seeing: [Access.private] }).map((e) => e.id)).toEqual(["n-4", "n-3"]);
+		expect(ring.recent({ limit: 2, scope: ACCESS_SCOPE.both, readable: EVERY }).map((e) => e.id)).toEqual(["n-4", "n-3"]);
 	});
 
 	it("counts each level's accesses apart, so a public reader reads nothing of how many private ones there are", () => {
@@ -26,22 +30,33 @@ describe("AccessRing", () => {
 			["pub-2", Access.public],
 		] as const)
 			ring.record(entry(ACCESS_KIND.read, id, 100, level));
-		expect(ring.recent({ limit: 5, scope: ACCESS_SCOPE.both, seeing: [Access.public] }).map(({ id, serial }) => ({ id, serial }))).toEqual([
+		expect(ring.recent({ limit: 5, scope: ACCESS_SCOPE.both, readable: PUBLIC }).map(({ id, serial }) => ({ id, serial }))).toEqual([
 			{ id: "pub-2", serial: 1 },
 			{ id: "pub-1", serial: 0 },
 		]);
 	});
 
-	it("filters by seeing levels, since timestamp, and read/write scope", () => {
+	it("filters by the records its reader reads, since timestamp, and read/write scope", () => {
 		const ring = new AccessRing(5);
 		ring.record(entry(ACCESS_KIND.write, "priv", 100, Access.private));
 		ring.record(entry(ACCESS_KIND.read, "open-old", 150, Access.opened));
 		ring.record(entry(ACCESS_KIND.write, "pub", 200, Access.public));
 		ring.record(entry(ACCESS_KIND.read, "open-new", 250, Access.opened));
 
-		expect(ring.recent({ limit: 10, scope: ACCESS_SCOPE.both, seeing: [Access.public] }).map((e) => e.id)).toEqual(["pub"]);
-		expect(ring.recent({ limit: 10, since: 200, scope: ACCESS_SCOPE.both, seeing: [Access.private, Access.opened, Access.public] }).map((e) => e.id)).toEqual(["open-new", "pub"]);
-		expect(ring.recent({ limit: 10, scope: ACCESS_SCOPE.reads, seeing: [Access.private, Access.opened, Access.public] }).map((e) => e.id)).toEqual(["open-new", "open-old"]);
-		expect(ring.recent({ limit: 10, scope: ACCESS_SCOPE.writes, seeing: [Access.private, Access.opened, Access.public] }).map((e) => e.id)).toEqual(["pub", "priv"]);
+		expect(ring.recent({ limit: 10, scope: ACCESS_SCOPE.both, readable: PUBLIC }).map((e) => e.id)).toEqual(["pub"]);
+		expect(ring.recent({ limit: 10, since: 200, scope: ACCESS_SCOPE.both, readable: EVERY }).map((e) => e.id)).toEqual(["open-new", "pub"]);
+		expect(ring.recent({ limit: 10, scope: ACCESS_SCOPE.reads, readable: EVERY }).map((e) => e.id)).toEqual(["open-new", "open-old"]);
+		expect(ring.recent({ limit: 10, scope: ACCESS_SCOPE.writes, readable: EVERY }).map((e) => e.id)).toEqual(["pub", "priv"]);
+	});
+
+	it("returns to a read confined to types or to an audience the public and opened entries, and a private one only of the types", () => {
+		const ring = new AccessRing(5);
+		for (const level of ACCESS_BROADEST_FIRST) ring.record(entry(ACCESS_KIND.read, level, 100, level));
+		const read = (bound: Omit<TReadBound, "ceiling">, stated: AccessQueryLevel = AccessQuery.all) =>
+			ring.recent({ limit: 5, scope: ACCESS_SCOPE.both, readable: readableBy({ ceiling: Access.private, ...bound }, stated) }).map(({ id }) => id);
+		expect(read({ reads: ["Note"] })).toEqual([Access.public, Access.opened, Access.private]);
+		expect(read({ reads: ["Email"] })).toEqual([Access.public, Access.opened]);
+		expect(read({ audience: "urn:group:a" }), "an entry doesn't state its record's audience").toEqual([Access.public, Access.opened]);
+		expect(read({}, AccessQuery.private), "and a stated level returns its own entries alone").toEqual([Access.private]);
 	});
 });

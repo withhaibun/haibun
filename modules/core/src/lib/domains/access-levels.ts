@@ -1,6 +1,6 @@
 /**
  * The access levels of stored records: the level a record states, the levels a query accepts, and the rules that compare two
- * levels. Every store applies these rules to its reads and writes.
+ * levels. `readable.ts` decides from them which records a read returns.
  */
 import * as z from "zod";
 
@@ -20,7 +20,20 @@ export const AccessLevelSchema = z.enum(ACCESS_LEVELS, { message: `accessLevel m
 export type AccessLevel = z.infer<typeof AccessLevelSchema>;
 export const Access = AccessLevelSchema.enum;
 
-export const AccessQueryLevelSchema = z.enum(ACCESS_QUERY_LEVELS, { message: `accessLevel (query) must be one of ${ACCESS_QUERY_LEVELS.map((v) => `"${v}"`).join(", ")}` });
+declare const CEILING: unique symbol;
+/** The limit of a caller's reads: the caller reads the records at the level and at each level that more readers read. A function that returns a
+ *  limit states this type, and `AccessQueryLevel` refuses it, so a limit given as the level a read states doesn't compile: a read that states
+ *  `private` returns the private records alone, and a caller limited to `private` reads every level. */
+export type AccessCeiling = AccessLevel & { readonly [CEILING]: true };
+/** What marks a level that a read states, so `AccessCeiling` isn't one. */
+export interface IStatedLevel {
+	readonly [CEILING]?: never;
+}
+
+const QueryLevelSchema = z.enum(ACCESS_QUERY_LEVELS, { message: `accessLevel (query) must be one of ${ACCESS_QUERY_LEVELS.map((v) => `"${v}"`).join(", ")}` });
+export const AccessQuery = QueryLevelSchema.enum;
+/** The level a read states: the records stored at exactly that level, or those of every level its caller reads. */
+export const AccessQueryLevelSchema = QueryLevelSchema as unknown as z.ZodEnum<{ [L in keyof typeof AccessQuery]: L & IStatedLevel }>;
 export type AccessQueryLevel = z.infer<typeof AccessQueryLevelSchema>;
 
 /** The levels at which a stored type declares its records: one level, or a list of two or more distinct levels. */
@@ -31,7 +44,6 @@ export const DeclaredLevelsSchema = z.union([
 		.min(2)
 		.refine((levels) => new Set(levels).size === levels.length, { message: "the declared levels repeat a level; list each level once" }),
 ]);
-export const AccessQuery = AccessQueryLevelSchema.enum;
 
 /** Ranks how much of the graph each level lets a reader see, so two levels can be compared. A reader at a level sees
  *  the records at that level and at each narrower level. A private reader sees every record, and a public reader sees
@@ -50,8 +62,8 @@ export const moreRestricted = (level: AccessLevel, other: AccessLevel): AccessLe
 
 /** Returns the narrower of two levels a reader reads at: the level in force and a requested one. For a private and a public level it is
  *  the public one, at which a reader sees less, so it doesn't restrict a record; `moreRestricted` does. It applies when code inside a scope requests a level of its own. */
-export function narrowerAccess(inForce: AccessLevel, asked: AccessLevel): AccessLevel {
-	return ACCESS_BREADTH[asked] < ACCESS_BREADTH[inForce] ? asked : inForce;
+export function narrowerAccess(inForce: AccessLevel, asked: AccessLevel): AccessCeiling {
+	return ceilingFor(ACCESS_BREADTH[asked] < ACCESS_BREADTH[inForce] ? asked : inForce);
 }
 
 /** The refusal of a stored record that states no access level, which says to write it through a store. */
@@ -70,26 +82,25 @@ export function statedLevel(level: unknown): AccessLevel {
 	return stated.data;
 }
 
-/** Returns whether a read at `asked` may see a record at `level`. Every store applies this rule. A record without a stated
- *  level throws (`statedLevel`). */
-export function withinAccess(level: unknown, asked: AccessLevel): boolean {
-	return ACCESS_BREADTH[statedLevel(level)] <= ACCESS_BREADTH[asked];
+/** Returns whether the limit `ceiling` reaches `level`: a reader limited to a level reads that level and each one that more readers read. */
+export function withinAccess(level: unknown, ceiling: AccessLevel): boolean {
+	return ACCESS_BREADTH[statedLevel(level)] <= ACCESS_BREADTH[ceiling];
 }
 
-/** Returns the levels whose records a read at `seen` returns. A store that applies the rule as a query, and not as a per-record test, calls it. */
-export function levelsWithin(seen: AccessLevel): AccessLevel[] {
-	return ACCESS_BROADEST_FIRST.filter((level) => withinAccess(level, seen));
+/** Returns the levels that the limit `ceiling` reaches, broadest first. */
+export function levelsWithin(ceiling: AccessLevel): AccessLevel[] {
+	return ACCESS_BROADEST_FIRST.filter((level) => withinAccess(level, ceiling));
 }
 
-/** Returns the scope a store read runs at for a requested level. `all` requests every level, and a store reads it at its
- *  widest level. Surfaces share this function, so two surfaces don't scope the same request differently. */
-export function storeScopeFor(asked: AccessQueryLevel): AccessLevel {
-	return asked === AccessQuery.all ? Access.private : asked;
+/** Returns the limit that reaches the records of a requested level. `all` requests every level, which the broadest limit reaches. */
+export function ceilingFor(asked: AccessQueryLevel): AccessCeiling {
+	return (asked === AccessQuery.all ? Access.private : asked) as AccessCeiling;
 }
 
 /** Returns the narrower of two ceilings. Either may be absent, and an absent ceiling doesn't bound the read. */
-export function narrowerCeiling(inForce: AccessLevel | undefined, asked: AccessLevel | undefined): AccessLevel | undefined {
-	if (!inForce) return asked;
-	if (!asked) return inForce;
-	return narrowerAccess(inForce, asked);
+export function narrowerCeiling(inForce: AccessLevel | undefined, asked: AccessLevel): AccessCeiling;
+export function narrowerCeiling(inForce: AccessLevel | undefined, asked: AccessLevel | undefined): AccessCeiling | undefined;
+export function narrowerCeiling(inForce: AccessLevel | undefined, asked: AccessLevel | undefined): AccessCeiling | undefined {
+	if (inForce === undefined) return asked === undefined ? undefined : ceilingFor(asked);
+	return narrowerAccess(inForce, asked === undefined ? inForce : asked);
 }

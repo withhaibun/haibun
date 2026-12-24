@@ -1,7 +1,7 @@
 /**
  * <shu-page-strip> renders the strip along the bottom of the page, under whatever is docked. It holds the control that
  * opens and closes the docked pane, the page's status, the breadcrumb of the search, which states what it found, and the columns, and the corner
- * controls. The corner controls hold the read access level, actuality's time and playback,
+ * controls. The corner controls hold the level records are selected at, actuality's time and playback,
  * and the settings.
  */
 import { pageConcern } from "../../domains/concern-targets.js";
@@ -45,7 +45,7 @@ export class ShuPageStrip extends ShuElement<typeof PageStripSchema> {
 		return PAGE_STRIP_STYLES;
 	}
 
-	/** The read access level the access indicator shows. It holds the context's level until a reader changes it. */
+	/** The level records are selected at, which the access indicator shows. It holds the context's level until a reader changes it. */
 	#readLevel: AccessQueryLevel = appAccessLevel();
 	/** The corner controls and their popover. They hold the settings, the access level and authority, the time offset and playback, and the status. */
 	#corners = new PageStripCorners(this, {
@@ -89,7 +89,7 @@ export class ShuPageStrip extends ShuElement<typeof PageStripSchema> {
 		this.#updateBreadcrumb();
 	}
 
-	/** Change the read access level at which the query reads, as the access panel requests. */
+	/** Changes the level the query selects records at, as the access panel requests. */
 	#setReadLevel(level: AccessQueryLevel): void {
 		this.#readLevel = level;
 		this.dispatchEvent(new CustomEvent(SHU_EVENT.FILTER_CHANGE, { detail: { asked: true, readLevel: level }, bubbles: true, composed: true }));

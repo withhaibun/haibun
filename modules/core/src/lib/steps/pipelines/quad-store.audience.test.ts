@@ -74,7 +74,7 @@ describe("a read confined to an audience", () => {
 describe("a read confined to the types a component's delegation names", () => {
 	it("reads the public and opened records of every type, and the private records of its types alone", async () => {
 		const store = await held();
-		const confined = { ...callerAt({ held: [readAction(Access.private)], principal: undefined }), readScope: { ceiling: Access.private, reads: ["Email"] } };
+		const confined = callerAt({ held: [readAction(Access.private)], principal: undefined, reads: ["Email"] });
 		const [seen, whole] = [await runInCall(confined, () => store.all()), await readingAs(undefined, () => store.all())];
 		const privateTypes = (quads: typeof seen) => [...new Set(quads.filter((q) => q.accessLevel === Access.private).map((q) => q.namedGraph))].sort();
 		expect(privateTypes(whole), "a caller without the confinement").toEqual(["Email", "Note", "Part"]);

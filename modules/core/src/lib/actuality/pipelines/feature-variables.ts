@@ -28,9 +28,9 @@ import { QuadStore, newStoreChain } from "../../steps/pipelines/quad-store.js";
 import { OBSCURED_VALUE, isSecretName } from "../../steps/domains/secrets.js";
 import type { TSecrets } from "../../steps/ports.js";
 import { obscuredText } from "../../steps/derivations/obscured.js";
-import { accessBound, callLevelOf, callStoreName, readCeiling, readingAsStated, writeBound, writesInFlight } from "../../domains/capability-context.js";
+import { accessBound, callLevelOf, callStoreName, readingAsStated, writeBound, writesInFlight } from "../../domains/capability-context.js";
 import { stepRecordInFlight } from "../domains/step-in-flight.js";
-import { Access, EDGE, SEQ_PATH_LABEL, declaredLevels, isPersisted, AccessQuery, storeScopeFor, withinAccess } from "../../domains/resources.js";
+import { Access, EDGE, SEQ_PATH_LABEL, declaredLevels, isPersisted, AccessQuery, isReadable, readableBy } from "../../domains/resources.js";
 import { recordTime } from "../domains/record-time.js";
 import { actualityFeatureOf, formatRecordName } from "../domains/seq-path.js";
 import { type IQuadLayer, IQuadStore } from "../../steps/ports.js";
@@ -342,9 +342,9 @@ export class FeatureVariables {
 	}
 
 	/** Returns the value of an environment variable actuality declares, read as a private record is: undefined where actuality doesn't declare the
-	 *  name, and for a call whose read level doesn't reach private records. */
+	 *  name, and for a call that doesn't read such a record: one whose level doesn't reach it, or one confined to an audience or to types. */
 	environmentVariable(name: string): string | undefined {
-		return withinAccess(Access.private, storeScopeFor(readCeiling())) ? this.world.options.envVariables?.[name] : undefined;
+		return isReadable(readableBy(accessBound(), AccessQuery.all), { level: Access.private }, () => false) ? this.world.options.envVariables?.[name] : undefined;
 	}
 
 	/** Resolve a term a statement names. A statement's terms are its author's, so they are read at the ceiling the statement

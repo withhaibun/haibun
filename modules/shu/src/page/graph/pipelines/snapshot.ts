@@ -5,11 +5,12 @@
  * same queries.
  */
 import type { QuadGraphModel } from "@haibun/core/lib/derivations/quad-graph-model.js";
-import type { AccessLevel } from "@haibun/core/lib/domains/resources.js";
+import type { AccessQueryLevel } from "@haibun/core/lib/domains/resources.js";
 import type { TClusteredQuads, TOnlyRecords } from "@haibun/core/lib/quad-types.js";
 import { isServerUnreachable } from "@haibun/core/lib/rpc-wire.js";
 import { stepNamed } from "../../derivations/steps.js";
-import { atLevel, reads } from "../../domains/links.js";
+import { reads } from "../../domains/links.js";
+import { sampleSelecting } from "../../../domains/graph-view.js";
 import type { TStepList } from "../../machines/registry.js";
 import type { TConduit } from "../../ports.js";
 import type { TCachedGraph } from "../../client-cache/ports.js";
@@ -18,7 +19,7 @@ import { CLUSTERED_READ, CarriedSnapshotSchema, ServedSnapshotSchema, type TRead
 import type * as z from "zod";
 
 /** What a snapshot read reads: actuality's steps, the conduit, the products a report carries by a step's method, the graph the page
- *  reads where the site doesn't respond, a fresh model for a limit, the visibility ceiling, and the records a query selects in the
+ *  reads where the site doesn't respond, a fresh model for a limit, the level whose records it samples, and the records a query selects in the
  *  graph the page reads. The page doesn't keep a sample the site returns: a sample states only the fields a view draws, and the graph
  *  the page holds states whole records, which a read without the site draws from. */
 export type TSnapshotScope = {
@@ -27,7 +28,7 @@ export type TSnapshotScope = {
 	carried: (method: string) => unknown;
 	held: () => TCachedGraph;
 	model: (perTypeLimit: number) => QuadGraphModel;
-	accessLevel: AccessLevel;
+	accessLevel: AccessQueryLevel;
 	/** The ids of the records each type's query selects in the graph the page holds, or the refusal of a query it doesn't run. */
 	heldSelected: (queries: Readonly<Record<string, string>>) => Promise<TOnlyRecords>;
 };
@@ -52,8 +53,8 @@ async function siteRead(
 		const step = stepNamed(await scope.steps(), CLUSTERED_READ);
 		if (step === undefined) return { unread: new Error(`actuality offers no step named "${CLUSTERED_READ}", so the graph's sample can't be read`) };
 		method = step.method;
-		const params = { perTypeLimit: ask.perTypeLimit, types, ...(Object.keys(ask.queries).length === 0 ? {} : { queries: ask.queries }) };
-		return await scope.conduit().follow(atLevel(reads(step.method, params), scope.accessLevel), "the graph's clustered sample", ServedSnapshotSchema);
+		const params = { perTypeLimit: ask.perTypeLimit, types, ...sampleSelecting(scope.accessLevel, ask.queries) };
+		return await scope.conduit().follow(reads(step.method, params), "the graph's clustered sample", ServedSnapshotSchema);
 	} catch (err) {
 		if (!isServerUnreachable(err)) throw err;
 		const carried = method === undefined ? undefined : scope.carried(method);

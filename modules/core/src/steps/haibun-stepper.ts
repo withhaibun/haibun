@@ -102,7 +102,7 @@ import type { TContextRefusal, TStepContext } from "../lib/steps/domains/stepper
 import { validateStep } from "../lib/pipelines/step-validation.js";
 import { heldOfCall, writingPrincipal } from "../lib/pipelines/principal.js";
 import { conceptComparison } from "../lib/pipelines/concepts.js";
-import { Access, AccessLevelSchema, storeScopeFor } from "../lib/domains/resources.js";
+import { Access, AccessLevelSchema } from "../lib/domains/resources.js";
 import { declareDomain } from "../lib/domains/declared-at.js";
 import { OUTSIDE_ACTION } from "@haibun/core/lib/domains/vocabularies.js";
 import { MEDIA_TYPE } from "../lib/domains/media-types.js";
@@ -165,9 +165,9 @@ class Haibun extends AStepper implements IHasCycles {
 			const statements = parsedStatement(featureStep, ASSUMING_PLACEHOLDER.statements);
 			const through = refuseUnread(featureStep.in, ASSUMING_PLACEHOLDER.statements, statements, this.steppers);
 			const assumed = await assumedSetOf(this.getWorld().shared.getStore(), address);
-			// X-DECISION: the call under the set holds the read of the caller's ceiling (`storeScopeFor(readCeiling())`) and the actions its statements
+			// X-DECISION: the call under the set holds the read of the caller's ceiling (`readCeiling`) and the actions its statements
 			// read through, of those its caller holds, so a hypothesis doesn't widen what a caller, such as another host's, may do.
-			const listed = [readAction(storeScopeFor(readCeiling())), ...through.map(({ action }) => requiredAction(action.stepperName, action.actionName, action.step))];
+			const listed = [readAction(readCeiling()), ...through.map(({ action }) => requiredAction(action.stepperName, action.actionName, action.step))];
 			const held = await heldOfCall(this.getWorld(), listed);
 			return <T>(run: () => Promise<T>) => runAssuming(assumed, held, run);
 		} catch (caught) {

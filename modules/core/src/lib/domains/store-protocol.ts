@@ -11,7 +11,7 @@ import { parseRefused, RemedySchema } from "../transport/domains/rpc-wire.js";
 import { RefusalCauseSchema } from "./refusal.js";
 import { DensityQuerySchema, GraphQuerySchema, SAMPLED_RECORDS } from "../steps/domains/quad-types.js";
 import * as z from "zod";
-import { AccessLevelSchema, LinkRelations } from "./resources.js";
+import { AccessLevelSchema, AccessQueryLevelSchema, LinkRelations } from "./resources.js";
 import type { IQuadStore } from "../steps/ports.js";
 import type { TRpcMethod } from "../transport/ports.js";
 import {
@@ -126,7 +126,7 @@ const STORE_METHODS = {
 		params: z.object({
 			perTypeLimit: z.number(),
 			types: z.array(z.string()).optional(),
-			accessLevel: AccessLevelSchema,
+			accessLevel: AccessQueryLevelSchema,
 			records: z.enum(SAMPLED_RECORDS),
 			scope: z.enum(["own", "federated"]).optional(),
 		}),

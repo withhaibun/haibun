@@ -1,7 +1,7 @@
 // Tests that a read which names a value, a record or a relation reads the quads of the records it reaches through a store's indexes, and returns the page a read of every quad returns.
 import { describe, expect, it } from "vitest";
 import * as z from "zod";
-import { Access, AccessQuery, EDGE, LinkRelations } from "../../domains/resources.js";
+import { Access, AccessQuery, EDGE, LinkRelations, readableBy } from "../../domains/resources.js";
 import { matchesQuadPattern, pageBound, type TGraphQuery, type TQuad, type TQuadPattern, type TSearchCondition } from "../../steps/domains/quad-types.js";
 import { declaredTypes } from "../../test/declared-types.js";
 import { edgeDeclarationsOf } from "../derivations/edge-declarations.js";
@@ -9,6 +9,8 @@ import { readFromRecords, recordsOfQuads } from "../derivations/read-records.js"
 import { equalTo, heldAs, readQuadRecords } from "./record-reads.js";
 
 const [NOTE, BODY] = ["Note", "Body"];
+/** The records a reader without a limit reads. */
+const EVERY = readableBy({ ceiling: undefined }, AccessQuery.all);
 const [NAME, POSITION, SENSITIVE, TAG, CREATED] = ["name", "position", "sensitive", LinkRelations.TAG.rel, LinkRelations.GENERATED_AT_TIME.rel];
 const [IN_REPLY_TO, HAS_BODY] = [EDGE.inReplyTo, EDGE.hasBody];
 
@@ -103,14 +105,14 @@ describe("a read of a type by the value of a field or a relation", () => {
 	for (const [what, filters] of Object.entries(narrowed))
 		it(`by ${what} returns the page a read of every quad returns, and doesn't read the type's every quad`, async () => {
 			const { read, patterns } = recordingRead();
-			const page = await readQuadRecords(ofNotes(filters), read, declarations);
+			const page = await readQuadRecords(ofNotes(filters), read, declarations, EVERY);
 			expect(page).toEqual(readFromRecords(recordsOfQuads(QUADS), ofNotes(filters), declarations));
 			expect(patterns.filter(readsWholeGraph), "the reads of a whole graph").toEqual([]);
 		});
 
 	it("reads the type's every quad where the field holds a list, whose text may equal the value without a quad that holds it", async () => {
 		const { read, patterns } = recordingRead();
-		const page = await readQuadRecords(ofNotes(equalTo({ [TAG]: "a" })), read, declarations);
+		const page = await readQuadRecords(ofNotes(equalTo({ [TAG]: "a" })), read, declarations, EVERY);
 		expect(idsOf(page), "the note whose one tag writes as the value").toEqual(["n-1"]);
 		expect(patterns.filter(readsWholeGraph)).toEqual([{ namedGraph: NOTE }]);
 	});
@@ -118,7 +120,7 @@ describe("a read of a type by the value of a field or a relation", () => {
 	it("reads the type's every quad where no filter names one value", async () => {
 		const { read, patterns } = recordingRead();
 		const filters: TSearchCondition[] = [{ predicate: NAME, operator: "contains", value: "a" }];
-		expect(await readQuadRecords(ofNotes(filters), read, declarations)).toEqual(readFromRecords(recordsOfQuads(QUADS), ofNotes(filters), declarations));
+		expect(await readQuadRecords(ofNotes(filters), read, declarations, EVERY)).toEqual(readFromRecords(recordsOfQuads(QUADS), ofNotes(filters), declarations));
 		expect(patterns).toEqual([{ namedGraph: NOTE }]);
 	});
 });
@@ -141,7 +143,7 @@ describe("a read of named records, of the records a record references, and of th
 	for (const [what, query] of Object.entries(reads))
 		it(`of ${what} returns the page a read of every quad returns, and reads each record by its subject`, async () => {
 			const { read, patterns } = recordingRead();
-			expect(await readQuadRecords(query, read, declarations)).toEqual(readFromRecords(recordsOfQuads(QUADS), query, declarations));
+			expect(await readQuadRecords(query, read, declarations, EVERY)).toEqual(readFromRecords(recordsOfQuads(QUADS), query, declarations));
 			expect(patterns.filter(readsWholeGraph), "the reads of a whole graph").toEqual([]);
 		});
 });

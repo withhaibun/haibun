@@ -12,6 +12,8 @@ import { pageAuthorityFails, pageHolding } from "../controllers/authority-contro
 import { ActionSchema } from "@haibun/core/lib/domains/actions.js";
 import { REF_DENOTES } from "@haibun/core/lib/domains/references.js";
 import { SHU_TARGETS } from "../../domains/concern-targets.js";
+import { Access, AccessQueryLevelSchema } from "@haibun/core/lib/domains/resources.js";
+import { levelsChosen } from "../derivations/access.js";
 import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
 
 const PAGE = "did:key:zDnaePage";
@@ -73,15 +75,16 @@ describe("what a reader may do here", () => {
 		expect(row()?.querySelector(targetSelector(SHU_TARGETS["permissions-awaiting"]))?.getAttribute("text")).toBe("read them");
 	});
 
-	it("opens with the read access in force, labelled as what it is", async () => {
+	it("opens with the choice of the level in force, labelled as what it selects", async () => {
 		const el = await mounted();
-		el.levels = ["private", "public"];
-		el.level = "public";
+		el.levels = AccessQueryLevelSchema.options;
+		el.level = Access.public;
 		el.requestUpdate();
 		await el.updateComplete;
-		const label = el.shadowRoot?.querySelector("label[for='read-access']");
-		expect(label?.textContent.trim()).toBe("Read access");
-		expect((el.shadowRoot?.querySelector("#read-access") as HTMLSelectElement | null)?.value, "showing the one in force").toBe("public");
+		const chosen = el.shadowRoot?.querySelector<HTMLSelectElement>(targetSelector(SHU_TARGETS["read-level"]));
+		expect(chosen?.labels[0]?.textContent.trim()).toBe("Records stored at");
+		expect(chosen?.value, "showing the one in force").toBe(Access.public);
+		expect([...(chosen?.options ?? [])].map((option) => option.text)).toEqual(AccessQueryLevelSchema.options.map(levelsChosen));
 	});
 
 	it("shows how many principals the deployment holds, and names each on request as a way to its record", async () => {

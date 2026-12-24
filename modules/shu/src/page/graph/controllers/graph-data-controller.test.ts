@@ -23,7 +23,7 @@ import { SNAPSHOTS_KEY } from "../root.js";
 import { GRAPH_SLOT_KEY } from "../../client-cache/root.js";
 import { cachedGraph, installGraph } from "../../client-cache/controllers/device-controller.js";
 import { PAGE_ROWS, type TQuad, pageBound } from "@haibun/core/lib/quad-types.js";
-import { Access, BODY_LABEL, AccessQuery } from "@haibun/core/lib/domains/resources.js";
+import { ACCESS_BROADEST_FIRST, Access, BODY_LABEL, AccessQuery } from "@haibun/core/lib/domains/resources.js";
 import { DeviceGraph } from "../../client-cache/pipelines/device-graph.js";
 import { MemoryQuads } from "../../client-cache/pipelines/memory-quads.js";
 import { cachedGraphOver } from "../../client-cache/actuality-store.test-fake.js";
@@ -33,12 +33,14 @@ import { ServerUnreachable } from "@haibun/core/lib/rpc-wire.js";
 import { REFUSAL_CAUSE } from "@haibun/core/lib/domains/refusal.js";
 import { installCarriedEventStream } from "../../root.js";
 import { pagePinned } from "../../adapters/page-held.js";
-import { servedTypes, storeDeclaring } from "@haibun/core/lib/test/declared-types.js";
+import { OPEN_TEST_LEVELS, servedTypes, storeDeclaring } from "@haibun/core/lib/test/declared-types.js";
 import { selectValuesFor, queryGraph, readIndividual } from "../../controllers/read-controller.js";
 import { SUB_SEARCH_BOUND } from "../../derivations/catalog.js";
 import { STALE_FIELD, STALENESS_UNREAD } from "@haibun/core/lib/records/domains/individual-with-edges.js";
 import { measureResponse, statedAgainst } from "@haibun/core/lib/test/response-size.js";
 import { recordIri } from "@haibun/core/lib/records/derivations/record-iri.js";
+import { edgeDeclarationsOf } from "@haibun/core/lib/records/derivations/edge-declarations.js";
+import { referenceTo } from "@haibun/core/lib/records/domains/unit.js";
 
 /** Stream one subject's quads as a single batch, mirroring how SSE delivers an upsert. */
 function feedSubject(type: string, subject: string, props: number): void {
@@ -389,6 +391,16 @@ describe("the records an edge reaches, offered as a sub-search without a server 
 	it("offers the Agents its rows are assigned to, each labelled by its name", async () => {
 		await agents(2);
 		expect(await agentOptions()).toEqual(["local/0=Agent:did:key:worker0", "local/1=Agent:did:key:worker1"]);
+	});
+
+	it("offers the records of every level the page holds, and opens a public one at a private limit, which reaches it as it does at the site", async () => {
+		const store = storeDeclaring({ Action: { edges: edgeDeclarationsOf({ agent: { range: "Agent", reference: true } }) }, Agent: {} }, OPEN_TEST_LEVELS);
+		for (const accessLevel of ACCESS_BROADEST_FIRST) await store.merge({ "@type": "Agent", id: `did:key:${accessLevel}`, name: accessLevel, accessLevel });
+		await store.merge({ "@type": "Action", id: "task", name: "task", accessLevel: Access.public, agent: referenceTo("Agent", "did:key:public") });
+		installGraph(cachedGraphOver(store));
+		expect(await agentOptions()).toEqual([...ACCESS_BROADEST_FIRST].sort().map((level) => `${level}=Agent:did:key:${level}`));
+		const { vertex, edges } = await readIndividual("Action", "task", Access.private);
+		expect({ name: vertex.name, reached: edges.map(({ target }) => target.id) }).toEqual({ name: "task", reached: ["did:key:public"] });
 	});
 
 	it("offers no sub-search for an edge whose records are more than the bound, and keeps the fields under it", async () => {

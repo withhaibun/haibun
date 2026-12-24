@@ -434,12 +434,20 @@ export const SAMPLED_RECORDS = ["drawn", "whole"] as const;
 export type TSampledRecords = (typeof SAMPLED_RECORDS)[number];
 
 /**
- * The options of the clustered read. `records` states which of each sampled record the response states. `scope` states whether
+ * The options of the clustered read. `accessLevel` states the level whose records it samples and counts, as it does in every read of
+ * records. `records` states which of each sampled record the response states. `scope` states whether
  * federated peers join the merge. `"federated"`, or an unstated scope, reads an instance's own view: its own layer, its backing
  * stores and every federated peer. `"own"` reads what it serves to a peer: its own layer and its backing stores. A federated read
  * states `"own"`, since a peer is authoritative for what it hosts, and a view of views would recurse on a federation cycle.
  */
-export type TClusteredQuadsOpts = { perTypeLimit: number; types?: string[]; accessLevel: AccessLevel; records: TSampledRecords; scope?: "own" | "federated"; only?: TOnlyRecords };
+export type TClusteredQuadsOpts = {
+	perTypeLimit: number;
+	types?: string[];
+	accessLevel: AccessQueryLevel;
+	records: TSampledRecords;
+	scope?: "own" | "federated";
+	only?: TOnlyRecords;
+};
 
 /** The records a clustered read samples of a type, by the ids of each type it names: a type named here samples those records alone, and its
  *  cluster still counts every record the type holds. A type it doesn't name samples as it does without it. */

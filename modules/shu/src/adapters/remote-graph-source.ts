@@ -6,11 +6,11 @@
 import { RemoteInstance } from "@haibun/core/lib/rpc-client.js";
 import type { TRequestSigner } from "@haibun/core/lib/domains/authority-types.js";
 import { readAction } from "@haibun/core/lib/domains/actions.js";
-import { runReadingAt } from "@haibun/core/lib/domains/capability-context.js";
-import type { AccessLevel } from "@haibun/core/lib/domains/resources.js";
+import { readCeiling } from "@haibun/core/lib/domains/capability-context.js";
 import * as z from "zod";
-import { ClusteredQuadsSchema, type TCluster, type TClusteredQuads, type TSampledRecords } from "@haibun/core/lib/quad-types.js";
+import { ClusteredQuadsSchema, type TCluster, type TClusteredQuads, type TClusteredQuadsOpts } from "@haibun/core/lib/quad-types.js";
 import type { TPeerCalls, TPeerGraphSource } from "../ports.js";
+import { sampleSelecting } from "../domains/graph-view.js";
 
 type TRemoteGraphSourceConfig = { url: string; sign: TRequestSigner; calls: TPeerCalls; fetchImpl: typeof fetch };
 
@@ -42,17 +42,21 @@ export class RemoteGraphSource implements TPeerGraphSource {
 	/** The peer's clustered sample, each sampled subject stamped with the site that served it. The read's scope is the
 	 *  peer's own graph, never the graph it federates, so a federation cycle doesn't recurse, and each instance federates
 	 *  the peers it reads directly. */
-	async getClusteredQuads(opts: { perTypeLimit: number; types?: string[]; accessLevel: AccessLevel; records: TSampledRecords }): Promise<TClusteredQuads> {
+	async getClusteredQuads(opts: TClusteredQuadsOpts): Promise<TClusteredQuads> {
 		if (opts.records === "whole")
 			throw new Error(
 				`a peer serves the sample its own graph view draws, so it doesn't serve every field of each sampled record; read whole records from the site that holds them`,
 			);
 		const remote = this.site;
-		const params: Record<string, unknown> = { perTypeLimit: opts.perTypeLimit, scope: "own", ...(opts.types ? { types: JSON.stringify(opts.types) } : {}) };
-		// A read at a level is invoked as one, under a delegation from the peer that allows reading at it, and the call's envelope states the level.
-		const r = await runReadingAt(opts.accessLevel, () =>
-			this.remote.rpc.call(this.config.calls.clustered, params, ClusteredQuadsSchema, undefined, { action: readAction(opts.accessLevel) }),
-		);
+		const params: Record<string, unknown> = {
+			perTypeLimit: opts.perTypeLimit,
+			scope: "own",
+			...(opts.types ? { types: JSON.stringify(opts.types) } : {}),
+			...sampleSelecting(opts.accessLevel, {}),
+		};
+		// The call's envelope states the limit its caller reads within, and the call is invoked as a read at that limit, under a delegation from the
+		// peer that allows it.
+		const r = await this.remote.rpc.call(this.config.calls.clustered, params, ClusteredQuadsSchema, undefined, { action: readAction(readCeiling()) });
 		const servedBy = r.site ?? remote;
 		// Every sampled subject is stamped, so merged into another instance's sample it keeps the site that served it, and a
 		// peer that stamped its subjects keeps its stamps.

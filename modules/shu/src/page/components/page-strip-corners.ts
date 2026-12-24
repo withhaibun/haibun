@@ -1,5 +1,5 @@
 /**
- * The corner controls on the page strip and the one popover they open: the settings, the read access level with the
+ * The corner controls on the page strip and the one popover they open: the settings, the level records are selected at with the
  * authority a reader holds, the time offset with actuality's playback, and the full text of the page's status. One corner
  * is open at a time. The popover floats in the top layer above the strip, so it doesn't cover a docked pane's input line.
  */
@@ -23,6 +23,7 @@ import { TargetCountsController } from "../controllers/target-counts-controller.
 import { requestPane, showsPane } from "../controllers/pane-controller.js";
 import { SHU_EVENT, SHU_TAP_ACTION_ICONS, TAP_ACTIONS_DRAWER_ICON, type TTapAction } from "../../domains/elements.js";
 import { getPageTapAction, TAP_ACTION_EVENT, TAP_ACTION_RUNS, type TCopyResult } from "../controllers/tap-action-controller.js";
+import { levelsChosen } from "../derivations/access.js";
 import { pageDrawer } from "../controllers/page-cell-controller.js";
 import { COLUMN_ACTIONS_LABEL, PAGE_DRAWER as CORNER, type TPageDrawer } from "../domains/settings.js";
 import { applyTapTarget, findTapTarget, ShuElement, type TColumnAction } from "./shu-element.js";
@@ -129,7 +130,7 @@ const LIVE_OFFSET: TTimeOffset = { label: "now", described: LATEST_MOMENT };
 /** The log corner's accessible name: the label it shows, then the log at the moment the label describes. */
 export const timeOffsetName = (offset: TTimeOffset): string => `${offset.label}: the log at ${offset.described}`;
 
-/** What the corners read from the page strip: the read access level and how to change it, and the pane a popover opens above. */
+/** What the corners read from the page strip: the level records are selected at and how to change it, and the pane a popover opens above. */
 type TPageStripCornersDeps = {
 	/** The top edge a popover opens above: the strip's, or an open docked pane's above it, whose input line it keeps clear. */
 	anchorTop: () => number;
@@ -389,7 +390,7 @@ export class PageStripCorners implements ReactiveController {
 				press: this.toggleSettings,
 			})}
 			<button class="pane-icon corner-toggle access-indicator ${awaiting > 0 ? "awaiting" : ""}" ${labelledAs(`Access ${level} +${holds}+${principals}`)} ${controlState(ARIA_PARTS.expanded, this.#open === CORNER.ACCESS)}
-				title=${`read access ${level}; ${holds} actions held, ${principals} principals${awaiting > 0 ? `; ${awaiting} awaiting your decision` : ""}`} data-concern=${SHU_CONCERNS["access-indicator"]} @click=${this.toggle(CORNER.ACCESS)}>${level}
+				title=${`records stored at ${levelsChosen(level)}; ${holds} actions held, ${principals} principals${awaiting > 0 ? `; ${awaiting} awaiting your decision` : ""}`} data-concern=${SHU_CONCERNS["access-indicator"]} @click=${this.toggle(CORNER.ACCESS)}>${level}
 				${awaiting > 0 ? html`<span class="awaiting-count" title=${`${awaiting} awaiting your decision`}>${awaiting}</span>` : nothing}</button>
 
 			<button class="pane-icon corner-toggle time-offset" ${labelledAs(timeOffsetName(this.#timeOffset))} ${controlState(ARIA_PARTS.expanded, this.#open === CORNER.PLAYBACK)}

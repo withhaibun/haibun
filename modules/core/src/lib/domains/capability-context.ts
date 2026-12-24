@@ -16,7 +16,7 @@
  */
 import { AsyncLocalStorage } from "node:async_hooks";
 import * as z from "zod";
-import { Access, AccessLevelSchema, AccessQuery, narrowerAccess, narrowerCeiling, type AccessLevel, type AccessQueryLevel } from "./resources.js";
+import { Access, AccessLevelSchema, narrowerAccess, narrowerCeiling, type AccessCeiling, type AccessLevel } from "./resources.js";
 import {
 	ActionSchema,
 	capabilityAllows,
@@ -66,7 +66,7 @@ export type TStepInFlight = { seqPath: string; reportsAt: THaibunLogLevel | unde
  *  caller doesn't hold a read action holds `refusal` in place of a ceiling. `from` is the list of held actions the scope was derived
  *  from, so a dispatch under the same list doesn't derive it again. `audience` is the one audience whose private records it reads,
  *  where its boundary names one. */
-export type TReadScope = ({ ceiling: AccessLevel | undefined } | { refusal: TRpcRefusal }) & { from?: string | string[] } & TConfinement;
+export type TReadScope = ({ ceiling: AccessCeiling | undefined } | { refusal: TRpcRefusal }) & { from?: string | string[] } & TConfinement;
 /** What confines a scope's private reads: `audience`, the one audience whose private records it reads, and `reads`, the types whose
  *  private records a component's delegation names (`componentTargetPath`). */
 type TConfinement = { audience?: string; reads?: readonly string[] };
@@ -503,9 +503,8 @@ export function writesInFlight(): TStepWrites | undefined {
  * Runs `within` at the broadest level `ceiling` allows, narrowed by the ceiling in force.
  *
  * An opt-in ceiling would leave each read that omitted it unbounded. The boundary that receives a call sets the caller's
- * ceiling once. That ceiling bounds every read inside the call, whether or not the read states an access level. A read
- * that names its own level reads at the narrower of that level and the ceiling. A call inside a boundary therefore doesn't
- * read above the boundary's ceiling. A model turn that reads at its context's resolved level is such a call. A scope set
+ * ceiling once. That ceiling bounds every read inside the call, whichever level the read states, as `readableBy` decides. A
+ * call inside a boundary therefore doesn't read above the boundary's ceiling. A model turn that reads at its context's resolved level is such a call. A scope set
  * inside a call whose caller doesn't hold a read action keeps that call's refusal.
  */
 export function runReadingAt<T>(ceiling: AccessLevel | undefined, within: () => Promise<T>): Promise<T> {
@@ -530,7 +529,7 @@ export function runReadingEveryTypeAt<T>(ceiling: AccessLevel, within: () => Pro
 
 /** Returns the ceiling in force, or undefined where a ceiling doesn't bound the caller. A line of actuality's own
  *  features isn't bounded by a ceiling. Throws the scope's refusal where the caller doesn't hold a read action. */
-export function readingAt(): AccessLevel | undefined {
+export function readingAt(): AccessCeiling | undefined {
 	const scope = inCall()?.readScope;
 	if (scope === undefined) return undefined;
 	if ("refusal" in scope) throw new RefusedCall(scope.refusal);
@@ -545,31 +544,24 @@ export function runStatementReadingAt<T>(ceiling: AccessLevel, within: () => Pro
 	return runInCall({ ...call, argumentsScope: call.argumentsScope ?? { scope: call.readScope } }, () => runReadingAt(ceiling, within));
 }
 
-/** Returns the level a read of the call in progress states: the call's ceiling, or every level for actuality's own work, which a ceiling
- *  doesn't bound. Throws the scope's refusal where the caller doesn't hold a read action. */
-// X-DECISION: actuality's own work, outside a call's read scope, states `AccessQuery.all`, the declared state `readingAt` returns as
-// undefined, so a read that requires a level states every level there rather than private or public.
-export function readCeiling(): AccessQueryLevel {
-	const ceiling = readingAt();
-	return ceiling === undefined ? AccessQuery.all : ceiling;
-}
+/** Returns the limit of the call in progress: its ceiling, or the one that reaches every level for actuality's own work, which a ceiling doesn't
+ *  bound. Throws the scope's refusal where the caller doesn't hold a read action. */
+export const readCeiling = (): AccessCeiling => readCeilingWithin(undefined);
 
-/** Returns the level a read states where a typed value of the call, such as a question, states a level of its own: the narrower of
- *  the call's ceiling and `stated`. A stated level narrows and doesn't widen, and an absent one leaves the call's ceiling. */
-export function readCeilingWithin(stated: AccessLevel | undefined): AccessQueryLevel {
-	return narrowerCeiling(readingAt(), stated) ?? AccessQuery.all;
-}
+/** Returns the limit of what a typed value of the call, such as a question, reads where it states a level of its own: the narrower of the call's
+ *  limit and `stated`. A stated level narrows and doesn't widen, and an absent one leaves the call's limit. */
+export const readCeilingWithin = (stated: AccessLevel | undefined): AccessCeiling => narrowerCeiling(narrowerCeiling(readingAt(), stated), Access.private);
 
 /** Returns the level of what the call in progress may have read where a typed value of the call states a level of its own: the narrower
  *  of the call's ceiling and `stated`. Throws outside a call, as `readLevel` does. */
-export function readLevelWithin(stated: AccessLevel | undefined): AccessLevel {
+export function readLevelWithin(stated: AccessLevel | undefined): AccessCeiling {
 	const level = readLevel();
 	return stated === undefined ? level : narrowerAccess(level, stated);
 }
 
 /** Returns the level of what the call in progress may have read: the call's ceiling. Throws outside a call, since the
  *  instance's own work reads without a ceiling and doesn't state a level. */
-export function readLevel(): AccessLevel {
+export function readLevel(): AccessCeiling {
 	const ceiling = readingAt();
 	if (ceiling === undefined) throw new Error("readLevel returns the read level of a call, and this code runs outside one. Run it inside dispatchStep or runReadingAt.");
 	return ceiling;

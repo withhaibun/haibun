@@ -137,8 +137,8 @@ export interface IQuadStore extends TWritePort {
 	 * Reads a sample of each requested type, or of every type the store holds where `types` is absent: the quads of up to
 	 * `perTypeLimit` records of each type, and a summary of each type's count, so a view renders a `+N more` node where the
 	 * sample leaves records out. Every store samples at its source and doesn't read every quad to slice the sample.
-	 * `accessLevel` bounds the read as every other read: the sample, its edges, its labels and its counts are read within
-	 * it, so a view doesn't show a node its reader can't open.
+	 * `accessLevel` selects records as every other read's does, by `readableBy`: the sample and its counts hold the records
+	 * at the stated level, within the caller's limit. An edge's target and a label are read within the limit alone.
 	 */
 	getClusteredQuads(opts: TClusteredQuadsOpts): Promise<TClusteredQuads>;
 

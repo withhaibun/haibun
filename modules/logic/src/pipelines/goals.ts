@@ -16,7 +16,7 @@ import { stepMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
 import { VERDICT, type TActionResult, type TStepResult } from "@haibun/core/lib/domains/protocol.js";
 import { actionNotOK, actionOKWithProducts, actionUnknown } from "@haibun/core/lib/domains/util.js";
 import { itemAt, valueAt } from "@haibun/core/lib/domains/item-at.js";
-import { SEQ_PATH_LABEL } from "@haibun/core/lib/domains/resources.js";
+import { AccessQuery, SEQ_PATH_LABEL } from "@haibun/core/lib/domains/resources.js";
 import { watchedQueries } from "@haibun/core/lib/actuality/pipelines/waypoint-queries.js";
 import { actionRefused } from "@haibun/core/lib/rpc-wire.js";
 import { readSuiteRuns } from "@haibun/core/lib/records/pipelines/suite-runs.js";
@@ -44,7 +44,7 @@ import { RULE_SET } from "../domains/reasoning.js";
 import { derivedOf, heldDerivations, type THeldDerivations } from "./held-derivations.js";
 import type { TGoalProof } from "../domains/logic.js";
 import type { TReasoner } from "../ports.js";
-import { HELD_LEVELS, readBackAt, readerOf, writeFacts } from "./reads.js";
+import { readerOf, writeFacts } from "./reads.js";
 import { PLAN_FIELD, PLAN_LABEL, PlanRecordSchema, type TPlanRecord } from "../domains/plan.js";
 
 /** What a goal's proof reads: the context whose steps and domains state the rules and whose store holds the facts, the reasoner,
@@ -145,13 +145,13 @@ async function writePlan(scope: TGoalScope, plan: string, { goal, owner, factIds
 		plan,
 		PLAN_LABEL,
 		{ [PLAN_FIELD.goal]: goal, [PLAN_FIELD.factIds]: factIds, [PLAN_FIELD.owner]: owner, [PLAN_FIELD.generatedAtTime]: generatedAtTime },
-		readBackAt(readCeiling()),
+		readCeiling(),
 	);
 }
 
 /** Reads a plan's record. Refuses a plan the store doesn't hold. */
 async function readPlan(store: IQuadStore, plan: string): Promise<TPlanRecord> {
-	const held = await store.readRecord({ label: PLAN_LABEL, schema: PlanRecordSchema }, plan, HELD_LEVELS);
+	const held = await store.readRecord({ label: PLAN_LABEL, schema: PlanRecordSchema }, plan, AccessQuery.all);
 	if (held === undefined) throw new Error(`The store has no plan ${plan}. Begin a plan with \`plan\` and its goal, and advance the plan it returns.`);
 	return held;
 }

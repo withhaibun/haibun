@@ -6,7 +6,20 @@
  */
 import * as z from "zod";
 import { base64url } from "./content-address.js";
-import { ACCESS_BROADEST_FIRST, Access, AccessLevelSchema, LinkRelations, narrowerAccess, broadestOf, type AccessLevel, type TTypeLevels } from "./resources.js";
+import { isReadable, readableBy, type TReadBound } from "./readable.js";
+import {
+	ACCESS_BROADEST_FIRST,
+	Access,
+	AccessLevelSchema,
+	AccessQuery,
+	LinkRelations,
+	narrowerAccess,
+	narrowerCeiling,
+	broadestOf,
+	type AccessCeiling,
+	type AccessLevel,
+	type TTypeLevels,
+} from "./resources.js";
 import type { TContractSentences, TStatedContract, TStepContract } from "../steps/domains/contract.js";
 import type { TProcessGrant } from "../steps/domains/stepper.js";
 import { OUTSIDE_ACTION, type TOutsideAction } from "./vocabularies.js";
@@ -209,16 +222,20 @@ export function capabilityAllows<T extends string>(delegated: string | string[] 
 }
 
 /**
- * Returns whether a caller holding `held` confined to `audience` may read a record at `level`. Combines the caller's read
- * ceiling check with audience confinement so non-store read paths check both together.
+ * Returns whether a caller holding `held` confined to `audience` may read a record at `level`, by the rule each store's reads apply
+ * (`readableBy`). A caller that doesn't hold a read action reads no record.
  */
 export function mayReadAt(held: string | string[] | undefined, level: AccessLevel, audience: string | undefined, inAudience: () => boolean): boolean {
-	return allowsAction(held, readAction(level)) && visibleInAudience(level, audience, inAudience);
+	const ceiling = readCeilingOf(held);
+	return ceiling !== undefined && isReadable(readableBy({ ceiling, ...audienceFields(audience) }, AccessQuery.all), { level }, inAudience);
 }
 
 /** Returns the broadest read level that a caller's actions allow, or undefined where it doesn't hold a read. */
-export function readCeilingOf(delegated: string | string[] | undefined): AccessLevel | undefined {
-	return ACCESS_BROADEST_FIRST.find((level) => allowsAction(delegated, readAction(level)));
+export function readCeilingOf(delegated: string | string[] | undefined): AccessCeiling | undefined {
+	return narrowerCeiling(
+		undefined,
+		ACCESS_BROADEST_FIRST.find((level) => allowsAction(delegated, readAction(level))),
+	);
 }
 
 /** The action that following actuality's events requires. It is a read at the narrowest level. Each event states the
@@ -238,12 +255,8 @@ export const READS_A_SERVED_FOLDER = readAction(Access.public);
  *  entry ending in `*` that matches it. */
 export const writeAction = (level: AccessLevel): string => `${WRITE_PREFIX}${level}`;
 
-/** The bounds on a caller. `ceiling` is the broadest level it may read, and is undefined where a ceiling doesn't bound
- *  the caller. `held` is the actions it holds. `audience`, where it is stated, is the one audience, such as a group, whose private
- *  records the caller reads: a caller whose capability names an audience as its target reads the public and opened records within
- *  its ceiling and the private records posted in that audience alone. `reads`, where it is stated, is the types a component's delegation
- *  names, whose private records alone it reads. */
-export type TAccessBound = { ceiling: AccessLevel | undefined; held: string | string[] | undefined; audience?: string; reads?: readonly string[] };
+/** The bounds on a caller: what bounds its reads, and `held`, the actions it holds. */
+export type TAccessBound = TReadBound & { held: string | string[] | undefined };
 
 /** The types a component's delegation names, as a refusal states them. */
 export const typesRead = (reads: readonly string[]): string => (reads.length === 0 ? "no type" : reads.join(", "));
@@ -251,17 +264,6 @@ export const typesRead = (reads: readonly string[]): string => (reads.length ===
 /** Returns the refusal of a read of `label` by a call whose delegation confines its private reads to the types `reads`. */
 export const outsideReadType = (label: string, reads: readonly string[]): string =>
 	`the call reads ${label}, and its delegation names ${typesRead(reads)} under its component's path, so it reads the private records of ${typesRead(reads)} alone. Read ${label} through a public read, or name ${label} among the types its component reads`;
-
-/** Whether a record at `level`, which `inAudience` states is posted in the bound's audience, is visible to a caller confined to
- *  `audience`: a public or opened record is, and a private one where it is posted there. A caller without an audience reads its
- *  records by its ceiling alone. */
-export const visibleInAudience = (level: AccessLevel | undefined, audience: string | undefined, inAudience: () => boolean): boolean =>
-	audience === undefined || level !== Access.private || inAudience();
-
-/** Whether a record of the type `label` at `level` is visible to a call whose delegation confines its private reads to the types `reads`: a
- *  public or opened record is, and a private one where `reads` names its type. A call without the confinement reads by its ceiling alone. */
-export const visibleOfTypes = (level: AccessLevel | undefined, label: string, reads: readonly string[] | undefined): boolean =>
-	reads === undefined || level !== Access.private || reads.includes(label);
 
 /** The audience of a call, as fields of a read scope, or the refusal of a call that two audiences confine. */
 export type TNarrowedAudience = { audience?: string } | { refused: string };
@@ -293,12 +295,6 @@ export function narrowedAudience(...audiences: ReadonlyArray<string | undefined>
 	if (others.length > 0)
 		return { refused: `the call is confined to ${stated.join(" and ")}. A call can read the private records of only one audience. Make the call within one of them` };
 	return audienceFields(audience);
-}
-
-/** Returns the level that bounds a read requesting `asked`. It is `asked` narrowed to the caller's ceiling. Every store
- *  bounds every read by this level, and returns a record where `withinAccess` holds for the record at this level. */
-export function seenAt(asked: AccessLevel, ceiling: AccessLevel | undefined): AccessLevel {
-	return ceiling ? narrowerAccess(asked, ceiling) : asked;
 }
 
 /**

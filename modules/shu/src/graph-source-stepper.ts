@@ -33,7 +33,7 @@ import { DOMAIN_RECORD_ID, DOMAIN_LINK, DOMAIN_NUMBER, DOMAIN_PRINCIPAL_REF } fr
 import { clusteredQuads, federate, graphAxiomsOf, logicOf, sampleTaskStates, selectValues, servingSite } from "./pipelines/graph-source.js";
 import { DOMAIN_LOGIC_VIEW } from "@haibun/core/lib/records/domains/axioms.js";
 import { DOMAIN_INDIVIDUAL_WITH_EDGES, individualDomainDefinition } from "./domains/individual.js";
-import { ShownAxiomsSchema, ViewShownSchema } from "./domains/graph-view.js";
+import { SampleSelectionSchema, ShownAxiomsSchema, ViewShownSchema, type TSampleSelection } from "./domains/graph-view.js";
 import { LOGIC_VIEW, SHU_TAG } from "./domains/elements.js";
 import { POLYMORPHIC_VIEW_JS } from "./domains/serving.js";
 import { openPeerGraphSource, taskStatesPorts } from "./root.js";
@@ -78,20 +78,18 @@ const DOMAIN_SITE_FEDERATED = "site-federated";
 const DOMAIN_DENSITY = "density";
 const DOMAIN_GRAPH_ROWS = "graph-rows";
 const DOMAIN_VIEW_SHOWN = "view-shown";
-/** The parameters of a clustered read beside how many records of each type it reads: the query level, the types it reads, and
+/** The parameters of a clustered read beside how many records of each type it reads: the types it reads, the records it selects, and
  *  whether a federated read requests the peer's own data rather than its view of the world (see TClusteredQuadsOpts). */
 const DOMAIN_TYPE_NAMES = "type-names";
-const DOMAIN_TYPE_QUERIES = "type-queries";
+const DOMAIN_SAMPLE_SELECTION = "sample-selection";
 const DOMAIN_READ_SCOPE = "read-scope";
 const TypeNamesSchema = z.array(z.string());
-/** The class expression, in Manchester syntax, of each type whose sample is the records it selects. */
-const TypeQueriesSchema = z.record(z.string(), z.string());
 const ReadScopeSchema = z.enum(["own", "federated"]);
 declare module "@haibun/core/lib/domains/domains.js" {
 	interface DomainTypes {
 		[DOMAIN_VIEW_SHOWN]: z.output<typeof ViewShownSchema>;
 		[DOMAIN_TYPE_NAMES]: z.output<typeof TypeNamesSchema>;
-		[DOMAIN_TYPE_QUERIES]: z.output<typeof TypeQueriesSchema>;
+		[DOMAIN_SAMPLE_SELECTION]: TSampleSelection;
 		[DOMAIN_READ_SCOPE]: z.output<typeof ReadScopeSchema>;
 	}
 	interface DomainInputTypes {
@@ -118,9 +116,9 @@ const GRAPH_SOURCE_DOMAINS: TDomainDefinition[] = [
 	}),
 	declareDomain({ selectors: [DOMAIN_TYPE_NAMES], schema: fromJsonText(TypeNamesSchema), description: "The names of the types a read reads" }),
 	declareDomain({
-		selectors: [DOMAIN_TYPE_QUERIES],
-		schema: fromJsonText(TypeQueriesSchema),
-		description: "The class expression of each type whose sample is the records it selects",
+		selectors: [DOMAIN_SAMPLE_SELECTION],
+		schema: fromJsonText(SampleSelectionSchema),
+		description: "The records a sample selects: those stored at one access level, and those the class expression of a type selects",
 	}),
 	declareDomain({
 		selectors: [DOMAIN_READ_SCOPE],
@@ -221,9 +219,9 @@ export default class GraphSourceStepper extends AStepper implements IHasCycles {
 		getClusteredQuads: {
 			readsAt: Access.public,
 			descriptionMedia: MEDIA_TYPE.markdown,
-			gwta: `get clustered quads of {perTypeLimit: ${DOMAIN_NUMBER}} of each type( of {types: ${DOMAIN_TYPE_NAMES}})?( selecting {queries: ${DOMAIN_TYPE_QUERIES}})?( over {scope: ${DOMAIN_READ_SCOPE}})?`,
+			gwta: `get clustered quads of {perTypeLimit: ${DOMAIN_NUMBER}} of each type( of {types: ${DOMAIN_TYPE_NAMES}})?( selecting {selection: ${DOMAIN_SAMPLE_SELECTION}})?( over {scope: ${DOMAIN_READ_SCOPE}})?`,
 			description:
-				"Returns the clustered sample a graph view draws, of at most the count of records of each type, at the level its call reads at, which `reading at` narrows: the quads, and per type what was sampled and what was left out, with the site that serves each sampled subject, and the task states of each sampled record of a type that states actionStatus. Each sampled record states the fields its view draws and its link, and no other field: a field the view doesn't draw reaches the reader through that link, which is how a report reads whole records of the graph it carries. Reads only the types named where the line names them, and only what the instance serves to a peer where the scope is own. Fails, stating why the read failed, where the read throws.",
+				"Returns the clustered sample a graph view draws, of at most the count of records of each type, within the limit its call reads at, which `reading at` narrows, and of the records its selection states, at the access level each is stored at and by the class expression of its type: the quads, and per type what was sampled and what was left out, with the site that serves each sampled subject, and the task states of each sampled record of a type that states actionStatus. Each sampled record states the fields its view draws and its link, and no other field: a field the view doesn't draw reaches the reader through that link, which is how a report reads whole records of the graph it carries. Reads only the types named where the line names them, and only what the instance serves to a peer where the scope is own. Fails, stating why the read failed, where the read throws.",
 			contract: { products: DOMAIN_CLUSTERED_QUADS },
 			// The sampled graph is the RPC response; keeping it on the event too holds a second copy of it per call.
 			retainProducts: false,
@@ -259,7 +257,7 @@ export default class GraphSourceStepper extends AStepper implements IHasCycles {
 			// SERVED BY {site}? Reads the same clustered surface the views render from, so it asserts exactly what a
 			// user would see, including that the subject's stamp names the site that serves it.
 			action: async ({ type, subject, site: { id: site } }) => {
-				const served = await servingSite(this.getWorld(), type, subject, Access.private);
+				const served = await servingSite(this.getWorld(), type, subject);
 				if (!served.held) return actionNotOK(`the clustered graph doesn't hold ${type} ${subject}`);
 				if (served.site === site) return actionOKWithProducts({ subject, site });
 				return actionNotOK(`${subject} is served by ${served.site === undefined ? "this site, which doesn't stamp its own subjects" : served.site}, not ${site}`);

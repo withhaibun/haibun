@@ -8,7 +8,7 @@ import "fake-indexeddb/auto";
 import { describe, it, expect, beforeAll, beforeEach, vi } from "vitest";
 import * as z from "zod";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
-import { Access, type AccessLevel, AccessQuery, LinkRelations } from "@haibun/core/lib/domains/resources.js";
+import { Access, AccessQuery, type AccessQueryLevel, LinkRelations } from "@haibun/core/lib/domains/resources.js";
 import { ConcernCatalogSchema, type TConcernCatalog } from "@haibun/core/lib/domains/hypermedia.js";
 import { readDeclarationsOfCatalog } from "@haibun/core/lib/records/derivations/read-records.js";
 import { equalTo, readUpTo, recordOf } from "@haibun/core/lib/records/pipelines/record-reads.js";
@@ -35,7 +35,7 @@ const servedGraph = (): DeviceGraph => new DeviceGraph(deviceQuads(servedDatabas
 beforeAll(serveThePage);
 
 describe("the reads the site serves, made of the graph this page caches", () => {
-	const access = { perTypeLimit: 10, accessLevel: "private" as AccessLevel, records: "drawn" as const };
+	const access = { perTypeLimit: 10, accessLevel: AccessQuery.all, records: "drawn" as const };
 	let store: DeviceGraph;
 	beforeEach(async () => {
 		store = servedGraph();
@@ -45,14 +45,14 @@ describe("the reads the site serves, made of the graph this page caches", () => 
 		await store.merge({ "@type": "Note", "@id": recordIri("Note", "c"), content: "hello", accessLevel: Access.public });
 	});
 
-	it("returns a read at the level it was made at, not everything it happens to hold", async () => {
-		// A page holds what it was served, which may have been read at a wider level than a later read's.
+	it("samples the records stored at exactly the level a read states, and at `all` the records of every level", async () => {
 		await store.merge({ "@type": "Email", "@id": recordIri("Email", "p"), accessLevel: "private", folder: "INBOX" });
 		await store.merge({ "@type": "Email", "@id": recordIri("Email", "o"), accessLevel: "public", folder: "INBOX" });
-		const publicly = await store.getClusteredQuads({ perTypeLimit: 10, types: ["Email"], accessLevel: "public" as AccessLevel, records: "drawn" });
-		expect([...new Set(publicly.quads.map((q) => q.subject))].sort(), "the record stating a level beyond the read is not in it").toEqual(["a", "b", "o"]);
-		const privately = await store.getClusteredQuads({ perTypeLimit: 10, types: ["Email"], accessLevel: "private" as AccessLevel, records: "drawn" });
-		expect([...new Set(privately.quads.map((q) => q.subject))].sort(), "and a read that may see it does").toEqual(["a", "b", "o", "p"]);
+		const sampled = async (accessLevel: AccessQueryLevel) =>
+			[...new Set((await store.getClusteredQuads({ ...access, types: ["Email"], accessLevel })).quads.map((q) => q.subject))].sort();
+		expect(await sampled(AccessQuery.public)).toEqual(["a", "b", "o"]);
+		expect(await sampled(AccessQuery.private)).toEqual(["p"]);
+		expect(await sampled(AccessQuery.all)).toEqual(["a", "b", "o", "p"]);
 	});
 
 	it("returns what points at an individual by its id, and a value that is not an id the same way", async () => {

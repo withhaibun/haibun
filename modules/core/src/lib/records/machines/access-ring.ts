@@ -1,4 +1,5 @@
 import type { AccessLevel } from "../../domains/resources.js";
+import { isReadable, type TReadable } from "../../domains/readable.js";
 import { ACCESS_KIND, ACCESS_SCOPE, type TAccessEntry, type TAccessScope, type THeldAccess } from "../domains/access-ring.js";
 
 /**
@@ -25,15 +26,15 @@ export class AccessRing {
 		if (this.filled < this.capacity) this.filled++;
 	}
 
-	/** Returns up to `limit` matching entries, newest first, bounded by `seeing` and optional `since` / `scope`. */
-	recent(opts: { limit: number; since?: number; scope: TAccessScope; seeing: readonly AccessLevel[] }): THeldAccess[] {
-		const allowed = new Set<AccessLevel>(opts.seeing);
+	/** Returns up to `limit` matching entries of the records `readable` states, newest first, within the optional `since` and `scope`. An entry
+	 *  doesn't state its record's audience, so a read confined to an audience returns none of its private entries. */
+	recent(opts: { limit: number; since?: number; scope: TAccessScope; readable: TReadable<unknown> }): THeldAccess[] {
 		const out: THeldAccess[] = [];
 		for (let offset = 1; offset <= this.filled && out.length < opts.limit; offset++) {
 			const idx = (this.next - offset + this.capacity) % this.capacity;
 			const entry = this.slots[idx];
 			if (entry === undefined) continue;
-			if (!allowed.has(entry.accessLevel)) continue;
+			if (!isReadable(opts.readable, { level: entry.accessLevel, label: entry.label }, () => false)) continue;
 			if (opts.since !== undefined && entry.at < opts.since) continue;
 			if (opts.scope === ACCESS_SCOPE.reads && entry.kind !== ACCESS_KIND.read) continue;
 			if (opts.scope === ACCESS_SCOPE.writes && entry.kind !== ACCESS_KIND.write) continue;

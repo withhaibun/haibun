@@ -10,8 +10,8 @@ import type { AccessQueryLevel } from "@haibun/core/lib/domains/access-levels.js
 import type { TStreamChunk } from "@haibun/core/lib/step-stream-context.js";
 import type { TCalled } from "@haibun/core/lib/domains/called.js";
 import { errorDetail } from "@haibun/core/lib/domains/util.js";
-import { delegatedActions, readAction, readCeilingOf, seenAt } from "@haibun/core/lib/domains/actions.js";
-import { Access, storeScopeFor } from "@haibun/core/lib/domains/resources.js";
+import { delegatedActions, readAction, readCeilingOf } from "@haibun/core/lib/domains/actions.js";
+import { Access, narrowerAccess, ceilingFor } from "@haibun/core/lib/domains/resources.js";
 import { ASK_PARAM, CONVERSATION_DOMAIN } from "@haibun/core/lib/conversation/domains/conversation-names.js";
 import { questionReadingAt, TurnEnvelopeSchema, TurnKeySchema, type TTurnEnvelope } from "@haibun/core/lib/conversation/domains/conversation.js";
 import { TURN_STATUS } from "@haibun/core/lib/conversation/domains/turn-status.js";
@@ -45,7 +45,7 @@ async function turnDelegation(scope: TTurnScope, readLevel: AccessQueryLevel): P
 		throw new Error(
 			`a turn can't start because this page's key has no read action delegated to it. A turn needs at least ${readAction(Access.public)}. Request it from the key that delegates the page's actions.`,
 		);
-	const reads = readAction(seenAt(storeScopeFor(readLevel), ceiling));
+	const reads = readAction(narrowerAccess(ceiling, ceilingFor(readLevel)));
 	const allowed = await scope.allowance();
 	const wantedFor = (turnActions: readonly string[]) => [reads, ...[...new Set([...turnActions, ...allowed])].filter((action) => scope.may(action))];
 	return await heldTurnDelegation(scope.held, {

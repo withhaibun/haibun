@@ -10,9 +10,9 @@ import { heldValue, RecordSchema, recordOf, schemaRecord } from "../../domains/j
 import { JSON_LD_KEYWORD } from "../../domains/hypermedia.js";
 import { leveledQuad, matchesQuadPattern, type TQuad, type TQuadPattern, type TUnleveledQuad } from "../domains/quad-types.js";
 import type { IQuadLayer, IQuadStore, TFederatedGraphSource, TStoreLevels } from "../ports.js";
-import { Access, BODY_LABEL, LinkRelations, withinAccess, type AccessLevel } from "../../domains/resources.js";
+import { Access, AccessQuery, BODY_LABEL, isReadable, LinkRelations, readableBy, type AccessLevel, type AccessQueryLevel, type TReadable } from "../../domains/resources.js";
 import { formsOfBody, keptBodyFields, storedFieldsOf } from "../../records/derivations/bodies.js";
-import { heldOutsideAudience, outsideAudience, seenAt, visibleInAudience, visibleOfTypes, widenedInAudience, writesAtEveryLevel, writtenAt } from "../../domains/actions.js";
+import { heldOutsideAudience, outsideAudience, widenedInAudience, writesAtEveryLevel, writtenAt } from "../../domains/actions.js";
 import { ownedEdges, returnedFields, type TReadDeclaration, type TReadDeclarations } from "../../records/derivations/read-records.js";
 import { QuadLayer } from "../../records/machines/quad-layer.js";
 import { NotUnique, REFERENCE_MARK, uniqueValuesOf, type TRecordName } from "../../records/domains/unit.js";
@@ -319,29 +319,30 @@ export abstract class OwnLayerStore {
 		return { ...quad, accessLevel: writtenAt(stated, this.levels.declared(quad.namedGraph), this.levels.writeBound()) };
 	}
 
-	/** Whether a read at `asked` returns a quad this store holds, by the rule of every store. A read that doesn't state a
-	 *  level reads at the caller's ceiling, and the instance's own read returns every level. */
-	protected seen(asked: AccessLevel | undefined): (q: TQuad) => boolean {
-		const read = this.seenAtLevel(asked);
+	/** Whether a read that states the level `stated` returns a quad this store holds, by the rule of every store (`readableBy`). */
+	protected seen(stated: AccessQueryLevel): (q: TQuad) => boolean {
+		const read = this.seenAtLevel(stated);
 		const returned = returnedFields(this.declarations?.(), readsHostFields());
 		// A reference's mark isn't a fact of a record, so a read doesn't return it.
 		return (q) => !marksReference(q) && returned(q.namedGraph, q.predicate) && read(q);
 	}
 
-	/** Whether a read at `asked` returns a quad by its level, its audience and the types the call's delegation names. */
-	private seenAtLevel(asked: AccessLevel | undefined): (q: TQuad) => boolean {
-		if (!this.levels) return () => true;
-		const { ceiling, audience, reads } = this.levels.bound();
-		const level = asked === undefined ? ceiling : seenAt(asked, ceiling);
-		const within = (q: TQuad) => (level === undefined || withinAccess(q.accessLevel, level)) && visibleOfTypes(q.accessLevel, q.namedGraph, reads);
-		if (audience === undefined) return within;
+	/** The records a read that states the level `stated` returns to the caller in progress. A store without levels doesn't bound its reader. */
+	protected readable(stated: AccessQueryLevel): TReadable {
+		return readableBy(this.levels === undefined ? { ceiling: undefined } : this.levels.bound(), stated);
+	}
+
+	/** Whether a read that states the level `stated` returns a quad, by the level and the type of its record. */
+	private seenAtLevel(stated: AccessQueryLevel): (q: TQuad) => boolean {
+		const readable = this.readable(stated);
 		// A read reads the audience's records at the first private record it checks, so a read of public records skips them.
 		let members: Set<string> | undefined;
 		const posted = (q: TQuad) => {
-			members = members === undefined ? this.audienceMembers(audience) : members;
+			const audience = readable.confined?.audience;
+			if (members === undefined) members = audience === undefined ? new Set() : this.audienceMembers(audience);
 			return members.has(subjectKey(q.namedGraph, q.subject));
 		};
-		return (q) => within(q) && visibleInAudience(q.accessLevel, audience, () => posted(q));
+		return (q) => isReadable(readable, { level: q.accessLevel, label: q.namedGraph }, () => posted(q));
 	}
 
 	/** The records this store's own layer holds that are posted in `audience`, by their type and id: each record whose audience edge
@@ -413,7 +414,7 @@ export abstract class OwnLayerStore {
 			if (others.has(key)) return name;
 			if (!this.holdsPrivate(name.label, name.id)) continue;
 			members = members === undefined ? this.audienceMembers(audience) : members;
-			if (!visibleInAudience(Access.private, audience, () => members?.has(key) === true)) return name;
+			if (!members.has(key)) return name;
 		}
 		return undefined;
 	}
@@ -438,7 +439,7 @@ export abstract class OwnLayerStore {
 	/** Returns the quads of this store's own layer a read of `pattern` returns at the call's level. Under `assuming`, the read of EARL
 	 *  assertions composes the call's assertion set (`composedQuads`). */
 	protected localQuery(pattern: TQuadPattern): TQuad[] {
-		const seen = this.seen(undefined);
+		const seen = this.seen(AccessQuery.all);
 		const matched = (at: TQuadPattern) => [...this.quads.candidates(at)].filter((q) => matchesQuadPattern(q, at) && seen(q));
 		const held = matched(pattern);
 		const assumed = callAssuming();

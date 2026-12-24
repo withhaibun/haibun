@@ -4,7 +4,6 @@
  */
 import { QuadGraphModel } from "@haibun/core/lib/derivations/quad-graph-model.js";
 import { pageBound, type TQuad } from "@haibun/core/lib/quad-types.js";
-import type { AccessLevel } from "@haibun/core/lib/domains/resources.js";
 import { pageConduit, registryScope } from "../../root.js";
 import { pageGraphSnapshots } from "../root.js";
 import { readSteps } from "../../pipelines/read-steps.js";
@@ -20,7 +19,6 @@ import { holdServedOnDevice } from "../../client-cache/controllers/held-actualit
 import { carriedProducts } from "../../controllers/hydration-controller.js";
 import { appAccessLevel } from "../../controllers/view-query-controller.js";
 
-const accessLevel = (): AccessLevel => appAccessLevel() as AccessLevel;
 const model = (perTypeLimit: number): QuadGraphModel => new QuadGraphModel(perTypeLimit, getRels, getTitledBy, getOwnedEdges);
 /** The snapshot a scope starts with where streamed data or a pin arrives before its first read. */
 const fresh = () => model(DEFAULT_PER_TYPE_LIMIT);
@@ -58,15 +56,15 @@ export class GraphDataController {
 			carried: carriedProducts,
 			held: cachedGraph,
 			model,
-			accessLevel: accessLevel(),
-			heldSelected: (queries: Readonly<Record<string, string>>) => heldSelectedRecords({ accessLevel: accessLevel(), queries }),
+			accessLevel: appAccessLevel(),
+			heldSelected: (queries: Readonly<Record<string, string>>) => heldSelectedRecords({ accessLevel: appAccessLevel(), queries }),
 		};
 		return readSnapshot(scope, pageGraphSnapshots(), { scope: this.scope(), perTypeLimit, types, queries });
 	}
 
 	/** Bring the neighbourhood of the record `label` `id` names into the snapshot, pinned, and return the types it touched. */
 	async expand(label: string, id: string): Promise<Set<string>> {
-		const [individual, incoming] = await Promise.all([readIndividual(label, id, accessLevel()), incomingEdges(label, id, { bound: pageBound(INCOMING_LIMIT), offset: 0 })]);
+		const [individual, incoming] = await Promise.all([readIndividual(label, id, appAccessLevel()), incomingEdges(label, id, { bound: pageBound(INCOMING_LIMIT), offset: 0 })]);
 		const { quads, pinned, types } = neighbourhoodOf(label, id, individual, incoming, idOf, Date.now());
 		pinSubjects(pinned, this.scope());
 		mergeIntoSnapshots(quads);
@@ -75,7 +73,7 @@ export class GraphDataController {
 
 	/** Reads recent read/write activity from the store through `graphQuery` at the page's access level. */
 	async readRecentAccess(opts: TRecentAccessParams): Promise<TAccessEntry[]> {
-		const query = storeAccessQueryJson(opts, accessLevel());
+		const query = storeAccessQueryJson(opts, appAccessLevel());
 		const outcome = await callStep("graphQuery", { query }, "graph: read recent store activity", StoreAccessPageSchema);
 		if (!outcome.ok) throw new Error(outcome.refusal.error);
 		return outcome.value.vertices.map((vertex) => storeAccessToEntry(vertex));

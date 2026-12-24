@@ -1,7 +1,7 @@
 /**
  * A report's actuality read through the page's graph over quads held in memory: a fact held once under its subject,
- * predicate and graph, and the graph a report draws at the reader's level from the level each quad was written at, with an
- * edge where the type declares its relation.
+ * predicate and graph, and the graph a report draws of the records stored at the level a read states, with an edge where the type
+ * declares its relation.
  */
 import { describe, expect, it } from "vitest";
 import { Access, AccessQuery, type AccessLevel } from "@haibun/core/lib/domains/resources.js";
@@ -33,14 +33,12 @@ describe("a report's actuality held in memory", () => {
 		expect(await graph.saturation()).toEqual({ held: 1, bound: GRAPH_BOUND, dropped: 0 });
 	});
 
-	it("draws what the reader's level reads from the level each quad was written at, and an edge its type declares", async () => {
+	it("draws the records stored at the level the read states, and an edge its type declares", async () => {
 		const graph = await graphOf([fact("a", "subject", "open"), fact("b", "subject", "closed", Access.private), fact("a", "inReplyTo", "b")]);
 		const atPublic = await graph.getClusteredQuads({ perTypeLimit: 10, accessLevel: Access.public, records: "drawn" });
 		expect(atPublic.quads.map(({ subject }) => subject).sort()).toEqual(["a", "a"]);
 		expect(atPublic.quads.find(({ predicate }) => predicate === "inReplyTo")?.objectType, "an edge to the type its relation reaches").toBe("Email");
-		expect((await graph.getClusteredQuads({ perTypeLimit: 10, accessLevel: Access.private, records: "drawn" })).quads).toHaveLength(3);
-		expect((await graph.getClusteredQuads({ perTypeLimit: 10, accessLevel: AccessQuery.all, records: "drawn" })).quads, "a read of every level reads at the widest").toHaveLength(
-			3,
-		);
+		expect((await graph.getClusteredQuads({ perTypeLimit: 10, accessLevel: Access.private, records: "drawn" })).quads.map(({ subject }) => subject)).toEqual(["b"]);
+		expect((await graph.getClusteredQuads({ perTypeLimit: 10, accessLevel: AccessQuery.all, records: "drawn" })).quads, "a read of every level").toHaveLength(3);
 	});
 });

@@ -5,10 +5,9 @@
  */
 import { MAX_PAGE_ROWS, buildResourceRels, isVocabularyEdge, pageLimit, enumValuesOf, selectFieldsOf } from "@haibun/core/lib/domains/hypermedia.js";
 import { hypermediaDomainMap, linkVocabularyFor } from "@haibun/core/lib/domains/domains.js";
-import { Access, AccessQuery, LinkRelations, RESOURCE_LABEL, storeScopeFor, type AccessLevel } from "@haibun/core/lib/domains/resources.js";
+import { AccessQuery, LinkRelations, RESOURCE_LABEL } from "@haibun/core/lib/domains/resources.js";
 import { topologyEdges, type THypermediaTopology } from "@haibun/core/lib/domains/domain-topology.js";
 import type { TLinkVocabulary } from "@haibun/core/lib/mdld/domains/typed-links.js";
-import { readCeiling, runReadingAt } from "@haibun/core/lib/domains/capability-context.js";
 import type { IQuadStore } from "@haibun/core/lib/steps/ports.js";
 import { recordTime } from "@haibun/core/lib/actuality/domains/record-time.js";
 import { pageBound, recordFieldsOf, type TClusteredQuads, type TQuad } from "@haibun/core/lib/quad-types.js";
@@ -36,7 +35,7 @@ import { ontologyToQuads } from "@haibun/core/lib/records/derivations/ontology.j
 import { withVocabularyAxioms } from "@haibun/core/lib/records/derivations/vocabulary-axioms.js";
 import { concernCatalogOf } from "@haibun/core/lib/steps/pipelines/discover-steps.js";
 import { graphAxioms } from "../derivations/graph-axioms.js";
-import type { TGraphView, TPresentedRecords, TRecordsAxioms, TViewAxioms } from "../domains/graph-view.js";
+import type { TGraphView, TPresentedRecords, TRecordsAxioms, TSampleSelection, TViewAxioms } from "../domains/graph-view.js";
 import { effectiveHiddenTypes } from "../page/graph/derivations/graph-filter.js";
 import { edgeOptions, SUB_SEARCH_BOUND, type TSubSearchRange, type TSelectOption } from "../page/derivations/catalog.js";
 
@@ -76,7 +75,7 @@ async function withSchema(world: TWorld, sample: { quads: TQuad[]; clusters: TCl
  */
 export async function graphSource(world: TWorld): Promise<TGraphSource> {
 	// The report holds records to open without a site, so it reads each one whole; a graph view's read states the fields it draws.
-	const raw = await world.shared.getStore().getClusteredQuads({ perTypeLimit: MAX_PAGE_ROWS, accessLevel: Access.private, records: "whole", scope: "own" });
+	const raw = await world.shared.getStore().getClusteredQuads({ perTypeLimit: MAX_PAGE_ROWS, accessLevel: AccessQuery.all, records: "whole", scope: "own" });
 	const { quads, clusters } = await withSchema(world, { quads: raw.quads as TQuad[], clusters: raw.clusters });
 	const model = buildGraphModelFromQuads(quads);
 	const nodeMap = new Map(model.nodes.map((n) => [n.id, { graph: n.type, subject: n.id }]));
@@ -99,10 +98,9 @@ export async function graphLayout(world: TWorld): Promise<TGraphLayout> {
 	};
 }
 
-/** What a page requests of the clustered sample: records per type, the types, the query level, the read's scope, and a class
- *  expression for each type whose sample is the records it selects. The sample is the drawn form: each record states the fields
- *  its view draws and its link, which is what the store is read for here. */
-type TClusteredRequest = { perTypeLimit: number; types?: string[]; scope?: "own" | "federated"; queries?: Readonly<Record<string, string>> };
+/** What a page requests of the clustered sample: records per type, the types, the records it selects, and the read's scope. The sample is
+ *  the drawn form: each record states the fields its view draws and its link, which is what the store is read for here. */
+type TClusteredRequest = { perTypeLimit: number; types?: string[]; selection?: TSampleSelection; scope?: "own" | "federated" };
 
 /** The resource relations of a world's domains, built once for each count of them, so a domain declared at runtime builds
  *  them again. Building them walks every domain. */
@@ -123,12 +121,10 @@ function resourceRels(world: TWorld): ReturnType<typeof buildResourceRels> {
  */
 export async function clusteredQuads(world: TWorld, request: TClusteredRequest): Promise<TClusteredQuads> {
 	const perTypeLimit = pageLimit("getClusteredQuads", request.perTypeLimit);
-	const { queries } = request;
-	// A query reads every level, which the store bounds by the ceiling of the call in progress; the sample states that ceiling.
+	const { accessLevel = AccessQuery.all, queries } = request.selection === undefined ? {} : request.selection;
+	// A query reads every level: the records it names are sampled at the level the selection states, as every other record is.
 	const only = queries === undefined ? undefined : await queriedRecords(world, world.shared.getStore(), queries);
-	const result = await world.shared
-		.getStore()
-		.getClusteredQuads({ perTypeLimit, types: request.types, accessLevel: storeScopeFor(readCeiling()), records: "drawn", scope: request.scope, only });
+	const result = await world.shared.getStore().getClusteredQuads({ perTypeLimit, types: request.types, accessLevel, records: "drawn", scope: request.scope, only });
 	const rels = resourceRels(world);
 	const model = new QuadGraphModel(
 		perTypeLimit,
@@ -158,10 +154,7 @@ export const sampleOmitsNote = (omitted: readonly string[]): string => `# Sample
  * of its edges. The view hides the types and predicates the reader hid and the types a view hides by default, as the page does.
  */
 export async function graphAxiomsOf(world: TWorld, view: TGraphView): Promise<TViewAxioms> {
-	// The view states the level it was read at, and `all` is every level its caller reads.
-	const { quads, clusters } = await runReadingAt(view.accessLevel === AccessQuery.all ? undefined : view.accessLevel, () =>
-		clusteredQuads(world, { perTypeLimit: view.perTypeLimit }),
-	);
+	const { quads, clusters } = await clusteredQuads(world, { perTypeLimit: view.perTypeLimit, selection: { accessLevel: view.accessLevel } });
 	const { timeCursor } = view;
 	const rels = resourceRels(world);
 	const types = new Set([...clusters.map((cluster) => cluster.type), ...quads.map((quad) => quad.namedGraph)]);
@@ -228,10 +221,10 @@ export async function logicOf(world: TWorld, presented: TPresentedRecords): Prom
 /** Whether a field's value is a literal an individual's fact states: text, a number or a boolean. */
 const isLiteral = (value: unknown): value is string | number | boolean => typeof value === "string" || typeof value === "number" || typeof value === "boolean";
 
-/** Whether this instance's merged sample, read at `level`, holds `subject`, and the site it names as serving it. A subject
+/** Whether this instance's merged sample holds `subject` at a level its caller reads, and the site it names as serving it. A subject
  *  without a site is served by this instance. */
-export async function servingSite(world: TWorld, type: string, subject: string, level: AccessLevel): Promise<{ held: false } | { held: true; site: string | undefined }> {
-	const { clusters } = await world.shared.getStore().getClusteredQuads({ perTypeLimit: MAX_PAGE_ROWS, accessLevel: level, records: "drawn" });
+export async function servingSite(world: TWorld, type: string, subject: string): Promise<{ held: false } | { held: true; site: string | undefined }> {
+	const { clusters } = await world.shared.getStore().getClusteredQuads({ perTypeLimit: MAX_PAGE_ROWS, accessLevel: AccessQuery.all, records: "drawn" });
 	const cluster = clusters.find((c) => c.type === type);
 	if (!cluster?.sampledSubjects.includes(subject)) return { held: false };
 	return { held: true, site: cluster.sites?.[subject] };

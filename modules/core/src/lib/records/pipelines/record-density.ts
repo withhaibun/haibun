@@ -6,7 +6,6 @@ import { bucketOf } from "../../steps/derivations/quad-sample.js";
 import { itemAt } from "../../domains/item-at.js";
 import { readUpTo } from "./record-reads.js";
 import { MAX_PAGE_ROWS } from "../../domains/hypermedia.js";
-import { AccessQuery } from "../../domains/resources.js";
 
 /** The group a record counts under: how it turned out, or the empty group where it doesn't state it, so a bucket's counts
  *  add up to what it holds. */
@@ -16,7 +15,7 @@ const groupOf = (value: unknown): string => (value === undefined || value === nu
 const spanOf = ({ timeField, from, to }: TDensitySpan): TSearchCondition => ({ predicate: timeField, operator: "between", value: from, value2: to });
 
 /**
- * Counts the records in each group, and in each division of the read's span where it states one, over a store that holds its
+ * Counts the records the read's level shows in each group, and in each division of the read's span where it states one, over a store that holds its
  * records. An in-memory store and the store a page holds both count through this function, since counting is reading what each
  * already holds. A store with a query engine counts in the engine.
  */
@@ -25,7 +24,7 @@ export async function densityOverQuadStore(store: IQuadStore, query: TDensityQue
 	const bucketOfRecord = span === undefined ? () => 0 : spanBuckets(span);
 	const buckets: Record<string, number>[] = Array.from({ length: bucketsOf(query) }, () => ({}));
 	const filters = [...(query.filters === undefined ? [] : query.filters), ...(span === undefined ? [] : [spanOf(span)])];
-	for (const individual of await readUpTo(store, { accessLevel: AccessQuery.all, label: query.label, filters }, MAX_PAGE_ROWS)) {
+	for (const individual of await readUpTo(store, { accessLevel: query.accessLevel, label: query.label, filters }, MAX_PAGE_ROWS)) {
 		const bucket = bucketOfRecord(individual);
 		if (bucket < 0) continue;
 		const group = groupOf(individual[query.groupBy]);

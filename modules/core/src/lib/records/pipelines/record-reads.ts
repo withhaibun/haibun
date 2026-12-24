@@ -32,7 +32,17 @@ import {
 	type TReachingWindow,
 } from "../../steps/domains/quad-types.js";
 import { type IQuadStore } from "../../steps/ports.js";
-import { isPersisted, type AccessLevel, type AccessQueryLevel, type TDomainDefinition, type TDomainMembers, AccessQuery, LinkRelations } from "../../domains/resources.js";
+import {
+	isPersisted,
+	type AccessLevel,
+	type AccessQueryLevel,
+	type TDomainDefinition,
+	type TDomainMembers,
+	type TReadable,
+	AccessQuery,
+	isReadable,
+	LinkRelations,
+} from "../../domains/resources.js";
 import { statedLevel } from "../../domains/access-levels.js";
 import { keysetRefusal, ownedEdges, readFromRecords, recordKeyOf, recordsOfQuads, type TReadDeclaration, type TReadDeclarations } from "../derivations/read-records.js";
 import { filterTargets } from "../derivations/filter-targets.js";
@@ -171,9 +181,11 @@ export async function quadsOfRead(query: TGraphQuery, read: TPatternRead, declar
 	return narrowing.length === 0 ? read({ namedGraph: label }) : quadsOfNarrowed(label, narrowing, read);
 }
 
-/** Reads a page of the records a store of quads holds, through its pattern read and its declarations. */
-export async function readQuadRecords(query: TGraphQuery, read: TPatternRead, declarations: TReadDeclarations): Promise<TRecordsPage> {
-	return readFromRecords(recordsOfQuads(await quadsOfRead(query, read, declarations)), query, declarations);
+/** Reads a page of the records `readable` states of a store of quads, through its pattern read and its declarations. The page's query names and
+ *  follows those records alone, and selects its page from them. */
+export async function readQuadRecords(query: TGraphQuery, read: TPatternRead, declarations: TReadDeclarations, readable: TReadable): Promise<TRecordsPage> {
+	const held = recordsOfQuads(await quadsOfRead(query, read, declarations)).filter((record) => isReadable(readable, record, () => true));
+	return readFromRecords(held, query, declarations);
 }
 
 /** Returns a condition for each field that compares the field's value for equality. */

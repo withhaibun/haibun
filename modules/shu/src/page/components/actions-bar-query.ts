@@ -1,5 +1,5 @@
 /**
- * The actions bar's search mode: the text search, the read access, and the searches recorded in the bar's history. The Index
+ * The actions bar's search mode: the text search, the level records are selected at, and the searches recorded in the bar's history. The Index
  * settings hold the type, its sub-searches and the class expression. A reader's change of the text writes the view query, and the
  * search the bar describes is announced as a filter change, which the query runs. The trail label names what the search is about,
  * for the bar's breadcrumb.
@@ -36,7 +36,7 @@ export class ActionsBarQuery implements ReactiveController {
 	readonly #host: TControllerHost;
 	readonly #deps: TActionsBarQueryDeps;
 	#contextPatterns: TContextPattern[] = [];
-	/** The read access every query here runs at, opening at the level the page opened at, so the bar and the snapshot
+	/** The level every query here selects records at, opening at the level the page opened at, so the bar and the snapshot
 	 *  cannot open at different levels. */
 	#readLevel = appAccessLevel();
 	#trailLabel = NOTHING_SELECTED_LABEL;

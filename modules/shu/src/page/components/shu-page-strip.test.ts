@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /**
  * The page strip stands along the bottom of the page whatever is docked above it. It names the search and the columns in
- * its breadcrumb, shows the page's status, opens, closes and pins the docked pane, and changes the read access level.
+ * its breadcrumb, shows the page's status, opens, closes and pins the docked pane, and changes the level records are selected at.
  */
 import { declareCatalog } from "../../test/catalog-fixture.js";
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
@@ -152,7 +152,7 @@ describe("the page strip", () => {
 		expect(pane.isCollapsed, "and closes it").toBe(true);
 	});
 
-	it("changes the read access level the query reads at", async () => {
+	it("changes the level the query selects records at", async () => {
 		pageContext.set({ patterns: [], readLevel: Access.private });
 		const strip = await mountStrip();
 		const popover = strip.shadowRoot?.querySelector<HTMLElement>(".corner-popover") as HTMLElement;

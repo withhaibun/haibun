@@ -18,6 +18,8 @@ import {
 	processEnvFindings,
 	callerKindFindings,
 	callPrimitiveFindings,
+	COMPARES_LEVELS,
+	levelComparisonFindings,
 	STATES_CALLER_KIND,
 	type TCallPrimitives,
 	IMPORTS_CALL_CONTEXT_WHOLE,
@@ -227,6 +229,20 @@ describe("the rules over a repository's text", () => {
 		const sources = new Map(Object.entries(texts).map(([file, text]) => [file, ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true)]));
 		const findings = handBuiltLinkFindings(sources, { views: ["views"], homes: ["views/component.ts"] });
 		expect(findings.map(({ file, finding }) => `${file}: ${finding}`)).toEqual([`views/link.ts: ${HAND_BUILT_LINK}`, `views/plain.ts: ${HAND_BUILT_LINK}`]);
+	});
+
+	it("finds each comparison of a level with a limit outside levelComparisons, however it is imported", () => {
+		const texts: Record<string, string> = {
+			"src/listed.ts": 'import { withinAccess } from "@haibun/core/lib/resources.js"; export const reads = withinAccess(level, limit);',
+			"src/named.ts": 'import { levelsWithin } from "@haibun/core/lib/resources.js";',
+			"src/whole.ts": 'import * as resources from "@haibun/core/lib/resources.js"; export const reads = resources.withinAccess(level, limit);',
+			"src/decides.ts": 'import { isReadable, readableBy } from "@haibun/core/lib/resources.js"; export const reads = isReadable(readableBy(bound, level), record, posted);',
+		};
+		const sources = new Map(Object.entries(texts).map(([file, text]) => [file, ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true)]));
+		expect(levelComparisonFindings(sources, ["src/listed.ts"]).map(({ file, finding }) => `${file}: ${finding}`)).toEqual([
+			`src/named.ts: ${COMPARES_LEVELS}: levelsWithin`,
+			`src/whole.ts: ${COMPARES_LEVELS}: withinAccess`,
+		]);
 	});
 
 	it("allows process.env reads only in envReaders and refuses mutations anywhere", () => {

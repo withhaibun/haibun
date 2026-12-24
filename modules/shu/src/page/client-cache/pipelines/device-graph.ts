@@ -3,23 +3,22 @@
  * the page holds by the reads it sends the site, so a view offline reads the records the site already served this reader.
  */
 import type { z } from "zod";
-import { storeScopeFor, withinAccess, type AccessQueryLevel } from "@haibun/core/lib/domains/resources.js";
+import { AccessQuery, isReadable, readableBy, type AccessLevel, type AccessQueryLevel } from "@haibun/core/lib/domains/resources.js";
 import type {
 	TClusteredQuads,
+	TClusteredQuadsOpts,
 	TDensityQuery,
 	TDensityResult,
 	TDistinctValues,
 	TGraphQuery,
-	TOnlyRecords,
 	TQuad,
 	TQuadPattern,
 	TRecordsPage,
 	TRecordType,
-	TSampledRecords,
 } from "@haibun/core/lib/quad-types.js";
 import { distinctOf, type TReadDeclarations } from "@haibun/core/lib/records/derivations/read-records.js";
 import { assertRegisteredSchema, leveledQuad, typedRecord } from "@haibun/core/lib/quad-types.js";
-import { readQuadRecords } from "@haibun/core/lib/records/pipelines/record-reads.js";
+import { readQuadRecords, type TRecordReader } from "@haibun/core/lib/records/pipelines/record-reads.js";
 import { densityOverQuadStore } from "@haibun/core/lib/records/pipelines/record-density.js";
 import { sliceOnlyPerType } from "@haibun/core/lib/steps/derivations/quad-sample.js";
 import type { TDeviceGraph, TDeviceQuads, TGraphSaturation } from "../ports.js";
@@ -230,7 +229,12 @@ export class DeviceGraph implements TDeviceGraph {
 
 	/** Reads a page of the records the device holds, without a search of their text. */
 	readRecords(query: TGraphQuery): Promise<TRecordsPage> {
-		return readQuadRecords(query, (pattern) => this.query(pattern), this.declarations());
+		return this.within(undefined).readRecords(query);
+	}
+
+	within(limit: AccessLevel | undefined): TRecordReader {
+		const readable = readableBy({ ceiling: limit }, AccessQuery.all);
+		return { readRecords: (query) => readQuadRecords(query, (pattern) => this.query(pattern), this.declarations(), readable) };
 	}
 
 	/** Reads a record the device holds, parsed once by its type's schema, which the device's declaration of the type registers. */
@@ -250,28 +254,21 @@ export class DeviceGraph implements TDeviceGraph {
 
 	/**
 	 * The clustered quads the site returns for the same read. Named types read through the type index, so a read of a few
-	 * types reads only theirs. A page holds what it was served, which may have been read at a wider level than this read
-	 * names: a record stating a level beyond it is left out, so the level a reader sets means the same whether or not a
-	 * site serves the page. Each subject's level is read from one map, built in one pass. A type `only` names samples the records it
+	 * types reads only theirs. A page holds what it was served, which may have been read at other levels than this read
+	 * states, and the read returns the records stored at the level it states, by the rule of every store (`readableBy`), so the level a
+	 * reader sets means the same whether or not a site serves the page. Each subject's level is read from one map, built in one pass. A type `only` names samples the records it
 	 * names, as the site's store samples them. `records` states which of each record the site served for this read: the device holds
 	 * each record in the form its site's read stated it, so the sample states what the device holds and doesn't name the fields a view
 	 * draws a second time.
 	 */
-	async getClusteredQuads(opts: {
-		perTypeLimit: number;
-		types?: string[];
-		accessLevel: AccessQueryLevel;
-		records: TSampledRecords;
-		only?: TOnlyRecords;
-	}): Promise<TClusteredQuads> {
+	async getClusteredQuads(opts: TClusteredQuadsOpts): Promise<TClusteredQuads> {
 		const types = opts.types;
 		const named = types === undefined ? await this.all() : (await Promise.all(types.map((namedGraph) => this.query({ namedGraph })))).flat();
 		const levels = levelsOf(named);
-		// A read of every level reads at the widest, as every surface scopes it.
-		const seen = storeScopeFor(opts.accessLevel);
+		const readable = readableBy({ ceiling: undefined }, opts.accessLevel);
 		const declarations = this.declarations();
 		return sliceOnlyPerType(
-			named.filter((q) => withinAccess(levels.get(subjectKey(q)), seen)),
+			named.filter((q) => isReadable(readable, { level: levels.get(subjectKey(q)), label: q.namedGraph }, () => true)),
 			opts.perTypeLimit,
 			[],
 			(type) => declarations.of(type),

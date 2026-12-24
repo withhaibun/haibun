@@ -4,6 +4,7 @@
  * (one read). A file doesn't name an application built on the repository (downstream names), or state a safety check over a
  * class expression as an absence (positive checks).
  */
+import { levelsWithin, withinAccess } from "../domains/access-levels.js";
 import { CALL_PRIMITIVES, type TCallPrimitive } from "../domains/capability-context.js";
 import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync, realpathSync } from "node:fs";
@@ -278,6 +279,27 @@ export function callPrimitiveFindings(sources: TSources, allowed: TCallPrimitive
 		return found;
 	});
 }
+
+/** The functions that compare a level with a limit. */
+const LEVEL_COMPARISONS: ReadonlySet<string> = new Set([withinAccess.name, levelsWithin.name]);
+export const COMPARES_LEVELS = "compares a level with a limit outside the files its levelComparisons entry lists";
+
+/**
+ * Returns each use of a function that compares a level with a limit in a file that `allowed` doesn't list. `readableBy` alone decides which
+ * records a read returns, from everything that bounds its caller, so a file that compares levels itself could decide it again and leave out
+ * the caller's audience or types.
+ */
+export const levelComparisonFindings = (sources: TSources, allowed: readonly string[]): TFound[] =>
+	[...sources].flatMap(([file, source]) => {
+		if (allowed.includes(file)) return [];
+		const found: TFound[] = [];
+		const visit = (node: ts.Node): void => {
+			if (ts.isIdentifier(node) && LEVEL_COMPARISONS.has(node.text)) found.push({ file, finding: `${COMPARES_LEVELS}: ${node.text}`, line: lineOf(node) });
+			ts.forEachChild(node, visit);
+		};
+		visit(source);
+		return found;
+	});
 
 /** The field of a call's record that states how the call was made, and the module that alone states it. */
 const CALLER_KIND_FIELD = "callerKind";

@@ -1,0 +1,74 @@
+/**
+ * Tests the one rule of which stored records a read returns, over every limit, stated level, audience and set of types.
+ */
+import { describe, expect, expectTypeOf, it, vi } from "vitest";
+import {
+	ACCESS_BROADEST_FIRST,
+	Access,
+	AccessQuery,
+	AccessQueryLevelSchema,
+	STORED_RECORD_WITHOUT_LEVEL,
+	ceilingFor,
+	levelsWithin,
+	narrowerCeiling,
+	type AccessCeiling,
+	type AccessQueryLevel,
+} from "./access-levels.js";
+import { isReadable, readableBy, readsEveryRecord } from "./readable.js";
+
+const LABEL = "Bulletin";
+const CEILINGS = [undefined, ...ACCESS_BROADEST_FIRST];
+const AUDIENCES = [undefined, "urn:group:a"];
+const TYPES = [undefined, [], [LABEL], ["Notice"]];
+
+describe("which stored records a read returns", () => {
+	it("is the records within the caller's limit, stored at exactly the level the read states, with an audience and a delegation's types confining the private ones", () => {
+		for (const ceiling of CEILINGS)
+			for (const stated of AccessQueryLevelSchema.options)
+				for (const audience of AUDIENCES)
+					for (const reads of TYPES)
+						for (const level of ACCESS_BROADEST_FIRST)
+							for (const member of [true, false]) {
+								const bound = { ceiling, ...(audience === undefined ? {} : { audience }), ...(reads === undefined ? {} : { reads }) };
+								const selected = (ceiling === undefined || levelsWithin(ceiling).includes(level)) && (stated === AccessQuery.all || stated === level);
+								const ofTypes = level !== Access.private || reads === undefined || reads.includes(LABEL);
+								const inAudience = level !== Access.private || audience === undefined || member;
+								const posted = vi.fn(() => member);
+								const states = JSON.stringify({ ...bound, stated, level, member });
+								expect(isReadable(readableBy(bound, stated), { level, label: LABEL }, posted), states).toBe(selected && ofTypes && inAudience);
+								expect(posted, `the audience is read for a private record the rest of the rule returns, and for no other: ${states}`).toHaveBeenCalledTimes(
+									selected && ofTypes && level === Access.private && audience !== undefined ? 1 : 0,
+								);
+							}
+	});
+
+	it("is every record, whatever it states, for a read of every level that nothing confines, and a record without a level throws for every other read", () => {
+		const unbounded = readableBy({ ceiling: undefined }, AccessQuery.all);
+		expect(readsEveryRecord(unbounded)).toBe(true);
+		expect(isReadable(unbounded, { level: undefined }, () => false)).toBe(true);
+		const opened = readableBy({ ceiling: Access.opened }, AccessQuery.all);
+		expect(readsEveryRecord(opened)).toBe(false);
+		expect(() => isReadable(opened, { level: undefined }, () => false)).toThrow(STORED_RECORD_WITHOUT_LEVEL);
+	});
+
+	it("isn't a private record that doesn't state its type, for a read confined to types", () => {
+		expect(isReadable(readableBy({ ceiling: Access.private, reads: [LABEL] }, AccessQuery.all), { level: Access.private }, () => true)).toBe(false);
+	});
+});
+
+describe("the limit of a requested level", () => {
+	it("reaches every level where every level is requested, and is the narrower of two limits where the caller has one", () => {
+		expect(levelsWithin(ceilingFor(AccessQuery.all))).toEqual(ACCESS_BROADEST_FIRST);
+		for (const level of ACCESS_BROADEST_FIRST) expect(ceilingFor(level)).toBe(level);
+		expect(narrowerCeiling(Access.opened, Access.private)).toBe(Access.opened);
+		expect(narrowerCeiling(Access.private, Access.public)).toBe(Access.public);
+		expect(narrowerCeiling(undefined, Access.private), "a caller without a limit").toBe(Access.private);
+	});
+
+	it("isn't accepted as the level a read states, where a level a record is stored at is", () => {
+		expectTypeOf<AccessCeiling>().not.toExtend<AccessQueryLevel>();
+		expectTypeOf<typeof Access.private>().toExtend<AccessQueryLevel>();
+		// @ts-expect-error a read limited to private reads every level, and one that states private reads the private records alone
+		readableBy({ ceiling: undefined }, ceilingFor(AccessQuery.all));
+	});
+});

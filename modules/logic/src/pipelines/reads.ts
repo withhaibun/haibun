@@ -4,9 +4,7 @@
  */
 import type { IQuadStore } from "@haibun/core/lib/steps/ports.js";
 import type { TQuadPattern } from "@haibun/core/lib/steps/domains/quad-types.js";
-import { Access, AccessQuery, AccessQueryLevelSchema, LinkRelations, type AccessLevel, type AccessQueryLevel } from "@haibun/core/lib/domains/resources.js";
-import { REFUSAL_CAUSE, RefusalError, REMEDY } from "@haibun/core/lib/domains/refusal.js";
-import { itemAt } from "@haibun/core/lib/domains/item-at.js";
+import { AccessQuery, type AccessLevel } from "@haibun/core/lib/domains/resources.js";
 import { actualityFeatureOf, calledParts, compareSeqPath, factSeqPath, SEQ_PATH_FIELD, seqPathDomainDefinition } from "@haibun/core/lib/actuality/domains/seq-path.js";
 import type { TDomainMembers } from "@haibun/core/lib/domains/resources.js";
 import { equalTo, outgoingEdgesOf, readUpTo, recordMembers, recordsNamed } from "@haibun/core/lib/records/pipelines/record-reads.js";
@@ -51,30 +49,10 @@ export function factsOfRecord(namedGraph: string, record: Record<string, unknown
 	);
 }
 
-/** The level a logic read of the store states: every level its caller holds. The call's scope (`runInCall`, the store's read scope)
- *  bounds it, as a read that stated no level was bounded before every read stated one; the ceiling is stated where a level is written
- *  or compared (`readBackAt`, `writeFacts`, a proof's completeness). */
-export const HELD_LEVELS = AccessQuery.all;
-
-/** The field a logic read states its ceiling in. */
-const CEILING_FIELD = LinkRelations.ACCESS_LEVEL.rel;
-
-/** Returns `ceiling` where it is a level a read states, or throws the refusal of a logic read that doesn't state one: a proof reads the
- *  store at the ceiling its caller states, never at a level read in place of an absent one. */
-function statedCeiling(ceiling: AccessQueryLevel): AccessQueryLevel {
-	const parsed = AccessQueryLevelSchema.safeParse(ceiling);
-	if (parsed.success) return parsed.data;
-	throw new RefusalError(
-		{ cause: REFUSAL_CAUSE.invalid, field: CEILING_FIELD, issue: itemAt(parsed.error.issues, 0).code },
-		{ do: REMEDY.edit, field: CEILING_FIELD },
-		`a logic read needs a valid access level to read at, and this one was given ${String(ceiling)}`,
-	);
-}
-
 /** A reader of the store for one proof, at every level its caller holds, which the call's scope bounds. Where `asOf` states a step, it
  *  leaves out a fact about the record or a product of a later step. */
 export function readerOf(store: IQuadStore, asOf?: readonly number[]): TReader {
-	const accessLevel = HELD_LEVELS;
+	const accessLevel = AccessQuery.all;
 	const held = new Map<string, Promise<TFact[]>>();
 	const heldAt = ({ subject }: TFact): boolean => {
 		const path = asOf === undefined ? null : factSeqPath(subject);
@@ -126,7 +104,7 @@ export const stepMembers: TDomainMembers = recordMembers(
 
 /** The records of a type whose field holds a value, each as its fields by name, at every level the caller holds. */
 export const recordsWhere = (store: IQuadStore, label: string, field: string, value: string): Promise<Record<string, unknown>[]> =>
-	readUpTo(store, { label, accessLevel: HELD_LEVELS, filters: equalTo({ [field]: value }) }, MAX_PAGE_ROWS);
+	readUpTo(store, { label, accessLevel: AccessQuery.all, filters: equalTo({ [field]: value }) }, MAX_PAGE_ROWS);
 
 /** Returns the records of `label` that state `field` as one of `values`, each as its fields by name, at every level the caller holds.
  *  Where the type's query surface compares the field, the read carries every value as one filter the store's index runs, so the store
@@ -143,14 +121,7 @@ export function recordsHoldingValues(
 	if (values.length === 0) return Promise.resolve([]);
 	const filterable = filterableOf(declarations);
 	const filters = filterable.fieldsOf(label).includes(field) ? indexCompiled(anyOf(values.map((value) => hasValue(field, value))), label, filterable, READ_RECORDS).filters : [];
-	return readUpTo(store, { label, accessLevel: HELD_LEVELS, filters }, MAX_PAGE_ROWS);
-}
-
-/** Returns the level a record written for a reader at `ceiling` is read back at: its ceiling, or private for a reader of every level,
- *  which reads private records. */
-export function readBackAt(ceiling: AccessQueryLevel): AccessLevel {
-	const stated = statedCeiling(ceiling);
-	return stated === AccessQuery.all ? Access.private : stated;
+	return readUpTo(store, { label, accessLevel: AccessQuery.all, filters }, MAX_PAGE_ROWS);
 }
 
 /** Writes a subject's facts in a graph as one record, each field that holds a value, at `accessLevel`, which its caller states. */
@@ -170,7 +141,7 @@ async function edgeTargets(
 	name: TRecordName,
 	keys: readonly string[],
 ): Promise<Array<TRecordName & { key: string }>> {
-	return (await outgoingEdgesOf(store, name, keys, HELD_LEVELS)).map(({ type, target }) => {
+	return (await outgoingEdgesOf(store, name, keys, AccessQuery.all)).map(({ type, target }) => {
 		const label = String(target[NODE_KEY.type]);
 		const domain = persistedDomainOf(domains, label);
 		if (domain === undefined) throw new Error(`a contract follows ${name.label}.${type} to a ${label} record, but none of the loaded steppers declares the type ${label}`);
@@ -188,7 +159,7 @@ export async function namedRecords(
 	names: readonly TRecordName[],
 	follows: readonly TField[],
 ): Promise<TNamedRecord[]> {
-	const accessLevel = HELD_LEVELS;
+	const accessLevel = AccessQuery.all;
 	const visited = new Set<string>();
 	const read: TNamedRecord[] = [];
 	const visit = async (reaching: readonly TRecordName[]): Promise<void> => {

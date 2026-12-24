@@ -37,11 +37,11 @@ import {
 import type { IQuadLayer, IQuadStore, TFederatedGraphSource, TStoreLevels } from "../ports.js";
 import { STORE_WIDE, type TStoreObserver } from "../../actuality/domains/feature-trace.js";
 import { graphKeyOf, readKeysOf } from "../../actuality/derivations/store-keys.js";
-import { Access, AccessLevelSchema, AccessQuery, HELD_BY, LinkRelations, withinAccess, type AccessLevel, type AccessQueryLevel } from "../../domains/resources.js";
+import { AccessLevelSchema, AccessQuery, HELD_BY, LinkRelations, type AccessLevel, type AccessQueryLevel } from "../../domains/resources.js";
 import { storedFieldsOf } from "../../records/derivations/bodies.js";
 import { withBodies } from "../../records/derivations/unit-bodies.js";
 import { anchorWrites, assertAnchorsCurrent, heldDigestIn } from "../../records/pipelines/anchor-digests.js";
-import { outsideAudience, seenAt } from "../../domains/actions.js";
+import { outsideAudience } from "../../domains/actions.js";
 import { distinctOf, idPrefixPageOf, offeredLinksOf, readFromRecords, recordsOfQuads, type THeldRecord, type TReadDeclarations } from "../../records/derivations/read-records.js";
 import { quadsOfRead, readUpTo, type TRecordReader } from "../../records/pipelines/record-reads.js";
 import { densityOverQuadStore } from "../../records/pipelines/record-density.js";
@@ -567,7 +567,7 @@ export class QuadStore extends OwnLayerStore implements IQuadStore {
 		}
 		// This store's own layer is read first, through its smallest index of the pattern, the most recent quad first. That index
 		// can hold quads of every graph, so each quad is matched against the whole pattern. Under `assuming`, the read composes the set.
-		const seen = this.seen(undefined);
+		const seen = this.seen(AccessQuery.all);
 		const pattern = { subject, predicate, ...(namedGraph === undefined ? {} : { namedGraph }) };
 		const candidates = callAssuming() === undefined ? [...this.quads.candidates(pattern)] : this.localQuery(pattern);
 		for (let i = candidates.length - 1; i >= 0; i--) {
@@ -730,7 +730,7 @@ export class QuadStore extends OwnLayerStore implements IQuadStore {
 
 	async all(): Promise<TQuad[]> {
 		this.observeRead(STORE_WIDE);
-		const local = [...this.quads].filter(this.seen(undefined));
+		const local = [...this.quads].filter(this.seen(AccessQuery.all));
 		const backingResults = await Promise.all(this.allStores.map((s) => s.all()));
 		return [...local, ...backingResults.flat()].sort((a, b) => a.timestamp - b.timestamp);
 	}
@@ -959,13 +959,7 @@ export class QuadStore extends OwnLayerStore implements IQuadStore {
 
 	async recentAccess(opts: TRecentAccessOpts): Promise<THeldAccess[]> {
 		this.observeRead(STORE_WIDE);
-		const level = opts.accessLevel === AccessQuery.all ? this.levels?.bound().ceiling : this.levels ? seenAt(opts.accessLevel, this.levels.bound().ceiling) : opts.accessLevel;
-		// The ring of recent reads doesn't hold a record's audience, so a read confined to an audience reads its public and opened entries alone.
-		const confined = this.levels?.bound().audience !== undefined;
-		const seeing = ([Access.private, Access.opened, Access.public] as const).filter(
-			(candidate) => (level === undefined || withinAccess(candidate, level)) && !(confined && candidate === Access.private),
-		);
-		const own = this.chain.accessRing.recent({ limit: opts.limit, since: opts.since, scope: opts.scope, seeing });
+		const own = this.chain.accessRing.recent({ limit: opts.limit, since: opts.since, scope: opts.scope, readable: this.readable(opts.accessLevel) });
 		const backing = await Promise.all(this.allStores.map((store) => (store.recentAccess ? store.recentAccess(opts) : Promise.resolve([]))));
 		return [...own, ...backing.flat()].sort((a, b) => b.at - a.at).slice(0, opts.limit);
 	}

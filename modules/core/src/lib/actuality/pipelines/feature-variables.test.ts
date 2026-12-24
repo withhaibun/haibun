@@ -6,8 +6,9 @@ import { TFeatureStep } from "../../steps/domains/stepper.js";
 import { HYPERMEDIA, LOG_LEVEL_INFO, Origin, RECORDED_STATUS, TRACE_SEQ_PATH, TStepValue, EVENT_TYPE } from "../../domains/protocol.js";
 import { getDefaultWorld } from "../../test/lib.js";
 import { DOMAIN_JSON, DOMAIN_NUMBER, DOMAIN_STRING, registerDomains } from "../../domains/domains.js";
-import { Access, AccessQuery, type AccessLevel, DOMAIN_PERSISTED_TYPE, LinkRelations, SEQ_PATH_LABEL } from "../../domains/resources.js";
-import { runReadingAt } from "../../domains/capability-context.js";
+import { Access, AccessQuery, type AccessLevel, DOMAIN_PERSISTED_TYPE, LinkRelations, NOTE_LABEL, SEQ_PATH_LABEL } from "../../domains/resources.js";
+import { readAction } from "../../domains/actions.js";
+import { callerAt, runInCall, runReadingAt } from "../../domains/capability-context.js";
 import { actualityFeatureOf, formatRecordName } from "../domains/seq-path.js";
 import { QuadStore, newStoreChain } from "../../steps/pipelines/quad-store.js";
 import type { IQuadStore } from "../../steps/ports.js";
@@ -415,10 +416,12 @@ describe("FeatureVariables", () => {
 	describe("an environment variable's value", () => {
 		it.each([Origin.env, Origin.defined])("is read as a private record is, where a statement names it by its %s term", async (origin) => {
 			world.options.envVariables = { MAIL_PASSWORD: "the operator's own" };
-			const read = (level: AccessLevel) =>
-				runReadingAt(level, () => variables.resolveVariable({ term: "MAIL_PASSWORD", origin, domain: DOMAIN_STRING }, mockFeatureStep, { secure: true }));
+			const named = () => variables.resolveVariable({ term: "MAIL_PASSWORD", origin, domain: DOMAIN_STRING }, mockFeatureStep, { secure: true });
+			const read = (level: AccessLevel) => runReadingAt(level, named);
 			expect((await read(Access.private)).value, "a call that reads private records").toBe("the operator's own");
 			expect((await read(Access.public)).value, "a call that reads public records alone").toBeUndefined();
+			const confined = callerAt({ held: [readAction(Access.private)], principal: undefined, reads: [NOTE_LABEL] });
+			expect((await runInCall(confined, named)).value, "a call that reads the private records of one type alone").toBeUndefined();
 			await runReadingAt(Access.public, async () => expect(await variables.interpolate("{MAIL_PASSWORD}")).toEqual({ error: placeholderUnsetSaid("MAIL_PASSWORD") }));
 		});
 	});

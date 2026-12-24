@@ -46,6 +46,7 @@ export const {
 	"playback-popover": plain("The popover that holds the playback controls"),
 	"access-indicator": plain("The access indicator, which opens the permissions area"),
 	permissions: plain("The permissions panel, inside the access popover"),
+	"read-level": plain("The control that selects the records the page shows by the access level they are stored at"),
 	"permissions-actions": plain("The actions the permissions panel lists"),
 	"permissions-principals": plain("The principals the permissions panel lists"),
 	"permissions-awaiting": plain("The permissions panel's row that states how many requests await a decision, which opens its subject"),

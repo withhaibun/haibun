@@ -23,7 +23,7 @@ import {
 	noteDomainDefinition,
 	AccessQuery,
 } from "@haibun/core/lib/domains/resources.js";
-import { RUN_AUTHORITY, runAuthorizedWith, runReadingAt } from "@haibun/core/lib/domains/capability-context.js";
+import { RUN_AUTHORITY, runAuthorizedWith } from "@haibun/core/lib/domains/capability-context.js";
 import { FACT_FIELD } from "@haibun/core/lib/records/domains/facts.js";
 import { SEQ_PATH_FIELD } from "@haibun/core/lib/actuality/domains/seq-path.js";
 import { PAGE_ROWS, type TDensityQuery, type TQuad, pageBound } from "@haibun/core/lib/quad-types.js";
@@ -233,16 +233,15 @@ describe("the clustered sample a graph view reads", () => {
 		expect(getClusteredQuads).not.toHaveBeenCalled();
 	});
 
-	it("reads the store at the level of its call, and takes no level of its own", async () => {
+	it("reads every level within the limit of its call, and states the level a selection states", async () => {
 		const stepper = new GraphSourceStepper();
 		const world = getDefaultWorld();
 		await stepper.setWorld(world, []);
 		const getClusteredQuads = vi.fn(async (_opts: { accessLevel: string }) => ({ quads: [], clusters: [] }));
 		world.shared.getStore = vi.fn(() => mockQuadStore({ getClusteredQuads }));
-		await runAuthorizedWith(RUN_AUTHORITY, () => runReadingAt(Access.public, () => stepper.steps.getClusteredQuads.action({ perTypeLimit: 1 })));
 		await runAuthorizedWith(RUN_AUTHORITY, () => stepper.steps.getClusteredQuads.action({ perTypeLimit: 1 }));
-		expect(getClusteredQuads.mock.calls.map(([opts]) => opts.accessLevel)).toEqual([Access.public, Access.private]);
-		expect(stepper.steps.getClusteredQuads.gwta).not.toContain("accessLevel");
+		await runAuthorizedWith(RUN_AUTHORITY, () => stepper.steps.getClusteredQuads.action({ perTypeLimit: 1, selection: { accessLevel: AccessQuery.private } }));
+		expect(getClusteredQuads.mock.calls.map(([opts]) => opts.accessLevel)).toEqual([AccessQuery.all, AccessQuery.private]);
 	});
 });
 
@@ -504,7 +503,7 @@ describe("the counts a shape reads, and the rows of a graph query a time bounds"
 		await store.merge({ "@type": "Note", id: "priv-1", author: "did:site:0", generatedAtTime: "2026-01-01T00:00:00.000Z", accessLevel: Access.private });
 		await store.merge({ "@type": "Note", id: "pub-1", author: "did:site:0", generatedAtTime: "2026-01-01T00:00:00.000Z", accessLevel: Access.public });
 		const pubLine = `limited to 10, graph query ${JSON.stringify({ label: "StoreAccess", accessLevel: Access.public, bound: pageBound(PAGE_ROWS) })}`;
-		const writesLine = `limited to 10, graph query ${JSON.stringify({ label: "StoreAccess", accessLevel: Access.private, expression: 'accessKind value "write"', bound: pageBound(PAGE_ROWS) })}`;
+		const writesLine = `limited to 10, graph query ${JSON.stringify({ label: "StoreAccess", accessLevel: AccessQuery.all, expression: 'accessKind value "write"', bound: pageBound(PAGE_ROWS) })}`;
 		const ran = await testWithWorld(world, `${pubLine}\n${writesLine}`, [Haibun, ResourcesStepper, GraphSourceStepper]);
 		expect(ran.ok, JSON.stringify(ran.failure)).toBe(true);
 		const results = ran.world.runtime.stepResults as TStepResult[];

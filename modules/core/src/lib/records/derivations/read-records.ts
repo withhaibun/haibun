@@ -52,14 +52,14 @@ import {
 	type TStatedQuery,
 } from "../../steps/domains/quad-types.js";
 import {
-	AccessQuery,
+	isReadable,
+	readableBy,
 	contentFieldsOf,
 	hostOnlyFieldsOf,
 	edgeRanges,
 	LinkRelations,
 	isPersisted,
 	sortFieldOf,
-	statedLevel,
 	topologyEdges,
 	type THeldBy,
 	type TContentField,
@@ -579,13 +579,6 @@ export function keysetRefusal({
 	return other.length === 0 ? undefined : keysetStatedRefusal(other);
 }
 
-/** Returns true where a record held at `level` is on a page read at `asked`. A read at `all`, or a read that doesn't state
- *  a level, reads every level. A read at one level refuses a record that doesn't state its level (`statedLevel`). */
-function readsAtLevel(level: unknown, asked: TGraphQuery["accessLevel"]): boolean {
-	if (asked === AccessQuery.all) return true;
-	return statedLevel(level) === asked;
-}
-
 const ID_ASCENDING: TOrderKey = { key: ORDER_KEY.id, order: "asc" };
 const TYPE_ASCENDING: TOrderKey = { key: ORDER_KEY.type, order: "asc" };
 const SCORE_ASCENDING: TOrderKey = { key: ORDER_KEY.score, order: "asc" };
@@ -794,11 +787,13 @@ export function readFromRecords(records: readonly THeldRecord[], read: TGraphQue
 	const { label } = query;
 	const filters = label === undefined || declared === undefined ? [] : query.filters.map((filter) => filterOf(filter, label, declared.surface.references, declarations.types));
 	const order = readOrder(query, declared?.defaultSort);
+	// The caller's bound already applies to `records`, among them the records the read names or follows, so the level the read states selects its page alone.
+	const selected = readableBy({ ceiling: undefined }, query.accessLevel);
 	const narrowed = reached(records, query).filter(
 		({ record }) =>
 			(query.label === undefined || record.label === query.label) &&
 			filters.every((holds) => holds(record)) &&
-			readsAtLevel(record.level, query.accessLevel) &&
+			isReadable(selected, { level: record.level, label: record.label }, () => true) &&
 			(query.after === undefined || compareHeld(record.id, query.after) > 0),
 	);
 	const ranked = query.idPrefix === undefined ? narrowed : firstIdsOfEachType(narrowed);

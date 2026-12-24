@@ -4,9 +4,23 @@
  * scene.
  */
 import * as z from "zod";
-import { AccessQueryLevelSchema } from "@haibun/core/lib/domains/resources.js";
+import { AccessQuery, AccessQueryLevelSchema, type AccessQueryLevel } from "@haibun/core/lib/domains/resources.js";
 import { GraphAxiomsSchema } from "@haibun/core/lib/records/domains/axioms.js";
 import { MAX_PAGE_ROWS } from "@haibun/core/lib/domains/hypermedia.js";
+
+/** The records a clustered sample selects: those stored at exactly `accessLevel`, or at every level its caller reads where it doesn't state
+ *  one, and of each type `queries` names, those its class expression selects, in Manchester syntax. */
+// C-DECISION: the level is a field of the selection, as it is of a graph query, and not a slot of the step's pattern: `reading at` states the limit of
+// a call's reads, and this states which of the records within that limit the sample holds.
+export const SampleSelectionSchema = z.object({ accessLevel: AccessQueryLevelSchema.optional(), queries: z.record(z.string(), z.string()).optional() }).strict();
+export type TSampleSelection = z.infer<typeof SampleSelectionSchema>;
+
+/** Returns the argument of a clustered read that selects the records stored at `accessLevel`, and of each type `queries` names those its class
+ *  expression selects, or no argument where every record is selected. */
+export function sampleSelecting(accessLevel: AccessQueryLevel, queries: Readonly<Record<string, string>>): { selection?: TSampleSelection } {
+	const selection = { ...(accessLevel === AccessQuery.all ? {} : { accessLevel }), ...(Object.keys(queries).length === 0 ? {} : { queries }) };
+	return Object.keys(selection).length === 0 ? {} : { selection };
+}
 
 /** What a graph view shows: the records of each type it reads at a query level, the reader's choice of each type it shows or
  *  hides, the predicates whose edges it hides, whether it prunes the nodes an edge doesn't connect, and the moment its time cursor

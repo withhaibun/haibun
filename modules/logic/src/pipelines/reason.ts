@@ -10,7 +10,7 @@
  * graphs that stayed open to the reader, so a verdict carries how it was reached and why a claim stayed unknown.
  */
 import type { IQuadStore } from "@haibun/core/lib/steps/ports.js";
-import { AccessQuery, broadestOf, levelsOf, withinAccess, type TRecordNamespace, type TRegisteredDomain } from "@haibun/core/lib/domains/resources.js";
+import { broadestOf, levelsOf, withinAccess, type TRecordNamespace, type TRegisteredDomain } from "@haibun/core/lib/domains/resources.js";
 import { persistedDomainOf } from "@haibun/core/lib/domains/domains.js";
 import { readCeiling } from "@haibun/core/lib/domains/capability-context.js";
 import type { NamedNode, Quad } from "@rdfjs/types";
@@ -80,12 +80,11 @@ async function reasoned(
 	{ ruleSets, rules, query, closedOver }: TReasoning,
 	explained: boolean,
 ): Promise<{ derived: string; open: TOpenGraph[] }> {
-	const ceiling = readCeiling();
 	const closing = closedOver.map((label) => {
 		const topology = persistedDomainOf(domains, label)?.topology;
 		if (topology?.complete !== true) throw new Error(openGraphRefusal(label));
 		const accessLevel = broadestOf(levelsOf(topology));
-		return { graph: label, accessLevel, complete: ceiling === AccessQuery.all || withinAccess(accessLevel, ceiling) };
+		return { graph: label, accessLevel, complete: withinAccess(accessLevel, readCeiling()) };
 	});
 	const terms = await recordTermsOf(domains, records);
 	const reader = readerOf(store);

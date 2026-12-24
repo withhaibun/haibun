@@ -10,7 +10,7 @@
  * its own ShuElement class.
  */
 import { errorDetail } from "@haibun/core/lib/domains/util.js";
-import { Access, storeScopeFor, withinAccess, type AccessQueryLevel } from "@haibun/core/lib/domains/access-levels.js";
+import { Access, ceilingFor, withinAccess, type AccessQueryLevel } from "@haibun/core/lib/domains/access-levels.js";
 import { activePane } from "../../controllers/page-cell-controller.js";
 import { paneKeyOf } from "../../derivations/pane-kinds.js";
 import { PAGE_TERMS, ViewCollectionSchema, viewCollection, type TLinkedData, type TViewCollection } from "@haibun/core/lib/domains/hypermedia.js";
@@ -110,7 +110,7 @@ export function harvestChatViewLd(root: ParentNode, turn: AccessQueryLevel): TLi
 		const summary = el.summarizeForContext();
 		if (summary == null) continue;
 		const { summaryLevel = Access.private } = el;
-		if (!withinAccess(storeScopeFor(summaryLevel), storeScopeFor(turn))) {
+		if (!withinAccess(ceilingFor(summaryLevel), ceilingFor(turn))) {
 			blocks.push({ name: aboveLevelSaid(el.tagName.toLowerCase(), summaryLevel, turn) });
 			continue;
 		}

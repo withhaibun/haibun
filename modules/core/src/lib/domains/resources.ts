@@ -7,6 +7,7 @@
  * Modules:
  *   - resource-identity.ts: resource identity (id/type), the haibun namespace and the base schema of a persisted type
  *   - access-levels.ts: the access levels and the rules that compare them
+ *   - readable.ts: which stored records a read returns
  *   - record-labels.ts: the labels of the record types core declares
  *   - link-relations.ts: LinkRelations and EdgePredicates, the semantic labels for properties and edges, and their ancestry
  *   - domain-topology.ts: TPropertyDef, TEdgeDef and THypermediaTopology, the shape of a node-type declaration
@@ -23,6 +24,7 @@ import { LinkRelations } from "./link-relations.js";
 
 export * from "./resource-identity.js";
 export * from "./access-levels.js";
+export * from "./readable.js";
 export * from "./record-labels.js";
 export * from "./link-relations.js";
 export * from "./domain-topology.js";

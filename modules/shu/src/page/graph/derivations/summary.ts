@@ -7,7 +7,8 @@
  * the window don't depend on what a graph is.
  */
 import { RPC_METHOD } from "../../../domains/elements.js";
-import { atLevel, reads, type TLink } from "../../domains/links.js";
+import { reads, type TLink } from "../../domains/links.js";
+import { sampleSelecting } from "../../../domains/graph-view.js";
 import type { AccessQueryLevel } from "@haibun/core/lib/domains/resources.js";
 import type { TCluster, TQuad } from "@haibun/core/lib/quad-types.js";
 import { SEQ_PATH_LABEL } from "@haibun/core/lib/domains/resources.js";
@@ -34,7 +35,7 @@ export function statedAboutFirst<T extends TStated>(stated: readonly T[], on: st
 /** The call that reads every statement a graph draws, as the view read them: a reader carrying part of a graph asks for
  *  the rest rather than answering from a part it cannot tell is partial. */
 export const readsEveryStatement = ({ perTypeLimit, accessLevel }: { perTypeLimit: number; accessLevel: AccessQueryLevel }): TLink =>
-	atLevel(reads(RPC_METHOD.CLUSTERED_QUADS, { perTypeLimit }, "every statement this graph draws"), accessLevel);
+	reads(RPC_METHOD.CLUSTERED_QUADS, { perTypeLimit, ...sampleSelecting(accessLevel, {}) }, "every statement this graph draws");
 
 /** The latest step the visible quads hold, as the status line states it: its display label, or null where the step type isn't shown or
  *  its sample is empty, or the refusal of a sample that holds the step without its label, which a read of the sample again remedies. */

@@ -8,7 +8,7 @@
  * record was private and is now shared, and a public record was always meant to be shared.
  */
 import * as z from "zod";
-import { ACCESS_BROADEST_FIRST, AccessLevelSchema, LinkRelations, type AccessLevel } from "@haibun/core/lib/domains/resources.js";
+import { ACCESS_BROADEST_FIRST, AccessLevelSchema, AccessQuery, LinkRelations, type AccessLevel } from "@haibun/core/lib/domains/resources.js";
 import type { THypermediaConcern } from "@haibun/core/lib/domains/hypermedia.js";
 import type { TQuad } from "@haibun/core/lib/quad-types.js";
 import { levelsOf, subjectKey } from "../client-cache/derivations/quads.js";
@@ -121,3 +121,6 @@ export function quadsAccess(quads: readonly TQuad[], concernOf: (label: string) 
 		return concern === undefined ? [] : [recordAccess(levels.get(key), expectedAccess(concern.accessLevels))];
 	});
 }
+
+/** Returns the words of a choice of the level that records are stored at: the level, or every level. */
+export const levelsChosen = (chosen: string): string => (chosen === AccessQuery.all ? "every level" : chosen);
