@@ -30,7 +30,7 @@ import { recordsCall, mayCall } from "@haibun/core/lib/domains/actions.js";
 import { activeSitePrincipal } from "@haibun/core/lib/domains/host-id.js";
 import { SERVING } from "@haibun/core/lib/domains/serving.js";
 import { streamContext } from "@haibun/core/lib/step-stream-context.js";
-import { verifiedCallerAt, runInCall, runReadingAt, runWritingAt } from "@haibun/core/lib/domains/capability-context.js";
+import { REQUEST_CALL, verifiedCallerAt, runInCall, runReadingAt, runWritingAt } from "@haibun/core/lib/domains/capability-context.js";
 import type { IWebServer, TCapabilityVerifier } from "../ports.js";
 import type { IStepTransport, ITransport } from "../domains/transport.js";
 import { notARead } from "../domains/web-server.js";
@@ -128,7 +128,9 @@ export function serveRpc({ world, steppers, webserver, transport, verifier }: TS
 		const callName = msg.stream === true ? undefined : servedCallName(caller, msg);
 		// A call's step runs once for the call this instance is serving or has served under that name: a later send of the same call
 		// reads that outcome rather than running the step again, and waits for it where it is still running.
-		return callName === undefined ? await servedCall() : await outcomes.runs(callName, servedCall);
+		// What the instance does for this request from here is for the key it proved, so what it logs is that caller's.
+		const provedCall = (): Promise<unknown> => runInCall({ ...REQUEST_CALL, principal: caller.principal, restsOn: caller.restsOn }, servedCall);
+		return callName === undefined ? await provedCall() : await outcomes.runs(callName, provedCall);
 	});
 	return registry;
 }

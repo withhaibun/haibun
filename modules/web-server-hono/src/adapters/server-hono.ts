@@ -237,7 +237,7 @@ export class ServerHono implements IWebServer {
 				);
 				// A request, and its response ending, bounds the count a supervisor reads so it spares a server that is serving.
 				server.on("request", (request, response) => this.countRequest(request, response));
-				server.on("clientError", (error: NodeJS.ErrnoException, socket) => this.refuseUnread(error, socket));
+				server.on("clientError", (error: NodeJS.ErrnoException, socket) => runInCall(REQUEST_CALL, () => this.refuseUnread(error, socket)));
 				server.on("error", (e: Error) => {
 					// A failed bind names the occupant where it can: "EADDRINUSE" alone reads as a dead server, when the
 					// situation is a held port and the recourse is to stop what holds it or serve elsewhere.

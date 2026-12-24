@@ -640,6 +640,14 @@ export function confinedCall(call: TCallContext | undefined, { audience, caveats
  *  that writes acts through a declared step. */
 export const REQUEST_CALL = callerAt({ held: [], principal: undefined });
 
+/** Whether the call in progress is a request that hasn't proved who sent it: a caller outside actuality that states neither a key nor the
+ *  delegation it rests on, outside every step. C-DECISION: anyone who reaches the port can send such a request, so what one logs is a line
+ *  on the console, cut to a bounded length, and isn't a record: a sender without a key would otherwise add records to the store. */
+export function inUnprovedRequest(): boolean {
+	const call = inCall();
+	return call?.outside === true && call.principal === undefined && call.restsOn === undefined && call.step === undefined;
+}
+
 /** Returns the record of a caller that holds a read at `level` alone: a route that serves a document readers at that level may
  *  read, such as a DID document or a status list, states its read this way. */
 export const readerAt = (level: AccessLevel): TCallContext => callerAt({ held: [readAction(level)], principal: undefined });

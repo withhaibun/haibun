@@ -7,7 +7,8 @@ import type { THaibunEvent, TArtifactEvent, THaibunLogLevel, TEventKind } from "
 import type { TFeatureStep } from "../domains/stepper.js";
 import { formatSeqPath } from "../../actuality/domains/seq-path.js";
 import { failFastOrLog } from "../../domains/dev-mode.js";
-import { inCall, writeBound } from "../../domains/capability-context.js";
+import { inCall, inUnprovedRequest, writeBound } from "../../domains/capability-context.js";
+import { ellipsize } from "../../domains/util.js";
 import { writtenAt } from "../../domains/actions.js";
 import { ACCESS_BROADEST_FIRST, Access, type AccessLevel, type TTypeLevels } from "../../domains/resources.js";
 import type { IEventLogger, TEventSink, TEventSubscriber, TSecrets, TSubscribeOptions } from "../ports.js";
@@ -26,6 +27,9 @@ const EVENT_LEVELS: TTypeLevels = { type: "event", levels: ACCESS_BROADEST_FIRST
 
 /** The level a log statement keeps whatever the level of the step in flight: a warning or an error. */
 const UNCAPPED_LEVEL: THaibunLogLevel = "warn";
+
+/** The most characters of a line that a request logs before it proves a key, since the line can quote text its sender chose. */
+export const UNPROVED_LINE_CHARS = 500;
 
 /** The kinds a subscriber receives: the kinds it lists, or the narrated kinds where it doesn't list any. */
 const receivedKinds = (kinds: ReadonlySet<TEventKind> | undefined): ReadonlySet<TEventKind> => (kinds === undefined ? NARRATED_KINDS : kinds);
@@ -140,7 +144,8 @@ export class EventLogger implements IEventLogger {
 	}
 
 	/** Emits a log statement, at `accessLevel` where the caller states it, and at the read ceiling of the call in flight otherwise. */
-	private emitLog(level: THaibunLogLevel, message: string, attributes: Record<string, unknown> | undefined, accessLevel?: AccessLevel): void {
+	private emitLog(level: THaibunLogLevel, stated: string, attributes: Record<string, unknown> | undefined, accessLevel?: AccessLevel): void {
+		const message = inUnprovedRequest() ? ellipsize(stated, UNPROVED_LINE_CHARS) : stated;
 		const seqPath = inCall()?.step?.seqPath;
 		const id = seqPath ? `${seqPath}.log.${Date.now()}` : `log.${Date.now()}`;
 		this.emit(LogEvent.parse({ id, timestamp: Date.now(), kind: "log", level: this.reportedAt(level), message, attributes, accessLevel }));
