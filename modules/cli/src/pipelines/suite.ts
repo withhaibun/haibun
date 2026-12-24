@@ -15,18 +15,13 @@ import { SUITE_KEY, SuiteSchema } from "@haibun/core/lib/records/domains/suite.j
 import { laneStartCost, lanesCollide, OPTION_LIST, rehearses, startOrder, type TLane } from "../domains/suite.js";
 import type { TCliPorts, TConfigFiles, TSuiteRun } from "../ports.js";
 import { configFileFrom, getConfigFromBase, locatedBases, namedConfig, statedSpecl } from "./specl.js";
-import { staysAfterActuality } from "@haibun/core/lib/actuality/derivations/actuality-end.js";
-import { STAY } from "@haibun/core/lib/domains/protocol.js";
-import { getDefaultOptions } from "@haibun/core/lib/domains/util.js";
-import { processBaseEnvToOptionsAndErrors } from "../domains/base-options.js";
+import { CHECK_NO } from "@haibun/core/lib/domains/protocol.js";
+import { STAY_ENV } from "../domains/run.js";
 import { offsetPorts } from "../domains/listening-ports.js";
 
 /** A suite as a run reads it: each config it lists, by its path from the working directory. */
 export type TSuiteRead = { configs: string[] };
 
-/** Returns the suite `file` states, or undefined where `file` is a config: a file that isn't JSON, or a JSON file without a `configs` key.
- *  Throws where the file doesn't parse, where it doesn't state its configs as SuiteSchema states, or where a listed path
- *  doesn't name a config. */
 /** The statement that a suite's entry doesn't match the suite schema, which the message closes with the schema's problems. */
 export const suiteEntryMismatch = (file: string): string => `the suite ${file} has a "${SUITE_KEY}" entry that doesn't match the suite schema`;
 /** The message for a suite that lists paths which aren't configs. */
@@ -38,7 +33,13 @@ export const notASuite = (file: string): string => `${file} isn't a suite becaus
 export const sharesFilesRefusal = (later: string, config: string): string => `${later} wasn't run because it shares files with ${config}, which failed.`;
 /** The message for a config that ended with a nonzero code, with the command that runs it again. */
 export const configEndedRefusal = (config: string, code: number): string => `${config} ended with ${code}. Fix it, then run: ${CLI} ${config}`;
+/** The message for a suite started to stay: a config that stays holds its lane, so the suite wouldn't end. */
+export const suiteStaysRefusal = (suite: string, stay: string): string =>
+	`the suite ${suite} was given ${STAY_ENV}=${stay}, but each config a suite runs ends before the next one of its directory starts. Unset ${STAY_ENV}, or give it to one config: ${STAY_ENV}=${stay} ${CLI} <config>`;
 
+/** Returns the suite `file` states, or undefined where `file` is a config: a file that isn't JSON, or a JSON file without a `configs` key.
+ *  Throws where the file doesn't parse, where it doesn't state its configs as SuiteSchema states, or where a listed path
+ *  doesn't name a config. */
 export function suiteOf(file: string, fs: TConfigFiles): TSuiteRead | undefined {
 	if (!file.endsWith(".json")) return undefined;
 	let read: unknown;
@@ -186,6 +187,11 @@ export async function runSuite(
 	const rest = args.filter((_, at) => at !== named);
 	// X-DECISION: a rehearsal's configs run at once, as many as the host has processors, since it opens no port, browser or file.
 	const rehearsal = rehearses(args);
+	const stay = env[STAY_ENV];
+	if (!rehearsal && stay) {
+		console.error(`\n${CHECK_NO} ${suiteStaysRefusal(suite, stay)}`);
+		return 1;
+	}
 	const waiting = rehearsal ? rehearsalLanes(configs) : await lanesOf(configs, env, ports);
 	const concurrency = rehearsal ? ports.suite.rehearsalConcurrency : ports.suite.concurrency;
 	const capacity = ports.suite.instanceCapacity;
@@ -225,7 +231,3 @@ export function suiteConfigFiles(file: string, fs: TConfigFiles): string[] {
 	if (suite === undefined) throw new Error(notASuite(file));
 	return suite.configs.map((config) => configFileFrom([config], fs));
 }
-
-/** Whether the supervisor of a suite keeps serving once the suite's configs end, as `HAIBUN_STAY` in the environment `shell` states for
- *  a config: always, or after a failure of one of them (`ok` is false). */
-export const suiteStays = (shell: NodeJS.ProcessEnv, ok: boolean): boolean => staysAfterActuality(processBaseEnvToOptionsAndErrors(shell, getDefaultOptions()).options[STAY], ok);

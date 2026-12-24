@@ -47,7 +47,7 @@ import { recordEvents, recordingOf, verifiedFields, type TRecording } from "./ru
 import { forgetOutcome, recordExternal, verifiedDependencies, verifiedWithEvidence } from "./group-evidence.js";
 import { CLI, columns, terms, type THelpEntry } from "../domains/help.js";
 import { OPTION_LIST, rehearses } from "../domains/suite.js";
-import { runSuite, suiteOf, suiteStays, type TSuiteRead } from "./suite.js";
+import { runSuite, suiteOf, type TSuiteRead } from "./suite.js";
 import {
 	commandOf,
 	heldStatus,
@@ -320,10 +320,7 @@ async function supervisedSuite(
 		supervisor.beginSuite(named);
 		// The supervisor's store reads the types its records hold, which its concerns declare.
 		addStepperConcerns(world, [supervisor]);
-		const ended = await runSuite(named, suite.configs, args, started, shell, ports, (runArgs, cwd, label) => supervisor.runToEnd(runArgs, cwd, label, shell));
-		// The supervisor serves its store once the suite ends, as a config's actuality stays for HAIBUN_STAY. A rehearsal serves nothing.
-		if (!rehearses(args) && suiteStays(shell, ended === 0)) await ports.clock.wait(1e9);
-		return ended;
+		return await runSuite(named, suite.configs, args, started, shell, ports, (runArgs, cwd, label) => supervisor.runToEnd(runArgs, cwd, label, shell));
 	} finally {
 		records?.close?.();
 	}

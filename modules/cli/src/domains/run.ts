@@ -19,7 +19,7 @@ import { declareDomain } from "@haibun/core/lib/domains/declared-at.js";
 
 /** Environment names of the options a process sets for a child it starts: whether the child stays up, whether it skips a group that
  *  passed, and NDJSON events on its output. `HAIBUN_HOST_ID_ENV` holds a process's host id. */
-const STAY_ENV = `${BASE_PREFIX}${STAY}`;
+export const STAY_ENV = `${BASE_PREFIX}${STAY}`;
 const NDJSON_ENV = `${BASE_PREFIX}${NDJSON}`;
 const INHERITED_OPTIONS_ENV = `${BASE_PREFIX}${INHERITED_OPTIONS}`;
 /** The environment name of a process's key, which names its actuality and so its records. */
