@@ -73,10 +73,18 @@ export function noteReadAgain<R extends TPageRefusal>(refusal: R, again: () => v
 	return refusal;
 }
 
+/** What the read again of a failed read reads, where the failure names no call and no read of its own. */
+export const WHAT_A_VIEW_SHOWS = "what this view shows";
+
+/** Returns the refusal of a view's read with a remedy: the one it states, or the read again where it states none, as a read that threw does. `again`
+ *  makes the read, so a failed write, which its control would repeat under the name of a read, isn't passed here. */
+export const refusedRead = (refusal: TPageRefusal, again: () => void): TPageRefusal =>
+	refusal.remedy === undefined ? { ...refusal, remedy: readPageAgain(WHAT_A_VIEW_SHOWS, again) } : noteReadAgain(refusal, again);
+
 /** Returns the refusal of the first of `reads` that was refused, whose remedy `again` performs, or undefined where none was, for a view that shows what
  *  several reads returned and the refusal of one of them beside it. */
 export function refusalAmong(reads: Iterable<{ ok: true } | { ok: false; refusal: TPageRefusal }>, again: () => void): TPageRefusal | undefined {
-	for (const read of reads) if (!read.ok) return noteReadAgain(read.refusal, again);
+	for (const read of reads) if (!read.ok) return refusedRead(read.refusal, again);
 	return undefined;
 }
 

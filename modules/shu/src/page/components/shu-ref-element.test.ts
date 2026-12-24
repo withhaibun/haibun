@@ -42,20 +42,15 @@ const WORDS = "the shot";
 /** The catalog the file references are read against: a File's records carry bytes, read by the file stepper's `contentOf`. */
 const FILE_SPEC: TCatalogSpec = { types: ["File"], links: { File: { content: { method: CONTENT_OF, param: "file", summary: "Open the file" } } } };
 
-/** Opens a reference in a page that holds the catalog and steps above, and waits for it to read its file, which a reference that
- *  shows the file's image does and one that only links to it doesn't. */
+/** Opens a reference in a page that holds the catalog and steps above, and waits until it shows the image it read, or the refusal of that read. A
+ *  reference that only links the file reads nothing. */
 async function openReference(markup: TemplateResult, readsBytes = true): Promise<ShuRef> {
 	const host = document.body.appendChild(document.createElement("div"));
 	render(markup, host);
 	const ref = host.querySelector(SHU_TAG.REF) as ShuRef | null;
 	if (ref === null) throw new Error("the template doesn't render a reference");
 	await ref.updateComplete;
-	if (readsBytes)
-		await vi.waitFor(async () => {
-			await ref.updateComplete;
-			if (fileReads.calls.length === 0) throw new Error("the reference hasn't read its file yet");
-		});
-	else await ref.updateComplete;
+	if (readsBytes) await vi.waitFor(() => expect(ref.shadowRoot?.querySelector("img") !== null || refusalsIn(ref).length > 0, "the reference read its file").toBe(true));
 	return ref;
 }
 

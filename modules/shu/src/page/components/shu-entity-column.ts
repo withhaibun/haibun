@@ -110,7 +110,7 @@ import {
 import { isReferenceEdge, isReferenceList, persistedTypeOf, referenceOf } from "../derivations/record-fields.js";
 import { preferredReading, readingsOf, type TReading } from "@haibun/core/lib/records/derivations/bodies.js";
 import type { TCallOutcome, TWritten } from "../pipelines/call-step.js";
-import { noteReadAgain, refusalAmong, type TPageRefusal } from "../domains/refusal.js";
+import { refusedRead, refusalAmong, type TPageRefusal } from "../domains/refusal.js";
 import { loadRefusalTpl, readEarlierTpl, refusalTpl } from "./load-renders.js";
 import { referenceTpl } from "./reference-statement.js";
 import { referenceCauseOf } from "../derivations/reference.js";
@@ -387,7 +387,7 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 		if (view.entity) this.applyEntity(view.entity);
 		this.#readAt = view.readAt;
 		this.annotationsList = view.annotations;
-		const refusal = view.refusal === undefined ? undefined : noteReadAgain(view.refusal, () => void this.open(this.state.individualId, this.state.persistedAs));
+		const refusal = view.refusal === undefined ? undefined : refusedRead(view.refusal, () => void this.open(this.state.individualId, this.state.persistedAs));
 		[this.#refusal, this.#missed] = view.entity === undefined ? [refusal, undefined] : [undefined, refusal];
 		this.setState({ loading: unread(view), fromStore: view.provenance === "cache" || view.provenance === "offline" ? view.provenance : undefined });
 	}

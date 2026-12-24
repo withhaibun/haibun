@@ -6,7 +6,7 @@ import { newPage, movedPageClock, type TManualClock } from "../../test/setup.js"
 import { LoadController } from "./load-controller.js";
 import { changeHash, HASH_WRITE, onHashChanged } from "./hash-controller.js";
 import { stepMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
-import { readAgain, readAgainOf } from "../domains/refusal.js";
+import { READ_AGAIN_DO, readAgain, readAgainOf, type TPageRefusal } from "../domains/refusal.js";
 import { appAccessLevel, selectAccessLevel } from "./view-query-controller.js";
 import { Access, AccessQuery } from "@haibun/core/lib/domains/resources.js";
 import type { TCallOutcome } from "../pipelines/call-step.js";
@@ -42,6 +42,13 @@ const heldReads = () => {
 	return { signals, ends, read };
 };
 
+/** Presses the read-again control of `refusal`, as its reader does. */
+const performRemedy = (refusal: TPageRefusal | undefined): void => {
+	const remedy = refusal?.remedy;
+	if (remedy?.do !== READ_AGAIN_DO) throw new Error(`the refusal offers ${JSON.stringify(remedy)}, which isn't a read again`);
+	readAgainOf(remedy)?.();
+};
+
 describe("a view's read (item C12)", () => {
 	it("stops the read under way as its view leaves the page, and reads again as the view returns", async () => {
 		const { host, connect, disconnect } = aHost();
@@ -56,8 +63,7 @@ describe("a view's read (item C12)", () => {
 		connect();
 		expect(signals).toHaveLength(2);
 		ends[1]?.({ ok: true, value: "read again" });
-		await Promise.resolve();
-		expect(load.page).toBe("read again");
+		await vi.waitFor(() => expect(load.page).toBe("read again"));
 	});
 
 	it("stops a read that a later run replaces, and completes with the later read", async () => {
@@ -111,7 +117,7 @@ describe("a view's read (item C12)", () => {
 		load.hold("held");
 		const refreshed = load.refresh();
 		ends[0]?.({ ok: false, refusal: { error: "the site refused" } });
-		expect(await refreshed).toEqual({ error: "the site refused" });
+		expect(await refreshed).toMatchObject({ error: "the site refused" });
 		expect(load.page).toBe("held");
 	});
 
@@ -142,12 +148,12 @@ describe("a view's read (item C12)", () => {
 		load.reread();
 		await time.turn();
 		ends[0]?.({ ok: false, refusal: { error: "the site refused" } });
-		await vi.waitFor(() => expect(load.missed).toEqual({ error: "the site refused" }));
+		await vi.waitFor(() => expect(load.missed).toMatchObject({ error: "the site refused" }));
 		expect(load.page).toBe("held");
 		expect(requestUpdate, "the view draws again, so its reader is told").toHaveBeenCalled();
 		load.reread();
 		await time.turn();
-		expect(load.missed, "while the next read is under way").toEqual({ error: "the site refused" });
+		expect(load.missed, "while the next read is under way").toMatchObject({ error: "the site refused" });
 		ends[1]?.({ ok: true, value: "read again" });
 		await vi.waitFor(() => expect(load.page).toBe("read again"));
 		expect(load.missed).toBeUndefined();
@@ -257,6 +263,31 @@ describe("a view's read (item C12)", () => {
 		ends[3]?.({ ok: false, refusal: { error: "refused again" } });
 		await load.settled().catch(() => undefined);
 		expect(ended).toEqual(["current", "refused again"]);
+	});
+
+	it("fails a read that throws with the cause it threw and a remedy that makes the read again, so no view waits for a read that ended", async () => {
+		const { host } = aHost();
+		let thrown: Error | undefined = new Error("the page holds no declaration of Memo");
+		const ended: boolean[] = [];
+		const read = (): Promise<TCallOutcome<string>> => {
+			if (thrown !== undefined) throw thrown;
+			return Promise.resolve({ ok: true, value: "read" });
+		};
+		const load = new LoadController(host, read, ({ ok }) => ended.push(ok));
+		await load.run();
+		const refusal = load.render({ pending: () => undefined, running: () => undefined, completed: () => undefined, failed: (refused) => refused });
+		expect(refusal?.error).toBe("the page holds no declaration of Memo");
+		await expect(load.settled(), "a view that awaits the read").rejects.toThrow("the page holds no declaration of Memo");
+		thrown = undefined;
+		performRemedy(refusal);
+		await vi.waitFor(() => expect(load.page).toBe("read"));
+		thrown = new Error("the held copy was deleted");
+		expect((await load.refresh())?.error).toBe("the held copy was deleted");
+		expect(load.page, "a refresh that throws keeps what was read").toBe("read");
+		thrown = undefined;
+		performRemedy(load.missed);
+		await vi.waitFor(() => expect(load.missed).toBeUndefined());
+		expect(ended).toEqual([false, false, true, false, true]);
 	});
 });
 

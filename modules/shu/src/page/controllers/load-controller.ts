@@ -9,8 +9,8 @@ import type { ReactiveController, ReactiveControllerHost } from "lit";
 import { machine, type Machine } from "@haibun/core/lib/machines/machine.js";
 import { INITIAL_LOAD, LOAD_EVENT, LOAD_STATUS, type TLoadEvent, type TLoadState } from "../domains/load.js";
 import { loadTransition } from "../machines/load.js";
-import { noteReadAgain, PageRefused, type TPageRefusal } from "../domains/refusal.js";
-import type { TCallOutcome } from "../pipelines/call-step.js";
+import { PageRefused, refusedRead, type TPageRefusal } from "../domains/refusal.js";
+import { outcomeOf, type TCallOutcome } from "../pipelines/call-step.js";
 import type { TLiveRead } from "../ports.js";
 import { pageLiveReads } from "../root.js";
 import { AccessLevelController } from "./access-level-controller.js";
@@ -98,13 +98,19 @@ export class LoadController<T> implements ReactiveController {
 		return this.#machine.state.get();
 	}
 
+	/** Makes the read, and returns its outcome. A read that throws fails with the refusal its error states, so a view doesn't wait for a read that ended. */
+	async #outcome(signal: AbortSignal): Promise<TCallOutcome<T>> {
+		const made = await outcomeOf(() => this.#read(signal));
+		return made.ok ? made.value : made;
+	}
+
 	// U-DECISION: a refusal of a read names the read its remedy re-calls, and this load makes that read, so a failed read notes its
 	// refusal with the read that starts it over, rather than each view wiring its control to a read of its own.
 	/** Starts the read, and resolves once it ends. A read that a later run replaced doesn't move the machine. */
 	run(): Promise<void> {
 		const { started, signal } = this.#begin();
 		this.#machine.dispatch({ type: LOAD_EVENT.START });
-		this.#underWay = this.#read(signal).then((outcome) => {
+		this.#underWay = this.#outcome(signal).then((outcome) => {
 			if (this.#endedRead(started)) this.#end(outcome);
 		});
 		return this.#underWay;
@@ -120,22 +126,23 @@ export class LoadController<T> implements ReactiveController {
 			return state.status === LOAD_STATUS.FAILED ? state.refusal : undefined;
 		}
 		const { started, signal } = this.#begin();
-		const outcome = await this.#read(signal);
+		const outcome = await this.#outcome(signal);
 		return this.#endedRead(started) ? this.#end(outcome) : undefined;
 	}
 
 	/** Shows what the read that ended completed with, or its refusal, except that a refresh that fails keeps what an earlier read completed
 	 *  with. A live read follows it where a change was noted during it (`reread`). Returns the refusal of the read where it failed. */
 	#end(outcome: TCallOutcome<T>): TPageRefusal | undefined {
+		const refusal = outcome.ok ? undefined : refusedRead(outcome.refusal, () => void (this.completed ? this.refresh() : this.run()));
 		if (outcome.ok) this.#complete(outcome.value);
-		else {
-			this.#refused = noteReadAgain(outcome.refusal, () => void (this.completed ? this.refresh() : this.run()));
+		this.#refused = refusal;
+		if (refusal !== undefined) {
 			if (this.completed) this.#host.requestUpdate();
-			else this.#move({ type: LOAD_EVENT.FAIL, refusal: outcome.refusal });
+			else this.#move({ type: LOAD_EVENT.FAIL, refusal });
 		}
-		this.#ended?.(outcome);
+		this.#ended?.(refusal === undefined ? outcome : { ok: false, refusal });
 		if (this.#changed) this.reread();
-		return outcome.ok ? undefined : outcome.refusal;
+		return refusal;
 	}
 
 	/** Ends the machine's read by `event`, starting it where the view shows an earlier read's end. */
