@@ -23,6 +23,7 @@ function filesWith(content: string, at = "a.md"): TStorageFiles {
 		lstatToIFile: async () => file,
 		exists: (path) => path === at,
 		rm: () => undefined,
+		rmEmptyDirectory: () => false,
 		readdir: async () => [],
 		writeFileBuffer: () => undefined,
 		writePrivateFile: () => undefined,

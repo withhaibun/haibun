@@ -39,5 +39,10 @@ export function memoryFiles(base: DirectoryJSON): TStorageFiles & { volume: IFs 
 			volume.writeFileSync(file, contents, { flag: CREATE_ONLY });
 		},
 		rm: (file) => volume.unlinkSync(file),
+		rmEmptyDirectory(dir) {
+			if (volume.readdirSync(dir).length > 0) return false;
+			volume.rmdirSync(dir);
+			return true;
+		},
 	};
 }

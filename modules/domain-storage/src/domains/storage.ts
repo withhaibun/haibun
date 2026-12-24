@@ -2,7 +2,7 @@
  * The storage a stepper keeps files and artifacts in: the abstract storage stepper over the files port a concrete storage
  * gives it, the location of actuality's captures, and the steps that create, read and list files.
  */
-import { resolve, relative } from "path";
+import { dirname, resolve, relative } from "path";
 import * as z from "zod";
 import { OK } from "@haibun/core/lib/domains/protocol.js";
 import { artifactFileOf, artifactPathOf, artifactRootOf, captureLocator, isBelow } from "@haibun/core/lib/domains/capture-locator.js";
@@ -129,12 +129,15 @@ export abstract class AStorage extends AStepper implements IHasCycles {
 		return real === resolve(this.files.realpath(root), relative(root, file)) ? { file } : { refused: linkedArtifactRefusal(file, real) };
 	}
 
-	/** Removes the file an artifact's record names by its artifact path. A file that is already gone isn't an error. A path that
-	 *  `artifactFile` refuses is refused, and what it names stays. */
+	/** Removes the file an artifact's record names by its artifact path, and each directory that held it alone. A file that is already gone
+	 *  isn't an error. A path that `artifactFile` refuses is refused, and what it names stays. */
 	removeArtifactFile(path: string): TArtifactRemoval {
 		const found = this.artifactFile(path);
 		if (!("file" in found)) return found;
 		this.rm(found.file);
+		const root = resolve(artifactRootOf(this.getWorld().options));
+		let dir = dirname(found.file);
+		while (isBelow(root, dir) && this.files.rmEmptyDirectory(dir)) dir = dirname(dir);
 		return { removed: found.file };
 	}
 
@@ -154,7 +157,7 @@ export abstract class AStorage extends AStepper implements IHasCycles {
 	 * excerpts of a page. A name that addresses a file outside the capture directory is refused, since a caller may state it. Uses this.world for tag/options - caller must ensure storage world is in sync.
 	 * @param filename - The filename to save as
 	 * @param contents - File contents (Buffer or string)
-	 * @param subpath - Optional subdirectory (e.g., 'image', 'video')
+	 * @param subpath - Optional directory below the feature's directory (e.g., 'json')
 	 */
 	async saveArtifact(filename: string, contents: string | Buffer, subpath?: string): Promise<TSavedArtifact> {
 		const dir = await this.ensureCaptureLocation(this.getWorld(), subpath);

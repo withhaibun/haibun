@@ -29,9 +29,12 @@ function savedCapture(world: TWorld, { path }: TSavedArtifact, of: string, { art
 	return { ...artifact, path };
 }
 
-/** Saves a capture of the step at `seqPath` as an artifact, in its feature's directory of its kind, and returns the artifact's event. */
-export const saveStepArtifact = async (world: TWorld, storage: AStorage, seqPath: number[], capture: TCapture): Promise<TArtifactEvent & { path: string }> =>
-	savedCapture(world, await storage.saveArtifact(capture.filename, capture.contents, capture.artifactType), `${formatSeqPath(seqPath)}.`, capture);
+/** Saves a capture of the step at `seqPath` as an artifact, and returns the artifact's event. Its file is in the step's own directory, below its
+ *  feature's directory of its kind, so two steps that state one name each keep their file, and a name doesn't state its step. */
+export async function saveStepArtifact(world: TWorld, storage: AStorage, seqPath: number[], capture: TCapture): Promise<TArtifactEvent & { path: string }> {
+	const step = formatSeqPath(seqPath);
+	return savedCapture(world, await storage.saveArtifact(capture.filename, capture.contents, `${capture.artifactType}/${step}`), `${step}.`, capture);
+}
 
 /** Saves a capture of the feature in progress as an artifact, in the feature's own directory, from which a page opened as a file finds the
  *  feature's other artifacts, and returns its file. */

@@ -36,4 +36,9 @@ export const fileSystemFiles: TStorageFiles = {
 	mkdir: (dir) => fs.mkdirSync(dir),
 	mkdirp: (dir) => fs.mkdirSync(dir, { recursive: true }),
 	rm: (file) => fs.unlinkSync(file),
+	rmEmptyDirectory(dir) {
+		if (fs.readdirSync(dir).length > 0) return false;
+		fs.rmdirSync(dir);
+		return true;
+	},
 };

@@ -81,7 +81,7 @@ export async function request(
 	// A request that doesn't complete, such as one to an endpoint that doesn't respond, ends before a response arrives, so its verdict is unknown.
 	if (typeof fetched === "string") return actionUnresponsive(fetched);
 	if (fetched.bytes !== undefined && fetched.mediaType !== undefined && context.storage !== undefined) {
-		const filename = payload?.saveAs !== undefined ? payload.saveAs : `http-${featureStep.seqPath.join(".")}.${extensionForMediaType(fetched.mediaType)}`;
+		const filename = payload?.saveAs !== undefined ? payload.saveAs : `response.${extensionForMediaType(fetched.mediaType)}`;
 		const artifactType = isImageFormat(fetched.mediaType) ? "image" : "file";
 		const capture = { artifactType, filename, contents: fetched.bytes, mimetype: fetched.mediaType } as const;
 		const { path } = await saveStepArtifact(context.world, context.storage, featureStep.seqPath, capture);

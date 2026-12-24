@@ -11,8 +11,10 @@
 import { describe, it, expect } from "vitest";
 import { CAPTURE, DEFAULT_DEST } from "@haibun/core/lib/domains/protocol.js";
 import { getDefaultWorld, getTestWorldWithOptions, TEST_BASE_OPTIONS } from "@haibun/core/lib/test/lib.js";
-import { relative, resolve } from "path";
+import { dirname, relative, resolve } from "path";
+import { MEDIA_TYPE } from "@haibun/core/lib/domains/media-types.js";
 import { artifactOutsideRefusal, notAnArtifactPathRefusal, type AStorage } from "../domains/storage.js";
+import { saveStepArtifact } from "../pipelines/step-artifact.js";
 import { OBSCURED_VALUE } from "@haibun/core/lib/steps/domains/secrets.js";
 
 /**
@@ -113,6 +115,19 @@ export function describeStorage(name: string, make: () => AStorage, root: string
 			await expect(textOf(unread), "the file is opened where its first bytes are read").rejects.toMatchObject({ code: "ENOENT" });
 			expect(await storage.heldArtifact(path)).toBeUndefined();
 			expect(storage.removeArtifactFile(path), "a file already gone isn't an error").toEqual({ gone: absolutePath });
+		});
+
+		it("keeps the file of each step that saves one name, and removes the directory a removed file leaves empty", async () => {
+			const storage = withWorld(make());
+			const saving = (step: number, contents: string, filename = "same.txt") =>
+				saveStepArtifact(storage.getWorld(), storage, [0, 1, 1, step], { artifactType: "file", filename, contents, mimetype: MEDIA_TYPE.plain });
+			const [first, second] = [await saving(1, "first"), await saving(2, "second")];
+			expect(await Promise.all([first, second].map(async ({ path }) => await textOf((await storage.heldArtifact(path))?.bytes())))).toEqual(["first", "second"]);
+			expect(first.path, "a reader sees the name").toMatch(/\/0\.1\.1\.1\/same\.txt$/);
+			await expect(saving(3, "third", "../0.1.1.1/same.txt"), "a name doesn't lead to another step's file").rejects.toThrow();
+			const removal = storage.removeArtifactFile(first.path);
+			expect("removed" in removal && storage.exists(dirname(removal.removed))).toBe(false);
+			expect(await textOf((await storage.heldArtifact(second.path))?.bytes())).toBe("second");
 		});
 
 		it("saves an artifact in a recording's container under the working directory, which its container mounts, and removes it there", async () => {

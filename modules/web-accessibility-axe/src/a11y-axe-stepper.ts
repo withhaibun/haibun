@@ -5,7 +5,7 @@ import { stringOrError, actionNotOK, actionOK, findStepperFromOptionOrKind } fro
 import { earlDomainDefinitions } from "@haibun/core/lib/domains/earl.js";
 import { checkPage } from "./pipelines/check-page.js";
 import { axePorts } from "./root.js";
-import { actualityFeatureOf, formatRecordName, formatSeqPath } from "@haibun/core/lib/seq-path.js";
+import { actualityFeatureOf, formatRecordName } from "@haibun/core/lib/seq-path.js";
 import { MEDIA_TYPE } from "@haibun/core/lib/domains/media-types.js";
 import type { AStorage } from "@haibun/domain-storage/domains/storage.js";
 import { saveStepArtifact } from "@haibun/domain-storage/pipelines/step-artifact.js";
@@ -71,9 +71,8 @@ class A11yStepper extends AStepper implements IHasOptions, IHasCycles {
 			this.getWorld().eventLogger.warn("a storage stepper isn't defined, so the accessibility report isn't saved");
 			return undefined;
 		}
-		const { seqPath } = featureStep;
-		const filename = `a11y-check-${formatSeqPath(seqPath)}.html`;
-		return await saveStepArtifact(this.getWorld(), this.storage, seqPath, { artifactType: "html", filename, contents: report, mimetype: MEDIA_TYPE.html });
+		const capture = { artifactType: "html", filename: "a11y-check.html", contents: report, mimetype: MEDIA_TYPE.html } as const;
+		return await saveStepArtifact(this.getWorld(), this.storage, featureStep.seqPath, capture);
 	}
 }
 

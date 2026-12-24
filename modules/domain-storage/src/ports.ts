@@ -19,6 +19,8 @@ export type TStorageFiles = {
 	 *  last, or where its reader stops, so bytes nothing reads hold no file open. */
 	readBytes(file: string, range?: TByteRange): AsyncIterable<Uint8Array>;
 	rm(path: string): void;
+	/** Removes a directory that holds nothing, and returns whether it did. A directory that holds something stays. */
+	rmEmptyDirectory(dir: string): boolean;
 	readdir(dir: string): Promise<string[]>;
 	lstatToIFile(file: string): Promise<IFile>;
 	writeFileBuffer(file: string, contents: Buffer): void;
