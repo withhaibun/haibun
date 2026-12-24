@@ -46,14 +46,21 @@ export const readableSegments = (path: string): string =>
  *  its address below `SOURCES_PATH`. */
 export const sourcePathOf = ({ package: pkg, path }: TSourceName): string => readableSegments(`${pkg}/${path}`);
 
-/** Returns the source file `sourcePath` names, which reverses `sourcePathOf`: a scoped package's name is the first two segments, and another
- *  package's the first. Returns undefined for text that names no file: one without a path, or with a segment that is empty, that is `.` or
- *  `..`, or that encodes a slash. */
-export function sourceNamed(sourcePath: string): TSourceName | undefined {
+/** Returns the segments of `sourcePath`, each decoded, or undefined for text that names no file: one with a segment that is empty, that is `.` or `..`,
+ *  or that encodes a slash. */
+export function segmentsNamed(sourcePath: string): string[] | undefined {
 	const segments = sourcePath.split("/").map(segmentText);
-	const named = segments.filter((segment) => segment !== undefined && segment !== "" && !DOT_SEGMENTS.includes(segment) && !segment.includes("/"));
+	return segments.every((segment): segment is string => segment !== undefined && segment !== "" && !DOT_SEGMENTS.includes(segment) && !segment.includes("/"))
+		? segments
+		: undefined;
+}
+
+/** Returns the source file `sourcePath` names, which reverses `sourcePathOf`: a scoped package's name is the first two segments, and another
+ *  package's the first. Returns undefined for text that names no file (`segmentsNamed`), or that states no path. */
+export function sourceNamed(sourcePath: string): TSourceName | undefined {
+	const segments = segmentsNamed(sourcePath);
 	const inPackage = sourcePath.startsWith(SCOPE) || sourcePath.startsWith(ENCODED_SCOPE) ? 2 : 1;
-	if (named.length !== segments.length || segments.length <= inPackage) return undefined;
+	if (segments === undefined || segments.length <= inPackage) return undefined;
 	return { package: segments.slice(0, inPackage).join("/"), path: segments.slice(inPackage).join("/") };
 }
 

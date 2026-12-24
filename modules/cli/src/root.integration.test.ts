@@ -21,6 +21,15 @@ describe("locatedBase", () => {
 		expect(locatedBase(absent, elsewhere)).toBe(absent);
 	});
 
+	it("looks for no file outside a checkout where an address names one, so a refused caller doesn't learn whether the host holds it", () => {
+		const looked = vi.spyOn(supervisorPorts.fs, "existsSync");
+		for (const outside of ["../../../../../../../../../etc/hostname", "a%2F..%2F..%2F..%2F..%2F..%2F..%2F..%2F..%2F..%2Fetc%2Fhostname"]) {
+			const address = `${SOURCES_PATH}${outside}`;
+			expect(locatedBase(address, elsewhere)).toBe(path.resolve(address));
+		}
+		expect(looked).not.toHaveBeenCalled();
+	});
+
 	it("finds a path from the directory it is named from", () => {
 		expect(locatedBase("shu-self-test", elsewhere)).toBe(path.join(elsewhere, "shu-self-test"));
 	});

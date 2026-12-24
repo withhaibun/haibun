@@ -4,8 +4,7 @@
  * site carries.
  */
 import { SOURCES_PATH } from "@haibun/core/lib/domains/served-paths.js";
-import { sourceNamed } from "@haibun/core/lib/domains/source-link.js";
-import { segmentText } from "@haibun/core/lib/domains/web-address.js";
+import { segmentsNamed, sourceNamed } from "@haibun/core/lib/domains/source-link.js";
 import { runSubject } from "./adapters/run-subject.js";
 import { endpointFetch } from "@haibun/core/lib/transport/adapters/endpoint-fetch.js";
 import type { TBasicAuthUser } from "@haibun/core/lib/domains/basic-auth.js";
@@ -108,9 +107,10 @@ export function locatedBase(named: string, from: string): string {
 	const stated = named.slice(SOURCES_PATH.length);
 	const source = sourceNamed(stated);
 	const checkouts = checkoutsOf([]);
-	const segments = stated.split("/").map((segment) => segmentText(segment) ?? segment);
+	const segments = segmentsNamed(stated);
 	const held = source === undefined ? undefined : fileOfSource(source, checkouts);
-	return held ?? [...checkouts, from].map((top) => path.resolve(top, ...segments)).find((file) => supervisorPorts.fs.existsSync(file)) ?? path.resolve(from, named);
+	const unpackaged = segments === undefined ? [] : [...checkouts, from].map((top) => path.join(top, ...segments));
+	return held ?? unpackaged.find((file) => supervisorPorts.fs.existsSync(file)) ?? path.resolve(from, named);
 }
 
 /** The config `named` names from `from`, as `locatedBase` finds it: a config's own file, or the config.json of a directory. */
