@@ -1,6 +1,14 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import * as z from "zod";
-import { FeatureVariables, dottedVariableNameRefusal, noPropertyRefusal, placeholderUnsetSaid, unindexedMembersRefusal, unregisteredDomainRefusal } from "./feature-variables.js";
+import {
+	FeatureVariables,
+	dottedVariableNameRefusal,
+	environmentVariableRefusal,
+	noPropertyRefusal,
+	placeholderUnsetSaid,
+	unindexedMembersRefusal,
+	unregisteredDomainRefusal,
+} from "./feature-variables.js";
 import type { TWorld } from "../domains/world.js";
 import { TFeatureStep } from "../../steps/domains/stepper.js";
 import { HYPERMEDIA, LOG_LEVEL_INFO, Origin, RECORDED_STATUS, TRACE_SEQ_PATH, TStepValue, EVENT_TYPE } from "../../domains/protocol.js";
@@ -429,6 +437,14 @@ describe("FeatureVariables", () => {
 			const confined = callerAt({ held: [readAction(Access.private)], principal: undefined, reads: [NOTE_LABEL] });
 			expect((await runInCall(confined, named)).value, "a call that reads the private records of one type alone").toBeUndefined();
 			await runReadingAt(Access.public, async () => expect(await variables.interpolate("{MAIL_PASSWORD}")).toEqual({ error: placeholderUnsetSaid("MAIL_PASSWORD") }));
+		});
+	});
+
+	describe("a variable whose name the environment holds", () => {
+		it("isn't set by any caller, so the name has one value for every reader", async () => {
+			world.options.envVariables = { MAIL_PASSWORD: "the operator's own" };
+			const set = () => variables.set({ term: "MAIL_PASSWORD", value: "another", domain: DOMAIN_STRING, origin: Origin.var }, { in: "set it", seq: [1], when: "test" });
+			for (const level of [Access.private, Access.public]) await expect(runReadingAt(level, set), level).rejects.toThrow(environmentVariableRefusal("MAIL_PASSWORD"));
 		});
 	});
 

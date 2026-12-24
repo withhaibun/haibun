@@ -94,6 +94,9 @@ export const unregisteredStoreRefusal = (target: string, available: readonly str
 /** The refusal of a set of a variable that is read-only, which a feature sets under another name. */
 export const readonlyVariableRefusal = (term: string): string => `the variable "${term}" is read-only; set a variable of another name`;
 
+/** The refusal of a set of a variable whose name the environment holds, which a feature sets under another name. */
+export const environmentVariableRefusal = (term: string): string => `the environment holds "${term}", which a feature reads and doesn't set; set a variable of another name`;
+
 /** The refusal of a variable name with a dot, which only a stepper's variable holds. */
 export const dottedVariableNameRefusal = (term: string): string => `the name "${term}" holds a dot, which only a stepper's variable holds; name the variable without a dot`;
 
@@ -282,8 +285,9 @@ export class FeatureVariables {
 
 	async set(sv: TStepValue, provenance: TProvenanceIdentifier) {
 		if (sv.term.match(/.*\..*/)) throw Error(dottedVariableNameRefusal(sv.term));
-		if (runEnvEntries(this.world).some(([name]) => name === sv.term))
-			throw Error(`the environment holds "${sv.term}", which a feature reads and doesn't set; set a variable of another name`);
+		// C-DECISION: every caller is refused, whether or not it reads the environment, so a name never has a value of the environment for one reader
+		// and a stored value for another. The refusal shows that actuality declares the name, and never its value.
+		if (runEnvEntries(this.world).some(([name]) => name === sv.term)) throw Error(environmentVariableRefusal(sv.term));
 		const existing = await this.getStoredEntry(sv.term);
 		if (existing?.readonly) throw Error(readonlyVariableRefusal(sv.term));
 		return await this._set(sv, provenance);
