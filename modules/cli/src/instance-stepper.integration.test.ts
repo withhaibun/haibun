@@ -1020,6 +1020,18 @@ describe("launching an instance", () => {
 		expect(instances).toEqual([]);
 	});
 
+	it("writes no verdict on the process that serves at a port where it starts no instance", async () => {
+		vi.spyOn(supervisorPorts.processes, "occupant").mockResolvedValue("another instance");
+		const supervisor = stepper();
+		const { started } = launchingBy(
+			supervisor,
+			() => Promise.resolve(SERVES(HOST_ID)),
+			() => [],
+		);
+		expect(await started).toMatchObject({ ok: false });
+		expect(await assertedServes(supervisor)).toEqual({ tests: [], outcomes: [] });
+	});
+
 	it("refuses an instance whose handshake states another host id than the one it was given, and names the port to correct", async () => {
 		const supervisor = stepper();
 		const { where } = launchingBy(

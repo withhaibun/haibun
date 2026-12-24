@@ -1042,7 +1042,8 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 	/** Launches an instance and records its launch. startInstance and restartInstance both call it, so a restarted instance is launched as it was first launched. */
 	private async launchedBy(step: TFeatureStep, launch: TLaunch): Promise<TLaunched> {
 		const launched = await this.launch(launch, null);
-		await this.recordLaunch(step, launch, launched);
+		// A launch refused before it forks a child has no handshake to record: the process on its port is another one.
+		if (this.children.some((child) => child.launch === launch)) await this.recordLaunch(step, launch, launched);
 		return launched;
 	}
 
