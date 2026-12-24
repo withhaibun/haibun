@@ -51,7 +51,7 @@ const CALLER = "did:example:caller";
 const REVOKED = "urn:cap:revoked";
 /** Returns a branded caller from boundaryCaller for dispatch tests. */
 const callerOf = (allowedAction: string[], held: string[], restsOn?: TRestsOn): TCaller => {
-	const caller = boundaryCaller({ delegateOf: () => CALLER }, { allowedAction, held, principal: CALLER, restsOn }, []);
+	const caller = boundaryCaller({ delegateOf: () => CALLER }, { allowedAction, held, principal: CALLER, restsOn });
 	if ("refused" in caller) throw new Error(caller.refused);
 	return caller;
 };
@@ -129,7 +129,7 @@ describe("a call that doesn't prove a key", () => {
 		const stepper = new RelayStepper();
 		await stepper.setWorld(world, [stepper]);
 		const within = { registry: new StepRegistry([stepper], world), world, steppers: [stepper] };
-		const unproven = boundaryCaller({ delegateOf: () => undefined }, { allowedAction: [], held: [], principal: undefined, restsOn: undefined }, []);
+		const unproven = boundaryCaller({ delegateOf: () => undefined }, { allowedAction: [], held: [], principal: undefined, restsOn: undefined });
 		if ("refused" in unproven) throw new Error(unproven.refused);
 		const refusedOf = (method: string) => calledStep(within, { method, params: {}, asks: undefined, under: undefined }, unproven);
 		const registered = refusedOf("RelayStepper-guarded");

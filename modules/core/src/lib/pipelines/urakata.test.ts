@@ -99,7 +99,7 @@ describe("UrakataRegistry", () => {
 		expect([...world.runtime.seqPaths.keys()]).toEqual([]);
 	});
 
-	it("refuses a ticker a model's turn or a call confined to an audience starts, whose ticks would run outside that bound", () => {
+	it("refuses a ticker a model's turn or a call confined to an audience or to types starts, whose ticks would run outside that bound", () => {
 		const registry = makeRegistry();
 		const ticker = (id: string): IUrakataTicker => ({
 			id,
@@ -112,6 +112,7 @@ describe("UrakataRegistry", () => {
 		const starting = (call: Parameters<typeof callerAt>[0], id: string) => () => runInCall(callerAt(call), () => registry.register(ticker(id)));
 		expect(starting({ held: [EVERY_ACTION], principal: undefined, remoteAsk: "turn-1" }, "in-a-turn")).toThrow(urakataStartInTurnRefusal("in-a-turn"));
 		expect(starting({ held: [EVERY_ACTION], principal: undefined, audience: "https://a.example/actors/circle" }, "confined")).toThrow(urakataStartInTurnRefusal("confined"));
+		expect(starting({ held: [EVERY_ACTION], principal: undefined, reads: TICKED }, "of-types")).toThrow(urakataStartInTurnRefusal("of-types"));
 	});
 
 	it("runs each tick with its ticker's needs, at the read ceiling those actions grant and as its starter", async () => {

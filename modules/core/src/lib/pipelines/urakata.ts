@@ -26,7 +26,7 @@
 
 import { allocateSyntheticSeqPath } from "../domains/host-id.js";
 import { releaseSeqPaths } from "../actuality/pipelines/step-dispatch.js";
-import { callAudience, inCall, runInCall, startedCall, turnBound, type TCallContext } from "../domains/capability-context.js";
+import { callConfinement, inCall, runInCall, startedCall, turnBound, type TCallContext } from "../domains/capability-context.js";
 import { capabilityAllows } from "../domains/actions.js";
 import type { TRestsOn } from "../domains/authority-types.js";
 import { getAuthority } from "../domains/session-authority.js";
@@ -46,9 +46,10 @@ import { declaredTickers, type AStepper } from "../steps/domains/stepper.js";
  *  earlier registration of its id. */
 /** The refusal of a ticker whose id names a ticker that is still running. */
 export const urakataRunningRefusal = (id: string): string => `an urakata with the id "${id}" is already running. Stop it first, or register this one under another id.`;
-/** The refusal of a ticker started from inside a model's turn or a call limited to an audience, whose ticks would run outside that limit. */
+/** The refusal of a ticker started from inside a model's turn or a call whose private reads an audience or a component's delegation limits, whose
+ *  ticks would run outside that limit. */
 export const urakataStartInTurnRefusal = (id: string): string =>
-	`the urakata "${id}" can't be started from inside a model's turn or a call limited to an audience, because its ticks would run outside that limit. Start it from a statement in a feature.`;
+	`the urakata "${id}" can't be started from inside a model's turn, or from a call whose private reads are limited to an audience or to the types of a component, because its ticks would run outside that limit. Start it from a statement in a feature.`;
 /** The refusal of a ticker whose needed actions the starting call doesn't hold, naming them and the key they are delegated to. */
 export const tickerNeedsUndelegatedRefusal = (description: string, missing: string[]): string =>
 	`Can't start ${description}: it needs the actions ${missing.join(", ")}, which haven't been delegated to the caller. Delegate ${missing.join(", ")} to the key that starts it.`;
@@ -103,9 +104,10 @@ export class UrakataRegistry implements IUrakataRegistry {
 	register(spec: IUrakataTicker): TUrakata {
 		const registered = this.entries.get(spec.id);
 		if (registered !== undefined && registered.urakata.stoppedAt === undefined) throw new Error(urakataRunningRefusal(spec.id));
-		// A tick runs under the ticker's needs, without the starting call's audience or turn, so a confined call or a model's turn doesn't
-		// start a ticker that reads and writes outside its bound.
-		if (callAudience().audience !== undefined || turnBound() !== undefined) throw new Error(urakataStartInTurnRefusal(spec.id));
+		// A tick runs under the ticker's needs, without the starting call's audience, types or turn, so a confined call or a model's turn
+		// doesn't start a ticker that reads and writes outside its bound.
+		const { audience, reads } = callConfinement();
+		if (audience !== undefined || reads !== undefined || turnBound() !== undefined) throw new Error(urakataStartInTurnRefusal(spec.id));
 		// The registry checks the starting step here once, so a missing action fails at the start rather than on every tick.
 		// Outside a dispatch inCall()?.held returns undefined, and the check passes. A feature statement of actuality holds
 		// RUN_AUTHORITY, which allows every action.

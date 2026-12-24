@@ -255,20 +255,17 @@ const confinementOf = (scope: TReadScope | undefined): TConfinement => ({ ...aud
 /** Who a boundary states a call is: the actions it holds, the actions its request presented where they are narrower, as a
  *  transport's caller states them, the principal it acts as, the capabilities on which that principal's proof rests, and the
  *  audience whose private records it reads, where the boundary serves the calls of one audience. */
-type TBoundaryCaller = {
+export type TBoundaryCaller = {
 	held: string[];
 	capabilityAction?: string[];
 	principal: string | undefined;
 	restsOn?: TRestsOn;
-	audience?: string;
-	/** The types whose private records the caller reads, which a component's delegation names. */
-	reads?: readonly string[];
 	remoteAsk?: string;
 	askedIn?: string;
 	caveats?: TOpeningCaveat[];
 	/** The signed request the boundary verified, which only `verifiedCallerAt` states on the call. */
 	signedRequest?: TSignedRequest;
-};
+} & TConfinement;
 
 /**
  * Returns the record of the caller a boundary states, in place of the record of the code that reached the boundary: it
@@ -575,8 +572,9 @@ export function readingAsStated<T>(within: () => Promise<T>): Promise<T> {
 	return call?.stated === undefined ? within() : runInCall({ ...call, readScope: call.stated.scope }, within);
 }
 
-/** Returns the audience of the call in progress, as fields of the envelope to another instance. */
-export const callAudience = (): { audience?: string } => audienceOf(inCall()?.readScope);
+/** Returns what confines the private reads of the call in progress: its audience, and the types its component's delegation names, as fields of
+ *  the envelope to another instance. */
+export const callConfinement = (): TConfinement => confinementOf(inCall()?.readScope);
 
 /** Returns the model's turn the call in progress runs in, here or on the instance that sent the call, as the field of an envelope
  *  that carries it to another instance. */

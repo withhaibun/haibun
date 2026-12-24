@@ -45,7 +45,7 @@ export const OF_FEATURE_ACTION: TAction = ActionSchema.parse("Actuality:featureS
 /** The RPC protocol version this code implements. The handshake response states it, and a client refuses a handshake response at
  *  another version. A call doesn't state it: the actualityId a call states names one process, which runs one version. A change to
  *  the wire requires a higher version. rpc-wire.test.ts compares the wire's shape with the shape recorded for this version. */
-export const RPC_PROTOCOL = 42;
+export const RPC_PROTOCOL = 43;
 
 /** What every call's envelope holds. */
 export const RpcEnvelopeSchema = z.object({
@@ -74,6 +74,11 @@ export const RpcEnvelopeSchema = z.object({
 	/** The audience of a confined caller. The server adds it to the audiences that already confine the call. A call that a confined
 	 *  caller makes to another instance stays within the caller's audience. */
 	audience: z.string().min(1).optional(),
+	/** The types whose private records a component's call reads, which the component's delegation names. The server reads no private record of
+	 *  another type for the call, and an empty list reads none. */
+	// C-DECISION: a call states its types beside its audience, so a component reads no more through another instance than it reads here. The
+	// server only narrows by them: a call that states no types reads what its proof and its level allow.
+	reads: z.array(z.string().min(1)).readonly().optional(),
 	/** The id of the model's turn that makes the call. The server runs the call as that turn, so a post the call makes is checked against
 	 *  the turn's read ceiling and audience, which `readingAt` and `audience` state. */
 	ask: z.string().min(1).optional(),

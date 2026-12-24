@@ -14,7 +14,7 @@ import {
 	attributedFor,
 	callAsk,
 	actsAsItself,
-	callAudience,
+	callConfinement,
 	callerAt,
 	confinedCall,
 	recordingTheCall,
@@ -67,7 +67,7 @@ import { REFUSAL_CAUSE } from "./refusal.js";
 import { CausedRefusal, PROVE_KEY } from "../transport/domains/rpc-wire.js";
 import { callOfTest } from "../test/lib.js";
 import { ActionSchema, readAction, writeAction } from "./actions.js";
-import { Access, AccessQuery, ceilingFor } from "./resources.js";
+import { Access, AccessQuery, NOTE_LABEL, ceilingFor } from "./resources.js";
 import { HOLDER_KIND, type THolderKind } from "./caveats.js";
 import type { TRestsOn } from "./authority-types.js";
 import type { DispatchContext } from "../actuality/pipelines/step-dispatch.js";
@@ -248,13 +248,17 @@ describe("a caller a boundary states", () => {
 	});
 });
 
-describe("the audience a call reads and writes within", () => {
+describe("the audience and the types a call reads and writes within", () => {
 	const CIRCLE = "https://a.example/actors/circle";
 	const confined = callerAt({ held: [readAction(Access.private)], principal: undefined, audience: CIRCLE });
 
-	it("is stated in the write bound and in the envelope to another instance", async () => {
-		expect(await runInCall(confined, () => Promise.resolve({ writes: writeBound().audience, sends: callAudience() }))).toEqual({ writes: CIRCLE, sends: { audience: CIRCLE } });
-		expect(await runInCall(callerAt({ held: [readAction(Access.private)], principal: undefined }), () => Promise.resolve(callAudience())), "a call without one").toEqual({});
+	it("states the audience in the write bound, and both in the envelope to another instance", async () => {
+		expect(await runInCall(confined, () => Promise.resolve({ writes: writeBound().audience, sends: callConfinement() }))).toEqual({ writes: CIRCLE, sends: { audience: CIRCLE } });
+		const ofTypes = callerAt({ held: [readAction(Access.private)], principal: undefined, reads: [NOTE_LABEL] });
+		expect(await runInCall(ofTypes, () => Promise.resolve(callConfinement())), "a component's call").toEqual({ reads: [NOTE_LABEL] });
+		expect(await runInCall(callerAt({ held: [readAction(Access.private)], principal: undefined }), () => Promise.resolve(callConfinement())), "a call nothing confines").toEqual(
+			{},
+		);
 	});
 
 	it("runs a boundary caller that states a model's turn inside that turn's bound", async () => {

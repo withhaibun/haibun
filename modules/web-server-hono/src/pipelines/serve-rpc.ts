@@ -65,8 +65,8 @@ export function serveRpc({ world, steppers, webserver, transport, verifier }: TS
 		// A proof the verifier refused for a cause it states as data is refused with that cause and its remedy.
 		if (authority.cause !== undefined) return callRefused(method, authority.cause.refused, authority.cause.remedy);
 		// The path and the envelope can each state an audience beside the capability's. The envelope states one for a confined caller on
-		// another instance, and states `ask` for a model's turn there, which the call's posts are checked against.
-		const proved = boundaryCaller(verifier, authority, [audience, msg.audience], msg.ask);
+		// another instance, the types a component there reads, and `ask` for a model's turn there, which the call's posts are checked against.
+		const proved = boundaryCaller(verifier, authority, audience, msg);
 		if (isRefusal(proved)) return authorityRefusal(`${method}: ${proved.refused}`);
 		// A reader's call that replies to a question names one the reader asked, so a call doesn't attach itself to another's turn.
 		const refusedReply = msg.askedIn === undefined ? undefined : await refusedReplyTo(world, proved, msg.askedIn);
@@ -135,7 +135,7 @@ export function serveRpc({ world, steppers, webserver, transport, verifier }: TS
 
 /** What names one call for the outcomes this instance holds: the key its verified caller proved, where a caller that proved no key is
  *  named by that fact, the id the call states in the bytes its proof covers, and the digest of every other field the call stated: its
- *  method, its parameters, the path it acts under, and the level and audience it reads at. Every send of one call states one id over one
+ *  method, its parameters, the path it acts under, and the level, audience and types it reads. Every send of one call states one id over one
  *  set of fields, since a client proves the same bytes again, and another call differs in at least one of these three. */
 function servedCallName(caller: TCaller, call: TRpcRequest): string {
 	const { id, jsonrpc: _jsonrpc, ...stated } = call;

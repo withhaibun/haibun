@@ -19,7 +19,7 @@ import type { TOutgoingRequest, TRequestSigner } from "../../domains/authority-t
 import { itemAt } from "../../domains/item-at.js";
 import { callerAt, runInCall } from "../../domains/capability-context.js";
 import { readAction } from "../../domains/actions.js";
-import { Access } from "../../domains/resources.js";
+import { Access, NOTE_LABEL } from "../../domains/resources.js";
 import { PRESENTED_ASSERTION_HEADER } from "../../domains/signature-header.js";
 
 /**
@@ -93,18 +93,27 @@ describe("RpcClient.call", () => {
 		expect(JSON.parse(String(itemAt(calls, 1).init?.body)), "the read of the host's steps").not.toHaveProperty("ofFeature");
 	});
 
-	it("carries the caller's audience and turn, which confine the host's reads and posts", async () => {
+	it("carries the caller's audience, types and turn, which confine the host's reads and posts", async () => {
 		const CIRCLE = "https://a.example/actors/circle";
 		const { fetchImpl, calls } = makeFakeFetch([
 			{ ok: true, bodyText: "{}" },
 			{ ok: true, bodyText: "{}" },
 		]);
 		const client = new RpcClient({ baseUrl: "http://host", timing: HOST_CALL_TIMING, fetchImpl });
-		const confined = callerAt({ held: [readAction(Access.private)], principal: undefined, audience: CIRCLE, remoteAsk: "turn-1" });
+		const confined = callerAt({ held: [readAction(Access.private)], principal: undefined, audience: CIRCLE, reads: [NOTE_LABEL], remoteAsk: "turn-1" });
 		await runInCall(confined, () => client.call("Stepper-read", {}, z.object({}), undefined));
 		await runInCall(callerAt({ held: [readAction(Access.private)], principal: undefined }), () => client.call("Stepper-read", {}, z.object({}), undefined));
-		expect(JSON.parse(String(itemAt(calls, 0).init?.body)), "a model's turn confined to an audience").toMatchObject({ readingAt: Access.private, audience: CIRCLE, ask: "turn-1" });
-		expect(Object.keys(JSON.parse(String(itemAt(calls, 1).init?.body))), "a caller outside a turn, without an audience").not.toEqual(expect.arrayContaining(["audience", "ask"]));
+		expect(JSON.parse(String(itemAt(calls, 0).init?.body)), "a model's turn confined to an audience and to a type").toMatchObject({
+			readingAt: Access.private,
+			audience: CIRCLE,
+			reads: [NOTE_LABEL],
+			ask: "turn-1",
+		});
+		const unconfined = Object.keys(JSON.parse(String(itemAt(calls, 1).init?.body)));
+		expect(
+			unconfined.filter((field) => ["audience", "reads", "ask"].includes(field)),
+			"a caller outside a turn, which nothing confines",
+		).toEqual([]);
 	});
 
 	it("signs a call that invokes an action over the address, the method and the body it sends", async () => {

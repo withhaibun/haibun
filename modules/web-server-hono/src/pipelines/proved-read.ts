@@ -20,7 +20,7 @@ const withPublicRead = (held: readonly string[]): string[] => [...new Set([...he
  *  anything. The call leaves no record, since a read of actuality isn't an act of actuality. */
 export async function provedRead(c: Context, runtime: TRuntime, served: TServed): Promise<TCallContext | Response> {
 	const authority = await grantedCapabilityForRequest({ method: c.req.method, url: c.req.url, headers: c.req.header() }, runtime, served);
-	const caller = boundaryCaller({ delegateOf: (proved) => delegateOf(proved, served) }, authority, []);
+	const caller = boundaryCaller({ delegateOf: (proved) => delegateOf(proved, served) }, authority);
 	if (isRefusal(caller)) return refuseInvocation(c, `${c.req.path}: ${caller.refused}`);
 	return { ...verifiedCallerAt({ ...caller, capabilityAction: withPublicRead(caller.capabilityAction), held: withPublicRead(caller.held) }), unrecorded: true };
 }

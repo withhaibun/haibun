@@ -123,7 +123,7 @@ export function serveMcp(parts: TMcpParts): void {
 		// it carries runs under that and what the deployment allows without a delegation, and only those: the server was
 		// started inside a step of actuality, and a caller doesn't hold what that step held.
 		const body = c.req.method === "POST" ? await c.req.raw.clone().text() : undefined;
-		const caller = boundaryCaller(verifier, await verifier.authorityOf({ method: c.req.method, url: c.req.url, headers: c.req.header(), body }), []);
+		const caller = boundaryCaller(verifier, await verifier.authorityOf({ method: c.req.method, url: c.req.url, headers: c.req.header(), body }));
 		if (isRefusal(caller)) return refuseInvocation(c, caller.refused);
 		// A call that states the actuality it reads is held to it, as a follower of the event stream is; one that doesn't
 		// state it is served, so a client whose configuration names its headers isn't refused after a restart.

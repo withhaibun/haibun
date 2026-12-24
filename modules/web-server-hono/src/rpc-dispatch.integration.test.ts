@@ -38,7 +38,8 @@ import Haibun from "@haibun/core/steps/haibun-stepper.js";
 import { SHOW_STEP_DEFINITIONS_METHOD, SHOW_STEPS_ACTION, SHOW_STEPS_METHOD, readStepDefinitions, type TStepDefinition } from "@haibun/core/lib/step-discovery.js";
 import { refusal } from "@haibun/core/lib/steps/pipelines/gate.js";
 import { streamContext, type TStreamChunk } from "@haibun/core/lib/step-stream-context.js";
-import { inCall, readingAt } from "@haibun/core/lib/domains/capability-context.js";
+import { callerAt, inCall, readingAt, runInCall } from "@haibun/core/lib/domains/capability-context.js";
+import { HOST_CALL_TIMING, RpcClient } from "@haibun/core/lib/transport/adapters/rpc-client.js";
 import { recordTime } from "@haibun/core/lib/actuality/domains/record-time.js";
 import {
 	Access,
@@ -761,6 +762,67 @@ class NoticeStepper extends AStepper {
 	});
 }
 
+const [MINUTE_LABEL, BALLOT_LABEL] = ["TestMinute", "TestBallot"];
+const KEPT_COUNT_ACTION = "KeptStepper:count";
+const KEPT_COUNT_METHOD = "KeptStepper-countKept";
+const DOMAIN_KEPT_LABEL = "test-kept-label";
+/** A type whose every record is private. */
+const keptDomain = (label: string) =>
+	declareDomain({
+		selectors: [label.toLowerCase()],
+		schema: PersistedVertexSchema.extend({ id: z.string() }),
+		description: "A private record this instance holds",
+		topology: { persistedAs: label, id: "id", accessLevel: Access.private, properties: { id: LinkRelations.IDENTIFIER.rel } },
+	});
+
+/** Private records of two types, a step that counts those of one of them, and a component on another instance that calls it. */
+class KeptStepper extends AStepper {
+	description = "Holds a private minute and a private ballot, and calls itself as a component of another instance does.";
+	cycles = {
+		getConcerns: () => ({
+			domains: [
+				keptDomain(MINUTE_LABEL),
+				keptDomain(BALLOT_LABEL),
+				declareDomain({ selectors: [DOMAIN_KEPT_LABEL], schema: z.enum([MINUTE_LABEL, BALLOT_LABEL]), description: "One of the two types" }),
+			],
+		}),
+	};
+	steps = declareSteps({
+		holdsBoth: {
+			description: TEST_STEP,
+			exact: "a private minute and a private ballot are held",
+			action: async () => {
+				const store = this.getWorld().shared.getStore();
+				for (const label of [MINUTE_LABEL, BALLOT_LABEL]) await store.merge({ accessLevel: Access.private, "@type": label, id: `${label}-1` });
+				return OK;
+			},
+		},
+		countKept: {
+			description: TEST_STEP,
+			gwta: `count the private records of {label: ${DOMAIN_KEPT_LABEL}}`,
+			capability: KEPT_COUNT_ACTION,
+			readsAt: Access.private,
+			contract: { products: TEST_DOMAIN.count },
+			action: async ({ label }) => {
+				const query = GraphQuerySchema.parse({ accessLevel: AccessQuery.all, label: String(label), bound: pageBound(PAGE_ROWS) });
+				return actionOKWithProducts({ count: (await this.getWorld().shared.getStore().readRecords(query)).vertices.length });
+			},
+		},
+		componentCounts: {
+			description: TEST_STEP,
+			gwta: `a component elsewhere that reads {read: ${DOMAIN_KEPT_LABEL}} counts {count: ${DOMAIN_NUMBER}} of {label: ${DOMAIN_KEPT_LABEL}} at {url: ${DOMAIN_LINK}} as {holder: ${DOMAIN_FAKE_HOLDER}}`,
+			action: async ({ read, count, label, url, holder }) => {
+				const client = new RpcClient({ baseUrl: String(url), sign: new FakeInvoker(String(holder)).signer, timing: HOST_CALL_TIMING, fetchImpl: fetch });
+				const component = callerAt({ held: [readAction(Access.private)], principal: undefined, reads: [String(read)] });
+				const counted = await runInCall(component, () =>
+					client.call(KEPT_COUNT_METHOD, { label: String(label) }, z.object({ count: z.number() }), undefined, { action: KEPT_COUNT_ACTION }),
+				);
+				return counted.count === Number(count) ? OK : actionNotOK(`the component counted ${counted.count}`);
+			},
+		},
+	});
+}
+
 const steppers = [WebServerStepper, PingStepper, RpcVerifyStepper, ReadStepper, Haibun, LogicStepper];
 /** The steppers with a stand-in authority, for a case whose caller signs what it calls. */
 const signedSteppers = [AuthorityStepper, FakeAuthorityStepper, ...steppers];
@@ -954,6 +1016,22 @@ rpc read asking for "public" at "${url}" signed by "owner" for "Read:private" re
 		};
 		const result = await passWithDefaults([feature], signedSteppers, makeOptions(port, "Read:public"));
 		expect(result.ok).toBe(true);
+	});
+
+	it("reads for a component's call from another instance the private records of the types its delegation names, and of no other type", async () => {
+		const port = await freePort();
+		const feature = {
+			path: "/features/component-reads.feature",
+			content: `
+webserver is listening for "rpc-component-reads"
+accept authority from "peer" for "${KEPT_COUNT_ACTION},Read:private"
+a private minute and a private ballot are held
+a component elsewhere that reads "${MINUTE_LABEL}" counts 1 of "${MINUTE_LABEL}" at "http://localhost:${port}" as "peer"
+a component elsewhere that reads "${MINUTE_LABEL}" counts 0 of "${BALLOT_LABEL}" at "http://localhost:${port}" as "peer"
+`,
+		};
+		const result = await passWithDefaults([feature], [...signedSteppers, KeptStepper], makeOptions(port));
+		expect(result.ok, JSON.stringify(result.failure)).toBe(true);
 	});
 
 	it("opens actuality's event stream to a caller holding a read, and sends each follower the events it may read at their level", async () => {

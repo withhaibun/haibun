@@ -137,7 +137,7 @@ describe("what a request carries to a boundary", () => {
 		);
 		const carried = await grantedCapabilityForRequest(signedRequest(ACTION), runtimeWith(authority), NOBODY);
 		expect(carried.caveats).toEqual([LOOPBACK]);
-		const caller = boundaryCaller({ delegateOf: () => READER }, carried, []);
+		const caller = boundaryCaller({ delegateOf: () => READER }, carried);
 		if ("refused" in caller) throw new Error(caller.refused);
 		const opening = { action: CAVEATED_ACTION.listen, what: "the web server for a caller", host: "0.0.0.0", port: 8080 };
 		expect(() => runInCall(callerAt(caller), () => admitOpening(opening))).toThrow(openingOutsideCaveatRefusal(opening, LOOPBACK));

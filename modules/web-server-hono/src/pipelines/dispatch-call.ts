@@ -6,8 +6,7 @@
  */
 import type { TFeatureStep } from "@haibun/core/lib/astepper.js";
 import { VERDICT, verdictOf, type TStepResult, type TVerdict } from "@haibun/core/lib/domains/protocol.js";
-import type { TRestsOn, TSignedRequest } from "@haibun/core/lib/domains/authority-types.js";
-import { ACTION_BEGIN, callFailed, callRefused, carriedRefusal, refusalCarried, type TRpcRefusal, type TStatementRefusal } from "@haibun/core/lib/rpc-wire.js";
+import { ACTION_BEGIN, callFailed, callRefused, carriedRefusal, refusalCarried, type TRpcRefusal, type TRpcRequest, type TStatementRefusal } from "@haibun/core/lib/rpc-wire.js";
 import { stepRecordOf } from "@haibun/core/lib/seq-path.js";
 import { proveClaimed, type DispatchContext } from "@haibun/core/lib/step-dispatch.js";
 import { validatedFeatureStep } from "@haibun/core/lib/call-step.js";
@@ -15,42 +14,30 @@ import { InvalidInput } from "@haibun/core/lib/tool-validation.js";
 import { refusal } from "@haibun/core/lib/steps/pipelines/gate.js";
 import type { StepTool } from "@haibun/core/lib/step-registry.js";
 import { allocateCallPath, allocateSyntheticSeqPath } from "@haibun/core/lib/domains/host-id.js";
-import { verifiedCallerAt, mayRun, runInCall, runReadingAt, runWritingAt } from "@haibun/core/lib/domains/capability-context.js";
+import { verifiedCallerAt, mayRun, runInCall, runReadingAt, runWritingAt, type TBoundaryCaller } from "@haibun/core/lib/domains/capability-context.js";
 import type { AccessLevel } from "@haibun/core/lib/domains/resources.js";
 import { notARead } from "../domains/web-server.js";
 import { isRead, leavesRecord, narrowedAudience, recordsCall } from "@haibun/core/lib/domains/actions.js";
 import { errorDetail, isRefusal } from "@haibun/core/lib/domains/util.js";
 import type { z } from "zod";
 import type { TCapabilityVerifier, TRequestAuthority } from "../ports.js";
-import type { TOpeningCaveat } from "@haibun/core/lib/domains/caveats.js";
 
-/** Who a call is: the actions it presents and holds, its principal, the capabilities its proof rests on, the key a remedy names as the one
- *  to delegate, the audience it reads within, `remoteAsk`, the model's turn on another instance that made the call, and `askedIn`, the
- *  question of the caller's own to which its call replies, and the caveats that narrow what its steps open. */
-export type TCaller = {
-	capabilityAction: string[];
-	held: string[];
-	principal: string | undefined;
-	restsOn: TRestsOn | undefined;
-	delegate: string | undefined;
-	audience?: string;
-	remoteAsk?: string;
-	askedIn?: string;
-	caveats?: TOpeningCaveat[];
-	signedRequest?: TSignedRequest;
-} & z.BRAND<"BoundaryCaller">;
+/** Who a call is, as the context of its call states it, with the actions it presents and `delegate`, the key a remedy names as the one to
+ *  delegate to. */
+export type TCaller = TBoundaryCaller & { capabilityAction: string[]; delegate: string | undefined } & z.BRAND<"BoundaryCaller">;
 
 /** Returns the caller a boundary serves from the authority its request proved, or the refusal of the request. The caller reads within the
- *  one audience that the capability and `audiences`, the audiences the boundary states, name. Two audiences refuse the call. */
+ *  one audience that the capability, `pathAudience` and the call's envelope name, and the private records of the types the envelope
+ *  names. Two audiences refuse the call. */
 export function boundaryCaller(
 	verifier: Pick<TCapabilityVerifier, "delegateOf">,
 	authority: TRequestAuthority,
-	audiences: ReadonlyArray<string | undefined>,
-	remoteAsk?: string,
+	pathAudience?: string,
+	{ audience, reads, ask }: Pick<TRpcRequest, "audience" | "reads" | "ask"> = {},
 ): TCaller | { refused: string } {
 	const { allowedAction, held, principal, refused, restsOn } = authority;
 	if (refused !== undefined) return { refused };
-	const confined = narrowedAudience(authority.audience, ...audiences);
+	const confined = narrowedAudience(authority.audience, pathAudience, audience);
 	if (isRefusal(confined)) return confined;
 	return {
 		capabilityAction: allowedAction,
@@ -61,7 +48,8 @@ export function boundaryCaller(
 		...(authority.caveats === undefined ? {} : { caveats: authority.caveats }),
 		...(authority.signedRequest === undefined ? {} : { signedRequest: authority.signedRequest }),
 		...confined,
-		...(remoteAsk === undefined ? {} : { remoteAsk }),
+		...(reads === undefined ? {} : { reads }),
+		...(ask === undefined ? {} : { remoteAsk: ask }),
 	} as TCaller;
 }
 

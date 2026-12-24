@@ -64,6 +64,14 @@
 						"type": "string",
 						"minLength": 1
 					},
+					"reads": {
+						"readOnly": true,
+						"type": "array",
+						"items": {
+							"type": "string",
+							"minLength": 1
+						}
+					},
 					"ask": {
 						"type": "string",
 						"minLength": 1
@@ -153,6 +161,14 @@
 						"type": "string",
 						"minLength": 1
 					},
+					"reads": {
+						"readOnly": true,
+						"type": "array",
+						"items": {
+							"type": "string",
+							"minLength": 1
+						}
+					},
 					"ask": {
 						"type": "string",
 						"minLength": 1
@@ -193,7 +209,7 @@
 		"properties": {
 			"protocol": {
 				"type": "number",
-				"const": 42
+				"const": 43
 			},
 			"hostId": {
 				"type": "number"

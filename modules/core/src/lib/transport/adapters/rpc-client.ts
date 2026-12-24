@@ -2,7 +2,7 @@ import * as z from "zod";
 import { stripTrailingSlash } from "../../domains/local-origin.js";
 import { errorDetail } from "../../domains/util.js";
 import { backoffMs } from "../../domains/pacing.js";
-import { callAsk, callAudience, callWriteLevel, readingAt } from "../../domains/capability-context.js";
+import { callAsk, callConfinement, callWriteLevel, readingAt } from "../../domains/capability-context.js";
 import {
 	parsedAnswer,
 	RPC_CALL_FAILED,
@@ -150,8 +150,8 @@ export class RpcClient {
 		return parsedAnswer(method, this.baseUrl, schema, outcome.answered);
 	}
 
-	/** Returns the envelope of a call to `method`: its call id under `idPrefix`, its params, the caller's read and write levels
-	 *  and audience, and the actualityId the instance holds. */
+	/** Returns the envelope of a call to `method`: its call id under `idPrefix`, its params, the caller's read and write levels,
+	 *  the audience and the types that confine its private reads, and the actualityId the instance holds. */
 	private async envelopeOf(idPrefix: string, method: string, params: Record<string, unknown>, under: number[] | undefined, signal: AbortSignal | undefined) {
 		return {
 			id: rpcCallId(idPrefix),
@@ -160,7 +160,7 @@ export class RpcClient {
 			under,
 			readingAt: readingAt(),
 			writingAt: callWriteLevel(),
-			...callAudience(),
+			...callConfinement(),
 			...callAsk(),
 			actualityId: await this.actualityId(signal),
 		};
