@@ -63,7 +63,15 @@ import { packageOf } from "./root.js";
 import { FEATURE_HEADING, FEATURE_HEADING_LINE, WAYFARE_HEADING_LINE } from "../lib/domains/feature-headings.js";
 import { itemAt } from "../lib/domains/item-at.js";
 import { declaredPathOf, refuseWaypointCycles } from "../lib/actuality/pipelines/waypoint-cycles.js";
-import { chainLint, featureEntries, featureReach, heldFeatureWaypoints, waypointRelations, writeUnheldFeatureWaypoints } from "../lib/actuality/pipelines/feature-chain.js";
+import {
+	chainLint,
+	featureEntries,
+	featureReach,
+	heldFeatureWaypoints,
+	stepsStatedBy,
+	waypointRelations,
+	writeUnheldFeatureWaypoints,
+} from "../lib/actuality/pipelines/feature-chain.js";
 import { featureWaypointsDomainDefinition } from "../lib/actuality/domains/feature-waypoints.js";
 import {
 	evaluatesStatement,
@@ -175,6 +183,8 @@ export class WayfareStepper extends AStepper implements IHasCycles {
 	private gate: { resolved: TResolvedFeature; read: boolean } | undefined;
 	/** The record of the waypoints each feature of this actuality reaches, read as the features load. */
 	private featureWaypoints: readonly TNode[] = [];
+	/** The method of each step the lines of this actuality's features and of the waypoints they apply state, read as the features load. */
+	private stated: ReadonlySet<string> = new Set();
 
 	cycles: IStepperCycles = {
 		getConcerns: () => ({
@@ -194,6 +204,7 @@ export class WayfareStepper extends AStepper implements IHasCycles {
 		// starts, and the waypoints each feature reaches are read once there.
 		startActuality: (features) => {
 			this.refuseCycles();
+			this.stated = stepsStatedBy(features);
 			const at = recordTime(this.getWorld());
 			this.featureWaypoints = features.map((feature) => this.inScopeOf(feature.path, () => featureReach(this.getWorld(), feature, this.waypointRules(), at)));
 		},
@@ -453,9 +464,9 @@ export class WayfareStepper extends AStepper implements IHasCycles {
 		return parsedStatement(featureStep, WAYPOINT_OUTCOME_PARAM).flatMap(({ action }) => (action.step.rule === undefined ? [] : [action.step.rule]));
 	}
 
-	/** Returns the chain lint's findings over `features` and the waypoint rules of every scope. */
+	/** Returns the chain lint's findings over `features`, the waypoint rules of every scope and the steps this actuality declares. */
 	chainFindings(features: readonly TFeatureEntry[]): TLintFinding[] {
-		return chainLint(this.getWorld(), features, this.parsedWaypoints(this.rules));
+		return chainLint(this.getWorld(), features, this.parsedWaypoints(this.rules), this.steppers, this.stated);
 	}
 
 	/** The rule of each waypoint of `rules`, its lines parsed. */

@@ -17,6 +17,7 @@ import type { TDeclaredLine, TSourceLink } from "../../domains/source-link.js";
 import { OPEN_DECLARATION, type TRemedy, type TRpcRefusal } from "../../transport/domains/rpc-wire.js";
 import { NODE_KEY, type TNode } from "../../records/domains/unit.js";
 import { FEATURE_WAYPOINTS_LABEL, FEATURE_WAYPOINTS_LEVEL, type TFeatureWaypointsRecord } from "../domains/feature-waypoints.js";
+import { stepMethodName } from "../../steps/domains/step-method.js";
 import { READING, ruleStatedAt, type TFeatureStep, type TWaypointRule } from "../../steps/domains/stepper.js";
 
 /** The waypoints a feature reaches, each by its key, the outcome of each waypoint it uses, and each line whose waypoint is built at
@@ -36,6 +37,25 @@ export function applied(steps: readonly TFeatureStep[]): TApplied {
 		return reading === READING.ensure && inner.applied.length === 0 ? { ...inner, unreached: [...inner.unreached, step.in] } : inner;
 	});
 	return { applied: found.flatMap((one) => one.applied), unreached: found.flatMap((one) => one.unreached) };
+}
+
+/** The method of each step `steps` state, with those of the statements they nest and of the proof and the wayfare of each waypoint they
+ *  apply, directly or through others. */
+export function statedSteps(steps: readonly TFeatureStep[]): ReadonlySet<string> {
+	const stated = new Set<string>();
+	const followed = new Set<string>();
+	const follow = (lines: readonly TFeatureStep[]): void => {
+		for (const { action, statements } of lines) {
+			stated.add(stepMethodName(action.stepperName, action.actionName));
+			for (const nested of statements.values()) follow(nested);
+			const { rule } = action.step;
+			if (rule === undefined || followed.has(rule.outcome)) continue;
+			followed.add(rule.outcome);
+			follow([...rule.proof, ...rule.wayfare]);
+		}
+	};
+	follow(steps);
+	return stated;
 }
 
 /** The waypoints a feature at `path` reaches from its resolved `steps`, with `rules` the rules in scope. An outcome followed once ends a

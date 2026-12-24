@@ -15,10 +15,12 @@ import { FEATURE_WAYPOINTS_LEVEL, FeatureWaypointsSchema } from "../domains/feat
 import Haibun from "../../../steps/haibun-stepper.js";
 import VariablesStepper from "../../../steps/variables-stepper.js";
 import WayfareStepper from "../../../steps/wayfare-stepper.js";
-import { featureWaypointsNode, featureWaypoints, holdsRelationsOf, unreachedWaypoints, waypointCycleRefusal, waypointCycles } from "./feature-waypoints.js";
+import { featureWaypointsNode, featureWaypoints, holdsRelationsOf, statedSteps, unreachedWaypoints, waypointCycleRefusal, waypointCycles } from "./feature-waypoints.js";
 import { OPEN_DECLARATION } from "../../transport/domains/rpc-wire.js";
 import type { TDeclaredLine } from "../../domains/source-link.js";
 import { itemAt } from "../../domains/item-at.js";
+import { stepMethodName } from "../../steps/domains/step-method.js";
+import { unusedSteps } from "./chain-lint.js";
 import { LINT_FINDING } from "../../domains/goal-resolution.js";
 
 const LIBRARY = "/backgrounds/library.feature";
@@ -61,6 +63,24 @@ async function cyclesOf(libraryLines: readonly string[], content = "") {
 	const { rules } = await resolved(libraryLines, content);
 	return waypointCycles(rules).map((cycle) => cycle.map(({ outcome }) => outcome));
 }
+
+describe("the steps a feature states", () => {
+	it("holds the steps of its lines, of the statements they nest, and of the proofs and the wayfares of the waypoints they apply", async () => {
+		const { feature } = await resolved(LIBRARY_LINES, "ensure The house is ready");
+		if (feature === undefined) throw new Error("the Resolver didn't return the feature the test states after its library");
+		const variables = new VariablesStepper();
+		const stated = statedSteps(feature.featureSteps);
+		expect(stated, "the proof of a waypoint the house's proof applies").toContain(stepMethodName(variables, "is"));
+		expect(stated, "the wayfare of that waypoint").toContain(stepMethodName(variables, "set"));
+		expect(unusedSteps([variables], stated)).toMatchObject([{ kind: LINT_FINDING.UNUSED_STEP, stepperName: VariablesStepper.name }]);
+		expect(unusedSteps([variables], stated).flatMap((found) => (found.kind === LINT_FINDING.UNUSED_STEP ? found.steps.map(({ stepName }) => stepName) : []))).toEqual(
+			Object.keys(variables.steps).filter((stepName) => !stated.has(stepMethodName(variables, stepName))),
+		);
+		expect(unusedSteps([variables], new Set(Object.keys(variables.steps).map((stepName) => stepMethodName(variables, stepName)))), "a stepper whose steps are all stated").toEqual(
+			[],
+		);
+	});
+});
 
 describe("a feature's waypoints", () => {
 	it("uses what it ensures and what an outcome alone applies, closed over the proofs they name, and ends where an outcome repeats", async () => {

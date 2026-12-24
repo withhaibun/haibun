@@ -6,17 +6,17 @@
  */
 import { waypointOutcomeOf } from "../../domains/earl.js";
 import type { TFeatureEntry, TLintFinding } from "../../domains/goal-resolution.js";
-import type { TResolvedFeature, TWaypointRule } from "../../steps/domains/stepper.js";
+import type { AStepper, TResolvedFeature, TWaypointRule } from "../../steps/domains/stepper.js";
 import type { TWorld } from "../domains/world.js";
 import type { TNode } from "../../records/domains/unit.js";
 import { FEATURE_WAYPOINTS_LABEL, FeatureWaypointsSchema, type TFeatureWaypointsRecord } from "../domains/feature-waypoints.js";
-import { featureWaypoints, featureWaypointsNode, holdsRelationsOf } from "../derivations/feature-waypoints.js";
+import { featureWaypoints, featureWaypointsNode, holdsRelationsOf, statedSteps } from "../derivations/feature-waypoints.js";
 import type { IQuadStore } from "../../steps/ports.js";
 import { AccessQuery } from "../../domains/access-levels.js";
 import { MAX_PAGE_ROWS } from "../../domains/hypermedia.js";
 import { readUpTo } from "../../records/pipelines/record-reads.js";
 import { mergeAll } from "../../records/pipelines/write-many.js";
-import { chainFindings, establishersOf, featureEntry, usersOf } from "../derivations/chain-lint.js";
+import { chainFindings, establishersOf, featureEntry, unusedSteps, usersOf } from "../derivations/chain-lint.js";
 import { isLevelEnd } from "../machines/actuality.js";
 import { featureNameOf } from "./executor.js";
 import { declaredLineLink, declaredPathOf } from "./waypoint-cycles.js";
@@ -54,9 +54,18 @@ export const waypointRelations = (features: readonly TFeatureEntry[], outcome: s
 	establishedBy: establishersOf(features, outcome),
 });
 
-/** The chain lint's findings over `features` and `rules`, the rules of every scope, each linked through the declared sources `world` holds. */
-export const chainLint = (world: TWorld, features: readonly TFeatureEntry[], rules: readonly TWaypointRule[]): TLintFinding[] =>
-	chainFindings(features, rules, declaredLineLink(world));
+/** The method of each step the lines of `features`, and of the waypoints they apply, state. */
+export const stepsStatedBy = (features: readonly TResolvedFeature[]): ReadonlySet<string> => statedSteps(features.flatMap(({ featureSteps }) => featureSteps));
+
+/** The chain lint's findings over `features` and `rules`, the rules of every scope, each linked through the declared sources `world` holds,
+ *  and over the steps `steppers` declare, of which `stated` holds the methods the features' lines state. */
+export const chainLint = (
+	world: TWorld,
+	features: readonly TFeatureEntry[],
+	rules: readonly TWaypointRule[],
+	steppers: readonly AStepper[],
+	stated: ReadonlySet<string>,
+): TLintFinding[] => [...chainFindings(features, rules, declaredLineLink(world)), ...unusedSteps(steppers, stated)];
 
 /** The records of the features' waypoints `store` holds, within one bounded read. */
 export const heldFeatureWaypoints = async (store: IQuadStore): Promise<TFeatureWaypointsRecord[]> =>

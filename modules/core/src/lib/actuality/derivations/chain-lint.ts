@@ -1,19 +1,22 @@
 /**
  * The chain lint over the features of an actuality and the waypoints they reach (the waypoint roadmap's L6). A feature uses a waypoint
  * whose outcome one of its lines applies, and establishes a waypoint whose rule it states without a wayfare. Three rules read those
- * relations and each feature's recorded verdict: `unestablished-waypoint`, `unused-waypoint` and `feature-without-evidence`. Each
- * finding carries the remedy that opens the source link of the declaration it names where a package holds its file. The rules
- * `waypoint-cycle` and `impure-proof` refuse the rules as they load (`refuseWaypointCycles`, logic's `impureProofLines`), and the
- * affordances state `impure-proof` as a finding as well.
+ * relations and each feature's recorded verdict: `unestablished-waypoint`, `unused-waypoint` and `feature-without-evidence`, and their
+ * findings carry the remedy that opens the source link of the declaration they name where a package holds its file. A fourth,
+ * `unused-step`, reads the steps the features' lines state. The rules `waypoint-cycle` and `impure-proof` refuse the rules as they load
+ * (`refuseWaypointCycles`, logic's `impureProofLines`), and the affordances state `impure-proof` as a finding as well.
  */
 import { FEATURE_EVIDENCE, LINT_FINDING, type TFeatureEntry, type TLintFinding } from "../../domains/goal-resolution.js";
 import { OPEN_DECLARATION, type TOpenDeclaration } from "../../transport/domains/rpc-wire.js";
-import type { TStatedRule, TWaypointRule } from "../../steps/domains/stepper.js";
+import type { AStepper, TStatedRule, TWaypointRule } from "../../steps/domains/stepper.js";
+import { constructorName } from "../../domains/constructor-name.js";
 import { OUTSIDE_ACTION } from "../../domains/vocabularies.js";
 import type { TSourceLink } from "../../domains/source-link.js";
 import { LEVEL_STATUS, type TLevelStatus } from "../domains/level-status.js";
 import type { TCause, TFeatureTrace } from "../domains/feature-trace.js";
 import type { TLinkLine } from "./feature-waypoints.js";
+import { stepMethodName } from "../../steps/domains/step-method.js";
+import { requiredActions } from "../../steps/domains/step-cases.js";
 
 /** A feature's level in this actuality: its status, and whether the status ends the level. */
 type TFeatureLevel = { status: TLevelStatus; ended: boolean };
@@ -84,3 +87,16 @@ export function chainFindings(features: readonly TFeatureEntry[], rules: readonl
 		.map(({ path, declaration }): TLintFinding => ({ kind: LINT_FINDING.FEATURE_WITHOUT_EVIDENCE, feature: path, remedy: declarationRemedy(declaration) }));
 	return [...unestablished, ...unused, ...unevidenced];
 }
+
+// C-DECISION: a caller that holds a step's action can call each declared step, so the finding states that no line tests the step, and
+// names the action, and never that the step can't be reached. One finding names every such step of a stepper, so a feature that loads a
+// stepper for one of its steps adds one entry to the list.
+/** The `unused-step` finding of each of `steppers` that declares a step `stated`, the methods the lines of the features and their waypoints
+ *  state, doesn't hold. */
+export const unusedSteps = (steppers: readonly AStepper[], stated: ReadonlySet<string>): TLintFinding[] =>
+	steppers.flatMap((stepper): TLintFinding[] => {
+		const stepperName = constructorName(stepper);
+		const steps = Object.entries(stepper.steps).filter(([stepName]) => !stated.has(stepMethodName(stepperName, stepName)));
+		if (steps.length === 0) return [];
+		return [{ kind: LINT_FINDING.UNUSED_STEP, stepperName, steps: steps.map(([stepName, step]) => ({ stepName, actions: requiredActions(stepperName, stepName, step) })) }];
+	});

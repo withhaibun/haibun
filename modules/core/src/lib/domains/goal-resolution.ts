@@ -276,9 +276,13 @@ export const LINT_FINDING = {
 	UNESTABLISHED_WAYPOINT: "unestablished-waypoint",
 	/** A feature states a waypoint, and no feature of this actuality uses it. */
 	UNUSED_WAYPOINT: "unused-waypoint",
+	/** No line of a feature of this actuality, or of a waypoint, states some steps of a stepper, so no feature tests them. */
+	UNUSED_STEP: "unused-step",
 	/** A feature of this actuality has no recorded verdict: its level hasn't ended, and the last recorded actuality doesn't trace it. */
 	FEATURE_WITHOUT_EVIDENCE: "feature-without-evidence",
 } as const;
+/** A step no line states, and the actions a caller holds to call it: its own, or that of each of its cases. */
+const UnusedStepSchema = z.object({ stepName: z.string(), actions: z.array(z.string()).min(1) }).strict();
 /** A finding of the step graph's lint, or of the chain's, whose remedy opens the declaration it names, or is null where a package doesn't
  *  hold the declaration's file, as for a feature or a waypoint a caller sends as text. */
 export const LintFindingSchema = z.discriminatedUnion("kind", [
@@ -289,6 +293,7 @@ export const LintFindingSchema = z.discriminatedUnion("kind", [
 	z.object({ kind: z.literal(LINT_FINDING.UNREACHED_WAYPOINT), feature: z.string(), line: z.string() }).strict(),
 	z.object({ kind: z.literal(LINT_FINDING.UNESTABLISHED_WAYPOINT), waypoint: z.string(), usedBy: z.array(z.string()), remedy: OpenDeclarationSchema.nullable() }).strict(),
 	z.object({ kind: z.literal(LINT_FINDING.UNUSED_WAYPOINT), waypoint: z.string(), remedy: OpenDeclarationSchema.nullable() }).strict(),
+	z.object({ kind: z.literal(LINT_FINDING.UNUSED_STEP), stepperName: z.string(), steps: z.array(UnusedStepSchema).min(1) }).strict(),
 	z.object({ kind: z.literal(LINT_FINDING.FEATURE_WITHOUT_EVIDENCE), feature: z.string(), remedy: OpenDeclarationSchema.nullable() }).strict(),
 ]);
 export type TLintFinding = z.infer<typeof LintFindingSchema>;
@@ -302,6 +307,7 @@ export const LINT_FINDING_FIX: Record<TLintFinding["kind"], string> = {
 	[LINT_FINDING.UNREACHED_WAYPOINT]: "state the waypoint's outcome in the line, with its arguments as variables where they vary",
 	[LINT_FINDING.UNESTABLISHED_WAYPOINT]: "state a wayfare that makes the waypoint hold, or a feature that establishes it",
 	[LINT_FINDING.UNUSED_WAYPOINT]: "use the waypoint in a feature, or remove it",
+	[LINT_FINDING.UNUSED_STEP]: "state the step in a feature or a waypoint, or remove it",
 	[LINT_FINDING.FEATURE_WITHOUT_EVIDENCE]: "run the feature, so its verdict is recorded",
 };
 
@@ -315,6 +321,7 @@ export function lintFindingLine(finding: TLintFinding): string {
 	if (finding.kind === LINT_FINDING.UNREACHED_WAYPOINT) return `${finding.kind} ${finding.feature} ensures ${finding.line}`;
 	if (finding.kind === LINT_FINDING.UNESTABLISHED_WAYPOINT) return `${finding.kind} ${finding.waypoint} used by ${finding.usedBy.join(", ")}`;
 	if (finding.kind === LINT_FINDING.UNUSED_WAYPOINT) return `${finding.kind} ${finding.waypoint}`;
+	if (finding.kind === LINT_FINDING.UNUSED_STEP) return `${finding.kind} ${finding.stepperName}: ${finding.steps.map(({ stepName }) => stepName).join(", ")}`;
 	if (finding.kind === LINT_FINDING.FEATURE_WITHOUT_EVIDENCE) return `${finding.kind} ${finding.feature}`;
 	return `${finding.kind} ${finding.domain}`;
 }
