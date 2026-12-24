@@ -410,7 +410,7 @@ export function routeSurfaceFindings(sources: TSources, allowedFiles: readonly s
 }
 
 /** The elements a view's template writes only in the components that render each, with what a view calls in the element's place. */
-const COMPONENT_ELEMENTS = { a: "linkTpl, elementLinkTpl, externalLinkTpl or a <shu-ref>", option: "optionTpl" } as const;
+const COMPONENT_ELEMENTS = { a: "linkTpl, elementLinkTpl, externalLinkTpl or a <shu-ref>", option: "optionTpl", "shu-refusal": "refusalTpl" } as const;
 type TComponentElement = keyof typeof COMPONENT_ELEMENTS;
 /** The finding of an element a view's template writes by hand. */
 export const handBuiltSaid = (element: TComponentElement): string => `writes an <${element}> element by hand, which ${COMPONENT_ELEMENTS[element]} renders`;
@@ -419,8 +419,8 @@ const TEST_SOURCE = /\.test\.ts$/;
 /** The roots of a repository's views, and the files that are the components of each element, where it renders a page. */
 export type TViewComponents = { readonly views: readonly string[]; readonly homes: Readonly<Record<TComponentElement, readonly string[]>> };
 
-/** Each link and each option of a select that a view's template writes outside the components `homes` lists for it, so every link of a page opens
- *  what it names, and every select shows its view's choice, the one way the components do. A view is a file under a root `views` lists, apart from its tests. */
+/** Each link, option of a select and refusal that a view's template writes outside the components `homes` lists for it, so every link of a page opens
+ *  what it names, every select shows its view's choice, and every refusal is drawn, the one way the components do. A view is a file under a root `views` lists, apart from its tests. */
 export function handBuiltFindings(sources: TSources, { views, homes }: TViewComponents): TFound[] {
 	return [...sources]
 		.filter(([file]) => views.some((root) => file.startsWith(`${root}/`)) && !TEST_SOURCE.test(file))

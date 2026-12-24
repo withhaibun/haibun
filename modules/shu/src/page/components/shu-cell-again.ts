@@ -24,7 +24,7 @@ import { defineElement } from "../controllers/element-controller.js";
 import type { TPageRefusal } from "../domains/refusal.js";
 import { EmptyStateSchema, ShuElement, type TLinkedData } from "./shu-element.js";
 import { shuBaseStyles } from "./styles.js";
-import "./shu-refusal.js";
+import { refusalTpl } from "./load-renders.js";
 
 // X-DECISION: the control is beside a record's stale badge, in the record's view and on the record's card in a thread, since each reads
 // the record's staleness. A question cell sent again isn't written: it stays flagged as the record of what its model was sent, and its
@@ -96,7 +96,7 @@ export class ShuCellAgain extends ShuElement<typeof EmptyStateSchema> {
 					? nothing
 					: html`<span data-concern=${SHU_CONCERNS["cell-proved-assuming"]} data-concern-key=${key} ${liveStatus(`Proved assuming ${proved.persistedAs} ${proved.id}`)}>Proved assuming ${recordRef(proved)}, which records no step.</span>`
 			}
-			${this.#refusal === undefined ? nothing : html`<shu-refusal .refusal=${this.#refusal}></shu-refusal>`}`;
+			${this.#refusal === undefined ? nothing : refusalTpl(this.#refusal)}`;
 	}
 }
 

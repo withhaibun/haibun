@@ -28,9 +28,9 @@ import { readAsDataUrl } from "../../browser/controllers/file-controller.js";
 import { isImageFormat } from "@haibun/core/lib/domains/media-types.js";
 import { DENOTES, IndividualAddressSchema, individualRemedy, type TIndividualAddress } from "@haibun/core/lib/domains/references.js";
 import { REFUSAL_CAUSE, type TRefusalCause } from "@haibun/core/lib/domains/refusal.js";
-import { refusalSaid } from "@haibun/core/lib/rpc-wire.js";
-import type { TPageRefusal } from "../../domains/refusal.js";
-import "../../components/shu-refusal.js";
+import { PageRefused, type TPageRefusal } from "../../domains/refusal.js";
+import { refusalTpl } from "../../components/load-renders.js";
+import { pageRefusal, refusalOf } from "../../derivations/refusal.js";
 import { deploymentAskToolLimit } from "../../controllers/hydration-controller.js";
 import { chooseConversation, chosenConversation, findStep, getAvailableSteps, requireStep } from "../../controllers/registry-controller.js";
 import {
@@ -95,8 +95,6 @@ import "../../components/shu-field.js";
 import { LoadController } from "../../controllers/load-controller.js";
 import { TypeChangesController } from "../../controllers/type-changes-controller.js";
 import { readOutcome } from "../../controllers/read-controller.js";
-import { AnnounceController } from "../../controllers/announce-controller.js";
-import { POLITENESS } from "../../../domains/announcement.js";
 import { ASK_TOOL_LIMIT_MOST } from "../../../domains/hydration.js";
 import { isEntered } from "../../domains/keys.js";
 
@@ -224,7 +222,7 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 			overflow-y: auto; line-height: 1.4;
 		}
 		::slotted([slot="mode-toggle"]), ::slotted(.mode-select) { flex: 0 0 auto; }
-		.refusal { flex-basis: 100%; font-size: var(--shu-font-sm); color: var(--shu-error); }
+		.input-line shu-refusal { flex-basis: 100%; }
 		.link-completion { flex-basis: 100%; list-style: none; margin: 0; padding: 0; border: var(--shu-border-w) solid var(--shu-border); border-radius: var(--shu-radius); }
 		.link-completion li { padding: var(--shu-space-1) var(--shu-space-3); cursor: pointer; }
 		.link-completion li[aria-selected="true"], .link-completion li:hover { background: var(--shu-bg-hover); }
@@ -284,11 +282,7 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 	);
 	/** Why the reader's last question was not sent. It shows beside the input until the turn or the conversation moves,
 	 *  so a refusal is never shown for a question the reader did not submit. */
-	#refusal: string | null = null;
-	/** The refusal of a question cell sent again, which states its cause and its remedy. */
-	#againRefused: TPageRefusal | null = null;
-	/** Why the question wasn't sent, announced at once as the pane shows it. */
-	readonly #refused = new AnnounceController(this, POLITENESS.assertive);
+	#refusal: TPageRefusal | undefined = undefined;
 	/** The records of the site's store a typed link in the question can name. */
 	readonly #links = new LinkCompletionController(this, searchLinkTargets, linkVocabulary);
 	/** The files the reader added to the question being written: the record actuality keeps each as, which the question
@@ -365,8 +359,7 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 	/** Any move clears the refusal. The page's turn that ends while the pane is mounted lists its session, and a completed
 	 *  response is spoken. */
 	private onConversationMove(conversation: TConversationState, before: TConversationState | undefined): void {
-		this.#refusal = null;
-		this.#againRefused = null;
+		this.#refusal = undefined;
 		const turn = conversation.asked;
 		if (!turn || !turnEnded(before?.asked?.status, turn.status)) return;
 		if (turn.status === STATUS.completed) {
@@ -486,8 +479,7 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 				${safeHTML(customElementsHtml(uiExtensionTags))}
 				<button type="button" class="send-btn" data-concern=${SHU_CONCERNS["chat-submit"]} style=${running ? "display:none" : ""} @click=${this.submitChat}>Send</button>
 				<button type="button" class="stop-btn" style=${running ? "" : "display:none"} @click=${this.onStop}>Stop</button>
-				${refusal ? html`<span class="refusal">${this.#refused.holds(refusal)}</span>` : nothing}
-				${this.#againRefused === null ? nothing : html`<shu-refusal class="refusal" .refusal=${this.#againRefused}></shu-refusal>`}
+				${refusal === undefined ? nothing : refusalTpl(refusal)}
 			</div>
 		`;
 	}
@@ -529,7 +521,7 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 					>Assume otherwise</button>`
 			}
 			<button type="button" @click=${this.onCancelDiscussion}>Cancel</button>
-			${refused === null ? nothing : html`<shu-refusal data-concern=${SHU_CONCERNS["chat-assume-refusal"]} .refusal=${refused}></shu-refusal>`}</span
+			${refused === null ? nothing : refusalTpl(refused, { target: SHU_CONCERNS["chat-assume-refusal"] })}</span
 		>`;
 	}
 
@@ -618,7 +610,7 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 		if ("record" in ran) return html`<span data-concern=${SHU_CONCERNS["turn-ran"]}>Ran as ${recordRef(ran.record)}. The next question includes this record.</span>`;
 		if ("assuming" in ran)
 			return html`<span data-concern=${SHU_CONCERNS["turn-proved-assuming"]}>Proved under the assumption ${recordRef(ran.assuming)}. No step was recorded.</span>`;
-		return html`<shu-refusal data-concern=${SHU_CONCERNS["turn-run-refusal"]} .refusal=${ran.refusal}></shu-refusal>`;
+		return refusalTpl(ran.refusal, { target: SHU_CONCERNS["turn-run-refusal"] });
 	}
 
 	/** The words that name the key these turns and a run act with, linked to the page's key. */
@@ -689,13 +681,18 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 	}
 	private onWithdraw = (e: Event): void => void this.showingRefusal(() => withdrawFromTurns((e.currentTarget as HTMLButtonElement).value));
 
+	/** Shows the refusal `err` states beside the input, in place of an earlier one. */
+	#refuse(err: unknown): void {
+		this.#refusal = refusalOf(err);
+		this.requestUpdate();
+	}
+
 	/** Do what the reader asked for here, and show why it failed where a question's refusal is shown. */
 	private async showingRefusal(doing: () => Promise<unknown>): Promise<void> {
 		try {
 			await doing();
 		} catch (err) {
-			this.#refusal = errorDetail(err);
-			this.requestUpdate();
+			this.#refuse(err);
 		}
 	}
 
@@ -823,8 +820,7 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 			}
 		} catch (err) {
 			restoreQuestion(chatInput, prompt);
-			this.#refusal = errorDetail(err);
-			this.requestUpdate();
+			this.#refuse(err);
 		}
 	};
 	/** Send `prompt` about the records `patterns` name, replying to the turn `inReplyTo` names, in the open conversation, to the
@@ -867,7 +863,7 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 				this.#files = [...this.#files, { name: file.name, record: anIndividual(persistedAs, id), shown }];
 			}
 		} catch (err) {
-			this.#refusal = errorDetail(err);
+			this.#refuse(err);
 		}
 		input.value = "";
 		this.requestUpdate();
@@ -929,10 +925,7 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 			if (turn === undefined) {
 				// The session as the page read it doesn't hold the question, so the refusal opens the session's first question.
 				const refused: TRefusalCause = { cause: REFUSAL_CAUSE.unheld, ref: { persistedAs: NOTE_LABEL, id: question } };
-				const remedy = individualRemedy({ persistedAs: NOTE_LABEL, id: session });
-				this.#againRefused = { refused, remedy, error: refusalSaid(refused, remedy) };
-				this.requestUpdate();
-				return;
+				throw new PageRefused(pageRefusal({ refused, remedy: individualRemedy({ persistedAs: NOTE_LABEL, id: session }) }));
 			}
 			await this.askWith(turn.prompt, turn.bundle, turn.inReplyTo, target);
 		});

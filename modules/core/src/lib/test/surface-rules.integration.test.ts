@@ -244,14 +244,17 @@ describe("the rules over a repository's text", () => {
 			"views/select.ts": "export const select = html`<select>${levels.map((level) => html`<option value=${level}>${level}</option>`)}</select>`;",
 			"views/option.ts": "export const optionTpl = (value) => html`<option value=${value}>${value}</option>`;",
 			"views/link.test.ts": 'const shown = `<a href="#x">x</a>`;',
+			"views/failure.ts": "const shown = html`<shu-refusal .refusal=${refusal}></shu-refusal>`;",
+			"views/refusal.ts": "const shown = html`<shu-refusal .refusal=${refusal}></shu-refusal>`;",
 			"src/server.ts": 'const page = `<a href="/">home</a>`;',
 		};
 		const sources = new Map(Object.entries(texts).map(([file, text]) => [file, ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true)]));
-		const findings = handBuiltFindings(sources, { views: ["views"], homes: { a: ["views/component.ts"], option: ["views/option.ts"] } });
+		const findings = handBuiltFindings(sources, { views: ["views"], homes: { a: ["views/component.ts"], option: ["views/option.ts"], "shu-refusal": ["views/refusal.ts"] } });
 		expect(findings.map(({ file, finding }) => `${file}: ${finding}`)).toEqual([
 			`views/link.ts: ${handBuiltSaid("a")}`,
 			`views/plain.ts: ${handBuiltSaid("a")}`,
 			`views/select.ts: ${handBuiltSaid("option")}`,
+			`views/failure.ts: ${handBuiltSaid("shu-refusal")}`,
 		]);
 	});
 

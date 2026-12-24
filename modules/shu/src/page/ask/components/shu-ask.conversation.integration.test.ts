@@ -226,7 +226,7 @@ function inside<T extends Element>(root: ParentNode | null | undefined, selector
 	return found;
 }
 const chatInput = (pane: Driven) => inside<HTMLTextAreaElement>(pane.shadowRoot, ".chat-input");
-const refusalOn = (pane: Driven) => pane.shadowRoot?.querySelector(".refusal")?.textContent ?? null;
+const refusalOn = (pane: Driven) => pane.shadowRoot?.querySelector<HTMLElement & { refusal: TPageRefusal }>(SHU_TAG.REFUSAL)?.refusal.error ?? null;
 const hidden = (pane: Driven, selector: string) => inside<HTMLElement>(pane.shadowRoot, selector).style.display === "none";
 const onHistory = (history: HTMLElement) => Array.from(history.querySelectorAll(":scope > shu-chat-message")) as Array<HTMLElement & { message: TChatMessage }>;
 const answers = (history: HTMLElement) => onHistory(history).filter((el) => el.message.role === "llm");

@@ -126,7 +126,11 @@ describeRepositoryRules({
 	// its own that builds core, so it reads the environment its shell gave it (review C19).
 	viewComponents: {
 		views: ["modules/shu/src/page"],
-		homes: { a: ["modules/shu/src/page/components/shu-ref.ts", "modules/shu/src/page/components/ref-navigation.ts"], option: ["modules/shu/src/page/components/option.ts"] },
+		homes: {
+			a: ["modules/shu/src/page/components/shu-ref.ts", "modules/shu/src/page/components/ref-navigation.ts"],
+			option: ["modules/shu/src/page/components/option.ts"],
+			"shu-refusal": ["modules/shu/src/page/components/load-renders.ts", "modules/shu/src/page/components/shu-refusal.ts"],
+		},
 	},
 	// `readable.ts` decides which records a read returns. The others decide something else: which levels a model may be sent, which standing
 	// query a write makes due, whether a caller's limit reaches a step's declared level, whether a graph was read whole, and whether a turn

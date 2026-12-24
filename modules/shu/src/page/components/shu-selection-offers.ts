@@ -35,7 +35,7 @@ import { selectionWithin } from "../derivations/selection.js";
 import type { TPageRefusal } from "../domains/refusal.js";
 import type { TRecordName } from "@haibun/core/lib/records/domains/unit.js";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
-import "./shu-refusal.js";
+import { refusalTpl } from "./load-renders.js";
 import { isEntered } from "../domains/keys.js";
 
 /** Characters of the text around a selection captured as its prefix and suffix, so a short or repeated quote re-anchors to the right passage. */
@@ -117,7 +117,6 @@ export class ShuSelectionOffers extends ShuElement<typeof EmptyStateSchema> {
 			.offers button { font: inherit; color: var(--shu-accent); background: none; border: none; padding: 0 var(--shu-space-1); cursor: pointer; white-space: nowrap; }
 			.offers button:hover { text-decoration: underline; }
 			.compose input { font: inherit; font-size: var(--shu-font-md); min-inline-size: 18ch; }
-			.refusal { color: var(--shu-error); }
 		`,
 	];
 
@@ -264,7 +263,7 @@ export class ShuSelectionOffers extends ShuElement<typeof EmptyStateSchema> {
 		if (passage === null) return html``;
 		const at = `top: ${Math.round(passage.top)}px; left: ${Math.round(passage.left)}px`;
 		const { label, id } = passage.record ?? { label: "", id: "" };
-		const refusal = this.refusal === null ? nothing : html`<span class="refusal"><shu-refusal .refusal=${this.refusal}></shu-refusal></span>`;
+		const refusal = this.refusal === null ? nothing : refusalTpl(this.refusal);
 		return html`<div class=${this.drafting ? "compose" : "offers"} popover="manual" style=${at}>
 			${
 				this.drafting

@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ShuColumnPane } from "./shu-column-pane.js";
 import type { ShuSelectionOffers } from "./shu-selection-offers.js";
 import { ShuEntityColumn } from "./shu-entity-column.js";
+import { SHU_TAG } from "../../domains/elements.js";
 import { LinkRelations } from "@haibun/core/lib/domains/resources.js";
 import { buildConcernCatalog } from "@haibun/core/lib/domains/hypermedia.js";
 import { mapDefinitionsToDomains } from "@haibun/core/lib/domains/domains.js";
@@ -233,13 +234,10 @@ describe("a column's offers on a selected passage", () => {
 		const field = await openNoteField(pane);
 		typeNote(field, "a note the record won't hold");
 		field.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, composed: true }));
-		const shown = await vi.waitFor(() => {
-			const controls = pane.shadowRoot?.querySelector("shu-selection-offers")?.shadowRoot as ShadowRoot | undefined;
-			const refusal = controls?.querySelector(".refusal") ?? null;
-			if (refusal === null) throw new Error("the refusal of the note isn't shown at the passage");
-			return refusal;
+		await vi.waitFor(() => {
+			const controls = pane.shadowRoot?.querySelector("shu-selection-offers")?.shadowRoot;
+			expect(controls?.querySelector(SHU_TAG.REFUSAL), "the refusal states its cause beside the passage").toBeInstanceOf(HTMLElement);
 		});
-		expect(shown.querySelector("shu-refusal"), "the refusal states its cause beside the passage").not.toBeNull();
 		expect(offer<HTMLInputElement>(pane, "selection-compose-input")?.value, "the note stays for the reader to correct").toBe("a note the record won't hold");
 	});
 
