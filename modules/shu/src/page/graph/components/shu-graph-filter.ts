@@ -89,7 +89,7 @@ const StateSchema = z.object({
 	// The user's EXPLICIT per-type visibility choices (true = shown, false = hidden). A type absent here follows the
 	// hidden groups of types. Persisted, and combined with that default via effectiveHiddenTypes.
 	// Storing only deliberate choices, never a seeded default, is what lets a default change re-apply and prevents
-	// writing the default irreversibly into the user's cookie.
+	// writing the default irreversibly into the user's stored fields.
 	overrides: z.record(z.string(), z.boolean()),
 	// The user's explicit per-PREDICATE visibility choices (false = the edges drawn for that predicate are hidden).
 	// A predicate absent here is shown; only deliberate choices are stored, exactly as with the type overrides.
@@ -178,7 +178,7 @@ export class ShuGraphFilter extends ShuElement<typeof StateSchema> {
 		recency: TRecencyFilter;
 	} {
 		const parsed = StateSchema.safeParse({ ...FILTER_INITIAL_STATE, ...storedFields(SHU_TAG.GRAPH_FILTER, scope) });
-		if (!parsed.success) throw new Error(`the fields stored for <${SHU_TAG.GRAPH_FILTER}> don't match its schema (${errorDetail(parsed.error)}). Remove its cookie.`);
+		if (!parsed.success) throw new Error(`the fields stored for <${SHU_TAG.GRAPH_FILTER}> don't match its schema (${errorDetail(parsed.error)}). Remove its stored item.`);
 		return {
 			overrides: parsed.data.overrides,
 			hiddenPredicates: explicitlyHidden(parsed.data.predicateOverrides),

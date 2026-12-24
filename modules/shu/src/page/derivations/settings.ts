@@ -9,7 +9,7 @@ export function storedSetting<T>(where: string, schema: z.ZodType<T>, stored: Re
 	if (stored === undefined) return initial;
 	const parsed = schema.safeParse(stored);
 	if (parsed.success) return parsed.data;
-	throw new Error(`the fields stored for ${where} don't match its schema (${errorDetail(parsed.error)}). Choose the setting again, or remove its cookie.`);
+	throw new Error(`the fields stored for ${where} don't match its schema (${errorDetail(parsed.error)}). Choose the setting again, or remove its stored item.`);
 }
 
 /** Returns how many rows a windowed read returns. */

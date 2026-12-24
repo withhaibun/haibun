@@ -41,7 +41,7 @@ import { html } from "lit";
 import { ViewDrawerController, type TViewDrawerUpdate } from "../controllers/view-drawer-controller.js";
 import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
 
-/** Flush any pending debounced persistence and clear the pane prefs cookie so tests are isolated. */
+/** Flush any pending debounced persistence and clear the pane's stored fields so tests are isolated. */
 function resetPanePrefs(): void {
 	clearStoredFields(SHU_TAG.COLUMN_PANE);
 }

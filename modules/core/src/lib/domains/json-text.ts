@@ -18,7 +18,7 @@ export function parseJsonText(text: string, ctx: z.RefinementCtx): unknown {
 }
 
 /** The value text carries as JSON, or undefined where the text isn't JSON: for text that may or may not carry it, such as
- *  what a reader wrote, a cookie, or an attribute of sanitized markup. */
+ *  what a reader wrote, a stored item, or an attribute of sanitized markup. */
 export function jsonCarried(text: string): unknown {
 	try {
 		return JSON.parse(text) as unknown;

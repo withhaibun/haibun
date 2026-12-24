@@ -128,7 +128,7 @@ export abstract class ShuElement<T extends z.ZodObject> extends SignalWatcher(Li
 	 * `attributeFields` and wired by the base: `setState` write-through-persists them (debounced, via
 	 * element-prefs) and the sealed connect path restores them before `onConnected`. A field set explicitly
 	 * via setState earlier in this element's lifetime (e.g. a URL-hash flag applied before attach) is never
-	 * overwritten by the kept value. Do not hand-roll component cookies, declare the field here. */
+	 * overwritten by the kept value. Declare the field here rather than storing it in the component. */
 	static persistFields: readonly string[] = [];
 
 	/** Set by a column whose spine is a narrow form of ITSELF rather than a separate view the pane mounts. The pane keeps

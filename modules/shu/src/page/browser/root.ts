@@ -1,6 +1,6 @@
 /** The browser facilities a standalone control and the page share, held once across their bundles. */
 import { pagePinned } from "../adapters/page-held.js";
-import { cookiePreferences } from "../adapters/prefs-cookie.js";
+import { storedPreferences } from "../adapters/stored-preferences.js";
 import { browserClipboard } from "../adapters/clipboard.js";
 import type { TClipboard, TPreferences } from "../ports.js";
 export { readAsDataUrl } from "../adapters/data-url.js";
@@ -15,8 +15,8 @@ declare global {
 	}
 }
 
-/** Returns the page's preferences, stored in the page's cookies. */
-export const pagePreferences = (): TPreferences => pagePinned(PREFERENCES_KEY, () => cookiePreferences(window));
+/** Returns the page's preferences, stored in the browser's storage of the page's origin. */
+export const pagePreferences = (): TPreferences => pagePinned(PREFERENCES_KEY, () => storedPreferences(window, (said) => console.warn(said)));
 
 /** Returns the page's clipboard. */
 export const pageClipboard = (): TClipboard => pagePinned(CLIPBOARD_KEY, () => browserClipboard(window));
