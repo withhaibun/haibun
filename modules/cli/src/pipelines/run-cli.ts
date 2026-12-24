@@ -19,7 +19,7 @@ import { staysAfterActuality } from "@haibun/core/lib/actuality/derivations/actu
 import { actualityEnded, actualityMachine } from "@haibun/core/lib/actuality/machines/actuality.js";
 import type { AStepper, IHasOptions } from "@haibun/core/lib/astepper.js";
 import type InstanceStepper from "../instance-stepper.js";
-import { HAIBUN_SITE_KEY_ENV, resolveHostId, resolveSitePrincipal } from "@haibun/core/lib/domains/host-id.js";
+import { activeSitePrincipal, HAIBUN_SITE_KEY_ENV, resolveHostId, resolveSitePrincipal } from "@haibun/core/lib/domains/host-id.js";
 import { holdModuleOptions, holdPortOffset } from "@haibun/core/lib/held-module-options.js";
 import { listedSteppers } from "@haibun/core/lib/steps/pipelines/discover-steps.js";
 import { getPre, getDefaultOptions, verifyRequiredOptions, verifyExtraOptions, errorDetail, createSteppers } from "@haibun/core/lib/domains/util.js";
@@ -278,13 +278,13 @@ export async function runCli(args: string[], given: NodeJS.ProcessEnv, ports: TC
 }
 
 /** Records a direct run's actuality into its repository's store `store` from the events the actuality emits, as a supervisor records its
- *  child's: the actuality's record states the verification `v` it ran against, and its assertions name the config `configBases` reads. The
+ *  child's: the actuality's record states this instance as its performer and the verification `v` it ran against, and its assertions name the config `configBases` reads. The
  *  records of its levels are named by the actuality's id, which names one actuality in every store, as a supervisor names each run it starts. */
 function directRecording(world: TWorld, store: IQuadStore, v: NonNullable<TVerified>, configBases: TBase, ports: TCliPorts): TRecording {
 	const file = path.resolve(configFileFrom(configBases, ports.fs));
 	const subject = ports.runSubject(file, TEST_SUBJECT_KIND.config);
 	const naming = { key: world.runtime.actualityId, hostId: world.tag.hostId };
-	return recordEvents(world.eventLogger, store, recordingOf(naming, verifiedFields(v, subject), subject), () => recordTime(world));
+	return recordEvents(world.eventLogger, store, recordingOf(naming, activeSitePrincipal(world), verifiedFields(v, subject), subject), () => recordTime(world));
 }
 
 /** Returns the file of the store of records of the repository that holds the suite's file `file`. Throws where no git checkout holds it. */

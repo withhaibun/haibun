@@ -18,6 +18,7 @@ import { sourceVersionId } from "@haibun/core/lib/actuality/derivations/trace-re
 import { gitEnv } from "@haibun/core/lib/adapters/listed-files.js";
 import { EARL_LABEL, EARL_OUTCOME, earlDomainDefinitions, TEST_CASE_KIND, TEST_SUBJECT_EDGE, TEST_SUBJECT_KIND } from "@haibun/core/lib/domains/earl.js";
 import { registerDomains } from "@haibun/core/lib/domains/domains.js";
+import { resolveSitePrincipal } from "@haibun/core/lib/domains/host-id.js";
 import { MAX_PAGE_ROWS } from "@haibun/core/lib/domains/hypermedia.js";
 import { RECORDED_STATUS, STATUS, SUBSTEP_LEVEL, VERDICT, VERDICT_MARK } from "@haibun/core/lib/domains/protocol.js";
 import { SEQ_PATH_LABEL, AccessQuery } from "@haibun/core/lib/domains/resources.js";
@@ -162,6 +163,13 @@ async function recordsIn(store: string, labels: readonly string[]): Promise<Reco
 	return records;
 }
 
+/** The principal of the instance under test. */
+const INSTANCE = resolveSitePrincipal();
+
+/** Returns the principal that performed each actuality among the level records `levels`. */
+const performersIn = (levels: readonly Record<string, unknown>[] = []): string[] =>
+	levels.filter(({ actualityLevel }) => actualityLevel === "actuality").flatMap((actuality) => referencedIds(actuality[SEQ_PATH_EDGE.performedBy]));
+
 describe("a suite's records", () => {
 	afterEach(() => vi.restoreAllMocks());
 
@@ -180,6 +188,7 @@ describe("a suite's records", () => {
 			records[SEQ_PATH_LABEL]?.filter(({ actualityLevel }) => actualityLevel === "actuality"),
 			"each suite's run holds its actuality",
 		).toHaveLength(2);
+		expect(performersIn(records[SEQ_PATH_LABEL]), "each run a terminal starts is performed by the instance that runs it").toEqual([INSTANCE, INSTANCE]);
 		expect(records[EARL_LABEL.testCase]?.map(({ id }) => id).sort()).toEqual([`${configId}#${FEATURE}`, "urn:haibun:waypoint:Runs%20are%20counted"]);
 		expect(records[EARL_LABEL.assertion], "each suite's run asserts its feature and its waypoint").toHaveLength(4);
 		const results = records[EARL_LABEL.testResult]?.map(({ outcome, info }) => ({ outcome, info }));
@@ -292,6 +301,7 @@ describe("a direct run's records", () => {
 		expect(actuality?.[SEQ_PATH_FIELD.machine], "the actuality states its machine's class").toEqual(expect.any(String));
 		expect(actuality?.[SEQ_PATH_FIELD.conditions], "the actuality states the digest of its conditions").toEqual(expect.any(String));
 		expect(referencedIds(actuality?.[SEQ_PATH_EDGE.config]), "the actuality states the config it ran").toEqual([configId]);
+		expect(performersIn(levels), "the instance performed it, since no caller did").toEqual([INSTANCE]);
 		const own = records[SOURCE_VERSION_LABEL]?.find(({ source }) => source === feature?.path);
 		expect(own, "the feature's own file is a source version").toBeDefined();
 		expect(referencedIds(feature?.[SEQ_PATH_EDGE.used]), "the feature used its own file at its digest").toContain(own?.id);

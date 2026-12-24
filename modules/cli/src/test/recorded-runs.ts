@@ -3,6 +3,7 @@
  * record of each level its events move, with each feature's trace, so a test states the evidence a later run reads.
  */
 import { TEST_SUBJECT_KIND } from "@haibun/core/lib/domains/earl.js";
+import { resolveSitePrincipal } from "@haibun/core/lib/domains/host-id.js";
 import { randomInt } from "node:crypto";
 import { EVENT_KIND, EVENT_TYPE, LIFECYCLE_STAGE, STATUS, VERDICT } from "@haibun/core/lib/domains/protocol.js";
 import type { TEndedTrace, TUntested } from "@haibun/core/lib/actuality/domains/feature-trace.js";
@@ -116,7 +117,7 @@ export const recordRun = (v: TVerification, config: string, status: string, feat
 /** Writes a run of the config file `config` against `v` into `store`, as recordRun writes it into the store `v` names. */
 export async function recordRunIn(store: IQuadStore, v: TVerification, config: string, status: string, features: readonly TFeatureRun[], began = Date.now()): Promise<number> {
 	const subject = supervisorPorts.runSubject(config, TEST_SUBJECT_KIND.config);
-	const recording = recordingOf({ key: String(randomInt(MAX_KEY)), hostId: 0 }, verifiedFields(v, subject), subject);
+	const recording = recordingOf({ key: String(randomInt(MAX_KEY)), hostId: 0 }, resolveSitePrincipal(), verifiedFields(v, subject), subject);
 	const events = runEvents(v, status, features, began);
 	const ended = Number(events.at(-1)?.timestamp);
 	const at = () => new Date(ended).toISOString();

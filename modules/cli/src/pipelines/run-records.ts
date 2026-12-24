@@ -112,10 +112,11 @@ export async function writeWaypointAssertions(store: IQuadStore, subject: TState
  *  config its EARL assertions name, the records of its levels, and the writes of those records and assertions in the order of the moves. */
 export type TRecording = { naming: TLevelNaming; stated: Readonly<Record<string, unknown>>; subject: TRunSubject; levels: TLevelRecords; writing: Promise<unknown> };
 
-/** Returns the recording of a run whose levels `naming` names, whose actuality's record states `stated`, and whose assertions name `subject`. */
-export const recordingOf = (naming: TLevelNaming, stated: Readonly<Record<string, unknown>>, subject: TRunSubject): TRecording => ({
+/** Returns the recording of a run whose levels `naming` names, whose actuality's record states the principal that performed it, `performedBy`,
+ *  beside `stated`, and whose assertions name `subject`. */
+export const recordingOf = (naming: TLevelNaming, performedBy: string, stated: Readonly<Record<string, unknown>>, subject: TRunSubject): TRecording => ({
 	naming,
-	stated,
+	stated: { ...stated, [SEQ_PATH_EDGE.performedBy]: performedBy },
 	subject,
 	levels: new Map(),
 	writing: Promise.resolve(),

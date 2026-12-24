@@ -68,7 +68,7 @@ import { OK, ACTUALITY_LEVELS, RECORDED_STATUS, EVENT_TYPE, CHECK_NO, VERDICT } 
 import { LEVEL_STATUS } from "@haibun/core/lib/actuality/domains/level-status.js";
 import { CAUSE, type TCause } from "@haibun/core/lib/actuality/domains/feature-trace.js";
 import { recordTime } from "@haibun/core/lib/actuality/domains/record-time.js";
-import { DEFAULT_HOST_ID } from "@haibun/core/lib/domains/host-id.js";
+import { activeSitePrincipal, DEFAULT_HOST_ID } from "@haibun/core/lib/domains/host-id.js";
 import { type TRunOutcome, emptyOutcome, endedLine, firstFailure, readRunEvents } from "./pipelines/run-outcome.js";
 import { seconds } from "./pipelines/run-outcome.js";
 import { planOf } from "./pipelines/plan-features.js";
@@ -794,12 +794,9 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 		// The child's launcher takes the verification this process read, so it doesn't read the dependencies again.
 		const handoff = refusal.handed === undefined ? env : { ...env, [VERIFICATION_HANDOFF]: supervisorPorts.actualities.handOver(refusal.handed, os.tmpdir()) };
 		const child = supervisorPorts.processes.forkCli(args, { cwd, env: handoff });
-		// A run is performed by the principal its caller proved, else by the agent its call is attributed to, such as the test runner.
-		const performedBy = inCall()?.principal ?? stepAttributedTo();
 		const ask = inCall()?.ask;
 		const subject = supervisorPorts.runSubject(config, TEST_SUBJECT_KIND.config);
 		const stated = {
-			...(performedBy === undefined ? {} : { [SEQ_PATH_EDGE.performedBy]: performedBy }),
 			...(ask === undefined ? {} : { [SEQ_PATH_EDGE.askedIn]: ask }),
 			...(standing ? { [SEQ_PATH_FIELD.ranOn]: localOrigin(port) } : {}),
 			...(refusal.handed === undefined ? {} : verifiedFields(refusal.handed, subject)),
@@ -812,7 +809,7 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 			waiters: [],
 			forkedAt: this.getWorld().clock.now(),
 			standing,
-			...recordingOf(naming, stated, subject),
+			...recordingOf(naming, this.performer(), stated, subject),
 		};
 		thenWrite(held, () => writeRunSubject(this.getWorld().shared.getStore(), subject, recordTime(this.getWorld()), this.suite?.subject));
 		child.events.on("data", (data) => this.take(held, String(data)));
@@ -884,7 +881,7 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 		const evidence = supervisorPorts.actualities.evidenceAgainst(verification);
 		if (evidence === undefined) throw new Error(`${config} was skipped as unchanged, but its repository's store holds no earlier actuality to compare against`);
 		const subject = supervisorPorts.runSubject(config, TEST_SUBJECT_KIND.config);
-		const recording = recordingOf(naming, {}, subject);
+		const recording = recordingOf(naming, this.performer(), {}, subject);
 		thenWrite(recording, () => writeRunSubject(this.getWorld().shared.getStore(), subject, recordTime(this.getWorld()), this.suite?.subject));
 		const ids = supervisorPorts.actualities.lastResultsAgainst(verification).map(({ path: featurePath }, i) => ({ id: `feature ${i + 1}`, featurePath }));
 		const ended = { status: LEVEL_STATUS.untested };
@@ -912,6 +909,10 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 		writeRunRead(this.getWorld().shared.getStore(), held, readRunEvents(held.outcome, text), this.at);
 		if (!wasFinished && actualityEnded(held.outcome.actuality)) for (const wake of held.waiters.splice(0)) wake();
 	}
+
+	/** The principal that performs a run: the one its caller proved, else the agent its call is attributed to, such as the test runner, else
+	 *  this instance, which starts the runs of a suite. */
+	private readonly performer = (): string => inCall()?.principal ?? stepAttributedTo() ?? activeSitePrincipal(this.getWorld());
 
 	/** The time a record of a run is written at, as this process's clock reads it. A read of a run awaits the writes, so a write that fails
 	 *  fails the read with its cause. */
