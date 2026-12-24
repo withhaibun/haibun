@@ -328,6 +328,8 @@ export const features: TKirejiExport = {
 		page.waitFor(T["monitor-log-row-first"]),
 		"The monitor, the document and the client cache are captured together in the light theme and the dark theme, each as a wide window, a narrow window and a phone show them, for the view audit's comparison with the design review.",
 		captures.inEachTheme(),
+		"The three views at the largest text size fit each window as well.",
+		captures.atLargestText(),
 		click({ target: T["time-offset"] }),
 		page.waitFor(T["playback-play"]),
 		"A second press closes the popover again.",

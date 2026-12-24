@@ -437,10 +437,15 @@ export const DEFAULT_VIEWPORT = { width: 1280, height: 1024 } as const;
 /** The viewports a capture takes a page at: a wide window, a narrow window and a phone held upright, as the design review's
  *  captures state them. A phone's width puts a page under its narrow media queries. */
 export const CAPTURE_VIEWPORTS = { wide: { width: 1440, height: 900 }, narrow: { width: 900, height: 900 }, mobile: { width: 390, height: 844 } } as const;
-/** The states a located element reads as a boolean property, each the CSS its first element matches while it is in it:
- *  `focused` while it holds the keyboard's focus, and `checked` while a checkbox, a radio or an option is chosen, by its own
- *  state or as `aria-checked` states it. */
-export const ELEMENT_STATES = { focused: ":focus", checked: ':checked, [aria-checked="true"]' } as const;
+/** The states a located element reads as a boolean property, each the test the page runs on the elements located, which holds while the
+ *  first is in it: `focused` while it holds the keyboard's focus, `checked` while a checkbox, a radio or an option is chosen, by its own
+ *  state or as `aria-checked` states it, and `overflowing` while its content is wider than it is, as a page that scrolls sideways is
+ *  (WCAG 2.2, 1.4.10 Reflow). */
+export const ELEMENT_STATES = {
+	focused: (located: Element[]): boolean => located[0]?.matches(":focus") === true,
+	checked: (located: Element[]): boolean => located[0]?.matches(':checked, [aria-checked="true"]') === true,
+	overflowing: (located: Element[]): boolean => located[0] !== undefined && located[0].scrollWidth > located[0].clientWidth,
+} as const;
 export type TElementState = keyof typeof ELEMENT_STATES;
 const ELEMENT_STATE_NAMES = Object.keys(ELEMENT_STATES) as TElementState[];
 /** The Chromium arguments that render WebGL on the machine's GPU through ANGLE, by the platform's own graphics API: EGL on

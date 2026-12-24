@@ -214,7 +214,7 @@ chip.addEventListener("mouseenter", () => preview.hidden = false); chip.addEvent
 	it("locates a name whole where a target states it exactly, or by a glob where it states one, reads a literal of the union as page text or, as a CURIE, as a concern, and reads whether a box is checked, by its own state or its ARIA one", {
 		timeout: 20_000,
 	}, async () => {
-		const page = `<label><input type=checkbox checked>Note</label><label><input type=checkbox>Notebook</label><div role=checkbox aria-checked=true aria-label=Starred></div><p data-concern="t:lone">alone</p><p data-concern="shu:actions-bar">the bar</p>`;
+		const page = `<label><input type=checkbox checked>Note</label><label><input type=checkbox>Notebook</label><div role=checkbox aria-checked=true aria-label=Starred></div><div role=group aria-label=Clipped style="width:5em;overflow:hidden"><div style="width:20em">wide</div></div><p data-concern="t:lone">alone</p><p data-concern="shu:actions-bar">the bar</p>`;
 		const server = createServer((_request, response) => response.writeHead(200, { "content-type": "text/html" }).end(page));
 		await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
 		const { port } = server.address() as AddressInfo;
@@ -231,6 +231,10 @@ chip.addEventListener("mouseenter", () => preview.hidden = false); chip.addEvent
 			'variable the note.checked is "true"',
 			'variable the notebook.checked is "false"',
 			'variable the star.checked is "true"',
+			`set the page as ${DOMAIN_PAGE_LOCATOR} to "html"`,
+			`set the clipped group as ${DOMAIN_PAGE_ROLE} to "group${ROLE_NAMED}Clipped"`,
+			'variable the page.overflowing is "false"',
+			'variable the clipped group.overflowing is "true"',
 			`set the note boxes as ${DOMAIN_PAGE_ROLE} to "checkbox${ROLE_NAMED}${TARGET_MATCHING}Note*"`,
 			`set the whole note as ${DOMAIN_PAGE_ROLE} to "checkbox${ROLE_NAMED}${TARGET_MATCHING}Note"`,
 			'variable the note boxes.count is "2"',

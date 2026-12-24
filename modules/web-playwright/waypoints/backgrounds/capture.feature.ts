@@ -9,14 +9,17 @@
  *  application's library sets that preference through the page's controls. A mobile capture is the phone's viewport, without its touch pointer,
  *  since a context's device is fixed as the feature opens it. */
 import type { TKirejiExport } from "@haibun/core/kireji/derivations/withAction.js";
-import { CAPTURE_VIEWPORTS, DEFAULT_VIEWPORT } from "@haibun/web-playwright/domains.js";
+import { CAPTURE_VIEWPORTS, DEFAULT_VIEWPORT, DOMAIN_PAGE_LOCATOR } from "@haibun/web-playwright/domains.js";
 import { wayfareHeading } from "@haibun/core/lib/domains/feature-headings.js";
 
 const resizeTo = ({ width, height }: { width: number; height: number }): string => `resize window to ${width}x${height}`;
 
-/** The steps that screenshot the page at each capture viewport, then return it to the default viewport. */
+/** Holds where the page isn't wider than its window, so a reader doesn't scroll it sideways to read it (WCAG 2.2, 1.4.10 Reflow). */
+const fitsItsWidth = `variable ${DOMAIN_PAGE_LOCATOR}:"html".overflowing is "false"`;
+
+/** The steps that screenshot the page at each capture viewport, where it fits the window's width, then return it to the default viewport. */
 export const viewportCaptures: readonly string[] = [
-	...Object.values(CAPTURE_VIEWPORTS).flatMap((viewport) => [resizeTo(viewport), "page has settled", "take a screenshot"]),
+	...Object.values(CAPTURE_VIEWPORTS).flatMap((viewport) => [resizeTo(viewport), "page has settled", "take a screenshot", fitsItsWidth]),
 	resizeTo(DEFAULT_VIEWPORT),
 ];
 
@@ -27,7 +30,7 @@ export const capture = {
 
 export const backgrounds: TKirejiExport = {
 	"Page captures": [
-		"A capture screenshots the page as a wide window, a narrow window and a phone show it. Each screenshot follows the page's settling, and the page returns to its default size after the last one.",
+		"A capture screenshots the page as a wide window, a narrow window and a phone show it. Each screenshot follows the page's settling, and the page fits the width of each window, so a reader never scrolls it sideways. The page returns to its default size after the last one.",
 		wayfareHeading("Capture the page wide, narrow and mobile"),
 		...viewportCaptures,
 		`waypoint ${capture.atEachViewport()}`,
