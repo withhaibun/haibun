@@ -21,6 +21,7 @@ import { ActionSchema } from "@haibun/core/lib/domains/actions.js";
 import { stepMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
 import { pageDrawer } from "../../controllers/page-cell-controller.js";
 import { PAGE_DRAWER } from "../../domains/settings.js";
+import { AUTHORITY_LABEL } from "./shu-chat-message.js";
 import { SHU_TARGETS } from "../../../domains/concern-targets.js";
 import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
 
@@ -145,12 +146,12 @@ describe("a refused call of a branch that runs under an assertion set", () => {
 });
 
 describe("the turns' authority", () => {
-	it("is in the question settings under Authority rather than up front", async () => {
+	it("is in the question settings under Authority rather than up front, with the key that delegates to the next turns", async () => {
 		conversationState.set({ ...CLOSED_CONVERSATION, asked: { ...ENDED_TURN, refused: [] } });
 		const el = await anAsk(true);
 		expect(el.shadowRoot?.querySelector(".turn-authority"), "the turn wasn't refused a call, so the authority isn't up front").toBeNull();
-		const authority = within(drawer.root, `${SHU_TAG.FIELD}[label="Authority"]`);
-		expect(within(authority, targetSelector(SHU_TARGETS["turn-held"])).textContent).toContain(HELD);
+		const authority = within(drawer.root, `${SHU_TAG.FIELD}[label="${AUTHORITY_LABEL}"]`);
+		expect(authority.textContent).toContain("this key delegates to them");
 	});
 });
 

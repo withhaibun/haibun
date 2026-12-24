@@ -76,7 +76,7 @@ export function transcript(conversation: TConversationState, onTurn: string | un
 	const { onPath, first, others } = branch(turns, onTurn);
 	const otherFirst = others.get(START);
 	return turns.flatMap((turn): TTranscriptEntry[] => {
-		const { key, askId, inReplyTo, status, progress, context, calls } = turn;
+		const { key, askId, inReplyTo, status, progress, context, calls, delegated, refused } = turn;
 		const shown = onPath.has(key);
 		const asked = Date.parse(turn.generatedAtTime);
 		const askedAt = Number.isFinite(asked) ? asked : undefined;
@@ -95,6 +95,8 @@ export function transcript(conversation: TConversationState, onTurn: string | un
 					recordId: askId ?? undefined,
 					context: [],
 					calls: [],
+					delegated: [],
+					refused: [],
 					spinnerStatus: "",
 					spinnerVisible: false,
 					// The first question shown carries the branch that another first question starts.
@@ -113,6 +115,8 @@ export function transcript(conversation: TConversationState, onTurn: string | un
 					recordId: turn.sayId,
 					context,
 					calls,
+					delegated,
+					refused,
 					// The spinner states that the turn is sending until the turn reports its progress.
 					spinnerStatus: progress === "" ? SENDING : progress,
 					spinnerVisible: running,

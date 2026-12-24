@@ -87,6 +87,7 @@ export const {
 	"chat-fork": plain("The control that forks the conversation from a question, sending the question again as it was"),
 	"chat-edit": plain("The control that forks the conversation after putting a question in the input to edit"),
 	"chat-carries": plain("The records a question's bundle names, each a link"),
+	"chat-replies-to": plain("The turn a question replies to, as a link to its question's record"),
 	"turn-proved-assuming": plain("The statement that a call a reader ran beside a refused call was proved under the assertion set of its branch"),
 	"turn-run-refusal": plain("Why a call a reader ran beside a refused call was refused"),
 	"turn-ran": plain("The record of the step a reader ran beside a refused call, which the next question carries"),
@@ -105,7 +106,7 @@ export const {
 	"part-unloaded": plain("The refusal that states a part of the page didn't load and why, with the control that reloads the page"),
 	"chat-assume-refusal": plain("Why the hypothesis of a discussion wasn't written"),
 	"turn-run": plain("The control that runs a refused call with the page's key"),
-	"turn-held": plain("The statement of the actions the last turn held"),
+	"turn-held": plain("The actions a turn was delegated, and the calls it was refused"),
 
 	// A row of toggle chips, which every group of chips renders through.
 	"chip-group-body": keyed("A chip's body, which opens its panel, by the name of what the chip shows"),

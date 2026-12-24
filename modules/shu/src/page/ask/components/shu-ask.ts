@@ -96,6 +96,7 @@ import "../../components/shu-combobox.js";
 import { LinkCompletionController } from "../../controllers/link-completion-controller.js";
 import { linkVocabulary, searchLinkTargets } from "../../controllers/read-controller.js";
 import { joined } from "../../components/joined.js";
+import { AUTHORITY_LABEL } from "./shu-chat-message.js";
 import { emptyState, waitingTpl } from "../../components/empty-state.js";
 import { linkCompletionTemplate } from "../../components/link-completion.js";
 import "../../components/shu-field.js";
@@ -121,8 +122,6 @@ export const FORK_STARTS_BRANCH = "Send starts a new branch from that question."
 /** The phrase that states a discussion is a branch of its turn, where the question replies to one. */
 export const AS_BRANCH_OF_TURN = "as a branch of its turn";
 const ATTACH_TITLE = "Add files to the question";
-/** The label of the question settings' field that states what these turns may do. */
-const AUTHORITY_LABEL = "Authority";
 /** The session selector's choice that leaves the conversation, so the next question starts a session. */
 export const NEW_CONVERSATION: TComboboxOption = { value: "new", label: "new conversation" };
 
@@ -592,24 +591,20 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 	}
 
 	/**
-	 * What these turns may do, in the question settings under Authority: what the last turn was delegated, and what the reader
-	 * allowed, each with the control that withdraws it.
+	 * What the next turns may do, in the question settings under Authority: what the reader allowed, each with the control that withdraws it. Each turn's
+	 * message states what that turn was delegated and refused.
 	 */
-	private authorityTemplate(asked: TAskedTurn | null): TemplateResult {
+	private authorityTemplate(): TemplateResult {
 		const allowed = turnAllowance.get();
-		const delegated = asked === null ? [] : asked.delegated;
 		return html`<shu-field label=${AUTHORITY_LABEL}>
 			<div class="authority">
-				${delegated.length > 0 ? html`<p data-concern=${SHU_CONCERNS["turn-held"]}>The last turn was delegated ${delegated.map((action, i) => html`${i ? ", " : ""}${actionRef(action)}`)}.</p>` : nothing}
 				${
 					allowed.length > 0
 						? html`<p>These turns are also allowed:</p>
 							<ul>
 								${allowed.map((action) => html`<li>${actionRef(action)} <button type="button" value=${action} @click=${this.onWithdraw}>Withdraw</button></li>`)}
 							</ul>`
-						: delegated.length === 0
-							? html`<p>These turns can use the actions that <button type="button" @click=${openAuthority}>this key</button> delegates to them.</p>`
-							: nothing
+						: html`<p>These turns can use the actions that <button type="button" @click=${openAuthority}>this key</button> delegates to them.</p>`
 				}
 			</div>
 		</shu-field>`;
@@ -688,7 +683,7 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 				<shu-field label=${TOOL_CALLS_LABEL} title="The most rounds of tool calls a turn makes. A round is one reply from the model with the calls it requests. A turn that uses every round without a response fails. With 0, the model is offered no tools.">
 					<input class="tool-limit" type="number" ${labelledAs(TOOL_CALLS_LABEL)} min=${TOOL_LIMIT_MIN} max=${ASK_TOOL_LIMIT_MOST} step="1" .value=${String(this.state.toolLimit)} data-concern=${SHU_CONCERNS["tool-limit"]} @change=${this.onToolLimitChange}>
 				</shu-field>
-				${this.authorityTemplate(conversation.asked)}
+				${this.authorityTemplate()}
 		`;
 	}
 

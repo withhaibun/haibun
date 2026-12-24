@@ -23,6 +23,7 @@ import {
 	CONVERSATION_OPENING,
 	NOT_STARTED,
 	REQUEST_EVENTS,
+	NOTHING_STATED,
 	SENDING,
 	TURN_IN_FLIGHT,
 	inFlight,
@@ -161,12 +162,12 @@ describe("each move of the conversation", () => {
 		const moved = transition(AT.opening, { type: "open", session: question("0.2.1") });
 		expect(transition(moved, EVENT.read)).toBe(moved);
 		expect(transition(AT.closed, EVENT.read)).toBe(AT.closed);
-		expect(AT.open.turns).toEqual([{ ...readBack(FIRST), progress: "", context: [], calls: [], assuming: null }]);
+		expect(AT.open.turns).toEqual([{ ...readBack(FIRST), ...NOTHING_STATED, assuming: null }]);
 	});
 
-	it("`read` takes each turn's context lines and calls from the store's copy, and keeps the page's lines where the store doesn't state them", () => {
+	it("`read` takes each turn's context lines and calls from the store's copy, and keeps what the page held where the store doesn't state it", () => {
 		const stored = { ...CALL, ok: false };
-		const ended = run(EVENT.open, EVENT.read, EVENT.ask, EVENT.started, EVENT.recorded, EVENT.status, EVENT.context, EVENT.called, EVENT.ended);
+		const ended = run(EVENT.open, EVENT.read, EVENT.ask, EVENT.started, EVENT.recorded, EVENT.status, EVENT.context, EVENT.called, EVENT.refused, EVENT.ended);
 		const read = transition(ended, {
 			type: "read",
 			session: SESSION,
@@ -175,7 +176,8 @@ describe("each move of the conversation", () => {
 				{ ...readBack("0.1.2", FIRST), response: "the store's answer", calls: [stored] },
 			],
 		});
-		expect(read.turns.at(-1)).toMatchObject({ askId: question("0.1.2"), response: "the store's answer", progress: "", context: ["context sent"], calls: [stored] });
+		const kept = { progress: "", context: ["context sent"], delegated: DELEGATED, refused: [REFUSED] };
+		expect(read.turns.at(-1)).toMatchObject({ askId: question("0.1.2"), response: "the store's answer", calls: [stored], ...kept });
 		expect(read.turns.at(0), "a turn another page sent shows the context and calls its records state").toMatchObject({
 			askId: question(FIRST),
 			context: ["recorded context"],

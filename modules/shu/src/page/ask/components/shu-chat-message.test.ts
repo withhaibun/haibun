@@ -12,11 +12,13 @@ import { currentSubjectState } from "../../controllers/subject-controller.js";
 import { scopeEntry } from "../../derivations/current-subject.js";
 import { SCOPE } from "../../domains/current-subject.js";
 import { followPaneLink } from "../../components/ref-navigation.js";
-import { ChatMessageSchema, FORK_CONTROLS, ROLE_TITLE, ShuChatMessage } from "./shu-chat-message.js";
+import { AUTHORITY_LABEL, ChatMessageSchema, FORK_CONTROLS, ROLE_TITLE, ShuChatMessage } from "./shu-chat-message.js";
 import { rendererLoaded } from "../../controllers/markdown-renderer-controller.js";
 import { SHU_EVENT, SHU_TAG } from "../../../domains/elements.js";
 import "../../components/shu-ref-element.js";
-import { NOTE_LABEL, PRINCIPAL_LABEL } from "@haibun/core/lib/domains/resources.js";
+import { LinkRelations, NOTE_LABEL, PRINCIPAL_LABEL } from "@haibun/core/lib/domains/resources.js";
+import { ActionSchema } from "@haibun/core/lib/domains/actions.js";
+import { expandedIri } from "@haibun/core/lib/domains/vocabularies.js";
 import { REF_DENOTES } from "@haibun/core/lib/domains/references.js";
 import { markdownRef } from "@haibun/core/lib/mdld/domains/typed-links.js";
 import { CHECK_YES, RETURNED_TO_CALLER } from "@haibun/core/lib/domains/protocol.js";
@@ -38,6 +40,8 @@ const SETTLED = {
 	text: "",
 	context: [],
 	calls: [],
+	delegated: [],
+	refused: [],
 	spinnerStatus: "",
 	spinnerVisible: false,
 	spinnerSpinning: false,
@@ -62,6 +66,7 @@ const carried = (el: HTMLElement) =>
 
 beforeEach(() => {
 	currentSubjectState.set(INITIAL_SUBJECT);
+	declareSpec({ types: [NOTE_LABEL] });
 	document.addEventListener("click", followPaneLink, { capture: true });
 });
 afterEach(() => document.removeEventListener("click", followPaneLink, { capture: true }));
@@ -86,25 +91,41 @@ describe("the order a chat message reads in", () => {
 		expect(called?.compareDocumentPosition(answer as Node) ?? 0, "they precede the response").toBe(Node.DOCUMENT_POSITION_FOLLOWING);
 	});
 
-	it.each(["chat-context", "chat-calls"] as const)("keeps a message's %s disclosure open after an update and remount without opening another message's", async (disclosure) => {
-		const calls = [{ name: GET_INDIVIDUAL, ok: true, record: { persistedAs: "ToolCall", id: "tcall-1" }, performer: MODEL }];
-		const message = { id: "disclosure-turn:say", turn: "disclosure-turn", role: "llm", text: "First response", context: ["A source"], calls };
-		const target = targetSelector(SHU_TARGETS[disclosure]);
-		const el = await rendered(message);
-		const shown = el.querySelector<HTMLDetailsElement>(target);
-		if (shown === null) throw new Error(`the response doesn't have its ${disclosure} disclosure`);
-		shown.open = true;
-		shown.dispatchEvent(new Event("toggle"));
-		el.message = ChatMessageSchema.parse({ ...SETTLED, ...message, text: "Updated response" });
-		await el.updateComplete;
-		expect(el.querySelector<HTMLDetailsElement>(target)?.open).toBe(true);
-		pagePreferences().flush();
-		el.remove();
-		const reopened = await rendered(message);
-		expect(reopened.querySelector<HTMLDetailsElement>(target)?.open).toBe(true);
-		const other = await rendered({ ...message, id: "another-disclosure-turn:say", turn: "another-disclosure-turn" });
-		expect(other.querySelector<HTMLDetailsElement>(target)?.open).toBe(false);
+	it("states what the turn was delegated and refused, each action and step a link, and nothing where it was neither", async () => {
+		const [held, lacked] = [ActionSchema.parse("Read:private"), ActionSchema.parse("Example:act")];
+		const el = await rendered({ id: "m1", role: "llm", text: "an answer", delegated: [held], refused: [{ step: GET_INDIVIDUAL, action: lacked }] });
+		const authority = el.querySelector(targetSelector(SHU_TARGETS["turn-held"]));
+		expect(authority?.querySelector("summary")?.textContent).toBe(`${AUTHORITY_LABEL} (2)`);
+		expect([...(authority?.querySelectorAll(SHU_TAG.REF) ?? [])].map((ref) => JSON.parse(ref.getAttribute("linkTarget") ?? "{}"))).toEqual([
+			{ action: held },
+			{ method: GET_INDIVIDUAL },
+			{ action: lacked },
+		]);
+		expect((await rendered({ id: "m2", role: "llm", text: "an answer" })).querySelector(targetSelector(SHU_TARGETS["turn-held"]))).toBeNull();
 	});
+
+	it.each(["chat-context", "chat-calls", "turn-held"] as const)(
+		"keeps a message's %s disclosure open after an update and remount without opening another message's",
+		async (disclosure) => {
+			const calls = [{ name: GET_INDIVIDUAL, ok: true, record: { persistedAs: "ToolCall", id: "tcall-1" }, performer: MODEL }];
+			const message = { id: "disclosure-turn:say", turn: "disclosure-turn", role: "llm", text: "First response", context: ["A source"], calls, delegated: ["Read:private"] };
+			const target = targetSelector(SHU_TARGETS[disclosure]);
+			const el = await rendered(message);
+			const shown = el.querySelector<HTMLDetailsElement>(target);
+			if (shown === null) throw new Error(`the response doesn't have its ${disclosure} disclosure`);
+			shown.open = true;
+			shown.dispatchEvent(new Event("toggle"));
+			el.message = ChatMessageSchema.parse({ ...SETTLED, ...message, text: "Updated response" });
+			await el.updateComplete;
+			expect(el.querySelector<HTMLDetailsElement>(target)?.open).toBe(true);
+			pagePreferences().flush();
+			el.remove();
+			const reopened = await rendered(message);
+			expect(reopened.querySelector<HTMLDetailsElement>(target)?.open).toBe(true);
+			const other = await rendered({ ...message, id: "another-disclosure-turn:say", turn: "another-disclosure-turn" });
+			expect(other.querySelector<HTMLDetailsElement>(target)?.open).toBe(false);
+		},
+	);
 });
 
 describe("what a question carries", () => {
@@ -114,6 +135,16 @@ describe("what a question carries", () => {
 			{ kind: "entity", target: { persistedAs: "Email", id: "a@test.com" } },
 			{ kind: "domain", target: { domain: "Email" } },
 		]);
+	});
+
+	it("links the turn it replies to under the relation's own IRI, apart from the records it carries", async () => {
+		const el = await rendered({ id: "q3", role: "user", text: "and then", inReplyTo: "question-0.1.1" });
+		const line = el.querySelector(targetSelector(SHU_TARGETS["chat-replies-to"]));
+		expect(line?.querySelector("a")?.href).toBe(expandedIri(LinkRelations.IN_REPLY_TO.uri));
+		expect(JSON.parse(line?.querySelector(SHU_TAG.REF)?.getAttribute("linkTarget") ?? "{}")).toEqual({ persistedAs: NOTE_LABEL, id: "question-0.1.1" });
+		expect(carried(el)).toEqual([]);
+		const response = await rendered({ id: "a3", role: "llm", text: "an answer", inReplyTo: "question-0.1.1" });
+		expect(response.querySelector(targetSelector(SHU_TARGETS["chat-replies-to"])), "the response replies to its own question").toBeNull();
 	});
 
 	it("doesn't link a record for a response, or for a question that doesn't carry one", async () => {

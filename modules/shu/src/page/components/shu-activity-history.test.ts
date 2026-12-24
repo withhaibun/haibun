@@ -6,6 +6,8 @@
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { question, readBack } from "../ask/components/chat-pane.test-fake.js";
 import { setupShuTest } from "../../test/setup.js";
+import { declareSpec } from "../../test/catalog-fixture.js";
+import { NOTE_LABEL } from "@haibun/core/lib/domains/resources.js";
 import { conversationState, dispatchConversationEvent } from "../ask/controllers/conversation-controller.js";
 import { ShuActivityHistory } from "./shu-activity-history.js";
 import { timeCursor } from "../controllers/page-cell-controller.js";
@@ -49,6 +51,7 @@ describe("the actions bar's history", () => {
 	beforeEach(() => {
 		location.hash = "";
 		teardown = setupShuTest().teardown;
+		declareSpec({ types: [NOTE_LABEL] });
 		timeCursor.set(null);
 	});
 

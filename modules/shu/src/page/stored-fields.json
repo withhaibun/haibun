@@ -60,11 +60,15 @@
 			},
 			"callsOpen": {
 				"type": "boolean"
+			},
+			"authorityOpen": {
+				"type": "boolean"
 			}
 		},
 		"required": [
 			"contextOpen",
-			"callsOpen"
+			"callsOpen",
+			"authorityOpen"
 		]
 	},
 	"shu-class-browser": {

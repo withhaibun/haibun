@@ -19,7 +19,9 @@ import { SCOPE } from "../../domains/current-subject.js";
 import { SHU_ATTR, SHU_EVENT, SHU_TAG, ChatRoleSchema, type TChatRole } from "../../../domains/elements.js";
 import { defineElement } from "../../controllers/element-controller.js";
 import { MarkdownRendererController } from "../../controllers/markdown-renderer-controller.js";
-import { patternRef, recordRef, stepRef } from "../../components/shu-ref.js";
+import { actionRef, patternRef, recordRef, relationRef, stepRef } from "../../components/shu-ref.js";
+import { ActionSchema } from "@haibun/core/lib/domains/actions.js";
+import { LinkRelations } from "@haibun/core/lib/domains/resources.js";
 import { CalledSchema } from "@haibun/core/lib/domains/called.js";
 import { CHECK_YES, RETURNED_TO_CALLER, STATUS } from "@haibun/core/lib/domains/protocol.js";
 import { StepMethodSchema } from "@haibun/core/lib/steps/domains/step-method.js";
@@ -76,6 +78,10 @@ export const ChatMessageSchema = z.object({
 	context: z.array(z.string()),
 	/** The calls the turn made, each with the record of the call. */
 	calls: z.array(CalledSchema),
+	/** The actions the page delegated to the turn. */
+	delegated: z.array(ActionSchema),
+	/** The calls the turn was refused, each with the action it lacked. */
+	refused: z.array(z.object({ step: StepMethodSchema, action: ActionSchema })),
 	spinnerVisible: z.boolean(),
 	spinnerSpinning: z.boolean(),
 	/** Why the turn failed or stopped; unset for a turn that hasn't failed. */
@@ -95,6 +101,9 @@ export const ChatMessageSchema = z.object({
 	otherBranch: z.object({ recordId: z.string(), turn: z.string(), bundle: BundleSchema, count: z.number().int().min(1) }).optional(),
 });
 export type TChatMessage = z.infer<typeof ChatMessageSchema>;
+
+/** The label of what a turn may do: in the question settings for the next turns, and in a message for the turn it responds in. */
+export const AUTHORITY_LABEL = "Authority";
 
 const ROLE_LABEL: Record<TChatRole, string> = { user: "🧘", llm: "🤖" };
 /** What each role's icon names, as its tooltip states it. */
@@ -128,7 +137,7 @@ function activateRecord(label: string, id: string, turn: string, bundle: TBundle
 }
 
 export class ShuChatMessage extends ShuElement<typeof ChatMessageViewSchema> {
-	static override persistFields = ["contextOpen", "callsOpen"];
+	static override persistFields = ["contextOpen", "callsOpen", "authorityOpen"];
 
 	protected override get persistKey(): string | null {
 		return this.message?.turn === undefined ? null : JSON.stringify([this.message.recordType, this.message.id]);
@@ -165,7 +174,7 @@ export class ShuChatMessage extends ShuElement<typeof ChatMessageViewSchema> {
 	}
 
 	constructor() {
-		super(ChatMessageViewSchema, { contextOpen: false, callsOpen: false });
+		super(ChatMessageViewSchema, { contextOpen: false, callsOpen: false, authorityOpen: false });
 	}
 
 	/** Light DOM: parent column selectors must reach this element's children. */
@@ -242,6 +251,11 @@ export class ShuChatMessage extends ShuElement<typeof ChatMessageViewSchema> {
 							? html`<div class="chat-carries" data-concern=${SHU_CONCERNS["chat-carries"]}>about ${m.bundle.patterns.map(patternRef)}</div>`
 							: ""
 					}
+					${
+						m.role === "user" && m.inReplyTo !== undefined
+							? html`<div class="chat-carries" data-concern=${SHU_CONCERNS["chat-replies-to"]}>${relationRef(LinkRelations.IN_REPLY_TO.rel)} ${recordRef({ persistedAs: m.recordType, id: m.inReplyTo })}</div>`
+							: ""
+					}
 					${m.role === "llm" ? html`<shu-spinner .status=${renderer === undefined ? m.spinnerStatus : renderer.proseText(m.spinnerStatus, refContext)} .visible=${m.spinnerVisible} .spinning=${m.spinnerSpinning}></shu-spinner>` : ""}
 					${
 						// What the response was made of reads before the response: the context the turn carried and the calls it
@@ -262,6 +276,16 @@ export class ShuChatMessage extends ShuElement<typeof ChatMessageViewSchema> {
 									html`<ol>${m.calls.map(({ name, ok, record, performer }) => html`<li>${stepRef(StepMethodSchema.parse(name), `${ok ? CHECK_YES : RETURNED_TO_CALLER} ${name}`)} ${recordRef(record, "call record")} ${recordRef(performer, undefined, pageConcern("chat-call-performer"))}</li>`)}</ol>`,
 									this.state.callsOpen,
 									{ count: m.calls.length, onToggle: (callsOpen) => this.setState({ callsOpen }), concern: pageConcern("chat-calls") },
+								)
+							: ""
+					}
+					${
+						m.delegated.length + m.refused.length > 0
+							? disclosure(
+									AUTHORITY_LABEL,
+									html`<ol>${m.delegated.map((action) => html`<li>delegated ${actionRef(action)}</li>`)}${m.refused.map(({ step, action }) => html`<li>refused ${stepRef(step)}, which requires ${actionRef(action)}</li>`)}</ol>`,
+									this.state.authorityOpen,
+									{ count: m.delegated.length + m.refused.length, onToggle: (authorityOpen) => this.setState({ authorityOpen }), concern: pageConcern("turn-held") },
 								)
 							: ""
 					}

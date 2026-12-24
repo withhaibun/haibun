@@ -20,10 +20,10 @@ import { STATUS } from "@haibun/core/lib/domains/protocol.js";
 import { DENOTES, type TIndividualAddress } from "@haibun/core/lib/domains/references.js";
 import type { TRecord } from "../../domains/current-subject.js";
 
-/** What a turn emitted while it ran that its records don't hold. `progress` holds its latest status line, and its spinner
- *  shows that line. `context` holds the lines it sent. */
-type TTurnStated = { progress: string; context: string[] };
-export const NOTHING_STATED: TTurnStated = { progress: "", context: [] };
+/** What the page holds of a turn that its records don't. `progress` holds its latest status line, and its spinner shows that line. `context` holds the
+ *  lines it sent, `delegated` the actions the page delegated to it, and `refused` each call it was refused, once by its step and its arguments. */
+type TTurnStated = { progress: string; context: string[]; delegated: TAction[]; refused: TRefusedCall[] };
+export const NOTHING_STATED: TTurnStated = { progress: "", context: [], delegated: [], refused: [] };
 
 /** A turn as the store reads it back or as this page sends it, with what it emitted while it ran, and the assertion set it reads
  *  under, which is null where it reads none. Its question's record names it. A turn this page sends has a null `askId` until actuality records its question. The store's read states the
@@ -31,10 +31,9 @@ export const NOTHING_STATED: TTurnStated = { progress: "", context: [] };
  *  turn replaces them. */
 export type TTurn = Omit<TSessionTurn, "askId"> & { askId: string | null; assuming: TIndividualAddress | null } & TTurnStated;
 
-/** The turn this page sends. It adds the turn's session, the reason a reader gave to stop it, the actions the page
- *  delegated to it, and each refused action with the first call that needed it. The session is null for a first turn
- *  until actuality records its question. */
-export type TAskedTurn = TTurn & { session: string | null; stoppedBy: string; delegated: TAction[]; refused: TRefusedCall[] };
+/** The turn this page sends. It adds the turn's session and the reason a reader gave to stop it. The session is null for a first turn until actuality
+ *  records its question. */
+export type TAskedTurn = TTurn & { session: string | null; stoppedBy: string };
 
 export type TConversationState = {
 	status: "closed" | "opening" | "open";

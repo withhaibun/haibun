@@ -39,7 +39,7 @@ export function asksIn(conversation: TConversationState): boolean {
 const sameCall = (a: TRefusedCall, b: TRefusedCall): boolean => a.step === b.step && JSON.stringify(a.args) === JSON.stringify(b.args);
 
 /** The turn as the conversation holds it, without what only the page's request holds. */
-export function turnOf({ session: _session, stoppedBy: _stoppedBy, delegated: _delegated, refused: _refused, ...turn }: TAskedTurn): TTurn {
+export function turnOf({ session: _session, stoppedBy: _stoppedBy, ...turn }: TAskedTurn): TTurn {
 	return turn;
 }
 
@@ -90,8 +90,8 @@ function movedAsked(asked: TAskedTurn, event: TRequestEvent): TAskedTurn {
  * Returns the next state for any state and any event.
  *
  * `read` applies only to the session that is opening or open. A read that returns after the reader closed the
- * conversation or opened another session doesn't change the conversation. A turn the read returns keeps the context
- * lines and calls the page held for it, since the store doesn't hold them. `failed` applies only to the session that is
+ * conversation or opened another session doesn't change the conversation. A turn the read returns keeps what the page
+ * held of it that the store doesn't hold. `failed` applies only to the session that is
  * opening. `ask` is refused while a turn is in flight or the conversation is opening. It replaces a turn whose question
  * actuality didn't record. In a closed conversation it opens a conversation without a session. The page's turn moves on
  * its request's events whatever conversation is open. The first record of a first turn names the conversation that turn
@@ -108,11 +108,11 @@ export function transition(conversation: TConversationState, event: TConversatio
 			const assuming = new Map<string, TIndividualAddress | null>();
 			const turns = event.turns.map((turn) => {
 				// The response records the context lines its turn sent, so a turn whose response isn't written yet keeps the lines the page held.
-				const pageTurn = held.get(turn.askId);
-				const context = turn.context.length === 0 && pageTurn !== undefined ? pageTurn.context : turn.context;
+				const { context: sent, delegated, refused } = held.get(turn.askId) ?? NOTHING_STATED;
+				const context = turn.context.length === 0 ? sent : turn.context;
 				const reads = assumingOf(turn.bundle, assuming.get(turn.inReplyTo ?? "") ?? null);
 				assuming.set(turn.askId, reads);
-				return { ...turn, progress: "", context, assuming: reads };
+				return { ...turn, progress: "", context, delegated, refused, assuming: reads };
 			});
 			const read = { ...conversation, status: "open" as const, turns };
 			// The store's copy of the page's turn is newer once the turn has ended. Until then the page's copy is newer.
@@ -141,7 +141,6 @@ export function transition(conversation: TConversationState, event: TConversatio
 				session: event.session ?? null,
 				stoppedBy: "",
 				delegated: event.delegated,
-				refused: [],
 			};
 			const opened = conversation.status === "closed" ? { status: "open" as const, session: null } : {};
 			return withAsked({ ...conversation, ...opened, turns: conversation.turns.filter((turn) => turn.askId !== null), asked: next });
