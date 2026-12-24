@@ -22,11 +22,11 @@ import { proofOf } from "../derivations/proof.js";
 import type { TReasoner } from "../ports.js";
 import { readerOf } from "./reads.js";
 
-/** Returns the triples a reasoning's query selects from what its rules derive over the store. */
 /** The refusal of a record type that a rule treats as complete while the type doesn't declare its graph complete. */
 export const openGraphRefusal = (label: string): string =>
 	`the rules treat the ${label} records as complete, but the type ${label} doesn't declare its graph complete. Declare \`complete: true\` on ${label}'s topology, or read its facts with h:read.`;
 
+/** Returns the triples a reasoning's query selects from what its rules derive over the store. */
 export async function reason(
 	reasoner: TReasoner,
 	store: IQuadStore,

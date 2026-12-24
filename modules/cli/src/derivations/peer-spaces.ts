@@ -5,13 +5,13 @@
  */
 import path from "node:path";
 import type { TSpecl } from "@haibun/core/lib/actuality.js";
-import { REFUSAL_CAUSE, type TRefusalCause } from "@haibun/core/lib/domains/refusal.js";
-import { REMEDY, type TRemedy } from "@haibun/core/lib/transport/domains/rpc-wire.js";
+import { fieldRefusal, type TCausedRefusal } from "@haibun/core/lib/domains/refusal-terms.js";
+import { REMEDY } from "@haibun/core/lib/transport/domains/rpc-wire.js";
 import { INSTANCE_ORIGINS_ENV, INSTANCE_PORT_ENV } from "../domains/run.js";
 import { OWNER_KEYS_ENV, QUORUM_ISSUE, QUORUM_OPTION, SPACE_FIELD, statedQuorumOf, type TPeerSpace, type TPeerSpaceRequest } from "../domains/peer-space.js";
 
 /** A refusal of a space, with the field to correct and the reason a reader reads. */
-export type TSpaceRefusal = { refused: TRefusalCause; remedy: TRemedy; reason: string };
+export type TSpaceRefusal = TCausedRefusal & { reason: string };
 
 /** The message for a space name that resolves to a directory outside `spacesDir`. */
 export const spaceNameOutsideRefusal = (name: string, spacesDir: string): string => `the name of the space ${JSON.stringify(name)} leads to a directory outside ${spacesDir}`;
@@ -32,13 +32,12 @@ export function quorumOptionOf(declaring: readonly string[], quorum: number): { 
 	const [option, ...others] = declaring;
 	if (others.length > 0)
 		return {
-			refused: { cause: REFUSAL_CAUSE.invalid, field: SPACE_FIELD.template, issue: QUORUM_ISSUE.declaredTwice },
-			remedy: { do: REMEDY.edit, field: SPACE_FIELD.template },
+			...fieldRefusal(SPACE_FIELD.template, QUORUM_ISSUE.declaredTwice),
 			reason: `more than one of the template's steppers declares a quorum option: ${declaring.join(" and ")}. Choose a template whose steppers declare ${QUORUM_OPTION} once.`,
 		};
 	if (option === undefined && quorum > 1)
 		return {
-			refused: { cause: REFUSAL_CAUSE.invalid, field: SPACE_FIELD.quorum, issue: QUORUM_ISSUE.undeclared },
+			...fieldRefusal(SPACE_FIELD.quorum, QUORUM_ISSUE.undeclared),
 			remedy: { do: REMEDY.edit, field: SPACE_FIELD.template },
 			reason: `the space's quorum is ${quorum}, but none of the template's steppers declares ${QUORUM_OPTION}, so its instance would accept a single grant. Choose a template whose steppers declare it, or set the quorum to 1.`,
 		};

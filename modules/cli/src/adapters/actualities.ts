@@ -136,12 +136,12 @@ export function actualityConditions(c: Omit<TActualityConditions, "externalDirec
 
 /** The separator of the bases an actuality's line states. */
 const BASES_SEPARATOR = ", ";
-/** An actuality's place in the actualities file: the file, the machine, the conditions, the filter comma-joined, the digest of the
- *  present content of each dependency, the bases relative to the repository's top, comma-joined, which the actuality's line states,
- *  and each feature file's digest by its path. `digest` leaves the feature files out, so a change to one feature is a change to it alone. */
 /** The encoding of an actualities file and of a verification handed over. */
 const TEXT_ENCODING = "utf-8";
 
+/** An actuality's place in the actualities file: the file, the machine, the conditions, the filter comma-joined, the digest of the
+ *  present content of each dependency, the bases relative to the repository's top, comma-joined, which the actuality's line states,
+ *  and each feature file's digest by its path. `digest` leaves the feature files out, so a change to one feature is a change to it alone. */
 const VerificationSchema = z.object({
 	file: z.string(),
 	machine: z.string(),
@@ -292,7 +292,7 @@ export async function recordedFeatures(directory: string): Promise<TRecordedFeat
 	const top = await repositoryTop(directory, hashed);
 	if (top === undefined) throw new Error(noCheckoutRefusal(directory));
 	const recorded = new Map<string, TRecordedFeature>();
-	for (const at of listedFiles(top, [ACTUALITIES_FILE, `:(glob)**/${ACTUALITIES_FILE}`])) {
+	for (const at of listedFiles(top, [`:(glob)**/${ACTUALITIES_FILE}`])) {
 		const file = path.join(top, at);
 		const config = path.join(path.dirname(file), CONFIG_JSON);
 		for (const { actuality, features } of Object.values(readActualities(file)).flatMap(Object.values<TActualityEntry>)) {

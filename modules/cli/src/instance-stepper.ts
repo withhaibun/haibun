@@ -34,8 +34,8 @@
 import type { TRunSubject } from "./domains/run-subject.js";
 import { remainingWait } from "@haibun/core/lib/steps/pipelines/event-wait.js";
 import { shellEnvironment } from "@haibun/core/lib/actuality/domains/held-module-options.js";
-import { ACTION_BEGIN, actionRefused, REMEDY, refusalError, refusalSaid, refusedResult, type THandshake, type TRpcRefusal } from "@haibun/core/lib/transport/domains/rpc-wire.js";
-import { boundRefusal, fieldRefusal, REFUSAL_CAUSE, RefusalError, type TCausedRefusal } from "@haibun/core/lib/domains/refusal-terms.js";
+import { ACTION_BEGIN, actionRefused, REMEDY, refusalError, refusalSaid, refusedResult, type THandshake } from "@haibun/core/lib/transport/domains/rpc-wire.js";
+import { boundRefusal, fieldRefusal, REFUSAL_CAUSE, RefusalError, type TCausedRefusal, type TFieldRefusal } from "@haibun/core/lib/domains/refusal-terms.js";
 import { EXCEEDED_BOUND } from "@haibun/core/lib/domains/refusal.js";
 import { requireHeld, WRITE_FILES_ACTION } from "@haibun/core/lib/domains/storage-port.js";
 import { waitUntil } from "@haibun/core/lib/pipelines/polling.js";
@@ -146,8 +146,8 @@ import {
 	type TPeerSpaceRequest,
 } from "./domains/peer-space.js";
 import { peerSpaceTransition, SPACE_EVENT, type TSpaceEvent } from "./machines/peer-space.js";
-import { idleSpaces, isSpaceRefusal, provisionSpace, TEMPLATE_UNREAD } from "./pipelines/peer-spaces.js";
-import type { TServingSpace } from "./derivations/peer-spaces.js";
+import { idleSpaces, isSpaceRefusal, provisionSpace, templateUnread } from "./pipelines/peer-spaces.js";
+import type { TServingSpace, TSpaceRefusal } from "./derivations/peer-spaces.js";
 import type { TWakeListener } from "./ports.js";
 import { FORKS_HAIBUN } from "./domains/permission.js";
 import { OUTSIDE_ACTION } from "@haibun/core/lib/domains/vocabularies.js";
@@ -156,9 +156,8 @@ import { MEDIA_TYPE } from "@haibun/core/lib/domains/media-types.js";
 const READY_POLL_MS = 300;
 /** How long a launched instance or run has to respond to action.begin as ready, in ms, which the BEGIN_WITHIN_MS option declares as its default. */
 const BEGIN_WITHIN_MS = 60_000;
-/** The option a launch that doesn't respond in time names, and the fields of a launch that a refusal names for the person to correct. */
+/** The option a launch that doesn't respond in time names. */
 const BEGIN_WITHIN_MS_OPTION = "BEGIN_WITHIN_MS";
-const LAUNCH_FIELD = { where: "where", port: "port" } as const;
 /** How many runs this process holds at once, which the MAX_RUNNING option declares as its default: the processors this host holds, as a suite's lanes are bounded. */
 const MAX_RUNNING = os.availableParallelism();
 const STDERR_TAIL_CHARS = 4_000;
@@ -177,15 +176,12 @@ const WAKE_RETRY_AFTER_SECONDS = 2;
 /** The issue of a step that provisions a space where SPACES_DIR isn't stated. */
 const SPACES_DIR_UNSTATED = "unstated";
 
-/** What a launch returns: the instance it started, or the refusal that states why the instance didn't serve. */
-type TLaunched = z.output<typeof InstanceStartedSchema> | { refused: TRpcRefusal };
-/** Whether a launch's instance didn't serve. */
-const isRefused = (launched: TLaunched): launched is { refused: TRpcRefusal } => "refused" in launched;
-/** The refusal of an instance that didn't serve: its cause, the verdict of its handshake, which a waypoint's proof holds, and the field
- *  the person corrects. */
-const launchRefusal = (error: string, field: string): { refused: TRpcRefusal } => ({ refused: { error, verdict: VERDICT.refuted, remedy: { do: REMEDY.edit, field } } });
+/** What a launch returns: the instance it started, or the refusal that states why the instance didn't serve and names the field the person corrects. */
+type TLaunched = z.output<typeof InstanceStartedSchema> | TFieldRefusal;
+/** Whether a launch, or the wait for a child's handshake, was refused. */
+const isRefused = (outcome: TLaunched | THandshake): outcome is TFieldRefusal => "refused" in outcome;
 /** A launch's outcome as a step's result. */
-const launchResult = (launched: TLaunched) => (isRefused(launched) ? actionNotOK(launched.refused.error, { remedy: launched.refused.remedy }) : actionOKWithProducts(launched));
+const launchResult = (launched: TLaunched) => (isRefused(launched) ? refusedResult(launched) : actionOKWithProducts(launched));
 /** A supervised run: the child, its output tail, the outcome accrued from its events, its exit code, and the callbacks
  *  waiting for its features to finish. `ended` is null until the child exits. `naming` names the records of the levels of
  *  the child's actuality, `stated` holds what the actuality's record states of how it started, `subject` is the config the
@@ -209,17 +205,18 @@ type TRunRequest = {
 	hashed?: TRootHashes;
 };
 /** A run this process started, or why it didn't start with the exit status it takes: 0 where --once finds each feature current. */
-type TStarted = { held: TRun } | { ended: number; why: string; refusal?: TCausedRefusal };
+type TStarted = { held: TRun } | { ended: number; refusal: TCausedRefusal };
+
+/** The result of a step that a space's refusal refuses, with the reason a reader reads as its product. */
+const spaceRefused = ({ refused, remedy, reason }: TSpaceRefusal): TActionResult => actionRefused(refused, remedy, { products: { reason } });
 
 /** The exit status of a run whose process ended on a signal, and not by exiting. */
 const EXIT_SIGNALLED = -1;
 
 /** Whether a run didn't start. */
 const notStarted = (started: TStarted): started is Exclude<TStarted, { held: TRun }> => !("held" in started);
-/** The result of a step whose run didn't start. */
-const notStartedResult = ({ why, refusal }: Exclude<TStarted, { held: TRun }>) => (refusal === undefined ? actionNotOK(`start run: ${why}`) : refusedResult(refusal));
 /** A run that didn't start for `refusal`, with the exit status of a failure. */
-const notStartedFor = (refusal: TCausedRefusal): TStarted => ({ ended: 1, why: refusalSaid(refusal.refused, refusal.remedy), refusal });
+const notStartedFor = (refusal: TCausedRefusal): TStarted => ({ ended: 1, refusal });
 /** The products of a step that started `held`, named `run`, from the directory `where`. */
 const startedRunProducts = (run: string, where: string, filter: string, held: TRun) => ({
 	run,
@@ -529,7 +526,7 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 					const launched = await Promise.all(launches.map(({ where, port, hostId }) => this.launchedBy(step, { ...configIn("start instances", where), port, hostId, own: {} })));
 					const refused = launched.filter(isRefused);
 					const [first] = refused;
-					if (first !== undefined) return actionNotOK(refused.map((one) => one.refused.error).join("; "), { remedy: first.refused.remedy });
+					if (first !== undefined) return actionNotOK(refused.map((one) => one.refused.issue).join("; "), { remedy: first.remedy });
 					const instances = launched.filter((one) => !isRefused(one));
 					return actionOKWithProducts({ instances, ...counted(instances.length) });
 				},
@@ -611,7 +608,7 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 					// The filter is a caller's text, so it follows the end of the options and isn't read as one.
 					const args = ["-c", config, OPTION_ONCE, OPTIONS_END, bases.join(","), filter];
 					const started = await this.startRun({ run, args, cwd, port, standing, hostId: runHost, env, refusesRepeat: true });
-					if (notStarted(started)) return notStartedResult(started);
+					if (notStarted(started)) return refusedResult(started.refusal);
 					const { held } = started;
 					const products = actionOKWithProducts(startedRunProducts(run, dir, filter, held));
 					if (!standing) return products;
@@ -622,8 +619,11 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 					const said = held.tail.since(0).output.slice(-STDERR_TAIL_CHARS);
 					await supervisorPorts.processes.terminate(held.child);
 					this.runs.delete(run);
-					return actionNotOK(
-						`start run: "${run}" didn't complete the handshake as host ${hostId} on port ${port}: ${unregistered}. This process stopped it. Correct the cause shown in its output${said ? `\n${said}` : ""}`,
+					return refusedResult(
+						fieldRefusal(
+							unregistered.refused.field,
+							`"${run}" didn't complete the handshake as host ${hostId} on port ${port}: ${unregistered.refused.issue}. This process stopped it. Correct the cause shown in its output${said ? `\n${said}` : ""}`,
+						),
 					);
 				},
 			},
@@ -640,7 +640,7 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 					const env = runEnvironment(shellEnvironment(), 0, false, DEFAULT_HOST_ID, this.inheritedOptions());
 					const args = ["-c", config, ...statements.map((statement) => `${OPTION_STATEMENT}=${statement}`), OPTIONS_END, bases.join(",")];
 					const started = await this.startRun({ run, args, cwd: dir, port: 0, standing: false, hostId: DEFAULT_HOST_ID, env, refusesRepeat: false });
-					return notStarted(started) ? notStartedResult(started) : actionOKWithProducts(startedRunProducts(run, dir, "", started.held));
+					return notStarted(started) ? refusedResult(started.refusal) : actionOKWithProducts(startedRunProducts(run, dir, "", started.held));
 				},
 			},
 			showInstances: {
@@ -729,7 +729,7 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 			return 1;
 		}
 		if (notStarted(started)) {
-			if (started.ended !== 0) console.error(`${label} ${started.why}`);
+			if (started.ended !== 0) console.error(`${label} ${refusalSaid(started.refusal.refused, started.refusal.remedy)}`);
 			return started.ended;
 		}
 		const { held } = started;
@@ -849,24 +849,16 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 			// The child's launcher reads the same options, states the error and returns 1, which the caller reads as the child's exit and output.
 			return { handed: undefined };
 		}
-		const { start, verification, held } = read;
+		const { verification, held } = read;
 		if (label !== undefined) this.saidPlanned(label, command, read);
-		const what = `${start.featureFilter === undefined ? "every feature" : start.featureFilter.join(",")} in ${path.dirname(config)}`;
 		// A test run's dependencies hold as they were, which a note that they changed moves, so the refusal states both and calls that note.
 		const refusal = runStateRefusal(run, RUN_DEPENDENCIES.unchanged, RUN_DEPENDENCIES.changed, NOTE_CHANGED_STEP);
 		if (held !== undefined && verification !== undefined) await this.writeSkipped(config, naming, verification);
-		if (held !== undefined) return { refusal: { ended: held, why: `${what} is unchanged since it last ran, so it wasn't started`, refusal } };
+		if (held !== undefined) return { refusal: { ended: held, refusal } };
 		// The child records each outcome with the conditions it ran under, so a run whose features have one would repeat it.
-		const ran = refusesRepeat ? recordedOutcome(supervisorPorts, verification) : undefined;
-		if (ran === undefined) return { handed: command.parsed.dryRun ? read.planning : verification };
+		if (!refusesRepeat || recordedOutcome(supervisorPorts, verification) === undefined) return { handed: command.parsed.dryRun ? read.planning : verification };
 		if (verification !== undefined) await this.writeSkipped(config, naming, verification);
-		return {
-			refusal: {
-				ended: 1,
-				why: `${what} already ${ran} with its dependencies as they are now, so a new run would repeat that outcome. Change a dependency to run it again, or note that the group has changed.`,
-				refusal,
-			},
-		};
+		return { refusal: notStartedFor(refusal) };
 	}
 
 	/** Prints how many of a suite's config's features its plan runs again and how many hold as they were, as soon as the plan is read, for a run given --once. */
@@ -948,10 +940,10 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 	 * its steps as `on host {hostId}, <step>`, and it is dispatched and gated as a local step is. A run that doesn't serve
 	 * doesn't register steps, since it doesn't respond to a call.
 	 */
-	private async registerRunHost(held: TRun, port: number): Promise<string | undefined> {
+	private async registerRunHost(held: TRun, port: number): Promise<TFieldRefusal | undefined> {
 		const url = localOrigin(port);
 		const begun = await this.awaitBegin(url, false, () => runStopped(held));
-		if ("stopped" in begun) return begun.stopped;
+		if (isRefused(begun)) return begun;
 		await this.registerHost(url);
 		return undefined;
 	}
@@ -976,17 +968,16 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 	 *  that handshake. Where `serving` is true, a response is ready only once it states that the child serves. `stopped` reads
 	 *  the child's exit and its events, and returns why it stopped before it responded. The wait returns that reason where an
 	 *  attempt made after the child stopped doesn't respond as ready. */
-	private async awaitBegin(url: string, serving: boolean, stopped: () => string | undefined): Promise<THandshake | { stopped: string; field: string }> {
+	private async awaitBegin(url: string, serving: boolean, stopped: () => string | undefined): Promise<THandshake | TFieldRefusal> {
 		const { clock } = this.getWorld();
 		const withinMs = this.beginWithinMs();
-		const outcome = await waitUntil<THandshake | { stopped: string; field: string }>(clock, withinMs, READY_POLL_MS, async () => {
+		const outcome = await waitUntil<THandshake | TFieldRefusal>(clock, withinMs, READY_POLL_MS, async () => {
 			const reason = stopped();
 			const begun = await begins(url);
 			if (begun !== undefined && (begun.serving || !serving)) return begun;
-			if (reason !== undefined) return { stopped: reason, field: LAUNCH_FIELD.where };
-			return undefined;
+			return reason === undefined ? undefined : fieldRefusal(RUN_FIELD.where, reason);
 		});
-		return outcome === undefined ? { stopped: `${url} ${beginWithinRefusal(withinMs)}`, field: BEGIN_WITHIN_MS_OPTION } : outcome;
+		return outcome ?? fieldRefusal(BEGIN_WITHIN_MS_OPTION, `${url} ${beginWithinRefusal(withinMs)}`);
 	}
 
 	/** Returns a run's read once it exits, or, for a standing run, once it reports that its features finished, or fails after `limit` milliseconds.
@@ -1057,8 +1048,7 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 		const reached = {
 			seqPath: formatSeqPath(step.seqPath),
 			outcome: instanceServes(origin),
-			verdict: isRefused(launched) ? launched.refused.verdict : VERDICT.proved,
-			...(isRefused(launched) ? { error: launched.refused.error } : {}),
+			...(isRefused(launched) ? { verdict: VERDICT.refuted, error: launched.refused.issue } : { verdict: VERDICT.proved }),
 			lines: [],
 		};
 		await runAsInstance(async () => {
@@ -1102,12 +1092,12 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 		// Ready means serving: the instance's feature has executed every step that sets it up. Its port responds before then, and
 		// a caller that treated that response as ready would race the steps the feature executes after listening.
 		const begun = await this.awaitBegin(url, true, () => stoppedBeforeServing(dir, child, outcome, stderrTail));
-		if ("stopped" in begun) return launchRefusal(begun.stopped, begun.field);
+		if (isRefused(begun)) return begun;
 		// The handshake verifies that the child took the assigned host id. An unchecked wrong hostId would break seqPath and site uniqueness.
 		if (begun.hostId !== hostId)
-			return launchRefusal(
+			return fieldRefusal(
+				RUN_FIELD.port,
 				`instance at ${url} reports hostId ${begun.hostId} instead of the assigned ${hostId}. Another process may be using that port. Stop that process, or choose another port`,
-				LAUNCH_FIELD.port,
 			);
 		return { url, site: begun.site, hostId };
 	}
@@ -1129,14 +1119,10 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 			bases = templateIn(template);
 		} catch (e) {
 			if (e instanceof RefusalError) throw e;
-			return actionRefused(
-				{ cause: REFUSAL_CAUSE.invalid, field: SPACE_FIELD.template, issue: TEMPLATE_UNREAD },
-				{ do: REMEDY.edit, field: SPACE_FIELD.template },
-				{ products: { reason: errorDetail(e) } },
-			);
+			return spaceRefused(templateUnread(errorDetail(e)));
 		}
 		const provisioned = await provisionSpace(supervisorPorts, request, bases, path.resolve(spacesDir), recordTime(this.getWorld()));
-		if (isSpaceRefusal(provisioned)) return actionRefused(provisioned.refused, provisioned.remedy, { products: { reason: provisioned.reason } });
+		if (isSpaceRefusal(provisioned)) return spaceRefused(provisioned);
 		await held?.listener?.close();
 		const { space, dir, config } = provisioned;
 		const provisionedSpace: TSpaceHeld = {
@@ -1149,7 +1135,7 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 		this.spaces.set(space.name, provisionedSpace);
 		await this.writeSpace(provisionedSpace);
 		const started = await this.startSpace(provisionedSpace);
-		return isRefused(started) ? actionNotOK(`provision the space ${space.name}: ${started.refused.error}`, { remedy: started.refused.remedy }) : actionOKWithProducts(started);
+		return launchResult(started);
 	}
 
 	/** Stops the space named `name` that this process provisioned: ends its instance where it serves, and doesn't listen on its port
@@ -1191,7 +1177,7 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 	 *  instance doesn't serve is stopped, and its port held for a wake. */
 	private async startSpace(held: TSpaceHeld): Promise<TLaunched> {
 		if (!this.moveSpace(held, SPACE_EVENT.start))
-			return launchRefusal(`the space ${held.space.name} is ${held.space.status}, and a space can be started only when it is stopped`, SPACE_FIELD.space);
+			return fieldRefusal(SPACE_FIELD.space, `the space ${held.space.name} is ${held.space.status}, and a space can be started only when it is stopped`);
 		await this.writeSpace(held);
 		await this.endWake(held);
 		const launched = await this.launch(held.launch, held.space.name);
@@ -1214,7 +1200,7 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 	private wake(held: TSpaceHeld): void {
 		if (held.space.status !== SPACE_STATUS.stopped || held.listener === null) return;
 		void this.startSpace(held).then(
-			(launched) => isRefused(launched) && this.getWorld().eventLogger.warn(`the space ${held.space.name} didn't start on a request to its port: ${launched.refused.error}`),
+			(launched) => isRefused(launched) && this.getWorld().eventLogger.warn(`the space ${held.space.name} didn't start on a request to its port: ${launched.refused.issue}`),
 			(e: unknown) => this.getWorld().eventLogger.warn(`the space ${held.space.name} didn't start on a request to its port: ${errorDetail(e)}`),
 		);
 	}

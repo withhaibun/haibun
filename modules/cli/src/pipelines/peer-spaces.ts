@@ -6,8 +6,7 @@
  */
 import path from "node:path";
 import { createSteppers, errorDetail, getStepperOptionName } from "@haibun/core/lib/domains/util.js";
-import { REFUSAL_CAUSE } from "@haibun/core/lib/domains/refusal.js";
-import { REMEDY } from "@haibun/core/lib/transport/domains/rpc-wire.js";
+import { fieldRefusal } from "@haibun/core/lib/domains/refusal-terms.js";
 import type { TSpecl } from "@haibun/core/lib/actuality.js";
 import type { AStepper, IHasOptions } from "@haibun/core/lib/astepper.js";
 import { PEER_SPACE_LEVEL, QUORUM_OPTION, SPACE_CONFIG, SPACE_FIELD, SPACE_STATUS, type TPeerSpace, type TPeerSpaceRequest } from "../domains/peer-space.js";
@@ -17,6 +16,8 @@ import { getConfigFromBase } from "./specl.js";
 
 /** The issue of a template whose config doesn't read or whose steppers don't load. */
 export const TEMPLATE_UNREAD = "template-unread";
+/** The refusal of a template that isn't there, doesn't read or doesn't load, for the reason `reason`. */
+export const templateUnread = (reason: string): TSpaceRefusal => ({ ...fieldRefusal(SPACE_FIELD.template, TEMPLATE_UNREAD), reason });
 
 /** A template a space is provisioned from: its config file, and the bases its instance runs, its directory first. */
 export type TTemplate = { config: string; bases: string[] };
@@ -43,11 +44,7 @@ export async function provisionSpace(
 			.filter((stepper) => (stepper as AStepper & IHasOptions).options?.[QUORUM_OPTION] !== undefined)
 			.map((stepper) => getStepperOptionName(stepper, QUORUM_OPTION));
 	} catch (e) {
-		return {
-			refused: { cause: REFUSAL_CAUSE.invalid, field: SPACE_FIELD.template, issue: TEMPLATE_UNREAD },
-			remedy: { do: REMEDY.edit, field: SPACE_FIELD.template },
-			reason: `the template ${template.config} couldn't be read, or its steppers couldn't be loaded: ${errorDetail(e)}`,
-		};
+		return templateUnread(`the template ${template.config} couldn't be read, or its steppers couldn't be loaded: ${errorDetail(e)}`);
 	}
 	const quorum = quorumOptionOf(declaring, request.quorum);
 	if ("refused" in quorum) return quorum;

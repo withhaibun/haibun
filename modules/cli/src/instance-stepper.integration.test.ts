@@ -71,7 +71,7 @@ import { EARL_LABEL, EARL_OUTCOME, TEST_SUBJECT_KIND, waypointTestCase } from "@
 import { INSTANCE_LABEL, instanceServes } from "./domains/instance.js";
 import { boundRefusal } from "@haibun/core/lib/domains/refusal-terms.js";
 import { EXCEEDED_BOUND } from "@haibun/core/lib/domains/refusal.js";
-import { RpcRefusalSchema, type TRemedy } from "@haibun/core/lib/transport/domains/rpc-wire.js";
+import { REMEDY, type TRemedy } from "@haibun/core/lib/transport/domains/rpc-wire.js";
 import { HOLDER_KIND } from "@haibun/core/lib/domains/caveats.js";
 import { SEQ_PATH_EDGE, SEQ_PATH_FIELD } from "@haibun/core/lib/seq-path.js";
 import { ACTUALITY_LEVELS, RECORDED_STATUS, STATUS } from "@haibun/core/lib/domains/protocol.js";
@@ -990,7 +990,7 @@ describe("launching an instance", () => {
 		expect(instances).toEqual([]);
 	});
 
-	it("returns a launch's refusal as a refusal of the wire, refuted, in place of the text of why the instance didn't serve", async () => {
+	it("refuses an instance whose handshake states another host id than the one it was given, and names the port to correct", async () => {
 		const supervisor = stepper();
 		const { where } = launchingBy(
 			supervisor,
@@ -998,8 +998,7 @@ describe("launching an instance", () => {
 			() => [],
 		);
 		const launched = await supervisor["launch"]({ dir: where, config: path.join(where, "config.json"), bases: [where], port: 8297, hostId: HOST_ID, own: {} }, null);
-		if (!("refused" in launched)) throw new Error("the launch served where its handshake states another host id");
-		expect(RpcRefusalSchema.parse(launched.refused)).toMatchObject({ verdict: "refuted", remedy: { do: "edit", field: "port" } });
+		expect(launched).toMatchObject({ refused: { cause: REFUSAL_CAUSE.invalid, field: "port" }, remedy: { do: REMEDY.edit, field: "port" } });
 	});
 
 	it("starts instances together, each forked before any serves, and returns each once every one serves", async () => {
