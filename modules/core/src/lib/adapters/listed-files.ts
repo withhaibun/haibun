@@ -12,11 +12,13 @@ import { errorDetail } from "../domains/util.js";
 const ROOT = ".";
 
 /** The environment for a git command that must read the repository of its own working directory: the variables a hook exports make
- *  git read the repository the hook itself runs in, so each git call that reads or builds another repository removes them. */
+ *  git read the repository the hook itself runs in, so each git call that reads or builds another repository removes them. A caller may name
+ *  any directory, and git runs the file monitor a repository's own configuration names as it lists the files, so the environment states none. */
 export function gitEnv(): NodeJS.ProcessEnv {
 	const env = { ...shellEnvironment() };
 	for (const name of ["GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_PREFIX", "GIT_OBJECT_DIRECTORY", "GIT_COMMON_DIR"]) delete env[name];
-	return env;
+	const stated = env.GIT_CONFIG_COUNT === undefined ? 0 : Number(env.GIT_CONFIG_COUNT);
+	return { ...env, GIT_CONFIG_COUNT: String(stated + 1), [`GIT_CONFIG_KEY_${stated}`]: "core.fsmonitor", [`GIT_CONFIG_VALUE_${stated}`]: "false" };
 }
 
 /** Runs a command in a repository and returns its stdout, trimmed. The environment is gitEnv(), so a command run inside a hook

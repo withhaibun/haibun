@@ -537,7 +537,8 @@ async function readTopFiles(top: string): Promise<TRepositoryFile[]> {
 		else if (stat.isFile()) files.push(file);
 	}
 	const plain = files.filter((f) => !unnameable(f));
-	const digests = plain.length ? (await git(top, ["hash-object", "--stdin-paths"], `${plain.join("\n")}\n`)).trim().split("\n") : [];
+	// A filter is a program the repository's own configuration names, and the digest is of the file's content.
+	const digests = plain.length ? (await git(top, ["hash-object", "--no-filters", "--stdin-paths"], `${plain.join("\n")}\n`)).trim().split("\n") : [];
 	const out = plain.map((file, i) => ({ file, digest: itemAt(digests, i) }));
 	for (const file of files.filter(unnameable)) out.push({ file, digest: sha256(nodeFS.readFileSync(path.join(top, file))) });
 	return [...out, ...links].sort((a, b) => (a.file < b.file ? -1 : 1));

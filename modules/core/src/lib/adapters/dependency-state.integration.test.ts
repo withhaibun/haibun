@@ -6,7 +6,7 @@ import { describe, it, expect, vitest } from "vitest";
 import { execFileSync } from "node:child_process";
 import nodeFS from "node:fs";
 import path from "node:path";
-import { gitEnv } from "./listed-files.js";
+import { gitEnv, listedFiles } from "./listed-files.js";
 import {
 	ACTUALITIES_FILE,
 	dependencyRoots,
@@ -48,6 +48,16 @@ describe("the state of a group's dependencies", () => {
 		expect(await wholeState([repo])).toEqual(before);
 		nodeFS.writeFileSync(path.join(repo, "features/a.feature"), "Feature: a, changed\n");
 		expect(await wholeState([repo])).not.toEqual(before);
+	});
+
+	it("is read without running a program that the repository's own configuration names, since a caller may name any directory of the host", async () => {
+		const repo = aRepository({ "a.txt": "a\n", ".gitattributes": "*.txt filter=own\n" });
+		const [program, ran] = [path.join(testTempDir("haibun-program-"), "program.sh"), path.join(testTempDir("haibun-ran-"), "ran")];
+		nodeFS.writeFileSync(program, `#!/bin/sh\necho "$0" >> '${ran}'\ncat\n`, { mode: 0o755 });
+		for (const setting of ["core.fsmonitor", "filter.own.clean"]) execFileSync("git", ["config", setting, program], { cwd: repo, env: gitEnv() });
+		await wholeState([repo]);
+		listedFiles(repo, [""]);
+		expect(nodeFS.existsSync(ran)).toBe(false);
 	});
 
 	it("reads each root once across the calls that share its hashed roots, and reads it again for a call that doesn't", async () => {
