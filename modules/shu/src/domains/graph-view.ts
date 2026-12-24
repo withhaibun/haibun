@@ -44,14 +44,13 @@ export type TViewAxioms = z.infer<typeof ViewAxiomsSchema>;
 /** The same axioms and view as a step's products carry them, beside hypermedia markers that a reader doesn't read. */
 export const ViewAxiomsProductsSchema = z.object(ViewAxiomsSchema.shape);
 
-/** The records a view presents, by type and id, and the access level at which their axioms are read. */
+/** The records a view presents, by type and id. */
 export const PresentedRecordsSchema = z
 	.object({
 		records: z
 			.array(z.object({ label: z.string(), id: z.string() }).strict())
 			.min(1)
 			.max(MAX_PAGE_ROWS),
-		accessLevel: AccessQueryLevelSchema,
 	})
 	.strict();
 export type TPresentedRecords = z.infer<typeof PresentedRecordsSchema>;

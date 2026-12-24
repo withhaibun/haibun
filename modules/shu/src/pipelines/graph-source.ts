@@ -202,10 +202,10 @@ function edgeRelOf(world: TWorld): (type: string, edge: string) => string {
 /**
  * The axioms of the records a view presents (L1): each record read with its edges through one windowed read (`recordsWithEdges`),
  * and the records its edges reach, as individuals with the facts their types declare, beside their classes and the link relations
- * of their edges. A record the store doesn't hold at the level isn't stated.
+ * of their edges. A record the caller doesn't read isn't stated.
  */
 export async function logicOf(world: TWorld, presented: TPresentedRecords): Promise<TRecordsAxioms> {
-	const read = await recordsWithEdges(world.shared.getStore(), presented.records, presented.accessLevel);
+	const read = await recordsWithEdges(world.shared.getStore(), presented.records, AccessQuery.all);
 	const concerns = new Map(Object.values(concernCatalogOf(world).persisted).map((concern) => [concern.label, concern]));
 	const nodes = new Map<string, GraphNode>();
 	const nodeOf = (vertex: Readonly<Record<string, unknown>>): GraphNode => {

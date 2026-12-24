@@ -1,6 +1,6 @@
 // The graph a page reads, over the store this instance holds: the values a filter offers for a type, one individual with the
 // edges its quads name, and the axioms of what a graph view shows.
-import { inTestStep, storeOfDomains, TEST_LEVELS } from "@haibun/core/lib/test/declared-types.js";
+import { inTestStep, OPEN_TEST_LEVELS, storeOfDomains, TEST_LEVELS } from "@haibun/core/lib/test/declared-types.js";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { getDefaultWorld, getTestWorldWithOptions, testWithWorld, warmSteppers } from "@haibun/core/lib/test/lib.js";
 import { LogicStepper } from "@haibun/core/lib/test/logic-stepper.js";
@@ -363,9 +363,9 @@ describe("the axioms of what a graph view shows", () => {
 		world.domains = { ...world.domains, ...mapDefinitionsToDomains([EMAIL_TYPE], resolveOrigin) };
 		world.runtime.steppers = [stepper];
 		await stepper.setWorld(world, world.runtime.steppers);
-		const store = storeOfDomains([EMAIL_TYPE], TEST_LEVELS);
+		const store = storeOfDomains([EMAIL_TYPE], OPEN_TEST_LEVELS);
 		await inTestStep("0.1", async () => {
-			await store.create({ accessLevel: Access.private, "@type": EMAIL, id: A, subject: "Roadmap", generatedAtTime: "2026-01-01T00:00:00Z" });
+			await store.create({ accessLevel: Access.public, "@type": EMAIL, id: A, subject: "Roadmap", generatedAtTime: "2026-01-01T00:00:00Z" });
 			await store.create({ accessLevel: Access.private, "@type": EMAIL, id: B, subject: "Re: Roadmap", generatedAtTime: "2026-01-02T00:00:00Z", inReplyTo: referenceTo(EMAIL, A) });
 		});
 		world.shared.getStore = () => store;
@@ -374,7 +374,6 @@ describe("the axioms of what a graph view shows", () => {
 				{ label: EMAIL, id: B },
 				{ label: EMAIL, id: "absent" },
 			],
-			accessLevel: Access.private,
 		};
 		const result = await runAuthorizedWith(RUN_AUTHORITY, async () => stepper.steps.showAxioms.action({ view: presented }));
 		if (!result.ok) throw new Error(result.errorMessage);

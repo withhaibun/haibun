@@ -46,7 +46,7 @@ import { frameOfNode, LITERAL_SHOWN_MAX, lineParts, linesOf, provenanceOf, statu
 import { classOfFrame, frameClaim, type TFrameClaim } from "../derivations/frame-claims.js";
 import { stateBadgeTpl } from "../../components/state-badge.js";
 import { callTrees, type TCallTree } from "../derivations/derivation-calls.js";
-import { AccessQuery, SEQ_PATH_LABEL } from "@haibun/core/lib/domains/resources.js";
+import { SEQ_PATH_LABEL } from "@haibun/core/lib/domains/resources.js";
 import { DerivationCallSchema } from "@haibun/logic/domains/logic.js";
 import { stepDerivation, type TBadgeDerivation } from "@haibun/core/lib/domains/state-badge.js";
 import { IndividualAddressSchema, individualRemedy, type TIndividualAddress } from "@haibun/core/lib/domains/references.js";
@@ -76,13 +76,8 @@ export const NO_CALL_VERDICT = "no verdict recorded";
 /** The accessible name of the list of a derivation's calls. */
 const CALLS_LABEL = "the calls of the derivation, each beneath the call that made it";
 /** What the pane is given: axioms, the id of a step's record, whose derivation the pane reads, a test requirement's record, whose
- *  verdict's derivation the pane reads, or the records a view presents, whose axioms the pane reads at the page's level. */
-const GraphSourcePaneSchema = z.union([
-	GivenAxiomsSchema,
-	z.object({ step: z.string() }),
-	z.object({ requirement: IndividualAddressSchema }).strict(),
-	PresentedRecordsSchema.pick({ records: true }),
-]);
+ *  verdict's derivation the pane reads, or the records a view presents, whose axioms the pane reads at every level its reader reads. */
+const GraphSourcePaneSchema = z.union([GivenAxiomsSchema, z.object({ step: z.string() }), z.object({ requirement: IndividualAddressSchema }).strict(), PresentedRecordsSchema]);
 export type TGraphSourcePane = z.input<typeof GraphSourcePaneSchema>;
 
 /** The source format a reader chose, and the frames whose reason a claim didn't hold they keep open. */
@@ -220,7 +215,7 @@ class ShuGraphSource extends ShuElement<typeof GraphSourceStateSchema> {
 		this.#evaluated = new Map();
 		this.#step = "step" in given ? given.step : undefined;
 		this.#requirement = "requirement" in given ? given.requirement : undefined;
-		this.#presented = "records" in given ? { records: given.records, accessLevel: AccessQuery.all } : undefined;
+		this.#presented = "records" in given ? given : undefined;
 		void this.#axioms.run();
 	}
 
