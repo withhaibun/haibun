@@ -38,7 +38,7 @@ import {
 	type AccessQueryLevel,
 	type TDomainDefinition,
 	type TDomainMembers,
-	type TReadable,
+	type TReadableUnposted,
 	AccessQuery,
 	isReadable,
 	LinkRelations,
@@ -182,9 +182,10 @@ export async function quadsOfRead(query: TGraphQuery, read: TPatternRead, declar
 }
 
 /** Reads a page of the records `readable` states of a store of quads, through its pattern read and its declarations. The page's query names and
- *  follows those records alone, and selects its page from them. */
-export async function readQuadRecords(query: TGraphQuery, read: TPatternRead, declarations: TReadDeclarations, readable: TReadable): Promise<TRecordsPage> {
-	const held = recordsOfQuads(await quadsOfRead(query, read, declarations)).filter((record) => isReadable(readable, record, () => true));
+ *  follows those records alone, and selects its page from them. The quads don't state which audience holds a record, so an audience's read isn't
+ *  one of these. */
+export async function readQuadRecords(query: TGraphQuery, read: TPatternRead, declarations: TReadDeclarations, readable: TReadableUnposted): Promise<TRecordsPage> {
+	const held = recordsOfQuads(await quadsOfRead(query, read, declarations)).filter((record) => isReadable(readable, record));
 	return readFromRecords(held, query, declarations);
 }
 

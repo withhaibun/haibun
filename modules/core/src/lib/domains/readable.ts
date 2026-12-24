@@ -38,14 +38,20 @@ export function readableBy<A = string>({ ceiling, audience, reads }: TReadBound<
 /** Whether a read returns every record, whatever its level, so a store applies no condition for it. */
 export const readsEveryRecord = ({ whole }: TReadable<unknown>): boolean => whole.length === ACCESS_BROADEST_FIRST.length;
 
+/** The records of a read that no audience confines. */
+export type TReadableUnposted = TReadable<never>;
+
 /** Whether a read returns the record of the type `label` stored at `level`. `posted` returns whether the read's audience holds the record,
- *  and is called for a record of the confined level alone. A read that doesn't return every record throws where the record states no level
- *  (`statedLevel`). A record whose type isn't stated isn't returned to a read confined to types. */
-export function isReadable(readable: TReadable<unknown>, record: { level: unknown; label?: string }, posted: () => boolean): boolean {
+ *  and is called for a record of the confined level alone. Only a read that no audience confines (`TReadableUnposted`) leaves it out. A read
+ *  that doesn't return every record throws where the record states no level (`statedLevel`). A record whose type isn't stated isn't returned
+ *  to a read confined to types. */
+export function isReadable(readable: TReadableUnposted, record: { level: unknown; label?: string }): boolean;
+export function isReadable(readable: TReadable<unknown>, record: { level: unknown; label?: string }, posted: () => boolean): boolean;
+export function isReadable(readable: TReadable<unknown>, record: { level: unknown; label?: string }, posted?: () => boolean): boolean {
 	if (readsEveryRecord(readable)) return true;
 	const level = statedLevel(record.level);
 	if (readable.whole.includes(level)) return true;
 	const { confined } = readable;
 	if (confined?.level !== level) return false;
-	return (confined.types === undefined || (record.label !== undefined && confined.types.includes(record.label))) && (confined.audience === undefined || posted());
+	return (confined.types === undefined || (record.label !== undefined && confined.types.includes(record.label))) && (confined.audience === undefined || posted?.() === true);
 }

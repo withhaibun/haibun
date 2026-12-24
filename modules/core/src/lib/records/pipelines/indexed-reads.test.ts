@@ -10,7 +10,7 @@ import { equalTo, heldAs, readQuadRecords } from "./record-reads.js";
 
 const [NOTE, BODY] = ["Note", "Body"];
 /** The records a reader without a limit reads. */
-const EVERY = readableBy({ ceiling: undefined }, AccessQuery.all);
+const EVERY = readableBy<never>({ ceiling: undefined }, AccessQuery.all);
 const [NAME, POSITION, SENSITIVE, TAG, CREATED] = ["name", "position", "sensitive", LinkRelations.TAG.rel, LinkRelations.GENERATED_AT_TIME.rel];
 const [IN_REPLY_TO, HAS_BODY] = [EDGE.inReplyTo, EDGE.hasBody];
 

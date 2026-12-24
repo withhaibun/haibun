@@ -788,12 +788,12 @@ export function readFromRecords(records: readonly THeldRecord[], read: TGraphQue
 	const filters = label === undefined || declared === undefined ? [] : query.filters.map((filter) => filterOf(filter, label, declared.surface.references, declarations.types));
 	const order = readOrder(query, declared?.defaultSort);
 	// The caller's bound already applies to `records`, among them the records the read names or follows, so the level the read states selects its page alone.
-	const selected = readableBy({ ceiling: undefined }, query.accessLevel);
+	const selected = readableBy<never>({ ceiling: undefined }, query.accessLevel);
 	const narrowed = reached(records, query).filter(
 		({ record }) =>
 			(query.label === undefined || record.label === query.label) &&
 			filters.every((holds) => holds(record)) &&
-			isReadable(selected, { level: record.level, label: record.label }, () => true) &&
+			isReadable(selected, { level: record.level, label: record.label }) &&
 			(query.after === undefined || compareHeld(record.id, query.after) > 0),
 	);
 	const ranked = query.idPrefix === undefined ? narrowed : firstIdsOfEachType(narrowed);

@@ -233,7 +233,7 @@ export class DeviceGraph implements TDeviceGraph {
 	}
 
 	within(limit: AccessLevel | undefined): TRecordReader {
-		const readable = readableBy({ ceiling: limit }, AccessQuery.all);
+		const readable = readableBy<never>({ ceiling: limit }, AccessQuery.all);
 		return { readRecords: (query) => readQuadRecords(query, (pattern) => this.query(pattern), this.declarations(), readable) };
 	}
 
@@ -265,10 +265,10 @@ export class DeviceGraph implements TDeviceGraph {
 		const types = opts.types;
 		const named = types === undefined ? await this.all() : (await Promise.all(types.map((namedGraph) => this.query({ namedGraph })))).flat();
 		const levels = levelsOf(named);
-		const readable = readableBy({ ceiling: undefined }, opts.accessLevel);
+		const readable = readableBy<never>({ ceiling: undefined }, opts.accessLevel);
 		const declarations = this.declarations();
 		return sliceOnlyPerType(
-			named.filter((q) => isReadable(readable, { level: levels.get(subjectKey(q)), label: q.namedGraph }, () => true)),
+			named.filter((q) => isReadable(readable, { level: levels.get(subjectKey(q)), label: q.namedGraph })),
 			opts.perTypeLimit,
 			[],
 			(type) => declarations.of(type),

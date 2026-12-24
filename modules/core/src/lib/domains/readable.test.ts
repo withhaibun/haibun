@@ -56,6 +56,15 @@ describe("which stored records a read returns", () => {
 	});
 });
 
+describe("a read whose store doesn't state which audience holds a record", () => {
+	it("isn't a read an audience confines, and returns no private record of one where a caller states it anyway", () => {
+		const unposted = { level: Access.private, label: LABEL };
+		expect(isReadable(readableBy<never>({ ceiling: undefined }, AccessQuery.private), unposted)).toBe(true);
+		// @ts-expect-error A read an audience confines states how a record is found to be posted in it.
+		expect(isReadable(readableBy({ ceiling: Access.private, audience: "urn:group:a" }, AccessQuery.all), unposted)).toBe(false);
+	});
+});
+
 describe("the limit of a requested level", () => {
 	it("reaches every level where every level is requested, and is the narrower of two limits where the caller has one", () => {
 		expect(levelsWithin(ceilingFor(AccessQuery.all))).toEqual(ACCESS_BROADEST_FIRST);
