@@ -159,6 +159,9 @@ type TTypeTerms = { label: string; classIri: NamedNode; fields: Map<string, TFie
 export type TRecordTerms = {
 	/** A type's records and their facts as quads, each record stated a member of its class. */
 	statements: (label: string, facts: readonly TFact[]) => Quad[];
+	/** The class of each record the objects of `quads` name, once each: a record's IRI states its type, whether or not a store holds
+	 *  the record. */
+	objectClasses: (quads: readonly Quad[]) => Quad[];
 	classIri: (label: string) => NamedNode;
 	/** The key of the field or edge whose IRI is `predicate` in the type of the record `individual` names, or undefined where the type doesn't declare one. */
 	keyOf: (individual: Term, predicate: Term) => string | undefined;
@@ -272,6 +275,10 @@ export function recordTerms(catalog: TConcernCatalog, context: Record<string, un
 			const { classIri } = typeOf(label);
 			const typed = [...new Set(facts.map(({ subject }) => subject))].map((id) => DataFactory.quad(individualOf(label, id), namedNode(RDF.type), classIri));
 			return [...typed, ...facts.map((fact) => DataFactory.quad(individualOf(label, fact.subject), fieldOf({ ...fact, namedGraph: label }).iri, objectOf(fact)))];
+		},
+		objectClasses: (quads) => {
+			const labels = new Map(quads.flatMap(({ object }) => [recordAt(object)].flatMap((named) => (named === undefined ? [] : [[object.value, named.persistedAs] as const]))));
+			return [...labels].map(([iri, label]) => DataFactory.quad(namedNode(iri), namedNode(RDF.type), typeOf(label).classIri));
 		},
 		keyOf: (individual, predicate) => keyIn(addressOf(individual).persistedAs, predicate),
 		patternOf: (subject, predicate) => {

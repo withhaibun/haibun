@@ -20,7 +20,7 @@ import { readDeclarationsOf } from "@haibun/core/lib/records/derivations/read-re
 import { RULE_SET } from "../domains/reasoning.js";
 import { quadsText } from "../derivations/n3.js";
 import { instanceChecked, REFUTED_BY, type TClaimScope } from "./claims.js";
-import { membershipRefuted, queryBasis } from "./members.js";
+import { factsOfTypes, membershipRefuted, queryBasis } from "./members.js";
 import { factsOfRecord, readerOf, recordsHoldingValues } from "./reads.js";
 import { explain } from "./reason.js";
 import type { TTranslatedCheck } from "./translated.js";
@@ -43,14 +43,6 @@ async function claimOf(scope: TClaimScope, subject: TRecordName, expression: str
 	return { subject, test, verdict, proof };
 }
 
-/** Returns the facts of the records of each of `labels`, as the records' terms state them, and the types whose reads stopped at the
- *  reasoning's ceiling. */
-async function factsOf(scope: TClaimScope, labels: readonly string[]): Promise<{ facts: string[]; truncated: string[] }> {
-	const terms = await queryBasis(scope.domains).termsOf(scope.records);
-	const reads = await Promise.all(labels.map(async (label) => ({ label, ...(await readerOf(scope.store).records(label)) })));
-	return { facts: reads.map(({ label, facts }) => quadsText(terms.statements(label, facts))), truncated: reads.flatMap(({ label, truncated }) => (truncated ? [label] : [])) };
-}
-
 /** Returns the records of `written` the query selects as subjects, by their curies. */
 async function selected(scope: TClaimScope, derived: readonly Quad[], written: readonly TRecordName[]): Promise<Set<string>> {
 	const terms = await queryBasis(scope.domains).termsOf(scope.records);
@@ -71,10 +63,10 @@ async function consistency(scope: TClaimScope, label: string, written: readonly 
 	const test = `the ${label} is consistent with the ontology`;
 	const basis = queryBasis(scope.domains);
 	const terms = await basis.termsOf(scope.records);
-	const { facts, truncated } = await factsOf(scope, [label]);
+	const { facts, truncated } = await factsOfTypes(scope.store, terms, [label]);
 	// Each record written is a member of its type, though it states a field of the type's only in its id.
 	const members = written.map((subject) => DataFactory.quad(terms.individualAt(curieOf(subject)), DataFactory.namedNode(RDF.type), terms.classIri(label)));
-	const records = [...facts, quadsText(members)].join("\n");
+	const records = [facts, quadsText(members)].join("\n");
 	const query = scope.reasoner.rules(RULE_SET.disjointnessQuery);
 	const clashing = await selected(scope, await claimChecks(scope.reasoner.rules(RULE_SET.owlRl), query, records, basis.ontologyFacts), written);
 	const claims = await Promise.all(

@@ -210,11 +210,18 @@ async function sourcesOf(
 	expression: TClassExpression,
 	checked: readonly string[],
 ): Promise<{ sources: string; truncated: string[] }> {
+	const { facts, truncated } = await factsOfTypes(store, terms, [...new Set([...basis.typesReached(expression), ...checked])]);
+	return { sources: [basis.axioms, basis.closure, facts].join("\n"), truncated };
+}
+
+/** Returns what the store states of the records of each of `labels`, as N3: their facts, and the class of each record an edge of theirs
+ *  reaches, so a restriction over the edge finds a target the store holds only as a reference; and the types whose reads stopped
+ *  at the reasoning's ceiling. */
+export async function factsOfTypes(store: IQuadStore, terms: TRecordTerms, labels: readonly string[]): Promise<{ facts: string; truncated: string[] }> {
 	const reader = readerOf(store);
-	const labels = [...new Set([...basis.typesReached(expression), ...checked])];
 	const reads = await Promise.all(labels.map(async (label) => ({ label, ...(await reader.records(label)) })));
-	const facts = reads.map(({ label, facts: read }) => quadsText(terms.statements(label, read)));
-	return { sources: [basis.axioms, basis.closure, ...facts].join("\n"), truncated: reads.flatMap(({ label, truncated }) => (truncated ? [label] : [])) };
+	const stated = reads.flatMap(({ label, facts }) => terms.statements(label, facts));
+	return { facts: quadsText([...stated, ...terms.objectClasses(stated)]), truncated: reads.flatMap(({ label, truncated }) => (truncated ? [label] : [])) };
 }
 
 /** Returns the premises by which K entails the record at `address` as a member of `text`: the axioms, the records' facts and the
@@ -315,15 +322,14 @@ async function disjointnessMet(
 ): Promise<TDisjointnessMet | undefined> {
 	const basis = queryBasis(domains);
 	const terms = await basis.termsOf(records);
-	const reader = readerOf(store);
-	const facts = await Promise.all(labels.map(async (label) => quadsText(terms.statements(label, (await reader.records(label)).facts))));
+	const { facts } = await factsOfTypes(store, terms, labels);
 	const { axiomOf, statedBy } = premisesIn(basis, terms);
 	const query = reasoner.rules(RULE_SET.disjointnessQuery);
 	const met = new Set<string>();
 	let disjoint: TDisjointnessMet["disjoint"] | undefined;
 	for (const supposed of frozenMembers(expression, subject, QUERY_NAMESPACE, irisOf(basis, terms))) {
 		const supposition = supposed.map(patternText);
-		const rules = [basis.axioms, basis.closure, ...facts, ...supposition].join("\n");
+		const rules = [basis.axioms, basis.closure, facts, ...supposition].join("\n");
 		const { proof } = await explain(reasoner, store, domains, records, { ruleSets: CLASS_RULE_SETS, rules, query, closedOver: [] });
 		if (proof.gives.length === 0) return undefined;
 		for (const read of extractedBy(proof)) if (!supposition.includes(patternText(read))) met.add(axiomOf(read));
