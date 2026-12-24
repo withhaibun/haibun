@@ -43,21 +43,23 @@ function itemsOf(page: Window, report: (said: string) => void): TItems {
 	}
 }
 
-/** Returns the preferences of `page`, stored for its origin. `report` receives why a page can't keep them. */
+/** Returns the preferences of `page`, stored for its origin. `report` receives why a page can't keep them, and what it removed. */
 export function storedPreferences(page: Window, report: (said: string) => void): TPreferences {
 	const items = itemsOf(page, report);
 	const held = new Map<string, { timer: ReturnType<typeof setTimeout>; write: () => void; fields: () => Record<string, unknown> }>();
 	const watchers = new Map<string, Set<(fields: Record<string, unknown> | undefined) => void>>();
 	const idOf = (tag: string, key: string): string => JSON.stringify([tag, key]);
 
-	/** Returns the instances a tag's item holds, and an empty record where the storage doesn't hold the item. Throws where the item
-	 *  holds something other than a record of instances, each a record of fields. */
+	/** Returns the instances a tag's item holds, and an empty record where the storage doesn't hold the item. An item that holds something other than a
+	 *  record of instances, each a record of fields, is removed and reported, so the page stores the tag's fields anew. */
 	const instancesOf = (tag: string): TInstances => {
 		const stored = items.getItem(storedFieldsKey(tag));
 		if (stored === null) return {};
 		const parsed = InstancesSchema.safeParse(jsonCarried(stored));
-		if (!parsed.success) throw new Error(`the stored item ${storedFieldsKey(tag)} doesn't hold a record of each instance's fields: ${errorDetail(parsed.error)}. Remove the item.`);
-		return parsed.data;
+		if (parsed.success) return parsed.data;
+		items.removeItem(storedFieldsKey(tag));
+		report(`the stored item ${storedFieldsKey(tag)} doesn't hold a record of each instance's fields (${errorDetail(parsed.error)}), so the page removed it.`);
+		return {};
 	};
 
 	/** Writes the instance's fields at the end of its tag's item, where the newest instances are kept, and removes an item left without instances. */

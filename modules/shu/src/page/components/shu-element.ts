@@ -87,7 +87,7 @@ export type TTapActions = Partial<Record<TTapAction, { applied: () => boolean; a
  *  and its press. */
 export type TColumnAction = { concern: TPageConcern; label: string; title: string; asks: TRecordStep["asks"]; locked: boolean; press: () => void };
 import { PreferencesController } from "../controllers/preferences-controller.js";
-import { reportToRun } from "../controllers/client-log-controller.js";
+import { discardStoredFields } from "../controllers/setting-controller.js";
 import { onStepsHeld, StepsChangedController } from "../controllers/registry-controller.js";
 import type { TContextPattern } from "@haibun/core/lib/conversation/domains/context-patterns.js";
 import { jsonScriptHtml, type TSafeHtml } from "../derivations/safe-html.js";
@@ -404,11 +404,7 @@ export abstract class ShuElement<T extends z.ZodObject> extends SignalWatcher(Li
 				const patch = Object.fromEntries(Object.entries(saved).filter(([name]) => !initial || !this.#dirtyFields.has(name)));
 				if (Object.keys(patch).length === 0) return;
 				const parsed = this._schema.safeParse({ ...(this.state as object), ...patch });
-				if (!parsed.success) {
-					this.#preferences.forget();
-					reportToRun(STORED_FIELDS_DISCARDED_LEVEL, STORED_FIELDS_SOURCE, storedFieldsDiscarded(element.tagName.toLowerCase(), errorDetail(parsed.error)));
-					return;
-				}
+				if (!parsed.success) return discardStoredFields(element.tagName.toLowerCase(), this.persistKey, parsed.error);
 				this.#restoring = true;
 				try {
 					this.setState(patch as Partial<z.infer<T>>);
@@ -775,17 +771,6 @@ export const stateWriteLead = (tag: string, write: string): string => `<${tag}> 
 
 /** The refusal of a state write the schema rejects, naming the element, the write and the cause. */
 export const stateWriteRefusal = (tag: string, write: string, cause: string): string => `${stateWriteLead(tag, write)}${cause}`;
-
-/** The source and the level of the report of stored fields a view removed. */
-export const STORED_FIELDS_SOURCE = "stored-fields";
-export const STORED_FIELDS_DISCARDED_LEVEL = "warn" as const;
-
-/** The start of the report of stored fields that the view's schema refuses, which the cause completes. */
-export const storedFieldsLead = (tag: string): string => `the fields stored for <${tag}> don't match its schema (`;
-
-/** The report of stored fields the view's schema refuses, as an earlier version of the view stored them: the view removed them and opens
- *  with its own state. */
-export const storedFieldsDiscarded = (tag: string, cause: string): string => `${storedFieldsLead(tag)}${cause}), so it removed them and opens with its own settings.`;
 
 /** The start of the refusal of an attribute write the state's field rejects, which the cause completes. */
 export const attributeWriteLead = (tag: string, field: string, name: string, val: unknown): string =>

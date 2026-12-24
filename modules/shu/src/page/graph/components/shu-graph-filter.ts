@@ -28,7 +28,7 @@ import { defineElement } from "../../controllers/element-controller.js";
 
 import { DEFAULT_PER_TYPE_LIMIT, MAX_PER_TYPE_LIMIT } from "../domains/snapshot.js";
 import { colorForType } from "../derivations/type-colors.js";
-import { storedFields } from "../../controllers/setting-controller.js";
+import { readStoredFields } from "../../controllers/setting-controller.js";
 import { getConcernCatalog, predicateIri, typeGroups } from "../../controllers/catalog-controller.js";
 import {
 	projectFilterClusters,
@@ -180,12 +180,9 @@ export class ShuGraphFilter extends ShuElement<typeof StateSchema> {
 	/** Hosts read this before their first fetch so the persisted overrides apply on initial load (without a second round-trip).
 	 * Reads the same persistFields store the instance restores from (per `scope`, the persist scope its graph scope states). Hosts
 	 * combine these overrides with the hidden groups via `effectiveHiddenTypes`: the default is
-	 * never persisted here. A field the store doesn't hold keeps its initial state; stored fields the schema refuses throw,
-	 * as the instance's own restore does. */
+	 * never persisted here. */
 	static getPersistedFilter(scope: string): TFilterReport {
-		const parsed = StateSchema.safeParse({ ...FILTER_INITIAL_STATE, ...storedFields(SHU_TAG.GRAPH_FILTER, scope) });
-		if (!parsed.success) throw new Error(`the fields stored for <${SHU_TAG.GRAPH_FILTER}> don't match its schema (${errorDetail(parsed.error)}). Remove its stored item.`);
-		return reportOf(parsed.data);
+		return reportOf(readStoredFields(SHU_TAG.GRAPH_FILTER, scope, StateSchema, FILTER_INITIAL_STATE));
 	}
 
 	/** What the filter selects as it is now. */

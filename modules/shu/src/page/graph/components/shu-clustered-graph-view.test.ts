@@ -9,11 +9,12 @@ import { ACCESS_SCOPE } from "@haibun/core/lib/records/domains/access-ring.js";
 import { clusteredGraphInitialState, clusteredGraphStateShape, graphHostOf, ShuClusteredGraphView } from "./shu-clustered-graph-view.js";
 import { SHU_EVENT, SHU_TAG } from "../../../domains/elements.js";
 import { SHU_CONCERNS, type TShuConcern } from "../../../domains/concern-targets.js";
-import { setupShuTest, stepsShown, type TShuTestHandle, refusalsIn } from "../../../test/setup.js";
+import { mounted, setupShuTest, stepsShown, storeFields, type TShuTestHandle, refusalsIn } from "../../../test/setup.js";
 import { catalogOf, declareRegistry } from "../../../test/catalog-fixture.js";
 import { READ_EARLIER } from "../../components/load-renders.js";
 import type { GraphSceneModel } from "../domains/scene-model.js";
-import { CLUSTERED_READ } from "../domains/snapshot.js";
+import { storedFields } from "../../controllers/setting-controller.js";
+import { CLUSTERED_READ, DEFAULT_PER_TYPE_LIMIT } from "../domains/snapshot.js";
 import { RECENCY_ALL } from "../derivations/graph-filter.js";
 import "./shu-polymorphic-graph-view.js";
 
@@ -58,7 +59,7 @@ describe("a graph view's reads", () => {
 	const cluster = { type: "Email", totalCount: 2, sampledCount: 2, omittedCount: 0, sampledSubjects: ["a", "b"], displayLabels: {} };
 	let handle: TShuTestHandle;
 	let refused: string | undefined;
-	let asked: Array<{ method: string; types: unknown }>;
+	let asked: Array<{ method: string; types: unknown; perTypeLimit: unknown }>;
 	let view: ReadsView;
 
 	beforeEach(async () => {
@@ -66,7 +67,7 @@ describe("a graph view's reads", () => {
 		asked = [];
 		handle = setupShuTest({
 			dispatch: (method, params) => {
-				asked.push({ method, types: params.types });
+				asked.push({ method, types: params.types, perTypeLimit: params.perTypeLimit });
 				if (refused === method) throw new Error(`${method} is refused`);
 				return { quads: [email("a"), email("b")], clusters: [cluster], taskStates: { tasks: [] } };
 			},
@@ -86,6 +87,14 @@ describe("a graph view's reads", () => {
 				detail: { overrides: {}, hiddenPredicates: [], perTypeLimit: 50, queries: {}, recency: { preset, scope: ACCESS_SCOPE.both } },
 			}),
 		);
+
+	it("reads the graph where the filter's stored fields don't match its schema, and removes them", async () => {
+		storeFields(SHU_TAG.GRAPH_FILTER, "", { perTypeLimit: 7, recencyScope: "neither" });
+		const opened = await mounted(document.createElement("reads-view") as ReadsView);
+		await vi.waitFor(() => expect(opened.subjects).toEqual(["a", "b"]));
+		expect(asked.at(-1)?.perTypeLimit).toBe(DEFAULT_PER_TYPE_LIMIT);
+		expect(storedFields(SHU_TAG.GRAPH_FILTER, "")).toBeUndefined();
+	});
 
 	it("names no type as the view opens, and the types it shows after that", async () => {
 		filterBy(RECENCY_ALL);

@@ -57,6 +57,19 @@ describe("a tag's stored fields", () => {
 		expect(seen).toEqual([{ size: 1 }, undefined]);
 	});
 
+	it("are removed, with a report, where the stored item doesn't hold each instance's fields, so the page opens and stores them anew", () => {
+		for (const item of ["not JSON", JSON.stringify(["a list"]), JSON.stringify({ "": "no fields" })]) {
+			window.localStorage.setItem(storedFieldsKey(PROBE), item);
+			const report = vi.fn();
+			const preferences = storedPreferences(window, report);
+			expect(preferences.read(PROBE, ""), item).toBeUndefined();
+			expect(report.mock.calls).toEqual([[expect.stringContaining(storedFieldsKey(PROBE))]]);
+			preferences.write(PROBE, "", () => ({ mode: "ask" }));
+			preferences.flush();
+			expect(read("")).toEqual({ mode: "ask" });
+		}
+	});
+
 	it("are held by the page where the browser refuses it storage, which it states", () => {
 		vi.spyOn(window, "localStorage", "get").mockImplementation(() => {
 			throw new DOMException("the site's storage is refused", "SecurityError");

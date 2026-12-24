@@ -5,10 +5,11 @@
 import type { ReactiveController, ReactiveControllerHost } from "lit";
 import type { THaibunLogLevel } from "@haibun/core/lib/domains/protocol.js";
 import { SHU_TAG } from "../../../domains/elements.js";
-import { INITIAL_WINDOW_SIZE, PAGE_SETTING_KEY, WindowSizeSchema } from "../../domains/settings.js";
-import { storedSetting, windowRows } from "../../derivations/settings.js";
-import { pageClock, pageEventStream, pageLiveReads, pagePreferences, timeCursor } from "../../root.js";
+import { INITIAL_WINDOW_SIZE, WindowSizeSchema } from "../../domains/settings.js";
+import { windowRows } from "../../derivations/settings.js";
+import { pageClock, pageEventStream, pageLiveReads, timeCursor } from "../../root.js";
 import { pageActualityGraph, selectValuesFor } from "../../controllers/read-controller.js";
+import { readSetting } from "../../controllers/setting-controller.js";
 import { componentOfView, declaredViews } from "../../controllers/catalog-controller.js";
 import { graphActualitySources, actualityRegistry, actualityReport } from "../root.js";
 import type { ActualitySource } from "../ports.js";
@@ -30,7 +31,7 @@ export const actualitySourceScope = (): Sources.TActualitySourceScope => ({
 	live: pageLiveReads(),
 	clock: pageClock(),
 	setCursor: (moment) => timeCursor.set(moment),
-	pageSize: windowRows(storedSetting(`<${SHU_TAG.WINDOW_SIZE}>`, WindowSizeSchema, pagePreferences().read(SHU_TAG.WINDOW_SIZE, PAGE_SETTING_KEY), INITIAL_WINDOW_SIZE)),
+	pageSize: windowRows(readSetting(SHU_TAG.WINDOW_SIZE, WindowSizeSchema, INITIAL_WINDOW_SIZE)),
 	report: actualityReport,
 });
 
