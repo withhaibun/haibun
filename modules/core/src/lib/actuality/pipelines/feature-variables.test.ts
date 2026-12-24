@@ -12,6 +12,7 @@ import {
 } from "./feature-variables.js";
 import type { TWorld } from "../domains/world.js";
 import { TFeatureStep } from "../../steps/domains/stepper.js";
+import { quotedTerm } from "../../steps/domains/quoted-term.js";
 import { HYPERMEDIA, Origin, TRACE_SEQ_PATH, TStepValue, EVENT_TYPE } from "../../domains/protocol.js";
 import { getDefaultWorld } from "../../test/lib.js";
 import { DOMAIN_JSON, DOMAIN_NUMBER, DOMAIN_STRING, registerDomains } from "../../domains/domains.js";
@@ -24,7 +25,7 @@ import type { IQuadStore } from "../../steps/ports.js";
 import { TEST_STEP } from "../../test/test-step.js";
 import { whoseItems, whoseQuery, type TListQuery, type TListStage } from "../../domains/lists.js";
 import type { TDomainMembers } from "../../domains/resources.js";
-import { PAGE_ROWS, satisfies, pageBound } from "../../steps/domains/quad-types.js";
+import { PAGE_ROWS, satisfies, pageBound, SHARED_GRAPH } from "../../steps/domains/quad-types.js";
 import { declareDomain, withResolvedOrigin } from "../../domains/declared-at.js";
 import { resolveOrigin } from "../../adapters/source-files.js";
 
@@ -573,6 +574,12 @@ describe("FeatureVariables", () => {
 			expect((await variables.resolveVariable({ term: "step.called", origin: Origin.defined }, bound)).value).toBe("Bound.step");
 			expect((await variables.resolveVariable({ term: "step.duration", origin: Origin.defined }, bound)).value).toBe(3);
 			expect((await variables.resolveVariable({ term: "step.called", origin: Origin.defined }, mockFeatureStep)).value).toBe("stored");
+		});
+
+		it("reads a field of the record whose id, as the quoted term of a CURIE, holds a quote", async () => {
+			const name = 'the "wide" view';
+			await variables.set({ term: name, value: "drawn", domain: DOMAIN_STRING, origin: Origin.var }, { in: "test", seq: [0], when: "test" });
+			expect((await variables.resolveVariable({ term: `${SHARED_GRAPH}:${quotedTerm(name)}.value`, origin: Origin.defined }, mockFeatureStep)).value).toBe("drawn");
 		});
 
 		it("reads a field of the record a CURIE names, with a quoted id that holds dots, and refuses a field its domain doesn't declare", async () => {

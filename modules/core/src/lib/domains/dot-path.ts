@@ -1,7 +1,9 @@
-/** Split a term like "result.total" into baseName and path segments. */
-/** A CURIE whose identifier is quoted, as `Domain:"report.txt"`, and the path after it. */
-const QUOTED_CURIE = /^([A-Za-z][\w-]*:"[^"]*")(?:\.(.+))?$/;
+import { QUOTED_SPAN } from "../steps/domains/quoted-term.js";
 
+/** A CURIE whose identifier is a quoted term, as `Domain:"report.txt"`, and the path after it. */
+const QUOTED_CURIE = new RegExp(String.raw`^([A-Za-z][\w-]*:${QUOTED_SPAN})(?:\.(.+))?$`);
+
+/** Returns the base a term such as `result.total` names, and the segments of the path after it. */
 export function parseDotPath(term: string): { baseName: string; pathSegments: string[] } {
 	// A CURIE's quoted identifier holds dots, so its path starts at the first dot after the closing quote.
 	const quoted = QUOTED_CURIE.exec(term);

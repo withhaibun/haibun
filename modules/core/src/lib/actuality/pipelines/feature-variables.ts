@@ -26,6 +26,7 @@ import { declaredRecordsReader } from "../../records/pipelines/declared-records.
 import { VARIABLE_FIELD, VARIABLE_LEVELS, VariableSchema, type TVariable } from "../../records/domains/variables.js";
 import { QuadStore, newStoreChain } from "../../steps/pipelines/quad-store.js";
 import { OBSCURED_VALUE, isSecretName } from "../../steps/domains/secrets.js";
+import { textOfQuotedTerm } from "../../steps/domains/quoted-term.js";
 import type { TSecrets } from "../../steps/ports.js";
 import { bracedName, namesInBraces } from "../../steps/derivations/named-vars.js";
 import { obscuredText } from "../../steps/derivations/obscured.js";
@@ -36,7 +37,7 @@ import { recordTime } from "../domains/record-time.js";
 import { actualityFeatureOf, formatRecordName } from "../domains/seq-path.js";
 import { type IQuadLayer, IQuadStore } from "../../steps/ports.js";
 import { listOrder, PAGE_ROWS, pageBound, quadObservations, SHARED_GRAPH } from "../../steps/domains/quad-types.js";
-import { recordOfCurie, referenceTo } from "../../records/domains/unit.js";
+import { recordOfCurie, referenceTo, type TRecordName } from "../../records/domains/unit.js";
 import { READ_STATES, isReadState } from "../../records/domains/individual-with-edges.js";
 import { withReadStates } from "../../records/pipelines/read-states.js";
 import { actingPrincipal } from "../../pipelines/principal.js";
@@ -51,6 +52,12 @@ export const statedValue = (value: unknown, secret: boolean | undefined): unknow
 /** The domain of a value a dot path reads from JSON: a number compares as a number, text as text, and a list, an object, a
  *  boolean or null as the JSON it is. */
 const jsonValueDomain = (value: unknown): string => (typeof value === "number" ? DOMAIN_NUMBER : typeof value === "string" ? DOMAIN_STRING : DOMAIN_JSON);
+
+/** The id of a record or a value a line's CURIE names, which the line writes as a quoted term where the id holds a character a term doesn't, such as a dot. */
+function statedId({ id }: TRecordName): string {
+	const quoted = textOfQuotedTerm(id);
+	return quoted === undefined ? id : quoted;
+}
 
 /** A variable that starts a next scope, with the record names of the steps that set it. */
 type TCarriedVariable = TStepValue & { generatedBy: string[] };
@@ -329,7 +336,7 @@ export class FeatureVariables {
 			this.world.domains[domainKey]?.properties !== undefined &&
 			persistedDomainOf(this.world.domains, named.label) === undefined
 		)
-			return { value: named.id.replace(/^"(.*)"$/s, "$1"), domain: domainKey, origin: Origin.var };
+			return { value: statedId(named), domain: domainKey, origin: Origin.var };
 		return undefined;
 	}
 
@@ -548,18 +555,16 @@ export class FeatureVariables {
 	private async curieDotPath(base: string, segments: string[]): Promise<TNavigateResult | { value: undefined; found: false }> {
 		const named = recordOfCurie(base);
 		if (named === undefined) return { value: undefined, found: false };
+		const id = statedId(named);
 		const persisted = persistedDomainOf(this.world.domains, named.label);
 		const field = itemAt(segments, 0);
 		if (persisted === undefined) {
 			const property = sourcePropertyOf(this.world.domains, this.domainKeyOfLabel(named.label), field);
-			return property === undefined
-				? { value: undefined, found: false }
-				: { value: await readSourceProperty(this.world, named.id.replace(/^"(.*)"$/s, "$1"), property, segments.slice(1)), found: true };
+			return property === undefined ? { value: undefined, found: false } : { value: await readSourceProperty(this.world, id, property, segments.slice(1)), found: true };
 		}
 		const { properties, edges } = persisted.topology;
 		const declared = [...Object.keys(properties), ...Object.keys(edges === undefined ? {} : edges), ...READ_STATES];
 		if (!declared.includes(field)) throw new Error(`${noPropertyRefusal(named.label, field)}. Its properties are: ${declared.join(", ")}`);
-		const id = named.id.replace(/^"(.*)"$/s, "$1");
 		const record = await this.store.readRecord({ label: named.label, schema: persisted.schema }, id, AccessQuery.all);
 		if (record === undefined || record === null) return { value: undefined, found: false };
 		// A record's staleness, held correction and task states are read states, which a read states beside its fields, to the call in force.

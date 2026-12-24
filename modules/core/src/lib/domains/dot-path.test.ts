@@ -6,6 +6,7 @@ describe("parseDotPath", () => {
 		["a simple term doesn't have segments", "foo", { baseName: "foo", pathSegments: [] }],
 		["the split is at the first dot", "result.total", { baseName: "result", pathSegments: ["total"] }],
 		["every later dot is a further segment", "result.vertex.subject", { baseName: "result", pathSegments: ["vertex", "subject"] }],
+		["a quoted id holds its dots and its escaped quotes", String.raw`File:"a \"b.c\" d".name.first`, { baseName: String.raw`File:"a \"b.c\" d"`, pathSegments: ["name", "first"] }],
 		["an empty term is an empty base", "", { baseName: "", pathSegments: [] }],
 	])("%s", (_, term, expected) => {
 		expect(parseDotPath(term)).toEqual(expected);
