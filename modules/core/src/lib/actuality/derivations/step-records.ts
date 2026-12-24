@@ -72,6 +72,26 @@ export type TStepRan = { ranVia: string; ranOn?: string };
 /** A step's record as its start writes it, and as its end writes it again with how it ended, at the level it states. */
 export type TStepRecord = Record<string, unknown> & TLeveledFields;
 
+/** What a record of actuality states at its start, whoever writes it: its name, the level of actuality it records (`type`), its line or its heading, who
+ *  may read it, and the time it began at, `at` (an ISO time). A nested step's record has the same level as its events, which is below the level of
+ *  actuality's own steps, so a reader of actuality isn't shown the calls of other readers. */
+const startedFields = (name: TRecordName, type: TActualityLevel, text: string, accessLevel: AccessLevel, at: string, nested: boolean | undefined): TStepRecord => ({
+	[SEQ_PATH_FIELD.id]: formatRecordName(name),
+	// The actuality feature that contains the step, as a field as well as the leading part of its id. A store filters on a field, so the steps of
+	// one feature of an actuality can be read, counted and spanned together.
+	[SEQ_PATH_FIELD.actuality]: name.actuality,
+	[SEQ_PATH_FIELD.generatedAtTime]: at,
+	[SEQ_PATH_FIELD.recordedAtTime]: at,
+	[SEQ_PATH_FIELD.stepText]: text,
+	[SEQ_PATH_FIELD.actionStatus]: RECORDED_STATUS.running,
+	[SEQ_PATH_FIELD.level]: stepLevel(nested),
+	[SEQ_PATH_FIELD.actualityLevel]: type,
+	[LinkRelations.ACCESS_LEVEL.rel]: accessLevel,
+});
+
+/** The id of the record that holds the step `name` names: the record of its scenario, or of the step whose statement it is. */
+const holderOf = ({ actuality, path }: TRecordName): string => formatRecordName({ actuality, path: path.slice(0, -1) });
+
 /** A step's record at its start, written at `at` (an ISO time), which is also its `generatedAtTime`. It states every field the
  *  SeqPath schema requires, so a reader that reads the record during the step reads a whole record. `sourcePath` names the file that states
  *  the step's line, where a package holds it. */
@@ -85,24 +105,13 @@ export function startRecord(
 	at: string,
 ): TStepRecord {
 	const params = paramsOf(featureStep);
+	const name: TRecordName = { actuality: actualityFeature, path: featureStep.seqPath };
 	const record: TStepRecord = {
-		[SEQ_PATH_FIELD.id]: formatRecordName({ actuality: actualityFeature, path: featureStep.seqPath }),
-		// The actuality feature that contains this step, as a field as well as the leading part of its id. A store filters on a
-		// field, so the steps of one feature of an actuality can be read, counted and spanned together.
-		[SEQ_PATH_FIELD.actuality]: actualityFeature,
-		[SEQ_PATH_FIELD.generatedAtTime]: at,
-		[SEQ_PATH_FIELD.recordedAtTime]: at,
-		[SEQ_PATH_FIELD.stepText]: featureStep.in,
+		...startedFields(name, EVENT_TYPE.step, featureStep.in, call.accessLevel, at, featureStep.isSubStep),
 		// The stepper and action that ran, beside the line's text. Without this field a step's record states only the
 		// words of the line.
 		[SEQ_PATH_FIELD.called]: calledOf(featureStep.action.stepperName, featureStep.action.actionName),
-		[SEQ_PATH_FIELD.actionStatus]: RECORDED_STATUS.running,
 		[SEQ_PATH_FIELD.ranVia]: ran.ranVia,
-		// A call made into a running instance is a step actuality records. Its record has the same level as its events. That
-		// level is below the level of actuality's own steps, so a reader of actuality isn't shown the calls of other readers.
-		[SEQ_PATH_FIELD.level]: stepLevel(featureStep.isSubStep),
-		[SEQ_PATH_FIELD.actualityLevel]: EVENT_TYPE.step,
-		[LinkRelations.ACCESS_LEVEL.rel]: call.accessLevel,
 		...(params === undefined ? {} : { [SEQ_PATH_FIELD.params]: params }),
 		...(call.askedIn === undefined ? {} : { [SEQ_PATH_EDGE.askedIn]: call.askedIn }),
 		...(call.attributedTo === undefined ? {} : { [SEQ_PATH_FIELD.attributedTo]: call.attributedTo }),
@@ -114,7 +123,7 @@ export function startRecord(
 		...(sourcePath === undefined ? {} : { [SEQ_PATH_FIELD.sourcePath]: sourcePath }),
 	};
 	if (featureStep.seqPath.length > 1) {
-		record[LinkRelations.PART_OF.rel] = formatRecordName({ actuality: actualityFeature, path: featureStep.seqPath.slice(0, -1) });
+		record[LinkRelations.PART_OF.rel] = holderOf(name);
 		const lastIndex = itemAt(featureStep.seqPath, featureStep.seqPath.length - 1);
 		if (lastIndex > 0) record[LinkRelations.PRECEDED_BY.rel] = formatRecordName({ actuality: actualityFeature, path: [...featureStep.seqPath.slice(0, -1), lastIndex - 1] });
 	}
@@ -197,34 +206,27 @@ function endedStatus(what: string, status: string | undefined): TRecordedStatus 
 	return recorded;
 }
 
-/** The name of the record of the line at `seqPath`, and of the record of the level that holds it. Throws where the seqPath doesn't name a line of a level. */
-function lineNames(naming: TLevelNaming, seqPath: string): { name: TRecordName; partOf: TRecordName } {
+/** The name of the record of the line at `seqPath` in the actuality `naming` names. Throws where the seqPath doesn't name a line of a feature's level. */
+function lineName(naming: TLevelNaming, seqPath: string): TRecordName {
 	const path = parseSeqPath(seqPath);
 	const [, featureNum, scenario] = path ?? [];
 	if (path === null || featureNum === undefined || scenario === undefined) throw new Error(`the line ${seqPath} has no feature number or no scenario number in its seqPath`);
-	return { name: { actuality: actualityFeatureOf({ key: naming.key, featureNum }), path }, partOf: levelName(naming, featureNum, scenario) };
+	return { actuality: actualityFeatureOf({ key: naming.key, featureNum }), path };
 }
 
 /** The id of the record of the line at `seqPath` in the actuality `naming` names. */
-export const lineRecordId = (naming: TLevelNaming, seqPath: string): string => formatRecordName(lineNames(naming, seqPath).name);
+export const lineRecordId = (naming: TLevelNaming, seqPath: string): string => formatRecordName(lineName(naming, seqPath));
 
 /**
  * The record of a line another process ran, from the event that ended it and the time it began, as a reader of that process's events writes
  * it. The process's own dispatch writes the whole record in its own store, and the event states what this one holds.
  */
 export function lineRecord(ended: TStepEndEvent, began: number, naming: TLevelNaming, accessLevel: AccessLevel): TStepRecord {
-	const { name, partOf } = lineNames(naming, ended.id);
+	const name = lineName(naming, ended.id);
 	const { stepperName, actionName } = ended;
 	const started: TStepRecord = {
-		[SEQ_PATH_FIELD.id]: formatRecordName(name),
-		[SEQ_PATH_FIELD.actuality]: name.actuality,
-		[SEQ_PATH_FIELD.stepText]: ended.in,
-		[SEQ_PATH_FIELD.actionStatus]: RECORDED_STATUS.running,
-		[SEQ_PATH_FIELD.generatedAtTime]: new Date(began).toISOString(),
-		[SEQ_PATH_FIELD.level]: stepLevel(isNestedEvent(ended)),
-		[SEQ_PATH_FIELD.actualityLevel]: EVENT_TYPE.step,
-		[LinkRelations.ACCESS_LEVEL.rel]: accessLevel,
-		[LinkRelations.PART_OF.rel]: formatRecordName(partOf),
+		...startedFields(name, EVENT_TYPE.step, ended.in, accessLevel, new Date(began).toISOString(), isNestedEvent(ended)),
+		[LinkRelations.PART_OF.rel]: holderOf(name),
 		...(stepperName === undefined || actionName === undefined ? {} : { [SEQ_PATH_FIELD.called]: calledOf(stepperName, actionName) }),
 	};
 	return endRecord(started, { status: endedStatus(`line ${ended.id}`, ended.status), verdict: ended.verdict, error: ended.error }, new Date(ended.timestamp).toISOString());
@@ -266,17 +268,8 @@ export function levelRecord(
 		return { ...ended, [SEQ_PATH_FIELD.steps]: steps, ...tracedFields(tracedFeatureOf(started).path, move.trace, move.untested) };
 	}
 	const { name, heading, source, partOf, precededBy } = levelAt(move, after, naming);
-	const level: TActualityLevel = move.type;
 	return {
-		[SEQ_PATH_FIELD.id]: formatRecordName(name),
-		[SEQ_PATH_FIELD.actuality]: name.actuality,
-		[SEQ_PATH_FIELD.recordedAtTime]: at,
-		[SEQ_PATH_FIELD.stepText]: heading,
-		[SEQ_PATH_FIELD.actionStatus]: RECORDED_STATUS.running,
-		[SEQ_PATH_FIELD.generatedAtTime]: at,
-		[SEQ_PATH_FIELD.level]: stepLevel(false),
-		[SEQ_PATH_FIELD.actualityLevel]: level,
-		[LinkRelations.ACCESS_LEVEL.rel]: accessLevel,
+		...startedFields(name, move.type, heading, accessLevel, at, false),
 		...(source === undefined ? {} : { [SEQ_PATH_FIELD.path]: source }),
 		...(move.featureSourcePath === undefined ? {} : { [SEQ_PATH_FIELD.sourcePath]: move.featureSourcePath }),
 		...(partOf === undefined ? {} : { [LinkRelations.PART_OF.rel]: formatRecordName(partOf) }),

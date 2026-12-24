@@ -120,7 +120,7 @@ describe("the trace the store keeps of a config's feature", () => {
 		]);
 		const [line] = lines;
 		const name = parseRecordName(String(line?.[SEQ_PATH_FIELD.id]));
-		expect(name?.path, "its id names its seqPath").toEqual([1, 1, 1, 3]);
+		expect(name?.path, "its id names its seqPath").toEqual([0, 1, 1, 3]);
 		expect(line?.[SEQ_PATH_EDGE.isPartOf], "the record of its scenario").toBe(formatRecordName({ actuality: String(name?.actuality), path: [0, 1, 1] }));
 	});
 });

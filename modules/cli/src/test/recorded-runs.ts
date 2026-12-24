@@ -86,7 +86,7 @@ function runEvents(v: TVerification, status: string, features: readonly TFeature
 	const ran = features.flatMap(({ path, status: ended, steps = 0, failed, tookMs, trace = readsState(v, path), untested }, n) => {
 		const feature = { id: `feat-${n + 1}`, type: EVENT_TYPE.feature, featurePath: path, featureName: path };
 		const step = (k: number, stage: string) => ({
-			id: `${n + 1}.1.1.${k + 1}`,
+			id: `0.${n + 1}.1.${k + 1}`,
 			type: EVENT_TYPE.step,
 			in: `step ${k + 1}`,
 			stage,
