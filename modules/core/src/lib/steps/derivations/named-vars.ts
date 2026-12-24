@@ -9,6 +9,7 @@ import { DOMAIN_DURATION, DOMAIN_STATEMENT, DURATION_TERM } from "../../domains/
 import { itemAt } from "../../domains/item-at.js";
 import type { TRegisteredDomain } from "../../domains/resources.js";
 import { holdsPlaceholder, optionalGroups, optionName, phraseParts, placeholderOf, replacePlaceholders, type TOptionalGroup } from "../domains/phrase.js";
+import { QUOTED_CHARACTER, QUOTED_SPAN, quotedTerm, quotedText } from "../domains/quoted-term.js";
 
 const TYPE_QUOTED = "q_";
 const TYPE_ENV = "e_";
@@ -62,14 +63,14 @@ const inferOrigin = (char: string): TOrigin => {
 function groupOf(origin: TOrigin, matchIndex: number, nextChar: string): string {
 	if (origin === Origin.env) return `\\$(?<${TYPE_ENV}${matchIndex}>[A-Za-z_][A-Za-z0-9_]*)\\$`;
 	if (origin === Origin.var) return `\`(?<${TYPE_VAR}${matchIndex}>.+)\``;
-	if (origin === Origin.quoted) return `"(?<${TYPE_QUOTED}${matchIndex}>.*)"`;
+	if (origin === Origin.quoted) return `"(?<${TYPE_QUOTED}${matchIndex}>${QUOTED_CHARACTER}*)"`;
 	// A bare literal may contain whitespace, and a quoted span inside it is atomic: `"foo with bar"` doesn't contribute its
 	// internal ` ` or `"` as a split point. A placeholder before a comma or a colon ends at that character.
 	const ends = nextChar === "," || nextChar === ":";
-	const bare = ends ? `(?:[^"]|"[^"]*")+?(?=${nextChar.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")})` : `(?:[^"]|"[^"]*")+?`;
+	const bare = `(?:[^"]|${QUOTED_SPAN})+?${ends ? `(?=${nextChar})` : ""}`;
 	// A quoted term ends at the first quote that what follows the placeholder follows, so a statement after it that quotes terms
-	// of its own, as a combinator's does, isn't read into the term, and a quote within the term is escaped.
-	const quoted = ".*?";
+	// of its own, as a combinator's does, isn't read into the term.
+	const quoted = `${QUOTED_CHARACTER}*?`;
 	// A plain placeholder accepts several syntaxes, each captured into a distinct named group, so a match states whether the
 	// value was quoted, backticked or a bare literal.
 	return `(?:"(?<${TYPE_QUOTED}${matchIndex}>${quoted})"|\`(?<${TYPE_VAR}${matchIndex}>.+)\`|(?<${TYPE_ENV_OR_VAR_OR_LITERAL}${matchIndex}>${bare}))`;
@@ -222,13 +223,12 @@ function writtenTerm(groups: Record<string, string | undefined>, at: number, nam
 function matchedValues({ groups }: RegExpExecArray, stepValuesMap: Record<string, TStepValue>): Record<string, TStepValue> {
 	if (groups !== undefined) {
 		for (const [i, [key, ph]] of Object.entries(stepValuesMap).entries()) {
-			// A quoted capture is read first, then a backticked one, then an environment variable, then a bare literal. A quoted
-			// term states a quote within it as \".
+			// A quoted capture is read first, then a backticked one, then an environment variable, then a bare literal.
 			const q = groups[`${TYPE_QUOTED}${i}`];
 			const b = groups[`${TYPE_VAR}${i}`];
 			const e = groups[`${TYPE_ENV}${i}`];
 			const t = groups[`${TYPE_ENV_OR_VAR_OR_LITERAL}${i}`];
-			if (q !== undefined) Object.assign(ph, { term: q.replace(/\\"/g, '"'), origin: Origin.quoted });
+			if (q !== undefined) Object.assign(ph, { term: quotedText(q), origin: Origin.quoted });
 			else if (b !== undefined) Object.assign(ph, { term: b, origin: Origin.var });
 			else if (e !== undefined) Object.assign(ph, { term: e, origin: Origin.env });
 			else if (t !== undefined) {
@@ -278,7 +278,7 @@ export const statesText = (text: string, takes: Pick<TRegisteredDomain, "written
 export function literalTerm(value: unknown, domain: string | undefined): string {
 	if (domain === DOMAIN_STATEMENT || typeof value === "number" || typeof value === "boolean") return String(value);
 	if (typeof value === "object" && value !== null) return JSON.stringify(value);
-	return `"${String(value).replace(/\n/g, "\\n").replace(/"/g, '\\"')}"`;
+	return quotedTerm(String(value).replace(/\n/g, "\\n"));
 }
 
 /** The line a call renders as: its step's pattern with each value the call states written as a line states it literally for its

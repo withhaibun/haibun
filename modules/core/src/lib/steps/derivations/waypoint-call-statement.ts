@@ -2,9 +2,7 @@
  * A waypoint call's statement and the line it renders as. A caller over a transport states a waypoint call as the outcome and its values.
  * The instance builds the call's statement, with each value a literal, which dispatch reads, and renders the statement as the waypoint's
  * line, which the call's record holds. A value holding a control character is refused, and the rendered line must parse back as the same
- * statement, so the record's line states the call that ran.
- * U-DECISION: a line quotes and reads a quoted term as every line does, which lines that quote JSON rely on, so a value whose escapes or
- * quotes read back as other values, such as one that states the outcome's own words between quotes, is refused rather than misread.
+ * statement, so the record's line states the call that ran. A line of an outcome that itself quotes a placeholder doesn't, since it quotes the value twice.
  */
 import type { TRegisteredDomain } from "../../domains/resources.js";
 import { phraseParts } from "../domains/phrase.js";

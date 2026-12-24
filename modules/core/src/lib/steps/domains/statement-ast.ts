@@ -13,6 +13,7 @@
  */
 import * as z from "zod";
 import { FILTER_OPERATORS } from "./filter-operators.js";
+import { textOfQuotedTerm } from "./quoted-term.js";
 
 /** The kinds of an expression. */
 export const EXPR = {
@@ -70,8 +71,6 @@ export const WHOSE_OPERATOR = {
 } as const satisfies Readonly<Record<string, TComparisonOperator>>;
 /** A comparison's phrase as `whose` states it, such as `is more than`. */
 export type TFieldComparisonPhrase = keyof typeof WHOSE_OPERATOR;
-/** A value a line quotes. */
-const QUOTED = /^"(.*)"$/;
 /** A comparison's phrase, then its value as written. */
 const COMPARED_BY = new RegExp(`^(${Object.keys(WHOSE_OPERATOR).join("|")}) (.+)$`);
 /** Whether a text is one of `whose`'s phrases. */
@@ -95,7 +94,7 @@ export function whoseComparison(written: string): (TComparisonExpr & { value: TT
 	if (compared === null) return undefined;
 	const [, phrase, value] = compared;
 	if (phrase === undefined || value === undefined || !isWhosePhrase(phrase)) return undefined;
-	const quoted = QUOTED.exec(value)?.[1];
+	const quoted = textOfQuotedTerm(value);
 	return { kind: EXPR.comparison, operator: WHOSE_OPERATOR[phrase], value: quoted === undefined ? { kind: EXPR.term, text: value } : { kind: EXPR.literal, text: quoted } };
 }
 
@@ -114,7 +113,7 @@ export type TValueTermExpr = Extract<TExpr, { kind: typeof EXPR.arithmetic | typ
 
 /** An operand of a value term: a quoted or numeric literal, a value term, or a term that names a variable. */
 const operandOf = (written: string): TExpr => {
-	const quoted = QUOTED.exec(written)?.[1];
+	const quoted = textOfQuotedTerm(written);
 	if (quoted !== undefined) return { kind: EXPR.literal, text: quoted };
 	if (NUMBER.test(written)) return { kind: EXPR.literal, text: written };
 	const term = valueTerm(written);

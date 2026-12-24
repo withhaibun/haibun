@@ -12,6 +12,7 @@ import {
 	phraseValues,
 	undeclaredParameterRefusal,
 } from "./named-vars.js";
+import { statementList } from "./statement-ast.js";
 import { Resolver } from "../../actuality/pipelines/resolver.js";
 import { createSteppers } from "../../domains/util.js";
 import { getDefaultWorld } from "../../test/lib.js";
@@ -126,6 +127,37 @@ describe("lineOfCall", () => {
 
 	it("states a value that holds another part's name in braces as the value states it", () => {
 		expect(lineOfCall("plate {dish: meal} on {plate: number}", { dish: "soup {plate}", plate: 2 })).toBe('plate "soup {plate}" on 2');
+	});
+});
+
+describe("a quoted term", () => {
+	const ENTER = "enter {what} into {field}( within {limit: duration})?";
+	/** Texts of quotes, backslashes and the words of the phrases a line states them in. */
+	const TEXTS = [
+		...['x" into "y', 'x\\" into \\"y', 'x" into "y" ;; ', "ends in \\", "ends in \\\\", '"', '\\"', '\\\\"', "\\", '"quoted"', "", "\\d+", '{"a":"b\\"c\\\\"}'],
+		...['a, press "b', 'a", press "b', 'x" within "10s', "it's `x` into `y`"],
+	];
+	const lines = TEXTS.flatMap((what) => TEXTS.map((field) => ({ terms: { what, field }, line: lineOfCall(ENTER, { what, field }) })));
+
+	it("reads back as the text it states, whatever quotes, backslashes and words of its phrase the text holds", () => {
+		for (const { terms, line } of lines) {
+			const read = phraseValues(ENTER, line);
+			expect(Object.fromEntries(Object.entries(read === undefined ? {} : read).map(([name, { term }]) => [name, term])), line).toEqual(terms);
+		}
+	});
+
+	it("stays within its statement, in a statement that holds that one and in a list of statements", () => {
+		for (const { line } of lines) {
+			expect(phraseValues("until {statements: statement} within {limit: duration}", `until ${line} within 10s`), line).toMatchObject({
+				statements: { term: line },
+				limit: { term: "10s" },
+			});
+			expect(statementList(`${line}, passes`), line).toEqual([line, "passes"]);
+		}
+	});
+
+	it("takes a quote without a backslash where the line reads after a later quote, as a line that quotes JSON states one", () => {
+		expect(phraseValues(ENTER, 'enter "{"a": "b"}" into "x"')).toMatchObject({ what: { term: '{"a": "b"}' }, field: { term: "x" } });
 	});
 });
 

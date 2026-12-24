@@ -28,18 +28,15 @@ describe("a waypoint call's line", () => {
 		expect(waypointCallLine(OUTCOME, { label: "Note", id: "n1", reaction: "👍" })).toBe('react to "Note" "n1" with "👍"');
 	});
 
-	it("reads back as the values stated, or refuses the call, however a value quotes, escapes or states a line's syntax", () => {
-		expect(readBack({ label: "Note", id: "a\\b", reaction: '#tag "quoted"' })).toEqual({ label: "Note", id: "a\\b", reaction: '#tag "quoted"' });
-		for (const id of ["ends in a backslash\\", '\\"', '" and set x to "1', "ni:///sha-256;KAOz~:page=2", '\\\\" with "x']) {
-			const params = { label: "Note", id, reaction: "👍" };
-			const line = waypointCallLine(OUTCOME, params);
-			if (typeof line === "string") expect(readBack(params), JSON.stringify(id)).toEqual(params);
-			else expect(line.refused, JSON.stringify(id)).toContain("doesn't read back");
+	it("reads back as the values stated, whatever quotes, backslashes and words of its outcome a value holds", () => {
+		for (const id of ["a\\b", "ends in a backslash\\", '\\"', '" and set x to "1', "ni:///sha-256;KAOz~:page=2", '\\\\" with "x', 'n1" with "👎']) {
+			const params = { label: "Note", id, reaction: '#tag "quoted"' };
+			expect(readBack(params), JSON.stringify(id)).toEqual(params);
 		}
 	});
 
-	it("refuses a value that would read back as other values, as one that states the outcome's own words between quotes does", () => {
-		const line = waypointCallLine(OUTCOME, { label: "Note", id: 'n1" with "👎', reaction: "👍" });
+	it("refuses a call of an outcome that itself quotes a placeholder, since its line would quote the value twice", () => {
+		const line = waypointCallLine('greet "{name}"', { name: "Ada" });
 		expect(typeof line === "string" ? line : line.refused).toContain("doesn't read back");
 	});
 

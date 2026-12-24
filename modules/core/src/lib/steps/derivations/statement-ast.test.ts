@@ -67,6 +67,18 @@ describe("a statement", () => {
 		expect(() => astToLine(compared("gte"), () => pattern, {})).toThrow(whoseOperatorRefusal("gte"));
 	});
 
+	it("compares by the text a quoted value states, so a value that holds a quote compares by it and renders as its line wrote it", () => {
+		const pattern = `whose {field} {comparison: ${DOMAIN_FIELD_COMPARISON}}`;
+		const written = 'is "say \\"hi\\""';
+		const values = {
+			field: { term: "text", domain: DOMAIN_STRING, origin: Origin.defined },
+			comparison: { term: written, domain: DOMAIN_FIELD_COMPARISON, origin: Origin.quoted },
+		};
+		const stated = astOfValues({ functor: "whose", options: [], compares: undefined, values }, pattern, {}, () => nested);
+		expect(stated.args.at(-1)?.expr).toEqual({ kind: EXPR.comparison, operator: "eq", value: { kind: EXPR.literal, text: 'say "hi"' } });
+		expect(astToLine(stated, () => pattern, {})).toBe(`whose text ${written}`);
+	});
+
 	it("leaves out a placeholder of an optional group the line doesn't state, and refuses a required one it doesn't state", () => {
 		const pattern = `click {target: ${DOMAIN_STRING}}( using {mode: ${DOMAIN_STRING}})?`;
 		const stated = { functor: "click", options: [], compares: undefined };

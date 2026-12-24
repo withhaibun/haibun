@@ -49,7 +49,8 @@ export function statementList(text: string): string[] {
 	for (let at = 0; at < text.length; at++) {
 		const char = text.charAt(at);
 		const closing = open.at(-1);
-		if (closing === '"' || closing === "`") {
+		if (closing === '"' && char === "\\") at++;
+		else if (closing === '"' || closing === "`") {
 			if (char === closing) open.pop();
 		} else if (char === closing) open.pop();
 		else if (PAIRED[char] !== undefined) open.push(PAIRED[char]);

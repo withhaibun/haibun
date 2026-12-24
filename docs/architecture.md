@@ -639,6 +639,7 @@ For `Origin.defined` (the common case for unquoted variable references):
 A number, a length of time for a duration parameter (`pause for 30 s`) and a term that starts with a symbol are literals as the line writes them. A variable's name starts with a letter, a digit or an underscore, so a term that starts with any other character, as JSON, a CSS selector (`#alerts`, `.item.active`), a path (`/api/items`) or a glob (`*.json`) does, isn't looked up, and a dot in it isn't a field path. Such a term is quoted only where it holds a quote, or a comma or a colon that ends its placeholder.
 
 For `Origin.quoted` (quoted strings like `"literal value"`):
+- The text states a quote as `\"`, and each backslash right before a quote, the closing one included, twice. Any other backslash stands for itself, as in `"\d+"`. `quotedTerm` writes a text as its term
 - If `{varName}` syntax inside quotes, resolve via runtimeArgs → stored
 - Otherwise, strip quotes and use as literal
 
