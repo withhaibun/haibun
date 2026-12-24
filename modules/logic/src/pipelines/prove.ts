@@ -74,13 +74,13 @@ import {
 	type TWhy,
 } from "./waypoints.js";
 
-/** The waypoint scope of the code that runs now, which a call of a proof sets for the proofs it nests. */
 /** The refusal of a line whose statements didn't hold within `ms` milliseconds, with its verdict. */
 export const heldWithinRefusal = (line: string, verdict: TVerdict, ms: number): string => `${lineVerdictSaid(line, verdict)}: its statements didn't hold within ${ms}ms`;
 
 /** The part of a refusal that names the last failed attempt of a statement and its verdict. */
 export const lastTimeSinceSaid = (failedIn: string, verdict: TVerdict): string => `the last time since ${lineVerdictSaid(failedIn, verdict)}`;
 
+/** The waypoint scope of the code that runs now, which a call of a proof sets for the proofs it nests. */
 const waypointScope = new AsyncLocalStorage<TWaypointScope>();
 /** The scope outside any application. */
 const OUTSIDE: TWaypointScope = { ancestors: [], sessions: 0 };
@@ -94,7 +94,6 @@ const CALL_VERDICT: Record<string, TVerdict | undefined> = {
 
 /** A node of a line's proof: the step it states, and the variable a quantifier binds. */
 type TNode = { step: TFeatureStep; what?: string };
-/** A node whose record is open: the node, its step, the result its proof resolves, its dispatch, and when it opened. */
 /** An open node: its step, how its proof closes it, its dispatch, and the time its step started. */
 type TOpened = { node: string; step: TFeatureStep; close: (result: TActionResult) => void; dispatched: Promise<TStepResult>; at: number };
 
@@ -469,13 +468,13 @@ class Proof {
 	private why(path: readonly number[], request: TCloseRequest, step: TFeatureStep): string {
 		const { node, verdict, why } = request;
 		const line = this.node(node).step.in;
-		if (why === "expired") {
+		const expired = why === "expired";
+		if (typeof why === "string" && !expired) return whyText(line, verdict, why);
+		const part = expired ? this.firstFailedPart(path) : this.results.get(keyOf(why));
+		if (expired && !this.failedAtEvent(path, step)) {
 			const within = heldWithinRefusal(line, verdict, durationOf(step, this.openedArgs(path)));
-			const failed = this.firstFailedPart(path);
-			return failed === undefined ? within : `${within}, ${lastTimeSinceSaid(failed.in, verdictOf(failed))}: ${failed.errorMessage}`;
+			return part === undefined || part.ok ? within : `${within}, ${lastTimeSinceSaid(part.in, verdictOf(part))}: ${part.errorMessage}`;
 		}
-		if (typeof why === "string") return whyText(line, verdict, why);
-		const part = this.results.get(keyOf(why));
 		if (part === undefined) return lineVerdictSaid(line, verdict);
 		return `${lineVerdictSaid(line, verdict)}, since \`${part.in}\` is ${verdictOf(part)}${part.ok ? "" : `: ${part.errorMessage}`}`;
 	}
@@ -491,6 +490,13 @@ class Proof {
 	 *  results up to that part, so the first part that failed is the last attempt's. */
 	private firstFailedPart(path: readonly number[]): Extract<TStepResult, { ok: false }> | undefined {
 		return this.partsOf(path).find((part): part is Extract<TStepResult, { ok: false }> => !part.ok);
+	}
+
+	/** Whether the statement that failed in the until `step` at `path` waits for an event. It returned once its event arrived or its limit passed, so
+	 *  proving it again waits for no other event, and its own reason states which. */
+	private failedAtEvent(path: readonly number[], step: TFeatureStep): boolean {
+		const failed = statementsOf(step)[this.partsOf(path).findIndex((part) => !part.ok)];
+		return failed !== undefined && waitsForEvent(failed);
 	}
 
 	/** The result of a node's last part, at which the proof of its statements ended. */
@@ -662,10 +668,7 @@ class Proof {
 		if (opened?.node !== request.node || reading !== READING.until) throw this.differentBuilds(TRIES_AGAIN_UNTIL);
 		const { clock } = this.ctx.world;
 		if (clock.now() >= opened.at + durationOf(opened.step, this.openedArgs(path))) return "expired";
-		// A statement that waits for an event returned once its event arrived, so proving it again waits for no other event.
-		const failedAt = this.partsOf(path).findIndex((part) => !part.ok);
-		const failed = statementsOf(opened.step)[failedAt];
-		if (failed !== undefined && waitsForEvent(failed)) return "expired";
+		if (this.failedAtEvent(path, opened.step)) return "expired";
 		await clock.wait(UNTIL_RETRY_MS);
 		return "again";
 	}

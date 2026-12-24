@@ -14,6 +14,8 @@ import { failWithDefaults, getDefaultWorld, getTestWorldWithOptions, passWithDef
 import Haibun from "@haibun/core/steps/haibun-stepper.js";
 import VariablesStepper from "@haibun/core/steps/variables-stepper.js";
 import LogicStepper from "./logic-stepper.js";
+import { heldWithinRefusal } from "./pipelines/prove.js";
+import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
 
 const PROBE_FIRED = "probe-fired";
 /** The length of time the probe's step had left on each call, in milliseconds. */
@@ -103,7 +105,11 @@ describe("a step that waits for an event", () => {
 	it("states the refusal of the statement that ended it, so a caller reads the cause and the remedy from until", async () => {
 		probing(20, false);
 		const ran = await failWithDefaults("until the probe has fired within 5s", STEPPERS);
-		expect(lastStep(ran)).toMatchObject({ ok: false, refused: NOT_STATED, remedy: READ_PROBE });
+		const until = lastStep(ran);
+		expect(until).toMatchObject({ ok: false, refused: NOT_STATED, remedy: READ_PROBE });
+		expect(until, "the limit didn't pass, so the message doesn't state it as the reason").not.toMatchObject({
+			errorMessage: expect.stringContaining(heldWithinRefusal(until?.in ?? "", VERDICT.refuted, 5000)),
+		});
 	});
 
 	it("is refused as its line loads outside until, so no call waits without a limit", async () => {
