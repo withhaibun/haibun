@@ -237,6 +237,12 @@ describe("FeatureVariables", () => {
 			expect("value" in filled ? JSON.parse(filled.value) : filled).toEqual({ carried: obj, inner: obj.nested });
 		});
 
+		it("fills a template in one pass, so a name in braces that a value holds stays as the value states it", async () => {
+			await variables.set({ term: "outer", value: "{inner}", domain: DOMAIN_STRING, origin: Origin.var }, { in: "test", seq: [1], when: "test.action" });
+			await variables.set({ term: "inner", value: "grain", domain: DOMAIN_STRING, origin: Origin.var }, { in: "test", seq: [2], when: "test.action" });
+			expect(await variables.interpolate("{outer} and {inner}", mockFeatureStep)).toEqual({ value: "{inner} and grain", secret: false });
+		});
+
 		it("should preserve origin for JSON variables", async () => {
 			const obj = { test: true };
 			await variables.setJSON("myJson", obj, Origin.var, mockFeatureStep);

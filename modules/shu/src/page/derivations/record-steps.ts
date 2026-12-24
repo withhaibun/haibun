@@ -7,6 +7,7 @@ import { CALL_INVOKE } from "@haibun/core/lib/domains/resources.js";
 import type { TStepList } from "../machines/registry.js";
 import { stepNamed } from "./steps.js";
 import { requestsRead } from "@haibun/core/lib/domains/actions.js";
+import { replacePlaceholders } from "@haibun/core/lib/steps/domains/phrase.js";
 import { WAYPOINT_OUTCOME_PARAM, WaypointCallSchema, type TWaypointCall } from "@haibun/core/lib/steps/domains/waypoint-call.js";
 
 /** The words that open a clause of a step's phrase: a taken parameter after one is named as the record, and an operation's label leaves
@@ -24,11 +25,7 @@ export function stepVerb(step: { pattern: string; gwta?: string } | string, take
 	const labelLower = typeLabel?.toLowerCase();
 	const subject = typeLabel === undefined ? "" : `this ${typeLabel}`;
 
-	const placeholderRegex = /\{([a-zA-Z0-9_-]+)(?::[^{}]+)?\}/g;
-	let result = raw.replace(placeholderRegex, (_match, name: string) => {
-		if (taken.has(name)) return `__TAKEN_${name}__`;
-		return "…";
-	});
+	let result = replacePlaceholders(raw, ({ name }) => (taken.has(name) ? `__TAKEN_${name}__` : "…"));
 	// Taken parameters in a row, "{label} {id}", name the one record, so the first of them names it for all of them.
 	result = result.replace(/(__TAKEN_\w+?__)(?:\s+__TAKEN_\w+?__)+/g, "$1");
 

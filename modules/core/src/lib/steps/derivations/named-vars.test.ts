@@ -1,6 +1,6 @@
 import { describe, it, test, expect } from "vitest";
 
-import { OK, TStepArgs, Origin } from "../../domains/protocol.js";
+import { OK, Origin } from "../../domains/protocol.js";
 import { AStepper } from "../domains/stepper.js";
 import {
 	getNamedMatches,
@@ -17,7 +17,7 @@ import { createSteppers } from "../../domains/util.js";
 import { getDefaultWorld } from "../../test/lib.js";
 import { asExpandedFeatures, TEST_BASE } from "../../test/resolver-features.js";
 import { withName } from "../../domains/features.js";
-import { populateActionArgs } from "../pipelines/populate-action-args.js";
+import { argumentsOf } from "../pipelines/populate-action-args.js";
 import { DOMAIN_STRING } from "../../domains/domains.js";
 import { itemAt } from "../../domains/item-at.js";
 import { TEST_STEP } from "../../test/test-step.js";
@@ -67,8 +67,7 @@ describe("getNamedWithVars", () => {
 		const steps = await resolver.resolveStepsFromFeatures(features);
 		const featureStep = itemAt(itemAt(steps, 0).featureSteps, 0);
 		expect(featureStep.action).toBeDefined();
-		const val = (await populateActionArgs(featureStep, world)) as TStepArgs;
-		expect(val.what).toBe("res");
+		expect(await argumentsOf(featureStep, world)).toMatchObject({ args: { what: "res" } });
 	});
 });
 
@@ -123,6 +122,10 @@ describe("lineOfCall", () => {
 	it("renders a call as its step's pattern with each value it states written literally, and leaves a part it doesn't state as the pattern names it", () => {
 		expect(lineOfCall("plate {dish: meal} on {plate: number}", { dish: "soup", plate: 2 })).toBe('plate "soup" on 2');
 		expect(lineOfCall("plate {dish: meal} on {plate: number}", { dish: "soup" })).toBe('plate "soup" on {plate: number}');
+	});
+
+	it("states a value that holds another part's name in braces as the value states it", () => {
+		expect(lineOfCall("plate {dish: meal} on {plate: number}", { dish: "soup {plate}", plate: 2 })).toBe('plate "soup {plate}" on 2');
 	});
 });
 

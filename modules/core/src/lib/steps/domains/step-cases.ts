@@ -7,6 +7,7 @@ import { ActionSchema, isRead, namedStepAction, requiredAction, type TAction } f
 import { Origin } from "../../domains/protocol.js";
 import type { TActionResult } from "../../domains/protocol.js";
 import type { DomainTypes } from "../../domains/domains.js";
+import { replacePlaceholders } from "./phrase.js";
 import type { TFeatureStep, TStepAction, TStepCase, TStepperStep } from "./stepper.js";
 
 /** The action a case requires where it isn't a read and doesn't state a capability: the step's own action, a dot and the case. A
@@ -15,7 +16,7 @@ export const caseAction = (stepperName: string, stepName: string, name: string):
 
 /** A pattern with the domain of each parameter `takes` names replaced by the domain it states. */
 const withDomains = (pattern: string, takes: Readonly<Record<string, string>>): string =>
-	Object.entries(takes).reduce((stated, [name, domain]) => stated.replace(new RegExp(`\\{\\s*${name}\\s*(:[^}]*)?\\}`), `{${name}: ${domain}}`), pattern);
+	replacePlaceholders(pattern, ({ name }) => (takes[name] === undefined ? undefined : `{${name}: ${takes[name]}}`));
 
 /** The step of each case a step's cases declared, by the step and the case's name, so each call of a case reads the one step. */
 const steps = new WeakMap<TStepperStep, Map<string, TStepperStep>>();

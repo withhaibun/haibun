@@ -7,7 +7,8 @@ import type { TStepperStep, TStepAction } from "../domains/stepper.js";
 import { type TStepValue, type TOrigin, Origin } from "../../domains/protocol.js";
 import { DOMAIN_DURATION, DOMAIN_STATEMENT, DURATION_TERM } from "../../domains/domains.js";
 import { itemAt } from "../../domains/item-at.js";
-import { holdsPlaceholder, optionalGroups, optionName, phraseParts, placeholderOf, type TOptionalGroup } from "../domains/phrase.js";
+import type { TRegisteredDomain } from "../../domains/resources.js";
+import { holdsPlaceholder, optionalGroups, optionName, phraseParts, placeholderOf, replacePlaceholders, type TOptionalGroup } from "../domains/phrase.js";
 
 const TYPE_QUOTED = "q_";
 const TYPE_ENV = "e_";
@@ -247,12 +248,29 @@ function matchedValues({ groups }: RegExpExecArray, stepValuesMap: Record<string
 export function renderStepLine(gwta: string, terms: Readonly<Record<string, string>>, options: readonly string[]): string {
 	const stated = (group: TOptionalGroup): boolean =>
 		holdsPlaceholder(group) ? phraseParts(group.inner).every(({ name }) => terms[name] !== undefined) : options.includes(optionName(group));
-	let line = optionalGroups(gwta)
-		.reduceRight((phrase, group) => `${phrase.slice(0, group.at)}${stated(group) ? group.inner : ""}${phrase.slice(group.at + group.group.length)}`, gwta)
+	const phrase = optionalGroups(gwta)
+		.reduceRight((read, group) => `${read.slice(0, group.at)}${stated(group) ? group.inner : ""}${read.slice(group.at + group.group.length)}`, gwta)
 		.replace(/\\(.)/g, "$1");
-	for (const [name, term] of Object.entries(terms)) line = line.replace(new RegExp(`\\{${name}(?::[^}]+)?\\}`, "g"), () => term);
-	return line;
+	return replacePlaceholders(phrase, ({ name }) => terms[name]);
 }
+
+/** A quoted term that references a variable by its name in braces. A JSON object, the empty one among them, isn't one. The parse can't state
+ *  which a term is, since a written domain takes the same text as it stands and only actuality holds the domains. */
+const BRACED_NAME = /^\{([^{}":]+)\}$/;
+/** A name in braces within a template. */
+const NAME_IN_BRACES = /\{([^{}"]+)\}/g;
+
+/** The name of the variable a quoted term references, or undefined where the term is its own text. */
+export const bracedName = (term: string): string | undefined => BRACED_NAME.exec(term)?.[1];
+
+/** Each name in braces within a template, in order, with where its braces start and end. */
+export const namesInBraces = (template: string): { name: string; at: number; end: number }[] =>
+	[...template.matchAll(NAME_IN_BRACES)].map((match) => ({ name: itemAt(match, 1), at: match.index, end: match.index + match[0].length }));
+
+/** Whether a run reads the quoted term `text` of a parameter of the domain `takes` as a variable's value and not as its own text: a filled domain reads each name in
+ *  braces within it, another written domain reads none, and any other domain reads a term that is one name in braces. */
+export const referencesVariable = (text: string, takes: Pick<TRegisteredDomain, "written" | "filled"> | undefined): boolean =>
+	takes?.filled === true ? namesInBraces(text).length > 0 : takes?.written !== true && bracedName(text) !== undefined;
 
 /** A value as a line states it literally for a parameter of `domain`: a statement as its line, a number or a boolean as
  *  written, a composite as JSON, and text quoted, with its line breaks escaped as a feature line states them. */
@@ -278,7 +296,7 @@ export const undeclaredParameterRefusal = (key: string, gwta: string): string =>
 
 /** Each parameter of a call from a transport as a step value: its term the value the call states, and its value the one
  *  `values` holds. A validated call's values are validated and coerced by validateToolInput, so each value is carried
- *  through and populateActionArgs doesn't resolve it again. Each key keeps the domain its placeholder declares, and a
+ *  through and argumentsOf doesn't resolve it again. Each key keeps the domain its placeholder declares, and a
  *  placeholder inside an optional group that the call doesn't state is left out, as a line that leaves the group out leaves
  *  it. Throws for a key the phrase doesn't name, so an action receives only what its pattern declares. */
 export function mapInputToStepValues(stated: Readonly<Record<string, unknown>>, values: Readonly<Record<string, unknown>>, gwta: string): Record<string, TStepValue> {

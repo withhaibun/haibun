@@ -1,8 +1,10 @@
 import { describe, it, expect } from "vitest";
 import * as z from "zod";
 import { getDefaultWorld, getTestWorldWithOptions, TEST_BASE_OPTIONS } from "../../test/lib.js";
-import { callInput, domainMismatchRefusal, paramStepLabel, populateActionArgs, termRefusal } from "./populate-action-args.js";
-import { Origin, type TOrigin } from "../../domains/protocol.js";
+import { argumentsOf, callInput, domainMismatchRefusal, MISSTATED, paramStepLabel, termRefusal } from "./populate-action-args.js";
+import { Origin, type TOrigin, type TStepArgs } from "../../domains/protocol.js";
+import { fieldRefusal, REFUSAL_CAUSE } from "../../domains/refusal-terms.js";
+import type { TWorld } from "../../actuality/domains/world.js";
 import type { TFeatureStep } from "../domains/stepper.js";
 import {
 	DOMAIN_FIELD_COMPARISON,
@@ -42,32 +44,39 @@ function makeStep(name: string, label: string, domain: string, origin: TOrigin):
 	};
 }
 
-describe("populateActionArgs integration", () => {
+/** A step's arguments. Throws the text of the refusal of its first parameter that doesn't read. */
+async function argsOf(step: TFeatureStep, world: TWorld): Promise<TStepArgs> {
+	const read = await argumentsOf(step, world);
+	if ("refused" in read) throw new Error(read.refused);
+	return read.args;
+}
+
+describe("a step's arguments", () => {
 	it("takes the term a written domain's parameter writes, and not a variable of that name", async () => {
 		const world = getTestWorldWithOptions();
 		await world.shared.set({ term: "bar", value: "the variable's value", domain: DOMAIN_STRING, origin: Origin.var }, { in: "test", seq: [0], when: "test" });
-		expect((await populateActionArgs(makeStep("foo", "bar", DOMAIN_VARIABLE_NAME, Origin.defined), world)).foo).toBe("bar");
-		expect((await populateActionArgs(makeStep("foo", "bar", DOMAIN_VARIABLE_NAME, Origin.quoted), world)).foo).toBe("bar");
-		expect((await populateActionArgs(makeStep("foo", "bar", DOMAIN_TITLE, Origin.defined), world)).foo, "a title").toBe("bar");
+		expect((await argsOf(makeStep("foo", "bar", DOMAIN_VARIABLE_NAME, Origin.defined), world)).foo).toBe("bar");
+		expect((await argsOf(makeStep("foo", "bar", DOMAIN_VARIABLE_NAME, Origin.quoted), world)).foo).toBe("bar");
+		expect((await argsOf(makeStep("foo", "bar", DOMAIN_TITLE, Origin.defined), world)).foo, "a title").toBe("bar");
 	});
 
 	it("resolves env origin", async () => {
 		const step = makeStep("foo", "ENV_VAR", "string", Origin.env);
 		const world = getTestWorldWithOptions({ options: { ...TEST_BASE_OPTIONS, DEST: "test", envVariables: { ENV_VAR: "envval" } }, moduleOptions: {} });
-		const args = await populateActionArgs(step, world);
+		const args = await argsOf(step, world);
 		expect(args.foo).toBe("envval");
 	});
 
 	it("throws on missing env variable", async () => {
 		const step = makeStep("foo", "NOPE", "string", Origin.env);
 		const world = getTestWorldWithOptions();
-		await expect(async () => await populateActionArgs(step, world)).rejects.toThrow();
+		await expect(async () => await argsOf(step, world)).rejects.toThrow();
 	});
 
 	it("throws on missing domain coercer", async () => {
 		const step = makeStep("foo", "bar", "notadomain", Origin.quoted);
 		const world = getTestWorldWithOptions();
-		await expect(async () => await populateActionArgs(step, world)).rejects.toThrow();
+		await expect(async () => await argsOf(step, world)).rejects.toThrow();
 	});
 });
 
@@ -90,22 +99,22 @@ describe("a parameter's domain", () => {
 
 	it("reads a variable holding a primitive by the domain's schema", async () => {
 		const world = await worldWith([{ term: "n", value: "5", domain: DOMAIN_STRING }]);
-		expect((await populateActionArgs(makeStep("count", "n", DOMAIN_NUMBER, Origin.var), world)).count).toBe(5);
+		expect((await argsOf(makeStep("count", "n", DOMAIN_NUMBER, Origin.var), world)).count).toBe(5);
 	});
 
 	it("takes an individual where the domain is a reference to one, as its reference", async () => {
 		const world = await worldWith([{ term: "t", value: { id: "t1", name: "a thing" }, domain: "thing" }]);
-		expect((await populateActionArgs(makeStep("which", "t", "thing-ref", Origin.var), world)).which).toEqual({ id: "t1" });
+		expect((await argsOf(makeStep("which", "t", "thing-ref", Origin.var), world)).which).toEqual({ id: "t1" });
 	});
 
 	it("passes a variable of any domain unchanged to a parameter whose domain takes any value", async () => {
 		const world = await worldWith([{ term: "o", value: { id: "o1" }, domain: "other" }]);
-		expect((await populateActionArgs(makeStep("value", "o", "anything", Origin.var), world)).value).toEqual({ id: "o1" });
+		expect((await argsOf(makeStep("value", "o", "anything", Origin.var), world)).value).toEqual({ id: "o1" });
 	});
 
 	it("refuses a variable of another domain, naming both", async () => {
 		const world = await worldWith([{ term: "o", value: { id: "o1" }, domain: "other" }]);
-		await expect(populateActionArgs(makeStep("which", "o", "thing-ref", Origin.var), world)).rejects.toThrow(
+		await expect(argsOf(makeStep("which", "o", "thing-ref", Origin.var), world)).rejects.toThrow(
 			domainMismatchRefusal(paramStepLabel("test", "test", "which"), "thing-ref", "o", "other"),
 		);
 	});
@@ -121,14 +130,14 @@ describe("a parameter's domain", () => {
 			}
 			throw new Error(`${text} parses as JSON`);
 		})();
-		await expect(populateActionArgs(makeStep("both", `"${text}"`, "pair", Origin.quoted), world)).rejects.toThrow(
+		await expect(argsOf(makeStep("both", `"${text}"`, "pair", Origin.quoted), world)).rejects.toThrow(
 			termRefusal(paramStepLabel("test", "test", "both"), `"${text}"`, notJsonTextRefusal(reason, text)),
 		);
 	});
 
 	it("refuses JSON that isn't of the domain, naming the field", async () => {
 		const world = await worldWith([]);
-		await expect(populateActionArgs(makeStep("both", '"{"a": 1}"', "pair", Origin.quoted), world)).rejects.toThrow(
+		await expect(argsOf(makeStep("both", '"{"a": 1}"', "pair", Origin.quoted), world)).rejects.toThrow(
 			expect.objectContaining({ message: expect.stringContaining(termRefusal(paramStepLabel("test", "test", "both"), '"{"a": 1}"', `b: ${ZOD_INVALID_INPUT}`)) }),
 		);
 	});
@@ -160,9 +169,21 @@ describe("the input a call sends to another host", () => {
 		expect(await sentFor(reads("member", Origin.defined))).toBe("within reads member");
 	});
 
+	const compares = (term: string) => step("whose {comparison: field-comparison}", { comparison: { term, domain: DOMAIN_FIELD_COMPARISON, origin: Origin.defined } });
+
 	it("states the variable a comparison compares by as its value, and keeps the comparison's phrase", async () => {
-		const compares = (term: string) => step("whose {comparison: field-comparison}", { comparison: { term, domain: DOMAIN_FIELD_COMPARISON, origin: Origin.defined } });
 		expect(await sentFor(compares("is more than held.id"))).toBe('within whose is more than "urn:a"');
 		expect(await sentFor(compares('is "held.id"'))).toBe('within whose is "held.id"');
+	});
+
+	it("refuses a variable whose value is text the host would read as a variable of its own", async () => {
+		await expect(sentFor(reads("held.id", Origin.defined), { id: "{theirs}" })).rejects.toMatchObject(fieldRefusal("value", MISSTATED));
+		await expect(sentFor(compares("is held.id"), { id: "at {theirs}" }), "a comparison fills each name in braces").rejects.toMatchObject(fieldRefusal("comparison", MISSTATED));
+		expect(await sentFor(reads("held.id", Origin.defined), { id: "at {theirs}" })).toBe('within reads "at {theirs}"');
+	});
+
+	it("refuses a parameter whose domain refuses its value, by its field", async () => {
+		const counted = step("counts {n: number}", { n: { term: "soup", domain: DOMAIN_NUMBER, origin: Origin.quoted } });
+		await expect(callInput(counted, getTestWorldWithOptions())).rejects.toMatchObject({ refused: { cause: REFUSAL_CAUSE.invalid, field: "n" } });
 	});
 });

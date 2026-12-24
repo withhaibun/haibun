@@ -18,15 +18,17 @@ import {
 	paramDomainKey,
 	registeredDomain,
 } from "../../domains/domains.js";
+import type { TRegisteredDomain } from "../../domains/resources.js";
 import { lineOfStatementValue, StatementValueSchema } from "../domains/statement-value.js";
 import { errorDetail, isRefusal } from "../../domains/util.js";
 import { EXPR, valueTerm, whoseComparison } from "../domains/statement-ast.js";
 import * as z from "zod";
-import { REFUSAL_CAUSE, type TRefusalCause } from "../../domains/refusal.js";
-import { carriedRefusal, parseRefused, type TRemedy } from "../../transport/domains/rpc-wire.js";
+import { REFUSAL_CAUSE } from "../../domains/refusal.js";
+import { fieldRefusal, type TFieldRefusal } from "../../domains/refusal-terms.js";
+import { carriedRefusal, parseRefused, refusalError } from "../../transport/domains/rpc-wire.js";
 import { valueOfTerm } from "./value-terms.js";
 import { patternOfStep } from "../derivations/predicate-registry.js";
-import { literalTerm, renderStepLine } from "../derivations/named-vars.js";
+import { literalTerm, referencesVariable, renderStepLine } from "../derivations/named-vars.js";
 import { STATEMENT_SEPARATOR } from "../derivations/statement-ast.js";
 
 /** One parameter read: its name, the domain it takes, and its resolved value coerced to that domain. */
@@ -35,9 +37,7 @@ type TParam = { name: string; takes: string; read: TStepValue };
 type TParamsRead = { params: TParam[] } | TParamRefused;
 /** The refusal of a parameter that doesn't read: its text, and, where its domain's schema or its domain's coercion refused the value, the
  *  cause, which states the field and the issue, with its remedy. */
-type TParamRefused = { refused: string; invalid?: TInvalid };
-type TInvalidCause = Extract<TRefusalCause, { cause: typeof REFUSAL_CAUSE.invalid }>;
-type TInvalid = { cause: TInvalidCause; remedy: TRemedy };
+type TParamRefused = { refused: string; invalid?: TFieldRefusal };
 /** What a read of a step's arguments returns: the arguments, or the refusal of the first parameter that doesn't read. */
 type TArgumentsRead = { args: TStepArgs } | TParamRefused;
 
@@ -52,9 +52,9 @@ export const domainMismatchRefusal = (inStep: string, takes: string, term: strin
 
 /** The cause and the remedy of a value a domain refused: those its coercion's refusal carries, or, where its schema refused the value,
  *  those of the field its first issue is at, under the parameter. */
-function invalidOf(name: string, e: unknown): { invalid?: TInvalid } {
+function invalidOf(name: string, e: unknown): { invalid?: TFieldRefusal } {
 	const { refused, remedy } = carriedRefusal(e instanceof z.ZodError ? parseRefused(e, [name]) : e);
-	return refused?.cause === REFUSAL_CAUSE.invalid && remedy !== undefined ? { invalid: { cause: refused, remedy } } : {};
+	return refused?.cause === REFUSAL_CAUSE.invalid && remedy !== undefined ? { invalid: { refused, remedy } } : {};
 }
 
 /** Resolves a term's value, or states why it doesn't resolve, with the field and the issue where a domain's schema refused it. An unquoted value of a value term's domain that states a value term is
@@ -136,33 +136,33 @@ export async function casedStep(featureStep: TFeatureStep, world: TWorld): Promi
 	return cased === undefined ? { refused: undeclaredCase(action, stated.term) } : { ...featureStep, action: cased };
 }
 
-/** A step's arguments. Throws the refusal of the first parameter that doesn't read. */
 /** The refusal of a term that names neither a variable nor an environment variable. */
 export const namesNothingRefusal = (term: string): string => `${term} doesn't name a variable or an environment variable`;
 
 /** The refusal of the argument `inStep` whose term has no value, with the reason it has none, and the quote that passes it as a literal. */
 export const unresolvedArgumentRefusal = (inStep: string, reason: string): string => `${inStep}: ${reason}. Quote it to pass it as a literal.`;
 
-export async function populateActionArgs(featureStep: TFeatureStep, world: TWorld): Promise<TStepArgs> {
-	const read = await argumentsOf(featureStep, world);
-	if ("refused" in read) throw new Error(read.refused);
-	return read.args;
+/** The issue of a value whose line would state another value than it. */
+export const MISSTATED = "misstated";
+
+/** A value as a line states it literally: a structured value as the JSON of its own data, as an interpolation fills it. Throws the refusal of the parameter `name`
+ *  where its value is a text that a line of the domain `reads` states as a reference, which the host would read as a variable of its own. */
+function literalOf(name: string, value: unknown, takes: string, reads: TRegisteredDomain | undefined): string {
+	if (typeof value === "string" && referencesVariable(value, reads)) throw refusalError(fieldRefusal(name, MISSTATED));
+	return literalTerm(typeof value === "object" && value !== null && !Array.isArray(value) ? productData(value as Record<string, unknown>) : value, takes);
 }
 
-/** A value as a line states it literally: a structured value as the JSON of its own data, as an interpolation fills it. */
-const literalOf = (value: unknown, takes: string): string =>
-	literalTerm(typeof value === "object" && value !== null && !Array.isArray(value) ? productData(value as Record<string, unknown>) : value, takes);
-
 /** A term of a statement a host runs, with the variable it references replaced by its value as a literal. A term that isn't a reference,
- *  or that a variable at the host binds, such as a quantifier's member, stays as written, since the host resolves it. */
-async function literalTermOf(inStep: string, name: string, stated: TStepValue, featureStep: TFeatureStep, world: TWorld): Promise<string> {
+ *  or that a variable at the host binds, such as a quantifier's member, stays as written, since the host resolves it. The host reads the
+ *  term by the domain `reads`: the term's own, or the one whose term holds it. */
+async function literalTermOf(inStep: string, name: string, stated: TStepValue, featureStep: TFeatureStep, world: TWorld, reads = paramDomainKey(stated.domain)): Promise<string> {
 	const takes = paramDomainKey(stated.domain);
 	if (takes === DOMAIN_FIELD_COMPARISON) return literalComparison(inStep, name, stated, featureStep, world);
 	const asWritten = stated.origin === Origin.quoted ? literalTerm(stated.term, takes) : stated.term;
 	if ((stated.origin === Origin.quoted && !stated.term.includes("{")) || world.domains[takes]?.written === true) return asWritten;
 	const resolved = await resolvedOf(inStep, name, stated, featureStep, world);
 	if ("refused" in resolved || resolved.value === undefined || resolved.value === stated.term) return asWritten;
-	return literalOf(resolved.value, takes);
+	return literalOf(name, resolved.value, takes, world.domains[reads]);
 }
 
 /** A comparison `whose` states, with the variable it compares by replaced by its value, and its phrase as written. */
@@ -170,7 +170,8 @@ async function literalComparison(inStep: string, name: string, stated: TStepValu
 	const compared = whoseComparison(stated.term);
 	if (compared?.value.kind !== EXPR.term) return stated.term;
 	const phrase = stated.term.trim().slice(0, -compared.value.text.length);
-	return `${phrase}${await literalTermOf(inStep, name, { term: compared.value.text, domain: DOMAIN_STRING, origin: Origin.defined }, featureStep, world)}`;
+	const value = { term: compared.value.text, domain: DOMAIN_STRING, origin: Origin.defined };
+	return `${phrase}${await literalTermOf(inStep, name, value, featureStep, world, DOMAIN_FIELD_COMPARISON)}`;
 }
 
 /** The line of a step of a statement a host runs, where the launcher states each variable it holds as the value it holds, as the host
@@ -199,7 +200,7 @@ async function literalLines(steps: readonly TFeatureStep[], world: TWorld): Prom
  *  doesn't read. */
 export async function callInput(featureStep: TFeatureStep, world: TWorld): Promise<TStepArgs> {
 	const read = await readParams(featureStep, world);
-	if ("refused" in read) throw new Error(read.refused);
+	if ("refused" in read) throw read.invalid === undefined ? new Error(read.refused) : refusalError(read.invalid, read.refused);
 	const sent = await Promise.all(
 		read.params.map(async ({ name, takes, read: value }): Promise<[string, TStepValueValue]> => {
 			const nested = takes === DOMAIN_STATEMENT ? featureStep.statements.get(name) : undefined;

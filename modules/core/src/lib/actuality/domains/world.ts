@@ -85,7 +85,7 @@ export type TRuntime = {
 	steps: TFeatureSteps;
 	/** The last index allocated under each parent path, per direction. The next path under that parent counts from it. */
 	seqPaths: Map<string, number>;
-	/** The steppers of this actuality. The Executor sets them, and populateActionArgs and domain coercion read them. */
+	/** The steppers of this actuality. The Executor sets them, and the read of a step's arguments and domain coercion read them. */
 	steppers?: AStepper[];
 	/** Shared step registry. Set by Executor, used for dynamic step registration. */
 	stepRegistry?: StepRegistry;

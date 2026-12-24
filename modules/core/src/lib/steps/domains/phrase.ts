@@ -24,6 +24,11 @@ export function placeholderOf(pair: string): Omit<TPart, "optional"> {
 	return { name: itemAt(parts, 0), domain: domain === undefined || domain === "" ? DOMAIN_STRING : domain };
 }
 
+/** Returns a phrase with each placeholder replaced by the text `of` returns for it, or left as written where it returns undefined. The placeholders are replaced in
+ *  one pass, so a text that itself holds a name in braces isn't read as a placeholder. */
+export const replacePlaceholders = (phrase: string, of: (part: Omit<TPart, "optional">) => string | undefined): string =>
+	phrase.replace(PLACEHOLDER, (written, pair: string) => of(placeholderOf(pair)) ?? written);
+
 /** Each phrase's parts, by its text, read once. A phrase is a step's or a rule's declaration, so the declarations bound them. */
 const heldParts = new Map<string, readonly TPart[]>();
 

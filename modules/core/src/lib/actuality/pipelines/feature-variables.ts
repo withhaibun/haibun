@@ -27,6 +27,7 @@ import { VARIABLE_FIELD, VARIABLE_LEVELS, VariableSchema, type TVariable } from 
 import { QuadStore, newStoreChain } from "../../steps/pipelines/quad-store.js";
 import { OBSCURED_VALUE, isSecretName } from "../../steps/domains/secrets.js";
 import type { TSecrets } from "../../steps/ports.js";
+import { bracedName, namesInBraces } from "../../steps/derivations/named-vars.js";
 import { obscuredText } from "../../steps/derivations/obscured.js";
 import { accessBound, callLevelOf, callStoreName, readingAsStated, writeBound, writesInFlight } from "../../domains/capability-context.js";
 import { stepRecordInFlight } from "../domains/step-in-flight.js";
@@ -43,10 +44,6 @@ import { listed, listQueries, queriedFields, type TListItem, type TListQuery, ty
 import type { TFeatureEffects } from "../domains/feature-trace.js";
 
 export { SHARED_GRAPH };
-
-/** A term that is a reference to a variable by its name in braces. A JSON object, the empty one among them, isn't one. The parse can't state
- *  which a term is, since a written domain takes the same text as it stands and only actuality holds the domains. */
-const BRACED_NAME = /^\{([^{}":]+)\}$/;
 
 /** A value as a message, an event or a record states it: a secret's value is obscured. */
 export const statedValue = (value: unknown, secret: boolean | undefined): unknown => (secret === true ? OBSCURED_VALUE : value);
@@ -354,12 +351,13 @@ export class FeatureVariables {
 	}
 
 	/** `template` with each `{name}` given the value `name` resolves to, as a bare term resolves: a runtime argument, an
-	 *  environment variable or a variable, with a structured value given as the JSON text of its own data (`productData`). A lenient caller matches text, so a placeholder that doesn't resolve stays. */
+	 *  environment variable or a variable, with a structured value given as the JSON text of its own data (`productData`). A name in braces that a value itself
+	 *  holds is text. A lenient caller matches text, so a placeholder that doesn't resolve stays. */
 	async interpolate(template: string, featureStep?: TFeatureStep, options?: { lenient?: boolean }): Promise<{ value: string; secret: boolean } | { error: string }> {
-		let value = template;
+		let value = "";
+		let read = 0;
 		let secret = false;
-		for (const match of template.matchAll(/\{([^{}"]+)\}/g)) {
-			const name = itemAt(match, 1);
+		for (const { name, at, end } of namesInBraces(template)) {
 			const resolved = await this.resolveTerm({ term: name, origin: Origin.defined }, featureStep, { secure: true });
 			if (resolved.value === undefined) {
 				if (options?.lenient) continue;
@@ -371,9 +369,10 @@ export class FeatureVariables {
 			// adds to products, so a domain that reads JSON parses the data the step returned.
 			const { value: filled } = resolved;
 			const text = typeof filled !== "object" || filled === null ? String(filled) : JSON.stringify(Array.isArray(filled) ? filled : productData(filled as Record<string, unknown>));
-			value = value.replace(match[0], () => text);
+			value += template.slice(read, at) + text;
+			read = end;
 		}
-		return { value, secret };
+		return { value: value + template.slice(read), secret };
 	}
 
 	/** A variable's name as a line writes it, with each `{name}` in it filled. */
@@ -388,7 +387,7 @@ export class FeatureVariables {
 		const resolved: Partial<TStepValue> = { term: input.term, value: undefined };
 		// A literal, an environment variable's value and a runtime argument are coerced by the parameter's domain.
 		const writtenDomain = domainOfTerm(input.domain);
-		const braced = BRACED_NAME.exec(input.term)?.[1];
+		const braced = bracedName(input.term);
 		const lookupTerm = braced ?? input.term;
 
 		const declared = input.domain === undefined ? undefined : this.world.domains[input.domain];
