@@ -157,9 +157,12 @@ export const placeholderUnsetSaid = (name: string): string => `the template's pl
 
 export class FeatureVariables {
 	private store: QuadStore;
-	/** Each secret variable's value, by name, apart from the graph, which holds the obscured value. Resolution, `carried`
-	 *  and `secretTexts` read this map. */
+	/** Each secret variable's value, by name, apart from the graph, which holds the obscured value. Resolution and `carried`
+	 *  read this map. */
 	private readonly secretValues = new Map<string, unknown>();
+	/** The text of every value stated as a secret since actuality began, one set that each scope's variables share with their predecessor's, so
+	 *  the events hub, which reads the actuality's own, obscures a value that the running feature set, and one that a later scope dropped. */
+	private readonly secretsStated: Set<string>;
 
 	/** `layer` holds the default store's own quads, such as the file a suite's supervisor opens, whose records outlive its process.
 	 *  Without it, the store holds them in memory. */
@@ -170,7 +173,9 @@ export class FeatureVariables {
 		// The predecessor's backing routing and federated peers are shared by reference, never copied: a registration
 		// anywhere in the chain is visible to every store in it, and its owner's unregister removes it from all at once. A world's
 		// first variables are made before the world holds any, so they start a new chain.
-		const prev = (world as Partial<Pick<TWorld, "shared">>).shared?.getStore();
+		const predecessor = (world as Partial<Pick<TWorld, "shared">>).shared;
+		this.secretsStated = predecessor?.secretsStated ?? new Set();
+		const prev = predecessor?.getStore();
 		const prevStore = prev instanceof QuadStore ? prev : undefined;
 		this.store = new QuadStore(
 			prevStore === undefined ? newStoreChain() : prevStore.storeChain(),
@@ -679,10 +684,10 @@ export class FeatureVariables {
 		return isSecretName(name);
 	}
 
-	/** The value of each secret: each environment variable whose name marks it secret, and each secret variable. */
+	/** The value of each secret: each environment variable whose name marks it secret, and each value a set stated as a secret. */
 	secretTexts(): string[] {
 		const fromEnvironment = runEnvEntries(this.world).flatMap(([name, value]) => (isSecretName(name) ? [String(value)] : []));
-		return [...fromEnvironment, ...[...this.secretValues.values()].map(String)];
+		return [...fromEnvironment, ...this.secretsStated];
 	}
 
 	/** Returns `text` with the value of each secret obscured, as an event states it, for a text actuality saves or sends, such as
@@ -699,6 +704,7 @@ export class FeatureVariables {
 	 */
 	private async writeRecord(name: string, sv: TStepValue, generatedBy: readonly string[]): Promise<void> {
 		const secret = sv.secret === true || this.isSecret(name);
+		if (secret) this.secretsStated.add(String(sv.value));
 		await this.store.merge({
 			"@type": SHARED_GRAPH,
 			accessLevel: callLevelOf(VARIABLE_LEVELS),

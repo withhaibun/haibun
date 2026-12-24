@@ -4,7 +4,8 @@ import { callOfTest, DEF_PROTO_OPTIONS, getTestWorldWithOptions, testWithWorld, 
 import { EVERY_ACTION } from "../lib/domains/actions.js";
 import { attributedCall, callerAt, runInCall } from "../lib/domains/capability-context.js";
 import { fieldRefusal } from "../lib/domains/refusal-terms.js";
-import type { AStepper } from "../lib/steps/domains/stepper.js";
+import { AStepper, declareSteps } from "../lib/steps/domains/stepper.js";
+import { TEST_STEP } from "../lib/test/test-step.js";
 import { callStatedStepFrom } from "../lib/steps/pipelines/call-step.js";
 import { LogicStepper } from "../lib/test/logic-stepper.js";
 import VariablesStepper from "./variables-stepper.js";
@@ -15,7 +16,7 @@ import { readUpTo } from "../lib/records/pipelines/record-reads.js";
 import { MAX_PAGE_ROWS } from "../lib/domains/hypermedia.js";
 import { VARIABLE_FIELD } from "../lib/records/domains/variables.js";
 import { Access, FACT_LABEL, SEQ_PATH_LABEL, AccessQuery } from "../lib/domains/resources.js";
-import type { THaibunEvent } from "../lib/domains/protocol.js";
+import { OK, type THaibunEvent } from "../lib/domains/protocol.js";
 
 const SECRET = "pg-pass-456";
 const SECRET_ENV = "DB_PASSWORD";
@@ -43,6 +44,24 @@ async function runWithSecrets(lines: string[]) {
 	return { ran, store, events, stepRecords };
 }
 
+/** A value the feature that runs sets as a secret, which neither the environment nor an earlier feature holds. */
+const SET_IN_THE_FEATURE = "set-here-789";
+
+/** Logs a variable's value, as a step does that states what it connects with. */
+class LogsAVariableStepper extends AStepper {
+	description = "Logs the value of a secret variable.";
+	steps = declareSteps({
+		logs: {
+			description: TEST_STEP,
+			gwta: "log what it connects with",
+			action: async () => {
+				this.getWorld().eventLogger.info(`connects with ${String(await this.getWorld().shared.get(NAMED, true))}`);
+				return OK;
+			},
+		},
+	});
+}
+
 beforeAll(() => warmSteppers([VariablesStepper, Haibun, LogicStepper]));
 
 describe("a secret variable's value", () => {
@@ -68,6 +87,24 @@ describe("a secret variable's value", () => {
 		expect.soft(holdsSecret(facts), "the facts of show var hold the obscured value").toBe(false);
 
 		expect.soft(holdsSecret(stepRecords), "the step records hold the obscured value").toBe(false);
+	});
+
+	it("doesn't reach a log or the line of a later step in the feature that sets it, nor after a later scenario drops the variable", async () => {
+		const world = getTestWorldWithOptions(DEF_PROTO_OPTIONS);
+		const said: string[] = [];
+		world.eventLogger.subscribe((event) => void (event.kind === "log" ? said.push(event.message) : event.kind === "lifecycle" && event.type === "step" && said.push(event.in)));
+		const lines = [
+			"Scenario: set it",
+			`set ${NAMED} to "${SET_IN_THE_FEATURE}"`,
+			"log what it connects with",
+			`variable ${NAMED} is "${SET_IN_THE_FEATURE}"`,
+			"Scenario: name it again",
+			`"${SET_IN_THE_FEATURE}" is not "other"`,
+		];
+		await testWithWorld(world, lines.join("\n"), [VariablesStepper, Haibun, LogicStepper, LogsAVariableStepper]);
+		expect(said).toContain(`connects with ${OBSCURED_VALUE}`);
+		const starts = said.findIndex((line) => line.startsWith("connects with"));
+		expect(said.slice(starts).filter((line) => line.includes(SET_IN_THE_FEATURE))).toEqual([]);
 	});
 
 	it("show var returns the obscured value", async () => {
