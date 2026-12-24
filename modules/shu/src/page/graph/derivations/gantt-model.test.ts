@@ -2,6 +2,7 @@ import { DAY_MS, DAY_MS as DAY } from "@haibun/core/lib/actuality/domains/record
 import { describe, it, expect } from "vitest";
 import { quadsToGanttModel, isGanttable, cascadeReschedule, canonicalRel, rescheduleWrites, clusterOmittingTasks, UNDATED_TASK_MS } from "./gantt-model.js";
 import type { TGanttTask } from "./gantt-model.js";
+import { SCHEMA_DAYS_OF_WEEK } from "@haibun/core/lib/domains/vocabularies.js";
 import { LinkRelations } from "@haibun/core/lib/domains/resources.js";
 import { buildGraphModelFromQuads } from "../../../derivations/graph-model.js";
 import { groupKeyOf } from "./grouping.js";
@@ -55,6 +56,15 @@ describe("quadsToGanttModel / isGanttable (fields recognised via the gantt upper
 		const m = quadsToGanttModel([q("note", LinkRelations.STARTED_AT_TIME.rel, "2026-08-03")], canonicalRel, NO_STATES);
 		expect(m.tasks).toHaveLength(1);
 		expect(m.tasks[0]).toMatchObject({ id: "note", start: day("2026-08-03"), end: day("2026-08-03") });
+	});
+
+	it("an event states the schedule it repeats by, read from the schedule's own record, and none where that record isn't a schedule", () => {
+		const event = [q("standup", LinkRelations.START_DATE.rel, "2026-12-16T09:00:00Z"), q("standup", LinkRelations.EVENT_SCHEDULE.rel, "standup/schedule")];
+		const frequency = q("standup/schedule", LinkRelations.REPEAT_FREQUENCY.rel, "P1W");
+		const weekdays = q("standup/schedule", LinkRelations.BY_DAY.rel, [SCHEMA_DAYS_OF_WEEK[2]]);
+		const repeatsOf = (schedule: TQuad[]) => quadsToGanttModel(event, canonicalRel, NO_STATES, [...event, ...schedule]).tasks.map(({ repeats }) => repeats);
+		expect(repeatsOf([frequency, weekdays])).toEqual([{ startDate: "2026-12-16T09:00:00Z", schedule: { repeatFrequency: "P1W", byDay: [SCHEMA_DAYS_OF_WEEK[2]] } }]);
+		expect(repeatsOf([weekdays])).toEqual([undefined]);
 	});
 
 	it("a record's generation time is NOT subject time: generatedAtTime alone doesn't yield a task", () => {

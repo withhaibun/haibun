@@ -435,8 +435,10 @@ export abstract class ShuClusteredGraphView<T extends z.ZodObject<typeof cluster
 	#visibility(): { hidden: string[]; visibleTypes: string[] | undefined } {
 		const hidden = this.computeHiddenGraphs();
 		const shown = [...this.allKnownGraphs()].filter((t) => !hidden.includes(t));
-		// What a shown record generated, such as a task's commits, is read with it: a calendar reads its times, whether or not its type is shown.
-		const visibleTypes = [...new Set([...shown, ...shown.flatMap((type) => getEdgeRanges(type)?.[LinkRelations.GENERATED.rel] ?? [])])];
+		// What a shown record generated, such as a task's commits, and the schedule it repeats by are read with it: a calendar reads their times,
+		// whether or not their types are shown.
+		const readWith = [LinkRelations.GENERATED.rel, LinkRelations.EVENT_SCHEDULE.rel];
+		const visibleTypes = [...new Set([...shown, ...shown.flatMap((type) => readWith.flatMap((rel) => getEdgeRanges(type)?.[rel] ?? []))])];
 		return { hidden, visibleTypes: visibleTypes.length > 0 ? visibleTypes : undefined };
 	}
 

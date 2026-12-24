@@ -10,12 +10,13 @@
 import { itemAt, valueAt } from "@haibun/core/lib/domains/item-at.js";
 import { LinkRelations, isSubPropertyOf } from "@haibun/core/lib/domains/link-relations.js";
 import type { GanttExtent } from "../machines/camera.js";
-import type { TLaneSection } from "../domains/graph-scene.js";
+import type { TLaneSection, TMarkRepeat } from "../domains/graph-scene.js";
 import { HYPERMEDIA_ROLE_REL_KEY, type GraphModel } from "../../../domains/graph-model.js";
 import { linkKey } from "./model-hash.js";
 import { labelHalfWidth } from "./layout-forces.js";
 import { orderTimeOf } from "./time-axis.js";
 import { DAY_MS } from "@haibun/core/lib/actuality/domains/record-time.js";
+import { occurrencesOf } from "@haibun/core/lib/records/derivations/schedule-occurrences.js";
 import { ISO_WEEKDAYS } from "../../derivations/time-format.js";
 import type { TGanttTask } from "./gantt-model.js";
 import {
@@ -76,9 +77,9 @@ export type TIntervalInput = {
 	labelOf: (id: string) => string;
 };
 
-/** A record's place on the plane: its lane (y), the centre of its mark along time (z), and its mark's length along time, which a record
- *  without a span doesn't have. */
-export type TIntervalPlace = { y: number; z: number; zExtent?: number };
+/** A record's place on the plane: its lane (y), the centre of its mark along time (z), its mark's length along time, which a record
+ *  without a span doesn't have, and where a calendar draws its mark again, once for each time an event repeats. */
+export type TIntervalPlace = { y: number; z: number; zExtent?: number; repeats?: readonly TMarkRepeat[] };
 /** A task's span in time, and whether its record dates it. */
 type TIntervalSpan = { start: number; end: number; dated: boolean };
 /** A lane an actor heads, and the records that stand on it in the order the layout places them. */
@@ -168,6 +169,9 @@ export function barsExtentOf(bars: Iterable<TIntervalPlace>): GanttExtent | null
 	return { ...whole, cy: (top + bottom) / 2, halfH: (top - bottom) / 2, ...(bottom > whole.cy - whole.halfH ? { window: true as const } : {}) };
 }
 
+/** The places a record's mark is drawn at: its own, and each it repeats at. */
+const barsAt = ({ repeats = [], ...own }: TIntervalPlace): TIntervalPlace[] => [own, ...repeats.map(({ dy, dz, zExtent }) => ({ y: own.y + dy, z: own.z + dz, zExtent }))];
+
 /** The tasks of `input` its nodes show, by start and id, and the other records it shows, by id. */
 function datedOf({ nodes, tasks }: TIntervalInput): { timed: TGanttTask[]; others: string[] } {
 	const shown = new Set(nodes.map(({ id }) => id));
@@ -246,10 +250,41 @@ const weekOf = (ms: number): number => {
 /** The z of time `ms` in the week that starts at `week`: `GANTT_DAY_W` a day, the week centred on the origin. */
 const weekZ = (ms: number, week: number): number => ((ms - week) / DAY_MS - ISO_WEEKDAYS.length / 2) * GANTT_DAY_W;
 
+// C-DECISION: an event that repeats without an end is drawn through the last week the calendar's other records reach, and for five weeks from
+// its own start at least, so a calendar of one weekly event shows it repeat. A calendar draws a year of an event's repeats at most.
+/** The weeks an event that repeats without an end is drawn over from its start, at least. */
+export const CALENDAR_OPEN_WEEKS = 5;
+/** The most weeks a calendar draws an event's repeats over, from its first week, and the most repeats of one event it draws. */
+export const CALENDAR_MOST_WEEKS = 53;
+export const CALENDAR_MOST_REPEATS = 366;
+
+/** A bar a calendar draws: a task's own, or one of the times it repeats. */
+type TBar = { task: TGanttTask; start: number; end: number; repeat: boolean };
+/** The bars of `timed`, by start: each task's own and one for each time it repeats within the calendar's weeks. */
+function calendarBars(timed: readonly TGanttTask[]): TBar[] {
+	const limit = weekOf(itemAt(timed, 0).start) + CALENDAR_MOST_WEEKS * WEEK_MS;
+	const repeatsOf = (task: TGanttTask, before: number): TBar[] =>
+		task.repeats === undefined
+			? []
+			: occurrencesOf(task.repeats.startDate, task.repeats.schedule, Math.min(before, limit), CALENDAR_MOST_REPEATS).map((start) => ({
+					task,
+					start,
+					end: start + task.end - task.start,
+					repeat: true,
+				}));
+	const isOpen = ({ repeats }: TGanttTask): boolean => repeats !== undefined && repeats.schedule.endDate === undefined && repeats.schedule.repeatCount === undefined;
+	const [open, closed] = [timed.filter(isOpen), timed.filter((task) => !isOpen(task))];
+	const stated = [...timed.map((task): TBar => ({ task, start: task.start, end: task.end, repeat: false })), ...closed.flatMap((task) => repeatsOf(task, limit))];
+	const reached = Math.max(...stated.map(({ start }) => weekOf(start))) + WEEK_MS;
+	return [...stated, ...open.flatMap((task) => repeatsOf(task, Math.max(reached, weekOf(task.start) + CALENDAR_OPEN_WEEKS * WEEK_MS)))].sort(
+		(a, b) => a.start - b.start || a.task.id.localeCompare(b.task.id),
+	);
+}
+
 /**
- * A calendar: a row for each week that holds a task's start, in the order of its weeks, labelled by the date it starts on, and a column for
+ * A calendar: a row for each week that holds a task's start or a time it repeats, in the order of its weeks, labelled by the date it starts on, and a column for
  * each day of the week, Monday first, as the ruler's ticks name them. A task stands in the row of its start's week, its bar from its start to
- * its end along its days; a task that ends past its week's end is drawn to the week's end, and its span states the whole. Tasks whose marks
+ * its end along its days, and again at each time it repeats (`calendarBars`); a task that ends past its week's end is drawn to the week's end, and its span states the whole. Tasks whose marks
  * overlap, a mark reaching to its bar's end or its label's, whichever is further, stand on lanes of their own within the row, each on the
  * first lane free at its start. The other records stand on a lane each after the last week, at the week's start. A calendar draws no edges,
  * and its frame holds each row's whole week and its label.
@@ -259,16 +294,21 @@ function calendarOf(input: TIntervalInput): TIntervalModel {
 	if (timed.length === 0) return emptyModel(INTERVAL_LAYOUT.calendar);
 	const places = new Map<string, TIntervalPlace>();
 	const rows: TRuler["rows"] = [];
-	const weeks = [...new Set(timed.map(({ start }) => weekOf(start)))];
+	const bars = calendarBars(timed);
+	const repeats = new Map<string, TMarkRepeat[]>();
+	const weeks = [...new Set(bars.map(({ start }) => weekOf(start)))];
 	let y = 0;
 	for (const week of weeks) {
 		const laneReach: number[] = [];
-		for (const task of timed.filter(({ start }) => weekOf(start) === week)) {
-			const [zFrom, zTo] = [weekZ(task.start, week), weekZ(Math.min(task.end, week + WEEK_MS), week)];
+		for (const { task, start, end, repeat } of bars.filter((bar) => weekOf(bar.start) === week)) {
+			const [zFrom, zTo] = [weekZ(start, week), weekZ(Math.min(end, week + WEEK_MS), week)];
 			const free = laneReach.findIndex((reach) => reach <= zFrom);
 			const lane = free === -1 ? laneReach.length : free;
 			laneReach[lane] = Math.max(zTo, zFrom + 2 * labelHalfWidth(task.label));
-			places.set(task.id, { y: y - lane * GANTT_ROW_H, z: (zFrom + zTo) / 2, zExtent: zTo - zFrom });
+			const bar = { y: y - lane * GANTT_ROW_H, z: (zFrom + zTo) / 2, zExtent: zTo - zFrom };
+			const own = places.get(task.id);
+			if (!repeat || own === undefined) places.set(task.id, bar);
+			else repeats.set(task.id, [...(repeats.get(task.id) ?? []), { dy: bar.y - own.y, dz: bar.z - own.z, zExtent: bar.zExtent }]);
 		}
 		rows.push({ y, label: new Date(week).toISOString().slice(0, 10) });
 		y -= (laneReach.length + 1) * GANTT_ROW_H;
@@ -277,6 +317,7 @@ function calendarOf(input: TIntervalInput): TIntervalModel {
 	// A row's label stands a day before its week, so the frame holds the label and the whole week of each row.
 	const week = { z: (zMin - GANTT_DAY_W + zMax) / 2, zExtent: zMax - zMin + GANTT_DAY_W };
 	others.forEach((id, i) => places.set(id, { y: y - i * GANTT_ROW_H, z: zMin }));
+	for (const [id, again] of repeats) places.set(id, { ...valueAt(places, id, "the calendar's places"), repeats: again });
 	const first = itemAt(weeks, 0);
 	return {
 		...emptyModel(INTERVAL_LAYOUT.calendar),
@@ -284,7 +325,7 @@ function calendarOf(input: TIntervalInput): TIntervalModel {
 		places,
 		order: [...timed.map(({ id }) => id), ...others],
 		ruler: { baseY: GANTT_RULER_Y, zMin, zMax, ticks: ISO_WEEKDAYS.map((label, day) => ({ ms: first + day * DAY_MS, z: weekZ(day * DAY_MS, 0), label })), sections: [], rows },
-		extent: barsExtentOf([...places.values(), ...rows.map(({ y: rowY }) => ({ y: rowY, ...week }))]),
+		extent: barsExtentOf([...[...places.values()].flatMap(barsAt), ...rows.map(({ y: rowY }) => ({ y: rowY, ...week }))]),
 	};
 }
 

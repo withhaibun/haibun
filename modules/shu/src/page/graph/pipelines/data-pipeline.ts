@@ -160,8 +160,8 @@ export class DataPipeline {
 				? undefined
 				: intervalModel(layout, { nodes: intervalNodesOf(nodes, times), edges, tasks, sectionOf, actorEdges: this.deps.actorEdges(), labelOf: this.deps.actorLabel });
 		this.sectionsDrawn = (this.intervals?.ruler?.sections.length ?? 0) > 0 ? axis : undefined;
-		// A mark's length is built into its object, so a change of any length rebuilds every mark.
-		const lengths = [...(this.intervals?.places ?? [])].flatMap(([id, { zExtent }]) => (zExtent === undefined ? [] : [`${id}:${zExtent}`])).join("|");
+		// A mark's length and its repeats are built into its object, so a change of any rebuilds every mark.
+		const lengths = [...(this.intervals?.places ?? [])].flatMap(([id, { zExtent, repeats }]) => (zExtent === undefined ? [] : [JSON.stringify([id, zExtent, repeats])])).join("|");
 		if (lengths !== this.markLengths) this.deps.marksResized();
 		this.markLengths = lengths;
 	}

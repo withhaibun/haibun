@@ -3,9 +3,12 @@ import { HYPERMEDIA_ROLE_REL_KEY } from "../../../domains/graph-model.js";
 import type { TLaneSection } from "../domains/graph-scene.js";
 import { linkKey } from "./model-hash.js";
 import { DAY_MS as DAY } from "@haibun/core/lib/actuality/domains/record-time.js";
+import type { TScheduleFields } from "@haibun/core/lib/domains/schedule.js";
 import type { TGanttTask } from "./gantt-model.js";
 import { ganttScale, timeToGanttX, GANTT_DAY_W, GANTT_FRAME_ROWS, GANTT_ROW_H, GANTT_RULER_LABEL_Y, GANTT_SECTION_GAP, GANTT_SECTION_REACH } from "./gantt-layout.js";
 import {
+	CALENDAR_MOST_WEEKS,
+	CALENDAR_OPEN_WEEKS,
 	actorLabelOf,
 	barsExtentOf,
 	intervalModel,
@@ -142,6 +145,41 @@ describe("a timeline", () => {
 			timelineInput([task("mill", 0, DAY), task("mix", DAY, 2 * DAY, { prerequisites: ["mill"] })], ["note"], {}, [requires, cites, toNote]),
 		);
 		expect([...model.edges]).toEqual([linkKey({ source: "mix", target: "mill", predicate: "requires" })]);
+	});
+});
+
+describe("a calendar of events that repeat", () => {
+	const HOUR = 3_600_000;
+	const WEEK = 7 * DAY;
+	const weekly = (id: string, start: string, schedule: Partial<TScheduleFields> = {}): TGanttTask =>
+		task(id, Date.parse(start), Date.parse(start) + HOUR, { repeats: { startDate: start, schedule: { repeatFrequency: "P1W", ...schedule } } });
+	const calendarOf = (tasks: TGanttTask[]) => intervalModel(INTERVAL_LAYOUT.calendar, timelineInput(tasks));
+	const START = "2026-12-16T09:00:00Z";
+	const weeksFrom = (first: string, count: number) => Array.from({ length: count }, (_, at) => new Date(day(first) + at * WEEK).toISOString().slice(0, 10));
+
+	it("draws an event on each day it repeats until its count, in the row of its week, as one record", () => {
+		const { places, ruler, order } = calendarOf([weekly("standup", START, { repeatCount: 3 })]);
+		expect(ruler?.rows.map(({ label }) => label)).toEqual(weeksFrom("2026-12-14", 3));
+		expect([order, places.size]).toEqual([["standup"], 1]);
+		const { y, zExtent, repeats } = places.get("standup") ?? {};
+		expect(repeats, "each week's bar stands on its own row, at the same time of its week").toEqual(
+			ruler?.rows.slice(1).map((row) => ({ dy: row.y - (y ?? Number.NaN), dz: 0, zExtent })),
+		);
+	});
+
+	it("draws an event without an end through the last week another record reaches, and for the open weeks at least", () => {
+		expect(calendarOf([weekly("standup", START)]).ruler?.rows).toHaveLength(CALENDAR_OPEN_WEEKS);
+		const later = task("review", day("2027-02-10"), day("2027-02-11"));
+		expect(calendarOf([weekly("standup", START), later]).ruler?.rows.map(({ label }) => label)).toEqual(weeksFrom("2026-12-14", 9));
+	});
+
+	it("draws a year of an event's repeats at most, and stands a repeat beside another record of its time", () => {
+		const { ruler } = calendarOf([weekly("standup", START, { endDate: "2036-12-16" })]);
+		expect(ruler?.rows).toHaveLength(CALENDAR_MOST_WEEKS);
+		const { places } = calendarOf([weekly("standup", START, { repeatCount: 2 }), task("review", Date.parse("2026-12-23T09:00:00Z"), Date.parse("2026-12-23T10:00:00Z"))]);
+		const standup = places.get("standup");
+		const again = (standup?.y ?? Number.NaN) + (standup?.repeats?.[0]?.dy ?? Number.NaN);
+		expect(Math.abs(again - (places.get("review")?.y ?? Number.NaN))).toBe(GANTT_ROW_H);
 	});
 });
 

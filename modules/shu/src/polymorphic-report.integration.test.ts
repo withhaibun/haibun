@@ -34,7 +34,8 @@ import {
 import { referenceTo, type TNode } from "@haibun/core/lib/records/domains/unit.js";
 import { declareDomain } from "@haibun/core/lib/domains/declared-at.js";
 import { TEST_LEVELS } from "@haibun/core/lib/test/declared-types.js";
-import { SCHEMA_ACTIVE_ACTION_STATUS, SCHEMA_POTENTIAL_ACTION_STATUS } from "@haibun/core/lib/domains/vocabularies.js";
+import { SCHEMA_ACTIVE_ACTION_STATUS, SCHEMA_DAYS_OF_WEEK, SCHEMA_POTENTIAL_ACTION_STATUS } from "@haibun/core/lib/domains/vocabularies.js";
+import { CalendarTimeSchema, ScheduleFieldsSchema } from "@haibun/core/lib/domains/schedule.js";
 import { READ_STATE, VIEW } from "./page/graph/domains/views.js";
 import { hashWithColumns, SCENE_PARAM } from "./page/derivations/address.js";
 import { DEFAULT_PER_TYPE_LIMIT } from "./page/graph/domains/snapshot.js";
@@ -150,6 +151,51 @@ const scheduledTaskDomain: TDomainDefinition = declareDomain({
 		},
 	},
 });
+
+const MEETING = { label: "Meeting", schedule: "MeetingSchedule" } as const;
+/** An event that repeats, and the schedule it repeats by, as a deployment's calendar types declare them. */
+const meetingDomains: TDomainDefinition[] = [
+	declareDomain({
+		selectors: ["meeting"],
+		description: "A meeting",
+		schema: PersistedVertexSchema.extend({ id: z.string().min(1), name: z.string(), startDate: CalendarTimeSchema, endDate: CalendarTimeSchema, generatedAtTime: z.string() }),
+		topology: {
+			persistedAs: MEETING.label,
+			edges: { eventSchedule: { rel: LinkRelations.EVENT_SCHEDULE.rel, range: MEETING.schedule } },
+			id: "id",
+			displayLabel: "name",
+			accessLevel: Access.private,
+			properties: {
+				id: LinkRelations.IDENTIFIER.rel,
+				name: LinkRelations.NAME.rel,
+				startDate: LinkRelations.START_DATE.rel,
+				endDate: LinkRelations.END_DATE.rel,
+				generatedAtTime: LinkRelations.GENERATED_AT_TIME.rel,
+			},
+		},
+	}),
+	declareDomain({
+		selectors: ["meeting-schedule"],
+		description: "The schedule a meeting repeats by",
+		schema: PersistedVertexSchema.extend({
+			id: z.string().min(1),
+			...ScheduleFieldsSchema.pick({ repeatFrequency: true, repeatCount: true, byDay: true }).shape,
+			generatedAtTime: z.string(),
+		}),
+		topology: {
+			persistedAs: MEETING.schedule,
+			id: "id",
+			accessLevel: Access.private,
+			properties: {
+				id: LinkRelations.IDENTIFIER.rel,
+				repeatFrequency: LinkRelations.REPEAT_FREQUENCY.rel,
+				repeatCount: LinkRelations.REPEAT_COUNT.rel,
+				byDay: LinkRelations.BY_DAY.rel,
+				generatedAtTime: LinkRelations.GENERATED_AT_TIME.rel,
+			},
+		},
+	}),
+];
 
 /** Returns the file of the report of the views `shown`. */
 const reportPath = (key: string): string => join(tmpdir(), `polymorphic-report-${process.pid}-${key || "none"}.html`);
@@ -478,12 +524,79 @@ describe("a report opens on the type the reader was looking at", () => {
 			const { bars, weeks, days } = (await drawn.jsonValue()) as { bars: number; weeks: number; days: string[] };
 			expect([bars, days]).toEqual([3, ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]]);
 			expect(weeks).toBeGreaterThan(0);
-			await page.locator(concernSelector({ concern: SHU_CONCERNS["polymorphic-read"] })).click();
-			const a11y = page.locator(concernSelector({ concern: SHU_CONCERNS["polymorphic-a11y"] }));
-			await page.locator(`${concernSelector({ concern: SHU_CONCERNS["polymorphic-a11y"] })}[${SHU_ATTR.ARIA_BUSY}="false"]`).waitFor();
-			const reading = await a11y.innerText();
+			const reading = await readingAtRest(page);
 			for (const bar of RYE_BARS) expect(reading).toContain(bar);
 			expect(reading, "the frame holds every bar once the calendar comes to rest").not.toContain(READ_STATE.outOfPicture);
+			await page.screenshot({ path: `${reportPath(fileKey)}.png` });
+			expect(errors).toEqual([]);
+		} finally {
+			await browser.close();
+		}
+	});
+});
+
+/** Opens the graph's accessible reading and returns its text once the scene comes to rest. */
+const readingAtRest = async (page: Page): Promise<string> => {
+	await page.locator(concernSelector({ concern: SHU_CONCERNS["polymorphic-read"] })).click();
+	await page.locator(`${concernSelector({ concern: SHU_CONCERNS["polymorphic-a11y"] })}[${SHU_ATTR.ARIA_BUSY}="false"]`).waitFor();
+	return await page.locator(concernSelector({ concern: SHU_CONCERNS["polymorphic-a11y"] })).innerText();
+};
+
+describe("a report's calendar of a weekly event", () => {
+	it("draws the event on each of its days, in the row of each week it repeats in", { timeout: 60_000 }, async () => {
+		const fileKey = "offline-weekly-event";
+		const id = "https://example.org/meetings/standup";
+		const generatedAtTime = "2026-12-06T09:00:00.000Z";
+		const common = { generatedAtTime, accessLevel: Access.private };
+		const schedule = {
+			"@type": MEETING.schedule,
+			id: `${id}/schedule`,
+			repeatFrequency: "P1W",
+			repeatCount: 5,
+			byDay: [SCHEMA_DAYS_OF_WEEK[0], SCHEMA_DAYS_OF_WEEK[2]],
+			...common,
+		};
+		const meeting = {
+			"@type": MEETING.label,
+			id,
+			name: "Stand-up",
+			startDate: "2026-12-07T09:00:00.000Z",
+			endDate: "2026-12-07T10:00:00.000Z",
+			eventSchedule: referenceTo(MEETING.schedule, schedule.id),
+			...common,
+		};
+		await generateReport([GRAPH_VIEW], 1, [], [], meetingDomains, [schedule, meeting], fileKey);
+		const browser = await chromium.launch();
+		try {
+			const page = await browser.newPage();
+			const errors: string[] = [];
+			page.on("pageerror", (error) => errors.push(error.message));
+			await page.goto(`file://${reportPath(fileKey)}`);
+			await page.locator(concernSelector({ concern: SHU_CONCERNS["polymorphic-settings"], key: SETTINGS_GROUP.layout })).click();
+			await page.locator(concernSelector({ concern: SHU_CONCERNS["polymorphic-view-type"] })).selectOption(VIEW.calendar);
+			const drawn = await page.waitForFunction((meetingId) => {
+				type TPlace = { y: number; z: number; repeats?: { dy: number; dz: number }[] };
+				type TCalendar = { places: Map<string, TPlace>; ruler: { rows: { label: string; y: number }[]; ticks: { label: string; z: number }[] } | null };
+				const scene = document.querySelector("shu-graph-scene") as (Element & { pipeline?: { intervals?: TCalendar } }) | null;
+				const intervals = scene?.pipeline?.intervals;
+				const place = intervals?.places.get(meetingId);
+				if (place?.repeats === undefined || !intervals?.ruler) return false;
+				const { rows, ticks } = intervals.ruler;
+				return [{ dy: 0, dz: 0 }, ...place.repeats].map(({ dy, dz }) => [
+					rows.find(({ y }) => y === place.y + dy)?.label,
+					ticks.filter(({ z }) => z <= place.z + dz).at(-1)?.label,
+				]);
+			}, id);
+			expect(await drawn.jsonValue(), "Mondays and Wednesdays, five times from the first").toEqual([
+				["2026-12-07", "Mon"],
+				["2026-12-07", "Wed"],
+				["2026-12-14", "Mon"],
+				["2026-12-14", "Wed"],
+				["2026-12-21", "Mon"],
+			]);
+			const reading = await readingAtRest(page);
+			expect(reading).toContain(meeting.name);
+			expect(reading, "the frame holds the event once the calendar comes to rest").not.toContain(READ_STATE.outOfPicture);
 			await page.screenshot({ path: `${reportPath(fileKey)}.png` });
 			expect(errors).toEqual([]);
 		} finally {

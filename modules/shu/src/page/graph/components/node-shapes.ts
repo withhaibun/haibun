@@ -27,6 +27,8 @@ export type ShapeThree = {
 	SpriteMaterial: new (params: Record<string, unknown>) => unknown;
 	CanvasTexture: new (canvas: unknown) => { needsUpdate: boolean };
 	PlaneGeometry: new (w: number, h: number) => TTurnable<unknown>;
+	Shape: new () => { moveTo(x: number, y: number): void; lineTo(x: number, y: number): void };
+	ShapeGeometry: new (shapes: readonly unknown[]) => TTurnable<unknown>;
 	DoubleSide: number;
 	EdgesGeometry: new (geometry: unknown) => unknown;
 	LineSegments: new (geometry: unknown, material: unknown) => Obj3D & { rotation: V3 };
@@ -40,6 +42,27 @@ type TTurnable<G> = { rotateY(angle: number): G };
 /** Returns the face a lane view's camera looks at, `w` long along time (z) and `h` tall: a plane turned from x onto z. A bar and a
  *  group's box in a lane view are drawn as this face alone, since a box's side faces would show past its outline. */
 export const laneFace = <G>(three: { PlaneGeometry: new (w: number, h: number) => TTurnable<G> }, w: number, h: number): G => new three.PlaneGeometry(w, h).rotateY(Math.PI / 2);
+
+/** A bar of a lane view: its offset from its mark's place across the lanes (dy) and along time (dz), and its length. */
+type TBarAt = { dy: number; dz: number; zLen: number };
+/** Returns the face of every bar of `bars` as one geometry, so a mark drawn at several places is picked, coloured and dimmed as one. */
+function barsFace(three: ShapeThree, bars: readonly TBarAt[]): unknown {
+	const rects = bars.map(({ dy, dz, zLen }) => {
+		// The turn onto the time axis takes x to -z.
+		const [left, right, bottom, top] = [-dz - zLen / 2, -dz + zLen / 2, dy - GANTT_BAR_H / 2, dy + GANTT_BAR_H / 2];
+		const rect = new three.Shape();
+		rect.moveTo(left, bottom);
+		for (const [x, y] of [
+			[right, bottom],
+			[right, top],
+			[left, top],
+			[left, bottom],
+		] as const)
+			rect.lineTo(x, y);
+		return rect;
+	});
+	return new three.ShapeGeometry(rects).rotateY(Math.PI / 2);
+}
 
 /** A mark's label: its text, its height in world units, its text colour and its mark's fill, where it stands against its position, the
  *  render order of its text, and the width it is cut to on a mark with an extent, which a mark without one leaves undefined. */
@@ -84,9 +107,11 @@ export const markHalfExtent = (mark: NodeMark, n: LayoutNode): THalfExtent =>
 export function boxShape(mark: NodeMark, d: NodeShapeDeps): TPainted {
 	if (mark.zExtent === undefined) throw new Error(`boxShape: box mark ${mark.id} has no zExtent. Its presenter must supply one, which assertNodeMark checks.`);
 	const zLen = Math.max(mark.zExtent, GANTT_MIN_BAR_W);
+	const own: TBarAt = { dy: 0, dz: 0, zLen };
+	const bars = [own, ...(mark.repeats ?? []).map(({ dy, dz, zExtent }) => ({ dy, dz, zLen: Math.max(zExtent, GANTT_MIN_BAR_W) }))];
 	const colors = markColors(d.palette, mark.color);
 	// Time is the z axis: the bar spans z by its duration, GANTT_BAR_H tall on y (its lane).
-	const face = laneFace(d.three, zLen, GANTT_BAR_H);
+	const face = bars.length === 1 ? laneFace(d.three, zLen, GANTT_BAR_H) : barsFace(d.three, bars);
 	const fill = new d.three.MeshBasicMaterial({ color: colors.fill, transparent: true, depthWrite: false, side: d.three.DoubleSide });
 	const box = new d.three.Mesh(d.flat ? face : new d.three.BoxGeometry(GANTT_BAR_D, GANTT_BAR_H, zLen), fill);
 	box.renderOrder = d.renderOrder + MARK_LAYER.fill;
@@ -97,7 +122,10 @@ export function boxShape(mark: NodeMark, d: NodeShapeDeps): TPainted {
 	const outline = new d.three.LineSegments(new d.three.EdgesGeometry(face), edge);
 	outline.renderOrder = d.renderOrder + MARK_LAYER.outline;
 	box.add(outline);
-	const shape = centredShape(zLen, GANTT_BAR_H);
+	const shape: TPlaneExtent = {
+		right: [Math.min(...bars.map((bar) => bar.dz - bar.zLen / 2)), Math.max(...bars.map((bar) => bar.dz + bar.zLen / 2))],
+		up: [Math.min(...bars.map(({ dy }) => dy)) - GANTT_BAR_H / 2, Math.max(...bars.map(({ dy }) => dy)) + GANTT_BAR_H / 2],
+	};
 	const labels: LabelVisual[] = [];
 	const recolor = (next: TMarkColors): void => {
 		fill.color.set(next.fill);
@@ -116,11 +144,14 @@ export function boxShape(mark: NodeMark, d: NodeShapeDeps): TPainted {
 	const anchor: TTextAnchor = d.headerLabel ? { x: "center", y: "bottom" } : { x: "left", y: "middle" };
 	const renderOrder = d.renderOrder + MARK_LAYER.text;
 	const height = chipTextHeight(mark);
-	const name = d.headerLabel ? { z: -zLen / 2, fit: undefined } : { z: -zLen / 2 + GANTT_LABEL_INSET, fit: Math.max(zLen - 2 * GANTT_LABEL_INSET, 0) };
-	const label = d.makeLabel({ text: mark.label, height, colors: { text: colors.text, fill: colors.fill }, anchor, renderOrder, fit: name.fit });
-	label.object.position.set(0, 0, name.z);
-	box.add(label.object as unknown as Obj3D);
-	labels.push(label);
+	for (const bar of bars) {
+		const start = bar.dz - bar.zLen / 2;
+		const name = d.headerLabel ? { z: start, fit: undefined } : { z: start + GANTT_LABEL_INSET, fit: Math.max(bar.zLen - 2 * GANTT_LABEL_INSET, 0) };
+		const label = d.makeLabel({ text: mark.label, height, colors: { text: colors.text, fill: colors.fill }, anchor, renderOrder, fit: name.fit });
+		label.object.position.set(0, bar.dy, name.z);
+		box.add(label.object as unknown as Obj3D);
+		labels.push(label);
+	}
 	return { object: box, labels, shape, colors, recolor };
 }
 

@@ -13,6 +13,7 @@ import { DAY_MS } from "@haibun/core/lib/actuality/domains/record-time.js";
 import type { TCluster, TQuad } from "@haibun/core/lib/quad-types.js";
 import type { TTaskState, TTaskStates } from "@haibun/core/lib/records/domains/task-state.js";
 import { scheduleTasks, type TScheduleTask, type TSpan } from "@haibun/core/lib/records/derivations/task-schedule.js";
+import { CalendarTimeSchema, ScheduleFieldsSchema, type TScheduleFields } from "@haibun/core/lib/domains/schedule.js";
 import { workFieldsOf } from "@haibun/core/lib/records/derivations/work-fields.js";
 
 /** A schedulable node: an id + label, a start/end on the calendar (epoch ms), whether its record dates it or it is placed after its
@@ -28,6 +29,8 @@ export type TGanttTask = {
 	effortMs: number;
 	prerequisites: readonly string[];
 	states: readonly TTaskState[];
+	/** The start as its record states it and the schedule it repeats by, for a record that states one (`schema:eventSchedule`). */
+	repeats?: { startDate: string; schedule: TScheduleFields };
 };
 
 /** The values the read of task states states of each subject (its states and its prerequisites), by its id. A subject it doesn't name
@@ -60,6 +63,18 @@ function generationTimes(read: readonly TQuad[], relOf: RelOf): Map<string, numb
 	return times;
 }
 
+const SCHEDULED_BY = LinkRelations.EVENT_SCHEDULE.rel;
+const START_DATE = LinkRelations.START_DATE.rel;
+
+/** Returns the schedule each of `scheduleIds` states in `read`, by its id. A record that isn't a whole schedule, such as one whose level the
+ *  reader doesn't hold, states none. */
+function schedulesOf(scheduleIds: ReadonlySet<unknown>, read: readonly TQuad[], relOf: RelOf): Map<unknown, TScheduleFields> {
+	const fields = new Map<unknown, Record<string, unknown>>();
+	if (scheduleIds.size === 0) return new Map();
+	for (const q of read) if (scheduleIds.has(q.subject)) fields.set(q.subject, { ...fields.get(q.subject), [relOf(q.predicate, q.namedGraph)]: q.object });
+	return new Map([...fields].flatMap(([id, stated]) => (ScheduleFieldsSchema.safeParse(stated).success ? [[id, ScheduleFieldsSchema.parse(stated)] as const] : [])));
+}
+
 /** Build the Gantt model from quads, each task labelled by its subject and carrying the states `statesOf` holds for it. A task's bar also
  *  spans the generation times of the records it generated (`prov:generated`), such as its commits, which `read` states: every record the
  *  view read, those of a type it doesn't draw among them. A subject without a
@@ -67,6 +82,7 @@ function generationTimes(read: readonly TQuad[], relOf: RelOf): Map<string, numb
  *  else at the first time a record of them was generated, for `UNDATED_TASK_MS`. Any other subject without a `schema:startTime` isn't a task. */
 export function quadsToGanttModel(quads: TQuad[], relOf: RelOf, statesOf: TStatesOf, read: readonly TQuad[] = quads): TGanttModel {
 	const generatedTimes = generationTimes(read, relOf);
+	const schedules = schedulesOf(new Set(quads.flatMap((q) => (isSubPropertyOf(relOf(q.predicate, q.namedGraph), SCHEDULED_BY) ? [q.object] : []))), read, relOf);
 	const bySubject = new Map<string, [TQuad, ...TQuad[]]>();
 	for (const q of quads) {
 		const list = bySubject.get(q.subject);
@@ -104,7 +120,9 @@ export function quadsToGanttModel(quads: TQuad[], relOf: RelOf, statesOf: TState
 		// The subject is a dated instant where it doesn't have an end-kind time or a duration (a milestone note, a generated record):
 		// a zero-length task placed at its moment, so every dated record shows on the timeline, point or bar.
 		const end = endCandidates.length > 0 ? Math.max(...endCandidates) : ((duration === undefined ? undefined : timeAfter(start, duration)) ?? start);
-		tasks.push({ ...task, start, end, dated: true });
+		const schedule = schedules.get(statements.find(([rel]) => isSubPropertyOf(rel, SCHEDULED_BY))?.[1]);
+		const startDate = CalendarTimeSchema.safeParse(statements.find(([rel]) => isSubPropertyOf(rel, START_DATE))?.[1]);
+		tasks.push({ ...task, start, end, dated: true, ...(schedule === undefined || !startDate.success ? {} : { repeats: { startDate: startDate.data, schedule } }) });
 	}
 	tasks.push(...placedAfterPrerequisites(undated, tasks));
 	tasks.sort((a, b) => a.start - b.start || a.id.localeCompare(b.id));

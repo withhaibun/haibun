@@ -919,7 +919,8 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		const obj = visual.object;
 		n.__visual = visual;
 		visual.setHighlighted(n.id === this.activeSubject, FULL_BURN); // a rebuilt object re-wears the glow if it is the active node
-		n.__baseScale = { x: obj.scale.x, y: obj.scale.y };
+		// A mark drawn at several places keeps its size as it is focused, since a scale would move each repeat from its day.
+		n.__baseScale = mark.repeats === undefined ? { x: obj.scale.x, y: obj.scale.y } : undefined;
 		n.__k = 1;
 		// A visual built after the focus was applied wears it from the next pass at rest, however late the library builds it.
 		if (this.hoverSubject || this.selectedSubject) this.requestFocusAtRest();

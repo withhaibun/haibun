@@ -22,7 +22,7 @@ import { assertNodeMark, type NodeMark } from "../domains/graph-scene.js";
 export type SceneNode = { id: string; name: string; type: string; isCluster?: boolean; properties?: Record<string, unknown> };
 /** Capabilities the layout has detected for this node (from its declared rels), passed as context to the presenter.
  *  `time` = a placed calendar task (epoch-ms span, the bar's world length, and the room to its lane's next bar); absent when not time-laid-out. */
-export type PresentContext = { zExtent?: number };
+export type PresentContext = Pick<NodeMark, "zExtent" | "repeats">;
 
 interface NodePresenter {
 	/** A node's mark: what it looks like. Must return an assertNodeMark()-validated mark. */
@@ -94,7 +94,7 @@ export const CAPABILITY_PRESENTER: NodePresenter = {
 	present(n, ctx) {
 		const color = colourOf(n);
 		if (ctx.zExtent !== undefined && !n.isCluster) {
-			return assertNodeMark({ id: n.id, type: n.type, kind: "box", label: labelOf(n), color, isCluster: n.isCluster, zExtent: ctx.zExtent });
+			return assertNodeMark({ id: n.id, type: n.type, kind: "box", label: labelOf(n), color, isCluster: n.isCluster, ...ctx });
 		}
 		return assertNodeMark({ id: n.id, type: n.type, kind: "chip", label: labelOf(n), color, isCluster: n.isCluster });
 	},

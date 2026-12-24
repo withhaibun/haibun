@@ -13,6 +13,9 @@ type MarkKind = (typeof MARK_KINDS)[number];
 /** The record a lane's mark is part of, by its id and its title: a timeline groups its lanes under a heading for each. */
 export type TLaneSection = { id: string; title: string };
 
+/** Where a box mark is drawn again, from its own place: across its lanes (dy) and along time (dz), at its own length. */
+export type TMarkRepeat = { dy: number; dz: number; zExtent: number };
+
 /** A node's presentation, medium-agnostic: the mark and its colour and label. `zExtent` is the mark's
  *  length along the layout axis (a calendar bar's duration, in world units), required for, and only used by, "box".
  *  `image` is the source URL, required for, and only used by, "image". */
@@ -24,6 +27,8 @@ export type NodeMark = {
 	color: string;
 	isCluster?: boolean;
 	zExtent?: number;
+	/** The further places a box is drawn at, as a calendar draws an event that repeats. */
+	repeats?: readonly TMarkRepeat[];
 	image?: string;
 	/** Drawn ghosted (reduced opacity): a schema Property a standard vocabulary declares but the type's data never uses,
 	 *  so the full vocabulary reads as present-vs-declared at a glance, not only on hover. */

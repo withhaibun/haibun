@@ -20,6 +20,7 @@ import type { TRecordName } from "@haibun/core/lib/records/domains/unit.js";
 import { linkEndId, type FGLink, type FGNode } from "../domains/graph-types.js";
 import { presentationForType } from "../derivations/type-presentation.js";
 import type { NodeMark } from "../domains/graph-scene.js";
+import type { PresentContext } from "../derivations/node-presenters.js";
 import { VIEW, type ViewType, REFRAME, type ReframeMode, FRAME, type FrameMove, LANE_PLANE_X } from "../domains/views.js";
 
 /** Default line width for views that draw uniform edges. */
@@ -108,13 +109,12 @@ abstract class BaseRenderType implements RenderType {
 	lanePlacement(_id: string): LanePlacement | undefined {
 		return undefined;
 	}
-	/** The length along time of the node's mark, which a mark with a span draws as a box. undefined = a chip. */
-	protected markExtent(_id: string): number | undefined {
-		return undefined;
+	/** The length along time of the node's mark, which a mark with a span draws as a box, and where it is drawn again. Without one the mark is a chip. */
+	protected markExtent(_id: string): PresentContext {
+		return {};
 	}
 	markOf(n: FGNode): NodeMark {
-		const zExtent = this.markExtent(n.id);
-		return presentationForType(n.type).mark(n, zExtent === undefined ? {} : { zExtent });
+		return presentationForType(n.type).mark(n, this.markExtent(n.id));
 	}
 	readonly forces: TViewForces = {};
 	axisLegend(): TAxisLegend | null {
@@ -219,8 +219,9 @@ export class IntervalRenderType extends BaseRenderType {
 		const place = this.deps.intervals()?.places.get(id);
 		return place === undefined ? undefined : { x: LANE_PLANE_X, y: place.y, z: place.z };
 	}
-	protected override markExtent(id: string): number | undefined {
-		return this.deps.intervals()?.places.get(id)?.zExtent;
+	protected override markExtent(id: string): PresentContext {
+		const { zExtent, repeats } = this.deps.intervals()?.places.get(id) ?? {};
+		return { ...(zExtent === undefined ? {} : { zExtent }), ...(repeats === undefined ? {} : { repeats }) };
 	}
 	override axisLegend(): TAxisLegend | null {
 		const model = this.deps.intervals();

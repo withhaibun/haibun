@@ -103,6 +103,23 @@ const harness = (): { deps: NodeShapeDeps; labels: RecLabel[] } => {
 			return this;
 		}
 	}
+	class Shape {
+		points: [number, number][] = [];
+		moveTo(x: number, y: number): void {
+			this.points.push([x, y]);
+		}
+		lineTo(x: number, y: number): void {
+			this.points.push([x, y]);
+		}
+	}
+	class ShapeGeometry {
+		turnedY = 0;
+		constructor(public shapes: Shape[]) {}
+		rotateY(angle: number): ShapeGeometry {
+			this.turnedY += angle;
+			return this;
+		}
+	}
 	class EdgesGeometry {
 		constructor(public of: PlaneGeometry) {}
 	}
@@ -115,6 +132,8 @@ const harness = (): { deps: NodeShapeDeps; labels: RecLabel[] } => {
 		SpriteMaterial,
 		CanvasTexture,
 		PlaneGeometry,
+		Shape,
+		ShapeGeometry,
 		EdgesGeometry,
 		LineSegments,
 		LineBasicMaterial: MeshBasicMaterial,
@@ -166,6 +185,32 @@ describe("polymorphic paint (mark → three.js geometry, GPU-free)", () => {
 		expect(flat.geometry).toEqual({ w: 40, h: GANTT_BAR_H, turnedY: Math.PI / 2 });
 		const deep = boxShape(boxMark(40), harness().deps).object as unknown as RecBox;
 		expect(deep.geometry).toMatchObject({ w: GANTT_BAR_D, h: GANTT_BAR_H, d: 40 });
+	});
+
+	it("boxShape draws a mark that repeats as one face of a bar at each place, each with its name, on the lanes and the times the mark states", () => {
+		const { deps, labels } = harness();
+		const painted = boxShape(boxMark(40, { repeats: [{ dy: -14, dz: 80, zExtent: 20 }] }), { ...deps, flat: true });
+		const { geometry } = painted.object as unknown as { geometry: { shapes: { points: [number, number][] }[]; turnedY: number } };
+		const half = GANTT_BAR_H / 2;
+		// The turn onto the time axis takes x to -z, so a bar later in time stands at a lower x.
+		expect([geometry.turnedY, geometry.shapes.map(({ points }) => [points[0], points[2]])]).toEqual([
+			Math.PI / 2,
+			[
+				[
+					[-20, -half],
+					[20, half],
+				],
+				[
+					[-90, -14 - half],
+					[-70, -14 + half],
+				],
+			],
+		]);
+		expect(painted.shape).toEqual({ right: [-20, 90], up: [-14 - half, half] });
+		expect(labels.map(({ text, object }) => [text, object.position.y, object.position.z])).toEqual([
+			["Design", 0, -20 + GANTT_LABEL_INSET],
+			["Design", -14, 70 + GANTT_LABEL_INSET],
+		]);
 	});
 
 	it("boxShape holds a name its bar is long enough for inside the bar, cut to its length inset from both ends, so it never crosses the outline", () => {
