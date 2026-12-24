@@ -1,7 +1,8 @@
 import { Timer } from "./protocol.js";
-import { resolveHostId } from "./host-id.js";
 
-type TTagValue = number;
+/** The key of an actuality this process starts on its own. */
+const STARTED_KEY = String(Timer.START_TIME);
+
 export type TTag = {
 	key: string;
 	/**
@@ -15,17 +16,7 @@ export type TTag = {
 	params: unknown;
 	trace: boolean;
 };
-export const getRunTag = (featureNum: TTagValue, featureName: string | undefined, params: unknown, trace: boolean, hostId: number) => {
-	const key = Timer.key;
-	const res: TTag = { key, hostId, featureNum, featureName, params, trace };
-	(["featureNum", "hostId"] as const).forEach((w) => {
-		const val = res[w];
-		if (parseInt(String(val)) !== val) {
-			throw Error(`the tag field ${w} isn't a whole number in ${JSON.stringify(res)}. Give it as a whole number`);
-		}
-	});
-	return res;
-};
 
-/** The tag of actuality's run outside a feature, on the host this process resolves. */
-export const getDefaultTag = (desc?: string): TTag => getRunTag(0, undefined, desc ? { desc } : {}, false, resolveHostId());
+/** The tag of actuality outside a feature, on the host `hostId`. Its `key` names what the actuality captures and records: the key the actuality's supervisor
+ *  gave, or the time this process started. */
+export const actualityTag = (hostId: number, key: string = STARTED_KEY): TTag => ({ key, hostId, featureNum: 0, params: {}, trace: false });

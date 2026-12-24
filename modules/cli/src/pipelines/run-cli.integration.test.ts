@@ -1,3 +1,5 @@
+import { AStepper, declareSteps } from "@haibun/core/lib/steps/domains/stepper.js";
+import { KEY_ENV } from "../domains/run.js";
 import { testTempDir } from "@haibun/core/lib/test/temp-dir.js";
 import { existsSync, mkdirSync, symlinkSync, writeFileSync } from "node:fs";
 import path, { join } from "node:path";
@@ -15,7 +17,7 @@ import { getDefaultOptions } from "@haibun/core/lib/domains/util.js";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
 
 import { MODULE_OPTION_NAME_SHAPE, SpeclSchema, type TSpecl } from "@haibun/core/lib/actuality.js";
-import type { TProtoOptions } from "@haibun/core/lib/world.js";
+import type { TProtoOptions, TWorld } from "@haibun/core/lib/world.js";
 import { OPTION_RUN_POLICY, OPTION_DRY_RUN, type TRunPolicyConfig } from "@haibun/core/run-policy/domains/run-policy.js";
 import * as lib from "./run-cli.js";
 import * as command from "./run-command.js";
@@ -260,6 +262,21 @@ describe("runCli", () => {
 	});
 	it("runs a kireji test with backgrounds and features", async () => {
 		await expect(lib.runCli(s("--config modules/cli/test/kireji modules/cli/test/kireji"), {}, heldPorts())).resolves.toBe(0);
+	});
+
+	it("names what the actuality captures by the key its supervisor gives", async () => {
+		const [key, keys] = ["1700000000000", new Set<string>()];
+		class KeepsKey extends AStepper {
+			description = "Keeps the key of the world it is set in.";
+			steps = declareSteps({});
+			setWorld(world: TWorld, steppers: AStepper[]) {
+				keys.add(world.tag.key);
+				return super.setWorld(world, steppers);
+			}
+		}
+		const ports: TCliPorts = { ...heldPorts(), steppers: async (names) => [...(await cliPorts().steppers(names)), KeepsKey] };
+		await expect(lib.runCli(s("--config modules/cli/test modules/cli/test/tests"), { [KEY_ENV]: key }, ports)).resolves.toBe(0);
+		expect([...keys]).toEqual([key]);
 	});
 
 	it("runs a kireji test with outcomes", async () => {

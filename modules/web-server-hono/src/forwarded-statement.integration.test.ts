@@ -18,7 +18,7 @@ import { AStepper, declareSteps, type CStepper } from "@haibun/core/lib/steps/do
 import type { TWorld } from "@haibun/core/lib/actuality/domains/world.js";
 import { RemoteStepperProxy } from "@haibun/core/lib/transport/remote-proxy-stepper.js";
 import { heldAuthority } from "@haibun/core/lib/domains/session-authority.js";
-import { getRunTag } from "@haibun/core/lib/domains/ttag.js";
+import { actualityTag } from "@haibun/core/lib/domains/ttag.js";
 import { getStepperOptionName, actionNotOK, actionOKWithProducts } from "@haibun/core/lib/domains/util.js";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
 import { OF_FEATURE_ACTION, PROVE_KEY } from "@haibun/core/lib/transport/domains/rpc-wire.js";
@@ -133,7 +133,7 @@ describe("a statement on another host", () => {
 			...DEF_PROTO_OPTIONS,
 			moduleOptions: { [getStepperOptionName(WebServerStepper, "PORT")]: String(port), [getStepperOptionName(WebServerStepper, "RPC")]: "true" },
 		});
-		world.tag = getRunTag(0, undefined, {}, false, HOST);
+		world.tag = actualityTag(HOST);
 		const grants = Object.values(HOLDER).map(({ name, grant }) => `accept authority from "${name}" for "${grant.join(",")}"`);
 		const content = ['webserver is listening for "forwarded statements"', ...grants, "serves until released"].join("\n");
 		hostRan = testWithWorld(world, content, [WebServerStepper, FakeAuthorityStepper, Serves, ...SHARED]);

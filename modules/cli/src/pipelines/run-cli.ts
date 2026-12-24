@@ -12,20 +12,20 @@ import { newActualityId } from "@haibun/core/lib/rpc-wire.js";
 import { UNSERVED_RECORDS } from "@haibun/core/lib/domains/resources.js";
 import type { TSpecl, TFeaturesBackgrounds } from "@haibun/core/lib/actuality.js";
 import type { TBase, TProtoOptions, TWorld } from "@haibun/core/lib/world.js";
-import { BASE_PREFIX, CHECK_NO, CHECK_YES, ICON_FEATURE, INHERITED_OPTIONS, NDJSON, PORT_OFFSET, STAY, Timer, TExecutorResult } from "@haibun/core/lib/domains/protocol.js";
+import { BASE_PREFIX, CHECK_NO, CHECK_YES, ICON_FEATURE, INHERITED_OPTIONS, NDJSON, PORT_OFFSET, STAY, TExecutorResult } from "@haibun/core/lib/domains/protocol.js";
 import { causesOf, planOf, plannedLine } from "./plan-features.js";
 import type { TCause } from "@haibun/core/lib/actuality/domains/feature-trace.js";
 import { staysAfterActuality } from "@haibun/core/lib/actuality/derivations/actuality-end.js";
 import { actualityEnded, actualityMachine } from "@haibun/core/lib/actuality/machines/actuality.js";
 import type { AStepper, IHasOptions } from "@haibun/core/lib/astepper.js";
 import type InstanceStepper from "../instance-stepper.js";
-import { HAIBUN_SITE_KEY_ENV, resolveSitePrincipal } from "@haibun/core/lib/domains/host-id.js";
+import { HAIBUN_SITE_KEY_ENV, resolveHostId, resolveSitePrincipal } from "@haibun/core/lib/domains/host-id.js";
 import { holdModuleOptions, holdPortOffset } from "@haibun/core/lib/held-module-options.js";
 import { listedSteppers } from "@haibun/core/lib/steps/pipelines/discover-steps.js";
 import { getPre, getDefaultOptions, verifyRequiredOptions, verifyExtraOptions, errorDetail, createSteppers } from "@haibun/core/lib/domains/util.js";
 import { BaseOptions, processBaseEnvToOptionsAndErrors } from "../domains/base-options.js";
 import { declaredPorts, offsetPorts, opensAPort } from "../domains/listening-ports.js";
-import { getDefaultTag } from "@haibun/core/lib/domains/ttag.js";
+import { actualityTag } from "@haibun/core/lib/domains/ttag.js";
 import { Runner } from "@haibun/core/lib/pipelines/runner.js";
 import { addStepperConcerns } from "@haibun/core/phases/Executor.js";
 import { FeatureVariables, secretsOf } from "@haibun/core/lib/feature-variables.js";
@@ -560,13 +560,8 @@ async function reported(executorResult: TExecutorResult, world: TWorld, protoOpt
 }
 
 function getCliWorld(protoOptions: TProtoOptions, bases: TBase, ports: TCliPorts, records: IQuadLayer | undefined): TWorld {
-	const { KEY: keyIn } = protoOptions.options;
-	const tag = getDefaultTag();
-	// An actuality's key is the time the process started, which Timer holds, where the KEY option doesn't state one.
-	if (keyIn !== undefined) Timer.key = keyIn;
-
 	const world: Partial<TWorld> = {
-		tag,
+		tag: actualityTag(resolveHostId(), protoOptions.options.KEY),
 		runtime: {
 			actualityId: newActualityId(),
 			records: UNSERVED_RECORDS,

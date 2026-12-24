@@ -2,12 +2,11 @@ import { proverOf, type TWorld, type TProtoOptions, type TBaseOptions } from "..
 import { newActualityId } from "../transport/domains/rpc-wire.js";
 import { CStepper } from "../steps/domains/stepper.js";
 import { DEFAULT_DEST, LOG_LEVEL_INFO, LOGIC_STEPPER, TExecutorResult } from "../domains/protocol.js";
-import { getRunTag } from "../domains/ttag.js";
+import { actualityTag } from "../domains/ttag.js";
 import { DEFAULT_HOST_ID } from "../domains/host-id.js";
 import { resolveSitePrincipal } from "../domains/host-id.js";
 import { getCreateSteppers, getSteppers } from "../adapters/workspace-lib.js";
 export { getCreateSteppers };
-export { getDefaultTag } from "../domains/ttag.js";
 import { actualityClock, declarationOrigins } from "../actuality/root.js";
 import { taskStatesPorts } from "../records/root.js";
 import { CALLER_KIND, inCall, verifiedCallerAt, type TCallContext } from "../domains/capability-context.js";
@@ -167,7 +166,7 @@ export function getDefaultWorld(env: NodeJS.ProcessEnv = process.env): TWorld {
 		clock: actualityClock(),
 		resolveOrigin: declarationOrigins(),
 		recordStatesPorts: taskStatesPorts,
-		tag: getRunTag(0, undefined, {}, false, DEFAULT_HOST_ID),
+		tag: actualityTag(DEFAULT_HOST_ID),
 		prompter: new Prompter(consolePrompter()),
 		runtime: {
 			actualityId: newActualityId(),

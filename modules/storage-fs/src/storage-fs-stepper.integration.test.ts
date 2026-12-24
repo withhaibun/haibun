@@ -8,10 +8,8 @@ import StorageFS from "./storage-fs-stepper.js";
 import { linkedArtifactRefusal } from "@haibun/domain-storage/domains/storage.js";
 import { describeStorage } from "@haibun/domain-storage/test/storage-conformance.js";
 
-// What this storage shares with every other is the specification below; what is here is its own: where an artifact
-// lands on a filesystem. The capture key is the WORLD's own tag.key (getCaptureLocation reads loc.tag.key), so assert
-// against that, never a separately-imported Timer.key, which is a different value when the module loads twice under
-// vitest (its own static startTime), the source of the historic flake.
+// What this storage shares with every other is the specification below; what is here is its own: where a filesystem
+// holds an artifact, by the key of the world's tag.
 
 const scratch = mkdtempSync(join(tmpdir(), "haibun-storage-fs-"));
 afterAll(() => rmSync(scratch, { recursive: true, force: true }));

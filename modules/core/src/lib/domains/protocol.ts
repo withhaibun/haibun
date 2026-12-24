@@ -218,8 +218,6 @@ const LOG_LEVEL_ICONS: Record<THaibunLogLevel, string> = {
 };
 
 export class Timer {
-	static startTime = new Date();
-	static key = `${Timer.startTime.getTime()}`;
 	static START_TIME = Date.now();
 
 	static since() {
