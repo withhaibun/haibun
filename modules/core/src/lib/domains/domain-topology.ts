@@ -52,6 +52,9 @@ function isContentPropertyDef(def: TPropertyDef | undefined): def is TContentPro
 	return typeof def === "object" && def.rel === "content" && "mediaType" in def;
 }
 
+/** The kind of the Body that holds the document a key signed, which a record of authority, such as a credential or a delegation, keeps as the evidence of what it states. */
+export const SIGNED_BODY_KIND = "signed";
+
 /** A content field a type declares: the field, the media type of the form it holds, and the kind of the Body that holds the form,
  *  where the type states one. */
 export type TContentField = { field: string; mediaType: string; kind?: string };

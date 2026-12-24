@@ -28,6 +28,7 @@ import { tickerRefusals } from "../steps/derivations/ticker-declarations.js";
 import { declaredComponents, declaredDomains, declaredTickers } from "../steps/domains/stepper.js";
 import { ComponentDelegationSchema, componentTargetPath } from "../domains/authority-types.js";
 import { undeclaredTargets } from "../domains/property-forms.js";
+import { unexpiringTypes } from "./authority-rules.js";
 import { builtSteppersOf, declarationsOf, type TStepperRoots } from "./built-declarations.js";
 import { storedTypeSchemas, wireSchemasText } from "./wire-schemas.js";
 import { proseFindings } from "./prose-baseline.js";
@@ -125,6 +126,8 @@ export type TRepositoryRules = {
 	inputSelections: Readonly<Record<string, string>>;
 	/** The steps that take a path of the host without an action of its files, each with how its act bounds the path. */
 	boundedPaths: Readonly<Record<string, string>>;
+	/** The types whose records keep a document a key signed and never expire, each with why its records confer no authority. */
+	unexpiring: Readonly<Record<string, string>>;
 	/** The roots of the prose the Writing rules read, and the paths they leave out, such as a person's documents in progress. */
 	prose: { roots: readonly string[]; exclude: readonly RegExp[] };
 	/** The names of the applications and organizations that build on the repository, which its files don't name, where it is a
@@ -465,6 +468,14 @@ export function describeRepositoryRules(rules: TRepositoryRules): void {
 				await expect(wireSchemasText(storedTypeSchemas(steppers.flatMap(({ stepper }) => declaredDomains(stepper))))).toMatchFileSnapshot(
 					join(rules.baselines, "stored-types.json"),
 				);
+			});
+
+			it("requires an expiry of each type whose records keep a document a key signed, apart from the types unexpiring lists", async () => {
+				const steppers = await steppersUnder(repository, rules.stepperRoots);
+				const found = unexpiringTypes(steppers.flatMap(({ stepper }) => declaredDomains(stepper)));
+				const fix =
+					"declare a property of the type that states when the record ends (expires or validUntil) and require it in the type's schema, so a record stored in an earlier shape expires and is issued again, or list the type in unexpiring with why its records confer no authority";
+				expect(found, fix).toEqual(Object.keys(rules.unexpiring).sort());
 			});
 
 			it("declares each type an edge reaches, in this repository or one it builds on", async () => {
