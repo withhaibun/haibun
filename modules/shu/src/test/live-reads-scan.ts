@@ -5,7 +5,7 @@
  */
 import ts from "typescript";
 import type { TFound } from "@haibun/core/lib/test/baseline.js";
-import { lineOf, parsedSource } from "@haibun/core/lib/test/repository-files.js";
+import { lineOf, nodesOf, parsedSource } from "@haibun/core/lib/test/repository-files.js";
 
 /** The calls and constructions that subscribe to the stream, each given the functions a change calls. */
 const SUBSCRIBES = new Set(["subscribeBatchedEvents", "batchedEvents", "batched", "TypeChangesController", "followReportedTurns"]);
@@ -22,12 +22,10 @@ const isFunction = (node: ts.Node | undefined): node is ts.ArrowFunction | ts.Fu
 /** The functions a file names: its declarations, its methods, and the consts and properties that hold a function. */
 function namedFunctions(source: ts.SourceFile): ReadonlyMap<string, ts.Node> {
 	const named = new Map<string, ts.Node>();
-	const visit = (node: ts.Node): void => {
+	for (const node of nodesOf(source)) {
 		if ((ts.isFunctionDeclaration(node) || ts.isMethodDeclaration(node)) && node.name !== undefined) named.set(node.name.getText(), node);
 		else if ((ts.isVariableDeclaration(node) || ts.isPropertyDeclaration(node)) && isFunction(node.initializer)) named.set(node.name.getText(), node.initializer);
-		ts.forEachChild(node, visit);
-	};
-	visit(source);
+	}
 	return named;
 }
 
@@ -50,11 +48,9 @@ export function readsAtOnce(repository: string, files: readonly string[]): TFoun
 			if (function_ !== undefined) reads(function_);
 			ts.forEachChild(node, reads);
 		};
-		const visit = (node: ts.Node): void => {
+		for (const node of nodesOf(source)) {
 			if ((ts.isCallExpression(node) || ts.isNewExpression(node)) && SUBSCRIBES.has(calledName(node) ?? "")) node.arguments?.forEach(reads);
-			ts.forEachChild(node, visit);
-		};
-		visit(source);
+		}
 		return [...found.values()];
 	});
 }

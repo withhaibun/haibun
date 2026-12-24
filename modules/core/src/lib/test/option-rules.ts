@@ -14,7 +14,7 @@
  */
 import ts from "typescript";
 import type { TFound } from "./baseline.js";
-import { constInitializers, lineOf, unwrapped, type TSources } from "./repository-files.js";
+import { constInitializers, lineOf, nodesOf, unwrapped, type TSources } from "./repository-files.js";
 import type { AStepper, IHasOptions } from "../steps/domains/stepper.js";
 import { constructorName } from "../domains/constructor-name.js";
 
@@ -115,18 +115,16 @@ function fallbackOf(node: ts.ConditionalExpression, reads: (expression: ts.Expre
 function sourceFallbacks(file: string, source: ts.SourceFile): TFound[] {
 	const consts = constInitializers(source);
 	const held = new Map<ts.Node, Set<string>>();
-	const collect = (node: ts.Node): void => {
+	for (const node of nodesOf(source)) {
 		if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.initializer !== undefined && isOptionRead(node.initializer)) {
 			const container = containerOf(node);
 			const names = held.get(container);
 			if (names === undefined) held.set(container, new Set([node.name.text]));
 			else names.add(node.name.text);
 		}
-		ts.forEachChild(node, collect);
-	};
-	collect(source);
+	}
 	const found: TFound[] = [];
-	const visit = (node: ts.Node): void => {
+	for (const node of nodesOf(source)) {
 		const names = held.get(containerOf(node));
 		const reads = (expression: ts.Expression): boolean => {
 			const inner = unwrapped(expression);
@@ -139,9 +137,7 @@ function sourceFallbacks(file: string, source: ts.SourceFile): TFound[] {
 					? fallbackOf(node, reads)
 					: undefined;
 		if (fallback !== undefined && !isEmpty(fallback) && isConstantExpression(fallback, consts)) found.push({ file, finding: OPTION_FALLBACK, line: lineOf(node) });
-		ts.forEachChild(node, visit);
-	};
-	visit(source);
+	}
 	return found;
 }
 

@@ -7,8 +7,9 @@ import { controlsUnnamed, ELEMENT_BASE, elementsOffBase, inDirectories, readModu
  * Every element a view module defines extends ShuElement, and a view imports as a value the module that defines each shu
  * tag it renders, doesn't call `scrollIntoView`, and names each control that shows a mark or a chosen value (`view-elements-scan.ts`).
  */
+const REPOSITORY = fileURLToPath(new URL("../../../../", import.meta.url));
 const SRC = fileURLToPath(new URL("../", import.meta.url));
-const modules = readModules(SRC);
+const modules = readModules(REPOSITORY, SRC);
 const views = inDirectories(modules, viewDirectories(SRC, [VIEWS]));
 
 describe("a view's elements", () => {

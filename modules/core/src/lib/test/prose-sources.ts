@@ -9,6 +9,7 @@ import { waypointDeclared } from "../steps/pipelines/statement-asts.js";
 import { basename, extname } from "node:path";
 import ts from "typescript";
 import { PROSE_FEATURE_HEADING, WAYFARE_HEADING_LINE } from "../domains/feature-headings.js";
+import { nodesOf } from "./repository-files.js";
 
 export type TProseKind = "comment" | "string" | "markdown";
 export type TLine = { line: number; text: string };
@@ -220,13 +221,11 @@ function shellBlocks(text: string): TProseBlock[] {
 function configurationBlocks(path: string, text: string): TProseBlock[] {
 	const source = ts.parseJsonText(path, text);
 	const blocks: TProseBlock[] = [];
-	const visit = (node: ts.Node): void => {
+	for (const node of nodesOf(source)) {
 		if (ts.isPropertyAssignment(node) && propertyName(node.name) === DESCRIPTION_PROPERTY && ts.isStringLiteral(node.initializer)) {
 			blocks.push({ kind: "string", lines: [{ line: source.getLineAndCharacterOfPosition(node.initializer.getStart(source)).line + 1, text: node.initializer.text }] });
 		}
-		ts.forEachChild(node, visit);
-	};
-	visit(source);
+	}
 	return blocks;
 }
 

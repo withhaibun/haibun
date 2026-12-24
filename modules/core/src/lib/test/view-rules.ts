@@ -4,7 +4,7 @@
  */
 import ts from "typescript";
 import type { TFound } from "./baseline.js";
-import { lineOf, type TSources } from "./repository-files.js";
+import { lineOf, nodesOf, type TSources } from "./repository-files.js";
 
 /** The elements a view's template writes only in the components that render each, with what a view calls in the element's place. */
 const COMPONENT_ELEMENTS = { a: "linkTpl, elementLinkTpl, externalLinkTpl or a <shu-ref>", details: "disclosure", option: "optionTpl", "shu-refusal": "refusalTpl" } as const;
@@ -29,12 +29,10 @@ export function handBuiltFindings(sources: TSources, { views, homes }: TViewComp
 	return viewsIn(sources, views).flatMap(([file, source]) => {
 		const kept = (Object.keys(COMPONENT_ELEMENTS) as TComponentElement[]).filter((element) => !homes[element].includes(file));
 		const found: TFound[] = [];
-		const visit = (node: ts.Node): void => {
+		for (const node of nodesOf(source)) {
 			if (ts.isNoSubstitutionTemplateLiteral(node) || ts.isTemplateLiteralToken(node))
 				for (const element of kept) if (new RegExp(`<${element}[\\s>]`).test(node.text)) found.push({ file, finding: handBuiltSaid(element), line: lineOf(node) });
-			ts.forEachChild(node, visit);
-		};
-		visit(source);
+		}
 		return found;
 	});
 }

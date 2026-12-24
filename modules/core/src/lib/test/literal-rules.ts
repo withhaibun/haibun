@@ -14,7 +14,7 @@ import * as VOCABULARY from "../domains/vocabularies.js";
 import { LinkRelations } from "../domains/link-relations.js";
 import { CHECK_NO, CHECK_YES, CHOSEN_MARK, ICON_ALLOWED, ICON_LOCKED, LOG_LEVEL_ICONS, RETURNED_TO_CALLER, STATUS_ICONS, VERDICT_MARK } from "../domains/protocol.js";
 import type { TFound } from "./baseline.js";
-import { lineOf, type TSources } from "./repository-files.js";
+import { lineOf, nodesOf, type TSources } from "./repository-files.js";
 
 /** The module that declares each compact IRI's constant, whose literals are the constants' values. */
 const VOCABULARIES = /(?:^|\/)lib\/domains\/vocabularies\.ts$/;
@@ -59,12 +59,10 @@ function literalsOf(source: ts.SourceFile): TLiteral[] {
 	const read = LITERALS.get(source);
 	if (read !== undefined) return read;
 	const found: TLiteral[] = [];
-	const visit = (node: ts.Node): void => {
+	for (const node of nodesOf(source)) {
 		if ((ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) && !statedByTheLanguage(node)) found.push({ text: node.text, line: lineOf(node) });
 		else if (ts.isTemplateHead(node) || ts.isTemplateMiddle(node) || ts.isTemplateTail(node)) found.push({ text: node.text, line: lineOf(node) });
-		ts.forEachChild(node, visit);
-	};
-	visit(source);
+	}
 	LITERALS.set(source, found);
 	return found;
 }
@@ -145,7 +143,7 @@ export function oneRelationFindings(sources: TSources): TFound[] {
 		const aliases = new Map<string, string>();
 		const found: TFound[] = [];
 		const relationOf = (node: ts.Node): string | undefined => hierarchicalRel(node) ?? (ts.isIdentifier(node) ? aliases.get(node.text) : undefined);
-		const visit = (node: ts.Node): void => {
+		for (const node of nodesOf(source)) {
 			if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.initializer !== undefined) {
 				const key = hierarchicalRel(node.initializer);
 				if (key !== undefined) aliases.set(node.name.text, key);
@@ -155,9 +153,7 @@ export function oneRelationFindings(sources: TSources): TFound[] {
 				(node.operatorToken.kind === ts.SyntaxKind.EqualsEqualsEqualsToken || node.operatorToken.kind === ts.SyntaxKind.ExclamationEqualsEqualsToken);
 			const key = equality ? (relationOf(node.left) ?? relationOf(node.right)) : ts.isCaseClause(node) ? relationOf(node.expression) : undefined;
 			if (key !== undefined) found.push({ file, finding: `${TESTS_ONE_RELATION}: ${key}`, line: lineOf(node) });
-			ts.forEachChild(node, visit);
-		};
-		visit(source);
+		}
 		return found;
 	});
 }
@@ -171,12 +167,10 @@ const NAMES_A_PORT = /port$/i;
 export function statedPortFindings(tests: TSources): TFound[] {
 	return [...tests].flatMap(([file, source]) => {
 		const found: TFound[] = [];
-		const visit = (node: ts.Node): void => {
+		for (const node of nodesOf(source)) {
 			const port = ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && NAMES_A_PORT.test(node.name.text) ? node.initializer : undefined;
 			if (port !== undefined && ts.isNumericLiteral(port)) found.push({ file, finding: `${STATES_A_PORT}: ${port.text}`, line: lineOf(node) });
-			ts.forEachChild(node, visit);
-		};
-		visit(source);
+		}
 		return found;
 	});
 }
@@ -229,7 +223,7 @@ function fieldExpectation(node: ts.PropertyAssignment): TTextLiteral | undefined
  *  a message field, and a message field of a matcher's argument. */
 function expectedMessages(source: ts.SourceFile): Set<TTextLiteral> {
 	const found = new Set<TTextLiteral>();
-	const visit = (node: ts.Node): void => {
+	for (const node of nodesOf(source)) {
 		if (ts.isCallExpression(node)) {
 			const method = methodOf(node) ?? "";
 			const [expected] = node.arguments;
@@ -239,9 +233,7 @@ function expectedMessages(source: ts.SourceFile): Set<TTextLiteral> {
 			const expected = fieldExpectation(node);
 			if (expected !== undefined) found.add(expected);
 		}
-		ts.forEachChild(node, visit);
-	};
-	visit(source);
+	}
 	return found;
 }
 /** The texts a source writes outside its expectations, a template with its substitutions as written. */
@@ -302,12 +294,10 @@ const SUBSTITUTED = "${}";
 /** Each string and template a source writes, a template with each substitution as `SUBSTITUTED`, with the node that writes it. */
 function writtenLines(source: ts.SourceFile): Array<{ node: ts.Node; text: string }> {
 	const written: Array<{ node: ts.Node; text: string }> = [];
-	const visit = (node: ts.Node): void => {
+	for (const node of nodesOf(source)) {
 		if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) written.push({ node, text: node.text });
 		else if (ts.isTemplateExpression(node)) written.push({ node, text: [node.head.text, ...node.templateSpans.map((span) => span.literal.text)].join(SUBSTITUTED) });
-		ts.forEachChild(node, visit);
-	};
-	visit(source);
+	}
 	return written;
 }
 

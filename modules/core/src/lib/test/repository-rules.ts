@@ -187,6 +187,11 @@ export function describeRepositoryRules(rules: TRepositoryRules): void {
 	const scopedOpt = scoped === undefined ? {} : { scopedFiles: scoped };
 	const proseRoots = scopedProseRoots(repository, rules.prose.roots, scoped);
 	const downstreamRoots = scopedRoots(repository, [...new Set([...rules.prose.roots, ...rules.codeRoots])], scoped);
+	/** Expects each of `listed`, which `entries` names, to be a source the rules read, where they read every source. */
+	const expectListed = (listed: readonly string[], entries: string): void => {
+		const missing = scoped === undefined ? listed.filter((path) => !sources.has(path)) : [];
+		expect(missing, `${entries} is a source the rules read`).toEqual([]);
+	};
 	const touchesStepSurface = scoped === undefined || [...scoped].some((file) => file.includes("stepper") || file.includes(".feature") || file.includes("waypoints"));
 
 	describe(
@@ -210,11 +215,7 @@ export function describeRepositoryRules(rules: TRepositoryRules): void {
 			const { privateModules } = rules;
 			if (privateModules !== undefined)
 				it("imports a module private to an adapter, such as a store's writer, only from the modules that adapter names", () => {
-					if (scoped === undefined)
-						expect(
-							Object.keys(privateModules).filter((path) => !sources.has(path)),
-							"each private module is a source the rules read",
-						).toEqual([]);
+					expectListed(Object.keys(privateModules), "each private module");
 					expect(privateImportFindings(repository, { sources, packages: rules.packages }, privateModules)).toEqual([]);
 				});
 
@@ -237,11 +238,7 @@ export function describeRepositoryRules(rules: TRepositoryRules): void {
 			});
 			const { routeMounters, envReaders, callPrimitives, levelComparisons } = rules;
 			it("imports each call primitive only in the boundaries its callPrimitives entry lists", () => {
-				if (scoped === undefined)
-					expect(
-						Object.values(callPrimitives).flatMap((files) => files.filter((path) => !sources.has(path))),
-						"each callPrimitives entry is a source the rules read",
-					).toEqual([]);
+				expectListed(Object.values(callPrimitives).flat(), "each callPrimitives entry");
 				expect(
 					described(callPrimitiveFindings(sources, callPrimitives)),
 					"take a call's authority from a verdict at a listed boundary, and run the work beneath through the narrow helpers",
@@ -249,11 +246,7 @@ export function describeRepositoryRules(rules: TRepositoryRules): void {
 				expect(described(callerKindFindings(sources)), "derive a call from the call in force, which keeps or narrows its kind, and never state the kind").toEqual([]);
 			});
 			it("compares a level with a limit only in the files levelComparisons lists", () => {
-				if (scoped === undefined)
-					expect(
-						levelComparisons.filter((path) => !sources.has(path)),
-						"each levelComparisons entry is a source the rules read",
-					).toEqual([]);
+				expectListed(levelComparisons, "each levelComparisons entry");
 				expect(described(levelComparisonFindings(sources, levelComparisons)), "decide which records a read returns with readableBy(accessBound(), level) and isReadable").toEqual(
 					[],
 				);
@@ -262,21 +255,13 @@ export function describeRepositoryRules(rules: TRepositoryRules): void {
 				expect(described(boundRefusalFindings(sources)), "return boundRefusal(bound, stated, held, remedy)").toEqual([]);
 			});
 			it("mounts HTTP routes and touches the web app only in the files routeMounters lists", () => {
-				if (scoped === undefined)
-					expect(
-						routeMounters.filter((path) => !sources.has(path)),
-						"each routeMounters entry is a source the rules read",
-					).toEqual([]);
+				expectListed(routeMounters, "each routeMounters entry");
 				expect(described(routeSurfaceFindings(sources, routeMounters)), "mount routes through IWebServer in a listed mounter").toEqual([]);
 			});
 			const { viewComponents } = rules;
 			if (viewComponents !== undefined)
 				it("writes every link and option of a view through the components viewComponents lists", () => {
-					if (scoped === undefined)
-						expect(
-							Object.values(viewComponents.homes).flatMap((homes) => homes.filter((path) => !sources.has(path))),
-							"each component is a source the rules read",
-						).toEqual([]);
+					expectListed(Object.values(viewComponents.homes).flat(), "each component");
 					expect(described(handBuiltFindings(sources, viewComponents)), "render the element with the component its finding names").toEqual([]);
 				});
 			if (viewComponents !== undefined)
@@ -291,11 +276,7 @@ export function describeRepositoryRules(rules: TRepositoryRules): void {
 				expect(described(markFindings(new Map([...sources, ...testSources()]))), "import the mark's constant from core's protocol.ts").toEqual([]);
 			});
 			it("never mutates process.env and reads it only in the files envReaders lists", () => {
-				if (scoped === undefined)
-					expect(
-						envReaders.filter((path) => !sources.has(path)),
-						"each envReaders entry is a source the rules read",
-					).toEqual([]);
+				expectListed(envReaders, "each envReaders entry");
 				expect(described(processEnvFindings(sources, envReaders)), "pass heldEnvironment instead of reading or mutating process.env").toEqual([]);
 			});
 

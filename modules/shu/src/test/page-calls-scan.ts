@@ -6,7 +6,7 @@
  */
 import ts from "typescript";
 import type { TFound } from "@haibun/core/lib/test/baseline.js";
-import { constInitializers, lineOf, parsedSource } from "@haibun/core/lib/test/repository-files.js";
+import { constInitializers, lineOf, nodesOf, parsedSource } from "@haibun/core/lib/test/repository-files.js";
 
 /** The function through which a view calls a step. */
 const STEP_CALL = "callStep";
@@ -31,15 +31,13 @@ export function pageCallFindings(repository: string, files: readonly string[]): 
 		const source = parsedSource(repository, file);
 		const consts = constInitializers(source);
 		const found: TFound[] = [];
-		const visit = (node: ts.Node): void => {
+		for (const node of nodesOf(source)) {
 			if (ts.isCallExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === STEP_CALL) {
 				const [argument] = node.arguments;
 				const written = argument === undefined ? undefined : writtenStep(argument, consts);
 				if (written !== undefined) found.push({ file, finding: `calls the step ${written} by a name the view writes`, line: lineOf(node) });
 			}
-			ts.forEachChild(node, visit);
-		};
-		visit(source);
+		}
 		return found;
 	});
 }

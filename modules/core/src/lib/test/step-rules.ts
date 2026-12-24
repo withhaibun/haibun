@@ -24,7 +24,7 @@ import { isPersisted, type TDomainDefinition } from "../domains/resources.js";
 import { namedInterpolation } from "../steps/derivations/named-vars.js";
 import { constructorName } from "../domains/constructor-name.js";
 import type { TFound } from "./baseline.js";
-import { sourceFiles, TEST_MODULE } from "./repository-files.js";
+import { nodesOf, sourceFiles, TEST_MODULE } from "./repository-files.js";
 import { productDomains } from "../steps/domains/contract.js";
 import { declaredDomains, declaredPhrases, READING } from "../steps/domains/stepper.js";
 import { actionsRequired, capabilityAllows, isRead, stepRequirements } from "../domains/actions.js";
@@ -204,7 +204,7 @@ function statedInKireji(source: ts.SourceFile): TStated {
 	const lines: string[] = [];
 	const calls: string[] = [];
 	const keys = new Map<string, string>();
-	const visit = (node: ts.Node): void => {
+	for (const node of nodesOf(source)) {
 		if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) lines.push(...node.text.split("\n"));
 		else if (ts.isTemplateExpression(node)) lines.push(...[node.head.text, ...node.templateSpans.map((span) => span.literal.text)].join(SUBSTITUTED).split("\n"));
 		else if (ts.isVariableDeclaration(node) && ts.isObjectBindingPattern(node.name) && node.initializer && ts.isCallExpression(node.initializer)) {
@@ -214,9 +214,7 @@ function statedInKireji(source: ts.SourceFile): TStated {
 			const key = keys.get(node.expression.text);
 			if (key !== undefined) calls.push(key);
 		}
-		ts.forEachChild(node, visit);
-	};
-	visit(source);
+	}
 	return { lines: lines.map((line) => line.trim()).filter(Boolean), calls };
 }
 

@@ -3,9 +3,10 @@
  * contract derives from an element's state schema and its summary, and each pane a module finds by the pane's tag, which the
  * contract reads through the pane's context. A baseline records today's counts, which shrink as each view takes the contract.
  */
-import { readFileSync, readdirSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { basename, join, relative } from "node:path";
 import type { TFound } from "@haibun/core/lib/test/baseline.js";
+import { sourceFiles } from "@haibun/core/lib/test/repository-files.js";
 
 /** An `aria-*` or `role` attribute written in a template or set on an element. */
 const HAND_WRITTEN_ACCESSIBILITY = /(?:\s|\.)(?:aria-[a-z]+|role)=|setAttribute\(\s*["'](?:aria-[a-z]+|role)["']/g;
@@ -30,21 +31,11 @@ export const CONTRACT_FINDING = {
 	keys: "moves among its items by its own keys",
 } as const;
 
-/** Whether the module named `name` is a view's source: not a test, a fake, a declaration or one of the contract's own sources. */
-const isViewSource = (name: string): boolean => name.endsWith(".ts") && !name.endsWith(".test.ts") && !name.includes(".test-") && !name.endsWith(".d.ts");
-
-/** Returns the source files under `root`, without tests, fakes and declarations. */
-const sourcesUnder = (root: string): string[] =>
-	readdirSync(root, { recursive: true, withFileTypes: true })
-		.filter((entry) => entry.isFile() && isViewSource(entry.name))
-		.map((entry) => join(entry.parentPath, entry.name));
-
 /** Returns each finding of the contract in the sources under `root`, by its file's path from `repository` and its line. */
 export function contractFindings(repository: string, root: string): TFound[] {
-	return sourcesUnder(root).flatMap((path) => {
-		const file = relative(repository, path);
-		const name = basename(path);
-		return readFileSync(path, "utf8")
+	return sourceFiles(repository, [relative(repository, root)]).flatMap((file) => {
+		const name = basename(file);
+		return readFileSync(join(repository, file), "utf8")
 			.split("\n")
 			.flatMap((text, at) => [
 				...(ATTRIBUTE_SOURCES.has(name) ? [] : [...text.matchAll(HAND_WRITTEN_ACCESSIBILITY)].map(() => ({ file, finding: CONTRACT_FINDING.accessibility, line: at + 1 }))),

@@ -13,7 +13,7 @@ import ts from "typescript";
 import type { TFound } from "./baseline.js";
 import { filesUnder } from "./prose-rules.js";
 import { declaredKeys, unfollowedTarget } from "../mdld/derivations/link-resolution.js";
-import { lineOf, type TSources } from "./repository-files.js";
+import { lineOf, nodesOf, type TSources } from "./repository-files.js";
 import { gitEnv } from "../adapters/listed-files.js";
 
 /** The files that implement the call the prover performs: dispatch, the registry's handler, and the prover itself. */
@@ -27,7 +27,7 @@ export function onePathFindings(sources: TSources): TFound[] {
 		.filter(([file]) => !PROVER_FILES.some((pattern) => pattern.test(file)))
 		.flatMap(([file, source]) => {
 			const found: TFound[] = [];
-			const visit = (node: ts.Node): void => {
+			for (const node of nodesOf(source)) {
 				if (ts.isCallExpression(node)) {
 					const callee = node.expression;
 					if (ts.isIdentifier(callee) && callee.text === "dispatchStep") found.push({ file, finding: REACHES_DISPATCH, line: lineOf(node) });
@@ -36,9 +36,7 @@ export function onePathFindings(sources: TSources): TFound[] {
 						if (named === "handler" || (named === "action" && /step/i.test(callee.expression.getText(source)))) found.push({ file, finding: REACHES_ACTION, line: lineOf(node) });
 					}
 				}
-				ts.forEachChild(node, visit);
-			};
-			visit(source);
+			}
 			return found;
 		});
 }
@@ -65,16 +63,14 @@ export function oneReadFindings(sources: TSources): TFound[] {
 		.filter(([file]) => LOGIC_SOURCE.test(file) && !LOGIC_READER.test(file))
 		.flatMap(([file, source]) => {
 			const found: TFound[] = [];
-			const visit = (node: ts.Node): void => {
+			for (const node of nodesOf(source)) {
 				if (ts.isImportDeclaration(node) && ts.isStringLiteral(node.moduleSpecifier) && RECORD_READ_MODULES.test(node.moduleSpecifier.text))
 					found.push({ file, finding: READS_STORE, line: lineOf(node) });
 				if (ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression)) {
 					const reads = STORE_READS[node.expression.name.text];
 					if (reads?.(node.arguments.length) === true) found.push({ file, finding: READS_STORE, line: lineOf(node) });
 				}
-				ts.forEachChild(node, visit);
-			};
-			visit(source);
+			}
 			return found;
 		});
 }
@@ -95,14 +91,12 @@ export function stepperNameFindings(sources: TSources, steppers: ReadonlySet<str
 	};
 	return [...sources].flatMap(([file, source]) => {
 		const found: TFound[] = [];
-		const visit = (node: ts.Node): void => {
+		for (const node of nodesOf(source)) {
 			if (ts.isPropertyAccessExpression(node) && node.name.text === "name" && ts.isPropertyAccessExpression(node.expression) && node.expression.name.text === "constructor") {
 				if (!CLASS_NAME_READER.test(file)) found.push({ file, finding: READS_CLASS_NAME, line: lineOf(node) });
 			}
 			if (ts.isStringLiteral(node) && steppers.has(node.text) && !holds(node)) found.push({ file, finding: `${RESTATES_STEPPER}: ${node.text}`, line: lineOf(node) });
-			ts.forEachChild(node, visit);
-		};
-		visit(source);
+		}
 		return found;
 	});
 }
@@ -285,7 +279,7 @@ export function callPrimitiveFindings(sources: TSources, allowed: TCallPrimitive
 	const isCallContext = (specifier: ts.Expression | undefined): boolean => specifier !== undefined && ts.isStringLiteralLike(specifier) && CALL_CONTEXT_MODULE.test(specifier.text);
 	return [...sources].flatMap(([file, source]) => {
 		const found: TFound[] = [];
-		const visit = (node: ts.Node): void => {
+		for (const node of nodesOf(source)) {
 			if (ts.isImportDeclaration(node) && isCallContext(node.moduleSpecifier) && node.importClause !== undefined && !node.importClause.isTypeOnly) {
 				const { name, namedBindings } = node.importClause;
 				if (name !== undefined || (namedBindings !== undefined && ts.isNamespaceImport(namedBindings)))
@@ -300,9 +294,7 @@ export function callPrimitiveFindings(sources: TSources, allowed: TCallPrimitive
 			} else if (ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.ImportKeyword && isCallContext(node.arguments[0])) {
 				found.push({ file, finding: IMPORTS_CALL_CONTEXT_WHOLE, line: lineOf(node) });
 			}
-			ts.forEachChild(node, visit);
-		};
-		visit(source);
+		}
 		return found;
 	});
 }
@@ -320,11 +312,9 @@ export const levelComparisonFindings = (sources: TSources, allowed: readonly str
 	[...sources].flatMap(([file, source]) => {
 		if (allowed.includes(file)) return [];
 		const found: TFound[] = [];
-		const visit = (node: ts.Node): void => {
+		for (const node of nodesOf(source)) {
 			if (ts.isIdentifier(node) && LEVEL_COMPARISONS.has(node.text)) found.push({ file, finding: `${COMPARES_LEVELS}: ${node.text}`, line: lineOf(node) });
-			ts.forEachChild(node, visit);
-		};
-		visit(source);
+		}
 		return found;
 	});
 
@@ -347,11 +337,9 @@ export function callerKindFindings(sources: TSources): TFound[] {
 	return [...sources].flatMap(([file, source]) => {
 		if (CALL_CONTEXT_FILE.test(file)) return [];
 		const found: TFound[] = [];
-		const visit = (node: ts.Node): void => {
+		for (const node of nodesOf(source)) {
 			if (states(node)) found.push({ file, finding: STATES_CALLER_KIND, line: lineOf(node) });
-			ts.forEachChild(node, visit);
-		};
-		visit(source);
+		}
 		return found;
 	});
 }
@@ -371,16 +359,14 @@ export const boundRefusalFindings = (sources: TSources): TFound[] =>
 		const found: TFound[] = [];
 		const stating = (node: ts.ObjectLiteralElementLike, value: RegExp, ...names: readonly string[]): boolean =>
 			ts.isPropertyAssignment(node) && names.includes(node.name.getText()) && value.test(node.initializer.getText());
-		const visit = (node: ts.Node): void => {
+		for (const node of nodesOf(source)) {
 			if (
 				ts.isObjectLiteralExpression(node) &&
 				node.properties.some((property) => stating(property, /\bexceeds\b/, "cause")) &&
 				node.properties.some((property) => stating(property, /^String\(/, "stated", "held"))
 			)
 				found.push({ file, finding: BUILDS_BOUND_REFUSAL, line: lineOf(node) });
-			ts.forEachChild(node, visit);
-		};
-		visit(source);
+		}
 		return found;
 	});
 
@@ -391,7 +377,7 @@ export function routeSurfaceFindings(sources: TSources, allowedFiles: readonly s
 		.filter(([file]) => !allowed.has(file))
 		.flatMap(([file, source]) => {
 			const found: TFound[] = [];
-			const visit = (node: ts.Node): void => {
+			for (const node of nodesOf(source)) {
 				if (ts.isCallExpression(node)) {
 					const method = accessedPropertyName(node.expression);
 					if (method !== undefined && ROUTE_MOUNT_METHODS.has(method)) found.push({ file, finding: MOUNTS_ROUTE_OUTSIDE_SURFACE, line: lineOf(node) });
@@ -402,9 +388,7 @@ export function routeSurfaceFindings(sources: TSources, allowedFiles: readonly s
 					if ((ts.isIdentifier(constructed) && constructed.text === "Hono") || accessedPropertyName(constructed) === "Hono")
 						found.push({ file, finding: MOUNTS_ROUTE_OUTSIDE_SURFACE, line: lineOf(node) });
 				}
-				ts.forEachChild(node, visit);
-			};
-			visit(source);
+			}
 			return found;
 		});
 }
@@ -463,7 +447,7 @@ export function processEnvFindings(sources: TSources, allowedReaders: readonly s
 			mutatedEnvNodes.add(envNode);
 			found.push({ file, finding: MUTATES_PROCESS_ENV, line: lineOf(reportAt) });
 		};
-		const visitMutations = (node: ts.Node): void => {
+		for (const node of nodesOf(source)) {
 			if (ts.isBinaryExpression(node) && node.operatorToken.kind >= ts.SyntaxKind.FirstAssignment && node.operatorToken.kind <= ts.SyntaxKind.LastAssignment) {
 				const direct = asProcessEnvNode(node.left) ?? processEnvRootOfEntry(node.left);
 				if (direct !== undefined) recordMutation(direct, node);
@@ -474,11 +458,9 @@ export function processEnvFindings(sources: TSources, allowedReaders: readonly s
 				const mutated = isMutatingCallOnProcessEnv(node);
 				if (mutated !== undefined) recordMutation(mutated, node);
 			}
-			ts.forEachChild(node, visitMutations);
-		};
-		visitMutations(source);
+		}
 		if (!allowed.has(file)) {
-			const visitReads = (node: ts.Node): void => {
+			for (const node of nodesOf(source)) {
 				if (ts.isImportDeclaration(node) && ts.isStringLiteral(node.moduleSpecifier) && PROCESS_MODULES.has(node.moduleSpecifier.text)) {
 					const clause = node.importClause;
 					if (clause !== undefined && !clause.isTypeOnly && clause.namedBindings !== undefined) {
@@ -489,9 +471,7 @@ export function processEnvFindings(sources: TSources, allowedReaders: readonly s
 				} else if ((ts.isPropertyAccessExpression(node) || ts.isElementAccessExpression(node)) && !mutatedEnvNodes.has(node) && asProcessEnvNode(node) === node) {
 					found.push({ file, finding: READS_PROCESS_ENV, line: lineOf(node) });
 				}
-				ts.forEachChild(node, visitReads);
-			};
-			visitReads(source);
+			}
 		}
 		return found;
 	});

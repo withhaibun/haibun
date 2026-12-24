@@ -8,7 +8,7 @@
  */
 import ts from "typescript";
 import type { TFindings, TFound } from "./baseline.js";
-import { lineOf, type TSources } from "./repository-files.js";
+import { lineOf, nodesOf, type TSources } from "./repository-files.js";
 
 /** A package's closed surface. `importers` are the files that import a value of it. `values` are the named values they import,
  *  apart from a type. `members` are the methods or properties an importing file doesn't name, and `options` the object keys it
@@ -95,7 +95,7 @@ export function packageSurfaceFindings(sources: TSources, surfaces: TPackageSurf
 		for (const surface of Object.values(surfaces)) if (surface.importers.test(file)) importing.add(surface);
 		const members = new Map([...importing].flatMap((surface) => Object.entries(surface.members)));
 		const options = new Map([...importing].flatMap((surface) => Object.entries(surface.options)));
-		const visit = (node: ts.Node): void => {
+		for (const node of nodesOf(source)) {
 			const loaded = runTimeSpecifier(node);
 			if (loaded !== undefined && surfaceOf(surfaces, loaded) !== undefined) found.push({ file, finding: `${LOADS_AT_RUN_TIME}: ${loaded}`, line: lineOf(node) });
 			if (ts.isExportDeclaration(node) && node.moduleSpecifier !== undefined && ts.isStringLiteral(node.moduleSpecifier) && !node.isTypeOnly) {
@@ -108,9 +108,7 @@ export function packageSurfaceFindings(sources: TSources, surfaces: TPackageSurf
 			const key = ts.isPropertyAssignment(node) || ts.isShorthandPropertyAssignment(node) ? nameOf(node.name) : undefined;
 			const optionWhy = key === undefined ? undefined : options.get(key);
 			if (optionWhy !== undefined) found.push({ file, finding: `${WRITES_A_REFUSED_OPTION}: ${key}, ${optionWhy}`, line: lineOf(node) });
-			ts.forEachChild(node, visit);
-		};
-		visit(source);
+		}
 		return found;
 	});
 }
@@ -154,7 +152,7 @@ export function ioPrimitiveFindings(sources: TSources): TFound[] {
 	return [...sources.entries()].flatMap(([file, source]) => {
 		const found: TFound[] = [];
 		const use = (primitive: string, node: ts.Node) => found.push({ file, finding: `${USES_IO_PRIMITIVE} ${primitive}`, line: lineOf(node) });
-		const visit = (node: ts.Node): void => {
+		for (const node of nodesOf(source)) {
 			if (ts.isIdentifier(node) && node.text === IO_PRIMITIVE.fetch && isGlobalReference(node)) use(IO_PRIMITIVE.fetch, node);
 			if (ts.isPropertyAccessExpression(node) && ts.isIdentifier(node.expression) && GLOBAL_FETCH_HOSTS.has(node.expression.text) && node.name.text === IO_PRIMITIVE.fetch)
 				use(IO_PRIMITIVE.fetch, node);
@@ -169,9 +167,7 @@ export function ioPrimitiveFindings(sources: TSources): TFound[] {
 				const typeOnly = ts.isImportDeclaration(node) ? node.importClause?.isTypeOnly === true : node.isTypeOnly;
 				if (imported !== undefined && !typeOnly) use(imported, node);
 			}
-			ts.forEachChild(node, visit);
-		};
-		visit(source);
+		}
 		return found;
 	});
 }
@@ -213,14 +209,12 @@ function childProcessImports(node: ts.Node): { imported: string; local: string; 
 export function shellCommandFindings(sources: TSources): TFound[] {
 	return [...sources.entries()].flatMap(([file, source]) => {
 		const found: TFound[] = [];
-		const visit = (node: ts.Node): void => {
+		for (const node of nodesOf(source)) {
 			for (const { imported, line } of childProcessImports(node))
 				if (SHELL_RUNNERS.has(imported)) found.push({ file, finding: `${RUNS_THROUGH_A_SHELL}: imports ${imported}`, line });
 			if (ts.isPropertyAssignment(node) && ts.isIdentifier(node.name) && node.name.text === "shell" && node.initializer.kind === ts.SyntaxKind.TrueKeyword)
 				found.push({ file, finding: `${RUNS_THROUGH_A_SHELL}: states shell: true`, line: lineOf(node) });
-			ts.forEachChild(node, visit);
-		};
-		visit(source);
+		}
 		return found;
 	});
 }
@@ -241,7 +235,7 @@ export function unstatedEnvFindings(sources: TSources): TFound[] {
 		const found: TFound[] = [];
 		const starters = new Set<string>();
 		const isStarter = (node: ts.Expression): boolean => ts.isIdentifier(node) && starters.has(node.text);
-		const visit = (node: ts.Node): void => {
+		for (const node of nodesOf(source)) {
 			for (const { imported, local } of childProcessImports(node)) if (PROGRAM_STARTERS.has(imported)) starters.add(local);
 			if (
 				ts.isVariableDeclaration(node) &&
@@ -253,9 +247,7 @@ export function unstatedEnvFindings(sources: TSources): TFound[] {
 				starters.add(node.name.text);
 			if (ts.isCallExpression(node) && isStarter(node.expression) && !node.arguments.some(statesEnv))
 				found.push({ file, finding: `${STARTS_WITHOUT_ENV}: ${node.expression.getText(source)}`, line: lineOf(node) });
-			ts.forEachChild(node, visit);
-		};
-		visit(source);
+		}
 		return found;
 	});
 }

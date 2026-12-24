@@ -82,16 +82,29 @@ export function parsedSources(repository: string, files: readonly string[]): TSo
 	return new Map(files.map((file) => [file, parsedSource(repository, file)]));
 }
 
+const NODES = new WeakMap<ts.Node, readonly ts.Node[]>();
+/** The node and each node under it, each before the nodes it holds. A tree is walked once, however many rules read it. */
+export function nodesOf(root: ts.Node): readonly ts.Node[] {
+	const read = NODES.get(root);
+	if (read !== undefined) return read;
+	const nodes: ts.Node[] = [];
+	const visit = (node: ts.Node): void => {
+		nodes.push(node);
+		ts.forEachChild(node, visit);
+	};
+	visit(root);
+	NODES.set(root, nodes);
+	return nodes;
+}
+
 /** The const declarations of a source file by name, each with its initializer. */
 export function constInitializers(source: ts.SourceFile): Map<string, ts.Expression> {
 	const consts = new Map<string, ts.Expression>();
-	const visit = (node: ts.Node): void => {
+	for (const node of nodesOf(source)) {
 		if (ts.isVariableDeclarationList(node) && (node.flags & ts.NodeFlags.Const) !== 0) {
 			for (const declaration of node.declarations) if (ts.isIdentifier(declaration.name) && declaration.initializer) consts.set(declaration.name.text, declaration.initializer);
 		}
-		ts.forEachChild(node, visit);
-	};
-	visit(source);
+	}
 	return consts;
 }
 
@@ -159,7 +172,7 @@ const namedTypeOnly = (elements: ts.NodeArray<ts.ImportSpecifier | ts.ExportSpec
 /** Each module a source file imports or re-exports, statically or dynamically, and whether it imports only types. */
 export function importsOf(source: ts.SourceFile): TImport[] {
 	const found: TImport[] = [];
-	const visit = (node: ts.Node): void => {
+	for (const node of nodesOf(source)) {
 		if (ts.isImportDeclaration(node) && ts.isStringLiteral(node.moduleSpecifier)) {
 			const clause = node.importClause;
 			const bindings = clause?.namedBindings;
@@ -174,8 +187,6 @@ export function importsOf(source: ts.SourceFile): TImport[] {
 			const [argument] = node.arguments;
 			if (argument !== undefined && ts.isStringLiteralLike(argument)) found.push({ specifier: argument.text, typeOnly: false, line: lineOf(node) });
 		}
-		ts.forEachChild(node, visit);
-	};
-	visit(source);
+	}
 	return found;
 }

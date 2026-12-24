@@ -8,7 +8,7 @@
 import ts from "typescript";
 import type { TFound } from "@haibun/core/lib/test/baseline.js";
 import type { TConcernCatalog } from "@haibun/core/lib/domains/hypermedia.js";
-import { lineOf, parsedSource, resolvedSource, type TPackages } from "@haibun/core/lib/test/repository-files.js";
+import { lineOf, nodesOf, parsedSource, resolvedSource, type TPackages } from "@haibun/core/lib/test/repository-files.js";
 
 /** A word in the form of a type's label, such as `Note` or `SeqPath`. */
 const LABEL_FORM = /^[A-Z][a-z\d]+(?:[A-Z][a-z\d]*)*$/;
@@ -87,7 +87,7 @@ function importedNames(repository: string, file: string, source: ts.SourceFile, 
 /** The label-form string each local const holds, by the const's name. */
 function labelConsts(source: ts.SourceFile): Map<string, string> {
 	const labels = new Map<string, string>();
-	const visit = (node: ts.Node): void => {
+	for (const node of nodesOf(source)) {
 		if (
 			ts.isVariableDeclaration(node) &&
 			ts.isIdentifier(node.name) &&
@@ -96,9 +96,7 @@ function labelConsts(source: ts.SourceFile): Map<string, string> {
 			LABEL_FORM.test(node.initializer.text)
 		)
 			labels.set(node.name.text, node.initializer.text);
-		ts.forEachChild(node, visit);
-	};
-	visit(source);
+	}
 	return labels;
 }
 
@@ -140,7 +138,7 @@ export function catalogNameFindings(repository: string, scope: TViewScope): TFou
 		const add = (node: ts.Node, finding: string | undefined): void => {
 			if (finding !== undefined) found.push({ file, finding, line: lineOf(node) });
 		};
-		const visit = (node: ts.Node): void => {
+		for (const node of nodesOf(source)) {
 			if ((ts.isStringLiteralLike(node) || ts.isIdentifier(node)) && inTypePosition(node, readers))
 				add(node, undeclared(scope.names, ts.isIdentifier(node) ? labels.get(node.text) : LABEL_FORM.test(node.text) ? node.text : undefined));
 			if (ts.isStringLiteralLike(node) && !isModuleSpecifier(node)) add(node, named(scope.names, node.text));
@@ -153,9 +151,7 @@ export function catalogNameFindings(repository: string, scope: TViewScope): TFou
 			} else if (ts.isIdentifier(node) && !ts.isImportSpecifier(node.parent) && !(ts.isPropertyAccessExpression(node.parent) && node.parent.name === node)) {
 				add(node, imported.get(node.text));
 			}
-			ts.forEachChild(node, visit);
-		};
-		visit(source);
+		}
 		return found;
 	});
 }

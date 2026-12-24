@@ -8,7 +8,7 @@
 import { posix } from "node:path";
 import ts from "typescript";
 import type { TFound } from "./baseline.js";
-import { importsOf, lineOf, RELATIVE, resolvedSource, type TPackages, type TSources } from "./repository-files.js";
+import { importsOf, lineOf, nodesOf, RELATIVE, resolvedSource, type TPackages, type TSources } from "./repository-files.js";
 
 export const CODE_KINDS = ["domain", "derivation", "machine", "pipeline", "port", "adapter", "composition root", "stepper", "feature", "controller", "view"] as const;
 export type TCodeKind = (typeof CODE_KINDS)[number];
@@ -122,7 +122,7 @@ function packageOf(specifier: string): string {
 /** The names a source file binds: variables, parameters, functions, classes and imports, each of which shadows a global of that name. */
 function boundNames(source: ts.SourceFile): Set<string> {
 	const bound = new Set<string>();
-	const visit = (node: ts.Node): void => {
+	for (const node of nodesOf(source)) {
 		const declared =
 			ts.isVariableDeclaration(node) || ts.isParameter(node) || ts.isBindingElement(node) || ts.isFunctionDeclaration(node) || ts.isClassDeclaration(node)
 				? node.name
@@ -130,9 +130,7 @@ function boundNames(source: ts.SourceFile): Set<string> {
 					? node.name
 					: undefined;
 		if (declared !== undefined && ts.isIdentifier(declared)) bound.add(declared.text);
-		ts.forEachChild(node, visit);
-	};
-	visit(source);
+	}
 	return bound;
 }
 
@@ -164,11 +162,9 @@ function readsGlobal(node: ts.Identifier): boolean {
 function globalIoOf(source: ts.SourceFile): ts.Identifier[] {
 	const bound = boundNames(source);
 	const found: ts.Identifier[] = [];
-	const visit = (node: ts.Node): void => {
+	for (const node of nodesOf(source)) {
 		if (ts.isIdentifier(node) && IO_GLOBALS.has(node.text) && !bound.has(node.text) && readsGlobal(node)) found.push(node);
-		ts.forEachChild(node, visit);
-	};
-	visit(source);
+	}
 	return found;
 }
 
@@ -231,13 +227,11 @@ export function adapterAssertionFindings(sources: TSources): TFound[] {
 	return [...sources].flatMap(([file, source]): TFound[] => {
 		if (kindOf(file, source) !== "adapter") return [];
 		const found: TFound[] = [];
-		const visit = (node: ts.Node): void => {
+		for (const node of nodesOf(source)) {
 			// `x as unknown as T` is one assertion: the outer one is counted.
 			const asserted = (ts.isAsExpression(node) || ts.isTypeAssertionExpression(node)) && !ts.isAsExpression(node.parent);
 			if (asserted && !(ts.isTypeReferenceNode(node.type) && node.type.typeName.getText(source) === "const")) found.push({ file, finding: ASSERTS_A_TYPE, line: lineOf(node) });
-			ts.forEachChild(node, visit);
-		};
-		visit(source);
+		}
 		return found;
 	});
 }
@@ -272,7 +266,7 @@ const callsSetTimeout = (call: ts.CallExpression): boolean =>
 function waitingWrappers(source: ts.SourceFile): Set<string> {
 	const names = new Set<string>();
 	const waits = (node: ts.Node): boolean => (ts.isCallExpression(node) && callsSetTimeout(node) && !yieldsATurn(node)) || ts.forEachChild(node, waits) === true;
-	const visit = (node: ts.Node): void => {
+	for (const node of nodesOf(source)) {
 		const bound = ts.isFunctionDeclaration(node)
 			? node.name
 			: ts.isVariableDeclaration(node) && node.initializer !== undefined && (ts.isArrowFunction(node.initializer) || ts.isFunctionExpression(node.initializer))
@@ -280,9 +274,7 @@ function waitingWrappers(source: ts.SourceFile): Set<string> {
 				: undefined;
 		const body = ts.isFunctionDeclaration(node) ? node.body : ts.isVariableDeclaration(node) ? node.initializer : undefined;
 		if (bound !== undefined && ts.isIdentifier(bound) && body !== undefined && waits(body)) names.add(bound.text);
-		ts.forEachChild(node, visit);
-	};
-	visit(source);
+	}
 	return names;
 }
 
@@ -292,15 +284,13 @@ function waitingWrappers(source: ts.SourceFile): Set<string> {
 export function testTimerWaitFindings(sources: TSources): TFound[] {
 	return [...sources].flatMap(([file, source]): TFound[] => {
 		const [found, wrappers] = [new Set<ts.Node>(), waitingWrappers(source)];
-		const visit = (node: ts.Node): void => {
+		for (const node of nodesOf(source)) {
 			if (ts.isCallExpression(node)) {
 				const name = calleeName(node);
 				const waits = callsSetTimeout(node) ? !yieldsATurn(node) : name === "waitForTimeout" || (name !== undefined && wrappers.has(name) && !spansNothing(node));
 				if (waits) found.add(node);
 			}
-			ts.forEachChild(node, visit);
-		};
-		visit(source);
+		}
 		return [...found].map((node): TFound => ({ file, finding: WAITS_ON_A_TIMER, line: lineOf(node) }));
 	});
 }

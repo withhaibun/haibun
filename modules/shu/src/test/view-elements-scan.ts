@@ -6,9 +6,10 @@
  * embeds shu too; it reveals an element through `revealInDocument`. A button whose content is a mark, and a choice, state an accessible name,
  * since a mark or a chosen value doesn't name what the control does.
  */
-import { readdirSync, readFileSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { readFileSync } from "node:fs";
+import { dirname, join, relative, resolve } from "node:path";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
+import { sourceFiles } from "@haibun/core/lib/test/repository-files.js";
 import { SHU_TAG } from "../domains/elements.js";
 
 /** The class every element a view module defines extends, directly or through another class. */
@@ -111,12 +112,9 @@ function readView(path: string): TViewModule {
 	return { path, defines, extendsOf, renders, imports: valueImports(path, source), scrollsIntoView: /\.scrollIntoView\(/.test(source), unnamed: unnamedControls(source) };
 }
 
-/** Returns the modules under `root`, without tests, fakes and declarations. */
-export function readModules(root: string): TViewModule[] {
-	return readdirSync(root, { recursive: true, withFileTypes: true })
-		.filter((entry) => entry.isFile() && entry.name.endsWith(".ts") && !entry.name.endsWith(".test.ts") && !entry.name.includes(".test-") && !entry.name.endsWith(".d.ts"))
-		.map((entry) => readView(join(entry.parentPath, entry.name)));
-}
+/** Returns the modules under `root`, a directory of `repository`. */
+export const readModules = (repository: string, root: string): TViewModule[] =>
+	sourceFiles(repository, [relative(repository, root)]).map((file) => readView(join(repository, file)));
 
 /** Returns the modules among `modules` in one of the directories `dirs`. */
 export const inDirectories = (modules: readonly TViewModule[], dirs: readonly string[]): TViewModule[] => modules.filter((m) => dirs.includes(dirname(m.path)));

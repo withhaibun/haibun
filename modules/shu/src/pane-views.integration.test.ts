@@ -9,7 +9,7 @@ import { readFileSync } from "node:fs";
 import { dirname, join, posix } from "node:path";
 import ts from "typescript";
 import { describe, expect, it } from "vitest";
-import { importsOf, lineOf, parsedSource, RELATIVE, sourceFiles, TEST_MODULE } from "@haibun/core/lib/test/repository-files.js";
+import { importsOf, lineOf, nodesOf, parsedSource, RELATIVE, sourceFiles, TEST_MODULE } from "@haibun/core/lib/test/repository-files.js";
 import { SHU_TAG } from "./domains/elements.js";
 
 const REPOSITORY = join(import.meta.dirname, "..", "..", "..");
@@ -34,12 +34,10 @@ const staticText = (template: ts.TemplateLiteral): string =>
 /** Each template in `source` that writes an empty state's markup. */
 function bypasses(source: ts.SourceFile): { line: number; text: string }[] {
 	const found: { line: number; text: string }[] = [];
-	const visit = (node: ts.Node): void => {
+	for (const node of nodesOf(source)) {
 		if (ts.isTaggedTemplateExpression(node) && ts.isIdentifier(node.tag) && node.tag.text === HTML_TAG && EMPTY_MARKUP.test(staticText(node.template)))
 			found.push({ line: lineOf(node), text: staticText(node.template).replace(/\s+/g, " ").trim() });
-		ts.forEachChild(node, visit);
-	};
-	visit(source);
+	}
 	return found;
 }
 
@@ -49,23 +47,24 @@ const keyOfTag = (tag: string): string | undefined => Object.entries(SHU_TAG).fi
 /** The keys of SHU_TAG that the pane kinds open, and that a declaration names as the view of a domain (`component:`). */
 function paneTags(): Set<string> {
 	const tags = new Set<string>();
-	const visit = (node: ts.Node): void => {
+	for (const node of nodesOf(parsedSource(REPOSITORY, PANE_KINDS_FILE))) {
 		if (ts.isPropertyAccessExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === "SHU_TAG") tags.add(node.name.text);
-		ts.forEachChild(node, visit);
-	};
-	visit(parsedSource(REPOSITORY, PANE_KINDS_FILE));
-	const declares = (node: ts.Node): void => {
-		if (ts.isPropertyAssignment(node) && ts.isIdentifier(node.name) && node.name.text === "component") {
-			const named = node.initializer;
-			const key = ts.isStringLiteral(named) ? keyOfTag(named.text) : ts.isPropertyAccessExpression(named) && named.expression.getText() === "SHU_TAG" ? named.name.text : undefined;
-			if (key !== undefined) tags.add(key);
-		}
-		ts.forEachChild(node, declares);
-	};
+	}
 	const declaring = sourceFiles(REPOSITORY, DECLARING).filter(
 		(file) => !TEST_MODULE.test(file) && !VIEWS.test(file) && readFileSync(join(REPOSITORY, file), "utf-8").includes("component:"),
 	);
-	for (const file of declaring) declares(parsedSource(REPOSITORY, file));
+	for (const file of declaring)
+		for (const node of nodesOf(parsedSource(REPOSITORY, file))) {
+			if (ts.isPropertyAssignment(node) && ts.isIdentifier(node.name) && node.name.text === "component") {
+				const named = node.initializer;
+				const key = ts.isStringLiteral(named)
+					? keyOfTag(named.text)
+					: ts.isPropertyAccessExpression(named) && named.expression.getText() === "SHU_TAG"
+						? named.name.text
+						: undefined;
+				if (key !== undefined) tags.add(key);
+			}
+		}
 	return tags;
 }
 
