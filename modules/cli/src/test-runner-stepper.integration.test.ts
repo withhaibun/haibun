@@ -1,7 +1,7 @@
 /**
  * Tests the test-runner agent's limits, the principal it starts each test run as, and the functions that read a test run's output.
  * The code enforces the limits, so they don't depend on the model's response. The agent allows one test run in flight
- * at a time. MAX_RUNS caps the test runs started between beginAsk calls. A start past that cap is refused with a message
+ * at a time. MAX_RUNS caps the test runs one question to a model starts. A start past that cap is refused with a message
  * that states the limit is reached. The supervisor refuses a test run of features that already ran against their present
  * state. noteApplied deletes the record of those test runs, so the features run again.
  *
@@ -45,7 +45,7 @@ import { hostScopedMethodName } from "@haibun/core/lib/steps/domains/step-method
 import { openRunRegistry, runRegistry } from "@haibun/core/lib/step-registry.js";
 import { getStepperOptionName } from "@haibun/core/lib/domains/util.js";
 import { QuadStore, newStoreChain } from "@haibun/core/lib/quad-store.js";
-import { inCall, RUN_AUTHORITY, runAuthorizedWith, runBefore, stepAttributedTo } from "@haibun/core/lib/domains/capability-context.js";
+import { inCall, RUN_AUTHORITY, runAuthorizedWith, runBefore, runInTurn, stepAttributedTo } from "@haibun/core/lib/domains/capability-context.js";
 import { SUPERVISOR_CAPABILITIES, runDomainDefinitions } from "./domains/run.js";
 import { RUN_DOMAIN, featureTestId, notFeatureTestIdSaid } from "@haibun/core/lib/records/domains/suite.js";
 import { DomainKeySchema } from "@haibun/core/lib/domains/domains.js";
@@ -204,7 +204,6 @@ describe("the test-runner agent's limits", () => {
 	let h: ReturnType<typeof harness>;
 	beforeEach(() => {
 		h = harness();
-		h.stepper.beginAsk();
 	});
 
 	it("refuses a second test run while one is in flight and names the test run in flight", async () => {
@@ -213,7 +212,7 @@ describe("the test-runner agent's limits", () => {
 		const second = await h.run("tests", "graph-frontend");
 		expect(second.ok, "the agent can't report which of two concurrent test runs failed").toBe(false);
 		expect(second.errorMessage).toContain(testRunInFlightStatement("polymorphic"));
-		expect(h.stepper.usage().runs).toBe(1);
+		expect(h.supervisor.calls.filter((c) => c.step === "startRun")).toHaveLength(1);
 	});
 
 	it("runs the feature a test case names in the config that declares it, and refuses a test case that isn't a feature's", async () => {
@@ -253,23 +252,20 @@ describe("the test-runner agent's limits", () => {
 		]);
 	});
 
-	it("refuses a test run past MAX_RUNS for an ask and states the reason", async () => {
-		for (const filter of ["one", "two", "three"]) {
-			expect((await h.run("tests", filter)).ok).toBe(true);
-			h.stepper.finishRun();
-		}
-		const past = await h.run("tests", "four");
-		expect(past.ok).toBe(false);
-		expect(past.errorMessage).toContain(maxRunsRefusal(3));
-	});
+	/** Starts a test run of `filter` in the turn that the question `ask` asked for, and ends it. */
+	const askedRun = async (ask: string, filter: string) => {
+		const started = await runInTurn(ask, () => h.run("tests", filter));
+		h.stepper.finishRun();
+		return started;
+	};
 
-	it("counts test runs against the limit until beginAsk resets the count", async () => {
-		for (const filter of ["one", "two", "three"]) {
-			await h.run("tests", filter);
-			h.stepper.finishRun();
-		}
-		h.stepper.beginAsk();
-		expect((await h.run("tests", "four")).ok).toBe(true);
+	it("refuses a test run past MAX_RUNS of one question, and starts one for the next question and for a caller outside a turn", async () => {
+		for (const filter of ["one", "two", "three"]) expect((await askedRun("first question", filter)).ok).toBe(true);
+		const past = await askedRun("first question", "four");
+		expect(past.ok).toBe(false);
+		expect(past.errorMessage).toContain(maxRunsRefusal(RUNNER_DEFAULTS.maxRuns));
+		expect((await askedRun("second question", "four")).ok, "each question has its own count").toBe(true);
+		expect((await h.run("tests", "five")).ok, "a caller outside a turn isn't counted").toBe(true);
 	});
 });
 
@@ -277,7 +273,6 @@ describe("who a test run names as its starter", () => {
 	let h: ReturnType<typeof harness>;
 	beforeEach(() => {
 		h = harness();
-		h.stepper.beginAsk();
 	});
 
 	it("starts the test run as the agent where the call didn't verify a principal, so the run's record names the agent", async () => {
@@ -304,7 +299,6 @@ describe("following a test run", () => {
 	let h: ReturnType<typeof harness>;
 	beforeEach(() => {
 		h = harness();
-		h.stepper.beginAsk();
 	});
 
 	it("starts the test run through the supervisor and doesn't hold a process itself", async () => {
@@ -344,7 +338,7 @@ describe("following a test run", () => {
 		const waited = await h.waitFor(30);
 		expect(waited.ok).toBe(true);
 		expect(waited.products?.status).toBe(RECORDED_STATUS.completed);
-		expect(h.stepper.usage().inFlight, "a test run followed to its end isn't in flight").toBeUndefined();
+		expect(h.stepper.inFlightId(), "a test run followed to its end isn't in flight").toBeUndefined();
 	});
 
 	it("fails when a test run hasn't ended within the given time and doesn't wait longer", async () => {
@@ -369,21 +363,20 @@ describe("following a test run", () => {
 		await h.run("tests", "polymorphic");
 		h.supervisor.ended = 1;
 		await h.read();
-		expect(h.stepper.usage().inFlight).toBeUndefined();
+		expect(h.stepper.inFlightId()).toBeUndefined();
 	});
 
 	it("stops a test run through the supervisor, which records its levels as stopped", async () => {
 		await h.run("tests", "polymorphic");
 		expect((await h.stop()).ok).toBe(true);
 		expect(h.supervisor.calls.some((c) => c.step === "stopRun")).toBe(true);
-		expect(h.stepper.usage().inFlight).toBeUndefined();
+		expect(h.stepper.inFlightId()).toBeUndefined();
 	});
 
 	it("throws with the name of the missing supervisor step when InstanceStepper isn't registered, and doesn't track a test run that didn't start", async () => {
 		const h = harness({ supervised: false });
-		h.stepper.beginAsk();
 		await expect(h.run("tests", "polymorphic")).rejects.toThrow(notRegisteredStepRefusal("InstanceStepper-startRun"));
-		expect(h.stepper.usage().inFlight, "a test run that wasn't forked isn't in flight").toBeUndefined();
+		expect(h.stepper.inFlightId(), "a test run that wasn't forked isn't in flight").toBeUndefined();
 	});
 });
 
@@ -429,7 +422,6 @@ describe("the working directory of a test run", () => {
 	let h: ReturnType<typeof harness>;
 	beforeEach(() => {
 		h = harness();
-		h.stepper.beginAsk();
 	});
 
 	it("starts a base's test run in the base's directory, as the base's own command line does", async () => {
@@ -441,7 +433,6 @@ describe("the working directory of a test run", () => {
 describe("examining a finished test run", () => {
 	it("returns how it ended, its counts and its failed steps, as the supervisor read them from every event", async () => {
 		const h = harness();
-		h.stepper.beginAsk();
 		await h.run("tests", "polymorphic");
 		h.supervisor.ended = 1;
 		h.supervisor.output = [
@@ -512,7 +503,6 @@ describe("examining a finished test run", () => {
 
 		it("reports the values a missing parameter takes, so a caller can send it", async () => {
 			const h = harness({ standing: true });
-			h.stepper.beginAsk();
 			expect((await h.run("features", "")).ok, "the standing test run starts").toBe(true);
 			const ending = { type: "string", enum: ["OK", "not OK"] };
 			const registry = runRegistry(h.stepper.getWorld());

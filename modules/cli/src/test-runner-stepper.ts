@@ -277,7 +277,11 @@ export default class TestRunnerStepper extends AStepper implements IHasOptions, 
 	};
 
 	options = {
-		MAX_RUNS: { desc: "maximum test runs started until beginAsk resets the count", default: String(RUNNER_DEFAULTS.maxRuns), parse: (input: string) => intOrError(input) },
+		MAX_RUNS: {
+			desc: "maximum test runs that one question to a model starts. A call made outside a model's turn isn't counted",
+			default: String(RUNNER_DEFAULTS.maxRuns),
+			parse: (input: string) => intOrError(input),
+		},
 		RUN_FROM: {
 			desc: "working directory of a test run, where it differs from the base. Set it to the parent of a base whose config names steppers by paths relative to that parent. The base's own command line starts in that parent too",
 			parse: (input: string) => ({ result: input }),
@@ -308,11 +312,10 @@ export default class TestRunnerStepper extends AStepper implements IHasOptions, 
 	/** The test run in flight, if any. One test run is in flight at a time, since a finding about two concurrent test
 	 *  runs wouldn't show which one it describes. */
 	private inFlight: TTrackedRun | undefined;
-	/** Every test run started since beginAsk last reset this list. MAX_RUNS caps its length. */
-	private runsThisAsk: TTrackedRun[] = [];
-	/** The last test run this stepper started, kept across beginAsk resets. An operator's question about a test often
-	 *  follows the exchange that started it, so askTestRun selects this test run where it doesn't track a newer one,
-	 *  instead of stating that a test run wasn't started. */
+	/** How many test runs each question to a model started, by the question's record. MAX_RUNS caps each count. */
+	private startedByAsk = new Map<string, number>();
+	/** The last test run this stepper started. An operator's question about a test often follows the exchange that started it, so a step
+	 *  selects this test run where none is in flight, instead of stating that a test run wasn't started. */
 	private lastRun: TTrackedRun | undefined;
 	/** Why the last start attempt failed, cleared by a start that succeeds. A step that doesn't find a test run reports it. */
 	private notStarted: string | undefined;
@@ -412,10 +415,10 @@ export default class TestRunnerStepper extends AStepper implements IHasOptions, 
 				gwta: `examine the test run`,
 				capability: SUPERVISOR_CAPABILITIES.read,
 				description:
-					"Examine the test run in flight or else the last test run started since beginAsk: how it ended, each step that failed with its seqPath and the id of its SeqPath record, which a note on the finding names, the paths of the latest images it captured, and the path of its report. Each field comes from the test run's own events, as the supervisor read them. Output formatted for a person doesn't carry step events, so its feature and step counts are zero, and the report shows the outcome.",
+					"Examine the test run in flight or else the last test run started: how it ended, each step that failed with its seqPath and the id of its SeqPath record, which a note on the finding names, the paths of the latest images it captured, and the path of its report. Each field comes from the test run's own events, as the supervisor read them. Output formatted for a person doesn't carry step events, so its feature and step counts are zero, and the report shows the outcome.",
 				contract: { actionType: OUTSIDE_ACTION.check, products: DOMAIN_TEST_RUN_EXAMINED, changes: [] },
 				action: async () => {
-					const tracked = this.inFlight ?? this.runsThisAsk.at(-1);
+					const tracked = this.inFlight ?? this.lastRun;
 					if (!tracked) return actionNotOK(this.nothingToRead("examine"));
 					const read = await this.callSupervisor(runReadSchema, SUPERVISOR.read, { run: tracked.id, cursor: tracked.cursor });
 					if (read.ok === false) return actionNotOK(read.why);
@@ -435,7 +438,7 @@ export default class TestRunnerStepper extends AStepper implements IHasOptions, 
 				// response and a listing's entries for a caller that requests them.
 				contract: { actionType: OUTSIDE_ACTION.send, products: DOMAIN_TEST_RUN_ANSWER, changes: [] },
 				action: async ({ method, params }) => {
-					const tracked = this.inFlight ?? [...this.standing.values()].at(-1) ?? this.runsThisAsk.at(-1) ?? this.lastRun;
+					const tracked = this.inFlight ?? [...this.standing.values()].at(-1) ?? this.lastRun;
 					if (!tracked)
 						return actionNotOK(
 							"no test run has been started here, so askTestRun can't call a step. Start one first with TestRunnerStepper-runTest or TestRunnerStepper-runAllTests",
@@ -530,7 +533,9 @@ export default class TestRunnerStepper extends AStepper implements IHasOptions, 
 			return actionNotOK(
 				`${this.standing.size} test runs are standing, which is the MAX_STANDING limit. Stop one of ${[...this.standing.keys()].join(", ")} before starting another`,
 			);
-		if (this.runsThisAsk.length >= this.cap("MAX_RUNS")) return actionNotOK(maxRunsRefusal(this.runsThisAsk.length));
+		const ask = inCall()?.ask;
+		const asked = ask === undefined ? 0 : (this.startedByAsk.get(ask) ?? 0);
+		if (asked >= this.cap("MAX_RUNS")) return actionNotOK(maxRunsRefusal(asked));
 		// The supervisor refuses a test run of features that already ran against their present state. The supervisor
 		// holds the outcome record, so a change since that test run is read from the features' dependencies, not held here.
 		const run = await this.startRun(where, filter);
@@ -540,6 +545,7 @@ export default class TestRunnerStepper extends AStepper implements IHasOptions, 
 			return run.refusal === undefined ? actionNotOK(run.why) : actionRefused(run.refusal.refused, run.refusal.remedy);
 		}
 		this.notStarted = undefined;
+		if (ask !== undefined) this.startedByAsk.set(ask, asked + 1);
 		return actionOKWithProducts(run.started);
 	}
 
@@ -552,7 +558,7 @@ export default class TestRunnerStepper extends AStepper implements IHasOptions, 
 	/** Whether this stepper has a test run for askTestRun: one in flight, one standing, or an earlier one whose record
 	 *  remains. */
 	private startedARun(): boolean {
-		return !!(this.inFlight ?? [...this.standing.values()].at(-1) ?? this.runsThisAsk.at(-1) ?? this.lastRun);
+		return !!(this.inFlight ?? [...this.standing.values()].at(-1) ?? this.lastRun);
 	}
 
 	/** Returns the steps this process's registry holds under a standing test run's host: the steps its transport injected,
@@ -624,7 +630,6 @@ export default class TestRunnerStepper extends AStepper implements IHasOptions, 
 		const tracked: TTrackedRun = { id, filter, where, record: started.products.record, cursor: 0, host: hostId };
 		this.inFlight = tracked;
 		this.lastRun = tracked;
-		this.runsThisAsk.push(tracked);
 		if (stands) this.standing.set(id, tracked);
 		return { ok: true, started: started.products };
 	}
@@ -641,14 +646,8 @@ export default class TestRunnerStepper extends AStepper implements IHasOptions, 
 		this.inFlight = undefined;
 	}
 
-	/** Resets the count MAX_RUNS caps. The cap then bounds the test runs started since this call, not those of the whole
-	 *  process. */
-	beginAsk(): void {
-		this.runsThisAsk = [];
-	}
-
-	/** The number of test runs counted against MAX_RUNS, and the id of the test run in flight. Tests read it. */
-	usage(): { runs: number; inFlight: string | undefined } {
-		return { runs: this.runsThisAsk.length, inFlight: this.inFlight?.id };
+	/** The id of the test run in flight. Tests read it. */
+	inFlightId(): string | undefined {
+		return this.inFlight?.id;
 	}
 }
