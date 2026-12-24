@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import type { Page } from "playwright";
 import type { TInteraction } from "../domains/interaction.js";
 import { startRecording } from "./recording.js";
-import { systemClock as clock } from "@haibun/core/lib/actuality/adapters/system-clock.js";
 
 const log = { info: () => undefined };
 /** A page recorder that hands its capture to the test. */
@@ -20,7 +19,7 @@ const capturing = () => {
 describe("a recording", () => {
 	it("refuses to start where its file isn't created", async () => {
 		const refused = { start: () => Promise.reject(new Error("read-only")), append: () => Promise.resolve() };
-		await expect(startRecording({ pages: capturing().pages, file: refused, clock, log }, "/a.feature", "A")).rejects.toThrow("read-only");
+		await expect(startRecording({ pages: capturing().pages, file: refused, log }, "/a.feature", "A")).rejects.toThrow("read-only");
 	});
 
 	it("appends each interaction's lines in order, and stops once its file holds them", async () => {
@@ -34,7 +33,7 @@ describe("a recording", () => {
 			},
 		};
 		const { pages, captured } = capturing();
-		const recording = await startRecording({ pages, file: heldUntilOpened, clock, log }, "/a.feature", "A");
+		const recording = await startRecording({ pages, file: heldUntilOpened, log }, "/a.feature", "A");
 		await recording.instrument({} as Page);
 		captured.interact({ type: "navigation", url: "https://example.org/" });
 		captured.interact({ type: "navigation", url: "https://example.org/" });
@@ -45,17 +44,15 @@ describe("a recording", () => {
 		expect(held).toEqual([]);
 		open();
 		const recorded = await stopped;
-		expect(held).toEqual(['go to the "https://example.org/" webpage', 'press "Enter"']);
-		expect(recorded.interactions.map(({ lines }) => lines)).toEqual([['go to the "https://example.org/" webpage'], ['press "Enter"']]);
-		expect(recorded.unwritten).toEqual([]);
+		expect(recorded).toEqual({ captured: 2, unwritten: [] });
 		captured.interact({ type: "keypress", key: "Escape" });
-		expect(recorded.interactions, "a stopped recording captures no more").toHaveLength(2);
+		expect(held, "a stopped recording captures no more").toEqual(['go to the "https://example.org/" webpage', 'press "Enter"']);
 	});
 
 	it("holds each interaction its file didn't take", async () => {
 		const full = { start: () => Promise.resolve(), append: () => Promise.reject(new Error("disk full")) };
 		const { pages, captured } = capturing();
-		const recording = await startRecording({ pages, file: full, clock, log }, "/a.feature", "A");
+		const recording = await startRecording({ pages, file: full, log }, "/a.feature", "A");
 		await recording.instrument({} as Page);
 		captured.interact({ type: "navigation", url: "https://example.org/" });
 		expect((await recording.stop()).unwritten).toEqual([expect.stringContaining("disk full")]);

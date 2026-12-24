@@ -40,10 +40,3 @@ interface TKeypressInteraction {
 }
 
 export type TInteraction = TClickInteraction | TInputInteraction | TSecretInputInteraction | TNavigationInteraction | TKeypressInteraction;
-
-/** An interaction a recording captured, when it captured it, and the lines that reproduce it. */
-export interface TRecordedInteraction {
-	timestamp: number;
-	interaction: TInteraction;
-	lines: string[];
-}

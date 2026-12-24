@@ -69,9 +69,9 @@ export class RecorderStepper extends AStepper implements IHasOptions, IHasCycles
 				contract: { changes: [] },
 				action: async (): Promise<TActionResult> => {
 					if (!this.recording) return actionNotOK(NO_RECORDING);
-					const { interactions, unwritten } = await this.recording.stop();
+					const { captured, unwritten } = await this.recording.stop();
 					this.recording = undefined;
-					this.getWorld().eventLogger.info(`RecorderStepper: Stopped recording. ${interactions.length} interactions captured.`);
+					this.getWorld().eventLogger.info(`RecorderStepper: Stopped recording. ${captured} interactions captured.`);
 					return unwritten.length === 0 ? OK : actionNotOK(`${unwritten.length} recorded interactions couldn't be written to the recording's file: ${unwritten.join("; ")}`);
 				},
 			},
