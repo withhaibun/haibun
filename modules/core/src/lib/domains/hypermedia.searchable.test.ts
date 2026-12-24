@@ -91,6 +91,17 @@ describe("the fields a text search reads", () => {
 		expect(searchableFields({ schema, topology }), "a list of recipients is text, since each recipient is a string").toEqual(["folder", "from", "to"]);
 	});
 
+	it("reads the name of a concept and the address a capability permits its actions at, which title their records", () => {
+		const schema = z.object({ id: z.string(), prefLabel: z.string(), invocationTarget: z.string() });
+		const topology: THypermediaTopology = {
+			persistedAs: "Titled",
+			accessLevel: Access.private,
+			id: "id",
+			properties: { id: LinkRelations.IDENTIFIER.rel, prefLabel: LinkRelations.PREF_LABEL.rel, invocationTarget: LinkRelations.INVOCATION_TARGET.rel },
+		};
+		expect(searchableFields({ schema, topology })).toEqual(["invocationTarget", "prefLabel"]);
+	});
+
 	it("reads a content property that declares the media type of its text", () => {
 		const schema = z.object({ id: z.string(), body: z.string() });
 		const topology: THypermediaTopology = {

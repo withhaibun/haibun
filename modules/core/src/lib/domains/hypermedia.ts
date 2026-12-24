@@ -230,6 +230,9 @@ export function typeDescribedBy(domains: Record<string, TRegisteredDomain>, labe
  * something about a record rather than its subject, and `tag` names a value that is only a value, so a search
  * reading any of them returns every record carrying the value named.
  *
+ * C-DECISION: a concept's `prefLabel` is its name, and the address a capability permits its actions at, its `invocationTarget`, is what the capability is
+ * about, so a reader finds each record by the words its title shows.
+ *
  * `identifier` is absent. A type's identifier holds a handle a reader knows a record by, such as an address, and holds a
  * handle the system generated, such as a record's own sequence id. A search reading it returns, for an ordinary term,
  * every record of the type that requested it, since every record of a type carries ordinary words in its generated handle.
@@ -237,11 +240,13 @@ export function typeDescribedBy(domains: Record<string, TRegisteredDomain>, labe
  */
 const SEARCHED_RELS: ReadonlySet<string> = new Set([
 	LinkRelations.NAME.rel,
+	LinkRelations.PREF_LABEL.rel,
 	LinkRelations.CONTENT.rel,
 	LinkRelations.ATTRIBUTED_TO.rel,
 	LinkRelations.ADDRESSED_TO.rel,
 	LinkRelations.AUDIENCE.rel,
 	LinkRelations.CONTEXT.rel,
+	LinkRelations.INVOCATION_TARGET.rel,
 ]);
 
 /** Whether a schema field holds text: a string, or a list of strings such as a message's recipients. A bounded value
