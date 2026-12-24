@@ -49,6 +49,7 @@ import {
 	BOUND_PER,
 	type TSearchCondition,
 	valuesNamed,
+	subjectKey,
 	type TStatedQuery,
 } from "../../steps/domains/quad-types.js";
 import {
@@ -621,7 +622,7 @@ export type THeldRecord = { id: string; label: string; fields: Record<string, un
 export function recordsOfQuads(quads: readonly TQuad[]): THeldRecord[] {
 	const held = new Map<string, THeldRecord>();
 	for (const quad of quads) {
-		const key = `${quad.namedGraph}\u0000${quad.subject}`;
+		const key = subjectKey(quad);
 		let record = held.get(key);
 		if (!record) {
 			record = { id: quad.subject, label: quad.namedGraph, fields: {}, edges: [], level: quad.accessLevel };

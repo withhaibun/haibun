@@ -4,15 +4,13 @@
  * layer, and a read of a graph, a subject or a predicate reads only those quads, so the time a store's write or read takes
  * doesn't grow with what it holds.
  */
-import type { TQuad, TQuadPattern } from "../../steps/domains/quad-types.js";
+import { subjectKey, type TQuad, type TQuadPattern } from "../../steps/domains/quad-types.js";
 import type { IQuadLayer } from "../../steps/ports.js";
 
 const EMPTY: ReadonlySet<TQuad> = new Set();
 
 /** The set an index holds, or the empty set where the index lacks the key. */
 const heldOrEmpty = (held: ReadonlySet<TQuad> | undefined): ReadonlySet<TQuad> => (held === undefined ? EMPTY : held);
-
-const subjectKey = (namedGraph: string, subject: string): string => `${namedGraph}\u0000${subject}`;
 
 /** Adds `quad` to the set `index` holds under `key`, making the set where the index lacks it. */
 function indexed(index: Map<string, Set<TQuad>>, key: string, quad: TQuad): void {
@@ -43,7 +41,7 @@ export class QuadLayer implements IQuadLayer {
 	add(quad: TQuad): void {
 		this.#quads.add(quad);
 		indexed(this.#byGraph, quad.namedGraph, quad);
-		indexed(this.#bySubject, subjectKey(quad.namedGraph, quad.subject), quad);
+		indexed(this.#bySubject, subjectKey(quad), quad);
 		indexed(this.#bySubjectInEveryGraph, quad.subject, quad);
 		indexed(this.#byPredicate, quad.predicate, quad);
 	}
@@ -51,7 +49,7 @@ export class QuadLayer implements IQuadLayer {
 	delete(quad: TQuad): void {
 		this.#quads.delete(quad);
 		unindexed(this.#byGraph, quad.namedGraph, quad);
-		unindexed(this.#bySubject, subjectKey(quad.namedGraph, quad.subject), quad);
+		unindexed(this.#bySubject, subjectKey(quad), quad);
 		unindexed(this.#bySubjectInEveryGraph, quad.subject, quad);
 		unindexed(this.#byPredicate, quad.predicate, quad);
 	}
@@ -68,7 +66,7 @@ export class QuadLayer implements IQuadLayer {
 
 	/** The quads of `subject` in `namedGraph`, in the order they were written. */
 	ofSubject(namedGraph: string, subject: string): ReadonlySet<TQuad> {
-		return heldOrEmpty(this.#bySubject.get(subjectKey(namedGraph, subject)));
+		return heldOrEmpty(this.#bySubject.get(subjectKey({ namedGraph, subject })));
 	}
 
 	/** The quads a pattern can match, from the smallest index the pattern names: its subject's in its graph, its graph's,

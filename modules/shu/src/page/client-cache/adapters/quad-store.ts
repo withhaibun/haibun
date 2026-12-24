@@ -11,7 +11,7 @@
  * it for its key, which the browser keeps in another database of the same origin, and stood blank until the queue drained.
  */
 import * as z from "zod";
-import { matchesQuadPattern, QuadSchema, type TQuad, type TQuadPattern } from "@haibun/core/lib/quad-types.js";
+import { matchesQuadPattern, QuadSchema, subjectKey, type TQuad, type TQuadPattern } from "@haibun/core/lib/quad-types.js";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
 import { DEVICE_STORES, META_KEY, QUAD_INDEX, type TDeviceChange, type TDeviceDatabase, type TDeviceQuads, type TGraphSaturation } from "../ports.js";
 import { done } from "./device-store.js";
@@ -35,7 +35,6 @@ type TWaiting = { facts: Map<string, TQuad>; written: Promise<void> };
 
 /** The keys of a record's rows, and how many of them a read by time hasn't passed. */
 type TRecordRows = { keys: IDBValidKey[]; left: number };
-const recordOf = ({ namedGraph, subject }: TQuad): string => `${namedGraph}|${subject}`;
 
 export class IndexedDbQuads implements TDeviceQuads {
 	readonly database: string;
@@ -129,12 +128,12 @@ export class IndexedDbQuads implements TDeviceQuads {
 			const oldest = await this.read(async (store) => storedQuads(await done(store.index(QUAD_INDEX.TIME).getAll(null, take))));
 			if (oldest === undefined) return undefined;
 			const met = oldest.slice(passed);
-			const unread = [...new Map(met.map((quad) => [recordOf(quad), quad]))].filter(([record]) => !records.has(record));
+			const unread = [...new Map(met.map((quad) => [subjectKey(quad), quad]))].filter(([record]) => !records.has(record));
 			const rows = await this.rowsOf(unread.map(([, quad]) => quad));
 			if (rows === undefined) return undefined;
 			for (const [at, [record]] of unread.entries()) records.set(record, itemAt(rows, at));
 			for (const quad of met) {
-				const record = records.get(recordOf(quad));
+				const record = records.get(subjectKey(quad));
 				if (record === undefined || --record.left > 0) continue;
 				gone.push(...record.keys);
 				if (gone.length >= excess) return gone;
