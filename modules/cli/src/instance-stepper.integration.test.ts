@@ -24,7 +24,7 @@ import InstanceStepper, {
 	untrackedPlaceRefusal,
 	portInUseRefusal,
 	runHeldRefusal,
-	runLimitRefusal,
+	SHOW_INSTANCES,
 	runUnheldRefusal,
 	type TRun,
 } from "./instance-stepper.js";
@@ -68,6 +68,8 @@ import { MAX_PAGE_ROWS } from "@haibun/core/lib/domains/hypermedia.js";
 import { SEQ_PATH_LABEL, AccessQuery } from "@haibun/core/lib/domains/resources.js";
 import { EARL_LABEL, EARL_OUTCOME, TEST_SUBJECT_KIND, waypointTestCase } from "@haibun/core/lib/domains/earl.js";
 import { INSTANCE_LABEL, instanceServes } from "./domains/instance.js";
+import { boundRefusal } from "@haibun/core/lib/domains/refusal-terms.js";
+import { EXCEEDED_BOUND } from "@haibun/core/lib/domains/refusal.js";
 import { RpcRefusalSchema, type TRemedy } from "@haibun/core/lib/transport/domains/rpc-wire.js";
 import { HOLDER_KIND } from "@haibun/core/lib/domains/caveats.js";
 import { SEQ_PATH_EDGE, SEQ_PATH_FIELD } from "@haibun/core/lib/seq-path.js";
@@ -250,7 +252,7 @@ describe("watching a run", () => {
 		}
 	});
 
-	it("refuses to start a run where the runs that haven't ended reach MAX_RUNNING, and names them without a run that ended", async () => {
+	it("refuses to start a run where the runs that haven't ended reach MAX_RUNNING, without counting a run that ended", async () => {
 		const dir = testTempDir("running-bound-");
 		nodeFS.writeFileSync(path.join(dir, "config.json"), "{}");
 		const s = stepper();
@@ -267,9 +269,7 @@ describe("watching a run", () => {
 				run: "third",
 			})) as TResult;
 		const refused = await start();
-		expect(refused.ok).toBe(false);
-		expect(refused.errorMessage).toContain(runLimitRefusal(2, ["first", "second"]));
-		expect(refused.errorMessage).not.toContain("ended-run");
+		expect(refused).toMatchObject({ ok: false, ...boundRefusal(EXCEEDED_BOUND.runningRuns, 3, 2, SHOW_INSTANCES) });
 	});
 
 	it("refuses a port in use before forking a child, and describes the server on that port", async () => {

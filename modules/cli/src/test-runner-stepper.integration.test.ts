@@ -11,7 +11,7 @@
 import { lineRecordId, type TLevelNaming } from "@haibun/core/lib/actuality/derivations/step-records.js";
 import { counted } from "@haibun/core/lib/domains/hypermedia.js";
 import { describe, expect, it, beforeEach } from "vitest";
-import TestRunnerStepper, { RUNNER_DEFAULTS, TEST_RUNNER_AUTHOR, maxRunsRefusal, noTestRunRefusal, parameterMissingRefusal } from "./test-runner-stepper.js";
+import TestRunnerStepper, { RUNNER_DEFAULTS, TEST_RUNNER_AUTHOR, EXAMINE_TEST_RUN, STOP_TEST_RUN, noTestRunRefusal, parameterMissingRefusal } from "./test-runner-stepper.js";
 import { notRegisteredStepRefusal } from "@haibun/core/lib/steps/pipelines/step-registry.js";
 import { answerOfRun, askParams, stepAtRun } from "./test-runner-stepper.js";
 import type { TStepDescriptor } from "@haibun/core/lib/step-discovery.js";
@@ -46,9 +46,9 @@ import { TEST_STEP } from "@haibun/core/lib/test/test-step.js";
 import { WRITE_VERB, type TNode } from "@haibun/core/lib/records/domains/unit.js";
 import { declareSteps } from "@haibun/core/lib/steps/domains/stepper.js";
 import { resolveOrigin } from "@haibun/core/lib/adapters/source-files.js";
-import { REFUSAL_CAUSE, type TRefusalCause } from "@haibun/core/lib/domains/refusal.js";
+import { EXCEEDED_BOUND, REFUSAL_CAUSE, type TRefusalCause } from "@haibun/core/lib/domains/refusal.js";
 import { REMEDY, refusedResult, type TRemedy } from "@haibun/core/lib/transport/domains/rpc-wire.js";
-import { fieldRefusal } from "@haibun/core/lib/domains/refusal-terms.js";
+import { boundRefusal, fieldRefusal } from "@haibun/core/lib/domains/refusal-terms.js";
 import { pageBound } from "@haibun/core/lib/quad-types.js";
 
 type TResult = { ok: boolean; errorMessage?: string; refused?: TRefusalCause; remedy?: TRemedy; products?: { run: string; status: string; record: string } };
@@ -257,8 +257,8 @@ describe("the test-runner agent's limits", () => {
 	it("refuses a test run past MAX_RUNS of one question, and starts one for the next question and for a caller outside a turn", async () => {
 		for (const filter of ["one", "two", "three"]) expect((await askedRun("first question", filter)).ok).toBe(true);
 		const past = await askedRun("first question", "four");
-		expect(past.ok).toBe(false);
-		expect(past.errorMessage).toContain(maxRunsRefusal(RUNNER_DEFAULTS.maxRuns));
+		const { maxRuns } = RUNNER_DEFAULTS;
+		expect(past).toMatchObject({ ok: false, ...boundRefusal(EXCEEDED_BOUND.runsOfQuestion, maxRuns + 1, maxRuns, { do: REMEDY.call, step: EXAMINE_TEST_RUN }) });
 		expect((await askedRun("second question", "four")).ok, "each question has its own count").toBe(true);
 		expect((await h.run("tests", "five")).ok, "a caller outside a turn isn't counted").toBe(true);
 	});
@@ -495,6 +495,23 @@ describe("examining a finished test run", () => {
 			expect(stepAtRun([atHost("RemoteSteps")], 9, "listTyped")?.method, "a single step has that name, so it matches").toBe("host9_RemoteSteps-listTyped");
 			expect(stepAtRun([atHost("RemoteSteps")], 9, "RemoteSteps-listTyped")?.method, "the full name matches too").toBe("host9_RemoteSteps-listTyped");
 			expect(stepAtRun([atHost("A"), atHost("B")], 9, "listTyped"), "a name two steps share doesn't match").toBeUndefined();
+		});
+
+		it("refuses a start past MAX_STANDING standing test runs, whose remedy stops one, and starts one once a standing one is stopped", async () => {
+			const h = harness({ standing: true });
+			const { maxStanding } = RUNNER_DEFAULTS;
+			const started = async (filter: string) => {
+				const run = await h.run("features", filter);
+				h.stepper.finishRun();
+				return run;
+			};
+			for (let at = 0; at < maxStanding; at++) expect((await started(`feature-${at}`)).ok).toBe(true);
+			expect(await started("past")).toMatchObject({
+				ok: false,
+				...boundRefusal(EXCEEDED_BOUND.standingRuns, maxStanding + 1, maxStanding, { do: REMEDY.call, step: STOP_TEST_RUN }),
+			});
+			expect((await h.stop()).ok).toBe(true);
+			expect((await started("past")).ok).toBe(true);
 		});
 
 		it("reports the values a missing parameter takes, so a caller can send it", async () => {

@@ -35,7 +35,8 @@ import type { TRunSubject } from "./domains/run-subject.js";
 import { remainingWait } from "@haibun/core/lib/steps/pipelines/event-wait.js";
 import { shellEnvironment } from "@haibun/core/lib/actuality/domains/held-module-options.js";
 import { ACTION_BEGIN, actionRefused, REMEDY, refusalError, refusalSaid, refusedResult, type THandshake, type TRpcRefusal } from "@haibun/core/lib/transport/domains/rpc-wire.js";
-import { fieldRefusal, REFUSAL_CAUSE, RefusalError, type TCausedRefusal } from "@haibun/core/lib/domains/refusal-terms.js";
+import { boundRefusal, fieldRefusal, REFUSAL_CAUSE, RefusalError, type TCausedRefusal } from "@haibun/core/lib/domains/refusal-terms.js";
+import { EXCEEDED_BOUND } from "@haibun/core/lib/domains/refusal.js";
 import { requireHeld, WRITE_FILES_ACTION } from "@haibun/core/lib/domains/storage-port.js";
 import { waitUntil } from "@haibun/core/lib/pipelines/polling.js";
 import type { ChildProcess } from "node:child_process";
@@ -279,14 +280,11 @@ export const instanceFeaturesEndedRefusal = (dir: string, shown: string): string
 	`the features of the instance at ${dir} ended before it was ready to serve. Correct the cause shown in its error output${shown}`;
 /** The message for a child that didn't respond to the handshake within `withinMs`, which names the option that raises the time. */
 export const beginWithinRefusal = (withinMs: number): string => `didn't respond to ${ACTION_BEGIN} within ${withinMs}ms. Raise BEGIN_WITHIN_MS if its setup takes longer`;
-/** The message for a start refused at the most runs this process may have running at once, which names the runs running. */
-export const runLimitRefusal = (most: number, running: readonly string[]): string =>
-	`this process already has ${running.length} runs that haven't ended, which is the MAX_RUNNING limit of ${most}: ${running.join(", ")}. Wait for one to end, or stop one, before starting another`;
 /** The refusal of a start of a run whose name this process already holds. */
 export const runHeldRefusal = (run: string): TCausedRefusal =>
 	fieldRefusal(RUN_FIELD.run, `this process already has a run named "${run}". Read it, stop it, or choose another name`);
 /** The step that lists the runs and the instances this process holds. */
-const SHOW_INSTANCES = { do: REMEDY.call, step: "InstanceStepper-showInstances" } as const;
+export const SHOW_INSTANCES = { do: REMEDY.call, step: "InstanceStepper-showInstances" } as const;
 /** The refusal of a call on a run this process didn't start. */
 export const runUnheldRefusal = (run: string): TCausedRefusal => ({ refused: { cause: REFUSAL_CAUSE.unheld, ref: { persistedAs: TEST_RUN, id: run } }, remedy: SHOW_INSTANCES });
 /** The refusal of a call on a port where this process didn't launch an instance. */
@@ -405,17 +403,11 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 		return parsed;
 	}
 
-	/** The runs this process holds that haven't ended, by their names. */
-	private runningRuns(): string[] {
-		return [...this.runs].filter(([, held]) => held.ended === null).map(([run]) => run);
-	}
-
-	/** Returns why this process doesn't start a run where it holds MAX_RUNNING runs that haven't ended, or undefined where it starts one. */
-	private runningRefusal(): string | undefined {
-		const running = this.runningRuns();
+	/** Returns the refusal of a run where this process holds MAX_RUNNING runs that haven't ended, or undefined where it starts one. */
+	private runningRefusal(): TCausedRefusal | undefined {
+		const started = [...this.runs.values()].filter(({ ended }) => ended === null).length + 1;
 		const most = Number(getStepperOption(this, "MAX_RUNNING", this.getWorld().moduleOptions));
-		if (running.length < most) return undefined;
-		return runLimitRefusal(most, running);
+		return started <= most ? undefined : boundRefusal(EXCEEDED_BOUND.runningRuns, started, most, SHOW_INSTANCES);
 	}
 
 	/** The steppers this process holds. Their declarations name the options a child doesn't inherit. */
@@ -762,7 +754,7 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 	private async startRun({ run, args, cwd, port, standing, hostId, env: given, refusesRepeat, label, hashed }: TRunRequest): Promise<TStarted> {
 		if (this.runs.has(run)) return notStartedFor(runHeldRefusal(run));
 		const full = this.runningRefusal();
-		if (full !== undefined) return { ended: 1, why: full };
+		if (full !== undefined) return notStartedFor(full);
 		// A run given a port in use fails at boot, and its own output holds the EADDRINUSE error. This refusal describes
 		// the process on the port and the remedy instead.
 		if (port > 0) {

@@ -843,7 +843,10 @@
 									"depth",
 									"standingQueries",
 									"records",
-									"redispatches"
+									"redispatches",
+									"runningRuns",
+									"standingRuns",
+									"runsOfQuestion"
 								]
 							},
 							"stated": {
@@ -3269,7 +3272,10 @@
 									"depth",
 									"standingQueries",
 									"records",
-									"redispatches"
+									"redispatches",
+									"runningRuns",
+									"standingRuns",
+									"runsOfQuestion"
 								]
 							},
 							"stated": {

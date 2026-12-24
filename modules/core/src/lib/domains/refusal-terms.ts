@@ -2,7 +2,7 @@
  * The terms of a refusal that every module reads without the schemas of its causes: each cause's term, the remedies a refusal names,
  * and the error a refusal is thrown as. A module that the refusal schemas' module imports, such as the actions' module, reads these.
  */
-import type { TRefusalCause } from "./refusal.js";
+import type { TExceededBound, TRefusalCause } from "./refusal.js";
 import type { TRemedy } from "../transport/domains/rpc-wire.js";
 
 /** The cause of each refusal, by its term. */
@@ -36,6 +36,12 @@ export type TCausedRefusal = { refused: TRefusalCause; remedy: TRemedy };
 export type TFieldRefusal = { refused: Extract<TRefusalCause, { cause: typeof REFUSAL_CAUSE.invalid }>; remedy: TRemedy };
 /** Returns the refusal of the value `field` states, with the issue it has, which correcting the field remedies. */
 export const fieldRefusal = (field: string, issue: string): TFieldRefusal => ({ refused: { cause: REFUSAL_CAUSE.invalid, field, issue }, remedy: { do: REMEDY.edit, field } });
+
+/** Returns the refusal of an attempt that makes `stated` of what `bound` counts, where the limit is `held`, with its remedy. */
+export const boundRefusal = (bound: TExceededBound, stated: number, held: number, remedy: TRemedy): TCausedRefusal => ({
+	refused: { cause: REFUSAL_CAUSE.exceeds, bound, stated: String(stated), held: String(held) },
+	remedy,
+});
 
 /** The statement that a record isn't one of `holder`'s, which a refusal of a record outside an audience states. */
 export const notRecordOf = (holder: string): string => `isn't a record of ${holder}`;

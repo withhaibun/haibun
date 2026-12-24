@@ -193,7 +193,7 @@
 		"properties": {
 			"protocol": {
 				"type": "number",
-				"const": 41
+				"const": 42
 			},
 			"hostId": {
 				"type": "number"
@@ -324,7 +324,10 @@
 											"depth",
 											"standingQueries",
 											"records",
-											"redispatches"
+											"redispatches",
+											"runningRuns",
+											"standingRuns",
+											"runsOfQuestion"
 										]
 									},
 									"stated": {
@@ -4740,7 +4743,10 @@
 																	"depth",
 																	"standingQueries",
 																	"records",
-																	"redispatches"
+																	"redispatches",
+																	"runningRuns",
+																	"standingRuns",
+																	"runsOfQuestion"
 																]
 															},
 															"stated": {
@@ -6257,7 +6263,10 @@
 															"depth",
 															"standingQueries",
 															"records",
-															"redispatches"
+															"redispatches",
+															"runningRuns",
+															"standingRuns",
+															"runsOfQuestion"
 														]
 													},
 													"stated": {

@@ -17,8 +17,9 @@ export { CAUSED_REFUSAL, REFUSAL_CAUSE, RefusalError, RELOAD, REMEDY } from "./r
 export const DOMAIN_REFUSAL = "refusal";
 
 /** The stated bound a call or an attempt exceeds: a capability's target or expiry, a level, the dependents one invalidation flags, the
- *  dependency edges between a write and an invalidation, the standing queries one write is matched against, and the records one bounded
- *  read returns. */
+ *  dependency edges between a write and an invalidation, the standing queries one write is matched against, the records one bounded
+ *  read returns, the runs a supervisor holds that haven't ended, the test runs that stand at once, and the test runs one question to a
+ *  model starts. */
 export const EXCEEDED_BOUND = {
 	target: "target",
 	expires: "expires",
@@ -28,7 +29,11 @@ export const EXCEEDED_BOUND = {
 	standingQueries: "standingQueries",
 	records: "records",
 	redispatches: "redispatches",
+	runningRuns: "runningRuns",
+	standingRuns: "standingRuns",
+	runsOfQuestion: "runsOfQuestion",
 } as const;
+export type TExceededBound = (typeof EXCEEDED_BOUND)[keyof typeof EXCEEDED_BOUND];
 /** The exceeded bounds of the authority a call presents, whose refusal states the capability as the holder of the bound. */
 const AUTHORITY_BOUNDS: readonly string[] = [EXCEEDED_BOUND.target, EXCEEDED_BOUND.expires, EXCEEDED_BOUND.accessLevel];
 /** Why the egress refuses a destination: an address on a private network, a scheme it doesn't send through, or a host its list doesn't hold. */

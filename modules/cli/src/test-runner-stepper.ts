@@ -13,9 +13,9 @@
  *     id of the test run in flight, since two test runs of the same features wouldn't show which one failed.
  *   - A repeat test run of features whose dependencies haven't changed. The supervisor refuses it until a dependency
  *     changes or a caller notes a change with noteSourceChanged or noteEverythingChanged.
- *   - More test runs than MAX_RUNS. The step fails with a message that states the count.
- *   - More standing test runs than MAX_STANDING. A standing test run holds its port until it is stopped, so a start
- *     past the limit is refused with the ids of the test runs to stop.
+ *   - More test runs of one question to a model than MAX_RUNS. The refusal's remedy examines the last one.
+ *   - More standing test runs than MAX_STANDING. A standing test run holds its port until it is stopped, so the
+ *     refusal's remedy stops one.
  *
  * The environment sets the model, its endpoint and the steps it may call. Source doesn't set them. The endpoint can be a
  * self-hosted model router or a hosted API. The steps, features and defaults here don't name a model.
@@ -30,7 +30,8 @@ import { listOf } from "@haibun/core/lib/domains/lists.js";
 import { AStepper, type IHasCycles, type IHasOptions, type IStepperCycles } from "@haibun/core/lib/astepper.js";
 import { actionNotOK, actionOK, actionOKWithProducts, basesFrom, boolOrError, getStepperOption, intOrError } from "@haibun/core/lib/domains/util.js";
 import { actionRefused, REMEDY, refusedResult, type TRemedy } from "@haibun/core/lib/transport/domains/rpc-wire.js";
-import { fieldRefusal, type TCausedRefusal } from "@haibun/core/lib/domains/refusal-terms.js";
+import { boundRefusal, fieldRefusal, type TCausedRefusal } from "@haibun/core/lib/domains/refusal-terms.js";
+import { EXCEEDED_BOUND } from "@haibun/core/lib/domains/refusal.js";
 import { callStepFrom } from "@haibun/core/lib/call-step.js";
 import { inCall, runAttributedTo } from "@haibun/core/lib/domains/capability-context.js";
 import { persistPrincipalIndividual } from "@haibun/core/lib/domains/principal-individual.js";
@@ -58,10 +59,12 @@ type TNotCalled = { ok: false; why: string; refusal?: TCausedRefusal };
 /** The result of a step whose call of the supervisor was refused, with `remedy` in place of the supervisor's where the caller has its own. */
 const notCalledResult = ({ why, refusal }: TNotCalled, remedy?: TRemedy): TActionResult =>
 	refusal === undefined ? actionNotOK(why, { remedy }) : actionRefused(refusal.refused, remedy ?? refusal.remedy);
-/** The steps of this stepper that a refusal names as its remedy: they start a test run, read the one in flight and examine the last one. */
+/** The steps of this stepper that a refusal names as its remedy: they start a test run, read the one in flight, examine the last one and
+ *  stop one. */
 const RUN_TEST = "TestRunnerStepper-runTest";
 const READ_TEST_RUN = "TestRunnerStepper-readTestRun";
-const EXAMINE_TEST_RUN = "TestRunnerStepper-examineTestRun";
+export const EXAMINE_TEST_RUN = "TestRunnerStepper-examineTestRun";
+export const STOP_TEST_RUN = "TestRunnerStepper-stopTestRun";
 
 /** The InstanceStepper steps this stepper's tools call. InstanceStepper starts, reads and stops each test run. This
  *  stepper determines which test runs may start and records their outcomes. It doesn't hold a process or a port.
@@ -92,8 +95,6 @@ function bounded(answer: string): string {
 const ANSWER_LIMIT = 4000;
 
 /** The domains of the step name and the parameters a caller passes to askTestRun. */
-/** The message for a start past the test runs an ask may start, which names the count and tells the agent to report. */
-export const maxRunsRefusal = (runs: number): string => `the MAX_RUNS limit was reached after ${runs} test runs. Report the findings instead of starting another test run`;
 /** The message for a step that finds no test run to `what`, which includes the failure of the last start where one failed. */
 export const noTestRunRefusal = (what: string, notStarted: string | undefined): string =>
 	notStarted
@@ -535,12 +536,12 @@ export default class TestRunnerStepper extends AStepper implements IHasOptions, 
 		if (this.inFlight) return refusedResult(runStateRefusal(this.inFlight.id, RUN_STATE.inFlight, RUN_STATE.ended, READ_TEST_RUN));
 		const standingCap = this.cap("MAX_STANDING");
 		if (this.runStands() && this.standing.size >= standingCap)
-			return actionNotOK(
-				`${this.standing.size} test runs are standing, which is the MAX_STANDING limit. Stop one of ${[...this.standing.keys()].join(", ")} before starting another`,
-			);
+			return refusedResult(boundRefusal(EXCEEDED_BOUND.standingRuns, this.standing.size + 1, standingCap, { do: REMEDY.call, step: STOP_TEST_RUN }));
 		const ask = inCall()?.ask;
 		const asked = ask === undefined ? 0 : (this.startedByAsk.get(ask) ?? 0);
-		if (asked >= this.cap("MAX_RUNS")) return actionNotOK(maxRunsRefusal(asked));
+		const mostAsked = this.cap("MAX_RUNS");
+		// A model that reached its limit of test runs for one question examines the last one.
+		if (asked >= mostAsked) return refusedResult(boundRefusal(EXCEEDED_BOUND.runsOfQuestion, asked + 1, mostAsked, { do: REMEDY.call, step: EXAMINE_TEST_RUN }));
 		// The supervisor refuses a test run of features that already ran against their present state. The supervisor
 		// holds the outcome record, so a change since that test run is read from the features' dependencies, not held here.
 		const run = await this.startRun(where, filter);
