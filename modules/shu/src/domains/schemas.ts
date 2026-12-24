@@ -231,12 +231,5 @@ export const ActionsBarSchema = z.object({ mode: z.enum(BAR_MODES).describe("Mod
 
 // --- Record steps ---
 
-/** What `<shu-record-steps>` holds of its record and the step whose form is open. */
-export const RecordStepsStateSchema = z.object({
-	label: z.string(),
-	recordId: z.string(),
-	compact: z.boolean(),
-	moreOpen: z.boolean(),
-	/** The step whose form is open, by the link it follows where it follows one, else by its method (`stepKeyOf`). */
-	activeStep: z.string().optional(),
-});
+/** What `<shu-record-steps>` holds of its record, and whether its further steps are listed. */
+export const RecordStepsStateSchema = z.object({ label: z.string(), recordId: z.string(), compact: z.boolean(), moreOpen: z.boolean() });

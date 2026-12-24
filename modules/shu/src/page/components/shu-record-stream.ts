@@ -27,7 +27,7 @@ import { SubjectController } from "../controllers/subject-controller.js";
 import { arrayWindowedSource, residentRows, statedCountOf, unmarked, type WindowedSource } from "../derivations/windowed-source.js";
 import { cardModel, cardOf, type TCardModel } from "../derivations/card-model.js";
 import { MAX_INDENT_DEPTH, spanningForest, threadRows, type TForestNode, type TThreadRow } from "../derivations/spanning-forest.js";
-import { recordsOfRows } from "../controllers/record-controller.js";
+import { recordsOfRows, rowKeyOf, threadRowKey } from "../controllers/record-controller.js";
 import type { TRecordName } from "@haibun/core/lib/records/domains/unit.js";
 import { selectedAfter } from "../derivations/row-selection.js";
 
@@ -222,6 +222,7 @@ export class ShuRecordStream extends ShuElement<typeof EmptyStateSchema> {
 		// A new renderRow on each render repaints the rows the column shows, as a selection changes; each card's model is held.
 		return html`<shu-virtual-column data-concern=${SHU_CONCERNS["query-stream"]}
 			.source=${threaded ? this.#threads : this.#source}
+			.rowKey=${threaded ? threadRowKey : rowKeyOf}
 			.renderRow=${(at: number, row: unknown) => this.#row(at, row)}
 		></shu-virtual-column>`;
 	}

@@ -8,7 +8,8 @@ import { nameMediaOf } from "./catalog-controller.js";
 import { MEDIA_TYPE } from "@haibun/core/lib/domains/media-types.js";
 import * as Fields from "../derivations/record-fields.js";
 import type { TCatalog } from "../derivations/catalog.js";
-import type { TRecordName } from "@haibun/core/lib/records/domains/unit.js";
+import type { TThreadRow } from "../derivations/spanning-forest.js";
+import { curieOf, type TRecordName } from "@haibun/core/lib/records/domains/unit.js";
 
 const held = (what: string): TCatalog => heldCatalog(pageRegistry(), what);
 
@@ -34,6 +35,16 @@ export const idOf = (v: Record<string, unknown>): string => Fields.idOf(v, (type
 
 /** Returns the id a record states, as `idOf` reads it, or undefined for a record that doesn't state one. */
 export const statedIdOf = (v: Record<string, unknown>): string | undefined => Fields.statedIdOf(v, (type) => held(`the id field of ${type}`).idFields[type]);
+
+/** Returns what names the record a list's row shows, its type and its id, by which the row's element stays with it as rows move; undefined
+ *  for a row that doesn't state a record's id. */
+export function rowKeyOf(row: Record<string, unknown>): string | undefined {
+	const [label, id] = [Fields.persistedTypeOf(row), statedIdOf(row)];
+	return label === undefined || id === undefined ? undefined : curieOf({ label, id });
+}
+
+/** Returns what names the record a thread's row shows, as `rowKeyOf` names it. */
+export const threadRowKey = ({ item }: Pick<TThreadRow<Record<string, unknown>>, "item">): string | undefined => rowKeyOf(item);
 
 /** Returns the fields that title a type's records. */
 export function titleFields(label: string): string[] {

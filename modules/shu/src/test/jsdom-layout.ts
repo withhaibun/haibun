@@ -8,6 +8,7 @@
 import { LitVirtualizer } from "@lit-labs/virtualizer/LitVirtualizer.js";
 import { VisibilityChangedEvent } from "@lit-labs/virtualizer/events.js";
 import { html } from "lit";
+import { repeat } from "lit/directives/repeat.js";
 import { afterEach, beforeEach, vi } from "vitest";
 
 const REDRAW_TIMERS = ["setTimeout", "clearTimeout", "requestAnimationFrame", "cancelAnimationFrame"] as const;
@@ -74,15 +75,15 @@ function providePopovers(): void {
 /** The items each virtualizer last drew. */
 const drawnItems = new WeakMap<LitVirtualizer, unknown[]>();
 
-/** Draws each item of a virtualizer in the document, and reports them as shown where they changed, as its layout reports the rows in its
+/** Draws each item of a virtualizer in the document, by its key as the virtualizer draws its window, and reports them as shown where they changed, as its layout reports the rows in its
  *  viewport. A virtualizer a test removed draws nothing, so an update still queued then doesn't read a page that has ended. */
 function drawEveryRow(this: LitVirtualizer) {
-	const { items, renderItem } = this;
+	const { items, keyFunction, renderItem } = this;
 	if (!this.isConnected) return html``;
 	if (items.length > 0 && drawnItems.get(this) !== items)
 		queueMicrotask(() => void (this.isConnected && this.dispatchEvent(new VisibilityChangedEvent({ first: 0, last: items.length - 1 }))));
 	drawnItems.set(this, items);
-	return html`${items.map((item, index) => renderItem(item, index))}`;
+	return html`${repeat(items, keyFunction, renderItem)}`;
 }
 
 /** A media query that states neither a viewport nor a motion preference, so none matches. */

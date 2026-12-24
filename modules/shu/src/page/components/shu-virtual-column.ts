@@ -78,6 +78,9 @@ export class ShuVirtualColumn extends ShuElement<typeof EmptyStateSchema> {
 
 	@property({ attribute: false }) accessor source: WindowedSource<unknown> | null = null;
 	@property({ attribute: false }) accessor renderRow: TVirtualRow = () => html``;
+	/** What names the record a row shows, which a host whose rows show records states, so a row's element, with what a reader opened or typed in
+	 *  it, stays with its record as rows move. A row it doesn't name is drawn by its place. */
+	@property({ attribute: false }) accessor rowKey: (row: unknown) => string | undefined = () => undefined;
 	/** Whether this view tails at all: its live-log capability (a monitor's tail toggle). When on, the follow kit's rules
 	 *  determine moment to moment whether to stick to the live edge; when off, the view never auto-scrolls. */
 	@property({ type: Boolean }) accessor follow = false;
@@ -504,6 +507,21 @@ export class ShuVirtualColumn extends ShuElement<typeof EmptyStateSchema> {
 		return { total: rail.places, window: { first, visible: Math.max(1, last - first + 1) }, markers: this.#placed.marks };
 	}
 
+	/** The names of the rows drawn so far in one drawing of the window, which the virtualizer asks for in the rows' order, and the last of them. */
+	#named: { keys: Set<string>; last: number } = { keys: new Set(), last: -1 };
+
+	/** The key of the row at `at`: what names its record, or its place where the row isn't read, isn't named, or shows a record the window drew
+	 *  already, since two rows of one key would be drawn as one. */
+	#keyFunction = (_: unknown, at: number): string | number => {
+		if (at !== this.#named.last + 1) this.#named.keys = new Set();
+		this.#named.last = at;
+		const row = this.source?.rowAt(at);
+		const key = row === undefined ? undefined : this.rowKey(row);
+		if (key === undefined || this.#named.keys.has(key)) return at;
+		this.#named.keys.add(key);
+		return key;
+	};
+
 	render(): TemplateResult {
 		const total = this.#rowCount();
 		const drawn = this.#rail(total);
@@ -520,7 +538,7 @@ export class ShuVirtualColumn extends ShuElement<typeof EmptyStateSchema> {
 				${this.rowsRole === undefined ? nothing : tablePart(this.rowsRole)}
 				.layout=${this.#layout}
 				.items=${this.#itemsFor(total)}
-				.keyFunction=${(_: unknown, i: number) => i}
+				.keyFunction=${this.#keyFunction}
 				.renderItem=${(_: unknown, i: number) => this.renderRow(i, this.source?.rowAt(i))}
 				@visibilityChanged=${this.#onVisibility}
 				@rangeChanged=${this.#onRange}

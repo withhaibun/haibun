@@ -38,7 +38,7 @@ import { TimelineViewController } from "../controllers/timeline-view-controller.
 import { countRef, fieldRef, recordRef } from "./shu-ref.js";
 import { recordAccessTpl } from "./shu-access-level.js";
 import { LinkRelations } from "@haibun/core/lib/domains/resources.js";
-import { idOf, isVisibleKey, recordsOfRows, recordTime } from "../controllers/record-controller.js";
+import { idOf, isVisibleKey, recordsOfRows, recordTime, rowKeyOf } from "../controllers/record-controller.js";
 import { persistedTypeOf, referenceOf } from "../derivations/record-fields.js";
 import { jsonTpl } from "./json-disclosure.js";
 import { selectedAfter } from "../derivations/row-selection.js";
@@ -279,7 +279,7 @@ export class ShuResultTable extends ShuElement<typeof ResultTableSchema> {
 				<div class="results-area" ${tablePart(TABLE_ROLE.table, { rowcount: stated.total + 1 })} data-concern=${SHU_CONCERNS["query-table"]} style=${`--result-cols:${cols};--result-min:${width}`} @click=${this.#onAreaClick}>
 					<div class="grid-header" ${tablePart(TABLE_ROLE.row, { rowindex: 1 })}>${props.map((p) => this.#headerTpl(p, sortBy, sortOrder))}</div>
 					${this.#pinnedGroupTpl()}
-					<shu-virtual-column .rowsRole=${TABLE_ROLE.rowgroup} .source=${this.#source} .renderRow=${(i: number, r: unknown) => this.#renderRow(i, r)}></shu-virtual-column>
+					<shu-virtual-column .rowsRole=${TABLE_ROLE.rowgroup} .source=${this.#source} .rowKey=${rowKeyOf} .renderRow=${(i: number, r: unknown) => this.#renderRow(i, r)}></shu-virtual-column>
 				</div>
 			</div>
 			${stated.total > 0 ? html`<span class="result-total">${countRef(statedRecords(stated), this.#collectionHref(), pageConcern("query-total"))}</span>` : ""}

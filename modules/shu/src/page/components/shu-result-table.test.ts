@@ -261,6 +261,25 @@ describe("shu-result-table", () => {
 		expect(itemAt(details, 0).row?.name).toBe("n0");
 	});
 
+	it("keeps each row's element with its record as a record arrives above it, and draws a record its source lists twice in both places", async () => {
+		const el = await mount();
+		const listed = rows(3);
+		const source = arrayWindowedSource<Row>(listed.slice(0, 2), []);
+		el.setSource(source);
+		await rowsDrawn(el);
+		const rowOf = (id: string) => one(el, `.clickable-row[data-individual-id="${id}"]`);
+		rowOf("1").click();
+		await rowsDrawn(el);
+		const [row, detail] = [rowOf("1"), one(el, SHU_TAG.ROW_DETAIL)];
+		source.set([itemAt(listed, 2), ...listed.slice(0, 2)]);
+		await rowsDrawn(el);
+		expect(rowOf("1"), "the record's row is the element it was").toBe(row);
+		expect(one(el, SHU_TAG.ROW_DETAIL), "its detail holds what the reader typed there").toBe(detail);
+		source.set([itemAt(listed, 1), ...listed]);
+		await rowsDrawn(el);
+		expect(q(el, ".clickable-row").map((shown) => shown.getAttribute("data-individual-id"))).toEqual(["1", "0", "1", "2"]);
+	});
+
 	it("doesn't show a group header for a single-type set", async () => {
 		const el = await mount();
 		el.setResults(rows(5, "Person"));

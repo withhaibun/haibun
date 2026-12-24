@@ -27,7 +27,7 @@ import type { TGraphPresenter, TPresenterNodeClick } from "../ports.js";
 import type { TQuad } from "@haibun/core/lib/quad-types.js";
 import { isSubPropertyOf, LinkRelations, isNoteType } from "@haibun/core/lib/domains/resources.js";
 import { appAccessLevel } from "../controllers/view-query-controller.js";
-import { extractBodyLiterals, idOf, instanceLabel, instanceName, recordsOfRows, titleFields } from "../controllers/record-controller.js";
+import { extractBodyLiterals, idOf, instanceLabel, instanceName, recordsOfRows, threadRowKey, titleFields } from "../controllers/record-controller.js";
 import { MAX_PAGE_ROWS, RECORD_REL, validTimeOf } from "@haibun/core/lib/domains/hypermedia.js";
 import type { TRecordName } from "@haibun/core/lib/records/domains/unit.js";
 import { isProjectionKey, leveledQuad, recordLevel } from "@haibun/core/lib/quad-types.js";
@@ -262,7 +262,7 @@ export class ShuThreadColumn extends ShuElement<typeof ThreadColumnSchema> {
 			<div class="content-area">${
 				mode === "graph"
 					? html`<div class="graph-container"><slot name=${THREAD_GRAPH.slot}></slot></div>`
-					: html`<shu-virtual-column class="thread-list" .source=${this.#rows} .renderRow=${this.#renderRow}></shu-virtual-column>`
+					: html`<shu-virtual-column class="thread-list" .source=${this.#rows} .rowKey=${threadRowKey} .renderRow=${this.#renderRow}></shu-virtual-column>`
 			}</div>
 		`;
 	}

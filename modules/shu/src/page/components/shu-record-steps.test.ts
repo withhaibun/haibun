@@ -263,6 +263,42 @@ describe("<shu-record-steps>", () => {
 		expect(followed, "the step ran once").toHaveLength(1);
 	});
 
+	it("shows a form and an outcome under the record they were opened for alone, where the element is given another record", async () => {
+		const { el, followed } = await mountWith({ note: { method: NOTE_PERMIT, params: { permit: { id: "permit-100" } }, invoke: "inline" } }, true);
+		const show = async (record: string) => {
+			el.setAttribute("record-id", record);
+			await el.updateComplete;
+		};
+		const form = () => el.shadowRoot?.querySelector(SHU_TAG.STEP_CALLER);
+		const outcome = () => el.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["record-step-outcome"]));
+		el.shadowRoot?.querySelector<HTMLButtonElement>('button[data-concern-key*="note"]')?.click();
+		await el.updateComplete;
+		expect(form(), "the form opens under its record").not.toBeNull();
+		await show("permit-200");
+		expect(form(), "another record has no form open").toBeNull();
+		await show("permit-100");
+		form()?.dispatchEvent(new CustomEvent(SHU_EVENT.STEP_SUCCESS, { bubbles: true, composed: true, detail: { ok: true } }));
+		await el.updateComplete;
+		expect(outcome(), "the form's outcome shows under its record").not.toBeNull();
+		await show("permit-200");
+		expect(outcome(), "another record has no outcome").toBeNull();
+		expect(followed, "no call was sent for the other record").toEqual([]);
+	});
+
+	it("doesn't show what a press came to under the record the element is given while its call runs, nor hold that record's own step busy", async () => {
+		const { el } = await mountWith({ suspend: { method: SUSPEND_PERMIT, params: { permit: { id: "permit-100" } }, invoke: "direct" } }, true);
+		const suspend = () => el.shadowRoot?.querySelector<HTMLButtonElement>('button[data-concern-key*="suspend"]');
+		suspend()?.click();
+		await el.updateComplete;
+		expect(suspend()?.getAttribute(ARIA_PART.busy), "the pressed record's step is busy").toBe("true");
+		el.setAttribute("record-id", "permit-200");
+		await el.updateComplete;
+		expect(suspend()?.getAttribute(ARIA_PART.busy), "the other record's step isn't").not.toBe("true");
+		await nextTask();
+		await el.updateComplete;
+		expect(el.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["record-step-outcome"]))).toBeNull();
+	});
+
 	it("states the remedy of a second press, and of a press of a locked step the host refuses, in the same refusal display", async () => {
 		const remedy = { do: "request" as const, action: "Read:public" };
 		page.answers((method) => {
