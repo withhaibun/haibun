@@ -16,6 +16,7 @@ const READS = new Set([
 	"settled",
 	"executeQuery",
 	"refetchSnapshot",
+	"refetchVisible",
 	"readSnapshot",
 	"openRecord",
 	"callStep",

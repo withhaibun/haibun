@@ -437,21 +437,21 @@ export abstract class ShuClusteredGraphView<T extends z.ZodObject<typeof cluster
 		return true;
 	}
 
-	private commitHidden(hiddenGraphs: string[], visibleTypes: string[] | undefined, perTypeLimit: number): void {
-		this.setGraphState({ hiddenGraphs });
-		// An external host's graph is all there is: the view draws it again, and doesn't read from the store.
-		if (this.usesExternalData) this.onGraphData();
-		else void this.refetchSnapshot({ types: this.narrowsRefetchToVisible ? visibleTypes : undefined, perTypeLimit });
-	}
-
 	/** Commit the hidden set the current overrides state, read at `perTypeLimit`. */
 	protected commitOverrides(perTypeLimit: number): void {
-		const { hidden, visibleTypes } = this.#visibility();
-		this.commitHidden(hidden, visibleTypes, perTypeLimit);
+		this.setGraphState({ hiddenGraphs: this.computeHiddenGraphs() });
+		// An external host's graph is all there is: the view draws it again, and doesn't read from the store.
+		if (this.usesExternalData) this.onGraphData();
+		else void this.refetchVisible(perTypeLimit);
 	}
 
-	/** The hidden set the current overrides state, and the types a read of the visible ones names, or undefined where none is known. */
-	#visibility(): { hidden: string[]; visibleTypes: string[] | undefined } {
+	/** Read the snapshot of the visible types again at `perTypeLimit`, or of every type where the view doesn't narrow its reads. */
+	protected refetchVisible(perTypeLimit: number): Promise<void> {
+		return this.refetchSnapshot({ types: this.narrowsRefetchToVisible ? this.#visibleTypes() : undefined, perTypeLimit });
+	}
+
+	/** The types a read of the visible ones names, or undefined where none is known. */
+	#visibleTypes(): string[] | undefined {
 		const hidden = this.computeHiddenGraphs();
 		const shown = [...this.allKnownGraphs()].filter((t) => !hidden.includes(t));
 		// What a shown record generated, such as a task's commits, and the schedule it repeats by are read with it: a calendar reads their times,
@@ -459,7 +459,7 @@ export abstract class ShuClusteredGraphView<T extends z.ZodObject<typeof cluster
 		const readWith = [LinkRelations.GENERATED.rel, LinkRelations.EVENT_SCHEDULE.rel];
 		const { persisted } = getConcernCatalog();
 		const visibleTypes = [...new Set([...shown, ...shown.flatMap((type) => (persisted[type] === undefined ? [] : typesAlong(persisted[type], readWith)))])];
-		return { hidden, visibleTypes: visibleTypes.length > 0 ? visibleTypes : undefined };
+		return visibleTypes.length > 0 ? visibleTypes : undefined;
 	}
 
 	/** Refreshes the active `(label, id)` key set when a recency window or last-N filter is active. */
@@ -487,9 +487,7 @@ export abstract class ShuClusteredGraphView<T extends z.ZodObject<typeof cluster
 	protected taskStatesRead: TTaskStatesRead | undefined;
 
 	/** The read of the snapshot, with its task states, after a batch changed what they derive from, or after a break of the stream. */
-	readonly #snapshot = new LiveReadController(this, () =>
-		this.refetchSnapshot({ types: this.narrowsRefetchToVisible ? this.#visibility().visibleTypes : undefined, perTypeLimit: this.cgState.perTypeLimit }),
-	);
+	readonly #snapshot = new LiveReadController(this, () => this.refetchVisible(this.cgState.perTypeLimit));
 	/** The read of the store's recent activity after a batch, which a recency filter narrows the records by. */
 	readonly #recentAccess = new LiveReadController(this, () => this.refreshRecentAccess());
 

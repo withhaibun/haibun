@@ -516,7 +516,7 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 					${this.refusalShown(taskStatesShown(this.taskStatesRead).refusal)}
 					${this.refusalShown(this.rescheduleRefusal === null ? undefined : this.rescheduleRefusal)}
 					${this.#drawing.draws ? this.#countsTpl(drawing) : html`<span id="polymorphic-no-adapter" data-concern=${SHU_CONCERNS["polymorphic-no-adapter"]}>${drawing}</span>`}
-					${"refused" in this.latestStep ? this.refusalShown({ error: causeSaid(this.latestStep.refused), remedy: readAgain({ method: RPC_METHOD.CLUSTERED_QUADS as TStepMethod, params: { perTypeLimit: this.cgState.perTypeLimit } }, () => void this.refetchSnapshot({ perTypeLimit: this.cgState.perTypeLimit })) }) : nothing}
+					${"refused" in this.latestStep ? this.refusalShown({ error: causeSaid(this.latestStep.refused), remedy: readAgain({ method: RPC_METHOD.CLUSTERED_QUADS as TStepMethod, params: { perTypeLimit: this.cgState.perTypeLimit } }, () => void this.refetchVisible(this.cgState.perTypeLimit)) }) : nothing}
 					<span id="polymorphic-step" data-concern=${SHU_CONCERNS["polymorphic-latest-step"]} ?hidden=${!("label" in this.latestStep && this.latestStep.label)}>${"label" in this.latestStep ? this.latestStep.label : ""}</span>
 				</div>
 			</div>
@@ -811,7 +811,7 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 	/** The refusal `refusal`, or nothing where there isn't one. */
 	private refusalShown(refusal: TPageRefusal | undefined): TemplateResult | typeof nothing {
 		if (refusal === undefined) return nothing;
-		const noted = readAgainFor(refusal) === undefined ? noteReadAgain(refusal, () => void this.refetchSnapshot({ perTypeLimit: this.cgState.perTypeLimit })) : refusal;
+		const noted = readAgainFor(refusal) === undefined ? noteReadAgain(refusal, () => void this.refetchVisible(this.cgState.perTypeLimit)) : refusal;
 		return refusalTpl(noted);
 	}
 
@@ -823,7 +823,7 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 	private async applyReschedule(updates: RescheduleUpdate[]): Promise<void> {
 		const written = await reschedule(updates);
 		this.rescheduleRefusal = written.ok ? null : written.refusal;
-		await this.refetchSnapshot({ perTypeLimit: this.cgState.perTypeLimit });
+		await this.refetchVisible(this.cgState.perTypeLimit);
 		this.scene?.flushRepaint();
 		this.requestUpdate();
 	}
