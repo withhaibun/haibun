@@ -22,12 +22,13 @@ import type { THydration } from "../domains/hydration.js";
 import { COLUMN_PARAM, hashOf, hashParams, hashWithColumns, SCENE_PARAM, splitPaneEntry } from "../page/derivations/address.js";
 import type { THaibunEvent } from "@haibun/core/lib/domains/protocol.js";
 import { carriedActuality } from "../page/client-cache/pipelines/carried-actuality.js";
-import { buildReportHtml, inlinedViewScripts } from "../derivations/page-html.js";
+import { buildReportHtml } from "../derivations/page-html.js";
 import { graphSource, sampleTaskStates } from "./graph-source.js";
 import { CLUSTERED_READ, type TCarriedSnapshot } from "../page/graph/domains/snapshot.js";
 import { carriedLabelFont } from "../derivations/carried-label-font.js";
 import { MATH_CODE_POINTS } from "../derivations/label-font-fallback.js";
 import { BUNDLE_NAMES, bundleFileName } from "../domains/bundle-files.js";
+import { POLYMORPHIC_VIEW_JS } from "../domains/serving.js";
 import type { TBundleFile, TGzipText } from "../ports.js";
 
 /** The hash parameter that names the type a graph query reads. */
@@ -160,6 +161,12 @@ function componentOfView(domains: TWorld["domains"], view: string): string {
 	return component === undefined ? view : component;
 }
 
+/** The file of the bundle that a report showing `components` inlines: the page's, with the graph's views where it shows one of them. */
+const reportBundleFile = (domains: TWorld["domains"], components: ReadonlySet<string>): string => {
+	const showsGraph = Object.values(domains).some(({ ui }) => ui?.component !== undefined && ui.js === POLYMORPHIC_VIEW_JS && components.has(ui.component));
+	return bundleFileName(showsGraph ? BUNDLE_NAMES.reportWithGraph : BUNDLE_NAMES.report);
+};
+
 /** Every `@context` address the data `carried` states: a record refers to its context by address, so the addresses its records
  *  and views name are the documents a page opened from the file has to hold beside them, each under its address. */
 function contextAddressesOf(carried: unknown, out: Set<string> = new Set()): Set<string> {
@@ -187,7 +194,7 @@ export function heldDocuments(world: Pick<TWorld, "domains" | "runtime">, carrie
 
 /**
  * The standalone report of actuality: its records and the graph in the client cache, the site's declarations as the
- * registry, what the views showed, the scripts of the views actuality showed, and the label font, with every secret
+ * registry, what the views showed, the bundle that defines the views actuality showed, and the label font, with every secret
  * obscured. The report opens where the actuality's page ended, or else at the type a graph query read last. The font rides in the
  * hydration rather than in the report bundle, so a report opened from a file draws its labels offline while the bundle keeps its budget.
  */
@@ -209,7 +216,7 @@ export async function reportHtml(scope: TReportScope): Promise<string> {
 	const savedScene = latestSceneId(graph.quads);
 	const graphShown = shown.values.some((view) => componentOfView(world.domains, view) === SHU_TAG.POLYMORPHIC_GRAPH_VIEW);
 	const viewHash = scope.pageHash ?? openedAt(scope.openedAddress, savedScene) ?? reportOpensAt(scope.queriedLabel, graphShown ? savedScene : undefined);
-	// The report carries the script of each view actuality showed, and of each view its address opens, so each opens from the file.
+	// The report's bundle defines each view actuality showed, and each view its address opens, so each opens from the file.
 	const opened =
 		viewHash === undefined
 			? []
@@ -230,11 +237,7 @@ export async function reportHtml(scope: TReportScope): Promise<string> {
 	// which every view scopes a field's term through, beside every context address the data this file carries names
 	// (`page/adapters/held-documents.ts` reads the hold from here).
 	const documents = heldDocuments(world, carried);
-	const reportFile = bundleFileName(BUNDLE_NAMES.report);
-	const bundle = scope.bundles.whole(reportFile);
-	const scripts = inlinedViewScripts(world.domains, components);
-	const payload = JSON.stringify({ bundle, hydration, scripts: [...scripts.values()], documents });
-	const obscured = world.shared.obscured(payload);
-	const inlined = [reportFile, ...scripts.keys()];
+	const inlined = reportBundleFile(world.domains, components);
+	const obscured = world.shared.obscured(JSON.stringify({ bundle: scope.bundles.whole(inlined), hydration, documents }));
 	return buildReportHtml(scope.compressed ? { gzipped: Buffer.from(await scope.gzip(obscured)).toString("base64") } : { plain: obscured }, inlined);
 }

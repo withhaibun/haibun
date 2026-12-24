@@ -189,10 +189,9 @@ function valuesOf(key: string, domain: TRegisteredDomain): string[] | undefined 
 }
 
 /** A registered domain as a read of actuality's declarations states it. It holds the domain's enum values where its schema
- *  states them. It holds the domain's ui without the component's source. A client loads the source from the URL the
- *  domain names. Throws for a preview that doesn't name a read among `steps` whose parameter takes the domain. */
+ *  states them. Throws for a preview that doesn't name a read among `steps` whose parameter takes the domain. */
 function domainDiscoveryInfo(key: string, domain: TRegisteredDomain, source: TSourceLink | undefined, steps: readonly TStepDescriptor[]): TDomainDiscoveryInfo {
-	const ui = domain.ui ? (({ jsContent: _source, ...rest }) => rest)(domain.ui) : undefined;
+	const { ui } = domain;
 	const preview = ui?.preview;
 	if (preview !== undefined) {
 		const read = steps.find(({ method }) => method === preview.method);

@@ -30,7 +30,6 @@ import { LABEL_FONT, LABEL_FONT_FALLBACK_ROUTES, LABEL_FONT_FALLBACKS, PAGE_ASSE
 import { graphLayout } from "./pipelines/graph-source.js";
 import { deploymentBundles, servedBundles, servedVersion } from "./root.js";
 import type { TBundleFile } from "./ports.js";
-import { BUNDLE_NAMES, bundleFileName } from "./domains/bundle-files.js";
 import { declareSteps } from "@haibun/core/lib/steps/domains/stepper.js";
 import { declareDomain } from "@haibun/core/lib/domains/declared-at.js";
 import { OUTSIDE_ACTION } from "@haibun/core/lib/domains/vocabularies.js";
@@ -107,7 +106,6 @@ export default class ShuStepper extends AStepper implements IHasOptions {
 					ui: {
 						component: SHU_TAG.POLYMORPHIC_GRAPH_VIEW,
 						js: POLYMORPHIC_VIEW_JS,
-						jsContent: servedBundles.whole(bundleFileName(BUNDLE_NAMES.polymorphic)),
 						summary: SHU_VIEW_TITLE.graph,
 						inspects: SHU_VIEW_INSPECTS.graph,
 						// The site's graph presenter: a view embedding "the graph" finds this through ui.presents rather than
@@ -123,7 +121,6 @@ export default class ShuStepper extends AStepper implements IHasOptions {
 						component: SHU_TAG.CLASS_BROWSER,
 						// Defined in the SAME bundle as the graph view: one served asset registers both.
 						js: POLYMORPHIC_VIEW_JS,
-						jsContent: servedBundles.whole(bundleFileName(BUNDLE_NAMES.polymorphic)),
 						summary: SHU_VIEW_TITLE.classBrowser,
 						inspects: SHU_VIEW_INSPECTS.classBrowser,
 						// The site's schema presenter: the type column embeds this for its schema view.

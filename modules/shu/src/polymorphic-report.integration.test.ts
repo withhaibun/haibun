@@ -1,7 +1,7 @@
 // @vitest-environment node
 // What a report carries, driven through the real writer and read back out of the compressed payload it embeds.
 // A report is the page with the actuality it reports held inside it: actuality in the client cache, the site's declarations
-// beside it, and the component bundles of the views that were open. It doesn't carry the responses a live page happened to
+// beside it, and the one bundle that defines the page and the views that were open. It doesn't carry the responses a live page happened to
 // receive, since every read a view makes is served from what the page holds.
 import { BUILT_IN_SCENE } from "@haibun/core/lib/domains/record-labels.js";
 import { describe, it, expect, beforeAll } from "vitest";
@@ -44,10 +44,15 @@ import { SHU_CONCERNS, choiceKeyOf } from "./domains/concern-targets.js";
 import { concernSelector } from "@haibun/core/lib/domains/domain-definition.js";
 import { bundlesTestedBy, ensureBuilt } from "@haibun/tooling/bundles.js";
 import { measureResponse, SHARED_DOCUMENTS, statedAgainst } from "@haibun/core/lib/test/response-size.js";
+import { INLINED_BUNDLES_ATTRIBUTE } from "@haibun/core/lib/domains/digest.js";
 import { SHU_BUNDLES, SHU_ROOT } from "../scripts/bundles.ts";
+import { BUNDLE_NAMES, bundleFileName } from "./domains/bundle-files.js";
+import { BUNDLE_DIRS } from "./ports.js";
 import MonitorStepper from "./monitor-stepper.js";
 import StorageMem from "@haibun/storage-mem/storage-mem-stepper.js";
 import ShuStepper from "./shu-stepper.js";
+import GraphSourceStepper from "./graph-source-stepper.js";
+import { DOMAIN_LOGIC_VIEW } from "@haibun/core/lib/records/domains/axioms.js";
 import { fileURLToPath } from "node:url";
 import { stepMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
 
@@ -64,16 +69,21 @@ beforeAll(async () => {
 	await ensureBuilt(SHU_ROOT, bundlesTestedBy(SHU_ROOT, SHU_BUNDLES, fileURLToPath(import.meta.url)));
 }, BUNDLE_BUILD_TIMEOUT_MS);
 
-/** The report's payload: the bundles, hydration and scripts it carries, read back out of the file's compressed envelope. */
+/** The report's payload: the bundle and hydration it carries, read back out of the file's compressed envelope. */
 function reportPayload<T>(html: string): T {
 	const b64 = html.match(/<script[^>]*id="shu-payload"[^>]*>([^<]+)<\/script>/)?.[1];
 	if (!b64) throw new Error("shu-payload script not found in report HTML");
 	return JSON.parse(gunzipSync(Buffer.from(b64, "base64")).toString("utf-8")) as T;
 }
 
-/** Pull the inlined component scripts back out of the report's compressed payload. */
-function reportScripts(html: string): string[] {
-	return reportPayload<{ scripts: string[] }>(html).scripts;
+/** The name of the one bundle whose file the report states and whose code its payload holds. */
+function reportBundle(html: string): string {
+	const stated = html.match(new RegExp(`${INLINED_BUNDLES_ATTRIBUTE}="([^"]*)"`))?.[1];
+	const name = Object.values(BUNDLE_NAMES).find((bundle) => bundleFileName(bundle) === stated);
+	if (name === undefined) throw new Error(`the report states "${stated}" as its bundle, which isn't one of ${Object.values(BUNDLE_NAMES).join(", ")}`);
+	const built = readFileSync(join(SHU_ROOT, BUNDLE_DIRS.whole, bundleFileName(name)), "utf-8");
+	expect(reportPayload<{ bundle: string }>(html).bundle === built, `the payload holds the code of ${stated}`).toBe(true);
+	return name;
 }
 
 /** What the report holds of actuality, read back out of the payload: the client cache and the replay beside it. */
@@ -258,27 +268,23 @@ async function generateReport(
 	return readFileSync(out, "utf-8");
 }
 
-describe("serialized report bundles an external component's JS iff its view is used", () => {
-	it("EMBEDS the real graph view's bundle when the polymorphic view is the final view", async () => {
-		const scripts = reportScripts(await generateReport([GRAPH_VIEW]));
-		const viewScript = scripts.find((s) => s.includes(GRAPH_VIEW));
-		expect(viewScript).toBeDefined();
-		expect((viewScript ?? "").length).toBeGreaterThan(100_000); // the actual bundle, not a stray reference
+describe("a report inlines one bundle, which defines the page and each view it shows", () => {
+	it("inlines the page's bundle with the graph's views where it shows a view that the graph's bundle defines", async () => {
+		for (const shown of [[GRAPH_VIEW], [SHU_TAG.CLASS_BROWSER], [GRAPH_VIEW, SHU_TAG.CLASS_BROWSER]])
+			expect(reportBundle(await generateReport(shown)), shown.join(" and ")).toBe(BUNDLE_NAMES.reportWithGraph);
+		const axioms = new GraphSourceStepper().cycles.getConcerns?.().domains;
+		expect(reportBundle(await generateReport([DOMAIN_LOGIC_VIEW], 1, [], [], axioms)), DOMAIN_LOGIC_VIEW).toBe(BUNDLE_NAMES.reportWithGraph);
 	});
 
-	it("embeds the bundle once where the graph view is shown before another view the same bundle defines", async () => {
-		const scripts = reportScripts(await generateReport([GRAPH_VIEW, SHU_TAG.CLASS_BROWSER]));
-		expect(scripts.filter((s) => s.includes(GRAPH_VIEW))).toHaveLength(1);
-	});
-
-	it("OMITS the graph view's bundle when a polymorphic view isn't shown", async () => {
-		const scripts = reportScripts(await generateReport([]));
-		expect(scripts.some((s) => s.includes(GRAPH_VIEW))).toBe(false);
+	it("inlines the page's bundle alone where it doesn't show one of the graph's views", async () => {
+		expect(reportBundle(await generateReport([]))).toBe(BUNDLE_NAMES.report);
 	});
 });
 
 describe("a report opened from its file", () => {
-	it("draws the graph view where the graph view isn't the report's last view, without a page error", { timeout: 60_000 }, async () => {
+	it("draws the graph view where the graph view isn't the report's last view, and its pane states the view's schema and summary, without a page error", {
+		timeout: 60_000,
+	}, async () => {
 		const shown = [GRAPH_VIEW, SHU_TAG.CLASS_BROWSER];
 		await generateReport(shown);
 		const browser = await chromium.launch();
@@ -290,6 +296,12 @@ describe("a report opened from its file", () => {
 			await page.waitForFunction((tag) => (document.querySelector(`${tag} a-scene`) as (Element & { hasLoaded?: boolean }) | null)?.hasLoaded === true, GRAPH_VIEW);
 			const panes = await page.evaluate(() => [...document.querySelectorAll<HTMLElement>("[data-column-key]")].map((pane) => pane.dataset.columnKey));
 			expect(panes.indexOf(GRAPH_VIEW), "the graph view opens before the class browser").toBeLessThan(panes.indexOf(SHU_TAG.CLASS_BROWSER));
+			// A pane reads what its view states of itself where the view is of the page's own copy of the element's class.
+			const pane = page.locator(`[data-column-key="${GRAPH_VIEW}"]`);
+			await pane.evaluate((element) => (element as HTMLElement & { applyTapAction: (action: string) => void }).applyTapAction("inspect"));
+			await pane.locator(concernSelector({ concern: SHU_CONCERNS["pane-declaration-tag"] })).waitFor();
+			for (const stated of ["pane-declaration-schema", "pane-declaration-summary"] as const)
+				expect(await pane.locator(concernSelector({ concern: SHU_CONCERNS[stated] })).count(), stated).toBe(1);
 			expect(errors).toEqual([]);
 		} finally {
 			await browser.close();
@@ -481,7 +493,7 @@ describe("a report opens on the type the reader was looking at", () => {
 		const opened = hashWithColumns([GRAPH_VIEW], { [SCENE_PARAM]: BUILT_IN_SCENE.tasksGantt });
 		const html = await ryeReport(fileKey, [navigationEvent(`http://localhost:1234/app${opened}`)], 0, undefined, []);
 		expect(viewHash(html)).toBe(opened);
-		expect(reportScripts(html).some((script) => script.includes(GRAPH_VIEW))).toBe(true);
+		expect(reportBundle(html)).toBe(BUNDLE_NAMES.reportWithGraph);
 		await readsRyeGantt(fileKey, async () => undefined);
 	});
 

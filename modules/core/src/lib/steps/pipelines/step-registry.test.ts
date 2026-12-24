@@ -252,24 +252,6 @@ describe("a call by name of another host's step", () => {
 });
 
 describe("what the manifest states about a domain", () => {
-	// A domain that presents a component names the URL that serves its source. The source stays on the server, and the
-	// standalone report inlines it. A manifest that carried the source would send a bundle to every caller on every boot.
-	it("carries the component and its URL, never the component's source", () => {
-		const world = {
-			runtime: { steppers: [] },
-			domains: {
-				"x-viewer": {
-					name: "x-viewer",
-					schema: z.object({}),
-					description: "a viewer",
-					ui: { component: "x-viewer", js: "/assets/x-viewer.js", jsContent: "/* the whole bundle */" },
-				},
-			},
-		} as unknown as TWorld;
-		const manifest = definitionsOf(world, new StepRegistry([], world));
-		expect(manifest.domains["x-viewer"]?.ui).toEqual({ component: "x-viewer", js: "/assets/x-viewer.js" });
-	});
-
 	it("follows a component advertised and withdrawn in place, as a stepper does where a feature stops serving its assets", () => {
 		const viewer = { name: "x-viewer", schema: z.object({}), description: "a viewer", ui: { component: "x-viewer", js: "/assets/x-viewer.js" } as unknown };
 		const world = { runtime: { steppers: [] }, domains: { "x-viewer": viewer } } as unknown as TWorld;

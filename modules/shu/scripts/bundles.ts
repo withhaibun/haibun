@@ -1,8 +1,9 @@
 #!/usr/bin/env node
 /**
  * shu's browser bundles. The served page loads its bundle, and the graph view's as the reader opens it, with chunks: the code of
- * a rare path, and what the two share, so the graph view loads its scene alone. A report inlines each whole, as a module script
- * without imports. `npm run build` runs this file (`node scripts/bundles.ts page`), and `src/page-bundles.integration.test.ts` holds each to its budget.
+ * a rare path, and what the two share, so the graph view loads its scene alone. A report inlines one bundle whole, as a module
+ * script without imports: the page's, or the page's with the graph's views. `npm run build` runs this file (`node scripts/bundles.ts page`),
+ * and `src/page-bundles.integration.test.ts` holds each to its budget.
  */
 import { dirname } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -14,6 +15,7 @@ import { BUNDLE_DIRS } from "../src/ports.ts";
 export const SHU_ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
 const APP = "entries/shu-app.ts";
 const POLYMORPHIC = "entries/polymorphic-bundle.ts";
+const APP_WITH_GRAPH = "entries/report-graph-bundle.ts";
 /** Each bundle reads the source of the workspace modules it imports, as shu's tests do, so its budget measures them as edited. */
 const SOURCE = [HAIBUN_SOURCE];
 /** The test that builds each bundle of the page and holds it to its budget, its one copy of core and its inlined lazy loads. */
@@ -35,7 +37,7 @@ export const SHU_BUNDLES: readonly TBundle[] = [
 	},
 	{ entryPoints: [{ out: BUNDLE_NAMES.report, in: APP }], outdir: BUNDLE_DIRS.whole, splitting: false, sourcemap: false, conditions: SOURCE, testedBy: [REPORT_TEST, BUDGET_TEST] },
 	{
-		entryPoints: [{ out: BUNDLE_NAMES.polymorphic, in: POLYMORPHIC }],
+		entryPoints: [{ out: BUNDLE_NAMES.reportWithGraph, in: APP_WITH_GRAPH }],
 		outdir: BUNDLE_DIRS.whole,
 		splitting: false,
 		sourcemap: false,
