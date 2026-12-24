@@ -137,6 +137,20 @@ test("disables native control animation and transitions when reduced motion chan
 	}
 });
 
+test("doesn't draw a hidden element or a hidden view, whatever display its view's own rules give it", async () => {
+	const drawn = await mounted.page.evaluate((style) => {
+		const host = document.body.appendChild(document.createElement("section"));
+		const root = host.attachShadow({ mode: "open" });
+		root.innerHTML = `<style>${style}</style><p class="row" hidden>hidden</p><p class="row">shown</p>`;
+		const rows = [...root.querySelectorAll(".row")].map((row) => row.checkVisibility());
+		host.hidden = true;
+		const read = { rows, host: host.checkVisibility() };
+		host.remove();
+		return read;
+	}, `${SHU_BASE} :host { display: flex; } .row { display: flex; }`);
+	expect(drawn).toEqual({ rows: [false, true], host: false });
+});
+
 test("keeps each part of a view shorter than its content inside the view's box, with none over another", async () => {
 	const { box, parts } = await mounted.page.evaluate((style) => {
 		const host = document.body.appendChild(document.createElement("section"));

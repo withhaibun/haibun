@@ -302,6 +302,7 @@ export const shuButtonCss = (button: string): string =>
 
 export const SHU_BASE = `
 	* { box-sizing: border-box; }
+	[hidden], :host([hidden]) { display: none !important; }
 	:host {
 		display: block;
 		font-family: var(--shu-font-reading);

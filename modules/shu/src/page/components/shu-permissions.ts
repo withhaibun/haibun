@@ -91,7 +91,6 @@ export class ShuPermissions extends ShuElement<typeof PermissionsSchema> {
 		.awaiting-row { display: flex; align-items: center; gap: var(--shu-space-2); margin-top: var(--shu-space-2); padding: var(--shu-space-2) var(--shu-space-3); border-radius: var(--shu-radius); background: var(--shu-accent); color: var(--shu-bg); font-weight: 600; }
 		.awaiting-row .awaiting-count { font-size: 1.2em; }
 		.awaiting-row shu-ref { --shu-accent: var(--shu-bg); }
-		.awaiting-row[hidden] { display: none; }
 	`,
 	];
 

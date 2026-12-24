@@ -78,7 +78,6 @@ class ShuChipGroup extends ShuElement<z.ZodObject> {
 		chipStateStyles(),
 		css`
 			:host { --folder-gap: var(--shu-space-2); display: grid; grid-template-columns: var(--shu-chip-name-width, 12em) minmax(0, 1fr); column-gap: var(--shu-space-3); row-gap: var(--folder-gap); align-items: center; font-size: var(--shu-font-md); }
-			:host([hidden]) { display: none; }
 			:host([data-unnamed]) { grid-template-columns: minmax(0, 1fr); }
 			/* A row whose chips state a word reserves the state slot for every chip of the row, so no chip changes width as the state moves. */
 			:host([data-stated]) { --shu-chip-state-width: 7ch; }
