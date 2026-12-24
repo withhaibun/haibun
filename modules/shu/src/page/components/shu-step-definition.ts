@@ -123,7 +123,7 @@ export class ShuStepDefinition extends ShuElement<typeof StateSchema> {
 				<dt>Stepper</dt><dd>${step.stepperName}: ${step.stepperDescription}</dd>
 				<dt>Method</dt><dd><code>${step.method}</code></dd>
 				${step._links.source ? html`<dt>Source</dt><dd>${sourceRef(step._links.source, pageConcern("step-definition-source"))}</dd>` : ""}
-				<dt>Requires</dt>${actionsRequired(step).map((action) => html`<dd>${actionRef(action)}</dd>`)}
+				<dt>Requires</dt><dd data-concern=${SHU_CONCERNS["step-definition-requires"]}>${actionsRequired(step).map((action) => html`<div>${actionRef(action)}</div>`)}</dd>
 				${rows}
 			</dl>
 			${after}

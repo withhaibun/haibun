@@ -8,7 +8,9 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { SHOW_STEP_DEFINITIONS_METHOD } from "@haibun/core/lib/step-discovery.js";
 import { StepMethodSchema, stepMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
-import { ActionSchema } from "@haibun/core/lib/domains/actions.js";
+import { ActionSchema, actionsRequired, requirementsOf } from "@haibun/core/lib/domains/actions.js";
+import { Access } from "@haibun/core/lib/domains/resources.js";
+import { WRITE_FILES_ACTION } from "@haibun/core/lib/domains/storage-port.js";
 import { REF_DENOTES } from "@haibun/core/lib/domains/references.js";
 import { ShuStepDefinition } from "./shu-step-definition.js";
 import "./shu-ref-element.js";
@@ -34,6 +36,13 @@ const READ = {
 };
 const SUSPEND = { ...stepNames("AccountStepper", "suspendAccount"), pattern: "suspend account {id}", description: "Suspends an account", callable: false };
 const SUSPENDING = ActionSchema.parse("AccountStepper:suspendAccount");
+const EXPORT = {
+	...stepNames("AccountStepper", "exportAccounts"),
+	pattern: "export accounts to {path}",
+	capability: ActionSchema.parse("AccountStepper:read"),
+	readsAt: Access.private,
+	alsoRequires: [WRITE_FILES_ACTION],
+};
 const HOLDING = {
 	...stepNames("AuthorityStepper", "holdingOnly"),
 	pattern: `holding only {actions}, {${STATEMENT_PARAM}: statement}`,
@@ -49,7 +58,7 @@ describe("a step's view", () => {
 		handle = setupShuTest({
 			dispatch: (method) => {
 				if (method === SHOW_STEP_DEFINITIONS_METHOD) {
-					const shown = stepsShown([VERIFY, HOLDING, READ, SUSPEND], { [RECORD]: { persistedAs: RECORD_TYPE }, [CHECK]: {} });
+					const shown = stepsShown([VERIFY, HOLDING, READ, SUSPEND, EXPORT], { [RECORD]: { persistedAs: RECORD_TYPE }, [CHECK]: {} });
 					return { ...shown, steps: shown.steps.map((step) => (step.method === VERIFY.method ? { ...step, _links: { ...step._links, source: SOURCE } } : step)) };
 				}
 				throw new Error(`unexpected ${method}`);
@@ -114,6 +123,11 @@ describe("a step's view", () => {
 		expect(refsAt(view, SHU_TARGETS["step-definition-lacks"])).toEqual([{ kind: "action", target: { action: SUSPENDING }, text: SUSPENDING }]);
 		expect(view.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["step-definition-choose"]))).toBeNull();
 		expect(view.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["action-column-holds"]))?.textContent).toContain("doesn't hold");
+	});
+
+	it("lists each action a step requires, the actions beside its own among them", async () => {
+		const listed = refsAt(await opened(EXPORT.method), SHU_TARGETS["step-definition-requires"]);
+		expect(listed.map(({ text }) => text)).toEqual(actionsRequired(requirementsOf(EXPORT)));
 	});
 
 	it("refuses a method actuality doesn't declare, naming it", async () => {

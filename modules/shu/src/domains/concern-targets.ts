@@ -273,6 +273,7 @@ export const {
 	"step-definition-param": plain("The domain of a step's argument"),
 	"step-definition-products": plain("The domain of what a step returns"),
 	"step-definition-choose": plain("A step's choice"),
+	"step-definition-requires": plain("The actions a step requires"),
 	"step-definition-lacks": plain("The action a step requires that the page lacks"),
 	authoring: plain("The forms that declare types and rules, and the declarations saved"),
 	"authoring-form": keyed("A form of the authoring view, by the method of the step it calls"),
