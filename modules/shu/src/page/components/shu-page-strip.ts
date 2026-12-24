@@ -75,8 +75,6 @@ export class ShuPageStrip extends ShuElement<typeof PageStripSchema> {
 		if (!isOffline()) this.autoTeardown(subscribeBatchedEvents({ onBatch: showTime, onReconnect: showTime }));
 	}
 
-	/** Shows the cursor's position in actuality. It reads `now` while every view shows now, and an offset once a reader pins a moment. */
-
 	protected updated(): void {
 		this.#updateBreadcrumb();
 	}

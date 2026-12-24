@@ -69,9 +69,9 @@ export function changesTaskStates(
 	persisted: Readonly<Record<string, Pick<THypermediaConcern, "edges" | "instrumentation">>>,
 ): boolean {
 	if (read === undefined || "refused" in read) return false;
-	const types = new Set(read.tasks.flatMap(({ persistedAs }) => (persisted[persistedAs]?.instrumentation === true ? [] : [persistedAs])));
-	if (types.size === 0) return false;
-	const graphs = new Set<string>([INVALIDATION_LABEL, EARL_LABEL.assertion, ...types, ...reachingTypes(persisted, types)]);
+	const types = read.tasks.flatMap(({ persistedAs }) => (persisted[persistedAs]?.instrumentation === true ? [] : [persistedAs]));
+	if (types.length === 0) return false;
+	const graphs = taskStatesReads(types, persisted);
 	return quads.some(({ namedGraph }) => graphs.has(namedGraph)) || (endsFeature(quads) && read.tasks.some(({ unresolved }) => unresolved.some(mayArrive)));
 }
 

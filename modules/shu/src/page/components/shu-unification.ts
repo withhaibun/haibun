@@ -88,8 +88,6 @@ import { layoutLinksTpl } from "./layout-links.js";
 import type { TGraphShown } from "./graph-shown.js";
 import { BUILT_IN_SCENE } from "@haibun/core/lib/domains/record-labels.js";
 
-/** The name of the delay before the panel reads the unification again. */
-
 type TGoalAffordance = TUnification["goals"][number];
 
 const GOAL_PARAM = UNIFICATION_PARAM.GOAL;

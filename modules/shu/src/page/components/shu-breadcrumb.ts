@@ -65,7 +65,7 @@ class ShuBreadcrumb extends ShuElement<typeof BreadcrumbSchema> {
 
 	render(): TemplateResult {
 		const { queryLabel, columns, activeIndex } = this.state;
-		const crumbs = [queryLabel, ...columns.map((c) => c.replace(/^Email:/, ""))];
+		const crumbs = [queryLabel, ...columns];
 		// The search's entry states the type the search reads and what it found.
 		return html`${crumbs.map((label, i) => html`${i > 0 ? html`<span class="crumb-sep">›</span>` : ""}<span class=${i === activeIndex ? "crumb active" : "crumb"} data-index=${i} title=${label} @click=${this.onCrumb(i)}>${label}</span>`)}`;
 	}
