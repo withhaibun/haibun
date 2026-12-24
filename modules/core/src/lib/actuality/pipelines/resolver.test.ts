@@ -9,6 +9,7 @@ import { createSteppers } from "../../domains/util.js";
 import { itemAt } from "../../domains/item-at.js";
 import { lineMatchesNoStepRefusal, Resolver } from "./resolver.js";
 import Haibun from "../../../steps/haibun-stepper.js";
+import VariablesStepper from "../../../steps/variables-stepper.js";
 import WayfareStepper from "../../../steps/wayfare-stepper.js";
 import { getDefaultWorld } from "../../test/lib.js";
 import { TEST_STEP } from "../../test/test-step.js";
@@ -114,6 +115,21 @@ describe("preclude stepper", () => {
 		expect(steps.length).toBe(1);
 		expect(itemAt(steps, 0).featureSteps.length).toBe(1);
 		expect(itemAt(itemAt(steps, 0).featureSteps, 0).action.stepperName).toBe("PrecluderStepper");
+	});
+});
+
+describe("a line several patterns that open with the same words match", () => {
+	const resolvedTo = (line: string) => {
+		const { actionName, stepValuesMap } = new Resolver(createSteppers([VariablesStepper, Haibun]), []).findSingleStepAction(line);
+		return [actionName, ...(stepValuesMap === undefined ? [] : Object.values(stepValuesMap).map(({ term }) => term))];
+	};
+	it.each([
+		{ line: 'set saved from show vars as feature "a title" to "/a/file"', reads: ["setFromStatement", "saved", 'show vars as feature "a title" to "/a/file"'] },
+		{ line: "set x as string to bread from a bakery", reads: ["setAs", "x", "string", "bread from a bakery"] },
+		{ line: "set x to bread from a bakery", reads: ["set", "x", "bread from a bakery"] },
+		{ line: 'set "x from y" as string to 2', reads: ["setAs", "x from y", "string", "2"] },
+	])("ends its first term at the first words with which one of them goes on: $line", ({ line, reads }) => {
+		expect(resolvedTo(line)).toEqual(reads);
 	});
 });
 

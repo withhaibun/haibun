@@ -238,7 +238,6 @@ class VariablesStepper extends AStepper implements IHasCycles {
 			gwta: `set {what: ${DOMAIN_VARIABLE_NAME}} from {statement: ${DOMAIN_STATEMENT}}`,
 			description:
 				"Proves the statement and sets the variable to the products it returns, as a structured value with dot-path access. It refuses where the statement fails or doesn't return products.",
-			precludes: [`${VariablesStepper.name}.set`],
 			action: async ({ what, statement }, featureStep) => {
 				const result = await proveStatements(stepperContext(this.getWorld(), this.steppers), featureStep, statement);
 				if (!result.ok) return actionNotOK(`set from statement failed: ${result.errorMessage}`);
@@ -286,7 +285,6 @@ class VariablesStepper extends AStepper implements IHasCycles {
 			gwta: `set( ${SET_OPTION.empty})? {what: ${DOMAIN_VARIABLE_NAME}} as( ${SET_OPTION.readOnly})? {domain: ${DOMAIN_DOMAIN_KEY}} to {value: ${DOMAIN_VARIABLE_VALUE}}`,
 			description:
 				"Sets the variable to the value in the stated domain, read-only where the line states it, and for a `set empty` line passes where the variable is already set. It refuses where the domain rejects the value.",
-			precludes: [`${VariablesStepper.name}.set`],
 			action: async ({ what: term, domain, value }, featureStep) => {
 				const readonly = statedOptions(featureStep.action).includes(SET_OPTION.readOnly);
 
