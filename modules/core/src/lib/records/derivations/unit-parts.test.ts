@@ -23,7 +23,7 @@ import {
 	unitParts,
 } from "./unit-parts.js";
 import { contentAddress, contentHash } from "../../domains/content-address.js";
-import { leveledUnit } from "./write-levels.js";
+import { leveledUnit, SERVED_LEVELS } from "./write-levels.js";
 
 const MESSAGE = "Message";
 const PERSON = "Person";
@@ -320,7 +320,7 @@ describe("a record of a type that declares a key", () => {
 describe("a part's changed fields", () => {
 	it("are the fields whose values differ from what the store holds, and a null where the store holds a value", () => {
 		const stated = unitParts(WRITE_VERB.merge, { accessLevel: Access.private, "@type": BODY, id: "b2", content: "new", stale: null, kept: 1 }, undefined, declarationOf, undefined);
-		const [part] = leveledUnit(stated, () => undefined).parts;
+		const [part] = leveledUnit(stated, SERVED_LEVELS, () => undefined).parts;
 		if (part === undefined) throw new Error("the unit holds its record's part");
 		expect(changedFields(part, { id: "b2", accessLevel: Access.private, content: "old", stale: "x", kept: 1 }, "id")).toEqual(["content", "stale"]);
 		expect(changedFields(part, undefined, "id"), "every stated field of a record the store doesn't hold, its level included").toEqual(["accessLevel", "content", "kept"]);

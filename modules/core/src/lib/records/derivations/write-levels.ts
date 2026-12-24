@@ -2,55 +2,77 @@
  * Checks the level each part of a unit states, where a store receives them. Every part states the level its record is written at:
  * the caller states it on each node it writes, and a Body a record's content fields derive states its record's level. A store checks
  * the stated level against the levels the part's type declares and the writer's bound (`writtenAt`), and doesn't compute one. A
- * stated level that differs from the level the store holds the record at changes the record's level, and is checked as any write is.
+ * stated level that differs from the level the store holds the record at changes the record's level, which only a writer that reads the
+ * record does.
  */
-import { writtenAt, type TAccessBound } from "../../domains/actions.js";
-import type { AccessLevel } from "../../domains/access-levels.js";
+import { writtenAt, type TWriteBound } from "../../domains/actions.js";
+import { AccessQuery, type AccessLevel } from "../../domains/access-levels.js";
+import { isReadable, readableBy } from "../../domains/readable.js";
 import type { TTypeLevels } from "../../domains/domain-topology.js";
 import { LinkRelations } from "../../domains/resources.js";
 import { REFUSAL_CAUSE } from "../../domains/refusal.js";
 import { typeCollectionRemedy } from "../../domains/references.js";
 import { CausedRefusal } from "../../transport/domains/rpc-wire.js";
 import { curieOf, WRITE_VERB, type TReadVersion, type TRecordName, type TWrittenRecord } from "../domains/unit.js";
-import type { TKeptLevelOf, TPart, TStatedUnit, TUnitParts } from "./unit-parts.js";
+import type { TKeptLevelOf, TPart, TStatedPart, TStatedUnit, TUnitParts } from "./unit-parts.js";
 
 const LEVEL = LinkRelations.ACCESS_LEVEL.rel;
 
 /** The rule a store checks the level of its parts by: the levels each type declares, and the bound of the writer. A store that holds
  *  what a site served doesn't declare levels and doesn't bound a writer. */
-export type TLevelRule = { readonly declared: (label: string) => TTypeLevels | undefined; readonly bound: TAccessBound };
+export type TLevelRule = { readonly declared: (label: string) => TTypeLevels | undefined; readonly bound: TWriteBound };
 
 /** The rule of a store that holds what a site served: each record states its level, and the store doesn't bound it. */
-export const SERVED_LEVELS: TLevelRule = { declared: () => undefined, bound: { ceiling: undefined, held: undefined } };
+export const SERVED_LEVELS: TLevelRule = { declared: () => undefined, bound: { ceiling: undefined, held: undefined, readsRecords: true } };
 
-/** Refuses the first part whose stated level isn't one its type declares, or that the writer doesn't hold the write action of. A part
- *  that states a level other than the one `heldLevelOf` returns for its record changes the record's level, and is refused where the
- *  writer doesn't hold the write action of the held level as well: a writer changes the level of a record it may write. */
-export function assertWrittenAt(parts: readonly TPart[], rule: TLevelRule, heldLevelOf: (part: TPart) => AccessLevel | undefined): void {
-	for (const part of parts) {
-		const stated = writtenAt(part.fields[LEVEL], rule.declared(part.label), rule.bound);
-		const held = heldLevelOf(part);
-		if (held !== undefined && held !== stated) writtenAt(held, undefined, rule.bound);
-	}
-}
+/** Whether the writer `bound` states reads the record of the type `label` its store holds at `level`. A store refuses a confined writer the
+ *  records outside its audience apart, so the audience isn't compared here. */
+const readsHeld = ({ ceiling, reads, readsRecords }: TWriteBound, label: string, level: AccessLevel): boolean =>
+	readsRecords && isReadable(readableBy<never>({ ceiling, ...(reads === undefined ? {} : { reads }) }, AccessQuery.all), { level, label });
 
-/** The refusal of a write that keeps the level of a record the store doesn't hold. */
-export const heldLevelMissingRefusal = (name: TRecordName): string => `${curieOf(name)} isn't in the store, so the access level to write it at can't be read from it`;
+/** The message of `unreadLevelRefused`. */
+export const unreadLevelRefusal = (name: TRecordName): string =>
+	`${curieOf(name)} isn't a record this call reads, so a write doesn't keep the access level it is held at, or change it. Make the call with an action that reads the record`;
 
-/** Returns `unit` with each level a merge keeps read as `heldLevelOf` returns it, which its store reads in the transaction that writes the
- *  unit, so a write between the caller's read and the merge keeps the level it gave the record. A record the store doesn't hold takes the level
- *  the merge states for one, and is refused where the merge states none. */
-export function leveledUnit(unit: TStatedUnit, heldLevelOf: (name: TRecordName) => AccessLevel | undefined): TUnitParts {
-	const levelOf = (level: AccessLevel | TKeptLevelOf): AccessLevel => {
-		if (typeof level === "string") return level;
-		const { of, unheld } = level;
-		const kept = heldLevelOf(of) ?? unheld;
-		if (kept === undefined)
-			throw new CausedRefusal({ cause: REFUSAL_CAUSE.unheld, ref: { persistedAs: of.label, id: of.id } }, typeCollectionRemedy(of.label), heldLevelMissingRefusal(of));
-		return kept;
+/** The refusal of a write that keeps or changes the level of a record its writer doesn't read. It reads the same for a record the store
+ *  doesn't hold, so it doesn't reveal whether the store holds one. */
+const unreadLevelRefused = (name: TRecordName): CausedRefusal =>
+	new CausedRefusal({ cause: REFUSAL_CAUSE.unheld, ref: { persistedAs: name.label, id: name.id } }, typeCollectionRemedy(name.label), unreadLevelRefusal(name));
+
+/**
+ * Returns `unit` with the level each part is written at: the one it states, or the one its store holds the record at where a merge keeps
+ * it. `heldLevelOf` reads the held level in the transaction that writes the unit, so a write between the caller's read and the merge keeps
+ * the level it gave the record. A record the store doesn't hold takes the level the merge states for one.
+ *
+ * Refuses the first part whose level isn't one its type declares, or that the writer doesn't hold the write action of. A part written at a
+ * level other than the held one changes the record's level, so its writer reads the record and holds the write action of the held level as
+ * well. A merge that keeps the held level and states none for an absent record writes a held record alone, so its writer reads it too.
+ */
+// C-DECISION: a writer that doesn't read a record may write into it at the level it is held at, as a caller limited to public records writes
+// a private one, and never changes its level: a change of level is what could open the record to its writer.
+export function leveledUnit(unit: TStatedUnit, { declared, bound }: TLevelRule, heldLevelOf: (name: TRecordName) => AccessLevel | undefined): TUnitParts {
+	const keptLevelOf = ({ of, unheld }: TKeptLevelOf): AccessLevel => {
+		const held = heldLevelOf(of);
+		if (unheld !== undefined) return held ?? unheld;
+		if (held === undefined || !readsHeld(bound, of.label, held)) throw unreadLevelRefused(of);
+		return held;
 	};
-	return { ...unit, parts: unit.parts.map((part) => ({ ...part, fields: { ...part.fields, [LEVEL]: levelOf(part.fields[LEVEL]) } })) };
+	const levelOf = (part: TStatedPart): AccessLevel => {
+		const stated = part.fields[LEVEL];
+		const level = writtenAt(typeof stated === "string" ? stated : keptLevelOf(stated), declared(part.label), bound);
+		const held = heldLevelOf(part);
+		if (held === undefined || held === level) return level;
+		if (!readsHeld(bound, part.label, held)) throw unreadLevelRefused(part);
+		writtenAt(held, undefined, bound);
+		return level;
+	};
+	return { ...unit, parts: unit.parts.map((part) => ({ ...part, fields: { ...part.fields, [LEVEL]: levelOf(part) } })) };
 }
+
+/** Whether the version a unit states is compared with the version of the record its store holds at `held`, and not with that of an absent
+ *  record. An update reads the record it changes, so one its writer doesn't read is absent to it, and the refusal doesn't reveal it. */
+export const comparesHeld = ({ verb, record }: TStatedUnit, { bound }: TLevelRule, held: AccessLevel | undefined): boolean =>
+	held !== undefined && (verb !== WRITE_VERB.update || readsHeld(bound, record.label, held));
 
 /** Whether `unit` writes only a record its store holds: an update, or a merge that keeps the held level and states none for a record the
  *  store doesn't hold. */

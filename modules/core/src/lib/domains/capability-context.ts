@@ -28,6 +28,7 @@ import {
 	readCeilingOf,
 	writtenAt,
 	type TAccessBound,
+	type TWriteBound,
 	type TCalled,
 } from "./actions.js";
 import type { TTypeLevels } from "./domain-topology.js";
@@ -479,13 +480,13 @@ export function writingAsCycle<T>(stepperName: string, changes: readonly TChange
 	return runWritingIn(writes, within);
 }
 
-/** Runs `within` without the audience of the call in progress. `within` writes actuality's record of the call, such as the step's
- *  record and the facts of its products. The instance writes that record, so the caller's audience doesn't bound it. */
+/** Runs `within` without the audience and the types that confine the call in progress. `within` writes actuality's record of the call, such as
+ *  the step's record and the facts of its products. The instance writes that record, so what confines the caller's reads doesn't bound it. */
 export function recordingTheCall<T>(within: () => T): T {
 	const call = inCall();
 	const scope = call?.readScope;
-	if (call === undefined || scope?.audience === undefined) return within();
-	const { audience: _audience, ...unconfined } = scope;
+	if (call === undefined || (scope?.audience === undefined && scope?.reads === undefined)) return within();
+	const { audience: _audience, reads: _reads, ...unconfined } = scope;
 	return runInCall({ ...call, readScope: unconfined }, within);
 }
 
@@ -600,12 +601,14 @@ export function accessBound(): TAccessBound {
  *  text from what the turn's calls read. */
 export const turnBound = (): TAccessBound | undefined => (turnAsk() === undefined ? undefined : accessBound());
 
-/** Returns the bound of the writes and events of the call in progress: the call's ceiling, what its caller holds, and its audience.
- *  The call writes into private records of its audience only. A caller that doesn't hold a read action hasn't read a record, so a ceiling doesn't bound its writes. Its
- *  write is gated by the write's own action, and `writtenAt` writes it at the level it states or its type declares. */
-export function writeBound(): TAccessBound {
+/** Returns the bound of the writes and events of the call in progress: the call's ceiling, what its caller holds, whether it reads records, and
+ *  what confines its private reads. The call writes into private records of its audience only. A caller that doesn't hold a read action hasn't
+ *  read a record, so a ceiling doesn't bound its writes. Its write is gated by the write's own action, and `writtenAt` writes it at the level it
+ *  states or its type declares. */
+export function writeBound(): TWriteBound {
 	const { readScope: scope, held } = { ...inCall() };
-	return { ceiling: scope !== undefined && "ceiling" in scope ? scope.ceiling : undefined, held, ...audienceOf(scope) };
+	const refused = scope !== undefined && "refusal" in scope;
+	return { ceiling: refused ? undefined : scope?.ceiling, held, readsRecords: !refused, ...confinementOf(scope) };
 }
 
 /** Returns `call` with its reads also confined to the `audience` a presented capability states, and its openings also bounded by the

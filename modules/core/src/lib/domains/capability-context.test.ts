@@ -275,7 +275,14 @@ describe("the audience and the types a call reads and writes within", () => {
 	});
 
 	it("doesn't bound actuality's record of the call, which keeps the call's ceiling", async () => {
-		expect(await runInCall(confined, () => recordingTheCall(() => Promise.resolve(writeBound())))).toEqual({ ceiling: Access.private, held: [readAction(Access.private)] });
+		const held = [readAction(Access.private)];
+		for (const call of [confined, callerAt({ held, principal: undefined, reads: [NOTE_LABEL] })])
+			expect(await runInCall(call, () => recordingTheCall(() => Promise.resolve(writeBound())))).toEqual({ ceiling: Access.private, held, readsRecords: true });
+	});
+
+	it("states whether the writer reads records, which a caller without a read action doesn't", async () => {
+		expect(await runInCall(callerAt({ held: [], principal: undefined }), () => Promise.resolve(writeBound()))).toEqual({ ceiling: undefined, held: [], readsRecords: false });
+		expect(writeBound().readsRecords, "the instance outside a call").toBe(true);
 	});
 
 	it("narrows to the audience of a presented capability, and refuses a second audience", () => {

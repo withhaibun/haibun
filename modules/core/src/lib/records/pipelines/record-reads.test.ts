@@ -20,7 +20,7 @@ import {
 	type TRecordReader,
 } from "./record-reads.js";
 import { Access, AccessQuery } from "../../domains/resources.js";
-import { heldLevelMissingRefusal } from "../derivations/write-levels.js";
+import { unreadLevelRefusal } from "../derivations/write-levels.js";
 
 const [NOTE, RESOURCE, SELECTOR, BODY] = ["Note", "SpecificResource", "TextQuoteSelector", "Body"];
 /** A Note owns its Body and the SpecificResource it anchors, which owns its selector. */
@@ -234,7 +234,7 @@ describe("the level a store holds a record at", () => {
 				{ label: MEMO, id: "m-2" },
 			]),
 		).toEqual(new Map([[curieOf({ label: MEMO, id: "m-1" }), Access.opened]]));
-		await expect(heldLevelOf(held, { label: MEMO, id: "m-2" })).rejects.toThrow(heldLevelMissingRefusal({ label: MEMO, id: "m-2" }));
+		await expect(heldLevelOf(held, { label: MEMO, id: "m-2" })).rejects.toThrow(unreadLevelRefusal({ label: MEMO, id: "m-2" }));
 	});
 });
 

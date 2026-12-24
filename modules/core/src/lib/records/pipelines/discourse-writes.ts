@@ -40,7 +40,7 @@ import { heldLevels, recordOf, recordsNamed, type TRecordReader } from "./record
 import { writeAll } from "./write-many.js";
 import { anchorSourceOf, quotedBodiesOf } from "./anchor-digests.js";
 import type { IQuadStore } from "../../steps/ports.js";
-import { curieOf, referencedNames, referenceTo, WRITE_VERB, type TRecordName, type TUnitWrite } from "../domains/unit.js";
+import { curieOf, keptLevel, referencedNames, referenceTo, WRITE_VERB, type TRecordName, type TUnitWrite } from "../domains/unit.js";
 
 /** The store a reading writes and reads: the discourse writes and the read of records. */
 type TReadingStore = TDiscourseStore & TRecordReader & Pick<IQuadStore, "readRecord">;
@@ -289,8 +289,9 @@ export async function readTypedLinks(
 					typeCollectionRemedy(named.label),
 					`typed link "${fact.linkText ?? fact.rel}" names a part of ${named.label} "${named.id}", which isn't a record that exists, so the part isn't anchored in its text. Write that record first`,
 				);
+			// A record the store holds and the text's writer doesn't read isn't among those read, so the write keeps the level it is held at.
 			const level = levelFor(named.label);
-			references.push({ verb: WRITE_VERB.merge, node: { "@type": named.label, "@id": named.id, [LinkRelations.ACCESS_LEVEL.rel]: level } });
+			references.push({ verb: WRITE_VERB.merge, node: { "@type": named.label, "@id": named.id, [LinkRelations.ACCESS_LEVEL.rel]: keptLevel(level) } });
 			levels.set(curieOf(named), level);
 			const { definedBy } = fact.target;
 			stated.push({ kind: "reference", ...named, ...(definedBy === undefined ? {} : { [LinkRelations.IS_DEFINED_BY.rel]: { label: definedBy.persistedAs, id: definedBy.id } }) });

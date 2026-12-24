@@ -48,7 +48,7 @@ import { keysetRefusal, ownedEdges, readFromRecords, recordKeyOf, recordsOfQuads
 import { filterTargets } from "../derivations/filter-targets.js";
 import { curieOf, type TRecordName } from "../domains/unit.js";
 import { readIdOf } from "../derivations/record-iri.js";
-import { heldLevelMissingRefusal } from "../derivations/write-levels.js";
+import { unreadLevelRefusal } from "../derivations/write-levels.js";
 import { unwrap, unwrapToShape, zodTypeLabel } from "../../domains/zod-unwrap.js";
 
 /** The store port's read function. */
@@ -233,7 +233,7 @@ export async function heldLevels(store: TRecordReader, names: readonly TRecordNa
  *  level it read. Throws where the store doesn't hold the record. */
 export async function heldLevelOf(store: TRecordReader, name: TRecordName): Promise<AccessLevel> {
 	const held = (await heldLevels(store, [name])).get(curieOf(name));
-	if (held === undefined) throw new Error(heldLevelMissingRefusal(name));
+	if (held === undefined) throw new Error(unreadLevelRefusal(name));
 	return held;
 }
 

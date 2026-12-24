@@ -290,6 +290,23 @@ describe("a reading's forward references", () => {
 		expect(await as(PUBLIC_READER, () => edgesOf(store, REPORT, secret.id, CITES.rel)), "a private text's links").toEqual([]);
 	});
 
+	it("keeps the level of a private record a public reader's text names, and states it to that reader as it states an absent one", async () => {
+		await report("private-1", Access.private);
+		await report("report-2", Access.public);
+		for (const [text, id] of [
+			[source.id, "private-1"],
+			["report-2", "absent-1"],
+		] as const) {
+			await as(PUBLIC_READER, () => readTypedLinks(store, vocab, { label: REPORT, id: text }, `[the plan:cites](#FieldReport:${id})`, READ_AT));
+			expect(await statedOf(store, REPORT, text), id).toEqual([
+				{ kind: "reference", label: REPORT, id },
+				{ kind: "edge", s: text, sLabel: REPORT, rel: CITES.rel, o: id, oLabel: REPORT },
+			]);
+		}
+		expect([...new Set((await store.query({ subject: "private-1", namedGraph: REPORT })).map(({ accessLevel }) => accessLevel))]).toEqual([Access.private]);
+		expect(await as(PUBLIC_READER, () => store.query({ subject: "private-1", namedGraph: REPORT })), "what the public reader reads of the record").toEqual([]);
+	});
+
 	it("promotes a reference only through its type's schema and the writer's levels", async () => {
 		await readTypedLinks(store, vocab, source, "[the next task:requires](#Task:t1)", READ_AT);
 		await expect(

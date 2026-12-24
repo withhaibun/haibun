@@ -36,9 +36,11 @@ import { mapDefinitionsToDomains } from "../domains/domains.js";
 import { actionsToReadAndWrite, heldOutsideAudience, outsideAudience, readAction, widenedInAudience } from "../domains/actions.js";
 import { writeOnlyToAudience } from "../records/derivations/audience-writes.js";
 import { notRecordOf } from "../domains/refusal-terms.js";
-import { callerAt, runInCall } from "../domains/capability-context.js";
+import { callerAt, runInCall, type TCallContext } from "../domains/capability-context.js";
 import { MAX_PAGE_ROWS } from "../domains/hypermedia.js";
-import { curieOf, referenceTo } from "../records/domains/unit.js";
+import { curieOf, keptLevel, referenceTo, WRITE_VERB } from "../records/domains/unit.js";
+import { unreadLevelRefusal } from "../records/derivations/write-levels.js";
+import { REFUSAL_CAUSE } from "../domains/refusal-terms.js";
 import { equalTo, readUpTo } from "../records/pipelines/record-reads.js";
 import type { IQuadStore } from "../steps/ports.js";
 import { ACCESS_SCOPE } from "../records/domains/access-ring.js";
@@ -63,9 +65,25 @@ const ledgerDefinition: TDomainDefinition = declareDomain({
 	},
 });
 
-/** The declarations every store under the suite holds: a Note with the Body it owns, the step a Note names as its writer, and a Ledger. */
+/** A record its type attributes to whoever made it, who alone removes it. */
+const MARK = "Mark";
+const markDefinition: TDomainDefinition = declareDomain({
+	selectors: ["mark"],
+	schema: PersistedVertexSchema.extend({ id: z.string(), generatedAtTime: z.string(), [LinkRelations.ATTRIBUTED_TO.rel]: z.string().optional() }),
+	description: "A record that states who made it",
+	topology: {
+		persistedAs: MARK,
+		id: "id",
+		accessLevel: ACCESS_BROADEST_FIRST,
+		properties: { id: LinkRelations.IDENTIFIER.rel },
+		edges: { [LinkRelations.ATTRIBUTED_TO.rel]: { rel: LinkRelations.ATTRIBUTED_TO.rel, range: LEDGER, reference: true, functional: true, recallBy: true } },
+		sortColumns: { generatedAtTime: "TIMESTAMPTZ" },
+	},
+});
+
+/** The declarations every store under the suite holds: a Note with the Body it owns, the step a Note names as its writer, a Ledger and a Mark. */
 export const AUDIENCE_DOMAINS: Record<string, TRegisteredDomain> = mapDefinitionsToDomains(
-	[noteDomainDefinition, bodyDomainDefinition, seqPathDomainDefinition, ledgerDefinition],
+	[noteDomainDefinition, bodyDomainDefinition, seqPathDomainDefinition, ledgerDefinition, markDefinition],
 	resolveOrigin,
 );
 
@@ -332,6 +350,101 @@ export function describeAudience(name: string, make: (domains: Record<string, TR
 			};
 			expect((await readingTo(Access.private, privateTypes)).recent, "a caller its delegation doesn't confine to types").toContain(LEDGER);
 			expect(await readingTo(Access.private, privateTypes, [NOTE_LABEL])).toEqual({ sampled: [NOTE_LABEL], recent: [NOTE_LABEL] });
+		});
+	});
+	describe(`a write over a record its writer doesn't read (${name})`, () => {
+		afterEach(done);
+		const ALICE = "did:key:zAlice";
+		const BOB = "did:key:zBob";
+		/** The callers that don't read a private record: one whose limit is a level more readers read, one a delegation confines to other types, and
+		 *  one that holds no read action. */
+		const UNREAD_BY: Record<string, TCallContext> = {
+			...Object.fromEntries(
+				[Access.public, Access.opened].map((level) => [
+					`a caller that reads to ${level}`,
+					callerAt({ held: actionsToReadAndWrite(level, [...ACCESS_BROADEST_FIRST]), principal: BOB }),
+				]),
+			),
+			"a caller that reads the private records of another type": callerAt({
+				held: actionsToReadAndWrite(Access.private, [...ACCESS_BROADEST_FIRST]),
+				principal: BOB,
+				reads: [NOTE_LABEL],
+			}),
+			"a caller without a read action": callerAt({ held: [], principal: BOB }),
+		};
+		const ledgerOf = (id: string) => ({ "@type": LEDGER, id, name: "Secret", generatedAtTime: WRITTEN });
+		const levelsHeld = async (store: IQuadStore, label: string, id: string) => [
+			...new Set((await store.query({ namedGraph: label, subject: id })).map(({ accessLevel }) => accessLevel)),
+		];
+		const refusalOf = (label: string, id: string) => ({ refused: { cause: REFUSAL_CAUSE.unheld, ref: { persistedAs: label, id } } });
+
+		it("is refused where it states another level than the record's, alone and in a batch, and the record keeps its level", async () => {
+			const store = await make(AUDIENCE_DOMAINS);
+			for (const [caller, call] of Object.entries(UNREAD_BY)) {
+				await store.merge({ ...ledgerOf(caller), accessLevel: Access.private });
+				const opened = { ...ledgerOf(caller), accessLevel: Access.public };
+				await expect(
+					runInCall(call, () => store.merge(opened)),
+					caller,
+				).rejects.toMatchObject(refusalOf(LEDGER, caller));
+				expect(await runInCall(call, () => store.writeMany([{ verb: WRITE_VERB.merge, node: opened }])), `${caller}, in a batch`).toMatchObject([
+					{ caused: refusalOf(LEDGER, caller) },
+				]);
+				expect(await levelsHeld(store, LEDGER, caller), caller).toEqual([Access.private]);
+			}
+		});
+
+		it("is refused where it opens the text of a record, which its record's Body holds", async () => {
+			const store = await make(AUDIENCE_DOMAINS);
+			const id = await store.merge(noteOf("a private text", Access.private, undefined, {}));
+			const reader = callerAt({ held: [readAction(Access.public)], principal: BOB });
+			await expect(runInCall(reader, () => store.merge({ "@type": NOTE_LABEL, "@id": id, accessLevel: Access.public }))).rejects.toMatchObject(refusalOf(NOTE_LABEL, id));
+			const texts = await runInCall(reader, () => readUpTo(store, { accessLevel: AccessQuery.all, label: BODY_LABEL }, MAX_PAGE_ROWS));
+			expect(texts, "the Bodies a public reader reads after the refusal").toEqual([]);
+		});
+
+		it("is written where it states the record's own level, or keeps the level the store holds", async () => {
+			const store = await make(AUDIENCE_DOMAINS);
+			await store.merge({ ...ledgerOf(SECRET), accessLevel: Access.private });
+			const reader = callerAt({ held: [readAction(Access.public)], principal: BOB });
+			await runInCall(reader, () => store.merge({ "@type": LEDGER, "@id": SECRET, name: "Renamed", accessLevel: Access.private }));
+			await runInCall(reader, () => store.merge({ "@type": LEDGER, "@id": SECRET, accessLevel: keptLevel(Access.public) }));
+			expect(await levelsHeld(store, LEDGER, SECRET)).toEqual([Access.private]);
+			expect(await store.get(SECRET, LinkRelations.NAME.rel, LEDGER)).toBe("Renamed");
+		});
+
+		it("is refused as a write of a record the store doesn't hold is, where it writes a held record alone", async () => {
+			const store = await make(AUDIENCE_DOMAINS);
+			await store.merge({ ...ledgerOf(SECRET), accessLevel: Access.private });
+			const reader = callerAt({ held: [readAction(Access.public)], principal: BOB });
+			for (const id of [SECRET, "absent"])
+				await expect(
+					runInCall(reader, () => store.merge({ "@type": LEDGER, "@id": id, name: "Renamed", accessLevel: keptLevel() })),
+					id,
+				).rejects.toMatchObject({ ...refusalOf(LEDGER, id), message: expect.stringContaining(unreadLevelRefusal({ label: LEDGER, id })) });
+			expect(await store.get(SECRET, LinkRelations.NAME.rel, LEDGER)).toBe(ledgerOf(SECRET).name);
+		});
+
+		it("doesn't remove, or attribute to its writer, a record another made", async () => {
+			const store = await make(AUDIENCE_DOMAINS);
+			const madeBy = (id: string, maker: string) => ({
+				"@type": MARK,
+				id,
+				generatedAtTime: WRITTEN,
+				accessLevel: Access.private,
+				[LinkRelations.ATTRIBUTED_TO.rel]: referenceTo(LEDGER, maker),
+			});
+			for (const [caller, call] of Object.entries(UNREAD_BY)) {
+				await runInCall(callerAt({ held: [readAction(Access.private)], principal: ALICE }), () => store.create(madeBy(caller, ALICE)));
+				const writes: Record<string, () => Promise<unknown>> = {
+					"a removal": () => store.remove({ label: MARK, id: caller }),
+					"a merge that names another maker": () => store.merge(madeBy(caller, BOB)),
+				};
+				for (const [write, act] of Object.entries(writes)) await expect(runInCall(call, act), `${write} by ${caller}`).rejects.toMatchObject(refusalOf(MARK, caller));
+				const batched = await runInCall(call, () => store.writeMany([{ verb: WRITE_VERB.merge, node: madeBy(caller, BOB) }]));
+				expect(batched, `a batch that names another maker by ${caller}`).toMatchObject([{ caused: refusalOf(MARK, caller) }]);
+				expect(await store.query({ namedGraph: MARK, subject: caller, predicate: LinkRelations.ATTRIBUTED_TO.rel }), caller).toMatchObject([{ object: ALICE }]);
+			}
 		});
 	});
 }

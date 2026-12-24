@@ -43,7 +43,7 @@ import {
 import { removeEach, writeRouted } from "@haibun/core/lib/records/pipelines/write-many.js";
 import { partDeclarationIn, restatesHeld, statesOnlyId, UNDECLARED_ID_FIELD, unitParts, type TPart } from "@haibun/core/lib/records/derivations/unit-parts.js";
 import { RecordVersions } from "@haibun/core/lib/records/pipelines/record-versions.js";
-import { assertWrittenAt, leveledUnit, SERVED_LEVELS, writtenRecordOf } from "@haibun/core/lib/records/derivations/write-levels.js";
+import { leveledUnit, SERVED_LEVELS, writtenRecordOf } from "@haibun/core/lib/records/derivations/write-levels.js";
 import type { TDeviceChange } from "../ports.js";
 
 /** Whether a quad marks its subject as a reference, which a read doesn't return. */
@@ -216,8 +216,7 @@ export class DeviceGraph implements TDeviceGraph {
 		);
 		const heldLevelOf = (name: TRecordName) => facts(heldOf.get(curieOf(name)) ?? [])[0]?.accessLevel;
 		// A page writes a record at the level its write states or the device holds, and doesn't write within a call of actuality.
-		const { parts } = leveledUnit(stated, heldLevelOf);
-		assertWrittenAt(parts, SERVED_LEVELS, heldLevelOf);
+		const { parts } = leveledUnit(stated, SERVED_LEVELS, heldLevelOf);
 		const read = parts.map((part) => ({ part, held: heldOf.get(curieOf(part)) ?? [] }));
 		// X-DECISION: a part that states what the device holds of its record writes nothing and leaves the record's version.
 		const written = read.filter(({ part, held }) => !restatesHeld(part, facts(held), this.declarations().of(part.label)?.id ?? UNDECLARED_ID_FIELD));

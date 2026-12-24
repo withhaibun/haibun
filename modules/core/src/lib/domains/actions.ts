@@ -258,6 +258,10 @@ export const writeAction = (level: AccessLevel): string => `${WRITE_PREFIX}${lev
 /** The bounds on a caller: what bounds its reads, and `held`, the actions it holds. */
 export type TAccessBound = TReadBound & { held: string | string[] | undefined };
 
+/** The bounds on a writer: those on the caller, and `readsRecords`, whether it reads any record. A ceiling bounds neither the instance's own
+ *  writes nor those of a caller without a read action, and the instance reads every record and that caller none. */
+export type TWriteBound = TAccessBound & { readonly readsRecords: boolean };
+
 /** The types a component's delegation names, as a refusal states them. */
 export const typesRead = (reads: readonly string[]): string => (reads.length === 0 ? "no type" : reads.join(", "));
 

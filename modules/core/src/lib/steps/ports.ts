@@ -3,7 +3,7 @@
  * store of quads that core's in-memory store and the backing stores implement.
  */
 import type { THaibunEvent, TArtifactEvent, THaibunLogLevel, TEventKind } from "../domains/protocol.js";
-import type { TAccessBound } from "../domains/actions.js";
+import type { TAccessBound, TWriteBound } from "../domains/actions.js";
 import type { z } from "zod";
 import type { AccessQueryLevel, TTypeLevels } from "../domains/resources.js";
 import type { TFeatureStep } from "./domains/stepper.js";
@@ -83,7 +83,7 @@ export interface IEventLogger {
  *  it writes. */
 export type TStoreLevels = {
 	bound: () => TAccessBound;
-	writeBound: () => TAccessBound;
+	writeBound: () => TWriteBound;
 	declared: (label: string) => TTypeLevels | undefined;
 	stepWrites: () => TStepWrites | undefined;
 	currentStep: () => string | undefined;
