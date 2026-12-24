@@ -1,18 +1,22 @@
 /**
  * Compiles a class expression to the filters a store's index runs: a named class that is a type the store holds is the type it
  * reads, a field's or a relation's `value` is `eq`, an `or` of one property's values is `in`, a facet is a comparison, and a
- * `pattern` of plain text is `contains`, or `startsWith` where it is anchored at the start. The rest, a subclass, `some` over a relation, `inverse`, a field the type doesn't
- * declare or a pattern that isn't plain text, needs entailment, so the reasoner reads it. The result states each part in
+ * `pattern` of plain text is `contains`, or `startsWith` where it is anchored at the start. A relation's filter names the relations
+ * beneath it too, since a link of one of them is a link of it. The rest, a subclass, `some` over a relation, `inverse`, a field the
+ * type doesn't declare or a pattern that isn't plain text, needs entailment, so the reasoner reads it. The result states each part in
  * Manchester syntax, so a page and a proof name where it ran.
  */
 import { itemAt } from "../../domains/item-at.js";
 import type { TRan, TSearchCondition } from "../../steps/domains/quad-types.js";
 import { allOf, FACET, idOfAddress, manchesterOf, textComparison, type TClassExpression, type TFacet } from "../domains/class-expression.js";
+import { relationsBeneath } from "./filter-targets.js";
 
 /** A compiled expression: the type it reads, the filters the index runs, the part the reasoner entails, and where each ran. */
 export type TCompiledExpression = { label?: string; filters: TSearchCondition[]; entailed?: TClassExpression; ran: TRan };
-/** The types a store holds, and the fields and relations a filter of each names. */
-export type TFilterable = { types: readonly string[]; fieldsOf: (label: string) => readonly string[] };
+/** The types a store holds, the fields and relations a filter of each names, and the shared vocabulary's relation that classifies each of its relations. */
+export type TFilterable = { types: readonly string[]; fieldsOf: (label: string) => readonly string[]; relsOf: (label: string) => Readonly<Record<string, string>> };
+/** What a filter of one type names: its fields and relations, and what classifies each relation. */
+type TNamed = { fields: readonly string[]; rels: Readonly<Record<string, string>> };
 
 /** The comparison each ordering facet runs as. */
 const COMPARED: Record<Exclude<TFacet, typeof FACET.pattern>, TSearchCondition["operator"]> = {
@@ -22,19 +26,26 @@ const COMPARED: Record<Exclude<TFacet, typeof FACET.pattern>, TSearchCondition["
 	[FACET.below]: "lt",
 };
 
-/** Returns the filters of a restriction the index runs on `fields`, or undefined where it needs entailment. */
-function filtersOf(part: TClassExpression, fields: readonly string[]): TSearchCondition[] | undefined {
+/** Returns the condition that a record links to `address` through `relation` or a relation beneath it, or, where `relation` is a field and not a relation, holds its id. */
+function linkedTo(relation: string, address: string, { rels }: TNamed): TSearchCondition {
+	if (!(relation in rels)) return { predicate: relation, operator: "eq", value: idOfAddress(address) };
+	const beneath = relationsBeneath(relation, rels);
+	return { predicate: relation, operator: "eq", value: address, ...(beneath.length === 0 ? {} : { beneath }) };
+}
+
+/** Returns the filters of a restriction the index runs on what a filter of the type names, or undefined where it needs entailment. */
+function filtersOf(part: TClassExpression, named: TNamed): TSearchCondition[] | undefined {
 	if ("or" in part) {
-		const each = part.or.map((alternative) => filtersOf(alternative, fields));
-		const predicates = new Set(each.map((held) => (held?.length === 1 && held[0]?.operator === "eq" ? held[0].predicate : undefined)));
-		const [predicate] = predicates;
-		if (predicates.size !== 1 || predicate === undefined) return undefined;
-		const values = each.flatMap((held) => (held === undefined ? [] : held.map(({ value }) => value)));
-		return [{ predicate, operator: "in", value: itemAt(values, 0), values }];
+		const each = part.or.map((alternative) => filtersOf(alternative, named));
+		const equal = each.flatMap((held) => (held?.length === 1 && held[0]?.operator === "eq" ? held : []));
+		const { predicate, beneath } = equal.length === 0 ? {} : itemAt(equal, 0);
+		if (equal.length !== each.length || predicate === undefined || equal.some((held) => held.predicate !== predicate)) return undefined;
+		const values = equal.map(({ value }) => value);
+		return [{ predicate, operator: "in", value: itemAt(values, 0), values, ...(beneath === undefined ? {} : { beneath }) }];
 	}
-	if (!("property" in part) || part.inverse || !fields.includes(part.property)) return undefined;
+	if (!("property" in part) || part.inverse || !named.fields.includes(part.property)) return undefined;
 	if ("literal" in part) return [{ predicate: part.property, operator: "eq", value: part.literal.lexical }];
-	if ("value" in part) return [{ predicate: part.property, operator: "eq", value: idOfAddress(part.value) }];
+	if ("value" in part) return [linkedTo(part.property, part.value, named)];
 	if (!("range" in part)) return undefined;
 	const facets = part.range.facets.map(({ facet, literal }) => {
 		if (facet !== FACET.pattern) return { predicate: part.property, operator: COMPARED[facet], value: literal.lexical };
@@ -50,12 +61,12 @@ export function compiledExpression(expression: TClassExpression, label: string |
 	const parts = "and" in expression ? expression.and : [expression];
 	const typed = parts.flatMap((part) => ("named" in part && filterable.types.includes(part.named) && (label === undefined || label === part.named) ? [part.named] : []));
 	const read = label === undefined ? typed[0] : label;
-	const fields = read === undefined ? [] : filterable.fieldsOf(read);
+	const names: TNamed = read === undefined ? { fields: [], rels: {} } : { fields: filterable.fieldsOf(read), rels: filterable.relsOf(read) };
 	const indexed: TClassExpression[] = [];
 	const entailed: TClassExpression[] = [];
 	const filters: TSearchCondition[] = [];
 	for (const part of parts) {
-		const held = "named" in part ? (part.named === read ? [] : undefined) : filtersOf(part, fields);
+		const held = "named" in part ? (part.named === read ? [] : undefined) : filtersOf(part, names);
 		if (held === undefined) entailed.push(part);
 		else {
 			indexed.push(part);

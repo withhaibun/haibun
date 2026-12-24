@@ -59,6 +59,7 @@ import {
 	ID_PREFIX_TYPES_REFUSAL,
 	idPrefixLimitRefusal,
 	idPrefixStatedRefusal,
+	notBeneathRefusal,
 	notHeldTypeRefusal,
 	NOTHING_NAMED,
 	reachingOverLimitRefusal,
@@ -94,6 +95,8 @@ export const CONFORMANCE_RELATIONS = {
 	inReplyTo: LinkRelations.IN_REPLY_TO.rel,
 	cites: LinkRelations.CITES.rel,
 } as const;
+/** A relation of the shared vocabulary beneath `inReplyTo`, which no type of the suite declares. */
+const NARRATE = LinkRelations.NARRATE.rel;
 
 /** When each record the fixture writes was created, which every persisted type states. */
 const CREATED_AT = "2026-01-01T00:00:00.000Z";
@@ -876,6 +879,20 @@ export function describeQuadStore(
 				await relate("c1", MENTIONS);
 				const page = await store.readRecords(query({ accessLevel: AccessQuery.all, label: MEMO, filters: [{ predicate: MENTIONS, operator: "eq", value: "i1" }] }));
 				expect(idsOf(page.vertices)).toEqual(["c1"]);
+			});
+
+			it("compares a relation filter by the relations it lists beneath its own, one the type doesn't declare among them, and refuses a relation that isn't beneath it", async () => {
+				await held(["c1", "c2", "c3"]);
+				await relate("c1", IN_REPLY_TO);
+				await relate("c2", NARRATE);
+				await relate("c3", CITES);
+				const replying = (listed: Partial<TSearchCondition>) =>
+					store.readRecords(
+						query({ accessLevel: AccessQuery.all, label: MEMO, filters: [{ predicate: IN_REPLY_TO, operator: "eq", value: curieOf({ label: ISSUE, id: "i1" }), ...listed }] }),
+					);
+				expect(idsOf((await replying({})).vertices), "a filter that lists none").toEqual(["c1"]);
+				expect(idsOf((await replying({ beneath: [NARRATE] })).vertices).sort()).toEqual(["c1", "c2"]);
+				await expect(replying({ beneath: [CITES] })).rejects.toThrow(notBeneathRefusal(MEMO, CITES, IN_REPLY_TO));
 			});
 
 			describe("finds the memos a relation filter names", () => {

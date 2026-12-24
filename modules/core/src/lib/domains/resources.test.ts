@@ -399,6 +399,13 @@ describe("roleRels: the ontology-derived role-attribution predicate set", () => 
 		expect(isSubPropertyOf(LinkRelations.WAS_ATTRIBUTED_TO.rel, LinkRelations.IN_ROLE_OF.rel)).toBe(true);
 		expect(isSubPropertyOf(LinkRelations.IN_ROLE_OF.rel, LinkRelations.WAS_ATTRIBUTED_TO.rel)).toBe(false);
 	});
+
+	it("declares each vocabulary's term for whom a record is attributed to beneath prov:wasAttributedTo, and neither who performs a task nor whom a record is for", () => {
+		const { ATTRIBUTED_TO, AUTHOR, AS_ACTOR, PERFORMED_BY, AGENT, FORECAST_AGENT, ADDRESSED_TO, AUDIENCE } = LinkRelations;
+		const attribution = ({ rel }: { rel: string }): boolean => isSubPropertyOf(rel, LinkRelations.WAS_ATTRIBUTED_TO.rel);
+		expect([ATTRIBUTED_TO, AUTHOR, AS_ACTOR].map(attribution)).toEqual([true, true, true]);
+		expect([PERFORMED_BY, AGENT, FORECAST_AGENT, ADDRESSED_TO, AUDIENCE].map(attribution)).toEqual([false, false, false, false, false]);
+	});
 });
 
 describe("fromActor / toActor: the directional actor split under inRoleOf", () => {

@@ -45,7 +45,7 @@ import {
 } from "../../domains/resources.js";
 import { statedLevel } from "../../domains/access-levels.js";
 import { keysetRefusal, ownedEdges, readFromRecords, recordKeyOf, recordsOfQuads, type TReadDeclaration, type TReadDeclarations } from "../derivations/read-records.js";
-import { filterTargets } from "../derivations/filter-targets.js";
+import { comparedRelations, filterTargets } from "../derivations/filter-targets.js";
 import { curieOf, type TRecordName } from "../domains/unit.js";
 import { readIdOf } from "../derivations/record-iri.js";
 import { unreadLevelRefusal } from "../derivations/write-levels.js";
@@ -102,31 +102,34 @@ function isScalar(declared: TReadDeclaration, field: string): boolean {
 	return kind !== undefined && SCALAR_KINDS.includes(kind);
 }
 
-/** Returns the objects of the quads that a record a filter finds holds one of, or undefined where the filter doesn't narrow a read through a store's index. An `eq`
+/** The quads that a record a filter finds holds one of: the objects of each predicate the filter compares. */
+type TNarrowing = ReadonlyArray<{ predicate: string; objects: readonly unknown[] }>;
+
+/** Returns the objects of the quads that a record a filter finds holds one of, by predicate, or undefined where the filter doesn't narrow a read through a store's index. An `eq`
  *  and an `in` of few values narrow. A relation's quads hold the ids of the targets the filter names. A field of another kind than a scalar may hold a value whose text
  *  equals the filter's without a quad that holds the filter's value, so its records are found by a read of the type, as are those of an open relation that may state an
  *  IRI in such a field. A record's level may be its quads' and not a field, so a filter on the level doesn't narrow. */
-function narrowingObjects(filter: TSearchCondition, label: string, declared: TReadDeclaration, types: readonly string[]): unknown[] | undefined {
+function narrowingObjects(filter: TSearchCondition, label: string, declared: TReadDeclaration, types: readonly string[]): TNarrowing | undefined {
 	const { predicate, operator } = filter;
 	const values = valuesNamed(filter);
 	if (predicate === LinkRelations.ACCESS_LEVEL.rel || (operator !== "eq" && operator !== "in") || values.length > MAX_NARROWING_VALUES) return undefined;
-	const ranges = declared.surface.references[predicate];
-	if (ranges === undefined) return isScalar(declared, predicate) ? values.flatMap(heldAs) : undefined;
-	const { records, ids, open } = filterTargets(label, predicate, ranges, types, values);
-	if (open && ids.length > 0 && !isScalar(declared, predicate)) return undefined;
-	return [...records.map(({ id }) => id), ...ids];
+	const { references } = declared.surface;
+	if (!(predicate in references)) return isScalar(declared, predicate) ? [{ predicate, objects: values.flatMap(heldAs) }] : undefined;
+	const compared = comparedRelations(references, filter).map(({ relation, ranges }) => ({ relation, targets: filterTargets(label, relation, ranges, types, values) }));
+	if (compared.some(({ relation, targets: { ids, open } }) => open && ids.length > 0 && !isScalar(declared, relation))) return undefined;
+	return compared.map(({ relation, targets: { records, ids } }) => ({ predicate: relation, objects: [...records.map(({ id }) => id), ...ids] }));
 }
 
-/** Reads the subjects of `label` whose `predicate` holds one of `objects`, by a read of each, which a store reads through its index of a graph, a predicate and an object. */
-async function subjectsHolding(label: string, predicate: string, objects: readonly unknown[], read: TPatternRead): Promise<Set<string>> {
-	const held = await Promise.all([...new Set(objects)].map((object) => read({ namedGraph: label, predicate, object })));
+/** Reads the subjects of `label` that hold one of the quads of `narrowing`, by a read of each, which a store reads through its index of a graph, a predicate and an object. */
+async function subjectsHolding(label: string, narrowing: TNarrowing, read: TPatternRead): Promise<Set<string>> {
+	const held = await Promise.all(narrowing.flatMap(({ predicate, objects }) => [...new Set(objects)].map((object) => read({ namedGraph: label, predicate, object }))));
 	return new Set(held.flat().map(({ subject }) => subject));
 }
 
-/** Reads the quads of the records of `label` that hold an object of each predicate of `narrowing`. The page a read returns is
+/** Reads the quads of the records of `label` that hold a quad each filter of `narrowing` names. The page a read returns is
  *  still filtered, ordered and levelled by `readFromRecords`, so these quads hold at least the records the page holds. */
-async function quadsOfNarrowed(label: string, narrowing: ReadonlyArray<{ predicate: string; objects: readonly unknown[] }>, read: TPatternRead): Promise<TQuad[]> {
-	const [first, ...rest] = (await Promise.all(narrowing.map(({ predicate, objects }) => subjectsHolding(label, predicate, objects, read)))).sort((a, b) => a.size - b.size);
+async function quadsOfNarrowed(label: string, narrowing: readonly TNarrowing[], read: TPatternRead): Promise<TQuad[]> {
+	const [first, ...rest] = (await Promise.all(narrowing.map((ofFilter) => subjectsHolding(label, ofFilter, read)))).sort((a, b) => a.size - b.size);
 	const subjects = first === undefined ? [] : [...first].filter((subject) => rest.every((holding) => holding.has(subject)));
 	return quadsOfSubjects(
 		subjects.map((subject) => ({ graph: label, subject })),
@@ -172,11 +175,8 @@ export async function quadsOfRead(query: TGraphQuery, read: TPatternRead, declar
 	if (query.idPrefix !== undefined) return (await Promise.all((query.types ?? []).map((namedGraph) => read({ namedGraph })))).flat();
 	if (label === undefined) return [];
 	const declared = declarations.of(label);
-	const filters =
-		declared === undefined || query.filters === undefined
-			? []
-			: query.filters.map((filter) => ({ ...filter, objects: narrowingObjects(filter, label, declared, declarations.types) }));
-	const narrowing = filters.flatMap(({ predicate, objects }) => (objects === undefined ? [] : [{ predicate, objects }]));
+	const filters = declared === undefined || query.filters === undefined ? [] : query.filters.map((filter) => narrowingObjects(filter, label, declared, declarations.types));
+	const narrowing = filters.filter((ofFilter) => ofFilter !== undefined);
 	return narrowing.length === 0 ? read({ namedGraph: label }) : quadsOfNarrowed(label, narrowing, read);
 }
 

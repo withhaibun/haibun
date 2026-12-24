@@ -90,8 +90,8 @@ const addresseesOf = (v: TThreadVertex, label: string, typeOf: ReadonlyMap<strin
 		return persistedAs === undefined ? [] : [{ persistedAs, id: targetId }];
 	});
 
-/** Whether a field's relation states who sent a record: `attributedTo`, or a relation beneath it. */
-const isAttribution = (rel: string | undefined): boolean => rel !== undefined && isSubPropertyOf(rel, LinkRelations.ATTRIBUTED_TO.rel);
+/** Whether a field's relation states who sent a record: `wasAttributedTo`, or a relation beneath it. */
+const isAttribution = (rel: string | undefined): boolean => rel !== undefined && isSubPropertyOf(rel, LinkRelations.WAS_ATTRIBUTED_TO.rel);
 
 export class ShuThreadColumn extends ShuElement<typeof ThreadColumnSchema> {
 	static attributeFields = SHOW_CONTROLS_FIELD;

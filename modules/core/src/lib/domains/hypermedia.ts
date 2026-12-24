@@ -222,8 +222,8 @@ export function typeDescribedBy(domains: Record<string, TRegisteredDomain>, labe
 }
 
 /**
- * The rels naming what a record is about, who it involves and what context it states. A reader names one of those
- * when they search.
+ * The rels naming what a record is about, who controls it and what context it states. A reader names one of those, or
+ * a party the record involves (`INVOLVING_RELS`), when they search.
  *
  * An allowlist rather than a list of exceptions: a rel added later states a new kind of value, and a search reading
  * every rel it doesn't yet exclude would read that one. Times, a level, a place in a run and a media type each name
@@ -242,12 +242,14 @@ const SEARCHED_RELS: ReadonlySet<string> = new Set([
 	LinkRelations.NAME.rel,
 	LinkRelations.PREF_LABEL.rel,
 	LinkRelations.CONTENT.rel,
-	LinkRelations.ATTRIBUTED_TO.rel,
-	LinkRelations.ADDRESSED_TO.rel,
-	LinkRelations.AUDIENCE.rel,
+	LinkRelations.CONTROLLER.rel,
 	LinkRelations.CONTEXT.rel,
 	LinkRelations.INVOCATION_TARGET.rel,
 ]);
+/** The relations beneath which a relation names whom a record involves: the party it is attributed to, and the party it is for. */
+const INVOLVING_RELS: readonly string[] = [LinkRelations.WAS_ATTRIBUTED_TO.rel, LinkRelations.TO_ACTOR.rel];
+/** Whether a text search reads a field that `rel` classifies. */
+const isSearchedRel = (rel: string): boolean => SEARCHED_RELS.has(rel) || INVOLVING_RELS.some((involving) => isSubPropertyOf(rel, involving));
 
 /** Whether a schema field holds text: a string, or a list of strings such as a message's recipients. A bounded value
  *  reports its own kind, so a date, an enum and a literal each report that rather than a string, and only a field a
@@ -269,9 +271,7 @@ export function searchableFields(domain: { schema: z.ZodType | undefined; topolo
 	const edgeFields = Object.entries(topologyEdges(domain.topology))
 		.filter(([field]) => shape[field] !== undefined)
 		.map(([field, def]) => ({ field, rel: edgeRelOf(field, def) }));
-	const searched = [...properties, ...edgeFields].filter(
-		({ field, rel }) => rel !== undefined && SEARCHED_RELS.has(rel) && (shape[field] === undefined || isTextField(shape[field])),
-	);
+	const searched = [...properties, ...edgeFields].filter(({ field, rel }) => rel !== undefined && isSearchedRel(rel) && (shape[field] === undefined || isTextField(shape[field])));
 	return searched.map(({ field }) => field).sort();
 }
 
@@ -293,8 +293,11 @@ export function querySurface(domain: { schema: z.ZodType | undefined; topology: 
 		...searchableFields(domain).map((field): [string, TReachedBy] => [field, REACHED_BY.search]),
 	];
 	const properties = Object.fromEntries([...Map.groupBy(reached, ([field]) => field)].map(([field, held]) => [field, held.map(([, by]) => by)]));
-	const references = Object.fromEntries((domain.topology.edges === undefined ? [] : Object.entries(domain.topology.edges)).map(([relation, edge]) => [relation, edgeRanges(edge)]));
-	return QuerySurfaceSchema.parse({ label: domain.topology.persistedAs, properties, references });
+	const label = domain.topology.persistedAs;
+	const edges = Object.entries(topologyEdges(domain.topology));
+	const references = Object.fromEntries(edges.map(([relation, edge]) => [relation, edgeRanges(edge)]));
+	const rels = Object.fromEntries(edges.map(([relation, edge]) => [relation, declaredEdgeRel(label, relation, edge)]));
+	return QuerySurfaceSchema.parse({ label, properties, references, rels });
 }
 
 /** A rel's declared `rdfs:subPropertyOf` parent(s) (the canonical LinkRelations declaration), mapped to their term

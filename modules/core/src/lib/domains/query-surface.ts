@@ -17,12 +17,14 @@ export type TReachedBy = (typeof REACHED_BY)[keyof typeof REACHED_BY];
  *
  * A reference read names a record and returns the records pointing at it, so a reader finding the messages a party sent
  * names the party and the relation a message points through, with the message type as the label. The relations and
- * their types are what that read takes.
+ * their types are what that read takes. `rels` states the shared vocabulary's relation that classifies each, so an expression
+ * over a relation also reads the relations beneath it.
  */
 export const QuerySurfaceSchema = z.object({
 	label: z.string(),
 	properties: z.record(z.string(), z.array(z.enum([REACHED_BY.filter, REACHED_BY.search]))),
 	references: z.record(z.string(), z.array(z.string()).min(1)),
+	rels: z.record(z.string(), z.string()),
 });
 export type TQuerySurface = z.infer<typeof QuerySurfaceSchema>;
 

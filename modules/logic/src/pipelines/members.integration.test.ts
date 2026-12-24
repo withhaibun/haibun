@@ -9,6 +9,7 @@ import { Access, GeneratedAtTimeSchema, UNSERVED_RECORDS, LinkRelations, AccessQ
 import { directStaleRecordsPorts } from "@haibun/core/lib/test/stale-records-ports.js";
 import { storeOfDomains } from "@haibun/core/lib/test/declared-types.js";
 import type { IQuadStore } from "@haibun/core/lib/steps/ports.js";
+import { referenceTo } from "@haibun/core/lib/records/domains/unit.js";
 import { PAGE_ROWS, pageBound } from "@haibun/core/lib/quad-types.js";
 import { reasoner } from "../root.js";
 import { countedMembers, entailedMembers, expressionCompletions, subsumes, truncationOf } from "./members.js";
@@ -45,6 +46,9 @@ const typeOf = (persistedAs: string, type: string) =>
 				about: { rel: LinkRelations.PART_OF.rel, range: STEP },
 				cites: { rel: LinkRelations.CONFORMS_TO.rel, range: STEP, reference: true },
 				by: { rel: LinkRelations.ATTRIBUTED_TO.rel, range: STEP },
+				[LinkRelations.WAS_ATTRIBUTED_TO.rel]: { rel: LinkRelations.WAS_ATTRIBUTED_TO.rel, range: STEP, reference: true },
+				[LinkRelations.IN_REPLY_TO.rel]: { rel: LinkRelations.IN_REPLY_TO.rel, range: STEP, reference: true },
+				[LinkRelations.NARRATE.rel]: { rel: LinkRelations.NARRATE.rel, range: STEP, reference: true },
 			},
 		},
 	});
@@ -119,6 +123,7 @@ describe("entailedMembers", () => {
 		await store.merge({ "@type": NOTE, "@id": "n2", by: "s1", generatedAtTime: "2026-07-01T00:00:00.000Z", accessLevel: Access.private });
 		const found = foundIn(store);
 		expect(await found(`${LinkRelations.FROM_ACTOR.rel} some Step`)).toEqual(["Note:n2"]);
+		expect(await found(`${LinkRelations.WAS_ATTRIBUTED_TO.rel} some Step`), "a term of another vocabulary for whom a record is attributed to").toEqual(["Note:n2"]);
 		expect(await found(`inverse ${LinkRelations.FROM_ACTOR.rel} some Note`)).toEqual(["Step:s1"]);
 	});
 
@@ -148,14 +153,14 @@ describe("expressionCompletions", () => {
 	});
 });
 
-describe("a record query's expression", () => {
-	/** A world whose prover entails members through the reasoner, over the store a test writes. */
-	const worldOver = (store: IQuadStore) =>
-		({
-			domains,
-			runtime: { records: UNSERVED_RECORDS, prover: { entailed: (_world: unknown, text: string) => entailedMembers(reasoner(), store, domains, UNSERVED_RECORDS, text) } },
-		}) as unknown as TWorld;
+/** A world whose prover entails members through the reasoner, over the store a test writes. */
+const worldOver = (store: IQuadStore) =>
+	({
+		domains,
+		runtime: { records: UNSERVED_RECORDS, prover: { entailed: (_world: unknown, text: string) => entailedMembers(reasoner(), store, domains, UNSERVED_RECORDS, text) } },
+	}) as unknown as TWorld;
 
+describe("a record query's expression", () => {
 	it("runs a field's value on the store's index, and the part that needs entailment through the reasoner, stating where each ran", { timeout: 30_000 }, async () => {
 		const store = await storeWith();
 		for (const [predicate, object] of [
@@ -170,6 +175,36 @@ describe("a record query's expression", () => {
 		expect(await read('kind value "kept"')).toMatchObject({ vertices: [{ id: "n2" }], ran: { index: 'kind value "kept"' } });
 		expect(await read("about some Step")).toMatchObject({ vertices: [{ id: "n1" }], ran: { reasoner: "about some Step" } });
 		expect(await read("about only Step")).toMatchObject({ refused: expect.stringMatching(/uses `only`/) });
+	});
+});
+
+describe("a relation that a type states beside a relation beneath it", () => {
+	/** A store of three notes that reach the step s1: one through the relation, one through a relation beneath it, and one through neither. */
+	const reachingBy = async (relation: string, beneath: string): Promise<IQuadStore> => {
+		const store = await storeWith();
+		for (const [id, edge] of [
+			["n2", { [relation]: referenceTo(STEP, "s1") }],
+			["n3", { [beneath]: referenceTo(STEP, "s1") }],
+			["n4", {}],
+		] as const)
+			await store.merge({ "@type": NOTE, "@id": id, ...edge, generatedAtTime: "2026-07-01T00:00:00.000Z", accessLevel: Access.private });
+		return store;
+	};
+	const read = async (store: IQuadStore, expression: string) => {
+		const page = await readRecordQuery(
+			worldOver(store),
+			{ accessLevel: AccessQuery.all, label: NOTE, expression, bound: pageBound(PAGE_ROWS) },
+			(query) => store.readRecords(query),
+			directStaleRecordsPorts(store, domains),
+		);
+		return "vertices" in page ? page.vertices.map(({ id }) => id).sort() : page;
+	};
+
+	it.each([
+		["a reply", LinkRelations.IN_REPLY_TO.rel, LinkRelations.NARRATE.rel],
+		["whom a record is attributed to", LinkRelations.WAS_ATTRIBUTED_TO.rel, "by"],
+	])("is read through both, for %s", { timeout: 30_000 }, async (_named, relation, beneath) => {
+		expect(await read(await reachingBy(relation, beneath), `${relation} value ${STEP}:s1`)).toEqual(["n2", "n3"]);
 	});
 });
 

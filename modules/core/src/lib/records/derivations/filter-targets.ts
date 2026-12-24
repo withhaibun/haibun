@@ -5,9 +5,37 @@
  */
 import { edgeReach } from "../../domains/domain-topology.js";
 import { isAbsoluteIri } from "../../domains/iri.js";
+import { isSubPropertyOf, RESOURCE_LABEL } from "../../domains/resources.js";
+import { statementPredicates } from "../../steps/derivations/statement-predicates.js";
+import type { TSearchCondition } from "../../steps/domains/quad-types.js";
 import { refusalError } from "../../transport/domains/rpc-wire.js";
 import { fieldRefusal } from "../../domains/refusal-terms.js";
 import { recordOfCurie, type TRecordName } from "../domains/unit.js";
+
+/** Returns the names under which a record states `property`, where `rels` classifies the fields of the record's type: each field, and each relation of the shared vocabulary,
+ *  which a record of any type may state, that is `property` or beneath it (`rdfs:subPropertyOf`). A field that its type classifies as another relation is stated under its own
+ *  name alone, and a name that nothing states has none. */
+export function namesStating(property: string, rels: Readonly<Record<string, string>>): string[] {
+	const own = rels[property];
+	if (own !== undefined && own !== property) return [property];
+	const stated = { ...Object.fromEntries(statementPredicates().map((rel) => [rel, rel])), ...rels };
+	return Object.entries(stated).flatMap(([name, rel]) => (isSubPropertyOf(rel, property) ? [name] : []));
+}
+
+/** Returns the relations beneath `relation`, one of a type's own that `rels` classifies, that a record of the type may state. */
+export const relationsBeneath = (relation: string, rels: Readonly<Record<string, string>>): string[] =>
+	relation in rels ? namesStating(relation, rels).filter((name) => name !== relation) : [];
+
+/** Returns the relations that a filter of a type whose relations reach `references` compares, each with its ranges: the relation it names, and each beneath it. A
+ *  relation that the type doesn't declare is one of the shared vocabulary, which reaches any record. */
+export const comparedRelations = (
+	references: Readonly<Record<string, readonly string[]>>,
+	{ predicate, beneath }: Pick<TSearchCondition, "predicate" | "beneath">,
+): { relation: string; ranges: readonly string[] }[] =>
+	[predicate, ...(beneath === undefined ? [] : beneath)].map((relation) => {
+		const ranges = references[relation];
+		return { relation, ranges: ranges === undefined ? [RESOURCE_LABEL] : ranges };
+	});
 
 /** The targets a relation filter names: records by type and id, and ids that a record of any type in `reaches` may hold. Where the relation is `open`,
  *  each of `ids` is an IRI, which the filtered record may also state as the value of its field, as it does for an IRI no record has as its id. */

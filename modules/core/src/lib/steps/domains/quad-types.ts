@@ -37,6 +37,9 @@ export const SearchConditionSchema = z
 		/** The values of an `in` condition: the field holds any one of them. A view of three levels sends one condition with
 		 *  three values in place of three conditions. */
 		values: z.array(z.string()).optional(),
+		/** The relations beneath the relation `predicate` (`rdfs:subPropertyOf`) that the condition compares as well: a link of one of them is a link of
+		 *  `predicate`, so a record that states either satisfies it. A condition without them compares the relation `predicate` alone. */
+		beneath: z.array(z.string().min(1)).min(1).optional(),
 	})
 	.strict();
 export type TSearchCondition = z.infer<typeof SearchConditionSchema>;

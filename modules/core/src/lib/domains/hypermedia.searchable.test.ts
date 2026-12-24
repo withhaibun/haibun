@@ -91,6 +91,14 @@ describe("the fields a text search reads", () => {
 		expect(searchableFields({ schema, topology }), "a list of recipients is text, since each recipient is a string").toEqual(["folder", "from", "to"]);
 	});
 
+	it("reads each field that names whom a record is attributed to, whom it is for or who controls it, whatever vocabulary's term names them, and not who performed it", () => {
+		const { IDENTIFIER, WAS_ATTRIBUTED_TO, AS_ACTOR, TO_ACTOR, CONTROLLER, PERFORMED_BY } = LinkRelations;
+		const named = { owner: WAS_ATTRIBUTED_TO.rel, liker: AS_ACTOR.rel, holder: TO_ACTOR.rel, controller: CONTROLLER.rel };
+		const properties = { id: IDENTIFIER.rel, ...named, ran: PERFORMED_BY.rel };
+		const schema = z.object(Object.fromEntries(Object.keys(properties).map((field) => [field, z.string()])));
+		expect(searchableFields({ schema, topology: { persistedAs: "Involving", accessLevel: Access.private, id: "id", properties } })).toEqual(Object.keys(named).sort());
+	});
+
 	it("reads the name of a concept and the address a capability permits its actions at, which title their records", () => {
 		const schema = z.object({ id: z.string(), prefLabel: z.string(), invocationTarget: z.string() });
 		const topology: THypermediaTopology = {

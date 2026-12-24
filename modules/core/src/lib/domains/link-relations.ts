@@ -183,6 +183,7 @@ const PARENT_REL = {
 	inRoleOf: "inRoleOf",
 	fromActor: "fromActor",
 	toActor: "toActor",
+	wasAttributedTo: "wasAttributedTo",
 	cites: "cites",
 	startTime: "startTime",
 	endTime: "endTime",
@@ -201,7 +202,7 @@ export const LinkRelations = {
 	// schema.org: the ordered steps of a HowTo. A saved waypoint's wayfare holds the lines it runs in this rel.
 	STEP: { rel: "step", uri: SCHEMA_STEP, range: REL_RANGE.container },
 	PUBLISHED: { rel: "published", uri: AS_PUBLISHED, range: REL_RANGE.literal, subPropertyOf: PARENT_REL.startTime },
-	ATTRIBUTED_TO: { rel: "attributedTo", uri: AS_ATTRIBUTED_TO, range: REL_RANGE.iri, subPropertyOf: PARENT_REL.fromActor, rolePriority: 10 },
+	ATTRIBUTED_TO: { rel: "attributedTo", uri: AS_ATTRIBUTED_TO, range: REL_RANGE.iri, subPropertyOf: PARENT_REL.wasAttributedTo, rolePriority: 10 },
 	// The addressee of an act: a message's recipients, a question's addressee, or the requester to whom a decision responds.
 	// It is a toActor member, so an addressed act reads as a message from its attributed agent to its addressee.
 	ADDRESSED_TO: { rel: "addressedTo", uri: AS_TO, range: REL_RANGE.iri, subPropertyOf: PARENT_REL.toActor, rolePriority: 45 },
@@ -261,10 +262,12 @@ export const LinkRelations = {
 	LINKS_TO: { rel: "linksTo", uri: OA_HAS_BODY, range: REL_RANGE.iri },
 	// PROV-O: provenance and lineage
 	// Entity → the responsible Agent: the party a node is attributed to, or the instance that produced it. It is the
-	// provenance attribution edge. It is a role attribution through fromActor, and fromActor is a sub-property of the
-	// broad role super-property inRoleOf below. The polymorphic view's HypermediaRole grouping axis therefore derives it
-	// (see roleRels).
-	WAS_ATTRIBUTED_TO: { rel: "wasAttributedTo", uri: PROV_WAS_ATTRIBUTED_TO, range: REL_RANGE.iri, subPropertyOf: PARENT_REL.fromActor, rolePriority: 20 },
+	// provenance attribution edge, and the super-property of each relation that names whom a record is attributed to under a
+	// vocabulary's own term: a note's `as:attributedTo`, an article's `schema:author`, a Like's `as:actor`, a credential's issuer. A
+	// query over it finds whom a record of any type is attributed to. It is a role attribution through fromActor, and fromActor is a
+	// sub-property of the broad role super-property inRoleOf below. The polymorphic view's HypermediaRole grouping axis therefore
+	// derives it (see roleRels).
+	WAS_ATTRIBUTED_TO: { rel: PARENT_REL.wasAttributedTo, uri: PROV_WAS_ATTRIBUTED_TO, range: REL_RANGE.iri, subPropertyOf: PARENT_REL.fromActor, rolePriority: 20 },
 	// Agent → the agent it acts for: a key a delegation names acts for the key that signed the delegation.
 	HAD_PLAN: { rel: "hadPlan", uri: PROV_HAD_PLAN, range: REL_RANGE.iri },
 	ACTED_ON_BEHALF_OF: { rel: "actedOnBehalfOf", uri: PROV_ACTED_ON_BEHALF_OF, range: REL_RANGE.iri },
@@ -454,7 +457,7 @@ export const LinkRelations = {
 	// when the node carries several. Consumer-declared edges share this view ordering and carry their own rolePriority
 	// in their domain declarations.
 	PERFORMED_BY: { rel: "performedBy", uri: PROV_WAS_ASSOCIATED_WITH, range: REL_RANGE.iri, subPropertyOf: PARENT_REL.fromActor, rolePriority: 40 },
-	AUTHOR: { rel: "author", uri: SCHEMA_AUTHOR, range: REL_RANGE.iri, subPropertyOf: PARENT_REL.fromActor, rolePriority: 30 },
+	AUTHOR: { rel: "author", uri: SCHEMA_AUTHOR, range: REL_RANGE.iri, subPropertyOf: PARENT_REL.wasAttributedTo, rolePriority: 30 },
 	// The agent a planned row names as its owner, whose address the row's `Agent:` label states as the did of an Agent record.
 	AGENT: { rel: "agent", uri: SCHEMA_AGENT, range: REL_RANGE.iri, subPropertyOf: PARENT_REL.fromActor, rolePriority: 40 },
 	// The general destination actor: the party or point that receives an activity, such as the endpoint a request calls.
@@ -464,8 +467,9 @@ export const LinkRelations = {
 	// The direct object of an act, such as an edit's file. addressedTo holds the act's addressee and target holds its
 	// destination.
 	AS_OBJECT: { rel: "object", uri: AS_OBJECT, range: REL_RANGE.iri, subPropertyOf: PARENT_REL.toActor, rolePriority: 50 },
-	// The actor that performs an activity, such as the follower of a Follow, whose object is the actor it follows.
-	AS_ACTOR: { rel: "actor", uri: AS_ACTOR, range: REL_RANGE.iri, subPropertyOf: PARENT_REL.fromActor, rolePriority: 40 },
+	// The actor that performs an activity, such as the follower of a Follow, whose object is the actor it follows. The record of the
+	// activity is the actor's, so it is attributed to the actor.
+	AS_ACTOR: { rel: "actor", uri: AS_ACTOR, range: REL_RANGE.iri, subPropertyOf: PARENT_REL.wasAttributedTo, rolePriority: 40 },
 	SAME_AS: { rel: "sameAs", uri: SCHEMA_SAME_AS, range: REL_RANGE.iri },
 	REQUIRES: { rel: "requires", uri: DCTERMS_REQUIRES, range: REL_RANGE.iri, subPropertyOf: PARENT_REL.intervalAfter },
 	REPLACES: { rel: "replaces", uri: DCTERMS_REPLACES, range: REL_RANGE.iri },

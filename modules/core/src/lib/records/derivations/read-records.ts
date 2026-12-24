@@ -4,7 +4,7 @@
  * so a page holds the same records in the same order whichever store returns it.
  */
 import type { z } from "zod";
-import { filterTargets } from "./filter-targets.js";
+import { comparedRelations, filterTargets, relationsBeneath } from "./filter-targets.js";
 import { statedBound } from "../../steps/domains/query-bound.js";
 import {
 	COUNT_CEILING,
@@ -280,6 +280,7 @@ export function readDeclarationsOfCatalog(catalog: TConcernCatalog): TReadDeclar
 		if (!concern) return undefined;
 		const properties = Object.fromEntries(concern.queryable.map((field) => [field, [REACHED_BY.filter]]));
 		const references = Object.fromEntries(Object.entries(concern.edges).map(([relation, edge]) => [relation, edge.targets]));
+		const classified = Object.fromEntries(Object.entries(concern.edges).map(([relation, edge]) => [relation, edge.rel]));
 		const edges = edgeDeclarationsOf(
 			Object.fromEntries(Object.entries(concern.edges).map(([relation, { targets, owns, reference, functional }]) => [relation, { range: targets, owns, reference, functional }])),
 		);
@@ -287,7 +288,7 @@ export function readDeclarationsOfCatalog(catalog: TConcernCatalog): TReadDeclar
 		const rels = withUniversalLabel(Object.fromEntries(Object.entries(concern.properties).map(([field, prop]) => [field, prop.rel])));
 		return {
 			id: concern.idField,
-			surface: { label, properties, references },
+			surface: { label, properties, references, rels: classified },
 			defaultSort: concern.defaultOrder.field,
 			sortable: concern.sortable,
 			...(title ? { title } : {}),
@@ -404,19 +405,38 @@ export function unheldRelationRefusal(unheld: readonly string[], held: readonly 
 export const notHeldTypeRefusal = (label: string, held: readonly string[]): string =>
 	`${READ_RECORDS} reads a type this store holds, and ${label} isn't one of them. It holds ${held.join(", ")}`;
 
-/** Returns the types a store holds and, for each, the fields a filter compares and the relations it names, from each type's
- *  query surface. */
+/** Returns the types a store holds and, for each, the fields a filter compares, the relations it names and what classifies each relation, from
+ *  each type's query surface. */
 export const surfaceFilterable = (types: readonly string[], surfaceOf: (label: string) => TQuerySurface | undefined): TFilterable => ({
 	types,
 	fieldsOf: (label) => {
 		const surface = surfaceOf(label);
 		return surface === undefined ? [] : [...reachedBy(surface, REACHED_BY.filter), ...Object.keys(surface.references)];
 	},
+	relsOf: (label) => {
+		const surface = surfaceOf(label);
+		return surface === undefined ? {} : surface.rels;
+	},
 });
 
 /** Returns the types the declarations hold and, for each, the fields a filter compares and the relations it names. */
 export const filterableOf = (declarations: Pick<TReadDeclarations, "types" | "of">): TFilterable =>
 	surfaceFilterable(declarations.types, (label) => declarations.of(label)?.surface);
+
+/** Returns the text that refuses a filter whose `beneath` names a relation that isn't beneath the relation it compares. */
+export const notBeneathRefusal = (label: string, relation: string, predicate: string): string =>
+	`the filter on ${label}.${predicate} lists ${relation} beneath it, and ${relation} isn't a sub-property of ${predicate} that a ${label} record states. List in beneath only such sub-properties`;
+
+/** Returns the refusal of the first of `filters` that lists beneath its relation one that isn't, or undefined where each lists its relation's own sub-properties. */
+export function beneathRefusal({ label, rels }: TQuerySurface, filters: readonly Pick<TSearchCondition, "predicate" | "beneath">[]): string | undefined {
+	for (const { predicate, beneath } of filters) {
+		if (beneath === undefined) continue;
+		const held = relationsBeneath(predicate, rels);
+		const other = beneath.find((relation) => !held.includes(relation));
+		if (other !== undefined) return notBeneathRefusal(label, other, predicate);
+	}
+	return undefined;
+}
 
 /** Returns the text that refuses a comparison other than `eq` or `in` on a relation. */
 export const relationOperatorRefusal = (label: string, relation: string, operator: string): string =>
@@ -526,6 +546,8 @@ export function readRefusal(query: TGraphQuery, declarations: Pick<TReadDeclarat
 	if (sortBy === THREAD_ORDER) {
 		if (declared.threadEdges.length === 0) return unthreadedRefusal(label);
 	} else if (sortBy !== undefined && !declared.sortable.includes(sortBy)) return unsortedRefusal(label, sortBy, declared.sortable, searched);
+	const notBeneath = beneathRefusal(surface, filters);
+	if (notBeneath) return notBeneath;
 	const comparedRelation = filters.find(({ predicate, operator }) => relations.includes(predicate) && operator !== "eq" && operator !== "in");
 	if (comparedRelation) return relationOperatorRefusal(label, comparedRelation.predicate, comparedRelation.operator);
 	if (textQuery === undefined) return undefined;
@@ -726,16 +748,18 @@ function reached(records: readonly THeldRecord[], query: TGraphQuery): TReached[
 }
 
 /** Returns whether a record satisfies a filter of a read of `label`, whose relations reach the ranges `references` states among the types `persisted`: a field by its value, and a
- *  relation by the targets the filter names (`filterTargets`). */
+ *  relation, with those the filter states beneath it, by the targets the filter names (`filterTargets`). */
 function filterOf(filter: TSearchCondition, label: string, references: TQuerySurface["references"], persisted: readonly string[]): (record: THeldRecord) => boolean {
-	const relation = filter.predicate;
-	const ranges = references[relation];
-	if (ranges === undefined) return (record) => satisfies(record.fields[relation], filter);
-	const targets = filterTargets(label, relation, ranges, persisted, valuesNamed(filter));
-	const reaches = (edge: THeldEdge): boolean =>
-		edge.rel === relation && (targets.ids.includes(edge.id) || targets.records.some((named) => named.label === edge.label && named.id === edge.id));
-	const states = (held: unknown): boolean => targets.open && [held].flat().some((one) => typeof one === "string" && targets.ids.includes(one));
-	return (record) => record.edges.some(reaches) || states(record.fields[relation]);
+	if (!(filter.predicate in references)) return (record) => satisfies(record.fields[filter.predicate], filter);
+	const compared = comparedRelations(references, filter).map(({ relation, ranges }) => ({
+		relation,
+		targets: filterTargets(label, relation, ranges, persisted, valuesNamed(filter)),
+	}));
+	return (record) =>
+		compared.some(({ relation, targets: { records, ids, open } }) => {
+			const reaches = (edge: THeldEdge): boolean => edge.rel === relation && (ids.includes(edge.id) || records.some((named) => named.label === edge.label && named.id === edge.id));
+			return record.edges.some(reaches) || (open && [record.fields[relation]].flat().some((one) => typeof one === "string" && ids.includes(one)));
+		});
 }
 
 /** Returns the reached records of one type in `THREAD_ORDER`, each threaded under the records of its type its thread edges reach. */

@@ -38,6 +38,8 @@ export type TDeclaredType = {
 	/** The fields the type declares as sort fields, beside its time field and `generatedAtTime`, which order every type's records. */
 	sorts?: readonly string[];
 	relations?: Record<string, readonly string[]>;
+	/** The relation of the shared vocabulary that classifies each relation whose name isn't one of its own. */
+	rels?: Readonly<Record<string, string>>;
 	schema?: z.ZodType;
 	unique?: readonly (readonly string[])[];
 	/** The edges a write reads, where they own, reference or reach one record; else each relation is an edge to a held record. */
@@ -79,7 +81,7 @@ export function declaredTypes(types: Record<string, TDeclaredType>): TReadDeclar
 			const time = type.time === undefined ? LinkRelations.GENERATED_AT_TIME.rel : type.time;
 			const declared = {
 				id: type.id === undefined ? "id" : type.id,
-				surface: { label, properties, references },
+				surface: { label, properties, references, rels: Object.fromEntries(Object.keys(references).map((relation) => [relation, type.rels?.[relation] ?? relation])) },
 				defaultSort: time,
 				sortable: [...new Set([...(type.sorts === undefined ? [] : type.sorts), time, LinkRelations.GENERATED_AT_TIME.rel])].sort(),
 				edges,
@@ -104,11 +106,13 @@ export function declaredTypes(types: Record<string, TDeclaredType>): TReadDeclar
 export function declaredTypeOf({ schema, topology }: TDomainDefinition): [string, TDeclaredType] {
 	if (!isPersisted(topology)) throw new Error("a test declares a persisted type, and this definition doesn't persist one. Pass a persisted type's definition.");
 	const contents = contentFieldsOf(topology.properties);
+	const { references, rels } = querySurface({ schema, topology });
 	return [
 		topology.persistedAs,
 		{
 			id: topology.id,
-			relations: querySurface({ schema, topology }).references,
+			relations: references,
+			rels,
 			schema,
 			edges: edgeDeclarationsOf(topology.edges),
 			...(topology.keys === undefined ? {} : { keys: topology.keys }),

@@ -127,11 +127,20 @@ async function heldCompiled(scope: TReadScope, expression: TClassExpression, lab
 /** Returns an expression as the site reads it, in Manchester syntax. */
 const writtenFor = (expression: TClassExpression | string): string => (typeof expression === "string" ? expression : manchesterOf(expression));
 
+/** The fields of each type, its properties and its edges, by the relation that classifies each, as the catalog declares them. */
+const relsIn =
+	(catalog: TCatalog) =>
+	(label: string): Readonly<Record<string, string>> => {
+		const rels = catalog.fieldRels[label];
+		return rels === undefined ? {} : rels;
+	};
+
 /** The types the page holds and each one's fields and edges, as the catalog declares them. The store the page holds refuses a
  *  filter of a field it doesn't compare, as the site's does. */
 const heldFilterable = (catalog: TCatalog): TFilterable => ({
 	types: catalog.types,
-	fieldsOf: (label) => Object.keys(catalog.fieldRels[label] === undefined ? {} : catalog.fieldRels[label]),
+	fieldsOf: (label) => Object.keys(relsIn(catalog)(label)),
+	relsOf: (label) => Object.fromEntries(Object.entries(relsIn(catalog)(label)).filter(([field]) => catalog.edgeRanges[label]?.[field] !== undefined)),
 });
 
 /** Reads the rows `query` names from the site, as `rows` reads them. */
@@ -177,12 +186,11 @@ export function heldSelectedRecords(
 	{ accessLevel, queries }: { accessLevel: AccessQueryLevel; queries: Readonly<Record<string, string>> },
 ): Promise<TOnlyRecords> {
 	const catalog = scope.catalog();
-	const relOf = (type: string, property: string): string | undefined => catalog.fieldRels[type]?.[property];
 	const compile = async (label: string, expression: string): Promise<TSelectionCompiled> => {
 		try {
 			const { compiledExpression } = await scope.compiler();
 			const { filters, entailed } = compiledExpression(parseClassExpression(expression), label, heldFilterable(catalog));
-			const named = entailed === undefined ? undefined : [...heldMembers(entailed, label, await scope.held().all(), relOf)];
+			const named = entailed === undefined ? undefined : [...heldMembers(entailed, label, await scope.held().all(), relsIn(catalog))];
 			if (named?.length === 0) return { none: true };
 			return { query: GraphQuerySchema.parse({ label, filters, accessLevel, bound: pageBound(MAX_PAGE_ROWS), ...(named === undefined ? {} : { named }) }) };
 		} catch (err) {
