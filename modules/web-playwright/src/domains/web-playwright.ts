@@ -443,11 +443,13 @@ export const CAPTURE_VIEWPORTS = { wide: { width: 1440, height: 900 }, narrow: {
 export const ELEMENT_STATES = { focused: ":focus", checked: ':checked, [aria-checked="true"]' } as const;
 export type TElementState = keyof typeof ELEMENT_STATES;
 const ELEMENT_STATE_NAMES = Object.keys(ELEMENT_STATES) as TElementState[];
-/** The Chromium arguments that render WebGL on the machine's GPU through ANGLE, by the platform's own graphics API: Vulkan on
- *  Linux, where ANGLE ranks the devices and takes a discrete GPU before an integrated one, Metal on macOS and Direct3D 11 on
- *  Windows. A platform the table doesn't name renders in software. */
+/** The Chromium arguments that render WebGL on the machine's GPU through ANGLE, by the platform's own graphics API: EGL on
+ *  Linux, which follows the GPU driving the display, Metal on macOS and Direct3D 11 on Windows. Vulkan on Linux ranks devices
+ *  and takes a discrete GPU before an integrated one, but on a hybrid machine that GPU cannot present to a display driven by
+ *  the integrated one: ANGLE reports `BindToCurrentSequence failed`, the context is lost and the GPU process crashes. A
+ *  platform the table doesn't name renders in software. */
 export const GPU_GL_ARGS: Partial<Record<NodeJS.Platform, readonly string[]>> = {
-	linux: ["--use-gl=angle", "--use-angle=vulkan"],
+	linux: ["--use-gl=angle", "--use-angle=gl-egl"],
 	darwin: ["--use-gl=angle", "--use-angle=metal"],
 	win32: ["--use-gl=angle", "--use-angle=d3d11"],
 };

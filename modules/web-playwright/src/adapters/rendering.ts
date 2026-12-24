@@ -28,11 +28,41 @@ export async function launchRendering<T extends TLaunched>(platform: NodeJS.Plat
 	return await launch(SOFTWARE_GL_ARGS);
 }
 
-/** Whether a page the launch opens has a WebGL context. */
+/** Whether a page the launch opens renders a WebGL frame. A context alone is not proof: on a hybrid machine an ANGLE backend
+ *  can hand out a context on a GPU that cannot present to the display, losing it on the first frame, so the probe draws
+ *  frames and reads one back. */
 async function rendersWebGL(launched: TLaunched): Promise<boolean> {
 	const page = await launched.newPage();
 	try {
-		return await page.evaluate(() => document.createElement("canvas").getContext("webgl") !== null);
+		return await page.evaluate(async () => {
+			const canvas = document.createElement("canvas");
+			canvas.width = 16;
+			canvas.height = 16;
+			let lost = false;
+			canvas.addEventListener("webglcontextlost", (event) => {
+				lost = true;
+				event.preventDefault();
+			});
+			const gl = canvas.getContext("webgl2", { antialias: true, alpha: false, powerPreference: "high-performance" }) ?? canvas.getContext("webgl");
+			if (gl === null) return false;
+			const { promise, resolve } = Promise.withResolvers<void>();
+			let frames = 0;
+			const draw = () => {
+				if (lost) return resolve();
+				gl.viewport(0, 0, 16, 16);
+				gl.clearColor(1, 0, 0, 1);
+				gl.clear(gl.COLOR_BUFFER_BIT);
+				if (++frames >= 5) resolve();
+				else requestAnimationFrame(draw);
+			};
+			requestAnimationFrame(draw);
+			setTimeout(resolve, 2000);
+			await promise;
+			if (lost) return false;
+			const pixels = new Uint8Array(4);
+			gl.readPixels(8, 8, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+			return pixels[0] === 255 && pixels[3] === 255;
+		});
 	} finally {
 		await page.close();
 	}
