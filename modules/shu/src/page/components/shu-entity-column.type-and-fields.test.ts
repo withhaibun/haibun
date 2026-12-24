@@ -9,6 +9,7 @@ import { ShuEntityColumn, foldedTargets } from "./shu-entity-column.js";
 import { buildConcernCatalog } from "@haibun/core/lib/domains/hypermedia.js";
 import { mapDefinitionsToDomains } from "@haibun/core/lib/domains/domains.js";
 import { CONTEXT_DOCUMENT, contextDocumentAddress, HAIBUN_NS, LinkRelations, PROPERTY_HOLDS, SEQ_PATH_LABEL } from "@haibun/core/lib/domains/resources.js";
+import { HYPERMEDIA } from "@haibun/core/lib/domains/protocol.js";
 import { REF_DENOTES } from "@haibun/core/lib/domains/references.js";
 import { refHref } from "./ref-navigation.js";
 import { disclosure } from "./styles.js";
@@ -77,6 +78,14 @@ describe("shu-entity-column type and fields", () => {
 		if (!customElements.get("shu-spinner")) customElements.define("shu-spinner", class extends HTMLElement {});
 		// The page's one reader of the context document its site serves: every column of this file reads a field's term from it.
 		pagePinned(CONTEXT_DOCUMENT_KEY, () => ({ read: readServedContextDocument }));
+	});
+
+	it("is about no record where it shows products that don't state a type", async () => {
+		const el = await open({ [HYPERMEDIA.SUMMARY]: "3 found", count: 3 });
+		expect(el.presents()).toEqual([]);
+		expect(el.paneSubject()).toBeNull();
+		const widget = await open({ [HYPERMEDIA.TYPE]: "Widget", [HYPERMEDIA.SUMMARY]: "x1", name: "Example" });
+		expect(widget.presents()).toEqual([{ label: "Widget", id: "x1" }]);
 	});
 
 	it("holds the whole record as JSON in its details alone", async () => {

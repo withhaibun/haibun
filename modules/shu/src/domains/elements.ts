@@ -55,6 +55,9 @@ export const CLIENT_RING = 240;
  */
 export const STORED_TYPE_PROP = "vertexLabel";
 
+/** The key a related record carries the text of its Body under, which its card shows as its preview. */
+export const CARRIED_TEXT = "body";
+
 /** The hash params that carry a deep-link into the Unification view: the goal the view opens, or the waypoint it opens instead. The
  *  chain view and the projection's links write them. The Unification view and the chain view read them. */
 export const UNIFICATION_PARAM = { GOAL: "u-goal", WAYPOINT: "u-waypoint", CRITERION: "u-criterion", PLAN: "u-plan" } as const;

@@ -255,8 +255,8 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 	static persistFields = ["showAnnotations", "showControls", "openDisclosures"] as const;
 
 	protected override get persistKey(): string | null {
-		const { persistedAs, individualId } = this.state;
-		return persistedAs === "" || individualId === "" ? null : JSON.stringify([persistedAs, individualId]);
+		const address = this.#address;
+		return address === undefined ? null : JSON.stringify([address.persistedAs, address.id]);
 	}
 
 	private vertex: VertexData | null = null;
@@ -301,8 +301,14 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 
 	/** The record the column opens, once its products are read. */
 	override presents(): readonly TRecordName[] {
+		const address = this.#address;
+		return this.products === null || address === undefined ? [] : [{ label: address.persistedAs, id: address.id }];
+	}
+
+	/** The address of the record the column is set to show, or undefined where it shows the products of a step that don't state a record. */
+	get #address(): TIndividualAddress | undefined {
 		const { persistedAs, individualId } = this.state;
-		return this.products === null || !persistedAs || !individualId || persistedAs === PRODUCTS_LABEL ? [] : [{ label: persistedAs, id: individualId }];
+		return persistedAs === "" || individualId === "" ? undefined : { persistedAs, id: individualId };
 	}
 
 	/** The level the record the column shows was read at, or undefined where it shows what a call returned. */
@@ -314,9 +320,9 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 
 	#augmentedProducts(): Record<string, unknown> | null {
 		if (this.products === null) return null;
-		const { persistedAs, individualId } = this.state;
-		if (!persistedAs || !individualId || persistedAs === PRODUCTS_LABEL) return this.products;
-		const steps = recordSteps(persistedAs, individualId, this.vertex?._links as Record<string, TCallLink> | undefined);
+		const address = this.#address;
+		if (address === undefined) return this.products;
+		const steps = recordSteps(address.persistedAs, address.id, this.vertex?._links as Record<string, TCallLink> | undefined);
 		if (steps.length === 0) return this.products;
 		const existingLinks = (this.products._links as Record<string, unknown> | undefined) ?? {};
 		const mergedLinks: Record<string, unknown> = { ...existingLinks };
@@ -349,7 +355,7 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 	openProducts(products: Record<string, unknown>): void {
 		this.entity.release();
 		this.#readAt = undefined;
-		const label = String(products[HYPERMEDIA.TYPE] || PRODUCTS_LABEL);
+		const label = String(products[HYPERMEDIA.TYPE] ?? "");
 		const { [HYPERMEDIA.UNDO]: _undo, ...data } = productData(products);
 		this.vertex = data;
 		this.edges = [];
@@ -442,13 +448,13 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 		this.#statedError = this.statedError();
 		// The pane is titled by the record's title once the record is read, rather than by its id.
 		this.titlePane(() => this.recordTitle());
-		const { persistedAs, individualId } = this.state;
-		if (persistedAs !== "" && individualId !== "" && persistedAs !== PRODUCTS_LABEL) {
-			void this.readClaims(persistedAs, individualId);
-			void this.readServedContext(persistedAs);
-			this.#targets.follow(this.targetTypes(persistedAs));
-			void this.#incoming.follow(result.incomingCount.total > 0 ? { label: persistedAs, id: individualId } : undefined);
-		}
+		const address = this.#address;
+		if (address === undefined) return;
+		const { persistedAs, id } = address;
+		void this.readClaims(persistedAs, id);
+		void this.readServedContext(persistedAs);
+		this.#targets.follow(this.targetTypes(persistedAs));
+		void this.#incoming.follow(result.incomingCount.total > 0 ? { label: persistedAs, id } : undefined);
 	}
 
 	/** The reason the open record states for its failure, as a refused verification does, shown first as the page shows a
@@ -513,7 +519,8 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 	}
 
 	override paneSubject(): TContextPattern[] | null {
-		return this.state.individualId ? [anIndividual(this.state.persistedAs, this.state.individualId)] : null;
+		const address = this.#address;
+		return address === undefined ? null : [anIndividual(address.persistedAs, address.id)];
 	}
 
 	/** The record's steps, which the column actions drawer lists while this column is active. */
@@ -530,8 +537,8 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 		const from = this.#providedFrom;
 		if (from !== undefined && from.vertex === vertex && from.persistedAs === persistedAs && from.individualId === individualId) return;
 		this.#providedFrom = { vertex, persistedAs, individualId };
-		const shows = vertex !== null && persistedAs !== "" && individualId !== "" && persistedAs !== PRODUCTS_LABEL;
-		this.#record.setValue(shows ? { address: { persistedAs, id: individualId }, links: callsAmongLinksOf(vertex) } : undefined);
+		const address = this.#address;
+		this.#record.setValue(vertex === null || address === undefined ? undefined : { address, links: callsAmongLinksOf(vertex) });
 	}
 
 	/** Scrolls to the element of the body a reference names, once the body shows it. */
@@ -542,7 +549,7 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 	}
 
 	render(): TemplateResult {
-		const { loading, persistedAs, individualId } = this.state;
+		const { loading, persistedAs } = this.state;
 		this.predicateLinkCount = 0;
 
 		if (loading) {
@@ -578,7 +585,7 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 		let reading: TemplateResult;
 		let stated: TemplateResult;
 		if (isStub) {
-			identity = html`<div class="entity-header" data-concern=${SHU_CONCERNS["entity-stub"]}><span class="entity-type">${persistedAs}</span><span class="entity-id">${idOf(this.vertex)}</span></div>`;
+			identity = html`<div class="entity-header" data-concern=${SHU_CONCERNS["entity-stub"]}><span class="entity-type">${persistedAs || PRODUCTS_LABEL}</span><span class="entity-id">${idOf(this.vertex)}</span></div>`;
 			reading = html``;
 			stated = html`${this.renderRoles()}`;
 			this.#unplaced = this.#claims;
@@ -607,9 +614,10 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 		const details = this.detailsShown
 			? html`<section class="record-details" ${labelledAs("Record details")} data-concern=${SHU_CONCERNS["record-details"]}>${frameTpl(this.#frame)}${stated}${this.renderLinks(false)}${governance}${this.renderVocabulary()}${this.recordDisclosure(RECORD_JSON, pageConcern("record-json"), "Data", jsonTpl(this.vertex))}</section>`
 			: nothing;
+		const address = this.#address;
 		const recordStepsBar =
-			persistedAs && individualId && persistedAs !== PRODUCTS_LABEL
-				? html`<shu-record-steps label=${persistedAs} record-id=${individualId} .links=${this.vertex._links} .fragment=${this.fragment} .fileAt=${this.fileAt} @step-success=${this.#onStepSuccess}></shu-record-steps>`
+			address !== undefined
+				? html`<shu-record-steps label=${address.persistedAs} record-id=${address.id} .links=${this.vertex._links} .fragment=${this.fragment} .fileAt=${this.fileAt} @step-success=${this.#onStepSuccess}></shu-record-steps>`
 				: nothing;
 
 		// U-DECISION: a record reads in one order whether or not its details show: its identity, its primary actions, why it failed
@@ -617,8 +625,8 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 		// so opening the details doesn't move the body below the metadata.
 		const refused = this.#statedError === undefined ? nothing : html`<shu-refusal .refusal=${this.#statedError}></shu-refusal>`;
 		const plan =
-			persistedAs && individualId && persistedAs !== PRODUCTS_LABEL
-				? html`<p>${linkTpl(unificationHref(UNIFICATION_PARAM.PLAN, recordCriterionAddress({ persistedAs, id: individualId })), PLAN_A_PATH_SAID, { concern: pageConcern("entity-plan") })}</p>`
+			address !== undefined
+				? html`<p>${linkTpl(unificationHref(UNIFICATION_PARAM.PLAN, recordCriterionAddress(address)), PLAN_A_PATH_SAID, { concern: pageConcern("entity-plan") })}</p>`
 				: nothing;
 		return html`${safeHTML(this.emitHypermediaScript(this.#augmentedProducts() ?? this.products))}${this.renderColumnSettings()}<div class="entity-content ${this.#isFuture() ? TIME_SYNC_CLASS.FUTURE : ""}" data-concern=${SHU_CONCERNS["entity-details"]}>${this.renderFromStore()}${identity}${recordStepsBar}${plan}${refused}${reading}${this.renderBodyArea(contentIframe)}${this.renderIncoming()}${this.renderLinks(true)}${details}</div>`;
 	}
@@ -743,10 +751,8 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 	};
 
 	#onStepSuccess = async (): Promise<void> => {
-		const { individualId, persistedAs } = this.state;
-		if (individualId && persistedAs) {
-			await this.open(individualId, persistedAs);
-		}
+		const address = this.#address;
+		if (address !== undefined) await this.open(address.id, address.persistedAs);
 	};
 
 	/** Where the view came from when it was not fetched: a copy held this session, or the browser store when offline.
@@ -1205,7 +1211,9 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 
 	/** The record the column shows, which a badge of it or of its fields is about. */
 	private address(): TIndividualAddress {
-		return { persistedAs: this.state.persistedAs, id: this.state.individualId };
+		const address = this.#address;
+		if (address === undefined) throw new Error("<shu-entity-column> shows products that don't state a record, so no badge is about one");
+		return address;
 	}
 
 	/** The record's stated states, which the pane's shared Details view shows beside the view's declaration: its staleness, its held

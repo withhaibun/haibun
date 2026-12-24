@@ -10,7 +10,7 @@ import { HYPERMEDIA } from "@haibun/core/lib/domains/protocol.js";
 import { SHU_SOFT_SELECTION_CSS, SHU_SLOTTED_VIEW_CSS, SHU_VIEWPORT_CSS, shuBaseStyles } from "./styles.js";
 import { threadStyles } from "./thread-styles.js";
 import { SHOW_CONTROLS_FIELD, ShuElement, type TLinkedData } from "./shu-element.js";
-import { PRODUCTS_LABEL, SHU_EVENT, SHU_TAG } from "../../domains/elements.js";
+import { CARRIED_TEXT, SHU_EVENT, SHU_TAG } from "../../domains/elements.js";
 import { defineElement } from "../controllers/element-controller.js";
 import { openRef } from "./ref-navigation.js";
 import { REF_DENOTES } from "@haibun/core/lib/domains/references.js";
@@ -51,9 +51,6 @@ const CollectionProductsSchema = z.looseObject({ items: RecordsSchema.optional()
 const THREAD_GRAPH = { slot: "thread-graph", scope: "thread" } as const;
 
 const ThreadColumnSchema = z.object({ label: z.string(), individualId: z.string(), mode: z.enum(["tree", "graph"]), depth: z.number(), showControls: z.boolean() });
-
-/** A related record carries its linked text in this key. The card renders that text as its preview. */
-const CARRIED_TEXT = "body";
 
 /** The rels of the calls a record offers on itself, which aren't edges to another record. */
 const OWN_CALL_RELS: ReadonlySet<string> = new Set(Object.values(RECORD_REL));
@@ -176,7 +173,7 @@ export class ShuThreadColumn extends ShuElement<typeof ThreadColumnSchema> {
 	/** Render a collection product: its `items` become thread vertices (links merged into edges), without an RPC fetch. */
 	openProducts(products: Record<string, unknown>): void {
 		const { items, [HYPERMEDIA.TYPE]: type } = this.productsAs(CollectionProductsSchema, products);
-		this.openItems(items === undefined ? [] : items.map(normalizeItem), type === undefined ? PRODUCTS_LABEL : type);
+		this.openItems(items === undefined ? [] : items.map(normalizeItem), type ?? "");
 	}
 
 	async open(label: string, id: string, depth?: number): Promise<void> {
