@@ -44,6 +44,9 @@ import {
 	UNPHRASED_STEP,
 	UNUSED_PHRASE,
 	lexiconGaps,
+	unstatedFiles,
+	UNSTATED_FILES,
+	UNUSED_BOUND,
 } from "./step-rules.js";
 import { gitEnv } from "../adapters/listed-files.js";
 import { TEST_STEP } from "./test-step.js";
@@ -52,7 +55,9 @@ import { declareSteps, READING } from "../steps/domains/stepper.js";
 import { declareDomain } from "../domains/declared-at.js";
 import { QUALIFIER, qualifierPattern } from "../domains/qualifiers.js";
 import { MODIFIER_USE, withModifiers } from "../domains/modifiers.js";
-import { DOMAIN_ACCESS_LEVEL, DOMAIN_STORE_NAME } from "../domains/domains.js";
+import { DOMAIN_ACCESS_LEVEL, DOMAIN_FILE_PATH, DOMAIN_STORE_NAME } from "../domains/domains.js";
+import { READ_FILES_ACTION, WRITE_FILES_ACTION } from "../domains/storage-port.js";
+import { EVERY_ACTION } from "../domains/actions.js";
 
 /** What each demo step needs: an action, which a test doesn't gate. */
 const ACTS = { capability: "DemoStepper:act", description: TEST_STEP, action: () => OK };
@@ -364,6 +369,28 @@ describe("an access level", () => {
 		const steppers = [{ file: STEPPER_FILE, stepper: new LevelStepper() }];
 		const found = accessLevelRestatements(steppers, declaredSteps(steppers));
 		expect(keysOf(found, STATED_ACCESS_LEVEL)).toEqual(["LevelStepper.readAt (read-level)", "LevelStepper.exportAt (access-level)", "LevelStepper.createGroup (group-level)"]);
+	});
+});
+
+/** Steps that take a path of the host: each that requires an action of the host's files, by its capability or beside it, and two that require none. */
+class PathStepper extends AStepper {
+	description = "Steps that take a path of the host";
+	steps = declareSteps({
+		list: { gwta: `list {where: ${DOMAIN_FILE_PATH}}`, ...ACTS, capability: READ_FILES_ACTION },
+		copy: { gwta: `copy {what: text} to {where: ${DOMAIN_FILE_PATH}}`, ...ACTS, alsoRequires: [WRITE_FILES_ACTION] },
+		hold: { gwta: `hold the key in {where: ${DOMAIN_FILE_PATH}}`, ...ACTS, capability: EVERY_ACTION },
+		remove: { gwta: `remove( the file at {where: ${DOMAIN_FILE_PATH}})?`, ...ACTS },
+		readSource: { gwta: `read the source {where: ${DOMAIN_FILE_PATH}}`, ...ACTS },
+		name: { gwta: "name {what: text}", ...ACTS },
+	});
+}
+
+describe("a path of the host", () => {
+	it("is flagged where the step requires no action of the host's files and isn't stated to bound it, and so is a statement of a step that needs none", () => {
+		const bounded = { "PathStepper.readSource": "reads the project's sources", "PathStepper.copy": "copies below its own directory" };
+		const found = unstatedFiles([{ file: STEPPER_FILE, stepper: new PathStepper() }], bounded);
+		expect(keysOf(found, UNSTATED_FILES)).toEqual(["PathStepper.remove"]);
+		expect(keysOf(found, UNUSED_BOUND)).toEqual(["PathStepper.copy"]);
 	});
 });
 

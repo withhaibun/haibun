@@ -7,7 +7,8 @@
  * list). A step's pattern reads as a line of the flat grammar the plan builds towards, so it holds none of the operators that
  * grammar reserves, no comma that separates none of its arguments, and none of the comparison names it evaluates itself. The
  * lexicon of a repository's concerns states the common noun, singular and plural, of each persisted domain and the action
- * phrase of each step, so a line's noun and a surface's label come from a declaration (unnamed domain, unphrased step).
+ * phrase of each step, so a line's noun and a surface's label come from a declaration (unnamed domain, unphrased step). A step
+ * that takes a path of the host requires the read or the write of the host's files, unless its own act bounds the path (unstated files).
  */
 import { execFileSync } from "node:child_process";
 import { stepForms } from "../steps/domains/step-cases.js";
@@ -18,7 +19,7 @@ import { itemAt } from "../domains/item-at.js";
 import { builtFileOf } from "../adapters/dependency-state.js";
 import { gitEnv } from "../adapters/listed-files.js";
 import * as z from "zod";
-import { AStepper, hasCycles } from "../steps/domains/stepper.js";
+import { AStepper, hasCycles, type TStepperStep } from "../steps/domains/stepper.js";
 import { isPersisted, type TDomainDefinition } from "../domains/resources.js";
 import { namedInterpolation } from "../steps/derivations/named-vars.js";
 import { constructorName } from "../domains/constructor-name.js";
@@ -26,11 +27,12 @@ import type { TFound } from "./baseline.js";
 import { sourceFiles, TEST_MODULE } from "./repository-files.js";
 import { productDomains } from "../steps/domains/contract.js";
 import { declaredDomains, declaredPhrases, READING } from "../steps/domains/stepper.js";
-import { isRead } from "../domains/actions.js";
+import { actionsRequired, capabilityAllows, isRead, stepRequirements } from "../domains/actions.js";
+import { READ_FILES_ACTION, WRITE_FILES_ACTION } from "../domains/storage-port.js";
 import { QUALIFIER, type TQualifier } from "../domains/qualifiers.js";
 import { AccessQueryLevelSchema } from "../domains/access-levels.js";
 import { MODIFIER, MODIFIER_ORDER, MODIFIER_USE, modifierGroup, type TModifier } from "../domains/modifiers.js";
-import { DOMAIN_ACCESS_LEVEL, DOMAIN_DURATION, domainParts } from "../domains/domains.js";
+import { DOMAIN_ACCESS_LEVEL, DOMAIN_DURATION, DOMAIN_FILE_PATH, domainParts } from "../domains/domains.js";
 import { MEDIA_TYPE } from "../domains/media-types.js";
 
 export const UNEXERCISED = "isn't exercised by a feature line, a kireji call, a waypoint or a unit test";
@@ -54,6 +56,8 @@ export const COMPARATOR_NAME = "holds a comparator name the flat grammar evaluat
 export const UNNAMED_DOMAIN = "persists records of a domain whose concerns state no common noun, singular and plural";
 export const UNPHRASED_STEP = "states no action phrase in its stepper's concerns, which every step states";
 export const UNUSED_PHRASE = "states an action phrase for no step the stepper declares";
+export const UNSTATED_FILES = "takes a path of the host and requires no action of the host's files";
+export const UNUSED_BOUND = "is stated as bounding its path, and doesn't take a path of the host or requires an action of its files";
 export const UNDECLARED_MEDIA = "holds markdown in its description without declaring descriptionMedia as markdown";
 /** The file a repository's count of declared steps is recorded under: the repository itself. */
 export const REPOSITORY_FILE = ".";
@@ -405,6 +409,27 @@ export function listOperations(steps: readonly TDeclaredStep[], selections: Read
 		...Object.keys(selections)
 			.filter((step) => !named.has(step))
 			.map((step) => ({ file: REPOSITORY_FILE, finding: `${UNUSED_SELECTION}: ${step}` })),
+	];
+}
+
+/** Each form of a step with a parameter that is a path of the host (`DOMAIN_FILE_PATH`), which requires neither the read nor the write of the host's
+ *  files, so its caller reaches a file under the step's own action alone. `bounded` states each step whose own act bounds the path, such as to the
+ *  sources of the project or a record's address, with how. A statement in it that names no such step is a finding, so it holds only what it excuses. */
+export function unstatedFiles(steppers: readonly { file: string; stepper: AStepper }[], bounded: Readonly<Record<string, string>>): TFound[] {
+	const unstated = steppers.flatMap(({ file, stepper }) =>
+		Object.entries(stepper.steps).flatMap(([key, step]) => {
+			const name = constructorName(stepper);
+			const takesPath = ({ gwta }: TStepperStep) => gwta !== undefined && domainsOfPattern(gwta).includes(DOMAIN_FILE_PATH);
+			const requiresFiles = (form: TStepperStep) =>
+				actionsRequired(stepRequirements(name, key, form)).some((required) => capabilityAllows(required, READ_FILES_ACTION) || capabilityAllows(required, WRITE_FILES_ACTION));
+			return stepForms(name, key, step).some((form) => takesPath(form.step) && !requiresFiles(form.step)) ? [{ file, step: `${name}.${key}` }] : [];
+		}),
+	);
+	return [
+		...unstated.filter(({ step }) => bounded[step] === undefined).map(({ file, step }) => ({ file, finding: `${UNSTATED_FILES}: ${step}` })),
+		...Object.keys(bounded)
+			.filter((stated) => !unstated.some(({ step }) => step === stated))
+			.map((step) => ({ file: REPOSITORY_FILE, finding: `${UNUSED_BOUND}: ${step}` })),
 	];
 }
 

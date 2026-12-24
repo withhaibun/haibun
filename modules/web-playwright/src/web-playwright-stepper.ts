@@ -635,6 +635,7 @@ export class WebPlaywright extends AStepper implements IHasOptions, IHasCycles {
 				gwta: `load the browser extension at {where: ${DOMAIN_FILE_PATH}}`,
 				description:
 					"Loads the unpacked extension in the directory `where` into the browser actuality launches, starting with the next page it opens. Returns the extension's id and origin, which are derived from the key in its manifest, so a step can open the extension's pages.",
+				alsoRequires: [READ_FILES_ACTION],
 				contract: { products: DOMAIN_BROWSER_EXTENSION, changes: [] },
 				action: ({ where }) => {
 					if (this.session.hasPage(this.session.tab)) return actionNotOK(extensionAfterPageRefusal(where));

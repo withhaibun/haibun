@@ -65,6 +65,7 @@ import {
 	ungrammaticalPatterns,
 	lexiconGaps,
 	undeclaredMedia,
+	unstatedFiles,
 } from "./step-rules.js";
 import {
 	absenceCheckFindings,
@@ -121,6 +122,8 @@ export type TRepositoryRules = {
 	testSteppers: readonly string[];
 	/** The steps whose pattern selects what they act on with a word a list operation also uses, each with why it isn't a list's. */
 	inputSelections: Readonly<Record<string, string>>;
+	/** The steps that take a path of the host without an action of its files, each with how its act bounds the path. */
+	boundedPaths: Readonly<Record<string, string>>;
 	/** The roots of the prose the Writing rules read, and the paths they leave out, such as a person's documents in progress. */
 	prose: { roots: readonly string[]; exclude: readonly RegExp[] };
 	/** The names of the applications and organizations that build on the repository, which its files don't name, where it is a
@@ -424,6 +427,14 @@ export function describeRepositoryRules(rules: TRepositoryRules): void {
 				const sorted = Object.fromEntries(steps.sort(([a], [b]) => a.localeCompare(b)));
 				const required = schema === undefined ? sorted : { [SCHEMA_KEY]: schema, ...sorted };
 				await expect(`${JSON.stringify(required, null, "\t")}\n`).toMatchFileSnapshot(targetFile);
+			});
+
+			it("requires an action of the host's files of each step that takes a path of the host, apart from a step whose own act bounds the path", async () => {
+				if (!touchesStepSurface) return;
+				const found = unstatedFiles(await steppersUnder(repository, rules.stepperRoots), rules.boundedPaths);
+				const fix =
+					"state `alsoRequires` with READ_FILES_ACTION or WRITE_FILES_ACTION, or, where the step's own act bounds the path to the project's sources or to records, state how in `boundedPaths`";
+				expect(described(found), fix).toEqual([]);
 			});
 
 			it("states the common noun of each persisted domain and the action phrase of each step, apart from the arguments its pattern takes", async () => {

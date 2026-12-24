@@ -5,6 +5,7 @@
 import { AStepper, PROCESS_GRANT, type IHasCycles, type IStepperCycles } from "@haibun/core/lib/astepper.js";
 import { actionOK } from "@haibun/core/lib/domains/util.js";
 import { DOMAIN_FILE_PATH } from "@haibun/core/lib/domains/domains.js";
+import { READ_FILES_ACTION } from "@haibun/core/lib/domains/storage-port.js";
 import { earlDomainDefinitions } from "@haibun/core/lib/domains/earl.js";
 import { stepRecordOf } from "@haibun/core/lib/seq-path.js";
 import { recordTime } from "@haibun/core/lib/actuality/domains/record-time.js";
@@ -23,6 +24,7 @@ export default class ResultsStepper extends AStepper implements IHasCycles {
 			gwta: `import the test results of repository {path: ${DOMAIN_FILE_PATH}}`,
 			description:
 				"Reads each actualities.json file of a git repository and records how each feature ended, as an EARL assertion that links the feature's file. Only runs of the feature as its file is now count: it failed if any of them failed, passed if at least one passed and none failed, and is untested otherwise.",
+			alsoRequires: [READ_FILES_ACTION],
 			contract: { assumed: true, changes: [] },
 			readsQualifiers: ["atAccess"],
 			action: async ({ path }, featureStep) => {

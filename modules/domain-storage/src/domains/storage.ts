@@ -11,7 +11,7 @@ import type { TTag } from "@haibun/core/lib/domains/ttag.js";
 import type { IFile, TByteRange, TStorageFiles } from "../ports.js";
 import { AStepper, StepperKinds, type IHasCycles, type IStepperCycles } from "@haibun/core/lib/astepper.js";
 import { actionNotOK, actionOKWithProducts, actionUnresponsive } from "@haibun/core/lib/domains/util.js";
-import { READ_FILES_ACTION, STORAGE_FILES } from "@haibun/core/lib/domains/storage-port.js";
+import { READ_FILES_ACTION, STORAGE_FILES, WRITE_FILES_ACTION } from "@haibun/core/lib/domains/storage-port.js";
 import { DOMAIN_FILE_PATH } from "@haibun/core/lib/domains/domains.js";
 import { listOf } from "@haibun/core/lib/domains/lists.js";
 import { Access } from "@haibun/core/lib/domains/resources.js";
@@ -188,6 +188,7 @@ export abstract class AStorage extends AStepper implements IHasCycles {
 		createDirectory: {
 			gwta: `create directory at {where: ${DOMAIN_FILE_PATH}}`,
 			description: "Creates the directory at the path, and any parent directories that don't exist yet.",
+			alsoRequires: [WRITE_FILES_ACTION],
 			// The directory is the file system's, never a record: the step doesn't write a store record.
 			contract: { actionType: OUTSIDE_ACTION.create, changes: [] },
 			action: async ({ where }) => {
@@ -200,6 +201,7 @@ export abstract class AStorage extends AStepper implements IHasCycles {
 			description:
 				"Checks that a file or directory exists at the path, such as a file an operator supplies. It only reads, so a waypoint's proof can use it. When the path doesn't exist, the result is unknown and untested, and the message gives the path.",
 			readsAt: Access.public,
+			alsoRequires: [READ_FILES_ACTION],
 			contract: { actionType: OUTSIDE_ACTION.check, changes: [] },
 			action: ({ where }) => (this.exists(where) ? OK : actionUnresponsive(noFileRefusal(where))),
 		},

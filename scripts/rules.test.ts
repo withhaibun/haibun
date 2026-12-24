@@ -48,6 +48,16 @@ describeRepositoryRules({
 		"TestRunnerStepper.runTest": "matching names the features a test run runs, a selection of its input",
 		"WebPlaywright.requestsMatching": "matching names the requests a route writes their state for",
 	},
+	boundedPaths: {
+		"InstanceStepper.startInstance": "admits a place git tracks, and another only in a call that may write the host's files",
+		"InstanceStepper.provisionSpace": "admits a template git tracks, and another only in a call that may write the host's files",
+		"InstanceStepper.startRun": "admits a place git tracks, and another only in a call that may write the host's files",
+		"TestRunnerStepper.runTest": "starts the features through InstanceStepper.startRun, which bounds the place",
+		"TestRunnerStepper.runAllTests": "starts the features through InstanceStepper.startRun, which bounds the place",
+		"TestRunnerStepper.noteSourceChanged": "clears the outcomes the store holds for the config at the path",
+		"TestRunnerStepper.noteEverythingChanged": "clears the outcomes the store holds for the config at the path",
+		"WebPlaywright.acceptEndpointRequest": "names an artifact, which the storage saves below the step's own directory",
+	},
 	prose: { roots: [...sources, ...features, "e2e-tests", "docs", "scripts"], exclude: [] },
 	downstreamNames: ["spopg", "muskeg", "Triton"],
 	// The config that the configs of served instances extend.

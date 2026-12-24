@@ -7,6 +7,7 @@ import type { StepRegistry } from "@haibun/core/lib/step-registry.js";
 import { actionList } from "@haibun/core/lib/domains/actions.js";
 import { Access, recordsAt } from "@haibun/core/lib/domains/resources.js";
 import { DOMAIN_TEXT, DOMAIN_FILE_PATH, DOMAIN_ROUTE, DOMAIN_LINK } from "@haibun/core/lib/domains/domains.js";
+import { READ_FILES_ACTION } from "@haibun/core/lib/domains/storage-port.js";
 import { STORE_METHOD_PREFIX, storeMethods } from "@haibun/core/lib/domains/store-protocol.js";
 import { basicAuthUsers } from "@haibun/core/lib/domains/basic-auth.js";
 import type { IWebServer, MiddlewareHandler, TRoutePurpose } from "./ports.js";
@@ -180,6 +181,7 @@ class WebServerStepper extends AStepper implements IHasOptions, IHasCycles {
 			gwta: `serve files at {where: ${DOMAIN_ROUTE}} from {loc: ${DOMAIN_FILE_PATH}}`,
 			description:
 				"Serves the files of the directory on the feature's web server under the route. A caller needs permission to read served files, and each file is sent with the artifact policy while the server serves `/rpc` calls, which the RPC option turns on. Fails with the reason when the files can't be served.",
+			alsoRequires: [READ_FILES_ACTION],
 			// A mount is the server's in-memory state, and the Endpoint recording it is actuality's own
 			// bookkeeping, which a type holding `observesActuality` states, so the contract's list stays empty.
 			contract: { actionType: OUTSIDE_ACTION.activate, changes: [] },

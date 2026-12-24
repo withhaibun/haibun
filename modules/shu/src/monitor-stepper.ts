@@ -29,6 +29,7 @@ import type { IWebServer } from "@haibun/web-server-hono/defs.js";
 import { AStorage } from "@haibun/domain-storage/domains/storage.js";
 import { saveFeatureArtifact } from "@haibun/domain-storage/pipelines/step-artifact.js";
 import { MEDIA_TYPE } from "@haibun/core/lib/domains/media-types.js";
+import { WRITE_FILES_ACTION } from "@haibun/core/lib/domains/storage-port.js";
 import { CLIENT_RING, SHU_TAG } from "./domains/elements.js";
 import { serveArtifactRoute } from "./pipelines/artifact-route.js";
 import { MONITOR_OPENS_AT, openedAddressOf, reportHtml } from "./pipelines/monitor-report.js";
@@ -305,6 +306,7 @@ export default class MonitorStepper extends AStepper implements IHasCycles, IHas
 			gwta: `saves shu( uncompressed)? to {where: ${DOMAIN_FILE_PATH}}`,
 			description:
 				"Write the standalone shu HTML report to the given path. Invokable any time during a feature; endFeature writes once more so the final file always reflects all of actuality. Uncompressed, the report's payload is plain JSON, so the redacted text can be read and audited directly, and the write is a one-off that doesn't become the feature's output.",
+			alsoRequires: [WRITE_FILES_ACTION],
 			// The report is a file, and the artifact branch's paths the storage derives; the step doesn't write a store record.
 			contract: { actionType: OUTSIDE_ACTION.create, products: DOMAIN_SHU_REPORT, changes: [] },
 			action: async ({ where }, featureStep) => {
