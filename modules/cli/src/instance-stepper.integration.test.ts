@@ -60,7 +60,7 @@ import { verificationOf, type TVerification } from "./adapters/actualities.js";
 import { recordRun, recordRunIn, type TFeatureRun } from "./test/recorded-runs.js";
 import { RECORDS_STORE_FILE } from "@haibun/core/lib/records/domains/suite.js";
 import { fileSystem } from "./adapters/processes.js";
-import { emptyOutcome } from "./pipelines/run-outcome.js";
+import { emptyOutcome, lineNotStartedRefusal } from "./pipelines/run-outcome.js";
 import { freePort, getDefaultWorld } from "@haibun/core/lib/test/lib.js";
 import { addStepperConcerns } from "@haibun/core/phases/Executor.js";
 import { DEFAULT_HOST_ID } from "@haibun/core/lib/domains/host-id.js";
@@ -463,15 +463,27 @@ describe("a suite's run of a config to its end", () => {
 	const [ACTUALITY] = ACTUALITY_LEVELS;
 
 	/** Runs the group's config with `rest` to its end through a supervisor whose child writes `said` and exits with `code`, and returns
-	 *  the exit code, the supervisor, what it forked, and what it printed. */
-	const runToEnd = async (rest: string[], code: number, said: string, shell: NodeJS.ProcessEnv = {}, recorded?: TFeatureRun["status"]) => {
+	 *  the exit code, the supervisor, what it forked, and what it printed. A child whose `said` is a list writes each part to the output it names,
+	 *  once the part before it is read. */
+	const runToEnd = async (
+		rest: string[],
+		code: number,
+		said: string | (readonly ["stdout" | "stderr", string])[],
+		shell: NodeJS.ProcessEnv = {},
+		recorded?: TFeatureRun["status"],
+	) => {
 		const { dir, config } = aGroup();
 		if (recorded !== undefined) await recordOutcome((await launchReadOf(runCommandOf([config], dir, fileSystem), {}, supervisorPorts)).verification as never, config, recorded);
-		const [stdout, stderr] = [new PassThrough(), new PassThrough()];
+		const outputs = { stdout: new PassThrough(), stderr: new PassThrough() };
+		const { stdout, stderr } = outputs;
 		const child = aChild({ stdout, stderr, exitCode: null, signalCode: null });
 		const forked = vi.spyOn(supervisorPorts.processes, "forkCli").mockImplementation(() => {
-			setImmediate(() => {
-				stdout.end(said);
+			setImmediate(async () => {
+				for (const [output, text] of typeof said === "string" ? [["stdout", said] as const] : said) {
+					outputs[output].write(text);
+					await new Promise((read) => setImmediate(read));
+				}
+				stdout.end();
 				stderr.end();
 				child.emit("exit", code);
 				stdout.once("close", () => setImmediate(() => child.emit("close", code)));
@@ -514,6 +526,29 @@ describe("a suite's run of a config to its end", () => {
 		const records = await readUpTo(supervisor.getWorld().shared.getStore(), { accessLevel: AccessQuery.all, label: SEQ_PATH_LABEL }, MAX_PAGE_ROWS);
 		const actuality = records.find((record) => record[SEQ_PATH_FIELD.actualityLevel] === ACTUALITY);
 		expect(JSON.parse(String(actuality?.[SEQ_PATH_FIELD.digest]))).toHaveProperty("sources");
+	});
+
+	it("reads an event whole where the child's error output arrives between two parts of its line, so the step that failed is recorded", async () => {
+		const FAILED = "1.1.1.1";
+		const step = { id: FAILED, type: "step", in: "the page shows a total" };
+		const feature = { id: "feat-1", type: "feature", featurePath: FEATURE, featureName: "a" };
+		const started = `${ran}${event({ ...feature, stage: "start", status: LEVEL_STATUS.running })}${event({ ...step, stage: "start", status: STATUS.running })}`;
+		const ended = event({ ...step, stage: "end", status: STATUS.failed, verdict: "refuted", error: "no total" });
+		const { ended: exit, supervisor } = await runToEnd([], 1, [
+			["stdout", started.slice(0, -20)],
+			["stderr", "a browser's warning\n"],
+			["stdout", `${started.slice(-20)}${ended}`],
+		]);
+		expect(exit).toBe(1);
+		const records = await readUpTo(supervisor.getWorld().shared.getStore(), { accessLevel: AccessQuery.all, label: SEQ_PATH_LABEL }, MAX_PAGE_ROWS);
+		expect(records.find((record) => record[SEQ_PATH_FIELD.stepText] === step.in)).toMatchObject({ [SEQ_PATH_FIELD.error]: "no total" });
+	});
+
+	it("fails with the reason where the child writes an event that doesn't read, and the supervisor continues", async () => {
+		const unstarted = event({ id: "1.1.1.1", type: "step", in: "the page shows a total", stage: "end", status: STATUS.failed, verdict: "refuted", error: "no total" });
+		const said = vi.spyOn(console, "error").mockImplementation(() => undefined);
+		expect((await runToEnd([], 0, `${ran}${unstarted}`)).ended, "a child that exits 0 with an event that doesn't read").toBe(1);
+		expect(said).toHaveBeenCalledWith(expect.stringContaining(lineNotStartedRefusal("1.1.1.1")));
 	});
 
 	it("prints a line for the config as it ends, with the time it took", async () => {

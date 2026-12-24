@@ -76,6 +76,9 @@ export type TRunRead = { moved: TLevelMoved[]; reached: TWaypointReached[]; line
 
 export const emptyRead = (): TRunRead => ({ moved: [], reached: [], lines: [] });
 
+/** The message for a line that ended without an event of its start. */
+export const lineNotStartedRefusal = (id: string): string => `the line ${id} ended, but no event states its start. Send a line's start event before its end event.`;
+
 /** Takes a step's event into `outcome`: when an open line began, and the waypoint its end reached, which `read` receives with the line's
  *  end where the line reached a waypoint or `failed`. */
 function readStepEvent(outcome: TRunOutcome, event: TStepEvent, failed: boolean, read: TRunRead): void {
@@ -86,7 +89,7 @@ function readStepEvent(outcome: TRunOutcome, event: TStepEvent, failed: boolean,
 	const began = outcome.began.get(event.id);
 	outcome.began.delete(event.id);
 	if (isNestedEvent(event) || isHandedOutEvent(event) || (reached === undefined && !failed)) return;
-	if (began === undefined) throw new Error(`the line ${event.id} ended, but no event states its start. Send a line's start event before its end event.`);
+	if (began === undefined) throw new Error(lineNotStartedRefusal(event.id));
 	read.lines.push({ ended: event, began });
 }
 

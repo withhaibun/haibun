@@ -800,9 +800,9 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 			...recordingOf(naming, stated, subject),
 		};
 		thenWrite(held, () => writeRunSubject(this.getWorld().shared.getStore(), subject, recordTime(this.getWorld()), this.suite?.subject));
-		const take = (data: Buffer): void => this.take(held, data.toString());
-		child.stdout?.on("data", take);
-		child.stderr?.on("data", take);
+		child.stdout?.on("data", (data) => this.take(held, String(data)));
+		// A child's events are lines of its standard output. Its standard error can arrive between two parts of such a line, so it is kept and isn't read for events.
+		child.stderr?.on("data", (data) => held.tail.append(String(data)));
 		// A person reads a supervised run's log as it arrives while this process reads its events.
 		if (label !== undefined) supervisorPorts.processes.print(child, label, (line) => !isEvent(line));
 		child.once("exit", (code) => {
@@ -898,13 +898,18 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 		await recording.writing;
 	}
 
-	/** Reads a chunk of a run's output: it keeps the chunk in its tail, moves its machine, writes the records of the levels
+	/** Reads a chunk of a run's standard output: it keeps the chunk in its tail, moves its machine, writes the records of the levels
 	 *  the chunk moved and the assertions of the waypoints its lines reached, and wakes its waiters where the chunk ended its
 	 *  actuality, whether or not it keeps serving. */
 	protected take(held: TRun, text: string): void {
 		held.tail.append(text);
 		const wasFinished = actualityEnded(held.outcome.actuality);
-		writeRunRead(this.getWorld().shared.getStore(), held, readRunOutput(held.outcome, text), this.at);
+		try {
+			writeRunRead(this.getWorld().shared.getStore(), held, readRunOutput(held.outcome, text), this.at);
+		} catch (unread) {
+			// The child wrote what doesn't read as its events. A read of the run fails with the reason, and the supervisor's other runs continue.
+			thenWrite(held, () => Promise.reject(unread));
+		}
 		if (!wasFinished && actualityEnded(held.outcome.actuality)) for (const wake of held.waiters.splice(0)) wake();
 	}
 

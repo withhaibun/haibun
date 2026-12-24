@@ -26,6 +26,8 @@ export const processes: TProcesses = {
 	forkCli: (args, { cwd, env }) => {
 		const child = fork(createRequire(import.meta.url).resolve("@haibun/cli"), args, { cwd, env, silent: true, execArgv: forkedFlags(process.execArgv) });
 		superviseChild(child);
+		// A character whose bytes arrive in two chunks is read whole.
+		for (const output of [child.stdout, child.stderr]) output?.setEncoding("utf8");
 		return child;
 	},
 	print: (child, label, shown) => {
