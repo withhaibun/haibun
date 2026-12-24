@@ -6,8 +6,9 @@ import { describe, expect, it } from "vitest";
 import * as z from "zod";
 import { mapDefinitionsToDomains } from "@haibun/core/lib/domains/domains.js";
 import { Access, fieldIri, GeneratedAtTimeSchema, HAIBUN_NS, UNSERVED_RECORDS, LinkRelations, type AccessLevel } from "@haibun/core/lib/domains/resources.js";
-import { runReadingAt } from "@haibun/core/lib/domains/capability-context.js";
-import { storeOfDomains } from "@haibun/core/lib/test/declared-types.js";
+import { callerAt, runInCall, runReadingAt } from "@haibun/core/lib/domains/capability-context.js";
+import { readAction } from "@haibun/core/lib/domains/actions.js";
+import { OPEN_TEST_LEVELS, storeOfDomains } from "@haibun/core/lib/test/declared-types.js";
 import { BOUND_PER, type TGraphQuery } from "@haibun/core/lib/steps/domains/quad-types.js";
 import { recordIri } from "@haibun/core/lib/records/derivations/record-iri.js";
 import { getJsonLdContext, iriIn } from "@haibun/core/lib/domains/hypermedia.js";
@@ -55,6 +56,9 @@ const QUERY = `{ ?s <${MISSING}> ?o } => { ?s <${MISSING}> ?o } .`;
 /** A step in the complete graph that doesn't state an outcome. */
 const WITHOUT_OUTCOME = `{ <${stepClass}> <${COMPLETE_GRAPH}> ?g . ?g <${LOG}includes> { ?s a <${stepClass}> } . ?g <${LOG}notIncludes> { ?s <${outcome}> ?o } } => { ?s <${MISSING}> "outcome" } .`;
 
+/** The complete graph where it doesn't hold a step that states an outcome. */
+const WITHOUT_ANY_OUTCOME = `{ <${stepClass}> <${COMPLETE_GRAPH}> ?g . ?g <${LOG}notIncludes> { ?s <${outcome}> ?o } } => { <${stepClass}> <${MISSING}> "any outcome" } .`;
+
 /** The time each record the store holds was generated. */
 const WRITTEN = "2026-07-01T00:00:00.000Z";
 /** The facts the store holds, each at its level: a step with an outcome, a step without one, a step whose outcome only a
@@ -71,7 +75,7 @@ const FACTS: [string, string, string, string, AccessLevel][] = [
 ];
 
 async function storeWith(): Promise<IQuadStore> {
-	const store = storeOfDomains(definitions);
+	const store = storeOfDomains(definitions, OPEN_TEST_LEVELS);
 	for (const [subject, predicate, object, namedGraph, accessLevel] of FACTS)
 		await store.merge({ "@type": namedGraph, "@id": subject, [predicate]: object, generatedAtTime: WRITTEN, accessLevel });
 	return store;
@@ -90,6 +94,26 @@ describe("reason", () => {
 		expect(valuesOf(await closed(Access.private))).toEqual([missingOf("s2", "outcome")]);
 		expect(await closed(Access.public), "s3's outcome is private, so a public reader reads the graph as open and the rules don't derive a missing outcome").toEqual([]);
 	});
+
+	it.each([
+		["one audience", { audience: "group" }, false],
+		["the types of a component's delegation", { reads: [NOTE] }, false],
+		["types that hold the graph's own", { reads: [STEP] }, true],
+	])(
+		"closes over a complete graph for a caller whose private reads are confined to %s only where it reads each of its records",
+		{ timeout: 30_000 },
+		async (_, confined, complete) => {
+			const store = await storeWith();
+			const caller = callerAt({ held: [readAction(Access.private)], principal: undefined, ...confined });
+			const { proof, open } = await runInCall(caller, () =>
+				explain(reasoner(), store, domains, UNSERVED_RECORDS, { ruleSets: [], rules: `${WITHOUT_OUTCOME}\n${WITHOUT_ANY_OUTCOME}`, query: QUERY, closedOver: [STEP] }),
+			);
+			expect(valuesOf(proof.gives), "s1 states an outcome, so the rules don't derive that no step does for a caller that may not read s1").toEqual(
+				complete ? [missingOf("s2", "outcome")] : [],
+			);
+			expect(open).toEqual(complete ? [] : [{ graph: STEP, accessLevel: Access.private }]);
+		},
+	);
 
 	it("explains a proved claim by its inference chain, down to the complete graph and the rule it rests on", { timeout: 30_000 }, async () => {
 		const { proof, open } = await explain(reasoner(), await storeWith(), domains, UNSERVED_RECORDS, { ruleSets: [], rules: WITHOUT_OUTCOME, query: QUERY, closedOver: [STEP] });

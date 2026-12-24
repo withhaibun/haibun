@@ -63,7 +63,7 @@ export type TReasoning = { ruleSets: readonly TRuleSource[]; rules: string; quer
 export const REASONING_READ_CEILING = MAX_PAGE_ROWS;
 /** A type's records as a reasoning reads them: their facts, and whether the read stopped at `REASONING_READ_CEILING`. */
 export type TTypeRead = { facts: TFact[]; truncated: boolean };
-/** A graph the rules close over that is open to the reader: its type's records are held at a level above the reader's, or
+/** A graph the rules close over that is open to the reader: its type holds records at a level the reader doesn't read, or reads in part, or
  *  the read of them stopped at its ceiling. */
 export type TOpenGraph = { graph: string; accessLevel: AccessLevel } | { graph: string; readCeiling: number };
 /** A step of a proof: what it gives, as the triples of its formula, and how. An inference rests on the steps its evidence

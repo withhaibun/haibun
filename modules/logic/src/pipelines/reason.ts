@@ -1,18 +1,19 @@
 /**
- * Reasons over N3 rules through the reasoner. Each type whose graph the rules close over is stated as one formula of its
- * records, `<class> h:complete { … }`, and only a type that declares its graph complete is stated so, since scoped negation
- * over an open graph would take an unproved claim as false. Every other fact is read through the read built-in, where a fact
- * the store doesn't hold leaves a claim unproved. A read runs under the caller's authority, as a proof's read does. A graph is
- * complete only to a reader at or above its type's access level, which is the narrowest level that holds its records. A
- * reader below that level reads part of the graph, so for that reader the graph is open and isn't stated as a formula: a
- * claim its records don't prove stays unknown. A complete graph is read in pages up to a ceiling, and a graph whose read stops
- * there is open as well. An explained reasoning returns the proof of what its query selects and names the
- * graphs that stayed open to the reader, so a verdict carries how it was reached and why a claim stayed unknown.
+ * Reasons over N3 rules through the reasoner. Each type whose graph the rules close over is stated as one formula of its records, `<class>
+ * h:complete { … }`, and only a type that declares its graph complete is stated so, since scoped negation over an open graph would take an
+ * unproved claim as false. Every other fact is read through the read built-in, where a fact the store doesn't hold leaves a claim unproved.
+ * A read runs under the caller's authority, as a proof's read does. A graph is complete only to a reader that reads every record of its
+ * type: one at or above the type's access level, which is the narrowest level that holds its records, whose private reads an audience or a
+ * delegation's types don't confine to a part of them. Every other reader reads part of the graph, so for that reader the graph is open and
+ * isn't stated as a formula: a claim its records don't prove stays unknown. A complete graph is read in pages up to a ceiling, and a graph
+ * whose read stops there is open as well. An explained reasoning returns the proof of what its query selects and names the graphs that
+ * stayed open to the reader, so a verdict carries how it was reached and why a claim stayed unknown.
  */
 import type { IQuadStore } from "@haibun/core/lib/steps/ports.js";
-import { broadestOf, levelsOf, withinAccess, type TRecordNamespace, type TRegisteredDomain } from "@haibun/core/lib/domains/resources.js";
+import { AccessQuery, broadestOf, levelsOf, type TRecordNamespace, type TRegisteredDomain } from "@haibun/core/lib/domains/resources.js";
 import { persistedDomainOf } from "@haibun/core/lib/domains/domains.js";
-import { readCeiling } from "@haibun/core/lib/domains/capability-context.js";
+import { accessBound } from "@haibun/core/lib/domains/capability-context.js";
+import { isReadable, readableBy } from "@haibun/core/lib/domains/readable.js";
 import type { NamedNode, Quad } from "@rdfjs/types";
 import { DataFactory } from "n3";
 import { COMPLETE_GRAPH, neededBy, REASONING_READ_CEILING, type TExplained, type TOpenGraph, type TReasoning, type TReasonerValue } from "../domains/reasoning.js";
@@ -80,11 +81,13 @@ async function reasoned(
 	{ ruleSets, rules, query, closedOver }: TReasoning,
 	explained: boolean,
 ): Promise<{ derived: string; open: TOpenGraph[] }> {
+	const readable = readableBy(accessBound(), AccessQuery.all);
 	const closing = closedOver.map((label) => {
 		const topology = persistedDomainOf(domains, label)?.topology;
 		if (topology?.complete !== true) throw new Error(openGraphRefusal(label));
 		const accessLevel = broadestOf(levelsOf(topology));
-		return { graph: label, accessLevel, complete: withinAccess(accessLevel, readCeiling()) };
+		// An audience's reader reads the records posted in it alone, so a type that holds private records is open to that reader.
+		return { graph: label, accessLevel, complete: isReadable(readable, { level: accessLevel, label }, () => false) };
 	});
 	const terms = await recordTermsOf(domains, records);
 	const reader = readerOf(store);
