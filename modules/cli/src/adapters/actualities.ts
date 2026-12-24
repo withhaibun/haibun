@@ -134,7 +134,7 @@ export function actualityConditions(c: Omit<TActualityConditions, "externalDirec
 }
 
 /** The separator of the bases an actuality's line states. */
-const BASES_SEPARATOR = ", ";
+export const BASES_SEPARATOR = ", ";
 /** The encoding of an actualities file and of a verification handed over. */
 const TEXT_ENCODING = "utf-8";
 

@@ -105,6 +105,14 @@ function whereItIs(location: string): string {
 	return nodeFS.realpathSync(at);
 }
 
+/** Returns the real path of each of `bases` from `cwd` that this checkout holds. A run recorded in another checkout may name a base that isn't
+ *  here, such as a library linked under a group's directory, and it holds no source: its nearest existing ancestor is another directory. */
+const heldBases = (bases: readonly string[], cwd: string): string[] =>
+	bases
+		.map((base) => path.resolve(cwd, base))
+		.filter((base) => nodeFS.existsSync(base))
+		.map((base) => nodeFS.realpathSync(base));
+
 /** Returns the real path of a location whose last segments may be absent: the real path of its nearest existing ancestor, with the
  *  absent segments after it. A stepper named through a linked package resolves under node_modules, and its source is found from its
  *  module's real directory. */
@@ -381,7 +389,7 @@ export function sourceReach(steppers: readonly TStepperSource[], bases: readonly
 		const starts = source !== undefined ? [source] : moduleDir === undefined ? [] : tsFilesUnder(sourcesOf(moduleDir));
 		return { key, loads, files: closureOf(starts) };
 	});
-	const located = bases.map((base) => whereItIs(path.resolve(cwd, base)));
+	const located = heldBases(bases, cwd);
 	const featureDirs = located.map((base) => path.join(base, FEATURES_DIR)).filter((dir) => nodeFS.existsSync(dir));
 	const featureDirOf = (file: string) => featureDirs.find((dir) => file.startsWith(`${dir}${path.sep}`));
 	const backgroundDirs = located.map((base) => path.join(base, BACKGROUNDS_DIR));
@@ -432,8 +440,7 @@ export function sourceReach(steppers: readonly TStepperSource[], bases: readonly
  * rootDir doesn't exist.
  */
 export function dependencyRoots(specl: TSpecl, bases: readonly string[], configDir: string, cwd: string): string[] {
-	const roots = new Set<string>();
-	for (const base of bases) roots.add(whereItIs(path.resolve(cwd, base)));
+	const roots = new Set(heldBases(bases, cwd));
 	const modules = new Set<string>();
 	const follow = (moduleDir: string): void => {
 		if (modules.has(moduleDir)) return;
@@ -625,14 +632,16 @@ export const sourcesDigest = (files: Iterable<string>, from: string): string =>
  *  feature alone, and the state of the bases leaves these files out. Returns undefined where a directory's files can't be read, and
  *  throws where two bases hold a feature at one path, since one digest would replace the other. */
 export async function featureSources(bases: readonly string[], cwd: string, hashed = rootHashes()): Promise<{ dirs: string[]; digests: Record<string, string> } | undefined> {
-	const dirs = bases.map((base) => path.join(whereItIs(path.resolve(cwd, base)), FEATURES_DIR)).filter((dir) => nodeFS.existsSync(dir));
+	const dirs = heldBases(bases, cwd)
+		.map((base) => path.join(base, FEATURES_DIR))
+		.filter((dir) => nodeFS.existsSync(dir));
 	const read = await Promise.all(dirs.map(async (dir) => ({ dir, held: await repositoryFiles(dir, undefined, hashed) })));
 	const digests: Record<string, string> = {};
 	for (const { dir, held } of read) {
 		if (held === undefined) return undefined;
 		for (const { file, digest } of held.files) {
 			const at = `/${path.relative(path.dirname(dir), path.join(held.top, file))}`;
-			if (digests[at] !== undefined) throw new Error(`two bases contain the feature ${at}, so one's digest would overwrite the other's. Move one feature.`);
+			if (digests[at] !== undefined) throw new Error(sameFeaturePathRefusal(at));
 			digests[at] = digest;
 		}
 	}

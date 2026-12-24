@@ -22,14 +22,14 @@ import { taskStatesPorts } from "@haibun/core/lib/records/root.js";
 import { failWithDefaults, passWithDefaults } from "@haibun/core/lib/test/lib.js";
 import { testTempDir } from "@haibun/core/lib/test/temp-dir.js";
 import { runSubject } from "./adapters/run-subject.js";
-import { noCheckoutRefusal } from "./adapters/actualities.js";
+import { BASES_SEPARATOR, noCheckoutRefusal } from "./adapters/actualities.js";
 import ResultsStepper from "./results-stepper.js";
 
 const [PASSED, FAILED, NOT_RUN, GONE] = ["passed", "failed", "not-run", "gone"].map((name) => `/features/${name}.feature`) as [string, string, string, string];
 
 /** Makes a repository of a package whose group `tests` holds a feature file for each path but GONE, and records in the group's actualities file
- *  each of `runs`, one entry for each, which states how each feature it ran ended and whether its file was as it is now. */
-function aRepository(runs: readonly Record<string, { status: TRecordedStatus; present: boolean }>[]): { dir: string; config: string } {
+ *  each of `runs` over `bases`, one entry for each, which states how each feature it ran ended and whether its file was as it is now. */
+function aRepository(runs: readonly Record<string, { status: TRecordedStatus; present: boolean }>[], bases = ["tests"]): { dir: string; config: string } {
 	const dir = testTempDir("haibun-results-");
 	const git = (...args: string[]) => execFileSync("git", args, { cwd: dir, env: gitEnv(), encoding: "utf-8" }).trim();
 	git("init", "-q");
@@ -46,7 +46,7 @@ function aRepository(runs: readonly Record<string, { status: TRecordedStatus; pr
 	const entries = runs.map((run, at) => [
 		`run-${at}`,
 		{
-			actuality: { text: "tests", status: RECORDED_STATUS.completed, tookMs: 100 },
+			actuality: { text: bases.join(BASES_SEPARATOR), status: RECORDED_STATUS.completed, tookMs: 100 },
 			features: Object.fromEntries(Object.entries(run).map(([feature, { status, present }]) => [feature, line(feature, status, present)])),
 		},
 	]);
@@ -90,6 +90,14 @@ describe("a repository's test results", () => {
 		expect([PASSED, FAILED, NOT_RUN].map(verdictOf), "each feature is a criterion of the unification by its verdict").toEqual([VERDICT.proved, VERDICT.refuted, VERDICT.unknown]);
 		const assertions = await readUpTo(world.shared.getStore(), { accessLevel: AccessQuery.all, label: EARL_LABEL.assertion }, MAX_PAGE_ROWS);
 		expect(new Set(assertions.map(({ accessLevel }) => accessLevel)), "an import states its results at the level its line states").toEqual(new Set([Access.public]));
+	});
+
+	it("are read where a run named a base this checkout doesn't hold, such as a library linked under the group's directory, which holds no feature here", async () => {
+		const { dir } = aRepository([{ [PASSED]: { status: RECORDED_STATUS.completed, present: true } }], ["tests", "tests/node_modules/@haibun/library/waypoints"]);
+		const { world } = await passWithDefaults(`import the test results of repository "${dir}"`, [Haibun, ResultsStepper]);
+		const runs = await readSuiteRuns(taskStatesPorts(world));
+		if ("refused" in runs) throw new Error("the read of the results was refused");
+		expect(runs.features.map(({ path: at, outcome }) => ({ at, outcome }))).toEqual([{ at: PASSED, outcome: EARL_OUTCOME.passed }]);
 	});
 
 	it("leave out a feature whose file the repository no longer holds", async () => {
