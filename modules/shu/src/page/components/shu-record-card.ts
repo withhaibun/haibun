@@ -35,7 +35,8 @@ import "./shu-record-steps.js";
 import "./shu-record-counts.js";
 import type { TParentEdge, TThreadRow } from "../derivations/spanning-forest.js";
 import { provideRecord } from "../controllers/record-context.js";
-import { correctionBadgeTpl, stalenessBadgeTpl } from "./state-badge.js";
+import { correctionBadgeTpl, stalenessBadgeTpl, stateBadgeTpl } from "./state-badge.js";
+import { outcomeBadge } from "../derivations/state-badge.js";
 
 /** The text between a card's headline and its body's excerpt, written as text so a copy of the card keeps it. */
 const CARD_TEXT_SEPARATOR = " — ";
@@ -217,6 +218,7 @@ export class ShuRecordCard extends ShuElement<typeof EmptyStateSchema> {
 					model.scope === undefined ? nothing : html`<span class="scope"><span class="relation">${model.scope.relation}</span> ${slotTpl(model.scope.shown)}</span>`
 				}
 				<span class="end">
+					${model.outcome === undefined ? nothing : stateBadgeTpl({ ...outcomeBadge(model.outcome.outcome, model.outcome.statedBy), concern: pageConcern("card-outcome"), about: model.address })}
 					${model.stale === undefined ? nothing : stalenessBadgeTpl(model.stale, model.address, pageConcern("record-staleness", id))}
 					${model.corrected === undefined ? nothing : correctionBadgeTpl(model.corrected, model.address, pageConcern("record-correction", id))}
 					${marksRecord(model.access, { mixed: this.mixedAccess }) ? accessMarkTpl(model.access) : nothing}

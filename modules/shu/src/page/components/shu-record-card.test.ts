@@ -22,8 +22,8 @@ import { REFUSED_SAID, stepCallReport } from "../controllers/step-call-controlle
 import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
 import { BADGE_MARK, BADGE_STATE } from "@haibun/core/lib/domains/state-badge.js";
 import { STALENESS_UNREAD } from "@haibun/core/lib/records/domains/individual-with-edges.js";
-import { correctionBadge, stalenessBadge } from "../derivations/state-badge.js";
-import { EARL_MODE, EARL_OUTCOME } from "@haibun/core/lib/domains/earl.js";
+import { correctionBadge, outcomeBadge, stalenessBadge } from "../derivations/state-badge.js";
+import { EARL_LABEL, EARL_MODE, EARL_OUTCOME } from "@haibun/core/lib/domains/earl.js";
 import { stepMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
 import { ICON_LOCKED } from "@haibun/core/lib/domains/protocol.js";
 
@@ -289,6 +289,17 @@ describe("a selected card's counts", () => {
 		document.body.replaceChildren();
 		const held = await mount({ ...modelOf(undefined), corrected: { unread: STALENESS_UNREAD.heldCopy } }, false);
 		expect(held.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["record-correction"]("n1")))).toBeNull();
+	});
+
+	it("shows the verdict of the outcome its record states as a badge that opens the result, and no badge where it states none", async () => {
+		const statedBy = { persistedAs: EARL_LABEL.testResult, id: "r1" };
+		const failed = await mount({ ...modelOf(undefined), outcome: { outcome: EARL_OUTCOME.failed, statedBy } }, false);
+		const badge = failed.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["card-outcome"]));
+		expect(badge?.getAttribute("data-state")).toBe(BADGE_STATE.refuted);
+		expect(badge?.getAttribute("aria-label")).toBe(`${BADGE_STATE.refuted}: ${outcomeBadge(EARL_OUTCOME.failed, statedBy).sentence}`);
+		document.body.replaceChildren();
+		const plain = await mount(modelOf(undefined), false);
+		expect(plain.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["card-outcome"]))).toBeNull();
 	});
 
 	it("shows the unknown badge of a record a page read from its held copy, with why its staleness is unknown, and no badge of a current one", async () => {

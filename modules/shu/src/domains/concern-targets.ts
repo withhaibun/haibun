@@ -160,6 +160,7 @@ export const {
 	card: keyed("A record's card, by the record's id"),
 	"card-headline": plain("A card's headline"),
 	"card-body": plain("A card's body"),
+	"card-outcome": plain("The badge of the verdict a card's record states as its EARL outcome, which opens the result that states it"),
 	"card-count": keyed("A tally of a card, by the tally's id, and by its group after a hyphen where it states one"),
 	"card-relation": plain("The record a card's record threads under past its parent: off the page, in another thread, or in its own cycle"),
 	"card-branch": keyed("The control that collapses or opens a thread's replies, by the record's id"),

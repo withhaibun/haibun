@@ -6,6 +6,7 @@ import { bodyDomainDefinition } from "@haibun/core/lib/domains/resource-domains.
 import { CARD_KEY, type TCardProjection } from "@haibun/core/lib/steps/domains/card-projection.js";
 import { cardMissingRefusal, cardModel, cardOf, incomingGroupOf, MAX_SUMMARY_FIELDS, outcomesOf } from "./card-model.js";
 import { ACCESS_STATE } from "./access.js";
+import { EARL_ASSERTION_EDGE, EARL_LABEL, EARL_OUTCOME, earlDomainDefinitions } from "@haibun/core/lib/domains/earl.js";
 import { resolveOrigin } from "@haibun/core/lib/adapters/source-files.js";
 
 const NOTE = buildConcernCatalog(mapDefinitionsToDomains([noteDomainDefinition, bodyDomainDefinition], resolveOrigin), []).persisted[NOTE_LABEL];
@@ -51,6 +52,27 @@ describe("a record's card", () => {
 		expect(cardModel(note({}, { accessLevel: undefined }), NOTE).access.state, "a record without a level").toBe(ACCESS_STATE.unknown);
 		expect(cardModel(note({}), NOTE).time).toEqual({ iso: AT, edited: false });
 		expect(cardModel(note({}, { updated: "2026-11-28T11:00:00.000Z" }), NOTE).time?.edited).toBe(true);
+	});
+
+	it("states the EARL outcome a type declares, as its own field or through the result it reaches, with the record that states it, and none where neither is read", () => {
+		const catalog = buildConcernCatalog(mapDefinitionsToDomains(earlDomainDefinitions, resolveOrigin), []).persisted;
+		const outcomeOfCard = (label: string, fields: Record<string, unknown>, refs: TCardProjection["refs"] = {}) => {
+			const concern = catalog[label];
+			if (concern === undefined) throw new Error(`the catalog holds ${label}`);
+			return cardModel({ "@id": `record:${label}/e1`, "@type": label, id: "e1", generatedAtTime: AT, accessLevel: Access.public, ...fields, [CARD_KEY]: { refs } }, concern)
+				.outcome;
+		};
+		const result = { id: "r1", persistedAs: EARL_LABEL.testResult, displayLabel: EARL_OUTCOME.failed };
+		expect(outcomeOfCard(EARL_LABEL.assertion, {}, { [EARL_ASSERTION_EDGE.result]: [result] })).toEqual({
+			outcome: EARL_OUTCOME.failed,
+			statedBy: { persistedAs: EARL_LABEL.testResult, id: "r1" },
+		});
+		expect(outcomeOfCard(EARL_LABEL.testResult, { outcome: EARL_OUTCOME.passed })).toEqual({
+			outcome: EARL_OUTCOME.passed,
+			statedBy: { persistedAs: EARL_LABEL.testResult, id: "e1" },
+		});
+		expect(outcomeOfCard(EARL_LABEL.assertion, {}), "a caller that doesn't read the result").toBeUndefined();
+		expect(cardModel(note({}), NOTE).outcome, "a type that declares no outcome").toBeUndefined();
 	});
 
 	it("shows the body's excerpt, without a headline its text opens with, else a summary of the record's fields", () => {

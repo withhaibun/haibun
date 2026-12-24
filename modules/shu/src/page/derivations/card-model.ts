@@ -27,6 +27,8 @@ import { CARD_KEY, CardProjectionSchema, type TCardProjection } from "@haibun/co
 import type { TIndividualAddress } from "@haibun/core/lib/domains/references.js";
 import { accessOf, type TRecordAccess } from "./access.js";
 import type { TCorrectionRead, TStaleness } from "@haibun/core/lib/records/domains/individual-with-edges.js";
+import { EarlOutcomeSchema, type TEarlOutcome } from "@haibun/core/lib/domains/earl.js";
+import { EARL_OUTCOME_PROPERTY, EARL_RESULT } from "@haibun/core/lib/domains/vocabularies.js";
 import { correctionOfRow, stalenessOfRow } from "./state-badge.js";
 
 /** A record a slot names: its address, its title, and the origin of its web address where it has one. */
@@ -71,6 +73,8 @@ export type TCardModel = {
 	threadParentsTruncated: boolean;
 	/** The calls the record offers, which a selected card shows. */
 	links: Record<string, TCallLink>;
+	/** The EARL outcome the record states, itself or through its result, and the record that states it, which the card shows as its verdict's badge. */
+	outcome?: { outcome: TEarlOutcome; statedBy: TIndividualAddress };
 	/** The record's staleness, which the card shows as its badge, or undefined where the read of the record doesn't state it. */
 	stale: TStaleness | undefined;
 	/** The record's held correction, which the card shows as its refuted badge, or undefined where the read of the record doesn't state it. */
@@ -176,6 +180,19 @@ function slotOf(
 	return undefined;
 }
 
+/** The field of `declared` whose vocabulary term is `term`, or undefined where the type declares none. */
+const fieldOfTerm = (declared: Readonly<Record<string, { term: string }>>, term: string): string | undefined => Object.entries(declared).find(([, one]) => one.term === term)?.[0];
+
+/** Returns the EARL outcome of the record at `address`: the value of the field its type declares as `earl:outcome`, or the title of the
+ *  record its `earl:result` edge reaches, since a result is titled by its outcome; and undefined where neither states one the caller reads. */
+function outcomeOf(concern: THypermediaConcern, record: Readonly<Record<string, unknown>>, card: TCardProjection, address: TIndividualAddress): TCardModel["outcome"] {
+	const field = fieldOfTerm(concern.properties, EARL_OUTCOME_PROPERTY);
+	if (field !== undefined) return record[field] === undefined ? undefined : { outcome: EarlOutcomeSchema.parse(record[field]), statedBy: address };
+	const edge = fieldOfTerm(concern.edges, EARL_RESULT);
+	const result = edge === undefined ? undefined : card.refs[edge]?.[0];
+	return result === undefined ? undefined : { outcome: EarlOutcomeSchema.parse(result.displayLabel), statedBy: { persistedAs: result.persistedAs, id: result.id } };
+}
+
 /** Returns the card of `record`, a record of `concern`'s type. */
 export function cardModel(record: Readonly<Record<string, unknown>>, concern: THypermediaConcern): TCardModel {
 	const card = cardOf(record);
@@ -210,6 +227,8 @@ export function cardModel(record: Readonly<Record<string, unknown>>, concern: TH
 			: [];
 	const threads = threadEdgesOf(concern);
 	const links = linksOf(record);
+	const address = { persistedAs: concern.label, id };
+	const outcome = outcomeOf(concern, record, card, address);
 	const counts = talliesOf(concern).flatMap((tally): TCardCount[] => {
 		const counted = card.tallies?.[tally.id];
 		// A tally a reader adds to stays at 0, so a selected card offers its act; another tally at 0 isn't shown.
@@ -230,7 +249,7 @@ export function cardModel(record: Readonly<Record<string, unknown>>, concern: TH
 		];
 	});
 	return {
-		address: { persistedAs: concern.label, id },
+		address,
 		...(actor === undefined ? {} : { actor: actor.shown }),
 		...(scope === undefined ? {} : { scope }),
 		access: accessOf(concern, record),
@@ -242,6 +261,7 @@ export function cardModel(record: Readonly<Record<string, unknown>>, concern: TH
 		threadParents: card.threadParents === undefined ? [] : card.threadParents,
 		threadParentsTruncated: card.threadParentsTruncated === true,
 		links,
+		...(outcome === undefined ? {} : { outcome }),
 		stale: stalenessOfRow(record),
 		corrected: correctionOfRow(record),
 	};

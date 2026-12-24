@@ -17,7 +17,7 @@ import {
 	type TStaleness,
 	type TStalenessUnread,
 } from "@haibun/core/lib/records/domains/individual-with-edges.js";
-import { EARL_LABEL } from "@haibun/core/lib/domains/earl.js";
+import { EARL_LABEL, TEST_VERDICT_OF_OUTCOME, type TEarlOutcome } from "@haibun/core/lib/domains/earl.js";
 import type { TEvidence, TRecordClaim } from "../domains/claims.js";
 import { anIndividual, type TContextPattern } from "@haibun/core/lib/conversation/domains/context-patterns.js";
 import type { TBadgeAssertion, TDiscussion } from "../../domains/schemas.js";
@@ -63,6 +63,12 @@ export function correctionBadge(corrected: TCorrectionRead): { badge: TStateBadg
  *  a query that doesn't state `corrections`. */
 export const correctionOfRow = (row: Readonly<Record<string, unknown>>): TCorrectionRead | undefined =>
 	row[CORRECTED_FIELD] === undefined ? undefined : CorrectionReadSchema.parse(row[CORRECTED_FIELD]);
+
+/** The badge of the EARL outcome `outcome` a record states, itself or through its result, which opens the record `statedBy` that states it. */
+export const outcomeBadge = (outcome: TEarlOutcome, statedBy: TIndividualAddress): { badge: TStateBadge; sentence: string } => ({
+	badge: { state: TEST_VERDICT_OF_OUTCOME[outcome], derivation: individualRemedy(statedBy) },
+	sentence: `its outcome is ${outcome}`,
+});
 
 /** The stale badge of the note `note` on an earlier text of its Body, which opens the note's anchor: the digest of the text the note
  *  quoted and the Body it quoted. */
