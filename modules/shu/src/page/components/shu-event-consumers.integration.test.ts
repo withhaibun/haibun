@@ -89,6 +89,18 @@ describe("the views of a run, over the records it wrote", () => {
 		expect(refusalsIn(mon)).toMatchObject([{ error: recordTimeRefusal(stepId(1), "not an instant"), remedy: { do: FORGET_CACHED } }]);
 	});
 
+	it.each([
+		{ view: ShuMonitorColumn, next: "button" },
+		{ view: ShuDocumentColumn, next: `a[href*="${SHU_TAG.MONITOR_COLUMN}"]` },
+	])("states that actuality has no event yet, with what a reader does next: $view.name", async ({ view, next }) => {
+		await anActuality();
+		const opened = await open<HTMLElement>(view);
+		const empty = opened.shadowRoot?.querySelector(".empty");
+		expect(empty?.textContent).toContain("Actuality has no event at this log level.");
+		expect(empty?.querySelector(next), "the control or the link that leads on").not.toBeNull();
+		expect(refusalsIn(opened), "an empty actuality isn't a refused one").toEqual([]);
+	});
+
 	it("shows what a step produced on that step's own row, rather than as a row of its own", async () => {
 		// The shot was taken by a step of the machinery, under the step a reader is reading. A record names its run, which
 		// is how a row determines its own place in it.

@@ -3,6 +3,9 @@ import { QuadGraphModel } from "./quad-graph-model.js";
 import { subjectKey, type TQuad } from "../steps/domains/quad-types.js";
 import { LinkRelations, TEXT_QUOTE_SELECTOR_LABEL, SPECIFIC_RESOURCE_LABEL, Access } from "../domains/resources.js";
 import { itemAt } from "../domains/item-at.js";
+import { isPersisted } from "../domains/domain-topology.js";
+import { titledByOf } from "../domains/title-sources.js";
+import { INVALIDATION_DOMAINS, INVALIDATION_EDGE, INVALIDATION_LABEL } from "../records/domains/invalidation.js";
 
 const q = (subject: string, predicate: string, object: unknown, namedGraph: string, timestamp = 1): TQuad => ({
 	accessLevel: Access.private,
@@ -155,6 +158,17 @@ describe("QuadGraphModel", () => {
 		]);
 		const c = m.clusters.find((c) => c.type === SPECIFIC_RESOURCE_LABEL);
 		expect(c?.displayLabels["sr-uuid"]).toBe("the located passage");
+	});
+
+	it("titles an invalidation by the record it ended as current, as its type declares", () => {
+		const declared = INVALIDATION_DOMAINS.map(({ topology }) => topology)
+			.filter(isPersisted)
+			.find(({ persistedAs }) => persistedAs === INVALIDATION_LABEL);
+		const titledBy = (type: string) =>
+			type === INVALIDATION_LABEL && declared !== undefined ? titledByOf(declared) : type === "Note" ? { key: "name", through: false } : undefined;
+		const m = new QuadGraphModel(10, noRels, titledBy, noOwned);
+		m.merge([q("n1", "name", "Shopping list", "Note"), qe("inv-uuid", INVALIDATION_EDGE.invalidated, "n1", "Note", INVALIDATION_LABEL)]);
+		expect(m.clusters.find((c) => c.type === INVALIDATION_LABEL)?.displayLabels["inv-uuid"]).toBe("Shopping list");
 	});
 
 	// A declaration names an edge by its key, not its rel. Several of a type's edges can share a rel, and the quads carry the key.

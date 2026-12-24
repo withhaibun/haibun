@@ -66,6 +66,9 @@ const ACTIONS_LABEL = "Actions";
 /** The page target of a remedy control, which the keyed page offers as the refusals do. */
 const REFUSAL_REMEDY = pageConcern("refusal-remedy");
 
+/** The refusal of a page mounted before its start states how it opened. */
+export const OPENING_UNSET_REFUSAL = "<shu-page> was mounted before its opening property was set. The page's start code sets how the page opened first.";
+
 export class ShuPage extends ShuElement<typeof EmptyStateSchema> {
 	summarizeForContext(): TLinkedData | null {
 		return null;
@@ -86,7 +89,7 @@ export class ShuPage extends ShuElement<typeof EmptyStateSchema> {
 	}
 
 	#opening(): TPageOpening {
-		if (this.opening === undefined) throw new Error("<shu-page> was mounted before its opening property was set. The page's start code sets how the page opened first.");
+		if (this.opening === undefined) throw new Error(OPENING_UNSET_REFUSAL);
 		return this.opening;
 	}
 
