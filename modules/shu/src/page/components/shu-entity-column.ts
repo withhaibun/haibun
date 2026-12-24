@@ -116,7 +116,7 @@ import { referenceTpl } from "./reference-statement.js";
 import { referenceCauseOf } from "../derivations/reference.js";
 import { pairingForRefusalTpl } from "./pairing-link.js";
 import { unaddressedRecord } from "../controllers/pane-controller.js";
-import "./shu-spinner.js";
+import { waitingTpl } from "./empty-state.js";
 import { recordSteps } from "../controllers/registry-controller.js";
 import { staleCellTpl } from "./shu-cell-again.js";
 import { normalizeStepKey } from "../derivations/steps.js";
@@ -177,9 +177,6 @@ export function foldedTargets(targets: readonly TShown[], more: (content: Templa
 	const rest = targets.slice(TARGETS_FOLD_AT);
 	return html`${listed(targets.slice(0, TARGETS_FOLD_AT), LIST_SEPARATOR)}${more(html`${listed(rest, LIST_SEPARATOR)}`, rest.length)}`;
 }
-
-/** The status a column shows while it fetches an individual, naming its label and the first 30 characters of its id. */
-export const fetchingIndividualStatus = (label: string, id: string): string => `Fetching ${label} ${id.slice(0, 30)}...`;
 
 /** The refusal of products of `domain` about the column's record, where the column holds no presenter for that domain. */
 export const noPresenterRefusal = (domain: string): string =>
@@ -549,20 +546,17 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 	}
 
 	render(): TemplateResult {
-		const { loading, persistedAs } = this.state;
+		const { loading, persistedAs, individualId } = this.state;
 		this.predicateLinkCount = 0;
 
-		if (loading) {
-			const { individualId: vid, persistedAs: lbl } = this.state;
-			return html`<shu-spinner .status=${fetchingIndividualStatus(lbl, vid)} .visible=${true}></shu-spinner>`;
-		}
+		if (loading) return waitingTpl(html`Reading ${persistedAs} ${individualId}…`);
 		const refusal = this.#refusal;
 		const reference = referenceCauseOf(refusal);
 		if (reference !== undefined) return referenceTpl(reference);
 		if (refusal !== undefined) return html`${refusalTpl(refusal)}${pairingForRefusalTpl(refusal)}`;
 		if (!this.vertex) {
-			if (this.state.individualId === "") return html`<shu-spinner status="Waiting..." visible></shu-spinner>`;
-			throw new Error(`<shu-entity-column> is set to show ${persistedAs}:${this.state.individualId}, but it has no record, no refusal and no read in progress for it`);
+			if (individualId === "") return waitingTpl(nothing);
+			throw new Error(`<shu-entity-column> is set to show ${persistedAs}:${individualId}, but it has no record, no refusal and no read in progress for it`);
 		}
 
 		const fields = extractFieldEntries(this.vertex, persistedAs);

@@ -64,6 +64,7 @@ import type { TWritten } from "../pipelines/call-step.js";
 import { AS_DOCUMENT, AS_NOTE } from "@haibun/core/lib/domains/vocabularies.js";
 import { SHU_METADATA_CSS } from "./styles.js";
 import { RECORD_REL, type TCallLink } from "@haibun/core/lib/domains/hypermedia.js";
+import { ICON_LOCKED } from "@haibun/core/lib/domains/protocol.js";
 import { consumeRecord } from "../controllers/record-context.js";
 import { StepCallController } from "../controllers/step-call-controller.js";
 import { ClockController } from "../controllers/clock-controller.js";
@@ -75,7 +76,7 @@ import { callsAmongLinksOf } from "../derivations/card-model.js";
 import "./shu-step-caller.js";
 import { ARIA_PARTS } from "../../domains/aria.js";
 import { controlState } from "./accessible-attributes.js";
-import { refusalTpl } from "./load-renders.js";
+import { callRefusalTpl } from "./load-renders.js";
 import { isEntered } from "../domains/keys.js";
 
 /** How long a quoted passage stays marked after the view reveals it, and the name of that delay. */
@@ -266,7 +267,9 @@ export class ShuAnnotatedBody extends ShuElement<typeof AnnotatedBodySchema> {
 	readonly #record = consumeRecord(this);
 	/** A call the view makes through a link of the record: under way, which disables its controls, returned, or refused, which the view
 	 *  shows until the next call. */
-	readonly #call = new StepCallController(this);
+	readonly #call = new StepCallController(this, ({ ok }) => {
+		if (ok) void refreshAnnotations(this.sourceLabel, this.sourceId);
+	});
 	readonly #clock = new ClockController(this);
 	/** Optimistic annotations just authored here, shown immediately while the write and reload are in flight. Cleared when
 	 *  the reloaded `annotations` property arrives (which then carries the real ones). */
@@ -680,7 +683,7 @@ export class ShuAnnotatedBody extends ShuElement<typeof AnnotatedBodySchema> {
 			<style>${ANNOTATED_BODY_STYLE}</style>
 			${this.anchoredCount > 0 ? html`<span data-concern=${SHU_CONCERNS["annotation-highlight"]} hidden></span>` : html``}
 			${this.renderKinds()}
-			${this.#renderRefusal()}
+			${callRefusalTpl(this.#call, SHU_CONCERNS["annotation-refusal"])}
 			<div class="annotated-body-row">
 			<div class="annotated-scroll"><div class="annotated-layout">
 				<div class="annotated-content" data-concern=${SHU_CONCERNS["annotated-content"]}></div>
@@ -873,7 +876,7 @@ export class ShuAnnotatedBody extends ShuElement<typeof AnnotatedBodySchema> {
 					?disabled=${this.#call.calling}
 					@mousedown=${keepSelection}
 					@click=${compose(rel)}
-				>${pageMay(capability) ? "＋" : "🔒"} ${summary}</button>`,
+				>${pageMay(capability) ? "＋" : ICON_LOCKED} ${summary}</button>`,
 			)}
 		</div>`;
 	}
@@ -906,7 +909,6 @@ export class ShuAnnotatedBody extends ShuElement<typeof AnnotatedBodySchema> {
 		const step = findStep(link.method);
 		if (step === undefined || this.#call.calling) return;
 		await this.#call.call(link.method, filledCall(step, link, value, `<shu-annotated-body> calls ${link.method}, which`, selected), pageConcern("annotation-refusal"));
-		if (this.#call.returned !== undefined) await refreshAnnotations(this.sourceLabel, this.sourceId);
 	}
 
 	/** What a card shows of the record of an annotation: a tagging's chip, or the record's type, title and fields. */
@@ -936,7 +938,7 @@ export class ShuAnnotatedBody extends ShuElement<typeof AnnotatedBodySchema> {
 							e.stopPropagation();
 							this.recalling = open ? undefined : tagging.id;
 						}}
-					>${pageMay(recall.capability) ? "✕" : "🔒"}</button>`
+					>${pageMay(recall.capability) ? "✕" : ICON_LOCKED}</button>`
 			}
 		</div>
 		${recall !== undefined && open ? this.#recallForm(recall) : nothing}`;
@@ -961,12 +963,6 @@ export class ShuAnnotatedBody extends ShuElement<typeof AnnotatedBodySchema> {
 				this.recalling = undefined;
 			}}
 		></shu-step-caller>`;
-	}
-
-	/** Why the view's last call through a link of the record was refused, shown until the next call. */
-	#renderRefusal(): TemplateResult | typeof nothing {
-		const refusal = this.#call.refusal;
-		return refusal === undefined ? nothing : refusalTpl(refusal, { target: SHU_CONCERNS["annotation-refusal"] });
 	}
 }
 

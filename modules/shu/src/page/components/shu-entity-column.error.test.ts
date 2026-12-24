@@ -3,7 +3,7 @@
 import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
 import { heldOwnRootActions, requiredActionOf } from "../controllers/registry-controller.js";
 import { describe, it, expect, beforeEach } from "vitest";
-import { ShuEntityColumn, fetchingIndividualStatus } from "./shu-entity-column.js";
+import { ShuEntityColumn } from "./shu-entity-column.js";
 import { addressWithoutTypeRefusal } from "../derivations/pane-kinds.js";
 import { SIGN_IN_LABEL } from "./shu-refusal.js";
 import { installServedConduit } from "../root.js";
@@ -48,7 +48,7 @@ describe("shu-entity-column error surfacing", () => {
 		const refusal = el.shadowRoot?.querySelector("shu-refusal");
 		await (refusal as (Element & { updateComplete?: Promise<unknown> }) | null)?.updateComplete;
 		expect(refusal?.shadowRoot?.textContent, "the site's refusal, through the refusal view").toContain("Issuer not found: did:example:pookie");
-		expect(el.shadowRoot?.innerHTML ?? "").not.toContain(fetchingIndividualStatus("Issuer", "did:example:pookie"));
+		expect(el.shadowRoot?.querySelector("shu-spinner"), "no wait stands once the read ended").toBeNull();
 	});
 
 	it("renders the remedy the site's refusal carries as its control", async () => {
