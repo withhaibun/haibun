@@ -185,6 +185,18 @@ export function describeStorage(name: string, make: () => AStorage, root: string
 			expect([storage.exists(outside), storage.exists(absolutePath)]).toEqual([true, true]);
 		});
 
+		it("refuses the path of each directory that holds an artifact, and leaves the artifact", async () => {
+			const storage = withWorld(make());
+			const { absolutePath, path } = await storage.saveArtifact("held.png", Buffer.from("an artifact"), "image");
+			const root = resolve(CAPTURE, storage.getWorld().options.DEST);
+			for (let directory = dirname(path); directory !== "."; directory = dirname(directory)) {
+				const refusal = notAnArtifactPathRefusal(directory, root);
+				expect(storage.removeArtifactFile(directory), directory).toEqual({ refused: refusal });
+				await expect(storage.heldArtifact(directory), directory).rejects.toThrow(refusal);
+			}
+			expect(storage.exists(absolutePath)).toBe(true);
+		});
+
 		it("reports which storage entries exist at their paths", () => {
 			const storage = withWorld(make());
 			storage.mkdirp(at("checked"));

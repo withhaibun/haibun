@@ -22,6 +22,7 @@ function filesWith(content: string, at = "a.md"): TStorageFiles {
 		readBytes: () => Readable.from([Buffer.from(content)]),
 		lstatToIFile: async () => file,
 		exists: (path) => path === at,
+		isFile: (path) => path === at,
 		rm: () => undefined,
 		rmEmptyDirectory: () => false,
 		readdir: async () => [],

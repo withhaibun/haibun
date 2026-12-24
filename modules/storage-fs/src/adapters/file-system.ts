@@ -14,6 +14,7 @@ export const fileSystemFiles: TStorageFiles = {
 		yield* fs.createReadStream(file, range);
 	},
 	exists: (path) => fs.existsSync(path),
+	isFile: (path) => fs.statSync(path).isFile(),
 	realpath: (path) => fs.realpathSync(path),
 	writeFileBuffer: (file, contents) => fs.writeFileSync(file, new Uint8Array(contents)),
 	lstatToIFile(file) {

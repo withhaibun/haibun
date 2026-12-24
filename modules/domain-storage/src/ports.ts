@@ -29,6 +29,8 @@ export type TStorageFiles = {
 	mkdir(dir: string): void;
 	mkdirp(dir: string): void;
 	exists(path: string): boolean;
+	/** Whether the path names a file, or a link to one, rather than a directory or another entry. Throws where the path doesn't exist. */
+	isFile(path: string): boolean;
 	/** Returns the path with each link in it followed. Throws where the path doesn't exist. */
 	realpath(path: string): string;
 };

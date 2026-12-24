@@ -117,8 +117,8 @@ export abstract class AStorage extends AStepper implements IHasCycles {
 		return Promise.resolve(location);
 	}
 
-	/** Returns the file the artifact path `path` names, or where the file would be where it's gone. Refuses a text that isn't an artifact path,
-	 *  and a file a link redirects, so a record that names a file outside the instance's artifact directory reaches none. */
+	/** Returns the file the artifact path `path` names, or where the file would be where it's gone. Refuses a text that isn't the artifact path of a
+	 *  file, such as a directory's, and a file a link redirects, so a record that names a file outside the instance's artifact directory reaches none. */
 	private artifactFile(path: string): { file: string } | { gone: string } | { refused: string } {
 		const { options } = this.getWorld();
 		const root = resolve(artifactRootOf(options));
@@ -126,7 +126,8 @@ export abstract class AStorage extends AStepper implements IHasCycles {
 		if (file === undefined) return { refused: notAnArtifactPathRefusal(path, root) };
 		if (!this.exists(file)) return { gone: file };
 		const real = this.files.realpath(file);
-		return real === resolve(this.files.realpath(root), relative(root, file)) ? { file } : { refused: linkedArtifactRefusal(file, real) };
+		if (real !== resolve(this.files.realpath(root), relative(root, file))) return { refused: linkedArtifactRefusal(file, real) };
+		return this.files.isFile(file) ? { file } : { refused: notAnArtifactPathRefusal(path, root) };
 	}
 
 	/** Removes the file an artifact's record names by its artifact path, and each directory that held it alone. A file that is already gone

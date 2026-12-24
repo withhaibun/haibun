@@ -13,6 +13,7 @@ export function memoryFiles(base: DirectoryJSON): TStorageFiles & { volume: IFs 
 	return {
 		volume,
 		exists: (path) => volume.existsSync(path),
+		isFile: (path) => volume.statSync(path).isFile(),
 		realpath: (path) => volume.realpathSync(path).toString(),
 		mkdir: (dir) => volume.mkdirSync(dir),
 		mkdirp,
