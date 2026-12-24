@@ -45,7 +45,7 @@ import { ConversationModelSchema, ConversationProviderSchema, type TConversation
 import { anIndividual, type TContextPattern } from "@haibun/core/lib/conversation/domains/context-patterns.js";
 import { LinkRelations, NOTE_LABEL } from "@haibun/core/lib/domains/resources.js";
 import { RecordedCallSchema } from "../../derivations/step-products.js";
-import { STATUS, TRACE_RECORD } from "@haibun/core/lib/domains/protocol.js";
+import { TRACE_RECORD } from "@haibun/core/lib/domains/protocol.js";
 import { currentSubjectState } from "../../controllers/subject-controller.js";
 import { SignalController } from "../../controllers/signal-controller.js";
 import {
@@ -333,20 +333,11 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 		];
 	}
 
-	/** Any move clears the refusal. The page's turn that ends while the pane is mounted lists its session, and a completed
-	 *  response is spoken. */
+	/** Any move clears the refusal. The page's turn that ends while the pane is mounted lists its session. */
 	private onConversationMove(conversation: TConversationState, before: TConversationState | undefined): void {
 		this.#refusal = undefined;
-		const turn = conversation.asked;
-		if (!turn || !turnEnded(before?.asked?.status, turn.status)) return;
-		if (turn.status === STATUS.completed) {
-			this.shadowRoot?.querySelectorAll<HTMLElement>("shu-voice-client").forEach((el) => {
-				const maybeSpeak = (el as { speak?: unknown }).speak;
-				if (typeof maybeSpeak === "function") maybeSpeak.call(el, turn.response);
-			});
-		}
 		// Actuality writes the turn, so the session list changes.
-		void this.#sessions.refresh();
+		if (turnEnded(before?.asked?.status, conversation.asked?.status)) void this.#sessions.refresh();
 	}
 
 	private onSessionChange = (e: CustomEvent<{ value: string }>): void => {
