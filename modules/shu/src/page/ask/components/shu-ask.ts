@@ -67,6 +67,7 @@ import {
 	conversationState,
 	dispatchConversationEvent,
 	STOPPED_BY_THE_READER,
+	transcript,
 	followReportedTurns,
 	gainedSince,
 	sessionsRead,
@@ -95,6 +96,7 @@ import "../../components/shu-combobox.js";
 import { LinkCompletionController } from "../../controllers/link-completion-controller.js";
 import { linkVocabulary, searchLinkTargets } from "../../controllers/read-controller.js";
 import { joined } from "../../components/joined.js";
+import { emptyState, waitingTpl } from "../../components/empty-state.js";
 import { linkCompletionTemplate } from "../../components/link-completion.js";
 import "../../components/shu-field.js";
 import { LoadController } from "../../controllers/load-controller.js";
@@ -158,6 +160,10 @@ const ChatSchema = z.object({
 	toolLimit: z.number().int().min(TOOL_LIMIT_MIN).max(ASK_TOOL_LIMIT_MOST).describe("Tool calls"),
 	showControls: z.boolean(),
 });
+
+/** What an empty transcript states, and the label of its control that shows the earlier conversations. */
+export const NO_QUESTION_YET = "This conversation doesn't hold a question yet.";
+const SHOW_EARLIER_CONVERSATIONS = "Choose an earlier conversation";
 
 /** The labels of the chat's controls, each its field's description: a question's session, the model, and the tool calls. */
 const SESSION_LABEL = fieldLabel(TurnEnvelopeSchema.shape.session);
@@ -417,7 +423,7 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 		// The input line's own extensions, and the ask pane's: this pane owns the line in its mode, so it renders both.
 		const uiExtensionTags = [...getActionBarChatExtensionTags(), ...getActionBarAskExtensionTags()];
 		return html`
-			<div class="transcript"><slot></slot></div>
+			<div class="transcript">${this.noQuestionTemplate()}<slot></slot></div>
 			${this.refusedCallsTemplate(conversation.asked)}
 			${this.filesTemplate()}
 			${this.#notAdded.map(({ name, refusal }) => html`<div class="ask-files">${fileNotAddedSaid(name)} ${refusalTpl(refusal)}</div>`)}
@@ -434,6 +440,21 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 				${refusal === undefined ? nothing : refusalTpl(refusal)}
 			</div>
 		`;
+	}
+
+	/** What the transcript states while it doesn't hold a question: that its turns are being read, else the step a question is sent through and,
+	 *  where the instance holds earlier conversations, the control that shows them. */
+	private noQuestionTemplate(): TemplateResult | typeof nothing {
+		const conversation = this.#conversation.state;
+		const chosen = chosenConversation();
+		if (chosen === undefined || transcript(conversation, undefined, appAccessLevel()).length > 0) return nothing;
+		if (conversation.status === "opening") return waitingTpl(html`Reading the conversation's turns…`);
+		const { method } = chosen.steps.ask;
+		const earlier =
+			this.#sessions.page === undefined || this.#sessions.page.length === 0 || this.#settings.inPane
+				? nothing
+				: html` <button type="button" @click=${this.#settings.toggle}>${SHOW_EARLIER_CONVERSATIONS}</button>`;
+		return emptyState({ message: NO_QUESTION_YET, next: html`The line below sends one through ${stepRef(method)}.${earlier}`, concern: pageConcern("chat-empty") });
 	}
 
 	// U-DECISION: an edited earlier question states its branch on one line beside the draft, with Cancel, rather than a block above the line.

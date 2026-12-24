@@ -7,12 +7,13 @@
  * fault: the selector is always rendered, and its options fill in as sessions arrive.
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
-import { A_CATALOG, CHAT_STEP, captureViewDrawer, chatDispatch } from "./chat-pane.test-fake.js";
+import { A_CATALOG, CHAT_STEP, CHAT_STEPPER, captureViewDrawer, chatDispatch } from "./chat-pane.test-fake.js";
 import { DrivenStream, setupShuTest, type TShuTestHandle, nextTask } from "../../../test/setup.js";
 // The selector must be a real combobox, so define that one element rather than the whole registry.
 import "../../components/shu-combobox.js";
-import { ShuAsk } from "./shu-ask.js";
-import { SHU_ATTR } from "../../../domains/elements.js";
+import { NO_QUESTION_YET, ShuAsk } from "./shu-ask.js";
+import { SHU_ATTR, SHU_TAG } from "../../../domains/elements.js";
+import { stepMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
 import { askDraft, CLOSED_CONVERSATION, conversationState } from "../controllers/conversation-controller.js";
 import { counted } from "@haibun/core/lib/domains/hypermedia.js";
 import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
@@ -93,6 +94,39 @@ describe("the session selector", () => {
 		expect(hasSelector()).toBe(true);
 		await turn(el, "the second");
 		expect(conversationState.get().asked).toMatchObject({ prompt: "the second", status: "completed" });
+	});
+});
+
+describe("a conversation that holds no question", () => {
+	beforeEach(() => {
+		conversationState.set(CLOSED_CONVERSATION);
+		listed.length = 0;
+		sessionsAnswer = () => ({ sessions: [...listed], ...counted(listed.length) });
+	});
+	const stated = (el: HTMLElement) => el.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["chat-empty"]));
+
+	it("states so and links the step a question is sent through, until a question is sent", async () => {
+		const el = await chat();
+		await nextTask();
+		await (el as ShuAsk).updateComplete;
+		expect(stated(el)?.textContent).toContain(NO_QUESTION_YET);
+		expect(JSON.parse(stated(el)?.querySelector(SHU_TAG.REF)?.getAttribute("linkTarget") ?? "{}")).toEqual({ method: stepMethodName(CHAT_STEPPER, CHAT_STEP.ask) });
+		expect(stated(el)?.querySelector("button"), "the instance holds no earlier conversation to choose").toBeNull();
+		await turn(el);
+		expect(stated(el)).toBeNull();
+	});
+
+	it("offers the earlier conversations the instance holds through the settings that list them", async () => {
+		listed.push({ session: "question-0.1.2", label: "a session", generatedAtTime: new Date().toISOString(), turns: 1 });
+		const el = await chat();
+		await nextTask();
+		await (el as ShuAsk).updateComplete;
+		el.removeAttribute(SHU_ATTR.SHOW_CONTROLS);
+		await (el as ShuAsk).updateComplete;
+		expect(hasSelector()).toBe(false);
+		stated(el)?.querySelector("button")?.click();
+		await (el as ShuAsk).updateComplete;
+		expect(hasSelector()).toBe(true);
 	});
 });
 
