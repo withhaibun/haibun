@@ -8,7 +8,7 @@
  * query: they are what the index found, which come from the context the index already publishes for the actions bar. Other columns
  * publish that context too, about their own subject, which is why the source is checked rather than the event alone.
  */
-import { html, css, nothing, type TemplateResult } from "lit";
+import { html, css, type TemplateResult } from "lit";
 import { state } from "lit/decorators.js";
 import { AccessQuery } from "@haibun/core/lib/domains/resources.js";
 import { ShuElement, type TLinkedData, EmptyStateSchema } from "./shu-element.js";
@@ -27,7 +27,6 @@ import { pageConcern, type TPageConcern } from "../../domains/concern-targets.js
 
 /** What the strip shows the column is. The index pane doesn't carry a label, and an open index doesn't show a header, so the strip
  *  would otherwise be the only column that does not show what it is. */
-const INDEX_NAME = "Index";
 
 /** The key of a part of the summary that the setting whose control states `setting` changes: the control's local name, and its key
  *  after a hyphen where its target is keyed. */
@@ -103,12 +102,8 @@ export class ShuIndexSummary extends ShuElement<typeof EmptyStateSchema> {
 	}
 
 	render(): TemplateResult {
-		// Which column, then which search, then how many it found, in that order, so the strip states what it is
-		// before it states what is in it, and still shows what it is before any search has been made.
-		const parts = [INDEX_NAME, ...summaryParts(viewQuery.current, (text) => text)];
-		return html`<span
-			>${joinedParts(parts)}${this.found === null ? nothing : html` · ${foundRef(this.found)}`}</span
-		>`;
+		// The pane's title states which column the strip is, so the summary states which search, then how many it found.
+		return html`<span>${joinedParts([...summaryParts(viewQuery.current, (text) => text), ...(this.found === null ? [] : [foundRef(this.found)])])}</span>`;
 	}
 }
 

@@ -8,7 +8,7 @@
  */
 import { describe, it, expect, afterEach, beforeEach } from "vitest";
 import { ShuIndexSummary } from "./shu-index-summary.js";
-import { SHU_EVENT, SPINE_SLOT, SHU_TAG } from "../../domains/elements.js";
+import { INDEX_LABEL, INDEX_PANE_KEY, SHU_EVENT, SPINE_SLOT, SHU_TAG } from "../../domains/elements.js";
 import { viewQuery } from "../controllers/view-query-controller.js";
 import { ShuColumnPane } from "./shu-column-pane.js";
 import { setupShuTest, type TShuTestHandle, mounted } from "../../test/setup.js";
@@ -51,16 +51,15 @@ describe("the index's spine summary", () => {
 			.map((node) => node.textContent ?? "")
 			.join("");
 
-	it("shows which column it is before any search has been made, since the strip is all a reader has to go on", () => {
-		expect(shown().trim()).toBe("Index");
+	it("states nothing before any search has been made, where the pane's title states which column it is", () => {
+		expect(shown().trim()).toBe("");
 	});
 
 	it("names the search and how many it found", async () => {
 		searching("#?label=Person&q=smith");
 		publish(SHU_TAG.GRAPH_QUERY, { total: counted(42) });
 		await summary.updateComplete;
-		expect(shown(), "which column").toContain("Index");
-		expect(shown(), "which search").toContain("Person");
+		expect(shown().trim(), "which search, first").toMatch(/^Person/);
 		expect(shown(), "the text that was searched for").toContain("smith");
 		expect(shown(), "and how much is behind the strip").toContain("42");
 		expect(summary.shadowRoot?.querySelector("a.count")?.getAttribute("href"), "the count links the query it counts").toBe(viewQuery.hashWith({ offset: 0 }));
@@ -106,8 +105,8 @@ describe("a spine view while its column is open", () => {
 
 	it("receives the index without rendering, and is current the moment the column collapses", async () => {
 		const pane = new ShuColumnPane();
-		pane.setAttribute("label", "Index");
-		pane.dataset.columnKey = "query";
+		pane.setAttribute("label", INDEX_LABEL);
+		pane.dataset.columnKey = INDEX_PANE_KEY;
 		const summary = new ShuIndexSummary();
 		summary.setAttribute("slot", SPINE_SLOT);
 		pane.appendChild(document.createElement("div"));

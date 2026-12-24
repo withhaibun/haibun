@@ -7,13 +7,14 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { RELOAD } from "@haibun/core/lib/rpc-wire.js";
 import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
 import { SHU_CONCERNS, SHU_TARGETS } from "../../domains/concern-targets.js";
-import { INDEX_PANE_KEY, SHU_TAG } from "../../domains/elements.js";
+import { INDEX_LABEL, INDEX_PANE_KEY, SHU_ATTR, SHU_TAG } from "../../domains/elements.js";
 import { declareSpec } from "../../test/catalog-fixture.js";
 import { newPage, refusalsIn, setupShuTest, type TShuTestHandle } from "../../test/setup.js";
 import { STREAM_EVENT } from "../machines/event-stream.js";
 import type { TPageOpening } from "../pipelines/open-page.js";
 import { streamRefusal, streamStatus } from "../root.js";
 import "./shu-actions-bar.js";
+import type { ShuColumnPane } from "./shu-column-pane.js";
 import { OPENING_UNSET_REFUSAL, ShuPage } from "./shu-page.js";
 
 const CONTROLLER = "did:key:z6MkReader";
@@ -48,6 +49,22 @@ describe("the page a reader opens", () => {
 		expect([...page.querySelectorAll<HTMLElement>(SHU_TAG.COLUMN_PANE)].map((pane) => pane.dataset.columnKey)).toContain(INDEX_PANE_KEY);
 		expect(page.querySelector(SHU_TAG.PAGE_STRIP)).not.toBeNull();
 		expect(refusalsIn(page)).toEqual([]);
+	});
+
+	it("names every pane it opens with, the index among them, in the pane's title and to assistive technology", async () => {
+		const page = await opened({ status: "opened", shown: [] });
+		const panes = [...page.querySelectorAll<ShuColumnPane>(SHU_TAG.COLUMN_PANE)];
+		await Promise.all(panes.map((pane) => pane.updateComplete));
+		const titles = panes.map((pane) => pane.titleControl?.textContent.trim());
+		expect(titles).toContain(INDEX_LABEL);
+		expect(
+			titles.filter((title) => !title),
+			"panes without a title",
+		).toEqual([]);
+		expect(
+			panes.map((pane) => pane.getAttribute(SHU_ATTR.ARIA_LABEL)),
+			"each region's name",
+		).toEqual(titles);
 	});
 
 	it("shows the key to give where the reader may not read, without its columns", async () => {

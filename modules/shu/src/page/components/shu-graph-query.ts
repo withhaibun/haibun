@@ -186,6 +186,10 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 	private get qText(): string | undefined {
 		return viewQuery.signals.q.get() ?? undefined;
 	}
+	/** Whether the address holds a query: a type, or text to search for. The index reads nothing for an address that holds neither. */
+	private get holdsQuery(): boolean {
+		return this.qLabel !== undefined || Boolean(this.qText?.trim());
+	}
 	private get qOrder(): "asc" | "desc" {
 		return viewQuery.signals.order.get();
 	}
@@ -411,7 +415,7 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 		// identically on every retrigger (each SSE batch fires one), flooding the server and actuality log. An address that names
 		// neither holds no query, which the index shows as its list of types. A type actuality doesn't hold is refused once, with the
 		// types it holds, since an address outlives the actuality it was made in and keeps the type it names.
-		if (!label && !textQuery?.trim()) return this.#hold(undefined);
+		if (!this.holdsQuery) return this.#hold(undefined);
 		if (label && !this.labels.includes(label)) return this.#hold(typeNotHeld(label, this.labels));
 		// An address that names a layout the type doesn't have is refused with a link to each layout it has.
 		const layout = resolveLayout(viewQuery.signals.layout.get(), this.indexedType);
@@ -697,8 +701,7 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 		const refusal = this.#refusal;
 		if (refusal !== undefined && this.#counted === null)
 			return html`<div class="results-pane" data-concern=${SHU_CONCERNS["query"]}>${this.#summary()}${this.#indexHead()}${refusalTpl(refusal)}</div>`;
-		if (this.qLabel === undefined && !this.qText?.trim())
-			return html`<div class="results-pane" data-concern=${SHU_CONCERNS["query"]}>${this.#summary()}${this.#indexHead()}${this.#typeChoices()}</div>`;
+		if (!this.holdsQuery) return html`<div class="results-pane" data-concern=${SHU_CONCERNS["query"]}>${this.#summary()}${this.#indexHead()}${this.#typeChoices()}</div>`;
 		// A stream shows one type's records, so a text query across every type shows the table.
 		const streamed = this.#layout !== INDEX_LAYOUT.table && this.indexedType !== undefined;
 		// The stream's element upgrades once its module loads, and its host then gives it its records.
@@ -786,8 +789,10 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 		// U-DECISION: a page in thread order holds whole threads and isn't windowed, so the summary states how many of the counted
 		// records it shows ("3 of 40 records"); a windowed layout reads each row as the reader reaches it, so it states the count alone.
 		const shown = this.#reading?.threaded === true ? this.results.length : undefined;
-		// A count no read has stated is pending, as every view's wait is; a refused read states no count, and its refusal is what shows.
-		const count = this.#counted === null ? (this.#refusal === undefined ? [waitingInLineTpl(html`Reading the records…`)] : []) : [foundRef(this.#counted, shown)];
+		// A count no read has stated is pending, as every view's wait is. An address that holds no query and a refused read have no count
+		// to wait for: the list of types and the refusal are what shows.
+		const awaited = this.holdsQuery && this.#refusal === undefined ? [waitingInLineTpl(html`Reading the records…`)] : [];
+		const count = counted === null ? awaited : [foundRef(counted, shown)];
 		return html`<div class="index-summary" data-concern=${SHU_CONCERNS["query-summary"]}>${joinedParts([...summaryParts(viewQuery.current, control), ...access, ...count])}</div>`;
 	}
 

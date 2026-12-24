@@ -433,6 +433,19 @@ describe("shu-graph-query → viewQuery", () => {
 			}
 		});
 
+		it("states no read in the summary where the address names no type and no search, since the index reads nothing", async () => {
+			const { el, done } = await anIndex("#?label=Email");
+			try {
+				viewQuery.set({ label: null }, HASH_WRITE.replacement);
+				await el.executeQuery();
+				await el.updateComplete;
+				expect(byTarget(el, SHU_TARGETS["index-types"]), "the types a reader opens").toBeDefined();
+				expect(summary(el)).toBe("");
+			} finally {
+				await done();
+			}
+		});
+
 		it("offers the type's declared sortable fields, writes the order and its direction, and states them in the summary in every layout", async () => {
 			const { el, done } = await anIndex("#?label=Email");
 			try {

@@ -363,6 +363,8 @@ export const SHU_TAG = {
 
 /** The index pane's key. Every other column is opened from the index pane, and the app builds only the index pane itself. */
 export const INDEX_PANE_KEY = "query";
+/** The label of the index pane, which its title shows open and collapsed. */
+export const INDEX_LABEL = "Index";
 /** The number the authoring view's forms carry among the callers of their steps, which their page targets state. */
 export const AUTHORING_CALL = "authoring";
 

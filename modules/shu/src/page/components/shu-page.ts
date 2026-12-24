@@ -12,7 +12,7 @@ import { SHU_CONCERNS, pageConcern } from "../../domains/concern-targets.js";
 import { hasCatalog, landingType } from "../controllers/catalog-controller.js";
 import { html, nothing, type TemplateResult } from "lit";
 import { ifDefined } from "lit/directives/if-defined.js";
-import { DOCK_FOOTPRINT, INDEX_PANE_KEY, SHU_ATTR, SHU_EVENT, SHU_TAG } from "../../domains/elements.js";
+import { DOCK_FOOTPRINT, INDEX_LABEL, INDEX_PANE_KEY, SHU_ATTR, SHU_EVENT, SHU_TAG } from "../../domains/elements.js";
 import { ShuElement, EmptyStateSchema, applyTapTarget, findTapTarget, withinTapToolbar, type TLinkedData } from "./shu-element.js";
 import { getPageTapAction, TAP_ACTION_EVENT, type TTapActionState } from "../controllers/tap-action-controller.js";
 import { defineElement, loadComponent, unloadedPart } from "../controllers/element-controller.js";
@@ -319,7 +319,7 @@ export class ShuPage extends ShuElement<typeof EmptyStateSchema> {
 			</div>`;
 		return html`<div class="app-container" data-concern=${SHU_CONCERNS["page-started"]}>
 				<shu-column-strip>
-					<shu-column-pane label="" column-type="query" closable="false" active data-column-key=${INDEX_PANE_KEY}>
+					<shu-column-pane label=${INDEX_LABEL} column-type="query" closable="false" active data-column-key=${INDEX_PANE_KEY}>
 						<shu-graph-query label=${ifDefined(hasCatalog() ? landingType() : undefined)} sort-order="desc"></shu-graph-query>
 						<shu-index-summary slot="spine"></shu-index-summary>
 					</shu-column-pane>

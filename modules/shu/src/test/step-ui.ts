@@ -150,13 +150,6 @@ export const openCacheSection = (section: TClientCacheSection): TKirejiStep[] =>
 	return [step, `click ${what}`, ...cacheSectionOpen(section)];
 };
 
-/** The name of the locator of the index's Column actions, which show while the index is the active pane. */
-const INDEX_COLUMN_ACTIONS = "index-column-actions";
-/** The name of the locator of the index's summary that shows: above its records while it is open, else on its spine. */
-const INDEX_SUMMARY_SHOWN = "index-summary-shown";
-/** The targets of the index's two summaries. */
-const SUMMARIES = [T["query-summary"], T["index-summary"]];
-
 /** The transcript's message that is the nth of those matching `match` (a `CHAT_MESSAGE_MATCH`), counted from the first. */
 const nthChatMessage = (match: string, n: number): string => `${SHU_TAG.CHAT_MESSAGE}:nth-child(${n} of ${match})`;
 /** The transcript's last message matching `match`. */
@@ -262,19 +255,11 @@ export function createStepUI(wp: WebPlaywright) {
 	const enterSearchMode: TKirejiStep[] = [...expandActionsBar, selectionOption({ option: '"Search"', field: T["mode-select"] }), waitFor({ target: T["text-search"] })];
 
 	/** Show the Index settings, which hold the type, its sub-searches, the class expression, the layout and the order. Column actions
-	 *  stand on the active pane alone, and the index doesn't show a title until it reads a type, so a press on its summary, above its
-	 *  records or on its spine, activates and opens it where its Column actions don't show; each press is skipped where the settings
-	 *  already show. */
+	 *  stand on the active pane alone, so a press on the index's title activates and opens it first. Each later press is skipped where the
+	 *  settings already show. */
 	const unlessIndexSettings = `where not that ${readAtOnce.present(T["index-settings"])}, `;
-	const queryPane = targetSelector(PANES.QUERY);
 	const showIndexSettings: TKirejiStep[] = [
-		setAs({ what: INDEX_COLUMN_ACTIONS, domain: DOMAIN_PAGE_LOCATOR, value: JSON.stringify(`${queryPane} ${targetSelector(T["pane-actions"])}`) }),
-		setAs({
-			what: INDEX_SUMMARY_SHOWN,
-			domain: DOMAIN_PAGE_LOCATOR,
-			value: JSON.stringify(SUMMARIES.map((summary) => `${queryPane} ${targetSelector(summary)}:visible`).join(", ")),
-		}),
-		`where not that variable ${INDEX_COLUMN_ACTIONS}.count is more than "0", click ${INDEX_SUMMARY_SHOWN}`,
+		...activatePane(PANES.QUERY),
 		`${unlessIndexSettings}in ${PANES.QUERY}, click ${T["pane-actions"]}`,
 		`${unlessIndexSettings}click ${T["tap-action-settings"]}`,
 		waitFor({ target: T["index-settings"] }),
