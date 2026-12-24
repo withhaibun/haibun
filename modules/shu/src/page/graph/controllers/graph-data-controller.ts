@@ -12,7 +12,7 @@ import { pageGraphSnapshots } from "../root.js";
 import { readSteps } from "../../pipelines/read-steps.js";
 import { readSnapshot } from "../pipelines/snapshot.js";
 import { INCOMING_LIMIT, neighbourhoodOf } from "../derivations/neighbourhood.js";
-import { DEFAULT_PER_TYPE_LIMIT, type TGraphSnapshot, type TReadSnapshot, type TSnapshotListener, type TViewContext } from "../domains/snapshot.js";
+import { DEFAULT_PER_TYPE_LIMIT, type TGraphSnapshot, type TReadSnapshot } from "../domains/snapshot.js";
 import { getOwnedEdges, getRels, getTitledBy } from "../../controllers/catalog-controller.js";
 import { idOf } from "../../controllers/record-controller.js";
 import { incomingEdges, readIndividual, callStep, heldSelectedRecords } from "../../controllers/read-controller.js";
@@ -26,16 +26,8 @@ const model = (perTypeLimit: number): QuadGraphModel => new QuadGraphModel(perTy
 /** The snapshot a scope starts with where streamed data or a pin arrives before its first read. */
 const fresh = () => model(DEFAULT_PER_TYPE_LIMIT);
 
-/** Listen to a scope's snapshot and to the view context. Returns the end of the subscription. */
-export const subscribeSnapshot = (listener: TSnapshotListener, scope: string): (() => void) => pageGraphSnapshots().subscribe(listener, scope);
-
 /** A scope's snapshot, read without a read; empty before anything is read into it. */
 export const currentSnapshot = (scope: string): TGraphSnapshot => pageGraphSnapshots().current(scope);
-
-export const viewContext = (): TViewContext => pageGraphSnapshots().context;
-
-/** Which column has keyboard and actions focus. The active record, which every view dims around, is the current-subject machine's. */
-export const setActiveViewId = (id: string | null): void => pageGraphSnapshots().setActiveViewId(id);
 
 /** Merges the quads of the records a reader revealed into every scope's snapshot, and keeps them on the device for the next load. */
 export function mergeIntoSnapshots(quads: readonly TQuad[]): void {

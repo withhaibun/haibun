@@ -26,9 +26,3 @@ export type TCarriedSnapshot = z.infer<typeof CarriedSnapshotSchema>;
 
 /** A snapshot a view reads, with the task states the site read with it, or that a report carries for the graph it holds. */
 export type TReadSnapshot = TGraphSnapshot & { taskStates?: TTaskStatesRead };
-
-/** Which column has keyboard and actions focus, shared by every view so a view lays itself out for off-screen sync. */
-export type TViewContext = { activeViewId: string | null };
-
-/** Fired after a scope's snapshot or the shared view context changes. */
-export type TSnapshotListener = (snapshot: TGraphSnapshot | null, context: TViewContext) => void;

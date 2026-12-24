@@ -30,7 +30,6 @@ import { SCOPE, entryOf, entryOfContext } from "../domains/current-subject.js";
 import { reloadFor } from "../controllers/remedy-controller.js";
 import { PageContextSchema } from "../../domains/schemas.js";
 import type { TContextPattern } from "@haibun/core/lib/conversation/domains/context-patterns.js";
-import { setActiveViewId } from "../graph/controllers/graph-data-controller.js";
 import { readActualityAt } from "../client-cache/controllers/actuality-controller.js";
 import { reportFailure } from "../controllers/client-log-controller.js";
 import type { ShuColumnStrip } from "./shu-column-strip.js";
@@ -263,15 +262,8 @@ export class ShuPage extends ShuElement<typeof EmptyStateSchema> {
 			const paneId = this.#strip().panes[index]?.dataset.columnKey;
 			if (paneId) activatePane(paneId);
 		}) as EventListener);
-		// The active pane's column type is the snapshot store's active view, and its subject is the page scope's.
-		this.autoTeardown(
-			activePane.subscribe(() => {
-				const { panes } = this.#strip();
-				const index = panes.findIndex((p) => (p.dataset.columnKey ?? p.getAttribute(SHU_ATTR.COLUMN_TYPE)) === activePane.get());
-				setActiveViewId(index >= 0 ? (panes[index]?.getAttribute(SHU_ATTR.COLUMN_TYPE) ?? null) : null);
-				this.#raiseActivePaneSubject("activate");
-			}),
-		);
+		// The active pane's subject is the page scope's.
+		this.autoTeardown(activePane.subscribe(() => this.#raiseActivePaneSubject("activate")));
 		this.autoTeardown(stripPanes.subscribe(() => this.#raiseActivePaneSubject("update")));
 		void this.updateComplete.then(() => this.#openPanes(opening.shown));
 	}

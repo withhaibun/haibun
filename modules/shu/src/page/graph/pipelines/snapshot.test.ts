@@ -53,7 +53,7 @@ describe("a graph snapshot read again", () => {
 	};
 
 	it("holds its snapshot until the reply arrives, and keeps the records written and the subjects pinned meanwhile", async () => {
-		const store = new SnapshotStore(() => undefined);
+		const store = new SnapshotStore();
 		const { scope, replies, started } = held();
 		const first = readSnapshot(scope, store, ASK);
 		await started(1);
@@ -71,7 +71,7 @@ describe("a graph snapshot read again", () => {
 	});
 
 	it("holds the newest read's snapshot, whichever reply arrives first, and each read returns it", async () => {
-		const store = new SnapshotStore(() => undefined);
+		const store = new SnapshotStore();
 		const { scope, replies, started } = held();
 		const reads = [readSnapshot(scope, store, ASK), readSnapshot(scope, store, { ...ASK, perTypeLimit: 20 })];
 		await started(2);
@@ -85,7 +85,7 @@ describe("a graph snapshot read again", () => {
 describe("a graph snapshot the site serves", () => {
 	it("draws the site's sample and doesn't keep it on the device, which holds records only as a read stated them whole", async () => {
 		const device = new DeviceGraph(new MemoryQuads("snapshot-test", 1000), () => servedTypes({ Artifact: {} }));
-		const snapshot = await readSnapshot(scopeOver(device), new SnapshotStore(() => undefined), { scope: "graph", perTypeLimit: 10, types: undefined, queries: {} });
+		const snapshot = await readSnapshot(scopeOver(device), new SnapshotStore(), { scope: "graph", perTypeLimit: 10, types: undefined, queries: {} });
 		expect(snapshot.quads.map(({ subject }) => subject)).toEqual(["a-1"]);
 		expect(await device.all()).toEqual([]);
 	});

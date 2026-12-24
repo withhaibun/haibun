@@ -2,11 +2,9 @@
 /**
  * The shu app and external clustered viewers ship as separate IIFE
  * bundles. Each carries its own copy of this module's *bindings*, but the
- * live store (cache, listeners, viewContext) is hoisted to a `globalThis`
- * singleton. That means a `setActiveViewId` call from the shu app's bundle
- * notifies subscribers registered in an external viewer bundle, and one HTTP fetch
- * populates one in-memory snapshot regardless of how many bundles are
- * importing the module.
+ * live store of snapshots is hoisted to a `globalThis` singleton. That means one
+ * HTTP fetch populates one in-memory snapshot regardless of how many bundles
+ * are importing the module.
  *
  * These tests pin that contract by simulating the cross-bundle case: a fresh
  * import of the module in a new module-graph context (achieved here by
@@ -16,17 +14,7 @@ import { hasValue } from "@haibun/core/lib/records/domains/class-expression.js";
 import { catalogOf, declareCatalog, declareRegistry, declareSpec, declareGraphSpec } from "../../../test/catalog-fixture.js";
 import { setupShuTest, stepsShown, type TDispatch, stepNames, type TShuTestHandle } from "../../../test/setup.js";
 import { afterEach, describe, it, expect, beforeEach } from "vitest";
-import {
-	GraphDataController,
-	currentSnapshot,
-	mergeIntoSnapshots,
-	mergeStreamed,
-	movedFromSnapshot,
-	pinSubjects,
-	setActiveViewId,
-	subscribeSnapshot,
-	viewContext,
-} from "./graph-data-controller.js";
+import { GraphDataController, currentSnapshot, mergeIntoSnapshots, mergeStreamed, movedFromSnapshot, pinSubjects } from "./graph-data-controller.js";
 import { DEFAULT_PER_TYPE_LIMIT } from "../domains/snapshot.js";
 import { SNAPSHOTS_KEY } from "../root.js";
 import { GRAPH_SLOT_KEY } from "../../client-cache/root.js";
@@ -75,48 +63,12 @@ afterEach(() => page.teardown());
 
 describe("the page's one store of graph snapshots", () => {
 	it("holds the store on the page, where another bundle's copy of this module finds it", () => {
-		setActiveViewId("seed");
+		declareSpec({ types: [] });
+		feedSubject("Email", "e-1", 2);
 		const held = pagePinned(SNAPSHOTS_KEY, () => {
 			throw new Error("the page doesn't hold the graph's snapshots");
 		});
-		expect(held.context.activeViewId).toBe("seed");
-	});
-
-	it("subscribers see active-view updates from any caller (cross-bundle simulation)", () => {
-		const seen: Array<string | null> = [];
-		const unsub = subscribeSnapshot((_snap, ctx) => seen.push(ctx.activeViewId), "");
-		setActiveViewId("a");
-		setActiveViewId("b");
-		setActiveViewId(null);
-		unsub();
-		expect(seen).toEqual(["a", "b", null]);
-	});
-
-	it("getViewContext reflects the latest setter, regardless of which import called it", () => {
-		setActiveViewId("x");
-		expect(viewContext().activeViewId).toBe("x");
-	});
-
-	it("dedups identical setActiveViewId calls (without spurious notifications)", () => {
-		let count = 0;
-		const unsub = subscribeSnapshot(() => count++, "");
-		setActiveViewId("once");
-		setActiveViewId("once");
-		setActiveViewId("once");
-		unsub();
-		expect(count).toBe(1);
-	});
-
-	it("two listeners registered before any change both fire on a single update, proving the listener Set is one identity, not duplicated", () => {
-		const a: Array<string | null> = [];
-		const b: Array<string | null> = [];
-		const ua = subscribeSnapshot((_s, ctx) => a.push(ctx.activeViewId), "");
-		const ub = subscribeSnapshot((_s, ctx) => b.push(ctx.activeViewId), "");
-		setActiveViewId("shared");
-		ua();
-		ub();
-		expect(a).toEqual(["shared"]);
-		expect(b).toEqual(["shared"]);
+		expect(held.current("").quads.length).toBe(2);
 	});
 });
 
@@ -219,14 +171,10 @@ describe("per-scope snapshots, independent data sources over one store", () => {
 		declareSpec({ types: [] });
 	});
 
-	it("a merge extends every scope that holds a cache, each notified with ITS OWN snapshot", () => {
-		const sharedSeen: number[] = [];
-		const scopedSeen: number[] = [];
-		subscribeSnapshot((snap) => sharedSeen.push(snap?.quads.length ?? -1), "");
-		subscribeSnapshot((snap) => scopedSeen.push(snap?.quads.length ?? -1), "class-browser");
-		feedSubject("Email", "e-1", 2); // creates the default scope's cache; the scoped cache doesn't exist yet
-		expect(sharedSeen.at(-1)).toBe(2);
-		expect(scopedSeen.length).toBe(0); // that scope doesn't have a cache yet → it doesn't get a data notification
+	it("a merge extends the snapshot of every scope that holds one", () => {
+		pinSubjects([], "class-browser");
+		feedSubject("Email", "e-1", 2);
+		expect(["", "class-browser", "not read"].map((scope) => currentSnapshot(scope).quads.length)).toEqual([2, 2, 0]);
 	});
 
 	it("pinning and reading are scoped: subjects pinned in one scope never appear in another's snapshot", () => {
@@ -234,15 +182,6 @@ describe("per-scope snapshots, independent data sources over one store", () => {
 		pinSubjects(["e-1"], ""); // default scope
 		expect(currentSnapshot("").quads.length).toBe(1);
 		expect(currentSnapshot("class-browser").quads.length).toBe(0); // the scoped source is untouched
-	});
-
-	it("an active-view change is global: listeners of every scope receive it", () => {
-		const scopes: string[] = [];
-		subscribeSnapshot((_s, ctx) => scopes.push(`shared:${ctx.activeViewId}`), "");
-		subscribeSnapshot((_s, ctx) => scopes.push(`browser:${ctx.activeViewId}`), "class-browser");
-		setActiveViewId("Issuer");
-		expect(scopes).toContain("shared:Issuer");
-		expect(scopes).toContain("browser:Issuer");
 	});
 });
 

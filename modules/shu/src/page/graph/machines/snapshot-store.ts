@@ -1,12 +1,11 @@
 /**
- * The page's graph snapshots, one per view scope, with the shared view context and the listeners of each scope. Scope ""
- * is the shared main graph; a view that needs an independent source (the class browser) declares its own scope, so its
- * reads and chip choices never replace another scope's snapshot. The page root pins one store on the page, so the app and
+ * The page's graph snapshots, one per view scope. Scope "" is the shared main graph; a view that needs an independent source
+ * (the class browser) declares its own scope, so its reads and chip choices never replace another scope's snapshot. The page root pins one store on the page, so the app and
  * an external view, each a bundle of its own, read the same snapshots.
  */
 import type { QuadGraphModel } from "@haibun/core/lib/derivations/quad-graph-model.js";
 import type { TQuad } from "@haibun/core/lib/quad-types.js";
-import type { TGraphSnapshot, TReadSnapshot, TSnapshotListener, TViewContext } from "../domains/snapshot.js";
+import type { TGraphSnapshot, TReadSnapshot } from "../domains/snapshot.js";
 
 /** A read of a scope's snapshot that has started, with the quads that arrived since, which the read may not have found, until it ends. */
 export type TStartedRead = { received: TQuad[] | undefined };
@@ -18,28 +17,6 @@ const EMPTY: TGraphSnapshot = { quads: [], clusters: [] };
 
 export class SnapshotStore {
 	readonly #scopes = new Map<string, TScope>();
-	readonly #listeners = new Set<{ scope: string; fn: TSnapshotListener }>();
-	#context: TViewContext = { activeViewId: null };
-
-	/** `failed` receives a listener's failure, which the other listeners outlive. */
-	constructor(private readonly failed: (err: unknown) => void) {}
-
-	get context(): TViewContext {
-		return this.#context;
-	}
-
-	/** Listen to a scope's snapshot and to the view context. Returns the end of the subscription. */
-	subscribe(fn: TSnapshotListener, scope: string): () => void {
-		const entry = { scope, fn };
-		this.#listeners.add(entry);
-		return () => this.#listeners.delete(entry);
-	}
-
-	setActiveViewId(id: string | null): void {
-		if (this.#context.activeViewId === id) return;
-		this.#context = { ...this.#context, activeViewId: id };
-		this.#notify(undefined);
-	}
 
 	/** A scope's snapshot, read without a read; empty before anything is read into it. */
 	current(scope: string): TGraphSnapshot {
@@ -69,15 +46,14 @@ export class SnapshotStore {
 		return result;
 	}
 
-	/** Holds the snapshot the read `started` returned for a scope, with the subjects the scope pins and the quads that arrived during the read, and
-	 *  notifies the scope's listeners. A snapshot whose read a later one overtook isn't held. */
+	/** Holds the snapshot the read `started` returned for a scope, with the subjects the scope pins and the quads that arrived during the read. A
+	 *  snapshot whose read a later one overtook isn't held. */
 	adopt(scope: string, model: QuadGraphModel, started: TStartedRead): void {
 		const st = this.#scope(scope);
 		if (st.newest?.started !== started) return;
 		if (st.held !== undefined) model.pin(st.held.pinnedSubjects);
 		if (started.received !== undefined) model.merge(started.received);
 		st.held = model;
-		this.#notify(scope);
 	}
 
 	/** Pin subjects into a scope so streamed data never evicts them, starting the scope with `fresh` where it lacks a snapshot. */
@@ -89,11 +65,9 @@ export class SnapshotStore {
 	 *  before a read, so the shared scope starts with `fresh` where it lacks a snapshot. */
 	merge(quads: readonly TQuad[], fresh: () => QuadGraphModel): void {
 		this.#heldOrFresh("", fresh);
-		for (const [scope, st] of this.#scopes) {
+		for (const st of this.#scopes.values()) {
 			st.newest?.started.received?.push(...quads);
-			if (st.held === undefined) continue;
-			st.held.merge([...quads]);
-			this.#notify(scope);
+			st.held?.merge([...quads]);
 		}
 	}
 
@@ -109,18 +83,5 @@ export class SnapshotStore {
 		const created: TScope = { held: undefined, newest: undefined };
 		this.#scopes.set(scope, created);
 		return created;
-	}
-
-	/** Notify a scope's listeners of its snapshot; a change of the view context, `undefined`, reaches every listener. */
-	#notify(changed: string | undefined): void {
-		for (const { scope, fn } of this.#listeners) {
-			if (changed !== undefined && scope !== changed) continue;
-			const held = this.#scopes.get(scope)?.held;
-			try {
-				fn(held === undefined ? null : held.snapshot, this.#context);
-			} catch (err) {
-				this.failed(err);
-			}
-		}
 	}
 }
