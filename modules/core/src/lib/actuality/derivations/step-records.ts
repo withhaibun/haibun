@@ -230,13 +230,12 @@ export function lineRecord(ended: TStepEndEvent, began: number, naming: TLevelNa
 	return endRecord(started, { status: endedStatus(`line ${ended.id}`, ended.status), verdict: ended.verdict, error: ended.error }, new Date(ended.timestamp).toISOString());
 }
 
-/** Returns a feature's level record as its trace's records name it. Throws for a record that doesn't state its id, its actuality
- *  feature and its file's path, which a feature's start states. */
+/** Returns a feature's level record as its trace's records name it. Throws for a record that doesn't state its id
+ *  and its file's path, which a feature's start states. */
 export function tracedFeatureOf(record: TStepRecord): TTracedFeature {
-	const { [SEQ_PATH_FIELD.id]: id, [SEQ_PATH_FIELD.actuality]: actuality, [SEQ_PATH_FIELD.path]: path } = record;
-	if (typeof id !== "string" || typeof actuality !== "string" || typeof path !== "string")
-		throw new Error(`a feature's level record must state its id, its actuality feature and its file's path, and ${String(id)} doesn't`);
-	return { id, actuality, path };
+	const { [SEQ_PATH_FIELD.id]: id, [SEQ_PATH_FIELD.path]: path } = record;
+	if (typeof id !== "string" || typeof path !== "string") throw new Error(`a feature's level record must state its id and its file's path, and ${String(id)} doesn't`);
+	return { id, path };
 }
 
 /**

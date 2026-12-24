@@ -34,8 +34,8 @@ export const tracedFields = (path: string, trace: TEndedTrace | undefined, untes
 	...(untested === undefined ? {} : { [SEQ_PATH_FIELD.untestedLine]: untested.line, [SEQ_PATH_FIELD.untestedWhy]: untested.why }),
 });
 
-/** A feature's level record, as its trace's records name it: its id, its actuality feature and its file's path. */
-export type TTracedFeature = { id: string; actuality: string; path: string };
+/** A feature's level record, as its trace's records name it: its id and its file's path. */
+export type TTracedFeature = { id: string; path: string };
 
 /** The records a feature's trace states beside its level record, written at `at` (an ISO time) at `level`: each version of a source it
  *  used, and each read of a store key it made, with the path of the feature whose write the read returned. */
@@ -53,7 +53,6 @@ export function traceNodes(feature: TTracedFeature, trace: TEndedTrace, level: A
 		[STORE_READ_FIELD.id]: storeReadId(feature.id, key),
 		[STORE_READ_FIELD.key]: key,
 		...(writer === READ_AS_STARTED ? {} : { [STORE_READ_FIELD.writtenBy]: writer }),
-		[STORE_READ_FIELD.actuality]: feature.actuality,
 		[STORE_READ_EDGE.isPartOf]: referenceTo(SEQ_PATH_LABEL, feature.id),
 		...leveled,
 	}));

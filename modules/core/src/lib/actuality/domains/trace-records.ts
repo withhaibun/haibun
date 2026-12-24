@@ -10,7 +10,6 @@ import { BACKGROUND_LINES_LABEL, SOURCE_VERSION_LABEL, STORE_READ_LABEL } from "
 import { PROV_ENTITY, PROV_USAGE, TRACE_TERMS } from "../../domains/vocabularies.js";
 import { EARL_LABEL } from "../../domains/earl.js";
 import { declareDomain } from "../../domains/declared-at.js";
-import { ACTUALITY_FIELD } from "./seq-path.js";
 
 const SOURCE_VERSION_DOMAIN = "source-version";
 const STORE_READ_DOMAIN = "store-read";
@@ -31,17 +30,16 @@ export const SourceVersionSchema = PersistedVertexSchema.extend({
 });
 export type TSourceVersion = z.infer<typeof SourceVersionSchema>;
 
-export const STORE_READ_FIELD = { id: "id", key: "key", writtenBy: "writtenBy", actuality: ACTUALITY_FIELD, generatedAtTime: "generatedAtTime" } as const;
+export const STORE_READ_FIELD = { id: "id", key: "key", writtenBy: "writtenBy", generatedAtTime: "generatedAtTime" } as const;
 /** The edge of a store read to the level record of the feature that read the key. */
 export const STORE_READ_EDGE = { isPartOf: "isPartOf" } as const;
 
-/** A feature's read of a store key: the key, the path of the feature whose write it read where a feature of its actuality wrote the key
- *  before the read, and the actuality feature that read it, as its level record states it. Its edge names that level record. */
+/** A feature's read of a store key: the key, and the path of the feature whose write it read where a feature of its actuality wrote the key
+ *  before the read. Its edge names the level record of the feature that read it. */
 export const StoreReadSchema = PersistedVertexSchema.extend({
 	[STORE_READ_FIELD.id]: z.string().min(1),
 	[STORE_READ_FIELD.key]: z.string().min(1),
 	[STORE_READ_FIELD.writtenBy]: z.string().min(1).optional(),
-	[STORE_READ_FIELD.actuality]: z.string().min(1),
 	[STORE_READ_FIELD.generatedAtTime]: z.iso.datetime(),
 });
 export type TStoreRead = z.infer<typeof StoreReadSchema>;
@@ -130,12 +128,10 @@ export const TRACE_RECORD_DOMAINS: TDomainDefinition[] = [
 				[STORE_READ_FIELD.id]: LinkRelations.IDENTIFIER.rel,
 				[STORE_READ_FIELD.key]: { rel: LinkRelations.VALUE.rel, iri: TRACE_TERMS.storeKey },
 				[STORE_READ_FIELD.writtenBy]: { rel: LinkRelations.VALUE.rel, iri: TRACE_TERMS.writtenBy },
-				[STORE_READ_FIELD.actuality]: LinkRelations.CONTEXT.rel,
 				[STORE_READ_FIELD.generatedAtTime]: LinkRelations.GENERATED_AT_TIME.rel,
 			},
 			edges: { [STORE_READ_EDGE.isPartOf]: { rel: LinkRelations.PART_OF.rel, range: SEQ_PATH_LABEL, reference: true, functional: true } },
-			// A reader of a run's evidence reads the store reads of each of its features by the actuality feature that read them.
-			sortColumns: { [STORE_READ_FIELD.actuality]: "TEXT", [STORE_READ_FIELD.generatedAtTime]: "TIMESTAMPTZ" },
+			sortColumns: { [STORE_READ_FIELD.generatedAtTime]: "TIMESTAMPTZ" },
 		},
 	}),
 ];

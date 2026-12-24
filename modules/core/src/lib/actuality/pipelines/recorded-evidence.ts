@@ -3,6 +3,7 @@
  * each feature as the last actuality that ran it recorded it. A run given --once leaves the features that hold as they were, so a feature's
  * trace is read from the actuality that last ran it.
  */
+import { RECORDS_STORE_BOUND } from "../../records/domains/suite.js";
 import * as z from "zod";
 import { AccessQuery } from "../../domains/access-levels.js";
 import { RECORDED_STATUS, EVENT_TYPE } from "../../domains/protocol.js";
@@ -17,12 +18,12 @@ import { earlDomainDefinitions } from "../../domains/earl.js";
 import type { TResolveOrigin } from "../../domains/declared-at.js";
 import { seqPathDomainDefinition } from "../domains/seq-path.js";
 import { equalTo, readOneOver, readUpTo, recordsNamed } from "../../records/pipelines/record-reads.js";
-import { curieOf, keptLevel, referencedIds, type TRecordName } from "../../records/domains/unit.js";
+import { curieOf, keptLevel, referencedIds } from "../../records/domains/unit.js";
 import { LinkRelations } from "../../domains/link-relations.js";
 import { FEATURE_SEPARATOR, SEQ_PATH_EDGE, SEQ_PATH_FIELD } from "../domains/seq-path.js";
 import { ExternalSchema, READ_AS_STARTED, type TExternal, type TFeatureTrace } from "../domains/feature-trace.js";
 import type { TEvidenceKey, TRecordedEvidence, TRecordedFeature, TTraceKey, TTracedLevel } from "../domains/recorded-evidence.js";
-import { SourceVersionSchema, STORE_READ_FIELD, StoreReadSchema, TRACE_RECORD_DOMAINS, type TStoreRead } from "../domains/trace-records.js";
+import { SourceVersionSchema, STORE_READ_EDGE, StoreReadSchema, TRACE_RECORD_DOMAINS, type TStoreRead } from "../domains/trace-records.js";
 
 /** Returns a store over `layer` that reads and writes the records of a config's evidence: the levels of actuality, their traces' records,
  *  and the test subjects and assertions they name. A process that holds no actuality, such as a launcher, reads and writes a repository's
@@ -80,16 +81,14 @@ const actualitiesOf = async (store: IQuadStore, key: TEvidenceKey, offset: numbe
 		})
 	).vertices.map((vertex) => ActualityLevelSchema.parse(vertex));
 
-/** The names of the store reads of the feature whose level record states the actuality feature `actuality`, each found by the one quad of it
- *  that states it, through the store's index, so finding thousands of them doesn't read each record whole. */
-const storeReadNames = async (store: IQuadStore, actuality: string): Promise<TRecordName[]> =>
-	(await store.query({ namedGraph: STORE_READ_LABEL, predicate: STORE_READ_FIELD.actuality, object: actuality })).map(({ subject }) => ({ label: STORE_READ_LABEL, id: subject }));
-
-// C-DECISION: a feature's store reads are read whole, however many there are: its trace is what a rerun is decided from, and refusing a
-// trace that haibun wrote left its config unable to start.
-/** Reads each store read of the feature whose level record states the actuality feature `actuality`. */
-const storeReadsOf = async (store: IQuadStore, actuality: string): Promise<TStoreRead[]> =>
-	[...(await recordsNamed(store, await storeReadNames(store, actuality), AccessQuery.all)).values()].map((read) => StoreReadSchema.parse(read));
+// C-DECISION: a feature's store reads are read whole, a page at a time, up to as many as a store of records holds: its trace is what a rerun is decided from,
+// and refusing a trace that haibun wrote left its config unable to start. They are read by their link to the feature's level record through a
+// filter, since a store that serves a graph reads quads by a link up to a ceiling.
+/** Reads each store read of the feature whose level record is `level`. */
+const storeReadsOf = async (store: IQuadStore, level: string): Promise<TStoreRead[]> =>
+	(
+		await readUpTo(store, { label: STORE_READ_LABEL, filters: equalTo({ [STORE_READ_EDGE.isPartOf]: level }), sortOrder: "asc", accessLevel: AccessQuery.all }, RECORDS_STORE_BOUND)
+	).map((read) => StoreReadSchema.parse(read));
 
 /** Reads the traced features of the actuality whose own record states `actuality`, each with its trace, in the order it ran them. */
 async function tracedFeaturesOf(store: IQuadStore, actuality: string): Promise<TRecordedFeature[]> {
@@ -108,7 +107,7 @@ async function tracedFeaturesOf(store: IQuadStore, actuality: string): Promise<T
 		AccessQuery.all,
 	);
 	const reads = new Map<string, TStoreRead[]>();
-	for (const level of traced) reads.set(String(level[SEQ_PATH_FIELD.id]), await storeReadsOf(store, String(level[SEQ_PATH_FIELD.actuality])));
+	for (const level of traced) reads.set(String(level[SEQ_PATH_FIELD.id]), await storeReadsOf(store, String(level[SEQ_PATH_FIELD.id])));
 	return traced
 		.map((level) => ({ level, record: FeatureLevelSchema.parse(level) }))
 		.sort((a, b) => featureNumOf(a.record[SEQ_PATH_FIELD.actuality]) - featureNumOf(b.record[SEQ_PATH_FIELD.actuality]))
@@ -192,10 +191,6 @@ const TRACED_LEVEL_PAGE = 100;
 /** Each value a traced level record states as `recordsWhole`, as a read's filter compares it. */
 const RECORDS_WHOLE_VALUES = [String(true), String(false)];
 
-/** A traced level record of a feature as a later record of the feature reads it: its id and its actuality feature, which its
- *  store reads state. */
-const TracedLevelSchema = z.object({ [SEQ_PATH_FIELD.id]: z.string(), [SEQ_PATH_FIELD.actuality]: z.string() });
-
 /** The refusal of a store read the store didn't remove, which names the feature's level record and the store's reason. */
 export const storeReadKeptRefusal = (level: string, why: string): string => `a store read of the superseded feature record ${level} wasn't removed: ${why}`;
 
@@ -209,9 +204,9 @@ async function levelsNamed(store: IQuadStore, ids: readonly string[]): Promise<R
 	return (await store.readRecords({ label: SEQ_PATH_LABEL, named: [...ids], bound: pageBound(ids.length), skipCount: true, accessLevel: AccessQuery.all })).vertices;
 }
 
-/** Removes each store read of the feature whose level record states the actuality feature `actuality`. */
-async function removeStoreReads(store: IQuadStore, level: string, actuality: string): Promise<void> {
-	const removed = await store.removeMany(await storeReadNames(store, actuality));
+/** Removes each store read of the feature whose level record is `level`. */
+async function removeStoreReads(store: IQuadStore, level: string): Promise<void> {
+	const removed = await store.removeMany((await storeReadsOf(store, level)).map(({ id }) => ({ label: STORE_READ_LABEL, id })));
 	for (const one of removed) if ("refused" in one) throw new Error(storeReadKeptRefusal(level, one.refused));
 }
 
@@ -255,10 +250,10 @@ export async function removeSupersededTraces(store: IQuadStore, key: TTraceKey, 
 			}),
 		);
 		for (const level of superseded) {
-			const record = TracedLevelSchema.parse(level);
-			await removeStoreReads(store, record[SEQ_PATH_FIELD.id], record[SEQ_PATH_FIELD.actuality]);
+			const id = String(level[SEQ_PATH_FIELD.id]);
+			await removeStoreReads(store, id);
 			const cleared = { [SEQ_PATH_FIELD.generatedKeys]: null, [SEQ_PATH_FIELD.recordsWhole]: null };
-			await store.merge({ "@type": SEQ_PATH_LABEL, [SEQ_PATH_FIELD.id]: record[SEQ_PATH_FIELD.id], accessLevel: keptLevel(), ...cleared });
+			await store.merge({ "@type": SEQ_PATH_LABEL, [SEQ_PATH_FIELD.id]: id, accessLevel: keptLevel(), ...cleared });
 		}
 	}
 }
