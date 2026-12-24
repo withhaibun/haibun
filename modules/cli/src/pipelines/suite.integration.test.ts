@@ -22,7 +22,7 @@ function aSuite(configs: unknown = ["tests", "profile/config-reopened.json"]): s
 /** The option that states the port a test stepper opens. */
 const PORT_OPTION = "HAIBUN_O_TESTSTEPPER_PORT";
 /** The port the test stepper listens on where its option is unset. */
-const DEFAULT_PORT = 8000;
+const PORT_UNSET = 8000;
 
 /** The runs of a suite's configs, `concurrency` at once, whose steppers each declare PORT_OPTION. Each run records its arguments and
  *  directory, holds until the test releases it, and fails with 3 for each config `failing` names. `instanceCapacity` is what the host holds for
@@ -37,7 +37,7 @@ function runs(
 		const config = String(args[0]);
 		return new Promise((resolve) => started.push({ config, release: () => resolve(failing.some((named) => config.endsWith(named)) ? 3 : 0) }));
 	};
-	const suite: TSuite = { concurrency, rehearsalConcurrency: concurrency, instanceCapacity, portOptions: () => Promise.resolve([{ option: PORT_OPTION, unset: DEFAULT_PORT }]) };
+	const suite: TSuite = { concurrency, rehearsalConcurrency: concurrency, instanceCapacity, portOptions: () => Promise.resolve([{ option: PORT_OPTION, unset: PORT_UNSET }]) };
 	/** Releases each run that has started and not ended, until the suite ends. */
 	const releasing = async <T>(running: Promise<T>): Promise<T> => {
 		let ended = false;

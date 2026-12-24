@@ -9,6 +9,8 @@ import {
 	messageLiteralFindings,
 	oneRelationFindings,
 	RETYPES_A_MESSAGE,
+	statedPortFindings,
+	STATES_A_PORT,
 	TESTS_ONE_RELATION,
 } from "./literal-rules.js";
 import type { TSources } from "./repository-files.js";
@@ -102,5 +104,15 @@ describe("a message a line states as a literal", () => {
 
 	it("allows a line that tests a field apart from a message, and a glob without words", () => {
 		expect(findings(`export const lines = ['${glob("text", "*Sift the rye*")}', '${glob("error", "*")}'];`)).toEqual([]);
+	});
+});
+
+describe("the port a test starts a server on", () => {
+	const ports = (text: string) => statedPortFindings(sourcesOf({ "src/a.integration.test.ts": text })).map(({ finding }) => finding);
+	it("is refused where the test states a number", () => {
+		expect(ports("const port = 8135; const PEER_PORT = 8251;")).toEqual([`${STATES_A_PORT}: 8135`, `${STATES_A_PORT}: 8251`]);
+	});
+	it("is allowed where the host states a free one", () => {
+		expect(ports("const port = await freePort(); const reported = 4;")).toEqual([]);
 	});
 });

@@ -127,6 +127,25 @@ export function oneRelationFindings(sources: TSources): TFound[] {
 	});
 }
 
+export const STATES_A_PORT = "states a port of its own, which another test or another checkout's instance may hold";
+/** The name of a variable that holds a port. */
+const NAMES_A_PORT = /port$/i;
+
+/** Each variable of a test source that holds a port written as a number. A test that starts a server takes a port that is free, through `freePort`, so it
+ *  doesn't fail where another process listens there, nor read that process in place of the server it started. */
+export function statedPortFindings(tests: TSources): TFound[] {
+	return [...tests].flatMap(([file, source]) => {
+		const found: TFound[] = [];
+		const visit = (node: ts.Node): void => {
+			const port = ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && NAMES_A_PORT.test(node.name.text) ? node.initializer : undefined;
+			if (port !== undefined && ts.isNumericLiteral(port)) found.push({ file, finding: `${STATES_A_PORT}: ${port.text}`, line: lineOf(node) });
+			ts.forEachChild(node, visit);
+		};
+		visit(source);
+		return found;
+	});
+}
+
 export const RETYPES_A_MESSAGE = "retypes a message the code under test produces, in place of the export that states it";
 /** The matchers that test a thrown error's message. */
 const THROW_MATCHERS: ReadonlySet<string> = new Set(["toThrow", "toThrowError"]);

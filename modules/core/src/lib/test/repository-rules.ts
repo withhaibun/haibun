@@ -17,7 +17,7 @@ import { described, expectWithinBaseline, readBaseline, REPOSITORY_SCAN_MS } fro
 import { adapterAssertionFindings, codeKindFindings, privateImportFindings, testTimerWaitFindings, UNPOSITIONED, type TPrivateModules } from "./code-kinds.js";
 import { optionDeclarationFindings, optionFallbackFindings } from "./option-rules.js";
 import { anyDeclarations, failedCompileConfigs } from "./declaration-rules.js";
-import { coinedIriFindings, compactIriFindings, lineMessageFindings, messageLiteralFindings, oneRelationFindings } from "./literal-rules.js";
+import { coinedIriFindings, compactIriFindings, lineMessageFindings, messageLiteralFindings, oneRelationFindings, statedPortFindings } from "./literal-rules.js";
 import { ioAdaptersIn, ioPrimitiveFindings, packageSurfaceFindings, shellCommandFindings, type TPackageSurfaces } from "./package-surfaces.js";
 import { brokenPaths, jsonSchemaFindings, linksAndParentPaths, optionAssignments, recordsMergedByLine, servedTestModules, trackedFiles, untrackedRecords } from "./group-rules.js";
 import { requiredAction } from "../domains/actions.js";
@@ -286,6 +286,10 @@ export function describeRepositoryRules(rules: TRepositoryRules): void {
 			it("waits on exposed state in a test, apart from the timer waits test-timer-waits.baseline.json records (review T3, T4)", async () => {
 				const fix = "wait on the state the code under test exposes, or, for a test of a timer or of something that doesn't happen, state why the span is the test";
 				await expectWithinBaseline({ baselineFile: baseline("test-timer-waits"), found: testTimerWaitFindings(testSources()), testFile, fix, ...scopedOpt });
+			});
+
+			it("starts a test's server on a port that is free, which freePort returns", () => {
+				expect(described(statedPortFindings(testSources())), "take the port from freePort, of core's test/lib.ts").toEqual([]);
 			});
 
 			it("checks each message the code under test produces through the constant or builder its module exports", () => {
