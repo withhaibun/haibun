@@ -25,7 +25,6 @@ import type { TQualifierName, TRequirableQualifier } from "../../domains/qualifi
 import type { TCallContext } from "../../domains/capability-context.js";
 import type { TStepReads } from "../../domains/actions.js";
 import type { TListing, TListItem, TListQuery, TListStage } from "../../domains/lists.js";
-import type { IQuadStore } from "../ports.js";
 import type { TEntailment } from "../../records/domains/claim.js";
 import type { TRelation, TStepContract } from "./contract.js";
 import type { TComparisonOperator } from "./statement-ast.js";
@@ -587,7 +586,6 @@ export interface IStepperConcerns {
 	domains?: TDomainDefinition[];
 	/** The relations the stepper's contract statements share, each declared once. */
 	relations?: TRelation[];
-	quadStore?: { store: IQuadStore; namedGraphs: string[] };
 	/** The tickers the stepper runs. The stepper that owns the urakata registry registers each one its options start in the featureStarted cycle, once each stepper's startFeature has returned. */
 	tickers?: readonly TTickerDeclaration[];
 	/** The components of the stepper that run calls a protocol of their own proves, each under the delegation the instance records to
