@@ -6,7 +6,7 @@ import { normalizeDomainKey, registeredDomain } from "../../domains/domains.js";
 import type { StepTool } from "../pipelines/step-registry.js";
 import { errorDetail } from "../../domains/util.js";
 import { fieldRefusal, type TCausedRefusal } from "../../domains/refusal-terms.js";
-import { parseRefused, refusalError } from "../../transport/domains/rpc-wire.js";
+import { parseRefused } from "../../transport/domains/rpc-wire.js";
 import { contractProducts } from "../domains/contract.js";
 
 /** The maximum length in characters of a value that a refusal repeats as written. A refusal states the length of a longer
@@ -35,16 +35,30 @@ export const refusedParameterLead = (key: string, value: unknown): string => `"$
 /** The statement of a parameter's value that its domain refuses, which states the value and the reason its domain gives. */
 export const refusedParameterSaid = (key: string, value: unknown, reason: string): string => `${refusedParameterLead(key, value)}: ${reason}`;
 
+/** The opening of the refusal of a call's input, which names the method. */
+export const invalidInputLead = (method: string): string => `${method} validation failed`;
+
 /** The refusal of a call's input, which names the method, the caller and each statement of what the input lacks or refuses. */
 export const invalidInputRefusal = (method: string, fromSeqPath: TSeqPath, statements: readonly string[]): string =>
-	`${method} validation failed (caller: [${fromSeqPath.join(".")}]): ${statements.join(", ")}`;
+	`${invalidInputLead(method)} (caller: [${fromSeqPath.join(".")}]): ${statements.join(", ")}`;
+
+/** The error of a call whose input its step doesn't accept: `refusal` names the first field the input lacks or its domain refuses, which the call's own caller corrects,
+ *  and the message names each one. A step that makes such a call fails with the message, since its caller stated no such field. */
+export class InvalidInput extends Error {
+	constructor(
+		readonly refusal: TCausedRefusal,
+		message: string,
+	) {
+		super(message);
+	}
+}
 
 /**
  * Returns a call's input as the domain of each parameter takes it. Each value is validated by its domain's schema as registered
  * when the call arrives, and the domain then coerces it, as it coerces a feature line's value. A statement stays its line or its
  * stated statement, which the call's step parses as the call arrives (`validatedFeatureStep`). Each domain's schema accepts the forms of
- * its value that a feature line may give, so a call may give them too. Throws the refusal of the first field the input lacks or its
- * domain refuses, whose message names every required parameter the input doesn't hold, every key the step's pattern doesn't declare and
+ * its value that a feature line may give, so a call may give them too. Throws `InvalidInput` where the input lacks a parameter or a
+ * domain refuses a value, whose message names every required parameter the input doesn't hold, every key the step's pattern doesn't declare and
  * every refused value, so an action receives only what its pattern declares.
  */
 export function validateToolInput(fromSeqPath: TSeqPath, tool: StepTool, input: Record<string, unknown>, world: TWorld): Record<string, unknown> {
@@ -76,7 +90,7 @@ export function validateToolInput(fromSeqPath: TSeqPath, tool: StepTool, input: 
 
 	const [first] = refusals;
 	if (first !== undefined)
-		throw refusalError(
+		throw new InvalidInput(
 			first.refusal,
 			invalidInputRefusal(
 				method,

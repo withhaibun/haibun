@@ -11,6 +11,7 @@ import { ACTION_BEGIN, callFailed, callRefused, carriedRefusal, refusalCarried, 
 import { stepRecordOf } from "@haibun/core/lib/seq-path.js";
 import { proveClaimed, type DispatchContext } from "@haibun/core/lib/step-dispatch.js";
 import { validatedFeatureStep } from "@haibun/core/lib/call-step.js";
+import { InvalidInput } from "@haibun/core/lib/tool-validation.js";
 import { refusal } from "@haibun/core/lib/steps/pipelines/gate.js";
 import type { StepTool } from "@haibun/core/lib/step-registry.js";
 import { allocateCallPath, allocateSyntheticSeqPath } from "@haibun/core/lib/domains/host-id.js";
@@ -146,7 +147,8 @@ export const resultRefusal = ({ world }: DispatchContext, { tool, featureStep }:
 export const NOT_RUN = "the call's step didn't run";
 
 /** The refusal of a call of `method` that threw `err`: the cause and the remedy it carries, or else the failure, which `said` opens. */
-export const thrownRefusal = (method: string, err: unknown, said: string): TRpcRefusal => refusalStating(method, carriedRefusal(err), `${said}: ${errorDetail(err)}`);
+export const thrownRefusal = (method: string, err: unknown, said: string): TRpcRefusal =>
+	refusalStating(method, err instanceof InvalidInput ? err.refusal : carriedRefusal(err), `${said}: ${errorDetail(err)}`);
 
 /** Runs a call's step as whoever proved themselves at the boundary, holding only what the request presented, so what the step
  *  records names the reader who called it rather than the process that carried it out, reading at `readingAt` at most and writing a

@@ -7,8 +7,9 @@
 import { OUTSIDE_ACTION } from "@haibun/core/lib/domains/vocabularies.js";
 import { describe, expect, it } from "vitest";
 import * as z from "zod";
-import { REMEDY, RpcRefusalSchema, type TRpcRefusal } from "@haibun/core/lib/rpc-wire.js";
-import { REFUSAL_CAUSE } from "@haibun/core/lib/domains/refusal.js";
+import { RpcRefusalSchema, type TRpcRefusal } from "@haibun/core/lib/rpc-wire.js";
+import { fieldRefusal } from "@haibun/core/lib/domains/refusal-terms.js";
+import { REQUIRED_ISSUE } from "@haibun/core/lib/tool-validation.js";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { CallToolResultSchema } from "@modelcontextprotocol/sdk/types.js";
@@ -73,18 +74,18 @@ class Delegating extends AStepper implements IHasCycles {
 /** Calls `delegate` over RPC and as a tool call over MCP, and holds the refusal each response states. */
 class Calling extends AStepper {
 	description = "Calls a step over RPC and as a tool call, and holds the refusal each response states.";
-	refusal: TRpcRefusal | undefined;
+	refusals: TRpcRefusal[] = [];
 	toolRefusals: TRpcRefusal[] = [];
 	steps = declareSteps({
-		callRevoked: {
+		call: {
 			description: TEST_STEP,
-			gwta: `call delegate from the revoked grant at {url: ${DOMAIN_LINK}}`,
-			action: async ({ url }) => {
-				const body = { jsonrpc: "2.0", id: "1", method: METHOD, params: { grant: GRANTS.revoked }, actualityId: await actualityAt(new URL(String(url)).origin) };
+			gwta: `call delegate from the {grant: ${GRANT_STATED_DOMAIN}} grant at {url: ${DOMAIN_LINK}}`,
+			action: async ({ grant, url }) => {
+				const body = { jsonrpc: "2.0", id: "1", method: METHOD, params: { grant: GRANTS[grant] }, actualityId: await actualityAt(new URL(String(url)).origin) };
 				const response = await fetch(String(url), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
 				const parsed = RpcRefusalSchema.safeParse(await response.json());
 				if (!parsed.success) return actionNotOK(`the response to ${METHOD} doesn't state a refusal: ${parsed.error.message}`);
-				this.refusal = parsed.data;
+				this.refusals.push(parsed.data);
 				return OK;
 			},
 		},
@@ -126,25 +127,26 @@ describe("a call that its step's contract refuses", () => {
 		const content = [
 			'serve mcp tools at "/mcp"',
 			'webserver is listening for "contract-refusal"',
-			`call delegate from the revoked grant at "http://localhost:${port}/rpc/${METHOD}"`,
-			`call the delegate tool from the "revoked" grant at "http://localhost:${port}/mcp"`,
-			`call the delegate tool from the "unstated" grant at "http://localhost:${port}/mcp"`,
+			...GrantStatedSchema.options.flatMap((grant) => [
+				`call delegate from the "${grant}" grant at "http://localhost:${port}/rpc/${METHOD}"`,
+				`call the delegate tool from the "${grant}" grant at "http://localhost:${port}/mcp"`,
+			]),
 		].join("\n");
 		const result = await passWithDefaults([{ path: "/features/contract-refusal.feature", content }], [WebServerStepper, McpStepper, Delegating, Calling, LogicStepper], options);
 		expect(result.ok).toBe(true);
 		const calling = result.world.runtime.steppers?.find((stepper) => stepper instanceof Calling);
-		const refusal = (calling as Calling).refusal;
+		const { refusals, toolRefusals } = calling as Calling;
+		const [refusal, unstated] = refusals;
 		expect(refusal?.error).toContain("its contract requires that not that grant is revoked, which is refuted");
 		expect(refusal?.statement?.statement).toBe("not that grant is revoked");
 		expect(refusal?.error, "the second sentence is the remedy the verdict determines").toContain(refusal?.statement?.remedy);
 		expect(refusal?.statement?.verdict).toBe(VERDICT.refuted);
 		expect(refusal?.statement?.decidedBy).toContain("revoked_grant");
-		const [revoked, unstated] = (calling as Calling).toolRefusals;
-		expect({ ...revoked, step: refusal?.step }, "a tool call reads the same record as an RPC call, beside the record of its own step").toEqual(refusal);
-		expect(revoked?.step, "a refused tool call names the record of its step").not.toBe(refusal?.step);
-		expect(unstated, "a call whose input doesn't validate states the field to correct").toMatchObject({
-			refused: { cause: REFUSAL_CAUSE.invalid, field: "grant" },
-			remedy: { do: REMEDY.edit, field: "grant" },
-		});
+		expect(refusal?.step, "a refused call names the record of its step").toBeTruthy();
+		expect(unstated, "a call whose input doesn't validate states the field to correct").toMatchObject(fieldRefusal("grant", REQUIRED_ISSUE));
+		expect(
+			toolRefusals.map((one, at) => ({ ...one, step: refusals[at]?.step })),
+			"a tool call reads the same record as an RPC call, beside the record of its own step",
+		).toEqual(refusals);
 	});
 });

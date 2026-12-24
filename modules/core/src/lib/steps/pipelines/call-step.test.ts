@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import * as z from "zod";
 import { AStepper, declareSteps, type IHasCycles, type IStepperCycles } from "../domains/stepper.js";
 import { actionNotOK, actionOK } from "../../domains/util.js";
-import { passWithDefaults, warmPipeline } from "../../test/lib.js";
+import { failWithDefaults, passWithDefaults, warmPipeline } from "../../test/lib.js";
 import { TEST_STEP } from "../../test/test-step.js";
 import { Access } from "../../domains/resources.js";
 import { accessBound, inCall } from "../../domains/capability-context.js";
@@ -13,9 +13,12 @@ import { heldAuthority } from "../../domains/session-authority.js";
 import { componentReadsAtClause, noDelegationRecordedRefusal, revokedReason, undeclaredCallSaid } from "../../pipelines/session-authority.js";
 import { runSteppers } from "../../actuality/domains/world.js";
 import AuthorityStepper from "../../../steps/authority-stepper.js";
-import { callStepAsComponent, componentGrants, runAsComponent, undeclaredReadsRefusal } from "./call-step.js";
+import { callStatedStepFrom, callStepAsComponent, componentGrants, runAsComponent, undeclaredReadsRefusal } from "./call-step.js";
 import { componentPath, componentTargetPath } from "../../domains/authority-types.js";
 import { declareDomain } from "../../domains/declared-at.js";
+import type { TActionResult } from "../../domains/protocol.js";
+import { DOMAIN_NUMBER } from "../../domains/domains.js";
+import { invalidInputLead, requiredParameterSaid } from "../derivations/tool-validation.js";
 import { HOLDER_KIND } from "../../domains/caveats.js";
 
 /** A record type the component's step changes, stored public. */
@@ -112,6 +115,28 @@ class ComponentStepper extends AStepper implements IHasCycles {
 }
 
 beforeAll(warmPipeline);
+
+/** A step that takes a count, and a step that calls it without one. */
+class CountStepper extends AStepper {
+	description = "A step that takes a count, and a step that calls it without one.";
+	private async withoutCount(): Promise<TActionResult> {
+		return (await callStatedStepFrom({ getWorld: () => this.getWorld(), steppers: [this] }, TAKE_COUNT, {})).result;
+	}
+	steps = declareSteps({
+		takeCount: { description: TEST_STEP, gwta: `take {count: ${DOMAIN_NUMBER}}`, action: () => actionOK() },
+		callWithout: { description: TEST_STEP, gwta: "call without a count", action: () => this.withoutCount() },
+	});
+}
+const TAKE_COUNT = stepMethodName(CountStepper.name, "takeCount");
+
+describe("a step's call whose input the step it calls doesn't accept", () => {
+	it("fails the step that makes it, naming the call and what its input lacks, since the step's caller stated no such field", async () => {
+		const failed = (await failWithDefaults("call without a count", [CountStepper])).featureResults[0]?.stepResults.at(-1);
+		expect(failed?.errorMessage).toContain(invalidInputLead(TAKE_COUNT));
+		expect(failed?.errorMessage).toContain(requiredParameterSaid("count"));
+		expect(failed, "no field to correct").not.toHaveProperty("refused");
+	});
+});
 
 describe("a component's call", () => {
 	it("holds the actions the steps it declares require, as the party its protocol proved", async () => {
