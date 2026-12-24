@@ -39,7 +39,6 @@ import { EntityColumnSchema } from "../../domains/schemas.js";
 import { anIndividual, type TContextPattern } from "@haibun/core/lib/conversation/domains/context-patterns.js";
 import { EntityController } from "../controllers/entity-controller.js";
 import { unread, type TEntityResult, type TEntityView, type TAnnotationDraft } from "../domains/entity.js";
-import { LOAD_STATUS } from "../domains/load.js";
 import type { TRecordFrame } from "@haibun/core/lib/records/domains/axioms.js";
 import { elementIdOf, fragmentReads, isFragment, pageOfPassage, pdfPage, type TFragment } from "@haibun/core/lib/domains/media-fragments.js";
 import {
@@ -112,7 +111,7 @@ import { isReferenceEdge, isReferenceList, persistedTypeOf, referenceOf } from "
 import { preferredReading, readingsOf, type TReading } from "@haibun/core/lib/records/derivations/bodies.js";
 import type { TCallOutcome, TWritten } from "../pipelines/call-step.js";
 import { noteReadAgain, refusalAmong, type TPageRefusal } from "../domains/refusal.js";
-import { loadRefusalTpl, refusalTpl } from "./load-renders.js";
+import { loadRefusalTpl, readEarlierTpl, refusalTpl } from "./load-renders.js";
 import { referenceTpl } from "./reference-statement.js";
 import { referenceCauseOf } from "../derivations/reference.js";
 import { pairingForRefusalTpl } from "./pairing-link.js";
@@ -353,6 +352,8 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 	openProducts(products: Record<string, unknown>): void {
 		this.entity.release();
 		this.#readAt = undefined;
+		this.#refusal = undefined;
+		this.#missed = undefined;
 		const { [HYPERMEDIA.UNDO]: _undo, ...data } = productData(products);
 		const label = persistedTypeOf(data) ?? String(products[HYPERMEDIA.TYPE] ?? "");
 		this.vertex = data;
@@ -379,6 +380,8 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 	/** Why the record wasn't read, where its read was refused. The entity handle makes the read, which every view of the record shares, so no
 	 *  `LoadController` of this column's holds it. */
 	#refusal: TPageRefusal | undefined = undefined;
+	/** Why the record wasn't read again, where the column still shows what an earlier read returned. */
+	#missed: TPageRefusal | undefined = undefined;
 
 	/** Project the entity handle's view onto the render fields: the entity (applied for the field table/roles/body), the
 	 *  annotations anchored in it, and the read's status and provenance the render branches read. */
@@ -386,10 +389,8 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 		if (view.entity) this.applyEntity(view.entity);
 		this.#readAt = view.readAt;
 		this.annotationsList = view.annotations;
-		this.#refusal =
-			view.status === LOAD_STATUS.FAILED && view.refusal !== undefined
-				? noteReadAgain(view.refusal, () => void this.open(this.state.individualId, this.state.persistedAs))
-				: view.refusal;
+		const refusal = view.refusal === undefined ? undefined : noteReadAgain(view.refusal, () => void this.open(this.state.individualId, this.state.persistedAs));
+		[this.#refusal, this.#missed] = view.entity === undefined ? [refusal, undefined] : [undefined, refusal];
 		this.setState({ loading: unread(view), fromStore: view.provenance === "cache" || view.provenance === "offline" ? view.provenance : undefined });
 	}
 
@@ -503,6 +504,7 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 		this.fragment = null;
 		if (selector) this.revealPart(selector);
 		this.#refusal = undefined;
+		this.#missed = undefined;
 		this.setState({ individualId: id, persistedAs: label });
 		if (label === "") {
 			this.#refusal = unaddressedRecord(addressWithoutTypeRefusal(id));
@@ -511,7 +513,7 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 		const readLevel = appAccessLevel();
 		// The column states its subject as it opens, so a read that settles later doesn't replace a type the reader chose since.
 		this.dispatchEvent(new CustomEvent(SHU_EVENT.CONTEXT_CHANGE, { detail: { patterns: [anIndividual(label, id)], readLevel, label }, bubbles: true, composed: true }));
-		await this.entity.open(label, id, readLevel);
+		await this.entity.open(label, id);
 	}
 
 	override paneSubject(): TContextPattern[] | null {
@@ -618,11 +620,12 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 		// where it states that, its reading (its body, or its fields where it doesn't hold one), what links it, and then its details,
 		// so opening the details doesn't move the body below the metadata.
 		const refused = this.#statedError === undefined ? nothing : refusalTpl(this.#statedError);
+		const missed = this.#missed === undefined ? nothing : html`${readEarlierTpl(this.#missed)}${pairingForRefusalTpl(this.#missed)}`;
 		const plan =
 			address !== undefined
 				? html`<p>${linkTpl(unificationHref(UNIFICATION_PARAM.PLAN, recordCriterionAddress(address)), PLAN_A_PATH_SAID, { concern: pageConcern("entity-plan") })}</p>`
 				: nothing;
-		return html`${safeHTML(this.emitHypermediaScript(this.#augmentedProducts() ?? this.products))}${this.renderColumnSettings()}<div class="entity-content ${this.#isFuture() ? TIME_SYNC_CLASS.FUTURE : ""}" data-concern=${SHU_CONCERNS["entity-details"]}>${this.renderFromStore()}${identity}${recordStepsBar}${plan}${refused}${reading}${this.renderBodyArea(contentIframe)}${this.renderIncoming()}${this.renderLinks(true)}${details}</div>`;
+		return html`${safeHTML(this.emitHypermediaScript(this.#augmentedProducts() ?? this.products))}${this.renderColumnSettings()}<div class="entity-content ${this.#isFuture() ? TIME_SYNC_CLASS.FUTURE : ""}" data-concern=${SHU_CONCERNS["entity-details"]}>${missed}${this.renderFromStore()}${identity}${recordStepsBar}${plan}${refused}${reading}${this.renderBodyArea(contentIframe)}${this.renderIncoming()}${this.renderLinks(true)}${details}</div>`;
 	}
 
 	/** The field that shows the record's id as a link to the record, and the id field where another field shows it. A record whose id field and

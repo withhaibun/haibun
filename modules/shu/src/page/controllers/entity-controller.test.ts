@@ -55,14 +55,14 @@ describe("EntityController", () => {
 	/** Emits a change of the individual, and resolves once a host that holds the individual was relayed it. */
 	const relayedToAnother = async (): Promise<void> => {
 		const holding = mount();
-		await holding.entity.open("Email", "e1", "private");
+		await holding.entity.open("Email", "e1");
 		handle.emit(quadEvent("e1", "subject", "Updated"));
 		await vi.waitFor(() => expect(holding.views.at(-1)?.entity?.vertex.subject).toBe("Updated"));
 	};
 
 	it("relays the resolved view to its host once the individual has settled", async () => {
 		const el = mount();
-		await el.entity.open("Email", "e1", "private");
+		await el.entity.open("Email", "e1");
 		const last = el.views.at(-1);
 		expect(last?.status).toBe(LOAD_STATUS.COMPLETED);
 		expect(last?.entity?.vertex.subject).toBe("Hi");
@@ -70,7 +70,7 @@ describe("EntityController", () => {
 
 	it("relays a live change to the individual it holds", async () => {
 		const el = mount();
-		await el.entity.open("Email", "e1", "private");
+		await el.entity.open("Email", "e1");
 		const before = el.views.length;
 		handle.emit(quadEvent("e1", "subject", "Updated"));
 		await vi.waitFor(() => expect(el.views.length).toBeGreaterThan(before));
@@ -79,7 +79,7 @@ describe("EntityController", () => {
 
 	it("does not re-render on a live change to an individual it does not hold", async () => {
 		const el = mount();
-		await el.entity.open("Email", "e1", "private");
+		await el.entity.open("Email", "e1");
 		const before = el.views.length;
 		handle.emit(quadEvent("e2", "subject", "Other"));
 		handle.emit(quadEvent("e1", "subject", "Updated"));
@@ -89,7 +89,7 @@ describe("EntityController", () => {
 
 	it("re-resolves the held individual's annotations on request", async () => {
 		const el = mount();
-		await el.entity.open("Email", "e1", "private");
+		await el.entity.open("Email", "e1");
 		const before = annotationCalls;
 		el.entity.refreshAnnotations();
 		await vi.waitFor(() => expect(annotationCalls).toBe(before + 1));
@@ -97,7 +97,7 @@ describe("EntityController", () => {
 
 	it("doesn't take further updates for an individual it has released", async () => {
 		const el = mount();
-		await el.entity.open("Email", "e1", "private");
+		await el.entity.open("Email", "e1");
 		el.entity.release();
 		const before = el.views.length;
 		await relayedToAnother();
@@ -106,7 +106,7 @@ describe("EntityController", () => {
 
 	it("stops relaying once its host disconnects", async () => {
 		const el = mount();
-		await el.entity.open("Email", "e1", "private");
+		await el.entity.open("Email", "e1");
 		el.remove();
 		const before = el.views.length;
 		await relayedToAnother();

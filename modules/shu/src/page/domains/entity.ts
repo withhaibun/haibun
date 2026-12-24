@@ -25,7 +25,7 @@ export type TEntityView = {
 	annotations: TAnnotationView[];
 	/** The level the entity was read at, held until a later read returns it at another. */
 	readAt?: AccessQueryLevel;
-	/** Why the record wasn't read, where the read was refused. */
+	/** Why the record wasn't read, where its last read was refused: beside the entity an earlier read returned, where the page holds one. */
 	refusal?: TPageRefusal;
 };
 

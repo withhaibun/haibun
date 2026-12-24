@@ -1,6 +1,8 @@
 import type { ReactiveController, ReactiveControllerHost } from "lit";
 import { extractQuadsFromEvents } from "@haibun/core/lib/steps/derivations/quad-events.js";
 import type { AccessQueryLevel } from "@haibun/core/lib/domains/access-levels.js";
+import { AccessLevelController } from "./access-level-controller.js";
+import { appAccessLevel } from "./view-query-controller.js";
 import * as OpenRecord from "../pipelines/open-record.js";
 import type { TWritten } from "../pipelines/call-step.js";
 import { unreadView, type TAnnotationDraft, type TEntityView } from "../domains/entity.js";
@@ -50,9 +52,9 @@ export const followRecord = (follower: OpenRecord.TRecordFollower): (() => void)
 
 /**
  * EntityController: a view's handle to one record (`page/pipelines/open-record.ts`): the record, the notes anchored in it,
- * and how the page read it. A view holds one and calls `open(label, id, accessLevel)`. The page holds each record, reads it
- * on each open, and keeps it current, for every view of it, so the controller passes the record's view to its host on the open, on an
- * observed change, and on a new note, by one path.
+ * and how the page read it. A view holds one and calls `open(label, id)`. The page holds each record, reads it on each open, at the level its
+ * reader views the page at, and keeps it current, for every view of it, so the controller passes the record's view to its host on the open, on an
+ * observed change, and on a new note, by one path. It opens the record again where the reader chooses another level.
  */
 export class EntityController implements ReactiveController {
 	view: TEntityView;
@@ -61,6 +63,7 @@ export class EntityController implements ReactiveController {
 	private label = "";
 	private id = "";
 	private unsubscribe: (() => void) | null = null;
+	readonly #level = new AccessLevelController(() => void this.open(this.label, this.id));
 
 	constructor(host: ReactiveControllerHost, onChange: (view: TEntityView) => void) {
 		this.host = host;
@@ -71,20 +74,23 @@ export class EntityController implements ReactiveController {
 
 	hostConnected(): void {
 		this.unsubscribe = followRecord({ shows: () => (this.id === "" ? undefined : { label: this.label, id: this.id }), changed: () => this.sync() });
+		this.#level.connect();
 	}
 
 	hostDisconnected(): void {
+		this.#level.disconnect();
 		this.unsubscribe?.();
 		this.unsubscribe = null;
 	}
 
-	/** Opens a record: shows the copy the page holds at once, then reads the record and its notes. Resolves once both are
-	 *  read, so a caller can await the whole view. */
-	async open(label: string, id: string, accessLevel: AccessQueryLevel): Promise<void> {
+	/** Opens a record at the page's access level: shows the copy the page holds at once, then reads the record and its notes. Resolves once both
+	 *  are read, so a caller can await the whole view. */
+	async open(label: string, id: string): Promise<void> {
 		this.label = label;
 		this.id = id;
 		this.sync();
-		await openRecord(label, id, accessLevel);
+		this.#level.began();
+		await openRecord(label, id, appAccessLevel());
 		if (this.id === id) this.sync();
 	}
 
@@ -105,6 +111,7 @@ export class EntityController implements ReactiveController {
 		this.label = "";
 		this.id = "";
 		this.view = unreadView(LOAD_STATUS.PENDING);
+		this.#level.forget();
 	}
 
 	private sync(): void {

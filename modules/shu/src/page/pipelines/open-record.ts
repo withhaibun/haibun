@@ -195,7 +195,7 @@ function onReconnect(scope: TOpenScope): void {
 
 /**
  * Reads a record at the level it was opened at, keeps its notes and the bodies the reader read, and calls the views that show it. A
- * refused read of a record the page holds keeps the held record and is reported, and a refused first read holds the refusal.
+ * refused read of a record the page holds keeps the held record and states the refusal beside it, and a refused first read holds the refusal.
  * Only the newest read writes, so a read of an earlier open can't replace a later one's. Where the record changed during the read, one live read
  * follows it. A superseded read resolves with the newest, so a caller awaits the record as the newest read returns it.
  */
@@ -206,13 +206,10 @@ function readRecordInto(scope: TOpenScope, entry: TEntry): Promise<void> {
 	const reading: Promise<void> = scope.readAt(entry.label, entry.id, readAt).then((read) => {
 		if (entry.reading !== reading) return entry.reading;
 		entry.reading = undefined;
-		if (!read.ok && entry.view.entity) scope.report(`${entry.label}:${entry.id} wasn't read again: ${read.refusal.error}`);
-		else {
-			entry.view = read.ok
-				? { ...entry.view, status: LOAD_STATUS.COMPLETED, provenance: scope.offline ? "offline" : "live", entity: read.value, readAt }
-				: { status: LOAD_STATUS.FAILED, annotations: [], refusal: read.refusal };
-			notify(scope, entry);
-		}
+		if (read.ok) entry.view = { ...entry.view, status: LOAD_STATUS.COMPLETED, provenance: scope.offline ? "offline" : "live", entity: read.value, readAt, refusal: undefined };
+		else if (entry.view.entity !== undefined) entry.view = { ...entry.view, refusal: read.refusal };
+		else entry.view = { status: LOAD_STATUS.FAILED, annotations: [], refusal: read.refusal };
+		notify(scope, entry);
 		if (entry.changed) scope.live.again(entry.readAgain);
 	});
 	entry.reading = reading;

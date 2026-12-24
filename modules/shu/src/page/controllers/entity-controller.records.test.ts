@@ -121,10 +121,14 @@ describe("an open of a record", () => {
 		await openRecord("Email", "e1", Access.private);
 		refused = true;
 		await openRecord("Email", "e1", Access.opened);
-		expect(recordView("Email", "e1").readAt, "the page still shows what it read at private").toBe(Access.private);
+		expect(recordView("Email", "e1"), "the page still shows what it read at private, and states why it wasn't read again").toMatchObject({
+			readAt: Access.private,
+			entity: entity("Hi"),
+			refusal: { error: expect.stringContaining("the record isn't held at this level") },
+		});
 		refused = false;
 		await openRecord("Email", "e1", Access.opened);
-		expect(recordView("Email", "e1").readAt).toBe(Access.opened);
+		expect(recordView("Email", "e1")).toMatchObject({ readAt: Access.opened, refusal: undefined });
 	});
 
 	it("reports the server's error when the server rejects the read of the individual", async () => {
