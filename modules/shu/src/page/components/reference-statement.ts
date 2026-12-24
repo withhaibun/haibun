@@ -6,7 +6,7 @@ import { html, nothing, type TemplateResult } from "lit";
 import type { TUnheldCause } from "@haibun/core/lib/domains/refusal.js";
 import { pageConcern } from "../../domains/concern-targets.js";
 import { REFERENCE_MARK_STYLE } from "../derivations/status-mark.js";
-import { declaringDocument, mayArrive, referenceRemedy } from "../derivations/reference.js";
+import { mayArrive, referenceRemedy } from "../derivations/reference.js";
 import { refLabel, refOf } from "../derivations/markdown.js";
 import { recordRef, refTpl, relationRef } from "./shu-ref.js";
 
@@ -25,8 +25,7 @@ function remedyTpl(cause: TUnheldCause): TemplateResult {
 /** The statement of the record `cause` names, as a state of the record. */
 // C-DECISION: the mark is the one a graph's reference node has, so one record held as a reference reads alike in each view.
 export function referenceTpl(cause: TUnheldCause): TemplateResult {
-	const { ref, namedBy = [], namedByMore } = cause;
-	const document = declaringDocument(cause);
+	const { ref, namedBy = [], namedByMore, definedBy: document } = cause;
 	const { color, icon } = REFERENCE_MARK_STYLE;
 	return html`<span class="reference-statement" data-concern=${pageConcern("reference-statement").concern}>
 		<span style=${`color: ${color}`}>${icon}</span> ${recordRef(ref)} is held as a reference, without its record.

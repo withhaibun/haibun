@@ -77,7 +77,12 @@ function schedulesOf(scheduleIds: ReadonlySet<unknown>, read: readonly TQuad[], 
 	const fields = new Map<unknown, Record<string, unknown>>();
 	if (scheduleIds.size === 0) return new Map();
 	for (const q of read) if (scheduleIds.has(q.subject)) fields.set(q.subject, { ...fields.get(q.subject), [relOf(q.predicate, q.namedGraph)]: q.object });
-	return new Map([...fields].flatMap(([id, stated]) => (ScheduleFieldsSchema.safeParse(stated).success ? [[id, ScheduleFieldsSchema.parse(stated)] as const] : [])));
+	return new Map(
+		[...fields].flatMap(([id, stated]) => {
+			const { data } = ScheduleFieldsSchema.safeParse(stated);
+			return data === undefined ? [] : [[id, data] as const];
+		}),
+	);
 }
 
 /** Build the Gantt model from quads, each task labelled by its subject and carrying the states `statesOf` holds for it. A task's bar also
