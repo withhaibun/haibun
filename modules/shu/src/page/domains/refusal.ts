@@ -31,7 +31,6 @@ export type TReadAgainCall = z.infer<typeof FailedReadCallSchema>;
 /** The read a read again re-calls: the site call that failed, as the step reference that links it, and where the read is the page's own
  *  of what it holds, which no site call names, the words that state what it reads. */
 export const FailedReadSchema = z.union([z.object({ ref: z.object({ kind: z.literal("step"), target: FailedReadCallSchema }) }), z.object({ said: z.string().min(1) })]);
-export type TFailedRead = z.infer<typeof FailedReadSchema>;
 
 /** The remedy that reads `reads` again; its schema rejects a read again that names no read. */
 export const ReadAgainSchema = z.object({ do: z.literal(READ_AGAIN_DO), reads: FailedReadSchema });

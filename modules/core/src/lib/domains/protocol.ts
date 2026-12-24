@@ -241,7 +241,7 @@ const LATER_LINE = "\n    ";
 /** A control character, with the colour a terminal's escape sequence sets. */
 const CONTROL = /\p{Cc}(?:\[[\d;]*m)?/gu;
 /** Returns `text`, which a step, a page or a model may have written, as a console shows it: each control character is a space, so the text doesn't move the terminal's
- *  cursor or recolor it, and each line after its first is indented, so a process that reads the output for events doesn't read one from the text. */
+ *  cursor or recolor it, and each line after its first is indented, so a reader sees which lines belong to one entry. */
 const shownText = (text: string): string =>
 	text
 		.split(LINE_END)
