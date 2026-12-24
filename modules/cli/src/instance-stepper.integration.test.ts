@@ -25,6 +25,7 @@ import InstanceStepper, {
 	portInUseRefusal,
 	runHeldRefusal,
 	SHOW_INSTANCES,
+	STARTED_FEATURE_ENDED,
 	runUnheldRefusal,
 	type TRun,
 } from "./instance-stepper.js";
@@ -948,6 +949,37 @@ describe("launching an instance", () => {
 		expect(forked).not.toHaveBeenCalled();
 	});
 
+	it("doesn't fork a child for a start still in progress when its feature ends, since only the end of a feature terminates its children", async () => {
+		const supervisor = stepper();
+		const probed = Promise.withResolvers<string | undefined>();
+		const occupant = vi.spyOn(supervisorPorts.processes, "occupant").mockReturnValue(probed.promise);
+		const terminated = Promise.withResolvers<void>();
+		vi.spyOn(supervisorPorts.processes, "terminate").mockReturnValue(terminated.promise);
+		supervisor.hold("a-run");
+		const serves = () => Promise.resolve(SERVES(HOST_ID));
+		const before = launchingBy(supervisor, serves, () => []);
+		const run = (supervisor.steps.startRun.action as (a: Record<string, unknown>) => Promise<TResult>)({
+			where: before.where,
+			filter: "",
+			from: "",
+			port: 8298,
+			run: "b-run",
+			hostId: HOST_ID,
+		});
+		const ending = endFeature(supervisor);
+		const during = launchingBy(supervisor, serves, () => []);
+		probed.resolve(undefined);
+		const refused = { ok: false, ...fieldRefusal("port", STARTED_FEATURE_ENDED) };
+		expect(await before.started, "an instance whose port was probed as the feature ended").toMatchObject(refused);
+		expect(await run, "a run").toMatchObject(refused);
+		expect(await during.started, "an instance asked for while the feature's children end").toMatchObject(refused);
+		terminated.resolve();
+		await ending;
+		expect(during.forked).not.toHaveBeenCalled();
+		occupant.mockResolvedValue(undefined);
+		expect(await launchingBy(supervisor, serves, () => []).started, "the next feature's start").toMatchObject({ ok: true });
+	});
+
 	it("refuses a child whose features end before it serves", async () => {
 		const { started, sends, where } = launching(notListening);
 		sends(STARTED);
@@ -1033,14 +1065,8 @@ describe("launching an instance", () => {
 	});
 
 	it("refuses an instance whose handshake states another host id than the one it was given, and names the port to correct", async () => {
-		const supervisor = stepper();
-		const { where } = launchingBy(
-			supervisor,
-			() => Promise.resolve(SERVES(HOST_ID + 1)),
-			() => [],
-		);
-		const launched = await supervisor["launch"]({ dir: where, config: path.join(where, "config.json"), bases: [where], port: 8297, hostId: HOST_ID, own: {} }, null);
-		expect(launched).toMatchObject({ refused: { cause: REFUSAL_CAUSE.invalid, field: "port" }, remedy: { do: REMEDY.edit, field: "port" } });
+		const { started } = launching(() => Promise.resolve(SERVES(HOST_ID + 1)));
+		expect(await started).toMatchObject({ refused: { cause: REFUSAL_CAUSE.invalid, field: "port" }, remedy: { do: REMEDY.edit, field: "port" } });
 	});
 
 	it("starts instances together, each forked before any serves, and returns each once every one serves", async () => {
@@ -1273,6 +1299,15 @@ describe("provisioning a peer space", () => {
 		expect(await provision(), "the next feature provisions the space").toMatchObject({ ok: true, products: { url: `http://localhost:${port}`, hostId: space.hostId } });
 		expect(forked).toHaveBeenCalledTimes(2);
 		expect(await listing()).toContainEqual(expect.objectContaining({ label: space.name, status: SPACE_STATUS.serving }));
+	});
+
+	it("doesn't hold or start a space whose feature ended while its directory was written", async () => {
+		const { supervisor, forked, provision, listing } = supervising(8466);
+		const provisioned = provision();
+		await endFeature(supervisor);
+		expect(await provisioned).toMatchObject({ ok: false, ...fieldRefusal("port", STARTED_FEATURE_ENDED) });
+		expect(forked).not.toHaveBeenCalled();
+		expect(await listing()).toEqual([]);
 	});
 
 	it("provisions one of two spaces requested at once under one name, and refuses the other", async () => {

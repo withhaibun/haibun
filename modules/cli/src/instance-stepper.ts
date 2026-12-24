@@ -179,6 +179,8 @@ const SPACES_DIR_UNSTATED = "unstated";
 
 /** What a launch returns: the instance it started, or the refusal that states why the instance didn't serve and names the field the person corrects. */
 type TLaunched = z.output<typeof InstanceStartedSchema> | TFieldRefusal;
+/** Why a start doesn't fork a child: the feature it was asked for in ended first, and only the end of that feature terminates the child. */
+export const STARTED_FEATURE_ENDED = "the feature that asked for this start ended before the child was forked. Ask for it in the feature that uses it";
 /** Whether a launch, or the wait for a child's handshake, was refused. */
 const isRefused = (outcome: TLaunched | THandshake): outcome is TFieldRefusal => "refused" in outcome;
 /** A launch's outcome as a step's result. */
@@ -233,7 +235,7 @@ type TBases = { dir: string; config: string; bases: string[] };
 type TLaunch = TBases & { port: number; hostId: number; own: NodeJS.ProcessEnv };
 /** A space this process provisioned: its record, the launch of its instance, when it last began serving, in ms, the listener that
  *  holds its port while it is stopped, and its start or stop in progress. */
-type TSpaceHeld = { space: TPeerSpace; launch: TLaunch; servingSince: number; listener: TWakeListener | null; moving: Promise<unknown> | null };
+type TSpaceHeld = { space: TPeerSpace; launch: TLaunch; feature: AbortSignal; servingSince: number; listener: TWakeListener | null; moving: Promise<unknown> | null };
 
 /** The fields of a start or a call of a run or an instance, which its refusals name. */
 const RUN_FIELD = { where: "where", from: "from", port: "port", run: "run" } as const;
@@ -432,6 +434,8 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 
 	/** The instances this process launched, each with the name of its space, or null for an instance that isn't a space. */
 	private children: Array<{ child: ChildProcess; label: string; launch: TLaunch; space: string | null }> = [];
+	/** Aborts as the feature in progress ends, which refuses each start asked for in it that hasn't forked a child yet. */
+	private feature = new AbortController();
 	/** The spaces this process provisioned, by their names. */
 	private spaces = new Map<string, TSpaceHeld>();
 	/** Protected so a test subclass can hold a run without a child process. Code outside the class hierarchy can't access it. */
@@ -502,6 +506,7 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 		}),
 		endFeature: async (endFeature?: TEndFeature) => {
 			if (!endFeature?.shouldClose) return;
+			this.feature.abort();
 			const spaces = [...this.spaces.values()];
 			// A space this process no longer holds doesn't start, write its record or listen on its port, whatever its child's exit ends.
 			this.spaces.clear();
@@ -513,6 +518,7 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 			this.signedInAt.clear();
 			this.children = [];
 			this.runs.clear();
+			this.feature = new AbortController();
 		},
 	};
 
@@ -582,9 +588,10 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 								`port ${port} belongs to the space ${held.space}, which can't be restarted this way. The spaces ticker stops a space when it is idle, and a request to its port starts it again`,
 							),
 						);
+					const feature = this.feature.signal;
 					await supervisorPorts.processes.terminate(held.child);
 					this.children = this.children.filter((c) => c !== held);
-					return launchResult(await this.launchedBy(step, held.launch));
+					return launchResult(await this.launchedBy(step, held.launch, feature));
 				},
 			},
 			reachInstance: {
@@ -782,6 +789,7 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 	 *  reads its output. It doesn't fork where --once finds each feature current, or, where `refusesRepeat` holds, where the features have
 	 *  a recorded outcome against their present dependencies, and returns why with the exit status the run takes. */
 	private async forkedRun({ run, args, cwd, port, standing, hostId, env: given, refusesRepeat, label, hashed }: TRunRequest): Promise<TStarted> {
+		const feature = this.feature.signal;
 		const occupied = await this.occupiedRefusal(port);
 		if (occupied !== undefined) return notStartedFor(occupied);
 		if (!supervisorPorts.fs.existsSync(cwd)) return notStartedFor(fieldRefusal(RUN_FIELD.from, `the starting directory ${cwd} doesn't exist`));
@@ -797,6 +805,7 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 		const config = configFileFrom(command.configBases, supervisorPorts.fs);
 		const refusal = await this.repeatRefusal(run, command, env, config, refusesRepeat, naming, hashed, label);
 		if ("refusal" in refusal) return refusal.refusal;
+		if (feature.aborted) return notStartedFor(fieldRefusal(RUN_FIELD.port, STARTED_FEATURE_ENDED));
 		if (port > 0) this.holdSignInAt(port, signInOf(supervisorPorts, command.configBases, cwd, env));
 		// A standing run can outlive its feature, but not this process.
 		admitOpening({ action: CAVEATED_ACTION.spawn, what: `a run of ${config} in ${cwd}`, executable: process.execPath, ...(port > 0 ? { port } : {}) });
@@ -1040,8 +1049,8 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 	}
 
 	/** Launches an instance and records its launch. startInstance and restartInstance both call it, so a restarted instance is launched as it was first launched. */
-	private async launchedBy(step: TFeatureStep, launch: TLaunch): Promise<TLaunched> {
-		const launched = await this.launch(launch, null);
+	private async launchedBy(step: TFeatureStep, launch: TLaunch, feature = this.feature.signal): Promise<TLaunched> {
+		const launched = await this.launch(launch, null, feature);
 		// A launch refused before it forks a child has no handshake to record: the process on its port is another one.
 		if (this.children.some((child) => child.launch === launch)) await this.recordLaunch(step, launch, launched);
 		return launched;
@@ -1067,13 +1076,13 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 		});
 	}
 
-	/** Forks an instance and waits until it serves. The instance of a space that this process no longer holds isn't forked. */
-	private async launch(launch: TLaunch, space: TSpaceHeld | null): Promise<TLaunched> {
+	/** Forks an instance and waits until it serves, or doesn't fork it where `feature`, the one its start was asked for in, has ended. The instance is
+	 *  that of the space `space` where it names one. */
+	private async launch(launch: TLaunch, space: string | null, feature: AbortSignal): Promise<TLaunched> {
 		const { dir, config, bases, port, hostId, own } = launch;
 		const occupied = await this.occupiedRefusal(port);
 		if (occupied !== undefined) return occupied;
-		if (space !== null && !this.holdsSpace(space))
-			return fieldRefusal(SPACE_FIELD.space, `the feature that provisioned the space ${space.space.name} has ended, so the space doesn't start`);
+		if (feature.aborted) return fieldRefusal(RUN_FIELD.port, STARTED_FEATURE_ENDED);
 		// The child inherits this process's environment with its own port, so it can't read the launcher's port from it.
 		// This process passes the launcher's origin as LAUNCHED_FROM in HAIBUN_ENV. A launched instance reads it as
 		// $LAUNCHED_FROM$ to mount the launcher's store and report to the launcher without naming a port in its source. The
@@ -1094,7 +1103,7 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 		// The child's actuality holds the step that fails before it serves.
 		const outcome = emptyOutcome();
 		child.events.on("data", (data) => void readRunEvents(outcome, String(data)));
-		this.children.push({ child, label: `${dir} host ${hostId}`, launch, space: space === null ? null : space.space.name });
+		this.children.push({ child, label: `${dir} host ${hostId}`, launch, space });
 
 		// The child reads the config its command line names, which a space's config names beside its template's directory.
 		this.holdSignInAt(port, signInOf(supervisorPorts, [config], dir, env));
@@ -1118,6 +1127,7 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 	private async provisioned(request: TPeerSpaceRequest, template: string): Promise<TActionResult> {
 		const spacesDir = getStepperOption(this, SPACES_DIR, this.getWorld().moduleOptions);
 		if (spacesDir === undefined) return refusedResult(fieldRefusal(SPACES_DIR, SPACES_DIR_UNSTATED));
+		const feature = this.feature.signal;
 		const held = this.spaces.get(request.name);
 		const state = this.provisioning.has(request.name) ? SPACE_STATUS.provisioned : held?.space.status;
 		if (state !== undefined && state !== SPACE_STATUS.stopped)
@@ -1138,11 +1148,12 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 			if (held !== undefined) await this.endWake(held);
 			const { space, dir, config } = written;
 			const launch = { dir, config, bases: written.bases, port: space.port, hostId: space.hostId, own: { TMPDIR: path.join(dir, SPACE_TMP) } };
-			const provisionedSpace: TSpaceHeld = { space, launch, servingSince: 0, listener: null, moving: null };
-			this.spaces.set(space.name, provisionedSpace);
+			const provisionedSpace: TSpaceHeld = { space, launch, feature, servingSince: 0, listener: null, moving: null };
+			if (!feature.aborted) this.spaces.set(space.name, provisionedSpace);
 			return provisionedSpace;
 		});
 		if (isSpaceRefusal(provisioned)) return spaceRefused(provisioned);
+		if (feature.aborted) return refusedResult(fieldRefusal(RUN_FIELD.port, STARTED_FEATURE_ENDED));
 		await this.writeSpace(provisioned);
 		return launchResult(await this.startSpace(provisioned));
 	}
@@ -1210,7 +1221,7 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 	private async launchSpace(held: TSpaceHeld): Promise<TLaunched> {
 		await this.writeSpace(held);
 		await this.endWake(held);
-		const launched = await this.launch(held.launch, held);
+		const launched = await this.launch(held.launch, held.space.name, held.feature);
 		if (!this.holdsSpace(held)) return launched;
 		if (isRefused(launched)) {
 			await this.endSpaceChild(held);
