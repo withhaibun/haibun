@@ -121,8 +121,6 @@ async function retractReading(store: TReadingStore, prior: z.output<typeof Readi
 	await store.remove({ label: READING_LABEL, id: prior.id });
 }
 
-/** Returns the type `persistedAs` as the grammar reads it. Throws where the vocabulary doesn't declare it, since a statement names a
- *  record of a persisted type. */
 /** Returns the level a reading writes a record of a type at: the text's level where the type declares it, else the most widely read
  *  level of the type that isn't read more widely than the text, so a reader of that level reads the text. A type whose levels are each
  *  read more widely than the text's gets its least widely read level. */
@@ -133,6 +131,8 @@ export function levelWithin(textLevel: AccessLevel, levels: readonly AccessLevel
 	return within.at(-1) ?? broadestOf(levels);
 }
 
+/** Returns the type `persistedAs` as the grammar reads it. Throws where the vocabulary doesn't declare it, since a statement names a
+ *  record of a persisted type. */
 function linkedType(vocab: TLinkVocabulary, persistedAs: string): TLinkedType {
 	const type = vocab.typeOf(persistedAs);
 	if (type === undefined) throw new Error(`${persistedAs} isn't a persisted type, so a text can't declare a record of that type`);
@@ -229,15 +229,13 @@ export async function readTypedLinks(
 		.flatMap(({ target, subject }) => [target, ...(subject === undefined ? [] : [subject])])
 		.map(({ persistedAs, id }) => ({ label: persistedAs, id }))
 		.filter((name) => !declares.has(curieOf(name)));
-	// How the store holds the text and each record its links name that no row of it declares, read once before the reading writes, and the level
-	// of each record the reading writes, by typed CURIE: a write of an edge from a record passes its level back.
-	const levels = new Map(await heldLevels(store, [source, ...linked]));
-	const heldLevel = (name: TRecordName): AccessLevel => {
-		const level = levels.get(curieOf(name));
-		if (level === undefined) throw new Error(`${curieOf(name)} isn't in the store, so a reading can't write an edge from it`);
-		return level;
-	};
-	const levelFor = (persistedAs: string): AccessLevel => levelWithin(heldLevel(source), linkedType(vocab, persistedAs).levels);
+	// The text and each record its links name that no row of it declares, as the store holds them before the reading writes.
+	const held = await heldLevels(store, [source, ...linked]);
+	const textLevel = held.get(curieOf(source));
+	if (textLevel === undefined) throw new Error(`${curieOf(source)} isn't in the store, so its links aren't read`);
+	const levelFor = (persistedAs: string): AccessLevel => levelWithin(textLevel, linkedType(vocab, persistedAs).levels);
+	// Each record an edge may reach, by typed CURIE: those held, those the rows declare and each reference the reading writes.
+	const reachable = new Set([...held.keys(), ...declares]);
 	// The records the text's rows declare are units of one batch, written before the reading anchors a passage or links a record: an
 	// anchor is written into the record it names, and an edge starts from a record the text may declare in this very batch.
 	const declaredWrites: TUnitWrite[] = [];
@@ -249,7 +247,6 @@ export async function readTypedLinks(
 			.map((term) => type.fieldOf(term))
 			.filter((name): name is string => name !== undefined && record.fields[name] === undefined);
 		const partOf = record.partOf === undefined ? {} : { [field(DECLARED_ROW_TERMS.partOf)]: referenceTo(record.partOf.persistedAs, record.partOf.id) };
-		const level = levelFor(record.persistedAs);
 		declaredWrites.push({
 			verb: WRITE_VERB.merge,
 			node: {
@@ -259,11 +256,10 @@ export async function readTypedLinks(
 				...record.fields,
 				...partOf,
 				[LinkRelations.GENERATED_AT_TIME.rel]: at,
-				[LinkRelations.ACCESS_LEVEL.rel]: level,
+				[LinkRelations.ACCESS_LEVEL.rel]: levelFor(record.persistedAs),
 				[LinkRelations.WAS_GENERATED_BY.rel]: referenceTo(READING_LABEL, readingId),
 			},
 		});
-		levels.set(curieOf({ label: record.persistedAs, id: record.id }), level);
 		stated.push({ kind: "individual", label: record.persistedAs, id: record.id });
 		if (record.partOf !== undefined)
 			stated.push({ kind: "edge", s: record.id, sLabel: record.persistedAs, rel: field(DECLARED_ROW_TERMS.partOf), o: record.partOf.id, oLabel: record.partOf.persistedAs });
@@ -282,7 +278,7 @@ export async function readTypedLinks(
 	};
 	const anchored = async (base: { label: string; id: string }, part: TPart, linkText?: string): Promise<{ label: string; id: string }> => {
 		const { specificResourceId } = await anchorPart(store, anchorSourceOf(base, await bodiesOf(base), part), part, at, {
-			accessLevel: heldLevel(source),
+			accessLevel: textLevel,
 			...(linkText ? { label: linkText } : {}),
 			generatedBy: reading,
 		});
@@ -293,10 +289,10 @@ export async function readTypedLinks(
 	// A reference for each record a link names that the store doesn't hold, and one unit per record and relation for the edges the links
 	// state, wait for one batch after the anchors: an edge may reach a record a reference of the same batch writes.
 	const references: TUnitWrite[] = [];
-	const edgesOf = new Map<string, { subject: TRecordName; rel: string; level: AccessLevel; targets: TRecordName[] }>();
+	const edgesOf = new Map<string, { subject: TRecordName; rel: string; targets: TRecordName[] }>();
 	for (const fact of facts) {
 		const named = { label: fact.target.persistedAs, id: fact.target.id };
-		if (!levels.has(curieOf(named))) {
+		if (!reachable.has(curieOf(named))) {
 			if (!fact.typed) continue;
 			const address = { persistedAs: named.label, id: named.id };
 			// A part is anchored in the text of the record it names, so a link to a part of an absent record is refused.
@@ -307,9 +303,8 @@ export async function readTypedLinks(
 					`typed link "${fact.linkText ?? fact.rel}" names a part of ${named.label} "${named.id}", which isn't a record that exists, so the part isn't anchored in its text. Write that record first`,
 				);
 			// A record the store holds and the text's writer doesn't read isn't among those read, so the write keeps the level it is held at.
-			const level = levelFor(named.label);
-			references.push({ verb: WRITE_VERB.merge, node: { "@type": named.label, "@id": named.id, [LinkRelations.ACCESS_LEVEL.rel]: keptLevel(level) } });
-			levels.set(curieOf(named), level);
+			references.push({ verb: WRITE_VERB.merge, node: { "@type": named.label, "@id": named.id, [LinkRelations.ACCESS_LEVEL.rel]: keptLevel(levelFor(named.label)) } });
+			reachable.add(curieOf(named));
 			const { definedBy } = fact.target;
 			stated.push({ kind: "reference", ...named, ...(definedBy === undefined ? {} : { [LinkRelations.IS_DEFINED_BY.rel]: { label: definedBy.persistedAs, id: definedBy.id } }) });
 		}
@@ -318,17 +313,17 @@ export async function readTypedLinks(
 		const target = fact.typed && fact.target.anchor ? await anchored(named, fact.target.anchor, fact.linkText) : named;
 		const subject = fact.subject === undefined ? source : { label: fact.subject.persistedAs, id: fact.subject.id };
 		const key = `${curieOf(subject)} ${fact.rel}`;
-		const link = edgesOf.get(key) ?? { subject, rel: fact.rel, level: heldLevel(subject), targets: [] };
+		const link = edgesOf.get(key) ?? { subject, rel: fact.rel, targets: [] };
 		edgesOf.set(key, link);
 		if (!link.targets.some((each) => each.label === target.label && each.id === target.id)) link.targets.push(target);
 		stated.push({ kind: "edge", s: subject.id, sLabel: subject.label, rel: fact.rel, o: target.id, oLabel: target.label });
 	}
-	const edges: TUnitWrite[] = [...edgesOf.values()].map(({ subject, rel, level, targets }) => {
+	const edges: TUnitWrite[] = [...edgesOf.values()].map(({ subject, rel, targets }) => {
 		// A record several links of one relation reach states each target it reaches as one field's values.
 		const reached = targets.map((each) => referenceTo(each.label, each.id));
 		return {
 			verb: WRITE_VERB.merge,
-			node: { "@type": subject.label, "@id": subject.id, [LinkRelations.ACCESS_LEVEL.rel]: level, [rel]: reached.length === 1 ? reached[0] : reached },
+			node: { "@type": subject.label, "@id": subject.id, [LinkRelations.ACCESS_LEVEL.rel]: keptLevel(), [rel]: reached.length === 1 ? reached[0] : reached },
 		};
 	});
 	await writeAll(store, [...references, ...edges]);
