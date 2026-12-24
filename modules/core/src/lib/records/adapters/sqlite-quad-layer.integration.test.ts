@@ -26,7 +26,9 @@ const storeOver = (layer: SqliteQuadLayer) =>
 	new QuadStore(newStoreChain(), { ...TEST_LEVELS, declared: (label) => declaredLevels(persistedDomainOf(domains, label)) }, () => readDeclarationsOf(domains), undefined, layer);
 const storeOf = (path: string, opts: { wal: boolean; disposable: boolean; bound: number }) => storeOver(new SqliteQuadLayer({ path, ...opts }));
 
-describeQuadStore("SqliteQuadLayer (:memory:)", () => storeOf(":memory:", { wal: false, disposable: false, bound: BOUND }), { nature: { discards: true, searches: false } });
+describeQuadStore("SqliteQuadLayer (:memory:)", () => storeOf(":memory:", { wal: false, disposable: false, bound: BOUND }), {
+	nature: { discards: true, searches: false, bounds: true },
+});
 
 describe("SqliteQuadLayer file persistence, WAL and layout", () => {
 	const tempDirs: string[] = [];

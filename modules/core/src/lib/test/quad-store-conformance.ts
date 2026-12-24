@@ -48,7 +48,7 @@ import {
 	AccessQuery,
 	AccessQueryLevelSchema,
 } from "../domains/resources.js";
-import { ChangedSinceRead, curieOf, isWritten, keptLevel, NotUnique, notUniqueRefusal, referenceTo, WRITE_VERB } from "../records/domains/unit.js";
+import { ChangedSinceRead, curieOf, isWritten, keptLevel, NotUnique, notUniqueRefusal, referencedIds, referenceTo, WRITE_VERB } from "../records/domains/unit.js";
 import { rereadAndRetry } from "../records/pipelines/record-versions.js";
 import { readIdOf } from "../records/derivations/record-iri.js";
 import { declareDomain, withResolvedOrigin } from "../domains/declared-at.js";
@@ -183,6 +183,8 @@ type TStoreNature = {
 	copies?: boolean;
 	/** True for a store whose records another instance holds, which doesn't return a field that has a meaning only on that instance's computer. */
 	apart?: boolean;
+	/** True for a store that bounds each read by the levels its caller reads. A store without levels holds what a site served, which bounded it. */
+	bounds?: boolean;
 };
 
 const sorted = (quads: TQuad[]): string[] => quads.map((q) => `${q.namedGraph}|${q.subject}|${q.predicate}=${JSON.stringify(q.object)}`).sort();
@@ -212,6 +214,7 @@ export function describeQuadStore(
 	const keyed = hooks.nature?.keyed;
 	const copies = hooks.nature?.copies === true;
 	const apart = hooks.nature?.apart === true;
+	const bounds = hooks.nature?.bounds === true;
 	describe(`the quad store (${name})`, () => {
 		let store: IQuadStore;
 		beforeEach(async () => {
@@ -893,6 +896,33 @@ export function describeQuadStore(
 				expect(idsOf((await replying({})).vertices), "a filter that lists none").toEqual(["c1"]);
 				expect(idsOf((await replying({ beneath: [NARRATE] })).vertices).sort()).toEqual(["c1", "c2"]);
 				await expect(replying({ beneath: [CITES] })).rejects.toThrow(notBeneathRefusal(MEMO, CITES, IN_REPLY_TO));
+			});
+
+			/** Whether a case reads a record above the level its caller reads at, which a store that bounds its reads leaves out. */
+			const inBoundingStore = it.runIf(bounds);
+
+			inBoundingStore("leaves out of every read an edge to a record its caller doesn't read, and names a record it doesn't hold", async () => {
+				await held(["c1"]);
+				await store.merge({ "@type": ISSUE, id: "unread", generatedAtTime: CREATED_AT, accessLevel: Access.private });
+				await store.merge({
+					"@type": MEMO,
+					"@id": "c1",
+					accessLevel: Access.public,
+					[CITES]: [referenceTo(ISSUE, "i1"), referenceTo(ISSUE, "unread"), referenceTo(ISSUE, "unheld")],
+				});
+				const read = { accessLevel: AccessQuery.all } as const;
+				const cited = async () => ({
+					record: referencedIds((await store.readRecords(query({ ...read, label: MEMO }))).vertices[0]?.[CITES]).sort(),
+					reached: (await store.readRecords(query({ ...read, referencedBy: { label: MEMO, id: "c1" } }))).vertices.map(readIdOf).sort(),
+					quads: (await store.query({ subject: "c1", namedGraph: MEMO }))
+						.filter(({ predicate, objectType }) => predicate === CITES && objectType === ISSUE)
+						.map(({ object }) => object)
+						.sort(),
+				});
+				const within = ["i1", "unheld"];
+				expect(await runReadingAt(Access.public, cited), "a caller that reads public records").toEqual({ record: within, reached: within, quads: within });
+				const every = ["i1", "unheld", "unread"];
+				expect(await cited(), "a caller that reads every record").toEqual({ record: every, reached: every, quads: every });
 			});
 
 			describe("finds the memos a relation filter names", () => {
