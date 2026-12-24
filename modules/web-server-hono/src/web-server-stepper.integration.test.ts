@@ -172,7 +172,7 @@ fetch from "http://localhost:${port}/pub/hello.txt" is refused with the read it 
 	});
 
 	it("serves a file to a caller that holds the read, under the artifact policy where the server serves rpc calls", async () => {
-		const port = 8135;
+		const port = await freePort();
 		const hello = `http://localhost:${port}/pub/hello.txt`;
 		const served = (policy: string) => ({
 			path: "/features/policy.feature",
@@ -192,7 +192,7 @@ fetch from "${hello}" carries the policy "${policy}"
 	});
 
 	it("serves files from a directory", async () => {
-		const port = 8132;
+		const port = await freePort();
 		// Serve 'test-content' which is inside 'files'
 		const feature = {
 			path: "/features/test.feature",

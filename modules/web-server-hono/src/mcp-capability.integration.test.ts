@@ -349,7 +349,7 @@ held mcp stream ends
 	});
 
 	it("runs a signed call under what its request presented, verified over the whole request, body included", async () => {
-		const port = 8139;
+		const port = await freePort();
 		const feature = {
 			path: "/features/mcp-capability-signed.feature",
 			content: `
@@ -366,7 +366,7 @@ verify protected mcp tool signed by "agent" on port ${port} is refused when its 
 	});
 
 	it("bounds what a call reads by the broadest read its caller holds, as it does over every transport", async () => {
-		const port = 8141;
+		const port = await freePort();
 		const feature = {
 			path: "/features/mcp-read-ceiling.feature",
 			content: `
@@ -416,7 +416,7 @@ verify an mcp call on port ${port} stating another actuality is refused, and one
 	});
 
 	it("keeps what a signed caller may do least-privilege: a verified action opens only the tools that take it", async () => {
-		const port = 8137;
+		const port = await freePort();
 		const feature = {
 			path: "/features/mcp-capability-least-privilege.feature",
 			content: `

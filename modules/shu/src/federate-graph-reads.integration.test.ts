@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { getTestWorldWithOptions, testWithWorld, DEF_PROTO_OPTIONS } from "@haibun/core/lib/test/lib.js";
+import { freePort, getTestWorldWithOptions, testWithWorld, DEF_PROTO_OPTIONS } from "@haibun/core/lib/test/lib.js";
 import LogicStepper from "@haibun/logic/logic-stepper.js";
 import { AStepper } from "@haibun/core/lib/astepper.js";
 import { OK } from "@haibun/core/lib/domains/protocol.js";
@@ -52,7 +52,7 @@ class FederationVerifyStepper extends AStepper {
 
 describe("federate graph reads over live RPC", () => {
 	it("handshakes with the peer, requests a name from it on a site-principal collision and merges the peer's own reads with every subject site-stamped", async () => {
-		const port = 8246;
+		const port = await freePort();
 		const world = getTestWorldWithOptions({
 			...DEF_PROTO_OPTIONS,
 			moduleOptions: { [getStepperOptionName(WebServerStepper, "PORT")]: String(port), [getStepperOptionName(WebServerStepper, "RPC")]: "true" },
@@ -98,8 +98,8 @@ capture the federated clustered read
 
 	it("federates a separate instance that a haibun step starts without a site collision and stamps each peer subject with the peer's site", { timeout: 60_000 }, async () => {
 		resetCaptures();
-		const port = 8248;
-		const peerPort = 8249;
+		const port = await freePort();
+		const peerPort = await freePort();
 		const world = getTestWorldWithOptions({
 			...DEF_PROTO_OPTIONS,
 			moduleOptions: { [getStepperOptionName(WebServerStepper, "PORT")]: String(port), [getStepperOptionName(WebServerStepper, "RPC")]: "true" },

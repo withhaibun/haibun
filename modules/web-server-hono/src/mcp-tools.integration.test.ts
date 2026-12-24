@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
-import { passWithDefaults, DEF_PROTO_OPTIONS } from "@haibun/core/lib/test/lib.js";
+import { passWithDefaults, DEF_PROTO_OPTIONS, freePort } from "@haibun/core/lib/test/lib.js";
 import LogicStepper from "@haibun/logic/logic-stepper.js";
 import McpStepper from "./mcp-stepper.js";
 import WebServerStepper from "./web-server-stepper.js";
@@ -68,7 +68,7 @@ class TestStepper extends AStepper {
 
 describe("McpStepper tools", () => {
 	it("states in its instructions how to find a step without naming a stepper, lists the caller's steps as tools, show steps among them, notifies a client when the list changes, and calls one", async () => {
-		const port = 8130;
+		const port = await freePort();
 		const feature = {
 			path: "/features/tools.feature",
 			content: `

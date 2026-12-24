@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { getTestWorldWithOptions, testWithWorld, DEF_PROTO_OPTIONS } from "@haibun/core/lib/test/lib.js";
+import { freePort, getTestWorldWithOptions, testWithWorld, DEF_PROTO_OPTIONS } from "@haibun/core/lib/test/lib.js";
 import LogicStepper from "@haibun/logic/logic-stepper.js";
 import { AStepper } from "@haibun/core/lib/astepper.js";
 import { OK } from "@haibun/core/lib/domains/protocol.js";
@@ -31,7 +31,7 @@ import { declareSteps } from "@haibun/core/lib/steps/domains/stepper.js";
  * exists for the feature, so every wire probe runs inside it (a capture stepper) and is asserted after.
  */
 const SATELLITE = "satellite";
-const PEER_PORT = 8251;
+const PEER_PORT = await freePort();
 let readBack: Record<string, unknown> | undefined;
 let heldByMain: TRecordsPage["vertices"] | undefined;
 let deniedRead: string | undefined;
@@ -84,7 +84,7 @@ class StoreDelegationProbeStepper extends AStepper {
 
 describe("a satellite keeps records in the main instance's store over live RPC", () => {
 	it("mounts the main's store, writes through, reads back, and the surface denies callers without the grant", { timeout: 60_000 }, async () => {
-		const port = 8253;
+		const port = await freePort();
 		const world = getTestWorldWithOptions({ ...DEF_PROTO_OPTIONS, moduleOptions: { [getStepperOptionName(WebServerStepper, "PORT")]: String(port) } });
 		const feature = {
 			path: "/features/remote-store.feature",
