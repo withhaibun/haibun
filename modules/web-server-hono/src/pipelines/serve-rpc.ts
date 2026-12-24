@@ -6,7 +6,7 @@
 import { stepRecordOf } from "@haibun/core/lib/seq-path.js";
 import { AccessQuery, LinkRelations, NOTE_LABEL, SEQ_PATH_LABEL } from "@haibun/core/lib/domains/resources.js";
 import { recordOf } from "@haibun/core/lib/records/pipelines/record-reads.js";
-import { TRACE_RECORD, TRACE_SEQ_PATH, verdictOf } from "@haibun/core/lib/domains/protocol.js";
+import { TRACE_RECORD, TRACE_SEQ_PATH } from "@haibun/core/lib/domains/protocol.js";
 import { errorDetail, isRefusal } from "@haibun/core/lib/domains/util.js";
 import type { TWorld } from "@haibun/core/lib/world.js";
 import type { AStepper } from "@haibun/core/lib/astepper.js";
@@ -18,10 +18,8 @@ import {
 	authorityRefusal,
 	callFailed,
 	callRefused,
-	carriedRefusal,
 	RPC_PROTOCOL,
 	type THandshake,
-	type TRpcRefusal,
 	type TRpcRequest,
 } from "@haibun/core/lib/rpc-wire.js";
 import { runWithRequestContext, requestBaseIri } from "@haibun/core/lib/request-context.js";
@@ -36,7 +34,7 @@ import { verifiedCallerAt, runInCall, runReadingAt, runWritingAt } from "@haibun
 import type { IWebServer, TCapabilityVerifier } from "../ports.js";
 import type { IStepTransport, ITransport } from "../domains/transport.js";
 import { notARead } from "../domains/web-server.js";
-import { boundaryCaller, calledStep, dispatchCall, recordedRefusal, type TCaller } from "./dispatch-call.js";
+import { boundaryCaller, calledStep, dispatchCall, NOT_RUN, recordedRefusal, resultRefusal, thrownRefusal, type TCaller } from "./dispatch-call.js";
 import { servedOutcomes } from "../machines/served-outcomes.js";
 
 /** What serving `/rpc` reads: actuality's world and steppers, the server and its transport, and the verifier of each
@@ -111,13 +109,7 @@ export function serveRpc({ world, steppers, webserver, transport, verifier }: TS
 				// which can only be narrower.
 				const baseIri = requestBaseIri(request?.headers, webserver.origins);
 				const hr = await runWithRequestContext({ baseIri }, () => dispatchCall(within, caller, featureStep, { readingAt: msg.readingAt, writingAt: msg.writingAt }, msg.asks));
-				// A step that isn't a read leaves its record, from which a reader reads why it was refused.
-				if (!hr.ok) {
-					const step = recordsCall(tool.descriptor, msg.asks) ? stepRecordOf(world.tag, featureStep.seqPath) : undefined;
-					return hr.refused !== undefined && hr.remedy !== undefined
-						? callRefused(method, hr.refused, hr.remedy, step, hr.contract?.statement, verdictOf(hr))
-						: callFailed(method, hr.errorMessage, hr.remedy, step, hr.contract?.statement, verdictOf(hr));
-				}
+				if (!hr.ok) return resultRefusal(within, called, hr, msg.asks);
 				// A step that isn't a read states the path and the id of its record, from which a reader reads why it holds and names what it did.
 				const answered = hr.products === undefined ? ANSWERED_WITHOUT_PRODUCTS : hr.products;
 				if (!recordsCall(tool.descriptor, msg.asks)) return answered;
@@ -125,7 +117,7 @@ export function serveRpc({ world, steppers, webserver, transport, verifier }: TS
 				return { ...answered, [TRACE_SEQ_PATH]: featureStep.seqPath, [TRACE_RECORD]: record };
 			} catch (err) {
 				world.eventLogger.error(`[RPC] ${method}: ${errorDetail(err)}`);
-				return thrownRefusal(method, err, "the call's step didn't run");
+				return thrownRefusal(method, err, NOT_RUN);
 			}
 		};
 		// A client proves each send of one call anew over bytes that state one call id, so a call that outlived its client's timeout
@@ -139,12 +131,6 @@ export function serveRpc({ world, steppers, webserver, transport, verifier }: TS
 		return callName === undefined ? await servedCall() : await outcomes.runs(callName, servedCall);
 	});
 	return registry;
-}
-
-/** The refusal of a call of `method` that threw `err`: the cause and the remedy it carries, or else the failure, which `said` opens. */
-function thrownRefusal(method: string, err: unknown, said: string): TRpcRefusal {
-	const { refused, remedy } = carriedRefusal(err);
-	return refused !== undefined && remedy !== undefined ? callRefused(method, refused, remedy) : callFailed(method, `${said}: ${errorDetail(err)}`, remedy);
 }
 
 /** What names one call for the outcomes this instance holds: the key its verified caller proved, where a caller that proved no key is

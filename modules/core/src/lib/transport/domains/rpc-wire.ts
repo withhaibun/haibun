@@ -371,8 +371,6 @@ export const REFUSED_CALL_STATUS = 422;
 /** Returns the refusal of a call whose presented authority failed verification. Its remedy reads what the key holds again. */
 export const authorityRefusal = (error: string): TRpcRefusal => ({ error, remedy: RELOAD.authority, verdict: VERDICT.refuted });
 
-/** Returns the refusal of a call that failed. The error names the method, so a page shows which call failed, `step` names the
- *  failed step's record where actuality recorded the step, and `statement` the contract's statement that refused the call. */
 /** Returns the refusal of a call a step refused: its cause and remedy, with their text under the method, the refused step's record
  *  and the contract's statement that refused it, where there are. */
 export const callRefused = (
@@ -424,6 +422,8 @@ export const requestRemedy = (action: string): TRemedy => ({ do: "request", acti
 /** The result of a step refused for an action its caller doesn't hold, with the request of that action as its remedy. */
 export const lacksActionRefused = (action: string): TActionResult => actionRefused({ cause: REFUSAL_CAUSE.lacksAction, action }, requestRemedy(action));
 
+/** Returns the refusal of a call that failed. The error names the method, so a page shows which call failed, `step` names the
+ *  failed step's record where actuality recorded the step, and `statement` the contract's statement that refused the call. */
 export const callFailed = (method: string, failure: string, remedy?: TRemedy, step?: string, statement?: TStatementRefusal, verdict: TVerdict = VERDICT.refuted): TRpcRefusal => ({
 	error: `${method}: ${failure}`,
 	verdict,

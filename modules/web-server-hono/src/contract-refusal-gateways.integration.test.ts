@@ -1,16 +1,19 @@
 /**
  * A call that its step's contract refuses responds with the refusal's statement: the statement in Unicode notation, its verdict,
- * and the triple that determined it. A call over RPC reads it from the RPC protocol's refusal, and a model's tool call over MCP
- * from the failed tool's structured content, so each caller reads the same record of why its call was refused.
+ * and the triple that determined it. A call over RPC reads the refusal as its response, and a tool call over MCP from the `_meta` of the
+ * failed tool's result, so each caller reads the same record of why its call was refused. A client that listed the tools checks a
+ * result's structured content against the tool's output schema, so a refusal isn't stated there.
  */
 import { OUTSIDE_ACTION } from "@haibun/core/lib/domains/vocabularies.js";
 import { describe, expect, it } from "vitest";
 import * as z from "zod";
-import { RpcRefusalSchema, StatementRefusalSchema, type TRpcRefusal, type TStatementRefusal } from "@haibun/core/lib/rpc-wire.js";
+import { REMEDY, RpcRefusalSchema, type TRpcRefusal } from "@haibun/core/lib/rpc-wire.js";
+import { REFUSAL_CAUSE } from "@haibun/core/lib/domains/refusal.js";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { CallToolResultSchema } from "@modelcontextprotocol/sdk/types.js";
 import McpStepper from "./mcp-stepper.js";
+import { REFUSAL_META } from "./pipelines/mcp.js";
 import { actualityAt } from "@haibun/core/lib/transport/adapters/rpc-call.js";
 import { DEF_PROTO_OPTIONS, freePort, passWithDefaults } from "@haibun/core/lib/test/lib.js";
 import { AStepper, type IHasCycles, type IStepperCycles, declareSteps } from "@haibun/core/lib/steps/domains/stepper.js";
@@ -31,13 +34,17 @@ const GRANT_DOMAIN = "rpc-contract-grant";
 declare module "@haibun/core/lib/domains/domains.js" {
 	interface DomainTypes {
 		[GRANT_DOMAIN]: z.output<typeof GrantSchema>;
+		[GRANT_STATED_DOMAIN]: z.output<typeof GrantStatedSchema>;
 	}
 }
 const DELEGATION_DOMAIN = "rpc-contract-delegation";
-/** The grants a call states, by name. */
-const GRANTS: Record<string, z.input<typeof GrantSchema>> = {
+const GRANT_STATED_DOMAIN = "rpc-contract-grant-stated";
+/** The grant a tool call states, by name: a revoked one, or none. */
+const GrantStatedSchema = z.enum(["revoked", "unstated"]);
+const GRANTS = {
+	unstated: undefined,
 	revoked: { id: "urn:grant:revoked", accessLevel: Access.private, generatedAtTime: "2026-10-01T00:00:00Z", revoked: "2026-11-01T00:00:00Z" },
-};
+} satisfies Record<z.output<typeof GrantStatedSchema>, z.input<typeof GrantSchema> | undefined>;
 const METHOD = "Delegating-delegate";
 
 /** Delegates from a grant under a contract that requires the grant isn't revoked. */
@@ -47,6 +54,7 @@ class Delegating extends AStepper implements IHasCycles {
 		getConcerns: () => ({
 			domains: [
 				declareDomain({ selectors: [GRANT_DOMAIN], ...GRANT, description: "A grant a call states" }),
+				declareDomain({ selectors: [GRANT_STATED_DOMAIN], schema: GrantStatedSchema, description: "The grant a tool call states" }),
 				declareDomain({ selectors: [DELEGATION_DOMAIN], schema: DelegationSchema, description: "A delegation from a grant" }),
 			],
 			relations: [REVOKED_GRANT],
@@ -62,11 +70,11 @@ class Delegating extends AStepper implements IHasCycles {
 	});
 }
 
-/** Calls `delegate` from a revoked grant over RPC and as a tool call over MCP, and holds the refusal each response states. */
+/** Calls `delegate` over RPC and as a tool call over MCP, and holds the refusal each response states. */
 class Calling extends AStepper {
 	description = "Calls a step over RPC and as a tool call, and holds the refusal each response states.";
 	refusal: TRpcRefusal | undefined;
-	toolRefusal: TStatementRefusal | undefined;
+	toolRefusals: TRpcRefusal[] = [];
 	steps = declareSteps({
 		callRevoked: {
 			description: TEST_STEP,
@@ -80,17 +88,20 @@ class Calling extends AStepper {
 				return OK;
 			},
 		},
-		callRevokedTool: {
+		callTool: {
 			description: TEST_STEP,
-			gwta: `call the delegate tool from the revoked grant at {url: ${DOMAIN_LINK}}`,
-			action: async ({ url }) => {
+			gwta: `call the delegate tool from the {grant: ${GRANT_STATED_DOMAIN}} grant at {url: ${DOMAIN_LINK}}`,
+			action: async ({ grant, url }) => {
 				const client = new Client({ name: "contract-refusal", version: "1.0" }, { capabilities: {} });
 				await client.connect(new StreamableHTTPClientTransport(new URL(String(url))));
 				try {
-					const result = CallToolResultSchema.parse(await client.callTool({ name: METHOD, arguments: { grant: GRANTS.revoked } }));
-					const parsed = StatementRefusalSchema.safeParse(result.structuredContent);
-					if (result.isError !== true || !parsed.success) return actionNotOK(`the tool ${METHOD} doesn't state a refused statement: ${JSON.stringify(result)}`);
-					this.toolRefusal = parsed.data;
+					// The client holds the output schema of each tool it lists, and checks the results of the tool's calls against it.
+					const { tools } = await client.listTools();
+					if (tools.find(({ name }) => name === METHOD)?.outputSchema === undefined) return actionNotOK(`the tool ${METHOD} states no output schema`);
+					const result = CallToolResultSchema.parse(await client.callTool({ name: METHOD, arguments: { grant: GRANTS[grant] } }));
+					const parsed = RpcRefusalSchema.safeParse(result._meta?.[REFUSAL_META]);
+					if (result.isError !== true || !parsed.success) return actionNotOK(`the tool ${METHOD} doesn't state a refusal: ${JSON.stringify(result)}`);
+					this.toolRefusals.push(parsed.data);
 					return OK;
 				} finally {
 					await client.close();
@@ -116,7 +127,8 @@ describe("a call that its step's contract refuses", () => {
 			'serve mcp tools at "/mcp"',
 			'webserver is listening for "contract-refusal"',
 			`call delegate from the revoked grant at "http://localhost:${port}/rpc/${METHOD}"`,
-			`call the delegate tool from the revoked grant at "http://localhost:${port}/mcp"`,
+			`call the delegate tool from the "revoked" grant at "http://localhost:${port}/mcp"`,
+			`call the delegate tool from the "unstated" grant at "http://localhost:${port}/mcp"`,
 		].join("\n");
 		const result = await passWithDefaults([{ path: "/features/contract-refusal.feature", content }], [WebServerStepper, McpStepper, Delegating, Calling, LogicStepper], options);
 		expect(result.ok).toBe(true);
@@ -127,6 +139,12 @@ describe("a call that its step's contract refuses", () => {
 		expect(refusal?.error, "the second sentence is the remedy the verdict determines").toContain(refusal?.statement?.remedy);
 		expect(refusal?.statement?.verdict).toBe(VERDICT.refuted);
 		expect(refusal?.statement?.decidedBy).toContain("revoked_grant");
-		expect((calling as Calling).toolRefusal, "a tool call reads the same record as an RPC call").toEqual(refusal?.statement);
+		const [revoked, unstated] = (calling as Calling).toolRefusals;
+		expect({ ...revoked, step: refusal?.step }, "a tool call reads the same record as an RPC call, beside the record of its own step").toEqual(refusal);
+		expect(revoked?.step, "a refused tool call names the record of its step").not.toBe(refusal?.step);
+		expect(unstated, "a call whose input doesn't validate states the field to correct").toMatchObject({
+			refused: { cause: REFUSAL_CAUSE.invalid, field: "grant" },
+			remedy: { do: REMEDY.edit, field: "grant" },
+		});
 	});
 });

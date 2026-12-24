@@ -4,6 +4,7 @@
  * included, before its server reads it.
  */
 import { MEDIA_TYPE } from "@haibun/core/lib/domains/media-types.js";
+import { HAIBUN_NS } from "@haibun/core/lib/domains/resources.js";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StreamableHTTPTransport } from "@hono/mcp";
 import {
@@ -23,10 +24,10 @@ import { answeredFor } from "@haibun/core/lib/call-step.js";
 import type { StepRegistry } from "@haibun/core/lib/step-registry.js";
 import { statesObject, stepsInstructions, toolDefinition } from "@haibun/core/lib/step-discovery.js";
 import { verifiedCallerAt, runInCall, shownTo } from "@haibun/core/lib/domains/capability-context.js";
-import { ACTUALITY_HEADER, actualityRefusal, rpcRefusalSaid, type TStatementRefusal } from "@haibun/core/lib/rpc-wire.js";
+import { ACTUALITY_HEADER, actualityRefusal, rpcRefusalSaid, type TRpcRefusal } from "@haibun/core/lib/rpc-wire.js";
 import { admitsOrigin, PRESENTED_REQUEST_HEADERS } from "../domains/web-server.js";
 import type { Context, IWebServer, TCapabilityVerifier } from "../ports.js";
-import { boundaryCaller, calledStep, recordedRefusal, type TCaller } from "./dispatch-call.js";
+import { boundaryCaller, calledStep, NOT_RUN, recordedRefusal, resultRefusal, thrownRefusal, type TCaller } from "./dispatch-call.js";
 import { proveClaimed, type DispatchContext } from "@haibun/core/lib/step-dispatch.js";
 import { refuseInvocation } from "./capability-verifier.js";
 
@@ -47,12 +48,15 @@ const mcpTools = (registry: StepRegistry): Tool[] => {
 	return [...held.filter((step) => step.kaname), ...held.filter((step) => !step.kaname)].map(toolDefinition);
 };
 
-/** A tool's result that refuses its call or states why its step failed, with the refusal record of the contract statement that
- *  refused it as its structured content, where one did. */
-const failedTool = (text: string, refusal?: TStatementRefusal): CallToolResult => ({
+/** The key of a refused call's refusal in its result's `_meta`, under the reversed host of haibun's namespace, as MCP states the prefix of a key. */
+export const REFUSAL_META = `${new URL(HAIBUN_NS).hostname.split(".").reverse().join(".")}/refusal`;
+
+/** A tool's result that refuses its call or states why its step failed: `text`, which a model reads, and the refusal an RPC call returns as data in the result's
+ *  `_meta`, since a client checks a result's structured content against the tool's output schema, which states the products of a call that succeeds. */
+const failedTool = (refusal: TRpcRefusal, text = rpcRefusalSaid(refusal)): CallToolResult => ({
 	isError: true,
 	content: [{ type: "text", text }],
-	...(refusal === undefined ? {} : { structuredContent: refusal }),
+	_meta: { [REFUSAL_META]: refusal },
 });
 
 /** Calls a step by its method, as a tool call names it, as `caller`. A model reads what its call changed next, so a call
@@ -61,15 +65,16 @@ async function callTool(parts: TMcpParts, name: string, args: Record<string, unk
 	const within: DispatchContext = { registry: parts.registry(), world: parts.world, steppers: parts.steppers };
 	try {
 		const called = calledStep(within, { method: name, params: args, asks: undefined, under: undefined }, caller);
-		if ("refused" in called) return failedTool(rpcRefusalSaid(await recordedRefusal(within, caller, called)));
+		if ("refused" in called) return failedTool(await recordedRefusal(within, caller, called));
 		const result = await runInCall(verifiedCallerAt(caller), async () => answeredFor(within, called.tool, await proveClaimed(within, called.featureStep)));
-		if (!result.ok) return failedTool(result.errorMessage, result.contract?.statement);
+		if (!result.ok) return failedTool(resultRefusal(within, called, result));
 		const products = result.products === undefined ? {} : result.products;
 		// A tool whose output schema states an object returns its products as structured content too, as MCP's specification of an output schema states.
 		const structured = statesObject(called.tool.descriptor.outputSchema) ? { structuredContent: products } : {};
 		return { content: [{ type: "text", text: JSON.stringify(products, null, 2) }], ...structured };
 	} catch (err: unknown) {
-		return failedTool(`the step ${name} didn't run: ${errorDetail(err)}`);
+		// The text states every value of the input its step doesn't accept, and the refusal names the first.
+		return failedTool(thrownRefusal(name, err, NOT_RUN), `${NOT_RUN}: ${errorDetail(err)}`);
 	}
 }
 
