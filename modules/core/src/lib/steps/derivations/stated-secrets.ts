@@ -16,8 +16,10 @@ const SETS_TO: readonly string[] = [...STEP_VALUE_DOMAINS, DOMAIN_TEMPLATE];
 const isLiteral = ({ term, origin }: TStepValue): boolean => origin === Origin.quoted && bracedName(term) === undefined;
 
 // C-DECISION: a text that another step states before the step that takes it as a secret is readable until that step runs, as an argument of a waypoint is
-// that the waypoint's proof sets a password to. A short secret is obscured wherever a text holds it, in the records as in the events. A line that compares a
-// secret states a guess, which isn't one, so a read's values aren't taken.
+// that the waypoint's wayfare sets a password to. A short secret is obscured wherever a text holds it, in the records as in the events. A line that compares
+// a secret states a guess, which isn't one, so a read's values aren't taken. Two waypoint lines that differ only in a secret share one EARL test case, which
+// states no digest of the line, since a short password is found by digesting each guess and an event leaves the process. A password stated without quotes
+// reads as the name of a variable, and one nested in an argument's JSON isn't a parameter, so both stay readable.
 /** The text of each secret that `step`, and each statement it holds, states literally. */
 export function statedSecrets({ action, statements }: TFeatureStep): string[] {
 	const stated = Object.entries({ ...action.stepValuesMap });

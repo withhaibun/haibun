@@ -334,6 +334,20 @@ describe("a direct run's records", () => {
 		expect(planOf(evidenceFrom(v, recorded), [FEATURE, "/features/b.feature"]), "neither feature changed since it last ran").toEqual([]);
 	});
 
+	it("let a --once run leave a feature that states a password while its file holds as it was, and run it again once its password or another line changes", async () => {
+		const { config } = aConfig();
+		nodeFS.writeFileSync(config, JSON.stringify({ steppers: ["haibun-stepper", "variables-stepper", "@haibun/logic/logic-stepper"], bases: ["."] }));
+		const before = handed.length;
+		const ranOnce = async (password: string, note: string): Promise<number> => {
+			nodeFS.writeFileSync(path.join(path.dirname(config), FEATURE.slice(1)), `Scenario: Sign in\nset dbPassword to "${password}"\nset note to "${note}"\n`);
+			expect(await runDirect(config, ["--once"])).toBe(0);
+			return handed.length - before;
+		};
+		expect([await ranOnce("7319", "first"), await ranOnce("7319", "first")], "the second run starts no process").toEqual([1, 1]);
+		expect(await ranOnce("7319", "second"), "another line changed").toBe(2);
+		expect(await ranOnce("8420", "second"), "the password changed, and with it the digest of the file").toBe(3);
+	});
+
 	it("leaves no store where it rehearses, since a rehearsal writes nothing", async () => {
 		const { config, store } = aConfig();
 		expect(await runDirect(config, ["--dry-run"])).toBe(0);

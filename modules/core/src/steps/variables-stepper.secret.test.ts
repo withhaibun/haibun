@@ -10,14 +10,18 @@ import { TEST_STEP } from "../lib/test/test-step.js";
 import { callStatedStepFrom } from "../lib/steps/pipelines/call-step.js";
 import { LogicStepper } from "../lib/test/logic-stepper.js";
 import VariablesStepper from "./variables-stepper.js";
+import WayfareStepper from "./wayfare-stepper.js";
 import Haibun from "./haibun-stepper.js";
+import { contentHash } from "../lib/domains/content-address.js";
+import { sha256, waypointVerdictsDigest } from "../lib/domains/digest.js";
+import { wayfareHeading } from "../lib/domains/feature-headings.js";
 import { OBSCURED_VALUE } from "../lib/steps/domains/secrets.js";
 import { SECRET_ISSUE, SHARED_GRAPH } from "../lib/actuality/pipelines/feature-variables.js";
 import { readUpTo } from "../lib/records/pipelines/record-reads.js";
 import { MAX_PAGE_ROWS } from "../lib/domains/hypermedia.js";
 import { VARIABLE_FIELD } from "../lib/records/domains/variables.js";
 import { Access, FACT_LABEL, SEQ_PATH_LABEL, AccessQuery } from "../lib/domains/resources.js";
-import { OK, RECORDED_STATUS, type THaibunEvent } from "../lib/domains/protocol.js";
+import { OK, RECORDED_STATUS, VERDICT, type THaibunEvent } from "../lib/domains/protocol.js";
 import { SEQ_PATH_FIELD } from "../lib/actuality/domains/seq-path.js";
 
 const SECRET = "pg-pass-456";
@@ -170,7 +174,7 @@ describe("a secret a line states literally", () => {
 		description = "Signs in with a password.";
 		steps = declareSteps({ signsIn: { description: TEST_STEP, gwta: "sign in with {password: text}", action: async () => await Promise.resolve(OK) } });
 	}
-	const STEPPERS = [VariablesStepper, Haibun, LogicStepper, SignsInStepper];
+	const STEPPERS = [VariablesStepper, Haibun, LogicStepper, WayfareStepper, SignsInStepper];
 
 	/** The path of each text of `held` that states `text`. */
 	const statedIn = (held: unknown, text: string, path = ""): string[] => {
@@ -184,11 +188,12 @@ describe("a secret a line states literally", () => {
 		const events: THaibunEvent[] = [];
 		world.eventLogger.subscribe((event) => events.push(event));
 		const ran = await testWithWorld(world, lines.join("\n"), STEPPERS);
+		const records = () => ran.world.shared.getStore().query({});
 		const places = async () => [
 			...events.flatMap((event) => statedIn(event, text, `${event.kind} ${event.id}`)),
-			...(await ran.world.shared.getStore().query({})).flatMap(({ namedGraph, predicate, object }) => statedIn(object, text, `${namedGraph} ${predicate}`)),
+			...(await records()).flatMap(({ namedGraph, predicate, object }) => statedIn(object, text, `${namedGraph} ${predicate}`)),
 		];
-		return { ran, places };
+		return { ran, places, held: async () => [events, await records()] };
 	}
 
 	it.each([
@@ -207,6 +212,25 @@ describe("a secret a line states literally", () => {
 		const { ran, places } = await statedBy([`"at ${LITERAL}" is not "other"`, `set ${NAMED} as number to "${LITERAL}"`], LITERAL);
 		expect(ran.ok).toBe(false);
 		expect(await places()).toEqual([]);
+	});
+
+	it.each([
+		["a line before it sets", [`set ${NAMED} to "7319"`], []],
+		["the wayfare of the waypoint it is stated in sets", [], [`set ${NAMED} to code`]],
+	])("isn't found by trying each short password against the digests its records state, where %s it", async (_, before, wayfare) => {
+		const given = [wayfareHeading("Take a password"), ...wayfare, `waypoint {code: text} is taken with variable ${NAMED} is code`, ""];
+		const lines = ["Scenario: Sign in", ...before, 'ensure "7319" is taken'];
+		const { ran, held } = await statedBy([...given, ...lines], "7319");
+		expect(ran.ok, ran.failure?.error.message).toBe(true);
+		const stated = JSON.stringify(await held());
+		const digestsOf = (secret: string) => {
+			const [scenario, ...stating] = [lines.join("\n"), ...lines.filter((line) => line.includes("7319"))].map((text) => text.replaceAll("7319", secret));
+			const verdicts = stating.map((key) => waypointVerdictsDigest([{ key, verdict: VERDICT.proved }]));
+			return [sha256(String(scenario)), ...verdicts, ...stating.flatMap((text) => [sha256(text), contentHash(text)])];
+		};
+		const foundBy = (secret: string) => digestsOf(secret).filter((digest) => stated.includes(digest)).length;
+		expect(Array.from({ length: 100 }, (_, n) => String(7300 + n)).filter((guess) => foundBy(guess) > 0)).toEqual([]);
+		expect(foundBy(OBSCURED_VALUE), "the digests of the scenario's lines, its waypoint's verdict and the text of each line that states it").toBe(before.length + 3);
 	});
 
 	it("leaves the record of a step whole where the secret is the word of a status", async () => {

@@ -258,13 +258,15 @@ export class FeatureExecutor {
 		let baseVars = new FeatureVariables(world);
 		const pending: string[] = [];
 		let untested: TFeatureResult["untested"];
+		/** A line as its record states it, with each secret obscured. */
+		const recorded = (line: string): string => world.shared.obscured(line);
 		/** Ends the running scenario as `ended`: its event, then the cycle that closes what its steppers opened for it. */
 		const endScenario = async (ended: TLevelEnd): Promise<void> => {
 			if (running === undefined) throw new Error(`the feature ${feature.path} tried to end a scenario when none had started. Only a scenario heading starts a scenario.`);
 			// The scenario's level states the verdicts of the waypoints it reached beside its lines, so a later run reads it as changed where one differs.
 			const reached = reachedWaypoints(world.runtime.stepResults, [world.tag.hostId, featureNum, running.ordinal]);
 			const event = scenarioEvent(featureNum, running.ordinal, running.name, endWith(ended), world.clock.now());
-			await moveActuality(world, event, digestFields(scenarioEndDigest(feature.featureSteps, running.at, reached)));
+			await moveActuality(world, event, digestFields(scenarioEndDigest(feature.featureSteps, running.at, recorded, reached)));
 			running = undefined;
 			await doStepperCycle(this.steppers, "endScenario", undefined);
 		};
@@ -289,7 +291,7 @@ export class FeatureExecutor {
 				ordinal = scenario;
 				running = { ordinal, name: step.in.replace(/^\w+:\s*/, ""), at };
 				const started = scenarioEvent(featureNum, running.ordinal, running.name, { stage: "start" }, world.clock.now());
-				await moveActuality(world, started, digestFields(scenarioDigest(feature.featureSteps, at)));
+				await moveActuality(world, started, digestFields(scenarioDigest(feature.featureSteps, at, recorded)));
 				await doStepperCycle(this.steppers, "startScenario", { scopedVars: await FeatureVariables.carrying(world, await world.shared.carried()) });
 			}
 

@@ -6,9 +6,8 @@ import { describe, expect, it } from "vitest";
 import { SCENARIO_START, VERDICT, type TStepResult } from "../../domains/protocol.js";
 import { READING, type TFeatureStep } from "../../steps/domains/stepper.js";
 import { TEST_STEP } from "../../test/test-step.js";
-import { DECLARED_LINES, WAYPOINT_VERDICTS, waypointVerdictsDigest } from "../../domains/digest.js";
+import { DECLARED_LINES, sha256, WAYPOINT_VERDICTS, waypointVerdictsDigest } from "../../domains/digest.js";
 import { reachedWaypoints, scenarioEndDigest } from "./actuality-end.js";
-import { stepResultOf } from "./step-results.js";
 
 const SCENARIO = [0, 1, 2];
 /** The heading of a scenario. */
@@ -38,24 +37,6 @@ describe("the waypoints a scenario reached", () => {
 			{ key: "ensure the mail is indexed", verdict: VERDICT.unknown },
 		]);
 	});
-
-	it("are told apart where their lines differ only in a secret, which their results state obscured", () => {
-		const [KEIKO, TAMPOPO] = ['ensure "low tide" opens the store', 'ensure "high tide" opens the store'];
-		const ended = (line: string, at: number, verdict: (typeof VERDICT)[keyof typeof VERDICT]) => {
-			const step: TFeatureStep = {
-				source: { path: "/a.feature" },
-				in: line,
-				seqPath: [...SCENARIO, at],
-				action: { ...HEADING.action, actionName: READING.ensure },
-				statements: new Map(),
-			};
-			return stepResultOf(ensured(line, step.seqPath, verdict), step.action, 0, 1, step, 'ensure "obscured" opens the store');
-		};
-		const digestOf = (first: (typeof VERDICT)[keyof typeof VERDICT], second: (typeof VERDICT)[keyof typeof VERDICT]) =>
-			waypointVerdictsDigest(reachedWaypoints([ended(KEIKO, 1, first), ended(TAMPOPO, 2, second)], SCENARIO));
-		expect(digestOf(VERDICT.proved, VERDICT.unknown)).not.toBe(digestOf(VERDICT.unknown, VERDICT.proved));
-		expect(digestOf(VERDICT.proved, VERDICT.unknown), "a later run of the same lines").toBe(digestOf(VERDICT.proved, VERDICT.unknown));
-	});
 });
 
 describe("the digest of the waypoints' verdicts", () => {
@@ -67,8 +48,10 @@ describe("the digest of the waypoints' verdicts", () => {
 		expect(waypointVerdictsDigest([store, { ...mail, verdict: VERDICT.unknown }])).not.toBe(waypointVerdictsDigest([store, mail]));
 	});
 
-	it("stands beside the scenario's lines as the scenario ends", () => {
-		const steps = [HEADING];
-		expect(scenarioEndDigest(steps, 0, [store])).toEqual({ [DECLARED_LINES]: expect.stringMatching(/^[0-9a-f]{64}$/), [WAYPOINT_VERDICTS]: waypointVerdictsDigest([store]) });
+	it("stands beside the digest of the scenario's lines as the scenario ends, each of the lines as their records state them", () => {
+		expect(scenarioEndDigest([HEADING], 0, (line) => `${line} recorded`, [store])).toEqual({
+			[DECLARED_LINES]: sha256(`${HEADING.in} recorded`),
+			[WAYPOINT_VERDICTS]: waypointVerdictsDigest([{ ...store, key: `${store.key} recorded` }]),
+		});
 	});
 });

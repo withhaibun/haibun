@@ -59,23 +59,25 @@ export const untestedAt = (path: string, line: string): string => `${path} at \`
 const untestedMessage = (featureResults: readonly TFeatureResult[]): string =>
 	`${EVERY_FEATURE_UNTESTED}: ${featureResults.flatMap(({ path, untested }) => (untested === undefined ? [] : [`${untestedAt(path, untested.line)}: ${untested.why}`])).join("; ")}`;
 
-/** The waypoints a scenario ensured: each `ensure` step whose path is under the scenario's, by its line, or the line's digest where
- *  the line states a secret, and the verdict it gave. */
+/** The waypoints a scenario ensured: each `ensure` step whose path is under the scenario's, by its line and the verdict it gave. */
 export const reachedWaypoints = (stepResults: readonly TStepResult[], scenarioPath: readonly number[]): TReachedWaypoint[] =>
 	stepResults
 		.filter(({ name, seqPath }) => name === READING.ensure && scenarioPath.every((part, at) => seqPath[at] === part))
-		.map((result) => ({ key: result.lineDigest ?? result.in, verdict: verdictOf(result) }));
+		.map((result) => ({ key: result.in, verdict: verdictOf(result) }));
 
-/** A scenario's digest as it ends: its declared lines, as it started with, and the verdicts of the waypoints it reached. */
-export const scenarioEndDigest = (featureSteps: readonly TFeatureStep[], at: number, reached: readonly TReachedWaypoint[]): TDigest => ({
-	...scenarioDigest(featureSteps, at),
-	[WAYPOINT_VERDICTS]: waypointVerdictsDigest(reached),
+/** A scenario's digest as it ends: its declared lines and the verdicts of the waypoints it reached, by their lines, each line as `recorded`
+ *  states it then, since a wayfare can set a secret from the line that states it. */
+export const scenarioEndDigest = (featureSteps: readonly TFeatureStep[], at: number, recorded: (line: string) => string, reached: readonly TReachedWaypoint[]): TDigest => ({
+	...scenarioDigest(featureSteps, at, recorded),
+	[WAYPOINT_VERDICTS]: waypointVerdictsDigest(reached.map(({ key, verdict }) => ({ key: recorded(key), verdict }))),
 });
 
+// C-DECISION: a digest a record states is of the text its records state, with each secret obscured, since a short secret is found by digesting each
+// value it can hold. Two scenarios that differ only in a secret have one digest, and the digest of the feature's file differs.
 /** Returns a scenario's digest: the SHA-256 of its heading at `at` and each line after it up to the next heading, joined with
- *  newlines. The lines include those of expanded backgrounds, and the lines a failure leaves unrun. */
-export function scenarioDigest(featureSteps: readonly TFeatureStep[], at: number): TDigest {
+ *  newlines, each as `recorded` states it. The lines include those of expanded backgrounds, and the lines a failure leaves unrun. */
+export function scenarioDigest(featureSteps: readonly TFeatureStep[], at: number, recorded: (line: string) => string): TDigest {
 	const next = featureSteps.findIndex((step, i) => i > at && HEADINGS.includes(step.action.actionName));
-	const lines = featureSteps.slice(at, next < 0 ? undefined : next).map((step) => step.in);
+	const lines = featureSteps.slice(at, next < 0 ? undefined : next).map((step) => recorded(step.in));
 	return { [DECLARED_LINES]: sha256(lines.join("\n")) };
 }

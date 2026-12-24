@@ -3,7 +3,6 @@
  * events and facts retain, and the totals that grow with each finished step.
  */
 import { HYPERMEDIA, ownFailure, type TActionResult, type TFeatureSteps, type TStepResult } from "../../domains/protocol.js";
-import { sha256 } from "../../domains/digest.js";
 import type { TAfterStepResult, TFeatureStep, TStepAction } from "../../steps/domains/stepper.js";
 
 /** The number of a feature's most recent finished steps whose results a reader can read in full. foldStep reduces every
@@ -71,7 +70,6 @@ export function stepResultOf(actionResult: TActionResult, action: TStepAction, s
 		...actionResult,
 		name: action.actionName,
 		in: recordedLine,
-		...(recordedLine === featureStep.in ? {} : { lineDigest: sha256(featureStep.in) }),
 		path: featureStep.source?.path,
 		lineNumber: featureStep.source?.lineNumber,
 		seqPath: featureStep.seqPath,

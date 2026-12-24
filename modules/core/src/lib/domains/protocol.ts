@@ -512,8 +512,6 @@ export type TStepResult = TActionResult & {
 	name: string;
 	/** The step's line as its records state it, with a secret it states obscured. */
 	in: string;
-	/** The digest of the line as its caller states it, where `in` states another text, so two lines that differ in a secret are told apart. */
-	lineDigest?: string;
 	/** The feature file that contains the step's line. A step called over RPC or MCP doesn't have one. */
 	path?: string;
 	lineNumber?: number;
