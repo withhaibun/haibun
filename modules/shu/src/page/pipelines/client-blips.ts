@@ -34,20 +34,21 @@ export function recordClientBlip(channel: TBlipChannel, name: string, value: num
 	});
 }
 
-/** Sends what the ring holds as one batch. A page that doesn't hold the report's action and the private read keeps what it recorded, as it keeps a
- *  diagnostic until its key holds that read. A batch actuality doesn't receive is reported, and its occurrences are lost,
- *  since actuality doesn't retain one. */
 /** The refusal of a batch of the page's occurrences that actuality didn't take, which names the batch's size and the cause. */
 export const undeliveredBatchRefusal = (count: number, cause: string): string => `a batch holding ${count} of the page's occurrences wasn't delivered: ${cause}`;
 
+/** Sends what the ring holds as one batch. A page that doesn't hold the report's action and the private read keeps what it recorded, as it keeps a
+ *  diagnostic until its key holds that read. A batch actuality doesn't receive is reported, and its occurrences are lost,
+ *  since actuality doesn't retain one. */
 export async function flushClientBlips({ ring, may, conduit, log }: TBlipChannel): Promise<void> {
 	if (conduit === undefined) throw new Error("a page that holds its occurrences without a conduit doesn't send them");
 	if (!may(RECORD_BLIPS_ACTION) || !may(readAction(RECORD_BLIPS_READS_AT))) return;
 	const batch = ring.take();
-	if (batch.length === 0) return;
+	const count = batch.blips.length;
+	if (count === 0) return;
 	// A report: actuality doesn't retain a blip, so it doesn't record the batch as a step, whose events would reach the page
 	// and draw a scene that then records what it drew.
 	await conduit
-		.follow(acts(RECORD_BLIPS_METHOD, { batch: { blips: batch, recorded: ring.recorded() } }), `blips: ${batch.length} occurrence(s)`, z.unknown())
-		.catch((e: unknown) => log.report("warn", "client-blips", undeliveredBatchRefusal(batch.length, errorDetail(e))));
+		.follow(acts(RECORD_BLIPS_METHOD, { batch }), `blips: ${count} occurrence(s)`, z.unknown())
+		.catch((e: unknown) => log.report("warn", "client-blips", undeliveredBatchRefusal(count, errorDetail(e))));
 }

@@ -59,6 +59,9 @@ export const MONITOR_PATH = "/monitor";
 /** What the console states once of a store that closed while records were being written: how many it didn't take. */
 export const leftAtCloseSaid = (records: number): string => `[monitor] the store closed, and ${records} records of what actuality logged or produced weren't written`;
 
+/** What actuality logs of a page whose buffer filled between two batches: how many occurrences the page dropped. */
+export const droppedSaid = (blips: number): string => `[shu] a page dropped ${blips} of its occurrences, since its buffer filled before it sent them`;
+
 /**
  * The type a graph query named, read off the step that ran it. The match is the argument's DOMAIN, not the step's name:
  * a deployment serves graph queries through its own step, and every one of them takes an argument of this domain, so this
@@ -99,11 +102,10 @@ declare module "@haibun/core/lib/domains/domains.js" {
 const DOMAIN_SHU_REPORT = "shu-report";
 
 /** A batch of fine-grained occurrences the SPA recorded and handed over together, since one request each is not
- *  sustainable at the rate they happen. `recorded` is everything the page has recorded, so a batch a full buffer
- *  truncated reports so rather than reading as the whole. */
+ *  sustainable at the rate they happen. `dropped` is how many the page's full buffer dropped since the batch before. */
 const ClientBlipsSchema = z.object({
 	blips: z.array(z.object({ name: z.string(), value: z.number().optional(), attributes: z.record(z.string(), z.unknown()).optional(), at: z.number() })).max(CLIENT_RING),
-	recorded: z.number().optional(),
+	dropped: z.number(),
 });
 type TClientBlips = z.infer<typeof ClientBlipsSchema>;
 
@@ -119,8 +121,6 @@ export default class MonitorStepper extends AStepper implements IHasCycles, IHas
 	private openedAddress: string | undefined = undefined;
 	/** The hash the actuality's page held last, as its address blips state it, at which a standalone report opens. */
 	private pageHash: string | undefined = undefined;
-	/** Occurrences accepted from the SPA, so a page whose buffer overflowed between batches is distinguished from a quiet one. */
-	private clientBlipsReceived = 0;
 	private storage!: AStorage;
 	/** The path a step of this feature saved a compressed report to, which is written again as the feature ends. */
 	private outputPath: string | undefined = undefined;
@@ -368,12 +368,7 @@ export default class MonitorStepper extends AStepper implements IHasCycles, IHas
 					recordBlip(world, blip.name, blip.value, { ...blip.attributes, at: blip.at });
 					if (blip.name === PAGE_ADDRESS_BLIP) this.pageHash = PageAddressAttributesSchema.parse(blip.attributes).hash;
 				}
-				// A browser buffer that overflowed between batches would otherwise be invisible: actuality holds what it was
-				// given, and the page holds the truth about what it saw.
-				this.clientBlipsReceived += batch.blips.length;
-				// A page that doesn't count what it recorded states only the batch it sent.
-				const missed = batch.recorded === undefined ? 0 : batch.recorded - this.clientBlipsReceived;
-				if (missed > 0) world.eventLogger.debug(`[shu] ${missed} client occurrence(s) recorded but not delivered; the page's buffer filled between batches`);
+				if (batch.dropped > 0) world.eventLogger.debug(droppedSaid(batch.dropped));
 				return OK;
 			},
 		},

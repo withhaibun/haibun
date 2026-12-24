@@ -252,7 +252,7 @@ async function generateReport(
 	// The actuality's page states each address it holds in its blips.
 	if (pageHash !== undefined)
 		await runAuthorizedWith(RUN_AUTHORITY, async () =>
-			monitor.steps.recordClientBlips.action({ batch: { blips: [{ name: PAGE_ADDRESS_BLIP, attributes: { hash: pageHash }, at: 0 }] } }, line),
+			monitor.steps.recordClientBlips.action({ batch: { blips: [{ name: PAGE_ADDRESS_BLIP, attributes: { hash: pageHash }, at: 0 }], dropped: 0 } }, line),
 		);
 	for (let i = 0; i < writes; i++) await runAuthorizedWith(RUN_AUTHORITY, async () => monitor.steps.savesShuTo.action({ where: out }, line));
 	return readFileSync(out, "utf-8");

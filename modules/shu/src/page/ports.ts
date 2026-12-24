@@ -107,16 +107,15 @@ export type TPresenterMount = {
 /** One occurrence a view recorded: its name, its value and attributes where it states them, and when it happened. */
 export type TClientBlip = { name: string; value: number | undefined; attributes: Record<string, unknown> | undefined; at: number };
 
+/** What a ring held: its occurrences, oldest first, and how many it dropped since it was last taken. */
+export type TBlipBatch = { blips: TClientBlip[]; dropped: number };
+
 /** The page's ring of the latest occurrences. */
 export type TBlipRing = {
 	/** Holds `blip`, in place of the oldest where the ring is full. */
 	record(blip: TClientBlip): void;
-	/** Returns the occurrences the ring holds, oldest first, and empties it. */
-	take(): TClientBlip[];
-	/** Returns how many occurrences the ring recorded, including those it dropped. */
-	recorded(): number;
-	/** Returns how many occurrences the ring passed to a send. */
-	sent(): number;
+	/** Returns what the ring holds and empties it. */
+	take(): TBlipBatch;
 };
 
 /** The page's hydration element. */

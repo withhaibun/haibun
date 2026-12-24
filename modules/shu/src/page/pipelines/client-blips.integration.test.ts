@@ -3,6 +3,7 @@ import "fake-indexeddb/auto";
 import { describe, it, expect, beforeEach, vi, afterEach } from "vitest";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
 import type { TLink } from "../domains/links.js";
+import type { TBlipBatch } from "../ports.js";
 import { CLIENT_RING, SHU_TAG } from "../../domains/elements.js";
 import { flushClientBlips, undeliveredBatchRefusal } from "./client-blips.js";
 import { pageBlipChannel, recordClientBlip } from "../controllers/blip-controller.js";
@@ -15,15 +16,14 @@ import { stepMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
 /** The read a page holds to send its occurrences to actuality. */
 const PRIVATE_READ = readAction(Access.private);
 
-type TBatch = { blips: { name: string; value?: number }[]; recorded: number };
 /** The link of each batch the page sent to actuality. */
 const sent: TLink[] = [];
 /** Returns actuality's response to a call. A case replaces it to make a call fail. */
 let delivered: (link: TLink) => unknown = () => ({});
-const sentBatch = (): TBatch => {
+const sentBatch = (): TBlipBatch => {
 	const last = sent.at(-1);
 	if (!last) throw new Error("the page didn't send a batch");
-	return last.params?.batch as TBatch;
+	return last.params?.batch as TBlipBatch;
 };
 
 describe("recording in the browser: the page holds occurrences and sends them in batches", () => {
@@ -76,16 +76,17 @@ describe("recording in the browser: the page holds occurrences and sends them in
 		expect(sent).toEqual([]);
 	});
 
-	it("keeps the most recent occurrences when the buffer fills, and reports how many it recorded", async () => {
+	it("keeps the most recent occurrences when the buffer fills, and states in that batch alone how many it dropped", async () => {
 		const over = CLIENT_RING + 30;
 		for (let i = 0; i < over; i++) recordClientBlip("haibun.shu.view.scroll", i, { view: "a" });
 		await vi.runAllTimersAsync();
 		const batch = sentBatch();
 		expect(batch.blips).toHaveLength(CLIENT_RING);
 		expect(itemAt(batch.blips, 0).value).toBe(over - CLIENT_RING);
-		expect(batch.recorded).toBe(over);
-		expect(pageBlipChannel().ring.recorded()).toBe(over);
-		expect(pageBlipChannel().ring.sent()).toBe(CLIENT_RING);
+		expect(batch.dropped).toBe(over - CLIENT_RING);
+		recordClientBlip("haibun.shu.view.scroll", over, { view: "a" });
+		await vi.runAllTimersAsync();
+		expect(sentBatch()).toMatchObject({ blips: [{ value: over }], dropped: 0 });
 	});
 
 	it("starts a new buffer after sending one, so it doesn't send an occurrence twice", async () => {
@@ -102,7 +103,7 @@ describe("recording in the browser: the page holds occurrences and sends them in
 		recordClientBlip("haibun.shu.view.scroll", 1, { view: "a" });
 		await vi.runAllTimersAsync();
 		expect(sent).toEqual([]);
-		expect(pageBlipChannel().ring.recorded()).toBe(1);
+		expect(pageBlipChannel().ring.take().blips).toHaveLength(1);
 	});
 
 	it("holds without sending on a page mounted without a conduit, such as a bundle under test or a still", async () => {
@@ -111,7 +112,7 @@ describe("recording in the browser: the page holds occurrences and sends them in
 		recordClientBlip("haibun.shu.view.scroll", 1, { view: "a" });
 		await vi.runAllTimersAsync();
 		expect(sent).toEqual([]);
-		expect(pageBlipChannel().ring.recorded()).toBe(1);
+		expect(pageBlipChannel().ring.take().blips).toHaveLength(1);
 	});
 
 	it("keeps its occurrences where the page holds the report's action and not the read of what actuality records", async () => {

@@ -23,7 +23,7 @@ import { dispatchStep } from "@haibun/core/lib/actuality/pipelines/step-dispatch
 import { StoreClosingError } from "@haibun/core/lib/domains/store-closing.js";
 import MonitorStepper, { logLineOf } from "./monitor-stepper.js";
 import { declareDomain } from "@haibun/core/lib/domains/declared-at.js";
-import { leftAtCloseSaid } from "./monitor-stepper.js";
+import { droppedSaid, leftAtCloseSaid } from "./monitor-stepper.js";
 import { WEBSERVER } from "@haibun/web-server-hono/domains/web-server.js";
 import { stepMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
 
@@ -262,20 +262,35 @@ describe("what a run produced, as a record", () => {
 	});
 });
 
+/** A monitor whose world keeps what it logs, each as its level and message. */
+function loggingMonitor(): { steps: MonitorStepper["steps"]; logged: string[] } {
+	const stepper = new MonitorStepper();
+	const logged: string[] = [];
+	const at = (level: string, message: string) => logged.push(`${level} ${message}`);
+	(stepper as unknown as { getWorld: () => unknown }).getWorld = () => ({ eventLogger: { at, debug: (message: string) => at("debug", message), hasSubscribers: () => false } });
+	return { steps: stepper.steps, logged };
+}
+
 describe("what the bridge carries", () => {
 	it("receives a blip batch as a page's report, which isn't a read and leaves no record, so actuality doesn't record what it never retains", () => {
 		const { steps } = new MonitorStepper();
 		expect(isRead(steps.recordClientBlips), "a batch reaches actuality's telemetry").toBe(false);
 		expect(leavesRecord(steps.recordClientBlips), "a recorded batch is a step whose events reach the page and repaint a scene that then records what it drew").toBe(false);
 	});
+
+	it("reports what one page's buffer dropped, whatever the pages before it sent", async () => {
+		const { steps, logged } = loggingMonitor();
+		const blip = { name: "haibun.shu.view.scroll", at: 0 };
+		await steps.recordClientBlips.action({ batch: { blips: [blip, blip, blip], dropped: 0 } });
+		await steps.recordClientBlips.action({ batch: { blips: [blip], dropped: 1 } });
+		expect(logged).toEqual([`debug ${droppedSaid(1)}`]);
+	});
 });
 
 describe("what the page logs", () => {
 	it("is logged at the level the page states, its source before its message", () => {
-		const stepper = new MonitorStepper();
-		const logged: string[] = [];
-		(stepper as unknown as { getWorld: () => unknown }).getWorld = () => ({ eventLogger: { at: (level: string, message: string) => logged.push(`${level} ${message}`) } });
-		for (const level of HAIBUN_LOG_LEVELS) stepper.steps.logClient.action({ event: { level, message: "the page said", source: "page" } });
+		const { steps, logged } = loggingMonitor();
+		for (const level of HAIBUN_LOG_LEVELS) steps.logClient.action({ event: { level, message: "the page said", source: "page" } });
 		expect(logged).toEqual(HAIBUN_LOG_LEVELS.map((level) => `${level} [page] the page said`));
 	});
 });
