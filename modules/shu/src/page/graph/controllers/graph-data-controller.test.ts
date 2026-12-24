@@ -11,9 +11,9 @@
  * deleting the cached module) sees the same singleton store.
  */
 import { hasValue } from "@haibun/core/lib/records/domains/class-expression.js";
-import { catalogOf, declareCatalog, declareRegistry, declareSpec, declareGraphSpec } from "../../../test/catalog-fixture.js";
+import { catalogOf, declareCatalog, declareRegistry, declareSpec, declareGraphSpec, GRAPH_READ_STEPS } from "../../../test/catalog-fixture.js";
 import { setupShuTest, stepsShown, type TDispatch, stepNames, type TShuTestHandle } from "../../../test/setup.js";
-import { afterEach, describe, it, expect, beforeEach } from "vitest";
+import { afterEach, describe, it, expect, beforeEach, vi } from "vitest";
 import { GraphDataController, currentSnapshot, mergeIntoSnapshots, pinSubjects } from "./graph-data-controller.js";
 import { DEFAULT_PER_TYPE_LIMIT } from "../domains/snapshot.js";
 import { SNAPSHOTS_KEY } from "../root.js";
@@ -25,6 +25,8 @@ import { DeviceGraph } from "../../client-cache/pipelines/device-graph.js";
 import { MemoryQuads } from "../../client-cache/pipelines/memory-quads.js";
 import { cachedGraphOver } from "../../client-cache/actuality-store.test-fake.js";
 import { LinkRelations } from "@haibun/core/lib/domains/resources.js";
+import { counted } from "@haibun/core/lib/domains/hypermedia.js";
+import { RECORD_READ } from "@haibun/core/lib/records/domains/individual-with-edges.js";
 import { ServerUnreachable } from "@haibun/core/lib/rpc-wire.js";
 import { REFUSAL_CAUSE } from "@haibun/core/lib/domains/refusal.js";
 import { pagePinned } from "../../adapters/page-held.js";
@@ -141,6 +143,48 @@ describe("a merge into the snapshots is bounded by the limit (the OOM fix)", () 
 		expect([...mergeIntoSnapshots([named("shown", Access.public), named("another", Access.private)])]).toEqual([]);
 		expect([...mergeIntoSnapshots([{ ...named("shown", Access.private), predicate: "seeAlso", objectType: "Note" }])], "an edge to a private record").toEqual([]);
 		expect([...mergeIntoSnapshots([named("shown", Access.private)])]).toEqual([""]);
+	});
+
+	describe("a record a reader reveals", () => {
+		/** Reveals the Note n1, stored at `stored`, with `move` between the reads' start and their end, and returns what the graph draws. */
+		const revealed = async (stored: AccessLevel, move: () => void = () => undefined): Promise<Set<string>> => {
+			const reads: Array<() => void> = [];
+			const read = {
+				vertex: { "@id": recordIri("Note", "n1"), id: "n1", name: "words", accessLevel: stored },
+				edges: [],
+				incomingCount: counted(0),
+				stale: { invalidation: null },
+				corrected: { correction: null },
+				taskStates: { tasks: [] },
+			};
+			page.teardown();
+			page = setupShuTest({ dispatch: (method) => new Promise((resolve) => reads.push(() => resolve(method.endsWith(RECORD_READ) ? read : { edges: [], ...counted(0) }))) });
+			const steps = [...GRAPH_READ_STEPS, { ...stepNames("GraphStepper", "getIncomingEdges"), pattern: "get incoming edges" }];
+			declareRegistry({ steps: stepsShown(steps).steps, domains: {}, concerns: catalogOf({ types: ["Note"], rels: { Note: { name: "name" } } }), predicates: [] });
+			const expanded = new GraphDataController(() => "").expand("Note", "n1");
+			await vi.waitFor(() => expect(reads).toHaveLength(2));
+			move();
+			for (const end of reads) end();
+			await expanded;
+			return new Set(currentSnapshot("").quads.map(({ subject }) => subject));
+		};
+
+		it("is left out where the reader chose another level as it was read", async () => {
+			expect(await revealed(Access.private, () => selectAccessLevel(Access.public))).toEqual(new Set());
+		});
+
+		it("is drawn at the level that holds it, within the level the reader chose, as a read of a named record returns it", async () => {
+			selectAccessLevel(Access.private);
+			expect(await revealed(Access.public)).toEqual(new Set(["n1"]));
+		});
+
+		it("isn't drawn from a write that moved it past the level the reader chose, which leaves its graph to read again", async () => {
+			selectAccessLevel(Access.public);
+			expect(await revealed(Access.public)).toEqual(new Set(["n1"]));
+			const moved = { accessLevel: Access.private, subject: "n1", predicate: "name", object: "private words", namedGraph: "Note", timestamp: 2 };
+			expect([...mergeIntoSnapshots([moved])]).toEqual([""]);
+			expect(currentSnapshot("").quads.map(({ object }) => object)).not.toContain(moved.object);
+		});
 	});
 
 	it("relabels the parent when its linked body arrives in a later merge (the body is emitted before the hasBody edge)", () => {

@@ -4,14 +4,13 @@
  */
 import { QuadGraphModel } from "@haibun/core/lib/derivations/quad-graph-model.js";
 import { PageRefused } from "../../domains/refusal.js";
-import { selectsLevel } from "../../derivations/access.js";
 import { pageBound, type TQuad } from "@haibun/core/lib/quad-types.js";
 import { pageConduit, registryScope } from "../../root.js";
 import { pageGraphSnapshots } from "../root.js";
 import { readSteps } from "../../pipelines/read-steps.js";
 import { readSnapshot } from "../pipelines/snapshot.js";
 import { INCOMING_LIMIT, neighbourhoodOf } from "../derivations/neighbourhood.js";
-import { mergeSelecting } from "../derivations/snapshot-merge.js";
+import { mergeAt } from "../derivations/snapshot-merge.js";
 import { DEFAULT_PER_TYPE_LIMIT, type TGraphSnapshot, type TReadSnapshot } from "../domains/snapshot.js";
 import { getOwnedEdges, getRels, getTitledBy } from "../../controllers/catalog-controller.js";
 import { idOf } from "../../controllers/record-controller.js";
@@ -32,7 +31,7 @@ export const currentSnapshot = (scope: string): TGraphSnapshot => pageGraphSnaps
 /** Merges quads the event stream announced, or of the records a reader revealed, into every scope's snapshot: those its next read of the store would
  *  return. The device keeps them all for the next load. Returns the scopes whose snapshot is left behind the store, which read again. */
 export function mergeIntoSnapshots(quads: readonly TQuad[]): ReadonlySet<string> {
-	const behind = pageGraphSnapshots().merge(quads, mergeSelecting(selectsLevel(appAccessLevel())), fresh);
+	const behind = pageGraphSnapshots().merge(quads, mergeAt(appAccessLevel()), fresh);
 	void holdServedOnDevice([...quads]);
 	return behind;
 }
@@ -58,9 +57,12 @@ export class GraphDataController {
 		return readSnapshot(scope, pageGraphSnapshots(), { scope: this.scope(), perTypeLimit, types, queries });
 	}
 
-	/** Bring the neighbourhood of the record `label` `id` names into the snapshot, pinned, and return the types it touched. */
+	/** Bring the neighbourhood of the record `label` `id` names into the snapshot, pinned, and return the types it touched. It returns none where the
+	 *  reader chose another level as it was read, since the snapshot is then read at that level. */
 	async expand(label: string, id: string): Promise<Set<string>> {
-		const [individual, incoming] = await Promise.all([readIndividual(label, id, appAccessLevel()), incomingEdges(label, id, { bound: pageBound(INCOMING_LIMIT), offset: 0 })]);
+		const level = appAccessLevel();
+		const [individual, incoming] = await Promise.all([readIndividual(label, id, level), incomingEdges(label, id, { bound: pageBound(INCOMING_LIMIT), offset: 0 })]);
+		if (appAccessLevel() !== level) return new Set();
 		const { quads, pinned, types } = neighbourhoodOf(label, id, individual, incoming, idOf, Date.now());
 		pinSubjects(pinned, this.scope());
 		mergeIntoSnapshots(quads);

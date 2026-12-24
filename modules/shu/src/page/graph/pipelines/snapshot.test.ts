@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { QuadGraphModel } from "@haibun/core/lib/derivations/quad-graph-model.js";
-import { Access } from "@haibun/core/lib/domains/resources.js";
+import { Access, AccessQuery } from "@haibun/core/lib/domains/resources.js";
 import type { TQuad } from "@haibun/core/lib/quad-types.js";
 import { servedTypes } from "@haibun/core/lib/test/declared-types.js";
 import { stepsShown } from "../../../test/setup.js";
@@ -8,7 +8,7 @@ import { DeviceGraph } from "../../client-cache/pipelines/device-graph.js";
 import { MemoryQuads } from "../../client-cache/pipelines/memory-quads.js";
 import { SnapshotStore } from "../machines/snapshot-store.js";
 import { CLUSTERED_READ } from "../domains/snapshot.js";
-import { mergeSelecting } from "../derivations/snapshot-merge.js";
+import { mergeAt } from "../derivations/snapshot-merge.js";
 import { readSnapshot, type TSnapshotScope } from "./snapshot.js";
 
 /** A sample the site drew of one Artifact: its generated time, without the kind and the level its type requires of a whole record. */
@@ -49,7 +49,7 @@ describe("a graph snapshot read again", () => {
 		const scope = { ...scopeOver(new DeviceGraph(new MemoryQuads("snapshot-again", 1000), () => servedTypes({ Artifact: {} }))), conduit: () => site };
 		return { scope, replies, started: (count: number) => expect.poll(() => replies.length).toBe(count) };
 	};
-	const everyLevel = mergeSelecting(() => true);
+	const everyLevel = mergeAt(AccessQuery.all);
 	const unstarted = () => {
 		throw new Error("the scope holds a snapshot, so streamed data doesn't start one");
 	};

@@ -9,7 +9,7 @@
  */
 import { LOG_LEVEL_ICONS } from "@haibun/core/lib/domains/protocol.js";
 import * as z from "zod";
-import { ACCESS_BROADEST_FIRST, AccessLevelSchema, AccessQuery, LinkRelations, type AccessLevel, type AccessQueryLevel } from "@haibun/core/lib/domains/resources.js";
+import { ACCESS_BROADEST_FIRST, AccessLevelSchema, AccessQuery, ceilingFor, LinkRelations, type AccessLevel, type AccessQueryLevel } from "@haibun/core/lib/domains/resources.js";
 import { isReadable, readableBy } from "@haibun/core/lib/domains/readable.js";
 import type { THypermediaConcern } from "@haibun/core/lib/domains/hypermedia.js";
 import type { TQuad } from "@haibun/core/lib/quad-types.js";
@@ -116,6 +116,13 @@ export const anomaliesText = (scope: Pick<TAccessScope, "anomalies">): string[] 
  *  change of a shown record at a level the read doesn't return reads the record again, since what the view shows counts as read at its level. */
 export function selectsLevel(level: AccessQueryLevel): (record: { accessLevel: unknown }) => boolean {
 	const readable = readableBy<never>({ ceiling: undefined }, level);
+	return ({ accessLevel }) => isReadable(readable, { level: accessLevel });
+}
+
+/** Returns whether a read at `level` of a record it names returns the record stored at `accessLevel`: one within the read's limit, since a named record is
+ *  read, and not selected, at whichever level holds it. */
+export function readsNamed(level: AccessQueryLevel): (record: { accessLevel: unknown }) => boolean {
+	const readable = readableBy<never>({ ceiling: ceilingFor(level) }, AccessQuery.all);
 	return ({ accessLevel }) => isReadable(readable, { level: accessLevel });
 }
 
