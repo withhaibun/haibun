@@ -130,7 +130,7 @@ describe("a refused call of a branch that runs under an assertion set", () => {
 		expect(el.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["turn-ran"])), "a proof under a set isn't a step's record the next question carries").toBeNull();
 	});
 
-	it("shows the refusal of a proof refused, beside the call", async () => {
+	it("shows the refusal of a proof refused, beside the call, and offers the call again, since the remedy may have settled it", async () => {
 		proved = () => {
 			throw new Error("the set isn't held at this level");
 		};
@@ -138,6 +138,11 @@ describe("a refused call of a branch that runs under an assertion set", () => {
 		const refusal = await vi.waitFor(() => within<HTMLElement & { refusal: TPageRefusal }>(el.shadowRoot, targetSelector(SHU_TARGETS["turn-run-refusal"])));
 		expect(refusal.localName).toBe(SHU_TAG.REFUSAL);
 		expect(refusal.refusal.error).toContain("the set isn't held at this level");
+		proved = () => ({});
+		within<HTMLButtonElement>(el.shadowRoot, targetSelector(SHU_TARGETS["turn-run"])).click();
+		await vi.waitFor(() => within<HTMLElement>(el.shadowRoot, targetSelector(SHU_TARGETS["turn-proved-assuming"])));
+		expect(el.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["turn-run-refusal"])), "the refusal ends with the call that was proved").toBeNull();
+		expect(el.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["turn-run"])), "a proved call isn't run again").toBeNull();
 	});
 });
 

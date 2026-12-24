@@ -28,7 +28,7 @@ import { readAsDataUrl } from "../../browser/controllers/file-controller.js";
 import { isImageFormat } from "@haibun/core/lib/domains/media-types.js";
 import { DENOTES, IndividualAddressSchema, individualRemedy, type TIndividualAddress } from "@haibun/core/lib/domains/references.js";
 import { REFUSAL_CAUSE, type TRefusalCause } from "@haibun/core/lib/domains/refusal.js";
-import { PageRefused, type TPageRefusal } from "../../domains/refusal.js";
+import { noteReadAgain, PageRefused, type TPageRefusal } from "../../domains/refusal.js";
 import { refusalTpl } from "../../components/load-renders.js";
 import { pageRefusal, refusalOf } from "../../derivations/refusal.js";
 import { deploymentAskToolLimit } from "../../controllers/hydration-controller.js";
@@ -202,6 +202,9 @@ const discussedPatterns = ({ patterns, assuming }: TDiscussing): TContextPattern
 /** How a call the reader ran ended: as the record of its step, as proved under the assertion set of its branch, which records no step,
  *  or as refused. */
 type TRan = { running: true } | { record: TIndividualAddress } | { assuming: TIndividualAddress } | { refusal: TPageRefusal };
+
+/** Whether a reader may run a refused call: one the reader hasn't run, or one refused again, which its remedy may since have settled. */
+const mayRun = (ran: TRan | undefined): boolean => ran === undefined || "refusal" in ran;
 
 export class ShuAsk extends ShuElement<typeof ChatSchema> {
 	static attributeFields = SHOW_CONTROLS_FIELD;
@@ -523,7 +526,7 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 		this.requestUpdate();
 		if (this.#discussing !== discussing) return;
 		if (written.ok) this.#discussing = { ...discussing, assuming: written.value };
-		else this.#assumeRefused = written.refusal;
+		else this.#assumeRefused = noteReadAgain(written.refusal, () => void this.onAssumeOtherwise());
 	};
 
 	// U-DECISION: the native file input is hidden behind an attach icon after the draft, which opens it; the input keeps its page target,
@@ -573,7 +576,7 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 				const { step, action, args } = call;
 				const key = asked.askId === null ? undefined : runKey(asked.askId, call);
 				const ran = key === undefined ? undefined : this.#ran.get(key);
-				const runs = ended && pageMay(action) && key !== undefined && ran === undefined;
+				const runs = ended && pageMay(action) && key !== undefined && mayRun(ran);
 				const allows = ended && pageMay(action) && !allowed.includes(action);
 				const controls = html`<code>${JSON.stringify(args)}</code>
 					${runs ? html`<button type="button" data-concern=${SHU_CONCERNS["turn-run"]} value=${key} ${labelledAs(runRefusedLabel(step))} @click=${this.onRun}>Run it with this key</button>` : nothing}
@@ -634,21 +637,20 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 	 *  question, so the step's record replies to that question. The next question names the step's record, so the model reads what
 	 *  the step did. A turn of a branch that runs under an assertion set proves the call under the set, through the `assuming` combinator,
 	 *  which reads and records no step. Where the call is refused, the page shows its refusal beside the call. */
-	private onRun = (e: Event): void => {
-		const key = (e.currentTarget as HTMLButtonElement).value;
+	async #run(key: string): Promise<void> {
 		const asked = this.#conversation.state.asked;
-		if (!asked || asked.askId === null || this.#ran.has(key)) return;
-		const { askId, session } = asked;
+		if (!asked || asked.askId === null || !mayRun(this.#ran.get(key))) return;
+		const { askId, session, assuming } = asked;
 		const call = asked.refused.find((refused) => runKey(askId, refused) === key);
 		if (call === undefined) return;
-		const { assuming } = asked;
 		this.#ran.set(key, { running: true });
 		this.requestUpdate();
-		void (async () => {
-			this.#ran.set(key, assuming === null ? await this.ranRecorded(call, askId, session) : await this.ranAssuming(call, assuming));
-			this.requestUpdate();
-		})();
-	};
+		const ran = assuming === null ? await this.ranRecorded(call, askId, session) : await this.ranAssuming(call, assuming);
+		if ("refusal" in ran) noteReadAgain(ran.refusal, () => void this.#run(key));
+		this.#ran.set(key, ran);
+		this.requestUpdate();
+	}
+	private onRun = (e: Event): void => void this.#run((e.currentTarget as HTMLButtonElement).value);
 
 	/** Runs the refused call `call` as a reply to the question `askId`, and carries its step's record to the session's next question. */
 	private async ranRecorded(call: TRefusedCall, askId: string, session: string | null): Promise<TRan> {
