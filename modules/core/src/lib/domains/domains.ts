@@ -280,10 +280,10 @@ export const globWildcardsRefusal = (glob: string, count: number): string =>
 
 /** A glob as the source of an anchored regular expression that matches what it matches. A run of wildcards reads as one. */
 export function globSource(glob: string): string {
-	const collapsed = glob.replace(/\*+/g, "*");
-	const count = collapsed.split("*").length - 1;
+	const parts = glob.split(/\*+/);
+	const count = parts.length - 1;
 	if (count > MAX_GLOB_WILDCARDS) throw new Error(globWildcardsRefusal(glob, count));
-	return `^${collapsed.replace(/[.+?^${}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*")}$`;
+	return `^${parts.map(RegExp.escape).join(".*")}$`;
 }
 
 /** Whether a domain key is primitive: a primitive, or a union with one, which a caller can always supply as it. */

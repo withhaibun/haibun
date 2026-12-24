@@ -89,7 +89,7 @@ type TPlacedLabel = { readonly start: number; readonly from: number; readonly re
  *  followed by a colon. */
 function placedLabels(description: string, labels: readonly TRowLabel[], vocab: TLinkVocabulary): TPlacedLabel[] {
 	const declared = labels.flatMap(({ label, rel }) =>
-		[...description.matchAll(new RegExp(`${label.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}:`, "g"))]
+		[...description.matchAll(new RegExp(`${RegExp.escape(label)}:`, "g"))]
 			.filter((match) => startsSentence(description, match.index))
 			.map((match) => ({ start: match.index, from: match.index + match[0].length, rel, label })),
 	);

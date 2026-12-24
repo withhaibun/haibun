@@ -565,13 +565,12 @@ export function accessLevelRestatements(steppers: readonly { stepper: AStepper }
 		);
 }
 
-const escaped = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 /** A pattern as its base and its closing groups: each modifier's own group, as a line states it or may leave it out, in the registry's order. */
 const MODIFIER_GROUPS = new RegExp(
 	`^(.*?)${MODIFIER_ORDER.map(
 		(name) =>
 			`(?:${Object.values(MODIFIER_USE)
-				.map((use) => escaped(modifierGroup(MODIFIER[name], use)))
+				.map((use) => RegExp.escape(modifierGroup(MODIFIER[name], use)))
 				.join("|")})?`,
 	).join("")}$`,
 	"s",
@@ -584,7 +583,7 @@ const takenBy = (domains: string | undefined): string[] => domainParts(domains ?
  *  its own narrows, or a slot under any words that has its slot's name and takes that domain, such as `with reason {reason: text}`. A
  *  pattern's opening word isn't a modifier's phrase, since a modifier closes an action. */
 const restates = (words: string, { phrase, slot, domain, narrows }: TModifier): boolean =>
-	[...words.matchAll(new RegExp(`[\\s(]${escaped(phrase)} (${SLOT.source})`, "gi"))].some(([, , name, domains]) => {
+	[...words.matchAll(new RegExp(`[\\s(]${RegExp.escape(phrase)} (${SLOT.source})`, "gi"))].some(([, , name, domains]) => {
 		const taken = takenBy(domains);
 		return !taken.includes(domain) && (name === slot || (narrows !== undefined && taken.includes(narrows)));
 	}) ||

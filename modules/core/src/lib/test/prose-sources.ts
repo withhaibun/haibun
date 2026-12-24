@@ -136,7 +136,6 @@ const FEATURE_MARKUP = /^(?:\*\*|\[|#|>|\(|\d+[.)]\s|["“][^"”\s]+(?:\s+[^"�
 const QUOTED_ARGUMENT = /"([^"]+)"/g;
 const QUOTED_SENTENCE = /^\S+(?:\s+\S+){3,}.*[.?!]$/;
 const WAYPOINT_PARAMETER = /\{[^}]+\}/;
-const REGEXP_SPECIAL = /[.*+?^${}()|[\]\\]/g;
 
 /** What a string of a script is to the rules: code, data, prose, prose that describes code (a test's title), or feature text. */
 type TStringUse = "code" | "data" | "prose" | "describes" | "feature";
@@ -707,7 +706,7 @@ function invokesDeclared(lines: readonly string[]): (line: string) => boolean {
 	const waypoints = lines.flatMap((line) => {
 		const declared = waypointDeclared(line);
 		if (declared === undefined) return [];
-		const parts = declared.outcome.split(WAYPOINT_PARAMETER).map((part) => part.replace(REGEXP_SPECIAL, "\\$&"));
+		const parts = declared.outcome.split(WAYPOINT_PARAMETER).map(RegExp.escape);
 		return [new RegExp(`^${parts.join(".+")}$`)];
 	});
 	const isOutcome = (text: string) => waypoints.some((waypoint) => waypoint.test(text));

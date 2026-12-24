@@ -143,8 +143,6 @@ export function optionFallbackFindings(sources: TSources): TFound[] {
 	return [...sources].flatMap(([file, source]) => sourceFallbacks(file, source));
 }
 
-const escaped = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-
 /** Each option of `steppers` whose declaration breaks the contract: a `default` its parse refuses, a description that restates its
  *  `default`, or a description that states a default its declaration doesn't. */
 export function optionDeclarationFindings(steppers: readonly { file: string; stepper: AStepper }[]): TFound[] {
@@ -154,7 +152,7 @@ export function optionDeclarationFindings(steppers: readonly { file: string; ste
 		return Object.entries(options).flatMap(([name, option]): TFound[] => {
 			const at = `${constructorName(stepper)}.${name}`;
 			if (option.default === undefined) return STATED_DEFAULT.test(option.desc) ? [{ file, finding: `${at} ${DEFAULT_UNDECLARED}` }] : [];
-			const restated = new RegExp(`(\\bdefault:?|\\bdefaults to|\\bunset,( it is)?)\\s*"?${escaped(option.default)}`, "i");
+			const restated = new RegExp(`(\\bdefault:?|\\bdefaults to|\\bunset,( it is)?)\\s*"?${RegExp.escape(option.default)}`, "i");
 			return [
 				...(option.parse(option.default).parseError === undefined ? [] : [{ file, finding: `${at} ${DEFAULT_REFUSED}` }]),
 				...(restated.test(option.desc) ? [{ file, finding: `${at} ${DEFAULT_RESTATED}` }] : []),

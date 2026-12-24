@@ -202,15 +202,14 @@ function writtenTexts(source: ts.SourceFile, expected: ReadonlySet<ts.Node>): st
 	visit(source);
 	return texts;
 }
-const escaped = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 /** The pattern a literal states: a regular expression as written, without the flags that keep a position between tests, and a string or a template as its text, with each substitution read as any text. */
 function patternOf(literal: TTextLiteral): RegExp {
 	if (ts.isRegularExpressionLiteral(literal)) {
 		const end = literal.text.lastIndexOf("/");
 		return new RegExp(literal.text.slice(1, end), literal.text.slice(end + 1).replace(/[gy]/g, ""));
 	}
-	if (!ts.isTemplateExpression(literal)) return new RegExp(escaped(literal.text));
-	return new RegExp([literal.head.text, ...literal.templateSpans.map((span) => span.literal.text)].map(escaped).join("[^]*"));
+	if (!ts.isTemplateExpression(literal)) return new RegExp(RegExp.escape(literal.text));
+	return new RegExp([literal.head.text, ...literal.templateSpans.map((span) => span.literal.text)].map(RegExp.escape).join("[^]*"));
 }
 
 /** Each literal a test source states as a message the code under test produces. A message the test writes itself, such as the error a
@@ -243,7 +242,7 @@ const ANY_TEXT = /\*|\$\{[^}]*\}/g;
 /** Whether a line's written text states words of its own, outside its wildcards and substitutions. */
 const statesWords = (written: string): boolean => /[A-Za-z]/.test(written.replace(ANY_TEXT, ""));
 /** The pattern a line's written text states: its words, with each wildcard and substitution read as any text. */
-const globPattern = (written: string): RegExp => new RegExp(written.split(ANY_TEXT).map(escaped).join("[^]*"));
+const globPattern = (written: string): RegExp => new RegExp(written.split(ANY_TEXT).map(RegExp.escape).join("[^]*"));
 /** What a line's text holds in place of each substitution of its template, which a wildcard reads as any text. */
 const SUBSTITUTED = "${}";
 /** Each string and template a source writes, a template with each substitution as `SUBSTITUTED`, with the node that writes it. */

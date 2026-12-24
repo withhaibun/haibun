@@ -79,9 +79,8 @@ export function oneReadFindings(sources: TSources): TFound[] {
 		});
 }
 
-const escaped = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 /** A word or phrase as a whole word, in any case. */
-const wholeWord = (text: string): RegExp => new RegExp(`(?<![\\w-])${escaped(text)}(?![\\w-])`, "gi");
+const wholeWord = (text: string): RegExp => new RegExp(`(?<![\\w-])${RegExp.escape(text)}(?![\\w-])`, "gi");
 type TWordFinding = { pattern: RegExp; finding: string };
 
 /** Each match of a word's pattern in the files under the roots but those `exclude` leaves out, each text as `read` returns it. */
@@ -188,7 +187,7 @@ export function downstreamNameFindings(
 	exclude: readonly RegExp[],
 ): TFound[] {
 	const words = names.map((name) => ({ pattern: wholeWord(name), finding: `names the downstream ${name}` }));
-	return wordFindings(repository, roots, [...exclude, new RegExp(`^${escaped(statedIn)}$`)], words, (_file, text) => text);
+	return wordFindings(repository, roots, [...exclude, new RegExp(`^${RegExp.escape(statedIn)}$`)], words, (_file, text) => text);
 }
 
 /** A safety check stated as an absence over a class expression: a count of its members held to zero, or a membership negated.

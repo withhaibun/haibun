@@ -50,7 +50,7 @@ describe("shu-entity-column copying its body", () => {
 		const page = window.location.href.replace(/#.*$/, "");
 		expect(copied.text).toContain(`# [An arriving Update](${page}#`);
 		expect(copied.text).toContain("## description");
-		expect(copied.text).toMatch(new RegExp(`Source: \\[reactions-and-tags\\.md\\]\\(${page.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}#[^)]+\\) step 5`));
+		expect(copied.text).toMatch(new RegExp(`Source: \\[reactions-and-tags\\.md\\]\\(${RegExp.escape(page)}#[^)]+\\) step 5`));
 		expect(copied.text, "a copy links what the text names, not the href it stores").not.toContain("#File:");
 		expect(copied.html).toContain(`<a href="${page}#`);
 		expect(copied.html).toContain("<code>Create</code>");
