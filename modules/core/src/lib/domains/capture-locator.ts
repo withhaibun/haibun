@@ -50,3 +50,7 @@ export function artifactFileOf(options: TDestination, path: string): string | un
 	const file = resolve(root, ...path.split("/").map((segment) => segmentText(segment) ?? ""));
 	return isBelow(root, file) && artifactPathOf(options, file) === path ? file : undefined;
 }
+
+/** Returns whether `path` is the artifact path of a file in the directory of the actuality whose key is `key`. It reads the text alone, which is
+ *  the same below every instance's artifact directory. */
+export const isArtifactPathOf = (key: string, path: string): boolean => path.startsWith(`${pathSegment(key)}/`) && artifactFileOf({ DEST: "" }, path) !== undefined;

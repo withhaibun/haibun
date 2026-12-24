@@ -1,14 +1,18 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { artifactFileOf } from "@haibun/core/lib/domains/capture-locator.js";
 import { freePort, getTestWorldWithOptions, testWithWorld, DEF_PROTO_OPTIONS } from "@haibun/core/lib/test/lib.js";
 import LogicStepper from "@haibun/logic/logic-stepper.js";
-import { AStepper } from "@haibun/core/lib/astepper.js";
+import { AStepper, CycleWhen } from "@haibun/core/lib/astepper.js";
 import { OK } from "@haibun/core/lib/domains/protocol.js";
 import { findStepper, getStepperOptionName } from "@haibun/core/lib/domains/util.js";
 import type { TWorld } from "@haibun/core/lib/world.js";
-import { ARTIFACT_POLICY, artifactAddress } from "@haibun/core/lib/domains/run-artifact.js";
+import { ARTIFACT_POLICY, artifactAddress, RUN_ARTIFACT_FIELD, RUN_ARTIFACT_LABEL } from "@haibun/core/lib/domains/run-artifact.js";
 import { HOST_CALL_TIMING, RpcClient } from "@haibun/core/lib/rpc-client.js";
 import { localOrigin } from "@haibun/core/lib/domains/local-origin.js";
-import { SEQ_PATH_LABEL } from "@haibun/core/lib/domains/resources.js";
+import { AccessQuery, SEQ_PATH_LABEL } from "@haibun/core/lib/domains/resources.js";
+import { readUpTo } from "@haibun/core/lib/records/pipelines/record-reads.js";
+import { MAX_PAGE_ROWS } from "@haibun/core/lib/domains/hypermedia.js";
 import { actualityFeatureOf } from "@haibun/core/lib/seq-path.js";
 import { ClusteredQuadsSchema, type TClusteredQuads } from "@haibun/core/lib/quad-types.js";
 import Haibun from "@haibun/core/steps/haibun-stepper.js";
@@ -33,12 +37,24 @@ const MONITOR = localOrigin(PORT);
 /** What the monitor served while the second feature ran: its page, and the records it read. */
 let page: { status: number; body: string } | undefined;
 let read: TClusteredQuads | undefined;
+/** The report of the feature that ended last, read by the address its record gives it. */
+let report: { status: number; body: string; path: string } | undefined;
 /** The policy an HTML artifact a step saved is served with, read by its address. */
 let artifactPolicy: string | null | undefined;
 
 class ReadsTheMonitorStepper extends AStepper {
 	description = "Reads the monitor's page and the records it serves, as a reader's browser does.";
 	private steppers: AStepper[] = [];
+	/** It reads the report once the monitor has written it, which is as the feature ends. */
+	cyclesWhen = { endFeature: CycleWhen.LAST };
+	cycles = {
+		endFeature: async () => {
+			const produced = await readUpTo(this.getWorld().shared.getStore(), { accessLevel: AccessQuery.all, label: RUN_ARTIFACT_LABEL }, MAX_PAGE_ROWS);
+			const path = produced.map((record) => String(record[RUN_ARTIFACT_FIELD.path])).find((one) => one.endsWith("/shu.html"));
+			const served = await fetch(`${MONITOR}${artifactAddress(String(path))}`);
+			report = { status: served.status, body: await served.text(), path: String(path) };
+		},
+	};
 	async setWorld(world: TWorld, steppers: AStepper[]): Promise<void> {
 		await super.setWorld(world, steppers);
 		this.steppers = steppers;
@@ -92,6 +108,10 @@ describe("the monitor serves the shu views of actuality on its own port", () => 
 		// reads that feature's steps through it.
 		const steps = read?.quads.filter((quad) => quad.namedGraph === SEQ_PATH_LABEL).map((quad) => String(quad.subject)) ?? [];
 		expect(steps.some((id) => id.startsWith(`${actualityFeatureOf({ ...world.tag, featureNum: 2 })}.`))).toBe(true);
+
+		// The report of a feature is an artifact with a record, so a reader of the record opens it.
+		expect(report?.status).toBe(200);
+		expect(report?.body).toBe(readFileSync(String(artifactFileOf(world.options, String(report?.path))), "utf-8"));
 
 		// An artifact opened by its address doesn't run a script here, as one in a frame of the page doesn't.
 		expect(artifactPolicy).toBe(ARTIFACT_POLICY);

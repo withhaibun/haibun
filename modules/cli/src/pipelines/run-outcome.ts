@@ -8,6 +8,7 @@
  * exceeds any bounded tail.
  */
 import * as z from "zod";
+import { isArtifactPathOf } from "@haibun/core/lib/domains/capture-locator.js";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
 import { errorDetail } from "@haibun/core/lib/util/index.js";
 import { ActualityMoveSchema, INITIAL_ACTUALITY, transition, type TActuality } from "@haibun/core/lib/actuality/machines/actuality.js";
@@ -61,22 +62,35 @@ export function runEvents(output: string): TRunEvent[] {
 
 /**
  * What a supervised run has emitted so far: the state the actuality machine reaches over its events, when each open line began, the lines
- * open that apply a waypoint's rule, the paths of the latest images it captured, up to IMAGES_KEPT, and its report path. A run that InstanceStepper starts emits events because `runEnvironment` sets NDJSON output. The
- * report is the path in the latest HTML artifact event, or the last HTML file URL in the output. `pending` holds the line a read ended within.
+ * open that apply a waypoint's rule, the artifact paths of the latest images it captured, up to IMAGES_KEPT, and of the latest HTML it saved, its
+ * report. A run that InstanceStepper starts emits events because `runEnvironment` sets NDJSON output. `key` is the key its supervisor gave
+ * it, whose directory holds its artifacts, or undefined for an actuality whose artifacts nothing reads. `pending` holds the line a read ended within.
  * `unread` is why the first event that couldn't be read wasn't, so the outcome may lack what that event stated.
  */
-export type TRunOutcome = { actuality: TActuality; began: Map<string, number>; applying: TApplying; images: readonly string[]; report?: string; pending: string; unread?: string };
+export type TRunOutcome = {
+	key?: string;
+	actuality: TActuality;
+	began: Map<string, number>;
+	applying: TApplying;
+	images: readonly string[];
+	report?: string;
+	pending: string;
+	unread?: string;
+};
 
 /** The most image paths an outcome keeps, so a run that captures one at each step stays within what a read returns. */
 export const IMAGES_KEPT = 20;
 
-export const emptyOutcome = (): TRunOutcome => ({ actuality: INITIAL_ACTUALITY, began: new Map(), applying: new Map(), images: [], pending: "" });
+export const emptyOutcome = (key?: string): TRunOutcome => ({ key, actuality: INITIAL_ACTUALITY, began: new Map(), applying: new Map(), images: [], pending: "" });
 
 /** What a chunk of a run's output moved: each level above a step that the machine moved, each waypoint a line reached, and each line
  *  that wasn't nested or handed out and that reached a waypoint or failed. */
 export type TRunRead = { moved: TLevelMoved[]; reached: TWaypointReached[]; lines: TLineEnded[] };
 
 export const emptyRead = (): TRunRead => ({ moved: [], reached: [], lines: [] });
+
+/** The message for an artifact event whose path isn't the artifact path of a file its own actuality saved. */
+export const artifactOutsideRunRefusal = (path: string, key: string): string => `the artifact path ${path} doesn't name a file in the directory of the actuality ${key}`;
 
 /** The message for a line that ended without an event of its start. */
 export const lineNotStartedRefusal = (id: string): string => `the line ${id} ended, but no event states its start. Send a line's start event before its end event.`;
@@ -125,7 +139,8 @@ export function readRunEvent(outcome: TRunOutcome, event: unknown, read: TRunRea
 	const parsed = RunEventSchema.safeParse(event);
 	if (!parsed.success) return;
 	const { data } = parsed;
-	if (data.kind === EVENT_KIND.artifact && typeof data.path === "string") {
+	if (data.kind === EVENT_KIND.artifact && outcome.key !== undefined && typeof data.path === "string") {
+		if (!isArtifactPathOf(outcome.key, data.path)) throw new Error(artifactOutsideRunRefusal(data.path, outcome.key));
 		if (data.artifactType === "html") outcome.report = data.path;
 		if (data.artifactType === "image") outcome.images = [...outcome.images, data.path].slice(-IMAGES_KEPT);
 	}
@@ -167,10 +182,5 @@ export function readRunOutput(outcome: TRunOutcome, output: string): TRunRead {
 			outcome.unread ??= errorDetail(e);
 		}
 	}
-	// A run that writes its report path only to a log line doesn't emit an artifact event. The last HTML file URL in
-	// this chunk sets the report.
-	const announced = output.match(/(file:\/\/\S+\.html)/g);
-	const report = announced?.at(-1);
-	if (report) outcome.report = report;
 	return read;
 }

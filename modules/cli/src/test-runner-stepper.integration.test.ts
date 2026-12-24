@@ -16,7 +16,7 @@ import { notRegisteredStepRefusal } from "@haibun/core/lib/steps/pipelines/step-
 import { answerOfRun, askParams, stepAtRun } from "./test-runner-stepper.js";
 import type { TStepDescriptor } from "@haibun/core/lib/step-discovery.js";
 import { recordedFailures } from "./pipelines/run-records.js";
-import { emptyOutcome, IMAGES_KEPT, readRunOutput, runEvents } from "./pipelines/run-outcome.js";
+import { artifactOutsideRunRefusal, emptyOutcome, IMAGES_KEPT, readRunOutput, runEvents } from "./pipelines/run-outcome.js";
 import { EVENT_KIND, RECORDED_STATUS, STATUS } from "@haibun/core/lib/domains/protocol.js";
 import { CAUSE } from "@haibun/core/lib/actuality/domains/feature-trace.js";
 import { evidenceAgainst } from "./adapters/actualities.js";
@@ -58,7 +58,7 @@ const CHILD: TLevelNaming = { key: "1", hostId: 0 };
 
 /** A run's outcome from its whole output, as the supervisor accrues it chunk by chunk. */
 const outcomeOf = (output: string) => {
-	const outcome = emptyOutcome();
+	const outcome = emptyOutcome(CHILD.key);
 	readRunOutput(outcome, `${output}\n`);
 	return outcome;
 };
@@ -418,14 +418,26 @@ describe("what a test run reports", () => {
 		expect(actuality.failures).toEqual([{ id: "0.1.1.2", step: "variable answer is other", message: "answer is ready, not other" }]);
 	});
 
-	it("reads the report path from the artifact event, or else from the test run's log line", () => {
-		expect(outcomeOf('{"kind":"artifact","artifactType":"html","path":"file:///tmp/capture/one/shu.html"}').report).toBe("file:///tmp/capture/one/shu.html");
-		expect(outcomeOf(OUTPUT).report, "a log line holds the path when an artifact event doesn't").toBe("file:///tmp/capture/featn-1/shu.html");
+	const artifact = (artifactType: string, path: string) => JSON.stringify({ kind: EVENT_KIND.artifact, artifactType, path });
+
+	it("reads the report path from the artifact event alone, since a log line is text a page or a model may have written", () => {
+		const path = `${CHILD.key}/featn-1-One/shu.html`;
+		expect(outcomeOf(artifact("html", path)).report).toBe(path);
+		expect(outcomeOf(OUTPUT).report).toBeUndefined();
+	});
+
+	it("doesn't take a path that leads out of the test run's own artifact directory, and states it as an event it couldn't read", () => {
+		const inside = `${CHILD.key}/featn-1-One/image/one.png`;
+		for (const path of ["/etc/passwd", "file:///etc/passwd", "../passwd.png", `${CHILD.key}/../2/one.png`, `${CHILD.key}/%2e%2e/2/one.png`, "2/featn-1-One/one.png", CHILD.key]) {
+			const { images, unread } = outcomeOf([artifact("image", path), artifact("image", inside)].join("\n"));
+			expect(images, path).toEqual([inside]);
+			expect(unread).toBe(artifactOutsideRunRefusal(path, CHILD.key));
+		}
 	});
 
 	it("reads the paths of the latest images its features captured, up to the most an outcome keeps", () => {
-		const captured = Array.from({ length: IMAGES_KEPT + 1 }, (_, at) => `image/${at}.png`);
-		const output = captured.map((path) => JSON.stringify({ kind: EVENT_KIND.artifact, artifactType: "image", path })).join("\n");
+		const captured = Array.from({ length: IMAGES_KEPT + 1 }, (_, at) => `${CHILD.key}/featn-1-One/image/${at}.png`);
+		const output = captured.map((path) => artifact("image", path)).join("\n");
 		expect(outcomeOf(output).images).toEqual(captured.slice(1));
 	});
 });

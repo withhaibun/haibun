@@ -419,7 +419,7 @@ export default class TestRunnerStepper extends AStepper implements IHasOptions, 
 				gwta: `examine the test run`,
 				capability: SUPERVISOR_CAPABILITIES.read,
 				description:
-					"Examine the test run in flight or else the last test run started: how it ended, each step that failed with its seqPath and the id of its SeqPath record, which a note on the finding names, the paths of the latest images it captured, and the path of its report. Each field comes from the test run's own events, as the supervisor read them. Output formatted for a person doesn't carry step events, so its feature and step counts are zero, and the report shows the outcome.",
+					"Examine the test run in flight or else the last test run started: how it ended, each step that failed with its seqPath and the id of its SeqPath record, which a note on the finding names, the artifact paths of the latest images it captured, and the artifact path of its report. Each field comes from the test run's own events, as the supervisor read them. Output formatted for a person doesn't carry step events, so its feature and step counts are zero, and the report shows the outcome.",
 				contract: { actionType: OUTSIDE_ACTION.check, products: DOMAIN_TEST_RUN_EXAMINED, changes: [] },
 				action: async () => {
 					const tracked = this.lastRun;

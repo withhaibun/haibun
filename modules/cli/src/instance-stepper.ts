@@ -808,7 +808,7 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 		const held: TRun = {
 			child,
 			tail: new RunTail(RUN_TAIL_CHARS),
-			outcome: emptyOutcome(),
+			outcome: emptyOutcome(naming.key),
 			ended: null,
 			waiters: [],
 			forkedAt: this.getWorld().clock.now(),

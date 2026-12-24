@@ -117,9 +117,9 @@ export const runReadSchema = z.object({
 	actuality: z.enum(LEVEL_STATUS),
 	/** Each step that failed as the actuality's own failure. */
 	failures: z.array(RunFailureSchema),
-	/** The path of each of the latest images its features captured, a page's screenshot or a graph's still. */
+	/** The artifact path of each of the latest images its features captured, a page's screenshot or a graph's still. */
 	images: z.array(z.string()),
-	/** Where a run wrote its report, where it wrote one. */
+	/** The artifact path of the latest HTML its features saved, such as the report of its last feature. */
 	report: z.string().optional(),
 	...CountedFields,
 });

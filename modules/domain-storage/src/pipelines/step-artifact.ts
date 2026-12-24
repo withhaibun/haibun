@@ -1,6 +1,6 @@
 /**
- * Saves what a step captured, such as a page's screenshot, a graph's still, an accessibility report or the body of a response, and emits the
- * artifact event from which the artifact's record is written. A reader, such as a request for the artifact's address or a model's turn whose
+ * Saves what a step captured, such as a page's screenshot, a graph's still, an accessibility report or the body of a response, and what a
+ * feature did, such as its report, and emits the artifact event from which the artifact's record is written. A reader, such as a request for the artifact's address or a model's turn whose
  * call names it, reaches the file through that record, which it reads in its own call.
  */
 import * as z from "zod";
@@ -16,24 +16,29 @@ import { formatSeqPath } from "@haibun/core/lib/seq-path.js";
 import type { IQuadStore } from "@haibun/core/lib/steps/ports.js";
 import { requestRemedy } from "@haibun/core/lib/transport/domains/rpc-wire.js";
 import type { TWorld } from "@haibun/core/lib/world.js";
-import type { AStorage } from "../domains/storage.js";
+import type { AStorage, TSavedArtifact } from "../domains/storage.js";
 
-/** What a step captured: the kind of its artifact, which is also the directory its file is in, and the file's name, contents and media type. */
-type TStepCapture = { artifactType: "image" | "html" | "file"; filename: string; contents: string | Buffer; mimetype: string };
+/** What a step or a feature captured: the kind of its artifact, and the file's name, contents and media type. */
+type TCapture = { artifactType: "image" | "html" | "file"; filename: string; contents: string | Buffer; mimetype: string };
 
-/** Saves a capture of the step at `seqPath` as an artifact, and returns the artifact's event. The event's id states the file, so two captures
- *  of one step are two artifacts. */
-export async function saveStepArtifact(
-	world: TWorld,
-	storage: AStorage,
-	seqPath: number[],
-	{ artifactType, filename, contents, mimetype }: TStepCapture,
-): Promise<TArtifactEvent & { path: string }> {
-	const { path } = await storage.saveArtifact(filename, contents, artifactType);
-	const id = `${formatSeqPath(seqPath)}.artifact.${artifactType}.${filename}`;
-	const artifact = ArtifactEvent.parse({ id, timestamp: Date.now(), kind: "artifact", artifactType, path, mimetype });
+/** Emits the event of a saved capture, from which its record is written, and returns it. The event's id states the file, so two captures of one
+ *  step are two artifacts. */
+function savedCapture(world: TWorld, { path }: TSavedArtifact, of: string, { artifactType, filename, mimetype }: TCapture): TArtifactEvent & { path: string } {
+	const artifact = ArtifactEvent.parse({ id: `${of}artifact.${artifactType}.${filename}`, timestamp: Date.now(), kind: "artifact", artifactType, path, mimetype });
 	world.eventLogger.artifact(artifact);
 	return { ...artifact, path };
+}
+
+/** Saves a capture of the step at `seqPath` as an artifact, in its feature's directory of its kind, and returns the artifact's event. */
+export const saveStepArtifact = async (world: TWorld, storage: AStorage, seqPath: number[], capture: TCapture): Promise<TArtifactEvent & { path: string }> =>
+	savedCapture(world, await storage.saveArtifact(capture.filename, capture.contents, capture.artifactType), `${formatSeqPath(seqPath)}.`, capture);
+
+/** Saves a capture of the feature in progress as an artifact, in the feature's own directory, from which a page opened as a file finds the
+ *  feature's other artifacts, and returns its file. */
+export async function saveFeatureArtifact(world: TWorld, storage: AStorage, capture: TCapture): Promise<string> {
+	const saved = await storage.saveArtifact(capture.filename, capture.contents);
+	savedCapture(world, saved, "", capture);
+	return saved.absolutePath;
 }
 
 /** The refusal of an artifact whose record the caller may not read, which no record names, or whose file is gone. It is the same for each, so it

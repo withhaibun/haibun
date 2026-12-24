@@ -25,6 +25,8 @@ import type WebServerStepper from "@haibun/web-server-hono/web-server-stepper.js
 import { WEBSERVER } from "@haibun/web-server-hono/domains/web-server.js";
 import type { IWebServer } from "@haibun/web-server-hono/defs.js";
 import { AStorage } from "@haibun/domain-storage/domains/storage.js";
+import { saveFeatureArtifact } from "@haibun/domain-storage/pipelines/step-artifact.js";
+import { MEDIA_TYPE } from "@haibun/core/lib/domains/media-types.js";
 import { CLIENT_RING, SHU_TAG } from "./domains/elements.js";
 import { serveArtifactRoute } from "./pipelines/artifact-route.js";
 import { MONITOR_OPENS_AT, openedAddressOf, reportHtml } from "./pipelines/monitor-report.js";
@@ -292,8 +294,8 @@ export default class MonitorStepper extends AStepper implements IHasCycles, IHas
 			gzip: reportGzip,
 			compressed,
 		});
-		const written = fixedPath === undefined ? (await this.storage.saveArtifact("shu.html", html)).absolutePath : fixedPath;
 		if (fixedPath !== undefined) reportWriter.write(fixedPath, html);
+		const written = fixedPath ?? (await saveFeatureArtifact(world, this.storage, { artifactType: "html", filename: "shu.html", contents: html, mimetype: MEDIA_TYPE.html }));
 		world.eventLogger.info(`shu standalone report: ${actualURI(world.options, written).href}`);
 		return written;
 	}
