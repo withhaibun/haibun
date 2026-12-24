@@ -33,7 +33,7 @@ import { ColumnPaneSchema } from "../../domains/schemas.js";
 import { ACTIVE_PANE_SHARES, INDEX_PANE_KEY, PANE_STATE_ACTIONS, paneStateTitle } from "../../domains/elements.js";
 import { ARIA_PARTS } from "../../domains/aria.js";
 import { controlState, labelledAs, setAccessible } from "./accessible-attributes.js";
-import { SHU_METADATA_CSS, iconToggle, shuBaseStyles, shuIconButtonStyles, disclosure } from "./styles.js";
+import { SHU_BOUNDED_PARTS_CSS, SHU_METADATA_CSS, iconToggle, shuBaseStyles, shuIconButtonStyles, disclosure } from "./styles.js";
 import { pageDrawer } from "../controllers/page-cell-controller.js";
 import { COLUMN_ACTIONS_LABEL, PAGE_DRAWER } from "../domains/settings.js";
 import { startPointerDrag } from "./pointer-drag.js";
@@ -132,7 +132,8 @@ export class ShuColumnPane extends ShuElement<typeof ColumnPaneSchema> {
 		:host([has-spine]) .pane-spine { flex: 1; }
 		/* U-DECISION: the details take at most half the pane and scroll within it, so an open disclosure, such as a view's Schema, leaves
 		   the view and its head controls in reach rather than pushing them out of the pane, which clips what doesn't fit. */
-		.pane-declaration { flex: 0 1 auto; min-height: 0; max-height: 50%; overflow-y: auto; padding: var(--shu-space-2) var(--shu-space-3); border-bottom: var(--shu-border-w) solid var(--shu-border); }
+		${unsafeCSS(SHU_BOUNDED_PARTS_CSS)}
+		.pane-declaration { padding: var(--shu-space-2) var(--shu-space-3); border-bottom: var(--shu-border-w) solid var(--shu-border); }
 		.pane-declaration dl { display: grid; grid-template-columns: max-content 1fr; gap: var(--shu-space-1) var(--shu-space-3); margin: 0; }
 		.pane-declaration dt { color: var(--shu-fg-muted); }
 		.pane-declaration dd { margin: 0; overflow-wrap: anywhere; }
@@ -537,7 +538,7 @@ export class ShuColumnPane extends ShuElement<typeof ColumnPaneSchema> {
 		const subjects = view instanceof ShuElement ? view.paneSubject() : undefined;
 		const typeNames = subjects?.map(({ persistedAs }) => persistedAs);
 		const types = typeNames === undefined ? undefined : [...new Set(typeNames)];
-		return html`<section class="pane-declaration" ${labelledAs("Details")} data-concern=${SHU_CONCERNS["pane-declaration"]}>
+		return html`<section class="pane-declaration bounded-details" ${labelledAs("Details")} data-concern=${SHU_CONCERNS["pane-declaration"]}>
 			<dl>
 				<dt>Tag</dt><dd data-concern=${SHU_CONCERNS["pane-declaration-tag"]}><code>${view.localName}</code></dd>
 				${typeof ui?.summary === "string" ? html`<dt>Title</dt><dd data-concern=${SHU_CONCERNS["pane-declaration-title"]}>${ui.summary}</dd>` : nothing}

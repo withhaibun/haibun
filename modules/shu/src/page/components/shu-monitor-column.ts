@@ -7,7 +7,7 @@ import { pageConcern, SHU_CONCERNS } from "../../domains/concern-targets.js";
 import { html, css, unsafeCSS, nothing, type TemplateResult } from "lit";
 import { property } from "lit/decorators.js";
 import * as z from "zod";
-import { shuBaseStyles, SHU_METADATA_CSS } from "./styles.js";
+import { shuBaseStyles, SHU_METADATA_CSS, SHU_VIEWPORT_CSS } from "./styles.js";
 import { SHOW_CONTROLS_FIELD, ShuElement, type TLinkedData } from "./shu-element.js";
 import { eventMarkerStyle, markFor } from "../derivations/event-marker.js";
 import type { TEventMarkerStyle } from "../derivations/status-mark.js";
@@ -183,7 +183,7 @@ export class ShuMonitorColumn extends ShuElement<typeof MonitorColumnSchema> {
 		// What a step produced, at the height of its own row: a reader reading actuality's steps sees what each one made, and
 		// follows the image itself to see it whole.
 		css`
-		:host { display: flex; flex-direction: column; height: 100%; min-height: 0; font-family: var(--shu-font-reading); font-size: var(--shu-font-md); }
+		:host { ${unsafeCSS(SHU_VIEWPORT_CSS)} font-family: var(--shu-font-reading); font-size: var(--shu-font-md); }
 		:host(:not([data-show-controls])) .toolbar { display: none; }
 		.toolbar { display: flex; gap: var(--shu-space-3); align-items: center; padding: var(--shu-space-2) var(--shu-space-4); flex: 0 0 auto;
 			background: var(--shu-bg-soft); border-bottom: var(--shu-border-w) solid var(--shu-border); }
