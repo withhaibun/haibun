@@ -20,7 +20,6 @@ import { ShuColumnStrip } from "./shu-column-strip.js";
 import { SHU_EVENT, SHU_ATTR, SHU_TAG, SPINE_SLOT, COLUMN_ACTIONS_ICON } from "../../domains/elements.js";
 import { pagePreferences } from "../root.js";
 import { clearStoredFields, serveThePage, storeFields } from "../../test/setup.js";
-import { installTestMediaQueries, provideLayout } from "../../test/jsdom-layout.js";
 import { pageDrawer } from "../controllers/page-cell-controller.js";
 import { PAGE_DRAWER } from "../domains/settings.js";
 import { declareCatalog } from "../../test/catalog-fixture.js";
@@ -46,11 +45,6 @@ import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
 function resetPanePrefs(): void {
 	clearStoredFields(SHU_TAG.COLUMN_PANE);
 }
-
-beforeAll(() => {
-	installTestMediaQueries(); // the strip reads whether the viewport is narrow or portrait from media queries, which jsdom doesn't evaluate
-	provideLayout(); // a pane observes its own size for the footprint it reserves when docked
-});
 
 // A pane updates while it is in the page, and a pane doesn't update after it leaves the page: every case ends with the panes it
 // mounted removed, so they don't render while the test environment closes.

@@ -8,7 +8,6 @@ import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { Access, AccessQuery } from "@haibun/core/lib/domains/resources.js";
 import { buildConcernCatalog } from "@haibun/core/lib/domains/hypermedia.js";
 import { mapDefinitionsToDomains } from "@haibun/core/lib/domains/domains.js";
-import { provideLayout } from "../../test/jsdom-layout.js";
 import { ShuPageStrip } from "./shu-page-strip.js";
 import { ShuColumnPane } from "./shu-column-pane.js";
 import "./shu-breadcrumb.js";
@@ -20,8 +19,6 @@ import { carryAnActuality, setupShuTest, storeFields } from "../../test/setup.js
 import { resolveOrigin } from "@haibun/core/lib/adapters/source-files.js";
 import { SHU_TARGETS } from "../../domains/concern-targets.js";
 import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
-
-provideLayout();
 
 type TStrip = InstanceType<typeof ShuPageStrip>;
 type TPane = InstanceType<typeof ShuColumnPane>;

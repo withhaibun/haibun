@@ -237,8 +237,7 @@ export class ShuCombobox extends ShuElement<typeof ComboboxSchema> {
 		const list = this.shadowRoot?.querySelector<HTMLElement>(".list");
 		const input = this.shadowRoot?.querySelector<HTMLInputElement>(".combo-input");
 		if (list === null || list === undefined || input === null || input === undefined) return;
-		// jsdom doesn't implement popover.
-		if (typeof list.showPopover === "function" && !list.matches(":popover-open")) list.showPopover();
+		if (!list.matches(":popover-open")) list.showPopover();
 		placeAt(list, input, LIST_MIN_WIDTH);
 		const focused = list.querySelector("li.focused");
 		if (focused !== null) revealInDocument(focused, { block: "nearest", inline: "nearest", behavior: "auto" });

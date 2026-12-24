@@ -406,7 +406,6 @@ export const shuRowSeparated = (selector: string): string => `${selector} > * + 
 
 /** Inject the token sheet into `document.head` so detached overlays (combobox dropdowns, tooltips, modals rendered into document.body) and any plain page chrome can read the same `--shu-…` variables that shadow-DOM components inherit via :host. Idempotent, repeat calls are no-ops. The SPA boot calls this once before any component mounts. */
 export function installShuTokens(): void {
-	if (typeof document === "undefined") return;
 	const ID = "shu-tokens-root";
 	if (document.getElementById(ID)) return;
 	const sheet = document.createElement("style");

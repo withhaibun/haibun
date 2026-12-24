@@ -10,7 +10,6 @@ import { REF_DENOTES } from "@haibun/core/lib/domains/references.js";
 import { MEDIA_TYPE } from "@haibun/core/lib/domains/media-types.js";
 import { LINK_TARGET } from "@haibun/core/lib/mdld/domains/typed-links.js";
 import { ShuEntityColumn } from "./shu-entity-column.js";
-import { provideLayout } from "../../test/jsdom-layout.js";
 import { SHU_TARGETS } from "../../domains/concern-targets.js";
 import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
 
@@ -39,7 +38,6 @@ async function linksOf(content: string, mediaType: string) {
 describe("the links of a record's body", () => {
 	beforeEach(() => {
 		newPage();
-		provideLayout();
 		declareSpec(META);
 		document.body.innerHTML = "";
 	});

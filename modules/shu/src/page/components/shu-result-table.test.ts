@@ -11,6 +11,7 @@ import { referenceTo } from "@haibun/core/lib/records/domains/unit.js";
 import { beforeEach, describe, it, expect } from "vitest";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
 import "./shu-result-table.js"; // side-effect import runs the module so customElements.define registers the element
+import { newPage, rowsDrawn } from "../../test/setup.js";
 import type { ShuResultTable } from "./shu-result-table.js";
 import { arrayWindowedSource } from "../derivations/windowed-source.js";
 import { GROUP_MARK, SHU_EVENT } from "../../domains/elements.js";
@@ -39,12 +40,6 @@ async function mount(): Promise<ShuResultTable> {
 	return el;
 }
 
-async function settle(el: ShuResultTable): Promise<void> {
-	await el.updateComplete;
-	const vc = el.shadowRoot?.querySelector("shu-virtual-column") as (HTMLElement & { updateComplete?: Promise<unknown> }) | null;
-	if (vc?.updateComplete) await vc.updateComplete;
-}
-
 const rows = (n: number, type = "Person"): Row[] => Array.from({ length: n }, (_, i) => ({ "@id": recordIri(type, String(i)), "@type": type, name: `n${i}`, age: i }));
 const q = (el: ShuResultTable, sel: string): Element[] => Array.from(el.shadowRoot?.querySelectorAll(sel) ?? []);
 /** The one element on which a case acts. Absent means the render did not produce it, which is what the case should report. */
@@ -60,12 +55,15 @@ const clickEvents = (el: ShuResultTable, name: string): CustomEvent[] => {
 };
 
 describe("shu-result-table", () => {
-	beforeEach(() => declareSpec({ types: ["Person"] }));
+	beforeEach(() => {
+		newPage();
+		declareSpec({ types: ["Person"] });
+	});
 
 	it("derives visible columns from the rows and renders a header cell per column", async () => {
 		const el = await mount();
 		el.setResults(rows(3));
-		await settle(el);
+		await rowsDrawn(el);
 		const headers = q(el, ".grid-header .th").map((h) => h.textContent.trim());
 		expect(headers).toEqual(["age", "name"]); // @id/@type hidden, remaining keys sorted
 	});
@@ -73,7 +71,7 @@ describe("shu-result-table", () => {
 	it("renders one row per result with query-row-first on the first and query-row on the rest", async () => {
 		const el = await mount();
 		el.setResults(rows(4));
-		await settle(el);
+		await rowsDrawn(el);
 		expect(q(el, targetSelector(SHU_TARGETS["query-row-first"]))).toHaveLength(1);
 		expect(q(el, targetSelector(SHU_TARGETS["query-row"]))).toHaveLength(3);
 		expect(q(el, ".clickable-row")).toHaveLength(4);
@@ -82,7 +80,7 @@ describe("shu-result-table", () => {
 	it("shows the total from the source count", async () => {
 		const el = await mount();
 		el.setResults(rows(7));
-		await settle(el);
+		await rowsDrawn(el);
 		const total = el.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["query-total"]));
 		expect((total?.textContent ?? "").trim()).toBe("7 records");
 		expect(total?.getAttribute("href"), "the total links what it counts").toBe(COLLECTION);
@@ -91,11 +89,11 @@ describe("shu-result-table", () => {
 	it("selects a row on click, dispatches row-click, and marks it selected", async () => {
 		const el = await mount();
 		el.setResults(rows(3));
-		await settle(el);
+		await rowsDrawn(el);
 		const events = clickEvents(el, SHU_EVENT.ROW_CLICK);
 		const firstRow = one(el, ".clickable-row");
 		firstRow.dispatchEvent(new MouseEvent("click", { bubbles: true }));
-		await settle(el);
+		await rowsDrawn(el);
 		expect(events).toHaveLength(1);
 		expect(itemAt(events, 0).detail.individualId).toBe("0");
 		expect(el.getSelectedIds().has("0")).toBe(true);
@@ -105,7 +103,7 @@ describe("shu-result-table", () => {
 	it("declares its rows as column items, moves among them by key, and selects a focused row by Enter as a press does", async () => {
 		const el = await mount();
 		el.setResults(rows(3));
-		await settle(el);
+		await rowsDrawn(el);
 		const [first, second, third] = el.items();
 		if (first === undefined || second === undefined || third === undefined) throw new Error("the table shows three rows");
 		expect(first.tabIndex, "a row is reached through the column's one tab stop").toBe(-1);
@@ -120,36 +118,36 @@ describe("shu-result-table", () => {
 	it("clicking the only selected row again clears the selection", async () => {
 		const el = await mount();
 		el.setResults(rows(2));
-		await settle(el);
+		await rowsDrawn(el);
 		const row = () => one(el, ".clickable-row");
 		row().dispatchEvent(new MouseEvent("click", { bubbles: true }));
-		await settle(el);
+		await rowsDrawn(el);
 		row().dispatchEvent(new MouseEvent("click", { bubbles: true }));
-		await settle(el);
+		await rowsDrawn(el);
 		expect(el.getSelectedIds().size).toBe(0);
 	});
 
 	it("ctrl-click adds to the selection instead of replacing it", async () => {
 		const el = await mount();
 		el.setResults(rows(3));
-		await settle(el);
+		await rowsDrawn(el);
 		const items = q(el, ".clickable-row") as HTMLElement[];
 		itemAt(items, 0).dispatchEvent(new MouseEvent("click", { bubbles: true }));
-		await settle(el);
+		await rowsDrawn(el);
 		itemAt(items, 1).dispatchEvent(new MouseEvent("click", { bubbles: true, ctrlKey: true }));
-		await settle(el);
+		await rowsDrawn(el);
 		expect([...el.getSelectedIds()].sort()).toEqual(["0", "1"]);
 	});
 
 	it("an empty-area click deselects and dispatches a deselect row-click", async () => {
 		const el = await mount();
 		el.setResults(rows(2));
-		await settle(el);
+		await rowsDrawn(el);
 		one(el, ".clickable-row").dispatchEvent(new MouseEvent("click", { bubbles: true }));
-		await settle(el);
+		await rowsDrawn(el);
 		const events = clickEvents(el, SHU_EVENT.ROW_CLICK);
 		one(el, ".results-area").dispatchEvent(new MouseEvent("click", { bubbles: true }));
-		await settle(el);
+		await rowsDrawn(el);
 		expect(el.getSelectedIds().size).toBe(0);
 		expect(events.at(-1)?.detail.deselect).toBe(true);
 	});
@@ -158,7 +156,7 @@ describe("shu-result-table", () => {
 		const el = await mount();
 		el.setSortableFields(["name"]);
 		el.setResults(rows(2));
-		await settle(el);
+		await rowsDrawn(el);
 		const events = clickEvents(el, SHU_EVENT.SORT_CHANGE);
 		const nameHeader = one(el, '.grid-header [role="columnheader"][data-field="name"]');
 		expect(nameHeader.getAttribute("aria-sort"), "a sortable column the read doesn't sort by").toBe("none");
@@ -166,7 +164,7 @@ describe("shu-result-table", () => {
 		expect(events).toHaveLength(1);
 		expect(itemAt(events, 0).detail).toEqual({ field: "name", order: "asc" });
 		el.updateState({ sortBy: "name", sortOrder: "desc" });
-		await settle(el);
+		await rowsDrawn(el);
 		expect(one(el, '[data-field="name"]').getAttribute("aria-sort")).toBe("descending");
 	});
 
@@ -174,7 +172,7 @@ describe("shu-result-table", () => {
 		const el = await mount();
 		el.setSortableFields([]); // the fields aren't sortable
 		el.setResults(rows(2));
-		await settle(el);
+		await rowsDrawn(el);
 		const events = clickEvents(el, SHU_EVENT.SORT_CHANGE);
 		const header = q(el, '.grid-header [role="columnheader"]')[0] as HTMLElement;
 		header.dispatchEvent(new MouseEvent("click", { bubbles: true }));
@@ -186,7 +184,7 @@ describe("shu-result-table", () => {
 	it("states the table pattern's roles: a table of rows, a columnheader per column, and a cell per value", async () => {
 		const el = await mount();
 		el.setResults(rows(2));
-		await settle(el);
+		await rowsDrawn(el);
 		const table = one(el, '[role="table"]');
 		expect(table.getAttribute("aria-rowcount"), "the header row and each record's row").toBe("3");
 		expect(q(el, '[role="columnheader"]').map((h) => h.textContent.trim())).toEqual(["age", "name"]);
@@ -200,7 +198,7 @@ describe("shu-result-table", () => {
 	it("gives a column of instants the wider floor and lets its dates wrap rather than cut them", async () => {
 		const el = await mount();
 		el.setResults(rows(2).map((row) => ({ ...row, published: "2025-11-29T12:34:00.000Z" })));
-		await settle(el);
+		await rowsDrawn(el);
 		expect(one(el, ".results-area").style.getPropertyValue("--result-cols")).toContain("minmax(calc(12 * var(--shu-font-md)), 1fr)");
 		const cells = q(el, ".clickable-row .td.instant");
 		expect(cells, "one instant cell per row").toHaveLength(2);
@@ -209,7 +207,7 @@ describe("shu-result-table", () => {
 	it("heads each @type group of a multi-type set, the first included", async () => {
 		const el = await mount();
 		el.setResults([...rows(2, "Person"), ...rows(2, "Place")]);
-		await settle(el);
+		await rowsDrawn(el);
 		const groups = q(el, ".group-header").map((g) => g.textContent.trim());
 		expect(groups).toEqual([`${GROUP_MARK} Person`, `${GROUP_MARK} Place`]);
 	});
@@ -219,7 +217,7 @@ describe("shu-result-table", () => {
 		const statuses = ["schema:ActiveActionStatus", "schema:ActiveActionStatus", "schema:CompletedActionStatus"];
 		el.setResults(rows(3, "Action").map((row, i) => ({ ...row, actionStatus: statuses[i] })));
 		el.updateState({ groupBy: "actionStatus" });
-		await settle(el);
+		await rowsDrawn(el);
 		expect(q(el, ".group-header").map((g) => g.textContent.trim())).toEqual([`${GROUP_MARK} active`, `${GROUP_MARK} completed`]);
 		const items = q(el, ".group-header").map((g) => g.parentElement);
 		expect(
@@ -233,7 +231,7 @@ describe("shu-result-table", () => {
 		const statuses = ["schema:ActiveActionStatus", "schema:ActiveActionStatus", "schema:CompletedActionStatus"];
 		el.setResults(rows(3, "Action").map((row, i) => ({ ...row, actionStatus: statuses[i] })));
 		el.updateState({ groupBy: "actionStatus", groupCounts: { "schema:ActiveActionStatus": 12 } });
-		await settle(el);
+		await rowsDrawn(el);
 		expect(q(el, ".group-header").map((g) => g.querySelector(".group-count")?.textContent.trim())).toEqual(["12 records", undefined]);
 	});
 
@@ -242,11 +240,11 @@ describe("shu-result-table", () => {
 		const statuses = ["schema:ActiveActionStatus", "schema:ActiveActionStatus", "schema:CompletedActionStatus"];
 		el.setResults(rows(3, "Action").map((row, i) => ({ ...row, actionStatus: statuses[i] })));
 		el.updateState({ groupBy: "actionStatus" });
-		await settle(el);
+		await rowsDrawn(el);
 		const pinned = () => q(el, ".group-header.pinned").map((g) => g.textContent.trim());
 		const scrollTo = async (first: number) => {
 			one(el, "shu-virtual-column").dispatchEvent(new CustomEvent(WINDOW_CHANGED, { detail: { first, visible: 1, total: 3 }, bubbles: true, composed: true }));
-			await settle(el);
+			await rowsDrawn(el);
 		};
 		expect(pinned(), "the first row heads its own group").toEqual([]);
 		await scrollTo(1);
@@ -258,9 +256,9 @@ describe("shu-result-table", () => {
 	it("shows a selected row's detail for its record and row", async () => {
 		const el = await mount();
 		el.setResults(rows(2));
-		await settle(el);
+		await rowsDrawn(el);
 		one(el, ".clickable-row").dispatchEvent(new MouseEvent("click", { bubbles: true }));
-		await settle(el);
+		await rowsDrawn(el);
 		const details = q(el, "shu-row-detail") as (HTMLElement & { record?: unknown; row?: Row })[];
 		expect(details, "only the selected row shows its detail").toHaveLength(1);
 		expect(itemAt(details, 0).record).toEqual({ label: "Person", id: "0" });
@@ -270,7 +268,7 @@ describe("shu-result-table", () => {
 	it("doesn't show a group header for a single-type set", async () => {
 		const el = await mount();
 		el.setResults(rows(5, "Person"));
-		await settle(el);
+		await rowsDrawn(el);
 		expect(q(el, ".group-header")).toHaveLength(0);
 	});
 
@@ -278,7 +276,7 @@ describe("shu-result-table", () => {
 		const el = await mount();
 		const src = arrayWindowedSource<Row>(rows(3), []);
 		el.setSource(src);
-		await settle(el);
+		await rowsDrawn(el);
 		expect(q(el, ".clickable-row")).toHaveLength(3);
 		expect((el.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["query-total"]))?.textContent ?? "").trim()).toBe("3 records");
 	});
@@ -287,10 +285,10 @@ describe("shu-result-table", () => {
 		const el = await mount();
 		const src = arrayWindowedSource<Row>(rows(2), []);
 		el.setSource(src);
-		await settle(el);
+		await rowsDrawn(el);
 		expect(q(el, ".clickable-row")).toHaveLength(2);
 		src.set(rows(6));
-		await settle(el);
+		await rowsDrawn(el);
 		expect(q(el, ".clickable-row")).toHaveLength(6);
 	});
 
@@ -305,7 +303,7 @@ describe("shu-result-table", () => {
 				outcome: "passed",
 			},
 		]);
-		await settle(el);
+		await rowsDrawn(el);
 		const refs = q(el, "shu-ref");
 		expect(refs).toHaveLength(1);
 		expect(JSON.parse(itemAt(refs, 0).getAttribute("linkTarget") ?? "{}")).toEqual({ persistedAs: "Document", id: "tests/a.feature.ts" });
@@ -319,7 +317,7 @@ describe("shu-result-table", () => {
 		declareSpec({ types: ["Email", "SeqPath"], edgeRanges: { Email: { wasGeneratedBy: ["SeqPath"] } } });
 		const el = await mount();
 		el.setResults([{ "@id": recordIri("Email", "m1"), "@type": "Email", inReplyTo: reference("m0"), references: [reference("m0"), reference("m2")], wasGeneratedBy: "0.1.2" }]);
-		await settle(el);
+		await rowsDrawn(el);
 		expect(q(el, "shu-ref").map((ref) => JSON.parse(ref.getAttribute("linkTarget") ?? "{}"))).toEqual([
 			{ persistedAs: "Email", id: "m0" },
 			{ persistedAs: "Email", id: "m0" },
@@ -332,7 +330,7 @@ describe("shu-result-table", () => {
 	it("renders structured literals as their structure and scalar lists as text without inventing record links", async () => {
 		const el = await mount();
 		el.setResults([{ ...itemAt(rows(1), 0), metadata: { matches: 2 }, flags: [true, false], missing: null }]);
-		await settle(el);
+		await rowsDrawn(el);
 		const cells = q(el, ".td").map((cell) => cell.textContent);
 		const structure = q(el, ".td .json-disclosure");
 		expect(structure, "the object is a disclosure of its fields").toHaveLength(1);
@@ -350,7 +348,7 @@ describe("shu-result-table", () => {
 		const el = await mount();
 		const absent = { cause: REFUSAL_CAUSE.unheld, ref: { persistedAs: "Action", id: "absent" } };
 		el.setResults([{ "@id": recordIri("Action", "a1"), "@type": "Action", name: "a1", [TASK_UNRESOLVED_FIELD]: [absent] }]);
-		await settle(el);
+		await rowsDrawn(el);
 		const [statement, ...others] = q(el, concernSelector(pageConcern("reference-statement")));
 		expect(others).toEqual([]);
 		expect(JSON.parse(statement?.querySelector('shu-ref[kind="entity"]')?.getAttribute("linkTarget") ?? "null")).toEqual(absent.ref);
@@ -363,7 +361,7 @@ describe("shu-result-table", () => {
 			{ "@id": recordIri("Action", "a1"), "@type": "Action", name: "a1", [TASK_UNRESOLVED_FIELD]: [] },
 			{ "@id": recordIri("Action", "a2"), "@type": "Action", name: "a2" },
 		]);
-		await settle(el);
+		await rowsDrawn(el);
 		expect(q(el, "shu-refusal")).toHaveLength(0);
 		expect(q(el, ".clickable-row")).toHaveLength(2);
 	});
@@ -373,7 +371,7 @@ describe("shu-result-table", () => {
 		const el = await mount();
 		el.setResults([{ "@id": recordIri("Email", "m1"), "@type": "Email", sender: "a@example.org", messageId: "m1", folder: "INBOX" }]);
 		el.updateState({ displayMode: "pairs", fixedProperty: "folder" });
-		await settle(el);
+		await rowsDrawn(el);
 		expect(q(el, ".grid-header .th").map((h) => h.textContent.trim())).toEqual(["messageId", "folder"]);
 	});
 
@@ -393,7 +391,7 @@ describe("shu-result-table", () => {
 			{ ...standing, [CORRECTED_FIELD]: { correction: null } },
 			{ ...held, [CORRECTED_FIELD]: { unread: STALENESS_UNREAD.heldCopy } },
 		]);
-		await settle(el);
+		await rowsDrawn(el);
 		expect(q(el, ".grid-header .th").map((h) => h.textContent.trim())).toEqual(["age", "name"]);
 		const badge = one(el, targetSelector(SHU_TARGETS["record-correction"]("0")));
 		expect(badge.getAttribute("aria-label")).toBe(`${BADGE_STATE.refuted}: did:key:reader corrected its claim at 2026-12-07T00:00:00.000Z`);

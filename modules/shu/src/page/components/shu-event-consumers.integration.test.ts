@@ -17,7 +17,7 @@ import { SCROLL_TO_INDEX } from "./shu-scrollbar.js";
 import type { WindowedSource } from "../derivations/windowed-source.js";
 import { html } from "lit";
 import { timeCursor } from "../controllers/page-cell-controller.js";
-import { setupShuTest, storeFields, type TShuTestHandle } from "../../test/setup.js";
+import { newPage, rowsDrawn, setupShuTest, storeFields, type TShuTestHandle } from "../../test/setup.js";
 import { PAGE_SETTING_KEY } from "../domains/settings.js";
 import { ACTUALITY_RELS, actualityStore, cachedGraphOver } from "../client-cache/actuality-store.test-fake.js";
 import { SHU_TAG } from "../../domains/elements.js";
@@ -294,8 +294,10 @@ describe("the views of a run, over the records it wrote", () => {
 });
 
 describe("the virtual column over a paged source", () => {
-	// A source that pages actuality in is requested the rows the column shows: every row in the headless fallback (which
-	// renders them all), and, as a strip, the rows the rail is dragged to, and the strip reports where its window went.
+	beforeEach(newPage);
+
+	// A source that pages actuality in is requested the rows the column shows: the rows its window holds, and, as a strip, the rows
+	// the rail is dragged to, and the strip reports where its window went.
 	type TSpy = WindowedSource<number> & { requested: Array<[number, number]> };
 	const spy = (total: number): TSpy => {
 		const requested: Array<[number, number]> = [];
@@ -325,14 +327,14 @@ describe("the virtual column over a paged source", () => {
 		expect(rail.window, "the last row: where a following column is").toEqual({ first: 99, visible: 1 });
 	});
 
-	it("requests from the source for every row it renders in the headless fallback", async () => {
+	it("requests from the source for every row its window holds", async () => {
 		const src = spy(7);
 		const col = document.createElement("shu-virtual-column") as ShuVirtualColumn;
 		col.source = src;
 		col.renderRow = (_i, row) => html`<div class="r">${String(row)}</div>`;
 		document.body.appendChild(col);
-		await col.updateComplete;
-		expect(src.requested.at(0), "all seven, since all seven are painted").toEqual([0, 7]);
+		await rowsDrawn(col);
+		expect(src.requested.at(0), "all seven, since the window holds all seven").toEqual([0, 7]);
 		expect(col.querySelectorAll(".r").length).toBe(7);
 	});
 

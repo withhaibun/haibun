@@ -9,7 +9,7 @@
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { ShuAnnotatedBody } from "./shu-annotated-body.js";
-import { holdAnnotatorRedraws, provideLayout, runAnnotatorRedraws } from "../../test/jsdom-layout.js";
+import { holdAnnotatorRedraws, runAnnotatorRedraws } from "../../test/jsdom-layout.js";
 import { SHU_TARGETS } from "../../domains/concern-targets.js";
 import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
 
@@ -35,7 +35,6 @@ const mount = (content: string): ShuAnnotatedBody => {
 describe("shu-annotated-body preparing indicator", () => {
 	let el: ShuAnnotatedBody | undefined;
 	beforeEach(() => {
-		provideLayout();
 		holdAnnotatorRedraws();
 	});
 	afterEach(async () => {

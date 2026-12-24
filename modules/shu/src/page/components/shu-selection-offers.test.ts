@@ -15,7 +15,6 @@ import { persistedTypeDefinition, serveThePage, newPage, stepsShown, TestConduit
 import { declareCatalog, declareRegistry } from "../../test/catalog-fixture.js";
 import { installAuthority, installConduit } from "../root.js";
 import { authorityPort } from "../authority/controllers/page-authority-controller.js";
-import { provideLayout } from "../../test/jsdom-layout.js";
 import { SHU_TARGETS } from "../../domains/concern-targets.js";
 import { barModeLabel } from "../derivations/step-input.js";
 import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
@@ -108,7 +107,6 @@ describe("a column's offers on a selected passage", () => {
 	beforeEach(async () => {
 		document.body.innerHTML = "";
 		document.getSelection()?.removeAllRanges();
-		provideLayout();
 		newPage();
 		serveThePage();
 		installAuthority({ ...authorityPort(), may: () => true });

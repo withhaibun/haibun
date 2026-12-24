@@ -16,5 +16,5 @@ export function selectionWithin(node: Node): Selection | null {
 		if (held !== null && held !== undefined && held.rangeCount > 0 && !held.isCollapsed) return held;
 		root = root instanceof ShadowRoot ? root.host.getRootNode() : null;
 	}
-	return typeof window === "undefined" ? null : window.getSelection();
+	return window.getSelection();
 }

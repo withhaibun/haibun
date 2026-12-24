@@ -17,7 +17,6 @@ import { endPage } from "../adapters/page-held.js";
 import { ASKING } from "../ask/components/chat-pane.test-fake.js";
 import { ShuEntityColumn } from "./shu-entity-column.js";
 import { ShuColumnPane } from "./shu-column-pane.js";
-import { provideLayout } from "../../test/jsdom-layout.js";
 import { recordIri } from "@haibun/core/lib/records/derivations/record-iri.js";
 
 const AT = "2026-12-07T00:00:00.000Z";
@@ -38,7 +37,6 @@ describe("a record's refuted badge", () => {
 	let handle: TShuTestHandle;
 	let corrected: TCorrectionRead;
 	beforeEach(() => {
-		provideLayout();
 		endPage();
 		if (!customElements.get("shu-spinner")) customElements.define("shu-spinner", class extends HTMLElement {});
 		const entity = () => ({

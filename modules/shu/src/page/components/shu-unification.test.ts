@@ -36,7 +36,6 @@ import { RPC_METHOD } from "../../domains/elements.js";
 import { readingActualityFeature } from "../client-cache/controllers/device-controller.js";
 import { declareFakeGraphPresenter, mountedPresenter } from "../../graph-presenter.test-fake.js";
 import { presenterIn } from "../controllers/presenter-controller.js";
-import { provideLayout } from "../../test/jsdom-layout.js";
 import { Access, LinkRelations } from "@haibun/core/lib/domains/resources.js";
 import { SHOW_STEP_DEFINITIONS_METHOD } from "@haibun/core/lib/step-discovery.js";
 import { desiredPaneFor } from "./ref-navigation.js";
@@ -163,7 +162,6 @@ describe("shu-unification", () => {
 		document.body.innerHTML = "";
 		handle = setupShuTest();
 		clearStoredFields(SHU_TAG.UNIFICATION);
-		provideLayout();
 		// The view hash holds the deep link, which is module state: clear it the way the app does, or one test's
 		// open goal is the next one's starting point.
 		PageHash.mergeHashParams(

@@ -13,7 +13,7 @@ import { RECORD_REL, type TCallLink } from "@haibun/core/lib/domains/hypermedia.
 import { ShuAnnotatedBody } from "./shu-annotated-body.js";
 import type { ShuStepCaller } from "./shu-step-caller.js";
 import { SHU_TAG } from "../../domains/elements.js";
-import { holdAnnotatorRedraws, provideLayout, runAnnotatorRedraws } from "../../test/jsdom-layout.js";
+import { holdAnnotatorRedraws, runAnnotatorRedraws } from "../../test/jsdom-layout.js";
 import { stepsShown, serveThePage, newPage, TestConduit } from "../../test/setup.js";
 import { catalogOf, declareRegistry } from "../../test/catalog-fixture.js";
 import { installAuthority, installConduit } from "../root.js";
@@ -69,7 +69,6 @@ describe("shu-annotated-body's taggings and calls on a passage", () => {
 	beforeEach(async () => {
 		newPage();
 		holdAnnotatorRedraws({ advancing: true });
-		provideLayout();
 		serveThePage();
 		installAuthority({ ...authorityPort(), may: () => true });
 		followed = [];

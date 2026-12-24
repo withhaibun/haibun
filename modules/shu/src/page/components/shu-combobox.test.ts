@@ -3,10 +3,9 @@
  * The combobox offers its options and holds the one a reader picks. A press offers them, whether or not the control
  * already holds focus, and the control shows what it holds: the text its holder states, else the chosen option's label.
  */
-import { describe, it, expect, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, afterEach } from "vitest";
 import { ShuCombobox } from "./shu-combobox.js";
 import { manualClock } from "../../test/setup.js";
-import { provideLayout } from "../../test/jsdom-layout.js";
 import { installClock } from "../root.js";
 import { endPage } from "../adapters/page-held.js";
 
@@ -42,9 +41,6 @@ async function offered(combo: TCombobox): Promise<string[]> {
 }
 
 describe("the combobox", () => {
-	beforeEach(() => {
-		provideLayout();
-	});
 	afterEach(() => endPage());
 
 	it("names its input by its label, and leaves an input without a label unnamed", async () => {

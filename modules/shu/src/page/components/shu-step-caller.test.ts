@@ -7,7 +7,7 @@
 import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
 import { ADD_ROW_LABEL, CALL_OUTCOME, REMOVE_ROW_LABEL, RERUN_LABEL, SHU_ATTR, SHU_TAG } from "../../domains/elements.js";
 import { REASONING_TASK } from "@haibun/core/lib/records/domains/claim.js";
-import { describe, it, expect, beforeAll, beforeEach, afterEach, vi } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { buildConcernCatalog, type TConcernCatalog } from "@haibun/core/lib/domains/hypermedia.js";
 import { deriveNamingDomains, mapDefinitionsToDomains, refDomainKey } from "@haibun/core/lib/domains/domains.js";
 import { Access, LinkRelations, NOTE_LABEL } from "@haibun/core/lib/domains/resources.js";
@@ -16,7 +16,6 @@ import { readAction } from "@haibun/core/lib/domains/actions.js";
 import { DOMAIN_INDIVIDUAL_ADDRESS } from "@haibun/core/lib/domains/references.js";
 import { rpcAnswer, HANDSHAKE_PATH } from "@haibun/core/lib/test/rpc-answer.js";
 import { declareRegistry } from "../../test/catalog-fixture.js";
-import { provideLayout } from "../../test/jsdom-layout.js";
 import { persistedTypeDefinition, serveThePage, newPage, stepsShown } from "../../test/setup.js";
 import { heldOwnRootActions, requiredActionOf } from "../controllers/registry-controller.js";
 import { installCarriedEventStream, installServedConduit } from "../root.js";
@@ -139,7 +138,6 @@ async function called(caller: ShuStepCaller, values: Record<string, string>): Pr
 
 describe("shu-step-caller", () => {
 	let restore: (() => void) | undefined;
-	beforeAll(provideLayout);
 	beforeEach(() => {
 		newPage();
 		document.body.innerHTML = "";

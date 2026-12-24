@@ -11,7 +11,6 @@ import { recordIri } from "@haibun/core/lib/records/derivations/record-iri.js";
 import { SHU_TAG } from "../../domains/elements.js";
 import { clearStoredFields, makeEntityDispatch, manualClock, setupShuTest, type TShuTestHandle } from "../../test/setup.js";
 import { catalogOf } from "../../test/catalog-fixture.js";
-import { provideLayout } from "../../test/jsdom-layout.js";
 import { endPage } from "../adapters/page-held.js";
 import { ASKING } from "../ask/components/chat-pane.test-fake.js";
 import { installClock } from "../root.js";
@@ -38,7 +37,6 @@ describe("the records a ticker works over, in its view", () => {
 	let handle: TShuTestHandle;
 	let time: ReturnType<typeof manualClock>;
 	beforeEach(() => {
-		provideLayout();
 		endPage();
 		time = manualClock(0);
 		installClock(time.clock);

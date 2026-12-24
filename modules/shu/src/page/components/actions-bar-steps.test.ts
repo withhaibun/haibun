@@ -13,7 +13,6 @@ import { stepMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
 import { CHAT_DECLARED, CHAT_DOMAINS, CHAT_STEP, CHAT_STEPPER, MODELS_ONLY } from "../ask/components/chat-pane.test-fake.js";
 import { ActionsBarSteps, stepDetails, stepOptions, stepSecondary, UNDERSTANDING_STEPS, waypointOptions } from "./actions-bar-steps.js";
 import type { ShuStepCaller } from "./shu-step-caller.js";
-import { provideLayout } from "../../test/jsdom-layout.js";
 import { aControllerHost } from "./controller-host.test-fake.js";
 import { CALL_OUTCOME, SHU_ATTR, SHU_EVENT, SHU_TAG } from "../../domains/elements.js";
 import { SHU_CONCERNS } from "../../domains/concern-targets.js";
@@ -84,7 +83,6 @@ async function aCaller(history: HTMLElement, method: string, executed: boolean):
 describe("the actions bar's step mode", () => {
 	let t: TShuTestHandle;
 	beforeEach(() => {
-		provideLayout();
 		offered.splice(0, offered.length, SHOW, LIST);
 		t = anActuality();
 	});
@@ -231,7 +229,6 @@ describe("a statement typed in step mode", () => {
 	const ENTAILMENT = { task: "instance check", functional: "ClassAssertion(E X)", manchester: "Individual: X Types: E", entails: "K ⊨ ClassAssertion(E X)", dl: "K ⊨ X ∈ E" };
 	let t: TShuTestHandle;
 	beforeEach(() => {
-		provideLayout();
 		offered.splice(0, offered.length, SHOW, VALIDATE, ENSURE);
 		t = setupShuTest({
 			dispatch: (method, params) => {
@@ -308,7 +305,6 @@ describe("a waypoint's outcome in step mode", () => {
 	const STEP: TPredicate = { name: SHOW.method, parts: [{ name: "name", domain: "string", optional: false }], line: SHOW.pattern, method: SHOW.method };
 	let t: TShuTestHandle;
 	beforeEach(() => {
-		provideLayout();
 		offered.splice(0, offered.length, SHOW, ENSURE);
 		t = setupShuTest({ dispatch: declaringSteps(() => ({ ...stepsShown(offered, CHAT_DOMAINS, MODELS_ONLY), predicates: [STEP, RULE] })) });
 	});

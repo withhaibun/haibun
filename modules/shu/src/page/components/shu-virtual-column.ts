@@ -128,24 +128,21 @@ export class ShuVirtualColumn extends ShuElement<typeof EmptyStateSchema> {
 	// keep their old positions over it. One observer over the rendered rows re-measures any that change size, so the
 	// virtualizer lays each row out below the one before in every column, not only where the first measure was right.
 	#rowHeights = new Map<Element, number>();
-	#rowGrowth: ResizeObserver | null =
-		typeof ResizeObserver === "undefined"
-			? null
-			: new ResizeObserver((entries) => {
-					for (const entry of entries) {
-						const el = entry.target;
-						// The virtualizer makes a new element for a row that returns to the window, so a row that left it is let go of.
-						if (!el.isConnected) {
-							this.#rowGrowth?.unobserve(el);
-							this.#rowHeights.delete(el);
-							continue;
-						}
-						const height = el.getBoundingClientRect().height;
-						const before = this.#rowHeights.get(el);
-						this.#rowHeights.set(el, height);
-						if (before !== undefined && before !== height) this.#virt.value?.requestUpdate();
-					}
-				});
+	readonly #rowGrowth = new ResizeObserver((entries) => {
+		for (const entry of entries) {
+			const el = entry.target;
+			// The virtualizer makes a new element for a row that returns to the window, so a row that left it is let go of.
+			if (!el.isConnected) {
+				this.#rowGrowth.unobserve(el);
+				this.#rowHeights.delete(el);
+				continue;
+			}
+			const height = el.getBoundingClientRect().height;
+			const before = this.#rowHeights.get(el);
+			this.#rowHeights.set(el, height);
+			if (before !== undefined && before !== height) this.#virt.value?.requestUpdate();
+		}
+	});
 
 	protected override onConnected(): void {
 		this.#subscribe();
@@ -216,13 +213,13 @@ export class ShuVirtualColumn extends ShuElement<typeof EmptyStateSchema> {
 	protected override onDisconnected(): void {
 		this.#unsub?.();
 		this.#unsub = null;
-		this.#rowGrowth?.disconnect();
+		this.#rowGrowth.disconnect();
 	}
 
 	protected updated(changed: Map<string, unknown>): void {
 		if (changed.has("source")) this.#subscribe();
 		// The window moves, so new rows render; observe each so a row that grows after it renders is measured again.
-		for (const child of this.#virt.value?.children ?? []) this.#rowGrowth?.observe(child);
+		for (const child of this.#virt.value?.children ?? []) this.#rowGrowth.observe(child);
 		// Leaving the strip, the virtualizer is rendered again and starts at the top. The window survived in this
 		// element, so the rows are put back under it: expanding a column returns the reader to where they were rather
 		// than to the live edge.
@@ -514,15 +511,6 @@ export class ShuVirtualColumn extends ShuElement<typeof EmptyStateSchema> {
 		// Serving as a column's spine: the strip has room for the rail alone. The rows are not rendered, and
 		// the rail caches the same window over the same source, so collapsing does not move the reader.
 		if (this.spine) return html`<div class="spine-rail">${rail}</div>`;
-		// lit-virtualizer requires a ResizeObserver to measure and virtualize. A non-DOM host (a jsdom unit test) doesn't have one,
-		// so fall back to a plain list there; every real browser has one, so this branch is test-only and the O(viewport)
-		// behavior is proven by the browser e2e.
-		if (typeof ResizeObserver === "undefined") {
-			// The fallback renders every row, so it requests from the source for every row (a paged source would otherwise paint skeletons).
-			if (this.source && total > 0) void this.source.ensureRange(0, total);
-			return html`<div class="virtual-fallback" ${this.rowsRole === undefined ? nothing : tablePart(this.rowsRole)}>${Array.from({ length: total }, (_, i) => this.renderRow(i, this.source?.rowAt(i)))}</div>
-				${rail}`;
-		}
 		// The scroller takes the keyboard's focus, so a reader without a pointer scrolls the column with the arrow keys.
 		return html`
 			<lit-virtualizer

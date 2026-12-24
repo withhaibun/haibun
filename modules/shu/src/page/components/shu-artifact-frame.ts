@@ -132,7 +132,7 @@ export class ShuArtifactFrame extends ShuElement<typeof EmptyStateSchema> {
 	private observeColumn(on: boolean): void {
 		if (!on) return this.columnResize?.disconnect();
 		const col = this.column();
-		if (!col || typeof ResizeObserver === "undefined") return;
+		if (!col) return;
 		this.columnResize ??= new ResizeObserver(() => this.onReposition());
 		this.columnResize.disconnect();
 		this.columnResize.observe(col);
@@ -175,10 +175,9 @@ export class ShuArtifactFrame extends ShuElement<typeof EmptyStateSchema> {
 
 	/** Shows the frame's content in the top layer as a popover: the frame is inside a transformed virtualizer row, a stacking
 	 *  context a z-index doesn't leave, so later rows' tiles would paint over it. "manual" keeps light dismiss off, so Escape
-	 *  and the control close it. jsdom doesn't implement popover. */
+	 *  and the control close it. */
 	private showInTopLayer(): void {
 		const frame = this.frame();
-		if (typeof frame.showPopover !== "function") return;
 		frame.setAttribute("popover", "manual");
 		if (!frame.matches(":popover-open")) frame.showPopover();
 	}
@@ -187,7 +186,7 @@ export class ShuArtifactFrame extends ShuElement<typeof EmptyStateSchema> {
 	private leaveTopLayer(): void {
 		const frame = this.frame();
 		if (!frame.hasAttribute("popover")) return;
-		if (typeof frame.hidePopover === "function") frame.hidePopover();
+		frame.hidePopover();
 		frame.removeAttribute("popover");
 	}
 

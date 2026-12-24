@@ -17,7 +17,6 @@ import { pageHolding } from "../controllers/authority-controller.test-fake.js";
 import { pageDrawer } from "../controllers/page-cell-controller.js";
 import { PAGE_DRAWER } from "../domains/settings.js";
 import { ShuColumnPane } from "./shu-column-pane.js";
-import { provideLayout } from "../../test/jsdom-layout.js";
 import { ShuEntityColumn } from "./shu-entity-column.js";
 import { pageClipboard } from "../browser/root.js";
 import { ViewDrawerController } from "../controllers/view-drawer-controller.js";
@@ -44,7 +43,6 @@ afterEach(() => {
 });
 
 function aCornersPage(): TCornersPage {
-	provideLayout();
 	pageHolding();
 	const active: TCornersPage["active"] = { pane: null };
 	const host = aControllerHost();
@@ -172,7 +170,6 @@ describe("the page strip's corners", () => {
 	});
 
 	it("applies column actions directly to the active pane and keeps the shared drawer current", async () => {
-		provideLayout();
 		const page = aCornersPage();
 		const first = document.body.appendChild(new ShuColumnPane());
 		first.setActive(true);
@@ -224,7 +221,6 @@ describe("the page strip's corners", () => {
 	});
 
 	it("lists the steps the active column's view offers as acts and reads, and closes before a press runs one", async () => {
-		provideLayout();
 		const page = aCornersPage();
 		const pane = document.body.appendChild(new ShuColumnPane());
 		const view = pane.appendChild(new ShuEntityColumn());
@@ -267,7 +263,6 @@ describe("the page strip's corners", () => {
 	});
 
 	it("opens column actions just below the control a pointer pressed at the point pressed, left of it or above the control where the menu doesn't fit", async () => {
-		provideLayout();
 		const page = aCornersPage();
 		const pane = document.body.appendChild(new ShuColumnPane());
 		pane.setActive(true);
@@ -297,7 +292,6 @@ describe("the page strip's corners", () => {
 	});
 
 	it("opens column actions without a pointer press beside the active title bar control, below it or above when space is short", async () => {
-		provideLayout();
 		const resizes: Array<() => void> = [];
 		vi.stubGlobal(
 			"ResizeObserver",
@@ -343,7 +337,6 @@ describe("the page strip's corners", () => {
 	});
 
 	it("delegates column settings to its view and copies the view instead of the container", async () => {
-		provideLayout();
 		const page = aCornersPage();
 		const pane = document.body.appendChild(new ShuColumnPane());
 		const view = pane.appendChild(new ShuEntityColumn());

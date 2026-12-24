@@ -10,7 +10,6 @@ import { render } from "lit";
 import { LinkRelations, PRINCIPAL_LABEL } from "@haibun/core/lib/domains/resources.js";
 import { REF_DENOTES } from "@haibun/core/lib/domains/references.js";
 import { recordIri } from "@haibun/core/lib/records/derivations/record-iri.js";
-import { provideLayout } from "../../test/jsdom-layout.js";
 import { fieldRef } from "./shu-ref.js";
 import "./shu-ref-element.js";
 import { ShuPageKey } from "./shu-page-key.js";
@@ -35,7 +34,6 @@ const META: TCatalogSpec = {
 const refsIn = (root: ParentNode) => [...root.querySelectorAll("shu-ref")].map((ref) => [ref.getAttribute("kind"), JSON.parse(ref.getAttribute("linkTarget") ?? "{}")]);
 
 beforeEach(() => {
-	provideLayout();
 	declareSpec(META);
 	document.body.innerHTML = "";
 });

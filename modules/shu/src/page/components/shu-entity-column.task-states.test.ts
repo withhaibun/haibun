@@ -12,7 +12,6 @@ import { endPage } from "../adapters/page-held.js";
 import { ASKING } from "../ask/components/chat-pane.test-fake.js";
 import { ShuEntityColumn } from "./shu-entity-column.js";
 import { ShuColumnPane } from "./shu-column-pane.js";
-import { provideLayout } from "../../test/jsdom-layout.js";
 import { recordIri } from "@haibun/core/lib/records/derivations/record-iri.js";
 
 const ACTION = "Action";
@@ -23,7 +22,6 @@ describe("a task's states in its view", () => {
 	let handle: TShuTestHandle;
 	let taskStates: TTaskStatesOfRead;
 	beforeEach(() => {
-		provideLayout();
 		endPage();
 		if (!customElements.get("shu-spinner")) customElements.define("shu-spinner", class extends HTMLElement {});
 		const entity = () => ({

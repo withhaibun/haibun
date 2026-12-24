@@ -298,17 +298,15 @@ export class ShuAnnotatedBody extends ShuElement<typeof AnnotatedBodySchema> {
 	}
 
 	protected override onConnected(): void {
-		if (typeof ResizeObserver === "function") {
-			this.resizeObserver = new ResizeObserver(() => this.placeCards());
-			this.autoTeardown(() => this.resizeObserver?.disconnect());
-		}
+		this.resizeObserver = new ResizeObserver(() => this.placeCards());
+		this.autoTeardown(() => this.resizeObserver?.disconnect());
 		// A text selection inside the body offers an "Annotate" affordance: a release of the mouse settles one, and a selection made with the
 		// keyboard or by touch, or whose release is outside the body, settles once it stops changing.
 		this.autoListen(this, "mouseup", () => this.onSelectionSettled());
 		this.autoListen(document, "selectionchange", () => this.#clock.trailing(SELECTION_SETTLE, SELECTION_SETTLE_MS, () => this.onSelectionSettled()));
 		// The glyph rail seeks the scroll ancestor; it emits scroll-to-index (a pixel here) which bubbles from the child rail.
 		this.autoListen(this, SCROLL_TO_INDEX, (e) => this.#onRailSeek(e as CustomEvent<{ index: number }>));
-		if (typeof requestAnimationFrame === "function") requestAnimationFrame(() => this.#attachScroll());
+		requestAnimationFrame(() => this.#attachScroll());
 	}
 
 	/** The body owns its content scroll (`.annotated-scroll`, native bar hidden); track it so the glyph rail's window and
@@ -483,10 +481,8 @@ export class ShuAnnotatedBody extends ShuElement<typeof AnnotatedBodySchema> {
 	/** Position each note card in the rail at its passage's vertical offset, then push overlapping cards down so the
 	 *  cards don't cover each other (a top-sorted stack). The card top is measured from the passage's OWN DOM range, computed from the
 	 *  quote, present at any document size, NOT from the annotator's highlight span, which its renderer paints only near
-	 *  the viewport (so a passage far down a large document doesn't have a span until scrolled into view). requestAnimationFrame is
-	 *  unavailable in a non-browser (unit) context; there the rail stays empty and the DOM-render assertions do not apply. */
+	 *  the viewport (so a passage far down a large document doesn't have a span until scrolled into view). */
 	private placeCards(): void {
-		if (typeof requestAnimationFrame !== "function") return;
 		requestAnimationFrame(() => {
 			const container = this.contentEl();
 			if (!container) return;
@@ -541,7 +537,7 @@ export class ShuAnnotatedBody extends ShuElement<typeof AnnotatedBodySchema> {
 	private rootSelection(): Selection | null {
 		const root = this.getRootNode() as Document | (ShadowRoot & { getSelection?: () => Selection | null });
 		if (typeof (root as { getSelection?: unknown }).getSelection === "function") return (root as { getSelection: () => Selection | null }).getSelection();
-		return typeof window !== "undefined" ? window.getSelection() : null;
+		return window.getSelection();
 	}
 
 	/** A settled text selection inside the body offers the "Annotate" affordance for that passage. The selection's exact

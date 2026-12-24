@@ -7,7 +7,7 @@ import { LinkRelations, noteAnnotation, type TAnnotationView } from "@haibun/cor
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { BADGE_STATE } from "@haibun/core/lib/domains/state-badge.js";
 import { ShuAnnotatedBody } from "./shu-annotated-body.js";
-import { holdAnnotatorRedraws, provideLayout, runAnnotatorRedraws } from "../../test/jsdom-layout.js";
+import { holdAnnotatorRedraws, runAnnotatorRedraws } from "../../test/jsdom-layout.js";
 import { declareSpec } from "../../test/catalog-fixture.js";
 import { annotationKindKey } from "../derivations/annotations.js";
 import { AS_NOTE } from "@haibun/core/lib/domains/vocabularies.js";
@@ -22,7 +22,6 @@ const note = (noteId: string, sourceDigest: string): TAnnotationView =>
 describe("shu-annotated-body's notes on an earlier text", () => {
 	let el: ShuAnnotatedBody | undefined;
 	beforeEach(() => {
-		provideLayout();
 		declareSpec({
 			types: ["Person", "EntityRelation"],
 			rels: { Person: { name: LinkRelations.NAME.rel }, EntityRelation: { predicate: LinkRelations.RDF_PREDICATE.rel, confidence: LinkRelations.TAG.rel } },

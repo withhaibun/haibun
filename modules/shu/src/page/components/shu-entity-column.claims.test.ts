@@ -5,7 +5,6 @@ import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { STATEMENT_STATUS, STATUS_MARK, VERDICT } from "@haibun/core/lib/domains/protocol.js";
 import { ShuEntityColumn } from "./shu-entity-column.js";
 import { ShuColumnPane } from "./shu-column-pane.js";
-import { provideLayout } from "../../test/jsdom-layout.js";
 import { clearStoredFields, setupShuTest, makeEntityDispatch, type TShuTestHandle } from "../../test/setup.js";
 import { SHU_EVENT, SHU_TAG } from "../../domains/elements.js";
 import { endPage } from "../adapters/page-held.js";
@@ -39,7 +38,6 @@ const taskDispatch = (claims: readonly TRecordClaim[]) =>
 describe("shu-entity-column claims", () => {
 	let handle: TShuTestHandle;
 	beforeEach(() => {
-		provideLayout();
 		endPage();
 		if (!customElements.get("shu-spinner")) customElements.define("shu-spinner", class extends HTMLElement {});
 		handle = setupShuTest({ dispatch: taskDispatch(CLAIMS) });

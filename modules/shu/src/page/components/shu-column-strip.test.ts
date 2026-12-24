@@ -8,22 +8,17 @@
  *   - the strip's width is always fully used: the pane that grows into the leftover is the rightmost one that CAN
  *     grow, which is not the rightmost pane when that one is collapsed
  */
-import { describe, it, expect, beforeEach, beforeAll, vi } from "vitest";
+import { describe, it, expect, beforeEach, vi } from "vitest";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
 import { ShuColumnPane } from "./shu-column-pane.js";
 import { ShuColumnStrip } from "./shu-column-strip.js";
 import { SHU_EVENT, SHU_ATTR, SHU_TAG } from "../../domains/elements.js";
 import { activePane, stripPanes } from "../controllers/page-cell-controller.js";
-import { provideLayout } from "../../test/jsdom-layout.js";
 import { clearStoredFields, storeFields } from "../../test/setup.js";
 import { pageObservers, pagePaneStrip, pagePreferences } from "../root.js";
 import { PANE_MARKS } from "../controllers/pane-controller.js";
 import { html, type TemplateResult } from "lit";
 import { EmptyStateSchema, ShuElement, type TLinkedData } from "./shu-element.js";
-
-beforeAll(() => {
-	provideLayout(); // a pane observes its own size for the footprint it reserves when docked
-});
 
 function makePane(label: string): ShuColumnPane {
 	const pane = new ShuColumnPane();

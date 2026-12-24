@@ -17,7 +17,6 @@ import { endPage } from "../adapters/page-held.js";
 import { CELL_KIND } from "../derivations/cell-again.js";
 import { ShuEntityColumn } from "./shu-entity-column.js";
 import { ShuColumnPane } from "./shu-column-pane.js";
-import { provideLayout } from "../../test/jsdom-layout.js";
 import { ShuCellAgain } from "./shu-cell-again.js";
 import { Access } from "@haibun/core/lib/domains/access-levels.js";
 import { ACTION_STATUS } from "@haibun/core/lib/domains/action-status.js";
@@ -45,7 +44,6 @@ const control = (root: ParentNode | null | undefined, id: string) => root?.query
 describe("a stale cell's control", () => {
 	let handle: TShuTestHandle;
 	beforeEach(() => {
-		provideLayout();
 		endPage();
 		if (!customElements.get("shu-spinner")) customElements.define("shu-spinner", class extends HTMLElement {});
 		const entity = () => ({

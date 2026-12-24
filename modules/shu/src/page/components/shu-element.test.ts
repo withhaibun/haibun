@@ -35,7 +35,6 @@ import type { TPaneOpen } from "../derivations/pane-kinds.js";
 import { ShuColumnPane } from "./shu-column-pane.js";
 import { clearStoredFields, reportedErrors, setupShuTest, storeFields } from "../../test/setup.js";
 import { pagePreferences } from "../root.js";
-import { installTestMediaQueries, provideLayout } from "../../test/jsdom-layout.js";
 import { shuBaseStyles } from "./styles.js";
 import { getPageTapAction, TAP_ACTION_EVENT } from "../controllers/tap-action-controller.js";
 import { Cell } from "@haibun/core/lib/machines/cell.js";
@@ -548,9 +547,7 @@ describe("reading whether the hosting column is collapsed", () => {
 	}
 
 	beforeAll(() => {
-		installTestMediaQueries();
 		// A pane observes its size, to reserve its strip's height where it is docked.
-		provideLayout();
 		if (!customElements.get("shu-deep-probe")) customElements.define("shu-deep-probe", Deep);
 		if (!customElements.get("shu-wrapper-probe")) customElements.define("shu-wrapper-probe", Wrapper);
 	});

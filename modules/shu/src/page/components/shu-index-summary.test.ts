@@ -6,13 +6,12 @@
  * strip, and how much of it there is. The context it reads is the one the index already publishes, and other columns
  * publish that context too, so the test that matters is that another column's search is not read as the index's.
  */
-import { describe, it, expect, afterEach, beforeAll, beforeEach } from "vitest";
+import { describe, it, expect, afterEach, beforeEach } from "vitest";
 import { ShuIndexSummary } from "./shu-index-summary.js";
 import { SHU_EVENT, SPINE_SLOT } from "../../domains/elements.js";
 import { viewQuery } from "../controllers/view-query-controller.js";
 import { ShuColumnPane } from "./shu-column-pane.js";
 import { setupShuTest, type TShuTestHandle } from "../../test/setup.js";
-import { installTestMediaQueries, provideLayout } from "../../test/jsdom-layout.js";
 import { counted, countedTo, statedRecords } from "@haibun/core/lib/domains/hypermedia.js";
 
 /** A count stops at this ceiling and reports a floor. */
@@ -30,11 +29,6 @@ function publish(from: string, detail: Record<string, unknown>): void {
 	source.dispatchEvent(new CustomEvent(SHU_EVENT.CONTEXT_CHANGE, { detail, bubbles: true, composed: true }));
 	source.remove();
 }
-
-beforeAll(() => {
-	installTestMediaQueries(); // the pane reads whether the viewport is narrow from a media query, which jsdom doesn't evaluate
-	provideLayout(); // the pane observes its size, to reserve its strip's height where it is docked
-});
 
 describe("the index's spine summary", () => {
 	let summary: ShuIndexSummary;

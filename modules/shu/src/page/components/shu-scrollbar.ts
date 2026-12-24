@@ -117,7 +117,6 @@ export class ShuScrollbar extends ShuElement<typeof EmptyStateSchema> {
 	#ro: ResizeObserver | null = null;
 
 	protected override onConnected(): void {
-		if (typeof ResizeObserver === "undefined") return; // a non-DOM host (a unit-test env) doesn't resize; the rail still works, just without resize-driven repaint
 		// Rail height drives every position; re-render when it changes (split pane resize, orientation) instead of reading
 		// layout during render.
 		this.#ro = new ResizeObserver(() => {

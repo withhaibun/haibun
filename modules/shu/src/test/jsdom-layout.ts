@@ -1,10 +1,13 @@
 /**
  * jsdom doesn't lay out, and doesn't ship the layout interfaces a component or a library it mounts calls: ResizeObserver
- * (the text annotator observes its container), a Range's client rects (the annotator paints highlights from them), and an
- * element's scrollBy and media queries (shu reveals an element within its document according to the reader's motion preference).
- * jsdom doesn't lay out an element, so these don't observe a change or measure geometry. What depends on real layout is covered
- * in a browser.
+ * (the text annotator observes its container), a Range's client rects (the annotator paints highlights from them), an
+ * element's scrollBy and media queries (shu reveals an element within its document according to the reader's motion preference),
+ * and popovers. `page-setup.ts` provides them to each test file that runs in a window. jsdom doesn't lay out an element, so these don't observe a change or measure geometry, and a virtual column draws
+ * each of its rows, as in a viewport that holds them all. What depends on real layout is covered in a browser.
  */
+import { LitVirtualizer } from "@lit-labs/virtualizer/LitVirtualizer.js";
+import { VisibilityChangedEvent } from "@lit-labs/virtualizer/events.js";
+import { html } from "lit";
 import { vi } from "vitest";
 
 const REDRAW_TIMERS = ["setTimeout", "clearTimeout", "requestAnimationFrame", "cancelAnimationFrame"] as const;
@@ -36,30 +39,60 @@ class StubResizeObserver {
 	}
 }
 
-/** Provide the layout interfaces jsdom lacks. An environment that has them keeps its own. */
+/** Provides the layout interfaces jsdom lacks. */
 export function provideLayout(): void {
-	installTestMediaQueries();
-	(globalThis as { ResizeObserver?: unknown }).ResizeObserver ??= StubResizeObserver;
+	Object.assign(globalThis, { ResizeObserver: StubResizeObserver, matchMedia: unmatchedMedia });
+	LitVirtualizer.prototype.render = drawEveryRow;
 	// jsdom's prototypes lack the layout methods their declarations state, so each is read as one it may lack.
 	const range: Partial<Range> = Range.prototype;
-	const element: Partial<Element> = Element.prototype;
 	range.getClientRects ??= () => [] as unknown as DOMRectList;
 	range.getBoundingClientRect ??= () => new DOMRect();
+	const element: Partial<Element> = Element.prototype;
 	element.scrollBy ??= () => undefined;
+	providePopovers();
 }
 
-/** Provides media queries without assigning a viewport or motion preference. A test can install a matching query first. */
-export function installTestMediaQueries(): void {
-	const w = globalThis as { matchMedia?: (q: string) => unknown };
-	if (w.matchMedia) return;
-	w.matchMedia = (media: string) => ({
-		media,
-		matches: false,
-		onchange: null,
-		addEventListener: () => undefined,
-		removeEventListener: () => undefined,
-		addListener: () => undefined,
-		removeListener: () => undefined,
-		dispatchEvent: () => false,
-	});
+/** The popovers shown. */
+const shownPopovers = new WeakSet<Element>();
+const POPOVER_OPEN = ":popover-open";
+
+/** Provides the calls that show and hide a popover, and the selector that reads which are shown. */
+function providePopovers(): void {
+	const element = HTMLElement.prototype;
+	const { matches } = element;
+	element.showPopover = function (this: HTMLElement) {
+		shownPopovers.add(this);
+	};
+	element.hidePopover = function (this: HTMLElement) {
+		shownPopovers.delete(this);
+	};
+	element.matches = function (this: HTMLElement, selector: string) {
+		return selector === POPOVER_OPEN ? shownPopovers.has(this) : matches.call(this, selector);
+	} as Element["matches"];
 }
+
+/** The items each virtualizer last drew. */
+const drawnItems = new WeakMap<LitVirtualizer, unknown[]>();
+
+/** Draws each item of a virtualizer in the document, and reports them as shown where they changed, as its layout reports the rows in its
+ *  viewport. A virtualizer a test removed draws nothing, so an update still queued then doesn't read a page that has ended. */
+function drawEveryRow(this: LitVirtualizer) {
+	const { items, renderItem } = this;
+	if (!this.isConnected) return html``;
+	if (items.length > 0 && drawnItems.get(this) !== items)
+		queueMicrotask(() => void (this.isConnected && this.dispatchEvent(new VisibilityChangedEvent({ first: 0, last: items.length - 1 }))));
+	drawnItems.set(this, items);
+	return html`${items.map((item, index) => renderItem(item, index))}`;
+}
+
+/** A media query that states neither a viewport nor a motion preference, so none matches. */
+const unmatchedMedia = (media: string): MediaQueryList => ({
+	media,
+	matches: false,
+	onchange: null,
+	addEventListener: () => undefined,
+	removeEventListener: () => undefined,
+	addListener: () => undefined,
+	removeListener: () => undefined,
+	dispatchEvent: () => false,
+});

@@ -6,6 +6,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { rendererLoaded } from "../controllers/markdown-renderer-controller.js";
+import { newPage, rowsDrawn } from "../../test/setup.js";
 import type { ShuMarkdown } from "./shu-markdown.js";
 import { catalogOf, declareRegistry } from "../../test/catalog-fixture.js";
 import { buildConcernCatalog, REPLIES_TALLY_LABEL } from "@haibun/core/lib/domains/hypermedia.js";
@@ -24,7 +25,6 @@ import { anIndividual } from "@haibun/core/lib/conversation/domains/context-patt
 import { currentSubjectState, dispatchSubjectEvent } from "../controllers/subject-controller.js";
 import { INITIAL_SUBJECT } from "../machines/current-subject.js";
 import { SCOPE, entryOf } from "../domains/current-subject.js";
-import { installTestMediaQueries } from "../../test/jsdom-layout.js";
 import { resolveOrigin } from "@haibun/core/lib/adapters/source-files.js";
 import { cardCountKey, SHU_TARGETS } from "../../domains/concern-targets.js";
 import { CONCERN_ATTRIBUTE, targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
@@ -61,9 +61,7 @@ async function mount(layout: "cards" | "thread", records: Record<string, unknown
 }
 
 async function settle(stream: ShuRecordStream): Promise<void> {
-	await stream.updateComplete;
-	const column = stream.shadowRoot?.querySelector("shu-virtual-column") as (HTMLElement & { updateComplete?: Promise<unknown> }) | null;
-	if (column?.updateComplete) await column.updateComplete;
+	await rowsDrawn(stream);
 	for (const card of cardsOf(stream)) {
 		await card.updateComplete;
 		await countsOf(card)?.updateComplete;
@@ -85,7 +83,7 @@ const within = (card: ShuRecordCard, selector: string): HTMLElement => {
 describe("the records of the index as cards and threads", () => {
 	// A selected card offers its record's steps, which the page reads from its registry.
 	beforeEach(() => {
-		installTestMediaQueries();
+		newPage();
 		declareRegistry({ steps: [], domains: {}, concerns: catalogOf({ types: [NOTE_LABEL] }), predicates: [] });
 	});
 	afterEach(() => document.body.replaceChildren());

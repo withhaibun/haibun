@@ -23,7 +23,8 @@ import { recordIri } from "@haibun/core/lib/records/derivations/record-iri.js";
 import { vi } from "vitest";
 import { MEDIA_TYPE } from "@haibun/core/lib/domains/media-types.js";
 import { actualityAt } from "@haibun/core/lib/transport/adapters/rpc-call.js";
-import { HYDRATION_ID, RPC_METHOD } from "../domains/elements.js";
+import type { LitElement } from "lit";
+import { HYDRATION_ID, RPC_METHOD, SHU_TAG } from "../domains/elements.js";
 import { ASK_TOOL_LIMIT, RESPONSE_TIMEOUT_MS, type TDeploymentSettings } from "../domains/hydration.js";
 import { RECONNECT_DELAY_MS } from "@haibun/core/lib/domains/pacing.js";
 import { installAuthority, installConduit, installHydration, installCarriedEventStream, pagePreferences } from "../page/root.js";
@@ -32,7 +33,6 @@ import type { TConduit, TEvent, TClock } from "../page/ports.js";
 import { VERDICT, type THaibunLogLevel, type TVerdict } from "@haibun/core/lib/domains/protocol.js";
 import type { TLink, TStreamChunk } from "../page/domains/links.js";
 import { parsedAnswer, RPC_ROUTE, WITH_THE_SITES_SIGN_IN, type TRpcCall } from "@haibun/core/lib/rpc-wire.js";
-import { installTestMediaQueries } from "./jsdom-layout.js";
 
 // ─── The conduit a test installs ─────────────────────────────────────────────
 
@@ -493,7 +493,6 @@ export const unconfiguredDispatchRefusal = (method: string): string =>
 	`setupShuTest: a dispatch for "${method}" isn't configured. Pass setupShuTest({ dispatch: (method, params) => ... }) and return a wire result for the methods this test exercises.`;
 
 export function setupShuTest(config: TShuTestConfig = {}): TShuTestHandle {
-	installTestMediaQueries();
 	clearEveryStoredField();
 	const dispatch: TDispatch =
 		config.dispatch ??
@@ -617,6 +616,14 @@ function earliest(due: Map<number, { at: number; fn: () => void }>, until: numbe
 	let found: [number, { at: number; fn: () => void }] | undefined;
 	for (const entry of due) if (entry[1].at <= until && (found === undefined || entry[1].at < found[1].at)) found = entry;
 	return found;
+}
+
+/** Waits until `view` has rendered, and the virtual column in it has drawn its rows. */
+export async function rowsDrawn(view: LitElement): Promise<void> {
+	await view.updateComplete;
+	const column = view.localName === SHU_TAG.VIRTUAL_COLUMN ? view : view.renderRoot.querySelector<LitElement>(SHU_TAG.VIRTUAL_COLUMN);
+	await column?.updateComplete;
+	await column?.renderRoot.querySelector<LitElement>("lit-virtualizer")?.updateComplete;
 }
 
 /** Waits until a record column has rendered its body: its markdown renderer loads at the first body it renders, and the

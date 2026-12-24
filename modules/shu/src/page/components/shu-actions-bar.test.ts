@@ -9,7 +9,6 @@ import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { Access } from "@haibun/core/lib/domains/resources.js";
 import { buildConcernCatalog } from "@haibun/core/lib/domains/hypermedia.js";
 import { mapDefinitionsToDomains } from "@haibun/core/lib/domains/domains.js";
-import { provideLayout } from "../../test/jsdom-layout.js";
 import { ShuActionsBar } from "./shu-actions-bar.js";
 import { SHU_ATTR, SHU_EVENT, SHU_TAG } from "../../domains/elements.js";
 import { fieldLabel } from "../../domains/aria.js";
@@ -30,8 +29,6 @@ import { aType } from "@haibun/core/lib/conversation/domains/context-patterns.js
 import { carryAnActuality, persistedTypeDefinition, serveThePage, setupShuTest } from "../../test/setup.js";
 import { CHAT_STEP, MODEL_TYPE_DEFINITION, chatDispatch } from "../ask/components/chat-pane.test-fake.js";
 import { resolveOrigin } from "@haibun/core/lib/adapters/source-files.js";
-
-provideLayout();
 
 /** The actuality the bar reads: it offers the step an ask runs, so a chosen ask mode renders, declares one type to search, and
  *  doesn't declare an extension for the bar. */

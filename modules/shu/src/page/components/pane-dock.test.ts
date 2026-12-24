@@ -9,7 +9,6 @@ import { PaneDock } from "./pane-dock.js";
 import { PROPORTION } from "../derivations/layout.js";
 import { DOCK_FOOTPRINT, SHU_ATTR } from "../../domains/elements.js";
 import { dockedPane } from "../controllers/page-cell-controller.js";
-import { provideLayout } from "../../test/jsdom-layout.js";
 import { aControllerHost, type ControllerHostFake } from "./controller-host.test-fake.js";
 
 /** A stated layout number, which jsdom leaves at zero. */
@@ -19,7 +18,6 @@ type TState = { docked: boolean; closed: boolean; maximized: boolean; pinned: bo
 type TDocked = { host: ControllerHostFake; dock: PaneDock; state: TState; container: HTMLElement; sizes: { pane: number; header: number } };
 
 function aDockedPane(initial: Partial<TState> = {}, key = "Docked"): TDocked {
-	provideLayout();
 	const host = aControllerHost();
 	const container = document.createElement("div");
 	const header = Object.assign(document.createElement("div"), { className: "pane-header" });

@@ -12,7 +12,6 @@ import { SHOW_STEP_DEFINITIONS_METHOD } from "@haibun/core/lib/step-discovery.js
 import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
 import { catalogOf, declareRegistry } from "../../test/catalog-fixture.js";
 import { setupShuTest, stepsShown, type TShuTestHandle } from "../../test/setup.js";
-import { provideLayout } from "../../test/jsdom-layout.js";
 import { offeredStep, offeredSteps, unknownGoal } from "../../test/unification-fixture.js";
 import { SHU_TARGETS } from "../../domains/concern-targets.js";
 import { callAgainSaid } from "./shu-refusal.js";
@@ -57,7 +56,6 @@ let answered = 0;
 /** A page whose site declares the views' steps and stops serving every read until the case serves the failed call alone.
  *  The page reads its registry before a view opens. */
 function pageUntilTheReaderAsksAgain(): TShuTestHandle {
-	provideLayout();
 	const handle = setupShuTest({
 		dispatch: (method) => {
 			if (method === SHOW_STEP_DEFINITIONS_METHOD) return SHOWN;
@@ -77,7 +75,6 @@ function pageUntilTheReaderAsksAgain(): TShuTestHandle {
 /** A page whose site declares the views' steps, and fails every read as `fail` does. The page reads its registry before
  *  a view opens. */
 function pageFailingReads(fails: (method: string) => never): TShuTestHandle {
-	provideLayout();
 	const handle = setupShuTest({ dispatch: (method) => (method === SHOW_STEP_DEFINITIONS_METHOD ? SHOWN : fails(method)) });
 	declareRegistry(SHOWN);
 	return handle;

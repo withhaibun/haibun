@@ -16,7 +16,6 @@ import { HYPERMEDIA } from "@haibun/core/lib/domains/protocol.js";
 import { SHU_TAG, UNIFICATION_PARAM } from "../../domains/elements.js";
 import * as PageHash from "../controllers/hash-controller.js";
 import { fieldRef } from "./shu-ref.js";
-import { provideLayout } from "../../test/jsdom-layout.js";
 import "./shu-column-pane.js";
 import { ShuThreadColumn } from "./shu-thread-column.js";
 import type { ShuMarkdown } from "./shu-markdown.js";
@@ -118,7 +117,6 @@ const markdownsUnder = (root: ParentNode): ShuMarkdown[] => {
 describe("a field whose declared media is markdown", () => {
 	beforeEach(() => {
 		newPage();
-		provideLayout();
 		declareRegistry(stepsShown([STEP], { ...domainsOf(SPEC), [ACTION]: { description: GOAL_STORED, descriptionMedia: MEDIA_TYPE.markdown } }, catalogOf(SPEC)));
 		installCarriedEventStream();
 	});

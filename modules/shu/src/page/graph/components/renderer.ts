@@ -2,29 +2,8 @@
 // A renderer doesn't hold a second model: a renderer is handed what the pipeline already produced, and what it displayed is read back
 // through the scene's own snapshot (inspect).
 
-import { type FGNode, type XYZ, isPlaced } from "../domains/graph-types.js";
+import type { FGNode } from "../domains/graph-types.js";
 import type { TDrawn, TGraphRenderer } from "../ports.js";
-
-/** Where each node was placed, by node id: what "it did not redraw" compares. */
-type TPlacement = Map<string, string>;
-
-/** The nodes of a draw, each placed: the scene places every node before it draws, so `medium` refuses one it didn't place. */
-function placedNodes(nodes: FGNode[], medium: string): Array<FGNode & XYZ> {
-	return nodes.map((n) => {
-		if (!isPlaced(n)) throw new Error(`${medium}: node ${n.id} has no position. The scene's layout must place every node before it is drawn.`);
-		return n;
-	});
-}
-
-const placementOf = (nodes: FGNode[]): TPlacement =>
-	new Map(placedNodes(nodes, "RecordingRenderer").map((n) => [n.id, `${Math.round(n.x)},${Math.round(n.y)},${Math.round(n.z)}`]));
-
-/** Whether two displays placed the same nodes at the same positions. */
-export function samePlacement(a: TPlacement | undefined, b: TPlacement | undefined): boolean {
-	if (!a || !b || a.size !== b.size) return false;
-	for (const [id, at] of a) if (b.get(id) !== at) return false;
-	return true;
-}
 
 /** One sentence describing a drawn graph, with per-type counts: the shared text the SVG still's `<desc>` and the
  *  accessible document's status line both use, so every medium describes the graph in the same words. */
@@ -55,35 +34,6 @@ export function compositeRenderer(...media: TGraphRenderer[]): TGraphRenderer {
 			for (const m of media) m.rebuildNodes();
 		},
 	};
-}
-
-/**
- * A renderer that keeps what it was given, so a test can read what a change displayed, did a view change place the nodes
- * differently, did a merge that didn't change the model display at all, without a browser.
- */
-export class RecordingRenderer implements TGraphRenderer {
-	readonly placements: TPlacement[] = [];
-	readonly linkCounts: number[] = [];
-	/** How many displays had happened at each shape rebuild, so a rebuild has its place in the order. */
-	readonly rebuilds: number[] = [];
-	sized?: { width: number; height: number };
-
-	size(width: number, height: number): void {
-		this.sized = { width, height };
-	}
-
-	draw({ nodes, links }: TDrawn): void {
-		this.placements.push(placementOf(nodes));
-		this.linkCounts.push(links.length);
-	}
-
-	rebuildNodes(): void {
-		this.rebuilds.push(this.placements.length);
-	}
-
-	get last(): TPlacement | undefined {
-		return this.placements.at(-1);
-	}
 }
 
 /** The part of the graph library a renderer uses: the feed, the size, and the node-object factory it caches by

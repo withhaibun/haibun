@@ -4,8 +4,9 @@
  * class expression, the layout and the order to the store and the URL hash, a change of type keeps what the new type declares, and
  * the summary above the records states the type, the sub-searches and the order outside the settings, across layouts.
  */
+import type { LitElement } from "lit";
 import type { ShuChoices } from "./shu-choices.js";
-import { declaringSteps, manualClock, newPage, persistedTypeDefinition, serveThePage, setupShuTest, stepsShown } from "../../test/setup.js";
+import { declaringSteps, manualClock, newPage, persistedTypeDefinition, rowsDrawn, serveThePage, setupShuTest, stepsShown } from "../../test/setup.js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { TGraphQueryResult } from "@haibun/core/lib/quad-types.js";
 import { QueryController } from "../controllers/query-controller.js";
@@ -83,7 +84,7 @@ describe("shu-graph-query → viewQuery", () => {
 
 	it("gives its table the dropped rows while the next search is in flight, so a row of the previous search isn't pressed", async () => {
 		const catalog = buildConcernCatalog(mapDefinitionsToDomains([persistedTypeDefinition("Memo")], resolveOrigin), []);
-		setupShuTest({ dispatch: declaringSteps(() => stepsShown([], {}, catalog)) });
+		const services = setupShuTest({ dispatch: declaringSteps(() => stepsShown([], {}, catalog)) });
 		const page = { vertices: [{ "@type": "Memo", id: "door-note" }], total: 1, saturated: false } as unknown as TGraphQueryResult;
 		vi.spyOn(QueryController.prototype, "run")
 			.mockResolvedValueOnce(page)
@@ -94,14 +95,17 @@ describe("shu-graph-query → viewQuery", () => {
 			await el.loadMetadata();
 			await el.executeQuery();
 			await el.updateComplete;
-			const table = el.shadowRoot?.querySelector(SHU_TAG.RESULT_TABLE) as (HTMLElement & { setSource(source: unknown): void }) | null;
+			const table = el.shadowRoot?.querySelector(SHU_TAG.RESULT_TABLE) as (LitElement & { setSource(source: unknown): void }) | null;
 			if (table === null) throw new Error("the index doesn't hold its table");
+			await rowsDrawn(table);
 			const given = vi.spyOn(table, "setSource");
 			viewQuery.set({ q: "invoice" }, HASH_WRITE.replacement);
 			void el.executeQuery();
 			await vi.waitFor(() => expect(given, "the table is given the rows of the search for invoice, none yet").toHaveBeenCalledTimes(1));
+			await rowsDrawn(table);
 		} finally {
 			el.remove();
+			services.teardown();
 		}
 	});
 

@@ -119,11 +119,9 @@ export class ShuActivityHistory extends ShuElement<typeof EmptyStateSchema> {
 	/** Scroll to the end immediately and on the next frame while following. A plain container holds every row it renders, so the jump always reaches its end. */
 	#jumpToEnd(): boolean {
 		this.#scrollToEnd();
-		if (typeof requestAnimationFrame === "function") {
-			requestAnimationFrame(() => {
-				if (this.#follow.isFollowing && this.#view.atLiveEdge) this.#scrollToEnd();
-			});
-		}
+		requestAnimationFrame(() => {
+			if (this.#follow.isFollowing && this.#view.atLiveEdge) this.#scrollToEnd();
+		});
 		return true;
 	}
 

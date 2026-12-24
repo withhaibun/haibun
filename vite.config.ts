@@ -10,6 +10,8 @@ const INTEGRATION_TESTS = ["modules/**/*.integration.test.{ts,tsx}", "scripts/**
 const RULES_TESTS = "scripts/rules.test.ts";
 /** The setup that runs the worker pool's tasks in a unit test's thread, so a test proves through EYE without starting worker threads. */
 const IN_THREAD_WORKERS = "modules/core/src/lib/test/in-thread-workers.ts";
+/** The setup that provides a test under jsdom with the layout interfaces jsdom lacks. */
+const PAGE_SETUP = "modules/shu/src/test/page-setup.ts";
 /** The unit tests: each test file of the modules and the scripts. */
 const UNIT_TESTS = ["modules/**/*.test.{ts,tsx}", "scripts/**/*.test.ts"];
 /** The tests of shu's page, which run in a browser's window. */
@@ -24,7 +26,10 @@ const config: THaibunConfig = {
 		environmentOptions: { jsdom: { pretendToBeVisual: true } },
 		// The projects below say what runs; a root `include` beside them would be a third project running everything again.
 		projects: [
-			{ extends: true, test: { name: "integration", include: INTEGRATION_TESTS, exclude: EXCLUDE, maxWorkers: INTEGRATION_WORKERS, sequence: { groupOrder: 0 } } },
+			{
+				extends: true,
+				test: { name: "integration", include: INTEGRATION_TESTS, exclude: EXCLUDE, setupFiles: [PAGE_SETUP], maxWorkers: INTEGRATION_WORKERS, sequence: { groupOrder: 0 } },
+			},
 			{
 				extends: true,
 				test: {
@@ -42,7 +47,15 @@ const config: THaibunConfig = {
 			// C-DECISION: a file runs in a worker thread, which starts sooner than a process: 26 s in place of 30 s over the project's 300 files.
 			{
 				extends: true,
-				test: { name: "page", pool: "threads", include: [PAGE_TESTS], exclude: [...EXCLUDE, ...INTEGRATION_TESTS], testTimeout: UNIT_TEST_TIMEOUT_MS, sequence: { groupOrder: 1 } },
+				test: {
+					name: "page",
+					pool: "threads",
+					include: [PAGE_TESTS],
+					exclude: [...EXCLUDE, ...INTEGRATION_TESTS],
+					setupFiles: [PAGE_SETUP],
+					testTimeout: UNIT_TEST_TIMEOUT_MS,
+					sequence: { groupOrder: 1 },
+				},
 			},
 			{ extends: true, test: { name: "rules", include: [RULES_TESTS], sequence: { groupOrder: 1 } } },
 		],

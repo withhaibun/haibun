@@ -12,7 +12,6 @@ import { noPresenterRefusal, ShuEntityColumn } from "./shu-entity-column.js";
 import type { ShuRecordSteps } from "./shu-record-steps.js";
 import { SHU_CONCERNS, SHU_TARGETS } from "../../domains/concern-targets.js";
 import { SHU_TAG } from "../../domains/elements.js";
-import { provideLayout } from "../../test/jsdom-layout.js";
 import { readingKey } from "@haibun/core/lib/records/derivations/bodies.js";
 import { Access, DOMAIN_ANNOTATIONS, noteAnnotation, SOURCE_DIGEST } from "@haibun/core/lib/domains/resources.js";
 import { HYPERMEDIA } from "@haibun/core/lib/domains/protocol.js";
@@ -45,7 +44,6 @@ describe("entity body content renders for every type and view that should show i
 	beforeEach(() => {
 		newPage();
 		declareSpec({ types: [] });
-		provideLayout();
 	});
 
 	it("email with html + plain bodies: shows the plain text inline and a switcher button per type", async () => {

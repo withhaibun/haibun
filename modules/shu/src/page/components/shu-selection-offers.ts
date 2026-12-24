@@ -245,12 +245,11 @@ export class ShuSelectionOffers extends ShuElement<typeof EmptyStateSchema> {
 		event.preventDefault();
 	};
 
-	/** Shows the controls at the passage as a popover in the top layer, where the browser offers them. jsdom doesn't implement popover;
-	 *  there the controls render in place, and a browser shows the layer. */
+	/** Shows the controls at the passage as a popover in the top layer. */
 	protected override updated(): void {
 		const controls = this.renderRoot.querySelector<HTMLElement>("[popover]");
 		if (controls === null) return;
-		if (typeof controls.showPopover === "function" && !controls.matches(":popover-open")) controls.showPopover();
+		if (!controls.matches(":popover-open")) controls.showPopover();
 		// The field takes the keyboard's focus as it opens, so the note lands where the reader types it without a press into the field,
 		// which would settle a selection of its own on the way.
 		if (!this.drafting) return;

@@ -4,10 +4,9 @@
  * last window), wheel paging, and event routing (a marker press seeks once, not also the rail). Thumb/rail drag needs
  * getBoundingClientRect and pointer capture, so it is covered in the browser e2e.
  */
-import { describe, it, expect, beforeAll } from "vitest";
+import { describe, it, expect } from "vitest";
 import { ShuScrollbar, SCROLL_TO_INDEX } from "./shu-scrollbar.js";
 import { markerTopPx, type TScrollMarker, type TWindow } from "../derivations/rail.js";
-import { provideLayout } from "../../test/jsdom-layout.js";
 import { SHU_TARGETS } from "../../domains/concern-targets.js";
 import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
 
@@ -36,10 +35,6 @@ function railBox(el: ShuScrollbar, top: number, height: number): void {
 }
 
 describe("shu-scrollbar interaction", () => {
-	beforeAll(() => {
-		provideLayout();
-	});
-
 	it("a press on a marker past the last window returns that row, which doesn't begin a window", async () => {
 		const RAIL = 200;
 		const { el, seeks } = await mount(1000, { first: 990, visible: 20 }, [{ index: 999, id: "z", icon: "📝", color: "#000" }]);
@@ -212,10 +207,6 @@ describe("a press on the thumb that never moves", () => {
 describe("the position glyphs are presses to actuality's edges", () => {
 	// The rail's rows are what a view holds; the top glyph requests the START of actuality and the bottom one its live
 	// END, beyond what is held, which a host that pages its data serves by loading to that edge.
-	beforeAll(() => {
-		provideLayout();
-	});
-
 	it("pressing the top glyph seeks row 0 and names the start; the bottom glyph the last row and the end", async () => {
 		const el = document.createElement("shu-scrollbar") as ShuScrollbar;
 		el.total = 100;
