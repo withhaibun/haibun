@@ -17,6 +17,7 @@ import type { TProveRequest } from "../ports.js";
 import { SourceLinkSchema, sourceLinkSaid } from "../../domains/source-link.js";
 import { OpenedRefSchema, openedRefSaid } from "../../domains/references.js";
 import { CAUSED_REFUSAL, causeSaid, parseIssueOf, REFUSAL_CAUSE, RefusalCauseSchema, RefusalError, RELOAD, REMEDY, type TRefusalCause } from "../../domains/refusal.js";
+import type { TCausedRefusal } from "../../domains/refusal-terms.js";
 
 /** Identifies the actuality whose records a host holds. A host starts with a new one. A store that keeps its records
  *  across processes replaces it with the id stored beside those records. */
@@ -412,6 +413,10 @@ export function actionRefused(
 		...(w?.products === undefined ? {} : { products: w.products }),
 	};
 }
+/** The result of a step that returns `refusal`. */
+export const refusedResult = ({ refused, remedy }: TCausedRefusal): TActionResult => actionRefused(refused, remedy);
+/** The error a step or the code below it throws for `refusal`. */
+export const refusalError = ({ refused, remedy }: TCausedRefusal): CausedRefusal => new CausedRefusal(refused, remedy);
 
 /** The remedy of a refusal of an action its caller doesn't hold: request that action from a key that delegates it. */
 export const requestRemedy = (action: string): TRemedy => ({ do: "request", action });

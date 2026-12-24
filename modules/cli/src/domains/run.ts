@@ -15,6 +15,7 @@ import type { TDomainDefinition } from "@haibun/core/lib/domains/resources.js";
 import { CountedFields } from "@haibun/core/lib/domains/hypermedia.js";
 import { listOf } from "@haibun/core/lib/domains/lists.js";
 import { fromJsonText } from "@haibun/core/lib/domains/json-text.js";
+import { REFUSAL_CAUSE, REMEDY, type TCausedRefusal } from "@haibun/core/lib/domains/refusal-terms.js";
 import { declareDomain } from "@haibun/core/lib/domains/declared-at.js";
 
 /** Environment names of the options a process sets for a child it starts: whether the child stays up, whether it skips a group that
@@ -30,6 +31,14 @@ export const KEY_ENV = `${BASE_PREFIX}KEY`;
 export const TEST_RUN = "TestRun";
 /** The states of a group's dependencies against its recorded outcome: unchanged, which refuses a run that would repeat it, or changed. */
 export const RUN_DEPENDENCIES = { unchanged: "unchanged", changed: "changed" } as const;
+/** The states of a test run that a read or a refusal names: its process runs or has ended, it is in flight until its caller reads that it
+ *  ended, or it stands after its features finish, so its steps can be called. */
+export const RUN_STATE = { running: "running", ended: "ended", inFlight: "in flight", standing: "standing" } as const;
+/** Returns the refusal of a step that requires the test run `run` to be `requires` where it is `state`, with the step to call as its remedy. */
+export const runStateRefusal = (run: string, state: string, requires: string, step: string): TCausedRefusal => ({
+	refused: { cause: REFUSAL_CAUSE.lifecycle, record: { persistedAs: TEST_RUN, id: run }, state, requires: [requires] },
+	remedy: { do: REMEDY.call, step },
+});
 /** The step that notes a group's dependencies changed, which the refusal of a repeated run names as its remedy. */
 export const NOTE_CHANGED_STEP = "TestRunnerStepper-noteEverythingChanged";
 

@@ -19,14 +19,13 @@ import InstanceStepper, {
 	configMissingRefusal,
 	instanceFailedRefusal,
 	instanceFeaturesEndedRefusal,
-	instanceNotLaunchedRefusal,
+	instanceUnheldRefusal,
 	statementsRefusal,
 	untrackedPlaceRefusal,
 	portInUseRefusal,
-	runAlreadyHeldRefusal,
+	runHeldRefusal,
 	runLimitRefusal,
-	runNotStartedRefusal,
-	runStillRunningRefusal,
+	runUnheldRefusal,
 	type TRun,
 } from "./instance-stepper.js";
 import {
@@ -40,7 +39,6 @@ import {
 	unreadInherited,
 	SUPERVISOR_CAPABILITIES,
 } from "./domains/run.js";
-import { seconds } from "./pipelines/run-outcome.js";
 import { withoutLimit } from "@haibun/core/lib/steps/derivations/event-wait.js";
 import { notHaibunHostSaid } from "@haibun/core/lib/adapters/port-occupant.js";
 import { inheritedBaseOptionNames } from "./domains/base-options.js";
@@ -70,7 +68,7 @@ import { MAX_PAGE_ROWS } from "@haibun/core/lib/domains/hypermedia.js";
 import { SEQ_PATH_LABEL, AccessQuery } from "@haibun/core/lib/domains/resources.js";
 import { EARL_LABEL, EARL_OUTCOME, TEST_SUBJECT_KIND, waypointTestCase } from "@haibun/core/lib/domains/earl.js";
 import { INSTANCE_LABEL, instanceServes } from "./domains/instance.js";
-import { RpcRefusalSchema } from "@haibun/core/lib/transport/domains/rpc-wire.js";
+import { RpcRefusalSchema, type TRemedy } from "@haibun/core/lib/transport/domains/rpc-wire.js";
 import { HOLDER_KIND } from "@haibun/core/lib/domains/caveats.js";
 import { SEQ_PATH_EDGE, SEQ_PATH_FIELD } from "@haibun/core/lib/seq-path.js";
 import { ACTUALITY_LEVELS, RECORDED_STATUS, STATUS } from "@haibun/core/lib/domains/protocol.js";
@@ -84,10 +82,11 @@ import { createServer } from "node:http";
 import { connect } from "node:net";
 import { listenOn } from "@haibun/core/lib/adapters/listen.js";
 import { LOOPBACK_INTERFACE } from "@haibun/core/lib/domains/local-origin.js";
-import { REFUSAL_CAUSE } from "@haibun/core/lib/domains/refusal.js";
+import { REFUSAL_CAUSE, type TRefusalCause } from "@haibun/core/lib/domains/refusal.js";
+import { fieldRefusal } from "@haibun/core/lib/domains/refusal-terms.js";
 import { OWNER_KEYS_ENV, PEER_SPACE_LABEL, QUORUM_ISSUE, SPACE_FIELD, SPACE_STATUS, statedQuorumOf, type TPeerSpaceRequest } from "./domains/peer-space.js";
 import { TEMPLATE_UNREAD } from "./pipelines/peer-spaces.js";
-import { INSTANCE_ORIGINS_ENV, INSTANCE_PORT_ENV } from "./domains/run.js";
+import { INSTANCE_ORIGINS_ENV, INSTANCE_PORT_ENV, RUN_STATE, runStateRefusal } from "./domains/run.js";
 import { grantFlags, grantsOf } from "./domains/permission.js";
 import { causeInfo } from "@haibun/core/lib/records/derivations/suite-runs.js";
 
@@ -141,7 +140,7 @@ class SupervisorWithHeldRun extends InstanceStepper {
 	}
 }
 
-type TResult = { ok: boolean; errorMessage?: string };
+type TResult = { ok: boolean; errorMessage?: string; refused?: TRefusalCause; remedy?: TRemedy };
 type TRead = { ok: boolean; errorMessage?: string; products?: z.infer<typeof runReadSchema> };
 
 const read = async (stepper: InstanceStepper, run: string, cursor: number) =>
@@ -231,7 +230,7 @@ describe("watching a run", () => {
 			run: "a-run",
 		})) as TResult;
 		expect(result.ok).toBe(false);
-		expect(result.errorMessage).toContain(runAlreadyHeldRefusal("a-run"));
+		expect(result).toMatchObject(runHeldRefusal("a-run"));
 	});
 
 	it("gives each run a key later than every key before it, so the names of its records exist before its first event and don't collide", async () => {
@@ -297,23 +296,21 @@ describe("watching a run", () => {
 		})) as TResult;
 		server.close();
 		expect(result.ok).toBe(false);
-		expect(result.errorMessage).toContain(portInUseRefusal(port, notHaibunHostSaid(404)));
+		expect(result).toMatchObject(fieldRefusal("port", portInUseRefusal(port, notHaibunHostSaid(404))));
 	});
 
 	it("refuses to read or stop a run this process didn't start, and doesn't return a status for a run that doesn't exist", async () => {
 		const s = stepper();
-		await expect(read(s, "no-such-run", 0)).rejects.toThrow(runNotStartedRefusal("read run", "no-such-run"));
-		await expect((s.steps.stopRun.action as (a: { run: string }) => Promise<TResult>)({ run: "no-such-run" })).rejects.toThrow(runNotStartedRefusal("stop run", "no-such-run"));
+		await expect(read(s, "no-such-run", 0)).rejects.toMatchObject(runUnheldRefusal("no-such-run"));
+		await expect((s.steps.stopRun.action as (a: { run: string }) => Promise<TResult>)({ run: "no-such-run" })).rejects.toMatchObject(runUnheldRefusal("no-such-run"));
 	});
 });
 
 describe("restarting an instance", () => {
 	it("refuses a port where this process didn't launch an instance, and doesn't start a new one or reach its steps", async () => {
-		await expect((stepper().steps.restartInstance.action as (a: { port: number }) => Promise<TResult>)({ port: 8299 })).rejects.toThrow(
-			instanceNotLaunchedRefusal("restart instance", 8299),
-		);
-		await expect((stepper().steps.reachInstance.action as (a: { port: number }) => Promise<TResult>)({ port: 8299 }), "nor reaches its steps").rejects.toThrow(
-			instanceNotLaunchedRefusal("reach instance", 8299),
+		await expect((stepper().steps.restartInstance.action as (a: { port: number }) => Promise<TResult>)({ port: 8299 })).rejects.toMatchObject(instanceUnheldRefusal(8299));
+		await expect((stepper().steps.reachInstance.action as (a: { port: number }) => Promise<TResult>)({ port: 8299 }), "nor reaches its steps").rejects.toMatchObject(
+			instanceUnheldRefusal(8299),
 		);
 	});
 
@@ -323,7 +320,7 @@ describe("restarting an instance", () => {
 			port: 8298,
 			hostId: 9,
 		});
-		await expect(starting).rejects.toThrow(configMissingRefusal("start instance", "/nonexistent-instance-dir/config.json"));
+		await expect(starting).rejects.toMatchObject(configMissingRefusal("/nonexistent-instance-dir/config.json"));
 	});
 
 	it("refuses a caller that may not write the host's files a config, a waypoint library or a template that git doesn't track, before it forks a child", async () => {
@@ -731,7 +728,7 @@ describe("waiting for a run", () => {
 		const s = stepper();
 		s.hold("a-run", "still going\n");
 		const result = await ended<TResult>(s, "a-run", 10);
-		expect(result).toMatchObject({ ok: false, errorMessage: runStillRunningRefusal("a-run", seconds(10)) });
+		expect(result).toMatchObject({ ok: false, ...runStateRefusal("a-run", RUN_STATE.running, RUN_STATE.ended, "InstanceStepper-readRun") });
 	});
 
 	it("refuses a call that no until states the limit of, before it waits", () => {
@@ -743,7 +740,7 @@ describe("waiting for a run", () => {
 	it("refuses to wait for a run this process didn't start", async () => {
 		const s = stepper();
 		const waiting = ended<TResult>(s, "no-such", 1000);
-		await expect(waiting).rejects.toThrow(runNotStartedRefusal("wait for run", "no-such"));
+		await expect(waiting).rejects.toMatchObject(runUnheldRefusal("no-such"));
 	});
 });
 

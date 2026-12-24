@@ -29,17 +29,18 @@ import { CountedFields } from "@haibun/core/lib/domains/hypermedia.js";
 import { listOf } from "@haibun/core/lib/domains/lists.js";
 import { AStepper, type IHasCycles, type IHasOptions, type IStepperCycles } from "@haibun/core/lib/astepper.js";
 import { actionNotOK, actionOK, actionOKWithProducts, basesFrom, boolOrError, getStepperOption, intOrError } from "@haibun/core/lib/domains/util.js";
-import { actionRefused, REMEDY, type TRemedy } from "@haibun/core/lib/transport/domains/rpc-wire.js";
-import { REFUSAL_CAUSE, type TRefusalCause } from "@haibun/core/lib/domains/refusal.js";
+import { actionRefused, REMEDY, refusedResult, type TRemedy } from "@haibun/core/lib/transport/domains/rpc-wire.js";
+import { fieldRefusal, type TCausedRefusal } from "@haibun/core/lib/domains/refusal-terms.js";
 import { callStepFrom } from "@haibun/core/lib/call-step.js";
 import { inCall, runAttributedTo } from "@haibun/core/lib/domains/capability-context.js";
 import { persistPrincipalIndividual } from "@haibun/core/lib/domains/principal-individual.js";
 import type { TWorld } from "@haibun/core/lib/world.js";
 import { RECORDED_STATUS, type TRecordedStatus } from "@haibun/core/lib/domains/protocol.js";
 import { recordTime } from "@haibun/core/lib/actuality/domains/record-time.js";
-import { PRINCIPAL_LABEL, SEQ_PATH_LABEL } from "@haibun/core/lib/domains/resources.js";
+import { PRINCIPAL_LABEL } from "@haibun/core/lib/domains/resources.js";
+import type { TActionResult } from "@haibun/core/lib/domains/protocol.js";
 import { recordChange } from "@haibun/core/lib/steps/domains/contract.js";
-import { RunFailureSchema, SUPERVISOR_CAPABILITIES, TEST_RUN, runDomainDefinitions, runReadSchema, runStartedSchema } from "./domains/run.js";
+import { RUN_STATE, RunFailureSchema, SUPERVISOR_CAPABILITIES, runDomainDefinitions, runReadSchema, runStartedSchema, runStateRefusal } from "./domains/run.js";
 import { RUN_DOMAIN, featureOfTestId, runOfFeatures } from "@haibun/core/lib/records/domains/suite.js";
 import { bareMethodName, hostOfMethodName, hostScopedMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
 import { runRegistry } from "@haibun/core/lib/step-registry.js";
@@ -53,8 +54,13 @@ import { FORKS_HAIBUN } from "./domains/permission.js";
 import { OUTSIDE_ACTION } from "@haibun/core/lib/domains/vocabularies.js";
 
 /** A call of the supervisor that didn't return its products: why, and the refusal its step stated, where it stated one. */
-type TNotCalled = { ok: false; why: string; refusal?: { refused: TRefusalCause; remedy: TRemedy } };
-/** The step that reads a test run that didn't pass, which such a refusal names as its remedy. */
+type TNotCalled = { ok: false; why: string; refusal?: TCausedRefusal };
+/** The result of a step whose call of the supervisor was refused, with `remedy` in place of the supervisor's where the caller has its own. */
+const notCalledResult = ({ why, refusal }: TNotCalled, remedy?: TRemedy): TActionResult =>
+	refusal === undefined ? actionNotOK(why, { remedy }) : actionRefused(refusal.refused, remedy ?? refusal.remedy);
+/** The steps of this stepper that a refusal names as its remedy: they start a test run, read the one in flight and examine the last one. */
+const RUN_TEST = "TestRunnerStepper-runTest";
+const READ_TEST_RUN = "TestRunnerStepper-readTestRun";
 const EXAMINE_TEST_RUN = "TestRunnerStepper-examineTestRun";
 
 /** The InstanceStepper steps this stepper's tools call. InstanceStepper starts, reads and stops each test run. This
@@ -86,8 +92,6 @@ function bounded(answer: string): string {
 const ANSWER_LIMIT = 4000;
 
 /** The domains of the step name and the parameters a caller passes to askTestRun. */
-/** The statement that a test run is in flight under `filter`, which a refused start states before the run's id. */
-export const testRunInFlightStatement = (filter: string): string => `a test run is already in flight: "${filter}"`;
 /** The message for a start past the test runs an ask may start, which names the count and tells the agent to report. */
 export const maxRunsRefusal = (runs: number): string => `the MAX_RUNS limit was reached after ${runs} test runs. Report the findings instead of starting another test run`;
 /** The message for a step that finds no test run to `what`, which includes the failure of the last start where one failed. */
@@ -95,8 +99,10 @@ export const noTestRunRefusal = (what: string, notStarted: string | undefined): 
 	notStarted
 		? `there is no test run to ${what}, because the last one didn't start: ${notStarted}`
 		: `there is no test run to ${what}. Start one with TestRunnerStepper-runTest or TestRunnerStepper-runAllTests`;
-/** The advice that closes a refused wait for a test run that hasn't ended, which states what the agent does next. */
-export const READ_AGAIN_ADVICE = "read the test run, wait again or stop it";
+/** Why a test run that would stand doesn't start: no port was stated for it. */
+const STANDING_NEEDS_PORT = "a standing test run needs a port. Set RUN_PORT, or turn RUN_STANDS off";
+/** The fields of a call of askTestRun, which its refusals name. */
+const ASKED_FIELD = { method: "method", params: "params" } as const;
 const DOMAIN_ASKED_STEP = "asked-step";
 const DOMAIN_ASKED_PARAMS = "asked-params";
 const AskedStepSchema = z.string().min(1, "doesn't name a step");
@@ -208,7 +214,7 @@ type TTrackedRun = {
 
 /** How a test run ended, as its record states it: from its exit code where it exited, else from its actuality's end. */
 const outcomeOf = (read: z.infer<typeof runReadSchema>): TRecordedStatus =>
-	read.status === "ended" || !isLevelEnd(read.actuality) ? (read.exitCode === 0 ? RECORDED_STATUS.completed : RECORDED_STATUS.failed) : RECORDED_STATUS[read.actuality];
+	read.status === RUN_STATE.ended || !isLevelEnd(read.actuality) ? (read.exitCode === 0 ? RECORDED_STATUS.completed : RECORDED_STATUS.failed) : RECORDED_STATUS[read.actuality];
 
 /** The products of readTestRun and testRunPassed: the test run's output since the last read, and its status. */
 const TestRunReadSchema = z.object({ run: z.string(), status: z.string(), exitCode: z.number().nullable(), output: z.string() });
@@ -318,7 +324,7 @@ export default class TestRunnerStepper extends AStepper implements IHasOptions, 
 	 *  selects this test run where none is in flight, instead of stating that a test run wasn't started. */
 	private lastRun: TTrackedRun | undefined;
 	/** Why the last start attempt failed, cleared by a start that succeeds. A step that doesn't find a test run reports it. */
-	private notStarted: string | undefined;
+	private notStarted: TNotCalled | undefined;
 	/** Standing test runs by id. Each holds its port after its features finish, until it is stopped. */
 	private standing = new Map<string, TTrackedRun>();
 	private principalWritten = new WeakSet<object>();
@@ -373,12 +379,12 @@ export default class TestRunnerStepper extends AStepper implements IHasOptions, 
 				contract: { actionType: OUTSIDE_ACTION.check, products: DOMAIN_TEST_RUN_READ, changes: [] },
 				action: async () => {
 					const tracked = this.inFlight;
-					if (!tracked) return actionNotOK(this.nothingToRead("read"));
+					if (!tracked) return this.nothingTo("read");
 					const read = await this.callSupervisor(runReadSchema, SUPERVISOR.read, { run: tracked.id, cursor: tracked.cursor });
-					if (read.ok === false) return actionNotOK(read.why);
+					if (read.ok === false) return notCalledResult(read);
 					const { status, exitCode, cursor, output, actuality } = read.products;
 					tracked.cursor = cursor;
-					if (status === "ended" || isLevelEnd(actuality)) this.finishRun();
+					if (status === RUN_STATE.ended || isLevelEnd(actuality)) this.finishRun();
 					return actionOKWithProducts({ run: tracked.id, status, exitCode: exitCode ?? null, output });
 				},
 			},
@@ -392,10 +398,10 @@ export default class TestRunnerStepper extends AStepper implements IHasOptions, 
 				contract: { actionType: OUTSIDE_ACTION.check, products: DOMAIN_TEST_RUN_READ, changes: [] },
 				action: async () => {
 					const tracked = this.inFlight;
-					if (!tracked) return actionNotOK(this.nothingToRead("await"));
+					if (!tracked) return this.nothingTo("await");
 					// The supervisor holds the child process and responds when the test run ends, so this step doesn't poll.
 					const waited = await this.callSupervisor(runReadSchema, SUPERVISOR.ended, { run: tracked.id, cursor: tracked.cursor });
-					if (waited.ok === false) return actionNotOK(`${waited.why}; ${READ_AGAIN_ADVICE}`);
+					if (waited.ok === false) return notCalledResult(waited, { do: REMEDY.call, step: READ_TEST_RUN });
 					const seen = waited.products;
 					tracked.cursor = seen.cursor;
 					const said = lastOf(seen.output);
@@ -405,8 +411,7 @@ export default class TestRunnerStepper extends AStepper implements IHasOptions, 
 					// that didn't collect a feature.
 					if (status !== RECORDED_STATUS.completed) {
 						this.getWorld().eventLogger.info(`the test run "${tracked.filter}" ${status} (exit ${seen.exitCode}). Its last output:\n${said}`);
-						const record = { persistedAs: TEST_RUN, id: tracked.id };
-						return actionRefused({ cause: REFUSAL_CAUSE.lifecycle, record, state: status, requires: [RECORDED_STATUS.completed] }, { do: REMEDY.call, step: EXAMINE_TEST_RUN });
+						return refusedResult(runStateRefusal(tracked.id, status, RECORDED_STATUS.completed, EXAMINE_TEST_RUN));
 					}
 					return actionOKWithProducts({ run: tracked.id, status, exitCode: seen.exitCode ?? null, output: said });
 				},
@@ -418,10 +423,10 @@ export default class TestRunnerStepper extends AStepper implements IHasOptions, 
 					"Examine the test run in flight or else the last test run started: how it ended, each step that failed with its seqPath and the id of its SeqPath record, which a note on the finding names, the paths of the latest images it captured, and the path of its report. Each field comes from the test run's own events, as the supervisor read them. Output formatted for a person doesn't carry step events, so its feature and step counts are zero, and the report shows the outcome.",
 				contract: { actionType: OUTSIDE_ACTION.check, products: DOMAIN_TEST_RUN_EXAMINED, changes: [] },
 				action: async () => {
-					const tracked = this.inFlight ?? this.lastRun;
-					if (!tracked) return actionNotOK(this.nothingToRead("examine"));
+					const tracked = this.lastRun;
+					if (!tracked) return this.nothingTo("examine");
 					const read = await this.callSupervisor(runReadSchema, SUPERVISOR.read, { run: tracked.id, cursor: tracked.cursor });
-					if (read.ok === false) return actionNotOK(read.why);
+					if (read.ok === false) return notCalledResult(read);
 					const { failures, images, report, steps, features, total, saturated } = read.products;
 					return actionOKWithProducts({ run: tracked.id, status: outcomeOf(read.products), failures, images, report, steps, features, total, saturated });
 				},
@@ -431,7 +436,7 @@ export default class TestRunnerStepper extends AStepper implements IHasOptions, 
 				capability: SUPERVISOR_CAPABILITIES.read,
 				// Offered to a model only after a test run has started. A model offered it earlier calls it on a test run that
 				// doesn't exist instead of starting one.
-				offeredBeforeDiscovery: () => this.startedARun(),
+				offeredBeforeDiscovery: () => this.lastRun !== undefined,
 				description:
 					"Call one of the standing test run's own steps by its method name on the test run's host. Calling showSteps on that host returns those names, and a wrong name fails with names that host registers. The step runs on the test run under the same capability check as any step, and returns results from the test run's own records, not from actuality's. Parameters are name=value pairs or JSON. A step that takes one parameter also accepts a bare value or a bare object, and an object parameter accepts its JSON text. Use this for each question about the test and not about actuality. Every other step reads from actuality.",
 				// A model receives the `text` product of a tool call, so `text` holds the summary. `answer` holds the full
@@ -439,25 +444,22 @@ export default class TestRunnerStepper extends AStepper implements IHasOptions, 
 				contract: { actionType: OUTSIDE_ACTION.send, products: DOMAIN_TEST_RUN_ANSWER, changes: [] },
 				action: async ({ method, params }) => {
 					const tracked = this.inFlight ?? [...this.standing.values()].at(-1) ?? this.lastRun;
-					if (!tracked)
-						return actionNotOK(
-							"no test run has been started here, so askTestRun can't call a step. Start one first with TestRunnerStepper-runTest or TestRunnerStepper-runAllTests",
-						);
-					// A test run that doesn't stand or has ended doesn't register steps here, and the store holds its record. A
-					// message that states a test run wasn't started would be false, so this message names the steps that read it.
+					if (!tracked) return this.nothingTo("ask");
+					// A test run that doesn't stand or has ended doesn't register steps here, and examining it reads its record.
 					if (!tracked.host || (!this.inFlight && !this.standing.has(tracked.id)))
-						return actionNotOK(
-							`the test run "${tracked.filter}" in "${tracked.where}" wasn't kept up after its features finished, or has since stopped, so askTestRun can't call its steps. Examine it with TestRunnerStepper-examineTestRun, or read its ${SEQ_PATH_LABEL} record ${tracked.record}`,
-						);
+						return refusedResult(runStateRefusal(tracked.id, RUN_STATE.ended, RUN_STATE.standing, EXAMINE_TEST_RUN));
 					const atRun = this.stepsAtRun(tracked.host);
 					const target = stepAtRun(atRun, tracked.host, unquote(method));
 					const scoped = target?.method ?? hostScopedMethodName(tracked.host, unquote(method));
 					if (atRun.length && !target)
-						return actionNotOK(
-							`the test run at host ${tracked.host} doesn't register a step named ${method}. ${recipeAtRun(atRun)}Its steps include ${atRun
-								.map((step) => bareMethodName(step.method))
-								.slice(0, 12)
-								.join(", ")}`,
+						return refusedResult(
+							fieldRefusal(
+								ASKED_FIELD.method,
+								`the test run at host ${tracked.host} doesn't register a step named ${method}. ${recipeAtRun(atRun)}Its steps include ${atRun
+									.map((step) => bareMethodName(step.method))
+									.slice(0, 12)
+									.join(", ")}`,
+							),
 						);
 					const takes = target?.inputSchema.properties === undefined ? [] : Object.keys(target.inputSchema.properties);
 					const given = askParams(params, target?.inputSchema.properties);
@@ -465,20 +467,23 @@ export default class TestRunnerStepper extends AStepper implements IHasOptions, 
 					// a fault of the test run. This message names the step's own parameters so the caller can correct the call.
 					const missing = (target?.inputSchema.required ?? takes).filter((name) => given[name] === undefined);
 					if (missing.length)
-						return actionNotOK(
-							parameterMissingRefusal(
-								method,
-								tracked.host,
-								takes,
-								Object.keys(given),
-								missing.map((name) => ({ name, schema: target?.inputSchema.properties[name] })),
+						return refusedResult(
+							fieldRefusal(
+								ASKED_FIELD.params,
+								parameterMissingRefusal(
+									method,
+									tracked.host,
+									takes,
+									Object.keys(given),
+									missing.map((name) => ({ name, schema: target?.inputSchema.properties[name] })),
+								),
 							),
 						);
 					const asked = await this.callSupervisor(z.object({}).passthrough(), scoped, given);
 					// This message states that the test run is up and includes the reason for the refusal. A model treats a bare
 					// refusal as an unreachable test run and calls steps on the wrong instance. `list: "Step" is not a declared type`
 					// is one such refusal.
-					if (asked.ok === false) return actionNotOK(`the test run at host ${tracked.host} is up, and it refused ${method}: ${asked.why}`);
+					if (asked.ok === false) return actionNotOK(`the test run at host ${tracked.host} is up, and it refused ${method}: ${asked.why}`, { remedy: asked.refusal?.remedy });
 					return actionOKWithProducts({ run: tracked.id, host: String(tracked.host), method, ...answerOfRun(asked.products) });
 				},
 			},
@@ -514,7 +519,7 @@ export default class TestRunnerStepper extends AStepper implements IHasOptions, 
 					const tracked = this.inFlight ?? [...this.standing.values()].at(-1);
 					if (!tracked) return actionNotOK("there is no test run to stop: none is in flight and none is standing");
 					const stopped = await this.callSupervisor(z.object({ run: z.string() }), SUPERVISOR.stop, { run: tracked.id });
-					if (stopped.ok === false) return actionNotOK(stopped.why);
+					if (stopped.ok === false) return notCalledResult(stopped);
 					this.standing.delete(tracked.id);
 					this.inFlight = this.inFlight === tracked ? undefined : this.inFlight;
 					return actionOK();
@@ -527,7 +532,7 @@ export default class TestRunnerStepper extends AStepper implements IHasOptions, 
 	/** Starts a test run for runTest and runAllTests, and checks the limits for both. An empty filter runs every feature
 	 *  of the base. */
 	private async askedToRun(where: string, filter: string) {
-		if (this.inFlight) return actionNotOK(`${testRunInFlightStatement(this.inFlight.filter)} (${this.inFlight.id}). Read it or wait for it to end before starting another`);
+		if (this.inFlight) return refusedResult(runStateRefusal(this.inFlight.id, RUN_STATE.inFlight, RUN_STATE.ended, READ_TEST_RUN));
 		const standingCap = this.cap("MAX_STANDING");
 		if (this.runStands() && this.standing.size >= standingCap)
 			return actionNotOK(
@@ -541,24 +546,18 @@ export default class TestRunnerStepper extends AStepper implements IHasOptions, 
 		const run = await this.startRun(where, filter);
 		// Records step failure details directly so subsequent steps return this cached failure rather than re-querying.
 		if (run.ok === false) {
-			this.notStarted = run.why;
-			return run.refusal === undefined ? actionNotOK(run.why) : actionRefused(run.refusal.refused, run.refusal.remedy);
+			this.notStarted = run;
+			return notCalledResult(run);
 		}
 		this.notStarted = undefined;
 		if (ask !== undefined) this.startedByAsk.set(ask, asked + 1);
 		return actionOKWithProducts(run.started);
 	}
 
-	/** Returns the message for a step that doesn't find a test run. The message includes the failure of the last start
-	 *  attempt where one failed, so the caller receives the cause and not only its effect. */
-	private nothingToRead(what: string): string {
-		return noTestRunRefusal(what, this.notStarted);
-	}
-
-	/** Whether this stepper has a test run for askTestRun: one in flight, one standing, or an earlier one whose record
-	 *  remains. */
-	private startedARun(): boolean {
-		return !!(this.inFlight ?? [...this.standing.values()].at(-1) ?? this.lastRun);
+	/** Returns the result of a step that finds no test run to `what`: why the last one didn't start, with that refusal's remedy, or else the
+	 *  step that starts one. */
+	private nothingTo(what: string): TActionResult {
+		return actionNotOK(noTestRunRefusal(what, this.notStarted?.why), { remedy: this.notStarted?.refusal?.remedy ?? { do: REMEDY.call, step: RUN_TEST } });
 	}
 
 	/** Returns the steps this process's registry holds under a standing test run's host: the steps its transport injected,
@@ -618,7 +617,7 @@ export default class TestRunnerStepper extends AStepper implements IHasOptions, 
 		await this.ensureAgentPrincipal();
 		const port = this.cap("RUN_PORT", "the ports the test run's features declare");
 		const stands = this.runStands();
-		if (stands && port === 0) return { ok: false, why: "a standing test run needs a port. Set RUN_PORT, or turn RUN_STANDS off" };
+		if (stands && port === 0) return { ok: false, why: STANDING_NEEDS_PORT, refusal: fieldRefusal("RUN_PORT", STANDING_NEEDS_PORT) };
 		const id = runId(filter, new Date().toISOString());
 		const from = getStepperOption(this, "RUN_FROM", this.getWorld().moduleOptions) ?? where;
 		// A standing test run takes a host id, and later calls address it by that id. A test run that ends with its features

@@ -11,15 +11,7 @@
 import { lineRecordId, type TLevelNaming } from "@haibun/core/lib/actuality/derivations/step-records.js";
 import { counted } from "@haibun/core/lib/domains/hypermedia.js";
 import { describe, expect, it, beforeEach } from "vitest";
-import TestRunnerStepper, {
-	READ_AGAIN_ADVICE,
-	RUNNER_DEFAULTS,
-	TEST_RUNNER_AUTHOR,
-	maxRunsRefusal,
-	noTestRunRefusal,
-	parameterMissingRefusal,
-	testRunInFlightStatement,
-} from "./test-runner-stepper.js";
+import TestRunnerStepper, { RUNNER_DEFAULTS, TEST_RUNNER_AUTHOR, maxRunsRefusal, noTestRunRefusal, parameterMissingRefusal } from "./test-runner-stepper.js";
 import { notRegisteredStepRefusal } from "@haibun/core/lib/steps/pipelines/step-registry.js";
 import { answerOfRun, askParams, stepAtRun } from "./test-runner-stepper.js";
 import type { TStepDescriptor } from "@haibun/core/lib/step-discovery.js";
@@ -47,7 +39,7 @@ import { openRunRegistry, runRegistry } from "@haibun/core/lib/step-registry.js"
 import { getStepperOptionName } from "@haibun/core/lib/domains/util.js";
 import { QuadStore, newStoreChain } from "@haibun/core/lib/quad-store.js";
 import { inCall, RUN_AUTHORITY, runAuthorizedWith, runBefore, runInTurn, stepAttributedTo } from "@haibun/core/lib/domains/capability-context.js";
-import { SUPERVISOR_CAPABILITIES, runDomainDefinitions } from "./domains/run.js";
+import { RUN_STATE, SUPERVISOR_CAPABILITIES, runDomainDefinitions, runStateRefusal } from "./domains/run.js";
 import { RUN_DOMAIN, featureTestId } from "@haibun/core/lib/records/domains/suite.js";
 import { DomainKeySchema } from "@haibun/core/lib/domains/domains.js";
 import { TEST_STEP } from "@haibun/core/lib/test/test-step.js";
@@ -55,15 +47,14 @@ import { WRITE_VERB, type TNode } from "@haibun/core/lib/records/domains/unit.js
 import { declareSteps } from "@haibun/core/lib/steps/domains/stepper.js";
 import { resolveOrigin } from "@haibun/core/lib/adapters/source-files.js";
 import { REFUSAL_CAUSE, type TRefusalCause } from "@haibun/core/lib/domains/refusal.js";
-import { REMEDY, type TRemedy } from "@haibun/core/lib/transport/domains/rpc-wire.js";
+import { REMEDY, refusedResult, type TRemedy } from "@haibun/core/lib/transport/domains/rpc-wire.js";
+import { fieldRefusal } from "@haibun/core/lib/domains/refusal-terms.js";
 import { pageBound } from "@haibun/core/lib/quad-types.js";
 
 type TResult = { ok: boolean; errorMessage?: string; refused?: TRefusalCause; remedy?: TRemedy; products?: { run: string; status: string; record: string } };
 
 /** The names of the test run's records, whose child leads its step paths with the host 0. */
 const CHILD: TLevelNaming = { key: "1", hostId: 0 };
-/** The message a read gives for a run that hasn't ended. */
-const stillRunning = (run: string | undefined): string => `the haibun run "${run}" is still running`;
 
 /** A run's outcome from its whole output, as the supervisor accrues it chunk by chunk. */
 const outcomeOf = (output: string) => {
@@ -117,7 +108,9 @@ class InstanceStepper extends AStepper implements IHasCycles {
 			action: (input) => {
 				this.calls.push({ step: "runEnded", input });
 				// As the supervisor's step does, the double fails at the limit where the run it holds hasn't ended.
-				return this.ended === null ? Promise.resolve(actionNotOK(stillRunning(input.run))) : this.readOutcome(input.run);
+				return this.ended === null
+					? Promise.resolve(refusedResult(runStateRefusal(String(input.run), RUN_STATE.running, RUN_STATE.ended, "InstanceStepper-readRun")))
+					: this.readOutcome(input.run);
 			},
 		},
 		stopRun: {
@@ -212,7 +205,8 @@ describe("the test-runner agent's limits", () => {
 		expect(first.ok).toBe(true);
 		const second = await h.run("tests", "graph-frontend");
 		expect(second.ok, "the agent can't report which of two concurrent test runs failed").toBe(false);
-		expect(second.errorMessage).toContain(testRunInFlightStatement("polymorphic"));
+		const { refused, remedy } = runStateRefusal(String(first.products?.run), RUN_STATE.inFlight, RUN_STATE.ended, "TestRunnerStepper-readTestRun");
+		expect(second).toMatchObject({ ok: false, refused, remedy });
 		expect(h.supervisor.calls.filter((c) => c.step === "startRun")).toHaveLength(1);
 	});
 
@@ -292,7 +286,7 @@ describe("who a test run names as its starter", () => {
 		const refused = await h.run("tests", "");
 		const refusedAs = `InstanceStepper-startRun: ${why}`;
 		expect(refused.errorMessage, "the refusal names the supervisor's step that refused").toBe(refusedAs);
-		expect((await h.read()).errorMessage).toBe(noTestRunRefusal("read", refusedAs));
+		expect(await h.read()).toMatchObject({ errorMessage: noTestRunRefusal("read", refusedAs), remedy: { do: REMEDY.call, step: "TestRunnerStepper-runTest" } });
 	});
 });
 
@@ -346,7 +340,8 @@ describe("following a test run", () => {
 		const started = await h.run("tests", "polymorphic");
 		const waited = await h.waitFor(0);
 		expect(waited.ok).toBe(false);
-		expect(waited.errorMessage).toContain(`${stillRunning(started.products?.run)}; ${READ_AGAIN_ADVICE}`);
+		const { refused, remedy } = runStateRefusal(String(started.products?.run), RUN_STATE.running, RUN_STATE.ended, "TestRunnerStepper-readTestRun");
+		expect(waited, "the remedy is this stepper's own read").toMatchObject({ ok: false, refused, remedy });
 	});
 
 	it("reads from the cursor where the last read ended, so it doesn't read the same output twice", async () => {
@@ -534,7 +529,7 @@ describe("examining a finished test run", () => {
 			const asked = (await (h.stepper.steps.askTestRun.action as (a: { method: string; params: string }) => Promise<TResult>)({ method: "endsWith", params: "" })) as TResult & {
 				errorMessage?: string;
 			};
-			expect(asked.errorMessage).toContain(parameterMissingRefusal("endsWith", RUNNER_DEFAULTS.hostId, ["result"], [], [{ name: "result", schema: ending }]));
+			expect(asked).toMatchObject(fieldRefusal("params", parameterMissingRefusal("endsWith", RUNNER_DEFAULTS.hostId, ["result"], [], [{ name: "result", schema: ending }])));
 		});
 
 		it("returns a summary in `text` for a model and the full response with its entries in `answer`", () => {
