@@ -1,3 +1,4 @@
+import { stepMethodName } from "../lib/steps/domains/step-method.js";
 import { beforeAll, it, expect, describe, vi } from "vitest";
 
 import { respondingPrompter, testWithWorld, warmPipeline, worldPrompted } from "../lib/test/lib.js";
@@ -148,7 +149,7 @@ describe("DebuggerStepper RPC dispatch", () => {
 		await debuggerStepper.setWorld(world, steppers);
 		addStepperConcerns(world, steppers);
 		const registry = new StepRegistry(steppers, world);
-		const tool = registry.get(`${failing.constructor.name}-alwaysFails`);
+		const tool = registry.get(stepMethodName(failing, "alwaysFails"));
 		if (!tool) throw new Error("alwaysFails not registered");
 
 		const featureStep = buildFeatureStepForTransport(tool, {}, [0, 99]);
@@ -176,7 +177,7 @@ describe("DebuggerStepper RPC dispatch", () => {
 		await debuggerStepper.setWorld(world, steppers);
 		addStepperConcerns(world, steppers);
 		const registry = new StepRegistry(steppers, world);
-		const tool = registry.get(`${echo.constructor.name}-echo`);
+		const tool = registry.get(stepMethodName(echo, "echo"));
 		if (!tool) throw new Error("echo not registered");
 
 		const featureStep = buildFeatureStepForTransport(tool, { what: "hi" }, [0, 100]);

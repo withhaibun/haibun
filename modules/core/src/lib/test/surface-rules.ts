@@ -1,7 +1,7 @@
 /**
- * Four rules, read from a repository's files. A call reaches step dispatch or a step's action only through the logic engine's
+ * Five rules, read from a repository's files. A call reaches step dispatch or a step's action only through the logic engine's
  * prover, so every surface has one path (one path). The logic engine reads the store only through its read request's reader
- * (one read). A file doesn't name an application built on the repository (downstream names), or state a safety check over a
+ * (one read). A stepper's name has one constant, and a class's name one reader (stepper names). A file doesn't name an application built on the repository (downstream names), or state a safety check over a
  * class expression as an absence (positive checks).
  */
 import { levelsWithin, withinAccess } from "../domains/access-levels.js";
@@ -77,6 +77,34 @@ export function oneReadFindings(sources: TSources): TFound[] {
 			visit(source);
 			return found;
 		});
+}
+
+const CLASS_NAME_READER = /lib\/domains\/constructor-name\.ts$/;
+export const READS_CLASS_NAME = "reads constructor.name outside constructorName";
+export const RESTATES_STEPPER = "states a stepper's name outside its one exported constant";
+
+/** Each read of an instance's class name outside `constructorName`, and each string that is one of the `steppers`' names apart from the first
+ *  exported constant that holds it. */
+export function stepperNameFindings(sources: TSources, steppers: ReadonlySet<string>): TFound[] {
+	const held = new Set<string>();
+	const holds = (node: ts.StringLiteral): boolean => {
+		const { parent } = node;
+		if (held.has(node.text) || !ts.isVariableDeclaration(parent) || !ts.isVariableStatement(parent.parent.parent)) return false;
+		if (parent.parent.parent.modifiers?.some(({ kind }) => kind === ts.SyntaxKind.ExportKeyword) !== true) return false;
+		return held.add(node.text).has(node.text);
+	};
+	return [...sources].flatMap(([file, source]) => {
+		const found: TFound[] = [];
+		const visit = (node: ts.Node): void => {
+			if (ts.isPropertyAccessExpression(node) && node.name.text === "name" && ts.isPropertyAccessExpression(node.expression) && node.expression.name.text === "constructor") {
+				if (!CLASS_NAME_READER.test(file)) found.push({ file, finding: READS_CLASS_NAME, line: lineOf(node) });
+			}
+			if (ts.isStringLiteral(node) && steppers.has(node.text) && !holds(node)) found.push({ file, finding: `${RESTATES_STEPPER}: ${node.text}`, line: lineOf(node) });
+			ts.forEachChild(node, visit);
+		};
+		visit(source);
+		return found;
+	});
 }
 
 /** A word or phrase as a whole word, in any case. */

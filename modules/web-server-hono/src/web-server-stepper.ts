@@ -11,7 +11,7 @@ import { STORE_METHOD_PREFIX, storeMethods } from "@haibun/core/lib/domains/stor
 import { basicAuthUsers } from "@haibun/core/lib/domains/basic-auth.js";
 import type { IWebServer, MiddlewareHandler, TRoutePurpose } from "./ports.js";
 import { TRANSPORT, type ITransport } from "./domains/transport.js";
-import { DEFAULT_PORT, endpointDomainDefinition, originList, servedOrigins, WEB_SERVER_CAPABILITIES } from "./domains/web-server.js";
+import { DEFAULT_PORT, endpointDomainDefinition, originList, servedOrigins, WEB_SERVER_CAPABILITIES, WEB_SERVER_STEPPER } from "./domains/web-server.js";
 import { FOLLOWER_WRITES_IN_FLIGHT } from "./machines/follower.js";
 import { capabilityVerifier, largeBodyRefusal } from "./pipelines/capability-verifier.js";
 import { SSETransport } from "./pipelines/event-stream.js";
@@ -190,7 +190,7 @@ class WebServerStepper extends AStepper implements IHasOptions, IHasCycles {
 
 	/** The feature's server, which its start cycle made. */
 	private server(): IWebServer {
-		return heldServer(this.getWorld().runtime, "WebServerStepper");
+		return heldServer(this.getWorld().runtime, WEB_SERVER_STEPPER);
 	}
 
 	/** Mounts what a step serves on the feature's server, failing the step with why where the mount is refused. */

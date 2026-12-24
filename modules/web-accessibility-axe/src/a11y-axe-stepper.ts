@@ -1,7 +1,7 @@
 import type { Page } from "playwright";
 import type { TWorld } from "@haibun/core/lib/world.js";
 import { AStepper, IHasCycles, IHasOptions, StepperKinds, TFeatureStep } from "@haibun/core/lib/astepper.js";
-import { stringOrError, findStepper, actionNotOK, actionOK, findStepperFromOptionOrKind } from "@haibun/core/lib/domains/util.js";
+import { stringOrError, actionNotOK, actionOK, findStepperFromOptionOrKind } from "@haibun/core/lib/domains/util.js";
 import { earlDomainDefinitions } from "@haibun/core/lib/domains/earl.js";
 import { checkPage } from "./pipelines/check-page.js";
 import { axePorts } from "./root.js";
@@ -18,12 +18,15 @@ class A11yStepper extends AStepper implements IHasOptions, IHasCycles {
 	description =
 		"Checks the current page with axe, records the result of each rule that applies to it as an EARL assertion, and passes when the page's serious and moderate accessibility violations are within the given counts, a critical one counted as serious.";
 	cycles = { getConcerns: () => ({ domains: earlDomainDefinitions, phrases: { checkA11yRuntime: "page is accessible" } }) };
-	options = { [StepperKinds.STORAGE]: { desc: "Storage for results", parse: stringOrError } };
+	options = {
+		[StepperKinds.STORAGE]: { desc: "Storage for results", parse: stringOrError },
+		[StepperKinds.BROWSER]: { desc: "The stepper that holds the page to check", parse: stringOrError },
+	};
 	pageGetter?: TGetsPage;
 	storage?: AStorage;
 	async setWorld(world: TWorld, steppers: AStepper[]) {
 		await super.setWorld(world, steppers);
-		this.pageGetter = findStepper<TGetsPage>(steppers, "WebPlaywright");
+		this.pageGetter = findStepperFromOptionOrKind(steppers, this, world.moduleOptions, StepperKinds.BROWSER);
 		this.storage = findStepperFromOptionOrKind(steppers, this, world.moduleOptions, StepperKinds.STORAGE);
 	}
 
@@ -39,7 +42,7 @@ class A11yStepper extends AStepper implements IHasOptions, IHasCycles {
 				action: async ({ serious, moderate }, featureStep) => {
 					const page = await this.pageGetter?.getPage();
 					if (!page) {
-						return actionNotOK(`there is no page to check. Add WebPlaywright to the steppers and open a page before this step.`);
+						return actionNotOK(`there is no page to check. Load a browser stepper and open a page before this step.`);
 					}
 					return await this.checkA11y(page, serious, moderate, featureStep);
 				},

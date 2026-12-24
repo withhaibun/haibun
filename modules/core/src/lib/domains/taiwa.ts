@@ -7,6 +7,7 @@
  * target and a streamed chunk are declared where they are persisted and streamed, so this module doesn't copy them.
  */
 
+import { constructorName } from "./constructor-name.js";
 import * as z from "zod";
 import { AStepper, StepperKinds } from "../steps/domains/stepper.js";
 
@@ -42,7 +43,7 @@ export function findTaiwa(steppers: AStepper[]): ITaiwa | undefined {
 	const [match, ...others] = matches;
 	if (!match) return undefined;
 	if (others.length > 0) {
-		const names = matches.map((s) => s.constructor.name).join(", ");
+		const names = matches.map(constructorName).join(", ");
 		throw new Error(multipleTaiwaSteppersRefusal(names));
 	}
 	assertTaiwa(match);
@@ -58,7 +59,7 @@ export const taiwaIsLocalMissingRefusal = (name: string): string => `${name} dec
 
 /** Throws unless a stepper of the TAIWA kind implements the contract. The error names the method the stepper doesn't implement. */
 function assertTaiwa(stepper: AStepper): asserts stepper is AStepper & ITaiwa {
-	const name = stepper.constructor.name;
+	const name = constructorName(stepper);
 	if (!("ask" in stepper) || typeof stepper.ask !== "function" || stepper.ask.length < 1) throw new Error(taiwaAskMissingRefusal(name));
 	if (!("isLocal" in stepper) || typeof stepper.isLocal !== "function") throw new Error(taiwaIsLocalMissingRefusal(name));
 }

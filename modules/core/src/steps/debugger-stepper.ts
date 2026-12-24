@@ -1,3 +1,4 @@
+import { constructorName } from "../lib/domains/constructor-name.js";
 import { AStepper, IHasCycles, IHasOptions, IStepperCycles, TBeforeStep, TAfterStep, TAfterStepResult, TFeatureStep, declareSteps } from "../lib/steps/domains/stepper.js";
 import type { TWorld } from "../lib/actuality/domains/world.js";
 import { TActionResult, OK, TDebugSignal } from "../lib/domains/protocol.js";
@@ -57,8 +58,8 @@ export class DebuggerStepper extends AStepper implements IHasCycles, IHasOptions
 		const debugSteppersStart = getStepperOption(this, "DEBUG_STEPPERS", world.moduleOptions);
 		if (debugSteppersStart) {
 			for (const stepper of debugSteppersStart.split(",").map((name) => name.trim())) {
-				if (!this.steppers.some((s) => s.constructor.name === stepper)) {
-					throw new Error(`DEBUG_STEPPER names ${stepper}, which isn't a loaded stepper; name one of ${this.steppers.map((s) => s.constructor.name).join(", ")}`);
+				if (!this.steppers.some((s) => constructorName(s) === stepper)) {
+					throw new Error(`DEBUG_STEPPER names ${stepper}, which isn't a loaded stepper; name one of ${this.steppers.map(constructorName).join(", ")}`);
 				}
 				this.debugSteppers.push(stepper);
 			}

@@ -219,7 +219,7 @@ export function createStepTool(stepper: AStepper, stepName: string, stepDef: TSt
 		stepDef,
 		transport: "local",
 		// A step the engine proves by its reading runs apart from its caller, as its proof awaits each of its calls.
-		isAsync: stepDef.action === undefined || stepDef.action.constructor.name === "AsyncFunction",
+		isAsync: stepDef.action === undefined || constructorName(stepDef.action) === "AsyncFunction",
 		handler: createStepHandler(descriptor.stepperName, stepName, stepDef),
 		...(stepDef.cases === undefined ? {} : { cases: caseTools(stepper, stepName, stepDef, world) }),
 	};

@@ -4,19 +4,20 @@
  * proof signs under the action the page states for its method, so such a call is signed once the page holds its key and its
  * delegations, whether or not the page has read actuality's steps (TX20).
  */
+import { MONITOR_STEPPER } from "../../domains/stepper-names.js";
 import { requiredAction } from "@haibun/core/lib/domains/actions.js";
 import { Access } from "@haibun/core/lib/domains/resources.js";
 import { stepMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
 
 /** The monitor's step that takes a page's diagnostic. */
-export const CLIENT_LOG = { stepper: "MonitorStepper", step: "logClient" } as const;
+export const CLIENT_LOG = { stepper: MONITOR_STEPPER, step: "logClient" } as const;
 export const CLIENT_LOG_METHOD = stepMethodName(CLIENT_LOG.stepper, CLIENT_LOG.step);
 /** The action that reporting a diagnostic to actuality requires. A page is delegated this action with its other actions. */
 export const CLIENT_LOG_ACTION = requiredAction(CLIENT_LOG.stepper, CLIENT_LOG.step, {});
 
 /** The monitor's step that takes a page's batch of occurrences, the action it requires, and the read of what actuality records, at
  *  which it reads, since a blip reaches actuality's telemetry. */
-export const RECORD_BLIPS = { stepper: "MonitorStepper", step: "recordClientBlips" } as const;
+export const RECORD_BLIPS = { stepper: MONITOR_STEPPER, step: "recordClientBlips" } as const;
 export const RECORD_BLIPS_METHOD = stepMethodName(RECORD_BLIPS.stepper, RECORD_BLIPS.step);
 export const RECORD_BLIPS_ACTION = requiredAction(RECORD_BLIPS.stepper, RECORD_BLIPS.step, {});
 export const RECORD_BLIPS_READS_AT = Access.private;

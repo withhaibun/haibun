@@ -17,8 +17,7 @@ export class Prompter {
 		this.subscribers.push(p);
 	}
 	unsubscribe(p: IPrompter) {
-		const typeName = p.constructor.name;
-		this.subscribers = this.subscribers.filter((s) => s.constructor.name !== typeName);
+		this.subscribers = this.subscribers.filter((subscriber) => subscriber !== p);
 	}
 
 	async prompt(prompt: TPrompt): Promise<TPromptResponse> {

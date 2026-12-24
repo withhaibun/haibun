@@ -27,8 +27,11 @@ import {
 	IMPORTS_CALL_CONTEXT_WHOLE,
 	IMPORTS_CALL_PRIMITIVE,
 	RE_EXPORTS_CALL_CONTEXT,
+	READS_CLASS_NAME,
 	READS_PROCESS_ENV,
+	RESTATES_STEPPER,
 	routeSurfaceFindings,
+	stepperNameFindings,
 	HAND_BUILT_LINK,
 	handBuiltLinkFindings,
 	UNHELD_LINK,
@@ -244,6 +247,23 @@ describe("the rules over a repository's text", () => {
 		const sources = new Map(Object.entries(texts).map(([file, text]) => [file, ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true)]));
 		const findings = handBuiltLinkFindings(sources, { views: ["views"], homes: ["views/component.ts"] });
 		expect(findings.map(({ file, finding }) => `${file}: ${finding}`)).toEqual([`views/link.ts: ${HAND_BUILT_LINK}`, `views/plain.ts: ${HAND_BUILT_LINK}`]);
+	});
+
+	it("finds each stepper's name stated beside its one exported constant, and each class name read outside constructorName", () => {
+		const texts: Record<string, string> = {
+			"src/domains/stepper-names.ts": 'export const PAGE_STEPPER = "PageStepper"; const UNEXPORTED = "OtherStepper";',
+			"src/second.ts": 'export const PAGES = "PageStepper";',
+			"src/finds.ts": 'const page = findStepper(steppers, "PageStepper"); const found = steppers.find((s) => s.constructor.name === wanted);',
+			"src/lib/domains/constructor-name.ts": "export const constructorName = (value: object): string => value.constructor.name;",
+			"src/says.ts": 'throw new Error("PageStepper needs a port");',
+		};
+		const sources = new Map(Object.entries(texts).map(([file, text]) => [file, ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true)]));
+		expect(stepperNameFindings(sources, new Set(["PageStepper", "OtherStepper"])).map(({ file, finding }) => `${file}: ${finding}`)).toEqual([
+			`src/domains/stepper-names.ts: ${RESTATES_STEPPER}: OtherStepper`,
+			`src/second.ts: ${RESTATES_STEPPER}: PageStepper`,
+			`src/finds.ts: ${RESTATES_STEPPER}: PageStepper`,
+			`src/finds.ts: ${READS_CLASS_NAME}`,
+		]);
 	});
 
 	it("finds each comparison of a level with a limit outside levelComparisons, however it is imported", () => {

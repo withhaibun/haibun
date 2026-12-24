@@ -3,6 +3,7 @@
  * carries it, the layout a feature reads as tokens, the axioms of what a graph view shows, and a federated peer's graph
  * merged into this instance's.
  */
+import { AUTHORITY_STEPPER } from "@haibun/core/lib/steps/domains/stepper-names.js";
 import { MAX_PAGE_ROWS, buildResourceRels, isVocabularyEdge, pageLimit, enumValuesOf, selectFieldsOf } from "@haibun/core/lib/domains/hypermedia.js";
 import { hypermediaDomainMap, linkVocabularyFor, persistedDomainOf } from "@haibun/core/lib/domains/domains.js";
 import { AccessQuery, LinkRelations, RESOURCE_LABEL } from "@haibun/core/lib/domains/resources.js";
@@ -241,7 +242,7 @@ export async function servingSite(world: TWorld, type: string, subject: string):
 /** The steps a peer instance serves federation through: its clustered read, and its naming of a connecting site. */
 export const PEER_CALLS: TPeerCalls = {
 	clustered: RPC_METHOD.CLUSTERED_QUADS,
-	nameSite: { method: stepMethodName("AuthorityStepper", "nameConnectingSite"), action: AUTHORITY_CAPABILITIES.name },
+	nameSite: { method: stepMethodName(AUTHORITY_STEPPER, "nameConnectingSite"), action: AUTHORITY_CAPABILITIES.name },
 };
 
 /**

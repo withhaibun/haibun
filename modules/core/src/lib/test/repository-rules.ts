@@ -72,6 +72,7 @@ import {
 	unresolvedLinkFindings,
 	downstreamNameFindings,
 	oneReadFindings,
+	stepperNameFindings,
 	onePathFindings,
 	processEnvFindings,
 	boundRefusalFindings,
@@ -334,6 +335,12 @@ export function describeRepositoryRules(rules: TRepositoryRules): void {
 			it("reads the store in the logic engine only through its reader", () => {
 				const fix = "read the store through readerOf in haibun's modules/logic/src/pipelines/reads.ts, which returns the engine's reads";
 				expect(described(oneReadFindings(sources)), fix).toEqual([]);
+			});
+
+			it("states each stepper's name in one constant, and reads a class's name through constructorName", async () => {
+				const names = new Set((await steppersUnder(repository, rules.stepperRoots)).map(({ stepper }) => constructorName(stepper)));
+				const fix = "import the constant that states the stepper's name, and read an instance's class name through constructorName";
+				expect(described(stepperNameFindings(sources, names)), fix).toEqual([]);
 			});
 
 			it("leaves all the text of its pages selectable", () => {

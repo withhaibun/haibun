@@ -1,6 +1,7 @@
 /**
  * RecorderStepper - Captures browser interactions and generates .feature files
  */
+import { WEB_PLAYWRIGHT } from "@haibun/web-playwright/domains/actions.js";
 import { AStepper, IHasCycles, IHasOptions, CycleWhen } from "@haibun/core/lib/astepper.js";
 import { OK, TActionResult } from "@haibun/core/lib/domains/protocol.js";
 import { actionNotOK, findStepper, getStepperOption, stringOrError } from "@haibun/core/lib/domains/util.js";
@@ -15,7 +16,6 @@ import { OUTSIDE_ACTION } from "@haibun/core/lib/domains/vocabularies.js";
 const TITLE_OPTION = "TITLE";
 /** The title of a recorded feature where the TITLE option doesn't state one, as the option documents. */
 const RECORDED_TITLE = "Recorded Session";
-const WEB_PLAYWRIGHT = "WebPlaywright";
 /** The refusal of a start while a recording runs, which would take its page. */
 export const RECORDING_RUNS = "a recording runs already: end it with `stop recording` before you start another";
 /** The refusal of `stop recording` where no recording runs. */

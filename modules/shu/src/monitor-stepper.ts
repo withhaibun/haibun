@@ -4,6 +4,8 @@
  * The shu frontend receives events via SSE for live updates and fetches history via RPC.
  * At endFeature, writes a standalone HTML file with embedded events, quads, and concerns.
  */
+import { SHU_STEPPER } from "./domains/stepper-names.js";
+import { WEB_SERVER_STEPPER } from "@haibun/web-server-hono/domains/web-server.js";
 import { CLIENT_LOG_ACTION, RECORD_BLIPS_ACTION, RECORD_BLIPS_READS_AT } from "./page/domains/page-calls.js";
 import * as z from "zod";
 
@@ -148,8 +150,8 @@ export default class MonitorStepper extends AStepper implements IHasCycles, IHas
 	/** Serve the shu views of actuality on the monitor's own port, on a server of the instance's that lasts the whole of
 	 *  actuality: the app and what the steps captured. */
 	private async serveMonitor(port: number): Promise<void> {
-		const webServer = findStepper<WebServerStepper>(this.steppers, "WebServerStepper");
-		const shu = findStepper<ShuStepper>(this.steppers, "ShuStepper");
+		const webServer = findStepper<WebServerStepper>(this.steppers, WEB_SERVER_STEPPER);
+		const shu = findStepper<ShuStepper>(this.steppers, SHU_STEPPER);
 		this.monitorTransport = await webServer.serveForActuality("monitor", port, (server) => {
 			shu.serveApp(server, MONITOR_PATH, MONITOR_OPENS_AT);
 			this.serveArtifacts(server);

@@ -8,6 +8,7 @@
  *
  * The monitor records one run. This stepper serves reads of the graph, from which every view draws.
  */
+import { GRAPH_SOURCE_STEPPER } from "./domains/stepper-names.js";
 import { MEDIA_TYPE } from "@haibun/core/lib/domains/media-types.js";
 import * as z from "zod";
 import { fromJsonText } from "@haibun/core/lib/domains/json-text.js";
@@ -163,7 +164,7 @@ export const filterTopologyMissingRefusal = (label: string): string => `a filter
 const unstatedFormatIssue = (format: string): string => `${format} isn't a format this instance states a record in. Name ${MEDIA_TYPE.jsonld}`;
 
 /** The steps this stepper reads a record and the records of a type with. An instance that changes records declares its own read, which offers those calls. */
-const RECORD_CALLS: TRecordCalls = { record: stepMethodName("GraphSourceStepper", RECORD_READ), query: stepMethodName("GraphSourceStepper", "graphQuery") };
+const RECORD_CALLS: TRecordCalls = { record: stepMethodName(GRAPH_SOURCE_STEPPER, RECORD_READ), query: stepMethodName(GRAPH_SOURCE_STEPPER, "graphQuery") };
 
 export default class GraphSourceStepper extends AStepper implements IHasCycles {
 	description = "The graph a page reads: a query, a count over a span, the clustered sample a graph view draws, and the reads a federated peer serves.";

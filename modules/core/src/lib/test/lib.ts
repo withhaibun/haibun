@@ -20,7 +20,6 @@ import { FeatureVariables, secretsOf } from "../actuality/pipelines/feature-vari
 import { Prompter } from "../prompts/pipelines/prompter.js";
 import { consolePrompter } from "../prompts/root.js";
 import type { IPrompter, TPromptResponse } from "../prompts/ports.js";
-import { ReadlinePrompter } from "../prompts/adapters/readline-prompter.js";
 import { getCoreDomains } from "../pipelines/core-domains.js";
 import { UNSERVED_RECORDS } from "../domains/resources.js";
 import assert from "assert";
@@ -149,7 +148,7 @@ export function respondingPrompter(respond: (at: number) => TPromptResponse): IP
 /** A test world whose prompts `prompter` responds to, in place of the terminal's. */
 export function worldPrompted(prompter: IPrompter): TWorld {
 	const world = getTestWorldWithOptions(DEF_PROTO_OPTIONS);
-	world.prompter.unsubscribe(new ReadlinePrompter());
+	world.prompter.unsubscribe(world.prompter.getDefaultPrompter());
 	world.prompter.subscribe(prompter);
 	return world;
 }

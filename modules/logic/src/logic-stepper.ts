@@ -211,7 +211,7 @@ export default class LogicStepper extends AStepper implements IHasCycles, IHasOp
 
 	/** What a goal's proof reads, under the caller's authority. */
 	private goalScope(): TGoalScope {
-		return { ctx: stepperContext(this.getWorld(), this.steppers), reasoner: reasoner(), held: inCall()?.held, stepper: this.constructor.name };
+		return { ctx: stepperContext(this.getWorld(), this.steppers), reasoner: reasoner(), held: inCall()?.held, stepper: constructorName(this) };
 	}
 
 	steps = declareSteps({

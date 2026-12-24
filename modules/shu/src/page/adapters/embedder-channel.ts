@@ -1,4 +1,5 @@
 /** The channel between shu's frame and the window that embeds it, at the origin the deployment names. */
+import { constructorName } from "@haibun/core/lib/domains/constructor-name.js";
 import type { TEmbedderChannel } from "../ports.js";
 
 /** The part of a frame's window that receives messages and references the embedding window (`parent`). */
@@ -10,7 +11,7 @@ export function embedderChannel(frame: TFrameWindow, origin: string): TEmbedderC
 	return {
 		receive: (fn, refused) => {
 			const onMessage = (e: Event): void => {
-				if (!(e instanceof MessageEvent)) throw new Error(`the frame's message listener received a ${e.constructor.name}, where a window dispatches a MessageEvent`);
+				if (!(e instanceof MessageEvent)) throw new Error(`the frame's message listener received a ${constructorName(e)}, where a window dispatches a MessageEvent`);
 				if (e.source !== frame.parent) return;
 				if (e.origin !== origin) return refused(e.origin);
 				fn(e.data);

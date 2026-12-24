@@ -13,6 +13,8 @@ import type { TQuad } from "@haibun/core/lib/steps/domains/quad-types.js";
 import { planDomainDefinition } from "./plan.js";
 import { declareDomain } from "@haibun/core/lib/domains/declared-at.js";
 
+/** The name of the logic stepper, which a page names its reads by without importing the stepper. */
+export const LOGIC_STEPPER_NAME = "LogicStepper";
 /** The statement of a goal, which the resolve step's pattern parses and a goal's proof and conjecture render. */
 export const RESOLVE_STATEMENT = `resolve {goal: ${DOMAIN_DOMAIN_KEY}}`;
 /** A domain goal as ensure states it: a registered domain's key, whose fact ensure makes hold by the goal's plan. */

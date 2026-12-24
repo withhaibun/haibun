@@ -349,7 +349,7 @@ describe("step-dispatch", () => {
 				description = "A step whose pattern each validation test supplies.";
 				steps = declareSteps({ test: { description: TEST_STEP, gwta, action: async () => OK } });
 			})();
-			const tool = buildStepRegistry([stepper], w).get(`${stepper.constructor.name}-test`);
+			const tool = buildStepRegistry([stepper], w).get(stepMethodName(stepper, "test"));
 			if (!tool) throw new Error("Expected tool to be registered");
 			return tool;
 		};
@@ -447,7 +447,7 @@ describe("step-dispatch", () => {
 				steps = declareSteps({ doIt: { description: TEST_STEP, gwta: "do it with {val: myDomain}", action: async () => OK } });
 			})();
 			const registry = buildStepRegistry([stepper], w);
-			const tool = registry.get(`${stepper.constructor.name}-doIt`);
+			const tool = registry.get(stepMethodName(stepper, "doIt"));
 			if (!tool) throw new Error("Expected tool to be registered");
 			const result = validateToolInput([], tool, { val: "hello" }, w);
 			expect(result.val).toBe("HELLO");
@@ -465,7 +465,7 @@ describe("step-dispatch", () => {
 				});
 			})();
 			const steppers = [stepper];
-			const tool = buildStepRegistry(steppers, w).get(`${stepper.constructor.name}-run`);
+			const tool = buildStepRegistry(steppers, w).get(stepMethodName(stepper, "run"));
 			if (!tool) throw new Error("Expected tool to be registered");
 			const called = validatedFeatureStep(tool, { [WHAT]: "wave" }, [0, 3], w, steppers);
 			const [step] = parsedStatement(called, WHAT);
@@ -481,7 +481,7 @@ describe("step-dispatch", () => {
 				description = "A step that revokes a record by its reference.";
 				steps = declareSteps({ revoke: { description: TEST_STEP, gwta: "revoke {what: test-ref}", action: async () => OK } });
 			})();
-			const tool = buildStepRegistry([stepper], w).get(`${stepper.constructor.name}-revoke`);
+			const tool = buildStepRegistry([stepper], w).get(stepMethodName(stepper, "revoke"));
 			if (!tool) throw new Error("Expected tool to be registered");
 			expect(validateToolInput([], tool, { what: "urn:uuid:1" }, w).what, "an id").toEqual({ id: "urn:uuid:1" });
 			expect(validateToolInput([], tool, { what: { id: "urn:uuid:1" } }, w).what, "a reference").toEqual({ id: "urn:uuid:1" });
@@ -627,7 +627,7 @@ describe("step-dispatch", () => {
 			})();
 			const steppers = [stepper];
 			const registry = new StepRegistry(steppers, world);
-			const tool = registry.get(`${stepper.constructor.name}-protectedEcho`);
+			const tool = registry.get(stepMethodName(stepper, "protectedEcho"));
 			if (!tool) throw new Error("Expected protected tool to be registered");
 
 			const featureStep = validatedFeatureStep(tool, { message: "hello" }, [0, 7], world, steppers);
@@ -653,7 +653,7 @@ describe("step-dispatch", () => {
 							const registry = nested.registry;
 							if (!registry) throw new Error("the registry isn't built");
 							const inner = itemAt(
-								[registry.get(`${this.constructor.name}-guarded`)].filter((tool) => tool !== undefined),
+								[registry.get(stepMethodName(this, "guarded"))].filter((tool) => tool !== undefined),
 								0,
 							);
 							const result = await dispatchStep({ registry, world, steppers: [this] }, buildFeatureStepForTransport(inner, {}, [0, 9, call, 1]));
@@ -665,7 +665,7 @@ describe("step-dispatch", () => {
 			const steppers = [stepper];
 			const registry = new StepRegistry(steppers, world);
 			nested.registry = registry;
-			const outer = registry.get(`${stepper.constructor.name}-outer`) as StepTool;
+			const outer = registry.get(stepMethodName(stepper, "outer")) as StepTool;
 			let call = 0;
 			const invoke = (held: string[]) =>
 				runInCall({ ...callOfTest(), capabilityAction: [INVOKED], held }, () =>
@@ -693,7 +693,7 @@ describe("step-dispatch", () => {
 			})();
 			const steppers = [stepper];
 			const registry = new StepRegistry(steppers, world);
-			const tool = registry.get(`${stepper.constructor.name}-filters`) as StepTool;
+			const tool = registry.get(stepMethodName(stepper, "filters")) as StepTool;
 			const result = await runAuthorizedWith(RUN_AUTHORITY, () => dispatchStep({ registry, world, steppers }, buildFeatureStepForTransport(tool, { filter: "" }, [0, 8])));
 			expect(result.errorMessage).toBeUndefined();
 			expect(result.products).toMatchObject({ echoed: "" });
@@ -746,7 +746,7 @@ describe("step-dispatch", () => {
 			})();
 			const steppers = [reads];
 			const registry = new StepRegistry(steppers, world);
-			const tool = registry.get(`${reads.constructor.name}-readsRecord`) as StepTool;
+			const tool = registry.get(stepMethodName(reads, "readsRecord")) as StepTool;
 			const read = (id: unknown, path: number[]) =>
 				runAuthorizedWith(RUN_AUTHORITY, () => dispatchStep({ registry, world, steppers }, validatedFeatureStep(tool, { label: "Letter", id }, path, world, steppers)));
 			for (const [given, path] of [
@@ -802,7 +802,7 @@ describe("step-dispatch", () => {
 			})();
 			const steppers = [stepper];
 			const registry = new StepRegistry(steppers, world);
-			const tool = registry.get(`${stepper.constructor.name}-sayOnceBothStarted`);
+			const tool = registry.get(stepMethodName(stepper, "sayOnceBothStarted"));
 			if (!tool) throw new Error("Expected the step to be registered");
 			const logged: Array<{ id: string; message: string }> = [];
 			world.eventLogger.subscribe((event) => {
@@ -1067,7 +1067,7 @@ describe("step-dispatch", () => {
 			})();
 			const steppers = [stepper];
 			const registry = new StepRegistry(steppers, world);
-			const tool = registry.get(`${stepper.constructor.name}-howMany`);
+			const tool = registry.get(stepMethodName(stepper, "howMany"));
 			if (!tool) throw new Error("Expected the read to be registered");
 			const store = world.shared.getStore();
 			const recordOf = (path: number[]) => store.query({ subject: formatRecordName({ actuality: actualityFeatureOf(world.tag), path }), namedGraph: SEQ_PATH_LABEL });
@@ -1125,7 +1125,7 @@ describe("step-dispatch", () => {
 			})();
 			const steppers = [stepper];
 			const registry = new StepRegistry(steppers, world);
-			const tool = registry.get(`${stepper.constructor.name}-showCount`);
+			const tool = registry.get(stepMethodName(stepper, "showCount"));
 			if (!tool) throw new Error("Expected the view to be registered");
 			const opening = buildFeatureStepForTransport(tool, {}, [0, 9, 5]);
 			const opened = await runAuthorizedWith([readAction(Access.public)], () => dispatchStep({ registry, world, steppers }, opening));
@@ -1152,7 +1152,7 @@ describe("step-dispatch", () => {
 								["holds", 1],
 								["refutes", 2],
 							] as const) {
-								const nested = buildFeatureStepForTransport(registry.named(`${stepper.constructor.name}-${name}`), {}, [0, 9, 6, at]);
+								const nested = buildFeatureStepForTransport(registry.named(stepMethodName(stepper, name)), {}, [0, 9, 6, at]);
 								nested.programmatic = undefined;
 								nested.isSubStep = true;
 								proved.push((await dispatchStep({ registry, world, steppers }, nested)).ok);
@@ -1168,7 +1168,7 @@ describe("step-dispatch", () => {
 			const recordOf = (path: number[]) => store.query({ subject: formatRecordName({ actuality: actualityFeatureOf(world.tag), path }), namedGraph: SEQ_PATH_LABEL });
 			const kept = world.runtime.stepResults.length;
 			const counted = world.runtime.steps.count;
-			const read = buildFeatureStepForTransport(registry.named(`${stepper.constructor.name}-proves`), {}, [0, 9, 6]);
+			const read = buildFeatureStepForTransport(registry.named(stepMethodName(stepper, "proves")), {}, [0, 9, 6]);
 			expect((await runAuthorizedWith(RUN_AUTHORITY, () => dispatchStep({ registry, world, steppers }, read))).ok).toBe(true);
 			expect(proved, "each statement beneath the read keeps its verdict").toEqual([true, false]);
 			expect([...(await recordOf([0, 9, 6, 1])), ...(await recordOf([0, 9, 6, 2]))], "a step beneath the read doesn't leave a record").toEqual([]);
@@ -1185,7 +1185,7 @@ describe("step-dispatch", () => {
 			})();
 			const steppers = [stepper];
 			const registry = new StepRegistry(steppers, world);
-			const tool = registry.get(`${stepper.constructor.name}-counts`);
+			const tool = registry.get(stepMethodName(stepper, "counts"));
 			if (!tool) throw new Error("Expected the act to be registered");
 			// A page's call states a seqPath of the synthetic feature, as an RPC call does.
 			const path = [0, -1, 5, 1];
@@ -1220,7 +1220,7 @@ describe("step-dispatch", () => {
 			const steppers = [stepper];
 			const registry = new StepRegistry(steppers, world);
 			const run = async (method: string, path: number[]) => {
-				const tool = registry.get(`${stepper.constructor.name}-${method}`);
+				const tool = registry.get(stepMethodName(stepper, method));
 				if (!tool) throw new Error(`Expected ${method} to be registered`);
 				const featureStep = buildFeatureStepForTransport(tool, {}, path);
 				featureStep.programmatic = undefined;

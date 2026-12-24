@@ -4,6 +4,7 @@
  * pattern from here, no other step takes the qualifier's domain or restates its phrase, and a step that requires a qualifier is
  * refused as it loads where no qualifier of that name encloses it.
  */
+import { AUTHORITY_STEPPER, HAIBUN_STEPPER } from "../steps/domains/stepper-names.js";
 import { DOMAIN_ACCESS_LEVEL, DOMAIN_AS_OF, DOMAIN_HELD_ACTIONS, DOMAIN_HOST_ID, DOMAIN_SIGNING_KEY, DOMAIN_STATEMENT, DOMAIN_STORE_NAME, DOMAIN_WRITE_LEVEL } from "./domains.js";
 
 /** A qualifier: the step that states it (`stepper` and `step`), its `phrase` as a line writes it, the `slot` that holds its value, the `domain` of that value, the slot
@@ -11,9 +12,9 @@ import { DOMAIN_ACCESS_LEVEL, DOMAIN_AS_OF, DOMAIN_HELD_ACTIONS, DOMAIN_HOST_ID,
 export type TQualifier = { stepper: string; step: string; phrase: string; slot: string; domain: string; statement: string; provides: string };
 
 export const QUALIFIER = {
-	asOf: { stepper: "Haibun", step: "asOf", phrase: "as of", slot: "asOf", domain: DOMAIN_AS_OF, statement: "statement", provides: "the step of actuality its reads read at" },
+	asOf: { stepper: HAIBUN_STEPPER, step: "asOf", phrase: "as of", slot: "asOf", domain: DOMAIN_AS_OF, statement: "statement", provides: "the step of actuality its reads read at" },
 	atAccess: {
-		stepper: "Haibun",
+		stepper: HAIBUN_STEPPER,
 		step: "atAccess",
 		phrase: "at access",
 		slot: "accessLevel",
@@ -22,7 +23,7 @@ export const QUALIFIER = {
 		provides: "the level each new record a step derives is stored at",
 	},
 	atStore: {
-		stepper: "Haibun",
+		stepper: HAIBUN_STEPPER,
 		step: "atStore",
 		phrase: "at store",
 		slot: "store",
@@ -30,9 +31,17 @@ export const QUALIFIER = {
 		statement: "statement",
 		provides: "the store its steps run against",
 	},
-	onHost: { stepper: "Haibun", step: "onHost", phrase: "on host", slot: "hostId", domain: DOMAIN_HOST_ID, statement: "statement", provides: "the host its steps are sent to" },
+	onHost: {
+		stepper: HAIBUN_STEPPER,
+		step: "onHost",
+		phrase: "on host",
+		slot: "hostId",
+		domain: DOMAIN_HOST_ID,
+		statement: "statement",
+		provides: "the host its steps are sent to",
+	},
 	holdingOnly: {
-		stepper: "AuthorityStepper",
+		stepper: AUTHORITY_STEPPER,
 		step: "holdingOnly",
 		phrase: "holding only",
 		slot: "actions",
@@ -41,7 +50,7 @@ export const QUALIFIER = {
 		provides: "the actions its steps hold, of those the caller holds",
 	},
 	readingAt: {
-		stepper: "AuthorityStepper",
+		stepper: AUTHORITY_STEPPER,
 		step: "readingAt",
 		phrase: "reading at",
 		slot: "level",
@@ -50,7 +59,7 @@ export const QUALIFIER = {
 		provides: "the level its steps read at most, of those the caller reads",
 	},
 	signingAs: {
-		stepper: "AuthorityStepper",
+		stepper: AUTHORITY_STEPPER,
 		step: "signingAs",
 		phrase: "signing as",
 		slot: "key",

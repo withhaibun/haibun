@@ -1,3 +1,4 @@
+import { constructorName } from "@haibun/core/lib/domains/constructor-name.js";
 import { AStepper, type IHasCycles, type IHasOptions } from "@haibun/core/lib/astepper.js";
 import type { TWorld } from "@haibun/core/lib/world.js";
 import { OK } from "@haibun/core/lib/domains/protocol.js";
@@ -26,7 +27,7 @@ export default class McpStepper extends AStepper implements IHasOptions, IHasCyc
 	/** It serves MCP tool calls to actuality's steps. */
 	servesStepCalls = true;
 	description = "Expose all Haibun steps as callable MCP tools for LLM agents";
-	readonly name = "McpStepper";
+	readonly name = constructorName(this);
 
 	options = {
 		MCP_PATH: { desc: "Path for MCP endpoint", default: MCP_PATH, parse: stringOrError },

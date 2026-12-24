@@ -39,7 +39,7 @@ export const packageOf = (path: string): string | undefined => packageNameOf(pat
 function classesOf(stepper: AStepper | undefined): string[] {
 	const names: string[] = [];
 	for (let at = stepper === undefined ? null : Object.getPrototypeOf(stepper); at !== null && at !== AStepper.prototype; at = Object.getPrototypeOf(at))
-		names.push(at.constructor.name);
+		names.push(constructorName(at));
 	return names;
 }
 

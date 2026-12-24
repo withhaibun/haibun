@@ -32,7 +32,7 @@ export default class RecordingRelayStepper extends AStepper implements IHasCycle
 	async setWorld(world: TWorld, steppers: AStepper[]): Promise<void> {
 		await super.setWorld(world, steppers);
 		const parsed = parsedRelays(getStepperOption(this, RELAYS, world.moduleOptions));
-		if ("parseError" in parsed) throw new Error(`${this.constructor.name}: ${parsed.parseError}`);
+		if ("parseError" in parsed) throw new Error(`${constructorName(this)}: ${parsed.parseError}`);
 		// A relay's `self` port is the web server's own, so it resolves only where the web server's stepper is loaded.
 		const selfPort = steppers.some((stepper) => constructorName(stepper) === WEB_SERVER_STEPPER) ? statedPort(world.moduleOptions) : undefined;
 		this.stated = resolveRelays(parsed.result, selfPort);

@@ -1,10 +1,11 @@
 /**
- * Where an instance serves shu: the domain of `show shu apps` and the step's method, which the browser extension calls. The
+ * Where an instance serves shu: the domain of `show shu apps` and the step's method, which a browser extension calls. The
  * page doesn't read it, so the module stays apart from the domains the page imports.
  */
 import * as z from "zod";
-import { CountedFields } from "@haibun/core/lib/domains/hypermedia.js";
 import { stepMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
+import { SHU_STEPPER } from "./stepper-names.js";
+import { CountedFields } from "@haibun/core/lib/domains/hypermedia.js";
 
 /** The domain of where an instance serves shu. */
 export const DOMAIN_SHU_APPS = "shu-apps";
@@ -14,4 +15,4 @@ export const ShuAppsSchema = z.object({
 	...CountedFields,
 });
 /** The step that states where an instance serves shu. */
-export const SHU_APPS_METHOD = stepMethodName("ShuStepper", "showShuApps");
+export const SHU_APPS_METHOD = stepMethodName(SHU_STEPPER, "showShuApps");
