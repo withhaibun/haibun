@@ -6,7 +6,7 @@
 import { MEDIA_TYPE } from "../../domains/media-types.js";
 import * as z from "zod";
 import type { TListQuery } from "../../domains/lists.js";
-import { AccessLevelSchema, AccessQueryLevelSchema, LinkRelations, type AccessLevel, type AccessQueryLevel } from "../../domains/resources.js";
+import { AccessLevelSchema, AccessQueryLevelSchema, broadestOf, LinkRelations, type AccessLevel, type AccessQueryLevel } from "../../domains/resources.js";
 import { itemAt } from "../../domains/item-at.js";
 import { REFUSAL_CAUSE, RefusalError, REMEDY } from "../../domains/refusal-terms.js";
 import { parsedRecord } from "../../domains/json-text.js";
@@ -514,20 +514,26 @@ function observedQuad(quad: TQuad): TQuad {
 	return { ...quad, object: ellipsize(quad.object, OBSERVATION_VALUE_MAX), properties: { ...quad.properties, preview: true } };
 }
 
-/** The quadObservation event of one unit a store committed, the canonical envelope for all quad emissions: the quads of the
- *  fields and the edges the unit changed, at the time of its commit. */
+/** The quadObservation event of `quads` a unit a store committed changed, the canonical envelope for all quad emissions, at the time of the
+ *  commit. It is at the level whose readers read every quad it holds, so a follower isn't sent a quad above its read level. */
 export function quadObservation(id: string, timestamp: number, quads: readonly TQuad[]): TJsonArtifact {
 	return {
 		id,
 		timestamp,
 		source: "haibun",
 		level: "debug",
+		accessLevel: broadestOf(quads.map(({ accessLevel }) => accessLevel)),
 		kind: "artifact",
 		artifactType: "json",
 		mimetype: MEDIA_TYPE.json,
 		json: { quadObservation: { timestamp, quads: quads.map(observedQuad) } },
 	};
 }
+
+/** The quadObservation events of one unit a store committed: one of the quads of each access level the unit changed, so a follower receives
+ *  every change its read level allows. */
+export const quadObservations = (id: string, timestamp: number, quads: readonly TQuad[]): TJsonArtifact[] =>
+	[...Map.groupBy(quads, ({ accessLevel }) => accessLevel)].map(([accessLevel, changed]) => quadObservation(`${id}-${accessLevel}`, timestamp, changed));
 
 /** Compares two held values. Numbers compare as numbers where both are numbers, and other values compare as text, which
  *  orders an ISO instant by time. A value a record doesn't hold sorts before one it holds. */

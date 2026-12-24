@@ -20,7 +20,7 @@ describe("a graph observation is announced by what writes it", () => {
 
 	it("is announced only where the same fact is written", () => {
 		const sources = sourceFiles(REPOSITORY, Object.values(workspacePackages(REPOSITORY, "modules")).map(sourceDirectoryOf));
-		const emitters = sources.filter((file) => readFileSync(join(REPOSITORY, file), "utf8").includes("quadObservation("));
+		const emitters = sources.filter((file) => /\bquadObservations?\(/.test(readFileSync(join(REPOSITORY, file), "utf8")));
 		expect(emitters.sort(), "the scan reads the modules that announce").toEqual(expect.arrayContaining(ANNOUNCE));
 		const unexpected = emitters.filter((f) => !ANNOUNCE.includes(f));
 		expect(

@@ -34,7 +34,7 @@ import { Access, EDGE, SEQ_PATH_LABEL, declaredLevels, isPersisted, AccessQuery,
 import { recordTime } from "../domains/record-time.js";
 import { actualityFeatureOf, formatRecordName } from "../domains/seq-path.js";
 import { type IQuadLayer, IQuadStore } from "../../steps/ports.js";
-import { listOrder, PAGE_ROWS, pageBound, quadObservation, SHARED_GRAPH } from "../../steps/domains/quad-types.js";
+import { listOrder, PAGE_ROWS, pageBound, quadObservations, SHARED_GRAPH } from "../../steps/domains/quad-types.js";
 import { recordOfCurie, referenceTo } from "../../records/domains/unit.js";
 import { READ_STATES, isReadState } from "../../records/domains/individual-with-edges.js";
 import { withReadStates } from "../../records/pipelines/read-states.js";
@@ -292,7 +292,7 @@ export class FeatureVariables {
 		return await this._set(sv, provenance);
 	}
 
-	/** Writes a variable's record with an edge to the step that set it, and emits one observation of the record's quads as the graph holds them. */
+	/** Writes a variable's record with an edge to the step that set it, and emits the record's quads as the graph holds them. */
 	async _set(sv: TStepValue, provenance: TProvenanceIdentifier) {
 		const domainKey = normalizeDomainKey(sv.domain);
 		const domain = this.world.domains[domainKey];
@@ -305,7 +305,7 @@ export class FeatureVariables {
 		await this.writeRecord(sv.term, normalized, held.includes(setBy) ? [] : [setBy]);
 		const quads = await this.store.query({ subject: sv.term, namedGraph: SHARED_GRAPH });
 		const timestamp = this.world.clock.now();
-		this.world.eventLogger.emit(quadObservation(`unit-${SHARED_GRAPH}-${sv.term}-${timestamp}`, timestamp, quads));
+		for (const observation of quadObservations(`unit-${SHARED_GRAPH}-${sv.term}-${timestamp}`, timestamp, quads)) this.world.eventLogger.emit(observation);
 	}
 
 	/** Look up a variable from store or dot-path. Shared by Origin.var, Origin.defined, Origin.quoted. */

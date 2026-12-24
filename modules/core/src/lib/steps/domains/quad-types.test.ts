@@ -1,10 +1,21 @@
 import { describe, it, expect } from "vitest";
 import * as z from "zod";
 import { extractQuadsFromEvents, eventsAffectLabel } from "../derivations/quad-events.js";
-import { BOUND_PER, GraphQuerySchema, leveledQuad, QuadSchema, RecordQuerySchema, type TQuad, matchesQuadPattern, OBSERVATION_VALUE_MAX, quadObservation } from "./quad-types.js";
+import {
+	BOUND_PER,
+	GraphQuerySchema,
+	leveledQuad,
+	QuadSchema,
+	RecordQuerySchema,
+	type TQuad,
+	matchesQuadPattern,
+	OBSERVATION_VALUE_MAX,
+	quadObservation,
+	quadObservations,
+} from "./quad-types.js";
 import { MAX_PAGE_ROWS } from "../../domains/hypermedia.js";
 import { itemAt } from "../../domains/item-at.js";
-import { Access, LinkRelations } from "../../domains/resources.js";
+import { Access, LinkRelations, type AccessLevel } from "../../domains/resources.js";
 import { REFUSAL_CAUSE, REMEDY } from "../../domains/refusal-terms.js";
 import { refusalOf } from "../../test/refusals.js";
 
@@ -81,6 +92,24 @@ describe("eventsAffectLabel", () => {
 	it("without a label, any quad is relevant (unscoped view); an empty batch is not", () => {
 		expect(eventsAffectLabel([quadEvent("Letter")])).toBe(true);
 		expect(eventsAffectLabel([])).toBe(false);
+	});
+});
+
+describe("the level a quad observation is sent at", () => {
+	const at = (accessLevel: AccessLevel, subject: string): TQuad => ({ ...quad(subject, "v", "FieldReport", 1000), accessLevel });
+
+	it("is the level of the quads it holds: a unit that changed quads of two levels has an observation of each, so a follower receives each change its read level allows", () => {
+		const [shown, withheld, alsoShown] = [at(Access.public, "r1"), at(Access.private, "r2"), at(Access.public, "r3")];
+		const observations = quadObservations("unit-1", 1000, [shown, withheld, alsoShown]);
+		expect(observations.map((event) => [event.accessLevel, extractQuadsFromEvents([event])])).toEqual([
+			[Access.public, [shown, alsoShown]],
+			[Access.private, [withheld]],
+		]);
+		expect(new Set(observations.map(({ id }) => id)).size, "each observation has an id of its own").toBe(observations.length);
+	});
+
+	it("is the level whose readers read every quad it holds, where one observation holds quads of two levels", () => {
+		expect(quadObservation("unit-1", 1000, [at(Access.public, "r1"), at(Access.private, "r2")]).accessLevel).toBe(Access.private);
 	});
 });
 
