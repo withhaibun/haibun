@@ -44,7 +44,8 @@ import type { TFeatureEffects } from "../domains/feature-trace.js";
 
 export { SHARED_GRAPH };
 
-/** A term that is a reference to a variable by its name in braces. A JSON object, the empty one among them, isn't one. */
+/** A term that is a reference to a variable by its name in braces. A JSON object, the empty one among them, isn't one. The parse can't state
+ *  which a term is, since a written domain takes the same text as it stands and only actuality holds the domains. */
 const BRACED_NAME = /^\{([^{}":]+)\}$/;
 
 /** A value as a message, an event or a record states it: a secret's value is obscured. */

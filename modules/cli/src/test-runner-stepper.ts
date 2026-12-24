@@ -36,11 +36,10 @@ import { inCall, runAttributedTo } from "@haibun/core/lib/domains/capability-con
 import { persistPrincipalIndividual } from "@haibun/core/lib/domains/principal-individual.js";
 import type { TWorld } from "@haibun/core/lib/world.js";
 import { RECORDED_STATUS, type TRecordedStatus } from "@haibun/core/lib/domains/protocol.js";
-import { StepFailureSchema } from "@haibun/core/lib/actuality/domains/step-failure.js";
 import { recordTime } from "@haibun/core/lib/actuality/domains/record-time.js";
 import { PRINCIPAL_LABEL, SEQ_PATH_LABEL } from "@haibun/core/lib/domains/resources.js";
 import { recordChange } from "@haibun/core/lib/steps/domains/contract.js";
-import { SUPERVISOR_CAPABILITIES, TEST_RUN, runDomainDefinitions, runReadSchema, runStartedSchema } from "./domains/run.js";
+import { RunFailureSchema, SUPERVISOR_CAPABILITIES, TEST_RUN, runDomainDefinitions, runReadSchema, runStartedSchema } from "./domains/run.js";
 import { RUN_DOMAIN } from "@haibun/core/lib/records/domains/suite.js";
 import { bareMethodName, hostOfMethodName, hostScopedMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
 import { runRegistry } from "@haibun/core/lib/step-registry.js";
@@ -212,12 +211,13 @@ const outcomeOf = (read: z.infer<typeof runReadSchema>): TRecordedStatus =>
 
 /** The products of readTestRun and testRunPassed: the test run's output since the last read, and its status. */
 const TestRunReadSchema = z.object({ run: z.string(), status: z.string(), exitCode: z.number().nullable(), output: z.string() });
-/** The products of examineTestRun: how the test run ended, each failed step, its report path, and its feature and step
+/** The products of examineTestRun: how the test run ended, each failed step, the images it captured, its report path, and its feature and step
  *  counts. */
 const TestRunExaminedSchema = z.object({
 	run: z.string(),
 	status: z.string(),
-	failures: z.array(StepFailureSchema),
+	failures: z.array(RunFailureSchema),
+	images: z.array(z.string()),
 	report: z.string().optional(),
 	steps: z.number().optional(),
 	features: z.number().optional(),
@@ -396,15 +396,15 @@ export default class TestRunnerStepper extends AStepper implements IHasOptions, 
 				gwta: `examine the test run`,
 				capability: SUPERVISOR_CAPABILITIES.read,
 				description:
-					"Examine the test run in flight or else the last test run started since beginAsk: how it ended, each step it recorded as failed with the seqPath of the failure, and the path of its report. Each field comes from the test run's own events, as the supervisor read them. Output formatted for a person doesn't carry step events, so its feature and step counts are zero, and the report shows the outcome.",
+					"Examine the test run in flight or else the last test run started since beginAsk: how it ended, each step that failed with its seqPath and the id of its SeqPath record, which a note on the finding names, the paths of the latest images it captured, and the path of its report. Each field comes from the test run's own events, as the supervisor read them. Output formatted for a person doesn't carry step events, so its feature and step counts are zero, and the report shows the outcome.",
 				contract: { actionType: OUTSIDE_ACTION.check, products: DOMAIN_TEST_RUN_EXAMINED, changes: [] },
 				action: async () => {
 					const tracked = this.inFlight ?? this.runsThisAsk.at(-1);
 					if (!tracked) return actionNotOK(this.nothingToRead("examine"));
 					const read = await this.callSupervisor(runReadSchema, SUPERVISOR.read, { run: tracked.id, cursor: tracked.cursor });
 					if (read.ok === false) return actionNotOK(read.why);
-					const { failures, report, steps, features, total, saturated } = read.products;
-					return actionOKWithProducts({ run: tracked.id, status: outcomeOf(read.products), failures, report, steps, features, total, saturated });
+					const { failures, images, report, steps, features, total, saturated } = read.products;
+					return actionOKWithProducts({ run: tracked.id, status: outcomeOf(read.products), failures, images, report, steps, features, total, saturated });
 				},
 			},
 			askTestRun: {

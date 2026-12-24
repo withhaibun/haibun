@@ -3,11 +3,11 @@ import nodeFS from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { READ_AS_STARTED, type TEndedTrace } from "@haibun/core/lib/actuality/domains/feature-trace.js";
-import { SEQ_PATH_EDGE, SEQ_PATH_FIELD } from "@haibun/core/lib/actuality/domains/seq-path.js";
+import { formatRecordName, parseRecordName, SEQ_PATH_EDGE, SEQ_PATH_FIELD, stepLine } from "@haibun/core/lib/actuality/domains/seq-path.js";
 import { SOURCE_VERSION_LABEL, STORE_READ_LABEL } from "@haibun/core/lib/domains/record-labels.js";
 import { EARL_LABEL } from "@haibun/core/lib/domains/earl.js";
 import { MAX_PAGE_ROWS } from "@haibun/core/lib/domains/hypermedia.js";
-import { EVENT_TYPE, STATUS } from "@haibun/core/lib/domains/protocol.js";
+import { EVENT_TYPE, RECORDED_STATUS, STATUS } from "@haibun/core/lib/domains/protocol.js";
 import { AccessQuery, SEQ_PATH_LABEL } from "@haibun/core/lib/domains/resources.js";
 import { readUpTo } from "@haibun/core/lib/records/pipelines/record-reads.js";
 import { referencedIds } from "@haibun/core/lib/records/domains/unit.js";
@@ -107,5 +107,20 @@ describe("the trace the store keeps of a config's feature", () => {
 			(await recordedIn(ofOther))?.features.map(({ trace }) => trace.path),
 			"the other config holds its own trace of a",
 		).toEqual([A]);
+	});
+
+	it("holds the record of the line a feature failed at, part of the record that holds the line, and none of a line that completed", async () => {
+		const { dir, config } = aCheckout(["features/a.feature"]);
+		const v = await verifiedIn(dir, config);
+		const why = "answer is ready, not other";
+		await recordRun(v, config, STATUS.failed, [{ ...ran(v, A, STATUS.failed), steps: 3, failed: why }], 1000);
+		const lines = (await recordsOf(v, SEQ_PATH_LABEL)).filter((level) => level[SEQ_PATH_FIELD.actualityLevel] === EVENT_TYPE.step);
+		expect(lines.map(stepLine), "the line's text, how it ended and when").toEqual([
+			{ text: "step 3", status: RECORDED_STATUS.failed, error: why, began: new Date(1006).toISOString(), ended: new Date(1007).toISOString(), tookMs: 1 },
+		]);
+		const [line] = lines;
+		const name = parseRecordName(String(line?.[SEQ_PATH_FIELD.id]));
+		expect(name?.path, "its id names its seqPath").toEqual([1, 1, 1, 3]);
+		expect(line?.[SEQ_PATH_EDGE.isPartOf], "the record of its scenario").toBe(formatRecordName({ actuality: String(name?.actuality), path: [0, 1, 1] }));
 	});
 });

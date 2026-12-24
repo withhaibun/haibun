@@ -93,7 +93,17 @@ import type { TFeatureStep } from "@haibun/core/lib/steps/domains/stepper.js";
 import { INSTANCE_LABEL, INSTANCE_LEVEL, instanceRecordDomainDefinition, instanceServes, instanceSubject } from "./domains/instance.js";
 import { admitOpening, inCall, runAsInstance, stepAttributedTo } from "@haibun/core/lib/domains/capability-context.js";
 import { recordedOutcome, signInOf } from "./pipelines/run-conditions.js";
-import { recordingOf, thenWrite, verifiedFields, writeLevel, writeRunRead, writeRunSubject, writeWaypointAssertions, type TRecording } from "./pipelines/run-records.js";
+import {
+	recordedFailures,
+	recordingOf,
+	thenWrite,
+	verifiedFields,
+	writeLevel,
+	writeRunRead,
+	writeRunSubject,
+	writeWaypointAssertions,
+	type TRecording,
+} from "./pipelines/run-records.js";
 import {
 	INSTANCE_DOMAIN,
 	INSTANCE_PORT_ENV,
@@ -992,16 +1002,17 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 	private async readRun(run: string, cursor: number) {
 		const held = this.startedRun("read run", run);
 		await held.writing;
-		const { actuality, report } = held.outcome;
+		const { actuality, images, report } = held.outcome;
 		return actionOKWithProducts({
 			run,
+			images,
 			status: runStatus(held),
 			exitCode: held.ended,
 			...held.tail.since(cursor),
 			features: actuality.features.length,
 			actuality: actuality.status,
 			steps: actuality.steps,
-			failures: actuality.failures,
+			failures: recordedFailures(held.naming, actuality),
 			...counted(actuality.failures.length),
 			...(report === undefined ? {} : { report }),
 		});

@@ -10,9 +10,19 @@
 import * as z from "zod";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
 import { ActualityMoveSchema, INITIAL_ACTUALITY, transition, type TActuality } from "@haibun/core/lib/actuality/machines/actuality.js";
-import type { TLevelMoved } from "@haibun/core/lib/actuality/pipelines/move-actuality.js";
+import type { TLevelMoved, TLineEnded } from "@haibun/core/lib/actuality/pipelines/move-actuality.js";
 import { failureText } from "@haibun/core/lib/actuality/derivations/step-records.js";
-import { CHECK_NO, CHECK_YES, EVENT_KIND, EVENT_TYPE, LifecycleEvent } from "@haibun/core/lib/domains/protocol.js";
+import {
+	CHECK_NO,
+	CHECK_YES,
+	EVENT_KIND,
+	EVENT_TYPE,
+	isHandedOutEvent,
+	isNestedEvent,
+	LIFECYCLE_STAGE,
+	LifecycleEvent,
+	type TStepEvent,
+} from "@haibun/core/lib/domains/protocol.js";
 import { type TApplying, type TWaypointReached, withStepEvent } from "../derivations/run-assertions.js";
 
 /**
@@ -49,16 +59,36 @@ export function runEvents(output: string): TRunEvent[] {
 }
 
 /**
- * What a supervised run has emitted so far: the state the actuality machine reaches over its events, the lines open that apply a
- * waypoint's rule, and its report path. A run that InstanceStepper starts emits events because `runEnvironment` sets NDJSON output. The
+ * What a supervised run has emitted so far: the state the actuality machine reaches over its events, when each open line began, the lines
+ * open that apply a waypoint's rule, the paths of the latest images it captured, up to IMAGES_KEPT, and its report path. A run that InstanceStepper starts emits events because `runEnvironment` sets NDJSON output. The
  * report is the path in the latest HTML artifact event, or the last HTML file URL in the output. `pending` holds the line a read ended within.
  */
-export type TRunOutcome = { actuality: TActuality; applying: TApplying; report?: string; pending: string };
+export type TRunOutcome = { actuality: TActuality; began: Map<string, number>; applying: TApplying; images: readonly string[]; report?: string; pending: string };
 
-export const emptyOutcome = (): TRunOutcome => ({ actuality: INITIAL_ACTUALITY, applying: new Map(), pending: "" });
+/** The most image paths an outcome keeps, so a run that captures one at each step stays within what a read returns. */
+export const IMAGES_KEPT = 20;
 
-/** What a chunk of a run's output moved: each level above a step that the machine moved, and each waypoint a line reached. */
-export type TRunRead = { moved: TLevelMoved[]; reached: TWaypointReached[] };
+export const emptyOutcome = (): TRunOutcome => ({ actuality: INITIAL_ACTUALITY, began: new Map(), applying: new Map(), images: [], pending: "" });
+
+/** What a chunk of a run's output moved: each level above a step that the machine moved, each waypoint a line reached, and each line
+ *  that wasn't nested or handed out and that reached a waypoint or failed. */
+export type TRunRead = { moved: TLevelMoved[]; reached: TWaypointReached[]; lines: TLineEnded[] };
+
+export const emptyRead = (): TRunRead => ({ moved: [], reached: [], lines: [] });
+
+/** Takes a step's event into `outcome`: when an open line began, and the waypoint its end reached, which `read` receives with the line's
+ *  end where the line reached a waypoint or `failed`. */
+function readStepEvent(outcome: TRunOutcome, event: TStepEvent, failed: boolean, read: TRunRead): void {
+	const { applying, reached } = withStepEvent(outcome.applying, event);
+	outcome.applying = applying;
+	if (reached !== undefined) read.reached.push(reached);
+	if (event.stage === LIFECYCLE_STAGE.start) return void outcome.began.set(event.id, event.timestamp);
+	const began = outcome.began.get(event.id);
+	outcome.began.delete(event.id);
+	if (isNestedEvent(event) || isHandedOutEvent(event) || (reached === undefined && !failed)) return;
+	if (began === undefined) throw new Error(`the line ${event.id} ended, but no event states its start. Send a line's start event before its end event.`);
+	read.lines.push({ ended: event, began });
+}
 
 /** The first step of a run's actuality that failed as the actuality's own failure, as its id, its text and why it failed. */
 export const firstFailure = ({ failures }: TActuality): string | undefined => (failures[0] === undefined ? undefined : failureText(failures[0]));
@@ -83,27 +113,28 @@ export function endedLine(label: string, actuality: TActuality, ended: number, {
 }
 
 /**
- * Reads one event of a run into its outcome, and adds to `read` the move of a level above a step that the machine took, and the waypoint
- * a line reached. A supervisor reads each event of its child's output, and a direct run each event its own actuality emits.
+ * Reads one event of a run into its outcome, and adds to `read` the move of a level above a step that the machine took, the waypoint
+ * a line reached, and the line. A supervisor reads each event of its child's output, and a direct run each event its own actuality emits.
  */
 export function readRunEvent(outcome: TRunOutcome, event: unknown, read: TRunRead): void {
 	const parsed = RunEventSchema.safeParse(event);
 	if (!parsed.success) return;
 	const { data } = parsed;
-	if (data.kind === "artifact" && data.artifactType === "html" && typeof data.path === "string") outcome.report = data.path;
+	if (data.kind === EVENT_KIND.artifact && typeof data.path === "string") {
+		if (data.artifactType === "html") outcome.report = data.path;
+		if (data.artifactType === "image") outcome.images = [...outcome.images, data.path].slice(-IMAGES_KEPT);
+	}
 	if (data.kind !== EVENT_KIND.lifecycle) return;
 	// A level's event moves the machine. A feature start appears twice, once as an event and once from the console formatter,
 	// and the machine holds the feature once.
 	const move = ActualityMoveSchema.safeParse(data);
 	if (!move.success) return;
+	const after = transition(outcome.actuality, move.data);
 	if (move.data.type === EVENT_TYPE.step) {
 		const step = LifecycleEvent.parse(data);
 		if (step.type !== EVENT_TYPE.step) throw new Error(`a run's step event ${move.data.id} doesn't parse as a step's event`);
-		const applied = withStepEvent(outcome.applying, step);
-		outcome.applying = applied.applying;
-		if (applied.reached !== undefined) read.reached.push(applied.reached);
+		readStepEvent(outcome, step, after.failures.length > outcome.actuality.failures.length, read);
 	}
-	const after = transition(outcome.actuality, move.data);
 	if (after !== outcome.actuality && move.data.type !== EVENT_TYPE.step) {
 		if (data.timestamp === undefined) throw new Error(`a run's ${move.data.type} ${move.data.stage} of ${move.data.id} has no timestamp, and every lifecycle event must have one`);
 		read.moved.push({ move: move.data, after, timestamp: data.timestamp });
@@ -119,7 +150,7 @@ export function readRunEvent(outcome: TRunOutcome, event: unknown, read: TRunRea
  * `pending`, an event that spans two reads would be dropped without an error.
  */
 export function readRunOutput(outcome: TRunOutcome, output: string): TRunRead {
-	const read: TRunRead = { moved: [], reached: [] };
+	const read = emptyRead();
 	const lines = (outcome.pending + output).split("\n");
 	// A split returns at least one part, and its last part is the line the read ended within.
 	outcome.pending = itemAt(lines, lines.length - 1);

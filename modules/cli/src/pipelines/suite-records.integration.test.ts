@@ -19,7 +19,7 @@ import { gitEnv } from "@haibun/core/lib/adapters/listed-files.js";
 import { EARL_LABEL, EARL_OUTCOME, earlDomainDefinitions, TEST_CASE_KIND, TEST_SUBJECT_EDGE, TEST_SUBJECT_KIND } from "@haibun/core/lib/domains/earl.js";
 import { registerDomains } from "@haibun/core/lib/domains/domains.js";
 import { MAX_PAGE_ROWS } from "@haibun/core/lib/domains/hypermedia.js";
-import { RECORDED_STATUS, STATUS, VERDICT } from "@haibun/core/lib/domains/protocol.js";
+import { RECORDED_STATUS, STATUS, SUBSTEP_LEVEL, VERDICT } from "@haibun/core/lib/domains/protocol.js";
 import { SEQ_PATH_LABEL, AccessQuery } from "@haibun/core/lib/domains/resources.js";
 import { FeatureVariables } from "@haibun/core/lib/actuality/pipelines/feature-variables.js";
 import { SqliteQuadLayer, storeFullStatement } from "@haibun/core/lib/records/adapters/sqlite-quad-layer.js";
@@ -73,6 +73,7 @@ const TRACE_OF_FEATURE: TEndedTrace = {
 /** A line of a run's output that states one event, as a run that writes its events emits it. */
 const event = (fields: Record<string, unknown>) => `${JSON.stringify({ kind: "lifecycle", timestamp: 1_700_000_000_000, ...fields })}\n`;
 const stepAt = (id: string, line: string, stepperName: string, actionName: string) => ({ id, type: "step", in: line, stepperName, actionName });
+const beneath = (...of: Parameters<typeof stepAt>) => ({ ...stepAt(...of), level: SUBSTEP_LEVEL });
 
 /** The events of a run of one feature whose one scenario reaches a waypoint, whose proof is refuted, then holds once its wayfare ran. */
 const RUN_OF_A_WAYPOINT = [
@@ -80,9 +81,9 @@ const RUN_OF_A_WAYPOINT = [
 	event({ id: "feat-1", type: "feature", stage: "start", status: STATUS.running, featurePath: FEATURE, featureName: "/features/a" }),
 	event({ id: "feat-1.scen-1", type: "scenario", stage: "start", status: STATUS.running, scenarioName: "ensure" }),
 	event({ ...stepAt("0.1.1.2", "Runs are counted", WAYFARE_STEPPER, READING.apply), stage: "start", status: STATUS.running }),
-	event({ ...stepAt("0.1.1.2.1", 'variable runs is "1"', "VariablesStepper", "is"), stage: "end", status: STATUS.failed, verdict: VERDICT.refuted, error: "runs is 0" }),
-	event({ ...stepAt("0.1.1.2.2", "set runs to runs + 1", "VariablesStepper", "set"), stage: "end", status: STATUS.completed, verdict: VERDICT.proved }),
-	event({ ...stepAt("0.1.1.2.3", 'variable runs is "1"', "VariablesStepper", "is"), stage: "end", status: STATUS.completed, verdict: VERDICT.proved }),
+	event({ ...beneath("0.1.1.2.1", 'variable runs is "1"', "VariablesStepper", "is"), stage: "end", status: STATUS.failed, verdict: VERDICT.refuted, error: "runs is 0" }),
+	event({ ...beneath("0.1.1.2.2", "set runs to runs + 1", "VariablesStepper", "set"), stage: "end", status: STATUS.completed, verdict: VERDICT.proved }),
+	event({ ...beneath("0.1.1.2.3", 'variable runs is "1"', "VariablesStepper", "is"), stage: "end", status: STATUS.completed, verdict: VERDICT.proved }),
 	event({ ...stepAt("0.1.1.2", "Runs are counted", WAYFARE_STEPPER, READING.apply), stage: "end", status: STATUS.completed, verdict: VERDICT.proved }),
 	event({ id: "feat-1.scen-1", type: "scenario", stage: "end", status: STATUS.completed, scenarioName: "ensure" }),
 	event({

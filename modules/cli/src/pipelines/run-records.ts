@@ -1,21 +1,24 @@
 /**
  * Writes the records of a config's run from its events, which a supervisor reads from its child's output and a direct run from its own
  * actuality: the records of its levels, each feature's with its trace, the config as the EARL test subject, an EARL assertion of how each
- * feature ended, made by the feature's level record, and an EARL assertion of each waypoint a line reached, made by the record of that line
- * in the run's actuality. Each assertion is written through the one EARL writer, `writeEachEarlAssertions`.
+ * feature ended, made by the feature's level record, and an EARL assertion of each waypoint a line reached, made by the record of that line.
+ * Each line of the run's own that failed or reached a waypoint has a record too, so a note or an assertion of it refers to a record this
+ * store holds. Each assertion is written through the one EARL writer, `writeEachEarlAssertions`.
  */
+import type { TActuality } from "@haibun/core/lib/actuality/machines/actuality.js";
+import type { TRunFailure } from "../domains/run.js";
 import type { TRunSubject } from "../domains/run-subject.js";
 import * as z from "zod";
 import { EARL_LABEL, TEST_SUBJECT_EDGE, waypointTestCase, type TStatedSubject } from "@haibun/core/lib/domains/earl.js";
 import { EVENT_TYPE, LIFECYCLE_STAGE, type TRecordedStatus } from "@haibun/core/lib/domains/protocol.js";
 import { sharedTestCaseLevel, writeEachEarlAssertions } from "@haibun/core/lib/records/pipelines/earl-assertions.js";
 import { ACCESS_BROADEST_FIRST, type AccessLevel } from "@haibun/core/lib/domains/access-levels.js";
-import { parseSeqPath, SEQ_PATH_FIELD, stepRecordOf } from "@haibun/core/lib/seq-path.js";
+import { SEQ_PATH_FIELD } from "@haibun/core/lib/seq-path.js";
 import type { IQuadStore } from "@haibun/core/lib/steps/ports.js";
 import { referenceTo } from "@haibun/core/lib/records/domains/unit.js";
 import { removeSupersededTraces } from "@haibun/core/lib/actuality/pipelines/recorded-evidence.js";
-import { writeLevelRecord, type TLevelMoved, type TLevelRecords } from "@haibun/core/lib/actuality/pipelines/move-actuality.js";
-import type { TLevelNaming, TStepRecord } from "@haibun/core/lib/actuality/derivations/step-records.js";
+import { writeLevelRecord, writeLineRecords, type TLevelMoved, type TLevelRecords } from "@haibun/core/lib/actuality/pipelines/move-actuality.js";
+import { lineRecordId, type TLevelNaming, type TStepRecord } from "@haibun/core/lib/actuality/derivations/step-records.js";
 import { callLevelOf, runAsInstance } from "@haibun/core/lib/domains/capability-context.js";
 import { actualityDigest, digestFields, type TDigest } from "@haibun/core/lib/domains/digest.js";
 import { EVENT_KIND } from "@haibun/core/lib/domains/protocol.js";
@@ -23,7 +26,7 @@ import { SEQ_PATH_EDGE } from "@haibun/core/lib/actuality/domains/seq-path.js";
 import type { TExternal } from "@haibun/core/lib/actuality/domains/feature-trace.js";
 import type { IEventLogger } from "@haibun/core/lib/steps/ports.js";
 import { endedAcross, FEATURE_ENDS, featureAssertions, waypointAssertions, type TWaypointReached } from "../derivations/run-assertions.js";
-import { emptyOutcome, readRunEvent, type TRunRead } from "./run-outcome.js";
+import { emptyOutcome, emptyRead, readRunEvent, type TRunRead } from "./run-outcome.js";
 
 /** The level a record of `type` is written at by the call in progress: the level its line states, else the broadest the call may write. */
 const levelOf = (type: string): AccessLevel => callLevelOf({ type, levels: ACCESS_BROADEST_FIRST });
@@ -89,12 +92,6 @@ export async function writeRecordedResults(store: IQuadStore, results: readonly 
  *  actuality `naming` names. */
 export async function writeWaypointAssertions(store: IQuadStore, subject: TStatedSubject, naming: TLevelNaming, reached: readonly TWaypointReached[], at: string): Promise<void> {
 	if (reached.length === 0) return;
-	const recordOf = (seqPath: string): string => {
-		const path = parseSeqPath(seqPath);
-		const featureNum = path?.[1];
-		if (path === null || featureNum === undefined) throw new Error(`the line ${seqPath} reached a waypoint, but its seqPath has no feature number`);
-		return stepRecordOf({ key: naming.key, featureNum }, path);
-	};
 	// An assertion is written at its writer's level, which `levelOf` reads from the call in progress.
 	const level = levelOf(EARL_LABEL.assertion);
 	const asserted = await Promise.all(
@@ -102,7 +99,7 @@ export async function writeWaypointAssertions(store: IQuadStore, subject: TState
 			waypointAssertions(
 				leveledSubject(subject),
 				one,
-				recordOf(one.seqPath),
+				lineRecordId(naming, one.seqPath),
 				level,
 				await sharedTestCaseLevel(store, { label: EARL_LABEL.testCase, id: waypointTestCase(one.outcome).id }, level),
 			),
@@ -153,9 +150,14 @@ async function supersedeTraces(store: IQuadStore, held: TRecording, { move }: TL
 	await removeSupersededTraces(store, { machine, config: held.subject.id }, latest);
 }
 
+/** Each failure of the actuality `naming` names, with the id of its line's record. */
+export const recordedFailures = (naming: TLevelNaming, { failures }: TActuality): TRunFailure[] =>
+	failures.map((failure) => ({ ...failure, record: lineRecordId(naming, failure.id) }));
+
 /** Writes the records of what a read of a run's events moved and reached into `store`, each after the writes before it. */
-export function writeRunRead(store: IQuadStore, held: TRecording, { moved, reached }: TRunRead, at: () => string): void {
+export function writeRunRead(store: IQuadStore, held: TRecording, { moved, reached, lines }: TRunRead, at: () => string): void {
 	for (const level of moved) writeLevel(store, held, level, at);
+	if (lines.length > 0) thenWrite(held, () => writeLineRecords(store, lines, held.naming));
 	if (reached.length > 0) thenWrite(held, () => writeWaypointAssertions(store, held.subject, held.naming, reached, at()));
 }
 
@@ -177,7 +179,7 @@ export function recordEvents(events: IEventLogger, store: IQuadStore, recording:
 	thenWrite(recording, () => writeRunSubject(store, recording.subject, at()));
 	events.subscribe(
 		(event) => {
-			const read: TRunRead = { moved: [], reached: [] };
+			const read = emptyRead();
 			readRunEvent(outcome, event, read);
 			writeRunRead(store, recording, read, at);
 		},

@@ -747,6 +747,7 @@ describe("the records of a run's levels", () => {
 		const { say } = s.hold("a-run");
 		say(event({ id: "actuality", type: "actuality", stage: "start", status: "running", in: "/tests" }));
 		say(event({ id: "feat-1", type: "feature", stage: "start", status: "running", featurePath: "/features/a.feature", featureName: "a" }));
+		say(event({ id: "0.1.0.1", type: "step", stage: "start", status: "running", in: "a step" }));
 		say(event({ id: "0.1.0.1", type: "step", stage: "end", status: "failed", verdict: "refuted", in: "a step", error: "it failed" }));
 		say(event({ id: "feat-1", type: "feature", stage: "end", status: "failed", featurePath: "/features/a.feature", featureName: "a" }));
 		say(event({ id: "feat-2", type: "feature", stage: "start", status: "running", featurePath: "/features/b.feature", featureName: "b" }));
@@ -759,6 +760,7 @@ describe("the records of a run's levels", () => {
 		expect(records.map((r) => [r[SEQ_PATH_FIELD.id], r[SEQ_PATH_FIELD.stepText], r[SEQ_PATH_FIELD.actionStatus], r[SEQ_PATH_EDGE.isPartOf], r[SEQ_PATH_FIELD.error]])).toEqual([
 			[`${key}-0`, "/tests", RECORDED_STATUS.stopped, undefined, undefined],
 			[`${key}-1.0.1.0`, "a", RECORDED_STATUS.failed, `${key}-0`, "0.1.0.1: a step (it failed)"],
+			[`${key}-1.0.1.0.1`, "a step", RECORDED_STATUS.failed, `${key}-1.0.1.0`, "it failed"],
 			[`${key}-2.0.2.0`, "b", RECORDED_STATUS.stopped, `${key}-0`, undefined],
 			[`${key}-2.0.2.1`, "first", RECORDED_STATUS.stopped, `${key}-2.0.2.0`, undefined],
 		]);
@@ -807,6 +809,7 @@ describe("launching an instance", () => {
 	it("refuses a child whose step fails before it serves, naming the step and its message, without waiting for a deadline", async () => {
 		const { started, say, where } = launching(notListening);
 		say(STARTED);
+		say({ id: "0.1.0.1", type: "step", stage: "start", status: "running", in: "index the files in t" });
 		say({ id: "0.1.0.1", type: "step", stage: "end", status: "failed", verdict: "refuted", in: "index the files in t", error: "t doesn't exist" });
 		expect((await started).errorMessage).toContain(instanceFailedRefusal(where, "0.1.0.1: index the files in t (t doesn't exist)"));
 	});

@@ -3,7 +3,7 @@
  * record of each level its events move, with each feature's trace, so a test states the evidence a later run reads.
  */
 import { TEST_SUBJECT_KIND } from "@haibun/core/lib/domains/earl.js";
-import { randomUUID } from "node:crypto";
+import { randomInt } from "node:crypto";
 import { EVENT_KIND, EVENT_TYPE, LIFECYCLE_STAGE, STATUS, VERDICT } from "@haibun/core/lib/domains/protocol.js";
 import type { TEndedTrace, TUntested } from "@haibun/core/lib/actuality/domains/feature-trace.js";
 import { execFileSync } from "node:child_process";
@@ -18,7 +18,7 @@ import type { TRecordedEvidence } from "@haibun/core/lib/actuality/domains/recor
 import type { IQuadStore } from "@haibun/core/lib/steps/ports.js";
 import { verifiedWithEvidence } from "../pipelines/group-evidence.js";
 import { cliPorts, supervisorPorts } from "../root.js";
-import { emptyOutcome, readRunEvent, type TRunRead } from "../pipelines/run-outcome.js";
+import { emptyOutcome, emptyRead, readRunEvent } from "../pipelines/run-outcome.js";
 import { recordingOf, thenWrite, verifiedFields, writeRunRead, writeRunSubject } from "../pipelines/run-records.js";
 
 /** Creates a git checkout of a config that loads no steppers and holds a file of each feature of `features`, by its path from the checkout,
@@ -58,13 +58,14 @@ export async function verifiedIn(dir: string, config: string, more: Partial<Para
 	return v;
 }
 
-/** How a feature of a recorded run ended: its path, its status, the steps that ended within it, how long it took in milliseconds, and its
+/** How a feature of a recorded run ended: its path, its status, the steps that ended within it, why its last step failed where that step did, how long it took in milliseconds, and its
  *  trace and why it was left untested, where it states them. A feature without a stated trace read each dependency and its own file at
  *  the digests the verification read, and its effects aren't stated to stay in the store. */
 export type TFeatureRun = {
 	path: string;
 	status: typeof STATUS.completed | typeof STATUS.failed | typeof STATUS.untested;
 	steps?: number;
+	failed?: string;
 	tookMs?: number;
 	trace?: TEndedTrace;
 	untested?: TUntested;
@@ -73,21 +74,27 @@ export type TFeatureRun = {
 /** The trace of a feature that read each dependency `v` read and its own file at the digest `v` read of it. */
 const readsState = (v: TVerification, at: string): TEndedTrace => ({ sources: v.digest, used: {}, generated: [], recorded: false, source: v.sources[at] });
 
+/** The bound of the number that keys a recorded run, as the time a process began keys its actuality. */
+const MAX_KEY = 2 ** 47;
+
 /** The lifecycle events of a run that starts at `began`, runs `features` in order and ends as `status`, each a millisecond after the last. */
 function runEvents(v: TVerification, status: string, features: readonly TFeatureRun[], began: number): Record<string, unknown>[] {
 	let at = began;
 	const event = (fields: Record<string, unknown>) => ({ kind: EVENT_KIND.lifecycle, timestamp: at++, ...fields });
 	const actuality = { id: EVENT_TYPE.actuality, type: EVENT_TYPE.actuality };
 	const started = event({ ...actuality, stage: LIFECYCLE_STAGE.start, status: STATUS.running, in: v.bases });
-	const ran = features.flatMap(({ path, status: ended, steps = 0, tookMs, trace = readsState(v, path), untested }, n) => {
+	const ran = features.flatMap(({ path, status: ended, steps = 0, failed, tookMs, trace = readsState(v, path), untested }, n) => {
 		const feature = { id: `feat-${n + 1}`, type: EVENT_TYPE.feature, featurePath: path, featureName: path };
 		const step = (k: number, stage: string) => ({
 			id: `${n + 1}.1.1.${k + 1}`,
 			type: EVENT_TYPE.step,
 			in: `step ${k + 1}`,
 			stage,
-			status: stage === LIFECYCLE_STAGE.end ? STATUS.completed : STATUS.running,
-			verdict: VERDICT.proved,
+			...(stage === LIFECYCLE_STAGE.start
+				? { status: STATUS.running }
+				: failed !== undefined && k === steps - 1
+					? { status: STATUS.failed, verdict: VERDICT.refuted, error: failed }
+					: { status: STATUS.completed, verdict: VERDICT.proved }),
 		});
 		const begun = event({ ...feature, stage: LIFECYCLE_STAGE.start, status: STATUS.running });
 		const within = Array.from({ length: steps }, (_, k) => [event(step(k, LIFECYCLE_STAGE.start)), event(step(k, LIFECYCLE_STAGE.end))]).flat();
@@ -105,14 +112,14 @@ export const recordRun = (v: TVerification, config: string, status: string, feat
 /** Writes a run of the config file `config` against `v` into `store`, as recordRun writes it into the store `v` names. */
 export async function recordRunIn(store: IQuadStore, v: TVerification, config: string, status: string, features: readonly TFeatureRun[], began = Date.now()): Promise<number> {
 	const subject = supervisorPorts.runSubject(config, TEST_SUBJECT_KIND.config);
-	const recording = recordingOf({ key: randomUUID(), hostId: 0 }, verifiedFields(v, subject), subject);
+	const recording = recordingOf({ key: String(randomInt(MAX_KEY)), hostId: 0 }, verifiedFields(v, subject), subject);
 	const events = runEvents(v, status, features, began);
 	const ended = Number(events.at(-1)?.timestamp);
 	const at = () => new Date(ended).toISOString();
 	thenWrite(recording, () => writeRunSubject(store, subject, at()));
 	const outcome = emptyOutcome();
 	for (const event of events) {
-		const read: TRunRead = { moved: [], reached: [] };
+		const read = emptyRead();
 		readRunEvent(outcome, event, read);
 		writeRunRead(store, recording, read, at);
 	}

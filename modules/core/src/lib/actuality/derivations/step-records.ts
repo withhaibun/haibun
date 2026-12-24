@@ -2,12 +2,24 @@
  * A step's record: the SeqPath individual a step writes once at its start and once at its end. Its start states every
  * field a reader requires, and its end is its start with how it ended, so each is one write.
  */
-import { HYPERMEDIA, RECORDED_STATUS, STATUS, stepLevel, type TActualityLevel, type TRecordedStatus, type TVerdict, EVENT_TYPE, LIFECYCLE_STAGE } from "../../domains/protocol.js";
+import {
+	HYPERMEDIA,
+	isNestedEvent,
+	RECORDED_STATUS,
+	STATUS,
+	stepLevel,
+	type TActualityLevel,
+	type TRecordedStatus,
+	type TStepEndEvent,
+	type TVerdict,
+	EVENT_TYPE,
+	LIFECYCLE_STAGE,
+} from "../../domains/protocol.js";
 import type { TFeatureStep } from "../../steps/domains/stepper.js";
 import { LinkRelations, type AccessLevel } from "../../domains/resources.js";
 import { itemAt } from "../../domains/item-at.js";
 import type { TWorld } from "../domains/world.js";
-import { SEQ_PATH_EDGE, SEQ_PATH_FIELD, calledOf, actualityFeatureOf, formatRecordName, levelPath, type TRecordName } from "../domains/seq-path.js";
+import { SEQ_PATH_EDGE, SEQ_PATH_FIELD, calledOf, actualityFeatureOf, formatRecordName, levelPath, parseSeqPath, type TRecordName } from "../domains/seq-path.js";
 import type { TActuality, TActualityMove } from "../machines/actuality.js";
 import type { TStepFailure } from "../domains/step-failure.js";
 import { actsAsItself, isNested, type TCallContext } from "../../domains/capability-context.js";
@@ -178,6 +190,46 @@ function levelAt(move: TActualityMove, after: TActuality, naming: TLevelNaming):
 	return { name: levelName(naming, featureNum, ordinal), heading: scenario.name, source: feature.path, partOf: levelName(naming, featureNum, 0), ...precededBy };
 }
 
+/** The recorded status of a move that ends `what`. Throws for a status that isn't an end. */
+function endedStatus(what: string, status: string | undefined): TRecordedStatus {
+	const recorded = Object.entries(RECORDED_STATUS).find(([word]) => word === status && word !== STATUS.running)?.[1];
+	if (recorded === undefined) throw new Error(`the ${what} ended with the status ${status}, which isn't a status a level can end with`);
+	return recorded;
+}
+
+/** The name of the record of the line at `seqPath`, and of the record of the level that holds it. Throws where the seqPath doesn't name a line of a level. */
+function lineNames(naming: TLevelNaming, seqPath: string): { name: TRecordName; partOf: TRecordName } {
+	const path = parseSeqPath(seqPath);
+	const [, featureNum, scenario] = path ?? [];
+	if (path === null || featureNum === undefined || scenario === undefined) throw new Error(`the line ${seqPath} has no feature number or no scenario number in its seqPath`);
+	return { name: { actuality: actualityFeatureOf({ key: naming.key, featureNum }), path }, partOf: levelName(naming, featureNum, scenario) };
+}
+
+/** The id of the record of the line at `seqPath` in the actuality `naming` names. */
+export const lineRecordId = (naming: TLevelNaming, seqPath: string): string => formatRecordName(lineNames(naming, seqPath).name);
+
+/**
+ * The record of a line another process ran, from the event that ended it and the time it began, as a reader of that process's events writes
+ * it. The process's own dispatch writes the whole record in its own store, and the event states what this one holds.
+ */
+export function lineRecord(ended: TStepEndEvent, began: number, naming: TLevelNaming, accessLevel: AccessLevel): TStepRecord {
+	const { name, partOf } = lineNames(naming, ended.id);
+	const { stepperName, actionName } = ended;
+	const started: TStepRecord = {
+		[SEQ_PATH_FIELD.id]: formatRecordName(name),
+		[SEQ_PATH_FIELD.actuality]: name.actuality,
+		[SEQ_PATH_FIELD.stepText]: ended.in,
+		[SEQ_PATH_FIELD.actionStatus]: RECORDED_STATUS.running,
+		[SEQ_PATH_FIELD.generatedAtTime]: new Date(began).toISOString(),
+		[SEQ_PATH_FIELD.level]: stepLevel(isNestedEvent(ended)),
+		[SEQ_PATH_FIELD.actualityLevel]: EVENT_TYPE.step,
+		[LinkRelations.ACCESS_LEVEL.rel]: accessLevel,
+		[LinkRelations.PART_OF.rel]: formatRecordName(partOf),
+		...(stepperName === undefined || actionName === undefined ? {} : { [SEQ_PATH_FIELD.called]: calledOf(stepperName, actionName) }),
+	};
+	return endRecord(started, { status: endedStatus(`line ${ended.id}`, ended.status), verdict: ended.verdict, error: ended.error }, new Date(ended.timestamp).toISOString());
+}
+
 /** Returns a feature's level record as its trace's records name it. Throws for a record that doesn't state its id, its actuality
  *  feature and its file's path, which a feature's start states. */
 export function tracedFeatureOf(record: TStepRecord): TTracedFeature {
@@ -206,8 +258,7 @@ export function levelRecord(
 	const at = new Date(timestamp).toISOString();
 	if (move.stage === LIFECYCLE_STAGE.end) {
 		if (started === undefined) throw new Error(`the ${move.type} ${move.id} ended, but there is no record of its start. Send a level's start event before its end event.`);
-		const status = Object.entries(RECORDED_STATUS).find(([word]) => word === move.status && word !== STATUS.running)?.[1];
-		if (status === undefined) throw new Error(`the ${move.type} ${move.id} ended with the status ${move.status}, which isn't a status a level can end with`);
+		const status = endedStatus(`${move.type} ${move.id}`, move.status);
 		const failed = status === RECORDED_STATUS.failed ? after : undefined;
 		const failure = move.type === EVENT_TYPE.actuality ? failed?.failures[0] : move.type === EVENT_TYPE.feature ? failed?.features.at(-1)?.firstFailure : undefined;
 		const ended = endRecord(started, { status, ...(failure === undefined ? {} : { error: failureText(failure) }) }, at);

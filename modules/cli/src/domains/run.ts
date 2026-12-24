@@ -89,6 +89,9 @@ export const SUPERVISOR_CAPABILITIES = {
 
 /** The products that starting a run and reading a run return. Both schemas are exported so a caller parses the products rather than asserting a shape. */
 export const runStartedSchema = z.object({ run: z.string(), where: z.string(), filter: z.string(), record: z.string() });
+/** A step that failed as a run's own failure, with the id of its SeqPath record in the supervisor's store. */
+export const RunFailureSchema = StepFailureSchema.extend({ record: z.string() });
+export type TRunFailure = z.infer<typeof RunFailureSchema>;
 export const runReadSchema = z.object({
 	run: z.string(),
 	status: z.string(),
@@ -103,8 +106,10 @@ export const runReadSchema = z.object({
 	/** The status of a run's actuality, as the actuality machine that read its events holds it. A standing run's
 	 *  actuality ends and its process keeps serving without exiting, so a caller waits on this status rather than on an exit. */
 	actuality: z.enum(LEVEL_STATUS),
-	/** Records step failures encountered in actuality, with step identifier, text, and error message. */
-	failures: z.array(StepFailureSchema),
+	/** Each step that failed as the actuality's own failure. */
+	failures: z.array(RunFailureSchema),
+	/** The path of each of the latest images its features captured, a page's screenshot or a graph's still. */
+	images: z.array(z.string()),
 	/** Where a run wrote its report, where it wrote one. */
 	report: z.string().optional(),
 	...CountedFields,

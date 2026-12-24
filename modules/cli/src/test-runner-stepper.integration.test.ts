@@ -8,7 +8,7 @@
  * The store is an in-memory QuadStore. The tests assert the agent's own bookkeeping and the Principal it writes. The
  * supervisor's tests assert the records of a test run's levels. They don't test a graph engine. A consumer's agent feature tests the agent loop against a live model.
  */
-import { formatSeqPath, parseSeqPath } from "@haibun/core/lib/seq-path.js";
+import { lineRecordId, type TLevelNaming } from "@haibun/core/lib/actuality/derivations/step-records.js";
 import { counted } from "@haibun/core/lib/domains/hypermedia.js";
 import { describe, expect, it, beforeEach } from "vitest";
 import TestRunnerStepper, {
@@ -23,8 +23,9 @@ import TestRunnerStepper, {
 import { notRegisteredStepRefusal } from "@haibun/core/lib/steps/pipelines/step-registry.js";
 import { answerOfRun, askParams, stepAtRun } from "./test-runner-stepper.js";
 import type { TStepDescriptor } from "@haibun/core/lib/step-discovery.js";
-import { emptyOutcome, readRunOutput, runEvents } from "./pipelines/run-outcome.js";
-import { RECORDED_STATUS, STATUS } from "@haibun/core/lib/domains/protocol.js";
+import { recordedFailures } from "./pipelines/run-records.js";
+import { emptyOutcome, IMAGES_KEPT, readRunOutput, runEvents } from "./pipelines/run-outcome.js";
+import { EVENT_KIND, RECORDED_STATUS, STATUS } from "@haibun/core/lib/domains/protocol.js";
 import { CAUSE } from "@haibun/core/lib/actuality/domains/feature-trace.js";
 import { evidenceAgainst } from "./adapters/actualities.js";
 import { planOf } from "./pipelines/plan-features.js";
@@ -58,6 +59,8 @@ import { pageBound } from "@haibun/core/lib/quad-types.js";
 
 type TResult = { ok: boolean; errorMessage?: string; refused?: TRefusalCause; remedy?: TRemedy; products?: { run: string; status: string; record: string } };
 
+/** The names of the test run's records, whose child leads its step paths with the host 0. */
+const CHILD: TLevelNaming = { key: "1", hostId: 0 };
 /** The message a read gives for a run that hasn't ended. */
 const stillRunning = (run: string | undefined): string => `the haibun run "${run}" is still running`;
 
@@ -132,10 +135,11 @@ class InstanceStepper extends AStepper implements IHasCycles {
 	private readOutcome(run: string) {
 		const status = this.ended === null ? "running" : "ended";
 		// The real supervisor moves the actuality machine with a test run's events as its output arrives. This double reads fixed output.
-		const { actuality, report } = outcomeOf(this.output);
+		const { actuality, images, report } = outcomeOf(this.output);
 		return Promise.resolve(
 			actionOKWithProducts({
 				run,
+				images,
 				status,
 				exitCode: this.ended,
 				cursor: 12,
@@ -144,7 +148,7 @@ class InstanceStepper extends AStepper implements IHasCycles {
 				features: actuality.features.length,
 				actuality: actuality.status,
 				steps: actuality.steps,
-				failures: actuality.failures,
+				failures: recordedFailures(CHILD, actuality),
 				...counted(actuality.failures.length),
 				...(report === undefined ? {} : { report }),
 			}),
@@ -379,6 +383,7 @@ describe("what a test run reports", () => {
 	const OUTPUT = [
 		"Haibun Monitor: /features/one.feature.ts",
 		'{"id":"0.1.1.1","timestamp":1,"kind":"lifecycle","stage":"end","status":"completed","verdict":"proved","type":"step","in":"set answer to ready"}',
+		'{"id":"0.1.1.2","timestamp":2,"kind":"lifecycle","stage":"start","status":"running","type":"step","in":"variable answer is other"}',
 		'{"id":"0.1.1.2","timestamp":2,"kind":"lifecycle","stage":"end","status":"failed","verdict":"refuted","type":"step","in":"variable answer is other","error":"answer is ready, not other"}',
 		'{"id":"log.1","kind":"log","level":"info","message":"shu standalone report: file:///tmp/capture/featn-1/shu.html"}',
 		'{"id":"actuality","timestamp":3,"kind":"lifecycle","stage":"end","status":"failed","type":"actuality"}',
@@ -387,7 +392,7 @@ describe("what a test run reports", () => {
 
 	it("reads a test run's events from its output and skips its console prose", () => {
 		const events = runEvents(OUTPUT);
-		expect(events).toHaveLength(4);
+		expect(events).toHaveLength(5);
 		expect(
 			events.every((e) => typeof e.kind === "string"),
 			"a line that isn't an event isn't returned",
@@ -403,6 +408,12 @@ describe("what a test run reports", () => {
 	it("reads the report path from the artifact event, or else from the test run's log line", () => {
 		expect(outcomeOf('{"kind":"artifact","artifactType":"html","path":"file:///tmp/capture/one/shu.html"}').report).toBe("file:///tmp/capture/one/shu.html");
 		expect(outcomeOf(OUTPUT).report, "a log line holds the path when an artifact event doesn't").toBe("file:///tmp/capture/featn-1/shu.html");
+	});
+
+	it("reads the paths of the latest images its features captured, up to the most an outcome keeps", () => {
+		const captured = Array.from({ length: IMAGES_KEPT + 1 }, (_, at) => `image/${at}.png`);
+		const output = captured.map((path) => JSON.stringify({ kind: EVENT_KIND.artifact, artifactType: "image", path })).join("\n");
+		expect(outcomeOf(output).images).toEqual(captured.slice(1));
 	});
 });
 
@@ -429,6 +440,7 @@ describe("examining a finished test run", () => {
 			'{"id":"feat-1","timestamp":1,"kind":"lifecycle","stage":"start","status":"running","type":"feature"}',
 			'{"id":"feat-1","timestamp":1,"kind":"lifecycle","stage":"start","status":"running","type":"feature"}',
 			'{"id":"0.1.1.1","timestamp":2,"kind":"lifecycle","stage":"end","status":"completed","verdict":"proved","type":"step","in":"a step"}',
+			'{"id":"0.1.1.2","timestamp":3,"kind":"lifecycle","stage":"start","status":"running","type":"step","in":"another"}',
 			'{"id":"0.1.1.2","timestamp":3,"kind":"lifecycle","stage":"end","status":"failed","verdict":"refuted","type":"step","in":"another","error":"it logged no"}',
 			'{"id":"feat-1","timestamp":4,"kind":"lifecycle","stage":"end","status":"failed","type":"feature"}',
 			'{"id":"actuality","timestamp":5,"kind":"lifecycle","stage":"end","status":"failed","type":"actuality"}',
@@ -439,10 +451,8 @@ describe("examining a finished test run", () => {
 			status: RECORDED_STATUS.failed,
 			steps: 2,
 			features: 1,
-			failures: [{ id: "0.1.1.2", step: "another", message: "it logged no" }],
+			failures: [{ id: "0.1.1.2", step: "another", message: "it logged no", record: lineRecordId(CHILD, "0.1.1.2") }],
 		});
-		const [failure] = (examined.products as unknown as { failures: { id: string }[] }).failures;
-		expect(formatSeqPath(parseSeqPath(String(failure?.id)) ?? []), "a failure's id is the step's seqPath, which names its record").toBe("0.1.1.2");
 	});
 
 	describe("running a test as a goal", () => {
