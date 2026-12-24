@@ -8,7 +8,7 @@ import path from "node:path";
 import { parseEnv } from "node:util";
 import { namesPackage, type TSpecl } from "@haibun/core/lib/actuality.js";
 import type { TBase, TBaseOptions, TProtoOptions } from "@haibun/core/lib/world.js";
-import { CHECK_YES, STAY, STAY_ALWAYS } from "@haibun/core/lib/domains/protocol.js";
+import { STAY, STAY_ALWAYS } from "@haibun/core/lib/domains/protocol.js";
 import { basesFrom, createSteppers, optionsByName } from "@haibun/core/lib/domains/util.js";
 import { OPTION_RUN_POLICY, OPTION_DRY_RUN, parseRunPolicyArgs, parseRunPolicyOption, type TRunPolicyConfig } from "@haibun/core/run-policy/domains/run-policy.js";
 import { loadAndValidateRunPolicy } from "@haibun/core/run-policy/pipelines/policy-file.js";
@@ -21,6 +21,7 @@ import { configFileFrom, DOTENV, getConfigFromBase, locatedBases, namedConfig, r
 import { externalDirectoriesOf } from "../domains/external-directories.js";
 import { obscuredSetting } from "@haibun/core/lib/steps/derivations/setting-secrets.js";
 import { dotenvRedactions } from "../derivations/dotenv-redactions.js";
+import { SYMBOLS } from "@haibun/core/lib/domains/symbols.js";
 
 export const OPTION_CONFIG = "--config";
 export const OPTION_CWD = "--cwd";
@@ -209,9 +210,9 @@ export async function launchReadOf(r: TRunCommand, shell: NodeJS.ProcessEnv, por
 /** Reports the recorded pass with each feature's last result and returns the exit status 0, for a group whose dependencies haven't
  *  changed since it passed. */
 function verified(bases: TBase, results: ReturnType<TCliPorts["actualities"]["lastResultsAgainst"]>): number {
-	for (const { path: featurePath, steps, tookMs } of results) console.info(`  ${CHECK_YES} ${featurePath} (${steps} steps, ${(tookMs / 1000).toFixed(1)} s)`);
+	for (const { path: featurePath, steps, tookMs } of results) console.info(`  ${SYMBOLS.passed.glyph} ${featurePath} (${steps} steps, ${(tookMs / 1000).toFixed(1)} s)`);
 	console.info(
-		`\n${CHECK_YES} ${bases.join(",")} passed${results.length > 0 ? ` (${results.length} features)` : ""}, and its dependencies haven't changed since then, so it did not run. Run without ${OPTION_ONCE} to run it anyway.\n`,
+		`\n${SYMBOLS.passed.glyph} ${bases.join(",")} passed${results.length > 0 ? ` (${results.length} features)` : ""}, and its dependencies haven't changed since then, so it did not run. Run without ${OPTION_ONCE} to run it anyway.\n`,
 	);
 	return 0;
 }

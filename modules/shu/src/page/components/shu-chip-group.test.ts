@@ -6,11 +6,12 @@ import { describe, expect, it, vi } from "vitest";
 import { counted } from "@haibun/core/lib/domains/hypermedia.js";
 import { SHU_CONCERNS } from "../../domains/concern-targets.js";
 import { SHU_TAG } from "../../domains/elements.js";
-import { CHIP_CARET, type TChip } from "./shu-chip-group.js";
+import { type TChip } from "./shu-chip-group.js";
 import { CHIP_COUNT, CHIP_COUNT_HEAD, CHIP_STATE, CHIP_STATES } from "../../domains/chip-states.js";
 import { FOLDER_TAB } from "./folder-tab-styles.js";
 import "./shu-chip-group.js";
 import { concernSelector } from "@haibun/core/lib/domains/domain-definition.js";
+import { SHU_SYMBOLS } from "../../domains/symbols.js";
 
 type TGroup = HTMLElement & {
 	chips: TChip[];
@@ -113,14 +114,14 @@ describe("a chip's two controls", () => {
 			const span = chipOf(el, id)?.querySelector(".narrowed");
 			return span === null || span === undefined ? undefined : [span.textContent.trim(), span.getAttribute("aria-description")];
 		};
-		expect([caret("Email"), caret("Person")], "both chips offer controls").toEqual([CHIP_CARET.closed, CHIP_CARET.closed]);
+		expect([caret("Email"), caret("Person")], "both chips offer controls").toEqual([SHU_SYMBOLS.collapsed.glyph, SHU_SYMBOLS.collapsed.glyph]);
 		expect([narrowed("Email"), narrowed("Person")], "only Person is narrowed").toEqual([undefined, [`${CHIP_STATES.narrowed.symbol}1`, "folder Drafts"]]);
 		expect([chipOf(el, "Note")?.querySelector(".caret"), chipOf(el, "Note")?.querySelector(".narrowed")], "a chip whose panel states counts alone shows neither").toEqual([
 			null,
 			null,
 		]);
 		await pressChip(el, "Person");
-		expect(caret("Person"), "the caret points at the open panel").toBe(CHIP_CARET.open);
+		expect(caret("Person"), "the caret points at the open panel").toBe(SHU_SYMBOLS.expanded.glyph);
 	});
 });
 
@@ -217,7 +218,7 @@ describe("a chip's states, each read without colour", () => {
 		expect(text("Agent"), "a hidden chip states no word: its box is clear and its label struck through").toBe("Agent 0/7");
 		await pressChip(el, "Action");
 		expect(text("Action"), "a selected chip states that it is current, and opening it adds that it is open").toBe(
-			`${CHIP_STATES.selected.symbol}Action 20/523 \u00B7 ${CHIP_STATES.selected.word} \u00B7 ${CHIP_STATES.opened.word} ${CHIP_CARET.open}${CHIP_STATES.narrowed.symbol}1`,
+			`${CHIP_STATES.selected.symbol}Action 20/523 \u00B7 ${CHIP_STATES.selected.word} \u00B7 ${CHIP_STATES.opened.word} ${SHU_SYMBOLS.expanded.glyph}${CHIP_STATES.narrowed.symbol}1`,
 		);
 	});
 
@@ -233,7 +234,7 @@ describe("a chip's states, each read without colour", () => {
 		const { el } = await mount(STATED);
 		const text = (id: string): string | undefined => bodyOf(el, id)?.textContent.replace(/\s+/g, " ").trim();
 		expect(text("Action"), "the selected mark, the shown of the total, the word of its state, the narrowed mark").toBe(
-			`${CHIP_STATES.selected.symbol}Action 20/523 \u00B7 ${CHIP_STATES.selected.word} ${CHIP_CARET.closed}${CHIP_STATES.narrowed.symbol}1`,
+			`${CHIP_STATES.selected.symbol}Action 20/523 \u00B7 ${CHIP_STATES.selected.word} ${SHU_SYMBOLS.collapsed.glyph}${CHIP_STATES.narrowed.symbol}1`,
 		);
 		expect(text("Agent"), "a hidden chip shows none of its records and states no word").toBe("Agent 0/7");
 		expect([chipOf(el, "Action")?.hasAttribute("data-swatch"), chipOf(el, "Agent")?.hasAttribute("data-swatch")]).toEqual([true, true]);

@@ -26,6 +26,7 @@ import { TimelineViewController } from "../controllers/timeline-view-controller.
 import { onHashChanged } from "../controllers/hash-controller.js";
 import { PAGE_DRAWER } from "../domains/settings.js";
 import "./shu-breadcrumb.js";
+import { SHU_SYMBOLS } from "../../domains/symbols.js";
 
 export const PageStripSchema = z.object({});
 
@@ -122,7 +123,14 @@ export class ShuPageStrip extends ShuElement<typeof PageStripSchema> {
 		const open = docked?.open === true;
 		// U-DECISION: the dock toggle is the shared icon control (review U6), so its expanded state and tooltip read as every other drawer's.
 		const title = open ? "Close the docked pane" : "Open the docked pane";
-		const dockToggle = iconToggle({ concern: pageConcern("dock-toggle"), glyph: open ? "▾" : "▴", title, expanded: open, disabled: !docked, press: this.#onDockToggle });
+		const dockToggle = iconToggle({
+			concern: pageConcern("dock-toggle"),
+			symbol: open ? SHU_SYMBOLS.expanded : SHU_SYMBOLS.raise,
+			title,
+			expanded: open,
+			disabled: !docked,
+			press: this.#onDockToggle,
+		});
 		return html`<div class="page-strip">
 			${this.#corners.popoverTemplate()}
 			${dockToggle}

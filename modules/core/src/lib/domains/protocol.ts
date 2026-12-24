@@ -4,6 +4,7 @@ import { CauseSchema, EndedTraceSchema, UntestedSchema, type TStoreTrace } from 
 import { MEDIA_TYPE } from "./media-types.js";
 import * as z from "zod";
 import { AccessLevelSchema } from "./resources.js";
+import { SYMBOLS, type TSymbol } from "./symbols.js";
 import type { TRemedy, TStatementRefusal } from "../transport/domains/rpc-wire.js";
 import type { TAssumedClaim } from "../records/domains/claim.js";
 import type { TActuality } from "../actuality/machines/actuality.js";
@@ -28,39 +29,6 @@ export const SHOWN_LOG_LEVELS = [...HAIBUN_LOG_LEVELS, "none"] as const;
 export const ShownLogLevelSchema = z.enum(SHOWN_LOG_LEVELS);
 export type TShownLogLevel = z.infer<typeof ShownLogLevelSchema>;
 
-/**
- * The marks form one related set. A mark varies in two visual properties, and each property carries one kind of information.
- *
- * WEIGHT indicates how much a line should interrupt a reader. Emoji-weight marks indicate an outcome, a warning or an
- * error. A reader must not miss these lines. Thin glyphs indicate frequent, unremarkable lines. A log of ordinary
- * activity then shows thin glyphs, and an exceptional line is visible among them. Under this rule an exceptional line
- * doesn't carry a thin glyph.
- *
- * SHAPE indicates what a mark reports: a verdict, a tried claim, a returned call or structure. Actuality's verdicts are
- * the check and the cross. A claim actuality tried carries the modal-logic diamond. The diamond indicates possibility,
- * not a pass or a failure. It is filled where the claim held and hollow where the claim didn't hold. A failed call that
- * actuality handed out carries the return arrow. The call failed, but actuality isn't broken. Actuality returns the
- * failure to the call's caller. The caller handles the failure. Container and flow marks are geometric because they
- * indicate structure, not an outcome.
- */
-
-// Verdicts: the outcome actuality determined. A verdict has emoji weight because a reader looks for it.
-export const CHECK_YES = "✅";
-export const CHECK_NO = "❌";
-
-// A nested call's failure is part of its line's proof, and the line's own verdict states whether the proof holds, so its
-// mark isn't a verdict mark. It carries less weight than a verdict.
-export const MAYBE_CHECK_NO = "◇";
-
-// Handed-out calls: a negative seqPath segment marks a call actuality handed out, such as a model's tool call or an RPC.
-// Actuality returns the call's failure to its caller. That failure isn't actuality failing, so its mark isn't a verdict,
-// and the line still shows a mark.
-export const RETURNED_TO_CALLER = "↩️";
-
-// BDD Structure (Geometric Containers)
-export const ICON_FEATURE = "⧇"; // Root container (High visibility)
-export const ICON_SCENARIO = "⬢"; // Concrete logic node (Solid Hex)
-
 /** Returns whether a lifecycle event is of a call nested in a line's proof. A nested call that fails doesn't fail its line:
  *  its line's own record states whether the proof holds, so a nested failure reads apart from a line's failure. */
 export function isNestedEvent(event: { level?: string }): boolean {
@@ -79,21 +47,6 @@ export function isHandedOutEvent(event: { id?: string }): boolean {
  *  states whether the proof holds. A synthetic dispatch has a negative seqPath index, and its failure is the failure of the
  *  step that dispatched it. */
 export const ownFailure = (step: { isSubStep?: boolean; seqPath?: readonly number[] }): boolean => step.isSubStep !== true && !step.seqPath?.some((n) => n < 0);
-/** The mark of a prose step. Prose states what a reader reads and doesn't state an outcome, so its mark isn't a verdict. */
-export const ICON_STEP_PROSE = "¶";
-
-export const ICON_DEFAULT = "•";
-
-/** The mark of the option a control holds, beside it in the list the control offers. */
-export const CHOSEN_MARK = "✓";
-
-/** The mark of a control whose step requires an action its reader doesn't hold. */
-export const ICON_LOCKED = "🔒";
-/** The mark of the held action that allowed a step. */
-export const ICON_ALLOWED = "🔓";
-
-// Structured Output
-export const ICON_ARTIFACT = "⌬"; // Benzene ring
 export const Origin = { defined: "defined", var: "var", env: "env", quoted: "quoted" } as const;
 export type TOrigin = keyof typeof Origin;
 
@@ -206,13 +159,17 @@ export const CAPTURE = "capture";
 // Utilities
 // ============================================================================
 
-/** The mark of a log event at each level. Info lines are frequent, so their mark is a thin glyph, and a line below info has the default mark.
- *  Warning and error lines are exceptional, so their marks have emoji weight. The error mark differs from the failure verdict, so an error's
+/** The symbol of a log event at each level. Info lines are frequent, so their symbol is a thin glyph, and a line below info is unmarked.
+ *  Warning and error lines are exceptional, so their symbols have emoji weight. The error symbol differs from the failure verdict, so an error's
  *  line doesn't show a second failure verdict. */
-export const LOG_LEVEL_ICONS = { debug: ICON_DEFAULT, trace: ICON_DEFAULT, log: ICON_DEFAULT, info: "⊳", warn: "⚠️", error: "⛔" } as const satisfies Record<
-	THaibunLogLevel,
-	string
->;
+export const LEVEL_SYMBOL = {
+	debug: SYMBOLS.unmarked,
+	trace: SYMBOLS.unmarked,
+	log: SYMBOLS.unmarked,
+	info: SYMBOLS.info,
+	warn: SYMBOLS.warn,
+	error: SYMBOLS.error,
+} as const satisfies Record<THaibunLogLevel, TSymbol>;
 
 export class Timer {
 	static START_TIME = Date.now();
@@ -290,13 +247,13 @@ export class EventFormatter {
 
 		if (event.kind === EVENT_KIND.lifecycle) {
 			if (event.type === EVENT_TYPE.feature) {
-				icon = ICON_FEATURE;
+				icon = SYMBOLS.feature.glyph;
 				message = event.featurePath;
 			} else if (event.type === EVENT_TYPE.scenario) {
-				icon = ICON_SCENARIO;
+				icon = SYMBOLS.scenario.glyph;
 				message = event.scenarioName;
 			} else {
-				icon = statusIcon({ ...event, status: event.status === STATUS.completed ? RECORDED_STATUS.completed : event.status });
+				icon = statusSymbol({ ...event, status: event.status === STATUS.completed ? RECORDED_STATUS.completed : event.status }).glyph;
 				id = event.id ? `${event.id}` : "";
 				// A step event always has `in`. An actuality event may not have it.
 				if (event.type === EVENT_TYPE.step) {
@@ -310,7 +267,7 @@ export class EventFormatter {
 				if (event.error) message += ` (${event.error})`;
 			}
 		} else if (event.kind === EVENT_KIND.log) {
-			icon = LOG_LEVEL_ICONS[event.level];
+			icon = LEVEL_SYMBOL[event.level].glyph;
 			id = event.id ? `${event.id}` : "";
 			message = event.message;
 		}
@@ -423,35 +380,30 @@ export const BELNAP_TOLD = {
 /** The verdict of what is told true, told false, both or neither. */
 export const belnapVerdict = (hasTrue: boolean, hasFalse: boolean): TVerdict =>
 	hasTrue ? (hasFalse ? VERDICT.contradiction : VERDICT.proved) : hasFalse ? VERDICT.refuted : VERDICT.unknown;
-/** The mark a verdict shows beside its word, so colour isn't the only signal of a statement's status. */
-export const VERDICT_MARK = { proved: "✓", refuted: "⨯", unknown: "?", contradiction: "⊥" } as const satisfies Record<TVerdict, string>;
-/** The mark of each status a record states. A status that ended uses a verdict's mark, a running one a flow mark, a stopped one a square, and one whose
- *  process ended before it did a broken arrow. A feature that is untested, since a service it reads doesn't respond, has the mark of its unknown line. */
-export const STATUS_ICONS = {
-	[RECORDED_STATUS.running]: "⫸",
-	[RECORDED_STATUS.completed]: CHECK_YES,
-	[RECORDED_STATUS.failed]: CHECK_NO,
-	[RECORDED_STATUS.stopped]: "◼",
-	[RECORDED_STATUS.interrupted]: "↯",
-	[RECORDED_STATUS.untested]: VERDICT_MARK.unknown,
-} as const satisfies Record<TRecordedStatus, string>;
-const isRecordedStatus = (status: string | undefined): status is TRecordedStatus => status !== undefined && Object.hasOwn(STATUS_ICONS, status);
+/** The symbol of each status a record states. A feature that is untested, since a service it reads doesn't respond, has the symbol of its unknown line. */
+export const RECORDED_STATUS_SYMBOL = {
+	[RECORDED_STATUS.running]: SYMBOLS.running,
+	[RECORDED_STATUS.completed]: SYMBOLS.passed,
+	[RECORDED_STATUS.failed]: SYMBOLS.failed,
+	[RECORDED_STATUS.stopped]: SYMBOLS.stopped,
+	[RECORDED_STATUS.interrupted]: SYMBOLS.interrupted,
+	[RECORDED_STATUS.untested]: SYMBOLS.unknown,
+} as const satisfies Record<TRecordedStatus, TSymbol>;
+const isRecordedStatus = (status: string | undefined): status is TRecordedStatus => status !== undefined && Object.hasOwn(RECORDED_STATUS_SYMBOL, status);
 
-/** The mark of the status a record states, read with the line it is of: a nested call's failure is part of its line's proof, a handed-out call's failure
- *  returns to its caller, and prose that ended states no outcome. The terminal and every view of the page mark a line by it. A status that no
- *  record states has the default mark. */
-export function statusIcon(line: { status?: string | undefined; level?: string; id?: string; actionName?: string }): string {
-	if (line.status === RECORDED_STATUS.failed && isNestedEvent(line)) return MAYBE_CHECK_NO;
-	if (line.status === RECORDED_STATUS.failed && isHandedOutEvent(line)) return RETURNED_TO_CALLER;
-	if (line.status === RECORDED_STATUS.completed && isProseStep(line)) return ICON_STEP_PROSE;
-	return isRecordedStatus(line.status) ? STATUS_ICONS[line.status] : ICON_DEFAULT;
+/** The symbol of the status a record states, read with the line it is of: a nested call's failure is part of its line's proof, a handed-out call's
+ *  failure returns to its caller, and prose that ended states no outcome. The terminal and every view of the page mark a line by it. A status
+ *  that no record states is unmarked. */
+export function statusSymbol(line: { status?: string | undefined; level?: string; id?: string; actionName?: string }): TSymbol {
+	if (line.status === RECORDED_STATUS.failed && isNestedEvent(line)) return SYMBOLS.nestedFailure;
+	if (line.status === RECORDED_STATUS.failed && isHandedOutEvent(line)) return SYMBOLS.returnedToCaller;
+	if (line.status === RECORDED_STATUS.completed && isProseStep(line)) return SYMBOLS.prose;
+	return isRecordedStatus(line.status) ? RECORDED_STATUS_SYMBOL[line.status] : SYMBOLS.unmarked;
 }
 /** A statement's status as a view shows it: a verdict, or assumed where the statement rests on input from outside actuality and
  *  a claim hasn't determined it. */
 export const STATEMENT_STATUS = { ...VERDICT, assumed: "assumed" } as const;
 export type TStatementStatus = (typeof STATEMENT_STATUS)[keyof typeof STATEMENT_STATUS];
-/** The mark each status shows beside its word. */
-export const STATUS_MARK = { ...VERDICT_MARK, assumed: "≈" } as const satisfies Record<TStatementStatus, string>;
 
 /** The stepper a configuration lists to supply the logic engine that proves every step. */
 export const LOGIC_STEPPER = "@haibun/logic/logic-stepper";

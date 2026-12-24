@@ -15,7 +15,7 @@ import { recordRef } from "./shu-ref.js";
 /** The states `states` as a mark and its words, or nothing where the record holds none. */
 export function taskStatesTpl(states: TTaskStates["states"]): TemplateResult | typeof nothing {
 	const mark = taskStateMark(states);
-	return mark === undefined ? nothing : html`<span class="task-states"><span style=${`color: ${mark.style.color}`}>${mark.style.icon}</span> ${mark.words}</span>`;
+	return mark === undefined ? nothing : html`<span class="task-states"><span style=${`color: ${mark.style.color}`}>${mark.style.symbol.glyph}</span> ${mark.words}</span>`;
 }
 
 /** A link to each record of `records` after the words that state how the task relates to them, or nothing where there is none. */

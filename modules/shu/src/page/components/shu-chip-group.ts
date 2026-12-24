@@ -23,7 +23,7 @@ import { chipStateStyles, chipStyles, chipStatesOf, renderChip, type TChip } fro
 import { CHIP_COUNT, CHIP_COUNT_HEAD, CHIP_STATES, type TChipCount } from "../../domains/chip-states.js";
 import { FOLDER_TAB, shuFolderTabStyles } from "./folder-tab-styles.js";
 
-export { CHIP_CARET, type TChip, type TChipControls, type TChipConcern } from "./chip.js";
+export { type TChip, type TChipControls, type TChipConcern } from "./chip.js";
 
 /** The id of the chip's panel, which the chip's body names as its control: an id holds no space, comma or quote, so a label's stands as a hyphen. */
 const panelIdOf = (group: string, chip: string): string => `${group}-${chip}`.replace(/[^\w.:-]+/g, "-");

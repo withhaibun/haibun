@@ -9,7 +9,7 @@ import { CachedRecordRefused, OPEN_ADDRESS, READ_AGAIN_DO, readAgain, readPageAg
 import { stepMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
 import { typeNotHeldCause, typeNotHeldRefusal } from "../derivations/view-query.js";
 import { pageConcern, SHU_CONCERNS, SHU_TARGET_DECLARATIONS, SHU_TARGETS } from "../../domains/concern-targets.js";
-import { VERDICT, VERDICT_MARK } from "@haibun/core/lib/domains/protocol.js";
+import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
 import { OPEN_DECLARATION, PROVE_KEY, remedySaid, unprovenRefusal } from "@haibun/core/lib/rpc-wire.js";
 import { REFUSAL_CAUSE, causeSaid } from "@haibun/core/lib/domains/refusal.js";
 import { refusal as gateRefusal } from "@haibun/core/lib/steps/pipelines/gate.js";
@@ -17,6 +17,7 @@ import { pageDrawer } from "../controllers/page-cell-controller.js";
 import { PAGE_DRAWER } from "../domains/settings.js";
 import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
 import { installMemoryDeviceStore } from "../client-cache/root.js";
+import { SYMBOLS } from "@haibun/core/lib/domains/symbols.js";
 
 /** A read's failed call, named by a read-again remedy. */
 const FAILED_CALL: TReadAgainCall = { method: stepMethodName("GraphSourceStepper", "graphQuery"), params: { label: "Email" } };
@@ -41,7 +42,7 @@ describe("<shu-refusal>", () => {
 	it("shows the cause after the mark of its verdict, which a copy of the cause takes with it, for a refusal without a remedy", async () => {
 		const view = await shown({ error: "the record isn't held here" });
 		const cause = view.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["refusal-cause"]));
-		const line = `${VERDICT_MARK.refuted} the record isn't held here`;
+		const line = `${SYMBOLS.refuted.glyph} the record isn't held here`;
 		expect([cause?.textContent, cause?.getAttribute("data-copy"), view.copyOf(cause?.getAttribute("data-copy") ?? "")]).toEqual([line, line, line]);
 		expect(cause?.querySelector("[aria-hidden]"), "the mark states the verdict, so a reader hears it").toBeNull();
 		expect(remedyOf(view)).toBeNull();
@@ -55,7 +56,7 @@ describe("<shu-refusal>", () => {
 		const remedy = { do: "edit", field: "disjointWith" } as const;
 		const refused = { cause: REFUSAL_CAUSE.invalid, field: "disjointWith", issue: "undeclared-type" } as const;
 		const view = await shown({ refused, remedy, error: `Stepper-step: ${causeSaid(refused)} (${remedySaid(remedy)})` });
-		expect(view.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["refusal-cause"]))?.textContent).toBe(`${VERDICT_MARK.refuted} ${causeSaid(refused)}`);
+		expect(view.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["refusal-cause"]))?.textContent).toBe(`${SYMBOLS.refuted.glyph} ${causeSaid(refused)}`);
 		expect(view.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["refusal-cause"]))?.textContent).not.toContain(remedySaid(remedy));
 		expect(remedyOf(view)).not.toBeNull();
 	});
@@ -63,7 +64,7 @@ describe("<shu-refusal>", () => {
 	it("shows the status of the statement that refused the call as its word and its mark, described by its sentence", async () => {
 		const statement = { statement: "not that capability is revoked", verdict: VERDICT.refuted, decidedBy: "t", remedy: "r" };
 		const status = (await shown({ error: "refused", statement, step: "f.0.1" })).shadowRoot?.querySelector(targetSelector(SHU_TARGETS["refusal-status"]));
-		expect([status?.textContent.trim(), status?.getAttribute("aria-label")]).toEqual([`${VERDICT_MARK.refuted} refuted`, `${VERDICT.refuted}: not that capability is revoked`]);
+		expect([status?.textContent.trim(), status?.getAttribute("aria-label")]).toEqual([`${SYMBOLS.refuted.glyph} refuted`, `${VERDICT.refuted}: not that capability is revoked`]);
 	});
 
 	it("offers a sign-in as a link to where the reader signs in", async () => {

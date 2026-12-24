@@ -12,7 +12,7 @@
  * The orientation group holds only actions (the two head-on aims), so the host renders it directly.
  */
 import { SHU_CONCERNS, SHU_TARGETS } from "../../../domains/concern-targets.js";
-import { GROUP_MARK, SHU_TAG } from "../../../domains/elements.js";
+import { SHU_TAG } from "../../../domains/elements.js";
 import { defineElement } from "../../controllers/element-controller.js";
 import { html, type TemplateResult } from "lit";
 import * as z from "zod";
@@ -31,6 +31,7 @@ import "../../components/shu-field.js";
 import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
 import { isEntered } from "../../domains/keys.js";
 import { optionTpl } from "../../components/option.js";
+import { SHU_SYMBOLS } from "../../../domains/symbols.js";
 
 /** What a reader reads of each measure that places a record in depth. */
 const DEPTH_LABELS: Record<GraphSceneConfig["zBasis"], string> = { valid: "valid time", indexed: "indexed time", connections: "# connections" };
@@ -131,7 +132,7 @@ class ShuPolymorphicSettings extends ShuElement<z.ZodObject> {
 			${
 				!this.offersGrouping
 					? html``
-					: html`<shu-field label=${`${GROUP_MARK} group`} trailing>
+					: html`<shu-field label=${`${SHU_SYMBOLS.group.glyph} group`} trailing>
 							<input type="checkbox" data-concern=${SHU_CONCERNS["polymorphic-grouped"]} .checked=${o.grouped} @change=${(e: Event) => this.onChange({ grouped: (e.target as HTMLInputElement).checked })}>
 						</shu-field>
 						<shu-field label="by">

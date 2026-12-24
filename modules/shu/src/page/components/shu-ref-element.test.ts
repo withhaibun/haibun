@@ -7,7 +7,6 @@
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { html, render, type TemplateResult } from "lit";
-import { CHECK_YES } from "@haibun/core/lib/domains/protocol.js";
 import { REF_DENOTES } from "@haibun/core/lib/domains/references.js";
 import { passedStatementTpl, recordRef } from "./shu-ref.js";
 import "./shu-ref-element.js";
@@ -20,6 +19,7 @@ import { catalogOf, declareRegistry, type TCatalogSpec } from "../../test/catalo
 import type { TFileCall } from "../controllers/catalog-controller.js";
 import { SHU_TAG } from "../../domains/elements.js";
 import { stepMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
+import { SYMBOLS } from "@haibun/core/lib/domains/symbols.js";
 
 const CONTENT_OF = stepMethodName("FileStepper", "contentOf");
 
@@ -73,13 +73,13 @@ describe("<shu-ref>", () => {
 		expect(shown?.querySelector("a")?.getAttribute("href")).toContain("t2");
 	});
 
-	it("passedStatementTpl formats CHECK_YES with statement and links method and path", () => {
+	it("passedStatementTpl formats SYMBOLS.passed.glyph with statement and links method and path", () => {
 		const host = document.createElement("div");
 		document.body.appendChild(host);
 		render(passedStatementTpl("Renew permit", { method: stepMethodName("Permits", "renewPermit"), path: [0, 1, 0, 5] }), host);
 		const span = host.querySelector(".passed-step");
 		expect(span).not.toBeNull();
-		expect(span?.textContent).toContain(CHECK_YES);
+		expect(span?.textContent).toContain(SYMBOLS.passed.glyph);
 		expect(span?.textContent).toContain("Renew permit");
 		expect(span?.textContent).not.toContain("succeeded");
 		const ref = span?.querySelector(SHU_TAG.REF);

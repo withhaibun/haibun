@@ -1,41 +1,42 @@
 // @vitest-environment jsdom
 // What the log marks on its rail: the rows whose events have a mark, at the place a reader can scroll to; and where it
 // marks the moment being shown (cursorMark, shared with the document through virtual-column-model).
-import { PROSE_ACTION, CHECK_YES, CHECK_NO, LOG_LEVEL_ICONS } from "@haibun/core/lib/domains/protocol.js";
+import { PROSE_ACTION } from "@haibun/core/lib/domains/protocol.js";
 import { describe, it, expect } from "vitest";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
 import { opens, railMarkers, type TLogRow } from "./shu-monitor-column.js";
 import { markFor } from "../derivations/event-marker.js";
 import { MARK_COLOUR } from "../derivations/status-mark.js";
+import { SYMBOLS } from "@haibun/core/lib/domains/symbols.js";
 
 const RPC_LOG = 'RPC: {"jsonrpc":"2.0"}';
 
 /** A log row, with only what the rail reads off it. */
-const row = (over: Partial<TLogRow> = {}): TLogRow => ({ time: "0.0s", timestamp: 0, level: "info", step: "a-step", message: "", icon: "", ...over });
+const row = (over: Partial<TLogRow> = {}): TLogRow => ({ time: "0.0s", timestamp: 0, level: "info", step: "a-step", message: "", symbol: SYMBOLS.unmarked, ...over });
 
 describe("what a log marks on its rail", () => {
 	it("marks the rows whose events have a mark, and doesn't mark the others", () => {
-		const marks = railMarkers([row(), row({ mark: { icon: CHECK_YES, color: MARK_COLOUR.ok } }), row()]);
+		const marks = railMarkers([row(), row({ mark: { symbol: SYMBOLS.passed, color: MARK_COLOUR.ok } }), row()]);
 		expect(
 			marks.map((m) => m.index),
 			"only the middle row has one",
 		).toEqual([1]);
-		expect(itemAt(marks, 0).icon).toBe(CHECK_YES);
+		expect(itemAt(marks, 0).symbol).toBe(SYMBOLS.passed);
 		expect(itemAt(marks, 0).color).toBe(MARK_COLOUR.ok);
 	});
 
 	it("places a mark at the row's index in the log it was given, which is the log a reader scrolls", () => {
 		// The rows passed in are the FILTERED log. An index into the unfiltered one would scroll to the wrong row, or
 		// past the end, whenever a level filter applies.
-		const marks = railMarkers([row({ mark: { icon: CHECK_NO, color: MARK_COLOUR.fault } }), row(), row({ mark: { icon: LOG_LEVEL_ICONS.warn, color: MARK_COLOUR.pending } })]);
+		const marks = railMarkers([row({ mark: { symbol: SYMBOLS.failed, color: MARK_COLOUR.fault } }), row(), row({ mark: { symbol: SYMBOLS.warn, color: MARK_COLOUR.pending } })]);
 		expect(marks.map((m) => m.index)).toEqual([0, 2]);
 	});
 
 	it("labels a mark with what the row is about and what happened to it, so marks are distinguished", () => {
 		const marks = railMarkers([
-			row({ mark: { icon: CHECK_NO, color: MARK_COLOUR.fault }, step: "check the total", message: "it went wrong" }),
-			row({ mark: { icon: "▸", color: MARK_COLOUR.feature }, step: "a-feature", message: "▸ feature" }),
-			row({ mark: { icon: "📦", color: MARK_COLOUR.artifact }, step: "", message: "saved" }),
+			row({ mark: { symbol: SYMBOLS.failed, color: MARK_COLOUR.fault }, step: "check the total", message: "it went wrong" }),
+			row({ mark: { symbol: SYMBOLS.feature, color: MARK_COLOUR.feature }, step: "a-feature", message: "▸ feature" }),
+			row({ mark: { symbol: SYMBOLS.artifact, color: MARK_COLOUR.artifact }, step: "", message: "saved" }),
 		]);
 		expect(itemAt(marks, 0).label).toBe("check the total it went wrong");
 		expect(itemAt(marks, 1).label, "every feature boundary would read the same without the step").toBe("a-feature ▸ feature");
@@ -45,7 +46,7 @@ describe("what a log marks on its rail", () => {
 	it("places a mark at the row's index in ACTUALITY when the rows are the resident part of a longer log", () => {
 		// The monitor's rail spans all of actuality; what it holds is a resident window of it, so a mark on a resident row is placed
 		// at that row's index in actuality, not at its position in the resident list.
-		const marks = railMarkers([row(), row({ mark: { icon: CHECK_NO, color: MARK_COLOUR.fault } })], [4000, 4001]);
+		const marks = railMarkers([row(), row({ mark: { symbol: SYMBOLS.failed, color: MARK_COLOUR.fault } })], [4000, 4001]);
 		expect(marks.map((m) => m.index)).toEqual([4001]);
 	});
 

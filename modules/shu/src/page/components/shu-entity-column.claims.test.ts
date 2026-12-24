@@ -2,7 +2,7 @@
 /** The claims the reasoner made about a record show with the record: each claim with its status, its sentence and its proof, a
  *  claim of a field the record lacks among them, and a field's status beside the field, described by the claim's sentence. */
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
-import { HYPERMEDIA, STATEMENT_STATUS, STATUS_MARK, VERDICT } from "@haibun/core/lib/domains/protocol.js";
+import { HYPERMEDIA, STATEMENT_STATUS, VERDICT } from "@haibun/core/lib/domains/protocol.js";
 import { ShuEntityColumn } from "./shu-entity-column.js";
 import { ShuColumnPane } from "./shu-column-pane.js";
 import { clearStoredFields, setupShuTest, makeEntityDispatch, type TShuTestHandle } from "../../test/setup.js";
@@ -12,9 +12,10 @@ import { catalogOf } from "../../test/catalog-fixture.js";
 import type { TRecordClaim } from "../domains/claims.js";
 import { SEQ_PATH_LABEL } from "@haibun/core/lib/domains/resources.js";
 import { EXTRACTING_STEP, QUOTE, QUOTED_TASK_SPEC, quotedTaskEntity, quotedTaskReads } from "../../test/quoted-task.js";
-import { BADGE_MARK, BADGE_STATE } from "@haibun/core/lib/domains/state-badge.js";
+import { BADGE_STATE } from "@haibun/core/lib/domains/state-badge.js";
 import { SHU_TARGETS } from "../../domains/concern-targets.js";
 import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
+import { SYMBOLS } from "@haibun/core/lib/domains/symbols.js";
 
 const TITLED = "the Task has its title";
 const OWNED = "the Task has its owner";
@@ -146,7 +147,7 @@ describe("shu-entity-column assumed field", () => {
 			if (found === null || found === undefined) throw new Error("the title's status isn't shown yet");
 			return found;
 		});
-		expect(status.textContent.trim()).toBe(`${STATUS_MARK.assumed} ${STATEMENT_STATUS.assumed}`);
+		expect(status.textContent.trim()).toBe(`${SYMBOLS.assumed.glyph} ${STATEMENT_STATUS.assumed}`);
 		expect(status.getAttribute("aria-label")).toBe(`${STATEMENT_STATUS.assumed}: the title rests on the passage that quotes it`);
 	});
 });
@@ -171,7 +172,7 @@ describe("shu-entity-column passage of an edited Body", () => {
 			if (found === null || found === undefined) throw new Error("the title's passage isn't shown yet");
 			return found;
 		});
-		expect(stale.textContent.trim()).toBe(`${BADGE_MARK.stale} ${BADGE_STATE.stale}`);
+		expect(stale.textContent.trim()).toBe(`${SYMBOLS.stale.glyph} ${BADGE_STATE.stale}`);
 		expect(stale.getAttribute("aria-label")).toBe(
 			`${BADGE_STATE.stale}: the title as Body b1 quotes it, which step ${EXTRACTING_STEP} extracted, and the Body changed after the passage quoted it`,
 		);

@@ -27,9 +27,9 @@ function remedyTpl(cause: TUnheldCause): TemplateResult {
 export function referenceTpl(cause: TUnheldCause): TemplateResult {
 	const { ref, namedBy = [], namedByMore } = cause;
 	const document = declaringDocument(cause);
-	const { color, icon } = REFERENCE_MARK_STYLE;
+	const { color, symbol } = REFERENCE_MARK_STYLE;
 	return html`<span class="reference-statement" data-concern=${pageConcern("reference-statement").concern}>
-		<span style=${`color: ${color}`}>${icon}</span> ${recordRef(ref)} is held as a reference, without its record.
+		<span style=${`color: ${color}`} title=${symbol.title}>${symbol.glyph}</span> ${recordRef(ref)} is held as a reference, without its record.
 		${namedBy.map(({ record, rel }) => html` ${recordRef(record)} refers to it through ${relationRef(rel)}.`)}
 		${namedByMore === undefined ? nothing : " Other records refer to it too."}
 		${document === undefined ? nothing : html` It is declared in ${recordRef(document.record)}${document.held ? "" : ", which isn't held either"}.`}

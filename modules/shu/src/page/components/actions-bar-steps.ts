@@ -16,7 +16,6 @@ import { StepCallController } from "../controllers/step-call-controller.js";
 import { offersAsk, getAvailablePredicates, getDeclaredSteps, requireStep, stepsForContext, StepsChangedController } from "../controllers/registry-controller.js";
 import { pageLacksFor } from "../controllers/authority-controller.js";
 import { lockedStepTitle } from "../derivations/record-steps.js";
-import { ICON_LOCKED } from "@haibun/core/lib/domains/protocol.js";
 import { pageConcern, SHU_CONCERNS } from "../../domains/concern-targets.js";
 import type { TComboboxOption } from "../../domains/schemas.js";
 import type { TControllerHost } from "./controller-host.js";
@@ -26,24 +25,26 @@ import type { ShuStepCaller } from "./shu-step-caller.js";
 import { callRefusalTpl } from "./load-renders.js";
 import "./shu-step-caller.js";
 import "./shu-combobox.js";
+import { SYMBOLS } from "@haibun/core/lib/domains/symbols.js";
+import { SHU_SYMBOLS } from "../../domains/symbols.js";
 
 /** What opens a step's caller: fixed arguments, whether it runs at once, the starting values its inputs show, and what a typed
  *  claim checks. */
 type TStepOpening = { args?: Record<string, unknown>; auto?: boolean; values?: Record<string, string>; entailment?: TEntailment };
 
 /** What marks a step offered for the selected type. */
-export const FOR_THE_TYPE = "★ ";
+export const FOR_THE_TYPE = `${SHU_SYMBOLS.forTheType.glyph} `;
 /** What marks a step the page may not call. A pick of it opens its caller, whose refusal offers the request of the action it lacks. */
-export const LOCKED = `${ICON_LOCKED} `;
+export const LOCKED = `${SYMBOLS.locked.glyph} `;
 
 /** The line under a step option: the domains of its inputs and of its output, `A, B → C`, or fewer parts where it
  *  declares fewer. */
 export function stepSecondary(step: TStepDefinition): string {
 	const inputs = Object.values(step.paramDomains).join(", ");
 	const output = contractProducts(step).domain ?? "";
-	if (inputs && output) return `${inputs} → ${output}`;
+	if (inputs && output) return `${inputs} ${SYMBOLS.leadsTo.glyph} ${output}`;
 	if (inputs) return inputs;
-	if (output) return `→ ${output}`;
+	if (output) return `${SYMBOLS.leadsTo.glyph} ${output}`;
 	return "";
 }
 

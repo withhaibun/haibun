@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { counted } from "@haibun/core/lib/domains/hypermedia.js";
 import { Access, TAGGING_LABEL } from "@haibun/core/lib/domains/resources.js";
 import { EARL_LABEL, EARL_MODE, EARL_OUTCOME } from "@haibun/core/lib/domains/earl.js";
-import { BADGE_MARK, BADGE_STATE } from "@haibun/core/lib/domains/state-badge.js";
+import { BADGE_STATE } from "@haibun/core/lib/domains/state-badge.js";
 import { anIndividual } from "@haibun/core/lib/conversation/domains/context-patterns.js";
 import { STALENESS_UNREAD, type TCorrectionRead } from "@haibun/core/lib/records/domains/individual-with-edges.js";
 import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
@@ -18,6 +18,7 @@ import { ASKING } from "../ask/components/chat-pane.test-fake.js";
 import { ShuEntityColumn } from "./shu-entity-column.js";
 import { ShuColumnPane } from "./shu-column-pane.js";
 import { recordIri } from "@haibun/core/lib/records/derivations/record-iri.js";
+import { SYMBOLS } from "@haibun/core/lib/domains/symbols.js";
 
 const AT = "2026-12-07T00:00:00.000Z";
 const TAGGING = { persistedAs: TAGGING_LABEL, id: "t1" };
@@ -74,7 +75,7 @@ describe("a record's refuted badge", () => {
 			if (!found) throw new Error("the refuted badge isn't shown yet");
 			return found;
 		});
-		expect(badge.textContent.replace(/\s+/g, " ").trim()).toBe(`${BADGE_MARK[BADGE_STATE.refuted]} ${BADGE_STATE.refuted}`);
+		expect(badge.textContent.replace(/\s+/g, " ").trim()).toBe(`${SYMBOLS[BADGE_STATE.refuted].glyph} ${BADGE_STATE.refuted}`);
 		expect(badge.getAttribute("aria-label")).toBe(`${BADGE_STATE.refuted}: did:key:reader corrected its claim at ${AT}: the passage names another trail`);
 		const discussed = new Promise<unknown>((resolve) => document.addEventListener(SHU_EVENT.DISCUSS, (e) => resolve((e as CustomEvent).detail), { once: true }));
 		const discuss = badge.parentElement?.querySelector<HTMLButtonElement>(targetSelector(SHU_TARGETS["state-badge-discuss"](`${SHU_CONCERNS["record-correction"]}/${TAGGING.id}`)));

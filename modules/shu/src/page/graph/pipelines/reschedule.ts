@@ -16,7 +16,7 @@ export type TRescheduled = { label: string; id: string; data: Readonly<Record<st
 export type TRescheduleScope = { read: (label: string, id: string) => Promise<TCallOutcome<TIndividualWithEdges>>; follow: (link: TCallLink, why: string) => Promise<unknown> };
 
 /** Why each write of a reschedule is called, as the conduit reports it. */
-const RESCHEDULE_WHY = "polymorphic: drag gantt bar → reschedule task and its dependents";
+const RESCHEDULE_WHY = "polymorphic: a dragged Gantt bar reschedules its task and the tasks that depend on it";
 
 /** The refusal for a record whose read is refused, which carries the read's refusal. */
 export const unreadRescheduleRefusal = (label: string, id: string, error: string): string => `the ${label} "${id}" couldn't be read, so its new schedule wasn't saved: ${error}`;

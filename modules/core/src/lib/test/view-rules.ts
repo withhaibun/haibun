@@ -16,8 +16,10 @@ const TEST_SOURCE = /\.test\.ts$/;
 /** The roots of a repository's views, and the files that are the components of each element, where it renders a page. */
 export type TViewComponents = { readonly views: readonly string[]; readonly homes: Readonly<Record<TComponentElement, readonly string[]>> };
 
+/** Whether a file is the source of a view: it is under one of the roots `views` lists and isn't a test. */
+export const isView = (file: string, views: readonly string[]): boolean => views.some((root) => file.startsWith(`${root}/`)) && !TEST_SOURCE.test(file);
 /** The sources under the roots `views` lists, apart from their tests. */
-const viewsIn = (sources: TSources, views: readonly string[]) => [...sources].filter(([file]) => views.some((root) => file.startsWith(`${root}/`)) && !TEST_SOURCE.test(file));
+const viewsIn = (sources: TSources, views: readonly string[]) => [...sources].filter(([file]) => isView(file, views));
 
 /** Returns each match of `pattern` in a source's text, as a finding at its line. */
 const matches = (file: string, source: ts.SourceFile, pattern: RegExp, finding: string): TFound[] =>
@@ -39,6 +41,7 @@ export function handBuiltFindings(sources: TSources, { views, homes }: TViewComp
 
 export const DRAWS_TEXT_IN_A_STYLE = "draws text through a style's content, which a copy of the page leaves out";
 export const BOUNDS_ITS_HOST = "bounds its host's height without stating where the rest scrolls, so what the host holds draws over what follows it";
+export const DRAWS_ITS_TOOLTIP = "draws a tooltip of its own, which an element's title states";
 export const COMPONENT_CALLS = "calls the site from a component, which a pipeline does";
 /** A style's `content` that isn't empty. */
 const STYLE_TEXT = /[{;\s]content\s*:\s*(?:"[^"\n]+"|'[^'\n]+')\s*;/g;
@@ -46,16 +49,19 @@ const STYLE_TEXT = /[{;\s]content\s*:\s*(?:"[^"\n]+"|'[^'\n]+')\s*;/g;
 const HOST_RULE = /:host(?:\([^)]*\))?\s*\{(?:\$\{[^}]*\}|[^}])*\}/g;
 /** A height that bounds a box, which a smallest height doesn't. */
 const BOUNDED = /[{;\s](?:max-)?(?:height|block-size)\s*:/;
+/** A tooltip a view renders, or a style that draws an attribute's text beside its element. */
+const OWN_TOOLTIP = /role=["']tooltip["']|\broleOf\("tooltip"|\bcontent\s*:\s*attr\(/g;
 const SCROLLS = /[{;\s]overflow(?:-[xy])?\s*:/;
 /** A component of an area's views. */
 const COMPONENT = /(?:^|\/)components\//;
 const CALLS_THE_SITE = /\bconduit\(\)/g;
 
-/** Each style of a view that draws text, each host that bounds its height and doesn't state its overflow, and each component that calls the site itself. A
+/** Each style of a view that draws text, each tooltip a view draws in place of an element's title, each host that bounds its height and doesn't state its overflow, and each component that calls the site itself. A
  *  height that a shared constant of the views' styles states isn't a finding, since the constant states its overflow or its reason. */
 export function viewFindings(sources: TSources, { views }: TViewComponents): TFound[] {
 	return viewsIn(sources, views).flatMap(([file, source]) => [
 		...matches(file, source, STYLE_TEXT, DRAWS_TEXT_IN_A_STYLE),
+		...matches(file, source, OWN_TOOLTIP, DRAWS_ITS_TOOLTIP),
 		...[...source.text.matchAll(HOST_RULE)]
 			.filter(([rule]) => BOUNDED.test(rule) && !SCROLLS.test(rule))
 			.map(({ index }) => ({ file, finding: BOUNDS_ITS_HOST, line: source.getLineAndCharacterOfPosition(index).line + 1 })),

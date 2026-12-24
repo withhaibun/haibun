@@ -2,10 +2,11 @@ import { runSubjectOf } from "../domains/run-subject.js";
 import { describe, expect, it } from "vitest";
 import { EARL_OUTCOME, TEST_CASE_KIND, TEST_SUBJECT_KIND } from "@haibun/core/lib/domains/earl.js";
 import { Access } from "@haibun/core/lib/domains/access-levels.js";
-import { LifecycleEvent, STATUS, VERDICT, VERDICT_MARK, type TStepEvent, type TVerdict } from "@haibun/core/lib/domains/protocol.js";
+import { LifecycleEvent, STATUS, VERDICT, type TStepEvent, type TVerdict } from "@haibun/core/lib/domains/protocol.js";
 import { READING } from "@haibun/core/lib/steps/domains/stepper.js";
 import { WAYFARE_STEPPER } from "@haibun/core/lib/steps/domains/waypoint-call.js";
 import { ACTUALITY_ASSERTOR, featureAssertions, OUTCOME_OF_FEATURE_END, waypointAssertions, withStepEvent, type TApplying, type TWaypointReached } from "./run-assertions.js";
+import { SYMBOLS } from "@haibun/core/lib/domains/symbols.js";
 
 const SOURCE = "suite/tests/config.json";
 const SUBJECT = runSubjectOf(SOURCE, "tests/config.json", TEST_SUBJECT_KIND.config);
@@ -133,7 +134,7 @@ describe("a supervised run's assertions", () => {
 				test: { id: "urn:haibun:waypoint:Supper%20is%20served", name: "Supper is served", kind: TEST_CASE_KIND.waypoint, accessLevel: Access.public },
 				result: {
 					outcome: EARL_OUTCOME.cantTell,
-					info: `the proof holds and is refuted\n${VERDICT_MARK.proved} Supper is cooked\n${VERDICT_MARK.refuted} not that variable served exists`,
+					info: `the proof holds and is refuted\n${SYMBOLS.proved.glyph} Supper is cooked\n${SYMBOLS.refuted.glyph} not that variable served exists`,
 				},
 				used: [],
 			},

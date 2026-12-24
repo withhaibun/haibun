@@ -17,7 +17,7 @@ import { pageConcern, SHU_CONCERNS, SHU_TARGETS } from "../../domains/concern-ta
 import { describe, it, expect, beforeEach, beforeAll, vi } from "vitest";
 import { ShuColumnPane } from "./shu-column-pane.js";
 import { ShuColumnStrip } from "./shu-column-strip.js";
-import { SHU_EVENT, SHU_ATTR, SHU_TAG, SPINE_SLOT, COLUMN_ACTIONS_ICON } from "../../domains/elements.js";
+import { SHU_EVENT, SHU_ATTR, SHU_TAG, SPINE_SLOT } from "../../domains/elements.js";
 import { pagePreferences } from "../root.js";
 import { clearStoredFields, newPage, serveThePage, storeFields } from "../../test/setup.js";
 import { pageDrawer } from "../controllers/page-cell-controller.js";
@@ -40,6 +40,7 @@ import { ShuScrollbar } from "./shu-scrollbar.js";
 import { html } from "lit";
 import { ViewDrawerController, type TViewDrawerUpdate } from "../controllers/view-drawer-controller.js";
 import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
+import { SHU_SYMBOLS } from "../../domains/symbols.js";
 
 /** Flush any pending debounced persistence and clear the pane's stored fields so tests are isolated. */
 function resetPanePrefs(): void {
@@ -281,7 +282,7 @@ describe("shu-column-pane tap actions", () => {
 		expect(pane.renderRoot.querySelector("button[data-tap-undo]")).toBeNull();
 		const actionControl = pane.renderRoot.querySelector<HTMLButtonElement>(targetSelector(SHU_TARGETS["pane-actions"]));
 		expect(actionControl).not.toBeNull();
-		expect(actionControl?.textContent.trim()).toBe(COLUMN_ACTIONS_ICON);
+		expect(actionControl?.textContent.trim()).toBe(SHU_SYMBOLS.columnActions.glyph);
 		expect(actionControl?.closest(".pane-header")).not.toBeNull();
 		actionControl?.click();
 		await nextFrame(pane);

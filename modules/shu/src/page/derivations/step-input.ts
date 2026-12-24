@@ -61,7 +61,7 @@ function validateAgainstSchema(value: unknown, schema: TJsonSchema, fieldPath: s
 	if (schema.type === "number" || schema.type === "integer") {
 		const n = typeof value === "number" ? value : Number(value);
 		if (!Number.isFinite(n)) errors.push({ field: fieldPath, message: "must be a number" });
-		else if (schema.minimum !== undefined && n < schema.minimum) errors.push({ field: fieldPath, message: `must be ≥ ${schema.minimum}` });
+		else if (schema.minimum !== undefined && n < schema.minimum) errors.push({ field: fieldPath, message: `must be at least ${schema.minimum}` });
 		return errors;
 	}
 	if (schema.type === "string" || (schema.type === undefined && typeof value === "string")) {

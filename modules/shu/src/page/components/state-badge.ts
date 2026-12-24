@@ -6,7 +6,7 @@
  * an assertion, as a held correction's does, states the assertion to its discussion, which offers the hypothesis of its other outcome.
  */
 import { html, nothing, type TemplateResult } from "lit";
-import { BADGE_MARK, REQUIREMENT_DERIVATION, STEP_DERIVATION, type TBadgeDerivation, type TBadgeState, type TStateBadge } from "@haibun/core/lib/domains/state-badge.js";
+import { REQUIREMENT_DERIVATION, STEP_DERIVATION, type TBadgeDerivation, type TBadgeState, type TStateBadge } from "@haibun/core/lib/domains/state-badge.js";
 import { openDeclaration } from "../controllers/file-controller.js";
 import { OPEN_DECLARATION, REMEDY } from "@haibun/core/lib/rpc-wire.js";
 import type { TIndividualAddress } from "@haibun/core/lib/domains/references.js";
@@ -20,6 +20,7 @@ import { refOf } from "../derivations/markdown.js";
 import { correctionBadge, discussionOf, stalenessBadge } from "../derivations/state-badge.js";
 import type { TCorrectionRead, TStaleness } from "@haibun/core/lib/records/domains/individual-with-edges.js";
 import type { TBadgeAssertion } from "../../domains/schemas.js";
+import { SYMBOLS } from "@haibun/core/lib/domains/symbols.js";
 
 /** A badge a view shows: the badge, its page target, the sentence that states why it holds its state, the record it is about, null
  *  where it is about a statement alone, and the assertion its state rests on, where it rests on one. */
@@ -57,8 +58,8 @@ const turnAround = (e: Event): string | undefined =>
 const discussKey = ({ concern, key }: TPageConcern): string => (key === undefined ? concern : `${concern}/${key}`);
 
 /** What a badge states as text, which its tooltip shows and a copy of it takes: its mark, its state and why it holds it, such as
- *  `⨯ refuted: the feature's run failed`. */
-export const badgeSaid = (state: TBadgeState, sentence: string): string => `${BADGE_MARK[state]} ${state}: ${sentence}`;
+ *  `⊠ refuted: the feature's run failed`. */
+export const badgeSaid = (state: TBadgeState, sentence: string): string => `${SYMBOLS[state].glyph} ${state}: ${sentence}`;
 
 /** Returns the badge `shown` describes, with its Discuss control where actuality offers the step that sends a turn. */
 export function stateBadgeTpl({ badge, concern, sentence, about, assertion }: TBadgeShown): TemplateResult {
@@ -75,7 +76,7 @@ export function stateBadgeTpl({ badge, concern, sentence, about, assertion }: TB
 	const said = badgeSaid(state, sentence);
 	return html`<span class="state-badge badge-${state}"
 		><button type="button" class="badge" data-state=${state} data-concern=${concern.concern} data-concern-key=${concern.key ?? nothing} data-copy=${said} title=${said} ${labelledAs(`${state}: ${sentence}`)} @click=${open}
-			><span ${decorative()}>${BADGE_MARK[state]}</span> ${state}</button
+			><span ${decorative()}>${SYMBOLS[state].glyph}</span> ${state}</button
 		>${
 			offersAsk()
 				? html` <button type="button" class="badge-discuss" data-concern=${SHU_CONCERNS["state-badge-discuss"]} data-concern-key=${discussKey(concern)} ${labelledAs(`Discuss ${state}: ${sentence}`)} @click=${discuss}

@@ -4,7 +4,7 @@
  * through lit; and a view imports, as a value, the module that defines each tag it renders, so a view renders only
  * elements its own imports define, whichever bundle loads it. A view doesn't call `scrollIntoView`, which scrolls a page that
  * embeds shu too; it reveals an element through `revealInDocument`. A button whose content is a mark, and a choice, state an accessible name,
- * since a mark or a chosen value doesn't name what the control does.
+ * since a mark or a chosen value doesn't name what the control does, and such a button's title states what a press does.
  */
 import { readFileSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
@@ -73,8 +73,9 @@ function templateUntil(source: string, from: number, end: string): { at: number;
 
 const NAMES_ITS_ELEMENT = /\blabelledAs\(|\baria-label(ledby)?=/;
 const A_WORD = /\p{L}/u;
-/** Whether an expression of a button's content draws a mark: it states a text that holds no letter. */
-const drawsAMark = (expression: string): boolean => [...expression.matchAll(/"([^"]+)"/g)].some(([, text]) => text !== undefined && text.trim() !== "" && !A_WORD.test(text));
+/** Whether an expression of a button's content draws a mark: it reads a symbol's glyph, or states a text that holds no letter. */
+const drawsAMark = (expression: string): boolean =>
+	/\.glyph$/.test(expression.trim()) || [...expression.matchAll(/"([^"]+)"/g)].some(([, text]) => text !== undefined && text.trim() !== "" && !A_WORD.test(text));
 
 /** Whether what stands before a choice in its template names it: a `<label>` around it, or a `<shu-field>`, which names the first control in it. */
 function namedAround(before: string): boolean {
@@ -83,15 +84,16 @@ function namedAround(before: string): boolean {
 	return field > before.lastIndexOf("</shu-field") && !/<(input|select|textarea|button)\b/.test(before.slice(field));
 }
 
-/** Returns the opening tag of each button in `source` whose content is a mark, and of each choice, that nothing names. A choice is also named by its
- *  title, where a button's content takes the place of its title. */
+/** Returns the opening tag of each button in `source` whose content is a mark and which nothing names or whose title isn't stated, and of each choice that
+ *  nothing names. A choice is also named by its title, where a button's content takes the place of its title. */
 function unnamedControls(source: string): string[] {
 	return [...source.matchAll(/<(button|select)\b/g)].flatMap(({ 0: opening, 1: tag, index }) => {
 		const attributes = templateUntil(source, index + opening.length, ">");
 		const stated = source.slice(index, attributes.at + 1);
-		if (NAMES_ITS_ELEMENT.test(stated)) return [];
-		if (tag === "select") return /\btitle=/.test(stated) || namedAround(source.slice(0, index)) ? [] : [stated];
-		const { text, expressions } = templateUntil(source, attributes.at + 1, "</button>");
+		const [named, titled] = [NAMES_ITS_ELEMENT.test(stated), /\btitle=/.test(stated)];
+		if (tag === "select") return named || titled || namedAround(source.slice(0, index)) ? [] : [stated];
+		if (named && titled) return [];
+		const { text, expressions } = templateUntil(source, attributes.at + 1, "</button");
 		return A_WORD.test(text) || !expressions.every(drawsAMark) ? [] : [stated];
 	});
 }

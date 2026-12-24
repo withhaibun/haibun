@@ -17,7 +17,8 @@ import {
 	converged,
 	MAX_CONVERGE,
 } from "./rail.js";
-import { LOG_LEVEL_ICONS } from "@haibun/core/lib/domains/protocol.js";
+import { SYMBOLS } from "@haibun/core/lib/domains/symbols.js";
+import { SHU_SYMBOLS } from "../../domains/symbols.js";
 
 const RAIL = 400;
 /** A representative thumb height: geometry below takes it as a pixel input, whatever produced it. */
@@ -138,7 +139,7 @@ describe("markerTopPx (spread, inset into the thumb's reach)", () => {
 });
 
 describe("clusterMarkers", () => {
-	const mk = (index: number, id: string): TScrollMarker => ({ index, id, icon: "📝", color: "#000" });
+	const mk = (index: number, id: string): TScrollMarker => ({ index, id, symbol: SHU_SYMBOLS.annotation, color: "#000" });
 
 	it("merges annotations that fall within a few pixels into one mark carrying a count", () => {
 		// three rows adjacent in a huge column collapse to one pixel slot
@@ -173,15 +174,15 @@ describe("hardening (adversarial review)", () => {
 
 	it("a merged cluster keeps the topmost marker's identity and the total count, from unsorted input", () => {
 		const markers: TScrollMarker[] = [
-			{ index: 12, id: "c", icon: "🔴", color: "#f00" },
-			{ index: 10, id: "a", icon: "📝", color: "#00f" },
-			{ index: 11, id: "b", icon: LOG_LEVEL_ICONS.warn, color: "#fa0" },
+			{ index: 12, id: "c", symbol: SYMBOLS.failed, color: "#f00" },
+			{ index: 10, id: "a", symbol: SHU_SYMBOLS.annotation, color: "#00f" },
+			{ index: 11, id: "b", symbol: SYMBOLS.warn, color: "#fa0" },
 		];
 		const clustered = clusterMarkers(markers, 1_000_000, RAIL);
 		expect(clustered).toHaveLength(1);
 		expect(itemAt(clustered, 0).count).toBe(3);
 		expect(itemAt(clustered, 0).id).toBe("a"); // the topmost (lowest index)
-		expect(itemAt(clustered, 0).icon).toBe("📝");
+		expect(itemAt(clustered, 0).symbol).toBe(SHU_SYMBOLS.annotation);
 	});
 
 	it("degenerate guards: empty column, zero-height rail, single-row set", () => {

@@ -7,13 +7,13 @@
  * expectation, and a majority of records doesn't state one either. `private`, `public` and `opened` stay distinct: an opened
  * record was private and is now shared, and a public record was always meant to be shared.
  */
-import { LOG_LEVEL_ICONS } from "@haibun/core/lib/domains/protocol.js";
 import * as z from "zod";
 import { ACCESS_BROADEST_FIRST, AccessLevelSchema, AccessQuery, ceilingFor, LinkRelations, type AccessLevel, type AccessQueryLevel } from "@haibun/core/lib/domains/resources.js";
 import { isReadable, readableBy } from "@haibun/core/lib/domains/readable.js";
 import type { THypermediaConcern } from "@haibun/core/lib/domains/hypermedia.js";
 import { subjectKey, type TQuad } from "@haibun/core/lib/quad-types.js";
 import { levelsOf } from "../client-cache/derivations/quads.js";
+import { SYMBOLS } from "@haibun/core/lib/domains/symbols.js";
 
 /** How a record's level reads against what its scope expects. `ordinary` is the one level expected. `permitted` is one of several
  *  levels the type declares. `unexpected` is a level outside what is expected. `unknown` is a record that doesn't state a level the
@@ -109,7 +109,7 @@ export function accessScopeText(scope: TAccessScope): string {
 }
 
 /** Returns the count of a scope's anomalies as a view writes it, where the scope holds any. */
-export const anomaliesText = (scope: Pick<TAccessScope, "anomalies">): string[] => (scope.anomalies === 0 ? [] : [`${LOG_LEVEL_ICONS.warn} ${scope.anomalies} unexpected`]);
+export const anomaliesText = (scope: Pick<TAccessScope, "anomalies">): string[] => (scope.anomalies === 0 ? [] : [`${SYMBOLS.warn.glyph} ${scope.anomalies} unexpected`]);
 
 /** Returns whether a read at `level` returns a record stored at `accessLevel`, of the records a site served or announced, which it bounded by what
  *  the page may read. The page's copy of the graph reads by it, and a view that shows what it read at a level takes an announced change by it: a

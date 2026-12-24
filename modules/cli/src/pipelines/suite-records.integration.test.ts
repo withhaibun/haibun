@@ -18,7 +18,7 @@ import { EARL_LABEL, EARL_OUTCOME, earlDomainDefinitions, TEST_CASE_KIND, TEST_S
 import { registerDomains } from "@haibun/core/lib/domains/domains.js";
 import { resolveSitePrincipal } from "@haibun/core/lib/domains/host-id.js";
 import { MAX_PAGE_ROWS } from "@haibun/core/lib/domains/hypermedia.js";
-import { RECORDED_STATUS, STATUS, SUBSTEP_LEVEL, VERDICT, VERDICT_MARK } from "@haibun/core/lib/domains/protocol.js";
+import { RECORDED_STATUS, STATUS, SUBSTEP_LEVEL, VERDICT } from "@haibun/core/lib/domains/protocol.js";
 import { SEQ_PATH_LABEL, AccessQuery } from "@haibun/core/lib/domains/resources.js";
 import { FeatureVariables } from "@haibun/core/lib/actuality/pipelines/feature-variables.js";
 import { SqliteQuadLayer, storeFullStatement } from "@haibun/core/lib/records/adapters/sqlite-quad-layer.js";
@@ -51,6 +51,7 @@ import { itemAt } from "@haibun/core/lib/domains/item-at.js";
 import { planOf } from "./plan-features.js";
 import { cliPorts, supervisorPorts } from "../root.js";
 import { runCli } from "./run-cli.js";
+import { SYMBOLS } from "@haibun/core/lib/domains/symbols.js";
 
 const FEATURE = "/features/a.feature";
 /** The feature's file by its path from the top of the suite's repository, as a run's feature event states it. */
@@ -181,7 +182,7 @@ describe("a suite's records", () => {
 		const results = records[EARL_LABEL.testResult]?.map(({ outcome, info }) => ({ outcome, info }));
 		expect(results).toContainEqual({
 			outcome: EARL_OUTCOME.passed,
-			info: `${VERDICT_MARK.refuted} variable runs is "1"\n${VERDICT_MARK.proved} set runs to runs + 1\n${VERDICT_MARK.proved} variable runs is "1"`,
+			info: `${SYMBOLS.refuted.glyph} variable runs is "1"\n${SYMBOLS.proved.glyph} set runs to runs + 1\n${SYMBOLS.proved.glyph} variable runs is "1"`,
 		});
 		expect(results?.filter(({ outcome }) => outcome === EARL_OUTCOME.passed)).toHaveLength(4);
 	});

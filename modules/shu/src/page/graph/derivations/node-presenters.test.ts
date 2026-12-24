@@ -11,15 +11,20 @@ import { ACTION_STATUS } from "@haibun/core/lib/domains/action-status.js";
 
 describe("node presenters (per-@type, capability-driven default)", () => {
 	it.each([
-		{ said: "a blocked task", states: [TASK_STATE.blocked], color: MARK_COLOUR.fault, icon: TASK_STATE_MARKS.blocked.icon },
-		{ said: "an unblocked task", states: [TASK_STATE.unblocked], color: MARK_COLOUR.info, icon: TASK_STATE_MARKS.unblocked.icon },
-		{ said: "a verified task", states: [TASK_STATE.verified], color: MARK_COLOUR.ok, icon: TASK_STATE_MARKS.verified.icon },
-		{ said: "a stale verified task, which stale outranks", states: [TASK_STATE.verified, TASK_STATE.stale], color: MARK_COLOUR.pending, icon: TASK_STATE_MARKS.stale.icon },
-		{ said: "a superseded task", states: [TASK_STATE.superseded, TASK_STATE.blocked], color: MARK_COLOUR.undecided, icon: TASK_STATE_MARKS.superseded.icon },
-	])("colours $said from the status palette and marks its name with the symbol of its leading state, a signal besides colour", ({ states, color, icon }) => {
+		{ said: "a blocked task", states: [TASK_STATE.blocked], color: MARK_COLOUR.fault, glyph: TASK_STATE_MARKS.blocked.symbol.glyph },
+		{ said: "an unblocked task", states: [TASK_STATE.unblocked], color: MARK_COLOUR.info, glyph: TASK_STATE_MARKS.unblocked.symbol.glyph },
+		{ said: "a verified task", states: [TASK_STATE.verified], color: MARK_COLOUR.ok, glyph: TASK_STATE_MARKS.verified.symbol.glyph },
+		{
+			said: "a stale verified task, which stale outranks",
+			states: [TASK_STATE.verified, TASK_STATE.stale],
+			color: MARK_COLOUR.pending,
+			glyph: TASK_STATE_MARKS.stale.symbol.glyph,
+		},
+		{ said: "a superseded task", states: [TASK_STATE.superseded, TASK_STATE.blocked], color: MARK_COLOUR.undecided, glyph: TASK_STATE_MARKS.superseded.symbol.glyph },
+	])("colours $said from the status palette and marks its name with the symbol of its leading state, a signal besides colour", ({ states, color, glyph }) => {
 		const placed = { zExtent: 44 };
 		const m = CAPABILITY_PRESENTER.present({ id: "t1", name: "Design", type: "Task", properties: { [TASK_STATES_FIELD]: states } }, placed);
-		expect(m).toMatchObject({ kind: "box", color, label: `${icon} Design` });
+		expect(m).toMatchObject({ kind: "box", color, label: `${glyph} Design` });
 	});
 
 	it.each([
@@ -31,12 +36,14 @@ describe("node presenters (per-@type, capability-driven default)", () => {
 			{ id: "t1", name: "Design", type: "Action", properties: { [TASK_STATES_FIELD]: [], [LinkRelations.ACTION_STATUS.rel]: status } },
 			placed,
 		);
-		expect(m).toMatchObject({ kind: "box", color: mark.color, label: `${mark.icon} Design` });
+		expect(m).toMatchObject({ kind: "box", color: mark.color, label: `${mark.symbol.glyph} Design` });
 	});
 
 	it("marks a task by its states rather than the actionStatus they derive from", () => {
 		const properties = { [TASK_STATES_FIELD]: [TASK_STATE.open, TASK_STATE.unblocked], [LinkRelations.ACTION_STATUS.rel]: ACTION_STATUS.potential };
-		expect(CAPABILITY_PRESENTER.present({ id: "t1", name: "Design", type: "Action", properties }, {})).toMatchObject({ label: `${TASK_STATE_MARKS.unblocked.icon} Design` });
+		expect(CAPABILITY_PRESENTER.present({ id: "t1", name: "Design", type: "Action", properties }, {})).toMatchObject({
+			label: `${TASK_STATE_MARKS.unblocked.symbol.glyph} Design`,
+		});
 	});
 
 	it("a record without task states keeps its type's colour and its name alone", () => {
@@ -46,7 +53,7 @@ describe("node presenters (per-@type, capability-driven default)", () => {
 
 	it("marks a record the store doesn't hold with the warning colour and the reference symbol, a free chip even where tasks are placed", () => {
 		const m = CAPABILITY_PRESENTER.present({ id: "heat-oven", name: "heat-oven", type: "Action", properties: { [REFERENCE_MARK]: true } }, {});
-		expect(m).toMatchObject({ kind: "chip", label: `${REFERENCE_MARK_STYLE.icon} heat-oven`, color: REFERENCE_MARK_STYLE.color });
+		expect(m).toMatchObject({ kind: "chip", label: `${REFERENCE_MARK_STYLE.symbol.glyph} heat-oven`, color: REFERENCE_MARK_STYLE.color });
 	});
 
 	it("default presenter renders a free chip when it doesn't have a time placement", () => {

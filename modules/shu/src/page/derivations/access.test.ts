@@ -1,8 +1,8 @@
-import { LOG_LEVEL_ICONS } from "@haibun/core/lib/domains/protocol.js";
 import { describe, expect, it } from "vitest";
 import { Access, LinkRelations, type AccessLevel } from "@haibun/core/lib/domains/resources.js";
 import type { TQuad } from "@haibun/core/lib/quad-types.js";
 import { ACCESS_STATE, EXPECTED_FROM, accessOf, accessScope, accessScopeText, expectedAccess, marksRecord, quadsAccess, recordAccess } from "./access.js";
+import { SYMBOLS } from "@haibun/core/lib/domains/symbols.js";
 
 describe("the access a scope expects of its records", () => {
 	it("expects a type's one declared level", () => {
@@ -99,7 +99,7 @@ describe("the access of the records a graph's quads state", () => {
 			concernOf,
 		);
 		expect(accesses.map((access) => access.state)).toEqual([ACCESS_STATE.ordinary, ACCESS_STATE.unexpected, ACCESS_STATE.permitted]);
-		expect(accessScopeText(accessScope(accesses))).toBe(`private 2, public 1, ${LOG_LEVEL_ICONS.warn} 1 unexpected`);
+		expect(accessScopeText(accessScope(accesses))).toBe(`private 2, public 1, ${SYMBOLS.warn.glyph} 1 unexpected`);
 	});
 
 	it("leaves out a record of a type the catalog doesn't declare, and states a record whose level field isn't a level as an anomaly", () => {
@@ -108,7 +108,7 @@ describe("the access of the records a graph's quads state", () => {
 			concernOf,
 		);
 		expect(accesses).toEqual([{ state: ACCESS_STATE.unknown, expected: [Access.private] }]);
-		expect(accessScopeText(accessScope(accesses))).toBe(`${LOG_LEVEL_ICONS.warn} 1 unexpected`);
+		expect(accessScopeText(accessScope(accesses))).toBe(`${SYMBOLS.warn.glyph} 1 unexpected`);
 	});
 
 	it("states one level once where every record states it", () => {

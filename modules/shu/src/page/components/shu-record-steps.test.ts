@@ -16,7 +16,7 @@ import { Access } from "@haibun/core/lib/domains/resources.js";
 import { recordSteps, requiredActionOf } from "../controllers/registry-controller.js";
 import { RefusedCall, requestRemedy, ServerUnreachable } from "@haibun/core/lib/rpc-wire.js";
 import { REFUSAL_CAUSE } from "@haibun/core/lib/domains/refusal.js";
-import { VERDICT, ICON_LOCKED, CHECK_YES } from "@haibun/core/lib/domains/protocol.js";
+import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
 import { UNDECLARED_STEP } from "../derivations/record-steps.js";
 import { runsImmediatelyRefusal } from "@haibun/core/lib/domains/call-links.js";
 import { REGISTRY_STATUS } from "../machines/registry.js";
@@ -30,6 +30,7 @@ import { targetSelector, concernSelector } from "@haibun/core/lib/domains/domain
 import { SHU_EVENT, SHU_TAG } from "../../domains/elements.js";
 import { READ_AGAIN_DO, readAgainOf, OPEN_ADDRESS } from "../domains/refusal.js";
 import { CLIENT_LOG_METHOD } from "../domains/page-calls.js";
+import { SYMBOLS } from "@haibun/core/lib/domains/symbols.js";
 
 const INSPECT_PERMIT = stepMethodName("Permits", "inspectPermit");
 const RENEW_PERMIT = stepMethodName("Permits", "renewPermit");
@@ -147,7 +148,7 @@ describe("<shu-record-steps>", () => {
 		const inspectAction = requiredActionOf(INSPECT_PERMIT);
 		if (inspectAction === undefined) throw new Error("the inspect step requires an action");
 		expect(inspectBtn?.title).toBe(lockedStepTitle("Inspects a permit.", inspectAction));
-		expect(inspectBtn?.textContent).toContain(ICON_LOCKED);
+		expect(inspectBtn?.textContent).toContain(SYMBOLS.locked.glyph);
 
 		const renew = more?.querySelector<HTMLButtonElement>('button[data-concern-key*="renew"]');
 		expect(renew?.textContent.trim(), "the operation, without the clause of the input its form takes").toBe("renew");
@@ -181,7 +182,7 @@ describe("<shu-record-steps>", () => {
 
 		const outcome = el.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["record-step-outcome"]));
 		expect(outcome).not.toBeNull();
-		expect(outcome?.textContent).toContain(CHECK_YES);
+		expect(outcome?.textContent).toContain(SYMBOLS.passed.glyph);
 		expect(outcome?.textContent).toContain("renew until …");
 		expect(outcome?.textContent).not.toContain("succeeded");
 		const legacyFinished = ["c", "o", "m", "p", "l", "e", "t", "e", "d"].join("");
@@ -211,7 +212,7 @@ describe("<shu-record-steps>", () => {
 		await el.updateComplete;
 		expect(followed).toEqual([{ method: SUSPEND_PERMIT, params: { permit: { id: "permit-100" } }, asks: "act" }]);
 		expect(el.shadowRoot?.querySelector(SHU_TAG.STEP_CALLER), "the step's form").toBeNull();
-		expect(el.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["record-step-outcome"]))?.textContent).toContain(CHECK_YES);
+		expect(el.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["record-step-outcome"]))?.textContent).toContain(SYMBOLS.passed.glyph);
 	});
 
 	it("fills an act's one open input in place, as a text field for text, and sends it with the record's", async () => {
@@ -280,7 +281,7 @@ describe("<shu-record-steps>", () => {
 		await nextTask();
 		await el.updateComplete;
 		expect(followed).toEqual([{ method: SUSPEND_PERMIT, params: { permit: { id: "permit-100" } }, asks: "act" }]);
-		expect(el.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["record-step-outcome"]))?.textContent).toContain(CHECK_YES);
+		expect(el.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["record-step-outcome"]))?.textContent).toContain(SYMBOLS.passed.glyph);
 	});
 
 	it("offers through its column the steps of the one record a view shows, by the links the view read, and none of several records or of a type", async () => {
@@ -408,7 +409,7 @@ describe("<shu-record-steps>", () => {
 		await vi.waitFor(() => expect(succeeded, "the record's column reads the record again").toHaveBeenCalledOnce());
 		await el.updateComplete;
 		expect(refusalsIn(el)).toEqual([]);
-		expect(el.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["record-step-outcome"]))?.textContent).toContain(CHECK_YES);
+		expect(el.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["record-step-outcome"]))?.textContent).toContain(SYMBOLS.passed.glyph);
 	});
 
 	it("leaves a form's refusal to the form, which shows it beside its inputs", async () => {

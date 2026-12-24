@@ -37,6 +37,7 @@ import type { TRecordName } from "@haibun/core/lib/records/domains/unit.js";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
 import { refusalTpl } from "./load-renders.js";
 import { isEntered } from "../domains/keys.js";
+import { SHU_SYMBOLS } from "../../domains/symbols.js";
 
 /** Characters of the text around a selection captured as its prefix and suffix, so a short or repeated quote re-anchors to the right passage. */
 const CONTEXT_CHARS = 32;
@@ -299,7 +300,7 @@ export class ShuSelectionOffers extends ShuElement<typeof EmptyStateSchema> {
 									this.drafting = true;
 								}}
 						  >
-							＋ Annotate
+							${SHU_SYMBOLS.add.glyph} Annotate
 						  </button>`
 					}`
 			}

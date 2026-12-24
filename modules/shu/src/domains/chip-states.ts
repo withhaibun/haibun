@@ -3,6 +3,7 @@
  * accessible state and styles from this table, so a change of a state's mark is an edit here rather than to a template.
  */
 import type { TAriaPart } from "./aria.js";
+import { SHU_SYMBOLS } from "./symbols.js";
 
 /** The states a chip is in. A chip is drawn or hidden, and may also be selected, opened and narrowed. */
 export const CHIP_STATE = { drawn: "drawn", hidden: "hidden", selected: "selected", opened: "opened", narrowed: "narrowed" } as const;
@@ -18,9 +19,9 @@ export type TStateMark = { symbol?: string; word?: string; style: string; part?:
 export const CHIP_STATES: Record<TChipState, TStateMark> = {
 	[CHIP_STATE.drawn]: { style: "", means: "shown: the box is ticked" },
 	[CHIP_STATE.hidden]: { style: "opacity: 0.5; text-decoration: line-through;", means: "hidden: the box is clear and the label is struck through" },
-	[CHIP_STATE.selected]: { symbol: "\u25CF", word: "current", style: "font-weight: 700;", part: "current", means: "selected: the type of the record the page is on" },
+	[CHIP_STATE.selected]: { symbol: SHU_SYMBOLS.selected.glyph, word: "current", style: "font-weight: 700;", part: "current", means: SHU_SYMBOLS.selected.title },
 	[CHIP_STATE.opened]: { word: "open", style: "", part: "expanded", means: "opened: its panel is the folder its tab opens" },
-	[CHIP_STATE.narrowed]: { symbol: "\u2315", style: "", means: "narrowed: fields of its panel narrow what it shows" },
+	[CHIP_STATE.narrowed]: { symbol: SHU_SYMBOLS.narrowed.glyph, style: "", means: SHU_SYMBOLS.narrowed.title },
 };
 
 /** What a chip states as its count: how many of the records it stands for the host draws, or how many it stands for alone. */

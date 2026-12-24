@@ -3,6 +3,7 @@ import { describe, expect, test, vi } from "vitest";
 import { html, render } from "lit";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
 import { iconToggle, shuBaseStyles, shuButtonCss, SHU_BASE, SHU_TOKENS, installShuTokens } from "./styles.js";
+import { SHU_SYMBOLS } from "../../domains/symbols.js";
 import { THEMES, contrastRatio, hexTokens, themeBlock, type TTheme } from "./theme-tokens.test-fake.js";
 
 describe("shared icon controls", () => {
@@ -11,23 +12,28 @@ describe("shared icon controls", () => {
 		const shown = document.createElement("div");
 		render(
 			html`
-			${iconToggle({ glyph: "+", label: "fit", title: "Fit the graph", press })}
-			${iconToggle({ glyph: ">", title: "Follow selection", on: false, press })}
-			${iconToggle({ glyph: "*", title: "Layout settings", expanded: true, press })}
+			${iconToggle({ symbol: SHU_SYMBOLS.fit, label: SHU_SYMBOLS.fit.label, press })}
+			${iconToggle({ symbol: SHU_SYMBOLS.follow, title: "Follow selection", on: false, press })}
+			${iconToggle({ symbol: SHU_SYMBOLS.layout, expanded: true, press })}
+			${iconToggle({ label: "xy", title: "Face the plane", press })}
 		`,
 			shown,
 		);
-		const [action, toggle, section] = shown.querySelectorAll("button");
-		expect(action?.getAttribute("aria-label")).toBe("fit: Fit the graph");
+		const [action, toggle, section, word] = shown.querySelectorAll("button");
+		expect(action?.getAttribute("aria-label")).toBe(`${SHU_SYMBOLS.fit.label}: ${SHU_SYMBOLS.fit.title}`);
+		expect(action?.textContent.trim()).toBe(`${SHU_SYMBOLS.fit.glyph} ${SHU_SYMBOLS.fit.label}`);
 		expect(action?.hasAttribute("aria-pressed")).toBe(false);
 		expect(action?.hasAttribute("aria-expanded")).toBe(false);
 		expect(toggle?.getAttribute("aria-label")).toBe("Follow selection");
+		expect(toggle?.title, "a title that states more than the symbol's takes its place").toBe("Follow selection");
 		expect(toggle?.getAttribute("aria-pressed")).toBe("false");
 		expect(toggle?.hasAttribute("aria-expanded")).toBe(false);
+		expect([section?.title, section?.getAttribute("aria-label")], "a symbol alone names its control by its meaning").toEqual([SHU_SYMBOLS.layout.title, SHU_SYMBOLS.layout.title]);
 		expect(section?.getAttribute("aria-expanded")).toBe("true");
 		expect(section?.hasAttribute("aria-pressed")).toBe(false);
+		expect([word?.textContent.trim(), word?.title], "a word alone states what its press does").toEqual(["xy", "Face the plane"]);
 		for (const control of shown.querySelectorAll("button")) control.click();
-		expect(press).toHaveBeenCalledTimes(3);
+		expect(press).toHaveBeenCalledTimes(4);
 	});
 });
 

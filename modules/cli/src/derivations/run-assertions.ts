@@ -4,7 +4,7 @@
  * how the feature ended, or the verdict the waypoint's proof gave with the lines beneath it as they ran.
  */
 import { EARL_OUTCOME, TEST_CASE_KIND, waypointAssertions as assertedWaypoint, type TEarlAssertions } from "@haibun/core/lib/domains/earl.js";
-import { LIFECYCLE_STAGE, RECORDED_STATUS, STATUS, VERDICT_MARK, type TRecordedStatus, type TStepEvent, type TVerdict } from "@haibun/core/lib/domains/protocol.js";
+import { LIFECYCLE_STAGE, RECORDED_STATUS, STATUS, type TRecordedStatus, type TStepEvent, type TVerdict } from "@haibun/core/lib/domains/protocol.js";
 import { READING } from "@haibun/core/lib/steps/domains/stepper.js";
 import type { AccessLevel } from "@haibun/core/lib/domains/access-levels.js";
 import { WAYFARE_STEPPER } from "@haibun/core/lib/steps/domains/waypoint-call.js";
@@ -12,6 +12,7 @@ import { causeInfo } from "@haibun/core/lib/records/derivations/suite-runs.js";
 import { featureTestId } from "@haibun/core/lib/records/domains/suite.js";
 import type { TCause } from "@haibun/core/lib/actuality/domains/feature-trace.js";
 import { ACTUALITY_PRINCIPAL } from "@haibun/core/lib/steps/domains/contract.js";
+import { SYMBOLS } from "@haibun/core/lib/domains/symbols.js";
 
 /** The assertor of a supervised run's results: the actuality that ran the config's features and proved their waypoints. */
 export const ACTUALITY_ASSERTOR = { id: ACTUALITY_PRINCIPAL, name: "haibun's actuality, which runs a config's features and proves their waypoints" };
@@ -80,7 +81,7 @@ export const waypointAssertions = (
 		step: record,
 		outcome: reached.outcome,
 		verdict: reached.verdict,
-		info: [...(reached.error === undefined ? [] : [reached.error]), ...reached.lines.map((line) => `${VERDICT_MARK[line.verdict]} ${line.in}`)].join("\n"),
+		info: [...(reached.error === undefined ? [] : [reached.error]), ...reached.lines.map((line) => `${SYMBOLS[line.verdict].glyph} ${line.in}`)].join("\n"),
 		used: [],
 		accessLevel,
 		testCaseLevel,

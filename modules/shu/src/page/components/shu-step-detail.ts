@@ -20,7 +20,7 @@ import { subscribeBatchedEvents } from "../controllers/event-stream-controller.j
 import { variablesOf, type TVariableSet } from "../derivations/step-variables.js";
 import { anIndividual, type TContextPattern } from "@haibun/core/lib/conversation/domains/context-patterns.js";
 import { calledParts, CONTRACT_STATE, formatSeqPath, parseRecordName, SEQ_PATH_FIELD, stepLine, type TStepLine } from "@haibun/core/lib/seq-path.js";
-import { statusIcon, VERDICT } from "@haibun/core/lib/domains/protocol.js";
+import { statusSymbol, VERDICT } from "@haibun/core/lib/domains/protocol.js";
 import { stepDerivation } from "@haibun/core/lib/domains/state-badge.js";
 import type { TIndividualAddress } from "@haibun/core/lib/domains/references.js";
 import { stateBadgeTpl } from "./state-badge.js";
@@ -166,10 +166,10 @@ export class ShuStepDetail extends ShuElement<typeof StateSchema> {
 	 *  proof of its contract. The glyph of how it ended is the one the log and the rail use. */
 	private renderLine(line: TStepLine, level: string, record: TIndividualAddress): TemplateResult {
 		const { dispatch, action } = line;
-		const icon = statusIcon({ status: line.status, level, id: record.id, ...(line.called === undefined ? {} : calledParts(line.called)) });
+		const outcome = statusSymbol({ status: line.status, level, id: record.id, ...(line.called === undefined ? {} : calledParts(line.called)) });
 		return html`
 			<div class="field"><span class="label">Step:</span> <span class="value">${line.text}</span></div>
-			<div class="field"><span class="label">Action:</span> <span class="value">${icon} ${line.called === undefined ? "" : calledRef(line.called)}</span></div>
+			<div class="field"><span class="label">Action:</span> <span class="value"><span title=${outcome.title}>${outcome.glyph}</span> ${line.called === undefined ? "" : calledRef(line.called)}</span></div>
 			${line.error === undefined ? "" : html`<div class="field"><span class="label">Error:</span> ${refusalTpl({ error: line.error })}</div>`}
 			${line.contract === undefined ? "" : html`<div class="field" data-concern=${SHU_CONCERNS["step-contract"]}><span class="label">Contract:</span> <span class="value">${this.contractTpl(line.contract, record)} contract ${line.contract}</span></div>`}
 			<div class="section"><span class="label">Ran:</span> <span class="value">${dispatch === undefined ? "" : dispatch.via}${dispatch?.on === undefined ? "" : html` ${originLink(dispatch.on)}`}${line.tookMs === undefined ? "" : ` ${line.tookMs}ms`}</span></div>

@@ -157,29 +157,6 @@ export const PAGE_SETTINGS_TITLE = "Page settings";
 /** The title and accessible name of the control that undoes a tap action a pane holds. */
 export const tapUndoLabel = (action: TTapAction): string => `Undo ${action}`;
 
-/** The mark of showing in the graph, in every view: beside each control that opens the graph on what a view shows. */
-export const GRAPH_MARK = "🕸";
-
-export const SHU_TAP_ACTION_ICONS: Readonly<Record<TTapAction, string>> = {
-	close: "×",
-	minimize: "―",
-	maximize: "⤢",
-	settings: "⚙",
-	pin: "📌",
-	position: "⤓",
-	copy: "⧉",
-	inspect: "ⓘ",
-	graph: GRAPH_MARK,
-};
-
-/** The mark of grouping, in every view: beside each control that groups records and before each heading of a group, so a reader
- *  reads a group alike in the index and the graph. */
-export const GROUP_MARK = "▤";
-
-/** The control on the page strip that opens the drawer of tap actions. */
-export const TAP_ACTIONS_DRAWER_ICON = "🎛️";
-/** The active column's title-bar control for its available actions. */
-export const COLUMN_ACTIONS_ICON = "☰";
 /** A press that moves less than this is a click, not a drag. */
 export const DRAG_THRESHOLD_PX = 5;
 
@@ -248,10 +225,6 @@ export const SHU_EVENT = {
 	/** A text the page announces to its live region. */
 	ANNOUNCE: "announce",
 } as const;
-
-/** The glyph that marks an annotation in the gutter toggle and the rail markers: the flipped pencil with the text
- *  presentation selector, so a colour emoji font doesn't draw it and CSS `color` tints it. */
-export const ANNOTATION_GLYPH = "\u270E\uFE0E";
 
 /** The actions bar's extension slot. A concern whose ui declares this slot with a js asset is mounted in the bar's input
  *  line in every mode. The slot holds controls a reader uses to enter text into that line, such as dictation, which
@@ -509,9 +482,6 @@ export const ASSUMING_PARAM = { set: "set", statements: "statements" } as const;
 
 /** The classes a row takes against the time cursor: after it (dimmed), and the cursor's row. `SHU_BASE` styles both. */
 export const TIME_SYNC_CLASS = { FUTURE: "future-event", CURRENT: "time-current" } as const;
-
-/** The titles of a scroll rail's position glyphs, which a reader presses to reach a column's first or last row. */
-export const RAIL_EDGE_TITLE = { start: "To the start", end: "To the end" } as const;
 
 /** The settings groups a host can offer, by name. */
 export const SETTINGS_GROUP = { layout: "layout", filters: "filters", scenes: "scenes" } as const;

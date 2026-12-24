@@ -26,7 +26,7 @@ const names = (font: string, point: number): boolean => {
 describe("labelFontFallback", () => {
 	it("names the math font for each symbol of DL notation and of a label's marks, and for no other code point", () => {
 		expect(MATH_CODE_POINTS.filter((point) => !names(FALLBACK_FONT.math, point))).toEqual([]);
-		const marks = [...Object.values(TASK_STATE_MARKS).map(({ icon }) => icon), REFERENCE_MARK_STYLE.icon].map((icon) => icon.codePointAt(0) ?? -1);
+		const marks = [...Object.values(TASK_STATE_MARKS).map(({ symbol }) => symbol.glyph), REFERENCE_MARK_STYLE.symbol.glyph].map((glyph) => glyph.codePointAt(0) ?? -1);
 		expect(marks.filter((point) => !names(FALLBACK_FONT.math, point))).toEqual([]);
 		expect(names(FALLBACK_FONT.math, 0x2260), "≠ isn't a symbol a label draws").toBe(false);
 	});

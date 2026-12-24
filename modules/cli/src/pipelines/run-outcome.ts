@@ -12,18 +12,9 @@ import { errorDetail } from "@haibun/core/lib/util/index.js";
 import { ActualityMoveSchema, INITIAL_ACTUALITY, transition, type TActuality } from "@haibun/core/lib/actuality/machines/actuality.js";
 import type { TLevelMoved, TLineEnded } from "@haibun/core/lib/actuality/pipelines/move-actuality.js";
 import { failureText } from "@haibun/core/lib/actuality/derivations/step-records.js";
-import {
-	CHECK_NO,
-	CHECK_YES,
-	EVENT_KIND,
-	EVENT_TYPE,
-	isHandedOutEvent,
-	isNestedEvent,
-	LIFECYCLE_STAGE,
-	LifecycleEvent,
-	type TStepEvent,
-} from "@haibun/core/lib/domains/protocol.js";
+import { EVENT_KIND, EVENT_TYPE, isHandedOutEvent, isNestedEvent, LIFECYCLE_STAGE, LifecycleEvent, type TStepEvent } from "@haibun/core/lib/domains/protocol.js";
 import { type TApplying, type TWaypointReached, withStepEvent } from "../derivations/run-assertions.js";
+import { SYMBOLS } from "@haibun/core/lib/domains/symbols.js";
 
 /**
  * One event of a run, as the fields a reader of its outcome reads.
@@ -101,7 +92,7 @@ export function endedLine(label: string, actuality: TActuality, ended: number, {
 	const failed = firstFailure(actuality);
 	const said = `${actuality.features.length} features ran, ${actuality.failures.length} steps failed${failed === undefined ? "" : `, first ${failed}`}, exit ${ended}`;
 	const waited = waitedMs < WAIT_STATED_MS ? "" : `, after ${seconds(waitedMs)} waiting`;
-	return `${label} ${ended === 0 ? CHECK_YES : CHECK_NO} ${said}, its process took ${seconds(tookMs)}${waited}`;
+	return `${label} ${ended === 0 ? SYMBOLS.passed.glyph : SYMBOLS.failed.glyph} ${said}, its process took ${seconds(tookMs)}${waited}`;
 }
 
 /**

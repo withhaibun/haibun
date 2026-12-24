@@ -3,7 +3,6 @@
  * line, a table's cell and a record's header. Its text is the level, and its title states what the level means. A record whose
  * level isn't what its scope expects, or that doesn't state a level, is marked as an anomaly with the level its scope expects.
  */
-import { LOG_LEVEL_ICONS } from "@haibun/core/lib/domains/protocol.js";
 import { html, css, type TemplateResult } from "lit";
 import { property } from "lit/decorators.js";
 import { Access, type AccessLevel } from "@haibun/core/lib/domains/resources.js";
@@ -12,6 +11,7 @@ import { defineElement } from "../controllers/element-controller.js";
 import { getConcernCatalog } from "../controllers/catalog-controller.js";
 import { ACCESS_STATE, accessOf, isAccessAnomaly, type TRecordAccess } from "../derivations/access.js";
 import { ShuElement, EmptyStateSchema, type TLinkedData } from "./shu-element.js";
+import { SYMBOLS } from "@haibun/core/lib/domains/symbols.js";
 
 /** What each level means, which a mark states as its title. */
 export const ACCESS_LEVEL_MEANING: Readonly<Record<AccessLevel, string>> = {
@@ -75,7 +75,7 @@ export class ShuAccessLevel extends ShuElement<typeof EmptyStateSchema> {
 		const meaning = level === undefined ? "" : ACCESS_LEVEL_MEANING[level];
 		const title = anomaly ? `${meaning}${meaning === "" ? "" : ". "}${anomalyTitle(access)}` : meaning;
 		return html`<span class="mark ${level === undefined ? "" : level} ${anomaly ? "anomaly" : ""}" title=${title} data-state=${access.state}
-			>${anomaly ? `${LOG_LEVEL_ICONS.warn} ${text} · ${expectedText(access)}` : text}</span
+			>${anomaly ? `${SYMBOLS.warn.glyph} ${text} · ${expectedText(access)}` : text}</span
 		>`;
 	}
 }

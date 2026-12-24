@@ -6,7 +6,6 @@
  * act or step with remaining inputs expands into <shu-step-caller> in place, which shows its own refusal. What a press or a form came
  * to remains beside the record until dismissed or replaced.
  */
-import { ICON_LOCKED } from "@haibun/core/lib/domains/protocol.js";
 import { pageConcern, SHU_CONCERNS } from "../../domains/concern-targets.js";
 import { ARIA_PARTS } from "../../domains/aria.js";
 import { controlState, descriptionOf, labelledAs, decorative } from "./accessible-attributes.js";
@@ -40,6 +39,8 @@ import { onStepsChanged } from "../controllers/registry-controller.js";
 import { dispatchAffordanceFromResponse } from "../controllers/affordance-dispatch.js";
 import "./shu-step-caller.js";
 import { callRefusalTpl, refusalTpl } from "./load-renders.js";
+import { SYMBOLS } from "@haibun/core/lib/domains/symbols.js";
+import { SHU_SYMBOLS } from "../../domains/symbols.js";
 
 const MAX_PRIMARY = 3;
 
@@ -234,7 +235,7 @@ export class ShuRecordSteps extends ShuElement<typeof RecordStepsStateSchema> {
 				${descriptionOf(tooltip)}
 				@click=${() => this.#choose(step)}
 			>
-				${lacks === undefined ? nothing : html`<span class="lock-mark" ${decorative()}>${ICON_LOCKED}</span>`}
+				${lacks === undefined ? nothing : html`<span class="lock-mark" ${decorative()}>${SYMBOLS.locked.glyph}</span>`}
 				<span class="btn-text">${this.#labelOf(step)}</span>
 			</button>
 		`;
@@ -374,7 +375,7 @@ export class ShuRecordSteps extends ShuElement<typeof RecordStepsStateSchema> {
 		return html`
 			<div class="record-step-outcome" data-concern=${SHU_CONCERNS["record-step-outcome"]}>
 				<div class="outcome-body">${refused === nothing ? passedStatementTpl(step.verb, { method: step.method, path }) : refused}</div>
-				${iconToggle({ glyph: "×", title: DISMISS_LABEL, press: this.#dismissOutcome })}
+				${iconToggle({ symbol: SHU_SYMBOLS.close, title: DISMISS_LABEL, press: this.#dismissOutcome })}
 			</div>
 		`;
 	}

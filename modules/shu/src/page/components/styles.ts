@@ -16,6 +16,7 @@ import { css, html, nothing, unsafeCSS, type CSSResult, type TemplateResult } fr
 import { SHU_LINK_CSS } from "./link-styles.js";
 import { FONT_PX, FONT_STACK } from "../../domains/typography.js";
 import { BADGE_STATE, type TBadgeState } from "@haibun/core/lib/domains/state-badge.js";
+import type { TSymbol } from "@haibun/core/lib/domains/symbols.js";
 export { SHU_LINK_CSS };
 
 /**
@@ -381,24 +382,29 @@ export const SHU_ICON_BUTTON = `
 `;
 export const shuIconButtonStyles: CSSResult = css`${unsafeCSS(SHU_ICON_BUTTON)}`;
 
-export function iconToggle(b: {
-	concern?: TPageConcern;
-	glyph: string;
-	label?: string;
-	title: string;
-	/** What names the control, where its title states more than its name. */
-	name?: string;
-	on?: boolean;
-	expanded?: boolean;
-	disabled?: boolean;
-	chip?: boolean;
-	press: (event: MouseEvent) => void;
-}): TemplateResult {
-	const name = b.name ?? b.title;
+/** What a control shows: its symbol, whose title states what a press does where `title` doesn't state more, with a word beside it where
+ *  `label` states one, or a word alone, which its title describes. */
+type TControlFace = { symbol: TSymbol; label?: string; title?: string } | { symbol?: undefined; label: string; title: string };
+
+export function iconToggle(
+	b: TControlFace & {
+		concern?: TPageConcern;
+		/** What names the control, where its title states more than its name. */
+		name?: string;
+		on?: boolean;
+		expanded?: boolean;
+		disabled?: boolean;
+		chip?: boolean;
+		press: (event: MouseEvent) => void;
+	},
+): TemplateResult {
+	const title = b.symbol === undefined ? b.title : (b.title ?? b.symbol.title);
+	const name = b.name ?? title;
+	const face = [b.symbol?.glyph, b.label].filter((part) => part !== undefined).join(" ");
 	return html`<button type="button" class=${b.label === undefined ? "pane-icon" : b.chip === true ? "chip" : ""} data-concern=${b.concern?.concern ?? nothing} data-concern-key=${b.concern?.key ?? nothing} ?disabled=${b.disabled === true}
-		title=${b.title} aria-label=${b.label === undefined ? name : `${b.label}: ${name}`}
+		title=${title} aria-label=${b.label === undefined ? name : `${b.label}: ${name}`}
 		aria-pressed=${b.on === undefined ? nothing : b.on} aria-expanded=${b.expanded === undefined ? nothing : b.expanded} @click=${b.press}>
-		${b.label === undefined ? b.glyph : `${b.glyph} ${b.label}`}
+		${face}
 	</button>`;
 }
 

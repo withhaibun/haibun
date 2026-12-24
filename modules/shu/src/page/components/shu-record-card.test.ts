@@ -20,12 +20,12 @@ import { WAYPOINT_ENSURE_METHOD, WAYPOINT_OUTCOME_PARAM } from "@haibun/core/lib
 import { cardCountKey, pageConcern, SHU_TARGETS } from "../../domains/concern-targets.js";
 import { REFUSED_SAID, stepCallReport } from "../controllers/step-call-controller.js";
 import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
-import { BADGE_MARK, BADGE_STATE } from "@haibun/core/lib/domains/state-badge.js";
+import { BADGE_STATE } from "@haibun/core/lib/domains/state-badge.js";
 import { STALENESS_UNREAD } from "@haibun/core/lib/records/domains/individual-with-edges.js";
 import { correctionBadge, outcomeBadge, stalenessBadge } from "../derivations/state-badge.js";
 import { EARL_LABEL, EARL_MODE, EARL_OUTCOME } from "@haibun/core/lib/domains/earl.js";
 import { stepMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
-import { ICON_LOCKED } from "@haibun/core/lib/domains/protocol.js";
+import { SYMBOLS } from "@haibun/core/lib/domains/symbols.js";
 
 const NOTE = "Note";
 const REACT = stepMethodName("Reactions", "reactToNote");
@@ -249,7 +249,7 @@ describe("a selected card's counts", () => {
 		may = (action) => action !== ACTION.react;
 		const locked = likes(await mount(modelOf(undefined), true));
 		expect((locked as HTMLButtonElement | null | undefined)?.disabled).toBe(false);
-		expect(locked?.textContent).toContain(ICON_LOCKED);
+		expect(locked?.textContent).toContain(SYMBOLS.locked.glyph);
 	});
 
 	it("shows a grouped count at 0, whose groups are empty, as text beside the counts a press acts on", async () => {
@@ -305,7 +305,7 @@ describe("a selected card's counts", () => {
 	it("shows the unknown badge of a record a page read from its held copy, with why its staleness is unknown, and no badge of a current one", async () => {
 		const held = await mount({ ...modelOf(undefined), stale: { unread: STALENESS_UNREAD.heldCopy } }, false);
 		const badge = held.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["record-staleness"]("n1")));
-		expect(badge?.textContent.trim()).toBe(`${BADGE_MARK.unknown} ${BADGE_STATE.unknown}`);
+		expect(badge?.textContent.trim()).toBe(`${SYMBOLS.unknown.glyph} ${BADGE_STATE.unknown}`);
 		expect(badge?.getAttribute("aria-label")).toBe(`${BADGE_STATE.unknown}: ${stalenessBadge({ unread: STALENESS_UNREAD.heldCopy }, { persistedAs: NOTE, id: "n1" })?.sentence}`);
 		document.body.replaceChildren();
 		const current = await mount(modelOf(undefined), false);

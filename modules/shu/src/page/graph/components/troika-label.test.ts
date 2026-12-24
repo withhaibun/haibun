@@ -235,7 +235,7 @@ describe("a label's plate", () => {
 
 describe("a label on a page that carries its fonts", () => {
 	it("draws the symbol of a task's state from the symbols' font, and any other character the fonts lack as the replacement character", () => {
-		const symbol = TASK_STATE_MARKS.unblocked.icon;
+		const symbol = TASK_STATE_MARKS.unblocked.symbol.glyph;
 		const fonts = carriedLabelFont(new Uint8Array([1]).buffer, "U+0000-00FF", { font: new Uint8Array([2]).buffer, points: [symbol.codePointAt(0) ?? 0] });
 		configureLabelFonts(fonts);
 		try {

@@ -41,19 +41,7 @@ import { html, nothing, LitElement, type ReactiveController, type TemplateResult
 import { property } from "lit/decorators.js";
 import { SignalWatcher } from "@lit-labs/signals";
 import * as z from "zod";
-import {
-	SHU_TAG,
-	SHU_ATTR,
-	SHU_EVENT,
-	SPINE_SLOT,
-	SHU_TAP_ACTIONS,
-	SHU_TAP_ACTION_ICONS,
-	TapActionSchema,
-	logicViewLabel,
-	tapUndoLabel,
-	tapUndoTitle,
-	type TTapAction,
-} from "../../domains/elements.js";
+import { SHU_TAG, SHU_ATTR, SHU_EVENT, SPINE_SLOT, SHU_TAP_ACTIONS, TapActionSchema, logicViewLabel, tapUndoLabel, tapUndoTitle, type TTapAction } from "../../domains/elements.js";
 import type { TCopied } from "../ports.js";
 import { copyToClipboard, getPageTapAction, TAP_ACTION_EVENT, type TTapActionState } from "../controllers/tap-action-controller.js";
 import { SHU_CONCERNS, type TPageConcern } from "../../domains/concern-targets.js";
@@ -100,6 +88,7 @@ import type { DirectiveResult } from "lit/directive.js";
 import { indexAfterKey } from "../derivations/item-steps.js";
 import { segmentedGroup, type TSegmentedChoice } from "./segmented-group.js";
 import { isEntered } from "../domains/keys.js";
+import { SHU_SYMBOLS } from "../../domains/symbols.js";
 
 const ARIA_ATTRIBUTE_PREFIX = "aria-";
 const BOOLEAN_TEXT = { TRUE: "true", FALSE: "false" } as const;
@@ -473,7 +462,7 @@ export abstract class ShuElement<T extends z.ZodObject> extends SignalWatcher(Li
 		const field = (this.constructor as typeof ShuElement).attributeFields[name];
 		if (!field) return;
 		const fieldSchema = this._schema.shape[field];
-		if (!fieldSchema) throw new Error(`<${this.localName}>: attributeFields maps "${name}" → state field "${field}", which is absent from the schema`);
+		if (!fieldSchema) throw new Error(`<${this.localName}>: attributeFields maps "${name}" to the state field "${field}", which is absent from the schema`);
 		try {
 			// Removing a reflected unset value retains that value; other removals restore the initial state.
 			if (val === null && (this.#fields[field] === null || this.#fields[field] === undefined)) return;
@@ -739,7 +728,7 @@ export abstract class ShuElement<T extends z.ZodObject> extends SignalWatcher(Li
 				title=${tapUndoTitle(action)} ${labelledAs(tapUndoLabel(action))} @click=${(e: Event) => {
 					e.stopPropagation();
 					this.applyTapAction(action);
-				}}>${SHU_TAP_ACTION_ICONS[action]}</button>`,
+				}}>${SHU_SYMBOLS[action].glyph}</button>`,
 		)}</span>`;
 	}
 

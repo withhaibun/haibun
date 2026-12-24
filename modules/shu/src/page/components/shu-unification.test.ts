@@ -15,7 +15,7 @@ import { layoutLinkSaid } from "./layout-links.js";
 import { SCENE_PARAM } from "../derivations/address.js";
 import { type TEvent } from "../ports.js";
 import * as PageHash from "../controllers/hash-controller.js";
-import { GRAPH_MARK, UNIFICATION_PARAM, SHU_EVENT, SHU_TAG } from "../../domains/elements.js";
+import { UNIFICATION_PARAM, SHU_EVENT, SHU_TAG } from "../../domains/elements.js";
 import { DOMAIN_UNIFICATION, FACET_HOLDS, GOAL_HOLDS, recordCriterionAddress } from "@haibun/core/lib/domains/goal-resolution.js";
 import { dispatchMarkers, offeredStep, offeredSteps, unknownGoal, type TOffered, type TOfferedPlan } from "../../test/unification-fixture.js";
 import { TASK_STATE, type TCriteriaVerdicts } from "@haibun/core/lib/records/domains/task-state.js";
@@ -50,6 +50,7 @@ import { quadObservation } from "@haibun/core/lib/steps/domains/quad-types.js";
 import { EARL, EARL_TEST_CASE, EARL_TEST_REQUIREMENT, SCHEMA_HAS_PART, expandedIri } from "@haibun/core/lib/domains/vocabularies.js";
 import { stepMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
 import { WAYPOINT_ENSURE_METHOD } from "@haibun/core/lib/steps/domains/waypoint-call.js";
+import { SHU_SYMBOLS } from "../../domains/symbols.js";
 
 const ENSURE_METHOD = stepMethodName("Acts", "ensure");
 const ISSUE_REPORT = stepMethodName("Issue", "issueReport");
@@ -1010,7 +1011,7 @@ describe("shu-unification", () => {
 		});
 		const panel = await offeredPanel({}, { requirements: [row], tests: [] });
 		const control = panel.shadowRoot?.querySelector<HTMLButtonElement>(targetSelector(SHU_TARGETS["row-layout"](BUILT_IN_SCENE.proof)));
-		expect(control?.textContent.trim()).toBe(`${GRAPH_MARK} ${layoutLinkSaid(BUILT_IN_SCENE.proof, VIEW.td)}`);
+		expect(control?.textContent.trim()).toBe(`${SHU_SYMBOLS.graph.glyph} ${layoutLinkSaid(BUILT_IN_SCENE.proof, VIEW.td)}`);
 		expect(panel.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["row-layout"](BUILT_IN_SCENE.tasksGantt))), "and each other scene that draws them").not.toBeNull();
 		const opened = vi.fn();
 		document.addEventListener(SHU_EVENT.PANE_OPEN, opened);

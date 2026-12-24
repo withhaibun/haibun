@@ -16,12 +16,13 @@ import { setupShuTest } from "../../test/setup.js";
 import { ACTUALITY_RELS, actualityStore, cachedGraphOver } from "../client-cache/actuality-store.test-fake.js";
 import { graphActualitySource } from "../client-cache/controllers/actuality-controller.js";
 import { endPage } from "../adapters/page-held.js";
+import { SHU_SYMBOLS } from "../../domains/symbols.js";
 
 type TRow = { name: string };
 const named = (row: TRow): string => row.name;
 const shouldName = (index: number): string => `row ${index}`;
 const rows: TRow[] = Array.from({ length: CONFORMANCE_ROWS }, (_, i) => ({ name: shouldName(i) }));
-const marks = [{ index: 0, id: "first", color: "var(--shu-accent)", icon: "◆" }];
+const marks = [{ index: 0, id: "first", color: "var(--shu-accent)", symbol: SHU_SYMBOLS.selected }];
 
 describeWindowedSource("a list already in memory", () => ({ source: arrayWindowedSource<TRow>(rows, marks), named, shouldName }));
 

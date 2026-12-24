@@ -14,6 +14,7 @@ import { SHU_CONCERNS } from "../../domains/concern-targets.js";
 import { FOLDER_TAB } from "./folder-tab-styles.js";
 import { CHIP_COUNT, CHIP_STATE, CHIP_STATES, type TChipCount, type TChipState, type TStateMark } from "../../domains/chip-states.js";
 import { accessibleAttributes, decorative, descriptionOf, labelledAs } from "./accessible-attributes.js";
+import { SHU_SYMBOLS } from "../../domains/symbols.js";
 
 /** One chip: its identity, what it shows, whether it is drawn, and (optionally) how many it stands for, how many of those the host draws, its
  *  swatch, the controls its panel holds, its description, the page target its box is, and whether it is the page's selected one. A count that
@@ -37,9 +38,6 @@ export type TChip = {
 export type TChipControls = { narrowedBy: readonly { field: string; value: string }[] };
 /** The page target a host keeps for its chip, which its box carries: the concern and the host's own key of it. */
 export type TChipConcern = { concern: string; key: string };
-
-/** The caret of a chip whose panel holds controls, which states whether that panel is open. */
-export const CHIP_CARET = { closed: "▸", open: "▾" };
 
 /** The styles of each state's mark, built from `CHIP_STATES`, each matching the chips whose `data-states` holds the state. */
 export const chipStateStyles = (): CSSResult =>
@@ -154,7 +152,7 @@ function disclosure(chip: TChip, open: boolean): TemplateResult | typeof nothing
 	const { narrowedBy } = chip.controls;
 	const description = narrowedBy.length === 0 ? undefined : narrowedBy.map(({ field, value }) => `${field} ${value}`).join(", ");
 	const narrowed = CHIP_STATES[CHIP_STATE.narrowed];
-	return html`<span class="caret" ${decorative()}>${open ? CHIP_CARET.open : CHIP_CARET.closed}</span>${
+	return html`<span class="caret" ${decorative()}>${(open ? SHU_SYMBOLS.expanded : SHU_SYMBOLS.collapsed).glyph}</span>${
 		description === undefined ? nothing : html`<span class="narrowed" title=${description} ${descriptionOf(description)}>${narrowed.symbol}${narrowedBy.length}</span>`
 	}`;
 }

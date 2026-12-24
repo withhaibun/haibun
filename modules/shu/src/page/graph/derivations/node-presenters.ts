@@ -78,7 +78,7 @@ const recordMarkOf = (n: SceneNode): TEventMarkerStyle | undefined => {
 /** A node's label: its name, after the symbol of its record's mark where it has one. */
 export const labelOf = (n: SceneNode): string => {
 	const mark = recordMarkOf(n);
-	return mark === undefined ? n.name : `${mark.icon} ${n.name}`;
+	return mark === undefined ? n.name : `${mark.symbol.glyph} ${n.name}`;
 };
 
 /** A node's colour: its record's mark colour, else of the outcome its record states as a step's status, else its type's colour. The

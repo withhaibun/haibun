@@ -20,10 +20,12 @@ import { followRecordedActualityFeature } from "../client-cache/controllers/devi
 import { actualitySpan } from "../client-cache/controllers/actuality-controller.js";
 import { TimelineViewController } from "../controllers/timeline-view-controller.js";
 import { optionTpl } from "./option.js";
+import { SYMBOLS } from "@haibun/core/lib/domains/symbols.js";
+import { SHU_SYMBOLS } from "../../domains/symbols.js";
 
 /** Playback rates. The two below 1 run slower than actuality did, for a dense burst to watch as it plays. */
 const SPEED_OPTIONS = [0.02, 0.05, 1, 2];
-const formatSpeed = (s: number): string => (s < 1 ? `-${Math.round(1 / s)}×` : `${s}×`);
+const formatSpeed = (s: number): string => (s < 1 ? `-${Math.round(1 / s)}${SYMBOLS.times.glyph}` : `${s}${SYMBOLS.times.glyph}`);
 
 const StateSchema = z.object({ playing: z.boolean(), speed: z.number() });
 
@@ -133,9 +135,9 @@ export class ShuPlayback extends ShuElement<typeof StateSchema> {
 
 	render(): TemplateResult {
 		return html`
-			${iconToggle({ concern: pageConcern("playback-restart"), glyph: "⏮", title: "Back to the start", press: this.onRestart })}
-			${iconToggle({ concern: pageConcern("playback-play"), glyph: this.state.playing ? "⏸️" : "▶️", title: this.state.playing ? "Pause" : "Play", press: this.onPlay })}
-			${iconToggle({ concern: pageConcern("playback-live"), glyph: "⏭", title: "Back to now, and follow", press: this.onLive })}
+			${iconToggle({ concern: pageConcern("playback-restart"), symbol: SHU_SYMBOLS.restart, press: this.onRestart })}
+			${iconToggle({ concern: pageConcern("playback-play"), symbol: this.state.playing ? SHU_SYMBOLS.pause : SYMBOLS.play, press: this.onPlay })}
+			${iconToggle({ concern: pageConcern("playback-live"), symbol: SHU_SYMBOLS.live, press: this.onLive })}
 			<select data-concern=${SHU_CONCERNS["playback-speed"]} title="Playback speed" @change=${this.onSpeed}>
 				${SPEED_OPTIONS.map((speed) => optionTpl(String(speed), String(this.state.speed), formatSpeed(speed)))}
 			</select>

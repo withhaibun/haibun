@@ -20,9 +20,10 @@ import { installGraph, noteActualityFeature } from "../client-cache/controllers/
 import { rpcAnswer } from "@haibun/core/lib/test/rpc-answer.js";
 import { SHU_TARGETS } from "../../domains/concern-targets.js";
 import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
-import { VERDICT, VERDICT_MARK } from "@haibun/core/lib/domains/protocol.js";
+import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
 import { READ_AGAIN_DO } from "../domains/refusal.js";
 import { stepMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
+import { SYMBOLS } from "@haibun/core/lib/domains/symbols.js";
 
 const ACTUALITY_FEATURE = "1700000000000-1";
 const STEP = `${ACTUALITY_FEATURE}.0.1`;
@@ -95,8 +96,8 @@ describe("shu-step-detail", () => {
 			await el.updateComplete;
 			return el.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["step-contract"]))?.textContent.replace(/\s+/g, " ").trim();
 		};
-		expect(await contractOf("0.3")).toBe(`Contract: ${VERDICT_MARK.proved} ${VERDICT.proved} contract holds`);
-		expect(await contractOf("0.4")).toBe(`Contract: ${VERDICT_MARK.refuted} ${VERDICT.refuted} contract refused`);
+		expect(await contractOf("0.3")).toBe(`Contract: ${SYMBOLS.proved.glyph} ${VERDICT.proved} contract holds`);
+		expect(await contractOf("0.4")).toBe(`Contract: ${SYMBOLS.refuted.glyph} ${VERDICT.refuted} contract refused`);
 		expect(refusalsIn(el), "the step's error is drawn as every refusal is").toEqual([{ error: "The call is refused before its action runs" }]);
 		expect(await contractOf("0.1"), "a step without a contract doesn't state one").toBeUndefined();
 	});

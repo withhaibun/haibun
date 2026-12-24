@@ -37,6 +37,8 @@ import type { TParentEdge, TThreadRow } from "../derivations/spanning-forest.js"
 import { provideRecord } from "../controllers/record-context.js";
 import { correctionBadgeTpl, stalenessBadgeTpl, stateBadgeTpl } from "./state-badge.js";
 import { outcomeBadge } from "../derivations/state-badge.js";
+import { SYMBOLS } from "@haibun/core/lib/domains/symbols.js";
+import { SHU_SYMBOLS } from "../../domains/symbols.js";
 
 /** The text between a card's headline and its body's excerpt, written as text so a copy of the card keeps it. */
 const CARD_TEXT_SEPARATOR = " — ";
@@ -235,9 +237,11 @@ export class ShuRecordCard extends ShuElement<typeof EmptyStateSchema> {
 	/** The records the card's record threads under past its parent, as links to them. */
 	#relations(place: TCardPlace, model: TCardModel): TemplateResult | typeof nothing {
 		const links = [
-			...place.offPageParents.map((edge) => html`<span data-concern=${SHU_CONCERNS["card-relation"]}>→ ${parentTpl(edge)}</span>`),
-			...place.crossParents.map((edge) => html`<span data-concern=${SHU_CONCERNS["card-relation"]}>→ Also ${parentTpl(edge)}</span>`),
-			...place.cycleParents.map((edge) => html`<span data-concern=${SHU_CONCERNS["card-relation"]}>↔ ${edge.id === model.address.id ? "Self-link" : parentTpl(edge)}</span>`),
+			...place.offPageParents.map((edge) => html`<span data-concern=${SHU_CONCERNS["card-relation"]}>${SYMBOLS.leadsTo.glyph} ${parentTpl(edge)}</span>`),
+			...place.crossParents.map((edge) => html`<span data-concern=${SHU_CONCERNS["card-relation"]}>${SYMBOLS.leadsTo.glyph} Also ${parentTpl(edge)}</span>`),
+			...place.cycleParents.map(
+				(edge) => html`<span data-concern=${SHU_CONCERNS["card-relation"]}>${SHU_SYMBOLS.mutual.glyph} ${edge.id === model.address.id ? "Self-link" : parentTpl(edge)}</span>`,
+			),
 			...(model.threadParentsTruncated ? [html`<span data-concern=${SHU_CONCERNS["card-relation"]}>${recordRef(model.address, "+ more links")}</span>`] : []),
 		];
 		return links.length === 0 ? nothing : html`<div class="relations">${links}</div>`;

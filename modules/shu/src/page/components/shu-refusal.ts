@@ -25,9 +25,9 @@ import { ActionSchema } from "@haibun/core/lib/domains/actions.js";
 import { whyTpl } from "./why.js";
 import { disclosure, shuBaseStyles } from "./styles.js";
 import { causeLineOf } from "../derivations/refusal.js";
-import { VERDICT_MARK } from "@haibun/core/lib/domains/protocol.js";
 import { AnnounceController } from "../controllers/announce-controller.js";
 import { POLITENESS } from "../../domains/announcement.js";
+import { SYMBOLS } from "@haibun/core/lib/domains/symbols.js";
 
 /** What a reload reads again, as its control states it. */
 const RELOAD_SAID = { client: "Reload the page", actuality: "Read actuality again", authority: "Read the authority again" } as const;
@@ -157,10 +157,10 @@ export class ShuRefusal extends ShuElement<typeof EmptyStateSchema> {
 		if (refusal === undefined) throw new Error("<shu-refusal> has no refusal to render. Set its refusal property.");
 		const cause = causeLineOf(refusal);
 		// The mark states the verdict, so a reader hears it and a copy of the cause takes it with the cause.
-		const line = `${VERDICT_MARK.refuted} ${cause}`;
+		const line = `${SYMBOLS.refuted.glyph} ${cause}`;
 		return html`<div class="refusal">
 			${refusal.statement === undefined ? nothing : this.statusTpl(refusal.statement, refusal)}
-			<span data-concern=${SHU_CONCERNS["refusal-cause"]} data-copy=${line}><span class="symbol">${VERDICT_MARK.refuted}</span> ${this.#said.holds(cause)}</span>
+			<span data-concern=${SHU_CONCERNS["refusal-cause"]} data-copy=${line}><span class="symbol">${SYMBOLS.refuted.glyph}</span> ${this.#said.holds(cause)}</span>
 			${refusal.remedy === undefined ? nothing : this.remedyControl(refusal.remedy)}
 			${refusal.step === undefined ? nothing : whyTpl(refusal.step)}
 			${this.detailTpl(refusal)}

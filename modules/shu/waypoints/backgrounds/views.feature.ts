@@ -1,5 +1,6 @@
 import type { TKirejiExport } from "@haibun/core/kireji/derivations/withAction.js";
-import { CALL_OUTCOME, RAIL_EDGE_TITLE, RUN_LABEL, SETTINGS_GROUP, SHU_ATTR, SHU_TAG, TIME_SYNC_CLASS, screenshotLabel } from "@haibun/shu/domains/elements.js";
+import { CALL_OUTCOME, RUN_LABEL, SETTINGS_GROUP, SHU_ATTR, SHU_TAG, TIME_SYNC_CLASS, screenshotLabel } from "@haibun/shu/domains/elements.js";
+import { SHU_SYMBOLS } from "@haibun/shu/domains/symbols.js";
 import { PANES, SHU_CONCERNS, SHU_TARGETS as T } from "@haibun/shu/domains/concern-targets.js";
 import { writtenTargetOf } from "@haibun/core/lib/domains/domain-definition.js";
 import {
@@ -330,8 +331,8 @@ export const backgrounds: TKirejiExport = {
 		...proved("Read the rail's position", [...inView(VIEW, stateIs(RAIL, SHU_ATTR.ARIA_VALUE_NOW, String(RAIL_POSITION_MAX)))], views.isAtItsEnd(VIEW)),
 
 		"A reader presses the rail's position glyphs to reach the column's first or last row.",
-		...proved("Press the rail's start", inView(VIEW, `click "${RAIL_EDGE_TITLE.start}" by title`), views.scrollToStart(VIEW)),
-		...proved("Press the rail's end", inView(VIEW, `click "${RAIL_EDGE_TITLE.end}" by title`), views.scrollToEnd(VIEW)),
+		...proved("Press the rail's start", inView(VIEW, `click "${SHU_SYMBOLS.toStart.title}" by title`), views.scrollToStart(VIEW)),
+		...proved("Press the rail's end", inView(VIEW, `click "${SHU_SYMBOLS.toEnd.title}" by title`), views.scrollToEnd(VIEW)),
 
 		"A reader grabs the rail's thumb to drag it, so a press at its middle reaches the thumb and not a mark drawn over it.",
 		...proved("Press the rail's thumb", inView(VIEW, `click ${T["scrollbar-thumb"]}`), views.railThumbTakesAPress(VIEW)),

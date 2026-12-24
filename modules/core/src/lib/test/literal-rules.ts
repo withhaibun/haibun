@@ -2,8 +2,8 @@
  * The string literals a repository's source writes in place of a constant, read through the TypeScript parser.
  *
  * A compact IRI (`prefix:name`) of a vocabulary that `vocabularies.ts` declares is named through a constant that module
- * declares for it, so each IRI is written once for every module that names it. The mark of an outcome is named through its
- * constant in `protocol.ts`.
+ * declares for it, so each IRI is written once for every module that names it. A symbol is named through its entry in a table of
+ * symbols (`domains/symbols.ts`), which states its glyph, its word and its meaning once.
  *
  * A module specifier, a literal type and the name of a type that `typeof` returns aren't such literals: the language states
  * each of them.
@@ -12,9 +12,10 @@ import ts from "typescript";
 import { COINED_IRI_ROOTS } from "../domains/vocabularies.js";
 import * as VOCABULARY from "../domains/vocabularies.js";
 import { LinkRelations } from "../domains/link-relations.js";
-import { CHECK_NO, CHECK_YES, CHOSEN_MARK, ICON_ALLOWED, ICON_LOCKED, LOG_LEVEL_ICONS, RETURNED_TO_CALLER, STATUS_ICONS, VERDICT_MARK } from "../domains/protocol.js";
+import { SYMBOLS, type TSymbol } from "../domains/symbols.js";
 import type { TFound } from "./baseline.js";
 import { lineOf, nodesOf, type TSources } from "./repository-files.js";
+import { isView } from "./view-rules.js";
 
 /** The module that declares each compact IRI's constant, whose literals are the constants' values. */
 const VOCABULARIES = /(?:^|\/)lib\/domains\/vocabularies\.ts$/;
@@ -84,37 +85,69 @@ export function coinedIriFindings(sources: TSources): TFound[] {
 	);
 }
 
-export const WRITES_A_MARK = "writes the mark of an outcome in place of the constant that states it";
-/** The modules that state each mark: core's table of them, and the icon each relation shows. */
-const MARK_TABLES = /(?:^|\/)lib\/domains\/(?:protocol|link-relations)\.ts$/;
-/** The marks of an outcome, a status, a log level and a lock.
- *  C-DECISION: a bullet, a pilcrow, a question mark, and the diamond and the falsum of logic aren't among them, since prose and notation write each for itself. */
-const OUTCOME_MARKS: readonly string[] = [
-	...new Set([
-		CHECK_YES,
-		CHECK_NO,
-		RETURNED_TO_CALLER,
-		CHOSEN_MARK,
-		ICON_LOCKED,
-		ICON_ALLOWED,
-		VERDICT_MARK.proved,
-		VERDICT_MARK.refuted,
-		LOG_LEVEL_ICONS.info,
-		LOG_LEVEL_ICONS.warn,
-		LOG_LEVEL_ICONS.error,
-		STATUS_ICONS.running,
-		STATUS_ICONS.stopped,
-		STATUS_ICONS.interrupted,
-	]),
+export const WRITES_A_MARK = "writes a symbol in place of the entry of a symbol table that states it";
+/** The tables of symbols: core's, and the table each module or repository states its own in, beside it. */
+export const SYMBOL_TABLE = /(?:^|\/)domains\/symbols\.ts$/;
+/** The symbols that every source reads from core's table, apart from a view, which reads each symbol from a table.
+ *  C-DECISION: prose and notation write a bullet, a pilcrow, a question mark, an arrow, a multiplication sign, and the signs of logic and of
+ *  approximation for themselves, so they aren't among them. */
+const WRITTEN_BY_PROSE: readonly TSymbol[] = [
+	SYMBOLS.unmarked,
+	SYMBOLS.prose,
+	SYMBOLS.unknown,
+	SYMBOLS.leadsTo,
+	SYMBOLS.comesFrom,
+	SYMBOLS.times,
+	SYMBOLS.nestedFailure,
+	SYMBOLS.contradiction,
+	SYMBOLS.assumed,
 ];
+const MARKS: readonly string[] = Object.values<TSymbol>(SYMBOLS).flatMap((symbol) => (WRITTEN_BY_PROSE.includes(symbol) ? [] : [symbol.glyph]));
+/** A character that draws rather than spells: an arrow, a mathematical or technical sign, a geometric shape, a dingbat, an emoji, and the signs a control shows. */
+const DRAWN = /[\u2190-\u2BFF\u{1F000}-\u{1FAFF}\u00D7\u203A\uFF0B]\uFE0F?/gu;
 
-/** Each literal of a source that writes the mark of an outcome, apart from the tables that state the marks, so the terminal, the page and a test show one set. */
-export function markFindings(sources: TSources): TFound[] {
-	return [...sources].flatMap(([file, source]) =>
-		MARK_TABLES.test(file)
-			? []
-			: literalsOf(source).flatMap(({ text, line }) => OUTCOME_MARKS.filter((mark) => text.includes(mark)).map((mark) => ({ file, finding: `${WRITES_A_MARK}: ${mark}`, line }))),
-	);
+/** Each literal of a source that writes a symbol, apart from the symbol tables: a mark of core's table anywhere, so the terminal, the page and a test show
+ *  one set, and any drawn character in a view, whose source is under one of the roots `views` lists and isn't a test. */
+export function markFindings(sources: TSources, views: readonly string[]): TFound[] {
+	return [...sources].flatMap(([file, source]) => {
+		if (SYMBOL_TABLE.test(file)) return [];
+		const drawsIn = (text: string): string[] => (isView(file, views) ? (text.match(DRAWN) ?? []) : MARKS.filter((mark) => text.includes(mark)));
+		return literalsOf(source).flatMap(({ text, line }) => drawsIn(text).map((mark) => ({ file, finding: `${WRITES_A_MARK}: ${mark}`, line })));
+	});
+}
+
+/** What a symbol whose glyph another symbol states does, and a symbol that doesn't name itself or state what it means. */
+export const sharesAGlyph = (name: string, glyph: string, other: string): string => `${name} states the glyph ${glyph}, which ${other} states`;
+export const statesNothing = (name: string, field: string): string => `${name} states an empty ${field}`;
+/** What the variation selectors draw differently, which is one glyph. */
+const VARIATION = /[\uFE0E\uFE0F]/g;
+
+/** Each symbol of the tables among `sources` whose glyph an earlier symbol states, so one glyph states one thing in every surface, and each whose word or
+ *  meaning is empty. */
+export function symbolFindings(sources: TSources): TFound[] {
+	const stated = new Map<string, string>();
+	return [...sources].flatMap(([file, source]) => {
+		if (!SYMBOL_TABLE.test(file)) return [];
+		return nodesOf(source).flatMap((node): TFound[] => {
+			if (!ts.isPropertyAssignment(node) || !ts.isObjectLiteralExpression(node.initializer)) return [];
+			const fields = new Map(
+				node.initializer.properties.flatMap((field) =>
+					ts.isPropertyAssignment(field) && ts.isStringLiteralLike(field.initializer) ? [[field.name.getText(), field.initializer.text]] : [],
+				),
+			);
+			const glyph = fields.get("glyph");
+			if (glyph === undefined) return [];
+			const name = node.name.getText();
+			const drawn = glyph.replace(VARIATION, "");
+			const other = stated.get(drawn);
+			if (other === undefined) stated.set(drawn, name);
+			const findings = [
+				...(other === undefined ? [] : [sharesAGlyph(name, glyph, other)]),
+				...[...fields].flatMap(([field, text]) => (text.trim() === "" ? [statesNothing(name, field)] : [])),
+			];
+			return findings.map((finding) => ({ file, finding, line: lineOf(node) }));
+		});
+	});
 }
 
 /** The keys of the `LinkRelations` entries in a hierarchy: each beneath another relation, and each another relation is beneath. */

@@ -41,7 +41,7 @@ describe("the statement of a reference", () => {
 		const statement = drawn(declared(false));
 		expect(linked(statement)).toEqual([ROW, PARENT, DOCUMENT, DOCUMENT]);
 		expect(statement.querySelector(concernSelector(pageConcern("reference-remedy")))?.getAttribute("linkTarget")).toBe(JSON.stringify(DOCUMENT));
-		expect(statement.textContent).toContain(REFERENCE_MARK_STYLE.icon);
+		expect(statement.textContent).toContain(REFERENCE_MARK_STYLE.symbol.glyph);
 		expect(statement.querySelector(SHU_TAG.REFUSAL)).toBeNull();
 	});
 

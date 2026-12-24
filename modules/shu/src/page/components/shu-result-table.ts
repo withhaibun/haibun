@@ -19,7 +19,7 @@ import { SHU_VIEWPORT_CSS, shuBaseStyles } from "./styles.js";
 import { ShuElement, type TLinkedData } from "./shu-element.js";
 import { MAX_PAGE_ROWS, statedRecords, viewCollection } from "@haibun/core/lib/domains/hypermedia.js";
 import type { TRecordName } from "@haibun/core/lib/records/domains/unit.js";
-import { GROUP_MARK, SHU_EVENT, SHU_TAG, TIME_SYNC_CLASS } from "../../domains/elements.js";
+import { SHU_EVENT, SHU_TAG, TIME_SYNC_CLASS } from "../../domains/elements.js";
 import { defineElement } from "../controllers/element-controller.js";
 import * as z from "zod";
 import { ResultTableSchema } from "../../domains/schemas.js";
@@ -42,6 +42,7 @@ import { decorative, tablePart } from "./accessible-attributes.js";
 import { TABLE_ROLE } from "../../domains/aria.js";
 import { correctionBadgeTpl, stalenessBadgeTpl } from "./state-badge.js";
 import { correctionOfRow, stalenessOfRow } from "../derivations/state-badge.js";
+import { SHU_SYMBOLS } from "../../domains/symbols.js";
 
 // U-DECISION: a column's floor is stated in the type scale's tokens rather than in `ch`. A `ch` resolves against the font of the grid
 // that uses it, and the header and the rows set their fonts apart, so a floor in `ch` gave their columns different widths once the
@@ -54,7 +55,7 @@ const MIN_INSTANT_COLUMN = "calc(12 * var(--shu-font-md))";
 type VertexRow = Record<string, unknown>;
 
 /** How a sorted column states its order: its ARIA value and its mark. */
-const SORT_DIRECTION = { asc: { aria: "ascending", mark: "▲" }, desc: { aria: "descending", mark: "▼" } } as const;
+const SORT_DIRECTION = { asc: { aria: "ascending", mark: SHU_SYMBOLS.ascending.glyph }, desc: { aria: "descending", mark: SHU_SYMBOLS.descending.glyph } } as const;
 
 /** Whether every value `rows` hold under `field` states an instant, where they hold one. */
 const statesInstants = (rows: readonly VertexRow[], field: string): boolean => {
@@ -350,7 +351,7 @@ export class ShuResultTable extends ShuElement<typeof ResultTableSchema> {
 	 *  read counted them. */
 	#groupLabelTpl(value: unknown): TemplateResult {
 		const count = this.state.groupCounts?.[groupCountKeyOf(value)];
-		return html`<span class="group-mark">${GROUP_MARK}</span> ${groupHeadingOf(value)}${count === undefined ? nothing : html` <span class="group-count">${statedRecords({ total: count, saturated: false })}</span>`}`;
+		return html`<span class="group-mark">${SHU_SYMBOLS.group.glyph}</span> ${groupHeadingOf(value)}${count === undefined ? nothing : html` <span class="group-count">${statedRecords({ total: count, saturated: false })}</span>`}`;
 	}
 
 	/** The first row the view shows, which the pinned heading names the group of. */

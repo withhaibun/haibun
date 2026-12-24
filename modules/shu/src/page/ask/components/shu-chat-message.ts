@@ -23,12 +23,14 @@ import { actionRef, patternRef, recordRef, relationRef, stepRef } from "../../co
 import { ActionSchema } from "@haibun/core/lib/domains/actions.js";
 import { LinkRelations } from "@haibun/core/lib/domains/resources.js";
 import { CalledSchema } from "@haibun/core/lib/domains/called.js";
-import { CHECK_YES, RETURNED_TO_CALLER, STATUS } from "@haibun/core/lib/domains/protocol.js";
+import { STATUS } from "@haibun/core/lib/domains/protocol.js";
 import { StepMethodSchema } from "@haibun/core/lib/steps/domains/step-method.js";
 import { BundleSchema, ChatMessageViewSchema, type TBundle, type TQuestionFork } from "../../../domains/schemas.js";
 import { ChatStatusSchema, UNVERIFIED_TURN } from "@haibun/core/lib/conversation/domains/turn-status.js";
 import { safeHTML } from "../../derivations/safe-html.js";
 import type { TCopied } from "../../ports.js";
+import { SYMBOLS, type TSymbol } from "@haibun/core/lib/domains/symbols.js";
+import { SHU_SYMBOLS } from "../../../domains/symbols.js";
 
 /** Styles for a light-DOM chat message, exported for the shadow scope that hosts the activity history: the message
  *  renders in light DOM, so the scope that contains it declares the rules. */
@@ -105,16 +107,8 @@ export type TChatMessage = z.infer<typeof ChatMessageSchema>;
 /** The label of what a turn may do: in the question settings for the next turns, and in a message for the turn it responds in. */
 export const AUTHORITY_LABEL = "Authority";
 
-const ROLE_LABEL: Record<TChatRole, string> = { user: "🧘", llm: "🤖" };
-/** What each role's icon names, as its tooltip states it. */
-export const ROLE_TITLE: Record<TChatRole, string> = { user: "The question, as the reader asked it", llm: "The model's response" };
-
-// U-DECISION: the label column holds glyphs alone, so the immediate fork states that it sends in its accessible name and its title.
-/** The controls under a question's icon that fork the conversation at it, as each is named and described. */
-export const FORK_CONTROLS = {
-	fork: { label: "Fork and send", title: "Fork and send: sends it again at once, as a new branch" },
-	editAndFork: { label: "Edit and fork", title: "Edit and fork: change it, then send it as a new branch" },
-} as const;
+/** The symbol of each role, whose title states what its message is. */
+const ROLE_SYMBOL: Record<TChatRole, TSymbol> = { user: SHU_SYMBOLS.reader, llm: SHU_SYMBOLS.model };
 
 /** The controls inside a message that act for themselves: a link, a reference, a button, a disclosure's summary and a field. */
 const NESTED_CONTROLS = "a, button, shu-ref, summary, input, textarea, select";
@@ -222,6 +216,7 @@ export class ShuChatMessage extends ShuElement<typeof ChatMessageViewSchema> {
 
 	render(): TemplateResult {
 		const m = this.shown;
+		const role = ROLE_SYMBOL[m.role];
 		const renderer = this.#markdown.renderer;
 		// Host attributes reflect the message on each render, so a page reader selects a message by its state.
 		const reflected: Array<[string, string | undefined]> = [
@@ -236,11 +231,12 @@ export class ShuChatMessage extends ShuElement<typeof ChatMessageViewSchema> {
 		return html`
 			<div class="msg" tabindex="0" @click=${this.onSelect} @keydown=${this.onKeydown}>
 				<span class="msg-label">
-					<span class="role" title=${ROLE_TITLE[m.role]}>${m.recordId ? recordRef({ persistedAs: m.recordType, id: m.recordId }, ROLE_LABEL[m.role], pageConcern("chat-record")) : ROLE_LABEL[m.role]}</span>
+					<span class="role" title=${role.title}>${m.recordId ? recordRef({ persistedAs: m.recordType, id: m.recordId }, role.glyph, pageConcern("chat-record")) : role.glyph}</span>
 					${
 						m.role === "user" && m.recordId && m.text
-							? html`<button type="button" title=${FORK_CONTROLS.fork.title} ${labelledAs(FORK_CONTROLS.fork.label)} data-concern=${SHU_CONCERNS["chat-fork"]} @click=${this.fork(true)}>⑂</button>
-									<button type="button" title=${FORK_CONTROLS.editAndFork.title} ${labelledAs(FORK_CONTROLS.editAndFork.label)} data-concern=${SHU_CONCERNS["chat-edit"]} @click=${this.fork(false)}>✎</button>`
+							? // U-DECISION: the label column holds glyphs alone, so the immediate fork states that it sends in its accessible name and its title.
+								html`<button type="button" title=${SHU_SYMBOLS.fork.title} ${labelledAs(SHU_SYMBOLS.fork.label)} data-concern=${SHU_CONCERNS["chat-fork"]} @click=${this.fork(true)}>${SHU_SYMBOLS.fork.glyph}</button>
+									<button type="button" title=${SHU_SYMBOLS.editAndFork.title} ${labelledAs(SHU_SYMBOLS.editAndFork.label)} data-concern=${SHU_CONCERNS["chat-edit"]} @click=${this.fork(false)}>${SHU_SYMBOLS.editAndFork.glyph}</button>`
 							: ""
 					}
 				</span>
@@ -273,7 +269,7 @@ export class ShuChatMessage extends ShuElement<typeof ChatMessageViewSchema> {
 						m.calls.length > 0
 							? disclosure(
 									"Calls",
-									html`<ol>${m.calls.map(({ name, ok, record, performer }) => html`<li>${stepRef(StepMethodSchema.parse(name), `${ok ? CHECK_YES : RETURNED_TO_CALLER} ${name}`, pageConcern("chat-call-step", name))} ${recordRef(record, "call record")} ${recordRef(performer, undefined, pageConcern("chat-call-performer"))}</li>`)}</ol>`,
+									html`<ol>${m.calls.map(({ name, ok, record, performer }) => html`<li>${stepRef(StepMethodSchema.parse(name), `${ok ? SYMBOLS.passed.glyph : SYMBOLS.returnedToCaller.glyph} ${name}`, pageConcern("chat-call-step", name))} ${recordRef(record, "call record")} ${recordRef(performer, undefined, pageConcern("chat-call-performer"))}</li>`)}</ol>`,
 									this.state.callsOpen,
 									{ count: m.calls.length, onToggle: (callsOpen) => this.setState({ callsOpen }), concern: pageConcern("chat-calls") },
 								)

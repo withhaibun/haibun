@@ -12,7 +12,7 @@ import { currentSubjectState } from "../../controllers/subject-controller.js";
 import { scopeEntry } from "../../derivations/current-subject.js";
 import { SCOPE } from "../../domains/current-subject.js";
 import { followPaneLink } from "../../components/ref-navigation.js";
-import { AUTHORITY_LABEL, ChatMessageSchema, FORK_CONTROLS, ROLE_TITLE, ShuChatMessage } from "./shu-chat-message.js";
+import { AUTHORITY_LABEL, ChatMessageSchema, ShuChatMessage } from "./shu-chat-message.js";
 import { rendererLoaded } from "../../controllers/markdown-renderer-controller.js";
 import { SHU_EVENT, SHU_TAG } from "../../../domains/elements.js";
 import "../../components/shu-ref-element.js";
@@ -21,12 +21,13 @@ import { ActionSchema } from "@haibun/core/lib/domains/actions.js";
 import { expandedIri } from "@haibun/core/lib/domains/vocabularies.js";
 import { REF_DENOTES } from "@haibun/core/lib/domains/references.js";
 import { markdownRef } from "@haibun/core/lib/mdld/domains/typed-links.js";
-import { CHECK_YES, RETURNED_TO_CALLER } from "@haibun/core/lib/domains/protocol.js";
 import { followPaneRequests } from "../../../test/pane-requests.js";
 import { pagePreferences } from "../../root.js";
 import { SHU_TARGETS } from "../../../domains/concern-targets.js";
 import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
 import { stepMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
+import { SYMBOLS } from "@haibun/core/lib/domains/symbols.js";
+import { SHU_SYMBOLS } from "../../../domains/symbols.js";
 
 const GET_INDIVIDUAL = stepMethodName("GraphStepper", "getIndividual");
 
@@ -197,14 +198,14 @@ describe("a question's controls", () => {
 	it("are icons under the asker's icon, each named for the fork it makes", async () => {
 		const el = await rendered({ id: "q4", role: "user", text: "what is this", turn: "question-0.1.4", recordId: "question-0.1.4", bundle: BUNDLE });
 		const named = [SHU_TARGETS["chat-fork"], SHU_TARGETS["chat-edit"]].map((control) => el.querySelector(`.msg-label ${targetSelector(control)}`)?.getAttribute("aria-label"));
-		expect(named).toEqual([FORK_CONTROLS.fork.label, FORK_CONTROLS.editAndFork.label]);
+		expect(named).toEqual([SHU_SYMBOLS.fork.label, SHU_SYMBOLS.editAndFork.label]);
 	});
 
 	it("each state what it is as a tooltip, beside the asker's icon, which states what the message is", async () => {
 		const el = await rendered({ id: "q5", role: "user", text: "what is this", turn: "question-0.1.5", recordId: "question-0.1.5", bundle: BUNDLE });
 		const titled = [SHU_TARGETS["chat-fork"], SHU_TARGETS["chat-edit"]].map((control) => el.querySelector(`.msg-label ${targetSelector(control)}`)?.getAttribute("title"));
-		expect(titled).toEqual([FORK_CONTROLS.fork.title, FORK_CONTROLS.editAndFork.title]);
-		expect(el.querySelector(".msg-label .role")?.getAttribute("title")).toBe(ROLE_TITLE.user);
+		expect(titled).toEqual([SHU_SYMBOLS.fork.title, SHU_SYMBOLS.editAndFork.title]);
+		expect(el.querySelector(".msg-label .role")?.getAttribute("title")).toBe(SHU_SYMBOLS.reader.title);
 	});
 
 	it("are on a recorded question only", async () => {
@@ -251,10 +252,10 @@ describe("the records a message names", () => {
 			]),
 		);
 		expect([...within(SHU_TARGETS["chat-calls"]).querySelectorAll(SHU_TAG.REF)].map((ref) => ref.textContent)).toEqual([
-			`${CHECK_YES} ${CALLED}`,
+			`${SYMBOLS.passed.glyph} ${CALLED}`,
 			"call record",
 			MODEL.id,
-			`${RETURNED_TO_CALLER} ${CALLED}`,
+			`${SYMBOLS.returnedToCaller.glyph} ${CALLED}`,
 			"call record",
 			READER_KEY.id,
 		]);

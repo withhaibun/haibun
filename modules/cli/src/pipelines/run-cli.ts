@@ -12,7 +12,7 @@ import { newActualityId } from "@haibun/core/lib/rpc-wire.js";
 import { UNSERVED_RECORDS } from "@haibun/core/lib/domains/resources.js";
 import type { TSpecl, TFeaturesBackgrounds } from "@haibun/core/lib/actuality.js";
 import type { TBase, TProtoOptions, TWorld } from "@haibun/core/lib/world.js";
-import { BASE_PREFIX, CHECK_NO, CHECK_YES, ICON_FEATURE, INHERITED_OPTIONS, NDJSON, PORT_OFFSET, STAY, TExecutorResult } from "@haibun/core/lib/domains/protocol.js";
+import { BASE_PREFIX, INHERITED_OPTIONS, NDJSON, PORT_OFFSET, STAY, TExecutorResult } from "@haibun/core/lib/domains/protocol.js";
 import { causesOf, planOf, plannedLine } from "./plan-features.js";
 import type { TCause } from "@haibun/core/lib/actuality/domains/feature-trace.js";
 import { staysAfterActuality } from "@haibun/core/lib/actuality/derivations/actuality-end.js";
@@ -73,6 +73,7 @@ import {
 	type TVerificationInput,
 	type TVerified,
 } from "./run-command.js";
+import { SYMBOLS } from "@haibun/core/lib/domains/symbols.js";
 
 /** What a run states where a dependency changed while its features ran, so its outcome isn't evidence about them. */
 const DEPENDENCIES_CHANGED = "the group's dependencies changed while it ran, so its outcome isn't evidence for a later --once run";
@@ -101,7 +102,7 @@ export async function runCli(args: string[], given: NodeJS.ProcessEnv, ports: TC
 		try {
 			suite = suiteOf(direct, ports.fs);
 		} catch (e) {
-			console.error(`\n${CHECK_NO} ${errorDetail(e)}`);
+			console.error(`\n${SYMBOLS.failed.glyph} ${errorDetail(e)}`);
 			return 1;
 		}
 		if (suite !== undefined) return await supervisedSuite(String(parsed.params[0]), direct, suite, args, started, shell, ports);
@@ -145,7 +146,7 @@ export async function runCli(args: string[], given: NodeJS.ProcessEnv, ports: TC
 		return status;
 	}
 	if (process.cwd() !== runDir) {
-		console.error(`\n${CHECK_NO} ${startFromOwnDirRefusal(runDir)}`);
+		console.error(`\n${SYMBOLS.failed.glyph} ${startFromOwnDirRefusal(runDir)}`);
 		return 1;
 	}
 	if (report !== undefined) return await reportedGrants(command, shell, ports, report);
@@ -255,7 +256,7 @@ export async function runCli(args: string[], given: NodeJS.ProcessEnv, ports: TC
 		// A PhaseBailError carries a result to report. Any other error ends the process with exit code 1.
 		if (error instanceof PhaseBailError) {
 			if (!world || !protoOptions) {
-				console.error(`\n${CHECK_NO} ${error.message}`);
+				console.error(`\n${SYMBOLS.failed.glyph} ${error.message}`);
 				const failure = error.result.failure;
 				if (failure !== undefined && Object.keys(failure.error.details).length > 0) console.error("Additional details:", failure.error.details);
 				return 1;
@@ -265,7 +266,7 @@ export async function runCli(args: string[], given: NodeJS.ProcessEnv, ports: TC
 
 		const message = PhaseRunner.formatError(error);
 
-		console.error(`\n${CHECK_NO} ${message}`);
+		console.error(`\n${SYMBOLS.failed.glyph} ${message}`);
 		return 1;
 	} finally {
 		// The records of an actuality that ended in an error are written before the store closes, and a write the store refused fails this process.
@@ -395,7 +396,7 @@ async function launchRead(r: TRunCommand, shell: NodeJS.ProcessEnv, ports: TCliP
 	try {
 		return await launchReadOf(r, shell, ports, share);
 	} catch (error) {
-		console.error(`\n${CHECK_NO} the options, run policy and dependencies of the config in ${r.runDir} couldn't be read: ${PhaseRunner.formatError(error)}`);
+		console.error(`\n${SYMBOLS.failed.glyph} the options, run policy and dependencies of the config in ${r.runDir} couldn't be read: ${PhaseRunner.formatError(error)}`);
 		return { status: 1 };
 	}
 }
@@ -477,7 +478,7 @@ async function processGrantsOf(
 	if (kept === undefined || grants === undefined) ports.fs.rmSync(report, { force: true });
 	if (grants !== undefined) return grants;
 	const cause = reported !== undefined && "failure" in reported ? reported.failure : `ended with status ${status} and gave no reason`;
-	console.error(`\n${CHECK_NO} the features of ${r.runDir} weren't started: ${PERMISSIONS_NEEDED_BY} ${cause}`);
+	console.error(`\n${SYMBOLS.failed.glyph} the features of ${r.runDir} weren't started: ${PERMISSIONS_NEEDED_BY} ${cause}`);
 	return undefined;
 }
 
@@ -516,7 +517,7 @@ function dryRun(
 	if (policyConfig) parts.push(`place="${policyConfig.place}" policy=${policyConfig.dirFilters.map((f) => `${f.dir}:${f.access}`).join(",")}`);
 	if (featureFilter?.length) parts.push(`filter=${featureFilter.join(",")}`);
 	console.info(`\nDry-run: ${parts.length ? parts.join(" ") : "all features"}\n`);
-	for (const f of featuresBackgrounds.features) console.info(causes === undefined ? `  ${ICON_FEATURE} ${f.path}` : plannedLine(f.path, causes));
+	for (const f of featuresBackgrounds.features) console.info(causes === undefined ? `  ${SYMBOLS.feature.glyph} ${f.path}` : plannedLine(f.path, causes));
 	console.info(`\n${featuresBackgrounds.features.length} features\n`);
 	return 0;
 }
@@ -540,13 +541,13 @@ async function reported(executorResult: TExecutorResult, world: TWorld, protoOpt
 	for (const { path: at, untested: stopped } of untested) if (stopped !== undefined) console.warn(`${at} is untested, stopped at \`${stopped.line}\`: ${stopped.why}`);
 	if (executorResult.ok) {
 		if (showSummary) {
-			console.info(`\n${CHECK_YES} ${pending === 0 && untested.length === 0 ? `All ${featureResults.length} features passed.` : counted}`);
+			console.info(`\n${SYMBOLS.passed.glyph} ${pending === 0 && untested.length === 0 ? `All ${featureResults.length} features passed.` : counted}`);
 		}
 	} else {
 		if (ranFeatures) console.error(`\n${counted}`);
 		const { failure } = executorResult;
 		// A failed feature states its failure in its result, so only a phase's failure is stated here.
-		if (failure !== undefined) console.error(`\n${CHECK_NO} ${failure.stage} Error: ${failure.error.message}`);
+		if (failure !== undefined) console.error(`\n${SYMBOLS.failed.glyph} ${failure.stage} Error: ${failure.error.message}`);
 
 		if (failure?.error.details) {
 			const { ...otherDetails } = failure.error.details;

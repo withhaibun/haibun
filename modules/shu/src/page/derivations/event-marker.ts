@@ -1,57 +1,44 @@
 /**
- * Computes the mark for an event row on a timeline: an emoji icon and a colour. Every view marks rows through this module,
+ * Computes the mark for an event row on a timeline: a symbol and a colour. Every view marks rows through this module,
  * so a rail and a timeline mark the same rows the same way.
  *
  * A row holds what actuality recorded, so an outcome here is the outcome a step's record states. These functions read only
  * the fields `TPartialEvent` declares. An event that doesn't match a case gets the default mark.
  */
-import {
-	ICON_FEATURE,
-	ICON_SCENARIO,
-	ICON_DEFAULT,
-	ICON_ARTIFACT,
-	LOG_LEVEL_ICONS,
-	STATUS_ICONS,
-	isProseStep,
-	statusIcon,
-	RECORDED_STATUS,
-	EVENT_KIND,
-	EVENT_TYPE,
-	LIFECYCLE_STAGE,
-	HAIBUN_LOG_LEVELS,
-} from "@haibun/core/lib/domains/protocol.js";
+import { LEVEL_SYMBOL, isProseStep, statusSymbol, RECORDED_STATUS, EVENT_KIND, EVENT_TYPE, LIFECYCLE_STAGE, HAIBUN_LOG_LEVELS } from "@haibun/core/lib/domains/protocol.js";
 import { MARK_COLOUR, type TEventMarkerStyle } from "./status-mark.js";
+import { SYMBOLS, type TSymbol } from "@haibun/core/lib/domains/symbols.js";
 
 type TPartialEvent = { kind?: string; type?: string; status?: string; level?: string; stage?: string; id?: string; actionName?: string };
 
 /** The colour of each mark of a status that isn't undecided: a line under way, one that passed, and one that failed. */
-const STATUS_COLOURS: ReadonlyMap<string, string> = new Map([
-	[STATUS_ICONS[RECORDED_STATUS.running], MARK_COLOUR.pending],
-	[STATUS_ICONS[RECORDED_STATUS.failed], MARK_COLOUR.fault],
-	[STATUS_ICONS[RECORDED_STATUS.completed], MARK_COLOUR.ok],
+const STATUS_COLOURS = new Map<TSymbol, string>([
+	[SYMBOLS.running, MARK_COLOUR.pending],
+	[SYMBOLS.failed, MARK_COLOUR.fault],
+	[SYMBOLS.passed, MARK_COLOUR.ok],
 ]);
 /** The colour of each log level's mark that isn't undecided. */
-const LEVEL_COLOURS: ReadonlyMap<string, string> = new Map([
-	[LOG_LEVEL_ICONS.info, MARK_COLOUR.info],
-	[LOG_LEVEL_ICONS.warn, MARK_COLOUR.pending],
-	[LOG_LEVEL_ICONS.error, MARK_COLOUR.fault],
+const LEVEL_COLOURS = new Map<TSymbol, string>([
+	[SYMBOLS.info, MARK_COLOUR.info],
+	[SYMBOLS.warn, MARK_COLOUR.pending],
+	[SYMBOLS.error, MARK_COLOUR.fault],
 ]);
-/** The mark `icon` in its colour of `colours`, and undecided where they don't state one. */
-const marked = (icon: string, colours: ReadonlyMap<string, string>): TEventMarkerStyle => ({ color: colours.get(icon) ?? MARK_COLOUR.undecided, icon });
+/** The mark `symbol` in its colour of `colours`, and undecided where they don't state one. */
+const marked = (symbol: TSymbol, colours: ReadonlyMap<TSymbol, string>): TEventMarkerStyle => ({ color: colours.get(symbol) ?? MARK_COLOUR.undecided, symbol });
 
 export function eventMarkerStyle(event: unknown): TEventMarkerStyle {
 	const e = event as TPartialEvent;
 	if (e.kind === EVENT_KIND.lifecycle) {
-		if (e.type === EVENT_TYPE.feature) return { color: MARK_COLOUR.feature, icon: ICON_FEATURE };
-		if (e.type === EVENT_TYPE.scenario) return { color: MARK_COLOUR.scenario, icon: ICON_SCENARIO };
-		if (e.type === EVENT_TYPE.step) return marked(statusIcon(e), STATUS_COLOURS);
+		if (e.type === EVENT_TYPE.feature) return { color: MARK_COLOUR.feature, symbol: SYMBOLS.feature };
+		if (e.type === EVENT_TYPE.scenario) return { color: MARK_COLOUR.scenario, symbol: SYMBOLS.scenario };
+		if (e.type === EVENT_TYPE.step) return marked(statusSymbol(e), STATUS_COLOURS);
 	}
 	if (e.kind === EVENT_KIND.log) {
 		const level = HAIBUN_LOG_LEVELS.find((one) => one === e.level);
-		if (level !== undefined) return marked(LOG_LEVEL_ICONS[level], LEVEL_COLOURS);
+		if (level !== undefined) return marked(LEVEL_SYMBOL[level], LEVEL_COLOURS);
 	}
-	if (e.kind === "artifact") return { color: MARK_COLOUR.artifact, icon: ICON_ARTIFACT };
-	return { color: MARK_COLOUR.undecided, icon: ICON_DEFAULT };
+	if (e.kind === "artifact") return { color: MARK_COLOUR.artifact, symbol: SYMBOLS.artifact };
+	return { color: MARK_COLOUR.undecided, symbol: SYMBOLS.unmarked };
 }
 
 /**
@@ -96,7 +83,7 @@ export function bucketMarkerStyle(held: ReadonlyArray<{ event: unknown; count: n
 	if (styled.length === 0) return undefined;
 	const failing = styled.filter(({ style }) => style.color === MARK_COLOUR.fault);
 	const among = failing.length > 0 ? failing : styled;
-	// Selects the style of the entry with the largest count. A tie selects the entry whose icon sorts first, so the same
+	// Selects the style of the entry with the largest count. A tie selects the entry whose glyph sorts first, so the same
 	// counts give the same mark in any read order.
-	return among.reduce((most, one) => (one.count > most.count || (one.count === most.count && one.style.icon < most.style.icon) ? one : most)).style;
+	return among.reduce((most, one) => (one.count > most.count || (one.count === most.count && one.style.symbol.glyph < most.style.symbol.glyph) ? one : most)).style;
 }

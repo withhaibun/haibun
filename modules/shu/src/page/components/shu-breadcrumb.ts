@@ -10,6 +10,7 @@ import { shuBaseStyles } from "./styles.js";
 import { BreadcrumbSchema } from "../../domains/schemas.js";
 import { SHU_TAG, NOTHING_SELECTED_LABEL } from "../../domains/elements.js";
 import { defineElement } from "../controllers/element-controller.js";
+import { SHU_SYMBOLS } from "../../domains/symbols.js";
 
 class ShuBreadcrumb extends ShuElement<typeof BreadcrumbSchema> {
 	/** A control doesn't contribute to a conversation's context, since it isn't a view of data. */
@@ -67,7 +68,7 @@ class ShuBreadcrumb extends ShuElement<typeof BreadcrumbSchema> {
 		const { queryLabel, columns, activeIndex } = this.state;
 		const crumbs = [queryLabel, ...columns];
 		// The search's entry states the type the search reads and what it found.
-		return html`${crumbs.map((label, i) => html`${i > 0 ? html`<span class="crumb-sep">›</span>` : ""}<span class=${i === activeIndex ? "crumb active" : "crumb"} data-index=${i} title=${label} @click=${this.onCrumb(i)}>${label}</span>`)}`;
+		return html`${crumbs.map((label, i) => html`${i > 0 ? html`<span class="crumb-sep">${SHU_SYMBOLS.within.glyph}</span>` : ""}<span class=${i === activeIndex ? "crumb active" : "crumb"} data-index=${i} title=${label} @click=${this.onCrumb(i)}>${label}</span>`)}`;
 	}
 }
 

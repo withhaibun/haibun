@@ -12,7 +12,7 @@ import { categoryFieldsOf, fieldIri, getConcernCatalog, getTypes, hasCatalog, ty
 import { html, css, nothing, unsafeCSS, type TemplateResult } from "lit";
 import { ref, createRef } from "lit/directives/ref.js";
 import { ifDefined } from "lit/directives/if-defined.js";
-import { GROUP_MARK, SHU_EVENT, SHU_TAG, THREAD_ORDER_STATED } from "../../domains/elements.js";
+import { SHU_EVENT, SHU_TAG, THREAD_ORDER_STATED } from "../../domains/elements.js";
 import { fieldLabel } from "../../domains/aria.js";
 import type { TComboboxOption } from "../../domains/schemas.js";
 import { defineElement, loadedOnFirstUse, refusalShown } from "../controllers/element-controller.js";
@@ -78,6 +78,7 @@ import { segmentedGroup, type TSegmentedChoice } from "./segmented-group.js";
 import { shuSegmentedStyles } from "./segmented-styles.js";
 import { concernSelector } from "@haibun/core/lib/domains/domain-definition.js";
 import { optionTpl } from "./option.js";
+import { SHU_SYMBOLS } from "../../domains/symbols.js";
 
 /** A layout as the layout control offers it, the thread layout titled with the order it states. */
 const layoutChoice = (layout: TIndexLayout): TSegmentedChoice<TIndexLayout> => ({
@@ -832,7 +833,7 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 		const fieldsOf = (fields: readonly string[], chosen: string | undefined) => fields.map((field) => optionTpl(field, chosen));
 		const choice = (e: Event): string | null => (e.target as HTMLSelectElement).value || null;
 		// A group orders the read, so the field the records are sorted by is offered only where they aren't grouped.
-		return html`<shu-field label=${`${GROUP_MARK} ${fieldLabel(ViewQuerySchema.shape.group)}`} term=${ifDefined(order.grouped ? fieldIri(concern.label, order.field) : undefined)}
+		return html`<shu-field label=${`${SHU_SYMBOLS.group.glyph} ${fieldLabel(ViewQuerySchema.shape.group)}`} term=${ifDefined(order.grouped ? fieldIri(concern.label, order.field) : undefined)}
 				><select data-concern=${SHU_CONCERNS["query-group"]} @change=${(e: Event) => this.#apply({ group: choice(e) })}>
 					${optionTpl("", order.grouped ? undefined : "", "none")}
 					${fieldsOf(indexGroupFields(concern, categoryFieldsOf(concern.label)), order.grouped ? order.field : undefined)}

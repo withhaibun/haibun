@@ -9,7 +9,7 @@
  */
 import { DL_SYMBOL } from "@haibun/core/lib/records/domains/axioms.js";
 import { codePointRanges } from "./carried-label-font.js";
-import { LABEL_MARK_ICONS } from "../page/derivations/status-mark.js";
+import { LABEL_MARK_GLYPHS } from "../page/derivations/status-mark.js";
 
 /** The fonts the resolver names: the label font, where an index leaves a character uncovered, and the math font. */
 export const FALLBACK_FONT = { label: "latin", math: "math" } as const;
@@ -27,7 +27,7 @@ const INDEX_SIZE = 256;
 const COVERAGE = { bits: 6, base: 48 } as const;
 
 /** The symbols the math font draws in the labels: those of DL notation and of the marks a label leads with. The label font lacks them. */
-const MATH_SYMBOLS: readonly string[] = [...Object.values(DL_SYMBOL), ...LABEL_MARK_ICONS];
+const MATH_SYMBOLS: readonly string[] = [...Object.values(DL_SYMBOL), ...LABEL_MARK_GLYPHS];
 
 /** The code points the math font covers for the labels. */
 export const MATH_CODE_POINTS: readonly number[] = [...new Set(MATH_SYMBOLS)].map((symbol) => {

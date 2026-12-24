@@ -19,6 +19,7 @@ import { catalogOf, declareRegistry } from "../../test/catalog-fixture.js";
 import { provideRecord } from "../controllers/record-context.js";
 import { SHU_TARGETS, pageConcern } from "../../domains/concern-targets.js";
 import { concernSelector, targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
+import { SYMBOLS } from "@haibun/core/lib/domains/symbols.js";
 
 const EMAIL = "Email";
 const CONTENT = "Anyone up for hiking this weekend?";
@@ -116,7 +117,7 @@ describe("shu-annotated-body's taggings and calls on a passage", () => {
 
 	it("shows a chip of the concept of each tagging that holds, with the recall its read offers, and the concept alone where its read offers none", async () => {
 		const chips = await placed();
-		expect(chips.map((chip) => chip.textContent.replace(/\s+/g, " ").trim())).toEqual(["verified ✕", "unlinked"]);
+		expect(chips.map((chip) => chip.textContent.replace(/\s+/g, " ").trim())).toEqual([`verified ${SYMBOLS.revoked.glyph}`, "unlinked"]);
 		expect(body.querySelector(SHU_TAG.STEP_CALLER), "a recall's form is closed until its control is pressed").toBeNull();
 	});
 

@@ -30,6 +30,8 @@ import type { TCluster, TQuad } from "@haibun/core/lib/quad-types.js";
 import { VIEW, VIEW_TYPES } from "../domains/views.js";
 import type { TPolymorphicOptionChange } from "./shu-polymorphic-settings.js";
 import { ViewAxiomsProductsSchema, type TGraphView, type TViewAxioms } from "../../../domains/graph-view.js";
+import type { TSymbol } from "@haibun/core/lib/domains/symbols.js";
+import { SHU_SYMBOLS } from "../../../domains/symbols.js";
 import { ClaimWitnessSchema, DisjointnessWitnessSchema, DL_SYMBOL, GraphAxiomsSchema, type TFrame } from "@haibun/core/lib/records/domains/axioms.js";
 import { isStepEnd } from "@haibun/core/lib/domains/protocol.js";
 import type { TEvent } from "../../ports.js";
@@ -74,6 +76,12 @@ import "./shu-graph-filter.js";
 const CURSOR_COALESCE_MS = 100;
 /** The page concern that states why a scene wasn't saved, or why the view didn't return to one. */
 const SCENE_REFUSAL = pageConcern("polymorphic-scene-error");
+/** The symbol of the logic view drawn in the graph: DL notation's own subsumption. */
+const LOGIC_VIEW_SYMBOL: TSymbol = {
+	glyph: DL_SYMBOL.subsumedBy,
+	label: LOGIC_VIEW.name,
+	title: `${LOGIC_VIEW.name} in the graph: each node and edge with the axioms the ontology has about it, entailed types marked ${DL_SYMBOL.entails}`,
+};
 /** The format the DL view and the axioms pane read the graph's axioms in first. */
 const [AXIOMS_FORMAT] = SOURCE_FORMATS;
 
@@ -205,7 +213,7 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 	/** The latest step the graph shows, which the status line states, or the refusal of a sample that holds it without its label. */
 	private latestStep: TLatestStep = { label: null };
 	private sceneConfig!: GraphSceneConfig;
-	/** The axioms of what the graph shows, which the DL view maps onto the scene and the ¶ control opens in a pane. */
+	/** The axioms of what the graph shows, which the DL view maps onto the scene and the axioms control opens in a pane. */
 	readonly #axioms = new LoadController<TViewAxioms>(
 		this,
 		(signal) => callStep(AXIOMS_FORMAT.step, { view: this.shownView() }, `the graph as ${AXIOMS_FORMAT.label}`, ViewAxiomsProductsSchema, signal),
@@ -499,61 +507,39 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 						toggles: [
 							{
 								concern: pageConcern("polymorphic-follow"),
-								glyph: "◎",
-								label: "follow",
-								title: "keep the active node centred and readable",
+								symbol: SHU_SYMBOLS.follow,
+								label: SHU_SYMBOLS.follow.label,
 								on: this.state.follow,
 								onToggle: (on) => this.setOption({ follow: on }),
 							},
 							{
 								concern: pageConcern("polymorphic-prune"),
-								glyph: "✂",
-								label: "prune",
-								title: "prune nodes without an edge",
+								symbol: SHU_SYMBOLS.prune,
+								label: SHU_SYMBOLS.prune.label,
 								on: this.state.prune,
 								onToggle: (on) => this.setOption({ prune: on }),
 							},
 							{
 								concern: pageConcern("polymorphic-hold"),
-								glyph: "≡",
-								label: "hold",
-								title: "keep each record's place and the camera when the filter changes",
+								symbol: SHU_SYMBOLS.hold,
+								label: SHU_SYMBOLS.hold.label,
 								on: this.state.hold,
 								onToggle: (on) => this.setOption({ hold: on }),
 							},
-							{
-								concern: pageConcern("polymorphic-read"),
-								glyph: "🧭",
-								title: "guide: every node and what it links to, as a list to read and navigate by",
-								on: this.state.readAsDocument,
-								onToggle: (on) => this.setOption({ readAsDocument: on }),
-							},
+							{ concern: pageConcern("polymorphic-read"), symbol: SHU_SYMBOLS.guide, on: this.state.readAsDocument, onToggle: (on) => this.setOption({ readAsDocument: on }) },
 							// A host's own graph doesn't have axioms the store states: only the main graph reads them.
 							...(this.usesExternalData
 								? []
-								: [
-										{
-											concern: pageConcern("polymorphic-dl"),
-											glyph: DL_SYMBOL.subsumedBy,
-											title: `${LOGIC_VIEW.name} in the graph: each node and edge with the axioms the ontology has about it, entailed types marked ${DL_SYMBOL.entails}`,
-											on: this.state.dl,
-											onToggle: (on: boolean) => this.setOption({ dl: on }),
-										},
-									]),
+								: [{ concern: pageConcern("polymorphic-dl"), symbol: LOGIC_VIEW_SYMBOL, on: this.state.dl, onToggle: (on: boolean) => this.setOption({ dl: on }) }]),
 						],
 						settings: { openGroup: open, concernFor: (group) => pageConcern("polymorphic-settings", group), onGroup: (group) => this.openGroup(group) },
 					})}
 				</div>
 				${
-					// U-DECISION: the ¶ control is the shared icon button, named by its operation, so its accessible name isn't its glyph.
+					// U-DECISION: the axioms control is the shared icon button, named by its operation, so its accessible name isn't its glyph.
 					this.usesExternalData
 						? ""
-						: iconToggle({
-								concern: pageConcern("polymorphic-axioms"),
-								glyph: "¶",
-								title: `${LOGIC_VIEW.explain} the graph: the axioms of what it shows, in a pane of their own, in the ${LOGIC_VIEW.name}`,
-								press: (e) => void this.openAxioms(undefined, addsToSelection(e)),
-							})
+						: iconToggle({ concern: pageConcern("polymorphic-axioms"), symbol: SHU_SYMBOLS.axioms, press: (e) => void this.openAxioms(undefined, addsToSelection(e)) })
 				}
 				<div class="view-status">
 					${loadRefusalTpl(this.#axioms)}

@@ -3,9 +3,8 @@
  * authority a reader holds, the time offset with actuality's playback, and the full text of the page's status. One corner
  * is open at a time. The popover floats in the top layer above the strip, so it doesn't cover a docked pane's input line.
  */
-import { ICON_LOCKED } from "@haibun/core/lib/domains/protocol.js";
 import { ObserverController } from "../controllers/observer-controller.js";
-import { pageConcern, SHU_CONCERNS, SHU_TARGETS, type TPageConcern } from "../../domains/concern-targets.js";
+import { pageConcern, SHU_CONCERNS, SHU_TARGETS } from "../../domains/concern-targets.js";
 import { ARIA_PARTS } from "../../domains/aria.js";
 import { controlState, roleOf, labelledAs } from "./accessible-attributes.js";
 import { html, nothing, type ReactiveController, type TemplateResult } from "lit";
@@ -22,11 +21,11 @@ import { errorDetail } from "@haibun/core/lib/domains/util.js";
 import { awaitingOf, type TAwaiting } from "../derivations/target-counts.js";
 import { TargetCountsController } from "../controllers/target-counts-controller.js";
 import { requestPane, showsPane } from "../controllers/pane-controller.js";
-import { SHU_EVENT, SHU_TAP_ACTION_ICONS, TAP_ACTIONS_DRAWER_ICON, type TTapAction } from "../../domains/elements.js";
+import { SHU_EVENT, SHU_TAP_ACTIONS, type TTapAction } from "../../domains/elements.js";
 import { getPageTapAction, TAP_ACTION_EVENT, TAP_ACTION_RUNS, type TCopyResult } from "../controllers/tap-action-controller.js";
 import { levelsChosen } from "../derivations/access.js";
 import { pageDrawer } from "../controllers/page-cell-controller.js";
-import { COLUMN_ACTIONS_LABEL, PAGE_DRAWER as CORNER, type TPageDrawer } from "../domains/settings.js";
+import { PAGE_DRAWER as CORNER, type TPageDrawer } from "../domains/settings.js";
 import { applyTapTarget, findTapTarget, ShuElement, type TColumnAction } from "./shu-element.js";
 import { STEP_ASKS } from "@haibun/core/lib/domains/hypermedia.js";
 import { iconToggle } from "./styles.js";
@@ -37,24 +36,16 @@ import "./shu-playback.js";
 import { AnnounceController } from "../controllers/announce-controller.js";
 import { POLITENESS } from "../../domains/announcement.js";
 import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
+import { SYMBOLS } from "@haibun/core/lib/domains/symbols.js";
+import { SHU_SYMBOLS } from "../../domains/symbols.js";
 
-/** Each tap action's name on its toolbar button, and its page target. */
-const TAP_ACTION_BUTTONS: ReadonlyArray<{ action: TTapAction; label: string; concern: TPageConcern }> = [
-	{ action: "close", label: "Close", concern: pageConcern("tap-action-close") },
-	{ action: "minimize", label: "Minimize", concern: pageConcern("tap-action-minimize") },
-	{ action: "maximize", label: "Maximize", concern: pageConcern("tap-action-maximize") },
-	{ action: "settings", label: "Settings", concern: pageConcern("tap-action-settings") },
-	{ action: "pin", label: "Pin", concern: pageConcern("tap-action-pin") },
-	{ action: "position", label: "Position", concern: pageConcern("tap-action-position") },
-	{ action: "copy", label: "Copy", concern: pageConcern("tap-action-copy") },
-	{ action: "inspect", label: "Inspect", concern: pageConcern("tap-action-inspect") },
-	{ action: "graph", label: "Show in graph", concern: pageConcern("tap-action-graph") },
-];
+/** Each tap action's button of the toolbar: its symbol, whose word names it, and its page target. */
+const TAP_ACTION_BUTTONS = SHU_TAP_ACTIONS.map((action) => ({ action, symbol: SHU_SYMBOLS[action], concern: pageConcern(`tap-action-${action}`) }));
 /** The title of an action's control: its name, the event that applies it, after the one that primes it for a target where a press doesn't apply it, and the
  *  step whose products it presents, where it names one. */
 const actionTitle = (named: string, action: TTapAction, primes: boolean): string => {
 	const { event, step } = TAP_ACTION_RUNS[action];
-	return `${named} (${primes ? `${TAP_ACTION_EVENT.TOGGLE} → ` : ""}${event}${step === undefined ? "" : `, ${step}`})`;
+	return `${named} (${primes ? `${TAP_ACTION_EVENT.TOGGLE} ${SYMBOLS.leadsTo.glyph} ` : ""}${event}${step === undefined ? "" : `, ${step}`})`;
 };
 /** What the toolbar's notice states after a copy. */
 const COPY_NOTICE: Readonly<Record<TCopyResult, string>> = { copied: "Copied", empty: "There was no text to copy", refused: "The text couldn't be copied to the clipboard" };
@@ -67,7 +58,6 @@ const COLUMN_ACTION_GROUPS = [
 	{ asks: STEP_ASKS.read, legend: "Reads" },
 ] as const;
 const CLICK_AWAY = "click-away";
-const TAP_ACTIONS_LABEL = "Tap actions";
 const POPOVER_GAP = 4;
 
 /** How each corner's popover closes. A picker closes on a press away. Playback is a panel used beside the view (set the
@@ -374,11 +364,11 @@ export class PageStripCorners implements ReactiveController {
 		const { holds, principals } = this.#summary;
 		const awaiting = this.#awaiting.count;
 		const { primed, copied } = getPageTapAction().state.get();
-		const primedLabel = primed === null ? undefined : TAP_ACTION_BUTTONS.find((b) => b.action === primed)?.label;
+		const primedLabel = primed === null ? undefined : SHU_SYMBOLS[primed].label;
 		return html`<span class="corner-controls" data-tap-toolbar>
 			${iconToggle({
 				concern: pageConcern("page-settings"),
-				glyph: SHU_TAP_ACTION_ICONS.settings,
+				symbol: SHU_SYMBOLS.settings,
 				title: PAGE_SETTINGS_TITLE,
 				expanded: this.#open === CORNER.SETTINGS,
 				press: this.toggleSettings,
@@ -391,8 +381,8 @@ export class PageStripCorners implements ReactiveController {
 				title=${`Actuality's time: ${this.#timeOffset.described}. A press opens the log, whose rail moves the time.`} data-concern=${SHU_CONCERNS["time-offset"]} @click=${this.onTimeOffsetClick}>${this.#timeOffset.label}</button>
 
 			<span class="tap-actions" data-tap-toolbar>
-				<button class="pane-icon corner-toggle tap-actions-toggle" ${labelledAs(TAP_ACTIONS_LABEL)} title=${TAP_ACTIONS_LABEL} ${controlState(ARIA_PARTS.expanded, this.#open === CORNER.TAP_ACTIONS)}
-					${controlState(ARIA_PARTS.pressed, primed !== null)} data-concern=${SHU_CONCERNS["tap-actions-drawer"]} @click=${this.toggle(CORNER.TAP_ACTIONS)}>${primed === null ? TAP_ACTIONS_DRAWER_ICON : SHU_TAP_ACTION_ICONS[primed]}</button>
+				<button class="pane-icon corner-toggle tap-actions-toggle" ${labelledAs(SHU_SYMBOLS.tapActions.label)} title=${SHU_SYMBOLS.tapActions.label} ${controlState(ARIA_PARTS.expanded, this.#open === CORNER.TAP_ACTIONS)}
+					${controlState(ARIA_PARTS.pressed, primed !== null)} data-concern=${SHU_CONCERNS["tap-actions-drawer"]} @click=${this.toggle(CORNER.TAP_ACTIONS)}>${primed === null ? SHU_SYMBOLS.tapActions.glyph : SHU_SYMBOLS[primed].glyph}</button>
 				${
 					primed === null
 						? nothing
@@ -414,27 +404,20 @@ export class PageStripCorners implements ReactiveController {
 		const { primed } = getPageTapAction().state.get();
 		const active = this.#deps.activePane();
 		const offered = column && active ? active.columnActions() : [];
-		return html`<div class="tap-actions-menu"><span class="tap-actions-toolbar" ${roleOf("toolbar", column ? COLUMN_ACTIONS_LABEL : TAP_ACTIONS_LABEL)} data-tap-toolbar>
-			${TAP_ACTION_BUTTONS.map(({ action, label, concern }) => {
+		return html`<div class="tap-actions-menu"><span class="tap-actions-toolbar" ${roleOf("toolbar", column ? SHU_SYMBOLS.columnActions.label : SHU_SYMBOLS.tapActions.label)} data-tap-toolbar>
+			${TAP_ACTION_BUTTONS.map(({ action, symbol, concern }) => {
 				const columnTarget = column ? this.#columnTarget(action) : null;
 				if (column && columnTarget === null) return nothing;
 				const applied = columnTarget?.target instanceof ShuElement ? columnTarget.target.isTapActionApplied(action) : active?.isTapActionApplied(action);
-				const named = applied ? `Undo ${label}` : label;
+				const named = applied ? `Undo ${symbol.label}` : symbol.label;
 				if (column)
-					return iconToggle({
-						concern,
-						glyph: SHU_TAP_ACTION_ICONS[action],
-						title: actionTitle(named, action, false),
-						name: named,
-						on: applied === true,
-						press: () => this.#applyColumnAction(action),
-					});
+					return iconToggle({ concern, symbol, title: actionTitle(named, action, false), name: named, on: applied === true, press: () => this.#applyColumnAction(action) });
 				return html`<button class="pane-icon tap-action-btn" ${labelledAs(named)} title=${actionTitle(named, action, true)} ${controlState(ARIA_PARTS.pressed, primed === action)} data-concern=${concern.concern}
 					@click=${(e: Event) => {
 						e.stopPropagation();
 						getPageTapAction().dispatch({ type: TAP_ACTION_EVENT.TOGGLE, action });
 						this.close();
-					}}>${SHU_TAP_ACTION_ICONS[action]}</button>`;
+					}}>${symbol.glyph}</button>`;
 			})}
 		</span>${COLUMN_ACTION_GROUPS.map(({ asks, legend }) =>
 			this.#columnActionsGroup(
@@ -452,7 +435,7 @@ export class PageStripCorners implements ReactiveController {
 				html`<button type="button" data-concern=${a.concern.concern} data-concern-key=${a.concern.key ?? nothing} title=${a.title} @click=${() => {
 					this.close();
 					a.press();
-				}}>${a.locked ? `${ICON_LOCKED} ` : ""}${a.label}</button>`,
+				}}>${a.locked ? `${SYMBOLS.locked.glyph} ` : ""}${a.label}</button>`,
 		)}</fieldset>`;
 	}
 

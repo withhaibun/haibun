@@ -11,6 +11,8 @@ import { markerTopPx, type TScrollMarker, type TWindow } from "../derivations/ra
 import { SHU_TARGETS } from "../../domains/concern-targets.js";
 import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
 import { SHU_TAG } from "../../domains/elements.js";
+import { SYMBOLS } from "@haibun/core/lib/domains/symbols.js";
+import { SHU_SYMBOLS } from "../../domains/symbols.js";
 
 async function mount(total: number, window: TWindow, markers: TScrollMarker[] = []): Promise<{ el: ShuScrollbar; seeks: number[] }> {
 	const el = document.createElement(SHU_TAG.SCROLLBAR) as ShuScrollbar;
@@ -38,7 +40,7 @@ function railBox(el: ShuScrollbar, top: number, height: number): void {
 describe("shu-scrollbar interaction", () => {
 	it("a press on a marker past the last window returns that row, which doesn't begin a window", async () => {
 		const RAIL = 200;
-		const { el, seeks } = await mount(1000, { first: 990, visible: 20 }, [{ index: 999, id: "z", icon: "📝", color: "#000" }]);
+		const { el, seeks } = await mount(1000, { first: 990, visible: 20 }, [{ index: 999, id: "z", symbol: SHU_SYMBOLS.annotation, color: "#000" }]);
 		railBox(el, 0, RAIL);
 		expect(el.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["scrollbar-marker"])), "the mark is drawn").toBeTruthy();
 		// Pressed at that mark's position on a rail of this height. The mark does not take the press itself: the rail does,
@@ -63,7 +65,7 @@ describe("shu-scrollbar interaction", () => {
 		const el = await mounted(document.createElement(SHU_TAG.SCROLLBAR) as ShuScrollbar, {
 			total: 1000,
 			window: { first: 100, visible: 20 },
-			markers: [{ index: 500, id: "m", icon: "📝", color: "#000" }],
+			markers: [{ index: 500, id: "m", symbol: SHU_SYMBOLS.annotation, color: "#000" }],
 			showPosition: false,
 		});
 		// Without the numbers the glyphs still read as what they are: presses to the start and the end of actuality.
@@ -88,7 +90,7 @@ describe("shu-scrollbar interaction", () => {
 	});
 
 	it("pressing a marker seeks exactly once: the rail seek is not also invoked (stopPropagation)", async () => {
-		const { el, seeks } = await mount(1000, { first: 0, visible: 20 }, [{ index: 500, id: "m", icon: "📝", color: "#000" }]);
+		const { el, seeks } = await mount(1000, { first: 0, visible: 20 }, [{ index: 500, id: "m", symbol: SHU_SYMBOLS.annotation, color: "#000" }]);
 		const marker = el.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["scrollbar-marker"])) as Element;
 		pointerdown(marker);
 		expect(seeks).toHaveLength(1);
@@ -146,7 +148,7 @@ describe("before anything has reported what is on screen", () => {
 	});
 
 	it("still marks the events, which the rail holds whether or not a row is on screen", async () => {
-		const marks: TScrollMarker[] = [{ index: 10, id: "m", icon: "x", color: "#fff" }];
+		const marks: TScrollMarker[] = [{ index: 10, id: "m", symbol: SYMBOLS.failed, color: "#fff" }];
 		const { el } = await mount(500, { first: 0, visible: 0 }, marks);
 		expect(el.shadowRoot?.querySelectorAll(targetSelector(SHU_TARGETS["scrollbar-marker"])).length).toBe(1);
 	});

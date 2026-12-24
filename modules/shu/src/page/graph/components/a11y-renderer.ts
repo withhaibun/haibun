@@ -32,6 +32,7 @@ import { graphEdgeKey, SHU_CONCERNS, SHU_TARGETS } from "../../../domains/concer
 import { CONCERN_ATTRIBUTE, concernSelector, targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
 import { orderTimeOf } from "../derivations/time-axis.js";
 import { DAY_MS } from "@haibun/core/lib/actuality/domains/record-time.js";
+import { SYMBOLS } from "@haibun/core/lib/domains/symbols.js";
 
 const HTML_BUTTON = "button";
 const CLICK_EVENT = "click";
@@ -179,7 +180,7 @@ function stateChip(doc: Document, { state, mark }: TReadState): HTMLSpanElement 
 		const symbol = doc.createElement("span");
 		setAccessible(symbol, { "aria-hidden": "true" });
 		symbol.style.color = mark.color;
-		symbol.textContent = mark.icon;
+		symbol.textContent = mark.symbol.glyph;
 		chip.append(symbol, " ");
 	}
 	chip.append(state);
@@ -310,7 +311,7 @@ export class A11yRenderer implements TGraphRenderer {
 				lines = new Map<string, TEdgeLine>();
 				edgesOf.set(s.id, lines);
 			}
-			const key = `${l.predicate} → ${t.id}`;
+			const key = `${l.predicate} ${SYMBOLS.leadsTo.glyph} ${t.id}`;
 			const already = lines.get(key);
 			if (already) already.count++;
 			else lines.set(key, { predicate: l.predicate, targetId: t.id, targetName: this.deps.labelOf(t), count: 1 });
@@ -403,9 +404,9 @@ export class A11yRenderer implements TGraphRenderer {
 					relation.setAttribute(SHU_ATTR.ARIA_LABEL, `read edge ${edge.predicate} from ${n.id} to ${edge.targetId}`);
 					relation.textContent = edge.predicate;
 					relation.addEventListener(CLICK_EVENT, () => this.deps.onEdgeActivate(n.id, edge.predicate, edge.targetId));
-					el.append(relation, doc.createTextNode(" → "));
+					el.append(relation, doc.createTextNode(` ${SYMBOLS.leadsTo.glyph} `));
 					const to = wayTo(doc, edge.targetId);
-					to.textContent = edge.count > 1 ? `${edge.targetName} (×${edge.count})` : edge.targetName;
+					to.textContent = edge.count > 1 ? `${edge.targetName} (${SYMBOLS.times.glyph}${edge.count})` : edge.targetName;
 					if (edge.targetId === focusedId && !refocus) refocus = to;
 					if (edgeKey === focusedEdge) refocus = relation;
 					el.append(to);

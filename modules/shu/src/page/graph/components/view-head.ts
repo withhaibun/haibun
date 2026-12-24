@@ -14,14 +14,16 @@ import { type TPageConcern } from "../../../domains/concern-targets.js";
 import { html, type TemplateResult } from "lit";
 import { iconToggle, SHU_ICON_BUTTON, shuRowSeparated } from "../../components/styles.js";
 import { SETTINGS_GROUP, type TSettingsGroup } from "../../../domains/elements.js";
+import { SHU_SYMBOLS } from "../../../domains/symbols.js";
+import type { TSymbol } from "@haibun/core/lib/domains/symbols.js";
 
 /** The settings groups in row order. Each is a disclosure: its icon opens its controls row. */
-export const SETTINGS_GROUPS: ReadonlyArray<{ group: TSettingsGroup; glyph: string; title: string }> = [
+export const SETTINGS_GROUPS: ReadonlyArray<{ group: TSettingsGroup; symbol: TSymbol }> = [
 	// How the graph is laid out is one choice made of several: which way it is faced, what it reads as, how it gathers,
 	// and what places depth. Split across three icons a reader set one and went looking for the next.
-	{ group: SETTINGS_GROUP.layout, glyph: "∠", title: "layout: orientation, the view, grouping, depth, labels" },
-	{ group: SETTINGS_GROUP.filters, glyph: "∇", title: "filters: types, properties, limits" },
-	{ group: SETTINGS_GROUP.scenes, glyph: "☆", title: "scenes: save this way of looking, return to one" },
+	{ group: SETTINGS_GROUP.layout, symbol: SHU_SYMBOLS.layout },
+	{ group: SETTINGS_GROUP.filters, symbol: SHU_SYMBOLS.filters },
+	{ group: SETTINGS_GROUP.scenes, symbol: SHU_SYMBOLS.scenes },
 ];
 /** The group names alone, so a schema (or any other consumer) derives its values from this catalog rather than
  *  restating them. */
@@ -57,7 +59,7 @@ export function viewHeadCss(host: string): string {
  * Each host passes its own page targets: both hosts can be on the page at once, and one shared target would make a query ambiguous.
  */
 /** One head toggle: what it is called, how it shows, and what pressing it means. */
-type TViewToggle = { concern: TPageConcern; glyph: string; label?: string; title: string; on: boolean; onToggle: (on: boolean) => void };
+type TViewToggle = { concern: TPageConcern; symbol: TSymbol; label?: string; on: boolean; onToggle: (on: boolean) => void };
 
 /** The two head-on aims, wherever they are offered: on a host's head (the class browser) or inside the polymorphic view's
  *  orientation settings row. One definition, so the wording and the behaviour cannot drift between them. */
@@ -65,8 +67,8 @@ type TViewToggle = { concern: TPageConcern; glyph: string; label?: string; title
 type TRotateIds = { xyConcern: TPageConcern; zConcern: TPageConcern; onRotate: (aim: "xy" | "z") => void };
 
 export function rotateControls(o: TRotateIds): TemplateResult {
-	return html`${iconToggle({ concern: o.xyConcern, glyph: "", label: "xy", title: "rotate to face the layout plane", press: () => o.onRotate("xy") })}
-		${iconToggle({ concern: o.zConcern, glyph: "", label: "z", title: "rotate to face the depth axis (time reads left to right)", press: () => o.onRotate("z") })}`;
+	return html`${iconToggle({ concern: o.xyConcern, label: "xy", title: "rotate to face the layout plane", press: () => o.onRotate("xy") })}
+		${iconToggle({ concern: o.zConcern, label: "z", title: "rotate to face the depth axis (time reads left to right)", press: () => o.onRotate("z") })}`;
 }
 
 export function viewActions(o: {
@@ -81,12 +83,12 @@ export function viewActions(o: {
 	settings?: { openGroup: TSettingsGroup | null; concernFor: (group: TSettingsGroup) => TPageConcern; onGroup: (group: TSettingsGroup | null) => void };
 }): TemplateResult {
 	const s = o.settings;
-	return html`${iconToggle({ concern: o.fitConcern, glyph: "⛶", label: "fit", title: "fit the whole graph in view", press: o.onFit })}
-		${o.toggles === undefined ? "" : o.toggles.map((t) => iconToggle({ concern: t.concern, glyph: t.glyph, label: t.label, title: t.title, on: t.on, press: () => t.onToggle(!t.on) }))}
+	return html`${iconToggle({ concern: o.fitConcern, symbol: SHU_SYMBOLS.fit, label: SHU_SYMBOLS.fit.label, press: o.onFit })}
+		${o.toggles === undefined ? "" : o.toggles.map((t) => iconToggle({ concern: t.concern, symbol: t.symbol, label: t.label, on: t.on, press: () => t.onToggle(!t.on) }))}
 		${
 			s
-				? SETTINGS_GROUPS.map(({ group, glyph, title }) =>
-						iconToggle({ concern: s.concernFor(group), glyph, title, expanded: s.openGroup === group, press: () => s.onGroup(s.openGroup === group ? null : group) }),
+				? SETTINGS_GROUPS.map(({ group, symbol }) =>
+						iconToggle({ concern: s.concernFor(group), symbol, expanded: s.openGroup === group, press: () => s.onGroup(s.openGroup === group ? null : group) }),
 					)
 				: ""
 		}

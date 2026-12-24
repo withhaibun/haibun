@@ -15,9 +15,9 @@ import { SUITE_KEY, SuiteSchema } from "@haibun/core/lib/records/domains/suite.j
 import { laneStartCost, lanesCollide, OPTION_LIST, rehearses, startOrder, type TLane } from "../domains/suite.js";
 import type { TCliPorts, TConfigFiles, TSuiteRun } from "../ports.js";
 import { configFileFrom, getConfigFromBase, locatedBases, namedConfig, statedSpecl } from "./specl.js";
-import { CHECK_NO } from "@haibun/core/lib/domains/protocol.js";
 import { STAY_ENV } from "../domains/run.js";
 import { offsetPorts } from "../domains/listening-ports.js";
+import { SYMBOLS } from "@haibun/core/lib/domains/symbols.js";
 
 /** A suite as a run reads it: each config it lists, by its path from the working directory. */
 export type TSuiteRead = { configs: string[] };
@@ -189,7 +189,7 @@ export async function runSuite(
 	const rehearsal = rehearses(args);
 	const stay = env[STAY_ENV];
 	if (!rehearsal && stay) {
-		console.error(`\n${CHECK_NO} ${suiteStaysRefusal(suite, stay)}`);
+		console.error(`\n${SYMBOLS.failed.glyph} ${suiteStaysRefusal(suite, stay)}`);
 		return 1;
 	}
 	const waiting = rehearsal ? rehearsalLanes(configs) : await lanesOf(configs, env, ports);

@@ -64,7 +64,6 @@ import type { TWritten } from "../pipelines/call-step.js";
 import { AS_DOCUMENT, AS_NOTE } from "@haibun/core/lib/domains/vocabularies.js";
 import { iconToggle, SHU_METADATA_CSS } from "./styles.js";
 import { RECORD_REL, type TCallLink } from "@haibun/core/lib/domains/hypermedia.js";
-import { ICON_LOCKED } from "@haibun/core/lib/domains/protocol.js";
 import { consumeRecord } from "../controllers/record-context.js";
 import { StepCallController } from "../controllers/step-call-controller.js";
 import { ClockController } from "../controllers/clock-controller.js";
@@ -77,6 +76,8 @@ import { callsAmongLinksOf } from "../derivations/card-model.js";
 import "./shu-step-caller.js";
 import { callRefusalTpl } from "./load-renders.js";
 import { isEntered } from "../domains/keys.js";
+import { SYMBOLS } from "@haibun/core/lib/domains/symbols.js";
+import { SHU_SYMBOLS } from "../../domains/symbols.js";
 
 /** How long a quoted passage stays marked after the view reveals it, and the name of that delay. */
 /** The class of the passage the body shows selected. */
@@ -712,7 +713,7 @@ export class ShuAnnotatedBody extends ShuElement<typeof AnnotatedBodySchema> {
 											e.stopPropagation();
 											this.revealQuote(link);
 										}}
-										>→ “${link.exact}”</button
+										>${SYMBOLS.leadsTo.glyph} “${link.exact}”</button
 									>`,
 							)}
 						</div>`,
@@ -866,7 +867,7 @@ export class ShuAnnotatedBody extends ShuElement<typeof AnnotatedBodySchema> {
 			this.drafting = true;
 		};
 		return html`<div class="annotation-affordances" style="${pos}">
-			<button type="button" class="annotation-add" @mousedown=${keepSelection} @click=${compose(undefined)}>＋ Annotate</button>
+			<button type="button" class="annotation-add" @mousedown=${keepSelection} @click=${compose(undefined)}>${SHU_SYMBOLS.add.glyph} Annotate</button>
 			${this.#passageCalls().map(([rel, { summary, requires }]) => {
 				const lacks = pageLacks(requires);
 				return html`<button
@@ -876,7 +877,7 @@ export class ShuAnnotatedBody extends ShuElement<typeof AnnotatedBodySchema> {
 					?disabled=${this.#call.calling}
 					@mousedown=${keepSelection}
 					@click=${compose(rel)}
-				>${lacks === undefined ? "＋" : ICON_LOCKED} ${summary}</button>`;
+				>${(lacks === undefined ? SHU_SYMBOLS.add : SYMBOLS.locked).glyph} ${summary}</button>`;
 			})}
 		</div>`;
 	}
@@ -933,7 +934,7 @@ export class ShuAnnotatedBody extends ShuElement<typeof AnnotatedBodySchema> {
 					? nothing
 					: iconToggle({
 							concern: pageConcern("annotation-tag-recall"),
-							glyph: lacks === undefined ? "✕" : ICON_LOCKED,
+							symbol: lacks === undefined ? SYMBOLS.revoked : SYMBOLS.locked,
 							title: lacks === undefined ? recall.summary : lockedStepTitle(recall.summary, lacks),
 							expanded: open,
 							press: (e) => {

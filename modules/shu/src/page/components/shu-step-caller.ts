@@ -88,6 +88,7 @@ import { filledCall, oneOpenInput } from "../derivations/record-steps.js";
 import type { TWaypointFills } from "@haibun/core/lib/domains/call-links.js";
 import { isEntered } from "../domains/keys.js";
 import { optionTpl } from "./option.js";
+import { SHU_SYMBOLS } from "../../domains/symbols.js";
 
 /** A parameter of a pattern: `{name}` or `{name: domain}`. */
 const PARAM = /\{(\w+)(?::\s*[^}]*)?\}/g;
@@ -650,7 +651,7 @@ export class ShuStepCaller extends ShuElement<typeof EmptyStateSchema> {
 			this.formValues = next.values;
 			this.rows = next.rows;
 		};
-		return html`<button type="button" class="pane-icon" title=${label} ${labelledAs(label)} data-concern=${SHU_CONCERNS["step-row"]} data-concern-key=${this.#concernKey(at === undefined ? path : `${path}-${at}`)} @click=${onPress}>${at === undefined ? "+" : "−"}</button>`;
+		return html`<button type="button" class="pane-icon" title=${label} ${labelledAs(label)} data-concern=${SHU_CONCERNS["step-row"]} data-concern-key=${this.#concernKey(at === undefined ? path : `${path}-${at}`)} @click=${onPress}>${(at === undefined ? SHU_SYMBOLS.add : SHU_SYMBOLS.remove).glyph}</button>`;
 	}
 
 	/** A choice among `names` for the input `name`, whose empty option shows `shown`. A choice of a type renders what follows
@@ -704,7 +705,7 @@ export class ShuStepCaller extends ShuElement<typeof EmptyStateSchema> {
 		const runLabel = executed ? RERUN_LABEL : RUN_LABEL;
 		const described = describedWithContract(desc);
 		return html`<form class="step-form step-sentence" title=${described} ${descriptionOf(described)} @submit=${this.#onSubmit}>${parts}
-			<button type="submit" class=${executed ? "pane-icon run-inline rerun" : "pane-icon run-inline"} title=${runLabel} ${labelledAs(runLabel)} ?disabled=${calling} ${controlState(ARIA_PARTS.busy, calling)} data-concern=${SHU_CONCERNS["step-run"]} data-concern-key=${this.#concernKey()}>${executed ? "↻" : "▶"}</button></form>`;
+			<button type="submit" class=${executed ? "pane-icon run-inline rerun" : "pane-icon run-inline"} title=${runLabel} ${labelledAs(runLabel)} ?disabled=${calling} ${controlState(ARIA_PARTS.busy, calling)} data-concern=${SHU_CONCERNS["step-run"]} data-concern-key=${this.#concernKey()}>${SHU_SYMBOLS.run.glyph}</button></form>`;
 	}
 
 	/** The step's one open input in place, a text field for a text input and else a line, with its send control and its cancel. */
@@ -816,7 +817,7 @@ export class ShuStepCaller extends ShuElement<typeof EmptyStateSchema> {
 		else this.removeAttribute(SHU_ATTR.CALL_OUTCOME);
 		ariaFlag(this, SHU_ATTR.ARIA_BUSY, call.calling);
 		return html`<div class="step-caller">
-			${call.executed ? html`<button type="button" class="dismiss-btn" title=${DISMISS_LABEL} ${labelledAs(DISMISS_LABEL)} @click=${() => this.remove()}>x</button>` : nothing}
+			${call.executed ? html`<button type="button" class="dismiss-btn" title=${DISMISS_LABEL} ${labelledAs(DISMISS_LABEL)} @click=${() => this.remove()}>${SHU_SYMBOLS.close.glyph}</button>` : nothing}
 			${this.auto ? nothing : this.inline ? this.#renderInline(desc) : this.#renderForm(desc)}
 			${this.#entailmentTpl()}
 			${call.calling ? html`<div data-concern=${SHU_CONCERNS["step-loading"]} data-concern-key=${this.#concernKey()}>${waitingInLineTpl(html`Running ${this.step}…`)}</div>` : nothing}

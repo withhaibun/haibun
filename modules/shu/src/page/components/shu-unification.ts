@@ -87,6 +87,7 @@ import { layoutLinksTpl } from "./layout-links.js";
 import { layoutsDrawing } from "../graph/controllers/scenes-controller.js";
 import type { TGraphShown } from "./graph-shown.js";
 import { BUILT_IN_SCENE } from "@haibun/core/lib/domains/record-labels.js";
+import { SYMBOLS } from "@haibun/core/lib/domains/symbols.js";
 
 type TGoalAffordance = TUnification["goals"][number];
 
@@ -453,7 +454,7 @@ export class ShuUnification extends ShuElement<typeof UnificationViewSchema> {
 
 	private renderResolutionTpl(g: TGoalAffordance, goalIdx: number): TemplateResult {
 		const r = g.resolution;
-		if (r.unmet !== undefined) return html`<span>${r.unmetChain?.map((d, i) => html`${i > 0 ? " ← " : ""}${domainRef(d)}`)}: ${r.unmet}</span>`;
+		if (r.unmet !== undefined) return html`<span>${r.unmetChain?.map((d, i) => html`${i > 0 ? ` ${SYMBOLS.comesFrom.glyph} ` : ""}${domainRef(d)}`)}: ${r.unmet}</span>`;
 		const plansTpl = r.plans.length > 0 ? this.renderPlansSectionTpl(r.plans, goalIdx, r.verdict === VERDICT.proved) : "";
 		// A proved goal can be produced again, so its plans render after the facts that prove it.
 		if (r.verdict === VERDICT.proved)

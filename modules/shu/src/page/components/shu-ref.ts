@@ -16,7 +16,6 @@ import type { TAction } from "@haibun/core/lib/domains/actions.js";
 import { featureAddress } from "../derivations/feature-address.js";
 import type { TDomainKey } from "@haibun/core/lib/domains/domains.js";
 import { isServedSource, sourceLinkSaid, type TSourceLink } from "@haibun/core/lib/domains/source-link.js";
-import { CHECK_YES } from "@haibun/core/lib/domains/protocol.js";
 import { refLabel, renderRef, stepPathRef, type TRef } from "../derivations/markdown.js";
 import { whyOfPathTpl } from "./why.js";
 import "./shu-ref-element.js";
@@ -25,6 +24,7 @@ import { externalLinkTpl, linkTpl } from "./ref-navigation.js";
 import { paneHref, sourcePane } from "../derivations/pane-kinds.js";
 import { MEDIA_TYPE } from "@haibun/core/lib/domains/media-types.js";
 import { safeMarkup, type TSafeHtml } from "../derivations/safe-html.js";
+import { SYMBOLS } from "@haibun/core/lib/domains/symbols.js";
 
 /**
  * The lit form of the same reference, for a view that renders a template rather than a string of markup: one place
@@ -132,7 +132,7 @@ export const factIdRef = (id: string): TSafeHtml => {
 	return seqPath ? refSeqPath(seqPath, id) : safeMarkup`<code>${id}</code>`;
 };
 
-/** A step completed successfully: formatted with `CHECK_YES` (the green check), its statement linked to its definition
+/** A step completed successfully: formatted with `SYMBOLS.passed.glyph` (the green check), its statement linked to its definition
  *  where its method is given, and a why link where its path is given. Supports linking per hypermedia design without dead ends. */
 export const passedStatementTpl = (statement: string, opts?: { method?: TStepMethod | string; path?: readonly number[] }): TemplateResult =>
-	html`<span class="passed-step">${CHECK_YES} ${opts?.method ? stepRef(opts.method as TStepMethod, statement) : statement}</span>${opts?.path ? whyOfPathTpl(opts.path) : nothing}`;
+	html`<span class="passed-step">${SYMBOLS.passed.glyph} ${opts?.method ? stepRef(opts.method as TStepMethod, statement) : statement}</span>${opts?.path ? whyOfPathTpl(opts.path) : nothing}`;

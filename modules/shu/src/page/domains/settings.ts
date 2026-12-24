@@ -4,6 +4,7 @@
  * element's tag.
  */
 import * as z from "zod";
+import { SHU_SYMBOLS } from "../../domains/symbols.js";
 
 export const PAGE_DRAWER = {
 	SETTINGS: "settings",
@@ -16,7 +17,6 @@ export const PAGE_DRAWER = {
 } as const;
 export const PageDrawerSchema = z.enum(PAGE_DRAWER);
 export type TPageDrawer = z.infer<typeof PageDrawerSchema>;
-export const COLUMN_ACTIONS_LABEL = "Column actions";
 
 /** The themes a reader chooses. `auto` follows the operating system's preference. */
 export const THEMES = [
@@ -42,7 +42,7 @@ export const WINDOW_SIZES = [
 	{ value: "5000", label: "5000" },
 	{ value: "10000", label: "10000" },
 	{ value: "20000", label: "20000" },
-	{ value: "9000000000", label: "∞" },
+	{ value: "9000000000", label: SHU_SYMBOLS.unbounded.glyph },
 ] as const;
 
 const values = <T extends ReadonlyArray<{ value: string }>>(choices: T): [T[number]["value"], ...T[number]["value"][]] =>

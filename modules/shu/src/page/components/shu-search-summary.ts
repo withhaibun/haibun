@@ -13,6 +13,7 @@ import { ShuElement, type TLinkedData, EmptyStateSchema } from "./shu-element.js
 import { DISMISS_LABEL, SHU_EVENT, SHU_TAG } from "../../domains/elements.js";
 import { defineElement } from "../controllers/element-controller.js";
 import type { TViewQuery } from "../domains/view-query.js";
+import { SHU_SYMBOLS } from "../../domains/symbols.js";
 
 /** The refusal for restoring a search entry that was appended without the query it snapshots. */
 export const QUERY_SNAPSHOT_MISSING = "<shu-search-summary> has no query snapshot to restore. Set its query property before adding the entry to the page.";
@@ -26,9 +27,6 @@ export function describeSearch(q: TViewQuery): string {
 	if (q.access !== AccessQuery.all) parts.push(q.access);
 	return parts.join(" · ");
 }
-
-/** The mark beside a search in the history. */
-const SEARCH_MARK = "🔍";
 
 export class ShuSearchSummary extends ShuElement<typeof EmptyStateSchema> {
 	/** A control doesn't contribute to a conversation's context, since it isn't a view of data. */
@@ -68,7 +66,7 @@ export class ShuSearchSummary extends ShuElement<typeof EmptyStateSchema> {
 	};
 
 	render(): TemplateResult {
-		return html`<button class="dismiss-btn" title=${DISMISS_LABEL} ${labelledAs(DISMISS_LABEL)} @click=${this.onDismiss}>x</button><span ${decorative()}>${SEARCH_MARK} </span><span class="search-summary-text">${this.query ? describeSearch(this.query) : ""}</span>`;
+		return html`<button class="dismiss-btn" title=${DISMISS_LABEL} ${labelledAs(DISMISS_LABEL)} @click=${this.onDismiss}>${SHU_SYMBOLS.close.glyph}</button><span ${decorative()}>${SHU_SYMBOLS.search.glyph} </span><span class="search-summary-text">${this.query ? describeSearch(this.query) : ""}</span>`;
 	}
 }
 

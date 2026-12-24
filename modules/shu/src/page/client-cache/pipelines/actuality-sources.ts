@@ -322,7 +322,7 @@ export function makeGraphActualitySource(scope: TActualitySourceScope, level: TH
 		// Where it is drawn is of the reader, so the places are computed again on every read: a reader who moves changes
 		// the scale under the same marks.
 		await shape.update(reach.last);
-		railMarks = shape.marks.map((mark) => ({ color: mark.color, icon: mark.icon, index: placeFor(mark.at), id: `run-${mark.at}` }));
+		railMarks = shape.marks.map((mark) => ({ color: mark.color, symbol: mark.symbol, index: placeFor(mark.at), id: `run-${mark.at}` }));
 	};
 
 	// Another actuality feature is another window over the same records, so the source reads again rather than being remade.

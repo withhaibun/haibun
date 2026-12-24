@@ -11,6 +11,7 @@ import type { ShuVirtualColumn } from "./shu-virtual-column.js";
 import "./shu-virtual-column.js";
 import { SCROLL_TO_INDEX } from "./shu-scrollbar.js";
 import { SHU_TAG } from "../../domains/elements.js";
+import { SYMBOLS } from "@haibun/core/lib/domains/symbols.js";
 
 describe("a column whose rows are a window of something longer", () => {
 	it("draws the rail the source states, and requests from the source where a press lands", async () => {
@@ -21,8 +22,13 @@ describe("a column whose rows are a window of something longer", () => {
 			rowAt: (i) => rows[i],
 			ensureRange: async () => undefined,
 			subscribe: () => () => undefined,
-			markers: () => [{ index: 1, id: "held", color: "#000", icon: "x" }],
-			rail: { places: 100, placeOf: (index) => index * 10, marks: () => [{ index: 90, id: "long ago", color: "#f00", icon: "!" }], goTo: (place) => asked.push(place) },
+			markers: () => [{ index: 1, id: "held", color: "#000", symbol: SYMBOLS.passed }],
+			rail: {
+				places: 100,
+				placeOf: (index) => index * 10,
+				marks: () => [{ index: 90, id: "long ago", color: "#f00", symbol: SYMBOLS.failed }],
+				goTo: (place) => asked.push(place),
+			},
 		};
 		const column = document.createElement(SHU_TAG.VIRTUAL_COLUMN) as ShuVirtualColumn;
 		column.source = source as unknown as WindowedSource<unknown>;

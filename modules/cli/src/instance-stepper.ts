@@ -65,7 +65,7 @@ import { readRemoteHost, remoteTools } from "@haibun/core/lib/transport/pipeline
 import { requestSigner } from "@haibun/core/lib/domains/session-authority.js";
 import { runRegistry } from "@haibun/core/lib/step-registry.js";
 import { field } from "@haibun/core/lib/steps/domains/contract.js";
-import { OK, ACTUALITY_LEVELS, RECORDED_STATUS, EVENT_TYPE, CHECK_NO, VERDICT } from "@haibun/core/lib/domains/protocol.js";
+import { OK, ACTUALITY_LEVELS, RECORDED_STATUS, EVENT_TYPE, VERDICT } from "@haibun/core/lib/domains/protocol.js";
 import { LEVEL_STATUS } from "@haibun/core/lib/actuality/domains/level-status.js";
 import { CAUSE, type TCause } from "@haibun/core/lib/actuality/domains/feature-trace.js";
 import { recordTime } from "@haibun/core/lib/actuality/domains/record-time.js";
@@ -153,6 +153,7 @@ import type { TWakeListener } from "./ports.js";
 import { FORKS_HAIBUN } from "./domains/permission.js";
 import { OUTSIDE_ACTION } from "@haibun/core/lib/domains/vocabularies.js";
 import { MEDIA_TYPE } from "@haibun/core/lib/domains/media-types.js";
+import { SYMBOLS } from "@haibun/core/lib/domains/symbols.js";
 
 const READY_POLL_MS = 300;
 /** How long a launched instance or run has to respond to action.begin as ready, in ms, which the BEGIN_WITHIN_MS option declares as its default. */
@@ -759,7 +760,7 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 			(e: unknown) => `this process couldn't write the records of its run: ${errorDetail(e)}`,
 		);
 		if (incomplete !== undefined) {
-			console.error(`${label} ${CHECK_NO} ${incomplete}`);
+			console.error(`${label} ${SYMBOLS.failed.glyph} ${incomplete}`);
 			return 1;
 		}
 		const ended = held.ended === null ? EXIT_SIGNALLED : held.ended;

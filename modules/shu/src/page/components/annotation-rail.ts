@@ -8,7 +8,7 @@
  * mounts the rail and computes each annotation's offset from the live text range.
  */
 import type { TScrollMarker, TWindow } from "../derivations/rail.js";
-import { ANNOTATION_GLYPH } from "../../domains/elements.js";
+import { SHU_SYMBOLS } from "../../domains/symbols.js";
 
 /** Reads the rail's total (scrollable height) and window (the visible part) from the scroll container. */
 export function railTotalAndWindow(scrollEl: HTMLElement): { total: number; window: TWindow } {
@@ -19,5 +19,5 @@ export function railTotalAndWindow(scrollEl: HTMLElement): { total: number; wind
  *  annotations the component computes. An annotation absent from the current text doesn't have an offset, so `located`
  *  doesn't include it. */
 export function railMarks(located: ReadonlyArray<{ noteId: string; offset: number; label: string }>, color: string): TScrollMarker[] {
-	return located.map((a) => ({ index: Math.round(a.offset), id: a.noteId, icon: ANNOTATION_GLYPH, color, label: a.label }));
+	return located.map((a) => ({ index: Math.round(a.offset), id: a.noteId, symbol: SHU_SYMBOLS.annotation, color, label: a.label }));
 }

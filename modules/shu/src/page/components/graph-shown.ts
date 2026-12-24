@@ -6,11 +6,12 @@
  */
 import type { TemplateResult } from "lit";
 import type { TPageConcern } from "../../domains/concern-targets.js";
-import { GRAPH_MARK, SHU_EVENT, SHU_TAG } from "../../domains/elements.js";
+import { SHU_EVENT, SHU_TAG } from "../../domains/elements.js";
 import { HASH_WRITE, mergeHashParams } from "../controllers/hash-controller.js";
 import { SCENE_PARAM } from "../derivations/address.js";
 import { GRAPH_PANE_LABEL, type TPaneOpen } from "../derivations/pane-kinds.js";
 import { iconToggle } from "./styles.js";
+import { SHU_SYMBOLS } from "../../domains/symbols.js";
 
 /** The graph a view shows what it shows in: the built-in scene it opens, or the query each type's records are selected by, or neither,
  *  where the page's graph marks the page's active record. */
@@ -31,4 +32,4 @@ export function showInGraph(from: EventTarget, { scene, queries }: TGraphShown):
 
 /** The control that shows `shown` in the graph: the graph's mark, then `label`, the words that name what the graph shows. */
 export const graphShownTpl = (shown: TGraphShown, label: string, concern: TPageConcern): TemplateResult =>
-	iconToggle({ concern, glyph: GRAPH_MARK, label, chip: true, title: showInGraphTitle(label), press: (e) => showInGraph(e.currentTarget ?? e.target ?? document, shown) });
+	iconToggle({ concern, symbol: SHU_SYMBOLS.graph, label, chip: true, title: showInGraphTitle(label), press: (e) => showInGraph(e.currentTarget ?? e.target ?? document, shown) });

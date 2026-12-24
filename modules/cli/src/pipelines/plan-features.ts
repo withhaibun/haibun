@@ -3,10 +3,11 @@
  * where each thing that actuality read holds as it read it. A run given --once reads the plan, and InstanceStepper reads the outcome to refuse a
  * second run over unchanged features.
  */
-import { ICON_FEATURE, RECORDED_STATUS, STATUS_ICONS } from "@haibun/core/lib/domains/protocol.js";
+import { RECORDED_STATUS } from "@haibun/core/lib/domains/protocol.js";
 import { featuresToRun } from "@haibun/core/lib/actuality/derivations/feature-currency.js";
 import { CAUSE, causeSaid, type TCause, type TEvidence, type TFeatureTrace, type TRerun } from "@haibun/core/lib/actuality/domains/feature-trace.js";
 import type { TGroupEnded } from "../adapters/actualities.js";
+import { SYMBOLS } from "@haibun/core/lib/domains/symbols.js";
 
 /** The features that run again, in order, each with why: of `traces`' features in `listed`, and every one of them where a directory the
  *  steppers keep outside the repository isn't as the actuality left it, for the cause the first such directory states. */
@@ -44,7 +45,7 @@ export const planEntryMissingRefusal = (path: string): string => `the plan has n
 export function plannedLine(path: string, causes: Readonly<Record<string, TCause>>): string {
 	const cause = causes[path];
 	if (cause === undefined) throw new Error(planEntryMissingRefusal(path));
-	return `  ${cause.kind === CAUSE.unchanged ? ICON_FEATURE : STATUS_ICONS.running} ${path} is ${causeSaid(cause)}`;
+	return `  ${cause.kind === CAUSE.unchanged ? SYMBOLS.feature.glyph : SYMBOLS.running.glyph} ${path} is ${causeSaid(cause)}`;
 }
 
 /** The outcome the evidence recorded where each thing its actuality read holds as it read it, or undefined where one changed. A feature that

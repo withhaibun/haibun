@@ -7,6 +7,9 @@ import {
 	LINE_RETYPES_A_MESSAGE,
 	lineMessageFindings,
 	markFindings,
+	sharesAGlyph,
+	statesNothing,
+	symbolFindings,
 	messageLiteralFindings,
 	oneRelationFindings,
 	RETYPES_A_MESSAGE,
@@ -16,7 +19,7 @@ import {
 	WRITES_A_MARK,
 } from "./literal-rules.js";
 import type { TSources } from "./repository-files.js";
-import { CHECK_YES, ICON_DEFAULT, VERDICT_MARK } from "../domains/protocol.js";
+import { SYMBOLS } from "../domains/symbols.js";
 
 /** The sources `files` states, each parsed under its path. */
 const sourcesOf = (files: Record<string, string>): TSources =>
@@ -120,20 +123,49 @@ describe("the port a test starts a server on", () => {
 	});
 });
 
-describe("the marks a source writes", () => {
-	const marks = (files: Record<string, string>) => markFindings(sourcesOf(files)).map(({ file, finding }) => `${file}: ${finding}`);
+describe("the symbols a source writes", () => {
+	const VIEWS = ["src/views"];
+	const marks = (files: Record<string, string>) => markFindings(sourcesOf(files), VIEWS).map(({ file, finding }) => `${file}: ${finding}`);
 
-	it("are found in a literal and in a template, and not in the table that states them or as a constant", () => {
+	it("are found in a literal and in a template, and not in a table of symbols or as an entry of one", () => {
 		const files = {
-			"src/says.ts": `console.log("${CHECK_YES} done");`,
-			"src/view.ts": `const shown = (n) => html\`<b>\${n} ${VERDICT_MARK.refuted}</b>\`;`,
-			"src/lib/domains/protocol.ts": `export const CHECK_YES = "${CHECK_YES}";`,
-			"src/reads.ts": "console.log(CHECK_YES);",
+			"src/says.ts": `console.log("${SYMBOLS.passed.glyph} done");`,
+			"src/shows.ts": `const shown = (n) => html\`<b>\${n} ${SYMBOLS.refuted.glyph}</b>\`;`,
+			"src/domains/symbols.ts": `export const SYMBOLS = { passed: { glyph: "${SYMBOLS.passed.glyph}" } };`,
+			"src/reads.ts": "console.log(SYMBOLS.passed.glyph);",
 		};
-		expect(marks(files)).toEqual([`src/says.ts: ${WRITES_A_MARK}: ${CHECK_YES}`, `src/view.ts: ${WRITES_A_MARK}: ${VERDICT_MARK.refuted}`]);
+		expect(marks(files)).toEqual([`src/says.ts: ${WRITES_A_MARK}: ${SYMBOLS.passed.glyph}`, `src/shows.ts: ${WRITES_A_MARK}: ${SYMBOLS.refuted.glyph}`]);
 	});
 
-	it("aren't a bullet, which prose writes for itself", () => {
-		expect(marks({ "src/list.ts": `const line = "${ICON_DEFAULT} one";` })).toEqual([]);
+	it("aren't a bullet or an arrow, which prose writes for itself, apart from a view's", () => {
+		const text = `const line = "${SYMBOLS.unmarked.glyph} one ${SYMBOLS.leadsTo.glyph} two";`;
+		expect(marks({ "src/list.ts": text })).toEqual([]);
+		expect(marks({ "src/views/list.ts": text, "src/views/list.test.ts": text })).toEqual([`src/views/list.ts: ${WRITES_A_MARK}: ${SYMBOLS.leadsTo.glyph}`]);
+	});
+
+	it("are any drawn character of a view, which core's table may not state", () => {
+		expect(marks({ "src/views/head.ts": "const fit = html`<button>\u26F6 fit</button>`;" })).toEqual([`src/views/head.ts: ${WRITES_A_MARK}: \u26F6`]);
+	});
+});
+
+describe("the tables of symbols", () => {
+	const found = (files: Record<string, string>) => symbolFindings(sourcesOf(files)).map(({ file, finding }) => `${file}: ${finding}`);
+
+	it("state one thing with each glyph, in whichever table and presentation it stands", () => {
+		const files = {
+			"core/domains/symbols.ts": `export const SYMBOLS = { play: { glyph: "${SYMBOLS.play.glyph}", label: "play", title: "Plays it" } } as const;`,
+			"views/domains/symbols.ts":
+				'export const VIEW_SYMBOLS = { run: { glyph: "\u25B6", label: "run", title: "Runs it" }, fit: { glyph: "\u26F6", label: "fit", title: "Fits it" } } as const;',
+			"views/other.ts": `export const OTHER = { play: { glyph: "${SYMBOLS.play.glyph}", label: "play", title: "Plays it" } };`,
+		};
+		expect(found(files)).toEqual([`views/domains/symbols.ts: ${sharesAGlyph("run", "\u25B6", "play")}`]);
+	});
+
+	it("name each symbol and state what it means", () => {
+		const table = 'export const SYMBOLS = { a: { glyph: "a", label: "", title: "A" }, b: { glyph: "b", label: "b", title: " " } };';
+		expect(found({ "src/domains/symbols.ts": table })).toEqual([
+			`src/domains/symbols.ts: ${statesNothing("a", "label")}`,
+			`src/domains/symbols.ts: ${statesNothing("b", "title")}`,
+		]);
 	});
 });

@@ -14,7 +14,7 @@ import "./shu-result-table.js"; // side-effect import runs the module so customE
 import { newPage, rowsDrawn, mounted } from "../../test/setup.js";
 import type { ShuResultTable } from "./shu-result-table.js";
 import { arrayWindowedSource } from "../derivations/windowed-source.js";
-import { GROUP_MARK, SHU_EVENT, SHU_TAG } from "../../domains/elements.js";
+import { SHU_EVENT, SHU_TAG } from "../../domains/elements.js";
 import { WINDOW_CHANGED } from "./shu-virtual-column.js";
 import { declareSpec } from "../../test/catalog-fixture.js";
 import { RDF_STATEMENT } from "@haibun/core/lib/domains/vocabularies.js";
@@ -26,6 +26,7 @@ import { EARL_MODE, EARL_OUTCOME } from "@haibun/core/lib/domains/earl.js";
 import { Access } from "@haibun/core/lib/domains/resources.js";
 import { BADGE_STATE } from "@haibun/core/lib/domains/state-badge.js";
 import { TASK_UNRESOLVED_FIELD } from "@haibun/core/lib/records/domains/task-state.js";
+import { SHU_SYMBOLS } from "../../domains/symbols.js";
 
 type Row = Record<string, unknown>;
 
@@ -205,7 +206,7 @@ describe("shu-result-table", () => {
 		el.setResults([...rows(2, "Person"), ...rows(2, "Place")]);
 		await rowsDrawn(el);
 		const groups = q(el, ".group-header").map((g) => g.textContent.trim());
-		expect(groups).toEqual([`${GROUP_MARK} Person`, `${GROUP_MARK} Place`]);
+		expect(groups).toEqual([`${SHU_SYMBOLS.group.glyph} Person`, `${SHU_SYMBOLS.group.glyph} Place`]);
 	});
 
 	it("heads each run of rows by the declared field it groups by, naming a status by its word", async () => {
@@ -214,7 +215,7 @@ describe("shu-result-table", () => {
 		el.setResults(rows(3, "Action").map((row, i) => ({ ...row, actionStatus: statuses[i] })));
 		el.updateState({ groupBy: "actionStatus" });
 		await rowsDrawn(el);
-		expect(q(el, ".group-header").map((g) => g.textContent.trim())).toEqual([`${GROUP_MARK} active`, `${GROUP_MARK} completed`]);
+		expect(q(el, ".group-header").map((g) => g.textContent.trim())).toEqual([`${SHU_SYMBOLS.group.glyph} active`, `${SHU_SYMBOLS.group.glyph} completed`]);
 		const items = q(el, ".group-header").map((g) => g.parentElement);
 		expect(
 			items.map((item) => item?.querySelectorAll(".clickable-row").length),
@@ -244,7 +245,7 @@ describe("shu-result-table", () => {
 		};
 		expect(pinned(), "the first row heads its own group").toEqual([]);
 		await scrollTo(1);
-		expect(pinned()).toEqual([`${GROUP_MARK} active`]);
+		expect(pinned()).toEqual([`${SHU_SYMBOLS.group.glyph} active`]);
 		await scrollTo(2);
 		expect(pinned(), "a row that starts a group shows its own heading").toEqual([]);
 	});

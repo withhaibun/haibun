@@ -11,7 +11,7 @@
  */
 import { scrollbarPart } from "./accessible-attributes.js";
 import { SHU_CONCERNS } from "../../domains/concern-targets.js";
-import { RAIL_EDGE_TITLE, SHU_TAG } from "../../domains/elements.js";
+import { SHU_TAG } from "../../domains/elements.js";
 import { defineElement } from "../controllers/element-controller.js";
 import { html, css, nothing, unsafeCSS, type TemplateResult } from "lit";
 import { property } from "lit/decorators.js";
@@ -31,6 +31,7 @@ import {
 	type TScrollMarker,
 	type TWindow,
 } from "../derivations/rail.js";
+import { SHU_SYMBOLS } from "../../domains/symbols.js";
 
 /** Emitted (bubbling, composed) with `{ index }` when the reader drags the thumb, clicks the rail, wheels, or clicks a
  *  marker: the column should scroll so `index` is the first visible row. */
@@ -162,7 +163,7 @@ export class ShuScrollbar extends ShuElement<typeof EmptyStateSchema> {
 		const topPx = thumbTopPx(this.total, this.window, railPx, heightPx);
 		const marks = this.#marks(railPx);
 		return html`
-			<span class="pos pos-top" data-concern=${SHU_CONCERNS["scrollbar-pos-top"]} title=${RAIL_EDGE_TITLE.start} @click=${() => this.#emit(0, "press", "start")}>${this.showPosition && this.total ? formatCount(this.window.first + 1, readerZone().locale) : "⤒"}</span>
+			<span class="pos pos-top" data-concern=${SHU_CONCERNS["scrollbar-pos-top"]} title=${SHU_SYMBOLS.toStart.title} @click=${() => this.#emit(0, "press", "start")}>${this.showPosition && this.total ? formatCount(this.window.first + 1, readerZone().locale) : SHU_SYMBOLS.toStart.glyph}</span>
 			<div class="rail" data-concern=${SHU_CONCERNS["scrollbar-rail"]} ${scrollbarPart(RAIL_POSITION_MAX, railPosition(this.total, this.window))} @pointerdown=${this.#onRailDown} @wheel=${this.#onWheel}>
 				<div class="track"></div>
 				${
@@ -182,12 +183,12 @@ export class ShuScrollbar extends ShuElement<typeof EmptyStateSchema> {
 				}
 				${marks.map(
 					(m) =>
-						html`<span class="marker" style=${`top:${m.topPx}px;color:${m.color}`} title=${m.label ?? m.id} data-concern=${SHU_CONCERNS["scrollbar-marker"]}
-							>${m.icon}${m.count > 1 ? html`<sub>${m.count}</sub>` : ""}</span
+						html`<span class="marker" style=${`top:${m.topPx}px;color:${m.color}`} title=${m.label ?? m.symbol.title} data-concern=${SHU_CONCERNS["scrollbar-marker"]}
+							>${m.symbol.glyph}${m.count > 1 ? html`<sub>${m.count}</sub>` : ""}</span
 						>`,
 				)}
 			</div>
-			<span class="pos pos-bottom" data-concern=${SHU_CONCERNS["scrollbar-pos-bottom"]} title=${RAIL_EDGE_TITLE.end} @click=${() => this.#emit(Math.max(0, this.total - 1), "press", "end")}>${this.showPosition && this.total ? formatCount(this.total, readerZone().locale) : "⤓"}</span>
+			<span class="pos pos-bottom" data-concern=${SHU_CONCERNS["scrollbar-pos-bottom"]} title=${SHU_SYMBOLS.toEnd.title} @click=${() => this.#emit(Math.max(0, this.total - 1), "press", "end")}>${this.showPosition && this.total ? formatCount(this.total, readerZone().locale) : SHU_SYMBOLS.toEnd.glyph}</span>
 		`;
 	}
 

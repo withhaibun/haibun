@@ -5,15 +5,13 @@
  * of a step, whose derivation `derivation of step` reads, or the record of a test requirement, whose derivation `derivation of requirement` reads.
  */
 import * as z from "zod";
-import { STATEMENT_STATUS, STATUS_MARK } from "./protocol.js";
+import { STATEMENT_STATUS } from "./protocol.js";
 import { CallStepSchema, OpenDeclarationSchema, OpenRefSchema } from "../transport/domains/rpc-wire.js";
 import { IndividualAddressSchema, type TIndividualAddress } from "./references.js";
 
 /** The states a badge shows: each statement status, `stale` for a record a write it depends on ended as current, and `revoked`. */
 export const BADGE_STATE = { ...STATEMENT_STATUS, stale: "stale", revoked: "revoked" } as const;
 export type TBadgeState = (typeof BADGE_STATE)[keyof typeof BADGE_STATE];
-/** The mark each state shows beside its word. */
-export const BADGE_MARK = { ...STATUS_MARK, stale: "↻", revoked: "⊘" } as const satisfies Record<TBadgeState, string>;
 
 /** The derivation that the record of a step names: the step's proof, which `derivation of step` reads. */
 export const STEP_DERIVATION = "step-derivation";

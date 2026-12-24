@@ -121,6 +121,7 @@ import {
 	TASK_TERMS,
 } from "./vocabularies.js";
 import { ARTIFACTS_PATH, SOURCES_PATH } from "./served-paths.js";
+import { SYMBOLS } from "./symbols.js";
 
 /**
  * Link relation types are the set of semantic rels for node properties and edges.
@@ -348,15 +349,22 @@ export const LinkRelations = {
 	INTERVAL_AFTER: { rel: PARENT_REL.intervalAfter, uri: TIME_INTERVAL_AFTER, range: REL_RANGE.iri },
 	DEPENDS_ON: { rel: "dependsOn", uri: hbnTerm("dependsOn"), range: REL_RANGE.iri, subPropertyOf: PARENT_REL.intervalAfter },
 	// haibun-native discourse speech acts. Each is a sub-property of inReplyTo.
-	MEASURE: { rel: "measure", uri: hbnTerm("measure"), range: REL_RANGE.iri, subPropertyOf: PARENT_REL.inReplyTo, label: "Measure", icon: "📊" },
-	NARRATE: { rel: "narrate", uri: hbnTerm("narrate"), range: REL_RANGE.iri, subPropertyOf: PARENT_REL.inReplyTo, label: "Narrate", icon: "💬" },
-	QUESTION: { rel: "question", uri: hbnTerm("question"), range: REL_RANGE.iri, subPropertyOf: PARENT_REL.inReplyTo, label: "Question", icon: "❓" },
-	PLAY: { rel: "play", uri: hbnTerm("play"), range: REL_RANGE.iri, subPropertyOf: PARENT_REL.inReplyTo, label: "Play", icon: "▶️" },
-	CHANGE_REQUEST: { rel: "changeRequest", uri: hbnTerm("changeRequest"), range: REL_RANGE.iri, subPropertyOf: PARENT_REL.inReplyTo, label: "Change request", icon: "🙋" },
-	GRANT: { rel: "grant", uri: hbnTerm("grant"), range: REL_RANGE.iri, subPropertyOf: PARENT_REL.inReplyTo, label: "Grant", icon: "🪪" },
-	DENY: { rel: "deny", uri: hbnTerm("deny"), range: REL_RANGE.iri, subPropertyOf: PARENT_REL.inReplyTo, label: "Deny", icon: "⛔" },
-	INVOKE: { rel: "invoke", uri: hbnTerm("invoke"), range: REL_RANGE.iri, subPropertyOf: PARENT_REL.inReplyTo, label: "Invoke", icon: "⚡" },
-	REVOKE: { rel: "revoke", uri: hbnTerm("revoke"), range: REL_RANGE.iri, subPropertyOf: PARENT_REL.inReplyTo, label: "Revoke", icon: "↩️" },
+	MEASURE: { rel: "measure", uri: hbnTerm("measure"), range: REL_RANGE.iri, subPropertyOf: PARENT_REL.inReplyTo, label: "Measure", icon: SYMBOLS.measure.glyph },
+	NARRATE: { rel: "narrate", uri: hbnTerm("narrate"), range: REL_RANGE.iri, subPropertyOf: PARENT_REL.inReplyTo, label: "Narrate", icon: SYMBOLS.narrate.glyph },
+	QUESTION: { rel: "question", uri: hbnTerm("question"), range: REL_RANGE.iri, subPropertyOf: PARENT_REL.inReplyTo, label: "Question", icon: SYMBOLS.question.glyph },
+	PLAY: { rel: "play", uri: hbnTerm("play"), range: REL_RANGE.iri, subPropertyOf: PARENT_REL.inReplyTo, label: "Play", icon: SYMBOLS.play.glyph },
+	CHANGE_REQUEST: {
+		rel: "changeRequest",
+		uri: hbnTerm("changeRequest"),
+		range: REL_RANGE.iri,
+		subPropertyOf: PARENT_REL.inReplyTo,
+		label: "Change request",
+		icon: SYMBOLS.request.glyph,
+	},
+	GRANT: { rel: "grant", uri: hbnTerm("grant"), range: REL_RANGE.iri, subPropertyOf: PARENT_REL.inReplyTo, label: "Grant", icon: SYMBOLS.grant.glyph },
+	DENY: { rel: "deny", uri: hbnTerm("deny"), range: REL_RANGE.iri, subPropertyOf: PARENT_REL.inReplyTo, label: "Deny", icon: SYMBOLS.deny.glyph },
+	INVOKE: { rel: "invoke", uri: hbnTerm("invoke"), range: REL_RANGE.iri, subPropertyOf: PARENT_REL.inReplyTo, label: "Invoke", icon: SYMBOLS.invoke.glyph },
+	REVOKE: { rel: "revoke", uri: hbnTerm("revoke"), range: REL_RANGE.iri, subPropertyOf: PARENT_REL.inReplyTo, label: "Revoke", icon: SYMBOLS.revoked.glyph },
 	// Other haibun-native rels
 	SEQ_PATH: { rel: "seqPath", uri: hbnTerm("seqPath"), range: REL_RANGE.iri },
 	// The source file a record names, such as the feature a step was written in: the package that holds the file and its path from the top

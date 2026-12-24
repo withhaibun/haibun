@@ -5,7 +5,7 @@
  * state the record a reader is on light, and the reader's line moves to the frame of each record a reader opens. A reader moves through the lines with the arrow keys, Home and End, and lets the
  * line go with Escape or a second press.
  *
- * The pane shows what `show axioms of {view}` returned, which a graph view's ¶ control and an edge chosen in its DL view open it
+ * The pane shows what `show axioms of {view}` returned, which a graph view's axioms control and an edge chosen in its DL view open it
  * with, the latter at the frame that states it. It holds the view the axioms state, so it reads that view again
  * in another format. A derivation's products open it at the frame of the first goal the proof couldn't prove, and a proof
  * doesn't state a view to read again. A frame that states a value of a record links to each passage of the record's source that
@@ -71,6 +71,7 @@ import { POLITENESS } from "../../../domains/announcement.js";
 import { RefusalSchema, refusalReason } from "@haibun/logic/domains/readings.js";
 import type { TCopied } from "../../ports.js";
 import { optionTpl } from "../../components/option.js";
+import { SHU_SYMBOLS } from "../../../domains/symbols.js";
 
 /** The axioms the pane shows, and the view they state where they state one. */
 const PaneAxiomsSchema = z.object({ ...GraphAxiomsSchema.shape, graphView: GraphViewSchema.optional() });
@@ -110,9 +111,9 @@ const UNHELD_READINGS = [
 /** A link to the pane a frame's term opens: an individual's record, or a class's type. A property doesn't have a pane of its own. */
 function termRef({ kind, assertedBy, name }: TFrame): TemplateResult | typeof nothing {
 	if (kind === FRAME_KIND.individual && assertedBy !== undefined)
-		return linkTpl(paneHref({ paneType: "entity", ...assertedBy }), "↗", { title: `open ${assertedBy.persistedAs} ${assertedBy.id}` });
+		return linkTpl(paneHref({ paneType: "entity", ...assertedBy }), SHU_SYMBOLS.open.glyph, { title: `open ${assertedBy.persistedAs} ${assertedBy.id}` });
 	const type = classOfFrame(name);
-	return kind === FRAME_KIND.class ? linkTpl(paneHref({ paneType: "type", persistedAs: type }), "↗", { title: `open the type ${type}` }) : nothing;
+	return kind === FRAME_KIND.class ? linkTpl(paneHref({ paneType: "type", persistedAs: type }), SHU_SYMBOLS.open.glyph, { title: `open the type ${type}` }) : nothing;
 }
 
 /** A frame's Manchester text, where each literal longer than a line shows is a reference to the record whose field holds it, named
@@ -312,7 +313,7 @@ class ShuGraphSource extends ShuElement<typeof GraphSourceStateSchema> {
 			pending: () =>
 				emptyState({
 					message: NO_AXIOMS_SHOWN,
-					next: html`${stepRef(StepMethodSchema.parse(RPC_METHOD.SHOW_AXIOMS))} shows a graph view's axioms here, as the view's ¶ control does. A step's why shows its proof here.`,
+					next: html`${stepRef(StepMethodSchema.parse(RPC_METHOD.SHOW_AXIOMS))} shows a graph view's axioms here, as the view's ${SHU_SYMBOLS.axioms.glyph} control does. A step's why shows its proof here.`,
 				}),
 		});
 	}
@@ -330,7 +331,7 @@ class ShuGraphSource extends ShuElement<typeof GraphSourceStateSchema> {
 						this.#lit,
 					),
 				)}</span>
-				${iconToggle({ glyph: "⤓", title: `download the ${format.label} text as ${file}`, press: () => saveFile(axioms.text, file) })}
+				${iconToggle({ symbol: SHU_SYMBOLS.download, title: `download the ${format.label} text as ${file}`, press: () => saveFile(axioms.text, file) })}
 			</div>
 			${this.#selection ? html`<p data-concern=${SHU_CONCERNS["graph-source-edge-declaration"]}>${this.renderEdgeDeclaration(this.#selection)}</p>` : nothing}
 			${this.passagesRefusalTpl()}

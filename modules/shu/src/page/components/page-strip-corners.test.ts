@@ -8,7 +8,7 @@ import { pageConcern, SHU_CONCERNS, SHU_TARGETS } from "../../domains/concern-ta
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { newPage, nextTask } from "../../test/setup.js";
 import { html, render } from "lit";
-import { SHU_ATTR, SHU_EVENT, TAP_ACTIONS_DRAWER_ICON } from "../../domains/elements.js";
+import { SHU_ATTR, SHU_EVENT } from "../../domains/elements.js";
 import { PageStripCorners, CORNERS, timeOffsetDescription, timeOffsetLabel, timeOffsetName } from "./page-strip-corners.js";
 import { getPageTapAction, TAP_ACTION_EVENT } from "../controllers/tap-action-controller.js";
 import { aControllerHost, ControllerHostFake } from "./controller-host.test-fake.js";
@@ -21,7 +21,8 @@ import { ShuEntityColumn } from "./shu-entity-column.js";
 import { pageClipboard } from "../browser/root.js";
 import { ViewDrawerController } from "../controllers/view-drawer-controller.js";
 import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
-import { ICON_LOCKED } from "@haibun/core/lib/domains/protocol.js";
+import { SYMBOLS } from "@haibun/core/lib/domains/symbols.js";
+import { SHU_SYMBOLS } from "../../domains/symbols.js";
 
 // The drawer renders in the popover beside the permissions extensions, which the catalog names once actuality's steps are read.
 vi.mock("../controllers/catalog-controller.js", async (original) => ({ ...(await original<object>()), getUiExtensionTags: () => [] }));
@@ -250,7 +251,7 @@ describe("the page strip's corners", () => {
 		]);
 		const audit = drawer.querySelector<HTMLButtonElement>(targetSelector(SHU_TARGETS["record-step"]("audit")));
 		expect(audit?.disabled, "a locked read stays pressable, for the site to state what it needs").toBe(false);
-		expect(audit?.textContent).toContain(ICON_LOCKED);
+		expect(audit?.textContent).toContain(SYMBOLS.locked.glyph);
 		drawer.querySelector<HTMLButtonElement>(targetSelector(SHU_TARGETS["record-step"]("reply")))?.click();
 		expect(page.corners.openCorner).toBeNull();
 		expect(pressed).toEqual(["reply"]);
@@ -259,7 +260,7 @@ describe("the page strip's corners", () => {
 	it("shows the tap-action drawer with its control glyph", () => {
 		const page = aCornersPage();
 		renderControls(page);
-		expect(page.host.querySelector(targetSelector(SHU_TARGETS["tap-actions-drawer"]))?.textContent.trim()).toBe(TAP_ACTIONS_DRAWER_ICON);
+		expect(page.host.querySelector(targetSelector(SHU_TARGETS["tap-actions-drawer"]))?.textContent.trim()).toBe(SHU_SYMBOLS.tapActions.glyph);
 	});
 
 	it("opens column actions just below the control a pointer pressed at the point pressed, left of it or above the control where the menu doesn't fit", async () => {

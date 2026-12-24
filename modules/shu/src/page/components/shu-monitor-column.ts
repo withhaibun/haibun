@@ -11,7 +11,8 @@ import { shuBaseStyles, SHU_METADATA_CSS, SHU_VIEWPORT_CSS } from "./styles.js";
 import { SHOW_CONTROLS_FIELD, ShuElement, type TLinkedData } from "./shu-element.js";
 import { eventMarkerStyle, markFor } from "../derivations/event-marker.js";
 import type { TEventMarkerStyle } from "../derivations/status-mark.js";
-import { HAIBUN_LOG_LEVELS, ICON_ALLOWED, RECORDED_STATUS, EVENT_KIND } from "@haibun/core/lib/domains/protocol.js";
+import type { TSymbol } from "@haibun/core/lib/domains/symbols.js";
+import { HAIBUN_LOG_LEVELS, RECORDED_STATUS, EVENT_KIND } from "@haibun/core/lib/domains/protocol.js";
 import "./shu-virtual-column.js";
 import "./shu-spinner.js";
 import { virtualColumnCss } from "./shu-virtual-column.js";
@@ -35,6 +36,7 @@ import { requestPaneFrom } from "../controllers/pane-controller.js";
 import { addsToSelection, type DesiredPane } from "../derivations/pane-kinds.js";
 import { AS_ORDERED_COLLECTION } from "@haibun/core/lib/domains/vocabularies.js";
 import { optionTpl } from "./option.js";
+import { SYMBOLS } from "@haibun/core/lib/domains/symbols.js";
 
 /** The source the monitor reports an artifact it couldn't show under. */
 const MONITOR_SOURCE = "shu-monitor-column";
@@ -75,8 +77,8 @@ export type TLogRow = {
 	level: string;
 	step: string;
 	message: string;
-	/** The one glyph the row carries: how the step went, or the level at which a message reports. */
-	icon: string;
+	/** The one symbol the row carries: how the step went, or the level at which a message reports. */
+	symbol: TSymbol;
 	/** The path of the step the row is of, or was logged or produced during. */
 	path?: number[];
 	/** The record this row is: pressing a row opens it, and a row that is not a step is opened the way any record of
@@ -284,7 +286,7 @@ export class ShuMonitorColumn extends ShuElement<typeof MonitorColumnSchema> {
 		const message = e.kind === EVENT_KIND.log ? String((e as { message?: string }).message || "") : said;
 		// One glyph per row, and the one that indicates something: how a step went, and the level at which a message reports. Every
 		// step of a run reports at the same level, so a level glyph on a step row doesn't separate the rows.
-		const icon = eventMarkerStyle(e).icon;
+		const { symbol } = eventMarkerStyle(e);
 		const path = stepPathOfEvent(e);
 		// What the step produced, as images a reader can see: a produced thing that is not an image is named by actuality's
 		// own document rather than drawn here.
@@ -300,7 +302,7 @@ export class ShuMonitorColumn extends ShuElement<typeof MonitorColumnSchema> {
 			level,
 			step,
 			message,
-			icon,
+			symbol,
 			...(path === undefined ? {} : { path }),
 			...(e.record === undefined ? {} : { record: e.record as { persistedAs: string; id: string } }),
 			mark: markFor(e),
@@ -421,7 +423,7 @@ export class ShuMonitorColumn extends ShuElement<typeof MonitorColumnSchema> {
 		const dispatchText = dispatch ? html`${dispatch.via}${dispatch.on ? html` ${originLink(dispatch.on)}` : ""}${tookMs === undefined ? "" : ` ${tookMs}ms`}` : "";
 		const allowed = r.line?.action?.allowed;
 		const holder = r.line?.action?.holder;
-		const capability = allowed ? html`${ICON_ALLOWED} ${actionRef(allowed)}${holder ? html` ${recordRef(principalAddress(holder), holder)}` : ""}` : "";
+		const capability = allowed ? html`${SYMBOLS.allowed.glyph} ${actionRef(allowed)}${holder ? html` ${recordRef(principalAddress(holder), holder)}` : ""}` : "";
 		// What the step produced, beside its words: the row of the step a reader sees is where a screenshot taken during it
 		// is shown, and pressing one opens the image itself.
 		const produced = r.produced?.length
@@ -436,7 +438,7 @@ export class ShuMonitorColumn extends ShuElement<typeof MonitorColumnSchema> {
 				: "";
 		return html`<div class="log-row${cls}" data-concern=${concern}>
 			<span class="time-group" data-concern=${SHU_CONCERNS["moment"]} @click=${this.onTimeClick(r.timestamp)}>${stepPath}<span class="time">${r.time}</span></span>
-			<span class="row-content" @click=${this.onRowClick(r)}>${r.status === RECORDED_STATUS.running ? html`<shu-spinner visible></shu-spinner>` : html`<span class="icon">${r.icon}</span>`} <span class="step">${r.step}</span> <span class="msg">${r.message}</span>${dispatchText ? html` <span class="dispatch">${dispatchText}</span>` : ""}${capability ? html` <span class="capability" title="the held action that allowed this step">${capability}</span>` : ""}${produced}</span>
+			<span class="row-content" @click=${this.onRowClick(r)}>${r.status === RECORDED_STATUS.running ? html`<shu-spinner visible></shu-spinner>` : html`<span class="icon" title=${r.symbol.title}>${r.symbol.glyph}</span>`} <span class="step">${r.step}</span> <span class="msg">${r.message}</span>${dispatchText ? html` <span class="dispatch">${dispatchText}</span>` : ""}${capability ? html` <span class="capability" title="the held action that allowed this step">${capability}</span>` : ""}${produced}</span>
 		</div>`;
 	};
 }

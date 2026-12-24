@@ -31,7 +31,7 @@ import { ShuElement, type TColumnAction, type TLinkedData, type TTapActions, typ
 import { callsAmongLinksOf } from "../derivations/card-model.js";
 import type { ShuRecordSteps } from "./shu-record-steps.js";
 import "./shu-record-steps.js";
-import { PAGE_STRIP_FOOTPRINT, SHU_EVENT, SHU_ATTR, SPINE_SLOT, SHU_TAG, COLUMN_ACTIONS_ICON, DRAG_THRESHOLD_PX, TapActionSchema, LOGIC_VIEW } from "../../domains/elements.js";
+import { PAGE_STRIP_FOOTPRINT, SHU_EVENT, SHU_ATTR, SPINE_SLOT, SHU_TAG, DRAG_THRESHOLD_PX, TapActionSchema, LOGIC_VIEW } from "../../domains/elements.js";
 import { defineElement } from "../controllers/element-controller.js";
 import { ColumnPaneSchema } from "../../domains/schemas.js";
 import { ACTIVE_PANE_SHARES, INDEX_PANE_KEY, PANE_STATE_ACTIONS, paneStateTitle } from "../../domains/elements.js";
@@ -39,7 +39,7 @@ import { ARIA_PARTS } from "../../domains/aria.js";
 import { controlState, labelledAs, setAccessible } from "./accessible-attributes.js";
 import { SHU_BOUNDED_PARTS_CSS, SHU_METADATA_CSS, iconToggle, shuBaseStyles, shuIconButtonStyles, disclosure } from "./styles.js";
 import { pageDrawer } from "../controllers/page-cell-controller.js";
-import { COLUMN_ACTIONS_LABEL, PAGE_DRAWER } from "../domains/settings.js";
+import { PAGE_DRAWER } from "../domains/settings.js";
 import { startPointerDrag } from "./pointer-drag.js";
 import { PaneDock } from "./pane-dock.js";
 import type { ShuScrollbar } from "./shu-scrollbar.js";
@@ -52,6 +52,7 @@ import { provideColumnPane } from "../controllers/column-pane-context.js";
 import { ShuSelectionOffers } from "./shu-selection-offers.js";
 import type * as z from "zod";
 import { jsonTpl } from "./json-disclosure.js";
+import { SHU_SYMBOLS } from "../../domains/symbols.js";
 
 const CLASS = { HEADER: "pane-header", LABEL: "pane-label", CONTENT: "pane-content", SPINE: "pane-spine", RESIZE: "resize-handle", DRAGGING: "dragging" } as const;
 /** What a drag along the right edge of a pane whose view scrolls on a rail does, chosen by its first movement's axis. */
@@ -763,8 +764,7 @@ export class ShuColumnPane extends ShuElement<typeof ColumnPaneSchema> {
 					this.state.active
 						? html`<span class="column-actions" data-tap-toolbar>${iconToggle({
 								concern: pageConcern("pane-actions"),
-								glyph: COLUMN_ACTIONS_ICON,
-								title: COLUMN_ACTIONS_LABEL,
+								symbol: SHU_SYMBOLS.columnActions,
 								expanded: pageDrawer.get() === PAGE_DRAWER.COLUMN_ACTIONS,
 								press: () => pageDrawer.set(pageDrawer.get() === PAGE_DRAWER.COLUMN_ACTIONS ? null : PAGE_DRAWER.COLUMN_ACTIONS),
 							})}</span>`

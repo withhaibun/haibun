@@ -7,7 +7,6 @@ import { comboboxPart, roleOf, optionPart, labelledAs, decorative } from "./acce
 import { comboboxReadyKey, SHU_CONCERNS } from "../../domains/concern-targets.js";
 import { html, css, nothing, unsafeCSS, type TemplateResult } from "lit";
 import { state } from "lit/decorators.js";
-import { CHOSEN_MARK } from "@haibun/core/lib/domains/protocol.js";
 import { SHU_TAG } from "../../domains/elements.js";
 import { defineElement } from "../controllers/element-controller.js";
 import { ShuElement, type TLinkedData } from "./shu-element.js";
@@ -18,6 +17,7 @@ import { placeAt } from "./popover-place.js";
 import { ClockController } from "../controllers/clock-controller.js";
 import { ComboboxController } from "../controllers/combobox-controller.js";
 import { isEntered } from "../domains/keys.js";
+import { SYMBOLS } from "@haibun/core/lib/domains/symbols.js";
 
 /** How long after the input loses focus the list closes, so a click on an option lands before it closes, and the name of
  *  that delay. */
@@ -255,7 +255,7 @@ export class ShuCombobox extends ShuElement<typeof ComboboxSchema> {
 			group = o.group;
 			const chosen = o.value === this.state.value;
 			const option = html`<li ${optionPart(chosen, optionId(i))} data-value=${o.value} class=${i === focus ? "focused" : ""}
-				@mouseenter=${() => (this.hovered = i)}><span class="mark" ${decorative()}>${chosen ? CHOSEN_MARK : ""}</span><div class="option"><div class=${chosen ? "chosen" : ""}>${o.mark}${o.label}</div>${o.secondary === undefined ? nothing : html`<div class="secondary">${o.secondary}</div>`}</div></li>`;
+				@mouseenter=${() => (this.hovered = i)}><span class="mark" ${decorative()}>${chosen ? SYMBOLS.chosen.glyph : ""}</span><div class="option"><div class=${chosen ? "chosen" : ""}>${o.mark}${o.label}</div>${o.secondary === undefined ? nothing : html`<div class="secondary">${o.secondary}</div>`}</div></li>`;
 			return [header, option];
 		});
 		return html`<div class="list" popover="manual">

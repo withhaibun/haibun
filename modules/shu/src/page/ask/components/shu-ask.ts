@@ -105,10 +105,9 @@ import { TypeChangesController } from "../../controllers/type-changes-controller
 import { readOutcome, recordsOnSite } from "../../controllers/read-controller.js";
 import { ASK_TOOL_LIMIT_MOST } from "../../../domains/hydration.js";
 import { isEntered } from "../../domains/keys.js";
+import { SHU_SYMBOLS } from "../../../domains/symbols.js";
 
 const TOOL_LIMIT_MIN = 0;
-/** The attach icon's glyph and its title, which names what it does. */
-const ATTACH_GLYPH = "📎";
 /** The state of a provider whose discovery returned no answer, which the reason of the failure completes. */
 export const DISCOVERY_NO_RESPONSE = "did not respond to discovery";
 /** The notice shown where the catalog completed with no model to choose. */
@@ -121,7 +120,6 @@ export const fileNotAddedSaid = (name: string): string => `${name} wasn't added 
 export const FORK_STARTS_BRANCH = "Send starts a new branch from that question.";
 /** The phrase that states a discussion is a branch of its turn, where the question replies to one. */
 export const AS_BRANCH_OF_TURN = "as a branch of its turn";
-const ATTACH_TITLE = "Add files to the question";
 /** The session selector's choice that leaves the conversation, so the next question starts a session. */
 export const NEW_CONVERSATION: TComboboxOption = { value: "new", label: "new conversation" };
 
@@ -509,7 +507,7 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 	/** The attach icon and the file input it opens, where the conversation holds the step that keeps a question's file. */
 	private attachTemplate(): TemplateResult | typeof nothing {
 		if (chosenConversation()?.steps.file === undefined) return nothing;
-		return html`${iconToggle({ concern: pageConcern("ask-attach"), glyph: ATTACH_GLYPH, title: ATTACH_TITLE, press: this.onAttach })}<input
+		return html`${iconToggle({ concern: pageConcern("ask-attach"), symbol: SHU_SYMBOLS.attach, press: this.onAttach })}<input
 				type="file" multiple hidden data-concern=${SHU_CONCERNS["ask-file"]} @change=${this.onFilesChosen} />`;
 	}
 

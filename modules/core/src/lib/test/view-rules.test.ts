@@ -5,6 +5,7 @@ import type { TSources } from "./repository-files.js";
 import {
 	BOUNDS_ITS_HOST,
 	COMPONENT_CALLS,
+	DRAWS_ITS_TOOLTIP,
 	DRAWS_TEXT_IN_A_STYLE,
 	handBuiltFindings,
 	handBuiltSaid,
@@ -52,6 +53,15 @@ describe("the elements a view writes by hand", () => {
 
 describe("what a view's styles and calls leave to a shared piece", () => {
 	const found = (files: Record<string, string>) => stated(viewFindings(sourcesOf(files), VIEWS));
+
+	it("finds a tooltip a view draws, which an element's title states", () => {
+		const files = {
+			"views/box.ts": 'const box = html`<span role="tooltip">words</span>`;',
+			"views/hover.ts": "const styles = css`.name:hover::after { content: attr(data-words); }`;",
+			"views/title.ts": "const named = html`<span title=${words}>n</span>`;",
+		};
+		expect(found(files)).toEqual([`views/box.ts: ${DRAWS_ITS_TOOLTIP}`, `views/hover.ts: ${DRAWS_ITS_TOOLTIP}`]);
+	});
 
 	it("finds a style that draws text, and not an empty one or an object's field", () => {
 		const files = {

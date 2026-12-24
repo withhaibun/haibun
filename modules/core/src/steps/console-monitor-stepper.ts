@@ -1,17 +1,7 @@
 import { AStepper, IHasCycles, StepperKinds, declareSteps } from "../lib/steps/domains/stepper.js";
 import { getStepperOption } from "../lib/domains/util.js";
-import {
-	EVENT_KIND,
-	EVENT_TYPE,
-	EventFormatter,
-	HYPERMEDIA,
-	STATUS_ICONS,
-	LIFECYCLE_STAGE,
-	LOG_LEVEL_INFO,
-	LogEvent,
-	type THaibunEvent,
-	type TShownLogLevel,
-} from "../lib/domains/protocol.js";
+import { EVENT_KIND, EVENT_TYPE, EventFormatter, HYPERMEDIA, LIFECYCLE_STAGE, LOG_LEVEL_INFO, LogEvent, type THaibunEvent, type TShownLogLevel } from "../lib/domains/protocol.js";
+import { SYMBOLS } from "../lib/domains/symbols.js";
 
 /** How long the console stays without a line, while a step runs, before it shows the step that runs, and the interval between such lines. */
 export const QUIET_MS = 5_000;
@@ -104,7 +94,7 @@ export default class ConsoleMonitorStepper extends AStepper implements IHasCycle
 			[first, first],
 		);
 		const latest = this.latestLog?.id.startsWith(`${outermost[0]}.`) ? `: ${this.latestLog.message}` : "";
-		const message = `${STATUS_ICONS.running} running for ${Math.round((now - running.started) / 1000)} s: ${running.line}${latest}`;
+		const message = `${SYMBOLS.running.glyph} running for ${Math.round((now - running.started) / 1000)} s: ${running.line}${latest}`;
 		this.show(LogEvent.parse({ id: innermost, timestamp: now, kind: EVENT_KIND.log, level: LOG_LEVEL_INFO, message }));
 	}
 

@@ -298,7 +298,7 @@ describe("A11yRenderer: the graph as an accessible document", () => {
 		const { renderer, region } = harness();
 		renderer.draw({ nodes: [done], links: [] });
 		expect(statesOf(region, "t2")).toEqual(["completed"]);
-		expect(region.querySelector('[data-node-id="t2"] [data-state="completed"]')?.textContent).toContain(ACTION_STATUS_MARKS.completed.icon);
+		expect(region.querySelector('[data-node-id="t2"] [data-state="completed"]')?.textContent).toContain(ACTION_STATUS_MARKS.completed.symbol.glyph);
 	});
 
 	it("states a record the store doesn't hold as a reference, with the remedy that opens the document its cause states, or its type's records", () => {

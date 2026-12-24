@@ -73,8 +73,7 @@ function markersOf(rows: ReadonlyArray<{ index: number; event: TEventRecord }>):
 	for (const { index, event } of rows) {
 		// A step is one row, so a failed step marks the rail where that row is.
 		if (event.kind !== EVENT_KIND.lifecycle || event.status !== RECORDED_STATUS.failed) continue;
-		const { icon, color } = eventMarkerStyle(event);
-		markers.push({ index, id: event.id, icon, color, label: `${String(event.in ?? "")} failed` });
+		markers.push({ index, id: event.id, ...eventMarkerStyle(event), label: `${String(event.in ?? "")} failed` });
 	}
 	return markers;
 }

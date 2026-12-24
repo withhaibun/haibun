@@ -5,46 +5,47 @@
  * for a call it handed out and a statement it merely tried.
  */
 import { describe, expect, it } from "vitest";
-import { CHECK_NO, CHECK_YES, ICON_STEP_PROSE, MAYBE_CHECK_NO, RECORDED_STATUS, RETURNED_TO_CALLER, STATUS_ICONS, SUBSTEP_LEVEL } from "@haibun/core/lib/domains/protocol.js";
+import { RECORDED_STATUS, SUBSTEP_LEVEL } from "@haibun/core/lib/domains/protocol.js";
 import { bucketMarkerStyle, eventMarkerStyle } from "./event-marker.js";
 import { MARK_COLOUR } from "./status-mark.js";
+import { SYMBOLS } from "@haibun/core/lib/domains/symbols.js";
 
 const step = (over: Record<string, unknown>) => ({ kind: "lifecycle", type: "step", id: "1700000000000-1.0.1.2", ...over });
 
 describe("what a mark shows about a step", () => {
 	it("marks a run's own failure as a failure", () => {
 		const mark = eventMarkerStyle(step({ status: "failed" }));
-		expect(mark.icon).toBe(CHECK_NO);
+		expect(mark.symbol).toBe(SYMBOLS.failed);
 		expect(mark.color).toBe(MARK_COLOUR.fault);
 	});
 
 	it("marks a nested call's failure with the diamond, in a colour that is not a fault", () => {
 		const mark = eventMarkerStyle(step({ status: "failed", level: SUBSTEP_LEVEL }));
-		expect(mark.icon).toBe(MAYBE_CHECK_NO);
+		expect(mark.symbol).toBe(SYMBOLS.nestedFailure);
 		expect(mark.color).not.toBe(MARK_COLOUR.fault);
 	});
 
 	it("marks a handed-out call's failure as returned to its caller", () => {
 		const mark = eventMarkerStyle(step({ status: "failed", id: "0.-1.2" }));
-		expect(mark.icon).toBe(RETURNED_TO_CALLER);
+		expect(mark.symbol).toBe(SYMBOLS.returnedToCaller);
 		expect(mark.color).not.toBe(MARK_COLOUR.fault);
 	});
 
 	it("marks a step whose process ended before it did as interrupted, in a colour that is not a fault", () => {
 		const mark = eventMarkerStyle(step({ status: RECORDED_STATUS.interrupted }));
-		expect(mark.icon).toBe(STATUS_ICONS.interrupted);
+		expect(mark.symbol).toBe(SYMBOLS.interrupted);
 		expect(mark.color).toBe(MARK_COLOUR.undecided);
 	});
 
 	it("marks a step that passed as passed, nested or not", () => {
-		expect(eventMarkerStyle(step({ status: "passed" })).icon, "the outcome a step's record states").toBe(CHECK_YES);
-		expect(eventMarkerStyle(step({ status: "passed", level: SUBSTEP_LEVEL })).icon).toBe(CHECK_YES);
-		expect(eventMarkerStyle(step({ status: "passed", in: "set x to 1", actionName: "set" })).icon).toBe(CHECK_YES);
+		expect(eventMarkerStyle(step({ status: "passed" })).symbol, "the outcome a step's record states").toBe(SYMBOLS.passed);
+		expect(eventMarkerStyle(step({ status: "passed", level: SUBSTEP_LEVEL })).symbol).toBe(SYMBOLS.passed);
+		expect(eventMarkerStyle(step({ status: "passed", in: "set x to 1", actionName: "set" })).symbol).toBe(SYMBOLS.passed);
 	});
 
 	it("marks a prose step that ended as prose, in a colour that isn't a pass", () => {
 		const mark = eventMarkerStyle(step({ status: "passed", in: "A sentence a reader reads.", actionName: "prose" }));
-		expect(mark.icon).toBe(ICON_STEP_PROSE);
+		expect(mark.symbol).toBe(SYMBOLS.prose);
 		expect(mark.color).toBe(MARK_COLOUR.undecided);
 	});
 });

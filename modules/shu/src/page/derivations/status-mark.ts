@@ -4,12 +4,13 @@
  * outcome doesn't load the marks of events. A state that core's tables mark has their symbol, and each other state a symbol of its own, so one
  * symbol states one thing.
  */
-import { VERDICT_MARK } from "@haibun/core/lib/domains/protocol.js";
-import { BADGE_MARK } from "@haibun/core/lib/domains/state-badge.js";
 import { TASK_STATE, type TTaskState } from "@haibun/core/lib/records/domains/task-state.js";
 import { ACTION_STATUS } from "@haibun/core/lib/domains/action-status.js";
+import { SYMBOLS, type TSymbol } from "@haibun/core/lib/domains/symbols.js";
+import { SHU_SYMBOLS } from "../../domains/symbols.js";
 
-export type TEventMarkerStyle = { color: string; icon: string };
+/** How a mark is drawn: its symbol, whose title states what the mark means where it stands without a word, and its colour. */
+export type TEventMarkerStyle = { color: string; symbol: TSymbol };
 
 /** The mark palette. Each colour is named by what a mark shows rather than by its hue. Every surface that marks an event
  *  reads its colours here. `undecided` marks an outcome that isn't a fault or a success: a nested call's failure, a failed call
@@ -29,14 +30,14 @@ export const MARK_COLOUR = {
  *  unblocked one as ready, a stale one as pending, and an open or superseded one as undecided. Each mark has a symbol beside its word, so
  *  colour isn't its only signal. */
 export const TASK_STATE_MARKS: Readonly<Record<TTaskState, TEventMarkerStyle>> = {
-	[TASK_STATE.verified]: { color: MARK_COLOUR.ok, icon: VERDICT_MARK.proved },
-	[TASK_STATE.refuted]: { color: MARK_COLOUR.fault, icon: VERDICT_MARK.refuted },
-	[TASK_STATE.blocked]: { color: MARK_COLOUR.fault, icon: "⊖" },
-	[TASK_STATE.unblocked]: { color: MARK_COLOUR.info, icon: "▶" },
-	[TASK_STATE.ready]: { color: MARK_COLOUR.info, icon: "●" },
-	[TASK_STATE.stale]: { color: MARK_COLOUR.pending, icon: BADGE_MARK.stale },
-	[TASK_STATE.superseded]: { color: MARK_COLOUR.undecided, icon: "↷" },
-	[TASK_STATE.open]: { color: MARK_COLOUR.undecided, icon: "○" },
+	[TASK_STATE.verified]: { color: MARK_COLOUR.ok, symbol: SYMBOLS.proved },
+	[TASK_STATE.refuted]: { color: MARK_COLOUR.fault, symbol: SYMBOLS.refuted },
+	[TASK_STATE.blocked]: { color: MARK_COLOUR.fault, symbol: SHU_SYMBOLS.blocked },
+	[TASK_STATE.unblocked]: { color: MARK_COLOUR.info, symbol: SHU_SYMBOLS.unblocked },
+	[TASK_STATE.ready]: { color: MARK_COLOUR.info, symbol: SHU_SYMBOLS.ready },
+	[TASK_STATE.stale]: { color: MARK_COLOUR.pending, symbol: SYMBOLS.stale },
+	[TASK_STATE.superseded]: { color: MARK_COLOUR.undecided, symbol: SHU_SYMBOLS.superseded },
+	[TASK_STATE.open]: { color: MARK_COLOUR.undecided, symbol: SHU_SYMBOLS.unstarted },
 };
 
 /** The word of each schema.org ActionStatusType a record states (core `queue.ts`), which a reader reads beside its mark. */
@@ -47,9 +48,9 @@ type TActionStatusWord = keyof typeof ACTION_STATUS;
  *  symbol, so colour isn't its only signal. */
 export const ACTION_STATUS_MARKS: Readonly<Record<TActionStatusWord, TEventMarkerStyle>> = {
 	potential: TASK_STATE_MARKS[TASK_STATE.open],
-	active: { color: MARK_COLOUR.pending, icon: "◐" },
-	completed: { color: MARK_COLOUR.ok, icon: "◉" },
-	failed: { color: MARK_COLOUR.fault, icon: "⊗" },
+	active: { color: MARK_COLOUR.pending, symbol: SHU_SYMBOLS.active },
+	completed: { color: MARK_COLOUR.ok, symbol: SHU_SYMBOLS.completed },
+	failed: { color: MARK_COLOUR.fault, symbol: SHU_SYMBOLS.abandoned },
 };
 
 /** The word of the schema.org ActionStatusType `status` names, or undefined for any other value. */
@@ -57,10 +58,12 @@ export const actionStatusWord = (status: unknown): TActionStatusWord | undefined
 	(Object.keys(ACTION_STATUS) as TActionStatusWord[]).find((word) => ACTION_STATUS[word] === status);
 
 /** The mark of a record the store doesn't hold, which another record names: the warning colour with a symbol, so colour isn't its only signal. */
-export const REFERENCE_MARK_STYLE: TEventMarkerStyle = { color: MARK_COLOUR.pending, icon: "◌" };
+export const REFERENCE_MARK_STYLE: TEventMarkerStyle = { color: MARK_COLOUR.pending, symbol: SHU_SYMBOLS.unheld };
 
 /** The symbol of each mark a graph's label leads with: of a task's state, of an ActionStatusType, and of a reference. */
-export const LABEL_MARK_ICONS: readonly string[] = [...Object.values(TASK_STATE_MARKS), ...Object.values(ACTION_STATUS_MARKS), REFERENCE_MARK_STYLE].map(({ icon }) => icon);
+export const LABEL_MARK_GLYPHS: readonly string[] = [...Object.values(TASK_STATE_MARKS), ...Object.values(ACTION_STATUS_MARKS), REFERENCE_MARK_STYLE].map(
+	({ symbol }) => symbol.glyph,
+);
 
 /** The order in which a task's states take its mark: the first state of this order the task holds. A task whose work can start or waits is
  *  marked so before its test's failure, which is expected until the work is done. */

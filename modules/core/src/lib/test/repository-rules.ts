@@ -8,7 +8,7 @@
 import { spawnSync } from "node:child_process";
 import { stepForms } from "../steps/domains/step-cases.js";
 import { existsSync, readFileSync } from "node:fs";
-import { basename, dirname, join } from "node:path";
+import { basename, dirname, join, relative } from "node:path";
 import * as z from "zod";
 import { configCredentials } from "./config-credentials.js";
 import { describe, expect, it } from "vitest";
@@ -17,7 +17,17 @@ import { described, expectWithinBaseline, readBaseline, REPOSITORY_SCAN_MS } fro
 import { adapterAssertionFindings, codeKindFindings, privateImportFindings, testTierFindings, testTimerWaitFindings, UNPOSITIONED, type TPrivateModules } from "./code-kinds.js";
 import { optionDeclarationFindings, optionFallbackFindings } from "./option-rules.js";
 import { anyDeclarations, failedCompileConfigs, unresolvedDeclarationModules } from "./declaration-rules.js";
-import { coinedIriFindings, compactIriFindings, lineMessageFindings, markFindings, messageLiteralFindings, oneRelationFindings, statedPortFindings } from "./literal-rules.js";
+import {
+	coinedIriFindings,
+	compactIriFindings,
+	lineMessageFindings,
+	markFindings,
+	messageLiteralFindings,
+	oneRelationFindings,
+	statedPortFindings,
+	SYMBOL_TABLE,
+	symbolFindings,
+} from "./literal-rules.js";
 import { ioAdaptersIn, ioPrimitiveFindings, packageSurfaceFindings, shellCommandFindings, unstatedEnvFindings, type TPackageSurfaces } from "./package-surfaces.js";
 import { brokenPaths, jsonSchemaFindings, linksAndParentPaths, optionAssignments, recordsMergedByLine, servedTestModules, trackedFiles, untrackedRecords } from "./group-rules.js";
 import { actionsRequired, stepRequirements } from "../domains/actions.js";
@@ -281,8 +291,19 @@ export function describeRepositoryRules(rules: TRepositoryRules): void {
 			it("sets a page up and mounts a view in a test through the test kit", () => {
 				expect(described(viewTestFindings(testSources())), "use setupShuTest and mounted, of shu's test/setup.ts").toEqual([]);
 			});
-			it("names the mark of each outcome through its constant", () => {
-				expect(described(markFindings(new Map([...sources, ...testSources()]))), "import the mark's constant from core's protocol.ts").toEqual([]);
+			it("names each symbol through a table of symbols, and states a symbol as a literal only there", () => {
+				const views = viewComponents === undefined ? [] : viewComponents.views;
+				expect(described(markFindings(new Map([...sources, ...testSources()]), views)), "read the symbol from core's domains/symbols.ts, or from the table beside its own").toEqual(
+					[],
+				);
+			});
+			it("states one thing with each symbol, over every table of this repository and of each it builds on", () => {
+				const tables = [{ repository, roots: rules.codeRoots }, ...rules.declaredWith].flatMap((scope) =>
+					typescriptFiles(scope.repository, scope.roots)
+						.filter((file) => SYMBOL_TABLE.test(file))
+						.map((file) => relative(repository, join(scope.repository, file))),
+				);
+				expect(described(symbolFindings(parsedSources(repository, tables))), "give the symbol a glyph of its own, a word that names it and what it means").toEqual([]);
 			});
 			it("never mutates process.env and reads it only in the files envReaders lists", () => {
 				expectListed(envReaders, "each envReaders entry");
