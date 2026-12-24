@@ -27,15 +27,13 @@ export { SHU_LINK_CSS };
  *   --shu-fg-faded    text that is structure rather than content (field names, separators, placeholders)
  * Anything below 4.5:1 is a BORDER token (--shu-border, --shu-border-strong), which draws lines, not text. A
  * divider drawn in a text colour and a label drawn in a border colour are the same mistake. `--shu-invert` is 1 in a dark
- * theme, where a locally rendered, black-on-white embedded document is colour-inverted to match, and
- * `--shu-inverted-document-bg` is the surface such a document takes: the colour whose inversion is `--shu-bg`.
+ * theme, from which the graph chooses the ramp its glow burns through.
  */
 
 /** The light theme's colours, which the page takes by default and where `data-theme="light"` chooses them. */
 const LIGHT_PALETTE = `
 		color-scheme: light;
 		--shu-invert: 0;
-		--shu-inverted-document-bg: #ffffff;
 		--shu-bg: #ffffff;
 		--shu-bg-soft: #fafafa;
 		--shu-bg-elevated: #f4f4f4;
@@ -68,7 +66,6 @@ const LIGHT_PALETTE = `
 const DARK_PALETTE = `
 		color-scheme: dark;
 		--shu-invert: 1;
-		--shu-inverted-document-bg: #e9e9e9;
 		--shu-bg: #161616;
 		--shu-bg-soft: #1d1d1d;
 		--shu-bg-elevated: #232323;

@@ -14,6 +14,9 @@ import { getAvailableSteps } from "../page/controllers/registry-controller.js";
 import { DISPATCHED_KEY, EMBEDDED_SCOPE, POLYMORPHIC_ROUTE } from "./polymorphic-routes.js";
 import { persistingUnder, provideGraphScope } from "../page/graph/controllers/graph-scope.js";
 import { mountColumnHost } from "./polymorphic-column-host.js";
+import { installShuTokens } from "../page/components/styles.js";
+
+installShuTokens();
 
 /** The types the test's quads name (`quadsNamed`), each titled by its name. */
 const SPEC = { types: ["Email"], rels: { Email: { name: "name" } } };

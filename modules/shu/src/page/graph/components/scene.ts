@@ -14,9 +14,8 @@ import { DEFAULT_CONFIG, DEFAULT_MODEL, type GraphSceneChangedDetail, type Graph
 import type { TGraphFrameLoop, TGraphFrameTime, TGraphRenderer, TSceneCamera } from "../ports.js";
 import type { FGInstance, TForcegraphElement, TSceneElement, TSceneRenderer } from "../adapters/force-graph.js";
 import { configureLabelFonts, makeTroikaText, type ChipThree } from "./troika-label.js";
-import { FULL_BURN } from "../derivations/highlight.js";
+import { FULL_BURN, glowColorAt, RESTING_INTENSITY } from "../derivations/highlight.js";
 import { PAGE_TERMS } from "@haibun/core/lib/domains/hypermedia.js";
-import { itemAt } from "@haibun/core/lib/domains/item-at.js";
 import { type GroupKeyMode, groupKeyOf, groupRecords, groupTitles } from "../derivations/grouping.js";
 import { GroupTitlesController } from "../controllers/group-titles-controller.js";
 import { linkKey, type KindTiers, type TGraphPreview } from "../derivations/focus-policy.js";
@@ -1408,9 +1407,9 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 	 *  the graph carries on exactly as it is, rather than dimming every node against a focus that is not on screen or
 	 *  following a node that cannot be seen. The selection itself is untouched, so hiding and re-showing the type brings
 	 *  the active node back. */
-	/** The colour a glow is built with, before the per-frame cycle reaches it: the middle of the active ramp. */
+	/** The colour a glow is built with: the one it holds while the breath rests, so a mark built again at rest keeps the glow it had. */
 	private get activeHighlightColor(): string {
-		return itemAt(this.palette.glowRamp, Math.floor(this.palette.glowRamp.length / 2));
+		return glowColorAt(RESTING_INTENSITY, this.palette.glowRamp);
 	}
 
 	private get activeSubject(): string | null {
