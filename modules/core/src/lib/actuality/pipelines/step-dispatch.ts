@@ -9,19 +9,7 @@ import type { AStepper, TStepperStep, TFeatureStep, TBeforeStep, TAfterStep, TAf
 import { proverOf, type TWorld } from "../domains/world.js";
 import { recordTime } from "../domains/record-time.js";
 import { HEADINGS, type TActionResult, type TStepResult, type TSeqPath } from "../../domains/protocol.js";
-import {
-	isProseStep,
-	TRACE_SEQ_PATH,
-	Timer,
-	FEATURE_START,
-	SCENARIO_START,
-	SUBSTEP_LEVEL,
-	STATUS,
-	RECORDED_STATUS,
-	verdictOf,
-	VERDICT,
-	type TStepEnd,
-} from "../../domains/protocol.js";
+import { TRACE_SEQ_PATH, Timer, FEATURE_START, SCENARIO_START, SUBSTEP_LEVEL, STATUS, RECORDED_STATUS, verdictOf, VERDICT, type TStepEnd } from "../../domains/protocol.js";
 import { streamContext } from "../../transport/domains/step-stream-context.js";
 import { actionNotOK } from "../../domains/util.js";
 import { isRead, leavesRecord, outlivesFeature, writtenAt } from "../../domains/actions.js";
@@ -184,7 +172,7 @@ export async function dispatchStep(ctx: DispatchContext, asCalled: TFeatureStep,
 	// feature among them. A step that acts also states whether its effects outlive the feature outside the store, as its contract does; a
 	// read and a heading, which names the feature or scenario that follows, don't act.
 	const acts = recorded && !isRead(action.step) && !HEADINGS.includes(action.actionName);
-	if (!isProseStep({ actionName: action.actionName, in: featureStep.in })) world.runtime.featureEffects?.ran(action.stepperName, acts && outlivesFeature(action.step));
+	if (action.step.prose !== true) world.runtime.featureEffects?.ran(action.stepperName, acts && outlivesFeature(action.step));
 	const place = (result: TStepResult): void => {
 		if (!recorded) return;
 		const held = world.runtime.stepResults;

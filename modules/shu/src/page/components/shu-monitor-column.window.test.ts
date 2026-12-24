@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 // What the log marks on its rail: the rows whose events have a mark, at the place a reader can scroll to; and where it
 // marks the moment being shown (cursorMark, shared with the document through virtual-column-model).
+import { PROSE_ACTION } from "@haibun/core/lib/domains/protocol.js";
 import { describe, it, expect } from "vitest";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
 import { opens, railMarkers, type TLogRow } from "./shu-monitor-column.js";
@@ -56,11 +57,11 @@ describe("what a log marks on its rail", () => {
 describe("the rail marks what the timeline marks", () => {
 	// Both take their mark from markFor, so this is what stops the two surfaces drifting: an event that marks the
 	// timeline's track marks the log's rail too, in the same colour and glyph.
-	const stepEnd = { kind: "lifecycle", type: "step", stage: "end", status: "completed", in: "A step a person can read" };
-	const failure = { kind: "lifecycle", type: "step", stage: "end", status: "failed", in: "A step a person can read" };
+	const stepEnd = { kind: "lifecycle", type: "step", stage: "end", status: "completed", in: "A line a person reads.", actionName: PROSE_ACTION };
+	const failure = { kind: "lifecycle", type: "step", stage: "end", status: "failed", in: "A line a person reads.", actionName: PROSE_ACTION };
 	const debugLog = { kind: "log", level: "debug", message: "internal" };
 
-	it("carries a completed step end, which the old rule (error and warn only) did not", () => {
+	it("carries a prose line that ended", () => {
 		const mark = markFor(stepEnd);
 		expect(mark, "the timeline marks it, so the rail does too").toBeDefined();
 		expect(railMarkers([row({ mark })])).toHaveLength(1);

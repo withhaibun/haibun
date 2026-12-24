@@ -209,7 +209,7 @@
 		"properties": {
 			"protocol": {
 				"type": "number",
-				"const": 44
+				"const": 45
 			},
 			"hostId": {
 				"type": "number"
@@ -2499,7 +2499,9 @@
 									"kind",
 									"stage",
 									"type",
-									"in"
+									"in",
+									"stepperName",
+									"actionName"
 								]
 							},
 							{
@@ -2623,6 +2625,8 @@
 									"stage",
 									"type",
 									"in",
+									"stepperName",
+									"actionName",
 									"verdict"
 								]
 							}

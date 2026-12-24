@@ -188,6 +188,7 @@ describe("generateDocumentMarkdown", () => {
 				type: "step",
 				status: "passed",
 				in: "take a screenshot",
+				actionName: "takeScreenshot",
 				produced,
 			}) as unknown as THaibunEvent;
 		const holders = (md: string) => md.match(/class="(feature-artifacts|standalone-artifact)"[^>]*(data-ids|data-id)="[^"]*@0/g) ?? [];

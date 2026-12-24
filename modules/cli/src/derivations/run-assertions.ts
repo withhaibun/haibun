@@ -87,7 +87,7 @@ export const waypointAssertions = (
 	});
 
 /** Whether a step's event is of a line that applies a waypoint's rule. */
-const appliesWaypoint = (event: { stepperName?: string; actionName?: string }): boolean => event.stepperName === WAYFARE_STEPPER && event.actionName === READING.apply;
+const appliesWaypoint = ({ stepperName, actionName }: TStepEvent): boolean => stepperName === WAYFARE_STEPPER && actionName === READING.apply;
 
 /** The seqPath of the line that holds the line at `id`. */
 const parentOf = (id: string): string => id.slice(0, Math.max(0, id.lastIndexOf(".")));

@@ -10,9 +10,9 @@ import type { AStepper } from "@haibun/core/lib/astepper.js";
 import type { TExpandedFeature, TExpandedLine, TFeature } from "@haibun/core/lib/actuality.js";
 import { runRegistry } from "@haibun/core/lib/step-registry.js";
 import type { TWorld } from "@haibun/core/lib/world.js";
-import { Resolver } from "@haibun/core/phases/Resolver.js";
+import { featureLineRefusal, Resolver } from "@haibun/core/lib/actuality/pipelines/resolver.js";
 import { expand } from "@haibun/core/lib/domains/features.js";
-import { errorDetail } from "@haibun/core/lib/domains/util.js";
+import { errorDetail, getActionable } from "@haibun/core/lib/domains/util.js";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
 import { OUTSIDE_A_WORKSPACE, TOKEN_TYPES, type TPlacedStep, type TToken, type TWorkspaceStatus } from "../domains/lsp.js";
 import { completionItems, linkCompletionItem } from "../derivations/completion.js";
@@ -20,7 +20,7 @@ import { linkDraft, type TLinkDraft, type TLinkHit } from "@haibun/core/lib/mdld
 import { TYPE_MORE } from "@haibun/core/lib/domains/link-completion.js";
 import { linkVocabularyFor } from "@haibun/core/lib/domains.js";
 import type { CompletionList, Position } from "vscode-languageserver/node.js";
-import { backgroundNotFound, unresolvedLine, unresolvedString } from "../derivations/diagnostics.js";
+import { backgroundNotFound, inBackgrounds, unresolvedLine, unresolvedString } from "../derivations/diagnostics.js";
 import { fileNameOf, isBackgroundPath, isMarkdown, isTypeScript, namesKirejiType, pathOf, samePath } from "../derivations/documents.js";
 import { declaredKeys, documentHref, resolvedLink, type TDocumentAt } from "@haibun/core/lib/mdld/derivations/link-resolution.js";
 import { hoverOf, linkHoverOf, stepAt } from "../derivations/hover.js";
@@ -212,12 +212,19 @@ export class LanguageServer {
 		this.#startResolution(path);
 		const resolver = new Resolver(this.#steppers, backgrounds);
 		if (resolver.backgroundWarnings.length > 0) this.#log.warn(`[LspStepper] a background line of ${path} doesn't resolve: ${JSON.stringify(resolver.backgroundWarnings)}`);
-		const { steps, errors } = await resolver.findFeatureStepsTolerant(expansion.feature);
+		const { steps, stated, errors } = await resolver.findFeatureStepsTolerant(expansion.feature);
+		// A line of a wayfare and a universal rule paint as the step they state, though they don't run where the feature reaches them.
+		const statedSteps = stated.map((line) => resolver.statementOfLine(getActionable(line.line), { path: line.feature.path, lineNumber: line.lineNumber }, []));
+		// The document's own lines hold its steps. A background's line is numbered within the background's file.
 		this.#placed.set(
 			path,
-			steps.map((step) => ({ step })),
+			[...steps, ...statedSteps].flatMap((step) => (step.source?.path === path ? [{ step }] : [])),
 		);
-		const unresolved = errors.map(({ featureLine, error }) => unresolvedLine(lineNumberOf(featureLine), featureLine.line, error.message));
+		const unresolved = errors.map(({ featureLine, error }) =>
+			featureLine.feature === feature
+				? unresolvedLine(lineNumberOf(featureLine), featureLine.line, error.message)
+				: inBackgrounds(text, featureLineRefusal(featureLine.feature.path, featureLine.lineNumber, error.message)),
+		);
 		this.#ports.connection.sendDiagnostics(document.uri, unresolved);
 	}
 

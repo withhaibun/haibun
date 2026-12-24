@@ -2,6 +2,7 @@ import { itemAt } from "./item-at.js";
 import { TExpandedFeature, TExpandedLine, TFeature, TFeatures } from "../actuality/domains/actuality.js";
 import type { TResolvedFeature } from "../steps/domains/stepper.js";
 import { backgroundNamesSchema } from "./domains.js";
+import { BACKGROUNDS_HEADING_LINE } from "./feature-headings.js";
 
 /** The extension of a feature written in TypeScript as kireji steps. */
 export const KIREJI_FEATURE_EXTENSION = ".feature.ts";
@@ -36,31 +37,20 @@ export async function expandFeatures(features: TFeature[], backgrounds: TFeature
 	return Promise.resolve(expandeds);
 }
 
-function expandIncluded(feature: TFeature, backgrounds: TFeatures) {
-	return featureSplit(feature.content).flatMap((line, i) => expandLine(line, i + 1, backgrounds, feature));
-}
-
-function asFeatureLine(line: string, lineNumber: number | undefined, feature: TFeature): TExpandedLine {
-	return { line, lineNumber, feature };
-}
-
-export function expandLine(l: string, lineNumber: number | undefined, backgrounds: TFeatures, feature: TFeature): TExpandedLine[] {
-	const lines: TExpandedLine[] = [];
-	if (l.startsWith("Backgrounds:")) {
-		const includes = doIncludes(l.replace("Backgrounds:", "").trim(), backgrounds);
-		lines.push(...includes);
-	} else {
-		const nl = asFeatureLine(l, lineNumber, feature);
-		lines.push(nl);
-	}
-	return lines;
+/** The lines of `feature`, with each line that names backgrounds replaced by the lines of the backgrounds it names. */
+function expandIncluded(feature: TFeature, backgrounds: TFeatures): TExpandedLine[] {
+	return featureSplit(feature.content).flatMap((line, i) => {
+		const names = BACKGROUNDS_HEADING_LINE.exec(line)?.[1];
+		return names === undefined ? [{ line, lineNumber: i + 1, feature }] : linesOfBackgrounds(names, backgrounds);
+	});
 }
 
 /** The refusal of a background that names no single feature among `backgrounds`, the features' paths the refusal lists. */
 export const singleFeatureRefusal = (name: string, backgrounds: TFeatures): string => `can't find single "${name}.feature" from ${backgrounds.map((b) => b.path).join(", ")}`;
 
-function doIncludes(input: string, backgrounds: TFeatures) {
-	const includes = backgroundNamesSchema.parse(input);
+/** The lines of the backgrounds that `names` names, as a line's text or a list, each with its own source. Throws where a name doesn't name one background. */
+export function linesOfBackgrounds(names: unknown, backgrounds: TFeatures): TExpandedLine[] {
+	const includes = backgroundNamesSchema.parse(names);
 	const ret: TExpandedLine[] = [];
 	for (const l of includes) {
 		const [origin, ...others] = findFeatures(l, backgrounds);
@@ -79,7 +69,7 @@ function doIncludes(input: string, backgrounds: TFeatures) {
 					lineNumber = stepIndex + 5; // Approximate offset for imports/exports in .feature.ts
 				}
 			}
-			ret.push(asFeatureLine(bgLine, lineNumber, origin));
+			ret.push({ line: bgLine, lineNumber, feature: origin });
 		}
 	}
 	return ret;

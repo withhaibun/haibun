@@ -1,5 +1,5 @@
 import { statedCase } from "../../steps/domains/step-cases.js";
-import type { TExpandedFeature, TExpandedLine, TFeatures, TFeature } from "../domains/actuality.js";
+import type { TExpandedFeature, TExpandedLine, TFeatures } from "../domains/actuality.js";
 import type { TWorld } from "../domains/world.js";
 import { type TSeqPath, SCENARIO_START, HEADINGS, isPendingScenario } from "../../domains/protocol.js";
 import {
@@ -20,7 +20,7 @@ import { leadingLiteral } from "../../steps/derivations/named-vars.js";
 import { getActionable, actionNotOK, asError, errorDetail, Refused } from "../../domains/util.js";
 import { constructorName } from "../../domains/constructor-name.js";
 import { itemAt } from "../../domains/item-at.js";
-import { DOMAIN_BACKGROUND_NAMES, DOMAIN_READ_STATEMENT, DOMAIN_STATEMENT, backgroundNamesSchema } from "../../domains/domains.js";
+import { DOMAIN_BACKGROUND_NAMES, DOMAIN_READ_STATEMENT, DOMAIN_STATEMENT } from "../../domains/domains.js";
 import type { TRegisteredDomain } from "../../domains/resources.js";
 import { heldPerEntries, heldPerSteps } from "../../steps/derivations/held-per-entries.js";
 import { declaredSteps, patternOfStep, predicateOf, provedPattern } from "../../steps/derivations/predicate-registry.js";
@@ -34,7 +34,7 @@ import { EXPR, type TStatementAst } from "../../steps/domains/statement-ast.js";
 import { lineOfStatementValue, StatedStatementSchema, type TStatedStatement, type TStatementValue } from "../../steps/domains/statement-value.js";
 import { fieldRefusal } from "../../domains/refusal-terms.js";
 import { actionRefused, carriedRefusal, CausedRefusal, refusalError } from "../../transport/domains/rpc-wire.js";
-import { expandLine } from "../../domains/features.js";
+import { linesOfBackgrounds } from "../../domains/features.js";
 import { parseStatedRules, parsedRule } from "./stated-rules.js";
 
 /** Matches a line written as a sentence. A sentence starts with a capital letter and ends with `.`, `!`, `?`, `:` or `;`. */
@@ -53,6 +53,9 @@ const writtenCapitalized = (step: TStepperStep): boolean => {
  *  with any character is in every list and in `anyStart`. Each list holds its steps in the order the steppers declare them. */
 type TOfferedIndex = { steps: TStepAction[]; byFirst: Map<string, TStepAction[]>; anyStart: TStepAction[] };
 
+/** A feature's resolution: the steps its lines resolve to, the lines that state a rule and don't run where the feature reaches them, and each line that
+ *  doesn't resolve to one step, with why. */
+type TFeatureResolution = { steps: TFeatureStep[]; stated: TExpandedLine[]; errors: { featureLine: TExpandedLine; error: Error }[] };
 /** A step that declares resolveFeatureLine, with the stepper that declares it. */
 type TLineHook = { stepper: AStepper; step: TStepperStep };
 
@@ -215,18 +218,19 @@ export class Resolver {
 		const [firstError] = errors;
 		if (firstError) {
 			const { featureLine, error } = firstError;
-			throw statedAs(error, `${featureLineRefusal(feature.path, featureLine.lineNumber, error.message)}\nRun with --show-steppers to list each step and its pattern.`);
+			throw statedAs(error, `${featureLineRefusal(featureLine.feature.path, featureLine.lineNumber, error.message)}\nRun with --show-steppers to list each step and its pattern.`);
 		}
-		return steps.filter((s) => s.action.stepperName !== "Directive");
+		return steps;
 	}
 
-	public findFeatureStepsTolerant(feature: TExpandedFeature): Promise<{ steps: TFeatureStep[]; errors: { featureLine: TExpandedLine; error: Error }[] }> {
+	public findFeatureStepsTolerant(feature: TExpandedFeature): Promise<TFeatureResolution> {
 		return Promise.resolve(this.findFeatureStepsTolerantSync(feature));
 	}
 
-	public findFeatureStepsTolerantSync(feature: TExpandedFeature): { steps: TFeatureStep[]; errors: { featureLine: TExpandedLine; error: Error }[] } {
+	public findFeatureStepsTolerantSync(feature: TExpandedFeature): TFeatureResolution {
 		const steps: TFeatureStep[] = [];
-		const errors: { featureLine: TExpandedLine; error: Error }[] = [];
+		const stated: TExpandedLine[] = [];
+		const errors: TFeatureResolution["errors"] = [];
 		const allLines = feature.expanded.map((fl) => fl.line);
 		// Each line passes the hooks first, and the rules they state are parsed before a line resolves, so a line applies a rule its
 		// feature states after it.
@@ -241,24 +245,8 @@ export class Resolver {
 		for (const [i, featureLine] of feature.expanded.entries()) {
 			if (inCode[i]) continue;
 			const actionable = getActionable(featureLine.line);
-			const actualSourcePath = sourcePathOf(featureLine);
-
 			if (consumed[i]) {
-				steps.push({
-					source: { path: actualSourcePath || feature.path, lineNumber: featureLine.lineNumber },
-					in: featureLine.line,
-					seqPath: [seq],
-					action: {
-						stepperName: "Directive",
-						actionName: "directive",
-						step: {
-							exact: actionable,
-							description: "A placeholder for a line a stepper's resolveFeatureLine hook consumes, such as a Wayfare or a Backgrounds line; it passes without running an action.",
-							action: async () => ({ ok: true }),
-						},
-					},
-					statements: new Map(),
-				});
+				stated.push(featureLine);
 				continue;
 			}
 
@@ -284,7 +272,7 @@ export class Resolver {
 				errors.push({ featureLine, error: asError(e) });
 			}
 		}
-		return { steps, errors };
+		return { steps, stated, errors };
 	}
 	/** The heading a line states, a feature's or a scenario's, pending or not, or undefined where it isn't a heading. */
 	private headingOf(line: string): string | undefined {
@@ -428,8 +416,7 @@ export class Resolver {
 	// where it runs, as it did where the line was resolved as it ran.
 	/** The step each line of the backgrounds `names` names parses to, at its place below `step`, with its own source. */
 	private backgroundSteps(names: unknown, { seqPath }: Pick<TFeatureStep, "seqPath">): TFeatureStep[] {
-		const context: TFeature = { path: "", base: WITHOUT_SOURCE, name: "statement-context", content: "" };
-		return expandLine(`Backgrounds: ${backgroundNamesSchema.parse(names).join(", ")}`, undefined, this.backgrounds, context).map((expanded, at) =>
+		return linesOfBackgrounds(names, this.backgrounds).map((expanded, at) =>
 			this.statementOfLine(expanded.line, { path: expanded.feature.base + expanded.feature.path, lineNumber: expanded.lineNumber }, [...seqPath, at]),
 		);
 	}
@@ -456,7 +443,7 @@ export class Resolver {
 	}
 
 	/** The step a nested line parses to at `seqPath`, without holding its terms to their domains. Each resolveFeatureLine hook reads the
-	 *  line first, so a nested `Backgrounds:` line's names are checked as it loads. */
+	 *  line first. */
 	private nestedStep(line: string, source: TFeatureStep["source"], seqPath: TSeqPath): TFeatureStep {
 		this.callResolveFeatureLine(line, source === undefined ? WITHOUT_SOURCE : source.path);
 		return this.withStatements({ source, in: line, seqPath, action: statingDuration(line, this.parsedStepAction(line)) });

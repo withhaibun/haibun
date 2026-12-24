@@ -56,7 +56,7 @@ import { getConfigFromBase } from "./pipelines/specl.js";
 import { processBaseEnvToOptionsAndErrors } from "./domains/base-options.js";
 import { CAUSE } from "@haibun/core/lib/actuality/domains/feature-trace.js";
 import { verificationOf, type TVerification } from "./adapters/actualities.js";
-import { recordRun, recordRunIn, type TFeatureRun } from "./test/recorded-runs.js";
+import { RECORDED_CALL, recordRun, recordRunIn, type TFeatureRun } from "./test/recorded-runs.js";
 import { RECORDS_STORE_FILE } from "@haibun/core/lib/records/domains/suite.js";
 import { fileSystem } from "./adapters/processes.js";
 import { emptyOutcome, lineNotStartedRefusal } from "./pipelines/run-outcome.js";
@@ -156,6 +156,11 @@ const stepper = () => {
 	addStepperConcerns(world, [supervisor]);
 	return supervisor;
 };
+
+/** A line a child writes for the lifecycle event `fields` states. */
+const event = (fields: Record<string, unknown>) => `${JSON.stringify({ kind: "lifecycle", timestamp: 1700000000000, ...fields })}\n`;
+/** The fields of a step's event that name what the step called. */
+const STEP = { type: "step", ...RECORDED_CALL };
 
 describe("a run's tail", () => {
 	it("returns only the output after the cursor, and returns the cursor where the next read starts", () => {
@@ -478,7 +483,6 @@ describe("whether a run would repeat the outcome of an earlier run", () => {
 describe("a suite's run of a config to its end", () => {
 	afterEach(() => vi.restoreAllMocks());
 	const LABEL = "[tests]";
-	const event = (fields: Record<string, unknown>) => `${JSON.stringify({ kind: "lifecycle", timestamp: 1700000000000, ...fields })}\n`;
 	const [ACTUALITY] = ACTUALITY_LEVELS;
 
 	/** Runs the group's config with `rest` to its end through a supervisor whose child writes `said` and exits with `code`, and returns
@@ -549,7 +553,7 @@ describe("a suite's run of a config to its end", () => {
 
 	it("reads an event whole where the child's error output arrives between two parts of its line, so the step that failed is recorded", async () => {
 		const FAILED = "1.1.1.1";
-		const step = { id: FAILED, type: "step", in: "the page shows a total" };
+		const step = { id: FAILED, ...STEP, in: "the page shows a total" };
 		const feature = { id: "feat-1", type: "feature", featurePath: FEATURE, featureName: "a" };
 		const started = `${ran}${event({ ...feature, stage: "start", status: LEVEL_STATUS.running })}${event({ ...step, stage: "start", status: STATUS.running })}`;
 		const ended = event({ ...step, stage: "end", status: STATUS.failed, verdict: "refuted", error: "no total" });
@@ -564,7 +568,7 @@ describe("a suite's run of a config to its end", () => {
 	});
 
 	it("fails with the reason where the child writes an event that doesn't read, and the supervisor continues", async () => {
-		const unstarted = event({ id: "1.1.1.1", type: "step", in: "the page shows a total", stage: "end", status: STATUS.failed, verdict: "refuted", error: "no total" });
+		const unstarted = event({ id: "1.1.1.1", ...STEP, in: "the page shows a total", stage: "end", status: STATUS.failed, verdict: "refuted", error: "no total" });
 		const said = vi.spyOn(console, "error").mockImplementation(() => undefined);
 		expect((await runToEnd([], 0, `${ran}${unstarted}`)).ended, "a child that exits 0 with an event that doesn't read").toBe(1);
 		expect(said).toHaveBeenCalledWith(expect.stringContaining(lineNotStartedRefusal("1.1.1.1")));
@@ -794,15 +798,13 @@ describe("a run that doesn't stay up", () => {
 });
 
 describe("the records of a run's levels", () => {
-	const event = (fields: Record<string, unknown>) => `${JSON.stringify({ kind: "lifecycle", timestamp: 1700000000000, ...fields })}\n`;
-
 	it("are written in this process's store from a run's moves, and a stopped run's levels that hadn't ended state that they stopped", async () => {
 		const s = stepper();
 		const { say } = s.hold("a-run");
 		say(event({ id: "actuality", type: "actuality", stage: "start", status: "running", in: "/tests" }));
 		say(event({ id: "feat-1", type: "feature", stage: "start", status: "running", featurePath: "/features/a.feature", featureName: "a" }));
-		say(event({ id: "0.1.0.1", type: "step", stage: "start", status: "running", in: "a step" }));
-		say(event({ id: "0.1.0.1", type: "step", stage: "end", status: "failed", verdict: "refuted", in: "a step", error: "it failed" }));
+		say(event({ id: "0.1.0.1", ...STEP, stage: "start", status: "running", in: "a step" }));
+		say(event({ id: "0.1.0.1", ...STEP, stage: "end", status: "failed", verdict: "refuted", in: "a step", error: "it failed" }));
 		say(event({ id: "feat-1", type: "feature", stage: "end", status: "failed", featurePath: "/features/a.feature", featureName: "a" }));
 		say(event({ id: "feat-2", type: "feature", stage: "start", status: "running", featurePath: "/features/b.feature", featureName: "b" }));
 		say(event({ id: "feat-2.scen-1", type: "scenario", stage: "start", status: "running", scenarioName: "first" }));
@@ -824,8 +826,7 @@ describe("the records of a run's levels", () => {
 });
 
 describe("a run whose child writes an event that can't be read", () => {
-	const event = (fields: Record<string, unknown>) => `${JSON.stringify({ kind: "lifecycle", timestamp: 1700000000000, ...fields })}\n`;
-	const UNSTARTED = event({ id: "0.1.0.9", type: "step", stage: "end", status: "failed", verdict: "refuted", in: "a step", error: "it failed" });
+	const UNSTARTED = event({ id: "0.1.0.9", ...STEP, stage: "end", status: "failed", verdict: "refuted", in: "a step", error: "it failed" });
 
 	it("has its later events read, fails each read with the reason beside the output, and stops as any other run does, which releases its name", async () => {
 		const s = stepper();
@@ -867,7 +868,6 @@ const LAUNCHING_LINE = { seqPath: [0, 1, 1, 1] };
 describe("launching an instance", () => {
 	afterEach(() => vi.restoreAllMocks());
 	const HOST_ID = 9;
-	const event = (fields: Record<string, unknown>) => Buffer.from(`${JSON.stringify({ kind: "lifecycle", timestamp: 1700000000000, ...fields })}\n`);
 	/** The level of actuality as a whole, whose start and end a child's events state. */
 	const [ACTUALITY] = ACTUALITY_LEVELS;
 	const STARTED = { id: ACTUALITY, type: ACTUALITY, stage: "start", status: LEVEL_STATUS.running, in: "/service" };
@@ -885,22 +885,22 @@ describe("launching an instance", () => {
 		nodeFS.writeFileSync(path.join(where, "config.json"), JSON.stringify({ steppers: [] }));
 		const action = supervisor.steps.startInstance.action as (a: { where: string; port: number; hostId: number }, step: { seqPath: number[] }) => Promise<TResult>;
 		const started = action({ where: [where, ...named(where)].join(","), port: 8297, hostId: HOST_ID }, LAUNCHING_LINE);
-		return { started, where, forked, say: (fields: Record<string, unknown>) => stdout.emit("data", event(fields)) };
+		return { started, where, forked, say: (fields: Record<string, unknown>) => stdout.emit("data", Buffer.from(event(fields))) };
 	};
 	const notListening = () => Promise.reject(new Error("connect ECONNREFUSED"));
 
 	it("refuses a child whose step fails before it serves, naming the step and its message, without waiting for a deadline", async () => {
 		const { started, say, where } = launching(notListening);
 		say(STARTED);
-		say({ id: "0.1.0.1", type: "step", stage: "start", status: "running", in: "index the files in t" });
-		say({ id: "0.1.0.1", type: "step", stage: "end", status: "failed", verdict: "refuted", in: "index the files in t", error: "t doesn't exist" });
+		say({ id: "0.1.0.1", ...STEP, stage: "start", status: "running", in: "index the files in t" });
+		say({ id: "0.1.0.1", ...STEP, stage: "end", status: "failed", verdict: "refuted", in: "index the files in t", error: "t doesn't exist" });
 		expect((await started).errorMessage).toContain(instanceFailedRefusal(where, "0.1.0.1: index the files in t (t doesn't exist)"));
 	});
 
 	it("reads the events after one that can't be read, so an instance's output doesn't end its supervisor", async () => {
 		const { started, say, where } = launching(notListening);
 		say(STARTED);
-		expect(() => say({ id: "0.1.0.9", type: "step", stage: "end", status: "failed", verdict: "refuted", in: "a step", error: "it failed" })).not.toThrow();
+		expect(() => say({ id: "0.1.0.9", ...STEP, stage: "end", status: "failed", verdict: "refuted", in: "a step", error: "it failed" })).not.toThrow();
 		say({ id: ACTUALITY, type: ACTUALITY, stage: "end", status: LEVEL_STATUS.completed });
 		const { errorMessage } = await started;
 		expect(errorMessage).toContain(instanceFeaturesEndedRefusal(where, ""));

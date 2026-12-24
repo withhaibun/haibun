@@ -4,7 +4,17 @@ import { BaseOptionsSchema } from "../actuality/domains/world.js";
 
 describe("Haibun Event Schemas", () => {
 	it("validates a correct LifecycleEvent", () => {
-		const raw = { id: "1.2.3", timestamp: 1234567890, kind: "lifecycle", type: "step", stage: "start", in: "Given I am testing", status: "running" };
+		const raw = {
+			id: "1.2.3",
+			timestamp: 1234567890,
+			kind: "lifecycle",
+			type: "step",
+			stage: "start",
+			in: "test a call",
+			stepperName: "TestStepper",
+			actionName: "act",
+			status: "running",
+		};
 		const parsed = HaibunEvent.parse(raw);
 		expect(parsed).toEqual(expect.objectContaining(raw));
 		expect(parsed.kind).toBe("lifecycle");

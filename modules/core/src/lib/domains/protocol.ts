@@ -128,6 +128,8 @@ export const SCENARIO_START = EVENT_TYPE.scenario;
 export const FEATURE_START = EVENT_TYPE.feature;
 /** The actions of the headings: a feature's and a scenario's. */
 export const HEADINGS: readonly string[] = [FEATURE_START, SCENARIO_START];
+/** The action of a step that declares `prose`: a line that is read and states no step. */
+export const PROSE_ACTION = "prose";
 
 /** The prefixes that declare a feature and a scenario in a feature's text. `declaredName` returns the name after a prefix. */
 const DECLARES = { feature: "Feature:", scenario: "Scenario:" } as const;
@@ -412,12 +414,8 @@ export type THypermediaProducts = {
 export const isStepEnd = (event: { kind?: unknown; type?: unknown; stage?: unknown }): boolean =>
 	event.kind === EVENT_KIND.lifecycle && event.type === EVENT_TYPE.step && event.stage === LIFECYCLE_STAGE.end;
 
-/** Whether a step event is a prose step: it executed as a prose step, or its text is prose where an action isn't stated. */
-export const isProseStep = (event: { actionName?: string; in?: string }): boolean =>
-	event.actionName === "prose" || (event.actionName === undefined && (typeof event.in === "string" ? !/^[a-z]/.test(event.in) : true));
-
-/** Whether a step event is a technical (GWTA) step: it executed as an action step other than prose, or its line is lowercase where an action isn't stated. */
-export const isTechnicalStep = (event: { actionName?: string; in?: string }): boolean => !isProseStep(event);
+/** Whether a step's event or row states that it called the prose action, so the line is prose. */
+export const isProseStep = ({ actionName }: { actionName?: string }): boolean => actionName === PROSE_ACTION;
 
 /**
  * How the logic engine ended a goal, with its EARL outcome where EARL states one: proved (earl:passed), refuted by what a
@@ -623,8 +621,8 @@ const StepEventCommon = LifecycleEventCommon.extend({
 	type: z.literal(EVENT_TYPE.step),
 	in: z.string().describe("The step's line"),
 	lineNumber: z.number().optional(),
-	stepperName: z.string().optional(),
-	actionName: z.string().optional(),
+	stepperName: z.string(),
+	actionName: z.string(),
 	stepValuesMap: z.record(z.string(), z.unknown()).optional(),
 	products: z.record(z.string(), z.unknown()).optional(),
 	isAsync: z.boolean().optional(),

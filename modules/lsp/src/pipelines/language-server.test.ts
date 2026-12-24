@@ -25,7 +25,7 @@ import { BACKGROUND_NOT_FOUND } from "../derivations/diagnostics.js";
 import { lineMatchesNoStepRefusal } from "@haibun/core/lib/actuality/pipelines/resolver.js";
 import { TEST_STEP } from "@haibun/core/lib/test/test-step.js";
 import { declareSteps } from "@haibun/core/lib/steps/domains/stepper.js";
-import { FEATURE_HEADING } from "@haibun/core/lib/domains/feature-headings.js";
+import { BACKGROUNDS_HEADING, FEATURE_HEADING } from "@haibun/core/lib/domains/feature-headings.js";
 import { TYPE_MORE, type TSearchLinkTargets } from "@haibun/core/lib/domains/link-completion.js";
 import type { TLinkDraft } from "@haibun/core/lib/mdld/domains/typed-links.js";
 
@@ -148,6 +148,27 @@ describe("the language server's diagnostics", () => {
 });
 
 describe("the language server's documents", () => {
+	it("paints and marks a document's own lines alone, and marks its Backgrounds: line where a line of a background it includes doesn't resolve", async () => {
+		const backgrounds: TFeature[] = [{ base: "", path: "/setup.feature", name: "setup", content: "set a to 1\nset b to 2\nnot a step" }];
+		const document = featureDocument("/tmp/includes.feature", `${BACKGROUNDS_HEADING}: setup\nA line of prose.\nAnother line of prose.`);
+		const { server, sent } = serverOver([new SampleStepper(), new Haibun()], { open: [document], backgrounds });
+		await server.processDocument(document);
+		expect(server.semanticTokens(document.uri).map(({ line, type }) => [line, type])).toEqual([0, 1, 2].map((line) => [line, "comment"]));
+		expect(sent[0]?.diagnostics.map(({ range, message }) => [range.start.line, message.includes(lineMatchesNoStepRefusal("not a step"))])).toEqual([[0, true]]);
+	});
+
+	it("paints a line that states a rule as the step it states", async () => {
+		const document = featureDocument("/tmp/states.feature", `${FEATURE_HEADING.wayfare}: Prepare\nset x to 1\nwaypoint Prepared`);
+		const { server } = serverOver([new SampleStepper(), await wayfareStepper()], { open: [document] });
+		await server.processDocument(document);
+		expect(
+			server
+				.semanticTokens(document.uri)
+				.filter(({ type }) => type === "parameter")
+				.map(({ line }) => line),
+		).toEqual([0, 1, 1, 2]);
+	});
+
 	it("holds the steps a document resolves, which its semantic tokens paint", async () => {
 		const path = "/tmp/tokens.feature";
 		const document = featureDocument(path, 'set foo to "bar"\nA line of prose.');

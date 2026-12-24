@@ -282,7 +282,7 @@ export default class MonitorStepper extends AStepper implements IHasCycles, IHas
 	 *  given, and returns where it was written. */
 	private async writeStandaloneReport({ fixedPath, compressed }: { fixedPath?: string; compressed: boolean }): Promise<string> {
 		const viewSteps = Object.entries(this.steps)
-			.filter(([, step]) => !step.gwta.includes("{"))
+			.filter(([, { contract }]) => contract.actionType === OUTSIDE_ACTION.view)
 			.map(([name, step]): [string, () => unknown] => [name, step.action as () => unknown]);
 		const world = this.getWorld();
 		const html = await reportHtml({

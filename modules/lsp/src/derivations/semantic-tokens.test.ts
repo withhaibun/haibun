@@ -3,16 +3,13 @@ import { classifyDocument } from "./semantic-tokens.js";
 import type { TPlacedStep, TToken } from "../domains/lsp.js";
 import type { TStepAction, TFeatureStep } from "@haibun/core/lib/astepper.js";
 import { Origin, type TStepValue } from "@haibun/core/lib/domains/protocol.js";
+import { TEST_STEP } from "@haibun/core/lib/test/test-step.js";
 
-/**
- * What an editor paints, asserted against the classification itself. It used to be asserted through a mocked language
- * server: forty lines of connection stubs to reach a call that took a line and some resolved steps, and the assertions
- * that survived the trip could only report "some tokens came back".
- */
+/** What an editor paints, asserted against the classification itself. */
 const arg = (term: string, domain: string): TStepValue => ({ term, value: term, domain, origin: Origin.quoted });
 
-/** A resolved action, of which classification reads only the arguments. */
-const stepAction = (args: Record<string, TStepValue>) => ({ stepValuesMap: args }) as TStepAction;
+/** A resolved action, of which classification reads the arguments and whether its step is prose. */
+const stepAction = (args: Record<string, TStepValue>, prose?: true) => ({ stepValuesMap: args, step: { description: TEST_STEP, prose } }) as TStepAction;
 
 const placed = (lineText: string, args: Record<string, TStepValue> = {}): TPlacedStep => ({
 	step: { source: { lineNumber: 1 }, in: lineText, seqPath: [0, 1], action: stepAction(args) } as unknown as TFeatureStep,
@@ -77,6 +74,12 @@ describe("classifyDocument", () => {
 		expect(classify("   ")).toEqual([]);
 	});
 
+	it("paints a prose step as prose", () => {
+		const line = "A line of prose.";
+		const prose = { ...placed(line), step: { ...placed(line).step, action: stepAction({}, true) } };
+		expect(classify(line, prose)).toEqual([{ line: 0, char: 0, length: line.length, type: "comment" }]);
+	});
+
 	it("keeps a line's steps in the order they were written", () => {
 		const line = "first second";
 		const tokens = classifyDocument({
@@ -85,8 +88,8 @@ describe("classifyDocument", () => {
 				[
 					1,
 					[
-						{ step: { source: { lineNumber: 1 }, action: {} as TStepAction } as unknown as TFeatureStep, startOffset: 6, length: 6 },
-						{ step: { source: { lineNumber: 1 }, action: {} as TStepAction } as unknown as TFeatureStep, startOffset: 0, length: 5 },
+						{ step: { source: { lineNumber: 1 }, action: stepAction({}) } as unknown as TFeatureStep, startOffset: 6, length: 6 },
+						{ step: { source: { lineNumber: 1 }, action: stepAction({}) } as unknown as TFeatureStep, startOffset: 0, length: 5 },
 					],
 				],
 			]),

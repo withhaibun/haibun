@@ -77,6 +77,9 @@ const readsState = (v: TVerification, at: string): TEndedTrace => ({ sources: v.
 /** The bound of the number that keys a recorded run, as the time a process began keys its actuality. */
 const MAX_KEY = 2 ** 47;
 
+/** The step each line of a recorded run called. */
+export const RECORDED_CALL = { stepperName: "TestStepper", actionName: "act" };
+
 /** The lifecycle events of a run that starts at `began`, runs `features` in order and ends as `status`, each a millisecond after the last. */
 function runEvents(v: TVerification, status: string, features: readonly TFeatureRun[], began: number): Record<string, unknown>[] {
 	let at = began;
@@ -88,6 +91,7 @@ function runEvents(v: TVerification, status: string, features: readonly TFeature
 		const step = (k: number, stage: string) => ({
 			id: `0.${n + 1}.1.${k + 1}`,
 			type: EVENT_TYPE.step,
+			...RECORDED_CALL,
 			in: `step ${k + 1}`,
 			stage,
 			...(stage === LIFECYCLE_STAGE.start

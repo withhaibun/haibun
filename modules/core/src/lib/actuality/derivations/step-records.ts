@@ -223,11 +223,10 @@ export const lineRecordId = (naming: TLevelNaming, seqPath: string): string => f
  */
 export function lineRecord(ended: TStepEndEvent, began: number, naming: TLevelNaming, accessLevel: AccessLevel): TStepRecord {
 	const name = lineName(naming, ended.id);
-	const { stepperName, actionName } = ended;
 	const started: TStepRecord = {
 		...startedFields(name, EVENT_TYPE.step, ended.in, accessLevel, new Date(began).toISOString(), isNestedEvent(ended)),
 		[LinkRelations.PART_OF.rel]: holderOf(name),
-		...(stepperName === undefined || actionName === undefined ? {} : { [SEQ_PATH_FIELD.called]: calledOf(stepperName, actionName) }),
+		[SEQ_PATH_FIELD.called]: calledOf(ended.stepperName, ended.actionName),
 	};
 	return endRecord(started, { status: endedStatus(`line ${ended.id}`, ended.status), verdict: ended.verdict, error: ended.error }, new Date(ended.timestamp).toISOString());
 }

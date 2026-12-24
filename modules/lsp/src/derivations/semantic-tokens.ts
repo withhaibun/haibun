@@ -1,7 +1,7 @@
 /**
  * What an editor paints a feature line as: the classification alone, without a protocol around it.
  *
- * A resolved step paints as a call with its arguments picked out, recursively where an argument is itself a statement.
+ * A resolved step paints as a call with its arguments picked out, recursively where an argument is itself a statement, and a prose step as prose.
  * An unresolved line in a `.feature` paints as prose when it begins with a capital, which is what a feature's prose
  * looks like; any other line isn't painted, since an unresolved lowercase line is an error the diagnostics report
  * rather than something to colour.
@@ -70,7 +70,7 @@ function classifyStep({
 		.sort((a, b) => a.pos - b.pos);
 
 	if (args.length === 0) {
-		tokens.push({ line, char, length, type: "function" });
+		tokens.push({ line, char, length, type: action.step.prose === true ? "comment" : "function" });
 		return;
 	}
 	let lastEnd = char;

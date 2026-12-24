@@ -3,7 +3,7 @@
  * these functions to render actuality's document. The functions are pure and don't import the DOM.
  */
 import type { THaibunEvent, TArtifactEvent, THaibunLogLevel, TStepEvent, TLifecycleEvent, TLogEvent } from "./protocol.js";
-import { HAIBUN_LOG_LEVELS, isTechnicalStep } from "./protocol.js";
+import { HAIBUN_LOG_LEVELS, isProseStep } from "./protocol.js";
 import { parseRecordName } from "../actuality/domains/seq-path.js";
 import * as z from "zod";
 import { SHU_VOCABULARY } from "./vocabularies.js";
@@ -137,9 +137,7 @@ export function generateDocumentMarkdown(events: THaibunEvent[], minLogLevel: TH
 
 			if (le.type === EVENT_TYPE.step) {
 				const step = le as TStepEvent;
-				const isTechnical = isTechnicalStep(step);
-
-				if (isTechnical) {
+				if (!isProseStep(step)) {
 					if (lastType !== "technical" && md.length > 0) md += '\n<div class="h-1"></div>\n';
 
 					let isInstigator = false;
@@ -158,13 +156,12 @@ export function generateDocumentMarkdown(events: THaibunEvent[], minLogLevel: TH
 					const isNested = depth > 3;
 					const time = ((step.timestamp - baseTime) / 1000).toFixed(3);
 					const rawTime = step.timestamp - baseTime;
-					const actionName = step.actionName || "step";
 					const showSymbol = previousRenderedId && previousRenderedDepth < depth;
 					const nid = normalizeId(le.id);
 					visibleIds.add(nid);
 					const claimed = claimWithHolder(le, nid);
 
-					md += `<div class="${LOG_ROW_CLASS}" data-depth="${depth}" data-nested="${isNested}" data-instigator="${isInstigator}" data-show-symbol="${showSymbol}" data-id="${nid}" data-ids="${claimed.ids}" data-time="${time}" data-raw-time="${rawTime}" data-action="${esc(actionName)}" data-has-artifacts="${!!claimed.ids}">${esc(step.in)}</div>\n`;
+					md += `<div class="${LOG_ROW_CLASS}" data-depth="${depth}" data-nested="${isNested}" data-instigator="${isInstigator}" data-show-symbol="${showSymbol}" data-id="${nid}" data-ids="${claimed.ids}" data-time="${time}" data-raw-time="${rawTime}" data-action="${esc(step.actionName)}" data-has-artifacts="${!!claimed.ids}">${esc(step.in)}</div>\n`;
 					md += claimed.holder;
 					lastType = "technical";
 					previousRenderedDepth = depth;

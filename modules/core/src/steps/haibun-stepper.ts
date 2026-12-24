@@ -1,9 +1,8 @@
 import * as z from "zod";
-import type { TFeatures } from "../lib/actuality/domains/actuality.js";
 import type { TWorld } from "../lib/actuality/domains/world.js";
 import { QUALIFIER, qualifierPattern } from "../lib/domains/qualifiers.js";
 import { OK, VERDICT, type TActionResult } from "../lib/domains/protocol.js";
-import { FEATURE_HEADING } from "../lib/domains/feature-headings.js";
+import { BACKGROUNDS_HEADING, FEATURE_HEADING } from "../lib/domains/feature-headings.js";
 import {
 	AStepper,
 	IHasCycles,
@@ -38,10 +37,8 @@ import {
 	DOMAIN_FIELD_COMPARISON,
 	DOMAIN_TITLE,
 	DOMAIN_VARIABLE_NAME,
-	backgroundNamesSchema,
 	createEnumDomainDefinition,
 } from "../lib/domains/domains.js";
-import { findFeatures, singleFeatureRefusal } from "../lib/domains/features.js";
 import { provedList, proveStatements, stepperContext } from "../lib/actuality/pipelines/step-dispatch.js";
 import { QuadStore } from "../lib/steps/pipelines/quad-store.js";
 import { declaredSources, remoteQuadStore } from "./root.js";
@@ -211,10 +208,10 @@ class Haibun extends AStepper implements IHasCycles {
 				forEach: "for each of",
 				validateStep: "validate step",
 				until: "until within",
-				backgrounds: "Backgrounds",
+				backgrounds: BACKGROUNDS_HEADING,
 				nothing: "pass",
-				feature: "Feature",
-				scenario: "Scenario",
+				feature: FEATURE_HEADING.feature,
+				scenario: FEATURE_HEADING.scenario,
 				endsWith: "ends with",
 				pause: "pause for",
 				comment: "comment",
@@ -514,22 +511,9 @@ class Haibun extends AStepper implements IHasCycles {
 		},
 
 		backgrounds: {
-			gwta: `Backgrounds: {names: ${DOMAIN_BACKGROUND_NAMES}}`,
+			gwta: `${BACKGROUNDS_HEADING}: {names: ${DOMAIN_BACKGROUND_NAMES}}`,
 			description:
 				"Proves the lines of the named backgrounds, which the line holds parsed one level below it, so the backgrounds' steps and waypoints apply in the feature. It refuses where a background name doesn't resolve to a single feature or the lines fail.",
-			resolveFeatureLine: (line: string, _path: string, _stepper: AStepper, backgrounds: TFeatures) => {
-				if (!line.match(/^Backgrounds:\s*/i)) {
-					return false;
-				}
-
-				for (const bgName of backgroundNamesSchema.parse(line.replace(/^Backgrounds:\s*/i, ""))) {
-					const bg = findFeatures(bgName, backgrounds);
-					if (bg.length !== 1) {
-						throw new Error(singleFeatureRefusal(bgName, backgrounds));
-					}
-				}
-				return false;
-			},
 			contract: { actionType: OUTSIDE_ACTION.control, changes: [] },
 			action: async (_names, featureStep) => {
 				const world = this.getWorld();

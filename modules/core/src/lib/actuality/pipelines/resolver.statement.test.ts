@@ -3,6 +3,8 @@ import * as z from "zod";
 
 import { AStepper } from "../../steps/domains/stepper.js";
 import { OK } from "../../domains/protocol.js";
+import { BACKGROUNDS_HEADING } from "../../domains/feature-headings.js";
+import { expand } from "../../domains/features.js";
 import { asExpandedFeatures } from "../../test/resolver-features.js";
 import { featureLineRefusal, lineMatchesNoStepRefusal, lineTermRefusal, Resolver, statementDoesNotResolve } from "./resolver.js";
 import { createSteppers } from "../../domains/util.js";
@@ -81,6 +83,15 @@ describe("a statement a line holds", () => {
 			featureLineRefusal("f1", 2, statementDoesNotResolve("meta not-an-action", statementDoesNotResolve("not-an-action", notResolving))),
 		);
 		await expect(resolving("each of base action, not-an-action")).rejects.toThrow(featureLineRefusal("f1", 1, statementDoesNotResolve("not-an-action", notResolving)));
+	});
+
+	it("names the background that states the line, and the line's number in it, where a background's line doesn't resolve", async () => {
+		const background = { base: "", name: "setup", path: "/setup.feature", content: "base action\nnot-an-action" };
+		const feature = { base: "", name: "f1", path: "f1", content: `base action\n${BACKGROUNDS_HEADING}: setup` };
+		const features = await expand({ features: [feature], backgrounds: [background] });
+		await expect(new Resolver(createSteppers([StatementStepper]), [background]).resolveStepsFromFeatures(features)).rejects.toThrow(
+			featureLineRefusal(background.path, 2, lineMatchesNoStepRefusal("not-an-action")),
+		);
 	});
 
 	it("is the text of the one quoted or backticked term that states it, and is as it is written where it starts and ends with terms of its own", async () => {

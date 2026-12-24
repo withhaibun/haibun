@@ -1,8 +1,10 @@
+import { HAIBUN_STEPPER } from "../lib/steps/domains/stepper-names.js";
+import { calledOf } from "../lib/actuality/domains/seq-path.js";
 import { MEDIA_TYPE } from "../lib/domains/media-types.js";
 import { resolve } from "path";
 
 import type { TWorld } from "../lib/actuality/domains/world.js";
-import { OK, Origin, isPendingScenario } from "../lib/domains/protocol.js";
+import { FEATURE_START, OK, Origin, PROSE_ACTION, SCENARIO_START, isPendingScenario } from "../lib/domains/protocol.js";
 import { PROCESS_GRANT, IHasCycles, IHasOptions, AStepper, TFeatureStep, IStepperCycles, TStartFeature, SCENARIO_HEADING, declareSteps } from "../lib/steps/domains/stepper.js";
 import { actionNotOK, actionOK, commandOrError, getStepperOption, type TCommand } from "../lib/domains/util.js";
 import { narratedAudio } from "./pipelines/narration.js";
@@ -76,11 +78,11 @@ class Narrator extends AStepper implements IHasOptions, IHasCycles {
 			prose: {
 				prose: true,
 				description: "Plays the rendered narration of the prose line and emits a speech artifact.",
-				precludes: [`Haibun.prose`],
+				precludes: [calledOf(HAIBUN_STEPPER, PROSE_ACTION)],
 				action: async (_args, featureStep) => this.maybeSay(featureStep),
 			},
 			feature: {
-				precludes: [`Haibun.feature`],
+				precludes: [calledOf(HAIBUN_STEPPER, FEATURE_START)],
 				gwta: `Feature: {feature: ${DOMAIN_TITLE}}`,
 				description: "Sets the variable feature to the feature's title and narrates the line.",
 				// The title is held as a variable and the narration as an artifact event, outside the store's records.
@@ -88,7 +90,7 @@ class Narrator extends AStepper implements IHasOptions, IHasCycles {
 				action: async ({ feature }, featureStep) => this.rememberAndSay("feature", feature, featureStep),
 			},
 			scenario: {
-				precludes: [`Haibun.scenario`],
+				precludes: [calledOf(HAIBUN_STEPPER, SCENARIO_START)],
 				gwta: SCENARIO_HEADING,
 				description: "Sets the variable scenario to the scenario's title and narrates the line, and passes where the heading is pending.",
 				contract: { changes: [] },

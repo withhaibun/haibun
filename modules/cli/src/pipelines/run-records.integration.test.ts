@@ -3,7 +3,7 @@ import nodeFS from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { READ_AS_STARTED, type TEndedTrace } from "@haibun/core/lib/actuality/domains/feature-trace.js";
-import { formatRecordName, parseRecordName, SEQ_PATH_EDGE, SEQ_PATH_FIELD, stepLine } from "@haibun/core/lib/actuality/domains/seq-path.js";
+import { calledOf, formatRecordName, parseRecordName, SEQ_PATH_EDGE, SEQ_PATH_FIELD, stepLine } from "@haibun/core/lib/actuality/domains/seq-path.js";
 import { SOURCE_VERSION_LABEL, STORE_READ_LABEL } from "@haibun/core/lib/domains/record-labels.js";
 import { EARL_LABEL } from "@haibun/core/lib/domains/earl.js";
 import { MAX_PAGE_ROWS } from "@haibun/core/lib/domains/hypermedia.js";
@@ -12,7 +12,7 @@ import { AccessQuery, SEQ_PATH_LABEL } from "@haibun/core/lib/domains/resources.
 import { readUpTo } from "@haibun/core/lib/records/pipelines/record-reads.js";
 import { referencedIds } from "@haibun/core/lib/records/domains/unit.js";
 import type { TVerification } from "../adapters/actualities.js";
-import { aCheckout, inStoreOf, recordedIn, recordRun, verifiedIn, type TFeatureRun } from "../test/recorded-runs.js";
+import { aCheckout, RECORDED_CALL, inStoreOf, recordedIn, recordRun, verifiedIn, type TFeatureRun } from "../test/recorded-runs.js";
 
 const [A, B] = ["/features/a.feature", "/features/b.feature"];
 const READS = ["Note", "Note:1", "Note:2"];
@@ -116,7 +116,15 @@ describe("the trace the store keeps of a config's feature", () => {
 		await recordRun(v, config, STATUS.failed, [{ ...ran(v, A, STATUS.failed), steps: 3, failed: why }], 1000);
 		const lines = (await recordsOf(v, SEQ_PATH_LABEL)).filter((level) => level[SEQ_PATH_FIELD.actualityLevel] === EVENT_TYPE.step);
 		expect(lines.map(stepLine), "the line's text, how it ended and when").toEqual([
-			{ text: "step 3", status: RECORDED_STATUS.failed, error: why, began: new Date(1006).toISOString(), ended: new Date(1007).toISOString(), tookMs: 1 },
+			{
+				text: "step 3",
+				called: calledOf(RECORDED_CALL.stepperName, RECORDED_CALL.actionName),
+				status: RECORDED_STATUS.failed,
+				error: why,
+				began: new Date(1006).toISOString(),
+				ended: new Date(1007).toISOString(),
+				tookMs: 1,
+			},
 		]);
 		const [line] = lines;
 		const name = parseRecordName(String(line?.[SEQ_PATH_FIELD.id]));
