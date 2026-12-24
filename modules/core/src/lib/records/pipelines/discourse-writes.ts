@@ -3,6 +3,7 @@
  * statements a text's typed links state, as a Reading of the text that undoes the previous Reading of the same text. Reads
  * the previous Reading and each link's target through the read of records.
  */
+import type * as z from "zod";
 import { fromJsonText } from "../../domains/json-text.js";
 import {
 	NOTE_LABEL,
@@ -38,6 +39,7 @@ import { REFUSAL_CAUSE, RefusalError } from "../../domains/refusal-terms.js";
 import { ACCESS_BROADEST_FIRST, readMoreWidely } from "../../domains/access-levels.js";
 import { heldLevels, recordOf, recordsNamed, type TRecordReader } from "./record-reads.js";
 import { writeAll } from "./write-many.js";
+import { runReadingAsTheInstance } from "../../domains/capability-context.js";
 import { anchorSourceOf, quotedBodiesOf } from "./anchor-digests.js";
 import type { IQuadStore } from "../../steps/ports.js";
 import { curieOf, keptLevel, referencedNames, referenceTo, WRITE_VERB, type TRecordName, type TUnitWrite } from "../domains/unit.js";
@@ -56,6 +58,9 @@ export function readingIdFor(sourceLabel: string, sourceId: string): string {
 
 /** The state of a record a text declares, which the text alone writes, and the state a write by hand requires. */
 export const DECLARED_STATE = { declared: "declared by a text", undeclared: "not declared by a text" } as const;
+
+/** How a refusal states the row of a text its caller doesn't read. */
+export const DECLARED_BY_AN_UNREAD_TEXT = "a row of a text this call doesn't read";
 
 /** A text that declares a record, by the reading of it that wrote the record. */
 export type TDeclaringText = { readonly reading: string; readonly text: TRecordName };
@@ -80,27 +85,31 @@ export async function declaringTexts(store: TRecordReader, names: readonly TReco
 	);
 }
 
-/** Returns the text whose reading wrote the record `name`, or undefined where a reading of a text didn't write it. */
-export const declaringText = async (store: TRecordReader, name: TRecordName): Promise<TDeclaringText | undefined> => (await declaringTexts(store, [name])).get(curieOf(name));
+/** Returns the text whose reading wrote the record `name`, or undefined where a reading of a text didn't write it. A Reading is private, so
+ *  it is read as the instance reads it: the text is the record's one writer whether or not the caller reads its Reading. */
+export const declaringText = async (store: TRecordReader, name: TRecordName): Promise<TDeclaringText | undefined> =>
+	(await runReadingAsTheInstance(() => declaringTexts(store, [name]))).get(curieOf(name));
 
 /** Returns the refusal of a write of the record `name`, which the text `text` declares: the text is the one writer of the records it
  *  declares. The remedy opens the row of the text that declares the record, where a change of the record is a change of the row and a
- *  reading of the text again. */
-export function declaredRefusal(name: TRecordName, text: TRecordName, why: string): RefusalError {
+ *  reading of the text again. A caller that doesn't read the text isn't told which text it is, and the remedy opens the record. */
+export async function declaredRefusal(store: TRecordReader, name: TRecordName, text: TRecordName, why: string): Promise<RefusalError> {
 	const record = { persistedAs: name.label, id: name.id };
+	const row = declarationAnchor(record);
+	const [declaring, remedy] = (await heldLevels(store, [text])).has(curieOf(text))
+		? [`the row ${row} of ${curieOf(text)}`, partRemedy({ persistedAs: text.label, id: text.id }, { exact: row })]
+		: [DECLARED_BY_AN_UNREAD_TEXT, individualRemedy(record)];
 	return new RefusalError(
 		{ cause: REFUSAL_CAUSE.lifecycle, record, state: DECLARED_STATE.declared, requires: [DECLARED_STATE.undeclared] },
-		partRemedy({ persistedAs: text.label, id: text.id }, { exact: declarationAnchor(record) }),
-		`${curieOf(name)} is declared by the row ${declarationAnchor(record)} of ${curieOf(text)}, which is its one writer: ${why}. Change the row, and read the text again`,
+		remedy,
+		`${curieOf(name)} is declared by ${declaring}, which is its one writer: ${why}. Change the row, and read the text again`,
 	);
 }
 
-/** Undoes the previous reading of this source. It retracts the reading's statements, then deletes the anchors and the records it wrote
+/** Undoes `prior`, the previous reading of this source. It retracts the reading's statements, then deletes the anchors and the records it wrote
  *  apart from those `kept` names by their typed CURIE, which the text still declares, removes each reference it wrote that no edge
  *  reaches any more, and removes the reading. */
-async function retractReading(store: TReadingStore, readingId: string, kept: ReadonlySet<string>): Promise<void> {
-	const prior = await store.readRecord({ label: READING_LABEL, schema: ReadingSchema }, readingId, AccessQuery.all);
-	if (!prior) return;
+async function retractReading(store: TReadingStore, prior: z.output<typeof ReadingSchema>, kept: ReadonlySet<string>): Promise<void> {
 	const stated = prior.stated.map((entry) => fromJsonText(StatedRecordSchema).parse(entry));
 	// An edge is retracted before the records, so a reference the reading wrote is removed once no edge reaches it.
 	for (const record of stated)
@@ -109,7 +118,7 @@ async function retractReading(store: TReadingStore, readingId: string, kept: Rea
 		if (record.kind === "individual" && !kept.has(curieOf(record))) await store.remove(record);
 		else if (record.kind === "reference") await store.remove({ label: record.label, id: record.id, reference: true });
 	}
-	await store.remove({ label: READING_LABEL, id: readingId });
+	await store.remove({ label: READING_LABEL, id: prior.id });
 }
 
 /** Returns the type `persistedAs` as the grammar reads it. Throws where the vocabulary doesn't declare it, since a statement names a
@@ -179,10 +188,18 @@ export async function readTypedLinks(
 	// A caller that already parsed the text passes its statements, so a prose line is parsed once.
 	const { declared, facts } = provenance?.statements ?? (markdown ? textStatements(markdown, vocab, provenance?.document) : { declared: [], facts: [] });
 	const declaredNames = declared.map(({ persistedAs, id }) => ({ label: persistedAs, id }));
-	const [writers, before] = await Promise.all([declaringTexts(store, declaredNames), heldLevels(store, declaredNames)]);
+	// C-DECISION: the text's previous Reading, and who writes each record its rows declare, are read as the instance reads them. A Reading is
+	// private, so a writer that doesn't read private records reads its own text again, and doesn't take over a record another text declares.
+	const [writers, before, prior] = await runReadingAsTheInstance(() =>
+		Promise.all([
+			declaringTexts(store, declaredNames),
+			heldLevels(store, declaredNames),
+			store.readRecord({ label: READING_LABEL, schema: ReadingSchema }, readingId, AccessQuery.all),
+		]),
+	);
 	for (const name of declaredNames) {
 		const writer = writers.get(curieOf(name));
-		if (writer !== undefined && writer.reading !== readingId) throw declaredRefusal(name, writer.text, `the text ${curieOf(source)} declares it as well`);
+		if (writer !== undefined && writer.reading !== readingId) throw await declaredRefusal(store, name, writer.text, `the text ${curieOf(source)} declares it as well`);
 		// X-DECISION: a text doesn't take over a record written by hand; the record is removed first, or the row is.
 		if (writer === undefined && before.get(curieOf(name)) !== undefined)
 			throw new RefusalError(
@@ -191,7 +208,7 @@ export async function readTypedLinks(
 				`${curieOf(name)} is a record written by hand, and the text ${curieOf(source)} declares it. Remove the record, or the row that declares it`,
 			);
 	}
-	await retractReading(store, readingId, new Set(declaredNames.map(curieOf)));
+	if (prior !== undefined) await retractReading(store, prior, new Set(declaredNames.map(curieOf)));
 	if (declared.length === 0 && facts.length === 0) return undefined;
 	// The reading names its text and the records the text declares before it writes any, so a reading that stops partway is one its
 	// text reads again, and that later reading removes a record the text no longer declares.

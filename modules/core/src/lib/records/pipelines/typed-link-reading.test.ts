@@ -22,7 +22,7 @@ import {
 	type AccessLevel,
 } from "../../domains/resources.js";
 import { bodyDomainDefinition, readingDomainDefinition, specificResourceDomainDefinition, textQuoteSelectorDomainDefinition } from "../../domains/resource-domains.js";
-import { DECLARED_STATE, declaringText, levelWithin, readingIdFor, readProseLinks, readTypedLinks } from "./discourse-writes.js";
+import { DECLARED_BY_AN_UNREAD_TEXT, DECLARED_STATE, declaringText, levelWithin, readingIdFor, readProseLinks, readTypedLinks } from "./discourse-writes.js";
 import { recordOf } from "./record-reads.js";
 import { declaredTypeOf, storeDeclaring, TEST_LEVELS, type TDeclaredType } from "../../test/declared-types.js";
 import { edgeDeclarationsOf } from "../derivations/edge-declarations.js";
@@ -292,16 +292,13 @@ describe("a reading's forward references", () => {
 
 	it("keeps the level of a private record a public reader's text names, and states it to that reader as it states an absent one", async () => {
 		await report("private-1", Access.private);
-		await report("report-2", Access.public);
-		for (const [text, id] of [
-			[source.id, "private-1"],
-			["report-2", "absent-1"],
-		] as const) {
-			await as(PUBLIC_READER, () => readTypedLinks(store, vocab, { label: REPORT, id: text }, `[the plan:cites](#FieldReport:${id})`, READ_AT));
-			expect(await statedOf(store, REPORT, text), id).toEqual([
+		for (const id of ["private-1", "absent-1"]) {
+			await as(PUBLIC_READER, () => readTypedLinks(store, vocab, source, `[the plan:cites](#FieldReport:${id})`, READ_AT));
+			expect(await statedOf(store, REPORT, source.id), id).toEqual([
 				{ kind: "reference", label: REPORT, id },
-				{ kind: "edge", s: text, sLabel: REPORT, rel: CITES.rel, o: id, oLabel: REPORT },
+				{ kind: "edge", s: source.id, sLabel: REPORT, rel: CITES.rel, o: id, oLabel: REPORT },
 			]);
+			expect(await edgesOf(store, REPORT, source.id, CITES.rel), "the reading of the text again undoes its previous one").toEqual([id]);
 		}
 		expect([...new Set((await store.query({ subject: "private-1", namedGraph: REPORT })).map(({ accessLevel }) => accessLevel))]).toEqual([Access.private]);
 		expect(await as(PUBLIC_READER, () => store.query({ subject: "private-1", namedGraph: REPORT })), "what the public reader reads of the record").toEqual([]);
@@ -417,6 +414,21 @@ describe("a text's declared rows", () => {
 			remedy: partRemedy({ persistedAs: REPORT, id: plan.id }, { exact: declarationAnchor(record) }),
 		});
 		expect((await taskOf("read"))?.name).toBe("Read the specification");
+	});
+
+	it("refuses a record a private text declares to a caller that doesn't read the text, and doesn't name the text", async () => {
+		await readTypedLinks(store, vocab, plan, PLAN, READ_AT);
+		await store.merge({ "@type": REPORT, "@id": plan.id, accessLevel: Access.private });
+		await store.merge({ "@type": REPORT, id: "other", generatedAtTime: READ_AT, text: "Another report.", accessLevel: Access.public });
+		const read = { label: TASK, id: "read" };
+		expect(await as(PUBLIC_READER, () => declaringText(store, read)), "a public reader's write of the record by hand").toMatchObject({ text: plan });
+		const refused = as(PUBLIC_READER, () => readTypedLinks(store, vocab, { label: REPORT, id: "other" }, '- [ ] <a id="Task:read"></a> **Read it again**', READ_AT));
+		await expect(refused).rejects.toMatchObject({
+			refused: { cause: REFUSAL_CAUSE.lifecycle, state: DECLARED_STATE.declared },
+			remedy: individualRemedy({ persistedAs: TASK, id: "read" }),
+		});
+		await expect(refused).rejects.toThrow(DECLARED_BY_AN_UNREAD_TEXT);
+		await expect(refused).rejects.not.toThrow(plan.id);
 	});
 
 	it("refuses a row that declares a record written by hand", async () => {
