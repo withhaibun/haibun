@@ -399,7 +399,7 @@ describe("shu-step-caller", () => {
 			CALL_OUTCOME.error,
 		]);
 		expect(caller.hasAttribute(SHU_ATTR.ARIA_BUSY), "and isn't busy once the call ends").toBe(false);
-		expect(shown(caller)).not.toMatch(/class="loading"/);
+		expect(shown(caller), "the wait of the call").not.toContain(SHU_CONCERNS["step-loading"]);
 	});
 
 	it("shows a call that never reached the site with the control that calls the step again with the same values", async () => {
@@ -460,7 +460,7 @@ describe("shu-step-caller", () => {
 		});
 		await called(caller, { query: JSON.stringify({ all: true }) });
 		expect(errorText(caller)).toContain("response too large");
-		expect(shown(caller)).not.toMatch(/class="loading"/);
+		expect(shown(caller), "the wait of the call").not.toContain(SHU_CONCERNS["step-loading"]);
 	});
 
 	it("shows a claim's sentence, and each symbolic form of what it checks carries the sentence as its accessible description", async () => {

@@ -73,6 +73,7 @@ import { REMEDY } from "@haibun/core/lib/rpc-wire.js";
 import "./shu-combobox.js";
 import { whyOfPathTpl } from "./why.js";
 import { callRefusalTpl, refusalTpl } from "./load-renders.js";
+import { waitingInLineTpl } from "./empty-state.js";
 import "./shu-record-steps.js";
 import { DOMAIN_TEXT } from "@haibun/core/lib/domains/domains.js";
 import { LinkRelations } from "@haibun/core/lib/domains/resources.js";
@@ -179,7 +180,6 @@ export class ShuStepCaller extends ShuElement<typeof EmptyStateSchema> {
 			table { width: 100%; border-collapse: collapse; font-size: var(--shu-font-md); }
 			th, td { text-align: left; padding: var(--shu-space-2) var(--shu-space-4); border-bottom: var(--shu-border-w) solid var(--shu-border); }
 			th { font-weight: normal; color: var(--shu-fg-muted); border-bottom-width: 2px; border-bottom-color: var(--shu-border-strong); }
-			.loading { color: var(--shu-fg-muted); font-style: italic; }
 			dl { display: grid; grid-template-columns: auto 1fr; gap: var(--shu-space-2) var(--shu-space-5); }
 			dt { font-weight: bold; }
 			ul { list-style: none; padding: 0; }
@@ -819,7 +819,7 @@ export class ShuStepCaller extends ShuElement<typeof EmptyStateSchema> {
 			${call.executed ? html`<button type="button" class="dismiss-btn" title=${DISMISS_LABEL} ${labelledAs(DISMISS_LABEL)} @click=${() => this.remove()}>x</button>` : nothing}
 			${this.auto ? nothing : this.inline ? this.#renderInline(desc) : this.#renderForm(desc)}
 			${this.#entailmentTpl()}
-			${call.calling ? html`<div class="loading" data-concern=${SHU_CONCERNS["step-loading"]} data-concern-key=${this.#concernKey()}>loading...</div>` : nothing}
+			${call.calling ? html`<div data-concern=${SHU_CONCERNS["step-loading"]} data-concern-key=${this.#concernKey()}>${waitingInLineTpl(html`Running ${this.step}…`)}</div>` : nothing}
 			${returned === undefined ? nothing : html`<div>${this.#renderOutput(desc, returned.result)}</div>${this.#why(returned.result)}`}
 			${callRefusalTpl(call)}
 		</div>`;

@@ -18,14 +18,15 @@ import { ShuElement, type TLinkedData } from "./shu-element.js";
 import { disclosure, shuBaseStyles } from "./styles.js";
 import { PermissionsSchema } from "../../domains/schemas.js";
 import { AuthorityController, type TAuthority } from "../controllers/authority-controller.js";
-import { AccessQueryLevelSchema, principalAddress } from "@haibun/core/lib/domains/resources.js";
-import { actionRef, refTpl, recordRef } from "./shu-ref.js";
+import { AccessQueryLevelSchema, PRINCIPAL_LABEL, principalAddress } from "@haibun/core/lib/domains/resources.js";
+import { actionRef, refTpl, recordRef, typeRef } from "./shu-ref.js";
 import type { TRef } from "../derivations/markdown.js";
 import { levelsChosen } from "../derivations/access.js";
 import { LoadController } from "../controllers/load-controller.js";
 import { onHashChanged } from "../controllers/hash-controller.js";
 import { appAccessLevel, selectAccessLevel } from "../controllers/view-query-controller.js";
 import { loadTpl } from "./load-renders.js";
+import { emptyState } from "./empty-state.js";
 import "./shu-page-key.js";
 import { AnnounceController } from "../controllers/announce-controller.js";
 import { POLITENESS } from "../../domains/announcement.js";
@@ -38,6 +39,11 @@ const READ_LEVEL_TITLE = "Shows the records stored at exactly the chosen level. 
 export const PERMISSIONS_SUMMARY = "permissions-summary";
 export type TPermissionsSummary = { holds: number; principals: number };
 export const summaryOf = (held: TAuthority): TPermissionsSummary => ({ holds: held.holds.length, principals: held.principals.length });
+
+/** What the panel states where nothing was delegated to the page's key. */
+export const NO_DELEGATION = "This page's key doesn't hold a delegation.";
+/** Who delegates an action to a page. */
+const delegatedByTpl = (): TemplateResult => html`A ${typeRef(PRINCIPAL_LABEL)} that holds an action delegates it to a page's key.`;
 
 export class ShuPermissions extends ShuElement<typeof PermissionsSchema> {
 	static override persistFields = ["principalsOpen", "actionsOpen"] as const;
@@ -86,7 +92,6 @@ export class ShuPermissions extends ShuElement<typeof PermissionsSchema> {
 		.awaiting-row .awaiting-count { font-size: 1.2em; }
 		.awaiting-row shu-ref { --shu-accent: var(--shu-bg); }
 		.awaiting-row[hidden] { display: none; }
-		.none { color: var(--shu-fg-muted); }
 	`,
 	];
 
@@ -137,14 +142,18 @@ export class ShuPermissions extends ShuElement<typeof PermissionsSchema> {
 		const { controller, holds, principals } = held;
 		return html`
 			<h3>Signs as</h3>
-			${controller ? html`<shu-page-key controller=${controller}></shu-page-key>` : html`<p class="none">This page has no key, so it may do only what needs no delegation here.</p>`}
+			${
+				controller
+					? html`<shu-page-key controller=${controller}></shu-page-key>`
+					: emptyState({ message: "This page has no key, so it may do only what needs no delegation here.", next: delegatedByTpl() })
+			}
 
 			${disclosure("Held actions", html`<ul class="holds">${holds.map((action) => html`<li>${this.grantedAt(held, action)}</li>`)}</ul>`, this.state.actionsOpen, {
 				count: holds.length,
 				onToggle: (actionsOpen) => this.setState({ actionsOpen }),
 				concern: pageConcern("permissions-actions"),
 			})}
-			${holds.length === 0 ? html`<p class="none">this page's key doesn't hold a delegation</p>` : nothing}
+			${controller && holds.length === 0 ? emptyState({ message: NO_DELEGATION, next: delegatedByTpl() }) : nothing}
 			${disclosure(
 				"Principals",
 				html`<ul>${principals.map((principal) => html`<li>${recordRef(principalAddress(principal.id), principal.id)}</li>`)}</ul>`,

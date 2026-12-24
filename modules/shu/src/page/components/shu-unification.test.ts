@@ -466,7 +466,7 @@ describe("shu-unification", () => {
 		]);
 	});
 
-	it("must NOT show 'Loading unification…' forever when mounted without products (regression: reload-without-fetch hangs)", async () => {
+	it("shows its next step, its lists or a refusal once it is mounted without products and its read ends, and not a wait alone", async () => {
 		const panel = document.body.appendChild(new ShuUnification());
 		// The panel's read ends on a later task than its mount.
 		await new Promise((resolve) => setTimeout(resolve, 0));

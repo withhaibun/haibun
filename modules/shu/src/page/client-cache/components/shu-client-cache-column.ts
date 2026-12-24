@@ -183,10 +183,6 @@ export class ShuClientCacheColumn extends ShuElement<typeof ClientCacheColumnSch
 				color: var(--shu-fg-muted);
 				font-weight: 600;
 			}
-			.empty {
-				color: var(--shu-fg-faded);
-				padding: var(--shu-space-2);
-			}
 			.note {
 				color: var(--shu-fg-muted);
 				font-size: var(--shu-font-sm);

@@ -22,10 +22,9 @@ import { BADGE_STATE, type TBadgeState } from "@haibun/core/lib/domains/state-ba
 import { featureOfTestId, featureTestId, type TSuiteFeature } from "@haibun/core/lib/records/domains/suite.js";
 import { CAUSE, causeSaid as featureCauseSaid, type TCause } from "@haibun/core/lib/actuality/domains/feature-trace.js";
 import "./shu-step-caller.js";
-import { refusalTpl } from "./load-renders.js";
 import type { TStepDefinition } from "@haibun/core/lib/step-discovery.js";
 import { UnificationController } from "../controllers/unification-controller.js";
-import { loadTpl } from "./load-renders.js";
+import { loadTpl, refusalTpl } from "./load-renders.js";
 import {
 	ShownUnificationSchema,
 	type TUnification,
@@ -654,7 +653,7 @@ export class ShuUnification extends ShuElement<typeof UnificationViewSchema> {
 		return html`
 			${this.unification ? safeHTML(this.emitHypermediaScript({ "@type": "goal-unification", ...this.unification })) : ""}
 			${this.renderAsOfBannerTpl()}
-			${loadTpl(this.#unification, html`Loading unification`, () => nothing, {
+			${loadTpl(this.#unification, html`Reading the unification`, () => nothing, {
 				pending: () =>
 					emptyState({
 						message: "The Unification view has nothing to show yet.",

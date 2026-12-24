@@ -6,14 +6,14 @@
 import { VERDICT_MARK } from "@haibun/core/lib/domains/protocol.js";
 import { beforeEach, describe, it, expect } from "vitest";
 import { newPage } from "../../test/setup.js";
-import { ShuPermissions, type TPermissionsSummary } from "./shu-permissions.js";
+import { NO_DELEGATION, ShuPermissions, type TPermissionsSummary } from "./shu-permissions.js";
 import "./shu-page-key.js";
 import type { TAuthority } from "../controllers/authority-controller.js";
 import { pageAuthorityFails, pageHolding } from "../controllers/authority-controller.test-fake.js";
 import { ActionSchema } from "@haibun/core/lib/domains/actions.js";
 import { REF_DENOTES } from "@haibun/core/lib/domains/references.js";
 import { SHU_TARGETS } from "../../domains/concern-targets.js";
-import { Access, AccessQueryLevelSchema } from "@haibun/core/lib/domains/resources.js";
+import { Access, AccessQueryLevelSchema, PRINCIPAL_LABEL } from "@haibun/core/lib/domains/resources.js";
 import { appAccessLevel, selectAccessLevel } from "../controllers/view-query-controller.js";
 import { levelsChosen } from "../derivations/access.js";
 import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
@@ -125,7 +125,8 @@ describe("what a reader may do here", () => {
 
 	it("states plainly when this page's key doesn't hold a delegation", async () => {
 		const el = await mounted({ controller: PAGE, holds: [], grantedBy: {}, principals: [] });
-		expect(el.shadowRoot?.textContent).toContain("this page's key doesn't hold a delegation");
+		expect(el.shadowRoot?.textContent).toContain(NO_DELEGATION);
+		expect(refTexts(el, REF_DENOTES.type), "and leads to the principals, who delegate").toContain(PRINCIPAL_LABEL);
 	});
 });
 

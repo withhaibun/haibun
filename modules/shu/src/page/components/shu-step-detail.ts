@@ -150,10 +150,10 @@ export class ShuStepDetail extends ShuElement<typeof StateSchema> {
 
 	render(): TemplateResult {
 		const { record } = this.state;
-		if (record === undefined) return waitingTpl(html`Loading step…`);
+		if (record === undefined) return waitingTpl(html`Reading the step…`);
 		const name = parseRecordName(record.id);
 		const key = name === undefined ? record.id : formatSeqPath(name.path);
-		return loadTpl(this.#load, html`Loading step [${key}]`, (data) => this.renderContent(key, data, record), {
+		return loadTpl(this.#load, html`Reading step [${key}]`, (data) => this.renderContent(key, data, record), {
 			failed: (refusal) => emptyState({ message: stepNotReadMessage(key), next: refusalTpl(refusal) }),
 		});
 	}
