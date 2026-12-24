@@ -97,7 +97,7 @@ type VertexRow = Record<string, unknown>;
 
 /** A query the index reads: its key, the page query it sends, the row it starts at, whether it reads whole threads, the rows a page holds, and whether
  *  its rows replace another query's. */
-type TQueryRead = { key: string; payload: TPageQuery; readAt: TAccessQueryLevel; offset: number; threaded: boolean; pageRows: number; resultsChanged: boolean };
+type TQueryRead = { key: string; payload: TPageQuery; readAt: TAccessQueryLevel; offset: number; threaded: boolean; pageRows: number };
 
 export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 	static styles = [
@@ -439,14 +439,10 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 			);
 		const resultsChanged = queryKey !== this.#reading?.key;
 		if (resultsChanged) {
-			// The query changed: its type, its text, its access level, its order or its page. The previous query's rows are dropped now, so a row
-			// of another query isn't clickable while this one is in flight. A click on such a row opens a record this query
-			// doesn't list. The new rows render when the read ends. A read of the same query keeps its rows or its refusal until then.
+			// The query changed: its type, its text, its access level, its order or its page. The previous query's rows are dropped now. A read of the
+			// same query keeps its rows or its refusal until it ends.
 			this.#refusal = undefined;
-			this.results = [];
-			this.#counted = null;
-			this.#source = arrayWindowedSource<VertexRow>([], []);
-			this.requestUpdate();
+			this.#dropRows();
 		}
 		const payload: TPageQuery = {
 			accessLevel,
@@ -463,7 +459,7 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 			// Each record states its held correction, which a row and a card show as the refuted badge.
 			corrections: true,
 		};
-		this.#reading = { key: queryKey, payload, readAt: accessLevel, offset: this.qOffset, threaded, pageRows, resultsChanged };
+		this.#reading = { key: queryKey, payload, readAt: accessLevel, offset: this.qOffset, threaded, pageRows };
 		this.#countGroups(order, label, expression, accessLevel, resultsChanged);
 		// A newer query replaces this read while it is under way, so its response never overwrites the newer query's rows.
 		return this.#page.run();
@@ -510,9 +506,6 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 			if (shown) this.titlePane(() => shown);
 		}
 		this.requestUpdate();
-		if (reading.resultsChanged) this.selectedIds.clear(); // a fresh result set invalidates the row selection
-		// A live read of the same query follows this one, whose rows replace the same query's.
-		this.#reading = { ...reading, resultsChanged: false };
 		this.dispatchContextChange();
 	}
 
@@ -635,11 +628,18 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 		this.#page.stop();
 		this.#reading = undefined;
 		this.#refusal = refusal;
+		this.#dropRows();
+		this.dispatchContextChange();
+	}
+
+	/** Drops the rows of the query the address left, their count and the rows selected among them, so a press on one or the pane's subject doesn't
+	 *  name a record the address's query doesn't list. */
+	#dropRows(): void {
 		this.results = [];
 		this.#counted = null;
 		this.#source = arrayWindowedSource<VertexRow>([], []);
+		this.selectedIds.clear();
 		this.requestUpdate();
-		this.dispatchContextChange();
 	}
 
 	/** Gives the table the query's sort, selection mode, type and rows, or the stream the type's concern, layout and records. */

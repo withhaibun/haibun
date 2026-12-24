@@ -29,7 +29,8 @@ import { READ_EARLIER } from "./load-renders.js";
 import { ShuGraphQuery } from "./shu-graph-query.js";
 import { buildConcernCatalog } from "@haibun/core/lib/domains/hypermedia.js";
 import { mapDefinitionsToDomains } from "@haibun/core/lib/domains/domains.js";
-import { SHU_TAG } from "../../domains/elements.js";
+import { SHU_EVENT, SHU_TAG } from "../../domains/elements.js";
+import { anIndividual, aType } from "@haibun/core/lib/conversation/domains/context-patterns.js";
 import { LinkRelations, Access, AccessQuery, type AccessLevel } from "@haibun/core/lib/domains/resources.js";
 import { ORDER_DIRECTION } from "../derivations/index-query.js";
 import { CARD_KEY } from "@haibun/core/lib/steps/domains/card-projection.js";
@@ -89,6 +90,38 @@ describe("shu-graph-query → viewQuery", () => {
 		next.resolve(page("invoice"));
 		await searched;
 		expect(rows()).toEqual(["invoice"]);
+	});
+
+	it("states no record of the query the address left, while its next query is read and where actuality doesn't hold its type", async () => {
+		const catalog = buildConcernCatalog(mapDefinitionsToDomains([persistedTypeDefinition("Memo"), persistedTypeDefinition("Letter")], resolveOrigin), []);
+		const services = setupShuTest({ dispatch: declaringSteps(() => stepsShown([], {}, catalog)) });
+		const memos = { vertices: [{ "@type": "Memo", id: "m1" }], total: 1, saturated: false } as unknown as TGraphQueryResult;
+		const read = vi.spyOn(QueryController.prototype, "run").mockResolvedValue(memos);
+		const el = document.body.appendChild(make());
+		const selected = async (label: string): Promise<void> => {
+			viewQuery.set({ label }, HASH_WRITE.replacement);
+			await el.executeQuery();
+			await el.updateComplete;
+			const table = el.shadowRoot?.querySelector(SHU_TAG.RESULT_TABLE);
+			table?.dispatchEvent(new CustomEvent(SHU_EVENT.ROW_CLICK, { detail: { individualId: "m1", label } }));
+			expect(el.paneSubject()).toEqual([anIndividual(label, "m1")]);
+		};
+		try {
+			await el.loadMetadata();
+			await selected("Memo");
+			read.mockReturnValue(new Promise(() => undefined));
+			viewQuery.set({ label: "Letter" }, HASH_WRITE.replacement);
+			void el.executeQuery();
+			await vi.waitFor(() => expect(el.paneSubject(), "while the Letters are read").toEqual([aType("Letter")]));
+			read.mockResolvedValue(memos);
+			await selected("Memo");
+			viewQuery.set({ label: "Invoice" }, HASH_WRITE.replacement);
+			await el.executeQuery();
+			expect(el.paneSubject(), "a type actuality doesn't hold").toEqual([aType("Invoice")]);
+		} finally {
+			el.remove();
+			services.teardown();
+		}
 	});
 
 	it("gives its table the dropped rows while the next search is in flight, so a row of the previous search isn't pressed", async () => {
