@@ -9,7 +9,8 @@ import { REFUSAL_CAUSE } from "../../domains/refusal.js";
 import { individualRemedy, type TIndividualAddress } from "../../domains/references.js";
 import { ASSUMING_PLACEHOLDER } from "../../domains/capability-context.js";
 import { fieldsOfNode, GraphQuerySchema, pageBound } from "../../steps/domains/quad-types.js";
-import { CausedRefusal, REMEDY } from "../../transport/domains/rpc-wire.js";
+import { refusalError, CausedRefusal } from "../../transport/domains/rpc-wire.js";
+import { fieldRefusal } from "../../domains/refusal-terms.js";
 import { referencedNames } from "../domains/unit.js";
 import type { TRecordReader } from "./record-reads.js";
 
@@ -24,11 +25,7 @@ const NOT_A_SET = "not-assertion-set";
 export async function assumedSetOf(store: TRecordReader, address: TIndividualAddress): Promise<TAssumedSet> {
 	const label = EARL_LABEL.assertionSet;
 	if (address.persistedAs !== label)
-		throw new CausedRefusal(
-			{ cause: REFUSAL_CAUSE.invalid, field: ASSUMING_PLACEHOLDER.set, issue: NOT_A_SET },
-			{ do: REMEDY.edit, field: ASSUMING_PLACEHOLDER.set },
-			`assuming reads an ${label}, and ${address.persistedAs} "${address.id}" isn't one`,
-		);
+		throw refusalError(fieldRefusal(ASSUMING_PLACEHOLDER.set, NOT_A_SET), `assuming reads an ${label}, and ${address.persistedAs} "${address.id}" isn't one`);
 	// X-DECISION: the set is read at every level (`AccessQuery.all`), which the call's ceiling bounds, so the caller reads a set at any level it holds.
 	const query = GraphQuerySchema.parse({ label, named: [address.id], bound: pageBound(1), skipCount: true, accessLevel: AccessQuery.all });
 	const [vertex] = (await store.readRecords(query)).vertices;

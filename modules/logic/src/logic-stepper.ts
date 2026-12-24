@@ -33,11 +33,10 @@ import {
 } from "@haibun/core/lib/domains/goal-resolution.js";
 import { impureProofLines, impureProofsRefusal } from "./pipelines/proof-reads.js";
 import { declaredLineLink } from "@haibun/core/lib/actuality/pipelines/waypoint-cycles.js";
-import { RefusedCall } from "@haibun/core/lib/transport/domains/rpc-wire.js";
+import { refusedResult, RefusedCall } from "@haibun/core/lib/transport/domains/rpc-wire.js";
 import { stepMembers } from "./pipelines/reads.js";
 import { unificationAt, ensured, planAdvanced, planBegun, resolved, type TGoalScope } from "./pipelines/goals.js";
 import { requirementDerivation } from "./pipelines/requirements.js";
-import { actionRefused } from "@haibun/core/lib/rpc-wire.js";
 import { heldDerivations } from "./pipelines/held-derivations.js";
 import { stepperContext } from "@haibun/core/lib/actuality/pipelines/step-dispatch.js";
 import { proverOf } from "./pipelines/prove.js";
@@ -344,7 +343,7 @@ export default class LogicStepper extends AStepper implements IHasCycles, IHasOp
 			action: async ({ requirement }) => {
 				const { ctx } = this.goalScope();
 				const derivation = await requirementDerivation(reasoner(), taskStatesPorts(ctx.world), ctx.world.runtime.records, requirement, heldDerivations(ctx.registry));
-				return "refused" in derivation ? actionRefused(derivation.refused, derivation.remedy) : actionOKWithProducts(derivation);
+				return "refused" in derivation ? refusedResult(derivation) : actionOKWithProducts(derivation);
 			},
 		},
 		individualsOf: {

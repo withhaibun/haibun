@@ -8,7 +8,7 @@
  * position: the keys of the applications above it, across the proofs that nest it, and how many waypoint sessions enclose it.
  */
 import { REFUSAL_CAUSE } from "@haibun/core/lib/domains/refusal-terms.js";
-import { actionRefused } from "@haibun/core/lib/transport/domains/rpc-wire.js";
+import { refusedResult } from "@haibun/core/lib/transport/domains/rpc-wire.js";
 import { AsyncLocalStorage } from "node:async_hooks";
 import type { DispatchContext } from "@haibun/core/lib/actuality/pipelines/step-dispatch.js";
 import { dispatchStep, nextSeqPath, proveStep } from "@haibun/core/lib/actuality/pipelines/step-dispatch.js";
@@ -750,7 +750,7 @@ export async function proved(engine: TLogicEngine, term: string, perform: (need:
 }
 
 /** The failed result of a step whose context didn't open: its refusal, with its cause and remedy where it states them. */
-const contextRefused = (opening: TContextRefusal): TActionResult => ("remedy" in opening ? actionRefused(opening.refused, opening.remedy) : actionNotOK(opening.refused));
+const contextRefused = (opening: TContextRefusal): TActionResult => ("remedy" in opening ? refusedResult(opening) : actionNotOK(opening.refused));
 
 /** Why a statement didn't hold: the failed step's cause and remedy with its seqPath, or, where it failed without a refusal's cause,
  *  its seqPath alone. */

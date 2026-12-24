@@ -13,7 +13,7 @@ import { callInput } from "../../steps/pipelines/populate-action-args.js";
 import { ShownStepDefinitionsSchema, SHOW_STEP_DEFINITIONS_METHOD, SHOW_STEPS_ACTION, type TStepDescriptor } from "../../steps/domains/step-discovery.js";
 import { NO_INPUT } from "../../steps/pipelines/call-step.js";
 import type { TRemoteSteps } from "../ports.js";
-import { actionRefused, type TRpcRefusal } from "../domains/rpc-wire.js";
+import { refusedResult, type TRpcRefusal } from "../domains/rpc-wire.js";
 import { contractProducts } from "../../steps/domains/contract.js";
 
 /** A remote host as this process reads it: its host id, which prefixes its registry keys, and the steps it offers this process. */
@@ -64,7 +64,7 @@ const UNSERVED_VERDICTS: ReadonlySet<TVerdict> = new Set([VERDICT.unknown, VERDI
  *  and the verdict the host computed for the step. A result states a verdict only where it isn't refuted, as a step's own result does. */
 // X-DECISION: a host's unserved response that states proved is read as refuted, so a host can't upgrade a caller's failed step to proved.
 export const unserved = ({ reason, refusal }: { reason: string; refusal?: TRpcRefusal }): TActionResult => {
-	const result = refusal !== undefined && "refused" in refusal ? actionRefused(refusal.refused, refusal.remedy) : actionNotOK(reason);
+	const result = refusal !== undefined && "refused" in refusal ? refusedResult(refusal) : actionNotOK(reason);
 	return refusal !== undefined && UNSERVED_VERDICTS.has(refusal.verdict) ? { ...result, verdict: refusal.verdict } : result;
 };
 

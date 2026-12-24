@@ -35,10 +35,10 @@ import { RestsOnChainSchema, RestsOnSchema, SignedRequestSchema, type TActingFor
 import { isRefusal } from "./util.js";
 import { VERDICT, type THaibunLogLevel } from "./protocol.js";
 import { stepWrites, type TChange, type TStepWrites } from "../steps/domains/contract.js";
-import { CausedRefusal, PROVE_KEY, RefusedCall, REMEDY, rpcRefusalSaid, type TRpcRefusal } from "../transport/domains/rpc-wire.js";
+import { refusalError, CausedRefusal, PROVE_KEY, RefusedCall, REMEDY, rpcRefusalSaid, type TRpcRefusal } from "../transport/domains/rpc-wire.js";
 import { PRINCIPAL_LABEL } from "./record-labels.js";
 import { AssumedSetSchema, type TAssumedSet } from "./earl.js";
-import { REFUSAL_CAUSE } from "./refusal-terms.js";
+import { fieldRefusal, REFUSAL_CAUSE } from "./refusal-terms.js";
 import { HOLDER_KIND, OpeningCaveatSchema, refusingCaveat, type TOpening, type TOpeningCaveat } from "./caveats.js";
 
 /** The actions a call names: one, several, or undefined where the call doesn't state any. */
@@ -712,9 +712,8 @@ export const callAssuming = (): TAssumedSet | undefined => inCall()?.assuming;
 /** The refusal of a hypothesis stated inside a call that already states one: the inner `assuming` doesn't replace
  *  the outer, so the statements are read under one set. */
 export const nestedAssumingRefusal = (outer: TAssumedSet): CausedRefusal =>
-	new CausedRefusal(
-		{ cause: REFUSAL_CAUSE.invalid, field: ASSUMING_FIELD, issue: ASSUMING_ISSUE.nested },
-		{ do: REMEDY.edit, field: ASSUMING_FIELD },
+	refusalError(
+		fieldRefusal(ASSUMING_FIELD, ASSUMING_ISSUE.nested),
 		`the call is already inside an assuming over the assertion set ${outer.set.id}, and an assuming can't be nested inside another. Use one assuming whose set has every member`,
 	);
 

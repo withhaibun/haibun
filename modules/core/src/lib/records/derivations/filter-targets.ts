@@ -5,8 +5,8 @@
  */
 import { edgeReach } from "../../domains/domain-topology.js";
 import { isAbsoluteIri } from "../../domains/iri.js";
-import { REFUSAL_CAUSE } from "../../domains/refusal.js";
-import { CausedRefusal, REMEDY } from "../../transport/domains/rpc-wire.js";
+import { refusalError } from "../../transport/domains/rpc-wire.js";
+import { fieldRefusal } from "../../domains/refusal-terms.js";
 import { recordOfCurie, type TRecordName } from "../domains/unit.js";
 
 /** The targets a relation filter names: records by type and id, and ids that a record of any type in `reaches` may hold. Where the relation is `open`,
@@ -32,12 +32,7 @@ export function filterTargets(label: string, relation: string, ranges: readonly 
 		if (named !== undefined) records.push(named);
 		if (!open) ids.push(value);
 		else if (named === undefined) {
-			if (!isAbsoluteIri(value))
-				throw new CausedRefusal(
-					{ cause: REFUSAL_CAUSE.invalid, field: relation, issue: UNNAMED_TARGET },
-					{ do: REMEDY.edit, field: relation },
-					unnamedTargetSaid(label, relation, value),
-				);
+			if (!isAbsoluteIri(value)) throw refusalError(fieldRefusal(relation, UNNAMED_TARGET), unnamedTargetSaid(label, relation, value));
 			ids.push(value);
 		}
 	}

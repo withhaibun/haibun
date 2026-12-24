@@ -17,7 +17,7 @@ import type { TProveRequest } from "../ports.js";
 import { SourceLinkSchema, sourceLinkSaid } from "../../domains/source-link.js";
 import { OpenedRefSchema, openedRefSaid } from "../../domains/references.js";
 import { CAUSED_REFUSAL, causeSaid, parseIssueOf, REFUSAL_CAUSE, RefusalCauseSchema, RefusalError, RELOAD, REMEDY, type TRefusalCause } from "../../domains/refusal.js";
-import type { TCausedRefusal } from "../../domains/refusal-terms.js";
+import { fieldRefusal, type TCausedRefusal } from "../../domains/refusal-terms.js";
 
 /** Identifies the actuality whose records a host holds. A host starts with a new one. A store that keeps its records
  *  across processes replaces it with the id stored beside those records. */
@@ -343,7 +343,7 @@ export function parseRefused(error: z.ZodError, under: readonly string[]): Cause
 	const [issue] = error.issues;
 	if (issue === undefined) throw new Error(`a failed parse reported no issue: ${error.message}`);
 	const field = [...under, ...issue.path.map(String)].join(".");
-	return new CausedRefusal({ cause: REFUSAL_CAUSE.invalid, field, issue: parseIssueOf(issue) }, { do: REMEDY.edit, field }, `${field}: ${issue.message}`);
+	return refusalError(fieldRefusal(field, parseIssueOf(issue)), `${field}: ${issue.message}`);
 }
 
 /** The cause and remedy a failure carries, as a failed result states them: a thrown refusal's or a refused call's cause and remedy, a
@@ -415,8 +415,8 @@ export function actionRefused(
 }
 /** The result of a step that returns `refusal`. */
 export const refusedResult = ({ refused, remedy }: TCausedRefusal): TActionResult => actionRefused(refused, remedy);
-/** The error a step or the code below it throws for `refusal`. */
-export const refusalError = ({ refused, remedy }: TCausedRefusal): CausedRefusal => new CausedRefusal(refused, remedy);
+/** The error a step or the code below it throws for `refusal`, with the detail it states for the code that called it. */
+export const refusalError = ({ refused, remedy }: TCausedRefusal, detail?: string): CausedRefusal => new CausedRefusal(refused, remedy, detail);
 
 /** The remedy of a refusal of an action its caller doesn't hold: request that action from a key that delegates it. */
 export const requestRemedy = (action: string): TRemedy => ({ do: "request", action });

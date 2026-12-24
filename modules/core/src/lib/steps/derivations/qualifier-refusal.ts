@@ -6,7 +6,8 @@
  */
 import { REFUSAL_CAUSE } from "../../domains/refusal.js";
 import { QUALIFIER, type TQualifierName } from "../../domains/qualifiers.js";
-import { CausedRefusal, REMEDY } from "../../transport/domains/rpc-wire.js";
+import { refusalError, CausedRefusal, REMEDY } from "../../transport/domains/rpc-wire.js";
+import { fieldRefusal } from "../../domains/refusal-terms.js";
 import type { TFeatureStep, TStepperStep } from "../domains/stepper.js";
 import { stepMethodName } from "../domains/step-method.js";
 
@@ -78,9 +79,8 @@ function checkRead(step: TFeatureStep): void {
 	const own = qualifierOf(step);
 	if (own !== undefined && !anyDescendantReads(step.statements, own)) {
 		const { step: qualifierStep, phrase, provides } = QUALIFIER[own];
-		throw new CausedRefusal(
-			{ cause: REFUSAL_CAUSE.invalid, field: qualifierStep, issue: `no step inside ${phrase} reads it` },
-			{ do: REMEDY.edit, field: qualifierStep },
+		throw refusalError(
+			fieldRefusal(qualifierStep, `no step inside ${phrase} reads it`),
 			`\`${step.in}\` states ${phrase}, which states ${provides}, and no step inside it reads ${phrase}. Remove ${phrase}, or state it around a step that reads it. A step inside ${QUALIFIER.onHost.phrase} runs at another host, so state ${phrase} inside ${QUALIFIER.onHost.phrase} for it.`,
 		);
 	}

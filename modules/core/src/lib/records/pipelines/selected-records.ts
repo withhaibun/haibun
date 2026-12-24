@@ -8,7 +8,8 @@
  */
 import { MAX_PAGE_ROWS } from "../../domains/hypermedia.js";
 import { EXCEEDED_BOUND, REFUSAL_CAUSE } from "../../domains/refusal.js";
-import { CausedRefusal, REMEDY } from "../../transport/domains/rpc-wire.js";
+import { refusalError, CausedRefusal, REMEDY } from "../../transport/domains/rpc-wire.js";
+import { fieldRefusal } from "../../domains/refusal-terms.js";
 import { QUERIES_FIELD, type TGraphQuery, type TOnlyRecords } from "../../steps/domains/quad-types.js";
 import { readOneOver, type TRecordReader } from "./record-reads.js";
 
@@ -27,7 +28,7 @@ export async function selectedRecords(
 	const read = async ([label, expression]: readonly [string, string]): Promise<[string, string[]]> => {
 		const field = `${QUERIES_FIELD}.${label}`;
 		const compiled = await compile(label, expression);
-		if ("refused" in compiled) throw new CausedRefusal({ cause: REFUSAL_CAUSE.invalid, field, issue: compiled.refused }, { do: REMEDY.edit, field });
+		if ("refused" in compiled) throw refusalError(fieldRefusal(field, compiled.refused));
 		if ("none" in compiled) return [label, []];
 		const { bound: _bound, ...stated } = compiled.query;
 		const selected = await readOneOver(store, { ...stated, label }, MAX_PAGE_ROWS);

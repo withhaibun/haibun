@@ -5,9 +5,9 @@
 // C-DECISION: the stores refuse the write, and the schema of `sameAs` doesn't, so a record a store already holds with such an address still
 // reads, and a write that leaves its `sameAs` out still updates it.
 import { LinkRelations } from "../../domains/link-relations.js";
-import { REFUSAL_CAUSE } from "../../domains/refusal.js";
 import { isLocalFileAddress } from "../../domains/web-address.js";
-import { CausedRefusal, REMEDY } from "../../transport/domains/rpc-wire.js";
+import { refusalError } from "../../transport/domains/rpc-wire.js";
+import { fieldRefusal } from "../../domains/refusal-terms.js";
 import type { TStatedPart } from "./unit-parts.js";
 
 const SAME_AS = LinkRelations.SAME_AS.rel;
@@ -20,9 +20,8 @@ export function refuseLocalFileIdentity({ label, id, fields, edges }: Pick<TStat
 	const stated = [fields[SAME_AS], edges.filter(({ rel }) => rel === SAME_AS).map((edge) => edge.id)].flat(2);
 	const local = stated.find((value) => typeof value === "string" && isLocalFileAddress(value));
 	if (local === undefined) return;
-	throw new CausedRefusal(
-		{ cause: REFUSAL_CAUSE.invalid, field: SAME_AS, issue: LOCAL_FILE_ISSUE },
-		{ do: REMEDY.edit, field: SAME_AS },
+	throw refusalError(
+		fieldRefusal(SAME_AS, LOCAL_FILE_ISSUE),
 		`${label} ${id} gives ${JSON.stringify(local)} as its ${SAME_AS}, the address of a file on one computer, which other readers can't open. Give an address the resource is hosted at, or leave ${SAME_AS} out`,
 	);
 }

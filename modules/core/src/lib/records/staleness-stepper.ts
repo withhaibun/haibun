@@ -15,7 +15,8 @@ import { writingAsCycle } from "../domains/capability-context.js";
 import { DOMAIN_READ_STATEMENT } from "../domains/domains.js";
 import { REFUSAL_CAUSE } from "../domains/refusal.js";
 import { DOMAIN_INDIVIDUAL_ADDRESS, individualRemedy, type TIndividualAddress } from "../domains/references.js";
-import { actionRefused, carriedRefusal, PROVE_KEY, REMEDY } from "../transport/domains/rpc-wire.js";
+import { refusedResult, actionRefused, carriedRefusal, PROVE_KEY } from "../transport/domains/rpc-wire.js";
+import { fieldRefusal } from "../domains/refusal-terms.js";
 import { writingPrincipal } from "../pipelines/principal.js";
 import { recordChange } from "../steps/domains/contract.js";
 import type { TFeatureStep } from "../steps/domains/stepper.js";
@@ -151,8 +152,7 @@ export class StalenessStepper extends AStepper implements IHasOptions, IHasCycle
 	 *  statement as data with the canonical line it renders as. A caller that didn't prove a key is refused, with the remedy of proving one. */
 	private async watched(name: string, statements: readonly TFeatureStep[]): Promise<TActionResult> {
 		const [watched, ...others] = statements;
-		if (watched === undefined || others.length > 0)
-			return actionRefused({ cause: REFUSAL_CAUSE.invalid, field: WATCHED, issue: ONE_STATEMENT }, { do: REMEDY.edit, field: WATCHED });
+		if (watched === undefined || others.length > 0) return refusedResult(fieldRefusal(WATCHED, ONE_STATEMENT));
 		const world = this.getWorld();
 		const subscriber = writingPrincipal(world);
 		if (subscriber === undefined) return actionRefused({ cause: REFUSAL_CAUSE.unproven }, PROVE_KEY);

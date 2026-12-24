@@ -20,7 +20,7 @@ import { createDynamicAuthMiddleware, authSchemes, type TSchemeType, type AuthSc
 import { AStepper } from "@haibun/core/lib/astepper.js";
 import { FakeInvoker, DOMAIN_FAKE_HOLDER, SIGNING_AS_ITSELF } from "@haibun/core/lib/test/fake-authority.js";
 import { TEST_DOMAIN, testDomainDefinitions } from "@haibun/core/lib/test/test-domains.js";
-import { actionRefused, REFUSED_CALL_STATUS, StructuredRefusalSchema } from "@haibun/core/lib/rpc-wire.js";
+import { refusedResult, REFUSED_CALL_STATUS, StructuredRefusalSchema } from "@haibun/core/lib/rpc-wire.js";
 import { z } from "zod";
 import { holds, parameter, PRODUCTS, RELATION_NAMESPACE, type TRelation } from "@haibun/core/lib/steps/domains/contract.js";
 import type { TWorld } from "@haibun/core/lib/world.js";
@@ -336,7 +336,7 @@ class TestServer extends AStepper {
 				const body: unknown = await response.json();
 				const refused = StructuredRefusalSchema.safeParse(body);
 				// The endpoint refused the call, so what the call states is unknown, as a call this process refuses is.
-				if (response.status === REFUSED_CALL_STATUS && refused.success) return { ...actionRefused(refused.data.refused, refused.data.remedy), verdict: VERDICT.unknown };
+				if (response.status === REFUSED_CALL_STATUS && refused.success) return { ...refusedResult(refused.data), verdict: VERDICT.unknown };
 				return response.ok
 					? actionOKWithProducts(JsonObjectSchema.parse(body))
 					: actionNotOK(`the call of ${method} returned the status ${response.status}: ${JSON.stringify(body)}`);

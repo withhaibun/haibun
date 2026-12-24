@@ -6,7 +6,7 @@
  * The page also signs a delegation an instance doesn't sign, since the page's key controls its parent (a delegate remedy).
  */
 import { delegatedActions, documentActions, isWidening, narrowing, newProofNonce, type TDelegation } from "@haibun/core/lib/domains/actions.js";
-import { CausedRefusal, type TDelegate, type TSign } from "@haibun/core/lib/transport/domains/rpc-wire.js";
+import { refusalError, CausedRefusal, type TDelegate, type TSign } from "@haibun/core/lib/transport/domains/rpc-wire.js";
 import { REFUSAL_CAUSE, REMEDY } from "@haibun/core/lib/domains/refusal-terms.js";
 import { delegationIdOf, type TDelegated } from "@haibun/core/lib/records/derivations/delegation-id.js";
 import { HOLDER_KIND, holderCaveat, openingCaveatsOf, ZCAP_CAVEAT } from "@haibun/core/lib/domains/caveats.js";
@@ -26,7 +26,7 @@ export async function delegateFromPage(scope: TAuthorityScope, signer: TDelegati
 	// X-DECISION: the authority area also runs in the browser extension's worker, which doesn't load the page's root or its
 	// clock (`pageClock`, which reads a window), so the time a delegation is read at is the runtime's own `Date.now()`.
 	const narrowed = narrowing(authority.delegations, { ...to, now: Date.now() });
-	if (isWidening(narrowed)) throw new CausedRefusal(narrowed.refused, narrowed.remedy);
+	if (isWidening(narrowed)) throw refusalError(narrowed);
 	const { parent, allowedAction, expires } = narrowed;
 	const delegation = {
 		controller: to.controller,

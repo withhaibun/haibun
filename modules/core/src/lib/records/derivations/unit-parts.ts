@@ -33,7 +33,8 @@ import {
 } from "../domains/unit.js";
 import { contentAddress } from "../../domains/content-address.js";
 import { REFUSAL_CAUSE } from "../../domains/refusal.js";
-import { CausedRefusal, REMEDY } from "../../transport/domains/rpc-wire.js";
+import { refusalError, CausedRefusal, REMEDY } from "../../transport/domains/rpc-wire.js";
+import { fieldRefusal } from "../../domains/refusal-terms.js";
 import { textDigestOf } from "../../domains/body-digest.js";
 import { AccessLevelSchema, LinkRelations, SEQ_PATH_LABEL, textName, type AccessLevel, type TRecordKey } from "../../domains/resources.js";
 import { ACCESS_BROADEST_FIRST } from "../../domains/access-levels.js";
@@ -46,9 +47,8 @@ const LEVEL = LinkRelations.ACCESS_LEVEL.rel;
 
 /** The refusal of a node that doesn't state the level its record is written at. */
 export const unleveledRefusal = (label: string, id: string, stated: unknown): CausedRefusal =>
-	new CausedRefusal(
-		{ cause: REFUSAL_CAUSE.invalid, field: LEVEL, issue: "invalid_type" },
-		{ do: REMEDY.edit, field: LEVEL },
+	refusalError(
+		fieldRefusal(LEVEL, "invalid_type"),
 		`${label} ${id} states ${LEVEL} ${JSON.stringify(stated)}, and every write states the level its record is written at, one of ${ACCESS_BROADEST_FIRST.join(", ")}. State ${LEVEL} on the record`,
 	);
 
@@ -225,9 +225,8 @@ export function derivedId(label: string, keys: readonly TRecordKey[] | undefined
 export const UNADDRESSED_ID_ISSUE = "unaddressed-id";
 /** The refusal of a record whose id has no address, which a store would hold and no reader could open. */
 const unaddressedIdRefusal = (label: string, idField: string, id: string): CausedRefusal =>
-	new CausedRefusal(
-		{ cause: REFUSAL_CAUSE.invalid, field: idField, issue: UNADDRESSED_ID_ISSUE },
-		{ do: REMEDY.edit, field: idField },
+	refusalError(
+		fieldRefusal(idField, UNADDRESSED_ID_ISSUE),
 		`a ${label} record can't have the id ${JSON.stringify(id)}, because a URL parser removes a path segment of dots and the record would have no address. Give it another id`,
 	);
 
@@ -315,11 +314,7 @@ export const COMPOSED_EDGE_ISSUE = "composed";
 
 /** The refusal of a write of a `label` record that states `rel`, an edge a read composes and no write states. */
 const composedEdgeRefusal = (label: string, rel: string): CausedRefusal =>
-	new CausedRefusal(
-		{ cause: REFUSAL_CAUSE.invalid, field: rel, issue: COMPOSED_EDGE_ISSUE },
-		{ do: REMEDY.edit, field: rel },
-		`a ${label} states ${rel}, which a read composes and no write states. Leave ${rel} out`,
-	);
+	refusalError(fieldRefusal(rel, COMPOSED_EDGE_ISSUE), `a ${label} states ${rel}, which a read composes and no write states. Leave ${rel} out`);
 
 /**
  * Derives a node's own part and the parts of the records it owns, transitively. A key is an edge where the type declares it, or

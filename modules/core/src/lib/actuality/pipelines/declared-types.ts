@@ -7,7 +7,8 @@ import { XSD_BOOLEAN, XSD_DATE, XSD_DATE_TIME, XSD_DECIMAL, XSD_INTEGER } from "
 import type { TWorld } from "../domains/world.js";
 import { OK, type TActionResult } from "../../domains/protocol.js";
 import { REFUSAL_CAUSE } from "../../domains/refusal.js";
-import { CausedRefusal, REMEDY, actionRefused, carriedRefusal, parseRefused } from "../../transport/domains/rpc-wire.js";
+import { refusalError, refusedResult, CausedRefusal, REMEDY, actionRefused, carriedRefusal, parseRefused } from "../../transport/domains/rpc-wire.js";
+import { fieldRefusal } from "../../domains/refusal-terms.js";
 import * as z from "zod";
 import { errorDetail } from "../../domains/util.js";
 import { itemAt } from "../../domains/item-at.js";
@@ -43,7 +44,7 @@ export const DECLARATION_ISSUE = {
 /** The refusal of a type's declaration whose clause doesn't parse: the declaration's field and the clause's issue, with the remedy that
  *  edits the declaration, and `detail` as its message. */
 const declarationRefused = (issue: (typeof DECLARATION_ISSUE)[keyof typeof DECLARATION_ISSUE], detail: string): CausedRefusal =>
-	new CausedRefusal({ cause: REFUSAL_CAUSE.invalid, field: SET_OF_FIELD.spec, issue }, { do: REMEDY.edit, field: SET_OF_FIELD.spec }, detail);
+	refusalError(fieldRefusal(SET_OF_FIELD.spec, issue), detail);
 
 /** Where a step declares: its feature's step, with the source of the feature's file where a package holds it, or the step of a call outside a
  *  feature, such as an RPC's. */
@@ -63,8 +64,7 @@ export function registeredRefusal(world: TWorld, domainKey: string): TActionResu
 }
 
 /** Returns the refusal of a `set of …` line whose `field` doesn't parse, with the remedy that edits the field. */
-export const unparsedRefusal = (field: string, error: unknown): TActionResult =>
-	actionRefused({ cause: REFUSAL_CAUSE.invalid, field, issue: errorDetail(error) }, { do: REMEDY.edit, field });
+export const unparsedRefusal = (field: string, error: unknown): TActionResult => refusedResult(fieldRefusal(field, errorDetail(error)));
 
 /** The domain key a persisted type's name registers as. */
 export const declaredTypeKey = (domain: string): string => normalizeDomainKey(domain.toLowerCase());

@@ -10,7 +10,8 @@ import {
 } from "../lib/domains/saved-declaration.js";
 import { DeclarationOriginSchema, ORIGIN_IN, originSaid, originSource, type TDeclarationOrigin } from "../lib/domains/declared-at.js";
 import { REFUSAL_CAUSE } from "../lib/domains/refusal.js";
-import { CausedRefusal, REMEDY, actionRefused } from "../lib/transport/domains/rpc-wire.js";
+import { refusalError, CausedRefusal, actionRefused } from "../lib/transport/domains/rpc-wire.js";
+import { fieldRefusal } from "../lib/domains/refusal-terms.js";
 import { typeCollectionRemedy } from "../lib/domains/references.js";
 import { declareType, originOf, UnwrittenDeclarations } from "../lib/actuality/pipelines/declared-types.js";
 import { VARIABLES_ACTIONS } from "./domains/variables-actions.js";
@@ -94,8 +95,7 @@ import { MEDIA_TYPE } from "../lib/domains/media-types.js";
 const SAVED_FIELD = { statements: "statements", origin: "origin" } as const;
 
 /** The refusal of a saved declaration's statements, with the remedy that edits them. */
-const statementsRefused = (issue: string): CausedRefusal =>
-	new CausedRefusal({ cause: REFUSAL_CAUSE.invalid, field: SAVED_FIELD.statements, issue }, { do: REMEDY.edit, field: SAVED_FIELD.statements });
+const statementsRefused = (issue: string): CausedRefusal => refusalError(fieldRefusal(SAVED_FIELD.statements, issue));
 
 /** The report of a saved declaration that an instance starts without, since what it states is refused. */
 export const savedUnappliedWarning = ({ id, origin }: Pick<TSavedDeclaration, "id" | "origin">, reason: string): string =>
@@ -555,8 +555,7 @@ export class WayfareStepper extends AStepper implements IHasCycles {
 	 */
 	async saveDeclaration(lines: readonly string[], origin: TDeclarationOrigin): Promise<TSavedDeclaration> {
 		const located = DeclarationOriginSchema.safeParse(origin);
-		if (!located.success)
-			throw new CausedRefusal({ cause: REFUSAL_CAUSE.invalid, field: SAVED_FIELD.origin, issue: errorDetail(located.error) }, { do: REMEDY.edit, field: SAVED_FIELD.origin });
+		if (!located.success) throw refusalError(fieldRefusal(SAVED_FIELD.origin, errorDetail(located.error)));
 		const world = this.getWorld();
 		const resolver = new Resolver(runSteppers(world), []);
 		const source = { path: originPath(origin) };

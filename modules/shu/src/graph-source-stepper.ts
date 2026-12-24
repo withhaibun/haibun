@@ -18,7 +18,7 @@ import { Access, DOMAIN_PERSISTED_TYPE, LinkRelations, PRINCIPAL_LABEL, type TDo
 import { recordChange } from "@haibun/core/lib/steps/domains/contract.js";
 import { actionNotOK, actionOKWithProducts, errorDetail } from "@haibun/core/lib/domains/util.js";
 import { MODIFIER, MODIFIER_USE, withModifiers } from "@haibun/core/lib/domains/modifiers.js";
-import { REFUSAL_CAUSE, REMEDY } from "@haibun/core/lib/domains/refusal-terms.js";
+import { fieldRefusal } from "@haibun/core/lib/domains/refusal-terms.js";
 import { RECORD_READ } from "@haibun/core/lib/records/domains/individual-with-edges.js";
 import { stepMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
 import { requestHaibunNs } from "@haibun/core/lib/request-context.js";
@@ -27,7 +27,7 @@ import { DOMAIN_GRAPH_QUERY, GraphQueryResultSchema, type TRecordQuery, QUERY_BO
 import { queriedList } from "@haibun/core/lib/steps/domains/query-bound.js";
 import { compiledDensity, readRecordQuery } from "@haibun/core/lib/records/pipelines/record-query.js";
 import { TaskStatesReadSchema } from "@haibun/core/lib/records/domains/task-state.js";
-import { actionRefused } from "@haibun/core/lib/transport/domains/rpc-wire.js";
+import { refusedResult } from "@haibun/core/lib/transport/domains/rpc-wire.js";
 import { RefusalError } from "@haibun/core/lib/domains/refusal-terms.js";
 import { DOMAIN_RECORD_ID, DOMAIN_LINK, DOMAIN_NUMBER, DOMAIN_PRINCIPAL_REF } from "@haibun/core/lib/domains/domains.js";
 import { clusteredQuads, federate, graphAxiomsOf, logicOf, sampleTaskStates, selectValues, servingSite } from "./pipelines/graph-source.js";
@@ -197,11 +197,10 @@ export default class GraphSourceStepper extends AStepper implements IHasCycles {
 			// this instance holds, which is what a site without a graph engine of its own has; a deployment that gates a
 			// read by what a reader may see declares its own step, and the page reads through that one instead.
 			action: async ({ label, id, format }) => {
-				if (format !== undefined && format !== MEDIA_TYPE.jsonld)
-					return actionRefused({ cause: REFUSAL_CAUSE.invalid, field: MODIFIER.as.slot, issue: unstatedFormatIssue(format) }, { do: REMEDY.edit, field: MODIFIER.as.slot });
+				if (format !== undefined && format !== MEDIA_TYPE.jsonld) return refusedResult(fieldRefusal(MODIFIER.as.slot, unstatedFormatIssue(format)));
 				const world = this.getWorld();
 				const read = await dereference(taskStatesPorts(world), { label, id }, RECORD_CALLS, requestHaibunNs());
-				if ("refused" in read) return actionRefused(read.refused, read.remedy);
+				if ("refused" in read) return refusedResult(read);
 				return actionOKWithProducts(format === undefined ? read : { ...read, statements: jsonLdText(world.domains, read) });
 			},
 		},
@@ -231,7 +230,7 @@ export default class GraphSourceStepper extends AStepper implements IHasCycles {
 					const sample = await clusteredQuads(world, asked);
 					return actionOKWithProducts({ ...sample, taskStates: await sampleTaskStates(taskStatesPorts(world), world, sample.clusters) });
 				} catch (err) {
-					if (err instanceof RefusalError) return actionRefused(err.refused, err.remedy);
+					if (err instanceof RefusalError) return refusedResult(err);
 					return actionNotOK(`the clustered sample wasn't read: ${errorDetail(err)}`);
 				}
 			},
@@ -311,7 +310,7 @@ export default class GraphSourceStepper extends AStepper implements IHasCycles {
 			action: async ({ query }) => {
 				const store = this.getWorld().shared.getStore();
 				const page = await readRecordQuery(this.getWorld(), query, (compiled) => store.readRecords(compiled), taskStatesPorts(this.getWorld()));
-				if ("remedy" in page) return actionRefused(page.refused, page.remedy);
+				if ("remedy" in page) return refusedResult(page);
 				return "refused" in page ? actionNotOK(page.refused) : actionOKWithProducts(page);
 			},
 		},

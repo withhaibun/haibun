@@ -7,7 +7,7 @@ import { AccessQuery, HELD_BY, LinkRelations, contextDocumentAddress, declaredEd
 import { CallLinksSchema, RECORD_REL, type TCallLink, type TCallLinks } from "@haibun/core/lib/domains/call-links.js";
 import { typeDescribedBy } from "@haibun/core/lib/domains/hypermedia.js";
 import { persistedDomainOf } from "@haibun/core/lib/domains/domains.js";
-import { HELD_WHILE, REFUSAL_CAUSE, REMEDY, type TRefusalCause } from "@haibun/core/lib/domains/refusal.js";
+import { HELD_WHILE, REFUSAL_CAUSE, type TRefusalCause } from "@haibun/core/lib/domains/refusal.js";
 import { typeCollectionRemedy } from "@haibun/core/lib/domains/references.js";
 import { PAGE_ROWS, pageBound } from "@haibun/core/lib/quad-types.js";
 import { offeredLinksOf, readDeclarationsOf } from "@haibun/core/lib/records/derivations/read-records.js";
@@ -20,6 +20,7 @@ import { recordWithEdges, type TRecordWithEdges } from "@haibun/core/lib/records
 import { readReferenceNaming } from "@haibun/core/lib/records/pipelines/reference-naming.js";
 import type { TTaskStatesPorts } from "@haibun/core/lib/records/pipelines/task-states.js";
 import type { TRemedy } from "@haibun/core/lib/rpc-wire.js";
+import { fieldRefusal } from "@haibun/core/lib/domains/refusal-terms.js";
 import { recordFrame } from "../derivations/record-frame.js";
 
 /** The calls of the instance that serves a record: the step that reads a record with its edges, the step that reads the records of a
@@ -52,8 +53,7 @@ const collectionLinkBy = (method: string, label: string): TCallLink => ({ method
  *  states the record as unheld, with each record that names it through a declared edge, and the collection of its type as the remedy. */
 async function unread(ports: TTaskStatesPorts, { label, id }: TRecordName): Promise<TRefusedRead> {
 	const named = recordOfIri(id);
-	if (named !== undefined && recordIri(label, named.id) === id)
-		return { refused: { cause: REFUSAL_CAUSE.invalid, field: "id", issue: fullIdIssue(id, named.id) }, remedy: { do: REMEDY.edit, field: "id" } };
+	if (named !== undefined && recordIri(label, named.id) === id) return fieldRefusal("id", fullIdIssue(id, named.id));
 	const ref = { persistedAs: label, id };
 	const remedy = typeCollectionRemedy(label);
 	// A type that core's in-memory store holds has the records of the feature in progress.

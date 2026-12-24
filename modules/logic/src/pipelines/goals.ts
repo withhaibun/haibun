@@ -5,6 +5,7 @@
  * same rules. A plan holds between its calls as facts of its own graph: its goal, the principal that began it, and the facts
  * its calls asserted. Its plan is proved again at each call, from the facts that hold then.
  */
+import { refusedResult } from "@haibun/core/lib/rpc-wire.js";
 import type { AStepper, TFeatureStep } from "@haibun/core/lib/steps/domains/stepper.js";
 import { impureProofLines, impureProofs } from "./proof-reads.js";
 import { declaredLineLink } from "@haibun/core/lib/actuality/pipelines/waypoint-cycles.js";
@@ -18,7 +19,6 @@ import { actionNotOK, actionOKWithProducts, actionUnknown } from "@haibun/core/l
 import { itemAt, valueAt } from "@haibun/core/lib/domains/item-at.js";
 import { AccessQuery, SEQ_PATH_LABEL } from "@haibun/core/lib/domains/resources.js";
 import { watchedQueries } from "@haibun/core/lib/actuality/pipelines/waypoint-queries.js";
-import { actionRefused } from "@haibun/core/lib/rpc-wire.js";
 import { readSuiteRuns } from "@haibun/core/lib/records/pipelines/suite-runs.js";
 import type { TTaskStatesPorts } from "@haibun/core/lib/records/pipelines/task-states.js";
 import { requirementVerdicts } from "./requirements.js";
@@ -234,13 +234,13 @@ export async function unificationAt(scope: TGoalScope, parent: TFeatureStep, asO
 	const waypointers = asOf === undefined ? scope.ctx.steppers.filter(providesWaypoints) : [];
 	const entries = (await Promise.all(waypointers.map((stepper) => stepper.waypointEntries(parent)))).flat();
 	const suite = await readSuiteRuns(taskStates);
-	if ("refused" in suite) return actionRefused(suite.refused, suite.remedy);
+	if ("refused" in suite) return refusedResult(suite);
 	const watched = asOf === undefined ? await watchedQueries(storeOf(scope)) : [];
 	const read =
 		asOf === undefined
 			? await requirementVerdicts(scope.reasoner, taskStates, scope.ctx.world.runtime.records, heldDerivations(scope.ctx.registry))
 			: { types: [], requirements: [], tests: [] };
-	if ("refused" in read) return actionRefused(read.refused, read.remedy);
+	if ("refused" in read) return refusedResult(read);
 	const watchedStatements = watched.map(({ address, name, statement, evaluatedBy, verdict }) => ({
 		standingQuery: address,
 		name,

@@ -15,7 +15,8 @@ import { curieOf, NODE_KEY, referencedIds, referencedNames, referenceTo, WRITE_V
 import { ASSERTION_SET_EDGE, ASSERTION_SET_FIELD, attestationId, EARL_ASSERTION_EDGE, EARL_LABEL, EARL_MODE, isQuorumTest } from "../../domains/earl.js";
 import { REFUSAL_CAUSE } from "../../domains/refusal.js";
 import { LinkRelations } from "../../domains/link-relations.js";
-import { CausedRefusal, PROVE_KEY, REMEDY } from "../../transport/domains/rpc-wire.js";
+import { refusalError, CausedRefusal, PROVE_KEY, REMEDY } from "../../transport/domains/rpc-wire.js";
+import { fieldRefusal } from "../../domains/refusal-terms.js";
 import { CALLER_KIND, type TCallAttribution } from "../../domains/capability-context.js";
 
 /** Why the store refuses an attribution a write states: an edge declared `recallBy` that the write leaves out and the store doesn't state
@@ -129,9 +130,8 @@ export function attributedNode(node: TMergeNode, verb: TWriteVerb, declaration: 
 	if (first !== undefined && !writer.asItself) {
 		const reached = unstated.map(([rel, { ranges }]) => `${rel} reaches ${ranges.join(" or ")}`).join(", and ");
 		const [rel] = first;
-		throw new CausedRefusal(
-			{ cause: REFUSAL_CAUSE.invalid, field: rel, issue: ATTRIBUTION_ISSUE.unstated },
-			{ do: REMEDY.edit, field: rel },
+		throw refusalError(
+			fieldRefusal(rel, ATTRIBUTION_ISSUE.unstated),
 			`a ${label} attributes its writer through an edge this write leaves out: ${reached}. The store states a writer that proved its key where the edge reaches a principal; write it as the actor the edge names`,
 		);
 	}
@@ -155,9 +155,8 @@ export function unattributedRefusal(name: TRecordName, edges: TAttributingEdges 
 	const [first] = missing;
 	if (first === undefined) return undefined;
 	const [rel] = first;
-	return new CausedRefusal(
-		{ cause: REFUSAL_CAUSE.invalid, field: rel, issue: ATTRIBUTION_ISSUE.unstated },
-		{ do: REMEDY.edit, field: rel },
+	return refusalError(
+		fieldRefusal(rel, ATTRIBUTION_ISSUE.unstated),
 		`${name.label} "${name.id}" names whoever made it through ${missing.map(([r]) => r).join(", ")}, which this write of a new record leaves out. Leave its id out, and the store states its maker`,
 	);
 }
@@ -217,10 +216,7 @@ function attributedEarl(node: TMergeNode, verb: TWriteVerb, writer: TWriter, cal
 	const byPrincipal = principal === undefined ? undefined : { label: PRINCIPAL_LABEL, id: principal };
 	const updates = verb === WRITE_VERB.update;
 	if (statedBy.length === 0 && byPrincipal === undefined && !updates)
-		throw new CausedRefusal(
-			{ cause: REFUSAL_CAUSE.invalid, field: by, issue: "the instance acting as itself doesn't hold a principal, so it names its assertor" },
-			{ do: REMEDY.edit, field: by },
-		);
+		throw refusalError(fieldRefusal(by, "the instance acting as itself doesn't hold a principal, so it names its assertor"));
 	if (!attribution.asItself && byPrincipal !== undefined && statedBy.length > 0) {
 		const expected = curieOf(byPrincipal);
 		const stated = statedBy.map(curieOf);
