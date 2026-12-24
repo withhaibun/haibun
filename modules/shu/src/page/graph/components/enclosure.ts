@@ -1,5 +1,5 @@
 // The polymorphic's group-enclosure subsystem: the translucent type-coloured box + wire border + area title drawn around each
-// group's members (the 3D read of the SVG group box), plus the per-group ring anchors + footprint radii that drive the
+// group's members, plus the per-group ring anchors + footprint radii that drive the
 // cohesion force. The boxes only ever TRACK the settled members: they never trigger a relayout, so the layout the user
 // got is the layout that stays; geometry is drawn once after a data settle, not every frame.
 //
@@ -32,7 +32,7 @@ import { groupCellSize } from "../derivations/group-grid.js";
 import { FOCUS_RENDER_ORDER } from "../controllers/focus-controller.js";
 
 // Group enclosures: each group's members cohere toward a ring anchor (pure math in @haibun/shu/graph/grouping.ts), then a
-// translucent type-coloured box with a wire border is drawn around them: the 3D read of the SVG group box.
+// translucent type-coloured box with a wire border is drawn around them.
 export const ENCLOSURE_FILL_OPACITY = 0.07;
 export const ENCLOSURE_EDGE_OPACITY = 0.55;
 export const ENCLOSURE_RENDER_ORDER = -1; // behind nodes/edges; depthWrite is off so it never occludes them

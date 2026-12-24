@@ -5,8 +5,7 @@
 import type { FGNode } from "../domains/graph-types.js";
 import type { TDrawn, TGraphRenderer } from "../ports.js";
 
-/** One sentence describing a drawn graph, with per-type counts: the shared text the SVG still's `<desc>` and the
- *  accessible document's status line both use, so every medium describes the graph in the same words. */
+/** One sentence describing a drawn graph, with the count of each type, which the accessible document's status line states. */
 export function graphSummary({ nodes, links }: TDrawn): string {
 	const counts = new Map<string, number>();
 	for (const n of nodes) {

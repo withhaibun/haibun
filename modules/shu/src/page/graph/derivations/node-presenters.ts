@@ -3,7 +3,7 @@
  * each node off to `presenterForType(node.type)`. A table keyed by @type with a capability-driven DEFAULT covers
  * the types it doesn't list, so this is hypermedia-led (a node's declared rels/capabilities pick its mark) with per-type
  * overrides, not a hardcoded type enumeration. Pure + fail-fast (assertNodeMark checks every mark). The colour is
- * the shared per-type colour (one source of truth across 3D + SVG); the paints translate the mark to their medium.
+ * the shared per-type colour, and the paints translate the mark to their medium.
  */
 import { colorForType } from "./type-colors.js";
 import { CLASS_LABEL, LinkRelations, PROPERTY_LABEL } from "@haibun/core/lib/domains/resources.js";
