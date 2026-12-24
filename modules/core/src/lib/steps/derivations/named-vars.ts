@@ -179,11 +179,6 @@ export function phraseMatch(phrase: string, line: string): TPhraseMatch | undefi
 	return { values: stepValuesMap === undefined ? {} : matchedValues(matched, copiedValues(stepValuesMap)), written, options: stated };
 }
 
-export function getNamedMatches(regexp: RegExp, what: string) {
-	const named = regexp.exec(what);
-	return named?.groups;
-}
-
 /** A bare term's origin and term: an environment variable written `$NAME$`; a literal, which is a number, a duration or a term
  *  that starts with a symbol, as JSON and a CSS selector do; or a defined name. */
 function bareTerm(ph: TStepValue, t: string): void {

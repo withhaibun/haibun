@@ -157,7 +157,7 @@ export function causeSaid(refused: TRefusalCause): string {
 			const { witness } = refused;
 			return "statedBy" in witness
 				? `the claim is ${refused.verdict}: the records make ${addressSaid(witness.individual)} a member of both ${witness.disjoint.join(" and ")}, and those two classes are disjoint (${statedBySaid(witness.statedBy)})`
-				: `the claim ${witness.subsumption} is ${refused.verdict}${witness.members.length === 0 ? "" : `: ${witness.members.map(addressSaid).join(", ")} are in the narrower class and not in the wider one`}`;
+				: `${subsumptionVerdictClause(witness.subsumption, refused.verdict)}${witness.members.length === 0 ? "" : `: ${witness.members.map(addressSaid).join(", ")} are in the narrower class and not in the wider one`}`;
 		}
 		case REFUSAL_CAUSE.stated:
 			return `a party outside this instance refused with HTTP status ${refused.status} and code ${refused.code}`;

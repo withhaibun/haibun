@@ -272,12 +272,6 @@ function callPosition({ module, line, column }: TCallSite): TSourcePosition {
 	return { file: path.resolve(path.dirname(built), pathOf(entry.originalSource)), line: entry.originalLine + 1, column: entry.originalColumn + 1 };
 }
 
-/** Returns the source line of a call, with its package and its path from its repository's top. */
-export function callLocation(site: TCallSite): TDeclaredSource {
-	const { file, line } = callPosition(site);
-	return declaredSource(file, line);
-}
-
 /** The separator of a package's name and a path within it. */
 const SEP = "/";
 /** The prefix of a scoped package's name, whose name holds two segments. */

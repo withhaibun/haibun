@@ -73,7 +73,6 @@ export type TSuiteFeature = z.infer<typeof SuiteFeatureSchema>;
 
 /** A waypoint a config's run reached: the config, the waypoint's outcome as a line states it, the outcome of its proof and when it was recorded. */
 export const SuiteWaypointSchema = z.object({ config: z.string(), waypoint: z.string(), outcome: EarlOutcomeSchema, at: z.string() }).strict();
-export type TSuiteWaypoint = z.infer<typeof SuiteWaypointSchema>;
 
 /** What a suite's store holds of its runs: its configs by the ids of their test subjects, each feature of each and each waypoint it reached. */
 export const SuiteRunsSchema = z.object({ configs: z.array(z.string()), features: z.array(SuiteFeatureSchema), waypoints: z.array(SuiteWaypointSchema) }).strict();

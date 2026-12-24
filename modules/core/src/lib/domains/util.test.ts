@@ -13,14 +13,6 @@ import { itemAt } from "../domains/item-at.js";
 import { TEST_STEP } from "../test/test-step.js";
 import { declareSteps } from "../steps/domains/stepper.js";
 
-describe("isLowerCase", () => {
-	it("is lower case", () => {
-		expect(util.isLowerCase("a")).toBe(true);
-		expect(util.isLowerCase("A")).toBe(false);
-		expect(util.isLowerCase("0")).toBe(false);
-	});
-});
-
 describe("findStepperFromOptions", () => {
 	const TestOptionsStepper = class TestOptionsStepper extends AStepper implements IHasOptions {
 		description = "A stepper with options A and B.";

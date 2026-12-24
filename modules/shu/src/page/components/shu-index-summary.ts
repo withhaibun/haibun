@@ -22,7 +22,6 @@ import { joined } from "./joined.js";
 import { countRef, typeRef } from "./shu-ref.js";
 import { resolveLayout } from "../derivations/index-layout.js";
 import { indexOrder, orderText, subSearchesOf } from "../derivations/index-query.js";
-import type { TAccessScope } from "../derivations/access.js";
 import type { TViewQuery } from "../domains/view-query.js";
 import { pageConcern, type TPageConcern } from "../../domains/concern-targets.js";
 
@@ -36,9 +35,6 @@ export const summaryPartKey = ({ concern, key }: TPageConcern): string => {
 	const local = concern.slice(concern.indexOf(":") + 1);
 	return key === undefined ? local : `${local}-${key}`;
 };
-
-/** What the index found, which the summary states after the search: the count, and the access of the records the index holds. */
-export type TIndexFound = { total: TCounted; access?: TAccessScope };
 
 /** The count of what the index found, in words with its unit, as a link to the query it counts. The index's head, its spine and the
  *  settings read the count through this, so the one count states everywhere. `shown` is how many of the counted records a page holds

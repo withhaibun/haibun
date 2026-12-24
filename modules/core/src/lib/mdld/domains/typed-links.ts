@@ -99,18 +99,6 @@ export function locatedAtOf(locating: readonly TLocator[]): TLinkVocabulary["loc
 	};
 }
 
-/** A typed link as a text writes it: its link text, the rel its text states after a colon, the words before the colon, and its href. */
-export const TypedLinkSchema = z.object({
-	text: z.string().describe("The link text as written."),
-	rel: z.string().optional().describe("The rel the text states after its colon; an untyped link states `mentions`."),
-	linkText: z.string().optional().describe("The words before the colon, which render."),
-	href: z.string().describe("The link's destination."),
-});
-export type TTypedLink = z.infer<typeof TypedLinkSchema>;
-
-/** What a `#Type:id` href names: an individual, with the part of it `:~:` names, a Web Annotation selector. */
-export const RecordAnchorSchema = IndividualAddressSchema.extend({ anchor: PartSchema.optional().describe("The part of the record the href names.") });
-
 /** A record a text declares in a row: its type, its id, each field the row states by the field's name, and the record the enclosing row
  *  declares, which the record is part of. */
 export const DeclaredRowSchema = IndividualAddressSchema.extend({

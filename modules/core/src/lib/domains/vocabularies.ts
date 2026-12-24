@@ -249,7 +249,6 @@ export const AS_PERSON = "as:Person" as const;
 export const AS_ORDERED_COLLECTION = "as:OrderedCollection" as const;
 export const AS_PAGE = "as:Page" as const;
 export const AS_PREFERRED_USERNAME = "as:preferredUsername" as const;
-export const AS_PUBLIC = "as:Public" as const;
 /** The Public collection by its full IRI, as an activity addresses it in `to` or `cc`. */
 export const AS_PUBLIC_COLLECTION = `${NAMESPACE.as}Public` as const;
 export const AS_PUBLISHED = "as:published" as const;
@@ -490,7 +489,6 @@ export const SCHEMA_EVENT_SCHEDULED = "schema:EventScheduled" as const;
 export const SCHEMA_EVENT_STATUS = "schema:eventStatus" as const;
 export const SCHEMA_EXCEPT_DATE = "schema:exceptDate" as const;
 export const SCHEMA_FAILED_ACTION_STATUS = "schema:FailedActionStatus" as const;
-export const SCHEMA_HOW_TO = "schema:HowTo" as const;
 export const SCHEMA_INSTRUMENT = "schema:instrument" as const;
 export const SCHEMA_IS_PART_OF = "schema:isPartOf" as const;
 /** The inverse of schema:isPartOf: the things that are part of a thing. */

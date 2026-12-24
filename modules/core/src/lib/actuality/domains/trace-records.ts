@@ -28,7 +28,6 @@ export const SourceVersionSchema = PersistedVertexSchema.extend({
 	[SOURCE_VERSION_FIELD.digest]: z.string().min(1),
 	[SOURCE_VERSION_FIELD.generatedAtTime]: z.iso.datetime(),
 });
-export type TSourceVersion = z.infer<typeof SourceVersionSchema>;
 
 export const STORE_READ_FIELD = { id: "id", key: "key", writtenBy: "writtenBy", generatedAtTime: "generatedAtTime" } as const;
 /** The edge of a store read to the level record of the feature that read the key. */
@@ -59,7 +58,6 @@ export const BackgroundLinesSchema = PersistedVertexSchema.extend({
 	[BACKGROUND_LINES_FIELD.digest]: z.string().min(1),
 	[BACKGROUND_LINES_FIELD.generatedAtTime]: z.iso.datetime(),
 });
-export type TBackgroundLines = z.infer<typeof BackgroundLinesSchema>;
 
 export const TRACE_RECORD_DOMAINS: TDomainDefinition[] = [
 	declareDomain({

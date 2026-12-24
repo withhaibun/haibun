@@ -101,11 +101,6 @@ export function getActionable(value: string) {
 	return value.replace(/;;.*/, "").trim();
 }
 
-// from https://stackoverflow.com/questions/1027224/how-can-i-test-if-a-letter-in-a-string-is-uppercase-or-lowercase-using-javascrip
-export function isLowerCase(str: string) {
-	return str.toLowerCase() && str !== str.toUpperCase();
-}
-
 /** An error that states what a command, a config or a feature got wrong, so a report states its message without the stack of where it
  *  was read. */
 export class Refused extends Error {}
@@ -366,18 +361,6 @@ export const optionOrError = (val: string, options: string[]) => {
 	}
 	return { result: val };
 };
-
-export function trying<TResult>(fun: () => void): Promise<Error | TResult> {
-	return new Promise((resolve, reject) => {
-		try {
-			const res = <TResult>fun();
-			return resolve(res);
-		} catch (e: unknown) {
-			// https://kentcdodds.com/blog/get-a-catch-block-error-message-with-typescript
-			return reject(asError(e));
-		}
-	});
-}
 
 export function asError(e: unknown): Error {
 	return typeof e === "object" && e !== null && "message" in e && typeof e.message === "string" ? (e as Error) : new Error(String(e));

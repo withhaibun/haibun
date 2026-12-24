@@ -2,7 +2,7 @@ import { describe, it, test, expect } from "vitest";
 
 import { OK, Origin } from "../../domains/protocol.js";
 import { AStepper } from "../domains/stepper.js";
-import { getNamedMatches, leadingLiteral, lineOfCall, mapInputToStepValues, namedInterpolation, phraseMatch, statesText, undeclaredParameterRefusal } from "./named-vars.js";
+import { leadingLiteral, lineOfCall, mapInputToStepValues, namedInterpolation, phraseMatch, statesText, undeclaredParameterRefusal } from "./named-vars.js";
 import { onOneLine } from "../domains/quoted-term.js";
 import { statementList } from "./statement-ast.js";
 import { Resolver } from "../../actuality/pipelines/resolver.js";
@@ -18,12 +18,6 @@ import { declareSteps } from "../domains/stepper.js";
 
 /** The values `line` gives the placeholders of `phrase`, or undefined where it doesn't match. */
 const valuesIn = (phrase: string, line: string) => phraseMatch(phrase, line)?.values;
-
-describe("namedMatches", () => {
-	it("gets named matches", () => {
-		expect(getNamedMatches(/^(?<one>.*?) is (?<two>.*?)$/, "It is set")).toEqual({ one: "It", two: "set" });
-	});
-});
 
 describe("namedInterpolation regexes", () => {
 	test("regexes single", () => {

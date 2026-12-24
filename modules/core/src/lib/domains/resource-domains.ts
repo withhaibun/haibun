@@ -309,7 +309,6 @@ const PassageNoteSchema = AnnotatedPassageSchema.extend({
 export const PassageTaggingSchema = AnnotatedPassageSchema.extend({
 	concept: z.string().min(1).describe("The id of the Concept that tags the passage, which the store holds."),
 }).strict();
-export type TPassageTagging = z.infer<typeof PassageTaggingSchema>;
 
 // U-DECISION: a passage tagging is the annotate act's value with a concept in place of a note's text, since a W3C Web Annotation's body is a
 // note's text, or a concept where the annotation is motivated by tagging. The anchor of a passage states the digest of the Body that quotes

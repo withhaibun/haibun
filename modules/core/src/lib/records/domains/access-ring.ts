@@ -23,7 +23,6 @@ const STORE_ACCESS_DOMAIN = "store-access";
 /** Whether an entry in the access ring came from a read or a write. */
 export const ACCESS_KIND = { read: "read", write: "write" } as const;
 export const AccessKindSchema = z.enum([ACCESS_KIND.read, ACCESS_KIND.write]);
-export type TAccessKind = z.output<typeof AccessKindSchema>;
 
 /** Which access kinds a recency query reads. */
 export const ACCESS_SCOPE = { both: "both", reads: "reads", writes: "writes" } as const;

@@ -22,7 +22,6 @@ export const RevisionSchema = PersistedVertexSchema.extend({
 	/** The part's fields as the store held them before the edit, as JSON. */
 	fields: z.string(),
 });
-export type TRevision = z.infer<typeof RevisionSchema>;
 
 /** One record per statement a reading made: an edge it stated, an individual it wrote, or a reference it wrote in place of a record
  *  the store didn't hold, with the record of the document that declares it where the text's link names one (`isDefinedBy`). A later reading of the same source reads these records back to undo the reading, and a lookup reads them to

@@ -57,7 +57,6 @@ export type TTaskEdge = z.infer<typeof TaskEdgeSchema>;
 /** A prerequisite the read didn't return as a task: a record the store holds only as a reference, or doesn't hold. A prerequisite of a type that states no actionStatus
  *  isn't one. */
 export const UnresolvedPrerequisiteSchema = z.object({ task: IndividualAddressSchema, prerequisite: IndividualAddressSchema });
-export type TUnresolvedPrerequisite = z.infer<typeof UnresolvedPrerequisiteSchema>;
 
 /** The latest verdict of a test, an EARL TestCase, that the read returned, from its latest assertion at the reader's level, and
  *  whether an invalidation flags that assertion. */

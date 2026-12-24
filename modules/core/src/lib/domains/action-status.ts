@@ -92,9 +92,3 @@ export const isUnfinished = (value: string): boolean => {
 	const status = actionStatusOf(value);
 	return status !== undefined && (UNFINISHED_STATUSES as readonly string[]).includes(status);
 };
-
-/** Whether `value` names a status of an action that has ended. */
-export const isEnded = (value: string): boolean => {
-	const status = actionStatusOf(value);
-	return status !== undefined && (ENDED_STATUSES as readonly string[]).includes(status);
-};

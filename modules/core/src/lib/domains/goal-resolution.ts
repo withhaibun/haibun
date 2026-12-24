@@ -34,9 +34,6 @@ declare module "./domains.js" {
 	}
 }
 
-/** The source of a step that doesn't take a domain, which the chain view draws as the origin of its edge. */
-export const SOURCE_DOMAIN = "∅";
-
 /** A composite field's binding: a fact, a value a caller supplies, or the bindings of a composite's own fields. */
 /** A composite field's domain, or empty for a primitive field that doesn't state one. */
 export const FieldDomainSchema = DomainKeySchema.or(z.literal(""));
@@ -160,11 +157,9 @@ export const GOAL_HOLDS =
 
 /** The classes of a criterion: a requirement, whose verdict its parts state, and a test case, judged by its own latest verdict. */
 export const CRITERION_CLASS = { requirement: "TestRequirement", testCase: "TestCase" } as const;
-export type TCriterionClass = (typeof CRITERION_CLASS)[keyof typeof CRITERION_CLASS];
 
 /** A target a requirement conforms to: its record, and the link of the file it names where the instance holds that file. */
 export const CriterionTargetSchema = z.object({ record: IndividualAddressSchema, source: SourceLinkSchema.optional() }).strict();
-export type TCriterionTarget = z.infer<typeof CriterionTargetSchema>;
 
 /** A criterion of the unification: its address, a stored record's typed CURIE; the stored record where it is one; its class;
  *  its kind, where it is a test case; its name; its verdict; and whether an invalidation flags its assertion or one of its tests'. A

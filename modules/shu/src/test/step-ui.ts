@@ -86,8 +86,6 @@ export const lacksTextOf = (target: string, expected: string, container?: string
 export const lacksText = (target: string, text: string, container?: string): string => lacksTextOf(target, literalTerm(text, undefined), container);
 /** Waits until the element `target` names reads `expected` whole, a quoted text or a variable, within `container` where one is named. */
 export const readsTextOf = (target: string, expected: string, container?: string): string => settles(readAtOnce.readsText(target, expected), container);
-/** Waits until the element `target` names reads other than `expected`, within `container` where one is named. */
-export const readsOtherThanOf = (target: string, expected: string, container?: string): string => settles(`not that ${readAtOnce.readsText(target, expected)}`, container);
 /** Waits until the form value of the element `target` names is `expected`, a quoted text or a variable. */
 export const valueIs = (target: string, expected: string): string => settles(`variable ${readTerm(target)}.value is ${expected}`);
 /** Waits until `target` names at least `count` elements. */

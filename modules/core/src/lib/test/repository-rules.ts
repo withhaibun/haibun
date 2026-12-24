@@ -45,6 +45,7 @@ export const GrantsFileSchema = z
 			z.object({ component: z.object({ target: z.string(), allows: ComponentDelegationSchema.shape.allows, because: z.string() }) }),
 		]),
 	);
+import { unnamedExportsIn } from "./export-rules.js";
 import { parsedSources, sourceFiles, TEST_MODULE, typescriptFiles, type TPackages, type TSources } from "./repository-files.js";
 import {
 	declaredSteps,
@@ -127,7 +128,7 @@ export type TRepositoryRules = {
 	/** The roots of the prose the Writing rules read, and the paths they leave out, such as a person's documents in progress. */
 	prose: { roots: readonly string[]; exclude: readonly RegExp[] };
 	/** The names of the applications and organizations that build on the repository, which its files don't name, where it is a
-	 *  library. The rules test that states them is the one file that names them. */
+	 *  library. Their own rules check its exports, which they read. The rules test that states them is the one file that names them. */
 	downstreamNames?: readonly string[];
 	/** The git pathspecs of the configs the repository tracks, each of which leaves a secret's value empty, as the environment sets it. */
 	configFiles: readonly string[];
@@ -236,6 +237,11 @@ export function describeRepositoryRules(rules: TRepositoryRules): void {
 			it("states the environment of each program a source starts, which otherwise holds what a launcher handed this process alone", () => {
 				expect(described(unstatedEnvFindings(sources)), "pass `env: shellEnvironment()`, or the environment the program is given").toEqual([]);
 			});
+			// The repositories built on a library read its exports, so each of them checks the library's exports with its own.
+			if (rules.downstreamNames === undefined && scoped === undefined)
+				it("exports a name only where another line names it, in this repository and in each it builds on", () => {
+					expect(described(unnamedExportsIn(repository, [{ repository, roots: rules.codeRoots }, ...rules.declaredWith])), "remove the declaration").toEqual([]);
+				});
 			const { routeMounters, envReaders, callPrimitives, levelComparisons } = rules;
 			it("imports each call primitive only in the boundaries its callPrimitives entry lists", () => {
 				expectListed(Object.values(callPrimitives).flat(), "each callPrimitives entry");

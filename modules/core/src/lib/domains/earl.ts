@@ -212,7 +212,6 @@ export const TestCaseSchema = PersistedVertexSchema.extend({
 export const EARL_RESULT_EDGE = { pointer: "pointers" } as const;
 
 export const PointerSchema = PersistedVertexSchema.extend({ id: z.string(), expression: z.string(), generatedAtTime: z.string() });
-export type TPointer = z.infer<typeof PointerSchema>;
 
 export const TestResultSchema = PersistedVertexSchema.extend({
 	id: z.string(),
