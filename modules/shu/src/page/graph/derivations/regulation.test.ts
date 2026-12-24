@@ -1,7 +1,7 @@
 // The scene regulates its own decorative motion the way actuality's health monitor regulates actuality: a rolling window,
 // a threshold, a signal under cooldown. These cases hold the arithmetic and the discipline.
 import { describe, expect, it } from "vitest";
-import { DEFAULT_REGULATION_THRESHOLDS, describeRegulation, evaluateRegulation, medianOf, newRegulationState, recordFrameTime, type TRegulationThresholds } from "./regulation.js";
+import { describeRegulation, evaluateRegulation, medianOf, newRegulationState, recordFrameTime, type TRegulationThresholds } from "./regulation.js";
 
 const thresholds: TRegulationThresholds = { windowSamples: 5, decorativeShareLimit: 0.05, beatsPerSecond: 10, cooldownMs: 10_000 };
 
@@ -53,9 +53,5 @@ describe("the breath's limit", () => {
 		recordFrameTime(state, 16, thresholds.windowSamples);
 		expect(evaluateRegulation(state, thresholds, 30_000), "still over, already resting: it doesn't send a new signal").toBeUndefined();
 		expect(describeRegulation(signal as NonNullable<typeof signal>)).toBe("the breath rests: it would take 16% of wall time at 16.0 ms a frame");
-	});
-
-	it("defaults: five samples, a twentieth of wall time, ten beats a second from the breath's own cadence", () => {
-		expect(DEFAULT_REGULATION_THRESHOLDS).toEqual({ windowSamples: 5, decorativeShareLimit: 0.05, beatsPerSecond: 10, cooldownMs: 10_000 });
 	});
 });

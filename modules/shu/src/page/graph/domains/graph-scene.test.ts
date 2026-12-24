@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { assertNodeMark, boxRequiresZExtentRefusal, imageRequiresSrcRefusal, MARK_KINDS, missingColorRefusal, type NodeMark, unknownKindRefusal } from "./graph-scene.js";
+import { assertNodeMark, boxRequiresZExtentRefusal, imageRequiresSrcRefusal, missingColorRefusal, type NodeMark, unknownKindRefusal } from "./graph-scene.js";
 
 const mark = (over: Partial<NodeMark> = {}): NodeMark => ({ id: "n", type: "T", kind: "chip", label: "x", color: "#abc", ...over });
 
@@ -24,9 +24,5 @@ describe("graph-scene vocabulary (backend-neutral, fail-fast)", () => {
 
 	it("requires image marks to carry a src", () => {
 		expect(() => assertNodeMark(mark({ kind: "image" }))).toThrow(imageRequiresSrcRefusal("n"));
-	});
-
-	it("exposes the closed mark-kind set", () => {
-		expect([...MARK_KINDS]).toEqual(["chip", "square", "lozenge", "box", "image", "mesh", "marker"]);
 	});
 });

@@ -98,10 +98,7 @@ describe("the base sheet", () => {
 				"bg-soft",
 				"bg-elevated",
 				"bg-input",
-				"bg-input-focus",
-				"bg-info-card",
 				"accent-soft",
-				"pred-soft",
 				"bg-error-soft",
 				"bg-success-soft",
 				"bg-warn-soft",
@@ -115,10 +112,8 @@ describe("the base sheet", () => {
 				contrast("border-strong", background, 3);
 			}
 			for (const status of ["error", "success", "warn", "info"]) contrast(status, `bg-${status}-soft`, 4.5);
-			contrast("pred", "pred-soft", 4.5);
 			contrast("accent-fg", "accent", 4.5);
 			contrast("accent-fg", "private", 4.5);
-			contrast("info-fg", "info", 4.5);
 		});
 	});
 });

@@ -75,10 +75,6 @@ describe("each event", () => {
 		expect(currentSubject(transition(cleared, update(SCOPE.actionsBar, ANSWER))), "a session restored after it doesn't become active").toEqual(EMAIL.record);
 		expect(transition(INITIAL_SUBJECT, { type: "clear", scope: SCOPE.actionsBar }), "a scope without an entry is unchanged").toBe(INITIAL_SUBJECT);
 	});
-
-	it("lists every event it takes", () => {
-		expect([...SUBJECT_EVENTS]).toEqual(["activate", "update", "clear", "open", "close"]);
-	});
 });
 
 describe("the active entry", () => {
