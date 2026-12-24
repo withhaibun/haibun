@@ -12,7 +12,7 @@ import { actingFor, assumedWriteRefusal, attributedFor, callAssuming, callAttrib
 import { attributedWrite, attributingRelsOf, reattributionRefusal, recallRefusal, recallRelsOf, unattributedRefusal, writerOf } from "../../records/derivations/recall.js";
 import { EARL_LABEL } from "../../domains/earl.js";
 import { automaticClaims, refuseCorrectedClaims } from "../../records/pipelines/corrections.js";
-import { boundingEdgesOf, levelBoundBreach, levelBreachRefused, type THeldBound } from "../../records/derivations/level-bounds.js";
+import { boundingEdgesOf, levelBoundBreach, levelBreachRefused, opensHeld, type THeldBound } from "../../records/derivations/level-bounds.js";
 import { audienceWrites } from "../../records/derivations/audience-writes.js";
 import * as z from "zod";
 import { schemaRecord } from "../../domains/json-text.js";
@@ -37,7 +37,7 @@ import {
 import type { IQuadLayer, IQuadStore, TFederatedGraphSource, TStoreLevels } from "../ports.js";
 import { STORE_WIDE, type TStoreObserver } from "../../actuality/domains/feature-trace.js";
 import { graphKeyOf, readKeysOf } from "../../actuality/derivations/store-keys.js";
-import { AccessLevelSchema, AccessQuery, HELD_BY, LinkRelations, type AccessLevel, type AccessQueryLevel } from "../../domains/resources.js";
+import { Access, AccessLevelSchema, AccessQuery, HELD_BY, LinkRelations, type AccessLevel, type AccessQueryLevel } from "../../domains/resources.js";
 import { storedFieldsOf } from "../../records/derivations/bodies.js";
 import { withBodies } from "../../records/derivations/unit-bodies.js";
 import { anchorWrites, assertAnchorsCurrent, heldDigestIn } from "../../records/pipelines/anchor-digests.js";
@@ -333,20 +333,25 @@ export class QuadStore extends OwnLayerStore implements IQuadStore {
 		const breach = levelBoundBreach(parts, {
 			levelOf: (name) => (this.holdsRead(name) ? this.heldLevelOf(name) : backed.get(curieOf(name))),
 			heldLevelOf: (name) => this.recordLevelOf(name),
-			heldBounds: (name) => this.heldBounds(name),
+			heldBounds: (name) => this.heldBounds(name, backed),
 		});
 		if (breach !== undefined) throw levelBreachRefused(breach);
 	}
 
-	/** The bounding edges of a unit that reach a record a backing store holds. */
-	private backedBounds = ({ parts }: TStatedUnit): TUnitEdge[] => boundingEdgesOf(parts).filter(({ label }) => this.storeFor(label) !== undefined);
+	/** The records of a backing store that bound the levels of a unit: each that a bounding edge the unit states reaches, and each that a
+	 *  bounding edge this store's own layer holds reaches, of a part the unit opens. */
+	private backedBounds(unit: TStatedUnit): TRecordName[] {
+		if (this.chain.routing.size === 0 || !unit.parts.some(({ label }) => this.boundingRels(label).size > 0)) return [];
+		const opened = this.writableOwnUnit(unit).parts.filter((part) => opensHeld(part, this.recordLevelOf(part)));
+		return [...boundingEdgesOf(unit.parts), ...opened.flatMap((part) => this.heldBoundingEdges(part))].filter(({ label }) => this.storeFor(label) !== undefined);
+	}
 
-	/** Returns the level of each record of a backing store a unit's bounding edges reach, where the caller reads it, by its typed CURIE. */
+	/** Returns the level of each record of a backing store that bounds a unit's levels, where the caller reads it, by its typed CURIE. */
 	private async backedLevels(unit: TStatedUnit): Promise<ReadonlyMap<string, AccessLevel>> {
 		const levels = new Map<string, AccessLevel>();
-		for (const edge of this.backedBounds(unit)) {
-			const level = await this.storeFor(edge.label)?.get(edge.id, LinkRelations.ACCESS_LEVEL.rel, edge.label);
-			if (level !== undefined && level !== null) levels.set(curieOf(edge), AccessLevelSchema.parse(level));
+		for (const name of this.backedBounds(unit)) {
+			const level = await this.storeFor(name.label)?.get(name.id, LinkRelations.ACCESS_LEVEL.rel, name.label);
+			if (level !== undefined && level !== null) levels.set(curieOf(name), AccessLevelSchema.parse(level));
 		}
 		return levels;
 	}
@@ -538,14 +543,25 @@ export class QuadStore extends OwnLayerStore implements IQuadStore {
 		return unheld;
 	}
 
-	/** Returns the bounding edges this store's own layer holds of the record `name`, each with the level the layer holds its target at. */
-	private heldBounds({ label, id }: TRecordName): THeldBound[] {
-		const edges = this.partDeclaration(label)?.edges;
-		return [...this.quads.ofSubject(label, id)].flatMap(({ objectType, object, predicate }) => {
-			if (objectType === undefined || edges?.[predicate]?.boundsLevel !== true) return [];
-			const target = { label: objectType, id: String(object) };
-			const level = this.recordLevelOf(target);
-			return level === undefined ? [] : [{ ...target, rel: predicate, level, read: this.holdsRead(target) }];
+	/** The relations a type declares `boundsLevel`. */
+	private boundingRels(label: string): ReadonlySet<string> {
+		return new Set(Object.entries(this.partDeclaration(label)?.edges ?? {}).flatMap(([rel, { boundsLevel }]) => (boundsLevel ? [rel] : [])));
+	}
+
+	/** Returns the bounding edges this store's own layer holds of the record `name`. */
+	private heldBoundingEdges({ label, id }: TRecordName): (TRecordName & { rel: string })[] {
+		const bounding = this.boundingRels(label);
+		return [...this.quads.ofSubject(label, id)].flatMap(({ objectType, object, predicate }) =>
+			objectType === undefined || !bounding.has(predicate) ? [] : [{ label: objectType, id: String(object), rel: predicate }],
+		);
+	}
+
+	/** Returns the bounding edges this store's own layer holds of the record `name`, each with the level its target is held at: in this layer, or
+	 *  in its backing store, from `backed`. A target of a level that isn't read bounds the record as a private one does. */
+	private heldBounds(name: TRecordName, backed: ReadonlyMap<string, AccessLevel>): THeldBound[] {
+		return this.heldBoundingEdges(name).map((edge) => {
+			const level = this.recordLevelOf(edge) ?? backed.get(curieOf(edge));
+			return { ...edge, level: level ?? Access.private, read: this.holdsRead(edge) || backed.has(curieOf(edge)) };
 		});
 	}
 

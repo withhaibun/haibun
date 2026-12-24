@@ -8,8 +8,9 @@ import { QuadStore, newStoreChain } from "./quad-store.js";
 import { describe, expect, it } from "vitest";
 import { Access, AccessQuery, LinkRelations, type AccessLevel } from "../../domains/resources.js";
 import { ACCESS_SCOPE } from "../../records/domains/access-ring.js";
-import { readAction } from "../../domains/actions.js";
+import { actionsToReadAndWrite, readAction } from "../../domains/actions.js";
 import { accessBound, callerAt, runInCall } from "../../domains/capability-context.js";
+import { AN_UNREAD_RECORD, WIDER_THAN_EDGE_TARGET } from "../../records/derivations/level-bounds.js";
 import { edgeDeclarationsOf } from "../../records/derivations/edge-declarations.js";
 import { referenceTo } from "../../records/domains/unit.js";
 import { storeDeclaring, TEST_LEVELS } from "../../test/declared-types.js";
@@ -80,5 +81,26 @@ describe("a read confined to the types a component's delegation names", () => {
 		expect(privateTypes(whole), "a caller without the confinement").toEqual(["Email", "Note", "Part"]);
 		expect(privateTypes(seen)).toEqual(["Email"]);
 		expect(new Set(seen.filter((q) => q.namedGraph === "Note").map((q) => q.subject))).toEqual(new Set(["public", "opened"]));
+	});
+});
+
+describe("a record that targets one a backing store holds", () => {
+	it("isn't opened past its target by a write that states its level alone, and doesn't name a target its writer doesn't read", async () => {
+		const target = LinkRelations.TARGET.rel;
+		const types = { Tagging: { edges: edgeDeclarationsOf({ [target]: { range: "Email", boundsLevel: true } }) }, Email: {} };
+		const [store, backing] = [storeDeclaring(types, LEVELS), storeDeclaring(types, LEVELS)];
+		await store.registerStore(backing, ["Email"]);
+		await store.merge({ "@type": "Email", id: "mail", accessLevel: Access.private });
+		await store.merge({ "@type": "Tagging", id: "tag", accessLevel: Access.private, [target]: referenceTo("Email", "mail") });
+		const opened = () => store.merge({ "@type": "Tagging", "@id": "tag", accessLevel: Access.public });
+		const caller = (reads: { reads?: string[] }) => callerAt({ held: actionsToReadAndWrite(Access.private, [...ACCESS_BROADEST_FIRST]), principal: undefined, ...reads });
+		const [reader, ofTags] = [caller({}), caller({ reads: ["Tagging"] })];
+		await expect(runInCall(reader, opened)).rejects.toThrow(WIDER_THAN_EDGE_TARGET);
+		const unread = runInCall(ofTags, opened);
+		await expect(unread).rejects.toThrow(AN_UNREAD_RECORD);
+		await expect(unread).rejects.not.toThrow("mail");
+		await store.merge({ "@type": "Email", id: "mail", accessLevel: Access.public });
+		await runInCall(reader, opened);
+		expect(await store.get("tag", LinkRelations.ACCESS_LEVEL.rel, "Tagging"), "a tag on a public record").toBe(Access.public);
 	});
 });
