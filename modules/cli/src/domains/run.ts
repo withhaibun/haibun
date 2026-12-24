@@ -9,7 +9,7 @@ import { LEVEL_STATUS } from "@haibun/core/lib/actuality/domains/level-status.js
 import { StepFailureSchema } from "@haibun/core/lib/actuality/domains/step-failure.js";
 import { HAIBUN_HOST_ID_ENV, HAIBUN_SITE_KEY_ENV } from "@haibun/core/lib/domains/host-id.js";
 import { namesSelfPort, withSelfPorts } from "@haibun/core/lib/domains/self-port.js";
-import { NameSchema } from "@haibun/core/lib/domains/domains.js";
+import { LineSchema, NameSchema } from "@haibun/core/lib/domains/domains.js";
 import { RUN_DOMAIN } from "@haibun/core/lib/records/domains/suite.js";
 import type { TDomainDefinition } from "@haibun/core/lib/domains/resources.js";
 import { CountedFields } from "@haibun/core/lib/domains/hypermedia.js";
@@ -229,7 +229,7 @@ const FeatureFilterSchema = z.string().refine((filter) => filter.split(",").ever
 /** The domain of the statements a run is given in place of features. */
 export const RUN_STATEMENTS_DOMAIN = "run-statements";
 /** The statements of a run, each one line of its feature, in their order. */
-const RunStatementsSchema = fromJsonText(z.array(z.string().trim().min(1)).min(1));
+export const RunStatementsSchema = fromJsonText(z.array(LineSchema.trim().min(1)).min(1));
 declare module "@haibun/core/lib/domains/domains.js" {
 	interface DomainTypes {
 		[RUN_DOMAIN.name]: z.output<typeof NameSchema>;
