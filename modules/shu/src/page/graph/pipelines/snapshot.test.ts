@@ -97,6 +97,34 @@ describe("a graph snapshot read again", () => {
 		expect(await readAgain()).toEqual(["sampled"]);
 	});
 
+	it("leaves out a record revealed before a reader stated a query its type doesn't select it by, and keeps one revealed since", async () => {
+		const store = new SnapshotStore();
+		const { scope, replies, started } = held();
+		const reveal = (id: string): void => {
+			store.pin("graph", [artifactKey(id)], unstarted);
+			store.merge(sampleOf(id).quads, everyLevel, unstarted);
+		};
+		const readWith = async (queries: Record<string, string>, meanwhile: () => void = () => undefined): Promise<string[]> => {
+			const before = replies.length;
+			const read = readSnapshot(scope, store, { ...ASK, queries });
+			await started(before + 1);
+			meanwhile();
+			replies[before]?.(sampleOf("selected"));
+			await read;
+			return drawnIn(store);
+		};
+		store.pin("", [], () => scope.model(1));
+		await readWith({});
+		reveal("before");
+		expect(await readWith({}), "without a query").toEqual(["selected", "before"]);
+		const query = { Artifact: "name value open" };
+		expect(await readWith(query, () => reveal("since")), "with the query the reader stated").toEqual(["selected", "since"]);
+		expect(await readWith(query), "read again with the same query").toEqual(["selected", "since"]);
+		expect(await readWith({}), "without it again").toEqual(["selected", "since"]);
+		expect([store.release("graph"), store.release("graph")], "what the scope draws is stated anew, as by a scene").toEqual([true, false]);
+		expect(await readWith({})).toEqual(["selected"]);
+	});
+
 	it("takes no record written during a read that narrows its type, and names the scope to read again", async () => {
 		const store = new SnapshotStore();
 		const { scope, replies, started } = held();

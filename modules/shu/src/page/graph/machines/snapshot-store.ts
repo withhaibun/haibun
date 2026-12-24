@@ -29,11 +29,15 @@ export class SnapshotStore {
 
 	/**
 	 * Runs `read`, which narrows each type of `queries`, as the scope's newest read, and returns what the scope's newest read returns once it ends: a read that a later one overtook
-	 * returns the later one's snapshot, or its failure, whichever reply arrives first. The scope holds its snapshot while the read runs.
+	 * returns the later one's snapshot, or its failure, whichever reply arrives first. The scope holds its snapshot while the read runs. C-DECISION: the reader's
+	 * newest act decides what is drawn, so a query stated for a type ends the pins of the type's records revealed before it, and a record revealed since stays.
 	 */
 	reading(scope: string, queries: TNarrowedTypes, read: (started: TStartedRead) => Promise<TReadSnapshot>): Promise<TReadSnapshot> {
 		const st = this.#scope(scope);
 		const started: TStartedRead = { queries, received: [] };
+		const before = st.newest === undefined ? st.queries : st.newest.started.queries;
+		const stated = Object.keys(queries).filter((type) => queries[type] !== before[type]);
+		st.held?.unpin([...st.held.pinnedSubjects].filter((key) => stated.some((type) => key.startsWith(subjectKey({ namedGraph: type, subject: "" })))));
 		const newestResult = (own: () => TReadSnapshot): TReadSnapshot | Promise<TReadSnapshot> => {
 			started.received = undefined;
 			return st.newest === undefined || st.newest.started === started ? own() : st.newest.result;
@@ -71,6 +75,14 @@ export class SnapshotStore {
 	 *  `fresh` where it lacks a snapshot. */
 	pin(scope: string, keys: Iterable<string>, fresh: () => QuadGraphModel): void {
 		this.#heldOrFresh(scope, fresh).pin(keys);
+	}
+
+	/** Ends every pin of a scope, since what the scope draws was stated anew. Returns whether it held one, so its next read leaves a record out. */
+	release(scope: string): boolean {
+		const held = this.#scope(scope).held;
+		if (held === undefined || held.pinnedSubjects.size === 0) return false;
+		held.unpin([...held.pinnedSubjects]);
+		return true;
 	}
 
 	/** Merges observed quads into every scope that holds a snapshot, each bounded by its own limit, as `rule` states what each takes, and ends the pin of

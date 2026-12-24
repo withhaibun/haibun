@@ -57,6 +57,11 @@ export class GraphDataController {
 		return readSnapshot(scope, pageGraphSnapshots(), { scope: this.scope(), perTypeLimit, types, queries });
 	}
 
+	/** Ends the pins of the records the reader revealed in the scope. Returns whether it held one. */
+	release(): boolean {
+		return pageGraphSnapshots().release(this.scope());
+	}
+
 	/** Bring the neighbourhood of the record `label` `id` names into the snapshot, pinned, and return the types it touched. It returns none where the
 	 *  reader chose another level as it was read, since the snapshot is then read at that level. */
 	async expand(label: string, id: string): Promise<Set<string>> {

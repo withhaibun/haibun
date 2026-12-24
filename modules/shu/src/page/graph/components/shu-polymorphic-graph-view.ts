@@ -390,9 +390,11 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 		return state;
 	}
 
-	/** Return this view to a saved scene: every option through its own element's ordinary setState, then the time cursor. */
+	/** Return this view to a saved scene: every option through its own element's ordinary setState, then the time cursor. A scene states what it draws,
+	 *  so a record revealed before it is drawn only where the scene selects it. */
 	applyScene(state: TSceneState): void {
 		const { [TIME_CURSOR_KEY]: cursor, ...views } = state;
+		if (!this.usesExternalData && this.data.release()) void this.snapshot.refresh();
 		applyScene(this.#sceneViews, views);
 		if (cursor) this.setTimeCursor(typeof cursor.timeCursor === "number" ? cursor.timeCursor : null);
 		this.#drawOptions();
