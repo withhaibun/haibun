@@ -1,6 +1,7 @@
 /** The page's shared state, without its store, registry or transport composition. */
 import { Machine, machine, type TMove } from "@haibun/core/lib/machines/machine.js";
 import type { TDelegation } from "@haibun/core/lib/domains/actions.js";
+import type { TIndividualAddress } from "@haibun/core/lib/domains/references.js";
 import { SharedCell } from "../adapters/shared-cell.js";
 import { pagePinned } from "../adapters/page-held.js";
 import { INITIAL_SUBJECT, transition as subjectTransition, type TSubjectEvent, type TSubjectState } from "../machines/current-subject.js";
@@ -34,6 +35,7 @@ declare global {
 		stripPanes: ReadonlyArray<TStripPane>;
 		embeddedPageView: TEmbeddedPageView | null;
 		givenDelegation: TDelegation | null;
+		conversationTarget: TIndividualAddress | null;
 	}
 }
 
@@ -72,6 +74,9 @@ export const embeddedPageView = new SharedCell("embeddedPageView", null);
 
 /** The delegation the embedding page last gave this page's key. */
 export const givenDelegation = new SharedCell("givenDelegation", null);
+
+/** The record of the model the next question is sent to, whose type's conversation carries the turn, or null until one is chosen. */
+export const conversationTarget = new SharedCell("conversationTarget", null);
 
 /** Returns the page's primed tap action machine. */
 export const pageTapAction = (): Machine<TTapActionState, TTapActionEvent> => pagePinned(TAP_ACTION_KEY, () => machine(INITIAL_TAP_ACTION, tapActionTransition));

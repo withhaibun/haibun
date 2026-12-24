@@ -25,6 +25,7 @@ export {
 	stripPanes,
 	embeddedPageView,
 	givenDelegation,
+	conversationTarget,
 	pageTapAction,
 } from "./cells/root.js";
 import type {

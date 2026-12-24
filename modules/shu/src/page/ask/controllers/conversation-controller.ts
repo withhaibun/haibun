@@ -24,6 +24,7 @@ import * as Sessions from "../pipelines/sessions.js";
 import * as Turn from "../pipelines/start-turn.js";
 import * as Allowance from "../pipelines/turn-allowance.js";
 
+export { conversationTarget } from "../../root.js";
 export { askCarries, askDraft, sessionsRead, turnAllowance } from "../root.js";
 export { STOPPED_BY_THE_READER, inFlight, turnEnded, type TAskedTurn, type TConversationState } from "../domains/conversation.js";
 export { CLOSED_CONVERSATION, askRefusal } from "../machines/conversation.js";

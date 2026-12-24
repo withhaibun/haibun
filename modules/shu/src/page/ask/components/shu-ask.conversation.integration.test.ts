@@ -42,6 +42,7 @@ import {
 	conversationState,
 	dispatchConversationEvent,
 	openConversation,
+	conversationTarget,
 } from "../controllers/conversation-controller.js";
 import { CONVERSATION_PARAM, SHU_ATTR, SHU_TAG } from "../../../domains/elements.js";
 import { pagePreferences, embeddedPageView } from "../../root.js";
@@ -975,6 +976,7 @@ describe("a question from the history sent again", () => {
 		expect(sent.at(-1)).toMatchObject({ session: question("0.1.1"), inReplyTo: question("0.1.1"), patterns: EMAIL.bundle.patterns, target: "openai:the-turn-model" });
 		stream.finish?.();
 		await asked;
+		expect(conversationTarget.get(), "the next question goes to the reader's own choice of model again").toEqual({ persistedAs: MODEL_TYPE, id: "openai:a-model" });
 	});
 
 	it("from a question cell its session doesn't hold, is refused as unheld with the remedy that opens the session, and isn't sent", async () => {

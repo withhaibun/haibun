@@ -394,15 +394,15 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 	/** Settle the chosen model on one actuality offers. A stored model choice that actuality no longer offers, as one stored
 	 *  under a provider since renamed, is replaced by actuality's standing model. Where actuality doesn't state a standing
 	 *  model, it is replaced by a model that states it does not reason, since a reasoning model's response can spend the
-	 *  turn's token budget on reasoning and return without text. Without a catalog, the stored choice stands. */
+	 *  turn's token budget on reasoning and return without text. Without a catalog, the stored choice stands. The question goes to the settled
+	 *  model through the conversation of its type. */
 	#settleModel(): void {
 		const models = this.#models;
 		if (models.length > 0 && !models.some((m) => m.id === this.state.model))
 			this.setState({ model: (models.find((m) => m.standing) ?? models.find((m) => m.capabilities?.thinking === false) ?? itemAt(models, 0)).id });
 		const { model } = this.state;
-		const type = model === undefined ? undefined : this.#catalog.page?.targetTypeOf.get(model);
-		// A turn is sent through the conversation of the chosen target's type.
-		if (type !== undefined) chooseConversation(type);
+		const type = model === undefined ? undefined : (this.#catalog.page?.targetTypeOf.get(model) ?? chosenConversation()?.targetType);
+		if (model !== undefined && type !== undefined) chooseConversation({ persistedAs: type, id: model });
 	}
 
 	/** The model a question is sent to: the settled choice. */
@@ -868,10 +868,11 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 	}
 
 	/** Sends the question of the turn `question` of `session` again to the model `target` of `targetType`, the model its turn named, as a
-	 *  reply to the turn it replied to, with the records it carried. The conversation opens on the session where it isn't open. */
+	 *  reply to the turn it replied to, with the records it carried. The conversation opens on the session where it isn't open, and the next question goes to
+	 *  the settled model again. */
 	async askAgain({ session, question, targetType, target }: TQuestionAgain): Promise<void> {
 		await this.showingRefusal(async () => {
-			chooseConversation(targetType);
+			chooseConversation({ persistedAs: targetType, id: target });
 			if (this.#conversation.state.session !== session) await openConversation(session, "update");
 			const turn = this.#conversation.state.turns.find(({ askId }) => askId === question);
 			if (turn === undefined) {
@@ -881,6 +882,7 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 			}
 			await this.askWith(turn.prompt, turn.bundle, turn.inReplyTo, target);
 		});
+		this.#settleModel();
 	}
 
 	/** Quotes the passage a reader selected in a column at the start of the draft, keeping a question the reader already began there, so the

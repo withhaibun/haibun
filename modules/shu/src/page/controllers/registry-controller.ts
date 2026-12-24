@@ -9,7 +9,7 @@ import { SHOW_STEP_DEFINITIONS_METHOD, SHOW_STEPS_ACTION } from "@haibun/core/li
 import { PAGE_CALL_ACTIONS } from "../domains/page-calls.js";
 import { DELEGATIONS_READ_ACTION, DELEGATIONS_READ_METHOD } from "@haibun/core/lib/domains/authority-types.js";
 import { ownRootActions } from "@haibun/core/lib/steps/derivations/own-root.js";
-import { pageRegistry, registryScope } from "../root.js";
+import { conversationTarget, pageRegistry, registryScope } from "../root.js";
 import { readSteps } from "../pipelines/read-steps.js";
 import { heldSteps } from "../pipelines/held-catalog.js";
 import { outcomeOf, type TCallOutcome } from "../pipelines/call-step.js";
@@ -19,6 +19,7 @@ import { recordSteps as deriveRecordSteps } from "../derivations/record-steps.js
 import { conversationsOf, type TConversation } from "../ask/derivations/ask-steps.js";
 import { isOffline } from "./hydration-controller.js";
 import type { TCallLink, TRecordStep } from "@haibun/core/lib/domains/hypermedia.js";
+import type { TIndividualAddress } from "@haibun/core/lib/domains/references.js";
 
 /** Reads actuality's steps where the page doesn't hold them, and returns them. */
 const stepList = (): Promise<TStepList> => readSteps(registryScope());
@@ -84,12 +85,10 @@ export function conversations(): TConversation[] {
  *  record of actuality has no deployment to send a turn to, so it doesn't offer one. */
 export const offersAsk = (): boolean => conversations().length > 0 && !isOffline();
 
-/** The conversation target type the reader chose, whose conversation carries a turn. */
-let chosenTarget: string | undefined;
-
-/** Chooses the conversation of `targetType`, as the reader chooses a target of that type. */
-export function chooseConversation(targetType: string): void {
-	chosenTarget = targetType;
+/** Chooses the model `target` for the next question, which the conversation of its type carries. */
+export function chooseConversation(target: TIndividualAddress): void {
+	const chosen = conversationTarget.get();
+	if (chosen?.persistedAs !== target.persistedAs || chosen.id !== target.id) conversationTarget.set(target);
 }
 
 /** Returns the conversation the reader chose, or the one conversation the page offers, or undefined where the page offers an empty
@@ -98,7 +97,7 @@ export function chosenConversation(): TConversation | undefined {
 	const offered = conversations();
 	const [only, ...others] = offered;
 	if (only !== undefined && others.length === 0) return only;
-	return offered.find(({ targetType }) => targetType === chosenTarget);
+	return offered.find(({ targetType }) => targetType === conversationTarget.get()?.persistedAs);
 }
 
 /** Returns the steps this page may call whose required action `action` allows. */
