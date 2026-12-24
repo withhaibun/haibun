@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { callerAt, runInCall } from "@haibun/core/lib/domains/capability-context.js";
 import { lacksActionSaid } from "@haibun/core/lib/domains/refusal.js";
+import { getDefaultWorld } from "@haibun/core/lib/test/lib.js";
 import { READ_FILES_ACTION } from "@haibun/core/lib/domains/storage-port.js";
 import { WEB_PLAYWRIGHT_ACTIONS } from "../domains/actions.js";
 import { isFragmentNavigation, requireOpenable } from "./navigation.js";
@@ -21,7 +22,7 @@ describe("isFragmentNavigation", () => {
 });
 
 describe("an address a page opens", () => {
-	const openedBy = (held: string[], address: string) => () => runInCall(callerAt({ held, principal: undefined }), () => requireOpenable(new URL(address)));
+	const openedBy = (held: string[], address: string) => () => runInCall(callerAt({ held, principal: undefined }), () => requireOpenable(getDefaultWorld(), new URL(address)));
 	it("requires the read of the host's files where its scheme isn't the web's or a document's own", () => {
 		for (const address of ["file:///etc/hostname", "view-source:file:///etc/hostname", "chrome://version"]) {
 			expect(openedBy([WEB_PLAYWRIGHT_ACTIONS.act], address), address).toThrow(lacksActionSaid(READ_FILES_ACTION));

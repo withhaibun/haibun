@@ -6,7 +6,9 @@ import type { Page, Response } from "playwright";
 import { actionNotOK, jsonArtifact } from "@haibun/core/lib/domains/util.js";
 import { OK, type TActionResult } from "@haibun/core/lib/domains/protocol.js";
 import type { BrowserSession } from "./browser-session.js";
-import { READ_FILES_ACTION, requireHeld } from "@haibun/core/lib/domains/storage-port.js";
+import { READ_FILES_ACTION } from "@haibun/core/lib/domains/storage-port.js";
+import { requireHeld } from "@haibun/core/lib/steps/pipelines/gate.js";
+import type { TWorld } from "@haibun/core/lib/world.js";
 import { attempted } from "./locate.js";
 
 const DOM_READY_TIMEOUT_MS = 1900;
@@ -38,23 +40,22 @@ export const isFragmentNavigation = (from: string, to: URL): boolean => {
 /** The schemes of an address a page opens without reading the host: a web address, and a document the address itself or the page holds. */
 const OPENED_SCHEMES: ReadonlySet<string> = new Set(["http:", "https:", "about:", "data:", "blob:"]);
 
-/** Throws where opening `address` reads a file of the host, or a page of the browser's own, for a caller that doesn't hold the read of the
- *  host's files. */
+/** Throws where opening `address` reads a file of the host, or a page of the browser's own, in a call that may not read the host's files. */
 // C-DECISION: an address of any scheme but these requires the read of the host's files, so a scheme that wraps another, as `view-source:` does,
 // doesn't open a file for a caller that may only act on the page.
-export function requireOpenable(address: URL): void {
-	if (!OPENED_SCHEMES.has(address.protocol)) requireHeld(READ_FILES_ACTION);
+export function requireOpenable(world: TWorld, address: URL): void {
+	if (!OPENED_SCHEMES.has(address.protocol)) requireHeld(world, READ_FILES_ACTION);
 }
 
 /** Goes to `name`, resolving a relative link against the page's address, as a page's own links are written. A response that
  *  isn't OK fails the step with its status and headers. A navigation that changes only the fragment stays in the document and
  *  holds, since its response is null, and the page's own script may rewrite the fragment it reads. */
-export const goTo = (session: BrowserSession, name: string): Promise<TActionResult> =>
+export const goTo = (world: TWorld, session: BrowserSession, name: string): Promise<TActionResult> =>
 	attempted(`go to ${name}`, async () => {
 		const { response, inDocument } = await session.withPage(async (page) => {
 			const address = URL.parse(name, page.url());
 			if (!address) throw new Error(`"${name}" isn't an address, and can't be resolved relative to the page's address ${page.url()}`);
-			requireOpenable(address);
+			requireOpenable(world, address);
 			const inDocument = isFragmentNavigation(page.url(), address);
 			const response = await navigate(page, (options) => page.goto(address.href, options));
 			return { response, inDocument };

@@ -14,7 +14,8 @@ import { classDomainDefinition, propertyDomainDefinition } from "../records/doma
 import { DOMAIN_FIELD, DOMAIN_LABEL, DOMAIN_RECORD_DOMAIN, DomainRecordSchema } from "../records/domains/domain-record.js";
 import { MEDIA_TYPE } from "../domains/media-types.js";
 import { mediaTypeForPath } from "../domains/media-type-extensions.js";
-import { storageFilesOf } from "../domains/storage-port.js";
+import { READ_FILES_ACTION, STORAGE_FILES, storageMissingRefusal, type TStorageFilesPort } from "../domains/storage-port.js";
+import { requireHeld } from "../steps/pipelines/gate.js";
 import { RDFS_DATATYPE } from "../domains/vocabularies.js";
 import { Access, AccessLevelSchema, CLASS_LABEL, PRINCIPAL_DOMAIN, HELD_BY, LinkRelations, type TDomainDefinition } from "../domains/resources.js";
 import type { TWorld } from "../actuality/domains/world.js";
@@ -159,6 +160,15 @@ const domainRecordDefinition: TDomainDefinition = declareDomain({
 
 /** The most bytes a property read of a file's text may copy into Node. */
 const TEXT_MAX_BYTES = 4 * 1024 * 1024;
+
+/** The files of the storage actuality loaded, for the call in progress. Throws where the call may not read the host's files,
+ *  and, naming what to run, where actuality loaded a feature without a storage. */
+function storageFilesOf(world: TWorld, path: unknown): TStorageFilesPort {
+	requireHeld(world, READ_FILES_ACTION);
+	const files = (world.runtime as Record<string, unknown>)[STORAGE_FILES] as TStorageFilesPort | undefined;
+	if (files === undefined) throw new Error(storageMissingRefusal(path));
+	return files;
+}
 
 /** A file's text as the loaded storage reads it. */
 function storageText(world: TWorld, subject: unknown): string {

@@ -571,7 +571,7 @@ export class WebPlaywright extends AStepper implements IHasOptions, IHasCycles {
 				description: "Opens the address in the current tab, and waits for its document to parse.",
 				contract: { changes: [] },
 				...ANSWERED_BY_THE_PAGE,
-				action: ({ name }) => goTo(this.session, name),
+				action: ({ name }) => goTo(this.getWorld(), this.session, name),
 			},
 			pageHasSettled: {
 				processGrants: LAUNCHES_BROWSER,
@@ -694,7 +694,7 @@ export class WebPlaywright extends AStepper implements IHasOptions, IHasCycles {
 				description: "Opens a tab in the browser a person attached through the relay, where actuality's steps may then act as they act in the tab the person attached.",
 				contract: { products: DOMAIN_BROWSER_TAB, changes: [] },
 				action: ({ url }) => {
-					requireOpenable(new URL(url));
+					requireOpenable(this.getWorld(), new URL(url));
 					return this.#withRelay(async (relay) => actionOKWithProducts(await openTab(relay, url)));
 				},
 			},

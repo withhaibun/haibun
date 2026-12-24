@@ -37,7 +37,8 @@ import { shellEnvironment } from "@haibun/core/lib/actuality/domains/held-module
 import { ACTION_BEGIN, actionRefused, REMEDY, refusalError, refusalSaid, refusedResult, type THandshake } from "@haibun/core/lib/transport/domains/rpc-wire.js";
 import { boundRefusal, fieldRefusal, REFUSAL_CAUSE, RefusalError, type TCausedRefusal, type TFieldRefusal } from "@haibun/core/lib/domains/refusal-terms.js";
 import { EXCEEDED_BOUND } from "@haibun/core/lib/domains/refusal.js";
-import { requireHeld, WRITE_FILES_ACTION } from "@haibun/core/lib/domains/storage-port.js";
+import { WRITE_FILES_ACTION } from "@haibun/core/lib/domains/storage-port.js";
+import { requireHeld } from "@haibun/core/lib/steps/pipelines/gate.js";
 import { waitUntil } from "@haibun/core/lib/pipelines/polling.js";
 import type { ChildProcess } from "node:child_process";
 import os from "node:os";
@@ -314,7 +315,7 @@ const runStopped = (held: TRun): string | undefined =>
 /** Why a call doesn't start what `place` holds: git doesn't track it, and a file that steps can write, such as a kept file or a mail's attachment,
  *  names steppers whose code a start would run. */
 export const untrackedPlaceRefusal = (doing: string, named: string): string =>
-	`${doing}: git doesn't track every file a run reads from ${named}, and starting from it runs the code its config names. Add them to its repository, or make the call with ${WRITE_FILES_ACTION}`;
+	`${doing}: git doesn't track every file a run reads from ${named}, and starting from it runs the code its config names, which requires ${WRITE_FILES_ACTION}. Add them to its repository`;
 
 /** Returns `place`, which `named` names. Throws where git doesn't track what a run would read there, and the call in progress has a caller
  *  that may not write the host's files, since that caller could have had another step write it there. The refusal states `named` alone, so
@@ -322,9 +323,9 @@ export const untrackedPlaceRefusal = (doing: string, named: string): string =>
  *  taken as it is; one of a workspace's own package is judged as a path is. */
 // C-DECISION: the action that writes the host's files admits a place git doesn't track, since its holder can change a config that git tracks. A
 // feature of this process holds the action, so a run from a temporary directory needs nothing more.
-function admittedPlace(doing: string, named: string, place: string): string {
+function admittedPlace(world: TWorld, doing: string, named: string, place: string): string {
 	if (namesPackage(named) && supervisorPorts.isInstalledPlace(place)) return place;
-	if (!supervisorPorts.isTrackedPlace(place)) requireHeld(WRITE_FILES_ACTION, untrackedPlaceRefusal(doing, named));
+	if (!supervisorPorts.isTrackedPlace(place)) requireHeld(world, WRITE_FILES_ACTION, untrackedPlaceRefusal(doing, named));
 	return place;
 }
 
@@ -332,19 +333,19 @@ function admittedPlace(doing: string, named: string, place: string): string {
  *  that holds the config.json it reads, by its path or its package's export, and each after it a waypoint library by its path or its
  *  package, which is found from the config's directory. Each is resolved, so the child reads the bases this process names. Throws with
  *  `doing` as the prefix when the config isn't there. */
-function configIn(doing: string, where: string): TBases {
+function configIn(world: TWorld, doing: string, where: string): TBases {
 	const [first, ...libraries] = basesFrom(where);
 	const config = locatedConfig(String(first), process.cwd());
 	const dir = path.dirname(config);
 	// The place is admitted before it is looked for, so a refused caller doesn't learn whether the host has a file.
-	admittedPlace(doing, String(first), config);
+	admittedPlace(world, doing, String(first), config);
 	if (!supervisorPorts.fs.existsSync(config)) throw refusalError(configMissingRefusal(config));
 	return {
 		dir,
 		config,
 		bases: [
-			admittedPlace(doing, String(first), dir),
-			...libraries.map((library) => admittedPlace(doing, library, locatedBase(library, namesPackage(library) ? dir : process.cwd()))),
+			admittedPlace(world, doing, String(first), dir),
+			...libraries.map((library) => admittedPlace(world, doing, library, locatedBase(library, namesPackage(library) ? dir : process.cwd()))),
 		],
 	};
 }
@@ -352,13 +353,13 @@ function configIn(doing: string, where: string): TBases {
 /** Returns the bases of the space template `template` names: a config file, by its path or its package's export, which a space's config
  *  extends and which isn't run itself, and its directory, which holds the features each space runs. Throws where it isn't a config file
  *  that is there. */
-function templateIn(template: string): TBases {
+function templateIn(world: TWorld, template: string): TBases {
 	const config = locatedBase(template, process.cwd());
-	admittedPlace("provision the space", template, config);
+	admittedPlace(world, "provision the space", template, config);
 	if (!config.endsWith(JSON_FILE) || !supervisorPorts.fs.existsSync(config))
 		throw new Error(`provision the space: the template ${config} isn't an existing .json config file. Give the path of the template's config file`);
 	const dir = path.dirname(config);
-	return { dir, config, bases: [admittedPlace("provision the space", template, dir)] };
+	return { dir, config, bases: [admittedPlace(world, "provision the space", template, dir)] };
 }
 
 export default class InstanceStepper extends AStepper implements IHasCycles, IHasOptions {
@@ -509,7 +510,8 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 					"Starts an instance that serves, in a child of this process: it forks the CLI from a config `where` names, on the given port as the given host id, and waits until the instance responds to the action.begin handshake as serving. The products carry the instance's url, its site principal and its host id; the step fails when the config doesn't exist, the child exits, a step of the child's actuality fails, its features end before the instance serves, or the instance reports a different host id.",
 				capability: SUPERVISOR_CAPABILITIES.launch,
 				contract: { products: INSTANCE_DOMAIN.started, changes: [] },
-				action: async ({ where, port, hostId }, step) => launchResult(await this.launchedBy(step, { ...configIn("start instance", where), port, hostId, own: {} })),
+				action: async ({ where, port, hostId }, step) =>
+					launchResult(await this.launchedBy(step, { ...configIn(this.getWorld(), "start instance", where), port, hostId, own: {} })),
 			},
 			startInstances: {
 				descriptionMedia: MEDIA_TYPE.markdown,
@@ -520,7 +522,9 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 				capability: SUPERVISOR_CAPABILITIES.launch,
 				contract: { products: INSTANCE_DOMAIN.startedTogether, changes: [] },
 				action: async ({ launches }, step) => {
-					const launched = await Promise.all(launches.map(({ where, port, hostId }) => this.launchedBy(step, { ...configIn("start instances", where), port, hostId, own: {} })));
+					const launched = await Promise.all(
+						launches.map(({ where, port, hostId }) => this.launchedBy(step, { ...configIn(this.getWorld(), "start instances", where), port, hostId, own: {} })),
+					);
 					const refused = launched.filter(isRefused);
 					const [first] = refused;
 					if (first !== undefined) return actionNotOK(refused.map((one) => one.refused.issue).join("; "), { remedy: first.remedy });
@@ -592,11 +596,11 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 					const standing = hostId > 0;
 					if (standing && port <= 0)
 						return refusedResult(fieldRefusal(RUN_FIELD.port, "a run with a host id above 0 stays up, so it needs a port above 0. Pass a port, or use host 0"));
-					const { dir, config, bases } = configIn("start run", where);
+					const { dir, config, bases } = configIn(this.getWorld(), "start run", where);
 					const runHost = standing ? hostId : DEFAULT_HOST_ID;
 					// A run's starting directory determines how its relative paths resolve, so the caller passes it, or the config whose directory it
 					// is. An empty `from` uses this process's directory.
-					const cwd = from ? admittedPlace("start run", from, path.dirname(locatedConfig(from, process.cwd()))) : process.cwd();
+					const cwd = from ? admittedPlace(this.getWorld(), "start run", from, path.dirname(locatedConfig(from, process.cwd()))) : process.cwd();
 					// A port above zero makes a run addressable. A standing run also gets STAY, so its endpoint stays up after its features finish.
 					// Port 0 leaves a run on the ports its features declare. A feature that asserts a default port needs port 0. A run that isn't
 					// standing ends when its features end.
@@ -634,7 +638,7 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 					"Runs statements in a child of this process, without a feature file, as haibun-cli runs each --statement. The child reads the config and the backgrounds of the named directory, starts in that directory, executes the statements in order and ends. Its features don't run. A caller reads its output and waits for its end by the name given. The statements can do whatever the child may do, writing files of the host included.",
 				contract: { products: RUN_DOMAIN.started, changes: [] },
 				action: async ({ statements, where, run }) => {
-					const { dir, config, bases } = configIn("start run", where);
+					const { dir, config, bases } = configIn(this.getWorld(), "start run", where);
 					const env = runEnvironment(shellEnvironment(), 0, false, DEFAULT_HOST_ID, this.inheritedOptions());
 					const args = ["-c", config, ...statements.map((statement) => `${OPTION_STATEMENT}=${statement}`), OPTIONS_END, bases.join(",")];
 					const started = await this.startRun({ run, args, cwd: dir, port: 0, standing: false, hostId: DEFAULT_HOST_ID, env, refusesRepeat: false });
@@ -1102,7 +1106,7 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 			);
 		let bases: TBases;
 		try {
-			bases = templateIn(template);
+			bases = templateIn(this.getWorld(), template);
 		} catch (e) {
 			if (e instanceof RefusalError) throw e;
 			return spaceRefused(templateUnread(errorDetail(e)));

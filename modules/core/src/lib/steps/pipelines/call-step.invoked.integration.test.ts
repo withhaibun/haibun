@@ -17,21 +17,26 @@ import { REFUSAL_CAUSE, REMEDY } from "../../domains/refusal.js";
 import { stepMethodName } from "../domains/step-method.js";
 import { carriedRefusal } from "../../transport/domains/rpc-wire.js";
 import { HOLDER_KIND } from "../../domains/caveats.js";
+import { DOMAIN_FILE_PATH } from "../../domains/domains.js";
+import { WRITE_FILES_ACTION } from "../../domains/storage-port.js";
 import { callInvokedStepFrom, callStatedStepFrom, callStepFrom, NO_INPUT } from "./call-step.js";
+import { requireHeld } from "./gate.js";
 
 const ISSUER = "IssuerStepper";
 const [ISSUE, NOTIFY, ISSUE_THEN_NOTIFY] = [stepMethodName(ISSUER, "issue"), stepMethodName(ISSUER, "notify"), stepMethodName(ISSUER, "issueThenNotify")];
+const COPY = stepMethodName(ISSUER, "copy");
 const QUORUM = DeclaredQuorumSchema.parse({
 	required: 2,
 	attesterKinds: [HOLDER_KIND.person],
 	agentKeys: [],
-	actions: [`${ISSUER}:issue`, `${ISSUER}:notify`],
+	actions: [`${ISSUER}:issue`, `${ISSUER}:notify`, WRITE_FILES_ACTION],
 	invokeStep: stepMethodName(ISSUER, "invoke"),
 	proposeStep: stepMethodName(ISSUER, "propose"),
 });
 const GRANT = "Note:grant-1";
 
-/** Steps whose actions the quorum lists, a step it doesn't list that dispatches one of them, and the declaration of the quorum. */
+/** Steps whose actions the quorum lists, a step it doesn't list that dispatches one of them, a step whose argument requires one of them, and the
+ *  declaration of the quorum. */
 class IssuerStepper extends AStepper {
 	description = "Steps whose actions run only as an invoked change request's call, and a step that dispatches one of them.";
 	private steppers: AStepper[] = [];
@@ -48,6 +53,15 @@ class IssuerStepper extends AStepper {
 			gwta: "issue then notify",
 			capability: `${ISSUER}:chain`,
 			action: async () => (await callStepFrom({ getWorld: () => this.getWorld(), steppers: this.steppers }, NOTIFY, NO_INPUT)).result,
+		},
+		copy: {
+			description: TEST_STEP,
+			gwta: `copy the credential( to {where: ${DOMAIN_FILE_PATH}})?`,
+			capability: `${ISSUER}:copy`,
+			action: ({ where }) => {
+				if (where !== undefined) requireHeld(this.getWorld(), WRITE_FILES_ACTION);
+				return OK;
+			},
 		},
 	});
 }
@@ -66,6 +80,12 @@ describe("an action the quorum lists", () => {
 		const from = await actuality();
 		const refused = await runAuthorizedWith(RUN_AUTHORITY, () => callStatedStepFrom(from, ISSUE, NO_INPUT)).then(() => ({}), carriedRefusal);
 		expect(refused).toEqual(UNINVOKED);
+	});
+	it("is refused to that caller where the call's argument requires it, and the step's other calls run", async () => {
+		const from = await actuality();
+		const copied = (input: Record<string, unknown>) => runAuthorizedWith(RUN_AUTHORITY, async () => (await callStatedStepFrom(from, COPY, input)).result);
+		expect(await copied({ where: "a.txt" }).catch(carriedRefusal)).toMatchObject(UNINVOKED);
+		expect(await copied(NO_INPUT)).toMatchObject({ ok: true });
 	});
 	it("runs as the call of a change request granted for its action", async () => {
 		const from = await actuality();

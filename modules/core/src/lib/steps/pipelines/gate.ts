@@ -1,41 +1,57 @@
 /**
  * The gate of a call: it refuses a call whose caller doesn't hold each action a step requires, a read at the
  * step's level among them, and a call of an action the quorum lists that isn't the invoked call of a change request granted for that action.
+ * It checks an action that only a call's argument determines as it checks one the step states (`requireHeld`).
  * A refusal of a lacked action carries the request of that action as its remedy.
  */
 import { VERDICT } from "../../domains/protocol.js";
 import { withinAccess, type AccessLevel } from "../../domains/resources.js";
-import { mayRun, type TCallContext } from "../../domains/capability-context.js";
-import { callRefused, lacksActionCallRefused, RefusedCall, REMEDY, unprovenRefusal, type TRpcRefusal } from "../../transport/domains/rpc-wire.js";
-import { REFUSAL_CAUSE } from "../../domains/refusal.js";
+import { inCall, mayRun, type TCallContext } from "../../domains/capability-context.js";
+import { callRefused, CausedRefusal, lacksActionCallRefused, RefusedCall, REMEDY, unprovenRefusal, type TRpcRefusal } from "../../transport/domains/rpc-wire.js";
+import { REFUSAL_CAUSE, type TCausedRefusal } from "../../domains/refusal-terms.js";
 import { invokedOnly, type TDeclaredQuorum } from "../../domains/quorum.js";
 import type { TStepDescriptor } from "../domains/step-discovery.js";
-import { actionsRequired, type TAction, type TRequirements } from "../../domains/actions.js";
+import { actionsRequired, capabilityAllows, widening, type TAction, type TRequirements } from "../../domains/actions.js";
+import type { READ_FILES_ACTION, WRITE_FILES_ACTION } from "../../domains/storage-port.js";
+import type { TWorld } from "../../actuality/domains/world.js";
 
 /** A step as the gate reads it: its method, which a refusal names, and what a call of it requires. */
 type TGatedStep = Pick<TStepDescriptor, "method"> & TRequirements;
 
-/** Returns the refusal of a call of `step` that requires an action `quorum` lists as one that runs only as an invoked change request's call,
- *  where the call isn't the invocation of a change request granted for that action: it states the step that invokes a
- *  granted change request, and its remedy proposes the call as a change request. A caller that holds every action is refused too, so an
- *  owner doesn't run the action alone. Undefined where the call may run it, or the instance doesn't declare a quorum. */
-// C-DECISION: the quorum governs each action a step requires, so an action it lists doesn't run through a step that requires it beside its own.
-function invocationRefusal(step: TGatedStep, call: TCallContext | undefined, quorum: TDeclaredQuorum | undefined): TRpcRefusal | undefined {
-	const uninvoked = (action: TAction) => quorum !== undefined && invokedOnly(quorum, action) && call?.invokedBy?.actions.includes(action) !== true;
-	if (quorum === undefined || !actionsRequired(step).some(uninvoked)) return undefined;
-	return callRefused(step.method, { cause: REFUSAL_CAUSE.uninvoked, requires: quorum.invokeStep }, { do: REMEDY.call, step: quorum.proposeStep });
+/** Returns why `call` may not do what `action` names, or undefined where it may: its caller doesn't hold the action, or `quorum` lists it as one
+ *  that runs only as an invoked change request's call, and the call isn't the invocation of a change request granted for that action. That refusal
+ *  states the step that invokes a granted change request, and its remedy proposes the call as a change request. A caller that holds
+ *  every action is refused too, so an owner doesn't run the action alone. An instance that doesn't declare a quorum lists no action. */
+// C-DECISION: the quorum governs each action a call requires, so an action it lists doesn't run through a step that requires it beside its own,
+// or through a step whose argument requires it.
+function actionRefusal(action: TAction, call: TCallContext | undefined, quorum: TDeclaredQuorum | undefined): TCausedRefusal | undefined {
+	if (!capabilityAllows(call?.held, action)) return widening(action);
+	if (quorum === undefined || !invokedOnly(quorum, action) || call?.invokedBy?.actions.includes(action) === true) return undefined;
+	return { refused: { cause: REFUSAL_CAUSE.uninvoked, requires: quorum.invokeStep }, remedy: { do: REMEDY.call, step: quorum.proposeStep } };
 }
 
-/** Refuses a call that its caller may not make, as `mayRun` determines, and then a call `invocationRefusal` refuses under the quorum the
- *  instance declares. A call is also refused where the read in force is narrower than the step's `readsAt` level. A refusal of a lacked
- *  action carries the request of that action as its remedy. */
+/** Refuses a call that its caller may not make, as `mayRun` determines, and then one that requires an action `actionRefusal` refuses under the
+ *  quorum the instance declares. A call is also refused where the read in force is narrower than the step's `readsAt` level. */
 export function authorizeToolCapability(step: TGatedStep, call: TCallContext | undefined, readsIn: AccessLevel | undefined, quorum: TDeclaredQuorum | undefined): void {
 	const lacked = mayRun(call, step);
 	// U-DECISION: the refusal states the action the caller lacks as its cause; the actions the caller holds stay in the call's record.
 	if (lacked) throw new RefusedCall(lacksActionCallRefused(step.method, lacked));
-	const uninvoked = invocationRefusal(step, call, quorum);
-	if (uninvoked !== undefined) throw new RefusedCall(uninvoked);
+	for (const action of actionsRequired(step)) {
+		const refusal = actionRefusal(action, call, quorum);
+		if (refusal !== undefined) throw new RefusedCall(callRefused(step.method, refusal.refused, refusal.remedy));
+	}
 	if (step.readsAt && readsIn && !withinAccess(step.readsAt, readsIn)) throw new Error(readLevelRefusal(step.method, step.readsAt, readsIn));
+}
+
+/** Refuses the call in progress where it may not do what `action` names, which only some calls of a step require, as an argument of the
+ *  call determines: a page's address that opens a file, or a directory git doesn't track. A step every call of which requires the action
+ *  states it in `alsoRequires`. `why`, where it is stated, is what the refusal says of the call. Work outside every call is actuality's own. */
+// C-DECISION: a granted change request runs the actions its step's definition states, which its attesters read, so where the quorum lists an action
+// that only an argument determines, a call that requires it is refused as an invoked call too.
+export function requireHeld({ runtime }: Pick<TWorld, "runtime">, action: typeof READ_FILES_ACTION | typeof WRITE_FILES_ACTION, why?: string): void {
+	const call = inCall();
+	const refusal = call === undefined ? undefined : actionRefusal(action, call, runtime.quorum);
+	if (refusal !== undefined) throw new CausedRefusal(refusal.refused, refusal.remedy, why);
 }
 
 /** Why a call is refused where its read is narrower than the step's read level: the step reads at `readsAt`, and the call reads at `readsIn`. */
