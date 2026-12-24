@@ -109,6 +109,10 @@ export class ShuStepDetail extends ShuElement<typeof StateSchema> {
 		return record === undefined ? null : [anIndividual(record.persistedAs, record.id)];
 	}
 
+	override subjectRecord(): Readonly<Record<string, unknown>> | undefined {
+		return this.#load.page?.step;
+	}
+
 	/** Opens the step record `id` as a record's view opens its record, which re-keys the read. Resolves once the read
 	 *  settles, so a pane's attach ends after the data arrives; a failed read shows in the view. Throws for a record of a
 	 *  type whose declaration doesn't name this view. */

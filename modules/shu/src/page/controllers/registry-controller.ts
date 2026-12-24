@@ -35,6 +35,9 @@ const readList = (what: string): TStepList => heldSteps(pageRegistry(), what);
 /** Returns actuality's steps, read where the page doesn't hold them. */
 export const getAvailableSteps = async (): Promise<TStepDefinition[]> => (await stepList()).steps;
 
+/** Returns every step actuality declares, whether or not this page may call it, read where the page doesn't hold them. */
+export const getDeclaredSteps = async (): Promise<TStepDefinition[]> => (await stepList()).declared;
+
 /** Returns actuality's steps, or the refusal of their read. */
 export const availableStepsRead = (): Promise<TCallOutcome<TStepDefinition[]>> => outcomeOf(getAvailableSteps);
 

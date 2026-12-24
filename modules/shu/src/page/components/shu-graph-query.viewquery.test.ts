@@ -105,6 +105,7 @@ describe("shu-graph-query → viewQuery", () => {
 			const table = el.shadowRoot?.querySelector(SHU_TAG.RESULT_TABLE);
 			table?.dispatchEvent(new CustomEvent(SHU_EVENT.ROW_CLICK, { detail: { individualId: "m1", label } }));
 			expect(el.paneSubject()).toEqual([anIndividual(label, "m1")]);
+			expect(el.subjectRecord(), "the row read of the selected record").toEqual(memos.vertices[0]);
 		};
 		try {
 			await el.loadMetadata();

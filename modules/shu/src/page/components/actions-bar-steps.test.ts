@@ -12,9 +12,10 @@ import { html, render } from "lit";
 import { stepMethodName, stepOfMethod } from "@haibun/core/lib/steps/domains/step-method.js";
 import { namedStepAction } from "@haibun/core/lib/domains/actions.js";
 import { CHAT_DECLARED, CHAT_DOMAINS, CHAT_STEP, CHAT_STEPPER, MODELS_ONLY } from "../ask/components/chat-pane.test-fake.js";
-import { ActionsBarSteps, FOR_THE_TYPE, stepDetails, stepOptions, stepSecondary, UNDERSTANDING_STEPS, waypointOptions } from "./actions-bar-steps.js";
+import { ActionsBarSteps, FOR_THE_TYPE, LOCKED, stepDetails, stepOptions, stepSecondary, UNDERSTANDING_STEPS, waypointOptions } from "./actions-bar-steps.js";
 import type { ShuStepCaller } from "./shu-step-caller.js";
-import { REMEDY } from "@haibun/core/lib/rpc-wire.js";
+import type { TComboboxOption } from "../../domains/schemas.js";
+import { REMEDY, requestRemedy } from "@haibun/core/lib/rpc-wire.js";
 import { aControllerHost } from "./controller-host.test-fake.js";
 import { CALL_OUTCOME, SHU_ATTR, SHU_EVENT, SHU_TAG } from "../../domains/elements.js";
 import { SHU_CONCERNS } from "../../domains/concern-targets.js";
@@ -45,6 +46,7 @@ const step = (
 		pattern,
 		capability: namedStepAction(stepperName, stepName),
 		description: `what ${pattern} does`,
+		callable: true,
 		paramDomains: Object.fromEntries(Object.entries(paramDomains).map(([name, key]) => [name, DomainKeySchema.parse(key)])),
 		...(contract === undefined ? {} : { contract: StepContractSchema.parse(contract) }),
 		...rest,
@@ -130,6 +132,27 @@ describe("the actions bar's step mode", () => {
 		const KANAME = step(stepMethodName("GraphStepper", "revokeIt"), "revoke it", { kaname: true });
 		const options = stepOptions([SHOW, LIST, KANAME, AXIOMS], [LIST, KANAME]);
 		expect(options.map((o) => o.value)).toEqual([AXIOMS.method, KANAME.method, LIST.method, SHOW.method]);
+	});
+
+	it("offers a step the page may not call last, locked, with the action it lacks, and a pick of it shows the refusal that requests the action", async () => {
+		t.teardown();
+		offered.push({ ...ASK, callable: false });
+		t = anActuality();
+		const { host, history, steps } = await aStepsPage();
+		const line = document.createElement("div");
+		render(steps.template(html``), line);
+		const options = line.querySelector<HTMLElement & { options: TComboboxOption[] }>(".step-combo")?.options ?? [];
+		const lacked = namedStepAction(CHAT_STEPPER, CHAT_STEP.ask);
+		expect(options.map((option) => [option.value, option.mark])).toEqual([
+			[SHOW.method, undefined],
+			[LIST.method, undefined],
+			[ASK.method, LOCKED],
+		]);
+		expect(options.at(-1)?.secondary).toContain(`requires ${lacked}`);
+		steps.pick(ASK.method, {});
+		const caller = itemAt(callers(history) as ShuStepCaller[], 0);
+		await vi.waitFor(() => expect(refusalsIn(caller)).toMatchObject([{ remedy: requestRemedy(lacked) }]));
+		host.disconnect();
 	});
 
 	it("offers the ask mode only where actuality offers the step an ask runs", async () => {

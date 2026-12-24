@@ -1,6 +1,11 @@
 // @vitest-environment jsdom
 import { describe, expect, it, beforeEach, vi, afterEach } from "vitest";
+import * as z from "zod";
+import { html, type TemplateResult } from "lit";
 import { ShuRecordSteps, unaddressedStepsRefusal } from "./shu-record-steps.js";
+import { ShuColumnPane } from "./shu-column-pane.js";
+import { ShuElement, type TLinkedData } from "./shu-element.js";
+import { anIndividual, aType } from "@haibun/core/lib/conversation/domains/context-patterns.js";
 import { lockedStepTitle } from "../derivations/record-steps.js";
 import { stepsShown, mounted, refusalsIn, stepNames, nextTask, setupShuTest, type TShuTestHandle } from "../../test/setup.js";
 import { catalogOf } from "../../test/catalog-fixture.js";
@@ -34,6 +39,33 @@ const GONE_PERMIT = stepMethodName("Permits", "gonePermit");
 const CLOSE_PERMIT = stepMethodName("Permits", "closePermit");
 
 const PERMIT = "Permit";
+
+/** A view that shows the permits it is given, or their type, and leaves their steps to its column. */
+class ShuPermitView extends ShuElement<z.ZodObject> {
+	#shown: string[] = [];
+	constructor() {
+		super(z.object({}), {});
+	}
+	show(...ids: string[]): void {
+		this.#shown = ids;
+		this.dispatchEvent(new CustomEvent(SHU_EVENT.CONTEXT_CHANGE, { detail: { patterns: this.paneSubject() }, bubbles: true, composed: true }));
+	}
+	override paneSubject() {
+		return this.#shown.length === 0 ? [aType(PERMIT)] : this.#shown.map((id) => anIndividual(PERMIT, id));
+	}
+	override subjectRecord() {
+		return { _links: { gone: { method: GONE_PERMIT, params: { permit: { id: this.#shown[0] } } } } };
+	}
+	summarizeForContext(): TLinkedData | null {
+		return null;
+	}
+	render(): TemplateResult {
+		return html``;
+	}
+}
+customElements.define("shu-permit-view-test", ShuPermitView);
+
+const formIn = (pane: ShuColumnPane): Element | null | undefined => pane.renderRoot.querySelector(SHU_TAG.RECORD_STEPS)?.shadowRoot?.querySelector(SHU_TAG.STEP_CALLER);
 
 describe("<shu-record-steps>", () => {
 	let page: TShuTestHandle;
@@ -249,6 +281,31 @@ describe("<shu-record-steps>", () => {
 		await el.updateComplete;
 		expect(followed).toEqual([{ method: SUSPEND_PERMIT, params: { permit: { id: "permit-100" } }, asks: "act" }]);
 		expect(el.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["record-step-outcome"]))?.textContent).toContain(CHECK_YES);
+	});
+
+	it("offers through its column the steps of the one record a view shows, by the links the view read, and none of several records or of a type", async () => {
+		const pane = document.body.appendChild(new ShuColumnPane());
+		const view = pane.appendChild(new ShuPermitView());
+		const offered = async (...shown: string[]): Promise<string[]> => {
+			view.show(...shown);
+			await pane.updateComplete;
+			return pane.columnActions().map((action) => action.label);
+		};
+		try {
+			expect(await offered(), "a type").toEqual([]);
+			const first = await offered("permit-100");
+			expect(first, "a step its type takes, and the link its record states").toEqual(expect.arrayContaining(["renew", `Permits-gonePermit (${UNDECLARED_STEP})`]));
+			pane
+				.columnActions()
+				.find((action) => action.label === "renew")
+				?.press();
+			await vi.waitFor(() => expect(formIn(pane), "the form in the view's column").not.toBeNull());
+			expect(await offered("permit-200")).toEqual(first);
+			await vi.waitFor(() => expect(formIn(pane), "beside another record").toBeNull());
+			expect(await offered("permit-100", "permit-200")).toEqual([]);
+		} finally {
+			pane.remove();
+		}
 	});
 
 	it("refuses a second press of a step while its first runs, and shows why as any refusal", async () => {

@@ -26,7 +26,11 @@
  */
 import { pageConcern, SHU_CONCERNS } from "../../domains/concern-targets.js";
 import { html, css, nothing, unsafeCSS, type TemplateResult } from "lit";
-import { ShuElement, type TLinkedData, type TTapActions, type TAnyShuElement } from "./shu-element.js";
+import { DENOTES } from "@haibun/core/lib/domains/references.js";
+import { ShuElement, type TColumnAction, type TLinkedData, type TTapActions, type TAnyShuElement } from "./shu-element.js";
+import { callsAmongLinksOf } from "../derivations/card-model.js";
+import type { ShuRecordSteps } from "./shu-record-steps.js";
+import "./shu-record-steps.js";
 import { PAGE_STRIP_FOOTPRINT, SHU_EVENT, SHU_ATTR, SPINE_SLOT, SHU_TAG, COLUMN_ACTIONS_ICON, DRAG_THRESHOLD_PX, TapActionSchema, LOGIC_VIEW } from "../../domains/elements.js";
 import { defineElement } from "../controllers/element-controller.js";
 import { ColumnPaneSchema } from "../../domains/schemas.js";
@@ -198,6 +202,7 @@ export class ShuColumnPane extends ShuElement<typeof ColumnPaneSchema> {
 			pointer-events: none;
 			transition: width 0.1s ease, background 0.1s ease;
 		}
+		shu-record-steps { margin: 0; }
 		.resize-handle:hover::after, .resize-handle.dragging::after { width: 4px; background: var(--shu-accent); }
 		@media (max-width: 600px), (orientation: portrait) {
 			:host { border-right: none; border-bottom: var(--shu-border-w) solid var(--shu-border); }
@@ -311,7 +316,7 @@ export class ShuColumnPane extends ShuElement<typeof ColumnPaneSchema> {
 		this.autoListen(this, "focus", this.onPaneFocus);
 		this.autoListen(this, "click", this.onPaneClick);
 		this.watchSignal(pageDrawer, () => this.requestUpdate());
-		this.autoListen(this, SHU_EVENT.STATE_CHANGE, (e) => e.target === this.columnView && this.requestUpdate());
+		for (const change of [SHU_EVENT.STATE_CHANGE, SHU_EVENT.CONTEXT_CHANGE]) this.autoListen(this, change, (e) => e.target === this.columnView && this.requestUpdate());
 		// One affordance per column offers the ask and annotate at a passage a reader selects in it, whichever of the column's views
 		// holds the text: what each acts on is the record the passage is of, so a column shows the offers by showing a record rather
 		// than by wiring controls of its own.
@@ -529,6 +534,27 @@ export class ShuColumnPane extends ShuElement<typeof ColumnPaneSchema> {
 	private onTitlePress = (): void => {
 		if (this.isCollapsed) this.open();
 	};
+
+	/** The steps its view offers, else the steps of the one record the view shows, by the links the view read with it. */
+	override columnActions(): TColumnAction[] {
+		const view = this.columnView;
+		if (!(view instanceof ShuElement)) return [];
+		const offered = view.columnActions();
+		if (offered !== undefined) return offered;
+		const steps = this.renderRoot.querySelector<ShuRecordSteps>(SHU_TAG.RECORD_STEPS);
+		if (steps === null) return [];
+		const record = view.subjectRecord();
+		steps.links = record === undefined ? undefined : callsAmongLinksOf(record);
+		return steps.offers();
+	}
+
+	/** The form and the outcome of the steps the pane offers on the one record its view shows, for a view that doesn't offer its record's steps itself. */
+	private recordStepsTpl(view: Element | undefined): TemplateResult | typeof nothing {
+		if (!(view instanceof ShuElement) || view.columnActions() !== undefined) return nothing;
+		const [subject, another] = view.paneSubject() ?? [];
+		if (subject?.kind !== DENOTES.individual || another !== undefined) return nothing;
+		return html`<shu-record-steps class="bounded-details" label=${subject.persistedAs} record-id=${subject.id}></shu-record-steps>`;
+	}
 
 	/** What the pane shows of its view's declaration while it shows its details. */
 	private declarationDetails(view: Element | undefined): TemplateResult | typeof nothing {
@@ -749,7 +775,7 @@ export class ShuColumnPane extends ShuElement<typeof ColumnPaneSchema> {
 				${type === undefined || type === label ? nothing : typeRef(type)}
 				${this.state.active ? this.renderTapUndoButtons() : nothing}
 			</div>
-			${collapsed ? spine : html`<div class=${CLASS.CONTENT}>${this.declarationDetails(view)}<slot @slotchange=${this.onSlotChange}></slot></div>`}
+			${collapsed ? spine : html`<div class=${CLASS.CONTENT}>${this.declarationDetails(view)}${this.recordStepsTpl(view)}<slot @slotchange=${this.onSlotChange}></slot></div>`}
 			<div class=${CLASS.RESIZE} @pointerdown=${this.onResizeDown}></div>
 		`;
 	}

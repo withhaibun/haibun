@@ -183,6 +183,7 @@ describe("the page strip's corners", () => {
 		render(page.corners.popoverTemplate(), drawer);
 		const pin = () => drawer.querySelector<HTMLButtonElement>(targetSelector(SHU_TARGETS["tap-action-pin"]));
 		expect(drawer.querySelector(targetSelector(SHU_TARGETS["tap-action-settings"]))).toBeNull();
+		expect([pin()?.title, pin()?.getAttribute("aria-label")], "the event a press sends, apart from the control's name").toEqual([`Pin (${SHU_EVENT.STATE_CHANGE})`, "Pin"]);
 		pin()?.click();
 		expect(first.state.pinned).toBe(true);
 		expect(second.state.pinned).toBe(false);

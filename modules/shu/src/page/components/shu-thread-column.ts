@@ -191,6 +191,10 @@ export class ShuThreadColumn extends ShuElement<typeof ThreadColumnSchema> {
 		return this.state.individualId ? [anIndividual(this.state.label, this.state.individualId)] : null;
 	}
 
+	override subjectRecord(): TThreadVertex | undefined {
+		return this.thread.find((v) => idOf(v) === this.state.individualId);
+	}
+
 	private onModeClick = (mode: "tree" | "graph") => (): void => {
 		this.setState({ mode });
 	};

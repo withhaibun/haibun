@@ -388,14 +388,17 @@ export function iconToggle(b: {
 	glyph: string;
 	label?: string;
 	title: string;
+	/** What names the control, where its title states more than its name. */
+	name?: string;
 	on?: boolean;
 	expanded?: boolean;
 	disabled?: boolean;
 	chip?: boolean;
 	press: (event: MouseEvent) => void;
 }): TemplateResult {
+	const name = b.name ?? b.title;
 	return html`<button type="button" class=${b.label === undefined ? "pane-icon" : b.chip === true ? "chip" : ""} data-concern=${b.concern?.concern ?? nothing} data-concern-key=${b.concern?.key ?? nothing} ?disabled=${b.disabled === true}
-		title=${b.title} aria-label=${b.label === undefined ? b.title : `${b.label}: ${b.title}`}
+		title=${b.title} aria-label=${b.label === undefined ? name : `${b.label}: ${name}`}
 		aria-pressed=${b.on === undefined ? nothing : b.on} aria-expanded=${b.expanded === undefined ? nothing : b.expanded} @click=${b.press}>
 		${b.label === undefined ? b.glyph : `${b.glyph} ${b.label}`}
 	</button>`;

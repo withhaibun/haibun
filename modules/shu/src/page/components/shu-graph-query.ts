@@ -41,6 +41,7 @@ import { MAX_CARD_PAGE_ROWS, READ_PRESENTATION } from "@haibun/core/lib/steps/do
 import type { ShuRecordStream, TStreamLayout } from "./shu-record-stream.js";
 import { selectedAfter } from "../derivations/row-selection.js";
 import { rowTypeOf } from "../derivations/record-fields.js";
+import { idOf } from "../controllers/record-controller.js";
 import { availableLayouts, resolveLayout } from "../derivations/index-layout.js";
 import { SHU_VIEWPORT_CSS, listWith, shuBaseStyles, shuFieldRowStyles, FIELD_ROW_CLASS, shuIconButtonStyles } from "./styles.js";
 import { emptyState, waitingInLineTpl, waitingTpl } from "./empty-state.js";
@@ -50,7 +51,7 @@ import "./shu-result-table.js";
 import { isOffline } from "../controllers/hydration-controller.js";
 import { domainOptions, getAvailableSteps } from "../controllers/registry-controller.js";
 import { QueryController } from "../controllers/query-controller.js";
-import { arrayWindowedSource, readWindowedSource, unmarked, type WindowedSource } from "../derivations/windowed-source.js";
+import { arrayWindowedSource, readWindowedSource, residentRows, unmarked, type WindowedSource } from "../derivations/windowed-source.js";
 import { SettingController } from "../controllers/setting-controller.js";
 import { INITIAL_WINDOW_SIZE, WindowSizeSchema } from "../domains/settings.js";
 import { windowRows } from "../derivations/settings.js";
@@ -344,6 +345,10 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 		const label = this.qLabel;
 		if (!label) return null;
 		return this.selectedIds.size > 0 ? [...this.selectedIds].map((id) => anIndividual(label, id)) : [aType(label, this.qExpression)];
+	}
+
+	override subjectRecord(): VertexRow | undefined {
+		return residentRows(this.#source, Number.POSITIVE_INFINITY).find((row) => this.selectedIds.has(idOf(row)));
 	}
 
 	private dispatchContextChange(): void {

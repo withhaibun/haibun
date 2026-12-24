@@ -628,10 +628,15 @@ export abstract class ShuElement<T extends z.ZodObject> extends SignalWatcher(Li
 		});
 	}
 
-	/** The steps this view offers on what it shows, which the column actions drawer lists while its column is active. A view
-	 *  that shows a record offers that record's steps. */
-	columnActions(): TColumnAction[] {
-		return [];
+	/** The steps this view offers on what it shows, which the column actions drawer lists while its column is active, or undefined where the view leaves them
+	 *  to its pane, which offers the steps of the one record the view's `paneSubject` names. */
+	columnActions(): TColumnAction[] | undefined {
+		return undefined;
+	}
+
+	/** The record as this view read it, where its `paneSubject` names one record: its links state the calls the record offers. */
+	subjectRecord(): Readonly<Record<string, unknown>> | undefined {
+		return undefined;
 	}
 
 	/** The graph this view shows what it shows in, which its graph tap action opens: the page's graph, which marks the page's active

@@ -13,7 +13,10 @@ import { actionsRequired } from "@haibun/core/lib/domains/actions.js";
 import { contractLines, contractProducts } from "@haibun/core/lib/contract.js";
 import type { TEntailment } from "@haibun/core/lib/records/domains/claim.js";
 import { StepCallController } from "../controllers/step-call-controller.js";
-import { offersAsk, getAvailablePredicates, getAvailableSteps, requireStep, stepsForContext, StepsChangedController } from "../controllers/registry-controller.js";
+import { offersAsk, getAvailablePredicates, getDeclaredSteps, requireStep, stepsForContext, StepsChangedController } from "../controllers/registry-controller.js";
+import { pageLacksFor } from "../controllers/authority-controller.js";
+import { lockedStepTitle } from "../derivations/record-steps.js";
+import { ICON_LOCKED } from "@haibun/core/lib/domains/protocol.js";
 import { pageConcern, SHU_CONCERNS } from "../../domains/concern-targets.js";
 import type { TComboboxOption } from "../../domains/schemas.js";
 import type { TControllerHost } from "./controller-host.js";
@@ -30,6 +33,8 @@ type TStepOpening = { args?: Record<string, unknown>; auto?: boolean; values?: R
 
 /** What marks a step offered for the selected type. */
 export const FOR_THE_TYPE = "★ ";
+/** What marks a step the page may not call. A pick of it opens its caller, whose refusal offers the request of the action it lacks. */
+export const LOCKED = `${ICON_LOCKED} `;
 
 /** The line under a step option: the domains of its inputs and of its output, `A, B → C`, or fewer parts where it
  *  declares fewer. */
@@ -61,23 +66,26 @@ export function stepDetails(step: TStepDefinition): string {
 export const UNDERSTANDING_STEPS: readonly string[] = [RPC_METHOD.SHOW_AXIOMS, RPC_METHOD.SHOW_DERIVATION, RPC_METHOD.SHOW_UNIFICATION, RPC_METHOD.SHOW_GRAPH_VIEW];
 
 /** The step options: the understanding commands, then the selected type's kaname steps and its other steps, marked, then every
- *  other step, each with its description. Each option's value is the step's full method, since a step's own name can repeat
- *  across steppers. */
-export function stepOptions(steps: readonly TStepDefinition[], forTheType: readonly TStepDefinition[]): TComboboxOption[] {
-	const option = (step: TStepDefinition, marked: boolean): TComboboxOption => ({
+ *  other step the page may call, then each step it may not, locked, with the action it lacks. Each option states its description, and its value is
+ *  the step's full method, since a step's own name can repeat across steppers. */
+export function stepOptions(declared: readonly TStepDefinition[], forTheType: readonly TStepDefinition[]): TComboboxOption[] {
+	const steps = declared.filter((step) => step.callable);
+	const option = (step: TStepDefinition, mark?: string, secondary = stepSecondary(step)): TComboboxOption => ({
 		value: step.method,
 		label: prettifyGwta(step.pattern),
-		mark: marked ? FOR_THE_TYPE : undefined,
-		secondary: stepSecondary(step),
+		mark,
+		secondary,
 		details: stepDetails(step),
 	});
+	const locked = (step: TStepDefinition): TComboboxOption => option(step, LOCKED, lockedStepTitle(stepSecondary(step), pageLacksFor(step)).trim());
 	const understanding = UNDERSTANDING_STEPS.flatMap((method) => steps.filter((step) => step.method === method));
 	const typeSteps = [...forTheType.filter((step) => step.kaname), ...forTheType.filter((step) => !step.kaname)].filter((step) => !UNDERSTANDING_STEPS.includes(step.method));
 	const placed = new Set([...understanding, ...typeSteps].map((step) => step.method));
 	return [
-		...understanding.map((step) => option(step, false)),
-		...typeSteps.map((step) => option(step, true)),
-		...steps.filter((step) => !placed.has(step.method)).map((step) => option(step, false)),
+		...understanding.map((step) => option(step)),
+		...typeSteps.map((step) => option(step, FOR_THE_TYPE)),
+		...steps.filter((step) => !placed.has(step.method)).map((step) => option(step)),
+		...declared.filter((step) => !step.callable).map(locked),
 	];
 }
 
@@ -100,6 +108,7 @@ type TActionsBarStepsDeps = { selectedLabel: () => string; history: ShuActivityH
 export class ActionsBarSteps implements ReactiveController {
 	readonly #host: TControllerHost;
 	readonly #deps: TActionsBarStepsDeps;
+	/** Every step actuality declares, those the page may not call among them. */
 	#steps: TStepDefinition[] = [];
 	/** The outcomes of the waypoints actuality holds, offered beside the steps. */
 	#outcomes: TComboboxOption[] = [];
@@ -143,9 +152,9 @@ export class ActionsBarSteps implements ReactiveController {
 		return this.#asks;
 	}
 
-	/** Read the steps actuality offers, and render with them. */
+	/** Read the steps actuality declares, and render with them. */
 	async load(): Promise<void> {
-		this.#steps = await getAvailableSteps();
+		this.#steps = await getDeclaredSteps();
 		this.#outcomes = waypointOptions(await getAvailablePredicates());
 		this.#asks = offersAsk();
 		this.#optionsHeld = undefined;

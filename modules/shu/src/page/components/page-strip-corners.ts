@@ -50,10 +50,11 @@ const TAP_ACTION_BUTTONS: ReadonlyArray<{ action: TTapAction; label: string; con
 	{ action: "inspect", label: "Inspect", concern: pageConcern("tap-action-inspect") },
 	{ action: "graph", label: "Show in graph", concern: pageConcern("tap-action-graph") },
 ];
-/** The title of a tap action's control: its name, the event that applies it, and the step whose products it presents, where it names one. */
-const tapActionTitle = (named: string, action: TTapAction): string => {
+/** The title of an action's control: its name, the event that applies it, after the one that primes it for a target where a press doesn't apply it, and the
+ *  step whose products it presents, where it names one. */
+const actionTitle = (named: string, action: TTapAction, primes: boolean): string => {
 	const { event, step } = TAP_ACTION_RUNS[action];
-	return `${named} (${TAP_ACTION_EVENT.TOGGLE} → ${event}${step === undefined ? "" : `, ${step}`})`;
+	return `${named} (${primes ? `${TAP_ACTION_EVENT.TOGGLE} → ` : ""}${event}${step === undefined ? "" : `, ${step}`})`;
 };
 /** What the toolbar's notice states after a copy. */
 const COPY_NOTICE: Readonly<Record<TCopyResult, string>> = { copied: "Copied", empty: "There was no text to copy", refused: "The text couldn't be copied to the clipboard" };
@@ -412,16 +413,23 @@ export class PageStripCorners implements ReactiveController {
 	#tapActionsTemplate(column: boolean): TemplateResult {
 		const { primed } = getPageTapAction().state.get();
 		const active = this.#deps.activePane();
-		const view = column ? active?.columnView : undefined;
-		const offered = view instanceof ShuElement ? view.columnActions() : [];
+		const offered = column && active ? active.columnActions() : [];
 		return html`<div class="tap-actions-menu"><span class="tap-actions-toolbar" ${roleOf("toolbar", column ? COLUMN_ACTIONS_LABEL : TAP_ACTIONS_LABEL)} data-tap-toolbar>
 			${TAP_ACTION_BUTTONS.map(({ action, label, concern }) => {
 				const columnTarget = column ? this.#columnTarget(action) : null;
 				if (column && columnTarget === null) return nothing;
 				const applied = columnTarget?.target instanceof ShuElement ? columnTarget.target.isTapActionApplied(action) : active?.isTapActionApplied(action);
 				const named = applied ? `Undo ${label}` : label;
-				if (column) return iconToggle({ concern, glyph: SHU_TAP_ACTION_ICONS[action], title: named, on: applied === true, press: () => this.#applyColumnAction(action) });
-				return html`<button class="pane-icon tap-action-btn" ${labelledAs(named)} title=${tapActionTitle(named, action)} ${controlState(ARIA_PARTS.pressed, primed === action)} data-concern=${concern.concern}
+				if (column)
+					return iconToggle({
+						concern,
+						glyph: SHU_TAP_ACTION_ICONS[action],
+						title: actionTitle(named, action, false),
+						name: named,
+						on: applied === true,
+						press: () => this.#applyColumnAction(action),
+					});
+				return html`<button class="pane-icon tap-action-btn" ${labelledAs(named)} title=${actionTitle(named, action, true)} ${controlState(ARIA_PARTS.pressed, primed === action)} data-concern=${concern.concern}
 					@click=${(e: Event) => {
 						e.stopPropagation();
 						getPageTapAction().dispatch({ type: TAP_ACTION_EVENT.TOGGLE, action });
