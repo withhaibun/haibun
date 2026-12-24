@@ -22,6 +22,7 @@ import {
 	AS_URL,
 	CITO_CITES,
 	CITO_CITES_AS_EVIDENCE,
+	DC_SOURCE,
 	DCTERMS_CONFORMS_TO,
 	hbnTerm,
 	DCTERMS_IDENTIFIER,
@@ -322,6 +323,8 @@ export const LinkRelations = {
 	END_TIME: { rel: PARENT_REL.endTime, uri: SCHEMA_END_TIME, range: REL_RANGE.literal },
 	/** How long a thing lasts, an ISO 8601 duration (https://schema.org/duration): the span a calendar places a record for where it states no end. */
 	DURATION: { rel: "duration", uri: SCHEMA_DURATION, range: REL_RANGE.literal },
+	/** What a record derives from, as its writer states it in text, such as the review that asked for a task. */
+	SOURCE: { rel: "source", uri: DC_SOURCE, range: REL_RANGE.literal },
 	/** How long a task is estimated to take to complete, an ISO 8601 duration: iCalendar's ESTIMATED-DURATION (https://www.rfc-editor.org/rfc/rfc10051.html#section-10.1),
 	 *  which no RDF vocabulary names. */
 	ESTIMATED_DURATION: { rel: "estimatedDuration", uri: hbnTerm("estimatedDuration"), range: REL_RANGE.literal },

@@ -32,9 +32,10 @@ export type TNamePropertyDef = { rel: "name"; mediaType: string; iri?: string };
  * A property whose vocabulary IRI isn't its rel's default. The rel still determines behaviour (sort, facet,
  * presentation). The served `@context` maps the field to `iri`, so a standards-conformant field carries its own term
  * instead of the placeholder IRI of a catch-all rel. For example, a consumer field `dueDate` maps to `ex:dueDate` under
- * the consumer's declared prefix. `iri` is a CURIE whose prefix the context declares (topology.namespaces).
+ * the consumer's declared prefix. `iri` is a CURIE whose prefix the context declares (topology.namespaces). `mediaType`
+ * is the media type of the text the field holds, where a reader renders it, such as markdown whose links a reader follows.
  */
-export type TTermPropertyDef = { rel: TRel; iri: string; vocab?: string };
+export type TTermPropertyDef = { rel: TRel; iri: string; vocab?: string; mediaType?: string };
 
 /** What a property holds whose relation reaches a resource (`REL_RANGE.iri`) and whose values aren't records of a store: an address outside the
  *  store, such as another server's actor or a standard's IRI, or an id that no edge links, since the declaration
@@ -69,10 +70,6 @@ export const contentFieldsOf = (properties: Readonly<Record<string, TPropertyDef
 /** Returns the fields of a type whose values have a meaning only on the computer that holds the store. */
 export const hostOnlyFieldsOf = (properties: Readonly<Record<string, TPropertyDef>>): string[] =>
 	Object.entries(properties).flatMap(([field, def]) => (isHostOnly(relOfProperty(def)) ? [field] : []));
-
-/** The media type a name property declares, where it declares one. */
-export const nameMediaOfDef = (def: TPropertyDef | undefined): string | undefined =>
-	typeof def === "object" && def.rel === "name" && "mediaType" in def ? def.mediaType : undefined;
 
 /** The refusal of a claim whose key is empty, or names a field or edge the type doesn't declare, which says what the key lists. */
 export const claimKeyRefusal = (persistedAs: string, unnamed: readonly string[]): string =>

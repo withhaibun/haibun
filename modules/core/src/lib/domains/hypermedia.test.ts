@@ -441,6 +441,16 @@ describe("buildConcernCatalog field declarations", () => {
 			resolveOrigin,
 		);
 
+	it("states the media type a literal field declares, so a view renders its text", () => {
+		const SOURCE = "source";
+		const properties = { [SOURCE]: { rel: LinkRelations.SOURCE.rel, iri: LinkRelations.SOURCE.uri, mediaType: MEDIA_TYPE.markdown } };
+		expect(buildConcernCatalog(domain(SOURCE, { properties }), []).persisted.Thing?.properties[SOURCE]).toEqual({
+			term: LinkRelations.SOURCE.uri,
+			rel: LinkRelations.SOURCE.rel,
+			mediaType: MEDIA_TYPE.markdown,
+		});
+	});
+
 	it("rejects a schema field that the topology doesn't name, and names the field and the change", () => {
 		expect(() => buildConcernCatalog(domain(ADDRESS, { properties: {} }), [])).toThrow(fieldsUnnamedRefusal("Thing", "thing", [ADDRESS]));
 	});

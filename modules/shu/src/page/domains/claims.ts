@@ -7,12 +7,10 @@ import type { TClaimVerdict } from "@haibun/core/lib/records/domains/claim.js";
 import type { TQuoteAnchor } from "@haibun/core/lib/domains/resources.js";
 import type { TRecordName } from "@haibun/core/lib/records/domains/unit.js";
 
-/** The step that made a claim: its record, and the label by which a view names it. */
-export type TClaimStep = TRecordName & { readonly title: string };
-
 /** A claim about a record: the test's sentence, the field it is of where it is of one, the verdict its outcome states, its proof,
- *  and the step that made it. A record that steps wrote more than once holds the claims of each step. */
-export type TRecordClaim = { readonly test: string; readonly field?: string; readonly verdict: TClaimVerdict; readonly proof: string; readonly madeBy: TClaimStep };
+ *  and the record that shows how it was made: the step that made it, or the assertion that states it where the reader may not read the
+ *  step, which a read leaves out. A record that steps wrote more than once holds the claims of each step. */
+export type TRecordClaim = { readonly test: string; readonly field?: string; readonly verdict: TClaimVerdict; readonly proof: string; readonly madeBy: TRecordName };
 
 /** A passage a record cites as evidence of one of its values: the quote, the Body whose text holds it, whether the Body reads as the
  *  passage quoted it or changed after, and the step that extracted it, where a step did. */

@@ -3841,6 +3841,7 @@
 											"startTime",
 											"endTime",
 											"duration",
+											"source",
 											"estimatedDuration",
 											"startDate",
 											"endDate",
@@ -4024,6 +4025,7 @@
 											"startTime",
 											"endTime",
 											"duration",
+											"source",
 											"estimatedDuration",
 											"startDate",
 											"endDate",
@@ -4133,6 +4135,10 @@
 										"type": "boolean"
 									},
 									"functional": {
+										"type": "boolean",
+										"const": true
+									},
+									"instanceStates": {
 										"type": "boolean",
 										"const": true
 									}

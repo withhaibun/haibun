@@ -47,7 +47,7 @@ import { ellipsize } from "./util.js";
 import { plainText } from "./markdown-parser.js";
 import { MEDIA_TYPE } from "./media-types.js";
 import { itemAt } from "./item-at.js";
-import { DEFAULT_SORT_ORDER, relOf, SORT_ORDER } from "./type-fields.js";
+import { DEFAULT_SORT_ORDER, mediaTypeOfDef, relOf, SORT_ORDER } from "./type-fields.js";
 import { isSubPropertyOf } from "./link-relations.js";
 import { isVocabularyEdge, QuerySurfaceSchema, REACHED_BY, type TQuerySurface, type TReachedBy } from "./query-surface.js";
 import { assertIndexView, assertTallies } from "./concern-tallies.js";
@@ -101,7 +101,7 @@ export * from "./counted-pages.js";
 export { declaredFieldIri, fieldTermOf, HypermediaContextSchema, iriIn, nameIn, namespacesOfType, type THypermediaContext, type TLinkedData } from "./context-terms.js";
 export { jsonDocumentTitle, MAX_DISPLAY_LABEL_LEN, TITLE_RELS, type TDeclaredTitle, titledByOf, type TTitledBy } from "./title-sources.js";
 export { type ResourceRels, type TEnding, uniqueFieldsOf } from "./resource-rels.js";
-import { contentFieldsOf, edgeReach, hostOnlyFieldsOf, nameMediaOfDef, PROPERTY_HOLDS, type TPropertyDef } from "./domain-topology.js";
+import { edgeReach, hostOnlyFieldsOf, PROPERTY_HOLDS, type TEdgeDef, type TPropertyDef } from "./domain-topology.js";
 export { edgeReach, isOpenRange } from "./domain-topology.js";
 
 /** Schema field kinds that are queryable by their nature, bounded values a store can index and compare.
@@ -318,7 +318,7 @@ const relValues = Object.values(LinkRelations).map((lr) => lr.rel) as [string, .
 export const RelSchema = z.enum(relValues);
 
 /** A single persisted-domain property mapped to its ActivityStreams predicate. */
-/** A property with its vocabulary term, its rel, and the media type of the text it holds where it is a content field (`contentFieldsOf`). */
+/** A property with its vocabulary term, its rel, and the media type of the text it holds where its type declares one. */
 const PropertyConcernSchema = z.object({ term: z.string(), rel: RelSchema, mediaType: z.string().optional() });
 type TPropertyConcern = z.infer<typeof PropertyConcernSchema>;
 
@@ -343,8 +343,11 @@ const EdgeConcernSchema = z.object({
 	owns: z.literal(true).optional(),
 	reference: z.boolean().optional(),
 	functional: z.literal(true).optional(),
+	/** Whether the instance states the edge as it writes or reads a record, so a form doesn't offer it: the step that generated the
+	 *  record, the record's writer, what actuality observed, and an edge a read composes. */
+	instanceStates: z.literal(true).optional(),
 });
-type TEdgeConcern = z.infer<typeof EdgeConcernSchema>;
+export type TEdgeConcern = z.infer<typeof EdgeConcernSchema>;
 
 /** A key of a type, as its topology declares it: the field whose value alone names the record, or the fields whose values together
  *  derive its address. A create that states a key's fields writes the record under the id the key derives. */
@@ -424,6 +427,10 @@ export type TConcernCatalog = z.infer<typeof ConcernCatalogSchema>;
 // Builder
 // ============================================================================
 
+/** Whether the instance states an edge of a type itself (`EdgeConcernSchema.instanceStates`). */
+const instanceStates = ({ composed, attributesWriter, observesActuality }: TEdgeDef, rel: string): boolean =>
+	composed === true || attributesWriter === true || observesActuality === true || rel === LinkRelations.WAS_GENERATED_BY.rel;
+
 /**
  * Build a ConcernCatalog from world.domains after getConcerns has run.
  * Non-persisted domains (without topology.persistedAs) are skipped.
@@ -462,11 +469,10 @@ export function buildConcernCatalog(domains: Record<string, TRegisteredDomain>, 
 		if (fieldSchema.safeParse(undefined).success) throw new Error(generatedAtOptionalRefusal(label, domainKey, generatedField));
 
 		const properties: Record<string, TPropertyConcern> = {};
-		const media = new Map(contentFieldsOf(topology.properties).map(({ field, mediaType }) => [field, mediaType]));
 		for (const [field, propDef] of Object.entries(topology.properties)) {
 			const rel = relOf(propDef);
 			if (!REL_CONTEXT[rel]) throw new Error(`persisted domain "${label}" property "${field}" has unknown rel "${rel}"`);
-			const mediaType = media.get(field) ?? nameMediaOfDef(propDef);
+			const mediaType = mediaTypeOfDef(propDef);
 			properties[field] = { term: fieldTermOf(topology, field), rel, ...(mediaType === undefined ? {} : { mediaType }) };
 		}
 
@@ -485,6 +491,7 @@ export function buildConcernCatalog(domains: Record<string, TRegisteredDomain>, 
 				...(edgeDef.owns === undefined ? {} : { owns: edgeDef.owns }),
 				...(edgeDef.reference === undefined ? {} : { reference: edgeDef.reference }),
 				...(edgeDef.functional === undefined ? {} : { functional: edgeDef.functional }),
+				...(instanceStates(edgeDef, rel) ? { instanceStates: true } : {}),
 			};
 		}
 

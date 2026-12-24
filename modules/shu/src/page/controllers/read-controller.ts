@@ -8,12 +8,12 @@ import { type TDensityResult, type TGraphQueryResult, type TIncomingEdges, pageB
 import { variablesSetBy } from "../derivations/step-variables.js";
 import { ShownUnificationSchema, type TUnification } from "@haibun/core/lib/domains/goal-resolution.js";
 import { RelatedRecordsSchema } from "../domains/related-records.js";
-import type { TClaimStep, TEvidence, TRecordClaim } from "../domains/claims.js";
+import type { TEvidence, TRecordClaim } from "../domains/claims.js";
 import { BodyDigestSchema } from "@haibun/core/lib/domains/body-digest.js";
 import { BODY_DIGEST, EVIDENCE_EDGE, LinkRelations, QuoteAnchorSchema, SOURCE_DIGEST, SpecificResourceSchema } from "@haibun/core/lib/domains/resources.js";
 import { anchorStateOf } from "@haibun/core/lib/domains/quote-anchor.js";
 import { edgeRecordType } from "./catalog-controller.js";
-import { idOf, instanceLabel } from "./record-controller.js";
+import { idOf } from "./record-controller.js";
 import { persistedTypeOf } from "../derivations/record-fields.js";
 import {
 	EARL_ASSERTION_EDGE,
@@ -25,7 +25,7 @@ import {
 	TestResultSchema,
 	VERDICT_OF_OUTCOME,
 } from "@haibun/core/lib/domains/earl.js";
-import { curieOf, referencedNames } from "@haibun/core/lib/records/domains/unit.js";
+import { curieOf, referencedNames, type TRecordName } from "@haibun/core/lib/records/domains/unit.js";
 import { MAX_PAGE_ROWS } from "@haibun/core/lib/domains/hypermedia.js";
 import { loadedOnFirstUse, pageConduit, pageHydration, pageRegistry, registryScope } from "../root.js";
 import { readSteps } from "../pipelines/read-steps.js";
@@ -190,18 +190,12 @@ const ClaimResultSchema = TestResultSchema.pick({ id: true, outcome: true, info:
 const ClaimPointerSchema = PointerSchema.pick({ expression: true });
 const AssertedSchema = z.looseObject({ id: z.string() });
 
-/** The step `vertex` states generated it, by the record's own field, which a read returns whether or not the reader may read the step
- *  itself, as a step held at a narrower level than the record: named by its label where `reached` reaches it, else by its id. */
-const generatingStep = (vertex: Record<string, unknown>, reached: (edge: string) => Record<string, unknown> | undefined): TClaimStep | undefined => {
-	const [step] = referencedNames(vertex[LinkRelations.WAS_GENERATED_BY.rel]);
-	if (step === undefined) return undefined;
-	const record = reached(LinkRelations.WAS_GENERATED_BY.rel);
-	return { ...step, title: record === undefined ? step.id : instanceLabel(record) };
-};
+/** The step `vertex` states generated it, or undefined where the reader may not read that step, since a read leaves its reference out. */
+const generatedBy = (vertex: Record<string, unknown>): TRecordName | undefined => referencedNames(vertex[LinkRelations.WAS_GENERATED_BY.rel])[0];
 
 /** Returns the claims the reasoner made about the record `label` `id`: each EARL assertion whose subject is the record's typed
  *  CURIE, with the sentence of its test case, the field its result applies at, the verdict its outcome states, its proof, and the
- *  step that generated it. */
+ *  step that generated it, or the assertion itself where the read leaves out a step the reader may not read. */
 export async function recordClaims(label: string, id: string): Promise<TRecordClaim[]> {
 	const { edges } = await incomingEdges(EARL_LABEL.testSubject, curieOf({ label, id }), { bound: pageBound(MAX_PAGE_ROWS), offset: 0 });
 	const asserted = edges.filter(({ type, direction }) => type === EARL_ASSERTION_EDGE.subject && direction === "in").map(({ target }) => AssertedSchema.parse(target).id);
@@ -217,8 +211,7 @@ export async function recordClaims(label: string, id: string): Promise<TRecordCl
 			const { edges: resultParts } = await readIndividual(EARL_LABEL.testResult, resultId, appAccessLevel());
 			const pointerTarget = outgoingTarget(resultParts, EARL_RESULT_EDGE.pointer);
 			const field = pointerTarget === undefined ? undefined : ClaimPointerSchema.parse(pointerTarget).expression;
-			const madeBy = generatingStep(vertex, reached);
-			if (madeBy === undefined) throw new Error(`the assertion ${assertion} doesn't name the step that made its claim`);
+			const madeBy = generatedBy(vertex) ?? { label: EARL_LABEL.assertion, id: assertion };
 			return { test: name, ...(field === undefined ? {} : { field }), verdict: VERDICT_OF_OUTCOME[outcome], proof: info, madeBy };
 		}),
 	);
@@ -248,7 +241,7 @@ export function recordEvidence(label: string, edges: readonly { type: string; di
 			const source = reached(LinkRelations.HAS_SOURCE.rel);
 			const label = source === undefined ? undefined : persistedTypeOf(source);
 			if (source === undefined || label === undefined) throw new Error(`the passage ${passage} doesn't name the typed record its source is`);
-			const step = generatingStep(vertex, reached);
+			const step = generatedBy(vertex);
 			const { [SOURCE_DIGEST]: stated } = PassageDigestSchema.parse(vertex);
 			const held = await heldDigest(label, idOf(source));
 			return {

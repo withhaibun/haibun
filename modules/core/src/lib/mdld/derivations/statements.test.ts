@@ -136,6 +136,18 @@ describe("the rows a text declares", () => {
 			"see [the measurement](#Document:docs%2Fdesign.md:~:id=stage-5) and [the plan](#Document:docs%2Fplan%2Ftodo.md:~:id=later)",
 		);
 	});
+	it("stores each link of a labelled value as the href that opens its record, so a reader follows it from the field", () => {
+		const labelled = { ...declaring, typeOf: () => ({ ...NOTE_TYPE, fieldOf: (term: string) => ({ ...FIELDS, [LinkRelations.SOURCE.rel]: "source" })[term] }) };
+		const text = [
+			"[Source:source](http://purl.org/dc/elements/1.1/source) is a label.",
+			"",
+			'- <a id="Note:n"></a> **N**. Asked for. Source: [the measurement](../design.md), step 2.',
+		].join("\n");
+		expect(textStatements(text, labelled, DOCUMENT).declared[0]?.fields).toMatchObject({
+			description: "Asked for.",
+			source: "[the measurement](#Document:docs%2Fdesign.md), step 2",
+		});
+	});
 	it("states a document's status link, written as its term's IRI, by the term's compact IRI", () => {
 		const row = '- <a id="Note:n"></a> **N** [in progress:actionStatus](https://schema.org/ActiveActionStatus)';
 		expect(textStatements(row, declaring, DOCUMENT).declared[0]?.fields).toMatchObject({ actionStatus: SCHEMA_ACTIVE_ACTION_STATUS });

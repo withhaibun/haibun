@@ -8,6 +8,7 @@ import { ShuColumnPane } from "./shu-column-pane.js";
 import { clearStoredFields, setupShuTest, makeEntityDispatch, type TShuTestHandle } from "../../test/setup.js";
 import { SHU_EVENT, SHU_TAG } from "../../domains/elements.js";
 import { endPage } from "../adapters/page-held.js";
+import { shownPanes } from "../controllers/pane-controller.js";
 import { catalogOf } from "../../test/catalog-fixture.js";
 import type { TRecordClaim } from "../domains/claims.js";
 import { SEQ_PATH_LABEL } from "@haibun/core/lib/domains/resources.js";
@@ -16,13 +17,14 @@ import { BADGE_STATE } from "@haibun/core/lib/domains/state-badge.js";
 import { SHU_TARGETS } from "../../domains/concern-targets.js";
 import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
 import { SYMBOLS } from "@haibun/core/lib/domains/symbols.js";
+import { EARL_LABEL } from "@haibun/core/lib/domains/earl.js";
 
 const TITLED = "the Task has its title";
 const OWNED = "the Task has its owner";
 const CONSISTENT = "the Task is consistent with the ontology";
 /** The steps that wrote the Task t1, each making claims about it. */
-const WROTE = { label: SEQ_PATH_LABEL, id: "1795000000000-1.0.3", title: "1795000000000-1.0.3" };
-const WROTE_AGAIN = { label: SEQ_PATH_LABEL, id: "1795000000000-1.0.4", title: "1795000000000-1.0.4" };
+const WROTE = { label: SEQ_PATH_LABEL, id: "1795000000000-1.0.3" };
+const WROTE_AGAIN = { label: SEQ_PATH_LABEL, id: "1795000000000-1.0.4" };
 /** The claims about the Task t1: its title proved, its missing owner unknown, and its consistency proved, then its consistency
  *  proved again by the step that wrote it again. */
 const CLAIMS: readonly TRecordClaim[] = [
@@ -95,6 +97,21 @@ describe("shu-entity-column claims", () => {
 		el.addEventListener(SHU_EVENT.PANE_OPEN, (e) => opened.push((e as CustomEvent).detail));
 		badge.click();
 		expect(opened.map(({ pane }) => pane.data)).toEqual([{ step: WROTE.id }]);
+	});
+
+	it("opens the assertion that states a claim from its badge where the reader may not read the step that made it", async () => {
+		const assertion = { label: EARL_LABEL.assertion, id: "Task:t1 0" };
+		handle.teardown();
+		handle = setupShuTest({ dispatch: taskDispatch([{ test: TITLED, field: "title", verdict: VERDICT.proved, proof: "the call's facts derive the title", madeBy: assertion }]) });
+		const el = document.body.appendChild(new ShuColumnPane()).appendChild(new ShuEntityColumn());
+		await el.open("t1", "Task");
+		const badge = await vi.waitFor(() => {
+			const found = el.shadowRoot?.querySelector<HTMLElement>(targetSelector(SHU_TARGETS["entity-field-status"]("title")));
+			if (found === null || found === undefined) throw new Error("the title's status isn't shown yet");
+			return found;
+		});
+		badge.click();
+		expect(shownPanes()).toMatchObject([{ persistedAs: assertion.label, id: assertion.id }]);
 	});
 
 	it("shows a field's status beside its value, described by the claim's sentence", async () => {

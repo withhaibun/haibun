@@ -20,7 +20,6 @@ import { curieOf } from "@haibun/core/lib/records/domains/unit.js";
 import { EARL_ASSERTION_EDGE, EARL_LABEL, EARL_RESULT_EDGE, OUTCOME_OF_VERDICT } from "@haibun/core/lib/domains/earl.js";
 import { LIMITED_TO_METHOD } from "@haibun/core/lib/step-discovery.js";
 import type { TRecordClaim } from "../page/domains/claims.js";
-import { recordIri } from "@haibun/core/lib/records/derivations/record-iri.js";
 import { vi } from "vitest";
 import { MEDIA_TYPE } from "@haibun/core/lib/domains/media-types.js";
 import { actualityAt } from "@haibun/core/lib/transport/adapters/rpc-call.js";
@@ -225,7 +224,7 @@ export const stepsReadAgain = (): Promise<void> =>
 /**
  * A persisted type as a stepper defines it: its label, the selector its domain is declared under (the label in lower case
  * unless given), its description, each property beside the id and the time every persisted type records by the rel it
- * maps to, each edge, and whether a feature declared it at run time. Core's
+ * maps to, each edge, the schema of each field that isn't a text, and whether a feature declared it at run time. Core's
  * `buildConcernCatalog(mapDefinitionsToDomains([...], resolveOrigin), [])` makes the catalog a run states from it.
  */
 export function persistedTypeDefinition(
@@ -235,6 +234,7 @@ export function persistedTypeDefinition(
 		description = `the ${label} records`,
 		properties = {},
 		edges = {},
+		fields = {},
 		declared = false,
 		subClassOf,
 		links,
@@ -244,13 +244,14 @@ export function persistedTypeDefinition(
 		description?: string;
 		properties?: Record<string, TPropertyDef>;
 		edges?: Record<string, TEdgeDef>;
+		fields?: Record<string, z.ZodType>;
 		declared?: boolean;
 		subClassOf?: string;
 		links?: Record<string, TOfferedCall>;
 		displayLabel?: string;
 	} = {},
 ): TDomainDefinition {
-	const schema = z.object({ id: z.string(), generatedAtTime: z.string(), ...Object.fromEntries(Object.keys(properties).map((field) => [field, z.string()])) });
+	const schema = z.object({ id: z.string(), generatedAtTime: z.string(), ...Object.fromEntries(Object.keys(properties).map((field) => [field, z.string()])), ...fields });
 	return declareDomain({
 		selectors: [selector],
 		schema: fromJsonText(schema),
@@ -296,6 +297,7 @@ export function stepsShown(
 			paramDomains?: Record<string, string>;
 			contract?: TStatedContract;
 			recordData?: Record<string, string>;
+			recordIds?: Record<string, string>;
 			inputSchema?: TStepDefinition["inputSchema"];
 			outputSchema?: Record<string, unknown>;
 		} & TStepReads
@@ -405,15 +407,13 @@ export function makeEntityDispatch(over: {
 			const claim = subject === undefined ? undefined : claimsOf(subject)[Number(at)];
 			if (claim === undefined) throw new Error(`the test site doesn't hold the assertion ${String(params.id)}`);
 			const { test, verdict, proof, madeBy } = claim;
-			// The assertion states its step by reference, as a store returns it. A step the reader doesn't reach, such as one held at a narrower
-			// level, has no edge to it and reads by its id, which is the title such a claim states.
-			const step = { type: EARL_ASSERTION_EDGE.wasGeneratedBy, direction: "out", target: { "@id": recordIri(madeBy.label, madeBy.id) } };
+			// The assertion states its step by reference, as a store returns it, except a step the reader may not read, which a store's read leaves
+			// out: such a claim's `madeBy` names the assertion.
 			return {
-				vertex: { id: params.id, [EARL_ASSERTION_EDGE.wasGeneratedBy]: [{ "@id": curieOf(madeBy) }] },
+				vertex: { id: params.id, ...(madeBy.label === EARL_LABEL.assertion ? {} : { [EARL_ASSERTION_EDGE.wasGeneratedBy]: [{ "@id": curieOf(madeBy) }] }) },
 				edges: [
 					{ type: EARL_ASSERTION_EDGE.test, direction: "out", target: { name: test } },
 					{ type: EARL_ASSERTION_EDGE.result, direction: "out", target: { id: `${String(params.id)} result`, outcome: OUTCOME_OF_VERDICT[verdict], info: proof } },
-					...(madeBy.title === madeBy.id ? [] : [step]),
 				],
 				incomingCount: counted(0),
 				stale: { invalidation: null },

@@ -10,6 +10,7 @@ import { buildConcernCatalog } from "@haibun/core/lib/domains/hypermedia.js";
 import { mapDefinitionsToDomains } from "@haibun/core/lib/domains/domains.js";
 import { CONTEXT_DOCUMENT, contextDocumentAddress, HAIBUN_NS, LinkRelations, PROPERTY_HOLDS, SEQ_PATH_LABEL } from "@haibun/core/lib/domains/resources.js";
 import { HYPERMEDIA } from "@haibun/core/lib/domains/protocol.js";
+import { MEDIA_TYPE } from "@haibun/core/lib/domains/media-types.js";
 import { REF_DENOTES } from "@haibun/core/lib/domains/references.js";
 import { refHref } from "./ref-navigation.js";
 import { disclosure } from "./styles.js";
@@ -32,6 +33,9 @@ const SERVED_CONTEXT = {
 	vcstatus: "https://w3id.org/vc-status#",
 	Document: { "@id": "cred:Document", "@context": { type: { "@id": "@type" }, statusListIndex: { "@id": "vcstatus:statusListIndex" }, accessLevel: { "@id": "hbn:accessLevel" } } },
 };
+
+/** The name a Flag declares an edge and a Widget a property. */
+const FLAGGED = "flags";
 
 /** The page's read of its served context document, which the provenance test reads the address of. */
 const readServedContextDocument = vi.fn(async () => SERVED_CONTEXT);
@@ -59,14 +63,16 @@ describe("shu-entity-column type and fields", () => {
 							properties: {
 								name: LinkRelations.NAME.rel,
 								note: LinkRelations.CONTEXT.rel,
+								[FLAGGED]: LinkRelations.TAG.rel,
+								source: { rel: LinkRelations.SOURCE.rel, iri: LinkRelations.SOURCE.uri, mediaType: MEDIA_TYPE.markdown },
 								error: LinkRelations.ERROR.rel,
 								sent: LinkRelations.PUBLISHED.rel,
 								status: LinkRelations.ACTION_STATUS.rel,
 							},
 						}),
 						persistedTypeDefinition("Flag", {
-							edges: { flags: { rel: LinkRelations.INVALIDATED.rel, range: "Widget", reference: true, functional: true } },
-							displayLabel: "flags",
+							edges: { [FLAGGED]: { rel: LinkRelations.INVALIDATED.rel, range: "Widget", reference: true, functional: true } },
+							displayLabel: FLAGGED,
 						}),
 					],
 					resolveOrigin,
@@ -77,6 +83,18 @@ describe("shu-entity-column type and fields", () => {
 		if (!customElements.get(SHU_TAG.SPINNER)) customElements.define(SHU_TAG.SPINNER, class extends HTMLElement {});
 		// The page's one reader of the context document its site serves: every column of this file reads a field's term from it.
 		pagePinned(CONTEXT_DOCUMENT_KEY, () => ({ read: readServedContextDocument }));
+	});
+
+	it("shows a field its type declares a property though another type declares an edge of that name", async () => {
+		const el = await open({ [HYPERMEDIA.TYPE]: "Widget", id: "x1", [FLAGGED]: "twice" });
+		expect(el.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["entity-field"](FLAGGED)))?.textContent).toContain("twice");
+	});
+
+	it("renders the markdown of a field its type declares markdown, so a reader follows its links", async () => {
+		const el = await open({ [HYPERMEDIA.TYPE]: "Widget", id: "x1", source: "[the review](#Widget:x2), item 3" });
+		const source = el.shadowRoot?.querySelector(`${targetSelector(SHU_TARGETS["entity-field"]("source"))} ${SHU_TAG.MARKDOWN}`)?.shadowRoot;
+		await vi.waitFor(() => expect(source?.querySelector(SHU_TAG.REF)?.textContent).toBe("the review"));
+		expect(source?.textContent).toContain("the review, item 3");
 	});
 
 	it("is about no record where it shows products that don't state a type", async () => {

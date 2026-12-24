@@ -80,11 +80,8 @@ describe("a badge's derivation", () => {
 	});
 
 	it("opens the step that made a claim, or the record that made it where that isn't a step", () => {
-		expect(claimBadge({ verdict: VERDICT.refuted, madeBy: { label: SEQ_PATH_LABEL, id: STEP, title: "extract the people" } })).toEqual({
-			state: VERDICT.refuted,
-			derivation: stepDerivation(STEP),
-		});
-		expect(claimBadge({ verdict: VERDICT.proved, madeBy: { label: "Agent", id: "a1", title: "an agent" } })).toEqual({
+		expect(claimBadge({ verdict: VERDICT.refuted, madeBy: { label: SEQ_PATH_LABEL, id: STEP } })).toEqual({ state: VERDICT.refuted, derivation: stepDerivation(STEP) });
+		expect(claimBadge({ verdict: VERDICT.proved, madeBy: { label: "Agent", id: "a1" } })).toEqual({
 			state: VERDICT.proved,
 			derivation: individualRemedy({ persistedAs: "Agent", id: "a1" }),
 		});

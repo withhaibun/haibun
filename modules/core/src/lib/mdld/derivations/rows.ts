@@ -4,7 +4,7 @@
  * A label the document declares (`RowLabelSchema`) at the start of a sentence states the field of its rel: the text up to the next label
  * is that field's value, without the period that closes its sentence, and leaves the description. A typed link of a resource-ranged rel followed by a colon is a label as well: it
  * states its edge, and its sentence stays in the description, since that sentence states more than the name of the record it links. In a
- * document read in place, each link of the description is stored as the href that opens what it denotes (`storedHref`), so a reader of
+ * document read in place, each link of the description and of a field's value is stored as the href that opens what it denotes (`storedHref`), so a reader of
  * the record follows it without the document.
  */
 import { LinkRelations } from "../../domains/link-relations.js";
@@ -157,7 +157,8 @@ export function declaredRow(row: string, context: TRowContext): TDeclaredRecord 
 	const name = ROW_NAME.exec(unboxed)?.groups?.name?.trim();
 	if (name === undefined || name === "") throw new Error(`the row that declares ${key} has no name. Write the record's name in bold`);
 	const labelled = labelledParts(unboxed.replace(ROW_NAME, "").replace(LEADING_SEPARATOR, "").trim(), context.labels, vocab);
-	const description = document === undefined ? labelled.description : storedLinks(labelled.description, vocab, document);
+	const followed = (text: string): string => (document === undefined ? text : storedLinks(text, vocab, document));
+	const description = followed(labelled.description);
 	const field = (term: string, stated: string) => fieldStated(type, persistedAs, term, stated);
 	const status = box === undefined ? undefined : CHECKBOX_STATUS[box];
 	const stated = { ...context.values, ...labelled.values };
@@ -165,7 +166,7 @@ export function declaredRow(row: string, context: TRowContext): TDeclaredRecord 
 	const links: Record<string, TIndividualAddress> = {};
 	for (const [rel, value] of Object.entries(stated)) {
 		if (vocab.relRange(rel) !== REL_RANGE.iri) {
-			literal[rel] = value;
+			literal[rel] = followed(value);
 			continue;
 		}
 		const located = vocab.locatedAt(value.trim().replace(CODE_SPAN, "").trim());

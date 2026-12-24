@@ -87,7 +87,7 @@ import { correctionBadgeTpl, stateBadgeTpl } from "./state-badge.js";
 import { assumedBadge, claimBadge, revokedBadge } from "../derivations/state-badge.js";
 import type { TCorrectionRead, TStaleness } from "@haibun/core/lib/records/domains/individual-with-edges.js";
 import { BODY_READING_STYLE } from "../derivations/markdown.js";
-import { fileRef, nameTpl, recordRef, typeRef } from "./shu-ref.js";
+import { fieldRef, fileRef, nameTpl, recordRef, typeRef } from "./shu-ref.js";
 import { markdownTpl } from "./shu-markdown.js";
 import { fieldMediaOf, fileCallOf, getTitledBy } from "../controllers/catalog-controller.js";
 import { IncomingGroupsController } from "../controllers/incoming-groups-controller.js";
@@ -1132,7 +1132,7 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 		if (level !== undefined) return level;
 		if (propertyName === this.#idShownIn) return linkTpl(refHref({ kind: REF_DENOTES.individual, target: { persistedAs: label, id: value } }), value);
 		if (rangeOf(label, propertyName) === "iri" || getQueryableFields(label).includes(propertyName)) return this.valueLink(value, propertyName);
-		return value;
+		return fieldRef(label, propertyName, value);
 	}
 
 	/** The served context document, narrowed to the type the column shows. A record states only the document's address as its

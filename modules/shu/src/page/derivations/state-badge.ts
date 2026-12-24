@@ -74,7 +74,7 @@ export const outcomeBadge = (outcome: TEarlOutcome, statedBy: TIndividualAddress
  *  quoted and the Body it quoted. */
 export const noteStaleBadge = (note: TAnnotationView): TStateBadge => ({ state: BADGE_STATE.stale, derivation: individualRemedy(anchorOf(note)) });
 
-/** The badge of a claim's verdict, which opens the derivation of the step that made it, or the record that made it where that isn't a step. */
+/** The badge of a claim's verdict, which opens the derivation of the step that made it, or the record that shows how it was made where that isn't a step. */
 export const claimBadge = ({ verdict, madeBy }: Pick<TRecordClaim, "verdict" | "madeBy">): TStateBadge => ({
 	state: verdict,
 	derivation: madeBy.label === SEQ_PATH_LABEL ? stepDerivation(madeBy.id) : individualRemedy({ persistedAs: madeBy.label, id: madeBy.id }),

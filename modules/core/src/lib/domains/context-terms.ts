@@ -108,6 +108,7 @@ const SERVED_PREFIXES = [
 	"as",
 	"foaf",
 	"dcterms",
+	"dc",
 	"time",
 	"prov",
 	"sec",

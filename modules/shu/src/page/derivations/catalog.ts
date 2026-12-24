@@ -252,8 +252,9 @@ export function rangeOf(catalog: TCatalog, label: string, field: string): TPrope
 }
 
 /** Returns the types an edge may point at from `sourceLabel`, else from the type that declares an edge of that name last, or
- *  undefined where the catalog doesn't declare an edge of that name. */
+ *  undefined where `sourceLabel` declares the name a property, whatever another type declares it, or the catalog doesn't declare an edge of that name. */
 export function edgeTargetLabels(catalog: TCatalog, edgeType: string, sourceLabel: string | undefined): string[] | undefined {
+	if (sourceLabel !== undefined && catalog.rels[sourceLabel]?.[edgeType] !== undefined) return undefined;
 	const fromSource = sourceLabel === undefined ? undefined : catalog.edgeRanges[sourceLabel]?.[edgeType];
 	return fromSource === undefined ? catalog.edgeTargets.get(edgeType) : fromSource;
 }

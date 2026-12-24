@@ -22,13 +22,7 @@ import type { TRecordClaim } from "../page/domains/claims.js";
 const DESCRIPTION = Array.from({ length: 12 }, (_, n) => `Paragraph ${n + 1}: a task the reasoner proved consistent with the ontology.`).join("\n\n");
 
 const CLAIMS: readonly TRecordClaim[] = [
-	{
-		field: "description",
-		test: "the Task is consistent with the ontology",
-		verdict: "proved",
-		madeBy: { label: "Reasoner", id: "prove", title: "the reasoner proved the Task consistent with the ontology" },
-		proof: "the reasoner step",
-	},
+	{ field: "description", test: "the Task is consistent with the ontology", verdict: "proved", madeBy: { label: "Reasoner", id: "prove" }, proof: "the reasoner step" },
 ];
 
 setupShuTest({

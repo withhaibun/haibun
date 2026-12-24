@@ -4,7 +4,7 @@ import { mapDefinitionsToDomains } from "@haibun/core/lib/domains/domains.js";
 import { noteDomainDefinition } from "@haibun/core/lib/domains/resources.js";
 import { seqPathDomainDefinition } from "@haibun/core/lib/seq-path.js";
 import { RECORDED_STATUS } from "@haibun/core/lib/domains/protocol.js";
-import { catalogOf, edgeSubSearchRanges, enumValuesIn, rangeOf, categoryFields, typesAlong, uiDeclarationOfComponent, type TCatalogSource } from "./catalog.js";
+import { catalogOf, edgeSubSearchRanges, edgeTargetLabels, enumValuesIn, rangeOf, categoryFields, typesAlong, uiDeclarationOfComponent, type TCatalogSource } from "./catalog.js";
 import { catalogOf as specCatalog } from "../../test/catalog-fixture.js";
 import { LinkRelations } from "@haibun/core/lib/domains/link-relations.js";
 import { AS_IN_REPLY_TO, expandedIri } from "@haibun/core/lib/domains/vocabularies.js";
@@ -45,6 +45,17 @@ describe("the range of a field (HM17)", () => {
 
 	it("doesn't state a range for a field the type doesn't declare", () => {
 		expect(rangeOf(catalogOf(source), "Email", "undeclared")).toBeUndefined();
+	});
+});
+
+describe("the types an edge may point at", () => {
+	const spec = specCatalog({ types: ["Test", "Row"], rels: { Row: { result: "context" } }, edgeRanges: { Test: { result: ["Row"] } } });
+
+	it("reads a name its source type declares a property as no edge, though another type declares an edge of that name", () => {
+		const catalog = catalogOf(sourceOf(spec));
+		expect(edgeTargetLabels(catalog, "result", "Test")).toEqual(["Row"]);
+		expect(edgeTargetLabels(catalog, "result", "Row")).toBeUndefined();
+		expect(edgeTargetLabels(catalog, "result", undefined), "a name read without its source type").toEqual(["Row"]);
 	});
 });
 
