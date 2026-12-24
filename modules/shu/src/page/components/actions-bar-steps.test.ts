@@ -4,6 +4,7 @@
  * caller opened in the history or the last one retargeted, the Ask mode offered only with the step an ask runs, and the
  * newest output kept in view as a step settles. A statement typed in the selector opens the step it states, holding its terms.
  * A waypoint's outcome is offered beside the steps, marked with the library that states it, and opens the step that ensures it.
+ * A choice of a type limits both to those whose declaration states that a call concerns the type's records.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
@@ -17,12 +18,14 @@ import type { ShuStepCaller } from "./shu-step-caller.js";
 import type { TComboboxOption } from "../../domains/schemas.js";
 import { REMEDY, requestRemedy } from "@haibun/core/lib/rpc-wire.js";
 import { aControllerHost } from "./controller-host.test-fake.js";
-import { CALL_OUTCOME, SHU_ATTR, SHU_EVENT, SHU_TAG } from "../../domains/elements.js";
+import { ANY_TYPE_LABEL, CALL_OUTCOME, SHU_ATTR, SHU_EVENT, SHU_TAG, STEP_TYPE_LABEL } from "../../domains/elements.js";
 import { SHU_CONCERNS } from "../../domains/concern-targets.js";
 import { CONCERN_ATTRIBUTE, concernSelector } from "@haibun/core/lib/domains/domain-definition.js";
 import { declaringSteps, setupShuTest, stepsChanged, stepsReadAgain, stepsShown, type TShuTestHandle, refusalsIn, nextTask } from "../../test/setup.js";
 import { StepMethodSchema } from "@haibun/core/lib/steps/domains/step-method.js";
 import { DomainKeySchema } from "@haibun/core/lib/domains/domains.js";
+import { DOMAIN_PERSISTED_TYPE } from "@haibun/core/lib/domains/resources.js";
+import { catalogOf } from "../../test/catalog-fixture.js";
 import { StepContractSchema, type TStatedContract } from "@haibun/core/lib/contract.js";
 import { WAYPOINT_ENSURE_METHOD } from "@haibun/core/lib/steps/domains/waypoint-call.js";
 
@@ -365,5 +368,83 @@ describe("a waypoint's outcome in step mode", () => {
 		const caller = itemAt(callers(page.history), 0);
 		expect(caller.getAttribute("method")).toBe(ENSURE.method);
 		expect(caller.getAttribute("params")).toBe(JSON.stringify({ outcome: OUTCOME }));
+	});
+});
+
+describe("the type the steps are limited to", () => {
+	const [PERMIT, AUDIT] = ["Permit", "Audit"];
+	const CATALOG = { ...catalogOf({ types: [PERMIT, AUDIT] }), references: { "permit-ref": { refDomain: "permit-ref", targetDomain: "permit", targetPersistedAs: PERMIT } } };
+	const DOMAINS = { permit: { persistedAs: PERMIT }, audit: { persistedAs: AUDIT } };
+	const permits = (name: string) => stepMethodName("PermitStepper", name);
+	const RENEW = step(permits("renew"), "renew {permit}", { paramDomains: { permit: "permit-ref" }, contract: { read: false, changes: [AUDIT] } });
+	const LATEST = step(permits("latest"), "latest audit", { contract: { read: true, products: "audit" }, readsAt: "public" });
+	const NOTE_ON = step(permits("noteOn"), "note on {label}", { paramDomains: { label: DOMAIN_PERSISTED_TYPE } });
+	/** A step whose pattern names a type, and whose declaration doesn't state that a call concerns its records. */
+	const PRINT = step(permits("print"), "print the permit form");
+	const REVIEWED = "{permit} is reviewed";
+	const OUTCOME: TPredicate = { name: REVIEWED, parts: [{ name: "permit", domain: "permit-ref", optional: false }], waypoint: "@haibun/shu", description: "Review a permit" };
+	let t: TShuTestHandle;
+	beforeEach(() => {
+		offered.splice(0, offered.length, RENEW, LATEST, NOTE_ON, PRINT);
+		t = setupShuTest({ dispatch: declaringSteps(() => ({ ...stepsShown(offered, DOMAINS, CATALOG), predicates: [OUTCOME] })) });
+	});
+	afterEach(() => t.teardown());
+
+	/** The bar's steps, drawn with `selectedLabel` selected in the index: the choice of a type, the options the input offers, and a choice of a type. */
+	async function aLimit(selectedLabel = "") {
+		const page = await aStepsPage(selectedLabel);
+		const draw = () => render(page.steps.template(html``), page.host);
+		draw();
+		const select = page.host.querySelector<HTMLSelectElement>(concernSelector({ concern: SHU_CONCERNS["step-type"] }));
+		if (select === null) throw new Error("the bar draws no choice of a type");
+		const offers = () => (page.host.querySelector(".step-combo") as HTMLElement & { options: TComboboxOption[] }).options.map(({ value, mark }) => [value, mark]);
+		const choose = (type: string): void => {
+			select.value = type;
+			select.dispatchEvent(new Event("change"));
+			draw();
+		};
+		return { ...page, select, offers, choose, draw };
+	}
+
+	it("offers each type some step concerns, under a name, and sets no limit until a reader chooses one", async () => {
+		const { select, offers } = await aLimit();
+		expect([...select.options].map(({ value, textContent }) => [value, textContent])).toEqual([
+			["", ANY_TYPE_LABEL],
+			[AUDIT, AUDIT],
+			[PERMIT, PERMIT],
+		]);
+		expect(select.getAttribute("aria-label")).toBe(STEP_TYPE_LABEL);
+		expect(offers().map(([value]) => value)).toEqual([RENEW, LATEST, NOTE_ON, PRINT].map(({ method }) => method as string).concat(REVIEWED));
+	});
+
+	it("limits the steps and the waypoints to those that take, return or change the type's records, marked, and those that take any type's", async () => {
+		const { offers, choose } = await aLimit(PERMIT);
+		choose(AUDIT);
+		expect(offers(), "one changes audits and one returns them").toEqual([
+			[RENEW.method, FOR_THE_TYPE],
+			[LATEST.method, FOR_THE_TYPE],
+			[NOTE_ON.method, undefined],
+		]);
+		choose(PERMIT);
+		expect(offers()).toEqual([
+			[RENEW.method, FOR_THE_TYPE],
+			[NOTE_ON.method, undefined],
+			[REVIEWED, undefined],
+		]);
+		choose("");
+		expect(offers()).toHaveLength(5);
+	});
+
+	it("drops a limit to a type no step concerns once the steps are read again", async () => {
+		const { steps, select, offers, choose, draw } = await aLimit();
+		choose(AUDIT);
+		offered.splice(0, offered.length, { ...RENEW, contract: undefined }, PRINT);
+		const read = stepsReadAgain();
+		stepsChanged(t, 1);
+		await read;
+		await steps.load();
+		draw();
+		expect(select.value).toBe("");
+		expect(offers()).toHaveLength(3);
 	});
 });

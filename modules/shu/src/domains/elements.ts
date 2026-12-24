@@ -141,12 +141,18 @@ export const BODY_FRAME_TITLE = "The record's body";
 /** The title and accessible name of the controls that add a row to a form input that holds a list, and remove one. */
 export const ADD_ROW_LABEL = "Add a row";
 export const REMOVE_ROW_LABEL = "Remove this row";
+/** The name of the choice that adds a relation to the record a form states, among the relations its type declares. */
+export const ADD_RELATION_LABEL = "Add a relation";
 
 /** The title and accessible name of the control that removes an entry from the actions bar's history. */
 export const DISMISS_LABEL = "Remove";
 
 /** The placeholder of the actions bar's step input, which is its accessible name. */
 export const STEP_INPUT_PLACEHOLDER = "type a step or a statement";
+/** The accessible name and the title of the choice that limits the steps the input offers to a type, and the option that sets no limit. */
+export const STEP_TYPE_LABEL = "Type of record";
+export const STEP_TYPE_TITLE = "Offer the steps that take, return or change records of a type";
+export const ANY_TYPE_LABEL = "any type";
 
 /** The accessible name of the control that opens the page's authority panel, which shows the key a holder's delegation names. */
 export const PAGE_KEY_CONTROL_LABEL = "Show this page's key";

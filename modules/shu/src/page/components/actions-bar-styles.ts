@@ -46,6 +46,7 @@ const STYLES = css`
 		display: flex; gap: var(--shu-space-2); align-items: stretch;
 		padding: var(--shu-space-3) var(--shu-space-4); flex-shrink: 0;
 	}
+	.step-type { flex: 0 1 auto; width: auto; min-width: 5em; max-width: 14em; }
 	.step-combo { flex: 1 1 280px; min-width: 12ch; width: auto; }
 `;
 

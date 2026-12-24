@@ -5,6 +5,7 @@ import { getDefaultWorld } from "../../test/lib.js";
 import { TEST_STEP } from "../../test/test-step.js";
 import { MODIFIER_USE, withModifiers } from "../../domains/modifiers.js";
 import { MEDIA_TYPE } from "../../domains/media-types.js";
+import { recordChange, relationChange, typeOfChange } from "../domains/contract.js";
 import { FORMATS_NOT_NAMED, stepDeclaration } from "./step-tools.js";
 
 /** A stepper whose concerns state the action phrase of one of its two steps. */
@@ -40,5 +41,21 @@ describe("a step's descriptor", () => {
 		await stepper.setWorld(world, [stepper]);
 		expect(stepDeclaration(stepper, "named", stepper.steps.named, world).descriptor.formats).toEqual(formats);
 		expect(() => stepDeclaration(stepper, "unnamed", stepper.steps.unnamed, world)).toThrow(FORMATS_NOT_NAMED);
+	});
+
+	it("states each type its contract names whose records it changes once, and none for a change of a relation or of the type a parameter names", async () => {
+		const changes = [recordChange("Audit"), { persistedAs: "Order", key: "total" }, { persistedAs: "Order", key: "due" }, relationChange("mentions"), typeOfChange("label")];
+		class ChangingStepper extends AStepper {
+			description = "A step whose contract lists what it changes, and one whose contract lists nothing.";
+			steps = declareSteps({
+				renew: { description: TEST_STEP, gwta: "renew {label}", contract: { changes }, action: () => Promise.resolve(OK) },
+				check: { description: TEST_STEP, gwta: "check", contract: { changes: [] }, action: () => Promise.resolve(OK) },
+			});
+		}
+		const world = getDefaultWorld();
+		const stepper = new ChangingStepper();
+		await stepper.setWorld(world, [stepper]);
+		const changedBy = (key: "renew" | "check") => stepDeclaration(stepper, key, stepper.steps[key], world).descriptor.contract?.changes;
+		expect([changedBy("renew"), changedBy("check")]).toEqual([["Audit", "Order"], undefined]);
 	});
 });

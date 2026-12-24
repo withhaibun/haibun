@@ -1,7 +1,33 @@
 import { describe, expect, it } from "vitest";
-import { INPUT_KIND, inputKindOf, paramsFromValues, rowsExpectedRefusal, startValues, withoutRow, type TInputProperty, type TInputSchema } from "./step-form.js";
+import { NODE_KEY, referenceTo } from "@haibun/core/lib/records/domains/unit.js";
+import {
+	INPUT_KIND,
+	choicesOf,
+	inputKindOf,
+	paramsFromValues,
+	recordExpectedRefusal,
+	recordKeys,
+	rowsExpectedRefusal,
+	startValues,
+	withoutRow,
+	type TInputProperty,
+	type TInputSchema,
+} from "./step-form.js";
 
 const text: TInputProperty = { type: "string" };
+const [PERSON, GROUP] = ["Person", "Group"];
+/** A reference to a record of one of `types`. */
+const reference = (...types: string[]): TInputProperty => ({ type: "object", properties: { [NODE_KEY.id]: text }, required: [NODE_KEY.id], recordTypes: types });
+const RECORDS: TInputSchema = {
+	properties: {
+		author: { type: "string", recordTypes: [PERSON] },
+		readers: { type: "array", items: { type: "string", recordTypes: [PERSON] } },
+		about: { type: "object", properties: { persistedAs: text, id: text }, recordTypes: [PERSON, GROUP] },
+		note: { type: "object", properties: { id: text }, recordTypes: [PERSON] },
+		actor: { type: "array", maxItems: 1, items: reference(PERSON, GROUP), link: { of: "Post", label: "actor" } },
+		cites: { type: "array", items: reference(PERSON), link: { of: "Post", label: "cites" } },
+	},
+};
 const SCHEMA: TInputSchema = {
 	properties: {
 		title: text,
@@ -14,6 +40,12 @@ const SCHEMA: TInputSchema = {
 		opaque: { type: "object" },
 		stated: { type: "object", additionalProperties: { $ref: "#/$defs/json" } },
 		statement: { $ref: "#/$defs/statement" },
+		level: { type: "string", enum: ["low", "high"] },
+		done: { type: "boolean" },
+		motivation: { type: "string", const: "tagging" },
+		bits: { anyOf: [{ type: "number", const: 1 }, { type: "number", const: 8 }, { type: "null" }] },
+		days: { type: "array", items: { type: "string", enum: ["Monday", "Tuesday"] } },
+		any: {},
 	},
 };
 
@@ -31,7 +63,38 @@ describe("inputKindOf", () => {
 			opaque: INPUT_KIND.text,
 			stated: INPUT_KIND.pairs,
 			statement: INPUT_KIND.text,
+			level: INPUT_KIND.choice,
+			done: INPUT_KIND.choice,
+			motivation: INPUT_KIND.choice,
+			bits: INPUT_KIND.choice,
+			days: INPUT_KIND.rows,
+			any: INPUT_KIND.text,
 		});
+	});
+
+	it("states a record a property names as a pick, and a list of them as a row for each", () => {
+		const kinds = Object.fromEntries(Object.entries(RECORDS.properties ?? {}).map(([name, prop]) => [name, inputKindOf(prop)]));
+		expect(kinds).toEqual({
+			author: INPUT_KIND.record,
+			readers: INPUT_KIND.rows,
+			about: INPUT_KIND.record,
+			note: INPUT_KIND.record,
+			actor: INPUT_KIND.rows,
+			cites: INPUT_KIND.rows,
+		});
+	});
+
+	it("offers the values a schema lists, whether as an enum, as one value or as a union of values, and a boolean's two", () => {
+		const { level, done, motivation, bits } = SCHEMA.properties ?? {};
+		expect([level, done, motivation, bits].map(choicesOf)).toEqual([["low", "high"], ["true", "false"], ["tagging"], ["1", "8"]]);
+	});
+});
+
+describe("recordKeys", () => {
+	it("names the inputs of a record by the fields of the value they build, so a refusal of a field names its input", () => {
+		const { author, about, note, actor, cites } = RECORDS.properties ?? {};
+		const keys = [author, about, note, actor?.items, cites?.items].map((prop) => (prop === undefined ? undefined : recordKeys("p", prop)));
+		expect(keys).toEqual([{ id: "p" }, { type: "p.persistedAs", id: "p.id" }, { id: "p.id" }, { type: "p.@type", id: "p.@id" }, { id: "p.@id" }]);
 	});
 });
 
@@ -70,6 +133,42 @@ describe("paramsFromValues", () => {
 		});
 	});
 
+	it("builds a choice as the value its schema lists, and any JSON value as its structure or its text", () => {
+		const params = paramsFromValues({ level: "high", done: "false", bits: "8", "days.0": "Tuesday", "days.1": "Monday", any: '{"a":1}' }, SCHEMA);
+		expect(params).toEqual({ level: "high", done: false, bits: 8, days: ["Tuesday", "Monday"], any: { a: 1 } });
+		expect(paramsFromValues({ any: "plain" }, SCHEMA)).toEqual({ any: "plain" });
+	});
+
+	it("builds a record as its schema takes it: its id, its address, or a reference by its type and id", () => {
+		const params = paramsFromValues(
+			{
+				author: "ann",
+				"readers.0": "bo",
+				"about.persistedAs": GROUP,
+				"about.id": "g1",
+				"note.id": "n1",
+				"actor.0.@type": GROUP,
+				"actor.0.@id": "g2",
+				"cites.0.@id": "cy",
+				"cites.1.@id": "di",
+			},
+			RECORDS,
+		);
+		expect(params).toEqual({
+			author: "ann",
+			readers: ["bo"],
+			about: { persistedAs: GROUP, id: "g1" },
+			note: { id: "n1" },
+			actor: [referenceTo(GROUP, "g2")],
+			cites: [referenceTo(PERSON, "cy"), referenceTo(PERSON, "di")],
+		});
+	});
+
+	it("builds a reference whose type or id isn't stated as an empty one, which the schema refuses for its missing id", () => {
+		expect(paramsFromValues({ "actor.0.@type": GROUP }, RECORDS)).toEqual({ actor: [{}] });
+		expect(paramsFromValues({ "actor.0.@id": "g2" }, RECORDS)).toEqual({ actor: [{}] });
+	});
+
 	it("takes a field the schema doesn't state as text, as a reference's id is", () => {
 		expect(paramsFromValues({ "note.id": "n-1" }, { properties: { note: { type: "object", properties: { id: text } } } })).toEqual({ note: { id: "n-1" } });
 	});
@@ -96,6 +195,21 @@ describe("startValues", () => {
 		expect(paramsFromValues(values, SCHEMA)).toEqual(given);
 	});
 
+	it("starts a record's inputs from its id, its address or a reference, and a relation's rows from one reference or a list", () => {
+		const start = (name: string, held: unknown) => startValues(name, RECORDS.properties?.[name], held);
+		expect(start("author", "ann").values).toEqual({ author: "ann" });
+		expect(start("note", "n1").values).toEqual({ "note.id": "n1" });
+		expect(start("about", `{"persistedAs":"${GROUP}","id":"g1"}`).values).toEqual({ "about.persistedAs": GROUP, "about.id": "g1" });
+		expect(start("actor", referenceTo(GROUP, "g2"))).toEqual({ values: { "actor.0.@type": GROUP, "actor.0.@id": "g2" }, rows: { actor: 1 } });
+		expect(start("cites", [referenceTo(PERSON, "cy"), referenceTo(PERSON, "di")])).toEqual({ values: { "cites.0.@id": "cy", "cites.1.@id": "di" }, rows: { cites: 2 } });
+	});
+
+	it("refuses a record of a type the property doesn't name, and a value that names none", () => {
+		const cites = RECORDS.properties?.cites;
+		for (const held of [referenceTo(GROUP, "g1"), { [NODE_KEY.id]: "untyped" }])
+			expect(() => startValues("cites", cites, [held])).toThrow(recordExpectedRefusal("cites.0", [PERSON], held));
+	});
+
 	it("refuses a value that isn't a list for a list of rows", () => {
 		expect(() => startValues("claims", SCHEMA.properties?.claims, '{"name":"x"}')).toThrow(rowsExpectedRefusal("claims"));
 	});
@@ -105,5 +219,9 @@ describe("withoutRow", () => {
 	it("drops a row's entries and moves the rows after it up", () => {
 		const start = { values: { "claims.0.name": "a", "claims.1.name": "b", "claims.2.name": "c", title: "t" }, rows: { claims: 3 } };
 		expect(withoutRow(start, "claims", 1)).toEqual({ values: { "claims.0.name": "a", "claims.1.name": "c", title: "t" }, rows: { claims: 2 } });
+	});
+
+	it("moves up a row that is one input, whose key is the row's own", () => {
+		expect(withoutRow({ values: { "days.0": "Monday", "days.1": "Tuesday" }, rows: { days: 2 } }, "days", 0)).toEqual({ values: { "days.0": "Tuesday" }, rows: { days: 1 } });
 	});
 });

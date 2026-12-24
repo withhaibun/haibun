@@ -1,28 +1,32 @@
 /**
  * The actions bar's step mode: the steps actuality offers, the step input line, and a caller for the step a reader picks,
  * opened in the bar's history. The understanding commands come first, then the selected type's kaname steps and its other
- * steps, marked, then every other step; each shows its description. A reader who picks another step
+ * steps, marked, then every other step; each shows its description. A choice of a type beside the input line limits the steps to those whose
+ * declaration states that a call takes, returns or changes records of the type, or takes records of any type. A reader who picks another step
  * before running the last caller replaces that caller rather than adding a second, and each caller is numbered among
  * the callers of its method, so the keys of its page targets stay unique across repeated calls.
  */
 import { StepValidationSchema } from "@haibun/core/lib/step-discovery.js";
 import { html, nothing, type ReactiveController, type TemplateResult } from "lit";
-import { RPC_METHOD, SHU_EVENT, SHU_TAG, STEP_INPUT_PLACEHOLDER } from "../../domains/elements.js";
+import { ANY_TYPE_LABEL, RPC_METHOD, SHU_EVENT, SHU_TAG, STEP_INPUT_PLACEHOLDER, STEP_TYPE_LABEL, STEP_TYPE_TITLE } from "../../domains/elements.js";
 import { prettifyGwta, VALIDATE_STEP_METHOD, waypointMark, type TPredicate, type TStepDefinition } from "@haibun/core/lib/step-discovery.js";
 import { actionsRequired } from "@haibun/core/lib/domains/actions.js";
 import { contractLines, contractProducts } from "@haibun/core/lib/contract.js";
 import type { TEntailment } from "@haibun/core/lib/records/domains/claim.js";
 import { StepCallController } from "../controllers/step-call-controller.js";
-import { offersAsk, getAvailablePredicates, getDeclaredSteps, requireStep, stepsForContext, StepsChangedController } from "../controllers/registry-controller.js";
+import { concernedTypes, offersAsk, getAvailablePredicates, getDeclaredSteps, requireStep, StepsChangedController } from "../controllers/registry-controller.js";
 import { pageLacksFor } from "../controllers/authority-controller.js";
 import { lockedStepTitle } from "../derivations/record-steps.js";
+import { concerningOfPredicate, concerningOfStep, type TConcernedTypes } from "../derivations/steps.js";
 import { pageConcern, SHU_CONCERNS } from "../../domains/concern-targets.js";
 import type { TComboboxOption } from "../../domains/schemas.js";
 import type { TControllerHost } from "./controller-host.js";
 import type { ShuActivityHistory } from "./shu-activity-history.js";
 import type { ShuCombobox } from "./shu-combobox.js";
 import type { ShuStepCaller } from "./shu-step-caller.js";
+import { labelledAs } from "./accessible-attributes.js";
 import { callRefusalTpl } from "./load-renders.js";
+import { optionTpl } from "./option.js";
 import "./shu-step-caller.js";
 import "./shu-combobox.js";
 import { SYMBOLS } from "@haibun/core/lib/domains/symbols.js";
@@ -48,8 +52,8 @@ export function stepSecondary(step: TStepDefinition): string {
 	return "";
 }
 
-/** What an option reveals when focused: what the step does, each input's domain, the output's, the capability it requires and
- *  its contract's sentences.
+/** What an option reveals when focused: what the step does, each input's domain, the output's, the types whose records it changes, the capability it
+ *  requires and its contract's sentences.
  *  The label already shows the pattern, so this does not repeat it. */
 export function stepDetails(step: TStepDefinition): string {
 	const lines: string[] = [step.description];
@@ -59,6 +63,7 @@ export function stepDetails(step: TStepDefinition): string {
 	}
 	const { domain } = contractProducts(step);
 	if (domain) lines.push(`outputs: ${domain}`);
+	if (step.contract?.changes !== undefined) lines.push(`changes: ${step.contract.changes.join(", ")}`);
 	lines.push(`requires: ${actionsRequired(step).join(", ")}`);
 	return [...lines, ...contractLines(step.contract)].join("\n");
 }
@@ -120,8 +125,12 @@ export class ActionsBarSteps implements ReactiveController {
 	readonly #statement: StepCallController;
 	/** The step the selector shows as chosen. */
 	#chosen = "";
-	/** The selector's options, with the selected type that made them. */
-	#optionsHeld: { label: string; options: TComboboxOption[] } | undefined = undefined;
+	/** The type the selector's options are limited to, empty for any. */
+	#limit = "";
+	/** The types whose records each option concerns, by the option's value: a step's method or a waypoint's outcome. */
+	#concerned: ReadonlyMap<string, TConcernedTypes> = new Map();
+	/** The selector's options, with the selected type and the limit that made them. */
+	#optionsHeld: { label: string; limit: string; options: TComboboxOption[] } | undefined = undefined;
 
 	constructor(host: TControllerHost, deps: TActionsBarStepsDeps) {
 		this.#host = host;
@@ -155,8 +164,16 @@ export class ActionsBarSteps implements ReactiveController {
 
 	/** Read the steps actuality declares, and render with them. */
 	async load(): Promise<void> {
+		const predicates = await getAvailablePredicates();
 		this.#steps = await getDeclaredSteps();
-		this.#outcomes = waypointOptions(await getAvailablePredicates());
+		this.#outcomes = waypointOptions(predicates);
+		const waypoints = predicates.filter(({ name }) => this.#outcomes.some(({ value }) => value === name));
+		this.#concerned = new Map([
+			...this.#steps.map((step) => [step.method, concernedTypes(concerningOfStep(step))] as const),
+			...waypoints.map((waypoint) => [waypoint.name, concernedTypes(concerningOfPredicate(waypoint))] as const),
+		]);
+		// A limit to a type no step concerns any more would leave a choice the select doesn't offer.
+		if (!this.#types().includes(this.#limit)) this.#limit = "";
 		this.#asks = offersAsk();
 		this.#optionsHeld = undefined;
 		this.#host.requestUpdate();
@@ -211,16 +228,40 @@ export class ActionsBarSteps implements ReactiveController {
 		return html`
 			<div class="input-line">
 				${modeToggle}
+				${this.#typeLimit()}
 				${selector}
 			</div>
 			${callRefusalTpl(this.#statement)}`;
 	}
 
-	/** The selector's options: the steps, those for the selected type first, then the waypoints' outcomes. They are kept until the
-	 *  steps, the outcomes or the selected type change. */
+	/** The types some option concerns, in alphabetical order. */
+	#types(): string[] {
+		return [...new Set([...this.#concerned.values()].flatMap(({ types }) => types))].sort();
+	}
+
+	/** The choice of the type the options are limited to, where some option concerns a type. */
+	#typeLimit(): TemplateResult | typeof nothing {
+		const types = this.#types();
+		if (types.length === 0) return nothing;
+		const onChange = (e: Event): void => {
+			this.#limit = (e.currentTarget as HTMLSelectElement).value;
+			this.#host.requestUpdate();
+		};
+		return html`<select class="step-type" title=${STEP_TYPE_TITLE} ${labelledAs(STEP_TYPE_LABEL)} data-concern=${SHU_CONCERNS["step-type"]} @change=${onChange}>
+			${optionTpl("", this.#limit, ANY_TYPE_LABEL)}${types.map((type) => optionTpl(type, this.#limit))}</select>`;
+	}
+
+	/** The selector's options: the steps, those of the type the options are limited to, or else of the selected type, first, then the waypoints'
+	 *  outcomes. They are kept until the steps, the outcomes, the selected type or the limit change. */
 	#options(): TComboboxOption[] {
-		const label = this.#deps.selectedLabel();
-		if (this.#optionsHeld?.label !== label) this.#optionsHeld = { label, options: [...stepOptions(this.#steps, label ? stepsForContext(label) : []), ...this.#outcomes] };
+		const [label, limit] = [this.#deps.selectedLabel(), this.#limit];
+		if (this.#optionsHeld?.label !== label || this.#optionsHeld.limit !== limit) {
+			const ofType = (value: string, type: string): boolean => this.#concerned.get(value)?.types.includes(type) === true;
+			const within = (value: string): boolean => limit === "" || ofType(value, limit) || this.#concerned.get(value)?.any === true;
+			const offered = this.#steps.filter(({ method }) => within(method));
+			const first = offered.filter((step) => step.callable && ofType(step.method, limit === "" ? label : limit));
+			this.#optionsHeld = { label, limit, options: [...stepOptions(offered, first), ...this.#outcomes.filter(({ value }) => within(value))] };
+		}
 		return this.#optionsHeld.options;
 	}
 
@@ -238,7 +279,7 @@ export class ActionsBarSteps implements ReactiveController {
 
 	/** Moves the focus to the step selector, where actuality offers steps. */
 	focus(): void {
-		this.inputElement?.focusInput();
+		this.inputElement?.focus();
 	}
 
 	/** A pick of a step opens its caller, and a pick of a waypoint's outcome the caller of the step that ensures it; text that doesn't

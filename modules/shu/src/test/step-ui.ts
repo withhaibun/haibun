@@ -179,6 +179,11 @@ export const chatMessagesNamed: TKirejiStep[] = [
 ];
 /** A value of each parameter of a step's form, by the parameter's test name. */
 type TByParam = Record<string, string>;
+/** A record a form relates its record to: its title, which the form offers it by, and its type where the relation reaches records of several types. */
+type TRelated = { readonly title: string; readonly type?: string };
+/** What a reader picks in a step's form before the texts they enter: the option of each choice and the title of each record, by its parameter, and, by
+ *  the parameter that takes a record's data, each relation they add to the record. */
+type TPicked = { readonly chosen?: TByParam; readonly picked?: TByParam; readonly related?: Readonly<Record<string, Readonly<Record<string, TRelated>>>> };
 /** The page-locator variables the ask helpers set. */
 const ASK_LOCATOR = { ANSWERED: "ask-answered", TURNS_SHOWN: "ask-turns-shown", STATED: "ask-stated" } as const;
 
@@ -334,9 +339,22 @@ export function createStepUI(wp: WebPlaywright) {
 		return next;
 	};
 
+	/** Take the newest call of `method` out of the actions bar's history. The next call of the method takes its number, as the bar numbers it. */
+	function dismissStepCall(method: string): TKirejiStep[] {
+		const newest = (callIndexByMethod.get(method) ?? 0) - 1;
+		if (newest < 0) throw new Error(`dismissStepCall: the feature calls ${method} from no form before this line. Run its form first`);
+		callIndexByMethod.set(method, newest);
+		return [click({ target: T["step-dismiss"](callKey(method, newest)) }), `wait until ${stepCall(method, newest)} is gone`];
+	}
+
 	/** The lines that run `method` from its form and read its outcome: its result where `refusedAs` is undefined, or else its refusal, whose
 	 *  cause holds `refusedAs`. */
-	function buildStepBody(method: string, refusedAs: string | undefined, params: Record<string, unknown> = {}, chosen: TByParam = {}, picked: TByParam = {}): TKirejiStep[] {
+	function buildStepBody(
+		method: string,
+		refusedAs: string | undefined,
+		params: Record<string, unknown> = {},
+		{ chosen = {}, picked = {}, related = {} }: TPicked = {},
+	): TKirejiStep[] {
 		const callIndex = nextCallIndex(method);
 		// An entry holds the text set into its input, or the lines of a list of scalars, which the form enters as a lines input.
 		const expandedEntries: Array<[string, string | string[]]> = [];
@@ -392,6 +410,7 @@ export function createStepUI(wp: WebPlaywright) {
 			]),
 			// A record a parameter takes is picked by its title from the records the form offers.
 			...Object.entries(picked).flatMap(([name, title]) => pickFromCombobox(stepInput(method, callIndex, name), title)),
+			...Object.entries(related).flatMap(([param, relations]) => Object.entries(relations).flatMap(([relation, record]) => relate(method, callIndex, param, relation, record))),
 			...(expandedEntries.length > 0
 				? [
 						waitFor({ target: stepInput(method, callIndex, itemAt(expandedEntries, 0)[0]) }),
@@ -406,15 +425,27 @@ export function createStepUI(wp: WebPlaywright) {
 		return body;
 	}
 
-	/** Run a step from its form and see it pass. `chosen` names the options chosen first, each by its parameter. `picked` names
-	 *  the record each parameter takes by its title, which the form offers once the type is chosen. */
-	function passesStepForm(method: string, params: Record<string, unknown> = {}, chosen: TByParam = {}, picked: TByParam = {}): TKirejiStep[] {
-		return buildStepBody(method, undefined, params, chosen, picked);
+	/** The lines that add `relation` to the record whose data the parameter `param` takes, and pick the record it reaches. */
+	function relate(method: string, callIndex: number, param: string, relation: string, { type, title }: TRelated): TKirejiStep[] {
+		const offer = T["step-relation"](`${callKey(method, callIndex)}-${param}`);
+		const row = `${param}-${relation}-0`;
+		const typed = type === undefined ? [] : [selectionOption({ option: `"${type}"`, field: stepInput(method, callIndex, `${row}-persistedAs`) })];
+		return [
+			waitFor({ target: offer }),
+			setValue({ what: `"${relation}"`, field: offer }),
+			...typed,
+			...pickFromCombobox(stepInput(method, callIndex, type === undefined ? row : `${row}-id`), title),
+		];
 	}
 
-	/** Run a step from its form and see it refused, with a cause that holds `cause`. `chosen` names the options chosen first, each by its parameter. */
-	function failsStepForm(method: string, cause: string, params: Record<string, unknown> = {}, chosen: Record<string, string> = {}): TKirejiStep[] {
-		return buildStepBody(method, cause, params, chosen);
+	/** Run a step from its form, with what a reader picks in it, and see it pass. */
+	function passesStepForm(method: string, params: Record<string, unknown> = {}, picks: TPicked = {}): TKirejiStep[] {
+		return buildStepBody(method, undefined, params, picks);
+	}
+
+	/** Run a step from its form, with what a reader picks in it, and see it refused, with a cause that holds `cause`. */
+	function failsStepForm(method: string, cause: string, params: Record<string, unknown> = {}, picks: TPicked = {}): TKirejiStep[] {
+		return buildStepBody(method, cause, params, picks);
 	}
 
 	/** Wayfare form: switching to step mode + the step-caller mechanics run as hidden substeps, so the document shows one declarative line per call (e.g. "the root recipe is created"), shown after the steps run. Entering step mode is idempotent, so callers never add it themselves. */
@@ -466,6 +497,7 @@ export function createStepUI(wp: WebPlaywright) {
 		selectQueryFirstRow,
 		passesStepForm,
 		failsStepForm,
+		dismissStepCall,
 		willPassStepForm,
 		chooseGraphLabel,
 		selectGraphLabel,

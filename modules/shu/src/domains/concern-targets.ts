@@ -58,6 +58,7 @@ export const {
 	"page-build": plain("The build the page's code is from, stated where the page didn't start"),
 	"search-summary": keyed("A search the actions bar holds in its history, by its number, counted from 0"),
 	"mode-select": plain("The actions bar's choice between its modes"),
+	"step-type": plain("The actions bar's choice of the type its steps are limited to"),
 	"step-select": plain("The actions bar's choice of the step to call"),
 	"text-search": plain("The actions bar's field that searches the records' text"),
 	"type-select": plain("The index's choice of the type it lists"),
@@ -487,8 +488,10 @@ export const {
 	// A step's form, each part by its call's prefix: the step's key, a hyphen and the call's index.
 	"step-call": keyed("A step's form, by its call's prefix"),
 	"step-run": keyed("A step form's run control, by its call's prefix"),
+	"step-dismiss": keyed("The control that takes a step's ended call out of the actions bar's history, by its call's prefix"),
 	"step-input": keyed("A step form's input, by its call's prefix, a hyphen and the parameter's test name"),
 	"step-row": keyed("The control that adds a row to a step form's list input, or removes one, by its call's prefix, a hyphen and the list's test name"),
+	"step-relation": keyed("The choice that adds a relation to the record a step form states, by its call's prefix, a hyphen and the record's test name"),
 	"step-loading": keyed("The wait while a step form's call runs, by its call's prefix"),
 	"step-success": keyed("The success of a step form's call without an output schema, by its call's prefix"),
 	"step-verdict": keyed("The verdict badge of a step form's result, by its call's prefix"),

@@ -8,29 +8,31 @@ import { jsonSchemaFor } from "../../domains/json-schema-of.js";
 import { declaredPhrases, type AStepper, type TStepCases, type TStepperStep } from "../domains/stepper.js";
 import { caseStep } from "../domains/step-cases.js";
 import { MODIFIER } from "../../domains/modifiers.js";
-import { DOMAIN_PERSISTED_TYPE } from "../../domains/resources.js";
 import { isRead, stepRequirements } from "../../domains/actions.js";
 import { constructorName } from "../../domains/constructor-name.js";
 import { stepMethodName } from "../domains/step-method.js";
 import { requiredNames, stepParts } from "../domains/phrase.js";
 import type { TWorld } from "../../actuality/domains/world.js";
-import { DOMAIN_DOMAIN_KEY, DOMAIN_RECORD_ID, DOMAIN_STATEMENT, registeredDomain } from "../../domains/domains.js";
+import { DOMAIN_RECORD_ID, DOMAIN_STATEMENT, registeredDomain, TYPE_NAMING_DOMAINS } from "../../domains/domains.js";
 import type { TInputSchema, TStepCaseDescriptor, TStepDescriptor } from "../domains/step-discovery.js";
 import { resolveOutputSchema } from "./tool-validation.js";
 import { CONTRACT_CHECK, contractProducts, StepContractSchema, type TContractSentences } from "../domains/contract.js";
 import { statementSentence } from "./predicate-registry.js";
 
 /** A contract as a descriptor and a step's link carry it: whether the step is a read, as `isRead` derives it, its Action type outside the store,
- *  whether its products are assumed, its products, and the sentence of each statement it requires and states. */
+ *  whether its products are assumed, its products, the types it names whose records it writes beyond them, and the sentence of each statement it requires
+ *  and states. */
 export function contractSentences(step: TStepperStep): TContractSentences | undefined {
 	if (step.contract === undefined) return undefined;
-	const { products, actionType, ...contract } = step.contract;
+	const { products, actionType, changes = [], ...contract } = step.contract;
 	const sentences = Object.values(CONTRACT_CHECK).flatMap((check) => {
 		const statements = contract[check];
 		return statements === undefined || statements.length === 0 ? [] : [[check, statements.map(statementSentence)]];
 	});
 	const typed = actionType === undefined ? {} : { actionType };
-	return StepContractSchema.parse({ read: isRead(step), ...typed, ...(contract.assumed ? { assumed: true } : {}), products, ...Object.fromEntries(sentences) });
+	const changed = new Set(changes.flatMap((change) => ("persistedAs" in change ? [change.persistedAs] : [])));
+	const changing = changed.size === 0 ? {} : { changes: [...changed] };
+	return StepContractSchema.parse({ read: isRead(step), ...typed, ...(contract.assumed ? { assumed: true } : {}), products, ...changing, ...Object.fromEntries(sentences) });
 }
 
 /** The refusal of a step that states formats no call of it can name. */
@@ -38,9 +40,6 @@ export const FORMATS_NOT_NAMED = `it states formats, and its pattern doesn't tak
 
 /** A step's descriptor and the domain key of each of its parameters, by parameter name. */
 type TStepDeclaration = { descriptor: TStepDescriptor; paramDomainKeys: Map<string, string> };
-
-/** The domains of a parameter that names a record's type. */
-const TYPE_NAMING_DOMAINS: readonly string[] = [DOMAIN_PERSISTED_TYPE, DOMAIN_DOMAIN_KEY];
 
 /** The phrase a step's descriptor states: its gwta or its exact text. A prose step and the step of an empty line don't
  *  state a phrase a caller writes, so the descriptor states the step's name. */

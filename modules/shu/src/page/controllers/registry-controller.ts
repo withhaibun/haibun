@@ -119,8 +119,8 @@ export async function declaredStep(method: string): Promise<TStepDefinition> {
 /** Returns the step `method` names as `declaredStep` does, or its refusal. */
 export const declaredStepRead = (method: string): Promise<TCallOutcome<TStepDefinition>> => outcomeOf(() => declaredStep(method));
 
-/** Returns the steps of a type. */
-export const stepsForContext = (label: string): TStepDefinition[] => Steps.stepsForContext(readList(`the steps of ${label}`), label);
+/** Returns the types whose records a call of the step `step` states, or a waypoint, concerns. */
+export const concernedTypes = (concerning: Steps.TConcerning): Steps.TConcernedTypes => Steps.concernedTypes(readList("the types a step concerns"), concerning);
 
 /** Returns the links to the steps a record of a type takes, as a viewport shows them. */
 export const recordSteps = (label: string, id: string, recordLinks?: Record<string, TCallLink>): TRecordStep[] =>

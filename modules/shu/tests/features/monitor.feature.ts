@@ -95,7 +95,7 @@ export const features: TKirejiExport = {
 		scenario({ scenario: "A claim's form offers the records of its address's type by their titles" }),
 		"A claim's form offers the types the declarations state for the address it checks, and then the records of the chosen type by their titles. A step's record is titled by its line, so the form picks the record of the line below by that line, checks the record that id names, and states the verdict.",
 		CLAIMED_LINE,
-		...passesStepForm(INSTANCE_CHECK, { expression: `"${SEQ_PATH_LABEL}"` }, { "address-persistedAs": SEQ_PATH_LABEL }, { "address-id": CLAIMED_LINE }),
+		...passesStepForm(INSTANCE_CHECK, { expression: `"${SEQ_PATH_LABEL}"` }, { chosen: { "address-persistedAs": SEQ_PATH_LABEL }, picked: { "address-id": CLAIMED_LINE } }),
 		views.showsRowContaining(stepCall(INSTANCE_CHECK, 0), `"${VERDICT.proved}"`),
 
 		scenario({ scenario: "Open monitor column via step" }),

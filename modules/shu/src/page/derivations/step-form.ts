@@ -1,60 +1,87 @@
 /**
- * A step form's inputs as its input schema declares them. A text, a number, a list of items and a name with a value are each an input
- * kind, and an object with properties and a list of objects hold the inputs of their fields and rows, to any depth. A form key names an
- * input by its path, such as `claims.0.name`, and `paramsFromValues` builds the parameters the step takes from the keys a form holds.
- * `startValues` states the keys and the row counts that start a form with a value a statement gave it.
+ * A step form's inputs as its input schema declares them. A text, a number, a choice among the values a schema lists, a record a person
+ * picks, a list of texts and a name with a value are each an input kind, and an object with properties and a list of objects, choices or
+ * records hold the inputs of their fields and rows, to any depth. A form key names an input by its path, such as `claims.0.name`, and
+ * `paramsFromValues` builds the parameters the step takes from the keys a form holds. `startValues` states the keys and the row counts that
+ * start a form with a value a statement gave it.
  */
 import { JsonObjectTextSchema, RecordSchema } from "@haibun/core/lib/domains/json-text.js";
+import { itemAt } from "@haibun/core/lib/domains/item-at.js";
+import type { TIndividualAddress } from "@haibun/core/lib/domains/references.js";
+import { NODE_KEY, recordOfCurie, referenceTo } from "@haibun/core/lib/records/domains/unit.js";
+
+/** A value a schema lists among the ones a property takes. */
+type TChoice = string | number | boolean | null;
 
 export type TInputProperty = {
 	type?: string;
 	format?: string;
 	description?: string;
-	enum?: string[];
+	enum?: TChoice[];
+	const?: TChoice;
 	anyOf?: TInputProperty[];
 	items?: TInputProperty;
+	maxItems?: number;
 	properties?: Record<string, TInputProperty>;
 	additionalProperties?: boolean | TInputProperty;
 	required?: string[];
 	$ref?: string;
+	/** The types whose records the property names, where it names a record. The form states them from the page's catalog (`form-schema.ts`). */
+	recordTypes?: readonly string[];
+	/** The relation the property writes, where a person adds it to a record beside the fields its schema states: the type that declares it, and its label. */
+	link?: { readonly of: string; readonly label: string };
 	[key: string]: unknown;
 };
 export type TInputSchema = { properties?: Record<string, TInputProperty>; required?: string[] };
 
 /** The kinds of input a property is entered as. */
-export const INPUT_KIND = { text: "text", number: "number", lines: "lines", composite: "composite", rows: "rows", pairs: "pairs" } as const;
+export const INPUT_KIND = { text: "text", number: "number", choice: "choice", record: "record", lines: "lines", composite: "composite", rows: "rows", pairs: "pairs" } as const;
 export type TInputKind = (typeof INPUT_KIND)[keyof typeof INPUT_KIND];
 
 /** The fields of a form key's path, which are an object's property names and a list's row numbers. */
 export const PATH_SEPARATOR = ".";
+/** Returns the path of the input `name` below the input at `path`. */
+export const pathBelow = (path: string, name: string | number): string => `${path}${PATH_SEPARATOR}${name}`;
 /** The names of the two inputs of a row that pairs a name with its value. */
 export const PAIR = { name: "name", value: "value" } as const;
 
-/** The branch of a property that a union states one input for: a property that may be null states its other branch, and a property that
- *  is a list or an object states that branch, since a list holds one item where the property also takes one. */
+/** The values `prop` lists, where it states its one value or its values. */
+const listed = ({ const: only, enum: values }: TInputProperty): TChoice[] | undefined => (only === undefined ? values : [only]);
+
+/** The branch of a property that a union states one input for: a property that may be null states its other branch, a union of listed values
+ *  states them as one list, and a property that is a list or an object states that branch, since a list holds one item where the property
+ *  also takes one. */
 export function resolved(prop: TInputProperty | undefined): TInputProperty | undefined {
-	if (prop?.anyOf === undefined) return prop;
-	const branches = prop.anyOf.filter(({ type }) => type !== "null");
+	if (prop === undefined) return undefined;
+	if (prop.anyOf === undefined) return prop.const === undefined ? prop : { ...prop, enum: listed(prop) };
+	const { anyOf, ...stated } = prop;
+	const branches = anyOf.filter(({ type }) => type !== "null");
+	const values = branches.flatMap((branch) => listed(branch) ?? []);
 	const chosen = branches.find(({ type }) => type === "array") ?? branches.find(({ type }) => type === "object") ?? branches[0];
-	return chosen === undefined ? prop : { description: prop.description, ...chosen };
+	if (chosen === undefined) return prop;
+	return { ...stated, ...chosen, ...(branches.every((branch) => listed(branch) !== undefined) ? { enum: values } : {}) };
 }
 
-/** Whether `prop` names a definition of its schema, as a structure that holds itself does, such as a statement: the form doesn't follow
- *  the definition, so a structure is entered as its JSON text. */
-export const namesDefinition = (prop: TInputProperty | undefined): boolean => prop?.type === undefined && prop?.$ref !== undefined;
+/** Whether `prop` takes any JSON value, since it states no type, or names a definition of its schema, as a structure that holds itself does, such
+ *  as a statement. The form doesn't follow the definition, so a structure is entered as its JSON text. */
+export const takesJson = (prop: TInputProperty | undefined): boolean => prop !== undefined && prop.type === undefined && prop.enum === undefined;
 
 const SCALAR = ["string", "number", "integer", "boolean"];
 const isScalar = (prop: TInputProperty | undefined): boolean => prop === undefined || prop.type === undefined || SCALAR.includes(prop.type);
+
+/** The kinds whose list is entered as a row for each item. */
+const ROW_KINDS: readonly TInputKind[] = [INPUT_KIND.composite, INPUT_KIND.choice, INPUT_KIND.record];
 
 /** The kind of input `prop` is entered as. A property of a type the form can't generate from its schema, such as an object that states
  *  neither properties nor a value type, is entered as text. */
 export function inputKindOf(declared: TInputProperty | undefined): TInputKind {
 	const prop = resolved(declared);
+	if (prop?.enum !== undefined || prop?.type === "boolean") return INPUT_KIND.choice;
+	if (prop?.recordTypes !== undefined) return INPUT_KIND.record;
 	if (prop?.type === "number" || prop?.type === "integer") return INPUT_KIND.number;
 	if (prop?.type === "array") {
-		const items = resolved(prop.items);
-		if (items?.type === "object" && Object.keys(items.properties ?? {}).length > 0) return INPUT_KIND.rows;
-		return isScalar(items) ? INPUT_KIND.lines : INPUT_KIND.text;
+		if (ROW_KINDS.includes(inputKindOf(prop.items))) return INPUT_KIND.rows;
+		return isScalar(itemsOf(prop)) ? INPUT_KIND.lines : INPUT_KIND.text;
 	}
 	if (prop?.type !== "object") return INPUT_KIND.text;
 	if (Object.keys(prop.properties ?? {}).length > 0) return INPUT_KIND.composite;
@@ -72,15 +99,39 @@ export const valuesOfRecord = (prop: TInputProperty | undefined): TInputProperty
 	return typeof values === "object" ? values : undefined;
 };
 
+/** The values a choice offers, as text: the ones its property lists, or a boolean's two. */
+export const choicesOf = (prop: TInputProperty | undefined): string[] => (resolved(prop)?.enum ?? [true, false]).map(String);
+
+/** The number of rows the list `prop` at `path` shows: the count the form holds, or else one to fill in, and none of a relation a person hasn't added. */
+export const rowsShown = (rows: Readonly<Record<string, number>>, path: string, prop: TInputProperty | undefined): number =>
+	rows[path] ?? (resolved(prop)?.link === undefined ? 1 : 0);
+
+/** The fields of an individual's address, which a parameter that takes one states. */
+const ADDRESS = { type: "persistedAs", id: "id" } as const satisfies Record<string, keyof TIndividualAddress>;
+/** Whether `prop` writes the record it names as a reference, `{"@id": "Type:id"}`, rather than as its address or its id. */
+const writesReference = (prop: TInputProperty): boolean => prop.properties?.[NODE_KEY.id] !== undefined;
+
+/** The keys of the inputs that state the record `prop` names at `path`: the record's id, and its type where the property may name records of several
+ *  types or states the type. A property that holds the id alone states it at its own path. */
+export function recordKeys(path: string, prop: TInputProperty): { readonly type?: string; readonly id: string } {
+	if (prop.type === "string") return { id: path };
+	const { type, id } = writesReference(prop) ? NODE_KEY : ADDRESS;
+	const statesType = prop.properties?.[type] !== undefined || (prop.recordTypes ?? []).length > 1;
+	return { id: pathBelow(path, id), ...(statesType ? { type: pathBelow(path, type) } : {}) };
+}
+
+/** The type of the record `prop` names, where it names records of one type. */
+export const onlyRecordType = ({ recordTypes = [] }: TInputProperty): string | undefined => (recordTypes.length === 1 ? itemAt(recordTypes, 0) : undefined);
+
 /** Text that opens a JSON object or list. */
 const OPENS_STRUCTURE = /^\s*[[{]/;
-/** Whether the text `value` of `prop` is a structure's JSON. A definition may also take a text, as a JSON value does, so its value is JSON
- *  only where it opens a structure, and is otherwise the text a person entered, which the step's own check reads. */
+/** Whether the text `value` of `prop` is a structure's JSON. A property that takes any JSON value also takes a text, so its value is JSON only where
+ *  it opens a structure, and is otherwise the text a person entered, which the step's own check reads. */
 const isStructureText = (value: string, prop: TInputProperty | undefined): boolean =>
-	namesDefinition(prop) ? OPENS_STRUCTURE.test(value) : (prop?.type === "object" || prop?.type === "array") && value !== "";
+	takesJson(prop) ? OPENS_STRUCTURE.test(value) : (prop?.type === "object" || prop?.type === "array") && value !== "";
 
-/** Returns a form value as its property states it: each line that holds text for a list, JSON for another structure, and a number for a
- *  number. */
+/** Returns a form value as its property states it: each line that holds text for a list, the listed value a choice names, JSON for another
+ *  structure, and a number for a number. */
 export function typedValue(value: string, declared: TInputProperty | undefined): unknown {
 	const prop = resolved(declared);
 	const kind = inputKindOf(prop);
@@ -88,6 +139,7 @@ export function typedValue(value: string, declared: TInputProperty | undefined):
 		const lines = value.split("\n").filter((line) => line.trim() !== "");
 		return itemsOf(prop)?.type === "string" || itemsOf(prop) === undefined ? lines : lines.map((line) => typedValue(line, itemsOf(prop)));
 	}
+	if (prop?.enum !== undefined) return prop.enum.find((choice) => String(choice) === value) ?? value;
 	if (isStructureText(value, prop)) return JSON.parse(value);
 	if ((prop?.type === "number" || prop?.type === "integer") && value !== "") return Number(value);
 	if (prop?.type === "boolean" && value !== "") return value === "true";
@@ -122,6 +174,12 @@ export function buildInput(prop: TInputProperty | undefined, entries: Record<str
 	const groups = grouped(entries);
 	const kind = inputKindOf(prop);
 	if (kind === INPUT_KIND.rows) return [...groups].sort(byRow).map(([, row]) => buildInput(itemsOf(prop), row));
+	const record = resolved(prop);
+	if (kind === INPUT_KIND.record && record !== undefined && writesReference(record)) {
+		const { [NODE_KEY.type]: type = onlyRecordType(record), [NODE_KEY.id]: id } = entries;
+		// A relation whose type or id a person hasn't stated names no record, which the check of the step's input states.
+		return type === undefined || id === undefined ? {} : referenceTo(type, id);
+	}
 	if (kind === INPUT_KIND.pairs) {
 		const pairs = [...groups]
 			.sort(byRow)
@@ -148,10 +206,32 @@ const textOf = (value: unknown): string => (typeof value === "string" ? value : 
 /** The start of the refusal of a rows input at `path` that is given something other than a list of rows. */
 export const rowsExpectedRefusal = (path: string): string => `${path} takes a list of rows`;
 
+/** The refusal of a value that names no record for the input at `path`, which takes a record of one of `types`. */
+export const recordExpectedRefusal = (path: string, types: readonly string[], held: unknown): string =>
+	`${path} takes a record of ${types.join(" or ")}, as its id or as a reference Type:id, and is given ${textOf(held)}`;
+
+/** Returns the record `held` names for the property `prop` at `path`, as a statement states it: a reference, an address, or the record's id. Throws for a
+ *  value that names no record, or a record of a type the property doesn't name. */
+function statedRecord(path: string, { recordTypes = [] }: TInputProperty, held: unknown): { type?: string; id: string } {
+	const stated = typeof held === "string" && OPENS_STRUCTURE.test(held) ? JSON.parse(held) : held;
+	if (typeof stated === "string") return { id: stated };
+	const { [NODE_KEY.id]: reference, [ADDRESS.type]: persistedAs, [ADDRESS.id]: id } = RecordSchema.parse(stated);
+	const { label: type, id: named } = recordOfCurie(reference) ?? { label: persistedAs, id };
+	if (typeof named !== "string" || (type !== undefined && (typeof type !== "string" || !recordTypes.includes(type))))
+		throw new Error(recordExpectedRefusal(path, recordTypes, held));
+	return { ...(type === undefined ? {} : { type }), id: named };
+}
+
 /** Returns what starts the inputs of the property `prop` at `path` with `held`, which the step's statement gave as text or as the
  *  structure its text states. Throws for a value that isn't the structure its property states. */
 export function startValues(path: string, prop: TInputProperty | undefined, held: unknown): TStartValues {
 	const kind = inputKindOf(prop);
+	const record = resolved(prop);
+	if (kind === INPUT_KIND.record && record !== undefined) {
+		const { type, id } = statedRecord(path, record, held);
+		const keys = recordKeys(path, record);
+		return { values: { ...(keys.type === undefined || type === undefined ? {} : { [keys.type]: type }), [keys.id]: id }, rows: {} };
+	}
 	const parsed = typeof held === "string" && ([INPUT_KIND.composite, INPUT_KIND.rows, INPUT_KIND.pairs] as string[]).includes(kind) ? JSON.parse(held) : held;
 	const merged = (parts: TStartValues[]): TStartValues => ({
 		values: Object.assign({}, ...parts.map((part) => part.values)),
@@ -159,21 +239,21 @@ export function startValues(path: string, prop: TInputProperty | undefined, held
 	});
 	if (kind === INPUT_KIND.composite) {
 		const fields = propertiesOf(prop);
-		return merged(
-			Object.entries(JsonObjectTextSchema.parse(JSON.stringify(parsed))).map(([field, value]) => startValues(`${path}${PATH_SEPARATOR}${field}`, fields[field], value)),
-		);
+		return merged(Object.entries(JsonObjectTextSchema.parse(JSON.stringify(parsed))).map(([field, value]) => startValues(pathBelow(path, field), fields[field], value)));
 	}
 	if (kind === INPUT_KIND.rows) {
-		if (!Array.isArray(parsed)) throw new Error(`${rowsExpectedRefusal(path)}, and is given ${textOf(parsed)}`);
-		const rows = parsed.map((row, at) => startValues(`${path}${PATH_SEPARATOR}${at}`, itemsOf(prop), row));
-		return { ...merged(rows), rows: { ...merged(rows).rows, [path]: parsed.length } };
+		// A relation states its one record alone or in a list, as JSON-LD states it.
+		const items = record?.link === undefined ? parsed : [parsed].flat();
+		if (!Array.isArray(items)) throw new Error(`${rowsExpectedRefusal(path)}, and is given ${textOf(parsed)}`);
+		const rows = items.map((row, at) => startValues(pathBelow(path, at), itemsOf(prop), row));
+		return { ...merged(rows), rows: { ...merged(rows).rows, [path]: items.length } };
 	}
 	if (kind === INPUT_KIND.pairs) {
 		const pairs = Object.entries(RecordSchema.parse(parsed));
 		const values = Object.fromEntries(
 			pairs.flatMap(([name, value], at) => [
-				[`${path}${PATH_SEPARATOR}${at}${PATH_SEPARATOR}${PAIR.name}`, name],
-				[`${path}${PATH_SEPARATOR}${at}${PATH_SEPARATOR}${PAIR.value}`, textOf(value)],
+				[pathBelow(pathBelow(path, at), PAIR.name), name],
+				[pathBelow(pathBelow(path, at), PAIR.value), textOf(value)],
 			]),
 		);
 		return { values, rows: { [path]: pairs.length } };
@@ -185,13 +265,14 @@ export function startValues(path: string, prop: TInputProperty | undefined, held
 
 /** The entries and row counts of a form without row `at` of the list at `path`: its entries are dropped and the rows after it move up. */
 export function withoutRow(start: TStartValues, path: string, at: number): TStartValues {
-	const prefix = `${path}${PATH_SEPARATOR}`;
+	const prefix = pathBelow(path, "");
 	const entries = Object.entries(start.values).flatMap(([key, value]): [string, string][] => {
 		if (!key.startsWith(prefix)) return [[key, value]];
 		const [row, rest] = split(key.slice(prefix.length));
 		const index = Number(row);
 		if (index === at) return [];
-		return [[`${prefix}${index > at ? index - 1 : index}${PATH_SEPARATOR}${rest}`, value]];
+		const moved = pathBelow(path, index > at ? index - 1 : index);
+		return [[rest === "" ? moved : pathBelow(moved, rest), value]];
 	});
 	return { values: Object.fromEntries(entries), rows: { ...start.rows, [path]: Math.max((start.rows[path] ?? 0) - 1, 0) } };
 }

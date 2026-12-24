@@ -1,13 +1,14 @@
 /**
  * The steps the page reads of actuality, as a view and a call look one up: by its friendly name or its method, the steps
- * that join a domain, the steps an action allows, the steps of a type, and the domain options a selector offers.
+ * that join a domain, the steps an action allows, the types whose records a step concerns, and the domain options a selector offers.
  */
-import { domainParts } from "@haibun/core/lib/domains/domains.js";
+import { domainParts, TYPE_NAMING_DOMAINS } from "@haibun/core/lib/domains/domains.js";
+import { DOMAIN_INDIVIDUAL_ADDRESS } from "@haibun/core/lib/domains/references.js";
 import { parseSeqPath } from "@haibun/core/lib/seq-path.js";
 import { actionsRequired, mayCall, requestsRead, type TRequirements } from "@haibun/core/lib/domains/actions.js";
 import type { TConcernCatalog } from "@haibun/core/lib/domains/hypermedia.js";
-import type { TDomainDiscoveryInfo, TStepDefinition } from "@haibun/core/lib/step-discovery.js";
-import { contractProducts } from "@haibun/core/lib/contract.js";
+import type { TDomainDiscoveryInfo, TPredicate, TStepDefinition } from "@haibun/core/lib/step-discovery.js";
+import { contractProducts, productDomains } from "@haibun/core/lib/contract.js";
 import { stepsByName } from "@haibun/core/lib/steps/derivations/step-names.js";
 import type { TStepList } from "../machines/registry.js";
 import { acts, reads, type TLink } from "../domains/links.js";
@@ -68,12 +69,26 @@ export function typeProducedBy(list: TStepList, method: string): string | undefi
 export const stepsAllowedBy = <T extends TRequirements>(steps: readonly T[], action: string): T[] =>
 	steps.filter((step) => actionsRequired(step).some((required) => mayCall(action, { capability: required })));
 
-/** Returns the steps of a type `label`: those that take a domain of the type or one whose key names it, and those whose
- *  pattern names it. */
-export function stepsForContext(list: TStepList, label: string): TStepDefinition[] {
-	const lc = label.toLowerCase();
-	const contextDomains = new Set(Object.entries(list.domains).flatMap(([key, info]) => (info.persistedAs === label || key.toLowerCase().includes(lc) ? [key] : [])));
-	return list.steps.filter((step) => Object.values(step.paramDomains).some((domain) => contextDomains.has(domain)) || step.pattern.toLowerCase().includes(lc));
+/** What an offer of a step or of a waypoint states of the records a call of it concerns: the domains of its values, and the types whose records it changes. */
+export type TConcerning = { readonly domains: readonly string[]; readonly changes?: readonly string[] | undefined };
+export const concerningOfStep = (step: TStepDefinition): TConcerning => ({
+	domains: [...Object.values(step.paramDomains), ...productDomains(step)],
+	changes: step.contract?.changes,
+});
+export const concerningOfPredicate = ({ parts }: TPredicate): TConcerning => ({ domains: parts.map(({ domain }) => domain) });
+
+/** The domains whose values name a type or a record of any type. */
+const ANY_TYPE_DOMAINS: readonly string[] = [...TYPE_NAMING_DOMAINS, DOMAIN_INDIVIDUAL_ADDRESS];
+
+/** The types of the records a call concerns: `types`, each the type of a record one of its values holds or names, or of the records it changes, and `any`,
+ *  whether one of its values names a type or a record of any type. */
+export type TConcernedTypes = { readonly types: readonly string[]; readonly any: boolean };
+
+/** Returns the types of the records a call concerns, by what `list` declares of each domain it states. */
+export function concernedTypes(list: Pick<TStepList, "domains" | "concerns">, { domains, changes = [] }: TConcerning): TConcernedTypes {
+	const parts = domains.flatMap(domainParts);
+	const named = parts.flatMap((part) => list.domains[part]?.persistedAs ?? list.concerns.references[part]?.targetPersistedAs ?? []);
+	return { types: [...new Set([...named, ...changes])], any: parts.some((part) => ANY_TYPE_DOMAINS.includes(part)) };
 }
 
 /** A domain a selector offers: its key, the type it queries, its description and stepper, and the group it shows under. */

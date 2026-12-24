@@ -83,7 +83,7 @@ function validateAgainstSchema(value: unknown, schema: TJsonSchema, fieldPath: s
 		if (!Array.isArray(value)) errors.push({ field: fieldPath, message: "must be an array" });
 		else if (schema.items) {
 			value.forEach((item, i) => {
-				errors.push(...validateAgainstSchema(item, schema.items as TJsonSchema, `${fieldPath}[${i}]`));
+				errors.push(...validateAgainstSchema(item, schema.items as TJsonSchema, `${fieldPath}.${i}`));
 			});
 		}
 		return errors;

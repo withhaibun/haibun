@@ -7,6 +7,9 @@ import { stepMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
 
 const ISSUE_CREDENTIAL = stepMethodName("CredentialsStepper", "issueCredential");
 
+/** The control that takes the call numbered `at` out of the bar's history. */
+const dismissOf = (at: number): string => SHU_TARGETS["step-dismiss"](`issue-credential-${at}`);
+
 /** The target or field each step of `steps` names, or the step's text. */
 const named = (steps: readonly TKirejiStep[]): unknown[] =>
 	steps.map((step) => {
@@ -28,9 +31,30 @@ describe("passesStepForm", () => {
 		const { passesStepForm } = createStepUI(new WebPlaywright());
 		expect(named(passesStepForm(ISSUE_CREDENTIAL, { credential: { "claims-0-name": "a" } }))).not.toContain(ADD_ROW);
 	});
+	it("adds a relation to a record's data and picks the record it reaches, by its type first where the relation reaches several", () => {
+		const { passesStepForm } = createStepUI(new WebPlaywright());
+		const steps = named(passesStepForm(ISSUE_CREDENTIAL, {}, { related: { credential: { used: { type: "Email", title: "The agenda" }, cites: { title: "The notes" } } } }));
+		const offer = SHU_TARGETS["step-relation"]("issue-credential-0-credential");
+		const input = (name: string): string => SHU_TARGETS["step-input"](`issue-credential-0-credential-${name}`);
+		const entered = [offer, input("used-0-persistedAs"), input("used-0-id"), offer, input("cites-0")];
+		expect(steps.filter((target, at) => entered.includes(String(target)) && steps[at - 1] !== target)).toEqual(entered);
+	});
 	it("enters a list of texts as the lines a person types, one item a line", () => {
 		const { passesStepForm } = createStepUI(new WebPlaywright());
 		const steps = named(passesStepForm(ISSUE_CREDENTIAL, { credential: { type: ["A", "B"] } }));
 		expect(steps.slice(steps.lastIndexOf(typeInput), steps.lastIndexOf(typeInput) + 3)).toEqual([typeInput, '"Enter"', '"B"']);
+	});
+});
+
+describe("dismissStepCall", () => {
+	it("takes the newest call out of the history, whose number the next call takes", () => {
+		const { passesStepForm, dismissStepCall } = createStepUI(new WebPlaywright());
+		passesStepForm(ISSUE_CREDENTIAL);
+		passesStepForm(ISSUE_CREDENTIAL);
+		expect(named(dismissStepCall(ISSUE_CREDENTIAL))).toContain(dismissOf(1));
+		expect(named(passesStepForm(ISSUE_CREDENTIAL))).toContain(SHU_TARGETS["step-run"]("issue-credential-1"));
+	});
+	it("refuses a step the feature hasn't called from a form", () => {
+		expect(() => createStepUI(new WebPlaywright()).dismissStepCall(ISSUE_CREDENTIAL)).toThrow(ISSUE_CREDENTIAL);
 	});
 });

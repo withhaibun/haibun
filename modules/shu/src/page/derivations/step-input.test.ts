@@ -38,7 +38,7 @@ describe("validateStepInput", () => {
 	it("validates each array element against the `items` schema and tags errors with the index", () => {
 		const schema = { type: "object", properties: { type: { type: "array", items: { type: "string" } } } };
 		const errors = validateStepInput({ type: ["Document", 42] }, schema);
-		expect(errors.some((e) => e.field === "type[1]" && e.message.includes("must be a string"))).toBe(true);
+		expect(errors.some((e) => e.field === "type.1" && e.message.includes("must be a string"))).toBe(true);
 	});
 
 	it("rejects enum violations and lists the allowed values", () => {

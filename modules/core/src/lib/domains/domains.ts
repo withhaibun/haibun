@@ -96,6 +96,8 @@ const BASE_TYPES = [DOMAIN_STRING, DOMAIN_TEXT, DOMAIN_LINK, DOMAIN_NUMBER, DOMA
 
 /** A registered domain's key. */
 export const DOMAIN_DOMAIN_KEY = "domain-key";
+/** The domains of a value that names a record's type: by the label its records are stored under, or by its domain. */
+export const TYPE_NAMING_DOMAINS: readonly string[] = [DOMAIN_PERSISTED_TYPE, DOMAIN_DOMAIN_KEY];
 /** The name of a variable, as the line writes it. */
 export const DOMAIN_VARIABLE_NAME = "variable-name";
 /** A length of time as a line writes it: a number and its unit, seconds or milliseconds, such as `2s` or `30 ms`. */

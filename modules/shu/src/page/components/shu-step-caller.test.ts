@@ -5,12 +5,13 @@
  * form's values without a call, a step the site refuses shows the site's refusal, and a result's rows read as one table.
  */
 import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
-import { ADD_ROW_LABEL, CALL_OUTCOME, REMOVE_ROW_LABEL, RERUN_LABEL, SHU_ATTR, SHU_TAG } from "../../domains/elements.js";
+import { ADD_RELATION_LABEL, ADD_ROW_LABEL, CALL_OUTCOME, REMOVE_ROW_LABEL, RERUN_LABEL, SHU_ATTR, SHU_TAG } from "../../domains/elements.js";
 import { REASONING_TASK } from "@haibun/core/lib/records/domains/claim.js";
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
+import * as z from "zod";
 import { buildConcernCatalog, type TConcernCatalog } from "@haibun/core/lib/domains/hypermedia.js";
-import { deriveNamingDomains, mapDefinitionsToDomains, refDomainKey } from "@haibun/core/lib/domains/domains.js";
-import { Access, LinkRelations, NOTE_LABEL } from "@haibun/core/lib/domains/resources.js";
+import { deriveNamingDomains, DOMAIN_RECORD_ID, mapDefinitionsToDomains, refDomainKey } from "@haibun/core/lib/domains/domains.js";
+import { Access, DOMAIN_PERSISTED_TYPE, LinkRelations, NOTE_LABEL } from "@haibun/core/lib/domains/resources.js";
 import { noteDomainDefinition } from "@haibun/core/lib/domains/note-domain.js";
 import { readAction } from "@haibun/core/lib/domains/actions.js";
 import { DOMAIN_INDIVIDUAL_ADDRESS } from "@haibun/core/lib/domains/references.js";
@@ -20,6 +21,8 @@ import { persistedTypeDefinition, stepsShown, refusalsIn, stepNames, nextTask, s
 import { requiredActionOf, undeclaredStepRefusal } from "../controllers/registry-controller.js";
 import "./shu-step-caller.js";
 import type { ShuStepCaller } from "./shu-step-caller.js";
+import type { ShuCombobox } from "./shu-combobox.js";
+import { referenceTo } from "@haibun/core/lib/records/domains/unit.js";
 import { resolveOrigin } from "@haibun/core/lib/adapters/source-files.js";
 import { pageConcern, SHU_CONCERNS, SHU_TARGETS } from "../../domains/concern-targets.js";
 import { CONCERN_ATTRIBUTE, concernSelector, targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
@@ -28,7 +31,7 @@ import { StepMethodSchema, stepMethodName } from "@haibun/core/lib/steps/domains
 import { LIMITED_TO_METHOD } from "@haibun/core/lib/step-discovery.js";
 import { REFUSAL_CAUSE, REMEDY } from "@haibun/core/lib/domains/refusal.js";
 import { requestRemedy } from "@haibun/core/lib/rpc-wire.js";
-import { unfilledSaid, invalidInput } from "../derivations/step-input.js";
+import { FIELD_REQUIRED, unfilledSaid, invalidInput } from "../derivations/step-input.js";
 
 const OPEN = stepMethodName("Lists", "open");
 const STEP = stepMethodName("Absent", "step");
@@ -97,6 +100,37 @@ async function aCaller(step: TStepSpec, attributes: Record<string, string> = {},
 }
 
 const shown = (caller: ShuStepCaller): string => caller.shadowRoot?.innerHTML ?? "";
+
+/** The control of the form named `name`. */
+function control<T extends HTMLElement>(caller: ShuStepCaller, name: string): T {
+	const found = [...(caller.shadowRoot?.querySelectorAll<T>("[name]") ?? [])].find((input) => input.getAttribute("name") === name);
+	if (found === undefined) throw new Error(`the form draws no input named ${name}`);
+	return found;
+}
+
+/** Chooses `option` in the form's select `select`, as a reader does. */
+async function choose(caller: ShuStepCaller, select: HTMLSelectElement, option: string): Promise<void> {
+	select.value = option;
+	select.dispatchEvent(new Event("change"));
+	await nextTask();
+	await caller.updateComplete;
+}
+
+/** Types `text` in the combobox named `name` and enters it, which picks the record of that title, or the text itself as an id. */
+async function pickRecord(caller: ShuStepCaller, name: string, text: string): Promise<void> {
+	const combo = control<ShuCombobox>(caller, name);
+	combo.enter(text);
+	await combo.updateComplete;
+	combo.shadowRoot?.querySelector(".combo-input")?.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter" }));
+	await combo.updateComplete;
+}
+
+/** Submits the form with what its inputs hold. */
+async function submitted(caller: ShuStepCaller): Promise<void> {
+	caller.shadowRoot?.querySelector("form")?.dispatchEvent(new Event("submit"));
+	await nextTask();
+	await caller.updateComplete;
+}
 
 /** Calls the step with `values`, and waits for the caller to draw what the call gives. */
 async function called(caller: ShuStepCaller, values: Record<string, string>): Promise<void> {
@@ -231,15 +265,52 @@ describe("shu-step-caller", () => {
 			combo.options.map(({ value, label }) => ({ value, label })),
 			"a record shows by its title and holds its id",
 		).toEqual([{ value: "note-1", label: "Shopping list" }]);
-		combo.dispatchEvent(new CustomEvent("combo-change", { detail: { value: "note-1", label: "Shopping list" } }));
-		const form = caller.shadowRoot?.querySelector<HTMLFormElement>("form");
-		const expression = caller.shadowRoot?.querySelector<HTMLInputElement>('input[name="expression"]');
-		if (!form || !expression) throw new Error("the claim's form doesn't render its expression");
-		expression.value = NOTE;
-		form.dispatchEvent(new Event("submit"));
-		await nextTask();
-		await caller.updateComplete;
+		await pickRecord(caller, "address.id", "Shopping list");
+		control<HTMLInputElement>(caller, "expression").value = NOTE;
+		await submitted(caller);
 		expect(sent).toEqual([{ address: { persistedAs: NOTE, id: "note-1" }, expression: NOTE }]);
+	});
+
+	it("fills one open input in place with the picker of a record, by its title, and of a choice among listed values", async () => {
+		const concerns = buildConcernCatalog(mapDefinitionsToDomains([persistedTypeDefinition(NOTE, { properties: { title: LinkRelations.NAME.rel } })], resolveOrigin), []);
+		const RATE_RECORD: TStepSpec = {
+			...stepNames("NoteStepper", "rateRecord"),
+			pattern: "rate {id: record-id} of {label: persisted-type} as {rating}",
+			paramDomains: { label: DOMAIN_PERSISTED_TYPE, id: DOMAIN_RECORD_ID, rating: "rating" },
+			recordIds: { id: "label" },
+			inputSchema: {
+				type: "object",
+				properties: { label: { type: "string" }, id: { type: "string" }, rating: { type: "string", enum: ["low", "high"] } },
+				required: ["label", "id", "rating"],
+			},
+		};
+		const sent: unknown[] = [];
+		page.siteAnswers((method, params) => {
+			if (method === RATE_RECORD.method) sent.push(params);
+			const vertices = [{ "@type": NOTE, id: "note-1", title: "Shopping list", generatedAtTime: "2026-11-06T00:00:00Z" }];
+			return rpcAnswer(method === GRAPH_QUERY.method ? { vertices, edges: [], total: 1, saturated: false } : {}, 200);
+		});
+		declareRegistry(stepsShown([RATE_RECORD, GRAPH_QUERY], {}, concerns));
+		/** The caller of the step with every input but one stated by `params`, which it fills in place. */
+		const inPlace = async (params: Record<string, string>): Promise<ShuStepCaller> => {
+			const caller = document.createElement(SHU_TAG.STEP_CALLER) as ShuStepCaller;
+			for (const [name, value] of Object.entries({ step: RATE_RECORD.method, inline: "", verb: "rate", params: JSON.stringify(params) })) caller.setAttribute(name, value);
+			document.body.appendChild(caller);
+			await nextTask();
+			await caller.updateComplete;
+			return caller;
+		};
+		const rated = await inPlace({ label: NOTE, rating: "high" });
+		await vi.waitFor(() => expect(control<ShuCombobox>(rated, "id").options.map(({ label }) => label)).toEqual(["Shopping list"]));
+		await pickRecord(rated, "id", "Shopping list");
+		await submitted(rated);
+		const rating = await inPlace({ label: NOTE, id: "note-1" });
+		await choose(rating, control<HTMLSelectElement>(rating, "rating"), "low");
+		await submitted(rating);
+		expect(sent).toEqual([
+			{ label: NOTE, id: "note-1", rating: "high" },
+			{ label: NOTE, id: "note-1", rating: "low" },
+		]);
 	});
 
 	it("offers the records of the type chosen last where the read of the type chosen before ends after it", async () => {
@@ -275,6 +346,117 @@ describe("shu-step-caller", () => {
 		await nextTask();
 		await caller.updateComplete;
 		expect(offered()).toEqual([`${OTHER}-1`]);
+	});
+
+	/** A type of post: its rating is chosen, its author a person, its days listed, and it relates to any record, and to people and groups. */
+	const [POST, PERSON, GROUP] = ["Post", "Person", "Group"];
+	const POST_CONCERNS = buildConcernCatalog(
+		mapDefinitionsToDomains(
+			[
+				persistedTypeDefinition(PERSON),
+				persistedTypeDefinition(GROUP),
+				persistedTypeDefinition(POST, {
+					properties: Object.fromEntries(["rating", "days", "pinned", "extra"].map((field) => [field, LinkRelations.NAME.rel])),
+					fields: { rating: z.enum(["low", "high"]), days: z.array(z.enum(["Monday", "Tuesday"])).optional(), pinned: z.boolean().optional(), extra: z.unknown().optional() },
+					edges: {
+						actor: { rel: LinkRelations.AS_ACTOR.rel, range: [PERSON, GROUP], functional: true, label: "Posted by" },
+						cites: { rel: LinkRelations.IS_RELATED_TO.rel, range: PERSON },
+					},
+				}),
+			],
+			resolveOrigin,
+		),
+		[],
+	);
+	/** The create step's form for a post, and the data of each create it sends. */
+	async function aPostForm(data: Record<string, unknown> = {}): Promise<{ caller: ShuStepCaller; sent: unknown[] }> {
+		const sent: unknown[] = [];
+		page.siteAnswers((method, params) => {
+			if (method === CREATE_TYPED.method) sent.push(params.data);
+			return rpcAnswer({}, 200);
+		});
+		return { caller: await aCaller(CREATE_TYPED, {}, POST_CONCERNS, { label: POST, data: JSON.stringify(data) }), sent };
+	}
+	const relations = (caller: ShuStepCaller): HTMLSelectElement | null | undefined =>
+		caller.shadowRoot?.querySelector<HTMLSelectElement>(`select[aria-label="${ADD_RELATION_LABEL}"]`);
+	const optionsIn = (select: HTMLSelectElement | null | undefined): string[] => [...(select?.options ?? [])].map(({ value }) => value);
+
+	it("sends each field of the data it starts with, those it doesn't ask for included", async () => {
+		const given = { id: "p1", rating: "low", generatedAtTime: "2026-01-02T00:00:00.000Z", embeds: { "@type": GROUP, id: "g1" } };
+		const { caller, sent } = await aPostForm(given);
+		await submitted(caller);
+		expect(sent).toEqual([given]);
+	});
+
+	it("offers the values a field's schema lists as a choice, a boolean's two, and a row of choices for a list, and takes a field of any value as JSON", async () => {
+		const { caller, sent } = await aPostForm({ id: "p1" });
+		expect(optionsIn(control(caller, "data.rating"))).toEqual(["", "low", "high"]);
+		expect(optionsIn(control(caller, "data.pinned"))).toEqual(["", "true", "false"]);
+		await choose(caller, control(caller, "data.rating"), "high");
+		await choose(caller, control(caller, "data.pinned"), "false");
+		await choose(caller, control(caller, "data.days.0"), "Tuesday");
+		expect(control<HTMLInputElement>(caller, "data.extra").placeholder).toBe("extra?: JSON");
+		control<HTMLInputElement>(caller, "data.extra").value = '{"a":1}';
+		await submitted(caller);
+		expect(sent).toEqual([{ id: "p1", rating: "high", pinned: false, days: ["Tuesday"], extra: { a: 1 } }]);
+	});
+
+	it("offers the relations a type declares, and states each a reader adds as a reference to the record picked, of the type chosen where it reaches several", async () => {
+		const { caller, sent } = await aPostForm({ id: "p1", rating: "low" });
+		const select = relations(caller);
+		if (!select) throw new Error("the form offers no relation");
+		expect(optionsIn(select)).toEqual(["", "actor", "cites"]);
+		expect([...select.options].map(({ textContent }) => textContent)).toEqual([ADD_RELATION_LABEL, "Posted by", "cites"]);
+		await choose(caller, select, "actor");
+		expect(optionsIn(control(caller, "data.actor.0.@type"))).toEqual(["", PERSON, GROUP]);
+		await choose(caller, control(caller, "data.actor.0.@type"), GROUP);
+		await pickRecord(caller, "data.actor.0.@id", "g1");
+		expect(optionsIn(relations(caller)), "a relation the form states isn't offered again").toEqual(["", "cites"]);
+		await submitted(caller);
+		expect(sent).toEqual([{ id: "p1", rating: "low", actor: [referenceTo(GROUP, "g1")] }]);
+	});
+
+	it("starts a record's relations with the references its data states, takes one of a functional relation, and more of another", async () => {
+		const { caller, sent } = await aPostForm({ id: "p1", rating: "low", actor: referenceTo(PERSON, "ann"), cites: [referenceTo(PERSON, "bo")] });
+		const adds = (path: string) => caller.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["step-row"](`create-typed-0-data-${path}`)));
+		expect([adds("actor") === null, adds("cites") === null], "the control that adds a row").toEqual([true, false]);
+		(adds("cites") as HTMLButtonElement).click();
+		await caller.updateComplete;
+		await pickRecord(caller, "data.cites.1.@id", "cy");
+		await submitted(caller);
+		expect(sent).toEqual([{ id: "p1", rating: "low", actor: [referenceTo(PERSON, "ann")], cites: [referenceTo(PERSON, "bo"), referenceTo(PERSON, "cy")] }]);
+	});
+
+	it("empties the record picked where a reader chooses another type, whose record it isn't", async () => {
+		const { caller } = await aPostForm({ id: "p1", rating: "low", actor: referenceTo(PERSON, "ann") });
+		expect(control<ShuCombobox>(caller, "data.actor.0.@id").entered).toBe("ann");
+		await choose(caller, control(caller, "data.actor.0.@type"), GROUP);
+		expect(control<ShuCombobox>(caller, "data.actor.0.@id").entered).toBe("");
+	});
+
+	it("refuses a relation added without its record at the input that lacks it, without a call", async () => {
+		const { caller, sent } = await aPostForm({ id: "p1", rating: "low" });
+		await choose(caller, relations(caller) as HTMLSelectElement, "actor");
+		await choose(caller, control(caller, "data.actor.0.@type"), GROUP);
+		await submitted(caller);
+		expect(sent).toEqual([]);
+		const error = caller.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["field-error"]("create-typed-0-data-actor-0-@id")));
+		expect(error?.textContent).toBe(FIELD_REQUIRED);
+	});
+
+	it("keeps each row's value as a row before it is removed, though a reader changed the row removed", async () => {
+		const { caller } = await aPostForm({ id: "p1", rating: "low", cites: [referenceTo(PERSON, "ann"), referenceTo(PERSON, "ann")] });
+		await pickRecord(caller, "data.cites.0.@id", "bo");
+		caller.shadowRoot?.querySelector<HTMLButtonElement>(targetSelector(SHU_TARGETS["step-row"]("create-typed-0-data-cites-0")))?.click();
+		await caller.updateComplete;
+		expect(control<ShuCombobox>(caller, "data.cites.0.@id").entered).toBe("ann");
+	});
+
+	it("marks the input of a record's field where the step refuses the field by its own name", async () => {
+		const { caller } = await aPostForm({ id: "p1", rating: "low" });
+		page.siteAnswers(() => rpcAnswer({ error: "the rating is refused", remedy: { do: REMEDY.edit, field: "rating" }, verdict: VERDICT.refuted }, 422));
+		await submitted(caller);
+		expect(["data.rating", "data.id"].map((name) => control(caller, name).getAttribute("aria-invalid"))).toEqual(["true", "false"]);
 	});
 
 	it("carries its number among its step's callers in its inputs' page targets, joined with `-` so a variable doesn't read them as paths", async () => {

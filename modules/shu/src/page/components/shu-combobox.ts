@@ -124,8 +124,14 @@ export class ShuCombobox extends ShuElement<typeof ComboboxSchema> {
 		this.#onInput(text);
 	}
 
+	/** What a form reads from the control: the text a reader is typing where the control accepts any text, and the value it holds otherwise. */
+	get entered(): string {
+		const { typed } = this.#list;
+		return this.state.accepts && typed !== undefined ? typed : this.state.value;
+	}
+
 	/** Moves the focus to the input, as the reader pressing it does. */
-	focusInput(): void {
+	override focus(): void {
 		this.shadowRoot?.querySelector<HTMLInputElement>(".combo-input")?.focus();
 	}
 
