@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { gitEnv } from "../adapters/listed-files.js";
-import { anyDeclarations, DECLARES_ANY, EMITS_FAILED_COMPILE, failedCompileConfigs, REASON_UNSTATED } from "./declaration-rules.js";
+import { anyDeclarations, DECLARES_ANY, EMITS_FAILED_COMPILE, failedCompileConfigs, NAMES_UNRESOLVED, REASON_UNSTATED, unresolvedDeclarationModules } from "./declaration-rules.js";
 
 const REASON = "a stored row's shape is read by its own schema";
 
@@ -57,5 +57,17 @@ describe("the declarations a repository's build writes", () => {
 		written({ "build/stated.d.ts": lost(`Any field: ${REASON}.`), "build/unstated.d.ts": lost("A row.") });
 		const allowed = { "build/stated.d.ts": REASON, "build/unstated.d.ts": REASON };
 		expect(anyDeclarations(repository, ["build"], allowed)).toEqual([{ file: "build/unstated.d.ts", finding: `Row ${REASON_UNSTATED}`, line: 3 }]);
+	});
+
+	it("name only modules that resolve from them, by the exports of the package each names", () => {
+		const typed = (module: string) => `export declare const held: import("${module}").THeld;\n`;
+		written({
+			"node_modules/held/package.json": JSON.stringify({ name: "held", type: "module", exports: { "./*": "./build/*" } }),
+			"node_modules/held/build/held.js": "export {};\n",
+			"node_modules/held/build/held.d.ts": "export type THeld = string;\n",
+			"build/by-exports.d.ts": typed("held/held.js"),
+			"build/by-path.d.ts": `import type { Buffer } from "node:buffer";\n${typed("held/build/held.js")}`,
+		});
+		expect(unresolvedDeclarationModules(repository, ["build"])).toEqual([{ file: "build/by-path.d.ts", finding: `held/build/held.js ${NAMES_UNRESOLVED}`, line: 2 }]);
 	});
 });

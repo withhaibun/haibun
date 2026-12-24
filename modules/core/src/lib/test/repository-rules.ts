@@ -16,7 +16,7 @@ import { CORE_SCHEMAS, SCHEMA_KEY, SCHEMA_PACKAGES, schemaHrefFor } from "../ada
 import { described, expectWithinBaseline, readBaseline, REPOSITORY_SCAN_MS } from "./baseline.js";
 import { adapterAssertionFindings, codeKindFindings, privateImportFindings, testTierFindings, testTimerWaitFindings, UNPOSITIONED, type TPrivateModules } from "./code-kinds.js";
 import { optionDeclarationFindings, optionFallbackFindings } from "./option-rules.js";
-import { anyDeclarations, failedCompileConfigs } from "./declaration-rules.js";
+import { anyDeclarations, failedCompileConfigs, unresolvedDeclarationModules } from "./declaration-rules.js";
 import { coinedIriFindings, compactIriFindings, lineMessageFindings, markFindings, messageLiteralFindings, oneRelationFindings, statedPortFindings } from "./literal-rules.js";
 import { ioAdaptersIn, ioPrimitiveFindings, packageSurfaceFindings, shellCommandFindings, unstatedEnvFindings, type TPackageSurfaces } from "./package-surfaces.js";
 import { brokenPaths, jsonSchemaFindings, linksAndParentPaths, optionAssignments, recordsMergedByLine, servedTestModules, trackedFiles, untrackedRecords } from "./group-rules.js";
@@ -329,6 +329,11 @@ export function describeRepositoryRules(rules: TRepositoryRules): void {
 				const found = anyDeclarations(repository, roots, allowedAny);
 				expect(existsSync(join(repository, sample)), `${sample} exists, so the build wrote the declarations the rule reads`).toBe(true);
 				expect(described(found), "build again, since a failed compile writes any where a type didn't resolve, and fix the type the compile refused").toEqual([]);
+			});
+
+			it("names in each declaration only modules that resolve from it", () => {
+				const found = unresolvedDeclarationModules(repository, rules.declarations.roots);
+				expect(described(found), "state the path in the exports of the module's package").toEqual([]);
 			});
 
 			it("names each compact IRI through the constant vocabularies.ts declares for it", () => {

@@ -1,10 +1,12 @@
 /**
  * The declarations a repository's build writes, which another project's check reads in place of its source: each config that
- * writes them refuses to write them from a compile that failed, and each exported schema's declaration states its fields' types.
+ * writes them refuses to write them from a compile that failed, each exported schema's declaration states its fields' types, and each
+ * module a declaration names is one its reader resolves.
  * A compile that fails still writes each declaration where its config lacks `noEmitOnError`, with `any` in place of each type
  * that didn't resolve, so a check that reads it passes a value of the wrong type.
  */
 import { readdirSync, readFileSync, statSync } from "node:fs";
+import { isBuiltin } from "node:module";
 import { join, posix } from "node:path";
 import ts from "typescript";
 import type { TFound } from "./baseline.js";
@@ -12,6 +14,7 @@ import { trackedFiles } from "./group-rules.js";
 
 export const EMITS_FAILED_COMPILE = "writes declarations from a compile that failed, since it lacks noEmitOnError";
 export const DECLARES_ANY = "declares an exported schema with a field of type any";
+export const NAMES_UNRESOLVED = "names a module that doesn't resolve, whose types a reader of the declaration reads as any";
 export const REASON_UNSTATED = "is allowed to declare any, and its declaration's comment doesn't state the reason the allowance gives";
 
 /** A config's file name. */
@@ -82,6 +85,27 @@ export function anyDeclarations(repository: string, roots: readonly string[], al
 					return commentOf(statement, text).includes(reason) ? [] : [{ file, finding: `${declaration.name.getText()} ${REASON_UNSTATED}`, line }];
 				});
 			});
+		}),
+	);
+}
+
+/** How a project that depends on the packages resolves a module one of their declarations names. */
+const READER_OPTIONS: ts.CompilerOptions = { module: ts.ModuleKind.NodeNext, moduleResolution: ts.ModuleResolutionKind.NodeNext };
+
+/** Each module a declaration under `roots` names that doesn't resolve from it, as the compiler writes one for an inferred type of a
+ *  package whose `exports` doesn't state the path. The check of a project that skips its libraries' declarations doesn't report it. */
+export function unresolvedDeclarationModules(repository: string, roots: readonly string[]): TFound[] {
+	const cache = ts.createModuleResolutionCache(repository, (path) => path, READER_OPTIONS);
+	return roots.flatMap((root) =>
+		declarationsUnder(repository, root).flatMap((file) => {
+			const path = join(repository, file);
+			const text = readFileSync(path, "utf-8");
+			const resolves = (module: string) =>
+				isBuiltin(module) || ts.resolveModuleName(module, path, READER_OPTIONS, ts.sys, cache, undefined, ts.ModuleKind.ESNext).resolvedModule !== undefined;
+			return ts
+				.preProcessFile(text)
+				.importedFiles.filter(({ fileName }) => !resolves(fileName))
+				.map(({ fileName, pos }) => ({ file, finding: `${fileName} ${NAMES_UNRESOLVED}`, line: text.slice(0, pos).split("\n").length }));
 		}),
 	);
 }
