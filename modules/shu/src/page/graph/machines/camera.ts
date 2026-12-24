@@ -148,14 +148,17 @@ export class PolymorphicCamera {
 	private lastViewH = 0; // genuine viewport height baseline (onContainerResize only), adjusts fov on a height change to hold the zoom level. Per-instance (resets on reload) so a transient boot height never seeds a wrong fov.
 	private userControlled = false; // a reader's pan, zoom, orbit or node open latches this, from then on only the reader (or the fit button) re-frames; a hover never latches.
 	private pendingFrame: FrameMove | null = null;
+	private unframed = true; // no move has framed the scene, so the camera stands where it was made, from which a view's plane may not show
 
 	constructor(private deps: CameraDeps) {}
 
-	/** Hand the camera to the reader (a pan, a zoom, an orbit or a node open), which ends the load-time fit and drops a framing
-	 *  queued before it. A queued framing applies at the next settle, which follows the reader's move, so it would undo that move. */
+	/** Hand the camera to the reader (a pan, a zoom, an orbit or a node open), which ends the load-time fit. What is still to be
+	 *  framed, a queued framing or the first fit of a load, is framed now, where the nodes are: the reader's move then starts from
+	 *  the view the scene frames, and the settle that follows doesn't undo it. */
 	takeControl(): void {
+		if (this.unframed) this.pendingFrame ??= this.deps.reframeMode();
+		this.applyPendingFrame();
 		this.userControlled = true;
-		this.pendingFrame = null;
 	}
 
 	/** Queue a framing move to apply once the layout settles: a view re-aim on a view switch, or a fit pressed while
@@ -228,27 +231,30 @@ export class PolymorphicCamera {
 		return controls && t && p ? { t, p } : null;
 	}
 
-	/** Execute one framing move: the ONE dispatcher every framing path funnels through: the fit button (via the render
-	 *  type's view-relative `fitMove`), a queued view reframe, the load-time auto-fit, and the head's rotate control.
-	 *  Every move shows every node: the lane frames (gantt/sequence) re-establish their canonical aim and roll over the
-	 *  lane extent UNIONED with the node bounds, and report whether they applied (false until their bars are placed).
-	 *  `fit` recentres on the node bounds and backs off ALONG THE CURRENT VIEW DIRECTION: a fit sets centre and
-	 *  distance, never the orientation the user orbited to, while `front` and `side` reset the aim. */
 	/** Execute one framing move for `cause`, as `frame` does, and report it where it applied. */
 	reframe(move: FrameMove, cause: TFramingCause): boolean {
 		const applied = this.frame(move);
-		if (applied) this.deps.framed(cause, this.userControlled);
+		if (applied) this.framed(cause);
 		return applied;
 	}
 
+	/** Report a move the scene made for `cause`, after which the camera shows what the scene framed. */
+	private framed(cause: TFramingCause): void {
+		this.unframed = false;
+		this.deps.framed(cause, this.userControlled);
+	}
+
+	/** Execute one framing move: the ONE dispatcher every framing path funnels through: the fit button (via the render
+	 *  type's view-relative `fitMove`), a queued view reframe, the load-time auto-fit, and the head's rotate control.
+	 *  Every move shows every node: the lane frames (gantt/sequence) re-establish their canonical aim and roll over the
+	 *  lane extent UNIONED with the node bounds, and every move reports whether it applied (false until nodes or bars are placed).
+	 *  `fit` recentres on the node bounds and backs off ALONG THE CURRENT VIEW DIRECTION: a fit sets centre and
+	 *  distance, never the orientation the user orbited to, while `front` and `side` reset the aim. */
 	frame(move: FrameMove): boolean {
 		if (move === FRAME.gantt) return this.frameLane(this.deps.laneExtent(), LANE_AIM);
 		if (move === FRAME.sequence) return this.frameLane(this.deps.laneExtent(), SEQUENCE_AIM);
 		const points = this.nodePoints(this.deps.nodePositions());
-		if (move === FRAME.side) this.fitPoints(points, LANE_AIM);
-		else if (move === FRAME.front) this.fitPoints(points, FRONT_AIM);
-		else this.fitPoints(points, KEEP_AIM);
-		return true;
+		return this.fitPoints(points, move === FRAME.side ? LANE_AIM : move === FRAME.front ? FRONT_AIM : KEEP_AIM);
 	}
 
 	/** Look at `pos` from where the camera already is: the target slides to the point, the camera slides with it, so the
@@ -284,7 +290,7 @@ export class PolymorphicCamera {
 		p.set(p.x + (x - ox - t.x), p.y + (y - oy - t.y), p.z + (z - oz - t.z));
 		t.set(x - ox, y - oy, z - oz);
 		this.deps.controls()?.update();
-		this.deps.framed("follow", this.userControlled);
+		this.framed("follow");
 	}
 
 	/** The target→camera unit vector, or the front default (+z) when the controls aren't live or the offset degenerates. */
@@ -297,8 +303,7 @@ export class PolymorphicCamera {
 
 	/** Frame exactly these points, keeping the aim: what a search frames when it frames the nodes it found. */
 	frameSubjects(points: readonly XYZ[]): void {
-		this.fitPoints(points, KEEP_AIM);
-		this.deps.framed("search", this.userControlled);
+		if (this.fitPoints(points, KEEP_AIM)) this.framed("search");
 	}
 
 	/** The orbit target and camera position now, so a framing can be undone. */
@@ -314,7 +319,7 @@ export class PolymorphicCamera {
 		refs.t.set(pose.t.x, pose.t.y, pose.t.z);
 		refs.p.set(pose.p.x, pose.p.y, pose.p.z);
 		this.deps.controls()?.update();
-		this.deps.framed("search", this.userControlled);
+		this.framed("search");
 	}
 
 	/** The ONE fit kernel every framing move runs through: recentre on the points' bounds and back the camera off along
@@ -325,11 +330,11 @@ export class PolymorphicCamera {
 	 *  The fit reads the points, not the corners of their bounding box. The nodes at one end of the time axis are nearest
 	 *  the camera. A box corner at that depth and at the plane's widest extent doesn't hold a node, and fitting it placed
 	 *  the camera so far back that a time-deep graph drew at under a fifth of the view. */
-	private fitPoints(points: readonly XYZ[], aim: Aim): void {
+	private fitPoints(points: readonly XYZ[], aim: Aim): boolean {
 		const controls = this.deps.controls();
 		const cam = this.deps.camera();
 		const bbox = boundsOf(points);
-		if (!bbox || !controls || !cam) return;
+		if (!bbox || !controls || !cam) return false;
 		const center = { x: (bbox.x[0] + bbox.x[1]) / 2, y: (bbox.y[0] + bbox.y[1]) / 2, z: (bbox.z[0] + bbox.z[1]) / 2 };
 		if (aim !== KEEP_AIM) cam.up.set(aim.up.x, aim.up.y, aim.up.z);
 		const dir = aim !== KEEP_AIM ? aim.dir : this.viewDir();
@@ -355,6 +360,7 @@ export class PolymorphicCamera {
 		controls.target.set(center.x, center.y, center.z);
 		controls.object.position.set(center.x + dir.x * distance, center.y + dir.y * distance, center.z + dir.z * distance);
 		controls.update();
+		return true;
 	}
 
 	/** Frame a lane view: its canonical aim (gantt upright, the sequence quarter-turned so time reads down) over the
@@ -371,8 +377,7 @@ export class PolymorphicCamera {
 		const span = (lo: number, hi: number, other: [number, number] | undefined): [number, number] => (other ? [Math.min(lo, other[0]), Math.max(hi, other[1])] : [lo, hi]);
 		// A window frames its part of the lanes alone: the nodes outside it, which a reader pans to, don't widen it.
 		const along = (lo: number, hi: number, other: [number, number] | undefined): [number, number] => (ext.window ? [lo, hi] : span(lo, hi, other));
-		this.fitPoints(cornersOf({ x: [0, 0], y: along(ext.cy - ext.halfH, ext.cy + ext.halfH, b?.y), z: along(ext.cz - ext.halfW, ext.cz + ext.halfW, b?.z) }), aim);
-		return true;
+		return this.fitPoints(cornersOf({ x: [0, 0], y: along(ext.cy - ext.halfH, ext.cy + ext.halfH, b?.y), z: along(ext.cz - ext.halfW, ext.cz + ext.halfW, b?.z) }), aim);
 	}
 
 	/** Called on every engine stop and every settled resize. Frames the whole graph as the active view defines fit, until the

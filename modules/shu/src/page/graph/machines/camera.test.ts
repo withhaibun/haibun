@@ -323,7 +323,7 @@ describe("clearStripOffset, an overlay along the bottom of the canvas", () => {
 
 /** A camera whose orbit, axes and canvas are live: its matrix is derived from where it stands and what it looks at, as three.js
  *  derives a camera's, so a pan reads the camera's own screen axes and a resize changes the height on which the zoom is measured. */
-function liveHarness(nodes: XYZ[], view?: { mode: ReframeMode; extent: GanttExtent }) {
+function liveHarness(nodes: XYZ[], view?: { mode: ReframeMode; extent: GanttExtent | null }) {
 	const target = settableVector(0, 0, 0);
 	const position = settableVector(0, 0, 400);
 	const up = settableVector(0, 1, 0);
@@ -448,30 +448,50 @@ describe("what the camera doesn't change on its own", () => {
 		expect(position).toMatchObject({ x: taken.x, y: taken.y, z: taken.z });
 	});
 
-	it("drops a framing queued before the reader takes the camera, so the settle after a zoom doesn't frame the chart again", () => {
-		const { cam, position, framings } = liveHarness(SPREAD_OUT, { mode: REFRAME.gantt, extent: { cy: 0, cz: 0, halfW: 110, halfH: 35 } });
+	it("applies a framing queued before the reader takes the camera as they take it, so the reader's move starts from the chart and the settle after it doesn't undo it", () => {
+		const { cam, position, framings } = liveHarness(SPREAD_OUT, { mode: REFRAME.gantt, extent: { cy: 0, cz: 0, halfW: 110, halfH: 35, window: true } });
 		cam.queueFrame(FRAME.gantt);
 		cam.takeControl();
-		const taken = { ...position };
+		expect(position.x, "the camera stands back along the axis the chart is flat on").toBeLessThan(0);
+		expect({ y: position.y, z: position.z }).toEqual({ y: 0, z: 0 });
+		position.z = 40;
 		cam.applyPendingFrame();
-		expect(position).toMatchObject({ x: taken.x, y: taken.y, z: taken.z });
+		expect(position.z, "the settle leaves the reader's pan").toBe(40);
+		expect(framings).toEqual([{ cause: "queued", readerControlled: false }]);
+	});
+
+	it("frames the first load as the reader takes the camera before the layout's first rest, and nothing where the scene already framed it", () => {
+		const { cam, framings } = liveHarness(SPREAD_OUT);
+		cam.takeControl();
+		expect(framings).toEqual([{ cause: "queued", readerControlled: false }]);
+		cam.takeControl();
+		expect(framings).toHaveLength(1);
+	});
+
+	it("holds a framing that has nothing to frame yet until the bars are placed, though the reader took the camera", () => {
+		const view: { mode: ReframeMode; extent: GanttExtent | null } = { mode: REFRAME.gantt, extent: null };
+		const { cam, framings } = liveHarness(SPREAD_OUT, view);
+		cam.takeControl();
 		expect(framings).toEqual([]);
+		view.extent = { cy: 0, cz: 0, halfW: 110, halfH: 35 };
+		cam.applyPendingFrame();
+		expect(framings).toEqual([{ cause: "queued", readerControlled: true }]);
 	});
 
 	it("applies a framing the reader queues after taking the camera, as a fit pressed while the layout moves", () => {
 		const { cam, position, framings } = liveHarness(SPREAD_OUT, { mode: REFRAME.gantt, extent: { cy: 0, cz: 0, halfW: 110, halfH: 35 } });
 		cam.takeControl();
+		position.z = 40;
 		cam.queueFrame(FRAME.gantt);
-		const before = { ...position };
 		cam.applyPendingFrame();
-		expect(position).not.toMatchObject({ x: before.x, y: before.y, z: before.z });
-		expect(framings, "the move states it was queued after a reader took the camera").toEqual([{ cause: "queued", readerControlled: true }]);
+		expect(position.z, "the chart is framed again after the reader's pan").not.toBe(40);
+		expect(framings.at(-1), "the move states it was queued after a reader took the camera").toEqual({ cause: "queued", readerControlled: true });
 	});
 
 	it("leaves the camera with the reader once they open a node, so the first layout's rest doesn't frame under them", () => {
 		const { cam, position } = liveHarness(SPREAD_OUT);
-		const before = { ...position };
 		cam.takeControl();
+		const before = { ...position };
 		cam.keepFitted(false);
 		expect(position).toMatchObject({ x: before.x, y: before.y, z: before.z });
 	});
