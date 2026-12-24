@@ -55,7 +55,7 @@ describe("a thread without replies", () => {
 	});
 
 	const unrepliedRef = (view: ShuThreadColumn) => {
-		const ref = view.shadowRoot?.querySelector(`${targetSelector(SHU_TARGETS["thread-unreplied"])} shu-ref`);
+		const ref = view.shadowRoot?.querySelector(`${targetSelector(SHU_TARGETS["thread-unreplied"])} ${SHU_TAG.REF}`);
 		return { kind: ref?.getAttribute("kind"), target: JSON.parse(ref?.getAttribute("linkTarget") ?? "{}") };
 	};
 
@@ -135,7 +135,7 @@ describe("a thread card's sender", () => {
 		const thread = document.body.appendChild(new ShuThreadColumn());
 		thread.openItems([{ "@id": recordIri(EMAIL, MESSAGE), "@type": EMAIL, messageId: MESSAGE, [SENDER]: ADDRESS, [SUBJECT]: "hello" }], EMAIL);
 		await rowsDrawn(thread);
-		const sender = thread.shadowRoot?.querySelector(`shu-virtual-column ${targetSelector(SHU_TARGETS["thread-sender"])}`);
+		const sender = thread.shadowRoot?.querySelector(`${SHU_TAG.VIRTUAL_COLUMN} ${targetSelector(SHU_TARGETS["thread-sender"])}`);
 		expect(sender?.getAttribute("linkTarget")).toBe(JSON.stringify({ persistedAs: PERSON, id: ADDRESS }));
 	});
 });

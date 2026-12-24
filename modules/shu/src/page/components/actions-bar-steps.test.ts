@@ -17,7 +17,7 @@ import { REMEDY } from "@haibun/core/lib/rpc-wire.js";
 import { aControllerHost } from "./controller-host.test-fake.js";
 import { CALL_OUTCOME, SHU_ATTR, SHU_EVENT, SHU_TAG } from "../../domains/elements.js";
 import { SHU_CONCERNS } from "../../domains/concern-targets.js";
-import { CONCERN_ATTRIBUTE } from "@haibun/core/lib/domains/domain-definition.js";
+import { CONCERN_ATTRIBUTE, concernSelector } from "@haibun/core/lib/domains/domain-definition.js";
 import { declaringSteps, setupShuTest, stepsChanged, stepsReadAgain, stepsShown, type TShuTestHandle, refusalsIn } from "../../test/setup.js";
 import { StepMethodSchema } from "@haibun/core/lib/steps/domains/step-method.js";
 import { DomainKeySchema } from "@haibun/core/lib/domains/domains.js";
@@ -289,7 +289,7 @@ describe("a statement typed in step mode", () => {
 		const caller = itemAt(callers(history), 0) as ShuStepCaller;
 		expect(caller.entailment).toEqual(ENTAILMENT);
 		await caller.updateComplete;
-		const shown = caller.shadowRoot?.querySelector(".entailment");
+		const shown = caller.shadowRoot?.querySelector(concernSelector({ concern: SHU_CONCERNS["step-entailment"] }));
 		expect(shown === null || shown === undefined ? [] : [...shown.children].map((line) => line.textContent)).toEqual([
 			ENTAILMENT.task,
 			ENTAILMENT.entails,

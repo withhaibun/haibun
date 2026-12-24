@@ -56,7 +56,7 @@ describe("shu-graph-source calls", () => {
 		expect(call(MADE)?.parentElement?.closest("li"), "a call is beneath the call that made it").toBe(call(ROOT));
 		expect(call(UNENDED)?.parentElement?.closest("li")).toBe(call(MADE));
 		expect(call(UNENDED)?.textContent, "a call whose proof didn't end states that its record holds no verdict").toContain(NO_CALL_VERDICT);
-		expect(JSON.parse(call(MADE)?.querySelector("shu-ref")?.getAttribute("linkTarget") ?? "{}"), "a call's line links its step's record").toEqual({
+		expect(JSON.parse(call(MADE)?.querySelector(SHU_TAG.REF)?.getAttribute("linkTarget") ?? "{}"), "a call's line links its step's record").toEqual({
 			persistedAs: SEQ_PATH_LABEL,
 			id: MADE,
 		});

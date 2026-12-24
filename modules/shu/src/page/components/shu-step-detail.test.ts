@@ -47,7 +47,7 @@ describe("shu-step-detail", () => {
 		installServedConduit("", requiredActionOf, heldOwnRootActions);
 		serveThePage();
 		stream = installCarriedEventStream();
-		if (!customElements.get("shu-spinner")) customElements.define("shu-spinner", class extends HTMLElement {});
+		if (!customElements.get(SHU_TAG.SPINNER)) customElements.define(SHU_TAG.SPINNER, class extends HTMLElement {});
 		// One step of the actuality feature being read: what it requested, what ran, how it went and where.
 		store = actualityStore();
 		await store.merge(aStepRecord(STEP, 1000, { called: "S.does", ranVia: "remote", endedAtTime: new Date(1005).toISOString() }));
@@ -70,7 +70,7 @@ describe("shu-step-detail", () => {
 	const text = (el: ShuStepDetail): string => el.shadowRoot?.textContent.replace(/\s+/g, " ").trim() ?? "";
 
 	it("renders the step's record and the variables it set", async () => {
-		const el = document.createElement("shu-step-detail") as ShuStepDetail;
+		const el = document.createElement(SHU_TAG.STEP_DETAIL) as ShuStepDetail;
 		document.body.appendChild(el);
 		await el.open(`${ACTUALITY_FEATURE}.0.1`, SEQ_PATH_LABEL);
 		await el.updateComplete;
@@ -84,7 +84,7 @@ describe("shu-step-detail", () => {
 
 	it("states how many variables the step set where the pane lists the first of them", async () => {
 		variableCount = 1200;
-		const el = document.createElement("shu-step-detail") as ShuStepDetail;
+		const el = document.createElement(SHU_TAG.STEP_DETAIL) as ShuStepDetail;
 		document.body.appendChild(el);
 		await el.open(STEP, SEQ_PATH_LABEL);
 		await el.updateComplete;
@@ -95,7 +95,7 @@ describe("shu-step-detail", () => {
 		const contracted = { called: "S.does", contract: checkN3(CONTRACT_CHECK.requires, "", UNSERVED_RECORDS) };
 		await store.merge(aStepRecord(`${ACTUALITY_FEATURE}.0.3`, 1000, contracted));
 		await store.merge(aStepRecord(`${ACTUALITY_FEATURE}.0.4`, 1000, { ...contracted, actionStatus: "failed", error: "The call is refused before its action runs" }));
-		const el = document.createElement("shu-step-detail") as ShuStepDetail;
+		const el = document.createElement(SHU_TAG.STEP_DETAIL) as ShuStepDetail;
 		document.body.appendChild(el);
 		const contractOf = async (path: string) => {
 			await el.open(`${ACTUALITY_FEATURE}.${path}`, SEQ_PATH_LABEL);
@@ -109,7 +109,7 @@ describe("shu-step-detail", () => {
 	});
 
 	it("re-keys the read when the step changes, dropping the previous step's data", async () => {
-		const el = document.createElement("shu-step-detail") as ShuStepDetail;
+		const el = document.createElement(SHU_TAG.STEP_DETAIL) as ShuStepDetail;
 		document.body.appendChild(el);
 		await el.open(`${ACTUALITY_FEATURE}.0.1`, SEQ_PATH_LABEL);
 		await el.updateComplete;
@@ -130,7 +130,7 @@ describe("shu-step-detail", () => {
 			if (url.endsWith(HANDSHAKE_PATH)) return Promise.resolve(rpcAnswer({ seqPath: [0, -1, 1] }, 200));
 			return Promise.resolve(rpcAnswer({ error: "boom", verdict: VERDICT.refuted }, 422));
 		};
-		const el = document.createElement("shu-step-detail") as ShuStepDetail;
+		const el = document.createElement(SHU_TAG.STEP_DETAIL) as ShuStepDetail;
 		document.body.appendChild(el);
 		await el.open(`${ACTUALITY_FEATURE}.0.3`, SEQ_PATH_LABEL);
 		await el.updateComplete;
@@ -142,7 +142,7 @@ describe("shu-step-detail", () => {
 		const running = aStepRecord(`${ACTUALITY_FEATURE}.0.5`, 1000, { stepText: "a slow step", actionStatus: "running", ranVia: "remote" });
 		const ended = { ...running, actionStatus: "passed", endedAtTime: new Date(1009).toISOString() };
 		await store.merge(running);
-		const el = document.body.appendChild(document.createElement("shu-step-detail")) as ShuStepDetail;
+		const el = document.body.appendChild(document.createElement(SHU_TAG.STEP_DETAIL)) as ShuStepDetail;
 		const afterReopening = async (): Promise<string> => {
 			stream.disconnect();
 			stream.reconnect();
@@ -159,7 +159,7 @@ describe("shu-step-detail", () => {
 	});
 
 	it("throws where a pane opens it at a record of a type whose declaration doesn't name it", async () => {
-		const el = document.createElement("shu-step-detail") as ShuStepDetail;
+		const el = document.createElement(SHU_TAG.STEP_DETAIL) as ShuStepDetail;
 		await expect(el.open("m-1", "Email")).rejects.toThrow(recordTypeNotShownRefusal(SEQ_PATH_LABEL, "Email"));
 	});
 });

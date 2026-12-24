@@ -14,7 +14,7 @@ import "./shu-result-table.js"; // side-effect import runs the module so customE
 import { newPage, rowsDrawn, mounted } from "../../test/setup.js";
 import type { ShuResultTable } from "./shu-result-table.js";
 import { arrayWindowedSource } from "../derivations/windowed-source.js";
-import { GROUP_MARK, SHU_EVENT } from "../../domains/elements.js";
+import { GROUP_MARK, SHU_EVENT, SHU_TAG } from "../../domains/elements.js";
 import { WINDOW_CHANGED } from "./shu-virtual-column.js";
 import { declareSpec } from "../../test/catalog-fixture.js";
 import { RDF_STATEMENT } from "@haibun/core/lib/domains/vocabularies.js";
@@ -33,7 +33,7 @@ type Row = Record<string, unknown>;
 const COLLECTION = "#?label=Person";
 
 function mount(): Promise<ShuResultTable> {
-	return mounted(document.createElement("shu-result-table") as ShuResultTable, { collection: COLLECTION });
+	return mounted(document.createElement(SHU_TAG.RESULT_TABLE) as ShuResultTable, { collection: COLLECTION });
 }
 
 const rows = (n: number, type = "Person"): Row[] => Array.from({ length: n }, (_, i) => ({ "@id": recordIri(type, String(i)), "@type": type, name: `n${i}`, age: i }));
@@ -185,7 +185,7 @@ describe("shu-result-table", () => {
 		expect(table.getAttribute("aria-rowcount"), "the header row and each record's row").toBe("3");
 		expect(q(el, '[role="columnheader"]').map((h) => h.textContent.trim())).toEqual(["age", "name"]);
 		expect(q(el, '[role="table"] [role="rowgroup"] .clickable-row'), "the rows in their rowgroup, which the rail doesn't enter").toHaveLength(2);
-		expect(one(el, "shu-scrollbar").getAttribute("aria-hidden")).toBe("true");
+		expect(one(el, SHU_TAG.SCROLLBAR).getAttribute("aria-hidden")).toBe("true");
 		const dataRows = q(el, '.clickable-row[role="row"]');
 		expect(dataRows).toHaveLength(2);
 		expect(dataRows.map((row) => row.querySelectorAll('[role="cell"]').length)).toEqual([2, 2]);
@@ -239,7 +239,7 @@ describe("shu-result-table", () => {
 		await rowsDrawn(el);
 		const pinned = () => q(el, ".group-header.pinned").map((g) => g.textContent.trim());
 		const scrollTo = async (first: number) => {
-			one(el, "shu-virtual-column").dispatchEvent(new CustomEvent(WINDOW_CHANGED, { detail: { first, visible: 1, total: 3 }, bubbles: true, composed: true }));
+			one(el, SHU_TAG.VIRTUAL_COLUMN).dispatchEvent(new CustomEvent(WINDOW_CHANGED, { detail: { first, visible: 1, total: 3 }, bubbles: true, composed: true }));
 			await rowsDrawn(el);
 		};
 		expect(pinned(), "the first row heads its own group").toEqual([]);
@@ -255,7 +255,7 @@ describe("shu-result-table", () => {
 		await rowsDrawn(el);
 		one(el, ".clickable-row").dispatchEvent(new MouseEvent("click", { bubbles: true }));
 		await rowsDrawn(el);
-		const details = q(el, "shu-row-detail") as (HTMLElement & { record?: unknown; row?: Row })[];
+		const details = q(el, SHU_TAG.ROW_DETAIL) as (HTMLElement & { record?: unknown; row?: Row })[];
 		expect(details, "only the selected row shows its detail").toHaveLength(1);
 		expect(itemAt(details, 0).record).toEqual({ label: "Person", id: "0" });
 		expect(itemAt(details, 0).row?.name).toBe("n0");
@@ -300,7 +300,7 @@ describe("shu-result-table", () => {
 			},
 		]);
 		await rowsDrawn(el);
-		const refs = q(el, "shu-ref");
+		const refs = q(el, SHU_TAG.REF);
 		expect(refs).toHaveLength(1);
 		expect(JSON.parse(itemAt(refs, 0).getAttribute("linkTarget") ?? "{}")).toEqual({ persistedAs: "Document", id: "tests/a.feature.ts" });
 		expect(q(el, ".td").some((cell) => cell.textContent.includes("passed"))).toBe(true);
@@ -314,7 +314,7 @@ describe("shu-result-table", () => {
 		const el = await mount();
 		el.setResults([{ "@id": recordIri("Email", "m1"), "@type": "Email", inReplyTo: reference("m0"), references: [reference("m0"), reference("m2")], wasGeneratedBy: "0.1.2" }]);
 		await rowsDrawn(el);
-		expect(q(el, "shu-ref").map((ref) => JSON.parse(ref.getAttribute("linkTarget") ?? "{}"))).toEqual([
+		expect(q(el, SHU_TAG.REF).map((ref) => JSON.parse(ref.getAttribute("linkTarget") ?? "{}"))).toEqual([
 			{ persistedAs: "Email", id: "m0" },
 			{ persistedAs: "Email", id: "m0" },
 			{ persistedAs: "Email", id: "m2" },
@@ -337,7 +337,7 @@ describe("shu-result-table", () => {
 		).toEqual([]);
 		expect(cells).toContain("true, false");
 		expect(cells).toContain("");
-		expect(q(el, "shu-ref")).toHaveLength(0);
+		expect(q(el, SHU_TAG.REF)).toHaveLength(0);
 	});
 
 	it("states each prerequisite a row's read found unheld as a reference, in its column, and not as a refused call", async () => {
@@ -347,8 +347,8 @@ describe("shu-result-table", () => {
 		await rowsDrawn(el);
 		const [statement, ...others] = q(el, concernSelector(pageConcern("reference-statement")));
 		expect(others).toEqual([]);
-		expect(JSON.parse(statement?.querySelector('shu-ref[kind="entity"]')?.getAttribute("linkTarget") ?? "null")).toEqual(absent.ref);
-		expect(q(el, "shu-refusal")).toHaveLength(0);
+		expect(JSON.parse(statement?.querySelector(`${SHU_TAG.REF}[kind="entity"]`)?.getAttribute("linkTarget") ?? "null")).toEqual(absent.ref);
+		expect(q(el, SHU_TAG.REFUSAL)).toHaveLength(0);
 	});
 
 	it("renders a row that doesn't state the prerequisites its read found, beside one that does", async () => {
@@ -358,7 +358,7 @@ describe("shu-result-table", () => {
 			{ "@id": recordIri("Action", "a2"), "@type": "Action", name: "a2" },
 		]);
 		await rowsDrawn(el);
-		expect(q(el, "shu-refusal")).toHaveLength(0);
+		expect(q(el, SHU_TAG.REFUSAL)).toHaveLength(0);
 		expect(q(el, ".clickable-row")).toHaveLength(2);
 	});
 

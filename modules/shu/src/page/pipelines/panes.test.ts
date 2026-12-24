@@ -9,6 +9,7 @@ import { Cell } from "@haibun/core/lib/machines/cell.js";
 import { INITIAL_PANES, panesTransition } from "../machines/panes.js";
 import type { TPaneStrip } from "../ports.js";
 import { openStrip, request, restoreFromAddress, type TPanesScope } from "./panes.js";
+import { SHU_TAG } from "../../domains/elements.js";
 
 const WRITTEN = "#?col=shu-monitor-column&active=shu-monitor-column";
 
@@ -41,7 +42,7 @@ describe("a restore of the panes from the address", () => {
 });
 
 describe("the panes a pass opens", () => {
-	const ACTIONS = "shu-actions-bar";
+	const ACTIONS = SHU_TAG.ACTIONS_BAR;
 	const MISSING = "shu-missing-view";
 	const RECORD = "e:File:door-note";
 	const NO_SCRIPT = "the view's script isn't served";
@@ -64,7 +65,7 @@ describe("the panes a pass opens", () => {
 			address: { get: () => hash, write: (next) => void (hash = next) },
 			active: new Cell<string | null>(null),
 			minimizedBefore: () => false,
-			kinds: { recordComponent: () => "shu-entity-column", componentTitle: (tag) => tag, idWithoutType: (id) => ({ error: id }) },
+			kinds: { recordComponent: () => SHU_TAG.ENTITY_COLUMN, componentTitle: (tag) => tag, idWithoutType: (id) => ({ error: id }) },
 		};
 		openStrip(scope, strip, { load: hooks.load ?? (() => Promise.resolve()), attach: hooks.entity === undefined ? {} : { entity: hooks.entity } }, [
 			{ paneType: "component", tag: ACTIONS, label: "Actions", docked: true },
@@ -77,8 +78,8 @@ describe("the panes a pass opens", () => {
 		const reading = Promise.withResolvers<void>();
 		const { opened, show } = panesAt("#?col=e%3AFile%3Adoor-note", { entity: () => reading.promise });
 		await vi.waitFor(() => expect(opened, "the record's pane and then the page's").toEqual([RECORD, ACTIONS]));
-		show("shu-unification");
-		await vi.waitFor(() => expect(opened).toEqual([RECORD, ACTIONS, "shu-unification"]));
+		show(SHU_TAG.UNIFICATION);
+		await vi.waitFor(() => expect(opened).toEqual([RECORD, ACTIONS, SHU_TAG.UNIFICATION]));
 		reading.resolve();
 	});
 
@@ -91,8 +92,8 @@ describe("the panes a pass opens", () => {
 			await vi.waitFor(() => expect(opened).toEqual([ACTIONS]));
 			show(MISSING);
 			await vi.waitFor(() => expect(faults.join()).toContain(NO_SCRIPT));
-			show("shu-unification");
-			await vi.waitFor(() => expect(opened).toEqual([ACTIONS, "shu-unification"]));
+			show(SHU_TAG.UNIFICATION);
+			await vi.waitFor(() => expect(opened).toEqual([ACTIONS, SHU_TAG.UNIFICATION]));
 		} finally {
 			process.off("unhandledRejection", onFault);
 		}

@@ -3,9 +3,9 @@
  * A passage a reader opens from a field shows selected and holds the keyboard's focus, so the reader reads and moves from it, until
  * another passage is revealed.
  */
-import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
+import { describe, it, expect, beforeEach, vi } from "vitest";
 import { ShuAnnotatedBody } from "./shu-annotated-body.js";
-import { holdAnnotatorRedraws, runAnnotatorRedraws } from "../../test/jsdom-layout.js";
+import { holdAnnotatorRedraws } from "../../test/jsdom-layout.js";
 import { SHU_TARGETS } from "../../domains/concern-targets.js";
 import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
 
@@ -17,19 +17,14 @@ const selected = (el: ShuAnnotatedBody): HTMLElement | null => el.querySelector(
 
 describe("shu-annotated-body selected passage", () => {
 	let el: ShuAnnotatedBody | undefined;
+	holdAnnotatorRedraws({ advancing: true });
 	beforeEach(() => {
-		holdAnnotatorRedraws({ advancing: true });
 		el = new ShuAnnotatedBody();
 		el.content = CONTENT;
 		el.mediaType = "text/plain";
 		el.sourceId = "e1";
 		el.sourceLabel = "Email";
 		document.body.appendChild(el);
-	});
-	afterEach(async () => {
-		el?.remove();
-		el = undefined;
-		await runAnnotatorRedraws();
 	});
 
 	it("selects the passage a quote names and gives it the keyboard's focus", async () => {

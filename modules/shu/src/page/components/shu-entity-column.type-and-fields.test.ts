@@ -19,7 +19,7 @@ import { referenceTo } from "@haibun/core/lib/records/domains/unit.js";
 import { recordIri } from "@haibun/core/lib/records/derivations/record-iri.js";
 import { resolveOrigin } from "@haibun/core/lib/adapters/source-files.js";
 import { SHU_CONCERNS, SHU_TARGETS } from "../../domains/concern-targets.js";
-import { CONCERN_ATTRIBUTE, targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
+import { CONCERN_ATTRIBUTE, targetSelector, concernSelector } from "@haibun/core/lib/domains/domain-definition.js";
 
 /** The href of a link to a type's view, as the column's markup serializes it. */
 const typeHref = (domain: string) => `href="${refHref({ kind: REF_DENOTES.type, target: { domain } })}"`;
@@ -39,7 +39,7 @@ const GENERATING_STEP = { local: "actuality.0.1.2", external: "urn:uuid:step" } 
 
 /** A record's view of `products`, showing its details where its pane would. */
 const open = async (products: Record<string, unknown>, details = false): Promise<ShuEntityColumn> => {
-	const el = document.createElement("shu-entity-column") as ShuEntityColumn;
+	const el = document.createElement(SHU_TAG.ENTITY_COLUMN) as ShuEntityColumn;
 	el.toggleAttribute(SHU_ATTR.SHOW_DETAILS, details);
 	document.body.appendChild(el);
 	el.openProducts(products);
@@ -73,7 +73,7 @@ describe("shu-entity-column type and fields", () => {
 				[],
 			),
 		);
-		if (!customElements.get("shu-spinner")) customElements.define("shu-spinner", class extends HTMLElement {});
+		if (!customElements.get(SHU_TAG.SPINNER)) customElements.define(SHU_TAG.SPINNER, class extends HTMLElement {});
 		// The page's one reader of the context document its site serves: every column of this file reads a field's term from it.
 		pagePinned(CONTEXT_DOCUMENT_KEY, () => ({ read: readServedContextDocument }));
 	});
@@ -96,7 +96,7 @@ describe("shu-entity-column type and fields", () => {
 	});
 
 	it("states the reason a record holds for its failure first, as a refusal states it, and the whole reason in its field", async () => {
-		const el = document.createElement("shu-entity-column") as ShuEntityColumn;
+		const el = document.createElement(SHU_TAG.ENTITY_COLUMN) as ShuEntityColumn;
 		document.body.appendChild(el);
 		el.openProducts({ _type: "Widget", id: "x1", name: "Example", error: "the nonce does not match (W3C Data Integrity): challenge=abc" });
 		await el.updateComplete;
@@ -128,7 +128,7 @@ describe("shu-entity-column type and fields", () => {
 		const el = await open({ _type: "Widget", id: "x1", name: "Example", note: error }, true);
 		expect(el.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["entity-field"]("note")))?.textContent, "the value isn't cut").toContain(error);
 		const record = el.shadowRoot?.querySelector(`${targetSelector(SHU_TARGETS["record-details"])} > ${targetSelector(SHU_TARGETS["record-json"])}:last-child`);
-		expect(record?.querySelector(".json-disclosure")?.textContent, "the record is last, as JSON").toContain(`"${error}"`);
+		expect(record?.querySelector(concernSelector({ concern: SHU_CONCERNS["json"] }))?.textContent, "the record is last, as JSON").toContain(`"${error}"`);
 	});
 
 	it.each([
@@ -139,7 +139,7 @@ describe("shu-entity-column type and fields", () => {
 		const el = await open({ _type: "Widget", id: "x1", name: "Example", provenance: reference }, true);
 		const field = el.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["entity-field"]("provenance")));
 		expect(field?.querySelector(SHU_TAG.REF)?.getAttribute("linkTarget")).toBe(JSON.stringify({ persistedAs: SEQ_PATH_LABEL, id }));
-		expect(field?.querySelector(".field-json")).toBeNull();
+		expect(field?.querySelector(concernSelector({ concern: SHU_CONCERNS["field-json"] }))).toBeNull();
 		expect(el.copyOf("provenance")).toBe(reference["@id"]);
 	});
 
@@ -162,7 +162,7 @@ describe("shu-entity-column type and fields", () => {
 		const el = await open({ _type: "Widget", id: "x1", name: "Example", items: [{ note: "literal item", about: referenceTo("Widget", "x2"), shape: { side: 2 } }] });
 		const table = el.shadowRoot?.querySelector(".items-table");
 		expect([...(table?.querySelectorAll(SHU_TAG.REF) ?? [])].map((ref) => JSON.parse(ref.getAttribute("linkTarget") ?? "{}"))).toEqual([{ persistedAs: "Widget", id: "x2" }]);
-		expect(table?.querySelectorAll(".json-disclosure"), "the object is a disclosure of its fields").toHaveLength(1);
+		expect(table?.querySelectorAll(concernSelector({ concern: SHU_CONCERNS["json"] })), "the object is a disclosure of its fields").toHaveLength(1);
 		expect(table?.textContent, "the object isn't its raw JSON text").not.toContain(JSON.stringify({ side: 2 }));
 		expect(table?.textContent).not.toContain('"@id"');
 	});
@@ -275,7 +275,7 @@ describe("a field whose relation points at a record (HM17)", () => {
 	});
 
 	it("links its value, as a field of the iri range", async () => {
-		const el = document.createElement("shu-entity-column") as ShuEntityColumn;
+		const el = document.createElement(SHU_TAG.ENTITY_COLUMN) as ShuEntityColumn;
 		document.body.appendChild(el);
 		el.openProducts({ _type: "Widget", id: "x1", name: "Example", owner: "did:example:alice" });
 		await el.updateComplete;

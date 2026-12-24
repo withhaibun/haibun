@@ -177,7 +177,7 @@ describe("a surface whose declaration states no media", () => {
 		await rendererLoaded();
 		await Promise.all([...host.querySelectorAll<HTMLElement & { updateComplete?: Promise<unknown> }>("*")].map((el) => el.updateComplete));
 		expect(markdownsUnder(host)).toEqual([]);
-		const view = host.querySelector("shu-unification");
+		const view = host.querySelector(SHU_TAG.UNIFICATION);
 		expect(view?.shadowRoot?.textContent).toContain("A goal's description");
 	});
 

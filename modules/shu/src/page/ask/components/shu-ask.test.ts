@@ -15,6 +15,8 @@ import { ShuAsk } from "./shu-ask.js";
 import { SHU_ATTR } from "../../../domains/elements.js";
 import { askDraft, CLOSED_CONVERSATION, conversationState } from "../controllers/conversation-controller.js";
 import { counted } from "@haibun/core/lib/domains/hypermedia.js";
+import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
+import { SHU_TARGETS } from "../../../domains/concern-targets.js";
 
 const listed: Array<{ session: string; label: string; generatedAtTime: string; turns: number }> = [];
 /** What the server returns for the session read. A deployment that responds without the list is the failed-read case. */
@@ -55,7 +57,7 @@ const hasSelector = () => !!drawer.root.querySelector(".session-select");
 
 /** Type the question and submit it, as a reader does, and let the turn end. */
 async function turn(el: HTMLElement, prompt = "ask something"): Promise<void> {
-	(el.shadowRoot?.querySelector(".chat-input") as HTMLTextAreaElement).value = prompt;
+	(el.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["chat-input"])) as HTMLTextAreaElement).value = prompt;
 	await (el as unknown as { submitChat: () => Promise<void> }).submitChat();
 	// The session refresh is fire-and-forget, so let its promise and the render that follows settle.
 	await new Promise((resolve) => setTimeout(resolve, 0));
@@ -116,8 +118,8 @@ describe("the chat's settings", () => {
 	it("holds the question and its Send without them, so a reader asks without stating any of them", async () => {
 		const el = await withoutSettings();
 		expect(drawer.root.childElementCount, "the settings aren't shown").toBe(0);
-		expect(el.shadowRoot?.querySelector(".chat-input"), "the question is").not.toBeNull();
-		expect(el.shadowRoot?.querySelector(".send-btn")).not.toBeNull();
+		expect(el.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["chat-input"])), "the question is").not.toBeNull();
+		expect(el.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["chat-submit"]))).not.toBeNull();
 	});
 
 	it("shows them when the pane's settings control does, and hides them when it does again", async () => {
@@ -125,7 +127,7 @@ describe("the chat's settings", () => {
 		el.setAttribute("data-show-controls", "");
 		await (el as unknown as { updateComplete: Promise<unknown> }).updateComplete;
 		expect(drawer.root.querySelector(".session-select"), "the session").not.toBeNull();
-		expect(drawer.root.querySelector(".tool-limit"), "and the tool limit").not.toBeNull();
+		expect(drawer.root.querySelector(targetSelector(SHU_TARGETS["tool-limit"])), "and the tool limit").not.toBeNull();
 		el.removeAttribute("data-show-controls");
 		await (el as unknown as { updateComplete: Promise<unknown> }).updateComplete;
 		expect(drawer.root.childElementCount).toBe(0);
@@ -151,7 +153,7 @@ describe("the chat's settings", () => {
 describe("the question a reader writes", () => {
 	it("is written to the page's draft as the reader types, without drawing the pane again, and a draft another view writes replaces it", async () => {
 		const el = await chat();
-		const input = el.shadowRoot?.querySelector(".chat-input") as HTMLTextAreaElement;
+		const input = el.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["chat-input"])) as HTMLTextAreaElement;
 		// The pane reads its catalog and sessions as it opens, and draws as each read lands.
 		await new Promise((resolve) => setTimeout(resolve, 0));
 		await (el as unknown as { updateComplete: Promise<unknown> }).updateComplete;

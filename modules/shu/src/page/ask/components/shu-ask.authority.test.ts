@@ -98,8 +98,8 @@ describe("a refused call", () => {
 		conversationState.set({ ...CLOSED_CONVERSATION, asked: ENDED_TURN });
 		const el = await anAsk(false);
 		const line = within<HTMLLIElement>(el.shadowRoot, ".turn-authority li");
-		expect(line.querySelector(`shu-ref[kind="step"]`)?.textContent).toBe(STEP);
-		expect(line.querySelector(`shu-ref[kind="action"]`)?.textContent).toBe(LACKED);
+		expect(line.querySelector(`${SHU_TAG.REF}[kind="step"]`)?.textContent).toBe(STEP);
+		expect(line.querySelector(`${SHU_TAG.REF}[kind="action"]`)?.textContent).toBe(LACKED);
 		const behind = within<HTMLDetailsElement>(line, "details");
 		expect(behind.open, "Run and Allow are behind the disclosure").toBe(false);
 		expect(within(behind, "summary").textContent.trim()).toBe(RUN_OR_ALLOW_LABEL);
@@ -124,7 +124,7 @@ describe("a refused call of a branch that runs under an assertion set", () => {
 		const el = await run();
 		const shown = await vi.waitFor(() => within<HTMLElement>(el.shadowRoot, targetSelector(SHU_TARGETS["turn-proved-assuming"])));
 		expect(proofs).toEqual([{ [ASSUMING_PARAM.set]: SET, [ASSUMING_PARAM.statements]: { method: STEP, params: { label: "Note" } } }]);
-		expect(shown.querySelector("shu-ref")?.textContent).toContain(SET.id);
+		expect(shown.querySelector(SHU_TAG.REF)?.textContent).toContain(SET.id);
 		expect(el.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["turn-ran"])), "a proof under a set isn't a step's record the next question carries").toBeNull();
 	});
 
@@ -149,7 +149,7 @@ describe("the turns' authority", () => {
 		conversationState.set({ ...CLOSED_CONVERSATION, asked: { ...ENDED_TURN, refused: [] } });
 		const el = await anAsk(true);
 		expect(el.shadowRoot?.querySelector(".turn-authority"), "the turn wasn't refused a call, so the authority isn't up front").toBeNull();
-		const authority = within(drawer.root, 'shu-field[label="Authority"]');
+		const authority = within(drawer.root, `${SHU_TAG.FIELD}[label="Authority"]`);
 		expect(within(authority, targetSelector(SHU_TARGETS["turn-held"])).textContent).toContain(HELD);
 	});
 });

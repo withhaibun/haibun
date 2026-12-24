@@ -15,6 +15,7 @@ import "./shu-ref-element.js";
 import { ShuPageKey } from "./shu-page-key.js";
 import { ShuEntityColumn } from "./shu-entity-column.js";
 import { paneHref } from "../derivations/pane-kinds.js";
+import { SHU_TAG } from "../../domains/elements.js";
 
 const [EMAIL, PERSON, NOTE] = ["Email", "Person", "Note"];
 const [SENDER, SUBJECT] = ["from", "subject"];
@@ -31,7 +32,7 @@ const META: TCatalogSpec = {
 };
 
 /** The references rendered under `root`, as the kind and target each names. */
-const refsIn = (root: ParentNode) => [...root.querySelectorAll("shu-ref")].map((ref) => [ref.getAttribute("kind"), JSON.parse(ref.getAttribute("linkTarget") ?? "{}")]);
+const refsIn = (root: ParentNode) => [...root.querySelectorAll(SHU_TAG.REF)].map((ref) => [ref.getAttribute("kind"), JSON.parse(ref.getAttribute("linkTarget") ?? "{}")]);
 
 beforeEach(() => {
 	declareSpec(META);

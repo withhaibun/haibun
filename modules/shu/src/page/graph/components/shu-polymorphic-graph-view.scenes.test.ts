@@ -27,7 +27,7 @@ vi.mock("./scene.js", () => {
 	);
 	class Scene extends HTMLElement {}
 	Object.assign(Scene.prototype, takes);
-	customElements.define("shu-graph-scene", Scene);
+	customElements.define(SHU_TAG.GRAPH_SCENE, Scene);
 	return {};
 });
 

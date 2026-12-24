@@ -15,24 +15,25 @@ import { DomainKeySchema } from "@haibun/core/lib/domains/domains.js";
 import { ActionSchema } from "@haibun/core/lib/domains/actions.js";
 import { TEST_STEP } from "@haibun/core/lib/test/test-step.js";
 import { contractProducts } from "@haibun/core/lib/contract.js";
+import { SHU_TAG } from "./domains/elements.js";
 
 describe("show monitor markers → parser", () => {
 	it("a markers-only product (the shape augmentViewHypermedia produces for show monitor) parses to open-component", () => {
 		const wireResponse = {
-			[HYPERMEDIA.TYPE]: "shu-monitor-column",
-			[HYPERMEDIA.COMPONENT]: "shu-monitor-column",
-			[HYPERMEDIA.SUMMARY]: "shu-monitor-column",
-			[HYPERMEDIA.VIEW]: "shu-monitor-column",
+			[HYPERMEDIA.TYPE]: SHU_TAG.MONITOR_COLUMN,
+			[HYPERMEDIA.COMPONENT]: SHU_TAG.MONITOR_COLUMN,
+			[HYPERMEDIA.SUMMARY]: SHU_TAG.MONITOR_COLUMN,
+			[HYPERMEDIA.VIEW]: SHU_TAG.MONITOR_COLUMN,
 		};
 		const action = parseAffordanceProduct(wireResponse);
 		expect(action.kind).toBe("open-component");
 		if (action.kind === "open-component") {
-			expect(action.component).toBe("shu-monitor-column");
+			expect(action.component).toBe(SHU_TAG.MONITOR_COLUMN);
 		}
 	});
 
 	it("buildFeatureStepForTransport carries the real stepDef through (regression: RPC dispatch dropped the step's contract, augment never fired)", () => {
-		const stepDef = { description: TEST_STEP, gwta: "show monitor", contract: { products: "shu-monitor-column" }, action: () => ({ ok: true as const }) };
+		const stepDef = { description: TEST_STEP, gwta: "show monitor", contract: { products: SHU_TAG.MONITOR_COLUMN }, action: () => ({ ok: true as const }) };
 		const tool: StepTool = {
 			descriptor: {
 				method: StepMethodSchema.parse("MonitorStepper-showMonitor"),
@@ -42,7 +43,7 @@ describe("show monitor markers → parser", () => {
 				pattern: "show monitor",
 				description: TEST_STEP,
 				paramDomains: {},
-				contract: { read: true, products: DomainKeySchema.parse("shu-monitor-column") },
+				contract: { read: true, products: DomainKeySchema.parse(SHU_TAG.MONITOR_COLUMN) },
 				capability: ActionSchema.parse("Read:public"),
 				kaname: false,
 				fallback: false,
@@ -56,7 +57,7 @@ describe("show monitor markers → parser", () => {
 			handler: () => Promise.resolve({ ok: true as const }),
 		};
 		const fs = buildFeatureStepForTransport(tool, {}, [0, 1, 1]);
-		expect(contractProducts(fs.action.step).domain).toBe("shu-monitor-column");
+		expect(contractProducts(fs.action.step).domain).toBe(SHU_TAG.MONITOR_COLUMN);
 		expect(fs.action.step).toBe(stepDef);
 	});
 });

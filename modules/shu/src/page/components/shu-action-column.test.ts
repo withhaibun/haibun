@@ -17,6 +17,7 @@ import { installMemoryDeviceStore } from "../client-cache/root.js";
 import { endPage } from "../adapters/page-held.js";
 import { SHU_TARGETS } from "../../domains/concern-targets.js";
 import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
+import { SHU_TAG } from "../../domains/elements.js";
 
 const DELEGATE = "Authority:delegate";
 const [PUBLIC_READ, PRIVATE_READ, DELEGATES, REVOKES] = [
@@ -68,7 +69,7 @@ describe("an action's view", () => {
 	};
 	const linked = (view: ShuActionColumn, target: string, field: string) =>
 		[...(view.shadowRoot?.querySelectorAll(targetSelector(target)) ?? [])].flatMap((at) =>
-			[...(at.matches("shu-ref") ? [at] : at.querySelectorAll("shu-ref"))].map((ref) => JSON.parse(ref.getAttribute("linkTarget") ?? "{}")[field]),
+			[...(at.matches(SHU_TAG.REF) ? [at] : at.querySelectorAll(SHU_TAG.REF))].map((ref) => JSON.parse(ref.getAttribute("linkTarget") ?? "{}")[field]),
 		);
 	const allows = async (action: string) => linked(await opened(action), SHU_TARGETS["action-column-step"], "method");
 

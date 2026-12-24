@@ -34,37 +34,37 @@ describe("dispatchAffordanceFromResponse", () => {
 		const response = {
 			forward: [{ method: "X-y", stepperName: "X", stepName: "y", inputDomains: [], outputDomains: [], readyToRun: true }],
 			goals: [{ domain: "g", resolution: { verdict: "proved", goal: "g", factIds: ["f"], plans: [] } }],
-			[HYPERMEDIA.TYPE]: "shu-unification",
-			[HYPERMEDIA.COMPONENT]: "shu-unification",
+			[HYPERMEDIA.TYPE]: SHU_TAG.UNIFICATION,
+			[HYPERMEDIA.COMPONENT]: SHU_TAG.UNIFICATION,
 			[HYPERMEDIA.SUMMARY]: "Unification",
 			[HYPERMEDIA.VIEW]: "unification",
 		};
 		const action = dispatchAffordanceFromResponse(response);
 		expect(action.kind).toBe("open-component");
 		await flush();
-		expect(showsPane("shu-unification")).toBe(true);
+		expect(showsPane(SHU_TAG.UNIFICATION)).toBe(true);
 	});
 
 	it("opens a monitor pane when products carry shu-monitor-column markers (regression: show monitor from the Unification view)", async () => {
 		const response = {
-			[HYPERMEDIA.TYPE]: "shu-monitor-column",
-			[HYPERMEDIA.COMPONENT]: "shu-monitor-column",
+			[HYPERMEDIA.TYPE]: SHU_TAG.MONITOR_COLUMN,
+			[HYPERMEDIA.COMPONENT]: SHU_TAG.MONITOR_COLUMN,
 			[HYPERMEDIA.SUMMARY]: "Monitor",
-			[HYPERMEDIA.VIEW]: "shu-monitor-column",
+			[HYPERMEDIA.VIEW]: SHU_TAG.MONITOR_COLUMN,
 		};
 		const action = dispatchAffordanceFromResponse(response);
 		expect(action.kind).toBe("open-component");
 		await flush();
-		expect(showsPane("shu-monitor-column")).toBe(true);
-		const pane = document.querySelector("shu-column-pane") as HTMLElement | null;
-		expect(pane?.dataset.columnKey).toBe("shu-monitor-column");
+		expect(showsPane(SHU_TAG.MONITOR_COLUMN)).toBe(true);
+		const pane = document.querySelector(SHU_TAG.COLUMN_PANE) as HTMLElement | null;
+		expect(pane?.dataset.columnKey).toBe(SHU_TAG.MONITOR_COLUMN);
 	});
 
 	it("opens the pane of the record products are about, whose view presents them", async () => {
 		const presented: Array<Record<string, unknown>> = [];
-		if (!customElements.get("shu-entity-column"))
+		if (!customElements.get(SHU_TAG.ENTITY_COLUMN))
 			customElements.define(
-				"shu-entity-column",
+				SHU_TAG.ENTITY_COLUMN,
 				class extends HTMLElement {
 					presentAbout(products: Record<string, unknown>) {
 						presented.push(products);
@@ -76,7 +76,7 @@ describe("dispatchAffordanceFromResponse", () => {
 		const action = dispatchAffordanceFromResponse(response);
 		expect(action.kind).toBe("present-about");
 		await flush();
-		expect(document.querySelector<HTMLElement>("shu-column-pane")?.dataset.columnKey).toBe("e:Email:e1");
+		expect(document.querySelector<HTMLElement>(SHU_TAG.COLUMN_PANE)?.dataset.columnKey).toBe("e:Email:e1");
 		expect(presented).toEqual([response]);
 	});
 

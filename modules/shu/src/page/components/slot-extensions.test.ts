@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 /** The UI extensions a page loads for slots of its chrome: each one its concerns declare, and none where the page is carried without its site. */
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { SHU_TAG } from "../../domains/elements.js";
 
 const loaded = vi.fn((_url: string) => Promise.resolve());
 const reported = vi.fn();
@@ -21,13 +22,13 @@ describe("loadSlotExtensions", () => {
 
 	it("loads each extension a concern declares for the slots, from where the page's site serves it", async () => {
 		const onLoaded = vi.fn();
-		await loadSlotExtensions("shu-actions-bar", ["ask"], onLoaded);
+		await loadSlotExtensions(SHU_TAG.ACTIONS_BAR, ["ask"], onLoaded);
 		expect([loaded.mock.calls.length, onLoaded.mock.calls.length]).toEqual([1, 1]);
 	});
 
 	it("loads none where the page is carried without its site, and states why", async () => {
 		offline = true;
-		await loadSlotExtensions("shu-actions-bar", ["ask"], () => undefined);
+		await loadSlotExtensions(SHU_TAG.ACTIONS_BAR, ["ask"], () => undefined);
 		expect(loaded).not.toHaveBeenCalled();
 		expect(reported.mock.calls.map(([, , message]) => message)).toEqual([CARRIED_PAGE_EXTENSIONS]);
 	});

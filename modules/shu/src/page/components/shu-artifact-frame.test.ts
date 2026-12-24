@@ -3,10 +3,12 @@ import { describe, it, expect, vi } from "vitest";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
 import type { ShuArtifactFrame } from "./shu-artifact-frame.js";
 import "./shu-artifact-frame.js";
-import { SHU_EVENT, screenshotLabel } from "../../domains/elements.js";
+import { SHU_EVENT, screenshotLabel, SHU_TAG } from "../../domains/elements.js";
+import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
+import { SHU_TARGETS } from "../../domains/concern-targets.js";
 
 const STEP = "the import authority's signing identity is created";
-const stepCaption = (frame: Element) => (frame.shadowRoot as ShadowRoot).querySelector(".step-caption")?.textContent;
+const stepCaption = (frame: Element) => (frame.shadowRoot as ShadowRoot).querySelector(targetSelector(SHU_TARGETS["doc-step-caption"]))?.textContent;
 /** Toggles the frame's maximize action via tap action, and waits for the frame to draw. */
 async function toggleFullscreen(frame: Element): Promise<void> {
 	(frame as ShuArtifactFrame).applyTapAction("maximize");
@@ -16,7 +18,7 @@ async function toggleFullscreen(frame: Element): Promise<void> {
 // frame opens, because under virtualization the step's block may not exist in the DOM.
 async function frameIn(html: string): Promise<ShuArtifactFrame> {
 	document.body.innerHTML = html;
-	const frame = document.body.querySelector("shu-artifact-frame") as ShuArtifactFrame;
+	const frame = document.body.querySelector(SHU_TAG.ARTIFACT_FRAME) as ShuArtifactFrame;
 	await frame.updateComplete;
 	return frame;
 }
@@ -120,7 +122,7 @@ describe("shu-artifact-frame expanded over its column", () => {
 		});
 		const root = column.attachShadow({ mode: "open" });
 		root.innerHTML = stamped;
-		const frame = root.querySelector("shu-artifact-frame") as ShuArtifactFrame;
+		const frame = root.querySelector(SHU_TAG.ARTIFACT_FRAME) as ShuArtifactFrame;
 		await frame.updateComplete;
 		return frame;
 	}

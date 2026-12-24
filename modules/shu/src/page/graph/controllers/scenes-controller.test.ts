@@ -33,6 +33,7 @@ import { FORCE_LAYOUT, SceneLayout, type TLayoutOptions } from "../../../test/sc
 import { containerEdgeLabels } from "../../controllers/catalog-controller.js";
 import { LinkRelations } from "@haibun/core/lib/domains/resources.js";
 import type { TQuad } from "@haibun/core/lib/quad-types.js";
+import { SHU_TAG } from "../../../domains/elements.js";
 
 const StateSchema = z.object({ overrides: z.record(z.string(), z.boolean()).default({}), limit: z.number().default(10), hovered: z.string().optional() });
 
@@ -163,8 +164,8 @@ describe("the scene every deployment has", () => {
 		declareSpec(site);
 		const scene = itemAt(builtInScenes(), 0);
 		expect(scene.id).toBe(BUILT_IN_SCENE.network);
-		expect(scene.state["shu-polymorphic-graph-view"], "an exchange reads as a sequence").toEqual({ viewType: "sequence", nodeLabels: true, edgeLabels: true });
-		expect(scene.state["shu-graph-filter"], "the exchange shown and everything else hidden, so the scene is the exchange rather than the graph with it added").toEqual({
+		expect(scene.state[SHU_TAG.POLYMORPHIC_GRAPH_VIEW], "an exchange reads as a sequence").toEqual({ viewType: "sequence", nodeLabels: true, edgeLabels: true });
+		expect(scene.state[SHU_TAG.GRAPH_FILTER], "the exchange shown and everything else hidden, so the scene is the exchange rather than the graph with it added").toEqual({
 			overrides: { Endpoint: true, HttpRequest: true, Principal: true, SeqPath: true, Note: false, Email: false, Body: false },
 		});
 	});
@@ -210,8 +211,8 @@ describe("the actuality scene every deployment with step records has", () => {
 		declareSpec(actualitySite);
 		const scene = builtInScenes().find((s) => s.id === BUILT_IN_SCENE.actuality);
 		expect(scene).toBeDefined();
-		expect(scene?.state["shu-polymorphic-graph-view"]).toEqual({ viewType: "spine", nodeLabels: false, edgeLabels: false });
-		expect(scene?.state["shu-graph-filter"]).toEqual({
+		expect(scene?.state[SHU_TAG.POLYMORPHIC_GRAPH_VIEW]).toEqual({ viewType: "spine", nodeLabels: false, edgeLabels: false });
+		expect(scene?.state[SHU_TAG.GRAPH_FILTER]).toEqual({
 			overrides: { Body: false, Email: false, Fact: true, LogMessage: true, Note: true, Principal: true, RunArtifact: true, SeqPath: true },
 			perTypeLimit: MAX_PER_TYPE_LIMIT,
 		});
@@ -297,8 +298,8 @@ describe("the tasks gantt scene every deployment with scheduled or dependency-li
 		declareSpec(ganttSite);
 		const scene = builtInScenes().find((s) => s.id === BUILT_IN_SCENE.tasksGantt);
 		expect(scene).toBeDefined();
-		expect(scene?.state["shu-polymorphic-graph-view"]).toEqual({ viewType: "gantt", nodeLabels: true, edgeLabels: true, monochrome: true });
-		expect(scene?.state["shu-graph-filter"]).toMatchObject({ overrides: { Action: true, Email: false, Note: false, SeqPath: false } });
+		expect(scene?.state[SHU_TAG.POLYMORPHIC_GRAPH_VIEW]).toEqual({ viewType: "gantt", nodeLabels: true, edgeLabels: true, monochrome: true });
+		expect(scene?.state[SHU_TAG.GRAPH_FILTER]).toMatchObject({ overrides: { Action: true, Email: false, Note: false, SeqPath: false } });
 	});
 
 	it("reads the scene a type declares its records open in, and none for a type that declares none", () => {
@@ -317,7 +318,7 @@ describe("the tasks gantt scene every deployment with scheduled or dependency-li
 		declareSpec(ganttSite);
 		const expected = 'actionStatus value "schema:PotentialActionStatus" or actionStatus value "schema:ActiveActionStatus"';
 		expect(workingSetOf("Action")).toBe(expected);
-		expect(builtInScenes().find((s) => s.id === BUILT_IN_SCENE.tasksGantt)?.state["shu-graph-filter"]).toMatchObject({ queries: { Action: expected } });
+		expect(builtInScenes().find((s) => s.id === BUILT_IN_SCENE.tasksGantt)?.state[SHU_TAG.GRAPH_FILTER]).toMatchObject({ queries: { Action: expected } });
 		expect(workingSetOf("Email"), "a type that declares no status has no working set").toBeUndefined();
 	});
 
@@ -328,7 +329,7 @@ describe("the tasks gantt scene every deployment with scheduled or dependency-li
 			rels: { ...ganttSite.rels, Action: { ...ganttSite.rels?.Action, [partOf]: LinkRelations.PART_OF.rel } },
 			edgeRanges: { Action: { requires: ["Action"], [partOf]: ["Action"] } },
 		});
-		const view = builtInScenes().find((s) => s.id === BUILT_IN_SCENE.tasksGantt)?.state["shu-polymorphic-graph-view"] as Pick<TLayoutOptions, "viewType" | "grouped" | "groupBy">;
+		const view = builtInScenes().find((s) => s.id === BUILT_IN_SCENE.tasksGantt)?.state[SHU_TAG.POLYMORPHIC_GRAPH_VIEW] as Pick<TLayoutOptions, "viewType" | "grouped" | "groupBy">;
 		expect(view).toMatchObject({ grouped: true, groupBy: partOf });
 		const quad = (subject: string, predicate: string, object: string, objectType?: string): TQuad => ({
 			subject,
@@ -391,8 +392,8 @@ describe("the proof scene every deployment whose records conform to tests has", 
 	it("offers the scene top-down with its nodes and edges labelled, showing those types alone, and names it as a layout that draws a task and a test", () => {
 		declareSpec(proofSite);
 		const scene = builtInScenes().find((s) => s.id === BUILT_IN_SCENE.proof);
-		expect(scene?.state["shu-polymorphic-graph-view"]).toEqual({ viewType: "td", nodeLabels: true, edgeLabels: true });
-		expect(scene?.state["shu-graph-filter"]).toMatchObject({ overrides: { Action: true, TestCase: true, Assertion: false, FragmentSelector: false, Email: false } });
+		expect(scene?.state[SHU_TAG.POLYMORPHIC_GRAPH_VIEW]).toEqual({ viewType: "td", nodeLabels: true, edgeLabels: true });
+		expect(scene?.state[SHU_TAG.GRAPH_FILTER]).toMatchObject({ overrides: { Action: true, TestCase: true, Assertion: false, FragmentSelector: false, Email: false } });
 		expect(layoutsDrawing(["TestCase"])).toContainEqual({ id: BUILT_IN_SCENE.proof, viewType: "td" });
 		expect(layoutsDrawing(["Action"]).map(({ id }) => id)).toContain(BUILT_IN_SCENE.proof);
 	});

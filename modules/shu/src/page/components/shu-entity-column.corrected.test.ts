@@ -38,7 +38,7 @@ describe("a record's refuted badge", () => {
 	let corrected: TCorrectionRead;
 	beforeEach(() => {
 		endPage();
-		if (!customElements.get("shu-spinner")) customElements.define("shu-spinner", class extends HTMLElement {});
+		if (!customElements.get(SHU_TAG.SPINNER)) customElements.define(SHU_TAG.SPINNER, class extends HTMLElement {});
 		const entity = () => ({
 			vertex: { "@id": recordIri(TAGGING_LABEL, TAGGING.id), id: TAGGING.id, generatedAtTime: AT },
 			edges: [],
@@ -59,7 +59,8 @@ describe("a record's refuted badge", () => {
 		pane.applyTapAction("inspect");
 		await el.open(TAGGING.id, TAGGING_LABEL);
 		await vi.waitFor(() => {
-			if (el.shadowRoot?.querySelector(".entity-header, .entity-content") === null) throw new Error("the record isn't shown yet");
+			if (el.shadowRoot?.querySelector(`${targetSelector(SHU_TARGETS["entity-stub"])}, ${targetSelector(SHU_TARGETS["entity-details"])}`) === null)
+				throw new Error("the record isn't shown yet");
 		});
 		await el.updateComplete;
 		return pane;

@@ -6,11 +6,12 @@
  */
 import { describe, it, expect } from "vitest";
 import "./shu-field.js";
+import { SHU_TAG } from "../../domains/elements.js";
 
 const flush = (): Promise<void> => new Promise((r) => setTimeout(r, 20));
 
 async function field(label: string, control: HTMLElement, trailing = false): Promise<HTMLElement> {
-	const el = document.createElement("shu-field");
+	const el = document.createElement(SHU_TAG.FIELD);
 	el.setAttribute("label", label);
 	if (trailing) el.setAttribute("trailing", "");
 	el.append(control);

@@ -17,7 +17,7 @@ describe("shu-entity-column what links here", () => {
 	let handle: TShuTestHandle;
 	beforeEach(() => {
 		endPage();
-		if (!customElements.get("shu-spinner")) customElements.define("shu-spinner", class extends HTMLElement {});
+		if (!customElements.get(SHU_TAG.SPINNER)) customElements.define(SHU_TAG.SPINNER, class extends HTMLElement {});
 		handle = setupShuTest({
 			dispatch: makeEntityDispatch({
 				entity: () => ({

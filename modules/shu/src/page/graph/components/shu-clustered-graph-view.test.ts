@@ -44,9 +44,9 @@ customElements.define("reads-view", ReadsView);
 describe("graphHostOf", () => {
 	it("names the graph view nearest above an element, so a host doesn't take the scene of a presenter nested in it", () => {
 		const outer = document.createElement(SHU_TAG.POLYMORPHIC_GRAPH_VIEW);
-		const own = outer.appendChild(document.createElement("div")).appendChild(document.createElement("shu-graph-scene"));
+		const own = outer.appendChild(document.createElement("div")).appendChild(document.createElement(SHU_TAG.GRAPH_SCENE));
 		const nested = outer.appendChild(document.createElement("div")).appendChild(document.createElement(SHU_TAG.POLYMORPHIC_GRAPH_VIEW));
-		const nestedScene = nested.appendChild(document.createElement("shu-graph-scene"));
+		const nestedScene = nested.appendChild(document.createElement(SHU_TAG.GRAPH_SCENE));
 		expect([graphHostOf(own), graphHostOf(nestedScene), graphHostOf(outer)]).toEqual([outer, nested, null]);
 	});
 });

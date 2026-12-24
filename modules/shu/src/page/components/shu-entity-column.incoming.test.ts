@@ -35,7 +35,7 @@ describe("shu-entity-column the records that reach it", () => {
 	beforeEach(() => {
 		endPage();
 		queries.length = 0;
-		if (!customElements.get("shu-spinner")) customElements.define("shu-spinner", class extends HTMLElement {});
+		if (!customElements.get(SHU_TAG.SPINNER)) customElements.define(SHU_TAG.SPINNER, class extends HTMLElement {});
 		const inner = makeEntityDispatch({
 			entity: () => ({
 				vertex: { "@id": recordIri("Person", "p1"), id: "p1", name: "Partner" },
@@ -75,7 +75,7 @@ describe("shu-entity-column the records that reach it", () => {
 			const found = el.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["entity-incoming"]("Mail:from")));
 			if (!found)
 				throw new Error(
-					`the group isn't shown yet: ${queries.length} queries ${JSON.stringify(el.shadowRoot?.querySelector<HTMLElement & { refusal?: unknown }>(".incoming shu-refusal")?.refusal)}`,
+					`the group isn't shown yet: ${queries.length} queries ${JSON.stringify(el.shadowRoot?.querySelector<HTMLElement & { refusal?: unknown }>(`.incoming ${SHU_TAG.REFUSAL}`)?.refusal)}`,
 				);
 			return found;
 		});

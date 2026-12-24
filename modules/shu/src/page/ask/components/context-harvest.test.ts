@@ -3,6 +3,7 @@ import { describe, it, expect, beforeEach } from "vitest";
 import { Access, type AccessLevel } from "@haibun/core/lib/domains/access-levels.js";
 import { aboveLevelSaid, activePaneNotOpenRefusal, harvestChatViewLd } from "./context-harvest.js";
 import { activePane } from "../../root.js";
+import { SHU_TAG } from "../../../domains/elements.js";
 
 type TView = HTMLElement & { summarizeForContext(): unknown | null };
 
@@ -16,7 +17,7 @@ function view(tag: string, summary: unknown | null): TView {
 /** A pane whose `label` is also its columnKey. The `activePane` signal holds a pane's columnKey, so a test marks the pane
  *  active by `activePane.set(label)`. The harvester reads the active pane from that signal alone, as with the real strip. */
 function pane(label: string | null, ...children: Element[]): HTMLElement {
-	const p = document.createElement("shu-column-pane");
+	const p = document.createElement(SHU_TAG.COLUMN_PANE);
 	if (label) {
 		p.setAttribute("label", label);
 		p.dataset.columnKey = label;
@@ -31,14 +32,14 @@ describe("harvestChatViewLd: the active pane's linked data plus the pane manifes
 	});
 
 	function mount(...panes: HTMLElement[]): void {
-		const strip = document.createElement("shu-column-strip");
+		const strip = document.createElement(SHU_TAG.COLUMN_STRIP);
 		for (const p of panes) strip.appendChild(p);
 		document.body.appendChild(strip);
 	}
 
 	it("harvests the pane the activePane signal names, not a pane by position, and appends the manifest of every pane", () => {
-		const a = pane("first", view("shu-entity-column", { "@id": "e1" }));
-		const b = pane("second", view("shu-document-column", { "@id": "d1" }));
+		const a = pane("first", view(SHU_TAG.ENTITY_COLUMN, { "@id": "e1" }));
+		const b = pane("second", view(SHU_TAG.DOCUMENT_COLUMN, { "@id": "d1" }));
 		activePane.set("second");
 		mount(a, b);
 		const blocks = harvestChatViewLd(document, Access.private);
@@ -48,14 +49,14 @@ describe("harvestChatViewLd: the active pane's linked data plus the pane manifes
 		expect(manifest.name).toContain("every open column in the workspace");
 		expect(manifest.totalItems).toBe(2);
 		expect(manifest.items).toEqual([
-			{ name: "first", component: "shu-entity-column", active: false },
-			{ name: "second", component: "shu-document-column", active: true },
+			{ name: "first", component: SHU_TAG.ENTITY_COLUMN, active: false },
+			{ name: "second", component: SHU_TAG.DOCUMENT_COLUMN, active: true },
 		]);
 	});
 
 	it("finds a view nested inside a wrapper, and takes only the top-most summarizer of a composite view", () => {
-		const inner = view("shu-graph-scene", { "@id": "scene" });
-		const host = view("shu-polymorphic-graph-view", { "@id": "graph" });
+		const inner = view(SHU_TAG.GRAPH_SCENE, { "@id": "scene" });
+		const host = view(SHU_TAG.POLYMORPHIC_GRAPH_VIEW, { "@id": "graph" });
 		host.appendChild(inner);
 		const wrapper = document.createElement("div");
 		wrapper.appendChild(host);
@@ -71,11 +72,11 @@ describe("harvestChatViewLd: the active pane's linked data plus the pane manifes
 	it("leaves out the summary of a view that shows what was read above the turn's level, and states that it did", () => {
 		const at = (turn: AccessLevel, summaryLevel?: AccessLevel) => {
 			document.body.replaceChildren();
-			mount(pane("shown", Object.assign(view("shu-entity-column", { "@id": "record" }), summaryLevel === undefined ? {} : { summaryLevel })));
+			mount(pane("shown", Object.assign(view(SHU_TAG.ENTITY_COLUMN, { "@id": "record" }), summaryLevel === undefined ? {} : { summaryLevel })));
 			activePane.set("shown");
 			return harvestChatViewLd(document, turn)[0];
 		};
-		const leftOut = { name: aboveLevelSaid("shu-entity-column", Access.private, Access.opened) };
+		const leftOut = { name: aboveLevelSaid(SHU_TAG.ENTITY_COLUMN, Access.private, Access.opened) };
 		expect(at(Access.opened, Access.private)).toEqual(leftOut);
 		expect(at(Access.opened), "a view that states no level is taken as private").toEqual(leftOut);
 		expect(at(Access.opened, Access.opened)).toEqual({ "@id": "record" });
@@ -83,7 +84,7 @@ describe("harvestChatViewLd: the active pane's linked data plus the pane manifes
 	});
 
 	it("a null summary doesn't contribute a block; the manifest still lists the pane", () => {
-		const p = pane("controls", view("shu-views-picker", null));
+		const p = pane("controls", view(SHU_TAG.VIEWS_PICKER, null));
 		activePane.set("controls");
 		mount(p);
 		const blocks = harvestChatViewLd(document, Access.private);
@@ -92,8 +93,8 @@ describe("harvestChatViewLd: the active pane's linked data plus the pane manifes
 	});
 
 	it("omits a pane from the manifest when the reader acts on other views through its view", () => {
-		const column = pane("first", view("shu-entity-column", { "@id": "e1" }));
-		const actions = Object.assign(pane("Actions", view("shu-actions-bar", null)), { activates: false });
+		const column = pane("first", view(SHU_TAG.ENTITY_COLUMN, { "@id": "e1" }));
+		const actions = Object.assign(pane("Actions", view(SHU_TAG.ACTIONS_BAR, null)), { activates: false });
 		activePane.set("first");
 		mount(column, actions);
 		const manifest = harvestChatViewLd(document, Access.private).at(-1) as { totalItems: number; items: Array<{ name: string }> };
@@ -102,8 +103,8 @@ describe("harvestChatViewLd: the active pane's linked data plus the pane manifes
 	});
 
 	it("harvests the active pane when the reader acts on other views through it", () => {
-		const column = pane("first", view("shu-entity-column", { "@id": "e1" }));
-		const actions = Object.assign(pane("Actions", view("shu-actions-bar", { "@id": "a1", exchanges: [{ "@id": "x1" }] })), { activates: false });
+		const column = pane("first", view(SHU_TAG.ENTITY_COLUMN, { "@id": "e1" }));
+		const actions = Object.assign(pane("Actions", view(SHU_TAG.ACTIONS_BAR, { "@id": "a1", exchanges: [{ "@id": "x1" }] })), { activates: false });
 		activePane.set("Actions");
 		mount(column, actions);
 		const blocks = harvestChatViewLd(document, Access.private);
@@ -135,14 +136,14 @@ describe("harvestChatViewLd: an activePane key that doesn't match an open pane",
 	});
 
 	function mount(...panes: HTMLElement[]): void {
-		const strip = document.createElement("shu-column-strip");
+		const strip = document.createElement(SHU_TAG.COLUMN_STRIP);
 		for (const p of panes) strip.appendChild(p);
 		document.body.appendChild(strip);
 	}
 
 	it("names the signal's value and every open pane's key when it doesn't match one of them", () => {
-		const a = pane("first", view("shu-entity-column", { "@id": "e1" }));
-		const b = pane("second", view("shu-document-column", { "@id": "d1" }));
+		const a = pane("first", view(SHU_TAG.ENTITY_COLUMN, { "@id": "e1" }));
+		const b = pane("second", view(SHU_TAG.DOCUMENT_COLUMN, { "@id": "d1" }));
 		// The key of a closed pane, or a key from a previous strip, doesn't match an open pane.
 		activePane.set("a-pane-that-closed");
 		mount(a, b);
@@ -151,7 +152,7 @@ describe("harvestChatViewLd: an activePane key that doesn't match an open pane",
 	});
 
 	it("throws when the signal was never set, so a model's prompt doesn't state that a pane isn't selected", () => {
-		mount(pane("first", view("shu-entity-column", { "@id": "e1" })));
+		mount(pane("first", view(SHU_TAG.ENTITY_COLUMN, { "@id": "e1" })));
 		expect(() => harvestChatViewLd(document, Access.private)).toThrow(activePaneNotOpenRefusal(null, ["first"]));
 	});
 });

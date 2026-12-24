@@ -10,9 +10,10 @@ import { ShuScrollbar, SCROLL_TO_INDEX } from "./shu-scrollbar.js";
 import { markerTopPx, type TScrollMarker, type TWindow } from "../derivations/rail.js";
 import { SHU_TARGETS } from "../../domains/concern-targets.js";
 import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
+import { SHU_TAG } from "../../domains/elements.js";
 
 async function mount(total: number, window: TWindow, markers: TScrollMarker[] = []): Promise<{ el: ShuScrollbar; seeks: number[] }> {
-	const el = document.createElement("shu-scrollbar") as ShuScrollbar;
+	const el = document.createElement(SHU_TAG.SCROLLBAR) as ShuScrollbar;
 	el.total = total;
 	el.window = window;
 	el.markers = markers;
@@ -59,7 +60,7 @@ describe("shu-scrollbar interaction", () => {
 	});
 
 	it("showPosition=false hides the ordinal/total readout but keeps the marks", async () => {
-		const el = await mounted(document.createElement("shu-scrollbar") as ShuScrollbar, {
+		const el = await mounted(document.createElement(SHU_TAG.SCROLLBAR) as ShuScrollbar, {
 			total: 1000,
 			window: { first: 100, visible: 20 },
 			markers: [{ index: 500, id: "m", icon: "📝", color: "#000" }],
@@ -73,7 +74,7 @@ describe("shu-scrollbar interaction", () => {
 
 	it("a wheel notch pages half a window each way", async () => {
 		const { el, seeks } = await mount(1000, { first: 100, visible: 20 }, []);
-		const rail = el.shadowRoot?.querySelector(".rail") as HTMLElement;
+		const rail = el.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["scrollbar-rail"])) as HTMLElement;
 		rail.dispatchEvent(Object.assign(new Event("wheel", { bubbles: true }), { deltaY: 1 }));
 		rail.dispatchEvent(Object.assign(new Event("wheel", { bubbles: true }), { deltaY: -1 }));
 		expect(seeks).toEqual([110, 90]);
@@ -81,7 +82,7 @@ describe("shu-scrollbar interaction", () => {
 
 	it("a negative wheel past the top clamps to zero", async () => {
 		const { el, seeks } = await mount(1000, { first: 5, visible: 20 }, []);
-		const rail = el.shadowRoot?.querySelector(".rail") as HTMLElement;
+		const rail = el.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["scrollbar-rail"])) as HTMLElement;
 		rail.dispatchEvent(Object.assign(new Event("wheel", { bubbles: true }), { deltaY: -1 }));
 		expect(seeks).toEqual([0]); // 5 - 10 clamps to 0
 	});
@@ -207,7 +208,7 @@ describe("the position glyphs are presses to actuality's edges", () => {
 	// The rail's rows are what a view holds; the top glyph requests the START of actuality and the bottom one its live
 	// END, beyond what is held, which a host that pages its data serves by loading to that edge.
 	it("pressing the top glyph seeks row 0 and names the start; the bottom glyph the last row and the end", async () => {
-		const el = document.createElement("shu-scrollbar") as ShuScrollbar;
+		const el = document.createElement(SHU_TAG.SCROLLBAR) as ShuScrollbar;
 		el.total = 100;
 		el.window = { first: 40, visible: 10 };
 		const seeks: Array<{ index: number; edge?: string }> = [];

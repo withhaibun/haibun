@@ -15,7 +15,7 @@ import { endPage } from "../../adapters/page-held.js";
 import { installClock } from "../../root.js";
 import "../../components/shu-combobox.js";
 import { DISCOVERY_NO_RESPONSE, NO_MODELS_SAID, ShuAsk } from "./shu-ask.js";
-import { SHU_ATTR } from "../../../domains/elements.js";
+import { SHU_ATTR, SHU_TAG } from "../../../domains/elements.js";
 import { quadObservation } from "@haibun/core/lib/steps/domains/quad-types.js";
 import { resolveOrigin } from "@haibun/core/lib/adapters/source-files.js";
 import { SHU_TARGETS } from "../../../domains/concern-targets.js";
@@ -97,6 +97,6 @@ describe("the providers the ask pane lists", () => {
 		await pane.updateComplete;
 		const listed = drawer.root.querySelector(targetSelector(SHU_TARGETS["providers-without"]));
 		expect(listed?.textContent).toContain(`${DISCOVERY_NO_RESPONSE}: it refused the key`);
-		expect(JSON.parse(listed?.querySelector("shu-ref")?.getAttribute("linkTarget") ?? "{}")).toEqual({ persistedAs: PROVIDER, id: "gemini" });
+		expect(JSON.parse(listed?.querySelector(SHU_TAG.REF)?.getAttribute("linkTarget") ?? "{}")).toEqual({ persistedAs: PROVIDER, id: "gemini" });
 	});
 });

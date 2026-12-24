@@ -10,6 +10,7 @@ import { canonicalizeArrival, hashParams, panesLast } from "../derivations/addre
 import { HASH_WRITE, hashParam, mergeHashParams, onHashChanged, pageAddress, changeHash } from "../controllers/hash-controller.js";
 import { carryAnActuality, serveThePage } from "../../test/setup.js";
 import { emptyHashParamRefusal } from "./page-hash.js";
+import { SHU_TAG } from "../../domains/elements.js";
 
 describe("canonicalizeArrival", () => {
 	const base = "#?label=File&sort=dateModified&col=shu-monitor-column&active=shu-monitor-column";
@@ -23,20 +24,20 @@ describe("canonicalizeArrival", () => {
 		const p = hashParams(canonicalizeArrival("#?open=shu-polymorphic-graph-view", base));
 		expect(p.get("label")).toBe("File");
 		expect(p.get("sort")).toBe("dateModified");
-		expect(p.getAll("col")).toEqual(["shu-monitor-column", "shu-polymorphic-graph-view"]);
-		expect(p.get("active")).toBe("shu-polymorphic-graph-view");
+		expect(p.getAll("col")).toEqual([SHU_TAG.MONITOR_COLUMN, SHU_TAG.POLYMORPHIC_GRAPH_VIEW]);
+		expect(p.get("active")).toBe(SHU_TAG.POLYMORPHIC_GRAPH_VIEW);
 		expect(p.get("open")).toBeNull();
 	});
 
 	it("several open= entries all become col= entries; the last one is active, its flag suffix stripped", () => {
 		const p = hashParams(canonicalizeArrival("#?open=shu-polymorphic-graph-view&open=shu-document-column~min", ""));
-		expect(p.getAll("col")).toEqual(["shu-polymorphic-graph-view", "shu-document-column~min"]);
-		expect(p.get("active")).toBe("shu-document-column");
+		expect(p.getAll("col")).toEqual([SHU_TAG.POLYMORPHIC_GRAPH_VIEW, "shu-document-column~min"]);
+		expect(p.get("active")).toBe(SHU_TAG.DOCUMENT_COLUMN);
 	});
 
 	it("names the pane an entry that docks it opens as the active pane, whatever the order of its endings", () => {
 		for (const entry of ["shu-document-column~dock~min", "shu-document-column~min~dock"]) {
-			expect(hashParams(canonicalizeArrival(`#?open=${entry}`, "")).get("active"), entry).toBe("shu-document-column");
+			expect(hashParams(canonicalizeArrival(`#?open=${entry}`, "")).get("active"), entry).toBe(SHU_TAG.DOCUMENT_COLUMN);
 		}
 	});
 
@@ -44,7 +45,7 @@ describe("canonicalizeArrival", () => {
 		const boot = "#?label=File&open=shu-polymorphic-graph-view";
 		const p = hashParams(canonicalizeArrival(boot, boot));
 		expect(p.get("label")).toBe("File");
-		expect(p.getAll("col")).toEqual(["shu-polymorphic-graph-view"]);
+		expect(p.getAll("col")).toEqual([SHU_TAG.POLYMORPHIC_GRAPH_VIEW]);
 		expect(p.get("open")).toBeNull();
 	});
 });
@@ -128,10 +129,10 @@ describe("the history entries a write of the hash makes", () => {
 		await nextTask();
 		const opened = history.length;
 		changeHash("#?layout=table", HASH_WRITE.navigation);
-		mergeHashParams({ col: "shu-monitor-column" }, HASH_WRITE.navigation);
+		mergeHashParams({ col: SHU_TAG.MONITOR_COLUMN }, HASH_WRITE.navigation);
 		expect(history.length, "the second navigation replaces the entry the first added").toBe(opened + 1);
 		await nextTask();
-		mergeHashParams({ active: "shu-monitor-column" }, HASH_WRITE.navigation);
+		mergeHashParams({ active: SHU_TAG.MONITOR_COLUMN }, HASH_WRITE.navigation);
 		expect(history.length, "a navigation of a later task adds its own entry").toBe(opened + 2);
 	});
 

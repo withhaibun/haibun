@@ -223,10 +223,10 @@ function inside<T extends Element>(root: ParentNode | null | undefined, selector
 	if (!found) throw new Error(`the selector addresses an absent element: ${selector}`);
 	return found;
 }
-const chatInput = (pane: Driven) => inside<HTMLTextAreaElement>(pane.shadowRoot, ".chat-input");
+const chatInput = (pane: Driven) => inside<HTMLTextAreaElement>(pane.shadowRoot, targetSelector(SHU_TARGETS["chat-input"]));
 const refusalOn = (pane: Driven) => refusalsIn(pane)[0]?.error ?? null;
 const hidden = (pane: Driven, selector: string) => inside<HTMLElement>(pane.shadowRoot, selector).style.display === "none";
-const onHistory = (history: HTMLElement) => Array.from(history.querySelectorAll(":scope > shu-chat-message")) as Array<HTMLElement & { message: TChatMessage }>;
+const onHistory = (history: HTMLElement) => Array.from(history.querySelectorAll(`:scope > ${SHU_TAG.CHAT_MESSAGE}`)) as Array<HTMLElement & { message: TChatMessage }>;
 const answers = (history: HTMLElement) => onHistory(history).filter((el) => el.message.role === "llm");
 const turnsShown = (history: HTMLElement) => [
 	...new Set(
@@ -526,7 +526,7 @@ describe("the ask and the active record", () => {
 		t.teardown();
 		t = setupShuTest({ dispatch: chatDispatch(respond, { steps: Object.values(CHAT_STEP).filter((step) => step !== CHAT_STEP.keepFile) }) });
 		const { pane } = await aPage();
-		expect(pane.shadowRoot?.querySelector(".chat-input"), "the pane renders").not.toBeNull();
+		expect(pane.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["chat-input"])), "the pane renders").not.toBeNull();
 		expect(pane.shadowRoot?.querySelector("input[type=file]")).toBeNull();
 	});
 
@@ -597,7 +597,7 @@ describe("the ask and the active record", () => {
 		await submit(pane, "what does this say");
 		stream.finish?.();
 		await settle();
-		const question = history.querySelector(":scope > shu-chat-message[data-record='question-0.1.2']") as HTMLElement;
+		const question = history.querySelector(`:scope > ${SHU_TAG.CHAT_MESSAGE}[data-record='question-0.1.2']`) as HTMLElement;
 		dispatchSubjectEvent({ type: "activate", scope: SCOPE.page, entry: EMAIL });
 		inside<HTMLElement>(question, ".msg").click();
 		expect(currentSubject(currentSubjectState.get())).toEqual({ id: "question-0.1.2", label: "Note" });
@@ -944,7 +944,7 @@ describe("a discussion of a badge", () => {
 			},
 		]);
 		expect(assuming.getAttribute("role"), "the line announces the set its branch runs under").toBe("status");
-		expect(assuming.querySelector("shu-ref")?.textContent).toContain(SET.id);
+		expect(assuming.querySelector(SHU_TAG.REF)?.textContent).toContain(SET.id);
 		expect(assume(pane), "a discussion that holds its set doesn't offer another").toBeNull();
 		await submit(pane, "what follows if it held");
 		expect(sent.at(-1)).toMatchObject({ inReplyTo: RESTORED, patterns: [...OTHER.bundle.patterns, ...BADGE, anIndividual(SET.persistedAs, SET.id)] });

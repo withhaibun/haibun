@@ -27,9 +27,6 @@
 	"modules/shu/src/page/client-cache/components/shu-client-cache-column.integration.test.ts": {
 		"waits on a timer in place of a state": 16
 	},
-	"modules/shu/src/page/components/shu-entity-column.body-content.integration.test.ts": {
-		"waits on a timer in place of a state": 1
-	},
 	"modules/shu/src/page/components/shu-entity-column.refresh.test.ts": {
 		"waits on a timer in place of a state": 4
 	},

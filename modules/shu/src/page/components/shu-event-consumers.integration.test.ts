@@ -170,7 +170,7 @@ describe("the views of a run, over the records it wrote", () => {
 
 	it("places the cursor at a row's instant, and at the newest row places it at the live edge so every view follows again", async () => {
 		const mon = await open(ShuMonitorColumn);
-		const times = Array.from(mon.shadowRoot?.querySelectorAll(".time-group") ?? []) as HTMLElement[];
+		const times = Array.from(mon.shadowRoot?.querySelectorAll(targetSelector(SHU_TARGETS["moment"])) ?? []) as HTMLElement[];
 		expect(times.length).toBe(2);
 		timeCursor.set(999);
 		itemAt(times, 0).click();
@@ -232,7 +232,7 @@ describe("the views of a run, over the records it wrote", () => {
 		declareGraphSpec({ types: [SEQ_PATH_LABEL], rels: ACTUALITY_RELS, ui: { ...SEQ_PATH_OPENS, "test-view": { component: "test-view-element" } } });
 		const doc = await open(ShuDocumentColumn);
 		expect(doc.shadowRoot?.textContent).toContain("show the graph");
-		expect(doc.shadowRoot?.querySelector("shu-product-view"), "a manual records what a step showed; what that view looked like is actuality's own screenshot").toBeNull();
+		expect(doc.shadowRoot?.querySelector(SHU_TAG.PRODUCT_VIEW), "a manual records what a step showed; what that view looked like is actuality's own screenshot").toBeNull();
 	});
 
 	it("captions an expanded screenshot with the text of the step that produced it, when that step's row is on the previous page", async () => {
@@ -255,7 +255,7 @@ describe("the views of a run, over the records it wrote", () => {
 		for (const frame of frames) {
 			frame.setFullscreen(true);
 			await frame.updateComplete;
-			captions.push(frame.shadowRoot?.querySelector(".step-caption")?.textContent);
+			captions.push(frame.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["doc-step-caption"]))?.textContent);
 			frame.setFullscreen(false);
 		}
 		expect(captions).toEqual(["take a screenshot", "take a screenshot"]);
@@ -290,20 +290,20 @@ describe("the virtual column over a paged source", () => {
 	};
 
 	it("as a strip that has never shown rows, a following column's rail is placed at the live edge, not at row one", async () => {
-		const col = await mounted(document.createElement("shu-virtual-column") as ShuVirtualColumn, {
+		const col = await mounted(document.createElement(SHU_TAG.VIRTUAL_COLUMN) as ShuVirtualColumn, {
 			source: spy(100),
 			follow: true,
 			spine: true,
 			renderRow: (_i, row) => html`<div class="r">${String(row)}</div>`,
 		});
-		const rail = col.querySelector("shu-scrollbar") as unknown as { window: { first: number; visible: number }; total: number };
+		const rail = col.querySelector(SHU_TAG.SCROLLBAR) as unknown as { window: { first: number; visible: number }; total: number };
 		expect(rail.total).toBe(100);
 		expect(rail.window, "the last row: where a following column is").toEqual({ first: 99, visible: 1 });
 	});
 
 	it("requests from the source for every row its window holds", async () => {
 		const src = spy(7);
-		const col = document.createElement("shu-virtual-column") as ShuVirtualColumn;
+		const col = document.createElement(SHU_TAG.VIRTUAL_COLUMN) as ShuVirtualColumn;
 		col.source = src;
 		col.renderRow = (_i, row) => html`<div class="r">${String(row)}</div>`;
 		document.body.appendChild(col);
@@ -314,7 +314,7 @@ describe("the virtual column over a paged source", () => {
 
 	it("as a strip, a rail seek requests the rows the rail was dragged to and reports where its window went", async () => {
 		const src = spy(1000);
-		const col = document.createElement("shu-virtual-column") as ShuVirtualColumn;
+		const col = document.createElement(SHU_TAG.VIRTUAL_COLUMN) as ShuVirtualColumn;
 		col.source = src;
 		col.spine = true;
 		col.renderRow = (_i, row) => html`<div class="r">${String(row)}</div>`;

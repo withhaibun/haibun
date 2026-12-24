@@ -10,6 +10,7 @@ import { CHIP_CARET, type TChip } from "./shu-chip-group.js";
 import { CHIP_COUNT, CHIP_COUNT_HEAD, CHIP_STATE, CHIP_STATES } from "../../domains/chip-states.js";
 import { FOLDER_TAB } from "./folder-tab-styles.js";
 import "./shu-chip-group.js";
+import { concernSelector } from "@haibun/core/lib/domains/domain-definition.js";
 
 type TGroup = HTMLElement & {
 	chips: TChip[];
@@ -50,7 +51,8 @@ async function mount(chips: TChip[] = CHIPS): Promise<{ el: TGroup; toggled: Arr
 
 const chipOf = (el: TGroup, id: string): Element | null | undefined =>
 	Array.from(el.shadowRoot?.querySelectorAll(".chip") ?? []).find((c) => c.querySelector("input")?.getAttribute("aria-label") === id);
-const bodyOf = (el: TGroup, id: string): HTMLButtonElement | null | undefined => chipOf(el, id)?.querySelector<HTMLButtonElement>("button.body");
+const bodyOf = (el: TGroup, id: string): HTMLButtonElement | null | undefined =>
+	chipOf(el, id)?.querySelector<HTMLButtonElement>(concernSelector({ concern: SHU_CONCERNS["chip-group-body"] }));
 const panelOf = (el: TGroup): Element | null | undefined => el.shadowRoot?.querySelector(`.${FOLDER_TAB.body}`);
 async function pressChip(el: TGroup, id: string): Promise<void> {
 	bodyOf(el, id)?.click();

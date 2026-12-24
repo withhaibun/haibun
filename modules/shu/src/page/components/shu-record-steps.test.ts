@@ -22,9 +22,9 @@ import { StepMethodSchema } from "@haibun/core/lib/steps/domains/step-method.js"
 import { normalizeStepKey } from "../derivations/steps.js";
 import { WAYPOINT_ENSURE_METHOD, WAYPOINT_OUTCOME_PARAM } from "@haibun/core/lib/steps/domains/waypoint-call.js";
 import type { TCallLink } from "@haibun/core/lib/domains/hypermedia.js";
-import { SHU_TARGETS, stepCallKey } from "../../domains/concern-targets.js";
-import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
-import { SHU_EVENT } from "../../domains/elements.js";
+import { SHU_TARGETS, stepCallKey, SHU_CONCERNS } from "../../domains/concern-targets.js";
+import { targetSelector, concernSelector } from "@haibun/core/lib/domains/domain-definition.js";
+import { SHU_EVENT, SHU_TAG } from "../../domains/elements.js";
 import { READ_AGAIN_DO, readAgainOf, OPEN_ADDRESS } from "../domains/refusal.js";
 import { CLIENT_LOG_METHOD } from "../domains/page-calls.js";
 
@@ -131,7 +131,7 @@ describe("<shu-record-steps>", () => {
 		expect(more).not.toBeNull();
 		expect(more?.querySelector("summary")?.textContent.trim()).toBe("More actions (3)");
 
-		const moreButtons = more?.querySelectorAll("button.record-step-btn");
+		const moreButtons = more?.querySelectorAll(concernSelector({ concern: SHU_CONCERNS["record-step"] }));
 		expect(moreButtons?.length, "the steps past the first 3, the note among them").toBe(3);
 
 		const inspectBtn = more?.querySelector<HTMLButtonElement>('button[data-concern-key*="inspect"]');
@@ -160,7 +160,7 @@ describe("<shu-record-steps>", () => {
 		renewBtn?.click();
 		await el.updateComplete;
 
-		const caller = el.shadowRoot?.querySelector("shu-step-caller");
+		const caller = el.shadowRoot?.querySelector(SHU_TAG.STEP_CALLER);
 		expect(caller).not.toBeNull();
 		expect(caller?.getAttribute("step")).toBe("Permits-renewPermit");
 
@@ -204,7 +204,7 @@ describe("<shu-record-steps>", () => {
 		await new Promise((resolve) => setTimeout(resolve, 0));
 		await el.updateComplete;
 		expect(followed).toEqual([{ method: "Permits-suspendPermit", params: { permit: { id: "permit-100" } }, asks: "act" }]);
-		expect(el.shadowRoot?.querySelector("shu-step-caller"), "the step's form").toBeNull();
+		expect(el.shadowRoot?.querySelector(SHU_TAG.STEP_CALLER), "the step's form").toBeNull();
 		expect(el.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["record-step-outcome"]))?.textContent).toContain("✅");
 	});
 
@@ -215,7 +215,7 @@ describe("<shu-record-steps>", () => {
 		// The step's caller fills its one open input in place, once it reads the step it calls.
 		const inline = (part: "step-inline-field" | "step-inline-send") => targetSelector(SHU_TARGETS[part](stepCallKey(normalizeStepKey("Permits-notePermit"), 0)));
 		const field = await vi.waitFor(() => {
-			const shown = el.shadowRoot?.querySelector("shu-step-caller")?.shadowRoot?.querySelector<HTMLTextAreaElement>(`textarea${inline("step-inline-field")}`);
+			const shown = el.shadowRoot?.querySelector(SHU_TAG.STEP_CALLER)?.shadowRoot?.querySelector<HTMLTextAreaElement>(`textarea${inline("step-inline-field")}`);
 			if (shown === null || shown === undefined) throw new Error("the act's field isn't shown in place");
 			return shown;
 		});
@@ -239,7 +239,7 @@ describe("<shu-record-steps>", () => {
 		await el.updateComplete;
 		const inline = (part: "step-inline-field" | "step-inline-send") => targetSelector(SHU_TARGETS[part](stepCallKey(normalizeStepKey(WAYPOINT_ENSURE_METHOD), 0)));
 		const field = await vi.waitFor(() => {
-			const shown = el.shadowRoot?.querySelector("shu-step-caller")?.shadowRoot?.querySelector<HTMLInputElement>(`input${inline("step-inline-field")}`);
+			const shown = el.shadowRoot?.querySelector(SHU_TAG.STEP_CALLER)?.shadowRoot?.querySelector<HTMLInputElement>(`input${inline("step-inline-field")}`);
 			if (shown === null || shown === undefined) throw new Error("the tag's concept isn't shown in place");
 			return shown;
 		});
@@ -355,11 +355,11 @@ describe("<shu-record-steps>", () => {
 			?.press();
 		await el.updateComplete;
 		el.shadowRoot
-			?.querySelector("shu-step-caller")
+			?.querySelector(SHU_TAG.STEP_CALLER)
 			?.dispatchEvent(new CustomEvent(SHU_EVENT.STEP_ERROR, { bubbles: true, composed: true, detail: { error: "the note names no text" } }));
 		await el.updateComplete;
 		expect(refusalsIn(el)).toEqual([]);
-		expect(el.shadowRoot?.querySelector("shu-step-caller"), "the form stays open").not.toBeNull();
+		expect(el.shadowRoot?.querySelector(SHU_TAG.STEP_CALLER), "the form stays open").not.toBeNull();
 	});
 
 	it("shows a record without its type or its id as a refusal that opens the page's addresses, and offers no steps", async () => {
@@ -413,7 +413,7 @@ describe("<shu-record-steps>", () => {
 		inspect.press();
 		await el.updateComplete;
 		const action = requiredActionOf("Permits-inspectPermit");
-		expect(el.shadowRoot?.querySelector("shu-step-caller"), "no form opens").toBeNull();
+		expect(el.shadowRoot?.querySelector(SHU_TAG.STEP_CALLER), "no form opens").toBeNull();
 		expect(refusalsIn(el)).toMatchObject([{ refused: { cause: REFUSAL_CAUSE.lacksAction, action }, remedy: requestRemedy(action ?? "") }]);
 		expect(followed, "the site isn't called").toEqual([]);
 	});

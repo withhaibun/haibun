@@ -8,8 +8,9 @@ import { beforeAll, expect, test } from "vitest";
 import { concernSelector } from "@haibun/core/lib/domains/domain-definition.js";
 import { SHU_CONCERNS } from "../../../domains/concern-targets.js";
 import { BOX, mountPolymorphicPage, openPolymorphicPage, quadsNamed, type TMountedPage, type TOpenedPage } from "../../../test/polymorphic-page.js";
+import { SHU_TAG } from "../../../domains/elements.js";
 
-const VIEW = "shu-polymorphic-graph-view";
+const VIEW = SHU_TAG.POLYMORPHIC_GRAPH_VIEW;
 /** What the graph states where the browser gives it nothing to draw with, in place of the counts. */
 const NO_ADAPTER = concernSelector({ concern: SHU_CONCERNS["polymorphic-no-adapter"] });
 /** What the counts line states once a drawn graph's records all go. */

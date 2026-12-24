@@ -5,7 +5,7 @@
  * offers on a passage, whose one input the reader fills in place. A call on a passage follows the record's link, which the view that
  * shows the record provides through RecordContext.
  */
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { LitElement } from "lit";
 import { LinkRelations, TAGGING_LABEL, noteAnnotation, type TAnnotationView } from "@haibun/core/lib/domains/resources.js";
 import { WAYPOINT_ENSURE_METHOD, WAYPOINT_OUTCOME_PARAM } from "@haibun/core/lib/steps/domains/waypoint-call.js";
@@ -13,7 +13,7 @@ import { RECORD_REL, type TCallLink } from "@haibun/core/lib/domains/hypermedia.
 import { ShuAnnotatedBody } from "./shu-annotated-body.js";
 import type { ShuStepCaller } from "./shu-step-caller.js";
 import { SHU_TAG } from "../../domains/elements.js";
-import { holdAnnotatorRedraws, runAnnotatorRedraws } from "../../test/jsdom-layout.js";
+import { holdAnnotatorRedraws } from "../../test/jsdom-layout.js";
 import { stepsShown, serveThePage, newPage, TestConduit } from "../../test/setup.js";
 import { catalogOf, declareRegistry } from "../../test/catalog-fixture.js";
 import { installAuthority, installConduit } from "../root.js";
@@ -66,9 +66,9 @@ describe("shu-annotated-body's taggings and calls on a passage", () => {
 	let followed: Array<{ method: string; params: Record<string, unknown> }>;
 	let body: ShuAnnotatedBody;
 
+	holdAnnotatorRedraws({ advancing: true });
 	beforeEach(async () => {
 		newPage();
-		holdAnnotatorRedraws({ advancing: true });
 		serveThePage();
 		installAuthority({ ...authorityPort(), may: () => true });
 		followed = [];
@@ -106,9 +106,6 @@ describe("shu-annotated-body's taggings and calls on a passage", () => {
 		];
 		host.appendChild(body);
 		await body.updateComplete;
-	});
-	afterEach(async () => {
-		await runAnnotatorRedraws();
 	});
 
 	/** Waits for the cards the rail places a frame after the body mounts. */

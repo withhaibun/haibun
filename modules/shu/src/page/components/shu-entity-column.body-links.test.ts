@@ -13,6 +13,7 @@ import { ShuEntityColumn } from "./shu-entity-column.js";
 import { SHU_TARGETS } from "../../domains/concern-targets.js";
 import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
 import { pathWithoutDocumentReason } from "@haibun/core/lib/mdld/derivations/link-resolution.js";
+import { SHU_TAG } from "../../domains/elements.js";
 
 const [NOTE, SURVEY] = ["Note", "SiteSurvey"];
 const META: TCatalogSpec = {
@@ -30,7 +31,7 @@ async function linksOf(content: string, mediaType: string) {
 	const column = document.body.appendChild(new ShuEntityColumn());
 	column.openProducts({ _type: NOTE, _summary: "n-1", id: "n-1", hasBody: [{ id: "b-1", content, mediaType }] });
 	await bodyRendered(column);
-	return [...(column.shadowRoot?.querySelectorAll(`${targetSelector(SHU_TARGETS["body-content"])} shu-ref`) ?? [])].map((ref) => [
+	return [...(column.shadowRoot?.querySelectorAll(`${targetSelector(SHU_TARGETS["body-content"])} ${SHU_TAG.REF}`) ?? [])].map((ref) => [
 		ref.getAttribute("kind"),
 		JSON.parse(ref.getAttribute("linkTarget") ?? "{}"),
 	]);

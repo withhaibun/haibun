@@ -217,7 +217,7 @@ describe("shu-graph-source passages", () => {
 	it("states that an empty pane doesn't hold axioms and links the step that reads a view's axioms into it", async () => {
 		const pane = document.body.appendChild(document.createElement(SHU_TAG.GRAPH_SOURCE)) as HTMLElement;
 		const step = await vi.waitFor(() => {
-			const found = pane.shadowRoot?.querySelector<HTMLElement>("shu-ref[kind='step']");
+			const found = pane.shadowRoot?.querySelector<HTMLElement>(`${SHU_TAG.REF}[kind='step']`);
 			if (found === null || found === undefined) throw new Error("the empty pane doesn't link a step yet");
 			return found;
 		});

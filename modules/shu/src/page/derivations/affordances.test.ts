@@ -6,6 +6,7 @@ import MonitorStepper from "../../monitor-stepper.js";
 import ShuStepper from "../../shu-stepper.js";
 import { contractProducts } from "@haibun/core/lib/contract.js";
 import type { TStepperStep } from "@haibun/core/lib/astepper.js";
+import { SHU_TAG } from "../../domains/elements.js";
 
 describe("parseAffordanceProduct", () => {
 	it("returns kind:none for an empty product", () => {
@@ -14,13 +15,13 @@ describe("parseAffordanceProduct", () => {
 	});
 
 	it("parses a component product, which names its pane in `_view`", () => {
-		const product = { [HYPERMEDIA.TYPE]: "view", [HYPERMEDIA.SUMMARY]: "Graph view", [HYPERMEDIA.COMPONENT]: "shu-polymorphic-graph-view", [HYPERMEDIA.VIEW]: "graph" };
-		expect(parseAffordanceProduct(product)).toEqual({ kind: "open-component", view: "graph", component: "shu-polymorphic-graph-view", label: "Graph view", products: product });
+		const product = { [HYPERMEDIA.TYPE]: "view", [HYPERMEDIA.SUMMARY]: "Graph view", [HYPERMEDIA.COMPONENT]: SHU_TAG.POLYMORPHIC_GRAPH_VIEW, [HYPERMEDIA.VIEW]: "graph" };
+		expect(parseAffordanceProduct(product)).toEqual({ kind: "open-component", view: "graph", component: SHU_TAG.POLYMORPHIC_GRAPH_VIEW, label: "Graph view", products: product });
 	});
 
 	it("opens the pane `_view` names, apart from the `id` the product's own data holds", () => {
-		const product = { [HYPERMEDIA.COMPONENT]: "shu-entity-column", [HYPERMEDIA.VIEW]: "Email", id: "email-42" };
-		expect(parseAffordanceProduct(product)).toMatchObject({ kind: "open-component", view: "Email", component: "shu-entity-column" });
+		const product = { [HYPERMEDIA.COMPONENT]: SHU_TAG.ENTITY_COLUMN, [HYPERMEDIA.VIEW]: "Email", id: "email-42" };
+		expect(parseAffordanceProduct(product)).toMatchObject({ kind: "open-component", view: "Email", component: SHU_TAG.ENTITY_COLUMN });
 	});
 
 	it("returns kind:none for a bare individual, since its type and id don't name a view to open", () => {
@@ -31,14 +32,14 @@ describe("parseAffordanceProduct", () => {
 	});
 
 	it("refuses a product that states its component or its pane without the other", () => {
-		expect(() => parseAffordanceProduct({ [HYPERMEDIA.COMPONENT]: "shu-polymorphic-graph-view" })).toThrow(affordanceAloneRefusal(HYPERMEDIA.COMPONENT));
+		expect(() => parseAffordanceProduct({ [HYPERMEDIA.COMPONENT]: SHU_TAG.POLYMORPHIC_GRAPH_VIEW })).toThrow(affordanceAloneRefusal(HYPERMEDIA.COMPONENT));
 		expect(() => parseAffordanceProduct({ [HYPERMEDIA.VIEW]: "graph" })).toThrow(affordanceAloneRefusal(HYPERMEDIA.VIEW));
 	});
 
 	it("unwraps a `{ products: <affordance> }` envelope", () => {
-		const inner = { [HYPERMEDIA.TYPE]: "view", [HYPERMEDIA.SUMMARY]: "Graph view", [HYPERMEDIA.COMPONENT]: "shu-polymorphic-graph-view", [HYPERMEDIA.VIEW]: "graph" };
+		const inner = { [HYPERMEDIA.TYPE]: "view", [HYPERMEDIA.SUMMARY]: "Graph view", [HYPERMEDIA.COMPONENT]: SHU_TAG.POLYMORPHIC_GRAPH_VIEW, [HYPERMEDIA.VIEW]: "graph" };
 		const product = { products: inner };
-		expect(parseAffordanceProduct(product)).toEqual({ kind: "open-component", view: "graph", component: "shu-polymorphic-graph-view", label: "Graph view", products: inner });
+		expect(parseAffordanceProduct(product)).toEqual({ kind: "open-component", view: "graph", component: SHU_TAG.POLYMORPHIC_GRAPH_VIEW, label: "Graph view", products: inner });
 	});
 });
 
@@ -55,9 +56,9 @@ describe("show* steps declare the products domain whose ui.component names their
 	// `ui` declaration. It adds `_component` and `_view` only for a domain that declares `ui.component`. These cases
 	// check the products domain of each step definition's contract.
 	const cases: Array<{ name: string; domain: string; steps: Record<string, unknown> }> = [
-		{ name: "showPolymorphicGraphView", domain: "shu-polymorphic-graph-view", steps: shu.steps },
-		{ name: "showMonitor", domain: "shu-monitor-column", steps: stepper.steps },
-		{ name: "showDocument", domain: "shu-document-column", steps: stepper.steps },
+		{ name: "showPolymorphicGraphView", domain: SHU_TAG.POLYMORPHIC_GRAPH_VIEW, steps: shu.steps },
+		{ name: "showMonitor", domain: SHU_TAG.MONITOR_COLUMN, steps: stepper.steps },
+		{ name: "showDocument", domain: SHU_TAG.DOCUMENT_COLUMN, steps: stepper.steps },
 	];
 
 	for (const { name, domain, steps } of cases) {

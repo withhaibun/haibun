@@ -18,6 +18,7 @@ import { safeHTML } from "../derivations/safe-html.js";
 import { newPage, stepsShown, refusalsIn } from "../../test/setup.js";
 import { catalogOf, declareRegistry, type TCatalogSpec } from "../../test/catalog-fixture.js";
 import type { TFileCall } from "../controllers/catalog-controller.js";
+import { SHU_TAG } from "../../domains/elements.js";
 
 /** The calls the page made the file's reader follow, as the reference derived them from its type's declaration. */
 const fileReads = vi.hoisted(() => ({ calls: [] as TFileCall[], refuse: undefined as unknown }));
@@ -43,7 +44,7 @@ const FILE_SPEC: TCatalogSpec = { types: ["File"], links: { File: { content: { m
 async function openReference(markup: TemplateResult, readsBytes = true): Promise<ShuRef> {
 	const host = document.body.appendChild(document.createElement("div"));
 	render(markup, host);
-	const ref = host.querySelector("shu-ref") as ShuRef | null;
+	const ref = host.querySelector(SHU_TAG.REF) as ShuRef | null;
 	if (ref === null) throw new Error("the template doesn't render a reference");
 	await ref.updateComplete;
 	if (readsBytes)
@@ -61,7 +62,7 @@ describe("<shu-ref>", () => {
 		document.body.appendChild(host);
 		render(recordRef({ persistedAs: "Task", id: "t1" }, "the first"), host);
 		render(recordRef({ persistedAs: "Task", id: "t2" }, "the second"), host);
-		const ref = host.querySelector("shu-ref") as ShuRef | null;
+		const ref = host.querySelector(SHU_TAG.REF) as ShuRef | null;
 		if (ref === null) throw new Error("the template doesn't render a reference");
 		await ref.updateComplete;
 		const shown = ref.shadowRoot;
@@ -78,7 +79,7 @@ describe("<shu-ref>", () => {
 		expect(span?.textContent).toContain(CHECK_YES);
 		expect(span?.textContent).toContain("Renew permit");
 		expect(span?.textContent).not.toContain("succeeded");
-		const ref = span?.querySelector("shu-ref");
+		const ref = span?.querySelector(SHU_TAG.REF);
 		expect(ref).not.toBeNull();
 		expect(ref?.getAttribute("kind")).toBe("step");
 	});

@@ -7,7 +7,7 @@ import { catalogOf, declareRegistry, declareSpec } from "../../test/catalog-fixt
 import { installConduit } from "../root.js";
 import { RefusedCall } from "@haibun/core/lib/rpc-wire.js";
 import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
-import { describe, it, expect, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, beforeEach } from "vitest";
 import { noPresenterRefusal, ShuEntityColumn } from "./shu-entity-column.js";
 import type { ShuRecordSteps } from "./shu-record-steps.js";
 import { SHU_CONCERNS, SHU_TARGETS } from "../../domains/concern-targets.js";
@@ -16,21 +16,11 @@ import { readingKey } from "@haibun/core/lib/records/derivations/bodies.js";
 import { Access, DOMAIN_ANNOTATIONS, noteAnnotation, SOURCE_DIGEST } from "@haibun/core/lib/domains/resources.js";
 import { HYPERMEDIA } from "@haibun/core/lib/domains/protocol.js";
 import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
+import { holdAnnotatorRedraws } from "../../test/jsdom-layout.js";
 
 type Body = { id: string; content: string; mediaType: string; representations?: Array<{ mediaType: string; content: string }> };
 
-/** Longer than the text annotator's redraw debounce, which a removed view's annotator still runs. */
-const ANNOTATOR_SETTLE_MS = 50;
-
-if (typeof globalThis.requestAnimationFrame === "undefined") {
-	globalThis.requestAnimationFrame = (cb: FrameRequestCallback) => setTimeout(cb, 0) as unknown as number;
-	globalThis.cancelAnimationFrame = (id: number) => clearTimeout(id);
-}
-
-// Each test removes its views and waits for the annotator's last redraw, so a redraw doesn't run once jsdom has ended.
-afterEach(async () => {
-	await new Promise((resolve) => setTimeout(resolve, ANNOTATOR_SETTLE_MS));
-});
+holdAnnotatorRedraws({ advancing: true });
 
 const render = async (type: string, fields: Record<string, unknown>, bodies: Body[]): Promise<string> => {
 	const el = document.body.appendChild(new ShuEntityColumn());
@@ -239,7 +229,7 @@ describe("annotations presented with the record", () => {
 			}),
 		);
 		const el = await openWithAnnotatableBody([NOTE]);
-		const steps = el.shadowRoot?.querySelector("shu-record-steps");
+		const steps = el.shadowRoot?.querySelector(SHU_TAG.RECORD_STEPS);
 		if (steps === null || steps === undefined) throw new Error("the column doesn't offer the record's steps");
 		steps.setAttribute("label", "File");
 		(steps as unknown as { links: Record<string, unknown> }).links = { annotations: { method, params: { label: "File", id: "f1" }, summary: "Get annotations", invoke: "direct" } };

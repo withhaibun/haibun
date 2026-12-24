@@ -8,23 +8,23 @@
 import { LitVirtualizer } from "@lit-labs/virtualizer/LitVirtualizer.js";
 import { VisibilityChangedEvent } from "@lit-labs/virtualizer/events.js";
 import { html } from "lit";
-import { vi } from "vitest";
+import { afterEach, beforeEach, vi } from "vitest";
 
 const REDRAW_TIMERS = ["setTimeout", "clearTimeout", "requestAnimationFrame", "cancelAnimationFrame"] as const;
 
 /**
- * Holds the text annotator's redraws on a clock the test runs. The annotator draws from a timer and then an animation frame, and its
- * destroy() doesn't cancel them, so a redraw left on the real clock runs after the test's document is gone and fails there. `advancing`
- * moves the clock with real time, for a test that waits on what a redraw shows.
+ * Holds the text annotator's redraws on a clock each test of the suite runs. The annotator draws from a timer and then an animation frame, and its
+ * destroy() doesn't cancel them, so a redraw left on the real clock runs after the test's document is gone and fails there. After each test the views
+ * are removed and the redraws they left, some behind a promise, run while their document exists. `advancing` moves the clock with real time, for a
+ * suite that waits on what a redraw shows.
  */
 export function holdAnnotatorRedraws({ advancing = false } = {}): void {
-	vi.useFakeTimers({ toFake: [...REDRAW_TIMERS], shouldAdvanceTime: advancing });
-}
-
-/** Runs the redraws a removed body left pending, some behind a promise, while the document they draw in exists, then restores the clock. */
-export async function runAnnotatorRedraws(): Promise<void> {
-	await vi.runAllTimersAsync();
-	vi.useRealTimers();
+	beforeEach(() => void vi.useFakeTimers({ toFake: [...REDRAW_TIMERS], shouldAdvanceTime: advancing }));
+	afterEach(async () => {
+		document.body.replaceChildren();
+		await vi.runAllTimersAsync();
+		vi.useRealTimers();
+	});
 }
 
 class StubResizeObserver {

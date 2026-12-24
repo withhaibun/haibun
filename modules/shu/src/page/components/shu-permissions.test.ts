@@ -16,6 +16,7 @@ import { Access, AccessQueryLevelSchema, PRINCIPAL_LABEL } from "@haibun/core/li
 import { appAccessLevel, selectAccessLevel } from "../controllers/view-query-controller.js";
 import { levelsChosen } from "../derivations/access.js";
 import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
+import { SHU_TAG } from "../../domains/elements.js";
 
 const PAGE = "did:key:zDnaePage";
 const held: TAuthority = {
@@ -27,7 +28,7 @@ const held: TAuthority = {
 
 /** The records this view offers a way to, by the name each is shown under. */
 const refTexts = (el: ShuPermissions, kind?: string): string[] =>
-	Array.from(el.shadowRoot?.querySelectorAll(kind ? `shu-ref[kind="${kind}"]` : "shu-ref") ?? []).map((r) => r.getAttribute("text") ?? "");
+	Array.from(el.shadowRoot?.querySelectorAll(kind ? `${SHU_TAG.REF}[kind="${kind}"]` : SHU_TAG.REF) ?? []).map((r) => r.getAttribute("text") ?? "");
 
 async function panel(authority = held) {
 	pageHolding(authority);
@@ -48,13 +49,13 @@ describe("what a reader may do here", () => {
 
 	it("shows the key this page signs as, which is what a holder delegates to", async () => {
 		const el = await panel();
-		expect(el.shadowRoot?.querySelector("shu-page-key")?.getAttribute("controller")).toBe(PAGE);
+		expect(el.shadowRoot?.querySelector(SHU_TAG.PAGE_KEY)?.getAttribute("controller")).toBe(PAGE);
 	});
 
 	it("opens what a reader holds as the record of the delegation that granted it, which leads on to what that was delegated from", async () => {
 		const delegation = { persistedAs: "Capability", id: "urn:uuid:page-delegation" };
 		const el = await panel({ ...held, grantedBy: { "Instance:read": delegation, "note.grant": delegation } });
-		const link = Array.from(el.shadowRoot?.querySelectorAll("shu-ref") ?? []).find((r) => r.getAttribute("text") === "Instance:read");
+		const link = Array.from(el.shadowRoot?.querySelectorAll(SHU_TAG.REF) ?? []).find((r) => r.getAttribute("text") === "Instance:read");
 		expect(link?.getAttribute("kind"), "the ordinary way a record opens here").toBe("entity");
 		expect(link?.getAttribute("linkTarget"), "the delegation the reader acts under").toContain("urn:uuid:page-delegation");
 		expect(refTexts(el, "entity"), "and every action it holds leads there").toEqual(expect.arrayContaining(["Instance:read", "note.grant"]));

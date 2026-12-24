@@ -39,7 +39,7 @@ describe("shu-entity-column claims", () => {
 	let handle: TShuTestHandle;
 	beforeEach(() => {
 		endPage();
-		if (!customElements.get("shu-spinner")) customElements.define("shu-spinner", class extends HTMLElement {});
+		if (!customElements.get(SHU_TAG.SPINNER)) customElements.define(SHU_TAG.SPINNER, class extends HTMLElement {});
 		handle = setupShuTest({ dispatch: taskDispatch(CLAIMS) });
 		clearStoredFields(SHU_TAG.ENTITY_COLUMN);
 	});
@@ -120,7 +120,7 @@ describe("shu-entity-column assumed field", () => {
 	let handle: TShuTestHandle;
 	beforeEach(() => {
 		endPage();
-		if (!customElements.get("shu-spinner")) customElements.define("shu-spinner", class extends HTMLElement {});
+		if (!customElements.get(SHU_TAG.SPINNER)) customElements.define(SHU_TAG.SPINNER, class extends HTMLElement {});
 		handle = setupShuTest({ dispatch: taskDispatch([]) });
 	});
 	afterEach(() => handle.teardown());
@@ -144,7 +144,7 @@ describe("shu-entity-column passage of an edited Body", () => {
 	let handle: TShuTestHandle;
 	beforeEach(() => {
 		endPage();
-		if (!customElements.get("shu-spinner")) customElements.define("shu-spinner", class extends HTMLElement {});
+		if (!customElements.get(SHU_TAG.SPINNER)) customElements.define(SHU_TAG.SPINNER, class extends HTMLElement {});
 		const reads = quotedTaskReads("the digest of an earlier text of b1");
 		handle = setupShuTest({ dispatch: makeEntityDispatch({ entity: reads, claims: () => [], concerns: catalogOf(QUOTED_TASK_SPEC) }) });
 	});

@@ -19,6 +19,7 @@ import type { ShuTypeColumn } from "./shu-type-column.js";
 import type { ShuThreadColumn } from "./shu-thread-column.js";
 import type { ShuUnification } from "./shu-unification.js";
 import "./shu-unification.js";
+import { SHU_TAG } from "../../domains/elements.js";
 
 /** A read's step, as the show steps step describes it. */
 const read = (stepperName: string, stepName: string) => ({
@@ -72,7 +73,7 @@ const VIEWS: Array<[string, () => Promise<TView>, boolean]> = [
 	[
 		"the filter column",
 		async () => {
-			const view = document.body.appendChild(document.createElement("shu-filter-column")) as ShuFilterColumn;
+			const view = document.body.appendChild(document.createElement(SHU_TAG.FILTER_COLUMN)) as ShuFilterColumn;
 			await view.openFiltered("folder", "INBOX", EMAIL);
 			return view;
 		},
@@ -81,7 +82,7 @@ const VIEWS: Array<[string, () => Promise<TView>, boolean]> = [
 	[
 		"the type column",
 		async () => {
-			const view = document.body.appendChild(document.createElement("shu-type-column")) as ShuTypeColumn;
+			const view = document.body.appendChild(document.createElement(SHU_TAG.TYPE_COLUMN)) as ShuTypeColumn;
 			await view.open(EMAIL);
 			return view;
 		},
@@ -90,13 +91,13 @@ const VIEWS: Array<[string, () => Promise<TView>, boolean]> = [
 	[
 		"the thread column",
 		async () => {
-			const view = document.body.appendChild(document.createElement("shu-thread-column")) as ShuThreadColumn;
+			const view = document.body.appendChild(document.createElement(SHU_TAG.THREAD_COLUMN)) as ShuThreadColumn;
 			await view.open(EMAIL, MESSAGE);
 			return view;
 		},
 		false,
 	],
-	["the Unification view", async () => document.body.appendChild(document.createElement("shu-unification")) as ShuUnification, false],
+	["the Unification view", async () => document.body.appendChild(document.createElement(SHU_TAG.UNIFICATION)) as ShuUnification, false],
 ];
 
 describe("a refused read", () => {

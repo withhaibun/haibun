@@ -17,6 +17,7 @@ import { describe, it, expect, beforeEach } from "vitest";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
 import { HARVEST_MEMBERS, harvested, harvestChatViewLd, invalidSummaryRefusal, SUMMARY_MISMATCH_SAID } from "./context-harvest.js";
 import { activePane } from "../../root.js";
+import { SHU_TAG } from "../../../domains/elements.js";
 
 type TView = HTMLElement & { summarizeForContext(): unknown | null };
 
@@ -85,7 +86,7 @@ describe("the harvest rejects a non-conformant summary with an error that names 
 	/** A pane whose `label` is also its columnKey. The `activePane` signal holds a pane's columnKey, so a test marks the
 	 *  pane active by `activePane.set(label)`. The harvester reads the active pane from that signal alone, as with the real strip. */
 	const pane = (label: string, ...children: Element[]): HTMLElement => {
-		const p = document.createElement("shu-column-pane");
+		const p = document.createElement(SHU_TAG.COLUMN_PANE);
 		p.setAttribute("label", label);
 		p.dataset.columnKey = label;
 		for (const c of children) p.appendChild(c);
@@ -93,7 +94,7 @@ describe("the harvest rejects a non-conformant summary with an error that names 
 	};
 
 	it("names the view whose summary the schema rejects, and doesn't truncate the summary", () => {
-		const strip = document.createElement("shu-column-strip");
+		const strip = document.createElement(SHU_TAG.COLUMN_STRIP);
 		strip.appendChild(pane("bad", view("shu-bad-view", { "@id": "view:bad", totalItems: "many", items: [{ at: 0 }] })));
 		document.body.appendChild(strip);
 		activePane.set("bad");
@@ -106,8 +107,8 @@ describe("the harvest rejects a non-conformant summary with an error that names 
 	});
 
 	it("bounds the members a view sends in the harvest to the members a page carries", () => {
-		const strip = document.createElement("shu-column-strip");
-		strip.appendChild(pane("only", view("shu-polymorphic-graph-view", collection(HARVEST_MEMBERS + 10))));
+		const strip = document.createElement(SHU_TAG.COLUMN_STRIP);
+		strip.appendChild(pane("only", view(SHU_TAG.POLYMORPHIC_GRAPH_VIEW, collection(HARVEST_MEMBERS + 10))));
 		document.body.appendChild(strip);
 		activePane.set("only");
 		const block = itemAt(harvestChatViewLd(document, Access.private) as Array<{ items: unknown[] }>, 0);

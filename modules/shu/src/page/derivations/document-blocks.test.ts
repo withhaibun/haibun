@@ -9,7 +9,7 @@ import { describe, it, expect } from "vitest";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
 import { splitDocumentBlocks, finalizeBlocks, blocksByEvent, blockIndexForHeading, type TArtifactResolver, type TDocBlock } from "./document-blocks.js";
 import { renderRefBody } from "./markdown-render.js";
-import { screenshotLabel } from "../../domains/elements.js";
+import { screenshotLabel, SHU_TAG } from "../../domains/elements.js";
 import { NO_HTML, type TSafeHtml } from "./safe-html.js";
 
 /** A test's markup, as the document's generator and the column's resolver make it. */
@@ -78,7 +78,7 @@ describe("finalizeBlocks", () => {
 		const row = tpl.content.firstElementChild as Element;
 		expect(row.className).toBe("thumb-row");
 		// A holder as the grid child would nest a step's frames in one cell, so every child must be a frame.
-		expect(Array.from(row.children).map((c) => c.tagName.toLowerCase())).toEqual(["shu-artifact-frame", "shu-artifact-frame", "shu-artifact-frame"]);
+		expect(Array.from(row.children).map((c) => c.tagName.toLowerCase())).toEqual([SHU_TAG.ARTIFACT_FRAME, SHU_TAG.ARTIFACT_FRAME, SHU_TAG.ARTIFACT_FRAME]);
 	});
 	it("names each screenshot by its position among the page's, counted from 1", () => {
 		const html = markup(
@@ -86,7 +86,7 @@ describe("finalizeBlocks", () => {
 		);
 		const tpl = document.createElement("template");
 		tpl.innerHTML = itemAt(finalizeBlocks(splitDocumentBlocks(html), resolver, NO_PAGE), 0).html;
-		expect(Array.from(tpl.content.querySelectorAll("shu-artifact-frame img")).map((img) => img.getAttribute("alt"))).toEqual([1, 2, 3].map(screenshotLabel));
+		expect(Array.from(tpl.content.querySelectorAll(`${SHU_TAG.ARTIFACT_FRAME} img`)).map((img) => img.getAttribute("alt"))).toEqual([1, 2, 3].map(screenshotLabel));
 	});
 	it("spreads a multi-artifact holder (one step, several screenshots) into one tile per frame", () => {
 		const out = finalizeBlocks(splitDocumentBlocks(markup(`<div class="feature-artifacts" data-ids="img1,img2"></div>`)), resolver, NO_PAGE);
@@ -106,7 +106,7 @@ describe("finalizeBlocks", () => {
 		const out = finalizeBlocks(splitDocumentBlocks(html), () => named, NO_PAGE);
 		const tpl = document.createElement("template");
 		tpl.innerHTML = itemAt(out, 1).html;
-		expect(Array.from(tpl.content.querySelectorAll("shu-artifact-frame")).map((f) => f.getAttribute("data-step-id"))).toEqual(["0.1.1"]);
+		expect(Array.from(tpl.content.querySelectorAll(SHU_TAG.ARTIFACT_FRAME)).map((f) => f.getAttribute("data-step-id"))).toEqual(["0.1.1"]);
 	});
 	it("does not merge thumbnails separated by a non-thumbnail block", () => {
 		const html = markup(`<div class="feature-artifacts" data-ids="img1"></div><div class="log-row" data-id="s">step</div><div class="feature-artifacts" data-ids="img2"></div>`);

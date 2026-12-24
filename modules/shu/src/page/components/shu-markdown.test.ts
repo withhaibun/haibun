@@ -13,6 +13,7 @@ import { markdownTpl } from "./shu-markdown.js";
 import type { ShuRef } from "./shu-ref-element.js";
 import type { TFileCall } from "../controllers/catalog-controller.js";
 import type { ShuMarkdown } from "./shu-markdown.js";
+import { SHU_TAG } from "../../domains/elements.js";
 
 /** The address the page shows a file's bytes at, and the calls the text's image made. */
 const fileReads = vi.hoisted(() => ({ calls: [] as TFileCall[] }));
@@ -43,7 +44,7 @@ async function renderMarkdown(text: string): Promise<ShuMarkdown> {
 	const host = document.body.appendChild(document.createElement("div"));
 	render(html`${markdownTpl(text)}`, host);
 	await rendererLoaded();
-	const markdown = host.querySelector("shu-markdown") as ShuMarkdown | null;
+	const markdown = host.querySelector(SHU_TAG.MARKDOWN) as ShuMarkdown | null;
 	if (markdown === null) throw new Error("the template doesn't render a markdown text");
 	await markdown.updateComplete;
 	return markdown;
@@ -54,7 +55,7 @@ const renderedHtml = async (text: string): Promise<string> => {
 	const host = document.body.appendChild(document.createElement("div"));
 	render(html`${markdownTpl(text)}`, host);
 	await rendererLoaded();
-	const markdown = host.querySelector("shu-markdown") as (HTMLElement & { updateComplete?: Promise<unknown> }) | null;
+	const markdown = host.querySelector(SHU_TAG.MARKDOWN) as (HTMLElement & { updateComplete?: Promise<unknown> }) | null;
 	await markdown?.updateComplete;
 	return markdown?.shadowRoot?.innerHTML ?? "";
 };
@@ -82,7 +83,7 @@ describe("a markdown text that names an image", () => {
 
 	it("shows the image the link names, read through the file it names", async () => {
 		const markdown = await renderMarkdown("A goal ![the shot](#File:docs%2Fshot.png) closes.");
-		const ref = markdown.shadowRoot?.querySelector("shu-ref") as ShuRef | null;
+		const ref = markdown.shadowRoot?.querySelector(SHU_TAG.REF) as ShuRef | null;
 		expect(ref, "the image is the page's one reference component").not.toBeNull();
 		expect(ref?.getAttribute("inline-image")).toBe("true");
 		expect(JSON.parse(ref?.getAttribute("linktarget") ?? "null")).toEqual({ persistedAs: "File", id: "docs/shot.png" });

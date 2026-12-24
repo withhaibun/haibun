@@ -14,7 +14,7 @@ import { SCOPE } from "../../domains/current-subject.js";
 import { followPaneLink } from "../../components/ref-navigation.js";
 import { ChatMessageSchema, FORK_CONTROLS, ROLE_TITLE, ShuChatMessage } from "./shu-chat-message.js";
 import { rendererLoaded } from "../../controllers/markdown-renderer-controller.js";
-import { SHU_EVENT } from "../../../domains/elements.js";
+import { SHU_EVENT, SHU_TAG } from "../../../domains/elements.js";
 import "../../components/shu-ref-element.js";
 import { NOTE_LABEL, PRINCIPAL_LABEL } from "@haibun/core/lib/domains/resources.js";
 import { REF_DENOTES } from "@haibun/core/lib/domains/references.js";
@@ -52,7 +52,7 @@ async function rendered(message: Record<string, unknown>): Promise<ShuChatMessag
 }
 
 const carried = (el: HTMLElement) =>
-	[...el.querySelectorAll(`${targetSelector(SHU_TARGETS["chat-carries"])} shu-ref`)].map((ref) => ({
+	[...el.querySelectorAll(`${targetSelector(SHU_TARGETS["chat-carries"])} ${SHU_TAG.REF}`)].map((ref) => ({
 		kind: ref.getAttribute("kind"),
 		target: JSON.parse(ref.getAttribute("linkTarget") ?? "{}"),
 	}));
@@ -76,7 +76,7 @@ describe("the order a chat message reads in", () => {
 		const calls = [{ name: "GraphStepper-getIndividual", ok: true, record: { persistedAs: "ToolCall", id: "tcall-1" }, performer: MODEL }];
 		const el = await rendered({ id: "m1", role: "llm", text: "an answer", status: "completed", context: ["Email -> total -> 1"], calls });
 		const [context, called] = [SHU_TARGETS["chat-context"], SHU_TARGETS["chat-calls"]].map((id) => el.querySelector<HTMLDetailsElement>(targetSelector(id)));
-		const answer = el.querySelector(".chat-text");
+		const answer = el.querySelector(targetSelector(SHU_TARGETS["chat-text"]));
 		expect(context?.querySelector("summary")?.textContent, "the context counts its lines").toBe("Context (1)");
 		expect(called?.querySelector("summary")?.textContent, "and the calls count apart from it").toBe("Calls (1)");
 		expect([context?.open, called?.open], "each closed").toEqual([false, false]);
@@ -122,7 +122,7 @@ describe("what a question carries", () => {
 	it("opens the linked record without selecting the question", async () => {
 		const el = await rendered({ id: "q1", role: "user", text: "what is this", turn: "question-0.1.2", recordId: "question-0.1.2", bundle: BUNDLE });
 		const opened = followPaneRequests();
-		el.querySelector(`${targetSelector(SHU_TARGETS["chat-carries"])} shu-ref`)
+		el.querySelector(`${targetSelector(SHU_TARGETS["chat-carries"])} ${SHU_TAG.REF}`)
 			?.shadowRoot?.querySelector("a")
 			?.click();
 		expect(opened.requested).toEqual([{ paneType: "entity", persistedAs: "Email", id: "a@test.com" }]);
@@ -137,7 +137,7 @@ describe("what a question carries", () => {
 		const message = el.querySelector<HTMLElement>(".msg");
 		expect(message?.tabIndex, "the message takes the focus").toBe(0);
 		const press = (target: Element) => target.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, composed: true }));
-		press(el.querySelector(`${targetSelector(SHU_TARGETS["chat-carries"])} shu-ref`) as Element);
+		press(el.querySelector(`${targetSelector(SHU_TARGETS["chat-carries"])} ${SHU_TAG.REF}`) as Element);
 		expect(scopeEntry(currentSubjectState.get(), SCOPE.actionsBar), "Enter on a nested reference doesn't select the question").toBeNull();
 		press(message as Element);
 		expect(scopeEntry(currentSubjectState.get(), SCOPE.actionsBar)?.record, "Enter on the message selects it").toEqual({ id: "question-0.1.2", label: "Note" });
@@ -183,7 +183,7 @@ describe("a question's controls", () => {
 describe("the records a message names", () => {
 	const TOOL_CALL = "ToolCall";
 	const [CALL_ID, CALLED] = ["tcall-1", "GraphStepper-getIndividualWithEdges"];
-	const refs = (root: ParentNode) => [...root.querySelectorAll("shu-ref")].map((ref) => [ref.getAttribute("kind"), JSON.parse(ref.getAttribute("linkTarget") ?? "{}")]);
+	const refs = (root: ParentNode) => [...root.querySelectorAll(SHU_TAG.REF)].map((ref) => [ref.getAttribute("kind"), JSON.parse(ref.getAttribute("linkTarget") ?? "{}")]);
 
 	beforeEach(() => {
 		declareSpec({
@@ -216,7 +216,7 @@ describe("the records a message names", () => {
 				[REF_DENOTES.individual, performer],
 			]),
 		);
-		expect([...within(SHU_TARGETS["chat-calls"]).querySelectorAll("shu-ref")].map((ref) => ref.textContent)).toEqual([
+		expect([...within(SHU_TARGETS["chat-calls"]).querySelectorAll(SHU_TAG.REF)].map((ref) => ref.textContent)).toEqual([
 			`${CHECK_YES} ${CALLED}`,
 			"call record",
 			MODEL.id,
@@ -227,10 +227,10 @@ describe("the records a message names", () => {
 		const performers = within(SHU_TARGETS["chat-calls"]).querySelectorAll(targetSelector(SHU_TARGETS["chat-call-performer"]));
 		expect(performers, "each call links the agent that performed it").toHaveLength(calls.length);
 		const opened = followPaneRequests();
-		within(SHU_TARGETS["chat-calls"]).querySelector('shu-ref[kind="step"]')?.shadowRoot?.querySelector("a")?.click();
+		within(SHU_TARGETS["chat-calls"]).querySelector(`${SHU_TAG.REF}[kind="step"]`)?.shadowRoot?.querySelector("a")?.click();
 		expect(opened.requested).toEqual([{ paneType: "step", method: CALLED }]);
 		opened.stop();
 		expect(refs(within(SHU_TARGETS["chat-context"]))).toEqual([[REF_DENOTES.individual, { persistedAs: NOTE_LABEL, id: "ask-1" }]]);
-		expect((el.querySelector("shu-spinner") as HTMLElement & { status?: string }).status).toBe(CALLED);
+		expect((el.querySelector(SHU_TAG.SPINNER) as HTMLElement & { status?: string }).status).toBe(CALLED);
 	});
 });

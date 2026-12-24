@@ -18,6 +18,7 @@ import { authorityPort } from "../authority/controllers/page-authority-controlle
 import { SHU_TARGETS } from "../../domains/concern-targets.js";
 import { barModeLabel } from "../derivations/step-input.js";
 import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
+import { SHU_TAG } from "../../domains/elements.js";
 
 const WIDGET = "Widget";
 const PASSAGE = "the passage a reader selects";
@@ -37,7 +38,7 @@ customElements.define("test-field-column", ShuFieldColumn);
 
 /** The control of `concern` among the offers the pane floats at a selected passage, or null where it offers none. */
 function offer<E extends HTMLElement = HTMLElement>(pane: ShuColumnPane, concern: "selection-ask" | "selection-annotate" | "selection-compose-input"): E | null {
-	const offers = pane.shadowRoot?.querySelector("shu-selection-offers")?.shadowRoot as ShadowRoot | undefined;
+	const offers = pane.shadowRoot?.querySelector(SHU_TAG.SELECTION_OFFERS)?.shadowRoot as ShadowRoot | undefined;
 	return offers?.querySelector<E>(targetSelector(SHU_TARGETS[concern])) ?? null;
 }
 
@@ -150,7 +151,7 @@ describe("a column's offers on a selected passage", () => {
 		});
 		const field = await openNoteField(pane);
 		typeNote(field, NOTE);
-		const offers = pane.shadowRoot?.querySelector<ShuSelectionOffers>("shu-selection-offers");
+		const offers = pane.shadowRoot?.querySelector<ShuSelectionOffers>(SHU_TAG.SELECTION_OFFERS);
 		if (offers === null || offers === undefined) throw new Error("the pane doesn't hold the offers of its column");
 		await offers.updateComplete; // the release of the reader's key reaches the pane, which reads it as a settled selection
 		expect(offer<HTMLInputElement>(pane, "selection-compose-input")?.value, "the field stays open with the note the reader is writing").toBe(NOTE);
@@ -165,7 +166,7 @@ describe("a column's offers on a selected passage", () => {
 			if (offer(pane, "selection-annotate") === null) throw new Error("the column offers no annotation of the passage");
 		});
 		const field = await openNoteField(pane);
-		const offers = pane.shadowRoot?.querySelector("shu-selection-offers");
+		const offers = pane.shadowRoot?.querySelector(SHU_TAG.SELECTION_OFFERS);
 		expect(offers?.shadowRoot?.activeElement, "the field the reader writes in is the focused element").toBe(field);
 	});
 
@@ -199,13 +200,13 @@ describe("a column's offers on a selected passage", () => {
 		await vi.waitFor(() => {
 			if (offer(pane, "selection-annotate") === null) throw new Error("the column offers no annotation of the passage");
 		});
-		const popoverBefore = pane.shadowRoot?.querySelector("shu-selection-offers")?.shadowRoot?.querySelector("[popover]");
+		const popoverBefore = pane.shadowRoot?.querySelector(SHU_TAG.SELECTION_OFFERS)?.shadowRoot?.querySelector("[popover]");
 		const field = await openNoteField(pane);
-		const popoverAfter = pane.shadowRoot?.querySelector("shu-selection-offers")?.shadowRoot?.querySelector("[popover]");
+		const popoverAfter = pane.shadowRoot?.querySelector(SHU_TAG.SELECTION_OFFERS)?.shadowRoot?.querySelector("[popover]");
 		expect(popoverAfter, "one popover container stays mounted across offers and compose").toBe(popoverBefore);
 		typeNote(field, NOTE);
 		field.dispatchEvent(new FocusEvent("blur"));
-		const offers = pane.shadowRoot?.querySelector<ShuSelectionOffers>("shu-selection-offers");
+		const offers = pane.shadowRoot?.querySelector<ShuSelectionOffers>(SHU_TAG.SELECTION_OFFERS);
 		if (offers === null || offers === undefined) throw new Error("the pane doesn't hold the offers of its column");
 		await offers.updateComplete;
 		expect(offer<HTMLInputElement>(pane, "selection-compose-input")?.value, "blur does not discard the typed note").toBe(NOTE);
@@ -231,7 +232,7 @@ describe("a column's offers on a selected passage", () => {
 		typeNote(field, "a note the record won't hold");
 		field.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, composed: true }));
 		await vi.waitFor(() => {
-			const controls = pane.shadowRoot?.querySelector("shu-selection-offers");
+			const controls = pane.shadowRoot?.querySelector(SHU_TAG.SELECTION_OFFERS);
 			expect(controls && refusalsIn(controls), "the refusal beside the passage").toHaveLength(1);
 		});
 		expect(offer<HTMLInputElement>(pane, "selection-compose-input")?.value, "the note stays for the reader to correct").toBe("a note the record won't hold");
@@ -241,7 +242,7 @@ describe("a column's offers on a selected passage", () => {
 		selectPassage(column, PASSAGE);
 		await vi.waitFor(() => expect(offer(pane, "selection-ask")).not.toBeNull());
 		selectPassage(column, " ");
-		const offers = pane.shadowRoot?.querySelector<ShuSelectionOffers>("shu-selection-offers");
+		const offers = pane.shadowRoot?.querySelector<ShuSelectionOffers>(SHU_TAG.SELECTION_OFFERS);
 		if (offers === null || offers === undefined) throw new Error("the pane doesn't hold the offers of its column");
 		await offers.updateComplete;
 		expect(offer(pane, "selection-ask")).toBeNull();
@@ -259,7 +260,7 @@ describe("a column's offers on a selected passage", () => {
 		empty.openProducts({ name: "another passage" });
 		await empty.updateComplete;
 		selectPassage(empty, "another passage");
-		const offers = blank.shadowRoot?.querySelector<ShuSelectionOffers>("shu-selection-offers");
+		const offers = blank.shadowRoot?.querySelector<ShuSelectionOffers>(SHU_TAG.SELECTION_OFFERS);
 		if (offers === null || offers === undefined) throw new Error("the pane doesn't hold the offers of its column");
 		await offers.updateComplete;
 		expect(offer(blank, "selection-ask"), "a column that shows no record offers no ask").toBeNull();

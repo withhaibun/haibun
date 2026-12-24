@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import { ServerUnreachable } from "@haibun/core/lib/rpc-wire.js";
 import { openPage, type TOpenPageScope } from "./open-page.js";
 import type { TPageAuthority } from "../authority/pipelines/page-authority.js";
+import { SHU_TAG } from "../../domains/elements.js";
 
 const AUTHORITY: TPageAuthority = { controller: "did:key:zReader", delegations: [], records: undefined, withoutDelegation: [] };
 
@@ -23,7 +24,7 @@ function scopeWith(over: Partial<TOpenPageScope>): { scope: TOpenPageScope; call
 		},
 		connect: () => void calls.push("connect"),
 		followTurns: () => void calls.push("turns"),
-		viewsShown: () => Promise.resolve(["shu-monitor-column"]),
+		viewsShown: () => Promise.resolve([SHU_TAG.MONITOR_COLUMN]),
 		pageBuild: () => "haibun 4.0.0, page code built 2026-09-30T12:00:00.000Z",
 		...over,
 	};
@@ -33,7 +34,7 @@ function scopeWith(over: Partial<TOpenPageScope>): { scope: TOpenPageScope; call
 describe("opening the page", () => {
 	it("reads the reader's authority before actuality's steps, connects the stream, and shows actuality's views to a reader without an address", async () => {
 		const { scope, calls } = scopeWith({});
-		expect(await openPage(scope)).toEqual({ status: "opened", shown: ["shu-monitor-column"] });
+		expect(await openPage(scope)).toEqual({ status: "opened", shown: [SHU_TAG.MONITOR_COLUMN] });
 		expect(calls).toEqual(["authority", "steps", "connect", "turns"]);
 	});
 
@@ -54,7 +55,7 @@ describe("opening the page", () => {
 
 	it("opens a page that carries a record without the site's registry, and fails one whose steps fail otherwise", async () => {
 		const unreachable = scopeWith({ carried: true, readSteps: () => Promise.reject(new ServerUnreachable("showSteps", new Error("not served"))) });
-		expect(await openPage(unreachable.scope)).toEqual({ status: "opened", shown: ["shu-monitor-column"] });
+		expect(await openPage(unreachable.scope)).toEqual({ status: "opened", shown: [SHU_TAG.MONITOR_COLUMN] });
 		expect(unreachable.calls, "a carried page doesn't read authority or connect a stream").toEqual([]);
 		const broken = scopeWith({ carried: true, readSteps: () => Promise.reject(new Error("the record's registry doesn't match its schema")) });
 		expect((await openPage(broken.scope)).status).toBe("failed");

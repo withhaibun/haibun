@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { SHU_ATTR } from "../../../domains/elements.js";
+import { SHU_ATTR, SHU_TAG } from "../../../domains/elements.js";
 /**
  * The accessible document: the same draw feed every renderer gets, read as semantic HTML. These pin the reading
  * (type groups, or ONE time-ordered list in a lane view), the two-way wiring (activate opens, focus highlights),
@@ -461,7 +461,7 @@ describe("the steps of the active record", () => {
 		renderer.draw({ nodes, links });
 		renderer.mark();
 		expect(region.querySelector(`[${SHU_ATTR.ARIA_CURRENT}="true"]`)?.getAttribute("data-node-id"), "the reading states the active node").toBe("c1");
-		expect([...region.querySelectorAll("shu-record-steps")], "the reading holds no steps of its own; the record's column offers them").toEqual([]);
+		expect([...region.querySelectorAll(SHU_TAG.RECORD_STEPS)], "the reading holds no steps of its own; the record's column offers them").toEqual([]);
 		region.querySelector<HTMLButtonElement>(`[data-node-id="c1"]`)?.click();
 		expect(onActivate).toHaveBeenCalledWith("c1");
 	});

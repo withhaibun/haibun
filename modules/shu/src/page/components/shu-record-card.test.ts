@@ -147,7 +147,7 @@ describe("a selected card's counts", () => {
 	});
 
 	function mount(model: TCardModel, selected: boolean): Promise<ShuRecordCard> {
-		return mounted(document.createElement("shu-record-card") as ShuRecordCard, { model, selected });
+		return mounted(document.createElement(SHU_TAG.RECORD_CARD) as ShuRecordCard, { model, selected });
 	}
 	/** The counts of a card, which its counts element shows. */
 	const countsView = (card: ShuRecordCard) => card.shadowRoot?.querySelector(SHU_TAG.RECORD_COUNTS);

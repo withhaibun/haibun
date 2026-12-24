@@ -9,6 +9,7 @@ import { SHU_TARGETS } from "../../domains/concern-targets.js";
 import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
 import { MEDIA_TYPE } from "@haibun/core/lib/domains/media-types.js";
 import { declareSpec } from "../../test/catalog-fixture.js";
+import { SHU_TAG } from "../../domains/elements.js";
 
 const BODY = "the body a reader copies";
 const ACTION = "Action";
@@ -19,7 +20,7 @@ describe("shu-entity-column copying its body", () => {
 	let handle: TShuTestHandle;
 	beforeEach(() => {
 		endPage();
-		if (!customElements.get("shu-spinner")) customElements.define("shu-spinner", class extends HTMLElement {});
+		if (!customElements.get(SHU_TAG.SPINNER)) customElements.define(SHU_TAG.SPINNER, class extends HTMLElement {});
 		Object.defineProperty(navigator, "clipboard", { value: { writeText: vi.fn(async () => undefined) }, configurable: true });
 		const task = { "@id": "t1", title: "a task", hasBody: [{ id: "t1-body", mediaType: "text/plain", content: BODY }] };
 		const body = { "@id": "t1-body", mediaType: "text/plain", content: BODY };

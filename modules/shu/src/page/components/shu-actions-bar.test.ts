@@ -99,7 +99,7 @@ describe("the actions bar reads the page's state", () => {
 		await bar.updateComplete;
 		return bar;
 	};
-	const searchLine = (bar: TBar) => bar.shadowRoot?.querySelector<HTMLInputElement>(".text-search") as HTMLInputElement;
+	const searchLine = (bar: TBar) => bar.shadowRoot?.querySelector<HTMLInputElement>(targetSelector(SHU_TARGETS["text-search"])) as HTMLInputElement;
 
 	it("selects the mode a slash command names, and the mode control follows", async () => {
 		const bar = await openBar();
@@ -107,7 +107,7 @@ describe("the actions bar reads the page's state", () => {
 		await settle();
 		await bar.updateComplete;
 		expect(bar.state.mode).toBe("ask");
-		expect(bar.shadowRoot?.querySelector<HTMLSelectElement>(".mode-select")?.value, "the mode control shows the mode").toBe("ask");
+		expect(bar.shadowRoot?.querySelector<HTMLSelectElement>(targetSelector(SHU_TARGETS["mode-select"]))?.value, "the mode control shows the mode").toBe("ask");
 	});
 
 	it("doesn't offer the ask on a page that carries a record of actuality, which has no deployment to send a turn to", async () => {
@@ -115,14 +115,14 @@ describe("the actions bar reads the page's state", () => {
 		const bar = await openBar();
 		await settle();
 		await bar.updateComplete;
-		const modes = [...(bar.shadowRoot?.querySelector<HTMLSelectElement>(".mode-select")?.options ?? [])].map((option) => option.value);
+		const modes = [...(bar.shadowRoot?.querySelector<HTMLSelectElement>(targetSelector(SHU_TARGETS["mode-select"]))?.options ?? [])].map((option) => option.value);
 		expect(modes).toEqual(["search", "step"]);
 	});
 
 	it("focuses the input line of the mode a reader chooses: the question draft, the step selector, then the search text", async () => {
 		const bar = await openBar();
 		const choose = async (mode: string): Promise<void> => {
-			const select = bar.shadowRoot?.querySelector<HTMLSelectElement>(".mode-select") as HTMLSelectElement;
+			const select = bar.shadowRoot?.querySelector<HTMLSelectElement>(targetSelector(SHU_TARGETS["mode-select"])) as HTMLSelectElement;
 			select.value = mode;
 			select.dispatchEvent(new Event("change"));
 			await settle();
@@ -141,7 +141,7 @@ describe("the actions bar reads the page's state", () => {
 
 	it("names its mode control and its search line by the fields their schemas describe", async () => {
 		const bar = await openBar();
-		expect(bar.shadowRoot?.querySelector(".mode-select")?.getAttribute("aria-label"), "the mode control").toBe(fieldLabel(ActionsBarSchema.shape.mode));
+		expect(bar.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["mode-select"]))?.getAttribute("aria-label"), "the mode control").toBe(fieldLabel(ActionsBarSchema.shape.mode));
 		expect(searchLine(bar).getAttribute("aria-label"), "the search line").toBe(fieldLabel(ViewQuerySchema.shape.q));
 	});
 
@@ -152,7 +152,7 @@ describe("the actions bar reads the page's state", () => {
 		await bar.updateComplete;
 		const ask = bar.shadowRoot?.querySelector(SHU_TAG.ASK) as HTMLElement & { updateComplete: Promise<unknown> };
 		await ask.updateComplete;
-		pressEnterWith(ask.shadowRoot?.querySelector(".chat-input") as HTMLTextAreaElement, "/search the dough");
+		pressEnterWith(ask.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["chat-input"])) as HTMLTextAreaElement, "/search the dough");
 		await settle();
 		await bar.updateComplete;
 		expect(bar.state.mode).toBe("search");
@@ -245,7 +245,9 @@ describe("the actions bar reads the page's state", () => {
 		await bar.updateComplete;
 		expect(ask?.hasAttribute(SHU_ATTR.SHOW_CONTROLS)).toBe(true);
 		await settle();
-		ask?.shadowRoot?.querySelector(".chat-input")?.dispatchEvent(new CustomEvent(SHU_EVENT.STATE_CHANGE, { detail: { showControls: false }, bubbles: true, composed: true }));
+		ask?.shadowRoot
+			?.querySelector(targetSelector(SHU_TARGETS["chat-input"]))
+			?.dispatchEvent(new CustomEvent(SHU_EVENT.STATE_CHANGE, { detail: { showControls: false }, bubbles: true, composed: true }));
 		expect(bar.hasAttribute(SHU_ATTR.SHOW_CONTROLS)).toBe(true);
 		ask?.shadowRoot?.querySelector<HTMLButtonElement>('[aria-label="Question settings"]')?.click();
 		expect(bar.hasAttribute(SHU_ATTR.SHOW_CONTROLS)).toBe(false);

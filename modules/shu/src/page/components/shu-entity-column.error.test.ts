@@ -19,6 +19,7 @@ import { pageConcern } from "../../domains/concern-targets.js";
 import { PAGE_BUNDLE_JS } from "../../domains/serving.js";
 import { setPageBundleUrl } from "../domains/view-script.js";
 import { OPEN_ADDRESS } from "../domains/refusal.js";
+import { SHU_TAG } from "../../domains/elements.js";
 
 describe("shu-entity-column error surfacing", () => {
 	beforeEach(() => {
@@ -27,7 +28,7 @@ describe("shu-entity-column error surfacing", () => {
 		installServedConduit("", requiredActionOf, heldOwnRootActions);
 		serveThePage();
 		installCarriedEventStream();
-		if (!customElements.get("shu-spinner")) customElements.define("shu-spinner", class extends HTMLElement {});
+		if (!customElements.get(SHU_TAG.SPINNER)) customElements.define(SHU_TAG.SPINNER, class extends HTMLElement {});
 		// 422 + {error} mirrors a server actionNotOK response.
 		globalThis.fetch = (input: unknown): Promise<Response> => {
 			const url = typeof input === "string" ? input : input instanceof URL ? input.href : (input as Request).url;
@@ -45,7 +46,7 @@ describe("shu-entity-column error surfacing", () => {
 		await el.open("did:example:pookie", "Issuer");
 		await el.updateComplete;
 		expect(refusalsIn(el), "the site's refusal, through the refusal view").toMatchObject([{ error: expect.stringContaining("Issuer not found: did:example:pookie") }]);
-		expect(el.shadowRoot?.querySelector("shu-spinner"), "no wait stands once the read ended").toBeNull();
+		expect(el.shadowRoot?.querySelector(SHU_TAG.SPINNER), "no wait stands once the read ended").toBeNull();
 	});
 
 	it("hands on the remedy the site's refusal carries", async () => {

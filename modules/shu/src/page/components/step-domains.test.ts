@@ -261,7 +261,7 @@ describe("step domains", () => {
 		);
 		const section = () => host.querySelector<HTMLDetailsElement>(`details${targetSelector(SHU_TARGETS["domain-chain-findings"])}`);
 		expect(section()?.querySelector("summary")?.textContent).toBe(`${FINDINGS_SAID} (4)`);
-		const refs = [...(section()?.querySelectorAll(`${targetSelector(SHU_TARGETS["domain-chain-finding"])} shu-ref`) ?? [])].map((ref) => [
+		const refs = [...(section()?.querySelectorAll(`${targetSelector(SHU_TARGETS["domain-chain-finding"])} ${SHU_TAG.REF}`) ?? [])].map((ref) => [
 			ref.getAttribute("kind"),
 			JSON.parse(ref.getAttribute("linkTarget") ?? "{}"),
 		]);

@@ -13,6 +13,8 @@ import { ASKING } from "../ask/components/chat-pane.test-fake.js";
 import { ShuEntityColumn } from "./shu-entity-column.js";
 import { ShuColumnPane } from "./shu-column-pane.js";
 import { recordIri } from "@haibun/core/lib/records/derivations/record-iri.js";
+import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
+import { SHU_TARGETS } from "../../domains/concern-targets.js";
 
 const ACTION = "Action";
 const TASK = { persistedAs: ACTION, id: "next" };
@@ -23,7 +25,7 @@ describe("a task's states in its view", () => {
 	let taskStates: TTaskStatesOfRead;
 	beforeEach(() => {
 		endPage();
-		if (!customElements.get("shu-spinner")) customElements.define("shu-spinner", class extends HTMLElement {});
+		if (!customElements.get(SHU_TAG.SPINNER)) customElements.define(SHU_TAG.SPINNER, class extends HTMLElement {});
 		const entity = () => ({
 			vertex: { "@id": recordIri(ACTION, TASK.id), id: TASK.id },
 			edges: [],
@@ -44,7 +46,8 @@ describe("a task's states in its view", () => {
 		pane.applyTapAction("inspect");
 		await el.open(TASK.id, ACTION);
 		await vi.waitFor(() => {
-			if (el.shadowRoot?.querySelector(".entity-header, .entity-content") === null) throw new Error("the record isn't shown yet");
+			if (el.shadowRoot?.querySelector(`${targetSelector(SHU_TARGETS["entity-stub"])}, ${targetSelector(SHU_TARGETS["entity-details"])}`) === null)
+				throw new Error("the record isn't shown yet");
 		});
 		await el.updateComplete;
 		return pane;
@@ -62,7 +65,7 @@ describe("a task's states in its view", () => {
 		expect(states.textContent).toContain(`${TASK_STATE.open}, ${TASK_STATE.blocked}`);
 		const waitsFor = pane.shadowRoot?.querySelector(".task-waits-for");
 		expect(waitsFor?.textContent).toContain(FIRST.id);
-		expect(JSON.parse(waitsFor?.querySelector("shu-ref")?.getAttribute("linkTarget") ?? "null"), "the record it waits for is a link to it").toEqual(FIRST);
+		expect(JSON.parse(waitsFor?.querySelector(SHU_TAG.REF)?.getAttribute("linkTarget") ?? "null"), "the record it waits for is a link to it").toEqual(FIRST);
 	});
 
 	it("states nothing for a record that holds no task state, or a held copy that didn't read them", async () => {

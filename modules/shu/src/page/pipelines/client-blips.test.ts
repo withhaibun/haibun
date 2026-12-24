@@ -3,7 +3,7 @@ import "fake-indexeddb/auto";
 import { describe, it, expect, beforeEach, vi, afterEach } from "vitest";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
 import type { TLink } from "../domains/links.js";
-import { CLIENT_RING } from "../../domains/elements.js";
+import { CLIENT_RING, SHU_TAG } from "../../domains/elements.js";
 import { flushClientBlips, undeliveredBatchRefusal } from "./client-blips.js";
 import { pageBlipChannel, recordClientBlip } from "../controllers/blip-controller.js";
 import { carryAnActuality, openReportingPage, setupShuTest, type TShuTestHandle, newPage } from "../../test/setup.js";
@@ -48,7 +48,7 @@ describe("recording in the browser: the page holds occurrences and sends them in
 	});
 
 	it("doesn't send a request per occurrence, so a view can record an occurrence every frame", async () => {
-		for (let i = 0; i < 60; i++) recordClientBlip("haibun.shu.view.thumb_resize", i, { view: "shu-virtual-column" });
+		for (let i = 0; i < 60; i++) recordClientBlip("haibun.shu.view.thumb_resize", i, { view: SHU_TAG.VIRTUAL_COLUMN });
 		expect(sent).toEqual([]);
 		await vi.runAllTimersAsync();
 		expect(sent).toHaveLength(1);

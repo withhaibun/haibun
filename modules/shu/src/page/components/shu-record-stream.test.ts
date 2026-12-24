@@ -51,7 +51,7 @@ const note = (id: string, under: string[], card: Partial<TCardProjection> = {}) 
 });
 
 async function mount(layout: "cards" | "thread", records: Record<string, unknown>[]): Promise<ShuRecordStream> {
-	const stream = document.createElement("shu-record-stream") as ShuRecordStream;
+	const stream = document.createElement(SHU_TAG.RECORD_STREAM) as ShuRecordStream;
 	stream.concern = NOTE;
 	stream.layout = layout;
 	document.body.appendChild(stream);
@@ -71,7 +71,7 @@ async function settle(stream: ShuRecordStream): Promise<void> {
 /** The counts a card shows, through the element that renders them. */
 const countsOf = (card: ShuRecordCard): ShuRecordCounts | null | undefined => card.shadowRoot?.querySelector<ShuRecordCounts>(SHU_TAG.RECORD_COUNTS);
 
-const cardsOf = (stream: ShuRecordStream): ShuRecordCard[] => Array.from(stream.shadowRoot?.querySelectorAll("shu-record-card") ?? []) as ShuRecordCard[];
+const cardsOf = (stream: ShuRecordStream): ShuRecordCard[] => Array.from(stream.shadowRoot?.querySelectorAll(SHU_TAG.RECORD_CARD) ?? []) as ShuRecordCard[];
 /** Returns the id of each card the stream shows, in order, after the depth of its record in its thread. */
 const shown = (stream: ShuRecordStream): string[] => cardsOf(stream).map((card) => `${"·".repeat(card.place?.visualDepth ?? 0)}${card.model?.address.id}`);
 const within = (card: ShuRecordCard, selector: string): HTMLElement => {
@@ -195,7 +195,7 @@ describe("the records of the index as cards and threads", () => {
 	it("selects the card of a record that was active before the stream was given its type, as at a reload with the record's column open", async () => {
 		currentSubjectState.set(INITIAL_SUBJECT);
 		dispatchSubjectEvent({ type: "activate", scope: SCOPE.page, entry: entryOf([anIndividual(NOTE_LABEL, "bb")], "private") });
-		const stream = document.body.appendChild(document.createElement("shu-record-stream") as ShuRecordStream);
+		const stream = document.body.appendChild(document.createElement(SHU_TAG.RECORD_STREAM) as ShuRecordStream);
 		stream.layout = "thread";
 		await stream.updateComplete;
 		stream.concern = NOTE;

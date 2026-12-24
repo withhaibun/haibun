@@ -44,8 +44,8 @@ import { PANE_ATTACH } from "../controllers/pane-controller.js";
 import { ShuStepDefinition } from "./shu-step-definition.js";
 import { refOf } from "../derivations/markdown.js";
 import { providedGraphScope } from "../../test/setup.js";
-import { SHU_TARGETS } from "../../domains/concern-targets.js";
-import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
+import { SHU_TARGETS, SHU_CONCERNS } from "../../domains/concern-targets.js";
+import { targetSelector, concernSelector } from "@haibun/core/lib/domains/domain-definition.js";
 import { REFUSAL_CAUSE, causeSaid } from "@haibun/core/lib/domains/refusal.js";
 import { requestRemedy } from "@haibun/core/lib/rpc-wire.js";
 import { requiredActionOf } from "../controllers/registry-controller.js";
@@ -167,9 +167,9 @@ describe("shu-unification", () => {
 			{ [UNIFICATION_PARAM.GOAL]: undefined, [UNIFICATION_PARAM.WAYPOINT]: undefined, [UNIFICATION_PARAM.CRITERION]: undefined, [UNIFICATION_PARAM.PLAN]: undefined },
 			PageHash.HASH_WRITE.replacement,
 		);
-		if (!customElements.get("shu-spinner")) {
+		if (!customElements.get(SHU_TAG.SPINNER)) {
 			class FakeSpinner extends HTMLElement {}
-			customElements.define("shu-spinner", FakeSpinner);
+			customElements.define(SHU_TAG.SPINNER, FakeSpinner);
 		}
 		declareFakeGraphPresenter({}, []);
 	});
@@ -186,7 +186,7 @@ describe("shu-unification", () => {
 		expect(goalsSection(panel)?.open, "the section of goals is closed until a reader opens it").toBe(false);
 		await openGoal(panel, "g");
 		expect(root?.querySelector(targetSelector(SHU_TARGETS["goal-facts"]("g")))?.textContent).toContain("fact-1");
-		expect(root?.querySelector("shu-spinner")).toBeNull();
+		expect(root?.querySelector(SHU_TAG.SPINNER)).toBeNull();
 	});
 
 	it("renders a goal's description as its domain's declaration before the page reads actuality's steps", async () => {
@@ -233,7 +233,7 @@ describe("shu-unification", () => {
 		const stepLabels = Array.from(panel.shadowRoot?.querySelectorAll(".plan-steps li") ?? []).map((li) => li.textContent);
 		expect(stepLabels.some((t) => t.includes("issue report"))).toBe(true);
 		expect(stepLabels.some((t) => t.includes("issue a report"))).toBe(true);
-		expect(panel.shadowRoot?.querySelectorAll(".start-path").length).toBe(2);
+		expect(panel.shadowRoot?.querySelectorAll(concernSelector({ concern: SHU_CONCERNS["start-path"] })).length).toBe(2);
 	});
 
 	it("links each plan step to the step as actuality declares it, which its pane opens", async () => {
@@ -245,7 +245,7 @@ describe("shu-unification", () => {
 			goals: [{ domain: "report", description: "Audit report", resolution: { verdict: "unknown", goal: "report", factIds: [], plans: [plan] } }],
 		});
 		await openGoal(panel, "report");
-		const ref = panel.shadowRoot?.querySelector(".plan-steps li shu-ref");
+		const ref = panel.shadowRoot?.querySelector(`.plan-steps li ${SHU_TAG.REF}`);
 		const read = refOf(ref?.getAttribute("kind"), JSON.parse(ref?.getAttribute("linkTarget") ?? "{}"));
 		const pane = read === undefined ? undefined : desiredPaneFor(read);
 		expect(pane).toEqual({ paneType: "step", method: ISSUE.method });
@@ -268,7 +268,7 @@ describe("shu-unification", () => {
 			received.push(e.detail as TStepChoose);
 		}) as EventListener);
 		await openGoal(panel, "report");
-		const startBtn = panel.shadowRoot?.querySelector(".start-path") as HTMLButtonElement;
+		const startBtn = panel.shadowRoot?.querySelector(concernSelector({ concern: SHU_CONCERNS["start-path"] })) as HTMLButtonElement;
 		startBtn.click();
 		const last = received[received.length - 1];
 		expect(last?.method).toBe("Issue-issueReport");
@@ -409,7 +409,7 @@ describe("shu-unification", () => {
 		await openGoal(panel, "permit");
 		expect(panel.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["goal-facts"]("permit")))?.textContent).toContain("fact-1");
 		expect(entryPart(panel.shadowRoot, targetSelector(SHU_TARGETS.goal("permit")), "detail")).toContain(RUN_AGAIN_SAID);
-		expect(panel.shadowRoot?.querySelectorAll(".start-path").length).toBe(1);
+		expect(panel.shadowRoot?.querySelectorAll(concernSelector({ concern: SHU_CONCERNS["start-path"] })).length).toBe(1);
 	});
 
 	it("lists each feature of the suite's runs once beneath its config, as its latest run left it, and states why only where its run didn't pass or ran for a change", async () => {
@@ -532,7 +532,7 @@ describe("shu-unification", () => {
 		document.body.appendChild(panel);
 		await applied(panel);
 		const card = panel.shadowRoot?.querySelector(targetSelector(SHU_TARGETS.waypoint(rule.outcome)));
-		const caller = card?.querySelector("shu-step-caller");
+		const caller = card?.querySelector(SHU_TAG.STEP_CALLER);
 		expect([caller?.getAttribute("step"), caller?.getAttribute("params")]).toEqual([rule.method, JSON.stringify(rule.args)]);
 		expect(card?.querySelector(targetSelector(SHU_TARGETS["waypoint-unwatched"](rule.outcome)))).toBeNull();
 		expect(card?.querySelector(targetSelector(SHU_TARGETS["waypoint-state"](rule.outcome)))).toBeNull();
@@ -558,7 +558,7 @@ describe("shu-unification", () => {
 			paramSlots: ["id"],
 		});
 		const panel = await offeredPanel({ waypoints: [ruleOf("first lists {id}"), ruleOf("second lists {id}")] });
-		expect(panel.shadowRoot?.querySelectorAll("shu-step-caller").length, "no rule draws a form").toBe(0);
+		expect(panel.shadowRoot?.querySelectorAll(SHU_TAG.STEP_CALLER).length, "no rule draws a form").toBe(0);
 		const action = requiredActionOf(ENSURE.method);
 		expect(refusalsIn(panel)).toMatchObject([{ refused: { cause: REFUSAL_CAUSE.lacksAction, action }, remedy: requestRemedy(action ?? "") }]);
 	});
@@ -631,7 +631,7 @@ describe("shu-unification", () => {
 		const sections = [...(root?.querySelectorAll("details") ?? [])].map((details) => details.getAttribute("data-concern-key"));
 		expect(sections.slice(0, 3), "the requirements lead").toEqual(["TestRequirement", TEST_CASE_KIND.watchedStatement, TEST_CASE_KIND.feature]);
 		const entry = targetSelector(SHU_TARGETS["unification-criterion"](recordCriterionAddress(row)));
-		expect(root?.querySelector(`${entry} shu-ref`)?.getAttribute("linkTarget")).toBe(JSON.stringify({ persistedAs: row.persistedAs, id: row.id }));
+		expect(root?.querySelector(`${entry} ${SHU_TAG.REF}`)?.getAttribute("linkTarget")).toBe(JSON.stringify({ persistedAs: row.persistedAs, id: row.id }));
 		expect(root?.querySelector(targetSelector(SHU_TARGETS["unification-criterion-state"](recordCriterionAddress(row))))?.textContent).toContain(VERDICT.unknown);
 		expect(entryPart(root, entry, "said"), "a requirement names the tests its verdict is judged by").toBe(`${TESTED_BY_SAID} the door, tests/config.json /features/hang.feature`);
 		const part = root?.querySelector<HTMLAnchorElement>(targetSelector(SHU_TARGETS["unification-part"](recordCriterionAddress(featureCase))));
@@ -683,7 +683,7 @@ describe("shu-unification", () => {
 		await applied(offered);
 		const unplanned = offered.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["unification-unplanned"]));
 		expect(unplanned?.textContent).toContain(producedDirectlySaid("Other:x"));
-		expect(unplanned?.querySelector("shu-ref")?.textContent, "a step that produces one is linked").toContain(produces);
+		expect(unplanned?.querySelector(SHU_TAG.REF)?.textContent, "a step that produces one is linked").toContain(produces);
 	});
 
 	it("heads each section with the ontology its criteria hold under: the requirements' types ⊑ earl:TestRequirement, a kind ∈ earl:TestCase", async () => {
@@ -691,7 +691,7 @@ describe("shu-unification", () => {
 		const panel = await offeredPanel({ requirementClasses: ["Action", "Row"], goals: [unknownGoal("g")] }, { requirements: [row], tests: [] });
 		const summary = (facet: string) => panel.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["unification-facet"](facet)))?.querySelector("summary");
 		expect(summary("TestRequirement")?.textContent).toBe(`Requirements Action, Row ⊑ ${EARL_TEST_REQUIREMENT} (1): 1 unknown`);
-		const types = [...(summary("TestRequirement")?.querySelectorAll("shu-ref") ?? [])].map((ref) => JSON.parse(ref.getAttribute("linkTarget") ?? "{}"));
+		const types = [...(summary("TestRequirement")?.querySelectorAll(SHU_TAG.REF) ?? [])].map((ref) => JSON.parse(ref.getAttribute("linkTarget") ?? "{}"));
 		expect(types, "each type links its view, which states its axioms").toEqual([{ domain: "Action" }, { domain: "Row" }]);
 		const term = (facet: string) =>
 			summary(facet)
@@ -727,7 +727,7 @@ describe("shu-unification", () => {
 		expect(entryPart(root, wholeEntry, "subject"), "a requirement states its type where several types' records are requirements, and its task states").toContain(
 			TASK_STATE.blocked,
 		);
-		expect(JSON.parse(root?.querySelector(`${wholeEntry} shu-ref`)?.getAttribute("linkTarget") ?? "{}")).toEqual({ domain: "Action" });
+		expect(JSON.parse(root?.querySelector(`${wholeEntry} ${SHU_TAG.REF}`)?.getAttribute("linkTarget") ?? "{}")).toEqual({ domain: "Action" });
 		const badge = root?.querySelector<HTMLButtonElement>(`${targetSelector(SHU_TARGETS["unification-criterion-state"](wholeAt))}`);
 		expect(badge?.getAttribute("data-copy"), "a badge copies its mark, its state and why").toBe(badgeSaid(VERDICT.unknown, "build is unknown"));
 		const opened = vi.fn();

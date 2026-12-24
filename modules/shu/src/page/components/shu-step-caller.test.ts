@@ -5,7 +5,7 @@
  * form's values without a call, a step the site refuses shows the site's refusal, and a result's rows read as one table.
  */
 import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
-import { ADD_ROW_LABEL, CALL_OUTCOME, REMOVE_ROW_LABEL, RERUN_LABEL, SHU_ATTR } from "../../domains/elements.js";
+import { ADD_ROW_LABEL, CALL_OUTCOME, REMOVE_ROW_LABEL, RERUN_LABEL, SHU_ATTR, SHU_TAG } from "../../domains/elements.js";
 import { REASONING_TASK } from "@haibun/core/lib/records/domains/claim.js";
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { buildConcernCatalog, type TConcernCatalog } from "@haibun/core/lib/domains/hypermedia.js";
@@ -113,7 +113,7 @@ function siteAnswering(answer: (method: string, params: unknown) => Response): (
 /** A caller of `step`, once it has read the step's definition from the page's registry and drawn its form. */
 async function aCaller(step: TStepSpec, attributes: Record<string, string> = {}, concerns?: TConcernCatalog, values: Record<string, string> = {}): Promise<ShuStepCaller> {
 	declareRegistry(concerns === undefined ? stepsShown([step]) : stepsShown([step], {}, concerns));
-	const caller = document.createElement("shu-step-caller") as ShuStepCaller;
+	const caller = document.createElement(SHU_TAG.STEP_CALLER) as ShuStepCaller;
 	caller.setAttribute("step", step.method);
 	for (const [name, value] of Object.entries(attributes)) caller.setAttribute(name, value);
 	caller.values = values;
@@ -225,7 +225,7 @@ describe("shu-step-caller", () => {
 			inputSchema: { type: "object", properties: { note: { type: "object", properties: { id: { type: "string" } }, required: ["id"] } }, required: ["note"] },
 		};
 		const caller = await aCaller(READ_NOTE, {}, buildConcernCatalog(domains, []), { note: "note-not-yet-stored" });
-		const combo = caller.shadowRoot?.querySelector("shu-combobox") as (HTMLElement & { updateComplete: Promise<unknown> }) | null;
+		const combo = caller.shadowRoot?.querySelector(SHU_TAG.COMBOBOX) as (HTMLElement & { updateComplete: Promise<unknown> }) | null;
 		if (!combo) throw new Error("the reference parameter doesn't render a picker");
 		await combo.updateComplete;
 		expect(combo.shadowRoot?.querySelector<HTMLInputElement>(".combo-input")?.value).toBe("note-not-yet-stored");
@@ -244,7 +244,7 @@ describe("shu-step-caller", () => {
 			return rpcAnswer({}, 200);
 		});
 		declareRegistry(stepsShown([INDIVIDUAL_IS_A, GRAPH_QUERY], {}, concerns));
-		const caller = document.createElement("shu-step-caller") as ShuStepCaller;
+		const caller = document.createElement(SHU_TAG.STEP_CALLER) as ShuStepCaller;
 		caller.setAttribute("step", INDIVIDUAL_IS_A.method);
 		document.body.appendChild(caller);
 		await new Promise((resolve) => setTimeout(resolve, 0));
@@ -259,7 +259,7 @@ describe("shu-step-caller", () => {
 		select.dispatchEvent(new Event("change"));
 		await new Promise((resolve) => setTimeout(resolve, 0));
 		await caller.updateComplete;
-		const combo = caller.shadowRoot?.querySelector("shu-combobox") as (HTMLElement & { options: { value: string; label: string }[] }) | null;
+		const combo = caller.shadowRoot?.querySelector(SHU_TAG.COMBOBOX) as (HTMLElement & { options: { value: string; label: string }[] }) | null;
 		if (!combo) throw new Error("the address's id doesn't render a picker");
 		expect([combo.getAttribute("concern"), combo.getAttribute("concern-key")]).toEqual([SHU_CONCERNS["step-input"], "individual-is-a-0-address-id"]);
 		expect(
@@ -294,7 +294,7 @@ describe("shu-step-caller", () => {
 			return rpcAnswer({ vertices: [{ "@type": label, id: `${label}-1`, title: label, generatedAtTime: "2026-11-06T00:00:00Z" }], edges: [], total: 1, saturated: false }, 200);
 		};
 		declareRegistry(stepsShown([INDIVIDUAL_IS_A, GRAPH_QUERY], {}, concerns));
-		const caller = document.createElement("shu-step-caller") as ShuStepCaller;
+		const caller = document.createElement(SHU_TAG.STEP_CALLER) as ShuStepCaller;
 		caller.setAttribute("step", INDIVIDUAL_IS_A.method);
 		document.body.appendChild(caller);
 		const choose = async (label: string) => {
@@ -307,7 +307,7 @@ describe("shu-step-caller", () => {
 			select.dispatchEvent(new Event("change"));
 			await vi.waitFor(() => expect(answers.has(label)).toBe(true));
 		};
-		const offered = () => (caller.shadowRoot?.querySelector("shu-combobox") as (HTMLElement & { options: { value: string }[] }) | null)?.options.map(({ value }) => value);
+		const offered = () => (caller.shadowRoot?.querySelector(SHU_TAG.COMBOBOX) as (HTMLElement & { options: { value: string }[] }) | null)?.options.map(({ value }) => value);
 		await choose(NOTE);
 		await choose(OTHER);
 		answers.get(OTHER)?.();
@@ -472,7 +472,7 @@ describe("shu-step-caller", () => {
 			return rpcAnswer({ members: [{ persistedAs: "SeqPath", id: "step-1" }], total: 1 }, 200);
 		});
 		declareRegistry(stepsShown([SOME, MEMBERS], { "class-expression": { ui: { preview: { method: StepMethodSchema.parse(MEMBERS.method), param: "expression" } } } }));
-		const caller = document.createElement("shu-step-caller") as ShuStepCaller;
+		const caller = document.createElement(SHU_TAG.STEP_CALLER) as ShuStepCaller;
 		caller.setAttribute("step", SOME.method);
 		caller.values = { expression: "SeqPath" };
 		document.body.appendChild(caller);
@@ -530,7 +530,7 @@ describe("shu-step-caller", () => {
 		expect(concern("step-details")?.textContent, "the structures are in the disclosure").toContain("annotations");
 		expect(root?.textContent).not.toContain("_seqPath");
 		expect(
-			[...(root?.querySelectorAll("shu-ref") ?? [])].map((ref) => ref.getAttribute("linkTarget")),
+			[...(root?.querySelectorAll(SHU_TAG.REF) ?? [])].map((ref) => ref.getAttribute("linkTarget")),
 			"the step's record is a link",
 		).toContain(JSON.stringify(record));
 	});
@@ -622,7 +622,7 @@ describe("shu-step-caller", () => {
 
 	it("draws a declared step the page may not call as the refusal of the action it lacks, with the request of that action as its remedy", async () => {
 		declareRegistry(stepsShown([{ method: "Lists-open", stepperName: "Lists", stepName: "open", pattern: "open {list}", paramDomains: { list: "string" }, callable: false }]));
-		const caller = document.createElement("shu-step-caller") as ShuStepCaller;
+		const caller = document.createElement(SHU_TAG.STEP_CALLER) as ShuStepCaller;
 		caller.setAttribute("step", "Lists-open");
 		document.body.appendChild(caller);
 		await new Promise((resolve) => setTimeout(resolve, 0));
@@ -633,7 +633,7 @@ describe("shu-step-caller", () => {
 
 	it("refuses to draw a step that actuality doesn't declare", async () => {
 		declareRegistry(stepsShown([]));
-		const caller = document.createElement("shu-step-caller") as ShuStepCaller;
+		const caller = document.createElement(SHU_TAG.STEP_CALLER) as ShuStepCaller;
 		caller.setAttribute("step", "Absent-step");
 		document.body.appendChild(caller);
 		await new Promise((resolve) => setTimeout(resolve, 0));

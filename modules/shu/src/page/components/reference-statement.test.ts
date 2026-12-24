@@ -11,6 +11,7 @@ import { catalogOf } from "../../test/catalog-fixture.js";
 import { getAvailableSteps } from "../controllers/registry-controller.js";
 import { REFERENCE_MARK_STYLE } from "../derivations/status-mark.js";
 import { MAY_ARRIVE_SAID, referenceTpl } from "./reference-statement.js";
+import { SHU_TAG } from "../../domains/elements.js";
 
 const ACTION = "Action";
 const ROW = { persistedAs: ACTION, id: "lane-mdld" };
@@ -34,14 +35,14 @@ describe("the statement of a reference", () => {
 		if (statement === null) throw new Error("the statement of the reference isn't drawn");
 		return statement;
 	};
-	const linked = (statement: Element) => [...statement.querySelectorAll("shu-ref")].map((ref) => JSON.parse(ref.getAttribute("linkTarget") ?? "null"));
+	const linked = (statement: Element) => [...statement.querySelectorAll(SHU_TAG.REF)].map((ref) => JSON.parse(ref.getAttribute("linkTarget") ?? "null"));
 
 	it("names the record, the record that refers to it and the document that declares it, with the remedy that opens the document, and no refusal", () => {
 		const statement = drawn(declared(false));
 		expect(linked(statement)).toEqual([ROW, PARENT, DOCUMENT, DOCUMENT]);
 		expect(statement.querySelector(concernSelector(pageConcern("reference-remedy")))?.getAttribute("linkTarget")).toBe(JSON.stringify(DOCUMENT));
 		expect(statement.textContent).toContain(REFERENCE_MARK_STYLE.icon);
-		expect(statement.querySelector("shu-refusal")).toBeNull();
+		expect(statement.querySelector(SHU_TAG.REFUSAL)).toBeNull();
 	});
 
 	it("opens the type's records where no link names a document", () => {

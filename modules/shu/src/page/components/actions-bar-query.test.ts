@@ -11,6 +11,8 @@ import { SHU_EVENT, SHU_TAG } from "../../domains/elements.js";
 import { viewQuery } from "../controllers/view-query-controller.js";
 import { HASH_WRITE } from "../controllers/hash-controller.js";
 import { setupShuTest, type TShuTestHandle } from "../../test/setup.js";
+import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
+import { SHU_TARGETS } from "../../domains/concern-targets.js";
 
 async function aQueryPage(hash = "") {
 	history.replaceState(null, "", hash || location.pathname);
@@ -50,7 +52,7 @@ describe("the actions bar's search mode", () => {
 	it("commits typed text once typing rests, and records the search once while it is the newest entry", async () => {
 		const { host, searched, searches } = await aQueryPage();
 		vi.useFakeTimers();
-		const input = host.querySelector<HTMLInputElement>(".text-search") as HTMLInputElement;
+		const input = host.querySelector<HTMLInputElement>(targetSelector(SHU_TARGETS["text-search"])) as HTMLInputElement;
 		for (const typed of ["c", "cr", "crumb"]) {
 			input.value = typed;
 			input.dispatchEvent(new Event("input"));
@@ -70,7 +72,7 @@ describe("the actions bar's search mode", () => {
 	it("doesn't record a search where the reader leaves the box without changing its text", async () => {
 		viewQuery.set({ q: "crumb" }, HASH_WRITE.replacement);
 		const { host, searches } = await aQueryPage();
-		const input = host.querySelector<HTMLInputElement>(".text-search") as HTMLInputElement;
+		const input = host.querySelector<HTMLInputElement>(targetSelector(SHU_TARGETS["text-search"])) as HTMLInputElement;
 		input.value = "crumb";
 		input.dispatchEvent(new Event("focus"));
 		input.dispatchEvent(new Event("blur"));

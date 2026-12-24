@@ -8,7 +8,7 @@
  */
 import { describe, it, expect, afterEach, beforeEach } from "vitest";
 import { ShuIndexSummary } from "./shu-index-summary.js";
-import { SHU_EVENT, SPINE_SLOT } from "../../domains/elements.js";
+import { SHU_EVENT, SPINE_SLOT, SHU_TAG } from "../../domains/elements.js";
 import { viewQuery } from "../controllers/view-query-controller.js";
 import { ShuColumnPane } from "./shu-column-pane.js";
 import { setupShuTest, type TShuTestHandle, mounted } from "../../test/setup.js";
@@ -57,7 +57,7 @@ describe("the index's spine summary", () => {
 
 	it("names the search and how many it found", async () => {
 		searching("#?label=Person&q=smith");
-		publish("shu-graph-query", { total: counted(42) });
+		publish(SHU_TAG.GRAPH_QUERY, { total: counted(42) });
 		await summary.updateComplete;
 		expect(shown(), "which column").toContain("Index");
 		expect(shown(), "which search").toContain("Person");
@@ -69,16 +69,16 @@ describe("the index's spine summary", () => {
 	it("renders a count that stopped at its ceiling as a floor", async () => {
 		const stopped = countedTo(CEILING, CEILING);
 		searching("#?label=Person");
-		publish("shu-graph-query", { total: stopped });
+		publish(SHU_TAG.GRAPH_QUERY, { total: stopped });
 		await summary.updateComplete;
 		expect(summary.shadowRoot?.querySelector(".count")?.textContent).toBe(statedRecords(stopped));
 	});
 
 	it("does not take another column's count as the index's", async () => {
 		searching("#?label=Person");
-		publish("shu-graph-query", { total: counted(42) });
+		publish(SHU_TAG.GRAPH_QUERY, { total: counted(42) });
 		await summary.updateComplete;
-		publish("shu-entity-column", { total: counted(7) });
+		publish(SHU_TAG.ENTITY_COLUMN, { total: counted(7) });
 		await summary.updateComplete;
 		expect(shown(), "an entity column reports on its own subject, not on the index").not.toContain("7");
 		expect(shown()).toContain("42");
@@ -115,7 +115,7 @@ describe("a spine view while its column is open", () => {
 		await mounted(pane);
 
 		searching("#?label=Person");
-		publish("shu-graph-query", { total: counted(42) });
+		publish(SHU_TAG.GRAPH_QUERY, { total: counted(42) });
 		await summary.updateComplete;
 		expect(summary.shadowRoot?.querySelector(".count"), "open, the pane doesn't show the spine, so the view doesn't render a count for it").toBeNull();
 

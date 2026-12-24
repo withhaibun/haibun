@@ -12,18 +12,18 @@ const META: TCatalogSpec = {
 	edgeRanges: {},
 	queryable: {},
 	validTimeFields: {},
-	ui: { Unification: { component: "shu-unification" }, Pinned: { component: "shu-x" }, Slotted: { component: "shu-y", slot: "action-bar-chat" } },
+	ui: { Unification: { component: SHU_TAG.UNIFICATION }, Pinned: { component: "shu-x" }, Slotted: { component: "shu-y", slot: "action-bar-chat" } },
 };
 
 describe("resolveUi", () => {
 	beforeEach(() => declareSpec(META));
 
 	it("prefers the product's stamped _component", () => {
-		expect(resolveUi({ _component: "shu-polymorphic-graph-view", _type: "Unification" }).component).toBe("shu-polymorphic-graph-view");
+		expect(resolveUi({ _component: SHU_TAG.POLYMORPHIC_GRAPH_VIEW, _type: "Unification" }).component).toBe(SHU_TAG.POLYMORPHIC_GRAPH_VIEW);
 	});
 
 	it("falls back to the type's registered UI component", () => {
-		expect(resolveUi({ _type: "Unification" }).component).toBe("shu-unification");
+		expect(resolveUi({ _type: "Unification" }).component).toBe(SHU_TAG.UNIFICATION);
 	});
 
 	it("defaults a collection (carrying items) to the thread column", () => {

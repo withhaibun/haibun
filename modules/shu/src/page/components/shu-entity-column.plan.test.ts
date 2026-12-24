@@ -7,7 +7,7 @@ import { endPage } from "../adapters/page-held.js";
 import { SHU_TARGETS } from "../../domains/concern-targets.js";
 import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
 import { recordCriterionAddress } from "@haibun/core/lib/domains/goal-resolution.js";
-import { UNIFICATION_PARAM } from "../../domains/elements.js";
+import { UNIFICATION_PARAM, SHU_TAG } from "../../domains/elements.js";
 import { catalogOf } from "../../test/catalog-fixture.js";
 
 const TASK = "Task";
@@ -16,7 +16,7 @@ describe("shu-entity-column planning a path", () => {
 	let handle: TShuTestHandle;
 	beforeEach(() => {
 		endPage();
-		if (!customElements.get("shu-spinner")) customElements.define("shu-spinner", class extends HTMLElement {});
+		if (!customElements.get(SHU_TAG.SPINNER)) customElements.define(SHU_TAG.SPINNER, class extends HTMLElement {});
 		const vertex = { id: "t1", title: "a task" };
 		const read = { vertex, edges: [], incomingCount: { total: 0, saturated: false }, stale: { invalidation: null }, corrected: { correction: null }, taskStates: { tasks: [] } };
 		handle = setupShuTest({ dispatch: makeEntityDispatch({ entity: () => read, concerns: catalogOf({ types: [TASK] }) }) });

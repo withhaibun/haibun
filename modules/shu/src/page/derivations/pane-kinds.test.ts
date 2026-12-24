@@ -14,7 +14,7 @@ const CONTEXT: TPaneContext = { recordComponent: () => undefined, componentTitle
 
 /** A pane of each kind an address names. The views picker opens from a step's products, so an address doesn't name it. */
 const ADDRESSED: DesiredPane[] = [
-	{ paneType: "component", tag: "shu-monitor-column", label: "shu-monitor-column" },
+	{ paneType: "component", tag: SHU_TAG.MONITOR_COLUMN, label: SHU_TAG.MONITOR_COLUMN },
 	{ paneType: "entity", persistedAs: "Email", id: "did:example:m-1" },
 	{ paneType: "entity", persistedAs: "Email", id: "m-1", selector: { exact: "a quoted passage" } },
 	{ paneType: "type", persistedAs: "Issuer" },
@@ -48,7 +48,7 @@ describe("the kinds of pane", () => {
 
 	it("gives an open component pane's view the data a new request carries, and an open record's view the part it names", () => {
 		const view = document.createElement("div") as HTMLElement & { products?: Record<string, unknown>; revealPart?: (part: TPart) => void };
-		updateView({ paneType: "component", tag: "shu-unification", label: "A", data: { goals: [] } }, view);
+		updateView({ paneType: "component", tag: SHU_TAG.UNIFICATION, label: "A", data: { goals: [] } }, view);
 		expect(view.products).toEqual({ goals: [] });
 		const revealed: TPart[] = [];
 		view.revealPart = (part) => revealed.push(part);
@@ -72,7 +72,7 @@ describe("the kinds of pane", () => {
 		const view = document.createElement("div") as HTMLElement & { products?: Record<string, unknown> };
 		seedView({ paneType: "type", persistedAs: "Issuer" }, view);
 		expect(view.products).toBeUndefined();
-		seedView({ paneType: "component", tag: "shu-unification", label: "A", data: { goals: [] } }, view);
+		seedView({ paneType: "component", tag: SHU_TAG.UNIFICATION, label: "A", data: { goals: [] } }, view);
 		expect(view.products).toEqual({ goals: [] });
 	});
 });

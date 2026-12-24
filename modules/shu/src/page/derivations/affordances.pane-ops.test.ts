@@ -2,6 +2,7 @@ import { HYPERMEDIA } from "@haibun/core/lib/domains/protocol.js";
 import { describe, expect, it } from "vitest";
 import { paneOpsFor } from "./affordances.js";
 import type { TEvent } from "../ports.js";
+import { SHU_TAG } from "../../domains/elements.js";
 
 /** A completed step-end lifecycle event whose products open the given component view. */
 const openEvent = (id: string, component: string, over: Record<string, unknown> = {}): TEvent =>
@@ -19,11 +20,11 @@ const openEvent = (id: string, component: string, over: Record<string, unknown> 
 
 describe("the steps that act as view commands", () => {
 	it("a step a reader can see in the log yields one open op", () => {
-		expect([...paneOpsFor([openEvent("ev-1", "shu-unification")]).values()]).toEqual([expect.objectContaining({ tag: "shu-unification" })]);
+		expect([...paneOpsFor([openEvent("ev-1", SHU_TAG.UNIFICATION)]).values()]).toEqual([expect.objectContaining({ tag: SHU_TAG.UNIFICATION })]);
 	});
 
 	it("a trace-level substep doesn't yield an op, so a view refetching its own data does not reopen itself", () => {
-		expect(paneOpsFor([openEvent("ev-1", "shu-unification", { level: "trace" })]).size).toBe(0);
+		expect(paneOpsFor([openEvent("ev-1", SHU_TAG.UNIFICATION, { level: "trace" })]).size).toBe(0);
 	});
 
 	it("within one batch, repeats of the same pane collapse to the latest op while distinct panes each keep theirs", () => {

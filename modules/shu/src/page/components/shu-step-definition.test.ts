@@ -15,7 +15,7 @@ import "./shu-ref-element.js";
 
 import { setupShuTest, stepsShown, type TShuTestHandle, refusalsIn } from "../../test/setup.js";
 import { installMemoryDeviceStore } from "../client-cache/root.js";
-import { SHU_EVENT } from "../../domains/elements.js";
+import { SHU_EVENT, SHU_TAG } from "../../domains/elements.js";
 import { endPage } from "../adapters/page-held.js";
 import { SHU_TARGETS } from "../../domains/concern-targets.js";
 import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
@@ -85,7 +85,7 @@ describe("a step's view", () => {
 		return view;
 	};
 	const refsAt = (view: ShuStepDefinition, target: string) =>
-		[...(view.shadowRoot?.querySelectorAll(`${targetSelector(target)} shu-ref`) ?? [])].map((ref) => ({
+		[...(view.shadowRoot?.querySelectorAll(`${targetSelector(target)} ${SHU_TAG.REF}`) ?? [])].map((ref) => ({
 			kind: ref.getAttribute("kind"),
 			target: JSON.parse(ref.getAttribute("linkTarget") ?? "{}"),
 			text: ref.textContent,
