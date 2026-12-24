@@ -7,6 +7,7 @@
 import { describe, it, expect } from "vitest";
 import { ShuField } from "./shu-field.js";
 import { mounted } from "../../test/setup.js";
+import { PROV } from "@haibun/core/lib/domains/vocabularies.js";
 
 function field(label: string, control: HTMLElement, trailing = false): Promise<ShuField> {
 	const el = new ShuField();
@@ -27,6 +28,16 @@ describe("shu-field names its control", () => {
 		select.setAttribute("aria-label", "its own name");
 		await field("view", select);
 		expect(select.getAttribute("aria-label")).toBe("its own name");
+	});
+
+	it("names a control that reads a declared term by a link to the term, which describes the control", async () => {
+		const select = document.createElement("select");
+		const el = new ShuField();
+		el.append(select);
+		await mounted(el, { label: "sort", term: PROV.generatedAtTime });
+		const link = el.shadowRoot?.querySelector<HTMLAnchorElement>(".name a");
+		expect([link?.href, link?.textContent]).toEqual([PROV.generatedAtTime, "sort"]);
+		expect([select.getAttribute("aria-label"), select.getAttribute("aria-description")]).toEqual(["sort", PROV.generatedAtTime]);
 	});
 
 	it("presses the control when the name is pressed, as a label does", async () => {

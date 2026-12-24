@@ -7,6 +7,7 @@ import { RECORDED_STATUS } from "@haibun/core/lib/domains/protocol.js";
 import { catalogOf, edgeSubSearchRanges, enumValuesIn, rangeOf, categoryFields, typesAlong, uiDeclarationOfComponent, type TCatalogSource } from "./catalog.js";
 import { catalogOf as specCatalog } from "../../test/catalog-fixture.js";
 import { LinkRelations } from "@haibun/core/lib/domains/link-relations.js";
+import { AS_IN_REPLY_TO, expandedIri } from "@haibun/core/lib/domains/vocabularies.js";
 import { resolveOrigin } from "@haibun/core/lib/adapters/source-files.js";
 
 const sourceOf = (concerns: TCatalogSource["concerns"]): TCatalogSource => ({ concerns, domains: {} });
@@ -18,6 +19,7 @@ describe("the relations' definitions a catalog derives", () => {
 		expect(propertyDefinitions.hasBody?.presentation).toBe("body");
 		expect(propertyDefinitions.accessLevel?.presentation).toBe("governance");
 		expect(propertyDefinitions.name?.presentation).toBe("summary");
+		expect(propertyDefinitions.inReplyTo?.iri, "the absolute IRI a link opens").toBe(expandedIri(AS_IN_REPLY_TO));
 		for (const rel of ["subPropertyOf", "label", "range", "icon", "presentation"]) expect(propertyDefinitions[rel], rel).toBeDefined();
 	});
 

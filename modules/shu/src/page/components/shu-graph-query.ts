@@ -8,9 +8,10 @@ import { endsFeature, mayArrive } from "../derivations/reference.js";
 import { taskStatesReads, unresolvedOfRow } from "../derivations/task-states.js";
 import { holdsTaskStates } from "@haibun/core/lib/records/derivations/task-state.js";
 import { pageConcern, SHU_CONCERNS, type TPageConcern } from "../../domains/concern-targets.js";
-import { categoryFieldsOf, getConcernCatalog, getTypes, hasCatalog, typeGroups, hasUsableSelectValues, setSelectValues } from "../controllers/catalog-controller.js";
+import { categoryFieldsOf, fieldIri, getConcernCatalog, getTypes, hasCatalog, typeGroups, hasUsableSelectValues, setSelectValues } from "../controllers/catalog-controller.js";
 import { html, css, nothing, unsafeCSS, type TemplateResult } from "lit";
 import { ref, createRef } from "lit/directives/ref.js";
+import { ifDefined } from "lit/directives/if-defined.js";
 import { GROUP_MARK, SHU_EVENT, SHU_TAG, THREAD_ORDER_STATED } from "../../domains/elements.js";
 import { fieldLabel } from "../../domains/aria.js";
 import type { TComboboxOption } from "../../domains/schemas.js";
@@ -826,7 +827,7 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 		const fieldsOf = (fields: readonly string[], chosen: string | undefined) => fields.map((field) => optionTpl(field, chosen));
 		const choice = (e: Event): string | null => (e.target as HTMLSelectElement).value || null;
 		// A group orders the read, so the field the records are sorted by is offered only where they aren't grouped.
-		return html`<shu-field label=${`${GROUP_MARK} ${fieldLabel(ViewQuerySchema.shape.group)}`}
+		return html`<shu-field label=${`${GROUP_MARK} ${fieldLabel(ViewQuerySchema.shape.group)}`} term=${ifDefined(order.grouped ? fieldIri(concern.label, order.field) : undefined)}
 				><select data-concern=${SHU_CONCERNS["query-group"]} @change=${(e: Event) => this.#apply({ group: choice(e) })}>
 					${optionTpl("", order.grouped ? undefined : "", "none")}
 					${fieldsOf(indexGroupFields(concern, categoryFieldsOf(concern.label)), order.grouped ? order.field : undefined)}
@@ -835,7 +836,7 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 			${
 				order.grouped
 					? nothing
-					: html`<shu-field label=${fieldLabel(ViewQuerySchema.shape.sort)}
+					: html`<shu-field label=${fieldLabel(ViewQuerySchema.shape.sort)} term=${ifDefined(fieldIri(concern.label, order.field))}
 							><select data-concern=${SHU_CONCERNS["query-sort"]} @change=${(e: Event) => this.#apply({ sort: choice(e) })}>${fieldsOf(concern.sortable, order.field)}</select></shu-field
 						>`
 			}

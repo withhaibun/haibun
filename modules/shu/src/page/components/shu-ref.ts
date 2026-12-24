@@ -5,7 +5,7 @@
  */
 import type { TPageConcern } from "../../domains/concern-targets.js";
 import { html, nothing, type TemplateResult } from "lit";
-import { expandedIri } from "@haibun/core/lib/domains/vocabularies.js";
+import { iriIn, namespacesOfType } from "@haibun/core/lib/domains/context-terms.js";
 import { calledParts, factSeqPath } from "@haibun/core/lib/seq-path.js";
 import { DENOTES, REF_DENOTES, type TIndividualAddress } from "@haibun/core/lib/domains/references.js";
 import type { TContextPattern } from "@haibun/core/lib/conversation/domains/context-patterns.js";
@@ -77,21 +77,11 @@ export const fieldRef = (label: string, field: string, value: string, concern?: 
 	return fieldMediaOf(label, field) === MEDIA_TYPE.markdown ? markdownTpl(value) : value;
 };
 
-/** An instance's origin as a link to it: an address the browser opens, not a record a pane shows, so the elements under
- *  the link don't take the click. */
-export const originLink = (origin: string, concern?: TPageConcern): TemplateResult =>
-	html`<a href=${origin} target="_blank" rel="noopener" data-concern=${concern?.concern ?? nothing} data-concern-key=${concern?.key ?? nothing} @click=${(e: Event) => e.stopPropagation()}>${origin}</a>`;
+/** An instance's origin as a link to it: an address the browser opens, not a record a pane shows. */
+export const originLink = (origin: string, concern?: TPageConcern): TemplateResult => externalLinkTpl(origin, origin, { concern });
 
 /** A vocabulary term, by its compact IRI, as a link to the IRI it stands for, where its vocabulary defines the term. */
-export const termRef = (compact: string, concern?: TPageConcern): TemplateResult =>
-	html`<a class="term" href=${termIri(compact)} target="_blank" rel="noopener" data-concern=${concern?.concern ?? nothing} data-concern-key=${concern?.key ?? nothing} @click=${(e: Event) => e.stopPropagation()}>${compact}</a>`;
-
-/** The IRI the compact IRI `compact` stands for, which a namespace the vocabularies bind holds. */
-function termIri(compact: string): string {
-	const iri = expandedIri(compact);
-	if (iri === undefined) throw new Error(`${compact} isn't a term of a vocabulary whose namespace is bound, so it links no IRI`);
-	return iri;
-}
+export const termRef = (compact: string, concern?: TPageConcern): TemplateResult => externalLinkTpl(iriIn(namespacesOfType({}), compact), compact, { concern, linkClass: "term" });
 
 /** A declaration's source, which opens in a pane where the instance serves it and in a tab of its own under another address, named `said`, or by its package, path and line where `said` is undefined, which its tooltip states either way. */
 export const sourceRef = (source: TSourceLink, concern?: TPageConcern, said?: string): TemplateResult =>
@@ -106,7 +96,7 @@ export const domainRef = (key: TDomainKey, concern?: TPageConcern): TemplateResu
 export const relationRef = (relation: string, concern?: TPageConcern): TemplateResult => {
 	const definition = getPropertyDefinition(relation);
 	if (definition === undefined) throw new Error(`the catalog doesn't declare the vocabulary relation ${relation}`);
-	return html`<a href=${definition.iri} target="_blank" rel="noopener" data-concern=${concern?.concern ?? nothing} data-concern-key=${concern?.key ?? nothing}>${definition.label ?? relation}</a>`;
+	return externalLinkTpl(definition.iri, definition.label ?? relation, { concern });
 };
 
 /** A step, by its method, as a link to the step as actuality declares it. */

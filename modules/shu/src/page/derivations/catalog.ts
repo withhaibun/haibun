@@ -19,6 +19,7 @@ import { ownedEdgesOf, titledByOf, type TConcernCatalog, type THypermediaConcern
 import type { TDomainDiscoveryInfo } from "@haibun/core/lib/step-discovery.js";
 import type { TRelRange } from "@haibun/core/lib/domains/link-relations.js";
 import type { TSourceLink } from "@haibun/core/lib/domains/source-link.js";
+import { iriIn, namespacesOfType } from "@haibun/core/lib/domains/context-terms.js";
 import { DomainKeySchema, type TDomainKey } from "@haibun/core/lib/domains/domains.js";
 import { locatingField } from "@haibun/core/lib/domains/domain-topology.js";
 import { ACTION_BAR_ASK_SLOT, ACTION_BAR_CHAT_SLOT, SHU_TAG } from "../../domains/elements.js";
@@ -98,13 +99,14 @@ export function catalogOf(source: TCatalogSource): TCatalog {
 	return made;
 }
 
-/** The core relations' definitions, by relation, which every catalog reads. */
+/** The core relations' definitions, by relation, which every catalog reads, each with the absolute IRI a link to it opens. */
 function propertyDefinitions(): Record<string, TPropertyDefinition> {
+	const namespaces = namespacesOfType({});
 	return Object.fromEntries(
 		getPropertyDefinitions().map((entry) => [
 			entry.id,
 			{
-				iri: entry.iri,
+				iri: iriIn(namespaces, entry.iri),
 				range: entry.range,
 				label: entry.label,
 				icon: entry.icon,

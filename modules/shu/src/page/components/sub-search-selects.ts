@@ -4,9 +4,10 @@
  * expression (`subSearchesOf`, `searchExpression`), so both state the same query.
  */
 import { html, nothing, type TemplateResult } from "lit";
+import { ifDefined } from "lit/directives/if-defined.js";
 import { SHU_CONCERNS } from "../../domains/concern-targets.js";
 import type { TSelectOption } from "../derivations/catalog.js";
-import { getSelectValues, hasSelectValues, subSearchRanges, subSearchFields } from "../controllers/catalog-controller.js";
+import { fieldIri, getSelectValues, hasSelectValues, subSearchRanges, subSearchFields } from "../controllers/catalog-controller.js";
 import { searchExpression, subSearchesOf, type TSubSearches } from "../derivations/index-query.js";
 import { fieldLabel } from "../../domains/aria.js";
 import { ViewQuerySchema } from "../domains/view-query.js";
@@ -45,7 +46,7 @@ export const fieldsWithValues = (label: string | undefined): [string, TSelectOpt
 export function subSearchSelects(label: string | undefined, x: string | null, controls: TSubSearchControls, change: (field: string, values: string[]) => void): TemplateResult[] {
 	const { selected } = subSearchesOfType(label, x);
 	return fieldsWithValues(label).map(
-		([field, options]) => html`<shu-field label=${controls.nameOf(field)}
+		([field, options]) => html`<shu-field label=${controls.nameOf(field)} term=${ifDefined(label === undefined ? undefined : fieldIri(label, field))}
 			><shu-choices
 				data-concern=${controls.control}
 				data-concern-key=${controls.keyOf(field)}

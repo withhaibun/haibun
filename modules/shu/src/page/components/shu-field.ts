@@ -5,6 +5,8 @@
  * their intrinsic heights are: the alignment is set once here rather than by each row's own markup. `trailing`
  * puts the name after the control, which is the place of a checkbox's name.
  *
+ * A field that states its `term`, the IRI of the declaration its control reads, names the control by a link to it.
+ *
  * It doesn't own the control: the control is the host's, slotted in, keeping its own id, value and events.
  */
 import { ARIA_PART } from "../../domains/aria.js";
@@ -12,10 +14,10 @@ import { setAccessible } from "./accessible-attributes.js";
 import { SHU_TAG } from "../../domains/elements.js";
 import { defineElement } from "../controllers/element-controller.js";
 import { html, css, type TemplateResult } from "lit";
-import { ifDefined } from "lit/directives/if-defined.js";
 import * as z from "zod";
 import { ShuElement, type TLinkedData, EmptyStateSchema } from "./shu-element.js";
 import { shuBaseStyles } from "./styles.js";
+import { externalLinkTpl } from "./ref-navigation.js";
 
 export class ShuField extends ShuElement<z.ZodObject> {
 	/** A control doesn't contribute to a conversation's context, since it isn't a view of data. */
@@ -23,12 +25,12 @@ export class ShuField extends ShuElement<z.ZodObject> {
 		return null;
 	}
 
-	static properties = { label: { attribute: true }, description: { attribute: true }, trailing: { attribute: true, type: Boolean } };
+	static properties = { label: { attribute: true }, term: { attribute: true }, trailing: { attribute: true, type: Boolean } };
 
 	/** What the control is called. */
 	declare label: string;
-	/** What the name states, as a tooltip and an accessible description of the control: the IRI of the term the field is named by. */
-	declare description: string | undefined;
+	/** The IRI of the term the control reads, which the name links to and which describes the control. */
+	declare term: string | undefined;
 	/** Put the name after the control: the reading a checkbox takes. */
 	declare trailing: boolean;
 
@@ -57,7 +59,11 @@ export class ShuField extends ShuElement<z.ZodObject> {
 		// The name is a real label for its control: pressing it acts on the control, and assistive tech announces the two
 		// together. A <label for> cannot reach across the shadow boundary to a slotted control, so the association is made
 		// the way that does work: the control carries the name as its accessible name, and the name forwards a press.
-		const name = html`<span class="name" title=${ifDefined(this.description)} @click=${this.pressControl}>${this.label}</span>`;
+		// The name of a control that reads a declared term is a link to the term, which its press opens.
+		const name =
+			this.term === undefined
+				? html`<span class="name" @click=${this.pressControl}>${this.label}</span>`
+				: html`<span class="name">${externalLinkTpl(this.term, this.label, { title: this.term })}</span>`;
 		return html`${this.trailing ? html`<slot @slotchange=${this.nameControl}></slot>${name}` : html`${name}<slot @slotchange=${this.nameControl}></slot>`}`;
 	}
 
@@ -71,7 +77,7 @@ export class ShuField extends ShuElement<z.ZodObject> {
 	private nameControl = (): void => {
 		const control = this.control();
 		if (control && this.label && !control.hasAttribute("aria-label") && !control.hasAttribute("aria-labelledby")) setAccessible(control, { [ARIA_PART.label]: this.label });
-		if (control && this.description !== undefined) setAccessible(control, { [ARIA_PART.description]: this.description });
+		if (control && this.term !== undefined) setAccessible(control, { [ARIA_PART.description]: this.term });
 	};
 
 	/** Pressing the name presses the control, as pressing a label does. */

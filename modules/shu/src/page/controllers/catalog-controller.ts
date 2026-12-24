@@ -89,6 +89,12 @@ export const relationOfPredicate = (predicate: string, graph: string): string =>
 /** Returns what the ontology declares of a relation, or undefined for a relation it doesn't declare. */
 export const getPropertyDefinition = (rel: string): Catalog.TPropertyDefinition | undefined => catalog(`the definition of ${rel}`).propertyDefinitions[rel];
 
+/** Returns the IRI of the relation the field `field` of `label` declares, or undefined where the type or the ontology doesn't declare one. */
+export const fieldIri = (label: string, field: string): string | undefined => {
+	const rel = getFieldRel(label, field);
+	return rel === undefined ? undefined : getPropertyDefinition(rel)?.iri;
+};
+
 /** Returns the IRI the ontology declares for the relation a field named `predicate` states in any type, or undefined where no type declares the field. */
 export const predicateIri = (predicate: string): string | undefined => {
 	const known = catalog(`the IRI of ${predicate}`);

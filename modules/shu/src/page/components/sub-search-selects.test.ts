@@ -3,6 +3,9 @@ import { render } from "lit";
 import { beforeEach, describe, expect, it } from "vitest";
 import { setSelectValues } from "../controllers/catalog-controller.js";
 import { SHU_TAG } from "../../domains/elements.js";
+import { declareSpec } from "../../test/catalog-fixture.js";
+import { LinkRelations } from "@haibun/core/lib/domains/link-relations.js";
+import { expandedIri } from "@haibun/core/lib/domains/vocabularies.js";
 import { ANY, type ShuChoices } from "./shu-choices.js";
 import { INDEX_SUB_SEARCH, subSearchSelects } from "./sub-search-selects.js";
 
@@ -12,6 +15,7 @@ describe("a sub-search of several values", () => {
 	let reported: string[][];
 	beforeEach(() => {
 		reported = [];
+		declareSpec({ types: ["Note"], rels: { Note: { folder: LinkRelations.NAME.rel } } });
 		setSelectValues("Note", { folder: FOLDERS.map((value) => ({ value, label: value })) });
 	});
 
@@ -32,6 +36,7 @@ describe("a sub-search of several values", () => {
 	it("states any on its closed control where no value is chosen", async () => {
 		const choices = await folderChoices(null);
 		expect(stated(choices)).toBe(ANY);
+		expect(choices.closest(SHU_TAG.FIELD)?.getAttribute("term"), "the relation the field states, which its name links").toBe(expandedIri(LinkRelations.NAME.uri));
 		expect(boxes(choices).map((box) => [box.value, box.checked])).toEqual([["", true], ...FOLDERS.map((folder) => [folder, false])]);
 	});
 

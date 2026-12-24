@@ -495,11 +495,11 @@ export class ShuGraphFilter extends ShuElement<typeof StateSchema> {
 			schema: html`<shu-field label=${`${FILTER_TERM.types.label} & ${FILTER_TERM.properties.label}`} trailing>
 				<input type="checkbox" data-concern=${SHU_CONCERNS["graph-filter-schema"]} .checked=${schemaShown} @change=${this.onSchemaToggle} />
 			</shu-field>`,
-			perTypeLimit: html`<shu-field label=${FILTER_TERM.perTypeLimit.label} description=${FILTER_TERM.perTypeLimit.iri}>
+			perTypeLimit: html`<shu-field label=${FILTER_TERM.perTypeLimit.label} term=${FILTER_TERM.perTypeLimit.iri}>
 				<input type="range" data-concern=${SHU_CONCERNS["graph-filter-limit"]} min="10" max=${MAX_PER_TYPE_LIMIT} step="1" .value=${String(this.state.perTypeLimit)} @input=${this.onLimitInput} @change=${this.onLimitChange} />
 				<span class="meta" data-concern=${SHU_CONCERNS["graph-filter-limit-value"]}>${this.state.perTypeLimit}</span>
 			</shu-field>`,
-			activity: html`<shu-field label=${FILTER_TERM.activity.label} description=${FILTER_TERM.activity.iri}>
+			activity: html`<shu-field label=${FILTER_TERM.activity.label} term=${FILTER_TERM.activity.iri}>
 				<select data-concern=${SHU_CONCERNS["graph-filter-recency"]} @change=${this.onRecencyChange}>
 					${RECENCY_PRESETS.map((p) => optionTpl(p.value, this.state.recency, p.label))}
 				</select>

@@ -28,7 +28,7 @@ import type { ShuElement } from "../../components/shu-element.js";
 import { appAccessLevel } from "../../controllers/view-query-controller.js";
 import { listRecords } from "../../controllers/read-controller.js";
 import { getAvailableSteps, requireStep } from "../../controllers/registry-controller.js";
-import { EARL_TEST_CRITERION, type NAMESPACE } from "@haibun/core/lib/domains/vocabularies.js";
+import { EARL_TEST_CRITERION, NAMESPACE } from "@haibun/core/lib/domains/vocabularies.js";
 import { BUILT_IN_SCENE } from "@haibun/core/lib/domains/record-labels.js";
 import { iriIn, namespacesOfType } from "@haibun/core/lib/domains/context-terms.js";
 import { typesAlong, typesOfClass } from "../../derivations/catalog.js";
@@ -190,7 +190,7 @@ const relsOf = (label: string): Array<[string, string]> => [
 
 /** Whether the type `label` states `term` through a field whose relation is `rel`. */
 const statesTerm = (label: string, field: string, rel: string, term: TSceneTerm): boolean => {
-	if ("vocabulary" in term) return getPropertyDefinition(rel)?.iri.startsWith(`${term.vocabulary}:`) === true;
+	if ("vocabulary" in term) return getPropertyDefinition(rel)?.iri.startsWith(NAMESPACE[term.vocabulary]) === true;
 	const range = getEdgeRanges(label)?.[field];
 	return isSubPropertyOf(rel, term.relation.rel) && (term.toSelf === undefined || (range ?? []).includes(label)) && (term.toRecord === undefined || range !== undefined);
 };
