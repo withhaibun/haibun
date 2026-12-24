@@ -165,7 +165,7 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 	private get limit(): number {
 		return windowRows(this.#windowSize.value);
 	}
-	/** Why the query wasn't read, where it was refused. */
+	/** Why the query wasn't read, where it was refused. An address that names no query is refused without a read, so the refusal isn't the read's alone. */
 	#refusal: TPageRefusal | undefined = undefined;
 	readonly #table = createRef<ShuResultTable>();
 	readonly #stream = createRef<ShuRecordStream>();

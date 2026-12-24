@@ -18,7 +18,7 @@
  */
 import { labelledAs } from "./accessible-attributes.js";
 import { html, css, unsafeCSS, nothing, type TemplateResult } from "lit";
-import { property, state } from "lit/decorators.js";
+import { property } from "lit/decorators.js";
 import { SHU_TAG } from "../../domains/elements.js";
 import { defineElement } from "../controllers/element-controller.js";
 import { JsonObjectTextSchema } from "@haibun/core/lib/domains/json-text.js";
@@ -26,14 +26,12 @@ import { REF_DENOTES } from "@haibun/core/lib/domains/references.js";
 import { elementLinkTpl, externalLinkTpl, linkTpl, refHref } from "./ref-navigation.js";
 import { elementOf, externalOf, refOf, unresolvedOf, type TRef } from "../derivations/markdown.js";
 import { fileCallOf, hasCatalog, type TFileCall } from "../controllers/catalog-controller.js";
-import { refusalTpl } from "./load-renders.js";
-import { refusalOf } from "../derivations/refusal.js";
-import type { TPageRefusal } from "../domains/refusal.js";
+import { loadRefusalTpl } from "./load-renders.js";
+import { LoadController } from "../controllers/load-controller.js";
+import { readOutcome } from "../controllers/read-controller.js";
 import { ShuElement, EmptyStateSchema, type TLinkedData } from "./shu-element.js";
 import { SHU_LINK_CSS } from "./link-styles.js";
-import { reportToRun } from "../controllers/client-log-controller.js";
 import { loadedOnFirstUse } from "../controllers/element-controller.js";
-import { errorDetail } from "@haibun/core/lib/domains/util.js";
 
 /** The reads of a ref's file, which a page that shows no file ref doesn't load. */
 const fileController = loadedOnFirstUse(() => import("../controllers/file-controller.js"));
@@ -59,10 +57,10 @@ export class ShuRef extends ShuElement<typeof EmptyStateSchema> {
 	@property({ attribute: "linktarget" }) accessor linkTarget = "";
 	@property() accessor text = "";
 	@property({ type: Boolean, attribute: "inline-image" }) accessor inlineImage = false;
-	@state() private accessor imageUrl: string | undefined = undefined;
-	/** Why the file's bytes weren't read, where the read was refused: the reference shows its remedy instead of an image. */
-	@state() private accessor fileRefusal: TPageRefusal | undefined = undefined;
+	/** The read of the image, made where the reference first shows one, since a page holds many references and few of them show an image. */
+	#image: LoadController<string | undefined> | undefined;
 	#loadedImageKey = "";
+	/** The address of the image's bytes, which the page holds until it lets go of them. */
 	#blobUrl: string | undefined = undefined;
 
 	constructor() {
@@ -73,7 +71,6 @@ export class ShuRef extends ShuElement<typeof EmptyStateSchema> {
 	#showImage(url: string | undefined): void {
 		if (this.#blobUrl !== undefined) URL.revokeObjectURL(this.#blobUrl);
 		this.#blobUrl = url;
-		this.imageUrl = url;
 	}
 
 	/** A reference that returns to the page renders again, which reads the image it let go of. */
@@ -103,28 +100,24 @@ export class ShuRef extends ShuElement<typeof EmptyStateSchema> {
 		if (!this.isConnected || !this.inlineImage || key === this.#loadedImageKey) return;
 		this.#loadedImageKey = key;
 		this.#showImage(undefined);
-		this.fileRefusal = undefined;
-		void this.#loadFile();
+		this.#image ??= new LoadController(
+			this,
+			(signal) => readOutcome(() => this.#readImage(signal)),
+			(read) => {
+				if (read.ok) this.#showImage(read.value);
+			},
+		);
+		void this.#image.run();
 	}
 
-	/** Reads the file the reference names, and shows its bytes as the image or the refusal that kept them. */
-	async #loadFile(): Promise<void> {
+	/** Reads the image of the file the reference names, and returns its address, or undefined where it names no image. A stopped read, since the
+	 *  reference left the page or names another record, lets go of the image it returns. */
+	async #readImage(signal: AbortSignal): Promise<string | undefined> {
 		const call = this.#fileCall(this.parsedRef());
-		if (call === undefined) return;
-		const key = this.#loadedImageKey;
-		const { loadFile } = await fileController();
-		// A file the caller may not read shows its refusal and its remedy, and the page reports why.
-		try {
-			const url = await loadFile(call);
-			if (url === undefined) return;
-			// A read that outlives what it was made for, since the reference left the page or names another record, shows nothing.
-			if (key !== this.#loadedImageKey) return URL.revokeObjectURL(url);
-			this.#showImage(url);
-		} catch (err: unknown) {
-			if (key !== this.#loadedImageKey) return;
-			this.fileRefusal = refusalOf(err, () => void this.#loadFile());
-			reportToRun("warn", "shu-ref", `the image of ${this.linkTarget} wasn't read: ${errorDetail(err)}`);
-		}
+		if (call === undefined) return undefined;
+		const url = await (await fileController()).loadFile(call);
+		if (signal.aborted && url !== undefined) URL.revokeObjectURL(url);
+		return url;
 	}
 
 	render(): TemplateResult {
@@ -142,8 +135,9 @@ export class ShuRef extends ShuElement<typeof EmptyStateSchema> {
 					: unresolved !== undefined
 						? html`<span class="unresolved" title=${unresolved} ${labelledAs(`${this.text}: ${unresolved}`)}>${words}</span>`
 						: linkTpl(ref === undefined ? undefined : refHref(ref), words);
-		const image = this.inlineImage && this.imageUrl !== undefined ? html`<img class="ref-inline-image" src=${this.imageUrl} alt=${this.text} />` : nothing;
-		const refusal = this.inlineImage && this.fileRefusal !== undefined ? refusalTpl(this.fileRefusal) : nothing;
+		if (!this.inlineImage || this.#image === undefined) return link;
+		const image = this.#blobUrl === undefined ? nothing : html`<img class="ref-inline-image" src=${this.#blobUrl} alt=${this.text} />`;
+		const refusal = loadRefusalTpl(this.#image);
 		return image !== nothing || refusal !== nothing ? html`${refusal}${image}<span class="ref-line">${link}</span>` : link;
 	}
 }

@@ -10,21 +10,7 @@ import { lineOf, parsedSource } from "@haibun/core/lib/test/repository-files.js"
 /** The calls and constructions that subscribe to the stream, each given the functions a change calls. */
 const SUBSCRIBES = new Set(["subscribeBatchedEvents", "batchedEvents", "batched", "TypeChangesController", "followReportedTurns"]);
 /** The calls that read at once: a load's, a view's, and the page's reads of the site. */
-const READS = new Set([
-	"run",
-	"refresh",
-	"settled",
-	"executeQuery",
-	"refetchSnapshot",
-	"refetchVisible",
-	"readSnapshot",
-	"openRecord",
-	"callStep",
-	"followCall",
-	"queryGraph",
-	"densityOf",
-	"recordReadAt",
-]);
+const READS = new Set(["run", "refresh", "settled", "executeQuery", "readSnapshot", "openRecord", "callStep", "followCall", "queryGraph", "densityOf", "recordReadAt"]);
 
 /** The name a call or a construction names: its function's, or its method's. */
 const calledName = ({ expression }: ts.CallExpression | ts.NewExpression): string | undefined =>

@@ -8,7 +8,7 @@ import { sourceFiles } from "@haibun/core/lib/test/repository-files.js";
 import { readsAtOnce } from "./live-reads-scan.js";
 
 const REPOSITORY = join(import.meta.dirname, "..", "..", "..", "..");
-const FIX = "ask for the read by `reread` of its load, or by `again` of a LiveReadController or the page's live reads";
+const FIX = "ask for the read by `reread` of its load, or by `again` of the page's live reads";
 
 describe("what a change of the stream reads again", () => {
 	it("takes its turn among the page's live reads", { timeout: REPOSITORY_SCAN_MS }, () => {

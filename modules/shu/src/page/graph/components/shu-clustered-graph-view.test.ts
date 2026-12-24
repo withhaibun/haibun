@@ -1,9 +1,46 @@
 // @vitest-environment jsdom
-/** A graph view's own scene and filter: the ones its light DOM renders, never those of a graph view nested in it. */
-import { describe, expect, it } from "vitest";
-import { graphHostOf } from "./shu-clustered-graph-view.js";
-import { SHU_TAG } from "../../../domains/elements.js";
+/** A graph view's own scene and filter: the ones its light DOM renders, never those of a graph view nested in it. A graph view's reads of its
+ *  snapshot and of the store's recent activity, each refusal of which the view draws while it shows what an earlier read returned. */
+import type { TemplateResult } from "lit";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import * as z from "zod";
+import { Access } from "@haibun/core/lib/domains/resources.js";
+import { ACCESS_SCOPE } from "@haibun/core/lib/records/domains/access-ring.js";
+import { clusteredGraphInitialState, clusteredGraphStateShape, graphHostOf, ShuClusteredGraphView } from "./shu-clustered-graph-view.js";
+import { SHU_EVENT, SHU_TAG } from "../../../domains/elements.js";
+import { SHU_CONCERNS, type TShuConcern } from "../../../domains/concern-targets.js";
+import { setupShuTest, stepsShown, type TShuTestHandle } from "../../../test/setup.js";
+import { catalogOf, declareRegistry } from "../../../test/catalog-fixture.js";
+import { READ_EARLIER } from "../../components/load-renders.js";
+import type { ShuRefusal } from "../../components/shu-refusal.js";
+import type { GraphSceneModel } from "../domains/scene-model.js";
+import { CLUSTERED_READ } from "../domains/snapshot.js";
+import { RECENCY_ALL } from "../derivations/graph-filter.js";
 import "./shu-polymorphic-graph-view.js";
+
+const ReadsStateSchema = z.object(clusteredGraphStateShape);
+/** A graph view that draws its reads' refusals alone, without a scene. */
+class ReadsView extends ShuClusteredGraphView<typeof ReadsStateSchema> {
+	constructor() {
+		super(ReadsStateSchema, clusteredGraphInitialState);
+	}
+	protected override get rootConcern(): TShuConcern {
+		return SHU_CONCERNS["class-browser-root"];
+	}
+	protected override buildSceneModel(): GraphSceneModel {
+		throw new Error("this view has no scene, so it builds no model of one");
+	}
+	get subjects(): string[] {
+		return this.visibleQuads.map(({ subject }) => subject);
+	}
+	override summarizeForContext(): null {
+		return null;
+	}
+	override render(): TemplateResult {
+		return this.readRefusalsTpl();
+	}
+}
+customElements.define("reads-view", ReadsView);
 
 describe("graphHostOf", () => {
 	it("names the graph view nearest above an element, so a host doesn't take the scene of a presenter nested in it", () => {
@@ -12,5 +49,69 @@ describe("graphHostOf", () => {
 		const nested = outer.appendChild(document.createElement("div")).appendChild(document.createElement(SHU_TAG.POLYMORPHIC_GRAPH_VIEW));
 		const nestedScene = nested.appendChild(document.createElement("shu-graph-scene"));
 		expect([graphHostOf(own), graphHostOf(nestedScene), graphHostOf(outer)]).toEqual([outer, nested, null]);
+	});
+});
+
+describe("a graph view's reads", () => {
+	const QUERY = "graphQuery";
+	const stepOf = (stepName: string) => ({ method: `GraphStepper-${stepName}`, stepperName: "GraphStepper", stepName, pattern: stepName, contract: { read: true as const } });
+	const email = (id: string) => ({ subject: id, predicate: "folder", object: "INBOX", namedGraph: "Email", timestamp: 1, accessLevel: Access.private });
+	const cluster = { type: "Email", totalCount: 2, sampledCount: 2, omittedCount: 0, sampledSubjects: ["a", "b"], displayLabels: {} };
+	let handle: TShuTestHandle;
+	let refused: string | undefined;
+	let asked: Array<{ method: string; types: unknown }>;
+	let view: ReadsView;
+
+	beforeEach(async () => {
+		refused = undefined;
+		asked = [];
+		handle = setupShuTest({
+			dispatch: (method, params) => {
+				asked.push({ method, types: params.types });
+				if (refused === method) throw new Error(`${method} is refused`);
+				return { quads: [email("a"), email("b")], clusters: [cluster], taskStates: { tasks: [] } };
+			},
+		});
+		declareRegistry(stepsShown([CLUSTERED_READ, QUERY].map(stepOf), {}, catalogOf({ types: ["Email"] })));
+		view = document.body.appendChild(document.createElement("reads-view") as ReadsView);
+		await vi.waitFor(() => expect(view.subjects).toEqual(["a", "b"]));
+	});
+	afterEach(() => {
+		document.body.innerHTML = "";
+		handle.teardown();
+	});
+
+	/** Reports a filter whose recency is `preset`, as the graph's filter does. */
+	const filterBy = (preset: string): boolean =>
+		view.dispatchEvent(
+			new CustomEvent(SHU_EVENT.GRAPH_FILTER_CHANGE, {
+				detail: { overrides: {}, hiddenPredicates: [], perTypeLimit: 50, queries: {}, recency: { preset, scope: ACCESS_SCOPE.both } },
+			}),
+		);
+	const refusalDrawn = (): ShuRefusal | null => view.querySelector<ShuRefusal>(SHU_TAG.REFUSAL);
+
+	it("names no type as the view opens, and the types it shows after that", async () => {
+		filterBy(RECENCY_ALL);
+		await vi.waitFor(() => expect(asked.map(({ types }) => types)).toEqual([undefined, ["Email"]]));
+	});
+
+	it("draws a refused read of the snapshot above the one it holds, and draws the next that returns", async () => {
+		refused = stepOf(CLUSTERED_READ).method;
+		filterBy(RECENCY_ALL);
+		await vi.waitFor(() => expect(refusalDrawn()?.refusal?.error).toContain(`${refused} is refused`));
+		expect(view.textContent).toContain(READ_EARLIER);
+		expect(view.subjects).toEqual(["a", "b"]);
+		refused = undefined;
+		filterBy(RECENCY_ALL);
+		await vi.waitFor(() => expect(refusalDrawn()).toBeNull());
+	});
+
+	it("draws a refused read of the store's recent activity, and nothing of it once the filter narrows by none", async () => {
+		refused = stepOf(QUERY).method;
+		filterBy("last:5");
+		await vi.waitFor(() => expect(refusalDrawn()?.refusal?.error).toContain(`${refused} is refused`));
+		expect(view.subjects, "a filter that wasn't read narrows nothing").toEqual(["a", "b"]);
+		filterBy(RECENCY_ALL);
+		await vi.waitFor(() => expect(refusalDrawn()).toBeNull());
 	});
 });

@@ -5,7 +5,6 @@ import { installClock } from "../root.js";
 import { refusalOf } from "../derivations/refusal.js";
 import { manualClock, newPage } from "../../test/setup.js";
 import { LoadController } from "./load-controller.js";
-import { LiveReadController } from "./live-read-controller.js";
 import { changeHash, HASH_WRITE, onHashChanged } from "./hash-controller.js";
 import { appAccessLevel, selectAccessLevel } from "./view-query-controller.js";
 import { Access, AccessQuery } from "@haibun/core/lib/domains/resources.js";
@@ -306,17 +305,5 @@ describe("a view's read and the page's access level", () => {
 		selectAccessLevel(Access.private);
 		await time.idle();
 		expect([given.levels, stopped.levels, ended.levels].map(({ length }) => length)).toEqual([1, 1, 1]);
-	});
-
-	it("reads a live read again at once, and only where the view has made it", () => {
-		const [made, unmade] = [vi.fn(), vi.fn()].map((read) => ({ read, view: aHost() }));
-		if (made === undefined || unmade === undefined) throw new Error("the test holds no reads");
-		const live = new LiveReadController(made.view.host, () => Promise.resolve(made.read()));
-		new LiveReadController(unmade.view.host, () => Promise.resolve(unmade.read()));
-		for (const { view } of [made, unmade]) view.connect();
-		live.began();
-		selectAccessLevel(Access.private);
-		time.advance(0);
-		expect([made.read.mock.calls.length, unmade.read.mock.calls.length]).toEqual([1, 0]);
 	});
 });

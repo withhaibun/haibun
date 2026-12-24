@@ -249,7 +249,7 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 		const subject = this.subjectType;
 		const before = this.#scopedTo;
 		this.#scopedTo = subject;
-		if (before !== undefined && before !== subject) this.commitOverrides(this.cgState.perTypeLimit);
+		if (before !== undefined && before !== subject) this.commitOverrides();
 		if (before !== subject && subject !== null) void this.#openDeclaredScene(subject);
 	}
 
@@ -512,11 +512,11 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 				}
 				<div class="view-status">
 					${loadRefusalTpl(this.#axioms)}
-					${this.refusalShown(this.snapshotRefusal)}
+					${this.readRefusalsTpl()}
 					${this.refusalShown(taskStatesShown(this.taskStatesRead).refusal)}
 					${this.refusalShown(this.rescheduleRefusal === null ? undefined : this.rescheduleRefusal)}
 					${this.#drawing.draws ? this.#countsTpl(drawing) : html`<span id="polymorphic-no-adapter" data-concern=${SHU_CONCERNS["polymorphic-no-adapter"]}>${drawing}</span>`}
-					${"refused" in this.latestStep ? this.refusalShown({ error: causeSaid(this.latestStep.refused), remedy: readAgain({ method: RPC_METHOD.CLUSTERED_QUADS as TStepMethod, params: { perTypeLimit: this.cgState.perTypeLimit } }, () => void this.refetchVisible(this.cgState.perTypeLimit)) }) : nothing}
+					${"refused" in this.latestStep ? this.refusalShown({ error: causeSaid(this.latestStep.refused), remedy: readAgain({ method: RPC_METHOD.CLUSTERED_QUADS as TStepMethod, params: { perTypeLimit: this.cgState.perTypeLimit } }, () => void this.snapshot.refresh()) }) : nothing}
 					<span id="polymorphic-step" data-concern=${SHU_CONCERNS["polymorphic-latest-step"]} ?hidden=${!("label" in this.latestStep && this.latestStep.label)}>${"label" in this.latestStep ? this.latestStep.label : ""}</span>
 				</div>
 			</div>
@@ -821,7 +821,7 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 	private async applyReschedule(updates: RescheduleUpdate[]): Promise<void> {
 		const written = await reschedule(updates);
 		this.rescheduleRefusal = written.ok ? null : noteReadAgain(written.refusal, () => void this.applyReschedule(updates));
-		await this.refetchVisible(this.cgState.perTypeLimit);
+		await this.snapshot.refresh();
 		this.scene?.flushRepaint();
 		this.requestUpdate();
 	}

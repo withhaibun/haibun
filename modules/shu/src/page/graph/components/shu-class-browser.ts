@@ -285,6 +285,7 @@ class ShuClassBrowser extends ShuClusteredGraphView<typeof BrowserStateSchema> {
 			</div>
 			<shu-graph-filter class=${graphHidden ? "hidden" : ""} ?data-show-controls=${this.showControls} data-schema-only></shu-graph-filter>
 			<!-- The scene is mounted only on a graph tab (not CSS-hidden) so its render loop never runs on a text tab. -->
+			${graphHidden ? "" : this.readRefusalsTpl()}
 			${!graphHidden ? this.sceneTpl() : ""}
 			${mode === "context" ? html`<div class="context-view" data-concern=${SHU_CONCERNS["class-browser-context"]}>${loadTpl(this.#context, html`Reading the context`, jsonTpl)}</div>` : ""}
 			${mode === "declaration" ? this.renderDeclaration() : ""}

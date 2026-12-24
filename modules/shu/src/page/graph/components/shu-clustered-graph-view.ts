@@ -17,14 +17,12 @@ import { ShuElement } from "../../components/shu-element.js";
 import { subscribeBatchedEvents } from "../../controllers/event-stream-controller.js";
 import { SHU_EVENT, SHU_ATTR } from "../../../domains/elements.js";
 import { reportToRun } from "../../controllers/client-log-controller.js";
-import { refusalOf } from "../../derivations/refusal.js";
-import type { TPageRefusal } from "../../domains/refusal.js";
 import { errorDetail } from "@haibun/core/lib/domains/util.js";
 import { extractQuadsFromEvents } from "@haibun/core/lib/steps/derivations/quad-events.js";
 import { QuadSchema, type TCluster, type TQuad } from "@haibun/core/lib/quad-types.js";
 import { getConcernCatalog, getRels, typeGroups, hasCatalog } from "../../controllers/catalog-controller.js";
 import { typesAlong } from "../../derivations/catalog.js";
-import { DEFAULT_PER_TYPE_LIMIT, MAX_PER_TYPE_LIMIT } from "../domains/snapshot.js";
+import { DEFAULT_PER_TYPE_LIMIT, MAX_PER_TYPE_LIMIT, type TGraphSnapshot, type TReadSnapshot } from "../domains/snapshot.js";
 import { GraphDataController, currentSnapshot, mergeStreamed, movedFromSnapshot } from "../controllers/graph-data-controller.js";
 import { SubjectController } from "../../controllers/subject-controller.js";
 import type { TRecord } from "../../domains/current-subject.js";
@@ -45,7 +43,9 @@ import {
 } from "../derivations/graph-filter.js";
 import { ACCESS_SCOPE } from "@haibun/core/lib/records/domains/access-ring.js";
 import { ClockController } from "../../controllers/clock-controller.js";
-import { LiveReadController } from "../../controllers/live-read-controller.js";
+import { LoadController } from "../../controllers/load-controller.js";
+import { readOutcome } from "../../controllers/read-controller.js";
+import { loadRefusalTpl } from "../../components/load-renders.js";
 import { TimelineViewController } from "../../controllers/timeline-view-controller.js";
 import type { TCopied } from "../../ports.js";
 
@@ -119,7 +119,6 @@ export abstract class ShuClusteredGraphView<T extends z.ZodObject<typeof cluster
 	private nextModelChange: "arrange" | "hold" | null = null;
 
 	private recencyFilter: TRecencyFilter = { preset: RECENCY_ALL, scope: ACCESS_SCOPE.both };
-	private activeAccessKeys: ReadonlySet<string> | null = null;
 
 	/** Whether this view's reader keeps the places the layout holds and the camera the reader set when the filter changes.
 	 *  Only a view whose head offers the choice changes it; every other view lays the records out again, the default. */
@@ -139,8 +138,8 @@ export abstract class ShuClusteredGraphView<T extends z.ZodObject<typeof cluster
 	}
 
 	// The shared fields, typed by the constraint: every subclass schema includes clusteredGraphStateShape.
-	/** The view's data: its scope's snapshot, a record's neighbourhood, and the count of the reads it started and settled.
-	 *  A subclass states its scope as a constant through its getter, which the initialiser reads. */
+	/** The view's data: its scope's snapshot, a record's neighbourhood, and the store's recent activity. A subclass
+	 *  states its scope as a constant through its getter, which the initialiser reads. */
 	protected readonly data = new GraphDataController(() => this.graphScope().snapshot);
 
 	protected get cgState(): TClusteredGraphState {
@@ -230,7 +229,7 @@ export abstract class ShuClusteredGraphView<T extends z.ZodObject<typeof cluster
 	/** Feed the scene the current data slice and refresh the filter's chip source (the filter is host-owned). A slice the
 	 *  filter narrowed is laid out again and framed, so the records left don't stand among the space of the ones hidden. */
 	protected pushSceneModel(): void {
-		this.filterEl?.setSource(this.knownClusters, this.cgState.quads, this.activeAccessKeys, this.subjectType);
+		this.filterEl?.setSource(this.knownClusters, this.cgState.quads, this.#recentKeys, this.subjectType);
 		const scene = this.scene;
 		if (scene === null) return;
 		const model = this.buildSceneModel();
@@ -283,7 +282,7 @@ export abstract class ShuClusteredGraphView<T extends z.ZodObject<typeof cluster
 	 * The ONE time pathway every clustered graph view renders from, never `state.quads` directly, so scrubbing
 	 * the shared timeline hides/restores the same objects in every view. */
 	protected get visibleQuads(): TQuad[] {
-		return filterQuadsByAccess(this.timeline.shownBy(this.cgState.quads), this.activeAccessKeys);
+		return filterQuadsByAccess(this.timeline.shownBy(this.cgState.quads), this.#recentKeys);
 	}
 
 	private lastTimeSync = 0;
@@ -328,8 +327,8 @@ export abstract class ShuClusteredGraphView<T extends z.ZodObject<typeof cluster
 			this.setGraphState({ hiddenPredicates: e.detail.hiddenPredicates, perTypeLimit: e.detail.perTypeLimit });
 			if (this.connecting) return;
 			this.nextModelChange = this.holdsPlacesThroughFilter ? "hold" : "arrange";
-			this.commitOverrides(e.detail.perTypeLimit);
-			void this.refreshRecentAccess();
+			this.commitOverrides();
+			void this.#narrowByRecency();
 		}) as EventListener);
 		this.autoListen(this, SHU_EVENT.GRAPH_CLUSTER_EXPAND, (() => {
 			// Raise the sample toward the SAME ceiling the filter slider expresses, never silently past it. The filter
@@ -358,8 +357,9 @@ export abstract class ShuClusteredGraphView<T extends z.ZodObject<typeof cluster
 		if (this.usesExternalData) return this.onGraphData(); // what the host gave before the scene existed
 		await this.openScenes();
 		this.connecting = false;
-		await this.refetchSnapshot({ perTypeLimit: this.cgState.perTypeLimit });
-		if (this.recencyFilter.preset !== RECENCY_ALL) await this.refreshRecentAccess();
+		this.#readsEveryType = true;
+		await this.snapshot.refresh();
+		await this.#narrowByRecency();
 
 		if (left.aborted || this.hasAttribute(SHU_ATTR.SNAPSHOT_TIME)) return; // snapshot mode: one fetch, without live updates
 
@@ -375,13 +375,13 @@ export abstract class ShuClusteredGraphView<T extends z.ZodObject<typeof cluster
 					// (graphToSvg), so a repaint doesn't issue an RPC to re-observe. Frequent batches are coalesced by the paint debounce.
 					this.syncFromSnapshot();
 					const restated = changesTaskStates(this.taskStatesRead, quads, hasCatalog() ? getConcernCatalog().persisted : {});
-					if (restated || movedFromSnapshot(quads, this.graphScope().snapshot)) this.#snapshot.again();
-					if (this.recencyFilter.preset !== RECENCY_ALL) this.#recentAccess.again();
+					if (restated || movedFromSnapshot(quads, this.graphScope().snapshot)) this.snapshot.reread();
+					if (this.recencyFilter.preset !== RECENCY_ALL) this.#recent.reread();
 				},
 				// What was written while the stream was down didn't arrive in a batch.
 				onReconnect: () => {
-					this.#snapshot.again();
-					if (this.recencyFilter.preset !== RECENCY_ALL) this.#recentAccess.again();
+					this.snapshot.reread();
+					if (this.recencyFilter.preset !== RECENCY_ALL) this.#recent.reread();
 				},
 			}),
 		);
@@ -437,17 +437,12 @@ export abstract class ShuClusteredGraphView<T extends z.ZodObject<typeof cluster
 		return true;
 	}
 
-	/** Commit the hidden set the current overrides state, read at `perTypeLimit`. */
-	protected commitOverrides(perTypeLimit: number): void {
+	/** Commit the hidden set the current overrides state, and read the snapshot they ask for. */
+	protected commitOverrides(): void {
 		this.setGraphState({ hiddenGraphs: this.computeHiddenGraphs() });
 		// An external host's graph is all there is: the view draws it again, and doesn't read from the store.
 		if (this.usesExternalData) this.onGraphData();
-		else void this.refetchVisible(perTypeLimit);
-	}
-
-	/** Read the snapshot of the visible types again at `perTypeLimit`, or of every type where the view doesn't narrow its reads. */
-	protected refetchVisible(perTypeLimit: number): Promise<void> {
-		return this.refetchSnapshot({ types: this.narrowsRefetchToVisible ? this.#visibleTypes() : undefined, perTypeLimit });
+		else void this.snapshot.refresh();
 	}
 
 	/** The types a read of the visible ones names, or undefined where none is known. */
@@ -462,75 +457,75 @@ export abstract class ShuClusteredGraphView<T extends z.ZodObject<typeof cluster
 		return visibleTypes.length > 0 ? visibleTypes : undefined;
 	}
 
-	/** Refreshes the active `(label, id)` key set when a recency window or last-N filter is active. */
-	private async refreshRecentAccess(): Promise<void> {
-		if (this.usesExternalData) return;
-		const bounds = parseRecencyPreset(this.recencyFilter.preset, this.timeline.cursor ?? Date.now());
-		if (bounds === null) {
-			if (this.activeAccessKeys !== null) {
-				this.activeAccessKeys = null;
-				this.onGraphData();
-			}
-			return;
-		}
-		this.#recentAccess.began();
-		try {
-			const entries = await this.data.readRecentAccess({ ...bounds, scope: this.recencyFilter.scope });
-			this.activeAccessKeys = accessKeysOf(entries);
-			this.onGraphData();
-		} catch (err) {
-			reportToRun(LOG_WARN, CLUSTERED_SOURCE, `recent store activity could not be read: ${errorDetail(err)}`);
-		}
-	}
-
 	/** The task states the site read with the last snapshot this view read, or undefined where the page's held graph returned it. */
 	protected taskStatesRead: TTaskStatesRead | undefined;
 
-	/** The read of the snapshot, with its task states, after a batch changed what they derive from, or after a break of the stream. */
-	readonly #snapshot = new LiveReadController(this, () => this.refetchVisible(this.cgState.perTypeLimit));
-	/** The read of the store's recent activity after a batch, which a recency filter narrows the records by. */
-	readonly #recentAccess = new LiveReadController(this, () => this.refreshRecentAccess());
+	/** Whether the next read of the snapshot names no type, so it finds each type the store holds: the first read as the view is put on the page. */
+	#readsEveryType = true;
 
-	/** The refusal of the last read of the snapshot, such as a filter's query the site or the graph the page holds doesn't run; undefined
-	 *  once a read returns. */
-	protected snapshotRefusal: TPageRefusal | undefined;
-
-	/** The reads of the snapshot this view has started, so the outcome of one that a later one overtook isn't drawn. */
-	#snapshotReads = 0;
-
-	/** Read the scope's snapshot again and draw it. A refused read keeps the snapshot the view holds and states its refusal. */
-	protected async refetchSnapshot(opts: { perTypeLimit: number; types?: string[] }): Promise<void> {
-		const read = ++this.#snapshotReads;
-		this.#snapshot.began();
-		try {
-			const snap = await this.data.readSnapshot(opts.perTypeLimit, opts.types, this.filterQueries);
-			if (read !== this.#snapshotReads) return;
-			this.snapshotRefusal = undefined;
-			this.taskStatesRead = snap.taskStates;
-			for (const c of snap.clusters) this.knownClusters.set(c.type, c);
+	/** The read of the scope's snapshot, with its task states, of the types and the sample the view shows as the read starts. A refused read keeps
+	 *  the snapshot the view holds. */
+	protected readonly snapshot = new LoadController<TReadSnapshot>(
+		this,
+		() => {
+			const types = this.#readsEveryType || !this.narrowsRefetchToVisible ? undefined : this.#visibleTypes();
+			return readOutcome(() => this.data.readSnapshot(this.cgState.perTypeLimit, types, this.filterQueries));
+		},
+		(read) => {
+			if (!read.ok) return;
+			this.#readsEveryType = false;
+			this.taskStatesRead = read.value.taskStates;
 			// On-demand subjects are in the fresh snapshot now; clearing lets one re-load if a new limit sampled it out.
 			this.fetchedSubjects.clear();
-			this.setGraphState({ quads: snap.quads, clusters: snap.clusters, site: snap.site, perTypeLimit: opts.perTypeLimit, hiddenGraphs: this.hiddenForSnapshot(snap) });
-			this.onGraphData();
-		} catch (err) {
-			if (read !== this.#snapshotReads) return;
-			this.snapshotRefusal = refusalOf(err, () => void this.refetchSnapshot({ perTypeLimit: opts.perTypeLimit, types: opts.types }));
-			this.requestUpdate();
-			reportToRun(LOG_WARN, CLUSTERED_SOURCE, `the graph snapshot could not be read again, so the view still shows its previous snapshot: ${errorDetail(err)}`);
-		}
+			this.#draw(read.value);
+		},
+	);
+
+	/** The read of the keys of the records the store's recent activity names, which a recency filter narrows the view to, or null for every record. */
+	readonly #recent = new LoadController<ReadonlySet<string> | null>(
+		this,
+		() =>
+			readOutcome(async () => {
+				const bounds = parseRecencyPreset(this.recencyFilter.preset, this.timeline.cursor ?? Date.now());
+				return bounds === null ? null : accessKeysOf(await this.data.readRecentAccess({ ...bounds, scope: this.recencyFilter.scope }));
+			}),
+		(read) => {
+			if (read.ok) this.onGraphData();
+		},
+	);
+
+	get #recentKeys(): ReadonlySet<string> | null {
+		return this.#recent.page ?? null;
+	}
+
+	/** Reads the recent activity the filter narrows the view by, or shows every record again where the filter narrows by none. */
+	async #narrowByRecency(): Promise<void> {
+		if (this.usesExternalData) return;
+		if (this.recencyFilter.preset !== RECENCY_ALL) return void (await this.#recent.refresh());
+		const narrowed = this.#recentKeys !== null;
+		this.#recent.hold(null);
+		if (narrowed) this.onGraphData();
+	}
+
+	/** The refusals of the view's reads, each with its remedy, which a host draws where it states how its graph stands. */
+	protected readRefusalsTpl(): TemplateResult {
+		return html`${loadRefusalTpl(this.snapshot)}${loadRefusalTpl(this.#recent)}`;
+	}
+
+	/** Draw `snap`, with the `extra` fields a caller sets beside it. */
+	#draw(snap: TGraphSnapshot, extra?: Partial<TClusteredGraphState>): void {
+		for (const c of snap.clusters) this.knownClusters.set(c.type, c);
+		// hiddenGraphs is derived again on every live SSE batch, so a graph that FIRST appears mid-run (e.g. a new observation/*
+		// type from a web interaction) is classified the moment it streams in, not left visible until the next refetch.
+		// Safe to do every batch because an imperative renderer keys its repaint off the VISIBLE model, not this set: a
+		// hidden-only change leaves the visible model untouched, so it never triggers a re-layout.
+		this.setGraphState({ quads: snap.quads, clusters: snap.clusters, site: snap.site, hiddenGraphs: this.hiddenForSnapshot(snap), ...extra });
+		this.onGraphData();
 	}
 
 	/** Draw the scope's current snapshot, with the `extra` fields a caller sets beside it. */
 	protected syncFromSnapshot(extra?: Partial<TClusteredGraphState>): void {
-		const snap = currentSnapshot(this.graphScope().snapshot);
-		for (const c of snap.clusters) this.knownClusters.set(c.type, c);
-		// Recompute hiddenGraphs on every live SSE batch so a graph that FIRST appears mid-run (e.g. a new observation/*
-		// type from a web interaction) is classified the moment it streams in, not left visible until the next refetch.
-		// Safe to do every batch because an imperative renderer keys its repaint off the VISIBLE model, not this set: a
-		// hidden-only change leaves the visible model untouched, so it never triggers a re-layout (it once did, which both
-		// showed mid-run instrumentation and re-spread the graph off-frame).
-		this.setGraphState({ quads: snap.quads, clusters: snap.clusters, site: snap.site, hiddenGraphs: this.hiddenForSnapshot(snap), ...extra });
-		this.onGraphData();
+		this.#draw(currentSnapshot(this.graphScope().snapshot), extra);
 	}
 
 	/** Reveal a selected subject's bounded neighborhood (both directions, pinned), once per view lifetime. */
