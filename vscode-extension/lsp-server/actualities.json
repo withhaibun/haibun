@@ -64,5 +64,28 @@
 				}
 			}
 		}
+	},
+	"linux-x64-20x-12th-gen-intel-core-i7-12700k": {
+		"8c28721bb31b1ccf": {
+			"actuality": {
+				"text": "vscode-extension/lsp-server",
+				"status": "passed",
+				"tookMs": 100,
+				"digest": {
+					"sources": "e50ef28c2558183a307568da06df74f088efe8350cfd2dd267ba474c8620dc4f"
+				}
+			},
+			"features": {
+				"/features/serve-lsp.feature": {
+					"text": "/features/serve-lsp",
+					"status": "passed",
+					"tookMs": 0,
+					"digest": {
+						"source": "bd6bd51bde3345b5db03a3ba1c679cc64ba9fb3d"
+					},
+					"steps": 2
+				}
+			}
+		}
 	}
 }

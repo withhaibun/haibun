@@ -153,7 +153,29 @@
 			}
 		}
 	},
-	"linux-x64-20x-12th-gen-intel-core-i7-12700k": {},
+	"linux-x64-20x-12th-gen-intel-core-i7-12700k": {
+		"51bef1f402ee8c03": {
+			"actuality": {
+				"text": "e2e-tests/shu-self-test, node_modules/@haibun/web-playwright/waypoints, node_modules/@haibun/shu/waypoints",
+				"status": "passed",
+				"tookMs": 67900,
+				"digest": {
+					"sources": "5da465a14e20afb63730dc668f1b6e8dfdb7fa9d2e977bff424a71536167d287"
+				}
+			},
+			"features": {
+				"/features/shu-self-test.feature.ts": {
+					"text": "Shu SPA Self-Test",
+					"status": "passed",
+					"tookMs": 67300,
+					"digest": {
+						"source": "fd2b15ea33c3a7c0f6381f67cfe4ba79a23f16fb"
+					},
+					"steps": 768
+				}
+			}
+		}
+	},
 	"linux-x64-4x-intel-xeon-processor-2-10ghz": {},
 	"linux-x64-4x-intel-xeon-processor-2-30ghz": {},
 	"linux-x64-4x-intel-xeon-processor-2-80ghz": {}

@@ -44,7 +44,50 @@
 			}
 		}
 	},
-	"linux-x64-20x-12th-gen-intel-core-i7-12700k": {},
+	"linux-x64-20x-12th-gen-intel-core-i7-12700k": {
+		"edf5413a707ea23c": {
+			"actuality": {
+				"text": "modules/shu/tests/federate-peer",
+				"status": "passed",
+				"tookMs": 100,
+				"digest": {
+					"sources": "a651cfc572cc9a4ce1b77a1f16bc971a1792888d3f21d978505580f8aa903c3f"
+				}
+			},
+			"features": {
+				"/features/serve.feature": {
+					"text": "/features/serve",
+					"status": "passed",
+					"tookMs": 0,
+					"digest": {
+						"source": "2059b753110a65cc60026505ef6030f32291345b"
+					},
+					"steps": 4
+				}
+			}
+		},
+		"ffdd8a8771e9ee2f": {
+			"actuality": {
+				"text": "modules/shu/tests/federate-peer",
+				"status": "passed",
+				"tookMs": 100,
+				"digest": {
+					"sources": "a651cfc572cc9a4ce1b77a1f16bc971a1792888d3f21d978505580f8aa903c3f"
+				}
+			},
+			"features": {
+				"/features/serve.feature": {
+					"text": "/features/serve",
+					"status": "passed",
+					"tookMs": 0,
+					"digest": {
+						"source": "2059b753110a65cc60026505ef6030f32291345b"
+					},
+					"steps": 4
+				}
+			}
+		}
+	},
 	"linux-x64-4x-intel-xeon-processor-2-10ghz": {
 		"ffdd8a8771e9ee2f": {
 			"actuality": {
