@@ -2,7 +2,7 @@
  * Navigating the page and waiting for it: a navigation waits for the document, never its `load` event, which a page that
  * keeps loading resources doesn't fire in time, and then gives the page a moment to render.
  */
-import type { Page, Response } from "playwright";
+import type { Frame, Page, Response } from "playwright";
 import { actionNotOK, jsonArtifact } from "@haibun/core/lib/domains/util.js";
 import { OK, type TActionResult } from "@haibun/core/lib/domains/protocol.js";
 import type { BrowserSession } from "./browser-session.js";
@@ -72,11 +72,27 @@ export const goTo = (world: TWorld, session: BrowserSession, name: string): Prom
 export const reload = (session: BrowserSession): Promise<TActionResult> =>
 	attempted("reload the page", () => session.withPage(async (page) => void (await navigate(page, (options) => page.reload(options)))));
 
-export const goBack = (session: BrowserSession): Promise<TActionResult> =>
-	attempted("go back", () => session.withPage(async (page) => void (await navigate(page, (options) => page.goBack(options)))));
+/** The failure of a move through the tab's history that holds no page that way, so the tab stays at its page. */
+export const noPageSaid = (way: "back" | "forward"): string => `the tab's history holds no page to go ${way} to`;
 
-export const goForward = (session: BrowserSession): Promise<TActionResult> =>
-	attempted("go forward", () => session.withPage(async (page) => void (await navigate(page, (options) => page.goForward(options)))));
+/** Moves the tab one page through its history. The browser responds null both where the history holds no page that way and where the move stays within the
+ *  document, so the move is read from the navigation the page's main frame reports. */
+const goThroughHistory = (session: BrowserSession, way: "back" | "forward"): Promise<TActionResult> =>
+	attempted(`go ${way}`, () =>
+		session.withPage(async (page) => {
+			const navigated: Frame[] = [];
+			const note = (frame: Frame): void => void navigated.push(frame);
+			page.on("framenavigated", note);
+			try {
+				await navigate(page, (options) => (way === "back" ? page.goBack(options) : page.goForward(options)));
+			} finally {
+				page.off("framenavigated", note);
+			}
+			if (!navigated.includes(page.mainFrame())) throw new Error(noPageSaid(way));
+		}),
+	);
+export const goBack = (session: BrowserSession): Promise<TActionResult> => goThroughHistory(session, "back");
+export const goForward = (session: BrowserSession): Promise<TActionResult> => goThroughHistory(session, "forward");
 
 /** Waits for the page as a navigation does. */
 export const settle = (session: BrowserSession): Promise<void> => session.withPage(waitForLoaded);

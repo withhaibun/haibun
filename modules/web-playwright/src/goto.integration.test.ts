@@ -9,6 +9,7 @@ import VariablesStepper from "@haibun/core/steps/variables-stepper.js";
 import StorageMem from "@haibun/storage-mem/storage-mem-stepper.js";
 import WebPlaywright from "./web-playwright-stepper.js";
 import { BrowserFactory } from "./adapters/browser-factory.js";
+import { noPageSaid } from "./pipelines/navigation.js";
 
 afterAll(async () => {
 	await BrowserFactory.closeBrowsers();
@@ -49,12 +50,23 @@ describe("the step that opens a webpage", () => {
 });
 
 describe("the steps that move through the tab's history", () => {
-	it("go back to the page before and forward to the page after", { timeout: 20_000 }, async () => {
+	it("go back to the page before and forward to the page after, and through a move within the page", { timeout: 20_000 }, async () => {
 		const { server, first } = await twoPages();
 		try {
-			const lines = [first, `go to the "${NEXT}" webpage`, TARGET_BODY, "go back", shows(FIRST_TEXT), "go forward", shows(NEXT_TEXT)];
+			const lines = [first, `go to the "${NEXT}" webpage`, TARGET_BODY, "go back", shows(FIRST_TEXT), "go forward", shows(NEXT_TEXT), 'go to the "#part" webpage', "go back"];
 			const steps = (await run(lines.join("\n"))).featureResults[0]?.stepResults ?? [];
 			expect(steps.map((step) => [step.in, step.ok])).toEqual(lines.map((line) => [line, true]));
+		} finally {
+			server.close();
+		}
+	});
+
+	it("fail where the history holds no page that way, and name the direction", { timeout: 20_000 }, async () => {
+		const { server, first } = await twoPages();
+		try {
+			const step = (await run([first, "go forward"].join("\n"))).featureResults[0]?.stepResults.find(({ in: line }) => line === "go forward");
+			expect(step?.ok).toBe(false);
+			expect(JSON.stringify(step)).toContain(noPageSaid("forward"));
 		} finally {
 			server.close();
 		}
