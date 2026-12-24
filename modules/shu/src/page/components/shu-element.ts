@@ -433,6 +433,13 @@ export abstract class ShuElement<T extends z.ZodObject> extends SignalWatcher(Li
 		});
 	}
 
+	/** Leaves an update that is due while the element is off the page, with what changed, until the element returns and draws. An update follows
+	 *  each signal it reads, so one made off the page would have a view that left the page draw and read as the page changes. */
+	protected override scheduleUpdate(): void | Promise<unknown> {
+		if (this.isConnected) return super.scheduleUpdate();
+		this.isUpdatePending = false;
+	}
+
 	disconnectedCallback(): void {
 		this.onDisconnected();
 		for (const teardown of this.#teardowns.splice(0)) teardown();

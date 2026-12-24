@@ -13,6 +13,7 @@
  */
 import { describe, it, expect, beforeAll, beforeEach, afterEach, vi } from "vitest";
 import { css, html, render, type TemplateResult } from "lit";
+import { Signal } from "@lit-labs/signals";
 import { concernOfElement } from "@haibun/core/lib/domains/domain-definition.js";
 import { SHU_CONCERNS } from "../../domains/concern-targets.js";
 import * as z from "zod";
@@ -138,6 +139,40 @@ describe("ShuElement watchSignal", () => {
 		const probe = document.body.appendChild(new WatchProbe());
 		watched.set("changed");
 		expect(probe.read).toEqual(["before the element connected", "changed"]);
+		probe.remove();
+	});
+});
+
+describe("ShuElement off the page", () => {
+	const subject = new Signal.State("Action");
+	class FollowsProbe extends ShuElement<typeof S> {
+		drawn: string[] = [];
+		summarizeForContext() {
+			return null;
+		}
+		constructor() {
+			super(S, { x: "" });
+		}
+		override willUpdate(): void {
+			this.drawn.push(subject.get());
+		}
+		render(): TemplateResult {
+			return html`<div></div>`;
+		}
+	}
+	customElements.define("shu-follows-probe", FollowsProbe);
+
+	it("doesn't follow what the page shows where an update was due as it left, and draws once more as it returns", async () => {
+		const probe = await mounted(new FollowsProbe());
+		expect(probe.drawn).toEqual(["Action"]);
+		probe.remove();
+		probe.requestUpdate();
+		await probe.updateComplete;
+		subject.set("Email");
+		await probe.updateComplete;
+		expect(probe.drawn, "the view left the page").toEqual(["Action"]);
+		await mounted(probe);
+		expect(probe.drawn).toEqual(["Action", "Email"]);
 		probe.remove();
 	});
 });
