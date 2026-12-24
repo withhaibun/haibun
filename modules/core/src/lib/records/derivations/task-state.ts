@@ -70,8 +70,9 @@ const append = (lists: Map<string, string[]>, key: string, value: string): void 
 // X-DECISION: the read is closed-world over the bounded set the caller passes, so a record or an edge the read doesn't return counts as
 // absent. A task without a prerequisite edge in the set is unblocked, and a prerequisite the set doesn't hold isn't completed, so its
 // task isn't unblocked. The open-world reasoner would leave `unblocked` unknown, since an edge the read didn't return may exist.
-/** Returns the states of each task of `read`, in the order the read states the tasks, or the refusal of the first cycle among the
- *  tasks' prerequisites, whose remedy opens the cycle's first record in the read's order. */
+/** Returns the states of each task of `read`, in the order the read states the tasks, or the refusal of a cycle among the tasks'
+ *  prerequisites, whose remedy opens the cycle's first record. The cycle is found and stated in the order of the tasks' keys, so the same
+ *  prerequisites are refused in the same words whatever order the read states them in. */
 export function taskStates({ tasks, edges, verdicts, unresolved }: TTaskRead): TTaskStatesResult {
 	const taskOf = new Map(tasks.map((task) => [keyOf(task), task]));
 	const prerequisites = new Map<string, string[]>();
@@ -91,10 +92,11 @@ export function taskStates({ tasks, edges, verdicts, unresolved }: TTaskRead): T
 		else if (isSubPropertyOf(rel, CONFORMS_TO)) append(tests, from, to);
 	}
 	const prerequisitesOf = (key: string): readonly string[] => prerequisites.get(key) ?? [];
-	const order = [...taskOf.keys()];
-	const cycle = stronglyConnected(order, prerequisitesOf).find((component) => component.length > 1 || prerequisitesOf(itemAt(component, 0)).includes(itemAt(component, 0)));
+	const cycle = stronglyConnected([...taskOf.keys()].toSorted(), (key) => prerequisitesOf(key).toSorted()).find(
+		(component) => component.length > 1 || prerequisitesOf(itemAt(component, 0)).includes(itemAt(component, 0)),
+	);
 	if (cycle !== undefined) {
-		const records = order.filter((key) => cycle.includes(key)).map((key) => addressOf(valueAt(taskOf, key, "a task of the cycle")));
+		const records = cycle.toSorted().map((key) => addressOf(valueAt(taskOf, key, "a task of the cycle")));
 		return { refused: { cause: REFUSAL_CAUSE.cycle, rel: DEPENDS, records }, remedy: individualRemedy(itemAt(records, 0)) };
 	}
 	/** The tasks `key` is part of, nearest first, stopping where the parts form a cycle. */

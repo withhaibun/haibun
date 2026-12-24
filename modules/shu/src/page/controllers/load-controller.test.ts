@@ -84,6 +84,24 @@ describe("a view's read (item C12)", () => {
 		expect(load.page).toBe("held");
 	});
 
+	it("keeps a refusal shown while a change reads again, until that read ends with a refusal of its own or with what it read", async () => {
+		const { ends, read } = heldReads();
+		const load = new LoadController(aHost().host, read);
+		const shown = () => load.render({ pending: () => "pending", running: () => "running", completed: (page) => page, failed: ({ error }) => error });
+		const first = load.run();
+		ends[0]?.({ ok: false, refusal: { error: "the tasks form a cycle" } });
+		await first;
+		const second = load.reread();
+		expect(shown(), "while the second read is under way").toBe("the tasks form a cycle");
+		ends[1]?.({ ok: false, refusal: { error: "two other tasks form a cycle" } });
+		expect(await second).toEqual({ error: "two other tasks form a cycle" });
+		expect(shown()).toBe("two other tasks form a cycle");
+		const third = load.reread();
+		ends[2]?.({ ok: true, value: "the tasks in order" });
+		expect(await third).toBeUndefined();
+		expect(shown()).toBe("the tasks in order");
+	});
+
 	it("reads a change during a read under way once that read ends, without stopping it, however many changes it notes", async () => {
 		const { host } = aHost();
 		const { signals, ends, read } = heldReads();

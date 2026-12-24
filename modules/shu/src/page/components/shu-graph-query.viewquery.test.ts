@@ -163,6 +163,34 @@ describe("shu-graph-query → viewQuery", () => {
 		}
 	});
 
+	it("keeps a refusal in place while a change reads the same query again, and shows the rows that read returns", async () => {
+		const catalog = buildConcernCatalog(mapDefinitionsToDomains([persistedTypeDefinition("Memo")], resolveOrigin), []);
+		const services = setupShuTest({ dispatch: declaringSteps(() => stepsShown([], {}, catalog)) });
+		const next = Promise.withResolvers<TGraphQueryResult>();
+		const read = vi.spyOn(QueryController.prototype, "run").mockRejectedValueOnce(new Error("the tasks form a cycle")).mockReturnValueOnce(next.promise);
+		viewQuery.set({ q: "door" }, HASH_WRITE.replacement);
+		const el = document.body.appendChild(make());
+		const refusal = () => el.shadowRoot?.querySelector(SHU_TAG.REFUSAL);
+		try {
+			await el.loadMetadata();
+			await el.executeQuery();
+			await el.updateComplete;
+			const refused = refusal();
+			expect(refused).toBeInstanceOf(HTMLElement);
+			const again = el.executeQuery();
+			await vi.waitFor(() => expect(read).toHaveBeenCalledTimes(2));
+			await el.updateComplete;
+			expect(refusal(), "the same refusal shows while the read is under way").toBe(refused);
+			next.resolve({ vertices: [{ "@type": "Memo", id: "door-note" }], total: 1, saturated: false } as unknown as TGraphQueryResult);
+			await again;
+			await el.updateComplete;
+			expect(refusal()).toBeNull();
+		} finally {
+			el.remove();
+			services.teardown();
+		}
+	});
+
 	it("names the failed graphQuery call in its read again and re-runs the query when pressed", async () => {
 		vi.restoreAllMocks();
 		const GRAPH_QUERY = { method: "GraphStepper-graphQuery", stepperName: "GraphStepper", stepName: "graphQuery", pattern: "graphQuery" };

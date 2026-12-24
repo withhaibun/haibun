@@ -91,37 +91,42 @@ export class LoadController<T> implements ReactiveController {
 		const { started, signal } = this.#begin();
 		this.#machine.dispatch({ type: LOAD_EVENT.START });
 		this.#underWay = this.#read(signal).then(async (outcome) => {
-			if (!this.#endedRead(started)) return;
-			this.#machine.dispatch(
-				outcome.ok ? { type: LOAD_EVENT.COMPLETE, page: outcome.value } : { type: LOAD_EVENT.FAIL, refusal: noteReadAgain(outcome.refusal, () => void this.run()) },
-			);
-			this.#ended?.(outcome);
-			if (this.#changedUnread()) await this.refresh();
+			if (this.#endedRead(started)) await this.#end(outcome);
 		});
 		return this.#underWay;
 	}
 
-	/** Reads again and keeps showing what the read completed with until the new read completes; a failed refresh keeps it,
-	 *  as a live update of a view keeps what the view shows. A read that hasn't completed runs as `run` runs it. Returns the
-	 *  refusal of a read that failed, for a view that reports it, and undefined otherwise. */
+	/** Reads again and keeps what the view shows, what the read completed with or its refusal, until the new read ends, as a live update
+	 *  of a view does. A read that hasn't ended runs as `run` runs it. Returns the refusal of a read that failed, for a view that
+	 *  reports it, and undefined otherwise. */
 	async refresh(): Promise<TPageRefusal | undefined> {
-		if (this.state.status !== LOAD_STATUS.COMPLETED) {
+		if (this.pending || this.running) {
 			await this.run();
 			const state = this.state;
 			return state.status === LOAD_STATUS.FAILED ? state.refusal : undefined;
 		}
 		const { started, signal } = this.#begin();
 		const outcome = await this.#read(signal);
-		if (!this.#endedRead(started)) return undefined;
-		this.#ended?.(outcome);
-		if (outcome.ok) this.hold(outcome.value);
-		if (this.#changedUnread()) return this.refresh();
-		return outcome.ok ? undefined : noteReadAgain(outcome.refusal, () => void this.run());
+		return this.#endedRead(started) ? this.#end(outcome) : undefined;
 	}
 
-	/** Whether what the read reads changed during a read, and no read is under way, so one read follows the read that ended. */
-	#changedUnread(): boolean {
-		return this.#changed && this.#reading === undefined;
+	/** Shows what the read that ended completed with, or its refusal, except that a refresh that fails keeps what an earlier read completed
+	 *  with. One read follows it where a change was noted during it (`reread`). Returns the refusal of the last read where it failed. */
+	async #end(outcome: TCallOutcome<T>): Promise<TPageRefusal | undefined> {
+		if (outcome.ok) this.hold(outcome.value);
+		else {
+			noteReadAgain(outcome.refusal, () => void this.run());
+			if (!this.completed) this.#move({ type: LOAD_EVENT.FAIL, refusal: outcome.refusal });
+		}
+		this.#ended?.(outcome);
+		if (this.#changed && this.#reading === undefined) return await this.refresh();
+		return outcome.ok ? undefined : outcome.refusal;
+	}
+
+	/** Ends the machine's read by `event`, starting it where the view shows an earlier read's end. */
+	#move(event: TLoadEvent<T>): void {
+		this.#machine.dispatch({ type: LOAD_EVENT.START });
+		this.#machine.dispatch(event);
 	}
 
 	/** Reads again because what the read reads changed, as a stream reports it, with the read's question unchanged. A change during a
@@ -158,8 +163,7 @@ export class LoadController<T> implements ReactiveController {
 	/** Holds `page` as a completed read's, for a view given what it shows without a read. It stops a read under way. */
 	hold(page: T): void {
 		this.#stop();
-		this.#machine.dispatch({ type: LOAD_EVENT.START });
-		this.#machine.dispatch({ type: LOAD_EVENT.COMPLETE, page });
+		this.#move({ type: LOAD_EVENT.COMPLETE, page });
 	}
 
 	/** Whether the read hasn't started. */

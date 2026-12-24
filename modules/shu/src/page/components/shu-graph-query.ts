@@ -453,13 +453,13 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 		if (resultsChanged) {
 			// The query changed: its type, its text, its access level, its order or its page. The previous query's rows are dropped now, so a row
 			// of another query isn't clickable while this one is in flight. A click on such a row opens a record this query
-			// doesn't list. The new rows render when the read ends.
+			// doesn't list. The new rows render when the read ends. A read of the same query keeps its rows or its refusal until then.
+			this.#refusal = undefined;
 			this.results = [];
 			this.#counted = null;
 			this.#source = arrayWindowedSource<VertexRow>([], []);
 			this.requestUpdate();
 		}
-		this.#refusal = undefined;
 		const payload: TPageQuery = {
 			accessLevel,
 			label,
@@ -481,6 +481,12 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 		return this.#page.run();
 	}
 
+	/** Reads a refused query again as a reader asks, withdrawing the refusal, so the pane shows that it is reading. */
+	#readAgain(): void {
+		this.#refusal = undefined;
+		void this.executeQuery();
+	}
+
 	/** Reads how many records each group holds where the records are grouped by a field, as often as the query's rows are read. */
 	#countGroups(order: TIndexOrder, label: string | undefined, expression: string | undefined, accessLevel: TAccessQueryLevel, resultsChanged: boolean): void {
 		if (resultsChanged) this.#groupCounts = undefined;
@@ -497,6 +503,7 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 	#applyRead(outcome: TCallOutcome<TGraphQueryResult>): void {
 		const reading = this.#reading;
 		if (reading === undefined) throw new Error("<shu-graph-query> received the result of a read while it has no current query");
+		this.#refusal = outcome.ok ? undefined : noteReadAgain(outcome.refusal, () => this.#readAgain());
 		if (outcome.ok) {
 			const data = outcome.value;
 			this.results = data.vertices;
@@ -514,7 +521,7 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 			// The pane is titled by the type it shows rather than the query's text: its header shows the order and its search field the search.
 			const shown = this.qLabel;
 			if (shown) this.titlePane(() => shown);
-		} else this.#refusal = noteReadAgain(outcome.refusal, () => void this.executeQuery());
+		}
 		this.requestUpdate();
 		if (reading.resultsChanged) this.selectedIds.clear(); // a fresh result set invalidates the row selection
 		this.dispatchContextChange();

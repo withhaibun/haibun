@@ -140,12 +140,15 @@ describe("taskStates", () => {
 		});
 	});
 
-	it("refuses prerequisites that form a cycle, with the cycle's records and a remedy that opens its first record", () => {
+	it("refuses prerequisites that form a cycle in the same words whatever order the read states its tasks and edges in, with a remedy that opens the first record", () => {
 		const tasks = [task("free", ACTION_STATUS.potential), task("a", ACTION_STATUS.potential), task("b", ACTION_STATUS.potential), task("c", ACTION_STATUS.potential)];
 		const edges = [edge("c", LinkRelations.REQUIRES.rel, "a"), edge("a", LinkRelations.DEPENDS_ON.rel, "b"), edge("b", LinkRelations.REQUIRES.rel, "c")];
 		const records = ["a", "b", "c"].map((id) => ({ persistedAs: ACTION, id }));
 		const refused = { cause: REFUSAL_CAUSE.cycle, rel: LinkRelations.INTERVAL_AFTER.rel, records };
-		expect(taskStates(read(tasks, edges))).toEqual({ refused, remedy: individualRemedy(itemAt(records, 0)) });
+		const later = [task("e", ACTION_STATUS.potential), task("d", ACTION_STATUS.potential)];
+		const laterEdges = [edge("e", LinkRelations.REQUIRES.rel, "d"), edge("d", LinkRelations.REQUIRES.rel, "e")];
+		for (const stated of [read(tasks, edges), read(tasks.toReversed(), edges.toReversed()), read([...later, ...tasks], [...laterEdges, ...edges])])
+			expect(taskStates(stated)).toEqual({ refused, remedy: individualRemedy(itemAt(records, 0)) });
 	});
 
 	it("refuses a task that requires itself", () => {
