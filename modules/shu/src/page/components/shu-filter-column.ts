@@ -9,10 +9,10 @@ import { SHU_TAG } from "../../domains/elements.js";
 import { pageConcern, SHU_CONCERNS } from "../../domains/concern-targets.js";
 import { graphShownTpl, type TGraphShown } from "./graph-shown.js";
 import { defineElement } from "../controllers/element-controller.js";
-import { html, css, nothing, type TemplateResult } from "lit";
+import { html, css, nothing, type TemplateResult, unsafeCSS } from "lit";
 import { ref, createRef } from "lit/directives/ref.js";
 import { ShuElement, type TLinkedData, type TAnyShuElement } from "./shu-element.js";
-import { shuBaseStyles } from "./styles.js";
+import { SHU_VIEWPORT_CSS, shuBaseStyles } from "./styles.js";
 import { openRef } from "./ref-navigation.js";
 import { paneHref, type DesiredPane } from "../derivations/pane-kinds.js";
 import { REF_DENOTES } from "@haibun/core/lib/domains/references.js";
@@ -49,7 +49,7 @@ export class ShuFilterColumn extends ShuElement<typeof FilterColumnSchema> {
 	static styles = [
 		shuBaseStyles,
 		css`
-			:host { display: flex; flex-direction: column; height: 100%; overflow: hidden; }
+			:host { ${unsafeCSS(SHU_VIEWPORT_CSS)} }
 		`,
 	];
 

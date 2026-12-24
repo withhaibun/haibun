@@ -1,7 +1,7 @@
 import { beforeAll, expect, test } from "vitest";
 import type { Page } from "playwright";
 import { builtEntry, openTestPage, type TTestPage } from "../../test/test-page.js";
-import { SHU_BASE, SHU_ICON_BUTTON, SHU_TOKENS } from "./styles.js";
+import { SHU_BASE, SHU_BOUNDED_PARTS_CSS, SHU_ICON_BUTTON, SHU_TOKENS, SHU_VIEWPORT_CSS } from "./styles.js";
 import { fileURLToPath } from "node:url";
 
 let mounted: TTestPage;
@@ -135,4 +135,35 @@ test("disables native control animation and transitions when reduced motion chan
 	} finally {
 		await context.close();
 	}
+});
+
+test("keeps each part of a view shorter than its content inside the view's box, with none over another", async () => {
+	const { box, parts } = await mounted.page.evaluate((style) => {
+		const host = document.body.appendChild(document.createElement("section"));
+		const holder = document.body.insertBefore(document.createElement("div"), host);
+		holder.style.height = "240px";
+		holder.append(host);
+		const long = Array.from({ length: 60 }, (_, at) => `<li>line ${at}</li>`).join("");
+		host.attachShadow({
+			mode: "open",
+		}).innerHTML = `<style>${style}</style><div class="bounded-head">Head</div><ol class="bounded-body">${long}</ol><ol class="bounded-details">${long}</ol>`;
+		const rectOf = (element: Element) => {
+			const { top, bottom } = element.getBoundingClientRect();
+			return { top, bottom, scrolls: element.scrollHeight > element.clientHeight };
+		};
+		const read = { box: rectOf(host), parts: [...(host.shadowRoot?.querySelectorAll("[class]") ?? [])].map(rectOf) };
+		holder.remove();
+		return read;
+	}, `${SHU_BASE} ol { margin: 0; } :host { ${SHU_VIEWPORT_CSS} } ${SHU_BOUNDED_PARTS_CSS}`);
+	expect(
+		parts.map(({ scrolls }) => scrolls),
+		"the body and the details scroll",
+	).toEqual([false, true, true]);
+	let end = box.top;
+	for (const { top, bottom } of parts) {
+		expect(top, "a part starts at the end of the part before it").toBeGreaterThanOrEqual(end - 1);
+		expect(bottom - top, "a part is shown").toBeGreaterThan(10);
+		end = bottom;
+	}
+	expect(end, "the last part ends inside the box").toBeLessThanOrEqual(box.bottom + 1);
 });

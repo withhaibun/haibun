@@ -18,7 +18,7 @@ import { asMarkup, joinedHtml, markupName, NO_HTML, safeHTML, safeMarkup, type T
 import { SHOW_CONTROLS_FIELD, ShuElement, type TLinkedData } from "./shu-element.js";
 import { SHU_ATTR, SHU_EVENT, SHU_TAG, TIME_SYNC_CLASS } from "../../domains/elements.js";
 import { defineElement } from "../controllers/element-controller.js";
-import { shuBaseStyles, SHU_METADATA_CSS } from "./styles.js";
+import { shuBaseStyles, SHU_METADATA_CSS, SHU_VIEWPORT_CSS } from "./styles.js";
 import { carriedArtifacts, generateDocumentMarkdown, stepAncestors, stepShowing } from "@haibun/core/lib/domains/document-content.js";
 import "./shu-artifact-frame.js";
 import { ShuArtifactFrame } from "./shu-artifact-frame.js";
@@ -111,7 +111,7 @@ export class ShuDocumentColumn extends ShuElement<typeof DocumentColumnSchema> {
 		// column), each frame stretching only to its track, wrapping to new rows. The strip spans the column; the tiles stay
 		// thumbnails, and the fullscreen click expands one.
 		css`
-			:host { display: flex; flex-direction: column; height: 100%; min-height: 0; overflow: hidden; font-family: var(--shu-font-reading); font-size: var(--shu-font-md); line-height: 1.7; color: var(--shu-fg); }
+			:host { ${unsafeCSS(SHU_VIEWPORT_CSS)} font-family: var(--shu-font-reading); font-size: var(--shu-font-md); line-height: 1.7; color: var(--shu-fg); }
 			.doc-block { max-width: var(--shu-reading-w); margin: 0 auto; padding: 0 calc(2 * var(--shu-space-5)); }
 			.doc-block.doc-empty { padding: 0; }
 			.doc-block.doc-skeleton { min-height: 1lh; }

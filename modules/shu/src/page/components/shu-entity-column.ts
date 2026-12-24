@@ -203,7 +203,7 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 		// Locally-rendered (black-on-white) bodies invert in dark themes so they read natively; a text/html body is the original
 		// document with its own colours and never inverts (see renderContentIframe).
 		css`
-		:host { display: flex; flex-direction: column; height: 100%; overflow: auto; padding: var(--shu-space-3) var(--shu-space-4); }
+		:host { display: flex; flex-direction: column; height: 100%; padding: var(--shu-space-3) var(--shu-space-4); }
 		/* The record's sections keep their content's height and the column scrolls, so a body longer than the column is never squeezed
 		   under the sections after it; the content area grows to the column's height, which a framed body fills. */
 		.entity-content { display: flex; flex-direction: column; flex: 1 0 auto; }

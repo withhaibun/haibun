@@ -12,9 +12,9 @@
 import { SHU_TAG, SHU_ATTR } from "../../domains/elements.js";
 import { defineElement, isDefined, loadComponent } from "../controllers/element-controller.js";
 import { errorDetail } from "@haibun/core/lib/domains/util.js";
-import { html, css, type TemplateResult } from "lit";
+import { html, css, type TemplateResult, unsafeCSS } from "lit";
 import { SHOW_CONTROLS_FIELD, ShuElement, ShowControlsSchema, type TLinkedData } from "./shu-element.js";
-import { shuBaseStyles } from "./styles.js";
+import { SHU_VIEWPORT_CSS, shuBaseStyles } from "./styles.js";
 import { resolveUi } from "../controllers/catalog-controller.js";
 
 export class ShuProductView extends ShuElement<typeof ShowControlsSchema> {
@@ -28,7 +28,7 @@ export class ShuProductView extends ShuElement<typeof ShowControlsSchema> {
 	static styles = [
 		shuBaseStyles,
 		css`
-		:host { display: block; min-height: 0; height: 100%; }
+		:host { ${unsafeCSS(SHU_VIEWPORT_CSS)} }
 		::slotted(*) { height: 100%; }
 	`,
 	];

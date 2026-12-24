@@ -259,7 +259,12 @@ export const SHU_TRUNCATE_CSS = "overflow: hidden; text-overflow: ellipsis; whit
 export const SHU_METADATA_CSS = "font-size: var(--shu-font-sm); color: var(--shu-fg-muted);";
 export const SHU_PANEL_HEADING_CSS = "margin: 0; font-size: var(--shu-font-md); color: var(--shu-fg-muted);";
 export const SHU_SLOTTED_VIEW_CSS = "::slotted([data-external]) { display: block; height: 100%; }";
-export const SHU_VIEWPORT_CSS = "display: flex; flex-direction: column; height: 100%; overflow: hidden;";
+export const SHU_VIEWPORT_CSS = "display: flex; flex-direction: column; height: 100%; min-height: 0; overflow: hidden;";
+/** The parts of a view whose host is a viewport: a head at its own height, a body that fills the box, and details that take at most half of it.
+ *  The body and the details scroll, so a view shorter than its content keeps each part inside its box. */
+export const SHU_BOUNDED_PARTS_CSS = `.bounded-head { flex: 0 0 auto; }
+.bounded-body { flex: 1 1 0; min-height: 0; overflow: auto; }
+.bounded-details { flex: 0 1 auto; min-height: 0; max-height: 50%; overflow: auto; }`;
 export const REDUCED_MOTION_QUERY = "(prefers-reduced-motion: reduce)";
 export const SHU_REDUCED_MOTION_CSS = `@media ${REDUCED_MOTION_QUERY} {
 	:host, *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }

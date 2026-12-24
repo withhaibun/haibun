@@ -32,7 +32,7 @@ import type { TCallOutcome } from "../../pipelines/call-step.js";
 import { noteReadAgain, type TPageRefusal } from "../../domains/refusal.js";
 import { SubjectController } from "../../controllers/subject-controller.js";
 import { ShuElement, type TLinkedData } from "../../components/shu-element.js";
-import { disclosure, listWith, shuBaseStyles, SHU_ACCENT_CSS, SHU_METADATA_CSS } from "../../components/styles.js";
+import { disclosure, listWith, shuBaseStyles, SHU_ACCENT_CSS, SHU_BOUNDED_PARTS_CSS, SHU_METADATA_CSS, SHU_VIEWPORT_CSS } from "../../components/styles.js";
 import { revealInDocument } from "../../components/reveal.js";
 import { linkTpl } from "../../components/ref-navigation.js";
 import { paneHref } from "../../derivations/pane-kinds.js";
@@ -286,17 +286,18 @@ class ShuGraphSource extends ShuElement<typeof GraphSourceStateSchema> {
 	static styles = [
 		shuBaseStyles,
 		css`
-			:host { display: flex; flex-direction: column; min-height: 0; height: 100%; background: var(--shu-bg); }
+			:host { ${unsafeCSS(SHU_VIEWPORT_CSS)} background: var(--shu-bg); }
+			${unsafeCSS(SHU_BOUNDED_PARTS_CSS)}
 			.head { display: flex; align-items: center; flex-wrap: wrap; gap: var(--shu-space-3); padding: var(--shu-space-1) var(--shu-space-3); ${unsafeCSS(SHU_METADATA_CSS)} }
 			.status { flex: 1 1 auto; }
 			p { margin: 0; padding: var(--shu-space-2) var(--shu-space-3); color: var(--shu-fg-muted); }
-			ol { flex: 1 1 auto; overflow: auto; margin: 0; padding: var(--shu-space-1) 0; list-style: none; outline-offset: -2px; }
+			ol { margin: 0; padding: var(--shu-space-1) 0; list-style: none; outline-offset: -2px; }
 			li { white-space: pre-wrap; padding: 0 var(--shu-space-3); cursor: pointer; }
 			li:hover { background: var(--shu-bg-hover); }
 			li.lit { background: var(--shu-accent-soft); }
 			li[aria-selected="true"] { ${unsafeCSS(SHU_ACCENT_CSS)} }
 			li + li { margin-top: var(--shu-space-1); }
-			ol.calls { flex: 0 0 auto; border-top: 1px solid var(--shu-border); }
+			ol.calls { border-top: 1px solid var(--shu-border); }
 			ol.calls ol { padding-left: var(--shu-space-4); }
 		`,
 	];
@@ -320,7 +321,7 @@ class ShuGraphSource extends ShuElement<typeof GraphSourceStateSchema> {
 		const format = sourceFormat(this.state.format);
 		const line = this.#line;
 		const file = `graph.${format.extension}`;
-		return html`<div class="head">
+		return html`<div class="head bounded-head">
 				${axioms.graphView === undefined ? nothing : this.renderFormats(format.id)}
 				<span>${summaryOf(axioms.summary)}</span>
 				<span class="status">${this.#status.holds(
@@ -333,7 +334,7 @@ class ShuGraphSource extends ShuElement<typeof GraphSourceStateSchema> {
 			</div>
 			${this.#selection ? html`<p data-concern=${SHU_CONCERNS["graph-source-edge-declaration"]}>${this.renderEdgeDeclaration(this.#selection)}</p>` : nothing}
 			${this.#passagesRefusal === undefined ? nothing : html`<shu-refusal .refusal=${this.#passagesRefusal}></shu-refusal>`}
-			<ol data-concern=${SHU_CONCERNS["graph-source-lines"]} ${labelledAs(`${LOGIC_VIEW.name}: the axioms in ${format.label}`)} @keydown=${this.onKey} @click=${this.onPress} @focusin=${this.onFocus}>
+			<ol class="bounded-body" data-concern=${SHU_CONCERNS["graph-source-lines"]} ${labelledAs(`${LOGIC_VIEW.name}: the axioms in ${format.label}`)} @keydown=${this.onKey} @click=${this.onPress} @focusin=${this.onFocus}>
 				${axioms.frames.map(
 					(frame) =>
 						html`<li tabindex="-1" data-concern=${SHU_CONCERNS["graph-source-line"]} data-concern-key=${frame.name} data-name=${frame.name} ${controlState(ARIA_PARTS.current, frame.name === line)} class=${this.#lit.has(frame.name) ? "lit" : ""} title=${provenanceOf(frame)}>${lineTpl(frame)} ${termRef(frame)}${this.passageLinks(frame)}${this.renderEvaluation(frame)}</li>`,
@@ -359,7 +360,7 @@ class ShuGraphSource extends ShuElement<typeof GraphSourceStateSchema> {
 						});
 			return html`<li data-concern=${SHU_CONCERNS["graph-source-call"]} data-concern-key=${path}>${state} ${recordRef(record, line)}${made.length === 0 ? nothing : html`<ol>${made.map(callTpl)}</ol>`}</li>`;
 		};
-		return html`<ol class="calls" data-concern=${SHU_CONCERNS["graph-source-calls"]} ${labelledAs(CALLS_LABEL)}>${this.#calls.map(callTpl)}</ol>`;
+		return html`<ol class="calls bounded-details" data-concern=${SHU_CONCERNS["graph-source-calls"]} ${labelledAs(CALLS_LABEL)}>${this.#calls.map(callTpl)}</ol>`;
 	}
 
 	private renderEdgeDeclaration({ predicate, declaredBy }: TGraphEdgeChosen): TemplateResult {

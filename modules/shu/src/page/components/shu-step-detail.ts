@@ -84,7 +84,7 @@ export class ShuStepDetail extends ShuElement<typeof StateSchema> {
 	static styles = [
 		shuBaseStyles,
 		css`
-			:host { display: block; overflow: auto; font-size: var(--shu-font-md); }
+			:host { display: block; font-size: var(--shu-font-md); }
 			.step-detail { padding: var(--shu-space-4); }
 			.step-detail h4 { margin: 0 0 var(--shu-space-4); font-size: var(--shu-font-lg); }
 			.step-detail .field { margin-bottom: var(--shu-space-3); }
