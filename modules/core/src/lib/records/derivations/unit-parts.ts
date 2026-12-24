@@ -1,8 +1,8 @@
 /**
  * Derives a unit's parts from the node a caller states and the declarations of its types. Each record the node embeds under an
  * edge its type declares `owns` is a part, transitively, and the node's record is the last part, so a store writes what a record
- * owns before the record and its edges to them. A reference names its target by its typed CURIE, and a reference whose type isn't
- * one the edge reaches is refused. Each part's edges take their targets from the declaration (`edgeWriteOf`): an edge the type
+ * owns before the record and its edges to them. A reference names its target by its typed CURIE, and an embedded record states its
+ * type. A target whose type isn't one the edge reaches is refused, whichever way the node states it (`reaches`). Each part's edges take their targets from the declaration (`edgeWriteOf`): an edge the type
  * declares `reference` reaches a record the store may not hold yet, another a record the store holds or the unit writes, an edge it
  * declares `functional` replaces the record's edge to any other, and an edge to an owned part reaches the part the unit writes. A node that embeds a record under an edge its type
  * doesn't declare `owns` is refused.
@@ -193,6 +193,13 @@ export const keyFieldsMissingWriteRefusal = (label: string, keyNames: string, ve
 /** The refusal of a stated id that the keys of its type don't derive from the record's fields. */
 export const derivedIdMismatchRefusal = (label: string, keyNames: string, derived: string, stated: string): string =>
 	`a ${label} record's id is derived from its key ${keyNames}, which gives ${derived}, but this record gives the id ${stated}. Leave the id out.`;
+/** Why a write that states a target of a type its edge doesn't reach is refused. */
+export const EDGE_RANGE_ISSUE = "edge-range";
+/** Whether an edge reaches a record of the type `label`: one of its ranges, or any type where its range is open. */
+const reaches = ({ ranges }: TEdgeDeclaration, label: string): boolean => ranges.length === 0 || ranges.includes(label);
+/** The refusal of a record embedded under an edge that doesn't reach its type. */
+export const embeddedTypeRefusal = (label: string, rel: string, ranges: readonly string[], toLabel: string): string =>
+	`${label}'s edge ${rel} must point to ${ranges.join(" or ")}, but the record embedded under it is a ${toLabel}. Embed a record of a type the edge reaches.`;
 /** The refusal of a reference whose @id isn't a typed CURIE of a type the edge reaches. */
 export const referenceNotTypedRefusal = (label: string, rel: string, ranges: readonly string[], id: unknown): string =>
 	`${label}'s edge ${rel} must point to ${ranges.length === 0 ? "a record" : ranges.join(" or ")}, written as Type:id, but its reference is ${JSON.stringify(id)}. Build the reference with referenceTo.`;
@@ -279,10 +286,10 @@ const isReference = (value: unknown): value is TReference => isObject(value) && 
 
 /** Returns the record a reference under `label`'s edge `rel` names. Throws where its `@id` isn't a typed CURIE of a type the edge
  *  reaches. */
-function referencedBy(label: string, rel: string, { ranges }: TEdgeDeclaration, reference: TReference): TRecordName {
+function referencedBy(label: string, rel: string, declared: TEdgeDeclaration, reference: TReference): TRecordName {
 	const named = recordOfCurie(reference[NODE_KEY.id]);
-	if (named !== undefined && (ranges.length === 0 || ranges.includes(named.label))) return named;
-	throw new Error(referenceNotTypedRefusal(label, rel, ranges, reference[NODE_KEY.id]));
+	if (named !== undefined && reaches(declared, named.label)) return named;
+	throw refusalError(fieldRefusal(rel, EDGE_RANGE_ISSUE), referenceNotTypedRefusal(label, rel, declared.ranges, reference[NODE_KEY.id]));
 }
 
 /** Returns the edge of a type's edge field: a key that names both a field of the type's schema and an edge that reaches declared
@@ -383,6 +390,7 @@ function partsOf(
 			const toLabel = typeof stated === "string" ? stated : ranges.length === 1 ? ranges[0] : undefined;
 			if (toLabel === undefined) throw new Error(`${label}'s edge ${key} can point to several types, so each record embedded under it must give its type in "${NODE_KEY.type}"`);
 			if (!declared.owns) throw new Error(unownedEmbeddingRefusal(toLabel, label, key));
+			if (!reaches(declared, toLabel)) throw refusalError(fieldRefusal(key, EDGE_RANGE_ISSUE), embeddedTypeRefusal(label, key, ranges, toLabel));
 			const embedded = partsOf(target, toLabel, declarationOf, verb, step);
 			owned.push(...embedded.owned, embedded.part);
 			addEdge(part, { rel: key, label: toLabel, id: embedded.part.id, ...edgeWriteOf({ reference: false, functional }) });

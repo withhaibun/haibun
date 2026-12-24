@@ -10,7 +10,9 @@ import { bodyDomainDefinition } from "../../domains/resource-domains.js";
 import { recordOf } from "../../records/pipelines/record-reads.js";
 import { ChangedSinceRead, referenceTo, WRITE_VERB, type TUnitWrite } from "../../records/domains/unit.js";
 import { heldByStoreLabel, newStoreChain, ownedByDifferentStoresRefusal, QuadStore, unheldTargetRefusal } from "./quad-store.js";
-import { unownedEmbeddingRefusal } from "../../records/derivations/unit-parts.js";
+import { EDGE_RANGE_ISSUE, embeddedTypeRefusal, unownedEmbeddingRefusal } from "../../records/derivations/unit-parts.js";
+import { carriedRefusal, REMEDY } from "../../transport/domains/rpc-wire.js";
+import { REFUSAL_CAUSE } from "../../domains/refusal.js";
 import { WIDER_THAN_EDGE_TARGET } from "../../records/derivations/level-bounds.js";
 import { declaredTypes, inTestStep, OPEN_TEST_LEVELS, storeDeclaring, storeOfDomains, TEST_LEVELS } from "../../test/declared-types.js";
 import type { IQuadStore } from "../ports.js";
@@ -114,6 +116,23 @@ describe("a unit the in-memory store writes", () => {
 			unownedEmbeddingRefusal(NOTE, NOTE, "about"),
 		);
 		expect(await store.query({ namedGraph: NOTE })).toEqual([]);
+	});
+
+	it("refuses a record embedded under an edge that doesn't reach its type, names the edge as the field to correct, and doesn't hold either record", async () => {
+		const store = storeOfDomains([noteDomainDefinition, bodyDomainDefinition], TEST_LEVELS);
+		const note = (body: string) => ({ "@type": NOTE_LABEL, author: "did:example:a", generatedAtTime: AT, accessLevel: Access.private, body });
+		const refused = await inTestStep("0.1", () =>
+			store.create({ ...note("holds"), [LinkRelations.HAS_BODY.rel]: note("held") }).then(
+				() => undefined,
+				(err: unknown) => err,
+			),
+		);
+		expect(carriedRefusal(refused)).toEqual({
+			refused: { cause: REFUSAL_CAUSE.invalid, field: LinkRelations.HAS_BODY.rel, issue: EDGE_RANGE_ISSUE },
+			remedy: { do: REMEDY.edit, field: LinkRelations.HAS_BODY.rel },
+		});
+		expect(String(refused)).toContain(embeddedTypeRefusal(NOTE_LABEL, LinkRelations.HAS_BODY.rel, [BODY_LABEL], NOTE_LABEL));
+		expect(await store.query({ namedGraph: NOTE_LABEL })).toEqual([]);
 	});
 
 	it("merges a node's fields over the fields the store holds, a null removing one, and keeps its edges", async () => {

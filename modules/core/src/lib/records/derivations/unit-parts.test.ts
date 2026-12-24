@@ -10,6 +10,7 @@ import {
 	edgeFieldOf,
 	edgeNamedAsTextRefusal,
 	edgesAsNode,
+	embeddedTypeRefusal,
 	keyFieldsMissingRefusal,
 	keyFieldsMissingWriteRefusal,
 	keysNamed,
@@ -156,6 +157,28 @@ describe("the parts of a unit", () => {
 		expect(() =>
 			unitParts(WRITE_VERB.merge, { accessLevel: Access.private, "@type": MESSAGE, id: "m4", wroteBy: referenceTo(PERSON, "alice") }, undefined, declarationOf, undefined),
 		).toThrow(undeclaredEdgeRefusal(MESSAGE, "wroteBy"));
+	});
+
+	it("refuses a record embedded under an edge that doesn't reach its type, and writes one whose type the edge reaches or whose edge reaches any type", () => {
+		const embedding = (hasBody: Record<string, unknown>) =>
+			unitParts(
+				WRITE_VERB.merge,
+				{ accessLevel: Access.private, "@type": MESSAGE, id: "m4", hasBody: { accessLevel: Access.private, ...hasBody } },
+				undefined,
+				declarationOf,
+				undefined,
+			);
+		expect(() => embedding({ "@type": FOLDER, id: "inbox" })).toThrow(embeddedTypeRefusal(MESSAGE, "hasBody", [BODY], FOLDER));
+		expect(embedding({ "@type": BODY, id: "b1", content: "the text" }).parts.map(({ label }) => label)).toEqual([BODY, MESSAGE]);
+		const open = partDeclarationOf({ id: "id", schema: undefined, edges: edgeDeclarationsOf({ holds: { range: RESOURCE_LABEL, owns: true } }) });
+		const held = unitParts(
+			WRITE_VERB.merge,
+			{ accessLevel: Access.private, "@type": "Shelf", id: "s1", holds: { "@type": FOLDER, id: "inbox", accessLevel: Access.private } },
+			undefined,
+			() => open,
+			undefined,
+		);
+		expect(held.parts.map(({ label }) => label)).toEqual([FOLDER, "Shelf"]);
 	});
 
 	it("refuses a target named by text under an edge the type's schema has no field for, which no reader would follow, and takes a null, which removes it", () => {
