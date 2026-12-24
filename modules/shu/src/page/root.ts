@@ -49,12 +49,13 @@ import type {
 	TStripElement,
 	TRemedies,
 } from "./ports.js";
-import { SSE_ROUTE, authorityFailed, isServerUnreachable, refusalCarried } from "@haibun/core/lib/rpc-wire.js";
+import { RELOAD, SSE_ROUTE, authorityFailed, isServerUnreachable, refusalCarried } from "@haibun/core/lib/rpc-wire.js";
 import type { TProveRequest } from "@haibun/core/lib/transport/ports.js";
 import { failFastOrLog, isDev } from "@haibun/core/lib/domains/dev-mode.js";
 import { errorDetail } from "@haibun/core/lib/domains/util.js";
 import { HAIBUN_LOG_LEVELS, LOG_LEVEL_INFO, type THaibunLogLevel } from "@haibun/core/lib/domains/protocol.js";
 import { acts } from "./domains/links.js";
+import type { TPageRefusal } from "./domains/refusal.js";
 import { CLIENT_LOG_ACTION, CLIENT_LOG_METHOD } from "./domains/page-calls.js";
 import { initialConduitHeld, LiveConduit, type TConduitHeld } from "./adapters/live-conduit.js";
 import { carriedConduit } from "./adapters/carried-conduit.js";
@@ -125,7 +126,7 @@ declare global {
 		[EVENT_STREAM_KEY]: { stream?: TEventStream };
 		[LIVE_READS_KEY]: LiveReads;
 		[STREAM_STATUS_KEY]: Machine<TStreamStatus, TStreamEvent>;
-		[STREAM_REFUSAL_KEY]: ICell<string | null>;
+		[STREAM_REFUSAL_KEY]: ICell<TPageRefusal | null>;
 		[CONDUIT_KEY]: { conduit?: TConduit };
 		[CONDUIT_HELD_KEY]: TConduitHeld;
 		[AUTHORITY_PORT_KEY]: { authority: TAuthority | undefined };
@@ -248,8 +249,8 @@ export const registryScope = (): TReadStepsScope => ({
 /** Returns the status of the page's event stream, which its adapter moves as the stream opens, breaks and closes. */
 export const streamStatus = (): Machine<TStreamStatus, TStreamEvent> => pagePinned(STREAM_STATUS_KEY, () => machine(INITIAL_STREAM_STATUS, streamTransition));
 
-/** The reason the site refused the page's event stream, while it stays refused, or null. */
-export const streamRefusal = (): ICell<string | null> => pagePinned(STREAM_REFUSAL_KEY, () => new Cell<string | null>(null));
+/** The site's refusal of the page's event stream, while it stays refused, or null. */
+export const streamRefusal = (): ICell<TPageRefusal | null> => pagePinned(STREAM_REFUSAL_KEY, () => new Cell<TPageRefusal | null>(null));
 
 /** The reports of the page's event stream, each an event of its status machine; a refusal also states its reason, until the stream opens. */
 const streamReports = (): TStreamReports => {
@@ -260,7 +261,7 @@ const streamReports = (): TStreamReports => {
 			status.dispatch({ type: STREAM_EVENT.OPENED });
 		},
 		refused: (reason) => {
-			streamRefusal().set(reason);
+			streamRefusal().set({ error: reason, remedy: RELOAD.client });
 			status.dispatch({ type: STREAM_EVENT.REFUSED });
 		},
 		broke: () => status.dispatch({ type: STREAM_EVENT.BROKE }),

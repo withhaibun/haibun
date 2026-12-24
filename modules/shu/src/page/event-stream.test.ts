@@ -5,7 +5,7 @@
  * `event-stream.conformance.integration.test.ts` runs both adapters against it. The stream's status follows the stream.
  */
 import { describe, it, expect, beforeEach, vi } from "vitest";
-import { SSE_ROUTE } from "@haibun/core/lib/rpc-wire.js";
+import { RELOAD, SSE_ROUTE } from "@haibun/core/lib/rpc-wire.js";
 import { hasEventStream, installCarriedEventStream, installServedEventStream, NO_EVENT_STREAM_REFUSAL, pageEventStream, streamRefusal, streamStatus } from "./root.js";
 import { STREAM_STATUS } from "./machines/event-stream.js";
 import { endPage } from "./adapters/page-held.js";
@@ -48,7 +48,10 @@ describe("the page's event stream", () => {
 		vi.stubGlobal("fetch", () => Promise.resolve(Response.json({ error: "the caller doesn't hold a read" }, { status: 403 })));
 		installServedEventStream(SSE_ROUTE).connect();
 		await vi.waitFor(() => expect(streamStatus().state.get()).toBe(STREAM_STATUS.REFUSED));
-		expect(streamRefusal().get()).toBe(`the stream at ${new URL(SSE_ROUTE, location.origin).href} was refused: HTTP 403, {"error":"the caller doesn't hold a read"}`);
+		expect(streamRefusal().get()).toEqual({
+			error: `the stream at ${new URL(SSE_ROUTE, location.origin).href} was refused: HTTP 403, {"error":"the caller doesn't hold a read"}`,
+			remedy: RELOAD.client,
+		});
 		expect(awaitsStream(streamStatus().state.get())).toBe(false);
 		vi.unstubAllGlobals();
 		hydration.remove();

@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { ServerUnreachable } from "@haibun/core/lib/rpc-wire.js";
+import { RELOAD, ServerUnreachable } from "@haibun/core/lib/rpc-wire.js";
 import { openPage, type TOpenPageScope } from "./open-page.js";
 import type { TPageAuthority } from "../authority/pipelines/page-authority.js";
 import { SHU_TAG } from "../../domains/elements.js";
@@ -50,7 +50,11 @@ describe("opening the page", () => {
 
 	it("states why a served page didn't open, with the build of its code", async () => {
 		const { scope } = scopeWith({ readSteps: () => Promise.reject(new Error("the site refused the read")) });
-		expect(await openPage(scope)).toEqual({ status: "failed", reason: "the site refused the read", build: "haibun 4.0.0, page code built 2026-09-30T12:00:00.000Z" });
+		expect(await openPage(scope)).toEqual({
+			status: "failed",
+			refusal: { error: "This page didn't start. the site refused the read", remedy: RELOAD.client },
+			build: "haibun 4.0.0, page code built 2026-09-30T12:00:00.000Z",
+		});
 	});
 
 	it("opens a page that carries a record without the site's registry, and fails one whose steps fail otherwise", async () => {

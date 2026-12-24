@@ -6,12 +6,13 @@
  * reader whose address doesn't name a view is shown the views actuality showed.
  */
 import { errorDetail } from "@haibun/core/lib/domains/util.js";
-import { isServerUnreachable } from "@haibun/core/lib/rpc-wire.js";
+import { isServerUnreachable, RELOAD } from "@haibun/core/lib/rpc-wire.js";
 import type { TPageAuthority } from "../authority/pipelines/page-authority.js";
+import type { TPageRefusal } from "../domains/refusal.js";
 
 /** How the page opened: on actuality, with the views it shows a reader who arrived without an address; at the page's key,
- *  where the reader may not read; or not, with the reason and the build of the page's code. */
-export type TPageOpening = { status: "opened"; shown: string[] } | { status: "keyed"; controller: string } | { status: "failed"; reason: string; build: string };
+ *  where the reader may not read; or not, with its refusal and the build of the page's code. */
+export type TPageOpening = { status: "opened"; shown: string[] } | { status: "keyed"; controller: string } | { status: "failed"; refusal: TPageRefusal; build: string };
 
 /** What opening the page reads and calls. */
 export type TOpenPageScope = {
@@ -40,7 +41,8 @@ export async function openPage(scope: TOpenPageScope): Promise<TPageOpening> {
 		}
 		await scope.readSteps();
 	} catch (err) {
-		if (!scope.carried || !isServerUnreachable(err)) return { status: "failed", reason: errorDetail(err), build: scope.pageBuild() };
+		if (!scope.carried || !isServerUnreachable(err))
+			return { status: "failed", refusal: { error: `This page didn't start. ${errorDetail(err)}`, remedy: RELOAD.client }, build: scope.pageBuild() };
 	}
 	if (!scope.carried) {
 		scope.connect();

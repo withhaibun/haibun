@@ -47,7 +47,6 @@ import "./shu-graph-query.js";
 import "./shu-index-summary.js";
 import "./shu-page-strip.js";
 import { refusalTpl } from "./load-renders.js";
-import { RELOAD } from "@haibun/core/lib/rpc-wire.js";
 import "./shu-live-region.js";
 
 /** The page's layout. The app container is the containing block for a docked pane, which overlays the columns above the page
@@ -293,8 +292,8 @@ export class ShuPage extends ShuElement<typeof EmptyStateSchema> {
 	render(): TemplateResult {
 		const unloaded = unloadedPart().get();
 		const refusal = unloaded === undefined ? nothing : refusalTpl(unloaded, { target: SHU_CONCERNS["part-unloaded"] });
-		const streamRefused = hasEventStream() ? streamRefusal().get() : null;
-		const stream = streamRefused === null ? nothing : refusalTpl({ error: streamRefused, remedy: RELOAD.client }, { target: SHU_CONCERNS["stream-refused"] });
+		const refused = hasEventStream() ? streamRefusal().get() : null;
+		const stream = refused === null ? nothing : refusalTpl(refused, { target: SHU_CONCERNS["stream-refused"] });
 		return html`<shu-live-region politeness="polite"></shu-live-region><shu-live-region politeness="assertive"></shu-live-region>${refusal}${stream}${this.#content()}`;
 	}
 
@@ -312,7 +311,7 @@ export class ShuPage extends ShuElement<typeof EmptyStateSchema> {
 			</div>`;
 		if (opening.status === "failed")
 			return html`<div>
-				${refusalTpl({ error: `This page didn't start. ${opening.reason}`, remedy: RELOAD.client })}
+				${refusalTpl(opening.refusal)}
 				<div data-concern=${SHU_CONCERNS["page-build"]}>${opening.build}</div>
 			</div>`;
 		return html`<div class="app-container" data-concern=${SHU_CONCERNS["page-started"]}>
