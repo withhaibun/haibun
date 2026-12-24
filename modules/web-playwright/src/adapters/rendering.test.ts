@@ -1,10 +1,10 @@
-/** Chromium renders WebGL on the GPU of its platform where a page has a context there, and launches again in software where it doesn't. */
+/** Chromium renders WebGL on the GPU of its platform where a page draws frames there, and launches again in software where it doesn't. */
 import { describe, expect, it, vi } from "vitest";
 import type { Page } from "playwright";
 import { GPU_GL_ARGS, SOFTWARE_GL_ARGS } from "../domains/web-playwright.js";
 import { launchRendering } from "./rendering.js";
 
-/** A launch whose rendering arguments are kept in `taken`, and whose pages have a WebGL context where `rendersWith` holds for them. */
+/** A launch whose rendering arguments are kept in `taken`, and whose pages draw WebGL frames where `rendersWith` holds for them. */
 function launches(rendersWith: (glArgs: readonly string[]) => boolean) {
 	const taken: (readonly string[])[] = [];
 	const closed = vi.fn();
@@ -17,14 +17,14 @@ function launches(rendersWith: (glArgs: readonly string[]) => boolean) {
 }
 
 describe("launching Chromium to render WebGL", () => {
-	it("keeps the launch on the platform's GPU where its page has a WebGL context", async () => {
+	it("keeps the launch on the platform's GPU where its page draws WebGL frames", async () => {
 		const { launch, taken, closed } = launches(() => true);
 		await launchRendering("linux", launch);
 		expect(taken).toEqual([GPU_GL_ARGS.linux]);
 		expect(closed).not.toHaveBeenCalled();
 	});
 
-	it("closes a GPU launch without a WebGL context and launches again in software", async () => {
+	it("closes a GPU launch whose page draws no WebGL frame and launches again in software", async () => {
 		const { launch, taken, closed } = launches((glArgs) => glArgs === SOFTWARE_GL_ARGS);
 		await launchRendering("darwin", launch);
 		expect(taken).toEqual([GPU_GL_ARGS.darwin, SOFTWARE_GL_ARGS]);
