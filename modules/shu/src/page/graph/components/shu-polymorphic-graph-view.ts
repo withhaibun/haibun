@@ -90,11 +90,13 @@ const [AXIOMS_FORMAT] = SOURCE_FORMATS;
 // (absolute, inset 0) is bounded by it, since otherwise the nearest positioned ancestor is the column and the canvas covers the
 // controls of the pane that holds the graph. What the graph states of itself, its counts and its latest step, is on a line of
 // the head of its own under the icons, one line high whatever it states, so a change of it doesn't move a control under a
-// press. The latest step is hidden where a SeqPath isn't visible.
+// press. The latest step is hidden where a SeqPath isn't visible. Each refusal is whole, across the head, above that line.
 const FISHEYE_CSS = `
 	shu-polymorphic-graph-view { display: block; position: relative; width: 100%; height: 100%; overflow: hidden; background: var(--shu-bg); }
 	shu-polymorphic-graph-view shu-graph-filter { flex: 0 0 auto; }
 	${viewHeadCss("shu-polymorphic-graph-view")}
+	shu-polymorphic-graph-view .view-refusals { display: contents; }
+	shu-polymorphic-graph-view .view-refusals > * { flex: 0 0 100%; }
 	shu-polymorphic-graph-view .view-status { width: 100%; min-width: 0; display: flex; align-items: center; gap: var(--shu-space-2); min-height: calc(1lh + 2 * var(--shu-space-1)); white-space: nowrap; }
 	shu-polymorphic-graph-view .view-status > * { overflow: hidden; text-overflow: ellipsis; }
 	shu-polymorphic-graph-view #polymorphic-counts, shu-polymorphic-graph-view #polymorphic-no-adapter { flex: 1 1 0; min-width: 0; color: var(--shu-fg-muted); }
@@ -541,15 +543,17 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 						? ""
 						: iconToggle({ concern: pageConcern("polymorphic-axioms"), symbol: SHU_SYMBOLS.axioms, press: (e) => void this.openAxioms(undefined, addsToSelection(e)) })
 				}
-				<div class="view-status">
+				<div class="view-refusals">
 					${loadRefusalTpl(this.#axioms)}
 					${this.readRefusalsTpl()}
 					${this.refusalShown(taskStatesShown(this.taskStatesRead).refusal)}
 					${this.refusalShown(this.rescheduleRefusal === null ? undefined : this.rescheduleRefusal)}
 					${this.#returnStands ? loadRefusalTpl(this.#return, SHU_CONCERNS["polymorphic-scene-error"]) : nothing}
 					${callRefusalTpl(this.#save, SHU_CONCERNS["polymorphic-scene-error"])}
-					${this.#drawing.draws ? this.#countsTpl(drawing) : html`<span id="polymorphic-no-adapter" data-concern=${SHU_CONCERNS["polymorphic-no-adapter"]}>${drawing}</span>`}
 					${"refused" in this.latestStep ? this.refusalShown({ error: causeSaid(this.latestStep.refused), remedy: readAgain({ method: RPC_METHOD.CLUSTERED_QUADS as TStepMethod, params: { perTypeLimit: this.cgState.perTypeLimit } }, () => void this.snapshot.refresh()) }) : nothing}
+				</div>
+				<div class="view-status">
+					${this.#drawing.draws ? this.#countsTpl(drawing) : html`<span id="polymorphic-no-adapter" data-concern=${SHU_CONCERNS["polymorphic-no-adapter"]}>${drawing}</span>`}
 					<span id="polymorphic-step" data-concern=${SHU_CONCERNS["polymorphic-latest-step"]} ?hidden=${!("label" in this.latestStep && this.latestStep.label)}>${"label" in this.latestStep ? this.latestStep.label : ""}</span>
 				</div>
 			</div>
@@ -843,7 +847,7 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 	}
 
 	/** Writes each record a gantt-bar drag reschedules, through the call the record states under `edit`, then reads the graph
-	 *  again and repaints. A record that doesn't state the call, or a refused write, ends the reschedule and the status line shows
+	 *  again and repaints. A record that doesn't state the call, or a refused write, ends the reschedule and the head shows
 	 *  its refusal, so a bar that moved without a write doesn't pass as written. */
 	// U-DECISION: a reschedule resolves its write through the dragged record's declared `edit` link, which the record's read states
 	// where the reader holds the write, rather than naming an application's step. A record without the link is refused by name.

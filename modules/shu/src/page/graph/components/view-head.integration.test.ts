@@ -85,6 +85,19 @@ test("shows a short latest step whole on the status line, where the counts give 
 	expect(chip).toEqual({ text: line, whole: true });
 });
 
+test("states a refusal whole across the head", { timeout: 90_000 }, async () => {
+	// The sample holds the latest step without its label, which the view refuses to state, naming the step by an id wider than the head.
+	const step = `1766600000000-${"1.".repeat(40)}1`;
+	const steps: TQuadFed[] = [{ subject: step, namedGraph: SEQ_PATH_LABEL, predicate: "stepText", object: STEP_LINE, timestamp: 3, accessLevel: Access.private }];
+	await show([...FEW, ...steps], [cluster("Email", ["e-1", "e-2"], 0, {}), cluster(SEQ_PATH_LABEL, [step], 0, {})], "3 nodes");
+	const refusal = await mounted.page.evaluate((view) => {
+		const widthOf = (selector: string): number => document.querySelector(`${view} ${selector}`)?.getBoundingClientRect().width ?? 0;
+		const el = document.querySelector(`${view} shu-refusal`);
+		return { across: widthOf("shu-refusal") === widthOf(".view-status"), whole: el !== null && el.scrollWidth <= el.clientWidth };
+	}, VIEW);
+	expect(refusal).toEqual({ across: true, whole: true });
+});
+
 test("names each control of the head by its operation and states whether each settings group is open", async () => {
 	const named = await mounted.page.evaluate(
 		(view) =>
@@ -100,4 +113,17 @@ test("names each control of the head by its operation and states whether each se
 		"a control named by its glyph alone",
 	).toEqual([]);
 	expect(named.filter(({ expanded }) => expanded !== null).length, "the settings groups that state they are open or closed").toBe(3);
+});
+
+test("keeps each control of the head within a view narrower than one row of them", async () => {
+	const outside = await mounted.page.evaluate((view) => {
+		const host = document.querySelector<HTMLElement>(view);
+		if (host === null) throw new Error(`the page doesn't hold ${view}`);
+		host.style.width = "260px";
+		const { right } = host.getBoundingClientRect();
+		const past = [...host.querySelectorAll<HTMLElement>(".view-head button")].filter((control) => control.getBoundingClientRect().right > right).map((control) => control.title);
+		host.style.width = "";
+		return past;
+	}, VIEW);
+	expect(outside).toEqual([]);
 });
