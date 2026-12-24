@@ -63,11 +63,11 @@ function invalidOf(name: string, e: unknown): { invalid?: TFieldRefusal } {
 async function resolvedOf(inStep: string, name: string, actionVal: TStepValue, featureStep: TFeatureStep, world: TWorld): Promise<TStepValue | TParamRefused> {
 	if (actionVal.value !== undefined) return actionVal;
 	const computes = paramDomainKey(actionVal.domain) === DOMAIN_VALUE_TERM && actionVal.origin === Origin.defined ? valueTerm(actionVal.term) : undefined;
-	if (computes !== undefined) {
-		const computed = await valueOfTerm(computes, actionVal.term, { world, featureStep });
-		return isRefusal(computed) ? { refused: termRefusal(inStep, actionVal.term, computed.refused) } : computed;
-	}
 	try {
+		if (computes !== undefined) {
+			const computed = await valueOfTerm(computes, actionVal.term, { world, featureStep });
+			return isRefusal(computed) ? { refused: termRefusal(inStep, actionVal.term, computed.refused) } : computed;
+		}
 		return await world.shared.resolveVariable(actionVal, featureStep, { secure: true });
 	} catch (e) {
 		return { refused: termRefusal(inStep, actionVal.term, errorDetail(e)), ...invalidOf(name, e) };

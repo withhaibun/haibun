@@ -1,11 +1,16 @@
 import { beforeAll, describe, expect, it } from "vitest";
 
-import { DEF_PROTO_OPTIONS, getTestWorldWithOptions, testWithWorld, warmSteppers } from "../lib/test/lib.js";
+import { callOfTest, DEF_PROTO_OPTIONS, getTestWorldWithOptions, testWithWorld, warmSteppers } from "../lib/test/lib.js";
+import { EVERY_ACTION } from "../lib/domains/actions.js";
+import { attributedCall, callerAt, runInCall } from "../lib/domains/capability-context.js";
+import { fieldRefusal } from "../lib/domains/refusal-terms.js";
+import type { AStepper } from "../lib/steps/domains/stepper.js";
+import { callStatedStepFrom } from "../lib/steps/pipelines/call-step.js";
 import { LogicStepper } from "../lib/test/logic-stepper.js";
 import VariablesStepper from "./variables-stepper.js";
 import Haibun from "./haibun-stepper.js";
 import { OBSCURED_VALUE } from "../lib/steps/domains/secrets.js";
-import { SHARED_GRAPH } from "../lib/actuality/pipelines/feature-variables.js";
+import { SECRET_ISSUE, SHARED_GRAPH } from "../lib/actuality/pipelines/feature-variables.js";
 import { readUpTo } from "../lib/records/pipelines/record-reads.js";
 import { MAX_PAGE_ROWS } from "../lib/domains/hypermedia.js";
 import { VARIABLE_FIELD } from "../lib/records/domains/variables.js";
@@ -93,5 +98,37 @@ describe("a secret variable's value", () => {
 		expect.soft(holdsSecret(ran.failure), "the failure holds the obscured value").toBe(false);
 		expect.soft(holdsSecret(events), "the step's end event holds the obscured value").toBe(false);
 		expect.soft(holdsSecret(stepRecords), "the step's end record holds the obscured value").toBe(false);
+	});
+});
+
+describe("a secret a caller names", () => {
+	/** The instance's own feature, which holds every action. */
+	const OWN = { ...callOfTest(), held: [EVERY_ACTION], capabilityAction: [EVERY_ACTION] };
+	const HOLDS_ALL = { held: [EVERY_ACTION], principal: "did:key:zCaller" };
+	const CALLERS = { "an agent that holds every action": callerAt(HOLDS_ALL), "a model's turn in the instance's own feature": attributedCall(OWN, "urn:agent:model") };
+	/** A call that states the line `statement`, whose terms are read as a feature's line reads them. */
+	const stating = (statement: string): [string, Record<string, string>] => [`${Haibun.name}-atAccess`, { accessLevel: Access.private, statement }];
+	const calling = (step: string, input: Record<string, string>): [string, Record<string, string>] => [`${VariablesStepper.name}-${step}`, input];
+	/** Each way a call names a secret: what it does, the call, and the parameter that names the secret. */
+	const NAMINGS: [string, [string, Record<string, string>], string][] = [
+		["takes an environment variable's value", stating(`set taken to ${SECRET_ENV}`), "value"],
+		["takes the value of a variable built from a secret", stating(`set taken to ${HELD}`), "value"],
+		["computes from a secret", stating(`set taken to ${NAMED} + 1`), "value"],
+		["fills a template from a secret", calling("compose", { what: "taken", template: `login {${SECRET_ENV}}` }), "template"],
+		["compares a secret with a guess", calling("is", { what: SECRET_ENV, value: "a guess" }), "what"],
+		["looks for text in a secret", calling("contains", { what: HELD, text: "a guess" }), "what"],
+		["matches a pattern filled from a secret", calling("matches", { value: "a guess", pattern: `{${SECRET_ENV}}` }), "pattern"],
+		["shows a secret", calling("showVar", { what: NAMED }), "what"],
+	];
+
+	describe.each(Object.entries(CALLERS))("%s", (_caller, call) => {
+		it.each(NAMINGS)("is refused a call that %s, with the parameter to correct", async (_does, [method, input], field) => {
+			const { ran } = await runWithSecrets(SET_SECRETS);
+			expect(ran.ok, "the instance's own feature takes the secret").toBe(true);
+			const from = { getWorld: () => ran.world, steppers: ran.steppers as AStepper[] };
+			const { result } = await runInCall(call, () => callStatedStepFrom(from, method, input));
+			expect(result).toMatchObject({ ok: false, ...fieldRefusal(field, SECRET_ISSUE) });
+			expect(holdsSecret(result), "the refusal doesn't hold the secret").toBe(false);
+		});
 	});
 });

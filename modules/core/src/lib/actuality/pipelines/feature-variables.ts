@@ -30,7 +30,9 @@ import { textOfQuotedTerm } from "../../steps/domains/quoted-term.js";
 import type { TSecrets } from "../../steps/ports.js";
 import { bracedName, namesInBraces } from "../../steps/derivations/named-vars.js";
 import { obscuredText } from "../../steps/derivations/obscured.js";
-import { accessBound, callLevelOf, callStoreName, readingAsStated, writeBound, writesInFlight } from "../../domains/capability-context.js";
+import { accessBound, callAttribution, CALLER_KIND, callLevelOf, callStoreName, inCall, readingAsStated, writeBound, writesInFlight } from "../../domains/capability-context.js";
+import { fieldRefusal } from "../../domains/refusal-terms.js";
+import { refusalError } from "../../transport/domains/rpc-wire.js";
 import { stepRecordInFlight } from "../domains/step-in-flight.js";
 import { Access, EDGE, SEQ_PATH_LABEL, declaredLevels, isPersisted, AccessQuery, isReadable, readableBy } from "../../domains/resources.js";
 import { recordTime } from "../domains/record-time.js";
@@ -103,6 +105,16 @@ export const readonlyVariableRefusal = (term: string): string => `the variable "
 
 /** The refusal of a set of a variable whose name the environment holds, which a feature sets under another name. */
 export const environmentVariableRefusal = (term: string): string => `the environment holds "${term}", which a feature reads and doesn't set; set a variable of another name`;
+
+/** The issue of a parameter that names a secret where its caller isn't the instance's own feature. */
+export const SECRET_ISSUE = "a secret's value is given only to a step of a feature this instance runs";
+
+/** The refusal of the secret `name` to a caller that isn't the instance's own feature, which corrects the parameter of `featureStep` whose text names it. */
+function secretRefusal(name: string, featureStep: TFeatureStep | undefined): Error {
+	const naming = Object.entries(featureStep?.action.stepValuesMap ?? {}).find(([, { term }]) => term.includes(name));
+	const field = naming === undefined ? name : naming[0];
+	return refusalError(fieldRefusal(field, SECRET_ISSUE), `${field} names the secret "${name}": ${SECRET_ISSUE}. State a value, or name a variable that isn't a secret.`);
+}
 
 /** The refusal of a variable name with a dot, which only a stepper's variable holds. */
 export const dottedVariableNameRefusal = (term: string): string => `the name "${term}" holds a dot, which only a stepper's variable holds; name the variable without a dot`;
@@ -395,11 +407,16 @@ export class FeatureVariables {
 	}
 
 	private async resolveTerm(input: { term: string; origin: TOrigin; domain?: string }, featureStep?: TFeatureStep, options?: { secure: boolean }): Promise<TStepValue> {
-		const resolved: Partial<TStepValue> = { term: input.term, value: undefined };
+		const resolved: Partial<TStepValue> & { argued?: true } = { term: input.term, value: undefined };
 		// A literal, an environment variable's value and a runtime argument are coerced by the parameter's domain.
 		const writtenDomain = domainOfTerm(input.domain);
 		const braced = bracedName(input.term);
 		const lookupTerm = braced ?? input.term;
+		/** The runtime argument `name` holds, such as a binding of a quantifier or a waypoint, which is a variable within the statement it binds. */
+		const argument = (name: string) => {
+			const bound = featureStep?.runtimeArgs?.[name];
+			return bound === undefined ? undefined : ({ value: bound, domain: boundDomain(bound, writtenDomain), origin: Origin.var, argued: true } as const);
+		};
 
 		const declared = input.domain === undefined ? undefined : this.world.domains[input.domain];
 		// A written domain takes its term as the line writes it, apart from a variable it reads by its backticked name.
@@ -413,19 +430,14 @@ export class FeatureVariables {
 			resolved.origin = Origin.env;
 			resolved.secret = this.isSecret(lookupTerm);
 		} else if (input.origin === Origin.var) {
-			// A binding of a quantifier or a waypoint is a variable within the statement it binds.
 			const name = await this.filledName(input.term, featureStep);
-			const bound = featureStep?.runtimeArgs?.[name];
-			if (bound === undefined) Object.assign(resolved, await this.lookupVariable(name, featureStep));
-			else Object.assign(resolved, { value: bound, domain: boundDomain(bound, writtenDomain), origin: Origin.var });
+			Object.assign(resolved, argument(name) ?? (await this.lookupVariable(name, featureStep)));
 		} else if (input.origin === Origin.defined) {
 			const filled = await this.filledName(lookupTerm, featureStep);
-			const bound = featureStep?.runtimeArgs?.[filled];
-			const fromEnvironment = bound === undefined ? this.environmentVariable(filled) : undefined;
-			if (bound !== undefined) {
-				resolved.value = bound;
-				resolved.domain = boundDomain(bound, writtenDomain);
-				resolved.origin = Origin.var;
+			const argued = argument(filled);
+			const fromEnvironment = argued === undefined ? this.environmentVariable(filled) : undefined;
+			if (argued !== undefined) {
+				Object.assign(resolved, argued);
 			} else if (fromEnvironment !== undefined) {
 				resolved.value = fromEnvironment;
 				resolved.domain = writtenDomain;
@@ -443,14 +455,7 @@ export class FeatureVariables {
 			}
 		} else {
 			if (braced !== undefined) {
-				const bound = featureStep?.runtimeArgs?.[braced];
-				if (bound !== undefined) {
-					resolved.value = bound;
-					resolved.domain = boundDomain(bound, writtenDomain);
-					resolved.origin = Origin.var;
-				} else {
-					Object.assign(resolved, await this.lookupVariable(braced, featureStep));
-				}
+				Object.assign(resolved, argument(braced) ?? (await this.lookupVariable(braced, featureStep)));
 			} else {
 				resolved.value = input.term.replace(/^"(.*)"$/s, "$1");
 				resolved.domain = writtenDomain;
@@ -458,6 +463,10 @@ export class FeatureVariables {
 		}
 
 		if (resolved.value !== undefined) {
+			const holdsSecret = (resolved.origin === Origin.env || resolved.origin === Origin.var) && (resolved.secret === true || this.isSecret(lookupTerm));
+			// U-DECISION: a call that reads private records isn't given a secret: only a step of the instance's own feature takes one. An argument the
+			// caller states itself isn't the instance's. The value isn't coerced before this, since a coercion's refusal can quote it.
+			if (holdsSecret && resolved.argued === undefined && callAttribution(inCall()).callerKind !== CALLER_KIND.instance) throw secretRefusal(lookupTerm, featureStep);
 			const rawDomainKey = domainOfTerm(resolved.domain);
 			const parts = domainParts(rawDomainKey)
 				.map((s) => s.trim())
@@ -469,12 +478,11 @@ export class FeatureVariables {
 			const domain = registeredDomain(this.world.domains, domainKey, `variable "${input.term}"`);
 			resolved.value = domain.coerce({ ...(resolved as TStepValue), domain: domainKey });
 			resolved.domain = domainKey;
-			const isSecretValue = resolved.secret === true || this.isSecret(lookupTerm);
-			if (options?.secure !== true && (resolved.origin === Origin.env || resolved.origin === Origin.var) && isSecretValue) resolved.value = OBSCURED_VALUE;
+			if (holdsSecret && options?.secure !== true) resolved.value = OBSCURED_VALUE;
 		}
 
 		// A term that resolves to nothing, or to the text it states, keeps the domain it was written with and the origin it states.
-		const { domain = writtenDomain, origin = input.origin, ...found } = resolved;
+		const { domain = writtenDomain, origin = input.origin, argued: _argued, ...found } = resolved;
 		return { ...found, term: input.term, domain, origin };
 	}
 

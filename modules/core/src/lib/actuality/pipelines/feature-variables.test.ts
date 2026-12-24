@@ -5,6 +5,7 @@ import {
 	FeatureVariables,
 	dottedVariableNameRefusal,
 	environmentVariableRefusal,
+	SECRET_ISSUE,
 	noPropertyRefusal,
 	placeholderUnsetSaid,
 	unindexedMembersRefusal,
@@ -14,11 +15,12 @@ import type { TWorld } from "../domains/world.js";
 import { TFeatureStep } from "../../steps/domains/stepper.js";
 import { quotedTerm } from "../../steps/domains/quoted-term.js";
 import { HYPERMEDIA, Origin, TRACE_SEQ_PATH, TStepValue, EVENT_TYPE } from "../../domains/protocol.js";
-import { getDefaultWorld } from "../../test/lib.js";
+import { callOfTest, getDefaultWorld, personCall } from "../../test/lib.js";
 import { DOMAIN_JSON, DOMAIN_NUMBER, DOMAIN_STRING, registerDomains } from "../../domains/domains.js";
 import { Access, AccessQuery, type AccessLevel, DOMAIN_PERSISTED_TYPE, LinkRelations, NOTE_LABEL, SEQ_PATH_LABEL } from "../../domains/resources.js";
-import { readAction } from "../../domains/actions.js";
-import { callerAt, runInCall, runReadingAt } from "../../domains/capability-context.js";
+import { EVERY_ACTION, readAction } from "../../domains/actions.js";
+import { fieldRefusal } from "../../domains/refusal-terms.js";
+import { attributedCall, callerAt, runInCall, runReadingAt } from "../../domains/capability-context.js";
 import { actualityFeatureOf, formatRecordName } from "../domains/seq-path.js";
 import { QuadStore, newStoreChain } from "../../steps/pipelines/quad-store.js";
 import type { IQuadStore } from "../../steps/ports.js";
@@ -439,6 +441,27 @@ describe("FeatureVariables", () => {
 			expect((await runInCall(confined, named)).value, "a call that reads the private records of one type alone").toBeUndefined();
 			await runReadingAt(Access.public, async () => expect(await variables.interpolate("{MAIL_PASSWORD}")).toEqual({ error: placeholderUnsetSaid("MAIL_PASSWORD") }));
 		});
+	});
+
+	it("gives an environment's secret to the instance's own feature, and refuses it to a person, an agent and a model's turn that hold every action", async () => {
+		world.options.envVariables = { MAIL_PASSWORD: "the operator's own" };
+		const readAs = (domain: string) => () => variables.resolveVariable({ term: "MAIL_PASSWORD", origin: Origin.defined, domain }, mockFeatureStep, { secure: true });
+		expect((await readAs(DOMAIN_STRING)()).value).toBe("the operator's own");
+		const [principal, held] = ["did:key:zCaller", [EVERY_ACTION]];
+		const callers = { person: personCall(principal, held), agent: callerAt({ principal, held }), "a model's turn": attributedCall(callOfTest(), "urn:agent:model") };
+		for (const [caller, call] of Object.entries(callers)) {
+			// A password isn't a number, and the refusal of its coercion would quote it, so it is refused as a secret first.
+			for (const domain of [DOMAIN_STRING, DOMAIN_NUMBER]) await expect(runInCall(call, readAs(domain)), caller).rejects.toMatchObject(fieldRefusal("MAIL_PASSWORD", SECRET_ISSUE));
+		}
+	});
+
+	it("gives a caller its own argument for a parameter named as a secret", async () => {
+		const argued = { ...mockFeatureStep, runtimeArgs: { password: "the caller's own" } };
+		const outside = callerAt({ held: [readAction(Access.private)], principal: undefined });
+		for (const origin of [Origin.var, Origin.defined]) {
+			const read = () => variables.resolveVariable({ term: "password", origin, domain: DOMAIN_STRING }, argued, { secure: true });
+			expect((await runInCall(outside, read)).value, origin).toBe("the caller's own");
+		}
 	});
 
 	describe("a variable whose name the environment holds", () => {
