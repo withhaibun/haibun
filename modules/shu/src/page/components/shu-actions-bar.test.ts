@@ -29,6 +29,7 @@ import { aType } from "@haibun/core/lib/conversation/domains/context-patterns.js
 import { carryAnActuality, persistedTypeDefinition, serveThePage, setupShuTest, mounted } from "../../test/setup.js";
 import { CHAT_STEP, MODEL_TYPE_DEFINITION, chatDispatch } from "../ask/components/chat-pane.test-fake.js";
 import { resolveOrigin } from "@haibun/core/lib/adapters/source-files.js";
+import { stepMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
 
 /** The actuality the bar reads: it offers the step an ask runs, so a chosen ask mode renders, declares one type to search, and
  *  doesn't declare an extension for the bar. */
@@ -199,7 +200,7 @@ describe("the actions bar reads the page's state", () => {
 		expect(pane.isCollapsed, "the docked pane stands at its strip").toBe(true);
 		const elsewhere = document.createElement("div");
 		document.body.appendChild(elsewhere);
-		elsewhere.dispatchEvent(new CustomEvent(SHU_EVENT.STEP_CHOOSE, { detail: { method: "GraphStepper-graphQuery" }, bubbles: true, composed: true }));
+		elsewhere.dispatchEvent(new CustomEvent(SHU_EVENT.STEP_CHOOSE, { detail: { method: stepMethodName("GraphStepper", "graphQuery") }, bubbles: true, composed: true }));
 		await bar.updateComplete;
 		expect(bar.state.mode, "the bar is in step mode").toBe("step");
 		expect(pane.isCollapsed, "and its pane is open").toBe(false);

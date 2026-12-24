@@ -26,9 +26,10 @@ import { DOMAIN_LINK } from "@haibun/core/lib/domains/domains.js";
 import { endPage } from "../adapters/page-held.js";
 import { TEST_STEP } from "@haibun/core/lib/test/test-step.js";
 import { declareSteps } from "@haibun/core/lib/steps/domains/stepper.js";
+import { VALIDATE_STEP_METHOD } from "@haibun/core/lib/step-discovery.js";
 
 /** The step another host adds, named as actuality names that host's steps. */
-const ADDED = hostScopedMethodName(9, "Haibun-validateStep");
+const ADDED = hostScopedMethodName(9, VALIDATE_STEP_METHOD);
 
 /** Resolves once the page holds the added step. */
 let holdsAdded: Promise<void> | undefined;
@@ -67,7 +68,7 @@ class StepsPage extends AStepper {
 			gwta: "run adds another host's step",
 			action: () => {
 				const registry = runRegistry(this.getWorld());
-				const validates = registry.get("Haibun-validateStep");
+				const validates = registry.get(VALIDATE_STEP_METHOD);
 				if (!validates) throw new Error("Haibun-validateStep is not registered");
 				registry.inject([{ ...validates, descriptor: { ...validates.descriptor, method: ADDED } }]);
 				return Promise.resolve(actionOK());

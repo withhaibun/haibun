@@ -8,7 +8,7 @@ import { recordIri } from "@haibun/core/lib/records/derivations/record-iri.js";
 import { beforeEach, describe, expect, it } from "vitest";
 import { html, render, type TemplateResult } from "lit";
 import { catalogOf, declareRegistry, domainsOf } from "../../test/catalog-fixture.js";
-import { newPage, stepsShown } from "../../test/setup.js";
+import { newPage, stepsShown, stepNames } from "../../test/setup.js";
 import { offeredSteps, unknownGoal } from "../../test/unification-fixture.js";
 import { rendererLoaded } from "../controllers/markdown-renderer-controller.js";
 import { MEDIA_TYPE } from "@haibun/core/lib/domains/media-types.js";
@@ -50,9 +50,7 @@ const SPEC = {
 };
 /** The step the record's steps bar offers, whose description is the stored text: a step that takes any record by its type and id. */
 const STEP = {
-	method: "NoteStepper-note",
-	stepperName: "NoteStepper",
-	stepName: "note",
+	...stepNames("NoteStepper", "note"),
 	pattern: "note {label} {id}",
 	description: STEP_STORED,
 	descriptionMedia: MEDIA_TYPE.markdown,

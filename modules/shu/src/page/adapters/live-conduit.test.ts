@@ -39,6 +39,10 @@ function setHydration(payload: Record<string, unknown>): void {
 import { hydrateFromDom } from "../controllers/hydration-controller.js";
 import { rpcAnswer, HANDSHAKE_PATH, hostHandshake } from "@haibun/core/lib/test/rpc-answer.js";
 import { UNREACHABLE_RETRY_AFTER_MS } from "./live-conduit.js";
+import { stepMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
+
+const SHOW_THINGS = stepMethodName("SomeStepper", "showThings");
+const DO_THING = stepMethodName("SomeStepper", "doThing");
 
 /** The specifier of the copy of hypermedia.js that another bundle on the page loads. */
 const BUNDLE_COPY = "@haibun/core/lib/rpc-wire.js?bundle=graph-view";
@@ -48,10 +52,10 @@ describe("whether a link reads or acts", () => {
 	// states whether the link reads or acts, so the constructors `reads` and `acts` are the only ways to make a link. The
 	// compiler rejects a bare object as a link, so the error appears at build time instead of while a page follows it.
 	it("states reading or acting, and can't be made without stating one", () => {
-		expect(reads("SomeStepper-showThings")).toEqual({ method: "SomeStepper-showThings", params: undefined, summary: undefined, asks: "read" });
-		expect(acts("SomeStepper-doThing", { id: "a" })).toMatchObject({ method: "SomeStepper-doThing", params: { id: "a" }, asks: "act" });
+		expect(reads(SHOW_THINGS)).toEqual({ method: SHOW_THINGS, params: undefined, summary: undefined, asks: "read" });
+		expect(acts(DO_THING, { id: "a" })).toMatchObject({ method: DO_THING, params: { id: "a" }, asks: "act" });
 		// @ts-expect-error a bare method isn't a link, because it doesn't state whether it reads or acts
-		const unstated: TLink = { method: "SomeStepper-showThings" };
+		const unstated: TLink = { method: SHOW_THINGS };
 		expect(unstated.asks).toBeUndefined();
 	});
 });

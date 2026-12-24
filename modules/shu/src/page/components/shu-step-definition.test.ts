@@ -13,7 +13,7 @@ import { REF_DENOTES } from "@haibun/core/lib/domains/references.js";
 import { ShuStepDefinition } from "./shu-step-definition.js";
 import "./shu-ref-element.js";
 
-import { setupShuTest, stepsShown, type TShuTestHandle, refusalsIn } from "../../test/setup.js";
+import { setupShuTest, stepsShown, type TShuTestHandle, refusalsIn, stepNames } from "../../test/setup.js";
 import { installMemoryDeviceStore } from "../client-cache/root.js";
 import { SHU_EVENT, SHU_TAG } from "../../domains/elements.js";
 import { endPage } from "../adapters/page-held.js";
@@ -22,38 +22,20 @@ import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
 import { undeclaredStepRefusal } from "../controllers/registry-controller.js";
 
 const [RECORD, RECORD_TYPE, CHECK] = ["record", "SubmittedOrder", "verification"];
-const VERIFY = {
-	method: "InspectorStepper-verify",
-	stepperName: "InspectorStepper",
-	stepName: "verify",
-	pattern: "verify {record}",
-	paramDomains: { record: RECORD },
-	contract: { read: false, products: CHECK },
-};
+const VERIFY = { ...stepNames("InspectorStepper", "verify"), pattern: "verify {record}", paramDomains: { record: RECORD }, contract: { read: false, products: CHECK } };
 const SOURCE = { package: "@haibun/core", path: "modules/core/src/steps/example.ts", line: 42, href: "https://example.test/steps/example.ts#L42" };
 const STATEMENT_PARAM = "what";
 const [TYPE_PARAM, RECORD_ID] = ["label", "record-id"];
 const READ = {
-	method: "GraphStepper-getRelated",
-	stepperName: "GraphStepper",
-	stepName: "getRelated",
+	...stepNames("GraphStepper", "getRelated"),
 	pattern: `get related for {${TYPE_PARAM}} {id}`,
 	paramDomains: { [TYPE_PARAM]: "persisted-type", id: RECORD_ID },
 	recordIds: { id: TYPE_PARAM },
 };
-const SUSPEND = {
-	method: "AccountStepper-suspendAccount",
-	stepperName: "AccountStepper",
-	stepName: "suspendAccount",
-	pattern: "suspend account {id}",
-	description: "Suspends an account",
-	callable: false,
-};
+const SUSPEND = { ...stepNames("AccountStepper", "suspendAccount"), pattern: "suspend account {id}", description: "Suspends an account", callable: false };
 const SUSPENDING = ActionSchema.parse("AccountStepper:suspendAccount");
 const HOLDING = {
-	method: "AuthorityStepper-holdingOnly",
-	stepperName: "AuthorityStepper",
-	stepName: "holdingOnly",
+	...stepNames("AuthorityStepper", "holdingOnly"),
 	pattern: `holding only {actions}, {${STATEMENT_PARAM}: statement}`,
 	paramDomains: { actions: "string", [STATEMENT_PARAM]: "statement" },
 	contract: { read: false, products: { of: STATEMENT_PARAM } },

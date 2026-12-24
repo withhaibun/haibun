@@ -10,7 +10,7 @@ import { HYPERMEDIA } from "@haibun/core/lib/domains/protocol.js";
 import { buildFeatureStepForTransport } from "@haibun/core/lib/call-step.js";
 import { type StepTool } from "@haibun/core/lib/step-registry.js";
 import { parseAffordanceProduct } from "./page/derivations/affordances.js";
-import { StepMethodSchema } from "@haibun/core/lib/steps/domains/step-method.js";
+import { stepMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
 import { DomainKeySchema } from "@haibun/core/lib/domains/domains.js";
 import { ActionSchema } from "@haibun/core/lib/domains/actions.js";
 import { TEST_STEP } from "@haibun/core/lib/test/test-step.js";
@@ -36,7 +36,7 @@ describe("show monitor markers → parser", () => {
 		const stepDef = { description: TEST_STEP, gwta: "show monitor", contract: { products: SHU_TAG.MONITOR_COLUMN }, action: () => ({ ok: true as const }) };
 		const tool: StepTool = {
 			descriptor: {
-				method: StepMethodSchema.parse("MonitorStepper-showMonitor"),
+				method: stepMethodName("MonitorStepper", "showMonitor"),
 				stepperName: "MonitorStepper",
 				stepperDescription: "Shows actuality's monitor.",
 				stepName: "showMonitor",

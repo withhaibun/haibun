@@ -49,6 +49,7 @@ import { READ_FAILED_SAID, notServedAsRefusal } from "./address-reads.js";
 import { NO_RECORD_SAID } from "./record-routes.js";
 import { NO_SOURCE_SAID } from "./source-routes.js";
 import { CACHED } from "./served-asset.js";
+import { SHOW_SOURCE_METHOD } from "@haibun/core/lib/step-discovery.js";
 
 const [LETTER, WRITES_ON_OPENING] = ["Letter", "WritesOnOpening"];
 const REPLY = LinkRelations.IN_REPLY_TO.rel;
@@ -293,7 +294,7 @@ describe("a record and a source at their addresses", () => {
 		const sourceAt = (source = SOURCE) => sourceAddress(recordsAt(served.origin), source);
 
 		it("serves the text of a file a loaded step's declaration links to a reader whose proof states a private read", async () => {
-			const linked = served.world.runtime.declaredSources?.step(runRegistry(served.world).named("Haibun-showSource").descriptor);
+			const linked = served.world.runtime.declaredSources?.step(runRegistry(served.world).named(SHOW_SOURCE_METHOD).descriptor);
 			const response = await readSigned(String(linked?.href));
 			expect([response.status, response.headers.get("content-type"), response.headers.get("cache-control")]).toEqual([200, MEDIA_TYPE.plain, CACHED.unkept]);
 			const line = (await response.text()).split("\n")[Number(linked?.line) - 1];

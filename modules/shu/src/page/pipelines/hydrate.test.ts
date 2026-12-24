@@ -3,7 +3,7 @@
  * A served page and a page that carries a record of actuality both hold a hydration element. The record distinguishes them:
  * a page that carries one isn't served by a site, and a served page states the settings its deployment wrote.
  */
-import { HYDRATION_ID } from "../../domains/elements.js";
+import { HYDRATION_ID, RPC_METHOD } from "../../domains/elements.js";
 import { describe, it, expect, beforeEach } from "vitest";
 import { HYDRATION_MISMATCH_SAID, SETTINGS_NOT_SERVED_REFUSAL } from "./hydrate.js";
 import {
@@ -96,7 +96,7 @@ describe("what the page's hydration element sends", () => {
 		const carried = HydrationSchema.parse({
 			actualityId: PAGE_ACTUALITY,
 			cache: { shape: CACHE_SHAPE, actuality: "r1", registry: { steps: [] }, quads: CARRIED_QUADS },
-			viewProducts: { "GraphSourceStepper-getClusteredQuads": { quads: [], clusters: [], site: null } },
+			viewProducts: { [RPC_METHOD.CLUSTERED_QUADS]: { quads: [], clusters: [], site: null } },
 		});
 		for (const [page, hydration, bound] of [
 			["a page a site served", served, HYDRATION_BOUND.served],

@@ -17,6 +17,7 @@ import {
 	converged,
 	MAX_CONVERGE,
 } from "./rail.js";
+import { LOG_LEVEL_ICONS } from "@haibun/core/lib/domains/protocol.js";
 
 const RAIL = 400;
 /** A representative thumb height: geometry below takes it as a pixel input, whatever produced it. */
@@ -174,7 +175,7 @@ describe("hardening (adversarial review)", () => {
 		const markers: TScrollMarker[] = [
 			{ index: 12, id: "c", icon: "🔴", color: "#f00" },
 			{ index: 10, id: "a", icon: "📝", color: "#00f" },
-			{ index: 11, id: "b", icon: "⚠️", color: "#fa0" },
+			{ index: 11, id: "b", icon: LOG_LEVEL_ICONS.warn, color: "#fa0" },
 		];
 		const clustered = clusterMarkers(markers, 1_000_000, RAIL);
 		expect(clustered).toHaveLength(1);

@@ -31,11 +31,12 @@ import { measureResponse, statedAgainst } from "@haibun/core/lib/test/response-s
 import { directStaleRecordsPorts } from "@haibun/core/lib/test/stale-records-ports.js";
 import { dereference, fullIdIssue, jsonLdText, recordLinkBy, type TDereferenced, type TRecordCalls } from "./dereference.js";
 import type { TCausedRefusal } from "@haibun/core/lib/domains/refusal-terms.js";
+import { stepMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
 
 const [LETTER, ITEM, PASSING] = ["Letter", "Item", "Passing"];
 const REPLY = LinkRelations.IN_REPLY_TO.rel;
 const RECORDS = recordsAt("https://example.org");
-const CALLS: TRecordCalls = { record: "Reader-read", query: "Reader-query" };
+const CALLS: TRecordCalls = { record: stepMethodName("Reader", "read"), query: stepMethodName("Reader", "query") };
 const LEVEL = { accessLevel: Access.private } as const;
 
 const typed = (persistedAs: string, topology: Partial<THypermediaTopology> = {}): TDomainDefinition =>
@@ -51,7 +52,7 @@ const DEFINITIONS = [
 	typed(ITEM, {
 		edges: { [LinkRelations.PART_OF.rel]: { rel: LinkRelations.PART_OF.rel, range: ITEM } },
 		properties: { id: LinkRelations.IDENTIFIER.rel, name: LinkRelations.NAME.rel, inbox: LinkRelations.URL.rel },
-		links: { [DELIVER]: { method: "Post-deliver", params: ["name", "inbox"], template: "deliver {name} to {inbox}", summary: "Send this item" } },
+		links: { [DELIVER]: { method: stepMethodName("Post", "deliver"), params: ["name", "inbox"], template: "deliver {name} to {inbox}", summary: "Send this item" } },
 	} as unknown as Partial<THypermediaTopology>),
 	typed(PASSING, { heldBy: HELD_BY.inMemoryStore }),
 ];
@@ -117,7 +118,7 @@ describe("dereference", () => {
 
 	it("offers the changes the instance's own calls state, given the edges the type declares as replies", async () => {
 		await replied();
-		const edit = { method: "Writer-update" };
+		const edit = { method: stepMethodName("Writer", "update") };
 		const { vertex } = await found(LETTER, "l-1", { ...CALLS, changes: (_record, replies) => Object.fromEntries([["edit", edit], ...replies.map((rel) => [rel, edit])]) });
 		expect(vertex._links).toMatchObject({ edit, [REPLY]: edit });
 	});

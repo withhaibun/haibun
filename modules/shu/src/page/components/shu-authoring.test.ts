@@ -18,9 +18,10 @@ import { endPage } from "../adapters/page-held.js";
 import { installMemoryDeviceStore } from "../client-cache/root.js";
 import type { TEvent } from "../ports.js";
 import { AUTHORING_FORMS, NONE_SAVED, ShuAuthoring } from "./shu-authoring.js";
+import { stepMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
 
 /** The step that lists a type's records. */
-const GRAPH_QUERY = "GraphStepper-graphQuery";
+const GRAPH_QUERY = stepMethodName("GraphStepper", "graphQuery");
 /** A step the view calls, as the instance lists it: each form but the preview's returns the declaration it saves. */
 const declared = (method: string) => {
 	const [stepperName = "", stepName = ""] = method.split("-");

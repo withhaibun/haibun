@@ -24,6 +24,7 @@ import { DELEGATIONS_READ_ACTION, DELEGATIONS_READ_METHOD } from "@haibun/core/l
 import { holdInvocationSigner } from "../root.js";
 import { httpInvocationSigner } from "../adapters/invocation-signer.js";
 import { CLIENT_LOG_METHOD, RECORD_BLIPS_METHOD } from "../../domains/page-calls.js";
+import { SHU_APPS_METHOD } from "../../../domains/shu-apps.js";
 
 // The test stands for the composition that opens the page, which holds its invocation signer.
 holdInvocationSigner(httpInvocationSigner);
@@ -42,7 +43,7 @@ const call = (action: string, method = "POST") => ({
 	url: `${SITE}/rpc/ShuStepper-showShuApps`,
 	method,
 	headers: { host: "localhost:8123", ...(method === "POST" ? { "content-type": "application/json" } : {}) },
-	...(method === "POST" ? { body: JSON.stringify({ jsonrpc: "2.0", id: "1", method: "ShuStepper-showShuApps", params: {} }) } : {}),
+	...(method === "POST" ? { body: JSON.stringify({ jsonrpc: "2.0", id: "1", method: SHU_APPS_METHOD, params: {} }) } : {}),
 	action,
 });
 

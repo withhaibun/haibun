@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { heldTurnServes, type THeldTurn } from "./held-turn.js";
+import { stepMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
 
-const OPENS = "AskingStepper-openTurn";
+const OPENS = stepMethodName("AskingStepper", "openTurn");
 const HELD: THeldTurn = {
 	method: OPENS,
 	delegation: { id: "urn:uuid:turn" },
@@ -21,6 +22,6 @@ describe("the delegation a page holds for its turns", () => {
 		expect(heldTurnServes(HELD, OPENS, HELD.wanted, 6_001), "past half the span").toBe(false);
 		expect(heldTurnServes(HELD, OPENS, ["Read:public", "LlmStepper:ask"], 2_000), "another read level").toBe(false);
 		expect(heldTurnServes(HELD, OPENS, [...HELD.wanted, "WebPlaywright:act"], 2_000), "an action the reader allowed since").toBe(false);
-		expect(heldTurnServes(HELD, "OtherStepper-openTurn", HELD.wanted, 2_000), "a conversation of another stepper").toBe(false);
+		expect(heldTurnServes(HELD, stepMethodName("OtherStepper", "openTurn"), HELD.wanted, 2_000), "a conversation of another stepper").toBe(false);
 	});
 });

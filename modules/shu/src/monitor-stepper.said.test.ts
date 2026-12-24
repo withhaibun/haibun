@@ -24,6 +24,7 @@ import { StoreClosingError } from "@haibun/core/lib/domains/store-closing.js";
 import MonitorStepper, { logLineOf } from "./monitor-stepper.js";
 import { declareDomain } from "@haibun/core/lib/domains/declared-at.js";
 import { leftAtCloseSaid } from "./monitor-stepper.js";
+import { stepMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
 
 const said = (over: Partial<THaibunEvent> = {}): THaibunEvent =>
 	({ id: "0.1.2", timestamp: 1700, kind: "log", level: "warn", message: "what it said", ...over }) as unknown as THaibunEvent;
@@ -273,7 +274,7 @@ describe("what a page logs, as a call a transport carries", () => {
 		monitor.world = world;
 		const registry = new StepRegistry([], world);
 		registry.inject([createStepTool(monitor, "logClient", monitor.steps.logClient, world)]);
-		const tool = registry.get("MonitorStepper-logClient");
+		const tool = registry.get(stepMethodName("MonitorStepper", "logClient"));
 		if (!tool) throw new Error("Expected the client-log step to be registered");
 		const store = world.shared.getStore();
 		const logged: TLogEvent[] = [];

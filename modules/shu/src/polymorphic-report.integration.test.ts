@@ -49,6 +49,9 @@ import MonitorStepper from "./monitor-stepper.js";
 import StorageMem from "@haibun/storage-mem/storage-mem-stepper.js";
 import ShuStepper from "./shu-stepper.js";
 import { fileURLToPath } from "node:url";
+import { stepMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
+
+const SAVES_SHU_TO = stepMethodName("MonitorStepper", "savesShuTo");
 
 const GRAPH_VIEW = "shu-polymorphic-graph-view";
 
@@ -297,8 +300,8 @@ describe("a report opened from its file", () => {
 describe("a report carries actuality and the site's declarations, and doesn't carry a captured response", () => {
 	it("carries actuality's declarations, as a page reads them, and still does when actuality writes a second report", async () => {
 		const declared = (html: string) => (reportHydration(html).cache.registry as { steps: Array<{ method: string }> }).steps.map((step) => step.method);
-		expect(declared(await generateReport([])), "the first report").toContain("MonitorStepper-savesShuTo");
-		expect(declared(await generateReport([], 2)), "and the one written when actuality ends").toContain("MonitorStepper-savesShuTo");
+		expect(declared(await generateReport([])), "the first report").toContain(SAVES_SHU_TO);
+		expect(declared(await generateReport([], 2)), "and the one written when actuality ends").toContain(SAVES_SHU_TO);
 	});
 
 	// A report is the file a reader opens: the page's bundles, the record of actuality it reports held, and what its views showed.

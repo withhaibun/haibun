@@ -16,7 +16,7 @@ import { readAction } from "@haibun/core/lib/domains/actions.js";
 import { DOMAIN_INDIVIDUAL_ADDRESS } from "@haibun/core/lib/domains/references.js";
 import { rpcAnswer, HANDSHAKE_PATH } from "@haibun/core/lib/test/rpc-answer.js";
 import { declareRegistry } from "../../test/catalog-fixture.js";
-import { persistedTypeDefinition, serveThePage, newPage, stepsShown, refusalsIn } from "../../test/setup.js";
+import { persistedTypeDefinition, serveThePage, newPage, stepsShown, refusalsIn, stepNames } from "../../test/setup.js";
 import { heldOwnRootActions, requiredActionOf, undeclaredStepRefusal } from "../controllers/registry-controller.js";
 import { installCarriedEventStream, installServedConduit } from "../root.js";
 import "./shu-step-caller.js";
@@ -25,11 +25,14 @@ import { resolveOrigin } from "@haibun/core/lib/adapters/source-files.js";
 import { pageConcern, SHU_CONCERNS, SHU_TARGETS } from "../../domains/concern-targets.js";
 import { CONCERN_ATTRIBUTE, concernSelector, targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
 import { PREVIEW_BOUND } from "@haibun/core/lib/domains/domain-preview.js";
-import { StepMethodSchema } from "@haibun/core/lib/steps/domains/step-method.js";
+import { StepMethodSchema, stepMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
 import { LIMITED_TO_METHOD } from "@haibun/core/lib/step-discovery.js";
 import { REFUSAL_CAUSE, REMEDY } from "@haibun/core/lib/domains/refusal.js";
 import { requestRemedy } from "@haibun/core/lib/rpc-wire.js";
 import { unfilledSaid, invalidInput } from "../derivations/step-input.js";
+
+const OPEN = stepMethodName("Lists", "open");
+const STEP = stepMethodName("Absent", "step");
 
 /** A type a record of which the generic create writes. */
 const NOTE = "Note";
@@ -37,9 +40,7 @@ const NOTE = "Note";
 type TStepSpec = Parameters<typeof stepsShown>[0][number];
 
 const ISSUER: TStepSpec = {
-	method: "IssueStepper-createIssuer",
-	stepperName: "IssueStepper",
-	stepName: "createIssuer",
+	...stepNames("IssueStepper", "createIssuer"),
 	pattern: "create issuer {issuer: issuer}",
 	paramDomains: { issuer: "issuer" },
 	inputSchema: {
@@ -51,9 +52,7 @@ const ISSUER: TStepSpec = {
 
 /** A step of one text parameter. */
 const GREET: TStepSpec = {
-	method: "GreetStepper-greet",
-	stepperName: "GreetStepper",
-	stepName: "greet",
+	...stepNames("GreetStepper", "greet"),
 	pattern: "greet {name}",
 	paramDomains: { name: "string" },
 	inputSchema: { type: "object", properties: { name: { type: "string" } }, required: ["name"] },
@@ -61,9 +60,7 @@ const GREET: TStepSpec = {
 
 /** A step that takes a statement. */
 const ENSURE: TStepSpec = {
-	method: "WayfareStepper-ensure",
-	stepperName: "WayfareStepper",
-	stepName: "ensure",
+	...stepNames("WayfareStepper", "ensure"),
 	pattern: "ensure {outcome: statement}",
 	paramDomains: { outcome: "statement" },
 	inputSchema: { type: "object", properties: { outcome: { type: "string" } }, required: ["outcome"] },
@@ -71,9 +68,7 @@ const ENSURE: TStepSpec = {
 
 /** A step that takes an individual's address. */
 const INDIVIDUAL_IS_A: TStepSpec = {
-	method: "LogicStepper-individualIsA",
-	stepperName: "LogicStepper",
-	stepName: "individualIsA",
+	...stepNames("LogicStepper", "individualIsA"),
 	pattern: "individual {address: individual-address} is a {expression: class-expression}",
 	paramDomains: { address: DOMAIN_INDIVIDUAL_ADDRESS, expression: "class-expression" },
 	inputSchema: {
@@ -87,14 +82,7 @@ const INDIVIDUAL_IS_A: TStepSpec = {
 };
 
 /** The step that reads the records a parameter offers. */
-const GRAPH_QUERY: TStepSpec = {
-	method: "GraphStepper-graphQuery",
-	stepperName: "GraphStepper",
-	stepName: "graphQuery",
-	pattern: "graph query {query}",
-	contract: { read: true },
-	capability: readAction(Access.public),
-};
+const GRAPH_QUERY: TStepSpec = { ...stepNames("GraphStepper", "graphQuery"), pattern: "graph query {query}", contract: { read: true }, capability: readAction(Access.public) };
 
 /** Returns `answer(method, params)` for each call of a step, as the site's RPC does. */
 function siteAnswering(answer: (method: string, params: unknown) => Response): () => void {
@@ -158,9 +146,7 @@ describe("shu-step-caller", () => {
 
 	/** The step that creates a record of a type it takes, whose data's fields follow from the type. */
 	const CREATE_TYPED: TStepSpec = {
-		method: "StoreStepper-createTyped",
-		stepperName: "StoreStepper",
-		stepName: "createTyped",
+		...stepNames("StoreStepper", "createTyped"),
 		pattern: "create {label: persisted-type} {data: record-data}",
 		paramDomains: { label: "persisted-type", data: "record-data" },
 		recordData: { data: "label" },
@@ -217,9 +203,7 @@ describe("shu-step-caller", () => {
 	it("shows the id it is given for a reference parameter, though the store doesn't hold that record", async () => {
 		const domains = deriveNamingDomains(mapDefinitionsToDomains([persistedTypeDefinition(NOTE)], resolveOrigin), resolveOrigin);
 		const READ_NOTE: TStepSpec = {
-			method: "NoteStepper-readNote",
-			stepperName: "NoteStepper",
-			stepName: "readNote",
+			...stepNames("NoteStepper", "readNote"),
 			pattern: "read note {note}",
 			paramDomains: { note: refDomainKey(NOTE.toLowerCase()) },
 			inputSchema: { type: "object", properties: { note: { type: "object", properties: { id: { type: "string" } }, required: ["id"] } }, required: ["note"] },
@@ -331,9 +315,7 @@ describe("shu-step-caller", () => {
 			return rpcAnswer({}, 200);
 		});
 		const caller = await aCaller({
-			method: "Test-take",
-			stepperName: "Test",
-			stepName: "take",
+			...stepNames("Test", "take"),
 			pattern: "take {payload}",
 			paramDomains: { payload: "string" },
 			inputSchema: { type: "object", properties: { payload: { type: "object" } }, required: ["payload"] },
@@ -346,9 +328,7 @@ describe("shu-step-caller", () => {
 
 	it("states a field's error as the field-error target, keyed as the field's input is", async () => {
 		const caller = await aCaller({
-			method: "Test-name",
-			stepperName: "Test",
-			stepName: "name",
+			...stepNames("Test", "name"),
 			pattern: "name {who}",
 			paramDomains: { who: "string" },
 			inputSchema: { type: "object", properties: { who: { type: "string", minLength: 2 } }, required: ["who"] },
@@ -377,11 +357,11 @@ describe("shu-step-caller", () => {
 
 	it("shows the site's refusal of a call, and stops showing that it calls", async () => {
 		const REFUSED = 'OrderStepper-createOrder: "type" must include `PurchaseOrder`.';
-		restore = siteAnswering((method) => (method === "OrderStepper-createOrder" ? rpcAnswer({ error: REFUSED, verdict: VERDICT.refuted }, 422) : rpcAnswer({}, 200)));
+		restore = siteAnswering((method) =>
+			method === stepMethodName("OrderStepper", "createOrder") ? rpcAnswer({ error: REFUSED, verdict: VERDICT.refuted }, 422) : rpcAnswer({}, 200),
+		);
 		const caller = await aCaller({
-			method: "OrderStepper-createOrder",
-			stepperName: "OrderStepper",
-			stepName: "createOrder",
+			...stepNames("OrderStepper", "createOrder"),
 			pattern: "create order {order}",
 			paramDomains: { order: "string" },
 			inputSchema: { type: "object", properties: { order: { type: "object" } }, required: ["order"] },
@@ -399,9 +379,7 @@ describe("shu-step-caller", () => {
 	it("renders a result's rows as one table whose columns are every row's fields, a field a row lacks an empty cell", async () => {
 		restore = siteAnswering(() => rpcAnswer({ goals: [{ goal: "issued", factIds: ["f1"] }, { goal: "revoked" }, { goal: "suspended", plans: 2 }] }, 200));
 		const caller = await aCaller({
-			method: "GoalStepper-showGoals",
-			stepperName: "GoalStepper",
-			stepName: "showGoals",
+			...stepNames("GoalStepper", "showGoals"),
 			pattern: "show goals",
 			outputSchema: { type: "object", properties: { goals: { type: "array", items: { type: "object" } } } },
 		});
@@ -428,9 +406,7 @@ describe("shu-step-caller", () => {
 			),
 		);
 		const caller = await aCaller({
-			method: "GraphStepper-graphQuery",
-			stepperName: "GraphStepper",
-			stepName: "graphQuery",
+			...stepNames("GraphStepper", "graphQuery"),
 			pattern: "graph query {query}",
 			paramDomains: { query: "string" },
 			inputSchema: { type: "object", properties: { query: { type: "object" } }, required: ["query"] },
@@ -455,9 +431,7 @@ describe("shu-step-caller", () => {
 
 	it("shows the first items the preview its domain declares reads for the term an input holds, read through the bounded combinator", async () => {
 		const MEMBERS: TStepSpec = {
-			method: "LogicStepper-individualsOf",
-			stepperName: "LogicStepper",
-			stepName: "individualsOf",
+			...stepNames("LogicStepper", "individualsOf"),
 			pattern: "individuals of {expression: class-expression}",
 			readsAt: Access.public,
 			contract: { read: true },
@@ -465,7 +439,7 @@ describe("shu-step-caller", () => {
 			inputSchema: { type: "object", properties: { expression: { type: "string" } }, required: ["expression"] },
 			outputSchema: { type: "object", properties: { members: { type: "array", items: { type: "object" } }, total: { type: "number" } } },
 		};
-		const SOME: TStepSpec = { ...MEMBERS, method: "LogicStepper-someOf", stepName: "someOf", pattern: "some {expression: class-expression}" };
+		const SOME: TStepSpec = { ...MEMBERS, method: stepMethodName("LogicStepper", "someOf"), stepName: "someOf", pattern: "some {expression: class-expression}" };
 		const sent: unknown[] = [];
 		restore = siteAnswering((method, params) => {
 			if (method === LIMITED_TO_METHOD) sent.push(params);
@@ -483,9 +457,7 @@ describe("shu-step-caller", () => {
 
 	it("takes a list of texts one item a line, starting with the items of the JSON list it is given", async () => {
 		const SAVE: TStepSpec = {
-			method: "WayfareStepper-saveDeclaration",
-			stepperName: "WayfareStepper",
-			stepName: "saveDeclaration",
+			...stepNames("WayfareStepper", "saveDeclaration"),
 			pattern: "save declaration {statements: statement-lines}",
 			paramDomains: { statements: "statement-lines" },
 			inputSchema: { type: "object", properties: { statements: { type: "array", items: { type: "string" } } }, required: ["statements"] },
@@ -538,9 +510,7 @@ describe("shu-step-caller", () => {
 	it("takes a statement as text, though its domain's schema is the structure its line parses to, and calls with the text as written", async () => {
 		const STATEMENT = 'The label "Note" is valid, and "x" holds';
 		const APPLY: TStepSpec = {
-			method: "WayfareStepper-ensure",
-			stepperName: "WayfareStepper",
-			stepName: "ensure",
+			...stepNames("WayfareStepper", "ensure"),
 			pattern: "ensure {outcome: statement}",
 			paramDomains: { outcome: "statement" },
 			inputSchema: {
@@ -562,9 +532,7 @@ describe("shu-step-caller", () => {
 
 	it("generates the inputs of a list of objects and a record from the schema, adds and removes rows, and calls with the structures they hold", async () => {
 		const ISSUE: TStepSpec = {
-			method: "IssueStepper-issue",
-			stepperName: "IssueStepper",
-			stepName: "issue",
+			...stepNames("IssueStepper", "issue"),
 			pattern: "issue {claims} for {subject}",
 			paramDomains: { claims: "claims", subject: "subject" },
 			inputSchema: {
@@ -603,9 +571,7 @@ describe("shu-step-caller", () => {
 
 	it("marks and focuses the input a refusal's edit remedy names, beside the refusal's cause", async () => {
 		const DECLARE: TStepSpec = {
-			method: "VariablesStepper-defineHypermediaDomain",
-			stepperName: "VariablesStepper",
-			stepName: "defineHypermediaDomain",
+			...stepNames("VariablesStepper", "defineHypermediaDomain"),
 			pattern: "set of {domain} by {spec}",
 			paramDomains: { domain: "string", spec: "string" },
 			inputSchema: { type: "object", properties: { domain: { type: "string" }, spec: { type: "string" } }, required: ["domain", "spec"] },
@@ -621,23 +587,23 @@ describe("shu-step-caller", () => {
 	});
 
 	it("draws a declared step the page may not call as the refusal of the action it lacks, with the request of that action as its remedy", async () => {
-		declareRegistry(stepsShown([{ method: "Lists-open", stepperName: "Lists", stepName: "open", pattern: "open {list}", paramDomains: { list: "string" }, callable: false }]));
+		declareRegistry(stepsShown([{ ...stepNames("Lists", "open"), pattern: "open {list}", paramDomains: { list: "string" }, callable: false }]));
 		const caller = document.createElement(SHU_TAG.STEP_CALLER) as ShuStepCaller;
-		caller.setAttribute("step", "Lists-open");
+		caller.setAttribute("step", OPEN);
 		document.body.appendChild(caller);
 		await new Promise((resolve) => setTimeout(resolve, 0));
 		await caller.updateComplete;
-		const action = requiredActionOf("Lists-open");
+		const action = requiredActionOf(OPEN);
 		expect(refusalsIn(caller)).toMatchObject([{ refused: { cause: REFUSAL_CAUSE.lacksAction, action }, remedy: requestRemedy(action ?? "") }]);
 	});
 
 	it("refuses to draw a step that actuality doesn't declare", async () => {
 		declareRegistry(stepsShown([]));
 		const caller = document.createElement(SHU_TAG.STEP_CALLER) as ShuStepCaller;
-		caller.setAttribute("step", "Absent-step");
+		caller.setAttribute("step", STEP);
 		document.body.appendChild(caller);
 		await new Promise((resolve) => setTimeout(resolve, 0));
 		await caller.updateComplete;
-		expect(refusalsIn(caller)).toMatchObject([{ error: undeclaredStepRefusal("Absent-step") }]);
+		expect(refusalsIn(caller)).toMatchObject([{ error: undeclaredStepRefusal(STEP) }]);
 	});
 });

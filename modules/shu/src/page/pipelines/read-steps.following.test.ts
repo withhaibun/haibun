@@ -5,6 +5,10 @@ import { findStep, getAvailableSteps, onStepsChanged } from "../controllers/regi
 import { setupShuTest, stepsChanged, stepsShown, type TShuTestHandle } from "../../test/setup.js";
 import { installMemoryDeviceStore } from "../client-cache/root.js";
 import { endPage } from "../adapters/page-held.js";
+import { stepMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
+
+const PASSES = stepMethodName("RunSteps", "passes");
+const FAILS = stepMethodName("RunSteps", "fails");
 
 const aStep = (stepName: string) => ({ method: `RunSteps-${stepName}`, stepperName: "RunSteps", stepName, pattern: stepName });
 const methodsOf = async () => (await getAvailableSteps()).map((step): string => step.method);
@@ -30,22 +34,22 @@ describe("the steps a page holds", () => {
 	it("are read again when actuality signals its steps changed, and a view's listener is called once the page reads them", async () => {
 		let declared = [aStep("passes")];
 		handle = setupShuTest({ dispatch: (method) => (method === SHOW_STEP_DEFINITIONS_METHOD ? stepsShown(declared) : undefined) });
-		expect(await methodsOf()).toEqual(["RunSteps-passes"]);
+		expect(await methodsOf()).toEqual([PASSES]);
 		declared = [aStep("passes"), aStep("fails")];
-		const held = heldOnceItHolds("RunSteps-fails");
+		const held = heldOnceItHolds(FAILS);
 		stepsChanged(handle, 1);
-		expect(await held).toEqual(["RunSteps-passes", "RunSteps-fails"]);
+		expect(await held).toEqual([PASSES, FAILS]);
 	});
 
 	it("are read again when the stream opens after the page began reading them, as it does after a break", async () => {
 		let declared = [aStep("passes")];
 		handle = setupShuTest({ dispatch: (method) => (method === SHOW_STEP_DEFINITIONS_METHOD ? stepsShown(declared) : undefined) });
-		expect(await methodsOf()).toEqual(["RunSteps-passes"]);
-		const held = heldOnceItHolds("RunSteps-fails");
+		expect(await methodsOf()).toEqual([PASSES]);
+		const held = heldOnceItHolds(FAILS);
 		handle.eventStream.disconnect();
 		declared = [aStep("passes"), aStep("fails")];
 		handle.eventStream.reconnect();
-		expect(await held).toEqual(["RunSteps-passes", "RunSteps-fails"]);
+		expect(await held).toEqual([PASSES, FAILS]);
 	});
 
 	it("are read again after a read under way when actuality signals a change during that read", async () => {
@@ -61,15 +65,15 @@ describe("the steps a page holds", () => {
 				return new Promise((resolve) => (release = () => resolve(answer)));
 			},
 		});
-		expect(await methodsOf()).toEqual(["RunSteps-passes"]);
-		const held = heldOnceItHolds("RunSteps-fails");
+		expect(await methodsOf()).toEqual([PASSES]);
+		const held = heldOnceItHolds(FAILS);
 		stepsChanged(handle, 1);
 		await expect.poll(() => reads).toBe(2);
-		expect(findStep("RunSteps-passes"), "the page finds the steps it holds while it reads them again").toBeDefined();
+		expect(findStep(PASSES), "the page finds the steps it holds while it reads them again").toBeDefined();
 		declared = [aStep("passes"), aStep("fails")];
 		stepsChanged(handle, 2);
 		release();
-		expect(await held).toEqual(["RunSteps-passes", "RunSteps-fails"]);
+		expect(await held).toEqual([PASSES, FAILS]);
 	});
 
 	it("are read once when the stream is open before the page first reads them, and again only when actuality signals they changed", async () => {

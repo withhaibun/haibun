@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { TTurnKey } from "@haibun/core/lib/conversation/domains/conversation.js";
 import type { THeldTurnHolder } from "../ports.js";
 import { heldTurnDelegation, type THeldTurnPorts } from "./held-turn.js";
+import { stepMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
 
 const SPAN_MS = 10_000;
 
@@ -10,7 +11,7 @@ const SPAN_MS = 10_000;
 function aPage(at: { now: number }, allowed: { actions: string[] }) {
 	const opened: TTurnKey[] = [];
 	const ports: THeldTurnPorts = {
-		method: "AskingStepper-openTurn",
+		method: stepMethodName("AskingStepper", "openTurn"),
 		now: () => at.now,
 		wantedFor: (turnActions) => ["Read:private", ...turnActions, ...allowed.actions],
 		open: () => {
@@ -51,7 +52,7 @@ describe("the delegation a page sends with its turns", () => {
 	it("opens another key for a conversation of another stepper", async () => {
 		const { ports, opened, holder } = aPage({ now: 0 }, { actions: [] });
 		await heldTurnDelegation(holder, ports);
-		await heldTurnDelegation(holder, { ...ports, method: "OtherStepper-openTurn" });
+		await heldTurnDelegation(holder, { ...ports, method: stepMethodName("OtherStepper", "openTurn") });
 		expect(opened).toHaveLength(2);
 	});
 

@@ -148,8 +148,8 @@ describe("<shu-refusal>", () => {
 
 	it("offers a caller that doesn't prove a key the control that opens the page's key, alike for a registered and an unregistered step", async () => {
 		pageDrawer.set(null);
-		const registered = await shown(gateRefusal("Pool-drain", "Pool:drain", undefined));
-		const unregistered = await shown(gateRefusal("Pool-nowhere", undefined, undefined));
+		const registered = await shown(gateRefusal(stepMethodName("Pool", "drain"), "Pool:drain", undefined));
+		const unregistered = await shown(gateRefusal(stepMethodName("Pool", "nowhere"), undefined, undefined));
 		expect(registered.refusal).toMatchObject({ refused: { cause: REFUSAL_CAUSE.unproven }, remedy: PROVE_KEY });
 		const detailOf = (view: ShuRefusal) => view.shadowRoot?.querySelector("details")?.textContent;
 		expect(detailOf(registered), "the detail doesn't name the action the step requires").toBe(detailOf(unregistered));

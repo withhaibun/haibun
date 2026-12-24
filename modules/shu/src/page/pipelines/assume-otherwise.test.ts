@@ -14,12 +14,13 @@ import type { TIndividualWithEdges } from "@haibun/core/lib/records/domains/indi
 import { CREATE_PARAM } from "../domains/claims.js";
 import type { TBadgeAssertion } from "../../domains/schemas.js";
 import { assumeOtherwise, type TAssumeScope } from "./assume-otherwise.js";
+import { stepMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
 
 const AT = "2026-12-07T00:00:00.000Z";
 const CORRECTION: TBadgeAssertion = { assertion: "a-1", outcome: EARL_OUTCOME.failed, accessLevel: Access.private };
 const ASSERTION = { persistedAs: EARL_LABEL.assertion, id: "a-1" };
 const SET = { persistedAs: EARL_LABEL.assertionSet, id: "set-1" };
-const CREATE = { method: "StoreStepper-createTyped", params: { label: EARL_LABEL.assertion }, summary: "Create a new record of this type" };
+const CREATE = { method: stepMethodName("StoreStepper", "createTyped"), params: { label: EARL_LABEL.assertion }, summary: "Create a new record of this type" };
 const EDGES = [
 	{ type: EARL_ASSERTION_EDGE.subject, direction: EDGE_DIRECTION.out, target: { id: "Tagging:t-1" } },
 	{ type: EARL_ASSERTION_EDGE.test, direction: EDGE_DIRECTION.out, target: { id: "urn:haibun:claim:Tagging:abc" } },

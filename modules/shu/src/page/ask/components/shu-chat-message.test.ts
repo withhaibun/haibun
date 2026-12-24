@@ -24,6 +24,9 @@ import { followPaneRequests } from "../../../test/pane-requests.js";
 import { pagePreferences } from "../../root.js";
 import { SHU_TARGETS } from "../../../domains/concern-targets.js";
 import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
+import { stepMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
+
+const GET_INDIVIDUAL = stepMethodName("GraphStepper", "getIndividual");
 
 /** The agents that perform a turn's calls: its model, and the reader's key that ran a call the turn was refused. */
 const MODEL = { persistedAs: "Kihan", id: "openai:a-model" };
@@ -73,7 +76,7 @@ describe("how a turn that didn't complete reads", () => {
 
 describe("the order a chat message reads in", () => {
 	it("puts the context sent and the calls made above the response, each closed until a reader opens it", async () => {
-		const calls = [{ name: "GraphStepper-getIndividual", ok: true, record: { persistedAs: "ToolCall", id: "tcall-1" }, performer: MODEL }];
+		const calls = [{ name: GET_INDIVIDUAL, ok: true, record: { persistedAs: "ToolCall", id: "tcall-1" }, performer: MODEL }];
 		const el = await rendered({ id: "m1", role: "llm", text: "an answer", status: "completed", context: ["Email -> total -> 1"], calls });
 		const [context, called] = [SHU_TARGETS["chat-context"], SHU_TARGETS["chat-calls"]].map((id) => el.querySelector<HTMLDetailsElement>(targetSelector(id)));
 		const answer = el.querySelector(targetSelector(SHU_TARGETS["chat-text"]));
@@ -84,7 +87,7 @@ describe("the order a chat message reads in", () => {
 	});
 
 	it.each(["chat-context", "chat-calls"] as const)("keeps a message's %s disclosure open after an update and remount without opening another message's", async (disclosure) => {
-		const calls = [{ name: "GraphStepper-getIndividual", ok: true, record: { persistedAs: "ToolCall", id: "tcall-1" }, performer: MODEL }];
+		const calls = [{ name: GET_INDIVIDUAL, ok: true, record: { persistedAs: "ToolCall", id: "tcall-1" }, performer: MODEL }];
 		const message = { id: "disclosure-turn:say", turn: "disclosure-turn", role: "llm", text: "First response", context: ["A source"], calls };
 		const target = targetSelector(SHU_TARGETS[disclosure]);
 		const el = await rendered(message);
@@ -182,7 +185,7 @@ describe("a question's controls", () => {
 
 describe("the records a message names", () => {
 	const TOOL_CALL = "ToolCall";
-	const [CALL_ID, CALLED] = ["tcall-1", "GraphStepper-getIndividualWithEdges"];
+	const [CALL_ID, CALLED] = ["tcall-1", stepMethodName("GraphStepper", "getIndividualWithEdges")];
 	const refs = (root: ParentNode) => [...root.querySelectorAll(SHU_TAG.REF)].map((ref) => [ref.getAttribute("kind"), JSON.parse(ref.getAttribute("linkTarget") ?? "{}")]);
 
 	beforeEach(() => {

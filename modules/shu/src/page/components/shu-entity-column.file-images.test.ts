@@ -10,12 +10,13 @@ import { MEDIA_TYPE } from "@haibun/core/lib/domains/media-types.js";
 import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
 import { SHOW_STEP_DEFINITIONS_METHOD } from "@haibun/core/lib/steps/domains/step-discovery.js";
 import { ShuEntityColumn } from "./shu-entity-column.js";
-import { makeEntityDispatch, setupShuTest, stepsShown, type TShuTestHandle } from "../../test/setup.js";
+import { makeEntityDispatch, setupShuTest, stepsShown, type TShuTestHandle, stepNames } from "../../test/setup.js";
 import { catalogOf, type TCatalogSpec } from "../../test/catalog-fixture.js";
 import { endPage } from "../adapters/page-held.js";
 import { SHU_TARGETS } from "../../domains/concern-targets.js";
 import { SHU_TAG } from "../../domains/elements.js";
 import { recordIri } from "@haibun/core/lib/records/derivations/record-iri.js";
+import { stepMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
 
 /** A plan row that names one image it changed, and describes its goal with another. */
 const SPEC: TCatalogSpec = {
@@ -24,7 +25,7 @@ const SPEC: TCatalogSpec = {
 	edgeRanges: { Action: { object: ["File"] } },
 	fieldMedia: { Action: { description: MEDIA_TYPE.markdown } },
 	titledBy: { Action: { key: "name", through: false } },
-	links: { File: { content: { method: "FileStepper-contentOf", param: "file", summary: "Open the file" } } },
+	links: { File: { content: { method: stepMethodName("FileStepper", "contentOf"), param: "file", summary: "Open the file" } } },
 };
 const ACTION_VERTEX = {
 	"@id": recordIri("Action", "a1"),
@@ -35,14 +36,7 @@ const ACTION_VERTEX = {
 };
 /** The bytes actuality returns for the File the Action links: a one-pixel PNG. */
 const PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFAAH/q842iQAAAABJRU5ErkJggg==";
-const FILE_STEP = {
-	method: "FileStepper-contentOf",
-	stepperName: "FileStepper",
-	stepName: "contentOf",
-	pattern: "the bytes of {file}",
-	contract: { read: true },
-	paramDomains: { file: "muskeg-file" },
-};
+const FILE_STEP = { ...stepNames("FileStepper", "contentOf"), pattern: "the bytes of {file}", contract: { read: true }, paramDomains: { file: "muskeg-file" } };
 
 /** The calls of the file stepper the page sent, with their parameters. */
 let fileCalls: Array<Record<string, unknown>> = [];
@@ -64,11 +58,7 @@ async function openActionColumn(): Promise<ShuEntityColumn> {
 	handle = setupShuTest({
 		dispatch: (method, params, link) => {
 			if (method === SHOW_STEP_DEFINITIONS_METHOD)
-				return stepsShown(
-					[{ method: "GraphStepper-getIndividualWithEdges", stepperName: "GraphStepper", stepName: "getIndividualWithEdges", pattern: "get vertex {label} {id}" }, FILE_STEP],
-					{},
-					catalogOf(SPEC),
-				);
+				return stepsShown([{ ...stepNames("GraphStepper", "getIndividualWithEdges"), pattern: "get vertex {label} {id}" }, FILE_STEP], {}, catalogOf(SPEC));
 			if (method === FILE_STEP.method) {
 				fileCalls.push(params as Record<string, unknown>);
 				return { name: "shot.png", file: `data:${MEDIA_TYPE.png};base64,${PNG}` };

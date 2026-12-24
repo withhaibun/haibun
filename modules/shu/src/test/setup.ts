@@ -148,6 +148,9 @@ import { GraphScopeContext, type TGraphScope } from "../page/graph/controllers/g
 import { SHU_TARGETS } from "../domains/concern-targets.js";
 import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
 import { type TPageRefusal } from "../page/domains/refusal.js";
+import { stepMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
+
+const GET_INDIVIDUAL_WITH_EDGES = stepMethodName("GraphStepper", "getIndividualWithEdges");
 
 type TShuTestConfig = {
 	/** Optional dispatch for in-test RPCs. Default throws on every call, naming the unconfigured method, tests opt in by supplying a function that returns wire results for the methods they exercise. */
@@ -248,6 +251,9 @@ export function persistedTypeDefinition(
 	});
 }
 
+/** The names a step's definition states: its stepper, its step and the method the two make. */
+export const stepNames = (stepperName: string, stepName: string) => ({ stepperName, stepName, method: stepMethodName(stepperName, stepName) });
+
 /** The steps given, the domains given, and the types the catalog given declares, as the show steps step returns them
  *  when they are all a run declares. */
 export function stepsShown(
@@ -308,9 +314,9 @@ export const declaringSteps =
 /** The two steps the entity surface calls, as the read of the step definitions returns them: the fixture every entity test installs. */
 /** The steps the entity surface reads, as the show steps step describes them. */
 const ENTITY_STEPS = [
-	{ method: "GraphStepper-getIndividualWithEdges", stepperName: "GraphStepper", stepName: "getIndividualWithEdges", pattern: "get vertex {label} {id}" },
-	{ method: "ResourcesStepper-annotations", stepperName: "ResourcesStepper", stepName: "annotations", pattern: "get annotations for {label} {id}" },
-	{ method: "GraphStepper-getIncomingEdges", stepperName: "GraphStepper", stepName: "getIncomingEdges", pattern: "get incoming edges of {label} {id}" },
+	{ ...stepNames("GraphStepper", "getIndividualWithEdges"), pattern: "get vertex {label} {id}" },
+	{ ...stepNames("ResourcesStepper", "annotations"), pattern: "get annotations for {label} {id}" },
+	{ ...stepNames("GraphStepper", "getIncomingEdges"), pattern: "get incoming edges of {label} {id}" },
 ];
 export const ENTITY_STEP_LIST = stepsShown(ENTITY_STEPS);
 
@@ -375,7 +381,7 @@ export function makeEntityDispatch(over: {
 			const asserted = label === EARL_LABEL.testSubject ? claimsOf(id).map((_, at) => ({ type: EARL_ASSERTION_EDGE.subject, direction: "in", target: { id: `${id} ${at}` } })) : [];
 			return { edges: asserted, ...counted(asserted.length) };
 		}
-		if (method === "GraphStepper-getIndividualWithEdges" && params.label === EARL_LABEL.assertion) {
+		if (method === GET_INDIVIDUAL_WITH_EDGES && params.label === EARL_LABEL.assertion) {
 			const [subject, at] = String(params.id).split(" ");
 			const claim = subject === undefined ? undefined : claimsOf(subject)[Number(at)];
 			if (claim === undefined) throw new Error(`the test site doesn't hold the assertion ${String(params.id)}`);
@@ -396,7 +402,7 @@ export function makeEntityDispatch(over: {
 				taskStates: { tasks: [] },
 			};
 		}
-		if (method === "GraphStepper-getIndividualWithEdges" && params.label === EARL_LABEL.testResult) {
+		if (method === GET_INDIVIDUAL_WITH_EDGES && params.label === EARL_LABEL.testResult) {
 			const [subject, at] = String(params.id).split(" ");
 			const claim = subject === undefined ? undefined : claimsOf(subject)[Number(at)];
 			if (claim === undefined) throw new Error(`the test site doesn't hold the result ${String(params.id)}`);
@@ -409,8 +415,8 @@ export function makeEntityDispatch(over: {
 				taskStates: { tasks: [] },
 			};
 		}
-		if (method === "GraphStepper-getIndividualWithEdges") return over.entity(params);
-		if (method === "ResourcesStepper-annotations") return over.annotations ? over.annotations() : annotationListOf([]);
+		if (method === GET_INDIVIDUAL_WITH_EDGES) return over.entity(params);
+		if (method === stepMethodName("ResourcesStepper", "annotations")) return over.annotations ? over.annotations() : annotationListOf([]);
 		throw new Error(`unexpected ${method}`);
 	};
 }

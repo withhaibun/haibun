@@ -14,6 +14,9 @@ import { CHAT_DOMAINS } from "../components/chat-pane.test-fake.js";
 import { conversationsOf, unlinkedModelRefusal } from "./ask-steps.js";
 import { resolveOrigin } from "@haibun/core/lib/adapters/source-files.js";
 
+const ASK = stepMethodName("GroupStepper", "ask");
+const SESSION_METHOD = stepMethodName("GroupStepper", "session");
+
 /** A stepper's conversation steps: one that sends a turn, and one that reads a session back. */
 const conversationSteps = (stepperName: string): Parameters<typeof stepsShown>[0] => [
 	{
@@ -51,8 +54,8 @@ describe("the conversations a page offers", () => {
 		const { list, catalog } = page(["ModelStepper", "GroupStepper"], [targetType("Model", "ModelStepper"), targetType("Group", "GroupStepper")]);
 		const offered = conversationsOf(list, catalog);
 		expect(offered.map(({ targetType, steps }) => [targetType, steps.ask.method, steps.session?.method])).toEqual([
-			["Model", "ModelStepper-ask", "ModelStepper-session"],
-			["Group", "GroupStepper-ask", "GroupStepper-session"],
+			["Model", stepMethodName("ModelStepper", "ask"), stepMethodName("ModelStepper", "session")],
+			["Group", ASK, SESSION_METHOD],
 		]);
 	});
 
@@ -79,7 +82,7 @@ describe("the conversations a page offers", () => {
 		const catalog = buildConcernCatalog(mapDefinitionsToDomains([targetType("Group", "GroupStepper")], resolveOrigin), []);
 		const remote = conversationSteps("GroupStepper").map((step) => ({ ...step, method: hostScopedMethodName(12, step.method) }));
 		const list = stepListOf(stepsShown([...conversationSteps("GroupStepper"), ...remote], CHAT_DOMAINS, catalog));
-		expect(conversationsOf(list, catalog).map(({ steps }) => [steps.ask.method, steps.session?.method])).toEqual([["GroupStepper-ask", "GroupStepper-session"]]);
+		expect(conversationsOf(list, catalog).map(({ steps }) => [steps.ask.method, steps.session?.method])).toEqual([[ASK, SESSION_METHOD]]);
 	});
 
 	it("leaves out a target type whose step the page doesn't hold", () => {

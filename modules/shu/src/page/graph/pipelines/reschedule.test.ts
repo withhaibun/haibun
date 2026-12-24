@@ -4,6 +4,7 @@ import { RECORD_REL, type TCallLink } from "@haibun/core/lib/domains/hypermedia.
 import type { TIndividualWithEdges } from "@haibun/core/lib/records/domains/individual-with-edges.js";
 import type { TCallOutcome } from "../../pipelines/call-step.js";
 import { unofferedEditRefusal, unreadRescheduleRefusal, writeReschedule, type TRescheduleScope } from "./reschedule.js";
+import { stepMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
 
 /** A record's read whose links are `links`. */
 const readWith = (links: Record<string, TCallLink>): TCallOutcome<TIndividualWithEdges> => ({
@@ -17,7 +18,7 @@ const readWith = (links: Record<string, TCallLink>): TCallOutcome<TIndividualWit
 		taskStates: { tasks: [] },
 	},
 });
-const EDIT: TCallLink = { method: "AppStepper-writeRecord", params: { label: "Task", id: "t1" } };
+const EDIT: TCallLink = { method: stepMethodName("AppStepper", "writeRecord"), params: { label: "Task", id: "t1" } };
 const SHIFTED = { startedAtTime: "2026-01-02", endedAtTime: "2026-01-03" };
 
 /** A scope whose reads return `read` and whose calls are recorded in `followed`. */
@@ -41,7 +42,7 @@ describe("writeReschedule", () => {
 	});
 
 	it("refuses a record that doesn't state an edit call, naming it, and doesn't call a step", async () => {
-		const { scope, followed } = scopeOf(readWith({ [RECORD_REL.self]: { method: "AppStepper-read" } }));
+		const { scope, followed } = scopeOf(readWith({ [RECORD_REL.self]: { method: stepMethodName("AppStepper", "read") } }));
 		await expect(writeReschedule(scope, [{ label: "Task", id: "t1", data: SHIFTED }])).rejects.toThrow(unofferedEditRefusal("Task", "t1"));
 		expect(followed).toEqual([]);
 	});

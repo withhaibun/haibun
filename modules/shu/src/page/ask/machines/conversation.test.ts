@@ -35,7 +35,7 @@ import { CLOSED_CONVERSATION, askRefusal, transition, turnOf } from "./conversat
 import { transcript } from "../derivations/transcript.js";
 import { assertTable, pickWith, runSequences, staying as stayingOn } from "@haibun/core/lib/test/machine-table.js";
 import { ActionSchema } from "@haibun/core/lib/domains/actions.js";
-import { StepMethodSchema } from "@haibun/core/lib/steps/domains/step-method.js";
+import { stepMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
 
 /** The session's first turn. Its question record names the session. */
 const FIRST = "0.1.1";
@@ -51,9 +51,14 @@ const readBack = (turn: string, inReplyTo?: string): TSessionTurn => aReadBack(t
 
 /** The actions the page delegates to its turn, and a refused call whose action the delegation doesn't hold. */
 const DELEGATED = [ActionSchema.parse("Read:private"), ActionSchema.parse("Example:ask")];
-const REFUSED: TRefusedCall = { step: StepMethodSchema.parse("Example-act"), action: ActionSchema.parse("Example:act"), args: { target: "a" } };
+const REFUSED: TRefusedCall = { step: stepMethodName("Example", "act"), action: ActionSchema.parse("Example:act"), args: { target: "a" } };
 /** A call the page's turn made and the record that call wrote. */
-const CALL: TCalled = { name: "Example-read", ok: true, record: { persistedAs: "ToolCall", id: "tcall-1" }, performer: { persistedAs: "Kihan", id: "openai:a-model" } };
+const CALL: TCalled = {
+	name: stepMethodName("Example", "read"),
+	ok: true,
+	record: { persistedAs: "ToolCall", id: "tcall-1" },
+	performer: { persistedAs: "Kihan", id: "openai:a-model" },
+};
 
 /** One event of each type. Each event that takes a session names SESSION. The `ask` event starts a turn in SESSION. That turn replies to the first turn. */
 const EVENT: Record<TConversationEventType, TConversationEvent> = {

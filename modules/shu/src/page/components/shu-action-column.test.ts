@@ -12,7 +12,7 @@ import { Access } from "@haibun/core/lib/domains/resources.js";
 import { ShuActionColumn } from "./shu-action-column.js";
 import "./shu-ref-element.js";
 
-import { openReportingPage, setupShuTest, stepsShown, type TShuTestHandle } from "../../test/setup.js";
+import { openReportingPage, setupShuTest, stepsShown, type TShuTestHandle, stepNames } from "../../test/setup.js";
 import { installMemoryDeviceStore } from "../client-cache/root.js";
 import { endPage } from "../adapters/page-held.js";
 import { SHU_TARGETS } from "../../domains/concern-targets.js";
@@ -21,28 +21,14 @@ import { SHU_TAG } from "../../domains/elements.js";
 
 const DELEGATE = "Authority:delegate";
 const [PUBLIC_READ, PRIVATE_READ, DELEGATES, REVOKES] = [
-	{
-		method: "GraphStepper-graphQuery",
-		stepperName: "GraphStepper",
-		stepName: "graphQuery",
-		pattern: "query {label}",
-		contract: { read: true },
-		capability: readAction(Access.public),
-	},
-	{
-		method: "GraphStepper-getPrivate",
-		stepperName: "GraphStepper",
-		stepName: "getPrivate",
-		pattern: "get private {id}",
-		contract: { read: true },
-		capability: readAction(Access.private),
-	},
-	{ method: "DelegationStepper-delegate", stepperName: "DelegationStepper", stepName: "delegate", pattern: "delegate {actions}", capability: DELEGATE },
-	{ method: "DelegationStepper-revoke", stepperName: "DelegationStepper", stepName: "revoke", pattern: "revoke {capability}", capability: "Authority:revoke" },
+	{ ...stepNames("GraphStepper", "graphQuery"), pattern: "query {label}", contract: { read: true }, capability: readAction(Access.public) },
+	{ ...stepNames("GraphStepper", "getPrivate"), pattern: "get private {id}", contract: { read: true }, capability: readAction(Access.private) },
+	{ ...stepNames("DelegationStepper", "delegate"), pattern: "delegate {actions}", capability: DELEGATE },
+	{ ...stepNames("DelegationStepper", "revoke"), pattern: "revoke {capability}", capability: "Authority:revoke" },
 ];
 
 const SUSPENDS = ActionSchema.parse("AccountStepper:suspendAccount");
-const SUSPEND = { method: "AccountStepper-suspendAccount", stepperName: "AccountStepper", stepName: "suspendAccount", pattern: "suspend account {id}", callable: false };
+const SUSPEND = { ...stepNames("AccountStepper", "suspendAccount"), pattern: "suspend account {id}", callable: false };
 const DELEGATION = { id: "urn:uuid:delegation-1", persistedAs: "Delegation" };
 
 describe("an action's view", () => {

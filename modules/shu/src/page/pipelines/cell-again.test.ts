@@ -11,11 +11,14 @@ import { EARL_LABEL } from "@haibun/core/lib/domains/earl.js";
 import { ASSUMING_PARAM, RPC_METHOD } from "../../domains/elements.js";
 import { recordEditOf } from "../derivations/card-model.js";
 import { dispatchCellAgain, type TCellAgainScope } from "./cell-again.js";
+import { stepMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
+
+const UPDATE_VERTEX = stepMethodName("GraphStepper", "updateVertex");
 
 const CELL = { persistedAs: NOTE_LABEL, id: "cell-1" };
 const STATED = { statement: { functor: "updated", args: [], options: [] }, line: 'update Person "p1" {"name":"Ada"}' };
-const RESOLVED = { valid: true as const, method: "GraphStepper-updateVertex", values: { label: "Person", id: "p1", data: '{"name":"Ada"}' }, readings: {} };
-const EDIT = { method: "GraphStepper-updateVertex", params: { label: NOTE_LABEL, id: CELL.id } };
+const RESOLVED = { valid: true as const, method: UPDATE_VERTEX, values: { label: "Person", id: "p1", data: '{"name":"Ada"}' }, readings: {} };
+const EDIT = { method: UPDATE_VERTEX, params: { label: NOTE_LABEL, id: CELL.id } };
 /** The record of the step the cell's dispatch ran. */
 const RAN = "1790000000000-0.0.1.2";
 const SET = { persistedAs: EARL_LABEL.assertionSet, id: "set-1" };

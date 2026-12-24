@@ -76,9 +76,9 @@ describe("the set a turn runs under", () => {
 
 describe("the call that proves a step under a set", () => {
 	it("reads through the assuming combinator, with the set and the step's call as its statements", () => {
-		expect(assumingLink(SET, "LogicStepper-individualIsA", { address: { persistedAs: "Tagging", id: "t-1" } })).toEqual({
+		expect(assumingLink(SET, RPC_METHOD.INDIVIDUAL_IS_A, { address: { persistedAs: "Tagging", id: "t-1" } })).toEqual({
 			method: RPC_METHOD.ASSUMING,
-			params: { set: SET, statements: { method: "LogicStepper-individualIsA", params: { address: { persistedAs: "Tagging", id: "t-1" } } } },
+			params: { set: SET, statements: { method: RPC_METHOD.INDIVIDUAL_IS_A, params: { address: { persistedAs: "Tagging", id: "t-1" } } } },
 			summary: undefined,
 			asks: "read",
 		});

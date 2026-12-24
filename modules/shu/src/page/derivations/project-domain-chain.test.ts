@@ -21,6 +21,7 @@ import { PROV_WAS_INFORMED_BY, WAYPOINT_TERMS } from "@haibun/core/lib/domains/v
 import { EDGE_KIND, featureNodeKind, waypointNodeKind } from "../domains/graph.js";
 import { graphToQuads } from "./graph-quads.js";
 import { DomainKeySchema } from "@haibun/core/lib/domains/domains.js";
+import { WAYPOINT_ENSURE_METHOD } from "@haibun/core/lib/steps/domains/waypoint-call.js";
 
 /** A domain's key, as a reader states one. */
 const d = (key: string) => DomainKeySchema.parse(key);
@@ -242,8 +243,8 @@ describe("projectDomainChain", () => {
 			forward: [],
 			goals: [],
 			waypoints: [
-				{ outcome: "Ready", method: "WayfareStepper-ensure", verdict: VERDICT.proved, proofStatements: [] },
-				{ outcome: "Made", method: "WayfareStepper-ensure", verdict: VERDICT.refuted, cause: "its proof refuted", proofStatements: [] },
+				{ outcome: "Ready", method: WAYPOINT_ENSURE_METHOD, verdict: VERDICT.proved, proofStatements: [] },
+				{ outcome: "Made", method: WAYPOINT_ENSURE_METHOD, verdict: VERDICT.refuted, cause: "its proof refuted", proofStatements: [] },
 			],
 		};
 		const g = projectDomainChain(snap, LINKS);

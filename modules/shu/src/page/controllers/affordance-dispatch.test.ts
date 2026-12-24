@@ -4,7 +4,7 @@ import { dispatchAffordanceFromResponse } from "./affordance-dispatch.js";
 import { HYPERMEDIA } from "@haibun/core/lib/domains/protocol.js";
 import { HASH_WRITE, changeHash } from "./hash-controller.js";
 import { installConduit } from "../root.js";
-import { TestConduit, newPage } from "../../test/setup.js";
+import { TestConduit, newPage, stepNames } from "../../test/setup.js";
 import { activePane } from "../root.js";
 import { IMPORTED_VIEWS } from "../../test/pane-requests.js";
 import { aStrip, stubViews } from "../../test/pane-strip.js";
@@ -32,7 +32,7 @@ describe("dispatchAffordanceFromResponse", () => {
 
 	it("opens a component pane when products carry _component markers", async () => {
 		const response = {
-			forward: [{ method: "X-y", stepperName: "X", stepName: "y", inputDomains: [], outputDomains: [], readyToRun: true }],
+			forward: [{ ...stepNames("X", "y"), inputDomains: [], outputDomains: [], readyToRun: true }],
 			goals: [{ domain: "g", resolution: { verdict: "proved", goal: "g", factIds: ["f"], plans: [] } }],
 			[HYPERMEDIA.TYPE]: SHU_TAG.UNIFICATION,
 			[HYPERMEDIA.COMPONENT]: SHU_TAG.UNIFICATION,

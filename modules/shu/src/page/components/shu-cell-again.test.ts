@@ -98,7 +98,7 @@ describe("a stale cell's control", () => {
 	it("proves a step cell that states an assertion set under the set, and states the proof, which writes no cell", async () => {
 		handle.teardown();
 		const set = { persistedAs: EARL_LABEL.assertionSet, id: "set-1" };
-		const resolved = { valid: true, method: "LogicStepper-individualIsA", values: { address: `${CELL.persistedAs}:${CELL.id}`, expression: "Note" }, readings: {} };
+		const resolved = { valid: true, method: RPC_METHOD.INDIVIDUAL_IS_A, values: { address: `${CELL.persistedAs}:${CELL.id}`, expression: "Note" }, readings: {} };
 		const called: Array<{ method: string; params: Record<string, unknown> }> = [];
 		handle = setupShuTest({
 			dispatch: (method, params) => {

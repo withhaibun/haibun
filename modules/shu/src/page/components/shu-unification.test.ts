@@ -17,7 +17,7 @@ import { DOMAIN_FILE_PATH } from "@haibun/core/lib/domains/domains.js";
 import { RUN_DOMAIN, featureTestId, runOfFeatures } from "@haibun/core/lib/records/domains/suite.js";
 import { productsMismatchPrefix } from "./shu-element.js";
 import { installConduit, pagePreferences } from "../root.js";
-import { clearStoredFields, stepsShown, TestConduit, setupShuTest, type TShuTestHandle, refusalsIn } from "../../test/setup.js";
+import { clearStoredFields, stepsShown, TestConduit, setupShuTest, type TShuTestHandle, refusalsIn, stepNames } from "../../test/setup.js";
 import { declareRegistry, declareSpec } from "../../test/catalog-fixture.js";
 import { BUILT_IN_SCENE } from "@haibun/core/lib/domains/record-labels.js";
 import { VIEW } from "../graph/domains/views.js";
@@ -58,6 +58,11 @@ import type { TSuiteFeature } from "@haibun/core/lib/records/domains/suite.js";
 import { badgeSaid } from "./state-badge.js";
 import { quadObservation } from "@haibun/core/lib/steps/domains/quad-types.js";
 import { EARL, EARL_TEST_CASE, EARL_TEST_REQUIREMENT, SCHEMA_HAS_PART, expandedIri } from "@haibun/core/lib/domains/vocabularies.js";
+import { stepMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
+import { WAYPOINT_ENSURE_METHOD } from "@haibun/core/lib/steps/domains/waypoint-call.js";
+
+const ENSURE_METHOD = stepMethodName("Acts", "ensure");
+const ISSUE_REPORT = stepMethodName("Issue", "issueReport");
 
 /** The panes a view requests through a reference, in order. */
 const requested: unknown[] = [];
@@ -118,7 +123,7 @@ const wp = (outcome: string, watched: boolean) => ({
 	outcome,
 	description: `the ${outcome}`,
 	verdict: VERDICT.proved,
-	method: "Acts-ensure",
+	method: ENSURE_METHOD,
 	args: {},
 	paramSlots: [],
 	proofStatements: [`${outcome} holds`],
@@ -237,7 +242,7 @@ describe("shu-unification", () => {
 	});
 
 	it("links each plan step to the step as actuality declares it, which its pane opens", async () => {
-		const ISSUE = { method: "Issue-issueReport", stepperName: "Issue", stepName: "issueReport", pattern: "issue report" };
+		const ISSUE = { ...stepNames("Issue", "issueReport"), pattern: "issue report" };
 		handle.teardown();
 		handle = setupShuTest({ dispatch: (method) => (method === SHOW_STEP_DEFINITIONS_METHOD ? stepsShown([ISSUE]) : undefined) });
 		const plan: TOfferedPlan = { steps: [{ stepperName: ISSUE.stepperName, stepName: ISSUE.stepName, gwta: ISSUE.pattern, produces: "report" }], bindings: [] };
@@ -271,7 +276,7 @@ describe("shu-unification", () => {
 		const startBtn = panel.shadowRoot?.querySelector(concernSelector({ concern: SHU_CONCERNS["start-path"] })) as HTMLButtonElement;
 		startBtn.click();
 		const last = received[received.length - 1];
-		expect(last?.method).toBe("Issue-issueReport");
+		expect(last?.method).toBe(ISSUE_REPORT);
 		expect(last?.auto).toBeFalsy();
 		expect(last?.args).toBeUndefined();
 	});
@@ -314,7 +319,7 @@ describe("shu-unification", () => {
 		document.addEventListener("step-choose", onChoose);
 		presenter.openNode(step);
 		document.removeEventListener("step-choose", onChoose);
-		expect(chosen).toEqual(["Issue-issueReport"]);
+		expect(chosen).toEqual([ISSUE_REPORT]);
 
 		await openGoal(panel, "report");
 		expect(presenterIn(panel, "goal-graph-report"), "a closed goal's graph goes with it").toBeUndefined();
@@ -483,7 +488,7 @@ describe("shu-unification", () => {
 			description: "Deliver the report",
 			verdict: VERDICT.unknown,
 			cause: "the waypoint states a wayfare alone, so its verdict is read where it runs",
-			method: "Acts-ensure",
+			method: ENSURE_METHOD,
 			args: {},
 			paramSlots: [],
 			proofStatements: [],
@@ -513,7 +518,7 @@ describe("shu-unification", () => {
 			description: "The graph lists the node",
 			verdict: VERDICT.unknown,
 			cause: "the waypoint takes view, id, so it is proved where a line binds them",
-			method: "WayfareStepper-ensure",
+			method: WAYPOINT_ENSURE_METHOD,
 			args: { outcome: "graph {view} lists node {id}" },
 			paramSlots: ["view", "id"],
 			proofStatements: [],
@@ -540,14 +545,7 @@ describe("shu-unification", () => {
 	});
 
 	it("states once the action the page lacks to ensure a waypoint, with its request remedy, and draws no form for a rule the page may not call", async () => {
-		const ENSURE = {
-			method: "WayfareStepper-ensure",
-			stepperName: "WayfareStepper",
-			stepName: "ensure",
-			pattern: "ensure {outcome}",
-			paramDomains: { outcome: "statement" },
-			callable: false,
-		};
+		const ENSURE = { ...stepNames("WayfareStepper", "ensure"), pattern: "ensure {outcome}", paramDomains: { outcome: "statement" }, callable: false };
 		declareRegistry(stepsShown([ENSURE]));
 		const ruleOf = (outcome: string) => ({
 			...wp(outcome, false),
@@ -643,7 +641,7 @@ describe("shu-unification", () => {
 		const config = "suite/tests/config.json";
 		const feature = { config, path: "/features/hang.feature", name: "Hang", outcome: EARL_OUTCOME.failed, at: "2026-01-01T00:00:00.000Z", generatedBy: "hang step", cause: null };
 		const featureCase = { persistedAs: EARL_LABEL.testCase, id: featureTestId(config, feature.path) };
-		const RUN = { method: "TestRunnerStepper-runTests", stepperName: "TestRunnerStepper", stepName: "runTests", pattern: "run tests {where} matching {filter}" };
+		const RUN = { ...stepNames("TestRunnerStepper", "runTests"), pattern: "run tests {where} matching {filter}" };
 		declareRegistry(stepsShown([{ ...RUN, paramDomains: { where: DOMAIN_FILE_PATH, filter: RUN_DOMAIN.featureFilter }, contract: { read: false, products: RUN_DOMAIN.started } }]));
 		const row = { persistedAs: "Action", id: "hang", name: "Hang the door", ...NO_RELATIONS, tests: [featureCase], verdict: VERDICT.unknown, stale: false };
 		installConduit(new TestConduit(async () => ({})));
@@ -675,7 +673,7 @@ describe("shu-unification", () => {
 		expect(panel.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["unification-unplanned"]))?.textContent).toBe(noPathSaid("Other:x"));
 		installConduit(new TestConduit(async () => ({})));
 		PageHash.mergeHashParams({ [UNIFICATION_PARAM.PLAN]: "Other:x" }, PageHash.HASH_WRITE.replacement);
-		const produces = "OtherStepper-make";
+		const produces = stepMethodName("OtherStepper", "make");
 		const forward = [
 			{ method: produces, stepperName: "OtherStepper", stepName: "make", inputDomains: [], outputDomains: ["Other"], readyToRun: true, capability: "OtherStepper:make" },
 		];
@@ -845,7 +843,7 @@ describe("shu-unification", () => {
 			outcome,
 			description: `the ${outcome}`,
 			...(verdict === VERDICT.proved ? { verdict } : { verdict, cause: `${outcome} doesn't hold` }),
-			method: "Acts-ensure",
+			method: ENSURE_METHOD,
 			args: {},
 			paramSlots: [],
 			proofStatements: [`${outcome} holds`],

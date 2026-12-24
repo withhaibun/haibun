@@ -3,7 +3,7 @@
  * its acts, then its reads, each with its verb phrase, description and the action it requires.
  */
 import { describe, expect, it } from "vitest";
-import { stepsShown } from "../../test/setup.js";
+import { stepsShown, stepNames } from "../../test/setup.js";
 import { catalogOf } from "../../test/catalog-fixture.js";
 import {
 	filledCall,
@@ -27,14 +27,15 @@ import { RECORD_READ } from "@haibun/core/lib/records/domains/individual-with-ed
 import { stepMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
 import { DOMAIN_RECORD_ID } from "@haibun/core/lib/domains/domains.js";
 
+const SHOW_PERMIT = stepMethodName("Permits", "showPermit");
+const READ_RECORD = stepMethodName("Own", "readRecord");
+
 const PERMIT = "Permit";
 const catalog = { ...catalogOf({ types: [PERMIT] }), references: { "permit-ref": { refDomain: "permit-ref", targetDomain: "permit", targetPersistedAs: PERMIT } } };
 const listed = stepsShown(
 	[
 		{
-			method: "Permits-showPermit",
-			stepperName: "Permits",
-			stepName: "showPermit",
+			...stepNames("Permits", "showPermit"),
 			pattern: "show permit {permit}",
 			description: "Shows a permit.",
 			contract: { read: true },
@@ -42,41 +43,27 @@ const listed = stepsShown(
 			paramDomains: { permit: "permit-ref" },
 		},
 		{
-			method: "Permits-suspendPermit",
-			stepperName: "Permits",
-			stepName: "suspendPermit",
+			...stepNames("Permits", "suspendPermit"),
 			pattern: "suspend permit {permit}",
 			phrase: "suspend the permit",
 			description: "Suspends a permit.",
 			paramDomains: { permit: "permit-ref" },
 		},
+		{ ...stepNames("Permits", "revokePermit"), pattern: "revoke permit {permit}", description: "Revokes a permit.", kaname: true, paramDomains: { permit: "permit-ref" } },
 		{
-			method: "Permits-revokePermit",
-			stepperName: "Permits",
-			stepName: "revokePermit",
-			pattern: "revoke permit {permit}",
-			description: "Revokes a permit.",
-			kaname: true,
-			paramDomains: { permit: "permit-ref" },
-		},
-		{
-			method: "Permits-renewPermit",
-			stepperName: "Permits",
-			stepName: "renewPermit",
+			...stepNames("Permits", "renewPermit"),
 			pattern: "renew permit {permit} until {date}",
 			description: "Renews a permit until a date.",
 			paramDomains: { permit: "permit-ref", date: "date" },
 		},
 		{
-			method: "Notes-noteOn",
-			stepperName: "Notes",
-			stepName: "noteOn",
+			...stepNames("Notes", "noteOn"),
 			pattern: "note on {label} {id} with {text}",
 			description: "Notes any record.",
 			kaname: true,
 			paramDomains: { label: "persisted-type", id: "record-id", text: "text" },
 		},
-		{ method: "Notes-listNotes", stepperName: "Notes", stepName: "listNotes", pattern: "list notes", description: "Lists the notes." },
+		{ ...stepNames("Notes", "listNotes"), pattern: "list notes", description: "Lists the notes." },
 		{
 			method: WAYPOINT_ENSURE_METHOD,
 			stepperName: "WayfareStepper",
@@ -93,13 +80,13 @@ const list = { ...listed, declared: listed.steps };
 
 describe("the steps a viewport shows a record", () => {
 	it("are its type's steps, its own kaname steps first, then its links, then acts and reads, where a step that takes any record isn't its kaname step, each naming the record and stating what it does and requires, and a step whose stepper declares its phrase labelled by the phrase", () => {
-		const steps = recordSteps(list, PERMIT, "permit-1", { audit: { method: "Permits-showPermit", params: { permit: { id: "permit-1" } }, summary: "Audit permit" } });
+		const steps = recordSteps(list, PERMIT, "permit-1", { audit: { method: SHOW_PERMIT, params: { permit: { id: "permit-1" } }, summary: "Audit permit" } });
 		expect(steps.map((s) => [s.method, s.verb, s.asks, s.kaname === true, s.unboundCount, s.rel])).toEqual([
-			["Permits-revokePermit", "revoke", "act", true, 0, undefined],
-			["Permits-showPermit", "show", "read", false, 0, "audit"],
-			["Permits-suspendPermit", "suspend the permit", "act", false, 0, undefined],
-			["Notes-noteOn", "note on this Permit with …", "act", false, 1, undefined],
-			["Permits-renewPermit", "renew until …", "act", false, 1, undefined],
+			[stepMethodName("Permits", "revokePermit"), "revoke", "act", true, 0, undefined],
+			[SHOW_PERMIT, "show", "read", false, 0, "audit"],
+			[stepMethodName("Permits", "suspendPermit"), "suspend the permit", "act", false, 0, undefined],
+			[stepMethodName("Notes", "noteOn"), "note on this Permit with …", "act", false, 1, undefined],
+			[stepMethodName("Permits", "renewPermit"), "renew until …", "act", false, 1, undefined],
 		]);
 		expect(steps[0]).toMatchObject({ params: { permit: { id: "permit-1" } }, summary: "Revokes a permit.", capability: "Permits:revokePermit" });
 	});
@@ -228,7 +215,7 @@ describe("domainOptions", () => {
 			["Person", "GraphStepper"],
 			["Email", "ImapStepper"],
 			["Note", "ResourcesStepper"],
-			["Custom", "Built-in"],
+			["Custom", stepMethodName("Built", "in")],
 		]);
 	});
 });
@@ -260,9 +247,9 @@ describe("the step a name indexes where two steppers offer it", () => {
 
 	it("names a declared step the page may not call, which states that it isn't callable", () => {
 		const shown = stepsShown([read("Own", { callable: false })]);
-		const locked = stepNamed(stepListOf(shown), "Own-readRecord");
-		expect(locked).toMatchObject({ method: "Own-readRecord", callable: false });
-		expect(stepNamed(stepListOf(shown), "Absent-step"), "a method no list holds").toBeUndefined();
+		const locked = stepNamed(stepListOf(shown), READ_RECORD);
+		expect(locked).toMatchObject({ method: READ_RECORD, callable: false });
+		expect(stepNamed(stepListOf(shown), stepMethodName("Absent", "step")), "a method no list holds").toBeUndefined();
 	});
 
 	it("is the step that isn't a fallback, whichever the site lists first", () => {

@@ -9,7 +9,7 @@ import { LinkRelations } from "@haibun/core/lib/domains/resources.js";
 import { RefusedCall } from "@haibun/core/lib/rpc-wire.js";
 import { recordIri } from "@haibun/core/lib/records/derivations/record-iri.js";
 import { SHU_TAG } from "../../domains/elements.js";
-import { clearStoredFields, makeEntityDispatch, manualClock, setupShuTest, type TShuTestHandle } from "../../test/setup.js";
+import { clearStoredFields, makeEntityDispatch, manualClock, setupShuTest, type TShuTestHandle, stepNames } from "../../test/setup.js";
 import { catalogOf } from "../../test/catalog-fixture.js";
 import { endPage } from "../adapters/page-held.js";
 import { ASKING } from "../ask/components/chat-pane.test-fake.js";
@@ -19,7 +19,7 @@ import { ShuEntityColumn } from "./shu-entity-column.js";
 const [TICKER, DELIVERY, INVOICE] = ["Ticker", "Delivery", "Invoice"];
 const [WORKS_OVER, STATUS] = ["targetCollection", "actionStatus"];
 const REFUSED = "the site refuses the count of the invoices";
-const DENSITY = { method: "GraphStepper-density", stepperName: "GraphStepper", stepName: "density", pattern: "density {query}" };
+const DENSITY = { ...stepNames("GraphStepper", "density"), pattern: "density {query}" };
 
 /** The catalog of a ticker that works over two types, whose schemas state the values of their status. */
 const CONCERNS = (() => {

@@ -12,6 +12,7 @@ import { forgetPageAuthority, openPageAuthority } from "../../controllers/page-a
 import { authorityScope } from "../../root.js";
 import type { TDelegationSigner } from "../ports.js";
 import { signIssuance, signRemedied } from "./delegate.js";
+import { stepMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
 
 const ROOT = "urn:zcap:root:https%3A%2F%2Fprovince.example%2Feducation";
 const delegation = {
@@ -22,7 +23,7 @@ const delegation = {
 };
 const remedyFor = (controller: string): TDelegate => ({
 	do: REMEDY.delegate,
-	step: "DelegationStepper-recordDelegation",
+	step: stepMethodName("DelegationStepper", "recordDelegation"),
 	parent: { id: ROOT, controller, invocationTarget: "https://province.example/education" },
 	delegation,
 });
@@ -62,7 +63,7 @@ describe("a delegate remedy's delegation", () => {
 });
 
 describe("a sign remedy's credential", () => {
-	const issued = (issuer: string): TSign => ({ do: REMEDY.sign, step: "Credentials-record", credential: { issuer, id: "urn:uuid:worker" }, nonce: "nonce-1" });
+	const issued = (issuer: string): TSign => ({ do: REMEDY.sign, step: stepMethodName("Credentials", "record"), credential: { issuer, id: "urn:uuid:worker" }, nonce: "nonce-1" });
 
 	it("is signed by the page's key, its proof stating the nonce the remedy gives", async () => {
 		const { controller } = await openPageAuthority(() => Promise.resolve({ delegations: [] }), []);

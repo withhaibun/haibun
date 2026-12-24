@@ -19,13 +19,14 @@ import { SHU_TARGETS } from "../../domains/concern-targets.js";
 import { barModeLabel } from "../derivations/step-input.js";
 import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
 import { SHU_TAG } from "../../domains/elements.js";
+import { stepMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
 
 const WIDGET = "Widget";
 const PASSAGE = "the passage a reader selects";
 /** The note the reader writes on the passage. */
 const NOTE = "this name reads as the widget's own";
 /** The step of actuality that writes a note on a passage of a record, which the offers call by its name. */
-const ANNOTATE_METHOD = "ResourcesStepper-annotateNote";
+const ANNOTATE_METHOD = stepMethodName("ResourcesStepper", "annotateNote");
 const ANNOTATE = "annotate note {data}";
 
 /** A column that shows its record in the page's own tree, so a reader's selection of its text is one the test can settle. */

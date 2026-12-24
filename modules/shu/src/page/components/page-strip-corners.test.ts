@@ -21,6 +21,7 @@ import { ShuEntityColumn } from "./shu-entity-column.js";
 import { pageClipboard } from "../browser/root.js";
 import { ViewDrawerController } from "../controllers/view-drawer-controller.js";
 import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
+import { ICON_LOCKED } from "@haibun/core/lib/domains/protocol.js";
 
 // The drawer renders in the popover beside the permissions extensions, which the catalog names once actuality's steps are read.
 vi.mock("../controllers/catalog-controller.js", async (original) => ({ ...(await original<object>()), getUiExtensionTags: () => [] }));
@@ -249,7 +250,7 @@ describe("the page strip's corners", () => {
 		]);
 		const audit = drawer.querySelector<HTMLButtonElement>(targetSelector(SHU_TARGETS["record-step"]("audit")));
 		expect(audit?.disabled, "a locked read stays pressable, for the site to state what it needs").toBe(false);
-		expect(audit?.textContent).toContain("🔒");
+		expect(audit?.textContent).toContain(ICON_LOCKED);
 		drawer.querySelector<HTMLButtonElement>(targetSelector(SHU_TARGETS["record-step"]("reply")))?.click();
 		expect(page.corners.openCorner).toBeNull();
 		expect(pressed).toEqual(["reply"]);

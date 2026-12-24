@@ -8,6 +8,7 @@ import { embeddedPageView, givenDelegation, pageAuthorityPort, pageClock, pageLo
 import { pageMay } from "../authority/controllers/page-authority-controller.js";
 import { openReportingPage, reportingTo, setupShuTest, type TReportedToRun, type TShuTestHandle } from "../../test/setup.js";
 import { OA_SPECIFIC_RESOURCE, OA_TEXT_QUOTE_SELECTOR } from "@haibun/core/lib/domains/vocabularies.js";
+import { stepMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
 
 const reported: TReportedToRun[] = [];
 let t: TShuTestHandle;
@@ -24,7 +25,7 @@ const PAGE = {
 	"@type": EMBEDDED_PAGE_TYPE,
 	name: "The bakery",
 	selection: { "@type": OA_SPECIFIC_RESOURCE, source: "https://example.com/bakery", selector: { "@type": OA_TEXT_QUOTE_SELECTOR, exact: "sourdough" } },
-	next: { method: "WebPlaywright-readPage", params: {} },
+	next: { method: stepMethodName("WebPlaywright", "readPage"), params: {} },
 } as const;
 
 /** A delegation the embedding page signs to `controller`. It allows a private read. */

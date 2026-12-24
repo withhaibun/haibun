@@ -17,6 +17,7 @@ import { Access, DOMAIN_ANNOTATIONS, noteAnnotation, SOURCE_DIGEST } from "@haib
 import { HYPERMEDIA } from "@haibun/core/lib/domains/protocol.js";
 import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
 import { holdAnnotatorRedraws } from "../../test/jsdom-layout.js";
+import { stepMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
 
 type Body = { id: string; content: string; mediaType: string; representations?: Array<{ mediaType: string; content: string }> };
 
@@ -208,7 +209,7 @@ describe("annotations presented with the record", () => {
 		expect(() => el.presentAbout({ [HYPERMEDIA.TYPE]: "claims" })).toThrow(noPresenterRefusal("claims"));
 	});
 	it("shows the access a refused Get annotations requires, with a request for it as its remedy, and keeps the notes it shows", async () => {
-		const method = "AnnotationStepper-getAnnotations";
+		const method = stepMethodName("AnnotationStepper", "getAnnotations");
 		const action = "Read:private";
 		const listed = stepsShown([
 			{

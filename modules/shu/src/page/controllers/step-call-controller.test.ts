@@ -16,16 +16,18 @@ import { findStep, undeclaredStepRefusal } from "./registry-controller.js";
 import { REFUSAL_CAUSE } from "@haibun/core/lib/domains/refusal.js";
 import { pageConcern } from "../../domains/concern-targets.js";
 import { aControllerHost } from "../components/controller-host.test-fake.js";
-import { openReportingPage, reportingTo, setupShuTest, stepsShown, type TReportedToRun, type TShuTestHandle } from "../../test/setup.js";
+import { openReportingPage, reportingTo, setupShuTest, stepsShown, type TReportedToRun, type TShuTestHandle, stepNames } from "../../test/setup.js";
 import { FIELD_REQUIRED, unfilledSaid } from "../derivations/step-input.js";
 import { readAgain, readAgainOf, type TReadAgainRemedy } from "../domains/refusal.js";
 import { stepMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
 
+const STEP = stepMethodName("Absent", "step");
+
 /** The step the form calls, and the concern its call shows under, as the form states both. */
-const GREET = { method: "GreetStepper-greet", stepperName: "GreetStepper", stepName: "greet", pattern: "greet {name}", paramDomains: { name: "string" } };
+const GREET = { ...stepNames("GreetStepper", "greet"), pattern: "greet {name}", paramDomains: { name: "string" } };
 const CALL = pageConcern("step-call", "greet-0");
 /** A step actuality declares that the page may not call. */
-const LOCKED = { method: "GreetStepper-dismiss", stepperName: "GreetStepper", stepName: "dismiss", pattern: "dismiss {name}", paramDomains: { name: "string" }, callable: false };
+const LOCKED = { ...stepNames("GreetStepper", "dismiss"), pattern: "dismiss {name}", paramDomains: { name: "string" }, callable: false };
 /** What actuality holds back for the call, and the cause the refusal states. */
 const REFUSED = 'GreetStepper-greet: "name" must not be empty.';
 
@@ -130,7 +132,7 @@ describe("the log of a step call's end", () => {
 
 	it("refuses the definition of a method no list holds as one actuality doesn't declare", async () => {
 		const controller = await aPage(() => ({}), []);
-		await expect(controller.definitionOf("Absent-step")).rejects.toThrow(undeclaredStepRefusal("Absent-step"));
+		await expect(controller.definitionOf(STEP)).rejects.toThrow(undeclaredStepRefusal(STEP));
 	});
 
 	it("makes one call where the form is sent again while a call is under way", async () => {

@@ -8,6 +8,7 @@ import { ShuCombobox } from "./shu-combobox.js";
 import { manualClock, mounted } from "../../test/setup.js";
 import { installClock } from "../root.js";
 import { endPage } from "../adapters/page-held.js";
+import { CHOSEN_MARK } from "../../domains/elements.js";
 
 const OPTIONS = [
 	{ value: "email-domain", label: "Email" },
@@ -35,7 +36,7 @@ const input = (combo: TCombobox): HTMLInputElement => {
 async function offered(combo: TCombobox): Promise<string[]> {
 	await combo.updateComplete;
 	// The option the control holds carries a mark, which isn't part of what it is called.
-	return Array.from(combo.shadowRoot?.querySelectorAll<HTMLElement>('ul[role="listbox"] li') ?? []).map((item) => item.textContent.trim().replace("✓", ""));
+	return Array.from(combo.shadowRoot?.querySelectorAll<HTMLElement>('ul[role="listbox"] li') ?? []).map((item) => item.textContent.trim().replace(CHOSEN_MARK, ""));
 }
 
 describe("the combobox", () => {

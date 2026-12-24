@@ -10,6 +10,7 @@ import { carryAnActuality, openReportingPage, setupShuTest, type TShuTestHandle,
 import { CLIENT_LOG_METHOD } from "../domains/page-calls.js";
 import { readAction } from "@haibun/core/lib/domains/actions.js";
 import { Access } from "@haibun/core/lib/domains/resources.js";
+import { stepMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
 
 /** The read a page holds to send its occurrences to actuality. */
 const PRIVATE_READ = readAction(Access.private);
@@ -59,7 +60,7 @@ describe("recording in the browser: the page holds occurrences and sends them in
 		recordClientBlip("haibun.shu.view.scroll", 1, { view: "a" });
 		await vi.runAllTimersAsync();
 		const link = sent.at(-1);
-		expect(link?.method).toBe("MonitorStepper-recordClientBlips");
+		expect(link?.method).toBe(stepMethodName("MonitorStepper", "recordClientBlips"));
 		expect(link?.asks, "a report isn't a read").toBe("act");
 	});
 

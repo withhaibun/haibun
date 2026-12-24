@@ -11,6 +11,9 @@ import { acts } from "./domains/links.js";
 import { conduit } from "./controllers/conduit-controller.js";
 import { NO_CONDUIT_REFUSAL, NO_EVENT_STREAM_REFUSAL, pageEventStream } from "./root.js";
 import { setupShuTest, unconfiguredDispatchRefusal } from "../test/setup.js";
+import { stepMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
+
+const CONFIGURED = stepMethodName("Nothing", "configured");
 
 beforeEach(() => {
 	// Each test re-runs setupShuTest; state doesn't leak between cases.
@@ -25,7 +28,7 @@ describe("setupShuTest", () => {
 
 	it("default dispatch throws with the missing method name when a test doesn't configure `dispatch`", async () => {
 		setupShuTest();
-		await expect(conduit().follow(acts("Nothing-configured"), "test", z.unknown())).rejects.toThrow(unconfiguredDispatchRefusal("Nothing-configured"));
+		await expect(conduit().follow(acts(CONFIGURED), "test", z.unknown())).rejects.toThrow(unconfiguredDispatchRefusal(CONFIGURED));
 	});
 
 	it("custom dispatch returns wire results to follow()", async () => {

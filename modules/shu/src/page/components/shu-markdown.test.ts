@@ -6,7 +6,7 @@
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { html, render } from "lit";
-import { newPage, stepsShown } from "../../test/setup.js";
+import { newPage, stepsShown, stepNames } from "../../test/setup.js";
 import { catalogOf, declareRegistry, type TCatalogSpec } from "../../test/catalog-fixture.js";
 import { rendererLoaded } from "../controllers/markdown-renderer-controller.js";
 import { markdownTpl } from "./shu-markdown.js";
@@ -14,6 +14,9 @@ import type { ShuRef } from "./shu-ref-element.js";
 import type { TFileCall } from "../controllers/catalog-controller.js";
 import type { ShuMarkdown } from "./shu-markdown.js";
 import { SHU_TAG } from "../../domains/elements.js";
+import { stepMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
+
+const CONTENT_OF = stepMethodName("FileStepper", "contentOf");
 
 /** The address the page shows a file's bytes at, and the calls the text's image made. */
 const fileReads = vi.hoisted(() => ({ calls: [] as TFileCall[] }));
@@ -27,15 +30,8 @@ vi.mock("../controllers/file-controller.js", () => ({
 }));
 
 /** The catalog the text's image is read against, and the step its File's records offer. */
-const FILE_SPEC: TCatalogSpec = { types: ["File"], links: { File: { content: { method: "FileStepper-contentOf", param: "file", summary: "Open the file" } } } };
-const FILE_STEP = {
-	method: "FileStepper-contentOf",
-	stepperName: "FileStepper",
-	stepName: "contentOf",
-	pattern: "the bytes of {file}",
-	contract: { read: true },
-	paramDomains: { file: "muskeg-file" },
-};
+const FILE_SPEC: TCatalogSpec = { types: ["File"], links: { File: { content: { method: CONTENT_OF, param: "file", summary: "Open the file" } } } };
+const FILE_STEP = { ...stepNames("FileStepper", "contentOf"), pattern: "the bytes of {file}", contract: { read: true }, paramDomains: { file: "muskeg-file" } };
 
 /** Renders `text` as markdown on a page that holds that catalog, and returns the element that shows it. */
 async function renderMarkdown(text: string): Promise<ShuMarkdown> {
@@ -94,6 +90,6 @@ describe("a markdown text that names an image", () => {
 		});
 		expect(image.getAttribute("src"), "the image shows the bytes read, not the words the link names").toBe(FILE_BYTES);
 		expect(image.getAttribute("alt")).toBe("the shot");
-		expect(fileReads.calls).toEqual([{ method: "FileStepper-contentOf", params: { file: "docs/shot.png" }, summary: "Open the file" }]);
+		expect(fileReads.calls).toEqual([{ method: CONTENT_OF, params: { file: "docs/shot.png" }, summary: "Open the file" }]);
 	});
 });

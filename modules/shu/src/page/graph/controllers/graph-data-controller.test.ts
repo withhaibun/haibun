@@ -15,7 +15,7 @@
 import { hasValue } from "@haibun/core/lib/records/domains/class-expression.js";
 import { catalogOf, declareCatalog, declareRegistry, declareSpec, declareGraphSpec } from "../../../test/catalog-fixture.js";
 import { heldOwnRootActions, requiredActionOf } from "../../controllers/registry-controller.js";
-import { serveThePage, setupShuTest, stepsShown, newPage, type TDispatch } from "../../../test/setup.js";
+import { serveThePage, setupShuTest, stepsShown, newPage, type TDispatch, stepNames } from "../../../test/setup.js";
 import { afterEach, describe, it, expect, beforeEach } from "vitest";
 import {
 	GraphDataController,
@@ -52,6 +52,9 @@ import { measureResponse, statedAgainst } from "@haibun/core/lib/test/response-s
 import { recordIri } from "@haibun/core/lib/records/derivations/record-iri.js";
 import { edgeDeclarationsOf } from "@haibun/core/lib/records/derivations/edge-declarations.js";
 import { referenceTo } from "@haibun/core/lib/records/domains/unit.js";
+import { stepMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
+
+const PINNED = stepMethodName("P", "pinned");
 
 /** Stream one subject's quads as a single batch, mirroring how SSE delivers an upsert. */
 function feedSubject(type: string, subject: string, props: number): void {
@@ -140,13 +143,13 @@ describe("a merge into the snapshots is bounded by the limit (the OOM fix)", () 
 	});
 
 	it("pinned (expanded) subjects are retained even past the limit", () => {
-		pinSubjects(["P-pinned"], "");
+		pinSubjects([PINNED], "");
 		for (let s = 0; s < 500; s++) feedSubject("P", `P-${s}`, 2); // fill far past the limit
-		feedSubject("P", "P-pinned", 2); // arrives after the limit is full
+		feedSubject("P", PINNED, 2); // arrives after the limit is full
 
 		const snap = currentSnapshot("");
 		const labels = snap.clusters.find((c) => c.type === "P")?.displayLabels ?? {};
-		expect(labels["P-pinned"]).toBeDefined(); // pinned subject kept despite the limit being full
+		expect(labels[PINNED]).toBeDefined(); // pinned subject kept despite the limit being full
 	});
 
 	it("titles a body-backed subject by its linked body when both arrive in one merge (create-time)", () => {
@@ -490,14 +493,7 @@ describe("the rows a graph query names, without a server to query", () => {
 });
 
 describe("an individual the page holds a copy of", () => {
-	const READ = {
-		method: "GraphSourceStepper-getIndividualWithEdges",
-		stepperName: "GraphSourceStepper",
-		stepName: "getIndividualWithEdges",
-		pattern: "getIndividualWithEdges",
-		contract: { read: true as const },
-		readsAt: Access.public,
-	};
+	const READ = { ...stepNames("GraphSourceStepper", "getIndividualWithEdges"), pattern: "getIndividualWithEdges", contract: { read: true as const }, readsAt: Access.public };
 	const NOT_HELD = "Email a isn't held here";
 	const pageHolding = async (answer: TDispatch, read: Parameters<typeof stepsShown>[0][number] = READ) => {
 		setupShuTest({ dispatch: answer });

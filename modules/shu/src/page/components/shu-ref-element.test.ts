@@ -15,10 +15,13 @@ import type { ShuRef } from "./shu-ref-element.js";
 import { renderRef, type TRef } from "../derivations/markdown.js";
 import { refHref } from "./ref-navigation.js";
 import { safeHTML } from "../derivations/safe-html.js";
-import { newPage, stepsShown, refusalsIn } from "../../test/setup.js";
+import { newPage, stepsShown, refusalsIn, stepNames } from "../../test/setup.js";
 import { catalogOf, declareRegistry, type TCatalogSpec } from "../../test/catalog-fixture.js";
 import type { TFileCall } from "../controllers/catalog-controller.js";
 import { SHU_TAG } from "../../domains/elements.js";
+import { stepMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
+
+const CONTENT_OF = stepMethodName("FileStepper", "contentOf");
 
 /** The calls the page made the file's reader follow, as the reference derived them from its type's declaration. */
 const fileReads = vi.hoisted(() => ({ calls: [] as TFileCall[], refuse: undefined as unknown }));
@@ -37,7 +40,7 @@ const SHOT: TRef = { kind: REF_DENOTES.individual, target: { persistedAs: "File"
 const WORDS = "the shot";
 
 /** The catalog the file references are read against: a File's records carry bytes, read by the file stepper's `contentOf`. */
-const FILE_SPEC: TCatalogSpec = { types: ["File"], links: { File: { content: { method: "FileStepper-contentOf", param: "file", summary: "Open the file" } } } };
+const FILE_SPEC: TCatalogSpec = { types: ["File"], links: { File: { content: { method: CONTENT_OF, param: "file", summary: "Open the file" } } } };
 
 /** Opens a reference in a page that holds the catalog and steps above, and waits for it to read its file, which a reference that
  *  shows the file's image does and one that only links to it doesn't. */
@@ -73,7 +76,7 @@ describe("<shu-ref>", () => {
 	it("passedStatementTpl formats CHECK_YES with statement and links method and path", () => {
 		const host = document.createElement("div");
 		document.body.appendChild(host);
-		render(passedStatementTpl("Renew permit", { method: "Permits-renewPermit", path: [0, 1, 0, 5] }), host);
+		render(passedStatementTpl("Renew permit", { method: stepMethodName("Permits", "renewPermit"), path: [0, 1, 0, 5] }), host);
 		const span = host.querySelector(".passed-step");
 		expect(span).not.toBeNull();
 		expect(span?.textContent).toContain(CHECK_YES);
@@ -92,16 +95,7 @@ describe("a reference to a record that carries bytes", () => {
 		newPage();
 		declareRegistry(
 			stepsShown(
-				[
-					{
-						method: "FileStepper-contentOf",
-						stepperName: "FileStepper",
-						stepName: "contentOf",
-						pattern: "the bytes of {file}",
-						contract: { read: true },
-						paramDomains: { file: "muskeg-file" },
-					},
-				],
+				[{ ...stepNames("FileStepper", "contentOf"), pattern: "the bytes of {file}", contract: { read: true }, paramDomains: { file: "muskeg-file" } }],
 				{},
 				catalogOf(FILE_SPEC),
 			),
@@ -110,7 +104,7 @@ describe("a reference to a record that carries bytes", () => {
 
 	it("reads the bytes through the call its type declares, and shows them as the image the reference names", async () => {
 		const ref = await openReference(html`${safeHTML(renderRef(SHOT, WORDS, true))}`);
-		expect(fileReads.calls).toEqual([{ method: "FileStepper-contentOf", params: { file: "docs/shot.png" }, summary: "Open the file" }]);
+		expect(fileReads.calls).toEqual([{ method: CONTENT_OF, params: { file: "docs/shot.png" }, summary: "Open the file" }]);
 		const image = ref.shadowRoot?.querySelector("img");
 		expect(image?.getAttribute("src"), "the image shows the bytes read, not the words the link names").toBe(FILE_BYTES);
 		expect(image?.getAttribute("alt")).toBe(WORDS);

@@ -7,7 +7,7 @@ import { CARD_KEY } from "@haibun/core/lib/steps/domains/card-projection.js";
 import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
 import { SHOW_STEP_DEFINITIONS_METHOD } from "@haibun/core/lib/steps/domains/step-discovery.js";
 import { ShuEntityColumn } from "./shu-entity-column.js";
-import { makeEntityDispatch, setupShuTest, stepsShown, type TShuTestHandle } from "../../test/setup.js";
+import { makeEntityDispatch, setupShuTest, stepsShown, type TShuTestHandle, stepNames } from "../../test/setup.js";
 import { catalogOf, GRAPH_READ_STEPS, type TCatalogSpec } from "../../test/catalog-fixture.js";
 import { endPage } from "../adapters/page-held.js";
 import { SHU_TARGETS } from "../../domains/concern-targets.js";
@@ -50,14 +50,7 @@ describe("shu-entity-column the records that reach it", () => {
 		handle = setupShuTest({
 			dispatch: (method, params, link) => {
 				if (method === SHOW_STEP_DEFINITIONS_METHOD)
-					return stepsShown(
-						[
-							...GRAPH_QUERY,
-							{ method: "GraphStepper-getIndividualWithEdges", stepperName: "GraphStepper", stepName: "getIndividualWithEdges", pattern: "get vertex {label} {id}" },
-						],
-						{},
-						catalogOf(SPEC),
-					);
+					return stepsShown([...GRAPH_QUERY, { ...stepNames("GraphStepper", "getIndividualWithEdges"), pattern: "get vertex {label} {id}" }], {}, catalogOf(SPEC));
 				if (method === GRAPH_QUERY[0]?.method) {
 					queries.push(params);
 					return { vertices: CARDS, ...counted(CARDS.length) };

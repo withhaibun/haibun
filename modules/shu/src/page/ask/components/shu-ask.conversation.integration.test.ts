@@ -44,6 +44,7 @@ import { activePane } from "../../controllers/page-cell-controller.js";
 import { counted, RECORD_REL } from "@haibun/core/lib/domains/hypermedia.js";
 import { SHU_TARGETS } from "../../../domains/concern-targets.js";
 import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
+import { stepMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
 
 /** The pane the reader is on, the view it holds, and what a turn is sent of the page: that view's statement, then the
  *  columns open in the workspace. */
@@ -139,7 +140,7 @@ function respond(step: string, params: Record<string, unknown>, link: TLink): un
 }
 
 /** The method of the create call the read of an assertion offers. */
-const CREATE_METHOD = "AskingStepper-createTyped";
+const CREATE_METHOD = stepMethodName("AskingStepper", "createTyped");
 /** What a read of a record returns, which a case that reads one sets, and each read the pane made. */
 let recordRead: (params: Record<string, unknown>) => unknown = () => ({});
 const recordReads: Array<Record<string, unknown>> = [];
@@ -444,7 +445,12 @@ describe("the model a question is sent to", () => {
 
 describe("what a turn states about itself", () => {
 	it("keeps the context it sent and the calls it made on its response, each in order, and the spinner shows its latest progress", async () => {
-		const call = { name: "GraphStepper-graphQuery", ok: true, record: { persistedAs: "ToolCall", id: "tcall-1" }, performer: { persistedAs: "Kihan", id: "openai:a-model" } };
+		const call = {
+			name: stepMethodName("GraphStepper", "graphQuery"),
+			ok: true,
+			record: { persistedAs: "ToolCall", id: "tcall-1" },
+			performer: { persistedAs: "Kihan", id: "openai:a-model" },
+		};
 		stated.push({ context: "Email -> total -> 2" }, { status: "dispatching GraphStepper-graphQuery, reading the emails" }, { called: call }, { status: "generated 40 chars" });
 		const { pane, history } = await aPage();
 		await submit(pane, "what do these have in common");
@@ -563,7 +569,12 @@ describe("the ask and the active record", () => {
 
 	it("activates each call its turn makes after its question, so the record the turn reached last leads", async () => {
 		dispatchSubjectEvent({ type: "open", scope: SCOPE.actionsBar });
-		const call = { name: "GraphStepper-getIndividual", ok: true, record: { persistedAs: "ToolCall", id: "tcall-1" }, performer: { persistedAs: "Kihan", id: "openai:a-model" } };
+		const call = {
+			name: stepMethodName("GraphStepper", "getIndividual"),
+			ok: true,
+			record: { persistedAs: "ToolCall", id: "tcall-1" },
+			performer: { persistedAs: "Kihan", id: "openai:a-model" },
+		};
 		stated.push({ called: call });
 		const { pane } = await aPage();
 		await submit(pane, "what does this say");

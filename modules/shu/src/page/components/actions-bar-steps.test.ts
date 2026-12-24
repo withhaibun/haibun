@@ -22,6 +22,7 @@ import { declaringSteps, setupShuTest, stepsChanged, stepsReadAgain, stepsShown,
 import { StepMethodSchema } from "@haibun/core/lib/steps/domains/step-method.js";
 import { DomainKeySchema } from "@haibun/core/lib/domains/domains.js";
 import { StepContractSchema, type TStatedContract } from "@haibun/core/lib/contract.js";
+import { WAYPOINT_ENSURE_METHOD } from "@haibun/core/lib/steps/domains/waypoint-call.js";
 
 /** The steps actuality offers. */
 const offered: TStepDefinition[] = [];
@@ -47,8 +48,8 @@ const step = (
 		...rest,
 	} as TStepDefinition;
 };
-const SHOW = step("GraphStepper-showGraph", "show graph {name}", { paramDomains: { name: "string" }, contract: { read: false, products: "graph" } });
-const LIST = step("GraphStepper-listTypes", "list types");
+const SHOW = step(stepMethodName("GraphStepper", "showGraph"), "show graph {name}", { paramDomains: { name: "string" }, contract: { read: false, products: "graph" } });
+const LIST = step(stepMethodName("GraphStepper", "listTypes"), "list types");
 const ASK = step(stepMethodName(CHAT_STEPPER, CHAT_STEP.ask), "ask {prompt}", CHAT_DECLARED[CHAT_STEP.ask]);
 
 /** The history callers open in, as the steps address it. */
@@ -125,7 +126,7 @@ describe("the actions bar's step mode", () => {
 
 	it("offers the understanding commands first, then the selected type's kaname steps, its other steps and every other step", () => {
 		const AXIOMS = step(itemAt(UNDERSTANDING_STEPS, 0), "show axioms of {view}");
-		const KANAME = step("GraphStepper-revokeIt", "revoke it", { kaname: true });
+		const KANAME = step(stepMethodName("GraphStepper", "revokeIt"), "revoke it", { kaname: true });
 		const options = stepOptions([SHOW, LIST, KANAME, AXIOMS], [LIST, KANAME]);
 		expect(options.map((o) => o.value)).toEqual([AXIOMS.method, KANAME.method, LIST.method, SHOW.method]);
 	});
@@ -224,7 +225,7 @@ describe("a statement typed in step mode", () => {
 	const VALIDATE = step(VALIDATE_STEP_METHOD, "validate step {text}", { paramDomains: { text: "text" }, contract: { read: true }, readsAt: "public" });
 	const STATED = "show graph all";
 	const CLAIMED = "show graph claim";
-	const ENSURE = step("WayfareStepper-ensure", "ensure {outcome}", { paramDomains: { outcome: "statement" } });
+	const ENSURE = step(WAYPOINT_ENSURE_METHOD, "ensure {outcome}", { paramDomains: { outcome: "statement" } });
 	const WAYPOINT_LINE = "show graph is shown";
 	/** Why the instance doesn't resolve a line, and the step it offers in its place. */
 	const UNMATCHED = (line: string): string => `"${line}" doesn't match a step`;
@@ -309,13 +310,13 @@ describe("a statement typed in step mode", () => {
 });
 
 describe("a waypoint's outcome in step mode", () => {
-	const ENSURE = step("WayfareStepper-ensure", "ensure {outcome}", { paramDomains: { outcome: "statement" } });
+	const ENSURE = step(WAYPOINT_ENSURE_METHOD, "ensure {outcome}", { paramDomains: { outcome: "statement" } });
 	const OUTCOME = "view {view} is scrolled to its end";
 	const RULE: TPredicate = {
 		name: OUTCOME,
 		parts: [{ name: "view", domain: "waypoint-argument", optional: false }],
 		line: OUTCOME,
-		method: "WayfareStepper-apply",
+		method: stepMethodName("WayfareStepper", "apply"),
 		waypoint: "@haibun/shu",
 		description: "Open a view",
 	};

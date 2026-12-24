@@ -18,7 +18,7 @@ import { counted } from "@haibun/core/lib/domains/hypermedia.js";
 import { STATUS } from "@haibun/core/lib/domains/protocol.js";
 import type { TAskedTurn } from "../domains/conversation.js";
 import { ActionSchema } from "@haibun/core/lib/domains/actions.js";
-import { StepMethodSchema } from "@haibun/core/lib/steps/domains/step-method.js";
+import { stepMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
 import { pageDrawer } from "../../controllers/page-cell-controller.js";
 import { PAGE_DRAWER } from "../../domains/settings.js";
 import { SHU_TARGETS } from "../../../domains/concern-targets.js";
@@ -26,7 +26,7 @@ import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
 
 /** The action the turn lacked, which the page holds, and the step that required it. */
 const LACKED = ActionSchema.parse("Graph:write");
-const STEP = StepMethodSchema.parse("GraphStepper-createTyped");
+const STEP = stepMethodName("GraphStepper", "createTyped");
 /** The action the turn was delegated. */
 const HELD = ActionSchema.parse("Read:private");
 

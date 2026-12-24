@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { ActionSchema } from "@haibun/core/lib/domains/actions.js";
-import { StepMethodSchema } from "@haibun/core/lib/steps/domains/step-method.js";
+import { stepMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
 import { describe, expect, it } from "vitest";
 import type { TPart } from "@haibun/core/lib/domains/resources.js";
 import { columnEntryOf, paneTypeOf, parseColEntry, PANE_KINDS, paneIdOf, seedView, tagOf, updateView, type DesiredPane, type TPaneContext } from "./pane-kinds.js";
@@ -24,7 +24,7 @@ const ADDRESSED: DesiredPane[] = [
 	{ paneType: "filter-query", persistedAs: "Email", expression: "{Email:did:example:m-1, Email:m~2}" },
 	{ paneType: "thread", persistedAs: "Email", subject: "m-1" },
 	{ paneType: "entity", persistedAs: "SeqPath", id: "1790000000000-1.0.1.2" },
-	{ paneType: "step", method: StepMethodSchema.parse("GraphStepper-graphQuery") },
+	{ paneType: "step", method: stepMethodName("GraphStepper", "graphQuery") },
 	{ paneType: "action", action: ActionSchema.parse("Read:public") },
 	{ paneType: "source", package: "@haibun/core", path: "modules/core/src/a file.ts" },
 	{ paneType: "source", package: "@haibun/core", path: "modules/core/src/a file.ts", line: 12 },

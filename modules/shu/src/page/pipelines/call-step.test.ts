@@ -18,9 +18,10 @@ import {
 import { buildConcernCatalog } from "@haibun/core/lib/domains/hypermedia.js";
 import { TestConduit } from "../../test/setup.js";
 import { heldForApproval, issuingCall, recordingCall, type TCallScope } from "./call-step.js";
+import { stepMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
 
-const REMEDY_APPROVE: TApproveCall = { do: REMEDY.approve, step: "Holder-holdForApproval", page: "/approve" };
-const GRANT = { method: "Quorum-grant", params: { noteId: "urn:note:1" } };
+const REMEDY_APPROVE: TApproveCall = { do: REMEDY.approve, step: stepMethodName("Holder", "holdForApproval"), page: "/approve" };
+const GRANT = { method: stepMethodName("Quorum", "grant"), params: { noteId: "urn:note:1" } };
 
 describe("heldForApproval", () => {
 	it("holds the signed call by the remedy's step, unsent, and links the approval page at the challenge alone", async () => {
@@ -46,7 +47,7 @@ describe("recordingCall", () => {
 	it("calls the delegate remedy's step with the delegation the parent's controller signed", async () => {
 		const remedy: TDelegate = {
 			do: REMEDY.delegate,
-			step: "Delegation-record",
+			step: stepMethodName("Delegation", "record"),
 			parent: { id: "urn:zcap:root:x", controller: "did:key:zPage", invocationTarget: "https://x.example" },
 			delegation: { controller: "did:key:zChild", invocationTarget: "https://x.example/a", expires: "2099-01-01T00:00:00Z" },
 		};
@@ -57,7 +58,7 @@ describe("recordingCall", () => {
 
 describe("issuingCall", () => {
 	it("calls the sign remedy's step with the credential its issuer signed", async () => {
-		const remedy: TSign = { do: REMEDY.sign, step: "Credentials-record", credential: { issuer: "did:key:zPage", id: "urn:uuid:worker" }, nonce: "nonce-1" };
+		const remedy: TSign = { do: REMEDY.sign, step: stepMethodName("Credentials", "record"), credential: { issuer: "did:key:zPage", id: "urn:uuid:worker" }, nonce: "nonce-1" };
 		const signed = { ...remedy.credential, proof: { proofPurpose: "assertionMethod", nonce: remedy.nonce } };
 		expect(await issuingCall(remedy, () => Promise.resolve(signed))).toEqual({ method: remedy.step, params: { [CREDENTIAL_PARAM]: JSON.stringify(signed) } });
 	});

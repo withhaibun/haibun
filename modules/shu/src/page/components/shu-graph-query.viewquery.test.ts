@@ -6,7 +6,7 @@
  */
 import type { LitElement } from "lit";
 import type { ShuChoices } from "./shu-choices.js";
-import { declaringSteps, manualClock, newPage, persistedTypeDefinition, rowsDrawn, serveThePage, setupShuTest, stepsShown, refusalsIn } from "../../test/setup.js";
+import { declaringSteps, manualClock, newPage, persistedTypeDefinition, rowsDrawn, serveThePage, setupShuTest, stepsShown, refusalsIn, stepNames } from "../../test/setup.js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { TGraphQueryResult } from "@haibun/core/lib/quad-types.js";
 import { QueryController } from "../controllers/query-controller.js";
@@ -296,7 +296,7 @@ describe("shu-graph-query → viewQuery", () => {
 
 	it("names the failed graphQuery call in its read again, which runs the query again", async () => {
 		vi.restoreAllMocks();
-		const GRAPH_QUERY = { method: "GraphStepper-graphQuery", stepperName: "GraphStepper", stepName: "graphQuery", pattern: "graphQuery" };
+		const GRAPH_QUERY = { ...stepNames("GraphStepper", "graphQuery"), pattern: "graphQuery" };
 		const catalog = buildConcernCatalog(mapDefinitionsToDomains([persistedTypeDefinition("Email")], resolveOrigin), []);
 		const shown = declaringSteps(() => stepsShown([GRAPH_QUERY], {}, catalog));
 		let queries = 0;
@@ -371,7 +371,7 @@ describe("shu-graph-query → viewQuery", () => {
 	describe("its Index settings", () => {
 		/** The folder each record is filed in, whose values the sub-searches offer, and a subject a written expression names. */
 		const FILED = { folder: LinkRelations.CONTEXT.rel, subject: LinkRelations.NAME.rel };
-		const SELECT_VALUES = { method: "GraphSourceStepper-getSelectValues", stepperName: "GraphSourceStepper", stepName: "getSelectValues", pattern: "getSelectValues" };
+		const SELECT_VALUES = { ...stepNames("GraphSourceStepper", "getSelectValues"), pattern: "getSelectValues" };
 		const catalog = buildConcernCatalog(mapDefinitionsToDomains([persistedTypeDefinition("Email", { properties: FILED }), persistedTypeDefinition("Memo")], resolveOrigin), []);
 		/** How many times the index read the values its sub-searches offer. */
 		let valueReads = 0;

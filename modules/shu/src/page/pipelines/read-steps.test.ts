@@ -13,6 +13,10 @@ import { ServerUnreachable } from "@haibun/core/lib/rpc-wire.js";
 import { SHOW_STEP_DEFINITIONS_METHOD } from "@haibun/core/lib/step-discovery.js";
 import { installDeviceStore, installMemoryDeviceStore, pageDeviceStore } from "../client-cache/root.js";
 import { endPage } from "../adapters/page-held.js";
+import { stepMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
+
+const GRAPH_QUERY = stepMethodName("GraphStepper", "graphQuery");
+const GRAPH_QUERY_METHOD = stepMethodName("GraphSourceStepper", "graphQuery");
 
 function setHydration(payload: unknown): void {
 	document.head.innerHTML = "";
@@ -45,24 +49,24 @@ describe("the step a name indexes", () => {
 	it("takes the step that is not a fallback, whichever the site listed first", async () => {
 		handle = listing([aStep("GraphSourceStepper", "graphQuery", true), aStep("GraphStepper", "graphQuery", false)]);
 		await getAvailableSteps();
-		expect(requireStep("graphQuery")).toBe("GraphStepper-graphQuery");
+		expect(requireStep("graphQuery")).toBe(GRAPH_QUERY);
 		handle.teardown();
 		installMemoryDeviceStore();
 		handle = listing([aStep("GraphStepper", "graphQuery", false), aStep("GraphSourceStepper", "graphQuery", true)]);
 		await getAvailableSteps();
-		expect(requireStep("graphQuery")).toBe("GraphStepper-graphQuery");
+		expect(requireStep("graphQuery")).toBe(GRAPH_QUERY);
 	});
 
 	it("takes the fallback where the name doesn't index another step", async () => {
 		handle = listing([aStep("GraphSourceStepper", "graphQuery", true)]);
 		await getAvailableSteps();
-		expect(requireStep("graphQuery")).toBe("GraphSourceStepper-graphQuery");
+		expect(requireStep("graphQuery")).toBe(GRAPH_QUERY_METHOD);
 	});
 
 	it("takes the step by its own method, which names one stepper", async () => {
 		handle = listing([aStep("GraphSourceStepper", "graphQuery", true), aStep("GraphStepper", "graphQuery", false)]);
 		await getAvailableSteps();
-		expect(requireStep("GraphSourceStepper-graphQuery")).toBe("GraphSourceStepper-graphQuery");
+		expect(requireStep(GRAPH_QUERY_METHOD)).toBe(GRAPH_QUERY_METHOD);
 	});
 });
 

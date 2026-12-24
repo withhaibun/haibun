@@ -31,6 +31,7 @@ import { factNodeId, waypointNodeId } from "../derivations/project-domain-chain.
 import { FINDINGS_SAID } from "./lint-findings.js";
 import { READ_AGAIN_DO } from "../domains/refusal.js";
 import { SHU_TARGETS } from "../../domains/concern-targets.js";
+import { stepMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
 
 /** The actuality from which a snapshot records its facts. */
 const ACTUALITY_FEATURE = "1790000000000-1";
@@ -266,10 +267,10 @@ describe("step domains", () => {
 			JSON.parse(ref.getAttribute("linkTarget") ?? "{}"),
 		]);
 		expect(refs).toEqual([
-			["step", { method: "S-s" }],
+			["step", { method: stepMethodName("S", "s") }],
 			[REF_DENOTES.type, { domain: "order" }],
 			[REF_DENOTES.type, { domain: "dead" }],
-			["step", { method: "S-t" }],
+			["step", { method: stepMethodName("S", "t") }],
 			["action", { action: "S:t" }],
 		]);
 		const link = section()?.querySelector<HTMLAnchorElement>(targetSelector(SHU_TARGETS["domain-chain-declaration"]));

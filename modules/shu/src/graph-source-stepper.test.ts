@@ -44,6 +44,8 @@ import type { TPropertyDef } from "@haibun/core/lib/domains/domain-topology.js";
 import { declareDomain, withResolvedOrigin } from "@haibun/core/lib/domains/declared-at.js";
 import { resolveOrigin } from "@haibun/core/lib/adapters/source-files.js";
 import { recordIri } from "@haibun/core/lib/records/derivations/record-iri.js";
+import { stepMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
+import { LIMITED_TO_METHOD, SKIPPING_METHOD } from "@haibun/core/lib/step-discovery.js";
 
 function mockQuadStore(overrides: Partial<IQuadStore> = {}): IQuadStore {
 	return {
@@ -480,16 +482,19 @@ describe("the counts a shape reads, and the rows of a graph query a time bounds"
 		const rows = (products: unknown) => z.object({ vertices: z.array(z.object({ id: z.string() })), total: z.number() }).parse(products);
 		const lined = rows((ran.world.runtime.stepResults as TStepResult[]).find((step) => step.in === line)?.products);
 		expect({ ids: lined.vertices.map(({ id }) => id), total: lined.total }).toEqual({ ids: ["early"], total: 2 });
-		const statement = { method: "GraphSourceStepper-graphQuery", params: { query: { label: "Note", accessLevel: AccessQuery.all, bound: pageBound(PAGE_ROWS) } } };
+		const statement = {
+			method: stepMethodName("GraphSourceStepper", "graphQuery"),
+			params: { query: { label: "Note", accessLevel: AccessQuery.all, bound: pageBound(PAGE_ROWS) } },
+		};
 		const called = await runAuthorizedWith(RUN_AUTHORITY, () =>
-			callStatedStepFrom({ getWorld: () => ran.world, steppers: ran.world.runtime.steppers ?? [] }, "Haibun-limitedTo", { count: 1, statement }),
+			callStatedStepFrom({ getWorld: () => ran.world, steppers: ran.world.runtime.steppers ?? [] }, LIMITED_TO_METHOD, { count: 1, statement }),
 		);
 		expect(called.result.ok, JSON.stringify(called.result)).toBe(true);
 		expect(rows(called.result.products).total).toBe(2);
-		const ordered = { method: "Haibun-orderedBy", params: { field: "generatedAtTime", statement } };
-		const skipped = { method: "Haibun-skipping", params: { count: 1, statement: ordered } };
+		const ordered = { method: stepMethodName("Haibun", "orderedBy"), params: { field: "generatedAtTime", statement } };
+		const skipped = { method: SKIPPING_METHOD, params: { count: 1, statement: ordered } };
 		const nested = await runAuthorizedWith(RUN_AUTHORITY, () =>
-			callStatedStepFrom({ getWorld: () => ran.world, steppers: ran.world.runtime.steppers ?? [] }, "Haibun-limitedTo", { count: 1, statement: skipped }),
+			callStatedStepFrom({ getWorld: () => ran.world, steppers: ran.world.runtime.steppers ?? [] }, LIMITED_TO_METHOD, { count: 1, statement: skipped }),
 		);
 		expect(nested.result.ok, JSON.stringify(nested.result)).toBe(true);
 		const page = rows(nested.result.products);

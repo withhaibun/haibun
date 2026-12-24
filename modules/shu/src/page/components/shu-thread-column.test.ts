@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { Access, LinkRelations } from "@haibun/core/lib/domains/resources.js";
 import { REF_DENOTES } from "@haibun/core/lib/domains/references.js";
 import { SHOW_STEP_DEFINITIONS_METHOD } from "@haibun/core/lib/step-discovery.js";
-import { rowsDrawn, setupShuTest, stepsShown, type TShuTestHandle } from "../../test/setup.js";
+import { rowsDrawn, setupShuTest, stepsShown, type TShuTestHandle, stepNames } from "../../test/setup.js";
 import { declareRegistry, declareSpec } from "../../test/catalog-fixture.js";
 import { recordIri } from "@haibun/core/lib/records/derivations/record-iri.js";
 import { ShuThreadColumn } from "./shu-thread-column.js";
@@ -26,15 +26,9 @@ import { CHAT_DOMAINS } from "../ask/components/chat-pane.test-fake.js";
 import { CELL_KIND } from "../derivations/cell-again.js";
 import { SHU_TAG } from "../../domains/elements.js";
 import type { ShuCellAgain } from "./shu-cell-again.js";
+import { stepMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
 
-const RELATED = {
-	method: "GraphStepper-getRelated",
-	stepperName: "GraphStepper",
-	stepName: "getRelated",
-	pattern: "getRelated",
-	contract: { read: true as const },
-	readsAt: Access.public,
-};
+const RELATED = { ...stepNames("GraphStepper", "getRelated"), pattern: "getRelated", contract: { read: true as const }, readsAt: Access.public };
 const SHOWN = stepsShown([RELATED]);
 const [EMAIL, MESSAGE] = ["Email", "m-1"];
 
@@ -142,7 +136,7 @@ describe("a thread card's sender", () => {
 
 describe("a thread's stale cells", () => {
 	const MODEL = "Model";
-	const ASK = { method: "ModelStepper-ask", stepperName: "ModelStepper", stepName: "ask", pattern: "ask ModelStepper" };
+	const ASK = { ...stepNames("ModelStepper", "ask"), pattern: "ask ModelStepper" };
 	const AT = "2026-12-06T00:00:00.000Z";
 	const staleOf = (id: string) => ({
 		invalidation: InvalidationSchema.parse({
@@ -159,7 +153,7 @@ describe("a thread's stale cells", () => {
 		}),
 	});
 	const STATED = { statement: { functor: "shown", args: [], options: [] }, line: "show the records" };
-	const EDIT = { method: "GraphStepper-updateVertex", params: { label: NOTE_LABEL, id: "step" } };
+	const EDIT = { method: stepMethodName("GraphStepper", "updateVertex"), params: { label: NOTE_LABEL, id: "step" } };
 	let handle: TShuTestHandle;
 	beforeEach(() => {
 		const catalog = catalogOf({

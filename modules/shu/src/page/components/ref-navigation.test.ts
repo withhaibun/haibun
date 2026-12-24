@@ -6,7 +6,7 @@
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ActionSchema } from "@haibun/core/lib/domains/actions.js";
-import { StepMethodSchema } from "@haibun/core/lib/steps/domains/step-method.js";
+import { StepMethodSchema, stepMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
 import { REF_DENOTES } from "@haibun/core/lib/domains/references.js";
 import { deepLinkOf, desiredPaneFor, followPaneLink, refHref } from "./ref-navigation.js";
@@ -17,6 +17,8 @@ import { readActualityFeature } from "../client-cache/controllers/device-control
 import { SHU_TAG } from "../../domains/elements.js";
 import { addsToSelection, type DesiredPane, paneHref } from "../derivations/pane-kinds.js";
 import { followPaneRequests } from "../../test/pane-requests.js";
+
+const S = stepMethodName("S", "s");
 
 describe("refHref", () => {
 	it("addresses one column view, not the reader's trail of columns", () => {
@@ -42,7 +44,7 @@ describe("refHref", () => {
 			persistedAs: "Person",
 			id: "ada@test.com",
 		});
-		expect(desiredPaneFor({ kind: "step", target: { method: StepMethodSchema.parse("S-s") } })).toEqual({ paneType: "step", method: "S-s" });
+		expect(desiredPaneFor({ kind: "step", target: { method: StepMethodSchema.parse(S) } })).toEqual({ paneType: "step", method: S });
 	});
 
 	it("reads a reference that arrives as data only where its target is what its kind names, rather than a link that doesn't open a pane", () => {
@@ -63,7 +65,7 @@ describe("a link to a pane", () => {
 		{ paneType: "filter-incoming", persistedAs: "Email", subject: "m-1" },
 		{ paneType: "thread", persistedAs: "Email", subject: "m-1" },
 		{ paneType: "entity", persistedAs: "SeqPath", id: "1790000000000-1.0.1.2" },
-		{ paneType: "step", method: StepMethodSchema.parse("GraphStepper-graphQuery") },
+		{ paneType: "step", method: stepMethodName("GraphStepper", "graphQuery") },
 		{ paneType: "action", action: ActionSchema.parse("Read:private") },
 	];
 

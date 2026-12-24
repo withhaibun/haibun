@@ -26,10 +26,12 @@ import { BADGE_MARK, BADGE_STATE } from "@haibun/core/lib/domains/state-badge.js
 import { STALENESS_UNREAD } from "@haibun/core/lib/records/domains/individual-with-edges.js";
 import { correctionBadge, stalenessBadge } from "../derivations/state-badge.js";
 import { EARL_MODE, EARL_OUTCOME } from "@haibun/core/lib/domains/earl.js";
+import { stepMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
+import { ICON_LOCKED } from "@haibun/core/lib/domains/protocol.js";
 
 const NOTE = "Note";
-const REACT = "Reactions-reactToNote";
-const UNDO = "Reactions-undoReaction";
+const REACT = stepMethodName("Reactions", "reactToNote");
+const UNDO = stepMethodName("Reactions", "undoReaction");
 const ACTION = { react: "Reactions:react", undo: "Reactions:undo", ensure: "WayfareStepper:ensure" };
 /** The outcomes of the waypoints a Note's tags call: a tag, whose concept its group's value fills, and the recall of the caller's tagging. */
 const TAG = "tag {label} {id} as {concept}";
@@ -249,7 +251,7 @@ describe("a selected card's counts", () => {
 		may = (action) => action !== ACTION.react;
 		const locked = likes(await mount(modelOf(undefined), true));
 		expect((locked as HTMLButtonElement | null | undefined)?.disabled).toBe(false);
-		expect(locked?.textContent).toContain("🔒");
+		expect(locked?.textContent).toContain(ICON_LOCKED);
 	});
 
 	it("shows a grouped count at 0, whose groups are empty, as text beside the counts a press acts on", async () => {
