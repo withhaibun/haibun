@@ -316,21 +316,21 @@ const runStopped = (held: TRun): string | undefined =>
 
 /** Why a call doesn't start what `place` holds: git doesn't track it, and a file that steps can write, such as a kept file or a mail's attachment,
  *  names steppers whose code a start would run. */
-export const untrackedPlaceRefusal = (doing: string, place: string): string =>
-	`${doing}: git doesn't track ${place}, and starting from it runs the code its config names. Add it to its repository, or make the call with ${WRITE_FILES_ACTION}`;
+export const untrackedPlaceRefusal = (doing: string, named: string): string =>
+	`${doing}: git doesn't track every file a run reads from ${named}, and starting from it runs the code its config names. Add them to its repository, or make the call with ${WRITE_FILES_ACTION}`;
 
 /** Why a call doesn't start a run of its own statements: they are code git doesn't track, which the child executes with every action it holds. */
 export const statementsRefusal = (doing: string): string => `${doing}: a child executes its statements with every action it holds. Make the call with ${WRITE_FILES_ACTION}`;
 
 /** Returns `place`, which `named` names. Throws where git doesn't track what a run would read there, and the call in progress has a caller
- *  that may not write the host's files, since that caller could have had another step write it there. The export of an installed package is
+ *  that may not write the host's files, since that caller could have had another step write it there. The refusal states `named` alone, so
+ *  that caller doesn't learn from it whether the host has the place, or where. The export of an installed package is
  *  taken as it is; one of a workspace's own package is judged as a path is. */
 // C-DECISION: the action that writes the host's files admits a place git doesn't track, since its holder can change a config that git tracks. A
 // feature of this process holds the action, so a run from a temporary directory needs nothing more.
 function admittedPlace(doing: string, named: string, place: string): string {
 	if (namesPackage(named) && supervisorPorts.isInstalledPlace(place)) return place;
-	const untracked = supervisorPorts.untrackedAt(place);
-	if (untracked !== undefined) requireHeld(WRITE_FILES_ACTION, untrackedPlaceRefusal(doing, untracked));
+	if (!supervisorPorts.isTrackedPlace(place)) requireHeld(WRITE_FILES_ACTION, untrackedPlaceRefusal(doing, named));
 	return place;
 }
 

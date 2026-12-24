@@ -28,6 +28,7 @@ import InstanceStepper, {
 	runUnheldRefusal,
 	type TRun,
 } from "./instance-stepper.js";
+import { SOURCES_PATH } from "@haibun/core/lib/domains/served-paths.js";
 import {
 	FILTER_PART_NOT_REGEX,
 	KEY_ENV,
@@ -352,13 +353,15 @@ describe("restarting an instance", () => {
 			runInCall(callerAt({ principal: "did:key:zCaller", held: Object.values(SUPERVISOR_CAPABILITIES) }), () =>
 				(stepper().steps.startInstance.action as (a: { where: string; port: number; hostId: number }) => Promise<TResult>)({ where, port: 8298, hostId: 9 }),
 			);
-		await expect(starting(unlisted)).rejects.toThrow(untrackedPlaceRefusal("start instance", config));
+		await expect(starting(unlisted)).rejects.toThrow(untrackedPlaceRefusal("start instance", unlisted));
 		await expect(starting(`${listed.dir},${unlisted}`)).rejects.toThrow(untrackedPlaceRefusal("start instance", unlisted));
 		const missing = path.join(unlisted, "missing", "config.json");
 		await expect(starting(missing), "a refused caller doesn't learn that the host has no such file").rejects.toThrow(untrackedPlaceRefusal("start instance", missing));
+		for (const address of [`${SOURCES_PATH}node_modules`, `${SOURCES_PATH}absent`])
+			await expect(starting(address), "nor which file of the host a source address names").rejects.toThrow(untrackedPlaceRefusal("start instance", address));
 		const added = path.join(listed.dir, "features", "added.feature");
 		nodeFS.writeFileSync(added, "Feature: added\n");
-		await expect(starting(listed.dir), "a feature written beside the ones git tracks").rejects.toThrow(untrackedPlaceRefusal("start instance", nodeFS.realpathSync(added)));
+		await expect(starting(listed.dir), "a feature written beside the ones git tracks").rejects.toThrow(untrackedPlaceRefusal("start instance", listed.dir));
 		expect(forked).not.toHaveBeenCalled();
 		forked.mockRestore();
 	});

@@ -124,8 +124,8 @@ export type TWakes = { hold(port: number, retryAfterSeconds: number, wake: () =>
 /** The ports that fork the instances and runs of a supervisor, read their configurations and actualities, call their hosts, load a
  *  template's steppers, write its spaces' files and hold its stopped spaces' ports. */
 export type TSupervisorPorts = Pick<TCliPorts, "fs" | "actualities" | "steppers" | "runSubject" | "recordsStore" | "resolveOrigin"> & {
-	/** The path that keeps a place from being one whose every file git tracks, or undefined where git tracks them all (`untrackedAt`). */
-	untrackedAt: (place: string) => string | undefined;
+	/** Whether git tracks every file a run starting from a place reads there (`isTrackedPlace`). */
+	isTrackedPlace: (place: string) => boolean;
 	/** Whether a place is in a package a package manager installed (`isInstalledPlace`). */
 	isInstalledPlace: (place: string) => boolean;
 	processes: TProcesses;

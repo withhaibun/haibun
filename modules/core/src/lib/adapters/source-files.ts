@@ -223,21 +223,19 @@ const inInstalledDir = (file: string): boolean => file.split(path.sep).includes(
 /** Returns whether `place` is in a package a package manager installed, and not in a workspace's own package that a link in `node_modules` reaches. */
 export const isInstalledPlace = (place: string): boolean => nodeFS.existsSync(place) && inInstalledDir(nodeFS.realpathSync(place));
 
-/** Returns the first path that keeps `place` from being one whose every file a run starts from is tracked by git, or undefined where git
- *  tracks them all: a file itself, or, of a directory, one that holds no tracked file, and any feature in it that git doesn't track, one it
- *  ignores among them. A place that doesn't exist, or that is outside a checkout, is returned. A symbolic link is judged by what it reaches. */
-export function untrackedAt(place: string): string | undefined {
-	if (!nodeFS.existsSync(place)) return place;
+/** Returns whether git tracks every file a run starting from `place` reads there: a file itself, or a directory that holds a tracked file and
+ *  no feature that git doesn't track, one it ignores among them. It doesn't track a place that doesn't exist or that is outside a checkout.
+ *  A symbolic link is judged by what it reaches. */
+export function isTrackedPlace(place: string): boolean {
+	if (!nodeFS.existsSync(place)) return false;
 	const real = nodeFS.realpathSync(place);
 	const isDirectory = nodeFS.statSync(real).isDirectory();
 	const top = checkoutOf(isDirectory ? real : path.dirname(real));
-	if (top === undefined) return place;
+	if (top === undefined) return false;
 	const from = path.relative(top, real);
 	const tracked = trackedFiles(top, from);
-	if (!isDirectory) return tracked.includes(from) ? undefined : place;
-	if (tracked.length === 0) return place;
-	const feature = untrackedFiles(top, from).find((file) => isFeaturePath(file) && !inInstalledDir(file));
-	return feature === undefined ? undefined : path.join(top, feature);
+	if (!isDirectory) return tracked.includes(from);
+	return tracked.length > 0 && !untrackedFiles(top, from).some((file) => isFeaturePath(file) && !inInstalledDir(file));
 }
 
 /** Returns the text of a source file: of a module the adapter searched for a declaration, the text its declarations' lines are from, and of
