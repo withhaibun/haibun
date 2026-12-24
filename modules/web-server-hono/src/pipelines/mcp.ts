@@ -27,8 +27,8 @@ import { verifiedCallerAt, runInCall, shownTo } from "@haibun/core/lib/domains/c
 import { ACTUALITY_HEADER, actualityRefusal, rpcRefusalSaid, type TRpcRefusal } from "@haibun/core/lib/rpc-wire.js";
 import { admitsOrigin, PRESENTED_REQUEST_HEADERS } from "../domains/web-server.js";
 import type { Context, IWebServer, TCapabilityVerifier } from "../ports.js";
-import { boundaryCaller, calledStep, NOT_RUN, recordedRefusal, resultRefusal, thrownRefusal, type TCaller } from "./dispatch-call.js";
-import { proveClaimed, type DispatchContext } from "@haibun/core/lib/step-dispatch.js";
+import { boundaryCaller, calledStep, dispatchCall, NOT_RUN, recordedRefusal, resultRefusal, thrownRefusal, type TCaller } from "./dispatch-call.js";
+import type { DispatchContext } from "@haibun/core/lib/step-dispatch.js";
 import { refuseInvocation } from "./capability-verifier.js";
 
 /** The name this MCP server states to its callers. */
@@ -66,7 +66,7 @@ async function callTool(parts: TMcpParts, name: string, args: Record<string, unk
 	try {
 		const called = calledStep(within, { method: name, params: args, asks: undefined, under: undefined }, caller);
 		if ("refused" in called) return failedTool(await recordedRefusal(within, caller, called));
-		const result = await runInCall(verifiedCallerAt(caller), async () => answeredFor(within, called.tool, await proveClaimed(within, called.featureStep)));
+		const result = await runInCall(verifiedCallerAt(caller), async () => answeredFor(within, called.tool, await dispatchCall(within, caller, called.featureStep, {})));
 		if (!result.ok) return failedTool(resultRefusal(within, called, result));
 		const products = result.products === undefined ? {} : result.products;
 		// A tool whose output schema states an object returns its products as structured content too, as MCP's specification of an output schema states.

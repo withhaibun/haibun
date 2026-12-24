@@ -84,7 +84,7 @@ export function serveRpc({ world, steppers, webserver, transport, verifier }: TS
 			const served = webserver.rpcMethod(method);
 			if (served) {
 				if (!mayCall(allowedAction, { capability: served.action })) return refusal(method, served.action, caller.delegate);
-				if (msg.asks === "read") return { error: notARead(method) };
+				if (msg.asks === "read") return notARead(method);
 				try {
 					// Whoever proved themselves at this boundary acts inside it, holding what it presented and reading within the
 					// read it holds, or the narrower level it requested, as in a dispatched step. A caller that doesn't

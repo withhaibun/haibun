@@ -5,7 +5,7 @@
  * and runs as whoever proved themselves at the boundary, holding only what the request presented.
  */
 import type { TFeatureStep } from "@haibun/core/lib/astepper.js";
-import { VERDICT, verdictOf, type TStepResult, type TVerdict } from "@haibun/core/lib/domains/protocol.js";
+import { verdictOf, type TStepResult, type TVerdict } from "@haibun/core/lib/domains/protocol.js";
 import { ACTION_BEGIN, callFailed, callRefused, carriedRefusal, refusalCarried, type TRpcRefusal, type TRpcRequest, type TStatementRefusal } from "@haibun/core/lib/rpc-wire.js";
 import { stepRecordOf } from "@haibun/core/lib/seq-path.js";
 import { proveClaimed, type DispatchContext } from "@haibun/core/lib/step-dispatch.js";
@@ -81,7 +81,7 @@ export function calledStep({ registry, world, steppers }: DispatchContext, call:
 	// record, or an input that validates, would show that the step exists.
 	const recorded = tool !== undefined && lacked !== undefined && caller.delegate !== undefined && leavesRecord(tool.descriptor);
 	if (!tool || lacked) return { refused: refusal(method, lacked, caller.delegate), ...(recorded ? gatedOf(() => built(tool)) : {}) };
-	if (asks === "read" && !isRead(tool.descriptor)) return { refused: { error: notARead(method), verdict: VERDICT.refuted } };
+	if (asks === "read" && !isRead(tool.descriptor)) return { refused: notARead(method) };
 	return { tool, featureStep: built(tool) };
 }
 

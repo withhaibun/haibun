@@ -9,7 +9,8 @@ import * as z from "zod";
 import type { Context } from "hono";
 import { Access, ENDPOINT_CLASS, ENDPOINT_LABEL, HTTP_HOST_LABEL, LinkRelations, PersistedVertexSchema, type TDomainDefinition } from "@haibun/core/lib/domains/resources.js";
 import { fromJsonText } from "@haibun/core/lib/domains/json-text.js";
-import { MODULE_OPTION_PREFIX } from "@haibun/core/lib/domains/protocol.js";
+import { MODULE_OPTION_PREFIX, VERDICT } from "@haibun/core/lib/domains/protocol.js";
+import type { TRpcRefusal } from "@haibun/core/lib/rpc-wire.js";
 import { PRESENTED_ASSERTION_HEADER, SIGNATURE_HEADER } from "@haibun/core/lib/domains/signature-header.js";
 import { isDev, PRODUCTION } from "@haibun/core/lib/domains/dev-mode.js";
 import { namedOrigin } from "@haibun/core/lib/request-context.js";
@@ -137,8 +138,10 @@ export const WEB_SERVER_CAPABILITIES = { stop: "WebServer:stop" } as const;
  * step's own declaration, so a reading isn't recorded as something actuality did. It is checked after the gate, so only
  * a call its caller may make is refused this way, on every transport.
  */
-export const notARead = (method: string): string =>
-	`${method} was called as a read, but its step isn't declared as one. A step is a read only when its contract declares no writes and no action type other than ReadAction.`;
+export const notARead = (method: string): TRpcRefusal => ({
+	error: `${method} was called as a read, but its step isn't declared as one. A step is a read only when its contract declares no writes and no action type other than ReadAction.`,
+	verdict: VERDICT.refuted,
+});
 
 /** The runtime key that holds the web server of the feature in progress. */
 export const WEBSERVER = "webserver";

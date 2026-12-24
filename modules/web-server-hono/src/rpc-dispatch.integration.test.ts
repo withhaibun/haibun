@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from "node:util";
 import { describe, it, expect, vi } from "vitest";
 import {
 	ACTION_BEGIN,
@@ -400,9 +401,9 @@ class RpcVerifyStepper extends AStepper {
 					headers: { "Content-Type": "application/json" },
 					body: await rpcBody(String(url), { method: String(method), under: [0, 1, 1, 1], asks: "read" }),
 				});
-				const data = (await res.json()) as { error?: string };
+				const data = await res.json();
 				if (res.status !== REFUSED_CALL_STATUS) return actionNotOK(`served a read of a step that doesn't declare itself a read: HTTP ${res.status}`);
-				return data.error === notARead(String(method)) ? OK : actionNotOK(`refused without stating why: ${JSON.stringify(data)}`);
+				return isDeepStrictEqual(data, notARead(String(method))) ? OK : actionNotOK(`refused without stating why: ${JSON.stringify(data)}`);
 			},
 		},
 		rpcReadOfUncallableRefusedAlike: {
@@ -501,6 +502,15 @@ class RpcVerifyStepper extends AStepper {
 				const answered = (await (await postRpc(String(url), PROBE_METHOD)).json()) as { held?: unknown; at?: string };
 				const held = [answered.held].flat();
 				return held.includes(PROBE_ACTION) && answered.at === String(level) ? OK : actionNotOK(`held ${JSON.stringify(answered)}`);
+			},
+		},
+		probeNotARead: {
+			description: TEST_STEP,
+			gwta: `probe family at {url: ${DOMAIN_LINK}} refuses a read`,
+			action: async ({ url }) => {
+				const body = await rpcBody(String(url), { method: PROBE_METHOD, under: [0, 1, 1, 1], asks: "read" });
+				const data = await (await fetch(String(url), { method: "POST", headers: { "Content-Type": "application/json" }, body })).json();
+				return isDeepStrictEqual(data, notARead(PROBE_METHOD)) ? OK : actionNotOK(`the refusal isn't whole: ${JSON.stringify(data)}`);
 			},
 		},
 		rpcReadsAtPresentingNothing: {
@@ -987,7 +997,7 @@ rpc call to "http://localhost:${port}/rpc/PingStepper-adminPing" with method "Pi
 		expect(result.ok).toBe(true);
 	});
 
-	it("runs a protocol method under what the call presented and at the level it reads, as a dispatched step runs", async () => {
+	it("runs a protocol method under what the call presented and at the level it reads, as a dispatched step runs, and refuses a read of it", async () => {
 		const port = await freePort();
 		const feature = {
 			path: "/features/test.feature",
@@ -995,6 +1005,7 @@ rpc call to "http://localhost:${port}/rpc/PingStepper-adminPing" with method "Pi
 webserver is listening for "rpc-family-authority"
 serve the probe family
 probe family at "http://localhost:${port}/rpc/${PROBE_METHOD}" presenting nothing holds what is allowed and reads at "public"
+probe family at "http://localhost:${port}/rpc/${PROBE_METHOD}" refuses a read
 `,
 		};
 		const result = await passWithDefaults([feature], signedSteppers, makeOptions(port, `${PROBE_ACTION},Read:public`));
