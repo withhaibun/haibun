@@ -52,6 +52,7 @@ import {
 	curieOf,
 	NODE_KEY,
 	takenValues,
+	recordKey,
 	WRITE_VERB,
 	type TLeveledFields,
 	type TMergeNode,
@@ -76,7 +77,7 @@ import { assertWritesWithin } from "../../records/pipelines/step-writes.js";
 import { withProvenance, type TProvenance } from "../../records/derivations/provenance.js";
 import { editedParts } from "../../records/derivations/record-edits.js";
 import { ACCESS_KIND, ACCESS_SCOPE, STORE_ACCESS_FIELD, storeAccessId, type THeldAccess, type TRecentAccessOpts } from "../../records/domains/access-ring.js";
-import { marksReference, OwnLayerStore, subjectKey, type TStoreChain } from "./own-layer-store.js";
+import { marksReference, OwnLayerStore, type TStoreChain } from "./own-layer-store.js";
 
 export { newStoreChain } from "./own-layer-store.js";
 
@@ -716,7 +717,7 @@ export class QuadStore extends OwnLayerStore implements IQuadStore {
 		const own = new Map<string, TRecordName>();
 		const inBacking = new Map<string, TBackedPart>();
 		for (let pending = [name], next = pending.pop(); next !== undefined; next = pending.pop()) {
-			const key = subjectKey(next.label, next.id);
+			const key = recordKey(next);
 			if (own.has(key)) continue;
 			const backing = this.storeFor(next.label);
 			if (backing !== undefined) {

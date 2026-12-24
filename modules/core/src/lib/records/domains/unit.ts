@@ -48,6 +48,10 @@ export type TVersionedRead<T> = { readonly record: T | undefined; readonly versi
 /** A record by its type and its id. */
 export type TRecordName = { readonly label: string; readonly id: string };
 
+/** The key of a record in a map or a set, which its type and its id name together, since records of two types can have one id. A type's label holds no null
+ *  character, so two records never share a key. */
+export const recordKey = ({ label, id }: TRecordName): string => `${label}\0${id}`;
+
 /** A typed CURIE: a type's label, a colon and a record's id, which isn't an absolute IRI's `//`. The prefix carries the record's
  *  type, so one IRI names a record's type and its id. */
 const TYPED_CURIE = /^([A-Za-z][\w-]*):(?!\/\/)(.+)$/s;

@@ -9,7 +9,7 @@ import { buildConcernCatalog } from "@haibun/core/lib/domains/hypermedia.js";
 import { filterableOf, readDeclarationsOf } from "@haibun/core/lib/records/derivations/read-records.js";
 import { indexCompiled, type TFilterable } from "@haibun/core/lib/records/derivations/compiled-expression.js";
 import type { TClassExpression } from "@haibun/core/lib/records/domains/class-expression.js";
-import { DensityQuerySchema, GraphQuerySchema } from "@haibun/core/lib/quad-types.js";
+import { DensityQuerySchema, GraphQuerySchema, subjectKey } from "@haibun/core/lib/quad-types.js";
 import type { IQuadStore } from "@haibun/core/lib/steps/ports.js";
 import type { TActualityGraph, TCachedGraph } from "./ports.js";
 import type { TQuad } from "@haibun/core/lib/quad-types.js";
@@ -60,9 +60,9 @@ export function cachedGraphOver(store: QuadStore): TCachedGraph {
 	const setMany = async (quads: TQuad[]): Promise<void> => {
 		const nodes = new Map<string, TNode>();
 		for (const { namedGraph, subject, predicate, object, objectType, accessLevel } of quads) {
-			const node: Record<string, unknown> = nodes.get(`${namedGraph}\0${subject}`) ?? { "@type": namedGraph, id: subject, accessLevel };
+			const node: Record<string, unknown> = nodes.get(subjectKey({ namedGraph, subject })) ?? { "@type": namedGraph, id: subject, accessLevel };
 			node[predicate] = objectType === undefined ? object : referenceTo(objectType, String(object));
-			nodes.set(`${namedGraph}\0${subject}`, node as TNode);
+			nodes.set(subjectKey({ namedGraph, subject }), node as TNode);
 		}
 		const written = await store.writeMany([...nodes.values()].map((node) => ({ verb: WRITE_VERB.merge, node })));
 		const refused = written.find((outcome) => !isWritten(outcome));

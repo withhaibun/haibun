@@ -7,7 +7,7 @@
 import type { z } from "zod";
 import type { IQuadStore } from "../../steps/ports.js";
 import type { TRecordType } from "../../steps/domains/quad-types.js";
-import { assertReadVersion, ChangedSinceRead, type TReadVersion, type TRecordName, type TVersionedRead } from "../domains/unit.js";
+import { assertReadVersion, ChangedSinceRead, recordKey, type TReadVersion, type TRecordName, type TVersionedRead } from "../domains/unit.js";
 import { AccessQuery } from "../../domains/resources.js";
 
 /** Reads the record `type` and `id` name with its version: the version first, then the record. A write between the two reads
@@ -41,9 +41,6 @@ export async function rereadAndRetry<T>(attempts: number, attempt: () => Promise
 /** The version of a record the store held before it counted writes. */
 const UNCOUNTED = "0";
 
-/** The key of a record in a store's versions. */
-const keyOf = ({ label, id }: TRecordName): string => JSON.stringify([label, id]);
-
 /**
  * The versions of the records a store holds in memory. Each write that changes a record's fields gives the record the next
  * number of the store's writes, so two writes of one record never state one version. A record the store held before it
@@ -56,7 +53,7 @@ export class RecordVersions {
 	/** Returns the version of the record `name` names, where `held` states that the store holds it, or null. */
 	of(name: TRecordName, held: boolean): TReadVersion {
 		if (!held) return null;
-		const counted = this.versions.get(keyOf(name));
+		const counted = this.versions.get(recordKey(name));
 		return counted === undefined ? UNCOUNTED : String(counted);
 	}
 
@@ -69,11 +66,11 @@ export class RecordVersions {
 	/** Gives the record `name` names its next version, after a write of it. A store calls it once the write is held, so a read of
 	 *  a version never precedes the fields it versions. */
 	changed(name: TRecordName): void {
-		this.versions.set(keyOf(name), ++this.writes);
+		this.versions.set(recordKey(name), ++this.writes);
 	}
 
 	/** Removes the version of a record the store no longer holds. */
 	removed(name: TRecordName): void {
-		this.versions.delete(keyOf(name));
+		this.versions.delete(recordKey(name));
 	}
 }

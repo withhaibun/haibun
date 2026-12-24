@@ -13,7 +13,7 @@ import { parsedRecord } from "../../domains/json-text.js";
 import { COUNT_CEILING, CountedFields, CountedSchema, DEFAULT_SORT_ORDER, MAX_PAGE_ROWS, SORT_ORDER } from "../../domains/hypermedia.js";
 import type { TJsonArtifact } from "../../domains/protocol.js";
 import { ellipsize } from "../../domains/util.js";
-import { referencedName } from "../../records/domains/unit.js";
+import { recordKey, referencedName } from "../../records/domains/unit.js";
 import { unwrap, unwrapToShape, zodTypeLabel } from "../../domains/zod-unwrap.js";
 import { uiOnly } from "../../domains/json-schema-of.js";
 import { ReadPresentationSchema } from "./card-projection.js";
@@ -370,8 +370,8 @@ export interface TQuad {
 	accessLevel: AccessLevel;
 }
 
-/** Returns the key of the record a quad describes, which its type and its id name together, since records of two types can have one id. */
-export const subjectKey = ({ namedGraph, subject }: Pick<TQuad, "namedGraph" | "subject">): string => `${namedGraph}\0${subject}`;
+/** Returns the key of the record a quad describes (`recordKey`). */
+export const subjectKey = ({ namedGraph, subject }: Pick<TQuad, "namedGraph" | "subject">): string => recordKey({ label: namedGraph, id: subject });
 
 /** A quad before a store states the level it holds it at, which the store reads from the quad, the record it is written into, or the
  *  writer's bound. */

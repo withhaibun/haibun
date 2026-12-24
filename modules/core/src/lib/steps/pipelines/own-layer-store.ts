@@ -8,14 +8,14 @@ import * as z from "zod";
 import { unwrapToShape } from "../../domains/zod-unwrap.js";
 import { heldValue, RecordSchema, recordOf, schemaRecord } from "../../domains/json-text.js";
 import { JSON_LD_KEYWORD } from "../../domains/hypermedia.js";
-import { leveledQuad, matchesQuadPattern, type TQuad, type TQuadPattern, type TUnleveledQuad } from "../domains/quad-types.js";
+import { leveledQuad, matchesQuadPattern, subjectKey, type TQuad, type TQuadPattern, type TUnleveledQuad } from "../domains/quad-types.js";
 import type { IQuadLayer, IQuadStore, TFederatedGraphSource, TStoreLevels } from "../ports.js";
 import { Access, AccessQuery, BODY_LABEL, isReadable, LinkRelations, readableBy, type AccessLevel, type AccessQueryLevel, type TReadable } from "../../domains/resources.js";
 import { formsOfBody, keptBodyFields, storedFieldsOf } from "../../records/derivations/bodies.js";
 import { heldOutsideAudience, outsideAudience, widenedInAudience, writesAtEveryLevel, writtenAt } from "../../domains/actions.js";
 import { ownedEdges, returnedFields, type TReadDeclaration, type TReadDeclarations } from "../../records/derivations/read-records.js";
 import { QuadLayer } from "../../records/machines/quad-layer.js";
-import { NotUnique, REFERENCE_MARK, uniqueValuesOf, type TRecordName } from "../../records/domains/unit.js";
+import { NotUnique, recordKey, REFERENCE_MARK, uniqueValuesOf, type TRecordName } from "../../records/domains/unit.js";
 import { changedFields, partDeclarationIn, restatesHeld, statesEdge, statesOnlyId, wholeFields, UNDECLARED_ID_FIELD, type TPart } from "../../records/derivations/unit-parts.js";
 import { contractChangesOf, type TPartChanges } from "../../records/derivations/contract-writes.js";
 import { callAssuming, readsHostFields } from "../../domains/capability-context.js";
@@ -97,9 +97,6 @@ const keepsEvery = (): boolean => false;
 
 /** Whether a quad marks its subject as a reference. A read doesn't return it, and a write of the record removes it. */
 export const marksReference = (quad: Pick<TQuad, "predicate">): boolean => quad.predicate === REFERENCE_MARK;
-
-/** The key of a record of type `label` and id `id` among the records a read reaches, which a type and an id name together. */
-export const subjectKey = (label: string, id: string): string => JSON.stringify([label, id]);
 
 export abstract class OwnLayerStore {
 	protected readonly quads: IQuadLayer;
@@ -224,7 +221,7 @@ export abstract class OwnLayerStore {
 				this.quads.removeWhere(this.quads.ofSubject(namedGraph, subject), replaces);
 				if (holds !== undefined) {
 					this.quads.add({ ...holds, timestamp });
-					const key = `${namedGraph}\0${subject}`;
+					const key = recordKey({ label: namedGraph, id: subject });
 					if (!recorded.has(key)) {
 						recorded.add(key);
 						this.chain.accessRing.record({ kind: ACCESS_KIND.write, label: namedGraph, id: subject, accessLevel: holds.accessLevel, at: timestamp });
@@ -341,7 +338,7 @@ export abstract class OwnLayerStore {
 		const posted = (q: TQuad) => {
 			const audience = readable.confined?.audience;
 			if (members === undefined) members = audience === undefined ? new Set() : this.audienceMembers(audience);
-			return members.has(subjectKey(q.namedGraph, q.subject));
+			return members.has(subjectKey(q));
 		};
 		return (q) => isReadable(readable, { level: q.accessLevel, label: q.namedGraph }, () => posted(q));
 	}
@@ -358,7 +355,7 @@ export abstract class OwnLayerStore {
 		const opened = openedParts(parts, ({ part, held }) => (held ? this.heldLevelOf(part) : undefined));
 		if (opened.length === 0) return;
 		const posted = this.postedIn(() => true);
-		const inAudience = opened.find(({ held: { part } }) => posted.has(subjectKey(part.label, part.id)));
+		const inAudience = opened.find(({ held: { part } }) => posted.has(recordKey(part)));
 		if (inAudience !== undefined) throw new Error(widenedInAudience(inAudience.held.part.label, inAudience.held.part.id, inAudience.level));
 	}
 
@@ -370,7 +367,7 @@ export abstract class OwnLayerStore {
 			.filter((q) => posted(String(q.object)))
 			.map((q) => ({ label: q.namedGraph, id: q.subject }));
 		for (let next = pending.pop(); next !== undefined; next = pending.pop()) {
-			const key = subjectKey(next.label, next.id);
+			const key = recordKey(next);
 			if (members.has(key)) continue;
 			members.add(key);
 			const owning = this.declarations === undefined ? [] : ownedEdges(this.declarations(), next.label);
@@ -407,7 +404,7 @@ export abstract class OwnLayerStore {
 	/** Returns the first of `names` outside `audience`, or undefined where each is in it: a private record of this layer that
 	 *  `audience` doesn't hold, or a record of this layer that another audience holds, at any level. */
 	private firstOutside(names: readonly TRecordName[], audience: string): TRecordName | undefined {
-		const distinct = new Map(names.map((name) => [subjectKey(name.label, name.id), name]));
+		const distinct = new Map(names.map((name) => [recordKey(name), name]));
 		let members: Set<string> | undefined;
 		let others: Set<string> | undefined;
 		for (const [key, name] of distinct) {

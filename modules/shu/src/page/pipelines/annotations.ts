@@ -12,6 +12,7 @@ import {
 } from "@haibun/core/lib/domains/resources.js";
 import { MAX_PAGE_ROWS } from "@haibun/core/lib/domains/hypermedia.js";
 import type { TQuad, TQuadPattern } from "@haibun/core/lib/quad-types.js";
+import { recordKey } from "@haibun/core/lib/records/domains/unit.js";
 import { bySubject, edgeOf, literalOf } from "../derivations/annotations.js";
 import type { TCallOutcome } from "./call-step.js";
 
@@ -60,7 +61,7 @@ export async function annotationsHeld(scope: TAnnotationScope, sources: Readonly
 		const incoming = (await scope.quads({ object: resourceId })).filter((q) => q.objectType === SPECIFIC_RESOURCE_LABEL && scope.declaresRelation(q.namedGraph, q.predicate));
 		if (incoming.length > MAX_PAGE_ROWS) throw new Error(pastPageLimitRefusal(resourceId, incoming.length, MAX_PAGE_ROWS));
 		for (const { namedGraph: type, subject: id, predicate: rel } of incoming) {
-			const key = `${type}\0${id}`;
+			const key = recordKey({ label: type, id });
 			let reading = records.get(key);
 			if (reading === undefined) {
 				reading = scope.quads({ namedGraph: type, subject: id });

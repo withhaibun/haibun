@@ -11,7 +11,8 @@ import { errorDetail } from "@haibun/core/lib/domains/util.js";
 import { LinkRelations, SPECIFIC_RESOURCE_LABEL, type AccessQueryLevel } from "@haibun/core/lib/domains/resources.js";
 import { INVALIDATION_EDGE } from "@haibun/core/lib/records/domains/invalidation.js";
 import { bodiesOfRecord } from "@haibun/core/lib/records/derivations/bodies.js";
-import type { TQuad } from "@haibun/core/lib/quad-types.js";
+import { subjectKey, type TQuad } from "@haibun/core/lib/quad-types.js";
+import { recordKey } from "@haibun/core/lib/records/domains/unit.js";
 import type { TIndividualWithEdges } from "@haibun/core/lib/records/domains/individual-with-edges.js";
 import { selectsLevel } from "../derivations/access.js";
 import { endsFeature, mayArrive, referenceCauseOf } from "../derivations/reference.js";
@@ -62,10 +63,6 @@ export type TOpenScope = {
 	report: (message: string) => void;
 };
 
-// NUL can't occur in a label or an id, so two pairs never share a key. A label may contain a space, so a separator that a
-// part can hold would give `label "A B" + id "C"` and `label "A" + id "B C"` one key.
-const keyOf = (label: string, id: string): string => `${label}\0${id}`;
-
 /** Whether a view shows the record of `entry`. */
 const isShown = (store: TRecordStore, entry: TEntry): boolean =>
 	[...store.followers].some(({ shows }) => {
@@ -83,7 +80,7 @@ function dropUnshown(store: TRecordStore): void {
  *  still shows the record in its turn. */
 function entryOf(scope: TOpenScope, label: string, id: string, accessLevel: AccessQueryLevel): TEntry {
 	const { store } = scope;
-	const key = keyOf(label, id);
+	const key = recordKey({ label, id });
 	const held = store.entries.get(key);
 	if (held !== undefined) {
 		held.accessLevel = accessLevel;
@@ -150,9 +147,9 @@ function onQuads(scope: TOpenScope, quads: TQuad[]): void {
 			continue;
 		}
 		if (q.objectType === SPECIFIC_RESOURCE_LABEL) linkedPassages.add(String(q.object));
-		const entry = scope.store.entries.get(keyOf(q.namedGraph, q.subject));
+		const entry = scope.store.entries.get(subjectKey(q));
 		if (q.objectType) {
-			const invalidated = q.predicate === INVALIDATION_EDGE.invalidated ? scope.store.entries.get(keyOf(q.objectType, String(q.object))) : undefined;
+			const invalidated = q.predicate === INVALIDATION_EDGE.invalidated ? scope.store.entries.get(recordKey({ label: q.objectType, id: String(q.object) })) : undefined;
 			if (invalidated) restructured.add(invalidated);
 			if (entry) restructured.add(entry);
 			continue;
@@ -264,14 +261,14 @@ export async function annotateRecord(scope: TOpenScope, label: string, id: strin
 
 /** Reads a held record's notes again, and calls the views that show it, without changing the record. */
 export async function refreshAnnotations(scope: TOpenScope, label: string, id: string): Promise<void> {
-	const entry = scope.store.entries.get(keyOf(label, id));
+	const entry = scope.store.entries.get(recordKey({ label, id }));
 	if (entry?.view.entity === undefined) return;
 	await readAnnotationsInto(scope, entry);
 	notify(scope, entry);
 }
 
 /** Returns a record's view, or a pending view until the record first opens. */
-export const recordView = (store: TRecordStore, label: string, id: string): TEntityView => store.entries.get(keyOf(label, id))?.view ?? unreadView(LOAD_STATUS.PENDING);
+export const recordView = (store: TRecordStore, label: string, id: string): TEntityView => store.entries.get(recordKey({ label, id }))?.view ?? unreadView(LOAD_STATUS.PENDING);
 
 /** Adds a view that follows the record it shows, and returns its removal. */
 export function followRecord(store: TRecordStore, follower: TRecordFollower): () => void {

@@ -17,7 +17,8 @@
  * Each host (graph-view and external viewers) holds its own `knownClusters` map and quads, and passes them to
  * `filterEl.setSource(...)`. The filter's render calls this pure function with them.
  */
-import type { TCluster, TQuad } from "@haibun/core/lib/quad-types.js";
+import { subjectKey, type TCluster, type TQuad } from "@haibun/core/lib/quad-types.js";
+import { recordKey } from "@haibun/core/lib/records/domains/unit.js";
 import type { TAccessEntry, TAccessScope } from "@haibun/core/lib/records/domains/access-ring.js";
 import { ACCESS_RING_CAPACITY } from "@haibun/core/lib/records/domains/access-ring.js";
 import { isSchemaType } from "../../../derivations/ontology-projection.js";
@@ -58,18 +59,13 @@ export function parseRecencyPreset(preset: string, nowMs: number): { limit: numb
 	return null;
 }
 
-/** Canonical key matching an access-ring entry `(label, id)` to a quad `(namedGraph, subject)`. */
-export const accessSubjectKey = (label: string, id: string): string => `${label}\0${id}`;
+/** The key of each record that recent-access entries name. */
+export const accessKeysOf = (entries: readonly TAccessEntry[]): Set<string> => new Set(entries.map(recordKey));
 
-/** Collects the active `(label, id)` keys from recent-access entries. */
-export function accessKeysOf(entries: readonly TAccessEntry[]): Set<string> {
-	return new Set(entries.map((entry) => accessSubjectKey(entry.label, entry.id)));
-}
-
-/** Filters `quads` to records whose `(namedGraph, subject)` appears in `activeKeys` (or returns `quads` when inactive). */
+/** Filters `quads` to records whose key appears in `activeKeys` (or returns `quads` when inactive). */
 export function filterQuadsByAccess(quads: TQuad[], activeKeys: ReadonlySet<string> | null): TQuad[] {
 	if (activeKeys === null) return quads;
-	return quads.filter((q) => activeKeys.has(accessSubjectKey(q.namedGraph, q.subject)));
+	return quads.filter((q) => activeKeys.has(subjectKey(q)));
 }
 
 export function projectFilterClusters(opts: {
