@@ -21,6 +21,7 @@ import {
 	builtInScenes,
 	captureScene,
 	layoutsDrawing,
+	provedSetOf,
 	workingSetOf,
 	storedAccessLevel,
 	sceneUnoffered,
@@ -389,13 +390,26 @@ describe("the proof scene every deployment whose records conform to tests has", 
 		expect(typesOf(BUILT_IN_SCENE.proof)).toEqual([]);
 	});
 
-	it("offers the scene top-down with its nodes and edges labelled, showing those types alone, and names it as a layout that draws a task and a test", () => {
+	it("offers the scene top-down with its nodes and edges labelled and its unlinked records pruned, showing those types alone, and names it as a layout that draws a task and a test", () => {
 		declareSpec(proofSite);
 		const scene = builtInScenes().find((s) => s.id === BUILT_IN_SCENE.proof);
-		expect(scene?.state[SHU_TAG.POLYMORPHIC_GRAPH_VIEW]).toEqual({ viewType: "td", nodeLabels: true, edgeLabels: true });
+		expect(scene?.state[SHU_TAG.POLYMORPHIC_GRAPH_VIEW]).toEqual({ viewType: "td", nodeLabels: true, edgeLabels: true, prune: true });
 		expect(scene?.state[SHU_TAG.GRAPH_FILTER]).toMatchObject({ overrides: { Action: true, TestCase: true, Assertion: false, FragmentSelector: false, Email: false } });
 		expect(layoutsDrawing(["TestCase"])).toContainEqual({ id: BUILT_IN_SCENE.proof, viewType: "td" });
 		expect(layoutsDrawing(["Action"]).map(({ id }) => id)).toContain(BUILT_IN_SCENE.proof);
+	});
+
+	it("opens on the records that conform to a test and those they wait for, stated as one class expression over the type's own edges, and on every record of a type that states no such edge", () => {
+		declareSpec({
+			...proofSite,
+			rels: { ...proofSite.rels, Action: { requires: LinkRelations.REQUIRES.rel, conformsTo: LinkRelations.CONFORMS_TO.rel, isPartOf: LinkRelations.PART_OF.rel } },
+		});
+		const conforming = "conformsTo some TestCase";
+		expect(builtInScenes().find((s) => s.id === BUILT_IN_SCENE.proof)?.state[SHU_TAG.GRAPH_FILTER]).toMatchObject({
+			queries: { Action: `${conforming} or inverse requires some ${conforming}` },
+			perTypeLimit: MAX_PER_TYPE_LIMIT,
+		});
+		expect(provedSetOf("Section"), "a type without an edge to a test has no such set").toBeUndefined();
 	});
 
 	it("isn't offered where no type conforms to a record through an edge, and a request for it states the term, linking its definition", () => {

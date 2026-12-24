@@ -20,7 +20,7 @@ const stated = (tasks: Record<string, [states: TTaskState[], prerequisites?: str
 	new Map(
 		Object.entries(tasks).map(([id, [states, prerequisites = []]]) => [
 			id,
-			{ persistedAs: "Task", id, states, prerequisites: prerequisites.map((of) => ({ persistedAs: "Task", id: of })), waitsFor: [], unresolved: [] },
+			{ persistedAs: "Task", id, states, prerequisites: prerequisites.map((of) => ({ persistedAs: "Task", id: of })), waitsFor: [], unresolved: [], tests: [] },
 		]),
 	);
 const q = (subject: string, predicate: string, object: unknown, namedGraph = "Task"): TQuad => ({ subject, predicate, object, namedGraph, timestamp: 1 }) as TQuad;

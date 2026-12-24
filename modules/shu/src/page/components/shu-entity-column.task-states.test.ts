@@ -2,6 +2,7 @@
 /** A task's view states its task states in its Details, with a link to each record it waits for, as its read states them; a record its
  *  read states no task state for, and a held copy whose read didn't read them, show none. */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { EARL_LABEL } from "@haibun/core/lib/domains/earl.js";
 import { counted } from "@haibun/core/lib/domains/hypermedia.js";
 import { STALENESS_UNREAD, type TTaskStatesOfRead } from "@haibun/core/lib/records/domains/individual-with-edges.js";
 import { TASK_STATE } from "@haibun/core/lib/records/domains/task-state.js";
@@ -19,6 +20,7 @@ import { SHU_TARGETS } from "../../domains/concern-targets.js";
 const ACTION = "Action";
 const TASK = { persistedAs: ACTION, id: "next" };
 const FIRST = { persistedAs: ACTION, id: "first" };
+const TEST = { persistedAs: EARL_LABEL.testCase, id: "config.json#/features/release.feature" };
 
 describe("a task's states in its view", () => {
 	let handle: TShuTestHandle;
@@ -55,7 +57,7 @@ describe("a task's states in its view", () => {
 	const statesOf = (pane: ShuColumnPane) => pane.shadowRoot?.querySelector(".task-states");
 
 	it("states a blocked task's states and links the record it waits for", async () => {
-		taskStates = { tasks: [{ ...TASK, states: [TASK_STATE.open, TASK_STATE.blocked], prerequisites: [FIRST], waitsFor: [FIRST], unresolved: [] }] };
+		taskStates = { tasks: [{ ...TASK, states: [TASK_STATE.open, TASK_STATE.blocked], prerequisites: [FIRST], waitsFor: [FIRST], unresolved: [], tests: [] }] };
 		const pane = await opened();
 		const states = await vi.waitFor(() => {
 			const found = statesOf(pane);
@@ -68,8 +70,19 @@ describe("a task's states in its view", () => {
 		expect(JSON.parse(waitsFor?.querySelector(SHU_TAG.REF)?.getAttribute("linkTarget") ?? "null"), "the record it waits for is a link to it").toEqual(FIRST);
 	});
 
+	it("links each test a task conforms to, though the task holds no state, since its own edge names the document that declares the test", async () => {
+		taskStates = { tasks: [{ ...TASK, states: [], prerequisites: [], waitsFor: [], unresolved: [], tests: [TEST] }] };
+		const pane = await opened();
+		const conformsTo = await vi.waitFor(() => {
+			const found = pane.shadowRoot?.querySelector(".task-conforms-to");
+			if (!found) throw new Error("the tests aren't shown yet");
+			return found;
+		});
+		expect(JSON.parse(conformsTo.querySelector(SHU_TAG.REF)?.getAttribute("linkTarget") ?? "null"), "the test is a link to it").toEqual(TEST);
+	});
+
 	it("states nothing for a record that holds no task state, or a held copy that didn't read them", async () => {
-		taskStates = { tasks: [{ ...TASK, states: [], prerequisites: [], waitsFor: [], unresolved: [] }] };
+		taskStates = { tasks: [{ ...TASK, states: [], prerequisites: [], waitsFor: [], unresolved: [], tests: [] }] };
 		expect(statesOf(await opened())).toBeFalsy();
 		taskStates = { unread: STALENESS_UNREAD.heldCopy };
 		expect(statesOf(await opened())).toBeFalsy();

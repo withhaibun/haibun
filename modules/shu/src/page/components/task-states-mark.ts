@@ -3,6 +3,7 @@
  * then every state in words, so a reader who doesn't distinguish the colours reads the states.
  */
 import { html, nothing, type TemplateResult } from "lit";
+import type { TIndividualAddress } from "@haibun/core/lib/domains/references.js";
 import type { TTaskStates } from "@haibun/core/lib/records/domains/task-state.js";
 import type { TTaskStatesOfRead } from "@haibun/core/lib/records/domains/individual-with-edges.js";
 import { taskStateMark } from "../derivations/status-mark.js";
@@ -17,16 +18,21 @@ export function taskStatesTpl(states: TTaskStates["states"]): TemplateResult | t
 	return mark === undefined ? nothing : html`<span class="task-states"><span style=${`color: ${mark.style.color}`}>${mark.style.icon}</span> ${mark.words}</span>`;
 }
 
-/** The task states of `task`, a link to each prerequisite it waits for, and each prerequisite it states that the store doesn't hold. */
-export const taskStatesDetailTpl = ({ states, waitsFor, unresolved }: TTaskStates): TemplateResult =>
-	html`${taskStatesTpl(states)}${waitsFor.length === 0 ? nothing : html` <span class="task-waits-for">waits for ${waitsFor.map((prerequisite) => recordRef(prerequisite))}</span>`}${unresolved.map(referenceTpl)}`;
+/** A link to each record of `records` after the words that state how the task relates to them, or nothing where there is none. */
+const linkedTpl = (name: string, words: string, records: readonly TIndividualAddress[]): TemplateResult | typeof nothing =>
+	records.length === 0 ? nothing : html` <span class=${name}>${words} ${records.map((record) => recordRef(record))}</span>`;
 
-/** A record's task states as its read states them: its states and what it waits for, the refusal of the read, or nothing where the read
+/** The task states of `task`, a link to each test it conforms to and to each prerequisite it waits for, and each prerequisite it states that the
+ *  store doesn't hold. */
+export const taskStatesDetailTpl = ({ states, tests, waitsFor, unresolved }: TTaskStates): TemplateResult =>
+	html`${taskStatesTpl(states)}${linkedTpl("task-conforms-to", "conforms to", tests)}${linkedTpl("task-waits-for", "waits for", waitsFor)}${unresolved.map(referenceTpl)}`;
+
+/** A record's task states as its read states them: its states, the tests it conforms to and what it waits for, the refusal of the read, or nothing where the read
  *  didn't read them, as a held copy doesn't. */
 export function taskStatesOfReadTpl(read: TTaskStatesOfRead): TemplateResult | typeof nothing {
 	if ("unread" in read) return nothing;
 	const { refusal } = taskStatesShown(read);
 	if (refusal !== undefined) return refusalTpl(refusal);
 	const [task] = "tasks" in read ? read.tasks : [];
-	return task === undefined || task.states.length === 0 ? nothing : taskStatesDetailTpl(task);
+	return task === undefined || (task.states.length === 0 && task.tests.length === 0) ? nothing : taskStatesDetailTpl(task);
 }

@@ -243,10 +243,8 @@ export async function readCriteria(ports: TTaskStatesPorts, types: readonly stri
 	return { requirements, conformsTo, partOf, definedBy, tests };
 }
 
-/** Reads the latest verdict of each of `targets`, what records conform to, from the tests each names (targetTests) taken together. */
-async function latestVerdicts(ports: TTaskStatesPorts, targets: readonly TIndividualAddress[]): Promise<TTestVerdict[] | TTaskReadRefusal> {
-	const read = await targetTests(ports, targets);
-	if ("refused" in read) return read;
+/** Returns the latest verdict of each of `targets`, what records conform to, from the tests `read` states of each taken together. */
+function latestVerdicts(read: TTargetTests, targets: readonly TIndividualAddress[]): TTestVerdict[] {
 	return [...new Map(targets.map((target) => [addressKey(target), target])).values()].flatMap((target): TTestVerdict[] => {
 		const tests = read.testsOf.get(addressKey(target)) ?? [];
 		if (tests.length === 0) return [];
@@ -332,11 +330,17 @@ export async function readTaskStates(ports: TTaskStatesPorts, records: readonly 
 		isOpenActivity,
 	);
 	if ("refused" in claims) return claims;
-	const verdicts = await latestVerdicts(ports, [
-		...outgoing.filter(({ rel }) => isSubPropertyOf(rel, LinkRelations.CONFORMS_TO.rel)).map(({ object }) => object),
-		...records.filter(isTestCase),
-	]);
-	if ("refused" in verdicts) return verdicts;
+	const conformsTo = outgoing.filter(({ rel }) => isSubPropertyOf(rel, LinkRelations.CONFORMS_TO.rel));
+	const targets = [...conformsTo.map(({ object }) => object), ...records.filter(isTestCase)];
+	const tested = await targetTests(ports, targets);
+	if ("refused" in tested) return tested;
+	const verdicts = latestVerdicts(tested, targets);
+	const targetsOf = Map.groupBy(conformsTo, ({ subject }) => addressKey(subject));
+	/** The tests `record` conforms to, each once: those of each target it names. */
+	const testsOf = (record: TIndividualAddress): TIndividualAddress[] => {
+		const named = (targetsOf.get(addressKey(record)) ?? []).flatMap(({ object }) => tested.testsOf.get(addressKey(object)) ?? []);
+		return [...new Set(named)].map((id) => ({ persistedAs: EARL_LABEL.testCase, id }));
+	};
 	const stale = await staleOfRecords(
 		ports,
 		named.map(({ address }) => ({ label: address.persistedAs, id: address.id })),
@@ -366,7 +370,7 @@ export async function readTaskStates(ports: TTaskStatesPorts, records: readonly 
 	const namedOf = (cause: TUnheldCause): TUnheldCause => namings.get(addressKey(cause.ref)) ?? cause;
 	const derivedOf = new Map(derived.tasks.map((task) => [addressKey(task), task]));
 	const testStatesOf = new Map(verdicts.map((verdict) => [addressKey(verdict), testStates(verdict)]));
-	// A record that is neither a task nor a test case, or one the caller doesn't read, has no task states and no unresolved prerequisite.
+	// A record that is neither a task nor a test case, or one the caller doesn't read, has no task states, no unresolved prerequisite and no test.
 	return {
 		tasks: records.map(
 			(record): TTaskStates => ({
@@ -376,6 +380,7 @@ export async function readTaskStates(ports: TTaskStatesPorts, records: readonly 
 				prerequisites: [...(derivedOf.get(addressKey(record))?.prerequisites ?? [])],
 				waitsFor: [...(derivedOf.get(addressKey(record))?.waitsFor ?? [])],
 				unresolved: (derivedOf.get(addressKey(record))?.unresolved ?? []).map(namedOf),
+				tests: testsOf(record),
 			}),
 		),
 	};

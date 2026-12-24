@@ -10,6 +10,7 @@ import { pageRefusal } from "./refusal.js";
 import type { TQuad } from "@haibun/core/lib/quad-types.js";
 import { INVALIDATION_LABEL } from "@haibun/core/lib/records/domains/invalidation.js";
 import { EARL_LABEL } from "@haibun/core/lib/domains/earl.js";
+import { curieOf } from "@haibun/core/lib/records/domains/unit.js";
 import { isSubPropertyOf, LinkRelations } from "@haibun/core/lib/domains/resources.js";
 import { endsFeature, mayArrive } from "./reference.js";
 import type { THypermediaConcern } from "@haibun/core/lib/domains/hypermedia.js";
@@ -43,6 +44,27 @@ export function taskStatesShown(read: TTaskStatesRead | undefined): TTaskStatesS
 	if (read === undefined) return { statesOf: new Map(), unresolved: [], refusal: undefined };
 	if ("refused" in read) return { statesOf: new Map(), unresolved: [], refusal: pageRefusal(read) };
 	return { statesOf: new Map(read.tasks.map((task) => [task.id, task])), unresolved: distinctUnresolved(read.tasks), refusal: undefined };
+}
+
+/**
+ * Returns `quads` with an edge from each record to each test its read of task states states it conforms to: a record that names the document of
+ * its tests stores no edge to them, so the read derives it. An edge to a test that the record itself names is stored, and isn't stated twice.
+ */
+export function withTestEdges(quads: TQuad[], read: TTaskStatesRead | undefined): TQuad[] {
+	const tested = read === undefined || "refused" in read ? [] : read.tasks.filter(({ tests }) => tests.length > 0);
+	if (tested.length === 0) return quads;
+	const statedOf = new Map(tested.map(({ persistedAs, id }): [string, TQuad[]] => [curieOf({ label: persistedAs, id }), []]));
+	for (const quad of quads) statedOf.get(curieOf({ label: quad.namedGraph, id: quad.subject }))?.push(quad);
+	const derived = tested.flatMap(({ persistedAs, id, tests }) => {
+		const stated = statedOf.get(curieOf({ label: persistedAs, id })) ?? [];
+		const [first] = stated;
+		if (first === undefined) return [];
+		const { subject, namedGraph, timestamp, accessLevel } = first;
+		return tests
+			.filter((test) => !stated.some(({ object, objectType }) => object === test.id && objectType === test.persistedAs))
+			.map((test): TQuad => ({ subject, namedGraph, timestamp, accessLevel, predicate: LinkRelations.CONFORMS_TO.rel, object: test.id, objectType: test.persistedAs }));
+	});
+	return derived.length === 0 ? quads : [...quads, ...derived];
 }
 
 /** Relations through which another record changes a task's derived states (parts, replacements, and open-activity claims). */

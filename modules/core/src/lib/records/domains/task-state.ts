@@ -81,20 +81,25 @@ export type TTaskRead = z.infer<typeof TaskReadSchema>;
 export type TIncompleteTask = { readonly prerequisite: TIndividualAddress; readonly actionStatus?: TTaskRecord["actionStatus"] };
 
 /** A task's states, each prerequisite the read holds, its own and those of each task it is part of, which a schedule places it after,
- *  each of those it waits for, which isn't completed, and each prerequisite the store doesn't hold as a record, as the cause that states it. */
+ *  each of those it waits for, which isn't completed, each prerequisite the store doesn't hold as a record, as the cause that states it, and
+ *  each test it conforms to: a test it names, and each test the document it names declares, which its own edges don't state. */
 export const TaskStatesSchema = IndividualAddressSchema.extend({
 	states: z.array(TaskStateSchema),
 	prerequisites: z.array(IndividualAddressSchema),
 	waitsFor: z.array(IndividualAddressSchema),
 	unresolved: z.array(UnheldCauseSchema),
+	tests: z.array(IndividualAddressSchema),
 });
 export type TTaskStates = z.infer<typeof TaskStatesSchema>;
 
 /** The refusal of a read whose prerequisites form a cycle: the cycle's records, and the remedy that opens the first of them. */
 export type TTaskCycleRefusal = { readonly refused: Extract<TRefusalCause, { cause: typeof REFUSAL_CAUSE.cycle }>; readonly remedy: TRemedy };
 
+/** A task's states as they are derived from a bounded read's edges, which name a document and not the tests it declares. */
+export type TDerivedTaskStates = Omit<TTaskStates, "tests">;
+
 /** The states of each task of a read, or the refusal of a read whose prerequisites form a cycle. */
-export type TTaskStatesResult = { readonly tasks: readonly TTaskStates[] } | TTaskCycleRefusal;
+export type TTaskStatesResult = { readonly tasks: readonly TDerivedTaskStates[] } | TTaskCycleRefusal;
 
 /** The key under which each record of a page whose read states `taskStates` carries its states, which a view shows as a column. */
 export const TASK_STATES_FIELD = "taskStates";

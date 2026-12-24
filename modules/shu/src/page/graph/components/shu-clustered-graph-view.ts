@@ -9,7 +9,7 @@
 import { html, type TemplateResult } from "lit";
 import { keyed } from "lit/directives/keyed.js";
 import { LinkRelations } from "@haibun/core/lib/domains/resources.js";
-import { changesTaskStates } from "../../derivations/task-states.js";
+import { changesTaskStates, withTestEdges } from "../../derivations/task-states.js";
 import type { TTaskStatesRead } from "@haibun/core/lib/records/domains/task-state.js";
 import type { TShuConcern } from "../../../domains/concern-targets.js";
 import * as z from "zod";
@@ -512,14 +512,14 @@ export abstract class ShuClusteredGraphView<T extends z.ZodObject<typeof cluster
 		return html`${loadRefusalTpl(this.snapshot)}${loadRefusalTpl(this.#recent)}`;
 	}
 
-	/** Draw `snap`, with the `extra` fields a caller sets beside it. */
+	/** Draw `snap` with the edges its task states derive, with the `extra` fields a caller sets beside it. */
 	#draw(snap: TGraphSnapshot, extra?: Partial<TClusteredGraphState>): void {
 		for (const c of snap.clusters) this.knownClusters.set(c.type, c);
 		// hiddenGraphs is derived again on every live SSE batch, so a graph that FIRST appears mid-run (e.g. a new observation/*
 		// type from a web interaction) is classified the moment it streams in, not left visible until the next refetch.
 		// Safe to do every batch because an imperative renderer keys its repaint off the VISIBLE model, not this set: a
 		// hidden-only change leaves the visible model untouched, so it never triggers a re-layout.
-		this.setGraphState({ quads: snap.quads, clusters: snap.clusters, site: snap.site, hiddenGraphs: this.hiddenForSnapshot(snap), ...extra });
+		this.setGraphState({ quads: withTestEdges(snap.quads, this.taskStatesRead), clusters: snap.clusters, site: snap.site, hiddenGraphs: this.hiddenForSnapshot(snap), ...extra });
 		this.onGraphData();
 	}
 

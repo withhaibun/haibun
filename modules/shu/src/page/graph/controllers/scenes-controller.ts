@@ -36,7 +36,7 @@ import { OPEN_ADDRESS, type TPageRefusal } from "../../domains/refusal.js";
 import { pageConcern } from "../../../domains/concern-targets.js";
 import { VIEW, type ViewType } from "../domains/views.js";
 import { MAX_PER_TYPE_LIMIT } from "../domains/snapshot.js";
-import { anyOf, hasValue, manchesterOf } from "@haibun/core/lib/records/domains/class-expression.js";
+import { anyOf, hasValue, manchesterOf, type TClassExpression } from "@haibun/core/lib/records/domains/class-expression.js";
 import { typesOfGroups } from "../derivations/graph-filter.js";
 import { UNFINISHED_STATUSES } from "@haibun/core/lib/domains/action-status.js";
 
@@ -109,11 +109,33 @@ export function workingSetOf(type: string): string | undefined {
 	return status === undefined ? undefined : manchesterOf(anyOf(UNFINISHED_STATUSES.map((value) => hasValue(status, value))));
 }
 
-/** The working set of each of `types` that states one, by type. */
-const workingSets = (types: readonly string[]): Record<string, string> =>
+/** The edges of `type` beneath `relation` that reach a declared type, each as its relation and the declared types it reaches. */
+const edgesBeneath = (type: string, relation: TLinkRelation): { property: string; reaches: string[] }[] => {
+	const declared = new Set(getTypes());
+	return edgeEntriesOf(type).flatMap(([edge, targets]) => {
+		const [property, reaches] = [getFieldRel(type, edge), targets.filter((target) => declared.has(target))];
+		return property === undefined || reaches.length === 0 || !isSubPropertyOf(property, relation.rel) ? [] : [{ property, reaches }];
+	});
+};
+
+/** Returns the class expression of the records of `type` a proof is read from: those that conform to a record through an edge, and those
+ *  of the type that one of them waits for. Undefined where the type declares no edge that conforms to a record. */
+export function provedSetOf(type: string): string | undefined {
+	const conforming = edgesBeneath(type, LinkRelations.CONFORMS_TO).map(
+		({ property, reaches }): TClassExpression => ({ property, inverse: false, some: anyOf(reaches.map((named) => ({ named }))) }),
+	);
+	if (conforming.length === 0) return undefined;
+	const waitedFor = edgesBeneath(type, TASK.after)
+		.filter(({ reaches }) => reaches.includes(type))
+		.map(({ property }): TClassExpression => ({ property, inverse: true, some: anyOf(conforming) }));
+	return manchesterOf(anyOf([...conforming, ...waitedFor]));
+}
+
+/** The set `setOf` returns of each of `types` that states one, by type. */
+const setsOf = (types: readonly string[], setOf: (type: string) => string | undefined): Record<string, string> =>
 	Object.fromEntries(
 		types.flatMap((type) => {
-			const x = workingSetOf(type);
+			const x = setOf(type);
 			return x === undefined ? [] : [[type, x]];
 		}),
 	);
@@ -241,20 +263,25 @@ export const BUILT_IN_RULES: Record<(typeof BUILT_IN_SCENE)[keyof typeof BUILT_I
 			const sections = partOf === undefined ? {} : { grouped: true, groupBy: partOf };
 			return {
 				[SHU_TAG.POLYMORPHIC_GRAPH_VIEW]: { nodeLabels: true, edgeLabels: true, monochrome: true, ...sections },
-				[SHU_TAG.GRAPH_FILTER]: { overrides: typeOverrides(types), queries: workingSets(types), perTypeLimit: MAX_PER_TYPE_LIMIT },
+				[SHU_TAG.GRAPH_FILTER]: { overrides: typeOverrides(types), queries: setsOf(types, workingSetOf), perTypeLimit: MAX_PER_TYPE_LIMIT },
 			};
 		},
 	},
 	// A proof is read from the types outside the hidden groups whose records conform to a record through an edge: a task that names the
-	// test whose proved verdict verifies it, or the document that declares the test. The scene reaches the records they conform to, the
-	// records they wait for and the records they are part of, top-down, so a task reads beneath what it waits for and beneath the
-	// requirement it is part of, and each EARL test criterion, which a task that names a document doesn't link. Each record is marked by its states.
+	// test whose proved verdict verifies it, or the document that declares the test. The scene shows the types they conform to,
+	// wait for and are part of, and each EARL test criterion, since the read of task states links a task that names a document to each test
+	// the document declares. Of a type that conforms to a test it opens on the records that do and on those they wait for, however many the
+	// type has, top-down, so a task reads beneath what it waits for. It opens pruned, since a plan's records name few of the tests a store
+	// holds, and the graph's head states how many records the prune leaves out. Each record is marked by its states.
 	[BUILT_IN_SCENE.proof]: {
 		viewType: VIEW.td,
 		among: (label) => !typesOfGroups(typeGroups()).has(label),
 		seeds: [[{ relation: LinkRelations.CONFORMS_TO, toRecord: true }]],
 		reach: { out: (_edge, rel) => rel !== undefined && PROOF_REACH.some((reached) => isSubPropertyOf(rel, reached)), kindOf: EARL_TEST_CRITERION },
-		state: (types) => ({ [SHU_TAG.POLYMORPHIC_GRAPH_VIEW]: { nodeLabels: true, edgeLabels: true }, [SHU_TAG.GRAPH_FILTER]: { overrides: typeOverrides(types) } }),
+		state: (types) => ({
+			[SHU_TAG.POLYMORPHIC_GRAPH_VIEW]: { nodeLabels: true, edgeLabels: true, prune: true },
+			[SHU_TAG.GRAPH_FILTER]: { overrides: typeOverrides(types), queries: setsOf(types, provedSetOf), perTypeLimit: MAX_PER_TYPE_LIMIT },
+		}),
 	},
 };
 
