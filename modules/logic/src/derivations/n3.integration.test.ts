@@ -49,26 +49,27 @@ describe("recordTerms", () => {
 });
 
 describe("an edge to Resource", () => {
-	it("reads its value as the IRI it names, and not as a record of a type named Resource", async () => {
+	it("reads its value as the IRI it names, and not as a record of a type named Resource, and a name's text that looks like an IRI as text", async () => {
 		const attachment = LinkRelations.ATTACHMENT.rel;
 		const mailbox = declareDomain({
 			selectors: ["Mailbox"],
-			schema: z.object({ id: z.string(), generatedAtTime: z.string(), attachment: z.string() }),
+			schema: z.object({ id: z.string(), generatedAtTime: z.string(), attachment: z.string(), name: z.string() }),
 			description: "Mailbox",
 			topology: {
 				persistedAs: "Mailbox",
 				id: "id",
 				accessLevel: Access.private,
-				properties: { id: LinkRelations.IDENTIFIER.rel },
+				properties: { id: LinkRelations.IDENTIFIER.rel, name: LinkRelations.NAME.rel },
 				edges: { attachment: { rel: attachment, range: RESOURCE_LABEL } },
 			},
 		});
 		const domains = mapDefinitionsToDomains([mailbox], resolveOrigin);
 		const context = getJsonLdContext(domains, HAIBUN_NS, RECORDS)["@context"];
 		const terms = await recordTermsUnder(buildConcernCatalog(domains, []), context, RECORDS);
-		const objectOf = (object: string) => terms.objectOf({ namedGraph: "Mailbox", subject: "a", predicate: "attachment", object });
+		const objectOf = (object: string, predicate = "attachment") => terms.objectOf({ namedGraph: "Mailbox", subject: "a", predicate, object });
 		for (const iri of ["https://example.org/file/1", "did:web:files.example"]) expect(objectOf(iri)).toMatchObject({ termType: "NamedNode", value: iri });
 		for (const text of ["the first attachment", ENDS_ITS_IRI]) expect(objectOf(text), "text that is no IRI is stated as text").toMatchObject({ termType: "Literal", value: text });
+		expect(objectOf("https://example.org/file/1", "name"), "a field's declaration states the kind of its value, not the value's spelling").toMatchObject({ termType: "Literal" });
 	});
 });
 
