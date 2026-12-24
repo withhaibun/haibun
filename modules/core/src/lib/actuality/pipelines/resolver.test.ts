@@ -131,6 +131,18 @@ describe("a line several patterns that open with the same words match", () => {
 	])("ends its first term at the first words with which one of them goes on: $line", ({ line, reads }) => {
 		expect(resolvedTo(line)).toEqual(reads);
 	});
+
+	it("is a step without a term where a fallback step matches the line as well", () => {
+		const LAYOUT = "get graph layout";
+		class LayoutStepper extends AStepper {
+			description = "A step without a term, and a fallback that matches any line.";
+			steps = declareSteps({
+				layout: { description: TEST_STEP, gwta: LAYOUT, action: () => Promise.resolve(OK) },
+				anyLine: { description: TEST_STEP, match: /^.+$/, fallback: true, action: () => Promise.resolve(OK) },
+			});
+		}
+		expect(new Resolver([new LayoutStepper()], []).findSingleStepAction(LAYOUT).actionName).toBe("layout");
+	});
 });
 
 describe("prose", () => {

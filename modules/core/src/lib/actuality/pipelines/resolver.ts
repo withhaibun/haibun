@@ -114,12 +114,12 @@ export const statementDoesNotResolve = (line: string, detail: string): string =>
 /** The message of a feature's line that fails to load, which begins with the feature's path and the line's number. */
 export const featureLineRefusal = (path: string, lineNumber: number | undefined, message: string): string => `${path}:${lineNumber}: ${message}`;
 /** Those of `candidates` whose first term ends first, where the patterns of all of them open with the same words: a line is read from its start, so
- *  a term ends at the first words with which one of the patterns goes on, and doesn't run over them. */
+ *  a term ends at the first words with which one of the patterns goes on, and doesn't run over them. A step without a term is the line itself. */
 function firstTermsFirst(candidates: TStepAction[]): TStepAction[] {
 	const openings = new Set(candidates.map(({ step }) => (step.gwta === undefined ? undefined : leadingLiteral(step.gwta).trimEnd())));
 	const [opening, ...others] = openings;
 	if (opening === undefined || opening === "" || others.length > 0) return candidates;
-	const ends = candidates.map(({ stepValuesMap }) => (stepValuesMap === undefined ? Number.POSITIVE_INFINITY : itemAt(Object.values(stepValuesMap), 0).term.length));
+	const ends = candidates.map(({ stepValuesMap }) => Object.values({ ...stepValuesMap })[0]?.term.length ?? 0);
 	return candidates.filter((_, at) => ends[at] === Math.min(...ends));
 }
 
