@@ -10,7 +10,8 @@ import { machine, type Machine } from "@haibun/core/lib/machines/machine.js";
 import { INITIAL_LOAD, LOAD_EVENT, LOAD_STATUS, type TLoadEvent, type TLoadState } from "../domains/load.js";
 import { loadTransition } from "../machines/load.js";
 import { PageRefused, refusedRead, type TPageRefusal } from "../domains/refusal.js";
-import { outcomeOf, type TCallOutcome } from "../pipelines/call-step.js";
+import type { TCallOutcome } from "../pipelines/call-step.js";
+import { refusalOf } from "../derivations/refusal.js";
 import type { TLiveRead } from "../ports.js";
 import { pageLiveReads } from "../root.js";
 import { AccessLevelController } from "./access-level-controller.js";
@@ -98,10 +99,15 @@ export class LoadController<T> implements ReactiveController {
 		return this.#machine.state.get();
 	}
 
-	/** Makes the read, and returns its outcome. A read that throws fails with the refusal its error states, so a view doesn't wait for a read that ended. */
-	async #outcome(signal: AbortSignal): Promise<TCallOutcome<T>> {
-		const made = await outcomeOf(() => this.#read(signal));
-		return made.ok ? made.value : made;
+	/** Makes the read, and returns what `ended` returns of its outcome. A read that throws fails with the refusal its error states, so a view
+	 *  doesn't wait for a read that ended. `ended` runs as the read resolves, so a view doesn't draw a read that ends without a request as under way. */
+	#made<R>(signal: AbortSignal, ended: (outcome: TCallOutcome<T>) => R): Promise<R> {
+		const failed = (err: unknown): R => ended({ ok: false, refusal: refusalOf(err) });
+		try {
+			return this.#read(signal).then(ended, failed);
+		} catch (err) {
+			return Promise.resolve(failed(err));
+		}
 	}
 
 	// U-DECISION: a refusal of a read names the read its remedy re-calls, and this load makes that read, so a failed read notes its
@@ -110,7 +116,7 @@ export class LoadController<T> implements ReactiveController {
 	run(): Promise<void> {
 		const { started, signal } = this.#begin();
 		this.#machine.dispatch({ type: LOAD_EVENT.START });
-		this.#underWay = this.#outcome(signal).then((outcome) => {
+		this.#underWay = this.#made(signal, (outcome) => {
 			if (this.#endedRead(started)) this.#end(outcome);
 		});
 		return this.#underWay;
@@ -126,8 +132,7 @@ export class LoadController<T> implements ReactiveController {
 			return state.status === LOAD_STATUS.FAILED ? state.refusal : undefined;
 		}
 		const { started, signal } = this.#begin();
-		const outcome = await this.#outcome(signal);
-		return this.#endedRead(started) ? this.#end(outcome) : undefined;
+		return await this.#made(signal, (outcome) => (this.#endedRead(started) ? this.#end(outcome) : undefined));
 	}
 
 	/** Shows what the read that ended completed with, or its refusal, except that a refresh that fails keeps what an earlier read completed

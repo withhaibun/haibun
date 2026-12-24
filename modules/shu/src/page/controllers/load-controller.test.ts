@@ -265,6 +265,13 @@ describe("a view's read (item C12)", () => {
 		expect(ended).toEqual(["current", "refused again"]);
 	});
 
+	it("completes a read that ends without a request before its view next draws, so the view doesn't show it as under way", async () => {
+		const load = new LoadController(aHost().host, () => Promise.resolve({ ok: true, value: null }));
+		void load.run();
+		await Promise.resolve();
+		expect(load.running).toBe(false);
+	});
+
 	it("fails a read that throws with the cause it threw and a remedy that makes the read again, so no view waits for a read that ended", async () => {
 		const { host } = aHost();
 		let thrown: Error | undefined = new Error("the page holds no declaration of Memo");
