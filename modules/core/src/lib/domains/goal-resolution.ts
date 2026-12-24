@@ -282,7 +282,7 @@ export const LINT_FINDING = {
 	FEATURE_WITHOUT_EVIDENCE: "feature-without-evidence",
 } as const;
 /** A step no line states, and the actions a caller holds to call it: its own, or that of each of its cases. */
-const UnusedStepSchema = z.object({ stepName: z.string(), actions: z.array(z.string()).min(1) }).strict();
+const UnusedStepSchema = z.object({ stepName: z.string(), actions: z.array(ActionSchema).min(1) }).strict();
 /** A finding of the step graph's lint, or of the chain's, whose remedy opens the declaration it names, or is null where a package doesn't
  *  hold the declaration's file, as for a feature or a waypoint a caller sends as text. */
 export const LintFindingSchema = z.discriminatedUnion("kind", [

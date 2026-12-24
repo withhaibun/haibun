@@ -269,11 +269,12 @@ describe("step domains", () => {
 					{ kind: LINT_FINDING.UNSUPPLIED_STEP, stepperName: "S", stepName: "s", inputDomain: "order" },
 					{ kind: LINT_FINDING.UNREACHABLE_DOMAIN, domain: "dead" },
 					{ kind: LINT_FINDING.UNUSED_WAYPOINT, waypoint: "Made", remedy: { do: OPEN_DECLARATION, source } },
+					{ kind: LINT_FINDING.UNUSED_STEP, stepperName: "S", steps: [{ stepName: "t", actions: ["S:t"] }] },
 				],
 			}),
 		);
 		const section = () => host.querySelector<HTMLDetailsElement>(`details${targetSelector(SHU_TARGETS["domain-chain-findings"])}`);
-		expect(section()?.querySelector("summary")?.textContent).toBe(`${FINDINGS_SAID} (3)`);
+		expect(section()?.querySelector("summary")?.textContent).toBe(`${FINDINGS_SAID} (4)`);
 		const refs = [...(section()?.querySelectorAll(`${targetSelector(SHU_TARGETS["domain-chain-finding"])} shu-ref`) ?? [])].map((ref) => [
 			ref.getAttribute("kind"),
 			JSON.parse(ref.getAttribute("linkTarget") ?? "{}"),
@@ -282,6 +283,8 @@ describe("step domains", () => {
 			["step", { method: "S-s" }],
 			[REF_DENOTES.type, { domain: "order" }],
 			[REF_DENOTES.type, { domain: "dead" }],
+			["step", { method: "S-t" }],
+			["action", { action: "S:t" }],
 		]);
 		const link = section()?.querySelector<HTMLAnchorElement>(targetSelector(SHU_TARGETS["domain-chain-declaration"]));
 		expect([link?.href, link?.textContent]).toEqual([source.href, sourceLinkSaid(source)]);

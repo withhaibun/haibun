@@ -8,7 +8,7 @@ import type { TOpenDeclaration } from "@haibun/core/lib/transport/domains/rpc-wi
 import { stepMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
 import { pageConcern } from "../../domains/concern-targets.js";
 import { joined } from "./joined.js";
-import { domainRef, sourceRef, stepRef } from "./shu-ref.js";
+import { actionRef, domainRef, sourceRef, stepRef } from "./shu-ref.js";
 import { statedEntryTpl } from "./stated-entry.js";
 import { disclosure } from "./styles.js";
 
@@ -38,7 +38,15 @@ function findingSaid(f: TLintFinding): TemplateResult {
 		case LINT_FINDING.UNUSED_WAYPOINT:
 			return html`no feature uses ${f.waypoint}${declarationTpl(f.remedy)}`;
 		case LINT_FINDING.UNUSED_STEP:
-			return html`no line of a feature or a waypoint states ${joined(f.steps.map(({ stepName, actions }) => html`${step(f.stepperName, stepName)} (a caller needs ${actions.join(" or ")})`))}`;
+			return html`no line of a feature or a waypoint states ${joined(
+				f.steps.map(
+					({ stepName, actions }) =>
+						html`${step(f.stepperName, stepName)} (a caller needs ${joined(
+							actions.map((action) => actionRef(action)),
+							" or ",
+						)})`,
+				),
+			)}`;
 		case LINT_FINDING.FEATURE_WITHOUT_EVIDENCE:
 			return html`${f.feature} has no recorded verdict${declarationTpl(f.remedy)}`;
 	}
