@@ -1,5 +1,6 @@
 import { execFileSync } from "child_process";
 import fs from "fs";
+import { shellEnvironment } from "@haibun/core/lib/actuality/domains/held-module-options.js";
 
 /** Links each dependency and development dependency that the package.json in the working directory lists, and returns npm's output for each. */
 export function linkDependencies(): string[] {
@@ -10,6 +11,6 @@ export function linkDependencies(): string[] {
 		.map((name) => {
 			console.log(`Linking ${name}`);
 			// npm receives the name as one argument, without a shell, so a name with a metacharacter doesn't change the command.
-			return execFileSync("npm", ["link", name]).toString();
+			return execFileSync("npm", ["link", name], { env: shellEnvironment() }).toString();
 		});
 }

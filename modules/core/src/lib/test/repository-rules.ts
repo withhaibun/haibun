@@ -18,7 +18,7 @@ import { adapterAssertionFindings, codeKindFindings, privateImportFindings, test
 import { optionDeclarationFindings, optionFallbackFindings } from "./option-rules.js";
 import { anyDeclarations, failedCompileConfigs } from "./declaration-rules.js";
 import { coinedIriFindings, compactIriFindings, lineMessageFindings, markFindings, messageLiteralFindings, oneRelationFindings, statedPortFindings } from "./literal-rules.js";
-import { ioAdaptersIn, ioPrimitiveFindings, packageSurfaceFindings, shellCommandFindings, type TPackageSurfaces } from "./package-surfaces.js";
+import { ioAdaptersIn, ioPrimitiveFindings, packageSurfaceFindings, shellCommandFindings, unstatedEnvFindings, type TPackageSurfaces } from "./package-surfaces.js";
 import { brokenPaths, jsonSchemaFindings, linksAndParentPaths, optionAssignments, recordsMergedByLine, servedTestModules, trackedFiles, untrackedRecords } from "./group-rules.js";
 import { requiredAction } from "../domains/actions.js";
 import { mapDefinitionsToDomains } from "../domains/domains.js";
@@ -228,6 +228,9 @@ export function describeRepositoryRules(rules: TRepositoryRules): void {
 			});
 			it("runs each command as an executable and an argument array, without a shell (review C8, C9)", () => {
 				expect(described(shellCommandFindings(sources)), "spawn or execFile the executable with an argument array, so a path or a name stays one argument").toEqual([]);
+			});
+			it("states the environment of each program a source starts, which otherwise holds what a launcher handed this process alone", () => {
+				expect(described(unstatedEnvFindings(sources)), "pass `env: shellEnvironment()`, or the environment the program is given").toEqual([]);
 			});
 			const { routeMounters, envReaders, callPrimitives, levelComparisons } = rules;
 			it("imports each call primitive only in the boundaries its callPrimitives entry lists", () => {

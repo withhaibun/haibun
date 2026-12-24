@@ -7,6 +7,8 @@ import {
 	USES_IO_PRIMITIVE,
 	RUNS_THROUGH_A_SHELL,
 	shellCommandFindings,
+	STARTS_WITHOUT_ENV,
+	unstatedEnvFindings,
 	IMPORTS_OUTSIDE_IMPORTERS,
 	IMPORTS_OUTSIDE_VALUES,
 	IMPORTS_THE_NAMESPACE,
@@ -110,6 +112,23 @@ describe("a use of an I/O primitive", () => {
 	it("names the adapters a baseline records for each primitive", () => {
 		const recorded = { [ADAPTER]: { [`${USES_IO_PRIMITIVE} ${IO_PRIMITIVE.fetch}`]: 1 }, [OTHER]: { [`${USES_IO_PRIMITIVE} ${IO_PRIMITIVE.fetch}`]: 2, "another finding": 1 } };
 		expect(ioAdaptersIn(recorded)).toBe(`${IO_PRIMITIVE.fetch} in ${[ADAPTER, OTHER].sort().join(", ")}`);
+	});
+});
+
+describe("a program a source starts", () => {
+	const startedIn = (text: string): string[] =>
+		unstatedEnvFindings(new Map([[PIPELINE, ts.createSourceFile(PIPELINE, text, ts.ScriptTarget.Latest, true)]])).map(({ finding, line }) => `${line}: ${finding}`);
+
+	it("is found where the call that starts it doesn't state its env, by the name the file gives the function", () => {
+		const text =
+			'import { execFile, execFileSync as run, spawn } from "node:child_process";\nconst git = promisify(execFile);\nrun("npm", ["link"]);\nspawn(file, args, { detached: true });\ngit("git", args, { cwd });\n';
+		expect(startedIn(text)).toEqual([`3: ${STARTS_WITHOUT_ENV}: run`, `4: ${STARTS_WITHOUT_ENV}: spawn`, `5: ${STARTS_WITHOUT_ENV}: git`]);
+	});
+
+	it("isn't found where the call states its env, or where the function isn't one of child_process", () => {
+		const text =
+			'import { fork, spawn } from "child_process";\nimport { run } from "./run.js";\nspawn(file, args, { env });\nfork(file, args, { env: shellEnvironment() });\nrun(file, args);\n';
+		expect(startedIn(text)).toEqual([]);
 	});
 });
 

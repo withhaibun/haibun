@@ -9,6 +9,7 @@ import * as nodePath from "path";
 import { createRequire } from "module";
 import * as z from "zod";
 
+import { shellEnvironment } from "../../lib/actuality/domains/held-module-options.js";
 import { itemAt } from "../../lib/domains/item-at.js";
 import { errorDetail, type TCommand } from "../../lib/domains/util.js";
 import type { TRenderedAudioMap, TSpeech } from "../ports.js";
@@ -164,7 +165,7 @@ function copyPreRenderedAudio(dir: string, renderedAudio: TRenderedAudioMap, tra
 function playAudioFile(audioPath: string): Promise<void> {
 	return new Promise((resolve, reject) => {
 		try {
-			const proc = spawn("ffplay", ["-nodisp", "-autoexit", audioPath], { stdio: ["ignore", "pipe", "pipe"], detached: false });
+			const proc = spawn("ffplay", ["-nodisp", "-autoexit", audioPath], { stdio: ["ignore", "pipe", "pipe"], detached: false, env: shellEnvironment() });
 
 			proc.on("close", (code) => {
 				if (code === 0) {
@@ -185,7 +186,7 @@ function playAudioFile(audioPath: string): Promise<void> {
 
 function doExec({ executable, args }: TCommand, throwOnError: boolean): string {
 	try {
-		const stdout = execFileSync(executable, [...args], { encoding: "utf8", stdio: "pipe" }).toString();
+		const stdout = execFileSync(executable, [...args], { encoding: "utf8", stdio: "pipe", env: shellEnvironment() }).toString();
 		return stdout.trim();
 	} catch (error) {
 		let stderr = "";
@@ -199,7 +200,7 @@ function doExec({ executable, args }: TCommand, throwOnError: boolean): string {
 }
 
 function doSpawn({ executable, args }: TCommand) {
-	const captureProc = spawn(executable, [...args], { detached: true, stdio: "ignore" });
+	const captureProc = spawn(executable, [...args], { detached: true, stdio: "ignore", env: shellEnvironment() });
 	captureProc.unref();
 }
 

@@ -6,12 +6,13 @@
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import * as z from "zod";
+import { shellEnvironment } from "@haibun/core/lib/actuality/domains/held-module-options.js";
 import { endpointFetch } from "@haibun/core/lib/transport/adapters/endpoint-fetch.js";
 import type { TContainers } from "../ports.js";
 import { CONTAINER_ENGINE, CONTAINER_LABEL, CONTAINER_READY } from "../domains/containers.js";
 
 /** Runs a program with its arguments, killed after `timeout`, and returns what it wrote to its output. */
-type TRunFile = (file: string, args: string[], options: { encoding: "utf-8"; timeout: number }) => Promise<{ stdout: string }>;
+type TRunFile = (file: string, args: string[], options: { encoding: "utf-8"; timeout: number; env: NodeJS.ProcessEnv }) => Promise<{ stdout: string }>;
 /** Node's run of a program, which the composition root passes the adapter. */
 export const runFile: TRunFile = promisify(execFile);
 /** How long a `docker` command that doesn't pull an image waits before it is killed. */
@@ -41,7 +42,7 @@ const orMissing =
 /** Runs `docker` with `args` by `run`, killed after `timeoutMs`, or throws what it wrote to its error output. */
 async function docker(run: TRunFile, args: string[], timeoutMs: number): Promise<{ stdout: string }> {
 	try {
-		const { stdout } = await run(CONTAINER_ENGINE, args, { encoding: "utf-8", timeout: timeoutMs });
+		const { stdout } = await run(CONTAINER_ENGINE, args, { encoding: "utf-8", timeout: timeoutMs, env: shellEnvironment() });
 		return { stdout };
 	} catch (err) {
 		const { message, stderr } = DockerFailureSchema.parse(err);

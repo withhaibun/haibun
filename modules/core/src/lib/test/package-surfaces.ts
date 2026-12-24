@@ -200,22 +200,59 @@ const SHELL_RUNNERS = new Set(["exec", "execSync"]);
 /** The finding of a command a shell reads, where a path or a name with a space or a metacharacter changes the command. */
 export const RUNS_THROUGH_A_SHELL = "runs a command through a shell";
 
+/** The names a statement imports from `child_process`, each as the module exports it and as the file names it. */
+function childProcessImports(node: ts.Node): { imported: string; local: string; line: number }[] {
+	if (!ts.isImportDeclaration(node) || !ts.isStringLiteral(node.moduleSpecifier) || !CHILD_PROCESS_MODULES.has(node.moduleSpecifier.text)) return [];
+	const bindings = node.importClause?.namedBindings;
+	if (bindings === undefined || !ts.isNamedImports(bindings)) return [];
+	return bindings.elements.map((element) => ({ imported: (element.propertyName ?? element.name).text, local: element.name.text, line: lineOf(element) }));
+}
+
 /** Returns each import of a function of `child_process` that runs a command line through a shell, and each `shell: true` a call
  *  states, in each source: a command runs as an executable and an argument array. */
 export function shellCommandFindings(sources: TSources): TFound[] {
 	return [...sources.entries()].flatMap(([file, source]) => {
 		const found: TFound[] = [];
 		const visit = (node: ts.Node): void => {
-			if (ts.isImportDeclaration(node) && ts.isStringLiteral(node.moduleSpecifier) && CHILD_PROCESS_MODULES.has(node.moduleSpecifier.text)) {
-				const bindings = node.importClause?.namedBindings;
-				if (bindings !== undefined && ts.isNamedImports(bindings))
-					for (const element of bindings.elements) {
-						const imported = (element.propertyName ?? element.name).text;
-						if (SHELL_RUNNERS.has(imported)) found.push({ file, finding: `${RUNS_THROUGH_A_SHELL}: imports ${imported}`, line: lineOf(element) });
-					}
-			}
+			for (const { imported, line } of childProcessImports(node))
+				if (SHELL_RUNNERS.has(imported)) found.push({ file, finding: `${RUNS_THROUGH_A_SHELL}: imports ${imported}`, line });
 			if (ts.isPropertyAssignment(node) && ts.isIdentifier(node.name) && node.name.text === "shell" && node.initializer.kind === ts.SyntaxKind.TrueKeyword)
 				found.push({ file, finding: `${RUNS_THROUGH_A_SHELL}: states shell: true`, line: lineOf(node) });
+			ts.forEachChild(node, visit);
+		};
+		visit(source);
+		return found;
+	});
+}
+
+/** The functions of `child_process` that start a program. */
+const PROGRAM_STARTERS = new Set([...SHELL_RUNNERS, "execFile", "execFileSync", "fork", "spawn", "spawnSync"]);
+
+/** The finding of a program that starts with this process's whole environment, which holds what a launcher handed this process alone, such as the
+ *  descriptor of its events. */
+export const STARTS_WITHOUT_ENV = "starts a program without stating its env";
+
+/** Returns each call of a function of `child_process`, by the name the file imports it under or gives what `promisify` makes of it, whose options don't
+ *  state `env`, in each source. */
+export function unstatedEnvFindings(sources: TSources): TFound[] {
+	const statesEnv = (options: ts.Expression): boolean =>
+		ts.isObjectLiteralExpression(options) && options.properties.some(({ name }) => name !== undefined && ts.isIdentifier(name) && name.text === "env");
+	return [...sources.entries()].flatMap(([file, source]) => {
+		const found: TFound[] = [];
+		const starters = new Set<string>();
+		const isStarter = (node: ts.Expression): boolean => ts.isIdentifier(node) && starters.has(node.text);
+		const visit = (node: ts.Node): void => {
+			for (const { imported, local } of childProcessImports(node)) if (PROGRAM_STARTERS.has(imported)) starters.add(local);
+			if (
+				ts.isVariableDeclaration(node) &&
+				ts.isIdentifier(node.name) &&
+				node.initializer !== undefined &&
+				ts.isCallExpression(node.initializer) &&
+				node.initializer.arguments.some(isStarter)
+			)
+				starters.add(node.name.text);
+			if (ts.isCallExpression(node) && isStarter(node.expression) && !node.arguments.some(statesEnv))
+				found.push({ file, finding: `${STARTS_WITHOUT_ENV}: ${node.expression.getText(source)}`, line: lineOf(node) });
 			ts.forEachChild(node, visit);
 		};
 		visit(source);
