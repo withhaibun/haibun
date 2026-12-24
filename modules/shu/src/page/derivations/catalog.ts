@@ -439,3 +439,7 @@ export const typesOfClass = (persisted: Readonly<Record<string, Pick<THypermedia
 	Object.values(persisted)
 		.filter(({ subClassOf }) => subClassOf.includes(iri))
 		.map(({ label }) => label);
+
+/** Returns the types at the other end of each edge of `concern` whose relation is one of `rels` or beneath one. */
+export const typesAlong = ({ edges }: Pick<THypermediaConcern, "edges">, rels: readonly string[]): string[] =>
+	Object.values(edges).flatMap(({ rel, targets }) => (rels.some((upper) => isSubPropertyOf(rel, upper)) ? targets : []));

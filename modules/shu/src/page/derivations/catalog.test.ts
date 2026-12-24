@@ -4,8 +4,9 @@ import { mapDefinitionsToDomains } from "@haibun/core/lib/domains/domains.js";
 import { noteDomainDefinition } from "@haibun/core/lib/domains/resources.js";
 import { seqPathDomainDefinition } from "@haibun/core/lib/seq-path.js";
 import { RECORDED_STATUS } from "@haibun/core/lib/domains/protocol.js";
-import { catalogOf, edgeSubSearchRanges, enumValuesIn, rangeOf, categoryFields, uiDeclarationOfComponent, type TCatalogSource } from "./catalog.js";
+import { catalogOf, edgeSubSearchRanges, enumValuesIn, rangeOf, categoryFields, typesAlong, uiDeclarationOfComponent, type TCatalogSource } from "./catalog.js";
 import { catalogOf as specCatalog } from "../../test/catalog-fixture.js";
+import { LinkRelations } from "@haibun/core/lib/domains/link-relations.js";
 import { resolveOrigin } from "@haibun/core/lib/adapters/source-files.js";
 
 const sourceOf = (concerns: TCatalogSource["concerns"]): TCatalogSource => ({ concerns, domains: {} });
@@ -106,5 +107,18 @@ describe("the records an edge reaches, as a sub-search field", () => {
 	it("offers no sub-search for an edge that may reach more than one record type", () => {
 		expect(categoryFields(catalog, "Action")).not.toContain("cites");
 		expect(edgeSubSearchRanges(catalog, "Action")).not.toHaveProperty("cites");
+	});
+});
+
+describe("the types a view reads with a type it shows", () => {
+	const edge = (rel: string, target: string) => ({ rel, term: rel, targets: [target], open: false });
+
+	it("are those of each edge beneath a relation the view reads, whatever the edge's name", () => {
+		const edges = {
+			repeatsBy: edge(LinkRelations.EVENT_SCHEDULE.rel, "Schedule"),
+			requires: edge(LinkRelations.REQUIRES.rel, "Task"),
+			about: edge(LinkRelations.CONTEXT.rel, "Topic"),
+		};
+		expect(typesAlong({ edges }, [LinkRelations.EVENT_SCHEDULE.rel, LinkRelations.INTERVAL_AFTER.rel])).toEqual(["Schedule", "Task"]);
 	});
 });

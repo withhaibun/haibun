@@ -20,7 +20,8 @@ import type { TPageRefusal } from "../../domains/refusal.js";
 import { errorDetail } from "@haibun/core/lib/domains/util.js";
 import { extractQuadsFromEvents } from "@haibun/core/lib/steps/derivations/quad-events.js";
 import { QuadSchema, type TCluster, type TQuad } from "@haibun/core/lib/quad-types.js";
-import { getConcernCatalog, getRels, typeGroups, getEdgeRanges, hasCatalog } from "../../controllers/catalog-controller.js";
+import { getConcernCatalog, getRels, typeGroups, hasCatalog } from "../../controllers/catalog-controller.js";
+import { typesAlong } from "../../derivations/catalog.js";
 import { DEFAULT_PER_TYPE_LIMIT, MAX_PER_TYPE_LIMIT } from "../domains/snapshot.js";
 import { GraphDataController, currentSnapshot, mergeIntoSnapshots } from "../controllers/graph-data-controller.js";
 import { SubjectController } from "../../controllers/subject-controller.js";
@@ -438,7 +439,8 @@ export abstract class ShuClusteredGraphView<T extends z.ZodObject<typeof cluster
 		// What a shown record generated, such as a task's commits, and the schedule it repeats by are read with it: a calendar reads their times,
 		// whether or not their types are shown.
 		const readWith = [LinkRelations.GENERATED.rel, LinkRelations.EVENT_SCHEDULE.rel];
-		const visibleTypes = [...new Set([...shown, ...shown.flatMap((type) => readWith.flatMap((rel) => getEdgeRanges(type)?.[rel] ?? []))])];
+		const { persisted } = getConcernCatalog();
+		const visibleTypes = [...new Set([...shown, ...shown.flatMap((type) => (persisted[type] === undefined ? [] : typesAlong(persisted[type], readWith)))])];
 		return { hidden, visibleTypes: visibleTypes.length > 0 ? visibleTypes : undefined };
 	}
 

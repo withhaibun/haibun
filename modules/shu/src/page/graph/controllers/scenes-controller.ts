@@ -10,6 +10,7 @@ import * as z from "zod";
 import { AccessLevelSchema, isSubPropertyOf, LinkRelations, RESOURCE_LABEL, type AccessLevel } from "@haibun/core/lib/domains/resources.js";
 import { sceneRecord, sceneType, scenesOf, type TScene, type TSceneState } from "../derivations/scenes.js";
 import {
+	concernOfType,
 	fromActorEdgeLabels,
 	getEdgeRanges,
 	getConcernCatalog,
@@ -30,7 +31,7 @@ import { callStep, listRecords } from "../../controllers/read-controller.js";
 import { EARL_TEST_CRITERION, type NAMESPACE } from "@haibun/core/lib/domains/vocabularies.js";
 import { BUILT_IN_SCENE } from "@haibun/core/lib/domains/record-labels.js";
 import { iriIn, namespacesOfType } from "@haibun/core/lib/domains/context-terms.js";
-import { typesOfClass } from "../../derivations/catalog.js";
+import { typesAlong, typesOfClass } from "../../derivations/catalog.js";
 import { OPEN_ADDRESS, type TPageRefusal } from "../../domains/refusal.js";
 import { pageConcern } from "../../../domains/concern-targets.js";
 import { VIEW, type ViewType } from "../domains/views.js";
@@ -189,7 +190,10 @@ export function sceneTypes(rule: TSceneRule): string[] {
 		into.length === 0
 			? []
 			: declared.filter((label) =>
-					edgeEntriesOf(label).some(([edge, targets]) => targets.some((t) => seedSet.has(t)) && into.some((r) => isSubPropertyOf(getFieldRel(label, edge) ?? "", r.rel))),
+					typesAlong(
+						concernOfType(label),
+						into.map(({ rel }) => rel),
+					).some((type) => seedSet.has(type)),
 				);
 	const { kindOf } = rule.reach;
 	const kinds = seeds.length === 0 || kindOf === undefined ? [] : typesOfClass(getConcernCatalog().persisted, kindOf);
