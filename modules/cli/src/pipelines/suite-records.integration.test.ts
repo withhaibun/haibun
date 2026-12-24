@@ -4,12 +4,10 @@
  * reached. A later run opens the same file, so a reader of the file after the runs end reads the records of each.
  */
 import { execFileSync } from "node:child_process";
-import { EventEmitter } from "node:events";
 import nodeFS from "node:fs";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { PassThrough } from "node:stream";
-import type { TSupervisedChild } from "../ports.js";
+import { endingChild } from "../test/children.js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { CAUSE, READ_AS_STARTED, type TCause, type TEndedTrace } from "@haibun/core/lib/actuality/domains/feature-trace.js";
 import { SEQ_PATH_EDGE, SEQ_PATH_FIELD } from "@haibun/core/lib/actuality/domains/seq-path.js";
@@ -116,18 +114,7 @@ function aSuite(): { suite: string; config: string; store: string } {
 /** Runs the suite `suite` through the cli, as `haibun-cli e2e.json` does, with a supervisor whose child of each config writes the events of
  *  RUN_OF_A_WAYPOINT and exits 0, opening the repository's store through `recordsStore`. */
 async function runTheSuite(suite: string, recordsStore = cliPorts().recordsStore): Promise<number> {
-	vi.spyOn(supervisorPorts.processes, "forkCli").mockImplementation(() => {
-		const [events, stdout, stderr] = [new PassThrough(), new PassThrough(), new PassThrough()];
-		const child = Object.assign(new EventEmitter(), { events, stdout, stderr, exitCode: null, signalCode: null }) as unknown as TSupervisedChild;
-		setImmediate(() => {
-			events.end(RUN_OF_A_WAYPOINT);
-			stdout.end();
-			stderr.end();
-			child.emit("exit", 0);
-			events.once("close", () => setImmediate(() => child.emit("close", 0)));
-		});
-		return child;
-	});
+	vi.spyOn(supervisorPorts.processes, "forkCli").mockImplementation(() => endingChild([["events", RUN_OF_A_WAYPOINT]], 0));
 	vi.spyOn(supervisorPorts.processes, "print").mockImplementation(() => undefined);
 	const printed = vi.spyOn(console, "info").mockImplementation(() => undefined);
 	printed.mockClear();

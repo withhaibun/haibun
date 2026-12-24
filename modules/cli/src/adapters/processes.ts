@@ -7,7 +7,7 @@ import { fork, type StdioOptions } from "node:child_process";
 import { createRequire } from "node:module";
 import readline from "node:readline";
 import { Readable } from "node:stream";
-import { superviseChild, terminate } from "@haibun/core/lib/adapters/owned-children.js";
+import { hasEnded, superviseChild, terminate } from "@haibun/core/lib/adapters/owned-children.js";
 import { describePortOccupant, PROBE_TIMEOUT_MS } from "@haibun/core/lib/adapters/port-occupant.js";
 import { packageLocation } from "@haibun/core/lib/adapters/workspace-lib.js";
 import type { TEventSink } from "@haibun/core/lib/steps/ports.js";
@@ -54,5 +54,6 @@ export const processes: TProcesses = {
 			if (from !== null) readline.createInterface({ input: from }).on("line", (line) => to.write(`${label} ${line}\n`));
 	},
 	terminate,
+	hasEnded,
 	occupant: (port) => describePortOccupant(port, PROBE_TIMEOUT_MS),
 };

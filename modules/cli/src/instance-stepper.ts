@@ -231,9 +231,9 @@ type TBases = { dir: string; config: string; bases: string[] };
 /** A launch: the bases, port and host id of an instance, and the variables its child receives beside those runEnvironment passes, which
  *  name a space's own TMPDIR. */
 type TLaunch = TBases & { port: number; hostId: number; own: NodeJS.ProcessEnv };
-/** A space this process provisioned: its record, the launch of its instance, when it last began serving, in ms, and the listener that
- *  holds its port while it is stopped. */
-type TSpaceHeld = { space: TPeerSpace; launch: TLaunch; servingSince: number; listener: TWakeListener | null; stopping: Promise<void> | null };
+/** A space this process provisioned: its record, the launch of its instance, when it last began serving, in ms, the listener that
+ *  holds its port while it is stopped, and its start or stop in progress. */
+type TSpaceHeld = { space: TPeerSpace; launch: TLaunch; servingSince: number; listener: TWakeListener | null; moving: Promise<unknown> | null };
 
 /** The fields of a start or a call of a run or an instance, which its refusals name. */
 const RUN_FIELD = { where: "where", from: "from", port: "port", run: "run" } as const;
@@ -267,8 +267,8 @@ async function begins(origin: string): Promise<THandshake | undefined> {
 }
 
 /** The message for an instance whose child exited before it served, with the output the child wrote where it wrote any. */
-export const instanceExitedRefusal = (dir: string, code: number | null, shown: string): string =>
-	`instance at ${dir} exited with code ${code} before it was ready to serve. Correct the cause shown in its error output${shown}`;
+export const instanceExitedRefusal = (dir: string, ended: number | string, shown: string): string =>
+	`instance at ${dir} ${typeof ended === "number" ? "exited with code" : "was ended by"} ${ended} before it was ready to serve. Correct the cause shown in its error output${shown}`;
 /** The message for an instance whose step failed before it served, which names the step. */
 export const instanceFailedRefusal = (dir: string, failed: string): string =>
 	`instance at ${dir} failed at ${failed} before it was ready to serve. Correct that step, then start the instance again`;
@@ -293,6 +293,15 @@ export const instanceUnheldRefusal = (port: number): TCausedRefusal => ({
 });
 /** The message for a port held by a process other than a haibun host, with what answers there. */
 export const portInUseRefusal = (port: number, answering: string): string => `port ${port} is already in use: ${answering}. Stop the process on that port, or choose another port`;
+/** Runs `within` with `name` in `names`, which another start of the same name reads before it first awaits, and takes it out at the end. */
+async function reserving<T>(names: Set<string>, name: string, within: () => Promise<T>): Promise<T> {
+	names.add(name);
+	try {
+		return await within();
+	} finally {
+		names.delete(name);
+	}
+}
 /** The refusal of a start whose directory holds no config file. */
 export const configMissingRefusal = (config: string): TCausedRefusal =>
 	fieldRefusal(RUN_FIELD.where, `the config ${config} doesn't exist. Give the path of a config file, or of a directory that contains a config.json`);
@@ -301,7 +310,8 @@ export const configMissingRefusal = (config: string): TCausedRefusal =>
  *  or its features ended without its handshake stating that it serves. `said` holds its error output. */
 function stoppedBeforeServing(dir: string, child: ChildProcess, { actuality, unread }: TRunOutcome, said: RunTail): string | undefined {
 	const shown = [said.since(0).output, unread === undefined ? "" : unreadEventSaid(unread)].map((text) => (text === "" ? "" : `\n${text}`)).join("");
-	if (child.exitCode !== null) return instanceExitedRefusal(dir, child.exitCode, shown);
+	const ended = child.exitCode ?? child.signalCode;
+	if (ended !== null) return instanceExitedRefusal(dir, ended, shown);
 	const failed = firstFailure(actuality);
 	if (failed !== undefined) return instanceFailedRefusal(dir, failed);
 	if (actualityEnded(actuality)) return instanceFeaturesEndedRefusal(dir, shown);
@@ -317,15 +327,22 @@ const runStopped = (held: TRun): string | undefined =>
 export const untrackedPlaceRefusal = (doing: string, named: string): string =>
 	`${doing}: git doesn't track every file a run reads from ${named}, and starting from it runs the code its config names, which requires ${WRITE_FILES_ACTION}. Add them to its repository`;
 
-/** Returns `place`, which `named` names. Throws where git doesn't track what a run would read there, and the call in progress has a caller
- *  that may not write the host's files, since that caller could have had another step write it there. The refusal states `named` alone, so
- *  that caller doesn't learn from it whether the host has the place, or where. The export of an installed package is
- *  taken as it is; one of a workspace's own package is judged as a path is. */
+/** Returns the place `named` names, which `locate` finds. Throws where git doesn't track what a run would read there, and the call in progress has a
+ *  caller that may not write the host's files, since that caller could have had another step write it there. The refusal states `named` alone, and is
+ *  the one a place that isn't found gives that caller too, so it doesn't learn whether the host has the place or a package, or where. The export of an
+ *  installed package is taken as it is; one of a workspace's own package is judged as a path is. */
 // C-DECISION: the action that writes the host's files admits a place git doesn't track, since its holder can change a config that git tracks. A
 // feature of this process holds the action, so a run from a temporary directory needs nothing more.
-function admittedPlace(world: TWorld, doing: string, named: string, place: string): string {
-	if (namesPackage(named) && supervisorPorts.isInstalledPlace(place)) return place;
-	if (!supervisorPorts.isTrackedPlace(place)) requireHeld(world, WRITE_FILES_ACTION, untrackedPlaceRefusal(doing, named));
+function admittedPlace(world: TWorld, doing: string, named: string, locate: () => string): string {
+	const refused = () => requireHeld(world, WRITE_FILES_ACTION, untrackedPlaceRefusal(doing, named));
+	let place: string;
+	try {
+		place = locate();
+	} catch (e) {
+		refused();
+		throw e;
+	}
+	if (!(namesPackage(named) && supervisorPorts.isInstalledPlace(place)) && !supervisorPorts.isTrackedPlace(place)) refused();
 	return place;
 }
 
@@ -335,17 +352,16 @@ function admittedPlace(world: TWorld, doing: string, named: string, place: strin
  *  `doing` as the prefix when the config isn't there. */
 function configIn(world: TWorld, doing: string, where: string): TBases {
 	const [first, ...libraries] = basesFrom(where);
-	const config = locatedConfig(String(first), process.cwd());
-	const dir = path.dirname(config);
 	// The place is admitted before it is looked for, so a refused caller doesn't learn whether the host has a file.
-	admittedPlace(world, doing, String(first), config);
+	const config = admittedPlace(world, doing, String(first), () => locatedConfig(String(first), process.cwd()));
+	const dir = path.dirname(config);
 	if (!supervisorPorts.fs.existsSync(config)) throw refusalError(configMissingRefusal(config));
 	return {
 		dir,
 		config,
 		bases: [
-			admittedPlace(world, doing, String(first), dir),
-			...libraries.map((library) => admittedPlace(world, doing, library, locatedBase(library, namesPackage(library) ? dir : process.cwd()))),
+			admittedPlace(world, doing, String(first), () => dir),
+			...libraries.map((library) => admittedPlace(world, doing, library, () => locatedBase(library, namesPackage(library) ? dir : process.cwd()))),
 		],
 	};
 }
@@ -354,12 +370,11 @@ function configIn(world: TWorld, doing: string, where: string): TBases {
  *  extends and which isn't run itself, and its directory, which holds the features each space runs. Throws where it isn't a config file
  *  that is there. */
 function templateIn(world: TWorld, template: string): TBases {
-	const config = locatedBase(template, process.cwd());
-	admittedPlace(world, "provision the space", template, config);
+	const config = admittedPlace(world, "provision the space", template, () => locatedBase(template, process.cwd()));
 	if (!config.endsWith(JSON_FILE) || !supervisorPorts.fs.existsSync(config))
 		throw new Error(`provision the space: the template ${config} isn't an existing .json config file. Give the path of the template's config file`);
 	const dir = path.dirname(config);
-	return { dir, config, bases: [admittedPlace(world, "provision the space", template, dir)] };
+	return { dir, config, bases: [admittedPlace(world, "provision the space", template, () => dir)] };
 }
 
 export default class InstanceStepper extends AStepper implements IHasCycles, IHasOptions {
@@ -423,6 +438,8 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 	protected runs = new Map<string, TRun>();
 	/** The names of the runs that startRun is starting, which hold their names and their places among MAX_RUNNING until each forks or is refused. */
 	private readonly starting = new Set<string>();
+	/** The names of the spaces whose directories are being written, which no other provision takes and no request wakes. */
+	private readonly provisioning = new Set<string>();
 	/** The key this process gave its last run. */
 	private lastKey = 0;
 	/** The files of the roots the configs of a suite hash, which each config of the suite shares. */
@@ -449,7 +466,7 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 		return held;
 	}
 	/** getConcerns declares the instance, space and run domains, EARL's, whose assertions state a run's results, and the `spaces` ticker.
-	 *  endFeature moves each serving space to stopping, terminates every child, closes each space's wake listener and releases the sign-ins
+	 *  endFeature gives up each space, terminates every child, waits for a space's start or stop, closes each space's wake listener and releases the sign-ins
 	 *  when the feature closes. */
 
 	cycles: IStepperCycles = {
@@ -485,18 +502,17 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 		}),
 		endFeature: async (endFeature?: TEndFeature) => {
 			if (!endFeature?.shouldClose) return;
-			// A serving space is stopping before its child is terminated, so the child's exit doesn't hold the space's port for a wake.
-			for (const held of this.spaces.values()) this.moveSpace(held, SPACE_EVENT.stop);
-			await Promise.all([
-				...this.children.map(({ child }) => supervisorPorts.processes.terminate(child)),
-				...[...this.runs.values()].map((r) => supervisorPorts.processes.terminate(r.child)),
-				...[...this.spaces.values()].flatMap(({ listener }) => (listener === null ? [] : [listener.close()])),
-			]);
+			const spaces = [...this.spaces.values()];
+			// A space this process no longer holds doesn't start, write its record or listen on its port, whatever its child's exit ends.
+			this.spaces.clear();
+			await Promise.all([...this.children, ...this.runs.values()].map(({ child }) => supervisorPorts.processes.terminate(child)));
+			// The caller of a start or a stop reports how it ended, so this waits for its end alone.
+			await Promise.allSettled(spaces.map(({ moving }) => moving));
+			await Promise.all(spaces.map((held) => this.endWake(held)));
 			for (const origin of this.signedInAt) instanceSignIns.release(origin);
 			this.signedInAt.clear();
 			this.children = [];
 			this.runs.clear();
-			this.spaces.clear();
 		},
 	};
 
@@ -600,7 +616,7 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 					const runHost = standing ? hostId : DEFAULT_HOST_ID;
 					// A run's starting directory determines how its relative paths resolve, so the caller passes it, or the config whose directory it
 					// is. An empty `from` uses this process's directory.
-					const cwd = from ? admittedPlace(this.getWorld(), "start run", from, path.dirname(locatedConfig(from, process.cwd()))) : process.cwd();
+					const cwd = from ? admittedPlace(this.getWorld(), "start run", from, () => path.dirname(locatedConfig(from, process.cwd()))) : process.cwd();
 					// A port above zero makes a run addressable. A standing run also gets STAY, so its endpoint stays up after its features finish.
 					// Port 0 leaves a run on the ports its features declare. A feature that asserts a default port needs port 0. A run that isn't
 					// standing ends when its features end.
@@ -728,7 +744,7 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 		}
 		const { held } = started;
 		// The child's streams close after it exits, so its last output is read, and the records of its last moves written, once they close.
-		if (held.child.exitCode === null && held.child.signalCode === null) await new Promise((resolve) => held.child.once("close", resolve));
+		if (!supervisorPorts.processes.hasEnded(held.child)) await new Promise((resolve) => held.child.once("close", resolve));
 		this.runs.delete(label);
 		const unread = held.outcome.unread === undefined ? undefined : unreadEventSaid(held.outcome.unread);
 		const incomplete = await held.writing.then(
@@ -752,24 +768,22 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 	private async startRun(asked: TRunRequest): Promise<TStarted> {
 		const refusal = this.runs.has(asked.run) || this.starting.has(asked.run) ? runHeldRefusal(asked.run) : this.runningRefusal();
 		if (refusal !== undefined) return notStartedFor(refusal);
-		this.starting.add(asked.run);
-		try {
-			return await this.forkedRun(asked);
-		} finally {
-			this.starting.delete(asked.run);
-		}
+		return await reserving(this.starting, asked.run, () => this.forkedRun(asked));
+	}
+
+	/** Returns the refusal of a start on `port` where a process already responds there, which describes that process. A child given its port fails at
+	 *  boot, and the other process would be taken for the child. Port 0 leaves a run on the ports its features declare. */
+	private async occupiedRefusal(port: number): Promise<TFieldRefusal | undefined> {
+		const answering = port > 0 ? await supervisorPorts.processes.occupant(port) : undefined;
+		return answering === undefined ? undefined : fieldRefusal(RUN_FIELD.port, portInUseRefusal(port, answering));
 	}
 
 	/** Forks the CLI with the command line `args` from `cwd`, and doesn't await the child. This process supervises the child, and readRun
 	 *  reads its output. It doesn't fork where --once finds each feature current, or, where `refusesRepeat` holds, where the features have
 	 *  a recorded outcome against their present dependencies, and returns why with the exit status the run takes. */
 	private async forkedRun({ run, args, cwd, port, standing, hostId, env: given, refusesRepeat, label, hashed }: TRunRequest): Promise<TStarted> {
-		// A run given a port in use fails at boot, and its own output holds the EADDRINUSE error. This refusal describes
-		// the process on the port and the remedy instead.
-		if (port > 0) {
-			const answering = await supervisorPorts.processes.occupant(port);
-			if (answering) return notStartedFor(fieldRefusal(RUN_FIELD.port, portInUseRefusal(port, answering)));
-		}
+		const occupied = await this.occupiedRefusal(port);
+		if (occupied !== undefined) return notStartedFor(occupied);
 		if (!supervisorPorts.fs.existsSync(cwd)) return notStartedFor(fieldRefusal(RUN_FIELD.from, `the starting directory ${cwd} doesn't exist`));
 		// A run's key names the child's actuality and each of its actuality features, so this process writes the records of
 		// the actuality's levels under the names the child's own records take. A key is the time a run started, later than
@@ -1052,8 +1066,13 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 		});
 	}
 
-	private async launch(launch: TLaunch, space: string | null): Promise<TLaunched> {
+	/** Forks an instance and waits until it serves. The instance of a space that this process no longer holds isn't forked. */
+	private async launch(launch: TLaunch, space: TSpaceHeld | null): Promise<TLaunched> {
 		const { dir, config, bases, port, hostId, own } = launch;
+		const occupied = await this.occupiedRefusal(port);
+		if (occupied !== undefined) return occupied;
+		if (space !== null && !this.holdsSpace(space))
+			return fieldRefusal(SPACE_FIELD.space, `the feature that provisioned the space ${space.space.name} has ended, so the space doesn't start`);
 		// The child inherits this process's environment with its own port, so it can't read the launcher's port from it.
 		// This process passes the launcher's origin as LAUNCHED_FROM in HAIBUN_ENV. A launched instance reads it as
 		// $LAUNCHED_FROM$ to mount the launcher's store and report to the launcher without naming a port in its source. The
@@ -1074,7 +1093,7 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 		// The child's actuality holds the step that fails before it serves.
 		const outcome = emptyOutcome();
 		child.events.on("data", (data) => void readRunEvents(outcome, String(data)));
-		this.children.push({ child, label: `${dir} host ${hostId}`, launch, space });
+		this.children.push({ child, label: `${dir} host ${hostId}`, launch, space: space === null ? null : space.space.name });
 
 		// The child reads the config its command line names, which a space's config names beside its template's directory.
 		this.holdSignInAt(port, signInOf(supervisorPorts, [config], dir, env));
@@ -1099,9 +1118,10 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 		const spacesDir = getStepperOption(this, SPACES_DIR, this.getWorld().moduleOptions);
 		if (spacesDir === undefined) return refusedResult(fieldRefusal(SPACES_DIR, SPACES_DIR_UNSTATED));
 		const held = this.spaces.get(request.name);
-		if (held !== undefined && held.space.status !== SPACE_STATUS.stopped)
+		const state = this.provisioning.has(request.name) ? SPACE_STATUS.provisioned : held?.space.status;
+		if (state !== undefined && state !== SPACE_STATUS.stopped)
 			return actionRefused(
-				{ cause: REFUSAL_CAUSE.lifecycle, record: { persistedAs: PEER_SPACE_LABEL, id: request.name }, state: held.space.status, requires: [SPACE_STATUS.stopped] },
+				{ cause: REFUSAL_CAUSE.lifecycle, record: { persistedAs: PEER_SPACE_LABEL, id: request.name }, state, requires: [SPACE_STATUS.stopped] },
 				{ do: REMEDY.edit, field: SPACE_FIELD.space },
 			);
 		let bases: TBases;
@@ -1111,21 +1131,19 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 			if (e instanceof RefusalError) throw e;
 			return spaceRefused(templateUnread(errorDetail(e)));
 		}
-		const provisioned = await provisionSpace(supervisorPorts, request, bases, path.resolve(spacesDir), recordTime(this.getWorld()));
+		const provisioned = await reserving(this.provisioning, request.name, async () => {
+			const written = await provisionSpace(supervisorPorts, request, bases, path.resolve(spacesDir), recordTime(this.getWorld()));
+			if (isSpaceRefusal(written)) return written;
+			if (held !== undefined) await this.endWake(held);
+			const { space, dir, config } = written;
+			const launch = { dir, config, bases: written.bases, port: space.port, hostId: space.hostId, own: { TMPDIR: path.join(dir, SPACE_TMP) } };
+			const provisionedSpace: TSpaceHeld = { space, launch, servingSince: 0, listener: null, moving: null };
+			this.spaces.set(space.name, provisionedSpace);
+			return provisionedSpace;
+		});
 		if (isSpaceRefusal(provisioned)) return spaceRefused(provisioned);
-		await held?.listener?.close();
-		const { space, dir, config } = provisioned;
-		const provisionedSpace: TSpaceHeld = {
-			space,
-			launch: { dir, config, bases: provisioned.bases, port: space.port, hostId: space.hostId, own: { TMPDIR: path.join(dir, SPACE_TMP) } },
-			servingSince: 0,
-			listener: null,
-			stopping: null,
-		};
-		this.spaces.set(space.name, provisionedSpace);
-		await this.writeSpace(provisionedSpace);
-		const started = await this.startSpace(provisionedSpace);
-		return launchResult(started);
+		await this.writeSpace(provisioned);
+		return launchResult(await this.startSpace(provisioned));
 	}
 
 	/** Stops the space named `name` that this process provisioned: ends its instance where it serves, and doesn't listen on its port
@@ -1135,7 +1153,7 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 		const held = this.spaces.get(name);
 		const remedy = { do: REMEDY.edit, field: SPACE_FIELD.space } as const;
 		if (held === undefined) return actionRefused({ cause: REFUSAL_CAUSE.unheld, ref: { persistedAs: PEER_SPACE_LABEL, id: name } }, remedy);
-		if (held.stopping !== null) await held.stopping;
+		if (held.space.status === SPACE_STATUS.stopping) await held.moving;
 		if (await this.endWake(held)) return OK;
 		if (held.space.status !== SPACE_STATUS.serving)
 			return actionRefused(
@@ -1162,15 +1180,37 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 		await runAsInstance(() => this.getWorld().shared.getStore().merge(record));
 	}
 
-	/** Starts the instance of a provisioned or stopped space: it closes the space's wake listener, so the instance binds the port, and
-	 *  launches it from the space's directory. Returns without a start where the space is starting or serving already. A space whose
-	 *  instance doesn't serve is stopped, and its port held for a wake. */
+	/** Whether this process holds `held`, which it does until the feature that provisioned the space ends, or the space is provisioned again. */
+	private holdsSpace(held: TSpaceHeld): boolean {
+		return this.spaces.get(held.space.name) === held;
+	}
+
+	/** Makes a start or a stop of `held`, which the end of its feature waits for. */
+	private async whileMoving<T>(held: TSpaceHeld, move: () => Promise<T>): Promise<T> {
+		const moving = move();
+		held.moving = moving;
+		try {
+			return await moving;
+		} finally {
+			held.moving = null;
+		}
+	}
+
+	/** Starts the instance of a provisioned or stopped space, or returns why it doesn't start: it is starting or serving already, or its instance
+	 *  doesn't serve. */
 	private async startSpace(held: TSpaceHeld): Promise<TLaunched> {
 		if (!this.moveSpace(held, SPACE_EVENT.start))
 			return fieldRefusal(SPACE_FIELD.space, `the space ${held.space.name} is ${held.space.status}, and a space can be started only when it is stopped`);
+		return await this.whileMoving(held, () => this.launchSpace(held));
+	}
+
+	/** Launches the instance of a starting space from its directory, once its wake listener has closed, so the instance binds the port. A space whose
+	 *  instance doesn't serve is stopped, and its port held for a wake. */
+	private async launchSpace(held: TSpaceHeld): Promise<TLaunched> {
 		await this.writeSpace(held);
 		await this.endWake(held);
-		const launched = await this.launch(held.launch, held.space.name);
+		const launched = await this.launch(held.launch, held);
+		if (!this.holdsSpace(held)) return launched;
 		if (isRefused(launched)) {
 			await this.endSpaceChild(held);
 			this.moveSpace(held, SPACE_EVENT.exited);
@@ -1188,7 +1228,7 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 	/** Starts a stopped space on a request to its port. Every request while the space starts finds it starting, so one start serves them all.
 	 *  A request that reaches the port as a stop closes its listener doesn't start the space. */
 	private wake(held: TSpaceHeld): void {
-		if (held.space.status !== SPACE_STATUS.stopped || held.listener === null) return;
+		if (held.space.status !== SPACE_STATUS.stopped || held.listener === null || this.provisioning.has(held.space.name)) return;
 		void this.startSpace(held).then(
 			(launched) => isRefused(launched) && this.getWorld().eventLogger.warn(`the space ${held.space.name} didn't start on a request to its port: ${launched.refused.issue}`),
 			(e: unknown) => this.getWorld().eventLogger.warn(`the space ${held.space.name} didn't start on a request to its port: ${errorDetail(e)}`),
@@ -1197,19 +1237,14 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 
 	/** Stops a serving space: it terminates the space's instance, and holds its port for a wake when `wake` is true. */
 	private async stopSpace(held: TSpaceHeld, wake: boolean): Promise<void> {
-		if (!this.moveSpace(held, SPACE_EVENT.stop)) return;
-		held.stopping = this.endSpace(held, wake);
-		try {
-			await held.stopping;
-		} finally {
-			held.stopping = null;
-		}
+		if (this.moveSpace(held, SPACE_EVENT.stop)) await this.whileMoving(held, () => this.endSpace(held, wake));
 	}
 
 	/** Ends the instance of a stopping space, states the space stopped, and holds its port for a wake when `wake` is true. */
 	private async endSpace(held: TSpaceHeld, wake: boolean): Promise<void> {
 		await this.writeSpace(held);
 		await this.endSpaceChild(held);
+		if (!this.holdsSpace(held)) return;
 		this.moveSpace(held, SPACE_EVENT.exited);
 		await this.writeSpace(held);
 		if (wake) await this.holdWake(held);
@@ -1217,7 +1252,7 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 
 	/** Stops a serving space whose instance exited, and holds its port for a wake. A stop of the space ends its instance itself. */
 	private async spaceExited(held: TSpaceHeld): Promise<void> {
-		if (held.space.status !== SPACE_STATUS.serving) return;
+		if (held.space.status !== SPACE_STATUS.serving || !this.holdsSpace(held)) return;
 		this.children = this.children.filter(({ space }) => space !== held.space.name);
 		this.moveSpace(held, SPACE_EVENT.exited);
 		await this.writeSpace(held);
@@ -1244,6 +1279,7 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 	/** Holds a stopped space's port with a listener that responds 503 with `Retry-After` and wakes the space. A port another process holds
 	 *  isn't held, and a request to it doesn't wake the space. */
 	private async holdWake(held: TSpaceHeld): Promise<void> {
+		if (!this.holdsSpace(held)) return;
 		try {
 			held.listener = await supervisorPorts.wakes.hold(held.space.port, WAKE_RETRY_AFTER_SECONDS, () => this.wake(held));
 		} catch (e) {

@@ -10,7 +10,7 @@ const PEER = { name: "peer", image: "example/peer:1.0.0", environment: { PEER_PO
 /** The end of a feature that closes. */
 const CLOSED: TEndFeature = { featurePath: "/features/peer.feature", shouldClose: true, isLast: true, okSoFar: true, continueAfterError: false, thisFeatureOK: true };
 
-/** A ContainerStepper over ports that hold each call, whose containers serve at once. */
+/** A ContainerStepper over ports that hold each call, whose address responds once a container is started. */
 class HeldContainers extends ContainerStepper {
 	readonly calls: unknown[] = [];
 	engineDown = false;
@@ -20,7 +20,7 @@ class HeldContainers extends ContainerStepper {
 			exec: async (name, command) => (this.calls.push(["exec", name, command]), { stdout: command.join(" ") }),
 			remove: async (name) => void this.calls.push(["remove", name]),
 			labelsOf: async () => undefined,
-			succeeds: async () => true,
+			succeeds: async () => this.calls.length > 0,
 			engineVersion: async () => (this.engineDown ? Promise.reject(new Error("the engine is down")) : "29.0.0"),
 		},
 		clock: { now: () => 0, wait: async () => undefined },

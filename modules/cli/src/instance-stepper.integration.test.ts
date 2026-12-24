@@ -17,6 +17,7 @@ import type { z } from "zod";
 import InstanceStepper, {
 	beginWithinRefusal,
 	configMissingRefusal,
+	instanceExitedRefusal,
 	instanceFailedRefusal,
 	instanceFeaturesEndedRefusal,
 	instanceUnheldRefusal,
@@ -77,7 +78,7 @@ import { HOLDER_KIND } from "@haibun/core/lib/domains/caveats.js";
 import { SEQ_PATH_EDGE, SEQ_PATH_FIELD } from "@haibun/core/lib/seq-path.js";
 import { ACTUALITY_LEVELS, RECORDED_STATUS, STATUS } from "@haibun/core/lib/domains/protocol.js";
 import { LEVEL_STATUS } from "@haibun/core/lib/actuality/domains/level-status.js";
-import { EventEmitter } from "node:events";
+import { aChild, endChild, endingChild } from "./test/children.js";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
 import { PassThrough } from "node:stream";
 import { newActualityId, RPC_PROTOCOL, type THandshake } from "@haibun/core/lib/transport/domains/rpc-wire.js";
@@ -103,16 +104,6 @@ const ACCESS_DENIED = "ERR_ACCESS_DENIED";
 const recordOutcome = (v: TVerification, config: string, status: TFeatureRun["status"], store?: IQuadStore) =>
 	store === undefined ? recordRun(v, config, status, [{ path: FEATURE, status, steps: 1 }]) : recordRunIn(store, v, config, status, [{ path: FEATURE, status, steps: 1 }]);
 
-/** A child process for a test: an EventEmitter with `fields` and streams a test writes to, which emits what a test emits as a child process does. */
-const aChild = (fields: Record<string, unknown>): TSupervisedChild =>
-	Object.assign(new EventEmitter(), {
-		stdout: new PassThrough(),
-		stderr: new PassThrough(),
-		events: new PassThrough(),
-		exitCode: null,
-		signalCode: null,
-		...fields,
-	}) as unknown as TSupervisedChild;
 /** A child process that has exited, each of whose streams has ended. */
 const anExitedChild = (): TSupervisedChild => aChild({ stdout: new PassThrough().end(), stderr: new PassThrough().end(), events: new PassThrough().end(), exitCode: 0 });
 
@@ -173,6 +164,10 @@ const event = (fields: Record<string, unknown>) => `${JSON.stringify({ kind: "li
 const UNPROVEN = callerAt({ principal: undefined, held: [...Object.values(SUPERVISOR_CAPABILITIES), readAction(Access.private)] });
 /** The fields of a step's event that name what the step called. */
 const STEP = { type: "step", ...RECORDED_CALL };
+
+/** Ends the feature of `supervisor`, as the executor ends one that passed. */
+const endFeature = async (supervisor: InstanceStepper) =>
+	await supervisor.cycles.endFeature?.({ featurePath: FEATURE, shouldClose: true, isLast: false, okSoFar: true, continueAfterError: false, thisFeatureOK: true });
 
 describe("a run's tail", () => {
 	it("returns only the output after the cursor, and returns the cursor where the next read starts", () => {
@@ -285,7 +280,7 @@ describe("watching a run", () => {
 
 	it("starts one of two runs requested at once under one name, or past MAX_RUNNING, and takes neither for a start that is refused", async () => {
 		const { dir } = aGroup();
-		const forked = vi.spyOn(supervisorPorts.processes, "forkCli").mockImplementation(() => aChild({}));
+		const forked = vi.spyOn(supervisorPorts.processes, "forkCli").mockImplementation(() => aChild());
 		const s = stepper();
 		s.getWorld().moduleOptions[getStepperOptionName(s, "MAX_RUNNING")] = "1";
 		const start = (run: string, from = "") =>
@@ -371,8 +366,10 @@ describe("restarting an instance", () => {
 		await expect(starting(`${listed.dir},${unlisted}`)).rejects.toThrow(untrackedPlaceRefusal("start instance", unlisted));
 		const missing = path.join(unlisted, "missing", "config.json");
 		await expect(starting(missing), "a refused caller doesn't learn that the host has no such file").rejects.toThrow(untrackedPlaceRefusal("start instance", missing));
-		for (const address of [`${SOURCES_PATH}node_modules`, `${SOURCES_PATH}absent`])
-			await expect(starting(address), "nor which file of the host a source address names").rejects.toThrow(untrackedPlaceRefusal("start instance", address));
+		for (const address of [`${SOURCES_PATH}node_modules`, `${SOURCES_PATH}absent`, "@haibun/absent", "@haibun/absent/config.json"])
+			await expect(starting(address), "nor which file of the host a source address names, nor which packages it has").rejects.toThrow(
+				untrackedPlaceRefusal("start instance", address),
+			);
 		const added = path.join(listed.dir, "features", "added.feature");
 		nodeFS.writeFileSync(added, "Feature: added\n");
 		await expect(starting(listed.dir), "a feature written beside the ones git tracks").rejects.toThrow(untrackedPlaceRefusal("start instance", listed.dir));
@@ -388,7 +385,7 @@ describe("a run of statements", () => {
 
 	it("starts one child from the config's directory, given each statement as one argument, and holds it as a run", async () => {
 		const { dir, config } = aGroup();
-		const forked = vi.spyOn(supervisorPorts.processes, "forkCli").mockImplementation(() => aChild({}));
+		const forked = vi.spyOn(supervisorPorts.processes, "forkCli").mockImplementation(() => aChild());
 		const supervisor = stepper();
 		expect(await stating(supervisor, dir)).toMatchObject({ ok: true, products: { run: "asked", where: dir, filter: "" } });
 		const [args, { cwd }] = itemAt(forked.mock.calls, 0);
@@ -493,20 +490,7 @@ describe("a suite's run of a config to its end", () => {
 	) => {
 		const { dir, config } = aGroup();
 		if (recorded !== undefined) await recordOutcome((await launchReadOf(runCommandOf([config], dir, fileSystem), {}, supervisorPorts)).verification as never, config, recorded);
-		const streams = { events: new PassThrough(), stdout: new PassThrough(), stderr: new PassThrough() };
-		const child = aChild(streams);
-		const forked = vi.spyOn(supervisorPorts.processes, "forkCli").mockImplementation(() => {
-			setImmediate(async () => {
-				for (const [stream, text] of said) {
-					streams[stream].write(text);
-					await new Promise((read) => setImmediate(read));
-				}
-				for (const stream of Object.values(streams)) stream.end();
-				child.emit("exit", code);
-				streams.stdout.once("close", () => setImmediate(() => child.emit("close", code)));
-			});
-			return child;
-		});
+		const forked = vi.spyOn(supervisorPorts.processes, "forkCli").mockImplementation(() => endingChild(said, code));
 		const printed = vi.spyOn(process.stdout, "write").mockImplementation(() => true);
 		const supervisor = stepper();
 		const ended = await supervisor.runToEnd([config, ...rest], dir, LABEL, shell);
@@ -910,14 +894,15 @@ describe("launching an instance", () => {
 	const launching = (begin: () => Promise<THandshake>, named = (_where: string): string[] => []) => launchingBy(stepper(), begin, named);
 	/** Starts an instance as `launching` does, through `supervisor`. */
 	const launchingBy = (supervisor: SupervisorWithHeldRun, begin: () => Promise<THandshake>, named: (where: string) => string[]) => {
-		const child = aChild({});
+		const events = new PassThrough();
+		const child = aChild({ events });
 		const forked = vi.spyOn(supervisorPorts.processes, "forkCli").mockReturnValue(child);
 		vi.spyOn(supervisorPorts.hosts, "begin").mockImplementation(begin);
 		const where = testTempDir("haibun-launch-");
 		nodeFS.writeFileSync(path.join(where, "config.json"), JSON.stringify({ steppers: [] }));
 		const action = supervisor.steps.startInstance.action as (a: { where: string; port: number; hostId: number }, step: { seqPath: number[] }) => Promise<TResult>;
 		const started = action({ where: [where, ...named(where)].join(","), port: 8297, hostId: HOST_ID }, LAUNCHING_LINE);
-		return { started, where, forked, sends: (fields: Record<string, unknown>) => child.events.emit("data", event(fields)) };
+		return { started, where, forked, sends: (fields: Record<string, unknown>) => events.write(event(fields)), child };
 	};
 	const notListening = () => Promise.reject(new Error("connect ECONNREFUSED"));
 
@@ -948,6 +933,19 @@ describe("launching an instance", () => {
 		const { started, sends } = launchingBy(supervisor, notListening, () => []);
 		sends(STARTED);
 		expect((await started).errorMessage).toContain(beginWithinRefusal(900));
+	});
+
+	it("refuses a child a signal ended before it served, naming the signal, without waiting for a deadline", async () => {
+		const { started, where, child } = launching(notListening);
+		endChild(child, "SIGKILL");
+		expect((await started).errorMessage).toContain(instanceExitedRefusal(where, "SIGKILL", ""));
+	});
+
+	it("refuses a port where another process responds, before it forks a child, whatever host id that process states", async () => {
+		vi.spyOn(supervisorPorts.processes, "occupant").mockResolvedValue("another instance");
+		const { started, forked } = launching(() => Promise.resolve(SERVES(HOST_ID)));
+		expect(await started).toMatchObject(fieldRefusal("port", portInUseRefusal(8297, "another instance")));
+		expect(forked).not.toHaveBeenCalled();
 	});
 
 	it("refuses a child whose features end before it serves", async () => {
@@ -1038,7 +1036,7 @@ describe("launching an instance", () => {
 			{ port: 8295, hostId: 12 },
 			{ port: 8296, hostId: 13 },
 		];
-		const forked = vi.spyOn(supervisorPorts.processes, "forkCli").mockImplementation(() => aChild({}));
+		const forked = vi.spyOn(supervisorPorts.processes, "forkCli").mockImplementation(() => aChild());
 		// An instance serves once each instance is forked, so a start that waited for one before it forked the next wouldn't return.
 		vi.spyOn(supervisorPorts.hosts, "begin").mockImplementation((origin) => {
 			const launch = LAUNCHES.find(({ port }) => origin === `http://localhost:${port}`);
@@ -1080,7 +1078,7 @@ describe("provisioning a peer space", () => {
 			[getStepperOptionName(supervisor, "SPACES_DIR")]: spacesDir,
 			[getStepperOptionName(supervisor, "IDLE_STOP_SECONDS")]: String(IDLE_SECONDS),
 		};
-		const forked = vi.spyOn(supervisorPorts.processes, "forkCli").mockImplementation(() => aChild({}));
+		const forked = vi.spyOn(supervisorPorts.processes, "forkCli").mockImplementation(() => aChild());
 		const terminated = vi.spyOn(supervisorPorts.processes, "terminate").mockResolvedValue();
 		// What the space's web server states of itself: no request served yet, and none in flight until a test puts one there.
 		const served = { lastRequestAt: null as string | null, requestsInFlight: 0 };
@@ -1252,7 +1250,7 @@ describe("provisioning a peer space", () => {
 		terminated.mockImplementation((child) => Promise.resolve(void child.emit("exit", null)));
 		const held = vi.spyOn(supervisorPorts.wakes, "hold");
 		expect(await provision()).toMatchObject({ ok: true });
-		await supervisor.cycles.endFeature?.({ featurePath: FEATURE, shouldClose: true, isLast: false, okSoFar: true, continueAfterError: false, thisFeatureOK: true });
+		await endFeature(supervisor);
 		// The exit handler's writes and its listener resolve over turns of the event loop, so the probe follows one.
 		await new Promise((resolve) => setImmediate(resolve));
 		expect(held, "an ended feature's space doesn't hold its port for a wake").not.toHaveBeenCalled();
@@ -1263,6 +1261,33 @@ describe("provisioning a peer space", () => {
 		expect(await provision(), "the next feature provisions the space").toMatchObject({ ok: true, products: { url: `http://localhost:${port}`, hostId: space.hostId } });
 		expect(forked).toHaveBeenCalledTimes(2);
 		expect(await listing()).toContainEqual(expect.objectContaining({ label: space.name, status: SPACE_STATUS.serving }));
+	});
+
+	it("provisions one of two spaces requested at once under one name, and refuses the other", async () => {
+		const { forked, provision } = supervising(8465);
+		const [first, second] = await Promise.all([provision(), provision()]);
+		expect(first).toMatchObject({ ok: true });
+		expect(second.refused).toMatchObject({ cause: REFUSAL_CAUSE.lifecycle, requires: [SPACE_STATUS.stopped] });
+		expect(forked).toHaveBeenCalledOnce();
+	});
+
+	it("ends a feature's starting space with the feature, so nothing starts it or listens on its port afterwards", async () => {
+		const port = await freePort();
+		const { supervisor, forked, terminated, provision, recorded, pass } = supervising(port);
+		terminated.mockImplementation((child) => Promise.resolve(endChild(child as TSupervisedChild, "SIGTERM")));
+		await provision();
+		pass(IDLE_SECONDS * 1000);
+		await supervisor.tickSpaces();
+		vi.spyOn(supervisorPorts.hosts, "begin").mockRejectedValue(new Error("connect ECONNREFUSED"));
+		await fetch(`http://127.0.0.1:${port}/shu`);
+		await vi.waitFor(() => expect(forked, "the start a request makes").toHaveBeenCalledTimes(2));
+		const held = vi.spyOn(supervisorPorts.wakes, "hold");
+		const starting = await recorded();
+		await endFeature(supervisor);
+		expect(held, "the space's port").not.toHaveBeenCalled();
+		expect(await recorded(), "the space's record, in the store the next feature reads").toEqual(starting);
+		await expect(fetch(`http://127.0.0.1:${port}/shu`)).rejects.toThrow();
+		expect(forked).toHaveBeenCalledTimes(2);
 	});
 
 	it("responds 503 to a stopped space's request before it reads the request's body, so neither its body nor its credentials are read", async () => {

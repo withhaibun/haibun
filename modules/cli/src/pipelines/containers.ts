@@ -11,6 +11,9 @@ import { CAVEATED_ACTION } from "@haibun/core/lib/domains/caveats.js";
 /** The message for a container of `name` that another process started, which the start refuses to replace. */
 export const containerNameTakenRefusal = (name: string): string =>
 	`a container named ${name} already exists and wasn't started by a feature, so it won't be replaced. Remove it, or use another name.`;
+/** The message for a container of `name` whose address `ready` another process already serves, which would be taken for the container. */
+export const addressInUseRefusal = (name: string, ready: string): string =>
+	`the container ${name} wasn't started, since a GET of ${ready} already succeeds: another process responds there. Stop that process, or choose another address`;
 /** The message for a container of `name` from `image` that stopped before a GET of its address `ready` succeeded. */
 export const containerStoppedRefusal = (name: string, image: string, ready: string): string => `the container ${name} from ${image} stopped before a GET of ${ready} succeeded`;
 /** The message for a container of `name` from `image` whose GET of `ready` didn't succeed within `withinMs`, which the start removes. */
@@ -26,6 +29,7 @@ export async function startContainer({ containers, clock, logged }: TContainerPo
 		logged(`removing the container ${spec.name} that an earlier process left behind`);
 		await containers.remove(spec.name);
 	}
+	if (await containers.succeeds(spec.ready)) throw new Error(addressInUseRefusal(spec.name, spec.ready));
 	logged(`starting the container ${spec.name} from ${spec.image}, which is pulled first when this host doesn't have it, and waiting for a GET of ${spec.ready} to succeed`);
 	admitOpening({ action: CAVEATED_ACTION.spawn, what: `the container ${spec.name} from ${spec.image}`, executable: CONTAINER_ENGINE });
 	await containers.start(spec);

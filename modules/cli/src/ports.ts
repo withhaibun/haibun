@@ -48,11 +48,12 @@ type TActualities = Pick<
 export type TSupervisedChild = ChildProcess & { events: Readable };
 
 /** The processes a supervisor starts: a forked cli that ends with this process, the lines of its output this process prints as they
- *  arrive, each marked with `label`, its termination, and what holds a port. */
+ *  arrive, each marked with `label`, its termination, whether it has ended, by an exit or a signal, and what holds a port. */
 export type TProcesses = {
 	forkCli(args: string[], options: { cwd: string; env: NodeJS.ProcessEnv }): TSupervisedChild;
 	print(child: ChildProcess, label: string): void;
 	terminate(child: ChildProcess): Promise<void>;
+	hasEnded(child: ChildProcess): boolean;
 	occupant(port: number): Promise<string | undefined>;
 };
 

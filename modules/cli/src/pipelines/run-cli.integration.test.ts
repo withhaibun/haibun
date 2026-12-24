@@ -617,21 +617,23 @@ describe("a config informed by another, which leaves what it reads in a director
 
 	/** Launches the reader, which names the writer, with the profile as `read` states and the writer's record leaving `left`, and returns
 	 *  the directory of each process started, in order. */
-	async function launchReader(read: string, left: Record<string, string>, evidence: TEvidence, given: NodeJS.ProcessEnv = {}, outputs: TPermittedOutput[] = []) {
+	async function launchReader(read: string, left: Record<string, string>, evidence: TEvidence, given: NodeJS.ProcessEnv = {}, outputs: TPermittedOutput[] = [], supervised = read) {
 		const root = testTempDir("informed-");
 		for (const name of ["writer", "reader"]) mkdirSync(join(root, name));
 		writeFileSync(join(root, "writer", "config.json"), JSON.stringify({ steppers: [], clears: [PROFILE] }));
 		writeFileSync(join(root, "reader", "config.json"), JSON.stringify({ steppers: [], informedBy: ["../writer/config.json"] }));
 		const started: string[] = [];
+		const planned: Record<string, string>[] = [];
 		const ports = {
 			...cliPorts(),
 			actualities: {
 				...cliPorts().actualities,
 				verificationOf: (input: { configPath: string }) => Promise.resolve(verification(input.configPath, input.configPath.includes("writer") ? "left by the writer" : read)),
+				handedOver: () => verification(join(root, "reader", "config.json"), supervised),
 				evidenceAgainst: () => evidence,
 				externalLeftAgainst: () => left,
 				lastResultsAgainst: () => [],
-				handOver: () => "/scratch/handed.json",
+				handOver: ({ external }: { external: Record<string, string> }) => (planned.push(external), "/scratch/handed.json"),
 			},
 			permission: {
 				...cliPorts().permission,
@@ -645,11 +647,19 @@ describe("a config informed by another, which leaves what it reads in a director
 			},
 		};
 		const status = await lib.runCli([join(root, "reader", "config.json"), "--once"], given, ports);
-		return { status, started };
+		return { status, started, planned: planned.at(-1)?.[PROFILE] };
 	}
 
 	it("runs the writer first where the reader must run and the profile isn't as the writer left it, and then the reader", async () => {
-		expect(await launchReader("left by the reader", WRITER_LEFT, STALE)).toEqual({ status: 0, started: ["writer", "reader"] });
+		expect(await launchReader("left by the reader", WRITER_LEFT, STALE)).toMatchObject({ status: 0, started: ["writer", "reader"] });
+	});
+
+	it("plans the reader against the profile as the writer left it, where its supervisor read the profile before the writer ran", async () => {
+		const handed = { [command.VERIFICATION_HANDOFF]: "/scratch/supervised.json" };
+		const ran = await launchReader("left by the writer just now", WRITER_LEFT, STALE, handed, [], "left by the reader");
+		expect(ran).toEqual({ status: 0, started: ["writer", "reader"], planned: "left by the writer just now" });
+		const alone = await launchReader("read again", WRITER_LEFT, STALE, handed, [], "left by the writer");
+		expect(alone, "where no config it names runs, its supervisor's read").toEqual({ status: 0, started: ["reader"], planned: "left by the writer" });
 	});
 
 	it("gives a supervisor's descriptor to the process of the features the supervisor started, and to no process of the writer that runs before them", async () => {
@@ -659,11 +669,11 @@ describe("a config informed by another, which leaves what it reads in a director
 	});
 
 	it("runs the reader alone where the profile is as the writer left it", async () => {
-		expect(await launchReader("left by the writer", WRITER_LEFT, STALE)).toEqual({ status: 0, started: ["reader"] });
+		expect(await launchReader("left by the writer", WRITER_LEFT, STALE)).toMatchObject({ status: 0, started: ["reader"] });
 	});
 
 	it("runs neither where the reader holds as it was, whatever the writer left", async () => {
-		expect(await launchReader("left by the reader", {}, CURRENT)).toEqual({ status: 0, started: [] });
+		expect(await launchReader("left by the reader", {}, CURRENT)).toMatchObject({ status: 0, started: [] });
 	});
 
 	it("runs the writer where its record states no directory, as a writer that never ran", async () => {

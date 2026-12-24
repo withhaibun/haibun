@@ -10,10 +10,12 @@ import { superviseChild, supervisedCount, terminateOwnedChildren } from "./owned
 
 type TFake = ChildProcess & { kills: string[]; end: () => void };
 
-function fakeChild(exited = false): TFake {
+/** A child that hasn't ended, or that ended with the code or by the signal `ended` names, as Node states each. */
+function fakeChild(ended?: number | NodeJS.Signals): TFake {
 	const listeners: Array<() => void> = [];
 	const child = {
-		exitCode: exited ? 0 : null,
+		exitCode: typeof ended === "number" ? ended : null,
+		signalCode: typeof ended === "string" ? ended : null,
 		kills: [] as string[],
 		kill(signal: string) {
 			(this as TFake).kills.push(signal);
@@ -32,14 +34,16 @@ function fakeChild(exited = false): TFake {
 }
 
 describe("children owned until the process ends", () => {
-	it("sends SIGTERM to a running child, skips an exited child, and empties the registry", () => {
+	it("sends SIGTERM to a running child, skips a child that exited or that a signal ended, and empties the registry", () => {
 		const living = fakeChild();
-		const ended = fakeChild(true);
-		superviseChild(living);
-		superviseChild(ended);
+		const ended = [fakeChild(0), fakeChild("SIGKILL")];
+		for (const child of [living, ...ended]) superviseChild(child);
 		terminateOwnedChildren();
 		expect(living.kills, "terminateOwnedChildren sends one SIGTERM and doesn't wait, because a signal handler can't await").toEqual(["SIGTERM"]);
-		expect(ended.kills, "an exited child isn't signalled").toEqual([]);
+		expect(
+			ended.map(({ kills }) => kills),
+			"a child that has ended isn't signalled",
+		).toEqual([[], []]);
 		expect(supervisedCount()).toBe(0);
 	});
 

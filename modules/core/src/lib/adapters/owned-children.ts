@@ -13,10 +13,13 @@ import type { ChildProcess } from "child_process";
 const supervised = new Set<ChildProcess>();
 let hooksInstalled = false;
 
+/** Whether a child has ended: it exited with a code, or a signal ended it, which leaves it without a code. */
+export const hasEnded = ({ exitCode, signalCode }: Pick<ChildProcess, "exitCode" | "signalCode">): boolean => exitCode !== null || signalCode !== null;
+
 /** End every owned child now: the one action the exit and signal hooks share, callable deliberately by an embedder
  *  that is ending its session another way. */
 export const terminateOwnedChildren = (): void => {
-	for (const child of supervised) if (child.exitCode === null) child.kill("SIGTERM");
+	for (const child of supervised) if (!hasEnded(child)) child.kill("SIGTERM");
 	supervised.clear();
 };
 
@@ -49,7 +52,7 @@ export function supervisedCount(): number {
  *  counterpart to the hooks' unawaited termination, for an owner ending a child mid-session (endFeature, a restart):
  *  one home for how a child is ended, beside the registry that ends them all. */
 export function terminate(child: ChildProcess): Promise<void> {
-	if (child.exitCode !== null) return Promise.resolve();
+	if (hasEnded(child)) return Promise.resolve();
 	return new Promise((resolve) => {
 		const escalation = setTimeout(() => child.kill("SIGKILL"), 5_000);
 		child.once("exit", () => {

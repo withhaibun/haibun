@@ -25,7 +25,7 @@ export type TTemplate = { config: string; bases: string[] };
 export type TProvisioned = { space: TPeerSpace; dir: string; config: string; bases: string[] };
 
 /** Returns whether `provisioned` is a refusal. */
-export const isSpaceRefusal = (provisioned: TProvisioned | TSpaceRefusal): provisioned is TSpaceRefusal => "refused" in provisioned;
+export const isSpaceRefusal = (provisioned: object): provisioned is TSpaceRefusal => "refused" in provisioned;
 
 /** Writes the config of the space `request` states under `spacesDir`, extending `template`'s, and returns its record as provisioned at
  *  `at`, or the refusal of a template that doesn't read or load, or whose steppers can't state the space's quorum. */

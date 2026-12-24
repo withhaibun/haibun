@@ -340,13 +340,14 @@ function clear(clears: readonly string[], fs: TConfigFiles, rehearsal: boolean):
 
 /** Runs each config `r` is informed by, in full, where a run of `r` given --once reads a directory its steppers keep outside the repository
  *  that holds other than the state that config left, so `r` reads what that config leaves. Returns the exit status of the first of them
- *  that fails, and undefined where none fails or none runs. A run that holds as it was, or that isn't given --once, runs none. */
+ *  that fails, 0 where each that ran passed, and undefined where none ran. A run that holds as it was, or that isn't given --once, runs none. */
 async function informantsRun(r: TRunCommand, shell: NodeJS.ProcessEnv, ports: TCliPorts, share: TLaunchShare): Promise<number | undefined> {
 	if (r.specl.informedBy === undefined || r.parsed.showHelp || r.parsed.showSteppers || r.parsed.envExample) return undefined;
 	const read = await launchRead(r, shell, ports, share);
 	if ("status" in read) return read.status;
 	const { verification, held, start } = read;
 	if (held !== undefined || verification === undefined || !runsOnce(r.parsed, start.stated.options)) return undefined;
+	let ran: number | undefined;
 	for (const informant of r.specl.informedBy) {
 		const at = path.resolve(r.runDir, informant);
 		const informing = runCommandOf([at], r.runDir, ports.fs);
@@ -355,10 +356,10 @@ async function informantsRun(r: TRunCommand, shell: NodeJS.ProcessEnv, ports: TC
 		const left = informingVerification === undefined ? undefined : ports.actualities.externalLeftAgainst(informingVerification);
 		if (verification.inputs.every((key) => left?.[key] === verification.external[key])) continue;
 		console.info(`${OPTION_ONCE}: ${informant} didn't leave the directory ${verification.inputs.join(", ")} as ${path.basename(r.runDir)} reads it, so it runs first`);
-		const status = await runCli([at], shell, ports);
-		if (status !== 0) return status;
+		ran = await runCli([at], shell, ports);
+		if (ran !== 0) return ran;
 	}
-	return undefined;
+	return ran;
 }
 
 /** Lists the steppers a config loads, and returns the exit status 0. */
@@ -382,10 +383,11 @@ async function heldThroughout(before: NonNullable<TVerified>, input: TVerificati
 	return held ? after : undefined;
 }
 
-/** Runs the configs `r` is informed by, and then reads what the launcher of `r` reads: the status of an informant that fails, in place of a launch. */
+/** Runs the configs `r` is informed by, and then reads what the launcher of `r` reads: the status of an informant that fails, in place of a launch.
+ *  Where one ran, it left the directories `r` reads other than a process above read them, so the dependencies are read again. */
 async function launchedAfterInformants(r: TRunCommand, shell: NodeJS.ProcessEnv, ports: TCliPorts, share: TLaunchShare): Promise<TLaunch> {
 	const informed = await informantsRun(r, shell, ports, share);
-	return informed === undefined ? await launched(r, shell, ports, share) : { status: informed };
+	return informed === undefined || informed === 0 ? await launched(r, shell, ports, informed === undefined ? share : {}) : { status: informed };
 }
 
 /** Returns what the launcher of `r` reads, or, where an option, its run policy or the dependencies don't read, the exit status 1 once it reports why. */
