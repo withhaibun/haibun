@@ -106,6 +106,7 @@ export const PEER_SPACE_RECORD_DOMAIN = declareDomain({
 		"A space a supervisor provisioned: its owners, origins, quorum and the attesters it counts, port and host id, the directory it runs in, its status, and when it last served a request",
 	topology: {
 		persistedAs: PEER_SPACE_LABEL,
+		displayLabel: "name",
 		// A space is an ActivityStreams Service: an instance that serves its owners at its origins.
 		type: AS_SERVICE,
 		accessLevel: PEER_SPACE_LEVEL,

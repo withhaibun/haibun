@@ -623,6 +623,7 @@ export const WebPlaywrightDomains: TDomainDefinition[] = [
 		description: "An HTTP request observed on the network: one record of a client, the site, or an external host exchanging a message.",
 		topology: {
 			persistedAs: HTTP_REQUEST_LABEL,
+			displayLabel: "url",
 			accessLevel: Access.private,
 			instrumentation: true,
 			observesActuality: true,

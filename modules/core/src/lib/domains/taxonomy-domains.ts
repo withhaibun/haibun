@@ -59,6 +59,7 @@ export const taggingDomainDefinition: TDomainDefinition = declareDomain({
 	description: "An annotation that tags a record, or a passage of one, with a concept, attributed to whoever tagged it.",
 	topology: {
 		persistedAs: TAGGING_LABEL,
+		displayLabel: LinkRelations.HAS_BODY.rel,
 		type: OA_ANNOTATION,
 		subClassOf: [PROV_ENTITY],
 		id: "id",

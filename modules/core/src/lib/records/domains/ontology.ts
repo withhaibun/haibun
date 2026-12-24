@@ -48,7 +48,7 @@ export const ONTOLOGY_FIELD = {
 	/** Whether two individuals that hold one value of a property are one individual: the field a type's key names as one its
 	 *  records don't share, which OWL states as an inverse functional property. */
 	inverseFunctional: "inverseFunctional",
-	/** A class's designation: agent, activity, observation or artifact, from its subClassOf chain to a PROV or SOSA class. */
+	/** A class's designation: agent, activity, observation or artifact, from the standard class it names as its own and its subClassOf chain. */
 	category: "category",
 	/** What a declared type's records are, from the declaration that states the type. */
 	description: "description",

@@ -115,6 +115,7 @@ export const storeAccessDomainDefinition: TDomainDefinition = declareDomain({
 	description: "A recent read or write observed by the store, held in an in-memory ring buffer.",
 	topology: {
 		persistedAs: STORE_ACCESS_LABEL,
+		displayLabel: STORE_ACCESS_FIELD.accessed,
 		type: PROV_ACTIVITY,
 		id: STORE_ACCESS_FIELD.id,
 		heldBy: HELD_BY.accessRing,

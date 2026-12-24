@@ -9,7 +9,7 @@
  * reacts to a record once in each way, and a library waypoint writes it without naming an id.
  */
 import * as z from "zod";
-import { AS_LIKE, LITEPUB_EMOJI_REACT, NAMESPACE } from "./vocabularies.js";
+import { AS_ACTIVITY, AS_LIKE, LITEPUB_EMOJI_REACT, NAMESPACE } from "./vocabularies.js";
 import { declareDomain } from "./declared-at.js";
 import { ACCESS_BROADEST_FIRST } from "./access-levels.js";
 import { OutsideIdentityPart, PersistedVertexSchema, RESOURCE_LABEL } from "./resource-identity.js";
@@ -45,9 +45,13 @@ const reactionDomain = (label: string, noun: TCommonNoun, type: string, schema: 
 		description,
 		topology: {
 			persistedAs: label,
+			// An EmojiReact is titled by its emoji, and a Like, which states no text, by the record it likes.
+			displayLabel: "content" in properties ? "content" : REACTION_EDGE.object,
 			// LitePub's vocabulary names EmojiReact, so each reaction's served @context binds it.
 			namespaces: { litepub: NAMESPACE.litepub },
 			type,
+			// ActivityStreams states a Like an activity, and LitePub doesn't publish the axioms of its vocabulary, so the declaration states it.
+			subClassOf: AS_ACTIVITY,
 			id: "id",
 			accessLevel: ACCESS_BROADEST_FIRST,
 			properties: { id: LinkRelations.IDENTIFIER.rel, generatedAtTime: LinkRelations.GENERATED_AT_TIME.rel, sameAs: LinkRelations.SAME_AS.rel, ...properties },

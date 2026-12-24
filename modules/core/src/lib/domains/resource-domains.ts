@@ -213,6 +213,7 @@ export const readingDomainDefinition: TDomainDefinition = declareDomain({
 	description: "One reading of a text that turned its links into facts. It records the text that was read and the step that read it, so every fact can be traced to its source.",
 	topology: {
 		persistedAs: READING_LABEL,
+		displayLabel: LinkRelations.USED.rel,
 		accessLevel: Access.private,
 		instrumentation: true,
 		type: PROV_ACTIVITY,
@@ -231,6 +232,7 @@ export const revisionDomainDefinition: TDomainDefinition = declareDomain({
 	description: "An earlier state of a record that was edited, stored where the record's type stores its revisions. It links to the record it is an earlier state of.",
 	topology: {
 		persistedAs: REVISION_LABEL,
+		displayLabel: LinkRelations.REVISION_OF.rel,
 		// A Revision is written at the level of the part it keeps, which can be any level.
 		accessLevel: ACCESS_BROADEST_FIRST,
 		type: PROV_ENTITY,

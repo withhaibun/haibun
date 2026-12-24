@@ -6,7 +6,7 @@
  * file. The record references the step that produced it, so actuality's artifacts are read the same way as its steps.
  */
 import * as z from "zod";
-import { HAIBUN_LOG_LEVELS } from "./protocol.js";
+import { ArtifactTypeSchema, HAIBUN_LOG_LEVELS } from "./protocol.js";
 import { ACTUALITY_FIELD, RECORDED_AT_TIME_FIELD } from "../actuality/domains/seq-path.js";
 import { Access, LinkRelations, PersistedVertexSchema, SEQ_PATH_LABEL, type TDomainDefinition } from "./resources.js";
 import { PROV_ENTITY } from "./vocabularies.js";
@@ -63,7 +63,7 @@ export const RUN_ARTIFACT_EDGE = {
 // Non-strict for the same reason as SeqPathSchema.
 export const RunArtifactSchema = PersistedVertexSchema.extend({
 	[RUN_ARTIFACT_FIELD.id]: z.string(),
-	[RUN_ARTIFACT_FIELD.artifactType]: z.string(),
+	[RUN_ARTIFACT_FIELD.artifactType]: ArtifactTypeSchema,
 	[RUN_ARTIFACT_FIELD.path]: z.string(),
 	[RUN_ARTIFACT_FIELD.mediaType]: z.string(),
 	[RUN_ARTIFACT_FIELD.level]: z.enum(HAIBUN_LOG_LEVELS),
@@ -77,7 +77,7 @@ export const RunArtifactSchema = PersistedVertexSchema.extend({
 type TArtifactLine = { kind: string; path?: string };
 
 /** The fields an artifact's record and the artifact event it copies both hold. */
-const ArtifactFieldsSchema = z.object({ [RUN_ARTIFACT_FIELD.artifactType]: z.string(), [RUN_ARTIFACT_FIELD.path]: z.string().optional() });
+const ArtifactFieldsSchema = RunArtifactSchema.pick({ [RUN_ARTIFACT_FIELD.artifactType]: true, [RUN_ARTIFACT_FIELD.path]: true }).partial({ [RUN_ARTIFACT_FIELD.path]: true });
 
 /** Returns an artifact's line, from its record or from the artifact event its record copies. Throws for an object that
  *  doesn't state an artifact's kind. */
@@ -95,6 +95,7 @@ export const runArtifactDomainDefinition: TDomainDefinition = declareDomain({
 		"Something a step of actuality produced beside its outcome, such as an image, a recording, a page or a trace. The record states where the artifact is and what kind it is. It references the step that produced it.",
 	topology: {
 		persistedAs: RUN_ARTIFACT_LABEL,
+		displayLabel: RUN_ARTIFACT_FIELD.path,
 		accessLevel: Access.private,
 		subClassOf: PROV_ENTITY,
 		id: RUN_ARTIFACT_FIELD.id,

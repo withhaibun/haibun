@@ -38,6 +38,7 @@ export const instanceRecordDomainDefinition: TDomainDefinition = declareDomain({
 	description: "An instance a supervisor launched: the origin it serves at, its host id, its site principal and the directory it was launched from",
 	topology: {
 		persistedAs: INSTANCE_LABEL,
+		displayLabel: "origin",
 		type: AS_SERVICE,
 		accessLevel: INSTANCE_LEVEL,
 		id: "origin",

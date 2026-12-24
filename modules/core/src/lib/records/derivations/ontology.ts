@@ -4,7 +4,22 @@
  * edges and its `domain` and `range` edges to the classes it connects. A graph view draws the quads, and the store of
  * the ontology's records reads the records.
  */
-import { PROV_ACTIVITY, PROV_AGENT, PROV_ENTITY, SOSA_OBSERVATION } from "../../domains/vocabularies.js";
+import {
+	AS_ACTIVITY,
+	AS_APPLICATION,
+	AS_GROUP,
+	AS_ORGANIZATION,
+	AS_PERSON,
+	AS_SERVICE,
+	EARL_ASSERTOR,
+	FOAF_AGENT,
+	PROV_ACTIVITY,
+	PROV_AGENT,
+	PROV_ENTITY,
+	SCHEMA_ACTION,
+	SCHEMA_PERSON,
+	SOSA_OBSERVATION,
+} from "../../domains/vocabularies.js";
 import { originSource } from "../../domains/declared-at.js";
 import {
 	Access,
@@ -45,27 +60,44 @@ export function ancestorsWith(term: string, supers: Map<string, string[]>): Set<
 	return out;
 }
 
-/** Returns the immediate `subClassOf` and `subPropertyOf` parents of every term of a projected ontology. */
-export function superMap(quads: readonly TQuad[]): Map<string, string[]> {
-	const parents = quads.filter((q) => q.predicate === ONTOLOGY_FIELD.subClassOf || q.predicate === ONTOLOGY_FIELD.subPropertyOf);
+/** Returns the terms each term of a projected ontology states by one of `relations`, by the term. */
+function statedBy(quads: readonly TQuad[], relations: readonly string[]): Map<string, string[]> {
+	const parents = quads.filter((q) => relations.includes(q.predicate));
 	return new Map([...Map.groupBy(parents, (q) => q.subject)].map(([subject, held]) => [subject, held.map((q) => String(q.object))]));
 }
 
-/** Maps each PROV and SOSA class to the designation of its subclasses. `sosa:Observation` is a subclass of `prov:Activity`, so
- *  it precedes Activity. A bundler keeps an object with computed keys, so it is built by a pure call, which a bundle that
+/** Returns the immediate `subClassOf` and `subPropertyOf` parents of every term of a projected ontology. */
+export const superMap = (quads: readonly TQuad[]): Map<string, string[]> => statedBy(quads, [ONTOLOGY_FIELD.subClassOf, ONTOLOGY_FIELD.subPropertyOf]);
+
+/** Returns the classes immediately above every class of a projected ontology: the standard class a type names as its own, and its superclasses. */
+export const classesAbove = (quads: readonly TQuad[]): Map<string, string[]> => statedBy(quads, [ONTOLOGY_FIELD.classIri, ONTOLOGY_FIELD.subClassOf]);
+
+/** Maps each standard class to the designation of the classes beneath it: PROV's and SOSA's own, and the classes of other
+ *  vocabularies that say the same and don't state PROV's as their superclass. `sosa:Observation` is a subclass of
+ *  `prov:Activity`, so it precedes Activity. A bundler keeps an object with computed keys, so it is built by a pure call, which a bundle that
  *  doesn't read it leaves out. */
 const CATEGORY_ANCHOR: Record<string, string> = /* @__PURE__ */ (() => ({
 	[PROV_AGENT]: "agent",
+	[FOAF_AGENT]: "agent",
+	[SCHEMA_PERSON]: "agent",
+	[EARL_ASSERTOR]: "agent",
+	[AS_APPLICATION]: "agent",
+	[AS_GROUP]: "agent",
+	[AS_ORGANIZATION]: "agent",
+	[AS_PERSON]: "agent",
+	[AS_SERVICE]: "agent",
 	[SOSA_OBSERVATION]: "observation",
 	[PROV_ACTIVITY]: "activity",
+	[AS_ACTIVITY]: "activity",
+	[SCHEMA_ACTION]: "activity",
 	[PROV_ENTITY]: "artifact",
 }))();
 const CATEGORY_PRECEDENCE = ["agent", "observation", "activity", "artifact"] as const;
 
-/** Returns a class's designation: the first PROV or SOSA class its ancestry reaches, or artifact. */
-export function categoryOf(cls: string, supers: Map<string, string[]>): string {
+/** Returns a class's designation: the first of the designations that the classes above it reach, or artifact. */
+export function categoryOf(cls: string, above: Map<string, string[]>): string {
 	const reached = new Set<string>();
-	for (const ancestor of ancestorsWith(cls, supers)) if (CATEGORY_ANCHOR[ancestor]) reached.add(CATEGORY_ANCHOR[ancestor]);
+	for (const ancestor of ancestorsWith(cls, above)) if (CATEGORY_ANCHOR[ancestor]) reached.add(CATEGORY_ANCHOR[ancestor]);
 	return CATEGORY_PRECEDENCE.find((category) => reached.has(category)) ?? "artifact";
 }
 
@@ -208,8 +240,8 @@ export function ontologyToQuads(domains: Record<string, TRegisteredDomain>): TCl
 		}
 	}
 
-	const supers = superMap(quads);
-	for (const cls of classSubjects) quads.push(quadOf(cls, ONTOLOGY_FIELD.category, categoryOf(cls, supers), CLASS_LABEL));
+	const above = classesAbove(quads);
+	for (const cls of classSubjects) quads.push(quadOf(cls, ONTOLOGY_FIELD.category, categoryOf(cls, above), CLASS_LABEL));
 
 	return { quads, clusters: [cluster(CLASS_LABEL, classSubjects, classLabels), cluster(PROPERTY_LABEL, propSubjects, propLabels)] };
 }
@@ -227,13 +259,13 @@ export function withStandardTerms(ontology: TClusteredQuads, standardVocab: Read
 	if (!propCluster || !classCluster) throw new Error(`this ontology is missing its ${CLASS_LABEL} cluster or its ${PROPERTY_LABEL} cluster, and an ontology needs both`);
 	const propSubjects = new Set(propCluster.sampledSubjects);
 	const classSubjects = new Set(classCluster.sampledSubjects);
-	const supers = superMap(quads);
+	const above = classesAbove(quads);
 	const ensureClass = (label: string): void => {
 		if (classSubjects.has(label)) return;
 		classSubjects.add(label);
 		classCluster.sampledSubjects.push(label);
 		classCluster.displayLabels[label] = label;
-		quads.push(quadOf(label, ONTOLOGY_FIELD.name, label, CLASS_LABEL), quadOf(label, ONTOLOGY_FIELD.category, categoryOf(label, supers), CLASS_LABEL));
+		quads.push(quadOf(label, ONTOLOGY_FIELD.name, label, CLASS_LABEL), quadOf(label, ONTOLOGY_FIELD.category, categoryOf(label, above), CLASS_LABEL));
 	};
 	for (const [typeLabel, terms] of standardVocab) {
 		for (const { term, iri } of terms) {

@@ -693,6 +693,9 @@ export const ArtifactEvent = z.discriminatedUnion("artifactType", [
 	FileArtifact,
 ]);
 
+/** The type an artifact states, one for each kind of artifact event. */
+export const ArtifactTypeSchema = z.enum(ArtifactEvent.options.map(({ shape }) => shape.artifactType.value));
+
 /** The signal actuality sends when the steps its registry holds change. A page that read the steps reads them again. */
 export const STEPS_CHANGED = "steps-changed";
 

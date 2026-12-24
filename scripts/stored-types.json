@@ -16,7 +16,19 @@
 				"type": "string"
 			},
 			"artifactType": {
-				"type": "string"
+				"type": "string",
+				"enum": [
+					"image",
+					"video",
+					"video-start",
+					"html",
+					"speech",
+					"json",
+					"mermaid",
+					"http-trace",
+					"resolvedFeatures",
+					"file"
+				]
 			},
 			"path": {
 				"type": "string"

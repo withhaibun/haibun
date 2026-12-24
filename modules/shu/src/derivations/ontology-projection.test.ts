@@ -7,7 +7,18 @@ import { CLASS_LABEL, PROPERTY_LABEL, Access } from "@haibun/core/lib/domains/re
 import { LinkRelations, HAIBUN_NS, type TRegisteredDomain } from "@haibun/core/lib/domains/resources.js";
 import { principalDomainDefinition } from "@haibun/core/lib/domains/resource-domains.js";
 import type { TQuad } from "@haibun/core/lib/quad-types.js";
-import { AS_NAME, CRED_ISSUER, PROV_ACTIVITY, PROV_AGENT, PROV_ENTITY, PROV_GENERATED_AT_TIME, SEC_PROOF } from "@haibun/core/lib/domains/vocabularies.js";
+import {
+	AS_GROUP,
+	AS_NAME,
+	AS_NOTE,
+	CRED_ISSUER,
+	PROV_ACTIVITY,
+	PROV_AGENT,
+	PROV_ENTITY,
+	PROV_GENERATED_AT_TIME,
+	SCHEMA_ACTION,
+	SEC_PROOF,
+} from "@haibun/core/lib/domains/vocabularies.js";
 
 /** Where the types these tests state are declared. */
 const ORIGIN = { in: ORIGIN_IN.call, seqPath: "1" };
@@ -221,7 +232,7 @@ const catDomain = (persistedAs: string, subClassOf?: string): TRegisteredDomain 
 		origin: ORIGIN,
 	}) as unknown as TRegisteredDomain;
 
-describe("category designation, read off the standard subClassOf axioms", () => {
+describe("category designation, read off the standard classes above a class", () => {
 	it("stamps each class with its PROV/SOSA anchor category, defaulting to artifact, and the meta class carries its own", () => {
 		const { quads } = ontologyToQuads({ a: catDomain("Party", PROV_AGENT), b: catDomain("Verification", PROV_ACTIVITY), c: catDomain("Record") });
 		const cat = (cls: string): unknown => quads.find((q) => q.subject === cls && q.predicate === ONTOLOGY_FIELD.category)?.object;
@@ -231,6 +242,22 @@ describe("category designation, read off the standard subClassOf axioms", () => 
 		expect(cat(PROV_AGENT)).toBe("agent");
 		expect(cat(PROV_ACTIVITY)).toBe("activity");
 	});
+	it("designates a type by the standard class it names as its own", () => {
+		const named = (label: string, type: string): TRegisteredDomain => {
+			const domain = catDomain(label);
+			return { ...domain, topology: { ...domain.topology, type } } as TRegisteredDomain;
+		};
+		const { quads } = ontologyToQuads({
+			a: named("Agent", PROV_AGENT),
+			b: named("Group", AS_GROUP),
+			c: named("Reading", PROV_ACTIVITY),
+			d: named("Send", SCHEMA_ACTION),
+			e: named("Note", AS_NOTE),
+		});
+		const cat = (cls: string): unknown => quads.find((q) => q.subject === cls && q.predicate === ONTOLOGY_FIELD.category)?.object;
+		expect(["Agent", "Group", "Reading", "Send", "Note"].map(cat)).toEqual(["agent", "agent", "activity", "activity", "artifact"]);
+	});
+
 	it("categoryOf reaches the anchor transitively; an unanchored term is an artifact", () => {
 		const supers = new Map([
 			["Sub", ["Mid"]],

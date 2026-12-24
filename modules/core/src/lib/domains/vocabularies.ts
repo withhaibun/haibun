@@ -20,6 +20,8 @@ export const NAMESPACE = {
 	as: "https://www.w3.org/ns/activitystreams#",
 	foaf: "http://xmlns.com/foaf/0.1/",
 	dcterms: "http://purl.org/dc/terms/",
+	/** The Dublin Core elements, whose properties take a literal where the terms of the same names are for resources. */
+	dc: "http://purl.org/dc/elements/1.1/",
 	/** OWL-Time, whose interval relations state an order in time, such as a task that starts after another ends. */
 	time: "http://www.w3.org/2006/time#",
 	prov: "http://www.w3.org/ns/prov#",
@@ -216,6 +218,8 @@ export const FOAF_DOCUMENT = "foaf:Document" as const;
 export const FOAF_MBOX = "foaf:mbox" as const;
 export const SOSA_OBSERVATION = "sosa:Observation" as const;
 export const AS_ACTOR = "as:actor" as const;
+/** The superclass of each of ActivityStreams' activities. */
+export const AS_ACTIVITY = "as:Activity" as const;
 export const AS_APPLICATION = "as:Application" as const;
 export const AS_ATTACHMENT = "as:attachment" as const;
 export const AS_ATTRIBUTED_TO = "as:attributedTo" as const;
@@ -246,6 +250,7 @@ export const AS_NAME = "as:name" as const;
 export const AS_NOTE = "as:Note" as const;
 export const AS_OBJECT = "as:object" as const;
 export const AS_PERSON = "as:Person" as const;
+export const AS_ORGANIZATION = "as:Organization" as const;
 export const AS_ORDERED_COLLECTION = "as:OrderedCollection" as const;
 export const AS_PAGE = "as:Page" as const;
 export const AS_PREFERRED_USERNAME = "as:preferredUsername" as const;
@@ -285,6 +290,8 @@ export const CRED_VALID_UNTIL = "cred:validUntil" as const;
 export const CRED_VERIFIABLE_CREDENTIAL = "cred:VerifiableCredential" as const;
 export const CRED_VERIFIABLE_CREDENTIAL_PROPERTY = "cred:verifiableCredential" as const;
 export const CRED_VERIFIABLE_PRESENTATION = "cred:VerifiablePresentation" as const;
+/** What a resource is derived from, as text or as a resource (https://www.dublincore.org/specifications/dublin-core/dcmi-terms/elements11/source/). */
+export const DC_SOURCE = "dc:source" as const;
 export const DCTERMS_CONFORMS_TO = "dcterms:conformsTo" as const;
 export const DCTERMS_DESCRIPTION = "dcterms:description" as const;
 export const DCTERMS_IDENTIFIER = "dcterms:identifier" as const;
@@ -312,6 +319,7 @@ export const EARL_TEST_RESULT = "earl:TestResult" as const;
 export const EARL_TEST_SUBJECT = "earl:TestSubject" as const;
 export const PTR_POINTER = "ptr:Pointer" as const;
 export const PTR_EXPRESSION = "ptr:expression" as const;
+export const FOAF_AGENT = "foaf:Agent" as const;
 export const FOAF_PERSON = "foaf:Person" as const;
 export const HTTP_REQUEST = "http:Request" as const;
 export const OA_ANNOTATION = "oa:Annotation" as const;

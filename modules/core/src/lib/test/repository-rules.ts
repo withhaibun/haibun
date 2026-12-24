@@ -39,6 +39,7 @@ import { declaredComponents, declaredDomains, declaredTickers } from "../steps/d
 import { ComponentDelegationSchema, componentTargetPath } from "../domains/authority-types.js";
 import { undeclaredTargets } from "../domains/property-forms.js";
 import { unexpiringTypes } from "./authority-rules.js";
+import { untitledTypes } from "./title-rules.js";
 import { builtSteppersOf, declarationsOf, type TStepperRoots } from "./built-declarations.js";
 import { storedTypeSchemas, wireSchemasText } from "./wire-schemas.js";
 import { proseFindings } from "./prose-baseline.js";
@@ -504,6 +505,13 @@ export function describeRepositoryRules(rules: TRepositoryRules): void {
 				const fix =
 					"declare a property of the type that states when the record ends (expires or validUntil) and require it in the type's schema, so a record stored in an earlier shape expires and is issued again, or list the type in unexpiring with why its records confer no authority";
 				expect(found, fix).toEqual(Object.keys(rules.unexpiring).sort());
+			});
+
+			it("states which field or edge of each persisted type titles its records", async () => {
+				const steppers = await steppersUnder(repository, rules.stepperRoots);
+				const fix =
+					"declare the topology's `displayLabel`: the field whose value names a record of the type to a reader, or the edge to the record whose title names it, or `id` where the id is itself a name";
+				expect(untitledTypes(steppers.flatMap(({ stepper }) => declaredDomains(stepper))), fix).toEqual([]);
 			});
 
 			it("declares each type an edge reaches, in this repository or one it builds on", async () => {
