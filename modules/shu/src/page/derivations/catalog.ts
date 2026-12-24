@@ -15,7 +15,7 @@ import {
 	roleRels,
 	toActorRels,
 } from "@haibun/core/lib/domains/resources.js";
-import { ownedEdgesOf, titledByOf, type TConcernCatalog, type TTitledBy } from "@haibun/core/lib/domains/hypermedia.js";
+import { ownedEdgesOf, titledByOf, type TConcernCatalog, type THypermediaConcern, type TTitledBy } from "@haibun/core/lib/domains/hypermedia.js";
 import type { TDomainDiscoveryInfo } from "@haibun/core/lib/step-discovery.js";
 import type { TRelRange } from "@haibun/core/lib/domains/link-relations.js";
 import type { TSourceLink } from "@haibun/core/lib/domains/source-link.js";
@@ -433,3 +433,9 @@ export function actorTypesFor(catalog: TCatalog, sourceTypes: Iterable<string>):
 	}
 	return [...types];
 }
+
+/** Returns the types of a catalog declared as a kind of the class `iri`. */
+export const typesOfClass = (persisted: Readonly<Record<string, Pick<THypermediaConcern, "label" | "subClassOf">>>, iri: string): string[] =>
+	Object.values(persisted)
+		.filter(({ subClassOf }) => subClassOf.includes(iri))
+		.map(({ label }) => label);

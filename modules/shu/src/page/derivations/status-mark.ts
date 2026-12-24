@@ -42,11 +42,12 @@ export const STATUS_MARKS: ReadonlyMap<string | undefined, TEventMarkerStyle> = 
 	[RECORDED_STATUS.untested, { color: MARK_COLOUR.undecided, icon: ICON_STEP_UNTESTED }],
 ]);
 
-/** The mark of each state of a task (core `task-state.ts`), from the same palette: a verified task as a success, a blocked one as a fault, an
+/** The mark of each state of a task (core `task-state.ts`), from the same palette: a verified task as a success, a refuted or blocked one as a fault, an
  *  unblocked one as ready, a stale one as pending, and an open or superseded one as undecided. Each mark has a symbol beside its word, so
  *  colour isn't its only signal. */
 export const TASK_STATE_MARKS: Readonly<Record<TTaskState, TEventMarkerStyle>> = {
 	[TASK_STATE.verified]: { color: MARK_COLOUR.ok, icon: "✓" },
+	[TASK_STATE.refuted]: { color: MARK_COLOUR.fault, icon: "⨯" },
 	[TASK_STATE.blocked]: { color: MARK_COLOUR.fault, icon: "⊘" },
 	[TASK_STATE.unblocked]: { color: MARK_COLOUR.info, icon: "▶" },
 	[TASK_STATE.ready]: { color: MARK_COLOUR.info, icon: "●" },
@@ -78,7 +79,8 @@ export const REFERENCE_MARK_STYLE: TEventMarkerStyle = { color: MARK_COLOUR.pend
 /** The symbol of each mark a graph's label leads with: of a task's state, of an ActionStatusType, and of a reference. */
 export const LABEL_MARK_ICONS: readonly string[] = [...Object.values(TASK_STATE_MARKS), ...Object.values(ACTION_STATUS_MARKS), REFERENCE_MARK_STYLE].map(({ icon }) => icon);
 
-/** The order in which a task's states take its mark: the first state of this order the task holds. */
+/** The order in which a task's states take its mark: the first state of this order the task holds. A task whose work can start or waits is
+ *  marked so before its test's failure, which is expected until the work is done. */
 const TASK_STATE_PRECEDENCE: readonly TTaskState[] = [
 	TASK_STATE.superseded,
 	TASK_STATE.stale,
@@ -86,6 +88,7 @@ const TASK_STATE_PRECEDENCE: readonly TTaskState[] = [
 	TASK_STATE.verified,
 	TASK_STATE.ready,
 	TASK_STATE.unblocked,
+	TASK_STATE.refuted,
 	TASK_STATE.open,
 ];
 

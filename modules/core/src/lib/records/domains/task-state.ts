@@ -21,8 +21,18 @@ import { ACTION_STATUS } from "../../domains/action-status.js";
  *  one. `unblocked`: an open task whose every prerequisite is completed. `ready`: an unblocked task whose work hasn't started (potential),
  *  whose every part is completed, that no record replaces, and that no open activity claims through `prov:hadPlan`. `superseded`: another record replaces it. `stale`: an invalidation states it stale, or the latest
  *  assertion of a test it conforms to, since a record that assertion used was written. `verified`: each test it conforms to holds a
- *  proved verdict. */
-export const TASK_STATE = { open: "open", blocked: "blocked", unblocked: "unblocked", ready: "ready", superseded: "superseded", stale: "stale", verified: "verified" } as const;
+ *  proved verdict. `refuted`: a test it conforms to is told false. A test case, whose actionStatus nothing states, holds the last three by
+ *  its own latest verdict. */
+export const TASK_STATE = {
+	open: "open",
+	blocked: "blocked",
+	unblocked: "unblocked",
+	ready: "ready",
+	superseded: "superseded",
+	stale: "stale",
+	verified: "verified",
+	refuted: "refuted",
+} as const;
 export const TaskStateSchema = z.enum(TASK_STATE);
 export type TTaskState = z.infer<typeof TaskStateSchema>;
 

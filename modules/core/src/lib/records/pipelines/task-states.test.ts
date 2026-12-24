@@ -24,7 +24,7 @@ import {
 } from "../../domains/earl.js";
 import { EXCEEDED_BOUND, REFUSAL_CAUSE } from "../../domains/refusal.js";
 import { RECORDED_STATUS } from "../../domains/protocol.js";
-import { typeCollectionRemedy } from "../../domains/references.js";
+import { typeCollectionRemedy, type TIndividualAddress } from "../../domains/references.js";
 import { INVALIDATION_DOMAINS, INVALIDATION_LABEL } from "../domains/invalidation.js";
 import { NODE_KEY, referenceTo } from "../domains/unit.js";
 import { TASK_STATE, TASK_STATES_FIELD, TASK_WAITS_FOR_FIELD } from "../domains/task-state.js";
@@ -208,7 +208,7 @@ describe("readTaskStates", () => {
 		});
 	});
 
-	it("reads a task as verified by any test it conforms to, as a feature's, and as unverified where one of its tests isn't proved", async () => {
+	it("reads a task as verified by any test it conforms to, as a feature's, and as refuted where one of its tests failed", async () => {
 		const { store, ports } = storeWithPorts();
 		const feature = referenceTo(EARL_LABEL.testCase, FEATURE_TEST);
 		await store.merge(taskNode("ran", ACTION_STATUS.completed, { [LinkRelations.CONFORMS_TO.rel]: feature }));
@@ -220,7 +220,7 @@ describe("readTaskStates", () => {
 		expect(await readTaskStates(ports, ["ran", "both"].map(task))).toEqual({
 			tasks: [
 				{ ...task("ran"), states: [TASK_STATE.verified], prerequisites: [], waitsFor: [], unresolved: [] },
-				{ ...task("both"), states: [], prerequisites: [], waitsFor: [], unresolved: [] },
+				{ ...task("both"), states: [TASK_STATE.refuted], prerequisites: [], waitsFor: [], unresolved: [] },
 			],
 		});
 	});
@@ -238,8 +238,8 @@ describe("readTaskStates", () => {
 		await runAsInstance(() => writeEarlAssertions(store, asserted("step 2", EARL_OUTCOME.failed, WAYPOINT_AT_PATH), "2026-12-06T00:01:00.000Z"));
 		expect(
 			(await states()).tasks.map((each) => each.states),
-			"a second test of the path isn't proved",
-		).toEqual([[], []]);
+			"a second test of the path is told false",
+		).toEqual([[TASK_STATE.refuted], []]);
 		await runAsInstance(() => writeEarlAssertions(store, asserted("step 3", EARL_OUTCOME.passed, WAYPOINT_AT_PATH), "2026-12-06T00:02:00.000Z"));
 		expect((await states()).tasks.map((each) => each.states)).toEqual([[TASK_STATE.verified], []]);
 	});
@@ -492,6 +492,21 @@ describe("readTaskStates as a public reader", () => {
 		expect(await readTaskStates(ports, [task("signed")]), "the evaluation after the write").toEqual({
 			tasks: [{ ...task("signed"), states: [TASK_STATE.verified], prerequisites: [], waitsFor: [], unresolved: [] }],
 		});
+	});
+
+	it("reads a test case by its own latest verdict, and a task its test refutes as refuted", async () => {
+		const { store, ports } = storeWithPorts();
+		const test = { persistedAs: EARL_LABEL.testCase, id: WAYPOINT };
+		const states = async (...records: TIndividualAddress[]) => {
+			const read = await readTaskStates(ports, records);
+			return "refused" in read ? read : read.tasks.map((each) => each.states);
+		};
+		await store.merge(taskNode("signed", ACTION_STATUS.completed, { [LinkRelations.CONFORMS_TO.rel]: referenceTo(EARL_LABEL.testCase, WAYPOINT) }));
+		expect(await states(test, task("signed")), "no assertion states a verdict").toEqual([[], []]);
+		await runAsInstance(() => writeEarlAssertions(store, asserted("step 1", EARL_OUTCOME.failed), "2026-12-06T00:00:00.000Z"));
+		expect(await states(test, task("signed"))).toEqual([[TASK_STATE.refuted], [TASK_STATE.refuted]]);
+		await runAsInstance(() => writeEarlAssertions(store, asserted("step 2", EARL_OUTCOME.passed), "2026-12-06T00:01:00.000Z"));
+		expect(await states(test, task("signed"))).toEqual([[TASK_STATE.verified], [TASK_STATE.verified]]);
 	});
 
 	it("reads a task flagged at public alone as stale, stating the state and no field of an invalidation", async () => {

@@ -9,6 +9,7 @@ import { groupKeyOf } from "./grouping.js";
 import { INTERVAL_LAYOUT, intervalModel } from "./interval-model.js";
 import type { TCluster, TQuad } from "@haibun/core/lib/quad-types.js";
 import { TASK_STATE, type TTaskState } from "@haibun/core/lib/records/domains/task-state.js";
+import { EARL_LABEL } from "@haibun/core/lib/domains/earl.js";
 import type { TStatesOf } from "./gantt-model.js";
 
 const day = (d: string): number => Date.parse(d);
@@ -144,6 +145,9 @@ describe("quadsToGanttModel / isGanttable (fields recognised via the gantt upper
 		expect(isGanttable(quads, canonicalRel, NO_STATES)).toBe(true);
 		expect(isGanttable([q("x", "name", "y")], canonicalRel, NO_STATES)).toBe(false);
 		expect(isGanttable([q("x", "name", "y")], canonicalRel, stated({ x: [[]] }))).toBe(true);
+		const test: TStatesOf = new Map([["x", { persistedAs: EARL_LABEL.testCase, id: "x", states: [TASK_STATE.verified], prerequisites: [], waitsFor: [], unresolved: [] }]]);
+		expect(isGanttable([q("x", "name", "y")], canonicalRel, test), "a test case has no work to schedule").toBe(false);
+		expect(quadsToGanttModel([q("x", "name", "y")], canonicalRel, test, []).tasks).toEqual([]);
 	});
 });
 

@@ -60,21 +60,23 @@ const reachingTypes = (persisted: Readonly<Record<string, Pick<THypermediaConcer
 
 /** Whether `quads` change what `read` derived: a quad of a type whose records hold task states, of a type whose declared edges reach
  *  one through `isPartOf`, `replaces` or `hadPlan`, of an invalidation, or of an EARL assertion. A record of a type that states
- *  actionStatus without being a task, as actuality's step records, holds no states, so its type's quads don't change any. A read that
- *  holds no states, was refused, or didn't take place is read again through its remedy or the next snapshot, not on each quad. The end of a
- *  feature changes a read that states a record a later step may still write. */
+ *  actionStatus without being a task, as actuality's step records, holds no states, so its type's quads don't change any. A test case's
+ *  first assertion gives it its states, so a read of one changes with an assertion. Another read that holds no states, was refused, or
+ *  didn't take place is read again through its remedy or the next snapshot, not on each quad. The end of a feature changes a read that
+ *  states a record a later step may still write. */
 export function changesTaskStates(read: TTaskStatesRead | undefined, quads: readonly TQuad[], persisted: Readonly<Record<string, Pick<THypermediaConcern, "edges">>>): boolean {
 	if (read === undefined || "refused" in read) return false;
-	const taskTypes = read.tasks.filter(({ states }) => states.length > 0).map(({ persistedAs }) => persistedAs);
+	const taskTypes = read.tasks.filter(({ persistedAs, states }) => states.length > 0 || persistedAs === EARL_LABEL.testCase).map(({ persistedAs }) => persistedAs);
 	if (taskTypes.length === 0) return false;
 	const types = new Set<string>(taskTypes);
 	const graphs = new Set<string>([INVALIDATION_LABEL, EARL_LABEL.assertion, ...types, ...reachingTypes(persisted, types)]);
 	return quads.some(({ namedGraph }) => graphs.has(namedGraph)) || (endsFeature(quads) && read.tasks.some(({ unresolved }) => unresolved.some(mayArrive)));
 }
 
-/** Whether the records of `concern` hold task states: whether it declares a property whose relation is beneath schema.org actionStatus. */
-export const holdsTaskStates = (concern: Pick<THypermediaConcern, "properties">): boolean =>
-	Object.values(concern.properties).some(({ rel }) => isSubPropertyOf(rel, LinkRelations.ACTION_STATUS.rel));
+/** Whether the records of `concern` hold task states: whether it is the EARL TestCase, or declares a property whose relation is beneath
+ *  schema.org actionStatus. */
+export const holdsTaskStates = (concern: Pick<THypermediaConcern, "label" | "properties">): boolean =>
+	concern.label === EARL_LABEL.testCase || Object.values(concern.properties).some(({ rel }) => isSubPropertyOf(rel, LinkRelations.ACTION_STATUS.rel));
 
 /** The types whose changes change the task states of `label`'s records: its own, any type declaring an edge beneath `isPartOf`,
  *  `replaces` or `hadPlan` to it, the invalidations and the EARL assertions. */

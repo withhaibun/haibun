@@ -184,10 +184,12 @@ describe("taskStates", () => {
 		expect(statesOf(result)).toEqual({ a: [TASK_STATE.stale, TASK_STATE.verified] });
 	});
 
-	it("doesn't read a task as verified where its conformsTo waypoint isn't proved or the read doesn't return its verdict", () => {
+	it("reads a task as refuted where its conformsTo waypoint is told false, and as neither where the read doesn't return its verdict", () => {
 		const conforms = [edge("a", LinkRelations.CONFORMS_TO.rel, waypoint, EARL_LABEL.testCase)];
 		const tasks = [task("a", ACTION_STATUS.completed)];
-		expect(statesOf(taskStates(read(tasks, conforms, [{ persistedAs: EARL_LABEL.testCase, id: waypoint, verdict: VERDICT.refuted, stale: false }])))).toEqual({ a: [] });
+		expect(statesOf(taskStates(read(tasks, conforms, [{ persistedAs: EARL_LABEL.testCase, id: waypoint, verdict: VERDICT.refuted, stale: false }])))).toEqual({
+			a: [TASK_STATE.refuted],
+		});
 		expect(statesOf(taskStates(read(tasks, conforms)))).toEqual({ a: [] });
 	});
 });

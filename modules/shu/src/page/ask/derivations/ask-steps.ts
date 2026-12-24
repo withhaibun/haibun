@@ -8,6 +8,7 @@
  */
 import { CONVERSATION_DOMAIN, CONVERSATION_LINK, CONVERSATION_MODEL_CLASS } from "@haibun/core/lib/conversation/domains/conversation-names.js";
 import type { TConcernCatalog } from "@haibun/core/lib/domains/hypermedia.js";
+import { typesOfClass } from "../../derivations/catalog.js";
 import type { TOfferedCall } from "@haibun/core/lib/domains/resources.js";
 import type { TStepDefinition } from "@haibun/core/lib/step-discovery.js";
 import { hostOfMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
@@ -60,10 +61,7 @@ function conversationOf(list: TStepList, targetType: string, link: TOfferedCall)
 }
 
 /** The types the catalog declares conversation targets, each by its label. */
-export const targetTypes = (catalog: TConcernCatalog): string[] =>
-	Object.values(catalog.persisted)
-		.filter((concern) => concern.subClassOf.includes(CONVERSATION_MODEL_CLASS))
-		.map((concern) => concern.label);
+export const targetTypes = (catalog: TConcernCatalog): string[] => typesOfClass(catalog.persisted, CONVERSATION_MODEL_CLASS);
 
 /** The refusal of a conversation target type that is declared as a model but has no `converse` link to the step that sends it a turn. */
 export const unlinkedModelRefusal = (targetType: string): string =>

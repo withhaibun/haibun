@@ -103,10 +103,19 @@ describe("changesTaskStates", () => {
 	});
 });
 
+describe("a test case no assertion states a verdict of", () => {
+	it("changes with the first assertion", () => {
+		const read: TTaskStatesRead = { tasks: [{ persistedAs: EARL_LABEL.testCase, id: "t1", states: [], prerequisites: [], waitsFor: [], unresolved: [] }] };
+		expect(changesTaskStates(read, [quad(EARL_LABEL.assertion)], PERSISTED)).toBe(true);
+		expect(changesTaskStates(read, [quad("Note")], PERSISTED)).toBe(false);
+	});
+});
+
 describe("the Index's derived column", () => {
 	it("is read for a type that declares a property beneath actionStatus, and not for another", () => {
-		expect(holdsTaskStates({ properties: { actionStatus: { term: "schema:actionStatus", rel: LinkRelations.ACTION_STATUS.rel } } })).toBe(true);
-		expect(holdsTaskStates({ properties: { name: { term: "as:name", rel: LinkRelations.NAME.rel } } })).toBe(false);
+		expect(holdsTaskStates({ label: "Action", properties: { actionStatus: { term: "schema:actionStatus", rel: LinkRelations.ACTION_STATUS.rel } } })).toBe(true);
+		expect(holdsTaskStates({ label: "Note", properties: { name: { term: "as:name", rel: LinkRelations.NAME.rel } } })).toBe(false);
+		expect(holdsTaskStates({ label: EARL_LABEL.testCase, properties: {} }), "a test case, by its verdict").toBe(true);
 	});
 	it("is read again on a change to the type, a type reaching it through hadPlan or replaces, an invalidation or an assertion", () => {
 		expect([...taskStatesReads("Action", PERSISTED)]).toEqual(["Action", INVALIDATION_LABEL, EARL_LABEL.assertion, "Claim", "Superseder"]);

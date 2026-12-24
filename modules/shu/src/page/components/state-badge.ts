@@ -57,7 +57,7 @@ const turnAround = (e: Event): string | undefined =>
 const discussKey = ({ concern, key }: TPageConcern): string => (key === undefined ? concern : `${concern}/${key}`);
 
 /** What a badge states as text, which its tooltip shows and a copy of it takes: its mark, its state and why it holds it, such as
- *  `✗ refuted: the feature's run failed`. */
+ *  `⨯ refuted: the feature's run failed`. */
 export const badgeSaid = (state: TBadgeState, sentence: string): string => `${BADGE_MARK[state]} ${state}: ${sentence}`;
 
 /** Returns the badge `shown` describes, with its Discuss control where actuality offers the step that sends a turn. */

@@ -45,7 +45,7 @@ import { latestAssertionRecords } from "./latest-assertions.js";
 import { readIdOf } from "../derivations/record-iri.js";
 import { readReferenceNamings } from "./reference-naming.js";
 import type { TUnheldCause } from "../../domains/refusal.js";
-import { taskStates, verdictOfEach } from "../derivations/task-state.js";
+import { taskStates, testStates, verdictOfEach } from "../derivations/task-state.js";
 import { declaresType, staleOfRecords, type TStaleRecordsPorts } from "./stale-reads.js";
 import { ACTION_STATUS } from "../../domains/action-status.js";
 
@@ -73,8 +73,10 @@ const fieldsUnder = (domains: TTaskStatesPorts["domains"], ancestor: string): Ma
  *  task states. */
 const statusFields = (domains: TTaskStatesPorts["domains"]): Map<string, string> => fieldsUnder(domains, LinkRelations.ACTION_STATUS.rel);
 
-/** The types of `domains` whose records state a schema.org actionStatus, so a record of one holds task states. */
-export const taskTypes = (domains: TTaskStatesPorts["domains"]): ReadonlySet<string> => new Set(statusFields(domains).keys());
+/** The types of `domains` whose records hold task states: those whose records state a schema.org actionStatus, and the EARL TestCase, whose
+ *  own verdict verifies or refutes it. */
+export const taskTypes = (domains: TTaskStatesPorts["domains"]): ReadonlySet<string> =>
+	new Set([...statusFields(domains).keys(), ...(declaresType(domains, EARL_LABEL.testCase) ? [EARL_LABEL.testCase] : [])]);
 
 /** The verdict each EARL outcome states, by the outcome; an outcome such as `untested` states none. */
 const VERDICT_OF_EACH_OUTCOME: ReadonlyMap<string, TTestVerdict["verdict"]> = new Map(Object.entries(VERDICT_OF_OUTCOME));
@@ -263,8 +265,8 @@ function taskOf({ address, vertex }: TRead, field: string): Omit<TTaskRecord, "i
 }
 
 /**
- * Returns the states of each record of `records`, in their order, or the refusal of the read. A record without `actionStatus`, or one
- * the caller doesn't read, has no task states. The read refuses more than `DECLARED_READ_BOUND` records, any one of its reads past that
+ * Returns the states of each record of `records`, in their order, or the refusal of the read. A test case holds the states of its own latest
+ * verdict. Another record without `actionStatus`, or one the caller doesn't read, has no task states. The read refuses more than `DECLARED_READ_BOUND` records, any one of its reads past that
  * bound, and prerequisites that form a cycle.
  */
 export async function readTaskStates(ports: TTaskStatesPorts, records: readonly TIndividualAddress[]): Promise<TTaskStatesRead> {
@@ -330,10 +332,10 @@ export async function readTaskStates(ports: TTaskStatesPorts, records: readonly 
 		isOpenActivity,
 	);
 	if ("refused" in claims) return claims;
-	const verdicts = await latestVerdicts(
-		ports,
-		outgoing.filter(({ rel }) => isSubPropertyOf(rel, LinkRelations.CONFORMS_TO.rel)).map(({ object }) => object),
-	);
+	const verdicts = await latestVerdicts(ports, [
+		...outgoing.filter(({ rel }) => isSubPropertyOf(rel, LinkRelations.CONFORMS_TO.rel)).map(({ object }) => object),
+		...records.filter(isTestCase),
+	]);
 	if ("refused" in verdicts) return verdicts;
 	const stale = await staleOfRecords(
 		ports,
@@ -363,13 +365,14 @@ export async function readTaskStates(ports: TTaskStatesPorts, records: readonly 
 	if ("refused" in namings) return namings;
 	const namedOf = (cause: TUnheldCause): TUnheldCause => namings.get(addressKey(cause.ref)) ?? cause;
 	const derivedOf = new Map(derived.tasks.map((task) => [addressKey(task), task]));
-	// A record without a schema.org actionStatus, or one the caller doesn't read, has no task states and no unresolved prerequisite.
+	const testStatesOf = new Map(verdicts.map((verdict) => [addressKey(verdict), testStates(verdict)]));
+	// A record that is neither a task nor a test case, or one the caller doesn't read, has no task states and no unresolved prerequisite.
 	return {
 		tasks: records.map(
 			(record): TTaskStates => ({
 				persistedAs: record.persistedAs,
 				id: record.id,
-				states: [...(derivedOf.get(addressKey(record))?.states ?? [])],
+				states: [...(derivedOf.get(addressKey(record))?.states ?? testStatesOf.get(addressKey(record)) ?? [])],
 				prerequisites: [...(derivedOf.get(addressKey(record))?.prerequisites ?? [])],
 				waitsFor: [...(derivedOf.get(addressKey(record))?.waitsFor ?? [])],
 				unresolved: (derivedOf.get(addressKey(record))?.unresolved ?? []).map(namedOf),

@@ -9,8 +9,8 @@ import { staleOfRecords, type TStaleRecordsPorts } from "./stale-reads.js";
 import { readTaskStates, taskTypes } from "./task-states.js";
 import type { TTaskStatesRead } from "../domains/task-state.js";
 
-/** `read`, the read of `record`, with its staleness, its held correction and its task states to the call in force. A record whose type states
- *  no actionStatus holds no task, so its read states none. */
+/** `read`, the read of `record`, with its staleness, its held correction and its task states to the call in force. A record of a type
+ *  that holds no task states (`taskTypes`) has none in its read. */
 export async function withReadStates<T extends object>(
 	ports: TStaleRecordsPorts,
 	record: TRecordName,

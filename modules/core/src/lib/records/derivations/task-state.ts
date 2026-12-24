@@ -33,6 +33,19 @@ export const verdictOfEach = (verdicts: readonly (Pick<TTestVerdict, "verdict" |
 	return { verdict: belnapVerdict(hasTrue, verdicts.some(told("false"))), stale: verdicts.some((each) => each?.stale === true) };
 };
 
+/** Whether tests of the verdict `verdict` verify, refute or leave stale what conforms to them, a test case's own verdict among them. */
+const heldByVerdict = ({ verdict, stale }: Pick<TTestVerdict, "verdict" | "stale">) => ({
+	[TASK_STATE.stale]: stale,
+	[TASK_STATE.verified]: verdict === VERDICT.proved,
+	[TASK_STATE.refuted]: (BELNAP_TOLD[verdict] as readonly string[]).includes("false"),
+});
+
+/** The states a test case holds by its own latest verdict, in the order `TASK_STATE` states them. */
+export const testStates = (verdict: Pick<TTestVerdict, "verdict" | "stale">): TTaskState[] => {
+	const held: Partial<Record<TTaskState, boolean>> = heldByVerdict(verdict);
+	return Object.values(TASK_STATE).filter((state) => held[state] === true);
+};
+
 const keyOf = ({ persistedAs, id }: TIndividualAddress): string => curieOf({ label: persistedAs, id });
 const addressOf = ({ persistedAs, id }: TIndividualAddress): TIndividualAddress => ({ persistedAs, id });
 const isOpen = (task: TTaskRecord): boolean => isUnfinished(task.actionStatus);
@@ -99,7 +112,7 @@ export function taskStates({ tasks, edges, verdicts, unresolved }: TTaskRead): T
 			const waitsFor = prerequisites.filter((prerequisite) => !isCompleted(prerequisite));
 			const unheld = within.flatMap((held) => unresolvedOf.get(held) ?? []);
 			const unblocked = isOpen(task) && unheld.length === 0 && required.every((prerequisite) => isCompleted(prerequisite));
-			const conformsTo = tests.get(key) ?? [];
+			const tested = heldByVerdict(verdictOfEach((tests.get(key) ?? []).map((test) => verdictOf.get(test))));
 			const held: Record<TTaskState, boolean> = {
 				[TASK_STATE.open]: isOpen(task),
 				[TASK_STATE.blocked]: isOpen(task) && (unheld.length > 0 || waitsFor.length > 0),
@@ -107,8 +120,8 @@ export function taskStates({ tasks, edges, verdicts, unresolved }: TTaskRead): T
 				[TASK_STATE.ready]:
 					unblocked && !replaced.has(key) && !claimed.has(key) && task.actionStatus === ACTION_STATUS.potential && (parts.get(key) ?? []).every((part) => isCompleted(part)),
 				[TASK_STATE.superseded]: replaced.has(key),
-				[TASK_STATE.stale]: task.invalidation !== undefined || verdictOfEach(conformsTo.map((test) => verdictOf.get(test))).stale,
-				[TASK_STATE.verified]: verdictOfEach(conformsTo.map((test) => verdictOf.get(test))).verdict === VERDICT.proved,
+				...tested,
+				[TASK_STATE.stale]: task.invalidation !== undefined || tested[TASK_STATE.stale],
 			};
 			return {
 				...addressOf(task),

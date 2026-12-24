@@ -11,6 +11,7 @@ import { recordTimeMs, timeAfter } from "@haibun/core/lib/actuality/domains/reco
 import type { RescheduleUpdate } from "../domains/scene-model.js";
 import { DAY_MS } from "@haibun/core/lib/actuality/domains/record-time.js";
 import type { TCluster, TQuad } from "@haibun/core/lib/quad-types.js";
+import { EARL_LABEL } from "@haibun/core/lib/domains/earl.js";
 import type { TTaskState, TTaskStates } from "@haibun/core/lib/records/domains/task-state.js";
 import { scheduleTasks, type TScheduleTask, type TSpan } from "@haibun/core/lib/records/derivations/task-schedule.js";
 import { CalendarTimeSchema, ScheduleFieldsSchema, type TScheduleFields } from "@haibun/core/lib/domains/schedule.js";
@@ -36,6 +37,10 @@ export type TGanttTask = {
 /** The values the read of task states states of each subject (its states and its prerequisites), by its id. A subject it doesn't name
  *  holds none. */
 export type TStatesOf = ReadonlyMap<string, TTaskStates>;
+
+/** Whether a schedule places the record of `read` where it states no start: a task has work to place, and a test case, which holds states by
+ *  its verdict, has none. */
+const isScheduled = (read: TTaskStates | undefined): boolean => read !== undefined && read.persistedAs !== EARL_LABEL.testCase;
 type TGanttModel = { tasks: TGanttTask[] };
 
 const G_START = LinkRelations.START_TIME.rel;
@@ -113,7 +118,7 @@ export function quadsToGanttModel(quads: TQuad[], relOf: RelOf, statesOf: TState
 		// min/max keeps the true interval regardless of quad order.
 		const start = Math.min(...starts.filter((t) => !Number.isNaN(t)));
 		if (!Number.isFinite(start)) {
-			if (statesOf.has(subject)) undated.push({ ...task, generated, forecast });
+			if (isScheduled(read)) undated.push({ ...task, generated, forecast });
 			continue;
 		}
 		const endCandidates = ends.filter((t) => !Number.isNaN(t));
@@ -154,7 +159,7 @@ function placedAfterPrerequisites(
 
 /** True when any subject carries a `schema:startTime`-kind property, or holds task states: the cue a paint-picker uses to offer the Gantt view. */
 export function isGanttable(quads: TQuad[], relOf: RelOf, statesOf: TStatesOf): boolean {
-	return quads.some((q) => statesOf.has(q.subject) || isSubPropertyOf(relOf(q.predicate, q.namedGraph), G_START));
+	return quads.some((q) => isScheduled(statesOf.get(q.subject)) || isSubPropertyOf(relOf(q.predicate, q.namedGraph), G_START));
 }
 
 /** Rigid dependency shift for a dragged task: moving `draggedId` by `deltaMs` moves it and every task that transitively

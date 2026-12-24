@@ -6,6 +6,7 @@
 import { BUILT_IN_SCENE } from "@haibun/core/lib/domains/record-labels.js";
 import { type TCatalogSpec, declareSpec } from "../../../test/catalog-fixture.js";
 import { beforeEach, describe, it, expect } from "vitest";
+import { EARL_TEST_CRITERION } from "@haibun/core/lib/domains/vocabularies.js";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
 import { declaredSceneOf } from "../../controllers/catalog-controller.js";
 import { Access, AccessQuery } from "@haibun/core/lib/domains/resources.js";
@@ -377,6 +378,14 @@ describe("the proof scene every deployment whose records conform to tests has", 
 	it("selects the types that conform to a record through an edge, the tests they conform to, the tasks they wait for and the records they are part of, and not a type that states a specification as a value", () => {
 		declareSpec(proofSite);
 		expect(typesOf(BUILT_IN_SCENE.proof).sort()).toEqual(["Action", "Section", "TestCase"]);
+	});
+
+	it("selects each kind of test criterion where a record conforms to the document that declares its test, and none where no record conforms to one", () => {
+		const subClassOf = { TestCase: [EARL_TEST_CRITERION] };
+		declareSpec({ ...proofSite, subClassOf, edgeRanges: { Action: { conformsTo: ["Email"] } } });
+		expect(typesOf(BUILT_IN_SCENE.proof).sort()).toEqual(["Action", "Email", "TestCase"]);
+		declareSpec({ ...proofSite, subClassOf, edgeRanges: {} });
+		expect(typesOf(BUILT_IN_SCENE.proof)).toEqual([]);
 	});
 
 	it("offers the scene top-down with its nodes and edges labelled, showing those types alone, and names it as a layout that draws a task and a test", () => {

@@ -27,9 +27,10 @@ import { SHU_TAG } from "../../../domains/elements.js";
 import type { ShuElement } from "../../components/shu-element.js";
 import { appAccessLevel } from "../../controllers/view-query-controller.js";
 import { callStep, listRecords } from "../../controllers/read-controller.js";
-import type { NAMESPACE } from "@haibun/core/lib/domains/vocabularies.js";
+import { EARL_TEST_CRITERION, type NAMESPACE } from "@haibun/core/lib/domains/vocabularies.js";
 import { BUILT_IN_SCENE } from "@haibun/core/lib/domains/record-labels.js";
 import { iriIn, namespacesOfType } from "@haibun/core/lib/domains/context-terms.js";
+import { typesOfClass } from "../../derivations/catalog.js";
 import { OPEN_ADDRESS, type TPageRefusal } from "../../domains/refusal.js";
 import { pageConcern } from "../../../domains/concern-targets.js";
 import { VIEW, type ViewType } from "../domains/views.js";
@@ -128,8 +129,8 @@ type TLinkRelation = Pick<(typeof LinkRelations)[keyof typeof LinkRelations], "r
 type TSceneTerm = { relation: TLinkRelation; toSelf?: true; toRecord?: true } | { vocabulary: keyof typeof NAMESPACE };
 
 /** The records a scene reaches from the types it selects, one hop: along each edge out of a selected type that `out` admits by its name
- *  or the relation it states, and along each edge into one beneath a relation of `into`. */
-type TSceneReach = { out?: (edge: string, rel: string | undefined) => boolean; into?: readonly TLinkRelation[] };
+ *  or the relation it states, and along each edge into one beneath a relation of `into`; and each type that is a kind of the class `kindOf`. */
+type TSceneReach = { out?: (edge: string, rel: string | undefined) => boolean; into?: readonly TLinkRelation[]; kindOf?: string };
 
 /**
  * A built-in scene as one selection rule over the catalog: the types among `among` that state every term of one of `seeds`, or, where
@@ -190,8 +191,10 @@ export function sceneTypes(rule: TSceneRule): string[] {
 			: declared.filter((label) =>
 					edgeEntriesOf(label).some(([edge, targets]) => targets.some((t) => seedSet.has(t)) && into.some((r) => isSubPropertyOf(getFieldRel(label, edge) ?? "", r.rel))),
 				);
+	const { kindOf } = rule.reach;
+	const kinds = seeds.length === 0 || kindOf === undefined ? [] : typesOfClass(getConcernCatalog().persisted, kindOf);
 	const known = new Set(declared);
-	return [...new Set([...seeds, ...reachedOut, ...reachedIn])].filter((label) => label !== RESOURCE_LABEL && known.has(label)).sort();
+	return [...new Set([...seeds, ...reachedOut, ...reachedIn, ...kinds])].filter((label) => label !== RESOURCE_LABEL && known.has(label)).sort();
 }
 
 /** The built-in scenes, each as its selection rule. */
@@ -238,14 +241,14 @@ export const BUILT_IN_RULES: Record<(typeof BUILT_IN_SCENE)[keyof typeof BUILT_I
 		},
 	},
 	// A proof is read from the types outside the hidden groups whose records conform to a record through an edge: a task that names the
-	// test whose proved verdict verifies it. The scene reaches the tests they conform to, the records they wait for and the records they
-	// are part of, top-down, so a task reads beneath what it waits for, beside its test and beneath the requirement it is part of, each
-	// record marked by its task states.
+	// test whose proved verdict verifies it, or the document that declares the test. The scene reaches the records they conform to, the
+	// records they wait for and the records they are part of, top-down, so a task reads beneath what it waits for and beneath the
+	// requirement it is part of, and each EARL test criterion, which a task that names a document doesn't link. Each record is marked by its states.
 	[BUILT_IN_SCENE.proof]: {
 		viewType: VIEW.td,
 		among: (label) => !typesOfGroups(typeGroups()).has(label),
 		seeds: [[{ relation: LinkRelations.CONFORMS_TO, toRecord: true }]],
-		reach: { out: (_edge, rel) => rel !== undefined && PROOF_REACH.some((reached) => isSubPropertyOf(rel, reached)) },
+		reach: { out: (_edge, rel) => rel !== undefined && PROOF_REACH.some((reached) => isSubPropertyOf(rel, reached)), kindOf: EARL_TEST_CRITERION },
 		state: (types) => ({ [SHU_TAG.POLYMORPHIC_GRAPH_VIEW]: { nodeLabels: true, edgeLabels: true }, [SHU_TAG.GRAPH_FILTER]: { overrides: typeOverrides(types) } }),
 	},
 };
