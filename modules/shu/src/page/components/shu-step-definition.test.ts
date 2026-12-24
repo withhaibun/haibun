@@ -7,18 +7,19 @@
  */
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { SHOW_STEP_DEFINITIONS_METHOD } from "@haibun/core/lib/step-discovery.js";
-import { StepMethodSchema } from "@haibun/core/lib/steps/domains/step-method.js";
+import { StepMethodSchema, stepMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
 import { ActionSchema } from "@haibun/core/lib/domains/actions.js";
 import { REF_DENOTES } from "@haibun/core/lib/domains/references.js";
 import { ShuStepDefinition } from "./shu-step-definition.js";
 import "./shu-ref-element.js";
 
-import { setupShuTest, stepsShown, type TShuTestHandle } from "../../test/setup.js";
+import { setupShuTest, stepsShown, type TShuTestHandle, refusalsIn } from "../../test/setup.js";
 import { installMemoryDeviceStore } from "../client-cache/root.js";
 import { SHU_EVENT } from "../../domains/elements.js";
 import { endPage } from "../adapters/page-held.js";
 import { SHU_TARGETS } from "../../domains/concern-targets.js";
 import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
+import { undeclaredStepRefusal } from "../controllers/registry-controller.js";
 
 const [RECORD, RECORD_TYPE, CHECK] = ["record", "SubmittedOrder", "verification"];
 const VERIFY = {
@@ -134,9 +135,7 @@ describe("a step's view", () => {
 	});
 
 	it("refuses a method actuality doesn't declare, naming it", async () => {
-		const view = await opened("VerifierStepper-nothing");
-		const refusal = view.shadowRoot?.querySelector<HTMLElement & { updateComplete: Promise<boolean> }>("shu-refusal");
-		await refusal?.updateComplete;
-		expect(refusal?.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["refusal-cause"]))?.textContent).toContain("actuality doesn't declare VerifierStepper-nothing");
+		const undeclared = stepMethodName(VERIFY.stepperName, "nothing");
+		expect(refusalsIn(await opened(undeclared))).toMatchObject([{ error: undeclaredStepRefusal(undeclared) }]);
 	});
 });

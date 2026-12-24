@@ -2,7 +2,7 @@
 // Body sub-resources MUST always render when present. Selecting a file, note, document, etc. shows its
 // content (inline, or in a frame for foreign HTML, with a switcher when several types exist), even when the entity has few scalar
 // fields, which previously misclassified it as a "stub" and dropped the content. Regression guard for that.
-import { bodyRendered, newPage, stepsShown, TestConduit } from "../../test/setup.js";
+import { bodyRendered, newPage, stepsShown, TestConduit, refusalsIn } from "../../test/setup.js";
 import { catalogOf, declareRegistry, declareSpec } from "../../test/catalog-fixture.js";
 import { installConduit } from "../root.js";
 import { RefusedCall } from "@haibun/core/lib/rpc-wire.js";
@@ -157,7 +157,8 @@ describe("the reading a record shows, chosen from a listing that doesn't carry t
 				{ id: "b-md", mediaType: "text/markdown", content: "**hiking** this weekend", digest: "digest-md" },
 			],
 		});
-		(el as unknown as { annotationsList: unknown[] }).annotationsList = [{ noteId: "c1", exact: "hiking this weekend", body: "a note", source: "b-md", sourceDigest: "digest-md" }];
+		const note = noteAnnotation("c1", { exact: "hiking this weekend", body: "a note", specificResourceId: "sr1", source: "b-md", [SOURCE_DIGEST]: "digest-md" });
+		(el as unknown as { annotationsList: unknown[] }).annotationsList = [note];
 		(el as unknown as { setState(p: Record<string, unknown>): void }).setState({ showAnnotations: true });
 		await el.updateComplete;
 		const annotated = el.shadowRoot?.querySelector(SHU_TAG.ANNOTATED_BODY) as unknown as { mediaType: string } | null;
@@ -249,10 +250,7 @@ describe("annotations presented with the record", () => {
 			?.press();
 		await new Promise((resolve) => setTimeout(resolve, 0));
 		await (steps as unknown as { updateComplete: Promise<unknown> }).updateComplete;
-		const shown = steps.shadowRoot?.querySelector("shu-refusal");
-		await (shown as (Element & { updateComplete?: Promise<unknown> }) | null)?.updateComplete;
-		expect(shown?.shadowRoot?.textContent, "the refusal states the access").toContain(action);
-		expect(shown?.shadowRoot?.querySelector("shu-ref"), "the remedy opens the action to request").not.toBeNull();
+		expect(refusalsIn(steps), "the refusal states the action the page lacks, and requests it").toMatchObject([{ remedy: refusal.remedy }]);
 		expect((el as unknown as { annotationsList: unknown[] }).annotationsList, "the notes the column showed stay").toEqual([NOTE]);
 	});
 });

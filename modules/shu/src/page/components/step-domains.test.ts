@@ -22,14 +22,14 @@ import { ServerUnreachable } from "@haibun/core/lib/rpc-wire.js";
 import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
 import { readingActualityFeature } from "../client-cache/controllers/device-controller.js";
 import { declareFakeGraphPresenter, mountedPresenter, type FakeGraphPresenter } from "../../graph-presenter.test-fake.js";
-import { providedGraphScope, reportedErrors, setupShuTest, stepsShown, type TShuTestHandle, mounted } from "../../test/setup.js";
+import { providedGraphScope, reportedErrors, setupShuTest, stepsShown, type TShuTestHandle, mounted, refusalsIn } from "../../test/setup.js";
 import { declareRegistry } from "../../test/catalog-fixture.js";
 import { followPaneRequests } from "../../test/pane-requests.js";
 import { offeredStep, offeredSteps, unknownGoal, type TOffered } from "../../test/unification-fixture.js";
 import { NODE_KIND, nodeMissingRefusal, type TGraphNode } from "../domains/graph.js";
 import { factNodeId, waypointNodeId } from "../derivations/project-domain-chain.js";
 import { FINDINGS_SAID } from "./lint-findings.js";
-import { callAgainSaid } from "./shu-refusal.js";
+import { READ_AGAIN_DO } from "../domains/refusal.js";
 import { SHU_TARGETS } from "../../domains/concern-targets.js";
 
 /** The actuality from which a snapshot records its facts. */
@@ -136,23 +136,13 @@ describe("step domains", () => {
 		expect(reads).toBe(1);
 	});
 
-	it("shows why the read was refused until its reader reads the call again", async () => {
-		let refusing = true;
+	it("hands the refusal of its read to the refusal component, with the read again of the call that failed", async () => {
 		served = () => {
-			if (refusing) throw new ServerUnreachable(`/rpc/${RPC_METHOD.SHOW_UNIFICATION}`, new TypeError("Failed to fetch"));
-			return mkSnap(1);
+			throw new ServerUnreachable(`/rpc/${RPC_METHOD.SHOW_UNIFICATION}`, new TypeError("Failed to fetch"));
 		};
 		const host = document.body.appendChild(new StepDomainsHost());
-		const stated = (await vi.waitUntil(() => host.querySelector(SHU_TAG.REFUSAL))) as HTMLElement & { updateComplete: Promise<boolean> };
-		refusing = false;
-		await stated.updateComplete;
-		const remedy = stated.shadowRoot?.querySelector<HTMLButtonElement>(targetSelector(SHU_TARGETS["refusal-remedy"]));
-		if (remedy === null || remedy === undefined) throw new Error("the refusal states no control that reads the failed call again");
-		expect(remedy.textContent, "the control names the call it makes again").toBe(callAgainSaid(RPC_METHOD.SHOW_UNIFICATION));
-		remedy.click();
-		await vi.waitUntil(() => host.steps.unification !== null);
-		await host.updateComplete;
-		expect(host.querySelector(SHU_TAG.REFUSAL), "the refused read shows the step domains instead").toBeNull();
+		await vi.waitUntil(() => refusalsIn(host).length > 0);
+		expect(refusalsIn(host)).toMatchObject([{ remedy: { do: READ_AGAIN_DO, reads: { ref: { target: { method: RPC_METHOD.SHOW_UNIFICATION } } } } }]);
 	});
 
 	it("draws the chain in the site's graph presenter, in the element its host renders for it, with settings of its own", async () => {

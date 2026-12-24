@@ -147,6 +147,7 @@ import { refusalReason, type TRefusal } from "@haibun/logic/domains/readings.js"
 import { GraphScopeContext, type TGraphScope } from "../page/graph/controllers/graph-scope.js";
 import { SHU_TARGETS } from "../domains/concern-targets.js";
 import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
+import { type TPageRefusal } from "../page/domains/refusal.js";
 
 type TShuTestConfig = {
 	/** Optional dispatch for in-test RPCs. Default throws on every call, naming the unconfigured method, tests opt in by supplying a function that returns wire results for the methods they exercise. */
@@ -420,6 +421,10 @@ export async function mounted<T extends HTMLElement & { readonly updateComplete:
 	await view.updateComplete;
 	return view;
 }
+
+/** The refusals `view` draws, each the object it hands to `<shu-refusal>`. What the element draws of one is stated in `shu-refusal.test.ts`. */
+export const refusalsIn = (view: Element): TPageRefusal[] =>
+	[...(view.shadowRoot ?? view).querySelectorAll<HTMLElement & { refusal: TPageRefusal }>(SHU_TAG.REFUSAL)].map(({ refusal }) => refusal);
 
 /** A report the page sent actuality through the monitor's client-log step. */
 export type TReportedToRun = { level: THaibunLogLevel; source: string; message: string; attributes?: Record<string, unknown> };

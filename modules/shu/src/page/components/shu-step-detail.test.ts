@@ -7,14 +7,13 @@
 import { aStepRecord } from "@haibun/core/lib/test/actuality-records.js";
 import { declareGraphSpec } from "../../test/catalog-fixture.js";
 import { heldOwnRootActions, requiredActionOf } from "../controllers/registry-controller.js";
-import { manualClock, newPage, serveThePage } from "../../test/setup.js";
+import { manualClock, newPage, serveThePage, refusalsIn } from "../../test/setup.js";
 import { ACTUALITY_RELS, actualityStore, cachedGraphOver } from "../client-cache/actuality-store.test-fake.js";
 import { describe, it, expect, beforeEach } from "vitest";
 import "./shu-step-detail.js"; // the module defines the element
 import { SHU_TAG } from "../../domains/elements.js";
 import { checkN3, CONTRACT_CHECK } from "@haibun/core/lib/steps/domains/contract.js";
 import { dataSetLabel, recordTypeNotShownRefusal, stepNotReadMessage, stepTitle, type ShuStepDetail } from "./shu-step-detail.js";
-import { callAgainSaid } from "./shu-refusal.js";
 import { Access, EDGE, SEQ_PATH_LABEL, UNSERVED_RECORDS } from "@haibun/core/lib/domains/resources.js";
 import { SHARED_GRAPH } from "@haibun/core/lib/quad-types.js";
 import { VARIABLE_FIELD } from "@haibun/core/lib/records/domains/variables.js";
@@ -24,6 +23,8 @@ import { rpcAnswer, HANDSHAKE_PATH } from "@haibun/core/lib/test/rpc-answer.js";
 import { SHU_TARGETS } from "../../domains/concern-targets.js";
 import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
 import { VERDICT, VERDICT_MARK } from "@haibun/core/lib/domains/protocol.js";
+import { READ_AGAIN_DO } from "../domains/refusal.js";
+import { stepMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
 
 const ACTUALITY_FEATURE = "1700000000000-1";
 const STEP = `${ACTUALITY_FEATURE}.0.1`;
@@ -67,8 +68,6 @@ describe("shu-step-detail", () => {
 	});
 
 	const text = (el: ShuStepDetail): string => el.shadowRoot?.textContent.replace(/\s+/g, " ").trim() ?? "";
-	/** The refusal the view shows, as its own shadow root renders it. */
-	const refusalOf = (el: ShuStepDetail): ShadowRoot | null | undefined => el.shadowRoot?.querySelector("shu-refusal")?.shadowRoot;
 
 	it("renders the step's record and the variables it set", async () => {
 		const el = document.createElement("shu-step-detail") as ShuStepDetail;
@@ -105,7 +104,7 @@ describe("shu-step-detail", () => {
 		};
 		expect(await contractOf("0.3")).toBe(`Contract: ${VERDICT_MARK.proved} ${VERDICT.proved} contract holds`);
 		expect(await contractOf("0.4")).toBe(`Contract: ${VERDICT_MARK.refuted} ${VERDICT.refuted} contract refused`);
-		expect(refusalOf(el)?.textContent, "the step's error is drawn as every refusal is").toContain("The call is refused before its action runs");
+		expect(refusalsIn(el), "the step's error is drawn as every refusal is").toEqual([{ error: "The call is refused before its action runs" }]);
 		expect(await contractOf("0.1"), "a step without a contract doesn't state one").toBeUndefined();
 	});
 
@@ -119,9 +118,9 @@ describe("shu-step-detail", () => {
 		await el.updateComplete;
 		const t = text(el);
 		expect(t, "a step the page cannot read reports that, rather than claiming that the step doesn't exist").toContain(stepNotReadMessage("0.2"));
-		expect(refusalOf(el)?.textContent, "a site that doesn't respond offers a read again of the very call that failed").toContain(
-			callAgainSaid("GraphSourceStepper-getIndividualWithEdges"),
-		);
+		expect(refusalsIn(el), "a site that doesn't respond offers a read again of the very call that failed").toMatchObject([
+			{ remedy: { do: READ_AGAIN_DO, reads: { ref: { target: { method: stepMethodName("GraphSourceStepper", "getIndividualWithEdges") } } } } },
+		]);
 		expect(t).not.toContain("myVar");
 	});
 
@@ -136,7 +135,7 @@ describe("shu-step-detail", () => {
 		await el.open(`${ACTUALITY_FEATURE}.0.3`, SEQ_PATH_LABEL);
 		await el.updateComplete;
 		expect(text(el)).toContain(stepNotReadMessage("0.3"));
-		expect(refusalOf(el)?.textContent, "the site's refusal, as the site stated it").toContain("boom");
+		expect(refusalsIn(el), "the site's refusal, as the site stated it").toMatchObject([{ error: expect.stringContaining("boom") }]);
 	});
 
 	it("reads a running step again as the stream opens again, since the page wasn't sent the step's end, and an ended step no more", async () => {

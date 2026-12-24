@@ -1,11 +1,11 @@
 // @vitest-environment jsdom
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import "./shu-refusal.js"; // the module defines the element
-import { callAgainSaid, callStepSaid, readAgainSaid, refusedByStatement, unnotedReadRefusal, type ShuRefusal } from "./shu-refusal.js";
+import { callAgainSaid, callStepSaid, FORGET_CACHED_LABEL, readAgainSaid, refusedByStatement, unnotedReadRefusal, type ShuRefusal } from "./shu-refusal.js";
 import { installRemedies } from "../root.js";
 import { newPage, mounted } from "../../test/setup.js";
 import { SHU_TAG } from "../../domains/elements.js";
-import { OPEN_ADDRESS, READ_AGAIN_DO, readAgain, readPageAgain, type TPageRefusal, type TReadAgainCall } from "../domains/refusal.js";
+import { CachedRecordRefused, OPEN_ADDRESS, READ_AGAIN_DO, readAgain, readPageAgain, type TPageRefusal, type TReadAgainCall } from "../domains/refusal.js";
 import { stepMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
 import { typeNotHeldCause, typeNotHeldRefusal } from "../derivations/view-query.js";
 import { pageConcern, SHU_CONCERNS, SHU_TARGET_DECLARATIONS, SHU_TARGETS } from "../../domains/concern-targets.js";
@@ -16,6 +16,7 @@ import { refusal as gateRefusal } from "@haibun/core/lib/steps/pipelines/gate.js
 import { pageDrawer } from "../controllers/page-cell-controller.js";
 import { PAGE_DRAWER } from "../domains/settings.js";
 import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
+import { installMemoryDeviceStore } from "../client-cache/root.js";
 
 /** A read's failed call, named by a read-again remedy. */
 const FAILED_CALL: TReadAgainCall = { method: stepMethodName("GraphSourceStepper", "graphQuery"), params: { label: "Email" } };
@@ -76,6 +77,16 @@ describe("<shu-refusal>", () => {
 		expect(remedy?.tagName).toBe("BUTTON");
 		remedy?.click();
 		expect(reloads).toBe(1);
+	});
+
+	it("offers the deletion of the device's cache of actuality as a button that deletes it and reloads the page, for a record the device can't read", async () => {
+		const store = installMemoryDeviceStore();
+		const cleared = vi.spyOn(store, "clear");
+		const remedy = remedyOf(await shown(new CachedRecordRefused("the record states no time").refusal));
+		expect([remedy?.tagName, remedy?.textContent]).toEqual(["BUTTON", FORGET_CACHED_LABEL]);
+		remedy?.click();
+		await vi.waitFor(() => expect(reloads).toBe(1));
+		expect(cleared).toHaveBeenCalledOnce();
 	});
 
 	it("offers a read again as the control that reads the failed call again, naming the call it re-calls", async () => {

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { describe, expect, it, beforeEach, vi } from "vitest";
 import { ShuRecordSteps, lockedStepTitle, unaddressedStepsRefusal } from "./shu-record-steps.js";
-import { stepsShown, serveThePage, newPage, mounted } from "../../test/setup.js";
+import { stepsShown, serveThePage, newPage, mounted, refusalsIn } from "../../test/setup.js";
 import { authorityPort } from "../authority/controllers/page-authority-controller.js";
 import { catalogOf } from "../../test/catalog-fixture.js";
 import { declareRegistry } from "../../test/catalog-fixture.js";
@@ -24,15 +24,13 @@ import { WAYPOINT_ENSURE_METHOD, WAYPOINT_OUTCOME_PARAM } from "@haibun/core/lib
 import type { TCallLink } from "@haibun/core/lib/domains/hypermedia.js";
 import { SHU_TARGETS, stepCallKey } from "../../domains/concern-targets.js";
 import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
-import { SHU_EVENT, SHU_TAG } from "../../domains/elements.js";
-import type { ShuRefusal } from "./shu-refusal.js";
-import { READ_AGAIN_DO, readAgainOf } from "../domains/refusal.js";
+import { SHU_EVENT } from "../../domains/elements.js";
+import { READ_AGAIN_DO, readAgainOf, OPEN_ADDRESS } from "../domains/refusal.js";
 import { CLIENT_LOG_METHOD } from "../domains/page-calls.js";
 
 const PERMIT = "Permit";
 
 /** The refusals the record's steps show, each as its element holds it. */
-const refusalsOf = (el: ShuRecordSteps) => [...(el.shadowRoot?.querySelectorAll<ShuRefusal>(SHU_TAG.REFUSAL) ?? [])].map(({ refusal }) => refusal);
 
 describe("<shu-record-steps>", () => {
 	beforeEach(() => {
@@ -286,7 +284,7 @@ describe("<shu-record-steps>", () => {
 		suspend.press();
 		suspend.press();
 		await el.updateComplete;
-		expect(el.shadowRoot?.querySelector("shu-refusal"), "the second press's refusal").not.toBeNull();
+		expect(refusalsIn(el), "the second press's refusal").toHaveLength(1);
 		await new Promise((resolve) => setTimeout(resolve, 0));
 		expect(followed, "the step ran once").toHaveLength(1);
 	});
@@ -309,11 +307,11 @@ describe("<shu-record-steps>", () => {
 		press.press();
 		press.press();
 		await el.updateComplete;
-		expect(refusalsOf(el)[0]?.remedy, "the repeat press's remedy names the step to press again").toEqual({ do: "call", step: "Permits-suspendPermit" });
+		expect(refusalsIn(el)[0]?.remedy, "the repeat press's remedy names the step to press again").toEqual({ do: "call", step: "Permits-suspendPermit" });
 		await new Promise((resolve) => setTimeout(resolve, 0));
 		await el.updateComplete;
 		expect(
-			refusalsOf(el).map((refusal) => refusal?.remedy),
+			refusalsIn(el).map((refusal) => refusal?.remedy),
 			"the refused press carries the host's remedy",
 		).toEqual([remedy]);
 	});
@@ -338,7 +336,7 @@ describe("<shu-record-steps>", () => {
 			.find((a) => a.concern.key === "suspend")
 			?.press();
 		const refused = await vi.waitFor(() => {
-			const remedy = refusalsOf(el)[0]?.remedy;
+			const remedy = refusalsIn(el)[0]?.remedy;
 			if (remedy?.do !== READ_AGAIN_DO) throw new Error("the press isn't refused with a read again");
 			return remedy;
 		});
@@ -346,7 +344,7 @@ describe("<shu-record-steps>", () => {
 		readAgainOf(refused)?.();
 		await vi.waitFor(() => expect(succeeded, "the record's column reads the record again").toHaveBeenCalledOnce());
 		await el.updateComplete;
-		expect(refusalsOf(el)).toEqual([]);
+		expect(refusalsIn(el)).toEqual([]);
 		expect(el.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["record-step-outcome"]))?.textContent).toContain("✅");
 	});
 
@@ -360,7 +358,7 @@ describe("<shu-record-steps>", () => {
 			?.querySelector("shu-step-caller")
 			?.dispatchEvent(new CustomEvent(SHU_EVENT.STEP_ERROR, { bubbles: true, composed: true, detail: { error: "the note names no text" } }));
 		await el.updateComplete;
-		expect(refusalsOf(el)).toEqual([]);
+		expect(refusalsIn(el)).toEqual([]);
 		expect(el.shadowRoot?.querySelector("shu-step-caller"), "the form stays open").not.toBeNull();
 	});
 
@@ -369,11 +367,7 @@ describe("<shu-record-steps>", () => {
 		el.setAttribute("record-id", "permit-100");
 		await mounted(el);
 		expect(el.offers()).toEqual([]);
-		const refusal = el.shadowRoot?.querySelector("shu-refusal") as (Element & { refusal?: { error: string; remedy?: { do: string } }; updateComplete: Promise<unknown> }) | null;
-		expect(refusal?.refusal?.error).toContain(unaddressedStepsRefusal("type"));
-		expect(refusal?.refusal?.remedy?.do, "the remedy is the page's own addresses").toBe("open-address");
-		await refusal?.updateComplete;
-		expect(refusal?.shadowRoot?.querySelector("a[href]"), "a control that opens an address").not.toBeNull();
+		expect(refusalsIn(el)).toMatchObject([{ error: expect.stringContaining(unaddressedStepsRefusal("type")), remedy: { do: OPEN_ADDRESS } }]);
 	});
 
 	it("offers a link to a step actuality doesn't declare with what the page doesn't hold, and its press makes the call for the site to refuse", async () => {
@@ -420,7 +414,7 @@ describe("<shu-record-steps>", () => {
 		await el.updateComplete;
 		const action = requiredActionOf("Permits-inspectPermit");
 		expect(el.shadowRoot?.querySelector("shu-step-caller"), "no form opens").toBeNull();
-		expect(refusalsOf(el)).toMatchObject([{ refused: { cause: REFUSAL_CAUSE.lacksAction, action }, remedy: requestRemedy(action ?? "") }]);
+		expect(refusalsIn(el)).toMatchObject([{ refused: { cause: REFUSAL_CAUSE.lacksAction, action }, remedy: requestRemedy(action ?? "") }]);
 		expect(followed, "the site isn't called").toEqual([]);
 	});
 

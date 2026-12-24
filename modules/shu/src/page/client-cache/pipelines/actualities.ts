@@ -93,6 +93,10 @@ export async function deleteActuality({ actuality, graph, alone }: THeldActualit
 	return records.size;
 }
 
+/** What the device reports of the actuality it deleted to make room, with how many of its records went. */
+export const deletedForRoomSaid = (actuality: string, records: number): string =>
+	`this device's storage is full, so its oldest stored actuality, ${actuality}, and its ${records} records were deleted`;
+
 /** Whether a write failed because the browser lacks room for what this page holds. */
 const storageIsFull = (err: unknown): boolean => err instanceof DOMException && err.name === "QuotaExceededError";
 
@@ -120,7 +124,7 @@ export async function holdOnDevice(scope: THoldScope, quads: TQuad[]): Promise<v
 		const gone = await deleteActuality(oldest);
 		// Making room is what a full device does rather than a failure of the page, so it is reported rather than thrown:
 		// a reader whose earlier actuality is gone reads why.
-		scope.report.warn(`this device's storage is full, so its oldest stored actuality, ${oldest.actuality}, and its ${gone} records were deleted`);
+		scope.report.warn(deletedForRoomSaid(oldest.actuality, gone));
 		await scope
 			.served()
 			.setMany(quads)

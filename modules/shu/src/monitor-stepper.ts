@@ -54,6 +54,9 @@ export const logLineOf = (source: string | undefined, message: string): string =
 
 export const MONITOR_PATH = "/monitor";
 
+/** What the console states once of a store that closed while records were being written: how many it didn't take. */
+export const leftAtCloseSaid = (records: number): string => `[monitor] the store closed, and ${records} records of what actuality logged or produced weren't written`;
+
 /**
  * The type a graph query named, read off the step that ran it. The match is the argument's DOMAIN, not the step's name:
  * a deployment serves graph queries through its own step, and every one of them takes an argument of this domain, so this
@@ -239,16 +242,15 @@ export default class MonitorStepper extends AStepper implements IHasCycles, IHas
 	private writing: Promise<unknown> = Promise.resolve();
 	/** The errors of the record writes that failed since the feature began. */
 	private unrecorded: unknown[] = [];
-	/** How many records weren't written because the store is closing, once a write receives its refusal; undefined while the
-	 *  store takes writes. */
-	private leftAtClose: number | undefined = undefined;
+	/** The records left unwritten because the store is closing, once a write receives its refusal; undefined while the store takes writes. */
+	private leftAtClose: { records: number } | undefined = undefined;
 
 	/** Adds `write` to the chain as an observing write, and doesn't begin it once the store is closing. A failed write is
 	 *  reported on the console, which doesn't write a record, so the report doesn't start another record write. A closing
 	 *  store's refusals are reported once, with the count of records left unwritten, when the writes begun before it settle. */
 	private beganWriting(write: () => Promise<unknown>, what: string): void {
 		if (this.leftAtClose !== undefined) {
-			this.leftAtClose++;
+			this.leftAtClose.records++;
 			return;
 		}
 		const settled = observing(write).then(
@@ -259,9 +261,10 @@ export default class MonitorStepper extends AStepper implements IHasCycles, IHas
 					this.unrecorded.push(err);
 					return;
 				}
-				if (this.leftAtClose !== undefined) return void this.leftAtClose++;
-				this.leftAtClose = 1;
-				void this.writing.then(() => console.error(`[monitor] the store closed, and ${this.leftAtClose} records of what actuality logged or produced weren't written`));
+				if (this.leftAtClose !== undefined) return void this.leftAtClose.records++;
+				const left = { records: 1 };
+				this.leftAtClose = left;
+				void this.writing.then(() => console.error(leftAtCloseSaid(left.records)));
 			},
 		);
 		this.writing = this.writing.then(() => settled);

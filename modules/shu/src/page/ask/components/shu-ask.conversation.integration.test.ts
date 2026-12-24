@@ -26,7 +26,7 @@ import { REFUSAL_CAUSE } from "@haibun/core/lib/domains/refusal.js";
 import { individualRemedy } from "@haibun/core/lib/domains/references.js";
 import { A_CATALOG, CHAT_STEP, MODEL_TYPE, RECORD_READ_STEP, answer, captureViewDrawer, chatDispatch, question, readBack } from "./chat-pane.test-fake.js";
 import type { TDriven as Driven } from "../../../test/driven-ask.js";
-import { DrivenStream, STREAM_ABORTED, setupShuTest, type TDispatch, type TShuTestHandle, mounted } from "../../../test/setup.js";
+import { DrivenStream, STREAM_ABORTED, setupShuTest, type TDispatch, type TShuTestHandle, mounted, refusalsIn } from "../../../test/setup.js";
 import "../../components/shu-combobox.js";
 import { ShuActivityHistory } from "../../components/shu-activity-history.js";
 import { AS_BRANCH_OF_TURN, FORK_STARTS_BRANCH, ShuAsk, NEW_CONVERSATION, removeFileLabel } from "./shu-ask.js";
@@ -224,7 +224,7 @@ function inside<T extends Element>(root: ParentNode | null | undefined, selector
 	return found;
 }
 const chatInput = (pane: Driven) => inside<HTMLTextAreaElement>(pane.shadowRoot, ".chat-input");
-const refusalOn = (pane: Driven) => pane.shadowRoot?.querySelector<HTMLElement & { refusal: TPageRefusal }>(SHU_TAG.REFUSAL)?.refusal.error ?? null;
+const refusalOn = (pane: Driven) => refusalsIn(pane)[0]?.error ?? null;
 const hidden = (pane: Driven, selector: string) => inside<HTMLElement>(pane.shadowRoot, selector).style.display === "none";
 const onHistory = (history: HTMLElement) => Array.from(history.querySelectorAll(":scope > shu-chat-message")) as Array<HTMLElement & { message: TChatMessage }>;
 const answers = (history: HTMLElement) => onHistory(history).filter((el) => el.message.role === "llm");
@@ -831,11 +831,8 @@ describe("a question from the history sent again", () => {
 		await asked;
 		await pane.updateComplete;
 		expect(sent).toHaveLength(0);
-		const shown = inside<HTMLElement & { refusal: unknown }>(pane.shadowRoot, SHU_TAG.REFUSAL);
-		expect(shown.refusal).toMatchObject({
-			refused: { cause: REFUSAL_CAUSE.unheld, ref: { persistedAs: NOTE_LABEL, id: question("0.1.7") } },
-			remedy: individualRemedy({ persistedAs: NOTE_LABEL, id: question("0.1.1") }),
-		});
+		const refused = { cause: REFUSAL_CAUSE.unheld, ref: { persistedAs: NOTE_LABEL, id: question("0.1.7") } };
+		expect(refusalsIn(pane)).toMatchObject([{ refused, remedy: individualRemedy({ persistedAs: NOTE_LABEL, id: question("0.1.1") }) }]);
 	});
 
 	it("is put in the input to edit, and sent with the records it was about, replying where it replied", async () => {

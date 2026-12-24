@@ -11,13 +11,15 @@ import { errorDetail } from "@haibun/core/lib/domains/util.js";
 import { SHOW_STEP_DEFINITIONS_METHOD } from "@haibun/core/lib/step-discovery.js";
 import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
 import { CLIENT_LOG_METHOD } from "../domains/page-calls.js";
-import { REFUSED_SAID, StepCallController, stepCallReport, UNREACHED_SAID, undeclaredMethodRefusal } from "./step-call-controller.js";
-import { findStep } from "./registry-controller.js";
+import { REFUSED_SAID, StepCallController, stepCallReport, UNREACHED_SAID } from "./step-call-controller.js";
+import { findStep, undeclaredStepRefusal } from "./registry-controller.js";
 import { REFUSAL_CAUSE } from "@haibun/core/lib/domains/refusal.js";
 import { pageConcern } from "../../domains/concern-targets.js";
 import { aControllerHost } from "../components/controller-host.test-fake.js";
 import { openReportingPage, reportingTo, setupShuTest, stepsShown, type TReportedToRun, type TShuTestHandle } from "../../test/setup.js";
 import { FIELD_REQUIRED, unfilledSaid } from "../derivations/step-input.js";
+import { readAgain, readAgainOf, type TReadAgainRemedy } from "../domains/refusal.js";
+import { stepMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
 
 /** The step the form calls, and the concern its call shows under, as the form states both. */
 const GREET = { method: "GreetStepper-greet", stepperName: "GreetStepper", stepName: "greet", pattern: "greet {name}", paramDomains: { name: "string" } };
@@ -31,12 +33,16 @@ let t: TShuTestHandle | undefined;
 
 /** A page whose actuality ends the step's call as `ends` does, throwing its failure or returning what the step returned, and which
  *  takes the page's reports to actuality into `reported`. */
-async function aPage(ends: () => unknown, reported: TReportedToRun[], steps: Parameters<typeof stepsShown>[0] = [GREET]): Promise<StepCallController> {
+async function aPage(
+	ends: (params: Record<string, unknown>) => unknown,
+	reported: TReportedToRun[],
+	steps: Parameters<typeof stepsShown>[0] = [GREET],
+): Promise<StepCallController> {
 	t = setupShuTest({
 		dispatch: (method, params, link) => {
 			if (method === SHOW_STEP_DEFINITIONS_METHOD) return stepsShown(steps);
 			if (method === CLIENT_LOG_METHOD) return reportingTo(reported)(method, params, link);
-			return ends();
+			return ends(params);
 		},
 	});
 	await openReportingPage();
@@ -73,6 +79,23 @@ describe("the log of a step call's end", () => {
 		await vi.waitFor(() => expect(reported).toEqual([{ level: "warn", source: "step-call", message: said }]));
 	});
 
+	it("calls the step again with the same values where a reader presses the remedy of a call that never reached the site", async () => {
+		const reached = [false, true];
+		const sent: unknown[] = [];
+		const controller = await aPage((params) => {
+			sent.push(params);
+			if (reached.shift() === true) return { greeted: "world" };
+			throw new ServerUnreachable(`http://localhost:8080/rpc/${GREET.method}`, new TypeError("Failed to fetch"));
+		}, []);
+		const values = { name: "world" };
+		await controller.call(GREET.method, values, CALL);
+		const remedy = controller.refusal?.remedy;
+		expect(remedy).toEqual(readAgain({ method: stepMethodName(GREET.stepperName, GREET.stepName), params: values }));
+		readAgainOf(remedy as TReadAgainRemedy)?.();
+		await vi.waitFor(() => expect(controller.refusal).toBeUndefined());
+		expect(sent).toEqual([values, values]);
+	});
+
 	it("states the values a form refused: its concern, the step it would have called, and the cause", async () => {
 		const reported: TReportedToRun[] = [];
 		const controller = await aPage(() => ({ greeted: "world" }), reported);
@@ -107,7 +130,7 @@ describe("the log of a step call's end", () => {
 
 	it("refuses the definition of a method no list holds as one actuality doesn't declare", async () => {
 		const controller = await aPage(() => ({}), []);
-		await expect(controller.definitionOf("Absent-step")).rejects.toThrow(undeclaredMethodRefusal("Absent-step"));
+		await expect(controller.definitionOf("Absent-step")).rejects.toThrow(undeclaredStepRefusal("Absent-step"));
 	});
 
 	it("makes one call where the form is sent again while a call is under way", async () => {

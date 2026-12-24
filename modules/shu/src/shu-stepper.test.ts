@@ -38,6 +38,9 @@ const fakeServer = (addRoute: TAddRoute, allowedWithoutDelegation: string[]) => 
 	origins: [],
 });
 
+/** What the server refuses a second mount at one path with. */
+const ALREADY_MOUNTED = "already mounted";
+
 /** The request for an address of the page. */
 const REQUEST = { url: "https://site.test/spa" };
 
@@ -50,7 +53,7 @@ describe("the app a deployment serves", () => {
 		stepper = new ShuStepper();
 		const mounted = new Set<string>();
 		addRoute = vi.fn((_type: string, path: string, ..._rest: unknown[]) => {
-			if (mounted.has(path)) throw new Error(`already mounted at "${path}"`);
+			if (mounted.has(path)) throw new Error(ALREADY_MOUNTED);
 			mounted.add(path);
 		});
 		world = getDefaultWorld();
@@ -69,7 +72,7 @@ describe("the app a deployment serves", () => {
 	it("throws on duplicate mount at same path", async () => {
 		const first = await stepper.steps.serveShuApp.action({ path: "/spa" });
 		expect(first.ok).toBe(true);
-		expect(() => stepper.steps.serveShuApp.action({ path: "/spa" })).toThrow("already mounted");
+		expect(() => stepper.steps.serveShuApp.action({ path: "/spa" })).toThrow(ALREADY_MOUNTED);
 	});
 
 	it("serves a page with the address it opens at, where its server states one", () => {

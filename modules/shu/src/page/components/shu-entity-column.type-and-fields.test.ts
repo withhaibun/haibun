@@ -13,9 +13,8 @@ import { HYPERMEDIA } from "@haibun/core/lib/domains/protocol.js";
 import { REF_DENOTES } from "@haibun/core/lib/domains/references.js";
 import { refHref } from "./ref-navigation.js";
 import { disclosure } from "./styles.js";
-import { persistedTypeDefinition } from "../../test/setup.js";
+import { persistedTypeDefinition, refusalsIn } from "../../test/setup.js";
 import { SHU_ATTR, SHU_TAG } from "../../domains/elements.js";
-import type { ShuRefusal } from "./shu-refusal.js";
 import { referenceTo } from "@haibun/core/lib/records/domains/unit.js";
 import { recordIri } from "@haibun/core/lib/records/derivations/record-iri.js";
 import { resolveOrigin } from "@haibun/core/lib/adapters/source-files.js";
@@ -101,8 +100,7 @@ describe("shu-entity-column type and fields", () => {
 		document.body.appendChild(el);
 		el.openProducts({ _type: "Widget", id: "x1", name: "Example", error: "the nonce does not match (W3C Data Integrity): challenge=abc" });
 		await el.updateComplete;
-		const refusal = el.shadowRoot?.querySelector<ShuRefusal>(SHU_TAG.REFUSAL);
-		expect(refusal?.refusal).toEqual({ error: "the nonce does not match" });
+		expect(refusalsIn(el)).toEqual([{ error: "the nonce does not match" }]);
 		expect(el.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["entity-field"]("error")))?.textContent).toContain("challenge=abc");
 	});
 

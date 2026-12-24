@@ -17,14 +17,14 @@ import { FRAGMENT_SPEC } from "@haibun/core/lib/domains/media-fragments.js";
 import { getHash, HASH_WRITE, changeHash } from "./hash-controller.js";
 import * as Address from "../derivations/address.js";
 import { installConduit, installServedConduit, pagePreferences } from "../root.js";
-import { TestConduit, newPage } from "../../test/setup.js";
+import { TestConduit, newPage, refusalsIn } from "../../test/setup.js";
 import { IMPORTED_VIEWS } from "../../test/pane-requests.js";
 import { aStrip, PANE_IS, stubViews } from "../../test/pane-strip.js";
 import type { TStripElement } from "../ports.js";
 import { activePane } from "../root.js";
 import { LAYOUT_KEY, PANE_CONTEXT, paneOfEntry, activatePane, dismissPane, openStrip, relabelPane, requestPane, requestPaneFrom, restorePanes } from "./pane-controller.js";
 import { columnEntryOf, DesiredPaneSchema, paneIdOf, tagOf, labelOf } from "../derivations/pane-kinds.js";
-import { OPEN_ADDRESS, type TPageRefusal } from "../domains/refusal.js";
+import { OPEN_ADDRESS } from "../domains/refusal.js";
 import { pageConcern } from "../../domains/concern-targets.js";
 import "../components/shu-refusal.js";
 import { resolveOrigin } from "@haibun/core/lib/adapters/source-files.js";
@@ -307,8 +307,7 @@ describe("the page's panes", () => {
 		changeHash("#?col=e:m-1", HASH_WRITE.replacement);
 		restorePanes();
 		await flush();
-		const shown = document.querySelector<HTMLElement & { refusal?: TPageRefusal }>(SHU_TAG.REFUSAL);
-		expect(shown?.refusal?.remedy?.do, "the refusal's view is given the refusal and its remedy").toBe(OPEN_ADDRESS);
+		expect(refusalsIn(document.body), "the refusal's view is given the refusal and its remedy").toMatchObject([{ remedy: { do: OPEN_ADDRESS } }]);
 		expect(new URLSearchParams(getHash().slice(2)).getAll("col")).toEqual(["e:m-1"]);
 	});
 

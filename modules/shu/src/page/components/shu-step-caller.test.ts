@@ -5,7 +5,7 @@
  * form's values without a call, a step the site refuses shows the site's refusal, and a result's rows read as one table.
  */
 import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
-import { ADD_ROW_LABEL, CALL_OUTCOME, REMOVE_ROW_LABEL, RERUN_LABEL, SHU_ATTR, SHU_TAG } from "../../domains/elements.js";
+import { ADD_ROW_LABEL, CALL_OUTCOME, REMOVE_ROW_LABEL, RERUN_LABEL, SHU_ATTR } from "../../domains/elements.js";
 import { REASONING_TASK } from "@haibun/core/lib/records/domains/claim.js";
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { buildConcernCatalog, type TConcernCatalog } from "@haibun/core/lib/domains/hypermedia.js";
@@ -16,8 +16,8 @@ import { readAction } from "@haibun/core/lib/domains/actions.js";
 import { DOMAIN_INDIVIDUAL_ADDRESS } from "@haibun/core/lib/domains/references.js";
 import { rpcAnswer, HANDSHAKE_PATH } from "@haibun/core/lib/test/rpc-answer.js";
 import { declareRegistry } from "../../test/catalog-fixture.js";
-import { persistedTypeDefinition, serveThePage, newPage, stepsShown } from "../../test/setup.js";
-import { heldOwnRootActions, requiredActionOf } from "../controllers/registry-controller.js";
+import { persistedTypeDefinition, serveThePage, newPage, stepsShown, refusalsIn } from "../../test/setup.js";
+import { heldOwnRootActions, requiredActionOf, undeclaredStepRefusal } from "../controllers/registry-controller.js";
 import { installCarriedEventStream, installServedConduit } from "../root.js";
 import "./shu-step-caller.js";
 import type { ShuStepCaller } from "./shu-step-caller.js";
@@ -29,6 +29,7 @@ import { StepMethodSchema } from "@haibun/core/lib/steps/domains/step-method.js"
 import { LIMITED_TO_METHOD } from "@haibun/core/lib/step-discovery.js";
 import { REFUSAL_CAUSE, REMEDY } from "@haibun/core/lib/domains/refusal.js";
 import { requestRemedy } from "@haibun/core/lib/rpc-wire.js";
+import { unfilledSaid, invalidInput } from "../derivations/step-input.js";
 
 /** A type a record of which the generic create writes. */
 const NOTE = "Note";
@@ -123,17 +124,11 @@ async function aCaller(step: TStepSpec, attributes: Record<string, string> = {},
 }
 
 const shown = (caller: ShuStepCaller): string => caller.shadowRoot?.innerHTML ?? "";
-const errorText = (caller: ShuStepCaller): string => {
-	const refusal = caller.shadowRoot?.querySelector(SHU_TAG.REFUSAL);
-	return refusal?.shadowRoot?.textContent ?? "";
-};
 
-/** Calls the step with `values`, and waits for the caller and its refusal to draw. */
+/** Calls the step with `values`, and waits for the caller to draw what the call gives. */
 async function called(caller: ShuStepCaller, values: Record<string, string>): Promise<void> {
 	await caller.callStep(values);
 	await caller.updateComplete;
-	const refusal = caller.shadowRoot?.querySelector("shu-refusal") as (Element & { updateComplete: Promise<unknown> }) | null;
-	if (refusal !== null) await refusal.updateComplete;
 }
 
 describe("shu-step-caller", () => {
@@ -344,7 +339,7 @@ describe("shu-step-caller", () => {
 			inputSchema: { type: "object", properties: { payload: { type: "object" } }, required: ["payload"] },
 		});
 		await called(caller, { payload: "aaaa" });
-		expect(errorText(caller)).toMatch(/invalid input/i);
+		expect(refusalsIn(caller)).toMatchObject([{ error: expect.stringContaining(invalidInput("")) }]);
 		expect(calls, "the step isn't called").toBe(0);
 		expect(caller.executed).toBe(true);
 	});
@@ -374,7 +369,7 @@ describe("shu-step-caller", () => {
 		for (const key of ["ensure-0-outcome-name", "ensure-0-outcome-day"])
 			expect(caller.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["step-input"](key))), key).not.toBeNull();
 		await called(caller, { "outcome.name": "Ada" });
-		expect(errorText(caller), "a placeholder left empty").toMatch(/fill outcome\.day/);
+		expect(refusalsIn(caller), "a placeholder left empty").toEqual([{ error: unfilledSaid(["outcome.day"]) }]);
 		expect(sent, "the step isn't called").toEqual([]);
 		await called(caller, { "outcome.name": "Ada", "outcome.day": "Monday" });
 		expect(sent).toEqual([{ outcome: 'greet "Ada" on "Monday"' }]);
@@ -392,30 +387,13 @@ describe("shu-step-caller", () => {
 			inputSchema: { type: "object", properties: { order: { type: "object" } }, required: ["order"] },
 		});
 		await called(caller, { order: JSON.stringify({ type: ["bogus"] }) });
-		expect(errorText(caller)).toContain('"type" must include');
+		expect(refusalsIn(caller)).toMatchObject([{ error: expect.stringContaining(REFUSED) }]);
 		expect([caller.dataset.concernKey, caller.getAttribute(SHU_ATTR.CALL_OUTCOME)], "the form keeps its call's page target and states the refusal").toEqual([
 			"create-order-0",
 			CALL_OUTCOME.error,
 		]);
 		expect(caller.hasAttribute(SHU_ATTR.ARIA_BUSY), "and isn't busy once the call ends").toBe(false);
 		expect(shown(caller), "the wait of the call").not.toContain(SHU_CONCERNS["step-loading"]);
-	});
-
-	it("shows a call that never reached the site with the control that calls the step again with the same values", async () => {
-		const sent: unknown[] = [];
-		restore = siteAnswering((method, params) => {
-			if (method !== ENSURE.method) return rpcAnswer({}, 200);
-			sent.push(params);
-			if (sent.length === 1) throw new TypeError("Failed to fetch");
-			return rpcAnswer({ held: true }, 200);
-		});
-		const caller = await aCaller(ENSURE);
-		await called(caller, { outcome: "the mail is read" });
-		expect(errorText(caller)).toContain("Failed to fetch");
-		const refusal = caller.shadowRoot?.querySelector(SHU_TAG.REFUSAL);
-		refusal?.shadowRoot?.querySelector<HTMLElement>(targetSelector(SHU_TARGETS["refusal-remedy"]))?.click();
-		await vi.waitFor(() => expect(caller.getAttribute(SHU_ATTR.CALL_OUTCOME)).toBe(CALL_OUTCOME.result));
-		expect(sent).toEqual([{ outcome: "the mail is read" }, { outcome: "the mail is read" }]);
 	});
 
 	it("renders a result's rows as one table whose columns are every row's fields, a field a row lacks an empty cell", async () => {
@@ -458,7 +436,7 @@ describe("shu-step-caller", () => {
 			inputSchema: { type: "object", properties: { query: { type: "object" } }, required: ["query"] },
 		});
 		await called(caller, { query: JSON.stringify({ all: true }) });
-		expect(errorText(caller)).toContain("response too large");
+		expect(refusalsIn(caller)).toMatchObject([{ error: expect.stringContaining("response too large") }]);
 		expect(shown(caller), "the wait of the call").not.toContain(SHU_CONCERNS["step-loading"]);
 	});
 
@@ -639,7 +617,7 @@ describe("shu-step-caller", () => {
 		const spec = caller.shadowRoot?.querySelector<HTMLInputElement>('input[name="spec"]');
 		expect([spec?.getAttribute("aria-invalid"), caller.shadowRoot?.activeElement === spec], "the input the remedy names").toEqual(["true", true]);
 		expect(caller.shadowRoot?.querySelector('input[name="domain"]')?.getAttribute("aria-invalid"), "another input").toBe("false");
-		expect(errorText(caller)).toContain("Correct spec");
+		expect(refusalsIn(caller)).toMatchObject([{ refused, remedy: { do: REMEDY.edit, field: "spec" } }]);
 	});
 
 	it("draws a declared step the page may not call as the refusal of the action it lacks, with the request of that action as its remedy", async () => {
@@ -649,9 +627,8 @@ describe("shu-step-caller", () => {
 		document.body.appendChild(caller);
 		await new Promise((resolve) => setTimeout(resolve, 0));
 		await caller.updateComplete;
-		const refusal = caller.shadowRoot?.querySelector("shu-refusal") as (Element & { refusal?: unknown }) | null;
 		const action = requiredActionOf("Lists-open");
-		expect(refusal?.refusal).toMatchObject({ refused: { cause: REFUSAL_CAUSE.lacksAction, action }, remedy: requestRemedy(action ?? "") });
+		expect(refusalsIn(caller)).toMatchObject([{ refused: { cause: REFUSAL_CAUSE.lacksAction, action }, remedy: requestRemedy(action ?? "") }]);
 	});
 
 	it("refuses to draw a step that actuality doesn't declare", async () => {
@@ -661,8 +638,6 @@ describe("shu-step-caller", () => {
 		document.body.appendChild(caller);
 		await new Promise((resolve) => setTimeout(resolve, 0));
 		await caller.updateComplete;
-		const refusal = caller.shadowRoot?.querySelector("shu-refusal") as (Element & { updateComplete: Promise<unknown> }) | null;
-		await refusal?.updateComplete;
-		expect(refusal?.shadowRoot?.textContent).toContain("Absent-step, which actuality doesn't declare");
+		expect(refusalsIn(caller)).toMatchObject([{ error: undeclaredStepRefusal("Absent-step") }]);
 	});
 });

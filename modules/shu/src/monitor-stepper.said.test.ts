@@ -23,6 +23,7 @@ import { dispatchStep } from "@haibun/core/lib/actuality/pipelines/step-dispatch
 import { StoreClosingError } from "@haibun/core/lib/domains/store-closing.js";
 import MonitorStepper, { logLineOf } from "./monitor-stepper.js";
 import { declareDomain } from "@haibun/core/lib/domains/declared-at.js";
+import { leftAtCloseSaid } from "./monitor-stepper.js";
 
 const said = (over: Partial<THaibunEvent> = {}): THaibunEvent =>
 	({ id: "0.1.2", timestamp: 1700, kind: "log", level: "warn", message: "what it said", ...over }) as unknown as THaibunEvent;
@@ -161,7 +162,7 @@ describe("what a run logged, as a record", () => {
 		await new Promise((ran) => setImmediate(ran));
 		expect(writes, "one write for each log before the refusals arrive, and a refused write's own log isn't written").toBe(4);
 		expect(reported, "reported once").toHaveBeenCalledTimes(1);
-		expect(reported).toHaveBeenCalledWith(expect.stringMatching(/the store closed, and 3 records .* weren't written/));
+		expect(reported).toHaveBeenCalledWith(leftAtCloseSaid(3));
 		expect((await readUpTo(store, { accessLevel: AccessQuery.all, label: LOG_MESSAGE_LABEL }, MAX_PAGE_ROWS)).map((r) => r[LOG_MESSAGE_FIELD.message])).toEqual([
 			"before the close",
 		]);

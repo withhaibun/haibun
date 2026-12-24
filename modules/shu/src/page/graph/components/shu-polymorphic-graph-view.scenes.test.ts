@@ -10,7 +10,7 @@ import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
 import { SHU_TARGETS } from "../../../domains/concern-targets.js";
 import { SHU_ATTR, SHU_TAG } from "../../../domains/elements.js";
 import { catalogOf, declareRegistry } from "../../../test/catalog-fixture.js";
-import { setupShuTest, stepsShown, type TShuTestHandle, mounted } from "../../../test/setup.js";
+import { setupShuTest, stepsShown, type TShuTestHandle, mounted, refusalsIn } from "../../../test/setup.js";
 import type { ShuRefusal } from "../../components/shu-refusal.js";
 import { SCENE_PARAM } from "../../derivations/address.js";
 import { CLUSTERED_READ } from "../domains/snapshot.js";
@@ -66,7 +66,6 @@ describe("the graph view's saved scenes", () => {
 	});
 
 	const drawn = <T extends Element>(target: string): T | null => view.querySelector<T>(targetSelector(target));
-	const refusals = (): string[] => [...view.querySelectorAll<ShuRefusal>(SHU_TAG.REFUSAL)].flatMap(({ refusal }) => refusal?.error ?? []);
 	const offered = (): string[] => [...(drawn<HTMLSelectElement>(SHU_TARGETS["polymorphic-scene-picker"])?.options ?? [])].map(({ value }) => value).filter(Boolean);
 	const pressScenes = (): void => drawn<HTMLElement>(SHU_TARGETS["polymorphic-settings"]("scenes"))?.click();
 	const openScenes = async (): Promise<void> => {
@@ -92,14 +91,14 @@ describe("the graph view's saved scenes", () => {
 	it("draws the refusal of the saved scenes' read, and reads them again as a reader opens their controls again", async () => {
 		refused = QUERY;
 		await openScenes();
-		await vi.waitFor(() => expect(refusals().join()).toContain(REFUSED));
+		await vi.waitFor(() => expect(refusalsIn(view)).toMatchObject([{ error: expect.stringContaining(REFUSED) }]));
 		refused = undefined;
 		saved = [NIGHT];
 		pressScenes();
 		await vi.waitFor(() => expect(drawn(SHU_TARGETS["polymorphic-scene-picker"])).toBeNull());
 		pressScenes();
 		await vi.waitFor(() => expect(offered()).toContain(NIGHT));
-		expect(refusals()).toEqual([]);
+		expect(refusalsIn(view)).toEqual([]);
 	});
 
 	it("offers a scene it saved, and states that it shows it", async () => {

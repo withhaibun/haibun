@@ -13,13 +13,12 @@ import { stepMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
 import { CHAT_DECLARED, CHAT_DOMAINS, CHAT_STEP, CHAT_STEPPER, MODELS_ONLY } from "../ask/components/chat-pane.test-fake.js";
 import { ActionsBarSteps, FOR_THE_TYPE, stepDetails, stepOptions, stepSecondary, UNDERSTANDING_STEPS, waypointOptions } from "./actions-bar-steps.js";
 import type { ShuStepCaller } from "./shu-step-caller.js";
-import type { ShuRefusal } from "./shu-refusal.js";
 import { REMEDY } from "@haibun/core/lib/rpc-wire.js";
 import { aControllerHost } from "./controller-host.test-fake.js";
 import { CALL_OUTCOME, SHU_ATTR, SHU_EVENT, SHU_TAG } from "../../domains/elements.js";
 import { SHU_CONCERNS } from "../../domains/concern-targets.js";
 import { CONCERN_ATTRIBUTE } from "@haibun/core/lib/domains/domain-definition.js";
-import { declaringSteps, setupShuTest, stepsChanged, stepsReadAgain, stepsShown, type TShuTestHandle } from "../../test/setup.js";
+import { declaringSteps, setupShuTest, stepsChanged, stepsReadAgain, stepsShown, type TShuTestHandle, refusalsIn } from "../../test/setup.js";
 import { StepMethodSchema } from "@haibun/core/lib/steps/domains/step-method.js";
 import { DomainKeySchema } from "@haibun/core/lib/domains/domains.js";
 import { StepContractSchema, type TStatedContract } from "@haibun/core/lib/contract.js";
@@ -257,7 +256,7 @@ describe("a statement typed in step mode", () => {
 		page.host.querySelector(".step-combo")?.dispatchEvent(new CustomEvent("combo-change", { detail: { value: text } }));
 		const refused = () => {
 			render(page.steps.template(html``), page.host);
-			return page.host.querySelector<ShuRefusal>(SHU_TAG.REFUSAL)?.refusal;
+			return refusalsIn(page.host)[0];
 		};
 		return { ...page, refused };
 	}

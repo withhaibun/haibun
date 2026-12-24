@@ -7,12 +7,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ShuColumnPane } from "./shu-column-pane.js";
 import type { ShuSelectionOffers } from "./shu-selection-offers.js";
 import { ShuEntityColumn } from "./shu-entity-column.js";
-import { SHU_TAG } from "../../domains/elements.js";
 import { LinkRelations } from "@haibun/core/lib/domains/resources.js";
 import { buildConcernCatalog } from "@haibun/core/lib/domains/hypermedia.js";
 import { mapDefinitionsToDomains } from "@haibun/core/lib/domains/domains.js";
 import { resolveOrigin } from "@haibun/core/lib/adapters/source-files.js";
-import { persistedTypeDefinition, serveThePage, newPage, stepsShown, TestConduit, mounted } from "../../test/setup.js";
+import { persistedTypeDefinition, serveThePage, newPage, stepsShown, TestConduit, mounted, refusalsIn } from "../../test/setup.js";
 import { declareCatalog, declareRegistry } from "../../test/catalog-fixture.js";
 import { installAuthority, installConduit } from "../root.js";
 import { authorityPort } from "../authority/controllers/page-authority-controller.js";
@@ -232,8 +231,8 @@ describe("a column's offers on a selected passage", () => {
 		typeNote(field, "a note the record won't hold");
 		field.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, composed: true }));
 		await vi.waitFor(() => {
-			const controls = pane.shadowRoot?.querySelector("shu-selection-offers")?.shadowRoot;
-			expect(controls?.querySelector(SHU_TAG.REFUSAL), "the refusal states its cause beside the passage").toBeInstanceOf(HTMLElement);
+			const controls = pane.shadowRoot?.querySelector("shu-selection-offers");
+			expect(controls && refusalsIn(controls), "the refusal beside the passage").toHaveLength(1);
 		});
 		expect(offer<HTMLInputElement>(pane, "selection-compose-input")?.value, "the note stays for the reader to correct").toBe("a note the record won't hold");
 	});

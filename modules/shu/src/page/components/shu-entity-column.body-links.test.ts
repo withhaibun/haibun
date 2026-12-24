@@ -12,6 +12,7 @@ import { LINK_TARGET } from "@haibun/core/lib/mdld/domains/typed-links.js";
 import { ShuEntityColumn } from "./shu-entity-column.js";
 import { SHU_TARGETS } from "../../domains/concern-targets.js";
 import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
+import { pathWithoutDocumentReason } from "@haibun/core/lib/mdld/derivations/link-resolution.js";
 
 const [NOTE, SURVEY] = ["Note", "SiteSurvey"];
 const META: TCatalogSpec = {
@@ -51,7 +52,7 @@ describe("the links of a record's body", () => {
 			[REF_DENOTES.type, { domain: SURVEY }],
 			[LINK_TARGET.external, { href: "https://www.w3.org/TR/annotation-model/" }],
 		]);
-		expect(links[3]).toEqual([LINK_TARGET.unresolved, { href: "../a.md", reason: expect.stringMatching(/doesn't record which document it came from/) }]);
+		expect(links[3]).toEqual([LINK_TARGET.unresolved, { href: "../a.md", reason: pathWithoutDocumentReason("../a.md") }]);
 	});
 
 	it("are none where the body doesn't make a link", async () => {

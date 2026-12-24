@@ -104,14 +104,18 @@ export const stepsAllowedBy = (action: string): TStepDefinition[] => Steps.steps
 /** Returns every step actuality declares whose required action `action` allows, whether or not this page may call it. */
 export const declaredStepsAllowedBy = (action: string): TStepDefinition[] => Steps.stepsAllowedBy(readList(`the steps ${action} allows`).declared, action);
 
-/** Returns the step `method` names as actuality declares it, with whether this page may call it, or the refusal of the read.
- *  Refuses a method actuality doesn't declare, named. */
-export const declaredStepRead = (method: string): Promise<TCallOutcome<TStepDefinition>> =>
-	outcomeOf(async () => {
-		const step = (await stepList()).declared.find((one) => one.method === method);
-		if (step === undefined) throw new Error(`actuality doesn't declare ${method}; choose a step from the actions bar's step input`);
-		return step;
-	});
+/** The refusal of a method actuality doesn't declare, which names it. */
+export const undeclaredStepRefusal = (method: string): string => `actuality doesn't declare ${method}; choose a step from the actions bar's step input`;
+
+/** Returns the step `method` names as actuality declares it, with whether this page may call it. Throws for a method actuality doesn't declare. */
+export async function declaredStep(method: string): Promise<TStepDefinition> {
+	const step = (await stepList()).declared.find((one) => one.method === method);
+	if (step === undefined) throw new Error(undeclaredStepRefusal(method));
+	return step;
+}
+
+/** Returns the step `method` names as `declaredStep` does, or its refusal. */
+export const declaredStepRead = (method: string): Promise<TCallOutcome<TStepDefinition>> => outcomeOf(() => declaredStep(method));
 
 /** Returns the steps of a type. */
 export const stepsForContext = (label: string): TStepDefinition[] => Steps.stepsForContext(readList(`the steps of ${label}`), label);

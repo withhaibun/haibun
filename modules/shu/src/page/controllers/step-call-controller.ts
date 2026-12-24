@@ -9,7 +9,7 @@ import type { TStepDefinition } from "@haibun/core/lib/step-discovery.js";
 import { INITIAL_STEP_CALL, STEP_CALL_EVENT, STEP_CALL_STATUS, stepCallTransition, type TStepCallEvent, type TStepCallState } from "../machines/step-call.js";
 import { noteReadAgain, READ_AGAIN_DO, type TPageRefusal } from "../domains/refusal.js";
 import { issuingCall, outcomeOf, recordingCall, type TCallOutcome } from "../pipelines/call-step.js";
-import { findStep, getAvailableSteps } from "./registry-controller.js";
+import { declaredStep } from "./registry-controller.js";
 import { lacksActionCallRefused, RefusedCall, REMEDY } from "@haibun/core/lib/rpc-wire.js";
 import { pageLacksFor } from "./authority-controller.js";
 import type { TCallLink } from "@haibun/core/lib/domains/hypermedia.js";
@@ -32,9 +32,6 @@ export const UNREACHED_SAID = "never reached actuality";
 /** The report of a step call's end, which names the call's concern and method, says how it ended, and states its cause. */
 export const stepCallReport = (concern: TPageConcern, method: string, said: string, cause: string): string =>
 	`the step call ${concernSaid(concern)} of ${method} ${said}: ${cause}`;
-
-/** The refusal of a method that no list of steps holds, which names the method. */
-export const undeclaredMethodRefusal = (method: string): string => `<shu-step-caller> calls ${method}, which actuality doesn't declare`;
 
 /** States a step call that ended refused: the concern that shows the call, the step it called, and the refusal's cause, so actuality's log
  *  holds the cause the person reads beside the form. A call the page never reached actuality with states that instead of a refusal, since
@@ -65,9 +62,7 @@ export class StepCallController {
 	/** Returns the definition of the step `method` names, once the page has read actuality's steps. Throws for a step that
 	 *  actuality doesn't declare, and refuses a declared step the page may not call for the action it lacks, as a call of it is refused. */
 	async definitionOf(method: string): Promise<TStepDefinition> {
-		await getAvailableSteps();
-		const definition = findStep(method);
-		if (definition === undefined) throw new Error(undeclaredMethodRefusal(method));
+		const definition = await declaredStep(method);
 		if (!definition.callable) throw new RefusedCall(lacksActionCallRefused(method, pageLacksFor(definition)));
 		return definition;
 	}

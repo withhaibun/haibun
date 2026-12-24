@@ -43,6 +43,10 @@ async function stepOf(scope: TCellAgainScope, statement: TStatedStatement): Prom
 	return { ok: true, value: { method: validation.method, values: validation.values } };
 }
 
+/** The refusal of dispatching the step of `cell` again where its read doesn't offer the edit that keeps the cell. */
+export const withoutEditRefusal = ({ persistedAs, id }: TCellDispatch["cell"]): string =>
+	`the ${persistedAs} "${id}" doesn't offer this page's key its edit call, so its step isn't dispatched again`;
+
 /** Dispatches the step cell `cell`, which holds `statement`, again. A cell that states `assuming` is proved under that set, and isn't
  *  written. Another is written through `edit` at its level with the record of the step that ran. Returns how it ended, or the refusal of the first part
  *  refused. */
@@ -53,8 +57,7 @@ export async function dispatchCellAgain(scope: TCellAgainScope, { cell, statemen
 		const proved = await scope.prove(assumingLink(assuming, step.value.method, step.value.values));
 		return proved.ok ? { ok: true, value: { assuming } } : proved;
 	}
-	if (edit === undefined)
-		return { ok: false, refusal: { error: `the ${cell.persistedAs} "${cell.id}" doesn't offer this page's key its edit call, so its step isn't dispatched again` } };
+	if (edit === undefined) return { ok: false, refusal: { error: withoutEditRefusal(cell) } };
 	const step = await stepOf(scope, statement);
 	if (!step.ok) return step;
 	const ran = await scope.dispatch(actsInReplyTo(step.value.method, step.value.values, cell.id));

@@ -25,7 +25,7 @@ import {
 	actualityRef,
 	deleteFailedSaid,
 } from "./shu-client-cache-column.js";
-import { readAgainSaid } from "../../components/shu-refusal.js";
+import { readAgainOf, type TReadAgainRemedy } from "../../domains/refusal.js";
 import "../../components/shu-monitor-column.js";
 import { CLIENT_CACHE_SECTION, SHU_TAG } from "../../../domains/elements.js";
 import { clearStoredFields, setupShuTest, stepsShown, type TShuTestHandle, mounted } from "../../../test/setup.js";
@@ -210,18 +210,17 @@ describe("the client cache view", () => {
 			await press(remove);
 			await press(SHU_TARGETS["client-cache-delete-confirm"]);
 			await flush();
-			const refused = view.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["client-cache-delete-refused"])) as HTMLElement & { refusal: { error: string; remedy?: unknown } };
+			const refused = view.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["client-cache-delete-refused"])) as HTMLElement & {
+				refusal: { error: string; remedy: TReadAgainRemedy };
+			};
 			expect(refused.refusal).toEqual({
 				error: deleteFailedSaid(actualityOf(EARLIER), "the database is closed"),
 				remedy: { do: "read-again", reads: { said: THE_HELD_ACTUALITIES } },
 			});
 			expect(view.shadowRoot?.querySelector(targetSelector(actualityTarget(EARLIER))), "the actuality stays listed").not.toBeNull();
 			// A deletion that stopped part way leaves what the device holds unknown, so its remedy reads the device again.
-			const readDevice = refused.shadowRoot?.querySelector<HTMLButtonElement>(targetSelector(SHU_TARGETS["refusal-remedy"]));
-			if (readDevice === null || readDevice === undefined) throw new Error("the failed deletion states no control that reads the device again");
-			expect(readDevice.textContent).toBe(readAgainSaid(THE_HELD_ACTUALITIES));
 			const readBefore = deviceReads.count;
-			readDevice.click();
+			readAgainOf(refused.refusal.remedy)?.();
 			await view.updateComplete;
 			expect(deviceReads.count, "pressing the remedy reads the device again").toBe(readBefore + 1);
 		} finally {

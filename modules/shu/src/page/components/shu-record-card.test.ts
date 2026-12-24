@@ -12,7 +12,7 @@ import { statedCount, type TCardModel } from "../derivations/card-model.js";
 import { REPLIES_TALLY_LABEL } from "@haibun/core/lib/domains/hypermedia.js";
 import { expectedAccess, recordAccess } from "../derivations/access.js";
 import { Access } from "@haibun/core/lib/domains/resources.js";
-import { stepsShown, serveThePage, newPage, TestConduit, type TReportedToRun, mounted } from "../../test/setup.js";
+import { stepsShown, serveThePage, newPage, TestConduit, type TReportedToRun, mounted, refusalsIn } from "../../test/setup.js";
 import { CLIENT_LOG_METHOD } from "../domains/page-calls.js";
 import { authorityPort } from "../authority/controllers/page-authority-controller.js";
 import { catalogOf, declareRegistry } from "../../test/catalog-fixture.js";
@@ -150,7 +150,8 @@ describe("a selected card's counts", () => {
 		return mounted(document.createElement("shu-record-card") as ShuRecordCard, { model, selected });
 	}
 	/** The counts of a card, which its counts element shows. */
-	const countsOf = (card: ShuRecordCard) => card.shadowRoot?.querySelector(SHU_TAG.RECORD_COUNTS)?.shadowRoot;
+	const countsView = (card: ShuRecordCard) => card.shadowRoot?.querySelector(SHU_TAG.RECORD_COUNTS);
+	const countsOf = (card: ShuRecordCard) => countsView(card)?.shadowRoot;
 
 	it("marks a level its type permits where its scope holds more than one level, and not where the scope states one level", async () => {
 		const card = await mount(modelOf(undefined), false);
@@ -215,7 +216,8 @@ describe("a selected card's counts", () => {
 		card.addEventListener(SHU_EVENT.STEP_SUCCESS, (e) => succeeded.push(e));
 		likes(card)?.click();
 		await settled(card);
-		expect(countsOf(card)?.querySelector(targetSelector(SHU_TARGETS["card-refusal"]))?.shadowRoot?.textContent).toContain(refusing);
+		const counts = countsView(card);
+		expect(counts && refusalsIn(counts)).toMatchObject([{ error: expect.stringContaining(refusing) }]);
 		expect(succeeded).toHaveLength(0);
 		expect(reported, "the refused call states its concern, its step, and its cause to actuality").toEqual([
 			{ level: "warn", source: "step-call", message: stepCallReport(pageConcern("card-count", cardCountKey("likes")), REACT, REFUSED_SAID, refusing) },

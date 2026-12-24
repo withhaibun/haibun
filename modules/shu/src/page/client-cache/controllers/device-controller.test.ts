@@ -23,6 +23,7 @@ import {
 import { actualitiesHeld, deleteActuality, holdOnDevice, type THeldActuality } from "./held-actualities-controller.js";
 import { actualityStore, cachedGraphOver } from "../actuality-store.test-fake.js";
 import { pageLog } from "../../root.js";
+import { deletedForRoomSaid } from "../pipelines/actualities.js";
 
 const OLDER_ACTUALITY = "1700000000000";
 const NEWER_ACTUALITY = "1700000009000";
@@ -123,6 +124,7 @@ describe("what a device holds of the actualities it has read", () => {
 	it("makes room by deleting the oldest actuality it is not reading, and holds what it was given", async () => {
 		const store = await aDevice();
 		readActualityFeature(NEWER);
+		const olderRecords = await heldOf(store, OLDER_ACTUALITY);
 		const reported = vi.spyOn(pageLog, "report");
 		const setMany = vi.spyOn(store, "setMany").mockRejectedValueOnce(new DOMException("the device is full", "QuotaExceededError"));
 		const [, quads] = individualAsQuads(SEQ_PATH_LABEL, aStepRecord(`${NEWER}.0.2`, 20000, { stepText: "a later step" }), 20000);
@@ -133,7 +135,7 @@ describe("what a device holds of the actualities it has read", () => {
 		expect(reported, "the device reports that it is full and which actuality it deleted").toHaveBeenCalledWith(
 			"warn",
 			expect.any(String),
-			expect.stringMatching(new RegExp(`this device's storage is full, so its oldest stored actuality, ${OLDER_ACTUALITY}, and its \\d+ records were deleted`)),
+			deletedForRoomSaid(OLDER_ACTUALITY, olderRecords),
 		);
 	});
 

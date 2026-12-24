@@ -9,10 +9,9 @@ import { ACCESS_SCOPE } from "@haibun/core/lib/records/domains/access-ring.js";
 import { clusteredGraphInitialState, clusteredGraphStateShape, graphHostOf, ShuClusteredGraphView } from "./shu-clustered-graph-view.js";
 import { SHU_EVENT, SHU_TAG } from "../../../domains/elements.js";
 import { SHU_CONCERNS, type TShuConcern } from "../../../domains/concern-targets.js";
-import { setupShuTest, stepsShown, type TShuTestHandle } from "../../../test/setup.js";
+import { setupShuTest, stepsShown, type TShuTestHandle, refusalsIn } from "../../../test/setup.js";
 import { catalogOf, declareRegistry } from "../../../test/catalog-fixture.js";
 import { READ_EARLIER } from "../../components/load-renders.js";
-import type { ShuRefusal } from "../../components/shu-refusal.js";
 import type { GraphSceneModel } from "../domains/scene-model.js";
 import { CLUSTERED_READ } from "../domains/snapshot.js";
 import { RECENCY_ALL } from "../derivations/graph-filter.js";
@@ -87,7 +86,6 @@ describe("a graph view's reads", () => {
 				detail: { overrides: {}, hiddenPredicates: [], perTypeLimit: 50, queries: {}, recency: { preset, scope: ACCESS_SCOPE.both } },
 			}),
 		);
-	const refusalDrawn = (): ShuRefusal | null => view.querySelector<ShuRefusal>(SHU_TAG.REFUSAL);
 
 	it("names no type as the view opens, and the types it shows after that", async () => {
 		filterBy(RECENCY_ALL);
@@ -97,20 +95,20 @@ describe("a graph view's reads", () => {
 	it("draws a refused read of the snapshot above the one it holds, and draws the next that returns", async () => {
 		refused = stepOf(CLUSTERED_READ).method;
 		filterBy(RECENCY_ALL);
-		await vi.waitFor(() => expect(refusalDrawn()?.refusal?.error).toContain(`${refused} is refused`));
+		await vi.waitFor(() => expect(refusalsIn(view)).toMatchObject([{ error: expect.stringContaining(`${refused} is refused`) }]));
 		expect(view.textContent).toContain(READ_EARLIER);
 		expect(view.subjects).toEqual(["a", "b"]);
 		refused = undefined;
 		filterBy(RECENCY_ALL);
-		await vi.waitFor(() => expect(refusalDrawn()).toBeNull());
+		await vi.waitFor(() => expect(refusalsIn(view)).toEqual([]));
 	});
 
 	it("draws a refused read of the store's recent activity, and nothing of it once the filter narrows by none", async () => {
 		refused = stepOf(QUERY).method;
 		filterBy("last:5");
-		await vi.waitFor(() => expect(refusalDrawn()?.refusal?.error).toContain(`${refused} is refused`));
+		await vi.waitFor(() => expect(refusalsIn(view)).toMatchObject([{ error: expect.stringContaining(`${refused} is refused`) }]));
 		expect(view.subjects, "a filter that wasn't read narrows nothing").toEqual(["a", "b"]);
 		filterBy(RECENCY_ALL);
-		await vi.waitFor(() => expect(refusalDrawn()).toBeNull());
+		await vi.waitFor(() => expect(refusalsIn(view)).toEqual([]));
 	});
 });

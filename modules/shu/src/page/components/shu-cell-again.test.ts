@@ -11,7 +11,7 @@ import { ASSUMING_PARAM, RPC_METHOD, SHU_EVENT, SHU_TAG } from "../../domains/el
 import { EARL_LABEL } from "@haibun/core/lib/domains/earl.js";
 import { SHOW_STEP_DEFINITIONS_METHOD, VALIDATE_STEP_METHOD } from "@haibun/core/lib/step-discovery.js";
 import { SHU_TARGETS } from "../../domains/concern-targets.js";
-import { clearStoredFields, makeEntityDispatch, setupShuTest, stepsShown, type TShuTestHandle } from "../../test/setup.js";
+import { clearStoredFields, makeEntityDispatch, setupShuTest, stepsShown, type TShuTestHandle, refusalsIn } from "../../test/setup.js";
 import { catalogOf } from "../../test/catalog-fixture.js";
 import { endPage } from "../adapters/page-held.js";
 import { CELL_KIND } from "../derivations/cell-again.js";
@@ -21,6 +21,7 @@ import { ShuCellAgain } from "./shu-cell-again.js";
 import { Access } from "@haibun/core/lib/domains/access-levels.js";
 import { ACTION_STATUS } from "@haibun/core/lib/domains/action-status.js";
 import { recordIri } from "@haibun/core/lib/records/derivations/record-iri.js";
+import { withoutEditRefusal } from "../pipelines/cell-again.js";
 
 const AT = "2026-12-06T00:00:00.000Z";
 const CELL = { persistedAs: NOTE_LABEL, id: "n1" };
@@ -91,12 +92,7 @@ describe("a stale cell's control", () => {
 		cell.cell = { kind: CELL_KIND.step, cell: CELL, statement: STATED };
 		await cell.updateComplete;
 		control(cell.shadowRoot, CELL.id)?.click();
-		const refusal = await vi.waitFor(() => {
-			const found = cell.shadowRoot?.querySelector(SHU_TAG.REFUSAL);
-			if (!found) throw new Error("the refusal isn't shown yet");
-			return found;
-		});
-		expect(refusal.shadowRoot?.textContent).toContain("doesn't offer this page's key its edit call");
+		await vi.waitFor(() => expect(refusalsIn(cell)).toMatchObject([{ error: withoutEditRefusal(CELL) }]));
 	});
 
 	it("proves a step cell that states an assertion set under the set, and states the proof, which writes no cell", async () => {
@@ -127,6 +123,6 @@ describe("a stale cell's control", () => {
 			{ method: VALIDATE_STEP_METHOD, params: { text: STATED.line } },
 			{ method: RPC_METHOD.ASSUMING, params: { [ASSUMING_PARAM.set]: set, [ASSUMING_PARAM.statements]: { method: resolved.method, params: resolved.values } } },
 		]);
-		expect(cell.shadowRoot?.querySelector(SHU_TAG.REFUSAL)).toBeNull();
+		expect(refusalsIn(cell)).toEqual([]);
 	});
 });

@@ -15,7 +15,7 @@ import type { ShuRef } from "./shu-ref-element.js";
 import { renderRef, type TRef } from "../derivations/markdown.js";
 import { refHref } from "./ref-navigation.js";
 import { safeHTML } from "../derivations/safe-html.js";
-import { newPage, stepsShown } from "../../test/setup.js";
+import { newPage, stepsShown, refusalsIn } from "../../test/setup.js";
 import { catalogOf, declareRegistry, type TCatalogSpec } from "../../test/catalog-fixture.js";
 import type { TFileCall } from "../controllers/catalog-controller.js";
 
@@ -139,8 +139,7 @@ describe("a reference to a record that carries bytes", () => {
 	it("states the refusal and its remedy where the caller may not read the file, and shows no image", async () => {
 		fileReads.refuse = new Error("the caller lacks the action File:read");
 		const ref = await openReference(html`${safeHTML(renderRef(SHOT, WORDS, true))}`);
-		const refusal = ref.shadowRoot?.querySelector("shu-refusal") as (HTMLElement & { refusal?: { error?: string } }) | null;
-		expect(refusal?.refusal?.error).toContain("File:read");
+		expect(refusalsIn(ref)).toMatchObject([{ error: expect.stringContaining("File:read") }]);
 		expect(ref.shadowRoot?.querySelector("img")).toBeNull();
 	});
 });

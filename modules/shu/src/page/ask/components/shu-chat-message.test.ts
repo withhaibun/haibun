@@ -3,7 +3,7 @@
  * A chat message reads in the order its turn was made: what the response was made of comes before the response. A question
  * links to the records it carries, so a reader opens what was asked about from the message itself.
  */
-import { mounted } from "../../../test/setup.js";
+import { mounted, refusalsIn } from "../../../test/setup.js";
 import { declareSpec } from "../../../test/catalog-fixture.js";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { anIndividual, aType } from "@haibun/core/lib/conversation/domains/context-patterns.js";
@@ -14,7 +14,7 @@ import { SCOPE } from "../../domains/current-subject.js";
 import { followPaneLink } from "../../components/ref-navigation.js";
 import { ChatMessageSchema, FORK_CONTROLS, ROLE_TITLE, ShuChatMessage } from "./shu-chat-message.js";
 import { rendererLoaded } from "../../controllers/markdown-renderer-controller.js";
-import { SHU_EVENT, SHU_TAG } from "../../../domains/elements.js";
+import { SHU_EVENT } from "../../../domains/elements.js";
 import "../../components/shu-ref-element.js";
 import { NOTE_LABEL, PRINCIPAL_LABEL } from "@haibun/core/lib/domains/resources.js";
 import { REF_DENOTES } from "@haibun/core/lib/domains/references.js";
@@ -65,10 +65,9 @@ afterEach(() => document.removeEventListener("click", followPaneLink, { capture:
 
 describe("how a turn that didn't complete reads", () => {
 	it("draws why a failed turn failed as every refusal is drawn, and states a turn its reader stopped in words alone", async () => {
-		const refusal = (el: HTMLElement) => el.querySelector<HTMLElement & { refusal: { error: string } }>(SHU_TAG.REFUSAL)?.refusal.error;
-		expect(refusal(await rendered({ id: "m1", role: "llm", status: "failed", error: "connection reset" }))).toBe("connection reset");
+		expect(refusalsIn(await rendered({ id: "m1", role: "llm", status: "failed", error: "connection reset" }))).toMatchObject([{ error: "connection reset" }]);
 		const stopped = await rendered({ id: "m2", role: "llm", status: "stopped", error: "you stopped it: aborted" });
-		expect([refusal(stopped), stopped.querySelector(".chat-stopped")?.textContent]).toEqual([undefined, "you stopped it: aborted"]);
+		expect([refusalsIn(stopped), stopped.querySelector(".chat-stopped")?.textContent]).toEqual([[], "you stopped it: aborted"]);
 	});
 });
 

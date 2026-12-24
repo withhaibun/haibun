@@ -1,7 +1,7 @@
 import * as z from "zod";
 import { describe, it, expect } from "vitest";
 import { isServerUnreachable } from "@haibun/core/lib/rpc-wire.js";
-import { carriedConduit } from "./carried-conduit.js";
+import { carriedConduit, CARRIED_UNSERVED_SAID } from "./carried-conduit.js";
 import { acts, reads } from "../domains/links.js";
 
 describe("the conduit of a page that carries a record of actuality", () => {
@@ -13,6 +13,6 @@ describe("the conduit of a page that carries a record of actuality", () => {
 			conduit.group("an act", () => Promise.resolve()).catch((err: unknown) => err),
 		]);
 		for (const refusal of refusals) expect(isServerUnreachable(refusal), String(refusal)).toBe(true);
-		expect(String(refusals[0])).toMatch(/GraphStepper-graphQuery: a page that carries a record of actuality isn't served by a site/);
+		expect(String(refusals[0])).toContain(`GraphStepper-graphQuery: ${CARRIED_UNSERVED_SAID}`);
 	});
 });

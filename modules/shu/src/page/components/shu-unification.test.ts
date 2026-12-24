@@ -17,7 +17,7 @@ import { DOMAIN_FILE_PATH } from "@haibun/core/lib/domains/domains.js";
 import { RUN_DOMAIN, featureTestId, runOfFeatures } from "@haibun/core/lib/records/domains/suite.js";
 import { productsMismatchPrefix } from "./shu-element.js";
 import { installConduit, pagePreferences } from "../root.js";
-import { clearStoredFields, stepsShown, TestConduit, setupShuTest, type TShuTestHandle } from "../../test/setup.js";
+import { clearStoredFields, stepsShown, TestConduit, setupShuTest, type TShuTestHandle, refusalsIn } from "../../test/setup.js";
 import { declareRegistry, declareSpec } from "../../test/catalog-fixture.js";
 import { BUILT_IN_SCENE } from "@haibun/core/lib/domains/record-labels.js";
 import { VIEW } from "../graph/domains/views.js";
@@ -474,8 +474,7 @@ describe("shu-unification", () => {
 		const emptyState = panel.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["unification-empty"]));
 		const goalsList = goalsSection(panel);
 		const waypointsList = panel.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["unification-facet"](TEST_CASE_KIND.waypoint)));
-		const refusal = panel.shadowRoot?.querySelector("shu-refusal");
-		expect(!!emptyState || !!goalsList || !!waypointsList || !!refusal).toBe(true);
+		expect(!!emptyState || !!goalsList || !!waypointsList || refusalsIn(panel).length > 0).toBe(true);
 	});
 
 	it("waypoints carried by `show unification` products render the waypoint section: the ONE verb brings the whole snapshot", async () => {
@@ -560,9 +559,8 @@ describe("shu-unification", () => {
 		});
 		const panel = await offeredPanel({ waypoints: [ruleOf("first lists {id}"), ruleOf("second lists {id}")] });
 		expect(panel.shadowRoot?.querySelectorAll("shu-step-caller").length, "no rule draws a form").toBe(0);
-		const refusals = [...(panel.shadowRoot?.querySelectorAll<Element & { refusal?: unknown }>("shu-refusal") ?? [])];
 		const action = requiredActionOf(ENSURE.method);
-		expect(refusals.map(({ refusal }) => refusal)).toMatchObject([{ refused: { cause: REFUSAL_CAUSE.lacksAction, action }, remedy: requestRemedy(action ?? "") }]);
+		expect(refusalsIn(panel)).toMatchObject([{ refused: { cause: REFUSAL_CAUSE.lacksAction, action }, remedy: requestRemedy(action ?? "") }]);
 	});
 
 	it("lists each watched statement by its name with its line, its verdict and its standing query", async () => {

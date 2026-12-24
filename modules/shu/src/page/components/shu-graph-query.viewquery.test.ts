@@ -6,7 +6,7 @@
  */
 import type { LitElement } from "lit";
 import type { ShuChoices } from "./shu-choices.js";
-import { declaringSteps, manualClock, newPage, persistedTypeDefinition, rowsDrawn, serveThePage, setupShuTest, stepsShown } from "../../test/setup.js";
+import { declaringSteps, manualClock, newPage, persistedTypeDefinition, rowsDrawn, serveThePage, setupShuTest, stepsShown, refusalsIn } from "../../test/setup.js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { TGraphQueryResult } from "@haibun/core/lib/quad-types.js";
 import { QueryController } from "../controllers/query-controller.js";
@@ -27,7 +27,7 @@ import { quadObservation } from "@haibun/core/lib/steps/domains/quad-types.js";
 import { recordIri } from "@haibun/core/lib/records/derivations/record-iri.js";
 import { resolveOrigin } from "@haibun/core/lib/adapters/source-files.js";
 import { SHU_TARGETS } from "../../domains/concern-targets.js";
-import { callAgainSaid } from "./shu-refusal.js";
+import { READ_AGAIN_DO, readAgainOf, type TReadAgainRemedy } from "../domains/refusal.js";
 import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
 
 const make = () => new ShuGraphQuery();
@@ -178,7 +178,7 @@ describe("shu-graph-query → viewQuery", () => {
 			layout("table")?.click();
 			await el.executeQuery();
 			await el.updateComplete;
-			await vi.waitFor(() => expect(el.shadowRoot?.querySelector(SHU_TAG.REFUSAL)?.shadowRoot?.textContent).toContain("the query was refused"));
+			await vi.waitFor(() => expect(refusalsIn(el)).toMatchObject([{ error: "the query was refused" }]));
 			expect(layout("table")?.getAttribute("aria-pressed")).toBe("true");
 		} finally {
 			el.remove();
@@ -229,7 +229,7 @@ describe("shu-graph-query → viewQuery", () => {
 		const shown = () => ({
 			rows: (el as unknown as { results: Array<{ id: string }> }).results.map(({ id }) => id),
 			earlier: el.shadowRoot?.textContent.includes(READ_EARLIER),
-			refusal: el.shadowRoot?.querySelector<HTMLElement & { refusal: { error: string } }>(SHU_TAG.REFUSAL)?.refusal.error,
+			refusal: refusalsIn(el)[0]?.error,
 			table: el.shadowRoot?.querySelector(SHU_TAG.RESULT_TABLE) !== null,
 		});
 		const readAgain = async (): Promise<void> => {
@@ -294,7 +294,7 @@ describe("shu-graph-query → viewQuery", () => {
 		}
 	});
 
-	it("names the failed graphQuery call in its read again and re-runs the query when pressed", async () => {
+	it("names the failed graphQuery call in its read again, which runs the query again", async () => {
 		vi.restoreAllMocks();
 		const GRAPH_QUERY = { method: "GraphStepper-graphQuery", stepperName: "GraphStepper", stepName: "graphQuery", pattern: "graphQuery" };
 		const catalog = buildConcernCatalog(mapDefinitionsToDomains([persistedTypeDefinition("Email")], resolveOrigin), []);
@@ -316,16 +316,12 @@ describe("shu-graph-query → viewQuery", () => {
 			await el.loadMetadata();
 			await el.executeQuery();
 			await el.updateComplete;
-			const refusal = el.shadowRoot?.querySelector(SHU_TAG.REFUSAL) as (Element & { updateComplete: Promise<unknown> }) | null;
-			if (refusal === null) throw new Error("expected a refusal after the first query failed");
-			await refusal.updateComplete;
-			const control = refusal.shadowRoot?.querySelector<HTMLButtonElement>(targetSelector(SHU_TARGETS["refusal-remedy"]));
-			expect(control?.tagName).toBe("BUTTON");
-			expect(control?.textContent).toBe(callAgainSaid(GRAPH_QUERY.method));
-			control?.click();
+			const remedy = refusalsIn(el)[0]?.remedy;
+			expect(remedy).toMatchObject({ do: READ_AGAIN_DO, reads: { ref: { target: { method: GRAPH_QUERY.method } } } });
+			readAgainOf(remedy as TReadAgainRemedy)?.();
 			await vi.waitFor(() => {
 				expect(queries).toBe(2);
-				expect(el.shadowRoot?.querySelector(SHU_TAG.REFUSAL)).toBeNull();
+				expect(refusalsIn(el)).toEqual([]);
 			});
 			expect((el as unknown as { results: Array<{ id: string }> }).results.map(({ id }) => id)).toEqual(["m1"]);
 		} finally {
@@ -356,7 +352,7 @@ describe("shu-graph-query → viewQuery", () => {
 				await el.executeQuery();
 				await el.updateComplete;
 				expect(read, "no query is sent").not.toHaveBeenCalled();
-				expect(el.shadowRoot?.querySelector(SHU_TAG.REFUSAL), "the index doesn't refuse").toBeNull();
+				expect(refusalsIn(el), "the index doesn't refuse").toEqual([]);
 				expect(listed()).toEqual(["Memo"]);
 				const chips = el.shadowRoot?.querySelector(SHU_TAG.CHIP_GROUP) as (HTMLElement & { updateComplete: Promise<unknown> }) | null;
 				await chips?.updateComplete;

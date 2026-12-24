@@ -6,6 +6,8 @@ import { refusalOf } from "../derivations/refusal.js";
 import { manualClock, newPage } from "../../test/setup.js";
 import { LoadController } from "./load-controller.js";
 import { changeHash, HASH_WRITE, onHashChanged } from "./hash-controller.js";
+import { stepMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
+import { readAgain, readAgainOf } from "../domains/refusal.js";
 import { appAccessLevel, selectAccessLevel } from "./view-query-controller.js";
 import { Access, AccessQuery } from "@haibun/core/lib/domains/resources.js";
 import type { TCallOutcome } from "../pipelines/call-step.js";
@@ -88,6 +90,20 @@ describe("a view's read (item C12)", () => {
 		expect(signals, "a failed read is read again").toHaveLength(2);
 		ends[1]?.({ ok: true, value: "read" });
 		expect(await again).toBe("read");
+	});
+
+	it("reads again where a reader presses the remedy of a read that failed", async () => {
+		const { host } = aHost();
+		const { signals, ends, read } = heldReads();
+		const load = new LoadController(host, read);
+		const first = load.run();
+		const remedy = readAgain({ method: stepMethodName("GraphSourceStepper", "graphQuery"), params: {} });
+		ends[0]?.({ ok: false, refusal: { error: "the site didn't respond", remedy } });
+		await first;
+		readAgainOf(remedy)?.();
+		expect(signals).toHaveLength(2);
+		ends[1]?.({ ok: true, value: "what the read again returned" });
+		expect(await load.settled()).toBe("what the read again returned");
 	});
 
 	it("returns the refusal of a refresh that fails, and keeps what it completed with", async () => {

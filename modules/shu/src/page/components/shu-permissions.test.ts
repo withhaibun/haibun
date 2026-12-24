@@ -3,9 +3,8 @@
  * What a reader is shown about their own authority: the key their page signs as, the actions delegated to it, where each
  * was recorded, and the principals this deployment holds.
  */
-import { VERDICT_MARK } from "@haibun/core/lib/domains/protocol.js";
-import { beforeEach, describe, it, expect } from "vitest";
-import { newPage, mounted } from "../../test/setup.js";
+import { beforeEach, describe, it, expect, vi } from "vitest";
+import { newPage, mounted, refusalsIn } from "../../test/setup.js";
 import { NO_DELEGATION, ShuPermissions, type TPermissionsSummary } from "./shu-permissions.js";
 import "./shu-page-key.js";
 import type { TAuthority } from "../controllers/authority-controller.js";
@@ -108,17 +107,10 @@ describe("what a reader may do here", () => {
 		expect(refTexts(el, "entity"), "each named, and each a way to its own record").toEqual(["did:site:0", "did:site:0:kihan-session"]);
 	});
 
-	it("a failure is text a reader can take away, and shows it with a control", async () => {
+	it("draws the refusal of its read in the panel, rather than only in a console", async () => {
 		pageAuthorityFails(new Error("graphQuery: step not registered"));
 		const el = await mounted(new ShuPermissions());
-		await new Promise((resolve) => setTimeout(resolve, 0));
-		await el.updateComplete;
-		const refusal = el.shadowRoot?.querySelector("shu-refusal") as (HTMLElement & { updateComplete: Promise<unknown> }) | null;
-		if (refusal === null) throw new Error("the panel doesn't render the refusal of its read");
-		await refusal.updateComplete;
-		expect(refusal.shadowRoot?.textContent, "what went wrong, in the panel rather than only in a console").toContain("graphQuery: step not registered");
-		const copyable = refusal.shadowRoot?.querySelector(`[data-copy="${VERDICT_MARK.refuted} graphQuery: step not registered"]`);
-		expect(copyable, "and it can be taken away as text, with the mark of its verdict").toBeTruthy();
+		await vi.waitFor(() => expect(refusalsIn(el)).toMatchObject([{ error: expect.stringContaining("graphQuery: step not registered") }]));
 	});
 
 	it("states plainly when this page's key doesn't hold a delegation", async () => {

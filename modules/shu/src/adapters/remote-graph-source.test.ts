@@ -8,7 +8,9 @@ import { PEER_CALLS } from "../pipelines/graph-source.js";
 import { RPC_METHOD } from "../domains/elements.js";
 import { rpcAnswer } from "@haibun/core/lib/test/rpc-answer.js";
 import { FakeInvoker } from "@haibun/core/lib/test/fake-authority.js";
+import { siteNotConnectedRefusal } from "@haibun/core/lib/rpc-client.js";
 
+const PEER_URL = "http://peer:1";
 const sign = new FakeInvoker("reader").signer;
 
 /** A canned peer: action.begin self-reports the site; getClusteredQuads serves one Email cluster with one pre-stamped subject. */
@@ -45,19 +47,19 @@ const peerFetch =
 
 describe("RemoteGraphSource", () => {
 	it("handshakes the peer's site principal and refuses reads before connect", async () => {
-		const source = new RemoteGraphSource({ url: "http://peer:1", sign, calls: PEER_CALLS, fetchImpl: peerFetch(hostHandshake(7, "did:site:remote")) as typeof fetch });
-		expect(() => source.site).toThrow(/connect/);
+		const source = new RemoteGraphSource({ url: PEER_URL, sign, calls: PEER_CALLS, fetchImpl: peerFetch(hostHandshake(7, "did:site:remote")) as typeof fetch });
+		expect(() => source.site).toThrow(siteNotConnectedRefusal(PEER_URL));
 		expect(await source.connect()).toBe("did:site:remote");
 		expect(source.site).toBe("did:site:remote");
 	});
 
 	it("fails fast on a peer that predates federation (action.begin without a site)", async () => {
-		const source = new RemoteGraphSource({ url: "http://peer:1", sign, calls: PEER_CALLS, fetchImpl: peerFetch({ ...hostHandshake(7, ""), site: undefined }) as typeof fetch });
+		const source = new RemoteGraphSource({ url: PEER_URL, sign, calls: PEER_CALLS, fetchImpl: peerFetch({ ...hostHandshake(7, ""), site: undefined }) as typeof fetch });
 		await expect(source.connect()).rejects.toThrow(/site/);
 	});
 
 	it("requests the peer's own data (scope own, so a federation cycle cannot recurse) and stamps every sampled subject, keeping the stamps the peer set", async () => {
-		const source = new RemoteGraphSource({ url: "http://peer:1", sign, calls: PEER_CALLS, fetchImpl: peerFetch(hostHandshake(7, "did:site:remote")) as typeof fetch });
+		const source = new RemoteGraphSource({ url: PEER_URL, sign, calls: PEER_CALLS, fetchImpl: peerFetch(hostHandshake(7, "did:site:remote")) as typeof fetch });
 		await source.connect();
 		const result = await runReadingAt(Access.opened, () => source.getClusteredQuads({ perTypeLimit: 10, accessLevel: AccessQuery.public, records: "drawn" }));
 		const last = readRequests.at(-1);
@@ -71,7 +73,7 @@ describe("RemoteGraphSource", () => {
 	});
 
 	it("sends the query that selects a type's records, since the ids it selected here name this instance's records and the peer selects its own", async () => {
-		const source = new RemoteGraphSource({ url: "http://peer:1", sign, calls: PEER_CALLS, fetchImpl: peerFetch(hostHandshake(7, "did:site:remote")) as typeof fetch });
+		const source = new RemoteGraphSource({ url: PEER_URL, sign, calls: PEER_CALLS, fetchImpl: peerFetch(hostHandshake(7, "did:site:remote")) as typeof fetch });
 		await source.connect();
 		const only = { Email: { expression: "Email and (name value 'One')", ids: ["m-1"] } };
 		await runReadingAt(Access.opened, () => source.getClusteredQuads({ perTypeLimit: 10, accessLevel: AccessQuery.all, records: "drawn", only }));

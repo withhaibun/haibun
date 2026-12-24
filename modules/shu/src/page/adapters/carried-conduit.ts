@@ -6,11 +6,11 @@ import { ServerUnreachable } from "@haibun/core/lib/rpc-wire.js";
 import type { TConduit } from "../ports.js";
 
 /** Why a call of a carried page fails. */
-const NOT_SERVED = new Error("a page that carries a record of actuality isn't served by a site");
+export const CARRIED_UNSERVED_SAID = "a page that carries a record of actuality isn't served by a site";
 
 /** Returns the conduit of a page that carries a record of actuality. */
 export function carriedConduit(): TConduit {
-	const refuse = (method: string): Promise<never> => Promise.reject(new ServerUnreachable(method, NOT_SERVED));
+	const refuse = (method: string): Promise<never> => Promise.reject(new ServerUnreachable(method, new Error(CARRIED_UNSERVED_SAID)));
 	const conduit: TConduit = {
 		follow: (link) => refuse(link.method),
 		followStream: (link) => refuse(link.method),
