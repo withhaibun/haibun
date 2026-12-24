@@ -47,10 +47,10 @@ export function featureOfTestId(id: string): { readonly config: string; readonly
 }
 
 /** What names a run of the features at `paths` of the config whose test subject's id is `config`: the config by its source address, and the
- *  filter that selects each feature by its path. */
+ *  filter that selects those features and no other: a pattern of each whole path, whose own comma is escaped, since a comma separates patterns. */
 export const runOfFeatures = (config: string, paths: readonly string[]): { readonly where: string; readonly filter: string } => ({
 	where: `${SOURCES_PATH}${config}`,
-	filter: paths.join(","),
+	filter: paths.map((path) => `^${RegExp.escape(path)}$`).join(","),
 });
 
 /** A feature of a config's run: the config by the id of its test subject, the feature's path and name, the source of its file where a package

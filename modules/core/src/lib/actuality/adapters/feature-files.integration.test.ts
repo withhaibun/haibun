@@ -6,6 +6,7 @@ import { describe, it, expect } from "vitest";
 import { basesFrom, Refused } from "../../domains/util.js";
 import { TFileSystem } from "../../adapters/workspace-lib.js";
 import type { TRunPolicyConfig } from "../../../run-policy/domains/run-policy.js";
+import { runOfFeatures } from "../../records/domains/suite.js";
 import { baseWithoutFeaturesRefusal, featureFiles, kirejiExportRefusal, noFeatureRefusal, shouldProcess } from "./feature-files.js";
 
 /** The files of each directory, by name. */
@@ -145,5 +146,12 @@ describe("shouldProcess", () => {
 		["a filter the name does not match is refused", "hi.feature", undefined, ["wrong"], false],
 	])("%s", (_, path, type, filter, expected) => {
 		expect(shouldProcess(path as string, type as string | undefined, filter as string[] | undefined)).toBe(expected);
+	});
+
+	it("takes each feature runOfFeatures names and no other, whatever characters its path has", () => {
+		const named = ["/features/one.feature", "/features/a, b (c)+.feature"];
+		const others = ["/features/one.feature.ts", "/lib/features/one.feature", "/features/one-feature", "/features/a.feature", "/features/a, b ccc.feature"];
+		const { filter } = runOfFeatures("tests/config.json", named);
+		expect([...named, ...others].filter((path) => shouldProcess(path, "feature", filter.split(",")))).toEqual(named);
 	});
 });

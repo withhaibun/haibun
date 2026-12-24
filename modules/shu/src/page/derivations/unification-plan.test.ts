@@ -1,10 +1,9 @@
-import { SOURCES_PATH } from "@haibun/core/lib/domains/served-paths.js";
 import { describe, expect, it } from "vitest";
 import { UNIFICATION_PARAM } from "../../domains/elements.js";
 import { planAddress, producersOf, testsRunsOf } from "./unification-plan.js";
 import { DOMAIN_FILE_PATH, DomainKeySchema } from "@haibun/core/lib/domains/domains.js";
 import { EARL_LABEL, TEST_CASE_KIND } from "@haibun/core/lib/domains/earl.js";
-import { RUN_DOMAIN, featureTestId } from "@haibun/core/lib/records/domains/suite.js";
+import { RUN_DOMAIN, featureTestId, runOfFeatures } from "@haibun/core/lib/records/domains/suite.js";
 import { StepMethodSchema } from "@haibun/core/lib/steps/domains/step-method.js";
 import type { TStepDefinition } from "@haibun/core/lib/steps/domains/step-discovery.js";
 
@@ -43,7 +42,7 @@ describe("testsRunsOf", () => {
 		const waypoint = { kind: TEST_CASE_KIND.waypoint, record: { persistedAs: EARL_LABEL.testCase, id: "urn:waypoint:Opened" } };
 		const started = step("InstanceStepper-startRun", { where: DOMAIN_FILE_PATH, filter: RUN_DOMAIN.featureFilter, run: RUN_DOMAIN.name });
 		expect(testsRunsOf([feature("/features/a.feature"), waypoint, feature("/features/b.feature")], [started, RUNNER])).toEqual([
-			{ config: CONFIG, method: RUNNER.method, args: { where: `${SOURCES_PATH}${CONFIG}`, filter: "/features/a.feature,/features/b.feature" } },
+			{ config: CONFIG, method: RUNNER.method, args: runOfFeatures(CONFIG, ["/features/a.feature", "/features/b.feature"]) },
 		]);
 	});
 

@@ -1,5 +1,4 @@
 // @vitest-environment jsdom
-import { SOURCES_PATH } from "@haibun/core/lib/domains/served-paths.js";
 import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import {
@@ -15,7 +14,7 @@ import {
 } from "./shu-unification.js";
 import { noPathSaid, producedDirectlySaid } from "../derivations/unification-plan.js";
 import { DOMAIN_FILE_PATH } from "@haibun/core/lib/domains/domains.js";
-import { RUN_DOMAIN, featureTestId } from "@haibun/core/lib/records/domains/suite.js";
+import { RUN_DOMAIN, featureTestId, runOfFeatures } from "@haibun/core/lib/records/domains/suite.js";
 import { productsMismatchPrefix } from "./shu-element.js";
 import { installConduit, pagePreferences } from "../root.js";
 import { clearStoredFields, stepsShown, TestConduit, setupShuTest, type TShuTestHandle } from "../../test/setup.js";
@@ -659,7 +658,7 @@ describe("shu-unification", () => {
 		const run = panel.shadowRoot?.querySelector<HTMLButtonElement>(targetSelector(SHU_TARGETS["unification-run-tests"](`${recordCriterionAddress(row)} ${config}`)));
 		expect(run?.textContent).toBe(runTestsLabel("tests/config.json"));
 		run?.click();
-		expect(received).toEqual([{ method: RUN.method, args: { where: `${SOURCES_PATH}${config}`, filter: feature.path } }]);
+		expect(received).toEqual([{ method: RUN.method, args: runOfFeatures(config, [feature.path]) }]);
 	});
 
 	it("plans a path to a picked record at its criterion, else at its type's goal, and states where it plans none", async () => {

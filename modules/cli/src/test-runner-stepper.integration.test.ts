@@ -40,7 +40,7 @@ import { getStepperOptionName } from "@haibun/core/lib/domains/util.js";
 import { QuadStore, newStoreChain } from "@haibun/core/lib/quad-store.js";
 import { inCall, RUN_AUTHORITY, runAuthorizedWith, runBefore, runInTurn, stepAttributedTo } from "@haibun/core/lib/domains/capability-context.js";
 import { RUN_STATE, SUPERVISOR_CAPABILITIES, runDomainDefinitions, runStateRefusal } from "./domains/run.js";
-import { RUN_DOMAIN, featureTestId } from "@haibun/core/lib/records/domains/suite.js";
+import { RUN_DOMAIN, featureTestId, runOfFeatures } from "@haibun/core/lib/records/domains/suite.js";
 import { DomainKeySchema } from "@haibun/core/lib/domains/domains.js";
 import { TEST_STEP } from "@haibun/core/lib/test/test-step.js";
 import { WRITE_VERB, type TNode } from "@haibun/core/lib/records/domains/unit.js";
@@ -229,7 +229,7 @@ describe("the test-runner agent's limits", () => {
 	it("runs the feature a test case names in the config that declares it, and refuses a test case that isn't a feature's", async () => {
 		const [config, path] = ["tests/config.json", "/features/one.feature"];
 		const runCase = (id: string) => h.asRun(async () => h.stepper.steps.runTestCase.action({ test: { id } }));
-		expect(await runCase(featureTestId(config, path))).toMatchObject({ ok: true, products: { filter: path } });
+		expect(await runCase(featureTestId(config, path))).toMatchObject({ ok: true, products: { filter: runOfFeatures(config, [path]).filter } });
 		const { id } = waypointTestCase("Opened");
 		await expect(runCase(id)).rejects.toMatchObject({ refused: { cause: REFUSAL_CAUSE.invalid, field: "id" }, remedy: typeCollectionRemedy(EARL_LABEL.testCase) });
 	});
