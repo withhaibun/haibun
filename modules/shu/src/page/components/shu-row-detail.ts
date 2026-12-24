@@ -21,7 +21,7 @@ import { ShuElement, EmptyStateSchema, type TLinkedData } from "./shu-element.js
 import { SHU_ROW_LINE_CSS, shuBaseStyles } from "./styles.js";
 import { taskStatesTpl } from "./task-states-mark.js";
 import { layoutLinksTpl } from "./layout-links.js";
-import { refusalTpl } from "./load-renders.js";
+import { loadRefusalTpl } from "./load-renders.js";
 import "./shu-record-card.js";
 import "./shu-record-steps.js";
 
@@ -54,7 +54,7 @@ export class ShuRowDetail extends ShuElement<typeof EmptyStateSchema> {
 	}
 
 	override presents(): readonly TRecordName[] {
-		return [...(this.record === undefined ? [] : [this.record]), ...(this.#outcomes.outcomes?.cards.map(({ address }) => ({ label: address.persistedAs, id: address.id })) ?? [])];
+		return [...(this.record === undefined ? [] : [this.record]), ...(this.#outcomes.page?.cards.map(({ address }) => ({ label: address.persistedAs, id: address.id })) ?? [])];
 	}
 
 	protected override willUpdate(): void {
@@ -72,14 +72,13 @@ export class ShuRowDetail extends ShuElement<typeof EmptyStateSchema> {
 
 	/** The records the record generated, as cards, with how many there are where the cards show fewer, or the refusal of their read. */
 	#outcomesTpl(record: TRecordName): TemplateResult | typeof nothing {
-		const { outcomes, refusal } = this.#outcomes;
-		if (refusal !== undefined) return refusalTpl(refusal);
-		if (outcomes === undefined || outcomes.cards.length === 0) return nothing;
-		const { counts, cards } = outcomes;
+		const { page } = this.#outcomes;
+		if (page === undefined || page.cards.length === 0) return loadRefusalTpl(this.#outcomes);
+		const { counts, cards } = page;
 		const shown = cards.length < counts.total || counts.saturated ? ` (${cards.length} of ${statedTotal(counts)})` : "";
-		return html`<section data-concern=${SHU_CONCERNS["row-outcomes"]} data-concern-key=${record.id}>
+		return html`${loadRefusalTpl(this.#outcomes)}<section data-concern=${SHU_CONCERNS["row-outcomes"]} data-concern-key=${record.id}>
 			<span class="section-label">generated${shown}</span>
-			${outcomes.cards.map((model) => html`<shu-record-card .model=${model}></shu-record-card>`)}
+			${cards.map((model) => html`<shu-record-card .model=${model}></shu-record-card>`)}
 		</section>`;
 	}
 }

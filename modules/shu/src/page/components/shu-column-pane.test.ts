@@ -19,7 +19,7 @@ import { ShuColumnPane } from "./shu-column-pane.js";
 import { ShuColumnStrip } from "./shu-column-strip.js";
 import { SHU_EVENT, SHU_ATTR, SHU_TAG, SPINE_SLOT, COLUMN_ACTIONS_ICON } from "../../domains/elements.js";
 import { pagePreferences } from "../root.js";
-import { clearStoredFields, serveThePage, storeFields } from "../../test/setup.js";
+import { clearStoredFields, newPage, serveThePage, storeFields } from "../../test/setup.js";
 import { pageDrawer } from "../controllers/page-cell-controller.js";
 import { PAGE_DRAWER } from "../domains/settings.js";
 import { declareCatalog } from "../../test/catalog-fixture.js";
@@ -71,6 +71,7 @@ describe("shu-column-pane tap actions", () => {
 	let pane: ShuColumnPane;
 
 	beforeEach(async () => {
+		newPage();
 		resetPanePrefs();
 		pane = makePane();
 		document.body.appendChild(pane);
@@ -79,7 +80,6 @@ describe("shu-column-pane tap actions", () => {
 
 	describe("pane declaration details", () => {
 		it("shows the declaration and marks its view only while the inspect tap action holds", async () => {
-			endPage();
 			declareCatalog({ persisted: {}, references: {}, targets: {} });
 			const view = new ShuEntityColumn();
 			pane.appendChild(view);
@@ -118,7 +118,6 @@ describe("shu-column-pane tap actions", () => {
 		});
 
 		it("keeps the Schema disclosure open on a fresh pane of the same column, as a reload restores it", async () => {
-			endPage();
 			declareCatalog({ persisted: {}, references: {}, targets: {} });
 			const schemaOf = (shown: ShuColumnPane) => shown.shadowRoot?.querySelector<HTMLDetailsElement>(targetSelector(SHU_TARGETS["pane-declaration-schema"]));
 			const inspected = async (shown: ShuColumnPane): Promise<HTMLDetailsElement> => {
@@ -145,7 +144,6 @@ describe("shu-column-pane tap actions", () => {
 		});
 
 		it("shows the states a view states of its record in their own row, so the label column holds only labels", async () => {
-			endPage();
 			declareCatalog({ persisted: {}, references: {}, targets: {} });
 			const view = new ShuEntityColumn();
 			vi.spyOn(view, "inspectionStates").mockReturnValue(html`<div class="claim">a claim whose test is a long sentence that a label column would widen to</div>`);
@@ -163,7 +161,6 @@ describe("shu-column-pane tap actions", () => {
 		});
 
 		it("shows the component tag, declared title, concern and both source URLs", async () => {
-			endPage();
 			const ui = { component: SHU_TAG.ENTITY_COLUMN, summary: "Record view", inspects: "A record pane", js: "/assets/entity.js" };
 			const source = { package: "@haibun/shu", path: "modules/shu/src/page/components/shu-entity-column.ts", line: 1, href: "https://example.test/entity.ts#L1" };
 			declareCatalog({ persisted: {}, references: {}, targets: {} }, { entity: { ui, _links: { source } } });
@@ -185,7 +182,6 @@ describe("shu-column-pane tap actions", () => {
 		});
 
 		it("links the type a pane presents through its declared domain", async () => {
-			endPage();
 			serveThePage();
 			declareCatalog({ persisted: {}, references: {}, targets: {} });
 			const view = new ShuTypeColumn();

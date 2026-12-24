@@ -8,7 +8,7 @@ import { buildConcernCatalog } from "@haibun/core/lib/domains/hypermedia.js";
 import { mapDefinitionsToDomains } from "@haibun/core/lib/domains/domains.js";
 import { LinkRelations } from "@haibun/core/lib/domains/resources.js";
 import { TIME_SYNC_CLASS, SHU_TAG } from "../../domains/elements.js";
-import { persistedTypeDefinition } from "../../test/setup.js";
+import { newPage, persistedTypeDefinition } from "../../test/setup.js";
 import { timeCursor } from "../root.js";
 import { resolveOrigin } from "@haibun/core/lib/adapters/source-files.js";
 import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
@@ -23,7 +23,7 @@ const dimmed = (el: ShuEntityColumn): boolean => el.shadowRoot?.querySelector(ta
 
 describe("an entity column's record after the time cursor", () => {
 	beforeEach(() => {
-		timeCursor.set(null);
+		newPage();
 		declareCatalog(buildConcernCatalog(mapDefinitionsToDomains([persistedTypeDefinition("Widget", { properties: { name: LinkRelations.NAME.rel } })], resolveOrigin), []));
 		if (!customElements.get(SHU_TAG.SPINNER)) customElements.define(SHU_TAG.SPINNER, class extends HTMLElement {});
 	});

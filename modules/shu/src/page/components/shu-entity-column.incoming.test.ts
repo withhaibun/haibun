@@ -7,7 +7,7 @@ import { CARD_KEY } from "@haibun/core/lib/steps/domains/card-projection.js";
 import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
 import { SHOW_STEP_DEFINITIONS_METHOD } from "@haibun/core/lib/steps/domains/step-discovery.js";
 import { ShuEntityColumn } from "./shu-entity-column.js";
-import { makeEntityDispatch, setupShuTest, stepsShown, type TShuTestHandle, stepNames } from "../../test/setup.js";
+import { makeEntityDispatch, refusalsIn, setupShuTest, stepsShown, type TShuTestHandle, stepNames } from "../../test/setup.js";
 import { catalogOf, GRAPH_READ_STEPS, type TCatalogSpec } from "../../test/catalog-fixture.js";
 import { endPage } from "../adapters/page-held.js";
 import { SHU_TARGETS } from "../../domains/concern-targets.js";
@@ -15,12 +15,13 @@ import { SHU_TAG } from "../../domains/elements.js";
 import { recordIri } from "@haibun/core/lib/records/derivations/record-iri.js";
 
 const SPEC: TCatalogSpec = {
-	types: ["Person", "Mail"],
-	rels: { Person: { name: "name" }, Mail: { subject: "name", from: "linksTo" } },
-	edgeRanges: { Mail: { from: ["Person"] } },
+	types: ["Person", "Mail", "Note"],
+	rels: { Person: { name: "name" }, Mail: { subject: "name", from: "linksTo" }, Note: { subject: "name", about: "linksTo" } },
+	edgeRanges: { Mail: { from: ["Person"] }, Note: { about: ["Person"] } },
 	titledBy: { Mail: { key: "subject", through: false } },
 };
 const GRAPH_QUERY = GRAPH_READ_STEPS.filter(({ stepName }) => stepName === "graphQuery");
+const REFUSED = "the store has no room for the read";
 const CARDS = [1, 2].map((at) => ({
 	"@id": recordIri("Mail", `m${at}`),
 	id: `m${at}`,
@@ -32,7 +33,10 @@ const CARDS = [1, 2].map((at) => ({
 describe("shu-entity-column the records that reach it", () => {
 	let handle: TShuTestHandle;
 	const queries: unknown[] = [];
+	/** The edge whose read the site refuses. */
+	let refused: string | undefined;
 	beforeEach(() => {
+		refused = undefined;
 		endPage();
 		queries.length = 0;
 		if (!customElements.get(SHU_TAG.SPINNER)) customElements.define(SHU_TAG.SPINNER, class extends HTMLElement {});
@@ -53,6 +57,7 @@ describe("shu-entity-column the records that reach it", () => {
 					return stepsShown([...GRAPH_QUERY, { ...stepNames("GraphStepper", "getIndividualWithEdges"), pattern: "get vertex {label} {id}" }], {}, catalogOf(SPEC));
 				if (method === GRAPH_QUERY[0]?.method) {
 					queries.push(params);
+					if (refused !== undefined && JSON.stringify(params).includes(`"via":["${refused}"]`)) throw new Error(REFUSED);
 					return { vertices: CARDS, ...counted(CARDS.length) };
 				}
 				return inner(method, params, link);
@@ -75,5 +80,15 @@ describe("shu-entity-column the records that reach it", () => {
 		expect(group.querySelectorAll(SHU_TAG.RECORD_CARD)).toHaveLength(CARDS.length);
 		expect(group.querySelector(".ref-count")?.textContent).toBe(`(${CARDS.length})`);
 		expect(JSON.stringify(queries[0])).toContain('"via":["from"]');
+	});
+
+	it("draws the refusal of one group's read beside the groups the other reads returned", async () => {
+		refused = "about";
+		const el = document.body.appendChild(new ShuEntityColumn());
+		await el.open("p1", "Person");
+		await vi.waitFor(() => expect(refusalsIn(el)).toMatchObject([{ error: expect.stringContaining(REFUSED) }]));
+		expect([...(el.shadowRoot?.querySelectorAll("[data-concern-key]") ?? [])].map((group) => group.getAttribute("data-concern-key")).filter((key) => key?.includes(":"))).toEqual([
+			"Mail:from",
+		]);
 	});
 });

@@ -13,7 +13,7 @@ import { HYPERMEDIA } from "@haibun/core/lib/domains/protocol.js";
 import { REF_DENOTES } from "@haibun/core/lib/domains/references.js";
 import { refHref } from "./ref-navigation.js";
 import { disclosure } from "./styles.js";
-import { persistedTypeDefinition, refusalsIn } from "../../test/setup.js";
+import { newPage, persistedTypeDefinition, refusalsIn } from "../../test/setup.js";
 import { SHU_ATTR, SHU_TAG } from "../../domains/elements.js";
 import { referenceTo } from "@haibun/core/lib/records/domains/unit.js";
 import { recordIri } from "@haibun/core/lib/records/derivations/record-iri.js";
@@ -49,6 +49,7 @@ const open = async (products: Record<string, unknown>, details = false): Promise
 
 describe("shu-entity-column type and fields", () => {
 	beforeEach(() => {
+		newPage();
 		declareCatalog(
 			buildConcernCatalog(
 				mapDefinitionsToDomains(
@@ -258,6 +259,7 @@ describe("shu-entity-column type and fields", () => {
 
 describe("a field whose relation points at a record (HM17)", () => {
 	beforeEach(() => {
+		newPage();
 		declareCatalog(
 			buildConcernCatalog(
 				mapDefinitionsToDomains(

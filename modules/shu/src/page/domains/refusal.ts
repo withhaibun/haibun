@@ -74,6 +74,13 @@ export function noteReadAgain<R extends TPageRefusal>(refusal: R, again: () => v
 	return refusal;
 }
 
+/** Returns the refusal of the first of `reads` that was refused, whose remedy `again` performs, or undefined where none was, for a view that shows what
+ *  several reads returned and the refusal of one of them beside it. */
+export function refusalAmong(reads: Iterable<{ ok: true } | { ok: false; refusal: TPageRefusal }>, again: () => void): TPageRefusal | undefined {
+	for (const read of reads) if (!read.ok) return noteReadAgain(read.refusal, again);
+	return undefined;
+}
+
 /** The function that performs `remedy`, where one is noted. */
 export const readAgainOf = (remedy: TReadAgainRemedy): (() => void) | undefined => readsAgain.get(remedy);
 

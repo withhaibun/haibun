@@ -2,7 +2,7 @@
 /** The claims the reasoner made about a record show with the record: each claim with its status, its sentence and its proof, a
  *  claim of a field the record lacks among them, and a field's status beside the field, described by the claim's sentence. */
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
-import { STATEMENT_STATUS, STATUS_MARK, VERDICT } from "@haibun/core/lib/domains/protocol.js";
+import { HYPERMEDIA, STATEMENT_STATUS, STATUS_MARK, VERDICT } from "@haibun/core/lib/domains/protocol.js";
 import { ShuEntityColumn } from "./shu-entity-column.js";
 import { ShuColumnPane } from "./shu-column-pane.js";
 import { clearStoredFields, setupShuTest, makeEntityDispatch, type TShuTestHandle } from "../../test/setup.js";
@@ -68,6 +68,17 @@ describe("shu-entity-column claims", () => {
 		).toEqual([`${VERDICT.proved}: ${CONSISTENT}`]);
 		expect(pane.shadowRoot?.textContent, "the proof's wording isn't the column's").not.toContain("the reasoner doesn't entail");
 	}, 10_000);
+
+	it("shows no claim of the record it showed before beside the products a step returned", async () => {
+		const pane = document.body.appendChild(new ShuColumnPane());
+		const el = pane.appendChild(new ShuEntityColumn());
+		await el.open("t1", "Task");
+		const titled = (): Element[] => badges(el, targetSelector(SHU_TARGETS["entity-field-status"]("title")));
+		await vi.waitFor(() => expect(titled()).toHaveLength(1));
+		el.openProducts({ [HYPERMEDIA.TYPE]: "Task", id: "t2", title: "the title of another Task" });
+		await vi.waitFor(() => expect(el.shadowRoot?.textContent).toContain("the title of another Task"));
+		expect(titled()).toEqual([]);
+	});
 
 	it("opens the derivation of the step that made a claim from its badge", async () => {
 		const pane = document.body.appendChild(new ShuColumnPane());

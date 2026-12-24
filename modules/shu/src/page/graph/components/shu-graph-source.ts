@@ -28,7 +28,7 @@ import { getPropertyDefinition, relationOfPredicate, typeShownIn } from "../../c
 import { callStep, recordEvidenceRead, recordRead } from "../../controllers/read-controller.js";
 import { findStep } from "../../controllers/registry-controller.js";
 import type { TCallOutcome } from "../../pipelines/call-step.js";
-import { noteReadAgain } from "../../domains/refusal.js";
+import { refusalAmong } from "../../domains/refusal.js";
 import { curieOf } from "@haibun/core/lib/records/domains/unit.js";
 import { SubjectController } from "../../controllers/subject-controller.js";
 import { ShuElement, type TLinkedData } from "../../components/shu-element.js";
@@ -255,8 +255,8 @@ class ShuGraphSource extends ShuElement<typeof GraphSourceStateSchema> {
 
 	/** The refusal of the first read of a record's passages that was refused, whose remedy reads the passages again. */
 	private passagesRefusalTpl(): TemplateResult | typeof nothing {
-		const refused = [...(this.#passages.page?.values() ?? [])].find((read) => !read.ok);
-		return refused === undefined ? nothing : refusalTpl(noteReadAgain(refused.refusal, () => void this.#passages.refresh()));
+		const refused = refusalAmong(this.#passages.page?.values() ?? [], () => void this.#passages.refresh());
+		return refused === undefined ? nothing : refusalTpl(refused);
 	}
 
 	/** The links from a frame to each passage that quotes the value it states, named by where the passage is and the step that

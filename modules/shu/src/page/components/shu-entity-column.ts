@@ -79,7 +79,8 @@ import { ClockController } from "../controllers/clock-controller.js";
 import { TimelineViewController } from "../controllers/timeline-view-controller.js";
 import { appAccessLevel } from "../controllers/view-query-controller.js";
 import { contextOfType } from "../graph/controllers/context-controller.js";
-import { recordClaimsRead, recordEvidenceRead } from "../controllers/read-controller.js";
+import { readOutcome, recordClaimsRead, recordEvidenceRead } from "../controllers/read-controller.js";
+import { FollowedReadController } from "../controllers/followed-read-controller.js";
 import { TargetCountsController } from "../controllers/target-counts-controller.js";
 import { countAt, statusExpression } from "../derivations/target-counts.js";
 import type { TEvidence, TRecordClaim } from "../domains/claims.js";
@@ -109,8 +110,8 @@ import {
 } from "../controllers/record-controller.js";
 import { isReferenceEdge, isReferenceList, persistedTypeOf, referenceOf } from "../derivations/record-fields.js";
 import { preferredReading, readingsOf, type TReading } from "@haibun/core/lib/records/derivations/bodies.js";
-import type { TWritten } from "../pipelines/call-step.js";
-import { noteReadAgain, type TPageRefusal } from "../domains/refusal.js";
+import type { TCallOutcome, TWritten } from "../pipelines/call-step.js";
+import { noteReadAgain, refusalAmong, type TPageRefusal } from "../domains/refusal.js";
 import { loadRefusalTpl, refusalTpl } from "./load-renders.js";
 import { referenceTpl } from "./reference-statement.js";
 import { referenceCauseOf } from "../derivations/reference.js";
@@ -363,7 +364,8 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 		this.annotationsList = [];
 		this.setState({ individualId: statedIdOf({ "@type": label, ...data }) ?? "", persistedAs: label, loading: false, fromStore: undefined });
 		this.#statedError = this.statedError();
-		void this.readServedContext(label);
+		void this.#servedContext.follow(label);
+		void this.#claimsRead.follow(undefined);
 		void this.#incoming.follow(undefined);
 	}
 
@@ -374,7 +376,8 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 	/** The frame that states a Class or Property record, as the axioms pane shows it; undefined for a record of another type. */
 	#frame: TRecordFrame | undefined;
 
-	/** Why the record wasn't read, where its read was refused. */
+	/** Why the record wasn't read, where its read was refused. The entity handle makes the read, which every view of the record shares, so no
+	 *  `LoadController` of this column's holds it. */
 	#refusal: TPageRefusal | undefined = undefined;
 
 	/** Project the entity handle's view onto the render fields: the entity (applied for the field table/roles/body), the
@@ -390,13 +393,25 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 		this.setState({ loading: unread(view), fromStore: view.provenance === "cache" || view.provenance === "offline" ? view.provenance : undefined });
 	}
 
-	/** The claims the reasoner made about the record the column shows, read once for each record, and why they weren't read
-	 *  where their read was refused. */
-	#claims: readonly TRecordClaim[] = [];
-	#claimsRefusal: TPageRefusal | undefined = undefined;
-	/** The passages the record cites as evidence of its values, read with its claims. */
-	#evidence: readonly TEvidence[] = [];
-	#claimsOf: string | undefined = undefined;
+	/** The claims the reasoner made about the record the column shows, and the passages the record cites as evidence of its values. One whose read is
+	 *  refused leaves the other shown. */
+	readonly #claimsRead = new FollowedReadController<TRecordName, [claims: TCallOutcome<TRecordClaim[]>, evidence: TCallOutcome<TEvidence[]>]>(
+		this,
+		async ({ label, id }) => ({ ok: true, value: await Promise.all([recordClaimsRead(label, id), recordEvidenceRead(label, this.edges)]) }),
+		() => this.pane?.requestUpdate(),
+	);
+	get #claims(): readonly TRecordClaim[] {
+		const claims = this.#claimsRead.page?.[0];
+		return claims?.ok === true ? claims.value : [];
+	}
+	get #evidence(): readonly TEvidence[] {
+		const evidence = this.#claimsRead.page?.[1];
+		return evidence?.ok === true ? evidence.value : [];
+	}
+	/** Why the claims or the passages weren't read, where a read of them was refused. */
+	get #claimsRefusal(): TPageRefusal | undefined {
+		return refusalAmong(this.#claimsRead.page ?? [], () => void this.#claimsRead.refresh());
+	}
 	/** The claims the fields shown don't carry as their status: those of the whole record, and of a field the column doesn't show. Set as
 	 *  each render lays out the fields. */
 	#unplaced: readonly TRecordClaim[] = [];
@@ -416,22 +431,6 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 		return Array.isArray(held) ? held.filter((type): type is string => typeof type === "string") : [];
 	}
 
-	/** Reads the claims about the record `label` `id` once, and holds them where the column still shows that record. */
-	private async readClaims(label: string, id: string, again = false): Promise<void> {
-		const curie = `${label}:${id}`;
-		if (this.#claimsOf === curie && !again) return;
-		this.#claimsOf = curie;
-		[this.#claims, this.#claimsRefusal, this.#evidence] = [[], undefined, []];
-		const [read, cited] = await Promise.all([recordClaimsRead(label, id), recordEvidenceRead(label, this.edges)]);
-		if (this.#claimsOf !== curie) return;
-		if (read.ok) this.#claims = read.value;
-		else this.#claimsRefusal = noteReadAgain(read.refusal, () => void this.readClaims(label, id, true));
-		if (cited.ok) this.#evidence = cited.value;
-		else this.#claimsRefusal = noteReadAgain(cited.refusal, () => void this.readClaims(label, id, true));
-		this.requestUpdate();
-		this.pane?.requestUpdate();
-	}
-
 	/** Apply one entity result (from the shared store or a fresh fetch) to the render fields. */
 	private applyEntity(result: TEntityResult): void {
 		this.vertex = result.vertex;
@@ -448,8 +447,8 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 		const address = this.#address;
 		if (address === undefined) return;
 		const { persistedAs, id } = address;
-		void this.readClaims(persistedAs, id);
-		void this.readServedContext(persistedAs);
+		void this.#claimsRead.follow({ label: persistedAs, id });
+		void this.#servedContext.follow(persistedAs);
 		this.#targets.follow(this.targetTypes(persistedAs));
 		void this.#incoming.follow(result.incomingCount.total > 0 ? { label: persistedAs, id } : undefined);
 	}
@@ -1136,29 +1135,19 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 	}
 
 	/** The served context document, narrowed to the type the column shows. A record states only the document's address as its
-	 *  `@context`, so the column reads the document itself, once per type, through the page's one reader of it. */
-	#servedContext: Record<string, unknown> | undefined = undefined;
-	#servedContextOf: string | undefined = undefined;
-
-	/** Reads the served context document scoped to `label`, and holds it where the column still shows a record of that type. */
-	private async readServedContext(label: string): Promise<void> {
-		if (this.#servedContextOf === label) return;
-		this.#servedContextOf = label;
-		this.#servedContext = undefined;
-		// Where the served context document can't be read, the column marks no provenance, as a view with no served context
-		// doesn't today: the vocabulary each field is written in comes from that document and nowhere else.
-		const context = await contextOfType(label).catch(() => undefined);
-		if (this.#servedContextOf !== label) return;
-		this.#servedContext = context;
-		this.requestUpdate();
-		this.pane?.requestUpdate();
-	}
+	 *  `@context`, so the column reads the document itself, once per type, through the page's one reader of it. Where the document can't be
+	 *  read, the column marks no provenance: the vocabulary each field is written in comes from that document and nowhere else. */
+	readonly #servedContext = new FollowedReadController<string, Record<string, unknown>>(
+		this,
+		(label) => readOutcome(() => contextOfType(label)),
+		() => this.pane?.requestUpdate(),
+	);
 
 	/** The type's scoped @context (field → {@id, @type?}) from the served context document: the server resolves each field to
 	 *  its genuine vocabulary IRI there, so the view reads provenance/representation from it rather than guessing. Undefined
 	 *  for an ad-hoc view without a served context. */
 	private scopedContext(): Record<string, unknown> | undefined {
-		const scoped = this.#servedContext?.[this.state.persistedAs];
+		const scoped = this.#servedContext.page?.[this.state.persistedAs];
 		const inner = isRecord(scoped) ? scoped["@context"] : undefined;
 		// A type conforming to standard context(s) states its scoped @context as a JSON-LD 1.1 array [url…, {haibun terms}];
 		// the field definitions this view marks are in the object member (the last element). A plain object stands alone.
@@ -1232,7 +1221,8 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 	/** The claims the record's fields don't show, each as a badge beside the record's heading: a claim of the whole record, as its consistency
 	 *  with the ontology, and a claim of a field the record doesn't show. Where the claims weren't read, the refusal, which reads them again. */
 	#claimsTpl(): TemplateResult | typeof nothing {
-		if (this.#claimsRefusal !== undefined) return refusalTpl(this.#claimsRefusal);
+		const refusal = this.#claimsRefusal;
+		if (refusal !== undefined) return refusalTpl(refusal);
 		const seen = new Set<string>();
 		const claims = this.#unplaced.filter(({ field, test, verdict }) => {
 			const key = JSON.stringify([field, test, verdict]);
