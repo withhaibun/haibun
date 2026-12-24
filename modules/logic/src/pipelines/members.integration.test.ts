@@ -107,7 +107,9 @@ describe("entailedMembers", () => {
 		await store.merge({ "@type": NOTE, "@id": "n2", cites: "unheld", generatedAtTime: "2026-07-01T00:00:00.000Z", accessLevel: Access.private });
 		const found = foundIn(store);
 		expect(await found(`${LinkRelations.CONFORMS_TO.rel} some Step`)).toEqual(["Note:n2"]);
-		expect(await found(STEP), "a type's own members are the records the store holds").toEqual(["Step:s1", "Step:s2"]);
+		const held = ["Step:s1", "Step:s2"];
+		const members = [await found(STEP), await found(`Step or ${LinkRelations.CONFORMS_TO.rel} value Step:s1`), await found(`inverse ${LinkRelations.CONFORMS_TO.rel} some Note`)];
+		expect(members, "each member is a record the store holds").toEqual([held, held, []]);
 	});
 
 	it("returns the records a relation reaches through an edge of a relation beneath it, in both directions, though the expression doesn't name their type", {

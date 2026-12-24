@@ -185,8 +185,8 @@ export const countedMembers = ({ members, truncated }: TEntailed) => ({ members,
 export const truncationOf = ({ truncated }: Pick<TEntailed, "truncated">): string =>
 	truncated.length === 0 ? "" : ` The reads of ${truncated.join(", ")} stopped at ${REASONING_READ_CEILING} records, and the records after them weren't read.`;
 
-/** Returns the addresses of the records a class expression entails as its members, and the types whose reads stopped at the
- *  reasoning's ceiling. */
+/** Returns the addresses of the records read that a class expression entails as its members, so each opens for the caller, and the types
+ *  whose reads stopped at the reasoning's ceiling. */
 export async function entailedMembers(
 	reasoner: TReasoner,
 	store: IQuadStore,
@@ -197,35 +197,40 @@ export async function entailedMembers(
 	const basis = queryBasis(domains);
 	const terms = await basis.termsOf(records);
 	const expression = checkedExpression(text, basis);
-	const { sources, truncated } = await sourcesOf(store, basis, terms, expression, []);
+	const { sources, held, truncated } = await sourcesOf(store, basis, terms, expression, []);
 	const { rules, query } = expressionRules(expression, QUERY_NAMESPACE, irisOf(basis, terms));
 	const derived = await reason(reasoner, store, domains, records, { ruleSets: CLASS_RULE_SETS, rules: [sources, rules].join("\n"), query, closedOver: [] });
-	const members = [...new Map(derived.map(({ subject }) => [subject, terms.addressOf(subject)])).values()];
+	const entailed = new Set(derived.map(({ subject }) => subject.value));
+	const members = [...held].filter((iri) => entailed.has(iri)).map((iri) => terms.addressOf(DataFactory.namedNode(iri)));
 	return { members, truncated };
 }
 
 /** What a query of an expression's members reasons over: the ontology as OWL 2, its closure under the registered vocabularies and
- *  the facts of each type the expression reaches and each type of `checked`, read under the caller's authority; and the types whose
- *  reads stopped at the reasoning's ceiling. */
+ *  the facts of each type the expression reaches and each type of `checked`, read under the caller's authority; the IRI of each record
+ *  read; and the types whose reads stopped at the reasoning's ceiling. */
 async function sourcesOf(
 	store: IQuadStore,
 	basis: TQueryBasis,
 	terms: TRecordTerms,
 	expression: TClassExpression,
 	checked: readonly string[],
-): Promise<{ sources: string; truncated: string[] }> {
-	const { facts, truncated } = await factsOfTypes(store, terms, [...new Set([...basis.typesReached(expression), ...checked])]);
-	return { sources: [basis.axioms, basis.closure, facts].join("\n"), truncated };
+): Promise<Omit<TTypeFacts, "facts"> & { sources: string }> {
+	const { facts, ...read } = await factsOfTypes(store, terms, [...new Set([...basis.typesReached(expression), ...checked])]);
+	return { sources: [basis.axioms, basis.closure, facts].join("\n"), ...read };
 }
 
-/** Returns what the store states of the records of each of `labels`, as N3: their facts, and the class of each record an edge of theirs
- *  reaches, so a restriction over the edge finds a target the store holds only as a reference; and the types whose reads stopped
- *  at the reasoning's ceiling. */
-export async function factsOfTypes(store: IQuadStore, terms: TRecordTerms, labels: readonly string[]): Promise<{ facts: string; truncated: string[] }> {
+/** What a store states of the records of some types, as N3; the IRI of each record read; and the types whose reads stopped at the
+ *  reasoning's ceiling. */
+type TTypeFacts = { facts: string; held: ReadonlySet<string>; truncated: string[] };
+
+/** Returns the facts of the records of each of `labels`, with the class of each record an edge of theirs reaches, so a restriction over
+ *  the edge finds a target the store holds only as a reference. */
+export async function factsOfTypes(store: IQuadStore, terms: TRecordTerms, labels: readonly string[]): Promise<TTypeFacts> {
 	const reader = readerOf(store);
 	const reads = await Promise.all(labels.map(async (label) => ({ label, ...(await reader.records(label)) })));
 	const stated = reads.flatMap(({ label, facts }) => terms.statements(label, facts));
-	return { facts: quadsText([...stated, ...terms.objectClasses(stated)]), truncated: reads.flatMap(({ label, truncated }) => (truncated ? [label] : [])) };
+	const held = new Set(stated.map(({ subject }) => subject.value));
+	return { facts: quadsText([...stated, ...terms.objectClasses(stated)]), held, truncated: reads.flatMap(({ label, truncated }) => (truncated ? [label] : [])) };
 }
 
 /** Returns the premises by which K entails the record at `address` as a member of `text`: the axioms, the records' facts and the
