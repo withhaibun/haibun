@@ -7,13 +7,13 @@ import { LOAD_STATUS } from "../domains/load.js";
 import type { TPageRefusal } from "../domains/refusal.js";
 import "./shu-refusal.js";
 import "./shu-spinner.js";
-import { emptyState, waitingTpl } from "./empty-state.js";
+import { emptyState, waitingInLineTpl, waitingTpl } from "./empty-state.js";
 
 /** The statement above what an earlier read returned that the last read was refused. */
 export const READ_EARLIER = "The last read was refused, so this shows what an earlier one returned.";
 
-/** What a view draws in place of the wait before a read starts, or of a refusal alone. */
-type TOwnRenders = { pending?: () => TemplateResult | typeof nothing; failed?: (refusal: TPageRefusal) => TemplateResult };
+/** What a view draws in place of the wait before a read starts, or of a refusal alone, and whether its wait stays in a line of text. */
+type TOwnRenders = { pending?: () => TemplateResult | typeof nothing; failed?: (refusal: TPageRefusal) => TemplateResult; inLine?: true };
 
 /** A refusal with its remedy as a control, under the page target `target` where the view names one. `approval` is the address of the approval page
  *  on the refused call, where the person's approval is its remedy. */
@@ -28,9 +28,9 @@ export const loadTpl = <T>(
 	load: LoadController<T>,
 	reading: TemplateResult,
 	completed: (page: T) => unknown,
-	{ pending = () => waitingTpl(nothing), failed = (refusal) => refusalTpl(refusal) }: TOwnRenders = {},
+	{ pending = () => waitingTpl(nothing), failed = (refusal) => refusalTpl(refusal), inLine }: TOwnRenders = {},
 ): TemplateResult =>
-	html`${load.missed === undefined ? nothing : readEarlierTpl(load.missed)}${load.render<unknown>({ pending, running: () => waitingTpl(html`${reading}…`), completed, failed })}`;
+	html`${load.missed === undefined ? nothing : readEarlierTpl(load.missed)}${load.render<unknown>({ pending, running: () => (inLine ? waitingInLineTpl : waitingTpl)(html`${reading}…`), completed, failed })}`;
 
 /** The refusal of the read `load`, for a view that draws what the read returns elsewhere, and nothing where the last read wasn't refused. */
 export function loadRefusalTpl<T>({ missed, state }: LoadController<T>): TemplateResult | typeof nothing {

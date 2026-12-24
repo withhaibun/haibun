@@ -156,6 +156,35 @@ describe("shu-graph-source passages", () => {
 		pane.remove();
 	});
 
+	it("leaves a line without a verdict where the evaluation under way was of another derivation's line of the same name", async () => {
+		handle.teardown();
+		endPage();
+		const held = Promise.withResolvers<void>();
+		const answer = makeEntityDispatch({ entity: quotedTaskEntity, derivation: () => DERIVATION, evaluated, concerns });
+		const ended = vi.fn();
+		handle = setupShuTest({
+			dispatch: async (method, params, link) => {
+				if (method !== RPC_METHOD.NOT_THAT) return answer(method, params, link);
+				await held.promise;
+				setTimeout(ended);
+				return answer(method, params, link);
+			},
+		});
+		await getAvailableSteps();
+		const pane = document.body.appendChild(document.createElement(SHU_TAG.GRAPH_SOURCE)) as HTMLElement & { products: Record<string, unknown> };
+		const evaluate = () => pane.shadowRoot?.querySelector<HTMLElement>(targetSelector(SHU_TARGETS["graph-source-evaluate"]));
+		pane.products = DERIVATION;
+		await vi.waitFor(() => expect(evaluate()).toBeTruthy());
+		evaluate()?.click();
+		await vi.waitFor(() => expect(evaluate()).toBeNull());
+		pane.products = { ...DERIVATION, text: "another derivation" };
+		held.resolve();
+		await vi.waitFor(() => expect(ended).toHaveBeenCalled());
+		await vi.waitFor(() => expect(evaluate()).toBeTruthy());
+		expect(pane.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["graph-source-verdict"]))).toBeNull();
+		pane.remove();
+	});
+
 	it("offers evaluate only where actuality holds the steps that evaluate a claim", async () => {
 		handle.teardown();
 		endPage();

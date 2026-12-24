@@ -28,7 +28,8 @@ import { getPropertyDefinition, relationOfPredicate, typeShownIn } from "../../c
 import { callStep, recordEvidenceRead, recordRead } from "../../controllers/read-controller.js";
 import { findStep } from "../../controllers/registry-controller.js";
 import type { TCallOutcome } from "../../pipelines/call-step.js";
-import { noteReadAgain, type TPageRefusal } from "../../domains/refusal.js";
+import { noteReadAgain } from "../../domains/refusal.js";
+import { curieOf } from "@haibun/core/lib/records/domains/unit.js";
 import { SubjectController } from "../../controllers/subject-controller.js";
 import { ShuElement, type TLinkedData } from "../../components/shu-element.js";
 import { disclosure, listWith, shuBaseStyles, SHU_ACCENT_CSS, SHU_BOUNDED_PARTS_CSS, SHU_METADATA_CSS, SHU_VIEWPORT_CSS } from "../../components/styles.js";
@@ -88,9 +89,8 @@ const GraphSourceStateSchema = z.object({ format: z.enum(SOURCE_FORMAT_IDS), ope
 
 /** A claim's verdict, and why the claim didn't hold, naming its witness, where it didn't. */
 type TEvaluated = { verdict: TVerdict; reason?: string };
-/** A line's claim while its evaluation runs. */
-const EVALUATING = { running: true } as const;
-type TEvaluation = typeof EVALUATING | TCallOutcome<TEvaluated>;
+/** What a line states while its claim is evaluated. */
+const EVALUATING = "Evaluating the claim";
 /** The readings a claim that doesn't hold is proved under, in order, each with the verdict of the claim where the reading holds. */
 const UNHELD_READINGS = [
 	{ method: RPC_METHOD.NOT_THAT, verdict: VERDICT.refuted },
@@ -119,6 +119,8 @@ function lineTpl({ manchester, assertedBy }: TFrame): (TemplateResult | string)[
 
 /** The record whose fact a frame states. */
 type TFactRecord = NonNullable<TFrame["fact"]>["of"];
+/** The CURIE of the record a fact is of. */
+const factCurie = ({ of }: NonNullable<TFrame["fact"]>): string => curieOf({ label: of.persistedAs, id: of.id });
 
 /** Returns the passages the record `of` cites as evidence of its values, or the refusal of its read. */
 async function passagesOf({ persistedAs, id }: TFactRecord): Promise<TCallOutcome<TEvidence[]>> {
@@ -137,31 +139,37 @@ class ShuGraphSource extends ShuElement<typeof GraphSourceStateSchema> {
 			: { "@id": "view:logic-view", "@type": AS_DOCUMENT, name: "the axioms of what a graph view shows, in Manchester syntax", content: axioms.text };
 	}
 
-	/** The axioms shown: those the pane was given, the derivation of the step it was given, those of the records it was given, or
-	 *  those it read again in another format. */
 	/** The line's status and an evaluation under way, announced politely as they change. */
 	readonly #status = new AnnounceController(this, POLITENESS.polite);
-	readonly #axioms: LoadController<TPaneAxioms> = new LoadController<TPaneAxioms>(this, async (signal): Promise<TCallOutcome<TPaneAxioms>> => {
-		const read = this.derivationRead();
-		if (read !== undefined) {
-			const derived = await callStep(read.method, read.args, read.what, GivenAxiomsSchema, signal);
-			if (!derived.ok) return derived;
-			const proof = this.opened(derived.value);
-			void this.readPassages(proof.frames);
-			this.dispatchEvent(new CustomEvent(SHU_EVENT.PROOF_READ, { detail: proof.frames, bubbles: true, composed: true }));
-			return { ok: true, value: proof };
-		}
-		const presented = this.#presented;
-		if (presented !== undefined) return await callStep(RPC_METHOD.SHOW_AXIOMS, { view: presented }, "the axioms of the records a view presents", PaneAxiomsSchema, signal);
-		const view = this.#axioms.page?.graphView;
-		if (view === undefined) throw new Error("the axioms pane has nothing to read again: it was given neither a graph view nor a view's records");
-		const format = sourceFormat(this.state.format);
-		return await callStep(format.step, { view }, `the graph as ${format.label}`, ViewAxiomsProductsSchema, signal);
+	/** The axioms shown: those the pane was given, the derivation of the step it was given, those of the records it was given, or
+	 *  those it read again in another format. */
+	readonly #axioms: LoadController<TPaneAxioms> = new LoadController<TPaneAxioms>(
+		this,
+		async (signal): Promise<TCallOutcome<TPaneAxioms>> => {
+			const read = this.derivationRead();
+			if (read !== undefined) {
+				const derived = await callStep(read.method, read.args, read.what, GivenAxiomsSchema, signal);
+				return derived.ok ? { ok: true, value: this.opened(derived.value) } : derived;
+			}
+			const presented = this.#presented;
+			if (presented !== undefined) return await callStep(RPC_METHOD.SHOW_AXIOMS, { view: presented }, "the axioms of the records a view presents", PaneAxiomsSchema, signal);
+			const view = this.#axioms.page?.graphView;
+			if (view === undefined) throw new Error("the axioms pane has nothing to read again: it was given neither a graph view nor a view's records");
+			const format = sourceFormat(this.state.format);
+			return await callStep(format.step, { view }, `the graph as ${format.label}`, ViewAxiomsProductsSchema, signal);
+		},
+		(read) => {
+			if (!read.ok || this.derivationRead() === undefined) return;
+			this.dispatchEvent(new CustomEvent(SHU_EVENT.PROOF_READ, { detail: read.value.frames, bubbles: true, composed: true }));
+			void this.#passages.run();
+		},
+	);
+	/** The passages each record the shown derivation states a fact of cites as evidence of its values, by the record's CURIE, or the refusal of
+	 *  that record's read, so one refused record leaves the others' passages shown. */
+	readonly #passages = new LoadController<ReadonlyMap<string, TCallOutcome<TEvidence[]>>>(this, async () => {
+		const records = new Map((this.#axioms.page?.frames ?? []).flatMap(({ fact }) => (fact === undefined ? [] : [[factCurie(fact), fact.of] as const])));
+		return { ok: true, value: new Map(await Promise.all([...records].map(async ([curie, record]) => [curie, await passagesOf(record)] as const))) };
 	});
-	/** The passages that quote the value each frame states of a record, by the frame's name. */
-	#passages: ReadonlyMap<string, readonly TEvidence[]> = new Map();
-	/** The refusal of a read of the passages, where one was refused. */
-	#passagesRefusal: TPageRefusal | undefined = undefined;
 	/** The step whose derivation the pane reads, where it was given one. */
 	#step: string | undefined = undefined;
 	/** The test requirement whose verdict's derivation the pane reads, where it was given one. */
@@ -169,7 +177,7 @@ class ShuGraphSource extends ShuElement<typeof GraphSourceStateSchema> {
 	/** The records whose axioms the pane reads, where it was given them. */
 	#presented: TPresentedRecords | undefined = undefined;
 	/** The evaluation of each line's claim the reader evaluated, by the frame's name. */
-	#evaluated: ReadonlyMap<string, TEvaluation> = new Map();
+	readonly #evaluations = new Map<string, LoadController<TEvaluated>>();
 	/** The reader's line. */
 	#line: string | null = null;
 	/** The edge the scene opened this pane for, if any. */
@@ -206,13 +214,12 @@ class ShuGraphSource extends ShuElement<typeof GraphSourceStateSchema> {
 	}
 
 	private show(given: z.output<typeof GraphSourcePaneSchema>): void {
-		if ("frames" in given) {
-			this.#evaluated = new Map();
-			return this.#axioms.hold(this.opened(given));
-		}
+		for (const evaluation of this.#evaluations.values()) evaluation.end();
+		this.#evaluations.clear();
+		this.#passages.hold(new Map());
+		if ("frames" in given) return this.#axioms.hold(this.opened(given));
 		this.#selection = undefined;
 		this.#calls = [];
-		this.#evaluated = new Map();
 		this.#step = "step" in given ? given.step : undefined;
 		this.#requirement = "requirement" in given ? given.requirement : undefined;
 		this.#presented = "records" in given ? given : undefined;
@@ -246,29 +253,19 @@ class ShuGraphSource extends ShuElement<typeof GraphSourceStateSchema> {
 		this.light(id === undefined ? [] : [id], axioms);
 	}
 
-	/** Reads the passages that quote the value each of `frames` states of a record, each record's once. */
-	private async readPassages(frames: readonly TFrame[]): Promise<void> {
-		[this.#passages, this.#passagesRefusal] = [new Map(), undefined];
-		const records = new Map(frames.flatMap(({ fact }) => (fact === undefined ? [] : [[`${fact.of.persistedAs}:${fact.of.id}`, fact.of] as const])));
-		const read = new Map(await Promise.all([...records].map(async ([curie, record]) => [curie, await passagesOf(record)] as const)));
-		const refused = [...read.values()].find((outcome) => !outcome.ok);
-		if (refused !== undefined) this.#passagesRefusal = noteReadAgain(refused.refusal, () => void this.readPassages(frames));
-		this.#passages = new Map(
-			frames.flatMap(({ name, fact }) => {
-				const cited = fact === undefined ? undefined : read.get(`${fact.of.persistedAs}:${fact.of.id}`);
-				return fact === undefined || cited === undefined || !cited.ok ? [] : [[name, cited.value.filter(({ quote }) => quote.exact === fact.value)] as const];
-			}),
-		);
-		this.requestUpdate();
+	/** The refusal of the first read of a record's passages that was refused, whose remedy reads the passages again. */
+	private passagesRefusalTpl(): TemplateResult | typeof nothing {
+		const refused = [...(this.#passages.page?.values() ?? [])].find((read) => !read.ok);
+		return refused === undefined ? nothing : refusalTpl(noteReadAgain(refused.refusal, () => void this.#passages.refresh()));
 	}
 
 	/** The links from a frame to each passage that quotes the value it states, named by where the passage is and the step that
 	 *  extracted it. A frame whose passages the pane hasn't read links to an empty list. */
-	private passageLinks({ name }: TFrame): TemplateResult[] {
-		const quoting = this.#passages.get(name);
-		if (quoting === undefined) return [];
+	private passageLinks({ name, fact }: TFrame): TemplateResult[] {
+		const cited = fact === undefined ? undefined : this.#passages.page?.get(factCurie(fact));
+		if (fact === undefined || cited?.ok !== true) return [];
 		const concerns = { link: pageConcern("graph-source-passage"), stale: pageConcern("graph-source-passage-stale") };
-		return quoting.map((evidence) => html` ${passageTpl(evidence, `the value ${name} states`, concerns)}`);
+		return cited.value.filter(({ quote }) => quote.exact === fact.value).map((evidence) => html` ${passageTpl(evidence, `the value ${name} states`, concerns)}`);
 	}
 
 	/** Lights the lines of `axioms` that state `nodes`. */
@@ -325,7 +322,7 @@ class ShuGraphSource extends ShuElement<typeof GraphSourceStateSchema> {
 				<button type="button" title=${`download the ${format.label} text as ${file}`} @click=${() => saveFile(axioms.text, file)}>⤓</button>
 			</div>
 			${this.#selection ? html`<p data-concern=${SHU_CONCERNS["graph-source-edge-declaration"]}>${this.renderEdgeDeclaration(this.#selection)}</p>` : nothing}
-			${this.#passagesRefusal === undefined ? nothing : refusalTpl(this.#passagesRefusal)}
+			${this.passagesRefusalTpl()}
 			<ol class="bounded-body" data-concern=${SHU_CONCERNS["graph-source-lines"]} ${labelledAs(`${LOGIC_VIEW.name}: the axioms in ${format.label}`)} @keydown=${this.onKey} @click=${this.onPress} @focusin=${this.onFocus}>
 				${axioms.frames.map(
 					(frame) =>
@@ -366,22 +363,24 @@ class ShuGraphSource extends ShuElement<typeof GraphSourceStateSchema> {
 	private renderEvaluation(frame: TFrame): TemplateResult | typeof nothing {
 		const claim = frameClaim(frame);
 		if (claim === undefined || [claim.method, ...UNHELD_READINGS.map(({ method }) => method)].some((method) => findStep(method)?.callable !== true)) return nothing;
-		const evaluated = this.#evaluated.get(frame.name);
-		const evaluate = () => void this.evaluate(frame.name, claim);
-		if (evaluated === undefined)
-			return html` <button type="button" data-concern=${SHU_CONCERNS["graph-source-evaluate"]} title=${`${LOGIC_VIEW.evaluate} the claim of ${frame.name}`} @click=${evaluate}>${LOGIC_VIEW.evaluate}</button>`;
-		if ("running" in evaluated) return html` <span class="status">${this.#status.holds("evaluating…")}</span>`;
-		if (!evaluated.ok) return refusalTpl(evaluated.refusal);
-		const { verdict, reason } = evaluated.value;
+		const evaluation = this.#evaluations.get(frame.name);
+		if (evaluation === undefined)
+			return html` <button type="button" data-concern=${SHU_CONCERNS["graph-source-evaluate"]} title=${`${LOGIC_VIEW.evaluate} the claim of ${frame.name}`} @click=${() => this.evaluate(frame.name, claim)}>${LOGIC_VIEW.evaluate}</button>`;
+		if (evaluation.running) this.#status.holds(EVALUATING);
+		return html` ${loadTpl(evaluation, html`${EVALUATING}`, (evaluated) => this.evaluatedTpl(frame, claim, evaluated), { inLine: true })}`;
+	}
+
+	/** The verdict of the claim of `frame`, and why the claim didn't hold, where it didn't. */
+	private evaluatedTpl(frame: TFrame, claim: TFrameClaim, { verdict, reason }: TEvaluated): TemplateResult {
 		const badge = {
 			badge: { state: verdict, derivation: this.derivationOf(frame, claim) },
 			concern: pageConcern("graph-source-verdict"),
 			about: frame.fact?.of ?? frame.assertedBy ?? null,
 		};
-		if (reason === undefined) return html` ${stateBadgeTpl({ ...badge, sentence: `the claim of ${frame.name} holds` })}`;
+		if (reason === undefined) return stateBadgeTpl({ ...badge, sentence: `the claim of ${frame.name} holds` });
 		const open = this.state.openReasons.includes(frame.name);
 		const onToggle = (next: boolean) => this.setState({ openReasons: listWith(this.state.openReasons, frame.name, next) });
-		return html` ${stateBadgeTpl({ ...badge, sentence: reason })}${disclosure("Why", html`${reason}`, open, { onToggle, concern: pageConcern("graph-source-reason") })}`;
+		return html`${stateBadgeTpl({ ...badge, sentence: reason })}${disclosure("Why", html`${reason}`, open, { onToggle, concern: pageConcern("graph-source-reason") })}`;
 	}
 
 	// X-DECISION: an evaluation of a claim states its verdict without the record of its step, so a claim's badge opens the record that
@@ -394,22 +393,21 @@ class ShuGraphSource extends ShuElement<typeof GraphSourceStateSchema> {
 
 	/** Evaluates the claim of the frame `name` under the reader's authority through its own step, and where it doesn't hold, through
 	 *  `not that` and then `unknown whether`, so the line shows its verdict and why. Where each of them refuses the claim, the line shows the claim's own refusal. */
-	private async evaluate(name: string, claim: TFrameClaim): Promise<void> {
-		this.#evaluated = new Map([...this.#evaluated, [name, EVALUATING]]);
-		this.requestUpdate();
+	private evaluate(name: string, claim: TFrameClaim): void {
 		const why = `the claim of ${name}`;
-		const held = await callStep(claim.method, claim.params, why, z.unknown());
-		const unheld = held.ok ? { ok: true as const, value: { verdict: VERDICT.proved } } : await this.unheld(claim, why, held);
-		const outcome: TCallOutcome<TEvaluated> = unheld.ok ? unheld : { ok: false, refusal: noteReadAgain(unheld.refusal, () => void this.evaluate(name, claim)) };
-		this.#evaluated = new Map([...this.#evaluated, [name, outcome]]);
-		this.requestUpdate();
+		const evaluation = new LoadController<TEvaluated>(this, async (signal) => {
+			const held = await callStep(claim.method, claim.params, why, z.unknown(), signal);
+			return held.ok ? { ok: true, value: { verdict: VERDICT.proved } } : await this.unheld(claim, why, held, signal);
+		});
+		this.#evaluations.set(name, evaluation);
+		void evaluation.run();
 	}
 
 	/** The verdict of a claim that doesn't hold: the first reading that holds over it, with why the claim didn't hold, or the claim's
 	 *  own refusal where each reading refuses it. */
-	private async unheld(claim: TFrameClaim, why: string, refused: Extract<TCallOutcome<unknown>, { ok: false }>): Promise<TCallOutcome<TEvaluated>> {
+	private async unheld(claim: TFrameClaim, why: string, refused: Extract<TCallOutcome<unknown>, { ok: false }>, signal: AbortSignal): Promise<TCallOutcome<TEvaluated>> {
 		for (const { method, verdict } of UNHELD_READINGS) {
-			const read = await callStep(method, { statements: claim }, why, RefusalSchema);
+			const read = await callStep(method, { statements: claim }, why, RefusalSchema, signal);
 			if (read.ok) return { ok: true, value: { verdict, reason: refusalReason(read.value) } };
 		}
 		return refused;
