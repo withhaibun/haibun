@@ -5,6 +5,8 @@ import { Origin, productData, type THypermediaProducts, type TSeqPath } from "..
 import { normalizeDomainKey, registeredDomain } from "../../domains/domains.js";
 import type { StepTool } from "../pipelines/step-registry.js";
 import { errorDetail } from "../../domains/util.js";
+import { fieldRefusal, type TCausedRefusal } from "../../domains/refusal-terms.js";
+import { parseRefused, refusalError } from "../../transport/domains/rpc-wire.js";
 import { contractProducts } from "../domains/contract.js";
 
 /** The maximum length in characters of a value that a refusal repeats as written. A refusal states the length of a longer
@@ -16,11 +18,16 @@ const statedValue = (value: unknown): string => {
 	return written.length > STATED_VALUE_CHARS ? `${written.length} characters` : written;
 };
 
+/** The issue of a parameter its step's pattern requires, where a call's input lacks it. */
+export const REQUIRED_ISSUE = "required";
+/** The issue of a key a call's input holds, where the step's pattern doesn't declare it. */
+export const undeclaredIssue = (pattern: string): string => `the pattern \`${pattern}\` doesn't declare it`;
+
 /** The statement that a call's input lacks a parameter its pattern requires. */
-export const requiredParameterSaid = (key: string): string => `"${key}": required`;
+export const requiredParameterSaid = (key: string): string => `"${key}": ${REQUIRED_ISSUE}`;
 
 /** The statement that a call's input holds a key its step's pattern doesn't declare. */
-export const undeclaredParameterSaid = (key: string, pattern: string): string => `"${key}": the pattern \`${pattern}\` doesn't declare it`;
+export const undeclaredParameterSaid = (key: string, pattern: string): string => `"${key}": ${undeclaredIssue(pattern)}`;
 
 /** The opening of the statement of a parameter's value that its domain refuses, which states the parameter and the value. */
 export const refusedParameterLead = (key: string, value: unknown): string => `"${key}" (value: ${statedValue(value)})`;
@@ -36,18 +43,20 @@ export const invalidInputRefusal = (method: string, fromSeqPath: TSeqPath, state
  * Returns a call's input as the domain of each parameter takes it. Each value is validated by its domain's schema as registered
  * when the call arrives, and the domain then coerces it, as it coerces a feature line's value. A statement stays its line or its
  * stated statement, which the call's step parses as the call arrives (`validatedFeatureStep`). Each domain's schema accepts the forms of
- * its value that a feature line may give, so a call may give them too. Throws an error that names every required parameter the input
- * doesn't hold, every key the step's pattern doesn't declare and every refused value, so an action receives only what its pattern
- * declares.
+ * its value that a feature line may give, so a call may give them too. Throws the refusal of the first field the input lacks or its
+ * domain refuses, whose message names every required parameter the input doesn't hold, every key the step's pattern doesn't declare and
+ * every refused value, so an action receives only what its pattern declares.
  */
 export function validateToolInput(fromSeqPath: TSeqPath, tool: StepTool, input: Record<string, unknown>, world: TWorld): Record<string, unknown> {
 	const { method, pattern, inputSchema } = tool.descriptor;
 	const validated: Record<string, unknown> = {};
-	const errors = inputSchema.required.flatMap((key) => (input[key] === undefined ? [requiredParameterSaid(key)] : []));
+	const refusals: { said: string; refusal: TCausedRefusal }[] = inputSchema.required.flatMap((key) =>
+		input[key] === undefined ? [{ said: requiredParameterSaid(key), refusal: fieldRefusal(key, REQUIRED_ISSUE) }] : [],
+	);
 
 	for (const [key, value] of Object.entries(input)) {
 		if (!(key in inputSchema.properties)) {
-			errors.push(undeclaredParameterSaid(key, pattern));
+			refusals.push({ said: undeclaredParameterSaid(key, pattern), refusal: fieldRefusal(key, undeclaredIssue(pattern)) });
 			continue;
 		}
 		const domainKey = tool.paramDomainKeys.get(key);
@@ -59,15 +68,22 @@ export function validateToolInput(fromSeqPath: TSeqPath, tool: StepTool, input: 
 		const domain = registeredDomain(world.domains, domainKey, `${method}: parameter "${key}"`);
 		const result = domain.schema.safeParse(value);
 		if (!result.success) {
-			errors.push(refusedParameterSaid(key, value, errorDetail(result.error)));
+			refusals.push({ said: refusedParameterSaid(key, value, errorDetail(result.error)), refusal: parseRefused(result.error, [key]) });
 			continue;
 		}
 		validated[key] = domain.coerce({ value: result.data, domain: domainKey, term: key, origin: Origin.defined });
 	}
 
-	if (errors.length) {
-		throw new Error(invalidInputRefusal(method, fromSeqPath, errors));
-	}
+	const [first] = refusals;
+	if (first !== undefined)
+		throw refusalError(
+			first.refusal,
+			invalidInputRefusal(
+				method,
+				fromSeqPath,
+				refusals.map(({ said }) => said),
+			),
+		);
 
 	return validated;
 }

@@ -19,7 +19,9 @@ import {
 	productsWithoutDomainRefusal,
 	refusedParameterLead,
 	refusedParameterSaid,
+	REQUIRED_ISSUE,
 	requiredParameterSaid,
+	undeclaredIssue,
 	undeclaredParameterSaid,
 	validateToolInput,
 } from "../../steps/derivations/tool-validation.js";
@@ -71,6 +73,8 @@ import { ActionSchema, readAction } from "../../domains/actions.js";
 import { DomainKeySchema } from "../../domains/domains.js";
 import { StepMethodSchema } from "../../steps/domains/step-method.js";
 import { TEST_STEP } from "../../test/test-step.js";
+import { refusalOf } from "../../test/refusals.js";
+import { fieldRefusal } from "../../domains/refusal-terms.js";
 import { WRITE_VERB } from "../../records/domains/unit.js";
 import { bodyByMediaType } from "../../records/pipelines/body-reads.js";
 import { MEDIA_TYPE } from "../../domains/media-types.js";
@@ -383,6 +387,28 @@ describe("step-dispatch", () => {
 			const tool = toolTaking(`test {x: ${DOMAIN_NUMBER}}`, w);
 			expect(() => validateToolInput([], tool, { x: "not-a-number" }, w)).toThrow(
 				invalidInputRefusal(tool.descriptor.method, [], [refusedParameterSaid("x", "not-a-number", reasonOf(w, DOMAIN_NUMBER, "not-a-number"))]),
+			);
+		});
+
+		it("refuses at the field the input lacks, doesn't declare or states wrongly, which the remedy corrects, and names each other one in its message", () => {
+			const w = getDefaultWorld();
+			registerDomains(w, [[declareDomain({ selectors: ["point"], schema: z.object({ east: z.number().max(180) }), description: "a point" })]]);
+			const tool = toolTaking("test {at: point}", w);
+			const { method, pattern } = tool.descriptor;
+			expect(
+				refusalOf(() => validateToolInput([], tool, {}, w)),
+				"a parameter it lacks",
+			).toEqual(fieldRefusal("at", REQUIRED_ISSUE));
+			expect(
+				refusalOf(() => validateToolInput([], tool, { at: { east: 7 }, cursor: 3 }, w)),
+				"a key it doesn't declare",
+			).toEqual(fieldRefusal("cursor", undeclaredIssue(pattern)));
+			expect(
+				refusalOf(() => validateToolInput([], tool, { at: { east: 200 } }, w)),
+				"a field within a value",
+			).toEqual(fieldRefusal("at.east", "too_big"));
+			expect(() => validateToolInput([], tool, { cursor: 3 }, w)).toThrow(
+				invalidInputRefusal(method, [], [requiredParameterSaid("at"), undeclaredParameterSaid("cursor", pattern)]),
 			);
 		});
 
