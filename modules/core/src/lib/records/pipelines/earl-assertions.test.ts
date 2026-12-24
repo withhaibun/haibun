@@ -65,6 +65,8 @@ const registered = Object.fromEntries(earlDomainDefinitions.map((definition) => 
 const STEP = "1791034142780-1.0.1.2";
 /** The time the assertions are written at. */
 const AT = "2026-11-30T00:00:00.000Z";
+/** A time after AT. */
+const LATER = "2026-12-01T00:00:00.000Z";
 /** The page the checker tested. */
 const PAGE = "https://example.com/page";
 const IMAGE_ALT = { id: "https://example.com/rules/image-alt", name: "Images must have alternative text", kind: TEST_CASE_KIND.check, tags: ["wcag2a", "wcag111"] };
@@ -162,7 +164,7 @@ describe("writeEarlAssertions", () => {
 		await runAsInstance(() => writeEarlAssertions(store, assertions(STEP), AT));
 		const test = { label: EARL_LABEL.testCase, id: IMAGE_ALT.id };
 		const read = await store.versionOf(test);
-		await runAsInstance(() => writeEarlAssertions(store, assertions(`${STEP}.1`), "2026-12-01T00:00:00.000Z"));
+		await runAsInstance(() => writeEarlAssertions(store, assertions(`${STEP}.1`), LATER));
 		expect(await store.versionOf(test)).toBe(read);
 		await store.update({ accessLevel: Access.private, "@type": EARL_LABEL.testCase, "@id": IMAGE_ALT.id, name: "Images need alternative text" }, read);
 		expect(await recordOf(store, EARL_LABEL.testCase, IMAGE_ALT.id, AccessQuery.all)).toMatchObject({ name: "Images need alternative text", generatedAtTime: AT });
@@ -241,6 +243,14 @@ describe("an attestation", () => {
 		expect(edges.find((quad) => quad.predicate === EARL_ASSERTION_EDGE.assertedBy)).toMatchObject({ object: GRANTOR, objectType: PRINCIPAL_LABEL });
 		expect(await recordOf(store, EARL_LABEL.assertion, written.id, AccessQuery.all)).toMatchObject({ mode: EARL_MODE.manual, accessLevel: Access.private });
 		expect(await readUpTo(store, { label: EARL_LABEL.assertion, accessLevel: Access.public }, MAX_PAGE_ROWS)).toEqual([]);
+	});
+	it("leaves the record and the quorum test case another attestation named as they are, so a write from an earlier read of them isn't refused", async () => {
+		const store = storeDeclaring(EARL_TYPES, TEST_LEVELS);
+		await attest(store, REQUESTER);
+		const versions = () => Promise.all([store.versionOf(quorumTestCase(CHANGE)), store.versionOf({ label: EARL_LABEL.testSubject, id: SUBJECT })]);
+		const read = await versions();
+		await asPrincipal(GRANTOR, () => writeAttestation(store, ASSERTOR, CHANGE, attested, LATER));
+		expect(await versions()).toEqual(read);
 	});
 	it("names the instance's declared assertor where the instance acts as itself", async () => {
 		const store = storeDeclaring(EARL_TYPES, TEST_LEVELS);

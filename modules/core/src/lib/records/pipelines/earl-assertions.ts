@@ -22,7 +22,7 @@ import {
 } from "../../domains/earl.js";
 import type { TAssumedClaim } from "../domains/claim.js";
 import { PRINCIPAL_LABEL, SEQ_PATH_LABEL } from "../../domains/resources.js";
-import { curieOf, referencedIds, referencedNames, referenceTo, WRITE_VERB, type TRecordName, type TReference, type TUnitWrite } from "../domains/unit.js";
+import { curieOf, keptLevel, NODE_KEY, referencedIds, referencedNames, referenceTo, WRITE_VERB, type TRecordName, type TReference, type TUnitWrite } from "../domains/unit.js";
 import { writeAll } from "./write-many.js";
 import { itemAt } from "../../domains/item-at.js";
 import type { IQuadStore } from "../../steps/ports.js";
@@ -40,52 +40,19 @@ import type { TClaimAssertion } from "../domains/correction.js";
 import { holdsOneOf } from "../../steps/domains/quad-types.js";
 import type { TStaleRecordsPorts } from "./stale-reads.js";
 
-/** The assertions of one subject a step makes: the subject, the step, and each result against its test case, as `TEarlAssertions` states
- *  them apart from their assertor. */
-type TAsserted = Omit<TEarlAssertions, "assertor">;
+/** The store assertions are written to, which reads the shared records it holds. */
+type TEarlStore = Pick<IQuadStore, "writeMany" | "readRecords">;
 
-/** A record with the level it is written at. */
-type TLeveled<T> = T & { accessLevel: AccessLevel };
+/** A record the assertions that name it share: an assertor, a subject or a test case. */
+type TShared = { id: string; accessLevel?: AccessLevel };
 
-/** The assertions of one subject at their levels: the subject and each test case at the level `sharedAt` reads for it. */
-type TLeveledAsserted = Omit<TAsserted, "subject" | "results"> & {
-	subject: TLeveled<TAsserted["subject"]>;
-	results: (Omit<TAsserted["results"][number], "test"> & { test: TLeveled<TAsserted["results"][number]["test"]> })[];
-};
-
-/** The shared records the store holds, each with its level, by typed CURIE, as `heldLevels` reads them. */
-type THeld = ReadonlyMap<string, AccessLevel | undefined>;
-
-/** Reads the shared records of `sets` the store holds, the assertor, each subject and each test case, one read of each type. */
-const heldShared = (store: TRecordReader, sets: readonly TEarlAssertions[]): Promise<THeld> =>
-	heldLevels(
-		store,
-		sets.flatMap(({ assertor, subject, results }) => [
-			{ label: EARL_LABEL.assertor, id: assertor.id },
-			{ label: EARL_LABEL.testSubject, id: subject.id },
-			...results.map(({ test }) => ({ label: EARL_LABEL.testCase, id: test.id })),
-		]),
-	);
-
-// X-DECISION: an assertor, a subject or a test case is shared by every assertion that names it, so a writer that doesn't state its level
-// passes back the level the store holds it at, and a record the store doesn't hold is written at the assertions' level.
-/** Returns a shared record of a set of assertions at the level it states, else at the level the store holds it at, else at `level`. */
-function sharedAt<T extends { id: string; accessLevel?: AccessLevel }>(held: THeld, label: string, record: T, level: AccessLevel): TLeveled<T> {
-	return { ...record, accessLevel: record.accessLevel ?? held.get(curieOf({ label, id: record.id })) ?? level };
-}
-
-/** Returns a set of assertions with its assertor, its subject and each test case at the level `sharedAt` reads for it. */
-function leveledSet(held: THeld, { assertor, ...asserted }: TEarlAssertions): { assertor: TLeveled<TEarlAssertions["assertor"]>; asserted: TLeveledAsserted } {
-	const { accessLevel } = asserted;
-	return {
-		assertor: sharedAt(held, EARL_LABEL.assertor, assertor, accessLevel),
-		asserted: {
-			...asserted,
-			subject: sharedAt(held, EARL_LABEL.testSubject, asserted.subject, accessLevel),
-			results: asserted.results.map((result) => ({ ...result, test: sharedAt(held, EARL_LABEL.testCase, result.test, accessLevel) })),
-		},
-	};
-}
+// X-DECISION: a shared record keeps the level the store holds it at, where its writer doesn't state one, and one the store doesn't hold is
+// written at the assertions' level.
+/** The merge of a shared record of assertions written at `level`, generated at `generatedAtTime`. */
+const sharedUnit = (label: string, record: TShared, level: AccessLevel, generatedAtTime: string): TUnitWrite => ({
+	verb: WRITE_VERB.merge,
+	node: { "@type": label, ...record, generatedAtTime, accessLevel: record.accessLevel ?? keptLevel(level) },
+});
 
 /** Returns how the call in force attributes the EARL assertions it writes. The instance acting as itself names its declared assertor, so
  *  the principal it acts as isn't read. */
@@ -99,20 +66,16 @@ const attributionInForce = (): TAssertionAttribution =>
  *  `automatic` for the instance's, an agent's and every other call. Refuses a delegated call that doesn't prove a key, as a write does. */
 export const modeInForce = (): TAssertionAttribution["mode"] => attributionInForce().mode;
 
-/** The units that state the assertor of an assertion and the edge an assertion names it through, as `attribution` states them: the
- *  declared `assertor` where the instance acts as itself and the writer states one, the principal of a delegated call, and else neither,
- *  where the store states the principal the instance acts as. */
-function assertedByOf(
-	attribution: TAssertionAttribution,
-	assertor: TLeveled<TEarlAssertions["assertor"]> | undefined,
-	generatedAtTime: string,
-): { units: TUnitWrite[]; edge: Record<string, TReference> } {
+/** The assertions of one subject a step makes. A correction doesn't state an assertor, so where the instance acts as itself the store states the
+ *  principal it acts as. */
+type TAsserted = Omit<TEarlAssertions, "assertor"> & Partial<Pick<TEarlAssertions, "assertor">>;
+
+/** The units that state the assertor of a set of assertions and the edge an assertion names it through, as `attribution` states them: the
+ *  principal of a delegated call, which the store holds, and else the declared assertor, or neither where the set states none. */
+function assertedByOf(attribution: TAssertionAttribution, { assertor, accessLevel }: TAsserted, at: string): { units: TUnitWrite[]; edge: Record<string, TReference> } {
 	if (!attribution.asItself) return { units: [], edge: { [EARL_ASSERTION_EDGE.assertedBy]: referenceTo(PRINCIPAL_LABEL, attribution.principal) } };
 	if (assertor === undefined) return { units: [], edge: {} };
-	return {
-		units: [{ verb: WRITE_VERB.merge, node: { "@type": EARL_LABEL.assertor, ...assertor, generatedAtTime } }],
-		edge: { [EARL_ASSERTION_EDGE.assertedBy]: referenceTo(EARL_LABEL.assertor, assertor.id) },
-	};
+	return { units: [sharedUnit(EARL_LABEL.assertor, assertor, accessLevel, at)], edge: { [EARL_ASSERTION_EDGE.assertedBy]: referenceTo(EARL_LABEL.assertor, assertor.id) } };
 }
 
 /** Returns the id of an assertion of a subject against a test case. */
@@ -126,18 +89,18 @@ const stepAssertionIds =
 
 /** The units that record what an assertor states of a subject at `generatedAtTime` (an ISO time), each record stating that time,
  *  attributed as `attribution` states, each assertion with the id `idOf` returns, and the index of each assertion's unit among them.
- *  Each assertion, its result and its pointers are written at the assertions' level, and the assertor, the subject and each test case
- *  at the level `sharedLevels` read for them. */
+ *  Each assertion, its result and its pointers are written at the assertions' level, and the assertor, the subject and each test case as
+ *  `sharedUnit` writes them. */
 function earlUnits(
-	{ accessLevel, subject, step, results }: TLeveledAsserted,
-	assertor: TLeveled<TEarlAssertions["assertor"]> | undefined,
+	assertions: TAsserted,
 	attribution: TAssertionAttribution,
 	generatedAtTime: string,
 	idOf: TAssertionIdOf,
 	request: { readonly signedRequest?: string },
 ): { units: TUnitWrite[]; assertionIndices: number[] } {
-	const assertedBy = assertedByOf(attribution, assertor, generatedAtTime);
-	const units: TUnitWrite[] = [...assertedBy.units, { verb: WRITE_VERB.merge, node: { "@type": EARL_LABEL.testSubject, ...subject, generatedAtTime } }];
+	const { accessLevel, subject, step, results } = assertions;
+	const assertedBy = assertedByOf(attribution, assertions, generatedAtTime);
+	const units: TUnitWrite[] = [...assertedBy.units, sharedUnit(EARL_LABEL.testSubject, subject, accessLevel, generatedAtTime)];
 	const assertionIndices: number[] = [];
 	for (const {
 		test,
@@ -146,7 +109,7 @@ function earlUnits(
 	} of results) {
 		const id = idOf(subject.id, test.id);
 		// The assertion owns its result, so it is written with it in one unit, after the test case it names.
-		units.push({ verb: WRITE_VERB.merge, node: { "@type": EARL_LABEL.testCase, ...test, generatedAtTime } });
+		units.push(sharedUnit(EARL_LABEL.testCase, test, accessLevel, generatedAtTime));
 		assertionIndices.push(units.length);
 		units.push({
 			verb: WRITE_VERB.create,
@@ -180,27 +143,28 @@ function earlUnits(
 // X-DECISION: the assertor, the subject and the test case of an assertion are shared by every assertion that names them, and a merge of one
 // the store holds states the time of its own write, which changes the record and gives it a new version, so a writer that read the record
 // earlier is refused. A merge of a held record leaves the time the record was generated as it is.
-/** Returns the units with the merge of each shared record of `held`, which the store holds, written without the time its writer states. */
-const keepingGeneration = (held: THeld, units: readonly TUnitWrite[]): TUnitWrite[] =>
-	units.map((unit) => {
-		if (unit.verb !== WRITE_VERB.merge || held.get(curieOf({ label: String(unit.node["@type"]), id: String(unit.node.id) })) === undefined) return unit;
-		const { generatedAtTime: _generated, ...stated } = unit.node;
-		return { ...unit, node: stated };
+/** Writes the units of assertions, with the merge of each shared record the store holds written without the time its writer states, and returns
+ *  the ids the units wrote. */
+async function writeEarlUnits(store: TEarlStore, units: readonly TUnitWrite[]): Promise<string[]> {
+	const nameOf = ({ node }: TUnitWrite): TRecordName => ({ label: node[NODE_KEY.type], id: String(node.id) });
+	const held = await heldLevels(store, units.filter(({ verb }) => verb === WRITE_VERB.merge).map(nameOf));
+	const kept = units.map((unit): TUnitWrite => {
+		if (unit.verb !== WRITE_VERB.merge || held.get(curieOf(nameOf(unit))) === undefined) return unit;
+		const { generatedAtTime: _generated, ...node } = unit.node;
+		return { ...unit, node };
 	});
+	return await writeAll(store, kept);
+}
 
 /** Records what each assertor states of each subject at `at` (an ISO time) in one batch, in one transaction where the store offers
  *  one: each result as an assertion the step made, linked to the assertor, the subject, the test case and the result. Returns the
  *  assertions' ids of each set of assertions, in their order, each of the step, the subject and the test case. */
-export async function writeEachEarlAssertions(store: Pick<IQuadStore, "writeMany" | "readRecords">, sets: readonly TEarlAssertions[], at: string): Promise<string[][]> {
+export async function writeEachEarlAssertions(store: TEarlStore, sets: readonly TEarlAssertions[], at: string): Promise<string[][]> {
 	const attribution = attributionInForce();
-	const held = await heldShared(store, sets);
-	const made = sets.map((set) => leveledSet(held, set)).map(({ assertor, asserted }) => earlUnits(asserted, assertor, attribution, at, stepAssertionIds(asserted.step), {}));
-	const ids = await writeAll(
+	const made = sets.map((set) => earlUnits(set, attribution, at, stepAssertionIds(set.step), {}));
+	const ids = await writeEarlUnits(
 		store,
-		keepingGeneration(
-			held,
-			made.flatMap(({ units }) => units),
-		),
+		made.flatMap(({ units }) => units),
 	);
 	let offset = 0;
 	return made.map(({ units, assertionIndices }) => {
@@ -212,7 +176,7 @@ export async function writeEachEarlAssertions(store: Pick<IQuadStore, "writeMany
 
 /** Records what an assertor states of a subject at `at` (an ISO time): each result as an assertion the step made, linked to the
  *  assertor, the subject, the test case and the result. Returns the assertions' ids, each of the step, the subject and the test case. */
-export async function writeEarlAssertions(store: Pick<IQuadStore, "writeMany" | "readRecords">, assertions: TEarlAssertions, at: string): Promise<string[]> {
+export async function writeEarlAssertions(store: TEarlStore, assertions: TEarlAssertions, at: string): Promise<string[]> {
 	return itemAt(await writeEachEarlAssertions(store, [assertions], at), 0);
 }
 
@@ -306,7 +270,6 @@ export async function writeCorrection(ports: TCorrectionPorts, { claim, reason, 
 				},
 			],
 		},
-		undefined,
 		attribution,
 		at,
 		stepAssertionIds(step),
@@ -318,7 +281,7 @@ export async function writeCorrection(ports: TCorrectionPorts, { claim, reason, 
 		attribution.mode === EARL_MODE.manual
 			? [{ verb: WRITE_VERB.update, node: { "@type": claim.label, [declaration.id]: claim.id, accessLevel: level, invalidatedAtTime: at }, version }]
 			: [];
-	const ids = await writeAll(ports.store, [...recall, ...units]);
+	const ids = await writeEarlUnits(ports.store, [...recall, ...units]);
 	return { label: EARL_LABEL.assertion, id: itemAt(ids, recall.length + itemAt(assertionIndices, 0)) };
 }
 
@@ -352,16 +315,9 @@ export async function recallClaim(
  */
 // X-DECISION: a second attestation is refused as `lifecycle`, the record's state for the principal being `attested` where the write requires
 // `unattested`, since `quorum` states a count the write doesn't read.
-export async function writeAttestation(
-	store: TRecordReader & Pick<IQuadStore, "writeMany">,
-	assertor: TEarlAssertions["assertor"],
-	record: TRecordName,
-	attested: TAttested,
-	at: string,
-): Promise<TRecordName> {
+export async function writeAttestation(store: TEarlStore, assertor: TEarlAssertions["assertor"], record: TRecordName, attested: TAttested, at: string): Promise<TRecordName> {
 	const attribution = attributionInForce();
 	const by = attribution.asItself ? assertor.id : attribution.principal;
-	const { assertor: _assertor, ...asserted } = attestationAssertions(assertor, record, attested);
 	const id = attestationId(curieOf(record), quorumTestCase(record).id, by, attribution.mode);
 	if ((await recordOf(store, EARL_LABEL.assertion, id, AccessQuery.all)) !== undefined) {
 		const address = { persistedAs: record.label, id: record.id };
@@ -372,19 +328,10 @@ export async function writeAttestation(
 		);
 	}
 	const signed = callSignedRequest();
-	const set = { assertor, ...asserted };
-	const leveled = leveledSet(await heldShared(store, [set]), set);
-	const { units, assertionIndices } = earlUnits(
-		leveled.asserted,
-		leveled.assertor,
-		attribution,
-		at,
-		() => id,
-		signed === undefined ? {} : { signedRequest: canonicalJson(signed) },
-	);
+	const request = signed === undefined ? {} : { signedRequest: canonicalJson(signed) };
+	const { units, assertionIndices } = earlUnits(attestationAssertions(assertor, record, attested), attribution, at, () => id, request);
 	const at0 = itemAt(assertionIndices, 0);
-	const ids = await writeAll(store, units);
-	return { label: EARL_LABEL.assertion, id: itemAt(ids, at0) };
+	return { label: EARL_LABEL.assertion, id: itemAt(await writeEarlUnits(store, units), at0) };
 }
 
 /** Reads the attestations of `record` the call in force reads: the assertions of the record against its quorum test case, each with
