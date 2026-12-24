@@ -24,10 +24,12 @@ import { systemClock } from "@haibun/core/lib/actuality/adapters/system-clock.js
 import { QuadStore, newStoreChain } from "@haibun/core/lib/quad-store.js";
 import {
 	EndpointLabels,
+	HEADERS_TOO_LARGE_SAID,
 	WEB_SERVER_PORT_OPTION,
 	misdirected,
 	PRESENTED_AUTHORITY_HEADER,
 	REQUEST_BODY_LIMIT_BYTES,
+	REQUEST_HEADERS_LIMIT_BYTES,
 	ROUTE_READS,
 	UNPROVED_BODY_LIMIT_BYTES,
 } from "../domains/web-server.js";
@@ -36,6 +38,7 @@ import { PRODUCTION } from "@haibun/core/lib/domains/dev-mode.js";
 import { whyNotSignedInOnly } from "./auth.js";
 import { basicAuthUsers, malformedBasicAuthEntry } from "@haibun/core/lib/domains/basic-auth.js";
 import { freePort, callOfTest } from "@haibun/core/lib/test/lib.js";
+import { EventLogger } from "@haibun/core/lib/steps/pipelines/event-logger.js";
 import { serverOfTest } from "../test/server-of-test.js";
 import { recordOf } from "@haibun/core/lib/records/pipelines/record-reads.js";
 import { storeDeclaring, TEST_LEVELS } from "@haibun/core/lib/test/declared-types.js";
@@ -211,6 +214,16 @@ describe("ServerHono", () => {
 			await server.listen("test", port, LOOPBACK_INTERFACE);
 			expect(server.port).toBe(port);
 			await server.close();
+		});
+
+		it("warns of a request whose headers are larger than it reads, and tells its sender why and what to do", async () => {
+			const warned = vi.spyOn(EventLogger.prototype, "warn");
+			const port = await freePort();
+			await server.listen("test", port, LOOPBACK_INTERFACE);
+			const response = await fetch(`http://${LOOPBACK_INTERFACE}:${port}/`, { headers: { cookie: `layout=${"x".repeat(REQUEST_HEADERS_LIMIT_BYTES)}` } });
+			expect({ status: response.status, body: await response.text() }).toEqual({ status: 431, body: HEADERS_TOO_LARGE_SAID });
+			expect(warned.mock.calls).toEqual([[HEADERS_TOO_LARGE_SAID]]);
+			warned.mockRestore();
 		});
 
 		it("counts each request it is serving as in flight, a live stream among them, apart from the handshake a supervisor reads", async () => {

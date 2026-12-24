@@ -19,6 +19,8 @@ import type { TClock } from "@haibun/core/lib/actuality/ports.js";
 import { recordTime } from "@haibun/core/lib/actuality/domains/record-time.js";
 import { ACTION_BEGIN, RPC_ROUTE } from "@haibun/core/lib/transport/domains/rpc-wire.js";
 import type { IncomingMessage, ServerResponse } from "node:http";
+import type { Duplex } from "node:stream";
+import { MEDIA_TYPE } from "@haibun/core/lib/domains/media-types.js";
 import { describePortOccupant, PROBE_TIMEOUT_MS } from "@haibun/core/lib/adapters/port-occupant.js";
 import { Access, ENDPOINT_CLASS } from "@haibun/core/lib/domains/resources.js";
 import { COMPONENTS_PATH, isUnderComponents } from "@haibun/core/lib/domains/authority-types.js";
@@ -32,7 +34,10 @@ import {
 	admitsHost,
 	misdirected,
 	PRESENTED_AUTHORITY_HEADER,
+	HEADERS_TOO_LARGE_SAID,
 	REQUEST_BODY_LIMIT_BYTES,
+	REQUEST_HEADERS_LIMIT_BYTES,
+	unreadRequest,
 	UNPROVED_BODY_LIMIT_BYTES,
 	ROUTE_READS,
 	isLoopback,
@@ -179,6 +184,16 @@ export class ServerHono implements IWebServer {
 		response.once("close", served);
 	}
 
+	/** Responds to a request the HTTP parser refused, which reaches no route, and logs it. Node responds without a body or a log where a server doesn't
+	 *  handle this event, so a person sees a page that states a number alone. A connection that ended receives no response. */
+	private refuseUnread(error: NodeJS.ErrnoException, socket: Duplex): void {
+		if (error.code === "ECONNRESET" || !socket.writable) return void socket.destroy();
+		const { status, said } = unreadRequest(error.code);
+		if (said === HEADERS_TOO_LARGE_SAID) this.eventLogger.warn(said);
+		else this.eventLogger.debug(`${said} (${error.message})`);
+		socket.end(`HTTP/1.1 ${status}\r\nContent-Type: ${MEDIA_TYPE.plain}; charset=utf-8\r\nContent-Length: ${Buffer.byteLength(said)}\r\nConnection: close\r\n\r\n${said}`);
+	}
+
 	get app(): Hono {
 		return this._app;
 	}
@@ -205,15 +220,24 @@ export class ServerHono implements IWebServer {
 		return new Promise((resolve, reject) => {
 			try {
 				// Each request is served as a request of its own, which holds only what its route states (REQUEST_CALL).
-				const server = serve({ fetch: (req, env) => runInCall(REQUEST_CALL, async () => await this._app.fetch(req, env)), port, hostname }, () => {
-					this._port = port;
-					this.servers.set(port, server);
-					ServerHono.listeningPorts.set(port, why);
-					this.eventLogger.debug(`ServerHono listening on port ${port} (${hostname})`);
-					resolve();
-				});
+				const server = serve(
+					{
+						fetch: (req, env) => runInCall(REQUEST_CALL, async () => await this._app.fetch(req, env)),
+						port,
+						hostname,
+						serverOptions: { maxHeaderSize: REQUEST_HEADERS_LIMIT_BYTES },
+					},
+					() => {
+						this._port = port;
+						this.servers.set(port, server);
+						ServerHono.listeningPorts.set(port, why);
+						this.eventLogger.debug(`ServerHono listening on port ${port} (${hostname})`);
+						resolve();
+					},
+				);
 				// A request, and its response ending, bounds the count a supervisor reads so it spares a server that is serving.
 				server.on("request", (request, response) => this.countRequest(request, response));
+				server.on("clientError", (error: NodeJS.ErrnoException, socket) => this.refuseUnread(error, socket));
 				server.on("error", (e: Error) => {
 					// A failed bind names the occupant where it can: "EADDRINUSE" alone reads as a dead server, when the
 					// situation is a held port and the recourse is to stop what holds it or serve elsewhere.

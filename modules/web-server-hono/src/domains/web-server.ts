@@ -1,7 +1,7 @@
 /**
  * The web server's domain: the port it serves on where a configuration doesn't state one, the endpoint each mounted route
  * is recorded as, the ports this process listens on, and what holding authority over the server means. It also states the
- * runtime key that holds the server, the route types, a route's path parameter, the most a request's body holds, the
+ * runtime key that holds the server, the route types, a route's path parameter, the most a request's headers and its body hold, the
  * loopback addresses, the origins a server is reached at and the hosts it serves, and the headers of a request that
  * presents authority.
  */
@@ -162,6 +162,16 @@ export function pathParam(c: Context, name: string): string {
 /** The type of the record that persists each mounted route, which an observed HTTP request edges toward. */
 export const EndpointLabels = { Endpoint: ENDPOINT_LABEL } as const;
 
+/** The most the headers of a request, its address among them, may hold. */
+export const REQUEST_HEADERS_LIMIT_BYTES = 16 * 1024;
+/** What a request with larger headers is told, and what the log states of it. The server refuses such a request before it reads who sent it. */
+export const HEADERS_TOO_LARGE_SAID = `This request's headers hold more than the ${REQUEST_HEADERS_LIMIT_BYTES} bytes this server reads, so it wasn't served. A browser sends every cookie it holds for a host to each of the host's ports. Remove the cookies it holds for this host, then load the page again.`;
+/** The status line's code and reason, and the text, of the response to a request the HTTP parser refused for `code`, the error's code. */
+export function unreadRequest(code: string | undefined): { status: string; said: string } {
+	if (code === "HPE_HEADER_OVERFLOW") return { status: "431 Request Header Fields Too Large", said: HEADERS_TOO_LARGE_SAID };
+	if (code === "ERR_HTTP_REQUEST_TIMEOUT") return { status: "408 Request Timeout", said: "This request didn't arrive whole in time, so it wasn't served. Send it again." };
+	return { status: "400 Bad Request", said: "This request isn't valid HTTP, so it wasn't served." };
+}
 /** The most a request's body may hold, which the server refuses before it reads more: a file a person keeps travels as a
  *  data address inside a call, so the limit is set by the files a deployment keeps, not by a step's arguments. */
 export const REQUEST_BODY_LIMIT_BYTES = 64 * 1024 * 1024;
