@@ -53,7 +53,7 @@ import { ACTION_STATUS } from "../../domains/action-status.js";
 export type TTaskStatesPorts = TStaleRecordsPorts & {
 	/** The files a record names by path, where the instance holds its declared sources: a record that isn't a test case names a file by
 	 *  its path from the working directory, and a test states the source of its file. */
-	readonly files?: TDeclaredFiles;
+	readonly files: TDeclaredFiles | undefined;
 };
 
 /** The source of a file, as a test states it: `path` returns the source path of the file at a path from the working directory, or undefined

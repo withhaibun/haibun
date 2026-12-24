@@ -551,11 +551,8 @@ export class FeatureVariables {
 		const id = named.id.replace(/^"(.*)"$/s, "$1");
 		const record = await this.store.readRecord({ label: named.label, schema: persisted.schema }, id, AccessQuery.all);
 		if (record === undefined || record === null) return { value: undefined, found: false };
-		// A record's staleness and held correction are read states, which a read states beside its fields, to the call in force.
-		return navigateValue(
-			isReadState(field) ? await withReadStates(this.world.recordStatesPorts(this.store, this.world.domains), { label: named.label, id }, record) : record,
-			segments,
-		);
+		// A record's staleness, held correction and task states are read states, which a read states beside its fields, to the call in force.
+		return navigateValue(isReadState(field) ? await withReadStates(this.world.recordStatesPorts(this.world), { label: named.label, id }, record) : record, segments);
 	}
 
 	/**

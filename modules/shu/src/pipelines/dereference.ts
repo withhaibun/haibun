@@ -18,7 +18,7 @@ import type { TRecordName } from "@haibun/core/lib/records/domains/unit.js";
 import { withReadStates } from "@haibun/core/lib/records/pipelines/read-states.js";
 import { recordWithEdges, type TRecordWithEdges } from "@haibun/core/lib/records/pipelines/record-reads.js";
 import { readReferenceNaming } from "@haibun/core/lib/records/pipelines/reference-naming.js";
-import type { TStaleRecordsPorts } from "@haibun/core/lib/records/pipelines/stale-reads.js";
+import type { TTaskStatesPorts } from "@haibun/core/lib/records/pipelines/task-states.js";
 import type { TRemedy } from "@haibun/core/lib/rpc-wire.js";
 import { recordFrame } from "../derivations/record-frame.js";
 
@@ -50,7 +50,7 @@ const collectionLinkBy = (method: string, label: string): TCallLink => ({ method
 
 /** Returns the refusal of a read of a record the store doesn't hold: an id that is a record's `@id` names the short id, and another id
  *  states the record as unheld, with each record that names it through a declared edge, and the collection of its type as the remedy. */
-async function unread(ports: TStaleRecordsPorts, { label, id }: TRecordName): Promise<TRefusedRead> {
+async function unread(ports: TTaskStatesPorts, { label, id }: TRecordName): Promise<TRefusedRead> {
 	const named = recordOfIri(id);
 	if (named !== undefined && recordIri(label, named.id) === id)
 		return { refused: { cause: REFUSAL_CAUSE.invalid, field: "id", issue: fullIdIssue(id, named.id) }, remedy: { do: REMEDY.edit, field: "id" } };
@@ -65,7 +65,7 @@ async function unread(ports: TStaleRecordsPorts, { label, id }: TRecordName): Pr
 
 /** Reads the named record with its edges at each level its call reads, and returns it with what it offers its reader, the terms of its
  *  context under `haibunNs`, or the refusal of a record the read didn't find. */
-export async function dereference(ports: TStaleRecordsPorts, record: TRecordName, calls: TRecordCalls, haibunNs: string): Promise<TDereferenced | TRefusedRead> {
+export async function dereference(ports: TTaskStatesPorts, record: TRecordName, calls: TRecordCalls, haibunNs: string): Promise<TDereferenced | TRefusedRead> {
 	const { store, domains } = ports;
 	const { label, id } = record;
 	const held = await recordWithEdges(store, label, id, AccessQuery.all);
@@ -101,4 +101,4 @@ export async function dereference(ports: TStaleRecordsPorts, record: TRecordName
 }
 
 /** Returns the JSON-LD document of a dereferenced record, as text. */
-export const jsonLdText = (domains: TStaleRecordsPorts["domains"], read: TDereferenced): string => JSON.stringify(recordDocument(partsOfDomains(domains), read));
+export const jsonLdText = (domains: TTaskStatesPorts["domains"], read: TDereferenced): string => JSON.stringify(recordDocument(partsOfDomains(domains), read));

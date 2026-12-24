@@ -7,21 +7,21 @@
 import type { TWorld } from "../actuality/domains/world.js";
 import { readAction, type TAction } from "../domains/actions.js";
 import { callerAt, readerAt, readLevel, runInCall, runReadingAsTheInstance } from "../domains/capability-context.js";
-import type { TTaskStatesPorts } from "./pipelines/task-states.js";
+import type { TStaleRecordsPorts } from "./pipelines/stale-reads.js";
 import type { TStalenessPorts } from "./pipelines/staleness.js";
 import { stalenessStoreOf } from "./domains/write-queues.js";
 import type { TRecordStatesPorts } from "../actuality/ports.js";
 
 /** The ports of the read of the staleness of records over `store`, whose types `domains` declare. */
-export const staleRecordsPorts: TRecordStatesPorts = (store, domains) => ({ store, domains, asInstance: runReadingAsTheInstance });
+export const staleRecordsPorts = (store: TStaleRecordsPorts["store"], domains: TStaleRecordsPorts["domains"]): TStaleRecordsPorts => ({
+	store,
+	domains,
+	asInstance: runReadingAsTheInstance,
+});
 
 /** The ports of the read of task states over the store of `world`, which reads the repository's store of records beside its own where
  *  `world` attached it, so a task's verdict reads the tests every run of the repository asserted. */
-export const taskStatesPorts = (world: TWorld): TTaskStatesPorts => ({ ...staleRecordsPorts(world.shared.getStore(), world.domains), ...declaredFilesOf(world) });
-
-/** The files port of the read of task states, where the runtime of `world` holds its declared sources. */
-const declaredFilesOf = ({ runtime: { declaredSources } }: TWorld): Pick<TTaskStatesPorts, "files"> =>
-	declaredSources === undefined ? {} : { files: { path: (file) => declaredSources.path(file) } };
+export const taskStatesPorts: TRecordStatesPorts = (world) => ({ ...staleRecordsPorts(world.shared.getStore(), world.domains), files: world.runtime.declaredSources });
 
 /** Returns the engine's ports over the store that states itself as the staleness store of `world`, whose standing queries `evaluate`
  *  evaluates and whose step cells `redispatch` dispatches again. A read of dependents runs as the instance, and a reader at a level runs

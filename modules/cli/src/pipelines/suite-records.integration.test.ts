@@ -426,7 +426,7 @@ describe("a suite's records read by the unification", () => {
 				Array.from({ length: MAX_PAGE_ROWS + 1 }, (_, n) => assertion(n)),
 			);
 		});
-		const read = await readSuiteRuns(staleRecordsPorts(store, world.domains));
+		const read = await readSuiteRuns({ ...staleRecordsPorts(store, world.domains), files: undefined });
 		expect(read).toMatchObject({ refused: { cause: REFUSAL_CAUSE.exceeds, bound: EXCEEDED_BOUND.records }, remedy: expect.anything() });
 		layer.close();
 	}, 120_000);

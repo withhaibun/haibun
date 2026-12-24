@@ -16,7 +16,7 @@ import { INVALIDATION_DOMAINS, INVALIDATION_LABEL, InvalidationSchema } from "..
 import { QUEUE_ORDER, QUEUE_STATUS_FIELD } from "../domains/queue.js";
 import { NODE_KEY } from "../domains/unit.js";
 import { STALE_FIELD, stalenessRead } from "../domains/individual-with-edges.js";
-import { rowsWithStale, type TStaleRecordsPorts } from "./stale-reads.js";
+import { rowsWithStale } from "./stale-reads.js";
 import { withReadStates } from "./read-states.js";
 import type { TDomainDefinition } from "../../domains/domain-definition.js";
 import type { TRecordReader } from "./record-reads.js";
@@ -66,7 +66,7 @@ async function pagesStale(ids: readonly string[], accessLevel: AccessLevel) {
 			return store.readRecords(query);
 		},
 	};
-	const ports: TStaleRecordsPorts = directStaleRecordsPorts(counted, mapDefinitionsToDomains(DOMAINS, resolveOrigin));
+	const ports = directStaleRecordsPorts(counted, mapDefinitionsToDomains(DOMAINS, resolveOrigin));
 	return { ports, reads };
 }
 

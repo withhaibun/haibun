@@ -9,7 +9,7 @@ import { getCreateSteppers, getSteppers } from "../adapters/workspace-lib.js";
 export { getCreateSteppers };
 export { getDefaultTag } from "../domains/ttag.js";
 import { actualityClock, declarationOrigins } from "../actuality/root.js";
-import { staleRecordsPorts } from "../records/root.js";
+import { taskStatesPorts } from "../records/root.js";
 import { CALLER_KIND, inCall, verifiedCallerAt, type TCallContext } from "../domains/capability-context.js";
 import { HOLDER_KIND } from "../domains/caveats.js";
 import { actualityMachine } from "../actuality/machines/actuality.js";
@@ -166,7 +166,7 @@ export function getDefaultWorld(env: NodeJS.ProcessEnv = process.env): TWorld {
 	const world: Partial<TWorld> = {
 		clock: actualityClock(),
 		resolveOrigin: declarationOrigins(),
-		recordStatesPorts: staleRecordsPorts,
+		recordStatesPorts: taskStatesPorts,
 		tag: getRunTag(0, undefined, {}, false, DEFAULT_HOST_ID),
 		prompter: new Prompter(consolePrompter()),
 		runtime: {

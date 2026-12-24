@@ -11,9 +11,7 @@ import type { TActionResult, TStepResult } from "../domains/protocol.js";
 import type { TExceeding, TPermission } from "../domains/actions.js";
 import type { TIndividualAddress } from "../domains/references.js";
 import type { TRecordName } from "../records/domains/unit.js";
-import type { TRecordReader } from "../records/pipelines/record-reads.js";
-import type { TRegisteredDomain } from "../domains/resources.js";
-import type { TStaleRecordsPorts } from "../records/pipelines/stale-reads.js";
+import type { TTaskStatesPorts } from "../records/pipelines/task-states.js";
 import type { TAssumedClaim } from "../records/domains/claim.js";
 import type { TContractCall, TContractChecked, TContractChecking } from "../steps/domains/contract.js";
 
@@ -21,10 +19,10 @@ import type { TContractCall, TContractChecked, TContractChecking } from "../step
  *  number of milliseconds, which the returned function cancels. A task that doesn't hold the process lets it exit first. */
 export type TClock = { now: () => number; wait: (ms: number) => Promise<void>; after: (ms: number, task: () => void, holdsProcess: boolean) => () => void };
 
-/** Builds the ports of the read of what a record's read states beside its fields, its staleness and its held correction to the call in
- *  force, over `store`, whose types `domains` declare. The records' composition root builds them, since the read reads whether a flagged
- *  record was written again as the instance. */
-export type TRecordStatesPorts = (store: TRecordReader, domains: Readonly<Record<string, TRegisteredDomain>>) => TStaleRecordsPorts;
+/** Builds the ports of the read of what a record's read states beside its fields, its staleness, its held correction and its task states to
+ *  the call in force, over the store of `world`. The records' composition root builds them, since the read reads whether a flagged record was
+ *  written again as the instance. */
+export type TRecordStatesPorts = (world: TWorld) => TTaskStatesPorts;
 
 /** How a feature source refuses a base that doesn't hold a feature or a background. */
 export const BASE_WITHOUT_FEATURES = "doesn't hold a feature or a background";

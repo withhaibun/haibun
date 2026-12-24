@@ -250,7 +250,7 @@ class ResourcesStepper extends AStepper implements IHasCycles {
 		const world = this.getWorld();
 		const cause = this.feature === undefined ? undefined : world.runtime.featureCauses?.[this.feature];
 		if (required.length === 0 || cause === undefined || cause.kind === CAUSE.requested) return undefined;
-		const incomplete = await incompleteTasks(world.recordStatesPorts(world.shared.getStore(), world.domains), required);
+		const incomplete = await incompleteTasks(world.recordStatesPorts(world), required);
 		if ("refused" in incomplete) return { failed: `the read of the tasks the feature requires is refused: ${refusalSaid(incomplete.refused, incomplete.remedy)}` };
 		return incomplete.length === 0 ? undefined : { failed: incompleteSaid(incomplete), verdict: VERDICT.unknown, untested: true };
 	}

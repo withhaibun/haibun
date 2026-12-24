@@ -15,7 +15,7 @@ import { remoteSteps } from "@haibun/core/lib/transport/root.js";
 import { getSteppers } from "@haibun/core/lib/adapters/workspace-lib.js";
 import { actualityClock, declarationOrigins, featureSource } from "@haibun/core/lib/actuality/root.js";
 import { consolePrompter } from "@haibun/core/lib/prompts/root.js";
-import { staleRecordsPorts } from "@haibun/core/lib/records/root.js";
+import { taskStatesPorts } from "@haibun/core/lib/records/root.js";
 import { eventSink } from "@haibun/core/lib/steps/root.js";
 import { watchEventLoop } from "@haibun/core/lib/adapters/event-loop-watch.js";
 import { checkoutsOf, fileOfSource, isInstalledPlace, sourcePathOfFile, untrackedAt } from "@haibun/core/lib/adapters/source-files.js";
@@ -49,7 +49,7 @@ export const cliPorts = (): TCliPorts => ({
 	actualities,
 	clock: actualityClock(),
 	resolveOrigin: declarationOrigins(),
-	recordStatesPorts: staleRecordsPorts,
+	recordStatesPorts: taskStatesPorts,
 	prompter: consolePrompter(),
 	events: eventSink(),
 	suite: suiteLanes,

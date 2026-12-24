@@ -5,14 +5,14 @@
 import { correctionRead, stalenessRead, type TCorrectionRead, type TStaleness } from "../domains/individual-with-edges.js";
 import { curieOf, type TRecordName } from "../domains/unit.js";
 import { correctionsOfRecords } from "./corrections.js";
-import { staleOfRecords, type TStaleRecordsPorts } from "./stale-reads.js";
-import { readTaskStates, taskTypes } from "./task-states.js";
+import { staleOfRecords } from "./stale-reads.js";
+import { readTaskStates, taskTypes, type TTaskStatesPorts } from "./task-states.js";
 import type { TTaskStatesRead } from "../domains/task-state.js";
 
 /** `read`, the read of `record`, with its staleness, its held correction and its task states to the call in force. A record of a type
  *  that holds no task states (`taskTypes`) has none in its read. */
 export async function withReadStates<T extends object>(
-	ports: TStaleRecordsPorts,
+	ports: TTaskStatesPorts,
 	record: TRecordName,
 	read: T,
 ): Promise<T & { stale: TStaleness; corrected: TCorrectionRead; taskStates: TTaskStatesRead }> {

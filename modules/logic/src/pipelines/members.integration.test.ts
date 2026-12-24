@@ -6,6 +6,7 @@ import { describe, expect, it } from "vitest";
 import * as z from "zod";
 import { mapDefinitionsToDomains } from "@haibun/core/lib/domains/domains.js";
 import { Access, GeneratedAtTimeSchema, UNSERVED_RECORDS, LinkRelations, AccessQuery } from "@haibun/core/lib/domains/resources.js";
+import { directStaleRecordsPorts } from "@haibun/core/lib/test/stale-records-ports.js";
 import { storeOfDomains } from "@haibun/core/lib/test/declared-types.js";
 import type { IQuadStore } from "@haibun/core/lib/steps/ports.js";
 import { PAGE_ROWS, pageBound } from "@haibun/core/lib/quad-types.js";
@@ -129,7 +130,7 @@ describe("a record query's expression", () => {
 		] as const)
 			await store.merge({ "@type": NOTE, "@id": "n2", [predicate]: object, generatedAtTime: "2026-07-01T00:00:00.000Z", accessLevel: Access.private });
 		// The query doesn't state taskStates, so the read of task states its ports reach doesn't run.
-		const ports = { store, domains, asInstance: <T>(read: () => Promise<T>) => read() };
+		const ports = directStaleRecordsPorts(store, domains);
 		const read = (text: string) =>
 			readRecordQuery(worldOver(store), { accessLevel: AccessQuery.all, label: NOTE, expression: text, bound: pageBound(PAGE_ROWS) }, (query) => store.readRecords(query), ports);
 		expect(await read('kind value "kept"')).toMatchObject({ vertices: [{ id: "n2" }], ran: { index: 'kind value "kept"' } });
