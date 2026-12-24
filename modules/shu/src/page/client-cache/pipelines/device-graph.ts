@@ -199,22 +199,21 @@ export class DeviceGraph implements TDeviceGraph {
 		// A page's write isn't part of a step of actuality.
 		const stated = unitParts(verb, node, version, (label) => partDeclarationIn(this.declarations(), label), undefined);
 		const { record } = stated;
-		const recordPart = stated.parts.find(({ label, id }) => label === record.label && id === record.id);
-		const sets = this.declarations().of(record.label)?.unique;
-		// One read of the record serves the version check and the values of its unique sets.
-		const held = await this.query({ subject: record.id, namedGraph: record.label });
-		const taken = () =>
-			recordPart === undefined || sets === undefined
-				? undefined
-				: takenValues(
-						sets,
-						(field) => recordPart.fields[field],
-						(field) => held.find((q) => q.predicate === field && q.objectType === undefined)?.object,
-					);
-		this.versions.check([{ name: record, version: stated.version, held: held.length > 0, taken }]);
+		// One read of each part's record serves the version check, the values of the record's unique sets and what each part changes.
 		const heldOf = new Map(
 			await Promise.all(stated.parts.map(async ({ label, id }) => [curieOf({ label, id }), await this.quads.query({ subject: id, namedGraph: label })] as const)),
 		);
+		const held = facts(heldOf.get(curieOf(record)) ?? []);
+		const sets = this.declarations().of(record.label)?.unique;
+		const own = stated.parts.find(({ label, id }) => label === record.label && id === record.id);
+		const taken = () =>
+			sets &&
+			takenValues(
+				sets,
+				(field) => own?.fields[field],
+				(field) => held.find((q) => q.predicate === field && q.objectType === undefined)?.object,
+			);
+		this.versions.check([{ name: record, version: stated.version, held: held.length > 0, taken }]);
 		const heldLevelOf = (name: TRecordName) => facts(heldOf.get(curieOf(name)) ?? [])[0]?.accessLevel;
 		// A page writes a record at the level its write states or the device holds, and doesn't write within a call of actuality.
 		const { parts } = leveledUnit(stated, SERVED_LEVELS, heldLevelOf);

@@ -55,6 +55,20 @@ describe("the reads the site serves, made of the graph this page caches", () => 
 		expect(await sampled(AccessQuery.all)).toEqual(["a", "b", "o", "p"]);
 	});
 
+	it("reads a record once before it writes it", async () => {
+		const quads = deviceQuads(servedDatabase());
+		const read = vi.spyOn(quads, "query");
+		const change = quads.change.bind(quads);
+		let readBefore: unknown[] = [];
+		vi.spyOn(quads, "change").mockImplementation((made) => {
+			readBefore = read.mock.calls.map(([pattern]) => pattern);
+			return change(made);
+		});
+		await new DeviceGraph(quads, declared).merge({ "@type": "Email", "@id": recordIri("Email", "a"), folder: "Sent", accessLevel: Access.public });
+		expect(readBefore).toEqual([{ subject: "a", namedGraph: "Email" }]);
+		expect(await store.get("a", "folder", "Email")).toBe("Sent");
+	});
+
 	it("returns what points at an individual by its id, and a value that is not an id the same way", async () => {
 		// An id is looked up; a value that cannot be a key is matched after the widest read. Both return the same quads.
 		await store.merge({ "@type": "Email", "@id": recordIri("Email", "e"), inReplyTo: "a", flagged: true, tags: ["x", "y"], accessLevel: Access.public });
