@@ -11,9 +11,8 @@ import { resolveOrigin } from "@haibun/core/lib/adapters/source-files.js";
 import { canonicalJson } from "@haibun/core/lib/domains/content-address.js";
 import { declareDomain } from "@haibun/core/lib/domains/declared-at.js";
 import { mapDefinitionsToDomains } from "@haibun/core/lib/domains/domains.js";
-import { documentLoader, jsonld as jsonldRaw, registerContext } from "@haibun/core/lib/jsonld-loader.js";
+import { documentLoader, jsonld, registerContext } from "@haibun/core/lib/jsonld-loader.js";
 import { getJsonLdContext, iriIn } from "@haibun/core/lib/domains/hypermedia.js";
-import type { Quad } from "@rdfjs/types";
 import { recordTermsOf } from "../pipelines/record-terms.js";
 import { Access, GeneratedAtTimeTextSchema, HAIBUN_NS, HAS_BODY_EDGE, LinkRelations, PROPERTY_HOLDS, recordsAt } from "@haibun/core/lib/domains/resources.js";
 import { createSteppers, setStepperWorldsAndDomains } from "@haibun/core/lib/domains/util.js";
@@ -22,7 +21,6 @@ import { DEF_PROTO_OPTIONS, getTestWorldWithOptions } from "@haibun/core/lib/tes
 import LogicStepper from "../logic-stepper.js";
 import { equivalenceDifferences, fieldComparisons, STRUCTURED_FORMS, VALUE_FORMS, type TFieldComparison } from "../test/rdf-equivalence.js";
 
-const jsonld: { toRDF: (document: unknown, options: { documentLoader: typeof documentLoader }) => Promise<Quad[]> } = jsonldRaw;
 const RECORDS = recordsAt("https://records.example");
 /** A context a standard publishes, which states `expires` a time under ZCAP-LD's term and `controller` an IRI under ZCAP-LD's term. */
 const STANDARD_CONTEXT = "https://context.example/standard/v1";

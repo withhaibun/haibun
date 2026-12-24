@@ -7,7 +7,7 @@ import { declareDomain } from "./declared-at.js";
 import { prefixClashRefusal, prefixNamedRefusal, sharedAddressRefusal, unplainNamesRefusal } from "./declared-names.js";
 import { mapDefinitionsToDomains, registerDomains } from "./domains.js";
 import { getJsonLdContext } from "./hypermedia.js";
-import { jsonld } from "./jsonld-loader.js";
+import { documentLoader, jsonld } from "./jsonld-loader.js";
 import { recordsAt } from "./resource-identity.js";
 import { ARTIFACTS_PATH } from "./served-paths.js";
 import { Access, HAIBUN_NS, HAIBUN_PREFIX, LinkRelations, RECORD_PREFIX, UNSERVED_RECORDS, type THypermediaTopology } from "./resources.js";
@@ -75,7 +75,7 @@ describe("the names a persisted type declares", () => {
 		const memo = typeOf("Memo", { properties: { page: LinkRelations.URL.rel, shot: LinkRelations.ARTIFACT_PATH.rel, place: LinkRelations.HOST_PATH.rel } });
 		const context = getJsonLdContext(mapDefinitionsToDomains([memo], resolveOrigin), HAIBUN_NS, recordsAt("https://actuality.example"));
 		const stated = { ...context, "@type": "Memo", page: "https://site.example/a", shot: "featn-1/image/door.png", place: "/srv/memo" };
-		const [node] = await jsonld.expand(stated as Parameters<typeof jsonld.expand>[0]);
+		const [node] = await jsonld.expand(stated, { documentLoader });
 		expect(Object.values(node ?? {})).toEqual(
 			expect.arrayContaining([[{ "@id": "https://site.example/a" }], [{ "@id": `https://actuality.example${ARTIFACTS_PATH}featn-1/image/door.png` }], [{ "@value": "/srv/memo" }]]),
 		);

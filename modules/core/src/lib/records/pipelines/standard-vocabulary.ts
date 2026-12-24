@@ -5,12 +5,12 @@
  * returned. A context the processor can't resolve returns an empty list for that context.
  */
 import * as z from "zod";
-import { documentLoader } from "../../domains/jsonld-loader.js";
+import { documentLoader, type TActiveContext } from "../../domains/jsonld-loader.js";
 import { getJsonLdContext, JSON_LD_KEYWORD } from "../../domains/hypermedia.js";
 import { errorDetail } from "../../domains/util.js";
 import { HAIBUN_NS, isPersisted, type TRegisteredDomain } from "../../domains/resources.js";
 import type { TStandardTerm } from "../derivations/ontology.js";
-import { initialContext, processContext, type TActiveContext } from "./term-definitions.js";
+import { initialContext, processContext } from "./term-definitions.js";
 
 /** A JSON-LD document the loader holds, which may state a context. */
 const ContextDocumentSchema = z.looseObject({ "@context": z.unknown().optional() });

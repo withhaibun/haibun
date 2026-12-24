@@ -4,7 +4,7 @@
  * added later is walked without a change to a test.
  */
 import { Parser, type Quad } from "n3";
-import { documentLoader, jsonld as jsonldRaw } from "../domains/jsonld-loader.js";
+import { documentLoader, jsonld } from "../domains/jsonld-loader.js";
 import { MEDIA_TYPE } from "../domains/media-types.js";
 import { errorDetail } from "../domains/util.js";
 import { isResourceAddress } from "../domains/web-address.js";
@@ -45,8 +45,6 @@ const LINK = /<([^>]*)>\s*;\s*rel="([^"]*)"(?:\s*;\s*type="([^"]*)")?/g;
 /** A link of an HTML page. */
 const HREF = /\shref="([^"]*)"/g;
 const NAMED_NODE = "NamedNode";
-
-const jsonld = jsonldRaw as { toRDF: (document: unknown, options: object) => Promise<string> };
 
 /** Returns `address` as a URL states it, without its fragment, so two ways to write one address are read once. */
 const withoutFragment = (address: string): string => {

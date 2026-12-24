@@ -12,14 +12,38 @@
  * holds it in a loader of its own that falls back to documentLoader, so the document is dropped when the operation ends
  * and a concurrent operation doesn't resolve it.
  */
-// @ts-expect-error, jsonld ships partial type declarations
-import jsonld from "jsonld";
+// @ts-expect-error jsonld doesn't publish types, so TJsonLdProcessor states the calls the packages make of it
+import processor from "jsonld";
+import type { MEDIA_TYPE } from "./media-types.js";
 
 interface LoaderResult {
 	contextUrl: null;
 	documentUrl: string;
 	document: unknown;
 }
+
+/** What a processor's call reads by: what resolves the documents a document names, the address its relative IRIs resolve against, and
+ *  whether it rejects a term that no context defines, which it drops otherwise. */
+type TProcessing = { documentLoader: (url: string) => Promise<unknown>; base?: string; safe?: boolean };
+/** A term as the processor's `toRDF` states it. */
+export type TProcessedTerm = { termType: string; value: string; datatype?: { value: string }; language?: string };
+export type TProcessedQuad = { subject: TProcessedTerm; predicate: TProcessedTerm; object: TProcessedTerm };
+/** A term's definition in a context the processor has processed. A term a context sets to null holds null. */
+type TTermMapping = { "@id"?: string | null; "@type"?: string; "@context"?: unknown; _prefix?: boolean } | null;
+/** A context the processor has processed: each term with its definition, and the vocabulary a bare name expands under. */
+export type TActiveContext = { mappings: Map<string, TTermMapping>; "@vocab"?: string | null };
+
+/** The calls the packages make of the jsonld processor. A caller passes `documentLoader` to resolve external references. */
+type TJsonLdProcessor = {
+	/** Returns each node of the document, by its properties' IRIs. */
+	expand(document: unknown, options: TProcessing): Promise<Record<string, unknown>[]>;
+	compact(document: unknown, context: unknown, options: TProcessing): Promise<Record<string, unknown>>;
+	/** Returns the N-Quads text of the document's quads where `format` names it, or else the quads. */
+	toRDF(document: unknown, options: TProcessing & { format: typeof MEDIA_TYPE.nQuads }): Promise<string>;
+	toRDF(document: unknown, options: TProcessing): Promise<TProcessedQuad[]>;
+	processContext(active: TActiveContext | null, local: unknown, options: TProcessing): Promise<TActiveContext>;
+};
+export const jsonld: TJsonLdProcessor = processor;
 
 const contexts = new Map<string, unknown>();
 const keyDocuments = new Map<string, unknown>();
@@ -55,6 +79,3 @@ export function documentLoader(url: string): Promise<LoaderResult> {
 	if (held === undefined) return Promise.reject(new Error(unregisteredDocumentRefusal(url)));
 	return Promise.resolve(held);
 }
-
-/** The jsonld processor (expand, compact, toRDF, processContext). A caller passes documentLoader in its options to resolve external references. */
-export { jsonld };

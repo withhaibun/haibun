@@ -5,16 +5,11 @@
  */
 import { DataFactory } from "n3";
 import type { BlankNode, NamedNode, Quad, Quad_Object, Quad_Subject } from "@rdfjs/types";
-import { documentLoader, jsonld as jsonldRaw } from "../../domains/jsonld-loader.js";
+import { documentLoader, jsonld, type TProcessedTerm } from "../../domains/jsonld-loader.js";
 import { getJsonLdContext } from "../../domains/hypermedia.js";
 import type { TRecordNamespace, TRegisteredDomain } from "../../domains/resources.js";
 
 const { namedNode, blankNode, literal, quad } = DataFactory;
-
-/** A term as the jsonld processor's `toRDF` states it. */
-type TProcessedTerm = { termType: string; value: string; datatype?: { value: string }; language?: string };
-type TProcessedQuad = { subject: TProcessedTerm; predicate: TProcessedTerm; object: TProcessedTerm; graph: TProcessedTerm };
-const jsonld: { toRDF: (document: unknown, options: { documentLoader: typeof documentLoader }) => Promise<TProcessedQuad[]> } = jsonldRaw;
 
 const TERM_TYPE = { namedNode: "NamedNode", blankNode: "BlankNode", literal: "Literal" } as const;
 

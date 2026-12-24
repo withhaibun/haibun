@@ -5,15 +5,9 @@
  * type's own, and a field's scoped context applies to the field's values. A projection of records to RDF reads this table, so
  * its terms are those the records' JSON-LD states.
  */
-import { jsonld as jsonldRaw, documentLoader } from "../../domains/jsonld-loader.js";
+import { documentLoader, jsonld, type TActiveContext } from "../../domains/jsonld-loader.js";
 import { JSON_LD_KEYWORD } from "../../domains/hypermedia.js";
 import { TERM_KIND, type TTermDefinition, type TTermDefinitions, type TTermKind, type TValueScope } from "../derivations/term-definitions.js";
-
-/** A term's definition in a context jsonld has processed. A term a context sets to null holds null. */
-type TTermMapping = { "@id"?: string | null; "@type"?: string; "@context"?: unknown; _prefix?: boolean } | null;
-/** A context jsonld has processed: each term with its definition, and the vocabulary a bare name expands under. */
-export type TActiveContext = { mappings: Map<string, TTermMapping>; "@vocab"?: string | null };
-const jsonld: { processContext: (active: TActiveContext | null, local: unknown, options: { documentLoader: typeof documentLoader }) => Promise<TActiveContext> } = jsonldRaw;
 
 /** Returns `local` applied to `active` by the jsonld processor, which resolves each context a URL names from the registered documents. */
 export const processContext = (active: TActiveContext, local: unknown): Promise<TActiveContext> => jsonld.processContext(active, local, { documentLoader });

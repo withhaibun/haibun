@@ -7,9 +7,8 @@
  * state a triple for a string of an IRI field that doesn't expand to an absolute IRI, and the N3 states it as a literal. A module's
  * test passes its own domains.
  */
-import type { Quad, Term } from "@rdfjs/types";
 import { buildConcernCatalog, getJsonLdContext } from "@haibun/core/lib/domains/hypermedia.js";
-import { documentLoader, jsonld as jsonldRaw } from "@haibun/core/lib/jsonld-loader.js";
+import { documentLoader, jsonld, type TProcessedQuad, type TProcessedTerm } from "@haibun/core/lib/jsonld-loader.js";
 import { HAIBUN_NS, type TRecordNamespace, type TRegisteredDomain } from "@haibun/core/lib/domains/resources.js";
 import { XSD } from "@haibun/core/lib/domains/vocabularies.js";
 import { recordIri } from "@haibun/core/lib/records/derivations/record-iri.js";
@@ -19,8 +18,6 @@ import { TERM_KIND, valueIri, type TTermDefinition, type TTermDefinitions } from
 import { resolveTermDefinitions } from "@haibun/core/lib/records/pipelines/term-definitions.js";
 import { recordTerms, type TRecordTerms } from "../derivations/n3.js";
 import { factsOfRecord } from "../pipelines/reads.js";
-
-const jsonld: { toRDF: (document: unknown, options: { documentLoader: typeof documentLoader }) => Promise<Quad[]> } = jsonldRaw;
 
 /** The id of the record each comparison states, and of the record a reference names. */
 const [SUBJECT_ID, REFERENCED_ID] = ["equivalence/subject 1", "equivalence/referenced 1"];
@@ -32,10 +29,12 @@ export const STRUCTURED_FORMS = { object: { second: [2, null], first: "a plain v
 export const REFERENCE_FORM = "reference";
 
 /** A term as a comparison reads it: its kind, its value, and a literal's datatype and language. */
-const termKey = (term: Term): string => (term.termType === "Literal" ? `"${term.value}"^^<${term.datatype.value}>${term.language ? `@${term.language}` : ""}` : `<${term.value}>`);
+const termKey = (term: TProcessedTerm): string =>
+	term.termType === "Literal" ? `"${term.value}"^^<${term.datatype?.value}>${term.language ? `@${term.language}` : ""}` : `<${term.value}>`;
 /** The end of the key of a quad whose object is a string literal. */
 const STRING_LITERAL_END = `"^^<${XSD.string}>`;
-const quadKeys = (quads: readonly Quad[]): string[] => quads.map(({ subject, predicate, object }) => `${termKey(subject)} ${termKey(predicate)} ${termKey(object)}`).sort();
+const quadKeys = (quads: readonly TProcessedQuad[]): string[] =>
+	quads.map(({ subject, predicate, object }) => `${termKey(subject)} ${termKey(predicate)} ${termKey(object)}`).sort();
 
 /** A comparison of one value of one field: the quads each form of the record states, and whether the value is a string of an IRI
  *  field that doesn't expand to an absolute IRI. */
