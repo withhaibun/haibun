@@ -7,6 +7,7 @@ import type { TScheduleFields } from "@haibun/core/lib/domains/schedule.js";
 import type { TGanttTask } from "./gantt-model.js";
 import { ganttScale, timeToGanttX, GANTT_DAY_W, GANTT_FRAME_ROWS, GANTT_ROW_H, GANTT_RULER_LABEL_Y, GANTT_SECTION_GAP, GANTT_SECTION_REACH } from "./gantt-layout.js";
 import {
+	CALENDAR_MOST_REPEATS,
 	CALENDAR_MOST_WEEKS,
 	CALENDAR_OPEN_WEEKS,
 	actorLabelOf,
@@ -180,6 +181,29 @@ describe("a calendar of events that repeat", () => {
 		const standup = places.get("standup");
 		const again = (standup?.y ?? Number.NaN) + (standup?.repeats?.[0]?.dy ?? Number.NaN);
 		expect(Math.abs(again - (places.get("review")?.y ?? Number.NaN))).toBe(GANTT_ROW_H);
+	});
+
+	it("draws a bounded number of repeats whatever the number of events, every one before the time it states and none from then on", () => {
+		const daily = (id: string, hour: number): TGanttTask => {
+			const start = new Date(Date.parse(START) + hour * HOUR).toISOString().replace(".000", "");
+			return task(id, Date.parse(start), Date.parse(start) + HOUR, { repeats: { startDate: start, schedule: { repeatFrequency: "P1D", endDate: "2036-12-16" } } });
+		};
+		const events = Array.from({ length: 100 }, (_, at) => daily(`event-${at}`, at % 10));
+		const { places, repeatsUntil } = calendarOf(events);
+		const repeats = [...places.values()].flatMap((place) => place.repeats ?? []);
+		expect(repeats.length).toBeLessThanOrEqual(CALENDAR_MOST_REPEATS);
+		// Ten events start at each of ten hours of a day, so each day holds a hundred repeats.
+		const days = CALENDAR_MOST_REPEATS / events.length;
+		expect([repeats.length, places.size]).toEqual([CALENDAR_MOST_REPEATS, events.length]);
+		expect(repeatsUntil?.time).toBe(Date.parse(START) + (days + 1) * DAY);
+		expect(new Set(repeatsUntil?.ids)).toEqual(new Set(events.map(({ id }) => id)));
+		expect(calendarOf([weekly("standup", START, { repeatCount: 3 })]).repeatsUntil, "a calendar that draws every repeat states nothing").toBeUndefined();
+	});
+
+	it("bounds the repeats of one event that repeats each minute", () => {
+		const start = Date.parse(START);
+		const { places, repeatsUntil } = calendarOf([weekly("beat", START, { repeatFrequency: "PT1M" })]);
+		expect([places.get("beat")?.repeats?.length, repeatsUntil]).toEqual([CALENDAR_MOST_REPEATS, { time: start + (CALENDAR_MOST_REPEATS + 1) * 60_000, ids: ["beat"] }]);
 	});
 });
 

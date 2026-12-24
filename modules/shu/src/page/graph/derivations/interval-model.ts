@@ -104,6 +104,8 @@ export type TIntervalModel = {
 	first: readonly string[];
 	last: readonly string[];
 	undated: readonly string[];
+	/** Where a calendar's records repeat more often than it draws: the time every repeat is drawn before and none from, and the records that repeat, by id. */
+	repeatsUntil?: { time: number; ids: readonly string[] };
 	extent: GanttExtent | null;
 };
 
@@ -251,34 +253,38 @@ const weekOf = (ms: number): number => {
 const weekZ = (ms: number, week: number): number => ((ms - week) / DAY_MS - ISO_WEEKDAYS.length / 2) * GANTT_DAY_W;
 
 // C-DECISION: an event that repeats without an end is drawn through the last week the calendar's other records reach, and for five weeks from
-// its own start at least, so a calendar of one weekly event shows it repeat. A calendar draws a year of an event's repeats at most.
+// its own start at least, so a calendar of one weekly event shows it repeat. A calendar draws a year of repeats at most, and a bounded number of
+// them, since each is a bar and a label. Where its records repeat more often, it draws every repeat before one time and states that time.
 /** The weeks an event that repeats without an end is drawn over from its start, at least. */
 export const CALENDAR_OPEN_WEEKS = 5;
-/** The most weeks a calendar draws an event's repeats over, from its first week, and the most repeats of one event it draws. */
+/** The most weeks a calendar draws repeats over, from its first week, and the most repeats it draws. */
 export const CALENDAR_MOST_WEEKS = 53;
-export const CALENDAR_MOST_REPEATS = 366;
+export const CALENDAR_MOST_REPEATS = 1000;
 
 /** A bar a calendar draws: a task's own, or one of the times it repeats. */
 type TBar = { task: TGanttTask; start: number; end: number; repeat: boolean };
-/** The bars of `timed`, by start: each task's own and one for each time it repeats within the calendar's weeks. */
-function calendarBars(timed: readonly TGanttTask[]): TBar[] {
+const byStart = (a: TBar, b: TBar): number => a.start - b.start || a.task.id.localeCompare(b.task.id);
+/** The bars of `timed`, by start: each task's own and one for each time it repeats within the calendar's weeks, and where the calendar leaves
+ *  repeats out, the time it draws them until. */
+function calendarBars(timed: readonly TGanttTask[]): { bars: TBar[] } & Pick<TIntervalModel, "repeatsUntil"> {
 	const limit = weekOf(itemAt(timed, 0).start) + CALENDAR_MOST_WEEKS * WEEK_MS;
-	const repeatsOf = (task: TGanttTask, before: number): TBar[] =>
-		task.repeats === undefined
-			? []
-			: occurrencesOf(task.repeats.startDate, task.repeats.schedule, Math.min(before, limit), CALENDAR_MOST_REPEATS).map((start) => ({
-					task,
-					start,
-					end: start + task.end - task.start,
-					repeat: true,
-				}));
-	const isOpen = ({ repeats }: TGanttTask): boolean => repeats !== undefined && repeats.schedule.endDate === undefined && repeats.schedule.repeatCount === undefined;
-	const [open, closed] = [timed.filter(isOpen), timed.filter((task) => !isOpen(task))];
-	const stated = [...timed.map((task): TBar => ({ task, start: task.start, end: task.end, repeat: false })), ...closed.flatMap((task) => repeatsOf(task, limit))];
-	const reached = Math.max(...stated.map(({ start }) => weekOf(start))) + WEEK_MS;
-	return [...stated, ...open.flatMap((task) => repeatsOf(task, Math.max(reached, weekOf(task.start) + CALENDAR_OPEN_WEEKS * WEEK_MS)))].sort(
-		(a, b) => a.start - b.start || a.task.id.localeCompare(b.task.id),
-	);
+	let repeats: TBar[] = [];
+	let until = Number.POSITIVE_INFINITY;
+	// Each event is read up to the time the repeats before it reach the bound at, so a read of many events stays as short as what is drawn.
+	const repeat = (task: TGanttTask, before: number): void => {
+		if (task.repeats === undefined) return;
+		const starts = occurrencesOf(task.repeats.startDate, task.repeats.schedule, Math.min(before, limit, until), CALENDAR_MOST_REPEATS + 1);
+		repeats = [...repeats, ...starts.map((start) => ({ task, start, end: start + task.end - task.start, repeat: true }))].sort(byStart);
+		until = repeats[CALENDAR_MOST_REPEATS]?.start ?? until;
+		repeats = repeats.filter(({ start }) => start < until);
+	};
+	const repeating = timed.filter((task) => task.repeats !== undefined);
+	const isOpen = ({ repeats }: TGanttTask): boolean => repeats?.schedule.endDate === undefined && repeats?.schedule.repeatCount === undefined;
+	for (const task of repeating) if (!isOpen(task)) repeat(task, limit);
+	const reached = weekOf(Math.max(...[...timed, ...repeats].map(({ start }) => start))) + WEEK_MS;
+	for (const task of repeating) if (isOpen(task)) repeat(task, Math.max(reached, weekOf(task.start) + CALENDAR_OPEN_WEEKS * WEEK_MS));
+	const bars = [...timed.map((task): TBar => ({ task, start: task.start, end: task.end, repeat: false })), ...repeats].sort(byStart);
+	return until === Number.POSITIVE_INFINITY ? { bars } : { bars, repeatsUntil: { time: until, ids: repeating.map(({ id }) => id) } };
 }
 
 /**
@@ -294,7 +300,7 @@ function calendarOf(input: TIntervalInput): TIntervalModel {
 	if (timed.length === 0) return emptyModel(INTERVAL_LAYOUT.calendar);
 	const places = new Map<string, TIntervalPlace>();
 	const rows: TRuler["rows"] = [];
-	const bars = calendarBars(timed);
+	const { bars, ...left } = calendarBars(timed);
 	const repeats = new Map<string, TMarkRepeat[]>();
 	const weeks = [...new Set(bars.map(({ start }) => weekOf(start)))];
 	let y = 0;
@@ -322,6 +328,7 @@ function calendarOf(input: TIntervalInput): TIntervalModel {
 	return {
 		...emptyModel(INTERVAL_LAYOUT.calendar),
 		...spanReadingOf(timed),
+		...left,
 		places,
 		order: [...timed.map(({ id }) => id), ...others],
 		ruler: { baseY: GANTT_RULER_Y, zMin, zMax, ticks: ISO_WEEKDAYS.map((label, day) => ({ ms: first + day * DAY_MS, z: weekZ(day * DAY_MS, 0), label })), sections: [], rows },

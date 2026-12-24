@@ -39,9 +39,11 @@ type LanePlacement = { x: number; y: number; z?: number };
 
 /** A day of a timeline's span, with the records placed at it. */
 type TSpanEnd = { day: string; records: TRecordName[] };
-/** What a view's axes mean, for the reader: the span its time axis covers, the rows it draws, those no record dates, which are placed
+/** What a timeline's axes mean, for the reader: the span its time axis covers, the rows it draws, those no record dates, which are placed
  *  after their prerequisites, and the finish the rows it holds forecast, each with the records it is read from. */
-export type TAxisLegend = { from: TSpanEnd; to: TSpanEnd; undated: TRecordName[] } & TDrawnSummary;
+export type TTimelineLegend = { from: TSpanEnd; to: TSpanEnd; undated: TRecordName[] } & TDrawnSummary;
+/** What a view states of its axes: a timeline's span, or the day a calendar that leaves repeats out draws them until, with the records that repeat. */
+export type TAxisLegend = TTimelineLegend | { repeatsUntil: TSpanEnd };
 
 /** What the render types read, at call time: the interval model the pipeline placed for the active lane view, and what the records the
  *  view draws state together. */
@@ -225,12 +227,14 @@ export class IntervalRenderType extends BaseRenderType {
 	}
 	override axisLegend(): TAxisLegend | null {
 		const model = this.deps.intervals();
-		if (model?.scale === undefined) return null;
+		if (model === undefined) return null;
 		const summary = this.deps.drawnSummary();
 		const drawn = new Map(summary.records.map((record) => [record.id, record]));
 		const recordsOf = (ids: readonly string[]): TRecordName[] => ids.flatMap((id) => drawn.get(id) ?? []);
 		const day = (ms: number): string => new Date(ms).toISOString().slice(0, 10);
-		const { scale, first, last, undated } = model;
+		const { scale, first, last, undated, repeatsUntil } = model;
+		if (repeatsUntil !== undefined) return { repeatsUntil: { day: day(repeatsUntil.time), records: recordsOf(repeatsUntil.ids) } };
+		if (scale === undefined) return null;
 		return {
 			from: { day: day(scale.min), records: recordsOf(first) },
 			to: { day: day(scale.min + scale.span), records: recordsOf(last) },

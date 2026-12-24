@@ -1,6 +1,7 @@
 /**
- * A timeline's axis legend, in two sentences: the span of its time axis with the records it draws, the work they estimate and the records
- * no record dates; and the finish that work forecasts. Each figure is a link to the records it is read from (`recordsLinkTpl`), so a reader checks it.
+ * The axis legend of a layout of time. A timeline's is two sentences: the span of its time axis with the records it draws, the work they estimate
+ * and the records no record dates; and the finish that work forecasts. A calendar that leaves repeats out states the day it draws them until. Each
+ * figure is a link to the records it is read from (`recordsLinkTpl`), so a reader checks it.
  */
 import { html, nothing, type TemplateResult } from "lit";
 import { effortText } from "@haibun/core/lib/actuality/domains/record-time.js";
@@ -9,7 +10,7 @@ import { curieOf, type TRecordName } from "@haibun/core/lib/records/domains/unit
 import { joined } from "../../components/joined.js";
 import { recordsLinkTpl } from "../../components/record-links.js";
 import { pageConcern } from "../../../domains/concern-targets.js";
-import type { TAxisLegend } from "./render-type.js";
+import type { TAxisLegend, TTimelineLegend } from "./render-type.js";
 
 const linked = (figure: string, text: string, records: readonly TRecordName[]): TemplateResult | string =>
 	recordsLinkTpl(text, records, pageConcern("polymorphic-axis-figure", figure));
@@ -18,7 +19,7 @@ const sentence = (parts: TemplateResult): TemplateResult => html`<p class="axis-
 
 /** Returns the forecast sentence: the finish day, read from every record the forecast reads, and each figure the forecast is read from.
  *  Where no row holds a claim, the rows at a time are read from the plan's open records. */
-function forecastSentence({ forecast }: TAxisLegend): TemplateResult | typeof nothing {
+function forecastSentence({ forecast }: TTimelineLegend): TemplateResult | typeof nothing {
 	if (forecast === undefined) return nothing;
 	const { records } = forecast;
 	const read = [...new Map([...records.open, ...records.atWork, ...records.weighed].map((record) => [curieOf(record), record])).values()];
@@ -27,9 +28,12 @@ function forecastSentence({ forecast }: TAxisLegend): TemplateResult | typeof no
 	return sentence(html`Finish forecast ${linked("finish", finishDay(forecast.finishMs), read)}, from ${parts}`);
 }
 
-/** Returns the legend as two sentences: the span the timeline draws, with the records it draws, the work they estimate and the records no
- *  record dates; and the finish that work forecasts. */
+/** Returns the legend's sentences, and none of a figure that no record gives. */
 export function axisLegendTpl(legend: TAxisLegend): TemplateResult {
+	if ("repeatsUntil" in legend) {
+		const { day, records } = legend.repeatsUntil;
+		return sentence(html`The repeats of ${linked("repeating", `${records.length} records`, records)} are drawn until ${day}. Narrow the records to draw more of them`);
+	}
 	const { from, to, records, effort, undated } = legend;
 	const estimating = effort.ms === 0 ? nothing : html`, estimating ${linked("effort", effortText(effort.ms), effort.records)}`;
 	const placed = undated.length === 0 ? nothing : html`, ${linked("undated", `${undated.length} placed after their prerequisites`, undated)}`;

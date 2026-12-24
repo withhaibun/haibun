@@ -8,12 +8,12 @@ import { render } from "lit";
 import { parseClassExpression } from "@haibun/core/lib/records/derivations/class-expression.js";
 import { finishDay } from "@haibun/core/lib/records/domains/plan-forecast.js";
 import { axisLegendTpl } from "./axis-legend.js";
-import type { TAxisLegend } from "./render-type.js";
+import type { TAxisLegend, TTimelineLegend } from "./render-type.js";
 import { deepLinkOf } from "../../components/ref-navigation.js";
 
 const HOUR = 3_600_000;
 const action = (id: string) => ({ label: "muskeg-action", id });
-const LEGEND: TAxisLegend = {
+const LEGEND: TTimelineLegend = {
 	from: { day: "2026-12-09", records: [action("done")] },
 	to: { day: "2026-12-14", records: [action("last")] },
 	records: ["done", "open", "claimed", "last"].map(action),
@@ -68,6 +68,13 @@ describe("the calendar's axis legend", () => {
 		if (forecast === undefined) throw new Error("the legend states a forecast");
 		const { links } = rendered({ ...LEGEND, forecast: { ...forecast, records: { ...forecast.records, atWork: [] } } });
 		expect(links.find(([figure]) => figure === "atWork")?.[2]).toEqual(["open", "claimed"]);
+	});
+
+	it("states where a calendar stops drawing repeats, and links the records that repeat", () => {
+		expect(rendered({ repeatsUntil: { day: "2027-01-04", records: ["standup", "review"].map(action) } })).toEqual({
+			lines: ["The repeats of 2 records are drawn until 2027-01-04. Narrow the records to draw more of them."],
+			links: [["repeating", "2 records", ["standup", "review"]]],
+		});
 	});
 
 	it("leaves out the figures that no record gives", () => {

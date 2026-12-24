@@ -70,6 +70,15 @@ describe("the axis legend names what the axes mean, and only a calendar's do", (
 		});
 	});
 
+	it("a calendar states the day its repeats are drawn to and the records that repeat, where it leaves any out, and has no legend otherwise", () => {
+		const legendOf = (over: Partial<TIntervalModel>) =>
+			registry({ intervals: () => calendar(over), drawnSummary: () => ({ records: rows, effort: { ms: 0, records: [] } }) })
+				.get(VIEW.calendar)
+				?.axisLegend();
+		expect(legendOf({ repeatsUntil: { time: Date.UTC(2026, 0, 9, 12), ids: ["b"] } })).toEqual({ repeatsUntil: { day: "2026-01-09", records: [rows[1]] } });
+		expect(legendOf({})).toBeNull();
+	});
+
 	it("a gantt without a calendar doesn't have a legend, since it doesn't have a span to name", () => {
 		expect(registry().get(VIEW.gantt)?.axisLegend()).toBeNull();
 	});
