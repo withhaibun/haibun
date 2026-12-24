@@ -117,11 +117,11 @@ export type TPageQuery = Omit<TRecordQueryFields, "expression"> & { bound: TPage
 /** A page query that states its window's first row, so each later window reads from it. The read states the level it is made at. */
 export type TWindowQuery = Omit<TPageQuery, "accessLevel"> & { offset: number };
 
-/** Returns a page-built expression compiled within `label` by what the catalog declares. The graph the page holds is read only
- *  where the site doesn't respond, so its compiler loads on that path. */
-async function heldCompiled(scope: TReadScope, expression: TClassExpression, label: string | undefined): Promise<TCompiledExpression> {
+/** Returns an expression, as the page built it or a reader typed it, compiled within `label` by what the catalog declares. The graph the
+ *  page holds is read only where the site doesn't respond, so its compiler loads on that path. */
+async function heldCompiled(scope: TReadScope, expression: TClassExpression | string, label: string | undefined): Promise<TCompiledExpression> {
 	const { indexCompiled } = await scope.compiler();
-	return indexCompiled(expression, label, heldFilterable(scope.catalog()), "the graph the page holds");
+	return indexCompiled(typeof expression === "string" ? parseClassExpression(expression) : expression, label, heldFilterable(scope.catalog()), "the graph the page holds");
 }
 
 /** Returns an expression as the site reads it, in Manchester syntax. */
@@ -155,7 +155,7 @@ export async function recordsOnSite<T>(scope: TReadScope, label: string, record:
 }
 
 /** Returns the rows a graph query names. The site reads its expression in Manchester syntax. The graph the page holds reads an
- *  expression the page built, whose parts its index runs: it doesn't read a reader's text, or a part the reasoner entails. */
+ *  expression whose parts its index runs, and refuses one with a part the reasoner entails. */
 export function queryGraph(scope: TReadScope, query: TPageQuery): Promise<TGraphQueryResult> {
 	const { expression, ...stated } = query;
 	const { label } = stated;
@@ -166,7 +166,6 @@ export function queryGraph(scope: TReadScope, query: TPageQuery): Promise<TGraph
 			return siteRows(scope, list, read, PRODUCTS_OF.rows);
 		},
 		async () => {
-			if (typeof expression === "string") return undefined;
 			const compiled = expression === undefined ? undefined : await heldCompiled(scope, expression, label);
 			const read = label === undefined ? compiled?.label : label;
 			const parsed = GraphQuerySchema.safeParse({ ...stated, label: read, ...(compiled === undefined ? {} : { filters: compiled.filters }) });
@@ -272,7 +271,7 @@ export function densityOf(scope: TReadScope, query: TPageDensity): Promise<TDens
 			return scope.conduit().follow(reads(Steps.methodOf(list, "density"), { query: count }), `the shape of ${query.label}`, DensityResultSchema);
 		},
 		async () => {
-			if (!declares(scope, query.label) || typeof expression === "string") return undefined;
+			if (!declares(scope, query.label)) return undefined;
 			const compiled = expression === undefined ? undefined : await heldCompiled(scope, expression, query.label);
 			return await scope.held().density(DensityQuerySchema.parse({ ...stated, ...(compiled === undefined ? {} : { filters: compiled.filters }) }));
 		},

@@ -10,7 +10,7 @@
  * import of the module in a new module-graph context (achieved here by
  * deleting the cached module) sees the same singleton store.
  */
-import { hasValue } from "@haibun/core/lib/records/domains/class-expression.js";
+import { hasValue, manchesterOf } from "@haibun/core/lib/records/domains/class-expression.js";
 import { catalogOf, declareCatalog, declareRegistry, declareSpec, declareGraphSpec, GRAPH_READ_STEPS } from "../../../test/catalog-fixture.js";
 import { setupShuTest, stepsShown, type TDispatch, stepNames, type TShuTestHandle } from "../../../test/setup.js";
 import { afterEach, describe, it, expect, beforeEach, vi } from "vitest";
@@ -443,7 +443,7 @@ describe("the rows a graph query names, without a server to query", () => {
 		declareGraphSpec({ types: ["Email"], rels: { Email: { folder: LinkRelations.CONTEXT.rel } } });
 	});
 
-	it("lists what it caches of the type, narrowed by the same filters", async () => {
+	it("lists what it caches of the type, narrowed by an expression the page built or a reader typed", async () => {
 		const store = storeDeclaring({ Email: { filters: ["folder"] } });
 		await store.merge({ "@type": "Email", id: "a", messageId: "a", folder: "INBOX", accessLevel: Access.private });
 		await store.merge({ "@type": "Email", id: "b", messageId: "b", folder: "Sent", accessLevel: Access.private });
@@ -451,17 +451,18 @@ describe("the rows a graph query names, without a server to query", () => {
 		expect((await queryGraph({ label: "Email", accessLevel: AccessQuery.all, bound: pageBound(PAGE_ROWS) })).total).toBe(2);
 		// The row carries its @id, its type and the type's own id field. A reader opens the record from the list by that id. The held copy
 		// doesn't read staleness, so the row states that its read didn't.
-		expect((await queryGraph({ label: "Email", accessLevel: AccessQuery.all, expression: hasValue("folder", "Sent"), bound: pageBound(PAGE_ROWS) })).vertices).toEqual([
-			{
-				"@id": recordIri("Email", "b"),
-				"@type": "Email",
-				id: "b",
-				accessLevel: Access.private,
-				messageId: "b",
-				folder: "Sent",
-				[STALE_FIELD]: { unread: STALENESS_UNREAD.heldCopy },
-			},
-		]);
+		const sent = {
+			"@id": recordIri("Email", "b"),
+			"@type": "Email",
+			id: "b",
+			accessLevel: Access.private,
+			messageId: "b",
+			folder: "Sent",
+			[STALE_FIELD]: { unread: STALENESS_UNREAD.heldCopy },
+		};
+		const inSent = hasValue("folder", "Sent");
+		for (const expression of [inSent, manchesterOf(inSent)])
+			expect((await queryGraph({ label: "Email", accessLevel: AccessQuery.all, expression, bound: pageBound(PAGE_ROWS) })).vertices).toEqual([sent]);
 	});
 
 	it("reports the failure for a type the site never declared, rather than an empty list", async () => {
