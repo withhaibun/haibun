@@ -8,9 +8,9 @@ import { CRITERION_CLASS, recordCriterionAddress, type TCriterion } from "../../
 import { VERDICT, type TVerdict } from "../../domains/protocol.js";
 import type { TIndividualAddress } from "../../domains/references.js";
 import type { TSourceLink } from "../../domains/source-link.js";
-import type { TSuiteFeature } from "../domains/suite.js";
+import { featureOfTestId, featureTestId, type TSuiteFeature } from "../domains/suite.js";
 import type { TCriteriaVerdicts } from "../domains/task-state.js";
-import { featureOfTestId, featureTestId, latestFeatures } from "./suite-runs.js";
+import { latestFeatures } from "./suite-runs.js";
 
 /** What a unification lists that its criteria are drawn from: its waypoints and watched statements with their verdicts, and the runs of its
  *  suite's features. */

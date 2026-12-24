@@ -8,7 +8,8 @@ import { LIFECYCLE_STAGE, RECORDED_STATUS, STATUS, VERDICT_MARK, type TRecordedS
 import { READING } from "@haibun/core/lib/steps/domains/stepper.js";
 import type { AccessLevel } from "@haibun/core/lib/domains/access-levels.js";
 import { WAYFARE_STEPPER } from "@haibun/core/lib/steps/domains/waypoint-call.js";
-import { causeInfo, featureTestId } from "@haibun/core/lib/records/derivations/suite-runs.js";
+import { causeInfo } from "@haibun/core/lib/records/derivations/suite-runs.js";
+import { featureTestId } from "@haibun/core/lib/records/domains/suite.js";
 import type { TCause } from "@haibun/core/lib/actuality/domains/feature-trace.js";
 import { ACTUALITY_PRINCIPAL } from "@haibun/core/lib/steps/domains/contract.js";
 

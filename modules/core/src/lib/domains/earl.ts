@@ -70,6 +70,9 @@ export const EARL_LABEL = {
 	assertionSet: ASSERTION_SET_LABEL,
 } as const;
 
+/** The domain of a test case. */
+export const TEST_CASE_DOMAIN = "earl-test-case";
+
 /** The kinds of test case, each stated by the writer of its assertion: a waypoint's proof, a statement a subscriber watches, a feature of a
  *  config's run, the claim a record states, a record's quorum, and a check an assertor names by its own id, such as an accessibility rule. */
 export const TEST_CASE_KIND = { waypoint: "Waypoint", watchedStatement: "WatchedStatement", feature: "Feature", claim: "Claim", quorum: "Quorum", check: "Check" } as const;
@@ -321,7 +324,7 @@ export const earlDomainDefinitions: TDomainDefinition[] = [
 	}),
 	declareDomain({
 		noun: { singular: "test case", plural: "test cases" },
-		selectors: ["earl-test-case"],
+		selectors: [TEST_CASE_DOMAIN],
 		schema: TestCaseSchema,
 		description: "A test a subject is checked against, such as an accessibility rule, with the criteria it checks and where its guidance can be found.",
 		topology: {

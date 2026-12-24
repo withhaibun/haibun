@@ -31,7 +31,7 @@ import { evidenceAgainst } from "./adapters/actualities.js";
 import { planOf } from "./pipelines/plan-features.js";
 import { aCheckout, recordRunIn, verifiedIn } from "./test/recorded-runs.js";
 import { existsSync } from "node:fs";
-import { earlDomainDefinitions } from "@haibun/core/lib/domains/earl.js";
+import { earlDomainDefinitions, waypointTestCase } from "@haibun/core/lib/domains/earl.js";
 import { readDeclarationsOf } from "@haibun/core/lib/records/derivations/read-records.js";
 import { Access } from "@haibun/core/lib/domains/resources.js";
 import { principalDomainDefinition } from "@haibun/core/lib/domains/resource-domains.js";
@@ -47,7 +47,7 @@ import { getStepperOptionName } from "@haibun/core/lib/domains/util.js";
 import { QuadStore, newStoreChain } from "@haibun/core/lib/quad-store.js";
 import { inCall, RUN_AUTHORITY, runAuthorizedWith, runBefore, stepAttributedTo } from "@haibun/core/lib/domains/capability-context.js";
 import { SUPERVISOR_CAPABILITIES, runDomainDefinitions } from "./domains/run.js";
-import { RUN_DOMAIN } from "@haibun/core/lib/records/domains/suite.js";
+import { RUN_DOMAIN, featureTestId, notFeatureTestIdSaid } from "@haibun/core/lib/records/domains/suite.js";
 import { DomainKeySchema } from "@haibun/core/lib/domains/domains.js";
 import { TEST_STEP } from "@haibun/core/lib/test/test-step.js";
 import { WRITE_VERB, type TNode } from "@haibun/core/lib/records/domains/unit.js";
@@ -214,6 +214,14 @@ describe("the test-runner agent's limits", () => {
 		expect(second.ok, "the agent can't report which of two concurrent test runs failed").toBe(false);
 		expect(second.errorMessage).toContain(testRunInFlightStatement("polymorphic"));
 		expect(h.stepper.usage().runs).toBe(1);
+	});
+
+	it("runs the feature a test case names in the config that declares it, and refuses a test case that isn't a feature's", async () => {
+		const [config, path] = ["tests/config.json", "/features/one.feature"];
+		const runCase = (id: string) => h.asRun(async () => h.stepper.steps.runTestCase.action({ test: { id } }));
+		expect(await runCase(featureTestId(config, path))).toMatchObject({ ok: true, products: { filter: path } });
+		const { id } = waypointTestCase("Opened");
+		await expect(runCase(id)).rejects.toThrow(notFeatureTestIdSaid(id));
 	});
 
 	const [one, two] = ["/features/one.feature", "/features/two.feature"];

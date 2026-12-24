@@ -4,8 +4,7 @@ import { UNIFICATION_PARAM } from "../../domains/elements.js";
 import { planAddress, producersOf, testsRunsOf } from "./unification-plan.js";
 import { DOMAIN_FILE_PATH, DomainKeySchema } from "@haibun/core/lib/domains/domains.js";
 import { EARL_LABEL, TEST_CASE_KIND } from "@haibun/core/lib/domains/earl.js";
-import { RUN_DOMAIN } from "@haibun/core/lib/records/domains/suite.js";
-import { featureTestId } from "@haibun/core/lib/records/derivations/suite-runs.js";
+import { RUN_DOMAIN, featureTestId } from "@haibun/core/lib/records/domains/suite.js";
 import { StepMethodSchema } from "@haibun/core/lib/steps/domains/step-method.js";
 import type { TStepDefinition } from "@haibun/core/lib/steps/domains/step-discovery.js";
 

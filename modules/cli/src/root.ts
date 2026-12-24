@@ -100,17 +100,17 @@ export const resultsOf = async (directory: string): Promise<TRecordedResult[]> =
 // C-DECISION: a page names a config by its source address, `/source/<package>/<path>`, since a record of a run doesn't state a path of the host.
 /** The file or directory a base names: by its path from `from`, by a package's export, which is found from `from` as Node finds a package, or by
  *  its source address below `SOURCES_PATH`, as a record of a run names its config, which names a file of the working directory's checkout, or
- *  the path of a config no package holds, from the top of that checkout or from `from`. */
+ *  the path of a config no package holds, from the top of that checkout or from `from`. An address that names none of these is a path of the
+ *  host, which is read last, since Node's permission model refuses a look at a path this process wasn't granted. */
 export function locatedBase(named: string, from: string): string {
 	if (namesPackage(named)) return supervisorPorts.fs.packageLocation(named, from);
-	if (!named.startsWith(SOURCES_PATH) || supervisorPorts.fs.existsSync(named)) return path.resolve(from, named);
+	if (!named.startsWith(SOURCES_PATH)) return path.resolve(from, named);
 	const stated = named.slice(SOURCES_PATH.length);
 	const source = sourceNamed(stated);
 	const checkouts = checkoutsOf([]);
-	const held = source === undefined ? undefined : fileOfSource(source, checkouts);
-	if (held !== undefined) return held;
 	const segments = stated.split("/").map((segment) => segmentText(segment) ?? segment);
-	return [...checkouts].map((top) => path.resolve(top, ...segments)).find((file) => supervisorPorts.fs.existsSync(file)) ?? path.resolve(from, ...segments);
+	const held = source === undefined ? undefined : fileOfSource(source, checkouts);
+	return held ?? [...checkouts, from].map((top) => path.resolve(top, ...segments)).find((file) => supervisorPorts.fs.existsSync(file)) ?? path.resolve(from, named);
 }
 
 /** The config `named` names from `from`, as `locatedBase` finds it: a config's own file, or the config.json of a directory. */

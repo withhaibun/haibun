@@ -6,6 +6,7 @@
 import * as z from "zod";
 import { CauseSchema } from "../../actuality/domains/feature-trace.js";
 import { EarlOutcomeSchema } from "../../domains/earl.js";
+import { SOURCES_PATH } from "../../domains/served-paths.js";
 
 /** The key whose presence makes a JSON file a suite. Any other JSON file a command line names first is a config. */
 export const SUITE_KEY = "configs";
@@ -23,6 +24,30 @@ export const SuiteSchema = z.object({ $schema: z.string().optional(), descriptio
 /** The domains of a run's name, its feature filter, and the products that starting, reading and stopping a run of a config's features
  *  return, by which a page finds the step that runs a test case's feature. */
 export const RUN_DOMAIN = { started: "run-started", read: "run-read", stopped: "run-stopped", name: "run-name", featureFilter: "feature-filter" } as const;
+
+/** The separator between a config's id and a feature's path in the id of the feature's test case. A config's id holds none, since its segments are encoded. */
+export const FEATURE_TEST_SEPARATOR = "#";
+
+/** The id of the test case of the feature at `path` in a run of the config whose test subject's id is `config`: one path names a feature in each config. */
+export const featureTestId = (config: string, path: string): string => `${config}${FEATURE_TEST_SEPARATOR}${path}`;
+
+/** Why `id` doesn't name a feature's test case. */
+export const notFeatureTestIdSaid = (id: string): string =>
+	`${id} isn't the id of a feature's test case: it holds no ${FEATURE_TEST_SEPARATOR} between a config's id and a feature's path`;
+
+/** The config's id and the feature's path `id` names, as `featureTestId` states them. */
+export function featureOfTestId(id: string): { readonly config: string; readonly path: string } {
+	const at = id.indexOf(FEATURE_TEST_SEPARATOR);
+	if (at < 0) throw new Error(notFeatureTestIdSaid(id));
+	return { config: id.slice(0, at), path: id.slice(at + FEATURE_TEST_SEPARATOR.length) };
+}
+
+/** What names a run of the features at `paths` of the config whose test subject's id is `config`: the config by its source address, and the
+ *  filter that selects each feature by its path. */
+export const runOfFeatures = (config: string, paths: readonly string[]): { readonly where: string; readonly filter: string } => ({
+	where: `${SOURCES_PATH}${config}`,
+	filter: paths.join(","),
+});
 
 /** A feature of a config's run: the config by the id of its test subject, the feature's path and name, the source of its file where a package
  *  holds it, how it ended (`untested` where a run skipped it),

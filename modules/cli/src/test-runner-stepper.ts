@@ -40,12 +40,13 @@ import { recordTime } from "@haibun/core/lib/actuality/domains/record-time.js";
 import { PRINCIPAL_LABEL, SEQ_PATH_LABEL } from "@haibun/core/lib/domains/resources.js";
 import { recordChange } from "@haibun/core/lib/steps/domains/contract.js";
 import { RunFailureSchema, SUPERVISOR_CAPABILITIES, TEST_RUN, runDomainDefinitions, runReadSchema, runStartedSchema } from "./domains/run.js";
-import { RUN_DOMAIN } from "@haibun/core/lib/records/domains/suite.js";
+import { RUN_DOMAIN, featureOfTestId, runOfFeatures } from "@haibun/core/lib/records/domains/suite.js";
 import { bareMethodName, hostOfMethodName, hostScopedMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
 import { runRegistry } from "@haibun/core/lib/step-registry.js";
 import { isLevelEnd } from "@haibun/core/lib/actuality/machines/actuality.js";
 import { locatedConfig, ownEvidencePorts } from "./root.js";
-import { DOMAIN_FILE_PATH } from "@haibun/core/lib/domains/domains.js";
+import { DOMAIN_FILE_PATH, refDomainKey } from "@haibun/core/lib/domains/domains.js";
+import { earlDomainDefinitions, TEST_CASE_DOMAIN } from "@haibun/core/lib/domains/earl.js";
 import { declareSteps } from "@haibun/core/lib/steps/domains/stepper.js";
 import { declareDomain } from "@haibun/core/lib/domains/declared-at.js";
 import { FORKS_HAIBUN } from "./domains/permission.js";
@@ -239,6 +240,7 @@ export default class TestRunnerStepper extends AStepper implements IHasOptions, 
 		getConcerns: () => ({
 			phrases: {
 				runTest: "run the tests",
+				runTestCase: "run the test",
 				runAllTests: "run all the tests",
 				readTestRun: "read the test run",
 				testRunPassed: "the test run has passed",
@@ -250,6 +252,7 @@ export default class TestRunnerStepper extends AStepper implements IHasOptions, 
 			},
 			domains: [
 				...runDomainDefinitions,
+				...earlDomainDefinitions,
 				declareDomain({ selectors: [DOMAIN_TEST_RUN_READ], schema: TestRunReadSchema, description: "A test run's output since the last read, and its status" }),
 				declareDomain({
 					selectors: [DOMAIN_TEST_RUN_EXAMINED],
@@ -336,6 +339,19 @@ export default class TestRunnerStepper extends AStepper implements IHasOptions, 
 				// so the resolver offers starting a test run as a step.
 				contract: { products: RUN_DOMAIN.started, changes: [recordChange(PRINCIPAL_LABEL)] },
 				action: async ({ where, filter }) => await this.askedToRun(where, filter),
+			},
+			runTestCase: {
+				processGrants: FORKS_HAIBUN,
+				gwta: `run the test {test: ${refDomainKey(TEST_CASE_DOMAIN)}}`,
+				capability: SUPERVISOR_CAPABILITIES.run,
+				description:
+					"Start a test run of the feature a test case names, in the config that declares it, so a view that shows the test case runs it again from there. The limits of a test run of named features apply. A test case that isn't a feature's, such as a waypoint's, is refused.",
+				contract: { products: RUN_DOMAIN.started, changes: [recordChange(PRINCIPAL_LABEL)] },
+				action: async ({ test }) => {
+					const { config, path } = featureOfTestId(test.id);
+					const { where, filter } = runOfFeatures(config, [path]);
+					return await this.askedToRun(where, filter);
+				},
 			},
 			runAllTests: {
 				processGrants: FORKS_HAIBUN,

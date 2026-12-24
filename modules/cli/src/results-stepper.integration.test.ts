@@ -17,7 +17,7 @@ import { MAX_PAGE_ROWS } from "@haibun/core/lib/domains/hypermedia.js";
 import { RECORDED_STATUS, VERDICT, type TRecordedStatus } from "@haibun/core/lib/domains/protocol.js";
 import { readUpTo } from "@haibun/core/lib/records/pipelines/record-reads.js";
 import { readSuiteRuns } from "@haibun/core/lib/records/pipelines/suite-runs.js";
-import { featureTestId } from "@haibun/core/lib/records/derivations/suite-runs.js";
+import { featureTestId } from "@haibun/core/lib/records/domains/suite.js";
 import { taskStatesPorts } from "@haibun/core/lib/records/root.js";
 import { failWithDefaults, passWithDefaults } from "@haibun/core/lib/test/lib.js";
 import { testTempDir } from "@haibun/core/lib/test/temp-dir.js";

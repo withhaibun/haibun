@@ -15,7 +15,7 @@ import {
 } from "./shu-unification.js";
 import { noPathSaid, producedDirectlySaid } from "../derivations/unification-plan.js";
 import { DOMAIN_FILE_PATH } from "@haibun/core/lib/domains/domains.js";
-import { RUN_DOMAIN } from "@haibun/core/lib/records/domains/suite.js";
+import { RUN_DOMAIN, featureTestId } from "@haibun/core/lib/records/domains/suite.js";
 import { productsMismatchPrefix } from "./shu-element.js";
 import { installConduit, pagePreferences } from "../root.js";
 import { clearStoredFields, stepsShown, TestConduit, setupShuTest, type TShuTestHandle } from "../../test/setup.js";
@@ -58,7 +58,6 @@ import { EARL_LABEL, EARL_OUTCOME, TEST_CASE_KIND, type TEarlOutcome, watchedTes
 import { CAUSE, causeSaid as featureCauseSaid } from "@haibun/core/lib/actuality/domains/feature-trace.js";
 import type { TSuiteFeature } from "@haibun/core/lib/records/domains/suite.js";
 import { badgeSaid } from "./state-badge.js";
-import { featureTestId } from "@haibun/core/lib/records/derivations/suite-runs.js";
 import { quadObservation } from "@haibun/core/lib/steps/domains/quad-types.js";
 import { EARL, EARL_TEST_CASE, EARL_TEST_REQUIREMENT, SCHEMA_HAS_PART, expandedIri } from "@haibun/core/lib/domains/vocabularies.js";
 

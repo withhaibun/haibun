@@ -597,9 +597,9 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 					if (named !== undefined) return actionNotOK(`start run: ${named}`);
 					const { dir, config, bases } = configIn("start run", where);
 					const runHost = standing ? hostId : DEFAULT_HOST_ID;
-					// A run's starting directory determines how its relative paths resolve, so the caller passes it. An empty `from` uses this
-					// process's directory.
-					const cwd = from ? admittedPlace("start run", from, locatedBase(from, process.cwd())) : process.cwd();
+					// A run's starting directory determines how its relative paths resolve, so the caller passes it, or the config whose directory it
+					// is. An empty `from` uses this process's directory.
+					const cwd = from ? admittedPlace("start run", from, path.dirname(locatedConfig(from, process.cwd()))) : process.cwd();
 					// A port above zero makes a run addressable. A standing run also gets STAY, so its endpoint stays up after its features finish.
 					// Port 0 leaves a run on the ports its features declare. A feature that asserts a default port needs port 0. A run that isn't
 					// standing ends when its features end.

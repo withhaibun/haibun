@@ -10,7 +10,7 @@ import { SAVED_DECLARATION_LABEL } from "../domains/saved-declaration.js";
 import { sourcePathOf } from "../domains/source-link.js";
 import { stepRecordOf } from "../actuality/domains/seq-path.js";
 import { bodyDigestOf } from "../records/derivations/bodies.js";
-import { featureTestId } from "../records/derivations/suite-runs.js";
+import { featureTestId } from "../records/domains/suite.js";
 import type { TStatedFields } from "./every-type.js";
 
 /** The principal that writes a record of every type, which the Principal's record is of. */

@@ -5,7 +5,8 @@ import { WAYPOINT_NAMESPACE } from "../../domains/vocabularies.js";
 import { EARL_LABEL } from "../../domains/earl.js";
 import { referenceTo } from "../domains/unit.js";
 import { SEQ_PATH_LABEL } from "../../domains/record-labels.js";
-import { assertionResultMissingRefusal, causeInfo, featureOfTestId, featureTestId, latestFeatures, notFeatureTestIdSaid, suiteRunsOf } from "./suite-runs.js";
+import { assertionResultMissingRefusal, causeInfo, latestFeatures, suiteRunsOf } from "./suite-runs.js";
+import { featureOfTestId, featureTestId, notFeatureTestIdSaid } from "../domains/suite.js";
 
 const A = "suite/a/config.json";
 const B = "suite/b/config.json";

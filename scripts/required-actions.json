@@ -141,6 +141,7 @@
 	"TestRunnerStepper.readTestRun": "Instance:read",
 	"TestRunnerStepper.runAllTests": "Instance:run",
 	"TestRunnerStepper.runTest": "Instance:run",
+	"TestRunnerStepper.runTestCase": "Instance:run",
 	"TestRunnerStepper.stopTestRun": "Instance:stop",
 	"TestRunnerStepper.testRunPassed": "Instance:read",
 	"UrakataStepper.forgetUrakata": "UrakataStepper:forgetUrakata",

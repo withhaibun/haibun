@@ -3,14 +3,12 @@
  * waypoint's ensure are offered from, else the goal of the record's type, through which the reasoner plans the steps that produce one.
  * A requirement's tests run through the step that starts a run of a config's features.
  */
-import { SOURCES_PATH } from "@haibun/core/lib/domains/served-paths.js";
 import { UNIFICATION_PARAM } from "../../domains/elements.js";
 import { DOMAIN_FILE_PATH } from "@haibun/core/lib/domains/domains.js";
 import { TEST_CASE_KIND } from "@haibun/core/lib/domains/earl.js";
 import type { TCriterion, TForwardAffordance } from "@haibun/core/lib/domains/goal-resolution.js";
 import type { TStepMethod } from "@haibun/core/lib/steps/domains/step-method.js";
-import { RUN_DOMAIN } from "@haibun/core/lib/records/domains/suite.js";
-import { featureOfTestId } from "@haibun/core/lib/records/derivations/suite-runs.js";
+import { RUN_DOMAIN, featureOfTestId, runOfFeatures } from "@haibun/core/lib/records/domains/suite.js";
 import type { TStepDefinition } from "@haibun/core/lib/steps/domains/step-discovery.js";
 
 /** The address in the Unification view that plans a path to the record `plan`, a typed CURIE: its criterion, else its type's goal; or
@@ -61,15 +59,11 @@ export function testsRunsOf(tests: readonly Pick<TCriterion, "kind" | "record">[
 	};
 	const features = tests.flatMap(({ kind, record }) => (kind === TEST_CASE_KIND.feature && record !== undefined ? [featureOfTestId(record.id)] : []));
 	const configs = [...new Set(features.map(({ config }) => config))];
-	return configs.map((config) => ({
-		config,
-		method: runner.method,
-		args: {
-			[paramOf(DOMAIN_FILE_PATH)]: `${SOURCES_PATH}${config}`,
-			[paramOf(RUN_DOMAIN.featureFilter)]: features
-				.filter((feature) => feature.config === config)
-				.map(({ path }) => path)
-				.join(","),
-		},
-	}));
+	return configs.map((config) => {
+		const { where, filter } = runOfFeatures(
+			config,
+			features.filter((feature) => feature.config === config).map(({ path }) => path),
+		);
+		return { config, method: runner.method, args: { [paramOf(DOMAIN_FILE_PATH)]: where, [paramOf(RUN_DOMAIN.featureFilter)]: filter } };
+	});
 }

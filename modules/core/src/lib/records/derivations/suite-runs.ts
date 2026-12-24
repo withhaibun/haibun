@@ -7,24 +7,7 @@ import { CauseSchema, type TCause } from "../../actuality/domains/feature-trace.
 import { EARL_ASSERTION_EDGE, EarlOutcomeSchema } from "../../domains/earl.js";
 import { WAYPOINT_NAMESPACE } from "../../domains/vocabularies.js";
 import { referencedIds } from "../domains/unit.js";
-import type { TSuiteFeature, TSuiteRuns } from "../domains/suite.js";
-
-/** The separator between a config's id and a feature's path in the id of the feature's test case. A config's id holds none, since its segments are encoded. */
-export const FEATURE_TEST_SEPARATOR = "#";
-
-/** The id of the test case of the feature at `path` in a run of the config whose test subject's id is `config`: one path names a feature in each config. */
-export const featureTestId = (config: string, path: string): string => `${config}${FEATURE_TEST_SEPARATOR}${path}`;
-
-/** Why `id` doesn't name a feature's test case. */
-export const notFeatureTestIdSaid = (id: string): string =>
-	`${id} isn't the id of a feature's test case: it holds no ${FEATURE_TEST_SEPARATOR} between a config's id and a feature's path`;
-
-/** The config's id and the feature's path `id` names, as `featureTestId` states them. */
-export function featureOfTestId(id: string): { readonly config: string; readonly path: string } {
-	const at = id.indexOf(FEATURE_TEST_SEPARATOR);
-	if (at < 0) throw new Error(notFeatureTestIdSaid(id));
-	return { config: id.slice(0, at), path: id.slice(at + FEATURE_TEST_SEPARATOR.length) };
-}
+import { FEATURE_TEST_SEPARATOR, featureTestId, type TSuiteFeature, type TSuiteRuns } from "../domains/suite.js";
 
 /** The refusal of an assertion that links to a result the read didn't return. */
 export const assertionResultMissingRefusal = (assertionId: string): string => `the assertion ${assertionId} links to a result that isn't among the results that were read`;
