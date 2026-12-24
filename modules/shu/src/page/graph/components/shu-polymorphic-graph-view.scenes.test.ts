@@ -9,9 +9,10 @@ import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
 import { SHU_TARGETS } from "../../../domains/concern-targets.js";
 import { SHU_ATTR, SHU_TAG } from "../../../domains/elements.js";
 import { catalogOf, declareRegistry } from "../../../test/catalog-fixture.js";
-import { setupShuTest, stepsShown, type TShuTestHandle, mounted, refusalsIn } from "../../../test/setup.js";
+import { setupShuTest, stepsShown, type TShuTestHandle, mounted, nextTask, refusalsIn } from "../../../test/setup.js";
 import type { ShuRefusal } from "../../components/shu-refusal.js";
 import { SCENE_PARAM } from "../../derivations/address.js";
+import { hashParam } from "../../controllers/hash-controller.js";
 import { CLUSTERED_READ } from "../domains/snapshot.js";
 import { SAVES_A_SCENE, sceneUnoffered } from "../controllers/scenes-controller.js";
 import "./shu-polymorphic-graph-view.js";
@@ -34,6 +35,7 @@ const stepOf = (stepName: string) => ({ method: `GraphStepper-${stepName}`, step
 const QUERY = stepOf("graphQuery").method;
 const SAVE = stepOf(SAVES_A_SCENE).method;
 const NIGHT = "night-shift";
+const DAY = "day-shift";
 const REFUSED = "the store has no room for the read";
 
 describe("the graph view's saved scenes", () => {
@@ -41,17 +43,25 @@ describe("the graph view's saved scenes", () => {
 	let refused: string | undefined;
 	let saved: string[];
 	let asked: string[];
+	/** What the next read of the saved scenes waits for before it returns, where a case holds it. */
+	let waits: Promise<void> | undefined;
 	let view: LitElement;
 
 	beforeEach(() => {
 		refused = undefined;
 		saved = [];
 		asked = [];
+		waits = undefined;
 		handle = setupShuTest({
 			dispatch: (method, params) => {
 				asked.push(method);
 				if (refused === method) throw new Error(REFUSED);
-				if (method === QUERY) return { vertices: saved.map((id) => ({ id, state: "{}" })), total: saved.length, saturated: false };
+				if (method === QUERY) {
+					const read = { vertices: saved.map((id) => ({ id, state: "{}" })), total: saved.length, saturated: false };
+					const waited = waits;
+					waits = undefined;
+					return waited === undefined ? read : waited.then(() => read);
+				}
 				if (method === SAVE) saved.push((params.data as { id: string }).id);
 				return { quads: [], clusters: [], taskStates: { tasks: [] } };
 			},
@@ -105,6 +115,27 @@ describe("the graph view's saved scenes", () => {
 		saveAs(NIGHT);
 		await vi.waitFor(() => expect(offered()).toContain(NIGHT));
 		expect(view.getAttribute(SHU_ATTR.SCENE)).toBe(NIGHT);
+	});
+
+	it("shows the scene a reader picked last, where the read for an earlier pick ends after it", async () => {
+		saved = [NIGHT, DAY];
+		await openScenes();
+		await vi.waitFor(() => expect(offered()).toContain(DAY));
+		const pick = (name: string): void => {
+			const picker = drawn<HTMLSelectElement>(SHU_TARGETS["polymorphic-scene-picker"]);
+			if (picker === null) throw new Error("the view offers no scene to pick");
+			picker.value = name;
+			picker.dispatchEvent(new Event("change"));
+		};
+		const earlier = Promise.withResolvers<void>();
+		waits = earlier.promise;
+		pick(NIGHT);
+		await vi.waitFor(() => expect(waits, "the read for the earlier pick is under way").toBeUndefined());
+		pick(DAY);
+		await vi.waitFor(() => expect(view.getAttribute(SHU_ATTR.SCENE)).toBe(DAY));
+		earlier.resolve();
+		await nextTask();
+		expect([view.getAttribute(SHU_ATTR.SCENE), hashParam(SCENE_PARAM)]).toEqual([DAY, DAY]);
 	});
 
 	it("draws the refusal of a save under the scenes' target, and doesn't state that it shows the scene", async () => {

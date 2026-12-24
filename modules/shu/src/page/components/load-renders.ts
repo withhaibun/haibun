@@ -27,7 +27,7 @@ export const callRefusalTpl = ({ refusal, approval }: StepCallController, target
 	refusal === undefined ? nothing : refusalTpl(refusal, { target, approval });
 
 /** The refusal of a read again, above what the view still shows of an earlier read. */
-export const readEarlierTpl = (refusal: TPageRefusal): TemplateResult => emptyState({ message: READ_EARLIER, next: refusalTpl(refusal) });
+export const readEarlierTpl = (refusal: TPageRefusal, target?: string): TemplateResult => emptyState({ message: READ_EARLIER, next: refusalTpl(refusal, { target }) });
 
 /** The read `load`: a wait that states `reading`, what `completed` draws of what the read completed with, and its refusal. */
 export const loadTpl = <T>(
@@ -38,8 +38,9 @@ export const loadTpl = <T>(
 ): TemplateResult =>
 	html`${load.missed === undefined ? nothing : readEarlierTpl(load.missed)}${load.render<unknown>({ pending, running: () => (inLine ? waitingInLineTpl : waitingTpl)(html`${reading}…`), completed, failed })}`;
 
-/** The refusal of the read `load`, for a view that draws what the read returns elsewhere, and nothing where the last read wasn't refused. */
-export function loadRefusalTpl<T>({ missed, state }: LoadController<T>): TemplateResult | typeof nothing {
-	if (missed !== undefined) return readEarlierTpl(missed);
-	return state.status === LOAD_STATUS.FAILED ? refusalTpl(state.refusal) : nothing;
+/** The refusal of the read `load`, for a view that draws what the read returns elsewhere, under the page target `target` where the view names one, and
+ *  nothing where the last read wasn't refused. */
+export function loadRefusalTpl<T>({ missed, state }: LoadController<T>, target?: string): TemplateResult | typeof nothing {
+	if (missed !== undefined) return readEarlierTpl(missed, target);
+	return state.status === LOAD_STATUS.FAILED ? refusalTpl(state.refusal, { target }) : nothing;
 }

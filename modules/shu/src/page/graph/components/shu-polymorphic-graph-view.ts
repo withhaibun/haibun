@@ -220,7 +220,7 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 	/** The save of this view as the scene `#saving` names, whose end shows that scene and reads the saved scenes again. */
 	readonly #save = new StepCallController(this, ({ ok }) => {
 		if (!ok) return;
-		this.#showsScene(this.#saving, this.captureSceneState());
+		this.#showsScene({ id: this.#saving, state: this.captureScene() });
 		void this.#scenes.refresh();
 	});
 	#saving = "";
@@ -228,8 +228,18 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 	private activeScene = "";
 	/** The options of this view the active scene states, which a change moves the view away from the scene. */
 	private sceneOptions: ReadonlySet<string> = new Set();
-	/** Why the page didn't return to the scene its reader or its address named last. */
-	#returnRefused: TPageRefusal | undefined;
+	/** The name of the scene the view returns to, which its reader or its address named last. */
+	#returnTo = "";
+	/** The return to that scene. Naming another scene replaces a return under way, so the view shows the scene named last. */
+	readonly #return = new LoadController<TScene>(
+		this,
+		() => readScene(this.#returnTo, "polymorphic: return to a saved scene"),
+		(read) => {
+			if (!read.ok) return;
+			this.applyScene(read.value.state);
+			this.#showsScene(read.value);
+		},
+	);
 	/** The refusal of the last reschedule a reader dragged, shown on the status line; null when the last one was written. */
 	private rescheduleRefusal: TPageRefusal | null = null;
 
@@ -392,41 +402,31 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 		await this.#save.call(call.value.method, call.value.params, SCENE_REFUSAL);
 	}
 
-	/** States that this view shows the scene `name`, whose options are `options`, on the element and in the page's address. */
-	#showsScene(name: string, options: Record<string, unknown>): void {
-		this.#returnRefused = undefined;
-		this.activeScene = name;
-		this.sceneOptions = new Set(Object.keys(options));
-		this.setAttribute(SHU_ATTR.SCENE, name);
-		if (!this.usesExternalData) mergeHashParams({ [SCENE_PARAM]: name }, HASH_WRITE.replacement);
+	/** States that this view shows `scene`, on the element and in the page's address. The return holds the scene, which ends a return under way,
+	 *  and a level the reader chooses later doesn't return the view to it. */
+	#showsScene(scene: TScene): void {
+		this.#return.hold(scene);
+		this.activeScene = scene.id;
+		this.sceneOptions = new Set(Object.keys(scene.state[this.localName] ?? {}));
+		this.setAttribute(SHU_ATTR.SCENE, scene.id);
+		if (!this.usesExternalData) mergeHashParams({ [SCENE_PARAM]: scene.id }, HASH_WRITE.replacement);
 	}
 
 	/** The scene the address names, which the view returns to unless it shows that scene or is returning to it. */
 	async #followSceneParam(): Promise<void> {
 		const requested = hashParam(SCENE_PARAM);
-		if (requested === undefined || requested === this.activeScene || requested === this.#returningTo) return;
-		this.#returningTo = requested;
-		try {
-			await this.applySavedScene(requested);
-		} finally {
-			this.#returningTo = undefined;
-		}
+		if (requested === undefined || requested === this.activeScene || (this.#return.running && requested === this.#returnTo)) return;
+		await this.applySavedScene(requested);
 	}
-	#returningTo: string | undefined;
 
 	/** Return this view to the scene saved under a name. The view states which scene it shows once the return has landed, and
 	 *  doesn't state one while the return is under way, so a reader (or a step) reads that the return landed. */
 	private async applySavedScene(name: string): Promise<void> {
 		if (!name) return;
+		this.#returnTo = name;
 		this.activeScene = "";
 		this.removeAttribute(SHU_ATTR.SCENE);
-		const scene = await readScene(name, "polymorphic: return to a saved scene");
-		if (!scene.ok) {
-			this.#returnRefused = noteReadAgain(scene.refusal, () => void this.applySavedScene(name));
-			return this.requestUpdate();
-		}
-		this.applyScene(scene.value.state);
-		this.#showsScene(name, scene.value.state[this.localName] ?? {});
+		await this.#return.run();
 	}
 
 	/** Reads the saved scenes where their controls are open. A view whose caller feeds its graph doesn't read the store. */
@@ -520,7 +520,7 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 					${this.readRefusalsTpl()}
 					${this.refusalShown(taskStatesShown(this.taskStatesRead).refusal)}
 					${this.refusalShown(this.rescheduleRefusal === null ? undefined : this.rescheduleRefusal)}
-					${this.#returnRefused === undefined ? nothing : refusalTpl(this.#returnRefused, { target: SHU_CONCERNS["polymorphic-scene-error"] })}
+					${loadRefusalTpl(this.#return, SHU_CONCERNS["polymorphic-scene-error"])}
 					${callRefusalTpl(this.#save, SHU_CONCERNS["polymorphic-scene-error"])}
 					${this.#drawing.draws ? this.#countsTpl(drawing) : html`<span id="polymorphic-no-adapter" data-concern=${SHU_CONCERNS["polymorphic-no-adapter"]}>${drawing}</span>`}
 					${"refused" in this.latestStep ? this.refusalShown({ error: causeSaid(this.latestStep.refused), remedy: readAgain({ method: RPC_METHOD.CLUSTERED_QUADS as TStepMethod, params: { perTypeLimit: this.cgState.perTypeLimit } }, () => void this.snapshot.refresh()) }) : nothing}
