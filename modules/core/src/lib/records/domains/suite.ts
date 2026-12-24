@@ -5,7 +5,10 @@
  */
 import * as z from "zod";
 import { CauseSchema } from "../../actuality/domains/feature-trace.js";
-import { EarlOutcomeSchema } from "../../domains/earl.js";
+import { EARL_LABEL, EarlOutcomeSchema } from "../../domains/earl.js";
+import { typeCollectionRemedy } from "../../domains/references.js";
+import { REFUSAL_CAUSE } from "../../domains/refusal.js";
+import { CausedRefusal } from "../../transport/domains/rpc-wire.js";
 import { SOURCES_PATH } from "../../domains/served-paths.js";
 
 /** The key whose presence makes a JSON file a suite. Any other JSON file a command line names first is a config. */
@@ -35,10 +38,11 @@ export const featureTestId = (config: string, path: string): string => `${config
 export const notFeatureTestIdSaid = (id: string): string =>
 	`${id} isn't the id of a feature's test case: it holds no ${FEATURE_TEST_SEPARATOR} between a config's id and a feature's path`;
 
-/** The config's id and the feature's path `id` names, as `featureTestId` states them. */
+/** The config's id and the feature's path `id` names, as `featureTestId` states them. Refuses an id of another kind of test case, such as a waypoint's,
+ *  with the remedy that opens the test cases. */
 export function featureOfTestId(id: string): { readonly config: string; readonly path: string } {
 	const at = id.indexOf(FEATURE_TEST_SEPARATOR);
-	if (at < 0) throw new Error(notFeatureTestIdSaid(id));
+	if (at < 0) throw new CausedRefusal({ cause: REFUSAL_CAUSE.invalid, field: "id", issue: notFeatureTestIdSaid(id) }, typeCollectionRemedy(EARL_LABEL.testCase));
 	return { config: id.slice(0, at), path: id.slice(at + FEATURE_TEST_SEPARATOR.length) };
 }
 

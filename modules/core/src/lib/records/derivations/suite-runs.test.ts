@@ -3,6 +3,8 @@ import { CAUSE, type TCause } from "../../actuality/domains/feature-trace.js";
 import { EARL_ASSERTION_EDGE, EARL_OUTCOME } from "../../domains/earl.js";
 import { WAYPOINT_NAMESPACE } from "../../domains/vocabularies.js";
 import { EARL_LABEL } from "../../domains/earl.js";
+import { typeCollectionRemedy } from "../../domains/references.js";
+import { REFUSAL_CAUSE } from "../../domains/refusal.js";
 import { referenceTo } from "../domains/unit.js";
 import { SEQ_PATH_LABEL } from "../../domains/record-labels.js";
 import { assertionResultMissingRefusal, causeInfo, latestFeatures, suiteRunsOf } from "./suite-runs.js";
@@ -88,6 +90,11 @@ describe("featureOfTestId", () => {
 		expect(featureOfTestId(featureTestId(A, "/features/a.feature.ts"))).toEqual({ config: A, path: "/features/a.feature.ts" });
 	});
 	it("throws for an id that names no feature", () => {
-		expect(() => featureOfTestId("waypoint")).toThrow(notFeatureTestIdSaid("waypoint"));
+		expect(() => featureOfTestId("waypoint")).toThrow(
+			expect.objectContaining({
+				refused: { cause: REFUSAL_CAUSE.invalid, field: "id", issue: notFeatureTestIdSaid("waypoint") },
+				remedy: typeCollectionRemedy(EARL_LABEL.testCase),
+			}),
+		);
 	});
 });
