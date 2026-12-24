@@ -50,7 +50,7 @@ export const NO_ARTIFACT_REFUSAL = {
 };
 
 /** What a reader of an artifact reads of its record. */
-const ReadableArtifactSchema = z.object({ [RUN_ARTIFACT_FIELD.id]: z.string(), [RUN_ARTIFACT_FIELD.mediaType]: z.string().optional() });
+const ReadableArtifactSchema = z.object({ [RUN_ARTIFACT_FIELD.id]: z.string(), [RUN_ARTIFACT_FIELD.mediaType]: z.string() });
 
 /** Reads the Artifact record that names the artifact path `path`, in the call in progress, once the records of the artifacts saved before it are
  *  written. Returns undefined where the call may read none. */

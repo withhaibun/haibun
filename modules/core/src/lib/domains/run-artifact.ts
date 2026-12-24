@@ -64,8 +64,8 @@ export const RUN_ARTIFACT_EDGE = {
 export const RunArtifactSchema = PersistedVertexSchema.extend({
 	[RUN_ARTIFACT_FIELD.id]: z.string(),
 	[RUN_ARTIFACT_FIELD.artifactType]: z.string(),
-	[RUN_ARTIFACT_FIELD.path]: z.string().optional(),
-	[RUN_ARTIFACT_FIELD.mediaType]: z.string().optional(),
+	[RUN_ARTIFACT_FIELD.path]: z.string(),
+	[RUN_ARTIFACT_FIELD.mediaType]: z.string(),
 	[RUN_ARTIFACT_FIELD.level]: z.enum(HAIBUN_LOG_LEVELS),
 	[RUN_ARTIFACT_FIELD.generatedAtTime]: z.string(),
 	[RUN_ARTIFACT_FIELD.actuality]: z.string().optional(),

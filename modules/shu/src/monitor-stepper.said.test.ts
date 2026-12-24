@@ -12,8 +12,9 @@ import { storeDeclaring, TEST_LEVELS } from "@haibun/core/lib/test/declared-type
 import { getDefaultWorld } from "@haibun/core/lib/test/lib.js";
 import { asDomainKey, registerDomains } from "@haibun/core/lib/domains/domains.js";
 import { LOG_MESSAGE_FIELD, LOG_MESSAGE_LABEL, logMessageDomainDefinition } from "@haibun/core/lib/domains/log-message.js";
-import { RUN_ARTIFACT_FIELD, RUN_ARTIFACT_LABEL, runArtifactDomainDefinition } from "@haibun/core/lib/domains/run-artifact.js";
-import { HAIBUN_LOG_LEVELS, type THaibunEvent, type TLogEvent } from "@haibun/core/lib/domains/protocol.js";
+import { MEDIA_TYPE } from "@haibun/core/lib/domains/media-types.js";
+import { RUN_ARTIFACT_FIELD, RUN_ARTIFACT_LABEL, runArtifactDomainDefinition, RunArtifactSchema } from "@haibun/core/lib/domains/run-artifact.js";
+import { ArtifactEvent, HAIBUN_LOG_LEVELS, type THaibunEvent, type TLogEvent } from "@haibun/core/lib/domains/protocol.js";
 import { SEQ_PATH_LABEL, AccessQuery } from "@haibun/core/lib/domains/resources.js";
 import { RUN_AUTHORITY, runAuthorizedWith } from "@haibun/core/lib/domains/capability-context.js";
 import { StepRegistry, createStepTool } from "@haibun/core/lib/steps/pipelines/step-registry.js";
@@ -198,6 +199,20 @@ describe("what a run produced, as a record", () => {
 			[RUN_ARTIFACT_FIELD.mediaType]: "image/png",
 			isPartOf: formatRecordName({ actuality: actualityFeatureOf(TAG), path: [0, 1, 2] }),
 		});
+	});
+
+	it("states the path and the media type of each kind of artifact that names a file, as its type requires", async () => {
+		const monitor = monitorOver(store, WARNINGS.IGNORED);
+		const path = "1-1/featn-1/a-file";
+		const kinds = ArtifactEvent.options.flatMap(({ shape }) => ("path" in shape ? [shape.artifactType.value] : []));
+		// A file's event states its media type, and each other kind has one of its own.
+		for (const artifactType of kinds)
+			monitor.onEvent(
+				ArtifactEvent.parse({ id: `0.1.${artifactType}`, timestamp: 1700, kind: "artifact", artifactType, path, mimetype: artifactType === "file" ? MEDIA_TYPE.json : undefined }),
+			);
+		await monitor.ended();
+		const records = (await readUpTo(store, { accessLevel: AccessQuery.all, label: RUN_ARTIFACT_LABEL }, MAX_PAGE_ROWS)).map((record) => RunArtifactSchema.parse(record));
+		expect(records.map(({ artifactType }) => artifactType).sort()).toEqual([...kinds].sort());
 	});
 
 	it("keeps two produced in one millisecond apart", async () => {

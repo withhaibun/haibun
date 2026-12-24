@@ -241,8 +241,6 @@ function producedRow(held: Record<string, unknown>): TActualityRow {
 	const id = made[RUN_ARTIFACT_FIELD.id];
 	const step = stepOf(record, id);
 	const { name, under } = named(id, step);
-	const path = made[RUN_ARTIFACT_FIELD.path];
-	const mediaType = made[RUN_ARTIFACT_FIELD.mediaType];
 	return {
 		kind: "produced",
 		record,
@@ -256,8 +254,8 @@ function producedRow(held: Record<string, unknown>): TActualityRow {
 		level: made[RUN_ARTIFACT_FIELD.level],
 		text: made[RUN_ARTIFACT_FIELD.artifactType],
 		artifactType: made[RUN_ARTIFACT_FIELD.artifactType],
-		...(path === undefined ? {} : { path }),
-		...(mediaType === undefined ? {} : { mediaType }),
+		path: made[RUN_ARTIFACT_FIELD.path],
+		mediaType: made[RUN_ARTIFACT_FIELD.mediaType],
 	};
 }
 

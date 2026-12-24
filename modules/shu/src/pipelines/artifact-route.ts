@@ -63,7 +63,7 @@ export const serveArtifactRoute = (routes: TArtifactRoutes): void =>
 			// A file opened by its address doesn't run a script on the origin that holds a page's key.
 			c.header(POLICY_HEADER, ARTIFACT_POLICY);
 			c.header("Cache-Control", CACHED.unkept);
-			if (artifact.mediaType !== undefined) c.header("Content-Type", artifact.mediaType);
+			c.header("Content-Type", artifact.mediaType);
 			c.header("Content-Length", String(range === undefined ? size : range.end - range.start + 1));
 			if (range !== undefined) c.header("Content-Range", `bytes ${range.start}-${range.end}/${size}`);
 			return c.body(streamOf(held.bytes(range)), range === undefined ? 200 : 206);

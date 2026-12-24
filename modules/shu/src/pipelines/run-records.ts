@@ -54,7 +54,7 @@ export async function recordSaid(world: TWorld, e: Extract<THaibunEvent, { kind:
  * such as a trace of actuality's own machinery, isn't a file actuality produced, and the graph holds it as its own type.
  */
 export async function recordProduced(world: TWorld, e: TArtifactEvent, ordinal: number): Promise<void> {
-	if (!("path" in e) || typeof e.path !== "string") return;
+	if (!("path" in e)) return;
 	const under = underStep(world.tag, e);
 	await world.shared
 		.getStore()
@@ -66,7 +66,7 @@ export async function recordProduced(world: TWorld, e: TArtifactEvent, ordinal: 
 			[RUN_ARTIFACT_FIELD.recordedAtTime]: new Date().toISOString(),
 			[RUN_ARTIFACT_FIELD.artifactType]: e.artifactType,
 			[RUN_ARTIFACT_FIELD.path]: e.path,
-			...(typeof e.mimetype === "string" ? { [RUN_ARTIFACT_FIELD.mediaType]: e.mimetype } : {}),
+			[RUN_ARTIFACT_FIELD.mediaType]: e.mimetype,
 			[RUN_ARTIFACT_FIELD.generatedAtTime]: new Date(e.timestamp).toISOString(),
 			[RUN_ARTIFACT_FIELD.level]: e.level,
 			...(under === undefined ? {} : { [RUN_ARTIFACT_EDGE.isPartOf]: under }),

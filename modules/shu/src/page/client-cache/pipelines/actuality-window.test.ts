@@ -6,6 +6,7 @@ import { itemAt } from "@haibun/core/lib/domains/item-at.js";
 import { MAX_PAGE_ROWS } from "@haibun/core/lib/domains/hypermedia.js";
 import type { QuadStore } from "@haibun/core/lib/quad-store.js";
 import { LOG_MESSAGE_LABEL } from "@haibun/core/lib/domains/log-message.js";
+import { MEDIA_TYPE } from "@haibun/core/lib/domains/media-types.js";
 import { RUN_ARTIFACT_LABEL } from "@haibun/core/lib/domains/run-artifact.js";
 import { SEQ_PATH_LABEL } from "@haibun/core/lib/domains/resources.js";
 import type { THaibunLogLevel } from "@haibun/core/lib/domains/protocol.js";
@@ -287,6 +288,7 @@ describe("following an actuality that is still happening", () => {
 			isPartOf: `${RUN}.0.1.-1`,
 			artifactType: "image",
 			path: "./image/shot.png",
+			mediaType: MEDIA_TYPE.png,
 			level: "trace",
 			generatedAtTime: iso(1001),
 			recordedAtTime: iso(1001),
@@ -325,6 +327,7 @@ describe("following an actuality that is still happening", () => {
 				isPartOf: id,
 				artifactType: "image",
 				path,
+				mediaType: MEDIA_TYPE.png,
 				level: "info",
 				generatedAtTime: iso(1001),
 				recordedAtTime: iso(1001),
