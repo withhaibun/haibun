@@ -8,11 +8,12 @@ import * as z from "zod";
  * The visibility policy for stored resources:
  *   - private: visible only to the resource's owner.
  *   - public: visible to everyone.
- *   - opened: a private resource widened for audit. History keeps the prior state.
+ *   - opened: widened beyond private for each reader allowed opened records, and hidden from a public reader. History keeps the prior state.
  *
  * Query contexts also accept `all`, which means "do not filter by access level". `all` isn't a storage value and
  * applies only at query time.
  */
+// U-DECISION: `opened` is between private and public, so a public reader doesn't read an opened record.
 const ACCESS_LEVELS = ["private", "public", "opened"] as const;
 const ACCESS_QUERY_LEVELS = [...ACCESS_LEVELS, "all"] as const;
 

@@ -17,7 +17,7 @@ import { ShuElement, EmptyStateSchema, type TLinkedData } from "./shu-element.js
 export const ACCESS_LEVEL_MEANING: Readonly<Record<AccessLevel, string>> = {
 	[Access.private]: "Private: only its owner sees it",
 	[Access.public]: "Public: everyone sees it",
-	[Access.opened]: "Opened: once private, now shared",
+	[Access.opened]: "Opened: readers allowed opened records see it, and the public doesn't",
 };
 
 /** The text of a mark whose record doesn't state a level the store reads. */
