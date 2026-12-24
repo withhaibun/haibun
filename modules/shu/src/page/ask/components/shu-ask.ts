@@ -83,6 +83,7 @@ import { actionRef, recordRef, stepRef } from "../../components/shu-ref.js";
 import { reportToRun } from "../../controllers/client-log-controller.js";
 import { embeddedPageView } from "../../controllers/page-cell-controller.js";
 import { embeddedViewLd } from "../../derivations/embedding.js";
+import { MAX_PAGE_ROWS } from "@haibun/core/lib/domains/hypermedia.js";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
 import { readerZone } from "../../derivations/time-format.js";
 import { sessionLabel, type TListedSession } from "../derivations/session-label.js";
@@ -117,12 +118,8 @@ const AUTHORITY_LABEL = "Authority";
 /** The session selector's choice that leaves the conversation, so the next question starts a session. */
 export const NEW_CONVERSATION: TComboboxOption = { value: "new", label: "new conversation" };
 
-/** A page of the models, and how many models actuality offers; a response without a list is a failed read. */
-const CatalogPageSchema = GraphQueryResultSchema.extend({ vertices: z.array(ConversationModelSchema) });
-/** The read that pages through the records of any declared type. */
+/** The read of the records of any declared type. */
 const READS_A_TYPE = "graphQuery";
-/** How many models one read of the catalog requests. */
-const CATALOG_PAGE = 50;
 
 /** What the model catalog's read holds: each target the reader may choose, the conversation target type of each by its id (the
  *  type whose conversation carries a turn to it), and the providers whose models actuality didn't register, as their records state
@@ -130,8 +127,17 @@ const CATALOG_PAGE = 50;
 type TAskCatalog = { models: TConversationModel[]; targetTypeOf: ReadonlyMap<string, string>; providersWithout: { type: string; providers: TConversationProvider[] }[] };
 /** The catalog of a run without a conversation target type or a step that reads one. */
 const EMPTY_CATALOG: TAskCatalog = { models: [], targetTypeOf: new Map(), providersWithout: [] };
-/** A page of the providers the models are grouped under. */
-const ProviderPageSchema = GraphQueryResultSchema.extend({ vertices: z.array(ConversationProviderSchema) });
+
+/** Returns every record of the type `label` the site holds, as `schema` reads it. The site alone is read, since a question is sent to a target the
+ *  site offers, which the graph the page holds may lack. */
+const recordsOnSite = async <T>(label: string, schema: z.ZodType<T>): Promise<T[]> =>
+	(
+		await conduit().follow(
+			reads(requireStep(READS_A_TYPE), { query: { label, accessLevel: AccessQuery.all, bound: pageBound(MAX_PAGE_ROWS) } }),
+			`ask: read the records of ${label}`,
+			GraphQueryResultSchema.extend({ vertices: z.array(schema) }),
+		)
+	).vertices;
 
 /** The type under which the records of the model type `models` are grouped, as that type declares it: the provider
  *  that serves each model. */
@@ -384,13 +390,12 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 		return catalog === undefined ? [] : catalog.models;
 	}
 
-	/** Every target actuality offers, of each conversation target type, each read a page at a time until the pages hold as many as the
-	 *  listing states, with the type of each and the providers whose models actuality didn't register. */
+	/** Every target actuality offers, of each conversation target type, with the type of each and the providers whose models actuality didn't register. */
 	private async readCatalog(): Promise<TAskCatalog> {
 		await getAvailableSteps();
 		const types = conversationTargetTypes();
 		if (types.length === 0 || findStep(READS_A_TYPE)?.callable !== true) return EMPTY_CATALOG;
-		const targets = await Promise.all(types.map(async (type) => ({ type, models: await this.readTargets(type) })));
+		const targets = await Promise.all(types.map(async (type) => ({ type, models: await recordsOnSite(type, ConversationModelSchema) })));
 		return {
 			models: targets.flatMap(({ models }) => models),
 			targetTypeOf: new Map(targets.flatMap(({ type, models }) => models.map((model) => [model.id, type] as const))),
@@ -398,30 +403,10 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 		};
 	}
 
-	/** The targets of `type`, read a page at a time until the pages hold as many as the listing states. */
-	private async readTargets(type: string): Promise<TConversationModel[]> {
-		const models: TConversationModel[] = [];
-		for (;;) {
-			const page = await conduit().follow(
-				reads(requireStep(READS_A_TYPE), { query: { label: type, accessLevel: AccessQuery.all, offset: models.length, bound: pageBound(CATALOG_PAGE) } }),
-				`ask: read the targets of ${type}`,
-				CatalogPageSchema,
-			);
-			models.push(...page.vertices);
-			if (page.vertices.length === 0 || (!page.saturated && models.length >= page.total)) return models;
-		}
-	}
-
 	/** The providers whose models actuality didn't register, read from the records of the type its models are grouped under. */
 	private async readProvidersWithout(models: string): Promise<{ type: string; providers: TConversationProvider[] } | undefined> {
 		const type = providerType(models);
-		if (!type || findStep(READS_A_TYPE)?.callable !== true) return undefined;
-		const page = await conduit().follow(
-			reads(requireStep(READS_A_TYPE), { query: { label: type, accessLevel: AccessQuery.all, offset: 0, bound: pageBound(CATALOG_PAGE) } }),
-			"ask: read the providers",
-			ProviderPageSchema,
-		);
-		return { type, providers: page.vertices.filter((provider) => provider.models === 0) };
+		return type ? { type, providers: (await recordsOnSite(type, ConversationProviderSchema)).filter(({ models }) => models === 0) } : undefined;
 	}
 
 	/** The providers whose models actuality didn't register, each linked to its record, with why. */

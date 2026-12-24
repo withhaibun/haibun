@@ -18,7 +18,7 @@ import { otherBranchesSaid, type TChatMessage } from "./shu-chat-message.js";
 import { anIndividual } from "@haibun/core/lib/conversation/domains/context-patterns.js";
 import { Access, NOTE_LABEL, SEQ_PATH_LABEL } from "@haibun/core/lib/domains/resources.js";
 import { ASSUMING_MODE, EARL_ASSERTION_EDGE, EARL_LABEL, EARL_OUTCOME } from "@haibun/core/lib/domains/earl.js";
-import { EDGE_DIRECTION } from "@haibun/core/lib/quad-types.js";
+import { EDGE_DIRECTION, type TPageBound } from "@haibun/core/lib/quad-types.js";
 import { recordIri } from "@haibun/core/lib/records/derivations/record-iri.js";
 import { CREATE_PARAM } from "../../domains/claims.js";
 import type { TPageRefusal } from "../../domains/refusal.js";
@@ -76,7 +76,7 @@ let holdingKeeps = false;
  *  turn's question as the step starts and its response when it finishes, each named by the turn. */
 const turnSeqPaths: number[][] = [];
 /** What a read of the model catalog returns, given the page it requests, or a promise a case holds open or rejects. */
-let catalog: (page: { offset?: number; limit?: number }) => unknown = () => A_CATALOG;
+let catalog: (query: { bound: TPageBound }) => unknown = () => A_CATALOG;
 /** The running stream's abort signal, how a case streams a piece of the response, and its finish function. */
 const stream: { signal: AbortSignal | undefined; piece: ((text: string) => void) | undefined; finish: (() => void) | undefined } = {
 	signal: undefined,
@@ -119,7 +119,7 @@ function aTurn(params: Record<string, unknown>): DrivenStream {
 
 /** What actuality returns for each step the pane calls. */
 function respond(step: string, params: Record<string, unknown>, link: TLink): unknown {
-	if (step === CHAT_STEP.catalog) return catalog((params as { query: { offset?: number; limit?: number } }).query);
+	if (step === CHAT_STEP.catalog) return catalog((params as { query: { bound: TPageBound } }).query);
 	if (step === CHAT_STEP.keepFile) {
 		const kept = { file: String(params.file), name: String(params.name) };
 		keptFiles.push(kept);
@@ -399,9 +399,9 @@ describe("a turn stopped before actuality records its question", () => {
 });
 
 describe("the model a question is sent to", () => {
-	it("is found past the first page of the catalog, so a stored model choice among many is the one that receives the question", async () => {
+	it("is found among every model of the catalog, so a stored model choice among many is the one that receives the question", async () => {
 		const offered = Array.from({ length: 120 }, (_, at) => ({ id: `openai:model-${at}`, capabilities: { tools: true } }));
-		catalog = ({ offset = 0, limit = 50 }) => ({ vertices: offered.slice(offset, offset + limit), ...counted(offered.length) });
+		catalog = ({ bound }) => ({ vertices: offered.slice(0, bound.limit), ...counted(offered.length) });
 		const { pane } = await aPage();
 		pane.setState({ model: "openai:model-117" });
 		await submit(pane, "what is this");
