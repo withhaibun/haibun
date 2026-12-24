@@ -21,7 +21,9 @@ import { ASSUMING_MODE, EARL_ASSERTION_EDGE, EARL_LABEL, EARL_OUTCOME } from "@h
 import { EDGE_DIRECTION, type TPageBound } from "@haibun/core/lib/quad-types.js";
 import { recordIri } from "@haibun/core/lib/records/derivations/record-iri.js";
 import { CREATE_PARAM } from "../../domains/claims.js";
-import type { TPageRefusal } from "../../domains/refusal.js";
+import { PageRefused, type TPageRefusal } from "../../domains/refusal.js";
+import { pageRefusal } from "../../derivations/refusal.js";
+import { fieldRefusal } from "@haibun/core/lib/domains/refusal-terms.js";
 import { REFUSAL_CAUSE } from "@haibun/core/lib/domains/refusal.js";
 import { individualRemedy } from "@haibun/core/lib/domains/references.js";
 import { A_CATALOG, CHAT_STEP, MODEL_TYPE, RECORD_READ_STEP, answer, captureViewDrawer, chatDispatch, question, readBack } from "./chat-pane.test-fake.js";
@@ -29,7 +31,7 @@ import type { TDriven as Driven } from "../../../test/driven-ask.js";
 import { DrivenStream, STREAM_ABORTED, setupShuTest, type TDispatch, type TShuTestHandle, mounted, refusalsIn, nextTask } from "../../../test/setup.js";
 import "../../components/shu-combobox.js";
 import { ShuActivityHistory } from "../../components/shu-activity-history.js";
-import { AS_BRANCH_OF_TURN, FORK_STARTS_BRANCH, ShuAsk, NEW_CONVERSATION, removeFileLabel } from "./shu-ask.js";
+import { AS_BRANCH_OF_TURN, FORK_STARTS_BRANCH, ShuAsk, NEW_CONVERSATION, fileNotAddedSaid, removeFileLabel } from "./shu-ask.js";
 import { CONVERSATION_OPENING, TURN_IN_FLIGHT } from "../domains/conversation.js";
 import { CARRIES_NOTHING } from "../domains/question-draft.js";
 import {
@@ -78,8 +80,11 @@ const KEPT_TYPE = "KeptFile";
 const keptAs = (name: string) => ({ persistedAs: KEPT_TYPE, id: `added/${name}` });
 /** Each file the pane sent actuality to keep. */
 const keptFiles: Array<{ file: string; name: string }> = [];
-/** The keeps a case holds open, each resolved when the case releases it. A case that doesn't hold keeps leaves it empty. */
+/** The keeps a case holds open, each resolved when the case releases it. */
 const heldKeeps: Array<() => void> = [];
+/** The names of the files whose keep actuality refuses, which a case sets, and why it refuses them. */
+const refusedKeeps = new Set<string>();
+const KEEP_REFUSED = pageRefusal(fieldRefusal("file", "is larger than actuality keeps"));
 /** Whether the keep step holds each keep open until a case releases it. */
 let holdingKeeps = false;
 /** The seqPath each turn the stream starts is given, in order; a turn beyond them is given 0.1.2. Actuality records the
@@ -133,8 +138,11 @@ function respond(step: string, params: Record<string, unknown>, link: TLink): un
 	if (step === CHAT_STEP.keepFile) {
 		const kept = { file: String(params.file), name: String(params.name) };
 		keptFiles.push(kept);
-		if (holdingKeeps) return new Promise((resolve) => heldKeeps.push(() => resolve(keptAs(kept.name))));
-		return keptAs(kept.name);
+		const ended = () => {
+			if (refusedKeeps.has(kept.name)) throw new PageRefused(KEEP_REFUSED);
+			return keptAs(kept.name);
+		};
+		return holdingKeeps ? new Promise<void>((resolve) => heldKeeps.push(resolve)).then(ended) : ended();
 	}
 	if (step === CHAT_STEP.sessions)
 		return { sessions: [{ session: RESTORED, label: "an earlier conversation", generatedAtTime: "2026-05-17T05:00:00.000Z", turns: 1 }], ...counted(1) };
@@ -179,7 +187,9 @@ beforeEach(async () => {
 	currentSubjectState.set(INITIAL_SUBJECT);
 	askDraft.set("");
 	askCarries.set(CARRIES_NOTHING);
-	for (const list of [stated, sent, turnSeqPaths, sessionReads, recordReads, creates, keptFiles]) list.length = 0;
+	for (const list of [stated, sent, turnSeqPaths, sessionReads, recordReads, creates, keptFiles, heldKeeps]) list.length = 0;
+	holdingKeeps = false;
+	refusedKeeps.clear();
 	recordRead = () => ({});
 	created = () => ({});
 	streamFails = undefined;
@@ -620,33 +630,37 @@ describe("the ask and the active record", () => {
 		expect(pane.shadowRoot?.querySelector("input[type=file]")).toBeNull();
 	});
 
+	/** Chooses the text files `names` in the pane's file control. */
+	const choose = (pane: HTMLElement, names: string[]): void => {
+		const control = inside<HTMLInputElement>(pane.shadowRoot, "input[type=file]");
+		Object.defineProperty(control, "files", { value: names.map((name) => new File([name], name, { type: "text/plain" })), configurable: true });
+		control.dispatchEvent(new Event("change"));
+	};
+
+	/** Waits for the pane to draw the refusal of each file of `names`, with its remedy, under the file's name. */
+	const refusedFiles = async (pane: HTMLElement, names: string[]): Promise<void> => {
+		await vi.waitFor(() => expect(refusalsIn(pane)).toEqual(names.map(() => KEEP_REFUSED)));
+		for (const name of names) expect(pane.shadowRoot?.textContent).toContain(fileNotAddedSaid(name));
+	};
+
 	it("sends a question asked while its file is kept once the keep ends, naming the file", async () => {
-		const NOTE = { name: "note.txt", type: "text/plain" };
 		holdingKeeps = true;
 		const { pane } = await aPage();
-		const control = inside<HTMLInputElement>(pane.shadowRoot, "input[type=file]");
-		Object.defineProperty(control, "files", { value: [new File(["a note"], NOTE.name, { type: NOTE.type })], configurable: true });
-		control.dispatchEvent(new Event("change"));
+		choose(pane, ["note.txt"]);
 		await vi.waitFor(() => expect(heldKeeps).toHaveLength(1));
 		const asked = sent.length;
 		await submit(pane, "what does the note say");
 		expect(sent, "the question waits for the keep").toHaveLength(asked);
 		itemAt(heldKeeps, 0)();
 		await vi.waitFor(() => expect(sent).toHaveLength(asked + 1));
-		expect(sent.at(-1)?.patterns, "the question names the kept file").toEqual(expect.arrayContaining([{ kind: DENOTES.individual, ...keptAs(NOTE.name) }]));
-		holdingKeeps = false;
-		heldKeeps.length = 0;
+		expect(sent.at(-1)?.patterns, "the question names the kept file").toEqual(expect.arrayContaining([{ kind: DENOTES.individual, ...keptAs("note.txt") }]));
 	});
 
 	it("names each file the reader chose, where two choices are kept as the question is sent", async () => {
 		const names = ["large.txt", "small.txt"];
 		holdingKeeps = true;
 		const { pane } = await aPage();
-		for (const name of names) {
-			const control = inside<HTMLInputElement>(pane.shadowRoot, "input[type=file]");
-			Object.defineProperty(control, "files", { value: [new File([name], name, { type: "text/plain" })], configurable: true });
-			control.dispatchEvent(new Event("change"));
-		}
+		for (const name of names) choose(pane, [name]);
 		await submit(pane, "what do the notes say");
 		// Each release ends the keep started last, so a question that waits for one choice alone is sent before the other is kept.
 		for (const _name of names) {
@@ -654,9 +668,34 @@ describe("the ask and the active record", () => {
 			heldKeeps.pop()?.();
 			await nextTask();
 		}
-		holdingKeeps = false;
 		await vi.waitFor(() => expect(sent).toHaveLength(1));
 		expect(sent[0]?.patterns).toEqual(expect.arrayContaining(names.map((name) => ({ kind: DENOTES.individual, ...keptAs(name) }))));
+	});
+
+	it("keeps the other files of a choice where actuality refuses some, and draws the refusal of each under its name", async () => {
+		const tooLarge = ["large.txt", "larger.txt"];
+		for (const name of tooLarge) refusedKeeps.add(name);
+		const { pane } = await aPage();
+		choose(pane, [...tooLarge, "small.txt"]);
+		await refusedFiles(pane, tooLarge);
+		await submit(pane, "what does the note say");
+		expect(sent.at(-1)?.patterns).toEqual(expect.arrayContaining([{ kind: DENOTES.individual, ...keptAs("small.txt") }]));
+	});
+
+	it("doesn't send a question whose file actuality refuses while the question waits for it, and keeps its text in the input beside the refusal", async () => {
+		refusedKeeps.add("large.txt");
+		holdingKeeps = true;
+		const { pane } = await aPage();
+		choose(pane, ["large.txt"]);
+		await vi.waitFor(() => expect(heldKeeps).toHaveLength(1));
+		await submit(pane, "what does the note say");
+		heldKeeps.pop()?.();
+		await refusedFiles(pane, ["large.txt"]);
+		expect(sent).toEqual([]);
+		expect(inside<HTMLTextAreaElement>(pane.shadowRoot, ".chat-input").value).toBe("what does the note say");
+		await submit(pane, "what does the note say");
+		await vi.waitFor(() => expect(sent, "the reader read the refusal, and asks without the file").toHaveLength(1));
+		expect(refusalsIn(pane)).toEqual([]);
 	});
 
 	it("activates each note its turn records with the turn's bundle, and the note leads while the bar is open", async () => {

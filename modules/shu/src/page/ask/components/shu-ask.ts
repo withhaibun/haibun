@@ -112,6 +112,8 @@ export const DISCOVERY_NO_RESPONSE = "did not respond to discovery";
 export const NO_MODELS_SAID = "Actuality offers no model.";
 /** The accessible name of a file's Remove control, which names the file it removes. */
 export const removeFileLabel = (name: string): string => `Remove ${name}`;
+/** What the pane states of the file `name` above why actuality refused to keep it. */
+export const fileNotAddedSaid = (name: string): string => `${name} wasn't added to the question.`;
 /** The note beside the draft of a question from the history being edited, which a send starts as a new branch. */
 export const FORK_STARTS_BRANCH = "Send starts a new branch from that question.";
 /** The phrase that states a discussion is a branch of its turn, where the question replies to one. */
@@ -418,6 +420,7 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 			<div class="transcript"><slot></slot></div>
 			${this.refusedCallsTemplate(conversation.asked)}
 			${this.filesTemplate()}
+			${this.#notAdded.map(({ name, refusal }) => html`<div class="ask-files">${fileNotAddedSaid(name)} ${refusalTpl(refusal)}</div>`)}
 			<div class="input-line">
 				<slot name="mode-toggle"></slot>
 				${this.#settings.inPane || !this.columnActive ? nothing : iconToggle(this.#settings.settingsToggle)}
@@ -732,8 +735,11 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 		};
 		try {
 			await this.#catalog.settled();
-			// A file the reader added is kept before the question names it, so a question sent during the keep carries it.
+			// A file the reader added is kept before the question names it, so a question sent during the keep carries it, and one whose file is
+			// refused meanwhile stays in the input under the refusal.
+			this.#notAdded = [];
 			await this.#keeping;
+			if (this.#notAdded.length > 0) return;
 			const taking = takenFrom(askCarries.get(), this.#conversation.state.session);
 			taken = taking.taken;
 			askCarries.set(taking.stays);
@@ -775,6 +781,8 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 
 	/** The keep of every file the reader chose, one choice after another, which a question sent before it ends awaits. */
 	#keeping: Promise<void> = Promise.resolve();
+	/** Each file actuality refused to keep since the last question, with its refusal. */
+	#notAdded: { name: string; refusal: TPageRefusal }[] = [];
 
 	/** Keeps each file the reader chose as a record of actuality's, which the question then names. The files are taken from the input at once, so
 	 *  the reader can choose others while these are kept. */
@@ -785,16 +793,17 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 		this.#keeping = this.#keeping.then(() => this.keepFiles(chosen));
 	};
 
-	/** Keeps each of `chosen`, and adds each record to the files the next question names. A refusal is shown. */
+	/** Keeps each of `chosen`, and adds each record to the files the next question names. Shows each file that actuality refused, by its name. */
 	private async keepFiles(chosen: readonly File[]): Promise<void> {
-		try {
-			for (const file of chosen) {
+		for (const file of chosen) {
+			try {
 				const { persistedAs, id } = await keepFile(file.name, await readAsDataUrl(file));
 				const shown = isImageFormat(file.type) ? URL.createObjectURL(file) : undefined;
 				carry({ files: [...askCarries.get().files, { name: file.name, record: anIndividual(persistedAs, id), shown }] });
+			} catch (err) {
+				this.#notAdded = [...this.#notAdded, { name: file.name, refusal: refusalOf(err) }];
+				this.requestUpdate();
 			}
-		} catch (err) {
-			this.#refuse(err);
 		}
 	}
 
