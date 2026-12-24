@@ -36,6 +36,7 @@ import {
 	SCHEMA_IS_PART_OF,
 	SEC_PROOF,
 } from "./vocabularies.js";
+import type { TIndividualAddress } from "./references.js";
 import type { TUnleveledRecord } from "./resource-identity.js";
 import { TEXT_COLUMN } from "./note-domain.js";
 import { VERDICT, type TVerdict } from "./protocol.js";
@@ -90,6 +91,9 @@ export const TEST_CASE_KIND_HOLDS: Record<TTestCaseKind, string> = {
 
 /** What a requirement is, in EARL's terms, as a view's section of requirements states it in one line. */
 export const TEST_REQUIREMENT_HOLDS = "A requirement, an earl:TestRequirement, proved where each test it conforms to and each requirement that is part of it is proved.";
+
+/** Whether `address` is an EARL TestCase's, whose assertions state its own verdict. */
+export const isTestCase = ({ persistedAs }: Pick<TIndividualAddress, "persistedAs">): boolean => persistedAs === EARL_LABEL.testCase;
 
 /** The EARL TestCase of the waypoint `outcome`: the record a record's dcterms:conformsTo names, and whose assertions state the waypoint's verdict. */
 export const waypointTestCase = (outcome: string) => ({ persistedAs: EARL_LABEL.testCase, id: `${WAYPOINT_NAMESPACE}${encodeURIComponent(outcome)}` });

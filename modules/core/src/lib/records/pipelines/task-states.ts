@@ -9,7 +9,7 @@ import * as z from "zod";
 import { LinkRelations, isSubPropertyOf } from "../../domains/link-relations.js";
 import { getPersistedDomains } from "../../domains/domains.js";
 import { relOfProperty } from "../../domains/domain-topology.js";
-import { EARL_ASSERTION_EDGE, EARL_LABEL, TEST_CASE_SOURCE, TEST_SUBJECT_SOURCE, TestCaseSchema, TestResultSchema, VERDICT_OF_OUTCOME } from "../../domains/earl.js";
+import { EARL_ASSERTION_EDGE, EARL_LABEL, isTestCase, TEST_CASE_SOURCE, TEST_SUBJECT_SOURCE, TestCaseSchema, TestResultSchema, VERDICT_OF_OUTCOME } from "../../domains/earl.js";
 import type { TIndividualAddress } from "../../domains/references.js";
 import { holdsOneOf } from "../../steps/domains/quad-types.js";
 import { itemAt, valueAt } from "../../domains/item-at.js";
@@ -187,9 +187,6 @@ async function targetTests(ports: TTaskStatesPorts, targets: readonly TIndividua
 	);
 	return { testsOf, latest };
 }
-
-/** Whether `address` is an EARL TestCase's. */
-const isTestCase = ({ persistedAs }: TIndividualAddress): boolean => persistedAs === EARL_LABEL.testCase;
 
 /** The verdict a test's latest assertion states, or undefined where its outcome, such as `untested`, states none. */
 const verdictOfLatest = (latest: TLatest | undefined): Pick<TTestVerdict, "verdict" | "stale"> | undefined => {

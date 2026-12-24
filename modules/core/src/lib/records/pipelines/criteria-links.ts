@@ -5,14 +5,14 @@
  */
 import type { TWorld } from "../../actuality/domains/world.js";
 import { declaredLineLink } from "../../actuality/pipelines/waypoint-cycles.js";
-import { EARL_LABEL } from "../../domains/earl.js";
+import { isTestCase } from "../../domains/earl.js";
 import type { TCriteriaLinks } from "../derivations/criteria.js";
 
 /** Returns how the criteria of `world`'s unification link the files they name. */
 export function criteriaLinks(world: TWorld): TCriteriaLinks {
 	const line = declaredLineLink(world);
 	return {
-		target: ({ persistedAs, id }) => (persistedAs === EARL_LABEL.testCase ? undefined : line({ path: id, lineNumber: 1 })),
+		target: (target) => (isTestCase(target) ? undefined : line({ path: target.id, lineNumber: 1 })),
 		source: (sourcePath) => world.runtime.declaredSources?.linkOf(sourcePath),
 	};
 }

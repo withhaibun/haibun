@@ -9,7 +9,7 @@
 import { DataFactory } from "n3";
 import { isPersisted, type TRecordNamespace, type TRegisteredDomain } from "@haibun/core/lib/domains/resources.js";
 import { RDF } from "@haibun/core/lib/domains/vocabularies.js";
-import { EARL_LABEL } from "@haibun/core/lib/domains/earl.js";
+import { isTestCase } from "@haibun/core/lib/domains/earl.js";
 import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
 import { valueAt } from "@haibun/core/lib/domains/item-at.js";
 import type { TIndividualAddress } from "@haibun/core/lib/domains/references.js";
@@ -108,8 +108,7 @@ export async function verdictsOf(reasoner: TReasoner, { read, terms, facts }: Om
 	// A record the query states nothing of is told neither true nor false, and isn't stale.
 	const verdictOf = (address: TIndividualAddress) => verdicts.get(keyOf(address)) ?? { verdict: VERDICT.unknown, stale: false };
 	const definedBy = Map.groupBy(read.definedBy, ({ object }) => keyOf(object));
-	const testsOf = (target: TIndividualAddress): TIndividualAddress[] =>
-		target.persistedAs === EARL_LABEL.testCase ? [target] : (definedBy.get(keyOf(target)) ?? []).map(({ subject }) => subject);
+	const testsOf = (target: TIndividualAddress): TIndividualAddress[] => (isTestCase(target) ? [target] : (definedBy.get(keyOf(target)) ?? []).map(({ subject }) => subject));
 	const conforming = Map.groupBy(read.conformsTo, ({ subject }) => keyOf(subject));
 	const isCriterion = (address: TIndividualAddress) => criteria.has(keyOf(address));
 	const criterionEdges = read.partOf.filter(({ subject, object }) => isCriterion(subject) && isCriterion(object));
