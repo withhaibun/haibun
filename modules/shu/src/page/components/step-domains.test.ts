@@ -18,18 +18,16 @@ import { sourceLinkSaid } from "@haibun/core/lib/domains/source-link.js";
 import { waypointTestCase } from "@haibun/core/lib/domains/earl.js";
 import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
 import { SEQ_PATH_LABEL, Access } from "@haibun/core/lib/domains/resources.js";
-import { ServerUnreachable } from "@haibun/core/lib/rpc-wire.js";
 import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
 import { readingActualityFeature } from "../client-cache/controllers/device-controller.js";
 import { declareFakeGraphPresenter, mountedPresenter, type FakeGraphPresenter } from "../../graph-presenter.test-fake.js";
-import { providedGraphScope, reportedErrors, setupShuTest, stepsShown, type TShuTestHandle, mounted, refusalsIn } from "../../test/setup.js";
+import { providedGraphScope, reportedErrors, setupShuTest, stepsShown, type TShuTestHandle, mounted } from "../../test/setup.js";
 import { declareRegistry } from "../../test/catalog-fixture.js";
 import { followPaneRequests } from "../../test/pane-requests.js";
 import { offeredStep, offeredSteps, unknownGoal, type TOffered } from "../../test/unification-fixture.js";
 import { NODE_KIND, nodeMissingRefusal, type TGraphNode } from "../domains/graph.js";
 import { factNodeId, waypointNodeId } from "../derivations/project-domain-chain.js";
 import { FINDINGS_SAID } from "./lint-findings.js";
-import { READ_AGAIN_DO } from "../domains/refusal.js";
 import { SHU_TARGETS } from "../../domains/concern-targets.js";
 import { stepMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
 
@@ -135,15 +133,6 @@ describe("step domains", () => {
 		host.steps.load();
 		await vi.waitUntil(() => host.steps.unification !== null);
 		expect(reads).toBe(1);
-	});
-
-	it("hands the refusal of its read to the refusal component, with the read again of the call that failed", async () => {
-		served = () => {
-			throw new ServerUnreachable(`/rpc/${RPC_METHOD.SHOW_UNIFICATION}`, new TypeError("Failed to fetch"));
-		};
-		const host = document.body.appendChild(new StepDomainsHost());
-		await vi.waitUntil(() => refusalsIn(host).length > 0);
-		expect(refusalsIn(host)).toMatchObject([{ remedy: { do: READ_AGAIN_DO, reads: { ref: { target: { method: RPC_METHOD.SHOW_UNIFICATION } } } } }]);
 	});
 
 	it("draws the chain in the site's graph presenter, in the element its host renders for it, with settings of its own", async () => {

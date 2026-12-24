@@ -32,13 +32,11 @@ import { mapDefinitionsToDomains } from "@haibun/core/lib/domains/domains.js";
 import { SHU_TAG } from "../../domains/elements.js";
 import { LinkRelations, Access, AccessQuery, type AccessLevel } from "@haibun/core/lib/domains/resources.js";
 import { ORDER_DIRECTION } from "../derivations/index-query.js";
-import { ServerUnreachable } from "@haibun/core/lib/rpc-wire.js";
 import { CARD_KEY } from "@haibun/core/lib/steps/domains/card-projection.js";
 import { quadObservation } from "@haibun/core/lib/steps/domains/quad-types.js";
 import { recordIri } from "@haibun/core/lib/records/derivations/record-iri.js";
 import { resolveOrigin } from "@haibun/core/lib/adapters/source-files.js";
 import { SHU_TARGETS } from "../../domains/concern-targets.js";
-import { READ_AGAIN_DO, readAgainOf, type TReadAgainRemedy } from "../domains/refusal.js";
 import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
 
 const make = () => new ShuGraphQuery();
@@ -297,42 +295,6 @@ describe("shu-graph-query → viewQuery", () => {
 			expect(el.summaryLevel).toBe(Access.public);
 			again.resolve(page({ id: "open-note", name: "a wide window" }));
 			await vi.waitFor(() => expect(names()).toEqual(["a wide window"]));
-		} finally {
-			el.remove();
-			services.teardown();
-		}
-	});
-
-	it("names the failed graphQuery call in its read again, which runs the query again", async () => {
-		vi.restoreAllMocks();
-		const GRAPH_QUERY = { ...stepNames("GraphStepper", "graphQuery"), pattern: "graphQuery" };
-		const catalog = buildConcernCatalog(mapDefinitionsToDomains([persistedTypeDefinition("Email")], resolveOrigin), []);
-		const shown = declaringSteps(() => stepsShown([GRAPH_QUERY], {}, catalog));
-		let queries = 0;
-		const row = { "@type": "Email", id: "m1", generatedAtTime: "2026-12-01T10:00:00.000Z", accessLevel: "private" };
-		const services = setupShuTest({
-			dispatch: (method, params, link) => {
-				if (method !== GRAPH_QUERY.method) return shown(method, params, link);
-				queries++;
-				if (queries === 1) throw new ServerUnreachable(`/rpc/${method}`, new TypeError("Failed to fetch"));
-				return { vertices: [row], total: 1, saturated: false };
-			},
-		});
-		serveThePage();
-		viewQuery.set({ q: "door" }, HASH_WRITE.replacement);
-		const el = document.body.appendChild(make());
-		try {
-			await el.loadMetadata();
-			await el.executeQuery();
-			await el.updateComplete;
-			const remedy = refusalsIn(el)[0]?.remedy;
-			expect(remedy).toMatchObject({ do: READ_AGAIN_DO, reads: { ref: { target: { method: GRAPH_QUERY.method } } } });
-			readAgainOf(remedy as TReadAgainRemedy)?.();
-			await vi.waitFor(() => {
-				expect(queries).toBe(2);
-				expect(refusalsIn(el)).toEqual([]);
-			});
-			expect((el as unknown as { results: Array<{ id: string }> }).results.map(({ id }) => id)).toEqual(["m1"]);
 		} finally {
 			el.remove();
 			services.teardown();

@@ -36,23 +36,6 @@ describe("shu-entity-column error surfacing", () => {
 	});
 	afterEach(() => page.teardown());
 
-	it("surfaces the server's 'not found' error in the entity column instead of leaving it spinning", async () => {
-		const el = document.body.appendChild(new ShuEntityColumn());
-		await el.open("did:example:pookie", "Issuer");
-		await el.updateComplete;
-		expect(refusalsIn(el), "the site's refusal, through the refusal view").toMatchObject([{ error: expect.stringContaining("Issuer not found: did:example:pookie") }]);
-		expect(el.shadowRoot?.querySelector(SHU_TAG.SPINNER), "no wait stands once the read ended").toBeNull();
-	});
-
-	it("hands on the remedy the site's refusal carries", async () => {
-		const remedy = { do: "sign-in", at: "https://example.org/sign-in" };
-		page.siteAnswers(reading({ error: "sign in to read the issuer", remedy, verdict: VERDICT.refuted }, 401));
-		const el = document.body.appendChild(new ShuEntityColumn());
-		await el.open("did:example:pookie", "Issuer");
-		await el.updateComplete;
-		expect(refusalsIn(el)).toMatchObject([{ remedy }]);
-	});
-
 	it("links the page that pairs the browser's key where a page without a delegation reads a record it isn't shown, and doesn't for another failure", async () => {
 		const pairingBeside = async (): Promise<string | null | undefined> => {
 			const el = document.body.appendChild(new ShuEntityColumn());

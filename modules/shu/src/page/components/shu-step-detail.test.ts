@@ -117,16 +117,6 @@ describe("shu-step-detail", () => {
 		expect(t).not.toContain("myVar");
 	});
 
-	it("surfaces a failed read instead of spinning forever", async () => {
-		page.siteAnswers(() => rpcAnswer({ error: "boom", verdict: VERDICT.refuted }, 422));
-		const el = document.createElement(SHU_TAG.STEP_DETAIL) as ShuStepDetail;
-		document.body.appendChild(el);
-		await el.open(`${ACTUALITY_FEATURE}.0.3`, SEQ_PATH_LABEL);
-		await el.updateComplete;
-		expect(text(el)).toContain(stepNotReadMessage("0.3"));
-		expect(refusalsIn(el), "the site's refusal, as the site stated it").toMatchObject([{ error: expect.stringContaining("boom") }]);
-	});
-
 	it("reads a running step again as the stream opens again, since the page wasn't sent the step's end, and an ended step no more", async () => {
 		const running = aStepRecord(`${ACTUALITY_FEATURE}.0.5`, 1000, { stepText: "a slow step", actionStatus: "running", ranVia: "remote" });
 		const ended = { ...running, actionStatus: "passed", endedAtTime: new Date(1009).toISOString() };

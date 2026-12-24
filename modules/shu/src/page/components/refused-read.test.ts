@@ -5,7 +5,7 @@
  */
 import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { Access, LinkRelations } from "@haibun/core/lib/domains/resources.js";
+import { Access, LinkRelations, SEQ_PATH_LABEL } from "@haibun/core/lib/domains/resources.js";
 import { RefusedCall, ServerUnreachable } from "@haibun/core/lib/rpc-wire.js";
 import { SHOW_STEP_DEFINITIONS_METHOD } from "@haibun/core/lib/step-discovery.js";
 import { catalogOf, declareRegistry } from "../../test/catalog-fixture.js";
@@ -14,7 +14,15 @@ import { READ_AGAIN_DO } from "../domains/refusal.js";
 import "./shu-filter-column.js";
 import "./shu-type-column.js";
 import "./shu-thread-column.js";
+import { ShuEntityColumn } from "./shu-entity-column.js";
+import "./shu-graph-query.js";
+import "./shu-step-detail.js";
+import { viewQuery } from "../controllers/view-query-controller.js";
+import { HASH_WRITE } from "../controllers/hash-controller.js";
+import { RECORD_READ } from "@haibun/core/lib/records/domains/individual-with-edges.js";
 import type { ShuFilterColumn } from "./shu-filter-column.js";
+import type { ShuGraphQuery } from "./shu-graph-query.js";
+import type { ShuStepDetail } from "./shu-step-detail.js";
 import type { ShuTypeColumn } from "./shu-type-column.js";
 import type { ShuThreadColumn } from "./shu-thread-column.js";
 import type { ShuUnification } from "./shu-unification.js";
@@ -31,16 +39,16 @@ const read = (stepperName: string, stepName: string) => ({
 	readsAt: Access.public,
 });
 
-/** The steps the views read through, and a catalog that declares the type they read. */
+/** The steps the views read through, and a catalog that declares the types they read. */
 const SHOWN = stepsShown(
-	[read("GraphSourceStepper", "graphQuery"), read("GraphStepper", "getRelated"), read("LogicStepper", "showUnification")],
+	[read("GraphSourceStepper", "graphQuery"), read("GraphSourceStepper", RECORD_READ), read("GraphStepper", "getRelated"), read("LogicStepper", "showUnification")],
 	{},
-	catalogOf({ types: ["Email"], rels: { Email: { folder: LinkRelations.CONTEXT.rel } } }),
+	catalogOf({ types: ["Email", SEQ_PATH_LABEL], rels: { Email: { folder: LinkRelations.CONTEXT.rel } }, ui: { [SEQ_PATH_LABEL]: { component: SHU_TAG.STEP_DETAIL } } }),
 );
 const SIGN_IN = { do: "sign-in", at: "https://example.org/sign-in" } as const;
-const [EMAIL, MESSAGE] = ["Email", "m-1"];
+const [EMAIL, MESSAGE, STEP] = ["Email", "m-1", "2026-12-01T10-00-00-000Z.0.1"];
 
-/** The call that failed, which a view's read again names. */
+/** The first call that failed, which a view's read again names. */
 let failed = "";
 
 /** A page whose site declares the views' steps, and fails every read as `fail` does. The page reads its registry before
@@ -54,7 +62,7 @@ const refusing = (method: string): never => {
 	throw new RefusedCall({ error: `the site refuses ${method}`, remedy: SIGN_IN, verdict: VERDICT.refuted });
 };
 const unreachable = (method: string): never => {
-	failed = method;
+	failed ||= method;
 	throw new ServerUnreachable(`/rpc/${method}`, new TypeError("Failed to fetch"));
 };
 
@@ -97,6 +105,34 @@ const VIEWS: Array<[string, () => Promise<TView>, boolean]> = [
 		},
 		false,
 	],
+	[
+		"the record's column",
+		async () => {
+			const view = document.body.appendChild(new ShuEntityColumn());
+			await view.open(MESSAGE, EMAIL);
+			return view;
+		},
+		true,
+	],
+	[
+		"the index",
+		async () => {
+			viewQuery.set({ q: "door" }, HASH_WRITE.replacement);
+			const view = document.body.appendChild(document.createElement(SHU_TAG.GRAPH_QUERY)) as ShuGraphQuery;
+			await view.executeQuery();
+			return view;
+		},
+		false,
+	],
+	[
+		"the step's detail",
+		async () => {
+			const view = document.body.appendChild(document.createElement(SHU_TAG.STEP_DETAIL)) as ShuStepDetail;
+			await view.open(STEP, SEQ_PATH_LABEL);
+			return view;
+		},
+		false,
+	],
 	["the Unification view", async () => document.body.appendChild(document.createElement(SHU_TAG.UNIFICATION)) as ShuUnification, false],
 ];
 
@@ -113,7 +149,9 @@ describe("a refused read", () => {
 	for (const [name, opened, readsHeld] of VIEWS) {
 		it(`renders the site's refusal and its remedy in ${name}`, async () => {
 			handle = pageFailingReads(refusing);
-			expect(refusalsIn(await rendered(await opened()))).toMatchObject([{ error: expect.stringContaining("the site refuses"), remedy: SIGN_IN }]);
+			const view = await rendered(await opened());
+			expect(refusalsIn(view)).toMatchObject([{ error: expect.stringContaining("the site refuses"), remedy: SIGN_IN }]);
+			expect(view.shadowRoot?.querySelector(SHU_TAG.SPINNER), "no wait stands once the read ended").toBeNull();
 		});
 
 		// A view that reads a type the catalog declares reads the records the page holds where the site doesn't respond, as
