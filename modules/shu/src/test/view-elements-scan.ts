@@ -3,7 +3,8 @@
  * renders, and the modules each imports as a value. An element a view module defines extends ShuElement, so each renders
  * through lit; and a view imports, as a value, the module that defines each tag it renders, so a view renders only
  * elements its own imports define, whichever bundle loads it. A view doesn't call `scrollIntoView`, which scrolls a page that
- * embeds shu too; it reveals an element through `revealInDocument`.
+ * embeds shu too; it reveals an element through `revealInDocument`. A button whose content is a mark, and a choice, state an accessible name,
+ * since a mark or a chosen value doesn't name what the control does.
  */
 import { readdirSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
@@ -14,7 +15,15 @@ import { SHU_TAG } from "../domains/elements.js";
 export const ELEMENT_BASE = "ShuElement";
 
 /** A view module: its path, its source without comments, and what it defines, extends, renders and imports. */
-type TViewModule = { path: string; defines: Map<string, string>; extendsOf: Map<string, string>; renders: Set<string>; imports: Set<string>; scrollsIntoView: boolean };
+type TViewModule = {
+	path: string;
+	defines: Map<string, string>;
+	extendsOf: Map<string, string>;
+	renders: Set<string>;
+	imports: Set<string>;
+	scrollsIntoView: boolean;
+	unnamed: string[];
+};
 
 const TAG_OF = new Map<string, string>(Object.entries(SHU_TAG));
 
@@ -43,6 +52,49 @@ function valueImports(path: string, source: string): Set<string> {
 	return out;
 }
 
+/** Returns where the template text that starts at `from` in `source` holds `end` outside a `${}` expression, and the expressions before it. */
+function templateUntil(source: string, from: number, end: string): { at: number; text: string; expressions: string[] } {
+	const expressions: string[] = [];
+	let text = "";
+	for (let at = from; at < source.length; ) {
+		if (source.startsWith(end, at)) return { at, text, expressions };
+		if (!source.startsWith("${", at)) {
+			text += source[at++];
+			continue;
+		}
+		const opened = at + 2;
+		let depth = 1;
+		for (at = opened; depth > 0 && at < source.length; at++) depth += source[at] === "{" ? 1 : source[at] === "}" ? -1 : 0;
+		expressions.push(source.slice(opened, at - 1));
+	}
+	throw new Error(`a template doesn't hold ${end} after ${source.slice(from, from + 80)}`);
+}
+
+const NAMES_ITS_ELEMENT = /\blabelledAs\(|\baria-label(ledby)?=/;
+const A_WORD = /\p{L}/u;
+/** Whether an expression of a button's content draws a mark: it states a text that holds no letter. */
+const drawsAMark = (expression: string): boolean => [...expression.matchAll(/"([^"]+)"/g)].some(([, text]) => text !== undefined && text.trim() !== "" && !A_WORD.test(text));
+
+/** Whether what stands before a choice in its template names it: a `<label>` around it, or a `<shu-field>`, which names the first control in it. */
+function namedAround(before: string): boolean {
+	if (before.lastIndexOf("<label") > before.lastIndexOf("</label>")) return true;
+	const field = before.lastIndexOf("<shu-field");
+	return field > before.lastIndexOf("</shu-field") && !/<(input|select|textarea|button)\b/.test(before.slice(field));
+}
+
+/** Returns the opening tag of each button in `source` whose content is a mark, and of each choice, that nothing names. A choice is also named by its
+ *  title, where a button's content takes the place of its title. */
+function unnamedControls(source: string): string[] {
+	return [...source.matchAll(/<(button|select)\b/g)].flatMap(({ 0: opening, 1: tag, index }) => {
+		const attributes = templateUntil(source, index + opening.length, ">");
+		const stated = source.slice(index, attributes.at + 1);
+		if (NAMES_ITS_ELEMENT.test(stated)) return [];
+		if (tag === "select") return /\btitle=/.test(stated) || namedAround(source.slice(0, index)) ? [] : [stated];
+		const { text, expressions } = templateUntil(source, attributes.at + 1, "</button>");
+		return A_WORD.test(text) || !expressions.every(drawsAMark) ? [] : [stated];
+	});
+}
+
 /** Reads a view module. */
 function readView(path: string): TViewModule {
 	const source = withoutComments(readFileSync(path, "utf8"));
@@ -56,7 +108,7 @@ function readView(path: string): TViewModule {
 	const extendsOf = new Map<string, string>();
 	for (const match of source.matchAll(/class\s+(\w+)(?:<[^{]*?>)?\s+extends\s+(\w+)/g)) extendsOf.set(itemAt(match, 1), itemAt(match, 2));
 	const renders = new Set([...source.matchAll(/<(shu-[a-z0-9-]+)[\s>/]/g)].map((match) => itemAt(match, 1)));
-	return { path, defines, extendsOf, renders, imports: valueImports(path, source), scrollsIntoView: /\.scrollIntoView\(/.test(source) };
+	return { path, defines, extendsOf, renders, imports: valueImports(path, source), scrollsIntoView: /\.scrollIntoView\(/.test(source), unnamed: unnamedControls(source) };
 }
 
 /** Returns the modules under `root`, without tests, fakes and declarations. */
@@ -96,3 +148,6 @@ export function tagsUnimported(views: readonly TViewModule[], modules: readonly 
 
 /** Returns the views that call `scrollIntoView`. */
 export const scrollingViews = (views: readonly TViewModule[]): string[] => views.filter((v) => v.scrollsIntoView).map((v) => v.path);
+
+/** Returns each control of a view that states no accessible name, as `view: its opening tag`. */
+export const controlsUnnamed = (views: readonly TViewModule[]): string[] => views.flatMap((v) => v.unnamed.map((control) => `${v.path}: ${control}`));

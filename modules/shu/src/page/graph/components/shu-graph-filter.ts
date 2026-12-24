@@ -73,7 +73,8 @@ import { clamp } from "../../derivations/layout.js";
 import { errorDetail } from "@haibun/core/lib/domains/util.js";
 import { optionTpl } from "../../components/option.js";
 
-/** What a reader reads of each kind of access the activity filter keeps. */
+/** The name of the choice of which kind of access the activity filter keeps, and what a reader reads of each. */
+const RECENCY_SCOPE_LABEL = "activity counted";
 const SCOPE_LABELS: Record<TAccessScope, string> = { both: "reads & writes", writes: "writes", reads: "reads" };
 
 /** The filter's sub-search controls of `type`: keyed by the type, a hyphen and the field, since one group's panel holds several types', and
@@ -505,7 +506,7 @@ export class ShuGraphFilter extends ShuElement<typeof StateSchema> {
 				${
 					this.state.recency === RECENCY_ALL
 						? ""
-						: html`<select data-concern=${SHU_CONCERNS["graph-filter-recency-scope"]} @change=${this.onRecencyScopeChange}>
+						: html`<select ${labelledAs(RECENCY_SCOPE_LABEL)} data-concern=${SHU_CONCERNS["graph-filter-recency-scope"]} @change=${this.onRecencyScopeChange}>
 							${Object.entries(SCOPE_LABELS).map(([scope, label]) => optionTpl(scope, this.state.recencyScope, label))}
 						</select>`
 				}

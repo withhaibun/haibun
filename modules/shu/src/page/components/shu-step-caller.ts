@@ -657,7 +657,7 @@ export class ShuStepCaller extends ShuElement<typeof EmptyStateSchema> {
 	 *  from that type. */
 	#choice(name: string, testName: string, shown: string, names: string[], typeChoice: boolean): TemplateResult {
 		const saved = this.formValues[name];
-		return html`<select name=${name} class="inline-select" data-concern=${SHU_CONCERNS["step-input"]} data-concern-key=${this.#concernKey(testName)} @change=${typeChoice ? this.#onTypeChosen : nothing}>
+		return html`<select name=${name} class="inline-select" ${labelledAs(shown)} data-concern=${SHU_CONCERNS["step-input"]} data-concern-key=${this.#concernKey(testName)} @change=${typeChoice ? this.#onTypeChosen : nothing}>
 			${optionTpl("", saved ?? "", shown)}${names.map((name) => optionTpl(name, saved))}</select>`;
 	}
 

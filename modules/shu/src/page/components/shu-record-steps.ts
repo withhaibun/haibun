@@ -15,7 +15,7 @@ import { property, state } from "lit/decorators.js";
 import { assertFragmentReads, type TFragment } from "@haibun/core/lib/domains/media-fragments.js";
 import { ShuElement, type TColumnAction, type TLinkedData } from "./shu-element.js";
 import { RecordStepsStateSchema } from "../../domains/schemas.js";
-import { SHU_EVENT, SHU_TAG } from "../../domains/elements.js";
+import { DISMISS_LABEL, SHU_EVENT, SHU_TAG } from "../../domains/elements.js";
 import { defineElement } from "../controllers/element-controller.js";
 import { recordSteps } from "../controllers/registry-controller.js";
 import { pageLacks } from "../controllers/authority-controller.js";
@@ -31,7 +31,7 @@ import { refusalOf } from "../derivations/refusal.js";
 import { curieOf } from "@haibun/core/lib/records/domains/unit.js";
 import { unaddressedRecord } from "../controllers/pane-controller.js";
 import type { TPageRefusal } from "../domains/refusal.js";
-import { disclosure, SHU_SOFT_SELECTION_CSS, shuBaseStyles } from "./styles.js";
+import { disclosure, iconToggle, SHU_SOFT_SELECTION_CSS, shuBaseStyles, shuIconButtonStyles } from "./styles.js";
 import { SentFileSchema, fileDataBlob } from "@haibun/core/lib/domains/media-object.js";
 import { viewedInBrowser } from "@haibun/core/lib/domains/media-types.js";
 import { saveFile, showFile } from "../controllers/file-controller.js";
@@ -76,6 +76,7 @@ export class ShuRecordSteps extends ShuElement<typeof RecordStepsStateSchema> {
 
 	static styles = [
 		shuBaseStyles,
+		shuIconButtonStyles,
 		css`
 			:host { display: block; margin: var(--shu-space-2) 0; }
 			.record-steps-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--shu-space-2); }
@@ -100,8 +101,6 @@ export class ShuRecordSteps extends ShuElement<typeof RecordStepsStateSchema> {
 				border-radius: var(--shu-radius);
 			}
 			.outcome-body { display: flex; align-items: center; gap: var(--shu-space-3); flex: 1; }
-			.outcome-dismiss { background: none; border: none; font-size: var(--shu-font-lg); cursor: pointer; color: var(--shu-fg-muted); line-height: 1; }
-			.outcome-dismiss:hover { color: var(--shu-fg); }
 		`,
 	];
 
@@ -375,7 +374,7 @@ export class ShuRecordSteps extends ShuElement<typeof RecordStepsStateSchema> {
 		return html`
 			<div class="record-step-outcome" data-concern=${SHU_CONCERNS["record-step-outcome"]}>
 				<div class="outcome-body">${refused === nothing ? passedStatementTpl(step.verb, { method: step.method, path }) : refused}</div>
-				<button type="button" class="outcome-dismiss" title="Dismiss" @click=${this.#dismissOutcome}>×</button>
+				${iconToggle({ glyph: "×", title: DISMISS_LABEL, press: this.#dismissOutcome })}
 			</div>
 		`;
 	}

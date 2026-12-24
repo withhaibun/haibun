@@ -62,7 +62,7 @@ import { extractFieldEntries, titleFields } from "../controllers/record-controll
 import { instanceLabel } from "../derivations/record-fields.js";
 import type { TWritten } from "../pipelines/call-step.js";
 import { AS_DOCUMENT, AS_NOTE } from "@haibun/core/lib/domains/vocabularies.js";
-import { SHU_METADATA_CSS } from "./styles.js";
+import { iconToggle, SHU_METADATA_CSS } from "./styles.js";
 import { RECORD_REL, type TCallLink } from "@haibun/core/lib/domains/hypermedia.js";
 import { ICON_LOCKED } from "@haibun/core/lib/domains/protocol.js";
 import { consumeRecord } from "../controllers/record-context.js";
@@ -75,8 +75,6 @@ import { filledCall, lockedStepTitle, openInputsOf } from "../derivations/record
 import { requirementsOf, type TRequirements } from "@haibun/core/lib/domains/actions.js";
 import { callsAmongLinksOf } from "../derivations/card-model.js";
 import "./shu-step-caller.js";
-import { ARIA_PARTS } from "../../domains/aria.js";
-import { controlState } from "./accessible-attributes.js";
 import { callRefusalTpl } from "./load-renders.js";
 import { isEntered } from "../domains/keys.js";
 
@@ -933,15 +931,16 @@ export class ShuAnnotatedBody extends ShuElement<typeof AnnotatedBodySchema> {
 			${
 				recall === undefined
 					? nothing
-					: html`<button
-						type="button" data-concern=${SHU_CONCERNS["annotation-tag-recall"]}
-						title=${lacks === undefined ? recall.summary : lockedStepTitle(recall.summary, lacks)}
-						${controlState(ARIA_PARTS.expanded, open)}
-						@click=${(e: Event) => {
-							e.stopPropagation();
-							this.recalling = open ? undefined : tagging.id;
-						}}
-					>${lacks === undefined ? "✕" : ICON_LOCKED}</button>`
+					: iconToggle({
+							concern: pageConcern("annotation-tag-recall"),
+							glyph: lacks === undefined ? "✕" : ICON_LOCKED,
+							title: lacks === undefined ? recall.summary : lockedStepTitle(recall.summary, lacks),
+							expanded: open,
+							press: (e) => {
+								e.stopPropagation();
+								this.recalling = open ? undefined : tagging.id;
+							},
+						})
 			}
 		</div>
 		${recall !== undefined && open ? this.#recallForm(recall) : nothing}`;

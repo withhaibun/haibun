@@ -9,11 +9,11 @@
  * after the newest event this page has seen is not filtered out as future before its own event arrives. Only a scrub
  * into the past publishes a concrete cutoff.
  */
-import { SHU_CONCERNS } from "../../domains/concern-targets.js";
+import { pageConcern, SHU_CONCERNS } from "../../domains/concern-targets.js";
 import { html, css, type TemplateResult } from "lit";
 import * as z from "zod";
 import { ShuElement, type TLinkedData } from "./shu-element.js";
-import { shuBaseStyles, shuIconButtonStyles } from "./styles.js";
+import { iconToggle, shuBaseStyles, shuIconButtonStyles } from "./styles.js";
 import { SHU_EVENT, SHU_TAG } from "../../domains/elements.js";
 import { defineElement } from "../controllers/element-controller.js";
 import { followRecordedActualityFeature } from "../client-cache/controllers/device-controller.js";
@@ -44,7 +44,7 @@ export class ShuPlayback extends ShuElement<typeof StateSchema> {
 		// the tighter select padding are this control's own.
 		css`
 		:host { display: flex; align-items: center; gap: var(--shu-space-3); padding: var(--shu-space-1) var(--shu-space-3); font: var(--shu-font-sm) var(--shu-font-family); }
-		button.icon { font-size: var(--shu-font-lg); }
+		button.pane-icon { font-size: var(--shu-font-lg); }
 		select { padding: 0 var(--shu-space-1); }
 	`,
 	];
@@ -133,9 +133,9 @@ export class ShuPlayback extends ShuElement<typeof StateSchema> {
 
 	render(): TemplateResult {
 		return html`
-			<button class="icon" data-concern=${SHU_CONCERNS["playback-restart"]} title="Back to the start" @click=${this.onRestart}>⏮</button>
-			<button class="icon" data-concern=${SHU_CONCERNS["playback-play"]} title=${this.state.playing ? "Pause" : "Play"} @click=${this.onPlay}>${this.state.playing ? "⏸️" : "▶️"}</button>
-			<button class="icon" data-concern=${SHU_CONCERNS["playback-live"]} title="Back to now, and follow" @click=${this.onLive}>⏭</button>
+			${iconToggle({ concern: pageConcern("playback-restart"), glyph: "⏮", title: "Back to the start", press: this.onRestart })}
+			${iconToggle({ concern: pageConcern("playback-play"), glyph: this.state.playing ? "⏸️" : "▶️", title: this.state.playing ? "Pause" : "Play", press: this.onPlay })}
+			${iconToggle({ concern: pageConcern("playback-live"), glyph: "⏭", title: "Back to now, and follow", press: this.onLive })}
 			<select data-concern=${SHU_CONCERNS["playback-speed"]} title="Playback speed" @change=${this.onSpeed}>
 				${SPEED_OPTIONS.map((speed) => optionTpl(String(speed), String(this.state.speed), formatSpeed(speed)))}
 			</select>
