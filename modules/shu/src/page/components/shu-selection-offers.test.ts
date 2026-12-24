@@ -263,7 +263,7 @@ describe("a column's offers on a selected passage", () => {
 		blank.appendChild(empty);
 		document.body.appendChild(blank);
 		await blank.updateComplete;
-		empty.openProducts({ _type: "Widget", id: "x2", name: "another passage" });
+		empty.openProducts({ name: "another passage" });
 		await empty.updateComplete;
 		selectPassage(empty, "another passage");
 		const offers = blank.shadowRoot?.querySelector<ShuSelectionOffers>("shu-selection-offers");

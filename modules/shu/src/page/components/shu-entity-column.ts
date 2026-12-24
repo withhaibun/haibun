@@ -17,7 +17,7 @@ import { segmentedGroup } from "./segmented-group.js";
 import { shuSegmentedStyles } from "./segmented-styles.js";
 import { disclosure, listWith, shuBaseStyles, shuIconButtonStyles, SHU_METADATA_CSS } from "./styles.js";
 import { SHOW_CONTROLS_FIELD, ShuElement, type TColumnAction, type TLinkedData } from "./shu-element.js";
-import { BODY_FRAME_TITLE, SHU_EVENT, PRODUCTS_LABEL, SHU_TAG, TIME_SYNC_CLASS, UNIFICATION_PARAM } from "../../domains/elements.js";
+import { BODY_FRAME_TITLE, SHU_EVENT, SHU_TAG, TIME_SYNC_CLASS, UNIFICATION_PARAM } from "../../domains/elements.js";
 import { unificationHref } from "../derivations/project-domain-chain.js";
 import { recordCriterionAddress } from "@haibun/core/lib/domains/goal-resolution.js";
 import { defineElement, loadedOnFirstUse } from "../controllers/element-controller.js";
@@ -97,6 +97,7 @@ import { recordAccessTpl } from "./shu-access-level.js";
 import { bodyFrameSource } from "../derivations/body-frame.js";
 import {
 	idOf,
+	statedIdOf,
 	instanceLabel,
 	nameOfRead,
 	isVisibleKey,
@@ -354,8 +355,8 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 	openProducts(products: Record<string, unknown>): void {
 		this.entity.release();
 		this.#readAt = undefined;
-		const label = String(products[HYPERMEDIA.TYPE] ?? "");
 		const { [HYPERMEDIA.UNDO]: _undo, ...data } = productData(products);
+		const label = persistedTypeOf(data) ?? String(products[HYPERMEDIA.TYPE] ?? "");
 		this.vertex = data;
 		this.edges = [];
 		this.#frame = undefined;
@@ -363,7 +364,7 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 		this.#stale = undefined;
 		this.products = products;
 		this.annotationsList = [];
-		this.setState({ individualId: String(products[HYPERMEDIA.SUMMARY] || ""), persistedAs: label, loading: false, fromStore: undefined });
+		this.setState({ individualId: statedIdOf({ "@type": label, ...data }) ?? "", persistedAs: label, loading: false, fromStore: undefined });
 		this.#statedError = this.statedError();
 		void this.readServedContext(label);
 		void this.#incoming.follow(undefined);
@@ -572,7 +573,9 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 		// fields, and the iframe path only renders linked bodies, so these inline scalars need their own block or vanish.
 		const bodyLiterals = this.renderBodyLiterals(persistedAs);
 		const governance = this.renderGovernance(persistedAs);
-		const isStub = Object.values(fields).filter((v) => (Array.isArray(v) ? v.length > 0 : v)).length <= 1 && contentIframe === undefined && bodyLiterals.length === 0;
+		const address = this.#address;
+		const isStub =
+			address !== undefined && Object.values(fields).filter((v) => (Array.isArray(v) ? v.length > 0 : v)).length <= 1 && contentIframe === undefined && bodyLiterals.length === 0;
 		// A record with a body reads as its body under its header, as a message does, and what else it states is in its details.
 		// A record without one reads as its fields.
 		const readsAsBody = contentIframe !== undefined || bodyLiterals.length > 0;
@@ -584,7 +587,7 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 		let reading: TemplateResult;
 		let stated: TemplateResult;
 		if (isStub) {
-			identity = html`<div class="entity-header" data-concern=${SHU_CONCERNS["entity-stub"]}><span class="entity-type">${persistedAs || PRODUCTS_LABEL}</span><span class="entity-id">${idOf(this.vertex)}</span></div>`;
+			identity = html`<div class="entity-header" data-concern=${SHU_CONCERNS["entity-stub"]}><span class="entity-type">${address.persistedAs}</span><span class="entity-id">${address.id}</span></div>`;
 			reading = html``;
 			stated = html`${this.renderRoles()}`;
 			this.#unplaced = this.#claims;
@@ -613,7 +616,6 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 		const details = this.detailsShown
 			? html`<section class="record-details" ${labelledAs("Record details")} data-concern=${SHU_CONCERNS["record-details"]}>${frameTpl(this.#frame)}${stated}${this.renderLinks(false)}${governance}${this.renderVocabulary()}${this.recordDisclosure(RECORD_JSON, pageConcern("record-json"), "Data", jsonTpl(this.vertex))}</section>`
 			: nothing;
-		const address = this.#address;
 		const recordStepsBar =
 			address !== undefined
 				? html`<shu-record-steps label=${address.persistedAs} record-id=${address.id} .links=${this.vertex._links} .fragment=${this.fragment} .fileAt=${this.fileAt} @step-success=${this.#onStepSuccess}></shu-record-steps>`

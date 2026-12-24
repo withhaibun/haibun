@@ -84,8 +84,12 @@ describe("shu-entity-column type and fields", () => {
 		const el = await open({ [HYPERMEDIA.SUMMARY]: "3 found", count: 3 });
 		expect(el.presents()).toEqual([]);
 		expect(el.paneSubject()).toBeNull();
-		const widget = await open({ [HYPERMEDIA.TYPE]: "Widget", [HYPERMEDIA.SUMMARY]: "x1", name: "Example" });
-		expect(widget.presents()).toEqual([{ label: "Widget", id: "x1" }]);
+		expect(el.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["entity-field"]("count")))?.textContent, "the products read as their fields").toContain("3");
+	});
+
+	it("is about the record its products state by its type and id, not by their summary", async () => {
+		const el = await open({ [HYPERMEDIA.TYPE]: "Widget", [HYPERMEDIA.SUMMARY]: "one widget", id: "x1", name: "Example" });
+		expect(el.presents()).toEqual([{ label: "Widget", id: "x1" }]);
 	});
 
 	it("holds the whole record as JSON in its details alone", async () => {

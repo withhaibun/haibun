@@ -370,9 +370,6 @@ export const AUTHORING_CALL = "authoring";
  *  pane renders this slot and not the default one, so only one of the two views is rendered at a time. */
 export const SPINE_SLOT = "spine";
 
-/** The label of a step's products that don't state their type. */
-export const PRODUCTS_LABEL = "Result";
-
 export const SHU_ATTR = {
 	/** The WAI-ARIA attribute that names a control. */
 	ARIA_LABEL: "aria-label",
