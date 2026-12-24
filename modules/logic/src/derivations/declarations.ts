@@ -5,7 +5,7 @@
  * settles it, a pattern whose own line parses to another step or to more than one, a parameter whose domain is string, or a
  * contract whose terms the registry doesn't list (`contract-declarations.ts`).
  */
-import { hasCycles, type AStepper, type TStepAction, type TStepperStep } from "@haibun/core/lib/steps/domains/stepper.js";
+import { declaredDomains, type AStepper, type TStepAction, type TStepperStep } from "@haibun/core/lib/steps/domains/stepper.js";
 import { DOMAIN_STRING, domainParts } from "@haibun/core/lib/domains/domains.js";
 import { declaredSteps } from "@haibun/core/lib/steps/derivations/predicate-registry.js";
 import { placeholderOf, stepParts } from "@haibun/core/lib/steps/domains/phrase.js";
@@ -45,12 +45,7 @@ export function declarationFindings(steppers: readonly AStepper[], resolve: (lin
 function stepFindings(steppers: readonly AStepper[], resolve: (line: string) => TStepAction): TDeclarationFinding[] {
 	const declared = declaredSteps(steppers);
 	const completions = new Map(
-		steppers.flatMap((stepper) => {
-			const domains = hasCycles(stepper) ? stepper.cycles.getConcerns?.().domains : undefined;
-			return (domains === undefined ? [] : domains).flatMap(({ selectors, completions: complete }) =>
-				complete === undefined ? [] : selectors.map((selector) => [selector, complete] as const),
-			);
-		}),
+		steppers.flatMap(declaredDomains).flatMap(({ selectors, completions: complete }) => (complete === undefined ? [] : selectors.map((selector) => [selector, complete] as const))),
 	);
 	const precluded = new Set(declared.flatMap(({ step }) => (step.precludes === undefined ? [] : step.precludes)));
 	const byShape = Map.groupBy(

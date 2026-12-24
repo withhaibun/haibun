@@ -8,7 +8,7 @@
  */
 import { declaredFieldIri } from "@haibun/core/lib/domains/hypermedia.js";
 import { unwrapToShape } from "@haibun/core/lib/domains/zod-unwrap.js";
-import { hasCycles, type AStepper } from "@haibun/core/lib/steps/domains/stepper.js";
+import { concernsOf, declaredDomains, type AStepper } from "@haibun/core/lib/steps/domains/stepper.js";
 import { isPersisted } from "@haibun/core/lib/domains/resources.js";
 import {
 	doesntHold,
@@ -61,42 +61,31 @@ export function relationFindings(relations: readonly TRelation[]): TContractFind
  *  the preprocess of a schema that reads JSON text, and the fields of the type's declared edges. A store reads a write's change of
  *  an edge field as a change of that field, so `changes` lists it as a field; a statement reads only the schema's keys. */
 function declaredFields(steppers: readonly AStepper[]): { schemas: Map<string, ReadonlySet<string>>; edges: Map<string, ReadonlySet<string>> } {
-	const types = steppers.flatMap((stepper) => {
-		const domains = hasCycles(stepper) ? stepper.cycles.getConcerns?.().domains : undefined;
-		return (domains === undefined ? [] : domains).flatMap(({ schema, topology }) => {
-			const shape = unwrapToShape(schema);
-			return topology?.persistedAs === undefined || shape === null
-				? []
-				: [{ type: topology.persistedAs, keys: Object.keys(shape), edges: topology.edges === undefined ? [] : Object.keys(topology.edges) }];
-		});
+	const types = steppers.flatMap(declaredDomains).flatMap(({ schema, topology }) => {
+		const shape = unwrapToShape(schema);
+		return topology?.persistedAs === undefined || shape === null
+			? []
+			: [{ type: topology.persistedAs, keys: Object.keys(shape), edges: topology.edges === undefined ? [] : Object.keys(topology.edges) }];
 	});
 	return { schemas: new Map(types.map(({ type, keys }) => [type, new Set(keys)])), edges: new Map(types.map(({ type, edges }) => [type, new Set(edges)])) };
 }
 
 /** The relation of each field a record type the steppers declare states every member has (`required`), once for each key. */
 function requiredRelations(steppers: readonly AStepper[]): TRelation[] {
-	return steppers.flatMap((stepper) => {
-		const domains = hasCycles(stepper) ? stepper.cycles.getConcerns?.().domains : undefined;
-		return (domains === undefined ? [] : domains).flatMap(({ topology }) =>
+	return steppers
+		.flatMap(declaredDomains)
+		.flatMap(({ topology }) =>
 			isPersisted(topology) && topology.required !== undefined
 				? topology.required.map((key) => requiredRelation({ persistedAs: topology.persistedAs, key }, declaredFieldIri(topology, key)))
 				: [],
 		);
-	});
 }
 
 /** The relations a contract's check reads: those the steppers declare, and the relation of each field their types require. */
 export const checkedRelations = (steppers: readonly AStepper[]): TRelation[] => [...declaredRelations(steppers), ...requiredRelations(steppers)];
 
 /** The relations the steppers declare in their concerns. */
-export function declaredRelations(steppers: readonly AStepper[]): ReadonlySet<TRelation> {
-	return new Set(
-		steppers.flatMap((stepper) => {
-			const relations = hasCycles(stepper) ? stepper.cycles.getConcerns?.().relations : undefined;
-			return relations === undefined ? [] : relations;
-		}),
-	);
-}
+export const declaredRelations = (steppers: readonly AStepper[]): ReadonlySet<TRelation> => new Set(steppers.flatMap((stepper) => concernsOf(stepper).relations ?? []));
 
 /** Returns the findings of each step's contract. */
 export function contractFindings(steppers: readonly AStepper[]): TContractFinding[] {

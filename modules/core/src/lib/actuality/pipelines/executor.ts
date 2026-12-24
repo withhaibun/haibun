@@ -8,7 +8,7 @@ import { MEDIA_TYPE } from "../../domains/media-types.js";
 import { basename } from "path";
 import { RUN_AUTHORITY, runAuthorizedWith } from "../../domains/capability-context.js";
 import { proverOf, type TWorld } from "../domains/world.js";
-import { hasCycles, type AStepper, type TResolvedFeature, type TEndFeature, type TEndActuality } from "../../steps/domains/stepper.js";
+import { concernsOf, type AStepper, type TResolvedFeature, type TEndFeature, type TEndActuality } from "../../steps/domains/stepper.js";
 import { STAY, STEP_DELAY, CONTINUE_AFTER_ERROR, FEATURE_START, STATUS, ResolvedFeaturesArtifact, lineSeqPath } from "../../domains/protocol.js";
 import { itemAt } from "../../domains/item-at.js";
 import { linePlaces, SCENARIO_STARTS } from "../derivations/line-places.js";
@@ -328,8 +328,7 @@ export const addStepperConcerns = (world: TWorld, steppers: AStepper[]) => {
 	const augments: TStepperAugment[] = [];
 	const resolving: TStepperResolvers[] = [];
 	for (const stepper of steppers) {
-		if (!hasCycles(stepper) || !stepper.cycles.getConcerns) continue;
-		const concerns = stepper.cycles.getConcerns();
+		const concerns = concernsOf(stepper);
 		const name = constructorName(stepper);
 		if (concerns.domains) {
 			for (const domain of concerns.domains) {

@@ -19,14 +19,13 @@ import { itemAt } from "../domains/item-at.js";
 import { builtFileOf } from "../adapters/dependency-state.js";
 import { gitEnv } from "../adapters/listed-files.js";
 import * as z from "zod";
-import { AStepper, hasCycles, type TStepperStep } from "../steps/domains/stepper.js";
+import { AStepper, declaredDomains, declaredPhrases, READING, type TStepperStep } from "../steps/domains/stepper.js";
 import { isPersisted, type TDomainDefinition } from "../domains/resources.js";
 import { namedInterpolation } from "../steps/derivations/named-vars.js";
 import { constructorName } from "../domains/constructor-name.js";
 import type { TFound } from "./baseline.js";
 import { nodesOf, sourceFiles, TEST_MODULE } from "./repository-files.js";
 import { productDomains } from "../steps/domains/contract.js";
-import { declaredDomains, declaredPhrases, READING } from "../steps/domains/stepper.js";
 import { actionsRequired, capabilityAllows, isRead, stepRequirements } from "../domains/actions.js";
 import { READ_FILES_ACTION, WRITE_FILES_ACTION } from "../domains/storage-port.js";
 import { QUALIFIER, type TQualifier } from "../domains/qualifiers.js";
@@ -457,9 +456,7 @@ function holdsList(schema: z.ZodType): boolean {
 /** The domains the steppers' concerns declare, by each of their selectors. */
 function definitionsOf(steppers: readonly { stepper: AStepper }[]): Map<string, TDomainDefinition> {
 	const definitions = new Map<string, TDomainDefinition>();
-	for (const { stepper } of steppers)
-		for (const definition of hasCycles(stepper) ? (stepper.cycles.getConcerns?.().domains ?? []) : [])
-			for (const selector of definition.selectors) definitions.set(selector, definition);
+	for (const { stepper } of steppers) for (const definition of declaredDomains(stepper)) for (const selector of definition.selectors) definitions.set(selector, definition);
 	return definitions;
 }
 

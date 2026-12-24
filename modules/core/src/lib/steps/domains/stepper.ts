@@ -139,35 +139,19 @@ export function hasCycles(stepper: AStepper): stepper is AStepper & IHasCycles {
 	return "cycles" in stepper && typeof stepper.cycles === "object" && stepper.cycles !== null;
 }
 
-/** Returns the tickers a stepper declares in its concerns, or an empty list where it doesn't declare cycles, concerns or tickers. */
-export function declaredTickers(stepper: AStepper): readonly TTickerDeclaration[] {
-	const declared = hasCycles(stepper) ? stepper.cycles.getConcerns?.().tickers : undefined;
-	return declared === undefined ? [] : declared;
-}
+/** What a stepper declares in its concerns, or an empty record where it declares none. Each reader of a stepper's concerns reads them here. */
+export const concernsOf = (stepper: AStepper): IStepperConcerns => (hasCycles(stepper) ? stepper.cycles.getConcerns?.() : undefined) ?? {};
 
-/** Returns the components a stepper declares in its concerns, or an empty list where it doesn't declare cycles, concerns or components. */
-export function declaredComponents(stepper: AStepper): readonly TComponentDelegation[] {
-	const declared = hasCycles(stepper) ? stepper.cycles.getConcerns?.().components : undefined;
-	return declared === undefined ? [] : declared;
-}
-
-/** Returns the page targets a stepper declares in its concerns, or an empty list where it doesn't declare cycles, concerns or targets. */
-export function declaredTargets(stepper: AStepper): readonly TConcernTargetDeclaration[] {
-	const declared = hasCycles(stepper) ? stepper.cycles.getConcerns?.().targets : undefined;
-	return declared === undefined ? [] : declared;
-}
-
-/** Returns the domains a stepper declares in its concerns, or an empty list where it doesn't declare cycles, concerns or domains. */
-export function declaredDomains(stepper: AStepper): TDomainDefinition[] {
-	const declared = hasCycles(stepper) ? stepper.cycles.getConcerns?.().domains : undefined;
-	return declared === undefined ? [] : declared;
-}
-
-/** Returns the action phrase each step states in the stepper's concerns, by the step's key, or an empty record where it declares none. */
-export function declaredPhrases(stepper: AStepper): Readonly<Record<string, string>> {
-	const declared = hasCycles(stepper) ? stepper.cycles.getConcerns?.().phrases : undefined;
-	return declared === undefined ? {} : declared;
-}
+/** The tickers a stepper declares in its concerns. */
+export const declaredTickers = (stepper: AStepper): readonly TTickerDeclaration[] => concernsOf(stepper).tickers ?? [];
+/** The components a stepper declares in its concerns. */
+export const declaredComponents = (stepper: AStepper): readonly TComponentDelegation[] => concernsOf(stepper).components ?? [];
+/** The page targets a stepper declares in its concerns. */
+export const declaredTargets = (stepper: AStepper): readonly TConcernTargetDeclaration[] => concernsOf(stepper).targets ?? [];
+/** The domains a stepper declares in its concerns. */
+export const declaredDomains = (stepper: AStepper): readonly TDomainDefinition[] => concernsOf(stepper).domains ?? [];
+/** The action phrase each step states in the stepper's concerns, by the step's key. */
+export const declaredPhrases = (stepper: AStepper): Readonly<Record<string, string>> => concernsOf(stepper).phrases ?? {};
 
 // ============================================================================
 // Resolved feature & step (stepper-protocol shapes)
