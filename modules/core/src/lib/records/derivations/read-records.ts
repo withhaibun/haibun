@@ -379,11 +379,14 @@ export function unsearchedRefusal(read: string, label: string, surface: TQuerySu
 	return `${read}(${label}): a search doesn't read a field of this type. ${routesOf(surface, id)}`;
 }
 
+/** The statement that a store doesn't search text, which starts its refusal of a term read of the type `label`, or of every type. */
+export const unsearchingSaid = (label: string | undefined): string => `${READ_RECORDS}(${label ?? "every type"}): this store doesn't search text.`;
+
 /** Returns the text that refuses a term in a store that doesn't search text, with the routes that reach the type. */
 export function unsearchingRefusal(label: string | undefined, declared: TReadDeclaration | undefined): string {
 	const routes =
 		label !== undefined && declared ? routesOf(declared.surface, declared.id) : "It reads a type by its filters, named records, and the records that reference a record.";
-	return `${READ_RECORDS}(${label ?? "every type"}): this store doesn't search text. ${routes}`;
+	return `${unsearchingSaid(label)} ${routes}`;
 }
 
 /** The start of the refusal of relations the store doesn't hold, which names each of them. */
