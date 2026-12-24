@@ -3,7 +3,7 @@
  * and the neighbourhood of a record a reader chooses (CA3D7).
  */
 import { QuadGraphModel } from "@haibun/core/lib/derivations/quad-graph-model.js";
-import { quadsAtLevel } from "../../derivations/access.js";
+import { selectsLevel } from "../../derivations/access.js";
 import { pageBound, type TQuad } from "@haibun/core/lib/quad-types.js";
 import { pageConduit, registryScope } from "../../root.js";
 import { pageGraphSnapshots } from "../root.js";
@@ -45,7 +45,7 @@ export function mergeIntoSnapshots(quads: readonly TQuad[]): void {
 /** Merges the quads the event stream announced: every scope's snapshot takes those of the levels a read at the page's level returns, as its next
  *  read of the store would, and the device keeps them all. */
 export function mergeStreamed(quads: readonly TQuad[]): void {
-	const drawn = quadsAtLevel(quads, appAccessLevel());
+	const drawn = quads.filter(selectsLevel(appAccessLevel()));
 	if (drawn.length > 0) pageGraphSnapshots().merge(drawn, fresh);
 	void holdServedOnDevice([...quads]);
 }

@@ -237,6 +237,25 @@ describe("an open record kept current", () => {
 		expect(calls.entity).toBe(1);
 	});
 
+	it("reads a held record again where it moves to a level its view wasn't read at, and never holds the moved record's text at the level the view states", async () => {
+		const again = Promise.withResolvers<unknown>();
+		const reads = [() => entity("Hi"), () => again.promise];
+		const { dispatch, calls } = stubDispatch({ entity: () => itemAt(reads, calls.entity - 1)() });
+		handle = setupShuTest({ dispatch });
+		showing("Email", "e1");
+		await openRecord("Email", "e1", Access.public);
+		handle.emit(quadEvent("Email", "e1", "subject", "a private word"));
+		await vi.waitFor(async () => {
+			await time.idle();
+			expect(calls.entity).toBe(2);
+		});
+		const held = () => ({ subject: recordView("Email", "e1").entity?.vertex.subject, readAt: recordView("Email", "e1").readAt });
+		expect(held(), "while the record is read again").toEqual({ subject: "Hi", readAt: Access.public });
+		again.reject(new Error("the store holds no such record at this level"));
+		await time.idle();
+		expect(held(), "where the read at its level returns no record").toEqual({ subject: "Hi", readAt: Access.public });
+	});
+
 	it("reads a held record again when an edge of it is written, so a record read before its body's edge links the body", async () => {
 		const reads = [entity("Hi"), withBody(entity("Hi"))];
 		const { dispatch, calls } = stubDispatch({ entity: () => itemAt(reads, calls.entity - 1) });

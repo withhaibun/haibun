@@ -13,6 +13,7 @@ import { INVALIDATION_EDGE } from "@haibun/core/lib/records/domains/invalidation
 import { bodiesOfRecord } from "@haibun/core/lib/records/derivations/bodies.js";
 import type { TQuad } from "@haibun/core/lib/quad-types.js";
 import type { TIndividualWithEdges } from "@haibun/core/lib/records/domains/individual-with-edges.js";
+import { selectsLevel } from "../derivations/access.js";
 import { endsFeature, mayArrive, referenceCauseOf } from "../derivations/reference.js";
 import { unreadView, type TAnnotationDraft, type TEntityView } from "../domains/entity.js";
 import { LOAD_STATUS } from "../domains/load.js";
@@ -132,7 +133,8 @@ function awaitsStep({ view: { refusal, entity } }: TEntry): boolean {
 }
 
 /** Applies observed quads. A field quad updates the held copy in place, without a read, apart from a record read as stale, which its
- *  write states current, and a record whose read is under way, which may state the field as it was before, so each is read again. An invalidation's edge to a held record states that record stale, so it is read again too. A record
+ *  write states current, a record whose read is under way, which may state the field as it was before, and a record that moved to a level its read
+ *  doesn't return, so each is read again. An invalidation's edge to a held record states that record stale, so it is read again too. A record
  *  whose read was refused is read again as it is written, and one that awaits a step of a running feature as a feature ends. An edge quad of a record the page
  *  holds or reads changes what the record links, as its bodies, so the record is read again: a read that started before the
  *  edge was written doesn't hold it. An `oa:hasSource` quad whose object is a Body of a held record, and an edge to a passage
@@ -156,9 +158,11 @@ function onQuads(scope: TOpenScope, quads: TQuad[]): void {
 			continue;
 		}
 		if (entry === undefined) continue;
-		if (entry.reading !== undefined || readsStale(entry) || entry.view.refusal !== undefined) restructured.add(entry);
-		if (entry.view.entity === undefined) continue;
-		entry.view.entity.vertex[q.predicate] = q.object;
+		const { entity, readAt, refusal } = entry.view;
+		const moved = readAt !== undefined && !selectsLevel(readAt)(q);
+		if (entry.reading !== undefined || readsStale(entry) || refusal !== undefined || moved) restructured.add(entry);
+		if (entity === undefined || moved) continue;
+		entity.vertex[q.predicate] = q.object;
 		touched.add(entry);
 	}
 	if (endsFeature(quads)) for (const entry of shownEntries(scope.store).filter(awaitsStep)) restructured.add(entry);

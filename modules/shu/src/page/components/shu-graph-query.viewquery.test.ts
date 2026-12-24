@@ -18,7 +18,7 @@ import { ShuGraphQuery } from "./shu-graph-query.js";
 import { buildConcernCatalog } from "@haibun/core/lib/domains/hypermedia.js";
 import { mapDefinitionsToDomains } from "@haibun/core/lib/domains/domains.js";
 import { SHU_TAG } from "../../domains/elements.js";
-import { LinkRelations, Access, AccessQuery } from "@haibun/core/lib/domains/resources.js";
+import { LinkRelations, Access, AccessQuery, type AccessLevel } from "@haibun/core/lib/domains/resources.js";
 import { ORDER_DIRECTION } from "../derivations/index-query.js";
 import { ServerUnreachable } from "@haibun/core/lib/rpc-wire.js";
 import { CARD_KEY } from "@haibun/core/lib/steps/domains/card-projection.js";
@@ -243,6 +243,46 @@ describe("shu-graph-query → viewQuery", () => {
 			services.eventStream.reconnect();
 			await readAgain();
 			expect(shown()).toEqual({ rows: ["door-note", "window-note"], earlier: false, refusal: undefined, table: true });
+		} finally {
+			el.remove();
+			services.teardown();
+		}
+	});
+
+	it("reads its rows again where a record it shows moves to a level its query doesn't select, and never shows the record at that level", async () => {
+		const catalog = buildConcernCatalog(mapDefinitionsToDomains([persistedTypeDefinition("Memo")], resolveOrigin), []);
+		const time = manualClock(0);
+		installClock(time.clock);
+		const services = setupShuTest({ dispatch: declaringSteps(() => stepsShown([], {}, catalog)) });
+		const page = (...rows: Record<string, unknown>[]) =>
+			({ vertices: rows.map((row) => ({ "@type": "Memo", ...row })), total: rows.length, saturated: false }) as unknown as TGraphQueryResult;
+		const read = vi.spyOn(QueryController.prototype, "run").mockResolvedValueOnce(page({ id: "door-note", name: "a door" }, { id: "open-note", name: "a window" }));
+		viewQuery.set({ label: "Memo", access: Access.public }, HASH_WRITE.replacement);
+		const el = document.body.appendChild(make());
+		const names = () => (el as unknown as { results: Array<{ name: string }> }).results.map(({ name }) => name);
+		const states = (subject: string, accessLevel: AccessLevel, name: string) =>
+			services.emit(quadObservation(`q-${subject}-${name}`, 1, [{ accessLevel, subject, predicate: "name", object: name, namedGraph: "Memo", timestamp: 1 }]));
+		try {
+			await el.loadMetadata();
+			await el.executeQuery();
+			expect(names()).toEqual(["a door", "a window"]);
+			states("open-note", Access.public, "a wide window");
+			states("kept-note", Access.private, "a record it doesn't show");
+			await time.idle();
+			expect(names(), "a record at the query's level changes in place").toEqual(["a door", "a wide window"]);
+			expect(read, "a record at another level that it doesn't show leaves its rows as they are").toHaveBeenCalledTimes(1);
+			const again = Promise.withResolvers<TGraphQueryResult>();
+			read.mockReturnValueOnce(again.promise);
+			states("door-note", Access.private, "a private word");
+			await vi.waitFor(async () => {
+				await time.idle();
+				expect(read).toHaveBeenCalledTimes(2);
+			});
+			expect(names(), "while the rows are read again").toEqual(["a door", "a wide window"]);
+			expect(JSON.stringify(el.summarizeForContext()), "what a model is told of the view").not.toContain("a private word");
+			expect(el.summaryLevel).toBe(Access.public);
+			again.resolve(page({ id: "open-note", name: "a wide window" }));
+			await vi.waitFor(() => expect(names()).toEqual(["a wide window"]));
 		} finally {
 			el.remove();
 			services.teardown();

@@ -3,7 +3,7 @@
  * the page holds by the reads it sends the site, so a view offline reads the records the site already served this reader.
  */
 import type { z } from "zod";
-import { AccessQuery, isReadable, readableBy, type AccessLevel, type AccessQueryLevel } from "@haibun/core/lib/domains/resources.js";
+import { AccessQuery, readableBy, type AccessLevel, type AccessQueryLevel } from "@haibun/core/lib/domains/resources.js";
 import type {
 	TClusteredQuads,
 	TClusteredQuadsOpts,
@@ -22,6 +22,7 @@ import { readQuadRecords, type TRecordReader } from "@haibun/core/lib/records/pi
 import { densityOverQuadStore } from "@haibun/core/lib/records/pipelines/record-density.js";
 import { sliceOnlyPerType } from "@haibun/core/lib/steps/derivations/quad-sample.js";
 import type { TDeviceGraph, TDeviceQuads, TGraphSaturation } from "../ports.js";
+import { selectsLevel } from "../../derivations/access.js";
 import { levelsOf, subjectKey } from "../derivations/quads.js";
 import {
 	curieOf,
@@ -254,7 +255,7 @@ export class DeviceGraph implements TDeviceGraph {
 	/**
 	 * The clustered quads the site returns for the same read. Named types read through the type index, so a read of a few
 	 * types reads only theirs. A page holds what it was served, which may have been read at other levels than this read
-	 * states, and the read returns the records stored at the level it states, by the rule of every store (`readableBy`), so the level a
+	 * states, and the read returns the records stored at the level it states, by the rule of every store (`selectsLevel`), so the level a
 	 * reader sets means the same whether or not a site serves the page. Each subject's level is read from one map, built in one pass. A type `only` names samples the records it
 	 * names, as the site's store samples them. `records` states which of each record the site served for this read: the device holds
 	 * each record in the form its site's read stated it, so the sample states what the device holds and doesn't name the fields a view
@@ -264,10 +265,10 @@ export class DeviceGraph implements TDeviceGraph {
 		const types = opts.types;
 		const named = types === undefined ? await this.all() : (await Promise.all(types.map((namedGraph) => this.query({ namedGraph })))).flat();
 		const levels = levelsOf(named);
-		const readable = readableBy<never>({ ceiling: undefined }, opts.accessLevel);
+		const selects = selectsLevel(opts.accessLevel);
 		const declarations = this.declarations();
 		return sliceOnlyPerType(
-			named.filter((q) => isReadable(readable, { level: levels.get(subjectKey(q)), label: q.namedGraph })),
+			named.filter((q) => selects({ accessLevel: levels.get(subjectKey(q)) })),
 			opts.perTypeLimit,
 			[],
 			(type) => declarations.of(type),

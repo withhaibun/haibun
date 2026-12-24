@@ -9,7 +9,7 @@
  */
 import * as z from "zod";
 import { ACCESS_BROADEST_FIRST, AccessLevelSchema, AccessQuery, LinkRelations, type AccessLevel, type AccessQueryLevel } from "@haibun/core/lib/domains/resources.js";
-import { readableBy } from "@haibun/core/lib/domains/readable.js";
+import { isReadable, readableBy } from "@haibun/core/lib/domains/readable.js";
 import type { THypermediaConcern } from "@haibun/core/lib/domains/hypermedia.js";
 import type { TQuad } from "@haibun/core/lib/quad-types.js";
 import { levelsOf, subjectKey } from "../client-cache/derivations/quads.js";
@@ -110,10 +110,12 @@ export function accessScopeText(scope: TAccessScope): string {
 /** Returns the count of a scope's anomalies as a view writes it, where the scope holds any. */
 export const anomaliesText = (scope: Pick<TAccessScope, "anomalies">): string[] => (scope.anomalies === 0 ? [] : [`⚠ ${scope.anomalies} unexpected`]);
 
-/** Returns the quads of the records a read at `level` returns, of the quads the event stream announces, which the site bounded by what the page may read. */
-export function quadsAtLevel(quads: readonly TQuad[], level: AccessQueryLevel): TQuad[] {
-	const { whole } = readableBy({ ceiling: undefined }, level);
-	return quads.filter(({ accessLevel }) => whole.includes(accessLevel));
+/** Returns whether a read at `level` returns a record stored at `accessLevel`, of the records a site served or announced, which it bounded by what
+ *  the page may read. The page's copy of the graph reads by it, and a view that shows what it read at a level takes an announced change by it: a
+ *  change of a shown record at a level the read doesn't return reads the record again, since what the view shows counts as read at its level. */
+export function selectsLevel(level: AccessQueryLevel): (record: { accessLevel: unknown }) => boolean {
+	const readable = readableBy<never>({ ceiling: undefined }, level);
+	return ({ accessLevel }) => isReadable(readable, { level: accessLevel });
 }
 
 // U-DECISION: a named graph the catalog doesn't declare, such as a graph a host feeds its own view, doesn't state the levels its

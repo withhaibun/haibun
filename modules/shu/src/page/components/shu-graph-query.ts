@@ -71,7 +71,7 @@ import type { TChip } from "./shu-chip-group.js";
 import { INDEX_SUB_SEARCH, subSearchSelects, subSearchesOfType, withSubSearch, withWritten, writtenExpressionField } from "./sub-search-selects.js";
 import { foundRef, joinedParts, summaryParts, summaryPartKey } from "./shu-index-summary.js";
 import { INDEX_ORDER, indexGroupFields, indexOrder, listedTypes, ORDER_DIRECTION, orderText, queryOfType, type TIndexOrder } from "../derivations/index-query.js";
-import { accessOf, accessScope, accessScopeText, type TAccessScope } from "../derivations/access.js";
+import { accessOf, accessScope, accessScopeText, selectsLevel, type TAccessScope } from "../derivations/access.js";
 import { segmentedGroup, type TSegmentedChoice } from "./segmented-group.js";
 import { shuSegmentedStyles } from "./segmented-styles.js";
 import { concernSelector } from "@haibun/core/lib/domains/domain-definition.js";
@@ -140,11 +140,9 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 	/** The layout the current query shows, which the address names or the type declares. */
 	#layout: TIndexLayout = DEFAULT_INDEX_LAYOUT;
 
-	/** The level the shown results were read at. */
-	#resultsReadAt: TAccessQueryLevel | undefined = undefined;
-
+	/** The level of the query whose rows are shown, since a query of another level drops the rows before it is read. */
 	override get summaryLevel(): TAccessQueryLevel {
-		return this.#resultsReadAt ?? super.summaryLevel;
+		return this.#reading?.readAt ?? super.summaryLevel;
 	}
 
 	/** The current search as linked data: the rows the visible page shows, with the query that produced them.
@@ -496,7 +494,6 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 		if (outcome.ok) {
 			const data = outcome.value;
 			this.results = data.vertices;
-			this.#resultsReadAt = reading.readAt;
 			this.#counted = CountedSchema.parse(data);
 			// A page in thread order holds whole threads; a thread that runs past the page threads under the parent the page states off it.
 			if (reading.threaded) {
@@ -527,7 +524,7 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 	 * the ones on screen are read when a reader reaches them, which is what the windowed source already does.
 	 */
 	private applyLiveQuads(events: Record<string, unknown>[]): void {
-		if (!this.qLabel) return;
+		if (!this.qLabel || this.#reading === undefined) return;
 		// A write can add a distinct value, such as a new folder, which the sub-searches then offer.
 		if (typesWritten(events).has(this.qLabel)) this.#subSearchValues.reread();
 		const quads = extractQuadsFromEvents(events);
@@ -543,11 +540,17 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 			if (quads.some(({ namedGraph }) => watched.has(namedGraph)) || awaited()) this.#rereadRows();
 			return;
 		}
+		const selects = selectsLevel(this.#reading.readAt);
 		let changed = false;
 		let arrived = false;
 		for (const quad of quads) {
 			if (quad.namedGraph !== this.qLabel) continue;
 			const row = this.results.find((r) => String(r.id) === quad.subject);
+			// A record at a level the query doesn't select isn't one of its rows, and a row that moved to one is no longer.
+			if (!selects(quad)) {
+				if (row !== undefined) arrived = true;
+				continue;
+			}
 			// A record this view holds takes the new value in place. One it does not hold is a record that arrived: which
 			// rows the query matches, and in what order, the server determines, so the view queries again rather than
 			// placing the record itself. Without this a record that arrived showed only after a reload.
