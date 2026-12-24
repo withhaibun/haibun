@@ -1,7 +1,8 @@
-import { beforeAll, describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 
 import { callOfTest, DEF_PROTO_OPTIONS, getTestWorldWithOptions, testWithWorld, warmSteppers } from "../lib/test/lib.js";
-import { EVERY_ACTION } from "../lib/domains/actions.js";
+import { EVERY_ACTION, readAction } from "../lib/domains/actions.js";
+import { actionNotOK, errorDetail } from "../lib/domains/util.js";
 import { attributedCall, callerAt, runInCall } from "../lib/domains/capability-context.js";
 import { fieldRefusal } from "../lib/domains/refusal-terms.js";
 import { AStepper, declareSteps } from "../lib/steps/domains/stepper.js";
@@ -16,7 +17,8 @@ import { readUpTo } from "../lib/records/pipelines/record-reads.js";
 import { MAX_PAGE_ROWS } from "../lib/domains/hypermedia.js";
 import { VARIABLE_FIELD } from "../lib/records/domains/variables.js";
 import { Access, FACT_LABEL, SEQ_PATH_LABEL, AccessQuery } from "../lib/domains/resources.js";
-import { OK, type THaibunEvent } from "../lib/domains/protocol.js";
+import { OK, RECORDED_STATUS, type THaibunEvent } from "../lib/domains/protocol.js";
+import { SEQ_PATH_FIELD } from "../lib/actuality/domains/seq-path.js";
 
 const SECRET = "pg-pass-456";
 const SECRET_ENV = "DB_PASSWORD";
@@ -107,6 +109,27 @@ describe("a secret variable's value", () => {
 		expect(said.slice(starts).filter((line) => line.includes(SET_IN_THE_FEATURE))).toEqual([]);
 	});
 
+	it("doesn't reach the failure an actuality reports, of a step whose service states it or of a phase before its features", async () => {
+		const failing = `doesn't reach the service at https://user:${SECRET}@service.invalid`;
+		/** Fails with the address of its service, as a client that states what it connects with does. */
+		class ConnectsStepper extends AStepper {
+			description = "Connects to a service.";
+			steps = declareSteps({ connects: { description: TEST_STEP, gwta: "connect to the service", action: async () => await Promise.resolve(actionNotOK(failing)) } });
+		}
+		class FailsToStartStepper extends ConnectsStepper {
+			override setWorld = () => Promise.reject(new Error(failing));
+		}
+		for (const stepper of [ConnectsStepper, FailsToStartStepper]) {
+			const world = getTestWorldWithOptions({ ...DEF_PROTO_OPTIONS, options: { ...DEF_PROTO_OPTIONS.options, envVariables: { [SECRET_ENV]: SECRET } } });
+			const printed = vi.spyOn(console, "error").mockImplementation(() => undefined);
+			const { failure } = await testWithWorld(world, "connect to the service", [Haibun, stepper]);
+			expect(holdsSecret(printed.mock.calls.map((args) => args.map(errorDetail))), `the console of ${stepper.name}`).toBe(false);
+			printed.mockRestore();
+			expect(failure?.error.message).toContain(`https://user:${OBSCURED_VALUE}@service.invalid`);
+			expect(holdsSecret(failure?.error), stepper.name).toBe(false);
+		}
+	});
+
 	it("show var returns the obscured value", async () => {
 		const { ran } = await runWithSecrets([...SET_SECRETS, ...SHOW_SECRETS]);
 		const shown = ran.featureResults[0]?.stepResults.filter((s) => s.in.startsWith("show var")).map((s) => s.products?.value);
@@ -135,6 +158,101 @@ describe("a secret variable's value", () => {
 		expect.soft(holdsSecret(ran.failure), "the failure holds the obscured value").toBe(false);
 		expect.soft(holdsSecret(events), "the step's end event holds the obscured value").toBe(false);
 		expect.soft(holdsSecret(stepRecords), "the step's end record holds the obscured value").toBe(false);
+	});
+});
+
+describe("a secret a line states literally", () => {
+	/** The secret the lines state, which holds the spaces and the words a phrase does. */
+	const LITERAL = "low tide at the pier";
+	const TAKEN = "taken";
+	/** Signs in with a password, which its parameter's name marks as one. */
+	class SignsInStepper extends AStepper {
+		description = "Signs in with a password.";
+		steps = declareSteps({ signsIn: { description: TEST_STEP, gwta: "sign in with {password: text}", action: async () => await Promise.resolve(OK) } });
+	}
+	const STEPPERS = [VariablesStepper, Haibun, LogicStepper, SignsInStepper];
+
+	/** The path of each text of `held` that states `text`. */
+	const statedIn = (held: unknown, text: string, path = ""): string[] => {
+		if (typeof held === "string") return held.includes(text) ? [path] : [];
+		return typeof held === "object" && held !== null ? Object.entries(held).flatMap(([field, value]) => statedIn(value, text, `${path}.${field}`)) : [];
+	};
+
+	/** Runs `lines`, and returns each field of an event and of a record that states `text`. */
+	async function statedBy(lines: string[], text: string) {
+		const world = getTestWorldWithOptions(DEF_PROTO_OPTIONS);
+		const events: THaibunEvent[] = [];
+		world.eventLogger.subscribe((event) => events.push(event));
+		const ran = await testWithWorld(world, lines.join("\n"), STEPPERS);
+		const places = async () => [
+			...events.flatMap((event) => statedIn(event, text, `${event.kind} ${event.id}`)),
+			...(await ran.world.shared.getStore().query({})).flatMap(({ namedGraph, predicate, object }) => statedIn(object, text, `${namedGraph} ${predicate}`)),
+		];
+		return { ran, places };
+	}
+
+	it.each([
+		["a line that sets it", `set ${NAMED} to "${LITERAL}"`],
+		["a line that sets it in a domain", `set ${NAMED} as string to "${LITERAL}"`],
+		["a line that composes it", `compose ${NAMED} with "${LITERAL}"`],
+		["a line whose proof sets it", `not that not that set ${NAMED} to "${LITERAL}"`],
+		["a line that gives it as a password", `sign in with "${LITERAL}"`],
+	])("isn't stated by an event or a record of its feature, for %s", async (_line, line) => {
+		const { ran, places } = await statedBy([line], LITERAL);
+		expect(ran.ok, ran.failure?.error.message).toBe(true);
+		expect(await places()).toEqual([]);
+	});
+
+	it("isn't stated by the failure of the line that sets it, nor by an event or a record of a line before it", async () => {
+		const { ran, places } = await statedBy([`"at ${LITERAL}" is not "other"`, `set ${NAMED} as number to "${LITERAL}"`], LITERAL);
+		expect(ran.ok).toBe(false);
+		expect(await places()).toEqual([]);
+	});
+
+	it("leaves the record of a step whole where the secret is the word of a status", async () => {
+		const { ran } = await statedBy([`set ${NAMED} to "completed"`, `set ${TAKEN} to "other"`], LITERAL);
+		expect(ran.ok, ran.failure?.error.message).toBe(true);
+		const statuses = await ran.world.shared.getStore().query({ namedGraph: SEQ_PATH_LABEL, predicate: SEQ_PATH_FIELD.actionStatus });
+		expect(new Set(statuses.map(({ object }) => object))).toEqual(new Set([RECORDED_STATUS.completed]));
+	});
+
+	it("isn't a value a line compares a secret with, since a comparison doesn't set one", async () => {
+		const { ran, places } = await statedBy([`set ${NAMED} to "other"`, `not that variable ${NAMED} is "${LITERAL}"`], LITERAL);
+		expect(ran.ok, ran.failure?.error.message).toBe(true);
+		expect(await places()).not.toEqual([]);
+	});
+
+	describe("in a caller's own call", () => {
+		const SET: [string, Record<string, string>] = [`${VariablesStepper.name}-set`, { what: NAMED, value: LITERAL }];
+		const PROVES: [string, Record<string, string>] = [`${Haibun.name}-atAccess`, { accessLevel: Access.private, statement: `set ${NAMED} to "${LITERAL}"` }];
+		/** Calls `method` as a caller that holds `held`, after a run that doesn't state the secret, and returns how the call ended. */
+		const callOf = async (held: string[], [method, input]: [string, Record<string, string>]) => {
+			const { ran, places } = await statedBy([`set ${TAKEN} to "other"`], LITERAL);
+			const from = { getWorld: () => ran.world, steppers: ran.steppers as AStepper[] };
+			const called = runInCall(callerAt({ held, principal: "did:key:zCaller" }), () => callStatedStepFrom(from, method, input));
+			const refused = (err: unknown) => ({ ok: false, errorMessage: errorDetail(err) });
+			return { ran, places, ended: await called.then(({ result }) => result, refused) };
+		};
+
+		it.each([
+			["sets it", SET],
+			["states a line that sets it", PROVES],
+		])("isn't stated by the events or the records of a call that %s", async (_does, call) => {
+			const { places, ended } = await callOf([EVERY_ACTION], call);
+			expect(ended.ok).toBe(true);
+			expect(await places()).toEqual([]);
+		});
+
+		it.each([
+			["is refused", [], SET],
+			["states a line that is refused", [readAction(Access.private)], PROVES],
+		])("isn't stated by the events or the records of a call that %s, whose text stays readable in the events of others", async (_does, held, call) => {
+			const { ran, places, ended } = await callOf(held, call);
+			expect(ended.ok).toBe(false);
+			expect(ended.ok ? "" : ended.errorMessage).not.toContain(LITERAL);
+			expect(await places()).toEqual([]);
+			expect(ran.world.shared.secretTexts()).not.toContain(LITERAL);
+		});
 	});
 });
 

@@ -30,7 +30,7 @@ import { textOfQuotedTerm } from "../../steps/domains/quoted-term.js";
 import type { TSecrets } from "../../steps/ports.js";
 import { bracedName, namesInBraces } from "../../steps/derivations/named-vars.js";
 import { namesComputed, valueTerm } from "../../steps/domains/statement-ast.js";
-import { obscuredText } from "../../steps/derivations/obscured.js";
+import { obscuredNode, obscuredText } from "../../steps/derivations/obscured.js";
 import {
 	accessBound,
 	callAttribution,
@@ -50,6 +50,7 @@ import { Access, EDGE, SEQ_PATH_LABEL, declaredLevels, isPersisted, AccessQuery,
 import { recordTime } from "../domains/record-time.js";
 import { actualityFeatureOf, formatRecordName } from "../domains/seq-path.js";
 import { type IQuadLayer, IQuadStore } from "../../steps/ports.js";
+import type { TMergeNode, TUnitWrite } from "../../records/domains/unit.js";
 import { listOrder, PAGE_ROWS, pageBound, quadObservations, SHARED_GRAPH } from "../../steps/domains/quad-types.js";
 import { recordOfCurie, referenceTo, type TRecordName } from "../../records/domains/unit.js";
 import { READ_STATES, isReadState } from "../../records/domains/individual-with-edges.js";
@@ -93,6 +94,9 @@ function variableOf(record: TVariable): TStepValue {
 		...(record[VARIABLE_FIELD.secret] === true ? { secret: true } : {}),
 	};
 }
+
+/** What actuality does with its own records: writes, reads and clears them. */
+type TOwnRecordStore = Pick<IQuadStore, "create" | "merge" | "writeMany" | "readRecords" | "clear">;
 
 /** Obscures secret variable values in the world event hub during actuality. */
 export const secretsOf = (world: Partial<Pick<TWorld, "shared">>): TSecrets => ({ values: () => (world.shared === undefined ? [] : world.shared.secretTexts()) });
@@ -266,9 +270,18 @@ export class FeatureVariables {
 		return [...this.store.storeChain().named.keys()].sort();
 	}
 
-	/** Returns the default store without consulting `at store` scope; used for actuality's own records. */
-	defaultStore(): IQuadStore {
-		return this.store;
+	/** The default store as actuality writes its own records to it, whichever store `at store` names. Each record states a secret's value obscured,
+	 *  as actuality's events do. */
+	defaultStore(): TOwnRecordStore {
+		const { store, world } = this;
+		const obscured = <Node extends TMergeNode>(node: Node): Node => obscuredNode(node, (label) => persistedDomainOf(world.domains, label)?.topology, this.secretTexts());
+		return {
+			create: (node) => store.create(obscured(node)),
+			merge: (node) => store.merge(obscured(node)),
+			writeMany: (units) => store.writeMany(units.map((unit) => ({ ...unit, node: obscured<TUnitWrite["node"]>(unit.node) }) as TUnitWrite)),
+			readRecords: (query) => store.readRecords(query),
+			clear: (namedGraph) => store.clear(namedGraph),
+		};
 	}
 
 	/** Returns the default store, or the named store when `name` or `at store` specifies one. */
@@ -690,6 +703,11 @@ export class FeatureVariables {
 		return [...fromEnvironment, ...this.secretsStated];
 	}
 
+	/** States `texts` as secrets, which are obscured from now on. */
+	stateSecrets(texts: Iterable<string>): void {
+		for (const text of texts) this.secretsStated.add(text);
+	}
+
 	/** Returns `text` with the value of each secret obscured, as an event states it, for a text actuality saves or sends, such as
 	 *  an artifact or a report. */
 	obscured(text: string): string {
@@ -704,7 +722,7 @@ export class FeatureVariables {
 	 */
 	private async writeRecord(name: string, sv: TStepValue, generatedBy: readonly string[]): Promise<void> {
 		const secret = sv.secret === true || this.isSecret(name);
-		if (secret) this.secretsStated.add(String(sv.value));
+		if (secret) this.stateSecrets([String(sv.value)]);
 		await this.store.merge({
 			"@type": SHARED_GRAPH,
 			accessLevel: callLevelOf(VARIABLE_LEVELS),

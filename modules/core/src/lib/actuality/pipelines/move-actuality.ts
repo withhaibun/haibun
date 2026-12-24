@@ -5,7 +5,7 @@
  */
 import type { TLifecycleEvent, TStepEndEvent } from "../../domains/protocol.js";
 import type { TWorld } from "../domains/world.js";
-import type { IQuadStore } from "../../steps/ports.js";
+import type { TWritePort } from "../../records/domains/unit.js";
 import { SEQ_PATH_LABEL } from "../../domains/resources.js";
 import { writeBound } from "../../domains/capability-context.js";
 import { writtenAt } from "../../domains/actions.js";
@@ -31,7 +31,7 @@ const levelNode = (record: TStepRecord) => ({ "@type": SEQ_PATH_LABEL, ...record
 const recordLevel = () => writtenAt(undefined, SEQ_PATH_LEVELS, writeBound());
 
 /** Writes the record of each line of another process whose end its events state. */
-export async function writeLineRecords(store: IQuadStore, lines: readonly TLineEnded[], naming: TLevelNaming): Promise<void> {
+export async function writeLineRecords(store: Pick<TWritePort, "writeMany">, lines: readonly TLineEnded[], naming: TLevelNaming): Promise<void> {
 	await mergeAll(
 		store,
 		lines.map(({ ended, began }) => levelNode(lineRecord(ended, began, naming, recordLevel()))),
@@ -41,7 +41,7 @@ export async function writeLineRecords(store: IQuadStore, lines: readonly TLineE
 /** Writes the record of the level a move starts or ends, with the fields `stated` adds to it, at the level the call in progress
  *  writes a SeqPath record at, and returns it. A step's move doesn't write a record here, since dispatchStep writes a step's record. */
 export async function writeLevelRecord(
-	store: IQuadStore,
+	store: Pick<TWritePort, "writeMany">,
 	levels: TLevelRecords,
 	{ move, after, timestamp }: TLevelMoved,
 	naming: TLevelNaming,

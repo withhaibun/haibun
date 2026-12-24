@@ -8,8 +8,17 @@ import { READING, type TFeatureStep } from "../../steps/domains/stepper.js";
 import { TEST_STEP } from "../../test/test-step.js";
 import { DECLARED_LINES, WAYPOINT_VERDICTS, waypointVerdictsDigest } from "../../domains/digest.js";
 import { reachedWaypoints, scenarioEndDigest } from "./actuality-end.js";
+import { stepResultOf } from "./step-results.js";
 
 const SCENARIO = [0, 1, 2];
+/** The heading of a scenario. */
+const HEADING: TFeatureStep = {
+	source: { path: "/a.feature" },
+	in: 'Scenario: "a"',
+	seqPath: [1],
+	action: { actionName: SCENARIO_START, stepperName: "Haibun", step: { description: TEST_STEP, gwta: "Scenario: {scenario}", action: () => Promise.resolve({ ok: true }) } },
+	statements: new Map(),
+};
 /** The result of an ensure under `seqPath`: a passing one with its verdict, or a failing one with why. */
 const ensured = (line: string, seqPath: number[], verdict: (typeof VERDICT)[keyof typeof VERDICT]): TStepResult => {
 	const at = { name: READING.ensure, in: line, seqPath };
@@ -29,6 +38,24 @@ describe("the waypoints a scenario reached", () => {
 			{ key: "ensure the mail is indexed", verdict: VERDICT.unknown },
 		]);
 	});
+
+	it("are told apart where their lines differ only in a secret, which their results state obscured", () => {
+		const [KEIKO, TAMPOPO] = ['ensure "low tide" opens the store', 'ensure "high tide" opens the store'];
+		const ended = (line: string, at: number, verdict: (typeof VERDICT)[keyof typeof VERDICT]) => {
+			const step: TFeatureStep = {
+				source: { path: "/a.feature" },
+				in: line,
+				seqPath: [...SCENARIO, at],
+				action: { ...HEADING.action, actionName: READING.ensure },
+				statements: new Map(),
+			};
+			return stepResultOf(ensured(line, step.seqPath, verdict), step.action, 0, 1, step, 'ensure "obscured" opens the store');
+		};
+		const digestOf = (first: (typeof VERDICT)[keyof typeof VERDICT], second: (typeof VERDICT)[keyof typeof VERDICT]) =>
+			waypointVerdictsDigest(reachedWaypoints([ended(KEIKO, 1, first), ended(TAMPOPO, 2, second)], SCENARIO));
+		expect(digestOf(VERDICT.proved, VERDICT.unknown)).not.toBe(digestOf(VERDICT.unknown, VERDICT.proved));
+		expect(digestOf(VERDICT.proved, VERDICT.unknown), "a later run of the same lines").toBe(digestOf(VERDICT.proved, VERDICT.unknown));
+	});
 });
 
 describe("the digest of the waypoints' verdicts", () => {
@@ -41,14 +68,7 @@ describe("the digest of the waypoints' verdicts", () => {
 	});
 
 	it("stands beside the scenario's lines as the scenario ends", () => {
-		const heading: TFeatureStep = {
-			source: { path: "/a.feature" },
-			in: 'Scenario: "a"',
-			seqPath: [1],
-			action: { actionName: SCENARIO_START, stepperName: "Haibun", step: { description: TEST_STEP, gwta: "Scenario: {scenario}", action: () => Promise.resolve({ ok: true }) } },
-			statements: new Map(),
-		};
-		const steps = [heading];
+		const steps = [HEADING];
 		expect(scenarioEndDigest(steps, 0, [store])).toEqual({ [DECLARED_LINES]: expect.stringMatching(/^[0-9a-f]{64}$/), [WAYPOINT_VERDICTS]: waypointVerdictsDigest([store]) });
 	});
 });

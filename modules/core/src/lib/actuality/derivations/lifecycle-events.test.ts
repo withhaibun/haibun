@@ -1,31 +1,19 @@
-/** A step's lifecycle events obscure a secret variable's value by its name, and state an error only where the step failed. */
+/** A step's lifecycle events state its values, and state an error only where the step failed. */
 import { describe, expect, it } from "vitest";
 import type { TFeatureStep } from "../../steps/domains/stepper.js";
-import { OBSCURED_VALUE } from "../../steps/domains/secrets.js";
 import { STATUS, VERDICT } from "../../domains/protocol.js";
 import { actualityEvent, featureEvent, scenarioEvent, stepEndEvent, stepStartEvent } from "./lifecycle-events.js";
 
 // The step is partial, so it is cast through unknown to TFeatureStep.
-const featureStep = { source: { path: "/test/feature.ts", lineNumber: 1 }, in: 'set password to "secret123"', seqPath: [1, 1, 1] } as unknown as TFeatureStep;
+const featureStep = { source: { path: "/test/feature.ts", lineNumber: 1 }, in: 'set username to "testuser"', seqPath: [1, 1, 1] } as unknown as TFeatureStep;
 const called = (stepValuesMap: Record<string, unknown> | undefined) => ({ stepperName: "VariablesStepper", actionName: "set", stepValuesMap });
 const valuesOf = (event: unknown) => (event as { stepValuesMap?: Record<string, unknown> }).stepValuesMap;
 
 describe("a step's lifecycle events", () => {
-	it("obscure the value of a variable whose name marks it secret, at the start and at the end", () => {
-		const values = {
-			password: { term: "password", value: "secret123", domain: "string", origin: "var" },
-			username: { term: "username", value: "testuser", domain: "string", origin: "var" },
-		};
-		for (const event of [
-			stepStartEvent(featureStep, called(values), false, 1),
-			stepEndEvent(featureStep, called(values), { status: STATUS.completed, verdict: VERDICT.proved, error: undefined, products: undefined }, 2),
-		]) {
-			expect(valuesOf(event)).toEqual({ password: { ...values.password, value: OBSCURED_VALUE }, username: values.username });
-		}
-	});
-
-	it("obscure a value held as text, and leave out the values of a step that doesn't state any", () => {
-		expect(valuesOf(stepStartEvent(featureStep, called({ password: "secret123", username: "testuser" }), false, 1))).toEqual({ password: OBSCURED_VALUE, username: "testuser" });
+	it("state the step's values at the start and at the end, and leave them out where the step doesn't state any", () => {
+		const values = { username: { term: "testuser", domain: "string", origin: "quoted" } };
+		const ended = { status: STATUS.completed, verdict: VERDICT.proved, error: undefined, products: undefined };
+		for (const event of [stepStartEvent(featureStep, called(values), false, 1), stepEndEvent(featureStep, called(values), ended, 2)]) expect(valuesOf(event)).toEqual(values);
 		expect(valuesOf(stepStartEvent(featureStep, called(undefined), false, 1))).toBeUndefined();
 	});
 

@@ -6,6 +6,8 @@ import { localOrigin } from "@haibun/core/lib/domains/local-origin.js";
 import { requiredModuleOption } from "@haibun/core/lib/held-module-options.js";
 import { REFUSAL_CAUSE } from "@haibun/core/lib/domains/refusal.js";
 import { WRITE_FILES_ACTION } from "@haibun/core/lib/domains/storage-port.js";
+import { OBSCURED_VALUE } from "@haibun/core/lib/steps/domains/secrets.js";
+import { quotedTerm } from "@haibun/core/lib/steps/domains/quoted-term.js";
 import { WEB_SERVER } from "../../tests/backgrounds/int/web-server.feature.ts";
 
 const { feature, scenario } = withAction(new Haibun());
@@ -55,6 +57,8 @@ export const features: TKirejiExport = {
 		`set secretRefusal from unknown whether rpc call "VariablesStepper-compose" to "${RPC}" with ${composing("harbourPassword")} signed by "ranger" for "VariablesStepper:compose"`,
 		`variable secretRefusal.cause is "${REFUSAL_CAUSE.invalid}"`,
 		'variable secretRefusal.field is "template"',
+		`A caller that may read the records of the steps doesn't read the secret there. The declaration of the step that sets the variable says which of its values is the secret, so the step's events and its record state the line with that value obscured.`,
+		`some SeqPath and stepText value ${quotedTerm(`set harbourPassword to ${quotedTerm(OBSCURED_VALUE)}`)}`,
 
 		scenario({ scenario: "A step that also writes a file of the host states it, and a caller without that permission is refused before the step runs" }),
 		`A screenshot is a read of the page that also writes a file, so the step requires both actions, and its definition states them. The gate checks each before the step runs, so a refused call leaves no screenshot half made, and the refusal names the action the caller lacks.`,

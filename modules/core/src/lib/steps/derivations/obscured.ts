@@ -1,15 +1,19 @@
 /**
- * An event with each secret value it states replaced by the obscured value. The events hub obscures an event once, so
- * every subscriber and every sink receives it obscured.
+ * An event, a record of actuality and a line's values with each secret value they state replaced by the obscured value. The events hub obscures an
+ * event once, so every subscriber and every sink receives it obscured, and the store of actuality's own records obscures each record it writes.
  */
 import type { TEventKind, THaibunEvent } from "../../domains/protocol.js";
+import { LinkRelations } from "../../domains/link-relations.js";
+import { relOfProperty, type TEdgeDef, type THypermediaTopology, type TPropertyDef } from "../../domains/domain-topology.js";
+import { NODE_KEY, type TMergeNode } from "../../records/domains/unit.js";
+import { onOneLine, quotedTerm } from "../domains/quoted-term.js";
 import { OBSCURED_VALUE } from "../domains/secrets.js";
 
-/** The texts a secret value is written as: itself, as a form's body and an address encode it, and as JSON escapes it. */
+/** The texts a secret value is written as: itself, as a form's body and an address encode it, as JSON escapes it, and as a line quotes it. */
 function writtenForms(secret: string): string[] {
 	// A lone surrogate has no encoding, so it is encoded as the replacement character, as a form's body encodes it.
 	const encoded = encodeURIComponent(secret.toWellFormed());
-	return [secret, encoded, new URLSearchParams([["", secret]]).toString().slice(1), JSON.stringify(secret).slice(1, -1)];
+	return [secret, encoded, new URLSearchParams([["", secret]]).toString().slice(1), JSON.stringify(secret).slice(1, -1), quotedTerm(onOneLine(secret)).slice(1, -1)];
 }
 
 /** Returns what replaces each secret value a text holds by the obscured value, in every form a secret is written as, longest first so a full
@@ -30,6 +34,34 @@ function obscuredValue(value: unknown, obscure: (text: string) => string): unkno
 	if (typeof value !== "object" || value === null) return value;
 	if ("toJSON" in value && typeof value.toJSON === "function") return obscuredValue(value.toJSON(), obscure);
 	return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, obscuredValue(item, obscure)]));
+}
+
+/** Returns `value` with every text it holds obscured, at any depth. */
+export const obscuredData = <T>(value: T, secrets: readonly string[]): T => (secrets.length === 0 ? value : (obscuredValue(value, obscuring(secrets)) as T));
+
+/** Whether a property holds what a step stated or produced: a text as its content, or a value whose own term doesn't say what it names, as the
+ *  key of a store read does. */
+const holdsText = (def: TPropertyDef | undefined): boolean => def !== undefined && (relOfProperty(def) === LinkRelations.CONTENT.rel || def === LinkRelations.VALUE.rel);
+
+/** The type of the records an edge owns, which a node embeds under the edge. */
+const ownedType = (edge: TEdgeDef | undefined): string | undefined => (edge?.owns === true && typeof edge.range === "string" ? edge.range : undefined);
+
+/** A record of actuality as a write states it, with each secret value obscured in the content and the values of its type and of the records it owns, as
+ *  each type's topology declares them. A name, a time, a status and an edge are left as they are, since a store refuses a record whose status is obscured. */
+export function obscuredNode<Node extends TMergeNode>(node: Node, topologyOf: (label: string) => THypermediaTopology | undefined, secrets: readonly string[]): Node {
+	if (secrets.length === 0) return node;
+	const obscure = obscuring(secrets);
+	const within = (held: unknown, label: string | undefined): unknown => {
+		if (Array.isArray(held)) return held.map((item) => within(item, label));
+		const topology = label === undefined ? undefined : topologyOf(label);
+		if (topology === undefined || typeof held !== "object" || held === null) return held;
+		const obscuredField = ([field, value]: [string, unknown]) => [
+			field,
+			holdsText(topology.properties[field]) ? obscuredValue(value, obscure) : within(value, ownedType(topology.edges?.[field])),
+		];
+		return Object.fromEntries(Object.entries(held).map(obscuredField));
+	};
+	return within(node, node[NODE_KEY.type]) as Node;
 }
 
 /** The fields of an event of the kind `Kind`. */

@@ -9,6 +9,7 @@ import type { AStepper } from "../domains/stepper.js";
 import { INITIAL_ACTUALITY } from "../../actuality/machines/actuality.js";
 import { runAsWork } from "../../domains/event-loop.js";
 import { Refused } from "../../domains/util.js";
+import { obscuredData } from "../derivations/obscured.js";
 import { carriedRefusal } from "../../transport/domains/rpc-wire.js";
 
 /** The error a phase throws once it fails. It carries the executor result that reports the failure. */
@@ -46,14 +47,16 @@ export class PhaseRunner {
 		return error instanceof Refused ? {} : { stack: error instanceof Error ? error.stack : undefined };
 	}
 
+	/** The result of a phase that failed, whose error states each secret obscured, since a process reports it on its console. */
 	private createFailureResult(stage: string, error: unknown): TExecutorResult {
+		const secrets = this.world === undefined ? [] : this.world.shared.secretTexts();
 		return {
 			ok: false,
 			// A phase that fails before the world is built fails before an actuality starts.
 			actuality: this.world === undefined ? INITIAL_ACTUALITY : this.world.runtime.actuality.state.get(),
 			shared: this.world?.shared,
 			tag: this.world?.tag,
-			failure: { stage, error: { message: PhaseRunner.formatError(error), details: PhaseRunner.detailsOf(error) } },
+			failure: { stage, error: obscuredData({ message: PhaseRunner.formatError(error), details: PhaseRunner.detailsOf(error) }, secrets) },
 			steppers: this.steppers,
 			featureResults: [],
 		};

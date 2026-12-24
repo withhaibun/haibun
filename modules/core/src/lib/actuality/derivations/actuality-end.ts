@@ -59,11 +59,12 @@ export const untestedAt = (path: string, line: string): string => `${path} at \`
 const untestedMessage = (featureResults: readonly TFeatureResult[]): string =>
 	`${EVERY_FEATURE_UNTESTED}: ${featureResults.flatMap(({ path, untested }) => (untested === undefined ? [] : [`${untestedAt(path, untested.line)}: ${untested.why}`])).join("; ")}`;
 
-/** The waypoints a scenario ensured: each `ensure` step whose path is under the scenario's, by its line and the verdict it gave. */
+/** The waypoints a scenario ensured: each `ensure` step whose path is under the scenario's, by its line, or the line's digest where
+ *  the line states a secret, and the verdict it gave. */
 export const reachedWaypoints = (stepResults: readonly TStepResult[], scenarioPath: readonly number[]): TReachedWaypoint[] =>
 	stepResults
 		.filter(({ name, seqPath }) => name === READING.ensure && scenarioPath.every((part, at) => seqPath[at] === part))
-		.map((result) => ({ key: result.in, verdict: verdictOf(result) }));
+		.map((result) => ({ key: result.lineDigest ?? result.in, verdict: verdictOf(result) }));
 
 /** A scenario's digest as it ends: its declared lines, as it started with, and the verdicts of the waypoints it reached. */
 export const scenarioEndDigest = (featureSteps: readonly TFeatureStep[], at: number, reached: readonly TReachedWaypoint[]): TDigest => ({

@@ -37,6 +37,7 @@ import {
 } from "../derivations/actuality-end.js";
 import { declaredPathOf } from "./waypoint-cycles.js";
 import { actualityEvent, featureEvent, scenarioEvent } from "../derivations/lifecycle-events.js";
+import { statedSecrets } from "../../steps/derivations/stated-secrets.js";
 import { moveActuality } from "./move-actuality.js";
 import { actualityDigest, digestFields } from "../../domains/digest.js";
 import { SERVING } from "../../domains/serving.js";
@@ -109,6 +110,8 @@ export class Executor {
 		};
 		world.eventLogger.subscribe(onEventHandler);
 
+		// A line's secrets are obscured from the first event, which states every line.
+		world.shared.stateSecrets(features.flatMap(({ featureSteps }) => featureSteps.flatMap(statedSecrets)));
 		world.eventLogger.emit(
 			ResolvedFeaturesArtifact.parse({
 				id: `artifact.resolvedFeatures`,
@@ -295,7 +298,7 @@ export class FeatureExecutor {
 			const result = await proveStep({ registry: this.registry, world, steppers: this.steppers }, augmentedStep);
 			// A line that is unknown for a cause outside the actuality, a service that doesn't respond or a required task that isn't completed,
 			// leaves the feature open: it stops, untested. Any other unknown, such as an exception or a wayfare that failed, fails it.
-			if (!result.ok && untestedBeneath(result, augmentedStep.seqPath, world.runtime.stepResults)) untested = { line: step.in, why: result.errorMessage };
+			if (!result.ok && untestedBeneath(result, augmentedStep.seqPath, world.runtime.stepResults)) untested = { line: result.in, why: result.errorMessage };
 			ok = ok && (result.ok || untested !== undefined);
 			if (!result.ok) break;
 

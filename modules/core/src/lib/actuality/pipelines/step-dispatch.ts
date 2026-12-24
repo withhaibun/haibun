@@ -59,6 +59,8 @@ import {
 	type TStepRecord,
 } from "../derivations/step-records.js";
 import { stepEndEvent, stepStartEvent } from "../derivations/lifecycle-events.js";
+import { statedSecrets } from "../../steps/derivations/stated-secrets.js";
+import { obscuredText } from "../../steps/derivations/obscured.js";
 import { moveActuality } from "./move-actuality.js";
 import { contractProducts, stepWrites } from "../../steps/domains/contract.js";
 
@@ -230,8 +232,10 @@ export async function dispatchStep(ctx: DispatchContext, asCalled: TFeatureStep,
 		return stepResultOf({ ok: true }, action, start, Timer.since(), featureStep);
 	}
 	const authorization = authorizationOf(call, tool.descriptor.capability);
-	// The step as its records state it. A domain's `recordedAs` replaces a value too large to repeat in the records.
-	const stated = asRecorded(featureStep, world.domains);
+	// The step as its records state it. A domain's `recordedAs` replaces a value too large to repeat in the records, and a secret is obscured.
+	const secretsStated = statedSecrets(featureStep);
+	const secrets = () => [...world.shared.secretTexts(), ...secretsStated];
+	const stated = asRecorded(featureStep, world.domains, secrets());
 	const called = { stepperName: action.stepperName, actionName: action.actionName, stepValuesMap: stated.action.stepValuesMap };
 	let started: TStepRecord | undefined;
 	if (recorded) {
@@ -263,13 +267,15 @@ export async function dispatchStep(ctx: DispatchContext, asCalled: TFeatureStep,
 	let actionResult: TActionResult | undefined;
 	let lastStepResult: TStepResult | undefined;
 	await runInCall(recorded ? nestedOf(call, step) : { ...nestedOf(call, step), unrecorded: true }, () =>
-		runAsWork(`the step ${step.seqPath}, ${featureStep.in}`, async () => {
+		runAsWork(`the step ${step.seqPath}, ${stated.in}`, async () => {
 			let doAction = true;
 			while (doAction) {
 				await doStepperCycle(steppers, "beforeStep", <TBeforeStep>{ featureStep });
 				// The handler validates the step's products against the step's domain. A tool of another host or process
 				// validates them where it runs.
 				actionResult = await (perform === undefined ? tool.handler(featureStep, world) : perform());
+				// A failure can quote its line or what a service states, which its record, its log, its caller and the failure of the step that holds it read.
+				if (!actionResult.ok) actionResult = { ...actionResult, errorMessage: obscuredText(actionResult.errorMessage, secrets()) };
 				if (actionResult.ok) {
 					if (actionResult.products && recorded) actionResult = { ...actionResult, products: { ...actionResult.products, [TRACE_SEQ_PATH]: featureStep.seqPath } };
 					actionResult = augmentViewHypermedia(world, action.step, actionResult, steppers);
@@ -280,13 +286,13 @@ export async function dispatchStep(ctx: DispatchContext, asCalled: TFeatureStep,
 				if (!actionResult.ok && featureStep.isSubStep !== true) {
 					world.eventLogger.log(featureStep, "error", actionResult.errorMessage);
 				}
-				const placed = stepResultOf(actionResult, action, start, Timer.since(), stated);
+				const placed = stepResultOf(actionResult, action, start, Timer.since(), featureStep, stated.in);
 				place(placed);
 				const instructions: Array<TAfterStepResult | undefined> = await doStepperCycle(steppers, "afterStep", <TAfterStep>{ featureStep, actionResult });
 				doAction = instructions.some((i) => i?.rerunStep);
 				// An afterStep cycle can fail a step that passed, so actuality counts the outcome afterStepOutcome computes.
 				actionResult = afterStepOutcome(actionResult, instructions);
-				lastStepResult = stepResultOf(actionResult, action, start, placed.end ?? Timer.since(), stated);
+				lastStepResult = stepResultOf(actionResult, action, start, placed.end ?? Timer.since(), featureStep, stated.in);
 				settle(placed, lastStepResult);
 			}
 		}),

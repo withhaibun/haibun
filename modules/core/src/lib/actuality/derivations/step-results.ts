@@ -3,6 +3,7 @@
  * events and facts retain, and the totals that grow with each finished step.
  */
 import { HYPERMEDIA, ownFailure, type TActionResult, type TFeatureSteps, type TStepResult } from "../../domains/protocol.js";
+import { sha256 } from "../../domains/digest.js";
 import type { TAfterStepResult, TFeatureStep, TStepAction } from "../../steps/domains/stepper.js";
 
 /** The number of a feature's most recent finished steps whose results a reader can read in full. foldStep reduces every
@@ -62,14 +63,15 @@ export function afterStepOutcome(result: TActionResult, instructions: Array<TAft
 	return result;
 }
 
-/** A step's result from its action's result, with the step's line, where it is stated, its path, whether it is nested in a
+/** A step's result from its action's result, with the step's line as `recordedLine` states it, where it is stated, its path, whether it is nested in a
  *  line's proof, and when it began and ended. Whether it is nested is the step's own: an action that returns the result of a call
  *  nested beneath it, as `on host` does, doesn't make its own line a nested call. */
-export function stepResultOf(actionResult: TActionResult, action: TStepAction, start: number, end: number, featureStep: TFeatureStep): TStepResult {
+export function stepResultOf(actionResult: TActionResult, action: TStepAction, start: number, end: number, featureStep: TFeatureStep, recordedLine = featureStep.in): TStepResult {
 	return {
 		...actionResult,
 		name: action.actionName,
-		in: featureStep.in,
+		in: recordedLine,
+		...(recordedLine === featureStep.in ? {} : { lineDigest: sha256(featureStep.in) }),
 		path: featureStep.source?.path,
 		lineNumber: featureStep.source?.lineNumber,
 		seqPath: featureStep.seqPath,

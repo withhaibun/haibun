@@ -4,9 +4,7 @@
  */
 import { LifecycleEvent, STATUS, stepLevel, type TLifecycleEvent, type TStepEnd, type TVerdict, LIFECYCLE_STAGE } from "../../domains/protocol.js";
 import type { TFeatureStep } from "../../steps/domains/stepper.js";
-import { isSecretName } from "../../steps/domains/secrets.js";
 import { errorDetail } from "../../domains/util.js";
-import { sanitizeObjectSecrets } from "../../domains/secret-utils.js";
 import { formatSeqPath } from "../domains/seq-path.js";
 import type { TCause, TEndedTrace, TUntested } from "../domains/feature-trace.js";
 import type { TLevelEnd } from "../machines/actuality.js";
@@ -58,10 +56,6 @@ export const scenarioEvent = (featureNum: number, scenarioNum: number, scenarioN
 /** What a step's events state of what ran it: the stepper and its action, and the step's values. */
 type TStepCalled = { stepperName: string; actionName: string; stepValuesMap: Record<string, unknown> | undefined };
 
-/** A step's values with each secret variable's value obscured, by the variable's name. */
-const safeValues = (stepValuesMap: Record<string, unknown> | undefined): Record<string, unknown> | undefined =>
-	stepValuesMap === undefined ? undefined : sanitizeObjectSecrets(stepValuesMap, isSecretName);
-
 /** The fields a step's events share: its id, its line and where it is stated, its level and what ran it. */
 const stepFields = (featureStep: TFeatureStep, called: TStepCalled, timestamp: number) => ({
 	id: formatSeqPath(featureStep.seqPath),
@@ -74,7 +68,7 @@ const stepFields = (featureStep: TFeatureStep, called: TStepCalled, timestamp: n
 	level: stepLevel(featureStep.isSubStep),
 	stepperName: called.stepperName,
 	actionName: called.actionName,
-	stepValuesMap: safeValues(called.stepValuesMap),
+	stepValuesMap: called.stepValuesMap,
 });
 
 /** A step's start. `isAsync` states whether its action runs apart from the step that called it. */

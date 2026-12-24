@@ -141,7 +141,7 @@ export async function setStepperWorldsAndDomains(steppers: AStepper[], world: TW
 		try {
 			await stepper.setWorld(world, steppers);
 		} catch (e) {
-			console.error(`setStepperWorldsAndDomains for ${constructorName(stepper)} failed`, e);
+			world.eventLogger.error(`setStepperWorldsAndDomains for ${constructorName(stepper)} failed: ${errorDetail(e)}`);
 			throw e;
 		}
 	}
