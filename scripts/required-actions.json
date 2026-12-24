@@ -166,7 +166,6 @@
 	"VariablesStepper.setRandom": "VariablesStepper:setRandom",
 	"VariablesStepper.showVar": "Read:private",
 	"VariablesStepper.showVars": "Read:private",
-	"VariablesStepper.statementSetValues": "Read:private",
 	"VariablesStepper.unset": "VariablesStepper:unset",
 	"WayfareStepper.afterEvery": "WayfareStepper:afterEvery",
 	"WayfareStepper.apply": "WayfareStepper:applyWaypoint",

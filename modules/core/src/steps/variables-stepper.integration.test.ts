@@ -19,7 +19,7 @@ import { STORAGE_FILES } from "../lib/domains/storage-port.js";
 import { AStepper, StepperKinds, declareSteps, type IStepperCycles } from "../lib/steps/domains/stepper.js";
 import { fieldMissingSaid, readonlyVariableRefusal, SHARED_GRAPH } from "../lib/actuality/pipelines/feature-variables.js";
 import { invalidFieldLead } from "../lib/domains/refusal.js";
-import { unregisteredDomainUseRefusal } from "../lib/domains/domains.js";
+import { EMPTY_SET_SAID, NOT_BRACKETED, unregisteredDomainUseRefusal } from "../lib/domains/domains.js";
 import { namesNothingRefusal, unresolvedArgumentRefusal } from "../lib/steps/pipelines/populate-action-args.js";
 import { readInPlace, sourceValueOverCeilingRefusal } from "../lib/domains/source-properties.js";
 import { readUpTo, recordWithEdges } from "../lib/records/pipelines/record-reads.js";
@@ -29,7 +29,7 @@ import { readAction } from "../lib/domains/actions.js";
 import { SEQ_PATH_FIELD } from "../lib/actuality/domains/seq-path.js";
 import EventCollectorStepper from "../lib/test/EventCollectorStepper.js";
 import { dispatchStep } from "../lib/actuality/pipelines/step-dispatch.js";
-import { lineMatchesNoStepRefusal, statementDoesNotResolve } from "../lib/actuality/pipelines/resolver.js";
+import { SET_OF_FIELD } from "../lib/actuality/pipelines/declared-types.js";
 import { buildFeatureStepForTransport } from "../lib/steps/pipelines/call-step.js";
 import { StepRegistry } from "../lib/steps/pipelines/step-registry.js";
 import { addStepperConcerns } from "../lib/actuality/pipelines/executor.js";
@@ -406,10 +406,11 @@ describe("enum superdomains", () => {
 });
 
 describe("a set's refusal", () => {
-	it("refuses a set whose values aren't stated, and names the values", async () => {
-		const res = await failWithDefaults("set of empty is []", steppers);
-		expect(res.ok).toBe(false);
-		expect(res.failure?.error.message).toContain(statementDoesNotResolve("[]", lineMatchesNoStepRefusal("[]")));
+	it("refuses a set that states no value, or doesn't state its values in brackets, and names the values", async () => {
+		const refusedFor = async (line: string) => (await failWithDefaults(line, steppers)).failure?.error.message;
+		expect(await refusedFor("set of empty is []")).toContain(`${invalidFieldLead(SET_OF_FIELD.values)}${EMPTY_SET_SAID}`);
+		expect(await refusedFor("set of unbracketed is a, b")).toContain(`${invalidFieldLead(SET_OF_FIELD.values)}${NOT_BRACKETED}`);
+		expect(await refusedFor("set of derived as string")).toContain(`${invalidFieldLead(SET_OF_FIELD.superdomains)}${NOT_BRACKETED}`);
 	});
 
 	it("refuses a hypermedia declaration that its schema rejects, and states what failed and why", async () => {

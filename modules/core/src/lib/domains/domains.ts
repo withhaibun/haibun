@@ -1,5 +1,4 @@
 import { assertSingleCopy } from "./single-copy.js";
-import { itemAt } from "./item-at.js";
 import { declareDomain, resolvedOrigin, type TResolveOrigin } from "./declared-at.js";
 import * as z from "zod";
 import {
@@ -23,6 +22,7 @@ import { hostOnlyFieldsOf, locatingField, relOfProperty } from "./domain-topolog
 import type { TStepValue } from "./protocol.js";
 import type { TFieldComparison } from "./lists.js";
 import type { TFeatureStep } from "../steps/domains/stepper.js";
+import { isQuotedTerm, QUOTED_SPAN, textOfQuotedTerm } from "../steps/domains/quoted-term.js";
 import type {
 	DateSchema,
 	DurationSchema,
@@ -648,23 +648,24 @@ export const listedSchema = (member: z.ZodType<string>, what: string) =>
 		z.array(member).min(1, `the list of ${what}s is empty`),
 	);
 
-const QUOTED_MEMBER = /"([^"]+)"/g;
-
-/** The members a bracketed list writes: its quoted members, or else its words, separated by spaces or commas. */
-export const parseQuotedOrWordList = (value: string): string[] => {
-	const quoted = [...value.matchAll(QUOTED_MEMBER)].map((match) => itemAt(match, 1).trim()).filter(Boolean);
-	if (quoted.length) return quoted;
-	return value
-		.split(/[\s,]+/)
-		.map((token) => token.trim())
-		.filter(Boolean);
-};
-
-/** The members a bracketed list writes, as a set's values read them. */
-/** The statement that a set holds no value. */
+/** The pattern of one member of a list as a line writes it: a quoted term, or a word. */
+const WRITTEN_MEMBER = new RegExp(`${QUOTED_SPAN}|[^\\s,]+`, "g");
+/** The refusal of a set whose values a line doesn't state in brackets. */
+export const NOT_BRACKETED = "the set's values aren't in brackets; state them in brackets, such as [a b]";
+/** The refusal of a set that holds no value. */
 export const EMPTY_SET_SAID = "the set is empty";
 
-export const setValuesSchema = z.preprocess((value) => (typeof value === "string" ? parseQuotedOrWordList(value) : value), z.array(z.string()).min(1, EMPTY_SET_SAID));
+/** A set's values: a list, or the list a line writes in brackets, whose members are separated by spaces or commas, each a quoted term, which states its text, or a word. */
+export const setValuesSchema = z.preprocess(
+	(value, ctx) => {
+		if (typeof value !== "string") return value;
+		const list = /^\s*\[(.*)\]\s*$/s.exec(value)?.[1];
+		if (list !== undefined) return [...list.matchAll(WRITTEN_MEMBER)].map(([member]) => (isQuotedTerm(member) ? textOfQuotedTerm(member) : member));
+		ctx.addIssue(NOT_BRACKETED);
+		return z.NEVER;
+	},
+	z.array(z.string()).refine((values) => values.length > 0, EMPTY_SET_SAID),
+);
 
 /** The actions a caller holds, a statement is narrowed to or a delegation allows, as a caller lists them. */
 export const actionsSchema = listedSchema(z.string().min(1), "action");

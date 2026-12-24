@@ -12,6 +12,7 @@ import {
 	DOMAIN_SET_VALUES,
 	DOMAIN_STEP_PATH,
 	EMPTY_SET_SAID,
+	NOT_BRACKETED,
 	MAX_GLOB_WILDCARDS,
 	globSource,
 	globWildcardsRefusal,
@@ -325,11 +326,13 @@ describe("a step's place and a length of time", () => {
 });
 
 describe("what a variable step writes", () => {
-	it("reads a set's quoted members, or else its words, and refuses an empty set", () => {
+	it("reads the quoted members and the words a line writes in brackets as a set, and refuses an empty set and a set without brackets", () => {
 		const { schema } = registeredDomain(getDefaultWorld().domains, DOMAIN_SET_VALUES, "the test");
-		expect(schema.parse('"red wine", "gin"')).toEqual(["red wine", "gin"]);
-		expect(schema.parse("red, green blue")).toEqual(["red", "green", "blue"]);
-		expect(schema.safeParse(" , ").error?.issues[0]?.message).toBe(EMPTY_SET_SAID);
+		expect(schema.parse('["red wine", "gin"]')).toEqual(["red wine", "gin"]);
+		expect(schema.parse("[red, green blue]")).toEqual(["red", "green", "blue"]);
+		expect(schema.parse('["red wine" gin, "the \\"dry\\" one"]'), "a list may state both").toEqual(["red wine", "gin", 'the "dry" one']);
+		expect(schema.safeParse("[ , ]").error?.issues[0]?.message).toBe(EMPTY_SET_SAID);
+		expect(schema.safeParse('"red wine"').error?.issues[0]?.message).toBe(NOT_BRACKETED);
 	});
 
 	it("reads a hypermedia declaration trimmed, and refuses an empty one", () => {

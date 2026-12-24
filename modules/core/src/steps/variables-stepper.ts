@@ -14,7 +14,7 @@ import {
 	statedOptions,
 	type TStepComparison,
 } from "../lib/steps/domains/stepper.js";
-import { actionOK, actionNotOK, actionOKWithProducts, getStepTerm, errorDetail } from "../lib/domains/util.js";
+import { actionOK, actionNotOK, actionOKWithProducts, errorDetail } from "../lib/domains/util.js";
 import { DOMAIN_REFUSAL } from "../lib/domains/refusal.js";
 import { parseDotPath } from "../lib/domains/dot-path.js";
 import { evaluateSourceProperty, readInPlace, sourcePropertyOf, type TPropertyOperator, type TPropertyVerdict } from "../lib/domains/source-properties.js";
@@ -35,7 +35,6 @@ import {
 	DOMAIN_HYPERMEDIA_DECLARATION,
 	DOMAIN_LINK,
 	DOMAIN_SET_VALUES,
-	parseQuotedOrWordList,
 	normalizeDomainKey,
 	createEnumDomainDefinition,
 	globSource,
@@ -139,7 +138,6 @@ const cycles = (variablesStepper: VariablesStepper): IStepperCycles => ({
 			defineOpenSet: "set of as",
 			defineValuesSet: "set of is",
 			defineHypermediaDomain: "set of by",
-			statementSetValues: "the listed values",
 			compose: "compose with",
 			parseUrl: "parse URL",
 			setFromStatement: "set from",
@@ -180,21 +178,18 @@ class VariablesStepper extends AStepper implements IHasCycles {
 		defineOpenSet: {
 			capability: VARIABLES_ACTIONS.defineOpenSet,
 			contract: { actionType: OUTSIDE_ACTION.control, changes: [] },
-			gwta: `set of {domain: ${DOMAIN_DOMAIN_NAME}} as {superdomains: ${DOMAIN_STATEMENT}}`,
+			gwta: `set of {domain: ${DOMAIN_DOMAIN_NAME}} as {superdomains: ${DOMAIN_SET_VALUES}}`,
 			description:
 				"Registers the domain as a set whose values it inherits from the listed superdomains, by the union of their values where they are sets or the union of their schemas otherwise. It refuses where a superdomain isn't registered or the domain already is.",
-			action: ({ domain, superdomains }, featureStep) => this.registerSubdomainFromStatement(domain, superdomains, featureStep),
+			action: ({ domain, superdomains }, featureStep) => this.registerSubdomain(domain, superdomains, featureStep),
 		},
 		defineValuesSet: {
 			descriptionMedia: MEDIA_TYPE.markdown,
 			contract: { actionType: OUTSIDE_ACTION.control, changes: [] },
-			gwta: `(${SET_OPTION.ordered} )?set of {domain: ${DOMAIN_DOMAIN_NAME}} is {values:${DOMAIN_STATEMENT}}`,
+			gwta: `(${SET_OPTION.ordered} )?set of {domain: ${DOMAIN_DOMAIN_NAME}} is {values: ${DOMAIN_SET_VALUES}}`,
 			description:
 				"Registers the domain as a set holding the stated values, so a variable of it takes one of them, and for an `ordered set` line orders its members by their position. It refuses where the domain is already registered or the values can't be read from the line.",
-			action: ({ domain, values }, featureStep) => {
-				const ordered = statedOptions(featureStep.action).includes(SET_OPTION.ordered);
-				return this.registerValuesDomainFromStatement(domain, values, featureStep, { ordered, label: ordered ? `${SET_OPTION.ordered} set` : "set" });
-			},
+			action: ({ domain, values }, featureStep) => this.registerValuesDomain(domain, values, featureStep),
 		},
 		// Declare a persisted hypermedia domain (a domain carrying a hypermedia topology) from a JSON-LD
 		// @context or its prose shorthand. `by` is the direction word (not `from`, which means "from a
@@ -207,13 +202,6 @@ class VariablesStepper extends AStepper implements IHasCycles {
 			description:
 				"Registers the domain as a persisted hypermedia domain from the declaration, a JSON-LD context or its prose shorthand, deriving its topology and schema, and the declared types that don't share a record with it, and saves the line as a saved declaration, which each feature's start declares again after a restart. It refuses where the domain is already registered from another line or origin, the declaration doesn't parse or it names a type that isn't declared.",
 			action: ({ domain, spec }, featureStep) => this.declareSavedType(domain, spec, featureStep),
-		},
-		statementSetValues: {
-			readsAt: Access.private,
-			contract: {},
-			gwta: `\\[{items: ${DOMAIN_SET_VALUES}}\\]`,
-			description: "Matches the bracketed values of a set declaration and passes.",
-			action: () => OK,
 		},
 		compose: {
 			contract: { actionType: OUTSIDE_ACTION.control, changes: [] },
@@ -534,14 +522,9 @@ class VariablesStepper extends AStepper implements IHasCycles {
 		return verdict;
 	}
 
-	private registerSubdomainFromStatement(domain: string, superdomains: TFeatureStep[] | undefined, featureStep: TFeatureStep) {
+	private registerSubdomain(domain: string, superdomains: readonly string[], featureStep: TFeatureStep) {
 		try {
-			const fallback = getStepTerm(featureStep, "superdomains") ?? featureStep.in;
-			const superdomainNames = extractValuesFromFragments(superdomains, fallback);
-			if (!superdomainNames.length) {
-				throw new Error("Superdomain set must specify at least one superdomain");
-			}
-			const uniqueNames = Array.from(new Set(superdomainNames));
+			const uniqueNames = Array.from(new Set(superdomains));
 			const domainKey = normalizeDomainKey(domain);
 			const registered = registeredRefusal(this.getWorld(), domainKey);
 			if (registered !== undefined) return registered;
@@ -570,18 +553,12 @@ class VariablesStepper extends AStepper implements IHasCycles {
 		}
 	}
 
-	private registerValuesDomainFromStatement(
-		domain: string,
-		valueFragments: TFeatureStep[] | undefined,
-		featureStep: TFeatureStep,
-		options?: { ordered?: boolean; label?: string; description?: string },
-	) {
+	private registerValuesDomain(domain: string, values: string[], featureStep: TFeatureStep) {
 		try {
-			const values = extractValuesFromFragments(valueFragments, getStepTerm(featureStep, "values") ?? featureStep.in);
 			const domainKey = normalizeDomainKey(domain);
 			const registered = registeredRefusal(this.getWorld(), domainKey);
 			if (registered !== undefined) return registered;
-			const definition = createEnumDomainDefinition({ name: domainKey, values, description: options?.description, ordered: options?.ordered });
+			const definition = createEnumDomainDefinition({ name: domainKey, values, ordered: statedOptions(featureStep.action).includes(SET_OPTION.ordered) });
 			registerDomains(this.getWorld(), [[{ ...definition, origin: originOf(this.getWorld(), featureStep) }]]);
 			return OK;
 		} catch (error) {
@@ -610,41 +587,6 @@ class VariablesStepper extends AStepper implements IHasCycles {
 }
 
 export default VariablesStepper;
-
-const extractValuesFromFragments = (valueFragments?: TFeatureStep[], fallback?: string) => {
-	if (valueFragments?.length) {
-		const innerChunks = valueFragments
-			.map((fragment) => {
-				const raw = fragment.in;
-				const trimmed = raw.trim();
-				if (trimmed.startsWith("[") && trimmed.endsWith("]")) {
-					return trimmed.slice(1, -1).trim();
-				}
-				return trimmed;
-			})
-			.filter(Boolean);
-		const inner = innerChunks.join(" ").trim();
-		if (!inner) {
-			throw new Error("Set values cannot be empty");
-		}
-		return parseQuotedOrWordList(inner);
-	}
-	if (fallback) {
-		return parseBracketedValues(fallback);
-	}
-	throw new Error("the set statement doesn't state its values; state them in brackets, such as [a b]");
-};
-
-const parseBracketedValues = (raw: string) => {
-	const trimmed = raw.trim();
-	const start = trimmed.indexOf("[");
-	const end = trimmed.lastIndexOf("]");
-	if (start === -1 || end === -1 || end <= start) {
-		throw new Error("the set's values aren't in brackets; state them in brackets, such as [a b]");
-	}
-	const inner = trimmed.substring(start + 1, end).trim();
-	return parseQuotedOrWordList(inner);
-};
 
 // ======== Helpers ========
 
