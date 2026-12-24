@@ -21,15 +21,16 @@ import { shuBaseStyles } from "./styles.js";
 import { statedCount, type TCardCount } from "../derivations/card-model.js";
 import type { TCallLink } from "@haibun/core/lib/domains/hypermedia.js";
 import { findStep } from "../controllers/registry-controller.js";
-import { filledCall, openInputsOf } from "../derivations/record-steps.js";
-import { pageMay } from "../controllers/authority-controller.js";
+import { filledCall, lockedStepTitle, openInputsOf } from "../derivations/record-steps.js";
+import { requirementsOf, type TRequirements } from "@haibun/core/lib/domains/actions.js";
+import { pageLacks } from "../controllers/authority-controller.js";
 import { StepCallController } from "../controllers/step-call-controller.js";
 import { consumeRecord } from "../controllers/record-context.js";
 import { callRefusalTpl } from "./load-renders.js";
 
 /** What a press on a count does: the call that removes the caller's record of it where the caller holds one, else the call that adds
  *  one, each with its one open input filled, and the action the call requires. */
-type TToggle = { method: string; params: Record<string, unknown>; capability: string };
+type TToggle = { method: string; params: Record<string, unknown>; requires: TRequirements };
 
 /** The class of a count, marked held where the caller holds a record it counts. */
 const countClass = (held: boolean): string => (held ? "count held" : "count");
@@ -52,7 +53,7 @@ function toggleOf(link: TCallLink, value: string | undefined): TToggle | undefin
 	// A count without a value, as a grouped tally at 0 is while its groups are empty, is a control only where its call leaves its
 	// inputs filled; a count that holds a value fills the call's one open input.
 	if (value === undefined && openInputsOf(step, link).length > 0) return undefined;
-	return { method: link.method, params: filledCall(step, link, value, `a card's count calls ${link.method}, which`), capability: step.capability };
+	return { method: link.method, params: filledCall(step, link, value, `a card's count calls ${link.method}, which`), requires: requirementsOf(step) };
 }
 
 // U-DECISION: the counts are the first reader of RecordContext. A count names its tally's act and undo links by rel, and the counts read
@@ -117,7 +118,8 @@ export class ShuRecordCounts extends ShuElement<typeof EmptyStateSchema> {
 	#count(count: TCardCount, text: string, mineId: string | undefined, value: string | undefined, ids: TCountIds): TemplateResult {
 		const toggle = this.selected ? this.#toggleFor(count, mineId, value) : undefined;
 		if (toggle === undefined) return countTpl(text, mineId !== undefined, ids);
-		const allowed = pageMay(toggle.capability);
+		const lacks = pageLacks(toggle.requires);
+		const summary = mineId === undefined ? count.label : `Undo ${count.label}`;
 		const busy = this.#call.calling;
 		return html`<button
 			type="button"
@@ -127,9 +129,9 @@ export class ShuRecordCounts extends ShuElement<typeof EmptyStateSchema> {
 			${controlState(ARIA_PARTS.pressed, mineId !== undefined)}
 			${controlState(ARIA_PARTS.busy, busy)}
 			?disabled=${busy}
-			title=${allowed ? (mineId === undefined ? count.label : `Undo ${count.label}`) : `requires ${toggle.capability}`}
+			title=${lacks === undefined ? summary : lockedStepTitle(summary, lacks)}
 			@click=${() => void this.#call.call(toggle.method, toggle.params, ids.concern)}
-		>${allowed ? "" : `${ICON_LOCKED} `}${text}</button>`;
+		>${lacks === undefined ? "" : `${ICON_LOCKED} `}${text}</button>`;
 	}
 }
 

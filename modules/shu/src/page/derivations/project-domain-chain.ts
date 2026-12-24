@@ -20,6 +20,7 @@
  * A waypoint's node is of the kind its verdict gives it. A feature of this actuality is a node of the kind its status gives it, whose hint
  * states that status, whether this actuality or the last recorded one gave it, and why the feature ran or didn't, with a `uses` edge (`prov:used`) to each waypoint it uses and an `establishes` edge (`hbn:establishes`) to each it establishes.
  */
+import { stepOfMethod } from "@haibun/core/lib/steps/domains/step-method.js";
 import { UNIFICATION_PARAM, SHU_TAG } from "../../domains/elements.js";
 import { hashWithColumns } from "./address.js";
 import { FEATURE_EVIDENCE_SAID, type TCompositeRanges, type TFeatureEntry, type TForwardAffordance, type TWaypointEntry } from "@haibun/core/lib/domains/goal-resolution.js";
@@ -220,14 +221,13 @@ export function projectDomainChain(a: TUnificationSnapshot, links: TChainLinks):
 	if (Array.isArray(a.waypoints)) {
 		for (const w of a.waypoints) {
 			const id = waypointNodeId(w.outcome);
-			const [stepperName, stepName] = w.method.includes("-") ? [w.method.slice(0, w.method.indexOf("-")), w.method.slice(w.method.indexOf("-") + 1)] : [w.method, w.method];
 			nodes.push({
 				id,
 				label: `waypoint: ${w.outcome}`,
 				kind: waypointNodeKind(w.verdict),
 				hint: waypointHint(w),
 				link: { href: unificationHref(UNIFICATION_PARAM.WAYPOINT, w.outcome) },
-				invokes: { stepperName, stepName },
+				invokes: stepOfMethod(w.method),
 			});
 			drawn.add(w.outcome);
 		}

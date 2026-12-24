@@ -5,7 +5,7 @@ import type { TWorld } from "../../actuality/domains/world.js";
 import type { TActionResult } from "../../domains/protocol.js";
 import { HYPERMEDIA } from "../../domains/protocol.js";
 import { stepLinkOf, type TStepLink } from "../../domains/hypermedia.js";
-import { requestsRead, requiredAction } from "../../domains/actions.js";
+import { requestsRead, stepRequirements } from "../../domains/actions.js";
 import { stepParts } from "../domains/phrase.js";
 import { stepMethodName } from "../domains/step-method.js";
 import { declaredSteps } from "./predicate-registry.js";
@@ -102,7 +102,7 @@ function deriveActionLinks(productDomain: string, products: Record<string, unkno
 	for (const { stepperName, actionName, step } of declaredSteps(steppers)) {
 		const matching = stepParts(step).flatMap(({ name, domain }) => (matchesProduct(domain) ? [name] : []));
 		if (matching.length === 0) continue;
-		const declared = { description: step.description, read: requestsRead(step), capability: requiredAction(stepperName, actionName, step), kaname: step.kaname === true };
+		const declared = { description: step.description, read: requestsRead(step), ...stepRequirements(stepperName, actionName, step), kaname: step.kaname === true };
 		const link = { ...declared, method: stepMethodName(stepperName, actionName), contract: contractSentences(step) };
 		out[actionName] = stepLinkOf(link, productId === undefined ? undefined : Object.fromEntries(matching.map((name) => [name, { id: productId }])));
 	}

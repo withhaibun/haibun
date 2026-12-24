@@ -9,6 +9,7 @@ import { StepValidationSchema } from "@haibun/core/lib/step-discovery.js";
 import { html, nothing, type ReactiveController, type TemplateResult } from "lit";
 import { RPC_METHOD, SHU_EVENT, SHU_TAG, STEP_INPUT_PLACEHOLDER } from "../../domains/elements.js";
 import { prettifyGwta, VALIDATE_STEP_METHOD, waypointMark, type TPredicate, type TStepDefinition } from "@haibun/core/lib/step-discovery.js";
+import { actionsRequired } from "@haibun/core/lib/domains/actions.js";
 import { contractLines, contractProducts } from "@haibun/core/lib/contract.js";
 import type { TEntailment } from "@haibun/core/lib/records/domains/claim.js";
 import { StepCallController } from "../controllers/step-call-controller.js";
@@ -52,7 +53,7 @@ export function stepDetails(step: TStepDefinition): string {
 	}
 	const { domain } = contractProducts(step);
 	if (domain) lines.push(`outputs: ${domain}`);
-	if (step.capability) lines.push(`capability: ${step.capability}`);
+	lines.push(`requires: ${actionsRequired(step).join(", ")}`);
 	return [...lines, ...contractLines(step.contract)].join("\n");
 }
 

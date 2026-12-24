@@ -3,6 +3,7 @@
  * page runs it, and the link a step's declaration states.
  */
 import * as z from "zod";
+import { RequirementFields, requirementsOf, type TRequirements } from "./actions.js";
 import { CALL_INVOKE, CallInvokeSchema, type TCallInvoke } from "./resources.js";
 import { describedWithContract, type TContractSentences } from "../steps/domains/contract.js";
 
@@ -38,15 +39,15 @@ export type TCallLink = z.infer<typeof CallLinkSchema>;
 export const CallLinksSchema = z.record(z.string(), CallLinkSchema);
 export type TCallLinks = z.infer<typeof CallLinksSchema>;
 
-/** A link to a step that takes a record: the step's description as its summary, whether it reads or acts, the action a caller
- *  holds to call it, and whether it is a kaname step of the record's type, which a viewport shows first. */
+/** A link to a step that takes a record: the step's description as its summary, whether it reads or acts, what a call of
+ *  it requires, and whether it is a kaname step of the record's type, which a viewport shows first. */
 /** What a step a link names does: it reads, or it acts. */
 export const STEP_ASKS = { read: "read", act: "act" } as const;
 
 export const StepLinkSchema = CallLinkSchema.extend({
 	summary: z.string(),
 	asks: z.enum([STEP_ASKS.read, STEP_ASKS.act]),
-	capability: z.string(),
+	...RequirementFields,
 	kaname: z.literal(true).optional(),
 });
 export type TStepLink = z.infer<typeof StepLinkSchema>;
@@ -85,13 +86,13 @@ export function invokeOf(step: Pick<TRecordStep, "method" | "asks" | "unboundCou
 
 /** Returns the link to a step, from what its declaration states, with `params` naming the record it takes. */
 export const stepLinkOf = (
-	step: { method: string; description: string; read: boolean; capability: string; kaname: boolean; contract?: TContractSentences },
+	step: { method: string; description: string; read: boolean; kaname: boolean; contract?: TContractSentences } & TRequirements,
 	params?: Record<string, unknown>,
 ): TStepLink => ({
 	method: step.method,
 	...(params === undefined ? {} : { params }),
 	summary: describedWithContract(step),
 	asks: step.read ? STEP_ASKS.read : STEP_ASKS.act,
-	capability: step.capability,
+	...requirementsOf(step),
 	...(step.kaname ? { kaname: true } : {}),
 });

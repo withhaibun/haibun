@@ -69,9 +69,10 @@ import { consumeRecord } from "../controllers/record-context.js";
 import { StepCallController } from "../controllers/step-call-controller.js";
 import { ClockController } from "../controllers/clock-controller.js";
 import { findStep } from "../controllers/registry-controller.js";
-import { pageMay } from "../controllers/authority-controller.js";
+import { pageLacks } from "../controllers/authority-controller.js";
 import { refreshAnnotations } from "../controllers/entity-controller.js";
-import { filledCall, openInputsOf } from "../derivations/record-steps.js";
+import { filledCall, lockedStepTitle, openInputsOf } from "../derivations/record-steps.js";
+import { requirementsOf, type TRequirements } from "@haibun/core/lib/domains/actions.js";
 import { callsAmongLinksOf } from "../derivations/card-model.js";
 import "./shu-step-caller.js";
 import { ARIA_PARTS } from "../../domains/aria.js";
@@ -173,13 +174,13 @@ const ANNOTATED_BODY_STYLE = `
 	shu-annotated-body .annotation-compose input { width: 30ch; min-height: var(--shu-control-target); box-sizing: border-box; padding: var(--shu-space-1) var(--shu-space-2); border: var(--shu-border-w) solid var(--shu-accent); border-radius: var(--shu-radius); font: inherit; font-size: var(--shu-font-sm); background: var(--shu-bg-elevated); color: var(--shu-fg); box-shadow: 0 var(--shu-border-w) var(--shu-space-2) var(--shu-shadow); }
 `;
 
-/** A link of the record the view offers as a control: the link, what following it does, and the action its step requires. */
-type TOfferedControl = { link: TCallLink; summary: string; capability: string };
+/** A link of the record the view offers as a control: the link, what following it does, and what a call of its step requires. */
+type TOfferedControl = { link: TCallLink; summary: string; requires: TRequirements };
 
 /** Returns `link` as a control, where it states what it does and the page may call its step. */
 function controlOf(link: TCallLink): TOfferedControl | undefined {
 	const step = findStep(link.method);
-	return step?.callable !== true || link.summary === undefined ? undefined : { link, summary: link.summary, capability: step.capability };
+	return step?.callable !== true || link.summary === undefined ? undefined : { link, summary: link.summary, requires: requirementsOf(step) };
 }
 
 /** A note card ready to place: the annotation, the top its passage requires (aligned to the highlight), and the top at
@@ -868,16 +869,17 @@ export class ShuAnnotatedBody extends ShuElement<typeof AnnotatedBodySchema> {
 		};
 		return html`<div class="annotation-affordances" style="${pos}">
 			<button type="button" class="annotation-add" @mousedown=${keepSelection} @click=${compose(undefined)}>＋ Annotate</button>
-			${this.#passageCalls().map(
-				([rel, { summary, capability }]) => html`<button
+			${this.#passageCalls().map(([rel, { summary, requires }]) => {
+				const lacks = pageLacks(requires);
+				return html`<button
 					type="button" class="annotation-add" data-concern=${SHU_CONCERNS["annotation-passage-call"]}
 					data-rel=${rel}
-					title=${pageMay(capability) ? summary : `requires ${capability}`}
+					title=${lacks === undefined ? summary : lockedStepTitle(summary, lacks)}
 					?disabled=${this.#call.calling}
 					@mousedown=${keepSelection}
 					@click=${compose(rel)}
-				>${pageMay(capability) ? "＋" : ICON_LOCKED} ${summary}</button>`,
-			)}
+				>${lacks === undefined ? "＋" : ICON_LOCKED} ${summary}</button>`;
+			})}
 		</div>`;
 	}
 
@@ -924,6 +926,7 @@ export class ShuAnnotatedBody extends ShuElement<typeof AnnotatedBodySchema> {
 	#tagChip(tagging: TAnnotationView, concept: string): TemplateResult {
 		const link = callsAmongLinksOf(tagging.record)[RECORD_REL.recall];
 		const recall = link === undefined ? undefined : controlOf(link);
+		const lacks = recall === undefined ? undefined : pageLacks(recall.requires);
 		const open = recall !== undefined && this.recalling === tagging.id;
 		return html`<div class="annotation-tag" data-concern=${SHU_CONCERNS["annotation-tag"]}>
 			${recordRef({ persistedAs: CONCEPT_LABEL, id: concept }, concept)}
@@ -932,13 +935,13 @@ export class ShuAnnotatedBody extends ShuElement<typeof AnnotatedBodySchema> {
 					? nothing
 					: html`<button
 						type="button" data-concern=${SHU_CONCERNS["annotation-tag-recall"]}
-						title=${pageMay(recall.capability) ? recall.summary : `requires ${recall.capability}`}
+						title=${lacks === undefined ? recall.summary : lockedStepTitle(recall.summary, lacks)}
 						${controlState(ARIA_PARTS.expanded, open)}
 						@click=${(e: Event) => {
 							e.stopPropagation();
 							this.recalling = open ? undefined : tagging.id;
 						}}
-					>${pageMay(recall.capability) ? "✕" : ICON_LOCKED}</button>`
+					>${lacks === undefined ? "✕" : ICON_LOCKED}</button>`
 			}
 		</div>
 		${recall !== undefined && open ? this.#recallForm(recall) : nothing}`;

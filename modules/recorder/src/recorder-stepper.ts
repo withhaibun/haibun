@@ -9,7 +9,7 @@ import type { WebPlaywright } from "@haibun/web-playwright";
 import { DOMAIN_FILE_PATH } from "@haibun/core/lib/domains/domains.js";
 import { startRecording, type TRecording } from "./pipelines/recording.js";
 import { recordingPorts } from "./root.js";
-import { requireHeld, WRITE_FILES_ACTION } from "@haibun/core/lib/domains/storage-port.js";
+import { WRITE_FILES_ACTION } from "@haibun/core/lib/domains/storage-port.js";
 import { declareSteps } from "@haibun/core/lib/steps/domains/stepper.js";
 import { OUTSIDE_ACTION } from "@haibun/core/lib/domains/vocabularies.js";
 
@@ -45,12 +45,12 @@ export class RecorderStepper extends AStepper implements IHasOptions, IHasCycles
 	steps = declareSteps(
 		{
 			startRecording: {
+				alsoRequires: [WRITE_FILES_ACTION],
 				gwta: `record interactions to {file: ${DOMAIN_FILE_PATH}}`,
-				description: `Starts a recording of web-playwright's page to the feature file at the path, with the title the TITLE option states. It also requires ${WRITE_FILES_ACTION}, since it writes a file of the host. Each interaction is logged and appended to the file as the lines of web-playwright's steps that reproduce it, and a navigation to the address the page is at, or to an about: page, isn't recorded. A password that is entered isn't recorded: its line reads a variable you set in the environment. Fails where web-playwright isn't loaded, and where a recording runs already.`,
+				description: `Starts a recording of web-playwright's page to the feature file at the path, with the title the TITLE option states. Each interaction is logged and appended to the file as the lines of web-playwright's steps that reproduce it, and a navigation to the address the page is at, or to an about: page, isn't recorded. A password that is entered isn't recorded: its line reads a variable you set in the environment. Fails where web-playwright isn't loaded, and where a recording runs already.`,
 				// The recording is an in-memory value that the feature file accumulates; the step doesn't write a store record.
 				contract: { changes: [] },
 				action: async ({ file }): Promise<TActionResult> => {
-					requireHeld(WRITE_FILES_ACTION);
 					if (this.recording !== undefined) return actionNotOK(RECORDING_RUNS);
 					const title = getStepperOption(this, TITLE_OPTION, this.getWorld().moduleOptions);
 					// The page comes first, so a start without one writes no file, and a recording runs only once it captures the page.

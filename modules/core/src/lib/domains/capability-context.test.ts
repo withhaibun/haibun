@@ -415,7 +415,7 @@ describe("how a call was made", () => {
 		["runUnrecorded", (within) => runUnrecorded(within)],
 		["confinedCall", (within) => runInCall(confined(inCall()), within)],
 		["runAuthorizedWith", (within) => runAuthorizedWith(["*"], within)],
-		["runInvoked", (within) => runInvoked({ grant: "Note:g1", action: ActionSchema.parse("Issuer:issue") }, within)],
+		["runInvoked", (within) => runInvoked({ grant: "Note:g1", actions: [ActionSchema.parse("Issuer:issue")] }, within)],
 		["runAssuming", (within) => runAssuming(ASSUMED, [readAction(Access.private)], within)],
 		["resumingCall", (within) => resumingCall()(within)],
 		["runAttributedTo", (within) => runAttributedTo(MODEL, within)],
@@ -550,12 +550,12 @@ describe("acting for a principal", () => {
 });
 
 describe("the change request a call carries out", () => {
-	const INVOKED = { grant: "Note:grant-1", action: ActionSchema.parse("Issuer:issue") };
+	const INVOKED = { grant: "Note:grant-1", actions: [ActionSchema.parse("Issuer:issue")] };
 	it("is stated by runInvoked alone, and kept by the work beneath the call", async () => {
 		expect(await runAuthorizedWith(RUN_AUTHORITY, async () => callInvokedBy())).toBeUndefined();
 		expect(runInvoked(INVOKED, () => callInvokedBy())).toEqual(INVOKED);
 		expect(runInvoked(INVOKED, () => nestedOf(inCall()).invokedBy)).toEqual(INVOKED);
-		expect(() => runInvoked({ ...INVOKED, action: ActionSchema.parse("Issuer:notify"), grantedBy: "did:example:owner" } as never, () => undefined)).toThrow();
+		expect(() => runInvoked({ ...INVOKED, actions: [ActionSchema.parse("Issuer:notify")], grantedBy: "did:example:owner" } as never, () => undefined)).toThrow();
 	});
 	it("isn't stated by a boundary's caller or by the instance's own call, whatever the code that reached it carried", () => {
 		const outside = runInvoked(INVOKED, () => callerAt({ held: ["*"], principal: "did:example:caller", invokedBy: INVOKED } as never));

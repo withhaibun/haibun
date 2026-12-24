@@ -131,7 +131,7 @@ import {
 	readStepDefinitions,
 	stepDefinition,
 } from "@haibun/core/lib/step-discovery.js";
-import { requiredAction, type TStepReads } from "@haibun/core/lib/domains/actions.js";
+import { stepRequirements, type TStepReads } from "@haibun/core/lib/domains/actions.js";
 import { steppersOf } from "@haibun/core/lib/steps/pipelines/discover-steps.js";
 import { ARTIFACTS_ROUTE } from "@haibun/core/lib/domains/run-artifact.js";
 import { buildConcernCatalog, counted, type TConcernCatalog } from "@haibun/core/lib/domains/hypermedia.js";
@@ -310,7 +310,7 @@ export function stepsShown(
 			description: TEST_STEP,
 			...step,
 			// Each step requires what a step of actuality would: what it declares, a read at its level for a read, and otherwise its name.
-			capability: requiredAction(step.stepperName, step.stepName, step),
+			...stepRequirements(step.stepperName, step.stepName, step),
 			stepperDescription: `the steps of ${step.stepperName}`,
 			paramDomains: step.paramDomains ?? {},
 			kaname: step.kaname === true,

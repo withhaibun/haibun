@@ -4,7 +4,7 @@
  */
 import { domainParts } from "@haibun/core/lib/domains/domains.js";
 import { parseSeqPath } from "@haibun/core/lib/seq-path.js";
-import { capabilityAllows, requestsRead } from "@haibun/core/lib/domains/actions.js";
+import { actionsRequired, mayCall, requestsRead, type TRequirements } from "@haibun/core/lib/domains/actions.js";
 import type { TConcernCatalog } from "@haibun/core/lib/domains/hypermedia.js";
 import type { TDomainDiscoveryInfo, TStepDefinition } from "@haibun/core/lib/step-discovery.js";
 import { contractProducts } from "@haibun/core/lib/contract.js";
@@ -64,8 +64,9 @@ export function typeProducedBy(list: TStepList, method: string): string | undefi
 	return domain === undefined ? undefined : list.domains[domain]?.persistedAs;
 }
 
-/** Returns the steps whose required action `action` allows, read by `capabilityAllows`, the one reading every gate on a call uses. */
-export const stepsAllowedBy = <T extends { capability: string }>(steps: readonly T[], action: string): T[] => steps.filter((step) => capabilityAllows(action, step.capability));
+/** Returns the steps that require an action `action` allows, among all a call of them requires, by the reading every gate on a call uses. */
+export const stepsAllowedBy = <T extends TRequirements>(steps: readonly T[], action: string): T[] =>
+	steps.filter((step) => actionsRequired(step).some((required) => mayCall(action, { capability: required })));
 
 /** Returns the steps of a type `label`: those that take a domain of the type or one whose key names it, and those whose
  *  pattern names it. */

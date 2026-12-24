@@ -10,10 +10,10 @@ import * as z from "zod";
 import { OwnRootSchema } from "../../domains/authority-types.js";
 import { ConcernCatalogSchema, CountedFields } from "../../domains/hypermedia.js";
 import { HYPERMEDIA, shownIn } from "../../domains/protocol.js";
-import { ActionSchema, isRead, readAction } from "../../domains/actions.js";
+import { actionsRequired, isRead, readAction, RequirementFields, requirementsOf } from "../../domains/actions.js";
 import { StepMethodSchema, type TStepMethod } from "./step-method.js";
 import { DomainKeySchema } from "../../domains/domains.js";
-import { Access, AccessLevelSchema } from "../../domains/resources.js";
+import { Access } from "../../domains/resources.js";
 import { EntailmentSchema } from "../../records/domains/claim.js";
 import { RemedySchema } from "../../transport/domains/rpc-wire.js";
 import { contractLines, StepContractSchema } from "./contract.js";
@@ -72,11 +72,9 @@ const InputSchemaSchema = z.looseObject({ type: z.literal("object"), properties:
 export type TInputSchema = z.infer<typeof InputSchemaSchema>;
 
 /** A step as every caller discovers it. A step another host declares is named with that host's prefix. */
-/** A case of a step with cases as a caller discovers it: the value of the step's parameter that states it, the action and the read
- *  level a call of it requires, what it does, and its contract. */
-const StepCaseSchema = z
-	.object({ name: z.string().min(1), description: z.string(), capability: ActionSchema, readsAt: AccessLevelSchema.optional(), contract: StepContractSchema.optional() })
-	.strict();
+/** A case of a step with cases as a caller discovers it: the value of the step's parameter that states it, what a call of it requires,
+ *  what it does, and its contract. */
+const StepCaseSchema = z.object({ name: z.string().min(1), description: z.string(), ...RequirementFields, contract: StepContractSchema.optional() }).strict();
 export type TStepCaseDescriptor = z.infer<typeof StepCaseSchema>;
 
 const StepFormatSchema = z.object({ mediaType: z.string().min(1), of: z.string().min(1).optional() }).strict() satisfies z.ZodType<TStepFormat>;
@@ -105,10 +103,7 @@ export const StepDescriptorSchema = z
 		recordIds: z.record(z.string(), z.string()).optional(),
 		/** Each parameter taking a record's fields, with the parameter naming the record's type. */
 		recordData: z.record(z.string(), z.string()).optional(),
-		/** The action a caller holds to call the step. */
-		capability: ActionSchema,
-		/** The access level of the records the step reads, where the step states one. A caller's read must reach this level. */
-		readsAt: AccessLevelSchema.optional(),
+		...RequirementFields,
 		/** The cases of a step with cases, each with the value that states it and what a call of it requires. A call of the step requires
 		 *  the action of the case it states, and the descriptor's own `capability` holds no case. A listing shows a caller the cases it holds. */
 		cases: z.array(StepCaseSchema).min(1).optional(),
@@ -177,8 +172,9 @@ export type TStepperSummary = z.infer<typeof StepperSummarySchema>;
  *  to it leads to the action it requires. */
 const CallableFields = { callable: z.boolean() };
 
-/** A step as a summary states it, linking its definition. */
-const StepSummarySchema = StepDescriptorSchema.pick({ method: true, stepperName: true, pattern: true, description: true, capability: true }).extend({
+/** A step as a summary states it, with what a call of it requires, linking its definition. */
+const StepSummarySchema = StepDescriptorSchema.pick({ method: true, stepperName: true, pattern: true, description: true }).extend({
+	...RequirementFields,
 	...CallableFields,
 	[HYPERMEDIA.LINKS]: definitionLinksSchema,
 });
@@ -250,12 +246,12 @@ export const stepperStepsLink = (stepper: string) => matchingLink(`${stepper}-`,
 const definitionLink = (text: string) => matchingLink(text, SHOW_STEP_DEFINITIONS_LINE);
 
 /** A step as a summary states it, with whether its caller may call it. */
-export const stepSummary = ({ method, stepperName, pattern, description, capability }: TStepDescriptor, callable: boolean): TStepSummaries["steps"][number] => ({
+export const stepSummary = ({ method, stepperName, pattern, description, ...step }: TStepDescriptor, callable: boolean): TStepSummaries["steps"][number] => ({
 	method,
 	stepperName,
 	pattern,
 	description,
-	capability,
+	...requirementsOf(step),
 	callable,
 	[HYPERMEDIA.LINKS]: { definition: definitionLink(method) },
 });
@@ -294,7 +290,7 @@ export const readStepSummaries = (products: unknown): TStepSummaries => ShownSte
 /** Parses the products of a read of the step definitions. */
 export const readStepDefinitions = (products: unknown): z.output<typeof StepDefinitionsSchema> => ShownStepDefinitionsSchema.parse(products);
 
-/** A step as a tool: its method as the name, its pattern with its description, its contract's sentences, the capability it
+/** A step as a tool: its method as the name, its pattern with its description, its contract's sentences, each action it
  *  requires, the origin of the instance that runs it, the schema of its arguments, and the schema of its products where they
  *  state an object. */
 export function toolDefinition(step: TStepDescriptor): TToolDefinition {
@@ -302,7 +298,7 @@ export function toolDefinition(step: TStepDescriptor): TToolDefinition {
 		step.pattern,
 		step.description,
 		...contractLines(step.contract),
-		`Requires capability ${step.capability}.`,
+		`Requires ${actionsRequired(step).join(" and ")}.`,
 		step.remoteOrigin === undefined ? undefined : `Runs at ${step.remoteOrigin}.`,
 	];
 	// A read leaves the records as they are, and MCP takes a tool that doesn't state it reads as one that may destroy, so an act states it may.

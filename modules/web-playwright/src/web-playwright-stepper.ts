@@ -76,7 +76,7 @@ import { connecting, loadedResult, loadingExtension, type TLoadedExtension } fro
 import { expectDownload, receiveDownload } from "./pipelines/downloads.js";
 import { runningExtension } from "./pipelines/extension.js";
 import { endFeature, writeFeatureArtifact } from "./pipelines/feature-end.js";
-import { READ_FILES_ACTION, requireHeld, WRITE_FILES_ACTION } from "@haibun/core/lib/domains/storage-port.js";
+import { READ_FILES_ACTION, WRITE_FILES_ACTION } from "@haibun/core/lib/domains/storage-port.js";
 import { goBack, goTo, reload, requireOpenable, settle } from "./pipelines/navigation.js";
 import { TRACE_MEMBER_DOMAINS } from "./pipelines/trace-members.js";
 import { documentReads, pageObserver } from "./pipelines/page-observer.js";
@@ -710,11 +710,11 @@ export class WebPlaywright extends AStepper implements IHasOptions, IHasCycles {
 			uploadFile: {
 				processGrants: LAUNCHES_BROWSER,
 				capability: WEB_PLAYWRIGHT_ACTIONS.act,
+				alsoRequires: [READ_FILES_ACTION],
 				gwta: `upload file {file: ${DOMAIN_FILE_PATH}} using {selector: ${DOMAIN_PAGE_TARGET}}`,
-				description: `Uploads the file at the path to the input the selector locates. It also requires ${READ_FILES_ACTION}, since the page receives a file of the host.`,
+				description: `Uploads the file at the path to the input the selector locates. The page receives a file of the host.`,
 				contract: { changes: [] },
 				action: async ({ file, selector }) => {
-					requireHeld(READ_FILES_ACTION);
 					await uploadFile(this.session, file, selector);
 					return OK;
 				},
@@ -732,13 +732,11 @@ export class WebPlaywright extends AStepper implements IHasOptions, IHasCycles {
 				descriptionMedia: MEDIA_TYPE.markdown,
 				processGrants: LAUNCHES_BROWSER,
 				capability: WEB_PLAYWRIGHT_ACTIONS.act,
+				alsoRequires: [WRITE_FILES_ACTION],
 				gwta: `receive download as {file: ${DOMAIN_FILE_PATH}}`,
-				description: `Saves the download that \`expect a download\` waited for to the file, which is removed when the feature ends. It also requires ${WRITE_FILES_ACTION}, since it writes a file of the host. Fails when no download is expected, when the download doesn't arrive, or when the file can't be saved.`,
+				description: `Saves the download that \`expect a download\` waited for to the file, which is removed when the feature ends. Fails when no download is expected, when the download doesn't arrive, or when the file can't be saved.`,
 				contract: { changes: [] },
-				action: ({ file }) => {
-					requireHeld(WRITE_FILES_ACTION);
-					return receiveDownload(this.session, file);
-				},
+				action: ({ file }) => receiveDownload(this.session, file),
 			},
 
 			// DIALOGS, CANVAS, SCREENSHOTS AND CONTENTS
@@ -774,13 +772,11 @@ export class WebPlaywright extends AStepper implements IHasOptions, IHasCycles {
 			takeScreenshotOf: {
 				processGrants: LAUNCHES_BROWSER,
 				...PAGE_READ,
+				alsoRequires: [WRITE_FILES_ACTION],
 				gwta: `take a screenshot of {what: ${DOMAIN_PAGE_TARGET}} to {where: ${DOMAIN_FILE_PATH}}`,
-				description: `Saves a screenshot of the element the target locates to the file. It also requires ${WRITE_FILES_ACTION}, since it writes a file of the host.`,
+				description: `Saves a screenshot of the element the target locates to the file.`,
 				contract: { changes: [] },
-				action: ({ what, where }) => {
-					requireHeld(WRITE_FILES_ACTION);
-					return screenshotOf(this.session, what, where);
-				},
+				action: ({ what, where }) => screenshotOf(this.session, what, where),
 			},
 			takeScreenshot: {
 				processGrants: LAUNCHES_BROWSER,

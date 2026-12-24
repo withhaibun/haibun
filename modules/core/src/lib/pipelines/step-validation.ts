@@ -2,8 +2,8 @@ import { AStepper, type TStepAction } from "../steps/domains/stepper.js";
 import type { TFeatures } from "../actuality/domains/actuality.js";
 import { Resolver, TermRefused, type TRefusedTerm } from "../actuality/pipelines/resolver.js";
 import { errorDetail } from "../domains/util.js";
-import { mayCall, requiredAction, type TAction } from "../domains/actions.js";
-import { requiredActions } from "../steps/domains/step-cases.js";
+import { lackedAction, mayCall, stepRequirements, type TAction } from "../domains/actions.js";
+import { formRequirements } from "../steps/domains/step-cases.js";
 
 /**
  * Result of validating a line against registered steppers. `lacks` is the action a proven caller lacks for the one step the line
@@ -24,32 +24,27 @@ type StepValidationResult = { valid: true; action: TStepAction } | { valid: fals
 // caller; an unproven caller's validation is the same for a step that exists and one that doesn't.
 export function validateStep(text: string, steppers: AStepper[], held: string | string[] | undefined, proven: boolean, backgrounds?: TFeatures): StepValidationResult {
 	const features = backgrounds || [];
-	const resolver = new Resolver(steppers, features, (stepperName, actionName, step) =>
-		requiredActions(stepperName, actionName, step).some((capability) => mayCall(held, { capability })),
-	);
+	const resolver = new Resolver(steppers, features, (stepperName, actionName, step) => formRequirements(stepperName, actionName, step).some((form) => mayCall(held, form)));
 	try {
 		const action = resolver.findSingleStepAction(text);
 		// A step with cases resolves where the caller holds one of them, and the line states which: the caller holds that case, or lacks it.
-		if (!mayCall(held, { capability: requiredAction(action.stepperName, action.actionName, action.step) }))
+		if (!mayCall(held, stepRequirements(action.stepperName, action.actionName, action.step)))
 			throw new Error(`"${text}" uses a case of ${action.stepperName}.${action.actionName} that the caller isn't allowed to call`);
 		return { valid: true, action };
 	} catch (e) {
-		const lacks = proven ? lackedAction(text, steppers, held, features) : undefined;
+		const lacks = proven ? lackedByLine(text, steppers, held, features) : undefined;
 		if (lacks !== undefined) return { valid: false, error: unheldStepSaid(text, lacks), lacks };
 		return e instanceof TermRefused ? { valid: false, error: e.message, refused: e.refused } : { valid: false, error: errorDetail(e) };
 	}
 }
 
-/** The action the one step `text` states requires, where the caller holding `held` may not call it, or undefined where the line
- *  doesn't state exactly one such step. */
-function lackedAction(text: string, steppers: AStepper[], held: string | string[] | undefined, features: TFeatures): TAction | undefined {
-	const unheld = new Resolver(steppers, features, (stepperName, actionName, step) =>
-		requiredActions(stepperName, actionName, step).some((capability) => !mayCall(held, { capability })),
-	);
+/** The action a caller holding `held` lacks of those the one step `text` states requires, or undefined where the line doesn't state
+ *  exactly one step it may not call. */
+function lackedByLine(text: string, steppers: AStepper[], held: string | string[] | undefined, features: TFeatures): TAction | undefined {
+	const unheld = new Resolver(steppers, features, (stepperName, actionName, step) => formRequirements(stepperName, actionName, step).some((form) => !mayCall(held, form)));
 	try {
 		const { stepperName, actionName, step } = unheld.findSingleStepAction(text);
-		const required = requiredAction(stepperName, actionName, step);
-		return mayCall(held, { capability: required }) ? undefined : required;
+		return lackedAction(held, stepRequirements(stepperName, actionName, step));
 	} catch {
 		return undefined;
 	}

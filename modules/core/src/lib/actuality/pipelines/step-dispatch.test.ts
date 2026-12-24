@@ -55,7 +55,8 @@ import { readUpTo, equalTo } from "../../records/pipelines/record-reads.js";
 import { MAX_PAGE_ROWS, type TStepLink } from "../../domains/hypermedia.js";
 import { factDomainDefinition } from "../../records/domains/facts.js";
 import { streamContext, streamOver } from "../../transport/domains/step-stream-context.js";
-import { capabilityAllows } from "../../domains/actions.js";
+import { actionsRequired, capabilityAllows } from "../../domains/actions.js";
+import { WRITE_FILES_ACTION } from "../../domains/storage-port.js";
 import {
 	attributedCall,
 	CALLER_KIND,
@@ -180,8 +181,11 @@ class PassesOn extends AStepper implements IHasCycles {
 }
 
 class CapabilityStepper extends AStepper {
-	description = "A step that requires CapabilityStepper:protected.";
-	steps = declareSteps({ protectedPing: { description: TEST_STEP, gwta: "protected ping", capability: "CapabilityStepper:protected", action: () => OK } });
+	description = "A step that requires CapabilityStepper:protected, and one that also requires the write of the host's files.";
+	steps = declareSteps({
+		protectedPing: { description: TEST_STEP, gwta: "protected ping", capability: "CapabilityStepper:protected", action: () => OK },
+		copyOut: { description: TEST_STEP, gwta: "copy out", alsoRequires: [WRITE_FILES_ACTION], action: () => OK },
+	});
 }
 
 /** Returns the value of the count fact of the step at `path`, or undefined where the store doesn't hold one. */
@@ -256,6 +260,12 @@ describe("step-dispatch", () => {
 			const registry = buildStepRegistry([stepper], world);
 			expect(registry.get("CapabilityStepper-protectedPing")?.descriptor.capability).toBe("CapabilityStepper:protected");
 		});
+
+		it("states the actions a step also requires", () => {
+			const registry = buildStepRegistry([new CapabilityStepper()], world);
+			expect(registry.get("CapabilityStepper-copyOut")?.descriptor.alsoRequires).toEqual([WRITE_FILES_ACTION]);
+			expect(registry.get("CapabilityStepper-protectedPing")?.descriptor, "a step that requires its own action alone").not.toHaveProperty("alsoRequires");
+		});
 	});
 
 	describe("authorizeToolCapability", () => {
@@ -290,6 +300,16 @@ describe("step-dispatch", () => {
 			expect(() => authorizeToolCapability(tool, { capabilityAction: "CapabilityStepper:protected", held, callerKind: CALLER_KIND.agent }, undefined, undefined)).not.toThrow();
 		});
 
+		it("refuses a caller that holds a step's own action and lacks one the step also requires, before the step runs", async () => {
+			const stepper = new CapabilityStepper();
+			await stepper.setWorld(world, [stepper]);
+			const { descriptor } = buildStepRegistry([stepper], world).get("CapabilityStepper-copyOut") as StepTool;
+			const calledBy = (held: string[]) => () => authorizeToolCapability(descriptor, { capabilityAction: held, held, callerKind: CALLER_KIND.agent }, undefined, undefined);
+			expect(calledBy([descriptor.capability])).toThrow(lacksActionSaid(WRITE_FILES_ACTION));
+			expect(calledBy([WRITE_FILES_ACTION]), "its own action is still required").toThrow(lacksActionSaid(descriptor.capability));
+			expect(calledBy([descriptor.capability, WRITE_FILES_ACTION])).not.toThrow();
+		});
+
 		it("refuses a step that reads above its caller's read or above the read ceiling in force for the call", () => {
 			const tool = { method: StepMethodSchema.parse("CapabilityStepper-look"), capability: ActionSchema.parse("CapabilityStepper:look"), readsAt: Access.private };
 			const invoked = "CapabilityStepper:look";
@@ -317,9 +337,9 @@ describe("step-dispatch", () => {
 				proposeStep: "Autonomic-proposeChange",
 			});
 			const every: TCallContext = { capabilityAction: "*", held: "*", callerKind: CALLER_KIND.instance };
-			const refusalOf = (call: TCallContext, stated: TDeclaredQuorum | undefined) => {
+			const refusalOf = (call: TCallContext, stated: TDeclaredQuorum | undefined, called: Parameters<typeof authorizeToolCapability>[0] = tool) => {
 				try {
-					authorizeToolCapability(tool, call, undefined, stated);
+					authorizeToolCapability(called, call, undefined, stated);
 					return undefined;
 				} catch (caught) {
 					return carriedRefusal(caught);
@@ -327,9 +347,12 @@ describe("step-dispatch", () => {
 			};
 			const uninvoked = { refused: { cause: REFUSAL_CAUSE.uninvoked, requires: quorum.invokeStep }, remedy: { do: REMEDY.call, step: quorum.proposeStep } };
 			expect(refusalOf(every, quorum)).toEqual(uninvoked);
-			expect(refusalOf({ ...every, invokedBy: { grant: "Note:g1", action: ActionSchema.parse("CapabilityStepper:other") } }, quorum)).toEqual(uninvoked);
-			expect(refusalOf({ ...every, invokedBy: { grant: "Note:g1", action: tool.capability } }, quorum)).toBeUndefined();
+			expect(refusalOf({ ...every, invokedBy: { grant: "Note:g1", actions: [ActionSchema.parse("CapabilityStepper:other")] } }, quorum)).toEqual(uninvoked);
+			expect(refusalOf({ ...every, invokedBy: { grant: "Note:g1", actions: [tool.capability] } }, quorum)).toBeUndefined();
 			expect(refusalOf(every, undefined), "an instance that doesn't declare a quorum").toBeUndefined();
+			const beside = { ...tool, capability: ActionSchema.parse("CapabilityStepper:copyOut"), alsoRequires: [tool.capability] };
+			expect(refusalOf(every, quorum, beside), "a step that requires the action beside its own").toEqual(uninvoked);
+			expect(refusalOf({ ...every, invokedBy: { grant: "Note:g1", actions: actionsRequired(beside) } }, quorum, beside)).toBeUndefined();
 			expect(refusalOf(every, { ...quorum, actions: [] }), "an action the quorum doesn't list").toBeUndefined();
 			expect(refusalOf({ capabilityAction: "Other:*", held: "Other:*", callerKind: CALLER_KIND.agent }, quorum)?.refused).toEqual({
 				cause: REFUSAL_CAUSE.lacksAction,

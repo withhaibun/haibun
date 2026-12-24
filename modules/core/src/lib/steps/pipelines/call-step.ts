@@ -29,7 +29,7 @@ import type { TSeqPath, TStepResult } from "../../domains/protocol.js";
 import { runInCall, runInvoked } from "../../domains/capability-context.js";
 import { heldAuthority } from "../../domains/session-authority.js";
 import { ComponentDelegationSchema, type TComponentGrant, type TComponentStep } from "../../domains/authority-types.js";
-import { actionsToReadAndWrite } from "../../domains/actions.js";
+import { actionsRequired, actionsToReadAndWrite } from "../../domains/actions.js";
 import { writeLevels } from "../domains/contract.js";
 
 /**
@@ -133,25 +133,25 @@ export async function callStatedStepFrom(from: { getWorld: () => TWorld; stepper
 }
 
 /** Calls the step `method` by name with input as a caller states it (`callStatedStepFrom`), as the invocation of the change request the
- *  Note `grant` grants (`runInvoked`), for the action the step requires, which the registry states: where the quorum lists that action,
- *  the call runs it, and no other action the quorum lists. The pipeline that read the grant, its quorum and its reading calls it. */
+ *  Note `grant` grants (`runInvoked`), for each action the step requires, which the registry states: the call runs those of them the
+ *  quorum lists, and no other action it lists. The pipeline that read the grant, its quorum and its reading calls it. */
 export async function callInvokedStepFrom(
 	from: { getWorld: () => TWorld; steppers: AStepper[] },
 	grant: string,
 	method: string,
 	input: Record<string, unknown>,
 ): Promise<TStepCall> {
-	const { capability } = runRegistry(from.getWorld()).calledWith(method, input).descriptor;
-	return await runInvoked({ grant, action: capability }, () => callStatedStepFrom(from, method, input));
+	const { descriptor } = runRegistry(from.getWorld()).calledWith(method, input);
+	return await runInvoked({ grant, actions: actionsRequired(descriptor) }, () => callStatedStepFrom(from, method, input));
 }
 
-/** Returns the actions a call of the step `method` holds: the step's required action, the read at its `readsAt` level, and the write
+/** Returns the actions a call of the step `method` holds: each action the step requires, and the read and the write
  *  action of each level its contract writes at (`writeLevels`). Throws where another host runs the step or it doesn't state `readsAt`. */
 function stepActions(world: TWorld, method: string, { descriptor, stepDef }: StepTool): string[] {
-	const { capability, readsAt } = descriptor;
+	const { readsAt } = descriptor;
 	if (stepDef === undefined) throw new Error(`${method} runs at another host, and a component calls a step this process runs. Name a step of this process`);
 	if (readsAt === undefined) throw new Error(`${method} is called from a component and doesn't state readsAt, the level of the records it reads`);
-	return [capability, ...actionsToReadAndWrite(readsAt, writeLevels(stepDef, world.domains))];
+	return [...actionsRequired(descriptor), ...actionsToReadAndWrite(readsAt, writeLevels(stepDef, world.domains))];
 }
 
 /** The refusal of a component's delegation that reads a type no persisted domain declares, naming the stepper that declares it. */

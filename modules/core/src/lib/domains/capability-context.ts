@@ -18,7 +18,7 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import * as z from "zod";
 import { Access, AccessLevelSchema, narrowerAccess, narrowerCeiling, type AccessCeiling, type AccessLevel } from "./resources.js";
 import {
-	ActionSchema,
+	AllowedActionsSchema,
 	capabilityAllows,
 	EVERY_ACTION,
 	audienceFields,
@@ -29,7 +29,7 @@ import {
 	writtenAt,
 	type TAccessBound,
 	type TWriteBound,
-	type TCalled,
+	type TRequirements,
 } from "./actions.js";
 import type { TTypeLevels } from "./domain-topology.js";
 import type { TRequirableQualifier } from "./qualifiers.js";
@@ -47,9 +47,9 @@ import { HOLDER_KIND, OpeningCaveatSchema, refusingCaveat, type TOpening, type T
 type TActions = string | string[] | undefined;
 const ActionsSchema = z.union([z.string(), z.array(z.string())]).optional();
 
-/** The grant `grant` names, a Note that grants a change request, which an invoked call carries out, and the action of the step the granted
- *  proposal states, which the call runs. */
-const InvokedBySchema = z.object({ grant: z.string().min(1), action: ActionSchema }).strict();
+/** The grant `grant` names, a Note that grants a change request, which an invoked call carries out, and each action the step the granted
+ *  proposal states requires, which the call runs. */
+const InvokedBySchema = z.object({ grant: z.string().min(1), actions: AllowedActionsSchema }).strict();
 export type TInvokedBy = z.infer<typeof InvokedBySchema>;
 
 /** How a call was made. `direct` is a request signed by a key whose verified chain states a person's key as its holder, which the
@@ -129,8 +129,8 @@ const CallContextSchema = z
 		/** The assertion set whose hypothesis the call's reads of EARL assertions compose (`assuming {set}, {statements}`). A call that
 		 *  states it holds read actions alone, isn't recorded, and the store refuses each write it makes. */
 		assuming: AssumedSetSchema.optional(),
-		/** The grant the call carries out, and the action it granted, where the call is an invoked change request's (`runInvoked`). The
-		 *  dispatch gate runs an action the quorum lists only in such a call, and only the action it granted. */
+		/** The grant the call carries out, and the actions it granted, where the call is an invoked change request's (`runInvoked`). The
+		 *  dispatch gate runs an action the quorum lists only in such a call, and only an action it granted. */
 		invokedBy: InvokedBySchema.optional(),
 		/** The signed request the call arrived as, which the request-verification boundary verified and states (`verifiedCallerAt`). An
 		 *  attestation the call writes stores it as its proof. */
@@ -391,11 +391,10 @@ export const isNested = (call: TCallContext | undefined): boolean => call?.capab
 /**
  * Returns the action `call` lacks to run `step`, or undefined where it may run it. It is the one gate of a dispatched step.
  * The step a call names is checked against the call's capabilityAction, which is ZCAP-LD's check of an invocation, and
- * against a read at its `readsAt` level among the actions held. A step dispatched beneath another is checked against the
- * actions held and its `readsAt` level, so the chain the caller presented bounds every nested step, and the instance's
- * own authority doesn't.
+ * against each other action it requires among the actions held (`actionsRequired`). A step dispatched beneath another is checked
+ * against the actions held alone, so the chain the caller presented bounds every nested step, and the instance's own authority doesn't.
  */
-export function mayRun(call: TCallContext | undefined, step: TCalled): string | undefined {
+export function mayRun(call: TCallContext | undefined, step: TRequirements): string | undefined {
 	if (!isNested(call) && !capabilityAllows(call?.capabilityAction, step.capability)) return step.capability;
 	return lackedAction(call?.held, step);
 }
@@ -753,14 +752,14 @@ export function runAssuming<T>(assuming: TAssumedSet, held: readonly string[], w
 	return runInCall({ ...callInForce(), capabilityAction: actions, held: actions, readScope: heldScope(call?.readScope, actions), assuming, unrecorded: true }, within);
 }
 
-/** The grant the call in progress carries out and the action it granted, or undefined outside an invoked change request's call. */
+/** The grant the call in progress carries out and the actions it granted, or undefined outside an invoked change request's call. */
 export const callInvokedBy = (): TInvokedBy | undefined => inCall()?.invokedBy;
 
 /**
- * Runs `within` as the call of the granted change request `invokedBy` names, which runs the granted action where the quorum lists it as an
+ * Runs `within` as the call of the granted change request `invokedBy` names, which runs each granted action the quorum lists as an
  * action that runs only as an invoked call, and no other action it lists. The server code that read the grant, its
  * quorum and its reading states it: no boundary, combinator or caller's input does, and the callPrimitives rule lists the file that imports
- * it. The work beneath the call keeps it, so a combinator of the granted step runs the granted action too.
+ * it. The work beneath the call keeps it, so a combinator of the granted step runs the granted actions too.
  */
 export function runInvoked<T>(invokedBy: TInvokedBy, within: () => T): T {
 	return runInCall({ ...callInForce(), invokedBy: InvokedBySchema.parse(invokedBy) }, within);

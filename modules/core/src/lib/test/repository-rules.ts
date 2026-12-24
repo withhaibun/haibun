@@ -20,7 +20,7 @@ import { anyDeclarations, failedCompileConfigs } from "./declaration-rules.js";
 import { coinedIriFindings, compactIriFindings, lineMessageFindings, markFindings, messageLiteralFindings, oneRelationFindings, statedPortFindings } from "./literal-rules.js";
 import { ioAdaptersIn, ioPrimitiveFindings, packageSurfaceFindings, shellCommandFindings, unstatedEnvFindings, type TPackageSurfaces } from "./package-surfaces.js";
 import { brokenPaths, jsonSchemaFindings, linksAndParentPaths, optionAssignments, recordsMergedByLine, servedTestModules, trackedFiles, untrackedRecords } from "./group-rules.js";
-import { requiredAction } from "../domains/actions.js";
+import { actionsRequired, stepRequirements } from "../domains/actions.js";
 import { mapDefinitionsToDomains } from "../domains/domains.js";
 import { resolveOrigin } from "../adapters/source-files.js";
 import { constructorName } from "../domains/constructor-name.js";
@@ -33,7 +33,7 @@ import { storedTypeSchemas, wireSchemasText } from "./wire-schemas.js";
 import { proseFindings } from "./prose-baseline.js";
 import { isProseFile } from "./prose-sources.js";
 
-/** The JSON schema of `scripts/required-actions.json`. */
+/** The JSON schema of `scripts/required-actions.json`: each step with the actions a call of it requires, separated by commas. */
 export const RequiredActionsFileSchema = z.object({ [SCHEMA_KEY]: z.string().optional() }).catchall(z.string());
 
 /** The JSON schema of `scripts/grants.json`. */
@@ -409,13 +409,14 @@ export function describeRepositoryRules(rules: TRepositoryRules): void {
 				await expectWithinBaseline({ baselineFile: baseline("steps"), found, testFile, fix });
 			});
 
-			it("requires of each step the action required-actions.json records for it", async () => {
+			it("requires of each step the actions required-actions.json records for it", async () => {
 				if (!touchesStepSurface) return;
 				const steps = (await steppersUnder(repository, rules.stepperRoots)).flatMap(({ stepper }) =>
 					Object.entries(stepper.steps).flatMap(([key, step]) =>
-						stepForms(constructorName(stepper), key, step).map(
-							(form) => [`${constructorName(stepper)}.${key}${form.case === undefined ? "" : `.${form.case}`}`, requiredAction(constructorName(stepper), key, form.step)] as const,
-						),
+						stepForms(constructorName(stepper), key, step).map((form) => {
+							const required = actionsRequired(stepRequirements(constructorName(stepper), key, form.step));
+							return [`${constructorName(stepper)}.${key}${form.case === undefined ? "" : `.${form.case}`}`, required.join(",")] as const;
+						}),
 					),
 				);
 				const targetFile = join(rules.baselines, "required-actions.json");

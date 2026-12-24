@@ -9,7 +9,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
 import { SHOW_STEP_DEFINITIONS_METHOD, VALIDATE_STEP_METHOD, type TPredicate, type TStepDefinition } from "@haibun/core/lib/step-discovery.js";
 import { html, render } from "lit";
-import { stepMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
+import { stepMethodName, stepOfMethod } from "@haibun/core/lib/steps/domains/step-method.js";
+import { namedStepAction } from "@haibun/core/lib/domains/actions.js";
 import { CHAT_DECLARED, CHAT_DOMAINS, CHAT_STEP, CHAT_STEPPER, MODELS_ONLY } from "../ask/components/chat-pane.test-fake.js";
 import { ActionsBarSteps, FOR_THE_TYPE, stepDetails, stepOptions, stepSecondary, UNDERSTANDING_STEPS, waypointOptions } from "./actions-bar-steps.js";
 import type { ShuStepCaller } from "./shu-step-caller.js";
@@ -35,13 +36,14 @@ const step = (
 	pattern: string,
 	extra: Partial<Omit<TStepDefinition, "paramDomains" | "contract">> & { paramDomains?: Record<string, string>; contract?: TStatedContract } = {},
 ) => {
-	const [stepperName, stepName] = method.split("-");
+	const { stepperName, stepName } = stepOfMethod(method);
 	const { paramDomains = {}, contract, ...rest } = extra;
 	return {
 		method: StepMethodSchema.parse(method),
 		stepperName,
 		stepName,
 		pattern,
+		capability: namedStepAction(stepperName, stepName),
 		description: `what ${pattern} does`,
 		paramDomains: Object.fromEntries(Object.entries(paramDomains).map(([name, key]) => [name, DomainKeySchema.parse(key)])),
 		...(contract === undefined ? {} : { contract: StepContractSchema.parse(contract) }),
@@ -109,10 +111,10 @@ describe("the actions bar's step mode", () => {
 		expect(steps.offersAsk).toBe(true);
 	});
 
-	it("states what a step takes and gives, by domain", () => {
+	it("states what a step takes and gives, by domain, and what it requires", () => {
 		expect(stepSecondary(SHOW)).toBe("string → graph");
 		expect(stepSecondary(LIST)).toBe("");
-		expect(stepDetails(SHOW)).toBe("what show graph {name} does\ninputs:\n  name: string\noutputs: graph");
+		expect(stepDetails(SHOW)).toBe(`what show graph {name} does\ninputs:\n  name: string\noutputs: graph\nrequires: ${SHOW.capability}`);
 	});
 
 	it("offers the steps for the selected type first and marked, then every other step once, each by its method", () => {

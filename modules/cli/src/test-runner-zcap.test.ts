@@ -88,6 +88,11 @@ describe("what a caller must hold to run a test", () => {
 		await expect(h.call("InstanceStepper-startInstance", { where: NOWHERE, port: 8999, hostId: 9 })).rejects.toThrow(lacksActionSaid(SUPERVISOR_CAPABILITIES.launch));
 	});
 
+	it("refuses a run of the caller's own statements to one that starts runs and may not write the host's files", async () => {
+		const stated = { statements: ["nothing"], where: NOWHERE, run: "asked" };
+		await expect(h.call("InstanceStepper-startRunStating", stated, Object.values(SUPERVISOR_CAPABILITIES))).rejects.toThrow(lacksActionSaid(WRITE_FILES_ACTION));
+	});
+
 	it("doesn't widen a caller's authority when capability fields are written to the world, because the gate doesn't read authorization from the world", async () => {
 		Object.assign(h.world.runtime, { activeCapability: "Instance:*", capability: "Instance:*", grantedCapability: "Instance:*" });
 		await expect(h.call("TestRunnerStepper-runTest", { where: NOWHERE, filter: "any" }, [SUPERVISOR_CAPABILITIES.read])).rejects.toThrow(

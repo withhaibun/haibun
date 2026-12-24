@@ -19,6 +19,8 @@ import {
 	readAction,
 	readCeilingOf,
 	requiredAction,
+	stepRequirements,
+	actionsRequired,
 	isRead,
 	isSafe,
 	leavesRecord,
@@ -55,6 +57,17 @@ describe("what a step requires", () => {
 		expect(requiredAction("Pool", "drain", {})).toBe("Pool:drain");
 		expect(requiredAction("Pool", "hours", { readsAt: Access.public }), "a step without a contract").toBe("Pool:hours");
 		expect(requiredAction("Pool", "fill", { contract: { written: "create", products: "water" } })).toBe("Pool:fill");
+	});
+
+	it("is every action it states, of which a caller that lacks one is refused the first", () => {
+		const [enter, key] = [ActionSchema.parse("Pool:enter"), ActionSchema.parse("Storage:key")];
+		const step = stepRequirements("Pool", "swim", { capability: enter, readsAt: Access.private, alsoRequires: [key] });
+		expect(actionsRequired(step)).toEqual([enter, readAction(Access.private), key]);
+		expect(lackedAction([], step)).toBe(enter);
+		expect(lackedAction([enter], step)).toBe(readAction(Access.private));
+		expect(lackedAction([enter, readAction(Access.private)], step)).toBe(key);
+		expect(lackedAction(actionsRequired(step), step)).toBeUndefined();
+		expect(actionsRequired(stepRequirements("Pool", "hours", { contract: {}, readsAt: Access.private })), "a read's action is its read").toEqual([readAction(Access.private)]);
 	});
 });
 

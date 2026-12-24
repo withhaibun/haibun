@@ -8,7 +8,7 @@ import type { TFeatureStep, TWaypointRule } from "../steps/domains/stepper.js";
 import type { TDomainDefinition } from "./resources.js";
 import { VERDICT, shownIn } from "./protocol.js";
 import { DomainKeySchema, NameSchema, type TDomainKey } from "./domains.js";
-import { ActionSchema } from "./actions.js";
+import { ActionSchema, RequirementFields } from "./actions.js";
 import { StepMethodSchema } from "../steps/domains/step-method.js";
 import { ACTUALITY_FIELD } from "../actuality/domains/seq-path.js";
 import { declareDomain } from "./declared-at.js";
@@ -101,7 +101,7 @@ const ForwardSchema = z
 		inputDomains: z.array(DomainKeySchema),
 		outputDomains: z.array(DomainKeySchema),
 		readyToRun: z.boolean(),
-		capability: ActionSchema,
+		...RequirementFields,
 	})
 	.strict();
 export type TForwardAffordance = z.infer<typeof ForwardSchema>;

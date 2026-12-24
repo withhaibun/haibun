@@ -316,9 +316,6 @@ const runStopped = (held: TRun): string | undefined =>
 export const untrackedPlaceRefusal = (doing: string, named: string): string =>
 	`${doing}: git doesn't track every file a run reads from ${named}, and starting from it runs the code its config names. Add them to its repository, or make the call with ${WRITE_FILES_ACTION}`;
 
-/** Why a call doesn't start a run of its own statements: they are code git doesn't track, which the child executes with every action it holds. */
-export const statementsRefusal = (doing: string): string => `${doing}: a child executes its statements with every action it holds. Make the call with ${WRITE_FILES_ACTION}`;
-
 /** Returns `place`, which `named` names. Throws where git doesn't track what a run would read there, and the call in progress has a caller
  *  that may not write the host's files, since that caller could have had another step write it there. The refusal states `named` alone, so
  *  that caller doesn't learn from it whether the host has the place, or where. The export of an installed package is
@@ -631,11 +628,12 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 				processGrants: FORKS_HAIBUN,
 				gwta: `start a haibun run stating {statements: ${RUN_STATEMENTS_DOMAIN}} over {where: ${DOMAIN_FILE_PATH}} as run {run: ${RUN_DOMAIN.name}}`,
 				capability: SUPERVISOR_CAPABILITIES.run,
+				// The statements are code git doesn't track, which the child executes with every action it holds.
+				alsoRequires: [WRITE_FILES_ACTION],
 				description:
-					"Runs statements in a child of this process, without a feature file, as haibun-cli runs each --statement. The child reads the config and the backgrounds of the named directory, starts in that directory, executes the statements in order and ends. Its features don't run. A caller reads its output and waits for its end by the name given. The statements can do whatever the child may do, so the caller also needs the action that writes the host's files.",
+					"Runs statements in a child of this process, without a feature file, as haibun-cli runs each --statement. The child reads the config and the backgrounds of the named directory, starts in that directory, executes the statements in order and ends. Its features don't run. A caller reads its output and waits for its end by the name given. The statements can do whatever the child may do, writing files of the host included.",
 				contract: { products: RUN_DOMAIN.started, changes: [] },
 				action: async ({ statements, where, run }) => {
-					requireHeld(WRITE_FILES_ACTION, statementsRefusal("start run"));
 					const { dir, config, bases } = configIn("start run", where);
 					const env = runEnvironment(shellEnvironment(), 0, false, DEFAULT_HOST_ID, this.inheritedOptions());
 					const args = ["-c", config, ...statements.map((statement) => `${OPTION_STATEMENT}=${statement}`), OPTIONS_END, bases.join(",")];

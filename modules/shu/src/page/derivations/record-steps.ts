@@ -2,13 +2,14 @@
  * Derives the steps offered on a record, as a viewport shows them: the record type's kaname steps first, then the steps
  * the record's own `_links` offer, then its other acts and reads.
  */
+import { stepOfMethod } from "@haibun/core/lib/steps/domains/step-method.js";
 import { invokeOf, STEP_ASKS, type TCallLink, type TRecordStep } from "@haibun/core/lib/domains/hypermedia.js";
 import { CALL_INVOKE, DOMAIN_PERSISTED_TYPE } from "@haibun/core/lib/domains/resources.js";
 import { DOMAIN_RECORD_ID, DOMAIN_STRING } from "@haibun/core/lib/domains/domains.js";
 import { RECORD_READ } from "@haibun/core/lib/records/domains/individual-with-edges.js";
 import type { TStepList } from "../machines/registry.js";
 import { stepNamed } from "./steps.js";
-import { requestsRead } from "@haibun/core/lib/domains/actions.js";
+import { namedStepAction, requestsRead, requirementsOf } from "@haibun/core/lib/domains/actions.js";
 import { replacePlaceholders } from "@haibun/core/lib/steps/domains/phrase.js";
 import { WAYPOINT_OUTCOME_PARAM, WaypointCallSchema, type TWaypointCall } from "@haibun/core/lib/steps/domains/waypoint-call.js";
 
@@ -51,6 +52,9 @@ export function stepVerb(step: { pattern: string; gwta?: string } | string, take
 	result = result.replace(/\s+(?:for|of|on|in|at|by|from)$/i, "").trim();
 	return result;
 }
+
+/** The title of a control whose step the reader can't call, naming the action the page lacks beside what the step does. */
+export const lockedStepTitle = (summary: string, lacks: string): string => `${summary} (requires ${lacks})`;
 
 /** The most words of a clause before the input it takes, "with access …". */
 const CLAUSE_WORDS = 2;
@@ -173,7 +177,7 @@ function stepLink(step: TStepList["steps"][number], link: TFollowed, label: stri
 		verb: verbOf(step, link, label),
 		summary,
 		asks,
-		capability: step.capability,
+		...requirementsOf(step),
 		...(step.descriptionMedia === undefined ? {} : { descriptionMedia: step.descriptionMedia }),
 		...(kaname ? { kaname: true as const } : {}),
 		unboundCount,
@@ -190,6 +194,7 @@ function stepLink(step: TStepList["steps"][number], link: TFollowed, label: stri
 // link's own placeholder (waypointFills), and it runs at once where the link states no way and holds no open input.
 function undeclaredStep(link: TCallLink & { method: string }, rel: string): TRecordStep {
 	const summary = `${link.summary ?? link.method} (${UNDECLARED_STEP})`;
+	const { stepperName, stepName } = stepOfMethod(link.method);
 	const unboundCount = link.waypointFills?.input === undefined ? 0 : 1;
 	return {
 		method: link.method,
@@ -197,7 +202,7 @@ function undeclaredStep(link: TCallLink & { method: string }, rel: string): TRec
 		verb: summary,
 		summary,
 		asks: STEP_ASKS.act,
-		capability: link.method,
+		capability: namedStepAction(stepperName, stepName),
 		unboundCount,
 		invoke: link.invoke ?? (unboundCount === 0 ? CALL_INVOKE.direct : CALL_INVOKE.form),
 		rel,

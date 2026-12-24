@@ -1,8 +1,8 @@
-import type { TAction, TCalled } from "@haibun/core/lib/domains/actions.js";
+import type { TAction, TRequirements } from "@haibun/core/lib/domains/actions.js";
 import type { TIndividualAddress } from "@haibun/core/lib/domains/references.js";
 import type { ReactiveController, ReactiveControllerHost } from "lit";
 import { Access, AccessQuery, principalRow, principalsQuery, type TPrincipalRow } from "@haibun/core/lib/domains/resources.js";
-import { capabilityAllows, delegatedActions, lackedAction, readAction, recordReadAction } from "@haibun/core/lib/domains/actions.js";
+import { actionsRequired, capabilityAllows, delegatedActions, readAction, recordReadAction } from "@haibun/core/lib/domains/actions.js";
 import { getAvailableSteps } from "./registry-controller.js";
 import { pageAuthorityPort } from "../root.js";
 import { queryGraph } from "./read-controller.js";
@@ -16,8 +16,12 @@ export const pageMay = (action: string): boolean => pageAuthorityPort().may(acti
 /** Returns each action the page holds. */
 export const pageHolds = (): TAction[] => pageAuthorityPort().holds();
 
+/** Returns the first action the page lacks of those a call of `step` requires, as the gate of the call reads them, or undefined where the page
+ *  holds each. */
+export const pageLacks = (step: TRequirements): TAction | undefined => actionsRequired(step).find((action) => !pageMay(action));
+
 /** Returns the action the page lacks to call `step`, which actuality states it may not call: the one its own holdings lack, or the step's. */
-export const pageLacksFor = (step: TCalled): TAction => lackedAction(pageHolds(), step) ?? step.capability;
+export const pageLacksFor = (step: TRequirements): TAction => pageLacks(step) ?? step.capability;
 
 /** Whether the page's key proves a delegation of this instance, which a refusal the page states reads as a site's refusal does. */
 export const pageProvesDelegation = (): boolean => pageAuthorityPort().provesDelegation();

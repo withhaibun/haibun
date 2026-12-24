@@ -18,8 +18,9 @@ export const READ_FILES_ACTION = NamedActionSchema.parse("Storage:files.read");
 /** The action a write of a file on the host takes, beside the action of the step that makes what is written. */
 export const WRITE_FILES_ACTION = NamedActionSchema.parse("Storage:files.write");
 
-/** Throws where the call in progress has a caller that doesn't hold `action`, which a step requires beside its own, as an upload to a page
- *  requires the read of the host's files. `why`, where it is stated, is what the refusal says of the call. */
+/** Throws where the call in progress has a caller that doesn't hold `action`, which only some calls of a step require, as an argument of the
+ *  call determines: a page's address that opens a file, or a directory git doesn't track. A step every call of which requires the action
+ *  states it in `alsoRequires`, which the gate reads. `why`, where it is stated, is what the refusal says of the call. */
 export function requireHeld(action: typeof READ_FILES_ACTION | typeof WRITE_FILES_ACTION, why?: string): void {
 	const call = inCall();
 	if (call === undefined || capabilityAllows(call.held, action)) return;

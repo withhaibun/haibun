@@ -18,13 +18,14 @@ import { RecordStepsStateSchema } from "../../domains/schemas.js";
 import { SHU_EVENT, SHU_TAG } from "../../domains/elements.js";
 import { defineElement } from "../controllers/element-controller.js";
 import { recordSteps } from "../controllers/registry-controller.js";
-import { pageMay } from "../controllers/authority-controller.js";
+import { pageLacks } from "../controllers/authority-controller.js";
+import type { TAction } from "@haibun/core/lib/domains/actions.js";
 import { StepCallController } from "../controllers/step-call-controller.js";
 import type { TCallOutcome } from "../pipelines/call-step.js";
 import { CALL_INVOKE } from "@haibun/core/lib/domains/resources.js";
 import { passedStatementTpl } from "./shu-ref.js";
 import { normalizeStepKey } from "../derivations/steps.js";
-import { operationLabel, pressedParams } from "../derivations/record-steps.js";
+import { lockedStepTitle, operationLabel, pressedParams } from "../derivations/record-steps.js";
 import { lacksActionCallRefused, REMEDY } from "@haibun/core/lib/rpc-wire.js";
 import { refusalOf } from "../derivations/refusal.js";
 import { unaddressedRecord } from "../controllers/pane-controller.js";
@@ -57,9 +58,6 @@ export const unaddressedStepsRefusal = (missing: string): string =>
 /** What a press or a form of a record's step came to: the call the press made, which holds its own refusal, the path of the step's record
  *  where its act returned one, or why a press made no call or didn't open the file its read returned. */
 type TStepOutcome = { step: TRecordStep; call?: StepCallController; path?: number[] | undefined; refusal?: TPageRefusal | undefined };
-
-/** The title of a step the reader can't call, naming the capability it requires beside its summary. */
-export const lockedStepTitle = (summary: string, capability: string): string => `${summary} (requires ${capability})`;
 
 export class ShuRecordSteps extends ShuElement<typeof RecordStepsStateSchema> {
 	static domainSelector = SHU_TAG.RECORD_STEPS;
@@ -157,10 +155,10 @@ export class ShuRecordSteps extends ShuElement<typeof RecordStepsStateSchema> {
 	/** The record's steps as its column offers them: each by the link it follows where it follows one, else by its step. */
 	offers(): TColumnAction[] {
 		return this.#steps().map((step) => {
-			const allowed = pageMay(step.capability);
+			const lacks = pageLacks(step);
 			const stepKey = normalizeStepKey(step.method);
 			const concern = step.rel === undefined ? pageConcern("record-step", stepKey) : pageConcern("entity-offer", step.rel);
-			return { concern, label: this.#labelOf(step), title: this.#titleOf(step, allowed), asks: step.asks, locked: !allowed, press: () => this.#choose(step) };
+			return { concern, label: this.#labelOf(step), title: this.#titleOf(step, lacks), asks: step.asks, locked: lacks !== undefined, press: () => this.#choose(step) };
 		});
 	}
 
@@ -193,15 +191,15 @@ export class ShuRecordSteps extends ShuElement<typeof RecordStepsStateSchema> {
 		return step.rel !== undefined && this.fragment !== null ? `${label} at ${this.fragment.value}` : label;
 	}
 
-	#titleOf(step: TRecordStep, allowed: boolean): string {
-		return allowed ? step.summary : lockedStepTitle(step.summary, step.capability);
+	#titleOf(step: TRecordStep, lacks: TAction | undefined): string {
+		return lacks === undefined ? step.summary : lockedStepTitle(step.summary, lacks);
 	}
 
 	#renderStepButton(step: TRecordStep): TemplateResult {
-		const allowed = pageMay(step.capability);
+		const lacks = pageLacks(step);
 		const key = stepKeyOf(step);
 		const active = this.state.activeStep === key;
-		const tooltip = this.#titleOf(step, allowed);
+		const tooltip = this.#titleOf(step, lacks);
 		const normalized = normalizeStepKey(key);
 		return html`
 			<button
@@ -216,7 +214,7 @@ export class ShuRecordSteps extends ShuElement<typeof RecordStepsStateSchema> {
 				${descriptionOf(tooltip)}
 				@click=${() => this.#choose(step)}
 			>
-				${allowed ? nothing : html`<span class="lock-mark" ${decorative()}>${ICON_LOCKED}</span>`}
+				${lacks === undefined ? nothing : html`<span class="lock-mark" ${decorative()}>${ICON_LOCKED}</span>`}
 				<span class="btn-text">${this.#labelOf(step)}</span>
 			</button>
 		`;
@@ -274,9 +272,10 @@ export class ShuRecordSteps extends ShuElement<typeof RecordStepsStateSchema> {
 		}
 
 		// A step the page may not call takes no form: its press states the action it lacks, with the request of that action as its remedy.
-		if (!pageMay(step.capability)) {
+		const lacks = pageLacks(step);
+		if (lacks !== undefined) {
 			this.setState({ activeStep: undefined });
-			this.outcome = { step, refusal: lacksActionCallRefused(step.method, step.capability) };
+			this.outcome = { step, refusal: lacksActionCallRefused(step.method, lacks) };
 			return;
 		}
 

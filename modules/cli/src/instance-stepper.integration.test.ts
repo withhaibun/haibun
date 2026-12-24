@@ -20,7 +20,6 @@ import InstanceStepper, {
 	instanceFailedRefusal,
 	instanceFeaturesEndedRefusal,
 	instanceUnheldRefusal,
-	statementsRefusal,
 	untrackedPlaceRefusal,
 	portInUseRefusal,
 	runHeldRefusal,
@@ -395,18 +394,6 @@ describe("a run of statements", () => {
 		const [args, { cwd }] = itemAt(forked.mock.calls, 0);
 		expect(cwd).toBe(dir);
 		expect(runCommandOf(args, cwd, fileSystem).parsed).toMatchObject({ statements: LINES, configLoc: path.dirname(config), once: false });
-		forked.mockRestore();
-	});
-
-	it("refuses a caller that may not write the host's files, before it forks a child", async () => {
-		const forked = vi.spyOn(supervisorPorts.processes, "forkCli");
-		const { dir } = aGroup();
-		execFileSync("git", ["add", "."], { cwd: dir, env: gitEnv() });
-		await expect(
-			runInCall(callerAt({ principal: "did:key:zCaller", held: Object.values(SUPERVISOR_CAPABILITIES) }), () => stating(stepper(), dir)),
-			"git tracks the directory, but not the statements",
-		).rejects.toThrow(statementsRefusal("start run"));
-		expect(forked).not.toHaveBeenCalled();
 		forked.mockRestore();
 	});
 });

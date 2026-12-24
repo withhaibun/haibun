@@ -23,6 +23,13 @@ export function stepMethodName(stepperOrName: string | AStepper | { name: string
 	return `${name}-${stepName}` as TStepMethod;
 }
 
+/** The stepper's name and the step's name `method` states, without the prefix of a host that registers it. */
+export function stepOfMethod(method: string): { stepperName: string; stepName: string } {
+	const bare = bareMethodName(method);
+	const at = bare.indexOf("-");
+	return { stepperName: bare.slice(0, at), stepName: bare.slice(at + 1) };
+}
+
 /** The host id a method names, or undefined for a step of this process. */
 export function hostOfMethodName(name: string): number | undefined {
 	const at = name.match(HOST_SCOPE);

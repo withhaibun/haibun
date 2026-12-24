@@ -1,6 +1,6 @@
 /**
  * <shu-step-definition>: one step as actuality declares it. Its line, what it does, the stepper that declares it, the
- * domain of each argument and of what it returns, the action a caller holds to call it, and the host on which it runs. Each
+ * domain of each argument and of what it returns, the actions a caller holds to call it, and the host on which it runs. Each
  * domain links to its view, so a reader follows a step to the domains it joins and from a domain to the steps that
  * take and make it. A step the page may call can be chosen in the actions bar from here; for a step the page can't call,
  * this view states the action the page lacks and who holds it, each linked.
@@ -18,7 +18,7 @@ import { SHU_EVENT, SHU_TAG } from "../../domains/elements.js";
 import { defineElement } from "../controllers/element-controller.js";
 import { declaredStepRead } from "../controllers/registry-controller.js";
 import { holderOf, pageLacksFor, type THolder } from "../controllers/authority-controller.js";
-import { isRead, leavesRecord, type TAction } from "@haibun/core/lib/domains/actions.js";
+import { actionsRequired, isRead, leavesRecord, requirementsOf, type TAction } from "@haibun/core/lib/domains/actions.js";
 import { LoadController } from "../controllers/load-controller.js";
 import type { TCallOutcome } from "../pipelines/call-step.js";
 import { actionRef, domainRef, originLink, sourceRef } from "./shu-ref.js";
@@ -46,7 +46,7 @@ export class ShuStepDefinition extends ShuElement<typeof StateSchema> {
 			...(step.description ? { description: step.description } : {}),
 			paramDomains: step.paramDomains,
 			...(step.contract ? { contract: step.contract } : {}),
-			capability: step.capability,
+			...requirementsOf(step),
 		};
 	}
 
@@ -58,7 +58,7 @@ export class ShuStepDefinition extends ShuElement<typeof StateSchema> {
 			h4 { margin: 0 0 var(--shu-space-3); font-size: var(--shu-font-lg); }
 			dl { display: grid; grid-template-columns: max-content 1fr; gap: var(--shu-space-2) var(--shu-space-4); margin: var(--shu-space-4) 0; }
 			dt { font-weight: 600; color: var(--shu-fg-muted); }
-			dd { margin: 0; }
+			dd { margin: 0; grid-column: 2; }
 		`,
 	];
 
@@ -114,7 +114,7 @@ export class ShuStepDefinition extends ShuElement<typeof StateSchema> {
 			${step.remoteOrigin ? html`<dt>Runs at</dt><dd>${originLink(step.remoteOrigin)}</dd>` : ""}`;
 	}
 
-	/** A step's line, what it does, its stepper, method and the action it requires, its rows, and what follows. */
+	/** A step's line, what it does, its stepper, method and the actions it requires, its rows, and what follows. */
 	private renderDefinition(step: TStepDefinition, { rows, after }: { rows: TemplateResult; after: TemplateResult }): TemplateResult {
 		return html`<div class="step-definition">
 			<h4><code data-concern=${SHU_CONCERNS["step-definition-pattern"]}>${step.pattern}</code></h4>
@@ -123,7 +123,7 @@ export class ShuStepDefinition extends ShuElement<typeof StateSchema> {
 				<dt>Stepper</dt><dd>${step.stepperName}: ${step.stepperDescription}</dd>
 				<dt>Method</dt><dd><code>${step.method}</code></dd>
 				${step._links.source ? html`<dt>Source</dt><dd>${sourceRef(step._links.source, pageConcern("step-definition-source"))}</dd>` : ""}
-				<dt>Requires</dt><dd>${actionRef(step.capability)}</dd>
+				<dt>Requires</dt>${actionsRequired(step).map((action) => html`<dd>${actionRef(action)}</dd>`)}
 				${rows}
 			</dl>
 			${after}

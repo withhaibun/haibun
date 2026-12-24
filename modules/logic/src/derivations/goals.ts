@@ -9,7 +9,7 @@ import { isPersisted } from "@haibun/core/lib/domains/resources.js";
 import type { TFact } from "@haibun/core/lib/records/domains/facts.js";
 import { valueAt } from "@haibun/core/lib/domains/item-at.js";
 import { DomainKeySchema, domainParts, fieldRangesOf, isPrimitiveDomain, isWrittenByCaller, normalizeDomainKey, refTargetOf } from "@haibun/core/lib/domains/domains.js";
-import { mayCall, requiredAction } from "@haibun/core/lib/domains/actions.js";
+import { mayCall, stepRequirements } from "@haibun/core/lib/domains/actions.js";
 import { declaredForms } from "@haibun/core/lib/steps/derivations/predicate-registry.js";
 import { stepParts } from "@haibun/core/lib/steps/domains/phrase.js";
 import { stepMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
@@ -26,7 +26,7 @@ type TDomains = Record<string, TRegisteredDomain>;
 /** A fact as a goal's proof reads it: its id and its domain. */
 export type THeldFact = Pick<TFact, "id" | "domain">;
 
-/** A step's signature: its method, the domains it takes other than primitives, the domains it returns, and the action it requires. */
+/** A step's signature: its method, the domains it takes other than primitives, the domains it returns, and what a call of it requires. */
 type TStepSignature = Omit<TForwardAffordance, "readyToRun">;
 
 function signaturesOf(steppers: readonly AStepper[]): TStepSignature[] {
@@ -39,7 +39,7 @@ function signaturesOf(steppers: readonly AStepper[]): TStepSignature[] {
 			...(step.gwta === undefined ? {} : { gwta: step.gwta }),
 			inputDomains: [...new Set(stepParts(step).flatMap(({ domain }) => (isPrimitiveDomain(domain) ? [] : [DomainKeySchema.parse(domain)])))],
 			outputDomains: outputs.map((key) => DomainKeySchema.parse(normalizeDomainKey(key))),
-			capability: requiredAction(stepperName, stepName, step),
+			...stepRequirements(stepperName, stepName, step),
 		};
 	});
 }

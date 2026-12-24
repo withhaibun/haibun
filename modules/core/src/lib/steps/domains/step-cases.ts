@@ -3,7 +3,7 @@
  * contract and act. The gate, the contract's checks and a call's records read a case as a step (`caseStep`), so a caller that holds
  * one case's action can't run another, and a case writes within its own contract.
  */
-import { ActionSchema, isRead, namedStepAction, requiredAction, type TAction } from "../../domains/actions.js";
+import { ActionSchema, isRead, namedStepAction, stepRequirements, type TAction, type TRequirements } from "../../domains/actions.js";
 import { Origin } from "../../domains/protocol.js";
 import type { TActionResult } from "../../domains/protocol.js";
 import type { DomainTypes } from "../../domains/domains.js";
@@ -74,9 +74,9 @@ export type TStepForm = { case?: string; step: TStepperStep };
 export const stepForms = (stepperName: string, stepName: string, step: TStepperStep): TStepForm[] =>
 	step.cases === undefined ? [{ step }] : Object.keys(step.cases.of).map((name) => ({ case: name, step: caseStep(stepperName, stepName, step, name) as TStepperStep }));
 
-/** Returns the action each form of a step requires. A caller may call a step with cases where it holds one of them. */
-export const requiredActions = (stepperName: string, stepName: string, step: TStepperStep): TAction[] =>
-	stepForms(stepperName, stepName, step).map((form) => requiredAction(stepperName, stepName, form.step));
+/** Returns what each form of a step requires. A caller may call a step with cases where it holds what one of them requires. */
+export const formRequirements = (stepperName: string, stepName: string, step: TStepperStep): TRequirements[] =>
+	stepForms(stepperName, stepName, step).map((form) => stepRequirements(stepperName, stepName, form.step));
 
 /** The arguments of a case's act that `takes` states, each as its domain's value. */
 type TTaken<K extends Readonly<Record<string, keyof DomainTypes>>> = { [P in keyof K]: DomainTypes[K[P]] };

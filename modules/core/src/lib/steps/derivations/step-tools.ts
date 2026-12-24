@@ -9,7 +9,7 @@ import { declaredPhrases, type AStepper, type TStepCases, type TStepperStep } fr
 import { caseStep } from "../domains/step-cases.js";
 import { MODIFIER } from "../../domains/modifiers.js";
 import { DOMAIN_PERSISTED_TYPE } from "../../domains/resources.js";
-import { isRead, requiredAction } from "../../domains/actions.js";
+import { isRead, stepRequirements } from "../../domains/actions.js";
 import { constructorName } from "../../domains/constructor-name.js";
 import { stepMethodName } from "../domains/step-method.js";
 import { requiredNames, stepParts } from "../domains/phrase.js";
@@ -78,8 +78,7 @@ export function stepDeclaration(stepper: AStepper, stepName: string, stepDef: TS
 		...(stepDef.contract === undefined ? {} : { contract: contractSentences(stepDef) }),
 		...(stepDef.recordIds ? { recordIds: stepDef.recordIds } : {}),
 		...(stepDef.recordData ? { recordData: stepDef.recordData } : {}),
-		capability: requiredAction(stepperName, stepName, stepDef),
-		...(stepDef.readsAt ? { readsAt: stepDef.readsAt } : {}),
+		...stepRequirements(stepperName, stepName, stepDef),
 		...(stepDef.cases === undefined ? {} : { cases: declaredCases(stepperName, stepName, stepDef, paramDomainKeys, world) }),
 		...(stepDef.admitsOwnRoot === undefined ? {} : { admitsOwnRoot: OwnRootSchema.parse(stepDef.admitsOwnRoot) }),
 		kaname: stepDef.kaname === true,
@@ -109,8 +108,7 @@ function declaredCases(stepperName: string, stepName: string, stepDef: TStepperS
 		return {
 			name,
 			description: stated.description,
-			capability: requiredAction(stepperName, stepName, form.step),
-			...(form.step.readsAt ? { readsAt: form.step.readsAt } : {}),
+			...stepRequirements(stepperName, stepName, form.step),
 			...(form.step.contract === undefined ? {} : { contract: contractSentences(form.step) }),
 		};
 	});
