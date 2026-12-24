@@ -10,7 +10,7 @@ import { buildConcernCatalog, counted } from "@haibun/core/lib/domains/hypermedi
 import { mapDefinitionsToDomains } from "@haibun/core/lib/domains/domains.js";
 import { CHAT_STEP, CONVERSE_LINKS, captureViewDrawer, chatDispatch } from "./chat-pane.test-fake.js";
 import type { TDriven } from "../../../test/driven-ask.js";
-import { persistedTypeDefinition, setupShuTest, type TShuTestHandle, movedPageClock, type TManualClock } from "../../../test/setup.js";
+import { mounted, persistedTypeDefinition, refusalsIn, setupShuTest, type TShuTestHandle, movedPageClock, type TManualClock } from "../../../test/setup.js";
 import { endPage } from "../../adapters/page-held.js";
 import "../../components/shu-combobox.js";
 import { DISCOVERY_NO_RESPONSE, NO_MODELS_SAID, ShuAsk } from "./shu-ask.js";
@@ -22,6 +22,8 @@ import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
 
 /** The models actuality holds, which a read of the catalog lists. */
 let models: Array<{ id: string; displayName: string }> = [];
+/** What actuality refuses a read of the catalog with, where a case has it refuse one. */
+let refusedRead: string | undefined;
 /** The type actuality's models are grouped under, and the records of it discovery wrote. */
 const PROVIDER = "ModelProvider";
 let providers: Array<{ id: string; answered: boolean; models: number; why?: string }> = [];
@@ -43,14 +45,17 @@ let t: TShuTestHandle;
 let drawer: ReturnType<typeof captureViewDrawer>;
 let time: TManualClock;
 beforeEach(() => {
+	refusedRead = undefined;
 	endPage();
 	time = movedPageClock();
 	drawer = captureViewDrawer();
 	const listing = (vertices: unknown[]) => ({ vertices, ...counted(vertices.length) });
 	// The read of a type returns the records of the type its query names: the models, or their providers.
 	const ofType = (params: Record<string, unknown>) => ((params.query as { label?: string } | undefined)?.label === MODELS ? models : providers);
-	const respond = (step: string, params: Record<string, unknown>) =>
-		step === CHAT_STEP.catalog ? listing(ofType(params)) : step === CHAT_STEP.sessions ? { sessions: [], ...counted(0) } : {};
+	const respond = (step: string, params: Record<string, unknown>) => {
+		if (step === CHAT_STEP.catalog && refusedRead !== undefined) throw new Error(refusedRead);
+		return step === CHAT_STEP.catalog ? listing(ofType(params)) : step === CHAT_STEP.sessions ? { sessions: [], ...counted(0) } : {};
+	};
 	t = setupShuTest({ dispatch: chatDispatch(respond, { concerns: MODELS_BY_PROVIDER }) });
 });
 afterEach(() => {
@@ -61,6 +66,17 @@ afterEach(() => {
 const MODEL = { id: "openai:a-model", displayName: "a model" };
 
 describe("the models the ask pane offers", () => {
+	it("show why they weren't read where actuality refuses the read", async () => {
+		refusedRead = "the store is unreachable";
+		const pane = new ShuAsk() as unknown as TDriven;
+		pane.setAttribute(SHU_ATTR.SHOW_CONTROLS, "");
+		await mounted(pane);
+		await time.idle();
+		await pane.updateComplete;
+		expect(refusalsIn(drawer.root)).toMatchObject([{ error: expect.stringContaining(refusedRead) }]);
+		expect(drawer.root.querySelector(targetSelector(SHU_TARGETS["no-models"])), "a refused read doesn't state that actuality has no model").toBeNull();
+	});
+
 	it("don't include a model where actuality doesn't have one, and are the ones actuality records after the pane opened", async () => {
 		const pane = new ShuAsk() as unknown as TDriven;
 		pane.setAttribute(SHU_ATTR.SHOW_CONTROLS, "");

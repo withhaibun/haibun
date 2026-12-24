@@ -638,6 +638,27 @@ describe("the ask and the active record", () => {
 		heldKeeps.length = 0;
 	});
 
+	it("names each file the reader chose, where two choices are kept as the question is sent", async () => {
+		const names = ["large.txt", "small.txt"];
+		holdingKeeps = true;
+		const { pane } = await aPage();
+		for (const name of names) {
+			const control = inside<HTMLInputElement>(pane.shadowRoot, "input[type=file]");
+			Object.defineProperty(control, "files", { value: [new File([name], name, { type: "text/plain" })], configurable: true });
+			control.dispatchEvent(new Event("change"));
+		}
+		await submit(pane, "what do the notes say");
+		// Each release ends the keep started last, so a question that waits for one choice alone is sent before the other is kept.
+		for (const _name of names) {
+			await vi.waitFor(() => expect(heldKeeps).not.toHaveLength(0));
+			heldKeeps.pop()?.();
+			await nextTask();
+		}
+		holdingKeeps = false;
+		await vi.waitFor(() => expect(sent).toHaveLength(1));
+		expect(sent[0]?.patterns).toEqual(expect.arrayContaining(names.map((name) => ({ kind: DENOTES.individual, ...keptAs(name) }))));
+	});
+
 	it("activates each note its turn records with the turn's bundle, and the note leads while the bar is open", async () => {
 		dispatchSubjectEvent({ type: "activate", scope: SCOPE.page, entry: EMAIL });
 		dispatchSubjectEvent({ type: "open", scope: SCOPE.actionsBar });

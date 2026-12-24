@@ -28,7 +28,7 @@ import { isImageFormat } from "@haibun/core/lib/domains/media-types.js";
 import { DENOTES, individualRemedy, type TIndividualAddress } from "@haibun/core/lib/domains/references.js";
 import { REFUSAL_CAUSE, type TRefusalCause } from "@haibun/core/lib/domains/refusal.js";
 import { noteReadAgain, PageRefused, type TPageRefusal } from "../../domains/refusal.js";
-import { refusalTpl } from "../../components/load-renders.js";
+import { loadRefusalTpl, refusalTpl } from "../../components/load-renders.js";
 import { pageRefusal, refusalOf } from "../../derivations/refusal.js";
 import { deploymentAskToolLimit } from "../../controllers/hydration-controller.js";
 import { chooseConversation, chosenConversation, findStep, getAvailableSteps } from "../../controllers/registry-controller.js";
@@ -261,8 +261,8 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 		() => this.#catalog.reread(),
 	);
 	/** The sessions actuality lists, as data: what each is called is derived where it renders, so what a session gained goes as soon as this
-	 *  page reads it. A failed read leaves the selector as it was and is reported: which sessions exist is beside the conversation, which
-	 *  continues whether or not the list came back. */
+	 *  page reads it. A failed read leaves the selector as it was, under why it failed: which sessions exist is beside the conversation,
+	 *  which continues whether or not the list came back. */
 	readonly #sessions = new LoadController<TListedSession[]>(
 		this,
 		(signal) => readOutcome(() => listSessions(signal)),
@@ -648,9 +648,11 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 	 *  join, the model that responds to them, how many tool calls a turn chains, and what a turn sends about the records. */
 	private settingsTemplate(conversation: TConversationState): TemplateResult {
 		return html`
+			${loadRefusalTpl(this.#sessions)}
 			<shu-field label=${SESSION_LABEL}>
 				<shu-combobox class="session-select" concern=${SHU_CONCERNS["session-select"]} label=${SESSION_LABEL} placeholder="session..." .options=${this.sessionOptions()} .value=${conversation.session === null ? NEW_CONVERSATION.value : conversation.session} @combo-change=${this.onSessionChange}></shu-combobox>
 			</shu-field>
+				${loadRefusalTpl(this.#catalog)}
 				${
 					this.#models.length > 0
 						? html`<shu-field label=${MODEL_LABEL}><shu-combobox class="model-select" concern=${SHU_CONCERNS["model-select"]} label=${MODEL_LABEL} placeholder="model..." .options=${this.#models.map((m) => ({ value: m.id, label: m.displayName || m.id }))} .value=${this.offeredModel()} @combo-change=${this.onModelChange}></shu-combobox></shu-field>`
@@ -771,17 +773,22 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 		});
 	}
 
-	/** The keep of the files the reader chose last, which a question sent before it ends awaits. */
+	/** The keep of every file the reader chose, one choice after another, which a question sent before it ends awaits. */
 	#keeping: Promise<void> = Promise.resolve();
 
-	/** Keep each file the reader chose as a record of actuality's, which the question then names. */
-	private readonly onFilesChosen = (e: Event): Promise<void> => (this.#keeping = this.keepFiles(e.target as HTMLInputElement));
+	/** Keeps each file the reader chose as a record of actuality's, which the question then names. The files are taken from the input at once, so
+	 *  the reader can choose others while these are kept. */
+	private readonly onFilesChosen = (e: Event): void => {
+		const input = e.target as HTMLInputElement;
+		const chosen = [...(input.files ?? [])];
+		input.value = "";
+		this.#keeping = this.#keeping.then(() => this.keepFiles(chosen));
+	};
 
-	/** Keeps each file `input` holds, and adds each record to the files the next question names. A refusal is shown. */
-	private async keepFiles(input: HTMLInputElement): Promise<void> {
+	/** Keeps each of `chosen`, and adds each record to the files the next question names. A refusal is shown. */
+	private async keepFiles(chosen: readonly File[]): Promise<void> {
 		try {
-			if (input.files === null) throw new Error("the changed input has no file list, so no file was added. Files are added only from an input of type file.");
-			for (const file of input.files) {
+			for (const file of chosen) {
 				const { persistedAs, id } = await keepFile(file.name, await readAsDataUrl(file));
 				const shown = isImageFormat(file.type) ? URL.createObjectURL(file) : undefined;
 				carry({ files: [...askCarries.get().files, { name: file.name, record: anIndividual(persistedAs, id), shown }] });
@@ -789,7 +796,6 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 		} catch (err) {
 			this.#refuse(err);
 		}
-		input.value = "";
 	}
 
 	private removeFile(file: TAddedFile): void {
