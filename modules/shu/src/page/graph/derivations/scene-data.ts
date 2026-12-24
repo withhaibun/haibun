@@ -8,6 +8,7 @@ import type { GraphModel } from "../../../domains/graph-model.js";
 import { buildGraphModelFromQuads } from "../../../derivations/graph-model.js";
 import { REFERENCE_MARK } from "@haibun/core/lib/records/domains/unit.js";
 import { LinkRelations } from "@haibun/core/lib/domains/resources.js";
+import { REFERENCE_CAUSE_FIELD } from "../../derivations/reference.js";
 import type { TUnresolved } from "../../derivations/task-states.js";
 import { stableHash } from "./model-hash.js";
 
@@ -39,8 +40,8 @@ export type TSceneData = TVisibleModelInput & {
 
 /**
  * Returns `model` with a node for each record of `references` that a held task requires, and an edge from each such task to it. A reference node
- * is typed by its record's type, titled by its id and marked `REFERENCE_MARK`, which a view reads to offer the remedy that opens the
- * type's records. A reference of a hidden type isn't drawn.
+ * is typed by its record's type, titled by its id, marked `REFERENCE_MARK`, and holds the cause its read states, from which a view
+ * draws the statement of the reference. A reference of a hidden type isn't drawn.
  */
 function withReferences(model: GraphModel, references: readonly TUnresolved[], hidden: ReadonlySet<string>): GraphModel {
 	const held = new Set(model.nodes.map((node) => node.id));
@@ -51,7 +52,9 @@ function withReferences(model: GraphModel, references: readonly TUnresolved[], h
 			.map((task) => ({ from: task.id, to: id, predicate: LinkRelations.INTERVAL_AFTER.rel, graph: task.persistedAs })),
 	);
 	const pointedAt = new Set(edges.map((edge) => edge.to));
-	const nodes = shown.filter(({ id }) => pointedAt.has(id)).map(({ persistedAs, id }) => ({ id, type: persistedAs, displayLabel: id, properties: { [REFERENCE_MARK]: true } }));
+	const nodes = shown
+		.filter(({ id }) => pointedAt.has(id))
+		.map(({ persistedAs, id, cause }) => ({ id, type: persistedAs, displayLabel: id, properties: { [REFERENCE_MARK]: true, [REFERENCE_CAUSE_FIELD]: cause } }));
 	return nodes.length === 0 ? model : { nodes: [...model.nodes, ...nodes], edges: [...model.edges, ...edges] };
 }
 

@@ -3,10 +3,11 @@ import { TASK_STATE, TASK_UNRESOLVED_FIELD, type TTaskStatesRead } from "@haibun
 import { REFUSAL_CAUSE, EXCEEDED_BOUND } from "@haibun/core/lib/domains/refusal.js";
 import { INVALIDATION_LABEL } from "@haibun/core/lib/records/domains/invalidation.js";
 import { EARL_LABEL } from "@haibun/core/lib/domains/earl.js";
-import { LinkRelations, Access } from "@haibun/core/lib/domains/resources.js";
+import { levelPath, SEQ_PATH_FIELD, stepRecordOf } from "@haibun/core/lib/seq-path.js";
+import { SEQ_PATH_LABEL, LinkRelations, Access } from "@haibun/core/lib/domains/resources.js";
 import { refusalSaid } from "@haibun/core/lib/rpc-wire.js";
 import { typeCollectionRemedy } from "@haibun/core/lib/domains/references.js";
-import { changesTaskStates, holdsTaskStates, taskStatesReads, taskStatesShown, unresolvedOfRow, unresolvedRefusal } from "./task-states.js";
+import { changesTaskStates, holdsTaskStates, taskStatesReads, taskStatesShown, unresolvedOfRow } from "./task-states.js";
 
 const ABSENT = { persistedAs: "Action", id: "absent" };
 /** The cause a read states of the prerequisite the store doesn't hold. */
@@ -38,7 +39,7 @@ describe("taskStatesShown", () => {
 		expect(statesOf.size).toBe(0);
 		expect(refusal).toEqual({ refused: REFUSED.refused, remedy: REFUSED.remedy, error: refusalSaid(REFUSED.refused, REFUSED.remedy) });
 	});
-	it("lists a prerequisite that several tasks state once, as the refusal that names it with the remedy that opens its type's records", () => {
+	it("lists a prerequisite that several tasks state once, with its cause and the tasks that state it", () => {
 		const read: TTaskStatesRead = {
 			tasks: [
 				{ persistedAs: "Action", id: "a1", states: [TASK_STATE.blocked], prerequisites: [], waitsFor: [], unresolved: [UNHELD] },
@@ -55,7 +56,6 @@ describe("taskStatesShown", () => {
 				],
 			},
 		]);
-		expect(unresolvedRefusal(UNHELD)).toEqual({ refused: UNHELD, remedy: typeCollectionRemedy("Action"), error: refusalSaid(UNHELD, typeCollectionRemedy("Action")) });
 	});
 	it("reads the prerequisites a row of a page carries, and none for a row whose read doesn't state them", () => {
 		expect(unresolvedOfRow({ [TASK_UNRESOLVED_FIELD]: [UNHELD] })).toEqual([UNHELD]);
@@ -67,6 +67,16 @@ describe("taskStatesShown", () => {
 });
 
 describe("changesTaskStates", () => {
+	it("holds at a feature's end where the read states a record a later step of that feature may write, and not at a step's end or where no feature runs", () => {
+		const awaiting = (featureRuns: boolean): TTaskStatesRead => ({
+			tasks: [{ ...A1, unresolved: [{ ...UNHELD, definedBy: { record: { persistedAs: "File", id: "lanes.md" }, held: false, featureRuns } }] }],
+		});
+		const ended = (path: number[]) => ({ ...quad(SEQ_PATH_LABEL), subject: stepRecordOf({ key: "1", featureNum: 1 }, path), predicate: SEQ_PATH_FIELD.endedAtTime });
+		expect(changesTaskStates(awaiting(true), [ended(levelPath(0, 1, 0))], PERSISTED)).toBe(true);
+		expect(changesTaskStates(awaiting(true), [ended([0, 1, 0, 2])], PERSISTED), "a step's end").toBe(false);
+		expect(changesTaskStates(awaiting(true), [ended(levelPath(0, 1, 1))], PERSISTED), "a scenario's end").toBe(false);
+		expect(changesTaskStates(awaiting(false), [ended(levelPath(0, 1, 0))], PERSISTED), "a record no step will write").toBe(false);
+	});
 	it("holds for a quad of a type whose records the read states, of a type reaching one through hadPlan or replaces, of an invalidation or of an assertion", () => {
 		for (const graph of ["Action", "Claim", "Superseder", INVALIDATION_LABEL, EARL_LABEL.assertion]) expect(changesTaskStates(READ, [quad(graph)], PERSISTED), graph).toBe(true);
 	});

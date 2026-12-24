@@ -5,10 +5,10 @@
 import { html, nothing, type TemplateResult } from "lit";
 import type { TTaskStates } from "@haibun/core/lib/records/domains/task-state.js";
 import type { TTaskStatesOfRead } from "@haibun/core/lib/records/domains/individual-with-edges.js";
-import type { TUnheldCause } from "@haibun/core/lib/domains/refusal.js";
 import { taskStateMark } from "../derivations/status-mark.js";
-import { taskStatesShown, unresolvedRefusal } from "../derivations/task-states.js";
-import "./shu-refusal.js";
+import { taskStatesShown } from "../derivations/task-states.js";
+import { refusalTpl } from "./load-renders.js";
+import { referenceTpl } from "./reference-statement.js";
 import { recordRef } from "./shu-ref.js";
 
 /** The states `states` as a mark and its words, or nothing where the record holds none. */
@@ -17,19 +17,16 @@ export function taskStatesTpl(states: TTaskStates["states"]): TemplateResult | t
 	return mark === undefined ? nothing : html`<span class="task-states"><span style=${`color: ${mark.style.color}`}>${mark.style.icon}</span> ${mark.words}</span>`;
 }
 
-/** A prerequisite the store doesn't hold as a record, as the refusal that states its cause with the remedy that opens its type's records. */
-export const unresolvedTpl = (cause: TUnheldCause): TemplateResult => html`<shu-refusal .refusal=${unresolvedRefusal(cause)}></shu-refusal>`;
-
 /** The task states of `task`, a link to each prerequisite it waits for, and each prerequisite it states that the store doesn't hold. */
 export const taskStatesDetailTpl = ({ states, waitsFor, unresolved }: TTaskStates): TemplateResult =>
-	html`${taskStatesTpl(states)}${waitsFor.length === 0 ? nothing : html` <span class="task-waits-for">waits for ${waitsFor.map((prerequisite) => recordRef(prerequisite))}</span>`}${unresolved.map(unresolvedTpl)}`;
+	html`${taskStatesTpl(states)}${waitsFor.length === 0 ? nothing : html` <span class="task-waits-for">waits for ${waitsFor.map((prerequisite) => recordRef(prerequisite))}</span>`}${unresolved.map(referenceTpl)}`;
 
 /** A record's task states as its read states them: its states and what it waits for, the refusal of the read, or nothing where the read
  *  didn't read them, as a held copy doesn't. */
 export function taskStatesOfReadTpl(read: TTaskStatesOfRead): TemplateResult | typeof nothing {
 	if ("unread" in read) return nothing;
 	const { refusal } = taskStatesShown(read);
-	if (refusal !== undefined) return html`<shu-refusal .refusal=${refusal}></shu-refusal>`;
+	if (refusal !== undefined) return refusalTpl(refusal);
 	const [task] = "tasks" in read ? read.tasks : [];
 	return task === undefined || task.states.length === 0 ? nothing : taskStatesDetailTpl(task);
 }

@@ -4,25 +4,19 @@
  */
 import { refusalSaid } from "@haibun/core/lib/rpc-wire.js";
 import { TASK_UNRESOLVED_FIELD, type TTaskStates, type TTaskStatesRead } from "@haibun/core/lib/records/domains/task-state.js";
-import { typeCollectionRemedy, type TIndividualAddress } from "@haibun/core/lib/domains/references.js";
+import type { TIndividualAddress } from "@haibun/core/lib/domains/references.js";
 import { UnheldCauseSchema, type TUnheldCause } from "@haibun/core/lib/domains/refusal.js";
 import type { TPageRefusal } from "../domains/refusal.js";
 import type { TQuad } from "@haibun/core/lib/quad-types.js";
 import { INVALIDATION_LABEL } from "@haibun/core/lib/records/domains/invalidation.js";
 import { EARL_LABEL } from "@haibun/core/lib/domains/earl.js";
 import { isSubPropertyOf, LinkRelations } from "@haibun/core/lib/domains/resources.js";
+import { endsFeature, mayArrive } from "./reference.js";
 import type { THypermediaConcern } from "@haibun/core/lib/domains/hypermedia.js";
 
 /** What a view shows of a read of task states: the values the read states of each record (its states and its prerequisites) by its id,
  *  each prerequisite a task states that the store doesn't hold as a record, and the read's refusal where it was refused. */
 export type TTaskStatesShown = { readonly statesOf: ReadonlyMap<string, TTaskStates>; readonly unresolved: readonly TUnresolved[]; readonly refusal: TPageRefusal | undefined };
-
-/** The refusal a view shows for a prerequisite the store doesn't hold as a record: its cause names the record, what names it and the document
- *  that declares it, and its remedy opens the type's records, where a reader creates the record. */
-export function unresolvedRefusal(cause: TUnheldCause): TPageRefusal {
-	const remedy = typeCollectionRemedy(cause.ref.persistedAs);
-	return { refused: cause, remedy, error: refusalSaid(cause, remedy) };
-}
 
 /** The prerequisites a row of a page carries under `TASK_UNRESOLVED_FIELD`, each as its cause, or none where the row's read doesn't state them. */
 export const unresolvedOfRow = (row: Readonly<Record<string, unknown>>): TUnheldCause[] =>
@@ -67,14 +61,15 @@ const reachingTypes = (persisted: Readonly<Record<string, Pick<THypermediaConcer
 /** Whether `quads` change what `read` derived: a quad of a type whose records hold task states, of a type whose declared edges reach
  *  one through `isPartOf`, `replaces` or `hadPlan`, of an invalidation, or of an EARL assertion. A record of a type that states
  *  actionStatus without being a task, as actuality's step records, holds no states, so its type's quads don't change any. A read that
- *  holds no states, was refused, or didn't take place is read again through its remedy or the next snapshot, not on each quad. */
+ *  holds no states, was refused, or didn't take place is read again through its remedy or the next snapshot, not on each quad. The end of a
+ *  feature changes a read that states a record a later step may still write. */
 export function changesTaskStates(read: TTaskStatesRead | undefined, quads: readonly TQuad[], persisted: Readonly<Record<string, Pick<THypermediaConcern, "edges">>>): boolean {
 	if (read === undefined || "refused" in read) return false;
 	const taskTypes = read.tasks.filter(({ states }) => states.length > 0).map(({ persistedAs }) => persistedAs);
 	if (taskTypes.length === 0) return false;
 	const types = new Set<string>(taskTypes);
 	const graphs = new Set<string>([INVALIDATION_LABEL, EARL_LABEL.assertion, ...types, ...reachingTypes(persisted, types)]);
-	return quads.some(({ namedGraph }) => graphs.has(namedGraph));
+	return quads.some(({ namedGraph }) => graphs.has(namedGraph)) || (endsFeature(quads) && read.tasks.some(({ unresolved }) => unresolved.some(mayArrive)));
 }
 
 /** Whether the records of `concern` hold task states: whether it declares a property whose relation is beneath schema.org actionStatus. */

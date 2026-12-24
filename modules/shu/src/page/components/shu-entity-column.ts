@@ -111,6 +111,8 @@ import { preferredReading, readingsOf, type TReading } from "@haibun/core/lib/re
 import type { TWritten } from "../pipelines/call-step.js";
 import { noteReadAgain, type TPageRefusal } from "../domains/refusal.js";
 import { refusalTpl } from "./load-renders.js";
+import { referenceTpl } from "./reference-statement.js";
+import { referenceCauseOf } from "../derivations/reference.js";
 import { pairingForRefusalTpl } from "./pairing-link.js";
 import "./shu-refusal.js";
 import { unaddressedRecord } from "../controllers/pane-controller.js";
@@ -548,6 +550,8 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 			return html`<shu-spinner .status=${fetchingIndividualStatus(lbl, vid)} .visible=${true}></shu-spinner>`;
 		}
 		const refusal = this.#refusal;
+		const reference = referenceCauseOf(refusal);
+		if (reference !== undefined) return referenceTpl(reference);
 		if (refusal !== undefined) return html`${refusalTpl(refusal)}${pairingForRefusalTpl(refusal)}`;
 		if (!this.vertex) {
 			if (this.state.individualId === "") return html`<shu-spinner status="Waiting..." visible></shu-spinner>`;

@@ -14,8 +14,8 @@ import { eventMarkerStyle } from "../../derivations/event-marker.js";
 import { ACTION_STATUS_MARKS, REFERENCE_MARK_STYLE, actionStatusWord, taskStateMark, type TEventMarkerStyle } from "../../derivations/status-mark.js";
 import { REFERENCE_MARK } from "@haibun/core/lib/records/domains/unit.js";
 import { TASK_STATES_FIELD, TaskStatesSchema, type TTaskState } from "@haibun/core/lib/records/domains/task-state.js";
-import { typeCollectionRemedy } from "@haibun/core/lib/domains/references.js";
-import type { TOpenRef } from "@haibun/core/lib/rpc-wire.js";
+import { REFUSAL_CAUSE, UnheldCauseSchema, type TUnheldCause } from "@haibun/core/lib/domains/refusal.js";
+import { REFERENCE_CAUSE_FIELD } from "../../derivations/reference.js";
 import { assertNodeMark, type NodeMark } from "../domains/graph-scene.js";
 
 /** The slice of a node a presenter reads, identity + display name + @type. */
@@ -38,8 +38,13 @@ export const taskStatesOf = (n: Pick<SceneNode, "properties">): readonly TTaskSt
 /** Whether the node stands for a record the store doesn't hold, which another record names. */
 export const isReference = (n: Pick<SceneNode, "properties">): boolean => n.properties?.[REFERENCE_MARK] === true;
 
-/** The remedy of a node that stands for a record the store doesn't hold: it opens the type's records, where the record is created. Undefined for a node of a held record. */
-export const referenceRemedyOf = (n: Pick<SceneNode, "type" | "properties">): TOpenRef | undefined => (isReference(n) ? typeCollectionRemedy(n.type) : undefined);
+/** What a node that stands for a record the store doesn't hold states of it: the cause its read stated, or the record alone where the graph's
+ *  own quads mark it. Undefined for a node of a held record. */
+export function referenceOfNode(n: Pick<SceneNode, "id" | "type" | "properties">): TUnheldCause | undefined {
+	if (!isReference(n)) return undefined;
+	const stated = n.properties?.[REFERENCE_CAUSE_FIELD];
+	return stated === undefined ? { cause: REFUSAL_CAUSE.unheld, ref: { persistedAs: n.type, id: n.id } } : UnheldCauseSchema.parse(stated);
+}
 
 /** The schema.org ActionStatusType a node's record states where it holds no task state, by its word, or undefined: a task's states
  *  outrank its status, which they derive from. */

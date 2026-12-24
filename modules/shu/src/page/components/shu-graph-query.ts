@@ -4,7 +4,8 @@
  */
 import type { LitElement } from "lit";
 import { roleOf } from "./accessible-attributes.js";
-import { holdsTaskStates, taskStatesReads } from "../derivations/task-states.js";
+import { endsFeature, mayArrive } from "../derivations/reference.js";
+import { holdsTaskStates, taskStatesReads, unresolvedOfRow } from "../derivations/task-states.js";
 import { pageConcern, SHU_CONCERNS, type TPageConcern } from "../../domains/concern-targets.js";
 import { categoryFieldsOf, getConcernCatalog, getTypes, hasCatalog, typeGroups, hasUsableSelectValues, setSelectValues } from "../controllers/catalog-controller.js";
 import { html, css, nothing, unsafeCSS, type TemplateResult } from "lit";
@@ -533,12 +534,14 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 		const quads = extractQuadsFromEvents(events);
 		// A card reads its record's bodies, the records its tallies count and the records its links change, so a change to any of
 		// them, or to a record of the type, reads the page again; a card repaints from the page it reads. A record's task states derive
-		// from other records of its type, invalidations and assertions, so a change to one of those reads the page again too.
+		// from other records of its type, invalidations and assertions, so a change to one of those reads the page again too, as
+		// the end of a feature does where a row states a record a later step of it may still write.
 		const cards = this.#cardsWatch();
 		const states = this.#holdsTaskStates() ? taskStatesReads(this.qLabel, getConcernCatalog().persisted) : undefined;
 		const watched = cards === undefined || states === undefined ? (cards ?? states) : new Set([...cards, ...states]);
 		if (watched !== undefined) {
-			if (quads.some(({ namedGraph }) => watched.has(namedGraph))) this.#requeryOnArrival();
+			const awaited = () => endsFeature(quads) && this.results.some((row) => unresolvedOfRow(row).some(mayArrive));
+			if (quads.some(({ namedGraph }) => watched.has(namedGraph)) || awaited()) this.#requeryOnArrival();
 			return;
 		}
 		let changed = false;

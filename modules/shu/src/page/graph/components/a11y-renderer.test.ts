@@ -13,7 +13,9 @@ import { TASK_STATE, TASK_STATES_FIELD } from "@haibun/core/lib/records/domains/
 import { LinkRelations } from "@haibun/core/lib/domains/resources.js";
 import { ACTION_STATUS_MARKS } from "../../derivations/status-mark.js";
 import type { FGLink, FGNode } from "../domains/graph-types.js";
-import { graphEdgeKey, SHU_CONCERNS, SHU_TARGETS } from "../../../domains/concern-targets.js";
+import { REFUSAL_CAUSE } from "@haibun/core/lib/domains/refusal.js";
+import { REFERENCE_CAUSE_FIELD } from "../../derivations/reference.js";
+import { graphEdgeKey, pageConcern, SHU_CONCERNS, SHU_TARGETS } from "../../../domains/concern-targets.js";
 import { concernSelector, targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
 import { ACTION_STATUS } from "@haibun/core/lib/domains/action-status.js";
 
@@ -299,15 +301,17 @@ describe("A11yRenderer: the graph as an accessible document", () => {
 		expect(region.querySelector('[data-node-id="t2"] [data-state="completed"]')?.textContent).toContain(ACTION_STATUS_MARKS.completed.icon);
 	});
 
-	it("states a record the store doesn't hold as a reference, with the control that opens its type's records and names its target", () => {
+	it("states a record the store doesn't hold as a reference, with the remedy that opens the document its cause states, or its type's records", () => {
 		const absent: FGNode = { id: "heat-oven", name: "heat-oven", type: "Action", properties: { _reference: true } };
 		const { renderer, region } = harness();
 		renderer.draw({ nodes: [absent], links: [] });
 		expect(statesOf(region, "heat-oven")).toEqual([READ_STATE.reference]);
-		const control = region.querySelector(`${targetSelector(SHU_TARGETS["graph-node-line"])} shu-ref`);
-		expect(control?.getAttribute("kind")).toBe("domain");
-		expect(JSON.parse(control?.getAttribute("linkTarget") ?? "null")).toEqual({ domain: "Action" });
-		expect(control?.textContent).toBe("Open Action heat-oven");
+		const opens = () => JSON.parse(region.querySelector(concernSelector(pageConcern("reference-remedy")))?.getAttribute("linkTarget") ?? "null");
+		expect(opens()).toEqual({ domain: "Action" });
+		const document = { persistedAs: "File", id: "recipes.md" };
+		const cause = { cause: REFUSAL_CAUSE.unheld, ref: { persistedAs: "Action", id: "heat-oven" }, definedBy: { record: document, held: false, featureRuns: false } };
+		renderer.draw({ nodes: [{ ...absent, properties: { ...absent.properties, [REFERENCE_CAUSE_FIELD]: cause } }], links: [] });
+		expect(opens()).toEqual(document);
 	});
 
 	it("states a node a focus or a preview dims, and a node the reader dropped, and stops stating either once it doesn't hold", () => {

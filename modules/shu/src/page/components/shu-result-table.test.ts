@@ -17,15 +17,14 @@ import { GROUP_MARK, SHU_EVENT } from "../../domains/elements.js";
 import { WINDOW_CHANGED } from "./shu-virtual-column.js";
 import { declareSpec } from "../../test/catalog-fixture.js";
 import { RDF_STATEMENT } from "@haibun/core/lib/domains/vocabularies.js";
-import { SHU_TARGETS } from "../../domains/concern-targets.js";
+import { concernSelector } from "@haibun/core/lib/domains/domain-definition.js";
+import { pageConcern, SHU_TARGETS } from "../../domains/concern-targets.js";
 import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
 import { CORRECTED_FIELD, STALENESS_UNREAD } from "@haibun/core/lib/records/domains/individual-with-edges.js";
 import { EARL_MODE, EARL_OUTCOME } from "@haibun/core/lib/domains/earl.js";
 import { Access } from "@haibun/core/lib/domains/resources.js";
 import { BADGE_STATE } from "@haibun/core/lib/domains/state-badge.js";
 import { TASK_UNRESOLVED_FIELD } from "@haibun/core/lib/records/domains/task-state.js";
-import type { ShuRefusal } from "./shu-refusal.js";
-import { unresolvedRefusal } from "../derivations/task-states.js";
 
 type Row = Record<string, unknown>;
 
@@ -347,13 +346,15 @@ describe("shu-result-table", () => {
 		expect(q(el, "shu-ref")).toHaveLength(0);
 	});
 
-	it("renders each prerequisite a row's read states the store doesn't hold as the refusal that names it, in its column", async () => {
+	it("states each prerequisite a row's read found unheld as a reference, in its column, and not as a refused call", async () => {
 		const el = await mount();
 		const absent = { cause: REFUSAL_CAUSE.unheld, ref: { persistedAs: "Action", id: "absent" } };
 		el.setResults([{ "@id": recordIri("Action", "a1"), "@type": "Action", name: "a1", [TASK_UNRESOLVED_FIELD]: [absent] }]);
 		await settle(el);
-		const refusals = q(el, "shu-refusal").map((refusal) => (refusal as ShuRefusal).refusal);
-		expect(refusals).toEqual([unresolvedRefusal(absent)]);
+		const [statement, ...others] = q(el, concernSelector(pageConcern("reference-statement")));
+		expect(others).toEqual([]);
+		expect(JSON.parse(statement?.querySelector('shu-ref[kind="entity"]')?.getAttribute("linkTarget") ?? "null")).toEqual(absent.ref);
+		expect(q(el, "shu-refusal")).toHaveLength(0);
 	});
 
 	it("renders a row that doesn't state the prerequisites its read found, beside one that does", async () => {

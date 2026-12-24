@@ -13,6 +13,7 @@ import { INVALIDATION_EDGE } from "@haibun/core/lib/records/domains/invalidation
 import { bodiesOfRecord } from "@haibun/core/lib/records/derivations/bodies.js";
 import type { TQuad } from "@haibun/core/lib/quad-types.js";
 import type { TIndividualWithEdges } from "@haibun/core/lib/records/domains/individual-with-edges.js";
+import { endsFeature, mayArrive, referenceCauseOf } from "../derivations/reference.js";
 import { unreadView, type TAnnotationDraft, type TEntityView } from "../domains/entity.js";
 import { LOAD_STATUS } from "../domains/load.js";
 import { annotationsHeld, annotationsOnSite, type TAnnotationScope } from "./annotations.js";
@@ -92,8 +93,16 @@ function notify(scope: TOpenScope, { label, id }: TEntry): void {
 /** Whether the read of a held record states it stale. */
 const readsStale = ({ view }: TEntry): boolean => view.entity !== undefined && "invalidation" in view.entity.stale && view.entity.stale.invalidation !== null;
 
+/** Whether the read of a record states a reference, the record itself or a prerequisite of it, that a later step of a running feature may write. */
+function awaitsStep({ view: { refusal, entity } }: TEntry): boolean {
+	const itself = referenceCauseOf(refusal);
+	const tasks = entity !== undefined && "tasks" in entity.taskStates ? entity.taskStates.tasks : [];
+	return [...(itself === undefined ? [] : [itself]), ...tasks.flatMap(({ unresolved }) => unresolved)].some(mayArrive);
+}
+
 /** Applies observed quads. A field quad updates the held copy in place, without a read, apart from a record read as stale, which its
- *  write states current, and a record whose read is under way, which may state the field as it was before, so each is read again. An invalidation's edge to a held record states that record stale, so it is read again too. An edge quad of a record the page
+ *  write states current, and a record whose read is under way, which may state the field as it was before, so each is read again. An invalidation's edge to a held record states that record stale, so it is read again too. A record
+ *  whose read was refused is read again as it is written, and one that awaits a step of a running feature as a feature ends. An edge quad of a record the page
  *  holds or reads changes what the record links, as its bodies, so the record is read again: a read that started before the
  *  edge was written doesn't hold it. An `oa:hasSource` quad whose object is a Body of a held record, and an edge to a passage
  *  a held record's notes are anchored in, which another record now links, read that record's notes again. */
@@ -116,11 +125,12 @@ function onQuads(scope: TOpenScope, quads: TQuad[]): void {
 			continue;
 		}
 		if (entry === undefined) continue;
-		if (entry.reading !== undefined || readsStale(entry)) restructured.add(entry);
+		if (entry.reading !== undefined || readsStale(entry) || entry.view.refusal !== undefined) restructured.add(entry);
 		if (entry.view.entity === undefined) continue;
 		entry.view.entity.vertex[q.predicate] = q.object;
 		touched.add(entry);
 	}
+	if (endsFeature(quads)) for (const entry of shownEntries(scope.store).filter(awaitsStep)) restructured.add(entry);
 	for (const entry of touched) notify(scope, entry);
 	for (const entry of restructured) readChanged(scope, entry);
 	if (reanchored.size === 0 && linkedPassages.size === 0) return;

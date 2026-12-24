@@ -22,14 +22,13 @@ import { linkEndId, type FGNode } from "../domains/graph-types.js";
 import { DRAWN_IN_MONOCHROME, READ_STATE } from "../domains/views.js";
 import { render } from "lit";
 import { ACTION_STATUS_MARKS, REFERENCE_MARK_STYLE, TASK_STATE_MARKS, type TEventMarkerStyle } from "../../derivations/status-mark.js";
-import { refTpl } from "../../components/shu-ref.js";
-import { refOf } from "../../derivations/markdown.js";
+import { referenceTpl } from "../../components/reference-statement.js";
 import { graphSummary } from "./renderer.js";
 import type { TDrawn, TGraphRenderer } from "../ports.js";
 import type { FocusState } from "../derivations/focus-policy.js";
-import { actionStatusOf, estimatedEffortOf, forecastOf, isReference, referenceRemedyOf, taskStatesOf } from "../derivations/node-presenters.js";
+import { actionStatusOf, estimatedEffortOf, forecastOf, isReference, referenceOfNode, taskStatesOf } from "../derivations/node-presenters.js";
 import { SHU_ATTR } from "../../../domains/elements.js";
-import { graphEdgeKey, pageConcern, SHU_CONCERNS, SHU_TARGETS } from "../../../domains/concern-targets.js";
+import { graphEdgeKey, SHU_CONCERNS, SHU_TARGETS } from "../../../domains/concern-targets.js";
 import { CONCERN_ATTRIBUTE, concernSelector, targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
 import { orderTimeOf } from "../derivations/time-axis.js";
 import { DAY_MS } from "@haibun/core/lib/actuality/domains/record-time.js";
@@ -147,16 +146,13 @@ function rescheduleControls(doc: Document, n: FGNode, name: string, onReschedule
 	return group;
 }
 
-/** The control that performs the remedy of a reference node, which opens its type's records, in a span the reading holds beside the node's entry. */
-function referenceRemedyControl(doc: Document, n: FGNode): HTMLSpanElement | undefined {
-	const remedy = referenceRemedyOf(n);
-	if (remedy === undefined) return undefined;
-	const ref = refOf(remedy.ref.kind, remedy.ref.target);
-	if (ref === undefined) throw new Error(`A11yRenderer: the remedy of reference ${n.id} opens a reference of the kind ${remedy.ref.kind}, but that kind or its target isn't valid`);
+/** The statement of a reference node, with its remedy, in a span the reading holds beside the node's entry. */
+function referenceStatement(doc: Document, n: FGNode): HTMLSpanElement | undefined {
+	const cause = referenceOfNode(n);
+	if (cause === undefined) return undefined;
 	const holder = doc.createElement("span");
 	holder.className = CONTROLS_CLASS;
-	// The control names its target: the type the remedy opens and the record that the store doesn't hold.
-	render(refTpl(ref, `Open ${n.type} ${n.id}`, pageConcern("refusal-remedy")), holder);
+	render(referenceTpl(cause), holder);
 	return holder;
 }
 
@@ -389,8 +385,8 @@ export class A11yRenderer implements TGraphRenderer {
 				li.append(controls);
 				if (focusedReschedule?.key === n.id) refocus = controls.querySelector<HTMLElement>(concernSelector(focusedReschedule)) ?? refocus;
 			}
-			const remedy = isReference(n) ? referenceRemedyControl(doc, n) : undefined;
-			if (remedy !== undefined) li.append(remedy);
+			const reference = referenceStatement(doc, n);
+			if (reference !== undefined) li.append(reference);
 			const { shown, rest } = linesFor(edgesOf.get(n.id));
 			if (shown.length) {
 				const ul = doc.createElement("ul");
