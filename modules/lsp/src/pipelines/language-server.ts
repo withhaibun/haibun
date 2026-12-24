@@ -8,6 +8,7 @@ import { TextDocumentSyncKind, type Diagnostic, type InitializeResult } from "vs
 import type { TextDocument } from "vscode-languageserver-textdocument";
 import type { AStepper } from "@haibun/core/lib/astepper.js";
 import type { TExpandedFeature, TExpandedLine, TFeature } from "@haibun/core/lib/actuality.js";
+import { isUnresolved } from "@haibun/core/lib/steps/domains/stepper.js";
 import { runRegistry } from "@haibun/core/lib/step-registry.js";
 import type { TWorld } from "@haibun/core/lib/world.js";
 import { featureLineRefusal, Resolver } from "@haibun/core/lib/actuality/pipelines/resolver.js";
@@ -217,17 +218,25 @@ export class LanguageServer {
 		const resolver = new Resolver(this.#steppers, backgrounds);
 		if (resolver.backgroundWarnings.length > 0) this.#log.warn(`[LspStepper] a background line of ${path} doesn't resolve: ${JSON.stringify(resolver.backgroundWarnings)}`);
 		const { steps, stated, errors } = resolver.findFeatureStepsTolerant(expansion.feature);
-		// A line of a wayfare and a universal rule paint as the step they state, though they don't run where the feature reaches them.
-		const statedSteps = stated.map((line) => resolver.statementOfLine(getActionable(line.line), { path: line.feature.path, lineNumber: line.lineNumber }, []));
+		// A line of a wayfare and a universal rule paint as the step they state, though they don't run where the feature reaches them. One that doesn't
+		// resolve is a problem, as a line that runs is.
+		const statedSteps = stated.map((featureLine) => ({
+			featureLine,
+			step: resolver.statementOfLine(getActionable(featureLine.line), { path: featureLine.feature.path, lineNumber: featureLine.lineNumber }, []),
+		}));
 		// The document's own lines hold its steps. A background's line is numbered within the background's file.
 		this.#placed.set(
 			path,
-			[...steps, ...statedSteps].flatMap((step) => (step.source?.path === path ? [{ step }] : [])),
+			[...steps, ...statedSteps.map(({ step }) => step)].flatMap((step) => (step.source?.path === path && !isUnresolved(step) ? [{ step }] : [])),
 		);
-		const unresolved = errors.map(({ featureLine, error }) =>
+		const problems = [
+			...errors.map(({ featureLine, error }) => ({ featureLine, reason: error.message })),
+			...statedSteps.flatMap(({ featureLine, step }) => (isUnresolved(step) ? [{ featureLine, reason: step.action.step.description }] : [])),
+		];
+		const unresolved = problems.map(({ featureLine, reason }) =>
 			featureLine.feature === feature
-				? unresolvedLine(lineNumberOf(featureLine), featureLine.line, error.message)
-				: inBackgrounds(text, featureLineRefusal(featureLine.feature.path, featureLine.lineNumber, error.message)),
+				? unresolvedLine(lineNumberOf(featureLine), featureLine.line, reason)
+				: inBackgrounds(text, featureLineRefusal(featureLine.feature.path, featureLine.lineNumber, reason)),
 		);
 		this.#ports.connection.sendDiagnostics(document.uri, unresolved);
 	}

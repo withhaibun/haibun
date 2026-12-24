@@ -147,6 +147,16 @@ describe("the language server's diagnostics", () => {
 	});
 });
 
+describe("the language server's diagnostics of a wayfare", () => {
+	it("send an error across a line of a wayfare that doesn't resolve, and hold the lines that do", async () => {
+		const path = "/tmp/wayfare.feature";
+		const { server, sent } = serverOver([new SampleStepper(), await wayfareStepper()]);
+		await server.processDocument(featureDocument(path, `${FEATURE_HEADING.wayfare}: Prepare\nset x to 1\nnot a step\nwaypoint Prepared`));
+		expect(sent[0]?.diagnostics).toMatchObject([{ message: lineMatchesNoStepRefusal("not a step"), range: { start: { line: 2 } } }]);
+		expect(server.placedSteps(path)?.map(({ step }) => step.source?.lineNumber)).toEqual([1, 2, 4]);
+	});
+});
+
 describe("the language server's documents", () => {
 	it("paints and marks a document's own lines alone, and marks its Backgrounds: line where a line of a background it includes doesn't resolve", async () => {
 		const backgrounds: TFeature[] = [{ base: "", path: "/setup.feature", name: "setup", content: "set a to 1\nset b to 2\nnot a step" }];
@@ -288,6 +298,14 @@ describe("the language server's hover", () => {
 		const hover = registered[0]?.hover({ textDocument: { uri: document.uri }, position: { line: 3, character: 0 } });
 		expect(hover?.contents).toMatchObject({ value: expect.stringContaining("`dinner is ready`") });
 		expect(server.semanticTokens(document.uri).filter(({ line }) => line === 3)).toEqual([{ line: 3, char: 0, length: "dinner is ready".length, type: "function" }]);
+	});
+
+	it("hovers over a line of prose with what the prose step does", async () => {
+		const document = featureDocument("/tmp/features/prose.feature", "The table is by the window.");
+		const { server, registered } = serverOver([new Haibun()], { open: [document] });
+		await server.processDocument(document);
+		const hover = registered[0]?.hover({ textDocument: { uri: document.uri }, position: { line: 0, character: 0 } });
+		expect(hover?.contents).toMatchObject({ value: expect.stringContaining(new Haibun().steps.prose.description) });
 	});
 });
 

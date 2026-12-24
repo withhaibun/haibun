@@ -4,12 +4,11 @@ import type { TStepperStep } from "@haibun/core/lib/astepper.js";
 import type { TPlacedStep } from "../domains/lsp.js";
 import { LINK_TARGET, partDirectiveFor, type TResolvedLink } from "@haibun/core/lib/mdld/domains/typed-links.js";
 
-/** The pattern a step is written by: the outcome of the waypoint rule it holds, its words or its exact text. */
-function patternOf({ rule, gwta, exact }: TStepperStep): string {
-	if (rule !== undefined) return rule.outcome;
-	if (gwta !== undefined) return gwta;
-	if (exact !== undefined) return exact;
-	throw new Error("this step has no pattern to show: it has no waypoint outcome, no step words and no exact text");
+/** The pattern a step is written by, as code: the outcome of the waypoint rule it holds, its words or its exact text. A step without one, which reads a
+ *  line of prose, shows its description. */
+function patternOf({ rule, gwta, exact, description }: TStepperStep): string {
+	const pattern = rule?.outcome ?? gwta ?? exact;
+	return pattern === undefined ? description : `\`${pattern}\``;
 }
 
 /** The first step placed at a line (numbered from zero) and a character: one with a column range holds the character within it, and one without spans its line. */
@@ -20,12 +19,12 @@ export function stepAt(placed: readonly TPlacedStep[], line: number, character: 
 	});
 }
 
-/** A hover's markdown for a placed step: its stepper, its pattern, and each argument's term. */
+/** A hover's markdown for a placed step: its stepper, its pattern or its description, and each argument's term. */
 export function hoverOf({ step }: TPlacedStep): Hover {
 	const { stepperName, stepValuesMap } = step.action;
 	const values = stepValuesMap === undefined ? [] : Object.entries(stepValuesMap);
 	const parameters = values.length === 0 ? "None" : values.map(([name, value]) => `- **${name}**: \`${value.term}\``).join("\n");
-	return { contents: { kind: "markdown", value: `### ${stepperName}\n\`${patternOf(step.action.step)}\`\n\n**Parameters:**\n${parameters}` } };
+	return { contents: { kind: "markdown", value: `### ${stepperName}\n${patternOf(step.action.step)}\n\n**Parameters:**\n${parameters}` } };
 }
 
 /** A hover's markdown for a link: what its href denotes, as the mdld area resolves it, a record by its type and id, a type, an element
