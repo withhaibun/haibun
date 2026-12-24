@@ -55,6 +55,19 @@ describe("the occurrences of a repeating event", () => {
 		expect(occurrencesOf(START, { repeatFrequency: "PT1S" }, at("2036-01-01"), 5)).toHaveLength(5);
 	});
 
+	it("reads past the times it skips, so the repeats it returns are fewer than it is asked for only where the rule has no more", () => {
+		const exceptDate = ["2026-12-17", "2026-12-18", "2026-12-19T00:00:00.000Z"];
+		const hourly = { repeatFrequency: "PT1H", exceptDate };
+		const times = occurrencesOf(START, hourly, at("2027-03-01"), 20);
+		expect(times).toHaveLength(20);
+		expect(times.slice(13, 16), "after the first day's last hour, the two days and the hour it skips").toEqual([
+			at("2026-12-16T23:00:00Z"),
+			at("2026-12-19T01:00:00Z"),
+			at("2026-12-19T02:00:00Z"),
+		]);
+		expect(occurrencesOf(START, { ...hourly, repeatCount: 64 }, at("2027-03-01"), MOST), "a count holds the 49 times it skips").toHaveLength(14);
+	});
+
 	it("states a frequency as one whole number of one unit", () => {
 		for (const repeatFrequency of ["P1M2D", "P0D", "PT", "P1.5W"]) expect(ScheduleFieldsSchema.safeParse({ repeatFrequency }).success, repeatFrequency).toBe(false);
 	});

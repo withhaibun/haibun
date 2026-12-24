@@ -16,7 +16,7 @@ import { linkKey } from "./model-hash.js";
 import { labelHalfWidth } from "./layout-forces.js";
 import { orderTimeOf } from "./time-axis.js";
 import { DAY_MS } from "@haibun/core/lib/actuality/domains/record-time.js";
-import { occurrencesOf } from "@haibun/core/lib/records/derivations/schedule-occurrences.js";
+import { occurrencesOf, weekdayOf } from "@haibun/core/lib/records/derivations/schedule-occurrences.js";
 import { ISO_WEEKDAYS } from "../../derivations/time-format.js";
 import type { TGanttTask } from "./gantt-model.js";
 import {
@@ -241,13 +241,10 @@ function timelineOf(input: TIntervalInput): TIntervalModel {
 }
 
 const WEEK_MS = ISO_WEEKDAYS.length * DAY_MS;
-/** The weekday of the epoch's first day, 1970-01-01, a Thursday, Monday first. */
-const EPOCH_WEEKDAY = ISO_WEEKDAYS.indexOf("Thu");
 /** The start of the ISO 8601 week, in UTC as the timeline's ruler dates, that holds `ms`. */
 const weekOf = (ms: number): number => {
 	const day = Math.floor(ms / DAY_MS);
-	const days = ISO_WEEKDAYS.length;
-	return (day - ((((day + EPOCH_WEEKDAY) % days) + days) % days)) * DAY_MS;
+	return (day - weekdayOf(day).weekday) * DAY_MS;
 };
 /** The z of time `ms` in the week that starts at `week`: `GANTT_DAY_W` a day, the week centred on the origin. */
 const weekZ = (ms: number, week: number): number => ((ms - week) / DAY_MS - ISO_WEEKDAYS.length / 2) * GANTT_DAY_W;
