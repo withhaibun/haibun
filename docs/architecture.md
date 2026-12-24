@@ -610,9 +610,10 @@ after years as after a day, and each thing it holds has a bound.
   the file's path below the instance's artifact directory (`capture/DEST`), which starts with the directory of its actuality,
   each segment percent-encoded. Each reader reads the record in its own call through `readableArtifact`, so an address alone
   doesn't allow a read. `/artifacts/<artifact path>` serves the file of a record its reader may read, and responds to a
-  path no record names as it does to a record its reader may not read. `AStorage` reads and removes a file by that path, and refuses
-  a text that isn't the artifact path of a file and a file a link redirects. A file already gone isn't an error. A store's
-  retention removes the file with the last record that names it, in the same pass.
+  path no record names as it does to a record its reader may not read. It sends the file as it reads it, whole or as the range of
+  bytes the request asks for (RFC 9110, section 14), so a video plays from any of its times. `AStorage` reads and removes a file by
+  that path (`heldArtifact`, `removeArtifactFile`), and refuses a text that isn't the artifact path of a file and a file a link
+  redirects. A file already gone isn't an error. A store's retention removes the file with the last record that names it, in the same pass.
 - **A repeating condition is reported as it starts and as it ends.** `Conditions` (lib/machines/conditions.ts) holds a
   condition by its key from its first occurrence to its end, with how often it occurred. The urakata registry reports a
   ticker that fails each tick once as it starts failing, and once as it recovers or stops while it fails, through its

@@ -8,7 +8,7 @@ import { OK } from "@haibun/core/lib/domains/protocol.js";
 import { artifactFileOf, artifactPathOf, artifactRootOf, captureLocator, isBelow } from "@haibun/core/lib/domains/capture-locator.js";
 import type { TModuleOptions, TBaseOptions } from "@haibun/core/lib/world.js";
 import type { TTag } from "@haibun/core/lib/domains/ttag.js";
-import type { IFile, TStorageFiles } from "../ports.js";
+import type { IFile, TByteRange, TStorageFiles } from "../ports.js";
 import { AStepper, StepperKinds, type IHasCycles, type IStepperCycles } from "@haibun/core/lib/astepper.js";
 import { actionNotOK, actionOKWithProducts, actionUnresponsive } from "@haibun/core/lib/domains/util.js";
 import { READ_FILES_ACTION, STORAGE_FILES } from "@haibun/core/lib/domains/storage-port.js";
@@ -45,6 +45,9 @@ export const linkedArtifactRefusal = (file: string, real: string): string =>
 
 /** A saved artifact: its file, and the artifact path by which its record and its address name the file. */
 export type TSavedArtifact = { absolutePath: string; path: string };
+
+/** The file of an artifact: its size in bytes, and the read of its bytes, or of those of a range within its size. */
+export type THeldArtifact = { size: number; bytes: (range?: TByteRange) => AsyncIterable<Uint8Array> };
 
 /** What locates actuality's captures: its tag and its options. */
 type TLocationOptions = { tag: TTag; options: TBaseOptions; moduleOptions: TModuleOptions };
@@ -135,14 +138,14 @@ export abstract class AStorage extends AStepper implements IHasCycles {
 		return { removed: found.file };
 	}
 
-	/** Returns the bytes of the file an artifact's record names by its artifact path, or undefined where the file is gone. Throws for a path that
-	 *  `artifactFile` refuses. */
-	readArtifact(path: string): Buffer | undefined {
+	/** Returns the file an artifact's record names by its artifact path, to read whole or in part, or undefined where the file is gone. Throws for
+	 *  a path that `artifactFile` refuses. */
+	async heldArtifact(path: string): Promise<THeldArtifact | undefined> {
 		const found = this.artifactFile(path);
 		if ("refused" in found) throw new Error(found.refused);
 		if ("gone" in found) return undefined;
-		const contents = this.readFile(found.file);
-		return typeof contents === "string" ? Buffer.from(contents) : contents;
+		const { size } = await this.lstatToIFile(found.file);
+		return { size, bytes: (range) => this.files.readBytes(found.file, range) };
 	}
 
 	/**

@@ -100,10 +100,18 @@ export function describeStorage(name: string, make: () => AStorage, root: string
 			const storage = withWorld(make());
 			const { absolutePath, path } = await storage.saveArtifact("a file 100%.png", Buffer.from("an artifact"), "image");
 			expect(path, "the path is part of a web address as it is").toBe(`${storage.getWorld().tag.key}/featn-0/image/a%20file%20100%25.png`);
-			expect(storage.readArtifact(path)).toEqual(Buffer.from("an artifact"));
+			const held = await storage.heldArtifact(path);
+			expect([held?.size, await textOf(held?.bytes()), await textOf(held?.bytes({ start: 3, end: 5 })), await textOf(held?.bytes({ start: 10, end: 10 }))]).toEqual([
+				"an artifact".length,
+				"an artifact",
+				"art",
+				"t",
+			]);
+			const unread = held?.bytes();
 			expect(storage.removeArtifactFile(path)).toEqual({ removed: absolutePath });
 			expect(storage.exists(absolutePath)).toBe(false);
-			expect(storage.readArtifact(path)).toBeUndefined();
+			await expect(textOf(unread), "the file is opened where its first bytes are read").rejects.toMatchObject({ code: "ENOENT" });
+			expect(await storage.heldArtifact(path)).toBeUndefined();
 			expect(storage.removeArtifactFile(path), "a file already gone isn't an error").toEqual({ gone: absolutePath });
 		});
 
@@ -144,7 +152,7 @@ export function describeStorage(name: string, make: () => AStorage, root: string
 			for (const text of [climbing, climbing.replaceAll("..", "%2E%2E"), outside, "", ...respelled]) {
 				const refusal = notAnArtifactPathRefusal(text, root);
 				expect(storage.removeArtifactFile(text), text).toEqual({ refused: refusal });
-				expect(() => storage.readArtifact(text), text).toThrow(refusal);
+				await expect(storage.heldArtifact(text), text).rejects.toThrow(refusal);
 			}
 			expect([storage.exists(outside), storage.exists(absolutePath)]).toEqual([true, true]);
 		});
@@ -160,6 +168,10 @@ export function describeStorage(name: string, make: () => AStorage, root: string
 		});
 	});
 }
+
+/** Returns the text of the bytes an artifact's read returns. */
+const textOf = async (bytes: AsyncIterable<Uint8Array> | undefined): Promise<string | undefined> =>
+	bytes === undefined ? undefined : Buffer.concat(await Array.fromAsync(bytes)).toString();
 
 /** Returns `storage` with a world, whose options and tag locate the artifact directory. */
 function withWorld(storage: AStorage, world = getDefaultWorld()): AStorage {

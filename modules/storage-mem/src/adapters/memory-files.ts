@@ -17,6 +17,9 @@ export function memoryFiles(base: DirectoryJSON): TStorageFiles & { volume: IFs 
 		mkdir: (dir) => volume.mkdirSync(dir),
 		mkdirp,
 		readFile: (file, coding) => volume.readFileSync(file, coding),
+		async *readBytes(file, range) {
+			yield* volume.createReadStream(file, range);
+		},
 		writeFileBuffer: (file, contents) => volume.writeFileSync(file, contents),
 		lstatToIFile(file) {
 			const l = volume.lstatSync(file);

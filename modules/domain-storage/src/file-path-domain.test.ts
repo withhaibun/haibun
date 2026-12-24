@@ -1,3 +1,4 @@
+import { Readable } from "node:stream";
 import { describe, expect, it } from "vitest";
 import { AStorage, noFileRefusal } from "./domains/storage.js";
 import type { TStorageFiles } from "./ports.js";
@@ -18,6 +19,7 @@ function filesWith(content: string, at = "a.md"): TStorageFiles {
 	const file = { name: at, isDirectory: false, isFile: true, created: 0, size: new TextEncoder().encode(content).length };
 	return {
 		readFile: (path) => (path === at ? content : "") as unknown as ReturnType<TStorageFiles["readFile"]>,
+		readBytes: () => Readable.from([Buffer.from(content)]),
 		lstatToIFile: async () => file,
 		exists: (path) => path === at,
 		rm: () => undefined,

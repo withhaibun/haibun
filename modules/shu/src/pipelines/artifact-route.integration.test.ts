@@ -25,6 +25,7 @@ import GraphSourceStepper from "../graph-source-stepper.js";
 import MonitorStepper from "../monitor-stepper.js";
 import ShuStepper from "../shu-stepper.js";
 import { READ_FAILED_SAID } from "./address-reads.js";
+import { pastTheEndRefusal } from "./artifact-route.js";
 import { CACHED } from "./served-asset.js";
 
 const [READER, MEMBER] = ["reader", "member"];
@@ -45,8 +46,16 @@ describe("an artifact at its address", () => {
 	let served: TServingInstance;
 	const paths = { own: "", earlier: "", unrecorded: "", gone: "" };
 	const at = (path: string) => `${served.origin}${artifactAddress(path)}`;
-	const readAs = async (who: string, path: string) =>
-		fetch(at(path), { headers: await new FakeInvoker(who).sign({ method: "GET", url: at(path), headers: {} }, READS_THE_RUNS_ARTIFACTS, SIGNING_AS_ITSELF) });
+	const readAs = async (who: string, path: string, headers: Record<string, string> = {}, method = "GET") =>
+		fetch(at(path), { method, headers: { ...headers, ...(await new FakeInvoker(who).sign({ method, url: at(path), headers: {} }, READS_THE_RUNS_ARTIFACTS, SIGNING_AS_ITSELF)) } });
+	/** What a response states of the bytes it sends. */
+	const sent = async (response: Response) => ({
+		status: response.status,
+		length: response.headers.get("content-length"),
+		range: response.headers.get("content-range"),
+		accepts: response.headers.get("accept-ranges"),
+		text: await response.text(),
+	});
 	/** Records an artifact of an earlier actuality at `path`. */
 	const recordEarlier = (world: TWorld, path: string) =>
 		world.shared
@@ -96,6 +105,38 @@ describe("an artifact at its address", () => {
 			"nosniff",
 			ARTIFACT_POLICY,
 		]);
+	});
+
+	it("serves the range of a file's bytes a request asks for, and states the file's size", async () => {
+		const [size, whole] = [PAGE.length, { status: 200, length: String(PAGE.length), range: null, accepts: "bytes", text: PAGE }];
+		const part = (start: number, end: number) => ({
+			status: 206,
+			length: String(end + 1 - start),
+			range: `bytes ${start}-${end}/${size}`,
+			accepts: "bytes",
+			text: PAGE.slice(start, end + 1),
+		});
+		expect(await sent(await readAs(READER, paths.own))).toEqual(whole);
+		expect(await sent(await readAs(READER, paths.own, { Range: "bytes=8-20" }))).toEqual(part(8, 20));
+		expect(await sent(await readAs(READER, paths.own, { Range: "bytes=-9" }))).toEqual(part(size - 9, size - 1));
+		expect(
+			await sent(await readAs(READER, paths.own, { Range: "bytes=8-20", "If-Range": '"a validator"' })),
+			"the response states no validator that could confirm the range",
+		).toEqual(whole);
+		expect(await sent(await readAs(READER, paths.own, { Range: "bytes=8-20" }, "HEAD")), "a range is a GET's").toEqual({ ...whole, text: "" });
+	});
+
+	it("refuses a range past a file's end with the file's size, and only to a reader of its record", async () => {
+		const past = { Range: `bytes=${PAGE.length}-` };
+		const refused = await readAs(READER, paths.own, past);
+		expect([refused.status, refused.headers.get("content-range"), refused.headers.get("cache-control"), await refused.json()]).toEqual([
+			416,
+			`bytes */${PAGE.length}`,
+			CACHED.unkept,
+			pastTheEndRefusal(paths.own, PAGE.length),
+		]);
+		const unread = await readAs(MEMBER, paths.own, past);
+		expect([unread.status, unread.headers.get("content-range"), await unread.json()]).toEqual([404, null, NO_ARTIFACT_REFUSAL]);
 	});
 
 	it("serves the file of the actuality whose record names it, where another actuality saved one at the same path below its own directory", async () => {

@@ -102,7 +102,7 @@ export async function orFailure({ getWorld }: Pick<TAddressRoutes, "getWorld">, 
 }
 
 /** Returns a refusal in the shape a call's refusal has, which no cache keeps. */
-export function refusalResponse(c: Context, status: 404 | 500, refusal: TRpcRefusal): Response {
+export function refusalResponse(c: Context, status: 404 | 416 | 500, refusal: TRpcRefusal): Response {
 	c.header("Cache-Control", CACHED.unkept);
 	return c.json(refusal, status);
 }

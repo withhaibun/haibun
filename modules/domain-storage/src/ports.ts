@@ -9,9 +9,15 @@ export interface IFile {
 	size: number;
 }
 
+/** The bytes of a file from `start` to `end`, both included, counted from 0. */
+export type TByteRange = { start: number; end: number };
+
 /** The reads and writes a storage stepper makes of its files. */
 export type TStorageFiles = {
 	readFile(path: string, coding?: BufferEncoding): string | Buffer;
+	/** Returns the bytes of a file, or those of `range`, in parts as its reader takes them. The file is opened at the first part and closed at the
+	 *  last, or where its reader stops, so bytes nothing reads hold no file open. */
+	readBytes(file: string, range?: TByteRange): AsyncIterable<Uint8Array>;
 	rm(path: string): void;
 	readdir(dir: string): Promise<string[]>;
 	lstatToIFile(file: string): Promise<IFile>;

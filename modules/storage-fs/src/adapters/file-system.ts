@@ -10,6 +10,9 @@ const OWNER_ONLY_DIRECTORY = 0o700;
 
 export const fileSystemFiles: TStorageFiles = {
 	readFile: (file, coding) => fs.readFileSync(file, { encoding: coding }),
+	async *readBytes(file, range) {
+		yield* fs.createReadStream(file, range);
+	},
 	exists: (path) => fs.existsSync(path),
 	realpath: (path) => fs.realpathSync(path),
 	writeFileBuffer: (file, contents) => fs.writeFileSync(file, new Uint8Array(contents)),

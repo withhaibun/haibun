@@ -39,7 +39,7 @@ describe("an artifact's file reached through a link on the filesystem", () => {
 				const refusal = linkedArtifactRefusal(join(link, "held.png"), realpathSync(join(directory, "held.png")));
 				const path = held.path.replace("/image/", "/linked/");
 				expect(storageFS.removeArtifactFile(path), directory).toEqual({ refused: refusal });
-				expect(() => storageFS.readArtifact(path), directory).toThrow(refusal);
+				await expect(storageFS.heldArtifact(path), directory).rejects.toThrow(refusal);
 				expect(existsSync(join(directory, "held.png")), directory).toBe(true);
 			} finally {
 				unlinkSync(link);
