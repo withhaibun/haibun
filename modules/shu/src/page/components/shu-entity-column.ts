@@ -110,7 +110,7 @@ import {
 import { isReferenceEdge, isReferenceList, persistedTypeOf, referenceOf } from "../derivations/record-fields.js";
 import { preferredReading, readingsOf, type TReading } from "@haibun/core/lib/records/derivations/bodies.js";
 import type { TCallOutcome, TWritten } from "../pipelines/call-step.js";
-import { refusedRead, refusalAmong, type TPageRefusal } from "../domains/refusal.js";
+import { readPageAgain, refusedRead, refusalAmong, type TPageRefusal } from "../domains/refusal.js";
 import { loadRefusalTpl, readEarlierTpl, refusalTpl } from "./load-renders.js";
 import { referenceTpl } from "./reference-statement.js";
 import { referenceCauseOf } from "../derivations/reference.js";
@@ -181,6 +181,9 @@ export function foldedTargets(targets: readonly TShown[], more: (content: Templa
 /** The refusal of products of `domain` about the column's record, where the column holds no presenter for that domain. */
 export const noPresenterRefusal = (domain: string): string =>
 	`<shu-entity-column> can't show products of the domain ${domain} about its record: it has no presenter for that domain`;
+
+/** The statement of a record whose copy lists a body in `media` and doesn't hold its text, as a graph view's sample of the record doesn't. */
+export const bodyWithoutTextRefusal = (media: string): string => `this copy of the record doesn't hold the text of its ${media} body`;
 
 export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 	static attributeFields = SHOW_CONTROLS_FIELD;
@@ -953,8 +956,8 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 	private renderContentIframe(): TemplateResult | undefined {
 		const vertex = this.vertex;
 		if (!vertex) return undefined;
-		// The record NAMES its bodies and the media type of each of their forms; their text is read on request, so the
-		// switcher is drawn from the listing and the shown reading's text appears once its body has been read.
+		// The record names its bodies and the media type of each of their forms, so the switcher is drawn from the listing whether or not the
+		// copy shown holds the text of each.
 		const available = readingsOf(this.state.persistedAs, vertex);
 		const active = this.shownReading();
 		if (active === undefined) return undefined;
@@ -968,11 +971,11 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 						(key) => this.switchBody(key),
 					)}</div>`
 				: nothing;
-		// Text this view was HANDED (a step's products carry their own body) doesn't need a request; otherwise it is the text
-		// read on request, and until that lands the body area shows it is reading rather than showing an empty frame.
 		const raw = active.text;
-		const reading = html`<div class="body-container">${switcher}<div class="body-reading" data-concern=${SHU_CONCERNS["body-reading"]}>Reading ${active.media}…</div></div>`;
-		if (raw === undefined) return reading;
+		const held = (content: TemplateResult) => html`<div class="body-container">${switcher}${content}</div>`;
+		const reading = held(html`<div class="body-reading" data-concern=${SHU_CONCERNS["body-reading"]}>Reading ${active.media}…</div>`);
+		// The read of the record returns the text of its bodies, so a held copy may lack a text until that read ends. A copy that lacks it after offers the read.
+		if (raw === undefined) return this.state.fromStore === "cache" && this.#missed === undefined ? reading : held(refusalTpl(this.#withoutText(active.media)));
 		if (raw === "") return undefined; // an empty body leaves the body area out, rather than showing an empty frame
 		const renderer = this.#markdown.renderer;
 		if (renderer === undefined) return reading;
@@ -991,7 +994,13 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 		return isJsonMedia(active.media) ? this.recordDisclosure(SHU_CONCERNS["body-document"], pageConcern("body-document"), "Document", body) : body;
 	}
 
-	/** The reading the reader is shown, and the one whose body's text is to read: the one the reader switched to, where this
+	/** The refusal of a body in `media` whose text the copy shown doesn't hold, with the read of the record as its remedy. */
+	#withoutText(media: string): TPageRefusal {
+		const { persistedAs, individualId } = this.state;
+		return { error: bodyWithoutTextRefusal(media), remedy: readPageAgain(`${persistedAs} ${individualId}`, () => void this.open(individualId, persistedAs)) };
+	}
+
+	/** The reading the reader is shown: the one the reader switched to, where this
 	 *  record lists it, and otherwise the preferred reading. Undefined where the record doesn't link a body. */
 	private shownReading(): TReading | undefined {
 		const available = this.vertex === null ? [] : readingsOf(this.state.persistedAs, this.vertex);

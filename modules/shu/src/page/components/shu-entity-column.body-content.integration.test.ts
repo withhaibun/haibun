@@ -7,7 +7,7 @@ import { catalogOf, declareRegistry, declareSpec } from "../../test/catalog-fixt
 import { RefusedCall } from "@haibun/core/lib/rpc-wire.js";
 import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
-import { noPresenterRefusal, ShuEntityColumn } from "./shu-entity-column.js";
+import { bodyWithoutTextRefusal, noPresenterRefusal, ShuEntityColumn } from "./shu-entity-column.js";
 import type { ShuRecordSteps } from "./shu-record-steps.js";
 import { SHU_CONCERNS, SHU_TARGETS } from "../../domains/concern-targets.js";
 import { SHU_TAG } from "../../domains/elements.js";
@@ -114,7 +114,7 @@ describe("entity body content renders for every type and view that should show i
 	});
 });
 
-// A graph read names a record's bodies by id and media type and doesn't carry their text, which is read on request.
+// A graph read names a record's bodies by id and media type and doesn't carry their text, which the read of the record returns.
 // The reading shown is chosen from that listing, whatever order the store gives the bodies.
 describe("the reading a record shows, chosen from a listing that doesn't carry text", () => {
 	// One Body whose text is plain text, as an email without markdown is written, and a Body of each other form, so the
@@ -129,12 +129,11 @@ describe("the reading a record shows, chosen from a listing that doesn't carry t
 		await el.updateComplete;
 		return el;
 	};
-	const reading = (el: ShuEntityColumn) => el.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["body-reading"]))?.textContent ?? "";
 	const activeSwitch = (el: ShuEntityColumn) => el.shadowRoot?.querySelector(`${targetSelector(SHU_TARGETS["body-reading-switch"])}[aria-pressed="true"]`)?.textContent ?? "";
 
 	it("shows the markdown reading by default, though the store lists plain text and html before it", async () => {
 		const el = await openListing();
-		expect(reading(el), "the body the column reads is the markdown one").toContain("text/markdown");
+		expect(refusalsIn(el), "the body the column shows is the markdown one").toMatchObject([{ error: bodyWithoutTextRefusal("text/markdown") }]);
 		expect(activeSwitch(el)).toBe("text/markdown");
 	});
 
@@ -157,13 +156,13 @@ describe("the reading a record shows, chosen from a listing that doesn't carry t
 		expect(annotated?.mediaType, "the annotated reading is the markdown one the column shows").toBe("text/markdown");
 	});
 
-	it("reads and shows the reading a reader switches to, whose text was not read yet", async () => {
+	it("shows the reading a reader switches to, whose text the listing doesn't carry", async () => {
 		const el = await openListing();
 		const switchToHtml = el.shadowRoot?.querySelector<HTMLElement>(`${targetSelector(SHU_TARGETS["body-reading-switch"])}[data-value="${readingKey("b-plain", "text/html")}"]`);
 		if (!switchToHtml) throw new Error("the column doesn't offer an html reading to switch to");
 		switchToHtml.click();
 		await el.updateComplete;
-		expect(reading(el), "the column reads the html body now").toContain("text/html");
+		expect(refusalsIn(el), "the column shows the html body now").toMatchObject([{ error: bodyWithoutTextRefusal("text/html") }]);
 		expect(activeSwitch(el)).toBe("text/html");
 	});
 });

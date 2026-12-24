@@ -178,6 +178,11 @@ const NAMED_PROPERTIES = {
 	accessLevel: LinkRelations.ACCESS_LEVEL.rel,
 };
 
+/** A post's body, as the post that owns it states it. */
+const bodyOfPost = (of: string, content: string) => ({
+	[HAS_BODY_EDGE]: [{ "@type": BODY_LABEL, id: `body-${of}`, generatedAtTime: CREATED_AT, accessLevel: Access.public, mediaType: MEDIA_TYPE.markdown, content }],
+});
+
 /** The declarations every store under the suite holds. A post owns its body, replies to posts and is addressed to issues, and its card counts its marks. */
 export const CONFORMANCE_DOMAINS: Record<string, TRegisteredDomain> = {
 	...mapDefinitionsToDomains(
@@ -751,6 +756,13 @@ export function describeQuadStore(
 				expect(notes?.omittedUnder).toBeUndefined();
 			});
 
+			it("states every field of a record it samples whole, a body's text among them, for a reader that opens the record from its own copy", async () => {
+				await store.merge({ "@type": POST, id: "p1", name: "Post p1", generatedAtTime: CREATED_AT, accessLevel: Access.public, ...bodyOfPost("p1", "the text of its body") });
+				const { quads } = await store.getClusteredQuads({ perTypeLimit: 10, accessLevel: AccessQuery.all, records: "whole" });
+				const stated = (label: string, field: string) => quads.find(({ namedGraph, predicate }) => namedGraph === label && predicate === field)?.object;
+				expect([stated(POST, LinkRelations.NAME.rel), stated(BODY_LABEL, LinkRelations.CONTENT.rel)]).toEqual(["Post p1", "the text of its body"]);
+			});
+
 			it("holds an issue whose containment doesn't reach an issue the store holds, or returns to itself, after every issue of the held hierarchy", async () => {
 				for (const [id, minute] of Object.entries({ part: 1, top: 2, leaf: 3, "loop-a": 4, "loop-b": 5 })) await hold(ISSUE, id, minute);
 				await partOf("part", "absent");
@@ -985,9 +997,6 @@ export function describeQuadStore(
 
 			describe("presents each record of a page as a card", () => {
 				const BODY = "A body that runs past what its card shows of it";
-				const body = (of: string, content: string) => ({
-					[HAS_BODY_EDGE]: [{ "@type": BODY_LABEL, id: `body-${of}`, generatedAtTime: CREATED_AT, accessLevel: Access.public, mediaType: MEDIA_TYPE.markdown, content }],
-				});
 				const post = (id: string, accessLevel: AccessLevel, fields: Record<string, unknown> = {}) =>
 					store.merge({ "@type": POST, id, name: `Post ${id}`, generatedAtTime: CREATED_AT, accessLevel, ...fields });
 				const mark = (id: string, name: string, of: string, fields: Record<string, unknown> = {}) =>
@@ -1002,10 +1011,10 @@ export function describeQuadStore(
 						["unread", Access.private],
 					] as const)
 						await store.merge({ "@type": ISSUE, id, content: `Issue ${id}`, generatedAtTime: CREATED_AT, accessLevel });
-					await post("root", Access.public, body("root", BODY));
+					await post("root", Access.public, bodyOfPost("root", BODY));
 					await post("draft", Access.private);
 					await post("reply", Access.public, {
-						...body("reply", "short"),
+						...bodyOfPost("reply", "short"),
 						[IN_REPLY_TO]: [referenceTo(POST, "root"), referenceTo(POST, "draft"), referenceTo(POST, "unheld")],
 						[ADDRESSED_TO]: [referenceTo(ISSUE, "i1"), referenceTo(ISSUE, "unread"), referenceTo(ISSUE, "unheld")],
 					});
