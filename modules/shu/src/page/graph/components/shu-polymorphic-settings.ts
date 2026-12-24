@@ -12,7 +12,7 @@
  * The orientation group holds only actions (the two head-on aims), so the host renders it directly.
  */
 import type { TPageRefusal } from "../../domains/refusal.js";
-import "../../components/shu-refusal.js";
+import { refusalTpl } from "../../components/load-renders.js";
 import { SHU_CONCERNS, SHU_TARGETS } from "../../../domains/concern-targets.js";
 import { GROUP_MARK, SHU_TAG } from "../../../domains/elements.js";
 import { defineElement } from "../../controllers/element-controller.js";
@@ -214,7 +214,7 @@ class ShuPolymorphicSettings extends ShuElement<z.ZodObject> {
 				<input type="text" data-concern=${SHU_CONCERNS["polymorphic-scene-name"]} @keydown=${(e: KeyboardEvent) => isEntered(e) && this.saveNamed()}>
 				<button type="button" data-concern=${SHU_CONCERNS["polymorphic-scene-save"]} @click=${() => this.saveNamed()}>save</button>
 			</shu-field>
-			${this.sceneError ? html`<shu-refusal data-concern=${SHU_CONCERNS["polymorphic-scene-error"]} .refusal=${this.sceneError}></shu-refusal>` : ""}
+			${this.sceneError ? refusalTpl(this.sceneError, { target: SHU_CONCERNS["polymorphic-scene-error"] }) : ""}
 		`;
 	}
 

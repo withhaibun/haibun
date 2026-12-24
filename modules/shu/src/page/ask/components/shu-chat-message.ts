@@ -4,6 +4,7 @@
  * It renders in light DOM so the host scope's styles reach it.
  */
 import { labelledAs } from "../../components/accessible-attributes.js";
+import { refusalTpl } from "../../components/load-renders.js";
 import { pageConcern, SHU_CONCERNS } from "../../../domains/concern-targets.js";
 import { css, html, unsafeCSS, type TemplateResult } from "lit";
 import { disclosure, SHU_METADATA_CSS } from "../../components/styles.js";
@@ -20,7 +21,7 @@ import { defineElement } from "../../controllers/element-controller.js";
 import { MarkdownRendererController } from "../../controllers/markdown-renderer-controller.js";
 import { patternRef, recordRef, stepRef } from "../../components/shu-ref.js";
 import { CalledSchema } from "@haibun/core/lib/domains/called.js";
-import { ICON_STEP_COMPLETED, RETURNED_TO_CALLER } from "@haibun/core/lib/domains/protocol.js";
+import { ICON_STEP_COMPLETED, RETURNED_TO_CALLER, STATUS } from "@haibun/core/lib/domains/protocol.js";
 import { StepMethodSchema } from "@haibun/core/lib/steps/domains/step-method.js";
 import { BundleSchema, ChatMessageViewSchema, type TBundle, type TQuestionFork } from "../../../domains/schemas.js";
 import { ChatStatusSchema, UNVERIFIED_TURN } from "@haibun/core/lib/conversation/domains/turn-status.js";
@@ -58,7 +59,7 @@ export const chatMessageStyles = css`
 		border-radius: var(--shu-radius); font-size: inherit;
 	}
 	shu-chat-message .chat-text pre { padding: var(--shu-space-2) var(--shu-space-3); overflow-x: auto; }
-	shu-chat-message .chat-error { color: var(--shu-error); font-size: inherit; white-space: pre-wrap; padding: var(--shu-space-2) 0; }
+	shu-chat-message .chat-stopped { color: var(--shu-fg-muted); font-size: inherit; white-space: pre-wrap; padding: var(--shu-space-2) 0; }
 	shu-chat-message .shu-disclosure ol { ${unsafeCSS(SHU_METADATA_CSS)} margin: var(--shu-space-1) 0; padding-inline-start: var(--shu-space-4); }
 	shu-chat-message .shu-disclosure li { white-space: pre-wrap; overflow-wrap: anywhere; }
 `;
@@ -265,7 +266,7 @@ export class ShuChatMessage extends ShuElement<typeof ChatMessageViewSchema> {
 							: ""
 					}
 					${m.role === "llm" && m.text ? html`<div class="chat-text" data-concern=${SHU_CONCERNS["chat-text"]}>${renderer === undefined ? m.text : safeHTML(renderer.renderRefAnswer(m.text, refContext))}</div>` : ""}
-					${m.error ? html`<div class="chat-error">${m.error}</div>` : ""}
+					${m.error === undefined ? "" : m.status === STATUS.stopped ? html`<div class="chat-stopped">${m.error}</div>` : refusalTpl({ error: m.error })}
 					${m.unverified !== undefined && m.unverified.length > 0 ? html`<div class="chat-unverified">${UNVERIFIED_TURN}: ${m.unverified.join(", ")}</div>` : ""}
 					${
 						m.otherBranch

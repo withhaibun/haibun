@@ -6,14 +6,14 @@
  */
 import { EARL_LABEL } from "@haibun/core/lib/domains/earl.js";
 import { RECORD_REL, type TCallLink } from "@haibun/core/lib/domains/hypermedia.js";
-import { REFUSAL_CAUSE, type TRefusalCause } from "@haibun/core/lib/domains/refusal.js";
+import { REFUSAL_CAUSE } from "@haibun/core/lib/domains/refusal.js";
 import type { AccessLevel } from "@haibun/core/lib/domains/resources.js";
 import { individualRemedy, type TIndividualAddress } from "@haibun/core/lib/domains/references.js";
 import type { TIndividualWithEdges } from "@haibun/core/lib/records/domains/individual-with-edges.js";
-import { refusalSaid } from "@haibun/core/lib/rpc-wire.js";
 import type { TBadgeAssertion } from "../../domains/schemas.js";
 import { assertionAddress, memberOtherwise, setOtherwise } from "../derivations/assume-otherwise.js";
 import { callsAmongLinksOf } from "../derivations/card-model.js";
+import { pageRefusal } from "../derivations/refusal.js";
 import { CREATE_PARAM } from "../domains/claims.js";
 import type { TCallOutcome } from "./call-step.js";
 
@@ -28,9 +28,7 @@ export type TAssumeScope = {
 
 /** The refusal of a hypothesis of `assertion`, whose read doesn't state `field`, for `issue`. Its remedy opens the assertion. */
 function unstated(assertion: TIndividualAddress, field: string, issue: string): TCallOutcome<never> {
-	const refused: TRefusalCause = { cause: REFUSAL_CAUSE.invalid, field, issue };
-	const remedy = individualRemedy(assertion);
-	return { ok: false, refusal: { refused, remedy, error: refusalSaid(refused, remedy) } };
+	return { ok: false, refusal: pageRefusal({ refused: { cause: REFUSAL_CAUSE.invalid, field, issue }, remedy: individualRemedy(assertion) }) };
 }
 
 /** Writes the assertion set that states the other outcome of `assertion`, and returns the set's address, or the refusal of the first

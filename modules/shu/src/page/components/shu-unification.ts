@@ -22,7 +22,7 @@ import { BADGE_STATE, type TBadgeState } from "@haibun/core/lib/domains/state-ba
 import { featureOfTestId, featureTestId, type TSuiteFeature } from "@haibun/core/lib/records/domains/suite.js";
 import { CAUSE, causeSaid as featureCauseSaid, type TCause } from "@haibun/core/lib/actuality/domains/feature-trace.js";
 import "./shu-step-caller.js";
-import "./shu-refusal.js";
+import { refusalTpl } from "./load-renders.js";
 import type { TStepDefinition } from "@haibun/core/lib/step-discovery.js";
 import { UnificationController } from "../controllers/unification-controller.js";
 import { loadTpl } from "./load-renders.js";
@@ -704,7 +704,7 @@ export class ShuUnification extends ShuElement<typeof UnificationViewSchema> {
 				? this.configsTpl(criteria, cards, u)
 				: this.criteriaTpl(placements === undefined ? criteria : (placements.under.get(null) ?? []), cards, u, placements);
 		const body = html`<div class="facet-holds" data-concern=${SHU_CONCERNS["unification-facet-holds"]} data-concern-key=${facet}>${FACET_HOLDS[facet]}</div>
-			<div class="criteria" data-copy=${JSON.stringify(criteria, null, 2)}>${locked.map((step) => html`<shu-refusal .refusal=${lacksActionCallRefused(step.method, pageLacksFor(step))}></shu-refusal>`)}${entries}</div>`;
+			<div class="criteria" data-copy=${JSON.stringify(criteria, null, 2)}>${locked.map((step) => refusalTpl(lacksActionCallRefused(step.method, pageLacksFor(step))))}${entries}</div>`;
 		const label = html`${UNIFICATION_FACET[facet]} <span class="facet-terms">${facetTermsTpl(facet, u.requirementClasses)}</span>`;
 		return disclosure(label, open ? body : html``, open, {
 			count: criteria.length,

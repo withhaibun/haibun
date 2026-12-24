@@ -4,7 +4,7 @@
  */
 import { html } from "lit";
 import { type TEmptyState, type TLeadsOn } from "./empty-state.js";
-import "./shu-refusal.js";
+import { refusalTpl } from "./load-renders.js";
 import { linkTpl } from "./ref-navigation.js";
 import { paneHref } from "../derivations/pane-kinds.js";
 import { noteReadAgain } from "../domains/refusal.js";
@@ -17,6 +17,4 @@ export const actualityStepsNext = (): TLeadsOn =>
 
 /** Why a view couldn't read actuality, as the refusal with its remedy, or undefined where it was read. */
 export const actualityUnavailable = (run: ActualitySource): TEmptyState | undefined =>
-	run.refused === null
-		? undefined
-		: { message: "Actuality on this device couldn't be read.", next: html`<shu-refusal .refusal=${noteReadAgain(run.refused, () => void run.readAt())}></shu-refusal>` };
+	run.refused === null ? undefined : { message: "Actuality on this device couldn't be read.", next: refusalTpl(noteReadAgain(run.refused, () => void run.readAt())) };

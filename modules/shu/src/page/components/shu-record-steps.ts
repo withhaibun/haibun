@@ -37,7 +37,7 @@ import { STEP_ASKS, type TCallLink, type TRecordStep } from "@haibun/core/lib/do
 import { onStepsChanged } from "../controllers/registry-controller.js";
 import { dispatchAffordanceFromResponse } from "../controllers/affordance-dispatch.js";
 import "./shu-step-caller.js";
-import "./shu-refusal.js";
+import { refusalTpl } from "./load-renders.js";
 
 const MAX_PRIMARY = 3;
 
@@ -159,7 +159,7 @@ export class ShuRecordSteps extends ShuElement<typeof RecordStepsStateSchema> {
 
 	render(): TemplateResult {
 		const unaddressed = this.#unaddressed();
-		if (unaddressed !== undefined) return html`<shu-refusal .refusal=${unaddressed}></shu-refusal>`;
+		if (unaddressed !== undefined) return refusalTpl(unaddressed);
 		const steps = this.#steps();
 		if (steps.length === 0) return html``;
 		if (!this.state.compact) return html`${this.#renderCaller(steps)}${this.#renderOutcome()}`;
@@ -356,7 +356,7 @@ export class ShuRecordSteps extends ShuElement<typeof RecordStepsStateSchema> {
 		return html`
 			<div class="record-step-outcome" data-concern=${SHU_CONCERNS["record-step-outcome"]}>
 				<div class="outcome-body">
-					${outcome.refusal ? html`<shu-refusal .refusal=${outcome.refusal}></shu-refusal>` : passedStatementTpl(outcome.summary, { method: outcome.method, path: outcome.path })}
+					${outcome.refusal ? refusalTpl(outcome.refusal) : passedStatementTpl(outcome.summary, { method: outcome.method, path: outcome.path })}
 				</div>
 				<button type="button" class="outcome-dismiss" title="Dismiss" @click=${this.#dismissOutcome}>×</button>
 			</div>

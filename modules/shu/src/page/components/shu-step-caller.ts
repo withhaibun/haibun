@@ -72,7 +72,7 @@ import { individualRemedy } from "@haibun/core/lib/domains/references.js";
 import { REMEDY } from "@haibun/core/lib/rpc-wire.js";
 import "./shu-combobox.js";
 import { whyOfPathTpl } from "./why.js";
-import "./shu-refusal.js";
+import { refusalTpl } from "./load-renders.js";
 import "./shu-record-steps.js";
 import { DOMAIN_TEXT } from "@haibun/core/lib/domains/domains.js";
 import { LinkRelations } from "@haibun/core/lib/domains/resources.js";
@@ -537,11 +537,7 @@ export class ShuStepCaller extends ShuElement<typeof EmptyStateSchema> {
 		if (preview === undefined || shown === undefined) return nothing;
 		const { outcome } = shown;
 		const outputSchema = findStep(preview.method)?.outputSchema;
-		const body = !outcome.ok
-			? html`<shu-refusal .refusal=${outcome.refusal}></shu-refusal>`
-			: outputSchema === undefined
-				? jsonTpl(outcome.value)
-				: this.#bySchema(outcome.value, outputSchema);
+		const body = !outcome.ok ? refusalTpl(outcome.refusal) : outputSchema === undefined ? jsonTpl(outcome.value) : this.#bySchema(outcome.value, outputSchema);
 		return html`<div class="preview" ${liveStatus(`The first ${PREVIEW_BOUND} of ${shown.term}`)} data-concern=${SHU_CONCERNS["step-preview"]} data-concern-key=${this.#concernKey(param)}>${body}</div>`;
 	}
 
@@ -672,7 +668,7 @@ export class ShuStepCaller extends ShuElement<typeof EmptyStateSchema> {
 		// The combobox carries its page target to its input, so a driver fills it as a text input. A typed id is the value until a pick.
 		return html`<span class="ref-input"><shu-combobox concern=${SHU_CONCERNS["step-input"]} concern-key=${this.#concernKey(testName)} placeholder=${`${testName} (pick or type id)`} .accepts=${true} .value=${valueAt(this.#referenceIds, paramName, "the id a reference holds")} .options=${this.referenceOptions[paramName] ?? []}
 				@combo-change=${(e: CustomEvent<{ value: string }>) => this.#referenceIds.set(paramName, e.detail.value)}
-				@input=${(e: Event) => this.#referenceIds.set(paramName, (e.composedPath()[0] as HTMLInputElement).value)}></shu-combobox>${refusal === undefined ? nothing : html`<shu-refusal .refusal=${refusal}></shu-refusal>`}</span>`;
+				@input=${(e: Event) => this.#referenceIds.set(paramName, (e.composedPath()[0] as HTMLInputElement).value)}></shu-combobox>${refusal === undefined ? nothing : refusalTpl(refusal)}</span>`;
 	}
 
 	/** A pattern as a sentence, with the input `inputOf` returns in place of each parameter. */
@@ -809,7 +805,7 @@ export class ShuStepCaller extends ShuElement<typeof EmptyStateSchema> {
 	}
 
 	render(): TemplateResult {
-		if (this.unshown !== undefined) return html`<div class="step-caller"><shu-refusal .refusal=${this.unshown}></shu-refusal></div>`;
+		if (this.unshown !== undefined) return html`<div class="step-caller">${refusalTpl(this.unshown)}</div>`;
 		const desc = this.definition;
 		if (desc === undefined) return html`<div class="step-caller"></div>`;
 		const call = this.#call;
@@ -827,7 +823,7 @@ export class ShuStepCaller extends ShuElement<typeof EmptyStateSchema> {
 			${this.#entailmentTpl()}
 			${call.calling ? html`<div class="loading" data-concern=${SHU_CONCERNS["step-loading"]} data-concern-key=${this.#concernKey()}>loading...</div>` : nothing}
 			${returned === undefined ? nothing : html`<div>${this.#renderOutput(desc, returned.result)}</div>${this.#why(returned.result)}`}
-			${refusal === undefined ? nothing : html`<div class="error"><shu-refusal .refusal=${refusal} .approval=${call.approval}></shu-refusal></div>`}
+			${refusal === undefined ? nothing : html`<div class="error">${refusalTpl(refusal, { approval: call.approval })}</div>`}
 		</div>`;
 	}
 }

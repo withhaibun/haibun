@@ -15,8 +15,10 @@ export const READ_EARLIER = "The last read was refused, so this shows what an ea
 /** What a view draws in place of the wait before a read starts, or of a refusal alone. */
 type TOwnRenders = { pending?: () => TemplateResult | typeof nothing; failed?: (refusal: TPageRefusal) => TemplateResult };
 
-/** A read's refusal, whose remedy the refusal renders as its control. */
-export const refusalTpl = (refusal: TPageRefusal): TemplateResult => html`<shu-refusal .refusal=${refusal}></shu-refusal>`;
+/** A refusal with its remedy as a control, under the page target `target` where the view names one. `approval` is the address of the approval page
+ *  on the refused call, where the person's approval is its remedy. */
+export const refusalTpl = (refusal: TPageRefusal, { target, approval }: { target?: string; approval?: string | undefined } = {}): TemplateResult =>
+	html`<shu-refusal data-concern=${target ?? nothing} .refusal=${refusal} .approval=${approval}></shu-refusal>`;
 
 /** The refusal of a read again, above what the view still shows of an earlier read. */
 export const readEarlierTpl = (refusal: TPageRefusal): TemplateResult => emptyState({ message: READ_EARLIER, next: refusalTpl(refusal) });
@@ -26,7 +28,7 @@ export const loadTpl = <T>(
 	load: LoadController<T>,
 	reading: TemplateResult,
 	completed: (page: T) => unknown,
-	{ pending = () => waitingTpl(nothing), failed = refusalTpl }: TOwnRenders = {},
+	{ pending = () => waitingTpl(nothing), failed = (refusal) => refusalTpl(refusal) }: TOwnRenders = {},
 ): TemplateResult =>
 	html`${load.missed === undefined ? nothing : readEarlierTpl(load.missed)}${load.render<unknown>({ pending, running: () => waitingTpl(html`${reading}…`), completed, failed })}`;
 

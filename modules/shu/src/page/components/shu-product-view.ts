@@ -11,7 +11,9 @@
  */
 import { SHU_TAG, SHU_ATTR } from "../../domains/elements.js";
 import { defineElement, isDefined, loadComponent } from "../controllers/element-controller.js";
-import { errorDetail } from "@haibun/core/lib/domains/util.js";
+import { refusalOf } from "../derivations/refusal.js";
+import type { TPageRefusal } from "../domains/refusal.js";
+import { refusalTpl } from "./load-renders.js";
 import { html, css, type TemplateResult, unsafeCSS } from "lit";
 import { SHOW_CONTROLS_FIELD, ShuElement, ShowControlsSchema, type TLinkedData } from "./shu-element.js";
 import { SHU_VIEWPORT_CSS, shuBaseStyles } from "./styles.js";
@@ -33,6 +35,9 @@ export class ShuProductView extends ShuElement<typeof ShowControlsSchema> {
 	`,
 	];
 
+	/** Why the product's component isn't mounted, where it didn't load. */
+	#unmounted: TPageRefusal | undefined = undefined;
+
 	constructor() {
 		super(ShowControlsSchema, { showControls: false });
 	}
@@ -43,12 +48,15 @@ export class ShuProductView extends ShuElement<typeof ShowControlsSchema> {
 	 * loaded the bundle already. */
 	openProducts(products: Record<string, unknown>, snapshotTime?: number): void {
 		this.replaceChildren();
+		this.#unmounted = undefined;
+		this.requestUpdate();
 		const tag = resolveUi(products).component;
 		if (!isDefined(tag)) {
 			void loadComponent(tag)
 				.then(() => this.mountProduct(tag, products, snapshotTime))
-				.catch((err) => {
-					this.textContent = `failed to load ${tag}: ${errorDetail(err)}`;
+				.catch((err: unknown) => {
+					this.#unmounted = refusalOf(err);
+					this.requestUpdate();
 				});
 			return;
 		}
@@ -74,7 +82,7 @@ export class ShuProductView extends ShuElement<typeof ShowControlsSchema> {
 	}
 
 	render(): TemplateResult {
-		return html`<slot></slot>`;
+		return this.#unmounted === undefined ? html`<slot></slot>` : refusalTpl(this.#unmounted);
 	}
 }
 

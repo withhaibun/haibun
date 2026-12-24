@@ -1,13 +1,17 @@
 /** A failure as the page's refusal (CA4F4): the site's refusal as the site stated it, a read again where the page didn't
  *  reach the site, and any other failure's cause without a remedy. */
 import { errorDetail } from "@haibun/core/lib/domains/util.js";
-import { isServerUnreachable, refusalCarried } from "@haibun/core/lib/rpc-wire.js";
+import { isServerUnreachable, refusalCarried, refusalSaid } from "@haibun/core/lib/rpc-wire.js";
 import { causeSaid } from "@haibun/core/lib/domains/refusal.js";
-import { failedReadOf, readAgain, type TPageRefusal } from "../domains/refusal.js";
+import type { TCausedRefusal } from "@haibun/core/lib/domains/refusal-terms.js";
+import { failedReadOf, PageRefused, readAgain, type TPageRefusal } from "../domains/refusal.js";
+
+/** Returns the refusal `refused` states with its remedy, as a view draws it. */
+export const pageRefusal = ({ refused, remedy }: TCausedRefusal): TPageRefusal => ({ refused, remedy, error: refusalSaid(refused, remedy) });
 
 /** Returns the refusal `err` states. A read that didn't reach the site offers a read again of the very call that failed. */
 export function refusalOf(err: unknown, again?: () => void): TPageRefusal {
-	const carried = refusalCarried(err);
+	const carried = err instanceof PageRefused ? err.refusal : refusalCarried(err);
 	if (carried !== undefined) return carried;
 	if (!isServerUnreachable(err)) return { error: errorDetail(err) };
 	const call = failedReadOf(err);

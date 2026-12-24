@@ -2,11 +2,11 @@
  * The task states a view reads beside its records (core `task-state.ts`), as a view takes them: the values stated of each record by its id, and the
  * read's refusal as the page shows it, with its cause and its remedy.
  */
-import { refusalSaid } from "@haibun/core/lib/rpc-wire.js";
 import { TASK_UNRESOLVED_FIELD, type TTaskStates, type TTaskStatesRead } from "@haibun/core/lib/records/domains/task-state.js";
 import type { TIndividualAddress } from "@haibun/core/lib/domains/references.js";
 import { UnheldCauseSchema, type TUnheldCause } from "@haibun/core/lib/domains/refusal.js";
 import type { TPageRefusal } from "../domains/refusal.js";
+import { pageRefusal } from "./refusal.js";
 import type { TQuad } from "@haibun/core/lib/quad-types.js";
 import { INVALIDATION_LABEL } from "@haibun/core/lib/records/domains/invalidation.js";
 import { EARL_LABEL } from "@haibun/core/lib/domains/earl.js";
@@ -41,7 +41,7 @@ function distinctUnresolved(tasks: readonly TTaskStates[]): TUnresolved[] {
  *  no record's states and no refusal. */
 export function taskStatesShown(read: TTaskStatesRead | undefined): TTaskStatesShown {
 	if (read === undefined) return { statesOf: new Map(), unresolved: [], refusal: undefined };
-	if ("refused" in read) return { statesOf: new Map(), unresolved: [], refusal: { refused: read.refused, remedy: read.remedy, error: refusalSaid(read.refused, read.remedy) } };
+	if ("refused" in read) return { statesOf: new Map(), unresolved: [], refusal: pageRefusal(read) };
 	return { statesOf: new Map(read.tasks.map((task) => [task.id, task])), unresolved: distinctUnresolved(read.tasks), refusal: undefined };
 }
 

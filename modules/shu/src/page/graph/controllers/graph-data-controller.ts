@@ -3,6 +3,7 @@
  * and the neighbourhood of a record a reader chooses (CA3D7).
  */
 import { QuadGraphModel } from "@haibun/core/lib/derivations/quad-graph-model.js";
+import { PageRefused } from "../../domains/refusal.js";
 import { selectsLevel } from "../../derivations/access.js";
 import { subjectKey } from "../../client-cache/derivations/quads.js";
 import { pageBound, type TQuad } from "@haibun/core/lib/quad-types.js";
@@ -93,7 +94,7 @@ export class GraphDataController {
 	async readRecentAccess(opts: TRecentAccessParams): Promise<TAccessEntry[]> {
 		const query = storeAccessQueryJson(opts, appAccessLevel());
 		const outcome = await callStep("graphQuery", { query }, "graph: read recent store activity", StoreAccessPageSchema);
-		if (!outcome.ok) throw new Error(outcome.refusal.error);
+		if (!outcome.ok) throw new PageRefused(outcome.refusal);
 		return outcome.value.vertices.map((vertex) => storeAccessToEntry(vertex));
 	}
 }

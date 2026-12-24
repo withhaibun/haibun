@@ -13,7 +13,7 @@ import { SCOPE } from "../../domains/current-subject.js";
 import { followPaneLink } from "../../components/ref-navigation.js";
 import { ChatMessageSchema, FORK_CONTROLS, ROLE_TITLE, ShuChatMessage } from "./shu-chat-message.js";
 import { rendererLoaded } from "../../controllers/markdown-renderer-controller.js";
-import { SHU_EVENT } from "../../../domains/elements.js";
+import { SHU_EVENT, SHU_TAG } from "../../../domains/elements.js";
 import "../../components/shu-ref-element.js";
 import { NOTE_LABEL, PRINCIPAL_LABEL } from "@haibun/core/lib/domains/resources.js";
 import { REF_DENOTES } from "@haibun/core/lib/domains/references.js";
@@ -65,6 +65,15 @@ beforeEach(() => {
 	document.addEventListener("click", followPaneLink, { capture: true });
 });
 afterEach(() => document.removeEventListener("click", followPaneLink, { capture: true }));
+
+describe("how a turn that didn't complete reads", () => {
+	it("draws why a failed turn failed as every refusal is drawn, and states a turn its reader stopped in words alone", async () => {
+		const refusal = (el: HTMLElement) => el.querySelector<HTMLElement & { refusal: { error: string } }>(SHU_TAG.REFUSAL)?.refusal.error;
+		expect(refusal(await rendered({ id: "m1", role: "llm", status: "failed", error: "connection reset" }))).toBe("connection reset");
+		const stopped = await rendered({ id: "m2", role: "llm", status: "stopped", error: "you stopped it: aborted" });
+		expect([refusal(stopped), stopped.querySelector(".chat-stopped")?.textContent]).toEqual([undefined, "you stopped it: aborted"]);
+	});
+});
 
 describe("the order a chat message reads in", () => {
 	it("puts the context sent and the calls made above the response, each closed until a reader opens it", async () => {

@@ -9,7 +9,7 @@ import type { ReactiveController, ReactiveControllerHost } from "lit";
 import { machine, type Machine } from "@haibun/core/lib/machines/machine.js";
 import { INITIAL_LOAD, LOAD_EVENT, LOAD_STATUS, type TLoadEvent, type TLoadState } from "../domains/load.js";
 import { loadTransition } from "../machines/load.js";
-import { noteReadAgain, type TPageRefusal } from "../domains/refusal.js";
+import { noteReadAgain, PageRefused, type TPageRefusal } from "../domains/refusal.js";
 import type { TCallOutcome } from "../pipelines/call-step.js";
 import type { TLiveRead } from "../ports.js";
 import { pageLiveReads } from "../root.js";
@@ -163,7 +163,8 @@ export class LoadController<T> implements ReactiveController {
 		}
 		const state = this.state;
 		if (state.status === LOAD_STATUS.COMPLETED) return state.page;
-		throw new Error(state.status === LOAD_STATUS.FAILED ? state.refusal.error : "the read stopped, since its view left the page before it ended");
+		if (state.status === LOAD_STATUS.FAILED) throw new PageRefused(state.refusal);
+		throw new Error("the read stopped, since its view left the page before it ended");
 	}
 
 	/** Stops the read under way, whose outcome doesn't reach the view, and withdraws the read of each change noted, for a view that no longer

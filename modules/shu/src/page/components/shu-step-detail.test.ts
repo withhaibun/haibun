@@ -124,6 +124,7 @@ describe("shu-step-detail", () => {
 		};
 		expect(await contractOf("0.3")).toBe(`Contract: ${VERDICT_MARK.proved} ${VERDICT.proved} contract holds`);
 		expect(await contractOf("0.4")).toBe(`Contract: ${VERDICT_MARK.refuted} ${VERDICT.refuted} contract refused`);
+		expect(refusalOf(el)?.textContent, "the step's error is drawn as every refusal is").toContain("The call is refused before its action runs");
 		expect(await contractOf("0.1"), "a step without a contract doesn't state one").toBeUndefined();
 	});
 

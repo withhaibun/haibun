@@ -2,6 +2,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ReactiveController, ReactiveControllerHost } from "lit";
 import { installClock } from "../root.js";
+import { refusalOf } from "../derivations/refusal.js";
 import { manualClock, newPage } from "../../test/setup.js";
 import { LoadController } from "./load-controller.js";
 import { LiveReadController } from "./live-read-controller.js";
@@ -80,9 +81,10 @@ describe("a view's read (item C12)", () => {
 		const first = load.settled();
 		const second = load.settled();
 		expect(signals, "one read for both").toHaveLength(1);
-		ends[0]?.({ ok: false, refusal: { error: "the site refused" } });
-		await expect(first).rejects.toThrow("the site refused");
-		await expect(second).rejects.toThrow("the site refused");
+		const refusal = { error: "the site refused", remedy: { do: "sign-in", at: "https://example.org/sign-in" } } as const;
+		ends[0]?.({ ok: false, refusal });
+		await expect(first).rejects.toMatchObject({ refusal });
+		expect(refusalOf(await second.catch((err: unknown) => err)), "with its remedy, which the view that awaits it draws").toEqual(refusal);
 		const again = load.settled();
 		expect(signals, "a failed read is read again").toHaveLength(2);
 		ends[1]?.({ ok: true, value: "read" });

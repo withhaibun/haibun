@@ -29,7 +29,7 @@ import { actualityOf } from "@haibun/core/lib/seq-path.js";
 import { errorDetail } from "@haibun/core/lib/domains/util.js";
 import { labelledAs } from "../../components/accessible-attributes.js";
 import { readPageAgain, type TPageRefusal } from "../../domains/refusal.js";
-import "../../components/shu-refusal.js";
+import { refusalTpl } from "../../components/load-renders.js";
 import { actualitiesHeld, deleteActuality, FEATURES_READ, readHeldActuality, type THeldActuality } from "../controllers/held-actualities-controller.js";
 import {
 	CACHE_SHAPE,
@@ -475,7 +475,7 @@ export class ShuClientCacheColumn extends ShuElement<typeof ClientCacheColumnSch
 								return html`<tr>
 								<td>${s.level}</td>
 								${cell(id("events"), e.total)}${this.#instant(id("first"), e.first)}${this.#instant(id("newest"), e.last)}${cell(id("page"), s.pageSize)}
-								${this.#spans(s, id("cached"))}${cell(id("cached-rows"), cachedRows(cached))}${cell(id("cursor"), row < 0 ? "" : row)}${cell(id(stateOf(s)), s.refused === null ? stateOf(s) : html`<shu-refusal .refusal=${s.refused}></shu-refusal>`)}
+								${this.#spans(s, id("cached"))}${cell(id("cached-rows"), cachedRows(cached))}${cell(id("cursor"), row < 0 ? "" : row)}${cell(id(stateOf(s)), s.refused === null ? stateOf(s) : refusalTpl(s.refused))}
 							</tr>`;
 							})}
 						</table>`
@@ -521,7 +521,7 @@ export class ShuClientCacheColumn extends ShuElement<typeof ClientCacheColumnSch
 						</table>`
 			}
 			${this.#deleted === undefined ? "" : html`<div data-concern=${SHU_CONCERNS["client-cache-deleted"]}>${deletedSaid(this.#deleted.actuality, this.#deleted.records)}</div>`}
-			${this.#deleteRefused === undefined ? "" : html`<shu-refusal data-concern=${SHU_CONCERNS["client-cache-delete-refused"]} .refusal=${this.#deleteRefused}></shu-refusal>`}
+			${this.#deleteRefused === undefined ? "" : refusalTpl(this.#deleteRefused, { target: SHU_CONCERNS["client-cache-delete-refused"] })}
 			`,
 				this.#deviceRead ? this.#held.length : undefined,
 			)}

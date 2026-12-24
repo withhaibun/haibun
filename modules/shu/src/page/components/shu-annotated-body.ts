@@ -75,7 +75,7 @@ import { callsAmongLinksOf } from "../derivations/card-model.js";
 import "./shu-step-caller.js";
 import { ARIA_PARTS } from "../../domains/aria.js";
 import { controlState } from "./accessible-attributes.js";
-import "./shu-refusal.js";
+import { refusalTpl } from "./load-renders.js";
 import { isEntered } from "../domains/keys.js";
 
 /** How long a quoted passage stays marked after the view reveals it, and the name of that delay. */
@@ -966,7 +966,7 @@ export class ShuAnnotatedBody extends ShuElement<typeof AnnotatedBodySchema> {
 	/** Why the view's last call through a link of the record was refused, shown until the next call. */
 	#renderRefusal(): TemplateResult | typeof nothing {
 		const refusal = this.#call.refusal;
-		return refusal === undefined ? nothing : html`<shu-refusal data-concern=${SHU_CONCERNS["annotation-refusal"]} .refusal=${refusal}></shu-refusal>`;
+		return refusal === undefined ? nothing : refusalTpl(refusal, { target: SHU_CONCERNS["annotation-refusal"] });
 	}
 }
 

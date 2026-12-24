@@ -114,7 +114,6 @@ import { loadRefusalTpl, refusalTpl } from "./load-renders.js";
 import { referenceTpl } from "./reference-statement.js";
 import { referenceCauseOf } from "../derivations/reference.js";
 import { pairingForRefusalTpl } from "./pairing-link.js";
-import "./shu-refusal.js";
 import { unaddressedRecord } from "../controllers/pane-controller.js";
 import "./shu-spinner.js";
 import { recordSteps } from "../controllers/registry-controller.js";
@@ -623,7 +622,7 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 		// U-DECISION: a record reads in one order whether or not its details show: its identity, its primary actions, why it failed
 		// where it states that, its reading (its body, or its fields where it doesn't hold one), what links it, and then its details,
 		// so opening the details doesn't move the body below the metadata.
-		const refused = this.#statedError === undefined ? nothing : html`<shu-refusal .refusal=${this.#statedError}></shu-refusal>`;
+		const refused = this.#statedError === undefined ? nothing : refusalTpl(this.#statedError);
 		const plan =
 			address !== undefined
 				? html`<p>${linkTpl(unificationHref(UNIFICATION_PARAM.PLAN, recordCriterionAddress(address)), PLAN_A_PATH_SAID, { concern: pageConcern("entity-plan") })}</p>`

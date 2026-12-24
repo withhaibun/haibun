@@ -24,7 +24,7 @@ import { filledCall, openInputsOf } from "../derivations/record-steps.js";
 import { pageMay } from "../controllers/authority-controller.js";
 import { StepCallController } from "../controllers/step-call-controller.js";
 import { consumeRecord } from "../controllers/record-context.js";
-import "./shu-refusal.js";
+import { refusalTpl } from "./load-renders.js";
 
 /** What a press on a count does: the call that removes the caller's record of it where the caller holds one, else the call that adds
  *  one, each with its one open input filled, and the action the call requires. */
@@ -108,7 +108,7 @@ export class ShuRecordCounts extends ShuElement<typeof EmptyStateSchema> {
 					],
 		);
 		const refusal = this.#call.refusal;
-		return html`${counts}${refusal === undefined ? nothing : html`<shu-refusal data-concern=${SHU_CONCERNS["card-refusal"]} .refusal=${refusal}></shu-refusal>`}`;
+		return html`${counts}${refusal === undefined ? nothing : refusalTpl(refusal, { target: SHU_CONCERNS["card-refusal"] })}`;
 	}
 
 	/** A count as text, or on a selected card, the control a press on which adds or removes the caller's record of it. */

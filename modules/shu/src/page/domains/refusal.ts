@@ -95,13 +95,18 @@ export function failedReadOf(err: unknown): TReadAgainCall | undefined {
 	return undefined;
 }
 
+/** A refusal thrown to the reader's view, which draws the refusal with its remedy. */
+export class PageRefused extends Error {
+	constructor(readonly refusal: TPageRefusal) {
+		super(refusal.error);
+		this.name = "PageRefused";
+	}
+}
+
 /** A record the device cached that a row of actuality doesn't read, refused with the remedy that deletes the device's cache of
  *  the actuality, since the record stays cached until the cache is deleted. */
-export class CachedRecordRefused extends Error {
-	readonly refusal: TPageRefusal;
+export class CachedRecordRefused extends PageRefused {
 	constructor(error: string) {
-		super(error);
-		this.name = "CachedRecordRefused";
-		this.refusal = { error, remedy: { do: FORGET_CACHED } };
+		super({ error, remedy: { do: FORGET_CACHED } });
 	}
 }

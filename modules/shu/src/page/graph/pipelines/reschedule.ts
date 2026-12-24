@@ -4,6 +4,7 @@
  * the reader holds the write.
  */
 import { RECORD_REL, type TCallLink } from "@haibun/core/lib/domains/hypermedia.js";
+import { PageRefused } from "../../domains/refusal.js";
 import type { TIndividualWithEdges } from "@haibun/core/lib/records/domains/individual-with-edges.js";
 import { recordEditOf } from "../../derivations/card-model.js";
 import type { TCallOutcome } from "../../pipelines/call-step.js";
@@ -30,7 +31,7 @@ export const unofferedEditRefusal = (label: string, id: string): string =>
 export async function writeReschedule(scope: TRescheduleScope, updates: readonly TRescheduled[]): Promise<void> {
 	for (const { label, id, data } of updates) {
 		const read = await scope.read(label, id);
-		if (!read.ok) throw new Error(unreadRescheduleRefusal(label, id, read.refusal.error));
+		if (!read.ok) throw new PageRefused({ ...read.refusal, error: unreadRescheduleRefusal(label, id, read.refusal.error) });
 		const edit = recordEditOf(read.value.vertex);
 		if (edit === undefined) throw new Error(unofferedEditRefusal(label, id));
 		await scope.follow(edit(data), RESCHEDULE_WHY);
