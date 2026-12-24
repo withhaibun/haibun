@@ -1,11 +1,12 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import * as z from "zod";
 import { AStepper, declareSteps, type IHasCycles, type IStepperCycles } from "../domains/stepper.js";
-import { actionNotOK, actionOK } from "../../domains/util.js";
+import { actionNotOK, actionOK, actionOKWithProducts } from "../../domains/util.js";
 import { failWithDefaults, passWithDefaults, warmPipeline } from "../../test/lib.js";
 import { TEST_STEP } from "../../test/test-step.js";
+import { TEST_DOMAIN, declaresTestDomains } from "../../test/test-domains.js";
 import { Access } from "../../domains/resources.js";
-import { accessBound, inCall } from "../../domains/capability-context.js";
+import { accessBound, inCall, runAuthorizedWith } from "../../domains/capability-context.js";
 import { readAction, writeAction } from "../../domains/actions.js";
 import { recordChange } from "../domains/contract.js";
 import { stepMethodName } from "../domains/step-method.js";
@@ -13,10 +14,13 @@ import { heldAuthority } from "../../domains/session-authority.js";
 import { componentReadsAtClause, noDelegationRecordedRefusal, revokedReason, undeclaredCallSaid } from "../../pipelines/session-authority.js";
 import { runSteppers } from "../../actuality/domains/world.js";
 import AuthorityStepper from "../../../steps/authority-stepper.js";
-import { callStatedStepFrom, callStepAsComponent, componentGrants, runAsComponent, undeclaredReadsRefusal } from "./call-step.js";
+import Haibun from "../../../steps/haibun-stepper.js";
+import { QUALIFIER } from "../../domains/qualifiers.js";
+import { runRegistry } from "./step-registry.js";
+import { answeredFor, callStatedStepFrom, callStepAsComponent, componentGrants, runAsComponent, undeclaredReadsRefusal } from "./call-step.js";
 import { componentPath, componentTargetPath } from "../../domains/authority-types.js";
 import { declareDomain } from "../../domains/declared-at.js";
-import type { TActionResult } from "../../domains/protocol.js";
+import type { TActionResult, TStepResult } from "../../domains/protocol.js";
 import { DOMAIN_NUMBER } from "../../domains/domains.js";
 import { invalidInputLead, requiredParameterSaid } from "../derivations/tool-validation.js";
 import { HOLDER_KIND } from "../../domains/caveats.js";
@@ -135,6 +139,66 @@ describe("a step's call whose input the step it calls doesn't accept", () => {
 		expect(failed?.errorMessage).toContain(invalidInputLead(TAKE_COUNT));
 		expect(failed?.errorMessage).toContain(requiredParameterSaid("count"));
 		expect(failed, "no field to correct").not.toHaveProperty("refused");
+	});
+});
+
+/** The action of the step that moves, which the step that shows where it moved to doesn't require. */
+const MOVES = "MovingStepper:move";
+/** What the step that moves returns itself, and what the read that answers it returns. */
+const [MOVED, READ] = [{ count: 1 }, { count: 2 }];
+/** What the caller that may not make the read received. */
+let answered: TStepResult | undefined;
+
+/** A step that writes at a level its caller states, a step whose result another step answers, and the calls of each that a test states. */
+class MovingStepper extends AStepper {
+	description = "Steps that a caller calls by name: one that requires a level, and one that a read answers.";
+	cycles = declaresTestDomains();
+	private from = () => ({ getWorld: () => this.getWorld(), steppers: runSteppers(this.getWorld()) });
+	steps = declareSteps({
+		writeAtALevel: { description: TEST_STEP, gwta: "write at a level", requiresQualifiers: ["atAccess"], contract: { changes: [] }, action: () => actionOK() },
+		callTheWrite: {
+			description: TEST_STEP,
+			gwta: "call the write",
+			readsQualifiers: ["atAccess"],
+			action: async () => (await callStatedStepFrom(this.from(), stepMethodName(MovingStepper.name, "writeAtALevel"), {})).result,
+		},
+		move: {
+			description: TEST_STEP,
+			gwta: "move",
+			capability: MOVES,
+			answeredBy: "showWhere",
+			contract: { products: TEST_DOMAIN.count, changes: [] },
+			action: () => actionOKWithProducts(MOVED),
+		},
+		showWhere: { description: TEST_STEP, gwta: "show where", readsAt: Access.private, contract: { products: TEST_DOMAIN.count }, action: () => actionOKWithProducts(READ) },
+		moveUnread: {
+			description: TEST_STEP,
+			gwta: "move without a read",
+			action: () =>
+				runAuthorizedWith([MOVES], async () => {
+					const { getWorld, steppers } = this.from();
+					const { result } = await callStatedStepFrom({ getWorld, steppers }, stepMethodName(MovingStepper.name, "move"), {});
+					const world = getWorld();
+					answered = await answeredFor({ registry: runRegistry(world), world, steppers }, runRegistry(world).named(stepMethodName(MovingStepper.name, "move")), result);
+					return actionOK();
+				}),
+		},
+	});
+}
+
+describe("a call of a step that requires a qualifier", () => {
+	const lastOf = async (line: string) => (await passWithDefaults(line, [Haibun, AuthorityStepper, MovingStepper])).featureResults[0]?.stepResults.at(-1);
+
+	it("is refused where the call doesn't state it, and runs in a call that does", async () => {
+		expect(await lastOf("call the write"), "no level is stated").toMatchObject({ ok: false, errorMessage: expect.stringContaining(QUALIFIER.atAccess.phrase) });
+		expect(await lastOf(`at access ${Access.private}, call the write`)).toMatchObject({ ok: true });
+	});
+});
+
+describe("the answer to a call whose step another step answers", () => {
+	it("is the step's own result where its caller may not run the read, since the step took effect", async () => {
+		await passWithDefaults("move without a read", [AuthorityStepper, MovingStepper]);
+		expect(answered).toMatchObject({ ok: true, products: MOVED });
 	});
 });
 

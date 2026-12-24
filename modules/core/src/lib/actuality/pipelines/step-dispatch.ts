@@ -28,9 +28,21 @@ import { isRead, leavesRecord, outlivesFeature, writtenAt } from "../../domains/
 import { normalizeDomainKey } from "../../domains/domains.js";
 import { assertFacts, type TProduct } from "../../records/pipelines/facts.js";
 import { entailmentRecorded } from "../../records/derivations/claim.js";
+import { refuseUnstated } from "../../steps/derivations/qualifier-refusal.js";
 import { doStepperCycle } from "../../steps/pipelines/stepper-cycles.js";
 import { runAsWork } from "../../domains/event-loop.js";
-import { attributedAgentOf, callLevelOf, inCall, isNested, nestedOf, recordingTheCall, runInCall, writeBound, type TCallContext } from "../../domains/capability-context.js";
+import {
+	attributedAgentOf,
+	callLevelOf,
+	callStates,
+	inCall,
+	isNested,
+	nestedOf,
+	recordingTheCall,
+	runInCall,
+	writeBound,
+	type TCallContext,
+} from "../../domains/capability-context.js";
 import { EARL_ASSERTION_LEVELS } from "../../domains/earl.js";
 import { heldAuthority } from "../../domains/session-authority.js";
 import { authorityRefusal, RefusedCall } from "../../transport/domains/rpc-wire.js";
@@ -214,7 +226,10 @@ export async function dispatchStep(ctx: DispatchContext, asCalled: TFeatureStep,
 	const lapse = await lapseOf(world, call);
 	const refusal =
 		lapse === undefined
-			? refusalOf(() => authorizeToolCapability(tool.descriptor, call, statedAt !== undefined && "ceiling" in statedAt ? statedAt.ceiling : undefined, world.runtime.quorum))
+			? refusalOf(() => {
+					authorizeToolCapability(tool.descriptor, call, statedAt !== undefined && "ceiling" in statedAt ? statedAt.ceiling : undefined, world.runtime.quorum);
+					refuseUnstated(featureStep, (name) => callStates(call, name));
+				})
 			: new RefusedCall(authorityRefusal(`${method}: ${lapse}`));
 	// A feature's or a scenario's start is recorded without the step's cycles, after its caller's capability is checked.
 	if (action.actionName === FEATURE_START || action.actionName === SCENARIO_START) {

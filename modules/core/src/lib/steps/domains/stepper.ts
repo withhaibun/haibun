@@ -21,7 +21,7 @@ import type {
 } from "../../domains/protocol.js";
 import type { TDomainAugmentation, TDomainDefinition } from "../../domains/resources.js";
 import type { TConcernTargetDeclaration } from "../../domains/domain-definition.js";
-import type { TQualifierName } from "../../domains/qualifiers.js";
+import type { TQualifierName, TRequirableQualifier } from "../../domains/qualifiers.js";
 import type { TCallContext } from "../../domains/capability-context.js";
 import type { TStepReads } from "../../domains/actions.js";
 import type { TListing, TListItem, TListQuery, TListStage } from "../../domains/lists.js";
@@ -256,8 +256,9 @@ type TStepperStepBase = TStepReads & {
 	/** The step lists from a source that holds more than one read returns, so it reads under the limit a list states: a line that states it
 	 *  outside `limited to` is refused as it loads, and a call whose limit doesn't reach its read is refused without calling it. */
 	requiresListLimit?: true;
-	/** The qualifiers a call of this step is stated within: a line that states it outside a step of each is refused as it loads. */
-	requiresQualifiers?: readonly TQualifierName[];
+	/** The qualifiers a call of this step is stated within: a line that states it outside a step of each is refused as it loads, and any other call
+	 *  that doesn't hold the value of each, such as one whose envelope states no level, is refused as it is dispatched. */
+	requiresQualifiers?: readonly TRequirableQualifier[];
 	/** The qualifiers whose call context this step reads, beyond `requiresQualifiers` and qualifiers implied by its contract.
 	 *  A qualifier around a statement in which no step reads it is refused as the line loads. */
 	readsQualifiers?: readonly TQualifierName[];

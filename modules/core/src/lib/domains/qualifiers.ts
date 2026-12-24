@@ -62,6 +62,9 @@ export const QUALIFIER = {
 
 export type TQualifierName = keyof typeof QUALIFIER;
 
+/** A qualifier a step may require: one whose value the call in force holds, so dispatch reads whether the call states it. */
+export type TRequirableQualifier = Extract<TQualifierName, "asOf" | "atAccess" | "atStore" | "signingAs">;
+
 /** The pattern of a qualifier's step: its phrase, the slot of its value in its domain, and the slot of the statement it wraps. */
 export const qualifierPattern = <Q extends TQualifier>({
 	phrase,

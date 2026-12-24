@@ -18,6 +18,7 @@ import { lineOfCall, mapInputToStepValues } from "../derivations/named-vars.js";
 import { validateToolInput } from "../derivations/tool-validation.js";
 import { actionNotOK } from "../../domains/util.js";
 import { constructorName } from "../../domains/constructor-name.js";
+import { errorDetail } from "../../domains/util.js";
 import { DOMAIN_STATEMENT, persistedDomainOf, registeredDomain } from "../../domains/domains.js";
 import { lineOfStatementValue, StatementValueSchema } from "../domains/statement-value.js";
 import { proveClaimed, type DispatchContext } from "../../actuality/pipelines/step-dispatch.js";
@@ -52,7 +53,8 @@ export function validatedFeatureStep(tool: StepTool, input: Record<string, unkno
 	const step = featureStepOfCall(tool, statedLines(tool, input, world), values, seqPath);
 	// The host that runs a remote step parses the statements its call states.
 	if (tool.stepDef === undefined) return step;
-	// A call states a qualifier its step requires as a level of its envelope, and the statements it holds state theirs.
+	// Dispatch reads whether the call holds the value of each qualifier its step requires, since the envelope that states a level is in force there. The
+	// statements the call holds are enclosed by the same.
 	return refuseUnqualified(Resolver.within(steppers, world).withStatements(step), new Set(tool.stepDef.requiresQualifiers));
 }
 
@@ -200,15 +202,25 @@ export async function callStepAsComponent(world: TWorld, component: string, meth
 	return await runInCall(call, () => callStatedStepFrom({ getWorld: () => world, steppers: runSteppers(world) }, method, input));
 }
 
+/** What the log states of a call of `method` that took effect where the read `answering` threw `detail`. */
+export const unansweredSaid = (method: string, answering: string, detail: string): string => `${method} ran, and ${answering} didn't return what it changed: ${detail}`;
+
 /** Returns the result of `tool` for a caller that reads what the step changed. It calls the read step that the
  *  descriptor's `answeredBy` names, whether the step passed or failed. A failed step may still have changed its target: a
  *  navigation can reach its page and fail while it waits for that page. It returns the read's result for a passed step.
- *  It returns a failed step's failure with the read's products. It returns the step's own result where the read fails or
- *  the descriptor doesn't name a read step. */
+ *  It returns a failed step's failure with the read's products. It returns the step's own result where the descriptor doesn't
+ *  name a read step, and where the read fails or its caller may not make it, since the step has taken effect whatever the read does. */
 export async function answeredFor(ctx: DispatchContext, tool: StepTool, result: TStepResult): Promise<TStepResult> {
-	const { answeredBy, stepperName } = tool.descriptor;
+	const { answeredBy, stepperName, method } = tool.descriptor;
 	if (!answeredBy) return result;
-	const { result: read } = await callStepByName(ctx, stepMethodName(stepperName, answeredBy), NO_INPUT);
+	const answering = stepMethodName(stepperName, answeredBy);
+	let read: TStepResult;
+	try {
+		({ result: read } = await callStepByName(ctx, answering, NO_INPUT));
+	} catch (err) {
+		ctx.world.eventLogger.warn(unansweredSaid(method, answering, errorDetail(err)));
+		return result;
+	}
 	if (!read.ok) return result;
 	return result.ok ? read : { ...result, products: read.products };
 }

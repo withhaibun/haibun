@@ -32,6 +32,7 @@ import {
 	type TCalled,
 } from "./actions.js";
 import type { TTypeLevels } from "./domain-topology.js";
+import type { TRequirableQualifier } from "./qualifiers.js";
 import { RestsOnChainSchema, RestsOnSchema, SignedRequestSchema, type TActingFor, type TRestsOn, type TSignedRequest } from "./authority-types.js";
 import { isRefusal } from "./util.js";
 import { VERDICT, type THaibunLogLevel } from "./protocol.js";
@@ -150,6 +151,17 @@ export const callInForce = (): TCallContext => inCall() ?? ACTUALITY_CALL;
 /** The level the call in progress writes its records at, where a combinator states it (`at {accessLevel}, {statement}`), or undefined
  *  where it doesn't. */
 export const callWriteLevel = (): AccessLevel | undefined => inCall()?.writeLevel;
+
+/** The value a call holds of each qualifier a step may require. */
+const QUALIFIER_VALUE: Record<TRequirableQualifier, (call: TCallContext) => unknown> = {
+	asOf: ({ asOf }) => asOf,
+	atAccess: ({ writeLevel }) => writeLevel,
+	atStore: ({ storeName }) => storeName,
+	signingAs: ({ signer }) => signer,
+};
+
+/** Whether the qualifier `name` is stated for `call`, by a statement that encloses it or by the envelope that carried it. */
+export const callStates = (call: TCallContext | undefined, name: TRequirableQualifier): boolean => call !== undefined && QUALIFIER_VALUE[name](call) !== undefined;
 
 /** Returns the level a writer states on a record of `declared`'s type where the writer's input doesn't state one: the level the call
  *  writes at, where a combinator states it (`at access`), else the type's level within the writer's bound (`writtenAt`). */

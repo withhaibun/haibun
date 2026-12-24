@@ -1,11 +1,12 @@
 /**
- * A step that requires a qualifier (`requiresQualifiers`) is refused as its line loads where no step of that qualifier encloses it,
+ * A step that requires a qualifier (`requiresQualifiers`) is refused as its line loads where no step of that qualifier encloses it, and as
+ * it is dispatched where its call doesn't hold the qualifier's value,
  * and a qualifier around a statement in which no step reads it is refused as its line loads. The refusal's cause is `invalid` at
  * the qualifier's step, with the issue stating what is missing or unread and a remedy calling or editing the qualifier's step. A step
  * sent to another host reads only the qualifiers its statement states inside `on host`.
  */
 import { REFUSAL_CAUSE } from "../../domains/refusal.js";
-import { QUALIFIER, type TQualifierName } from "../../domains/qualifiers.js";
+import { QUALIFIER, type TQualifierName, type TRequirableQualifier } from "../../domains/qualifiers.js";
 import { refusalError, CausedRefusal, REMEDY } from "../../transport/domains/rpc-wire.js";
 import { fieldRefusal } from "../../domains/refusal-terms.js";
 import type { TFeatureStep, TStepperStep } from "../domains/stepper.js";
@@ -55,19 +56,22 @@ function anyDescendantReads(statements: ReadonlyMap<string, readonly TFeatureSte
 	return false;
 }
 
+/** Refuses `step` where it requires a qualifier that `stated` doesn't hold of what encloses it. */
+export function refuseUnstated(step: TFeatureStep, stated: (name: TRequirableQualifier) => boolean): void {
+	const missing = step.action.step.requiresQualifiers?.find((name) => !stated(name));
+	if (missing === undefined) return;
+	const { stepper, step: qualifierStep, phrase, provides } = QUALIFIER[missing];
+	const method = stepMethodName(stepper, qualifierStep);
+	throw new CausedRefusal(
+		{ cause: REFUSAL_CAUSE.invalid, field: qualifierStep, issue: `${step.action.stepperName}.${step.action.actionName} requires ${phrase}` },
+		{ do: REMEDY.call, step: method },
+		`\`${step.in}\` requires a statement of ${phrase}, which states ${provides}. State it as the line ${method} takes around \`${step.in}\`.`,
+	);
+}
+
 /** Checks that every step inside `step` (including `step` itself) has every qualifier it requires enclosing it. */
 function checkRequired(step: TFeatureStep, enclosing: ReadonlySet<TQualifierName>): void {
-	const requires = step.action.step.requiresQualifiers ?? [];
-	const missing = requires.find((name) => !enclosing.has(name));
-	if (missing !== undefined) {
-		const { stepper, step: qualifierStep, phrase } = QUALIFIER[missing];
-		const method = stepMethodName(stepper, qualifierStep);
-		throw new CausedRefusal(
-			{ cause: REFUSAL_CAUSE.invalid, field: qualifierStep, issue: `${step.action.stepperName}.${step.action.actionName} requires ${phrase}` },
-			{ do: REMEDY.call, step: method },
-			`\`${step.in}\` requires a statement of ${phrase}, which states ${QUALIFIER[missing].provides}. State it as the line ${method} takes around \`${step.in}\`.`,
-		);
-	}
+	refuseUnstated(step, (name) => enclosing.has(name));
 	const own = qualifierOf(step);
 	// The call that sends a statement to another host carries no context of this process, so a step there requires its qualifier inside `on host`.
 	const inside = own === undefined ? enclosing : new Set([...(own === "onHost" ? [] : enclosing), own]);
