@@ -182,6 +182,17 @@ describe("check module is class", () => {
 	});
 });
 
+describe("errorDetail", () => {
+	it("states a failure's message, its code and each cause its text doesn't state already", () => {
+		const refused = Object.assign(new Error("connect ECONNREFUSED"), { code: "ECONNREFUSED" });
+		const failed = new Error("fetch failed", { cause: refused });
+		const ofRefused = "cause: connect ECONNREFUSED; code=ECONNREFUSED";
+		expect(util.errorDetail(failed)).toBe(`fetch failed; ${ofRefused}`);
+		expect(util.errorDetail(new Error("the write ended", { cause: failed }))).toBe(`the write ended; cause: fetch failed; ${ofRefused}`);
+		expect(util.errorDetail(new Error(`the server did not respond: ${failed.message}`, { cause: failed }))).toBe(`the server did not respond: fetch failed; ${ofRefused}`);
+	});
+});
+
 describe("asError", () => {
 	it("should pass an error", () => {
 		expect(util.asError(new Error("a"))).toEqual(new Error("a"));

@@ -105,17 +105,18 @@ export function getActionable(value: string) {
  *  was read. */
 export class Refused extends Error {}
 
-/** Returns a diagnostic string for a thrown value. The string for a ZodError lists each issue with its path. The string for an Error contains its
- *  message, its code where set and its cause chain. The string for another value is String(value). */
-export function errorDetail(err: unknown): string {
-	if (err instanceof z.ZodError) return err.issues.map((issue) => (issue.path.length ? `${issue.path.join(".")}: ${issue.message}` : issue.message)).join("; ");
-	if (!(err instanceof Error)) return String(err);
-	const parts: string[] = [err.message];
-	const code = (err as NodeJS.ErrnoException).code;
-	if (code) parts.push(`code=${code}`);
-	if (err.cause) parts.push(`cause: ${errorDetail(err.cause)}`);
-	return parts.join("; ");
+/** Returns the parts of a thrown value's text: each issue of a ZodError with its path, or the message of an Error, its code where set and
+ *  each part of its cause that its message doesn't state, or the string of another value. */
+function detailParts(err: unknown): string[] {
+	if (err instanceof z.ZodError) return [err.issues.map((issue) => (issue.path.length ? `${issue.path.join(".")}: ${issue.message}` : issue.message)).join("; ")];
+	if (!(err instanceof Error)) return [String(err)];
+	const { code } = err as NodeJS.ErrnoException;
+	const causes = err.cause ? detailParts(err.cause) : [];
+	return [err.message, ...(code ? [`code=${code}`] : []), ...causes.flatMap((part, at) => (err.message.includes(part) ? [] : [at === 0 ? `cause: ${part}` : part]))];
 }
+
+/** Returns the text of a thrown value, with its code and its cause chain. */
+export const errorDetail = (err: unknown): string => detailParts(err).join("; ");
 
 /** Refuses a module option whose value doesn't parse, and warns of one whose prefix doesn't name a loaded stepper, apart from an option
  *  in `inherited`, which a supervisor's environment passed to this process for steppers of its own. A refusal names the option alone,
