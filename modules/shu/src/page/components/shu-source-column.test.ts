@@ -35,7 +35,6 @@ describe("a source's view", () => {
 	afterEach(() => {
 		handle.teardown();
 		vi.restoreAllMocks();
-		document.body.innerHTML = "";
 	});
 
 	it("states each line of the file as text, marks the line a link names, and marks another line without reading again", async () => {

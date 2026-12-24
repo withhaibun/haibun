@@ -14,7 +14,7 @@
  *     while it is collapsed and its spine view is not rendered while it is not
  */
 import { pageConcern, SHU_CONCERNS, SHU_TARGETS } from "../../domains/concern-targets.js";
-import { describe, it, expect, afterEach, beforeEach, beforeAll, vi } from "vitest";
+import { describe, it, expect, beforeEach, beforeAll, vi } from "vitest";
 import { ShuColumnPane } from "./shu-column-pane.js";
 import { ShuColumnStrip } from "./shu-column-strip.js";
 import { SHU_EVENT, SHU_ATTR, SHU_TAG, SPINE_SLOT, COLUMN_ACTIONS_ICON } from "../../domains/elements.js";
@@ -48,9 +48,6 @@ function resetPanePrefs(): void {
 
 // A pane updates while it is in the page, and a pane doesn't update after it leaves the page: every case ends with the panes it
 // mounted removed, so they don't render while the test environment closes.
-afterEach(() => {
-	document.body.innerHTML = "";
-});
 
 /** jsdom doesn't lay out elements, so a strip's width is stated: the pane converts between its share and pixels against it. */
 function stripWidth(el: HTMLElement, px: number): void {
@@ -75,7 +72,6 @@ describe("shu-column-pane tap actions", () => {
 
 	beforeEach(async () => {
 		resetPanePrefs();
-		document.body.innerHTML = "";
 		pane = makePane();
 		document.body.appendChild(pane);
 		await nextFrame(pane);
@@ -549,7 +545,6 @@ describe("shu-column-strip maximize + is-last", () => {
 	let strip: ShuColumnStrip;
 
 	beforeEach(async () => {
-		document.body.innerHTML = "";
 		strip = new ShuColumnStrip();
 		document.body.appendChild(strip);
 		await nextFrame(strip);
@@ -610,7 +605,6 @@ describe("what a pane renders when it collapses", () => {
 
 	beforeEach(async () => {
 		resetPanePrefs();
-		document.body.innerHTML = "";
 		pane = makePane("Spined");
 		pane.appendChild(document.createElement("div"));
 		const spine = document.createElement("span");
@@ -699,7 +693,6 @@ describe("a column whose spine is a narrow form of itself", () => {
 
 	const spined = async () => {
 		resetPanePrefs();
-		document.body.innerHTML = "";
 		const pane = makePane("Self");
 		pane.appendChild(document.createElement("shu-self-spine-column"));
 		document.body.appendChild(pane);
@@ -758,7 +751,6 @@ describe("a column whose spine is a narrow form of itself", () => {
 describe("a column that doesn't declare a spine view", () => {
 	it("collapses to its rotated label alone, without a spine to render", async () => {
 		resetPanePrefs();
-		document.body.innerHTML = "";
 		const pane = makePane("Bare");
 		pane.appendChild(document.createElement("div"));
 		document.body.appendChild(pane);
@@ -777,7 +769,6 @@ describe("a docked pane", () => {
 
 	beforeEach(async () => {
 		resetPanePrefs();
-		document.body.innerHTML = "";
 		pane = makePane("Docked");
 		view = new ShuEntityColumn();
 		pane.appendChild(view);

@@ -26,7 +26,7 @@ import { pageContext, pageStatus, pageTrail } from "../controllers/page-cell-con
 import { STOPPED_BY_THE_READER, conversationState, dispatchConversationEvent } from "../ask/controllers/conversation-controller.js";
 import { commandList } from "../derivations/step-input.js";
 import { aType } from "@haibun/core/lib/conversation/domains/context-patterns.js";
-import { carryAnActuality, persistedTypeDefinition, serveThePage, setupShuTest } from "../../test/setup.js";
+import { carryAnActuality, persistedTypeDefinition, serveThePage, setupShuTest, mounted } from "../../test/setup.js";
 import { CHAT_STEP, MODEL_TYPE_DEFINITION, chatDispatch } from "../ask/components/chat-pane.test-fake.js";
 import { resolveOrigin } from "@haibun/core/lib/adapters/source-files.js";
 
@@ -53,8 +53,7 @@ const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 async function mountBar(): Promise<TBar> {
 	const bar = new ShuActionsBar() as unknown as TBar;
-	document.body.appendChild(bar);
-	await bar.updateComplete;
+	await mounted(bar);
 	return bar;
 }
 
@@ -78,7 +77,6 @@ describe("the actions bar reads the page's state", () => {
 		teardown = setupShuTest({ dispatch: AN_ASK_AND_A_TYPE }).teardown;
 		// A deployment served the page, so the bar offers the ask its steps declare.
 		serveThePage();
-		document.body.innerHTML = "";
 		pageContext.set(null);
 		pageTrail.set("All");
 		currentSubjectState.set(INITIAL_SUBJECT);
@@ -86,7 +84,6 @@ describe("the actions bar reads the page's state", () => {
 	// A pane updates while it is in the page, and a pane doesn't update after it leaves the page: every case ends with the panes it
 	// mounted removed, so they don't render while the test environment closes.
 	afterEach(() => {
-		document.body.innerHTML = "";
 		teardown();
 	});
 

@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 /** A chip previews what it names while the pointer is over it or its box holds the keyboard's focus, and ends the preview after. Every chip's
  *  whole body opens its panel, which the chip heads as its folder tab. */
+import { mounted } from "../../test/setup.js";
 import { describe, expect, it, vi } from "vitest";
 import { counted } from "@haibun/core/lib/domains/hypermedia.js";
 import { SHU_CONCERNS } from "../../domains/concern-targets.js";
@@ -30,7 +31,6 @@ const CHIPS: TChip[] = [
 
 /** A group whose host holds the open chip as the filter does: a body press reports the chip, and the host sets it open. */
 async function mount(chips: TChip[] = CHIPS): Promise<{ el: TGroup; toggled: Array<[string, boolean]>; panels: TChip[] }> {
-	document.body.innerHTML = "";
 	const el = document.createElement(SHU_TAG.CHIP_GROUP) as TGroup;
 	el.countShows = CHIP_COUNT.drawnOfTotal;
 	const toggled: Array<[string, boolean]> = [];
@@ -44,8 +44,7 @@ async function mount(chips: TChip[] = CHIPS): Promise<{ el: TGroup; toggled: Arr
 		panels.push(chip);
 		return "";
 	};
-	document.body.appendChild(el);
-	await el.updateComplete;
+	await mounted(el);
 	return { el, toggled, panels };
 }
 
@@ -60,10 +59,10 @@ async function pressChip(el: TGroup, id: string): Promise<void> {
 
 describe("a chip's preview", () => {
 	it("states a row's description on its name as the browser's own hover text", async () => {
-		const el = document.createElement(SHU_TAG.CHIP_GROUP) as HTMLElement & { name: string; description: string; chips: unknown[]; updateComplete: Promise<boolean> };
-		Object.assign(el, { name: "search", description: "Find records by their words.", chips: [] });
-		document.body.append(el);
-		await el.updateComplete;
+		const el = await mounted(
+			document.createElement(SHU_TAG.CHIP_GROUP) as HTMLElement & { name: string; description: string; chips: unknown[]; updateComplete: Promise<boolean> },
+			{ name: "search", description: "Find records by their words.", chips: [] },
+		);
 		expect(el.shadowRoot?.querySelector(".name")?.getAttribute("title")).toBe("Find records by their words.");
 		el.remove();
 	});

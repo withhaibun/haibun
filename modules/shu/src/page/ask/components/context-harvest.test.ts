@@ -27,7 +27,6 @@ function pane(label: string | null, ...children: Element[]): HTMLElement {
 
 describe("harvestChatViewLd: the active pane's linked data plus the pane manifest", () => {
 	beforeEach(() => {
-		document.body.innerHTML = "";
 		activePane.set(null);
 	});
 
@@ -132,7 +131,6 @@ describe("harvestChatViewLd: the active pane's linked data plus the pane manifes
 
 describe("harvestChatViewLd: an activePane key that doesn't match an open pane", () => {
 	beforeEach(() => {
-		document.body.innerHTML = "";
 		activePane.set(null);
 	});
 

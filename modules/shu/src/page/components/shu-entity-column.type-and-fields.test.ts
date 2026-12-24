@@ -50,7 +50,6 @@ const open = async (products: Record<string, unknown>, details = false): Promise
 
 describe("shu-entity-column type and fields", () => {
 	beforeEach(() => {
-		document.body.innerHTML = "";
 		declareCatalog(
 			buildConcernCatalog(
 				mapDefinitionsToDomains(
@@ -261,7 +260,6 @@ describe("shu-entity-column type and fields", () => {
 
 describe("a field whose relation points at a record (HM17)", () => {
 	beforeEach(() => {
-		document.body.innerHTML = "";
 		declareCatalog(
 			buildConcernCatalog(
 				mapDefinitionsToDomains(

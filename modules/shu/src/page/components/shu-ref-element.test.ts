@@ -5,7 +5,7 @@
  * call its type declares, shows them as an image where the reference shows its image, and shows the refusal's remedy where the caller
  * may not read them. It links the record's view, which saves the file.
  */
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { html, render, type TemplateResult } from "lit";
 import { CHECK_YES } from "@haibun/core/lib/domains/protocol.js";
 import { REF_DENOTES } from "@haibun/core/lib/domains/references.js";
@@ -88,7 +88,6 @@ describe("a reference to a record that carries bytes", () => {
 	beforeEach(() => {
 		fileReads.calls.length = 0;
 		fileReads.refuse = undefined;
-		document.body.innerHTML = "";
 		newPage();
 		declareRegistry(
 			stepsShown(
@@ -106,9 +105,6 @@ describe("a reference to a record that carries bytes", () => {
 				catalogOf(FILE_SPEC),
 			),
 		);
-	});
-	afterEach(() => {
-		document.body.innerHTML = "";
 	});
 
 	it("reads the bytes through the call its type declares, and shows them as the image the reference names", async () => {

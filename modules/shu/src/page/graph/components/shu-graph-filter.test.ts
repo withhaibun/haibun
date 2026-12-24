@@ -2,6 +2,7 @@
 // The filter's two host modes: the main graph's legend: its groups of chips (types, properties) plus the instance-data
 // controls: and a schema-scoped host (data-schema-only, the class browser) carrying only the Class + Property chips
 // with an independent persistence scope. Chips are rendered by <shu-chip-group>, so a chip is one shadow deeper.
+import { mounted } from "../../../test/setup.js";
 import { ANY, type ShuChoices } from "../../components/shu-choices.js";
 import { CLASS_LABEL, PROPERTY_LABEL, Access } from "@haibun/core/lib/domains/resources.js";
 import { SHU_EVENT, SHU_TAG } from "../../../domains/elements.js";
@@ -69,7 +70,6 @@ describe("shu-graph-filter host modes", () => {
 	beforeEach(() => {
 		// The filter draws after the page reads actuality's steps.
 		declareSpec({ types: [] });
-		document.body.innerHTML = "";
 	});
 
 	it("the legend groups the data types apart from the properties, with the instance-data controls", async () => {
@@ -153,8 +153,7 @@ describe("shu-graph-filter host modes", () => {
 		await scoped.updateComplete;
 		expect((scoped as unknown as { persistKey: string }).persistKey).toBe("class-browser");
 		expect(scoped.state.perTypeLimit, "the value stored under the provided scope, restored as it connects").toBe(7);
-		const plain = document.body.appendChild(document.createElement(SHU_TAG.GRAPH_FILTER) as ShuGraphFilter);
-		await plain.updateComplete;
+		const plain = await mounted(document.createElement(SHU_TAG.GRAPH_FILTER) as ShuGraphFilter);
 		expect((plain as unknown as { persistKey: string }).persistKey).toBe(MAIN_GRAPH_SCOPE);
 		expect(plain.state.perTypeLimit, "the main graph's store holds its own").not.toBe(7);
 	});
@@ -163,7 +162,6 @@ describe("shu-graph-filter host modes", () => {
 describe("the queries that narrow each type's sample", () => {
 	beforeEach(() => {
 		declareSpec({ types: [] });
-		document.body.innerHTML = "";
 	});
 
 	it("reports a type's query to the host, keeps it, and draws every record again once it is cleared", async () => {
@@ -196,7 +194,6 @@ describe("the legend of hidden groups and of a subject", () => {
 	beforeEach(() => {
 		declareSpec(SPEC);
 		pagePreferences().write(SHU_TAG.GRAPH_FILTER, MAIN_GRAPH_SCOPE, () => ({ overrides: {} }));
-		document.body.innerHTML = "";
 	});
 
 	it("shows each hidden group as one labelled chip, and its types aren't type chips", async () => {
@@ -283,7 +280,6 @@ describe("the controls the filter offers for the types the graph draws, each nam
 		declareSpec({ types: ["Email", "Person", "Note", "SeqPath"], instrumentationTypes: ["SeqPath"] });
 		pagePreferences().write(SHU_TAG.GRAPH_FILTER, MAIN_GRAPH_SCOPE, () => ({ overrides: {} }));
 		for (const type of CLUSTERS_OF_THREE.keys()) setSelectValues(type, { [FIELD]: valuesOf("a", "b") });
-		document.body.innerHTML = "";
 	});
 	afterEach(() => {
 		for (const type of CLUSTERS_OF_THREE.keys()) setSelectValues(type, {});
@@ -418,7 +414,6 @@ describe("a chip's sub-search of the records one of its edges reaches", () => {
 		declareSpec({ types: ["Action", "Agent"], rels: { Action: { name: "name" }, Agent: { name: "name" } }, edgeRanges: { Action: { agent: ["Agent"], isPartOf: ["Action"] } } });
 		pagePreferences().write(SHU_TAG.GRAPH_FILTER, MAIN_GRAPH_SCOPE, () => ({ overrides: {} }));
 		setSelectValues("Action", OPTIONS);
-		document.body.innerHTML = "";
 	});
 	afterEach(() => setSelectValues("Action", {}));
 
@@ -470,7 +465,6 @@ describe("a chip's sub-search of the records one of its edges reaches", () => {
 describe("the property chip of the predicate that states a record's type", () => {
 	beforeEach(() => {
 		declareSpec({ types: [] });
-		document.body.innerHTML = "";
 	});
 
 	it("reads rdf:type with its IRI as the description, where the graph writes the predicate as a, and keeps another predicate's own name", async () => {
@@ -494,7 +488,6 @@ describe("a type chip's count", () => {
 	beforeEach(() => {
 		// The filter draws after the page reads actuality's steps.
 		declareSpec({ types: [] });
-		document.body.innerHTML = "";
 	});
 
 	it("states a count that stopped at its ceiling as a floor", async () => {

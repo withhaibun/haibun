@@ -23,7 +23,6 @@ import { setPageBundleUrl } from "../domains/view-script.js";
 describe("shu-entity-column error surfacing", () => {
 	beforeEach(() => {
 		newPage();
-		document.body.innerHTML = "";
 		// LiveConduit honours the stubbed `fetch` below; CarriedEventStream replaces actuality's stream, which this case doesn't follow.
 		installServedConduit("", requiredActionOf, heldOwnRootActions);
 		serveThePage();

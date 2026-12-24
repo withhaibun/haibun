@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { describe, expect, it, beforeEach, vi } from "vitest";
 import { ShuRecordSteps, lockedStepTitle, unaddressedStepsRefusal } from "./shu-record-steps.js";
-import { stepsShown, serveThePage, newPage } from "../../test/setup.js";
+import { stepsShown, serveThePage, newPage, mounted } from "../../test/setup.js";
 import { authorityPort } from "../authority/controllers/page-authority-controller.js";
 import { catalogOf } from "../../test/catalog-fixture.js";
 import { declareRegistry } from "../../test/catalog-fixture.js";
@@ -37,7 +37,6 @@ const refusalsOf = (el: ShuRecordSteps) => [...(el.shadowRoot?.querySelectorAll<
 describe("<shu-record-steps>", () => {
 	beforeEach(() => {
 		newPage();
-		document.body.innerHTML = "";
 		serveThePage();
 		installAuthority({ ...authorityPort(), may: (action: string) => action !== "Read:public" });
 		installServedConduit("", () => undefined, heldOwnRootActions);
@@ -122,8 +121,7 @@ describe("<shu-record-steps>", () => {
 		el.setAttribute("compact", "");
 		el.setAttribute("label", PERMIT);
 		el.setAttribute("record-id", "permit-100");
-		document.body.appendChild(el);
-		await el.updateComplete;
+		await mounted(el);
 
 		const bar = el.shadowRoot?.querySelector(".record-steps-bar");
 		expect(bar).not.toBeNull();
@@ -155,8 +153,7 @@ describe("<shu-record-steps>", () => {
 		el.setAttribute("compact", "");
 		el.setAttribute("label", PERMIT);
 		el.setAttribute("record-id", "permit-100");
-		document.body.appendChild(el);
-		await el.updateComplete;
+		await mounted(el);
 
 		const more = el.shadowRoot?.querySelector<HTMLDetailsElement>(`details${targetSelector(SHU_TARGETS["record-steps-more"])}`);
 		const renewBtn = more?.querySelector<HTMLButtonElement>('button[data-concern-key*="renew"]');
@@ -199,8 +196,7 @@ describe("<shu-record-steps>", () => {
 		el.setAttribute("label", PERMIT);
 		el.setAttribute("record-id", "permit-100");
 		el.links = links;
-		document.body.appendChild(el);
-		await el.updateComplete;
+		await mounted(el);
 		return { el, followed };
 	}
 
@@ -307,8 +303,7 @@ describe("<shu-record-steps>", () => {
 		el.setAttribute("label", PERMIT);
 		el.setAttribute("record-id", "permit-100");
 		el.links = { suspend: { method: "Permits-suspendPermit", params: { permit: { id: "permit-100" } }, invoke: "direct" } };
-		document.body.appendChild(el);
-		await el.updateComplete;
+		await mounted(el);
 		const press = el.offers().find((a) => a.concern.key === "suspend");
 		if (press === undefined) throw new Error("the record isn't offered the suspend link");
 		press.press();
@@ -336,8 +331,7 @@ describe("<shu-record-steps>", () => {
 		el.setAttribute("label", PERMIT);
 		el.setAttribute("record-id", "permit-100");
 		el.links = { suspend: { method: "Permits-suspendPermit", params: { permit: { id: "permit-100" } }, invoke: "direct" } };
-		document.body.appendChild(el);
-		await el.updateComplete;
+		await mounted(el);
 		const succeeded = vi.fn();
 		el.addEventListener(SHU_EVENT.STEP_SUCCESS, succeeded);
 		el.offers()
@@ -373,8 +367,7 @@ describe("<shu-record-steps>", () => {
 	it("shows a record without its type or its id as a refusal that opens the page's addresses, and offers no steps", async () => {
 		const el = new ShuRecordSteps();
 		el.setAttribute("record-id", "permit-100");
-		document.body.appendChild(el);
-		await el.updateComplete;
+		await mounted(el);
 		expect(el.offers()).toEqual([]);
 		const refusal = el.shadowRoot?.querySelector("shu-refusal") as (Element & { refusal?: { error: string; remedy?: { do: string } }; updateComplete: Promise<unknown> }) | null;
 		expect(refusal?.refusal?.error).toContain(unaddressedStepsRefusal("type"));
@@ -463,8 +456,7 @@ describe("<shu-record-steps>", () => {
 		el.setAttribute("compact", "");
 		el.setAttribute("label", PERMIT);
 		el.setAttribute("record-id", "permit-100");
-		document.body.appendChild(el);
-		await el.updateComplete;
+		await mounted(el);
 		const button = el.shadowRoot?.querySelector("button");
 		if (button == null) throw new Error("the steps bar doesn't hold a button");
 		expect(button.getAttribute("title")).toContain("Describes a permit.");
@@ -493,8 +485,7 @@ describe("<shu-record-steps>", () => {
 		el.setAttribute("compact", "");
 		el.setAttribute("label", PERMIT);
 		el.setAttribute("record-id", "permit-100");
-		document.body.appendChild(el);
-		await el.updateComplete;
+		await mounted(el);
 		const button = el.shadowRoot?.querySelector("button");
 		if (button == null) throw new Error("the steps bar doesn't hold a button");
 		expect(button.hasAttribute("title")).toBe(true);

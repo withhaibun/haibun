@@ -58,7 +58,6 @@ describe("the authoring view", () => {
 	});
 	afterEach(() => {
 		handle.teardown();
-		document.body.innerHTML = "";
 	});
 
 	it("shows the form of each authoring step in order, under its own number", async () => {

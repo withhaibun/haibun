@@ -5,7 +5,7 @@
  * `#File:<id>`. The surfaces are listed here, each with how it shows the field.
  */
 import { recordIri } from "@haibun/core/lib/records/derivations/record-iri.js";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 import { html, render, type TemplateResult } from "lit";
 import { catalogOf, declareRegistry, domainsOf } from "../../test/catalog-fixture.js";
 import { newPage, stepsShown } from "../../test/setup.js";
@@ -120,9 +120,6 @@ describe("a field whose declared media is markdown", () => {
 		declareRegistry(stepsShown([STEP], { ...domainsOf(SPEC), [ACTION]: { description: GOAL_STORED, descriptionMedia: MEDIA_TYPE.markdown } }, catalogOf(SPEC)));
 		installCarriedEventStream();
 	});
-	afterEach(() => {
-		document.body.innerHTML = "";
-	});
 
 	it.each(SURFACES)(
 		"shows through <shu-markdown> in $surface, with its own text, its link as the link component and its code span as code",
@@ -172,9 +169,6 @@ describe("a surface whose declaration states no media", () => {
 		// so a surface that reads the catalog's media shows markdown where its own declaration states none.
 		declareRegistry(stepsShown([{ ...STEP, descriptionMedia: undefined }], { ...domainsOf(SPEC), [ACTION]: { description: GOAL_STORED } }, catalogOf(SPEC)));
 		installCarriedEventStream();
-	});
-	afterEach(() => {
-		document.body.innerHTML = "";
 	});
 
 	it("leaves the Unification view's goal description plain, where the domain states no description media", async () => {

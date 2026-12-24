@@ -43,7 +43,6 @@ afterEach(() => {
 });
 
 async function chat(): Promise<HTMLElement> {
-	document.body.innerHTML = "";
 	const el = new ShuAsk();
 	// The selector is one of the chat's settings, which the pane's settings control shows.
 	el.setAttribute(SHU_ATTR.SHOW_CONTROLS, "");

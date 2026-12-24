@@ -1,3 +1,4 @@
+import { mounted } from "../../test/setup.js";
 import { LinkRelations, noteAnnotation, type TAnnotationView } from "@haibun/core/lib/domains/resources.js";
 // @vitest-environment jsdom
 /**
@@ -38,8 +39,7 @@ describe("shu-annotated-body's notes on an earlier text", () => {
 		el = new ShuAnnotatedBody();
 		Object.assign(el, { content: "Anyone up for hiking this weekend?", mediaType: "text/plain", sourceId: "e1", sourceLabel: "Email", quoted: SHOWN });
 		el.annotations = [note("c-1", SHOWN.digest), note("c-2", "before")];
-		document.body.appendChild(el);
-		await el.updateComplete;
+		await mounted(el);
 		vi.advanceTimersByTime(80);
 		await el.updateComplete;
 		const cards = [...el.querySelectorAll(targetSelector(SHU_TARGETS["annotation-card"]))];
@@ -56,8 +56,7 @@ describe("shu-annotated-body's notes on an earlier text", () => {
 		el = new ShuAnnotatedBody();
 		Object.assign(el, { content: "Anyone up for a walk this weekend?", mediaType: "text/plain", sourceId: "e1", sourceLabel: "Email", quoted: SHOWN });
 		el.annotations = [note("c-2", "before")];
-		document.body.appendChild(el);
-		await el.updateComplete;
+		await mounted(el);
 		vi.advanceTimersByTime(80);
 		await el.updateComplete;
 		const stale = [...el.querySelectorAll(targetSelector(SHU_TARGETS["annotation-stale-note"]))];
@@ -70,8 +69,7 @@ describe("shu-annotated-body's notes on an earlier text", () => {
 		el = new ShuAnnotatedBody();
 		Object.assign(el, { content: "Anyone up for hiking this weekend?", mediaType: "text/plain", sourceId: "e1", sourceLabel: "Email", quoted: SHOWN });
 		el.annotations = [note("c-1", SHOWN.digest)];
-		document.body.appendChild(el);
-		await el.updateComplete;
+		await mounted(el);
 		expect(el.querySelector(targetSelector(SHU_TARGETS["annotation-stale-notes"]))).toBeNull();
 	});
 
@@ -81,8 +79,7 @@ describe("shu-annotated-body's notes on an earlier text", () => {
 		el = new ShuAnnotatedBody();
 		Object.assign(el, { content: "Anyone up for hiking this weekend?", sourceId: "e1", sourceLabel: "Email", quoted: SHOWN });
 		el.annotations = [{ ...note("c-1", SHOWN.digest), type }];
-		document.body.appendChild(el);
-		await el.updateComplete;
+		await mounted(el);
 		await vi.runAllTimersAsync();
 		await el.updateComplete;
 		expect(el.querySelector(".annotation-card-body")?.textContent.trim()).toBe("note c-1");
@@ -96,8 +93,7 @@ describe("shu-annotated-body's notes on an earlier text", () => {
 		const relation = { ...note("works-with", SHOWN.digest), type: "EntityRelation", rel: kind.rel, record: { predicate: "works with", confidence: 0.94 } };
 		const stale = { ...person, id: "removed", sourceDigest: "before", exact: "an earlier passage" };
 		Object.assign(el, { content: "Anyone up for hiking this weekend?", sourceId: "e1", sourceLabel: "Email", quoted: SHOWN, annotations: [person, relation, stale] });
-		document.body.appendChild(el);
-		await el.updateComplete;
+		await mounted(el);
 		vi.advanceTimersByTime(80);
 		await el.updateComplete;
 		expect(el.querySelector(".annotation-record")?.textContent).toContain("Person Carol");

@@ -52,7 +52,6 @@ describe("a thread without replies", () => {
 	});
 	afterEach(() => {
 		handle.teardown();
-		document.body.innerHTML = "";
 	});
 
 	const unrepliedRef = (view: ShuThreadColumn) => {
@@ -95,7 +94,6 @@ describe("a thread's edited record", () => {
 	});
 	afterEach(() => {
 		handle.teardown();
-		document.body.innerHTML = "";
 	});
 
 	it("shows that a record was edited, and when, where its type stamps an edit, and leaves a record that holds its first text unmarked", async () => {
@@ -131,7 +129,6 @@ describe("a thread card's sender", () => {
 	});
 	afterEach(() => {
 		handle.teardown();
-		document.body.innerHTML = "";
 	});
 
 	it("links the sender, the field its type declares with the attribution rel, in a row the virtualizer draws", async () => {
@@ -188,7 +185,6 @@ describe("a thread's stale cells", () => {
 	});
 	afterEach(() => {
 		handle.teardown();
-		document.body.innerHTML = "";
 	});
 
 	it("shows each stale cell's badge with the control that evaluates it again, and takes the edit call a cell offers as no edge", async () => {

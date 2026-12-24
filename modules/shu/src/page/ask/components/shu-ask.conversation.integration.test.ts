@@ -26,7 +26,7 @@ import { REFUSAL_CAUSE } from "@haibun/core/lib/domains/refusal.js";
 import { individualRemedy } from "@haibun/core/lib/domains/references.js";
 import { A_CATALOG, CHAT_STEP, MODEL_TYPE, RECORD_READ_STEP, answer, captureViewDrawer, chatDispatch, question, readBack } from "./chat-pane.test-fake.js";
 import type { TDriven as Driven } from "../../../test/driven-ask.js";
-import { DrivenStream, STREAM_ABORTED, setupShuTest, type TDispatch, type TShuTestHandle } from "../../../test/setup.js";
+import { DrivenStream, STREAM_ABORTED, setupShuTest, type TDispatch, type TShuTestHandle, mounted } from "../../../test/setup.js";
 import "../../components/shu-combobox.js";
 import { ShuActivityHistory } from "../../components/shu-activity-history.js";
 import { AS_BRANCH_OF_TURN, FORK_STARTS_BRANCH, ShuAsk, NEW_CONVERSATION, removeFileLabel } from "./shu-ask.js";
@@ -183,7 +183,6 @@ beforeEach(async () => {
 	sessionTurns = [readBack(RESTORED_TURN, undefined, [RESTORED_RECORD])];
 	pagePreferences().forget(SHU_TAG.ASK, "");
 	mergeHashParams({ [CONVERSATION_PARAM]: undefined, access: undefined }, HASH_WRITE.replacement);
-	document.body.innerHTML = "";
 });
 afterEach(() => {
 	drawer.dispose();
@@ -213,8 +212,7 @@ async function aPage(): Promise<{ pane: Driven; history: HTMLElement }> {
 async function aPane(): Promise<Driven> {
 	const pane = new ShuAsk() as unknown as Driven;
 	pane.setAttribute(SHU_ATTR.SHOW_CONTROLS, "");
-	document.body.appendChild(pane);
-	await pane.updateComplete;
+	await mounted(pane);
 	await settle();
 	return pane;
 }

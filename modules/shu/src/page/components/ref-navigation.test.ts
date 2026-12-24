@@ -89,7 +89,6 @@ describe("a link to a pane", () => {
 		afterEach(() => {
 			document.removeEventListener("click", followPaneLink, { capture: true });
 			vi.restoreAllMocks();
-			document.body.innerHTML = "";
 		});
 
 		/** A link inside a view's shadow root, as a column renders one, with the page following links. */

@@ -33,7 +33,7 @@ import {
 import { SHU_ATTR, SHU_EVENT, SHU_TAG } from "../../domains/elements.js";
 import type { TPaneOpen } from "../derivations/pane-kinds.js";
 import { ShuColumnPane } from "./shu-column-pane.js";
-import { clearStoredFields, reportedErrors, setupShuTest, storeFields } from "../../test/setup.js";
+import { clearStoredFields, reportedErrors, setupShuTest, storeFields, mounted } from "../../test/setup.js";
 import { pagePreferences } from "../root.js";
 import { shuBaseStyles } from "./styles.js";
 import { getPageTapAction, TAP_ACTION_EVENT } from "../controllers/tap-action-controller.js";
@@ -84,7 +84,6 @@ describe("ShuElement's concern", () => {
 		render(template, container);
 		return container.querySelector("shu-finalize-probe");
 	};
-	afterEach(() => document.body.replaceChildren());
 
 	it("is the CURIE its name states where its template doesn't state a page target on it", () => {
 		expect(rendered(html`<shu-finalize-probe></shu-finalize-probe>`)?.dataset.concern).toBe(concernOfElement("shu-finalize-probe"));
@@ -172,7 +171,6 @@ customElements.define("shu-persist-probe", PersistProbe);
 
 describe("ShuElement persistFields", () => {
 	beforeEach(() => {
-		document.body.replaceChildren();
 		clearStoredFields("shu-persist-probe");
 	});
 
@@ -552,15 +550,13 @@ describe("reading whether the hosting column is collapsed", () => {
 		if (!customElements.get("shu-wrapper-probe")) customElements.define("shu-wrapper-probe", Wrapper);
 	});
 
-	const mounted = async (): Promise<{ pane: ShuColumnPane; deep: Deep }> => {
-		document.body.innerHTML = "";
+	const deepInPane = async (): Promise<{ pane: ShuColumnPane; deep: Deep }> => {
 		const pane = new ShuColumnPane();
 		pane.setAttribute("label", "A");
 		pane.dataset.columnKey = "a";
 		const wrapper = document.createElement("shu-wrapper-probe") as Wrapper;
 		pane.appendChild(wrapper);
-		document.body.appendChild(pane);
-		await pane.updateComplete;
+		await mounted(pane);
 		await wrapper.updateComplete;
 		const deep = wrapper.shadowRoot?.querySelector("shu-deep-probe") as Deep;
 		await deep.updateComplete;
@@ -568,7 +564,7 @@ describe("reading whether the hosting column is collapsed", () => {
 	};
 
 	it("reaches a view nested inside another view's shadow root", async () => {
-		const { pane, deep } = await mounted();
+		const { pane, deep } = await deepInPane();
 		expect(deep.collapsed, "open to begin with").toBe(false);
 		pane.setMinimized(true);
 		await deep.updateComplete;
@@ -576,7 +572,7 @@ describe("reading whether the hosting column is collapsed", () => {
 	});
 
 	it("follows the column back open", async () => {
-		const { pane, deep } = await mounted();
+		const { pane, deep } = await deepInPane();
 		pane.setMinimized(true);
 		await deep.updateComplete;
 		pane.setMinimized(false);
@@ -585,22 +581,17 @@ describe("reading whether the hosting column is collapsed", () => {
 	});
 
 	it("returns open for a view outside a column, rather than throwing", async () => {
-		document.body.innerHTML = "";
-		const loose = document.createElement("shu-deep-probe") as Deep;
-		document.body.appendChild(loose);
-		await loose.updateComplete;
+		const loose = await mounted(document.createElement("shu-deep-probe") as Deep);
 		expect(loose.collapsed).toBe(false);
 	});
 });
 
 describe("findTapTarget", () => {
 	beforeEach(() => {
-		document.body.replaceChildren();
 		getPageTapAction().dispatch({ type: TAP_ACTION_EVENT.CLEAR });
 	});
 
 	afterEach(() => {
-		document.body.replaceChildren();
 		getPageTapAction().dispatch({ type: TAP_ACTION_EVENT.CLEAR });
 	});
 

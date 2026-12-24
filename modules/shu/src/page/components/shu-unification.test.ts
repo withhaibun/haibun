@@ -159,7 +159,6 @@ const openGoal = async (panel: ShuUnification, domain: string): Promise<void> =>
 describe("shu-unification", () => {
 	let handle: TShuTestHandle;
 	beforeEach(() => {
-		document.body.innerHTML = "";
 		handle = setupShuTest();
 		clearStoredFields(SHU_TAG.UNIFICATION);
 		// The view hash holds the deep link, which is module state: clear it the way the app does, or one test's

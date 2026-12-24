@@ -4,7 +4,7 @@
  * source doesn't write, and a soft line break keeps the line break the source writes rather than collapsing to a space. An image a
  * markdown image link names shows its bytes, read through the file the link names, as the page's one file reference shows them.
  */
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { html, render } from "lit";
 import { newPage, stepsShown } from "../../test/setup.js";
 import { catalogOf, declareRegistry, type TCatalogSpec } from "../../test/catalog-fixture.js";
@@ -60,10 +60,6 @@ const renderedHtml = async (text: string): Promise<string> => {
 };
 
 describe("a markdown text as its source writes it", () => {
-	afterEach(() => {
-		document.body.innerHTML = "";
-	});
-
 	it("keeps the punctuation against a code span, with no space the source doesn't write", async () => {
 		const shown = await renderedHtml("(`a`, `b`)");
 		expect(shown).toContain("<code>a</code>");
@@ -82,9 +78,6 @@ describe("a markdown text as its source writes it", () => {
 describe("a markdown text that names an image", () => {
 	beforeEach(() => {
 		fileReads.calls.length = 0;
-	});
-	afterEach(() => {
-		document.body.innerHTML = "";
 	});
 
 	it("shows the image the link names, read through the file it names", async () => {

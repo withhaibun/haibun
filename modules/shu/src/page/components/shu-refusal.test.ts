@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 import "./shu-refusal.js"; // the module defines the element
 import { callAgainSaid, callStepSaid, readAgainSaid, refusedByStatement, unnotedReadRefusal, type ShuRefusal } from "./shu-refusal.js";
 import { installRemedies } from "../root.js";
-import { newPage } from "../../test/setup.js";
+import { newPage, mounted } from "../../test/setup.js";
 import { SHU_TAG } from "../../domains/elements.js";
 import { OPEN_ADDRESS, READ_AGAIN_DO, readAgain, readPageAgain, type TPageRefusal, type TReadAgainCall } from "../domains/refusal.js";
 import { stepMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
@@ -24,12 +24,8 @@ const FAILED_CALL: TReadAgainCall = { method: stepMethodName("GraphSourceStepper
 const DEVICE_READ = "the actualities this device holds";
 
 /** A refusal view showing `refusal`. */
-async function shown(refusal: TPageRefusal): Promise<ShuRefusal> {
-	const view = document.createElement(SHU_TAG.REFUSAL) as ShuRefusal;
-	view.refusal = refusal;
-	document.body.appendChild(view);
-	await view.updateComplete;
-	return view;
+function shown(refusal: TPageRefusal): Promise<ShuRefusal> {
+	return mounted(document.createElement(SHU_TAG.REFUSAL) as ShuRefusal, { refusal });
 }
 const remedyOf = (view: ShuRefusal): HTMLElement | null => view.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["refusal-remedy"])) ?? null;
 
@@ -39,9 +35,6 @@ describe("<shu-refusal>", () => {
 		newPage();
 		reloads = 0;
 		installRemedies({ reloadPage: () => reloads++ });
-	});
-	afterEach(() => {
-		document.body.innerHTML = "";
 	});
 
 	it("shows the cause after the mark of its verdict, which a copy of the cause takes with it, for a refusal without a remedy", async () => {

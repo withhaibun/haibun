@@ -11,7 +11,7 @@ import { ShuIndexSummary } from "./shu-index-summary.js";
 import { SHU_EVENT, SPINE_SLOT } from "../../domains/elements.js";
 import { viewQuery } from "../controllers/view-query-controller.js";
 import { ShuColumnPane } from "./shu-column-pane.js";
-import { setupShuTest, type TShuTestHandle } from "../../test/setup.js";
+import { setupShuTest, type TShuTestHandle, mounted } from "../../test/setup.js";
 import { counted, countedTo, statedRecords } from "@haibun/core/lib/domains/hypermedia.js";
 
 /** A count stops at this ceiling and reports a floor. */
@@ -37,11 +37,9 @@ describe("the index's spine summary", () => {
 	afterEach(() => handle.teardown());
 	beforeEach(async () => {
 		handle = setupShuTest();
-		document.body.innerHTML = "";
 		searching("#?"); // the shared query outlives one test, so each starts without a search
 		summary = new ShuIndexSummary();
-		document.body.appendChild(summary);
-		await summary.updateComplete;
+		await mounted(summary);
 	});
 
 	// What a reader would see, and only that. jsdom doesn't have adoptedStyleSheets, so lit puts the component's CSS in a
@@ -107,7 +105,6 @@ describe("a spine view while its column is open", () => {
 	});
 
 	it("receives the index without rendering, and is current the moment the column collapses", async () => {
-		document.body.innerHTML = "";
 		const pane = new ShuColumnPane();
 		pane.setAttribute("label", "Index");
 		pane.dataset.columnKey = "query";
@@ -115,8 +112,7 @@ describe("a spine view while its column is open", () => {
 		summary.setAttribute("slot", SPINE_SLOT);
 		pane.appendChild(document.createElement("div"));
 		pane.appendChild(summary);
-		document.body.appendChild(pane);
-		await pane.updateComplete;
+		await mounted(pane);
 
 		searching("#?label=Person");
 		publish("shu-graph-query", { total: counted(42) });

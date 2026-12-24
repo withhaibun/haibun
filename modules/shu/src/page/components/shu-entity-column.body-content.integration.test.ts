@@ -29,7 +29,6 @@ if (typeof globalThis.requestAnimationFrame === "undefined") {
 
 // Each test removes its views and waits for the annotator's last redraw, so a redraw doesn't run once jsdom has ended.
 afterEach(async () => {
-	document.body.innerHTML = "";
 	await new Promise((resolve) => setTimeout(resolve, ANNOTATOR_SETTLE_MS));
 });
 

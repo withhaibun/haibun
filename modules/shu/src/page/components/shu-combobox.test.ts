@@ -5,7 +5,7 @@
  */
 import { describe, it, expect, afterEach } from "vitest";
 import { ShuCombobox } from "./shu-combobox.js";
-import { manualClock } from "../../test/setup.js";
+import { manualClock, mounted } from "../../test/setup.js";
 import { installClock } from "../root.js";
 import { endPage } from "../adapters/page-held.js";
 
@@ -17,10 +17,8 @@ const OPTIONS = [
 type TCombobox = ShuCombobox & { updateComplete: Promise<unknown>; options: typeof OPTIONS; value: string; shown: string };
 
 async function aCombobox(): Promise<TCombobox> {
-	document.body.innerHTML = "";
 	const combo = new ShuCombobox() as TCombobox;
-	document.body.append(combo);
-	await combo.updateComplete;
+	await mounted(combo);
 	combo.options = OPTIONS;
 	combo.value = "email-domain";
 	await combo.updateComplete;

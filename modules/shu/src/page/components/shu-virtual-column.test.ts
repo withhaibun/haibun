@@ -3,6 +3,7 @@
  * The column renders rows by index and draws a rail beside them. Where the source states a rail of its own, the column
  * draws that rail and hands a press back to the source: a window of a longer set is not the whole of it.
  */
+import { mounted } from "../../test/setup.js";
 import { describe, it, expect } from "vitest";
 import { html } from "lit";
 import type { WindowedSource } from "../derivations/windowed-source.js";
@@ -27,8 +28,7 @@ describe("a column whose rows are a window of something longer", () => {
 		column.renderRow = (i: number) => html`<div>${i}</div>`;
 		// The rail is what a column shows as a strip, from which a reader reads a long run.
 		column.spine = true;
-		document.body.append(column);
-		await column.updateComplete;
+		await mounted(column);
 		const rail = column.querySelector("shu-scrollbar") as (HTMLElement & { total: number; markers: Array<{ index: number; id: string }> }) | null;
 		expect(rail?.total, "the rail has the places the source states, not the rows this column holds").toBe(100);
 		expect(rail?.markers.map((m) => m.id).sort(), "what actuality marks and what this column holds, in actuality's places").toEqual(["held", "long ago"]);

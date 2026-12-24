@@ -6,7 +6,7 @@
 import "fake-indexeddb/auto";
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { A_CATALOG, CHAT_STEP, captureViewDrawer, chatDispatch } from "./chat-pane.test-fake.js";
-import { openReportingPage, setupShuTest, type TDispatch, type TShuTestHandle } from "../../../test/setup.js";
+import { openReportingPage, setupShuTest, type TDispatch, type TShuTestHandle, mounted } from "../../../test/setup.js";
 import "../../components/shu-combobox.js";
 import { ShuAsk } from "./shu-ask.js";
 import { ASSUMING_PARAM, RPC_METHOD, RUN_OR_ALLOW_LABEL, runRefusedLabel, SHU_ATTR, SHU_TAG } from "../../../domains/elements.js";
@@ -78,11 +78,9 @@ afterEach(() => {
 });
 
 async function anAsk(settings: boolean): Promise<ShuAsk> {
-	document.body.innerHTML = "";
 	const el = new ShuAsk();
 	if (settings) el.setAttribute(SHU_ATTR.SHOW_CONTROLS, "");
-	document.body.appendChild(el);
-	await el.updateComplete;
+	await mounted(el);
 	// The pane reads the steps, its catalog and its sessions as it opens, and draws as each read ends.
 	await new Promise((resolve) => setTimeout(resolve, 0));
 	await el.updateComplete;

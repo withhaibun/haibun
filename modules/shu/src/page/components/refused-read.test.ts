@@ -149,7 +149,6 @@ describe("a refused read", () => {
 	let handle: TShuTestHandle | undefined;
 	afterEach(() => {
 		handle?.teardown();
-		document.body.innerHTML = "";
 	});
 
 	beforeEach(() => {

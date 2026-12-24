@@ -21,7 +21,6 @@ const dimmed = (el: ShuEntityColumn): boolean => el.shadowRoot?.querySelector(".
 
 describe("an entity column's record after the time cursor", () => {
 	beforeEach(() => {
-		document.body.innerHTML = "";
 		timeCursor.set(null);
 		declareCatalog(buildConcernCatalog(mapDefinitionsToDomains([persistedTypeDefinition("Widget", { properties: { name: LinkRelations.NAME.rel } })], resolveOrigin), []));
 		if (!customElements.get("shu-spinner")) customElements.define("shu-spinner", class extends HTMLElement {});

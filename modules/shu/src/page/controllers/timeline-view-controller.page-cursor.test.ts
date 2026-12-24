@@ -4,6 +4,7 @@
  * every other view that tracks it, and a view opened at a moment (`data-snapshot-time`) shows that moment and doesn't
  * follow or move the page's cursor.
  */
+import { mounted } from "../../test/setup.js";
 import { describe, it, expect, beforeEach } from "vitest";
 import { html, type TemplateResult } from "lit";
 import * as z from "zod";
@@ -30,22 +31,20 @@ class TimeProbe extends ShuElement<typeof S> {
 }
 customElements.define("time-probe", TimeProbe);
 
-const mounted = async (pinnedAt?: string): Promise<TimeProbe> => {
+const aProbe = async (pinnedAt?: string): Promise<TimeProbe> => {
 	const el = document.createElement("time-probe") as TimeProbe;
 	if (pinnedAt !== undefined) el.setAttribute(SHU_ATTR.SNAPSHOT_TIME, pinnedAt);
-	document.body.appendChild(el);
-	await el.updateComplete;
+	await mounted(el);
 	return el;
 };
 
 describe("a view's place on the page's time cursor", () => {
 	beforeEach(() => {
-		document.body.innerHTML = "";
 		timeCursor.set(null);
 	});
 
 	it("moves with the page's cursor, which one view moves for every view that tracks it", async () => {
-		const [a, b] = [await mounted(), await mounted()];
+		const [a, b] = [await aProbe(), await aProbe()];
 		a.timeline.movePage(456);
 		await b.updateComplete;
 		expect(b.moves).toEqual([456]);
@@ -54,7 +53,7 @@ describe("a view's place on the page's time cursor", () => {
 	});
 
 	it("dims a record after the cursor and shows the records at or before it", async () => {
-		const view = await mounted();
+		const view = await aProbe();
 		view.timeline.movePage(100);
 		expect(view.timeline.isFuture(101)).toBe(true);
 		expect(view.timeline.isFuture(100)).toBe(false);
@@ -62,7 +61,7 @@ describe("a view's place on the page's time cursor", () => {
 	});
 
 	it("shows every record again once the cursor is cleared to the live edge", async () => {
-		const view = await mounted();
+		const view = await aProbe();
 		const records = [{ timestamp: 99 }, { timestamp: 100 }, { timestamp: 101 }];
 		view.timeline.movePage(99);
 		expect(view.timeline.shownBy(records)).toEqual([{ timestamp: 99 }]);
@@ -71,7 +70,7 @@ describe("a view's place on the page's time cursor", () => {
 	});
 
 	it("shows the moment a view is opened at, and doesn't follow or move the page's cursor", async () => {
-		const [pinned, live] = [await mounted("999"), await mounted()];
+		const [pinned, live] = [await aProbe("999"), await aProbe()];
 		expect(pinned.timeline.cursor).toBe(999);
 		live.timeline.movePage(123);
 		pinned.timeline.movePage(5);

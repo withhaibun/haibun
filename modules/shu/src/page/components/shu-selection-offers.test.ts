@@ -12,7 +12,7 @@ import { LinkRelations } from "@haibun/core/lib/domains/resources.js";
 import { buildConcernCatalog } from "@haibun/core/lib/domains/hypermedia.js";
 import { mapDefinitionsToDomains } from "@haibun/core/lib/domains/domains.js";
 import { resolveOrigin } from "@haibun/core/lib/adapters/source-files.js";
-import { persistedTypeDefinition, serveThePage, newPage, stepsShown, TestConduit } from "../../test/setup.js";
+import { persistedTypeDefinition, serveThePage, newPage, stepsShown, TestConduit, mounted } from "../../test/setup.js";
 import { declareCatalog, declareRegistry } from "../../test/catalog-fixture.js";
 import { installAuthority, installConduit } from "../root.js";
 import { authorityPort } from "../authority/controllers/page-authority-controller.js";
@@ -50,8 +50,7 @@ async function openColumn(): Promise<{ pane: ShuColumnPane; column: ShuFieldColu
 	pane.dataset.columnKey = "widget-x1";
 	const column = new ShuFieldColumn();
 	pane.appendChild(column);
-	document.body.appendChild(pane);
-	await pane.updateComplete;
+	await mounted(pane);
 	column.openProducts({ _type: WIDGET, _summary: "x1", id: "x1", name: PASSAGE });
 	await column.updateComplete;
 	return { pane, column };
@@ -106,7 +105,6 @@ describe("a column's offers on a selected passage", () => {
 	let followed: Array<{ method: string; params: Record<string, unknown> }>;
 
 	beforeEach(async () => {
-		document.body.innerHTML = "";
 		document.getSelection()?.removeAllRanges();
 		newPage();
 		serveThePage();
@@ -129,7 +127,6 @@ describe("a column's offers on a selected passage", () => {
 	});
 
 	afterEach(() => {
-		document.body.innerHTML = "";
 		document.getSelection()?.removeAllRanges();
 	});
 
@@ -259,8 +256,7 @@ describe("a column's offers on a selected passage", () => {
 		blank.dataset.columnKey = "nothing";
 		const empty = new ShuFieldColumn();
 		blank.appendChild(empty);
-		document.body.appendChild(blank);
-		await blank.updateComplete;
+		await mounted(blank);
 		empty.openProducts({ name: "another passage" });
 		await empty.updateComplete;
 		selectPassage(empty, "another passage");

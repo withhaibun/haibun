@@ -18,7 +18,7 @@ import { SCROLL_TO_INDEX } from "./shu-scrollbar.js";
 import type { WindowedSource } from "../derivations/windowed-source.js";
 import { html } from "lit";
 import { timeCursor } from "../controllers/page-cell-controller.js";
-import { newPage, rowsDrawn, setupShuTest, storeFields, type TShuTestHandle } from "../../test/setup.js";
+import { newPage, rowsDrawn, setupShuTest, storeFields, type TShuTestHandle, mounted } from "../../test/setup.js";
 import { PAGE_SETTING_KEY } from "../domains/settings.js";
 import { ACTUALITY_RELS, actualityStore, cachedGraphOver } from "../client-cache/actuality-store.test-fake.js";
 import { SHU_TAG } from "../../domains/elements.js";
@@ -295,13 +295,12 @@ describe("the virtual column over a paged source", () => {
 	};
 
 	it("as a strip that has never shown rows, a following column's rail is placed at the live edge, not at row one", async () => {
-		const col = document.createElement("shu-virtual-column") as ShuVirtualColumn;
-		col.source = spy(100);
-		col.follow = true;
-		col.spine = true;
-		col.renderRow = (_i, row) => html`<div class="r">${String(row)}</div>`;
-		document.body.appendChild(col);
-		await col.updateComplete;
+		const col = await mounted(document.createElement("shu-virtual-column") as ShuVirtualColumn, {
+			source: spy(100),
+			follow: true,
+			spine: true,
+			renderRow: (_i, row) => html`<div class="r">${String(row)}</div>`,
+		});
 		const rail = col.querySelector("shu-scrollbar") as unknown as { window: { first: number; visible: number }; total: number };
 		expect(rail.total).toBe(100);
 		expect(rail.window, "the last row: where a following column is").toEqual({ first: 99, visible: 1 });
@@ -326,8 +325,7 @@ describe("the virtual column over a paged source", () => {
 		col.renderRow = (_i, row) => html`<div class="r">${String(row)}</div>`;
 		const moves: Array<{ first: number; total: number }> = [];
 		col.addEventListener(WINDOW_CHANGED, (e) => moves.push((e as CustomEvent<{ first: number; total: number }>).detail));
-		document.body.appendChild(col);
-		await col.updateComplete;
+		await mounted(col);
 		src.requested.length = 0;
 		col.dispatchEvent(new CustomEvent(SCROLL_TO_INDEX, { detail: { index: 400, by: "press" }, bubbles: true, composed: true }));
 		await col.updateComplete;

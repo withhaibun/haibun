@@ -79,7 +79,6 @@ describe("what a page sends of a view that states many members", () => {
 
 describe("the harvest rejects a non-conformant summary with an error that names the view", () => {
 	beforeEach(() => {
-		document.body.innerHTML = "";
 		activePane.set(null);
 	});
 

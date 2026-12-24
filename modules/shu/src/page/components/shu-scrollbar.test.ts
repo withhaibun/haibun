@@ -4,6 +4,7 @@
  * last window), wheel paging, and event routing (a marker press seeks once, not also the rail). Thumb/rail drag needs
  * getBoundingClientRect and pointer capture, so it is covered in the browser e2e.
  */
+import { mounted } from "../../test/setup.js";
 import { describe, it, expect } from "vitest";
 import { ShuScrollbar, SCROLL_TO_INDEX } from "./shu-scrollbar.js";
 import { markerTopPx, type TScrollMarker, type TWindow } from "../derivations/rail.js";
@@ -17,8 +18,7 @@ async function mount(total: number, window: TWindow, markers: TScrollMarker[] = 
 	el.markers = markers;
 	const seeks: number[] = [];
 	el.addEventListener(SCROLL_TO_INDEX, (e) => seeks.push((e as CustomEvent<{ index: number }>).detail.index));
-	document.body.appendChild(el);
-	await el.updateComplete;
+	await mounted(el);
 	return { el, seeks };
 }
 
@@ -59,13 +59,12 @@ describe("shu-scrollbar interaction", () => {
 	});
 
 	it("showPosition=false hides the ordinal/total readout but keeps the marks", async () => {
-		const el = document.createElement("shu-scrollbar") as ShuScrollbar;
-		el.total = 1000;
-		el.window = { first: 100, visible: 20 };
-		el.markers = [{ index: 500, id: "m", icon: "📝", color: "#000" }];
-		el.showPosition = false;
-		document.body.appendChild(el);
-		await el.updateComplete;
+		const el = await mounted(document.createElement("shu-scrollbar") as ShuScrollbar, {
+			total: 1000,
+			window: { first: 100, visible: 20 },
+			markers: [{ index: 500, id: "m", icon: "📝", color: "#000" }],
+			showPosition: false,
+		});
 		// Without the numbers the glyphs still read as what they are: presses to the start and the end of actuality.
 		expect((el.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["scrollbar-pos-top"]))?.textContent ?? "").trim()).toBe("⤒");
 		expect((el.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["scrollbar-pos-bottom"]))?.textContent ?? "").trim()).toBe("⤓");
@@ -213,8 +212,7 @@ describe("the position glyphs are presses to actuality's edges", () => {
 		el.window = { first: 40, visible: 10 };
 		const seeks: Array<{ index: number; edge?: string }> = [];
 		el.addEventListener(SCROLL_TO_INDEX, (e) => seeks.push((e as CustomEvent<{ index: number; edge?: string }>).detail));
-		document.body.appendChild(el);
-		await el.updateComplete;
+		await mounted(el);
 		const root = el.shadowRoot as ShadowRoot;
 		(root.querySelector(targetSelector(SHU_TARGETS["scrollbar-pos-top"])) as HTMLElement).click();
 		(root.querySelector(targetSelector(SHU_TARGETS["scrollbar-pos-bottom"])) as HTMLElement).click();

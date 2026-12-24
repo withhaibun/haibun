@@ -10,7 +10,7 @@ import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
 import { SHU_TARGETS } from "../../../domains/concern-targets.js";
 import { SHU_ATTR, SHU_TAG } from "../../../domains/elements.js";
 import { catalogOf, declareRegistry } from "../../../test/catalog-fixture.js";
-import { setupShuTest, stepsShown, type TShuTestHandle } from "../../../test/setup.js";
+import { setupShuTest, stepsShown, type TShuTestHandle, mounted } from "../../../test/setup.js";
 import type { ShuRefusal } from "../../components/shu-refusal.js";
 import { SCENE_PARAM } from "../../derivations/address.js";
 import { CLUSTERED_READ } from "../domains/snapshot.js";
@@ -61,7 +61,6 @@ describe("the graph view's saved scenes", () => {
 		view = document.createElement(SHU_TAG.POLYMORPHIC_GRAPH_VIEW) as LitElement;
 	});
 	afterEach(() => {
-		document.body.innerHTML = "";
 		location.hash = "";
 		handle.teardown();
 	});
@@ -71,8 +70,7 @@ describe("the graph view's saved scenes", () => {
 	const offered = (): string[] => [...(drawn<HTMLSelectElement>(SHU_TARGETS["polymorphic-scene-picker"])?.options ?? [])].map(({ value }) => value).filter(Boolean);
 	const pressScenes = (): void => drawn<HTMLElement>(SHU_TARGETS["polymorphic-settings"]("scenes"))?.click();
 	const openScenes = async (): Promise<void> => {
-		document.body.append(view);
-		await view.updateComplete;
+		await mounted(view);
 		pressScenes();
 		await vi.waitFor(() => expect(drawn(SHU_TARGETS["polymorphic-scene-picker"])).not.toBeNull());
 	};

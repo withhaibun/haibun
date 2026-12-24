@@ -4,7 +4,7 @@
  * <shu-virtual-column> renders every row, which lets these cases read each card, its slots, the order of a thread, a collapsed
  * branch and the selection a press makes.
  */
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 import { rendererLoaded } from "../controllers/markdown-renderer-controller.js";
 import { newPage, rowsDrawn } from "../../test/setup.js";
 import type { ShuMarkdown } from "./shu-markdown.js";
@@ -86,7 +86,6 @@ describe("the records of the index as cards and threads", () => {
 		newPage();
 		declareRegistry({ steps: [], domains: {}, concerns: catalogOf({ types: [NOTE_LABEL] }), predicates: [] });
 	});
-	afterEach(() => document.body.replaceChildren());
 
 	it("presents each record it holds, by its type and id, and a card presents the record it shows", async () => {
 		const stream = await mount("cards", [note("a", []), note("bb", ["a"])]);

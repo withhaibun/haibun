@@ -171,7 +171,6 @@ describe("the page's panes", () => {
 	beforeEach(() => {
 		reloadPage();
 		activePane.set(null);
-		document.body.innerHTML = "";
 		// A case stands alone: the layout a file run earlier in this worker left in the page's cookies would otherwise
 		// restore its panes onto this page.
 		pagePreferences().forget(SHU_TAG.COLUMN_PANE, LAYOUT_KEY);

@@ -16,7 +16,6 @@ describe("dispatchAffordanceFromResponse", () => {
 	beforeEach(() => {
 		newPage();
 		activePane.set(null);
-		document.body.innerHTML = "";
 		installConduit(
 			new TestConduit(() => {
 				throw new Error("affordance-dispatch test: the conduit received a call, and this test doesn't define a fixture for one");

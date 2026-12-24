@@ -4,6 +4,7 @@
  * control offers every view the graph draws, a view that settles an option doesn't offer its control, and the actions stay on
  * the head with a settings icon for each group.
  */
+import { mounted } from "../../../test/setup.js";
 import { pageConcern, SHU_TARGETS } from "../../../domains/concern-targets.js";
 import { describe, expect, it } from "vitest";
 import { html, render } from "lit";
@@ -51,13 +52,14 @@ type TSettings = HTMLElement & {
 	forces: TViewForces;
 	offersGrouping: boolean;
 	groupByAxes: string[];
+	onChange: () => void;
+	onApplyScene: () => void;
+	onSaveScene: () => void;
 	updateComplete: Promise<boolean>;
 };
 
-async function settings(group: "layout" | "scenes", forces: TViewForces = {}, offersGrouping = forces.grouped === undefined): Promise<TSettings> {
-	document.body.innerHTML = "";
-	const el = document.createElement(SHU_TAG.POLYMORPHIC_SETTINGS) as TSettings;
-	Object.assign(el, {
+function settings(group: "layout" | "scenes", forces: TViewForces = {}, offersGrouping = forces.grouped === undefined): Promise<TSettings> {
+	return mounted(document.createElement(SHU_TAG.POLYMORPHIC_SETTINGS) as TSettings, {
 		group,
 		options: OPTIONS,
 		choices: VIEW_TYPES,
@@ -67,9 +69,6 @@ async function settings(group: "layout" | "scenes", forces: TViewForces = {}, of
 		onApplyScene: () => undefined,
 		onSaveScene: () => undefined,
 	});
-	document.body.append(el);
-	await el.updateComplete;
-	return el;
 }
 const shown = (root: ParentNode, ids: readonly string[]): string[] => ids.filter((id) => root.querySelector(targetSelector(id)) !== null);
 

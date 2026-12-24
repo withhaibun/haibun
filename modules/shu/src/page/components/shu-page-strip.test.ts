@@ -15,7 +15,7 @@ import { SHU_ATTR, SHU_TAG } from "../../domains/elements.js";
 import { appAccessLevel, selectAccessLevel } from "../controllers/view-query-controller.js";
 import { activePane, dockedPane, pageContext, pageDrawer, pageStatus, pageTrail, stripPanes } from "../controllers/page-cell-controller.js";
 import { openAuthority } from "../controllers/remedy-controller.js";
-import { carryAnActuality, setupShuTest, storeFields } from "../../test/setup.js";
+import { carryAnActuality, setupShuTest, storeFields, mounted } from "../../test/setup.js";
 import { resolveOrigin } from "@haibun/core/lib/adapters/source-files.js";
 import { SHU_TARGETS } from "../../domains/concern-targets.js";
 import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
@@ -24,11 +24,8 @@ type TStrip = InstanceType<typeof ShuPageStrip>;
 type TPane = InstanceType<typeof ShuColumnPane>;
 type TTrail = { state: { queryLabel: string; columns: string[]; activeIndex: number } };
 
-async function mountStrip(): Promise<TStrip> {
-	const strip = new ShuPageStrip();
-	document.body.appendChild(strip);
-	await strip.updateComplete;
-	return strip;
+function mountStrip(): Promise<TStrip> {
+	return mounted(new ShuPageStrip());
 }
 
 /** A pane docked along the bottom of the page, closed to its strip. */
@@ -37,8 +34,7 @@ async function mountDockedPane(): Promise<TPane> {
 	pane.setAttribute("label", "Actions");
 	pane.dataset.columnKey = "actions";
 	pane.setDocked(true);
-	document.body.appendChild(pane);
-	await pane.updateComplete;
+	await mounted(pane);
 	return pane;
 }
 
@@ -63,7 +59,6 @@ describe("the page strip", () => {
 		// The page is a record of actuality, and actuality doesn't declare an extension for the strip.
 		carryAnActuality();
 		declareCatalog(buildConcernCatalog(mapDefinitionsToDomains([], resolveOrigin), []));
-		document.body.innerHTML = "";
 		pageContext.set(null);
 		pageStatus.set("");
 		pageTrail.set("All");
@@ -71,7 +66,13 @@ describe("the page strip", () => {
 		activePane.set(null);
 		dockedPane.set(null);
 	});
-	afterEach(() => teardown());
+	afterEach(async () => {
+		// A docked pane that leaves the page changes what the strip draws, so the strip draws that before the page ends.
+		const pane = document.querySelector<TPane>(SHU_TAG.COLUMN_PANE);
+		pane?.remove();
+		if (pane) await settled(pane, document.querySelector(SHU_TAG.PAGE_STRIP) as TStrip);
+		teardown();
+	});
 
 	it("names the search, the strip's columns and the column the reader is on in its breadcrumb, and not a docked pane", async () => {
 		const strip = await mountStrip();

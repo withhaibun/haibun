@@ -58,7 +58,6 @@ describe("an action's view", () => {
 	});
 	afterEach(() => {
 		handle.teardown();
-		document.body.innerHTML = "";
 	});
 
 	const opened = async (action: string) => {

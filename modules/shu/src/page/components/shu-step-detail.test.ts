@@ -43,7 +43,6 @@ describe("shu-step-detail", () => {
 		time = manualClock(0);
 		installClock(time.clock);
 		variableCount = 1;
-		document.body.innerHTML = "";
 		installServedConduit("", requiredActionOf, heldOwnRootActions);
 		serveThePage();
 		stream = installCarriedEventStream();

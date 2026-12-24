@@ -37,7 +37,6 @@ beforeEach(newPage);
 afterEach(() => {
 	for (const corners of connected.splice(0)) corners.hostDisconnected();
 	pageDrawer.set(null);
-	document.body.innerHTML = "";
 	getPageTapAction().dispatch({ type: TAP_ACTION_EVENT.CLEAR });
 	vi.restoreAllMocks();
 });

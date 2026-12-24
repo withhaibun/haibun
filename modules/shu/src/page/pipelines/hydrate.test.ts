@@ -37,7 +37,6 @@ function setHydration(payload: unknown): void {
 describe("a page that carries a record of actuality doesn't have a site behind it", () => {
 	beforeEach(() => {
 		document.head.innerHTML = "";
-		document.body.innerHTML = "";
 	});
 
 	it("reports so where the page carries a record", () => {
@@ -113,7 +112,6 @@ describe("what the page's hydration element sends", () => {
 describe("what a deployment sets", () => {
 	beforeEach(() => {
 		document.head.innerHTML = "";
-		document.body.innerHTML = "";
 	});
 
 	it("returns the timings, the embedding page's origin and the rounds an ask starts with, as the deployment set them", () => {

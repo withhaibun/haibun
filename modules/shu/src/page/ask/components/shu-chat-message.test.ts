@@ -3,6 +3,7 @@
  * A chat message reads in the order its turn was made: what the response was made of comes before the response. A question
  * links to the records it carries, so a reader opens what was asked about from the message itself.
  */
+import { mounted } from "../../../test/setup.js";
 import { declareSpec } from "../../../test/catalog-fixture.js";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { anIndividual, aType } from "@haibun/core/lib/conversation/domains/context-patterns.js";
@@ -42,10 +43,7 @@ const SETTLED = {
 };
 
 async function rendered(message: Record<string, unknown>): Promise<ShuChatMessage> {
-	const el = new ShuChatMessage();
-	el.message = ChatMessageSchema.parse({ ...SETTLED, ...message });
-	document.body.appendChild(el);
-	await el.updateComplete;
+	const el = await mounted(new ShuChatMessage(), { message: ChatMessageSchema.parse({ ...SETTLED, ...message }) });
 	// The markdown renderer loads after the first render, and the message renders again once it has; await the load and
 	// that render, so a test asserts what a reader ends up seeing rather than what arrived first.
 	await rendererLoaded();
@@ -60,7 +58,6 @@ const carried = (el: HTMLElement) =>
 	}));
 
 beforeEach(() => {
-	document.body.innerHTML = "";
 	currentSubjectState.set(INITIAL_SUBJECT);
 	document.addEventListener("click", followPaneLink, { capture: true });
 });

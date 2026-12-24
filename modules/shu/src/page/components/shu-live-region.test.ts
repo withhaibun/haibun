@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { mounted } from "../../test/setup.js";
 import { describe, expect, it } from "vitest";
 import "./shu-live-region.js";
 import "./shu-refusal.js";
@@ -23,7 +24,6 @@ async function regions(): Promise<{ polite: ShuLiveRegion; assertive: ShuLiveReg
 
 describe("the page's live regions (review A5)", () => {
 	it("speak each announcement in the region of its politeness alone", async () => {
-		document.body.replaceChildren();
 		const { polite, assertive } = await regions();
 		announce({ text: "3 records arrived", politeness: POLITENESS.polite });
 		await polite.updateComplete;
@@ -31,7 +31,6 @@ describe("the page's live regions (review A5)", () => {
 	});
 
 	it("change the document at each announcement, so a reader speaks the same text again", async () => {
-		document.body.replaceChildren();
 		const { assertive } = await regions();
 		const spoken = async () => {
 			announce({ text: "the site refused the call", politeness: POLITENESS.assertive });
@@ -44,12 +43,8 @@ describe("the page's live regions (review A5)", () => {
 	});
 
 	it("speak a refusal at once as the page shows it", async () => {
-		document.body.replaceChildren();
 		const { assertive } = await regions();
-		const refusal = document.createElement(SHU_TAG.REFUSAL) as ShuRefusal;
-		refusal.refusal = { error: "the site refused the read" };
-		document.body.appendChild(refusal);
-		await refusal.updateComplete;
+		await mounted(document.createElement(SHU_TAG.REFUSAL) as ShuRefusal, { refusal: { error: "the site refused the read" } });
 		await assertive.updateComplete;
 		expect(assertive.state.text).toBe("the site refused the read");
 	});

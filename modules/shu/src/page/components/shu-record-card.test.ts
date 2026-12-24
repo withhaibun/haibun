@@ -5,14 +5,14 @@
  * filled. A waypoint's call takes the value in its open placeholder, with the time of the press. A count whose step the page doesn't
  * hold the action of is shown locked.
  */
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 import "./shu-record-card.js";
 import type { ShuRecordCard } from "./shu-record-card.js";
 import { statedCount, type TCardModel } from "../derivations/card-model.js";
 import { REPLIES_TALLY_LABEL } from "@haibun/core/lib/domains/hypermedia.js";
 import { expectedAccess, recordAccess } from "../derivations/access.js";
 import { Access } from "@haibun/core/lib/domains/resources.js";
-import { stepsShown, serveThePage, newPage, TestConduit, type TReportedToRun } from "../../test/setup.js";
+import { stepsShown, serveThePage, newPage, TestConduit, type TReportedToRun, mounted } from "../../test/setup.js";
 import { CLIENT_LOG_METHOD } from "../domains/page-calls.js";
 import { authorityPort } from "../authority/controllers/page-authority-controller.js";
 import { catalogOf, declareRegistry } from "../../test/catalog-fixture.js";
@@ -93,7 +93,6 @@ describe("a selected card's counts", () => {
 
 	beforeEach(() => {
 		newPage();
-		document.body.innerHTML = "";
 		serveThePage();
 		may = () => true;
 		installAuthority({ ...authorityPort(), may: (action: string) => may(action) });
@@ -146,15 +145,9 @@ describe("a selected card's counts", () => {
 		);
 		declareRegistry({ steps: listed.steps, domains: listed.domains, concerns: catalogOf({ types: [NOTE] }), predicates: [] });
 	});
-	afterEach(() => document.body.replaceChildren());
 
-	async function mount(model: TCardModel, selected: boolean): Promise<ShuRecordCard> {
-		const card = document.createElement("shu-record-card") as ShuRecordCard;
-		card.model = model;
-		card.selected = selected;
-		document.body.appendChild(card);
-		await card.updateComplete;
-		return card;
+	function mount(model: TCardModel, selected: boolean): Promise<ShuRecordCard> {
+		return mounted(document.createElement("shu-record-card") as ShuRecordCard, { model, selected });
 	}
 	/** The counts of a card, which its counts element shows. */
 	const countsOf = (card: ShuRecordCard) => card.shadowRoot?.querySelector(SHU_TAG.RECORD_COUNTS)?.shadowRoot;

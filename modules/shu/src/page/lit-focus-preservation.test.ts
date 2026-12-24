@@ -15,7 +15,6 @@ import { html, render } from "lit-html";
 describe("lit-html focus preservation", () => {
 	let host: HTMLElement;
 	beforeEach(() => {
-		document.body.innerHTML = "";
 		host = document.createElement("div");
 		document.body.appendChild(host);
 	});

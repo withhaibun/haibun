@@ -39,7 +39,6 @@ describe("the links of a record's body", () => {
 	beforeEach(() => {
 		newPage();
 		declareSpec(META);
-		document.body.innerHTML = "";
 	});
 
 	it("are each the page's link component, in the body the page renders, so each opens its target", async () => {

@@ -140,7 +140,6 @@ describe("shu-step-caller", () => {
 	let restore: (() => void) | undefined;
 	beforeEach(() => {
 		newPage();
-		document.body.innerHTML = "";
 		// The conduit reads through the `fetch` each test replaces; the carried event stream stands in for the SSE source.
 		installServedConduit("", requiredActionOf, heldOwnRootActions);
 		serveThePage();

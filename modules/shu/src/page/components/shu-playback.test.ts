@@ -12,7 +12,7 @@ import { ServerUnreachable } from "@haibun/core/lib/rpc-wire.js";
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import { ShuPlayback } from "./shu-playback.js";
 import { timeCursor } from "../controllers/page-cell-controller.js";
-import { setupShuTest } from "../../test/setup.js";
+import { setupShuTest, mounted } from "../../test/setup.js";
 import { ACTUALITY_RELS, actualityStore, cachedGraphOver } from "../client-cache/actuality-store.test-fake.js";
 import { SEQ_PATH_LABEL } from "@haibun/core/lib/domains/resources.js";
 import { currentActualityFeature, installGraph, readActualityFeature } from "../client-cache/controllers/device-controller.js";
@@ -52,10 +52,8 @@ const readingRecords = async (): Promise<() => void> => {
 
 /** A control that has seen a run between FIRST and LAST. */
 async function playing(): Promise<ShuPlayback> {
-	document.body.innerHTML = "";
 	timeCursor.set(null);
-	const el = document.body.appendChild(new ShuPlayback());
-	await el.updateComplete;
+	const el = await mounted(new ShuPlayback());
 	// Actuality's span comes from actuality sources the open views read: so actuality is read at a level (as an open monitor or
 	// document would read it), and its extent is what the control plays between.
 	await graphActualitySource("info", false).ready();
@@ -142,10 +140,8 @@ describe("playing through a run", () => {
 	});
 
 	it("doesn't set a cursor when an event hasn't happened yet, rather than playing an empty run", async () => {
-		document.body.innerHTML = "";
 		timeCursor.set(null);
-		const el = document.body.appendChild(new ShuPlayback());
-		await el.updateComplete;
+		const el = await mounted(new ShuPlayback());
 		await click(el, SHU_TARGETS["playback-play"]);
 		expect(timeCursor.get()).toBeNull();
 	});

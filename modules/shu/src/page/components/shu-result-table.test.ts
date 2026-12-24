@@ -11,7 +11,7 @@ import { referenceTo } from "@haibun/core/lib/records/domains/unit.js";
 import { beforeEach, describe, it, expect } from "vitest";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
 import "./shu-result-table.js"; // side-effect import runs the module so customElements.define registers the element
-import { newPage, rowsDrawn } from "../../test/setup.js";
+import { newPage, rowsDrawn, mounted } from "../../test/setup.js";
 import type { ShuResultTable } from "./shu-result-table.js";
 import { arrayWindowedSource } from "../derivations/windowed-source.js";
 import { GROUP_MARK, SHU_EVENT } from "../../domains/elements.js";
@@ -32,12 +32,8 @@ type Row = Record<string, unknown>;
 /** The address of what the table's rows count, which its total links. */
 const COLLECTION = "#?label=Person";
 
-async function mount(): Promise<ShuResultTable> {
-	const el = document.createElement("shu-result-table") as ShuResultTable;
-	el.collection = COLLECTION;
-	document.body.appendChild(el);
-	await el.updateComplete;
-	return el;
+function mount(): Promise<ShuResultTable> {
+	return mounted(document.createElement("shu-result-table") as ShuResultTable, { collection: COLLECTION });
 }
 
 const rows = (n: number, type = "Person"): Row[] => Array.from({ length: n }, (_, i) => ({ "@id": recordIri(type, String(i)), "@type": type, name: `n${i}`, age: i }));

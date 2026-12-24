@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { BADGE_STATE, stepDerivation } from "@haibun/core/lib/domains/state-badge.js";
 import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
 import { SHU_CONCERNS, SHU_TARGETS } from "../../domains/concern-targets.js";
-import { declaringSteps, setupShuTest, stepsShown, type TShuTestHandle } from "../../test/setup.js";
+import { declaringSteps, setupShuTest, stepsShown, type TShuTestHandle, mounted } from "../../test/setup.js";
 import { ASKING } from "../ask/components/chat-pane.test-fake.js";
 import { endPage } from "../adapters/page-held.js";
 import { getAvailableSteps } from "../controllers/registry-controller.js";
@@ -37,11 +37,7 @@ describe("a state badge's Discuss control", () => {
 	});
 	afterEach(() => handle.teardown());
 
-	const holder = async (): Promise<ABadgeHolder> => {
-		const el = document.body.appendChild(new ABadgeHolder());
-		await el.updateComplete;
-		return el;
-	};
+	const holder = (): Promise<ABadgeHolder> => mounted(new ABadgeHolder());
 
 	it("isn't shown where actuality offers no ask step", async () => {
 		offering = false;

@@ -414,6 +414,13 @@ export function makeEntityDispatch(over: {
 	};
 }
 
+/** Puts `view` in the document with the properties `stated` states, and returns it once it has drawn. The document is cleared after each test (`page-setup.ts`). */
+export async function mounted<T extends HTMLElement & { readonly updateComplete: Promise<unknown> }>(view: T, stated: Partial<T> = {}): Promise<T> {
+	document.body.append(Object.assign(view, stated));
+	await view.updateComplete;
+	return view;
+}
+
 /** A report the page sent actuality through the monitor's client-log step. */
 export type TReportedToRun = { level: THaibunLogLevel; source: string; message: string; attributes?: Record<string, unknown> };
 
@@ -510,6 +517,8 @@ export function setupShuTest(config: TShuTestConfig = {}): TShuTestHandle {
 		emit: (event) => eventStream.emit(event),
 		// A test stands in for a page: tearing it down ends the page, so what the page held is made afresh by the next.
 		teardown: () => {
+			// The views leave before the page ends, since a view that is still drawn reads what the page holds.
+			document.body.replaceChildren();
 			stopServingArtifacts();
 			eventStream.close();
 			endPage();

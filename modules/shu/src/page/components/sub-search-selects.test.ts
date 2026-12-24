@@ -11,7 +11,6 @@ const FOLDERS = ["Drafts", "Sent", "Inbox"];
 describe("a sub-search of several values", () => {
 	let reported: string[][];
 	beforeEach(() => {
-		document.body.innerHTML = "";
 		reported = [];
 		setSelectValues("Note", { folder: FOLDERS.map((value) => ({ value, label: value })) });
 	});

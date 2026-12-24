@@ -35,7 +35,6 @@ const refsIn = (root: ParentNode) => [...root.querySelectorAll("shu-ref")].map((
 
 beforeEach(() => {
 	declareSpec(META);
-	document.body.innerHTML = "";
 });
 
 describe("a field a type declares an edge", () => {

@@ -77,7 +77,6 @@ describe("a graph view's reads", () => {
 		await vi.waitFor(() => expect(view.subjects).toEqual(["a", "b"]));
 	});
 	afterEach(() => {
-		document.body.innerHTML = "";
 		handle.teardown();
 	});
 

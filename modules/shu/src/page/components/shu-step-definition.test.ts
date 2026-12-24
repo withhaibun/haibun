@@ -75,7 +75,6 @@ describe("a step's view", () => {
 	});
 	afterEach(() => {
 		handle.teardown();
-		document.body.innerHTML = "";
 	});
 
 	const opened = async (method: string) => {

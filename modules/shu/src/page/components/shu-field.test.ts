@@ -4,7 +4,7 @@
  * pressing a label does. The control is slotted from the light DOM, so a <label for> cannot reach it: these pin the
  * association that does work.
  */
-import { describe, it, expect, beforeEach } from "vitest";
+import { describe, it, expect } from "vitest";
 import "./shu-field.js";
 
 const flush = (): Promise<void> => new Promise((r) => setTimeout(r, 20));
@@ -20,10 +20,6 @@ async function field(label: string, control: HTMLElement, trailing = false): Pro
 }
 
 describe("shu-field names its control", () => {
-	beforeEach(() => {
-		document.body.innerHTML = "";
-	});
-
 	it("gives the control the field's name as its accessible name", async () => {
 		const box = document.createElement("input");
 		box.type = "checkbox";

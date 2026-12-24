@@ -22,7 +22,7 @@ import { ServerUnreachable } from "@haibun/core/lib/rpc-wire.js";
 import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
 import { readingActualityFeature } from "../client-cache/controllers/device-controller.js";
 import { declareFakeGraphPresenter, mountedPresenter, type FakeGraphPresenter } from "../../graph-presenter.test-fake.js";
-import { providedGraphScope, reportedErrors, setupShuTest, stepsShown, type TShuTestHandle } from "../../test/setup.js";
+import { providedGraphScope, reportedErrors, setupShuTest, stepsShown, type TShuTestHandle, mounted } from "../../test/setup.js";
 import { declareRegistry } from "../../test/catalog-fixture.js";
 import { followPaneRequests } from "../../test/pane-requests.js";
 import { offeredStep, offeredSteps, unknownGoal, type TOffered } from "../../test/unification-fixture.js";
@@ -92,7 +92,6 @@ describe("step domains", () => {
 	let served: () => TOffered;
 	afterEach(() => handle.teardown());
 	beforeEach(() => {
-		document.body.innerHTML = "";
 		served = () => mkSnap(1);
 		handle = setupShuTest({
 			dispatch: (method) => {
@@ -109,7 +108,7 @@ describe("step domains", () => {
 	});
 
 	/** Mounts a host whose read returns `offered`, and returns it once it holds the unification. */
-	const mounted = async (offered: TOffered = mkSnap(1)): Promise<StepDomainsHost> => {
+	const aHost = async (offered: TOffered = mkSnap(1)): Promise<StepDomainsHost> => {
 		served = () => offered;
 		const host = document.body.appendChild(new StepDomainsHost());
 		await vi.waitUntil(() => host.steps.unification !== null);
@@ -129,10 +128,7 @@ describe("step domains", () => {
 			reads++;
 			return mkSnap(1);
 		};
-		const host = new StepDomainsHost();
-		host.shown = false;
-		document.body.appendChild(host);
-		await host.updateComplete;
+		const host = await mounted(new StepDomainsHost(), { shown: false });
 		expect(reads, "a host that doesn't show the step domains doesn't read them").toBe(0);
 		host.shown = true;
 		host.steps.load();
@@ -160,7 +156,7 @@ describe("step domains", () => {
 	});
 
 	it("draws the chain in the site's graph presenter, in the element its host renders for it, with settings of its own", async () => {
-		const host = await mounted(snapshot({ forward: [offeredStep("S", "s", ["vc"])], goals: [unknownGoal("vc")] }));
+		const host = await aHost(snapshot({ forward: [offeredStep("S", "s", ["vc"])], goals: [unknownGoal("vc")] }));
 		const presenter = await presenterOf(host);
 		expect(presenter.parentElement).toBe(graphOf(host));
 		expect(presenter.hasAttribute("data-external")).toBe(true);
@@ -170,7 +166,7 @@ describe("step domains", () => {
 	});
 
 	it("opens the Unification view at a goal's domain a reader opens, keeps the click from its host, and refuses a node the chain doesn't hold", async () => {
-		const host = await mounted(snapshot({ forward: [offeredStep("S", "s", ["vc"])], goals: [unknownGoal("vc")] }));
+		const host = await aHost(snapshot({ forward: [offeredStep("S", "s", ["vc"])], goals: [unknownGoal("vc")] }));
 		const presenter = await presenterOf(host);
 		const opened = followPaneRequests();
 		let reachedHost = false;
@@ -188,7 +184,7 @@ describe("step domains", () => {
 	});
 
 	it("opens a domain that isn't a goal at its type's view", async () => {
-		const host = await mounted(mkSnap(1));
+		const host = await aHost(mkSnap(1));
 		const presenter = await presenterOf(host);
 		const opened = followPaneRequests();
 		presenter.openNode("d0");
@@ -197,7 +193,7 @@ describe("step domains", () => {
 	});
 
 	it("routes a node to the deep link it names, a feature's node to its declaration in a tab of its own, and refuses a node without a link", async () => {
-		const host = await mounted();
+		const host = await aHost();
 		const opened = followPaneRequests();
 		openChainNode(host, chainNode({ id: "vc", link: { href: "#?col=shu-unification&u-goal=vc" } }));
 		expect(PageHash.hashParam(UNIFICATION_PARAM.GOAL)).toBe("vc");
@@ -230,7 +226,7 @@ describe("step domains", () => {
 			evaluatedBy: null,
 			readRefusal: null,
 		};
-		const host = await mounted(snapshot({ ...mkSnap(2), waypoints: [waypoint] }));
+		const host = await aHost(snapshot({ ...mkSnap(2), waypoints: [waypoint] }));
 		const presenter = await presenterOf(host);
 		PageHash.mergeHashParams({ [UNIFICATION_PARAM.GOAL]: "d1" }, PageHash.HASH_WRITE.replacement);
 		expect(presenter.selected).toBe("d1");
@@ -248,7 +244,7 @@ describe("step domains", () => {
 	it("opens the step that produced a fact a reader opens in the graph, a field's fact included, without writing a goal deep link", async () => {
 		const whole = factIdOf({ actuality: ACTUALITY_FEATURE, path: [0, 1, 3, 2] });
 		const field = factIdOf({ actuality: ACTUALITY_FEATURE, path: [0, 1, 4] }, "issuer");
-		const host = await mounted(snapshot({ forward: [offeredStep("S", "s", ["issuer"])], satisfiedDomains: ["issuer"], satisfiedFacts: { issuer: [whole, field] } }));
+		const host = await aHost(snapshot({ forward: [offeredStep("S", "s", ["issuer"])], satisfiedDomains: ["issuer"], satisfiedFacts: { issuer: [whole, field] } }));
 		const presenter = await presenterOf(host);
 		const opened = followPaneRequests();
 		presenter.openNode(factNodeId(whole));
@@ -263,7 +259,7 @@ describe("step domains", () => {
 
 	it("lists what the unification's lint found above the graph, each step, domain and declaration a link to its view, and closes as its reader closes it", async () => {
 		const source = { package: "@haibun/example", path: "features/a.feature.ts", line: 3, href: "https://example.org/features/a.feature.ts#L3" };
-		const host = await mounted(
+		const host = await aHost(
 			snapshot({
 				findings: [
 					{ kind: LINT_FINDING.UNSUPPLIED_STEP, stepperName: "S", stepName: "s", inputDomain: "order" },

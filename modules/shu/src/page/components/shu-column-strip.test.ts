@@ -68,7 +68,6 @@ describe("shu-column-strip minimize", () => {
 	beforeEach(async () => {
 		clearStoredFields(SHU_TAG.COLUMN_PANE);
 		activePane.set(null);
-		document.body.innerHTML = "";
 		strip = new ShuColumnStrip();
 		document.body.appendChild(strip);
 		await (strip as unknown as { updateComplete: Promise<unknown> }).updateComplete;
@@ -121,7 +120,6 @@ describe("shu-column-strip activation invariant", () => {
 	beforeEach(async () => {
 		clearStoredFields(SHU_TAG.COLUMN_PANE);
 		activePane.set(null);
-		document.body.innerHTML = "";
 		strip = new ShuColumnStrip();
 		document.body.appendChild(strip);
 		await (strip as unknown as { updateComplete: Promise<unknown> }).updateComplete;
@@ -284,7 +282,6 @@ describe("the panes a strip publishes", () => {
 		clearStoredFields(SHU_TAG.COLUMN_PANE);
 		activePane.set(null);
 		stripPanes.set([]);
-		document.body.innerHTML = "";
 		strip = new ShuColumnStrip();
 		document.body.appendChild(strip);
 		await (strip as unknown as { updateComplete: Promise<unknown> }).updateComplete;
@@ -364,7 +361,6 @@ describe("the columns a maximize hides", () => {
 	const threeColumns = () => {
 		clearStoredFields(SHU_TAG.COLUMN_PANE);
 		activePane.set(null);
-		document.body.innerHTML = "";
 		const strip = new ShuColumnStrip();
 		document.body.appendChild(strip);
 		const panes = ["A", "B", "C"].map(makePane);
@@ -400,7 +396,6 @@ describe("which pane grows into the strip's leftover width", () => {
 	beforeEach(async () => {
 		clearStoredFields(SHU_TAG.COLUMN_PANE);
 		activePane.set(null);
-		document.body.innerHTML = "";
 		strip = new ShuColumnStrip();
 		document.body.appendChild(strip);
 		await (strip as unknown as { updateComplete: Promise<unknown> }).updateComplete;
@@ -443,7 +438,6 @@ describe("the active column's reading width", () => {
 	beforeEach(() => {
 		clearStoredFields(SHU_TAG.COLUMN_PANE);
 		activePane.set(null);
-		document.body.innerHTML = "";
 	});
 
 	function fiveColumns(): { strip: ShuColumnStrip; panes: ShuColumnPane[] } {

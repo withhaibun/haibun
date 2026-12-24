@@ -108,7 +108,6 @@ describe("shu-annotated-body's taggings and calls on a passage", () => {
 		await body.updateComplete;
 	});
 	afterEach(async () => {
-		document.body.replaceChildren();
 		await runAnnotatorRedraws();
 	});
 

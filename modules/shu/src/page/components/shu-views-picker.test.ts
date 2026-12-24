@@ -27,7 +27,6 @@ const rowsOf = (picker: ShuViewsPicker): HTMLElement[] => [...(picker.shadowRoot
 describe("the views a deployment offers", () => {
 	beforeEach(() => {
 		newPage();
-		document.body.innerHTML = "";
 	});
 
 	it("draws a row per view, named by the view that row opens", async () => {

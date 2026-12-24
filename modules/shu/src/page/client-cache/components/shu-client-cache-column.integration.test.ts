@@ -28,7 +28,7 @@ import {
 import { readAgainSaid } from "../../components/shu-refusal.js";
 import "../../components/shu-monitor-column.js";
 import { CLIENT_CACHE_SECTION, SHU_TAG } from "../../../domains/elements.js";
-import { clearStoredFields, setupShuTest, stepsShown, type TShuTestHandle } from "../../../test/setup.js";
+import { clearStoredFields, setupShuTest, stepsShown, type TShuTestHandle, mounted } from "../../../test/setup.js";
 import { pagePreferences } from "../../root.js";
 import { ACTUALITY_DOMAIN_DEFINITIONS, ACTUALITY_RELS, actualityStore, cachedGraphOver } from "../actuality-store.test-fake.js";
 import { timeCursor } from "../../controllers/page-cell-controller.js";
@@ -87,7 +87,6 @@ describe("the client cache view", () => {
 	afterEach(() => {
 		handle.teardown();
 		timeCursor.set(null);
-		document.body.innerHTML = "";
 	});
 
 	/** A view reading actuality at info, which is what this view reports on: the source, not whoever opened it. The view
@@ -107,8 +106,7 @@ describe("the client cache view", () => {
 	const text = (view: ShuClientCacheColumn): string => view.shadowRoot?.textContent.replace(/\s+/g, " ").trim() ?? "";
 
 	it("starts with compact diagnostics and restores only the sections the reader opened", async () => {
-		const view = document.body.appendChild(new ShuClientCacheColumn());
-		await view.updateComplete;
+		const view = await mounted(new ShuClientCacheColumn());
 		const sections = [...(view.shadowRoot?.querySelectorAll<HTMLDetailsElement>("details.shu-disclosure") ?? [])];
 		expect(sections).toHaveLength(8);
 		expect(sections.every((section) => !section.open)).toBe(true);
@@ -120,16 +118,14 @@ describe("the client cache view", () => {
 		await view.updateComplete;
 		pagePreferences().flush();
 		view.remove();
-		const reopened = document.body.appendChild(new ShuClientCacheColumn());
-		await reopened.updateComplete;
+		const reopened = await mounted(new ShuClientCacheColumn());
 		expect(reopened.shadowRoot?.querySelector<HTMLDetailsElement>(targetSelector(SHU_TARGETS["client-cache-section"](CLIENT_CACHE_SECTION.sources)))?.open).toBe(true);
 		expect(reopened.shadowRoot?.querySelector<HTMLDetailsElement>(targetSelector(SHU_TARGETS["client-cache-section"](CLIENT_CACHE_SECTION.graph)))?.open).toBe(false);
 	});
 
 	it("reports what it hasn't read as pending, never as absent", async () => {
 		installGraph(cachedGraphOver(actualityStore()));
-		const view = document.body.appendChild(new ShuClientCacheColumn());
-		await view.updateComplete; // before what the device holds has been read once
+		const view = await mounted(new ShuClientCacheColumn()); // before what the device holds has been read once
 		expect(text(view), "what this device holds has not been read yet, so the view doesn't make a claim about it").toContain(`Reading ${THE_HELD_ACTUALITIES}…`);
 		expect(text(view)).not.toContain(NO_ACTUALITY_STORED);
 		await settle();
@@ -270,7 +266,6 @@ describe("the graph the device holds", () => {
 	});
 	afterEach(() => {
 		handle.teardown();
-		document.body.innerHTML = "";
 	});
 
 	it("states how full each database's graph is, its bound, and how many quads it dropped to keep within it", async () => {
