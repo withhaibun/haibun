@@ -29,6 +29,7 @@ import { OBSCURED_VALUE, isSecretName } from "../../steps/domains/secrets.js";
 import { textOfQuotedTerm } from "../../steps/domains/quoted-term.js";
 import type { TSecrets } from "../../steps/ports.js";
 import { bracedName, namesInBraces } from "../../steps/derivations/named-vars.js";
+import { namesComputed, valueTerm } from "../../steps/domains/statement-ast.js";
 import { obscuredText } from "../../steps/derivations/obscured.js";
 import { accessBound, callAttribution, CALLER_KIND, callLevelOf, callStoreName, inCall, readingAsStated, writeBound, writesInFlight } from "../../domains/capability-context.js";
 import { fieldRefusal } from "../../domains/refusal-terms.js";
@@ -109,10 +110,16 @@ export const environmentVariableRefusal = (term: string): string => `the environ
 /** The issue of a parameter that names a secret where its caller isn't the instance's own feature. */
 export const SECRET_ISSUE = "a secret's value is given only to a step of a feature this instance runs";
 
-/** The refusal of the secret `name` to a caller that isn't the instance's own feature, which corrects the parameter of `featureStep` whose text names it. */
+/** The names a parameter's term can read: the term itself, each name in its braces, and each operand of the value term that an unquoted term states. */
+function namesRead({ term, origin }: TStepValue): string[] {
+	const computes = origin === Origin.quoted ? undefined : valueTerm(term);
+	return [term, ...namesInBraces(term).map(({ name }) => name), ...(computes === undefined ? [] : namesComputed(computes))];
+}
+
+/** The refusal of the secret `name` to a caller that isn't the instance's own feature, which corrects the parameter of `featureStep` that reads it. */
 function secretRefusal(name: string, featureStep: TFeatureStep | undefined): Error {
-	const naming = Object.entries(featureStep?.action.stepValuesMap ?? {}).find(([, { term }]) => term.includes(name));
-	const field = naming === undefined ? name : naming[0];
+	const reading = Object.entries(featureStep?.action.stepValuesMap ?? {}).find(([, value]) => namesRead(value).includes(name));
+	const field = reading === undefined ? name : reading[0];
 	return refusalError(fieldRefusal(field, SECRET_ISSUE), `${field} names the secret "${name}": ${SECRET_ISSUE}. State a value, or name a variable that isn't a secret.`);
 }
 

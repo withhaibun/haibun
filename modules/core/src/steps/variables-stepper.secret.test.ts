@@ -115,6 +115,7 @@ describe("a secret a caller names", () => {
 		["takes the value of a variable built from a secret", stating(`set taken to ${HELD}`), "value"],
 		["computes from a secret", stating(`set taken to ${NAMED} + 1`), "value"],
 		["fills a template from a secret", calling("compose", { what: "taken", template: `login {${SECRET_ENV}}` }), "template"],
+		["sets a variable whose name holds the secret's name", calling("compose", { what: `${SECRET_ENV}_note`, template: `login {${SECRET_ENV}}` }), "template"],
 		["compares a secret with a guess", calling("is", { what: SECRET_ENV, value: "a guess" }), "what"],
 		["looks for text in a secret", calling("contains", { what: HELD, text: "a guess" }), "what"],
 		["matches a pattern filled from a secret", calling("matches", { value: "a guess", pattern: `{${SECRET_ENV}}` }), "pattern"],

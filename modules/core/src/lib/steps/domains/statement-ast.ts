@@ -134,6 +134,13 @@ export function valueTerm(written: string): TValueTermExpr | undefined {
 	return after === undefined ? undefined : { kind: EXPR.next, value: operandOf(after) };
 }
 
+/** The names a value term reads: each operand that is a variable's name. */
+export function namesComputed(expr: TExpr): string[] {
+	if (expr.kind === EXPR.term) return [expr.text];
+	if (expr.kind === EXPR.next) return namesComputed(expr.value);
+	return expr.kind === EXPR.arithmetic ? [expr.left, expr.right].flatMap(namesComputed) : [];
+}
+
 /** Whether a literal operand states a number, which a line writes without quotes. */
 export const isNumberText = (text: string): boolean => NUMBER.test(text);
 

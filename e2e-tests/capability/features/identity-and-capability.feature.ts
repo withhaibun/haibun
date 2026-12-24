@@ -4,12 +4,17 @@ import Haibun from "@haibun/core/steps/haibun-stepper.js";
 import { RPC_ROUTE } from "@haibun/core/lib/rpc-wire.js";
 import { localOrigin } from "@haibun/core/lib/domains/local-origin.js";
 import { requiredModuleOption } from "@haibun/core/lib/held-module-options.js";
+import { REFUSAL_CAUSE } from "@haibun/core/lib/domains/refusal.js";
+import { WRITE_FILES_ACTION } from "@haibun/core/lib/domains/storage-port.js";
 import { WEB_SERVER } from "../../tests/backgrounds/int/web-server.feature.ts";
 
 const { feature, scenario } = withAction(new Haibun());
 
 const RPC = `${WEB_SERVER}${RPC_ROUTE}`;
 const MCP = `${localOrigin(Number(requiredModuleOption("HAIBUN_O_MCPSTEPPER_PORT")))}/mcp`;
+
+/** The parameters of a call that composes a text from the variable `name`. */
+const composing = (name: string) => JSON.stringify({ what: "sent", template: `sent {${name}}` });
 
 export const features: TKirejiExport = {
 	"Identity and capability authorization": [
@@ -36,6 +41,22 @@ export const features: TKirejiExport = {
 		`rpc call "TestServer-protectedRpcPing" to "${RPC}" signed by "ranger" for "TestServer:protected"`,
 		`rpc call "TestServer-protectedAdminRpcPing" to "${RPC}" signed by "ranger" for "TestServer:protected" is refused lacking "TestServer:admin"`,
 		`not that rpc call "TestServer-protectedRpcPing" to "${RPC}" signed by "stranger" for "TestServer:protected"`,
+
+		scenario({ scenario: "A call from outside isn't given a secret, whatever it may read" }),
+		`A password, a token or a key is an operating value of this instance, and not one of its private records. A feature this instance runs takes a secret as the value of a step's parameter. A caller from outside that holds the read of private records could send the value to a page or to another host, so its call is refused before a step takes the value. The refusal is the cause invalid, with the parameter to correct as its remedy, and it doesn't hold the secret. A variable that isn't a secret is given to the same caller.`,
+		'set harbourPassword to "low tide at the north pier"',
+		'set harbourName to "the north pier"',
+		'compose harbourLogin with "sign in with {harbourPassword}"',
+		'accept authority from "ranger" for "VariablesStepper:compose,Read:private"',
+		`rpc call "VariablesStepper-compose" to "${RPC}" with ${composing("harbourName")} signed by "ranger" for "VariablesStepper:compose"`,
+		`set secretRefusal from unknown whether rpc call "VariablesStepper-compose" to "${RPC}" with ${composing("harbourPassword")} signed by "ranger" for "VariablesStepper:compose"`,
+		`variable secretRefusal.cause is "${REFUSAL_CAUSE.invalid}"`,
+		'variable secretRefusal.field is "template"',
+
+		scenario({ scenario: "A step that also writes a file of the host states it, and a caller without that permission is refused before the step runs" }),
+		`A screenshot is a read of the page that also writes a file, so the step requires both actions, and its definition states them. The gate checks each before the step runs, so a refused call leaves no screenshot half made, and the refusal names the action the caller lacks.`,
+		'accept authority from "ranger" for "WebPlaywright:read,Read:private"',
+		`rpc call "WebPlaywright-takeScreenshotOf" to "${RPC}" with ${JSON.stringify({ what: "body", where: "ranger.png" })} signed by "ranger" for "WebPlaywright:read" is refused lacking "${WRITE_FILES_ACTION}"`,
 
 		scenario({ scenario: "The same gate enforces calls arriving over the Model Context Protocol (MCP)" }),
 		`The gate checks a capability the same way on every transport. The MCP endpoint is the tool interface an external agent uses. The endpoint verifies a request's proof against the whole request. That check includes the request's body. The endpoint runs each tool call in the request under the verified authority. The accepted holder holds a public read and the protected action. The steps shown to that holder for a text search include the protected tool. The gate refuses a call to that tool that doesn't present a proof. A call signed by that holder runs the tool. The gate still refuses the admin tool to that holder.`,
