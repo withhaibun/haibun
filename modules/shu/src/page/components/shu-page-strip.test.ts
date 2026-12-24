@@ -160,8 +160,10 @@ describe("the page strip", () => {
 		popover.showPopover = () => undefined;
 		control(strip, SHU_TARGETS["access-indicator"]).click();
 		await strip.updateComplete;
-		const permissions = strip.shadowRoot?.querySelector(SHU_TAG.PERMISSIONS) as HTMLElement & { onLevelChange: (level: string) => void };
-		permissions.onLevelChange(Access.public);
+		const choice = strip.shadowRoot?.querySelector(SHU_TAG.PERMISSIONS)?.shadowRoot?.querySelector<HTMLSelectElement>(targetSelector(SHU_TARGETS["read-level"]));
+		if (choice === null || choice === undefined) throw new Error("the access panel offers no choice of the level");
+		choice.value = Access.public;
+		choice.dispatchEvent(new Event("change"));
 		expect(appAccessLevel()).toBe(Access.public);
 		await strip.updateComplete;
 		expect(control(strip, SHU_TARGETS["access-indicator"]).textContent, "the indicator shows the level chosen").toContain(Access.public);

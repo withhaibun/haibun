@@ -18,15 +18,18 @@ import { ShuElement, type TLinkedData } from "./shu-element.js";
 import { disclosure, shuBaseStyles } from "./styles.js";
 import { PermissionsSchema } from "../../domains/schemas.js";
 import { AuthorityController, type TAuthority } from "../controllers/authority-controller.js";
-import { principalAddress } from "@haibun/core/lib/domains/resources.js";
+import { AccessQueryLevelSchema, principalAddress } from "@haibun/core/lib/domains/resources.js";
 import { actionRef, refTpl, recordRef } from "./shu-ref.js";
 import type { TRef } from "../derivations/markdown.js";
 import { levelsChosen } from "../derivations/access.js";
 import { LoadController } from "../controllers/load-controller.js";
+import { onHashChanged } from "../controllers/hash-controller.js";
+import { appAccessLevel, selectAccessLevel } from "../controllers/view-query-controller.js";
 import { loadTpl } from "./load-renders.js";
 import "./shu-page-key.js";
 import { AnnounceController } from "../controllers/announce-controller.js";
 import { POLITENESS } from "../../domains/announcement.js";
+import { optionTpl } from "./option.js";
 
 /** What the control of the level states of what a choice does. */
 const READ_LEVEL_TITLE = "Shows the records stored at exactly the chosen level. The actions this page holds limit which records it can read, whatever the choice.";
@@ -50,17 +53,10 @@ export class ShuPermissions extends ShuElement<typeof PermissionsSchema> {
 	/** The change requests that await the reader's decision, announced at once as they arrive. */
 	readonly #awaits = new AnnounceController(this, POLITENESS.assertive);
 
-	/** The level records are selected at and the ones on offer, owned by the host that reads them from the view hash. */
-	declare level: string;
-	declare levels: readonly string[];
-	declare onLevelChange: (level: string) => void;
 	static observedHtmlAttributes = [];
 
 	constructor() {
 		super(PermissionsSchema, { principalsOpen: false, actionsOpen: false });
-		this.level = "";
-		this.levels = [];
-		this.onLevelChange = () => undefined;
 	}
 
 	/** A reading of this deployment's authority is part of what a model reads, so it summarizes as what it shows. */
@@ -95,6 +91,7 @@ export class ShuPermissions extends ShuElement<typeof PermissionsSchema> {
 	];
 
 	protected onConnected(): void {
+		this.autoTeardown(onHashChanged(() => this.requestUpdate()));
 		void this.read();
 	}
 
@@ -121,8 +118,8 @@ export class ShuPermissions extends ShuElement<typeof PermissionsSchema> {
 		return html`
 			<div class="level">
 				<label for="read-level">Records stored at</label>
-				<select id="read-level" data-concern=${SHU_CONCERNS["read-level"]} title=${READ_LEVEL_TITLE} @change=${(e: Event) => this.onLevelChange((e.target as HTMLSelectElement).value)}>
-					${this.levels.map((l) => html`<option value=${l} ?selected=${l === this.level}>${levelsChosen(l)}</option>`)}
+				<select id="read-level" data-concern=${SHU_CONCERNS["read-level"]} title=${READ_LEVEL_TITLE} @change=${(e: Event) => selectAccessLevel(AccessQueryLevelSchema.parse((e.target as HTMLSelectElement).value))}>
+					${AccessQueryLevelSchema.options.map((level) => optionTpl(level, appAccessLevel(), levelsChosen(level)))}
 				</select>
 			</div>
 

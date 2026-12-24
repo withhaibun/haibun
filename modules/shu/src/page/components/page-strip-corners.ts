@@ -9,8 +9,7 @@ import { ARIA_PARTS } from "../../domains/aria.js";
 import { controlState, roleOf, labelledAs } from "./accessible-attributes.js";
 import { html, nothing, type ReactiveController, type TemplateResult } from "lit";
 import { customElementsHtml, safeHTML } from "../derivations/safe-html.js";
-import { AccessQueryLevelSchema } from "@haibun/core/lib/domains/resources.js";
-import { appAccessLevel, selectAccessLevel } from "../controllers/view-query-controller.js";
+import { appAccessLevel } from "../controllers/view-query-controller.js";
 import { AuthorityController } from "../controllers/authority-controller.js";
 import { PAGE_SETTINGS_TITLE, PERMISSIONS_SLOT, SHU_TAG, SHU_VIEW_TITLE } from "../../domains/elements.js";
 import { actualitySpan } from "../client-cache/controllers/actuality-controller.js";
@@ -330,13 +329,7 @@ export class PageStripCorners implements ReactiveController {
 								: this.#open === CORNER.COLUMN_ACTIONS
 									? this.#tapActionsTemplate(true)
 									: this.#open === CORNER.ACCESS
-										? html`<shu-permissions
-								.level=${appAccessLevel()}
-								.levels=${AccessQueryLevelSchema.options}
-								.awaiting=${this.#awaiting.count}
-								.awaitingRef=${this.#awaiting.ref}
-								.onLevelChange=${(level: string) => selectAccessLevel(AccessQueryLevelSchema.parse(level))}
-							></shu-permissions>`
+										? html`<shu-permissions .awaiting=${this.#awaiting.count} .awaitingRef=${this.#awaiting.ref}></shu-permissions>`
 										: nothing;
 		const extensions = safeHTML(customElementsHtml(getUiExtensionTags(PERMISSIONS_SLOT)));
 		// A manual popover, so it stays put on a press elsewhere; the dismiss rule above closes the pickers. The click does

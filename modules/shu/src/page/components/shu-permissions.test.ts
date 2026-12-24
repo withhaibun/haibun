@@ -14,6 +14,7 @@ import { ActionSchema } from "@haibun/core/lib/domains/actions.js";
 import { REF_DENOTES } from "@haibun/core/lib/domains/references.js";
 import { SHU_TARGETS } from "../../domains/concern-targets.js";
 import { Access, AccessQueryLevelSchema } from "@haibun/core/lib/domains/resources.js";
+import { appAccessLevel, selectAccessLevel } from "../controllers/view-query-controller.js";
 import { levelsChosen } from "../derivations/access.js";
 import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
 
@@ -78,16 +79,21 @@ describe("what a reader may do here", () => {
 		expect(row()?.querySelector(targetSelector(SHU_TARGETS["permissions-awaiting"]))?.getAttribute("text")).toBe("read them");
 	});
 
-	it("opens with the choice of the level in force, labelled as what it selects", async () => {
+	it("offers the choice of the level the page selects records at, and shows the level its address states, without a host that supplies either", async () => {
+		selectAccessLevel(Access.public);
 		const el = await mounted();
-		el.levels = AccessQueryLevelSchema.options;
-		el.level = Access.public;
-		el.requestUpdate();
+		const choice = el.shadowRoot?.querySelector<HTMLSelectElement>(targetSelector(SHU_TARGETS["read-level"]));
+		if (choice === null || choice === undefined) throw new Error("the panel offers no choice of the level");
+		expect(choice.labels[0]?.textContent.trim()).toBe("Records stored at");
+		expect([...choice.options].map((option) => option.text)).toEqual(AccessQueryLevelSchema.options.map(levelsChosen));
+		expect(choice.value).toBe(Access.public);
+		choice.value = Access.opened;
+		choice.dispatchEvent(new Event("change"));
+		expect(appAccessLevel(), "a choice writes the page's address").toBe(Access.opened);
 		await el.updateComplete;
-		const chosen = el.shadowRoot?.querySelector<HTMLSelectElement>(targetSelector(SHU_TARGETS["read-level"]));
-		expect(chosen?.labels[0]?.textContent.trim()).toBe("Records stored at");
-		expect(chosen?.value, "showing the one in force").toBe(Access.public);
-		expect([...(chosen?.options ?? [])].map((option) => option.text)).toEqual(AccessQueryLevelSchema.options.map(levelsChosen));
+		selectAccessLevel(Access.public);
+		await el.updateComplete;
+		expect(choice.value, "the panel shows the level the address states, whatever changed it").toBe(Access.public);
 	});
 
 	it("shows how many principals the deployment holds, and names each on request as a way to its record", async () => {
