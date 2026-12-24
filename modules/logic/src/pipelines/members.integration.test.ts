@@ -31,6 +31,7 @@ const typeOf = (persistedAs: string, type: string) =>
 			kind: z.string().optional(),
 			about: z.string().optional(),
 			cites: z.string().optional(),
+			by: z.string().optional(),
 			generatedAtTime: GeneratedAtTimeSchema,
 		}),
 		description: persistedAs,
@@ -40,7 +41,11 @@ const typeOf = (persistedAs: string, type: string) =>
 			id: "id",
 			accessLevel: Access.private,
 			properties: { id: LinkRelations.IDENTIFIER.rel, content: LinkRelations.CONTENT.rel, kind: LinkRelations.CONTEXT.rel },
-			edges: { about: { rel: LinkRelations.PART_OF.rel, range: STEP }, cites: { rel: LinkRelations.CONFORMS_TO.rel, range: STEP, reference: true } },
+			edges: {
+				about: { rel: LinkRelations.PART_OF.rel, range: STEP },
+				cites: { rel: LinkRelations.CONFORMS_TO.rel, range: STEP, reference: true },
+				by: { rel: LinkRelations.ATTRIBUTED_TO.rel, range: STEP },
+			},
 		},
 	});
 const definitions = [typeOf(STEP, PROV_ACTIVITY), typeOf(NOTE, PROV_ENTITY)];
@@ -67,9 +72,11 @@ const keyedOnly = (store: IQuadStore): IQuadStore =>
 				? (pattern: { subject?: unknown }) => (pattern.subject === undefined ? Promise.reject(new Error("a read of quads names a subject")) : target.query(pattern as never))
 				: Reflect.get(target, property, receiver),
 	});
-const entailed = async (expression: string) => entailedMembers(reasoner(), keyedOnly(await storeWith()), domains, UNSERVED_RECORDS, expression);
+const entailedIn = (store: IQuadStore, expression: string) => entailedMembers(reasoner(), keyedOnly(store), domains, UNSERVED_RECORDS, expression);
+const entailed = async (expression: string) => entailedIn(await storeWith(), expression);
 const members = async (expression: string) => (await entailed(expression)).members;
 const sorted = (found: { persistedAs: string; id: string }[]) => found.map(({ persistedAs, id }) => `${persistedAs}:${id}`).sort();
+const foundIn = (store: IQuadStore) => async (expression: string) => sorted((await entailedIn(store, expression)).members);
 
 describe("entailedMembers", () => {
 	it("reads each type's records in pages through the store's read of records, from a store that refuses reads without a key", { timeout: 30_000 }, async () => {
@@ -98,9 +105,19 @@ describe("entailedMembers", () => {
 	it("returns the records an existential reaches through a reference to a record the store doesn't hold, whose type the reference states", { timeout: 30_000 }, async () => {
 		const store = await storeWith();
 		await store.merge({ "@type": NOTE, "@id": "n2", cites: "unheld", generatedAtTime: "2026-07-01T00:00:00.000Z", accessLevel: Access.private });
-		const found = async (expression: string) => sorted((await entailedMembers(reasoner(), keyedOnly(store), domains, UNSERVED_RECORDS, expression)).members);
+		const found = foundIn(store);
 		expect(await found(`${LinkRelations.CONFORMS_TO.rel} some Step`)).toEqual(["Note:n2"]);
 		expect(await found(STEP), "a type's own members are the records the store holds").toEqual(["Step:s1", "Step:s2"]);
+	});
+
+	it("returns the records a relation reaches through an edge of a relation beneath it, in both directions, though the expression doesn't name their type", {
+		timeout: 30_000,
+	}, async () => {
+		const store = await storeWith();
+		await store.merge({ "@type": NOTE, "@id": "n2", by: "s1", generatedAtTime: "2026-07-01T00:00:00.000Z", accessLevel: Access.private });
+		const found = foundIn(store);
+		expect(await found(`${LinkRelations.FROM_ACTOR.rel} some Step`)).toEqual(["Note:n2"]);
+		expect(await found(`inverse ${LinkRelations.FROM_ACTOR.rel} some Note`)).toEqual(["Step:s1"]);
 	});
 
 	it("refuses a property the ontology doesn't hold, with the nearest", async () => {

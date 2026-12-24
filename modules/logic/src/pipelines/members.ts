@@ -91,7 +91,9 @@ function derivedBasis(domains: Record<string, TRegisteredDomain>): TQueryBasis {
 		return DataFactory.namedNode(iriIn(context, uri));
 	};
 	const parents = [...stated(CLASS_LABEL, ONTOLOGY_FIELD.classIri), ...stated(CLASS_LABEL, ONTOLOGY_FIELD.subClassOf)];
-	const supers = new Map([...Map.groupBy(parents, (q) => q.subject)].map(([subject, held]) => [subject, held.map((q) => String(q.object))]));
+	const parentsOfTerms = Map.groupBy([...parents, ...stated(PROPERTY_LABEL, ONTOLOGY_FIELD.subPropertyOf)], (q) => q.subject);
+	/** The immediate parents of each class and of each property. */
+	const supers = new Map([...parentsOfTerms].map(([subject, held]) => [subject, held.map((q) => String(q.object))]));
 	const classes = [...new Set([...stated(CLASS_LABEL, ONTOLOGY_FIELD.name).map(({ subject }) => subject), ...parents.map((q) => String(q.object))])];
 	const fieldOf = new Map(stated(PROPERTY_LABEL, ONTOLOGY_FIELD.field).map((q) => [q.subject, String(q.object)]));
 	const vocabulary: TVocabulary = {
@@ -113,8 +115,10 @@ function derivedBasis(domains: Record<string, TRegisteredDomain>): TQueryBasis {
 	const typesReached = (expression: TClassExpression): string[] => {
 		const { classes: named, properties, individuals } = namesOf(expression);
 		const iris = new Set(named.map((name) => iriIn(context, name)));
+		// An edge of a property beneath a named one is an edge of the named one, so the types it connects are read.
+		const beneath = [...propertyUri.keys()].filter((property) => properties.some((name) => ancestorsWith(property, supers).has(name)));
 		const connected = new Set([
-			...properties.flatMap((name) => [...declared(ONTOLOGY_FIELD.domain, name), ...declared(ONTOLOGY_FIELD.range, name)]),
+			...beneath.flatMap((name) => [...declared(ONTOLOGY_FIELD.domain, name), ...declared(ONTOLOGY_FIELD.range, name)]),
 			...individuals.map((address) => {
 				const record = recordOfCurie(address);
 				if (record === undefined) throw new Error(`the nominal lists ${address}, which isn't an individual's address. Write it as Type:id.`);
