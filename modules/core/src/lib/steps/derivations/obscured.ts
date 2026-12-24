@@ -2,7 +2,7 @@
  * An event with each secret value it states replaced by the obscured value. The events hub obscures an event once, so
  * every subscriber and every sink receives it obscured.
  */
-import { EVENT_KIND, type THaibunEvent } from "../../domains/protocol.js";
+import type { TEventKind, THaibunEvent } from "../../domains/protocol.js";
 import { OBSCURED_VALUE } from "../domains/secrets.js";
 
 /** The texts a secret value is written as: itself, as a form's body and an address encode it, and as JSON escapes it. */
@@ -22,36 +22,36 @@ function obscuring(secrets: readonly string[]): (text: string) => string {
 /** A text with each secret value it holds replaced by the obscured value. */
 export const obscuredText = (text: string, secrets: readonly string[]): string => obscuring(secrets)(text);
 
-/** A value with every text it holds obscured, at any depth of its lists and objects. */
+/** A value with every text it holds obscured, at any depth of its lists and objects. An object that states its own JSON, such as a URL, is read as
+ *  that JSON, which is what an event sends of it. */
 function obscuredValue(value: unknown, obscure: (text: string) => string): unknown {
 	if (typeof value === "string") return obscure(value);
 	if (Array.isArray(value)) return value.map((item) => obscuredValue(item, obscure));
-	if (typeof value === "object" && value !== null) return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, obscuredValue(item, obscure)]));
-	return value;
+	if (typeof value !== "object" || value === null) return value;
+	if ("toJSON" in value && typeof value.toJSON === "function") return obscuredValue(value.toJSON(), obscure);
+	return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, obscuredValue(item, obscure)]));
 }
 
-/** The fields of an artifact event that identify the artifact and address its file. Every other field states what the artifact holds. */
-// C-DECISION: an artifact's address isn't obscured, since a link to an obscured address doesn't open its file. A field added to an artifact is
-// obscured unless it is named here.
-const ARTIFACT_ADDRESS: readonly string[] = ["id", "level", "accessLevel", "kind", "artifactType", "mimetype", "path"];
+/** The fields of an event of the kind `Kind`. */
+type TFieldOf<Kind extends TEventKind, Event = Extract<THaibunEvent, { kind: Kind }>> = Event extends unknown ? keyof Event : never;
 
-/** An event with each secret value obscured in a log's message and its attributes, in a lifecycle event's line and error, since a step's
- *  line holds the values a call stated, and in what an artifact holds, such as the body of a request a page sent. An event of another kind
- *  is returned unchanged, as is every event while actuality doesn't hold a secret. */
+const NAMES_AN_EVENT = ["id", "source", "emitter", "level", "accessLevel", "kind"] as const;
+/** The fields that aren't obscured, by the event's kind: what names the event, what ran it, and what addresses a file or a stored thing. */
+// C-DECISION: an address isn't obscured, since a link to an obscured address doesn't open its file, and a feature's trace states store keys and digests
+// that a later run compares. Every other field is obscured, so a field added to an event is obscured unless it is named here.
+const KEPT: { [Kind in TEventKind]: readonly TFieldOf<Kind>[] } = {
+	lifecycle: [...NAMES_AN_EVENT, "type", "stage", "status", "verdict", "stepperName", "actionName", "featurePath", "featureSourcePath", "trace"],
+	log: NAMES_AN_EVENT,
+	artifact: [...NAMES_AN_EVENT, "artifactType", "mimetype", "path"],
+	control: [...NAMES_AN_EVENT, "signal"],
+	blip: [...NAMES_AN_EVENT, "name", "seqPath"],
+};
+
+/** An event with each secret value obscured in every field but those KEPT names for its kind. It is returned unchanged while actuality doesn't hold a
+ *  secret. */
 export function obscuredEvent(event: THaibunEvent, secrets: readonly string[]): THaibunEvent {
 	if (secrets.length === 0) return event;
 	const obscure = obscuring(secrets);
-	if (event.kind === EVENT_KIND.lifecycle) {
-		const { error } = event;
-		return {
-			...event,
-			...("in" in event && typeof event.in === "string" ? { in: obscure(event.in) } : {}),
-			...(error === undefined ? {} : { error: obscure(error) }),
-		} as THaibunEvent;
-	}
-	if (event.kind === EVENT_KIND.artifact)
-		return Object.fromEntries(Object.entries(event).map(([field, value]) => [field, ARTIFACT_ADDRESS.includes(field) ? value : obscuredValue(value, obscure)])) as THaibunEvent;
-	if (event.kind !== EVENT_KIND.log) return event;
-	const { attributes } = event;
-	return { ...event, message: obscure(event.message), ...(attributes === undefined ? {} : { attributes: obscuredValue(attributes, obscure) as typeof attributes }) };
+	const kept: readonly string[] = KEPT[event.kind];
+	return Object.fromEntries(Object.entries(event).map(([field, value]) => [field, kept.includes(field) ? value : obscuredValue(value, obscure)])) as THaibunEvent;
 }
