@@ -15,7 +15,7 @@ import { FEATURE_WAYPOINTS_LEVEL, FeatureWaypointsSchema } from "../domains/feat
 import Haibun from "../../../steps/haibun-stepper.js";
 import VariablesStepper from "../../../steps/variables-stepper.js";
 import WayfareStepper from "../../../steps/wayfare-stepper.js";
-import { featureWaypointsNode, featureWaypoints, holdsRelationsOf, statedSteps, unreachedWaypoints, waypointCycleRefusal, waypointCycles } from "./feature-waypoints.js";
+import { featureWaypointsNode, featureWaypoints, holdsRelationsOf, statedSteps, waypointCycleRefusal, waypointCycles } from "./feature-waypoints.js";
 import { OPEN_DECLARATION } from "../../transport/domains/rpc-wire.js";
 import type { TDeclaredLine } from "../../domains/source-link.js";
 import { itemAt } from "../../domains/item-at.js";
@@ -48,7 +48,7 @@ async function resolved(libraryLines: readonly string[], content: string) {
 		]),
 	);
 	const wayfare = steppers.find((stepper) => stepper instanceof WayfareStepper) as WayfareStepper;
-	return { world, feature, rules: wayfare.waypointRules() };
+	return { world, wayfare, feature, rules: wayfare.waypointRules() };
 }
 
 /** The waypoints of the feature `content` states, beside the library's rules. */
@@ -102,7 +102,14 @@ describe("a feature's waypoints", () => {
 		const line = "ensure variable lit is set";
 		const found = await reached(line);
 		expect(found.unreached).toEqual([line]);
-		expect(unreachedWaypoints(FEATURE, found)).toEqual([{ kind: LINT_FINDING.UNREACHED_WAYPOINT, feature: FEATURE, line }]);
+	});
+
+	it("has each unreached line of an actuality's features among the findings of its chain", async () => {
+		const line = "ensure variable lit is set";
+		const { wayfare, feature } = await resolved(["waypoint The room is lit with variable lit is set"], `ensure The room is lit\n${line}`);
+		if (feature === undefined) throw new Error("the Resolver didn't return the feature the test states after its library");
+		await wayfare.cycles.startActuality?.([feature]);
+		expect(wayfare.chainFindings([]).filter(({ kind }) => kind === LINT_FINDING.UNREACHED_WAYPOINT)).toEqual([{ kind: LINT_FINDING.UNREACHED_WAYPOINT, feature: FEATURE, line }]);
 	});
 
 	it("states its relations as the record of the feature's waypoints, which changes where a relation changes", () => {

@@ -67,9 +67,9 @@ import { declaredPathOf, refuseWaypointCycles } from "../lib/actuality/pipelines
 import {
 	chainLint,
 	featureEntries,
-	featureReach,
+	featuresReach,
 	heldFeatureWaypoints,
-	stepsStatedBy,
+	type TFeaturesReach,
 	waypointRelations,
 	writeUnheldFeatureWaypoints,
 } from "../lib/actuality/pipelines/feature-chain.js";
@@ -87,7 +87,6 @@ import { STANDING_QUERY_LABEL, standingQueryDomainDefinition } from "../lib/reco
 import { recordChange } from "../lib/steps/domains/contract.js";
 import { WRITE_VERB } from "../lib/records/domains/unit.js";
 import { AccessQuery } from "../lib/domains/access-levels.js";
-import type { TNode } from "../lib/records/domains/unit.js";
 import { OUTSIDE_ACTION } from "@haibun/core/lib/domains/vocabularies.js";
 import { MEDIA_TYPE } from "../lib/domains/media-types.js";
 
@@ -181,10 +180,8 @@ export class WayfareStepper extends AStepper implements IHasCycles {
 	// starts; the affordances read them from the store.
 	/** The feature that starts, and whether its waypoints' gate has been read: the gate reads after the feature's first line, which is its heading. */
 	private gate: { resolved: TResolvedFeature; read: boolean } | undefined;
-	/** The record of the waypoints each feature of this actuality reaches, read as the features load. */
-	private featureWaypoints: readonly TNode[] = [];
-	/** The method of each step the lines of this actuality's features and of the waypoints they apply state, read as the features load. */
-	private stated: ReadonlySet<string> = new Set();
+	/** What the lines of this actuality's features reach, read as the features load. */
+	private reached: TFeaturesReach = { records: [], unreached: [], stated: new Set() };
 
 	cycles: IStepperCycles = {
 		getConcerns: () => ({
@@ -204,9 +201,8 @@ export class WayfareStepper extends AStepper implements IHasCycles {
 		// starts, and the waypoints each feature reaches are read once there.
 		startActuality: (features) => {
 			this.refuseCycles();
-			this.stated = stepsStatedBy(features);
-			const at = recordTime(this.getWorld());
-			this.featureWaypoints = features.map((feature) => this.inScopeOf(feature.path, () => featureReach(this.getWorld(), feature, this.waypointRules(), at)));
+			const rulesOf = ({ path }: TResolvedFeature) => this.inScopeOf(path, () => this.waypointRules());
+			this.reached = featuresReach(this.getWorld(), features, rulesOf, recordTime(this.getWorld()));
 		},
 		// Writes the record of each feature's waypoints the store doesn't hold, and states each saved declaration again from its record once,
 		// as the first feature starts, so a read of every record doesn't grow each later feature's start with the records the store
@@ -214,7 +210,7 @@ export class WayfareStepper extends AStepper implements IHasCycles {
 		startFeature: async ({ resolvedFeature }) => {
 			this.feature = resolvedFeature.path;
 			this.gate = { resolved: resolvedFeature, read: false };
-			await writeUnheldFeatureWaypoints(this.getWorld().shared.getStore(), this.featureWaypoints);
+			await writeUnheldFeatureWaypoints(this.getWorld().shared.getStore(), this.reached.records);
 			if (this.savedStated) return;
 			this.savedStated = true;
 			const saved = await readUpTo(this.getWorld().shared.getStore(), { label: SAVED_DECLARATION_LABEL, accessLevel: AccessQuery.all }, MAX_PAGE_ROWS);
@@ -464,7 +460,7 @@ export class WayfareStepper extends AStepper implements IHasCycles {
 
 	/** Returns the chain lint's findings over `features`, the waypoint rules of every scope and the steps this actuality declares. */
 	chainFindings(features: readonly TFeatureEntry[]): TLintFinding[] {
-		return chainLint(this.getWorld(), features, this.parsedWaypoints(this.rules), this.steppers, this.stated);
+		return chainLint(this.getWorld(), features, this.parsedWaypoints(this.rules), this.steppers, this.reached);
 	}
 
 	/** The rule of each waypoint of `rules`, its lines parsed. */
