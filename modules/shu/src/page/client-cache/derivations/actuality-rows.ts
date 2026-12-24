@@ -3,7 +3,7 @@
  * order actuality put them, with what a step produced named on the row of the step a reader sees.
  */
 import { referencedName } from "@haibun/core/lib/records/domains/unit.js";
-import { HAIBUN_LOG_LEVELS, SUBSTEP_LEVEL, type THaibunLogLevel } from "@haibun/core/lib/domains/protocol.js";
+import { HAIBUN_LOG_LEVELS, SUBSTEP_LEVEL, type TActualityLevel, type THaibunLogLevel } from "@haibun/core/lib/domains/protocol.js";
 import { LOG_MESSAGE_FIELD, LOG_MESSAGE_LABEL, LogMessageSchema, logMessageDomainDefinition } from "@haibun/core/lib/domains/log-message.js";
 import { RUN_ARTIFACT_FIELD, RUN_ARTIFACT_LABEL, RunArtifactSchema, runArtifactDomainDefinition } from "@haibun/core/lib/domains/run-artifact.js";
 import {
@@ -39,6 +39,8 @@ export type TActualityRow = {
 	text: string;
 	/** What the step called: the stepper and the action within it. The text states the step's words; this states what ran. */
 	called?: string;
+	/** The level of actuality a step row's record is of: the actuality, a feature, a scenario or a step. */
+	actualityLevel?: TActualityLevel;
 	/** When this record was written, or last written again: the instant a reader following actuality reads what happened
 	 *  since. Absent on a record written before it was declared. */
 	recordedAt?: number;
@@ -189,7 +191,7 @@ function stepRow(held: Record<string, unknown>): TActualityRow {
 	const status = step[SEQ_PATH_FIELD.actionStatus];
 	const error = step[SEQ_PATH_FIELD.error];
 	const showed = step[SEQ_PATH_FIELD.showed];
-	const called = step[SEQ_PATH_FIELD.called];
+	const { [SEQ_PATH_FIELD.called]: called, [SEQ_PATH_FIELD.actualityLevel]: actualityLevel } = step;
 	return {
 		kind: "step",
 		record,
@@ -208,6 +210,7 @@ function stepRow(held: Record<string, unknown>): TActualityRow {
 		...(error === undefined ? {} : { error }),
 		...(showed === undefined ? {} : { showed }),
 		...(called === undefined ? {} : { called }),
+		...(actualityLevel === undefined ? {} : { actualityLevel }),
 	};
 }
 

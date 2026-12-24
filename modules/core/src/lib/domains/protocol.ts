@@ -131,16 +131,21 @@ export const HEADINGS: readonly string[] = [FEATURE_START, SCENARIO_START];
 /** The action of a step that declares `prose`: a line that is read and states no step. */
 export const PROSE_ACTION = "prose";
 
-/** The prefixes that declare a feature and a scenario in a feature's text. `declaredName` returns the name after a prefix. */
-const DECLARES = { feature: "Feature:", scenario: "Scenario:" } as const;
+/** The headings of a feature's text, by the action of the step whose line declares one: the line's prefix, and the heading's level. */
+const DECLARES: ReadonlyMap<string, { prefix: string; level: number }> = new Map([
+	[FEATURE_START, { prefix: "Feature:", level: 1 }],
+	[SCENARIO_START, { prefix: "Scenario:", level: 2 }],
+]);
 
-/** Returns whether a step declared a feature or a scenario. Each function checks the name of the action the step called, so
- *  a `feature` or `scenario` action of any stepper counts. */
-export const declaresFeature = (called: string | undefined): boolean => called?.endsWith(`.${FEATURE_START}`) === true;
-export const declaresScenario = (called: string | undefined): boolean => called?.endsWith(`.${SCENARIO_START}`) === true;
-
-/** Returns the name in a declaring step's text. The name is the trimmed text without its declaring prefix. */
-export const declaredName = (text: string, of: keyof typeof DECLARES): string => text.replace(new RegExp(`^${DECLARES[of]}\\s*`), "").trim();
+/** Returns the heading a step's line declares, with its name, which is the trimmed text after the prefix, or undefined for any other step. A
+ *  `feature` or `scenario` action of any stepper declares one. */
+export function headingOf({ actionName, in: line }: { actionName: string; in: string }): { name: string; title: string; level: number } | undefined {
+	const declares = DECLARES.get(actionName);
+	if (declares === undefined) return undefined;
+	const { prefix, level } = declares;
+	const name = line.replace(new RegExp(`^${prefix}\\s*`), "").trim();
+	return { name, title: `${prefix} ${name}`, level };
+}
 
 /** The status words, stated once. `pending` marks work that hasn't started, `running` work in progress, and `completed`,
  *  `failed`, `stopped` and `interrupted` how it ended. `stopped` marks work whose caller aborted it; a stop isn't a fault, so it

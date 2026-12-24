@@ -3,17 +3,9 @@
  * own level, and what a step produced carries the step that produced it.
  */
 import { calledParts, stepLine } from "@haibun/core/lib/seq-path.js";
-import { declaredName, declaresFeature, declaresScenario } from "@haibun/core/lib/domains/protocol.js";
+import { EVENT_TYPE } from "@haibun/core/lib/domains/protocol.js";
 import type { TEventRecord } from "../ports.js";
 import type { TActualityRow } from "./actuality-rows.js";
-
-/** What a step declared, where it declared one: a feature or a scenario is the step that named it, and a view titles it
- *  by the name that step carries rather than by a second announcement of the same thing. */
-function declared(row: TActualityRow): Record<string, unknown> {
-	if (declaresFeature(row.called)) return { type: "feature", featureName: declaredName(row.text, "feature") };
-	if (declaresScenario(row.called)) return { type: "scenario", scenarioName: declaredName(row.text, "scenario") };
-	return { type: "step" };
-}
 
 /** Which record a rendered row is: its type and its own name. A row shows a step's path, and what was logged under a step
  *  shows that step's, so without this a row of what an actuality logged reads as the step it was logged during, and a reader
@@ -54,7 +46,8 @@ function stepRecord(row: TActualityRow, seqPath: number[] | undefined): TEventRe
 	return {
 		id: row.step,
 		kind: "lifecycle",
-		...declared(row),
+		// What the record is of: the actuality, a feature, a scenario or a step.
+		type: row.actualityLevel ?? EVENT_TYPE.step,
 		level: row.level,
 		// The step's words, and what ran: a view shows the step's own words and states which action carried them out.
 		in: row.text,

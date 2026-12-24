@@ -2,85 +2,63 @@ import { describe, it, expect } from "vitest";
 import { generateDocumentMarkdown, headingAnchor, stepAncestors } from "./document-content.js";
 import { isResourceAddress, isWebAddress, pathSegment, segmentText, webOriginOf } from "./web-address.js";
 import type { THaibunEvent } from "./protocol.js";
-import { LOG_LEVEL_INFO, LifecycleEvent } from "./protocol.js";
+import { FEATURE_START, LOG_LEVEL_INFO, LifecycleEvent, PROSE_ACTION, SCENARIO_START } from "./protocol.js";
 import { itemAt } from "./item-at.js";
 
 /** The time of a run's first event, from which the markdown states each step's time. */
 const firstAt = (events: THaibunEvent[]): number => itemAt(events, 0).timestamp;
 
-function featureEvent(featurePath: string, featureName: string): THaibunEvent {
-	return {
-		id: "feat-1",
+/** The event of a line `text` that ran `actionName`. */
+const line = (actionName: string, text: string): THaibunEvent =>
+	({
+		id: "0.1.0.1",
 		timestamp: 1000,
 		source: "haibun",
 		level: "info",
 		kind: "lifecycle",
-		stage: "start",
-		type: "feature",
-		featurePath,
-		featureName,
-		status: "running",
-	} as unknown as THaibunEvent;
-}
-
-function scenarioEvent(scenarioName: string): THaibunEvent {
-	return {
-		id: "feat-1.scen-1",
-		timestamp: 2000,
-		source: "haibun",
-		level: "info",
-		kind: "lifecycle",
-		stage: "start",
-		type: "scenario",
-		scenarioName,
-		status: "running",
-	} as unknown as THaibunEvent;
-}
+		stage: "end",
+		type: "step",
+		status: "passed",
+		stepperName: "Haibun",
+		actionName,
+		in: text,
+	}) as unknown as THaibunEvent;
+const FEATURE_LINE = line(FEATURE_START, "Feature: Test Feature");
 
 describe("what a run logged is text", () => {
 	const said = (message: string): THaibunEvent => ({ id: "feat-1.1", timestamp: 3000, source: "haibun", level: "info", kind: "log", message }) as unknown as THaibunEvent;
-	const ran = (text: string): THaibunEvent =>
-		({
-			id: "feat-1.2",
-			timestamp: 4000,
-			source: "haibun",
-			level: "info",
-			kind: "lifecycle",
-			stage: "end",
-			type: "step",
-			status: "passed",
-			in: text,
-			actionName: "act",
-		}) as unknown as THaibunEvent;
 
 	it("places a message's markup as text, so what a run reported never becomes elements of the document", () => {
 		// A failure report quotes the elements it inspected. Placed as markup, those became a list item carrying a
 		// page target and three canvases the rendering library sized, which the next run found and pressed.
-		const events = [featureEvent("/f.feature", "F"), said(`saw <li data-concern="shu:views-picker-row">…</li> and <canvas class="a-canvas"></canvas>`)];
-		const { md } = generateDocumentMarkdown(events, LOG_LEVEL_INFO, firstAt(events));
+		const events = [FEATURE_LINE, said(`saw <li data-concern="shu:views-picker-row">…</li> and <canvas class="a-canvas"></canvas>`)];
+		const md = generateDocumentMarkdown(events, LOG_LEVEL_INFO, firstAt(events));
 		expect(md).not.toContain("<li data-concern");
 		expect(md).not.toContain("<canvas");
 		expect(md).toContain("&lt;li data-concern=&quot;shu:views-picker-row&quot;&gt;");
 	});
 
 	it("places a step's own text as text, since a step quotes markup to assert about it", () => {
-		const events = [featureEvent("/f.feature", "F"), ran('not that text at "/tmp/out.html" contains "<script>alert(1)</script>"')];
-		const { md } = generateDocumentMarkdown(events, LOG_LEVEL_INFO, firstAt(events));
+		const events = [FEATURE_LINE, line("act", 'not that text at "/tmp/out.html" contains "<script>alert(1)</script>"')];
+		const md = generateDocumentMarkdown(events, LOG_LEVEL_INFO, firstAt(events));
 		expect(md).not.toContain("<script>");
 		expect(md).toContain("&lt;script&gt;");
 	});
 });
 
 describe("generateDocumentMarkdown", () => {
-	it("renders Feature: with featureName", () => {
-		const events = [featureEvent("/path/to/test.feature", "Test Feature")];
-		const { md } = generateDocumentMarkdown(events, LOG_LEVEL_INFO, firstAt(events));
-		expect(md).toContain("# Feature: Test Feature");
-		expect(md).not.toContain("undefined");
+	it("renders the line that declares a feature or a scenario as its heading, and the record of either, which holds that line, as nothing", () => {
+		const levels = [
+			{ type: "feature", featurePath: "/features/test.feature", featureName: "/features/test" },
+			{ type: "scenario", scenarioName: "Create issuer identity" },
+		].map((level) => LifecycleEvent.parse({ id: "feat-1", timestamp: 1000, level: "info", kind: "lifecycle", stage: "start", status: "running", ...level }));
+		const drawn = generateDocumentMarkdown([...levels, FEATURE_LINE, line(SCENARIO_START, "Scenario: Create issuer identity")], LOG_LEVEL_INFO, 1000);
+		expect(drawn.match(/^#+ .*$/gm)).toEqual(["# Feature: Test Feature", "## Scenario: Create issuer identity"]);
+		expect(drawn).not.toContain("log-row");
 	});
 
 	it("stamps each heading with its own name, which is what a link to it can be written from", () => {
-		const md = generateDocumentMarkdown([featureEvent("/test", "Test"), scenarioEvent("5. Confirming the permit was stored")], "info", 1000).md;
+		const md = generateDocumentMarkdown([FEATURE_LINE, line(SCENARIO_START, "Scenario: 5. Confirming the permit was stored")], "info", 1000);
 		expect(md, "the name a feature author wrote, not the id assigned while running").toContain('data-heading="5-confirming-the-permit-was-stored"');
 		expect(md, "and a page target a feature can wait for, from the same name").toContain('data-concern="shu:doc-heading" data-concern-key="5-confirming-the-permit-was-stored"');
 	});
@@ -88,89 +66,6 @@ describe("generateDocumentMarkdown", () => {
 	it("names a heading by lower case, with every run of anything else one hyphen", () => {
 		expect(headingAnchor("8. The border checks the permit, and it passes")).toBe("8-the-border-checks-the-permit-and-it-passes");
 		expect(headingAnchor("  Trailing and leading  ")).toBe("trailing-and-leading");
-	});
-
-	it("renders Scenario: with scenarioName", () => {
-		const events = [featureEvent("/test", "Test"), scenarioEvent("Create issuer identity")];
-		const { md } = generateDocumentMarkdown(events, LOG_LEVEL_INFO, firstAt(events));
-		expect(md).toContain("## Scenario: Create issuer identity");
-		expect(md).not.toContain("undefined");
-	});
-
-	it("handles JSON-serialized events (SSE round-trip)", () => {
-		const raw = [
-			JSON.parse(
-				JSON.stringify({
-					id: "feat-1",
-					timestamp: 1000,
-					source: "haibun",
-					level: "info",
-					kind: "lifecycle",
-					stage: "start",
-					type: "feature",
-					featurePath: "/test.feature",
-					featureName: "My Feature",
-					status: "running",
-				}),
-			),
-			JSON.parse(
-				JSON.stringify({
-					id: "feat-1.scen-1",
-					timestamp: 2000,
-					source: "haibun",
-					level: "info",
-					kind: "lifecycle",
-					stage: "start",
-					type: "scenario",
-					scenarioName: "My Scenario",
-					status: "running",
-				}),
-			),
-		] as THaibunEvent[];
-		const { md } = generateDocumentMarkdown(raw, LOG_LEVEL_INFO, firstAt(raw));
-		expect(md).toContain("# Feature: My Feature");
-		expect(md).toContain("## Scenario: My Scenario");
-		expect(md).not.toContain("undefined");
-	});
-
-	it("handles events parsed through LifecycleEvent.parse()", () => {
-		const featureInput = {
-			id: "feat-1",
-			timestamp: 1000,
-			source: "haibun",
-			level: "info",
-			kind: "lifecycle",
-			stage: "start",
-			type: "feature",
-			featurePath: "/test.feature",
-			featureName: "My Feature",
-			status: "running",
-		};
-		const scenarioInput = {
-			id: "feat-1.scen-1",
-			timestamp: 2000,
-			source: "haibun",
-			level: "info",
-			kind: "lifecycle",
-			stage: "start",
-			type: "scenario",
-			scenarioName: "My Scenario",
-			status: "running",
-		};
-		const parsedFeature = LifecycleEvent.parse(featureInput);
-		const parsedScenario = LifecycleEvent.parse(scenarioInput);
-		// Simulate getEvents serialization, only specific fields are passed through
-		const serialized = [parsedFeature, parsedScenario].map(({ kind, level, timestamp, id, source, ...rest }) => {
-			const r = rest as Record<string, unknown>;
-			return { kind, level, timestamp, id, source, type: r.type, stage: r.stage, featurePath: r.featurePath, featureName: r.featureName, scenarioName: r.scenarioName };
-		}) as THaibunEvent[];
-		expect((serialized[0] as Record<string, unknown>).featureName).toBe("My Feature");
-		expect((serialized[1] as Record<string, unknown>).scenarioName).toBe("My Scenario");
-		const parsed = serialized;
-		const { md } = generateDocumentMarkdown(parsed, LOG_LEVEL_INFO, firstAt(parsed));
-		expect(md).toContain("# Feature: My Feature");
-		expect(md).toContain("## Scenario: My Scenario");
-		expect(md).not.toContain("undefined");
 	});
 
 	describe("a step's row holds the artifacts its rendered record carries", () => {
@@ -199,14 +94,14 @@ describe("generateDocumentMarkdown", () => {
 				[step([carried]), carried],
 				[carried, step([carried])],
 			]) {
-				const { md } = generateDocumentMarkdown(events, "log", firstAt(events));
+				const md = generateDocumentMarkdown(events, "log", firstAt(events));
 				expect(holders(md)).toEqual([`class="feature-artifacts" data-ids="${STEP}@0`]);
 			}
 		});
 
 		it("renders an artifact at its own place where a row doesn't carry it", () => {
 			const events = [step([]), shot as unknown as THaibunEvent];
-			const { md } = generateDocumentMarkdown(events, "log", firstAt(events));
+			const md = generateDocumentMarkdown(events, "log", firstAt(events));
 			expect(holders(md)).toEqual([`class="standalone-artifact" data-id="${STEP}@0`]);
 		});
 
@@ -264,21 +159,8 @@ describe("isWebAddress", () => {
 
 describe("prose step classification", () => {
 	it("renders a step with actionName: prose as prose even if its line starts with a lowercase letter", () => {
-		const proseStep: THaibunEvent = {
-			id: "feat-1.0.1",
-			timestamp: 3000,
-			source: "haibun",
-			level: "info",
-			kind: "lifecycle",
-			stage: "end",
-			type: "step",
-			status: "passed",
-			actionName: "prose",
-			stepperName: "Haibun",
-			in: "status lists are published by the issuer Coastal Fisheries Authority itself, so every check of one of its credentials requests the list from it.",
-		} as unknown as THaibunEvent;
-
-		const { md } = generateDocumentMarkdown([proseStep], LOG_LEVEL_INFO, 3000);
+		const said = "status lists are published by the issuer Coastal Fisheries Authority itself, so every check of one of its credentials requests the list from it.";
+		const md = generateDocumentMarkdown([line(PROSE_ACTION, said)], LOG_LEVEL_INFO, 1000);
 		expect(md).toContain('class="prose-block"');
 		expect(md).not.toContain("log-row");
 	});

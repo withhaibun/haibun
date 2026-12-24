@@ -62,8 +62,8 @@ function featureBeingRead(sources: ActualitySource[]): string {
 	for (const source of sources) {
 		for (const { from, to } of source.cachedRanges()) {
 			for (let i = from; i < Math.min(to, from + FEATURE_WITHIN_ROWS); i++) {
-				const row = source.rowAt(i) as { type?: string; featureName?: string } | undefined;
-				if (row?.type === EVENT_TYPE.feature && row.featureName) return row.featureName;
+				const row = source.rowAt(i);
+				if (row?.type === EVENT_TYPE.feature) return String(row.in);
 			}
 		}
 	}

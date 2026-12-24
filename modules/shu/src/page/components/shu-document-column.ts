@@ -156,7 +156,7 @@ export class ShuDocumentColumn extends ShuElement<typeof DocumentColumnSchema> {
 	summarizeForContext(): TLinkedData | null {
 		const events = this.#windowRows.map((r) => r.event) as unknown as THaibunEvent[];
 		if (events.length === 0) return null;
-		const { md } = generateDocumentMarkdown(events, this.state.level, this.#first);
+		const md = generateDocumentMarkdown(events, this.state.level, this.#first);
 		return { "@id": "view:document-log", "@type": AS_DOCUMENT, name: "actuality document shown in this column, as markdown", content: md };
 	}
 
@@ -246,7 +246,7 @@ export class ShuDocumentColumn extends ShuElement<typeof DocumentColumnSchema> {
 	 *  every page share one epoch. */
 	#buildRows(p: number, start: number, events: TEventRecord[]): TDocRow[] {
 		const typed = events as unknown as THaibunEvent[];
-		const html = renderRefBody(generateDocumentMarkdown(typed, this.state.level, this.#first).md, refContext);
+		const html = renderRefBody(generateDocumentMarkdown(typed, this.state.level, this.#first), refContext);
 		// The artifacts this page's step rows carry, and this page's artifacts that a row doesn't carry, by id.
 		const artifactsById = carriedArtifacts(typed);
 		for (const e of typed) if (e.kind === "artifact") artifactsById.set(e.id, e);
