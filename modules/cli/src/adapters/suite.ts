@@ -16,7 +16,8 @@ import { workspaceRoot } from "@haibun/core/lib/adapters/workspace-lib.js";
 import * as z from "zod";
 import { PROCESS_GRANT } from "@haibun/core/lib/steps/domains/stepper.js";
 import type { TPermission, TSuite } from "../ports.js";
-import { grantFlags, PERMISSION_FLAG, PERMITTED_OUTPUT } from "../domains/permission.js";
+import { grantFlags, PERMISSION_FLAG, PERMITTED_OUTPUT, type TPermittedOutput } from "../domains/permission.js";
+import { EVENTS_DESCRIPTOR, withEventsChannel } from "../domains/run.js";
 import { compileCacheDir } from "../domains/compile-cache.js";
 import { declaredPorts } from "../domains/listening-ports.js";
 
@@ -36,6 +37,12 @@ const exitOf = (child: ChildProcess, args: readonly string[]): Promise<number> =
 const INHERITED = "inherit";
 /** A child's stream that this process doesn't connect. */
 const IGNORED = "ignore";
+/** The streams of a permitted process by what it shows of its output. */
+const PERMITTED_STREAMS: Readonly<Record<TPermittedOutput, StdioOptions>> = {
+	[PERMITTED_OUTPUT.all]: INHERITED,
+	[PERMITTED_OUTPUT.supervised]: [INHERITED, INHERITED, INHERITED, EVENTS_DESCRIPTOR],
+	[PERMITTED_OUTPUT.errors]: [IGNORED, IGNORED, INHERITED],
+};
 
 /** What a report of a run's grants states: the process grants, or why they weren't read. */
 const GrantsReportSchema = z.union([z.object({ grants: z.array(z.enum(Object.values(PROCESS_GRANT))) }), z.object({ failure: z.string() })]);
@@ -84,10 +91,10 @@ export const permission: TPermission = {
 	},
 	// The host's shared temporary directory, where a tool or a feature writes by its name, beside the one TMPDIR names.
 	scratch: (env) => [...new Set([os.tmpdir(), SHARED_TMP])].concat(compileCacheDir(env, os.homedir())),
-	run: (args, grants, cwd, env, output) => {
+	run: (args, grants, cwd, given, output) => {
 		// The permitted process ends with this one, as every child this process starts does, so a launcher that ends it leaves its ports free.
-		const stdio: StdioOptions = output === PERMITTED_OUTPUT.all ? INHERITED : [IGNORED, IGNORED, INHERITED];
-		const child = spawn(process.execPath, [...grantFlags(grants), cliEntry(), ...args], { cwd, env, stdio });
+		const env = output === PERMITTED_OUTPUT.supervised ? withEventsChannel(given) : given;
+		const child = spawn(process.execPath, [...grantFlags(grants), cliEntry(), ...args], { cwd, env, stdio: PERMITTED_STREAMS[output] });
 		superviseChild(child);
 		return exitOf(child, args);
 	},

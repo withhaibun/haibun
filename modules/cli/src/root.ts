@@ -19,7 +19,7 @@ import { eventSink } from "@haibun/core/lib/steps/root.js";
 import { watchEventLoop } from "@haibun/core/lib/adapters/event-loop-watch.js";
 import { checkoutsOf, fileOfSource, isInstalledPlace, isTrackedPlace, sourcePathOfFile } from "@haibun/core/lib/adapters/source-files.js";
 import * as actualities from "./adapters/actualities.js";
-import { fileSystem, processes } from "./adapters/processes.js";
+import { fileSystem, processes, supervisorSink } from "./adapters/processes.js";
 import { permission, suiteLanes } from "./adapters/suite.js";
 import { recordsStore } from "./adapters/records-store.js";
 import { dockerContainers, runFile } from "./adapters/docker-containers.js";
@@ -51,6 +51,7 @@ export const cliPorts = (): TCliPorts => ({
 	recordStatesPorts: taskStatesPorts,
 	prompter: consolePrompter(),
 	events: eventSink(),
+	supervisorSink,
 	suite: suiteLanes,
 	recordsStore,
 	eventLoop: watchEventLoop,

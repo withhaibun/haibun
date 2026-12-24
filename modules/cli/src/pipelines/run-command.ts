@@ -8,7 +8,7 @@ import path from "node:path";
 import { parseEnv } from "node:util";
 import { namesPackage, type TSpecl } from "@haibun/core/lib/actuality.js";
 import type { TBase, TBaseOptions, TProtoOptions } from "@haibun/core/lib/world.js";
-import { CHECK_YES, NDJSON, STAY, STAY_ALWAYS } from "@haibun/core/lib/domains/protocol.js";
+import { CHECK_YES, STAY, STAY_ALWAYS } from "@haibun/core/lib/domains/protocol.js";
 import { basesFrom } from "@haibun/core/lib/domains/util.js";
 import { OPTION_RUN_POLICY, OPTION_DRY_RUN, parseRunPolicyArgs, parseRunPolicyOption, type TRunPolicyConfig } from "@haibun/core/run-policy/domains/run-policy.js";
 import { loadAndValidateRunPolicy } from "@haibun/core/run-policy/pipelines/policy-file.js";
@@ -241,10 +241,9 @@ export function runsRegardless(parsed: { statements: readonly string[] }, option
 	return verified ? undefined : UNTRACKED_DIRECTORY_NOT_RECORDED;
 }
 
-/** Returns whether a run's process writes its repository's store of records: a direct run of features that isn't a rehearsal. A run a
- *  supervisor starts writes its events as NDJSON for its supervisor, which writes them to the store, and a rehearsal writes nothing. */
-export const writesRecords = (parsed: { dryRun: boolean }, direct: string | undefined, options: TBaseOptions): boolean =>
-	direct !== undefined && options[NDJSON] !== true && !parsed.dryRun;
+/** Returns whether a run's process writes its repository's store of records: a direct run of features that isn't a rehearsal. A run
+ *  that is `supervised` writes its events to its supervisor, which writes them to the store, and a rehearsal writes nothing. */
+export const writesRecords = (parsed: { dryRun: boolean }, direct: string | undefined, supervised: boolean): boolean => direct !== undefined && !supervised && !parsed.dryRun;
 
 /** Returns whether the CLI reads the record of a group's last run before it runs the group. `--once` sets this for one
  *  run. `HAIBUN_ONCE` sets it for every run that inherits the environment. */

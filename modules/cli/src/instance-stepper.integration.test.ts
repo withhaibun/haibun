@@ -47,6 +47,7 @@ import { recordedOutcome } from "./pipelines/run-conditions.js";
 import { launchReadOf, OPTIONS_END, runCommandOf, runStartOf, VERIFICATION_HANDOFF } from "./pipelines/run-command.js";
 import { handedOver } from "./adapters/actualities.js";
 import { ownEvidencePorts, supervisorPorts } from "./root.js";
+import type { TSupervisedChild } from "./ports.js";
 import type { IQuadStore } from "@haibun/core/lib/steps/ports.js";
 import { execFileSync } from "node:child_process";
 import { gitEnv } from "@haibun/core/lib/adapters/listed-files.js";
@@ -76,7 +77,6 @@ import { HOLDER_KIND } from "@haibun/core/lib/domains/caveats.js";
 import { SEQ_PATH_EDGE, SEQ_PATH_FIELD } from "@haibun/core/lib/seq-path.js";
 import { ACTUALITY_LEVELS, RECORDED_STATUS, STATUS } from "@haibun/core/lib/domains/protocol.js";
 import { LEVEL_STATUS } from "@haibun/core/lib/actuality/domains/level-status.js";
-import type { ChildProcess } from "child_process";
 import { EventEmitter } from "node:events";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
 import { PassThrough } from "node:stream";
@@ -103,8 +103,18 @@ const ACCESS_DENIED = "ERR_ACCESS_DENIED";
 const recordOutcome = (v: TVerification, config: string, status: TFeatureRun["status"], store?: IQuadStore) =>
 	store === undefined ? recordRun(v, config, status, [{ path: FEATURE, status, steps: 1 }]) : recordRunIn(store, v, config, status, [{ path: FEATURE, status, steps: 1 }]);
 
-/** A child process for a test: an EventEmitter with `fields`, which emits what a test emits as a child process does. */
-const aChild = (fields: Record<string, unknown>): ChildProcess => Object.assign(new EventEmitter(), fields) as unknown as ChildProcess;
+/** A child process for a test: an EventEmitter with `fields` and streams a test writes to, which emits what a test emits as a child process does. */
+const aChild = (fields: Record<string, unknown>): TSupervisedChild =>
+	Object.assign(new EventEmitter(), {
+		stdout: new PassThrough(),
+		stderr: new PassThrough(),
+		events: new PassThrough(),
+		exitCode: null,
+		signalCode: null,
+		...fields,
+	}) as unknown as TSupervisedChild;
+/** A child process that has exited, each of whose streams has ended. */
+const anExitedChild = (): TSupervisedChild => aChild({ stdout: new PassThrough().end(), stderr: new PassThrough().end(), events: new PassThrough().end(), exitCode: 0 });
 
 /** The names of a held run's records: its key and its host. */
 const HELD_NAMING = { key: "1700000000000", hostId: 0 };
@@ -115,7 +125,7 @@ class SupervisorWithHeldRun extends InstanceStepper {
 	hold(run: string, said = "", ended: number | null = null, standing = false) {
 		// A held run replaces a forked run in these tests. Its EventEmitter child emits `exit` when the held run ends, as a
 		// child process does.
-		const child: ChildProcess = aChild({ exitCode: null, kill: () => child.emit("exit", null) });
+		const child: TSupervisedChild = aChild({ kill: () => child.emit("exit", null) });
 		const held: TRun = {
 			child,
 			tail: new RunTail(RUN_TAIL_CHARS),
@@ -131,8 +141,8 @@ class SupervisorWithHeldRun extends InstanceStepper {
 			writing: Promise.resolve(),
 		};
 		this.runs.set(run, held);
-		this.take(held, said);
-		return { say: (text: string) => this.take(held, text), end: (code: number) => this.endHeld(run, code) };
+		held.tail.append(said);
+		return { say: (text: string) => held.tail.append(text), sends: (events: string) => this.take(held, events), end: (code: number) => this.endHeld(run, code) };
 	}
 
 	private endHeld(run: string, code: number) {
@@ -238,9 +248,7 @@ describe("watching a run", () => {
 
 	it("gives each run a key later than every key before it, so the names of its records exist before its first event and don't collide", async () => {
 		const { dir, config } = aGroup();
-		vi.spyOn(supervisorPorts.processes, "forkCli").mockImplementation(() =>
-			aChild({ stdout: new PassThrough().end(), stderr: new PassThrough().end(), exitCode: 0, signalCode: null }),
-		);
+		vi.spyOn(supervisorPorts.processes, "forkCli").mockImplementation(anExitedChild);
 		const supervisor = stepper();
 		const keys: string[] = [];
 		for (const label of ["[one]", "[two]"]) {
@@ -275,8 +283,7 @@ describe("watching a run", () => {
 
 	it("starts one of two runs requested at once under one name, or past MAX_RUNNING, and takes neither for a start that is refused", async () => {
 		const { dir } = aGroup();
-		const child = () => aChild({ stdout: new PassThrough(), stderr: new PassThrough(), exitCode: null, signalCode: null });
-		const forked = vi.spyOn(supervisorPorts.processes, "forkCli").mockImplementation(child);
+		const forked = vi.spyOn(supervisorPorts.processes, "forkCli").mockImplementation(() => aChild({}));
 		const s = stepper();
 		s.getWorld().moduleOptions[getStepperOptionName(s, "MAX_RUNNING")] = "1";
 		const start = (run: string, from = "") =>
@@ -379,7 +386,7 @@ describe("a run of statements", () => {
 
 	it("starts one child from the config's directory, given each statement as one argument, and holds it as a run", async () => {
 		const { dir, config } = aGroup();
-		const forked = vi.spyOn(supervisorPorts.processes, "forkCli").mockImplementation(() => aChild({ stdout: new PassThrough(), stderr: new PassThrough() }));
+		const forked = vi.spyOn(supervisorPorts.processes, "forkCli").mockImplementation(() => aChild({}));
 		const supervisor = stepper();
 		expect(await stating(supervisor, dir)).toMatchObject({ ok: true, products: { run: "asked", where: dir, filter: "" } });
 		const [args, { cwd }] = itemAt(forked.mock.calls, 0);
@@ -485,31 +492,28 @@ describe("a suite's run of a config to its end", () => {
 	const LABEL = "[tests]";
 	const [ACTUALITY] = ACTUALITY_LEVELS;
 
-	/** Runs the group's config with `rest` to its end through a supervisor whose child writes `said` and exits with `code`, and returns
-	 *  the exit code, the supervisor, what it forked, and what it printed. A child whose `said` is a list writes each part to the output it names,
-	 *  once the part before it is read. */
+	/** Runs the group's config with `rest` to its end through a supervisor whose child writes each part of `said` to the stream it names, once
+	 *  the part before it is read, and exits with `code`, and returns the exit code, the supervisor, what it forked, and what it printed. */
 	const runToEnd = async (
 		rest: string[],
 		code: number,
-		said: string | (readonly ["stdout" | "stderr", string])[],
+		said: (readonly ["events" | "stdout" | "stderr", string])[],
 		shell: NodeJS.ProcessEnv = {},
 		recorded?: TFeatureRun["status"],
 	) => {
 		const { dir, config } = aGroup();
 		if (recorded !== undefined) await recordOutcome((await launchReadOf(runCommandOf([config], dir, fileSystem), {}, supervisorPorts)).verification as never, config, recorded);
-		const outputs = { stdout: new PassThrough(), stderr: new PassThrough() };
-		const { stdout, stderr } = outputs;
-		const child = aChild({ stdout, stderr, exitCode: null, signalCode: null });
+		const streams = { events: new PassThrough(), stdout: new PassThrough(), stderr: new PassThrough() };
+		const child = aChild(streams);
 		const forked = vi.spyOn(supervisorPorts.processes, "forkCli").mockImplementation(() => {
 			setImmediate(async () => {
-				for (const [output, text] of typeof said === "string" ? [["stdout", said] as const] : said) {
-					outputs[output].write(text);
+				for (const [stream, text] of said) {
+					streams[stream].write(text);
 					await new Promise((read) => setImmediate(read));
 				}
-				stdout.end();
-				stderr.end();
+				for (const stream of Object.values(streams)) stream.end();
 				child.emit("exit", code);
-				stdout.once("close", () => setImmediate(() => child.emit("close", code)));
+				streams.stdout.once("close", () => setImmediate(() => child.emit("close", code)));
 			});
 			return child;
 		});
@@ -523,16 +527,30 @@ describe("a suite's run of a config to its end", () => {
 	const ran = event({ id: ACTUALITY, type: ACTUALITY, stage: "start", status: LEVEL_STATUS.running, in: "/tests" });
 
 	it("forks a child whose steppers this process doesn't read, so the child's launcher states the error, and returns the child's exit", async () => {
-		const { ended, forked } = await runToEnd(["--with-steppers", "no-such-stepper"], 1, "the steppers weren't read\n");
+		const { ended, forked } = await runToEnd(["--with-steppers", "no-such-stepper"], 1, [["stdout", "the steppers weren't read\n"]]);
 		expect(forked).toHaveBeenCalledOnce();
 		expect(ended).toBe(1);
 	});
 
-	it("returns 0 from a child that exits 0, prints its prose marked with its label and not its events, and holds the records of its levels", async () => {
-		const { ended, supervisor, lines } = await runToEnd([], 0, `${ran}all passed\n`);
+	/** The records of the levels a supervisor's store holds. */
+	const levelsOf = async (supervisor: InstanceStepper) =>
+		await readUpTo(supervisor.getWorld().shared.getStore(), { accessLevel: AccessQuery.all, label: SEQ_PATH_LABEL }, MAX_PAGE_ROWS);
+
+	it("prints what a child writes to its standard output, and reads no event from it, since a step may write there what a page or a model stated", async () => {
+		const { ended, supervisor, lines } = await runToEnd([], 0, [["stdout", ran]]);
+		expect(ended).toBe(0);
+		expect(lines).toEqual([`${LABEL} ${ran}`]);
+		expect(await levelsOf(supervisor)).toEqual([]);
+	});
+
+	it("returns 0 from a child that exits 0, prints its output marked with its label and not its events, and holds the records of its levels", async () => {
+		const { ended, supervisor, lines } = await runToEnd([], 0, [
+			["events", ran],
+			["stdout", "all passed\n"],
+		]);
 		expect(ended).toBe(0);
 		expect(lines).toEqual([`${LABEL} all passed\n`]);
-		const records = await readUpTo(supervisor.getWorld().shared.getStore(), { accessLevel: AccessQuery.all, label: SEQ_PATH_LABEL }, MAX_PAGE_ROWS);
+		const records = await levelsOf(supervisor);
 		expect(
 			records.map((r) => r[SEQ_PATH_FIELD.stepText]),
 			"the supervisor's store holds the child's actuality",
@@ -544,55 +562,54 @@ describe("a suite's run of a config to its end", () => {
 			event({ id: "feat-1", type: "feature", stage: "start", status: LEVEL_STATUS.running, featurePath: FEATURE, featureName: "a" }) +
 			event({ id: "feat-1", type: "feature", stage: "end", status: LEVEL_STATUS.completed, featurePath: FEATURE, featureName: "a" }) +
 			event({ id: ACTUALITY, type: ACTUALITY, stage: "end", status: LEVEL_STATUS.completed });
-		const { ended: exit, supervisor } = await runToEnd([], 0, `${ran}${ended}`, {}, STATUS.completed);
+		const { ended: exit, supervisor } = await runToEnd([], 0, [["events", `${ran}${ended}`]], {}, STATUS.completed);
 		expect(exit).toBe(0);
-		const records = await readUpTo(supervisor.getWorld().shared.getStore(), { accessLevel: AccessQuery.all, label: SEQ_PATH_LABEL }, MAX_PAGE_ROWS);
+		const records = await levelsOf(supervisor);
 		const actuality = records.find((record) => record[SEQ_PATH_FIELD.actualityLevel] === ACTUALITY);
 		expect(JSON.parse(String(actuality?.[SEQ_PATH_FIELD.digest]))).toHaveProperty("sources");
 	});
 
-	it("reads an event whole where the child's error output arrives between two parts of its line, so the step that failed is recorded", async () => {
+	it("reads an event whole where it arrives in two parts, so the step that failed is recorded", async () => {
 		const FAILED = "1.1.1.1";
 		const step = { id: FAILED, ...STEP, in: "the page shows a total" };
 		const feature = { id: "feat-1", type: "feature", featurePath: FEATURE, featureName: "a" };
 		const started = `${ran}${event({ ...feature, stage: "start", status: LEVEL_STATUS.running })}${event({ ...step, stage: "start", status: STATUS.running })}`;
 		const ended = event({ ...step, stage: "end", status: STATUS.failed, verdict: "refuted", error: "no total" });
 		const { ended: exit, supervisor } = await runToEnd([], 1, [
-			["stdout", started.slice(0, -20)],
-			["stderr", "a browser's warning\n"],
-			["stdout", `${started.slice(-20)}${ended}`],
+			["events", started.slice(0, -20)],
+			["events", `${started.slice(-20)}${ended}`],
 		]);
 		expect(exit).toBe(1);
-		const records = await readUpTo(supervisor.getWorld().shared.getStore(), { accessLevel: AccessQuery.all, label: SEQ_PATH_LABEL }, MAX_PAGE_ROWS);
+		const records = await levelsOf(supervisor);
 		expect(records.find((record) => record[SEQ_PATH_FIELD.stepText] === step.in)).toMatchObject({ [SEQ_PATH_FIELD.error]: "no total" });
 	});
 
 	it("fails with the reason where the child writes an event that doesn't read, and the supervisor continues", async () => {
 		const unstarted = event({ id: "1.1.1.1", ...STEP, in: "the page shows a total", stage: "end", status: STATUS.failed, verdict: "refuted", error: "no total" });
 		const said = vi.spyOn(console, "error").mockImplementation(() => undefined);
-		expect((await runToEnd([], 0, `${ran}${unstarted}`)).ended, "a child that exits 0 with an event that doesn't read").toBe(1);
+		expect((await runToEnd([], 0, [["events", `${ran}${unstarted}`]])).ended, "a child that exits 0 with an event that doesn't read").toBe(1);
 		expect(said).toHaveBeenCalledWith(expect.stringContaining(lineNotStartedRefusal("1.1.1.1")));
 	});
 
 	it("prints a line for the config as it ends, with the time it took", async () => {
 		const info = vi.spyOn(console, "info").mockImplementation(() => undefined);
-		await runToEnd([], 0, `${ran}all passed\n`);
+		await runToEnd([], 0, [["events", ran]]);
 		expect(info).toHaveBeenCalledWith(expect.stringMatching(/^\[tests\] \S+ \d+ features ran, 0 steps failed, exit 0, its process took \d+\.\d s$/));
 	});
 
 	it("returns 1 from a child that exits 1", async () => {
-		expect((await runToEnd([], 1, "a feature failed\n")).ended).toBe(1);
+		expect((await runToEnd([], 1, [["stdout", "a feature failed\n"]])).ended).toBe(1);
 	});
 
-	it("forks the config named directly, so the child clears what its config clears, with the command's options and the shell's variables, its events requested", async () => {
-		const { forked, config } = await runToEnd(["a-filter", "--with-steppers", "variables-stepper"], 0, "", { HAIBUN_O_ASTEPPER_SHOWN: "yes" });
+	it("forks the config named directly, so the child clears what its config clears, with the command's options and the shell's variables", async () => {
+		const { forked, config } = await runToEnd(["a-filter", "--with-steppers", "variables-stepper"], 0, [], { HAIBUN_O_ASTEPPER_SHOWN: "yes" });
 		const [args, { env }] = itemAt(forked.mock.calls, 0);
 		expect(args).toEqual([config, "a-filter", "--with-steppers", "variables-stepper"]);
-		expect(env).toMatchObject({ HAIBUN_O_ASTEPPER_SHOWN: "yes", HAIBUN_NDJSON: "true" });
+		expect(env).toMatchObject({ HAIBUN_O_ASTEPPER_SHOWN: "yes" });
 	});
 
 	it("hands the child the verification it read, so the child's launcher doesn't read the dependencies again", async () => {
-		const { forked, dir, config } = await runToEnd([], 0, "");
+		const { forked, dir, config } = await runToEnd([], 0, []);
 		const [, { env }] = itemAt(forked.mock.calls, 0);
 		const handoff = env[VERIFICATION_HANDOFF];
 		expect(handoff).toBeDefined();
@@ -604,11 +621,9 @@ describe("a suite's run of a config to its end", () => {
 
 	it("hashes the roots of a suite's configs once, through one record of hashed roots that its runs share", async () => {
 		const read = vi.spyOn(supervisorPorts.actualities, "verificationOf");
-		const first = await runToEnd([], 0, "");
+		const first = await runToEnd([], 0, []);
 		const [{ config }, supervisor] = [first, first.supervisor];
-		vi.spyOn(supervisorPorts.processes, "forkCli").mockImplementation(() =>
-			aChild({ stdout: new PassThrough().end(), stderr: new PassThrough().end(), exitCode: 0, signalCode: null }),
-		);
+		vi.spyOn(supervisorPorts.processes, "forkCli").mockImplementation(anExitedChild);
 		await supervisor.runToEnd([config], first.dir, LABEL, {});
 		const shared = read.mock.calls.map(([, hashed]) => hashed);
 		expect(shared.length).toBeGreaterThan(1);
@@ -680,10 +695,6 @@ describe("the inherited options a child leaves unread", () => {
 });
 
 describe("what a run is started with", () => {
-	it("requests the child's events as NDJSON, since the supervisor reads events and not a formatted log", () => {
-		expect(runEnvironment({}, 0, false, undefined, []).HAIBUN_NDJSON).toBe("true");
-	});
-
 	it("passes the operating system's variables and the options that declare themselves inherited, and keeps every other variable", () => {
 		const shell = {
 			PATH: "/usr/bin",
@@ -712,7 +723,6 @@ describe("what a run is started with", () => {
 			HAIBUN_LOG_LEVEL: "debug",
 			HAIBUN_O_WEBPLAYWRIGHT_HEADLESS: "true",
 			HAIBUN_INHERITED_OPTIONS: "HAIBUN_O_WEBPLAYWRIGHT_HEADLESS",
-			HAIBUN_NDJSON: "true",
 		});
 	});
 
@@ -722,9 +732,8 @@ describe("what a run is started with", () => {
 			HAIBUN_O_WEBSERVERSTEPPER_PORT: "8331",
 			HAIBUN_HOST_ID: "9",
 			HAIBUN_STAY: "always",
-			HAIBUN_NDJSON: "true",
 		});
-		expect(runEnvironment(shell, 0, false, undefined, []), "a run that ends with its features serves on the ports its features declare").toEqual({ HAIBUN_NDJSON: "true" });
+		expect(runEnvironment(shell, 0, false, undefined, []), "a run that ends with its features serves on the ports its features declare").toEqual({});
 	});
 
 	it("declares the options a child inherits: the log level and a browser's headless mode", () => {
@@ -773,10 +782,10 @@ describe("waiting for a run", () => {
 describe("a run left standing", () => {
 	it("is done when its actuality ends, since its process doesn't exit", async () => {
 		const s = stepper();
-		const { say } = s.hold("standing-run", "", null, true);
+		const { sends } = s.hold("standing-run", "", null, true);
 		const waited = ended<TRead>(s, "standing-run", 30_000);
-		say('{"id":"actuality","timestamp":1,"kind":"lifecycle","stage":"start","status":"running","type":"actuality","in":"/tests"}\n');
-		setImmediate(() => say('{"id":"actuality","timestamp":2,"kind":"lifecycle","stage":"end","status":"completed","type":"actuality"}\n'));
+		sends('{"id":"actuality","timestamp":1,"kind":"lifecycle","stage":"start","status":"running","type":"actuality","in":"/tests"}\n');
+		setImmediate(() => sends('{"id":"actuality","timestamp":2,"kind":"lifecycle","stage":"end","status":"completed","type":"actuality"}\n'));
 		const result = await waited;
 		expect(result.products?.actuality, "the child reported its actuality ended, and its process kept serving").toBe("completed");
 		expect(result.products?.status, "the process didn't exit, so it is still running").toBe("running");
@@ -786,10 +795,10 @@ describe("a run left standing", () => {
 describe("a run that doesn't stay up", () => {
 	it("is done when its process exits, after its actuality ends, so its exit code is read", async () => {
 		const s = stepper();
-		const { say, end } = s.hold("a-run");
+		const { sends, end } = s.hold("a-run");
 		const waited = ended<TRead>(s, "a-run", 30_000);
-		say('{"id":"actuality","timestamp":1,"kind":"lifecycle","stage":"start","status":"running","type":"actuality","in":"/tests"}\n');
-		say('{"id":"actuality","timestamp":2,"kind":"lifecycle","stage":"end","status":"completed","type":"actuality"}\n');
+		sends('{"id":"actuality","timestamp":1,"kind":"lifecycle","stage":"start","status":"running","type":"actuality","in":"/tests"}\n');
+		sends('{"id":"actuality","timestamp":2,"kind":"lifecycle","stage":"end","status":"completed","type":"actuality"}\n');
 		setImmediate(() => end(0));
 		const result = await waited;
 		expect(result.products?.status, "the wait returned at exit, not when the actuality ended").toBe("ended");
@@ -800,14 +809,14 @@ describe("a run that doesn't stay up", () => {
 describe("the records of a run's levels", () => {
 	it("are written in this process's store from a run's moves, and a stopped run's levels that hadn't ended state that they stopped", async () => {
 		const s = stepper();
-		const { say } = s.hold("a-run");
-		say(event({ id: "actuality", type: "actuality", stage: "start", status: "running", in: "/tests" }));
-		say(event({ id: "feat-1", type: "feature", stage: "start", status: "running", featurePath: "/features/a.feature", featureName: "a" }));
-		say(event({ id: "0.1.0.1", ...STEP, stage: "start", status: "running", in: "a step" }));
-		say(event({ id: "0.1.0.1", ...STEP, stage: "end", status: "failed", verdict: "refuted", in: "a step", error: "it failed" }));
-		say(event({ id: "feat-1", type: "feature", stage: "end", status: "failed", featurePath: "/features/a.feature", featureName: "a" }));
-		say(event({ id: "feat-2", type: "feature", stage: "start", status: "running", featurePath: "/features/b.feature", featureName: "b" }));
-		say(event({ id: "feat-2.scen-1", type: "scenario", stage: "start", status: "running", scenarioName: "first" }));
+		const { sends } = s.hold("a-run");
+		sends(event({ id: "actuality", type: "actuality", stage: "start", status: "running", in: "/tests" }));
+		sends(event({ id: "feat-1", type: "feature", stage: "start", status: "running", featurePath: "/features/a.feature", featureName: "a" }));
+		sends(event({ id: "0.1.0.1", ...STEP, stage: "start", status: "running", in: "a step" }));
+		sends(event({ id: "0.1.0.1", ...STEP, stage: "end", status: "failed", verdict: "refuted", in: "a step", error: "it failed" }));
+		sends(event({ id: "feat-1", type: "feature", stage: "end", status: "failed", featurePath: "/features/a.feature", featureName: "a" }));
+		sends(event({ id: "feat-2", type: "feature", stage: "start", status: "running", featurePath: "/features/b.feature", featureName: "b" }));
+		sends(event({ id: "feat-2.scen-1", type: "scenario", stage: "start", status: "running", scenarioName: "first" }));
 		await (s.steps.stopRun.action as (a: { run: string }) => Promise<TResult>)({ run: "a-run" });
 		const records = (await readUpTo(s.getWorld().shared.getStore(), { accessLevel: AccessQuery.all, label: SEQ_PATH_LABEL }, MAX_PAGE_ROWS)).sort((a, b) =>
 			String(a[SEQ_PATH_FIELD.id]).localeCompare(String(b[SEQ_PATH_FIELD.id])),
@@ -830,9 +839,9 @@ describe("a run whose child writes an event that can't be read", () => {
 
 	it("has its later events read, fails each read with the reason beside the output, and stops as any other run does, which releases its name", async () => {
 		const s = stepper();
-		const { say } = s.hold("a-run");
-		say(`${event({ id: "actuality", type: "actuality", stage: "start", status: "running", in: "/tests" })}${UNSTARTED}`);
-		say(event({ id: "feat-1", type: "feature", stage: "start", status: "running", featurePath: FEATURE, featureName: "a" }));
+		const { sends } = s.hold("a-run");
+		sends(`${event({ id: "actuality", type: "actuality", stage: "start", status: "running", in: "/tests" })}${UNSTARTED}`);
+		sends(event({ id: "feat-1", type: "feature", stage: "start", status: "running", featurePath: FEATURE, featureName: "a" }));
 		const reading = await read(s, "a-run", 0);
 		expect(reading).toMatchObject({ ok: false, errorMessage: expect.stringContaining(lineNotStartedRefusal("0.1.0.9")), products: { features: 1 } });
 		const stop = s.steps.stopRun.action as (a: { run: string }) => Promise<TResult>;
@@ -844,9 +853,9 @@ describe("a run whose child writes an event that can't be read", () => {
 
 	it("releases its name as it is stopped where the store refuses a record of its levels, and the stop states that refusal", async () => {
 		const s = stepper();
-		const { say } = s.hold("a-run");
+		const { sends } = s.hold("a-run");
 		vi.spyOn(s.getWorld().shared.getStore(), "writeMany").mockRejectedValue(new Error("the store is closed"));
-		say(event({ id: "actuality", type: "actuality", stage: "start", status: "running", in: "/tests" }));
+		sends(event({ id: "actuality", type: "actuality", stage: "start", status: "running", in: "/tests" }));
 		const stop = s.steps.stopRun.action as (a: { run: string }) => Promise<TResult>;
 		await expect(stop({ run: "a-run" })).rejects.toThrow("the store is closed");
 		await expect(stop({ run: "a-run" })).rejects.toMatchObject(runUnheldRefusal("a-run"));
@@ -877,31 +886,30 @@ describe("launching an instance", () => {
 	const launching = (begin: () => Promise<THandshake>, named = (_where: string): string[] => []) => launchingBy(stepper(), begin, named);
 	/** Starts an instance as `launching` does, through `supervisor`. */
 	const launchingBy = (supervisor: SupervisorWithHeldRun, begin: () => Promise<THandshake>, named: (where: string) => string[]) => {
-		const stdout = new EventEmitter();
-		const child = aChild({ stdout, stderr: new EventEmitter(), exitCode: null });
+		const child = aChild({});
 		const forked = vi.spyOn(supervisorPorts.processes, "forkCli").mockReturnValue(child);
 		vi.spyOn(supervisorPorts.hosts, "begin").mockImplementation(begin);
 		const where = testTempDir("haibun-launch-");
 		nodeFS.writeFileSync(path.join(where, "config.json"), JSON.stringify({ steppers: [] }));
 		const action = supervisor.steps.startInstance.action as (a: { where: string; port: number; hostId: number }, step: { seqPath: number[] }) => Promise<TResult>;
 		const started = action({ where: [where, ...named(where)].join(","), port: 8297, hostId: HOST_ID }, LAUNCHING_LINE);
-		return { started, where, forked, say: (fields: Record<string, unknown>) => stdout.emit("data", Buffer.from(event(fields))) };
+		return { started, where, forked, sends: (fields: Record<string, unknown>) => child.events.emit("data", event(fields)) };
 	};
 	const notListening = () => Promise.reject(new Error("connect ECONNREFUSED"));
 
 	it("refuses a child whose step fails before it serves, naming the step and its message, without waiting for a deadline", async () => {
-		const { started, say, where } = launching(notListening);
-		say(STARTED);
-		say({ id: "0.1.0.1", ...STEP, stage: "start", status: "running", in: "index the files in t" });
-		say({ id: "0.1.0.1", ...STEP, stage: "end", status: "failed", verdict: "refuted", in: "index the files in t", error: "t doesn't exist" });
+		const { started, sends, where } = launching(notListening);
+		sends(STARTED);
+		sends({ id: "0.1.0.1", ...STEP, stage: "start", status: "running", in: "index the files in t" });
+		sends({ id: "0.1.0.1", ...STEP, stage: "end", status: "failed", verdict: "refuted", in: "index the files in t", error: "t doesn't exist" });
 		expect((await started).errorMessage).toContain(instanceFailedRefusal(where, "0.1.0.1: index the files in t (t doesn't exist)"));
 	});
 
 	it("reads the events after one that can't be read, so an instance's output doesn't end its supervisor", async () => {
-		const { started, say, where } = launching(notListening);
-		say(STARTED);
-		expect(() => say({ id: "0.1.0.9", ...STEP, stage: "end", status: "failed", verdict: "refuted", in: "a step", error: "it failed" })).not.toThrow();
-		say({ id: ACTUALITY, type: ACTUALITY, stage: "end", status: LEVEL_STATUS.completed });
+		const { started, sends, where } = launching(notListening);
+		sends(STARTED);
+		expect(() => sends({ id: "0.1.0.9", ...STEP, stage: "end", status: "failed", verdict: "refuted", in: "a step", error: "it failed" })).not.toThrow();
+		sends({ id: ACTUALITY, type: ACTUALITY, stage: "end", status: LEVEL_STATUS.completed });
 		const { errorMessage } = await started;
 		expect(errorMessage).toContain(instanceFeaturesEndedRefusal(where, ""));
 		expect(errorMessage, "the reason, beside the child's error output").toContain(lineNotStartedRefusal("0.1.0.9"));
@@ -913,15 +921,15 @@ describe("launching an instance", () => {
 		let at = 0;
 		world.clock = { ...world.clock, now: () => at, wait: (ms) => ((at += ms), Promise.resolve()) };
 		world.moduleOptions = { ...world.moduleOptions, [getStepperOptionName(supervisor, "BEGIN_WITHIN_MS")]: "900" };
-		const { started, say } = launchingBy(supervisor, notListening, () => []);
-		say(STARTED);
+		const { started, sends } = launchingBy(supervisor, notListening, () => []);
+		sends(STARTED);
 		expect((await started).errorMessage).toContain(beginWithinRefusal(900));
 	});
 
 	it("refuses a child whose features end before it serves", async () => {
-		const { started, say, where } = launching(notListening);
-		say(STARTED);
-		say({ id: ACTUALITY, type: ACTUALITY, stage: "end", status: LEVEL_STATUS.completed });
+		const { started, sends, where } = launching(notListening);
+		sends(STARTED);
+		sends({ id: ACTUALITY, type: ACTUALITY, stage: "end", status: LEVEL_STATUS.completed });
 		expect((await started).errorMessage).toContain(instanceFeaturesEndedRefusal(where, ""));
 	});
 
@@ -1006,7 +1014,7 @@ describe("launching an instance", () => {
 			{ port: 8295, hostId: 12 },
 			{ port: 8296, hostId: 13 },
 		];
-		const forked = vi.spyOn(supervisorPorts.processes, "forkCli").mockImplementation(() => aChild({ stdout: new EventEmitter(), stderr: new EventEmitter(), exitCode: null }));
+		const forked = vi.spyOn(supervisorPorts.processes, "forkCli").mockImplementation(() => aChild({}));
 		// An instance serves once each instance is forked, so a start that waited for one before it forked the next wouldn't return.
 		vi.spyOn(supervisorPorts.hosts, "begin").mockImplementation((origin) => {
 			const launch = LAUNCHES.find(({ port }) => origin === `http://localhost:${port}`);
@@ -1048,7 +1056,7 @@ describe("provisioning a peer space", () => {
 			[getStepperOptionName(supervisor, "SPACES_DIR")]: spacesDir,
 			[getStepperOptionName(supervisor, "IDLE_STOP_SECONDS")]: String(IDLE_SECONDS),
 		};
-		const forked = vi.spyOn(supervisorPorts.processes, "forkCli").mockImplementation(() => aChild({ stdout: new EventEmitter(), stderr: new EventEmitter(), exitCode: null }));
+		const forked = vi.spyOn(supervisorPorts.processes, "forkCli").mockImplementation(() => aChild({}));
 		const terminated = vi.spyOn(supervisorPorts.processes, "terminate").mockResolvedValue();
 		// What the space's web server states of itself: no request served yet, and none in flight until a test puts one there.
 		const served = { lastRequestAt: null as string | null, requestsInFlight: 0 };

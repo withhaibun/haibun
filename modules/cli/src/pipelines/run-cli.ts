@@ -38,7 +38,7 @@ import { PhaseRunner, PhaseBailError } from "@haibun/core/lib/PhaseRunner.js";
 import { withName } from "@haibun/core/lib/domains/features.js";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
 import { configFileFrom, getConfigFromBase, locatedBases } from "./specl.js";
-import { resolvedSiteKey, SUPERVISOR_STEPPER, unreadInherited } from "../domains/run.js";
+import { EVENTS_CHANNEL, resolvedSiteKey, SUPERVISOR_STEPPER, unreadInherited } from "../domains/run.js";
 import { LOOP_BLOCK_WARN_MS, type TLoopWatch } from "@haibun/core/lib/domains/event-loop.js";
 import type { TCliPorts, TConfigFiles } from "../ports.js";
 import type { IQuadLayer, IQuadStore } from "@haibun/core/lib/steps/ports.js";
@@ -90,8 +90,9 @@ export const GRANTS_UNREAD = "didn't read them";
  *  own directory with the bases, filter and clears it states; or, after `--config`, the bases a run reads with that config. */
 export async function runCli(args: string[], given: NodeJS.ProcessEnv, ports: TCliPorts): Promise<number> {
 	const started = process.cwd();
-	// A launcher hands this process alone its verification and the file for its report of grants, so an instance this process launches doesn't read them.
-	const { [VERIFICATION_HANDOFF]: handoff, [GRANTS_REPORT]: report, ...shell } = given;
+	// A launcher hands this process alone its verification, the file for its report of grants and its supervisor's descriptor, so an instance this process launches doesn't read them.
+	const { [VERIFICATION_HANDOFF]: handoff, [GRANTS_REPORT]: report, [EVENTS_CHANNEL]: channel, ...shell } = given;
+	const supervised = channel !== undefined;
 	holdShellEnvironment(shell);
 	const line = commandOf(args, started, ports.fs);
 	const { parsed, direct, runDir, configBases } = line;
@@ -128,12 +129,12 @@ export async function runCli(args: string[], given: NodeJS.ProcessEnv, ports: TC
 			serves,
 			codeRoots: ports.permission.codeRoots(shell),
 			scratch: ports.permission.scratch(shell),
-			stores: launch.verification !== undefined && writesRecords(parsed, direct, launch.verificationInput.options) ? [path.dirname(launch.verification.store)] : [],
+			stores: launch.verification !== undefined && writesRecords(parsed, direct, supervised) ? [path.dirname(launch.verification.store)] : [],
 		};
 		const permitted = fromRunDir(args, parsed, direct, runDir);
 		const declared = await processGrantsOf(command, permitted, sources, launch, shell, ports);
 		if (declared === undefined) return 1;
-		const status = await ports.permission.run(permitted, grantsOf({ ...sources, declared }), runDir, launch.env, PERMITTED_OUTPUT.all);
+		const status = await ports.permission.run(permitted, grantsOf({ ...sources, declared }), runDir, launch.env, supervised ? PERMITTED_OUTPUT.supervised : PERMITTED_OUTPUT.all);
 		if (launch.verification !== undefined) {
 			const after = await heldThroughout(launch.verification, launch.verificationInput, ports);
 			if (after === undefined) {
@@ -179,10 +180,10 @@ export async function runCli(args: string[], given: NodeJS.ProcessEnv, ports: TC
 		const handed = handoff === undefined ? undefined : ports.actualities.handedOver(handoff);
 		// A direct run records its actuality in its repository's store as a supervisor records its child's, from the events its actuality
 		// emits, beside the actuality's own store, so the actuality's own records don't outlive it. The recorder writes through a store of its
-		// own, which no feature's trace observes, since no feature wrote what it records. A supervised child, which writes its events as NDJSON
-		// for its supervisor, leaves its records to its supervisor.
-		world = getCliWorld(protoOptions, bases, ports, undefined);
-		if (handed !== undefined && writesRecords(parsed, direct, protoOptions.options)) {
+		// own, which no feature's trace observes, since no feature wrote what it records. A supervised child, which writes its events to its
+		// supervisor, leaves its records to it.
+		world = getCliWorld(protoOptions, bases, ports, undefined, supervised);
+		if (handed !== undefined && writesRecords(parsed, direct, supervised)) {
 			records = ports.recordsStore(handed.store);
 			recording = directRecording(world, world.shared.openRecordingStore(records), handed, configBases, ports);
 		}
@@ -559,7 +560,8 @@ async function reported(executorResult: TExecutorResult, world: TWorld, protoOpt
 	return executorResult.ok ? 0 : 1;
 }
 
-function getCliWorld(protoOptions: TProtoOptions, bases: TBase, ports: TCliPorts, records: IQuadLayer | undefined): TWorld {
+/** Returns the world of a process of the cli, whose events are written to its supervisor where it is `supervised`, else to the console. */
+function getCliWorld(protoOptions: TProtoOptions, bases: TBase, ports: TCliPorts, records: IQuadLayer | undefined, supervised = false): TWorld {
 	const world: Partial<TWorld> = {
 		tag: actualityTag(resolveHostId(), protoOptions.options.KEY),
 		runtime: {
@@ -579,7 +581,7 @@ function getCliWorld(protoOptions: TProtoOptions, bases: TBase, ports: TCliPorts
 		recordStatesPorts: ports.recordStatesPorts,
 		bases,
 	};
-	world.eventLogger = new EventLogger(secretsOf(world), ports.events, protoOptions.options[NDJSON] === true);
+	world.eventLogger = new EventLogger(secretsOf(world), supervised ? ports.supervisorSink : ports.events, supervised || protoOptions.options[NDJSON] === true);
 	const shared = new FeatureVariables(world as TWorld, records);
 	world.shared = shared;
 	const fullWorld = world as TWorld;

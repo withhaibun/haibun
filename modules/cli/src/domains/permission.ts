@@ -12,9 +12,10 @@ import { PROCESS_GRANT, type TProcessGrant } from "@haibun/core/lib/steps/domain
  *  whether it starts child processes and worker threads and loads native addons. */
 export type TGrants = { read: readonly string[]; write: readonly string[]; net: readonly string[]; serves: boolean; childProcess: boolean; worker: boolean; addons: boolean };
 
-/** What a permitted process shows of its output: all of it, as a run does, or its errors alone, as the process that reports a run's grants
- *  does, which reads no input, so a run that serves on its standard streams, such as a language server, has them to itself. */
-export const PERMITTED_OUTPUT = { all: "all", errors: "errors" } as const;
+/** What a permitted process shows of its output: all of it, as a run does; all of it beside its events, which it writes to its supervisor
+ *  (`EVENTS_DESCRIPTOR`), as a supervised run does; or its errors alone, as the process that reports a run's grants does, which reads no
+ *  input, so a run that serves on its standard streams, such as a language server, has them to itself. */
+export const PERMITTED_OUTPUT = { all: "all", supervised: "supervised", errors: "errors" } as const;
 export type TPermittedOutput = (typeof PERMITTED_OUTPUT)[keyof typeof PERMITTED_OUTPUT];
 
 /** The frame of `stack` that called process.exit, where a call did, which states where a library ended a process that hadn't reported. */

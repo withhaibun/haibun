@@ -16,7 +16,7 @@ import { notRegisteredStepRefusal } from "@haibun/core/lib/steps/pipelines/step-
 import { answerOfRun, askParams, stepAtRun } from "./test-runner-stepper.js";
 import type { TStepDescriptor } from "@haibun/core/lib/step-discovery.js";
 import { recordedFailures } from "./pipelines/run-records.js";
-import { artifactOutsideRunRefusal, emptyOutcome, IMAGES_KEPT, readRunOutput, runEvents } from "./pipelines/run-outcome.js";
+import { artifactOutsideRunRefusal, emptyOutcome, IMAGES_KEPT, readRunEvents } from "./pipelines/run-outcome.js";
 import { EVENT_KIND, RECORDED_STATUS, STATUS } from "@haibun/core/lib/domains/protocol.js";
 import { CAUSE } from "@haibun/core/lib/actuality/domains/feature-trace.js";
 import { evidenceAgainst } from "./adapters/actualities.js";
@@ -56,10 +56,10 @@ type TResult = { ok: boolean; errorMessage?: string; refused?: TRefusalCause; re
 /** The names of the test run's records, whose child leads its step paths with the host 0. */
 const CHILD: TLevelNaming = { key: "1", hostId: 0 };
 
-/** A run's outcome from its whole output, as the supervisor accrues it chunk by chunk. */
-const outcomeOf = (output: string) => {
+/** A run's outcome from all of its events, as the supervisor accrues it chunk by chunk. */
+const outcomeOf = (events: readonly string[]) => {
 	const outcome = emptyOutcome(CHILD.key);
-	readRunOutput(outcome, `${output}\n`);
+	readRunEvents(outcome, events.map((event) => `${event}\n`).join(""));
 	return outcome;
 };
 
@@ -73,8 +73,9 @@ class InstanceStepper extends AStepper implements IHasCycles {
 	cycles: IStepperCycles = { getConcerns: () => ({ domains: [...runDomainDefinitions, ...earlDomainDefinitions] }) };
 	calls: Array<{ step: string; input: Record<string, unknown>; actingAs?: string }> = [];
 	ended: number | null = null;
-	/** The output the test run has logged. A test run writes its events to its output. The agent reads the events from that output. */
+	/** The output the test run has logged, and the events it has written to its supervisor. */
 	output = "a line of output";
+	events: readonly string[] = [];
 	/** The reason the supervisor refuses the next start, as it refuses features that ran against their present dependencies. */
 	refusal: string | undefined;
 	/** The reason the next stop fails, as a store that refuses the records of the stopped levels fails it. */
@@ -130,8 +131,8 @@ class InstanceStepper extends AStepper implements IHasCycles {
 	/** The test run's status and the outcome of its fixed output, as the supervisor's read and wait return them. */
 	private readOutcome(run: string) {
 		const status = this.ended === null ? "running" : "ended";
-		// The real supervisor moves the actuality machine with a test run's events as its output arrives. This double reads fixed output.
-		const { actuality, images, report } = outcomeOf(this.output);
+		// The real supervisor moves the actuality machine with a test run's events as they arrive. This double reads fixed events.
+		const { actuality, images, report } = outcomeOf(this.events);
 		return Promise.resolve(
 			actionOKWithProducts({
 				run,
@@ -393,32 +394,16 @@ describe("following a test run", () => {
 });
 
 describe("what a test run reports", () => {
-	const OUTPUT = [
-		"Haibun Monitor: /features/one.feature.ts",
+	const EVENTS = [
 		'{"id":"0.1.1.1","timestamp":1,"kind":"lifecycle","stage":"end","status":"completed","verdict":"proved","type":"step","stepperName":"TestStepper","actionName":"act","in":"set answer to ready"}',
 		'{"id":"0.1.1.2","timestamp":2,"kind":"lifecycle","stage":"start","status":"running","type":"step","stepperName":"TestStepper","actionName":"act","in":"variable answer is other"}',
 		'{"id":"0.1.1.2","timestamp":2,"kind":"lifecycle","stage":"end","status":"failed","verdict":"refuted","type":"step","stepperName":"TestStepper","actionName":"act","in":"variable answer is other","error":"answer is ready, not other"}',
 		'{"id":"log.1","kind":"log","level":"info","message":"shu standalone report: file:///tmp/capture/featn-1/shu.html"}',
 		'{"id":"actuality","timestamp":3,"kind":"lifecycle","stage":"end","status":"failed","type":"actuality"}',
-		"not json {",
-	].join("\n");
-
-	it("reads a test run's events from its output and skips its console prose", () => {
-		const events = runEvents(OUTPUT);
-		expect(events).toHaveLength(5);
-		expect(
-			events.every((e) => typeof e.kind === "string"),
-			"a line that isn't an event isn't returned",
-		).toBe(true);
-	});
-
-	it("reads a line of prose that quotes an event as prose, since a page or a model may have written the text a step prints", () => {
-		const ended = OUTPUT.split("\n").at(-2);
-		expect([runEvents(`the page returned ${ended}`), outcomeOf(`the page returned ${ended}`).actuality.steps], "an event is a line of its own").toEqual([[], 0]);
-	});
+	];
 
 	it("returns the failed step with its seqPath and logged message", () => {
-		const { actuality } = outcomeOf(OUTPUT);
+		const { actuality } = outcomeOf(EVENTS);
 		expect(actuality.steps).toBe(2);
 		expect(actuality.failures).toEqual([{ id: "0.1.1.2", step: "variable answer is other", message: "answer is ready, not other" }]);
 	});
@@ -427,14 +412,14 @@ describe("what a test run reports", () => {
 
 	it("reads the report path from the artifact event alone, since a log line is text a page or a model may have written", () => {
 		const path = `${CHILD.key}/featn-1-One/shu.html`;
-		expect(outcomeOf(artifact("html", path)).report).toBe(path);
-		expect(outcomeOf(OUTPUT).report).toBeUndefined();
+		expect(outcomeOf([artifact("html", path)]).report).toBe(path);
+		expect(outcomeOf(EVENTS).report).toBeUndefined();
 	});
 
 	it("doesn't take a path that leads out of the test run's own artifact directory, and states it as an event it couldn't read", () => {
 		const inside = `${CHILD.key}/featn-1-One/image/one.png`;
 		for (const path of ["/etc/passwd", "file:///etc/passwd", "../passwd.png", `${CHILD.key}/../2/one.png`, `${CHILD.key}/%2e%2e/2/one.png`, "2/featn-1-One/one.png", CHILD.key]) {
-			const { images, unread } = outcomeOf([artifact("image", path), artifact("image", inside)].join("\n"));
+			const { images, unread } = outcomeOf([artifact("image", path), artifact("image", inside)]);
 			expect(images, path).toEqual([inside]);
 			expect(unread).toBe(artifactOutsideRunRefusal(path, CHILD.key));
 		}
@@ -442,8 +427,7 @@ describe("what a test run reports", () => {
 
 	it("reads the paths of the latest images its features captured, up to the most an outcome keeps", () => {
 		const captured = Array.from({ length: IMAGES_KEPT + 1 }, (_, at) => `${CHILD.key}/featn-1-One/image/${at}.png`);
-		const output = captured.map((path) => artifact("image", path)).join("\n");
-		expect(outcomeOf(output).images).toEqual(captured.slice(1));
+		expect(outcomeOf(captured.map((path) => artifact("image", path))).images).toEqual(captured.slice(1));
 	});
 });
 
@@ -464,7 +448,7 @@ describe("examining a finished test run", () => {
 		const h = harness();
 		await h.run("tests", "polymorphic");
 		h.supervisor.ended = 1;
-		h.supervisor.output = [
+		h.supervisor.events = [
 			'{"id":"feat-1","timestamp":1,"kind":"lifecycle","stage":"start","status":"running","type":"feature"}',
 			'{"id":"feat-1","timestamp":1,"kind":"lifecycle","stage":"start","status":"running","type":"feature"}',
 			'{"id":"0.1.1.1","timestamp":2,"kind":"lifecycle","stage":"end","status":"completed","verdict":"proved","type":"step","stepperName":"TestStepper","actionName":"act","in":"a step"}',
@@ -472,7 +456,7 @@ describe("examining a finished test run", () => {
 			'{"id":"0.1.1.2","timestamp":3,"kind":"lifecycle","stage":"end","status":"failed","verdict":"refuted","type":"step","stepperName":"TestStepper","actionName":"act","in":"another","error":"it logged no"}',
 			'{"id":"feat-1","timestamp":4,"kind":"lifecycle","stage":"end","status":"failed","type":"feature"}',
 			'{"id":"actuality","timestamp":5,"kind":"lifecycle","stage":"end","status":"failed","type":"actuality"}',
-		].join("\n");
+		];
 		await h.waitFor(30);
 		const examined = await h.asRun(() => (h.stepper.steps.examineTestRun.action as () => Promise<TResult & { products?: Record<string, unknown> }>)());
 		expect(examined.products, "a feature reported twice is one feature").toMatchObject({

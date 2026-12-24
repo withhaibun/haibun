@@ -11,6 +11,7 @@ import type { TGrants, TPermittedOutput } from "./domains/permission.js";
 import type { TProcessGrant } from "@haibun/core/lib/steps/domains/stepper.js";
 import type { ChildProcess } from "node:child_process";
 import type nodeFS from "node:fs";
+import type { Readable } from "node:stream";
 import type { getSteppers, TFileSystem } from "@haibun/core/lib/adapters/workspace-lib.js";
 import type { TClock, TFeatureSource, TRecordStatesPorts } from "@haibun/core/lib/actuality/ports.js";
 import type { TSpecl, TStepperEntry } from "@haibun/core/lib/actuality/domains/actuality.js";
@@ -43,11 +44,14 @@ type TActualities = Pick<
 	| "selectorOf"
 >;
 
+/** A forked cli, with the stream its events arrive on, each a line of JSON. Its standard output and error are prose. */
+export type TSupervisedChild = ChildProcess & { events: Readable };
+
 /** The processes a supervisor starts: a forked cli that ends with this process, the lines of its output this process prints as they
- *  arrive, each `shown` line marked with `label`, its termination, and what holds a port. */
+ *  arrive, each marked with `label`, its termination, and what holds a port. */
 export type TProcesses = {
-	forkCli(args: string[], options: { cwd: string; env: NodeJS.ProcessEnv }): ChildProcess;
-	print(child: ChildProcess, label: string, shown: (line: string) => boolean): void;
+	forkCli(args: string[], options: { cwd: string; env: NodeJS.ProcessEnv }): TSupervisedChild;
+	print(child: ChildProcess, label: string): void;
 	terminate(child: ChildProcess): Promise<void>;
 	occupant(port: number): Promise<string | undefined>;
 };
@@ -68,6 +72,8 @@ export type TCliPorts = {
 	recordStatesPorts: TRecordStatesPorts;
 	prompter: IPrompter;
 	events: TEventSink;
+	/** The sink of a supervised run's events, which its supervisor reads. */
+	supervisorSink: TEventSink;
 	suite: TSuite;
 	recordsStore: TRecordsStore;
 	eventLoop: typeof watchEventLoop;

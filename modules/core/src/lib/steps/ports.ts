@@ -57,7 +57,7 @@ export type TSecrets = { values: () => readonly string[] };
 /** The events hub. Every event of actuality is emitted through it once, and it delivers each to its subscribers and its sink. */
 export interface IEventLogger {
 	suppressConsole: boolean;
-	/** Whether NDJSON output of events was requested. It takes precedence over a monitor's console suppression. */
+	/** Whether every event is written, for a process that reads them. It takes precedence over a monitor's console suppression. */
 	readonly ndjsonForced: boolean;
 	subscribe(callback: TEventSubscriber, options?: TSubscribeOptions): void;
 	unsubscribe(callback: TEventSubscriber): void;

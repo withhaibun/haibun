@@ -1,11 +1,11 @@
 import { AStepper, declareSteps } from "@haibun/core/lib/steps/domains/stepper.js";
-import { KEY_ENV } from "../domains/run.js";
+import { EVENTS_CHANNEL, KEY_ENV } from "../domains/run.js";
 import { testTempDir } from "@haibun/core/lib/test/temp-dir.js";
 import { existsSync, mkdirSync, symlinkSync, writeFileSync } from "node:fs";
 import path, { join } from "node:path";
 import { vitest, describe, it, expect } from "vitest";
 
-import { CONTINUE_AFTER_ERROR, MODULE_OPTION_PREFIX, RECORDED_STATUS, STATUS, STAY, STAY_ALWAYS, STAY_FAILURE, STEP_DELAY } from "@haibun/core/lib/domains/protocol.js";
+import { CONTINUE_AFTER_ERROR, EVENT_TYPE, MODULE_OPTION_PREFIX, RECORDED_STATUS, STATUS, STAY, STAY_ALWAYS, STAY_FAILURE, STEP_DELAY } from "@haibun/core/lib/domains/protocol.js";
 import { RECORDS_STORE_FILE } from "@haibun/core/lib/records/domains/suite.js";
 import { recordedIn, recordRun } from "../test/recorded-runs.js";
 
@@ -28,7 +28,7 @@ import { lineMatchesNoStepRefusal } from "@haibun/core/lib/actuality/pipelines/r
 import { cliPorts } from "../root.js";
 import { fileSystem } from "../adapters/processes.js";
 import { OPTION_LIST } from "../domains/suite.js";
-import type { TGrants } from "../domains/permission.js";
+import { PERMITTED_OUTPUT, type TGrants, type TPermittedOutput } from "../domains/permission.js";
 import type { TCliPorts } from "../ports.js";
 import type { TEvidence } from "@haibun/core/lib/actuality/domains/feature-trace.js";
 
@@ -262,6 +262,18 @@ describe("runCli", () => {
 	});
 	it("runs a kireji test with backgrounds and features", async () => {
 		await expect(lib.runCli(s("--config modules/cli/test/kireji modules/cli/test/kireji"), {}, heldPorts())).resolves.toBe(0);
+	});
+
+	it("writes a supervised run's events to its supervisor and none to the console, and another run's to the console", async () => {
+		const sinks = { supervisorSink: { write: vitest.fn() }, events: { write: vitest.fn() } };
+		const run = async (given: NodeJS.ProcessEnv) => {
+			for (const { write } of Object.values(sinks)) write.mockClear();
+			await expect(lib.runCli(s("--config modules/cli/test modules/cli/test/tests"), given, { ...heldPorts(), ...sinks })).resolves.toBe(0);
+			return Object.values(sinks).map(({ write }) => write.mock.calls.some(([text]) => JSON.parse(text).type === EVENT_TYPE.actuality));
+		};
+		expect(await run({ [EVENTS_CHANNEL]: "true" })).toEqual([true, false]);
+		expect(sinks.events.write).not.toHaveBeenCalled();
+		expect(await run({})).toEqual([false, true]);
 	});
 
 	it("names what the actuality captures by the key its supervisor gives", async () => {
@@ -605,7 +617,7 @@ describe("a config informed by another, which leaves what it reads in a director
 
 	/** Launches the reader, which names the writer, with the profile as `read` states and the writer's record leaving `left`, and returns
 	 *  the directory of each process started, in order. */
-	async function launchReader(read: string, left: Record<string, string>, evidence: TEvidence) {
+	async function launchReader(read: string, left: Record<string, string>, evidence: TEvidence, given: NodeJS.ProcessEnv = {}, outputs: TPermittedOutput[] = []) {
 		const root = testTempDir("informed-");
 		for (const name of ["writer", "reader"]) mkdirSync(join(root, name));
 		writeFileSync(join(root, "writer", "config.json"), JSON.stringify({ steppers: [], clears: [PROFILE] }));
@@ -624,19 +636,26 @@ describe("a config informed by another, which leaves what it reads in a director
 			permission: {
 				...cliPorts().permission,
 				held: () => false,
-				run: (_args: readonly string[], _grants: TGrants, cwd: string, env: NodeJS.ProcessEnv) => {
+				run: (_args: readonly string[], _grants: TGrants, cwd: string, env: NodeJS.ProcessEnv, output: TPermittedOutput) => {
+					outputs.push(output);
 					if (env[command.GRANTS_REPORT] === undefined) started.push(path.basename(cwd));
 					return Promise.resolve(0);
 				},
 				reportedGrants: () => ({ grants: [] }),
 			},
 		};
-		const status = await lib.runCli([join(root, "reader", "config.json"), "--once"], {}, ports);
+		const status = await lib.runCli([join(root, "reader", "config.json"), "--once"], given, ports);
 		return { status, started };
 	}
 
 	it("runs the writer first where the reader must run and the profile isn't as the writer left it, and then the reader", async () => {
 		expect(await launchReader("left by the reader", WRITER_LEFT, STALE)).toEqual({ status: 0, started: ["writer", "reader"] });
+	});
+
+	it("gives a supervisor's descriptor to the process of the features the supervisor started, and to no process of the writer that runs before them", async () => {
+		const outputs: TPermittedOutput[] = [];
+		await launchReader("left by the reader", WRITER_LEFT, STALE, { [EVENTS_CHANNEL]: "true" }, outputs);
+		expect(outputs).toEqual([PERMITTED_OUTPUT.all, PERMITTED_OUTPUT.supervised]);
 	});
 
 	it("runs the reader alone where the profile is as the writer left it", async () => {

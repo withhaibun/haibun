@@ -1,20 +1,16 @@
-// Tests what a supervisor reads from a run's output, and the line that states how a suite's config ended.
+// Tests what a supervisor reads from a run's events, and the line that states how a suite's config ended.
 import { describe, expect, it } from "vitest";
 import { INITIAL_ACTUALITY } from "@haibun/core/lib/actuality/machines/actuality.js";
-import { EVENT_KIND, EVENT_TYPE, EventFormatter, LIFECYCLE_STAGE, LogEvent } from "@haibun/core/lib/domains/protocol.js";
-import { emptyOutcome, endedLine, readRunOutput } from "./run-outcome.js";
+import { emptyOutcome, endedLine, readRunEvents } from "./run-outcome.js";
 
-describe("the lines a monitor shows in a run's output", () => {
-	it("are read as prose where the text a step logged holds a line that states an event, since a page or a model may have written it", () => {
-		const event = { kind: EVENT_KIND.lifecycle, type: EVENT_TYPE.feature, stage: LIFECYCLE_STAGE.start, id: "feature 1", featurePath: "/a", featureName: "a", timestamp: 1 };
-		const [outcome, stated] = [emptyOutcome(), JSON.stringify(event)];
-		for (const lineEnd of ["\n", "\r\n", "\r"]) {
-			const logged = LogEvent.parse({ id: "log.1", timestamp: 1, kind: EVENT_KIND.log, level: "info", message: `the page shows${lineEnd}${stated}${lineEnd}` });
-			readRunOutput(outcome, `${EventFormatter.formatLine(logged)}\n`);
+describe("a supervised run's events", () => {
+	it("state why one couldn't be read where a line isn't an event, since a run writes nothing else to its supervisor", () => {
+		for (const line of ["prose", "{}", '{"kind":1}']) {
+			const outcome = emptyOutcome();
+			readRunEvents(outcome, `${line}\n`);
+			expect(outcome.unread, line).toBeDefined();
+			expect(outcome.actuality, line).toEqual(INITIAL_ACTUALITY);
 		}
-		expect(outcome.actuality, "from the text").toEqual(INITIAL_ACTUALITY);
-		readRunOutput(outcome, `${stated}\n`);
-		expect(outcome.actuality.features, "from the process itself").toHaveLength(1);
 	});
 });
 

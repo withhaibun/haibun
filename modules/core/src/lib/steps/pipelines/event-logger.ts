@@ -43,8 +43,8 @@ export class EventLogger implements IEventLogger {
 	public suppressConsole = false;
 
 	/** `secrets` states what an event may hold that the hub obscures. `sink` writes each narrated event. `ndjsonForced` is
-	 *  true when NDJSON output of events was requested. A process reads that output, and it requires every event while a
-	 *  monitor formats the console, so ndjsonForced takes precedence over the monitor's console suppression. */
+	 *  true where a process reads the events the sink writes, a run's supervisor or a reader of its NDJSON output. It requires every event
+	 *  while a monitor formats the console, so ndjsonForced takes precedence over the monitor's console suppression. */
 	constructor(
 		private readonly secrets: TSecrets,
 		private readonly sink: TEventSink,

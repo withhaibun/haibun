@@ -4,7 +4,7 @@
  */
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
 import * as z from "zod";
-import { BASE_PREFIX, INHERITED_OPTIONS, MODULE_OPTION_PREFIX, NDJSON, STAY, STAY_ALWAYS } from "@haibun/core/lib/domains/protocol.js";
+import { BASE_PREFIX, INHERITED_OPTIONS, MODULE_OPTION_PREFIX, STAY, STAY_ALWAYS } from "@haibun/core/lib/domains/protocol.js";
 import { LEVEL_STATUS } from "@haibun/core/lib/actuality/domains/level-status.js";
 import { StepFailureSchema } from "@haibun/core/lib/actuality/domains/step-failure.js";
 import { HAIBUN_HOST_ID_ENV, HAIBUN_SITE_KEY_ENV } from "@haibun/core/lib/domains/host-id.js";
@@ -18,10 +18,9 @@ import { fromJsonText } from "@haibun/core/lib/domains/json-text.js";
 import { REFUSAL_CAUSE, REMEDY, type TCausedRefusal } from "@haibun/core/lib/domains/refusal-terms.js";
 import { declareDomain } from "@haibun/core/lib/domains/declared-at.js";
 
-/** Environment names of the options a process sets for a child it starts: whether the child stays up, whether it skips a group that
- *  passed, and NDJSON events on its output. `HAIBUN_HOST_ID_ENV` holds a process's host id. */
+/** Environment names of the options a process sets for a child it starts: whether the child stays up, and which options it inherits.
+ *  `HAIBUN_HOST_ID_ENV` holds a process's host id. */
 export const STAY_ENV = `${BASE_PREFIX}${STAY}`;
-const NDJSON_ENV = `${BASE_PREFIX}${NDJSON}`;
 const INHERITED_OPTIONS_ENV = `${BASE_PREFIX}${INHERITED_OPTIONS}`;
 /** The environment name of a process's key, which names its actuality and so its records. */
 export const KEY_ENV = `${BASE_PREFIX}KEY`;
@@ -213,12 +212,18 @@ export function runEnvironment(shell: NodeJS.ProcessEnv, port: number, standing:
 	// A child with a host id is a separate host. Its seqPaths identify the host that produced them, and this process can register its
 	// steps under that id.
 	if (hostId !== undefined) env[HAIBUN_HOST_ID_ENV] = String(hostId);
-	return withEvents(env);
+	return env;
 }
 
-/** Returns the environment `env` of a child whose output this process reads, which states that the child writes its events as well as
- *  its formatted log. Only the events carry the failures, their seqPaths and the final outcome. */
-export const withEvents = (env: NodeJS.ProcessEnv): NodeJS.ProcessEnv => ({ ...env, [NDJSON_ENV]: "true" });
+/** The file descriptor a supervised child writes its events to, which its supervisor alone reads. The child's launcher passes it to the
+ *  process that runs its features, and Node closes it in every program that process starts, so what a step or a program writes to standard
+ *  output is prose and doesn't state an event. */
+export const EVENTS_DESCRIPTOR = 3;
+/** The variable that states a process holds EVENTS_DESCRIPTOR. That process takes it out of its shell's environment, so a run or an
+ *  instance it starts doesn't read it. */
+export const EVENTS_CHANNEL = `${BASE_PREFIX}EVENTS_CHANNEL`;
+/** Returns the environment `env` of a process that is started with EVENTS_DESCRIPTOR. */
+export const withEventsChannel = (env: NodeJS.ProcessEnv): NodeJS.ProcessEnv => ({ ...env, [EVENTS_CHANNEL]: "true" });
 
 /** Whether a part of a feature filter compiles as a regular expression. haibun-cli matches each part against a feature's path. */
 const isPattern = (part: string): boolean => {

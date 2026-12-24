@@ -15,10 +15,10 @@
  * The caller is a person at a terminal or an agent that selects its next step.
  * A run with a host above 0 stays up after its features finish, so a caller can still query what it produced.
  *
- * This process reads a run's events as they arrive. A run writes its events as NDJSON on its output.
+ * This process reads a run's events as they arrive, on a descriptor that carries nothing else (`EVENTS_DESCRIPTOR`).
  * Each chunk moves the actuality machine whose state a caller reads: the features that ran, the step count, the
  * failures, and whether the child's actuality has ended.
- * This process also keeps the child's process output as a bounded tail that a caller reads from a cursor.
+ * This process also keeps the child's standard output and error, which are prose, as a bounded tail that a caller reads from a cursor.
  * That output is the only record of a run that fails before it serves. The bound keeps a long run's output from growing without limit.
  * `SseSubscriber` subscribes to a serving run that this process didn't fork.
  *
@@ -69,7 +69,7 @@ import { LEVEL_STATUS } from "@haibun/core/lib/actuality/domains/level-status.js
 import { CAUSE, type TCause } from "@haibun/core/lib/actuality/domains/feature-trace.js";
 import { recordTime } from "@haibun/core/lib/actuality/domains/record-time.js";
 import { DEFAULT_HOST_ID } from "@haibun/core/lib/domains/host-id.js";
-import { type TRunOutcome, emptyOutcome, endedLine, firstFailure, isEvent, readRunOutput } from "./pipelines/run-outcome.js";
+import { type TRunOutcome, emptyOutcome, endedLine, firstFailure, readRunEvents } from "./pipelines/run-outcome.js";
 import { seconds } from "./pipelines/run-outcome.js";
 import { planOf } from "./pipelines/plan-features.js";
 import {
@@ -121,7 +121,6 @@ import {
 	runDomainDefinitions,
 	runEnvironment,
 	runStateRefusal,
-	withEvents,
 } from "./domains/run.js";
 import { RUN_DOMAIN } from "@haibun/core/lib/records/domains/suite.js";
 import { inheritedBaseOptionNames } from "./domains/base-options.js";
@@ -705,7 +704,7 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 	);
 
 	/** Runs a config of a suite to its end: the command line `args` from `cwd`, with the shell's environment `shell`, as a run of this
-	 *  process named and its output's prose marked with `label`. Returns its exit code, or 0 where --once finds each of its features
+	 *  process named and its output marked with `label`. Returns its exit code, or 0 where --once finds each of its features
 	 *  current, so its process doesn't start. The records of its levels are in this process's store once it returns. */
 	async runToEnd(args: readonly string[], cwd: string, label: string, shell: NodeJS.ProcessEnv): Promise<number> {
 		let started: TStarted;
@@ -719,7 +718,7 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 				port: 0,
 				standing: false,
 				hostId: DEFAULT_HOST_ID,
-				env: withEvents(shell),
+				env: shell,
 				refusesRepeat: false,
 				label,
 				hashed: this.suiteHashes,
@@ -816,11 +815,10 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 			...recordingOf(naming, stated, subject),
 		};
 		thenWrite(held, () => writeRunSubject(this.getWorld().shared.getStore(), subject, recordTime(this.getWorld()), this.suite?.subject));
-		child.stdout?.on("data", (data) => this.take(held, String(data)));
-		// A child's events are lines of its standard output. Its standard error can arrive between two parts of such a line, so it is kept and isn't read for events.
-		child.stderr?.on("data", (data) => held.tail.append(String(data)));
+		child.events.on("data", (data) => this.take(held, String(data)));
+		for (const output of [child.stdout, child.stderr]) output?.on("data", (data) => held.tail.append(String(data)));
 		// A person reads a supervised run's log as it arrives while this process reads its events.
-		if (label !== undefined) supervisorPorts.processes.print(child, label, (line) => !isEvent(line));
+		if (label !== undefined) supervisorPorts.processes.print(child, label);
 		child.once("exit", (code) => {
 			held.ended = typeof code === "number" ? code : EXIT_SIGNALLED;
 		});
@@ -905,13 +903,11 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 		await recording.writing;
 	}
 
-	/** Reads a chunk of a run's standard output: it keeps the chunk in its tail, moves its machine, writes the records of the levels
-	 *  the chunk moved and the assertions of the waypoints its lines reached, and wakes its waiters where the chunk ended its
-	 *  actuality, whether or not it keeps serving. */
+	/** Reads a chunk of a run's events: it moves its machine, writes the records of the levels the chunk moved and the assertions of the
+	 *  waypoints its lines reached, and wakes its waiters where the chunk ended its actuality, whether or not it keeps serving. */
 	protected take(held: TRun, text: string): void {
-		held.tail.append(text);
 		const wasFinished = actualityEnded(held.outcome.actuality);
-		writeRunRead(this.getWorld().shared.getStore(), held, readRunOutput(held.outcome, text), this.at);
+		writeRunRead(this.getWorld().shared.getStore(), held, readRunEvents(held.outcome, text), this.at);
 		if (!wasFinished && actualityEnded(held.outcome.actuality)) for (const wake of held.waiters.splice(0)) wake();
 	}
 
@@ -1074,16 +1070,12 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 		// process: a staying session that ends by signal terminates its children.
 		admitOpening({ action: CAVEATED_ACTION.spawn, what: `an instance of ${config} in ${dir}`, executable: process.execPath, port });
 		const child = supervisorPorts.processes.forkCli(["-c", config, OPTIONS_END, bases.join(",")], { cwd: dir, env });
+		supervisorPorts.processes.print(child, `[instance:${hostId}]`);
 		const stderrTail = new RunTail(STDERR_TAIL_CHARS);
-		child.stderr?.on("data", (data) => {
-			const text = String(data);
-			process.stderr.write(`[instance:${hostId}] ${text}`);
-			stderrTail.append(text);
-		});
-		// The child writes its events on its output, as a run does, and its actuality holds the step that fails before it serves.
-		// This process doesn't echo that output, since it carries the instance's event stream.
+		child.stderr?.on("data", (data) => stderrTail.append(String(data)));
+		// The child's actuality holds the step that fails before it serves.
 		const outcome = emptyOutcome();
-		child.stdout?.on("data", (data) => void readRunOutput(outcome, String(data)));
+		child.events.on("data", (data) => void readRunEvents(outcome, String(data)));
 		this.children.push({ child, label: `${dir} host ${hostId}`, launch, space });
 
 		// The child reads the config its command line names, which a space's config names beside its template's directory.

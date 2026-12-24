@@ -9,7 +9,7 @@ import nodeFS from "node:fs";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { PassThrough } from "node:stream";
-import type { ChildProcess } from "node:child_process";
+import type { TSupervisedChild } from "../ports.js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { CAUSE, READ_AS_STARTED, type TCause, type TEndedTrace } from "@haibun/core/lib/actuality/domains/feature-trace.js";
 import { SEQ_PATH_EDGE, SEQ_PATH_FIELD } from "@haibun/core/lib/actuality/domains/seq-path.js";
@@ -69,7 +69,7 @@ const TRACE_OF_FEATURE: TEndedTrace = {
 	source: "digest-of-a",
 };
 
-/** A line of a run's output that states one event, as a run that writes its events emits it. */
+/** The line a supervised run writes for one event. */
 const event = (fields: Record<string, unknown>) => `${JSON.stringify({ kind: "lifecycle", timestamp: 1_700_000_000_000, ...fields })}\n`;
 const stepAt = (id: string, line: string, stepperName: string, actionName: string) => ({ id, type: "step", in: line, stepperName, actionName });
 const beneath = (...of: Parameters<typeof stepAt>) => ({ ...stepAt(...of), level: SUBSTEP_LEVEL });
@@ -116,13 +116,14 @@ function aSuite(): { suite: string; config: string; store: string } {
  *  RUN_OF_A_WAYPOINT and exits 0, opening the repository's store through `recordsStore`. */
 async function runTheSuite(suite: string, recordsStore = cliPorts().recordsStore): Promise<number> {
 	vi.spyOn(supervisorPorts.processes, "forkCli").mockImplementation(() => {
-		const [stdout, stderr] = [new PassThrough(), new PassThrough()];
-		const child = Object.assign(new EventEmitter(), { stdout, stderr, exitCode: null, signalCode: null }) as unknown as ChildProcess;
+		const [events, stdout, stderr] = [new PassThrough(), new PassThrough(), new PassThrough()];
+		const child = Object.assign(new EventEmitter(), { events, stdout, stderr, exitCode: null, signalCode: null }) as unknown as TSupervisedChild;
 		setImmediate(() => {
-			stdout.end(RUN_OF_A_WAYPOINT);
+			events.end(RUN_OF_A_WAYPOINT);
+			stdout.end();
 			stderr.end();
 			child.emit("exit", 0);
-			stdout.once("close", () => setImmediate(() => child.emit("close", 0)));
+			events.once("close", () => setImmediate(() => child.emit("close", 0)));
 		});
 		return child;
 	});

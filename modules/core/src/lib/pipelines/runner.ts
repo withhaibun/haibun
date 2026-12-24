@@ -65,7 +65,7 @@ export class Runner {
 		await phaseRunner.tryPhase("Tickers", () => requireStartableTickers(this.steppers, this.world.domains));
 
 		// The phase sets suppressConsole when a monitor stepper is loaded. The event logger doesn't write NDJSON events to the console while suppressConsole is set.
-		// The phase doesn't set suppressConsole when ndjsonForced is true. The NDJSON option sets ndjsonForced for a calling process that reads the events.
+		// The phase doesn't set suppressConsole when ndjsonForced is true, as the NDJSON option and a supervised run set it.
 		await phaseRunner.tryPhase("Options", () => {
 			if (this.steppers.some((s) => s.kind === StepperKinds.MONITOR) && !this.world.eventLogger.ndjsonForced) {
 				this.world.eventLogger.suppressConsole = true;

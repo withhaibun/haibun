@@ -181,8 +181,7 @@ export type TRecordedStatus = (typeof RECORDED_STATUS)[keyof typeof RECORDED_STA
 export const STAY_ALWAYS = "always";
 export const STAY_FAILURE = "failure";
 export const STAY = "STAY";
-/** The option that selects actuality's events as NDJSON on stdout. The option, the environment variable a launcher writes
- *  and the logger that reads the option all use this one constant. */
+/** The option that selects actuality's events as NDJSON on stdout, for a script or a person that reads them there. */
 export const NDJSON = "NDJSON";
 /** With this option the CLI runs a group only when a dependency changed since the group last passed. It applies to the
  *  chain a script runs, so a run that another run starts doesn't inherit it. */

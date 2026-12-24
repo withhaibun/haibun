@@ -108,8 +108,7 @@ type TActualityConditions = {
 
 /** Options that vary per actuality without changing what runs or what it reports. actualityConditions leaves them out of the key.
  *  KEY names an actuality, STAY keeps the process up afterwards, ONCE has the CLI read the file first, so the record of a run
- *  without it skips a run with it, as it does a run given --once, and NDJSON writes its events on its output for a supervisor that
- *  reads them, so a supervised run and a run from a terminal read one record. */
+ *  without it skips a run with it, as it does a run given --once, and NDJSON writes its events on its output beside its log. */
 const PER_ACTUALITY_OPTIONS = new Set(["KEY", STAY, "ONCE", PORT_OFFSET, NDJSON]);
 
 /** Serializes a value with its object keys sorted, so equal conditions produce equal text in any key order. */
