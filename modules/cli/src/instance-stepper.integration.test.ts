@@ -20,6 +20,7 @@ import InstanceStepper, {
 	instanceFailedRefusal,
 	instanceFeaturesEndedRefusal,
 	instanceNotLaunchedRefusal,
+	statementsRefusal,
 	untrackedPlaceRefusal,
 	portInUseRefusal,
 	runAlreadyHeldRefusal,
@@ -342,6 +343,35 @@ describe("restarting an instance", () => {
 		const added = path.join(listed.dir, "features", "added.feature");
 		nodeFS.writeFileSync(added, "Feature: added\n");
 		await expect(starting(listed.dir), "a feature written beside the ones git tracks").rejects.toThrow(untrackedPlaceRefusal("start instance", nodeFS.realpathSync(added)));
+		expect(forked).not.toHaveBeenCalled();
+		forked.mockRestore();
+	});
+});
+
+describe("a run of statements", () => {
+	const LINES = ['set "greeting" to "hello --once"', 'variable greeting is "hello --once"'];
+	const stating = (supervisor: InstanceStepper, where: string) =>
+		(supervisor.steps.startRunStating.action as (a: { statements: string[]; where: string; run: string }) => Promise<TResult>)({ statements: LINES, where, run: "asked" });
+
+	it("starts one child from the config's directory, given each statement as one argument, and holds it as a run", async () => {
+		const { dir, config } = aGroup();
+		const forked = vi.spyOn(supervisorPorts.processes, "forkCli").mockImplementation(() => aChild({ stdout: new PassThrough(), stderr: new PassThrough() }));
+		const supervisor = stepper();
+		expect(await stating(supervisor, dir)).toMatchObject({ ok: true, products: { run: "asked", where: dir, filter: "" } });
+		const [args, { cwd }] = itemAt(forked.mock.calls, 0);
+		expect(cwd).toBe(dir);
+		expect(runCommandOf(args, cwd, fileSystem).parsed).toMatchObject({ statements: LINES, configLoc: path.dirname(config), once: false });
+		forked.mockRestore();
+	});
+
+	it("refuses a caller that may not write the host's files, before it forks a child", async () => {
+		const forked = vi.spyOn(supervisorPorts.processes, "forkCli");
+		const { dir } = aGroup();
+		execFileSync("git", ["add", "."], { cwd: dir, env: gitEnv() });
+		await expect(
+			runInCall(callerAt({ principal: "did:key:zCaller", held: Object.values(SUPERVISOR_CAPABILITIES) }), () => stating(stepper(), dir)),
+			"git tracks the directory, but not the statements",
+		).rejects.toThrow(statementsRefusal("start run"));
 		expect(forked).not.toHaveBeenCalled();
 		forked.mockRestore();
 	});

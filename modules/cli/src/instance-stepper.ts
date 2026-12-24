@@ -11,6 +11,7 @@
  *
  * A run is the other kind of child: the same cli.js, forked with a feature filter.
  * startRun doesn't await a run, so the caller can act while it executes.
+ * startRunStating gives the child statements in place of features, as `haibun-cli --statement` does.
  * The caller is a person at a terminal or an agent that selects its next step.
  * A run with a host above 0 stays up after its features finish, so a caller can still query what it produced.
  *
@@ -71,7 +72,17 @@ import { DEFAULT_HOST_ID } from "@haibun/core/lib/domains/host-id.js";
 import { type TRunOutcome, emptyOutcome, endedLine, firstFailure, isEvent, readRunOutput } from "./pipelines/run-outcome.js";
 import { seconds } from "./pipelines/run-outcome.js";
 import { planOf } from "./pipelines/plan-features.js";
-import { launchReadOf, OPTION_ONCE, OPTIONS_END, runCommandOf, runsOnce, type TRunCommand, type TVerified, VERIFICATION_HANDOFF } from "./pipelines/run-command.js";
+import {
+	launchReadOf,
+	OPTION_ONCE,
+	OPTION_STATEMENT,
+	OPTIONS_END,
+	runCommandOf,
+	runsOnce,
+	type TRunCommand,
+	type TVerified,
+	VERIFICATION_HANDOFF,
+} from "./pipelines/run-command.js";
 import type { TRootHashes } from "@haibun/core/lib/adapters/dependency-state.js";
 import { JSON_FILE } from "./domains/config-file.js";
 import { configFileFrom } from "./pipelines/specl.js";
@@ -91,6 +102,7 @@ import {
 	KEY_ENV,
 	NOTE_CHANGED_STEP,
 	RUN_DEPENDENCIES,
+	RUN_STATEMENTS_DOMAIN,
 	RUN_TAIL_CHARS,
 	RunTail,
 	SUPERVISOR_CAPABILITIES,
@@ -192,6 +204,16 @@ const EXIT_SIGNALLED = -1;
 
 /** Whether a run didn't start. */
 const notStarted = (started: TStarted): started is Exclude<TStarted, { held: TRun }> => !("held" in started);
+/** The result of a step whose run didn't start. */
+const notStartedResult = ({ why, refusal }: Exclude<TStarted, { held: TRun }>) =>
+	refusal === undefined ? actionNotOK(`start run: ${why}`) : actionRefused(refusal.refused, refusal.remedy);
+/** The products of a step that started `held`, named `run`, from the directory `where`. */
+const startedRunProducts = (run: string, where: string, filter: string, held: TRun) => ({
+	run,
+	where,
+	filter,
+	record: formatRecordName({ actuality: actualityFeatureOf({ key: held.naming.key, featureNum: 0 }), path: [] }),
+});
 
 /** The arguments with which an instance was launched. restartInstance launches the same instance again from them. */
 /** The directory a child starts in, the config.json it reads and the bases it runs. */
@@ -277,6 +299,9 @@ const runStopped = (held: TRun): string | undefined =>
  *  names steppers whose code a start would run. */
 export const untrackedPlaceRefusal = (doing: string, place: string): string =>
 	`${doing}: git doesn't track ${place}, and starting from it runs the code its config names. Add it to its repository, or make the call with ${WRITE_FILES_ACTION}`;
+
+/** Why a call doesn't start a run of its own statements: they are code git doesn't track, which the child executes with every action it holds. */
+export const statementsRefusal = (doing: string): string => `${doing}: a child executes its statements with every action it holds. Make the call with ${WRITE_FILES_ACTION}`;
 
 /** Returns `place`, which `named` names. Throws where git doesn't track what a run would read there, and the call in progress has a caller
  *  that may not write the host's files, since that caller could have had another step write it there. The export of an installed package is
@@ -432,6 +457,7 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 				restartInstance: "restart the haibun instance on port",
 				reachInstance: "reach the steps of the haibun instance",
 				startRun: "start a haibun run",
+				startRunStating: "start a haibun run stating",
 				showInstances: "show the haibun instances",
 				readRun: "read the haibun run since",
 				runEnded: "the haibun run has ended since",
@@ -572,14 +598,9 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 					// The filter is a caller's text, so it follows the end of the options and isn't read as one.
 					const args = ["-c", config, OPTION_ONCE, OPTIONS_END, bases.join(","), filter];
 					const started = await this.startRun({ run, args, cwd, port, standing, hostId: runHost, env, refusesRepeat: true });
-					if (notStarted(started)) return started.refusal === undefined ? actionNotOK(`start run: ${started.why}`) : actionRefused(started.refusal.refused, started.refusal.remedy);
+					if (notStarted(started)) return notStartedResult(started);
 					const { held } = started;
-					const products = actionOKWithProducts({
-						run,
-						where: dir,
-						filter,
-						record: formatRecordName({ actuality: actualityFeatureOf({ key: held.naming.key, featureNum: 0 }), path: [] }),
-					});
+					const products = actionOKWithProducts(startedRunProducts(run, dir, filter, held));
 					if (!standing) return products;
 					// Callers call a standing run's steps. A standing run whose steps don't register fails at start rather than at a
 					// later call. The child is terminated so it doesn't hold a port that a caller can't reach.
@@ -591,6 +612,22 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 					return actionNotOK(
 						`start run: "${run}" didn't complete the handshake as host ${hostId} on port ${port}: ${unregistered}. This process stopped it. Correct the cause shown in its output${said ? `\n${said}` : ""}`,
 					);
+				},
+			},
+			startRunStating: {
+				processGrants: FORKS_HAIBUN,
+				gwta: `start a haibun run stating {statements: ${RUN_STATEMENTS_DOMAIN}} over {where: ${DOMAIN_FILE_PATH}} as run {run: ${RUN_DOMAIN.name}}`,
+				capability: SUPERVISOR_CAPABILITIES.run,
+				description:
+					"Runs statements in a child of this process, without a feature file, as haibun-cli runs each --statement. The child reads the config and the backgrounds of the named directory, starts in that directory, executes the statements in order and ends. Its features don't run. A caller reads its output and waits for its end by the name given. The statements can do whatever the child may do, so the caller also needs the action that writes the host's files.",
+				contract: { products: RUN_DOMAIN.started, changes: [] },
+				action: async ({ statements, where, run }) => {
+					requireHeld(WRITE_FILES_ACTION, statementsRefusal("start run"));
+					const { dir, config, bases } = configIn("start run", where);
+					const env = runEnvironment(shellEnvironment(), 0, false, DEFAULT_HOST_ID, this.inheritedOptions());
+					const args = ["-c", config, ...statements.map((statement) => `${OPTION_STATEMENT}=${statement}`), OPTIONS_END, bases.join(",")];
+					const started = await this.startRun({ run, args, cwd: dir, port: 0, standing: false, hostId: DEFAULT_HOST_ID, env, refusesRepeat: false });
+					return notStarted(started) ? notStartedResult(started) : actionOKWithProducts(startedRunProducts(run, dir, "", started.held));
 				},
 			},
 			showInstances: {

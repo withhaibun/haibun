@@ -221,10 +221,15 @@ export const FILTER_PART_NOT_REGEX =
 
 /** A feature filter: patterns of feature paths separated by commas, as haibun-cli takes them. An empty filter selects every feature. */
 const FeatureFilterSchema = z.string().refine((filter) => filter.split(",").every(isPattern), FILTER_PART_NOT_REGEX);
+/** The domain of the statements a run is given in place of features. */
+export const RUN_STATEMENTS_DOMAIN = "run-statements";
+/** The statements of a run, each one line of its feature, in their order. */
+const RunStatementsSchema = fromJsonText(z.array(z.string().trim().min(1)).min(1));
 declare module "@haibun/core/lib/domains/domains.js" {
 	interface DomainTypes {
 		[RUN_DOMAIN.name]: z.output<typeof NameSchema>;
 		[RUN_DOMAIN.featureFilter]: z.output<typeof FeatureFilterSchema>;
+		[RUN_STATEMENTS_DOMAIN]: z.output<typeof RunStatementsSchema>;
 	}
 }
 /** The module options a child leaves unread without a warning where it doesn't load their stepper: each of `inherited`, which its
@@ -289,6 +294,11 @@ export const featureFilterDomainDefinition: TDomainDefinition = declareDomain({
 export const runDomainDefinitions: TDomainDefinition[] = [
 	declareDomain({ selectors: [RUN_DOMAIN.name], schema: NameSchema, description: "The name of a started run. The steps that read, wait for and stop a run take this name" }),
 	featureFilterDomainDefinition,
+	declareDomain({
+		selectors: [RUN_STATEMENTS_DOMAIN],
+		schema: RunStatementsSchema,
+		description: "The statements a run executes in place of features, as a JSON array of one or more lines, as haibun-cli takes each after --statement",
+	}),
 	declareDomain({
 		selectors: [RUN_DOMAIN.started],
 		schema: runStartedSchema,
