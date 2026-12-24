@@ -5,7 +5,7 @@
 import type { TComponentDelegation, TOwnRoot } from "../../domains/authority-types.js";
 import type { FeatureVariables } from "../../actuality/pipelines/feature-variables.js";
 import type { TWorld, TEnvVariables } from "../../actuality/domains/world.js";
-import type { TOptionValue, TFeatures, TSourceLocation, TStepInput } from "../../actuality/domains/actuality.js";
+import type { TOptionValue, TSourceLocation, TStepInput } from "../../actuality/domains/actuality.js";
 import type {
 	TSeqPath,
 	TActionResult,
@@ -308,7 +308,9 @@ type TStepperStepBase = TStepReads & {
 	 *  doesn't match it and the line is a sentence or starts with a character other than a letter
 	 *  (Resolver.findSingleStepAction). */
 	prose?: boolean;
-	resolveFeatureLine?(line: string, path: string, stepper: AStepper, backgrounds: TFeatures, allLines?: string[], lineIndex?: number, actualSourcePath?: string): boolean | void;
+	/** Returns whether the step consumes the line at `lineIndex` of `allLines`, the lines of the feature at `path`, so the line doesn't run where the feature
+	 *  reaches it. `actualSourcePath` is the file that states the line, a background's where the feature includes one, where its base is stated. */
+	resolveFeatureLine?: (line: string, path: string, allLines: readonly string[], lineIndex: number, actualSourcePath: string | undefined) => boolean;
 	/**
 	 * What a call of the step produces (`contract.ts`). A step that returns products declares their domain, the domain of each
 	 * product field, or the statement parameter whose products it returns. Dispatch asserts each product as a typed fact and

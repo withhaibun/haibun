@@ -298,8 +298,7 @@ export class WayfareStepper extends AStepper implements IHasCycles {
 				contract: { changes: [] },
 				action: () => OK,
 				// A wayfare's lines are the wayfare of each waypoint it states, and don't run where the feature reaches them.
-				resolveFeatureLine: (line: string, path: string, _stepper: AStepper, _backgrounds: unknown, allLines?: string[], lineIndex?: number, actualSourcePath?: string) => {
-					if (allLines === undefined || lineIndex === undefined) return false;
+				resolveFeatureLine: (line, path, allLines, lineIndex, actualSourcePath) => {
 					const block = wayfareBlocks(allLines).find(({ start, end }) => start <= lineIndex && lineIndex <= end);
 					if (block === undefined) return false;
 					if (block.waypoints.includes(lineIndex)) this.state(this.ruleOf(this.declaredIn(line), path, allLines, block.start, lineIndex, actualSourcePath));
@@ -327,9 +326,9 @@ export class WayfareStepper extends AStepper implements IHasCycles {
 				// A universal states the rule of the waypoint line it reads as, its outcome's variable ranging over the domain. Like a waypoint
 				// line of a wayfare, the line states its rule as the feature loads and doesn't run where the feature reaches it, since its
 				// body is proved where a line binds its variable.
-				resolveFeatureLine: (line: string, path: string, _stepper: AStepper, _backgrounds: unknown, _allLines?: string[], at?: number, actualSourcePath?: string) => {
+				resolveFeatureLine: (line, path, _allLines, at, actualSourcePath) => {
 					const universal = universalDeclared(line);
-					if (universal === undefined || at === undefined) return false;
+					if (universal === undefined) return false;
 					this.state(this.ruleOf(universal, path, [], at, at, actualSourcePath, line));
 					return true;
 				},

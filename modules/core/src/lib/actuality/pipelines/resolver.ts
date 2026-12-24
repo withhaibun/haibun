@@ -1,5 +1,5 @@
 import { statedCase } from "../../steps/domains/step-cases.js";
-import type { TExpandedFeature, TExpandedLine, TFeatures } from "../domains/actuality.js";
+import type { TExpandedFeature, TExpandedLine, TFeature, TFeatures } from "../domains/actuality.js";
 import type { TWorld } from "../domains/world.js";
 import { type TSeqPath, SCENARIO_START, HEADINGS, isPendingScenario } from "../../domains/protocol.js";
 import {
@@ -56,11 +56,8 @@ type TOfferedIndex = { steps: TStepAction[]; byFirst: Map<string, TStepAction[]>
 /** A feature's resolution: the steps its lines resolve to, the lines that state a rule and don't run where the feature reaches them, and each line that
  *  doesn't resolve to one step, with why. */
 type TFeatureResolution = { steps: TFeatureStep[]; stated: TExpandedLine[]; errors: { featureLine: TExpandedLine; error: Error }[] };
-/** A step that declares resolveFeatureLine, with the stepper that declares it. */
-type TLineHook = { stepper: AStepper; step: TStepperStep };
-
-/** What resolution reads of the steppers: the offered steps indexed by first character, and the resolveFeatureLine hooks. */
-type TResolvable = { offered: TOfferedIndex; hooks: TLineHook[] };
+/** What resolution reads of the steppers: the offered steps indexed by first character, and each resolveFeatureLine they declare. */
+type TResolvable = { offered: TOfferedIndex; hooks: NonNullable<TStepperStep["resolveFeatureLine"]>[] };
 
 /** The lowercase first character of every line a step matches, or empty where a line may start with any character. A step that
  *  holds rules matches the outcomes of its rules, which change as features state waypoints. */
@@ -81,7 +78,11 @@ function indexByFirst(steps: TStepAction[]): TOfferedIndex {
 /** The base of a statement a caller sent without a source file, such as over RPC or MCP: an empty path. */
 const WITHOUT_SOURCE = "";
 
-/** Whether each line of `lines` is within a code block, a fence line among them. A line in a code block doesn't resolve. */
+/** What a line is before it resolves: a line of a code block, which states nothing, a line that states a rule, or a line that resolves to a step. */
+const LINE_KIND = { code: "code", rule: "rule", step: "step" } as const;
+type TLineKind = (typeof LINE_KIND)[keyof typeof LINE_KIND];
+
+/** Whether each line of `lines` is within a code block, a fence line among them. */
 function linesInCode(lines: readonly string[]): boolean[] {
 	let inCode = false;
 	return lines.map((line) => {
@@ -92,7 +93,7 @@ function linesInCode(lines: readonly string[]): boolean[] {
 }
 
 /** The full source path of an expanded line, where its feature states its base and its path. */
-const sourcePathOf = ({ feature }: TExpandedLine): string | undefined => (feature.base && feature.path ? feature.base + feature.path : undefined);
+const sourcePathOf = ({ base, path }: Pick<TFeature, "base" | "path">): string | undefined => (base && path ? base + path : undefined);
 
 /** A term a line writes that its placeholder's domain refuses: the placeholder's name, the domain, the term and the refusal. */
 export type TRefusedTerm = { name: string; domain: string; term: string; refusal: string };
@@ -146,16 +147,15 @@ export class Resolver {
 	) {
 		// Each background line passes the hooks first, so steppers register their metadata, a waypoint's rule among it, and the rules
 		// the steps state are parsed before a line resolves, so a background's line applies a rule any background states.
-		const consumed = backgrounds.map((background) => {
+		const stated = backgrounds.map((background) => {
 			const lines = background.content.split("\n");
-			const actualSourcePath = background.base && background.path ? background.base + background.path : undefined;
-			return lines.map((line, i) => this.callResolveFeatureLine(getActionable(line), background.path, lines, i, actualSourcePath));
+			return { background, lines, kinds: this.kindsOf(background.path, lines, () => sourcePathOf(background)) };
 		});
 		this.parseRules();
-		for (const [at, background] of backgrounds.entries()) {
-			for (const [i, line] of background.content.split("\n").entries()) {
+		for (const { background, lines, kinds } of stated) {
+			for (const [i, line] of lines.entries()) {
 				const actionable = getActionable(line);
-				if (consumed[at]?.[i] === true || !actionable) continue;
+				if (kinds[i] !== LINE_KIND.step || !actionable) continue;
 				try {
 					this.findSingleStepAction(actionable);
 				} catch (e) {
@@ -184,11 +184,13 @@ export class Resolver {
 		parseStatedRules(this.steppers, ({ in: line, source }) => this.statementOfLine(line, source, [0]));
 	}
 
-	/** Returns whether a stepper's resolveFeatureLine consumes the line, calling each in the steppers' order up to the first that does. */
-	private callResolveFeatureLine(line: string, path: string, allLines?: string[], lineIndex?: number, actualSourcePath?: string): boolean {
-		return this.resolvable(this.steppers).hooks.some(({ stepper, step }) =>
-			step.resolveFeatureLine?.(line, path, stepper, this.backgrounds, allLines, lineIndex, actualSourcePath),
-		);
+	/** What each of `lines`, those of the feature at `path`, is. A line states a rule where a step's resolveFeatureLine consumes it, each called in the steppers'
+	 *  order up to the first that does. `sourcePathAt` returns the file that states the line at an index. */
+	private kindsOf(path: string, lines: readonly string[], sourcePathAt: (at: number) => string | undefined): TLineKind[] {
+		const { hooks } = this.resolvable(this.steppers);
+		const inCode = linesInCode(lines);
+		const consumed = (line: string, at: number) => hooks.some((consumes) => consumes(getActionable(line), path, lines, at, sourcePathAt(at)));
+		return lines.map((line, at) => (inCode[at] ? LINE_KIND.code : consumed(line, at) ? LINE_KIND.rule : LINE_KIND.step));
 	}
 
 	public async resolveStepsFromFeatures(features: TExpandedFeature[]) {
@@ -232,20 +234,16 @@ export class Resolver {
 		const stated: TExpandedLine[] = [];
 		const errors: TFeatureResolution["errors"] = [];
 		const allLines = feature.expanded.map((fl) => fl.line);
-		// Each line passes the hooks first, and the rules they state are parsed before a line resolves, so a line applies a rule its
-		// feature states after it.
-		const inCode = linesInCode(allLines);
-		const consumed = feature.expanded.map(
-			(featureLine, i) => !inCode[i] && this.callResolveFeatureLine(getActionable(featureLine.line), feature.path, allLines, i, sourcePathOf(featureLine)),
-		);
+		// The rules the lines state are parsed before a line resolves, so a line applies a rule its feature states after it.
+		const kinds = this.kindsOf(feature.path, allLines, (at) => sourcePathOf(itemAt(feature.expanded, at).feature));
 		this.parseRules();
 		let seq = 0;
 		// A pending scenario's lines state steps the steppers don't provide yet, so they aren't resolved, up to the next heading.
 		let pending = false;
 		for (const [i, featureLine] of feature.expanded.entries()) {
-			if (inCode[i]) continue;
+			if (kinds[i] === LINE_KIND.code) continue;
 			const actionable = getActionable(featureLine.line);
-			if (consumed[i]) {
+			if (kinds[i] === LINE_KIND.rule) {
 				stated.push(featureLine);
 				continue;
 			}
@@ -442,10 +440,8 @@ export class Resolver {
 		return orUnresolved(line, source, seqPath, () => this.nestedStep(line, source, seqPath));
 	}
 
-	/** The step a nested line parses to at `seqPath`, without holding its terms to their domains. Each resolveFeatureLine hook reads the
-	 *  line first. */
+	/** The step a nested line parses to at `seqPath`, without holding its terms to their domains. */
 	private nestedStep(line: string, source: TFeatureStep["source"], seqPath: TSeqPath): TFeatureStep {
-		this.callResolveFeatureLine(line, source === undefined ? WITHOUT_SOURCE : source.path);
 		return this.withStatements({ source, in: line, seqPath, action: statingDuration(line, this.parsedStepAction(line)) });
 	}
 
@@ -458,12 +454,12 @@ export class Resolver {
 	);
 
 	/** Each step that `offers` allows and the stepper that declares it, indexed by the first character of the lines it matches, and
-	 *  each step that declares resolveFeatureLine with its stepper, in the steppers' order. Both are derived again only where a
+	 *  each resolveFeatureLine a step declares, in the steppers' order. Both are derived again only where a
 	 *  stepper's steps change. */
 	private readonly resolvable = heldPerSteps(
 		(steppers: readonly AStepper[]): TResolvable => ({
 			offered: indexByFirst(declaredSteps(steppers).filter(({ stepperName, actionName, step }) => !this.offers || this.offers(stepperName, actionName, step))),
-			hooks: steppers.flatMap((stepper) => Object.values(stepper.steps).flatMap((step) => (step.resolveFeatureLine === undefined ? [] : [{ stepper, step }]))),
+			hooks: steppers.flatMap(({ steps }) => Object.values(steps).flatMap(({ resolveFeatureLine }) => (resolveFeatureLine === undefined ? [] : [resolveFeatureLine]))),
 		}),
 	);
 

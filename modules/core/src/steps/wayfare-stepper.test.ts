@@ -43,6 +43,13 @@ describe("WayfareStepper", () => {
 			]);
 		});
 
+		it("isn't stated by an example in a background's code block, as one in a feature's isn't", async () => {
+			const stepper = await wayfareStepper();
+			const { backgroundWarnings } = new Resolver([stepper], [background(["```", wayfareHeading("Log in"), "waypoint Is logged in", "a line no step matches", "```"])]);
+			expect(stepper.steps.apply.rules()).toEqual([]);
+			expect(backgroundWarnings).toEqual([]);
+		});
+
 		it("applies in the feature that states it, so two features state the same outcome", async () => {
 			const feature = (path: string) => ({
 				path,
