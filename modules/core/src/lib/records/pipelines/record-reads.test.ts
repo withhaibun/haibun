@@ -3,11 +3,11 @@ import { describe, it, expect } from "vitest";
 import { OPEN_TEST_LEVELS, storeDeclaring, TEST_LEVELS } from "../../test/declared-types.js";
 import * as z from "zod";
 import { GraphQuerySchema, MAX_REACHING_RECORDS, type TGraphQuery, pageBound } from "../../steps/domains/quad-types.js";
-import { referenceTo } from "../domains/unit.js";
+import { curieOf, referenceTo } from "../domains/unit.js";
 import { bodiesByMediaType } from "./body-reads.js";
 import { OWNED_WITHOUT_NAMED_REFUSAL, recordKeyOf } from "../derivations/read-records.js";
 import {
-	heldLevelIn,
+	heldLevels,
 	heldLevelOf,
 	outgoingEdgeLimitRefusal,
 	outgoingEdgesOf,
@@ -228,7 +228,12 @@ describe("the level a store holds a record at", () => {
 		const held = storeDeclaring({ [MEMO]: {} }, OPEN_TEST_LEVELS);
 		await held.create({ accessLevel: Access.opened, "@type": MEMO, id: "m-1" });
 		expect(await heldLevelOf(held, { label: MEMO, id: "m-1" })).toBe(Access.opened);
-		expect(await heldLevelIn(held, { label: MEMO, id: "m-2" })).toBeUndefined();
+		expect(
+			await heldLevels(held, [
+				{ label: MEMO, id: "m-1" },
+				{ label: MEMO, id: "m-2" },
+			]),
+		).toEqual(new Map([[curieOf({ label: MEMO, id: "m-1" }), Access.opened]]));
 		await expect(heldLevelOf(held, { label: MEMO, id: "m-2" })).rejects.toThrow(heldLevelMissingRefusal({ label: MEMO, id: "m-2" }));
 	});
 });

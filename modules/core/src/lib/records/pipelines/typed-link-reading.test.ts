@@ -2,7 +2,7 @@
  * The records a reading of a text writes beyond its edges: a reference in place of a record a typed link names that the store doesn't
  * hold yet, at the text's level narrowed to its type's, and the records the text's rows declare, which the text alone writes.
  */
-import { describe, it, expect, beforeEach } from "vitest";
+import { describe, it, expect, beforeEach, vi } from "vitest";
 import * as z from "zod";
 import type { QuadStore } from "../../steps/pipelines/quad-store.js";
 import {
@@ -237,6 +237,21 @@ describe("a reading's forward references", () => {
 			`the reading wrote its records in batches of ${batches.map((units) => units.length).join(", ")}`,
 		).toEqual([2, 3]);
 		expect(singles, `the reading wrote a record on its own: ${singles.join(", ")}`).toEqual([READING_LABEL, READING_LABEL]);
+	});
+
+	it("reads the records its links name in as many reads whatever number of links it holds", async () => {
+		const readsOf = async (count: number) => {
+			const ids = Array.from({ length: count }, (_, at) => `cited-${count}-${at}`);
+			for (const id of ids) await report(id, Access.public);
+			const reads = vi.spyOn(store, "readRecords");
+			await readTypedLinks(store, vocab, source, ids.map((id) => `[it:cites](#FieldReport:${id})`).join(" "), READ_AT);
+			const made = reads.mock.calls.length;
+			reads.mockRestore();
+			expect(await edgesOf(store, REPORT, source.id, CITES.rel)).toHaveLength(count);
+			return made;
+		};
+		await readsOf(1);
+		expect(await readsOf(40)).toBe(await readsOf(1));
 	});
 
 	it("refuses a typed link to a part of an absent record, as unheld, with the type's records as its remedy", async () => {

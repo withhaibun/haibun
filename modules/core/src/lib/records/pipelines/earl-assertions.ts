@@ -26,7 +26,7 @@ import { curieOf, referencedIds, referencedNames, referenceTo, WRITE_VERB, type 
 import { writeAll } from "./write-many.js";
 import { itemAt } from "../../domains/item-at.js";
 import type { IQuadStore } from "../../steps/ports.js";
-import { AccessLevelSchema, AccessQuery, readMoreWidely, statedLevel, type AccessLevel } from "../../domains/access-levels.js";
+import { AccessLevelSchema, AccessQuery, readMoreWidely, type AccessLevel } from "../../domains/access-levels.js";
 import { attributedFor, callAttribution, callSignedRequest, inCall } from "../../domains/capability-context.js";
 import { canonicalJson } from "../../domains/content-address.js";
 import { assertionAttribution, recallRelsOf, writerOf, type TAssertionAttribution } from "../derivations/recall.js";
@@ -34,7 +34,7 @@ import { claimValuesOf } from "../derivations/corrections.js";
 import { REFUSAL_CAUSE } from "../../domains/refusal.js";
 import { individualRemedy, typeCollectionRemedy } from "../../domains/references.js";
 import { CausedRefusal } from "../../transport/domains/rpc-wire.js";
-import { recordOf, recordsNamed, type TRecordReader } from "./record-reads.js";
+import { heldLevels, recordOf, type TRecordReader } from "./record-reads.js";
 import { assertionsOfTests, claimDeclarationOf } from "./corrections.js";
 import type { TClaimAssertion } from "../domains/correction.js";
 import { holdsOneOf } from "../../steps/domains/quad-types.js";
@@ -53,27 +53,25 @@ type TLeveledAsserted = Omit<TAsserted, "subject" | "results"> & {
 	results: (Omit<TAsserted["results"][number], "test"> & { test: TLeveled<TAsserted["results"][number]["test"]> })[];
 };
 
-/** The shared records the store holds, by typed CURIE, as `recordsNamed` reads them. */
-type THeld = ReadonlyMap<string, Record<string, unknown>>;
+/** The shared records the store holds, each with its level, by typed CURIE, as `heldLevels` reads them. */
+type THeld = ReadonlyMap<string, AccessLevel | undefined>;
 
 /** Reads the shared records of `sets` the store holds, the assertor, each subject and each test case, one read of each type. */
 const heldShared = (store: TRecordReader, sets: readonly TEarlAssertions[]): Promise<THeld> =>
-	recordsNamed(
+	heldLevels(
 		store,
 		sets.flatMap(({ assertor, subject, results }) => [
 			{ label: EARL_LABEL.assertor, id: assertor.id },
 			{ label: EARL_LABEL.testSubject, id: subject.id },
 			...results.map(({ test }) => ({ label: EARL_LABEL.testCase, id: test.id })),
 		]),
-		AccessQuery.all,
 	);
 
 // X-DECISION: an assertor, a subject or a test case is shared by every assertion that names it, so a writer that doesn't state its level
 // passes back the level the store holds it at, and a record the store doesn't hold is written at the assertions' level.
 /** Returns a shared record of a set of assertions at the level it states, else at the level the store holds it at, else at `level`. */
 function sharedAt<T extends { id: string; accessLevel?: AccessLevel }>(held: THeld, label: string, record: T, level: AccessLevel): TLeveled<T> {
-	const stored = held.get(curieOf({ label, id: record.id }));
-	return { ...record, accessLevel: record.accessLevel ?? (stored === undefined ? level : statedLevel(stored.accessLevel)) };
+	return { ...record, accessLevel: record.accessLevel ?? held.get(curieOf({ label, id: record.id })) ?? level };
 }
 
 /** Returns a set of assertions with its assertor, its subject and each test case at the level `sharedAt` reads for it. */
@@ -182,35 +180,25 @@ function earlUnits(
 // X-DECISION: the assertor, the subject and the test case of an assertion are shared by every assertion that names them, and a merge of one
 // the store holds states the time of its own write, which changes the record and gives it a new version, so a writer that read the record
 // earlier is refused. A merge of a held record leaves the time the record was generated as it is.
-/** Returns the units with the merge of each record the store holds, at any level, written without the time its writer states. Each
- *  record merged is looked up once, through `versionOf`, which reads every level, so a writer doesn't restate the generation of a
- *  record above its own level. */
-async function keepingGeneration(store: Pick<IQuadStore, "versionOf">, units: readonly TUnitWrite[]): Promise<TUnitWrite[]> {
-	const named = units.flatMap(({ verb, node }) => (verb === WRITE_VERB.merge ? [{ label: String(node["@type"]), id: String(node.id) }] : []));
-	const merged = [...new Map(named.map((name) => [curieOf(name), name])).values()];
-	const held = new Set((await Promise.all(merged.map(async (name) => ((await store.versionOf(name)) === null ? [] : [curieOf(name)])))).flat());
-	return units.map((unit) => {
-		if (unit.verb !== WRITE_VERB.merge || !held.has(curieOf({ label: String(unit.node["@type"]), id: String(unit.node.id) }))) return unit;
+/** Returns the units with the merge of each shared record of `held`, which the store holds, written without the time its writer states. */
+const keepingGeneration = (held: THeld, units: readonly TUnitWrite[]): TUnitWrite[] =>
+	units.map((unit) => {
+		if (unit.verb !== WRITE_VERB.merge || held.get(curieOf({ label: String(unit.node["@type"]), id: String(unit.node.id) })) === undefined) return unit;
 		const { generatedAtTime: _generated, ...stated } = unit.node;
 		return { ...unit, node: stated };
 	});
-}
 
 /** Records what each assertor states of each subject at `at` (an ISO time) in one batch, in one transaction where the store offers
  *  one: each result as an assertion the step made, linked to the assertor, the subject, the test case and the result. Returns the
  *  assertions' ids of each set of assertions, in their order, each of the step, the subject and the test case. */
-export async function writeEachEarlAssertions(
-	store: Pick<IQuadStore, "writeMany" | "versionOf" | "readRecords">,
-	sets: readonly TEarlAssertions[],
-	at: string,
-): Promise<string[][]> {
+export async function writeEachEarlAssertions(store: Pick<IQuadStore, "writeMany" | "readRecords">, sets: readonly TEarlAssertions[], at: string): Promise<string[][]> {
 	const attribution = attributionInForce();
 	const held = await heldShared(store, sets);
 	const made = sets.map((set) => leveledSet(held, set)).map(({ assertor, asserted }) => earlUnits(asserted, assertor, attribution, at, stepAssertionIds(asserted.step), {}));
 	const ids = await writeAll(
 		store,
-		await keepingGeneration(
-			store,
+		keepingGeneration(
+			held,
 			made.flatMap(({ units }) => units),
 		),
 	);
@@ -224,7 +212,7 @@ export async function writeEachEarlAssertions(
 
 /** Records what an assertor states of a subject at `at` (an ISO time): each result as an assertion the step made, linked to the
  *  assertor, the subject, the test case and the result. Returns the assertions' ids, each of the step, the subject and the test case. */
-export async function writeEarlAssertions(store: Pick<IQuadStore, "writeMany" | "versionOf" | "readRecords">, assertions: TEarlAssertions, at: string): Promise<string[]> {
+export async function writeEarlAssertions(store: Pick<IQuadStore, "writeMany" | "readRecords">, assertions: TEarlAssertions, at: string): Promise<string[]> {
 	return itemAt(await writeEachEarlAssertions(store, [assertions], at), 0);
 }
 
@@ -255,9 +243,8 @@ export function claimAssertions(step: string, claims: readonly TAssumedClaim[], 
 /** The level the shared test case `testCase` is written at by an assertion at `level`: the more widely read of `level` and the level the
  *  store holds it at, read at the writer's own level. */
 export async function sharedTestCaseLevel(store: TRecordReader, testCase: TRecordName, level: AccessLevel): Promise<AccessLevel> {
-	const held = await recordOf(store, testCase.label, testCase.id, AccessQuery.all);
-	const heldAt = held === undefined ? level : statedLevel(held.accessLevel);
-	return readMoreWidely(heldAt, level) ? heldAt : level;
+	const held = (await heldLevels(store, [testCase])).get(curieOf(testCase));
+	return held !== undefined && readMoreWidely(held, level) ? held : level;
 }
 
 /** What a correction writes through: a store that reads records, their versions and writes units, and the domains that declare each claim. */

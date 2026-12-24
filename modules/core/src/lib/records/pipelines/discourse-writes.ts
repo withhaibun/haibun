@@ -36,7 +36,7 @@ import { DECLARED_ROW_TERMS, declarationAnchor, type TLinkedType, type TLinkVoca
 import { individualRemedy, partRemedy, typeCollectionRemedy, type TIndividualAddress } from "../../domains/references.js";
 import { REFUSAL_CAUSE, RefusalError } from "../../domains/refusal-terms.js";
 import { ACCESS_BROADEST_FIRST, readMoreWidely } from "../../domains/access-levels.js";
-import { recordOf, recordsNamed, type TRecordReader } from "./record-reads.js";
+import { heldLevels, recordOf, recordsNamed, type TRecordReader } from "./record-reads.js";
 import { writeAll } from "./write-many.js";
 import { anchorSourceOf, quotedBodiesOf } from "./anchor-digests.js";
 import type { IQuadStore } from "../../steps/ports.js";
@@ -179,12 +179,12 @@ export async function readTypedLinks(
 	// A caller that already parsed the text passes its statements, so a prose line is parsed once.
 	const { declared, facts } = provenance?.statements ?? (markdown ? textStatements(markdown, vocab, provenance?.document) : { declared: [], facts: [] });
 	const declaredNames = declared.map(({ persistedAs, id }) => ({ label: persistedAs, id }));
-	const writers = await declaringTexts(store, declaredNames);
+	const [writers, before] = await Promise.all([declaringTexts(store, declaredNames), heldLevels(store, declaredNames)]);
 	for (const name of declaredNames) {
 		const writer = writers.get(curieOf(name));
 		if (writer !== undefined && writer.reading !== readingId) throw declaredRefusal(name, writer.text, `the text ${curieOf(source)} declares it as well`);
 		// X-DECISION: a text doesn't take over a record written by hand; the record is removed first, or the row is.
-		if (writer === undefined && (await store.versionOf(name)) !== null)
+		if (writer === undefined && before.get(curieOf(name)) !== undefined)
 			throw new RefusalError(
 				{ cause: REFUSAL_CAUSE.lifecycle, record: { persistedAs: name.label, id: name.id }, state: DECLARED_STATE.undeclared, requires: [DECLARED_STATE.declared] },
 				individualRemedy({ persistedAs: name.label, id: name.id }),
@@ -207,18 +207,20 @@ export async function readTypedLinks(
 	});
 	const stated: TStatedRecord[] = [];
 	const reading = { label: READING_LABEL, id: readingId };
-	// The level of each record the reading reads or writes, by its typed CURIE, which a write of an edge from it passes back.
-	const levels = new Map<string, AccessLevel>();
-	const heldLevel = async (name: TRecordName): Promise<AccessLevel> => {
-		const known = levels.get(curieOf(name));
-		if (known !== undefined) return known;
-		const held = await recordOf(store, name.label, name.id, AccessQuery.all);
-		if (held === undefined) throw new Error(`${curieOf(name)} isn't in the store, so a reading can't write an edge from it`);
-		const level = statedLevel(held[LinkRelations.ACCESS_LEVEL.rel]);
-		levels.set(curieOf(name), level);
+	const declares = new Set(declaredNames.map(curieOf));
+	const linked = facts
+		.flatMap(({ target, subject }) => [target, ...(subject === undefined ? [] : [subject])])
+		.map(({ persistedAs, id }) => ({ label: persistedAs, id }))
+		.filter((name) => !declares.has(curieOf(name)));
+	// How the store holds the text and each record its links name that no row of it declares, read once before the reading writes, and the level
+	// of each record the reading writes, by typed CURIE: a write of an edge from a record passes its level back.
+	const levels = new Map(await heldLevels(store, [source, ...linked]));
+	const heldLevel = (name: TRecordName): AccessLevel => {
+		const level = levels.get(curieOf(name));
+		if (level === undefined) throw new Error(`${curieOf(name)} isn't in the store, so a reading can't write an edge from it`);
 		return level;
 	};
-	const levelFor = async (persistedAs: string): Promise<AccessLevel> => levelWithin(await heldLevel(source), linkedType(vocab, persistedAs).levels);
+	const levelFor = (persistedAs: string): AccessLevel => levelWithin(heldLevel(source), linkedType(vocab, persistedAs).levels);
 	// The records the text's rows declare are units of one batch, written before the reading anchors a passage or links a record: an
 	// anchor is written into the record it names, and an edge starts from a record the text may declare in this very batch.
 	const declaredWrites: TUnitWrite[] = [];
@@ -230,7 +232,7 @@ export async function readTypedLinks(
 			.map((term) => type.fieldOf(term))
 			.filter((name): name is string => name !== undefined && record.fields[name] === undefined);
 		const partOf = record.partOf === undefined ? {} : { [field(DECLARED_ROW_TERMS.partOf)]: referenceTo(record.partOf.persistedAs, record.partOf.id) };
-		const level = await levelFor(record.persistedAs);
+		const level = levelFor(record.persistedAs);
 		declaredWrites.push({
 			verb: WRITE_VERB.merge,
 			node: {
@@ -263,7 +265,7 @@ export async function readTypedLinks(
 	};
 	const anchored = async (base: { label: string; id: string }, part: TPart, linkText?: string): Promise<{ label: string; id: string }> => {
 		const { specificResourceId } = await anchorPart(store, anchorSourceOf(base, await bodiesOf(base), part), part, at, {
-			accessLevel: await heldLevel(source),
+			accessLevel: heldLevel(source),
 			...(linkText ? { label: linkText } : {}),
 			generatedBy: reading,
 		});
@@ -271,14 +273,13 @@ export async function readTypedLinks(
 		stated.push({ kind: "individual", ...written });
 		return written;
 	};
-	const written = new Set(declaredNames.map(curieOf));
 	// A reference for each record a link names that the store doesn't hold, and one unit per record and relation for the edges the links
 	// state, wait for one batch after the anchors: an edge may reach a record a reference of the same batch writes.
 	const references: TUnitWrite[] = [];
 	const edgesOf = new Map<string, { subject: TRecordName; rel: string; level: AccessLevel; targets: TRecordName[] }>();
 	for (const fact of facts) {
 		const named = { label: fact.target.persistedAs, id: fact.target.id };
-		if (!written.has(curieOf(named)) && !(await recordOf(store, named.label, named.id, AccessQuery.all))) {
+		if (!levels.has(curieOf(named))) {
 			if (!fact.typed) continue;
 			const address = { persistedAs: named.label, id: named.id };
 			// A part is anchored in the text of the record it names, so a link to a part of an absent record is refused.
@@ -288,10 +289,9 @@ export async function readTypedLinks(
 					typeCollectionRemedy(named.label),
 					`typed link "${fact.linkText ?? fact.rel}" names a part of ${named.label} "${named.id}", which isn't a record that exists, so the part isn't anchored in its text. Write that record first`,
 				);
-			const level = await levelFor(named.label);
+			const level = levelFor(named.label);
 			references.push({ verb: WRITE_VERB.merge, node: { "@type": named.label, "@id": named.id, [LinkRelations.ACCESS_LEVEL.rel]: level } });
 			levels.set(curieOf(named), level);
-			written.add(curieOf(named));
 			const { definedBy } = fact.target;
 			stated.push({ kind: "reference", ...named, ...(definedBy === undefined ? {} : { [LinkRelations.IS_DEFINED_BY.rel]: { label: definedBy.persistedAs, id: definedBy.id } }) });
 		}
@@ -300,7 +300,7 @@ export async function readTypedLinks(
 		const target = fact.typed && fact.target.anchor ? await anchored(named, fact.target.anchor, fact.linkText) : named;
 		const subject = fact.subject === undefined ? source : { label: fact.subject.persistedAs, id: fact.subject.id };
 		const key = `${curieOf(subject)} ${fact.rel}`;
-		const link = edgesOf.get(key) ?? { subject, rel: fact.rel, level: await heldLevel(subject), targets: [] };
+		const link = edgesOf.get(key) ?? { subject, rel: fact.rel, level: heldLevel(subject), targets: [] };
 		edgesOf.set(key, link);
 		if (!link.targets.some((each) => each.label === target.label && each.id === target.id)) link.targets.push(target);
 		stated.push({ kind: "edge", s: subject.id, sLabel: subject.label, rel: fact.rel, o: target.id, oLabel: target.label });

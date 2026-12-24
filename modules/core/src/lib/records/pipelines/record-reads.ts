@@ -221,16 +221,17 @@ export async function outgoingEdgesOf(
 const namedRead = (label: string, id: string, accessLevel: AccessQueryLevel, owned: boolean): TGraphQuery =>
 	GraphQuerySchema.parse({ label, named: [id], bound: pageBound(1), skipCount: true, ...(owned ? { owned } : {}), accessLevel });
 
-/** Returns the level `store` holds the record `name` at, or undefined where it doesn't hold the record. */
-export async function heldLevelIn(store: Pick<IQuadStore, "get">, name: TRecordName): Promise<AccessLevel | undefined> {
-	const held = await store.get(name.id, LinkRelations.ACCESS_LEVEL.rel, name.label);
-	return held === undefined || held === null ? undefined : statedLevel(held);
+/** Returns how `store` holds each record of `names`, by its typed CURIE, one read of each type that reads no field but the level: the level
+ *  of a record, or undefined for a reference in the place of a record, which states none. A name the store holds neither for isn't in it. */
+export async function heldLevels(store: TRecordReader, names: readonly TRecordName[]): Promise<ReadonlyMap<string, AccessLevel | undefined>> {
+	const held = await recordsNamed(store, names, AccessQuery.all, []);
+	return new Map([...held].map(([curie, { [LinkRelations.ACCESS_LEVEL.rel]: level }]) => [curie, level === undefined ? undefined : statedLevel(level)]));
 }
 
 /** Returns the level `store` holds the record `name` at, which a writer that changes the record and doesn't read it whole states as the
  *  level it read. Throws where the store doesn't hold the record. */
-export async function heldLevelOf(store: Pick<IQuadStore, "get">, name: TRecordName): Promise<AccessLevel> {
-	const held = await heldLevelIn(store, name);
+export async function heldLevelOf(store: TRecordReader, name: TRecordName): Promise<AccessLevel> {
+	const held = (await heldLevels(store, [name])).get(curieOf(name));
 	if (held === undefined) throw new Error(heldLevelMissingRefusal(name));
 	return held;
 }
@@ -351,11 +352,19 @@ export async function readOneOver(store: TRecordReader, input: TGraphQueryFields
 	return vertices;
 }
 
-/** Reads the records `names` names, one read of each type, at `accessLevel`, and returns each record the store holds by its typed CURIE. */
-export async function recordsNamed(store: TRecordReader, names: readonly TRecordName[], accessLevel: AccessQueryLevel): Promise<ReadonlyMap<string, Record<string, unknown>>> {
+/** Reads the records `names` names, one read of each type, at `accessLevel`, and returns each record the store holds by its typed CURIE. Where
+ *  `fields` is stated, a store that projects reads each record's id, its level and those fields and relations alone. */
+export async function recordsNamed(
+	store: TRecordReader,
+	names: readonly TRecordName[],
+	accessLevel: AccessQueryLevel,
+	fields?: string[],
+): Promise<ReadonlyMap<string, Record<string, unknown>>> {
 	const reads = [...Map.groupBy(names, ({ label }) => label)].map(async ([label, named]) => {
 		const ids = [...new Set(named.map(({ id }) => id))];
-		return (await readOneOver(store, { label, named: ids, accessLevel }, ids.length)).map((vertex) => [curieOf({ label, id: readIdOf(vertex) }), vertex] as const);
+		return (await readOneOver(store, { label, named: ids, accessLevel, ...(fields === undefined ? {} : { fields }) }, ids.length)).map(
+			(vertex) => [curieOf({ label, id: readIdOf(vertex) }), vertex] as const,
+		);
 	});
 	return new Map((await Promise.all(reads)).flat());
 }
