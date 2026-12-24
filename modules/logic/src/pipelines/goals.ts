@@ -5,6 +5,7 @@
  * same rules. A plan holds between its calls as facts of its own graph: its goal, the principal that began it, and the facts
  * its calls asserted. Its plan is proved again at each call, from the facts that hold then.
  */
+import { REMEDY } from "@haibun/core/lib/domains/refusal-terms.js";
 import { refusedResult } from "@haibun/core/lib/rpc-wire.js";
 import type { AStepper, TFeatureStep } from "@haibun/core/lib/steps/domains/stepper.js";
 import { impureProofLines, impureProofs } from "./proof-reads.js";
@@ -37,7 +38,7 @@ import {
 	type TGoalResolution,
 	type TLintFinding,
 } from "@haibun/core/lib/domains/goal-resolution.js";
-import { argumentsOf, compositeRanges, forwardOf, goalFactsOf, isTrivial, planOf, stepGraph, stepSignatures, unmetReason, type THeldFact } from "../derivations/goals.js";
+import { compositeRanges, forwardOf, goalFactsOf, isTrivial, planOf, stepGraph, stepSignatures, unmetReason, type THeldFact } from "../derivations/goals.js";
 import { goalFacts, goalProofsOf, type TGoalFacts } from "../derivations/goal-rules.js";
 import { lintFacts, lintFindingsOf } from "../derivations/lint-rules.js";
 import { RULE_SET } from "../domains/reasoning.js";
@@ -116,15 +117,18 @@ export async function resolved(scope: TGoalScope, parent: TFeatureStep, goal: st
 	return actionOKWithProducts({ ...resolution, statements: [line, renderStepLine(pattern, { goal: literalTerm(goal, DOMAIN_DOMAIN_KEY) }, [])] });
 }
 
+/** The refusal of the line `line`, which ensures `goal`, where the steps of its plan take the values `needs` names. */
+export const planTakesRefusal = (line: string, goal: string, needs: readonly string[]): string =>
+	`\`${line}\` needs the caller to supply ${needs.join(", ")}, which the steps of its plan take. Supply each through \`plan "${goal}"\`.`;
+
 /** Proves a goal, and where only its plan would prove it, proves each step of its first plan under the step and the goal again. */
 export async function ensured(scope: TGoalScope, parent: TFeatureStep, goal: string): Promise<TActionResult> {
 	const resolution = await resolutionOf(scope, goal);
 	if (resolution.verdict === VERDICT.proved) return actionOKWithProducts(resolution);
 	const [plan] = resolution.plans;
 	if (plan === undefined) return actionNotOK(`\`${parent.in}\` doesn't hold: ${unmetOf(resolution)}`);
-	const supplied = argumentsOf(plan);
-	if (supplied.length > 0)
-		return actionNotOK(`\`${parent.in}\` needs the caller to supply ${supplied.join(", ")}, which its plan takes as input. Supply each through \`plan "${goal}"\`.`);
+	const needs = plan.steps.flatMap(({ stepperName, stepName }) => scope.ctx.registry.named(stepMethodName(stepperName, stepName)).descriptor.inputSchema.required);
+	if (needs.length > 0) return actionNotOK(planTakesRefusal(parent.in, goal, needs), { remedy: { do: REMEDY.call, step: stepMethodName(scope.stepper, "plan") } });
 	for (const step of plan.steps) {
 		const { result } = await proveUnder(scope.ctx, parent, stepMethodName(step.stepperName, step.stepName), {});
 		if (!result.ok) return actionNotOK(`\`${parent.in}\` stopped at \`${result.in}\`, which failed: ${result.errorMessage}`);

@@ -14,11 +14,12 @@ import { LINT_FINDING } from "@haibun/core/lib/domains/goal-resolution.js";
 import { cycleRefusal, goalFactsOf, noProducerRefusal, planOf, stepSignatures, unmetReason } from "../derivations/goals.js";
 import { goalFacts } from "../derivations/goal-rules.js";
 import { reasoner } from "../root.js";
-import { goalProofs, lintFindings } from "./goals.js";
+import { goalProofs, lintFindings, planTakesRefusal } from "./goals.js";
 import { heldDerivations } from "./held-derivations.js";
 import type { TReasoner } from "../ports.js";
 import { actionOKWithProducts } from "@haibun/core/lib/domains/util.js";
-import { getTestWorldWithOptions, testWithWorld } from "@haibun/core/lib/test/lib.js";
+import { REMEDY } from "@haibun/core/lib/domains/refusal-terms.js";
+import { failWithDefaults, getTestWorldWithOptions, passWithDefaults, testWithWorld } from "@haibun/core/lib/test/lib.js";
 import Haibun from "@haibun/core/steps/haibun-stepper.js";
 import VariablesStepper from "@haibun/core/steps/variables-stepper.js";
 import ResourcesStepper from "@haibun/core/steps/resources-stepper.js";
@@ -173,15 +174,18 @@ describe("goals over producer rules", () => {
 });
 
 describe("a plan of several steps", () => {
+	/** How many times the oven was heated. */
+	let heated = 0;
 	/** A stepper whose steps return a record of the domain each states, so a plan's later step reads an earlier one's. */
 	class Bakery extends AStepper {
 		description = "Mixes a dough, proofs it and makes a loaf of it.";
-		cycles = { getConcerns: () => ({ domains: [value("heat"), value("dough"), value("proofed"), value("loaf")] }) };
+		cycles = { getConcerns: () => ({ domains: [value("heat"), value("warmth"), value("dough"), value("proofed"), value("loaf")] }) };
 		steps = declareSteps(
 			{
 				mix: { description: TEST_STEP, gwta: "mix a dough of {flour: text}", contract: { products: "dough" }, action: async () => actionOKWithProducts({ id: "d1" }) },
 				proof: { description: TEST_STEP, gwta: "let {dough: dough} rise", contract: { products: "proofed" }, action: async () => actionOKWithProducts({ id: "p1" }) },
-				heat: { description: TEST_STEP, gwta: "heat the oven", contract: { products: "heat" }, action: async () => actionOKWithProducts({ id: "h1" }) },
+				heat: { description: TEST_STEP, gwta: "heat the oven", contract: { products: "heat" }, action: async () => actionOKWithProducts({ id: `h${++heated}` }) },
+				warm: { description: TEST_STEP, gwta: "warm the room by {heat: heat}", contract: { products: "warmth" }, action: async () => actionOKWithProducts({ id: "w1" }) },
 				bake: { description: TEST_STEP, gwta: "bake {proofed: proofed}", contract: { products: "loaf" }, action: async () => actionOKWithProducts({ id: "l1" }) },
 			},
 			OUTSIDE_ACTION.create,
@@ -192,6 +196,18 @@ describe("a plan of several steps", () => {
 		const lines = ['set planned from plan "heat"', "set done from advance plan `planned.plan` with {}", 'variable done.status is "ended"', "variable done.factIds.length is 1"];
 		const ran = await testWithWorld(getTestWorldWithOptions(), lines.join("\n"), [Haibun, VariablesStepper, ResourcesStepper, LogicStepper, Bakery]);
 		expect(ran.ok, JSON.stringify(ran.failure)).toBe(true);
+	});
+
+	it("isn't called by `ensure` where one of its steps takes a value, which refuses before a step runs, with the step that begins a plan as its remedy", async () => {
+		const steppers = [Haibun, VariablesStepper, ResourcesStepper, LogicStepper, Bakery];
+		heated = 0;
+		const line = 'ensure "warmth"';
+		const refused = (await failWithDefaults(line, steppers)).featureResults[0]?.stepResults.at(-1);
+		expect(refused).toMatchObject({ ok: false, remedy: { do: REMEDY.call, step: "LogicStepper-plan" } });
+		expect(refused?.errorMessage, "the value the plan's second step takes").toBe(planTakesRefusal(line, "warmth", ["heat"]));
+		expect(heated, "no step of the plan ran").toBe(0);
+		await passWithDefaults('ensure "heat"', steppers);
+		expect(heated, "a plan whose steps take no value").toBe(1);
 	});
 
 	it("holds the fact of each step it called, and its record links each fact", async () => {

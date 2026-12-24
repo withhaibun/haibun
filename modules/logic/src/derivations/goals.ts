@@ -166,13 +166,6 @@ export const isTrivial = (plans: readonly TPlan[]): boolean =>
 			plan.bindings.every((binding) => binding.kind === "argument" || (binding.kind === "composite" && binding.fields.every((field) => field.kind === "argument"))),
 	);
 
-/** The domains a plan's steps take from a caller, including those a composite's fields take. */
-export function argumentsOf(plan: TPlan): string[] {
-	const fieldArguments = (fields: TFieldBinding[]): string[] =>
-		fields.flatMap((field) => (field.kind === "argument" ? [field.fieldName] : field.kind === "composite" ? fieldArguments(field.fields) : []));
-	return plan.bindings.flatMap((binding) => (binding.kind === "argument" ? [binding.domain] : binding.kind === "composite" ? fieldArguments(binding.fields) : []));
-}
-
 /** The refusal of a sub-goal over `domain` that no step the caller may call returns. */
 export const noProducerRefusal = (domain: string): string =>
 	`none of the steps the caller may call returns ${domain}. Declare a step that returns it, or request the action of a step that does.`;

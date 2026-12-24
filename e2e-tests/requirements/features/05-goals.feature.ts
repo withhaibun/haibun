@@ -11,7 +11,7 @@ export const features: TKirejiExport = {
 		scenario({ scenario: "Resolving a goal returns a plan from the producers" }),
 		'set plan from resolve "var-snapshot"',
 		'variable plan.verdict is "unknown"',
-		"Ensuring the goal refuses, since its plan takes a value from the caller: the refusal is the ensuring step's own failure, which the scenario below reads as the plan that needs a value.",
+		"Ensuring the goal refuses, since its plan takes a value from the caller: the refusal is the ensuring step's own failure, and its remedy is the step that begins a plan, which the scenario below calls with the value.",
 		'set refusedEnsure from not that ensure "var-snapshot"',
 		'variable refusedEnsure.cause is "failed"',
 
