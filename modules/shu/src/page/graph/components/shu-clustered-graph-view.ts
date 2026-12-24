@@ -474,7 +474,7 @@ export abstract class ShuClusteredGraphView<T extends z.ZodObject<typeof cluster
 			if (!read.ok) return;
 			this.#readsEveryType = false;
 			this.taskStatesRead = read.value.taskStates;
-			// On-demand subjects are in the fresh snapshot now; clearing lets one re-load if a new limit sampled it out.
+			// The snapshot keeps the records a reader revealed. A later selection of one reads its neighborhood again, which can have changed since.
 			this.fetchedSubjects.clear();
 			this.#draw(read.value);
 		},

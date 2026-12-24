@@ -2,7 +2,8 @@
 import { describe, it, expect } from "vitest";
 import { LinkRelations, Access } from "@haibun/core/lib/domains/resources.js";
 import type { TQuad } from "@haibun/core/lib/quad-types.js";
-import { individualAsQuads, levelsOf, subjectKey } from "./quads.js";
+import { subjectKey } from "@haibun/core/lib/quad-types.js";
+import { individualAsQuads, levelsOf } from "./quads.js";
 import { CORRECTED_FIELD, STALE_FIELD } from "@haibun/core/lib/records/domains/individual-with-edges.js";
 
 describe("each subject's level", () => {
@@ -27,7 +28,7 @@ describe("each subject's level", () => {
 		const levels = levelsOf(counted);
 		expect(read, "each quad is read once").toBe(10_000);
 		expect(levels.size).toBe(2500);
-		expect(levels.get(subjectKey({ accessLevel: Access.private, subject: "s0", predicate: "", object: "", namedGraph: "Note", timestamp: 0 }))).toBe("public");
+		expect(levels.get(subjectKey({ namedGraph: "Note", subject: "s0" }))).toBe("public");
 	});
 });
 

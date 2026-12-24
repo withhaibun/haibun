@@ -370,6 +370,9 @@ export interface TQuad {
 	accessLevel: AccessLevel;
 }
 
+/** Returns the key of the record a quad describes, which its type and its id name together, since records of two types can have one id. */
+export const subjectKey = ({ namedGraph, subject }: Pick<TQuad, "namedGraph" | "subject">): string => `${namedGraph}\0${subject}`;
+
 /** A quad before a store states the level it holds it at, which the store reads from the quad, the record it is written into, or the
  *  writer's bound. */
 export type TUnleveledQuad = Omit<TQuad, "timestamp" | "accessLevel"> & { accessLevel?: AccessLevel };

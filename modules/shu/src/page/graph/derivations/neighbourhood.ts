@@ -5,12 +5,12 @@
  */
 import type { TIncomingEdges, TQuad } from "@haibun/core/lib/quad-types.js";
 import type { TIndividualWithEdges } from "@haibun/core/lib/records/domains/individual-with-edges.js";
-import { isProjectionKey, leveledQuad, recordLevel } from "@haibun/core/lib/quad-types.js";
+import { isProjectionKey, leveledQuad, recordLevel, subjectKey } from "@haibun/core/lib/quad-types.js";
 
 /** The page of edges that reach a record, which the site caps, so a hub stays bounded. */
 export const INCOMING_LIMIT = 100;
 
-/** What a neighbourhood brings: its quads, the subjects to pin, and the types it touched, which a view expands. */
+/** What a neighbourhood brings: its quads, the keys of the records to pin (`subjectKey`), and the types it touched, which a view expands. */
 type TNeighbourhood = { quads: TQuad[]; pinned: Set<string>; types: Set<string> };
 
 /** A record's id, by the id field its type declares. */
@@ -35,14 +35,14 @@ function endOf(target: Record<string, unknown>, idOf: TIdOf): { label: string; i
 /** The neighbourhood of the record `label` `id` names, from the record with its edges and the edges that reach it. */
 export function neighbourhoodOf(label: string, id: string, individual: TIndividualWithEdges, incoming: TIncomingEdges, idOf: TIdOf, timestamp: number): TNeighbourhood {
 	const quads = vertexQuads(label, individual.vertex, idOf, timestamp);
-	const pinned = new Set<string>([id]);
+	const pinned = new Set<string>([subjectKey({ namedGraph: label, subject: id })]);
 	const types = new Set<string>([label]);
 	for (const e of individual.edges.filter((edge) => edge.direction === "out")) {
 		const end = endOf(e.target, idOf);
 		if (end === undefined) continue;
 		const from = leveledQuad({ subject: id, predicate: e.type, object: end.id, namedGraph: label, objectType: end.label, accessLevel: recordLevel(individual.vertex) });
 		quads.push({ ...from, timestamp }, ...vertexQuads(end.label, e.target, idOf, timestamp));
-		pinned.add(end.id);
+		pinned.add(subjectKey({ namedGraph: end.label, subject: end.id }));
 		types.add(end.label);
 	}
 	for (const e of incoming.edges) {
@@ -50,7 +50,7 @@ export function neighbourhoodOf(label: string, id: string, individual: TIndividu
 		if (end === undefined) continue;
 		const to = leveledQuad({ subject: end.id, predicate: e.type, object: id, namedGraph: end.label, objectType: label, accessLevel: recordLevel(e.target) });
 		quads.push({ ...to, timestamp }, ...vertexQuads(end.label, e.target, idOf, timestamp));
-		pinned.add(end.id);
+		pinned.add(subjectKey({ namedGraph: end.label, subject: end.id }));
 		types.add(end.label);
 	}
 	return { quads, pinned, types };

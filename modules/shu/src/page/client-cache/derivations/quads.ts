@@ -1,7 +1,7 @@
 /**
  * A record as the quads that state it, which the device holds.
  */
-import { leveledQuad, recordLevel, type TQuad } from "@haibun/core/lib/quad-types.js";
+import { leveledQuad, recordLevel, subjectKey, type TQuad } from "@haibun/core/lib/quad-types.js";
 import { LinkRelations } from "@haibun/core/lib/domains/resources.js";
 import { recordOfIri } from "@haibun/core/lib/records/derivations/record-iri.js";
 import { CORRECTED_FIELD, STALE_FIELD } from "@haibun/core/lib/records/domains/individual-with-edges.js";
@@ -26,9 +26,6 @@ export function individualAsQuads(label: string, individual: Readonly<Record<str
 		.map(([predicate, object]) => ({ ...leveledQuad({ subject: id, predicate, object, namedGraph: label, accessLevel }), timestamp: heldAt }));
 	return [id, quads];
 }
-
-/** Returns the key a subject's level is held under: its type and its id. */
-export const subjectKey = (quad: TQuad): string => `${quad.namedGraph}\0${quad.subject}`;
 
 /** Returns each subject's access level, read in one pass over the quads that describe it: the level a record a site served
  *  states as its field, else the level of the quads a store wrote. */

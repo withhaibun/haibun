@@ -4,7 +4,7 @@
  * an external view, each a bundle of its own, read the same snapshots.
  */
 import type { QuadGraphModel } from "@haibun/core/lib/derivations/quad-graph-model.js";
-import type { TQuad } from "@haibun/core/lib/quad-types.js";
+import { subjectKey, type TQuad } from "@haibun/core/lib/quad-types.js";
 import type { TGraphSnapshot, TMergeRule, TNarrowedTypes, TReadSnapshot } from "../domains/snapshot.js";
 
 /** A read of a scope's snapshot that has started, with the query of each type it narrows and the quads that arrived since, which the read may not have
@@ -49,38 +49,49 @@ export class SnapshotStore {
 		return result;
 	}
 
-	/** Holds the snapshot the read `started` returned for a scope, with the subjects the scope pins and the quads that arrived during the read. A
-	 *  snapshot whose read a later one overtook isn't held. */
-	adopt(scope: string, model: QuadGraphModel, started: TStartedRead): void {
+	// C-DECISION: a revealed record the read's sample leaves out is kept as the scope holds it, and isn't read again with each read of the scope. What
+	// changed of it while the stream was down is drawn once a reader selects it again.
+	/** Holds the snapshot the read `started` returned for a scope, with the records the scope pins, where `named` states that the read's level returns
+	 *  a record it names, and the quads that arrived during the read. A snapshot whose read a later one overtook isn't held. */
+	adopt(scope: string, model: QuadGraphModel, started: TStartedRead, named: (quad: TQuad) => boolean): void {
 		const st = this.#scope(scope);
 		if (st.newest?.started !== started) return;
-		if (st.held !== undefined) model.pin(st.held.pinnedSubjects);
+		if (st.held !== undefined) {
+			const { pinnedSubjects, quads } = st.held;
+			const sampled = new Set(model.quads.map(subjectKey));
+			model.pin(pinnedSubjects);
+			model.merge(quads.filter((quad) => pinnedSubjects.has(subjectKey(quad)) && !sampled.has(subjectKey(quad)) && named(quad)));
+		}
 		if (started.received !== undefined) model.merge(started.received);
 		st.held = model;
 		st.queries = started.queries;
 	}
 
-	/** Pin subjects into a scope so streamed data never evicts them, starting the scope with `fresh` where it lacks a snapshot. */
-	pin(scope: string, subjects: Iterable<string>, fresh: () => QuadGraphModel): void {
-		this.#heldOrFresh(scope, fresh).pin(subjects);
+	/** Pins the records `keys` name (`subjectKey`) into a scope, so neither streamed data nor a read again leaves them out, starting the scope with
+	 *  `fresh` where it lacks a snapshot. */
+	pin(scope: string, keys: Iterable<string>, fresh: () => QuadGraphModel): void {
+		this.#heldOrFresh(scope, fresh).pin(keys);
 	}
 
-	/** Merges observed quads into every scope that holds a snapshot, each bounded by its own limit, as `rule` states what each
-	 *  takes. Returns the scopes left behind the store, which read again. Streamed data can arrive before a read, so the shared scope starts
-	 *  with `fresh` where it lacks a snapshot. */
+	/** Merges observed quads into every scope that holds a snapshot, each bounded by its own limit, as `rule` states what each takes, and ends the pin of
+	 *  a record that moved to a level the scope's read doesn't return. Returns the scopes left behind the store, which read again. Streamed data can
+	 *  arrive before a read, so the shared scope starts with `fresh` where it lacks a snapshot. */
 	merge(quads: readonly TQuad[], rule: TMergeRule, fresh: () => QuadGraphModel): ReadonlySet<string> {
 		this.#heldOrFresh("", fresh);
 		const behind = new Set<string>();
 		for (const [scope, { held, queries, newest }] of this.#scopes) {
 			const pinned = held === undefined ? NONE_PINNED : held.pinnedSubjects;
-			const take = (into: readonly TQuad[], narrowedBy: TNarrowedTypes): TQuad[] => {
+			const take = (into: readonly TQuad[], narrowedBy: TNarrowedTypes): ReturnType<TMergeRule> => {
 				const merged = rule(into, quads, { queries: narrowedBy, pinned });
 				if (merged.behind) behind.add(scope);
-				return merged.taken;
+				return merged;
 			};
 			const started = newest?.started;
-			if (started?.received !== undefined) started.received.push(...take(started.received, started.queries));
-			if (held !== undefined) held.merge(take(held.quads, queries));
+			if (started?.received !== undefined) started.received.push(...take(started.received, started.queries).taken);
+			if (held === undefined) continue;
+			const { taken, moved } = take(held.quads, queries);
+			held.unpin(moved);
+			held.merge(taken);
 		}
 		return behind;
 	}

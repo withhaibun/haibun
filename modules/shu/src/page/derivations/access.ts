@@ -12,8 +12,8 @@ import * as z from "zod";
 import { ACCESS_BROADEST_FIRST, AccessLevelSchema, AccessQuery, ceilingFor, LinkRelations, type AccessLevel, type AccessQueryLevel } from "@haibun/core/lib/domains/resources.js";
 import { isReadable, readableBy } from "@haibun/core/lib/domains/readable.js";
 import type { THypermediaConcern } from "@haibun/core/lib/domains/hypermedia.js";
-import type { TQuad } from "@haibun/core/lib/quad-types.js";
-import { levelsOf, subjectKey } from "../client-cache/derivations/quads.js";
+import { subjectKey, type TQuad } from "@haibun/core/lib/quad-types.js";
+import { levelsOf } from "../client-cache/derivations/quads.js";
 
 /** How a record's level reads against what its scope expects. `ordinary` is the one level expected. `permitted` is one of several
  *  levels the type declares. `unexpected` is a level outside what is expected. `unknown` is a record that doesn't state a level the

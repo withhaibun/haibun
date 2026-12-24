@@ -17,13 +17,13 @@ import type {
 	TRecordType,
 } from "@haibun/core/lib/quad-types.js";
 import { distinctOf, type TReadDeclarations } from "@haibun/core/lib/records/derivations/read-records.js";
-import { assertRegisteredSchema, leveledQuad, typedRecord } from "@haibun/core/lib/quad-types.js";
+import { assertRegisteredSchema, leveledQuad, subjectKey, typedRecord } from "@haibun/core/lib/quad-types.js";
 import { readQuadRecords, type TRecordReader } from "@haibun/core/lib/records/pipelines/record-reads.js";
 import { densityOverQuadStore } from "@haibun/core/lib/records/pipelines/record-density.js";
 import { sliceOnlyPerType } from "@haibun/core/lib/steps/derivations/quad-sample.js";
 import type { TDeviceGraph, TDeviceQuads, TGraphSaturation } from "../ports.js";
 import { selectsLevel } from "../../derivations/access.js";
-import { levelsOf, subjectKey } from "../derivations/quads.js";
+import { levelsOf } from "../derivations/quads.js";
 import {
 	curieOf,
 	NODE_KEY,

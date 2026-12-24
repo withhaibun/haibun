@@ -8,11 +8,10 @@
 import { ACTUALITY_FIELD, SEQ_PATH_FIELD, actualityOf, parseRecordName } from "@haibun/core/lib/seq-path.js";
 import { EVENT_TYPE } from "@haibun/core/lib/domains/protocol.js";
 import { AccessQuery, SEQ_PATH_LABEL } from "@haibun/core/lib/domains/resources.js";
-import { GraphQuerySchema, pageBound, type TQuad } from "@haibun/core/lib/quad-types.js";
+import { GraphQuerySchema, pageBound, subjectKey, type TQuad } from "@haibun/core/lib/quad-types.js";
 import { equalTo } from "@haibun/core/lib/records/pipelines/record-reads.js";
 import type { TCachedGraph, TDeviceReport, THeldGraph } from "../ports.js";
 import { parsedStep } from "../derivations/actuality-rows.js";
-import { subjectKey } from "../derivations/quads.js";
 
 /** What the feature records of an actuality state: the features it ran, the actuality feature of its newest feature, and the
  *  moments its features span. */

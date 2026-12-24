@@ -12,7 +12,7 @@
  * server and IndexedDB on the client. The consumer injects its own identity, such as the `@id` IRI prefix, so core
  * doesn't name a downstream.
  */
-import type { TCluster, TClusteredQuads, TQuad } from "../steps/domains/quad-types.js";
+import { subjectKey, type TCluster, type TClusteredQuads, type TQuad } from "../steps/domains/quad-types.js";
 import { displayLabelForQuads, type TDeclaredTitle, type TTitledBy } from "../domains/hypermedia.js";
 import { LinkRelations } from "../domains/resources.js";
 
@@ -66,7 +66,7 @@ export class QuadGraphModel {
 		return this.stableSnapshot;
 	}
 
-	/** Returns the pinned subjects read-only, so a caller can carry them across a re-seed. */
+	/** Returns the keys of the pinned records (`subjectKey`) read-only, so a caller can carry them across a re-seed. */
 	get pinnedSubjects(): ReadonlySet<string> {
 		return this.pinned;
 	}
@@ -85,9 +85,14 @@ export class QuadGraphModel {
 		for (const c of snapshot.clusters) this.clusters.push(c);
 	}
 
-	/** Pins subjects into the working set. A merge admits their quads past the type's limit. */
-	pin(subjects: Iterable<string>): void {
-		for (const s of subjects) this.pinned.add(s);
+	/** Pins the records `keys` name (`subjectKey`) into the working set. A merge admits their quads past the type's limit. */
+	pin(keys: Iterable<string>): void {
+		for (const key of keys) this.pinned.add(key);
+	}
+
+	/** Ends the pin of the records `keys` name. */
+	unpin(keys: Iterable<string>): void {
+		for (const key of keys) this.pinned.delete(key);
 	}
 
 	/**
@@ -127,11 +132,10 @@ export class QuadGraphModel {
 			const sampled = sampledByType.get(q.namedGraph);
 			if (sampled === undefined)
 				throw new Error(`the graph model has no set of sampled subjects for the type ${q.namedGraph}, although it creates one together with the type's cluster`);
-			const known = sampled.has(q.subject) || this.pinned.has(q.subject);
+			const known = sampled.has(q.subject) || this.pinned.has(subjectKey(q));
 			if (!known) {
-				const subjectKey = `${q.namedGraph}|${q.subject}`;
-				if (!countedThisCall.has(subjectKey)) {
-					countedThisCall.add(subjectKey);
+				if (!countedThisCall.has(subjectKey(q))) {
+					countedThisCall.add(subjectKey(q));
 					cluster.totalCount += 1;
 				}
 				if (sampled.size < this.limit) {

@@ -36,8 +36,8 @@ export function mergeIntoSnapshots(quads: readonly TQuad[]): ReadonlySet<string>
 	return behind;
 }
 
-/** Pin subjects into a scope's snapshot, so streamed data never evicts what a reader revealed. */
-export const pinSubjects = (subjects: Iterable<string>, scope: string): void => pageGraphSnapshots().pin(scope, subjects, fresh);
+/** Pins the records `keys` name (`subjectKey`) into a scope's snapshot, which then keeps what a reader revealed. */
+export const pinSubjects = (keys: Iterable<string>, scope: string): void => pageGraphSnapshots().pin(scope, keys, fresh);
 
 export class GraphDataController {
 	/** `scope` returns the snapshot the view reads, "" for the shared main graph or a view's own, at each read, since the view's graph scope arrives as the view connects. */

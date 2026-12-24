@@ -8,6 +8,7 @@ import type { QuadGraphModel } from "@haibun/core/lib/derivations/quad-graph-mod
 import type { AccessQueryLevel } from "@haibun/core/lib/domains/resources.js";
 import type { TClusteredQuads, TOnlyRecords } from "@haibun/core/lib/quad-types.js";
 import { isServerUnreachable } from "@haibun/core/lib/rpc-wire.js";
+import { readsNamed } from "../../derivations/access.js";
 import { stepNamed } from "../../derivations/steps.js";
 import { reads } from "../../domains/links.js";
 import { sampleSelecting } from "../../../domains/graph-view.js";
@@ -72,7 +73,7 @@ async function read(scope: TSnapshotScope, store: SnapshotStore, ask: TSnapshotA
 	const clustered: TClusteredQuads = "unread" in site ? await held() : site;
 	if ("unread" in site && clustered.quads.length === 0) throw site.unread;
 	model.seed({ quads: clustered.quads, clusters: clustered.clusters, site: clustered.site });
-	store.adopt(ask.scope, model, started);
+	store.adopt(ask.scope, model, started, readsNamed(scope.accessLevel));
 	const taskStates = "unread" in site ? site.carried?.taskStates : site.taskStates;
 	return taskStates === undefined ? model.snapshot : { ...model.snapshot, taskStates };
 }

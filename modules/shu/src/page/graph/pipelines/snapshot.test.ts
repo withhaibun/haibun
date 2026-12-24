@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { QuadGraphModel } from "@haibun/core/lib/derivations/quad-graph-model.js";
 import { Access, AccessQuery } from "@haibun/core/lib/domains/resources.js";
-import type { TQuad } from "@haibun/core/lib/quad-types.js";
+import { subjectKey, type TQuad } from "@haibun/core/lib/quad-types.js";
 import { servedTypes } from "@haibun/core/lib/test/declared-types.js";
 import { stepsShown } from "../../../test/setup.js";
 import { DeviceGraph } from "../../client-cache/pipelines/device-graph.js";
@@ -37,6 +37,8 @@ const scopeOver = (device: DeviceGraph): TSnapshotScope => ({
 
 /** The sample of the Artifact `id`. */
 const sampleOf = (id: string) => ({ ...SERVED, quads: DRAWN.map((quad) => ({ ...quad, subject: id })) });
+/** The key of the Artifact `subject`, by which a scope pins it. */
+const artifactKey = (subject: string): string => subjectKey({ namedGraph: "Artifact", subject });
 /** The subjects a scope's snapshot draws. */
 const drawnIn = (store: SnapshotStore): string[] => store.current("graph").quads.map(({ subject }) => subject);
 const ASK = { scope: "graph", perTypeLimit: 10, types: undefined, queries: {} };
@@ -64,12 +66,35 @@ describe("a graph snapshot read again", () => {
 		const again = readSnapshot(scope, store, { ...ASK, perTypeLimit: 1 });
 		await started(2);
 		expect(drawnIn(store)).toEqual(["a-1"]);
-		store.pin("graph", ["a-9"], unstarted);
+		store.pin("graph", [artifactKey("a-9")], unstarted);
 		store.pin("", [], () => scope.model(1));
 		store.merge(sampleOf("a-9").quads, everyLevel, unstarted);
 		replies[1]?.(sampleOf("a-2"));
 		await again;
 		expect(drawnIn(store), "a pinned subject is drawn past the limit").toEqual(["a-2", "a-9"]);
+	});
+
+	it("keeps a record a reader revealed that the next read's sample leaves out, until a write moves it past the level the page reads at", async () => {
+		const store = new SnapshotStore();
+		const { scope, replies, started } = held();
+		const atPublic = { ...scope, accessLevel: Access.public };
+		const rule = mergeAt(Access.public);
+		const revealed = sampleOf("revealed").quads.map((quad) => ({ ...quad, accessLevel: Access.public }));
+		const readAgain = async (): Promise<string[]> => {
+			const before = replies.length;
+			const read = readSnapshot(atPublic, store, ASK);
+			await started(before + 1);
+			replies[before]?.(sampleOf("sampled"));
+			await read;
+			return drawnIn(store);
+		};
+		store.pin("", [], () => scope.model(1));
+		await readAgain();
+		store.pin("graph", [artifactKey("revealed")], unstarted);
+		store.merge(revealed, rule, unstarted);
+		expect(await readAgain(), "drawn past a read that doesn't sample it").toEqual(["sampled", "revealed"]);
+		expect([...store.merge(sampleOf("revealed").quads, rule, unstarted)], "moved to private").toContain(ASK.scope);
+		expect(await readAgain()).toEqual(["sampled"]);
 	});
 
 	it("takes no record written during a read that narrows its type, and names the scope to read again", async () => {

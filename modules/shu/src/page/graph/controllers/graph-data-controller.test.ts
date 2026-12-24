@@ -19,7 +19,7 @@ import { DEFAULT_PER_TYPE_LIMIT } from "../domains/snapshot.js";
 import { SNAPSHOTS_KEY } from "../root.js";
 import { GRAPH_SLOT_KEY } from "../../client-cache/root.js";
 import { cachedGraph, installGraph } from "../../client-cache/controllers/device-controller.js";
-import { PAGE_ROWS, type TQuad, pageBound } from "@haibun/core/lib/quad-types.js";
+import { PAGE_ROWS, subjectKey, type TQuad, pageBound } from "@haibun/core/lib/quad-types.js";
 import { ACCESS_BROADEST_FIRST, Access, BODY_LABEL, AccessQuery, type AccessLevel } from "@haibun/core/lib/domains/resources.js";
 import { DeviceGraph } from "../../client-cache/pipelines/device-graph.js";
 import { MemoryQuads } from "../../client-cache/pipelines/memory-quads.js";
@@ -97,7 +97,7 @@ describe("a merge into the snapshots is bounded by the limit (the OOM fix)", () 
 	});
 
 	it("pinned (expanded) subjects are retained even past the limit", () => {
-		pinSubjects([PINNED], "");
+		pinSubjects([subjectKey({ namedGraph: "P", subject: PINNED })], "");
 		for (let s = 0; s < 500; s++) feedSubject("P", `P-${s}`, 2); // fill far past the limit
 		feedSubject("P", PINNED, 2); // arrives after the limit is full
 
@@ -223,7 +223,7 @@ describe("per-scope snapshots, independent data sources over one store", () => {
 
 	it("pinning and reading are scoped: subjects pinned in one scope never appear in another's snapshot", () => {
 		feedSubject("Email", "e-1", 1);
-		pinSubjects(["e-1"], ""); // default scope
+		pinSubjects([subjectKey({ namedGraph: "Email", subject: "e-1" })], ""); // default scope
 		expect(currentSnapshot("").quads.length).toBe(1);
 		expect(currentSnapshot("class-browser").quads.length).toBe(0); // the scoped source is untouched
 	});
@@ -337,7 +337,7 @@ describe("the records a filter's query narrows the graph to, without a server to
 		expect([...mergeIntoSnapshots([streamed("b", "Archive")])], "a record that leaves the query").toEqual([scope]);
 		expect(folders()).toEqual([["b", "Sent"]]);
 		expect([...mergeIntoSnapshots([streamed("n", "INBOX", "Note")])], "a type no query narrows").toEqual([]);
-		pinSubjects(["c"], scope);
+		pinSubjects([subjectKey({ namedGraph: "Email", subject: "c" })], scope);
 		expect([...mergeIntoSnapshots([streamed("c", "Archive")])], "a record a reader revealed").toEqual([]);
 		expect(folders()).toEqual([
 			["b", "Sent"],

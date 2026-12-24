@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { Access } from "@haibun/core/lib/domains/resources.js";
+import { subjectKey } from "@haibun/core/lib/quad-types.js";
 import { neighbourhoodOf } from "./neighbourhood.js";
 
 const idOf = (v: Record<string, unknown>): string => (typeof v.id === "string" ? v.id : "");
@@ -33,7 +34,7 @@ describe("a record's neighbourhood", () => {
 			{ subject: "n1", predicate: "body", object: "aside", namedGraph: "Note", accessLevel: Access.private, timestamp: 7 },
 			{ subject: "n1", predicate: "accessLevel", object: Access.private, namedGraph: "Note", accessLevel: Access.private, timestamp: 7 },
 		]);
-		expect([...pinned]).toEqual(["e1", "p1", "n1"]);
+		expect([...pinned]).toEqual([...new Set(quads.map(subjectKey))]);
 		expect([...types]).toEqual(["Email", "Principal", "Note"]);
 	});
 

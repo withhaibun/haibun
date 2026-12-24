@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { QuadGraphModel } from "./quad-graph-model.js";
-import type { TQuad } from "../steps/domains/quad-types.js";
+import { subjectKey, type TQuad } from "../steps/domains/quad-types.js";
 import { LinkRelations, TEXT_QUOTE_SELECTOR_LABEL, SPECIFIC_RESOURCE_LABEL, Access } from "../domains/resources.js";
 import { itemAt } from "../domains/item-at.js";
 
@@ -59,13 +59,18 @@ describe("QuadGraphModel", () => {
 
 	it("keeps a pinned subject's quad as an extra even when its type is at its limit", () => {
 		const m = new QuadGraphModel(1, noRels, noTitles, noOwned);
-		m.pin(["b"]);
+		m.pin([subjectKey({ namedGraph: "Letter", subject: "b" })]);
 		m.merge([q("a", "name", "A", "Letter"), q("b", "name", "B", "Letter")]);
 		const c = m.clusters.find((c) => c.type === "Letter");
 		expect(m.quads).toHaveLength(2); // b kept despite limit 1 (not dropped)
 		expect(m.quads.some((x) => x.subject === "b")).toBe(true);
 		expect(c?.omittedCount).toBe(0); // pinned, not omitted
 		expect(typeof c?.displayLabels["b"]).toBe("string"); // and labelled
+		m.merge([q("a", "name", "A", "Envelope"), q("b", "name", "B", "Envelope")]);
+		expect(
+			m.quads.filter(({ namedGraph }) => namedGraph === "Envelope").map(({ subject }) => subject),
+			"a record of another type with its id isn't pinned",
+		).toEqual(["a"]);
 	});
 
 	it("keeps the title a seeded snapshot gave a subject, and titles only what the seed left untitled", () => {
