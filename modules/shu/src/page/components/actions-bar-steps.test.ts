@@ -13,6 +13,8 @@ import { stepMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
 import { CHAT_DECLARED, CHAT_DOMAINS, CHAT_STEP, CHAT_STEPPER, MODELS_ONLY } from "../ask/components/chat-pane.test-fake.js";
 import { ActionsBarSteps, stepDetails, stepOptions, stepSecondary, UNDERSTANDING_STEPS, waypointOptions } from "./actions-bar-steps.js";
 import type { ShuStepCaller } from "./shu-step-caller.js";
+import type { ShuRefusal } from "./shu-refusal.js";
+import { REMEDY } from "@haibun/core/lib/rpc-wire.js";
 import { aControllerHost } from "./controller-host.test-fake.js";
 import { CALL_OUTCOME, SHU_ATTR, SHU_EVENT, SHU_TAG } from "../../domains/elements.js";
 import { SHU_CONCERNS } from "../../domains/concern-targets.js";
@@ -225,6 +227,9 @@ describe("a statement typed in step mode", () => {
 	const CLAIMED = "show graph claim";
 	const ENSURE = step("WayfareStepper-ensure", "ensure {outcome}", { paramDomains: { outcome: "statement" } });
 	const WAYPOINT_LINE = "show graph is shown";
+	/** Why the instance doesn't resolve a line, and the step it offers in its place. */
+	const UNMATCHED = (line: string): string => `"${line}" doesn't match a step`;
+	const UNMATCHED_REMEDY = { do: REMEDY.call, step: LIST.method };
 	/** What a claim checks, as the instance states it, which the page shows as it is. */
 	const ENTAILMENT = { task: "instance check", functional: "ClassAssertion(E X)", manchester: "Individual: X Types: E", entails: "K ⊨ ClassAssertion(E X)", dl: "K ⊨ X ∈ E" };
 	let t: TShuTestHandle;
@@ -239,17 +244,27 @@ describe("a statement typed in step mode", () => {
 				if (params.text === CLAIMED) return { valid: true, method: SHOW.method, values: { name: "claim" }, readings: {}, entailment: ENTAILMENT };
 				return params.text === STATED
 					? { valid: true, method: SHOW.method, values: { name: "all" }, readings: {} }
-					: { valid: false, error: `"${String(params.text)}" doesn't match a step`, completions: [] };
+					: { valid: false, error: UNMATCHED(String(params.text)), completions: [], remedy: UNMATCHED_REMEDY };
 			},
 		});
 	});
 	afterEach(() => t.teardown());
 
-	/** Types `text` in the step selector and picks it as the new value it offers. */
-	async function typed(text: string) {
+	/** Types `text` in the step selector and picks it as the new value it offers. Returns the page, and the refusal its line shows. */
+	async function entered(text: string) {
 		const page = await aStepsPage();
 		render(page.steps.template(html``), page.host);
 		page.host.querySelector(".step-combo")?.dispatchEvent(new CustomEvent("combo-change", { detail: { value: text } }));
+		const refused = () => {
+			render(page.steps.template(html``), page.host);
+			return page.host.querySelector<ShuRefusal>(SHU_TAG.REFUSAL)?.refusal;
+		};
+		return { ...page, refused };
+	}
+
+	/** Types a `text` that states a step, and returns the page once that step's caller opened. */
+	async function typed(text: string) {
+		const page = await entered(text);
 		await vi.waitFor(() => expect(page.history.children.length).toBe(1));
 		return page;
 	}
@@ -284,10 +299,13 @@ describe("a statement typed in step mode", () => {
 		]);
 	});
 
-	it("states why in the history where the statement doesn't resolve to one step", async () => {
-		const { history } = await typed("show nothing at all");
+	it("states why under the selector where the statement doesn't resolve to one step, until the next statement", async () => {
+		const { history, host, refused } = await entered("show nothing at all");
+		await vi.waitFor(() => expect(refused()).toEqual({ error: UNMATCHED("show nothing at all"), remedy: UNMATCHED_REMEDY }));
 		expect(callers(history)).toEqual([]);
-		expect(history.querySelector(SHU_TAG.REFUSAL)).not.toBeNull();
+		host.querySelector(".step-combo")?.dispatchEvent(new CustomEvent("combo-change", { detail: { value: STATED } }));
+		await vi.waitFor(() => expect(callers(history)).toHaveLength(1));
+		expect(refused(), "a statement that resolves replaces the refusal").toBeUndefined();
 	});
 });
 

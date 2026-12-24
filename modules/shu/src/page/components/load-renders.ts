@@ -3,6 +3,7 @@
  *  refusal is drawn above that, whichever view draws it. */
 import { html, nothing, type TemplateResult } from "lit";
 import type { LoadController } from "../controllers/load-controller.js";
+import type { StepCallController } from "../controllers/step-call-controller.js";
 import { LOAD_STATUS } from "../domains/load.js";
 import type { TPageRefusal } from "../domains/refusal.js";
 import "./shu-refusal.js";
@@ -19,6 +20,11 @@ type TOwnRenders = { pending?: () => TemplateResult | typeof nothing; failed?: (
  *  on the refused call, where the person's approval is its remedy. */
 export const refusalTpl = (refusal: TPageRefusal, { target, approval }: { target?: string; approval?: string | undefined } = {}): TemplateResult =>
 	html`<shu-refusal data-concern=${target ?? nothing} .refusal=${refusal} .approval=${approval}></shu-refusal>`;
+
+/** The refusal of the step call `call`, with the approval page on it where the person's approval is its remedy, under the page target `target` where
+ *  the view names one, and nothing where the call wasn't refused. */
+export const callRefusalTpl = ({ refusal, approval }: StepCallController, target?: string): TemplateResult | typeof nothing =>
+	refusal === undefined ? nothing : refusalTpl(refusal, { target, approval });
 
 /** The refusal of a read again, above what the view still shows of an earlier read. */
 export const readEarlierTpl = (refusal: TPageRefusal): TemplateResult => emptyState({ message: READ_EARLIER, next: refusalTpl(refusal) });

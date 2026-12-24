@@ -24,7 +24,7 @@ import { filledCall, openInputsOf } from "../derivations/record-steps.js";
 import { pageMay } from "../controllers/authority-controller.js";
 import { StepCallController } from "../controllers/step-call-controller.js";
 import { consumeRecord } from "../controllers/record-context.js";
-import { refusalTpl } from "./load-renders.js";
+import { callRefusalTpl } from "./load-renders.js";
 
 /** What a press on a count does: the call that removes the caller's record of it where the caller holds one, else the call that adds
  *  one, each with its one open input filled, and the action the call requires. */
@@ -80,8 +80,10 @@ export class ShuRecordCounts extends ShuElement<typeof EmptyStateSchema> {
 	/** The record the card shows, whose links a press follows. */
 	readonly #record = consumeRecord(this);
 	/** The call a press makes: under way, which disables the counts so a press doesn't make it twice, returned, or refused, which the
-	 *  counts show until the next press. */
-	readonly #call = new StepCallController(this);
+	 *  counts show until the next press. A call that returned states its success, after which the index reads its records again. */
+	readonly #call = new StepCallController(this, (outcome) => {
+		if (outcome.ok) this.dispatchEvent(new CustomEvent(SHU_EVENT.STEP_SUCCESS, { bubbles: true, composed: true, detail: outcome.value }));
+	});
 
 	constructor() {
 		super(EmptyStateSchema);
@@ -107,8 +109,7 @@ export class ShuRecordCounts extends ShuElement<typeof EmptyStateSchema> {
 						...(count.saturated ? [countTpl(`+ ${count.label}`, false, countIds(count.id))] : []),
 					],
 		);
-		const refusal = this.#call.refusal;
-		return html`${counts}${refusal === undefined ? nothing : refusalTpl(refusal, { target: SHU_CONCERNS["card-refusal"] })}`;
+		return html`${counts}${callRefusalTpl(this.#call, SHU_CONCERNS["card-refusal"])}`;
 	}
 
 	/** A count as text, or on a selected card, the control a press on which adds or removes the caller's record of it. */
@@ -126,17 +127,8 @@ export class ShuRecordCounts extends ShuElement<typeof EmptyStateSchema> {
 			${controlState(ARIA_PARTS.busy, busy)}
 			?disabled=${busy}
 			title=${allowed ? (mineId === undefined ? count.label : `Undo ${count.label}`) : `requires ${toggle.capability}`}
-			@click=${() => void this.#toggle(toggle, ids.concern)}
+			@click=${() => void this.#call.call(toggle.method, toggle.params, ids.concern)}
 		>${allowed ? "" : "🔒 "}${text}</button>`;
-	}
-
-	/** Makes the call a press on the count `concern` names, and states its success, after which the index reads its records again, or shows
-	 *  why the call was refused. */
-	async #toggle({ method, params }: TToggle, concern: TPageConcern): Promise<void> {
-		if (this.#call.calling) return;
-		await this.#call.call(method, params, concern);
-		const returned = this.#call.returned;
-		if (returned !== undefined) this.dispatchEvent(new CustomEvent(SHU_EVENT.STEP_SUCCESS, { bubbles: true, composed: true, detail: returned.result }));
 	}
 }
 

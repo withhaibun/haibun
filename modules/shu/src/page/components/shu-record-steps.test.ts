@@ -11,7 +11,7 @@ import { MEDIA_TYPE } from "@haibun/core/lib/domains/media-types.js";
 import { ARIA_PART } from "../../domains/aria.js";
 import { Access } from "@haibun/core/lib/domains/resources.js";
 import { heldOwnRootActions, recordSteps, requiredActionOf } from "../controllers/registry-controller.js";
-import { RefusedCall, requestRemedy } from "@haibun/core/lib/rpc-wire.js";
+import { RefusedCall, requestRemedy, ServerUnreachable } from "@haibun/core/lib/rpc-wire.js";
 import { REFUSAL_CAUSE } from "@haibun/core/lib/domains/refusal.js";
 import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
 import { UNDECLARED_STEP } from "../derivations/record-steps.js";
@@ -24,9 +24,15 @@ import { WAYPOINT_ENSURE_METHOD, WAYPOINT_OUTCOME_PARAM } from "@haibun/core/lib
 import type { TCallLink } from "@haibun/core/lib/domains/hypermedia.js";
 import { SHU_TARGETS, stepCallKey } from "../../domains/concern-targets.js";
 import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
-import { SHU_EVENT } from "../../domains/elements.js";
+import { SHU_EVENT, SHU_TAG } from "../../domains/elements.js";
+import type { ShuRefusal } from "./shu-refusal.js";
+import { READ_AGAIN_DO, readAgainOf } from "../domains/refusal.js";
+import { CLIENT_LOG_METHOD } from "../domains/page-calls.js";
 
 const PERMIT = "Permit";
+
+/** The refusals the record's steps show, each as its element holds it. */
+const refusalsOf = (el: ShuRecordSteps) => [...(el.shadowRoot?.querySelectorAll<ShuRefusal>(SHU_TAG.REFUSAL) ?? [])].map(({ refusal }) => refusal);
 
 describe("<shu-record-steps>", () => {
 	beforeEach(() => {
@@ -292,7 +298,8 @@ describe("<shu-record-steps>", () => {
 	it("states the remedy of a second press, and of a press of a locked step the host refuses, in the same refusal display", async () => {
 		const remedy = { do: "request" as const, action: "Read:public" };
 		installConduit(
-			new TestConduit(() => {
+			new TestConduit((method) => {
+				if (method === CLIENT_LOG_METHOD) return {};
 				throw new RefusedCall({ error: "the key doesn't hold Read:public", remedy, verdict: VERDICT.refuted });
 			}),
 		);
@@ -302,16 +309,65 @@ describe("<shu-record-steps>", () => {
 		el.links = { suspend: { method: "Permits-suspendPermit", params: { permit: { id: "permit-100" } }, invoke: "direct" } };
 		document.body.appendChild(el);
 		await el.updateComplete;
-		const outcome = (): unknown => (el as unknown as { state: { outcome?: { refusal?: { remedy?: unknown } } } }).state.outcome?.refusal?.remedy;
 		const press = el.offers().find((a) => a.concern.key === "suspend");
 		if (press === undefined) throw new Error("the record isn't offered the suspend link");
 		press.press();
 		press.press();
-		expect(outcome(), "the repeat press's remedy names the step to press again").toEqual({ do: "call", step: "Permits-suspendPermit" });
+		await el.updateComplete;
+		expect(refusalsOf(el)[0]?.remedy, "the repeat press's remedy names the step to press again").toEqual({ do: "call", step: "Permits-suspendPermit" });
 		await new Promise((resolve) => setTimeout(resolve, 0));
 		await el.updateComplete;
-		expect(outcome(), "the refused press carries the host's remedy").toEqual(remedy);
-		expect(el.shadowRoot?.querySelector("shu-refusal")).not.toBeNull();
+		expect(
+			refusalsOf(el).map((refusal) => refusal?.remedy),
+			"the refused press carries the host's remedy",
+		).toEqual([remedy]);
+	});
+
+	it("states a press's success once the read again of the call that didn't reach the site makes it", async () => {
+		const reached = [false, true];
+		installConduit(
+			new TestConduit((method) => {
+				if (method === CLIENT_LOG_METHOD) return {};
+				if (reached.shift() === true) return { _seqPath: [0, 1, 1, 1] };
+				throw new ServerUnreachable(`/rpc/${method}`, new TypeError("Failed to fetch"));
+			}),
+		);
+		const el = new ShuRecordSteps();
+		el.setAttribute("label", PERMIT);
+		el.setAttribute("record-id", "permit-100");
+		el.links = { suspend: { method: "Permits-suspendPermit", params: { permit: { id: "permit-100" } }, invoke: "direct" } };
+		document.body.appendChild(el);
+		await el.updateComplete;
+		const succeeded = vi.fn();
+		el.addEventListener(SHU_EVENT.STEP_SUCCESS, succeeded);
+		el.offers()
+			.find((a) => a.concern.key === "suspend")
+			?.press();
+		const refused = await vi.waitFor(() => {
+			const remedy = refusalsOf(el)[0]?.remedy;
+			if (remedy?.do !== READ_AGAIN_DO) throw new Error("the press isn't refused with a read again");
+			return remedy;
+		});
+		expect(succeeded).not.toHaveBeenCalled();
+		readAgainOf(refused)?.();
+		await vi.waitFor(() => expect(succeeded, "the record's column reads the record again").toHaveBeenCalledOnce());
+		await el.updateComplete;
+		expect(refusalsOf(el)).toEqual([]);
+		expect(el.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["record-step-outcome"]))?.textContent).toContain("✅");
+	});
+
+	it("leaves a form's refusal to the form, which shows it beside its inputs", async () => {
+		const { el } = await mountWith({ note: { method: "Permits-notePermit", params: { permit: { id: "permit-100" } }, invoke: "inline" } }, false);
+		el.offers()
+			.find((a) => a.concern.key === "note")
+			?.press();
+		await el.updateComplete;
+		el.shadowRoot
+			?.querySelector("shu-step-caller")
+			?.dispatchEvent(new CustomEvent(SHU_EVENT.STEP_ERROR, { bubbles: true, composed: true, detail: { error: "the note names no text" } }));
+		await el.updateComplete;
+		expect(refusalsOf(el)).toEqual([]);
+		expect(el.shadowRoot?.querySelector("shu-step-caller"), "the form stays open").not.toBeNull();
 	});
 
 	it("shows a record without its type or its id as a refusal that opens the page's addresses, and offers no steps", async () => {
@@ -369,10 +425,9 @@ describe("<shu-record-steps>", () => {
 		expect(inspect.locked).toBe(true);
 		inspect.press();
 		await el.updateComplete;
-		const { activeStep, outcome } = (el as unknown as { state: { activeStep?: string; outcome?: { refusal?: unknown } } }).state;
 		const action = requiredActionOf("Permits-inspectPermit");
-		expect(activeStep, "no form opens").toBeUndefined();
-		expect(outcome?.refusal).toMatchObject({ refused: { cause: REFUSAL_CAUSE.lacksAction, action }, remedy: requestRemedy(action ?? "") });
+		expect(el.shadowRoot?.querySelector("shu-step-caller"), "no form opens").toBeNull();
+		expect(refusalsOf(el)).toMatchObject([{ refused: { cause: REFUSAL_CAUSE.lacksAction, action }, remedy: requestRemedy(action ?? "") }]);
 		expect(followed, "the site isn't called").toEqual([]);
 	});
 

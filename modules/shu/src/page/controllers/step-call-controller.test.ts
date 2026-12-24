@@ -77,7 +77,7 @@ describe("the log of a step call's end", () => {
 		const reported: TReportedToRun[] = [];
 		const controller = await aPage(() => ({ greeted: "world" }), reported);
 		const cause = unfilledSaid(["name"]);
-		controller.refuseInput(GREET.method, CALL, cause, { name: FIELD_REQUIRED });
+		controller.refuseInput(GREET.method, CALL, { error: cause }, { name: FIELD_REQUIRED });
 		expect(controller.refusal?.error).toBe(cause);
 		await vi.waitFor(() => expect(reported).toEqual([{ level: "warn", source: "step-call", message: stepCallReport(CALL, GREET.method, REFUSED_SAID, cause) }]));
 	});
@@ -88,7 +88,7 @@ describe("the log of a step call's end", () => {
 		const controller = await aPage(() => new Promise((resolve) => (settle = resolve)), reported);
 		const underWay = controller.call(GREET.method, { name: "world" }, CALL);
 		await vi.waitFor(() => expect(settle, "the call reached its dispatch").toBeDefined());
-		controller.refuseInput(GREET.method, CALL, "invalid input: fill name", { name: "required" });
+		controller.refuseInput(GREET.method, CALL, { error: "invalid input: fill name" }, { name: "required" });
 		expect(controller.refusal, "the machine keeps the call's state while the call is under way").toBeUndefined();
 		settle?.({ greeted: "world" });
 		await underWay;
@@ -115,9 +115,9 @@ describe("the log of a step call's end", () => {
 		const ends = vi.fn(() => ending.promise);
 		const controller = await aPage(ends, []);
 		const made = controller.call(GREET.method, { name: "world" }, CALL);
-		expect(await controller.call(GREET.method, { name: "world" }, CALL)).toBe(false);
+		await controller.call(GREET.method, { name: "world" }, CALL);
 		ending.resolve({ greeted: "world" });
-		expect(await made).toBe(true);
+		await made;
 		expect(ends).toHaveBeenCalledTimes(1);
 	});
 

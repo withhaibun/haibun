@@ -3,15 +3,14 @@
  * steps as primary controls, and a "more" disclosure grouping remaining acts and reads. A record's column offers them through
  * `offers()`, which the column actions drawer lists. Steps that require authority the page doesn't hold carry a lock mark and
  * the authority they require; pressing one runs it, and the site's refusal shows what it needs. Reads whose inputs are all bound run immediately in place, and the pane their products name presents them; any
- * act or step with remaining inputs expands into <shu-step-caller> in place. Outcomes remain beside the record until
- * dismissed or replaced.
+ * act or step with remaining inputs expands into <shu-step-caller> in place, which shows its own refusal. What a press or a form came
+ * to remains beside the record until dismissed or replaced.
  */
 import { pageConcern, SHU_CONCERNS } from "../../domains/concern-targets.js";
 import { ARIA_PARTS } from "../../domains/aria.js";
 import { controlState, descriptionOf, labelledAs, decorative } from "./accessible-attributes.js";
-import * as z from "zod";
 import { html, css, nothing, unsafeCSS, type TemplateResult } from "lit";
-import { property } from "lit/decorators.js";
+import { property, state } from "lit/decorators.js";
 import { assertFragmentReads, type TFragment } from "@haibun/core/lib/domains/media-fragments.js";
 import { ShuElement, type TColumnAction, type TLinkedData } from "./shu-element.js";
 import { RecordStepsStateSchema } from "../../domains/schemas.js";
@@ -19,8 +18,8 @@ import { SHU_EVENT, SHU_TAG } from "../../domains/elements.js";
 import { defineElement } from "../controllers/element-controller.js";
 import { recordSteps } from "../controllers/registry-controller.js";
 import { pageMay } from "../controllers/authority-controller.js";
-import { conduit } from "../controllers/conduit-controller.js";
-import { acts, reads } from "../domains/links.js";
+import { StepCallController } from "../controllers/step-call-controller.js";
+import type { TCallOutcome } from "../pipelines/call-step.js";
 import { CALL_INVOKE } from "@haibun/core/lib/domains/resources.js";
 import { passedStatementTpl } from "./shu-ref.js";
 import { normalizeStepKey } from "../derivations/steps.js";
@@ -37,7 +36,7 @@ import { STEP_ASKS, type TCallLink, type TRecordStep } from "@haibun/core/lib/do
 import { onStepsChanged } from "../controllers/registry-controller.js";
 import { dispatchAffordanceFromResponse } from "../controllers/affordance-dispatch.js";
 import "./shu-step-caller.js";
-import { refusalTpl } from "./load-renders.js";
+import { callRefusalTpl, refusalTpl } from "./load-renders.js";
 
 const MAX_PRIMARY = 3;
 
@@ -53,6 +52,10 @@ const seqPathOf = (res: unknown): number[] | undefined =>
 /** The refusal for a record address that lacks the type or the id its steps are looked up by. */
 export const unaddressedStepsRefusal = (missing: string): string =>
 	`this record's steps can't be offered, because the record has no ${missing}. A record's steps are looked up by its type and its id.`;
+
+/** What a press or a form of a record's step came to: the call the press made, which holds its own refusal, the path of the step's record
+ *  where its act returned one, or why a press made no call or didn't open the file its read returned. */
+type TStepOutcome = { step: TRecordStep; call?: StepCallController; path?: number[] | undefined; refusal?: TPageRefusal | undefined };
 
 /** The title of a step the reader can't call, naming the capability it requires beside its summary. */
 export const lockedStepTitle = (summary: string, capability: string): string => `${summary} (requires ${capability})`;
@@ -105,6 +108,9 @@ export class ShuRecordSteps extends ShuElement<typeof RecordStepsStateSchema> {
 	/** The part of a file of a media type at which a link the record offers opens it: the named part, or the page of a revealed passage. */
 	@property({ attribute: false }) accessor fileAt: ((mediaType: string) => TFragment | undefined) | undefined = undefined;
 
+	/** What the last press or form came to, which shows beside the record. */
+	@state() private accessor outcome: TStepOutcome | undefined = undefined;
+
 	set links(value: Record<string, TCallLink> | undefined) {
 		this.#links = value;
 		this.requestUpdate();
@@ -153,7 +159,7 @@ export class ShuRecordSteps extends ShuElement<typeof RecordStepsStateSchema> {
 			const allowed = pageMay(step.capability);
 			const stepKey = normalizeStepKey(step.method);
 			const concern = step.rel === undefined ? pageConcern("record-step", stepKey) : pageConcern("entity-offer", step.rel);
-			return { concern, label: this.#labelOf(step), title: this.#titleOf(step, allowed), asks: step.asks, locked: !allowed, press: () => void this.#choose(step) };
+			return { concern, label: this.#labelOf(step), title: this.#titleOf(step, allowed), asks: step.asks, locked: !allowed, press: () => this.#choose(step) };
 		});
 	}
 
@@ -203,7 +209,7 @@ export class ShuRecordSteps extends ShuElement<typeof RecordStepsStateSchema> {
 				data-concern=${SHU_CONCERNS["record-step"]}
 				data-concern-key=${normalized}
 				data-step=${normalized}
-				${controlState(ARIA_PARTS.busy, this.#running.has(key))}
+				${controlState(ARIA_PARTS.busy, this.#runs(key))}
 				title=${tooltip}
 				${labelledAs(this.#labelOf(step))}
 				${descriptionOf(tooltip)}
@@ -241,74 +247,66 @@ export class ShuRecordSteps extends ShuElement<typeof RecordStepsStateSchema> {
 		);
 	}
 
-	/** The steps in flight, whose controls are busy until each ends, so a second press is refused where it would run a step twice. */
-	readonly #running = new Set<string>();
+	/** The call of each step a press runs at once, by the step's key, whose control is busy until the call ends, so a second press is refused where
+	 *  it would run a step twice. */
+	readonly #calls = new Map<string, StepCallController>();
 
-	async #choose(step: TRecordStep): Promise<void> {
+	#runs(key: string): boolean {
+		return this.#calls.get(key)?.calling === true;
+	}
+
+	#choose(step: TRecordStep): void {
 		const key = stepKeyOf(step);
-		if (this.#running.has(key)) {
+		if (this.#runs(key)) {
 			// X-DECISION: a press while the step runs is refused with the step's own call as its remedy, since the step is what the person
 			// presses again once it ends, and the step's pane states what it takes.
-			this.setState({
-				outcome: { method: step.method, summary: `${step.verb} refused`, refusal: { error: `${step.verb} is still running`, remedy: { do: REMEDY.call, step: step.method } } },
-			});
+			this.outcome = { step, refusal: { error: `${step.verb} is still running`, remedy: { do: REMEDY.call, step: step.method } } };
 			return;
 		}
 
 		// A step that runs at once on a press: a read the record fills, or a call that states it runs at once.
 		if (step.invoke === CALL_INVOKE.direct) {
-			await this.#run(step, pressedParams(step, {}, `${step.verb}, run at once,`));
+			const call = new StepCallController(this, (outcome) => this.#pressEnded(step, call, outcome));
+			this.#calls.set(key, call);
+			void call.call(step.method, pressedParams(step, {}, `${step.verb}, run at once,`), pageConcern("record-step", normalizeStepKey(key)));
 			return;
 		}
 
 		// A step the page may not call takes no form: its press states the action it lacks, with the request of that action as its remedy.
-		if (!pageMay(step.capability))
-			return this.setState({
-				activeStep: undefined,
-				outcome: { method: step.method, summary: `${step.verb} refused`, refusal: lacksActionCallRefused(step.method, step.capability) },
-			});
+		if (!pageMay(step.capability)) {
+			this.setState({ activeStep: undefined });
+			this.outcome = { step, refusal: lacksActionCallRefused(step.method, step.capability) };
+			return;
+		}
 
+		this.outcome = undefined;
 		this.setState({ activeStep: this.state.activeStep === key ? undefined : key });
 	}
 
-	/** Runs `step` with `params` in place, as a read or an act, and shows what it returned or why it was refused. */
-	async #run(step: TRecordStep, params: Record<string, unknown>): Promise<void> {
-		const key = stepKeyOf(step);
-		this.#running.add(key);
-		this.requestUpdate();
+	/** Shows what the call of a press returned, or why it was refused, and opens the file or the pane a result names. */
+	#pressEnded(step: TRecordStep, call: StepCallController, outcome: TCallOutcome<unknown>): void {
+		this.outcome = { step, call };
+		if (!outcome.ok) return;
+		dispatchAffordanceFromResponse(outcome.value);
+		if (step.asks === STEP_ASKS.act) return this.#onStepSuccess(step, outcome.value);
 		try {
-			// The record's step is any step, so the call keeps what it returns, which the result's handler reads by its shape.
-			const link = step.asks === STEP_ASKS.read ? reads(step.method, params) : acts(step.method, params);
-			const result = await conduit().follow(link, step.summary, z.unknown());
-			if (step.asks === STEP_ASKS.read) this.#handleReadResult(step, result);
-			else this.#onStepSuccess(step, result);
-		} catch (err: unknown) {
-			this.setState({ activeStep: undefined, outcome: { method: step.method, summary: `${step.verb} refused`, refusal: refusalOf(err, () => void this.#run(step, params)) } });
-		} finally {
-			this.#running.delete(key);
-			this.requestUpdate();
+			this.#openFile(outcome.value);
+		} catch (err) {
+			this.outcome = { step, refusal: refusalOf(err) };
 		}
 	}
 
-	#handleReadResult(step: TRecordStep, result: unknown): void {
+	/** Opens the file `result` sends, where it sends one. A file a browser shows as it is opens in a tab of its own at the part the record names; a file
+	 *  of another type is saved under its name, since a browser runs a page of that type with this page's origin. */
+	#openFile(result: unknown): void {
 		const parsedFile = SentFileSchema.safeParse(result);
-		if (parsedFile.success) {
-			const { name, file } = parsedFile.data;
-			const blob = fileDataBlob(file);
-			// A file a browser shows as it is opens in a tab of its own at the part the record names; a file of another type is
-			// saved under its name, since a browser runs a page of that type with this page's origin.
-			if (viewedInBrowser(blob.type)) {
-				const at = this.fileAt?.(blob.type);
-				if (at) assertFragmentReads(at, blob.type);
-				showFile(blob, name, at?.value);
-			} else {
-				saveFile(blob, name);
-			}
-		}
-
-		// A read isn't recorded in actuality, so its outcome doesn't name a step. The pane its products name presents them.
-		this.setState({ activeStep: undefined, outcome: { method: step.method, summary: step.verb } });
-		dispatchAffordanceFromResponse(result);
+		if (!parsedFile.success) return;
+		const { name, file } = parsedFile.data;
+		const blob = fileDataBlob(file);
+		if (!viewedInBrowser(blob.type)) return saveFile(blob, name);
+		const at = this.fileAt?.(blob.type);
+		if (at) assertFragmentReads(at, blob.type);
+		showFile(blob, name, at?.value);
 	}
 
 	#renderCaller(steps: TRecordStep[]): TemplateResult | typeof nothing {
@@ -330,9 +328,9 @@ export class ShuRecordSteps extends ShuElement<typeof RecordStepsStateSchema> {
 					@step-success=${(e: CustomEvent<unknown>) => {
 						// The record's steps report each success once, in their own event, whether a form or a press made the call.
 						e.stopPropagation();
+						this.setState({ activeStep: undefined });
 						this.#onStepSuccess(step, e.detail);
 					}}
-					@step-error=${(e: CustomEvent<TPageRefusal>) => this.#onStepError(step, e.detail)}
 					@step-cancel=${() => this.setState({ activeStep: undefined })}
 				></shu-step-caller>
 			</div>
@@ -340,31 +338,24 @@ export class ShuRecordSteps extends ShuElement<typeof RecordStepsStateSchema> {
 	}
 
 	#onStepSuccess(step: TRecordStep, result: unknown): void {
-		const path = step.asks === STEP_ASKS.read ? undefined : seqPathOf(result);
-		this.setState({ activeStep: undefined, outcome: { method: step.method, summary: step.verb, path } });
+		this.outcome = { step, path: step.asks === STEP_ASKS.read ? undefined : seqPathOf(result) };
 		this.dispatchEvent(new CustomEvent(SHU_EVENT.STEP_SUCCESS, { bubbles: true, composed: true, detail: result }));
 	}
 
-	#onStepError(step: TRecordStep, refusal: TPageRefusal): void {
-		this.setState({ outcome: { method: step.method, summary: `${step.verb} refused`, refusal } });
-	}
-
 	#renderOutcome(): TemplateResult | typeof nothing {
-		const outcome = this.state.outcome;
-		if (!outcome) return nothing;
-
+		if (this.outcome === undefined || this.outcome.call?.calling === true) return nothing;
+		const { step, call, path, refusal } = this.outcome;
+		const refused = refusal !== undefined ? refusalTpl(refusal) : call === undefined ? nothing : callRefusalTpl(call);
 		return html`
 			<div class="record-step-outcome" data-concern=${SHU_CONCERNS["record-step-outcome"]}>
-				<div class="outcome-body">
-					${outcome.refusal ? refusalTpl(outcome.refusal) : passedStatementTpl(outcome.summary, { method: outcome.method, path: outcome.path })}
-				</div>
+				<div class="outcome-body">${refused === nothing ? passedStatementTpl(step.verb, { method: step.method, path }) : refused}</div>
 				<button type="button" class="outcome-dismiss" title="Dismiss" @click=${this.#dismissOutcome}>×</button>
 			</div>
 		`;
 	}
 
 	#dismissOutcome = (): void => {
-		this.setState({ outcome: undefined });
+		this.outcome = undefined;
 	};
 }
 

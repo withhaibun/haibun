@@ -12,7 +12,6 @@ import { ChatStatusSchema } from "@haibun/core/lib/conversation/domains/turn-sta
 import { ContextQuerySchema } from "@haibun/core/lib/conversation/domains/context-patterns.js";
 import { CLIENT_CACHE_SECTION } from "./elements.js";
 import { aria } from "./aria.js";
-import { PageRefusalSchema } from "../page/domains/refusal.js";
 
 // --- Combobox ---
 
@@ -232,10 +231,7 @@ export const ActionsBarSchema = z.object({ mode: z.enum(BAR_MODES).describe("Mod
 
 // --- Record steps ---
 
-/** The outcome of a step run in place beside a record. */
-const RecordStepOutcomeSchema = z.object({ method: z.string().min(1), summary: z.string(), path: z.array(z.number()).optional(), refusal: PageRefusalSchema.optional() });
-
-/** What `<shu-record-steps>` holds of its record and the step it runs in place. */
+/** What `<shu-record-steps>` holds of its record and the step whose form is open. */
 export const RecordStepsStateSchema = z.object({
 	label: z.string(),
 	recordId: z.string(),
@@ -243,5 +239,4 @@ export const RecordStepsStateSchema = z.object({
 	moreOpen: z.boolean(),
 	/** The step whose form is open, by the link it follows where it follows one, else by its method (`stepKeyOf`). */
 	activeStep: z.string().optional(),
-	outcome: RecordStepOutcomeSchema.optional(),
 });

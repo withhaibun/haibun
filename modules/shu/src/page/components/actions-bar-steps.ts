@@ -11,18 +11,16 @@ import { RPC_METHOD, SHU_EVENT, SHU_TAG, STEP_INPUT_PLACEHOLDER } from "../../do
 import { prettifyGwta, VALIDATE_STEP_METHOD, waypointMark, type TPredicate, type TStepDefinition } from "@haibun/core/lib/step-discovery.js";
 import { contractLines, contractProducts } from "@haibun/core/lib/contract.js";
 import type { TEntailment } from "@haibun/core/lib/records/domains/claim.js";
-import { callStep } from "../controllers/read-controller.js";
-import type { TPageRefusal } from "../domains/refusal.js";
-import type { ShuRefusal } from "./shu-refusal.js";
+import { StepCallController } from "../controllers/step-call-controller.js";
 import { offersAsk, getAvailablePredicates, getAvailableSteps, requireStep, stepsForContext, StepsChangedController } from "../controllers/registry-controller.js";
-import { SHU_CONCERNS } from "../../domains/concern-targets.js";
+import { pageConcern, SHU_CONCERNS } from "../../domains/concern-targets.js";
 import type { TComboboxOption } from "../../domains/schemas.js";
 import type { TControllerHost } from "./controller-host.js";
 import type { ShuActivityHistory } from "./shu-activity-history.js";
 import type { ShuCombobox } from "./shu-combobox.js";
 import type { ShuStepCaller } from "./shu-step-caller.js";
+import { callRefusalTpl } from "./load-renders.js";
 import "./shu-step-caller.js";
-
 import "./shu-combobox.js";
 
 /** What opens a step's caller: fixed arguments, whether it runs at once, the starting values its inputs show, and what a typed
@@ -92,10 +90,11 @@ export const waypointOptions = (predicates: readonly TPredicate[]): TComboboxOpt
 		waypoint === undefined || description === undefined ? [] : [{ value: name, label: prettifyGwta(name), secondary: waypointMark(description, waypoint) }],
 	);
 
+/** The concern under which the call that resolves a typed statement shows: the selector a reader types it in. */
+const STATEMENT_CONCERN = pageConcern("step-select");
+
 /** What the steps read from the bar: the selected type, and the history in which callers open. */
 type TActionsBarStepsDeps = { selectedLabel: () => string; history: ShuActivityHistory };
-
-/** A step caller as the steps address it: whether it has run its step. */
 
 export class ActionsBarSteps implements ReactiveController {
 	readonly #host: TControllerHost;
@@ -105,6 +104,9 @@ export class ActionsBarSteps implements ReactiveController {
 	#outcomes: TComboboxOption[] = [];
 	/** Whether the steps read last declare a step that sends a turn. A mode chosen before the steps are read waits for them. */
 	#asks = false;
+	/** The call that resolves the statement a reader typed to the step it states, which opens that step's caller with the statement's values for the
+	 *  reader to check before the call. The selector's line shows why a statement doesn't resolve to one step. */
+	readonly #statement: StepCallController;
 	/** The step the selector shows as chosen. */
 	#chosen = "";
 	/** The selector's options, with the selected type that made them. */
@@ -113,6 +115,13 @@ export class ActionsBarSteps implements ReactiveController {
 	constructor(host: TControllerHost, deps: TActionsBarStepsDeps) {
 		this.#host = host;
 		this.#deps = deps;
+		this.#statement = new StepCallController(host, (outcome) => {
+			if (!outcome.ok) return;
+			const validation = StepValidationSchema.parse(outcome.value);
+			if (validation.valid) return this.pick(validation.method, { values: validation.values, entailment: validation.entailment });
+			const { error, remedy } = validation;
+			this.#statement.refuseInput(VALIDATE_STEP_METHOD, STATEMENT_CONCERN, { error, ...(remedy === undefined ? {} : { remedy }) });
+		});
 		host.addController(this);
 		new StepsChangedController(host, () => this.load());
 	}
@@ -175,25 +184,8 @@ export class ActionsBarSteps implements ReactiveController {
 		history.append(caller);
 	}
 
-	/** Resolves a statement a reader typed to the step it states, and opens that step's caller with the statement's values,
-	 *  which the reader checks before the call. A statement that doesn't resolve to one step states why in the history. */
-	async #openStatement(text: string): Promise<void> {
-		const resolved = await callStep(VALIDATE_STEP_METHOD, { text }, "resolve a typed statement", StepValidationSchema);
-		if (!resolved.ok) return this.#refuse(resolved.refusal);
-		const validation = resolved.value;
-		if (!validation.valid) return this.#refuse({ error: validation.error, ...(validation.remedy === undefined ? {} : { remedy: validation.remedy }) });
-		this.pick(validation.method, { values: validation.values, entailment: validation.entailment });
-	}
-
-	/** States a refusal in the history, where the reader's step callers show theirs. */
-	#refuse(refusal: TPageRefusal): void {
-		const shown = document.createElement(SHU_TAG.REFUSAL) as ShuRefusal;
-		shown.refusal = refusal;
-		this.#deps.history.append(shown);
-	}
-
-	/** The step mode's input line: the mode toggle, and the step selector once actuality offers steps, those for the selected
-	 *  type first. */
+	/** The step mode's input line: the mode toggle, and the step selector once actuality offers steps, those for the selected type first, over the
+	 *  refusal of the statement typed last. */
 	template(modeToggle: TemplateResult): TemplateResult {
 		const selector =
 			this.#steps.length > 0
@@ -209,7 +201,8 @@ export class ActionsBarSteps implements ReactiveController {
 			<div class="input-line">
 				${modeToggle}
 				${selector}
-			</div>`;
+			</div>
+			${callRefusalTpl(this.#statement)}`;
 	}
 
 	/** The selector's options: the steps, those for the selected type first, then the waypoints' outcomes. They are kept until the
@@ -243,7 +236,7 @@ export class ActionsBarSteps implements ReactiveController {
 		const method = e.detail?.value;
 		if (!method) return;
 		if (this.#outcomes.some((outcome) => outcome.value === method)) return this.open(requireStep(ENSURE), { args: { outcome: method } });
-		if (!this.#steps.some((step) => step.method === method)) return void this.#openStatement(method);
+		if (!this.#steps.some((step) => step.method === method)) return void this.#statement.call(VALIDATE_STEP_METHOD, { text: method }, STATEMENT_CONCERN);
 		this.#chosen = method;
 		this.open(method, {});
 	};

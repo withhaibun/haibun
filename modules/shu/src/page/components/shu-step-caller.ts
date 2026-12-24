@@ -72,7 +72,7 @@ import { individualRemedy } from "@haibun/core/lib/domains/references.js";
 import { REMEDY } from "@haibun/core/lib/rpc-wire.js";
 import "./shu-combobox.js";
 import { whyOfPathTpl } from "./why.js";
-import { refusalTpl } from "./load-renders.js";
+import { callRefusalTpl, refusalTpl } from "./load-renders.js";
 import "./shu-record-steps.js";
 import { DOMAIN_TEXT } from "@haibun/core/lib/domains/domains.js";
 import { LinkRelations } from "@haibun/core/lib/domains/resources.js";
@@ -217,7 +217,7 @@ export class ShuStepCaller extends ShuElement<typeof EmptyStateSchema> {
 	 *  Manchester frame where one states it, and the entailment in DL notation. */
 	@property({ attribute: false }) accessor entailment: TEntailment | undefined = undefined;
 
-	readonly #call = new StepCallController(this);
+	readonly #call = new StepCallController(this, (outcome) => void this.#ended(outcome));
 	readonly #clock = new ClockController(this);
 	@state() private accessor definition: TStepDefinition | undefined = undefined;
 	/** Why the form doesn't show, where the page refused its step or its fixed parameters. */
@@ -442,19 +442,17 @@ export class ShuStepCaller extends ShuElement<typeof EmptyStateSchema> {
 		await this.#send(desc.method, params);
 	}
 
-	/** Calls `method` with `params`, unless a call is under way, states what it returned or why it was refused, and reveals the form where it stays on the page. */
-	async #send(method: string, params: Record<string, unknown>): Promise<void> {
-		if (!(await this.#call.call(method, params, pageConcern("step-call", this.#concernKey())))) return;
-		const returned = this.#call.returned;
-		if (returned === undefined) {
-			const refusal = this.#call.refusal;
-			if (refusal === undefined) throw new Error(`the call of ${method} from <shu-step-caller> ended with neither a result nor a refusal`);
-			// U-DECISION: the event carries the whole refusal, so a view that shows it in place of the form offers the same remedy.
-			this.dispatchEvent(new CustomEvent(SHU_EVENT.STEP_ERROR, { bubbles: true, composed: true, detail: refusal }));
-		} else {
-			dispatchAffordanceFromResponse(returned.result);
-			this.dispatchEvent(new CustomEvent(SHU_EVENT.STEP_SUCCESS, { bubbles: true, composed: true, detail: returned.result }));
-		}
+	/** Calls `method` with `params`, unless a call is under way. */
+	#send(method: string, params: Record<string, unknown>): Promise<void> {
+		return this.#call.call(method, params, pageConcern("step-call", this.#concernKey()));
+	}
+
+	/** States what the call returned or why it was refused, and reveals the form where it stays on the page. */
+	async #ended(outcome: TCallOutcome<unknown>): Promise<void> {
+		if (outcome.ok) dispatchAffordanceFromResponse(outcome.value);
+		// U-DECISION: the event carries the whole refusal, so a view that shows it in place of the form offers the same remedy.
+		const [said, detail] = outcome.ok ? [SHU_EVENT.STEP_SUCCESS, outcome.value] : [SHU_EVENT.STEP_ERROR, outcome.refusal];
+		this.dispatchEvent(new CustomEvent(said, { bubbles: true, composed: true, detail }));
 		await this.updateComplete;
 		const correcting = this.#correcting;
 		if (correcting !== undefined) [...this.renderRoot.querySelectorAll<HTMLElement>("[name]")].find((input) => input.getAttribute("name") === correcting)?.focus();
@@ -466,8 +464,9 @@ export class ShuStepCaller extends ShuElement<typeof EmptyStateSchema> {
 
 	#refuseInput(method: string, error: string, fieldErrors: Record<string, string>): void {
 		if (this.#call.calling) return;
-		this.#call.refuseInput(method, pageConcern("step-call", this.#concernKey()), error, fieldErrors);
-		this.dispatchEvent(new CustomEvent(SHU_EVENT.STEP_ERROR, { bubbles: true, composed: true, detail: { error } satisfies TPageRefusal }));
+		const refusal: TPageRefusal = { error };
+		this.#call.refuseInput(method, pageConcern("step-call", this.#concernKey()), refusal, fieldErrors);
+		this.dispatchEvent(new CustomEvent(SHU_EVENT.STEP_ERROR, { bubbles: true, composed: true, detail: refusal }));
 	}
 
 	/** The form's values, by input name: its inputs and selects, and each reference's id. */
@@ -810,7 +809,6 @@ export class ShuStepCaller extends ShuElement<typeof EmptyStateSchema> {
 		if (desc === undefined) return html`<div class="step-caller"></div>`;
 		const call = this.#call;
 		const returned = call.returned;
-		const refusal = call.refusal;
 		// The host carries its call's page target, and states the call's state, so a reader finds the form and reads how its call stands.
 		this.dataset.concern = SHU_CONCERNS["step-call"];
 		this.dataset.concernKey = this.#concernKey();
@@ -823,7 +821,7 @@ export class ShuStepCaller extends ShuElement<typeof EmptyStateSchema> {
 			${this.#entailmentTpl()}
 			${call.calling ? html`<div class="loading" data-concern=${SHU_CONCERNS["step-loading"]} data-concern-key=${this.#concernKey()}>loading...</div>` : nothing}
 			${returned === undefined ? nothing : html`<div>${this.#renderOutput(desc, returned.result)}</div>${this.#why(returned.result)}`}
-			${refusal === undefined ? nothing : html`<div class="error">${refusalTpl(refusal, { approval: call.approval })}</div>`}
+			${callRefusalTpl(call)}
 		</div>`;
 	}
 }

@@ -48,8 +48,13 @@ export class StepCallController {
 	/** The address of the approval page on the refused call, where its refusal's remedy is the person's approval of that very request. */
 	approval: string | undefined;
 	readonly #machine: Machine<TStepCallState, TStepCallEvent> = machine<TStepCallState, TStepCallEvent>(INITIAL_STEP_CALL, stepCallTransition);
+	/** What the view does with each call that ends, where it acts on a call's outcome beyond rendering it. */
+	readonly #ended: ((outcome: TCallOutcome<unknown>) => void) | undefined;
 
-	constructor(host: ReactiveControllerHost) {
+	/** `ended`, where the view states it, receives the outcome of each call that ends: a press's, and the call a refusal's remedy makes again,
+	 *  so a view acts on what a call returned in one place whichever started it. */
+	constructor(host: ReactiveControllerHost, ended?: (outcome: TCallOutcome<unknown>) => void) {
+		this.#ended = ended;
 		this.#machine.follow(() => host.requestUpdate());
 	}
 
@@ -96,24 +101,25 @@ export class StepCallController {
 		return state.status === STEP_CALL_STATUS.RETURNED ? { result: state.result } : undefined;
 	}
 
-	/** Refuses the form's values, and states them as the call's own refusal: `concern` shows the call, `method` is the step it would have
-	 *  called, and the cause is the one the form shows beside each field. A refusal the machine drops, because a call is under way, states nothing. */
-	refuseInput(method: string, concern: TPageConcern, error: string, fieldErrors: Record<string, string>): void {
-		this.#machine.dispatch({ type: STEP_CALL_EVENT.REFUSE_INPUT, refusal: { error }, fieldErrors });
-		if (this.#state.status === STEP_CALL_STATUS.INVALID) reportRefusedCall(concern, method, { error });
+	/** Refuses the values a reader entered as the call's own `refusal`: `concern` shows the call, `method` is the step it would have called, and
+	 *  `fieldErrors` is the cause a form shows beside each field. A refusal the machine drops, because a call is under way, states nothing. */
+	refuseInput(method: string, concern: TPageConcern, refusal: TPageRefusal, fieldErrors: Record<string, string> = {}): void {
+		this.#machine.dispatch({ type: STEP_CALL_EVENT.REFUSE_INPUT, refusal, fieldErrors });
+		if (this.#state.status === STEP_CALL_STATUS.INVALID) reportRefusedCall(concern, method, refusal);
 	}
 
-	/** Calls the step `method` names with `params`, and resolves once the call ends, with whether it was made: a call while another is under way isn't, so
-	 *  a form sent twice calls its step once. `concern` is the page concern the call shows under, which
-	 *  a call that ends refused states in actuality's log with the step it called and the refusal's cause. */
-	async call(method: string, params: Record<string, unknown>, concern: TPageConcern): Promise<boolean> {
-		if (this.calling) return false;
+	/** Calls the step `method` names with `params`, and resolves once the call ends. While a call is under way it makes no other, so a form sent
+	 *  twice calls its step once. `concern` is the page concern the call shows under, which a call that ends refused states in actuality's log
+	 *  with the step it called and the refusal's cause. */
+	async call(method: string, params: Record<string, unknown>, concern: TPageConcern): Promise<void> {
+		if (this.calling) return;
 		this.approval = undefined;
 		this.#machine.dispatch({ type: STEP_CALL_EVENT.CALL });
 		const { link, outcome } = await followed({ method, params });
 		if (outcome.ok) {
 			this.#machine.dispatch({ type: STEP_CALL_EVENT.RETURN, result: outcome.value });
-			return true;
+			this.#ended?.(outcome);
+			return;
 		}
 		const remedy = outcome.refusal.remedy;
 		// A call that holds only with the person's approval of the whole signed request is signed again, unsent, and held for the approval page.
@@ -122,7 +128,7 @@ export class StepCallController {
 		const refusal = noteReadAgain(held?.ok === false ? held.refusal : outcome.refusal, () => void this.call(method, params, concern));
 		this.#machine.dispatch({ type: STEP_CALL_EVENT.FAIL, refusal });
 		reportRefusedCall(concern, method, refusal);
-		return true;
+		this.#ended?.({ ok: false, refusal });
 	}
 }
 
