@@ -1,5 +1,4 @@
 // @vitest-environment jsdom
-import "fake-indexeddb/auto";
 /** The graph view's saved scenes: the ones a reader picks among, which it reads as their controls open and again after a save, and the refusal of
  *  each read and each save, which the view draws. */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";

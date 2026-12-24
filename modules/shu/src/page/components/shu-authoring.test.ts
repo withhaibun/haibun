@@ -3,7 +3,6 @@
  * The authoring view offers the form of each authoring step the instance declares, in the order a person uses them, and lists the saved
  * declarations as links to their records, read again as the store announces one.
  */
-import "fake-indexeddb/auto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SHOW_STEP_DEFINITIONS_METHOD } from "@haibun/core/lib/step-discovery.js";
 import { SAVED_DECLARATION_DOMAIN, SAVED_DECLARATION_LABEL } from "@haibun/core/lib/domains/saved-declaration.js";
