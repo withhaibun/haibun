@@ -19,7 +19,7 @@ import { gitEnv } from "@haibun/core/lib/adapters/listed-files.js";
 import { EARL_LABEL, EARL_OUTCOME, earlDomainDefinitions, TEST_CASE_KIND, TEST_SUBJECT_EDGE, TEST_SUBJECT_KIND } from "@haibun/core/lib/domains/earl.js";
 import { registerDomains } from "@haibun/core/lib/domains/domains.js";
 import { MAX_PAGE_ROWS } from "@haibun/core/lib/domains/hypermedia.js";
-import { RECORDED_STATUS, STATUS, SUBSTEP_LEVEL, VERDICT } from "@haibun/core/lib/domains/protocol.js";
+import { RECORDED_STATUS, STATUS, SUBSTEP_LEVEL, VERDICT, VERDICT_MARK } from "@haibun/core/lib/domains/protocol.js";
 import { SEQ_PATH_LABEL, AccessQuery } from "@haibun/core/lib/domains/resources.js";
 import { FeatureVariables } from "@haibun/core/lib/actuality/pipelines/feature-variables.js";
 import { SqliteQuadLayer, storeFullStatement } from "@haibun/core/lib/records/adapters/sqlite-quad-layer.js";
@@ -182,7 +182,10 @@ describe("a suite's records", () => {
 		expect(records[EARL_LABEL.testCase]?.map(({ id }) => id).sort()).toEqual([`${configId}#${FEATURE}`, "urn:haibun:waypoint:Runs%20are%20counted"]);
 		expect(records[EARL_LABEL.assertion], "each suite's run asserts its feature and its waypoint").toHaveLength(4);
 		const results = records[EARL_LABEL.testResult]?.map(({ outcome, info }) => ({ outcome, info }));
-		expect(results).toContainEqual({ outcome: EARL_OUTCOME.passed, info: '✗ variable runs is "1"\n✓ set runs to runs + 1\n✓ variable runs is "1"' });
+		expect(results).toContainEqual({
+			outcome: EARL_OUTCOME.passed,
+			info: `${VERDICT_MARK.refuted} variable runs is "1"\n${VERDICT_MARK.proved} set runs to runs + 1\n${VERDICT_MARK.proved} variable runs is "1"`,
+		});
 		expect(results?.filter(({ outcome }) => outcome === EARL_OUTCOME.passed)).toHaveLength(4);
 	});
 

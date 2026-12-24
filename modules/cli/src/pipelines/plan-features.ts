@@ -3,7 +3,7 @@
  * where each thing that actuality read holds as it read it. A run given --once reads the plan, and InstanceStepper reads the outcome to refuse a
  * second run over unchanged features.
  */
-import { ICON_FEATURE, ICON_STEP_RUNNING, RECORDED_STATUS } from "@haibun/core/lib/domains/protocol.js";
+import { ICON_FEATURE, RECORDED_STATUS, STATUS_ICONS } from "@haibun/core/lib/domains/protocol.js";
 import { featuresToRun } from "@haibun/core/lib/actuality/derivations/feature-currency.js";
 import { CAUSE, causeSaid, type TCause, type TEvidence, type TFeatureTrace, type TRerun } from "@haibun/core/lib/actuality/domains/feature-trace.js";
 import type { TGroupEnded } from "../adapters/actualities.js";
@@ -44,7 +44,7 @@ export const planEntryMissingRefusal = (path: string): string => `the plan has n
 export function plannedLine(path: string, causes: Readonly<Record<string, TCause>>): string {
 	const cause = causes[path];
 	if (cause === undefined) throw new Error(planEntryMissingRefusal(path));
-	return `  ${cause.kind === CAUSE.unchanged ? ICON_FEATURE : ICON_STEP_RUNNING} ${path} is ${causeSaid(cause)}`;
+	return `  ${cause.kind === CAUSE.unchanged ? ICON_FEATURE : STATUS_ICONS.running} ${path} is ${causeSaid(cause)}`;
 }
 
 /** The outcome the evidence recorded where each thing its actuality read holds as it read it, or undefined where one changed. A feature that

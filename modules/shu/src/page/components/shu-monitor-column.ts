@@ -11,16 +11,7 @@ import { shuBaseStyles, SHU_METADATA_CSS } from "./styles.js";
 import { SHOW_CONTROLS_FIELD, ShuElement, type TLinkedData } from "./shu-element.js";
 import { eventMarkerStyle, markFor } from "../derivations/event-marker.js";
 import type { TEventMarkerStyle } from "../derivations/status-mark.js";
-import {
-	HAIBUN_LOG_LEVELS,
-	ICON_DEFAULT,
-	ICON_LOG_ERROR,
-	ICON_LOG_INFO,
-	ICON_LOG_WARN,
-	RECORDED_STATUS,
-	EVENT_KIND,
-	type THaibunLogLevel,
-} from "@haibun/core/lib/domains/protocol.js";
+import { HAIBUN_LOG_LEVELS, ICON_ALLOWED, RECORDED_STATUS, EVENT_KIND } from "@haibun/core/lib/domains/protocol.js";
 import "./shu-virtual-column.js";
 import "./shu-spinner.js";
 import { virtualColumnCss } from "./shu-virtual-column.js";
@@ -113,7 +104,6 @@ function producedName(e: Record<string, unknown>): string {
 	return path === undefined ? kind : `${kind} ${path}`;
 }
 
-const LEVEL_ICONS: Record<THaibunLogLevel, string> = { error: ICON_LOG_ERROR, warn: ICON_LOG_WARN, info: ICON_LOG_INFO, log: ICON_DEFAULT, debug: "💬", trace: "🔍" };
 const LEVEL_ORDER: readonly string[] = HAIBUN_LOG_LEVELS;
 
 // Tail retention while following the live edge: the shared log caches only events within this span of the newest one, so a
@@ -294,7 +284,7 @@ export class ShuMonitorColumn extends ShuElement<typeof MonitorColumnSchema> {
 		const message = e.kind === EVENT_KIND.log ? String((e as { message?: string }).message || "") : said;
 		// One glyph per row, and the one that indicates something: how a step went, and the level at which a message reports. Every
 		// step of a run reports at the same level, so a level glyph on a step row doesn't separate the rows.
-		const icon = e.kind === EVENT_KIND.log ? LEVEL_ICONS[level] : eventMarkerStyle(e).icon;
+		const icon = eventMarkerStyle(e).icon;
 		const path = stepPathOfEvent(e);
 		// What the step produced, as images a reader can see: a produced thing that is not an image is named by actuality's
 		// own document rather than drawn here.
@@ -431,7 +421,7 @@ export class ShuMonitorColumn extends ShuElement<typeof MonitorColumnSchema> {
 		const dispatchText = dispatch ? html`${dispatch.via}${dispatch.on ? html` ${originLink(dispatch.on)}` : ""}${tookMs === undefined ? "" : ` ${tookMs}ms`}` : "";
 		const allowed = r.line?.action?.allowed;
 		const holder = r.line?.action?.holder;
-		const capability = allowed ? html`🔓 ${actionRef(allowed)}${holder ? html` ${recordRef(principalAddress(holder), holder)}` : ""}` : "";
+		const capability = allowed ? html`${ICON_ALLOWED} ${actionRef(allowed)}${holder ? html` ${recordRef(principalAddress(holder), holder)}` : ""}` : "";
 		// What the step produced, beside its words: the row of the step a reader sees is where a screenshot taken during it
 		// is shown, and pressing one opens the image itself.
 		const produced = r.produced?.length

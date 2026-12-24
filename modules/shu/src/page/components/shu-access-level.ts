@@ -3,6 +3,7 @@
  * line, a table's cell and a record's header. Its text is the level, and its title states what the level means. A record whose
  * level isn't what its scope expects, or that doesn't state a level, is marked as an anomaly with the level its scope expects.
  */
+import { LOG_LEVEL_ICONS } from "@haibun/core/lib/domains/protocol.js";
 import { html, css, type TemplateResult } from "lit";
 import { property } from "lit/decorators.js";
 import { Access, type AccessLevel } from "@haibun/core/lib/domains/resources.js";
@@ -56,7 +57,6 @@ export class ShuAccessLevel extends ShuElement<typeof EmptyStateSchema> {
 		.mark.private { color: var(--shu-private); }
 		.mark.opened { color: var(--shu-accent); }
 		.mark.anomaly { color: var(--shu-warn); }
-		.mark.anomaly::before { content: "⚠ "; }
 	`;
 
 	/** The record's access the mark states. */
@@ -75,7 +75,7 @@ export class ShuAccessLevel extends ShuElement<typeof EmptyStateSchema> {
 		const meaning = level === undefined ? "" : ACCESS_LEVEL_MEANING[level];
 		const title = anomaly ? `${meaning}${meaning === "" ? "" : ". "}${anomalyTitle(access)}` : meaning;
 		return html`<span class="mark ${level === undefined ? "" : level} ${anomaly ? "anomaly" : ""}" title=${title} data-state=${access.state}
-			>${text}${anomaly ? ` · ${expectedText(access)}` : ""}</span
+			>${anomaly ? `${LOG_LEVEL_ICONS.warn} ${text} · ${expectedText(access)}` : text}</span
 		>`;
 	}
 }

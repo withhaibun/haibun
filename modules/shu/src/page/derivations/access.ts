@@ -7,6 +7,7 @@
  * expectation, and a majority of records doesn't state one either. `private`, `public` and `opened` stay distinct: an opened
  * record was private and is now shared, and a public record was always meant to be shared.
  */
+import { LOG_LEVEL_ICONS } from "@haibun/core/lib/domains/protocol.js";
 import * as z from "zod";
 import { ACCESS_BROADEST_FIRST, AccessLevelSchema, AccessQuery, LinkRelations, type AccessLevel, type AccessQueryLevel } from "@haibun/core/lib/domains/resources.js";
 import { isReadable, readableBy } from "@haibun/core/lib/domains/readable.js";
@@ -108,7 +109,7 @@ export function accessScopeText(scope: TAccessScope): string {
 }
 
 /** Returns the count of a scope's anomalies as a view writes it, where the scope holds any. */
-export const anomaliesText = (scope: Pick<TAccessScope, "anomalies">): string[] => (scope.anomalies === 0 ? [] : [`⚠ ${scope.anomalies} unexpected`]);
+export const anomaliesText = (scope: Pick<TAccessScope, "anomalies">): string[] => (scope.anomalies === 0 ? [] : [`${LOG_LEVEL_ICONS.warn} ${scope.anomalies} unexpected`]);
 
 /** Returns whether a read at `level` returns a record stored at `accessLevel`, of the records a site served or announced, which it bounded by what
  *  the page may read. The page's copy of the graph reads by it, and a view that shows what it read at a level takes an announced change by it: a

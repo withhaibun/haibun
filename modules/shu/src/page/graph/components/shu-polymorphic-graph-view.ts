@@ -462,7 +462,7 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 							},
 							{
 								concern: pageConcern("polymorphic-prune"),
-								glyph: "⊘",
+								glyph: "✂",
 								label: "prune",
 								title: "prune nodes without an edge",
 								on: this.state.prune,

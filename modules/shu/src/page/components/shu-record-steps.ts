@@ -6,6 +6,7 @@
  * act or step with remaining inputs expands into <shu-step-caller> in place, which shows its own refusal. What a press or a form came
  * to remains beside the record until dismissed or replaced.
  */
+import { ICON_LOCKED } from "@haibun/core/lib/domains/protocol.js";
 import { pageConcern, SHU_CONCERNS } from "../../domains/concern-targets.js";
 import { ARIA_PARTS } from "../../domains/aria.js";
 import { controlState, descriptionOf, labelledAs, decorative } from "./accessible-attributes.js";
@@ -215,7 +216,7 @@ export class ShuRecordSteps extends ShuElement<typeof RecordStepsStateSchema> {
 				${descriptionOf(tooltip)}
 				@click=${() => this.#choose(step)}
 			>
-				${allowed ? nothing : html`<span class="lock-mark" ${decorative()}>🔒</span>`}
+				${allowed ? nothing : html`<span class="lock-mark" ${decorative()}>${ICON_LOCKED}</span>`}
 				<span class="btn-text">${this.#labelOf(step)}</span>
 			</button>
 		`;

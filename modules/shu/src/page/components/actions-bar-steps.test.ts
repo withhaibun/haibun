@@ -11,7 +11,7 @@ import { SHOW_STEP_DEFINITIONS_METHOD, VALIDATE_STEP_METHOD, type TPredicate, ty
 import { html, render } from "lit";
 import { stepMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
 import { CHAT_DECLARED, CHAT_DOMAINS, CHAT_STEP, CHAT_STEPPER, MODELS_ONLY } from "../ask/components/chat-pane.test-fake.js";
-import { ActionsBarSteps, stepDetails, stepOptions, stepSecondary, UNDERSTANDING_STEPS, waypointOptions } from "./actions-bar-steps.js";
+import { ActionsBarSteps, FOR_THE_TYPE, stepDetails, stepOptions, stepSecondary, UNDERSTANDING_STEPS, waypointOptions } from "./actions-bar-steps.js";
 import type { ShuStepCaller } from "./shu-step-caller.js";
 import type { ShuRefusal } from "./shu-refusal.js";
 import { REMEDY } from "@haibun/core/lib/rpc-wire.js";
@@ -119,7 +119,7 @@ describe("the actions bar's step mode", () => {
 	it("offers the steps for the selected type first and marked, then every other step once, each by its method", () => {
 		const options = stepOptions([SHOW, LIST], [LIST]);
 		expect(options.map((o) => [o.value, o.mark, o.label])).toEqual([
-			[LIST.method, "● ", "list types"],
+			[LIST.method, FOR_THE_TYPE, "list types"],
 			[SHOW.method, undefined, "show graph {name}"],
 		]);
 	});

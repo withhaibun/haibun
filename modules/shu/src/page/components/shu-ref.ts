@@ -15,7 +15,7 @@ import { stepMethodName, type TStepMethod } from "@haibun/core/lib/steps/domains
 import type { TAction } from "@haibun/core/lib/domains/actions.js";
 import type { TDomainKey } from "@haibun/core/lib/domains/domains.js";
 import { isServedSource, sourceLinkSaid, type TSourceLink } from "@haibun/core/lib/domains/source-link.js";
-import { ICON_STEP_COMPLETED } from "@haibun/core/lib/domains/protocol.js";
+import { CHECK_YES } from "@haibun/core/lib/domains/protocol.js";
 import { refLabel, renderRef, stepPathRef, type TRef } from "../derivations/markdown.js";
 import { whyOfPathTpl } from "./why.js";
 import "./shu-ref-element.js";
@@ -138,7 +138,7 @@ export const factIdRef = (id: string): TSafeHtml => {
 	return seqPath ? refSeqPath(seqPath, id) : safeMarkup`<code>${id}</code>`;
 };
 
-/** A step completed successfully: formatted with `ICON_STEP_COMPLETED` (the green check), its statement linked to its definition
+/** A step completed successfully: formatted with `CHECK_YES` (the green check), its statement linked to its definition
  *  where its method is given, and a why link where its path is given. Supports linking per hypermedia design without dead ends. */
 export const passedStatementTpl = (statement: string, opts?: { method?: TStepMethod | string; path?: readonly number[] }): TemplateResult =>
-	html`<span class="passed-step">${ICON_STEP_COMPLETED} ${opts?.method ? stepRef(opts.method as TStepMethod, statement) : statement}</span>${opts?.path ? whyOfPathTpl(opts.path) : nothing}`;
+	html`<span class="passed-step">${CHECK_YES} ${opts?.method ? stepRef(opts.method as TStepMethod, statement) : statement}</span>${opts?.path ? whyOfPathTpl(opts.path) : nothing}`;

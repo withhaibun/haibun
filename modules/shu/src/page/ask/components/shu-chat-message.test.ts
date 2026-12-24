@@ -18,7 +18,7 @@ import "../../components/shu-ref-element.js";
 import { NOTE_LABEL, PRINCIPAL_LABEL } from "@haibun/core/lib/domains/resources.js";
 import { REF_DENOTES } from "@haibun/core/lib/domains/references.js";
 import { markdownRef } from "@haibun/core/lib/mdld/domains/typed-links.js";
-import { ICON_STEP_COMPLETED, RETURNED_TO_CALLER } from "@haibun/core/lib/domains/protocol.js";
+import { CHECK_YES, RETURNED_TO_CALLER } from "@haibun/core/lib/domains/protocol.js";
 import { followPaneRequests } from "../../../test/pane-requests.js";
 import { pagePreferences } from "../../root.js";
 import { SHU_TARGETS } from "../../../domains/concern-targets.js";
@@ -221,7 +221,7 @@ describe("the records a message names", () => {
 			]),
 		);
 		expect([...within(SHU_TARGETS["chat-calls"]).querySelectorAll("shu-ref")].map((ref) => ref.textContent)).toEqual([
-			`${ICON_STEP_COMPLETED} ${CALLED}`,
+			`${CHECK_YES} ${CALLED}`,
 			"call record",
 			MODEL.id,
 			`${RETURNED_TO_CALLER} ${CALLED}`,

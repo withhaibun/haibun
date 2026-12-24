@@ -8,6 +8,7 @@
  * Events dispatched:
  *   step-success: the result of a press's call, after which the index reads its records again
  */
+import { ICON_LOCKED } from "@haibun/core/lib/domains/protocol.js";
 import { cardCountKey, pageConcern, SHU_CONCERNS, type TPageConcern } from "../../domains/concern-targets.js";
 import { ARIA_PARTS } from "../../domains/aria.js";
 import { controlState } from "./accessible-attributes.js";
@@ -128,7 +129,7 @@ export class ShuRecordCounts extends ShuElement<typeof EmptyStateSchema> {
 			?disabled=${busy}
 			title=${allowed ? (mineId === undefined ? count.label : `Undo ${count.label}`) : `requires ${toggle.capability}`}
 			@click=${() => void this.#call.call(toggle.method, toggle.params, ids.concern)}
-		>${allowed ? "" : "🔒 "}${text}</button>`;
+		>${allowed ? "" : `${ICON_LOCKED} `}${text}</button>`;
 	}
 }
 

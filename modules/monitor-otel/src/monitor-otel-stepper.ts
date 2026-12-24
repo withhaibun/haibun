@@ -2,11 +2,11 @@
  * OpenTelemetry Monitor Stepper for Haibun
  *
  * Exports Haibun events as OpenTelemetry traces and logs to OTLP-compatible backends.
- * Reads events as core's THaibunEvent and derives step status with core's EventFormatter.
+ * Reads events as core's THaibunEvent and separates a nested call's failure from a line's by core's rule.
  */
 
 import { AStepper, IHasCycles, IHasOptions, StepperKinds, IStepperCycles } from "@haibun/core/lib/astepper.js";
-import { NESTED_FAILURE, STATUS, type TBlipEvent, THaibunEvent, EventFormatter, EVENT_KIND, EVENT_TYPE, LIFECYCLE_STAGE } from "@haibun/core/lib/domains/protocol.js";
+import { isNestedEvent, STATUS, type TBlipEvent, THaibunEvent, EVENT_KIND, EVENT_TYPE, LIFECYCLE_STAGE } from "@haibun/core/lib/domains/protocol.js";
 import { LEVEL_STATUS } from "@haibun/core/lib/actuality/domains/level-status.js";
 import { errorDetail, stringOrError, getStepperOption } from "@haibun/core/lib/domains/util.js";
 import { actualityMachine, runningFeature, type TActualityMove } from "@haibun/core/lib/actuality/machines/actuality.js";
@@ -157,13 +157,10 @@ export default class MonitorOtelStepper extends AStepper implements IHasCycles, 
 				} else {
 					const stepSpan = this.stepSpans.get(event.id);
 					if (stepSpan) {
-						// getIndication separates a nested call's failure, which its line's proof reads, from a line's failure.
-						const indication = EventFormatter.getIndication(event);
-						if (indication === STATUS.failed) {
-							stepSpan.setStatus({ code: SpanStatusCode.ERROR, message: event.error });
+						if (event.status === STATUS.failed) {
+							// A nested call's failure is part of its line's proof, so it doesn't mark the span as an error.
+							if (!isNestedEvent(event)) stepSpan.setStatus({ code: SpanStatusCode.ERROR, message: event.error });
 							stepSpan.setAttribute("haibun.error", event.error ? event.error : "unknown error");
-						} else if (indication === NESTED_FAILURE) {
-							stepSpan.setAttribute("haibun.error", event.error ? event.error : "nested failure");
 						}
 						stepSpan.end();
 						this.stepSpans.delete(event.id);

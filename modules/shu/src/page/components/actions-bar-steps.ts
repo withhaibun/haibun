@@ -28,7 +28,7 @@ import "./shu-combobox.js";
 type TStepOpening = { args?: Record<string, unknown>; auto?: boolean; values?: Record<string, string>; entailment?: TEntailment };
 
 /** What marks a step offered for the selected type. */
-const FOR_THE_TYPE = "● ";
+export const FOR_THE_TYPE = "★ ";
 
 /** The line under a step option: the domains of its inputs and of its output, `A, B → C`, or fewer parts where it
  *  declares fewer. */

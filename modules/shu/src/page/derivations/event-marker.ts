@@ -3,54 +3,52 @@
  * so a rail and a timeline mark the same rows the same way.
  *
  * A row holds what actuality recorded, so an outcome here is the outcome a step's record states. These functions read only
- * the fields `TPartialEvent` declares and a step's `in`. An event that doesn't match a case gets the default mark.
+ * the fields `TPartialEvent` declares. An event that doesn't match a case gets the default mark.
  */
 import {
 	ICON_FEATURE,
 	ICON_SCENARIO,
-	ICON_STEP_PROSE,
-	ICON_LOG_INFO,
-	ICON_LOG_WARN,
-	ICON_LOG_ERROR,
 	ICON_DEFAULT,
 	ICON_ARTIFACT,
-	MAYBE_CHECK_NO,
-	RETURNED_TO_CALLER,
-	isHandedOutEvent,
-	isNestedEvent,
+	LOG_LEVEL_ICONS,
+	STATUS_ICONS,
 	isProseStep,
+	statusIcon,
 	RECORDED_STATUS,
 	EVENT_KIND,
 	EVENT_TYPE,
 	LIFECYCLE_STAGE,
+	HAIBUN_LOG_LEVELS,
 } from "@haibun/core/lib/domains/protocol.js";
-import { MARK_COLOUR, STATUS_MARKS, type TEventMarkerStyle } from "./status-mark.js";
+import { MARK_COLOUR, type TEventMarkerStyle } from "./status-mark.js";
 
-type TPartialEvent = { kind?: string; type?: string; status?: string; level?: string; stage?: string; id?: string; in?: string; actionName?: string };
+type TPartialEvent = { kind?: string; type?: string; status?: string; level?: string; stage?: string; id?: string; actionName?: string };
+
+/** The colour of each mark of a status that isn't undecided: a line under way, one that passed, and one that failed. */
+const STATUS_COLOURS: ReadonlyMap<string, string> = new Map([
+	[STATUS_ICONS[RECORDED_STATUS.running], MARK_COLOUR.pending],
+	[STATUS_ICONS[RECORDED_STATUS.failed], MARK_COLOUR.fault],
+	[STATUS_ICONS[RECORDED_STATUS.completed], MARK_COLOUR.ok],
+]);
+/** The colour of each log level's mark that isn't undecided. */
+const LEVEL_COLOURS: ReadonlyMap<string, string> = new Map([
+	[LOG_LEVEL_ICONS.info, MARK_COLOUR.info],
+	[LOG_LEVEL_ICONS.warn, MARK_COLOUR.pending],
+	[LOG_LEVEL_ICONS.error, MARK_COLOUR.fault],
+]);
+/** The mark `icon` in its colour of `colours`, and undecided where they don't state one. */
+const marked = (icon: string, colours: ReadonlyMap<string, string>): TEventMarkerStyle => ({ color: colours.get(icon) ?? MARK_COLOUR.undecided, icon });
 
 export function eventMarkerStyle(event: unknown): TEventMarkerStyle {
 	const e = event as TPartialEvent;
 	if (e.kind === EVENT_KIND.lifecycle) {
 		if (e.type === EVENT_TYPE.feature) return { color: MARK_COLOUR.feature, icon: ICON_FEATURE };
 		if (e.type === EVENT_TYPE.scenario) return { color: MARK_COLOUR.scenario, icon: ICON_SCENARIO };
-		if (e.type === EVENT_TYPE.step) {
-			// A nested call's failure is part of its line's proof, and its line's record states whether the proof holds. A
-			// handed-out call returns its failure to its caller. EventFormatter.getStatusIcon applies the same rule, so a mark
-			// doesn't show a failure where the log doesn't.
-			if (e.status === RECORDED_STATUS.failed && isNestedEvent(e)) return { color: MARK_COLOUR.undecided, icon: MAYBE_CHECK_NO };
-			if (e.status === RECORDED_STATUS.failed && isHandedOutEvent(e)) return { color: MARK_COLOUR.undecided, icon: RETURNED_TO_CALLER };
-			// Prose doesn't state an outcome, so a prose step that ended isn't marked with a verdict. A caller that marks a status
-			// alone doesn't pass a line.
-			if (e.status === RECORDED_STATUS.completed && e.in !== undefined && isProseStep(e)) return { color: MARK_COLOUR.undecided, icon: ICON_STEP_PROSE };
-			const marked = STATUS_MARKS.get(e.status);
-			return marked === undefined ? { color: MARK_COLOUR.undecided, icon: ICON_DEFAULT } : marked;
-		}
+		if (e.type === EVENT_TYPE.step) return marked(statusIcon(e), STATUS_COLOURS);
 	}
 	if (e.kind === EVENT_KIND.log) {
-		if (e.level === "error") return { color: MARK_COLOUR.fault, icon: ICON_LOG_ERROR };
-		if (e.level === "warn") return { color: MARK_COLOUR.pending, icon: ICON_LOG_WARN };
-		if (e.level === "info") return { color: MARK_COLOUR.info, icon: ICON_LOG_INFO };
-		return { color: MARK_COLOUR.undecided, icon: ICON_DEFAULT };
+		const level = HAIBUN_LOG_LEVELS.find((one) => one === e.level);
+		if (level !== undefined) return marked(LOG_LEVEL_ICONS[level], LEVEL_COLOURS);
 	}
 	if (e.kind === "artifact") return { color: MARK_COLOUR.artifact, icon: ICON_ARTIFACT };
 	return { color: MARK_COLOUR.undecided, icon: ICON_DEFAULT };

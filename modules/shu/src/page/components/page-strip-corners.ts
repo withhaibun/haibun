@@ -3,6 +3,7 @@
  * authority a reader holds, the time offset with actuality's playback, and the full text of the page's status. One corner
  * is open at a time. The popover floats in the top layer above the strip, so it doesn't cover a docked pane's input line.
  */
+import { ICON_LOCKED } from "@haibun/core/lib/domains/protocol.js";
 import { ObserverController } from "../controllers/observer-controller.js";
 import { pageConcern, SHU_CONCERNS, SHU_TARGETS, type TPageConcern } from "../../domains/concern-targets.js";
 import { ARIA_PARTS } from "../../domains/aria.js";
@@ -443,7 +444,7 @@ export class PageStripCorners implements ReactiveController {
 				html`<button type="button" data-concern=${a.concern.concern} data-concern-key=${a.concern.key ?? nothing} title=${a.title} @click=${() => {
 					this.close();
 					a.press();
-				}}>${a.locked ? "🔒 " : ""}${a.label}</button>`,
+				}}>${a.locked ? `${ICON_LOCKED} ` : ""}${a.label}</button>`,
 		)}</fieldset>`;
 	}
 

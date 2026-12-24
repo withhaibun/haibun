@@ -7,7 +7,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { html, render, type TemplateResult } from "lit";
-import { ICON_STEP_COMPLETED } from "@haibun/core/lib/domains/protocol.js";
+import { CHECK_YES } from "@haibun/core/lib/domains/protocol.js";
 import { REF_DENOTES } from "@haibun/core/lib/domains/references.js";
 import { passedStatementTpl, recordRef } from "./shu-ref.js";
 import "./shu-ref-element.js";
@@ -75,7 +75,7 @@ describe("<shu-ref>", () => {
 		render(passedStatementTpl("Renew permit", { method: "Permits-renewPermit", path: [0, 1, 0, 5] }), host);
 		const span = host.querySelector(".passed-step");
 		expect(span).not.toBeNull();
-		expect(span?.textContent).toContain(ICON_STEP_COMPLETED);
+		expect(span?.textContent).toContain(CHECK_YES);
 		expect(span?.textContent).toContain("Renew permit");
 		expect(span?.textContent).not.toContain("succeeded");
 		const ref = span?.querySelector("shu-ref");

@@ -5,7 +5,7 @@ import {
 	EVENT_TYPE,
 	EventFormatter,
 	HYPERMEDIA,
-	ICON_STEP_RUNNING,
+	STATUS_ICONS,
 	LIFECYCLE_STAGE,
 	LOG_LEVEL_INFO,
 	LogEvent,
@@ -106,7 +106,7 @@ export default class ConsoleMonitorStepper extends AStepper implements IHasCycle
 			[first, first],
 		);
 		const latest = this.latestLog?.id.startsWith(`${outermost[0]}.`) ? `: ${this.latestLog.message}` : "";
-		const message = printable(`${ICON_STEP_RUNNING} running for ${Math.round((now - running.started) / 1000)} s: ${running.line}${latest}`);
+		const message = printable(`${STATUS_ICONS.running} running for ${Math.round((now - running.started) / 1000)} s: ${running.line}${latest}`);
 		this.show(LogEvent.parse({ id: innermost, timestamp: now, kind: EVENT_KIND.log, level: LOG_LEVEL_INFO, message }));
 	}
 

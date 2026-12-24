@@ -27,7 +27,7 @@ import { RUN_ARTIFACT_LABEL } from "@haibun/core/lib/domains/run-artifact.js";
 import { installGraph } from "../client-cache/controllers/device-controller.js";
 
 import { pagePreferences } from "../root.js";
-import { ICON_LOG_INFO, ICON_LOG_WARN, ICON_STEP_COMPLETED } from "@haibun/core/lib/domains/protocol.js";
+import { CHECK_YES, LOG_LEVEL_ICONS } from "@haibun/core/lib/domains/protocol.js";
 import { endPage } from "../adapters/page-held.js";
 import { SHU_TARGETS } from "../../domains/concern-targets.js";
 import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
@@ -157,9 +157,9 @@ describe("the views of a run, over the records it wrote", () => {
 		);
 		const mon = await open(ShuMonitorColumn);
 		const glyphs = new Map(mon.rows.map((row) => [row.step || row.message, row.icon]));
-		expect(glyphs.get("step 1"), "a step that passed").toBe(ICON_STEP_COMPLETED);
-		expect(glyphs.get("step 2"), "a step that failed shows it rather than repeating the level every step reports at").not.toBe(ICON_LOG_INFO);
-		expect(glyphs.get("something to note"), "a message carries the level it reports at").toBe(ICON_LOG_WARN);
+		expect(glyphs.get("step 1"), "a step that passed").toBe(CHECK_YES);
+		expect(glyphs.get("step 2"), "a step that failed shows it rather than repeating the level every step reports at").not.toBe(LOG_LEVEL_ICONS.info);
+		expect(glyphs.get("something to note"), "a message carries the level it reports at").toBe(LOG_LEVEL_ICONS.warn);
 		expect(
 			mon.rows.every((row) => !row.message.startsWith(row.icon)),
 			"and the row does not show it twice",

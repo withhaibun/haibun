@@ -5,7 +5,7 @@
 import { describe, expect, it } from "vitest";
 import { RECORDED_STATUS } from "@haibun/core/lib/domains/protocol.js";
 import { CAUSE, type TEvidence, type TFeatureTrace } from "@haibun/core/lib/actuality/domains/feature-trace.js";
-import { ICON_FEATURE, ICON_STEP_RUNNING } from "@haibun/core/lib/domains/protocol.js";
+import { ICON_FEATURE, STATUS_ICONS } from "@haibun/core/lib/domains/protocol.js";
 import { causesOf, outcomeOf, planEntryMissingRefusal, planOf, plannedLine } from "./plan-features.js";
 
 const AGE = 1000;
@@ -100,7 +100,7 @@ describe("the plan of a config against its last actuality", () => {
 		expect(LISTED.map((path) => plannedLine(path, causes))).toEqual([
 			`  ${ICON_FEATURE} index is current: it holds as it was, so it doesn't run`,
 			`  ${ICON_FEATURE} search is current: it holds as it was, so it doesn't run`,
-			`  ${ICON_STEP_RUNNING} lone is stale: ${CAUSE.input} clock`,
+			`  ${STATUS_ICONS.running} lone is stale: ${CAUSE.input} clock`,
 		]);
 		expect(() => plannedLine("other", causes)).toThrow(planEntryMissingRefusal("other"));
 	});
@@ -109,8 +109,8 @@ describe("the plan of a config against its last actuality", () => {
 		const untested = { line: "ensure the llm provider is reachable", why: "the provider doesn't respond" };
 		const e = evidence({ traces: [{ ...(TRACES[0] as TFeatureTrace), untested }, trace("search", {}, {}, [], false), TRACES[2] as TFeatureTrace] });
 		const causes = causesOf(LISTED, planOf(e), e);
-		expect(plannedLine("index", causes)).toBe(`  ${ICON_STEP_RUNNING} index is skipped: it stopped at \`${untested.line}\` since ${untested.why}, so it runs again`);
-		expect(plannedLine("search", causes)).toBe(`  ${ICON_STEP_RUNNING} search is refuted: it failed, so it runs again`);
+		expect(plannedLine("index", causes)).toBe(`  ${STATUS_ICONS.running} index is skipped: it stopped at \`${untested.line}\` since ${untested.why}, so it runs again`);
+		expect(plannedLine("search", causes)).toBe(`  ${STATUS_ICONS.running} search is refuted: it failed, so it runs again`);
 	});
 
 	it("leaves no outcome where the actuality left a feature untested or ended with another status", () => {

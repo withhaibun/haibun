@@ -1,17 +1,11 @@
 /**
- * The colours of the marks every view draws, and the mark of each status a record states. A timeline's row and a graph's
+ * The colours of the marks every view draws, and the mark of each state of a task and of an action. A timeline's row and a graph's
  * node read them, so both mark one outcome alike. The module holds only these, so a bundle that marks a node by its
- * outcome doesn't load the marks of events.
+ * outcome doesn't load the marks of events. A state that core's tables mark has their symbol, and each other state a symbol of its own, so one
+ * symbol states one thing.
  */
-import {
-	ICON_STEP_COMPLETED,
-	ICON_STEP_FAILED,
-	ICON_STEP_INTERRUPTED,
-	ICON_STEP_RUNNING,
-	ICON_STEP_STOPPED,
-	ICON_STEP_UNTESTED,
-	RECORDED_STATUS,
-} from "@haibun/core/lib/domains/protocol.js";
+import { VERDICT_MARK } from "@haibun/core/lib/domains/protocol.js";
+import { BADGE_MARK } from "@haibun/core/lib/domains/state-badge.js";
 import { TASK_STATE, type TTaskState } from "@haibun/core/lib/records/domains/task-state.js";
 import { ACTION_STATUS } from "@haibun/core/lib/domains/action-status.js";
 
@@ -31,27 +25,16 @@ export const MARK_COLOUR = {
 	undecided: "#94a3b8",
 } as const;
 
-/** The mark of each status a record states as it runs or ends, by the status. A step its caller stopped, or whose process
- *  ended before it did, and a feature that is untested aren't a fault or a pass. A word that isn't a recorded status, or an absent status, doesn't have a mark. */
-export const STATUS_MARKS: ReadonlyMap<string | undefined, TEventMarkerStyle> = new Map([
-	[RECORDED_STATUS.running, { color: MARK_COLOUR.pending, icon: ICON_STEP_RUNNING }],
-	[RECORDED_STATUS.failed, { color: MARK_COLOUR.fault, icon: ICON_STEP_FAILED }],
-	[RECORDED_STATUS.completed, { color: MARK_COLOUR.ok, icon: ICON_STEP_COMPLETED }],
-	[RECORDED_STATUS.stopped, { color: MARK_COLOUR.undecided, icon: ICON_STEP_STOPPED }],
-	[RECORDED_STATUS.interrupted, { color: MARK_COLOUR.undecided, icon: ICON_STEP_INTERRUPTED }],
-	[RECORDED_STATUS.untested, { color: MARK_COLOUR.undecided, icon: ICON_STEP_UNTESTED }],
-]);
-
 /** The mark of each state of a task (core `task-state.ts`), from the same palette: a verified task as a success, a refuted or blocked one as a fault, an
  *  unblocked one as ready, a stale one as pending, and an open or superseded one as undecided. Each mark has a symbol beside its word, so
  *  colour isn't its only signal. */
 export const TASK_STATE_MARKS: Readonly<Record<TTaskState, TEventMarkerStyle>> = {
-	[TASK_STATE.verified]: { color: MARK_COLOUR.ok, icon: "✓" },
-	[TASK_STATE.refuted]: { color: MARK_COLOUR.fault, icon: "⨯" },
-	[TASK_STATE.blocked]: { color: MARK_COLOUR.fault, icon: "⊘" },
+	[TASK_STATE.verified]: { color: MARK_COLOUR.ok, icon: VERDICT_MARK.proved },
+	[TASK_STATE.refuted]: { color: MARK_COLOUR.fault, icon: VERDICT_MARK.refuted },
+	[TASK_STATE.blocked]: { color: MARK_COLOUR.fault, icon: "⊖" },
 	[TASK_STATE.unblocked]: { color: MARK_COLOUR.info, icon: "▶" },
 	[TASK_STATE.ready]: { color: MARK_COLOUR.info, icon: "●" },
-	[TASK_STATE.stale]: { color: MARK_COLOUR.pending, icon: "△" },
+	[TASK_STATE.stale]: { color: MARK_COLOUR.pending, icon: BADGE_MARK.stale },
 	[TASK_STATE.superseded]: { color: MARK_COLOUR.undecided, icon: "↷" },
 	[TASK_STATE.open]: { color: MARK_COLOUR.undecided, icon: "○" },
 };
@@ -65,7 +48,7 @@ type TActionStatusWord = keyof typeof ACTION_STATUS;
 export const ACTION_STATUS_MARKS: Readonly<Record<TActionStatusWord, TEventMarkerStyle>> = {
 	potential: TASK_STATE_MARKS[TASK_STATE.open],
 	active: { color: MARK_COLOUR.pending, icon: "◐" },
-	completed: { color: MARK_COLOUR.ok, icon: "●" },
+	completed: { color: MARK_COLOUR.ok, icon: "◉" },
 	failed: { color: MARK_COLOUR.fault, icon: "⊗" },
 };
 

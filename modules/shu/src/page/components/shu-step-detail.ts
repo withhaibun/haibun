@@ -12,7 +12,6 @@ import { PROV_ACTIVITY } from "@haibun/core/lib/domains/vocabularies.js";
 import { recordJson } from "./json-disclosure.js";
 import { html, css, type TemplateResult } from "lit";
 import * as z from "zod";
-import { STATUS_MARKS } from "../derivations/status-mark.js";
 import { ShuElement, type TLinkedData } from "./shu-element.js";
 import { SHU_EVENT, SHU_TAG, SHU_ATTR } from "../../domains/elements.js";
 import { defineElement } from "../controllers/element-controller.js";
@@ -20,8 +19,8 @@ import { shuBaseStyles } from "./styles.js";
 import { subscribeBatchedEvents } from "../controllers/event-stream-controller.js";
 import { variablesOf, type TVariableSet } from "../derivations/step-variables.js";
 import { anIndividual, type TContextPattern } from "@haibun/core/lib/conversation/domains/context-patterns.js";
-import { CONTRACT_STATE, formatSeqPath, parseRecordName, stepLine, type TStepLine } from "@haibun/core/lib/seq-path.js";
-import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
+import { calledParts, CONTRACT_STATE, formatSeqPath, parseRecordName, SEQ_PATH_FIELD, stepLine, type TStepLine } from "@haibun/core/lib/seq-path.js";
+import { statusIcon, VERDICT } from "@haibun/core/lib/domains/protocol.js";
 import { stepDerivation } from "@haibun/core/lib/domains/state-badge.js";
 import type { TIndividualAddress } from "@haibun/core/lib/domains/references.js";
 import { stateBadgeTpl } from "./state-badge.js";
@@ -161,11 +160,12 @@ export class ShuStepDetail extends ShuElement<typeof StateSchema> {
 	/** A step's words, its action and how it ended, whether its contract held, where and how long it ran, and the action its call
 	 *  presented or that it was allowed within its call, with the held action that allowed it. The why beside the step opens the
 	 *  proof of its contract. The glyph of how it ended is the one the log and the rail use. */
-	private renderLine(line: TStepLine, record: TIndividualAddress): TemplateResult {
+	private renderLine(line: TStepLine, level: string, record: TIndividualAddress): TemplateResult {
 		const { dispatch, action } = line;
+		const icon = statusIcon({ status: line.status, level, id: record.id, ...(line.called === undefined ? {} : calledParts(line.called)) });
 		return html`
 			<div class="field"><span class="label">Step:</span> <span class="value">${line.text}</span></div>
-			<div class="field"><span class="label">Action:</span> <span class="value">${STATUS_MARKS.get(line.status)?.icon} ${line.called === undefined ? "" : calledRef(line.called)}</span></div>
+			<div class="field"><span class="label">Action:</span> <span class="value">${icon} ${line.called === undefined ? "" : calledRef(line.called)}</span></div>
 			${line.error === undefined ? "" : html`<div class="field"><span class="label">Error:</span> ${refusalTpl({ error: line.error })}</div>`}
 			${line.contract === undefined ? "" : html`<div class="field" data-concern=${SHU_CONCERNS["step-contract"]}><span class="label">Contract:</span> <span class="value">${this.contractTpl(line.contract, record)} contract ${line.contract}</span></div>`}
 			<div class="section"><span class="label">Ran:</span> <span class="value">${dispatch === undefined ? "" : dispatch.via}${dispatch?.on === undefined ? "" : html` ${originLink(dispatch.on)}`}${line.tookMs === undefined ? "" : ` ${line.tookMs}ms`}</span></div>
@@ -185,7 +185,7 @@ export class ShuStepDetail extends ShuElement<typeof StateSchema> {
 		const line = step === undefined ? undefined : stepLine(step);
 		return html`<div class="step-detail">
 			<h4>${stepTitle(key)} ${line === undefined ? "" : whyTpl(id)}</h4>
-			${line === undefined ? "" : this.renderLine(line, record)}
+			${line === undefined ? "" : this.renderLine(line, String(step?.[SEQ_PATH_FIELD.level]), record)}
 			${
 				variablesSet.length > 0
 					? html`
