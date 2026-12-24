@@ -63,6 +63,15 @@ describe("heldMembers", () => {
 		expect(members({ property: IN_REPLY_TO, inverse: true, value: `${NOTE}:narrated` })).toEqual(["n"]);
 	});
 
+	it("compares an individual by its type and its id, so a record of another type with the same id isn't it", () => {
+		const sameId = [...QUADS, fact(NOTE, "c", ABOUT, "a", TASK), fact(TASK, "d", REQUIRES, "c", NOTE), fact(NOTE, "a", ABOUT, "d", TASK)];
+		const members = (expression: TClassExpression, label: string) => sorted(heldMembers(expression, label, sameId, relsOf));
+		expect(members({ property: REQUIRES, inverse: false, value: `${TASK}:c` }, TASK), "a requires b, b the task c, and d the note c").toEqual(["b"]);
+		expect(members({ property: ABOUT, inverse: true, value: `${NOTE}:a` }, TASK)).toEqual(["d"]);
+		expect(members({ property: REQUIRES, inverse: true, value: `${NOTE}:a` }, TASK), "the task a requires b, and the note a requires nothing").toEqual([]);
+		expect(members({ oneOf: [`${NOTE}:a`, `${TASK}:b`] }, TASK)).toEqual(["b"]);
+	});
+
 	it("narrows a working set by a field's value, as a chip's panel adds one", () => {
 		const narrowed: TClassExpression = allOf([hasValue(STATUS, "done"), anyOf([open, { property: REQUIRES, inverse: true, some: open }])]);
 		expect(sorted(heldMembers(narrowed, TASK, QUADS, relsOf))).toEqual(["b"]);

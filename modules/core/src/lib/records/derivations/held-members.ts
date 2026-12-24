@@ -6,7 +6,8 @@
  * other than the type, and a datatype range inside a restriction, need axioms or comparisons the facts don't state, so they throw.
  */
 import type { TQuad } from "../../steps/domains/quad-types.js";
-import { idOfAddress, manchesterOf, type TClassExpression } from "../domains/class-expression.js";
+import { manchesterOf, type TClassExpression } from "../domains/class-expression.js";
+import { curieOf } from "../domains/unit.js";
 import { namesStating } from "./filter-targets.js";
 
 /** Returns the fields of the type `label`, its properties and its edges, by the relation that classifies each. */
@@ -55,7 +56,7 @@ export function heldMembers(expression: TClassExpression, label: string, quads: 
 			if (part.named !== type) throw new Error(notTheTypeBeingReadRefusal(part.named, type));
 			return subjectsOf(type);
 		}
-		if ("oneOf" in part) return subjectsOf(type).intersection(new Set(part.oneOf.map(idOfAddress)));
+		if ("oneOf" in part) return new Set([...subjectsOf(type)].filter((id) => part.oneOf.includes(curieOf({ label: type, id }))));
 		if ("range" in part)
 			throw new Error(
 				`\`${manchesterOf(part)}\` compares a field with a range, which can't be evaluated from a graph's facts alone. A store's index evaluates a range on the type it reads.`,
@@ -64,13 +65,14 @@ export function heldMembers(expression: TClassExpression, label: string, quads: 
 			// A link from a type that doesn't declare the field isn't the field's link.
 			const linked = (pointing.get(type) ?? []).filter((q) => stating(q.namedGraph, part.property).has(q.predicate));
 			if ("some" in part) return new Set(linked.filter((q) => members(part.some, q.namedGraph).has(q.subject)).map((q) => String(q.object)));
-			if ("value" in part) return new Set(linked.filter((q) => q.subject === idOfAddress(part.value)).map((q) => String(q.object)));
+			if ("value" in part) return new Set(linked.filter((q) => curieOf({ label: q.namedGraph, id: q.subject }) === part.value).map((q) => String(q.object)));
 			throw new Error(`\`${manchesterOf(part)}\` uses the inverse of a property with a literal value. An inverse follows a link back from a record, and a literal isn't a record.`);
 		}
 		const predicates = declared(type, part.property);
 		const stated = (ofType.get(type) ?? []).filter((q) => predicates.has(q.predicate));
 		if ("literal" in part) return new Set(stated.filter((q) => String(q.object) === part.literal.lexical).map((q) => q.subject));
-		if ("value" in part) return new Set(stated.filter((q) => q.object === idOfAddress(part.value)).map((q) => q.subject));
+		if ("value" in part)
+			return new Set(stated.filter((q) => q.objectType !== undefined && curieOf({ label: q.objectType, id: String(q.object) }) === part.value).map((q) => q.subject));
 		return new Set(stated.filter((q) => q.objectType !== undefined && members(part.some, q.objectType).has(String(q.object))).map((q) => q.subject));
 	};
 	return members(expression, label);
