@@ -26,6 +26,7 @@ import {
 	mergeActualityFiles,
 	evidenceAgainst,
 	recordActuality,
+	selectedOf,
 	externalLeftAgainst,
 	actualityConditions,
 	verificationOf,
@@ -193,6 +194,23 @@ describe("how a group last ran against its state", () => {
 		await ranFeatures(plain, config, STATUS.completed, { "/features/a.feature": 1000 });
 		for (const other of others) expect(outcomeAgainst(await verifiedIn(dir, config, other))).toBeUndefined();
 		expect(outcomeAgainst(await verifiedIn(dir, config))).toBe(RECORDED_STATUS.completed);
+	});
+
+	it("plans the features its filter and its run policy select alone, so a feature the policy leaves out doesn't start the config again", async () => {
+		const { dir, config } = aGroup();
+		nodeFS.mkdirSync(path.join(dir, "features/smoke"));
+		for (const name of ["r_health", "w_write"]) nodeFS.writeFileSync(path.join(dir, `features/smoke/${name}.feature`), `Feature: ${name}\n`);
+		const [reads, writes] = ["/features/smoke/r_health.feature", "/features/smoke/w_write.feature"];
+		const selections = [
+			{ selected: [reads], by: { policy: { place: "prod", dirFilters: [{ dir: "smoke", access: "r" }] } } },
+			{ selected: [writes], by: { filter: [writes] } },
+		];
+		for (const { selected, by } of selections) {
+			const v = await verifiedIn(dir, config, by);
+			expect(selectedOf(v)).toEqual(selected);
+			await ranFeatures(v, config, STATUS.completed, Object.fromEntries(selected.map((at) => [at, 1000])));
+			expect(planAgainst(await verifiedIn(dir, config, by))).toEqual([]);
+		}
 	});
 
 	it("gives one key to actualities that differ only in options that don't change what runs", () => {

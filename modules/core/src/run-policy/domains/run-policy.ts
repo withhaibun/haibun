@@ -28,12 +28,14 @@ const InputAccessLevelSchema = z.string();
 const RunAccessSchema = z.enum(RUN_ACCESS_LEVELS);
 type TRunAccess = z.infer<typeof RunAccessSchema>;
 
-export type TDirFilter = { dir: string; access: string };
+/** A directory of features, or `*` for each a policy doesn't list, and the access a run policy allows its features. */
+export const DirFilterSchema = z.object({ dir: z.string().min(1), access: InputAccessLevelSchema });
+export type TDirFilter = z.infer<typeof DirFilterSchema>;
 
 export type TRunPolicyConfig = { place: string; dirFilters: TDirFilter[]; [param: string]: unknown };
 
 /** Parses "smoke:r" → { dir: "smoke", access: "r" } */
-const DirFilterSchema = z
+const DirFilterTextSchema = z
 	.string()
 	.transform((val, ctx) => {
 		const parts = val.split(":");
@@ -46,11 +48,11 @@ const DirFilterSchema = z
 		}
 		return { dir: parts[0], access: parts[1] };
 	})
-	.pipe(z.object({ dir: z.string().min(1), access: InputAccessLevelSchema }));
+	.pipe(DirFilterSchema);
 
 /** Parse dir:access[,dir:access] string */
 export function parseDirFilters(input: string): TDirFilter[] {
-	return input.split(",").map((s) => DirFilterSchema.parse(s));
+	return input.split(",").map((s) => DirFilterTextSchema.parse(s));
 }
 
 const RunPolicyConfigSchema = z

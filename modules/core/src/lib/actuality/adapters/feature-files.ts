@@ -76,7 +76,8 @@ async function getFeaturesAndBackgrounds(
 	const ret: TFeaturesBackgrounds = { features: [], backgrounds: [] };
 	for (const abase of bases) {
 		if (fs.existsSync(abase) && !fs.statSync(abase).isDirectory()) {
-			if (shouldProcess(abase, undefined, featureFilter)) ret.features.push(withName(path.dirname(abase), `/${path.basename(abase)}`, String(fs.readFileSync(abase, "utf-8"))));
+			const at = `/${path.basename(abase)}`;
+			if (shouldProcess(at, undefined, featureFilter)) ret.features.push(withName(path.dirname(abase), at, String(fs.readFileSync(abase, "utf-8"))));
 			continue;
 		}
 		// Only filter features, not backgrounds - backgrounds should always be loaded
@@ -147,7 +148,7 @@ async function recurse(
 		const here = `${base}${at}`;
 		if (fs.statSync(here).isDirectory()) {
 			all = all.concat(await recurse(base, at, type, featureFilter, policyConfig, fs));
-		} else if (shouldProcess(here, type, featureFilter, policyConfig?.dirFilters ? { dir, dirFilters: policyConfig.dirFilters } : undefined)) {
+		} else if (shouldProcess(at, type, featureFilter, policyConfig?.dirFilters)) {
 			if (here.endsWith(KIREJI_FEATURE_EXTENSION)) {
 				const module = await import(path.resolve(here));
 				type TKirejiContent = Parameters<typeof toBdd>[0];
@@ -179,27 +180,13 @@ async function recurse(
 	return all;
 }
 
-export function shouldProcess(file: string, type: undefined | string, featureFilter: string[] | undefined, filtered?: { dir: string; dirFilters: TDirFilter[] }) {
-	const iskireji = file.endsWith(KIREJI_FEATURE_EXTENSION);
-	// For kireji files, always process regardless of type
-	// For .feature files, check if type matches or is undefined
-	// Note: both 'feature' and 'background' types use .feature extension
-	const isType = iskireji || !type || file.endsWith(`.${type}`) || (type === "background" && file.endsWith(".feature"));
+/** Whether a run takes the file at `at`, its path from its base, such as `/features/smoke/r_health.feature`: a file of `type` whose path one of
+ *  `featureFilter`'s patterns matches and, for a feature, that the `dirFilters` of a run policy allow. The collector of a run and the plan of what a
+ *  run would collect select by it, by the same path. */
+export function shouldProcess(at: string, type: undefined | string, featureFilter: string[] | undefined, dirFilters?: TDirFilter[]): boolean {
+	// A kireji file and a background's .feature file don't state their type in their extension.
+	const isType = at.endsWith(KIREJI_FEATURE_EXTENSION) || !type || at.endsWith(`.${type}`) || (type === "background" && at.endsWith(".feature"));
 	const filters = activeFilters(featureFilter);
-	const matchesFilter = filters.length === 0 || filters.some((f) => file.replace(/\/.*?\/([^.*?/])/, "$1").match(f));
-
-	if (!isType || !matchesFilter) return false;
-
-	// When --run-policy is active, apply prefix-based access filtering (features only, not backgrounds)
-	if (filtered && type === "feature") {
-		const { dir, dirFilters } = filtered;
-		// Extract relative path from features root (e.g. "/features/smoke/r_health.feature" → "/smoke/r_health.feature")
-		const featuresIdx = dir.indexOf("/features");
-		const relativePath = featuresIdx >= 0 ? dir.substring(featuresIdx + "/features".length) : dir;
-		const filename = file.split("/").pop() || file;
-		const fullRelative = `${relativePath}/${filename}`;
-		return featureMatchesFilter(fullRelative, dirFilters);
-	}
-
-	return true;
+	if (!isType || (filters.length > 0 && !filters.some((f) => at.match(f)))) return false;
+	return type !== "feature" || dirFilters === undefined || featureMatchesFilter(at.slice(`/${FEATURES_DIR}`.length), dirFilters);
 }

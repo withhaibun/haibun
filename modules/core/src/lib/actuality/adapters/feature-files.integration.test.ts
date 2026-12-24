@@ -5,6 +5,7 @@ import { describe, it, expect } from "vitest";
 
 import { basesFrom, Refused } from "../../domains/util.js";
 import { TFileSystem } from "../../adapters/workspace-lib.js";
+import type { TRunPolicyConfig } from "../../../run-policy/domains/run-policy.js";
 import { baseWithoutFeaturesRefusal, featureFiles, kirejiExportRefusal, noFeatureRefusal, shouldProcess } from "./feature-files.js";
 
 /** The files of each directory, by name. */
@@ -90,6 +91,17 @@ describe("the feature files of a file system", () => {
 		);
 	});
 
+	it("selects by a feature's path from its base, so neither a filter nor a run policy reads the directories that hold the base", async () => {
+		const files = { "/smoke/features": { "r_health.feature": "#", "w_write.feature": "#" } };
+		const collecting = (filter: string[], policy?: TRunPolicyConfig) =>
+			featureFiles(nfs(files))
+				.collect(["/smoke"], filter, policy)
+				.then(({ features }) => features.map(({ path }) => path));
+		await expect(collecting(["smoke"])).rejects.toThrow(baseWithoutFeaturesRefusal("/smoke", ["smoke"]));
+		expect(await collecting(["/features/w_write.feature"]), "a feature's whole path selects it").toEqual(["/features/w_write.feature"]);
+		expect(await collecting([], { place: "prod", dirFilters: [{ dir: "*", access: "r" }] })).toEqual(["/features/r_health.feature"]);
+	});
+
 	it("names the filter where it doesn't match a feature a base holds, so the base doesn't read as empty", async () => {
 		const collecting = featureFiles(nfs({ "/b/features": { "graph.feature": "#" } })).collect(["/b"], ["ask-vc"], undefined);
 		await expect(collecting).rejects.toThrow(baseWithoutFeaturesRefusal("/b", ["ask-vc"]));
@@ -128,10 +140,9 @@ describe("shouldProcess", () => {
 	it.each([
 		["a call without a type or a filter takes everything", "hi.feature", undefined, undefined, true],
 		["a filter matching the name takes it", "hi.feature", undefined, ["hi"], true],
-		["a filter matching the file, not a directory above it, takes it", "/root/root.feature", undefined, ["root"], true],
+		["a filter matching a directory of features takes each feature in it", "/features/smoke/hi.feature", "feature", ["smoke"], true],
 		["a type the file is not is refused", "hi.feature", "wrong", undefined, false],
 		["a filter the name does not match is refused", "hi.feature", undefined, ["wrong"], false],
-		["a filter matching only a directory above the file is refused", "/root/hi.feature", undefined, ["root"], false],
 	])("%s", (_, path, type, filter, expected) => {
 		expect(shouldProcess(path as string, type as string | undefined, filter as string[] | undefined)).toBe(expected);
 	});

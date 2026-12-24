@@ -25,7 +25,7 @@ import { runSubject } from "./run-subject.js";
 import { isDeepStrictEqual } from "node:util";
 import * as z from "zod";
 import type { TSpecl } from "@haibun/core/lib/actuality.js";
-import type { TRunPolicyConfig } from "@haibun/core/run-policy/domains/run-policy.js";
+import { DirFilterSchema, type TRunPolicyConfig } from "@haibun/core/run-policy/domains/run-policy.js";
 import { BASE_PREFIX, EVENT_TYPE, NDJSON, PORT_OFFSET, RECORDED_STATUS, STAY, type TExecutorResult, type TRecordedStatus } from "@haibun/core/lib/domains/protocol.js";
 import {
 	ACTUALITIES_FILE,
@@ -147,6 +147,8 @@ const VerificationSchema = z.object({
 	machine: z.string(),
 	conditions: z.string(),
 	filter: z.string(),
+	/** The directories of features a run policy allows, and the access it allows there, where one is stated. */
+	dirFilters: z.array(DirFilterSchema).optional(),
 	digest: DigestSchema,
 	bases: z.string(),
 	sources: z.record(z.string(), z.string()),
@@ -221,7 +223,8 @@ export async function verificationOf(c: TActualityConditions, hashed = rootHashe
 	const external = externalState(directories);
 	const [file, machine, filter, bases] = [path.join(configDir, ACTUALITIES_FILE), machineKey(), c.filter.join(","), c.bases.map(fromTop).join(BASES_SEPARATOR)];
 	const served = Object.fromEntries([...reach.served].map(([name, keys]) => [name, [...keys]]));
-	const verification = { file, machine, conditions, filter, digest, bases, sources: sources.digests, external, inputs, served, store: path.join(top, RECORDS_STORE_FILE) };
+	const store = path.join(top, RECORDS_STORE_FILE);
+	const verification = { file, machine, conditions, filter, dirFilters: c.policy?.dirFilters, digest, bases, sources: sources.digests, external, inputs, served, store };
 	if (reach.backgrounds.size === 0) return verification;
 	if (digest[BACKGROUND_LINES] !== undefined) throw new Error(sameSourceKeyRefusal(BACKGROUND_LINES));
 	const environment = Object.fromEntries(Object.entries(c.environment).filter(([name]) => name !== PORT_OFFSET_VARIABLE));
@@ -317,11 +320,8 @@ export const selectorOf =
 	(at: string): boolean =>
 		shouldProcess(at, EVENT_TYPE.feature, filter.split(","));
 
-/** The features `v`'s filter selects of the feature files that hold now, by path. */
-export const selectedOf = (v: TVerification): string[] => {
-	const filter = v.filter === "" ? undefined : v.filter.split(",");
-	return Object.keys(v.sources).filter((at) => shouldProcess(at, EVENT_TYPE.feature, filter));
-};
+/** The features `v`'s filter and run policy select of the feature files that hold now, by path. */
+export const selectedOf = (v: TVerification): string[] => Object.keys(v.sources).filter((at) => shouldProcess(at, EVENT_TYPE.feature, v.filter.split(","), v.dirFilters));
 
 /** The entries of `record` under `keys`. */
 const pick = (record: Readonly<Record<string, string>>, keys: readonly string[]): Record<string, string> =>
