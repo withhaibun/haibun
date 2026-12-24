@@ -1,12 +1,13 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import * as z from "zod";
-import { FeatureVariables, dottedVariableNameRefusal, noPropertyRefusal, unindexedMembersRefusal, unregisteredDomainRefusal } from "./feature-variables.js";
+import { FeatureVariables, dottedVariableNameRefusal, noPropertyRefusal, placeholderUnsetSaid, unindexedMembersRefusal, unregisteredDomainRefusal } from "./feature-variables.js";
 import type { TWorld } from "../domains/world.js";
 import { TFeatureStep } from "../../steps/domains/stepper.js";
 import { HYPERMEDIA, LOG_LEVEL_INFO, Origin, RECORDED_STATUS, TRACE_SEQ_PATH, TStepValue, EVENT_TYPE } from "../../domains/protocol.js";
 import { getDefaultWorld } from "../../test/lib.js";
 import { DOMAIN_JSON, DOMAIN_NUMBER, DOMAIN_STRING, registerDomains } from "../../domains/domains.js";
-import { Access, AccessQuery, DOMAIN_PERSISTED_TYPE, LinkRelations, SEQ_PATH_LABEL } from "../../domains/resources.js";
+import { Access, AccessQuery, type AccessLevel, DOMAIN_PERSISTED_TYPE, LinkRelations, SEQ_PATH_LABEL } from "../../domains/resources.js";
+import { runReadingAt } from "../../domains/capability-context.js";
 import { actualityFeatureOf, formatRecordName } from "../domains/seq-path.js";
 import { QuadStore, newStoreChain } from "../../steps/pipelines/quad-store.js";
 import type { IQuadStore } from "../../steps/ports.js";
@@ -408,6 +409,17 @@ describe("FeatureVariables", () => {
 				variables.resolveVariable({ term: "port", origin: Origin.defined, domain: DOMAIN_NUMBER }, argued),
 			]);
 			expect(read.map(({ value, domain }) => ({ value, domain }))).toEqual(Array(3).fill({ value: 8080, domain: DOMAIN_NUMBER }));
+		});
+	});
+
+	describe("an environment variable's value", () => {
+		it.each([Origin.env, Origin.defined])("is read as a private record is, where a statement names it by its %s term", async (origin) => {
+			world.options.envVariables = { MAIL_PASSWORD: "the operator's own" };
+			const read = (level: AccessLevel) =>
+				runReadingAt(level, () => variables.resolveVariable({ term: "MAIL_PASSWORD", origin, domain: DOMAIN_STRING }, mockFeatureStep, { secure: true }));
+			expect((await read(Access.private)).value, "a call that reads private records").toBe("the operator's own");
+			expect((await read(Access.public)).value, "a call that reads public records alone").toBeUndefined();
+			await runReadingAt(Access.public, async () => expect(await variables.interpolate("{MAIL_PASSWORD}")).toEqual({ error: placeholderUnsetSaid("MAIL_PASSWORD") }));
 		});
 	});
 

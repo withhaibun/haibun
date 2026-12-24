@@ -111,9 +111,6 @@ export function runSteppers(world: TWorld): AStepper[] {
 	return world.runtime.steppers;
 }
 
-/** Returns the value of an environment variable actuality declares, or undefined where it doesn't declare that name. */
-export const runEnvVariable = (world: TWorld, name: string): string | undefined => world.options.envVariables?.[name];
-
 /** Returns each environment variable actuality declares with its value: an empty list where it declares zero variables. */
 export const runEnvEntries = (world: TWorld): [string, string][] => (world.options.envVariables === undefined ? [] : Object.entries(world.options.envVariables));
 

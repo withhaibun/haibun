@@ -5,7 +5,7 @@ import { fromJsonText, parsedRecord } from "../../domains/json-text.js";
 import { type TNavigateResult, parseDotPath, navigateValue } from "../../domains/dot-path.js";
 import { readSourceProperty, sourcePropertyOf } from "../../domains/source-properties.js";
 import { itemAt } from "../../domains/item-at.js";
-import { runEnvEntries, runEnvVariable, type TWorld } from "../domains/world.js";
+import { runEnvEntries, type TWorld } from "../domains/world.js";
 import { Origin, productData, TOrigin, TProvenanceIdentifier, TStepValue } from "../../domains/protocol.js";
 import {
 	DOMAIN_JSON,
@@ -28,9 +28,9 @@ import { QuadStore, newStoreChain } from "../../steps/pipelines/quad-store.js";
 import { OBSCURED_VALUE, isSecretName } from "../../steps/domains/secrets.js";
 import type { TSecrets } from "../../steps/ports.js";
 import { obscuredText } from "../../steps/derivations/obscured.js";
-import { accessBound, callLevelOf, callStoreName, readingAsStated, writeBound, writesInFlight } from "../../domains/capability-context.js";
+import { accessBound, callLevelOf, callStoreName, readCeiling, readingAsStated, writeBound, writesInFlight } from "../../domains/capability-context.js";
 import { stepRecordInFlight } from "../domains/step-in-flight.js";
-import { EDGE, SEQ_PATH_LABEL, declaredLevels, isPersisted, AccessQuery } from "../../domains/resources.js";
+import { Access, EDGE, SEQ_PATH_LABEL, declaredLevels, isPersisted, AccessQuery, storeScopeFor, withinAccess } from "../../domains/resources.js";
 import { recordTime } from "../domains/record-time.js";
 import { actualityFeatureOf, formatRecordName } from "../domains/seq-path.js";
 import { type IQuadLayer, IQuadStore } from "../../steps/ports.js";
@@ -285,7 +285,8 @@ export class FeatureVariables {
 
 	async set(sv: TStepValue, provenance: TProvenanceIdentifier) {
 		if (sv.term.match(/.*\..*/)) throw Error(dottedVariableNameRefusal(sv.term));
-		if (runEnvVariable(this.world, sv.term)) throw Error(`the environment holds "${sv.term}", which a feature reads and doesn't set; set a variable of another name`);
+		if (runEnvEntries(this.world).some(([name]) => name === sv.term))
+			throw Error(`the environment holds "${sv.term}", which a feature reads and doesn't set; set a variable of another name`);
 		const existing = await this.getStoredEntry(sv.term);
 		if (existing?.readonly) throw Error(readonlyVariableRefusal(sv.term));
 		return await this._set(sv, provenance);
@@ -340,6 +341,12 @@ export class FeatureVariables {
 		return this.world.domains[kebab] !== undefined ? kebab : written;
 	}
 
+	/** Returns the value of an environment variable actuality declares, read as a private record is: undefined where actuality doesn't declare the
+	 *  name, and for a call whose read level doesn't reach private records. */
+	environmentVariable(name: string): string | undefined {
+		return withinAccess(Access.private, storeScopeFor(readCeiling())) ? this.world.options.envVariables?.[name] : undefined;
+	}
+
 	/** Resolve a term a statement names. A statement's terms are its author's, so they are read at the ceiling the statement
 	 *  was stated at, whatever ceiling the step it states narrows its own reads within. */
 	resolveVariable(input: { term: string; origin: TOrigin; domain?: string }, featureStep?: TFeatureStep, options?: { secure: boolean }): Promise<TStepValue> {
@@ -391,7 +398,7 @@ export class FeatureVariables {
 			resolved.value = input.domain !== undefined && this.world.domains[input.domain]?.filled ? await this.filledName(input.term, featureStep) : input.term;
 			resolved.domain = input.domain;
 		} else if (input.origin === Origin.env) {
-			resolved.value = runEnvVariable(this.world, lookupTerm);
+			resolved.value = this.environmentVariable(lookupTerm);
 			resolved.domain = writtenDomain;
 			resolved.origin = Origin.env;
 			resolved.secret = this.isSecret(lookupTerm);
@@ -404,12 +411,13 @@ export class FeatureVariables {
 		} else if (input.origin === Origin.defined) {
 			const filled = await this.filledName(lookupTerm, featureStep);
 			const bound = featureStep?.runtimeArgs?.[filled];
+			const fromEnvironment = bound === undefined ? this.environmentVariable(filled) : undefined;
 			if (bound !== undefined) {
 				resolved.value = bound;
 				resolved.domain = boundDomain(bound, writtenDomain);
 				resolved.origin = Origin.var;
-			} else if (runEnvVariable(this.world, filled)) {
-				resolved.value = runEnvVariable(this.world, filled);
+			} else if (fromEnvironment !== undefined) {
+				resolved.value = fromEnvironment;
 				resolved.domain = writtenDomain;
 				resolved.origin = Origin.env;
 				resolved.secret = this.isSecret(filled);

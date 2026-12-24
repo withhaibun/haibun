@@ -1,6 +1,6 @@
 import * as z from "zod";
 
-import { runEnvVariable, type TWorld } from "../lib/actuality/domains/world.js";
+import type { TWorld } from "../lib/actuality/domains/world.js";
 import { HYPERMEDIA, OK, Origin, TProvenanceIdentifier, TOrigin, TActionResult, TStepValue, type TStepValueValue } from "../lib/domains/protocol.js";
 import {
 	AStepper,
@@ -400,7 +400,7 @@ class VariablesStepper extends AStepper implements IHasCycles {
 				// `bar` key is defined, contradicting the rest of the variables-stepper.
 				const resolved = await this.getWorld().shared.resolveVariable({ term, origin: Origin.var }, featureStep);
 				if (resolved.value !== undefined) return OK;
-				return runEnvVariable(this.getWorld(), term) !== undefined ? OK : actionNotOK(variableUnsetEnvRefusal(term));
+				return this.getWorld().shared.environmentVariable(term) !== undefined ? OK : actionNotOK(variableUnsetEnvRefusal(term));
 			},
 		},
 		contains: {
