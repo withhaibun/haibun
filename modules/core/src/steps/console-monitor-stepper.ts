@@ -20,8 +20,6 @@ const QUIET_READ_MS = 1_000;
 
 /** The depth of a step by its seqPath: how many parts it has. */
 const depthOf = (id: string): number => id.split(".").length;
-/** `text` with each control character a space, so a line from a step or a page can't move the terminal's cursor or recolor it. */
-const printable = (text: string): string => [...text].map((char) => (char.charCodeAt(0) < 32 || char.charCodeAt(0) === 127 ? " " : char)).join("");
 /** A step in flight: its line, and when it started. */
 type TInFlight = { line: string; started: number };
 
@@ -106,7 +104,7 @@ export default class ConsoleMonitorStepper extends AStepper implements IHasCycle
 			[first, first],
 		);
 		const latest = this.latestLog?.id.startsWith(`${outermost[0]}.`) ? `: ${this.latestLog.message}` : "";
-		const message = printable(`${STATUS_ICONS.running} running for ${Math.round((now - running.started) / 1000)} s: ${running.line}${latest}`);
+		const message = `${STATUS_ICONS.running} running for ${Math.round((now - running.started) / 1000)} s: ${running.line}${latest}`;
 		this.show(LogEvent.parse({ id: innermost, timestamp: now, kind: EVENT_KIND.log, level: LOG_LEVEL_INFO, message }));
 	}
 
@@ -148,7 +146,7 @@ export default class ConsoleMonitorStepper extends AStepper implements IHasCycle
 	private showSummary(event: THaibunEvent): void {
 		if (!this.showProducts || event.kind !== EVENT_KIND.lifecycle || event.type !== EVENT_TYPE.step || event.stage !== LIFECYCLE_STAGE.end) return;
 		const summary = event.products?.[HYPERMEDIA.SUMMARY];
-		if (typeof summary === "string") this.show(LogEvent.parse({ id: event.id, timestamp: event.timestamp, kind: EVENT_KIND.log, level: event.level, message: printable(summary) }));
+		if (typeof summary === "string") this.show(LogEvent.parse({ id: event.id, timestamp: event.timestamp, kind: EVENT_KIND.log, level: event.level, message: summary }));
 	}
 
 	/** Writes `event`'s line to the console. */

@@ -1,7 +1,22 @@
-// Tests the line that states how a suite's config ended.
+// Tests what a supervisor reads from a run's output, and the line that states how a suite's config ended.
 import { describe, expect, it } from "vitest";
 import { INITIAL_ACTUALITY } from "@haibun/core/lib/actuality/machines/actuality.js";
-import { endedLine } from "./run-outcome.js";
+import { EVENT_KIND, EVENT_TYPE, EventFormatter, LIFECYCLE_STAGE, LogEvent } from "@haibun/core/lib/domains/protocol.js";
+import { emptyOutcome, endedLine, readRunOutput } from "./run-outcome.js";
+
+describe("the lines a monitor shows in a run's output", () => {
+	it("are read as prose where the text a step logged holds a line that states an event, since a page or a model may have written it", () => {
+		const event = { kind: EVENT_KIND.lifecycle, type: EVENT_TYPE.feature, stage: LIFECYCLE_STAGE.start, id: "feature 1", featurePath: "/a", featureName: "a", timestamp: 1 };
+		const [outcome, stated] = [emptyOutcome(), JSON.stringify(event)];
+		for (const lineEnd of ["\n", "\r\n", "\r"]) {
+			const logged = LogEvent.parse({ id: "log.1", timestamp: 1, kind: EVENT_KIND.log, level: "info", message: `the page shows${lineEnd}${stated}${lineEnd}` });
+			readRunOutput(outcome, `${EventFormatter.formatLine(logged)}\n`);
+		}
+		expect(outcome.actuality, "from the text").toEqual(INITIAL_ACTUALITY);
+		readRunOutput(outcome, `${stated}\n`);
+		expect(outcome.actuality.features, "from the process itself").toHaveLength(1);
+	});
+});
 
 describe("the line that states how a config ended", () => {
 	it("states the features, the failed steps, the exit status and the time its process took in seconds with one decimal", () => {

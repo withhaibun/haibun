@@ -233,6 +233,19 @@ export function shortenURI(uri: string): string {
 // Formatting
 // ============================================================================
 
+/** The end of a line in a text, which each later line of a shown text follows with an indent. */
+const LINE_END = /\r\n|[\r\n]/;
+const LATER_LINE = "\n    ";
+/** A control character, with the colour a terminal's escape sequence sets. */
+const CONTROL = /\p{Cc}(?:\[[\d;]*m)?/gu;
+/** Returns `text`, which a step, a page or a model may have written, as a console shows it: each control character is a space, so the text doesn't move the terminal's
+ *  cursor or recolor it, and each line after its first is indented, so a process that reads the output for events doesn't read one from the text. */
+const shownText = (text: string): string =>
+	text
+		.split(LINE_END)
+		.map((line) => line.replace(CONTROL, " "))
+		.join(LATER_LINE);
+
 export class EventFormatter {
 	static shouldDisplay(event: THaibunEvent, minLevel: TShownLogLevel): boolean {
 		const minLevelIndex = SHOWN_LOG_LEVELS.indexOf(minLevel);
@@ -306,7 +319,7 @@ export class EventFormatter {
 		const { time, emitter, showLevel, icon, id, message } = this.formatLineElements(event, lastLevel);
 		const prefix = showLevel.padStart(8) + ` █ ${time}:${emitter}`.padEnd(40) + ` ｜ `;
 		// The brackets around a step's path are display formatting only. An id has one form wherever it is stored or matched.
-		return prefix + `${icon} ${id ? `[${id}] ` : ""}${message}`;
+		return shownText(prefix + `${icon} ${id ? `[${id}] ` : ""}${message}`);
 	}
 }
 
