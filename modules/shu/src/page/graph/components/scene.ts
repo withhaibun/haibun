@@ -175,6 +175,9 @@ const ENCLOSURE_FILL_TIERS: KindTiers = { full: ENCLOSURE_FILL_OPACITY, dimmed: 
 const ENCLOSURE_EDGE_TIERS: KindTiers = { full: ENCLOSURE_EDGE_OPACITY, dimmed: FOCUS_DIM, resting: ENCLOSURE_EDGE_OPACITY };
 const ENCLOSURE_LABEL_TIERS: KindTiers = { full: 1, dimmed: FOCUS_DIM, resting: 1 };
 
+/** The refusal of a scene element put on the page again after it left: its engine, its timers and its WebGL context ended with it. */
+const ENDED_SCENE_REFUSAL = "a <shu-graph-scene> that left the page ended, and can't draw again. Its host renders another for each time the host is put on the page.";
+
 export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 	readonly #observers = new ObserverController(this);
 	readonly #motion = window.matchMedia(REDUCED_MOTION_QUERY);
@@ -785,12 +788,10 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		`;
 	}
 
-	protected override async onConnected(): Promise<void> {
-		await this.updateComplete;
+	protected override onRendered(): void {
+		if (this.#parts.ended) throw new Error(ENDED_SCENE_REFUSAL);
 		// The scene's timers and frames end with it, before the teardowns below release what they read.
-		this.#parts.begin();
 		this.autoTeardown(() => this.#parts.end());
-		this.forcegraphEl = undefined;
 		this.infoEl = this.querySelector("#polymorphic-info");
 		this.compassEl = this.querySelector<HTMLCanvasElement>("#polymorphic-compass");
 		if (this.compassEl) {
@@ -862,7 +863,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 			reschedulable: (n) => this.reschedulable(n),
 			onReschedule: (n, deltaMs) => this.rescheduleTask(n, deltaMs),
 		});
-		this.renderer ??= compositeRenderer(
+		this.renderer = compositeRenderer(
 			threeRenderer(this.graph, (n) => this.nodeObject(n)),
 			this.#reading,
 		);
@@ -872,8 +873,6 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		this.autoTeardown(() => {
 			drawing.end();
 			frameTime.end();
-			// The scene's clock cancelled the timers these name, so a scene connected again schedules its own.
-			this.repainter.forget();
 			this.cameraCtl.end();
 			this.ganttOverlay.dispose();
 			this.pointer.clearGrace();
@@ -886,7 +885,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 			// before it loads releases it too.
 			scene.renderer?.dispose?.();
 			scene.renderer?.forceContextLoss?.();
-			// The ended scene leaves its holder, so the next connect builds a scene of its own in an empty holder.
+			// A-Frame's scene leaves its holder, so it isn't attached again where this element is put back on the page before its host renders another.
 			container.replaceChildren();
 		});
 

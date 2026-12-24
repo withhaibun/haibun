@@ -77,12 +77,6 @@ export class RepaintController {
 		return this.#modelHash;
 	}
 
-	/** The scene's clock cancelled the timers, so a scene connected again schedules its own. */
-	forget(): void {
-		this.#dataTimer = undefined;
-		this.#layoutTimer = undefined;
-	}
-
 	/** New or removed streamed nodes: a short trailing coalesce so the newcomer shows promptly, with positions preserved. The
 	 *  schedule itself doesn't draw: the repaint draws when the visible model changed. */
 	scheduleData(): void {

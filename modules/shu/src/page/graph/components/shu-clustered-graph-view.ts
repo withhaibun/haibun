@@ -6,6 +6,8 @@
  * (`rootConcern`) and what slice of the data its scene shows (`buildSceneModel`), and overrides a hook only where it
  * differs, so two hosts of one scene cannot drift apart.
  */
+import { html, type TemplateResult } from "lit";
+import { keyed } from "lit/directives/keyed.js";
 import { LinkRelations } from "@haibun/core/lib/domains/resources.js";
 import { changesTaskStates } from "../../derivations/task-states.js";
 import type { TTaskStatesRead } from "@haibun/core/lib/records/domains/task-state.js";
@@ -23,8 +25,9 @@ import { QuadSchema, type TCluster, type TQuad } from "@haibun/core/lib/quad-typ
 import { getConcernCatalog, getRels, typeGroups, hasCatalog } from "../../controllers/catalog-controller.js";
 import { typesAlong } from "../../derivations/catalog.js";
 import { DEFAULT_PER_TYPE_LIMIT, MAX_PER_TYPE_LIMIT } from "../domains/snapshot.js";
-import { GraphDataController, currentSnapshot, mergeStreamed } from "../controllers/graph-data-controller.js";
+import { GraphDataController, currentSnapshot, mergeStreamed, movedFromSnapshot } from "../controllers/graph-data-controller.js";
 import { SubjectController } from "../../controllers/subject-controller.js";
+import type { TRecord } from "../../domains/current-subject.js";
 import { ShuGraphFilter } from "./shu-graph-filter.js";
 import { consumeGraphScope, heldGraphScope, type TGraphScope } from "../controllers/graph-scope.js";
 import "./scene.js";
@@ -102,7 +105,6 @@ export const graphHostOf = (el: Element): Element | null => {
 export abstract class ShuClusteredGraphView<T extends z.ZodObject<typeof clusteredGraphStateShape>> extends ShuElement<T> {
 	protected knownClusters = new Map<string, TCluster>();
 	protected fetchedSubjects = new Set<string>();
-	private graphInitialized = false;
 	private connecting = false;
 	// The user's explicit per-type visibility choices (from <shu-graph-filter>, persisted there). hiddenGraphs is DERIVED
 	// from these + the hidden groups via effectiveHiddenTypes, never stored as the truth, so
@@ -169,6 +171,15 @@ export abstract class ShuClusteredGraphView<T extends z.ZodObject<typeof cluster
 	/** The page target a feature waits on before driving this host, which each host declares as its own. */
 	protected abstract get rootConcern(): TShuConcern;
 
+	/** How many times the view was put on the page. */
+	#connections = 0;
+
+	/** The scene a host draws in, another each time the host is put on the page, since a scene ends as it leaves the page. The host gives it
+	 *  everything it draws from: its model and its selection here, and what a host adds in `onGraphConnected`. */
+	protected sceneTpl(): TemplateResult {
+		return html`<div class="graph-area">${keyed(this.#connections, html`<shu-graph-scene></shu-graph-scene>`)}</div>`;
+	}
+
 	/** The slice of the snapshot this host's scene shows: the whole graph, or the part of it that a scoped host shows. */
 	protected abstract buildSceneModel(): GraphSceneModel;
 
@@ -229,19 +240,23 @@ export abstract class ShuClusteredGraphView<T extends z.ZodObject<typeof cluster
 		else scene.setModel(model, change === "hold");
 	}
 
-	/** Awaited before the first load: the host's scene child exists by then, so the scene outputs every host takes the
-	 *  same way are wired here. A host adds its own outputs after awaiting this. */
-	protected async onGraphConnected(): Promise<void> {
-		await this.updateComplete; // renders the filter and creates the <shu-graph-scene> child
+	/** Runs each time the view has rendered on the page, before it reads its snapshot: its scene and filter exist by then, so the scene
+	 *  outputs every host takes the same way are listened to here. A host adds its own after this. */
+	protected onGraphConnected(): void {
 		if (this.pendingQueries) this.filterEl?.setQueries(this.pendingQueries);
 		this.pendingQueries = undefined;
 		// A graph a host embeds is found by the host's page target, so a page holding it beside the main graph finds one of each.
 		if (!this.usesExternalData) this.dataset.concern = this.rootConcern;
+		this.#showSubject(this.#subject.record);
 		// Hovering a type chip previews its cluster: every other type dims while the pointer is on it.
 		this.autoListen(this, SHU_EVENT.GRAPH_TYPE_PREVIEW, ((e: CustomEvent<{ type: string | null }>) => {
 			const type = e.detail.type ?? null;
 			this.scene?.setPreview(type === null ? null : { type });
 		}) as EventListener);
+	}
+	/** What the view opens before it reads its snapshot, so its first read states it. */
+	protected openScenes(): Promise<void> {
+		return Promise.resolve();
 	}
 	/** Repaint after a data change: the scene takes the new slice. */
 	protected onGraphData(): void {
@@ -250,11 +265,14 @@ export abstract class ShuClusteredGraphView<T extends z.ZodObject<typeof cluster
 	/** What the reader is on, as the machine states it: the scene highlights it, and its neighborhood is fetched where
 	 *  the graph does not hold it yet. */
 	#subject = new SubjectController(this, (record) => {
+		this.#showSubject(record);
+		if (record && !this.usesExternalData) void this.fetchIfMissing(record.id, record.label);
+	});
+	#showSubject(record: TRecord | null): void {
 		if (this.usesExternalData) return;
 		this.filterEl?.setSelectedType(record?.label ?? null);
 		this.onGraphSelection(record?.id ?? null, record?.label ?? null);
-		if (record) void this.fetchIfMissing(record.id, record.label);
-	});
+	}
 
 	/** A selection (from any view): the scene highlights it; the base also fetches its neighborhood (below). */
 	protected onGraphSelection(subject: string | null, _label: string | null): void {
@@ -297,10 +315,9 @@ export abstract class ShuClusteredGraphView<T extends z.ZodObject<typeof cluster
 		if (this.#clock.now() - this.lastTimeSync >= this.timeSyncCoalesceMs) apply();
 		else this.#clock.coalesce(CURSOR_PAINT, this.timeSyncCoalesceMs, apply);
 	}
-	protected override async onConnected(): Promise<void> {
-		if (this.graphInitialized) return;
-		this.graphInitialized = true;
-
+	protected override onConnected(): void {
+		this.#connections++;
+		this.requestUpdate();
 		this.autoListen(this, SHU_EVENT.GRAPH_FILTER_CHANGE, ((
 			e: CustomEvent<{ overrides: Record<string, boolean>; hiddenPredicates: string[]; perTypeLimit: number; queries: Record<string, string>; recency?: TRecencyFilter }>,
 		) => {
@@ -333,21 +350,18 @@ export abstract class ShuClusteredGraphView<T extends z.ZodObject<typeof cluster
 		this.filterQueries = initial.queries;
 		this.recencyFilter = initial.recency;
 		this.setGraphState({ hiddenPredicates: initial.hiddenPredicates, perTypeLimit: initial.perTypeLimit });
-		if (this.usesExternalData) {
-			await this.onGraphConnected();
-			this.onGraphData(); // what the host gave before the scene existed
-			return;
-		}
-		this.connecting = true;
-		try {
-			await this.onGraphConnected();
-		} finally {
-			this.connecting = false;
-		}
+		this.connecting = !this.usesExternalData;
+	}
+
+	protected override async onRendered(left: AbortSignal): Promise<void> {
+		this.onGraphConnected();
+		if (this.usesExternalData) return this.onGraphData(); // what the host gave before the scene existed
+		await this.openScenes();
+		this.connecting = false;
 		await this.refetchSnapshot({ perTypeLimit: this.cgState.perTypeLimit });
 		if (this.recencyFilter.preset !== RECENCY_ALL) await this.refreshRecentAccess();
 
-		if (this.hasAttribute(SHU_ATTR.SNAPSHOT_TIME)) return; // snapshot mode: one fetch, without live updates
+		if (left.aborted || this.hasAttribute(SHU_ATTR.SNAPSHOT_TIME)) return; // snapshot mode: one fetch, without live updates
 
 		this.autoTeardown(
 			subscribeBatchedEvents({
@@ -360,7 +374,8 @@ export abstract class ShuClusteredGraphView<T extends z.ZodObject<typeof cluster
 					// render→RPC→observe→render loop this once guarded against is gone: the overview now paints client-side
 					// (graphToSvg), so a repaint doesn't issue an RPC to re-observe. Frequent batches are coalesced by the paint debounce.
 					this.syncFromSnapshot();
-					if (changesTaskStates(this.taskStatesRead, quads, hasCatalog() ? getConcernCatalog().persisted : {})) this.#snapshot.again();
+					const restated = changesTaskStates(this.taskStatesRead, quads, hasCatalog() ? getConcernCatalog().persisted : {});
+					if (restated || movedFromSnapshot(quads, this.graphScope().snapshot)) this.#snapshot.again();
 					if (this.recencyFilter.preset !== RECENCY_ALL) this.#recentAccess.again();
 				},
 				// What was written while the stream was down didn't arrive in a batch.

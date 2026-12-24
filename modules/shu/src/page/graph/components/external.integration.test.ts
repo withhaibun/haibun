@@ -2,7 +2,8 @@
  * A graph a view embeds to draw its own data (`data-external`), in a real browser: it draws what its host gives it and
  * doesn't read from the store, not even when the reader hides a type; it marks the node its host selects and lights
  * the nodes its host previews; and a node the reader opens is reported to the host, which holds what its nodes name,
- * rather than opened as a record. Each is read as the graph's reading states it.
+ * rather than opened as a record. Each is read as the graph's reading states it. A graph taken off the page and put back
+ * draws in the scene it then builds, and follows its filter as before.
  */
 import { beforeAll, expect, test } from "vitest";
 import { SHU_EVENT } from "../../../domains/elements.js";
@@ -83,4 +84,38 @@ test("keeps each entry of the reading on one line within its width, so a change 
 		`${VIEW} ${targetSelector(SHU_TARGETS["polymorphic-a11y"])} ol > li > [data-node-id="e-1"]`,
 	);
 	expect(style).toEqual({ whiteSpace: "nowrap", maxWidth: "100%", textOverflow: "ellipsis" });
+});
+
+test("a graph taken off the page and put back draws in its new scene, and hides the type its filter hides", { timeout: 60_000 }, async () => {
+	const typesShown = (shown: { Person: boolean }) =>
+		mounted.page.evaluate(
+			({ view, shown }) => {
+				const filter = document.querySelector(`${view} shu-graph-filter`) as unknown as { setTypeVisibility(types: string[], visible: boolean): void };
+				for (const [type, visible] of Object.entries(shown)) filter.setTypeVisibility([type], visible);
+			},
+			{ view: VIEW, shown },
+		);
+	const inScene = () =>
+		mounted.scene((scene) =>
+			(scene as unknown as { graph: { graphData(): { nodes: { id: string }[] } } }).graph
+				.graphData()
+				.nodes.map(({ id }) => id)
+				.sort(),
+		);
+	await mounted.page.evaluate((view) => {
+		const embedded = document.querySelector(view) as HTMLElement;
+		const holder = embedded.parentElement as HTMLElement;
+		embedded.remove();
+		holder.appendChild(embedded);
+	}, VIEW);
+	await typesShown({ Person: true });
+	await host((embedded, quads) => embedded.setQuads(quads), QUADS);
+	await mounted.draws(QUADS.length);
+	await mounted.atRest();
+	expect(await inScene(), "the nodes of the scene in the page").toEqual([...EMAILS, ...PEOPLE]);
+	await typesShown({ Person: false });
+	await mounted.draws(EMAILS.length);
+	await mounted.atRest();
+	expect(await inScene(), "the nodes of the scene once the filter hides a type").toEqual(EMAILS);
+	expect(mounted.errors()).toEqual([]);
 });

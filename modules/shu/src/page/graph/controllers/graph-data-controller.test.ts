@@ -16,8 +16,18 @@ import { hasValue } from "@haibun/core/lib/records/domains/class-expression.js";
 import { catalogOf, declareCatalog, declareRegistry, declareSpec, declareGraphSpec } from "../../../test/catalog-fixture.js";
 import { heldOwnRootActions, requiredActionOf } from "../../controllers/registry-controller.js";
 import { serveThePage, setupShuTest, stepsShown, newPage, type TDispatch } from "../../../test/setup.js";
-import { describe, it, expect, beforeEach } from "vitest";
-import { GraphDataController, currentSnapshot, mergeIntoSnapshots, mergeStreamed, pinSubjects, setActiveViewId, subscribeSnapshot, viewContext } from "./graph-data-controller.js";
+import { afterEach, describe, it, expect, beforeEach } from "vitest";
+import {
+	GraphDataController,
+	currentSnapshot,
+	mergeIntoSnapshots,
+	mergeStreamed,
+	movedFromSnapshot,
+	pinSubjects,
+	setActiveViewId,
+	subscribeSnapshot,
+	viewContext,
+} from "./graph-data-controller.js";
 import { DEFAULT_PER_TYPE_LIMIT } from "../domains/snapshot.js";
 import { SNAPSHOTS_KEY } from "../root.js";
 import { GRAPH_SLOT_KEY } from "../../client-cache/root.js";
@@ -106,6 +116,7 @@ describe("the page's one store of graph snapshots", () => {
 });
 
 describe("a merge into the snapshots is bounded by the limit (the OOM fix)", () => {
+	afterEach(() => selectAccessLevel(AccessQuery.all));
 	beforeEach(() => {
 		newPage();
 		declareSpec({ types: ["Note", BODY_LABEL], edgeRanges: { Note: { hasBody: [BODY_LABEL] } }, owned: { Note: ["hasBody"] } });
@@ -166,6 +177,15 @@ describe("a merge into the snapshots is bounded by the limit (the OOM fix)", () 
 		selectAccessLevel(AccessQuery.all);
 		mergeStreamed(ACCESS_BROADEST_FIRST.map(streamed));
 		expect(drawn().sort()).toEqual(ACCESS_BROADEST_FIRST.map((level) => `note-${level}`).sort());
+	});
+
+	it("states that a record a snapshot holds moved to a level its read doesn't return, and not that another record is at that level", () => {
+		const named = (subject: string, accessLevel: AccessLevel): TQuad => ({ accessLevel, subject, predicate: "name", object: subject, namedGraph: "Note", timestamp: 1 });
+		selectAccessLevel(Access.public);
+		mergeStreamed([named("shown", Access.public)]);
+		expect(movedFromSnapshot([named("shown", Access.public), named("another", Access.private)], "")).toBe(false);
+		expect(movedFromSnapshot([{ ...named("shown", Access.private), predicate: "seeAlso", objectType: "Note" }], ""), "an edge to a private record").toBe(false);
+		expect(movedFromSnapshot([named("shown", Access.private)], "")).toBe(true);
 	});
 
 	it("relabels the parent when its linked body arrives in a later merge (the body is emitted before the hasBody edge)", () => {

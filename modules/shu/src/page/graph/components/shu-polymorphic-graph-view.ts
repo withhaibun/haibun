@@ -390,13 +390,15 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 	}
 
 	/** The scene the address names, which the view returns to unless it shows that scene or is returning to it. */
-	#followSceneParam(): void {
+	async #followSceneParam(): Promise<void> {
 		const requested = hashParam(SCENE_PARAM);
 		if (requested === undefined || requested === this.activeScene || requested === this.#returningTo) return;
 		this.#returningTo = requested;
-		void this.applySavedScene(requested).finally(() => {
+		try {
+			await this.applySavedScene(requested);
+		} finally {
 			this.#returningTo = undefined;
-		});
+		}
 	}
 	#returningTo: string | undefined;
 
@@ -520,7 +522,7 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 			</div>
 			${this.renderSettingsRow(open)}
 			<shu-graph-filter ?data-show-controls=${this.state.openSettings === "filters" || this.showControls}></shu-graph-filter>
-			<div class="graph-area"><shu-graph-scene></shu-graph-scene></div>
+			${this.sceneTpl()}
 			</div>
 		`;
 	}
@@ -574,8 +576,8 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 		return SHU_CONCERNS["polymorphic-graph-view-root"];
 	}
 
-	protected override async onGraphConnected(): Promise<void> {
-		await super.onGraphConnected();
+	protected override onGraphConnected(): void {
+		super.onGraphConnected();
 		// The scene outputs this view takes beyond the ones every host does.
 		this.autoListen(this, GRAPH_SCENE_EVENT.RESCHEDULE_REQUEST, ((e: CustomEvent<{ updates: RescheduleUpdate[] }>) => {
 			void this.applyReschedule(e.detail.updates);
@@ -589,6 +591,7 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 		// pins, so if userPins were still empty that empty set would round-trip through onSceneChanged and clobber the
 		// just-restored state.pins (and persist the clobber). Seeding first makes that emit carry the restored pins.
 		this.scene?.setUserPins(this.state.pins);
+		this.#overlay = null; // the axioms drawn on a scene that ended, which the next mapping sets on this one
 		// Seed the persisted layout choices; the base's first refetch (below onGraphConnected) then pushes the initial model.
 		this.configureScene();
 		// An edge opens its relation declaration, and in the DL view the frame that states its axioms.
@@ -613,13 +616,14 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 				this.dispatchEvent(new CustomEvent(SHU_EVENT.GRAPH_NODE_CLICK, { detail, bubbles: true, composed: true }));
 			}) as EventListener);
 		}
-		if (!this.usesExternalData) {
-			const requestedScene = hashParam(SCENE_PARAM);
-			if (requestedScene !== undefined) await this.applySavedScene(requestedScene);
-			// A link to a record's layout names its scene in the address, so the graph returns to the scene a later address names too.
-			this.autoTeardown(onHashChanged(() => this.#followSceneParam()));
-			void this.loadScenes();
-		}
+		// A link to a record's layout names its scene in the address, so the graph returns to the scene a later address names too.
+		if (!this.usesExternalData) this.autoTeardown(onHashChanged(() => void this.#followSceneParam()));
+	}
+
+	/** Applies the scene the page's address names, and reads the saved scenes. */
+	protected override async openScenes(): Promise<void> {
+		await this.#followSceneParam();
+		void this.loadScenes();
 	}
 
 	/** Re-render the control bar from the scene's derived inputs (the group-by axes, whether grouping is suppressed, and the

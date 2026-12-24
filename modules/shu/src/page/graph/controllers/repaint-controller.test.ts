@@ -122,11 +122,4 @@ describe("RepaintController", () => {
 		expect(log.filter((l) => l === "draw")).toHaveLength(1);
 		expect(ctl.modelHash).toBe(1);
 	});
-
-	it("drops its timers when the scene's clock cancelled them", () => {
-		const { ctl } = repaintOf();
-		ctl.scheduleData();
-		ctl.forget();
-		expect(ctl.pending).toBe(false);
-	});
 });

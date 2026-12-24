@@ -284,7 +284,7 @@ class ShuClassBrowser extends ShuClusteredGraphView<typeof BrowserStateSchema> {
 			</div>
 			<shu-graph-filter class=${graphHidden ? "hidden" : ""} ?data-show-controls=${this.showControls} data-schema-only></shu-graph-filter>
 			<!-- The scene is mounted only on a graph tab (not CSS-hidden) so its render loop never runs on a text tab. -->
-			${!graphHidden ? html`<div class="graph-area"><shu-graph-scene></shu-graph-scene></div>` : ""}
+			${!graphHidden ? this.sceneTpl() : ""}
 			${mode === "context" ? html`<div class="context-view" data-concern=${SHU_CONCERNS["class-browser-context"]}>${loadTpl(this.#context, html`Reading the context`, jsonTpl)}</div>` : ""}
 			${mode === "declaration" ? this.renderDeclaration() : ""}
 			${mode === "individuals" ? this.renderIndividuals() : ""}
@@ -343,8 +343,8 @@ class ShuClassBrowser extends ShuClusteredGraphView<typeof BrowserStateSchema> {
 		return SHU_CONCERNS["class-browser-root"];
 	}
 
-	protected override async onGraphConnected(): Promise<void> {
-		await super.onGraphConnected();
+	protected override onGraphConnected(): void {
+		super.onGraphConnected();
 		// The scene stages the schema: it reports which types it revealed, and the filter's chips report that set.
 		this.autoListen(this, GRAPH_SCENE_EVENT.SCOPE_REVEALED, ((e: CustomEvent<{ types: string[] }>) => {
 			this.filterEl?.setVisibleTypes(e.detail.types);

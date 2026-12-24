@@ -416,6 +416,11 @@ export abstract class ShuElement<T extends z.ZodObject> extends SignalWatcher(Li
 		this.#installColumnDisplay();
 		this.#installTapAction();
 		this.onConnected();
+		const left = new AbortController();
+		this.autoTeardown(() => left.abort());
+		void this.updateComplete.then(() => {
+			if (!left.signal.aborted) this.onRendered(left.signal);
+		});
 	}
 
 	disconnectedCallback(): void {
@@ -514,6 +519,13 @@ export abstract class ShuElement<T extends z.ZodObject> extends SignalWatcher(Li
 
 	/** Override instead of connectedCallback. Runs after super.connectedCallback() and the time-sync effect are installed. */
 	protected onConnected(): void {
+		// no-op default; subclasses override
+	}
+
+	/** Override for what a component starts once its template has rendered, so its parts exist: runs after `onConnected`, each time the element is put
+	 *  on the page, unless it left the page first. `left` aborts as the element leaves the page, so a call that continues after an await doesn't
+	 *  start for an element that left. */
+	protected onRendered(_left: AbortSignal): void {
 		// no-op default; subclasses override
 	}
 

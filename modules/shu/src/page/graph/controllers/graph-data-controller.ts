@@ -4,6 +4,7 @@
  */
 import { QuadGraphModel } from "@haibun/core/lib/derivations/quad-graph-model.js";
 import { selectsLevel } from "../../derivations/access.js";
+import { subjectKey } from "../../client-cache/derivations/quads.js";
 import { pageBound, type TQuad } from "@haibun/core/lib/quad-types.js";
 import { pageConduit, registryScope } from "../../root.js";
 import { pageGraphSnapshots } from "../root.js";
@@ -48,6 +49,14 @@ export function mergeStreamed(quads: readonly TQuad[]): void {
 	const drawn = quads.filter(selectsLevel(appAccessLevel()));
 	if (drawn.length > 0) pageGraphSnapshots().merge(drawn, fresh);
 	void holdServedOnDevice([...quads]);
+}
+
+/** Returns whether a record a scope's snapshot holds moved, by the quads the event stream announced, to a level a read at the page's level doesn't
+ *  return. The snapshot then holds the record as it was, and its next read leaves the record out. */
+export function movedFromSnapshot(quads: readonly TQuad[], scope: string): boolean {
+	const selects = selectsLevel(appAccessLevel());
+	const moved = new Set(quads.filter((quad) => quad.objectType === undefined && !selects(quad)).map(subjectKey));
+	return moved.size > 0 && currentSnapshot(scope).quads.some((quad) => moved.has(subjectKey(quad)));
 }
 
 /** Pin subjects into a scope's snapshot, so streamed data never evicts what a reader revealed. */

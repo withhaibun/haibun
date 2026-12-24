@@ -1,6 +1,5 @@
 // A scene's timers and frames end with the scene: a callback of a frame in progress can end it and request the next frame,
-// and that frame and a timer requested before the end don't run on what the end released. A scene connected again runs its
-// own requests, and a request of its earlier connection doesn't call back.
+// and that frame and a timer requested before the end don't run on what the end released.
 import { afterEach, describe, it, expect } from "vitest";
 import { manualClock } from "../../../test/setup.js";
 import { installClock } from "../../root.js";
@@ -36,23 +35,5 @@ describe("a scene's clock", () => {
 		});
 		advance(100);
 		expect(ran).toEqual(["frame"]);
-	});
-
-	it("calls back the requests of a scene connected again, and skips those of its earlier connection", () => {
-		const { parts, advance, ran } = partsOverManualClock();
-		parts.end();
-		parts.clock.after(10, () => ran.push("earlier connection"));
-		parts.begin();
-		parts.clock.after(10, () => ran.push("this connection"));
-		advance(10);
-		expect(ran).toEqual(["this connection"]);
-	});
-
-	it("keeps a request made before the scene first connected", () => {
-		const { parts, advance, ran } = partsOverManualClock();
-		parts.clock.after(10, () => ran.push("before connecting"));
-		parts.begin();
-		advance(10);
-		expect(ran).toEqual(["before connecting"]);
 	});
 });

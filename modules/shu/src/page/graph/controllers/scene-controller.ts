@@ -23,27 +23,22 @@ export class SceneController {
 	readonly frame = new FrameScheduler((name, err) => reportFailure("polymorphic-frame", `the frame job "${name}" failed and is disabled`, err));
 	readonly tween = new LayoutTween(TWEEN_MS, easeInOutCubic);
 
-	/** The scene's connections, counted: a request calls its callback only in the connection that made it. */
-	#connection = 0;
 	#ended = false;
 
 	constructor(readonly reducedMotion: () => boolean) {}
 
-	/** The scene's clock: the page's clock, whose timers and frames call back only in the connection that requested them,
-	 *  before the scene ends. A frame in progress can request the next frame as the scene ends, and that frame doesn't call
-	 *  its callback. */
+	/** The scene's clock: the page's clock, whose timers and frames call back only before the scene ends. A frame in progress can request the
+	 *  next frame as the scene ends, and that frame doesn't call its callback. */
 	readonly clock: TClock = {
 		now: () => pageClock().now(),
 		elapsed: () => pageClock().elapsed(),
-		after: (ms, fn) => pageClock().after(ms, this.#inConnection(fn)),
-		frame: (fn) => pageClock().frame(this.#inConnection(fn)),
+		after: (ms, fn) => pageClock().after(ms, this.#beforeEnd(fn)),
+		frame: (fn) => pageClock().frame(this.#beforeEnd(fn)),
 	};
 
-	/** The scene connected: an ended scene counts a new connection, and a request of an earlier one doesn't call back. */
-	begin(): void {
-		if (!this.#ended) return;
-		this.#ended = false;
-		this.#connection++;
+	/** Whether the scene ended. */
+	get ended(): boolean {
+		return this.#ended;
 	}
 
 	/** The scene ended: each timer and frame it requested, before or after, doesn't call back. */
@@ -51,11 +46,10 @@ export class SceneController {
 		this.#ended = true;
 	}
 
-	/** Returns `fn` as a call that calls it in the current connection, before the scene ends. */
-	#inConnection(fn: () => void): () => void {
-		const connection = this.#connection;
+	/** Returns `fn` as a call that calls it before the scene ends. */
+	#beforeEnd(fn: () => void): () => void {
 		return () => {
-			if (!this.#ended && connection === this.#connection) fn();
+			if (!this.#ended) fn();
 		};
 	}
 
