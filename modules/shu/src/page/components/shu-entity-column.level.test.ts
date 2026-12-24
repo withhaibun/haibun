@@ -45,7 +45,7 @@ describe("shu-entity-column at the page's access level", () => {
 	});
 	afterEach(() => handle.teardown());
 
-	const title = (el: ShuEntityColumn): string | undefined => el.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["entity-field"]("title")))?.textContent?.trim();
+	const title = (el: ShuEntityColumn): string | undefined => el.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["entity-field"]("title")))?.textContent.trim();
 	const text = (el: ShuEntityColumn): string => String(el.shadowRoot?.textContent);
 	const refusals = (el: ShuEntityColumn): string[] => refusalsIn(el).map(({ error }) => error);
 
