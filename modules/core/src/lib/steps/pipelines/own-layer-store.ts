@@ -184,10 +184,11 @@ export abstract class OwnLayerStore {
 		return Object.fromEntries([...this.quads.ofSubject(label, id)].filter((q) => !q.objectType).map((q) => [q.predicate, q.object]));
 	}
 
-	/** Returns whether this store's own layer holds the record `name` names: a field of it other than the mark of a reference. A
-	 *  subject of which the layer holds only edges, or a reference's mark, isn't a record a write reads. */
-	protected holds({ label, id }: TRecordName): boolean {
-		return [...this.quads.ofSubject(label, id)].some((q) => q.objectType === undefined && !marksReference(q));
+	/** Returns whether this store's own layer holds the record `name` names: a field of it that `seen` accepts, other than the mark of a
+	 *  reference. A read passes what its caller reads as `seen`. A subject of which the layer holds only edges, or a reference's mark, isn't a
+	 *  record a write reads. */
+	protected holds({ label, id }: TRecordName, seen: (q: TQuad) => boolean = () => true): boolean {
+		return [...this.quads.ofSubject(label, id)].some((q) => q.objectType === undefined && !marksReference(q) && seen(q));
 	}
 
 	/** Returns whether this store's own layer holds a reference in place of the record `name` names. */

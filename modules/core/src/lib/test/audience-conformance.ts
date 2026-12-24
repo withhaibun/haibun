@@ -150,6 +150,12 @@ const LEDGERS_READ: Record<TReadAtLevel, (store: IQuadStore, accessLevel: Access
 	},
 };
 
+/** The ids of the Ledgers whose version `store` returns to the caller. A read of a version states no level: it reads every one the caller does. */
+const versionsRead = async (store: IQuadStore): Promise<string[]> => {
+	const versions = await Promise.all(ACCESS_BROADEST_FIRST.map((id) => store.versionOf({ label: LEDGER, id })));
+	return ACCESS_BROADEST_FIRST.filter((_, at) => versions[at] !== null);
+};
+
 /** Runs `within` as a caller whose reads the limit `ceiling` bounds, and whose private reads the types `reads` confine where they are stated. */
 const readingTo = <T>(ceiling: AccessLevel, within: () => Promise<T>, reads?: readonly string[]): Promise<T> =>
 	runInCall(callerAt({ held: [readAction(ceiling)], principal: undefined, ...(reads === undefined ? {} : { reads }) }), within);
@@ -350,6 +356,24 @@ export function describeAudience(name: string, make: (domains: Record<string, TR
 			};
 			expect((await readingTo(Access.private, privateTypes)).recent, "a caller its delegation doesn't confine to types").toContain(LEDGER);
 			expect(await readingTo(Access.private, privateTypes, [NOTE_LABEL])).toEqual({ sampled: [NOTE_LABEL], recent: [NOTE_LABEL] });
+		});
+
+		it("are, of a type a component's delegation doesn't name, the public and the opened ones, in each read that names the type", async () => {
+			const { store } = await held();
+			for (const [read, ledgersRead] of [["versionOf", versionsRead] as const, ...Object.entries(LEDGERS_READ).filter(([name]) => name.startsWith("readRecord"))]) {
+				const readAs = async (reads: readonly string[]) => (await readingTo(Access.private, () => ledgersRead(store, AccessQuery.all), reads)).sort();
+				expect(await readAs([LEDGER]), `${read} of a type the delegation names`).toEqual([...ACCESS_BROADEST_FIRST].sort());
+				expect(await readAs([NOTE_LABEL]), `${read} of another type`).toEqual(levelsWithin(Access.opened).sort());
+			}
+		});
+
+		it("are those whose version it reads, so a version doesn't state that the store holds a record its caller doesn't read", async () => {
+			const { store } = await held();
+			for (const ceiling of ACCESS_BROADEST_FIRST) expect((await readingTo(ceiling, () => versionsRead(store))).sort(), `within ${ceiling}`).toEqual(levelsWithin(ceiling).sort());
+			const posted = await store.merge(noteOf("in the circle", Access.private, CIRCLE, {}));
+			const versionAs = (audience: string) => callingAs(audience, () => store.versionOf({ label: NOTE_LABEL, id: posted }));
+			expect(await versionAs(CIRCLE)).not.toBeNull();
+			expect(await versionAs(OTHER)).toBeNull();
 		});
 	});
 	describe(`a write over a record its writer doesn't read (${name})`, () => {

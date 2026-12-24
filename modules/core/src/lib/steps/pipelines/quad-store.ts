@@ -558,11 +558,11 @@ export class QuadStore extends OwnLayerStore implements IQuadStore {
 		return held === undefined || held === null ? undefined : AccessLevelSchema.parse(held);
 	}
 
-	/** Returns the version of a record's fields: in the backing store of its type, or in this store's own layer. */
+	/** Returns the version of a record's fields: in the backing store of its type, or in this store's own layer, where the caller reads it. */
 	async versionOf(name: TRecordName): Promise<TReadVersion> {
 		this.refuseDerived(name.label);
 		const backing = this.storeFor(name.label);
-		const version = backing ? await backing.versionOf(name) : this.versions.of(name, this.holds(name));
+		const version = backing ? await backing.versionOf(name) : this.versions.of(name, this.holds(name, this.seen(AccessQuery.all)));
 		this.observeRead(curieOf(name));
 		return version;
 	}

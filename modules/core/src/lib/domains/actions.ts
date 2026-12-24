@@ -265,10 +265,6 @@ export type TWriteBound = TAccessBound & { readonly readsRecords: boolean };
 /** The types a component's delegation names, as a refusal states them. */
 export const typesRead = (reads: readonly string[]): string => (reads.length === 0 ? "no type" : reads.join(", "));
 
-/** Returns the refusal of a read of `label` by a call whose delegation confines its private reads to the types `reads`. */
-export const outsideReadType = (label: string, reads: readonly string[]): string =>
-	`the call reads ${label}, and its delegation names ${typesRead(reads)} under its component's path, so it reads the private records of ${typesRead(reads)} alone. Read ${label} through a public read, or name ${label} among the types its component reads`;
-
 /** The audience of a call, as fields of a read scope, or the refusal of a call that two audiences confine. */
 export type TNarrowedAudience = { audience?: string } | { refused: string };
 
