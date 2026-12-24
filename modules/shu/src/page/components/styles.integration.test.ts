@@ -33,6 +33,20 @@ beforeAll(async () => {
 	return () => mounted.close();
 }, 30_000);
 
+test("breaks a long identifier in a paragraph and in a definition list, so a narrow page doesn't scroll sideways", async () => {
+	const width = await mounted.page.evaluate((style) => {
+		const host = document.createElement("section");
+		host.style.width = "300px";
+		const identifier = "0123456789abcdef".repeat(8);
+		host.attachShadow({ mode: "open" }).innerHTML = `<style>${style}</style><p><code>${identifier}</code></p><dl><dt>Digest</dt><dd><code>${identifier}</code></dd></dl>`;
+		document.body.append(host);
+		const width = host.scrollWidth;
+		host.remove();
+		return width;
+	}, SHU_BASE);
+	expect(width).toBeLessThanOrEqual(300);
+});
+
 test("inherits reading typography across a shadow root while retaining monospace identifiers and usable native controls", async () => {
 	const sizes = await mounted.page.locator("main").evaluate((host) => {
 		const root = host.shadowRoot;

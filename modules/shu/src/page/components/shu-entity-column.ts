@@ -209,10 +209,8 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 		.entity-title { margin: var(--shu-space-1) 0 var(--shu-space-2); font-size: var(--shu-font-lg); font-weight: 600; line-height: 1.3; overflow-wrap: anywhere; }
 		.entity-title-row { display: flex; align-items: baseline; gap: var(--shu-space-2); }
 		.entity-title-row .entity-title { flex: 1; }
-		.entity-heading { display: grid; grid-template-columns: max-content 1fr; gap: var(--shu-space-1) var(--shu-space-3); margin: 0 0 var(--shu-space-2); font-size: var(--shu-font-sm); }
-		.entity-heading dt { color: var(--shu-fg-muted); }
+		.entity-heading { margin: 0 0 var(--shu-space-2); font-size: var(--shu-font-sm); }
 		.entity-heading dt::first-letter { text-transform: uppercase; }
-		.entity-heading dd { margin: 0; overflow-wrap: anywhere; }
 		.record-details { padding-bottom: var(--shu-space-2); margin-bottom: var(--shu-space-2); border-bottom: var(--shu-border-w) solid var(--shu-border); }
 		.entity-from-store { align-self: flex-start; margin-bottom: var(--shu-space-1); ${unsafeCSS(SHU_METADATA_CSS)} }
 		.body-reading { padding: var(--shu-space-3); color: var(--shu-fg-muted); font-style: italic; }

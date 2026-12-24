@@ -118,7 +118,7 @@ const BROWSER_CSS = `
 	shu-class-browser .declaration-view p { margin: 0; max-width: var(--shu-reading-w); }
 	shu-class-browser .declaration-view dl { display: grid; grid-template-columns: max-content 1fr; gap: var(--shu-space-1) var(--shu-space-4); margin: 0; }
 	shu-class-browser .declaration-view dt { ${SHU_METADATA_CSS} }
-	shu-class-browser .declaration-view dd { margin: 0; font-family: var(--shu-font-family); font-size: var(--shu-font-sm); }
+	shu-class-browser .declaration-view dd { margin: 0; overflow-wrap: anywhere; font-family: var(--shu-font-family); font-size: var(--shu-font-sm); }
 	shu-class-browser .declaration-view table { border-collapse: collapse; font-size: var(--shu-font-sm); }
 	shu-class-browser .declaration-view th { ${SHU_METADATA_CSS} text-align: left; font-weight: normal; }
 	shu-class-browser .declaration-view :is(th, td) { padding: var(--shu-space-1) var(--shu-space-3) var(--shu-space-1) 0; vertical-align: baseline; }

@@ -186,6 +186,9 @@ ${LIGHT_PALETTE}
 		}
 	}
 
+	/* A word wider than its box breaks, so a long identifier doesn't make a pane or the page scroll sideways. */
+	:root { overflow-wrap: break-word; }
+
 	${tapCss("", "")}
 `;
 
@@ -328,6 +331,10 @@ export const SHU_BASE = `
 	:host([data-tap-active]) { ${TAP_ACTIVE_CSS} }
 	pre, code, kbd, samp { font-family: var(--shu-font-family); }
 	code { background: var(--shu-bg-elevated); padding: 0 var(--shu-space-2); border-radius: var(--shu-radius); font-size: var(--shu-font-sm); color: var(--shu-fg); }
+	/* A grid's track is as wide as its longest word, so a value breaks anywhere, which counts each letter as a word. */
+	dl { display: grid; grid-template-columns: max-content 1fr; gap: var(--shu-space-1) var(--shu-space-3); margin: 0; }
+	dt { color: var(--shu-fg-muted); }
+	dd { margin: 0; overflow-wrap: anywhere; }
 	.empty { color: var(--shu-fg-faded); font-style: italic; font-size: var(--shu-font-sm); padding: var(--shu-space-3) 0; }
 	.empty > shu-spinner { display: inline-block; vertical-align: middle; }
 	.banner { padding: var(--shu-space-3) var(--shu-space-4); border-radius: var(--shu-radius); margin: var(--shu-space-2) 0; font-size: var(--shu-font-sm); display: flex; align-items: center; gap: var(--shu-space-4); }

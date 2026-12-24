@@ -181,8 +181,6 @@ export class ShuStepCaller extends ShuElement<typeof EmptyStateSchema> {
 			table { width: 100%; border-collapse: collapse; font-size: var(--shu-font-md); }
 			th, td { text-align: left; padding: var(--shu-space-2) var(--shu-space-4); border-bottom: var(--shu-border-w) solid var(--shu-border); }
 			th { font-weight: normal; color: var(--shu-fg-muted); border-bottom-width: 2px; border-bottom-color: var(--shu-border-strong); }
-			dl { display: grid; grid-template-columns: auto 1fr; gap: var(--shu-space-2) var(--shu-space-5); }
-			dt { font-weight: bold; }
 			ul { list-style: none; padding: 0; }
 			ul li { padding: var(--shu-space-1) 0; border-bottom: var(--shu-border-w) solid var(--shu-border); }
 			.step-sentence { display: flex; flex-wrap: wrap; align-items: center; gap: var(--shu-space-2) var(--shu-space-3); line-height: 1.6; padding: var(--shu-space-1) 0; }

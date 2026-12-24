@@ -139,9 +139,6 @@ export class ShuColumnPane extends ShuElement<typeof ColumnPaneSchema> {
 		   the view and its head controls in reach rather than pushing them out of the pane, which clips what doesn't fit. */
 		${unsafeCSS(SHU_BOUNDED_PARTS_CSS)}
 		.pane-declaration { padding: var(--shu-space-2) var(--shu-space-3); border-bottom: var(--shu-border-w) solid var(--shu-border); }
-		.pane-declaration dl { display: grid; grid-template-columns: max-content 1fr; gap: var(--shu-space-1) var(--shu-space-3); margin: 0; }
-		.pane-declaration dt { color: var(--shu-fg-muted); }
-		.pane-declaration dd { margin: 0; overflow-wrap: anywhere; }
 		:host([docked]) {
 			position: absolute; left: 0; right: 0; bottom: var(${unsafeCSS(PAGE_STRIP_FOOTPRINT)}, 0px); z-index: 20;
 			flex: none; min-width: 0; max-width: none;

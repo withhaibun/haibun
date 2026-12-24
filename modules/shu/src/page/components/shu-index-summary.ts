@@ -25,9 +25,6 @@ import { indexOrder, orderText, subSearchesOf } from "../derivations/index-query
 import type { TViewQuery } from "../domains/view-query.js";
 import { pageConcern, type TPageConcern } from "../../domains/concern-targets.js";
 
-/** What the strip shows the column is. The index pane doesn't carry a label, and an open index doesn't show a header, so the strip
- *  would otherwise be the only column that does not show what it is. */
-
 /** The key of a part of the summary that the setting whose control states `setting` changes: the control's local name, and its key
  *  after a hyphen where its target is keyed. */
 export const summaryPartKey = ({ concern, key }: TPageConcern): string => {

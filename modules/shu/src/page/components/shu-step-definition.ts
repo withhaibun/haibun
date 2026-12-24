@@ -56,9 +56,8 @@ export class ShuStepDefinition extends ShuElement<typeof StateSchema> {
 			:host { display: block; overflow: auto; font-size: var(--shu-font-md); }
 			.step-definition { padding: var(--shu-space-4); }
 			h4 { margin: 0 0 var(--shu-space-3); font-size: var(--shu-font-lg); }
-			dl { display: grid; grid-template-columns: max-content 1fr; gap: var(--shu-space-2) var(--shu-space-4); margin: var(--shu-space-4) 0; }
-			dt { font-weight: 600; color: var(--shu-fg-muted); }
-			dd { margin: 0; grid-column: 2; }
+			dl { margin: var(--shu-space-4) 0; }
+			dd { grid-column: 2; }
 		`,
 	];
 
