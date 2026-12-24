@@ -2,6 +2,7 @@
  * Tests the action a step requires and what a caller's actions allow. Every step requires an action. Holding a read at
  * one level allows every narrower read.
  */
+import Haibun from "../../steps/haibun-stepper.js";
 import { describe, expect, it, vi } from "vitest";
 import {
 	EVERY_ACTION,
@@ -108,6 +109,7 @@ describe("whether a step is a read", () => {
 		);
 		expect(outlives).toEqual([false, false, true, true]);
 		expect(outlivesFeature({ contract: { changes: [recordChange("Lane")] } }), "a store write stays in the store").toBe(false);
+		expect(outlivesFeature(new Haibun().steps.atStore), "a named store, such as an archive's file, outlives the feature").toBe(true);
 	});
 
 	it("ends with its feature where it reads the page of a browser it starts, or reports to actuality's log, and not where it checks the environment", () => {

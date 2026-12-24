@@ -1,7 +1,8 @@
 /**
  * A step that requires a qualifier (`requiresQualifiers`) is refused as its line loads where no step of that qualifier encloses it,
  * and a qualifier around a statement in which no step reads it is refused as its line loads. The refusal's cause is `invalid` at
- * the qualifier's step, with the issue stating what is missing or unread and a remedy calling or editing the qualifier's step.
+ * the qualifier's step, with the issue stating what is missing or unread and a remedy calling or editing the qualifier's step. A step
+ * sent to another host reads only the qualifiers its statement states inside `on host`.
  */
 import { REFUSAL_CAUSE } from "../../domains/refusal.js";
 import { QUALIFIER, type TQualifierName } from "../../domains/qualifiers.js";
@@ -33,12 +34,21 @@ export function qualifiersReadBy(step: TStepperStep): readonly TQualifierName[] 
 	return NAMES.filter((name) => read.has(name));
 }
 
-/** Whether any descendant step inside `statements` reads `qualifier` (other than another step of `qualifier` itself). */
+// C-DECISION: a statement sent to another host is read there within the contexts it states itself, since a call carries no context of this
+// process, so its steps don't read a qualifier written outside `on host`. A descriptor of the host's steps doesn't state what they read: the
+// host refuses a qualifier inside the statement that none of its own steps reads, as it parses the statement.
+/** Whether `child` reads `qualifier`: a step that sends its statement to another host reads what it declares, the actions its own call
+ *  holds and the host, and not the level its caller reads at, which the call doesn't carry. */
+const stepReads = (child: TFeatureStep, qualifier: TQualifierName): boolean =>
+	qualifierOf(child) !== qualifier && !(qualifierOf(child) === "onHost" && qualifier === "readingAt") && qualifiersReadBy(child.action.step).includes(qualifier);
+
+/** Whether any descendant step inside `statements` reads `qualifier` (other than another step of `qualifier` itself), without the steps sent
+ *  to another host, which read a qualifier only inside `on host`. */
 function anyDescendantReads(statements: ReadonlyMap<string, readonly TFeatureStep[]>, qualifier: TQualifierName): boolean {
 	for (const group of statements.values()) {
 		for (const child of group) {
-			if (qualifierOf(child) !== qualifier && qualifiersReadBy(child.action.step).includes(qualifier)) return true;
-			if (anyDescendantReads(child.statements, qualifier)) return true;
+			if (stepReads(child, qualifier)) return true;
+			if ((qualifier === "onHost" || qualifierOf(child) !== "onHost") && anyDescendantReads(child.statements, qualifier)) return true;
 		}
 	}
 	return false;
@@ -58,7 +68,8 @@ function checkRequired(step: TFeatureStep, enclosing: ReadonlySet<TQualifierName
 		);
 	}
 	const own = qualifierOf(step);
-	const inside = own === undefined ? enclosing : new Set([...enclosing, own]);
+	// The call that sends a statement to another host carries no context of this process, so a step there requires its qualifier inside `on host`.
+	const inside = own === undefined ? enclosing : new Set([...(own === "onHost" ? [] : enclosing), own]);
 	for (const statements of step.statements.values()) for (const statement of statements) checkRequired(statement, inside);
 }
 
@@ -70,7 +81,7 @@ function checkRead(step: TFeatureStep): void {
 		throw new CausedRefusal(
 			{ cause: REFUSAL_CAUSE.invalid, field: qualifierStep, issue: `no step inside ${phrase} reads it` },
 			{ do: REMEDY.edit, field: qualifierStep },
-			`\`${step.in}\` states ${phrase}, which states ${provides}, and no step inside it reads ${phrase}. Remove ${phrase}, or state it around a step that reads it.`,
+			`\`${step.in}\` states ${phrase}, which states ${provides}, and no step inside it reads ${phrase}. Remove ${phrase}, or state it around a step that reads it. A step inside ${QUALIFIER.onHost.phrase} runs at another host, so state ${phrase} inside ${QUALIFIER.onHost.phrase} for it.`,
 		);
 	}
 	for (const statements of step.statements.values()) for (const statement of statements) checkRead(statement);
