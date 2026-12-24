@@ -6,7 +6,6 @@
  * persists across a reload; this module carries scenes to and from the graph through the ordinary step RPC, the same
  * gate that carries every other write.
  */
-import * as z from "zod";
 import { AccessLevelSchema, isSubPropertyOf, LinkRelations, RESOURCE_LABEL, type AccessLevel } from "@haibun/core/lib/domains/resources.js";
 import { sceneRecord, sceneType, scenesOf, type TScene, type TSceneState } from "../derivations/scenes.js";
 import {
@@ -27,7 +26,8 @@ import { outcomeOf, type TCallOutcome } from "../../pipelines/call-step.js";
 import { SHU_TAG } from "../../../domains/elements.js";
 import type { ShuElement } from "../../components/shu-element.js";
 import { appAccessLevel } from "../../controllers/view-query-controller.js";
-import { callStep, listRecords } from "../../controllers/read-controller.js";
+import { listRecords } from "../../controllers/read-controller.js";
+import { getAvailableSteps, requireStep } from "../../controllers/registry-controller.js";
 import { EARL_TEST_CRITERION, type NAMESPACE } from "@haibun/core/lib/domains/vocabularies.js";
 import { BUILT_IN_SCENE } from "@haibun/core/lib/domains/record-labels.js";
 import { iriIn, namespacesOfType } from "@haibun/core/lib/domains/context-terms.js";
@@ -78,7 +78,7 @@ export function storedAccessLevel(viewing: string, declared: readonly AccessLeve
 }
 
 /** The step that creates a record of a type it names, which the store's stepper offers for every declared type. */
-const CREATE_A_RECORD = "createTyped";
+export const SAVES_A_SCENE = "createTyped";
 
 /** Returns the levels the catalog declares for a scene. Throws where the catalog doesn't declare the type. */
 function sceneLevels(): readonly AccessLevel[] {
@@ -87,11 +87,12 @@ function sceneLevels(): readonly AccessLevel[] {
 	return concern.accessLevels;
 }
 
-/** Save a scene under `name`, replacing one of that name. Writes through the step RPC, as every write does. */
-export async function saveScene(name: string, state: TSceneState, why: string): Promise<TCallOutcome<unknown>> {
-	const level = await outcomeOf(async () => storedAccessLevel(appAccessLevel(), sceneLevels()));
-	return level.ok ? callStep(CREATE_A_RECORD, sceneRecord(name, state, level.value, new Date().toISOString()), why, z.unknown()) : level;
-}
+/** Returns the call that saves a scene under `name`, replacing one of that name, or the refusal of the level it would be saved at. */
+export const sceneSave = (name: string, state: TSceneState): Promise<TCallOutcome<{ method: string; params: Record<string, unknown> }>> =>
+	outcomeOf(async () => {
+		await getAvailableSteps();
+		return { method: requireStep(SAVES_A_SCENE), params: sceneRecord(name, state, storedAccessLevel(appAccessLevel(), sceneLevels()), new Date().toISOString()) };
+	});
 
 const edgeEntriesOf = (label: string): Array<[string, string[]]> => {
 	const ranges = getEdgeRanges(label);
@@ -314,21 +315,24 @@ export function sceneUnoffered(name: string): TPageRefusal {
 	};
 }
 
-/** The scenes saved here, newest first, which a reader picks among. */
-export async function listScenes(why: string): Promise<TScene[]> {
-	const saved = await savedScenes(why);
-	// A saved scene of the same name is the reader's own adjustment of it, so it wins; otherwise the built-in is there
-	// whether or not anything was ever saved.
+/** Reads the scenes saved here, newest first. */
+export async function savedScenes(why: string): Promise<TCallOutcome<TScene[]>> {
+	const read = await listRecords(sceneType(), why);
+	return read.ok ? { ok: true, value: scenesOf(read.value.vertices) } : read;
+}
+
+/** Returns the scenes a reader picks among: the `saved` ones, and each built-in one whose name no saved scene takes, since a
+ *  saved scene of the same name is a reader's own adjustment of it. */
+export function offeredScenes(saved: readonly TScene[]): TScene[] {
 	const named = new Set(saved.map((scene) => scene.id));
 	return [...saved, ...builtInScenes().filter((scene) => !named.has(scene.id))];
 }
 
-async function savedScenes(why: string): Promise<TScene[]> {
-	const result = await listRecords(sceneType(), why);
-	return result.ok ? scenesOf(result.value.vertices) : [];
-}
-
-/** One saved scene by name, or undefined when a scene isn't saved under it. */
-export async function readScene(name: string, why: string): Promise<TScene | undefined> {
-	return (await listScenes(why)).find((scene) => scene.id === name);
+/** Reads the scene a reader picks by `name`. Refused where the page doesn't offer one: with the refusal of the saved scenes' read where that read
+ *  was refused, since the scene may be among them. */
+export async function readScene(name: string, why: string): Promise<TCallOutcome<TScene>> {
+	const saved = await savedScenes(why);
+	const scene = offeredScenes(saved.ok ? saved.value : []).find(({ id }) => id === name);
+	if (scene !== undefined) return { ok: true, value: scene };
+	return saved.ok ? { ok: false, refusal: sceneUnoffered(name) } : saved;
 }

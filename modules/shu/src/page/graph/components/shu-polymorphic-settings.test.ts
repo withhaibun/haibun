@@ -12,6 +12,7 @@ import { VIEW, VIEW_TYPES } from "../domains/views.js";
 import { SETTINGS_GROUP_NAMES, viewActions } from "./view-head.js";
 import type { GraphSceneConfig } from "../domains/scene-model.js";
 import type { TViewForces } from "./render-type.js";
+import { declareSpec } from "../../../test/catalog-fixture.js";
 import "./shu-polymorphic-settings.js";
 import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
 
@@ -80,6 +81,7 @@ describe("the graph view's settings groups", () => {
 	});
 
 	it("holds the scenes' controls under the scenes group, without the layout's", async () => {
+		declareSpec({ types: ["Note"] });
 		const el = await settings("scenes");
 		expect(shown(el, SCENES)).toEqual(SCENES);
 		expect(shown(el, LAYOUT)).toEqual([]);

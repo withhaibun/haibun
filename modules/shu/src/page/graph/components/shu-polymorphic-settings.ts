@@ -11,8 +11,6 @@
  * `fit` and `copy graph` are NOT here: they are actions, not options, and stay directly reachable on the view head.
  * The orientation group holds only actions (the two head-on aims), so the host renders it directly.
  */
-import type { TPageRefusal } from "../../domains/refusal.js";
-import { refusalTpl } from "../../components/load-renders.js";
 import { SHU_CONCERNS, SHU_TARGETS } from "../../../domains/concern-targets.js";
 import { GROUP_MARK, SHU_TAG } from "../../../domains/elements.js";
 import { defineElement } from "../../controllers/element-controller.js";
@@ -25,6 +23,8 @@ import { VIEW_LABELS, type ViewType } from "../domains/views.js";
 import type { GraphSceneConfig } from "../domains/scene-model.js";
 import type { TViewForces } from "./render-type.js";
 import { BUILT_IN_AXES } from "../derivations/grouping.js";
+import { offeredScenes } from "../controllers/scenes-controller.js";
+import type { TScene } from "../derivations/scenes.js";
 import { predicateTerm } from "../../../domains/filter-terms.js";
 import { predicateIri } from "../../controllers/catalog-controller.js";
 import "../../components/shu-field.js";
@@ -54,9 +54,8 @@ class ShuPolymorphicSettings extends ShuElement<z.ZodObject> {
 		groupByAxes: { attribute: false },
 		forces: { attribute: false },
 		offersGrouping: { attribute: false },
-		scenes: { attribute: false },
+		saved: { attribute: false },
 		activeScene: { attribute: false },
-		sceneError: { attribute: false },
 		onChange: { attribute: false },
 		onApplyScene: { attribute: false },
 		onSaveScene: { attribute: false },
@@ -79,12 +78,10 @@ class ShuPolymorphicSettings extends ShuElement<z.ZodObject> {
 	declare offersGrouping: boolean;
 	/** Reports the reader's intent. The host defines what it means. */
 	declare onChange: (change: TPolymorphicOptionChange) => void;
-	/** The scenes saved here, for a reader to return to one. Handed down; a component never reaches the RPC itself. */
-	declare scenes: string[];
+	/** The scenes saved here, for a reader to return to one. Undefined before the host reads them and where the read is refused. */
+	declare saved: readonly TScene[] | undefined;
 	/** The scene currently applied to the view, or empty when modified away from any scene. */
 	declare activeScene: string;
-	/** What went wrong with the last scene requested, shown beside the controls. Null when the last one succeeded. */
-	declare sceneError: TPageRefusal | null;
 	/** Reports that the reader picked a saved scene, to return the view to it. */
 	declare onApplyScene: (name: string) => void;
 	/** Reports that the reader named this view and saved it. */
@@ -97,9 +94,7 @@ class ShuPolymorphicSettings extends ShuElement<z.ZodObject> {
 		this.groupByAxes = ["type", "role"];
 		this.forces = {};
 		this.offersGrouping = true;
-		this.scenes = [];
 		this.activeScene = "";
-		this.sceneError = null;
 		this.onChange = () => {
 			throw new Error("<shu-polymorphic-settings> has no onChange handler. Its host must set .onChange.");
 		};
@@ -207,14 +202,13 @@ class ShuPolymorphicSettings extends ShuElement<z.ZodObject> {
 			<shu-field label="go to">
 				<select data-concern=${SHU_CONCERNS["polymorphic-scene-picker"]} @change=${(e: Event) => this.onApplyScene((e.target as HTMLSelectElement).value)}>
 					${optionTpl("", this.activeScene, "scene")}
-					${this.scenes.map((name) => optionTpl(name, this.activeScene))}
+					${offeredScenes(this.saved ?? []).map(({ id }) => optionTpl(id, this.activeScene))}
 				</select>
 			</shu-field>
 			<shu-field label="save as">
 				<input type="text" data-concern=${SHU_CONCERNS["polymorphic-scene-name"]} @keydown=${(e: KeyboardEvent) => isEntered(e) && this.saveNamed()}>
 				<button type="button" data-concern=${SHU_CONCERNS["polymorphic-scene-save"]} @click=${() => this.saveNamed()}>save</button>
 			</shu-field>
-			${this.sceneError ? refusalTpl(this.sceneError, { target: SHU_CONCERNS["polymorphic-scene-error"] }) : ""}
 		`;
 	}
 
