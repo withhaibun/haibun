@@ -188,6 +188,7 @@
 	"WebPlaywright.dragOver": "WebPlaywright:act",
 	"WebPlaywright.expectDownload": "WebPlaywright:act",
 	"WebPlaywright.goBack": "WebPlaywright:act",
+	"WebPlaywright.goForward": "WebPlaywright:act",
 	"WebPlaywright.gotoPage": "WebPlaywright:act",
 	"WebPlaywright.hoverOver": "WebPlaywright:act",
 	"WebPlaywright.inElement": "WebPlaywright:read",

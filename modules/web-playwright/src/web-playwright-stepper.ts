@@ -77,7 +77,7 @@ import { expectDownload, receiveDownload } from "./pipelines/downloads.js";
 import { runningExtension } from "./pipelines/extension.js";
 import { endFeature, writeFeatureArtifact } from "./pipelines/feature-end.js";
 import { READ_FILES_ACTION, WRITE_FILES_ACTION } from "@haibun/core/lib/domains/storage-port.js";
-import { goBack, goTo, reload, requireOpenable, settle } from "./pipelines/navigation.js";
+import { goBack, goForward, goTo, reload, requireOpenable, settle } from "./pipelines/navigation.js";
 import { TRACE_MEMBER_DOMAINS } from "./pipelines/trace-members.js";
 import { documentReads, pageObserver } from "./pipelines/page-observer.js";
 import {
@@ -117,7 +117,7 @@ const WEB_PLAYWRIGHT_ATTACH: TAction = ActionSchema.parse(WEB_PLAYWRIGHT_ACTIONS
 const WEB_PAGE = "webpage";
 const HTTP = "HTTP";
 /** Step names linked by accessibility snapshots to interact with inspected elements. */
-const SNAPSHOT_ACTIONS = ["click", "clickBy", "setValue", "press", "selectionOption", "gotoPage", "goBack", "takeScreenshot"] as const;
+const SNAPSHOT_ACTIONS = ["click", "clickBy", "setValue", "press", "selectionOption", "gotoPage", "goBack", "goForward", "takeScreenshot"] as const;
 /** Action result marker designating a page state change returned from browser evaluation. */
 const ANSWERED_BY_THE_PAGE = { answeredBy: READS_THE_PAGE };
 /** Browser command-line arguments to launch developer tools focused on the network panel when requested. */
@@ -289,6 +289,7 @@ export class WebPlaywright extends AStepper implements IHasOptions, IHasCycles {
 				pageHasSettled: "page has settled",
 				reloadPage: "reload page",
 				goBack: "go back",
+				goForward: "go forward",
 				blur: "blur",
 				usingBrowserVar: "using browser",
 				connectToBrowser: "connect to the browser endpoint",
@@ -600,6 +601,15 @@ export class WebPlaywright extends AStepper implements IHasOptions, IHasCycles {
 				contract: { changes: [] },
 				...ANSWERED_BY_THE_PAGE,
 				action: () => goBack(this.session),
+			},
+			goForward: {
+				processGrants: LAUNCHES_BROWSER,
+				capability: WEB_PLAYWRIGHT_ACTIONS.act,
+				gwta: "go forward",
+				description: "Navigates the tab to the next page of its history.",
+				contract: { changes: [] },
+				...ANSWERED_BY_THE_PAGE,
+				action: () => goForward(this.session),
 			},
 			blur: {
 				processGrants: LAUNCHES_BROWSER,

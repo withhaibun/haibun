@@ -75,5 +75,8 @@ export const reload = (session: BrowserSession): Promise<TActionResult> =>
 export const goBack = (session: BrowserSession): Promise<TActionResult> =>
 	attempted("go back", () => session.withPage(async (page) => void (await navigate(page, (options) => page.goBack(options)))));
 
+export const goForward = (session: BrowserSession): Promise<TActionResult> =>
+	attempted("go forward", () => session.withPage(async (page) => void (await navigate(page, (options) => page.goForward(options)))));
+
 /** Waits for the page as a navigation does. */
 export const settle = (session: BrowserSession): Promise<void> => session.withPage(waitForLoaded);
