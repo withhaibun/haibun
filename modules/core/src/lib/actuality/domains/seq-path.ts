@@ -261,13 +261,11 @@ export const SEQ_PATH_FIELD = {
 	 *  running instance is a substep. The record holds the level because a filter by level reads records. A page's own
 	 *  calls are steps that actuality records like any other step. */
 	level: "level",
-	/** The actuality feature that contains this step. Every writer writes it. A record without one predates the field, and a
-	 *  reader can't request that record by its actuality feature. */
+	/** The actuality feature that contains this step. */
 	actuality: ACTUALITY_FIELD,
 	/** When this record was written. It is written again at the step's end. */
 	recordedAtTime: RECORDED_AT_TIME_FIELD,
-	/** The level of actuality the record is of: the actuality, a feature, a scenario or a step. Every writer writes it.
-	 *  A record without one predates the field, and a reader can't select it by its level. */
+	/** The level of actuality the record is of: the actuality, a feature, a scenario or a step. */
 	actualityLevel: "actualityLevel",
 	/** The arguments a call carried by a transport sent, as JSON. A feature line states its arguments in its text. */
 	params: "params",
@@ -350,9 +348,9 @@ export const SeqPathSchema = PersistedVertexSchema.extend({
 	[SEQ_PATH_FIELD.ranVia]: z.enum(RAN_VIA).optional(),
 	[SEQ_PATH_FIELD.ranOn]: OPTIONAL_TEXT,
 	[SEQ_PATH_FIELD.level]: z.enum(HAIBUN_LOG_LEVELS),
-	[SEQ_PATH_FIELD.actuality]: OPTIONAL_TEXT,
-	[SEQ_PATH_FIELD.recordedAtTime]: OPTIONAL_TEXT,
-	[SEQ_PATH_FIELD.actualityLevel]: z.enum(ACTUALITY_LEVELS).optional(),
+	[SEQ_PATH_FIELD.actuality]: z.string(),
+	[SEQ_PATH_FIELD.recordedAtTime]: z.string(),
+	[SEQ_PATH_FIELD.actualityLevel]: z.enum(ACTUALITY_LEVELS),
 	[SEQ_PATH_FIELD.params]: OPTIONAL_TEXT,
 	[SEQ_PATH_FIELD.result]: OPTIONAL_TEXT,
 	[SEQ_PATH_FIELD.attributedTo]: OPTIONAL_TEXT,

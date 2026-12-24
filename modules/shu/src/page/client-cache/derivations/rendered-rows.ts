@@ -3,7 +3,6 @@
  * own level, and what a step produced carries the step that produced it.
  */
 import { calledParts, stepLine } from "@haibun/core/lib/seq-path.js";
-import { EVENT_TYPE } from "@haibun/core/lib/domains/protocol.js";
 import type { TEventRecord } from "../ports.js";
 import type { TActualityRow } from "./actuality-rows.js";
 
@@ -47,7 +46,7 @@ function stepRecord(row: TActualityRow, seqPath: number[] | undefined): TEventRe
 		id: row.step,
 		kind: "lifecycle",
 		// What the record is of: the actuality, a feature, a scenario or a step.
-		type: row.actualityLevel ?? EVENT_TYPE.step,
+		type: row.actualityLevel,
 		level: row.level,
 		// The step's words, and what ran: a view shows the step's own words and states which action carried them out.
 		in: row.text,

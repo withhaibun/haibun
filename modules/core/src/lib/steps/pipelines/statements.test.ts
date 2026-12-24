@@ -5,6 +5,7 @@ import { bodyDomainDefinition, readingDomainDefinition, specificResourceDomainDe
 import { MEDIA_TYPE } from "../../domains/media-types.js";
 import { readTypedLinks } from "../../records/pipelines/discourse-writes.js";
 import { RECORDED_STATUS } from "../../domains/protocol.js";
+import { aStepRecord } from "../../test/actuality-records.js";
 import { declaredTypeOf, storeDeclaring, TEST_LEVELS } from "../../test/declared-types.js";
 
 const REPORT = "FieldReport";
@@ -12,7 +13,7 @@ const REPORT = "FieldReport";
 const LINE = "1-1.0.1.1.2";
 const STEP = `${LINE}.1`;
 import { Access } from "../../domains/resources.js";
-import { SEQ_PATH_FIELD, seqPathDomainDefinition } from "../../actuality/domains/seq-path.js";
+import { seqPathDomainDefinition } from "../../actuality/domains/seq-path.js";
 import { statementsWith } from "./statements.js";
 import { itemAt } from "../../domains/item-at.js";
 import type { TLinkVocabulary } from "../../mdld/domains/typed-links.js";
@@ -28,8 +29,6 @@ const vocab: TLinkVocabulary = {
 
 describe("statementsWith", () => {
 	let store: QuadStore;
-	/** What every SeqPath record states beside its line: when it was written, its log level and its access level. */
-	const SEQ_PATH_STATED = { [SEQ_PATH_FIELD.generatedAtTime]: "2026-07-01T00:00:00.000Z", [SEQ_PATH_FIELD.level]: "info", accessLevel: Access.private };
 
 	beforeEach(async () => {
 		store = storeDeclaring(
@@ -40,20 +39,8 @@ describe("statementsWith", () => {
 			TEST_LEVELS,
 		);
 		// A feature of an actuality: the line `1-1.0.1.1.2` passed, and its statement `1-1.0.1.1.2.1` is running.
-		await store.merge({
-			"@type": SEQ_PATH_LABEL,
-			[SEQ_PATH_FIELD.id]: LINE,
-			[SEQ_PATH_FIELD.actionStatus]: RECORDED_STATUS.completed,
-			[SEQ_PATH_FIELD.stepText]: "a line",
-			...SEQ_PATH_STATED,
-		});
-		await store.merge({
-			"@type": SEQ_PATH_LABEL,
-			[SEQ_PATH_FIELD.id]: STEP,
-			[SEQ_PATH_FIELD.actionStatus]: RECORDED_STATUS.running,
-			[SEQ_PATH_FIELD.stepText]: "prose",
-			...SEQ_PATH_STATED,
-		});
+		await store.merge(aStepRecord(LINE, 0));
+		await store.merge(aStepRecord(STEP, 0, { actionStatus: RECORDED_STATUS.running }));
 		// The cited document. The statement references a record that exists.
 		await store.merge({ accessLevel: Access.private, "@type": REPORT, id: "spec-1", generatedAtTime: "2026-07-01T00:00:00.000Z", text: "Each report shall be signed." });
 		await readTypedLinks(

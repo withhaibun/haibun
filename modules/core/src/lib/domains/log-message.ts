@@ -44,8 +44,8 @@ export const LogMessageSchema = PersistedVertexSchema.extend({
 	[LOG_MESSAGE_FIELD.message]: z.string(),
 	[LOG_MESSAGE_FIELD.level]: z.enum(HAIBUN_LOG_LEVELS),
 	[LOG_MESSAGE_FIELD.generatedAtTime]: z.string(),
-	[LOG_MESSAGE_FIELD.actuality]: z.string().optional(),
-	[LOG_MESSAGE_FIELD.recordedAtTime]: z.string().optional(),
+	[LOG_MESSAGE_FIELD.actuality]: z.string(),
+	[LOG_MESSAGE_FIELD.recordedAtTime]: z.string(),
 	[LOG_MESSAGE_EDGE.isPartOf]: z.string().optional(),
 });
 export const logMessageDomainDefinition: TDomainDefinition = declareDomain({

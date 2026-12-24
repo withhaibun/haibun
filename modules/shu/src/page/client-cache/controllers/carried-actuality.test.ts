@@ -4,6 +4,8 @@
  * page's own at boot, and the window then reads that actuality exactly as it reads one a site is recording. A payload written to
  * another rule is refused rather than read wrongly.
  */
+import { individualAsQuads } from "../derivations/quads.js";
+import { aStepRecord } from "@haibun/core/lib/test/actuality-records.js";
 import { declareRegistry, GRAPH_READ_STEPS } from "../../../test/catalog-fixture.js";
 import { ServerUnreachable } from "@haibun/core/lib/rpc-wire.js";
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
@@ -23,16 +25,11 @@ import { pageActualityGraph } from "../../controllers/read-controller.js";
 import { resolveOrigin } from "@haibun/core/lib/adapters/source-files.js";
 
 const ACTUALITY_FEATURE = "1700000000000-1";
-const iso = (n: number): string => new Date(n).toISOString();
 /** The steps of the reported actuality, as the quads a report carries. */
-const stepQuads = Array.from({ length: 12 }, (_, i) => [
-	{ accessLevel: Access.private, subject: `${ACTUALITY_FEATURE}.0.${i}`, predicate: "id", object: `${ACTUALITY_FEATURE}.0.${i}`, namedGraph: SEQ_PATH_LABEL, timestamp: 1 },
-	{ accessLevel: Access.private, subject: `${ACTUALITY_FEATURE}.0.${i}`, predicate: "stepText", object: `step ${i}`, namedGraph: SEQ_PATH_LABEL, timestamp: 1 },
-	{ accessLevel: Access.private, subject: `${ACTUALITY_FEATURE}.0.${i}`, predicate: "generatedAtTime", object: iso(2000 + i), namedGraph: SEQ_PATH_LABEL, timestamp: 1 },
-	{ accessLevel: Access.private, subject: `${ACTUALITY_FEATURE}.0.${i}`, predicate: "level", object: "info", namedGraph: SEQ_PATH_LABEL, timestamp: 1 },
-	{ accessLevel: Access.private, subject: `${ACTUALITY_FEATURE}.0.${i}`, predicate: "actionStatus", object: "passed", namedGraph: SEQ_PATH_LABEL, timestamp: 1 },
-	{ accessLevel: Access.private, subject: `${ACTUALITY_FEATURE}.0.${i}`, predicate: "accessLevel", object: "private", namedGraph: SEQ_PATH_LABEL, timestamp: 1 },
-]).flat();
+const stepQuads = Array.from(
+	{ length: 12 },
+	(_, i) => individualAsQuads(SEQ_PATH_LABEL, aStepRecord(`${ACTUALITY_FEATURE}.0.${i}`, 2000 + i, { stepText: `step ${i}` }), 1)[1],
+).flat();
 
 const payload = (over: Partial<TCachePayload> = {}): TCachePayload => ({
 	shape: CACHE_SHAPE,

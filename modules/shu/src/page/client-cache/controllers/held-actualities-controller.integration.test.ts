@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 // A deletion of an actuality leaves nothing of it on the device: the graph view caches every record a reader was served in the
 // same database, so the browser's storage is read after the deletion rather than the list a view shows.
+import { aStepRecord } from "@haibun/core/lib/test/actuality-records.js";
 import "fake-indexeddb/auto";
 import { beforeEach, describe, expect, it } from "vitest";
 import { Access, SEQ_PATH_LABEL } from "@haibun/core/lib/domains/resources.js";
@@ -23,16 +24,8 @@ const noteServed = (id: string) => [{ accessLevel: Access.private, subject: id, 
 
 /** The quads of the record of the feature an actuality ran. */
 const featureOf = (actuality: string) => {
-	const id = `${actualityFeatureOf({ key: actuality, featureNum: 1 })}.0`;
-	const stated = {
-		stepText: "a feature",
-		actionStatus: "passed",
-		accessLevel: Access.private,
-		level: "info",
-		actualityLevel: EVENT_TYPE.feature,
-		generatedAtTime: new Date(1000).toISOString(),
-	};
-	return individualAsQuads(SEQ_PATH_LABEL, { id, ...stated }, 1000)[1];
+	const record = aStepRecord(`${actualityFeatureOf({ key: actuality, featureNum: 1 })}.0`, 1000, { stepText: "a feature", actualityLevel: EVENT_TYPE.feature });
+	return individualAsQuads(SEQ_PATH_LABEL, record, 1000)[1];
 };
 
 /** The actuality the device lists under `actuality`. */

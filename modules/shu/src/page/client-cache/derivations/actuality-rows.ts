@@ -41,9 +41,8 @@ export type TActualityRow = {
 	called?: string;
 	/** The level of actuality a step row's record is of: the actuality, a feature, a scenario or a step. */
 	actualityLevel?: TActualityLevel;
-	/** When this record was written, or last written again: the instant a reader following actuality reads what happened
-	 *  since. Absent on a record written before it was declared. */
-	recordedAt?: number;
+	/** When this record was written, or last written again: the instant a reader following actuality reads what happened since. */
+	recordedAt: number;
 	/** What this step produced, named on the row a reader sees rather than on rows of its own: an actuality records a
 	 *  produced thing under the step that made it, and that step can be part of the machinery a reader is not reading. */
 	produced?: TActualityRow[];
@@ -107,9 +106,6 @@ function happenedAt(value: unknown, id: string): number {
 	if (Number.isNaN(at)) throw new CachedRecordRefused(recordTimeRefusal(id, value));
 	return at;
 }
-
-/** When a record was written, where it states. A time it states that doesn't read as an instant is refused, as `happenedAt` refuses it. */
-const recorded = (at: string | undefined, id: string): { recordedAt?: number } => (at === undefined ? {} : { recordedAt: happenedAt(at, id) });
 
 /** The id one reference names: a record the site served states it as the id, a record the device returns as the reference a read states. */
 const referenceId = (value: unknown): string | undefined => (typeof value === "string" ? value : referencedName(value)?.id);
@@ -201,7 +197,7 @@ function stepRow(held: Record<string, unknown>): TActualityRow {
 		under,
 		step: step.id,
 		at: happenedAt(step[SEQ_PATH_FIELD.generatedAtTime], step.id),
-		...recorded(step[SEQ_PATH_FIELD.recordedAtTime], step.id),
+		recordedAt: happenedAt(step[SEQ_PATH_FIELD.recordedAtTime], step.id),
 		level,
 		...(partOf === undefined ? {} : { partOf }),
 		text: step[SEQ_PATH_FIELD.stepText],
@@ -210,7 +206,7 @@ function stepRow(held: Record<string, unknown>): TActualityRow {
 		...(error === undefined ? {} : { error }),
 		...(showed === undefined ? {} : { showed }),
 		...(called === undefined ? {} : { called }),
-		...(actualityLevel === undefined ? {} : { actualityLevel }),
+		actualityLevel,
 	};
 }
 
@@ -230,7 +226,7 @@ function saidRow(held: Record<string, unknown>): TActualityRow {
 		under,
 		step,
 		at: happenedAt(said[LOG_MESSAGE_FIELD.generatedAtTime], id),
-		...recorded(said[LOG_MESSAGE_FIELD.recordedAtTime], id),
+		recordedAt: happenedAt(said[LOG_MESSAGE_FIELD.recordedAtTime], id),
 		level: said[LOG_MESSAGE_FIELD.level],
 		text: said[LOG_MESSAGE_FIELD.message],
 	};
@@ -253,7 +249,7 @@ function producedRow(held: Record<string, unknown>): TActualityRow {
 		under,
 		step,
 		at: happenedAt(made[RUN_ARTIFACT_FIELD.generatedAtTime], id),
-		...recorded(made[RUN_ARTIFACT_FIELD.recordedAtTime], id),
+		recordedAt: happenedAt(made[RUN_ARTIFACT_FIELD.recordedAtTime], id),
 		level: made[RUN_ARTIFACT_FIELD.level],
 		text: made[RUN_ARTIFACT_FIELD.artifactType],
 		artifactType: made[RUN_ARTIFACT_FIELD.artifactType],

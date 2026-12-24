@@ -6,6 +6,7 @@
  * publishes: a concrete time while it is playing through the past, and null at the end, "now, without an upper bound", so a
  * record written after the newest event this page has seen is not read as future before its own event arrives.
  */
+import { aStepRecord } from "@haibun/core/lib/test/actuality-records.js";
 import { declareGraphSpec } from "../../test/catalog-fixture.js";
 import { ServerUnreachable } from "@haibun/core/lib/rpc-wire.js";
 import { describe, it, expect, beforeEach, vi } from "vitest";
@@ -29,16 +30,7 @@ const LAST = 1_000_500;
 /** The actuality this control plays through: two steps, the first and the last of it. */
 async function anActuality(): Promise<void> {
 	const store = actualityStore();
-	for (const [i, at] of [FIRST, LAST].entries())
-		await store.merge({
-			"@type": SEQ_PATH_LABEL,
-			id: `1700000000000-1.0.${i}`,
-			stepText: `step ${i}`,
-			actionStatus: "passed",
-			accessLevel: "private",
-			level: "info",
-			generatedAtTime: new Date(at).toISOString(),
-		});
+	for (const [i, at] of [FIRST, LAST].entries()) await store.merge(aStepRecord(`1700000000000-1.0.${i}`, at, { stepText: `step ${i}` }));
 	installGraph(cachedGraphOver(store));
 	declareGraphSpec({ types: [SEQ_PATH_LABEL], rels: ACTUALITY_RELS });
 }

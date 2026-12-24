@@ -55,7 +55,9 @@
 			"path",
 			"mediaType",
 			"level",
-			"generatedAtTime"
+			"generatedAtTime",
+			"actuality",
+			"recordedAtTime"
 		],
 		"forms": {
 			"id": "id",
@@ -2107,7 +2109,9 @@
 			"id",
 			"message",
 			"level",
-			"generatedAtTime"
+			"generatedAtTime",
+			"actuality",
+			"recordedAtTime"
 		],
 		"forms": {
 			"id": "id",

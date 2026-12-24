@@ -2,6 +2,7 @@
 // The views of a run, over the records it wrote. A run is in the graph: a step is one record carrying how it went, and
 // what it logged and produced point back at it. So a step is one row rather than a start paired with an end, and a
 // heading is the step that declared the feature or the scenario.
+import { aLogMessage, aStepRecord, anArtifactRecord } from "@haibun/core/lib/test/actuality-records.js";
 import { declareGraphSpec } from "../../test/catalog-fixture.js";
 import { ServerUnreachable } from "@haibun/core/lib/rpc-wire.js";
 import { describe, it, expect, beforeEach, afterEach, onTestFinished } from "vitest";
@@ -31,46 +32,32 @@ import { CHECK_YES, LOG_LEVEL_ICONS } from "@haibun/core/lib/domains/protocol.js
 import { endPage } from "../adapters/page-held.js";
 import { SHU_TARGETS } from "../../domains/concern-targets.js";
 import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
-import { Access } from "@haibun/core/lib/domains/access-levels.js";
 
 const flush = (): Promise<void> => new Promise((r) => setTimeout(r, 30));
 const iso = (n: number): string => new Date(n).toISOString();
 
-/** A step actuality recorded: what it requested, what it called, how it went, and when. */
-const stepRecord = (i: number, over: Record<string, unknown> = {}): Record<string, unknown> => ({
-	id: `0.${i}`,
-	stepText: `step ${i}`,
-	called: "TestStepper.aStep",
-	actionStatus: "passed",
-	accessLevel: "private",
-	ranVia: "local",
-	level: "info",
-	generatedAtTime: iso(i),
-	endedAtTime: iso(i),
-	...over,
-});
+/** The id of the record of step `i` of the actuality. */
+const stepId = (i: number): string => `1700000000000-1.0.${i}`;
 
-/** Something a step produced: what it is, where it is, and the step that produced it. */
-const producedRecord = (i: number, over: Record<string, unknown> = {}): Record<string, unknown> => ({
-	id: `0.${i}@0`,
-	isPartOf: `0.${i}`,
-	artifactType: "image",
-	path: `/tmp/image/event-0.${i}.png`,
-	mediaType: "image/png",
-	level: "info",
-	generatedAtTime: iso(i),
-	...over,
-});
+/** The record of step `i`, which ran at the instant of its number. */
+const stepRecord = (i: number, stated: Record<string, unknown> = {}) =>
+	aStepRecord(stepId(i), i, { stepText: `step ${i}`, called: "TestStepper.aStep", ranVia: "local", endedAtTime: iso(i), ...stated });
 
-/** Actuality in the graph, without a server to call: the views read the records. */
+/** The id of the record of the step that step `i` ran. */
+const substepId = (i: number): string => `${stepId(i)}.-1`;
+/** The record of the step that step `i` ran at `at`, whose text is `stepText`. */
+const substepRecord = (i: number, at: number, stepText: string) => aStepRecord(substepId(i), at, { isPartOf: stepId(i), stepText, level: "trace" });
+
+/** The record of the image the step `step` saved at `at`. */
+const imageRecord = (step: string, at: number) => anArtifactRecord(`${step}@0`, at, { isPartOf: step });
+
 /** A step record opens in the step detail, as core's SeqPath domain declares. */
 const SEQ_PATH_OPENS = { [SEQ_PATH_LABEL]: { component: SHU_TAG.STEP_DETAIL } };
 
-async function anActuality(records: Array<Record<string, unknown>>, said: Array<Record<string, unknown>> = [], produced: Array<Record<string, unknown>> = []): Promise<void> {
+/** Actuality in the graph, without a server to call: the views read the records. */
+async function anActuality(...records: Array<ReturnType<typeof aStepRecord | typeof aLogMessage | typeof anArtifactRecord>>): Promise<void> {
 	const store = actualityStore();
-	for (const record of records) await store.merge({ accessLevel: Access.private, "@type": SEQ_PATH_LABEL, ...record });
-	for (const record of said) await store.merge({ accessLevel: Access.private, "@type": LOG_MESSAGE_LABEL, ...record });
-	for (const record of produced) await store.merge({ accessLevel: Access.private, "@type": RUN_ARTIFACT_LABEL, ...record });
+	for (const record of records) await store.merge(record);
 	installGraph(cachedGraphOver(store));
 	declareGraphSpec({ types: [SEQ_PATH_LABEL, LOG_MESSAGE_LABEL, RUN_ARTIFACT_LABEL], rels: ACTUALITY_RELS, ui: SEQ_PATH_OPENS });
 }
@@ -86,7 +73,7 @@ describe("the views of a run, over the records it wrote", () => {
 				throw new ServerUnreachable("/rpc", new Error("the views read actuality's records, not a server"));
 			},
 		});
-		await anActuality([stepRecord(1), stepRecord(2)]);
+		await anActuality(stepRecord(1), stepRecord(2));
 	});
 	afterEach(() => handle.teardown());
 
@@ -98,11 +85,11 @@ describe("the views of a run, over the records it wrote", () => {
 	};
 
 	it("shows a record this device holds whose time doesn't read as an instant as a refusal whose remedy deletes the device's cache", async () => {
-		await anActuality([stepRecord(1, { generatedAtTime: "not an instant" })]);
+		await anActuality(stepRecord(1, { generatedAtTime: "not an instant" }));
 		const mon = await open(ShuMonitorColumn);
 		const shown = mon.shadowRoot?.querySelector<ShuRefusal>(SHU_TAG.REFUSAL);
 		expect(shown?.refusal?.remedy, "the refusal carries the remedy that deletes the cache").toEqual({ do: FORGET_CACHED });
-		expect(shown?.refusal?.error).toBe(recordTimeRefusal("0.1", "not an instant"));
+		expect(shown?.refusal?.error).toBe(recordTimeRefusal(stepId(1), "not an instant"));
 		await shown?.updateComplete;
 		expect(shown?.shadowRoot?.querySelector("button")?.textContent, "and shows the remedy as its control").toBe(FORGET_CACHED_LABEL);
 	});
@@ -110,12 +97,7 @@ describe("the views of a run, over the records it wrote", () => {
 	it("shows what a step produced on that step's own row, rather than as a row of its own", async () => {
 		// The shot was taken by a step of the machinery, under the step a reader is reading. A record names its run, which
 		// is how a row determines its own place in it.
-		const RUN = "1700000000000-1";
-		await anActuality(
-			[stepRecord(1, { id: `${RUN}.0.1` }), stepRecord(2, { id: `${RUN}.0.1.-1`, isPartOf: `${RUN}.0.1`, stepText: "take a screenshot", level: "trace" })],
-			[],
-			[producedRecord(1, { id: `${RUN}.0.1.-1@0`, isPartOf: `${RUN}.0.1.-1` })],
-		);
+		await anActuality(stepRecord(1), substepRecord(1, 2, "take a screenshot"), imageRecord(substepId(1), 1));
 		const mon = await open(ShuMonitorColumn);
 		expect(
 			mon.rows.map((row) => row.step),
@@ -125,12 +107,11 @@ describe("the views of a run, over the records it wrote", () => {
 		expect(
 			shown.map((one) => one.what),
 			"the step a reader sees shows the shot taken during it",
-		).toEqual(["image /tmp/image/event-0.1.png"]);
+		).toEqual(["image image/shot.png"]);
 	});
 
 	it("shows the steps run to carry other steps out when a reader asks for them, each naming the step that established it", async () => {
-		const RUN = "1700000000000-1";
-		await anActuality([stepRecord(1, { id: `${RUN}.0.1` }), stepRecord(2, { id: `${RUN}.0.1.-1`, isPartOf: `${RUN}.0.1`, stepText: "take a screenshot", level: "trace" })]);
+		await anActuality(stepRecord(1), substepRecord(1, 2, "take a screenshot"));
 		const mon = await open(ShuMonitorColumn);
 		expect(
 			mon.rows.map((row) => row.step),
@@ -152,8 +133,9 @@ describe("the views of a run, over the records it wrote", () => {
 
 	it("carries one glyph per row: how a step went, and the level a message reports at", async () => {
 		await anActuality(
-			[stepRecord(1), stepRecord(2, { actionStatus: "failed" })],
-			[{ id: "0.1@0", isPartOf: "0.1", message: "something to note", level: "warn", generatedAtTime: iso(1) }],
+			stepRecord(1),
+			stepRecord(2, { actionStatus: "failed" }),
+			aLogMessage(`${stepId(1)}@0`, 1, { isPartOf: stepId(1), message: "something to note", level: "warn" }),
 		);
 		const mon = await open(ShuMonitorColumn);
 		const glyphs = new Map(mon.rows.map((row) => [row.step || row.message, row.icon]));
@@ -177,13 +159,13 @@ describe("the views of a run, over the records it wrote", () => {
 	});
 
 	it("shows what a step logged as its own row, under the step it was logged during", async () => {
-		await anActuality([stepRecord(1)], [{ id: "0.1@said", message: "it said this", level: "warn", generatedAtTime: iso(1), isPartOf: "0.1" }]);
+		await anActuality(stepRecord(1), aLogMessage(`${stepId(1)}@0`, 1, { isPartOf: stepId(1), message: "it said this", level: "warn" }));
 		const mon = await open(ShuMonitorColumn);
 		expect(mon.rows.map((r) => r.message)).toContain("it said this");
 	});
 
 	it("does not show a reader the traffic of whoever is reading actuality", async () => {
-		await anActuality([stepRecord(1), stepRecord(2, { stepText: "graph query", called: "MonitorStepper.graphQuery", level: "trace" })]);
+		await anActuality(stepRecord(1), stepRecord(2, { stepText: "graph query", called: "MonitorStepper.graphQuery", level: "trace" }));
 		const mon = await open(ShuMonitorColumn);
 		expect(
 			mon.rows.map((r) => r.step),
@@ -239,11 +221,11 @@ describe("the views of a run, over the records it wrote", () => {
 	});
 
 	it("titles a feature and a scenario by the step that declared them", async () => {
-		await anActuality([
-			stepRecord(1, { id: "0.1", stepText: "Feature: A run to read", called: "Haibun.feature" }),
-			stepRecord(2, { id: "0.2", stepText: "Scenario: Something happens", called: "Haibun.scenario" }),
-			stepRecord(3, { id: "0.3", stepText: "A step of it" }),
-		]);
+		await anActuality(
+			stepRecord(1, { stepText: "Feature: A run to read", called: "Haibun.feature" }),
+			stepRecord(2, { stepText: "Scenario: Something happens", called: "Haibun.scenario" }),
+			stepRecord(3),
+		);
 		const doc = await open(ShuDocumentColumn);
 		const headings = Array.from(doc.shadowRoot?.querySelectorAll(".header-block") ?? []).map((h) => h.textContent.trim());
 		expect(headings.some((h) => h.includes("A run to read"))).toBe(true);
@@ -251,7 +233,7 @@ describe("the views of a run, over the records it wrote", () => {
 	});
 
 	it("records the step that showed a view, and doesn't open a copy of that view in the manual", async () => {
-		await anActuality([stepRecord(1), stepRecord(2, { stepText: "show the graph", called: "TestStepper.showGraph", showed: "test-view" })]);
+		await anActuality(stepRecord(1), stepRecord(2, { stepText: "show the graph", called: "TestStepper.showGraph", showed: "test-view" }));
 		declareGraphSpec({ types: [SEQ_PATH_LABEL], rels: ACTUALITY_RELS, ui: { ...SEQ_PATH_OPENS, "test-view": { component: "test-view-element" } } });
 		const doc = await open(ShuDocumentColumn);
 		expect(doc.shadowRoot?.textContent).toContain("show the graph");
@@ -264,14 +246,12 @@ describe("the views of a run, over the records it wrote", () => {
 		const PAGE = 50;
 		storeFields(SHU_TAG.WINDOW_SIZE, PAGE_SETTING_KEY, { rows: String(PAGE) });
 		onTestFinished(() => pagePreferences().forget(SHU_TAG.WINDOW_SIZE, PAGE_SETTING_KEY));
-		const RUN = "1700000000000-1";
-		const shooter = `${RUN}.0.${PAGE}`;
-		const steps = Array.from({ length: PAGE }, (_, i) => stepRecord(i + 1, { id: `${RUN}.0.${i + 1}` }));
-		itemAt(steps, PAGE - 1).stepText = "take a screenshot";
 		await anActuality(
-			[...steps, stepRecord(PAGE + 1, { id: `${shooter}.-1`, isPartOf: shooter, stepText: "capture the page", level: "trace" })],
-			[],
-			[producedRecord(PAGE + 2, { id: `${shooter}.-1@0`, isPartOf: `${shooter}.-1` }), producedRecord(PAGE + 3, { id: `${shooter}@0`, isPartOf: shooter })],
+			...Array.from({ length: PAGE - 1 }, (_, i) => stepRecord(i + 1)),
+			stepRecord(PAGE, { stepText: "take a screenshot" }),
+			substepRecord(PAGE, PAGE + 1, "capture the page"),
+			imageRecord(substepId(PAGE), PAGE + 2),
+			imageRecord(stepId(PAGE), PAGE + 3),
 		);
 		const doc = await open(ShuDocumentColumn);
 		const frames = Array.from(doc.shadowRoot?.querySelectorAll<ShuArtifactFrame>(`${SHU_TAG.ARTIFACT_FRAME}.thumb`) ?? []);
@@ -287,7 +267,7 @@ describe("the views of a run, over the records it wrote", () => {
 	});
 
 	it("doesn't show a row when actuality hasn't recorded a step, rather than a false one", async () => {
-		await anActuality([]);
+		await anActuality();
 		const doc = await open(ShuDocumentColumn);
 		expect(doc.shadowRoot?.querySelectorAll(".doc-row").length ?? 0).toBe(0);
 	});

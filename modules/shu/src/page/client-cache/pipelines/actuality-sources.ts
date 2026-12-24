@@ -183,7 +183,7 @@ export function makeGraphActualitySource(scope: TActualitySourceScope, level: TH
 
 	/** The newest recording the window holds: a following read reads what happened since. A row that does not state
 	 *  when it was recorded reads everything recorded since records began to state it. */
-	const recordedThrough = (rows: TActualityRow[]): number => Math.max(0, ...rows.map((row) => row.recordedAt).filter((at) => at !== undefined));
+	const recordedThrough = (rows: TActualityRow[]): number => Math.max(0, ...rows.map((row) => row.recordedAt));
 
 	/** The rows the window holds, oldest first, and what they span: what every view of this source reads. */
 	let window: TActualityRow[] = [];

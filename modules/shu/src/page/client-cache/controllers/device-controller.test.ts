@@ -1,13 +1,13 @@
 // What a device holds of the actualities it has read, and what it does when it can't hold more. A record's id names its
 // actuality feature, and the actuality feature names its actuality, so deleting an actuality reads the records rather than a second index
 // beside them.
+import { aLogMessage, aStepRecord } from "@haibun/core/lib/test/actuality-records.js";
 import { newPage } from "../../../test/setup.js";
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
 import type { QuadStore } from "@haibun/core/lib/quad-store.js";
 import type { TCachedGraph } from "../ports.js";
-import { LOG_MESSAGE_LABEL } from "@haibun/core/lib/domains/log-message.js";
-import { ACTUALITY_FIELD, SEQ_PATH_FIELD, actualityFeatureOf } from "@haibun/core/lib/seq-path.js";
+import { actualityFeatureOf } from "@haibun/core/lib/seq-path.js";
 import { EVENT_TYPE } from "@haibun/core/lib/domains/protocol.js";
 import { SEQ_PATH_LABEL } from "@haibun/core/lib/domains/resources.js";
 import { individualAsQuads } from "../derivations/quads.js";
@@ -22,7 +22,6 @@ import {
 } from "./device-controller.js";
 import { actualitiesHeld, deleteActuality, holdOnDevice, type THeldActuality } from "./held-actualities-controller.js";
 import { actualityStore, cachedGraphOver } from "../actuality-store.test-fake.js";
-import { Access } from "@haibun/core/lib/domains/access-levels.js";
 import { pageLog } from "../../root.js";
 
 const OLDER_ACTUALITY = "1700000000000";
@@ -30,22 +29,12 @@ const NEWER_ACTUALITY = "1700000009000";
 const OLDER = actualityFeatureOf({ key: OLDER_ACTUALITY, featureNum: 1 });
 const NEWER = actualityFeatureOf({ key: NEWER_ACTUALITY, featureNum: 1 });
 const NEWER_SECOND = actualityFeatureOf({ key: NEWER_ACTUALITY, featureNum: 2 });
-const iso = (n: number): string => new Date(n).toISOString();
 
 /** Writes an actuality feature: its record, a step, and what that step logged. */
 const aFeature = async (store: QuadStore, actualityFeature: string, feature: string, at: number): Promise<void> => {
-	const record = { actionStatus: "passed", accessLevel: Access.private, level: "info", [ACTUALITY_FIELD]: actualityFeature };
-	await store.merge({ "@type": SEQ_PATH_LABEL, ...record, id: `${actualityFeature}.0`, stepText: feature, actualityLevel: EVENT_TYPE.feature, generatedAtTime: iso(at) });
-	await store.merge({ "@type": SEQ_PATH_LABEL, ...record, id: `${actualityFeature}.0.1`, stepText: "a step", called: "Stepper.act", generatedAtTime: iso(at + 100) });
-	await store.merge({
-		accessLevel: Access.private,
-		"@type": LOG_MESSAGE_LABEL,
-		id: `${actualityFeature}.0.1@0`,
-		message: "it said this",
-		level: "info",
-		[ACTUALITY_FIELD]: actualityFeature,
-		generatedAtTime: iso(at + 200),
-	});
+	await store.merge(aStepRecord(`${actualityFeature}.0`, at, { stepText: feature, actualityLevel: EVENT_TYPE.feature }));
+	await store.merge(aStepRecord(`${actualityFeature}.0.1`, at + 100, { called: "Stepper.act" }));
+	await store.merge(aLogMessage(`${actualityFeature}.0.1@0`, at + 200, { message: "it said this" }));
 };
 
 /** A device holding two actualities: the older ran one feature, and the newer ran two. Each actuality's own record is
@@ -56,17 +45,7 @@ const aDevice = async (): Promise<TCachedGraph> => {
 		[OLDER_ACTUALITY, 900],
 		[NEWER_ACTUALITY, 9900],
 	] as const)
-		await store.merge({
-			"@type": SEQ_PATH_LABEL,
-			id: actualityFeatureOf({ key, featureNum: 0 }),
-			[ACTUALITY_FIELD]: actualityFeatureOf({ key, featureNum: 0 }),
-			stepText: "tests",
-			actionStatus: "passed",
-			accessLevel: "private",
-			level: "info",
-			actualityLevel: "actuality",
-			generatedAtTime: iso(at),
-		});
+		await store.merge(aStepRecord(actualityFeatureOf({ key, featureNum: 0 }), at, { stepText: "tests", actualityLevel: "actuality" }));
 	await aFeature(store, OLDER, "the older one", 1000);
 	await aFeature(store, NEWER, "the first of the newer", 10000);
 	await aFeature(store, NEWER_SECOND, "the second of the newer", 11000);
@@ -146,11 +125,7 @@ describe("what a device holds of the actualities it has read", () => {
 		readActualityFeature(NEWER);
 		const reported = vi.spyOn(pageLog, "report");
 		const setMany = vi.spyOn(store, "setMany").mockRejectedValueOnce(new DOMException("the device is full", "QuotaExceededError"));
-		const [, quads] = individualAsQuads(
-			SEQ_PATH_LABEL,
-			{ [SEQ_PATH_FIELD.id]: `${NEWER}.0.2`, stepText: "a later step", actionStatus: "passed", accessLevel: Access.private, level: "info", generatedAtTime: iso(20000) },
-			20000,
-		);
+		const [, quads] = individualAsQuads(SEQ_PATH_LABEL, aStepRecord(`${NEWER}.0.2`, 20000, { stepText: "a later step" }), 20000);
 		await holdOnDevice(quads);
 		expect(await heldOf(store, OLDER_ACTUALITY), "the actuality it was not reading is what made room").toBe(0);
 		expect(setMany, "what it was given is written once the room is there").toHaveBeenCalledTimes(2);
@@ -166,18 +141,7 @@ describe("what a device holds of the actualities it has read", () => {
 		const served = await aDevice();
 		const setMany = vi.spyOn(served, "setMany");
 		readHeldGraph(cachedGraphOver(actualityStore()));
-		const [, quads] = individualAsQuads(
-			SEQ_PATH_LABEL,
-			{
-				[SEQ_PATH_FIELD.id]: `${OLDER}.0.2`,
-				stepText: "a step of the held actuality",
-				actionStatus: "passed",
-				accessLevel: Access.private,
-				level: "info",
-				generatedAtTime: iso(2000),
-			},
-			20000,
-		);
+		const [, quads] = individualAsQuads(SEQ_PATH_LABEL, aStepRecord(`${OLDER}.0.2`, 2000, { stepText: "a step of the held actuality" }), 20000);
 		await holdOnDevice(quads);
 		expect(setMany).not.toHaveBeenCalled();
 		readHeldGraph(served);
@@ -190,18 +154,7 @@ describe("what a device holds of the actualities it has read", () => {
 		await deleteActuality(await held(OLDER_ACTUALITY));
 		readActualityFeature(NEWER);
 		vi.spyOn(store, "setMany").mockRejectedValue(new DOMException("the device is full", "QuotaExceededError"));
-		const [, quads] = individualAsQuads(
-			SEQ_PATH_LABEL,
-			{
-				[SEQ_PATH_FIELD.id]: `${NEWER}.0.3`,
-				stepText: "a step nothing could hold",
-				actionStatus: "passed",
-				accessLevel: Access.private,
-				level: "info",
-				generatedAtTime: iso(30000),
-			},
-			20000,
-		);
+		const [, quads] = individualAsQuads(SEQ_PATH_LABEL, aStepRecord(`${NEWER}.0.3`, 30000, { stepText: "a step nothing could hold" }), 20000);
 		// The failure is reported rather than discarded: a development build throws it, a built page logs it and goes on reading.
 		await expect(holdOnDevice(quads)).rejects.toThrow("the device is full");
 	});

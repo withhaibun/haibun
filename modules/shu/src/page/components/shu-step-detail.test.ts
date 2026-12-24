@@ -4,6 +4,7 @@
  * step reads again, so switching steps stops the earlier read and shows the new step's data alone. The record is read from
  * the graph; the variables come from a stubbed RPC behind LiveConduit.
  */
+import { aStepRecord } from "@haibun/core/lib/test/actuality-records.js";
 import { declareGraphSpec } from "../../test/catalog-fixture.js";
 import { heldOwnRootActions, requiredActionOf } from "../controllers/registry-controller.js";
 import { manualClock, newPage, serveThePage } from "../../test/setup.js";
@@ -49,18 +50,7 @@ describe("shu-step-detail", () => {
 		if (!customElements.get("shu-spinner")) customElements.define("shu-spinner", class extends HTMLElement {});
 		// One step of the actuality feature being read: what it requested, what ran, how it went and where.
 		store = actualityStore();
-		await store.merge({
-			"@type": SEQ_PATH_LABEL,
-			id: STEP,
-			stepText: "a step",
-			called: "S.does",
-			actionStatus: "passed",
-			accessLevel: Access.private,
-			ranVia: "remote",
-			level: "info",
-			generatedAtTime: new Date(1000).toISOString(),
-			endedAtTime: new Date(1005).toISOString(),
-		});
+		await store.merge(aStepRecord(STEP, 1000, { called: "S.does", ranVia: "remote", endedAtTime: new Date(1005).toISOString() }));
 		installGraph(cachedGraphOver(store));
 		declareGraphSpec({ types: [SEQ_PATH_LABEL], rels: ACTUALITY_RELS, ui: { [SEQ_PATH_LABEL]: { component: SHU_TAG.STEP_DETAIL } } });
 		noteActualityFeature(ACTUALITY_FEATURE);
@@ -104,17 +94,9 @@ describe("shu-step-detail", () => {
 	});
 
 	it("states whether the step's contract held, as a mark and a word", async () => {
-		const contracted = {
-			"@type": SEQ_PATH_LABEL,
-			stepText: "a step",
-			called: "S.does",
-			accessLevel: Access.private,
-			level: "info",
-			generatedAtTime: new Date(1000).toISOString(),
-			contract: checkN3(CONTRACT_CHECK.requires, "", UNSERVED_RECORDS),
-		};
-		await store.merge({ ...contracted, id: `${ACTUALITY_FEATURE}.0.3`, actionStatus: "passed" });
-		await store.merge({ ...contracted, id: `${ACTUALITY_FEATURE}.0.4`, actionStatus: "failed", error: "The call is refused before its action runs" });
+		const contracted = { called: "S.does", contract: checkN3(CONTRACT_CHECK.requires, "", UNSERVED_RECORDS) };
+		await store.merge(aStepRecord(`${ACTUALITY_FEATURE}.0.3`, 1000, contracted));
+		await store.merge(aStepRecord(`${ACTUALITY_FEATURE}.0.4`, 1000, { ...contracted, actionStatus: "failed", error: "The call is refused before its action runs" }));
 		const el = document.createElement("shu-step-detail") as ShuStepDetail;
 		document.body.appendChild(el);
 		const contractOf = async (path: string) => {
@@ -159,16 +141,7 @@ describe("shu-step-detail", () => {
 	});
 
 	it("reads a running step again as the stream opens again, since the page wasn't sent the step's end, and an ended step no more", async () => {
-		const running = {
-			"@type": SEQ_PATH_LABEL,
-			id: `${ACTUALITY_FEATURE}.0.5`,
-			stepText: "a slow step",
-			actionStatus: "running",
-			accessLevel: Access.private,
-			ranVia: "remote",
-			level: "info",
-			generatedAtTime: new Date(1000).toISOString(),
-		};
+		const running = aStepRecord(`${ACTUALITY_FEATURE}.0.5`, 1000, { stepText: "a slow step", actionStatus: "running", ranVia: "remote" });
 		const ended = { ...running, actionStatus: "passed", endedAtTime: new Date(1009).toISOString() };
 		await store.merge(running);
 		const el = document.body.appendChild(document.createElement("shu-step-detail")) as ShuStepDetail;

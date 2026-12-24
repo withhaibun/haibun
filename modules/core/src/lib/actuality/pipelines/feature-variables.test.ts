@@ -1,3 +1,4 @@
+import { aStepRecord } from "../../test/actuality-records.js";
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import * as z from "zod";
 import {
@@ -11,7 +12,7 @@ import {
 } from "./feature-variables.js";
 import type { TWorld } from "../domains/world.js";
 import { TFeatureStep } from "../../steps/domains/stepper.js";
-import { HYPERMEDIA, LOG_LEVEL_INFO, Origin, RECORDED_STATUS, TRACE_SEQ_PATH, TStepValue, EVENT_TYPE } from "../../domains/protocol.js";
+import { HYPERMEDIA, Origin, TRACE_SEQ_PATH, TStepValue, EVENT_TYPE } from "../../domains/protocol.js";
 import { getDefaultWorld } from "../../test/lib.js";
 import { DOMAIN_JSON, DOMAIN_NUMBER, DOMAIN_STRING, registerDomains } from "../../domains/domains.js";
 import { Access, AccessQuery, type AccessLevel, DOMAIN_PERSISTED_TYPE, LinkRelations, NOTE_LABEL, SEQ_PATH_LABEL } from "../../domains/resources.js";
@@ -73,9 +74,8 @@ describe("FeatureVariables", () => {
 		it("removes the variables and keeps the actuality's records, so the store holds every feature's levels and steps", async () => {
 			await variables.set({ term: "foo", value: "bar", domain: DOMAIN_STRING, origin: Origin.var }, { in: "test", seq: [1], when: "test.action" });
 			const store = variables.getStore();
-			const recorded = { actionStatus: RECORDED_STATUS.completed, generatedAtTime: new Date().toISOString(), level: LOG_LEVEL_INFO, accessLevel: Access.public };
-			await store.merge({ "@type": SEQ_PATH_LABEL, id: "1-0.1.0", stepText: "a feature", actualityLevel: "feature", ...recorded });
-			await store.merge({ "@type": SEQ_PATH_LABEL, id: "1-0.1.1.1", stepText: "a step", actualityLevel: EVENT_TYPE.step, ...recorded });
+			await store.merge(aStepRecord("1-0.1.0", 0, { stepText: "a feature", actualityLevel: EVENT_TYPE.feature }));
+			await store.merge(aStepRecord("1-0.1.1.1", 0));
 			await variables.clear();
 			expect(await variables.all()).toEqual({});
 			expect(await variables.get("foo")).toBeUndefined();
@@ -577,17 +577,7 @@ describe("FeatureVariables", () => {
 
 		it("reads a field of the record a CURIE names, with a quoted id that holds dots, and refuses a field its domain doesn't declare", async () => {
 			const step = formatRecordName({ actuality: actualityFeatureOf(world.tag), path: [0, 1] });
-			await variables
-				.getStore()
-				.merge({
-					"@type": SEQ_PATH_LABEL,
-					id: step,
-					stepText: "passes",
-					actionStatus: RECORDED_STATUS.completed,
-					generatedAtTime: new Date(0).toISOString(),
-					level: LOG_LEVEL_INFO,
-					accessLevel: Access.private,
-				});
+			await variables.getStore().merge(aStepRecord(step, 0, { stepText: "passes" }));
 			expect((await variables.resolveVariable({ term: `${SEQ_PATH_LABEL}:"${step}".stepText`, origin: Origin.defined }, mockFeatureStep)).value).toBe("passes");
 			const state = async (path: string) => (await variables.resolveVariable({ term: `${SEQ_PATH_LABEL}:"${step}".${path}`, origin: Origin.defined }, mockFeatureStep)).value;
 			expect(await state("stale.invalidation"), "a record no invalidation names reads as current").toBeNull();

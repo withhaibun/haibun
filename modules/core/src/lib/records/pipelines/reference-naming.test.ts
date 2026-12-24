@@ -9,10 +9,11 @@ import { declareDomain } from "../../domains/declared-at.js";
 import { mapDefinitionsToDomains } from "../../domains/domains.js";
 import { resolveOrigin } from "../../adapters/source-files.js";
 import { OPEN_TEST_LEVELS, storeOfDomains } from "../../test/declared-types.js";
-import { Access, ACCESS_BROADEST_FIRST, LinkRelations, PersistedVertexSchema, SEQ_PATH_LABEL } from "../../domains/resources.js";
+import { Access, ACCESS_BROADEST_FIRST, LinkRelations, PersistedVertexSchema } from "../../domains/resources.js";
 import { readingDomainDefinition } from "../../domains/resource-domains.js";
 import { seqPathDomainDefinition } from "../../actuality/domains/seq-path.js";
-import { RECORDED_STATUS } from "../../domains/protocol.js";
+import { EVENT_TYPE, RECORDED_STATUS } from "../../domains/protocol.js";
+import { aStepRecord } from "../../test/actuality-records.js";
 import { REFUSAL_CAUSE, causeSaid } from "../../domains/refusal.js";
 import { SCHEMA_DESCRIPTION } from "../../domains/vocabularies.js";
 import type { TLinkVocabulary } from "../../mdld/domains/typed-links.js";
@@ -86,7 +87,7 @@ async function planRead(status: string, held: { lanes: boolean } = { lanes: fals
 	if (held.lanes) await store.merge({ "@type": DOCUMENT, id: LANES.id, text: "The lanes.", generatedAtTime: AT, accessLevel: Access.public });
 	await store.merge({ "@type": DOCUMENT, id: PLAN.id, text: PLAN_TEXT, generatedAtTime: AT, accessLevel: Access.public });
 	await runEngineWrite(() =>
-		store.merge({ "@type": SEQ_PATH_LABEL, id: FEATURE, stepText: "the plan", actionStatus: status, level: "info", generatedAtTime: AT, accessLevel: Access.public }),
+		store.merge(aStepRecord(FEATURE, Date.parse(AT), { stepText: "the plan", actionStatus: status, actualityLevel: EVENT_TYPE.feature, accessLevel: Access.public })),
 	);
 	await readTypedLinks(store, vocab, PLAN, PLAN_TEXT, AT, { document: { path: PLAN.id }, seqPath: STEP });
 	const ports: TTaskStatesPorts = directStaleRecordsPorts(store, mapDefinitionsToDomains(DOMAINS, resolveOrigin));

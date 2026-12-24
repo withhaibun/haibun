@@ -3,6 +3,7 @@
  * A step's row, as actuality's document renders it from the records a page holds: a prose line is prose, which renders as
  * markdown, and a step line is a step's row.
  */
+import { aStepRecord } from "@haibun/core/lib/test/actuality-records.js";
 import { describe, it, expect } from "vitest";
 import { generateDocumentMarkdown } from "@haibun/core/lib/domains/document-content.js";
 import { calledOf } from "@haibun/core/lib/seq-path.js";
@@ -22,16 +23,7 @@ const documentOf = (rows: TActualityRow[]): DocumentFragment => {
 	return template.content;
 };
 /** The row of a step's record: its text, and the stepper and action it called. */
-const stepRow = (i: number, stepText: string, called: string): TActualityRow =>
-	rowOfRecord(SEQ_PATH_LABEL, {
-		id: `${RUN}.0.1.${i}`,
-		stepText,
-		called,
-		actionStatus: "passed",
-		accessLevel: "private",
-		level: "info",
-		generatedAtTime: new Date(i).toISOString(),
-	});
+const stepRow = (i: number, stepText: string, called: string): TActualityRow => rowOfRecord(SEQ_PATH_LABEL, aStepRecord(`${RUN}.0.1.${i}`, i, { stepText, called }));
 
 describe("a step's row in actuality's document", () => {
 	it("names its stepper and its action apart, as actuality's event of the step does", () => {
@@ -48,7 +40,7 @@ describe("a step's row in actuality's document", () => {
 
 	it("renders a feature and a scenario once, as the heading of the line that declares each, and draws no row for the record of a level that holds its lines", () => {
 		const level = (i: number, actualityLevel: TActualityLevel, stepText: string): TActualityRow =>
-			rowOfRecord(SEQ_PATH_LABEL, { ...stepRow(i, stepText, "").record, called: undefined, actualityLevel });
+			rowOfRecord(SEQ_PATH_LABEL, aStepRecord(`${RUN}.0.1.${i}`, i, { stepText, actualityLevel }));
 		const drawn = documentOf([
 			level(1, EVENT_TYPE.actuality, "the features' folder"),
 			level(2, EVENT_TYPE.feature, "/features/permits"),

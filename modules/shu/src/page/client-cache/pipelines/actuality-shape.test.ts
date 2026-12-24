@@ -1,11 +1,9 @@
 // The shape of an actuality, drawn from counts rather than rows: a reader looking at a decade reads what a reader looking at
 // an hour does, and an actuality that grows is counted only where it has grown. Every reading states the graph it reads, so
 // these read a store made here and don't install a store.
+import { aLogMessage, aStepRecord } from "@haibun/core/lib/test/actuality-records.js";
 import { describe, it, expect } from "vitest";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
-import { LOG_MESSAGE_LABEL } from "@haibun/core/lib/domains/log-message.js";
-import { Access, SEQ_PATH_LABEL } from "@haibun/core/lib/domains/resources.js";
-import { SEQ_PATH_FIELD } from "@haibun/core/lib/seq-path.js";
 import type { TPageDensity } from "../../pipelines/read-records.js";
 import { MARK_COLOUR } from "../../derivations/status-mark.js";
 import { ofActualityFeature } from "../derivations/actuality-graph.js";
@@ -18,25 +16,13 @@ import { actualityGraphOver, actualityStore } from "../actuality-store.test-fake
 const actualityShape = (graph: TActualityGraph, { divisions }: { divisions: number }) => shapeOver(graph, { minLevel: "info", divisions });
 
 const RUN = "1700000000000-1";
-const iso = (n: number): string => new Date(n).toISOString();
 
 /** An actuality of the steps and messages given, and what was counted of it: the store is added to as an actuality adds to itself. */
 const anActuality = async (steps: Array<{ at: number; status: string }> = [], said: Array<{ at: number; level: string }> = []) => {
 	const store = actualityStore();
 	const counted: TPageDensity[] = [];
-	const addStep = async (at: number, status: string, i: number) =>
-		store.merge({
-			"@type": SEQ_PATH_LABEL,
-			id: `${RUN}.0.${i}`,
-			actuality: RUN,
-			stepText: `step ${i}`,
-			actionStatus: status,
-			level: "info",
-			generatedAtTime: iso(at),
-			accessLevel: Access.public,
-		});
-	const addSaid = async (at: number, level: string, i: number) =>
-		store.merge({ "@type": LOG_MESSAGE_LABEL, id: `${RUN}.0.${i}@${i}`, actuality: RUN, message: `said ${i}`, level, generatedAtTime: iso(at), accessLevel: Access.public });
+	const addStep = async (at: number, status: string, i: number) => store.merge(aStepRecord(`${RUN}.0.${i}`, at, { stepText: `step ${i}`, actionStatus: status }));
+	const addSaid = async (at: number, level: string, i: number) => store.merge(aLogMessage(`${RUN}.0.${i}@${i}`, at, { message: `said ${i}`, level }));
 	for (const [i, s] of steps.entries()) await addStep(s.at, s.status, i);
 	for (const [i, m] of said.entries()) await addSaid(m.at, m.level, 100 + i);
 	const over = actualityGraphOver(store);
@@ -126,17 +112,7 @@ describe("the shape of an actuality, by division", () => {
 			{ at: 3000, status: "passed" },
 		]);
 		const other = "1700000009000-2";
-		for (const at of [1500, 2000, 2500])
-			await store.merge({
-				"@type": SEQ_PATH_LABEL,
-				[SEQ_PATH_FIELD.id]: `${other}.0.${at}`,
-				[SEQ_PATH_FIELD.actuality]: other,
-				stepText: "another actuality feature's step",
-				actionStatus: "failed",
-				level: "info",
-				generatedAtTime: iso(at),
-				accessLevel: Access.public,
-			});
+		for (const at of [1500, 2000, 2500]) await store.merge(aStepRecord(`${other}.0.${at}`, at, { stepText: "another actuality feature's step", actionStatus: "failed" }));
 		const shape = actualityShape(ofActualityFeature(graph, RUN), { divisions: 3 });
 		await shape.update(3000);
 		expect(

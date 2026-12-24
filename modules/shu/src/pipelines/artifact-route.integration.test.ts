@@ -2,6 +2,7 @@
  * An artifact at its address, read over HTTP from an instance that serves: by a reader whose proof states a private read, by one whose proof
  * confines that read to an audience, and without a proof.
  */
+import { anArtifactRecord } from "@haibun/core/lib/test/actuality-records.js";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { dirname, resolve } from "node:path";
 import Haibun from "@haibun/core/steps/haibun-stepper.js";
@@ -10,8 +11,7 @@ import { READS_THE_RUNS_ARTIFACTS } from "@haibun/core/lib/domains/actions.js";
 import { artifactPathOf, artifactRootOf } from "@haibun/core/lib/domains/capture-locator.js";
 import { MEDIA_TYPE } from "@haibun/core/lib/domains/media-types.js";
 import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
-import { Access } from "@haibun/core/lib/domains/resources.js";
-import { ARTIFACT_POLICY, RUN_ARTIFACT_LABEL, artifactAddress } from "@haibun/core/lib/domains/run-artifact.js";
+import { ARTIFACT_POLICY, artifactAddress } from "@haibun/core/lib/domains/run-artifact.js";
 import { heldAuthority } from "@haibun/core/lib/domains/session-authority.js";
 import { findStepper } from "@haibun/core/lib/domains/util.js";
 import { FakeInvoker, SIGNING_AS_ITSELF, stubVerifier } from "@haibun/core/lib/test/fake-authority.js";
@@ -58,19 +58,7 @@ describe("an artifact at its address", () => {
 	});
 	/** Records an artifact of an earlier actuality at `path`. */
 	const recordEarlier = (world: TWorld, path: string) =>
-		world.shared
-			.getStore()
-			.create({
-				"@type": RUN_ARTIFACT_LABEL,
-				accessLevel: Access.private,
-				id: `${EARLIER}.${path}`,
-				actuality: EARLIER,
-				path,
-				artifactType: "html",
-				mediaType: MEDIA_TYPE.html,
-				level: "info",
-				generatedAtTime: WRITTEN,
-			});
+		world.shared.getStore().create(anArtifactRecord(`${EARLIER}.${path}`, Date.parse(WRITTEN), { path, artifactType: "html", mediaType: MEDIA_TYPE.html }));
 
 	beforeAll(async () => {
 		served = await servingInstance({

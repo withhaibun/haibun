@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 // A view reads actuality through the records it wrote. A step is one row carrying how it went and how long it took,
 // where a stream of occurrences logged those separately and a view had to pair them up; what a step logged is its own row.
+import { aLogMessage, aStepRecord } from "@haibun/core/lib/test/actuality-records.js";
 import { declareGraphSpec } from "../../../test/catalog-fixture.js";
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import type { QuadStore } from "@haibun/core/lib/quad-store.js";
@@ -19,7 +20,6 @@ import { graphActualitySource as readingAt, readActualityAt, ActualityController
 import { makeGraphActualitySource, type TGraphActualitySource } from "../pipelines/actuality-sources.js";
 import { installClock, timeCursor } from "../../root.js";
 import { endPage } from "../../adapters/page-held.js";
-import { Access } from "@haibun/core/lib/domains/access-levels.js";
 
 const iso = (n: number): string => new Date(n).toISOString();
 const RUN = "1700000000000-1";
@@ -51,52 +51,10 @@ describe("the actuality a view reads, over the records it wrote", () => {
 		});
 		declareGraphSpec({ types: [SEQ_PATH_LABEL, LOG_MESSAGE_LABEL, RUN_ARTIFACT_LABEL], rels: ACTUALITY_RELS });
 		store = actualityStore();
-		await store.merge({
-			"@type": SEQ_PATH_LABEL,
-			actuality: RUN,
-			id: `${RUN}.0.1`,
-			stepText: "a step",
-			actionStatus: "passed",
-			accessLevel: "private",
-			level: "info",
-			generatedAtTime: iso(1000),
-			endedAtTime: iso(1300),
-			recordedAtTime: iso(1300),
-		});
-		await store.merge({
-			accessLevel: Access.private,
-			"@type": LOG_MESSAGE_LABEL,
-			actuality: RUN,
-			id: `${RUN}.0.1@0`,
-			message: "it said this",
-			level: "warn",
-			generatedAtTime: iso(1100),
-			recordedAtTime: iso(1100),
-			isPartOf: `${RUN}.0.1`,
-		});
-		await store.merge({
-			accessLevel: Access.private,
-			"@type": LOG_MESSAGE_LABEL,
-			actuality: RUN,
-			id: `${RUN}.0.1@1`,
-			message: "the detail of it",
-			level: "debug",
-			generatedAtTime: iso(1200),
-			recordedAtTime: iso(1200),
-			isPartOf: `${RUN}.0.1`,
-		});
-		await store.merge({
-			"@type": SEQ_PATH_LABEL,
-			actuality: RUN,
-			id: `${RUN}.0.2`,
-			stepText: "another step",
-			actionStatus: "failed",
-			accessLevel: "private",
-			level: "info",
-			generatedAtTime: iso(1400),
-			endedAtTime: iso(1500),
-			recordedAtTime: iso(1500),
-		});
+		await store.merge(aStepRecord(`${RUN}.0.1`, 1000, { endedAtTime: iso(1300), recordedAtTime: iso(1300) }));
+		await store.merge(aLogMessage(`${RUN}.0.1@0`, 1100, { message: "it said this", level: "warn", isPartOf: `${RUN}.0.1` }));
+		await store.merge(aLogMessage(`${RUN}.0.1@1`, 1200, { message: "the detail of it", level: "debug", isPartOf: `${RUN}.0.1` }));
+		await store.merge(aStepRecord(`${RUN}.0.2`, 1400, { stepText: "another step", actionStatus: "failed", endedAtTime: iso(1500), recordedAtTime: iso(1500) }));
 		installGraph(cachedGraphOver(store));
 	});
 	afterEach(() => {
@@ -191,17 +149,7 @@ describe("the actuality a view reads, over the records it wrote", () => {
 		const began = 10000;
 		const each = 1000;
 		for (let i = 0; i < PAST_THE_WINDOW; i++) {
-			await store.merge({
-				accessLevel: Access.private,
-				"@type": LOG_MESSAGE_LABEL,
-				actuality: RUN,
-				id: `${RUN}.1.${i}@0`,
-				message: `record ${i}`,
-				level: "info",
-				generatedAtTime: iso(began + i * each),
-				recordedAtTime: iso(began + i * each),
-				isPartOf: `${RUN}.0.1`,
-			});
+			await store.merge(aLogMessage(`${RUN}.1.${i}@0`, began + i * each, { message: `record ${i}`, isPartOf: `${RUN}.0.1` }));
 		}
 		const source = graphActualitySource("info", size);
 		await source.ready();
@@ -225,17 +173,7 @@ describe("the actuality a view reads, over the records it wrote", () => {
 		const source = graphActualitySource("debug");
 		await source.ready();
 		expect(source.count()).toBe(4);
-		await store.merge({
-			"@type": SEQ_PATH_LABEL,
-			actuality: RUN,
-			id: `${RUN}.0.3`,
-			stepText: "a later step",
-			actionStatus: "passed",
-			accessLevel: "private",
-			level: "info",
-			generatedAtTime: iso(1600),
-			recordedAtTime: iso(1600),
-		});
+		await store.merge(aStepRecord(`${RUN}.0.3`, 1600, { stepText: "a later step" }));
 		const first = source.rowAt(0);
 		await source.readAt(undefined);
 		await new Promise((r) => setTimeout(r, 0));
@@ -259,32 +197,11 @@ describe("the actuality a view reads, over the records it wrote", () => {
 	});
 
 	it("reads a step again while it is still running, so its row shows how it went once it ends", async () => {
-		await store.merge({
-			"@type": SEQ_PATH_LABEL,
-			actuality: RUN,
-			id: `${RUN}.0.3`,
-			stepText: "a running step",
-			actionStatus: "running",
-			accessLevel: "private",
-			level: "info",
-			generatedAtTime: iso(1700),
-			recordedAtTime: iso(1700),
-		});
+		await store.merge(aStepRecord(`${RUN}.0.3`, 1700, { stepText: "a running step", actionStatus: "running" }));
 		const source = graphActualitySource("debug");
 		await source.ready();
 		expect(source.rowAt(4)).toMatchObject({ in: "a running step", status: "running" });
-		await store.merge({
-			"@type": SEQ_PATH_LABEL,
-			actuality: RUN,
-			id: `${RUN}.0.3`,
-			stepText: "a running step",
-			actionStatus: "passed",
-			accessLevel: "private",
-			level: "info",
-			generatedAtTime: iso(1700),
-			endedAtTime: iso(1800),
-			recordedAtTime: iso(1800),
-		});
+		await store.merge(aStepRecord(`${RUN}.0.3`, 1700, { stepText: "a running step", endedAtTime: iso(1800), recordedAtTime: iso(1800) }));
 		await source.readAt(undefined);
 		await new Promise((r) => setTimeout(r, 0));
 		expect(source.count(), "the step it already held, now ended, rather than a second row for it").toBe(5);
@@ -295,17 +212,7 @@ describe("the actuality a view reads, over the records it wrote", () => {
 		const source = graphActualitySource("debug");
 		await source.ready();
 		expect(source.count()).toBe(4);
-		await store.merge({
-			"@type": SEQ_PATH_LABEL,
-			actuality: RUN,
-			id: `${RUN}.0.3`,
-			stepText: "a step nobody was told about",
-			actionStatus: "passed",
-			accessLevel: "private",
-			level: "info",
-			generatedAtTime: iso(1600),
-			recordedAtTime: iso(1600),
-		});
+		await store.merge(aStepRecord(`${RUN}.0.3`, 1600, { stepText: "a step nobody was told about" }));
 		handle.eventStream.disconnect();
 		handle.eventStream.reconnect();
 		await time.turn();

@@ -1,3 +1,4 @@
+import { aStepRecord } from "../../test/actuality-records.js";
 import { describe, it, expect } from "vitest";
 import {
 	SEQ_PATH_EDGE,
@@ -107,7 +108,7 @@ describe("a step's verdict", () => {
 	});
 
 	it("accepts every verdict and rejects any other value", () => {
-		const record = { id: "0.1", stepText: "a step", actionStatus: "passed", accessLevel: "private", level: "info", generatedAtTime: "now" };
+		const record = aStepRecord("1700000000000-1.0.1", 0);
 		for (const verdict of Object.values(VERDICT)) expect(SeqPathSchema.safeParse({ ...record, verdict }).success, verdict).toBe(true);
 		expect(SeqPathSchema.safeParse({ ...record, verdict: "invented" }).success).toBe(false);
 	});
@@ -164,21 +165,17 @@ describe("what a step offers as a filter", () => {
 });
 
 describe("a step's line", () => {
-	const STEP = {
-		id: "1700000000000-1.0.1",
-		stepText: "the gate checks the ticket",
-		called: "GateStepper.check",
-		actionStatus: RECORDED_STATUS.completed,
-		accessLevel: "private",
-		level: "info",
-		generatedAtTime: "2026-01-01T00:00:00.000Z",
+	const LINE = { stepText: "the gate checks the ticket", called: "GateStepper.check" };
+	const BEGAN = Date.parse("2026-01-01T00:00:00.000Z");
+	const STEP = aStepRecord("1700000000000-1.0.1", BEGAN, {
+		...LINE,
 		endedAtTime: "2026-01-01T00:00:00.250Z",
 		ranVia: "remote",
 		ranOn: "https://gate.example",
 		capabilityAction: "Check:ticket",
 		allowedAction: "Check:ticket",
 		performedBy: "did:example:gate",
-	};
+	});
 
 	it("states the step's words, outcome, times, dispatch and action", () => {
 		expect(stepLine(STEP)).toEqual({
@@ -194,8 +191,7 @@ describe("a step's line", () => {
 	});
 
 	it("leaves out the end, dispatch and action a running step without a capability doesn't state", () => {
-		const { endedAtTime, ranVia, ranOn, capabilityAction, allowedAction, performedBy, ...running } = { ...STEP, actionStatus: RECORDED_STATUS.running };
-		const line = stepLine(running);
+		const line = stepLine(aStepRecord("1700000000000-1.0.1", BEGAN, { ...LINE, actionStatus: RECORDED_STATUS.running }));
 		expect(line.ended).toBeUndefined();
 		expect(line.tookMs).toBeUndefined();
 		expect(line.dispatch).toBeUndefined();

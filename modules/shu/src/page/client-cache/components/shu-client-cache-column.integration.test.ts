@@ -2,6 +2,7 @@
 // The client cache view is THE reading of what the page holds of an actuality: each source's extent, the rows it holds and the
 // cursor's row in it, the live stream by level, and the actualities this device holds; every value under its own test
 // id, so a feature reads what the page holds from here with the generic steps. It doesn't make a source of its own.
+import { aStepRecord } from "@haibun/core/lib/test/actuality-records.js";
 import { declareGraphSpec, declareRegistry, GRAPH_READ_STEPS } from "../../../test/catalog-fixture.js";
 import { buildConcernCatalog } from "@haibun/core/lib/domains/hypermedia.js";
 import { mapDefinitionsToDomains } from "@haibun/core/lib/domains/domains.js";
@@ -59,24 +60,11 @@ vi.mock("../controllers/held-actualities-controller.js", async (importOriginal) 
 const flush = (): Promise<void> => new Promise((r) => setTimeout(r, 30));
 /** Long enough for what the device holds to have been read again after a change. */
 const settle = (): Promise<void> => new Promise((r) => setTimeout(r, 600));
-const iso = (n: number): string => new Date(n).toISOString();
 const RUN = "1700000000000-1";
 const EARLIER = "1600000000000-1";
 /** The row of the actuality whose feature is `feature`, or the value or control `part` of the row. */
 const actualityTarget = (feature: string, part?: string): string =>
 	SHU_TARGETS["client-cache-actuality"](part === undefined ? actualityOf(feature) : `${actualityOf(feature)}-${part}`);
-
-/** A step of an actuality feature, as its record. */
-const step = (actualityFeature: string, i: number, over: Record<string, unknown> = {}): Record<string, unknown> => ({
-	id: `${actualityFeature}.0.${i}`,
-	stepText: `step ${i}`,
-	called: "TestStepper.aStep",
-	actionStatus: "passed",
-	accessLevel: "private",
-	level: "info",
-	generatedAtTime: iso(1000 + i),
-	...over,
-});
 
 describe("the client cache view", () => {
 	let handle: TShuTestHandle;
@@ -91,13 +79,9 @@ describe("the client cache view", () => {
 		clearStoredFields(SHU_TAG.CLIENT_CACHE_COLUMN);
 		// The actuality feature being recorded, and an earlier actuality's this device still holds, each named by the feature it ran.
 		const store = actualityStore();
-		await store.merge({
-			accessLevel: Access.private,
-			"@type": SEQ_PATH_LABEL,
-			...step(EARLIER, 0, { stepText: "An earlier actuality", actualityLevel: EVENT_TYPE.feature, generatedAtTime: iso(500) }),
-		});
-		await store.merge({ accessLevel: Access.private, "@type": SEQ_PATH_LABEL, ...step(RUN, 0, { stepText: "The actuality being recorded", actualityLevel: EVENT_TYPE.feature }) });
-		for (let i = 1; i < STEPS; i++) await store.merge({ accessLevel: Access.private, "@type": SEQ_PATH_LABEL, ...step(RUN, i) });
+		await store.merge(aStepRecord(`${EARLIER}.0.0`, 500, { stepText: "An earlier actuality", actualityLevel: EVENT_TYPE.feature }));
+		await store.merge(aStepRecord(`${RUN}.0.0`, 1000, { stepText: "The actuality being recorded", actualityLevel: EVENT_TYPE.feature }));
+		for (let i = 1; i < STEPS; i++) await store.merge(aStepRecord(`${RUN}.0.${i}`, 1000 + i, { stepText: `step ${i}` }));
 		installGraph(cachedGraphOver(store));
 	});
 	afterEach(() => {

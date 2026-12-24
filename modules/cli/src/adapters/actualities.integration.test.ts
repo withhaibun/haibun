@@ -1,4 +1,5 @@
 // Tests the actualities file: a group's last actuality against the state of its dependencies, and how long each feature took.
+import { aStepRecord } from "@haibun/core/lib/test/actuality-records.js";
 import { testTempDir } from "@haibun/core/lib/test/temp-dir.js";
 import { describe, it, expect, vi } from "vitest";
 import { execFileSync } from "node:child_process";
@@ -16,7 +17,6 @@ import { obscuredText } from "@haibun/core/lib/steps/derivations/obscured.js";
 import { OBSCURED_VALUE } from "@haibun/core/lib/steps/domains/secrets.js";
 import { FEATURE_SOURCE, digestFields } from "@haibun/core/lib/domains/digest.js";
 import { CAUSE } from "@haibun/core/lib/actuality/domains/feature-trace.js";
-import { Access } from "@haibun/core/lib/domains/access-levels.js";
 import type { TStepRecord } from "@haibun/core/lib/actuality/derivations/step-records.js";
 import { outcomeOf, planOf } from "../pipelines/plan-features.js";
 import {
@@ -53,17 +53,8 @@ function aGroup(): { dir: string; config: string } {
 }
 const specl = { steppers: [] };
 /** A level's record as moveActuality writes it, begun at 0 and ended after `ms`. */
-const level = (actualityLevel: string, id: string, stepText: string, status: string, ms: number, stated: Record<string, unknown> = {}) => ({
-	id,
-	stepText,
-	actionStatus: status,
-	accessLevel: Access.private,
-	level: "info",
-	actualityLevel,
-	generatedAtTime: new Date(0).toISOString(),
-	endedAtTime: new Date(ms).toISOString(),
-	...stated,
-});
+const level = (actualityLevel: string, id: string, stepText: string, actionStatus: string, ms: number, stated: Record<string, unknown> = {}) =>
+	aStepRecord(id, 0, { stepText, actionStatus, actualityLevel, endedAtTime: new Date(ms).toISOString(), ...stated });
 /** Records an actuality of features in the actualities file, each by its path and how long it took and reading each source `v` read, whose
  *  own record states the digests `v` read. */
 function recordFeatures(v: TVerification, status: string, features: Record<string, number>, featureStatus = status, left: string[] = []) {

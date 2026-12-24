@@ -68,8 +68,8 @@ export const RunArtifactSchema = PersistedVertexSchema.extend({
 	[RUN_ARTIFACT_FIELD.mediaType]: z.string(),
 	[RUN_ARTIFACT_FIELD.level]: z.enum(HAIBUN_LOG_LEVELS),
 	[RUN_ARTIFACT_FIELD.generatedAtTime]: z.string(),
-	[RUN_ARTIFACT_FIELD.actuality]: z.string().optional(),
-	[RUN_ARTIFACT_FIELD.recordedAtTime]: z.string().optional(),
+	[RUN_ARTIFACT_FIELD.actuality]: z.string(),
+	[RUN_ARTIFACT_FIELD.recordedAtTime]: z.string(),
 	/** The id of the record of the step that produced the artifact, beside which a store writes the edge to that record. */
 	[RUN_ARTIFACT_EDGE.isPartOf]: z.string().optional(),
 });

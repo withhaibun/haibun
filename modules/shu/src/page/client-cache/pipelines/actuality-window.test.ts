@@ -1,20 +1,16 @@
 // Reading an actuality is a query over the records it wrote: a step and what it logged while it ran. What a reader is shown is
 // a window of a stated size around where they are, so looking takes the same whether actuality has lasted an hour or a
 // decade. These pin the place of a window, what it holds and how a level narrows it.
+import { aLogMessage, aStepRecord, anArtifactRecord } from "@haibun/core/lib/test/actuality-records.js";
 import { describe, it, expect } from "vitest";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
 import { MAX_PAGE_ROWS } from "@haibun/core/lib/domains/hypermedia.js";
 import type { QuadStore } from "@haibun/core/lib/quad-store.js";
-import { LOG_MESSAGE_LABEL } from "@haibun/core/lib/domains/log-message.js";
-import { MEDIA_TYPE } from "@haibun/core/lib/domains/media-types.js";
-import { RUN_ARTIFACT_LABEL } from "@haibun/core/lib/domains/run-artifact.js";
-import { SEQ_PATH_LABEL } from "@haibun/core/lib/domains/resources.js";
 import type { THaibunLogLevel } from "@haibun/core/lib/domains/protocol.js";
 import { actualityWindow } from "./actuality-window.js";
 import { producedUnderSteps, type TActualityRow } from "../derivations/actuality-rows.js";
 import type { TActualityGraph } from "../ports.js";
 import { actualityGraphOver, actualityStore } from "../actuality-store.test-fake.js";
-import { Access } from "@haibun/core/lib/domains/access-levels.js";
 
 const RUN = "1700000000000-1";
 
@@ -27,27 +23,8 @@ const iso = (n: number): string => new Date(n).toISOString();
 async function anActualityOf(steps: number, saying: string = "info"): Promise<QuadStore> {
 	const store = actualityStore();
 	for (let i = 0; i < steps; i++) {
-		await store.merge({
-			"@type": SEQ_PATH_LABEL,
-			id: `${RUN}.0.${i}`,
-			stepText: `step ${i}`,
-			actionStatus: "passed",
-			accessLevel: "private",
-			level: "info",
-			generatedAtTime: iso(1000 + i * 2),
-			endedAtTime: iso(1001 + i * 2),
-			recordedAtTime: iso(1001 + i * 2),
-		});
-		await store.merge({
-			accessLevel: Access.private,
-			"@type": LOG_MESSAGE_LABEL,
-			id: `${RUN}.0.${i}@${i}`,
-			message: `said ${i}`,
-			level: saying,
-			generatedAtTime: iso(1001 + i * 2),
-			recordedAtTime: iso(1001 + i * 2),
-			isPartOf: `${RUN}.0.${i}`,
-		});
+		await store.merge(aStepRecord(`${RUN}.0.${i}`, 1000 + i * 2, { stepText: `step ${i}`, endedAtTime: iso(1001 + i * 2), recordedAtTime: iso(1001 + i * 2) }));
+		await store.merge(aLogMessage(`${RUN}.0.${i}@${i}`, 1001 + i * 2, { message: `said ${i}`, level: saying, isPartOf: `${RUN}.0.${i}` }));
 	}
 	return store;
 }
@@ -121,16 +98,7 @@ describe("the order an actuality put its records in", () => {
 	it("puts the records of one instant in the order actuality made them", async () => {
 		const store = actualityStore();
 		// Written newest first, as a store reading the newest of an actuality returns them, and all within one millisecond.
-		for (const i of [30, 29, 28, 27, 26])
-			await store.merge({
-				"@type": SEQ_PATH_LABEL,
-				id: `${RUN}.0.${i}`,
-				stepText: `step ${i}`,
-				actionStatus: "passed",
-				accessLevel: "private",
-				level: "info",
-				generatedAtTime: iso(1000),
-			});
+		for (const i of [30, 29, 28, 27, 26]) await store.merge(aStepRecord(`${RUN}.0.${i}`, 1000, { stepText: `step ${i}` }));
 		const graph = actualityGraphOver(store);
 		const window = await windowOn(graph, { size: 10 });
 		expect(
@@ -145,25 +113,8 @@ describe("what an actuality reports outside every step", () => {
 	// statement must not name the actuality feature a window shows, or a reader watching a step fail loses what they were reading.
 	it("keeps the actuality it is read with, rather than emptying the window", async () => {
 		const store = actualityStore();
-		const actualityFeature = RUN;
-		for (const i of [1, 2, 3])
-			await store.merge({
-				"@type": SEQ_PATH_LABEL,
-				id: `${actualityFeature}.0.${i}`,
-				stepText: `step ${i}`,
-				actionStatus: "passed",
-				accessLevel: "private",
-				level: "info",
-				generatedAtTime: iso(1000 + i),
-			});
-		await store.merge({
-			accessLevel: Access.private,
-			"@type": LOG_MESSAGE_LABEL,
-			id: `${actualityFeature}.log.1700000009999`,
-			message: 'create: "ee" is not a declared type',
-			level: "error",
-			generatedAtTime: iso(1010),
-		});
+		for (const i of [1, 2, 3]) await store.merge(aStepRecord(`${RUN}.0.${i}`, 1000 + i, { stepText: `step ${i}` }));
+		await store.merge(aLogMessage(`${RUN}@0`, 1010, { message: 'create: "ee" is not a declared type', level: "error" }));
 		const graph = actualityGraphOver(store);
 		const window = await windowOn(graph, { size: 10 });
 		expect(
@@ -171,48 +122,14 @@ describe("what an actuality reports outside every step", () => {
 			"actuality's steps, and what it logged about the one that failed",
 		).toEqual(["step 1", "step 2", "step 3", 'create: "ee" is not a declared type']);
 	});
-
-	it("is read even when it doesn't name an actuality feature", async () => {
-		const store = actualityStore();
-		await store.merge({
-			"@type": SEQ_PATH_LABEL,
-			id: "1700000000000-1.0.1",
-			stepText: "a step",
-			actionStatus: "passed",
-			accessLevel: "private",
-			level: "info",
-			generatedAtTime: iso(1000),
-		});
-		await store.merge({
-			accessLevel: Access.private,
-			"@type": LOG_MESSAGE_LABEL,
-			id: "log.1700000009999",
-			message: "said by nothing in particular",
-			level: "warn",
-			generatedAtTime: iso(1010),
-		});
-		const graph = actualityGraphOver(store);
-		const window = await windowOn(graph, { size: 10 });
-		expect(window.rows.map((r) => r.text)).toEqual(["a step", "said by nothing in particular"]);
-	});
 });
 
 describe("following an actuality that is still happening", () => {
 	// A view holding the window reads only what was recorded since the newest recording it holds. Reading the whole
 	// window again to find a few new records is what makes following a long actuality take as long as its whole length.
 	const step = (store: QuadStore, i: number, at: number, recordedAt: number, more: Record<string, unknown> = {}) =>
-		store.merge({
-			"@type": SEQ_PATH_LABEL,
-			id: `${RUN}.0.${i}`,
-			stepText: `step ${i}`,
-			actionStatus: "passed",
-			accessLevel: "private",
-			level: "info",
-			generatedAtTime: iso(at),
-			recordedAtTime: iso(recordedAt),
-			...more,
-		});
-	const newestRecording = (rows: TActualityRow[]) => Math.max(...rows.map((r) => r.recordedAt ?? 0));
+		store.merge(aStepRecord(`${RUN}.0.${i}`, at, { stepText: `step ${i}`, recordedAtTime: iso(recordedAt), ...more }));
+	const newestRecording = (rows: TActualityRow[]) => Math.max(...rows.map((r) => r.recordedAt));
 
 	it("reads what was recorded since the last read, and doesn't read a record from before it", async () => {
 		const store = actualityStore();
@@ -238,16 +155,7 @@ describe("following an actuality that is still happening", () => {
 		const graph = actualityGraphOver(store);
 		const first = await windowOn(graph, { size: 10 });
 		expect(first.rows.map((r) => r.text)).toEqual(["step 1", "step 2"]);
-		await store.merge({
-			accessLevel: Access.private,
-			"@type": LOG_MESSAGE_LABEL,
-			id: `${RUN}.0.1@0`,
-			message: "said during step 1, recorded late",
-			level: "info",
-			generatedAtTime: iso(1002),
-			recordedAtTime: iso(1006),
-			isPartOf: `${RUN}.0.1`,
-		});
+		await store.merge(aLogMessage(`${RUN}.0.1@0`, 1002, { message: "said during step 1, recorded late", recordedAtTime: iso(1006), isPartOf: `${RUN}.0.1` }));
 		const since = await windowOn(graph, { size: 10, since: newestRecording(first.rows) });
 		expect(since.rows.map((r) => r.text)).toEqual(["said during step 1, recorded late", "step 2"]);
 	});
@@ -270,29 +178,8 @@ describe("following an actuality that is still happening", () => {
 	it("names the step whose row carries what it produced, and keeps the produced row for the views that place it", async () => {
 		const store = actualityStore();
 		await step(store, 1, 1000, 1002, { stepText: "a step of the feature" });
-		await store.merge({
-			"@type": SEQ_PATH_LABEL,
-			id: `${RUN}.0.1.-1`,
-			isPartOf: `${RUN}.0.1`,
-			stepText: "take a screenshot",
-			actionStatus: "passed",
-			accessLevel: "private",
-			level: "trace",
-			generatedAtTime: iso(1001),
-			recordedAtTime: iso(1001),
-		});
-		await store.merge({
-			accessLevel: Access.private,
-			"@type": RUN_ARTIFACT_LABEL,
-			id: `${RUN}.0.1.-1@0`,
-			isPartOf: `${RUN}.0.1.-1`,
-			artifactType: "image",
-			path: "./image/shot.png",
-			mediaType: MEDIA_TYPE.png,
-			level: "trace",
-			generatedAtTime: iso(1001),
-			recordedAtTime: iso(1001),
-		});
+		await store.merge(aStepRecord(`${RUN}.0.1.-1`, 1001, { isPartOf: `${RUN}.0.1`, stepText: "take a screenshot", level: "trace" }));
+		await store.merge(anArtifactRecord(`${RUN}.0.1.-1@0`, 1001, { isPartOf: `${RUN}.0.1.-1`, path: "./image/shot.png", level: "trace" }));
 		// The claim is made where a window is assembled from what more than one read returned, so this reads a window.
 		const window = await windowOn(actualityGraphOver(store), { size: 10 });
 		producedUnderSteps(window.rows);
@@ -309,29 +196,8 @@ describe("following an actuality that is still happening", () => {
 		/** A hidden substep of the ensure at `index`, logging at `level`, which saved an image at `path`. */
 		const substepWithImage = async (store: QuadStore, index: number, level: string, path: string) => {
 			const id = `${RUN}.0.${ENSURE}.${index}`;
-			await store.merge({
-				"@type": SEQ_PATH_LABEL,
-				id,
-				isPartOf: `${RUN}.0.${ENSURE}`,
-				stepText: `substep ${index}`,
-				actionStatus: "passed",
-				accessLevel: "private",
-				level,
-				generatedAtTime: iso(1001),
-				recordedAtTime: iso(1001),
-			});
-			await store.merge({
-				accessLevel: Access.private,
-				"@type": RUN_ARTIFACT_LABEL,
-				id: `${id}@0`,
-				isPartOf: id,
-				artifactType: "image",
-				path,
-				mediaType: MEDIA_TYPE.png,
-				level: "info",
-				generatedAtTime: iso(1001),
-				recordedAtTime: iso(1001),
-			});
+			await store.merge(aStepRecord(id, 1001, { isPartOf: `${RUN}.0.${ENSURE}`, stepText: `substep ${index}`, level }));
+			await store.merge(anArtifactRecord(`${id}@0`, 1001, { isPartOf: id, path }));
 		};
 		/** The paths each step row of the window shows, after the substeps at `level` saved `paths`. */
 		const shownOf = async (level: string, paths: [string, string]) => {
@@ -364,17 +230,7 @@ describe("following an actuality that is still happening", () => {
 	it("leaves out the steps run to carry other steps out, and reads them when a reader asks for them", async () => {
 		const store = actualityStore();
 		await step(store, 1, 1000, 1002, { stepText: "a step of the feature" });
-		await store.merge({
-			"@type": SEQ_PATH_LABEL,
-			id: `${RUN}.0.1.-1`,
-			isPartOf: `${RUN}.0.1`,
-			stepText: "take a screenshot",
-			actionStatus: "passed",
-			accessLevel: "private",
-			level: "trace",
-			generatedAtTime: iso(1001),
-			recordedAtTime: iso(1001),
-		});
+		await store.merge(aStepRecord(`${RUN}.0.1.-1`, 1001, { isPartOf: `${RUN}.0.1`, stepText: "take a screenshot", level: "trace" }));
 		const graph = actualityGraphOver(store);
 		expect(
 			(await windowOn(graph, { size: 10 })).rows.map((r) => r.text),
