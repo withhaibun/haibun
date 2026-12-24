@@ -74,11 +74,6 @@
 					"default": "",
 					"description": "Working directory for the Haibun LSP server process"
 				},
-				"haibun.cliPath": {
-					"type": "string",
-					"default": "",
-					"description": "Path to the Haibun CLI entry point (cli.js). Leave empty to auto-detect."
-				},
 				"haibun.mcpEnabled": {
 					"type": "boolean",
 					"default": false,
@@ -88,11 +83,6 @@
 					"type": "number",
 					"default": 8765,
 					"description": "Port for the MCP server"
-				},
-				"haibun.mcpAccessToken": {
-					"type": "string",
-					"default": "",
-					"description": "Access token for MCP authentication (optional)"
 				}
 			}
 		}

@@ -164,6 +164,18 @@ describeRepositoryRules({
 	envReaders: ["modules/cli/src/cli.ts", "modules/core/src/lib/actuality/domains/held-module-options.ts", "modules/tooling/src/adapters/bundles.ts"],
 });
 
+/** A setting of the editor's extension that its code doesn't read has no effect, and one its code reads without declaring it isn't offered to the reader. */
+describe("the settings of the editor's extension", () => {
+	const EXTENSION = join(REPOSITORY, "vscode-extension");
+	const READ = /\.get<[^>]+>\("([^"]+)"\)/g;
+	it("are those its code reads", () => {
+		const { contributes } = JSON.parse(readFileSync(join(EXTENSION, "package.json"), "utf8"));
+		const text = readdirSync(join(EXTENSION, "src")).map((file) => readFileSync(join(EXTENSION, "src", file), "utf8"));
+		const read = new Set(text.flatMap((source) => [...source.matchAll(READ)].map(([, setting]) => `haibun.${setting}`)));
+		expect(Object.keys(contributes.configuration.properties).sort()).toEqual([...read].sort());
+	});
+});
+
 /** Hover text is the browser's own, from an element's `title`: a box the page draws on hover covers the controls under it. */
 describe("the page draws no hover text of its own", () => {
 	const DRAWN = /roleOf\("tooltip"\)|role="tooltip"|:hover[^{}]*\{[^}]*\bdisplay:\s*(block|flex|grid|inline)/;

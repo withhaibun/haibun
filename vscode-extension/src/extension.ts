@@ -2,7 +2,7 @@ import * as path from "path";
 import * as fs from "fs";
 import { ExtensionContext, workspace, window, commands, StatusBarItem, StatusBarAlignment, OutputChannel, ConfigurationChangeEvent } from "vscode";
 import { LanguageClient, LanguageClientOptions, ServerOptions, TransportKind, State } from "vscode-languageclient/node";
-import { HaibunConfigurationTreeProvider, HaibunConfig, registerConfigCommands, WorkspaceInfo } from "./HaibunConfigurationPanel";
+import { HaibunConfigurationTreeProvider, mcpConfigured, registerConfigCommands, WorkspaceInfo } from "./HaibunConfigurationPanel";
 
 const VERSION = "0.1.90";
 
@@ -31,8 +31,7 @@ export function activate(context: ExtensionContext) {
 	outputChannel.appendLine(`[Haibun] Extension v${VERSION} activating...`);
 
 	// Register Configuration Provider
-	configProvider = new HaibunConfigurationTreeProvider();
-	configProvider.setExtensionPath(context.extensionPath, VERSION);
+	configProvider = new HaibunConfigurationTreeProvider(VERSION);
 
 	// Create TreeView and link it for reveal functionality
 	const treeView = window.createTreeView("haibun.configurationView", { treeDataProvider: configProvider });
@@ -50,16 +49,6 @@ export function activate(context: ExtensionContext) {
 			commands.executeCommand("haibun.configurationView.focus");
 			configProvider.refresh();
 			revealCurrentFile();
-		}),
-	);
-
-	context.subscriptions.push(
-		commands.registerCommand("haibun.applyConfiguration", async (data: HaibunConfig) => {
-			const config = workspace.getConfiguration("haibun");
-			await config.update("bases", data.bases, false);
-			await config.update("configFile", data.configFile, false);
-			await config.update("cwd", data.cwd, false);
-			window.showInformationMessage("Haibun Configuration Saved");
 		}),
 	);
 
@@ -179,10 +168,9 @@ async function startClient(context: ExtensionContext) {
 	// PREPARE ENVIRONMENT
 	// The language server stays after its feature ends, until the editor stops it.
 	const env: NodeJS.ProcessEnv = { ...process.env, HAIBUN_STAY: "always" };
-	const mcpEnabled = config.get<boolean>("mcpEnabled") ?? false;
+	const { mcpEnabled, mcpPort } = mcpConfigured();
 
 	if (mcpEnabled) {
-		const mcpPort = config.get<number>("mcpPort") ?? 8765;
 		env["HAIBUN_O_WEBSERVERSTEPPER_PORT"] = String(mcpPort);
 		configProvider.setMcpStatus("starting");
 	} else {
@@ -197,7 +185,6 @@ async function startClient(context: ExtensionContext) {
 		steppersToAdd.add("@haibun/web-server-hono/mcp-stepper");
 	}
 
-	const userConfigSteppers: string[] = [];
 	if (userConfigFile) {
 		const configPath = path.isAbsolute(userConfigFile) ? userConfigFile : path.resolve(effectiveCwd, userConfigFile);
 		if (fs.existsSync(configPath)) {
@@ -235,21 +222,13 @@ async function startClient(context: ExtensionContext) {
 		steppersToAdd.delete(s);
 	}
 
-	// Final filter to ensure the arguments don't include monitor steppers (defensive)
-	const withSteppers = Array.from(steppersToAdd).filter((s: string) => !s.trim().startsWith("@haibun/monitor-"));
+	const withSteppers = [...steppersToAdd];
 	const args = [cliPath, safeBase, "serve-lsp"];
 	if (withSteppers.length > 0) {
 		args.push("--with-steppers", withSteppers.join(","));
 		outputChannel.appendLine(`[Haibun] Adding steppers: ${withSteppers.join(", ")}`);
 	}
-
-	// Calculate explicit lists for UI (also filter monitors for display)
-	const bundledList = Array.from(new Set([...bundledSteppers, ...steppersToAdd]))
-		.filter((s: string) => !s.startsWith("@haibun/monitor-"))
-		.sort();
-	const configuredList = userConfigSteppers.sort();
-
-	configProvider.setSteppers(bundledList, configuredList);
+	configProvider.setSteppers([...bundledSteppers, ...withSteppers].sort());
 
 	outputChannel.appendLine(`[Haibun] Starting: node ${args.join(" ")}`);
 

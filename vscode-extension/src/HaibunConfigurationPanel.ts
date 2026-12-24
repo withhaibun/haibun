@@ -2,11 +2,13 @@ import * as vscode from "vscode";
 import * as path from "path";
 import * as fs from "fs";
 
-// Shared config interface
-export interface HaibunConfig {
-	bases: string[];
-	configFile: string;
-	cwd: string;
+/** The settings of the MCP endpoint the language server serves. */
+type TMcpConfig = { mcpEnabled: boolean; mcpPort: number };
+
+/** Returns the settings of the MCP endpoint, as the workspace states them. */
+export function mcpConfigured(): TMcpConfig {
+	const config = vscode.workspace.getConfiguration("haibun");
+	return { mcpEnabled: config.get<boolean>("mcpEnabled") ?? false, mcpPort: config.get<number>("mcpPort") ?? 8765 };
 }
 
 interface DirNode {
@@ -37,8 +39,7 @@ export class HaibunConfigurationTreeProvider implements vscode.TreeDataProvider<
 
 	private _workspaceInfo: WorkspaceInfo = {};
 	private _bases: BaseEntry[] = [];
-	private _configuredSteppers: string[] = [];
-	private _bundledSteppers: string[] = [];
+	private _steppers: string[] = [];
 	private _featureCount = 0;
 	private _treeView?: vscode.TreeView<TreeNode>;
 
@@ -46,14 +47,12 @@ export class HaibunConfigurationTreeProvider implements vscode.TreeDataProvider<
 		this._treeView = view;
 	}
 
-	setSteppers(bundled: string[], configured: string[]): void {
-		this._bundledSteppers = bundled;
-		this._configuredSteppers = configured;
+	/** Shows the steppers the language server loads. */
+	setSteppers(steppers: string[]): void {
+		this._steppers = steppers;
 		this.refresh();
 	}
 	private _backgroundCount = 0;
-	private _extensionPath: string = "";
-	private _version: string = "";
 	private _errorMessage: string = "";
 	private _errorAction: string = "";
 
@@ -64,7 +63,7 @@ export class HaibunConfigurationTreeProvider implements vscode.TreeDataProvider<
 	private _mcpStatusMessage: string = "";
 	private _checkInterval: NodeJS.Timeout | undefined;
 
-	constructor() {
+	constructor(private readonly _version: string) {
 		this._checkInterval = setInterval(() => this.checkMcpHealth(), 5000);
 	}
 
@@ -74,22 +73,15 @@ export class HaibunConfigurationTreeProvider implements vscode.TreeDataProvider<
 
 	async checkMcpHealth() {
 		if (this._mcpStatus === "disabled") return;
-		const config = this._readConfig();
-		if (!config?.mcpEnabled) return;
-		const port = config.mcpPort || 8128; // Default if missing
-		const token = config.mcpToken;
-
-		if (!token) {
-			this.setMcpStatus("error", "Missing Token");
-			return;
-		}
+		const { mcpEnabled, mcpPort: port } = mcpConfigured();
+		if (!mcpEnabled) return;
 
 		try {
 			const url = `http://localhost:${port}/mcp`;
 			// Manual JSON-RPC 2.0 Initialize
 			const response = await fetch(url, {
 				method: "POST",
-				headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}`, Accept: "application/json, text/event-stream" },
+				headers: { "Content-Type": "application/json", Accept: "application/json, text/event-stream" },
 				body: JSON.stringify({
 					jsonrpc: "2.0",
 					id: 1,
@@ -119,11 +111,6 @@ export class HaibunConfigurationTreeProvider implements vscode.TreeDataProvider<
 		}
 	}
 
-	private _readConfig(): { mcpEnabled: boolean; mcpPort: number; mcpToken: string } | undefined {
-		const config = vscode.workspace.getConfiguration("haibun");
-		return { mcpEnabled: config.get<boolean>("mcpEnabled") ?? false, mcpPort: config.get<number>("mcpPort") ?? 8765, mcpToken: config.get<string>("mcpAccessToken") || "" };
-	}
-
 	// For reveal support - cache nodes by file path
 	private _nodesByPath: Map<string, TreeNode> = new Map();
 	private _parentMap: Map<TreeNode, TreeNode | undefined> = new Map();
@@ -133,25 +120,6 @@ export class HaibunConfigurationTreeProvider implements vscode.TreeDataProvider<
 	private _sectionNodeCache: Map<string, TreeNode> = new Map();
 	// Cache base nodes by name
 	private _baseNodeCache: Map<string, TreeNode> = new Map();
-
-	setExtensionPath(extensionPath: string, version: string): void {
-		this._extensionPath = extensionPath;
-		this._version = version;
-		this._loadBundledSteppers();
-	}
-
-	private _loadBundledSteppers(): void {
-		if (!this._extensionPath) return;
-		const bundledConfigPath = path.join(this._extensionPath, "lsp-server", "config.json");
-		if (fs.existsSync(bundledConfigPath)) {
-			try {
-				const config = JSON.parse(fs.readFileSync(bundledConfigPath, "utf-8"));
-				this._bundledSteppers = config.steppers || [];
-			} catch {
-				/* ignore */
-			}
-		}
-	}
 
 	refresh(): void {
 		this._discoverFiles();
@@ -324,9 +292,6 @@ export class HaibunConfigurationTreeProvider implements vscode.TreeDataProvider<
 		this._featureCount = 0;
 		this._backgroundCount = 0;
 
-		// User steppers are now set via setSteppers() from extension.ts
-		// They are not loaded here any more.
-
 		for (const base of userBases) {
 			const baseDir = path.isAbsolute(base) ? base : path.resolve(effectiveCwd, base);
 			const baseName = path.basename(base);
@@ -486,18 +451,12 @@ export class HaibunConfigurationTreeProvider implements vscode.TreeDataProvider<
 			}
 			// MCP config section children
 			if (element.mcpConfig) {
-				const { mcpEnabled, mcpPort, mcpAccessToken } = element.mcpConfig;
+				const { mcpEnabled, mcpPort } = element.mcpConfig;
 				const items: TreeNode[] = [
 					new TreeNode("config", "Enabled", mcpEnabled ? "Yes" : "No", vscode.TreeItemCollapsibleState.None, { command: "haibun.toggleMcp", title: "Toggle MCP" }),
 				];
 				if (mcpEnabled) {
-					items.push(
-						new TreeNode("config", "Port", String(mcpPort), vscode.TreeItemCollapsibleState.None, { command: "haibun.editMcpPort", title: "Edit MCP Port" }),
-						new TreeNode("config", "Access Token", mcpAccessToken ? "••••••••" : "(required, not set)", vscode.TreeItemCollapsibleState.None, {
-							command: "haibun.editMcpAccessToken",
-							title: "Edit MCP Access Token",
-						}),
-					);
+					items.push(new TreeNode("config", "Port", String(mcpPort), vscode.TreeItemCollapsibleState.None, { command: "haibun.editMcpPort", title: "Edit MCP Port" }));
 				}
 				return Promise.resolve(items);
 			}
@@ -513,9 +472,7 @@ export class HaibunConfigurationTreeProvider implements vscode.TreeDataProvider<
 		const items: TreeNode[] = [];
 
 		// 1. Show Version info
-		if (this._version) {
-			items.push(new TreeNode("info", "Haibun Extension", `v${this._version}`, vscode.TreeItemCollapsibleState.None));
-		}
+		items.push(new TreeNode("info", "Haibun Extension", `v${this._version}`, vscode.TreeItemCollapsibleState.None));
 
 		// 2. Show error prominently if present
 		if (this._errorMessage) {
@@ -537,15 +494,13 @@ export class HaibunConfigurationTreeProvider implements vscode.TreeDataProvider<
 		items.push(lspNode);
 
 		// 5. MCP Section (collapsible)
-		const mcpEnabled = config.get<boolean>("mcpEnabled") ?? false;
-		const mcpPort = config.get<number>("mcpPort") ?? 8765;
-		const mcpAccessToken = config.get<string>("mcpAccessToken") || "";
+		const mcpConfig = mcpConfigured();
 
 		const mcpStatusIcon =
 			this._mcpStatus === "running" ? "●" : this._mcpStatus === "starting" ? "○" : this._mcpStatus === "error" ? "✕" : this._mcpStatus === "disabled" ? "○" : "○";
-		const mcpStatusDisplay = mcpEnabled ? `${mcpStatusIcon} ${this._mcpStatusMessage || "port " + mcpPort}` : "○ Disabled";
+		const mcpStatusDisplay = mcpConfig.mcpEnabled ? `${mcpStatusIcon} ${this._mcpStatusMessage || "port " + mcpConfig.mcpPort}` : "○ Disabled";
 		const mcpNode = new TreeNode("section", "MCP", mcpStatusDisplay, vscode.TreeItemCollapsibleState.Collapsed);
-		mcpNode.mcpConfig = { mcpEnabled, mcpPort, mcpAccessToken };
+		mcpNode.mcpConfig = mcpConfig;
 		items.push(mcpNode);
 
 		// 6. Specifications Root
@@ -557,15 +512,9 @@ export class HaibunConfigurationTreeProvider implements vscode.TreeDataProvider<
 		items.push(specsNode);
 
 		// 7. Steppers
-		if (this._bundledSteppers.length > 0) {
-			const node = new TreeNode("steppers-section", "Bundled Steppers", `${this._bundledSteppers.length}`, vscode.TreeItemCollapsibleState.Collapsed);
-			node.steppersList = this._bundledSteppers;
-			items.push(node);
-		}
-
-		if (this._configuredSteppers.length > 0) {
-			const node = new TreeNode("steppers-section", "Configured Steppers", `${this._configuredSteppers.length}`, vscode.TreeItemCollapsibleState.Collapsed);
-			node.steppersList = this._configuredSteppers;
+		if (this._steppers.length > 0) {
+			const node = new TreeNode("steppers-section", "Steppers", `${this._steppers.length}`, vscode.TreeItemCollapsibleState.Collapsed);
+			node.steppersList = this._steppers;
 			items.push(node);
 		}
 
@@ -606,7 +555,7 @@ class TreeNode extends vscode.TreeItem {
 	public steppersList?: string[];
 	public filePath?: string;
 	public commonConfig?: { cwd: string; bases: string[]; configFile: string };
-	public mcpConfig?: { mcpEnabled: boolean; mcpPort: number; mcpAccessToken: string };
+	public mcpConfig?: TMcpConfig;
 	public isSpecificationsRoot?: boolean;
 
 	constructor(
@@ -709,34 +658,21 @@ export function registerConfigCommands(context: vscode.ExtensionContext, treePro
 		}),
 
 		vscode.commands.registerCommand("haibun.toggleMcp", async () => {
-			const config = vscode.workspace.getConfiguration("haibun");
-			const current = config.get<boolean>("mcpEnabled") ?? false;
-			await config.update("mcpEnabled", !current, false);
+			const enabled = !mcpConfigured().mcpEnabled;
+			await vscode.workspace.getConfiguration("haibun").update("mcpEnabled", enabled, false);
 			treeProvider.refresh();
-			vscode.window.showInformationMessage(`MCP Server ${!current ? "enabled" : "disabled"}`);
+			vscode.window.showInformationMessage(`MCP Server ${enabled ? "enabled" : "disabled"}`);
 		}),
 
 		vscode.commands.registerCommand("haibun.editMcpPort", async () => {
-			const config = vscode.workspace.getConfiguration("haibun");
-			const current = config.get<number>("mcpPort") ?? 8765;
 			const result = await vscode.window.showInputBox({
 				prompt: "MCP Server Port",
-				value: String(current),
+				value: String(mcpConfigured().mcpPort),
 				placeHolder: "e.g., 8765",
 				validateInput: (v) => (/^\d+$/.test(v) && parseInt(v) > 0 ? undefined : "Enter a valid port number"),
 			});
 			if (result !== undefined) {
-				await config.update("mcpPort", parseInt(result), false);
-				treeProvider.refresh();
-			}
-		}),
-
-		vscode.commands.registerCommand("haibun.editMcpAccessToken", async () => {
-			const config = vscode.workspace.getConfiguration("haibun");
-			const current = config.get<string>("mcpAccessToken") || "";
-			const result = await vscode.window.showInputBox({ prompt: "MCP Access Token (required for security)", value: current, placeHolder: "Enter an access token", password: true });
-			if (result !== undefined) {
-				await config.update("mcpAccessToken", result, false);
+				await vscode.workspace.getConfiguration("haibun").update("mcpPort", parseInt(result), false);
 				treeProvider.refresh();
 			}
 		}),
