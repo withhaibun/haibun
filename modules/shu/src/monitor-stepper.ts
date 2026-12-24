@@ -120,7 +120,8 @@ export default class MonitorStepper extends AStepper implements IHasCycles, IHas
 	/** Occurrences accepted from the SPA, so a page whose buffer overflowed between batches is distinguished from a quiet one. */
 	private clientBlipsReceived = 0;
 	private storage!: AStorage;
-	private outputPath?: string;
+	/** The path a step of this feature saved a compressed report to, which is written again as the feature ends. */
+	private outputPath: string | undefined = undefined;
 	// A record write ends before the stepper that owns the store closes it, so what a feature logged is written while the
 	// store still accepts writes.
 	cyclesWhen = { startFeature: CycleWhen.LAST, endFeature: CycleWhen.LAST - 1 };
@@ -202,8 +203,7 @@ export default class MonitorStepper extends AStepper implements IHasCycles, IHas
 		},
 		endFeature: async ({ shouldClose }: TEndFeature) => {
 			// An explicit `saves shu to <path>` step is honored regardless of HAIBUN_STAY (shouldClose=false).
-			const hasFixedPath = !!this.outputPath;
-			const writesReport = hasFixedPath || (shouldClose && !!this.storage);
+			const writesReport = this.outputPath !== undefined || (shouldClose && !!this.storage);
 			if (writesReport) await this.writeStandaloneReport({ fixedPath: this.outputPath, compressed: true });
 			// The stepper that owns the store closes it as the feature ends, so a record write begun during the feature
 			// finishes here, while the store still accepts writes.
@@ -213,18 +213,13 @@ export default class MonitorStepper extends AStepper implements IHasCycles, IHas
 			// only its own, and serialized artifacts resolve from the report's own directory. The stream is unaffected.
 			this.saidCount = 0;
 			this.producedCount = 0;
+			this.outputPath = undefined;
 			this.queriedLabel = undefined;
 			this.openedAddress = undefined;
 			this.pageHash = undefined;
 		},
 	};
 
-	/**
-	 * Build the standalone HTML report from the live event/quad buffers and write it.
-	 * Callable any time during a feature so a feature can capture a snapshot at a
-	 * chosen point, `saves shu to <path>` triggers a write, and `endFeature` writes
-	 * once more so the final state always reflects all of actuality.
-	 */
 	/**
 	 * What a run logged, written as a record under the step it was logged during. A reader receives it over the stream as
 	 * actuality logs it; this is the durable copy of that same statement, which a reader requests when they weren't
@@ -314,8 +309,9 @@ export default class MonitorStepper extends AStepper implements IHasCycles, IHas
 			contract: { actionType: OUTSIDE_ACTION.create, products: DOMAIN_SHU_REPORT, changes: [] },
 			action: async ({ where }, featureStep) => {
 				const compressed = !UNCOMPRESSED.test(featureStep.in);
-				if (compressed) this.outputPath = where;
 				const written = await this.writeStandaloneReport({ fixedPath: where, compressed });
+				// The feature's end writes under actuality's own authority, so it writes only where this call's caller could.
+				if (compressed) this.outputPath = where;
 				return actionOKWithProducts({ path: written });
 			},
 		},
