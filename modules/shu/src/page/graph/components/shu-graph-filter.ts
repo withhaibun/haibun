@@ -123,6 +123,18 @@ const FILTER_INITIAL_STATE: z.input<typeof StateSchema> = {
 	searchCount: 0,
 };
 
+/** What a filter selects, as it reports it to the graph that holds it: the explicit choice of each type and the hidden predicates, the sample limit,
+ *  each type's expression, and the recency of what it shows. */
+export type TFilterReport = { overrides: Record<string, boolean>; hiddenPredicates: string[]; perTypeLimit: number; queries: Record<string, string>; recency: TRecencyFilter };
+
+const reportOf = ({ overrides, predicateOverrides, perTypeLimit, queries, recency, recencyScope }: z.infer<typeof StateSchema>): TFilterReport => ({
+	overrides,
+	hiddenPredicates: explicitlyHidden(predicateOverrides),
+	perTypeLimit,
+	queries,
+	recency: { preset: recency, scope: recencyScope },
+});
+
 export class ShuGraphFilter extends ShuElement<typeof StateSchema> {
 	static attributeFields = SHOW_CONTROLS_FIELD;
 	/** The instant this view shows, which is the page's time cursor or the moment `data-snapshot-time` states. */
@@ -170,22 +182,15 @@ export class ShuGraphFilter extends ShuElement<typeof StateSchema> {
 	 * combine these overrides with the hidden groups via `effectiveHiddenTypes`: the default is
 	 * never persisted here. A field the store doesn't hold keeps its initial state; stored fields the schema refuses throw,
 	 * as the instance's own restore does. */
-	static getPersistedFilter(scope: string): {
-		overrides: Record<string, boolean>;
-		hiddenPredicates: string[];
-		perTypeLimit: number;
-		queries: Record<string, string>;
-		recency: TRecencyFilter;
-	} {
+	static getPersistedFilter(scope: string): TFilterReport {
 		const parsed = StateSchema.safeParse({ ...FILTER_INITIAL_STATE, ...storedFields(SHU_TAG.GRAPH_FILTER, scope) });
 		if (!parsed.success) throw new Error(`the fields stored for <${SHU_TAG.GRAPH_FILTER}> don't match its schema (${errorDetail(parsed.error)}). Remove its stored item.`);
-		return {
-			overrides: parsed.data.overrides,
-			hiddenPredicates: explicitlyHidden(parsed.data.predicateOverrides),
-			perTypeLimit: parsed.data.perTypeLimit,
-			queries: parsed.data.queries,
-			recency: { preset: parsed.data.recency, scope: parsed.data.recencyScope },
-		};
+		return reportOf(parsed.data);
+	}
+
+	/** What the filter selects as it is now. */
+	get report(): TFilterReport {
+		return reportOf(this.state);
 	}
 
 	private knownClusters = new Map<string, TCluster>();
@@ -267,29 +272,12 @@ export class ShuGraphFilter extends ShuElement<typeof StateSchema> {
 	private dispatchChange(): void {
 		// overrides/perTypeLimit persist automatically via setState (persistFields); the dispatch just notifies hosts, which
 		// combine the overrides with the hidden groups (effectiveHiddenTypes) to derive what renders.
-		this.dispatchEvent(
-			new CustomEvent(SHU_EVENT.GRAPH_FILTER_CHANGE, {
-				detail: {
-					overrides: this.state.overrides,
-					hiddenPredicates: this.hiddenPredicates(),
-					perTypeLimit: this.state.perTypeLimit,
-					queries: this.state.queries,
-					recency: { preset: this.state.recency, scope: this.state.recencyScope },
-				},
-				bubbles: true,
-				composed: true,
-			}),
-		);
+		this.dispatchEvent(new CustomEvent<TFilterReport>(SHU_EVENT.GRAPH_FILTER_CHANGE, { detail: this.report, bubbles: true, composed: true }));
 	}
 
 	/** Hovering a type label previews it, broadcast so the graph views dim the other types. null ends the preview. */
 	private previewType(type: string | null): void {
 		this.dispatchEvent(new CustomEvent(SHU_EVENT.GRAPH_TYPE_PREVIEW, { detail: { type }, bubbles: true, composed: true }));
-	}
-
-	/** The predicates whose edges are hidden: the explicit unticks; everything else shows. */
-	private hiddenPredicates(): string[] {
-		return explicitlyHidden(this.state.predicateOverrides);
 	}
 
 	private onPredicateToggle = (predicate: string, checked: boolean): void => {
@@ -484,7 +472,7 @@ export class ShuGraphFilter extends ShuElement<typeof StateSchema> {
 		// (classes & predicates) reveals through ONE toggle, since its two term kinds show together or not at all.
 		const schemaClusters = clusters.filter((c) => isSchemaType(c.type));
 		const schemaShown = schemaClusters.length > 0 && schemaClusters.every((c) => !hiddenTypes.has(c.type));
-		const hiddenPreds = new Set(this.hiddenPredicates());
+		const hiddenPreds = new Set(this.report.hiddenPredicates);
 		const hiddenGroups = offered.groups;
 		// Every chip's panel holds the sub-searches of the types it stands for: a type chip its own type, a group chip the drawn types it holds.
 		const typesOf = new Map<string, readonly string[]>([

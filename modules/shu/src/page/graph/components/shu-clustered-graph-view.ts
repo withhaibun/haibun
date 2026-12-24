@@ -26,7 +26,7 @@ import { DEFAULT_PER_TYPE_LIMIT, MAX_PER_TYPE_LIMIT, type TGraphSnapshot, type T
 import { GraphDataController, currentSnapshot, mergeStreamed, movedFromSnapshot } from "../controllers/graph-data-controller.js";
 import { SubjectController } from "../../controllers/subject-controller.js";
 import type { TRecord } from "../../domains/current-subject.js";
-import { ShuGraphFilter } from "./shu-graph-filter.js";
+import { ShuGraphFilter, type TFilterReport } from "./shu-graph-filter.js";
 import { consumeGraphScope, heldGraphScope, type TGraphScope } from "../controllers/graph-scope.js";
 import "./scene.js";
 import type { ShuGraphScene } from "./scene.js";
@@ -317,14 +317,8 @@ export abstract class ShuClusteredGraphView<T extends z.ZodObject<typeof cluster
 	protected override onConnected(): void {
 		this.#connections++;
 		this.requestUpdate();
-		this.autoListen(this, SHU_EVENT.GRAPH_FILTER_CHANGE, ((
-			e: CustomEvent<{ overrides: Record<string, boolean>; hiddenPredicates: string[]; perTypeLimit: number; queries: Record<string, string>; recency?: TRecencyFilter }>,
-		) => {
-			// The filter reports the user's explicit overrides; hidden = those combined with each cluster's declared default.
-			this.filterOverrides = e.detail.overrides;
-			this.filterQueries = e.detail.queries;
-			if (e.detail.recency) this.recencyFilter = e.detail.recency;
-			this.setGraphState({ hiddenPredicates: e.detail.hiddenPredicates, perTypeLimit: e.detail.perTypeLimit });
+		this.autoListen(this, SHU_EVENT.GRAPH_FILTER_CHANGE, ((e: CustomEvent<TFilterReport>) => {
+			this.#follow(e.detail);
 			if (this.connecting) return;
 			this.nextModelChange = this.holdsPlacesThroughFilter ? "hold" : "arrange";
 			this.commitOverrides();
@@ -343,13 +337,18 @@ export abstract class ShuClusteredGraphView<T extends z.ZodObject<typeof cluster
 
 		// One persistence source for the overrides + limit across every clustered view: the embedded <shu-graph-filter>,
 		// read per the view's graph scope (graphScope) so a scoped host (a class browser, an embedded graph) never
-		// shares the main graph's choices. hiddenGraphs is computed (defaults + overrides) as the data arrives.
-		const initial = ShuGraphFilter.getPersistedFilter(this.graphScope().persist);
-		this.filterOverrides = initial.overrides;
-		this.filterQueries = initial.queries;
-		this.recencyFilter = initial.recency;
-		this.setGraphState({ hiddenPredicates: initial.hiddenPredicates, perTypeLimit: initial.perTypeLimit });
+		// shares the main graph's choices. hiddenGraphs is computed (defaults + overrides) as the data arrives. A view that returns to
+		// the page holds its filter, whose choices it follows, since they are a scene's where the view opened one.
+		this.#follow(this.filterEl?.report ?? ShuGraphFilter.getPersistedFilter(this.graphScope().persist));
 		this.connecting = !this.usesExternalData;
+	}
+
+	/** Takes what the filter reports: the reader's explicit choices, from which the hidden types follow by each type's declared default. */
+	#follow({ overrides, queries, recency, hiddenPredicates, perTypeLimit }: TFilterReport): void {
+		this.filterOverrides = overrides;
+		this.filterQueries = queries;
+		this.recencyFilter = recency;
+		this.setGraphState({ hiddenPredicates, perTypeLimit });
 	}
 
 	protected override async onRendered(left: AbortSignal): Promise<void> {

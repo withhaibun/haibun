@@ -322,7 +322,7 @@ export abstract class ShuElement<T extends z.ZodObject> extends SignalWatcher(Li
 		}
 		if (!this.#restoring) {
 			for (const k of Object.keys(partial)) this.#dirtyFields.add(k);
-			this.#preferences.changed(Object.keys(partial));
+			if (this.#storesChoices) this.#preferences.changed(Object.keys(partial));
 		}
 		// Reflect any changed attributeFields back onto their attributes (inverse of #reflectAttribute), including during
 		// a restore, so a bound attribute a subclass declared (e.g. a pane's `pinned`) stays in sync without per-caller code.
@@ -360,6 +360,25 @@ export abstract class ShuElement<T extends z.ZodObject> extends SignalWatcher(Li
 		this.setState({ ...unstated, ...fields } as Partial<z.infer<T>>);
 	}
 
+	/** Whether the element stores its `persistFields` as they change. */
+	#storesChoices = true;
+
+	// C-DECISION: a view that opens a scene its reader didn't choose shows the scene's options without storing them, so what the page stores is
+	// always what a reader chose, and the way back to it is the stored fields rather than a second copy of them.
+	/** States whether what the element shows is its reader's choice, which it stores: a view states that it isn't as it opens a scene itself, and
+	 *  that it is as the reader chooses a scene, which stores the options the element shows. */
+	showsChoices(chosen: boolean): void {
+		const resumed = chosen && !this.#storesChoices;
+		this.#storesChoices = chosen;
+		if (resumed) this.#preferences.changed((this.constructor as typeof ShuElement).persistFields);
+	}
+
+	/** Shows the reader's stored choices again, after options the element showed without storing them. */
+	returnToChoices(): void {
+		this.applySceneState(this.#preferences.saved());
+		this.#storesChoices = true;
+	}
+
 	/** Removes this instance's stored `persistFields`. A view the reader closes calls it, so the next instance under the same
 	 *  key opens with its initial state. A view that is removed and returns, as on a reload, doesn't call it. */
 	protected forgetPersisted(): void {
@@ -381,6 +400,7 @@ export abstract class ShuElement<T extends z.ZodObject> extends SignalWatcher(Li
 			names,
 			fields: () => Object.fromEntries(names.filter((name) => this.#fields[name] !== undefined).map((name) => [name, this.#fields[name]])),
 			restore: (saved, initial) => {
+				if (!this.#storesChoices) return;
 				const patch = Object.fromEntries(Object.entries(saved).filter(([name]) => !initial || !this.#dirtyFields.has(name)));
 				if (Object.keys(patch).length === 0) return;
 				const parsed = this._schema.safeParse({ ...(this.state as object), ...patch });

@@ -14,7 +14,7 @@ import { subscribeBatchedEvents } from "../../controllers/event-stream-controlle
 import type { TPresenterNodeClick } from "../../ports.js";
 import { HASH_WRITE, hashParam, mergeHashParams, onHashChanged } from "../../controllers/hash-controller.js";
 import { SCENE_PARAM } from "../../derivations/address.js";
-import { applyScene, captureScene, readScene, savedScenes, SAVES_A_SCENE, sceneSave } from "../controllers/scenes-controller.js";
+import { applyScene, captureScene, readScene, savedScenes, SAVES_A_SCENE, sceneSave, type TSceneView } from "../controllers/scenes-controller.js";
 import { sceneType, type TScene, type TSceneState } from "../derivations/scenes.js";
 
 /** The time a reader is looking at, held in a scene beside the views' own options. It is not an element's option but the shared time signal, so it is recorded under its own key. */
@@ -220,6 +220,7 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 	/** The save of this view as the scene `#saving` names, whose end shows that scene and reads the saved scenes again. */
 	readonly #save = new StepCallController(this, ({ ok }) => {
 		if (!ok) return;
+		this.#shows();
 		this.#showsScene({ id: this.#saving, state: this.captureScene() });
 		void this.#scenes.refresh();
 	});
@@ -228,18 +229,22 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 	private activeScene = "";
 	/** The options of this view the active scene states, which a change moves the view away from the scene. */
 	private sceneOptions: ReadonlySet<string> = new Set();
-	/** The name of the scene the view returns to, which its reader or its address named last. */
-	#returnTo = "";
+	/** The scene the view returns to, which its reader or its address named last, or which the type `declaredBy` declares its records open in. */
+	#returnTo: { name: string; declaredBy?: string } = { name: "" };
 	/** The return to that scene. Naming another scene replaces a return under way, so the view shows the scene named last. */
 	readonly #return = new LoadController<TScene>(
 		this,
-		() => readScene(this.#returnTo, "polymorphic: return to a saved scene"),
+		() => readScene(this.#returnTo.name, "polymorphic: return to a saved scene"),
 		(read) => {
-			if (!read.ok) return;
+			if (!read.ok || !this.#returnStands) return;
+			this.#shows(this.#returnTo.declaredBy);
 			this.applyScene(read.value.state);
 			this.#showsScene(read.value);
 		},
 	);
+	/** The type whose declared scene the view opened, whichever options its reader changed since. Undefined where the view shows its reader's own
+	 *  choices, which are the ones it stores. */
+	#openedFor: string | undefined;
 	/** The refusal of the last reschedule a reader dragged, shown on the status line; null when the last one was written. */
 	private rescheduleRefusal: TPageRefusal | null = null;
 
@@ -269,18 +274,28 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 		const subject = this.subjectType;
 		const before = this.#scopedTo;
 		this.#scopedTo = subject;
-		if (before !== undefined && before !== subject) this.commitOverrides();
+		if (before !== undefined && before !== subject) this.#leaveSubject();
 		if (before !== subject && subject !== null) void this.#openDeclaredScene(subject);
 	}
 
-	/** Opens the records of the index's type in the scene the type declares, where the address names no scene: an address that names one
-	 *  is the reader's choice. */
+	/** Reads the new subject's records in the choices the view shows. Where the view opened the scene that the earlier subject declares, it leaves
+	 *  the scene for its reader's own choices, whose filter reports them and so reads the records. */
+	#leaveSubject(): void {
+		if (this.#openedFor === undefined) return this.commitOverrides();
+		this.#openedFor = undefined;
+		this.#statesNoScene();
+		for (const view of this.#sceneViews) view.returnToChoices();
+		this.#drawOptions();
+	}
+
+	/** Opens the records of the index's type in the scene the type declares, where the address names no scene: an address names a scene its
+	 *  reader chose alone. */
 	async #openDeclaredScene(subject: string): Promise<void> {
 		if (this.usesExternalData || hashParam(SCENE_PARAM) !== undefined) return;
 		// The scene applies to the filter and the drawing, which exist once the view has rendered and the catalog is held.
 		await Promise.all([getAvailableSteps(), this.updateComplete]);
 		const declared = declaredSceneOf(subject);
-		if (declared !== undefined && declared !== this.activeScene && this.subjectType === subject) await this.applySavedScene(declared);
+		if (declared !== undefined && declared !== this.activeScene && this.subjectType === subject) await this.applySavedScene(declared, subject);
 	}
 
 	/** What the reader is on: the main graph marks its node as the active one. An external host states its own selection
@@ -370,7 +385,7 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 	 * so it is read from the signal and restored through the same interface a scrub uses.
 	 */
 	captureScene(): TSceneState {
-		const state = captureScene([this, ...(this.filterEl ? [this.filterEl] : [])]);
+		const state = captureScene(this.#sceneViews);
 		state[TIME_CURSOR_KEY] = { timeCursor: this.timeline.cursor };
 		return state;
 	}
@@ -378,10 +393,15 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 	/** Return this view to a saved scene: every option through its own element's ordinary setState, then the time cursor. */
 	applyScene(state: TSceneState): void {
 		const { [TIME_CURSOR_KEY]: cursor, ...views } = state;
-		applyScene([this, ...(this.filterEl ? [this.filterEl] : [])], views);
+		applyScene(this.#sceneViews, views);
+		if (cursor) this.setTimeCursor(typeof cursor.timeCursor === "number" ? cursor.timeCursor : null);
+		this.#drawOptions();
+	}
+
+	/** Draws the graph in options that were set together, as a scene's are. */
+	#drawOptions(): void {
 		this.scene?.setUserPins(this.state.pins);
 		this.configureScene();
-		if (cursor) this.setTimeCursor(typeof cursor.timeCursor === "number" ? cursor.timeCursor : null);
 		this.readAxioms();
 		this.pushSceneModel();
 		// A scene records what the graph shows, not where the camera stood: what it shows is about to be laid out afresh,
@@ -402,28 +422,46 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 		await this.#save.call(call.value.method, call.value.params, SCENE_REFUSAL);
 	}
 
-	/** States that this view shows `scene`, on the element and in the page's address. The return holds the scene, which ends a return under way,
-	 *  and a level the reader chooses later doesn't return the view to it. */
+	/** The elements whose options a scene states: this view and its filter. */
+	get #sceneViews(): TSceneView[] {
+		return this.filterEl ? [this, this.filterEl] : [this];
+	}
+
+	/** States whose choice the options are that the view shows next: its reader's, or those of the scene the type `declaredBy` declares. */
+	#shows(declaredBy?: string): void {
+		this.#openedFor = declaredBy;
+		for (const view of this.#sceneViews) view.showsChoices(declaredBy === undefined);
+	}
+
+	/** Whether the view still returns to the scene it named last: a scene a type declares is left with the type. */
+	get #returnStands(): boolean {
+		const { declaredBy } = this.#returnTo;
+		return declaredBy === undefined || declaredBy === this.subjectType;
+	}
+
+	/** States that this view shows `scene`, on the element, and in the page's address where the reader chose it. The return holds the scene, which
+	 *  ends a return under way, and a level the reader chooses later doesn't return the view to it. */
 	#showsScene(scene: TScene): void {
 		this.#return.hold(scene);
 		this.activeScene = scene.id;
 		this.sceneOptions = new Set(Object.keys(scene.state[this.localName] ?? {}));
 		this.setAttribute(SHU_ATTR.SCENE, scene.id);
-		if (!this.usesExternalData) mergeHashParams({ [SCENE_PARAM]: scene.id }, HASH_WRITE.replacement);
+		if (!this.usesExternalData && this.#openedFor === undefined) mergeHashParams({ [SCENE_PARAM]: scene.id }, HASH_WRITE.replacement);
 	}
 
-	/** The scene the address names, which the view returns to unless it shows that scene or is returning to it. */
+	/** The scene the address names, which the view returns to unless it shows that scene as its reader's choice or is returning to it. */
 	async #followSceneParam(): Promise<void> {
 		const requested = hashParam(SCENE_PARAM);
-		if (requested === undefined || requested === this.activeScene || (this.#return.running && requested === this.#returnTo)) return;
+		const chosen = this.#openedFor === undefined && requested === this.activeScene;
+		if (requested === undefined || chosen || (this.#return.running && requested === this.#returnTo.name && this.#returnTo.declaredBy === undefined)) return;
 		await this.applySavedScene(requested);
 	}
 
-	/** Return this view to the scene saved under a name. The view states which scene it shows once the return has landed, and
+	/** Return this view to the scene saved under a name, as its reader's choice or as the scene the type `declaredBy` declares. The view states which scene it shows once the return has landed, and
 	 *  doesn't state one while the return is under way, so a reader (or a step) reads that the return landed. */
-	private async applySavedScene(name: string): Promise<void> {
+	private async applySavedScene(name: string, declaredBy?: string): Promise<void> {
 		if (!name) return;
-		this.#returnTo = name;
+		this.#returnTo = { name, declaredBy };
 		this.activeScene = "";
 		this.removeAttribute(SHU_ATTR.SCENE);
 		await this.#return.run();
@@ -520,7 +558,7 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 					${this.readRefusalsTpl()}
 					${this.refusalShown(taskStatesShown(this.taskStatesRead).refusal)}
 					${this.refusalShown(this.rescheduleRefusal === null ? undefined : this.rescheduleRefusal)}
-					${loadRefusalTpl(this.#return, SHU_CONCERNS["polymorphic-scene-error"])}
+					${this.#returnStands ? loadRefusalTpl(this.#return, SHU_CONCERNS["polymorphic-scene-error"]) : nothing}
 					${callRefusalTpl(this.#save, SHU_CONCERNS["polymorphic-scene-error"])}
 					${this.#drawing.draws ? this.#countsTpl(drawing) : html`<span id="polymorphic-no-adapter" data-concern=${SHU_CONCERNS["polymorphic-no-adapter"]}>${drawing}</span>`}
 					${"refused" in this.latestStep ? this.refusalShown({ error: causeSaid(this.latestStep.refused), remedy: readAgain({ method: RPC_METHOD.CLUSTERED_QUADS as TStepMethod, params: { perTypeLimit: this.cgState.perTypeLimit } }, () => void this.snapshot.refresh()) }) : nothing}
@@ -850,10 +888,14 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 
 	/** Moves the view away from the scene of its last return: it no longer states one, here or in the page's address. */
 	private leaveScene(): void {
+		this.#statesNoScene();
+		if (!this.usesExternalData && hashParam(SCENE_PARAM) !== undefined) mergeHashParams({ [SCENE_PARAM]: undefined }, HASH_WRITE.replacement);
+	}
+
+	#statesNoScene(): void {
 		this.activeScene = "";
 		this.sceneOptions = new Set();
 		this.removeAttribute(SHU_ATTR.SCENE);
-		if (!this.usesExternalData && hashParam(SCENE_PARAM) !== undefined) mergeHashParams({ [SCENE_PARAM]: undefined }, HASH_WRITE.replacement);
 	}
 
 	/** The settings element reports which option the reader touched. */

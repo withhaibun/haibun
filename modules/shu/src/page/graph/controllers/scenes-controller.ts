@@ -40,15 +40,18 @@ import { anyOf, hasValue, manchesterOf, type TClassExpression } from "@haibun/co
 import { typesOfGroups } from "../derivations/graph-filter.js";
 import { UNFINISHED_STATUSES } from "@haibun/core/lib/domains/action-status.js";
 
+/** An element whose options a scene states. */
+export type TSceneView = Element & Pick<ShuElement<never>, "captureSceneState" | "applySceneState" | "showsChoices" | "returnToChoices">;
+
 /** Read the durable options of the given views, keyed by tag: what a scene saves. */
-export function captureScene(views: Array<ShuElement<never> | (Element & { captureSceneState(): Record<string, unknown> })>): TSceneState {
+export function captureScene(views: readonly (Element & Pick<TSceneView, "captureSceneState">)[]): TSceneState {
 	const state: TSceneState = {};
 	for (const view of views) state[view.tagName.toLowerCase()] = view.captureSceneState();
 	return state;
 }
 
 /** Set each view's options from a scene. A view the scene does not name keeps what it has; a view the scene names but the page lacks is an error, not a silent partial restore. */
-export function applyScene(views: Array<Element & { applySceneState(fields: Record<string, unknown>): void }>, state: TSceneState): void {
+export function applyScene(views: readonly (Element & Pick<TSceneView, "applySceneState">)[], state: TSceneState): void {
 	const byTag = new Map(views.map((view) => [view.tagName.toLowerCase(), view]));
 	for (const [tag, fields] of Object.entries(state)) {
 		const view = byTag.get(tag);

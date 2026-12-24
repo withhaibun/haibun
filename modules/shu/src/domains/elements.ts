@@ -420,8 +420,8 @@ export const SHU_ATTR = {
 	DATA_ROLE: "data-role",
 	DATA_STATUS: "data-status",
 	DATA_RECORD: "data-record",
-	/** On a graph view a reader returned to a saved scene: the scene's name, from when the return lands until a reader changes
-	 *  an option. */
+	/** On a graph view that shows a scene, chosen by its reader or declared by the index's type: the scene's name, from when the view shows it until
+	 *  a reader changes an option the scene states. */
 	SCENE: "data-scene",
 	/** On a step's form once its call ends: one of `CALL_OUTCOME`. The form states `aria-busy` while the call runs. */
 	CALL_OUTCOME: "data-outcome",

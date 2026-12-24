@@ -105,6 +105,12 @@ export class PreferencesController implements ReactiveController {
 		}
 	}
 
+	/** Returns the fields stored under the instance's key, none where the element has no key or the page doesn't store them. */
+	saved(): Record<string, unknown> {
+		const key = this.stored.key();
+		return (key === null ? undefined : pagePreferences().read(this.stored.tag, key)) ?? {};
+	}
+
 	/** Removes the instance's stored fields. A view the reader closes calls it, so the next view under its key opens with
 	 *  its initial state. A view that is removed and returns, as on a reload, doesn't. */
 	forget(): void {

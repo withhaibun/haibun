@@ -8,13 +8,18 @@ import { SCENE_LABEL } from "@haibun/core/lib/domains/resources.js";
 import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
 import { SHU_TARGETS } from "../../../domains/concern-targets.js";
 import { SHU_ATTR, SHU_TAG } from "../../../domains/elements.js";
-import { catalogOf, declareRegistry } from "../../../test/catalog-fixture.js";
+import { catalogOf, declareRegistry, type TCatalogSpec } from "../../../test/catalog-fixture.js";
 import { setupShuTest, stepsShown, type TShuTestHandle, mounted, nextTask, refusalsIn } from "../../../test/setup.js";
 import type { ShuRefusal } from "../../components/shu-refusal.js";
 import { SCENE_PARAM } from "../../derivations/address.js";
-import { hashParam } from "../../controllers/hash-controller.js";
+import { HASH_WRITE, hashParam, mergeHashParams } from "../../controllers/hash-controller.js";
+import { storedFields } from "../../controllers/setting-controller.js";
+import { viewQuery } from "../../controllers/view-query-controller.js";
+import type { TSceneState } from "../derivations/scenes.js";
+import { VIEW } from "../domains/views.js";
 import { CLUSTERED_READ } from "../domains/snapshot.js";
 import { SAVES_A_SCENE, sceneUnoffered } from "../controllers/scenes-controller.js";
+import type { ShuGraphFilter } from "./shu-graph-filter.js";
 import "./shu-polymorphic-graph-view.js";
 
 // jsdom draws no WebGL, so the scene is an element that takes what the view hands it and draws nothing.
@@ -43,6 +48,10 @@ describe("the graph view's saved scenes", () => {
 	let refused: string | undefined;
 	let saved: string[];
 	let asked: string[];
+	/** The parameters of each read of the graph. */
+	let reads: Record<string, unknown>[];
+	/** The options of each saved scene, by its name, where a case states them. */
+	let options: Record<string, TSceneState>;
 	/** What the next read of the saved scenes waits for before it returns, where a case holds it. */
 	let waits: Promise<void> | undefined;
 	let view: LitElement;
@@ -51,13 +60,16 @@ describe("the graph view's saved scenes", () => {
 		refused = undefined;
 		saved = [];
 		asked = [];
+		reads = [];
+		options = {};
 		waits = undefined;
 		handle = setupShuTest({
 			dispatch: (method, params) => {
 				asked.push(method);
+				if (method === stepOf(CLUSTERED_READ).method) reads.push(params);
 				if (refused === method) throw new Error(REFUSED);
 				if (method === QUERY) {
-					const read = { vertices: saved.map((id) => ({ id, state: "{}" })), total: saved.length, saturated: false };
+					const read = { vertices: saved.map((id) => ({ id, state: JSON.stringify(options[id] ?? {}) })), total: saved.length, saturated: false };
 					const waited = waits;
 					waits = undefined;
 					return waited === undefined ? read : waited.then(() => read);
@@ -69,8 +81,12 @@ describe("the graph view's saved scenes", () => {
 		declareRegistry(stepsShown([CLUSTERED_READ, "graphQuery", SAVES_A_SCENE].map(stepOf), {}, catalogOf({ types: [SCENE_LABEL] })));
 		view = document.createElement(SHU_TAG.POLYMORPHIC_GRAPH_VIEW) as LitElement;
 	});
-	afterEach(() => {
+	afterEach(async () => {
+		// A view stops following the index's type once it has left the page, before the address changes.
+		document.body.replaceChildren();
+		await nextTask();
 		location.hash = "";
+		viewQuery.hydrate();
 		handle.teardown();
 	});
 
@@ -154,5 +170,103 @@ describe("the graph view's saved scenes", () => {
 		refused = QUERY;
 		location.hash = `#?${SCENE_PARAM}=${NIGHT}`;
 		await vi.waitFor(() => expect(said()).toContain(REFUSED));
+	});
+
+	describe("of the index's type", () => {
+		const [TASK_TYPE, PLAIN, SCENED] = ["Action", "Email", "Message"];
+		const site: TCatalogSpec = {
+			types: [SCENE_LABEL, TASK_TYPE, PLAIN, SCENED],
+			rels: { [TASK_TYPE]: { requires: "requires", actionStatus: "actionStatus" } },
+			edgeRanges: { [TASK_TYPE]: { requires: [TASK_TYPE] } },
+			ui: { [TASK_TYPE]: { scene: BUILT_IN_SCENE.tasksGantt }, [SCENED]: { scene: NIGHT } },
+		};
+		const filterOf = (shown: Element): ShuGraphFilter => {
+			const filter = shown.querySelector<ShuGraphFilter>(SHU_TAG.GRAPH_FILTER);
+			if (filter === null) throw new Error("the view has no filter");
+			return filter;
+		};
+		const shows = (shown: Element = view) => ({
+			scene: shown.getAttribute(SHU_ATTR.SCENE),
+			viewType: (shown as unknown as Pick<ShuGraphFilter, "captureSceneState">).captureSceneState().viewType,
+			overrides: filterOf(shown).captureSceneState().overrides,
+			queries: filterOf(shown).captureSceneState().queries,
+		});
+		/** The index's type, as a reader chooses it. */
+		const choose = (label: string): void => viewQuery.set({ label }, HASH_WRITE.replacement);
+		const CHOSEN = { [PLAIN]: true };
+
+		beforeEach(() => {
+			saved = [NIGHT];
+			options = { [NIGHT]: { [SHU_TAG.POLYMORPHIC_GRAPH_VIEW]: { viewType: VIEW.td }, [SHU_TAG.GRAPH_FILTER]: { overrides: { [PLAIN]: false } } } };
+			declareRegistry(stepsShown([CLUSTERED_READ, "graphQuery", SAVES_A_SCENE].map(stepOf), {}, catalogOf(site)));
+		});
+
+		/** Opens the graph on the tasks, in the scene their type declares, after the reader chose to show another type. */
+		const openOnTasks = async (): Promise<void> => {
+			await mounted(view);
+			filterOf(view).setTypeVisibility([PLAIN], true);
+			choose(TASK_TYPE);
+			await vi.waitFor(() => expect(shows()).toMatchObject({ scene: BUILT_IN_SCENE.tasksGantt, viewType: VIEW.gantt, overrides: { [PLAIN]: false } }));
+		};
+
+		it("opens in the scene the type declares, and in the reader's own choices for a type that declares none", async () => {
+			await openOnTasks();
+			expect(hashParam(SCENE_PARAM), "the address names a scene its reader chose alone").toBeUndefined();
+			choose(PLAIN);
+			await vi.waitFor(() => expect(shows()).toEqual({ scene: null, viewType: VIEW.force, overrides: CHOSEN, queries: {} }));
+			choose(TASK_TYPE);
+			await vi.waitFor(() => expect(shows().scene).toBe(BUILT_IN_SCENE.tasksGantt));
+			choose(SCENED);
+			await vi.waitFor(() => expect(shows()).toEqual({ scene: NIGHT, viewType: VIEW.td, overrides: { [PLAIN]: false }, queries: {} }));
+		});
+
+		it("keeps the reader's own choices stored, so a page read again opens the next type in them", async () => {
+			await openOnTasks();
+			view.remove();
+			choose(PLAIN);
+			const next = document.createElement(SHU_TAG.POLYMORPHIC_GRAPH_VIEW) as LitElement;
+			await mounted(next);
+			expect(shows(next)).toEqual({ scene: null, viewType: VIEW.force, overrides: CHOSEN, queries: {} });
+		});
+
+		it("returns to the reader's own choices where the reader changed an option of the type's scene", async () => {
+			await openOnTasks();
+			filterOf(view).setTypeVisibility([SCENED], true);
+			choose(PLAIN);
+			await vi.waitFor(() => expect(shows()).toEqual({ scene: null, viewType: VIEW.force, overrides: CHOSEN, queries: {} }));
+		});
+
+		it("stays in a scene the reader chose as the type changes, and stores it as the reader's choice", async () => {
+			await openOnTasks();
+			mergeHashParams({ [SCENE_PARAM]: BUILT_IN_SCENE.tasksGantt }, HASH_WRITE.navigation);
+			await vi.waitFor(() => expect(storedFields(SHU_TAG.POLYMORPHIC_GRAPH_VIEW, "")).toMatchObject({ viewType: VIEW.gantt }));
+			choose(SCENED);
+			await nextTask();
+			expect(shows()).toMatchObject({ scene: BUILT_IN_SCENE.tasksGantt, viewType: VIEW.gantt });
+			expect(hashParam(SCENE_PARAM)).toBe(BUILT_IN_SCENE.tasksGantt);
+		});
+
+		it("keeps the type's scene as the view leaves the page and returns to it", async () => {
+			await openOnTasks();
+			view.remove();
+			asked = [];
+			document.body.append(view);
+			await vi.waitFor(() => expect(asked).toContain(stepOf(CLUSTERED_READ).method));
+			expect(shows()).toMatchObject({ scene: BUILT_IN_SCENE.tasksGantt, viewType: VIEW.gantt, overrides: { [PLAIN]: false } });
+			expect(reads.at(-1), "the graph reads what its filter states").toMatchObject({ selection: { queries: shows().queries } });
+		});
+
+		it("doesn't open a type's scene whose read ends after the reader chose another type", async () => {
+			await mounted(view);
+			const read = Promise.withResolvers<void>();
+			waits = read.promise;
+			choose(SCENED);
+			await vi.waitFor(() => expect(waits, "the read of the type's scene is under way").toBeUndefined());
+			choose(PLAIN);
+			await view.updateComplete;
+			read.resolve();
+			await nextTask();
+			expect(shows()).toMatchObject({ scene: null, viewType: VIEW.force });
+		});
 	});
 });
