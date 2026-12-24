@@ -5,18 +5,16 @@
  * filled. A waypoint's call takes the value in its open placeholder, with the time of the press. A count whose step the page doesn't
  * hold the action of is shown locked.
  */
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, afterEach } from "vitest";
 import "./shu-record-card.js";
 import type { ShuRecordCard } from "./shu-record-card.js";
 import { statedCount, type TCardModel } from "../derivations/card-model.js";
 import { REPLIES_TALLY_LABEL } from "@haibun/core/lib/domains/hypermedia.js";
 import { expectedAccess, recordAccess } from "../derivations/access.js";
 import { Access } from "@haibun/core/lib/domains/resources.js";
-import { stepsShown, serveThePage, newPage, TestConduit, type TReportedToRun, mounted, refusalsIn, nextTask } from "../../test/setup.js";
+import { stepsShown, type TReportedToRun, mounted, refusalsIn, nextTask, setupShuTest, type TShuTestHandle } from "../../test/setup.js";
 import { CLIENT_LOG_METHOD } from "../domains/page-calls.js";
-import { authorityPort } from "../authority/controllers/page-authority-controller.js";
 import { catalogOf, declareRegistry } from "../../test/catalog-fixture.js";
-import { installAuthority, installConduit } from "../root.js";
 import { SHU_EVENT, SHU_TAG } from "../../domains/elements.js";
 import { WAYPOINT_ENSURE_METHOD, WAYPOINT_OUTCOME_PARAM } from "@haibun/core/lib/steps/domains/waypoint-call.js";
 import { cardCountKey, pageConcern, SHU_TARGETS } from "../../domains/concern-targets.js";
@@ -93,16 +91,16 @@ describe("a selected card's counts", () => {
 	let refusing: string | undefined;
 	let may: (action: string) => boolean;
 
+	let page: TShuTestHandle;
+	afterEach(() => page.teardown());
 	beforeEach(() => {
-		newPage();
-		serveThePage();
 		may = () => true;
-		installAuthority({ ...authorityPort(), may: (action: string) => may(action) });
 		followed = [];
 		reported = [];
 		refusing = undefined;
-		installConduit(
-			new TestConduit((method, params) => {
+		page = setupShuTest({
+			may: (action) => may(action),
+			dispatch: (method, params) => {
 				if (method === CLIENT_LOG_METHOD) {
 					reported.push(params.event as TReportedToRun);
 					return {};
@@ -110,8 +108,8 @@ describe("a selected card's counts", () => {
 				followed.push({ method, params });
 				if (refusing !== undefined) throw new Error(refusing);
 				return {};
-			}),
-		);
+			},
+		});
 		const listed = stepsShown(
 			[
 				{

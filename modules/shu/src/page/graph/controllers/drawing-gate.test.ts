@@ -1,12 +1,14 @@
 // @vitest-environment jsdom
-import { beforeEach, describe, expect, it, vi } from "vitest";
-import { setupShuTest } from "../../../test/setup.js";
+import { beforeEach, describe, expect, it, vi, afterEach } from "vitest";
+import { setupShuTest, type TShuTestHandle } from "../../../test/setup.js";
 import { DrawingGate, type TDrawingGateDeps } from "./drawing-gate.js";
 import type { TGraphFrameLoop, TGraphFrameTime } from "../ports.js";
 
+let page: TShuTestHandle;
 beforeEach(() => {
-	setupShuTest();
+	page = setupShuTest();
 });
+afterEach(() => page.teardown());
 
 /** A gate over a clock whose frames a test runs by hand, and the calls the gate made on the scene. */
 function gateOf(patch: Partial<TDrawingGateDeps> = {}) {

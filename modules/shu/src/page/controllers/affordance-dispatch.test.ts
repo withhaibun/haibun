@@ -1,10 +1,9 @@
 // @vitest-environment jsdom
-import { describe, it, expect, beforeEach } from "vitest";
+import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { dispatchAffordanceFromResponse } from "./affordance-dispatch.js";
 import { HYPERMEDIA } from "@haibun/core/lib/domains/protocol.js";
 import { HASH_WRITE, changeHash } from "./hash-controller.js";
-import { installConduit } from "../root.js";
-import { TestConduit, newPage, stepNames } from "../../test/setup.js";
+import { stepNames, setupShuTest, type TShuTestHandle } from "../../test/setup.js";
 import { activePane } from "../root.js";
 import { IMPORTED_VIEWS } from "../../test/pane-requests.js";
 import { aStrip, stubViews } from "../../test/pane-strip.js";
@@ -13,14 +12,11 @@ import { openStrip, shownPanes, showsPane } from "./pane-controller.js";
 import { declareSpec } from "../../test/catalog-fixture.js";
 
 describe("dispatchAffordanceFromResponse", () => {
+	let page: TShuTestHandle;
+	afterEach(() => page.teardown());
 	beforeEach(() => {
-		newPage();
+		page = setupShuTest();
 		activePane.set(null);
-		installConduit(
-			new TestConduit(() => {
-				throw new Error("affordance-dispatch test: the conduit received a call, and this test doesn't define a fixture for one");
-			}),
-		);
 		changeHash("#?", HASH_WRITE.replacement);
 		stubViews(SHU_TAG.UNIFICATION, SHU_TAG.MONITOR_COLUMN);
 		openStrip(aStrip(), IMPORTED_VIEWS, []);

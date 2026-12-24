@@ -16,14 +16,13 @@ import { noPathSaid, producedDirectlySaid } from "../derivations/unification-pla
 import { DOMAIN_FILE_PATH } from "@haibun/core/lib/domains/domains.js";
 import { RUN_DOMAIN, featureTestId, runOfFeatures } from "@haibun/core/lib/records/domains/suite.js";
 import { productsMismatchPrefix } from "./shu-element.js";
-import { installConduit, pagePreferences } from "../root.js";
-import { clearStoredFields, stepsShown, TestConduit, setupShuTest, type TShuTestHandle, refusalsIn, stepNames, movedPageClock, nextTask } from "../../test/setup.js";
+import { pagePreferences } from "../root.js";
+import { clearStoredFields, stepsShown, setupShuTest, type TShuTestHandle, refusalsIn, stepNames, movedPageClock, nextTask } from "../../test/setup.js";
 import { declareRegistry, declareSpec } from "../../test/catalog-fixture.js";
 import { BUILT_IN_SCENE } from "@haibun/core/lib/domains/record-labels.js";
 import { VIEW } from "../graph/domains/views.js";
 import { layoutLinkSaid } from "./layout-links.js";
 import { SCENE_PARAM } from "../derivations/address.js";
-import { installCarriedEventStream } from "../root.js";
 import { type TEvent } from "../ports.js";
 import * as PageHash from "../controllers/hash-controller.js";
 import { GRAPH_MARK, UNIFICATION_PARAM, SHU_EVENT, SHU_TAG } from "../../domains/elements.js";
@@ -501,7 +500,7 @@ describe("shu-unification", () => {
 			evaluatedBy: null,
 			readRefusal: null,
 		};
-		installConduit(new TestConduit(async () => ({})));
+		handle.answers(() => ({}));
 		const panel = new ShuUnification();
 		panel.products = snapshot({ waypoints: [wp] });
 		document.body.appendChild(panel);
@@ -531,7 +530,7 @@ describe("shu-unification", () => {
 			evaluatedBy: null,
 			readRefusal: { cause: REFUSAL_CAUSE.invalid, field: "outcome", issue: "takes-arguments" },
 		};
-		installConduit(new TestConduit(async () => ({})));
+		handle.answers(() => ({}));
 		const panel = new ShuUnification();
 		panel.products = snapshot({ waypoints: [rule] });
 		document.body.appendChild(panel);
@@ -567,7 +566,7 @@ describe("shu-unification", () => {
 			{ standingQuery: query, name: "the door", statement: 'variable door is "open"', evaluatedBy: "1790000000000-1.1.2", verdict: VERDICT.refuted, cause: "door is shut" },
 			{ standingQuery: { persistedAs: STANDING_QUERY_LABEL, id: "q2" }, name: "the lamp", statement: "variable lamp is set", evaluatedBy: null, verdict: null, cause: null },
 		];
-		installConduit(new TestConduit(async () => ({})));
+		handle.answers(() => ({}));
 		const panel = await offeredPanel({ watched });
 		const cards = watched.map(({ standingQuery }) => panel.shadowRoot?.querySelector(targetSelector(SHU_TARGETS.watched(standingQuery.id))));
 		expect(watched.map(({ standingQuery }) => entryPart(panel.shadowRoot, targetSelector(SHU_TARGETS.watched(standingQuery.id)), "subject"))).toEqual(
@@ -623,7 +622,7 @@ describe("shu-unification", () => {
 			{ standingQuery: { persistedAs: STANDING_QUERY_LABEL, id: "q1" }, name: "the door", statement: 'variable door is "open"', evaluatedBy: null, verdict: null, cause: null },
 		];
 		const row = { persistedAs: "Action", id: "hang", name: "Hang the door", ...NO_RELATIONS, tests: [doorCase, featureCase], verdict: VERDICT.unknown, stale: false };
-		installConduit(new TestConduit(async () => ({})));
+		handle.answers(() => ({}));
 		const panel = await offeredPanel({ watched, suite: { configs: [config], features: [feature], waypoints: [] } }, { requirements: [row], tests: [] });
 		const root = panel.shadowRoot;
 		const sections = [...(root?.querySelectorAll("details") ?? [])].map((details) => details.getAttribute("data-concern-key"));
@@ -644,7 +643,7 @@ describe("shu-unification", () => {
 		const RUN = { ...stepNames("TestRunnerStepper", "runTests"), pattern: "run tests {where} matching {filter}" };
 		declareRegistry(stepsShown([{ ...RUN, paramDomains: { where: DOMAIN_FILE_PATH, filter: RUN_DOMAIN.featureFilter }, contract: { read: false, products: RUN_DOMAIN.started } }]));
 		const row = { persistedAs: "Action", id: "hang", name: "Hang the door", ...NO_RELATIONS, tests: [featureCase], verdict: VERDICT.unknown, stale: false };
-		installConduit(new TestConduit(async () => ({})));
+		handle.answers(() => ({}));
 		const panel = await offeredPanel({ suite: { configs: [config], features: [feature], waypoints: [] } }, { requirements: [row], tests: [] });
 		const received: unknown[] = [];
 		document.addEventListener(SHU_EVENT.STEP_CHOOSE, (e) => received.push((e as CustomEvent).detail), { once: true });
@@ -657,7 +656,7 @@ describe("shu-unification", () => {
 	it("plans a path to a picked record at its criterion, else at its type's goal, and states where it plans none", async () => {
 		const row = { persistedAs: "Action", id: "hang", name: "Hang the door", ...NO_RELATIONS, verdict: VERDICT.unknown, stale: false };
 		const goals = [{ domain: "report", description: "Audit report", resolution: { verdict: VERDICT.unknown, goal: "report", factIds: [], plans: [] } }];
-		installConduit(new TestConduit(async () => ({})));
+		handle.answers(() => ({}));
 		const planned = async (plan: string): Promise<ShuUnification> => {
 			PageHash.mergeHashParams({ [UNIFICATION_PARAM.PLAN]: plan }, PageHash.HASH_WRITE.replacement);
 			const panel = await offeredPanel({ goals }, { requirements: [row], tests: [] });
@@ -671,7 +670,7 @@ describe("shu-unification", () => {
 		expect(PageHash.hashParam(UNIFICATION_PARAM.GOAL)).toBe("report");
 		const panel = await planned("Other:x");
 		expect(panel.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["unification-unplanned"]))?.textContent).toBe(noPathSaid("Other:x"));
-		installConduit(new TestConduit(async () => ({})));
+		handle.answers(() => ({}));
 		PageHash.mergeHashParams({ [UNIFICATION_PARAM.PLAN]: "Other:x" }, PageHash.HASH_WRITE.replacement);
 		const produces = stepMethodName("OtherStepper", "make");
 		const forward = [
@@ -714,7 +713,7 @@ describe("shu-unification", () => {
 			{ ...requirement(other, VERDICT.unknown), parts: [part] },
 			{ ...requirement(part, VERDICT.proved), targets: [plan], wholes: [whole, other] },
 		];
-		installConduit(new TestConduit(async () => ({})));
+		handle.answers(() => ({}));
 		const panel = await offeredPanel({ requirementClasses: ["Action", "Row"] }, { requirements, tests: [] }, links);
 		const root = panel.shadowRoot;
 		const [wholeAt, otherAt, partAt] = [recordCriterionAddress(whole), recordCriterionAddress(other), recordCriterionAddress(part)];
@@ -856,7 +855,7 @@ describe("shu-unification", () => {
 			evaluatedBy: null,
 			readRefusal: null,
 		});
-		installConduit(new TestConduit(async () => ({})));
+		handle.answers(() => ({}));
 		const panel = new ShuUnification();
 		panel.products = snapshot({ waypoints: [wp("report", VERDICT.proved), wp("deliver", VERDICT.unknown)] });
 		document.body.appendChild(panel);
@@ -872,7 +871,7 @@ describe("shu-unification", () => {
 	});
 
 	it("links a waypoint's standing query and the derivation of its last evaluation, states why a proof that isn't a read isn't watched, and selects a waypoint through the address", async () => {
-		installConduit(new TestConduit(async () => ({})));
+		handle.answers(() => ({}));
 		const panel = await offeredPanel({ waypoints: [wp("watched", true), wp("written", false)] });
 		const root = panel.shadowRoot;
 		const link = root?.querySelector(targetSelector(SHU_TARGETS["waypoint-standing-query"]("watched")));
@@ -893,14 +892,12 @@ describe("shu-unification", () => {
 
 	it("reads the unification again as a record it states is written, so a page that isn't sent the end of a private step follows the public records the step writes", async () => {
 		let snapshotCalls = 0;
-		installConduit(
-			new TestConduit((method: string) => {
-				if (method === RPC_METHOD.SHOW_UNIFICATION) snapshotCalls++;
-				return snapshot({ waypoints: [wp("watched", true)], requirementClasses: [REQUIREMENT_TYPE] });
-			}),
-		);
+		handle.answers((method) => {
+			if (method === RPC_METHOD.SHOW_UNIFICATION) snapshotCalls++;
+			return snapshot({ waypoints: [wp("watched", true)], requirementClasses: [REQUIREMENT_TYPE] });
+		});
 		declareRegistry(stepsShown([UNIFICATION_STEP]));
-		const stream = installCarriedEventStream();
+		const stream = handle.eventStream;
 		const writeOf = (namedGraph: string) =>
 			stream.emit(
 				quadObservation(`unit-${namedGraph}`, 1, [{ subject: "r-1", predicate: "name", object: "x", namedGraph, timestamp: 1, accessLevel: Access.public }]) as unknown as TEvent,
@@ -925,14 +922,12 @@ describe("shu-unification", () => {
 		const time = movedPageClock();
 		handle = setupShuTest();
 		let snapshotCalls = 0;
-		installConduit(
-			new TestConduit((method: string) => {
-				if (method === RPC_METHOD.SHOW_UNIFICATION) snapshotCalls++;
-				return snapshot({ waypoints: [] });
-			}),
-		);
+		handle.answers((method) => {
+			if (method === RPC_METHOD.SHOW_UNIFICATION) snapshotCalls++;
+			return snapshot({ waypoints: [] });
+		});
 		declareRegistry(stepsShown([UNIFICATION_STEP]));
-		const stream = installCarriedEventStream();
+		const stream = handle.eventStream;
 		document.body.appendChild(new ShuUnification()); // subscribes via subscribeBatchedEvents
 		await time.idle();
 		snapshotCalls = 0; // the read as the panel mounts isn't the burst's

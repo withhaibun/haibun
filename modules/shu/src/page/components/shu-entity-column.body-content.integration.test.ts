@@ -2,12 +2,11 @@
 // Body sub-resources MUST always render when present. Selecting a file, note, document, etc. shows its
 // content (inline, or in a frame for foreign HTML, with a switcher when several types exist), even when the entity has few scalar
 // fields, which previously misclassified it as a "stub" and dropped the content. Regression guard for that.
-import { bodyRendered, newPage, stepsShown, TestConduit, refusalsIn, nextTask } from "../../test/setup.js";
+import { bodyRendered, stepsShown, refusalsIn, nextTask, setupShuTest, type TShuTestHandle } from "../../test/setup.js";
 import { catalogOf, declareRegistry, declareSpec } from "../../test/catalog-fixture.js";
-import { installConduit } from "../root.js";
 import { RefusedCall } from "@haibun/core/lib/rpc-wire.js";
 import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
-import { describe, it, expect, beforeEach } from "vitest";
+import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { noPresenterRefusal, ShuEntityColumn } from "./shu-entity-column.js";
 import type { ShuRecordSteps } from "./shu-record-steps.js";
 import { SHU_CONCERNS, SHU_TARGETS } from "../../domains/concern-targets.js";
@@ -30,12 +29,14 @@ const render = async (type: string, fields: Record<string, unknown>, bodies: Bod
 	return el.shadowRoot?.innerHTML ?? "";
 };
 
-describe("entity body content renders for every type and view that should show it", () => {
-	beforeEach(() => {
-		newPage();
-		declareSpec({ types: [] });
-	});
+let page: TShuTestHandle;
+beforeEach(() => {
+	page = setupShuTest();
+	declareSpec({ types: [] });
+});
+afterEach(() => page.teardown());
 
+describe("entity body content renders for every type and view that should show it", () => {
 	it("email with html + plain bodies: shows the plain text inline and a switcher button per type", async () => {
 		const html = await render("Email", { id: "e1", from: "a@x", subject: "Hi" }, [
 			{ id: "b-html", content: "<p>hello</p>", mediaType: "text/html" },
@@ -224,11 +225,9 @@ describe("annotations presented with the record", () => {
 		]);
 		declareRegistry({ steps: listed.steps, domains: listed.domains, concerns: catalogOf({ types: ["File"] }), predicates: [] });
 		const refusal = { error: `the page's key doesn't hold ${action}`, remedy: { do: "request" as const, action }, verdict: VERDICT.refuted };
-		installConduit(
-			new TestConduit(() => {
-				throw new RefusedCall(refusal);
-			}),
-		);
+		page.answers(() => {
+			throw new RefusedCall(refusal);
+		});
 		const el = await openWithAnnotatableBody([NOTE]);
 		const steps = el.shadowRoot?.querySelector(SHU_TAG.RECORD_STEPS);
 		if (steps === null || steps === undefined) throw new Error("the column doesn't offer the record's steps");

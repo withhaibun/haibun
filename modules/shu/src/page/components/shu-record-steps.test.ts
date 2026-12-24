@@ -1,16 +1,13 @@
 // @vitest-environment jsdom
-import { describe, expect, it, beforeEach, vi } from "vitest";
+import { describe, expect, it, beforeEach, vi, afterEach } from "vitest";
 import { ShuRecordSteps, lockedStepTitle, unaddressedStepsRefusal } from "./shu-record-steps.js";
-import { stepsShown, serveThePage, newPage, mounted, refusalsIn, stepNames, nextTask } from "../../test/setup.js";
-import { authorityPort } from "../authority/controllers/page-authority-controller.js";
+import { stepsShown, mounted, refusalsIn, stepNames, nextTask, setupShuTest, type TShuTestHandle } from "../../test/setup.js";
 import { catalogOf } from "../../test/catalog-fixture.js";
 import { declareRegistry } from "../../test/catalog-fixture.js";
-import { installAuthority, installConduit, installServedConduit } from "../root.js";
-import { TestConduit } from "../../test/setup.js";
 import { MEDIA_TYPE } from "@haibun/core/lib/domains/media-types.js";
 import { ARIA_PART } from "../../domains/aria.js";
 import { Access } from "@haibun/core/lib/domains/resources.js";
-import { heldOwnRootActions, recordSteps, requiredActionOf } from "../controllers/registry-controller.js";
+import { recordSteps, requiredActionOf } from "../controllers/registry-controller.js";
 import { RefusedCall, requestRemedy, ServerUnreachable } from "@haibun/core/lib/rpc-wire.js";
 import { REFUSAL_CAUSE } from "@haibun/core/lib/domains/refusal.js";
 import { VERDICT, ICON_LOCKED, CHECK_YES } from "@haibun/core/lib/domains/protocol.js";
@@ -37,15 +34,11 @@ const CLOSE_PERMIT = stepMethodName("Permits", "closePermit");
 
 const PERMIT = "Permit";
 
-/** The refusals the record's steps show, each as its element holds it. */
-
 describe("<shu-record-steps>", () => {
+	let page: TShuTestHandle;
+	afterEach(() => page.teardown());
 	beforeEach(() => {
-		newPage();
-		serveThePage();
-		installAuthority({ ...authorityPort(), may: (action: string) => action !== "Read:public" });
-		installServedConduit("", () => undefined, heldOwnRootActions);
-
+		page = setupShuTest({ may: (action) => action !== "Read:public" });
 		const catalog = { ...catalogOf({ types: [PERMIT] }), references: { "permit-ref": { refDomain: "permit-ref", targetDomain: "permit", targetPersistedAs: PERMIT } } };
 
 		const listed = stepsShown(
@@ -162,16 +155,13 @@ describe("<shu-record-steps>", () => {
 		expect(outcome?.textContent).not.toContain(legacyFinished);
 	});
 
-	/** Mounts the steps of a permit whose record offers `links`, compact where `compact` holds, with a conduit that holds each
-	 *  call it follows. */
+	/** Mounts the steps of a permit whose record offers `links`, compact where `compact` holds, and holds each call they follow. */
 	async function mountWith(links: Record<string, TCallLink>, compact: boolean) {
 		const followed: Array<{ method: string; params: Record<string, unknown>; asks?: string }> = [];
-		installConduit(
-			new TestConduit((method, params, link) => {
-				followed.push({ method, params, asks: link.asks });
-				return { _seqPath: [0, 1, 1, 1] };
-			}),
-		);
+		page.answers((method, params, link) => {
+			followed.push({ method, params, asks: link.asks });
+			return { _seqPath: [0, 1, 1, 1] };
+		});
 		const el = new ShuRecordSteps();
 		el.toggleAttribute("compact", compact);
 		el.setAttribute("label", PERMIT);
@@ -274,12 +264,10 @@ describe("<shu-record-steps>", () => {
 
 	it("states the remedy of a second press, and of a press of a locked step the host refuses, in the same refusal display", async () => {
 		const remedy = { do: "request" as const, action: "Read:public" };
-		installConduit(
-			new TestConduit((method) => {
-				if (method === CLIENT_LOG_METHOD) return {};
-				throw new RefusedCall({ error: "the key doesn't hold Read:public", remedy, verdict: VERDICT.refuted });
-			}),
-		);
+		page.answers((method) => {
+			if (method === CLIENT_LOG_METHOD) return {};
+			throw new RefusedCall({ error: "the key doesn't hold Read:public", remedy, verdict: VERDICT.refuted });
+		});
 		const el = new ShuRecordSteps();
 		el.setAttribute("label", PERMIT);
 		el.setAttribute("record-id", "permit-100");
@@ -294,20 +282,18 @@ describe("<shu-record-steps>", () => {
 		await nextTask();
 		await el.updateComplete;
 		expect(
-			refusalsIn(el).map((refusal) => refusal?.remedy),
+			refusalsIn(el).map((refusal) => refusal.remedy),
 			"the refused press carries the host's remedy",
 		).toEqual([remedy]);
 	});
 
 	it("states a press's success once the read again of the call that didn't reach the site makes it", async () => {
 		const reached = [false, true];
-		installConduit(
-			new TestConduit((method) => {
-				if (method === CLIENT_LOG_METHOD) return {};
-				if (reached.shift() === true) return { _seqPath: [0, 1, 1, 1] };
-				throw new ServerUnreachable(`/rpc/${method}`, new TypeError("Failed to fetch"));
-			}),
-		);
+		page.answers((method) => {
+			if (method === CLIENT_LOG_METHOD) return {};
+			if (reached.shift() === true) return { _seqPath: [0, 1, 1, 1] };
+			throw new ServerUnreachable(`/rpc/${method}`, new TypeError("Failed to fetch"));
+		});
 		const el = new ShuRecordSteps();
 		el.setAttribute("label", PERMIT);
 		el.setAttribute("record-id", "permit-100");

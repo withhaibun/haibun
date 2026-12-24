@@ -14,8 +14,7 @@
  */
 import { hasValue } from "@haibun/core/lib/records/domains/class-expression.js";
 import { catalogOf, declareCatalog, declareRegistry, declareSpec, declareGraphSpec } from "../../../test/catalog-fixture.js";
-import { heldOwnRootActions, requiredActionOf } from "../../controllers/registry-controller.js";
-import { serveThePage, setupShuTest, stepsShown, newPage, type TDispatch, stepNames } from "../../../test/setup.js";
+import { setupShuTest, stepsShown, type TDispatch, stepNames, type TShuTestHandle } from "../../../test/setup.js";
 import { afterEach, describe, it, expect, beforeEach } from "vitest";
 import {
 	GraphDataController,
@@ -38,10 +37,8 @@ import { DeviceGraph } from "../../client-cache/pipelines/device-graph.js";
 import { MemoryQuads } from "../../client-cache/pipelines/memory-quads.js";
 import { cachedGraphOver } from "../../client-cache/actuality-store.test-fake.js";
 import { LinkRelations } from "@haibun/core/lib/domains/resources.js";
-import { installServedConduit } from "../../root.js";
 import { ServerUnreachable } from "@haibun/core/lib/rpc-wire.js";
 import { REFUSAL_CAUSE } from "@haibun/core/lib/domains/refusal.js";
-import { installCarriedEventStream } from "../../root.js";
 import { pagePinned } from "../../adapters/page-held.js";
 import { OPEN_TEST_LEVELS, servedTypes, storeDeclaring } from "@haibun/core/lib/test/declared-types.js";
 import { selectAccessLevel } from "../../controllers/view-query-controller.js";
@@ -66,12 +63,17 @@ function feedSubject(type: string, subject: string, props: number): void {
 /** What the page caches, held in memory: the one place that holds quads a site wrote as they were written. */
 const pageCache = (): DeviceGraph => new DeviceGraph(new MemoryQuads("graph-data-test", 1000), () => servedTypes({ Email: { filters: ["folder"] }, Note: {} }));
 
-describe("the page's one store of graph snapshots", () => {
-	beforeEach(() => {
-		newPage();
-		serveThePage();
+let page: TShuTestHandle;
+beforeEach(() => {
+	page = setupShuTest({
+		site: () => {
+			throw new TypeError("this page lacks a server");
+		},
 	});
+});
+afterEach(() => page.teardown());
 
+describe("the page's one store of graph snapshots", () => {
 	it("holds the store on the page, where another bundle's copy of this module finds it", () => {
 		setActiveViewId("seed");
 		const held = pagePinned(SNAPSHOTS_KEY, () => {
@@ -121,9 +123,7 @@ describe("the page's one store of graph snapshots", () => {
 describe("a merge into the snapshots is bounded by the limit (the OOM fix)", () => {
 	afterEach(() => selectAccessLevel(AccessQuery.all));
 	beforeEach(() => {
-		newPage();
 		declareSpec({ types: ["Note", BODY_LABEL], edgeRanges: { Note: { hasBody: [BODY_LABEL] } }, owned: { Note: ["hasBody"] } });
-		serveThePage();
 	});
 
 	it("caps retained quads at the per-type limit regardless of how many subjects stream in", () => {
@@ -216,9 +216,7 @@ describe("a merge into the snapshots is bounded by the limit (the OOM fix)", () 
 
 describe("per-scope snapshots, independent data sources over one store", () => {
 	beforeEach(() => {
-		newPage();
 		declareSpec({ types: [] });
-		serveThePage();
 	});
 
 	it("a merge extends every scope that holds a cache, each notified with ITS OWN snapshot", () => {
@@ -251,15 +249,6 @@ describe("per-scope snapshots, independent data sources over one store", () => {
 describe("the graph a page caches, without a server to query", () => {
 	// A page that carries its graph clusters it for itself: the sample, its totals and its `+N more` nodes are what the
 	// site's own response would have held, rather than a captured copy of that response carried in the page.
-	beforeEach(() => {
-		newPage();
-		serveThePage();
-		installServedConduit("", requiredActionOf, heldOwnRootActions);
-		serveThePage();
-		installCarriedEventStream();
-		globalThis.fetch = () => Promise.reject(new TypeError("this page lacks a server"));
-	});
-
 	it("holds the store on the page, so a view in another bundle reads the graph the app installed", () => {
 		const store = pageCache();
 		installGraph(store);
@@ -322,7 +311,7 @@ describe("the graph a page caches, without a server to query", () => {
 		const store = pageCache();
 		await store.setMany([{ accessLevel: Access.private, subject: "c1", predicate: "content", object: "one", namedGraph: "Note", timestamp: 1 }]);
 		installGraph(store);
-		globalThis.fetch = () => Promise.resolve(new Response("the site failed", { status: 500 }));
+		page.siteAnswers(() => new Response("the site failed", { status: 500 }));
 		await expect(new GraphDataController(() => "faulted").readSnapshot(10, undefined, {})).rejects.toThrow();
 	});
 });
@@ -330,12 +319,6 @@ describe("the graph a page caches, without a server to query", () => {
 describe("the records a filter's query narrows the graph to, without a server to query", () => {
 	// A page that holds its graph, as a report does, narrows a type to the records its query selects there, as the site narrows its store.
 	beforeEach(() => {
-		newPage();
-		serveThePage();
-		installServedConduit("", requiredActionOf, heldOwnRootActions);
-		serveThePage();
-		installCarriedEventStream();
-		globalThis.fetch = () => Promise.reject(new TypeError("this page lacks a server"));
 		declareGraphSpec({ types: ["Email"], rels: { Email: { folder: LinkRelations.CONTEXT.rel } } });
 	});
 	const held = async (): Promise<void> => {
@@ -374,12 +357,6 @@ describe("the dropdown values a reader is offered, without a server to query", (
 	// The site derives them from the fields a type declares as context; a page without a server derives them the same way
 	// over the graph it caches, so the reader is offered the same fields narrowed to the values there.
 	beforeEach(() => {
-		newPage();
-		serveThePage();
-		installServedConduit("", requiredActionOf, heldOwnRootActions);
-		serveThePage();
-		installCarriedEventStream();
-		globalThis.fetch = () => Promise.reject(new TypeError("this page lacks a server"));
 		declareGraphSpec({ types: ["Email"], rels: { Email: { folder: LinkRelations.CONTEXT.rel, subject: "name" } } });
 	});
 
@@ -417,10 +394,6 @@ describe("the records an edge reaches, offered as a sub-search without a server 
 		installGraph(cachedGraphOver(store));
 	};
 	beforeEach(() => {
-		newPage();
-		serveThePage();
-		installServedConduit("", requiredActionOf, heldOwnRootActions);
-		globalThis.fetch = () => Promise.reject(new TypeError("this page lacks a server"));
 		declareGraphSpec({
 			types: ["Action", "Agent"],
 			rels: { Action: { name: LinkRelations.NAME.rel }, Agent: { name: LinkRelations.NAME.rel } },
@@ -456,12 +429,6 @@ describe("the records an edge reaches, offered as a sub-search without a server 
 describe("the rows a graph query names, without a server to query", () => {
 	// The page responds with the same function the site's own inherent query uses, over the graph it caches.
 	beforeEach(() => {
-		newPage();
-		serveThePage();
-		installServedConduit("", requiredActionOf, heldOwnRootActions);
-		serveThePage();
-		installCarriedEventStream();
-		globalThis.fetch = () => Promise.reject(new TypeError("this page lacks a server"));
 		declareGraphSpec({ types: ["Email"], rels: { Email: { folder: LinkRelations.CONTEXT.rel } } });
 	});
 
@@ -496,17 +463,12 @@ describe("an individual the page holds a copy of", () => {
 	const READ = { ...stepNames("GraphSourceStepper", "getIndividualWithEdges"), pattern: "getIndividualWithEdges", contract: { read: true as const }, readsAt: Access.public };
 	const NOT_HELD = "Email a isn't held here";
 	const pageHolding = async (answer: TDispatch, read: Parameters<typeof stepsShown>[0][number] = READ) => {
-		setupShuTest({ dispatch: answer });
+		page.answers(answer);
 		const store = storeDeclaring({ Email: { filters: ["folder"] } });
 		await store.merge({ "@type": "Email", id: "a", folder: "INBOX", accessLevel: Access.private });
 		installGraph(cachedGraphOver(store));
 		declareRegistry(stepsShown([read], {}, catalogOf({ types: ["Email"], rels: { Email: { folder: LinkRelations.CONTEXT.rel } } })));
 	};
-	beforeEach(() => {
-		newPage();
-		serveThePage();
-	});
-
 	it("reads a record by the step's own arguments, and states a level narrower than every level its reader reads on the call", async () => {
 		const params = { label: "Email", id: "a" };
 		const vertex = { "@id": recordIri("Email", "a"), "@type": "Email", folder: "Sent" };

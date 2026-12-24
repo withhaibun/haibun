@@ -11,10 +11,8 @@ import { LinkRelations } from "@haibun/core/lib/domains/resources.js";
 import { buildConcernCatalog } from "@haibun/core/lib/domains/hypermedia.js";
 import { mapDefinitionsToDomains } from "@haibun/core/lib/domains/domains.js";
 import { resolveOrigin } from "@haibun/core/lib/adapters/source-files.js";
-import { persistedTypeDefinition, serveThePage, newPage, stepsShown, TestConduit, mounted, refusalsIn } from "../../test/setup.js";
+import { persistedTypeDefinition, stepsShown, mounted, refusalsIn, setupShuTest, type TShuTestHandle } from "../../test/setup.js";
 import { declareCatalog, declareRegistry } from "../../test/catalog-fixture.js";
-import { installAuthority, installConduit } from "../root.js";
-import { authorityPort } from "../authority/controllers/page-authority-controller.js";
 import { SHU_TARGETS } from "../../domains/concern-targets.js";
 import { barModeLabel } from "../derivations/step-input.js";
 import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
@@ -104,19 +102,18 @@ describe("a column's offers on a selected passage", () => {
 	let pane: ShuColumnPane;
 	let column: ShuFieldColumn;
 	let followed: Array<{ method: string; params: Record<string, unknown> }>;
+	let page: TShuTestHandle;
 
 	beforeEach(async () => {
 		document.getSelection()?.removeAllRanges();
-		newPage();
-		serveThePage();
-		installAuthority({ ...authorityPort(), may: () => true });
 		followed = [];
-		installConduit(
-			new TestConduit((method, params) => {
+		page = setupShuTest({
+			may: () => true,
+			dispatch: (method, params) => {
 				followed.push({ method, params });
 				return {};
-			}),
-		);
+			},
+		});
 		const catalog = buildConcernCatalog(
 			mapDefinitionsToDomains([persistedTypeDefinition(WIDGET, { description: "A widget.", properties: { name: LinkRelations.NAME.rel } })], resolveOrigin),
 			[],
@@ -129,6 +126,7 @@ describe("a column's offers on a selected passage", () => {
 
 	afterEach(() => {
 		document.getSelection()?.removeAllRanges();
+		page.teardown();
 	});
 
 	it("offers Ask and annotate at a passage selected in a record's field, each carrying the record and the passage", async () => {
@@ -217,14 +215,12 @@ describe("a column's offers on a selected passage", () => {
 	});
 
 	it("keeps the passage and the note at the controls, and shows the cause, when the write is refused", async () => {
-		// A conduit that refuses the note's write: the offer must show why at the passage, not close them over it.
-		installConduit(
-			new TestConduit((method, params) => {
-				if (method === ANNOTATE_METHOD) throw new Error("the record holds no text the passage is quoted from");
-				followed.push({ method, params });
-				return {};
-			}),
-		);
+		// The site refuses the note's write: the offer must show why at the passage, not close them over it.
+		page.answers((method, params) => {
+			if (method === ANNOTATE_METHOD) throw new Error("the record holds no text the passage is quoted from");
+			followed.push({ method, params });
+			return {};
+		});
 		selectPassage(column, PASSAGE);
 		await vi.waitFor(() => {
 			if (offer(pane, "selection-annotate") === null) throw new Error("the column offers no annotation of the passage");

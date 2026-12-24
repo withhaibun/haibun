@@ -5,7 +5,7 @@
  * offers on a passage, whose one input the reader fills in place. A call on a passage follows the record's link, which the view that
  * shows the record provides through RecordContext.
  */
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi, afterEach } from "vitest";
 import { LitElement } from "lit";
 import { LinkRelations, TAGGING_LABEL, noteAnnotation, type TAnnotationView } from "@haibun/core/lib/domains/resources.js";
 import { WAYPOINT_ENSURE_METHOD, WAYPOINT_OUTCOME_PARAM } from "@haibun/core/lib/steps/domains/waypoint-call.js";
@@ -14,10 +14,8 @@ import { ShuAnnotatedBody } from "./shu-annotated-body.js";
 import type { ShuStepCaller } from "./shu-step-caller.js";
 import { SHU_TAG } from "../../domains/elements.js";
 import { holdAnnotatorRedraws } from "../../test/jsdom-layout.js";
-import { stepsShown, serveThePage, newPage, TestConduit } from "../../test/setup.js";
+import { stepsShown, setupShuTest, type TShuTestHandle } from "../../test/setup.js";
 import { catalogOf, declareRegistry } from "../../test/catalog-fixture.js";
-import { installAuthority, installConduit } from "../root.js";
-import { authorityPort } from "../authority/controllers/page-authority-controller.js";
 import { provideRecord } from "../controllers/record-context.js";
 import { SHU_TARGETS, pageConcern } from "../../domains/concern-targets.js";
 import { concernSelector, targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
@@ -65,19 +63,18 @@ customElements.define("test-record-host", RecordHost);
 describe("shu-annotated-body's taggings and calls on a passage", () => {
 	let followed: Array<{ method: string; params: Record<string, unknown> }>;
 	let body: ShuAnnotatedBody;
+	let page: TShuTestHandle;
 
 	holdAnnotatorRedraws({ advancing: true });
 	beforeEach(async () => {
-		newPage();
-		serveThePage();
-		installAuthority({ ...authorityPort(), may: () => true });
 		followed = [];
-		installConduit(
-			new TestConduit((method, params) => {
+		page = setupShuTest({
+			may: () => true,
+			dispatch: (method, params) => {
 				followed.push({ method, params });
 				return {};
-			}),
-		);
+			},
+		});
 		const catalog = catalogOf({ types: [EMAIL, TAGGING_LABEL] });
 		const listed = stepsShown(
 			[
@@ -107,6 +104,7 @@ describe("shu-annotated-body's taggings and calls on a passage", () => {
 		host.appendChild(body);
 		await body.updateComplete;
 	});
+	afterEach(() => page.teardown());
 
 	/** Waits for the cards the rail places a frame after the body mounts. */
 	const placed = () =>
@@ -201,12 +199,10 @@ describe("shu-annotated-body's taggings and calls on a passage", () => {
 	});
 
 	it("opens the input again with what the reader wrote where the call is refused", async () => {
-		installConduit(
-			new TestConduit((method) => {
-				if (method === WAYPOINT_ENSURE_METHOD) throw new Error("the concept isn't declared");
-				return {};
-			}),
-		);
+		page.answers((method) => {
+			if (method === WAYPOINT_ENSURE_METHOD) throw new Error("the concept isn't declared");
+			return {};
+		});
 		const input = await writeConcept("trial");
 		input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
 		await vi.waitFor(() => expect(composeInput()?.value).toBe("trial"));

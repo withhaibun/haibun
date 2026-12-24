@@ -6,10 +6,9 @@
  */
 import { aStepRecord } from "@haibun/core/lib/test/actuality-records.js";
 import { declareGraphSpec } from "../../test/catalog-fixture.js";
-import { heldOwnRootActions, requiredActionOf } from "../controllers/registry-controller.js";
-import { newPage, serveThePage, refusalsIn, movedPageClock, type TManualClock } from "../../test/setup.js";
+import { refusalsIn, movedPageClock, type TManualClock, setupShuTest, type TShuTestHandle } from "../../test/setup.js";
 import { ACTUALITY_RELS, actualityStore, cachedGraphOver } from "../client-cache/actuality-store.test-fake.js";
-import { describe, it, expect, beforeEach } from "vitest";
+import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import "./shu-step-detail.js"; // the module defines the element
 import { SHU_TAG } from "../../domains/elements.js";
 import { checkN3, CONTRACT_CHECK } from "@haibun/core/lib/steps/domains/contract.js";
@@ -17,9 +16,8 @@ import { dataSetLabel, recordTypeNotShownRefusal, stepNotReadMessage, stepTitle,
 import { Access, EDGE, SEQ_PATH_LABEL, UNSERVED_RECORDS } from "@haibun/core/lib/domains/resources.js";
 import { SHARED_GRAPH } from "@haibun/core/lib/quad-types.js";
 import { VARIABLE_FIELD } from "@haibun/core/lib/records/domains/variables.js";
-import { installCarriedEventStream, installServedConduit } from "../root.js";
 import { installGraph, noteActualityFeature } from "../client-cache/controllers/device-controller.js";
-import { rpcAnswer, HANDSHAKE_PATH } from "@haibun/core/lib/test/rpc-answer.js";
+import { rpcAnswer } from "@haibun/core/lib/test/rpc-answer.js";
 import { SHU_TARGETS } from "../../domains/concern-targets.js";
 import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
 import { VERDICT, VERDICT_MARK } from "@haibun/core/lib/domains/protocol.js";
@@ -28,6 +26,7 @@ import { stepMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
 
 const ACTUALITY_FEATURE = "1700000000000-1";
 const STEP = `${ACTUALITY_FEATURE}.0.1`;
+const GRAPH_QUERY = stepMethodName("GraphSourceStepper", "graphQuery");
 /** The record of a variable the step set, as a query of the variables that reach the step returns it. */
 const SET_BY_STEP = { "@type": SHARED_GRAPH, accessLevel: Access.private, [VARIABLE_FIELD.name]: "myVar", [VARIABLE_FIELD.value]: "42" };
 
@@ -36,16 +35,21 @@ describe("shu-step-detail", () => {
 	let variableCount = 1;
 	/** The store that holds the actuality the page reads. */
 	let store = actualityStore();
-	/** The page's clock and event stream, which a case moves. */
+	/** The page's clock, which a case moves. */
 	let time: TManualClock;
-	let stream: ReturnType<typeof installCarriedEventStream>;
+	let page: TShuTestHandle;
 	beforeEach(async () => {
-		newPage();
 		time = movedPageClock();
 		variableCount = 1;
-		installServedConduit("", requiredActionOf, heldOwnRootActions);
-		serveThePage();
-		stream = installCarriedEventStream();
+		page = setupShuTest({
+			site: (method, params) => {
+				// The page reads the step's record from what it holds, as it does where the site doesn't respond.
+				if (method !== GRAPH_QUERY) throw new TypeError("the step's record is read from the page");
+				const { label, references } = params.query as { label: string; references: { id: string; via: string[] } };
+				const reached = label === SHARED_GRAPH && references.id === STEP && references.via.includes(EDGE.wasGeneratedBy);
+				return rpcAnswer({ vertices: reached ? [SET_BY_STEP] : [], total: reached ? variableCount : 0, saturated: false }, 200);
+			},
+		});
 		if (!customElements.get(SHU_TAG.SPINNER)) customElements.define(SHU_TAG.SPINNER, class extends HTMLElement {});
 		// One step of the actuality feature being read: what it requested, what ran, how it went and where.
 		store = actualityStore();
@@ -53,18 +57,8 @@ describe("shu-step-detail", () => {
 		installGraph(cachedGraphOver(store));
 		declareGraphSpec({ types: [SEQ_PATH_LABEL], rels: ACTUALITY_RELS, ui: { [SEQ_PATH_LABEL]: { component: SHU_TAG.STEP_DETAIL } } });
 		noteActualityFeature(ACTUALITY_FEATURE);
-		globalThis.fetch = (input: unknown, init?: RequestInit): Promise<Response> => {
-			const url = typeof input === "string" ? input : input instanceof URL ? input.href : (input as Request).url;
-			if (url.endsWith(HANDSHAKE_PATH)) return Promise.resolve(rpcAnswer({ seqPath: [0, -1, 1] }, 200));
-			if (url.includes("graphQuery")) {
-				const { label, references } = JSON.parse(String(init?.body)).params.query;
-				const reached = label === SHARED_GRAPH && references.id === STEP && references.via.includes(EDGE.wasGeneratedBy);
-				return Promise.resolve(rpcAnswer({ vertices: reached ? [SET_BY_STEP] : [], total: reached ? variableCount : 0, saturated: false }, 200));
-			}
-			// The page reads the step's record from what it holds, as it does where the site doesn't respond.
-			return Promise.reject(new TypeError("the step's record is read from the page"));
-		};
 	});
+	afterEach(() => page.teardown());
 
 	const text = (el: ShuStepDetail): string => el.shadowRoot?.textContent.replace(/\s+/g, " ").trim() ?? "";
 
@@ -124,11 +118,7 @@ describe("shu-step-detail", () => {
 	});
 
 	it("surfaces a failed read instead of spinning forever", async () => {
-		globalThis.fetch = (input: unknown): Promise<Response> => {
-			const url = typeof input === "string" ? input : input instanceof URL ? input.href : (input as Request).url;
-			if (url.endsWith(HANDSHAKE_PATH)) return Promise.resolve(rpcAnswer({ seqPath: [0, -1, 1] }, 200));
-			return Promise.resolve(rpcAnswer({ error: "boom", verdict: VERDICT.refuted }, 422));
-		};
+		page.siteAnswers(() => rpcAnswer({ error: "boom", verdict: VERDICT.refuted }, 422));
 		const el = document.createElement(SHU_TAG.STEP_DETAIL) as ShuStepDetail;
 		document.body.appendChild(el);
 		await el.open(`${ACTUALITY_FEATURE}.0.3`, SEQ_PATH_LABEL);
@@ -143,8 +133,8 @@ describe("shu-step-detail", () => {
 		await store.merge(running);
 		const el = document.body.appendChild(document.createElement(SHU_TAG.STEP_DETAIL)) as ShuStepDetail;
 		const afterReopening = async (): Promise<string> => {
-			stream.disconnect();
-			stream.reconnect();
+			page.eventStream.disconnect();
+			page.eventStream.reconnect();
 			await time.idle();
 			await el.updateComplete;
 			return text(el);

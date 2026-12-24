@@ -11,13 +11,12 @@ import { mapDefinitionsToDomains } from "@haibun/core/lib/domains/domains.js";
 import { seqPathDomainDefinition } from "@haibun/core/lib/seq-path.js";
 import { SEQ_PATH_LABEL } from "@haibun/core/lib/domains/resources.js";
 import { SHU_TAG } from "../../domains/elements.js";
-import { heldOwnRootActions, requiredActionOf } from "./registry-controller.js";
-import { describe, it, expect, beforeEach } from "vitest";
+import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { FRAGMENT_SPEC } from "@haibun/core/lib/domains/media-fragments.js";
 import { getHash, HASH_WRITE, changeHash } from "./hash-controller.js";
 import * as Address from "../derivations/address.js";
-import { installConduit, installServedConduit, pagePreferences } from "../root.js";
-import { TestConduit, newPage, refusalsIn, nextTask } from "../../test/setup.js";
+import { pagePreferences } from "../root.js";
+import { refusalsIn, nextTask, setupShuTest, type TShuTestHandle } from "../../test/setup.js";
 import { IMPORTED_VIEWS } from "../../test/pane-requests.js";
 import { aStrip, PANE_IS, stubViews } from "../../test/pane-strip.js";
 import type { TStripElement } from "../ports.js";
@@ -29,14 +28,6 @@ import { pageConcern } from "../../domains/concern-targets.js";
 import "../components/shu-refusal.js";
 import { resolveOrigin } from "@haibun/core/lib/adapters/source-files.js";
 import "../graph/components/shu-graph-source.js";
-
-/** Offline is which TConduit is installed: a serialized one doesn't have a location to mutate, a live one does. */
-const offline = () =>
-	installConduit(
-		new TestConduit(() => {
-			throw new Error("the pane controller test doesn't expect a dispatch");
-		}),
-	);
 
 const emptyMeta = (ui: TCatalogSpec["ui"] = {}): TCatalogSpec => ({ types: [], idFields: {}, rels: {}, edgeRanges: {}, queryable: {}, validTimeFields: {}, ui });
 
@@ -161,27 +152,23 @@ describe("a column entry", () => {
 
 describe("the page's panes", () => {
 	let strip: TStripElement;
-	/** A page loaded again: it doesn't hold the last page's panes, boot installs its conduit, and it reads its registry. */
-	const reloadPage = () => {
-		newPage();
+	let page: TShuTestHandle | undefined;
+	/** Loads the page at `hash`, with `pagePanes` as the panes the page itself holds: it doesn't hold the last page's panes, and
+	 *  it reads its registry. */
+	const loadPage = (hash: string, pagePanes: Parameters<typeof openStrip>[2] = []): void => {
+		page?.teardown();
+		page = setupShuTest();
 		declareSpec(emptyMeta());
-		offline();
 		activePane.set(null);
+		changeHash(hash, HASH_WRITE.replacement);
+		strip = aStrip();
+		openStrip(strip, IMPORTED_VIEWS, pagePanes);
 	};
 	beforeEach(() => {
-		reloadPage();
-		activePane.set(null);
-		// A case stands alone: the layout a file run earlier in this worker left in the page's cookies would otherwise
-		// restore its panes onto this page.
-		pagePreferences().forget(SHU_TAG.COLUMN_PANE, LAYOUT_KEY);
-		offline();
-		changeHash("#?", HASH_WRITE.replacement);
 		stubViews(SHU_TAG.UNIFICATION, SHU_TAG.MONITOR_COLUMN, SHU_TAG.POLYMORPHIC_GRAPH_VIEW, SHU_TAG.ENTITY_COLUMN);
-		strip = aStrip();
-		openStrip(strip, IMPORTED_VIEWS, []);
+		loadPage("#?");
 	});
-
-	/** Waits for a task, by which each microtask of a reconcile, its loads and its views' definitions has run. */
+	afterEach(() => page?.teardown());
 
 	it("request creates exactly one pane per derived id; re-request is idempotent", async () => {
 		requestPane({ paneType: "component", tag: SHU_TAG.UNIFICATION, label: "A" });
@@ -348,13 +335,6 @@ describe("the page's panes", () => {
 	// re-`request()`s the open view-panes (app.ts) BEFORE the boot `fromHash` reads the reloaded URL. The restore must
 	// be deterministic regardless of that interleave: every col= entry in the reloaded hash mounts, and the restore doesn't drop one.
 	const liveIds = () => Array.from(document.querySelectorAll(SHU_TAG.COLUMN_PANE)).map((p) => (p as HTMLElement).dataset.columnKey);
-	const reloadInto = (hash: string): void => {
-		reloadPage();
-		document.body.innerHTML = "";
-		changeHash(hash, HASH_WRITE.replacement); // the reloaded URL carries the hash from the start
-		strip = aStrip();
-		openStrip(strip, IMPORTED_VIEWS, []);
-	};
 
 	it("reload restores the Unification view from the hash it was written into during the session (13.3)", async () => {
 		restorePanes(); // boot hydration on the empty initial URL
@@ -364,7 +344,7 @@ describe("the page's panes", () => {
 		const reloadedHash = getHash();
 		expect(new URLSearchParams(reloadedHash.slice(2)).getAll("col")).toContain(SHU_TAG.UNIFICATION); // session hash carries it
 
-		reloadInto(reloadedHash);
+		loadPage(reloadedHash);
 		restorePanes();
 		await nextTask();
 		expect(liveIds()).toContain(SHU_TAG.UNIFICATION);
@@ -372,7 +352,7 @@ describe("the page's panes", () => {
 
 	it("reload boot order: an early view request re-requests view-panes BEFORE the boot fromHash: all hash panes still mount without a drop", async () => {
 		const reloadedHash = "#?col=shu-monitor-column&col=shu-polymorphic-graph-view&col=shu-unification&col=shu-views-picker";
-		reloadInto(reloadedHash);
+		loadPage(reloadedHash);
 		// the early request fires first, re-opening the same view-panes (app.ts eventStream handler) while hydrated is still false
 		requestPane({ paneType: "component", tag: SHU_TAG.MONITOR_COLUMN, label: "M" });
 		requestPane({ paneType: "component", tag: SHU_TAG.POLYMORPHIC_GRAPH_VIEW, label: "G" });
@@ -388,7 +368,7 @@ describe("the page's panes", () => {
 
 	it("reload re-feed: an event re-requesting an already-restored pane after fromHash keeps it (without a remove/dup)", async () => {
 		const reloadedHash = "#?col=shu-monitor-column&col=shu-unification";
-		reloadInto(reloadedHash);
+		loadPage(reloadedHash);
 		restorePanes(); // boot restores from the hash first
 		await nextTask();
 		expect(liveIds()).toContain(SHU_TAG.UNIFICATION);
@@ -553,10 +533,7 @@ describe("the page's panes", () => {
 	const dock = (key: string, docked: boolean) => paneKeyed(key).dispatchEvent(new CustomEvent("column-dock", { detail: { docked }, bubbles: true, composed: true }));
 
 	/** A page with the Unification view as its pane, docked as declared and labelled Actions. */
-	const withPagePane = () => {
-		reloadPage();
-		openStrip(strip, IMPORTED_VIEWS, [{ paneType: "component", tag: SHU_TAG.UNIFICATION, label: "Actions", docked: true }]);
-	};
+	const withPagePane = () => loadPage("#?", [{ paneType: "component", tag: SHU_TAG.UNIFICATION, label: "Actions", docked: true }]);
 
 	it("docks a pane in the address, and docking another returns the first to the strip", async () => {
 		restorePanes();
@@ -585,8 +562,7 @@ describe("the page's panes", () => {
 	});
 
 	it("holds a page pane as declared where the address doesn't name it, and names it in the address only where it stands otherwise", async () => {
-		reloadPage();
-		openStrip(strip, IMPORTED_VIEWS, [{ paneType: "component", tag: SHU_TAG.UNIFICATION, label: "Actions", docked: true }]);
+		withPagePane();
 		restorePanes();
 		await nextTask();
 		const page = paneKeyed(SHU_TAG.UNIFICATION);
@@ -654,8 +630,6 @@ describe("the page's panes", () => {
 	it("an open= link adds its pane to the live state instead of replacing it (a document's view link)", async () => {
 		// Online: the arrival path is a real location change, canonicalized by view-hash's ingress listener
 		// (registered at import, so it runs before the pane controller's) before any consumer reads the hash.
-		reloadPage();
-		installServedConduit("", requiredActionOf, heldOwnRootActions);
 		changeHash("#?label=File&sort=dateModified&col=shu-monitor-column&active=shu-monitor-column", HASH_WRITE.replacement);
 		restorePanes();
 		await nextTask();
@@ -672,7 +646,5 @@ describe("the page's panes", () => {
 		expect(params.getAll("col").sort()).toEqual([SHU_TAG.MONITOR_COLUMN, SHU_TAG.POLYMORPHIC_GRAPH_VIEW]);
 		expect(params.get("active")).toBe(SHU_TAG.POLYMORPHIC_GRAPH_VIEW); // the linked view is what the reader asked for
 		expect(params.get("open")).toBeNull(); // canonicalized away
-		reloadPage();
-		offline();
 	});
 });

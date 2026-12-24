@@ -5,10 +5,10 @@
  * `#File:<id>`. The surfaces are listed here, each with how it shows the field.
  */
 import { recordIri } from "@haibun/core/lib/records/derivations/record-iri.js";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, afterEach } from "vitest";
 import { html, render, type TemplateResult } from "lit";
 import { catalogOf, declareRegistry, domainsOf } from "../../test/catalog-fixture.js";
-import { newPage, stepsShown, stepNames } from "../../test/setup.js";
+import { stepsShown, stepNames, setupShuTest, type TShuTestHandle } from "../../test/setup.js";
 import { offeredSteps, unknownGoal } from "../../test/unification-fixture.js";
 import { rendererLoaded } from "../controllers/markdown-renderer-controller.js";
 import { MEDIA_TYPE } from "@haibun/core/lib/domains/media-types.js";
@@ -25,7 +25,6 @@ import "./shu-record-steps.js";
 import "./shu-unification.js";
 import { expectedAccess, recordAccess } from "../derivations/access.js";
 import { Access } from "@haibun/core/lib/domains/resources.js";
-import { installCarriedEventStream } from "../root.js";
 
 const ACTION = "Action";
 const DESCRIPTION = "description";
@@ -112,11 +111,13 @@ const markdownsUnder = (root: ParentNode): ShuMarkdown[] => {
 	return [...found, ...[...root.querySelectorAll("*")].flatMap((el) => (el.shadowRoot === null ? [] : markdownsUnder(el.shadowRoot)))];
 };
 
+let page: TShuTestHandle;
+afterEach(() => page.teardown());
+
 describe("a field whose declared media is markdown", () => {
 	beforeEach(() => {
-		newPage();
+		page = setupShuTest();
 		declareRegistry(stepsShown([STEP], { ...domainsOf(SPEC), [ACTION]: { description: GOAL_STORED, descriptionMedia: MEDIA_TYPE.markdown } }, catalogOf(SPEC)));
-		installCarriedEventStream();
 	});
 
 	it.each(SURFACES)(
@@ -162,11 +163,10 @@ describe("a field whose declared media is markdown", () => {
 
 describe("a surface whose declaration states no media", () => {
 	beforeEach(() => {
-		newPage();
+		page = setupShuTest();
 		// The catalog declares the Action description markdown, while the goal's domain and the step state no description media,
 		// so a surface that reads the catalog's media shows markdown where its own declaration states none.
 		declareRegistry(stepsShown([{ ...STEP, descriptionMedia: undefined }], { ...domainsOf(SPEC), [ACTION]: { description: GOAL_STORED } }, catalogOf(SPEC)));
-		installCarriedEventStream();
 	});
 
 	it("leaves the Unification view's goal description plain, where the domain states no description media", async () => {

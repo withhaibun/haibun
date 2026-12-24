@@ -14,11 +14,10 @@ import { Access, LinkRelations, NOTE_LABEL } from "@haibun/core/lib/domains/reso
 import { noteDomainDefinition } from "@haibun/core/lib/domains/note-domain.js";
 import { readAction } from "@haibun/core/lib/domains/actions.js";
 import { DOMAIN_INDIVIDUAL_ADDRESS } from "@haibun/core/lib/domains/references.js";
-import { rpcAnswer, HANDSHAKE_PATH } from "@haibun/core/lib/test/rpc-answer.js";
+import { rpcAnswer } from "@haibun/core/lib/test/rpc-answer.js";
 import { declareRegistry } from "../../test/catalog-fixture.js";
-import { persistedTypeDefinition, serveThePage, newPage, stepsShown, refusalsIn, stepNames, nextTask } from "../../test/setup.js";
-import { heldOwnRootActions, requiredActionOf, undeclaredStepRefusal } from "../controllers/registry-controller.js";
-import { installCarriedEventStream, installServedConduit } from "../root.js";
+import { persistedTypeDefinition, stepsShown, refusalsIn, stepNames, nextTask, setupShuTest, type TShuTestHandle } from "../../test/setup.js";
+import { requiredActionOf, undeclaredStepRefusal } from "../controllers/registry-controller.js";
 import "./shu-step-caller.js";
 import type { ShuStepCaller } from "./shu-step-caller.js";
 import { resolveOrigin } from "@haibun/core/lib/adapters/source-files.js";
@@ -84,20 +83,6 @@ const INDIVIDUAL_IS_A: TStepSpec = {
 /** The step that reads the records a parameter offers. */
 const GRAPH_QUERY: TStepSpec = { ...stepNames("GraphStepper", "graphQuery"), pattern: "graph query {query}", contract: { read: true }, capability: readAction(Access.public) };
 
-/** Returns `answer(method, params)` for each call of a step, as the site's RPC does. */
-function siteAnswering(answer: (method: string, params: unknown) => Response): () => void {
-	const realFetch = globalThis.fetch;
-	globalThis.fetch = (input: unknown, init?: RequestInit): Promise<Response> => {
-		const url = typeof input === "string" ? input : input instanceof URL ? input.href : (input as Request).url;
-		if (url.endsWith(HANDSHAKE_PATH)) return Promise.resolve(rpcAnswer({ seqPath: [0, -1, 1] }, 200));
-		const method = url.slice(url.lastIndexOf("/rpc/") + "/rpc/".length);
-		return Promise.resolve(answer(method, typeof init?.body === "string" ? JSON.parse(init.body).params : undefined));
-	};
-	return () => {
-		globalThis.fetch = realFetch;
-	};
-}
-
 /** A caller of `step`, once it has read the step's definition from the page's registry and drawn its form. */
 async function aCaller(step: TStepSpec, attributes: Record<string, string> = {}, concerns?: TConcernCatalog, values: Record<string, string> = {}): Promise<ShuStepCaller> {
 	declareRegistry(concerns === undefined ? stepsShown([step]) : stepsShown([step], {}, concerns));
@@ -120,15 +105,11 @@ async function called(caller: ShuStepCaller, values: Record<string, string>): Pr
 }
 
 describe("shu-step-caller", () => {
-	let restore: (() => void) | undefined;
+	let page: TShuTestHandle;
 	beforeEach(() => {
-		newPage();
-		// The conduit reads through the `fetch` each test replaces; the carried event stream stands in for the SSE source.
-		installServedConduit("", requiredActionOf, heldOwnRootActions);
-		serveThePage();
-		installCarriedEventStream();
+		page = setupShuTest();
 	});
-	afterEach(() => restore?.());
+	afterEach(() => page.teardown());
 
 	it("renders an input for each field of a composite parameter, rather than for its JSON", async () => {
 		const caller = await aCaller(ISSUER);
@@ -218,7 +199,7 @@ describe("shu-step-caller", () => {
 	it("offers the records of the type an individual's address names by their titles, and calls with the picked record's address", async () => {
 		const concerns = buildConcernCatalog(mapDefinitionsToDomains([persistedTypeDefinition(NOTE, { properties: { title: LinkRelations.NAME.rel } })], resolveOrigin), []);
 		const sent: unknown[] = [];
-		restore = siteAnswering((method, params) => {
+		page.siteAnswers((method, params) => {
 			if (method === GRAPH_QUERY.method)
 				return rpcAnswer(
 					{ vertices: [{ "@type": NOTE, id: "note-1", title: "Shopping list", generatedAtTime: "2026-11-06T00:00:00Z" }], edges: [], total: 1, saturated: false },
@@ -266,17 +247,11 @@ describe("shu-step-caller", () => {
 		const typed = (label: string) => persistedTypeDefinition(label, { properties: { title: LinkRelations.NAME.rel } });
 		const concerns = buildConcernCatalog(mapDefinitionsToDomains([typed(NOTE), typed(OTHER)], resolveOrigin), []);
 		const answers = new Map<string, () => void>();
-		const realFetch = globalThis.fetch;
-		restore = () => {
-			globalThis.fetch = realFetch;
-		};
-		globalThis.fetch = async (input: unknown, init?: RequestInit): Promise<Response> => {
-			const url = typeof input === "string" ? input : input instanceof URL ? input.href : (input as Request).url;
-			if (url.endsWith(HANDSHAKE_PATH)) return rpcAnswer({ seqPath: [0, -1, 1] }, 200);
-			const { label } = JSON.parse(String(init?.body)).params.query as { label: string };
+		page.siteAnswers(async (_method, params) => {
+			const { label } = params.query as { label: string };
 			await new Promise<void>((resolve) => answers.set(label, resolve));
 			return rpcAnswer({ vertices: [{ "@type": label, id: `${label}-1`, title: label, generatedAtTime: "2026-11-06T00:00:00Z" }], edges: [], total: 1, saturated: false }, 200);
-		};
+		});
 		declareRegistry(stepsShown([INDIVIDUAL_IS_A, GRAPH_QUERY], {}, concerns));
 		const caller = document.createElement(SHU_TAG.STEP_CALLER) as ShuStepCaller;
 		caller.setAttribute("step", INDIVIDUAL_IS_A.method);
@@ -310,7 +285,7 @@ describe("shu-step-caller", () => {
 
 	it("refuses a value that doesn't parse as its parameter's type, without a call", async () => {
 		let calls = 0;
-		restore = siteAnswering(() => {
+		page.siteAnswers(() => {
 			calls++;
 			return rpcAnswer({}, 200);
 		});
@@ -341,7 +316,7 @@ describe("shu-step-caller", () => {
 
 	it("shows a fixed statement that holds placeholders as its sentence, and calls the statement with each placeholder's term", async () => {
 		const sent: unknown[] = [];
-		restore = siteAnswering((method, params) => {
+		page.siteAnswers((method, params) => {
 			if (method === ENSURE.method) sent.push(params);
 			return rpcAnswer({}, 200);
 		});
@@ -357,9 +332,7 @@ describe("shu-step-caller", () => {
 
 	it("shows the site's refusal of a call, and stops showing that it calls", async () => {
 		const REFUSED = 'OrderStepper-createOrder: "type" must include `PurchaseOrder`.';
-		restore = siteAnswering((method) =>
-			method === stepMethodName("OrderStepper", "createOrder") ? rpcAnswer({ error: REFUSED, verdict: VERDICT.refuted }, 422) : rpcAnswer({}, 200),
-		);
+		page.siteAnswers((method) => (method === stepMethodName("OrderStepper", "createOrder") ? rpcAnswer({ error: REFUSED, verdict: VERDICT.refuted }, 422) : rpcAnswer({}, 200)));
 		const caller = await aCaller({
 			...stepNames("OrderStepper", "createOrder"),
 			pattern: "create order {order}",
@@ -377,7 +350,7 @@ describe("shu-step-caller", () => {
 	});
 
 	it("renders a result's rows as one table whose columns are every row's fields, a field a row lacks an empty cell", async () => {
-		restore = siteAnswering(() => rpcAnswer({ goals: [{ goal: "issued", factIds: ["f1"] }, { goal: "revoked" }, { goal: "suspended", plans: 2 }] }, 200));
+		page.siteAnswers(() => rpcAnswer({ goals: [{ goal: "issued", factIds: ["f1"] }, { goal: "revoked" }, { goal: "suspended", plans: 2 }] }, 200));
 		const caller = await aCaller({
 			...stepNames("GoalStepper", "showGoals"),
 			pattern: "show goals",
@@ -399,7 +372,7 @@ describe("shu-step-caller", () => {
 	});
 
 	it("shows a refusal of a response too large to serialize, rather than calling without end", async () => {
-		restore = siteAnswering(() =>
+		page.siteAnswers(() =>
 			rpcAnswer(
 				{ ok: false, error: "GraphStepper-graphQuery: response too large to serialize (Invalid string length). Narrow the query or return a summary.", verdict: VERDICT.refuted },
 				413,
@@ -441,7 +414,7 @@ describe("shu-step-caller", () => {
 		};
 		const SOME: TStepSpec = { ...MEMBERS, method: stepMethodName("LogicStepper", "someOf"), stepName: "someOf", pattern: "some {expression: class-expression}" };
 		const sent: unknown[] = [];
-		restore = siteAnswering((method, params) => {
+		page.siteAnswers((method, params) => {
 			if (method === LIMITED_TO_METHOD) sent.push(params);
 			return rpcAnswer({ members: [{ persistedAs: "SeqPath", id: "step-1" }], total: 1 }, 200);
 		});
@@ -463,7 +436,7 @@ describe("shu-step-caller", () => {
 			inputSchema: { type: "object", properties: { statements: { type: "array", items: { type: "string" } } }, required: ["statements"] },
 		};
 		const sent: unknown[] = [];
-		restore = siteAnswering((method, params) => {
+		page.siteAnswers((method, params) => {
 			if (method === SAVE.method) sent.push(params);
 			return rpcAnswer({}, 200);
 		});
@@ -476,7 +449,7 @@ describe("shu-step-caller", () => {
 
 	it("presents the products of a step that declares no output schema by their domain: the summary as its heading, the verdict as a badge, and the structures behind a disclosure", async () => {
 		const record = { persistedAs: "SeqPath", id: "1796755576543-1.51.-1.49" };
-		restore = siteAnswering(() =>
+		page.siteAnswers(() =>
 			rpcAnswer(
 				{
 					total: 1,
@@ -520,7 +493,7 @@ describe("shu-step-caller", () => {
 			},
 		};
 		const sent: unknown[] = [];
-		restore = siteAnswering((method, params) => {
+		page.siteAnswers((method, params) => {
 			if (method === APPLY.method) sent.push(params);
 			return rpcAnswer({}, 200);
 		});
@@ -545,7 +518,7 @@ describe("shu-step-caller", () => {
 			},
 		};
 		const sent: unknown[] = [];
-		restore = siteAnswering((method, params) => {
+		page.siteAnswers((method, params) => {
 			if (method === ISSUE.method) sent.push(params);
 			return rpcAnswer({}, 200);
 		});
@@ -577,7 +550,7 @@ describe("shu-step-caller", () => {
 			inputSchema: { type: "object", properties: { domain: { type: "string" }, spec: { type: "string" } }, required: ["domain", "spec"] },
 		};
 		const refused = { cause: REFUSAL_CAUSE.invalid, field: "spec", issue: "unparsed" };
-		restore = siteAnswering(() => rpcAnswer({ error: "the declaration doesn't parse", refused, remedy: { do: REMEDY.edit, field: "spec" }, verdict: VERDICT.refuted }, 422));
+		page.siteAnswers(() => rpcAnswer({ error: "the declaration doesn't parse", refused, remedy: { do: REMEDY.edit, field: "spec" }, verdict: VERDICT.refuted }, 422));
 		const caller = await aCaller(DECLARE);
 		await called(caller, { domain: "Colour", spec: "with" });
 		const spec = caller.shadowRoot?.querySelector<HTMLInputElement>('input[name="spec"]');

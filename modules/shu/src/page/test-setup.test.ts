@@ -9,7 +9,9 @@ import * as z from "zod";
 import { describe, it, expect, beforeEach } from "vitest";
 import { acts } from "./domains/links.js";
 import { conduit } from "./controllers/conduit-controller.js";
-import { NO_CONDUIT_REFUSAL, NO_EVENT_STREAM_REFUSAL, pageEventStream } from "./root.js";
+import { rpcAnswer } from "@haibun/core/lib/test/rpc-answer.js";
+import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
+import { NO_CONDUIT_REFUSAL, NO_EVENT_STREAM_REFUSAL, pageAuthorityPort, pageEventStream } from "./root.js";
 import { setupShuTest, unconfiguredDispatchRefusal } from "../test/setup.js";
 import { stepMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
 
@@ -54,10 +56,32 @@ describe("setupShuTest", () => {
 	});
 
 	it("a second setupShuTest replaces the prior instances cleanly", () => {
-		const first = setupShuTest();
+		setupShuTest();
+		const first = conduit();
 		const second = setupShuTest();
-		expect(conduit()).toBe(second.conduit);
+		expect(conduit()).not.toBe(first);
 		expect(pageEventStream()).toBe(second.eventStream);
-		expect(first.conduit).not.toBe(second.conduit);
+	});
+
+	it("answers the calls after `answers` through its dispatch", async () => {
+		const page = setupShuTest();
+		page.answers((method) => ({ _type: method }));
+		expect(await conduit().follow(acts(CONFIGURED), "test", z.object({ _type: z.string() }))).toEqual({ _type: CONFIGURED });
+	});
+
+	it("answers a call over HTTP as the site does, and restores the page's fetch at teardown", async () => {
+		const before = globalThis.fetch;
+		const page = setupShuTest({ site: (method, params) => rpcAnswer({ method, params }, 200) });
+		const answered = z.object({ method: z.string(), params: z.object({ n: z.number() }) });
+		expect(await conduit().follow(acts(CONFIGURED, { n: 1 }), "test", answered)).toEqual({ method: CONFIGURED, params: { n: 1 } });
+		page.siteAnswers(() => rpcAnswer({ error: "boom", verdict: VERDICT.refuted }, 422));
+		await expect(conduit().follow(acts(CONFIGURED), "test", answered)).rejects.toThrow("boom");
+		page.teardown();
+		expect(globalThis.fetch).toBe(before);
+	});
+
+	it("holds the actions `may` states", () => {
+		setupShuTest({ may: (action) => action === "Read:public" });
+		expect(["Read:public", "Read:private"].map((action) => pageAuthorityPort().may(action))).toEqual([true, false]);
 	});
 });

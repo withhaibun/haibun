@@ -4,7 +4,8 @@
  * an event stream, returns handles for the test to drive scripted events
  * and inspect dispatch params, and runs cleanup on teardown.
  *
- * Tests pass a `dispatch` function that returns wire results per
+ * A test that reads the page's own conduit passes a `site` function that returns HTTP responses. Any other test passes a
+ * `dispatch` function that returns wire results per
  * `(method, params)`; throwing inside it is the loud-failure signal for an unconfigured
  * fixture, and the throw surfaces verbatim through `conduit()`
  * call sites. Tests `emit` events to drive lifecycle/log subscribers.
@@ -27,7 +28,7 @@ import type { LitElement } from "lit";
 import { HYDRATION_ID, RPC_METHOD, SHU_TAG } from "../domains/elements.js";
 import { ASK_TOOL_LIMIT, RESPONSE_TIMEOUT_MS, type TDeploymentSettings } from "../domains/hydration.js";
 import { RECONNECT_DELAY_MS } from "@haibun/core/lib/domains/pacing.js";
-import { installAuthority, installConduit, installHydration, installCarriedEventStream, pagePreferences, installClock } from "../page/root.js";
+import { installAuthority, installConduit, installHydration, installCarriedEventStream, installServedConduit, pagePreferences, installClock } from "../page/root.js";
 import { readHydration } from "../page/pipelines/hydrate.js";
 import type { TConduit, TEvent, TClock } from "../page/ports.js";
 import { VERDICT, type THaibunLogLevel, type TVerdict } from "@haibun/core/lib/domains/protocol.js";
@@ -118,7 +119,7 @@ import { httpInvocationSigner } from "../page/authority/adapters/invocation-sign
 import { CACHE_SHAPE } from "../page/client-cache/ports.js";
 import { installMemoryDeviceStore } from "../page/client-cache/root.js";
 import { hydrateFromDom } from "../page/controllers/hydration-controller.js";
-import { onStepsChanged } from "../page/controllers/registry-controller.js";
+import { heldOwnRootActions, onStepsChanged, requiredActionOf } from "../page/controllers/registry-controller.js";
 import { CLIENT_LOG_METHOD, PAGE_REPORT_ACTIONS } from "../page/domains/page-calls.js";
 import { authorityPort, openPageAuthority, type TPageAuthority } from "../page/authority/controllers/page-authority-controller.js";
 import type { TDelegations } from "@haibun/core/lib/domains/authority-types.js";
@@ -139,6 +140,7 @@ import { fromJsonText } from "@haibun/core/lib/domains/json-text.js";
 import * as z from "zod";
 import { STEPS_CHANGED } from "@haibun/core/lib/domains/protocol.js";
 import { preferencesCookiePrefix } from "../page/adapters/prefs-cookie.js";
+import { answeringTheHandshake } from "@haibun/core/lib/test/rpc-answer.js";
 import { TEST_STEP } from "@haibun/core/lib/test/test-step.js";
 import type { TStatedContract } from "@haibun/core/lib/contract.js";
 import { declareDomain } from "@haibun/core/lib/domains/declared-at.js";
@@ -155,13 +157,20 @@ const GET_INDIVIDUAL_WITH_EDGES = stepMethodName("GraphStepper", "getIndividualW
 type TShuTestConfig = {
 	/** Optional dispatch for in-test RPCs. Default throws on every call, naming the unconfigured method, tests opt in by supplying a function that returns wire results for the methods they exercise. */
 	dispatch?: TDispatch;
+	/** How the site answers a call over HTTP, for a case that reads the page's own conduit. It takes the place of `dispatch`. */
+	site?: TSite;
+	/** Which actions the page's authority holds. Default is what the page's own authority states. */
+	may?: (action: string) => boolean;
 	/** What actuality returns for a read of one of its artifacts, given the read as the page sent it: an empty image unless a test specifies otherwise. */
 	artifact?: (url: string, init?: RequestInit) => Response;
 };
 
-/** Serve a view's reads of actuality's artifacts as actuality's artifact route does, and show what it read at an object URL
- *  a test page can hold, until the returned function restores both. */
-function servingArtifacts(answer: (url: string, init?: RequestInit) => Response): () => void {
+/** Returns the site's HTTP response to a call of `method`. A throw stands for a site the call doesn't reach. */
+export type TSite = (method: string, params: Record<string, unknown>) => Response | Promise<Response>;
+
+/** Answer the page's fetches of actuality's artifacts and of the site's calls, and show a read artifact at an object URL a
+ *  test page can hold, until the returned function restores both. `site` returns nothing for a page that doesn't call one. */
+function servingThePage(artifact: (url: string, init?: RequestInit) => Response, site: () => TSite | undefined): () => void {
 	const through = globalThis.fetch;
 	const objectUrl = URL.createObjectURL;
 	globalThis.fetch = ((url: string | URL | Request, init?: RequestInit) => {
@@ -169,7 +178,9 @@ function servingArtifacts(answer: (url: string, init?: RequestInit) => Response)
 		// fetch that names the route alone is served the same way.
 		const sent = String(url);
 		const route = typeof location !== "undefined" && sent.startsWith(`${location.origin}/`) ? new URL(sent).pathname : sent;
-		return route.startsWith(`${ARTIFACTS_ROUTE}/`) ? Promise.resolve(answer(sent, init)) : through(url, init);
+		if (route.startsWith(`${ARTIFACTS_ROUTE}/`)) return Promise.resolve(artifact(sent, init));
+		const answer = site();
+		return answer !== undefined && route.startsWith(RPC_ROUTE) ? answeringTheHandshake(callsOf(answer))(route, init) : through(url, init);
 	}) as typeof fetch;
 	URL.createObjectURL = () => "blob:artifact";
 	return () => {
@@ -178,13 +189,21 @@ function servingArtifacts(answer: (url: string, init?: RequestInit) => Response)
 	};
 }
 
+/** The fetch of a page whose calls `site` answers, each by its method and the parameters its body states. */
+const callsOf =
+	(site: TSite): typeof fetch =>
+	async (input, init) =>
+		site(String(input).slice(RPC_ROUTE.length), JSON.parse(String(init?.body)).params);
+
 export type TShuTestHandle = {
 	/** Drive a scripted event into the installed `TEventStream`. Components subscribed via `pageEventStream()` see it as if it had arrived over SSE. */
 	emit: (event: TEvent) => void;
 	/** Tear down both services. Call from `afterEach` (or rely on the next `beforeEach`'s `setupShuTest` overwriting them: both are valid). */
 	teardown: () => void;
-	/** The `TestConduit` instance installed under `conduit()`. Exposed for assertions that need to swap the dispatch mid-test or read the instance identity. */
-	conduit: TestConduit;
+	/** Answers the page's calls through `dispatch` from here. */
+	answers: (dispatch: TDispatch) => void;
+	/** Answers the page's calls over HTTP through `site` from here, by the conduit a served page installs. */
+	siteAnswers: (site: TSite) => void;
 	/** The `CarriedEventStream` instance installed under `pageEventStream()`. Exposed for assertions that need its `totalRecorded()` or to inspect identity. */
 	eventStream: CarriedEventStream;
 };
@@ -512,16 +531,25 @@ export const unconfiguredDispatchRefusal = (method: string): string =>
 
 export function setupShuTest(config: TShuTestConfig = {}): TShuTestHandle {
 	clearEveryStoredField();
-	const dispatch: TDispatch =
-		config.dispatch ??
-		((method) => {
-			throw new Error(unconfiguredDispatchRefusal(method));
-		});
-	const conduit = new TestConduit(dispatch);
+	const { may, artifact = () => new Response(new Uint8Array(), { headers: { "content-type": MEDIA_TYPE.png } }) } = config;
 	const eventStream = installCarriedEventStream();
-	const stopServingArtifacts = servingArtifacts(config.artifact ?? (() => new Response(new Uint8Array(), { headers: { "content-type": MEDIA_TYPE.png } })));
-	installConduit(conduit);
+	let site: TSite | undefined;
+	const stopServing = servingThePage(artifact, () => site);
+	const answers = (dispatch: TDispatch): void => void installConduit(new TestConduit(dispatch));
+	const siteAnswers = (answer: TSite): void => {
+		if (site === undefined) installServedConduit("", requiredActionOf, heldOwnRootActions);
+		site = answer;
+	};
+	if (config.site !== undefined) siteAnswers(config.site);
+	else
+		answers(
+			config.dispatch ??
+				((method) => {
+					throw new Error(unconfiguredDispatchRefusal(method));
+				}),
+		);
 	holdPageAuthority();
+	if (may !== undefined) installAuthority({ ...authorityPort(), may });
 	installMemoryDeviceStore();
 	serveThePage();
 	return {
@@ -530,11 +558,12 @@ export function setupShuTest(config: TShuTestConfig = {}): TShuTestHandle {
 		teardown: () => {
 			// The views leave before the page ends, since a view that is still drawn reads what the page holds.
 			document.body.replaceChildren();
-			stopServingArtifacts();
+			stopServing();
 			eventStream.close();
 			endPage();
 		},
-		conduit,
+		answers,
+		siteAnswers,
 		eventStream,
 	};
 }

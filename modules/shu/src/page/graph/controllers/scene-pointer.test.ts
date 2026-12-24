@@ -1,12 +1,14 @@
 // @vitest-environment jsdom
-import { beforeEach, describe, expect, it } from "vitest";
-import { setupShuTest } from "../../../test/setup.js";
+import { beforeEach, describe, expect, it, afterEach } from "vitest";
+import { setupShuTest, type TShuTestHandle } from "../../../test/setup.js";
 import { ScenePointer, type TScenePointerDeps } from "./scene-pointer.js";
 import type { FGNode } from "../domains/graph-types.js";
 
+let page: TShuTestHandle;
 beforeEach(() => {
-	setupShuTest();
+	page = setupShuTest();
 });
+afterEach(() => page.teardown());
 
 const placed = (id: string) => ({ id, x: 1, y: 2, z: 3 }) as unknown as FGNode;
 const rect = {} as DOMRect;
