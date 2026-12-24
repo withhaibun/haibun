@@ -18,7 +18,7 @@ import { aControllerHost } from "./controller-host.test-fake.js";
 import { CALL_OUTCOME, SHU_ATTR, SHU_EVENT, SHU_TAG } from "../../domains/elements.js";
 import { SHU_CONCERNS } from "../../domains/concern-targets.js";
 import { CONCERN_ATTRIBUTE, concernSelector } from "@haibun/core/lib/domains/domain-definition.js";
-import { declaringSteps, setupShuTest, stepsChanged, stepsReadAgain, stepsShown, type TShuTestHandle, refusalsIn } from "../../test/setup.js";
+import { declaringSteps, setupShuTest, stepsChanged, stepsReadAgain, stepsShown, type TShuTestHandle, refusalsIn, nextTask } from "../../test/setup.js";
 import { StepMethodSchema } from "@haibun/core/lib/steps/domains/step-method.js";
 import { DomainKeySchema } from "@haibun/core/lib/domains/domains.js";
 import { StepContractSchema, type TStatedContract } from "@haibun/core/lib/contract.js";
@@ -69,14 +69,13 @@ async function aStepsPage(selectedLabel = "") {
 
 const callers = (history: HTMLElement) => Array.from(history.querySelectorAll(SHU_TAG.STEP_CALLER));
 /** A caller placed in the history waits a turn of the queue for its step's definition, which it starts reading as it connects. */
-const definitionRead = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0));
 /** A caller already in the history, which has called its step or not. A call this page's run refuses is still a call. */
 async function aCaller(history: HTMLElement, method: string, executed: boolean): Promise<ShuStepCaller> {
 	const caller = document.createElement(SHU_TAG.STEP_CALLER) as ShuStepCaller;
 	caller.setAttribute("step", method);
 	caller.setAttribute("method", method);
 	history.append(caller);
-	await definitionRead();
+	await nextTask();
 	if (executed) await caller.callStep({ name: "all" });
 	expect(caller.executed).toBe(executed);
 	return caller;
@@ -185,7 +184,7 @@ describe("the actions bar's step mode", () => {
 		const called = async (): Promise<ShuStepCaller> => {
 			steps.open(SHOW.method, {});
 			const caller = callers(history).at(-1) as ShuStepCaller;
-			await definitionRead();
+			await nextTask();
 			await caller.callStep({ name: "all" });
 			await caller.updateComplete;
 			return caller;

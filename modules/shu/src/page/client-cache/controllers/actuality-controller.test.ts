@@ -9,7 +9,7 @@ import { LOG_MESSAGE_LABEL } from "@haibun/core/lib/domains/log-message.js";
 import { RUN_ARTIFACT_LABEL } from "@haibun/core/lib/domains/run-artifact.js";
 import { SEQ_PATH_LABEL } from "@haibun/core/lib/domains/resources.js";
 import type { THaibunLogLevel } from "@haibun/core/lib/domains/protocol.js";
-import { clearStoredFields, manualClock, setupShuTest, storeFields, type TShuTestHandle } from "../../../test/setup.js";
+import { clearStoredFields, setupShuTest, storeFields, type TShuTestHandle, movedPageClock, type TManualClock, nextTask } from "../../../test/setup.js";
 import { SHU_TAG } from "../../../domains/elements.js";
 import { PAGE_SETTING_KEY } from "../../domains/settings.js";
 import "../../components/shu-window-size.js";
@@ -18,7 +18,7 @@ import { ServerUnreachable } from "@haibun/core/lib/rpc-wire.js";
 import { installGraph } from "./device-controller.js";
 import { graphActualitySource as readingAt, readActualityAt, ActualityController, actualityReadingAt, actualitySourceScope, type ActualitySource } from "./actuality-controller.js";
 import { makeGraphActualitySource, type TGraphActualitySource } from "../pipelines/actuality-sources.js";
-import { installClock, timeCursor } from "../../root.js";
+import { timeCursor } from "../../root.js";
 import { endPage } from "../../adapters/page-held.js";
 
 const iso = (n: number): string => new Date(n).toISOString();
@@ -38,11 +38,10 @@ function graphActualitySource(level: THaibunLogLevel, size?: number): ActualityS
 describe("the actuality a view reads, over the records it wrote", () => {
 	let handle: TShuTestHandle;
 	let store: QuadStore;
-	let time: ReturnType<typeof manualClock>;
+	let time: TManualClock;
 	beforeEach(async () => {
 		endPage();
-		time = manualClock(0);
-		installClock(time.clock);
+		time = movedPageClock();
 		// A server doesn't respond: the page reads the records it holds.
 		handle = setupShuTest({
 			dispatch: (method) => {
@@ -176,7 +175,7 @@ describe("the actuality a view reads, over the records it wrote", () => {
 		await store.merge(aStepRecord(`${RUN}.0.3`, 1600, { stepText: "a later step" }));
 		const first = source.rowAt(0);
 		await source.readAt(undefined);
-		await new Promise((r) => setTimeout(r, 0));
+		await nextTask();
 		expect(source.count(), "the actuality it held, and what happened since").toBe(5);
 		expect(source.rowAt(4)).toMatchObject({ in: "a later step" });
 		expect(source.rowAt(0), "a row it already held is the same row").toBe(first);
@@ -203,7 +202,7 @@ describe("the actuality a view reads, over the records it wrote", () => {
 		expect(source.rowAt(4)).toMatchObject({ in: "a running step", status: "running" });
 		await store.merge(aStepRecord(`${RUN}.0.3`, 1700, { stepText: "a running step", endedAtTime: iso(1800), recordedAtTime: iso(1800) }));
 		await source.readAt(undefined);
-		await new Promise((r) => setTimeout(r, 0));
+		await nextTask();
 		expect(source.count(), "the step it already held, now ended, rather than a second row for it").toBe(5);
 		expect(source.rowAt(4)).toMatchObject({ in: "a running step", status: "passed", endedAt: 1800 });
 	});

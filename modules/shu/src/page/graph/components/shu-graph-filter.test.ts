@@ -34,7 +34,11 @@ const CLUSTERS = new Map<string, TCluster>([
 	[PROPERTY_LABEL, cluster(PROPERTY_LABEL)],
 ]);
 
-const flush = (): Promise<void> => new Promise((r) => setTimeout(r, 20));
+/** Resolves once the filter and each of its chip groups have drawn. */
+async function drawn(el: ShuGraphFilter): Promise<void> {
+	await el.updateComplete;
+	for (const group of el.shadowRoot?.querySelectorAll<ShuGraphFilter>(SHU_TAG.CHIP_GROUP) ?? []) await group.updateComplete;
+}
 
 /** One typed reference (objectType present) is one edge, so the properties group offers `inReplyTo`. */
 const QUADS: TQuad[] = [
@@ -62,7 +66,7 @@ async function mount(schemaOnly: boolean, clusters: Map<string, TCluster> = CLUS
 	el.setAttribute("show-controls", "");
 	document.body.appendChild(el);
 	el.setSource(clusters, QUADS, null, subject);
-	await flush();
+	await drawn(el);
 	return el;
 }
 
@@ -111,9 +115,9 @@ describe("shu-graph-filter host modes", () => {
 		const solo = el.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["graph-filter-solo"])) as HTMLButtonElement | null;
 		if (!solo) throw new Error("the filter doesn't render a solo tool to select");
 		solo.click();
-		await flush();
+		await drawn(el);
 		emailBox().click(); // press the shown chip: solo it
-		await flush();
+		await drawn(el);
 		expect(emailBox().checked, "the soloed type stays shown").toBe(true);
 		expect(chipsOf(el, FILTER_TERM.types.label)).toContain("Email");
 	});
@@ -127,13 +131,13 @@ describe("shu-graph-filter host modes", () => {
 		const solo = el.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["graph-filter-solo"])) as HTMLButtonElement | null;
 		if (!solo) throw new Error("the filter doesn't render a solo tool to select");
 		solo.click();
-		await flush();
+		await drawn(el);
 		const group = Array.from(el.shadowRoot?.querySelectorAll(SHU_TAG.CHIP_GROUP) ?? []).find((g) => g.getAttribute("name") === FILTER_TERM.properties.label);
 		const chip = Array.from(group?.shadowRoot?.querySelectorAll(".chip") ?? []).find((l) => l.textContent.trim().startsWith("inReplyTo"));
 		const box = chip?.querySelector("input") as HTMLInputElement | undefined;
 		if (!box) throw new Error("the filter doesn't render an inReplyTo property chip to solo");
 		box.click();
-		await flush();
+		await drawn(el);
 		expect(detail?.hiddenPredicates, "only the soloed predicate keeps its edges").toEqual(["references"]);
 		expect(box.checked, "the soloed property stays shown").toBe(true);
 	});
@@ -208,11 +212,11 @@ describe("the legend of hidden groups and of a subject", () => {
 		const changes: Array<Record<string, boolean>> = [];
 		el.addEventListener(SHU_EVENT.GRAPH_FILTER_CHANGE, (e) => changes.push((e as CustomEvent).detail.overrides));
 		boxOf(el, FILTER_TERM.groups.label, "Configuration")?.click();
-		await flush();
+		await drawn(el);
 		expect(changes.at(-1)).toEqual({ Binding: true, Capability: true });
 		expect(boxOf(el, FILTER_TERM.groups.label, "Configuration")?.checked).toBe(true);
 		boxOf(el, FILTER_TERM.groups.label, "Configuration")?.click();
-		await flush();
+		await drawn(el);
 		expect(changes.at(-1)).toEqual({ Binding: false, Capability: false });
 	});
 
@@ -221,9 +225,9 @@ describe("the legend of hidden groups and of a subject", () => {
 		const changes: Array<Record<string, boolean>> = [];
 		el.addEventListener(SHU_EVENT.GRAPH_FILTER_CHANGE, (e) => changes.push((e as CustomEvent).detail.overrides));
 		el.shadowRoot?.querySelector<HTMLButtonElement>(targetSelector(SHU_TARGETS["graph-filter-solo"]))?.click();
-		await flush();
+		await drawn(el);
 		boxOf(el, FILTER_TERM.groups.label, "Configuration")?.click();
-		await flush();
+		await drawn(el);
 		expect(changes.at(-1)).toMatchObject({ Email: false, Person: false, SeqPath: false, Binding: true, Capability: true });
 	});
 
@@ -512,13 +516,13 @@ describe("a type chip's count", () => {
 		expect(el.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["graph-filter-recency-scope"]))).toBeNull();
 		recency.value = "last:20";
 		recency.dispatchEvent(new Event("change"));
-		await flush();
+		await drawn(el);
 		expect(detail?.recency).toEqual({ preset: "last:20", scope: "both" });
 		const scope = el.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["graph-filter-recency-scope"])) as HTMLSelectElement;
 		expect(scope).not.toBeNull();
 		scope.value = "reads";
 		scope.dispatchEvent(new Event("change"));
-		await flush();
+		await drawn(el);
 		expect(detail?.recency).toEqual({ preset: "last:20", scope: "reads" });
 	});
 });

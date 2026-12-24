@@ -368,11 +368,12 @@ describe("a server that does not respond", () => {
 			// hasn't found the site unreachable.
 			newPage();
 			serveThePage();
+			const awaited = bounds.length;
 			const streaming = installServedConduit("", requiredActionOf, heldOwnRootActions)
 				.followStream(acts(SHOW_STEPS_METHOD), () => undefined, { why: "actuality's own stream" })
 				// The stream stays open until the test ends, and its end at teardown is the test's, not a failure it reads.
 				.catch((endedAtTeardown: unknown) => endedAtTeardown);
-			await new Promise((r) => setTimeout(r, 60));
+			await vi.waitFor(() => expect(bounds.length, "the stream's request").toBeGreaterThan(awaited));
 			expect(bounds.at(-1), "and a stream doesn't carry one, so a timeout doesn't close it while actuality writes to it").toBe(false);
 			void streaming;
 		} finally {
@@ -482,7 +483,9 @@ describe("a server that does not respond", () => {
 		const fetchWas = globalThis.fetch;
 		setHydration({ settings: SERVED_SETTINGS });
 		hydrateFromDom();
+		const requested = Promise.withResolvers<void>();
 		globalThis.fetch = fakeFetch((url, init) => {
+			requested.resolve();
 			// The fake responds to the call that opens an action. It accepts the streamed read and doesn't respond, so only
 			// the reader's abort settles that read.
 			return new Promise((_resolve, reject) => init?.signal?.addEventListener("abort", () => reject(new DOMException("stopped", "AbortError")), { once: true }));
@@ -495,7 +498,7 @@ describe("a server that does not respond", () => {
 					() => undefined,
 					(e: unknown) => e,
 				);
-			await new Promise((r) => setTimeout(r, 5));
+			await requested.promise;
 			stopping.abort();
 			const err = await following;
 			expect(err, "a reader's abort doesn't show whether the site responds").not.toBeInstanceOf(ServerUnreachable);

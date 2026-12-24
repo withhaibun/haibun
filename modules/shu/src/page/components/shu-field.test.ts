@@ -5,19 +5,13 @@
  * association that does work.
  */
 import { describe, it, expect } from "vitest";
-import "./shu-field.js";
-import { SHU_TAG } from "../../domains/elements.js";
+import { ShuField } from "./shu-field.js";
+import { mounted } from "../../test/setup.js";
 
-const flush = (): Promise<void> => new Promise((r) => setTimeout(r, 20));
-
-async function field(label: string, control: HTMLElement, trailing = false): Promise<HTMLElement> {
-	const el = document.createElement(SHU_TAG.FIELD);
-	el.setAttribute("label", label);
-	if (trailing) el.setAttribute("trailing", "");
+function field(label: string, control: HTMLElement, trailing = false): Promise<ShuField> {
+	const el = new ShuField();
 	el.append(control);
-	document.body.append(el);
-	await flush();
-	return el;
+	return mounted(el, { label, trailing });
 }
 
 describe("shu-field names its control", () => {

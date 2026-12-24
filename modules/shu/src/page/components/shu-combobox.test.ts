@@ -5,8 +5,7 @@
  */
 import { describe, it, expect, afterEach } from "vitest";
 import { ShuCombobox } from "./shu-combobox.js";
-import { manualClock, mounted } from "../../test/setup.js";
-import { installClock } from "../root.js";
+import { mounted, movedPageClock } from "../../test/setup.js";
 import { endPage } from "../adapters/page-held.js";
 import { CHOSEN_MARK } from "../../domains/elements.js";
 
@@ -51,8 +50,7 @@ describe("the combobox", () => {
 	});
 
 	it("puts its list away 150 ms after the input loses focus, on the page's clock", async () => {
-		const time = manualClock(0);
-		installClock(time.clock);
+		const time = movedPageClock();
 		const combo = await aCombobox();
 		input(combo).dispatchEvent(new FocusEvent("focus"));
 		input(combo).dispatchEvent(new FocusEvent("blur"));
@@ -63,8 +61,7 @@ describe("the combobox", () => {
 	});
 
 	it("keeps its list open, with what a reader types after focus returns within the delay, so Enter picks the text typed", async () => {
-		const time = manualClock(0);
-		installClock(time.clock);
+		const time = movedPageClock();
 		const combo = await aCombobox();
 		combo.accepts = true;
 		const changes: string[] = [];

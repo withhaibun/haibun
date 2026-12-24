@@ -5,7 +5,7 @@ import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { hydrateFromDom, hydratedCache } from "../controllers/hydration-controller.js";
 import { getAvailableSteps, registryOrigin, requireStep, stepsJoining } from "../controllers/registry-controller.js";
 import { asDomainKey } from "@haibun/core/lib/domains/domains.js";
-import { setupShuTest, stepsShown, type TShuTestHandle, hydrate, PAGE_ACTUALITY, SERVED_SETTINGS } from "../../test/setup.js";
+import { setupShuTest, stepsShown, type TShuTestHandle, hydrate, PAGE_ACTUALITY, SERVED_SETTINGS, nextTask } from "../../test/setup.js";
 import { CACHE_SHAPE } from "../client-cache/ports.js";
 import { hydrateClientCache } from "../client-cache/controllers/device-controller.js";
 import { installCarriedConduit } from "../root.js";
@@ -91,7 +91,7 @@ describe("the registry cached on the device", () => {
 		await getAvailableSteps();
 		expect(registryOrigin()).toEqual({ from: "site" });
 		const store = pageDeviceStore();
-		await new Promise((r) => setTimeout(r, 0)); // cached without holding the page up
+		await nextTask(); // cached without holding the page up
 		expect((await store.registry())?.response, "the response as validated, cached on the device").toMatchObject(ANSWER);
 		// The same device, a server that does not respond: the page runs on the device's copy.
 		handle.teardown();
@@ -122,7 +122,7 @@ describe("the registry cached on the device", () => {
 		handle = setupShuTest({ dispatch: (method) => (method === SHOW_STEP_DEFINITIONS_METHOD ? ANSWER : undefined) });
 		await getAvailableSteps();
 		const store = pageDeviceStore();
-		await new Promise((r) => setTimeout(r, 0));
+		await nextTask();
 		handle.teardown();
 		handle = setupShuTest({
 			dispatch: () => {

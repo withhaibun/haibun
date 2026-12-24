@@ -6,7 +6,7 @@
  */
 import { pageConcern, SHU_CONCERNS, SHU_TARGETS } from "../../domains/concern-targets.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { newPage } from "../../test/setup.js";
+import { newPage, nextTask } from "../../test/setup.js";
 import { html, render } from "lit";
 import { SHU_ATTR, SHU_EVENT, TAP_ACTIONS_DRAWER_ICON } from "../../domains/elements.js";
 import { PageStripCorners, CORNERS, timeOffsetDescription, timeOffsetLabel, timeOffsetName } from "./page-strip-corners.js";
@@ -76,7 +76,6 @@ function openTapActions(page: TCornersPage): HTMLElement {
 }
 
 const control = (host: HTMLElement, target: string) => host.querySelector<HTMLElement>(targetSelector(target)) as HTMLElement;
-const settled = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 /** Press a control inside the strip that toggles the corner, as the strip's own controls do. */
 function pressCorner({ host, corners }: TCornersPage, corner: (typeof CORNERS)[number]): void {
@@ -106,7 +105,7 @@ describe("the page strip's corners", () => {
 		trigger.dataset.concern = SHU_CONCERNS["question-settings"];
 		settings.toggle();
 		settings.hostUpdated();
-		await settled();
+		await nextTask();
 		expect(page.corners.openCorner).toBe(PAGE_DRAWER.VIEW_SETTINGS);
 		const drawer = document.createElement("div");
 		render(page.corners.popoverTemplate(), drawer);
@@ -164,7 +163,7 @@ describe("the page strip's corners", () => {
 		const page = aCornersPage();
 		openTapActions(page);
 		page.corners.close();
-		await settled();
+		await nextTask();
 		expect(page.popover.showPopover).not.toHaveBeenCalled();
 		expect(page.corners.openCorner).toBeNull();
 	});
@@ -280,7 +279,7 @@ describe("the page strip's corners", () => {
 			trigger.dispatchEvent(new MouseEvent("pointerdown", { clientX: x, clientY: y, bubbles: true, composed: true }));
 			trigger.click();
 			page.corners.hostUpdated();
-			await settled();
+			await nextTask();
 			const { top, bottom, left } = page.popover.style;
 			page.corners.close();
 			return { top, bottom, left };
@@ -319,7 +318,7 @@ describe("the page strip's corners", () => {
 			Object.defineProperty(trigger.parentElement, "getBoundingClientRect", { configurable: true, value: () => rect });
 			trigger.click();
 			page.corners.hostUpdated();
-			await settled();
+			await nextTask();
 		};
 
 		await openAt(100);
@@ -374,11 +373,11 @@ describe("the page strip's corners", () => {
 		const page = aCornersPage();
 		renderControls(page);
 		control(page.host, SHU_TARGETS["page-settings"]).click();
-		await settled();
+		await nextTask();
 		expect(page.corners.openCorner).toBe("settings");
 		expect(page.popover.showPopover).toHaveBeenCalledTimes(1);
 		control(page.host, SHU_TARGETS["access-indicator"]).click();
-		await settled();
+		await nextTask();
 		expect(page.corners.openCorner, "opening another corner replaces it").toBe("access");
 		control(page.host, SHU_TARGETS["access-indicator"]).click();
 		expect(page.corners.openCorner).toBeNull();
@@ -391,7 +390,7 @@ describe("the page strip's corners", () => {
 		renderControls(page);
 		for (const corner of CORNERS) {
 			pressCorner(page, corner);
-			await settled();
+			await nextTask();
 			press(page.host);
 			expect(page.corners.openCorner, `${corner}: a press inside the strip`).toBe(corner);
 			press(document.body);
@@ -422,7 +421,7 @@ describe("the page strip's corners", () => {
 	it("name the tap-action event and its pane effect in each tooltip of the drawer", async () => {
 		const page = aCornersPage();
 		const drawer = openTapActions(page);
-		await settled();
+		await nextTask();
 		const effects: Array<[string, string]> = [
 			[SHU_TARGETS["tap-action-close"], `Close (${TAP_ACTION_EVENT.TOGGLE} → ${SHU_EVENT.COLUMN_CLOSE})`],
 			[SHU_TARGETS["tap-action-minimize"], `Minimize (${TAP_ACTION_EVENT.TOGGLE} → ${SHU_EVENT.COLUMN_MINIMIZE})`],
@@ -439,7 +438,7 @@ describe("the page strip's corners", () => {
 		const page = aCornersPage();
 		expect(page.host.querySelector(targetSelector(SHU_TARGETS["tap-action-close"])), "the strip doesn't show the actions themselves").toBeNull();
 		const drawer = openTapActions(page);
-		await settled();
+		await nextTask();
 		expect(page.corners.openCorner).toBe("tapActions");
 		drawer.querySelector<HTMLButtonElement>(targetSelector(SHU_TARGETS["tap-action-close"]))?.click();
 		expect(page.corners.openCorner, "choosing an action closes the drawer").toBeNull();
@@ -455,7 +454,7 @@ describe("the page strip's corners", () => {
 	it("close the drawer on Escape", async () => {
 		const page = aCornersPage();
 		openTapActions(page);
-		await settled();
+		await nextTask();
 		document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
 		expect(page.corners.openCorner).toBeNull();
 	});
@@ -463,13 +462,13 @@ describe("the page strip's corners", () => {
 	it("returns focus to the drawer control after Escape without changing focus on a press elsewhere", async () => {
 		const page = aCornersPage();
 		openTapActions(page);
-		await settled();
+		await nextTask();
 		const action = page.popover.appendChild(document.createElement("button"));
 		action.focus();
 		document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
 		expect(document.activeElement).toBe(page.host.querySelector(targetSelector(SHU_TARGETS["tap-actions-drawer"])));
 		page.host.querySelector<HTMLButtonElement>(targetSelector(SHU_TARGETS["tap-actions-drawer"]))?.click();
-		await settled();
+		await nextTask();
 		const elsewhere = document.body.appendChild(document.createElement("input"));
 		elsewhere.focus();
 		elsewhere.dispatchEvent(new Event("pointerdown", { bubbles: true }));
@@ -486,7 +485,7 @@ describe("the page strip's corners", () => {
 		if (trigger === null) throw new Error("the page strip didn't render its tap-actions control");
 		const bounds = vi.spyOn(trigger, "getBoundingClientRect").mockReturnValue(new DOMRect(window.innerWidth - 24, 40, 24, 24));
 		trigger.click();
-		await settled();
+		await nextTask();
 		expect(page.popover.style.maxHeight).toBe("36px");
 		expect(page.popover.style.bottom).toBe(`${window.innerHeight - 36}px`);
 		expect(page.popover.style.right).toBe("4px");
@@ -494,7 +493,7 @@ describe("the page strip's corners", () => {
 		bounds.mockReturnValue(new DOMRect(-24, 40, 24, 24));
 		vi.spyOn(page.popover, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 200, 24));
 		trigger.click();
-		await settled();
+		await nextTask();
 		expect(page.popover.style.right).toBe(`${window.innerWidth - 200 - 4}px`);
 	});
 });

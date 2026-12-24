@@ -9,6 +9,7 @@ import { describe, it, expect } from "vitest";
 import { lazyWindowedSource, MAX_RESIDENT_PAGES, readWindowedSource, unmarked } from "./windowed-source.js";
 import { seededRandom } from "@haibun/core/lib/test/machine-table.js";
 import { MAX_PAGE_ROWS, counted, countedTo, pageLimit } from "@haibun/core/lib/domains/hypermedia.js";
+import { nextTask } from "../../test/setup.js";
 
 /** A row's value is its index, so a wrong row is detectable by inspection. */
 const rowFor = (index: number): number => index;
@@ -54,7 +55,7 @@ function harness(opts: { pageSize: number; maxResidentPages: number; dataEnd: nu
 		async drain(): Promise<void> {
 			for (let pass = 0; pass < 200; pass++) {
 				while (pending.length > 0) this.complete(0);
-				await new Promise((r) => setTimeout(r, 0));
+				await nextTask();
 				if (pending.length === 0) return;
 			}
 			throw new Error("drain: fetches never stopped");

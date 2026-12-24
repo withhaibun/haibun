@@ -17,7 +17,7 @@ import { SCROLL_TO_INDEX } from "./shu-scrollbar.js";
 import type { WindowedSource } from "../derivations/windowed-source.js";
 import { html } from "lit";
 import { timeCursor } from "../controllers/page-cell-controller.js";
-import { newPage, rowsDrawn, setupShuTest, storeFields, type TShuTestHandle, mounted, refusalsIn } from "../../test/setup.js";
+import { newPage, rowsDrawn, setupShuTest, storeFields, type TShuTestHandle, mounted, refusalsIn, movedPageClock, type TManualClock } from "../../test/setup.js";
 import { PAGE_SETTING_KEY } from "../domains/settings.js";
 import { ACTUALITY_RELS, actualityStore, cachedGraphOver } from "../client-cache/actuality-store.test-fake.js";
 import { SHU_TAG } from "../../domains/elements.js";
@@ -32,7 +32,6 @@ import { endPage } from "../adapters/page-held.js";
 import { SHU_TARGETS } from "../../domains/concern-targets.js";
 import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
 
-const flush = (): Promise<void> => new Promise((r) => setTimeout(r, 30));
 const iso = (n: number): string => new Date(n).toISOString();
 
 /** The id of the record of step `i` of the actuality. */
@@ -63,6 +62,7 @@ async function anActuality(...records: Array<ReturnType<typeof aStepRecord | typ
 
 describe("the views of a run, over the records it wrote", () => {
 	let handle: TShuTestHandle;
+	let time: TManualClock;
 	beforeEach(async () => {
 		endPage();
 		// What a reader chose of a view is remembered across reloads, so each case starts from a view that a reader hasn't set.
@@ -72,14 +72,14 @@ describe("the views of a run, over the records it wrote", () => {
 				throw new ServerUnreachable("/rpc", new Error("the views read actuality's records, not a server"));
 			},
 		});
+		time = movedPageClock();
 		await anActuality(stepRecord(1), stepRecord(2));
 	});
 	afterEach(() => handle.teardown());
 
 	const open = async <T extends HTMLElement>(View: new () => T): Promise<T> => {
 		const view = document.body.appendChild(new View());
-		await flush();
-		await flush();
+		await time.idle();
 		return view;
 	};
 
@@ -115,8 +115,7 @@ describe("the views of a run, over the records it wrote", () => {
 		const asked = mon.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["monitor-substeps"])) as HTMLInputElement;
 		asked.checked = true;
 		asked.dispatchEvent(new Event("change"));
-		await flush();
-		await flush();
+		await time.idle();
 		expect(
 			mon.rows.map((row) => row.step),
 			"and a reader asking for it is",
@@ -185,7 +184,7 @@ describe("the views of a run, over the records it wrote", () => {
 		const before = count();
 		expect(before).toBeGreaterThan(0);
 		doc.requestUpdate();
-		await flush();
+		await time.idle();
 		expect(count()).toBe(before);
 	});
 

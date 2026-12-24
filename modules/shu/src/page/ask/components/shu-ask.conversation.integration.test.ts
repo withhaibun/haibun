@@ -26,7 +26,7 @@ import { REFUSAL_CAUSE } from "@haibun/core/lib/domains/refusal.js";
 import { individualRemedy } from "@haibun/core/lib/domains/references.js";
 import { A_CATALOG, CHAT_STEP, MODEL_TYPE, RECORD_READ_STEP, answer, captureViewDrawer, chatDispatch, question, readBack } from "./chat-pane.test-fake.js";
 import type { TDriven as Driven } from "../../../test/driven-ask.js";
-import { DrivenStream, STREAM_ABORTED, setupShuTest, type TDispatch, type TShuTestHandle, mounted, refusalsIn } from "../../../test/setup.js";
+import { DrivenStream, STREAM_ABORTED, setupShuTest, type TDispatch, type TShuTestHandle, mounted, refusalsIn, nextTask } from "../../../test/setup.js";
 import "../../components/shu-combobox.js";
 import { ShuActivityHistory } from "../../components/shu-activity-history.js";
 import { AS_BRANCH_OF_TURN, FORK_STARTS_BRANCH, ShuAsk, NEW_CONVERSATION, removeFileLabel } from "./shu-ask.js";
@@ -154,8 +154,6 @@ const dispatch: TDispatch = (method, params, link) => {
 	creates.push(params);
 	return created();
 };
-
-const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 const EMAIL = entryOf([anIndividual("Email", "read-me@bakery.test")], "private");
 const OTHER = entryOf([anIndividual("Email", "other@bakery.test")], "private");
 
@@ -167,7 +165,7 @@ beforeEach(async () => {
 	drawer = captureViewDrawer();
 	t = setupShuTest({ dispatch });
 	dispatchConversationEvent({ type: "stop", reason: "the case ended" });
-	await settle();
+	await nextTask();
 	conversationState.set(CLOSED_CONVERSATION);
 	currentSubjectState.set(INITIAL_SUBJECT);
 	for (const list of [stated, sent, turnSeqPaths, sessionReads, recordReads, creates]) list.length = 0;
@@ -214,7 +212,7 @@ async function aPane(): Promise<Driven> {
 	const pane = new ShuAsk() as unknown as Driven;
 	pane.setAttribute(SHU_ATTR.SHOW_CONTROLS, "");
 	await mounted(pane);
-	await settle();
+	await nextTask();
 	return pane;
 }
 
@@ -242,17 +240,17 @@ const pickSession = (_pane: Driven, value: string) => inside(drawer.root, ".sess
 async function submit(pane: Driven, prompt: string): Promise<void> {
 	chatInput(pane).value = prompt;
 	void pane.submitChat();
-	await settle();
+	await nextTask();
 	await pane.updateComplete;
 }
 
 /** Resolve the oldest session read that the page awaits. */
 async function answerTheSessionRead(failure?: string): Promise<void> {
-	await settle();
+	await nextTask();
 	const oldest = sessionReads.shift();
 	if (!oldest) throw new Error("the page hasn't made a session read to resolve");
 	oldest(failure);
-	await settle();
+	await nextTask();
 }
 
 describe("a question refused", () => {
@@ -303,7 +301,7 @@ describe("the question being written", () => {
 		const { pane } = await aPage();
 		write(pane, "which runs failed");
 		void pane.submitChat();
-		await settle();
+		await nextTask();
 		pane.remove();
 		const reopened = await aPane();
 		expect(sent, "the question was sent").toHaveLength(1);
@@ -319,7 +317,7 @@ describe("a question not sent", () => {
 		await submit(pane, "and what came of it");
 		pickSession(pane, RESTORED);
 		answerCatalog();
-		await settle();
+		await nextTask();
 		await pane.updateComplete;
 		expect(sent, "a question isn't sent while the conversation opens").toHaveLength(0);
 		expect(refusalOn(pane)).toBe(CONVERSATION_OPENING);
@@ -351,7 +349,7 @@ describe("a question not sent", () => {
 		await submit(pane, "which one mentions the crumb");
 		expect(refusalOn(pane)).toBe(TURN_IN_FLIGHT);
 		stream.finish?.();
-		await settle();
+		await nextTask();
 		pickSession(pane, RESTORED);
 		await pane.updateComplete;
 		expect(refusalOn(pane), "a question wasn't submitted while it opens").toBeNull();
@@ -373,7 +371,7 @@ describe("a turn that ends before its response", () => {
 		const { pane, history } = await aPage();
 		await submit(pane, "what do these have in common");
 		inside<HTMLButtonElement>(pane.shadowRoot, ".stop-btn").click();
-		await settle();
+		await nextTask();
 		expect(stream.signal?.aborted).toBe(true);
 		expect(itemAt(answers(history), 0).message.error).toBe(`${STOPPED_BY_THE_READER}: ${STREAM_ABORTED}`);
 		expect(conversationState.get().asked?.status).toBe("stopped");
@@ -388,9 +386,9 @@ describe("a turn stopped before actuality records its question", () => {
 		const { pane } = await aPage();
 		await submit(pane, "what do these have in common");
 		inside<HTMLButtonElement>(pane.shadowRoot, ".stop-btn").click();
-		await settle();
+		await nextTask();
 		recorded();
-		await settle();
+		await nextTask();
 		expect(conversationState.get()).toMatchObject({ session: question("0.1.5"), asked: { askId: question("0.1.5"), status: "stopped" } });
 		expect(stream.signal?.aborted).toBe(true);
 		expect(chatInput(pane).value).toBe("");
@@ -473,7 +471,7 @@ describe("what a turn states about itself", () => {
 		await new Promise((resolve) => requestAnimationFrame(resolve));
 		stream.piece?.("then ");
 		stream.finish?.();
-		await settle();
+		await nextTask();
 		unsubscribe();
 		expect(moves).toEqual(["crumb and dough, ", "crumb and dough, then an answer"]);
 		expect(itemAt(answers(history), 0).message).toMatchObject({ status: "completed", text: "crumb and dough, then an answer" });
@@ -607,7 +605,7 @@ describe("the ask and the active record", () => {
 		const { pane, history } = await aPage();
 		await submit(pane, "what does this say");
 		stream.finish?.();
-		await settle();
+		await nextTask();
 		const question = history.querySelector(`:scope > ${SHU_TAG.CHAT_MESSAGE}[data-record='question-0.1.2']`) as HTMLElement;
 		dispatchSubjectEvent({ type: "activate", scope: SCOPE.page, entry: EMAIL });
 		inside<HTMLElement>(question, ".msg").click();
@@ -625,7 +623,7 @@ describe("a conversation", () => {
 		expect(conversationState.get()).toMatchObject({ status: "open", session: question("0.1.5") });
 		expect(hashParam(CONVERSATION_PARAM)).toBe(question("0.1.5"));
 		stream.finish?.();
-		await settle();
+		await nextTask();
 		await submit(pane, "and what came of it");
 		expect(sent.at(-1)).toMatchObject({ session: question("0.1.5"), inReplyTo: question("0.1.5") });
 	});
@@ -637,7 +635,7 @@ describe("a conversation", () => {
 		pane.remove(); // the bar closed itself
 		expect(stream.signal?.aborted, "removing the pane does not abort the stream").toBe(false);
 		stream.finish?.();
-		await settle();
+		await nextTask();
 		expect(answers(history).map((el) => [el.message.text, el.message.status, el.message.spinnerVisible])).toEqual([["an answer", "completed", false]]);
 		const again = await aPane(); // the bar opened again
 		await submit(again, "and what came of it");
@@ -677,7 +675,7 @@ describe("a conversation", () => {
 		pickSession(pane, RESTORED);
 		await answerTheSessionRead();
 		stream.finish?.();
-		await settle();
+		await nextTask();
 		expect(stream.signal?.aborted).toBe(false);
 		expect(currentSubject(currentSubjectState.get()), "the session the reader picked still leads").toEqual({ id: answer(RESTORED_TURN), label: "Note" });
 		expect(turnsShown(history), "and its transcript is the picked session's").toEqual([RESTORED]);
@@ -687,7 +685,7 @@ describe("a conversation", () => {
 		refusedBeforeRecording = 'a Kihan isn\'t registered for target "openai:gone"';
 		const { pane } = await aPage();
 		await submit(pane, "what do these have in common");
-		await settle();
+		await nextTask();
 		expect(conversationState.get().session).toBeNull();
 		expect(hashParam(CONVERSATION_PARAM)).toBeUndefined();
 		expect(chatInput(pane).value).toBe("what do these have in common");
@@ -723,7 +721,7 @@ describe("a conversation", () => {
 		pickSession(pane, NEW_CONVERSATION.value);
 		pickSession(pane, RESTORED);
 		stream.finish?.();
-		await settle();
+		await nextTask();
 		await answerTheSessionRead("the store is unreachable");
 		await submit(pane, "a new question");
 		expect(sent.at(-1)?.session).toBeUndefined();
@@ -786,7 +784,7 @@ describe("the transcript of a conversation that branches", () => {
 		otherBranchOn(history, "0.1.1")?.click();
 		expect(turnsShown(history)).toEqual([question("0.1.1"), question("0.1.3"), question("0.1.4")]);
 		expect(currentSubject(currentSubjectState.get())).toEqual({ id: "response-0.1.4", label: "Note" });
-		await settle();
+		await nextTask();
 		expect(otherBranchOn(history, "0.1.1")).not.toBeNull();
 	});
 
@@ -799,7 +797,7 @@ describe("the transcript of a conversation that branches", () => {
 		turnSeqPaths.push([0, 1, 9]);
 		await submit(pane, "and what else");
 		expect(turnsShown(history)).toEqual([question("0.1.1"), question("0.1.9")]);
-		await settle();
+		await nextTask();
 		expect(otherBranchOn(history, "0.1.1")?.textContent).toContain(otherBranchesSaid(2));
 	});
 });
@@ -817,8 +815,8 @@ describe("a question from the history sent again", () => {
 		elsewhere();
 		const { pane } = await aPage();
 		await pane.fork({ prompt: "what is this", patterns: EMAIL.bundle.patterns, inReplyTo: RESTORED, send: true });
-		await settle();
-		await settle();
+		await nextTask();
+		await nextTask();
 		expect(sent.at(-1)).toMatchObject({ inReplyTo: RESTORED, patterns: EMAIL.bundle.patterns });
 	});
 
@@ -827,7 +825,7 @@ describe("a question from the history sent again", () => {
 		const { pane } = await aPage();
 		const asked = pane.askAgain({ session: question("0.1.1"), question: question("0.1.2"), targetType: MODEL_TYPE, target: "openai:the-turn-model" });
 		await answerTheSessionRead();
-		await settle();
+		await nextTask();
 		expect(conversationState.get().session).toBe(question("0.1.1"));
 		expect(sent.at(-1)).toMatchObject({ session: question("0.1.1"), inReplyTo: question("0.1.1"), patterns: EMAIL.bundle.patterns, target: "openai:the-turn-model" });
 		stream.finish?.();

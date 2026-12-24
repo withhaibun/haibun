@@ -4,7 +4,7 @@
  * was recorded, and the principals this deployment holds.
  */
 import { beforeEach, describe, it, expect, vi } from "vitest";
-import { newPage, mounted, refusalsIn } from "../../test/setup.js";
+import { newPage, mounted, refusalsIn, nextTask } from "../../test/setup.js";
 import { NO_DELEGATION, ShuPermissions, type TPermissionsSummary } from "./shu-permissions.js";
 import "./shu-page-key.js";
 import type { TAuthority } from "../controllers/authority-controller.js";
@@ -33,7 +33,7 @@ const refTexts = (el: ShuPermissions, kind?: string): string[] =>
 async function panel(authority = held) {
 	pageHolding(authority);
 	const el = await mounted(new ShuPermissions());
-	await new Promise((resolve) => setTimeout(resolve, 0));
+	await nextTask();
 	await el.updateComplete;
 	return el;
 }

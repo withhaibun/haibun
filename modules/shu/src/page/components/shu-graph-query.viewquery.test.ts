@@ -6,14 +6,25 @@
  */
 import type { LitElement } from "lit";
 import type { ShuChoices } from "./shu-choices.js";
-import { declaringSteps, manualClock, newPage, persistedTypeDefinition, rowsDrawn, serveThePage, setupShuTest, stepsShown, refusalsIn, stepNames } from "../../test/setup.js";
+import {
+	declaringSteps,
+	newPage,
+	persistedTypeDefinition,
+	rowsDrawn,
+	serveThePage,
+	setupShuTest,
+	stepsShown,
+	refusalsIn,
+	stepNames,
+	movedPageClock,
+	nextTask,
+} from "../../test/setup.js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { TGraphQueryResult } from "@haibun/core/lib/quad-types.js";
 import { QueryController } from "../controllers/query-controller.js";
 import { selectAccessLevel, viewQuery } from "../controllers/view-query-controller.js";
 import { HASH_WRITE } from "../controllers/hash-controller.js";
 import { ViewQuerySchema } from "../domains/view-query.js";
-import { installClock } from "../root.js";
 import { READ_EARLIER } from "./load-renders.js";
 import { ShuGraphQuery } from "./shu-graph-query.js";
 import { buildConcernCatalog } from "@haibun/core/lib/domains/hypermedia.js";
@@ -60,7 +71,7 @@ describe("shu-graph-query → viewQuery", () => {
 			await vi.waitFor(() => expect(read).toHaveBeenCalledTimes(1));
 			selectAccessLevel(Access.private);
 			await vi.waitFor(() => expect(read).toHaveBeenCalledTimes(2));
-			await new Promise((turn) => setTimeout(turn));
+			await nextTask();
 			expect(read.mock.calls.map(([payload]) => payload.accessLevel)).toEqual([AccessQuery.all, Access.private]);
 		});
 	});
@@ -115,7 +126,7 @@ describe("shu-graph-query → viewQuery", () => {
 		await withIndex(async () => {
 			await vi.waitFor(() => expect(read).toHaveBeenCalledTimes(1));
 			selectAccessLevel(Access.public);
-			await new Promise((turn) => setTimeout(turn));
+			await nextTask();
 			expect(read, "the query is read once").toHaveBeenCalledTimes(1);
 		});
 	});
@@ -144,7 +155,7 @@ describe("shu-graph-query → viewQuery", () => {
 		viewQuery.set({ q: null }, HASH_WRITE.replacement);
 		await el.executeQuery();
 		first.resolve({ vertices: [{ "@type": "File", id: "door-note" }], total: 1, saturated: false } as unknown as TGraphQueryResult);
-		await new Promise((turn) => setTimeout(turn));
+		await nextTask();
 		expect((el as unknown as { results: unknown[] }).results).toEqual([]);
 	});
 
@@ -216,8 +227,7 @@ describe("shu-graph-query → viewQuery", () => {
 
 	it("keeps its rows under the refusal of a read a change made, and shows what the read after the stream opens again returns", async () => {
 		const catalog = buildConcernCatalog(mapDefinitionsToDomains([persistedTypeDefinition("Memo")], resolveOrigin), []);
-		const time = manualClock(0);
-		installClock(time.clock);
+		const time = movedPageClock();
 		const services = setupShuTest({ dispatch: declaringSteps(() => stepsShown([], {}, catalog)) });
 		const page = (...ids: string[]) => ({ vertices: ids.map((id) => ({ "@type": "Memo", id })), total: ids.length, saturated: false }) as unknown as TGraphQueryResult;
 		vi.spyOn(QueryController.prototype, "run")
@@ -256,8 +266,7 @@ describe("shu-graph-query → viewQuery", () => {
 
 	it("reads its rows again where a record it shows moves to a level its query doesn't select, and never shows the record at that level", async () => {
 		const catalog = buildConcernCatalog(mapDefinitionsToDomains([persistedTypeDefinition("Memo")], resolveOrigin), []);
-		const time = manualClock(0);
-		installClock(time.clock);
+		const time = movedPageClock();
 		const services = setupShuTest({ dispatch: declaringSteps(() => stepsShown([], {}, catalog)) });
 		const page = (...rows: Record<string, unknown>[]) =>
 			({ vertices: rows.map((row) => ({ "@type": "Memo", ...row })), total: rows.length, saturated: false }) as unknown as TGraphQueryResult;
@@ -452,7 +461,6 @@ describe("shu-graph-query → viewQuery", () => {
 
 		it("adds a history entry for a change of order and of layout, and reads the query of the address Back arrives at", async () => {
 			const { el, done } = await anIndex("#?label=Email");
-			const nextTask = (): Promise<void> => new Promise<void>((resolve) => setTimeout(resolve, 0));
 			try {
 				await nextTask();
 				const opened = history.length;

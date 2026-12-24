@@ -26,7 +26,7 @@ import { pageContext, pageStatus, pageTrail } from "../controllers/page-cell-con
 import { STOPPED_BY_THE_READER, conversationState, dispatchConversationEvent } from "../ask/controllers/conversation-controller.js";
 import { commandList } from "../derivations/step-input.js";
 import { aType } from "@haibun/core/lib/conversation/domains/context-patterns.js";
-import { carryAnActuality, persistedTypeDefinition, serveThePage, setupShuTest, mounted } from "../../test/setup.js";
+import { carryAnActuality, persistedTypeDefinition, serveThePage, setupShuTest, mounted, nextTask } from "../../test/setup.js";
 import { CHAT_STEP, MODEL_TYPE_DEFINITION, chatDispatch } from "../ask/components/chat-pane.test-fake.js";
 import { resolveOrigin } from "@haibun/core/lib/adapters/source-files.js";
 import { stepMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
@@ -50,7 +50,6 @@ type TBar = HTMLElement & { updateComplete: Promise<unknown>; state: { mode: str
 type TPane = InstanceType<typeof ShuColumnPane>;
 
 /** A column's collapse reaches its view through an observer of the pane, which reports after the change. */
-const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 async function mountBar(): Promise<TBar> {
 	const bar = new ShuActionsBar() as unknown as TBar;
@@ -96,7 +95,7 @@ describe("the actions bar reads the page's state", () => {
 	const openBar = async (): Promise<TBar> => {
 		const { pane, bar } = await mountDockedBar();
 		pane.open();
-		await settle();
+		await nextTask();
 		await bar.updateComplete;
 		return bar;
 	};
@@ -105,7 +104,7 @@ describe("the actions bar reads the page's state", () => {
 	it("selects the mode a slash command names, and the mode control follows", async () => {
 		const bar = await openBar();
 		pressEnterWith(searchLine(bar), "/ask");
-		await settle();
+		await nextTask();
 		await bar.updateComplete;
 		expect(bar.state.mode).toBe("ask");
 		expect(bar.shadowRoot?.querySelector<HTMLSelectElement>(targetSelector(SHU_TARGETS["mode-select"]))?.value, "the mode control shows the mode").toBe("ask");
@@ -114,7 +113,7 @@ describe("the actions bar reads the page's state", () => {
 	it("doesn't offer the ask on a page that carries a record of actuality, which has no deployment to send a turn to", async () => {
 		carryAnActuality();
 		const bar = await openBar();
-		await settle();
+		await nextTask();
 		await bar.updateComplete;
 		const modes = [...(bar.shadowRoot?.querySelector<HTMLSelectElement>(targetSelector(SHU_TARGETS["mode-select"]))?.options ?? [])].map((option) => option.value);
 		expect(modes).toEqual(["search", "step"]);
@@ -126,9 +125,9 @@ describe("the actions bar reads the page's state", () => {
 			const select = bar.shadowRoot?.querySelector<HTMLSelectElement>(targetSelector(SHU_TARGETS["mode-select"])) as HTMLSelectElement;
 			select.value = mode;
 			select.dispatchEvent(new Event("change"));
-			await settle();
+			await nextTask();
 			await bar.updateComplete;
-			await settle();
+			await nextTask();
 		};
 		await choose("ask");
 		const ask = bar.shadowRoot?.querySelector(SHU_TAG.ASK) as HTMLElement;
@@ -149,12 +148,12 @@ describe("the actions bar reads the page's state", () => {
 	it("enters the rest of a command's line in the input line of the mode it names", async () => {
 		const bar = await openBar();
 		bar.setState({ mode: "ask" });
-		await settle();
+		await nextTask();
 		await bar.updateComplete;
 		const ask = bar.shadowRoot?.querySelector(SHU_TAG.ASK) as HTMLElement & { updateComplete: Promise<unknown> };
 		await ask.updateComplete;
 		pressEnterWith(ask.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["chat-input"])) as HTMLTextAreaElement, "/search the dough");
-		await settle();
+		await nextTask();
 		await bar.updateComplete;
 		expect(bar.state.mode).toBe("search");
 		expect(searchLine(bar).value, "the search line holds the rest of the line").toBe("the dough");
@@ -209,7 +208,7 @@ describe("the actions bar reads the page's state", () => {
 	it("opens its pane in the ask for a badge's Discuss control, which names the badge's record beside the draft", async () => {
 		const { pane, bar } = await mountDockedBar();
 		// The bar offers the ask once it read actuality's steps.
-		await settle();
+		await nextTask();
 		document.dispatchEvent(new CustomEvent(SHU_EVENT.DISCUSS, { detail: { patterns: [{ kind: "individual", persistedAs: "Email", id: "a@test.com" }] } }));
 		const discussing = await vi.waitFor(() => {
 			const line = bar.shadowRoot?.querySelector(SHU_TAG.ASK)?.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["chat-discussing"]));
@@ -224,7 +223,7 @@ describe("the actions bar reads the page's state", () => {
 	it("shows the search line below the transcript, and leaves the search's filters to the Index settings", async () => {
 		const { pane, bar } = await mountDockedBar();
 		pane.open();
-		await settle();
+		await nextTask();
 		bar.setAttribute(SHU_ATTR.SHOW_CONTROLS, "");
 		await bar.updateComplete;
 		const regions = Array.from(bar.shadowRoot?.querySelector(".actions-bar")?.children ?? []).map((c) => c.className.split(" ")[0] || c.tagName.toLowerCase());
@@ -236,7 +235,7 @@ describe("the actions bar reads the page's state", () => {
 		const { pane, bar } = await mountDockedBar();
 		pane.open();
 		bar.setState({ mode: "ask" });
-		await settle();
+		await nextTask();
 		await bar.updateComplete;
 		const ask = bar.shadowRoot?.querySelector(SHU_TAG.ASK) as HTMLElement | null;
 		expect(ask, "the ask is the body of the bar").not.toBeNull();
@@ -245,7 +244,7 @@ describe("the actions bar reads the page's state", () => {
 		bar.setAttribute(SHU_ATTR.SHOW_CONTROLS, "");
 		await bar.updateComplete;
 		expect(ask?.hasAttribute(SHU_ATTR.SHOW_CONTROLS)).toBe(true);
-		await settle();
+		await nextTask();
 		ask?.shadowRoot
 			?.querySelector(targetSelector(SHU_TARGETS["chat-input"]))
 			?.dispatchEvent(new CustomEvent(SHU_EVENT.STATE_CHANGE, { detail: { showControls: false }, bubbles: true, composed: true }));
@@ -259,18 +258,18 @@ describe("the actions bar reads the page's state", () => {
 
 	it("opens its scope of the active record with its pane, closes it with its pane, and closes it when the bar goes", async () => {
 		const { pane, bar } = await mountDockedBar();
-		await settle();
+		await nextTask();
 		expect(currentSubjectState.get().open).not.toContain(SCOPE.actionsBar);
 		pane.open();
-		await settle();
+		await nextTask();
 		await bar.updateComplete;
 		expect(currentSubjectState.get().open).toContain(SCOPE.actionsBar);
 		pane.close();
-		await settle();
+		await nextTask();
 		await bar.updateComplete;
 		expect(currentSubjectState.get().open, "a pane closed to its strip closes the scope").not.toContain(SCOPE.actionsBar);
 		pane.open();
-		await settle();
+		await nextTask();
 		await bar.updateComplete;
 		bar.remove();
 		expect(currentSubjectState.get().open, "a bar removed from the page leaves its scope closed").not.toContain(SCOPE.actionsBar);

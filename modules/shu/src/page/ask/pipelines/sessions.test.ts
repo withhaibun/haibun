@@ -15,7 +15,7 @@ import { INITIAL_SUBJECT } from "../../machines/current-subject.js";
 import { currentSubjectState } from "../../controllers/subject-controller.js";
 import { scopeEntry } from "../../derivations/current-subject.js";
 import { SCOPE } from "../../domains/current-subject.js";
-import { carryAnActuality, persistedTypeDefinition, setupShuTest, type TShuTestHandle } from "../../../test/setup.js";
+import { carryAnActuality, persistedTypeDefinition, setupShuTest, type TShuTestHandle, nextTask } from "../../../test/setup.js";
 import { getAvailableSteps } from "../../controllers/registry-controller.js";
 import { conversationState, dispatchConversationEvent, followRunningTurns, gainedSince, openConversation } from "../controllers/conversation-controller.js";
 import type { TSessionTurn } from "@haibun/core/lib/conversation/domains/conversation.js";
@@ -31,7 +31,7 @@ const reportOf = (stage: "start" | "end") => ({ kind: "lifecycle", type: "step",
  *  The promises that the batch's handler starts settle before that task. */
 const batchSettled = async () => {
 	await new Promise((resolve) => requestAnimationFrame(resolve));
-	await new Promise((resolve) => setTimeout(resolve, 0));
+	await nextTask();
 };
 
 /** Starts a page whose actuality declares `concerns`, with the conversation open on a session of one turn. */

@@ -7,7 +7,7 @@
 import { aStepRecord } from "@haibun/core/lib/test/actuality-records.js";
 import { declareGraphSpec } from "../../test/catalog-fixture.js";
 import { heldOwnRootActions, requiredActionOf } from "../controllers/registry-controller.js";
-import { manualClock, newPage, serveThePage, refusalsIn } from "../../test/setup.js";
+import { newPage, serveThePage, refusalsIn, movedPageClock, type TManualClock } from "../../test/setup.js";
 import { ACTUALITY_RELS, actualityStore, cachedGraphOver } from "../client-cache/actuality-store.test-fake.js";
 import { describe, it, expect, beforeEach } from "vitest";
 import "./shu-step-detail.js"; // the module defines the element
@@ -17,7 +17,7 @@ import { dataSetLabel, recordTypeNotShownRefusal, stepNotReadMessage, stepTitle,
 import { Access, EDGE, SEQ_PATH_LABEL, UNSERVED_RECORDS } from "@haibun/core/lib/domains/resources.js";
 import { SHARED_GRAPH } from "@haibun/core/lib/quad-types.js";
 import { VARIABLE_FIELD } from "@haibun/core/lib/records/domains/variables.js";
-import { installCarriedEventStream, installClock, installServedConduit } from "../root.js";
+import { installCarriedEventStream, installServedConduit } from "../root.js";
 import { installGraph, noteActualityFeature } from "../client-cache/controllers/device-controller.js";
 import { rpcAnswer, HANDSHAKE_PATH } from "@haibun/core/lib/test/rpc-answer.js";
 import { SHU_TARGETS } from "../../domains/concern-targets.js";
@@ -37,12 +37,11 @@ describe("shu-step-detail", () => {
 	/** The store that holds the actuality the page reads. */
 	let store = actualityStore();
 	/** The page's clock and event stream, which a case moves. */
-	let time: ReturnType<typeof manualClock>;
+	let time: TManualClock;
 	let stream: ReturnType<typeof installCarriedEventStream>;
 	beforeEach(async () => {
 		newPage();
-		time = manualClock(0);
-		installClock(time.clock);
+		time = movedPageClock();
 		variableCount = 1;
 		installServedConduit("", requiredActionOf, heldOwnRootActions);
 		serveThePage();

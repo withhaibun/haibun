@@ -12,7 +12,7 @@ import { statedCount, type TCardModel } from "../derivations/card-model.js";
 import { REPLIES_TALLY_LABEL } from "@haibun/core/lib/domains/hypermedia.js";
 import { expectedAccess, recordAccess } from "../derivations/access.js";
 import { Access } from "@haibun/core/lib/domains/resources.js";
-import { stepsShown, serveThePage, newPage, TestConduit, type TReportedToRun, mounted, refusalsIn } from "../../test/setup.js";
+import { stepsShown, serveThePage, newPage, TestConduit, type TReportedToRun, mounted, refusalsIn, nextTask } from "../../test/setup.js";
 import { CLIENT_LOG_METHOD } from "../domains/page-calls.js";
 import { authorityPort } from "../authority/controllers/page-authority-controller.js";
 import { catalogOf, declareRegistry } from "../../test/catalog-fixture.js";
@@ -172,7 +172,7 @@ describe("a selected card's counts", () => {
 	const likes = (card: ShuRecordCard) => counted(card, SHU_TARGETS["card-count"](cardCountKey("likes")));
 	/** Waits for a press's call and the updates of the card and its counts. */
 	const settled = async (card: ShuRecordCard) => {
-		await new Promise((resolve) => setTimeout(resolve, 0));
+		await nextTask();
 		await card.updateComplete;
 		await card.shadowRoot?.querySelector<ShuRecordCard>(SHU_TAG.RECORD_COUNTS)?.updateComplete;
 	};

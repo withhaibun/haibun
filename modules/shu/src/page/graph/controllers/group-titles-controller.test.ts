@@ -6,6 +6,7 @@ import { EDGES_FIELD } from "@haibun/core/lib/records/domains/individual-with-ed
 import { recordIri } from "@haibun/core/lib/records/derivations/record-iri.js";
 import { declareGraphSpec } from "../../../test/catalog-fixture.js";
 import { GroupTitlesController } from "./group-titles-controller.js";
+import { nextTask } from "../../../test/setup.js";
 
 const queried = vi.fn();
 vi.mock("../../controllers/read-controller.js", () => ({ queryRead: (query: unknown) => queried(query) }));
@@ -13,7 +14,6 @@ vi.mock("../../controllers/read-controller.js", () => ({ queryRead: (query: unkn
 const WORKER = "did:key:zWorker";
 const record = (label: string, id: string, fields: Record<string, unknown>) => ({ "@type": label, "@id": recordIri(label, id), id, ...fields });
 const held = (vertices: Record<string, unknown>[]) => ({ ok: true, value: { vertices } });
-const settled = () => new Promise((done) => setTimeout(done));
 
 describe("GroupTitlesController", () => {
 	beforeEach(() => {
@@ -32,7 +32,7 @@ describe("GroupTitlesController", () => {
 		const titles = new GroupTitlesController(read);
 		titles.read([{ label: "Agent", id: WORKER, stated: 1 }]);
 		titles.read([{ label: "Agent", id: WORKER, stated: 1 }]);
-		await settled();
+		await nextTask();
 		expect(queried).toHaveBeenCalledTimes(1);
 		expect(queried.mock.calls[0]?.[0]).toMatchObject({ label: "Agent", named: [WORKER], bound: { limit: 1 }, accessLevel: AccessQuery.all });
 		expect(titles.titles.get(WORKER)).toBe("local/1");
@@ -44,7 +44,7 @@ describe("GroupTitlesController", () => {
 		queried.mockResolvedValue(held([record("Card", "c1", { [EDGES_FIELD]: edges })]));
 		const titles = new GroupTitlesController(() => undefined);
 		titles.read([{ label: "Card", id: "c1", stated: 1 }]);
-		await settled();
+		await nextTask();
 		expect(queried.mock.calls[0]?.[0]).toMatchObject({ withEdges: 1 });
 		expect(titles.titles.get("c1")).toBe("Keiko");
 	});
@@ -54,10 +54,10 @@ describe("GroupTitlesController", () => {
 		const titles = new GroupTitlesController(() => undefined);
 		titles.read([{ label: "Agent", id: WORKER, stated: 0 }]);
 		titles.read([{ label: "Resource", id: "r1", stated: 0 }]);
-		await settled();
+		await nextTask();
 		expect(titles.titles.size).toBe(0);
 		titles.read([{ label: "Agent", id: WORKER, stated: 5 }]);
-		await settled();
+		await nextTask();
 		expect(queried).toHaveBeenCalledTimes(2);
 		expect(titles.titles.get(WORKER)).toBe("local/1");
 	});
@@ -66,7 +66,7 @@ describe("GroupTitlesController", () => {
 		queried.mockResolvedValue(held([]));
 		const titles = new GroupTitlesController(() => undefined);
 		titles.read(Array.from({ length: MAX_REACHING_RECORDS + 1 }, (_, at) => ({ label: "Agent", id: `a${at}`, stated: 0 })));
-		await settled();
+		await nextTask();
 		expect(queried.mock.calls.map(([query]) => (query as { named: string[] }).named.length)).toEqual([MAX_REACHING_RECORDS, 1]);
 	});
 });

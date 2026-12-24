@@ -27,7 +27,7 @@ import type { LitElement } from "lit";
 import { HYDRATION_ID, RPC_METHOD, SHU_TAG } from "../domains/elements.js";
 import { ASK_TOOL_LIMIT, RESPONSE_TIMEOUT_MS, type TDeploymentSettings } from "../domains/hydration.js";
 import { RECONNECT_DELAY_MS } from "@haibun/core/lib/domains/pacing.js";
-import { installAuthority, installConduit, installHydration, installCarriedEventStream, pagePreferences } from "../page/root.js";
+import { installAuthority, installConduit, installHydration, installCarriedEventStream, pagePreferences, installClock } from "../page/root.js";
 import { readHydration } from "../page/pipelines/hydrate.js";
 import type { TConduit, TEvent, TClock } from "../page/ports.js";
 import { VERDICT, type THaibunLogLevel, type TVerdict } from "@haibun/core/lib/domains/protocol.js";
@@ -588,13 +588,15 @@ export function storeFields(tag: string, key: string, fields: Record<string, unk
 	pagePreferences().flush();
 }
 
-/** Resolves once the promises and events under way have settled. */
-const settled = (): Promise<void> => new Promise((resolve) => setTimeout(resolve));
+/** Resolves on the next task, once the promises and events under way have settled. */
+export const nextTask = (): Promise<void> => new Promise((resolve) => setTimeout(resolve));
+
+export type TManualClock = { clock: TClock; advance(ms: number): void; turn(): Promise<boolean>; idle(): Promise<void> };
 
 /** A clock a test moves, which runs each delay and frame as its instant reaches it, in order. `advance` moves it by `ms`. `turn` moves it to the
  *  instant the first of them is due, once what is under way has settled, and resolves once what that one starts has settled, with whether one was
  *  held. `idle` takes a turn until none is held. */
-export function manualClock(start: number): { clock: TClock; advance(ms: number): void; turn(): Promise<boolean>; idle(): Promise<void> } {
+export function manualClock(start: number): TManualClock {
 	let now = start;
 	let held = 0;
 	const due = new Map<number, { at: number; fn: () => void }>();
@@ -614,11 +616,11 @@ export function manualClock(start: number): { clock: TClock; advance(ms: number)
 		now = until;
 	};
 	const turn = async (): Promise<boolean> => {
-		await settled();
+		await nextTask();
 		const first = earliest(due, Number.POSITIVE_INFINITY);
 		if (first === undefined) return false;
 		advance(first[1].at - now);
-		await settled();
+		await nextTask();
 		return true;
 	};
 	return {
@@ -629,6 +631,17 @@ export function manualClock(start: number): { clock: TClock; advance(ms: number)
 			while (await turn());
 		},
 	};
+}
+
+/** The refusal of a clock for a page that holds one, whose parts already run by it. */
+export const PAGE_CLOCK_HELD =
+	"movedPageClock: the page holds a clock already, and what it started runs by that one. Call it at the page's start, before the test sets the page up.";
+
+/** Installs a clock the test moves as the page's, from 0, and returns it. Throws where the page holds a clock already. */
+export function movedPageClock(): TManualClock {
+	const time = manualClock(0);
+	if (installClock(time.clock) !== time.clock) throw new Error(PAGE_CLOCK_HELD);
+	return time;
 }
 
 /** Returns the held call due earliest at or before `until`, where one is held. */

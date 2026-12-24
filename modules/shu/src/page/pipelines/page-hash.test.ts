@@ -8,7 +8,7 @@
 import { describe, expect, it } from "vitest";
 import { canonicalizeArrival, hashParams, panesLast } from "../derivations/address.js";
 import { HASH_WRITE, hashParam, mergeHashParams, onHashChanged, pageAddress, changeHash } from "../controllers/hash-controller.js";
-import { carryAnActuality, serveThePage } from "../../test/setup.js";
+import { carryAnActuality, serveThePage, nextTask } from "../../test/setup.js";
 import { emptyHashParamRefusal } from "./page-hash.js";
 import { SHU_TAG } from "../../domains/elements.js";
 
@@ -110,7 +110,6 @@ describe("params a view writes into the hash", () => {
 });
 
 /** Waits for the next task, in which the navigation of the task before has closed its entry. */
-const nextTask = (): Promise<void> => new Promise<void>((resolve) => setTimeout(resolve, 0));
 
 describe("the history entries a write of the hash makes", () => {
 	it("adds an entry for a navigation and rewrites the current entry for a replacement", async () => {

@@ -10,9 +10,8 @@ import { buildConcernCatalog, counted } from "@haibun/core/lib/domains/hypermedi
 import { mapDefinitionsToDomains } from "@haibun/core/lib/domains/domains.js";
 import { CHAT_STEP, CONVERSE_LINKS, captureViewDrawer, chatDispatch } from "./chat-pane.test-fake.js";
 import type { TDriven } from "../../../test/driven-ask.js";
-import { manualClock, persistedTypeDefinition, setupShuTest, type TShuTestHandle } from "../../../test/setup.js";
+import { persistedTypeDefinition, setupShuTest, type TShuTestHandle, movedPageClock, type TManualClock } from "../../../test/setup.js";
 import { endPage } from "../../adapters/page-held.js";
-import { installClock } from "../../root.js";
 import "../../components/shu-combobox.js";
 import { DISCOVERY_NO_RESPONSE, NO_MODELS_SAID, ShuAsk } from "./shu-ask.js";
 import { SHU_ATTR, SHU_TAG } from "../../../domains/elements.js";
@@ -42,11 +41,10 @@ const MODELS_BY_PROVIDER = buildConcernCatalog(
 
 let t: TShuTestHandle;
 let drawer: ReturnType<typeof captureViewDrawer>;
-let time: ReturnType<typeof manualClock>;
+let time: TManualClock;
 beforeEach(() => {
 	endPage();
-	time = manualClock(0);
-	installClock(time.clock);
+	time = movedPageClock();
 	drawer = captureViewDrawer();
 	const listing = (vertices: unknown[]) => ({ vertices, ...counted(vertices.length) });
 	// The read of a type returns the records of the type its query names: the models, or their providers.

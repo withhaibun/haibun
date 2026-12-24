@@ -1,9 +1,8 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ReactiveController, ReactiveControllerHost } from "lit";
-import { installClock } from "../root.js";
 import { refusalOf } from "../derivations/refusal.js";
-import { manualClock, newPage } from "../../test/setup.js";
+import { newPage, movedPageClock, type TManualClock } from "../../test/setup.js";
 import { LoadController } from "./load-controller.js";
 import { changeHash, HASH_WRITE, onHashChanged } from "./hash-controller.js";
 import { stepMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
@@ -12,11 +11,10 @@ import { appAccessLevel, selectAccessLevel } from "./view-query-controller.js";
 import { Access, AccessQuery } from "@haibun/core/lib/domains/resources.js";
 import type { TCallOutcome } from "../pipelines/call-step.js";
 
-let time: ReturnType<typeof manualClock>;
+let time: TManualClock;
 beforeEach(() => {
 	newPage();
-	time = manualClock(0);
-	installClock(time.clock);
+	time = movedPageClock();
 	changeHash("", HASH_WRITE.replacement);
 });
 

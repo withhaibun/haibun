@@ -10,7 +10,7 @@ import { aControllerHost } from "./controller-host.test-fake.js";
 import { SHU_EVENT, SHU_TAG } from "../../domains/elements.js";
 import { viewQuery } from "../controllers/view-query-controller.js";
 import { HASH_WRITE } from "../controllers/hash-controller.js";
-import { setupShuTest, type TShuTestHandle } from "../../test/setup.js";
+import { setupShuTest, type TShuTestHandle, nextTask } from "../../test/setup.js";
 import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
 import { SHU_TARGETS } from "../../domains/concern-targets.js";
 
@@ -23,12 +23,10 @@ async function aQueryPage(hash = "") {
 	host.addEventListener(SHU_EVENT.SEARCHED, searched);
 	const query = new ActionsBarQuery(host, { history: searches as never, onTrailChange: () => undefined });
 	host.connect();
-	await settled();
+	await nextTask();
 	render(query.template(html``), host);
 	return { host, query, searches, searched };
 }
-
-const settled = () => new Promise((resolve) => setTimeout(resolve, 0));
 const recorded = (searches: HTMLElement) => searches.querySelectorAll(SHU_TAG.SEARCH_SUMMARY).length;
 
 describe("the actions bar's search mode", () => {

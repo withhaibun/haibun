@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { describe, expect, it, beforeEach, vi } from "vitest";
 import { ShuRecordSteps, lockedStepTitle, unaddressedStepsRefusal } from "./shu-record-steps.js";
-import { stepsShown, serveThePage, newPage, mounted, refusalsIn, stepNames } from "../../test/setup.js";
+import { stepsShown, serveThePage, newPage, mounted, refusalsIn, stepNames, nextTask } from "../../test/setup.js";
 import { authorityPort } from "../authority/controllers/page-authority-controller.js";
 import { catalogOf } from "../../test/catalog-fixture.js";
 import { declareRegistry } from "../../test/catalog-fixture.js";
@@ -184,7 +184,7 @@ describe("<shu-record-steps>", () => {
 	it("runs an act a record offers at once on a press, where the act states it, without its form", async () => {
 		const { el, followed } = await mountWith({ suspend: { method: SUSPEND_PERMIT, params: { permit: { id: "permit-100" } }, invoke: "direct" } }, true);
 		el.shadowRoot?.querySelector<HTMLButtonElement>('button[data-concern-key*="suspend"]')?.click();
-		await new Promise((resolve) => setTimeout(resolve, 0));
+		await nextTask();
 		await el.updateComplete;
 		expect(followed).toEqual([{ method: SUSPEND_PERMIT, params: { permit: { id: "permit-100" } }, asks: "act" }]);
 		expect(el.shadowRoot?.querySelector(SHU_TAG.STEP_CALLER), "the step's form").toBeNull();
@@ -254,7 +254,7 @@ describe("<shu-record-steps>", () => {
 			"a read the page lacks the authority for",
 		).toMatchObject({ asks: "read", locked: true });
 		suspend.press();
-		await new Promise((resolve) => setTimeout(resolve, 0));
+		await nextTask();
 		await el.updateComplete;
 		expect(followed).toEqual([{ method: SUSPEND_PERMIT, params: { permit: { id: "permit-100" } }, asks: "act" }]);
 		expect(el.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["record-step-outcome"]))?.textContent).toContain(CHECK_YES);
@@ -268,7 +268,7 @@ describe("<shu-record-steps>", () => {
 		suspend.press();
 		await el.updateComplete;
 		expect(refusalsIn(el), "the second press's refusal").toHaveLength(1);
-		await new Promise((resolve) => setTimeout(resolve, 0));
+		await nextTask();
 		expect(followed, "the step ran once").toHaveLength(1);
 	});
 
@@ -291,7 +291,7 @@ describe("<shu-record-steps>", () => {
 		press.press();
 		await el.updateComplete;
 		expect(refusalsIn(el)[0]?.remedy, "the repeat press's remedy names the step to press again").toEqual({ do: "call", step: SUSPEND_PERMIT });
-		await new Promise((resolve) => setTimeout(resolve, 0));
+		await nextTask();
 		await el.updateComplete;
 		expect(
 			refusalsIn(el).map((refusal) => refusal?.remedy),
@@ -359,7 +359,7 @@ describe("<shu-record-steps>", () => {
 		if (gone === undefined) throw new Error("the record isn't offered the unlisted step");
 		expect(gone.asks).toBe("act");
 		gone.press();
-		await new Promise((resolve) => setTimeout(resolve, 0));
+		await nextTask();
 		expect(followed).toEqual([{ method: GONE_PERMIT, params: { permit: { id: "permit-100" } }, asks: "act" }]);
 	});
 
@@ -407,7 +407,7 @@ describe("<shu-record-steps>", () => {
 		if (inspect === undefined) throw new Error("the record isn't offered the inspect step");
 		expect(inspect.locked).toBe(true);
 		inspect.press();
-		await new Promise((resolve) => setTimeout(resolve, 0));
+		await nextTask();
 		expect(followed.map((call) => call.method)).toEqual([INSPECT_PERMIT]);
 	});
 

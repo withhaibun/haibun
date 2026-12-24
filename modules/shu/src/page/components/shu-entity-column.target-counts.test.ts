@@ -9,11 +9,10 @@ import { LinkRelations } from "@haibun/core/lib/domains/resources.js";
 import { RefusedCall } from "@haibun/core/lib/rpc-wire.js";
 import { recordIri } from "@haibun/core/lib/records/derivations/record-iri.js";
 import { SHU_TAG } from "../../domains/elements.js";
-import { clearStoredFields, makeEntityDispatch, manualClock, setupShuTest, type TShuTestHandle, stepNames } from "../../test/setup.js";
+import { clearStoredFields, makeEntityDispatch, setupShuTest, type TShuTestHandle, stepNames, movedPageClock, type TManualClock } from "../../test/setup.js";
 import { catalogOf } from "../../test/catalog-fixture.js";
 import { endPage } from "../adapters/page-held.js";
 import { ASKING } from "../ask/components/chat-pane.test-fake.js";
-import { installClock } from "../root.js";
 import { ShuEntityColumn } from "./shu-entity-column.js";
 
 const [TICKER, DELIVERY, INVOICE] = ["Ticker", "Delivery", "Invoice"];
@@ -35,11 +34,10 @@ const CONCERNS = (() => {
 
 describe("the records a ticker works over, in its view", () => {
 	let handle: TShuTestHandle;
-	let time: ReturnType<typeof manualClock>;
+	let time: TManualClock;
 	beforeEach(() => {
 		endPage();
-		time = manualClock(0);
-		installClock(time.clock);
+		time = movedPageClock();
 		const vertex = { "@id": recordIri(TICKER, "nightly"), id: "nightly", [WORKS_OVER]: [DELIVERY, INVOICE] };
 		const entity = () => ({ vertex, edges: [], incomingCount: counted(0), stale: { invalidation: null }, corrected: { correction: null }, taskStates: { tasks: [] } });
 		const dispatch = makeEntityDispatch({ entity, concerns: CONCERNS, asks: { ...ASKING, steps: [...ASKING.steps, DENSITY] } });

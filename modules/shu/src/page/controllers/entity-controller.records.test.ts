@@ -11,8 +11,7 @@ import { annotationListOf, noteAnnotation, BODY_LABEL, HAS_BODY_EDGE, LinkRelati
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { openRecord, refreshAnnotations, recordView, followRecord } from "./entity-controller.js";
 import { MOST_UNSHOWN } from "../pipelines/open-record.js";
-import { setupShuTest, makeEntityDispatch, manualClock, type TShuTestHandle } from "../../test/setup.js";
-import { installClock } from "../root.js";
+import { setupShuTest, makeEntityDispatch, type TShuTestHandle, movedPageClock, type TManualClock } from "../../test/setup.js";
 import { MEDIA_TYPE } from "@haibun/core/lib/domains/media-types.js";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
 import type { TEvent } from "../ports.js";
@@ -24,12 +23,11 @@ import { quadObservation } from "@haibun/core/lib/steps/domains/quad-types.js";
 
 const AT = "2026-12-06T00:00:00.000Z";
 /** The page's clock, which each test moves. */
-let time: ReturnType<typeof manualClock>;
+let time: TManualClock;
 /** Starts a page whose clock the test moves. */
 const startPage = (): void => {
 	endPage();
-	time = manualClock(0);
-	installClock(time.clock);
+	time = movedPageClock();
 };
 
 const entity = (subject: string) => ({

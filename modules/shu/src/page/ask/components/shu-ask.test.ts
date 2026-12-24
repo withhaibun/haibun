@@ -8,7 +8,7 @@
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { A_CATALOG, CHAT_STEP, captureViewDrawer, chatDispatch } from "./chat-pane.test-fake.js";
-import { DrivenStream, setupShuTest, type TShuTestHandle } from "../../../test/setup.js";
+import { DrivenStream, setupShuTest, type TShuTestHandle, nextTask } from "../../../test/setup.js";
 // The selector must be a real combobox, so define that one element rather than the whole registry.
 import "../../components/shu-combobox.js";
 import { ShuAsk } from "./shu-ask.js";
@@ -60,7 +60,7 @@ async function turn(el: HTMLElement, prompt = "ask something"): Promise<void> {
 	(el.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["chat-input"])) as HTMLTextAreaElement).value = prompt;
 	await (el as unknown as { submitChat: () => Promise<void> }).submitChat();
 	// The session refresh is fire-and-forget, so let its promise and the render that follows settle.
-	await new Promise((resolve) => setTimeout(resolve, 0));
+	await nextTask();
 	await (el as unknown as { updateComplete: Promise<unknown> }).updateComplete;
 }
 
@@ -155,7 +155,7 @@ describe("the question a reader writes", () => {
 		const el = await chat();
 		const input = el.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["chat-input"])) as HTMLTextAreaElement;
 		// The pane reads its catalog and sessions as it opens, and draws as each read lands.
-		await new Promise((resolve) => setTimeout(resolve, 0));
+		await nextTask();
 		await (el as unknown as { updateComplete: Promise<unknown> }).updateComplete;
 		const drawn = vi.spyOn(el as unknown as { render: () => unknown }, "render");
 		for (const typed of ["W", "Wh", "Why"]) {

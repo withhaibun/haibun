@@ -1,15 +1,13 @@
 // A scene's timers and frames end with the scene: a callback of a frame in progress can end it and request the next frame,
 // and that frame and a timer requested before the end don't run on what the end released.
 import { afterEach, describe, it, expect } from "vitest";
-import { manualClock } from "../../../test/setup.js";
-import { installClock } from "../../root.js";
+import { movedPageClock } from "../../../test/setup.js";
 import { endPage } from "../../adapters/page-held.js";
 import { SceneController } from "./scene-controller.js";
 
 /** A scene's parts over a clock the test advances. */
 function partsOverManualClock(): { parts: SceneController; advance(ms: number): void; ran: string[] } {
-	const time = manualClock(0);
-	installClock(time.clock);
+	const time = movedPageClock();
 	return { parts: new SceneController(() => false), advance: time.advance, ran: [] };
 }
 

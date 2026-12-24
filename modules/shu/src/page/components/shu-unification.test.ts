@@ -17,7 +17,7 @@ import { DOMAIN_FILE_PATH } from "@haibun/core/lib/domains/domains.js";
 import { RUN_DOMAIN, featureTestId, runOfFeatures } from "@haibun/core/lib/records/domains/suite.js";
 import { productsMismatchPrefix } from "./shu-element.js";
 import { installConduit, pagePreferences } from "../root.js";
-import { clearStoredFields, stepsShown, TestConduit, setupShuTest, type TShuTestHandle, refusalsIn, stepNames } from "../../test/setup.js";
+import { clearStoredFields, stepsShown, TestConduit, setupShuTest, type TShuTestHandle, refusalsIn, stepNames, movedPageClock, nextTask } from "../../test/setup.js";
 import { declareRegistry, declareSpec } from "../../test/catalog-fixture.js";
 import { BUILT_IN_SCENE } from "@haibun/core/lib/domains/record-labels.js";
 import { VIEW } from "../graph/domains/views.js";
@@ -473,7 +473,7 @@ describe("shu-unification", () => {
 	it("shows its next step, its lists or a refusal once it is mounted without products and its read ends, and not a wait alone", async () => {
 		const panel = document.body.appendChild(new ShuUnification());
 		// The panel's read ends on a later task than its mount.
-		await new Promise((resolve) => setTimeout(resolve, 0));
+		await nextTask();
 		await applied(panel);
 		// Either the actionable empty-state appears, or the panel rendered goals/waypoints lists. The forbidden outcome is only a spinner without a path forward.
 		const emptyState = panel.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["unification-empty"]));
@@ -921,6 +921,9 @@ describe("shu-unification", () => {
 	it("a burst of step ends coalesces to ONE snapshot refetch (without a spurious-RPC flood)", async () => {
 		// A new subscriber is replayed the whole history, one step end per past step. Refetching per step end is an RPC flood;
 		// the panel starts one timer per coalesce window (REFRESH_COALESCE_MS) and the burst rides it, exactly one read.
+		handle.teardown();
+		const time = movedPageClock();
+		handle = setupShuTest();
 		let snapshotCalls = 0;
 		installConduit(
 			new TestConduit((method: string) => {
@@ -931,11 +934,10 @@ describe("shu-unification", () => {
 		declareRegistry(stepsShown([UNIFICATION_STEP]));
 		const stream = installCarriedEventStream();
 		document.body.appendChild(new ShuUnification()); // subscribes via subscribeBatchedEvents
-		await new Promise((r) => setTimeout(r, 40)); // let the mount-time fetchInitial settle, then measure ONLY the burst
-		snapshotCalls = 0;
+		await time.idle();
+		snapshotCalls = 0; // the read as the panel mounts isn't the burst's
 		for (let i = 0; i < 30; i++) stream.emit({ id: `0.${i}`, kind: "lifecycle", type: "step", stage: "end" } as unknown as TEvent); // the whole history, one per past step
-		await new Promise((r) => requestAnimationFrame(() => r(undefined))); // drain the rAF batch
-		await new Promise((r) => setTimeout(r, 500)); // ride out the coalesce window; the single refetch fires within it
+		await time.idle();
 		expect(snapshotCalls).toBe(1);
 	});
 

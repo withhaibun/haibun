@@ -9,7 +9,7 @@ import { Access, LinkRelations } from "@haibun/core/lib/domains/resources.js";
 import { RefusedCall, ServerUnreachable } from "@haibun/core/lib/rpc-wire.js";
 import { SHOW_STEP_DEFINITIONS_METHOD } from "@haibun/core/lib/step-discovery.js";
 import { catalogOf, declareRegistry } from "../../test/catalog-fixture.js";
-import { refusalsIn, setupShuTest, stepsShown, type TShuTestHandle } from "../../test/setup.js";
+import { refusalsIn, setupShuTest, stepsShown, type TShuTestHandle, nextTask } from "../../test/setup.js";
 import { READ_AGAIN_DO } from "../domains/refusal.js";
 import "./shu-filter-column.js";
 import "./shu-type-column.js";
@@ -60,7 +60,7 @@ const unreachable = (method: string): never => {
 
 /** Waits until `view` shows what its read returned. */
 async function rendered(view: TView): Promise<TView> {
-	await new Promise((resolve) => setTimeout(resolve, 0));
+	await nextTask();
 	await view.updateComplete;
 	return view;
 }

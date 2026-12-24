@@ -2,7 +2,7 @@
 // Body sub-resources MUST always render when present. Selecting a file, note, document, etc. shows its
 // content (inline, or in a frame for foreign HTML, with a switcher when several types exist), even when the entity has few scalar
 // fields, which previously misclassified it as a "stub" and dropped the content. Regression guard for that.
-import { bodyRendered, newPage, stepsShown, TestConduit, refusalsIn } from "../../test/setup.js";
+import { bodyRendered, newPage, stepsShown, TestConduit, refusalsIn, nextTask } from "../../test/setup.js";
 import { catalogOf, declareRegistry, declareSpec } from "../../test/catalog-fixture.js";
 import { installConduit } from "../root.js";
 import { RefusedCall } from "@haibun/core/lib/rpc-wire.js";
@@ -239,7 +239,7 @@ describe("annotations presented with the record", () => {
 			.offers()
 			.find((offered) => offered.label.includes("annotations"))
 			?.press();
-		await new Promise((resolve) => setTimeout(resolve, 0));
+		await nextTask();
 		await (steps as unknown as { updateComplete: Promise<unknown> }).updateComplete;
 		expect(refusalsIn(steps), "the refusal states the action the page lacks, and requests it").toMatchObject([{ remedy: refusal.remedy }]);
 		expect((el as unknown as { annotationsList: unknown[] }).annotationsList, "the notes the column showed stay").toEqual([NOTE]);

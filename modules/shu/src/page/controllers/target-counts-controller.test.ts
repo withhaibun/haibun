@@ -7,8 +7,7 @@ import { LinkRelations, Access, AccessQuery } from "@haibun/core/lib/domains/res
 import { quadObservation } from "@haibun/core/lib/steps/domains/quad-types.js";
 import type { TEvent } from "../ports.js";
 import type { TPageDensity } from "../pipelines/read-records.js";
-import { installClock } from "../root.js";
-import { manualClock, newPage } from "../../test/setup.js";
+import { newPage, movedPageClock, type TManualClock } from "../../test/setup.js";
 
 const [DELIVERY, INVOICE, LOGGED] = ["Delivery", "Invoice", "HttpRequest"];
 const STATUS_FIELD = "actionStatus";
@@ -50,12 +49,11 @@ const writeOf = (graph: string): TEvent =>
 	quadObservation("w.q", 1, [{ accessLevel: Access.private, subject: "d-1", predicate: STATUS_FIELD, object: "x", namedGraph: graph, timestamp: 1 }]) as unknown as TEvent;
 
 describe("TargetCountsController", () => {
-	let time: ReturnType<typeof manualClock>;
+	let time: TManualClock;
 	let host: TargetsHost;
 	beforeEach(async () => {
 		newPage();
-		time = manualClock(0);
-		installClock(time.clock);
+		time = movedPageClock();
 		density.mockClear();
 		for (const calls of [subscribed, reconnected]) calls.length = 0;
 		held = { [ACTION_STATUS.potential]: 3 };

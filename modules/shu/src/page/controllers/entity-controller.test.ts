@@ -2,7 +2,7 @@ import { annotationListOf, Access } from "@haibun/core/lib/domains/resources.js"
 // @vitest-environment jsdom
 /** The per-view handle to one individual: it relays the store's view to its host on open, on a live change, and on a
  *  re-resolve, and stops relaying for an individual it has released or a host that has disconnected. */
-import { describe, it, expect, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { LitElement } from "lit";
 import { EntityController } from "./entity-controller.js";
 import type { TEntityView } from "../domains/entity.js";
@@ -11,8 +11,6 @@ import type { TEvent } from "../ports.js";
 import { endPage } from "../adapters/page-held.js";
 import { LOAD_STATUS } from "../domains/load.js";
 import { quadObservation } from "@haibun/core/lib/steps/domains/quad-types.js";
-
-const flush = (): Promise<void> => new Promise((r) => setTimeout(r, 20));
 
 const quadEvent = (subject: string, predicate: string, object: unknown): TEvent =>
 	quadObservation(`${subject}.q`, 1, [{ accessLevel: Access.private, subject, predicate, object, namedGraph: "Email", timestamp: 1 }]) as unknown as TEvent;
@@ -54,6 +52,14 @@ describe("EntityController", () => {
 		return el;
 	};
 
+	/** Emits a change of the individual, and resolves once a host that holds the individual was relayed it. */
+	const relayedToAnother = async (): Promise<void> => {
+		const holding = mount();
+		await holding.entity.open("Email", "e1", "private");
+		handle.emit(quadEvent("e1", "subject", "Updated"));
+		await vi.waitFor(() => expect(holding.views.at(-1)?.entity?.vertex.subject).toBe("Updated"));
+	};
+
 	it("relays the resolved view to its host once the individual has settled", async () => {
 		const el = mount();
 		await el.entity.open("Email", "e1", "private");
@@ -67,8 +73,7 @@ describe("EntityController", () => {
 		await el.entity.open("Email", "e1", "private");
 		const before = el.views.length;
 		handle.emit(quadEvent("e1", "subject", "Updated"));
-		await flush();
-		expect(el.views.length).toBeGreaterThan(before);
+		await vi.waitFor(() => expect(el.views.length).toBeGreaterThan(before));
 		expect(el.views.at(-1)?.entity?.vertex.subject).toBe("Updated");
 	});
 
@@ -77,8 +82,9 @@ describe("EntityController", () => {
 		await el.entity.open("Email", "e1", "private");
 		const before = el.views.length;
 		handle.emit(quadEvent("e2", "subject", "Other"));
-		await flush();
-		expect(el.views.length).toBe(before);
+		handle.emit(quadEvent("e1", "subject", "Updated"));
+		await vi.waitFor(() => expect(el.views.at(-1)?.entity?.vertex.subject).toBe("Updated"));
+		expect(el.views.length, "one relay, of the individual it holds").toBe(before + 1);
 	});
 
 	it("re-resolves the held individual's annotations on request", async () => {
@@ -86,8 +92,7 @@ describe("EntityController", () => {
 		await el.entity.open("Email", "e1", "private");
 		const before = annotationCalls;
 		el.entity.refreshAnnotations();
-		await flush();
-		expect(annotationCalls).toBe(before + 1);
+		await vi.waitFor(() => expect(annotationCalls).toBe(before + 1));
 	});
 
 	it("doesn't take further updates for an individual it has released", async () => {
@@ -95,8 +100,7 @@ describe("EntityController", () => {
 		await el.entity.open("Email", "e1", "private");
 		el.entity.release();
 		const before = el.views.length;
-		handle.emit(quadEvent("e1", "subject", "Updated"));
-		await flush();
+		await relayedToAnother();
 		expect(el.views.length).toBe(before);
 	});
 
@@ -105,8 +109,7 @@ describe("EntityController", () => {
 		await el.entity.open("Email", "e1", "private");
 		el.remove();
 		const before = el.views.length;
-		handle.emit(quadEvent("e1", "subject", "Updated"));
-		await flush();
+		await relayedToAnother();
 		expect(el.views.length).toBe(before);
 	});
 });

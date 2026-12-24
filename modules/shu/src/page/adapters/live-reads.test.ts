@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { manualClock } from "../../test/setup.js";
+import { manualClock, nextTask } from "../../test/setup.js";
 import { BURST_MS, LiveReads, REST_PER_READ } from "./live-reads.js";
 
 /** How long a read of the test takes, in milliseconds. */
@@ -112,7 +112,7 @@ describe("the page's live reads", () => {
 		const reads: string[] = [];
 		live.again(() => Promise.resolve(void reads.push("next")));
 		advance(BURST_MS);
-		await new Promise((resolve) => setTimeout(resolve));
+		await nextTask();
 		advance(BURST_MS);
 		expect(failures).toHaveLength(1);
 		expect(reads).toEqual(["next"]);

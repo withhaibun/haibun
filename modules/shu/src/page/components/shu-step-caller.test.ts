@@ -16,7 +16,7 @@ import { readAction } from "@haibun/core/lib/domains/actions.js";
 import { DOMAIN_INDIVIDUAL_ADDRESS } from "@haibun/core/lib/domains/references.js";
 import { rpcAnswer, HANDSHAKE_PATH } from "@haibun/core/lib/test/rpc-answer.js";
 import { declareRegistry } from "../../test/catalog-fixture.js";
-import { persistedTypeDefinition, serveThePage, newPage, stepsShown, refusalsIn, stepNames } from "../../test/setup.js";
+import { persistedTypeDefinition, serveThePage, newPage, stepsShown, refusalsIn, stepNames, nextTask } from "../../test/setup.js";
 import { heldOwnRootActions, requiredActionOf, undeclaredStepRefusal } from "../controllers/registry-controller.js";
 import { installCarriedEventStream, installServedConduit } from "../root.js";
 import "./shu-step-caller.js";
@@ -106,7 +106,7 @@ async function aCaller(step: TStepSpec, attributes: Record<string, string> = {},
 	for (const [name, value] of Object.entries(attributes)) caller.setAttribute(name, value);
 	caller.values = values;
 	document.body.appendChild(caller);
-	await new Promise((resolve) => setTimeout(resolve, 0));
+	await nextTask();
 	await caller.updateComplete;
 	return caller;
 }
@@ -231,7 +231,7 @@ describe("shu-step-caller", () => {
 		const caller = document.createElement(SHU_TAG.STEP_CALLER) as ShuStepCaller;
 		caller.setAttribute("step", INDIVIDUAL_IS_A.method);
 		document.body.appendChild(caller);
-		await new Promise((resolve) => setTimeout(resolve, 0));
+		await nextTask();
 		await caller.updateComplete;
 		const select = caller.shadowRoot?.querySelector<HTMLSelectElement>('select[name="address.persistedAs"]');
 		if (!select) throw new Error("the address's type isn't offered as a choice");
@@ -241,7 +241,7 @@ describe("shu-step-caller", () => {
 		).toContain(NOTE);
 		select.value = NOTE;
 		select.dispatchEvent(new Event("change"));
-		await new Promise((resolve) => setTimeout(resolve, 0));
+		await nextTask();
 		await caller.updateComplete;
 		const combo = caller.shadowRoot?.querySelector(SHU_TAG.COMBOBOX) as (HTMLElement & { options: { value: string; label: string }[] }) | null;
 		if (!combo) throw new Error("the address's id doesn't render a picker");
@@ -256,7 +256,7 @@ describe("shu-step-caller", () => {
 		if (!form || !expression) throw new Error("the claim's form doesn't render its expression");
 		expression.value = NOTE;
 		form.dispatchEvent(new Event("submit"));
-		await new Promise((resolve) => setTimeout(resolve, 0));
+		await nextTask();
 		await caller.updateComplete;
 		expect(sent).toEqual([{ address: { persistedAs: NOTE, id: "note-1" }, expression: NOTE }]);
 	});
@@ -297,7 +297,7 @@ describe("shu-step-caller", () => {
 		answers.get(OTHER)?.();
 		await vi.waitFor(() => expect(offered()).toEqual([`${OTHER}-1`]));
 		answers.get(NOTE)?.();
-		await new Promise((resolve) => setTimeout(resolve, 0));
+		await nextTask();
 		await caller.updateComplete;
 		expect(offered()).toEqual([`${OTHER}-1`]);
 	});
@@ -591,7 +591,7 @@ describe("shu-step-caller", () => {
 		const caller = document.createElement(SHU_TAG.STEP_CALLER) as ShuStepCaller;
 		caller.setAttribute("step", OPEN);
 		document.body.appendChild(caller);
-		await new Promise((resolve) => setTimeout(resolve, 0));
+		await nextTask();
 		await caller.updateComplete;
 		const action = requiredActionOf(OPEN);
 		expect(refusalsIn(caller)).toMatchObject([{ refused: { cause: REFUSAL_CAUSE.lacksAction, action }, remedy: requestRemedy(action ?? "") }]);
@@ -602,7 +602,7 @@ describe("shu-step-caller", () => {
 		const caller = document.createElement(SHU_TAG.STEP_CALLER) as ShuStepCaller;
 		caller.setAttribute("step", STEP);
 		document.body.appendChild(caller);
-		await new Promise((resolve) => setTimeout(resolve, 0));
+		await nextTask();
 		await caller.updateComplete;
 		expect(refusalsIn(caller)).toMatchObject([{ error: undeclaredStepRefusal(STEP) }]);
 	});
