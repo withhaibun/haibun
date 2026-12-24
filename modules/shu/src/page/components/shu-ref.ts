@@ -13,7 +13,7 @@ import { persistedTypeOf } from "../controllers/registry-controller.js";
 import { edgeRecordType, fieldMediaOf, getPropertyDefinition, nameMediaOf } from "../controllers/catalog-controller.js";
 import { stepMethodName, type TStepMethod } from "@haibun/core/lib/steps/domains/step-method.js";
 import type { TAction } from "@haibun/core/lib/domains/actions.js";
-import { FEATURE_WAYPOINTS_LABEL } from "@haibun/core/lib/actuality/domains/feature-waypoints.js";
+import { featureAddress } from "../derivations/feature-address.js";
 import type { TDomainKey } from "@haibun/core/lib/domains/domains.js";
 import { isServedSource, sourceLinkSaid, type TSourceLink } from "@haibun/core/lib/domains/source-link.js";
 import { CHECK_YES } from "@haibun/core/lib/domains/protocol.js";
@@ -62,7 +62,7 @@ export const recordRef = (address: TIndividualAddress, text?: string, concern?: 
 	refTpl({ kind: REF_DENOTES.individual, target: address }, text ?? address.id, concern);
 
 /** A feature, by its path, as a link to the record of the waypoints it reaches, which names its file. */
-export const featureRef = (path: string, concern?: TPageConcern): TemplateResult => recordRef({ persistedAs: FEATURE_WAYPOINTS_LABEL, id: path }, path, concern);
+export const featureRef = (path: string, concern?: TPageConcern): TemplateResult => recordRef(featureAddress(path), path, concern);
 
 /** A record that carries bytes (`fileCallOf` names the call), as the page shows it: its view's link, and the image its bytes are, read by
  *  the file's own access rules through the one reference component (`renderRef`'s `inlineImage`). */

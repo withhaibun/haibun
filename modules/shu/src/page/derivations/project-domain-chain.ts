@@ -29,7 +29,8 @@ import { PROV_WAS_INFORMED_BY, WAYPOINT_TERMS } from "@haibun/core/lib/domains/v
 import { CAUSE, causeSaid } from "@haibun/core/lib/actuality/domains/feature-trace.js";
 import { EDGE_KIND, NODE_KIND, featureNodeKind, waypointNodeKind, type TGraph, type TGraphEdge, type TGraphNode } from "../domains/graph.js";
 import { producingStepRecord } from "@haibun/core/lib/seq-path.js";
-import { FEATURE_WAYPOINTS_LABEL } from "@haibun/core/lib/actuality/domains/feature-waypoints.js";
+import type { TIndividualAddress } from "@haibun/core/lib/domains/references.js";
+import { featureAddress } from "./feature-address.js";
 import { stepLabelOf } from "./steps.js";
 import { paneHref } from "./pane-kinds.js";
 
@@ -113,7 +114,7 @@ export const waypointRelatedNodes = (features: readonly TFeatureEntry[], outcome
 export type TChainLinks = { readonly typeOf: (domain: string) => string; readonly stepShownAs: () => string };
 
 /** The link to the record `id` of the type `persistedAs`. */
-const recordLink = (persistedAs: string, id: string): TGraphNode["link"] => ({ href: paneHref({ paneType: "entity", persistedAs, id }) });
+const recordLink = (address: TIndividualAddress): TGraphNode["link"] => ({ href: paneHref({ paneType: "entity", ...address }) });
 
 /** A goal's resolution as the chain reads it: its verdict, and whether a plan would prove it. */
 type TResolved = { verdict: string; planned: boolean };
@@ -242,7 +243,7 @@ export function projectDomainChain(a: TUnificationSnapshot, links: TChainLinks):
 			label: `feature: ${f.name}`,
 			kind: featureNodeKind(f.status),
 			hint: featureHint(f),
-			...(f.declaration === null ? { link: recordLink(FEATURE_WAYPOINTS_LABEL, f.path) } : { declaration: f.declaration }),
+			...(f.declaration === null ? { link: recordLink(featureAddress(f.path)) } : { declaration: f.declaration }),
 		});
 		const related = [
 			[EDGE_KIND.uses, WAYPOINT_TERMS.uses, f.uses],
@@ -295,7 +296,13 @@ export function projectDomainChain(a: TUnificationSnapshot, links: TChainLinks):
 			for (const factId of factIds) {
 				const id = factNodeId(factId);
 				const label = factId.length > 24 ? `${factId.slice(0, 12)}…${factId.slice(-10)}` : factId;
-				nodes.push({ id, label, kind: NODE_KIND.factInstance, wasGeneratedBy: { factId, domain }, link: recordLink(links.stepShownAs(), producingStepRecord(factId)) });
+				nodes.push({
+					id,
+					label,
+					kind: NODE_KIND.factInstance,
+					wasGeneratedBy: { factId, domain },
+					link: recordLink({ persistedAs: links.stepShownAs(), id: producingStepRecord(factId) }),
+				});
 				edges.push({ from: domain, to: id, label: undefined, kind: EDGE_KIND.default });
 			}
 		}
