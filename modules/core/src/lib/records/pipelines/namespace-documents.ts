@@ -46,9 +46,8 @@ function fragmentVocabularyOf(iri: string): string | undefined {
 	return iri.startsWith(HAIBUN_NS) && hash > HAIBUN_NS.length ? iri.slice(HAIBUN_NS.length, hash) : undefined;
 }
 
-/** The quads whose subject is one of `roots`, with those of each blank node they reach, as a shape's property shapes and lists are. */
-function statementsOf(quads: readonly Quad[], roots: readonly string[]): Quad[] {
-	const bySubject = Map.groupBy(quads, ({ subject }) => subject.value);
+/** The quads of `bySubject` whose subject is one of `roots`, with those of each blank node they reach, as a shape's property shapes and lists are. */
+function statementsOf(bySubject: ReadonlyMap<string, readonly Quad[]>, roots: readonly string[]): Quad[] {
 	const reached = new Set(roots);
 	const stated: Quad[] = [];
 	// A set returns what is added to it while it is read, so each blank node is read once, however many statements reach it.
@@ -113,6 +112,7 @@ export async function documentsOf(
 	const defined = [...[...terms].map((name) => `${namespace}${name}`), ...[...fragments.values()].flat()].map((iri) => quad(namedNode(iri), namedNode(RDFS.isDefinedBy), defining));
 	const ontology = [...declared, ...defined];
 	const statements = [...ontology, ...shapes];
+	const bySubject = Map.groupBy(statements, ({ subject }) => subject.value);
 	const naming = Map.groupBy(statements, ({ object }) => object.value);
 	return {
 		namespace,
@@ -121,10 +121,10 @@ export async function documentsOf(
 		names: [...terms, ...fragments.keys()].sort(),
 		about: (name) => {
 			const vocabulary = fragments.get(name);
-			if (vocabulary !== undefined) return statementsOf(statements, vocabulary);
+			if (vocabulary !== undefined) return statementsOf(bySubject, vocabulary);
 			if (!terms.has(name)) return undefined;
 			const iri = `${namespace}${name}`;
-			return [...statementsOf(statements, [iri]), ...(naming.get(iri) ?? []).filter(({ subject }) => subject.termType === "NamedNode" && subject.value !== iri)];
+			return [...statementsOf(bySubject, [iri]), ...(naming.get(iri) ?? []).filter(({ subject }) => subject.termType === "NamedNode" && subject.value !== iri)];
 		},
 	};
 }
