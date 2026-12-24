@@ -16,7 +16,7 @@ import { CORE_SCHEMAS, SCHEMA_KEY, SCHEMA_PACKAGES, schemaHrefFor } from "../ada
 import { described, expectWithinBaseline, readBaseline, REPOSITORY_SCAN_MS } from "./baseline.js";
 import { adapterAssertionFindings, codeKindFindings, privateImportFindings, testTierFindings, testTimerWaitFindings, UNPOSITIONED, type TPrivateModules } from "./code-kinds.js";
 import { optionDeclarationFindings, optionFallbackFindings } from "./option-rules.js";
-import { anyDeclarations, failedCompileConfigs, unresolvedDeclarationModules } from "./declaration-rules.js";
+import { anyDeclarations, failedCompileConfigs, unreadDeclarationModules } from "./declaration-rules.js";
 import {
 	coinedIriFindings,
 	compactIriFindings,
@@ -155,8 +155,9 @@ export type TRepositoryRules = {
 	/** The documents a contributor reads first. */
 	firstRead: readonly string[];
 	/** The directories of the declarations the repository's build writes, which another project's check reads: a declaration the read
-	 *  holds, which shows the build ran, and each file allowed to declare `any`, with the reason its declaration's note states. */
-	declarations: { roots: readonly string[]; sample: string; allowedAny: Readonly<Record<string, string>> };
+	 *  holds, which shows the build ran, each file allowed to declare `any`, with the reason its declaration's note states, and each library
+	 *  without types that a declaration may name, with the reason its reader does without them. */
+	declarations: { roots: readonly string[]; sample: string; allowedAny: Readonly<Record<string, string>>; untyped: Readonly<Record<string, string>> };
 };
 
 /** The pathspec that lists every file of a repository. */
@@ -352,9 +353,10 @@ export function describeRepositoryRules(rules: TRepositoryRules): void {
 				expect(described(found), "build again, since a failed compile writes any where a type didn't resolve, and fix the type the compile refused").toEqual([]);
 			});
 
-			it("names in each declaration only modules that resolve from it", () => {
-				const found = unresolvedDeclarationModules(repository, rules.declarations.roots);
-				expect(described(found), "state the path in the exports of the module's package").toEqual([]);
+			it("names in each declaration only modules whose types its reader reads, apart from the libraries declarations.untyped names", () => {
+				const { roots, untyped } = rules.declarations;
+				const found = unreadDeclarationModules(repository, roots, untyped);
+				expect(described(found), "state the path in the exports of the module's package, or a type of the repository's own in place of an untyped library's").toEqual([]);
 			});
 
 			it("names each compact IRI through the constant vocabularies.ts declares for it", () => {

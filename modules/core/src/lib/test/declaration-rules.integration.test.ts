@@ -4,7 +4,16 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { gitEnv } from "../adapters/listed-files.js";
-import { anyDeclarations, DECLARES_ANY, EMITS_FAILED_COMPILE, failedCompileConfigs, NAMES_UNRESOLVED, REASON_UNSTATED, unresolvedDeclarationModules } from "./declaration-rules.js";
+import {
+	anyDeclarations,
+	DECLARES_ANY,
+	EMITS_FAILED_COMPILE,
+	failedCompileConfigs,
+	NAMES_UNRESOLVED,
+	NAMES_UNTYPED,
+	REASON_UNSTATED,
+	unreadDeclarationModules,
+} from "./declaration-rules.js";
 
 const REASON = "a stored row's shape is read by its own schema";
 
@@ -68,6 +77,21 @@ describe("the declarations a repository's build writes", () => {
 			"build/by-exports.d.ts": typed("held/held.js"),
 			"build/by-path.d.ts": `import type { Buffer } from "node:buffer";\n${typed("held/build/held.js")}`,
 		});
-		expect(unresolvedDeclarationModules(repository, ["build"])).toEqual([{ file: "build/by-path.d.ts", finding: `held/build/held.js ${NAMES_UNRESOLVED}`, line: 2 }]);
+		expect(unreadDeclarationModules(repository, ["build"], {})).toEqual([{ file: "build/by-path.d.ts", finding: `held/build/held.js ${NAMES_UNRESOLVED}`, line: 2 }]);
+	});
+
+	it("name no library without types, apart from those the repository names with their reason", () => {
+		const library = (name: string) => ({
+			[`node_modules/${name}/package.json`]: JSON.stringify({ name, main: "index.js" }),
+			[`node_modules/${name}/index.js`]: "module.exports = {};\n",
+		});
+		written({
+			...library("untyped"),
+			...library("allowed"),
+			"build/made.d.ts": 'import type { TMade } from "untyped";\nimport type { TDrawn } from "allowed";\nexport type TBoth = TMade | TDrawn;\n',
+		});
+		expect(unreadDeclarationModules(repository, ["build"], { allowed: "only this repository draws with it" })).toEqual([
+			{ file: "build/made.d.ts", finding: `untyped ${NAMES_UNTYPED}`, line: 1 },
+		]);
 	});
 });

@@ -15,6 +15,7 @@ import { trackedFiles } from "./group-rules.js";
 export const EMITS_FAILED_COMPILE = "writes declarations from a compile that failed, since it lacks noEmitOnError";
 export const DECLARES_ANY = "declares an exported schema with a field of type any";
 export const NAMES_UNRESOLVED = "names a module that doesn't resolve, whose types a reader of the declaration reads as any";
+export const NAMES_UNTYPED = "names a module without types, which a reader of the declaration reads as any";
 export const REASON_UNSTATED = "is allowed to declare any, and its declaration's comment doesn't state the reason the allowance gives";
 
 /** A config's file name. */
@@ -92,20 +93,24 @@ export function anyDeclarations(repository: string, roots: readonly string[], al
 /** How a project that depends on the packages resolves a module one of their declarations names. */
 const READER_OPTIONS: ts.CompilerOptions = { module: ts.ModuleKind.NodeNext, moduleResolution: ts.ModuleResolutionKind.NodeNext };
 
-/** Each module a declaration under `roots` names that doesn't resolve from it, as the compiler writes one for an inferred type of a
- *  package whose `exports` doesn't state the path. The check of a project that skips its libraries' declarations doesn't report it. */
-export function unresolvedDeclarationModules(repository: string, roots: readonly string[]): TFound[] {
+/** The extensions of a module's file that states no types. */
+const UNTYPED: ReadonlySet<string> = new Set([ts.Extension.Js, ts.Extension.Jsx, ts.Extension.Mjs, ts.Extension.Cjs]);
+
+/** Each module a declaration under `roots` names whose types its reader doesn't read, since the module doesn't resolve from the declaration, as
+ *  the compiler writes one for an inferred type of a package whose `exports` doesn't state the path, or resolves to a file without types and
+ *  isn't one that `untyped` names with its reason. The check of a project that skips its libraries' declarations reports neither. */
+export function unreadDeclarationModules(repository: string, roots: readonly string[], untyped: Readonly<Record<string, string>>): TFound[] {
 	const cache = ts.createModuleResolutionCache(repository, (path) => path, READER_OPTIONS);
 	return roots.flatMap((root) =>
 		declarationsUnder(repository, root).flatMap((file) => {
 			const path = join(repository, file);
 			const text = readFileSync(path, "utf-8");
-			const resolves = (module: string) =>
-				isBuiltin(module) || ts.resolveModuleName(module, path, READER_OPTIONS, ts.sys, cache, undefined, ts.ModuleKind.ESNext).resolvedModule !== undefined;
-			return ts
-				.preProcessFile(text)
-				.importedFiles.filter(({ fileName }) => !resolves(fileName))
-				.map(({ fileName, pos }) => ({ file, finding: `${fileName} ${NAMES_UNRESOLVED}`, line: text.slice(0, pos).split("\n").length }));
+			return ts.preProcessFile(text).importedFiles.flatMap(({ fileName, pos }): TFound[] => {
+				if (isBuiltin(fileName) || fileName in untyped) return [];
+				const { resolvedModule } = ts.resolveModuleName(fileName, path, READER_OPTIONS, ts.sys, cache, undefined, ts.ModuleKind.ESNext);
+				if (resolvedModule !== undefined && !UNTYPED.has(resolvedModule.extension)) return [];
+				return [{ file, finding: `${fileName} ${resolvedModule === undefined ? NAMES_UNRESOLVED : NAMES_UNTYPED}`, line: text.slice(0, pos).split("\n").length }];
+			});
 		}),
 	);
 }

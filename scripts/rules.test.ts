@@ -67,7 +67,15 @@ describeRepositoryRules({
 	suite: () => suiteConfigFiles(join(REPOSITORY, "e2e.json"), fileSystem).map((config) => relative(REPOSITORY, config)),
 	suiteSample: "modules/shu/tests",
 	firstRead: ["README.md", "AGENTS.md", "CLAUDE.md", "docs/architecture.md", "docs/develop_haibun.md", "docs/new_modules.md"],
-	declarations: { roots: Object.values(packages).map(({ directory }) => `${directory}/${BUILD}`), sample: "modules/core/build/lib/domains/resources.d.ts", allowedAny: {} },
+	declarations: {
+		roots: Object.values(packages).map(({ directory }) => `${directory}/${BUILD}`),
+		sample: "modules/core/build/lib/domains/resources.d.ts",
+		allowedAny: {},
+		untyped: {
+			aframe: "the graph scene imports it for the elements it registers, and names no type of it",
+			"three/examples/jsm/controls/OrbitControls.js": "the graph alone holds the camera's controls, by the types shu declares for them",
+		},
+	},
 	routeMounters: [
 		"modules/shu/src/monitor-stepper.ts",
 		"modules/shu/src/pipelines/address-reads.ts",
