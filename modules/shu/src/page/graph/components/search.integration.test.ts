@@ -187,7 +187,9 @@ test("a search frames a found set wider than the viewport: the camera zooms out 
 	await mounted.draws(25);
 	// The zoom is taken on a scene at rest: a wheel that lands while the feed still lays out is undone by the fit that follows it.
 	await mounted.atRest();
-	await mounted.wheel(-3000); // zoom in, so the viewport no longer holds the whole graph
+	// The layout places a node anew on each mount, so either found node may lie in the middle. At this zoom the viewport is narrower than the
+	// space the layout keeps between two nodes, so it doesn't hold both.
+	await mounted.wheel(-6000);
 	// The wheel sends its pointer to the middle of the view, where it hovers whatever node draws there and a focus dims that
 	// node's surroundings: the pointer leaves the canvas, so what dims afterwards is what a search dims.
 	await mounted.page.mouse.move(2, 2);
