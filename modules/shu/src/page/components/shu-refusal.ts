@@ -62,7 +62,7 @@ export class ShuRefusal extends ShuElement<typeof EmptyStateSchema> {
 	static styles = [
 		shuBaseStyles,
 		css`
-			:host { display: block; }
+			:host { display: block; overflow-wrap: anywhere; }
 			.refusal { display: flex; flex-wrap: wrap; gap: var(--shu-space-2) var(--shu-space-3); align-items: baseline; padding: var(--shu-space-2) var(--shu-space-3); background: var(--shu-bg-error-soft); border-radius: var(--shu-radius); color: var(--shu-fg); }
 			.symbol { color: var(--shu-error); }
 			.detail { flex-basis: 100%; color: var(--shu-fg-muted); }
