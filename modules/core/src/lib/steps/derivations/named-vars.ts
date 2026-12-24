@@ -267,13 +267,14 @@ export const bracedName = (term: string): string | undefined => BRACED_NAME.exec
 export const namesInBraces = (template: string): { name: string; at: number; end: number }[] =>
 	[...template.matchAll(NAME_IN_BRACES)].map((match) => ({ name: itemAt(match, 1), at: match.index, end: match.index + match[0].length }));
 
-/** Whether a run reads the quoted term `text` of a parameter of the domain `takes` as a variable's value and not as its own text: a filled domain reads each name in
- *  braces within it, another written domain reads none, and any other domain reads a term that is one name in braces. */
-export const referencesVariable = (text: string, takes: Pick<TRegisteredDomain, "written" | "filled"> | undefined): boolean =>
-	takes?.filled === true ? namesInBraces(text).length > 0 : takes?.written !== true && bracedName(text) !== undefined;
+/** Whether a run reads the quoted term that states `text`, for a parameter of the domain `takes`, as `text`. A term has no form for a line break, or for a text that a
+ *  run reads as a variable's value: a filled domain reads each name in braces within its term, another written domain reads none, and any other domain reads a term that
+ *  is one name in braces. */
+export const statesText = (text: string, takes: Pick<TRegisteredDomain, "written" | "filled"> | undefined): boolean =>
+	!text.includes("\n") && (takes?.filled === true ? namesInBraces(text).length === 0 : takes?.written === true || bracedName(text) === undefined);
 
 /** A value as a line states it literally for a parameter of `domain`: a statement as its line, a number or a boolean as
- *  written, a composite as JSON, and text quoted, with its line breaks escaped as a feature line states them. */
+ *  written, a composite as JSON, and text quoted, with each line break written as `\n`, so the term stays on its line. */
 export function literalTerm(value: unknown, domain: string | undefined): string {
 	if (domain === DOMAIN_STATEMENT || typeof value === "number" || typeof value === "boolean") return String(value);
 	if (typeof value === "object" && value !== null) return JSON.stringify(value);

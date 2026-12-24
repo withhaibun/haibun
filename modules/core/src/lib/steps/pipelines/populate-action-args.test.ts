@@ -176,8 +176,8 @@ describe("the input a call sends to another host", () => {
 		expect(await sentFor(compares('is "held.id"'))).toBe('within whose is "held.id"');
 	});
 
-	it("refuses a variable whose value is text the host would read as a variable of its own", async () => {
-		await expect(sentFor(reads("held.id", Origin.defined), { id: "{theirs}" })).rejects.toMatchObject(fieldRefusal("value", MISSTATED));
+	it("refuses a variable whose value no line states: a name in braces, which the host would read as a variable of its own, and a line break", async () => {
+		for (const id of ["{theirs}", "one\ntwo"]) await expect(sentFor(reads("held.id", Origin.defined), { id }), id).rejects.toMatchObject(fieldRefusal("value", MISSTATED));
 		await expect(sentFor(compares("is held.id"), { id: "at {theirs}" }), "a comparison fills each name in braces").rejects.toMatchObject(fieldRefusal("comparison", MISSTATED));
 		expect(await sentFor(reads("held.id", Origin.defined), { id: "at {theirs}" })).toBe('within reads "at {theirs}"');
 	});

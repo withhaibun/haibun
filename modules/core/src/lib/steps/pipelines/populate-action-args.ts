@@ -28,7 +28,7 @@ import { fieldRefusal, type TFieldRefusal } from "../../domains/refusal-terms.js
 import { carriedRefusal, parseRefused, refusalError } from "../../transport/domains/rpc-wire.js";
 import { valueOfTerm } from "./value-terms.js";
 import { patternOfStep } from "../derivations/predicate-registry.js";
-import { literalTerm, referencesVariable, renderStepLine } from "../derivations/named-vars.js";
+import { literalTerm, renderStepLine, statesText } from "../derivations/named-vars.js";
 import { STATEMENT_SEPARATOR } from "../derivations/statement-ast.js";
 
 /** One parameter read: its name, the domain it takes, and its resolved value coerced to that domain. */
@@ -146,9 +146,9 @@ export const unresolvedArgumentRefusal = (inStep: string, reason: string): strin
 export const MISSTATED = "misstated";
 
 /** A value as a line states it literally: a structured value as the JSON of its own data, as an interpolation fills it. Throws the refusal of the parameter `name`
- *  where its value is a text that a line of the domain `reads` states as a reference, which the host would read as a variable of its own. */
+ *  where its value is a text that no line states for the domain `reads`, such as a name in braces, which the host would read as a variable of its own. */
 function literalOf(name: string, value: unknown, takes: string, reads: TRegisteredDomain | undefined): string {
-	if (typeof value === "string" && referencesVariable(value, reads)) throw refusalError(fieldRefusal(name, MISSTATED));
+	if (typeof value === "string" && !statesText(value, reads)) throw refusalError(fieldRefusal(name, MISSTATED));
 	return literalTerm(typeof value === "object" && value !== null && !Array.isArray(value) ? productData(value as Record<string, unknown>) : value, takes);
 }
 

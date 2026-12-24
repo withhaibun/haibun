@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import { LINE_COMMENT_MARK } from "@haibun/core/lib/domains/domains.js";
 import { DOMAIN_PAGE_LABEL, DOMAIN_PAGE_LOCATOR, DOMAIN_PAGE_PLACEHOLDER } from "@haibun/web-playwright/domains.js";
 import { isSecretName } from "@haibun/core/lib/steps/domains/secrets.js";
-import { interactionLines, secretNotRecorded, UNLOCATED_ELEMENT } from "./interaction-step.js";
+import { interactionLines, secretNotRecorded, UNLOCATED_ELEMENT, UNSTATED_TEXT } from "./interaction-step.js";
 import type { TInteraction } from "../domains/interaction.js";
 
 /**
@@ -44,6 +44,13 @@ describe("interactionLines", () => {
 			`set pass phrase as ${DOMAIN_PAGE_LABEL} to "Pass phrase"`,
 			`enter ${secret} into pass phrase`,
 		]);
+	});
+
+	it("writes a comment for a text that no line states, such as the name of a secret a page would have entered, and locates an element by the first text a line states", () => {
+		const comment = [`${LINE_COMMENT_MARK} ${UNSTATED_TEXT}`];
+		for (const value of ["{SECRET_KEY}", "one\ntwo", `one ${LINE_COMMENT_MARK} two`]) expect(interactionLines({ type: "input", value, label: "Name" }), value).toEqual(comment);
+		expect(interactionLines({ type: "navigation", url: `https://example.com/?a=1${LINE_COMMENT_MARK}b=2` })).toEqual(comment);
+		expect(interactionLines({ type: "click", tagName: "A", text: " {SECRET_KEY} ", id: "go" })).toEqual([`set go as ${DOMAIN_PAGE_LOCATOR} to "#go"`, "click go"]);
 	});
 
 	it("writes a comment where an element offers no way to locate it", () => {
