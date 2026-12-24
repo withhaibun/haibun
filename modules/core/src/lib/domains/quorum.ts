@@ -42,6 +42,12 @@ export const UNCOUNTED_QUORUM: TStatedQuorum = { required: 1, attesterKinds: [],
 export const eligibleAttesters = ({ attesterKinds, agentKeys }: TStatedQuorum, owners: readonly string[]): ReadonlySet<string> =>
 	new Set([...(attesterKinds.includes(HOLDER_KIND.person) ? owners : []), ...agentKeys]);
 
+/** The issue of a quorum that requires more distinct attesters than can reach it, so no set of their grants settles a change request. */
+export const QUORUM_ABOVE_ATTESTERS = "quorum-above-attesters";
+/** Whether as many distinct attesters as `quorum` requires can reach it, with `owners` the persons its deployment names. One that counts no attestation needs none. */
+export const isReachable = (quorum: TStatedQuorum, owners: readonly string[]): boolean =>
+	quorum.required < COUNTED_QUORUM || eligibleAttesters(quorum, owners).size >= quorum.required;
+
 /** The quorum an instance declares: the attestations it counts, the `actions` that run only as an invoked change request's call, which
  *  a quorum of 1 doesn't list since one principal grants alone there, and the methods of the steps that invoke and propose a change. */
 export const DeclaredQuorumSchema = StatedQuorumSchema.safeExtend({ actions: z.array(NamedActionSchema), invokeStep: StepMethodSchema, proposeStep: StepMethodSchema }).refine(

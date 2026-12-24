@@ -8,7 +8,7 @@ import * as z from "zod";
 import { Access, GeneratedAtTimeTextSchema, LinkRelations, PRINCIPAL_LABEL, PersistedVertexSchema, type TDomainDefinition } from "@haibun/core/lib/domains/resources.js";
 import { declareDomain } from "@haibun/core/lib/domains/declared-at.js";
 import { fromJsonText } from "@haibun/core/lib/domains/json-text.js";
-import { COUNTED_QUORUM, eligibleAttesters, StatedQuorumSchema, type TStatedQuorum } from "@haibun/core/lib/domains/quorum.js";
+import { isReachable, QUORUM_ABOVE_ATTESTERS, StatedQuorumSchema, type TStatedQuorum } from "@haibun/core/lib/domains/quorum.js";
 import { HolderKindSchema } from "@haibun/core/lib/domains/caveats.js";
 import { AS_SERVICE } from "@haibun/core/lib/domains/vocabularies.js";
 
@@ -49,9 +49,6 @@ const MAX_PORT = 65_535;
 
 /** The issue of an origin that states a path, a query or a trailing slash, which a delegation's target and the web server's ORIGINS don't. */
 const NOT_AN_ORIGIN = "isn't an origin: give only its scheme, host and port, such as http://localhost:8123";
-/** The issue of a space whose quorum is larger than the count of the distinct attesters it counts, which no set of their grants can reach. */
-export const QUORUM_ABOVE_ATTESTERS = "quorum-above-attesters";
-
 /** Returns the quorum a space's request states, as its instance's stepper reads it. */
 export const statedQuorumOf = ({ quorum, attesterKinds, agentKeys }: Pick<TStatedQuorum, "attesterKinds" | "agentKeys"> & { quorum: number }): TStatedQuorum => ({
 	required: quorum,
@@ -77,8 +74,7 @@ export const PeerSpaceRequestSchema = z
 	.superRefine((space, ctx) => {
 		const stated = StatedQuorumSchema.safeParse(statedQuorumOf(space));
 		if (!stated.success) for (const { path, message } of stated.error.issues) ctx.addIssue({ code: "custom", path, message });
-		else if (space.quorum >= COUNTED_QUORUM && eligibleAttesters(stated.data, space.ownerKeys).size < space.quorum)
-			ctx.addIssue({ code: "custom", path: ["quorum"], message: QUORUM_ABOVE_ATTESTERS });
+		else if (!isReachable(stated.data, space.ownerKeys)) ctx.addIssue({ code: "custom", path: ["quorum"], message: QUORUM_ABOVE_ATTESTERS });
 	});
 export type TPeerSpaceRequest = z.output<typeof PeerSpaceRequestSchema>;
 

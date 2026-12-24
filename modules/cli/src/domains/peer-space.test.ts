@@ -4,9 +4,9 @@ import { describe, expect, it } from "vitest";
 import { REFUSAL_CAUSE } from "@haibun/core/lib/domains/refusal.js";
 import { isIdle, quorumOptionOf, spaceConfigOf, spaceDirectory, spaceNameOutsideRefusal } from "../derivations/peer-spaces.js";
 import type { TServingSpace } from "../derivations/peer-spaces.js";
-import { OWNER_KEYS_ENV, PeerSpaceRequestSchema, QUORUM_ABOVE_ATTESTERS, QUORUM_ISSUE, SPACE_FIELD, statedQuorumOf } from "./peer-space.js";
+import { OWNER_KEYS_ENV, PeerSpaceRequestSchema, QUORUM_ISSUE, SPACE_FIELD, statedQuorumOf } from "./peer-space.js";
 import { HOLDER_KIND } from "@haibun/core/lib/domains/caveats.js";
-import { ATTESTER_KINDS_UNSTATED, StatedQuorumTextSchema } from "@haibun/core/lib/domains/quorum.js";
+import { ATTESTER_KINDS_UNSTATED, QUORUM_ABOVE_ATTESTERS, StatedQuorumTextSchema } from "@haibun/core/lib/domains/quorum.js";
 import { INSTANCE_ORIGINS_ENV, INSTANCE_PORT_ENV } from "./run.js";
 
 const [KEIKO, TAMPOPO] = ["did:key:z6MkhaXgBZDvotDkL5257faiztiGiC2QtKLGpbnnEGta2doK", "did:key:z6MkfrQREj6ptzHkmGc9ky7Q5EbYsdYdZ3drC6iXk9gjUJxa"];

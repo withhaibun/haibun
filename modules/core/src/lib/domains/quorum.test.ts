@@ -6,6 +6,7 @@ import {
 	DeclaredQuorumSchema,
 	eligibleAttesters,
 	invokedOnly,
+	isReachable,
 	StatedQuorumSchema,
 	StatedQuorumTextSchema,
 	twoQuorumsRefusal,
@@ -41,6 +42,11 @@ describe("a stated quorum", () => {
 		expect([...eligibleAttesters(COUNTED, [keiko, keiko])]).toEqual([keiko]);
 		expect([...eligibleAttesters({ ...both, attesterKinds: [HOLDER_KIND.agent] }, [keiko])]).toEqual([reviewer]);
 		expect([...eligibleAttesters(both, [keiko])]).toEqual([keiko, reviewer]);
+	});
+	it("is reachable where as many distinct attesters as it requires can attest, and where it counts none", () => {
+		expect(isReachable(COUNTED, [keiko, keiko]), "one person's key stated twice").toBe(false);
+		expect(isReachable({ ...COUNTED, attesterKinds: [HOLDER_KIND.person, HOLDER_KIND.agent], agentKeys: [reviewer] }, [keiko])).toBe(true);
+		expect(isReachable(UNCOUNTED_QUORUM, [])).toBe(true);
 	});
 });
 
