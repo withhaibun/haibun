@@ -9,6 +9,7 @@ import { REF_DENOTES } from "@haibun/core/lib/domains/references.js";
 import { SHOW_STEP_DEFINITIONS_METHOD } from "@haibun/core/lib/step-discovery.js";
 import { rowsDrawn, setupShuTest, stepsShown, type TShuTestHandle, stepNames } from "../../test/setup.js";
 import { declareRegistry, declareSpec } from "../../test/catalog-fixture.js";
+import { curieOf } from "@haibun/core/lib/records/domains/unit.js";
 import { recordIri } from "@haibun/core/lib/records/derivations/record-iri.js";
 import { ShuThreadColumn } from "./shu-thread-column.js";
 import "./shu-ref-element.js";
@@ -107,9 +108,10 @@ describe("a thread's edited record", () => {
 	});
 });
 
-describe("a thread card's sender", () => {
+describe("the records a thread card names", () => {
 	const PERSON = "Person";
 	const [SENDER, SUBJECT, ADDRESS] = ["from", "subject", "sender@example.com"];
+	const [RECIPIENT, RELATED_TO] = ["to", "relatedTo"];
 	let handle: TShuTestHandle;
 	beforeEach(() => {
 		handle = setupShuTest({ dispatch: (method) => (method === SHOW_STEP_DEFINITIONS_METHOD ? SHOWN : { items: [] }) });
@@ -118,7 +120,7 @@ describe("a thread card's sender", () => {
 			types: [EMAIL, PERSON],
 			idFields: { [EMAIL]: "messageId", [PERSON]: "id" },
 			rels: { [EMAIL]: { messageId: LinkRelations.IDENTIFIER.rel, [SENDER]: LinkRelations.ATTRIBUTED_TO.rel, [SUBJECT]: LinkRelations.NAME.rel }, [PERSON]: {} },
-			edgeRanges: { [EMAIL]: { [SENDER]: [PERSON] } },
+			edgeRanges: { [EMAIL]: { [SENDER]: [PERSON], [RECIPIENT]: [PERSON] } },
 		});
 	});
 	afterEach(() => {
@@ -131,6 +133,17 @@ describe("a thread card's sender", () => {
 		await rowsDrawn(thread);
 		const sender = thread.shadowRoot?.querySelector(`${SHU_TAG.VIRTUAL_COLUMN} ${targetSelector(SHU_TARGETS["thread-sender"])}`);
 		expect(sender?.getAttribute("linkTarget")).toBe(JSON.stringify({ persistedAs: PERSON, id: ADDRESS }));
+	});
+
+	it("links the record each other field names, by its type's edge or by the reference it holds", async () => {
+		const thread = document.body.appendChild(new ShuThreadColumn());
+		thread.openItems(
+			[{ "@id": recordIri(EMAIL, MESSAGE), "@type": EMAIL, messageId: MESSAGE, [RECIPIENT]: [ADDRESS], [RELATED_TO]: { "@id": curieOf({ label: EMAIL, id: "m-0" }) } }],
+			EMAIL,
+		);
+		await rowsDrawn(thread);
+		const linked = [...(thread.shadowRoot?.querySelectorAll(`.extra-field ${SHU_TAG.REF}`) ?? [])].map((ref) => ref.getAttribute("linkTarget"));
+		expect(linked).toEqual([JSON.stringify({ persistedAs: PERSON, id: ADDRESS }), JSON.stringify({ persistedAs: EMAIL, id: "m-0" })]);
 	});
 });
 

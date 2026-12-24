@@ -1,17 +1,7 @@
 // @vitest-environment jsdom
 import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
-import {
-	ShuUnification,
-	NOT_EVALUATED_YET,
-	RUN_AGAIN_SAID,
-	FACET_OPEN_AT,
-	TESTED_BY_SAID,
-	ensureRunLabel,
-	establishedByLine,
-	runTestsLabel,
-	waysToReach,
-} from "./shu-unification.js";
+import { ShuUnification, NOT_EVALUATED_YET, RUN_AGAIN_SAID, FACET_OPEN_AT, TESTED_BY_SAID, ensureRunLabel, FEATURES_SAID, runTestsLabel, waysToReach } from "./shu-unification.js";
 import { noPathSaid, producedDirectlySaid } from "../derivations/unification-plan.js";
 import { DOMAIN_FILE_PATH } from "@haibun/core/lib/domains/domains.js";
 import { RUN_DOMAIN, featureTestId, runOfFeatures } from "@haibun/core/lib/records/domains/suite.js";
@@ -51,6 +41,7 @@ import { requiredActionOf } from "../controllers/registry-controller.js";
 import { UNREAD_ISSUE } from "@haibun/core/lib/steps/derivations/read-statement.js";
 import { INVALIDATION_LABEL, InvalidationSchema, STANDING_QUERY_LABEL } from "@haibun/core/lib/records/domains/invalidation.js";
 import { rootInvalidation } from "@haibun/core/lib/records/derivations/dependencies.js";
+import { FEATURE_WAYPOINTS_LABEL } from "@haibun/core/lib/actuality/domains/feature-waypoints.js";
 import { EARL_LABEL, EARL_OUTCOME, TEST_CASE_KIND, type TEarlOutcome, watchedTestCase } from "@haibun/core/lib/domains/earl.js";
 import { CAUSE, causeSaid as featureCauseSaid } from "@haibun/core/lib/actuality/domains/feature-trace.js";
 import type { TSuiteFeature } from "@haibun/core/lib/records/domains/suite.js";
@@ -882,7 +873,11 @@ describe("shu-unification", () => {
 			root?.querySelector(`${targetSelector(SHU_TARGETS.waypoint("watched"))} ${targetSelector(SHU_TARGETS.why)}`),
 			"the control that opens the evaluation's derivation",
 		).toBeTruthy();
-		expect(entryPart(root, targetSelector(SHU_TARGETS.waypoint("watched")), "said")).toContain(establishedByLine("/features/establishes.feature.ts"));
+		expect(entryPart(root, targetSelector(SHU_TARGETS.waypoint("watched")), "said")).toContain(`${FEATURES_SAID.establishedBy} /features/establishes.feature.ts`);
+		for (const id of ["/features/establishes.feature.ts", "/features/uses.feature.ts"]) {
+			const feature = root?.querySelector(`${targetSelector(SHU_TARGETS.waypoint("watched"))} ${targetSelector(SHU_TARGETS["waypoint-feature"](id))}`);
+			expect(feature?.getAttribute("linkTarget"), `the record of ${id}`).toBe(JSON.stringify({ persistedAs: FEATURE_WAYPOINTS_LABEL, id }));
+		}
 		expect(root?.querySelector(targetSelector(SHU_TARGETS["waypoint-unwatched"]("written")))?.textContent).toBe(`not watched: ${causeSaid(UNREAD)}`);
 		root?.querySelector<HTMLButtonElement>(targetSelector(SHU_TARGETS["waypoint-select"]("watched")))?.click();
 		await applied(panel);

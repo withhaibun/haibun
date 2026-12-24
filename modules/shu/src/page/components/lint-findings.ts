@@ -8,7 +8,7 @@ import type { TOpenDeclaration } from "@haibun/core/lib/transport/domains/rpc-wi
 import { stepMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
 import { pageConcern } from "../../domains/concern-targets.js";
 import { joined } from "./joined.js";
-import { actionRef, domainRef, sourceRef, stepRef } from "./shu-ref.js";
+import { actionRef, domainRef, featureRef, sourceRef, stepRef } from "./shu-ref.js";
 import { statedEntryTpl } from "./stated-entry.js";
 import { disclosure } from "./styles.js";
 
@@ -32,9 +32,9 @@ function findingSaid(f: TLintFinding): TemplateResult {
 		case LINT_FINDING.IMPURE_PROOF:
 			return html`the proof of ${f.waypoint} runs ${f.line}, which makes a change where a proof should only read${declarationTpl(f.remedy)}`;
 		case LINT_FINDING.UNREACHED_WAYPOINT:
-			return html`${f.feature} ensures ${f.line}, a line that doesn't name its waypoint until the feature runs`;
+			return html`${featureRef(f.feature)} ensures ${f.line}, a line that doesn't name its waypoint until the feature runs`;
 		case LINT_FINDING.UNESTABLISHED_WAYPOINT:
-			return html`${f.usedBy.join(", ")} uses ${f.waypoint}, which has no wayfare, and no feature establishes it${declarationTpl(f.remedy)}`;
+			return html`${joined(f.usedBy.map((path) => featureRef(path)))} uses ${f.waypoint}, which has no wayfare, and no feature establishes it${declarationTpl(f.remedy)}`;
 		case LINT_FINDING.UNUSED_WAYPOINT:
 			return html`no feature uses ${f.waypoint}${declarationTpl(f.remedy)}`;
 		case LINT_FINDING.UNUSED_STEP:
@@ -48,7 +48,7 @@ function findingSaid(f: TLintFinding): TemplateResult {
 				),
 			)}`;
 		case LINT_FINDING.FEATURE_WITHOUT_EVIDENCE:
-			return html`${f.feature} has no recorded verdict${declarationTpl(f.remedy)}`;
+			return html`${featureRef(f.feature)} has no recorded verdict${declarationTpl(f.remedy)}`;
 	}
 }
 

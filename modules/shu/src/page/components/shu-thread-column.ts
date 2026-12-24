@@ -20,6 +20,7 @@ import { edgeRecordType, getFieldRel, getValidTimeField, nameMediaOf, relationOf
 import { stalenessOfRow } from "../derivations/state-badge.js";
 import { staleCellTpl } from "./shu-cell-again.js";
 import type { TIndividualAddress } from "@haibun/core/lib/domains/references.js";
+import { fieldValue } from "./field-value.js";
 import { fieldRef, nameTpl, recordRef, typeRef } from "./shu-ref.js";
 import { graphPresenterTag, mountGraphPresenter, presenterIn } from "../controllers/presenter-controller.js";
 import { persistingUnder, provideGraphScope } from "../graph/controllers/graph-scope.js";
@@ -337,7 +338,7 @@ export class ShuThreadColumn extends ShuElement<typeof ThreadColumnSchema> {
 			${
 				extraFields.length > 0
 					? html`<div class="extra-fields">${extraFields.map(
-							([k, val]) => html`<span class="extra-field"><span class="field-label">${k}:</span> ${ellipsize(String(val), 80)}</span>`,
+							([k, val]) => html`<span class="extra-field"><span class="field-label">${k}:</span> ${fieldValue(val, label, k).content}</span>`,
 						)}</div>`
 					: ""
 			}

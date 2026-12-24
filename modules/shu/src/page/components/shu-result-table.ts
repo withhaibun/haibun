@@ -15,32 +15,27 @@
  */
 import { pageConcern, SHU_CONCERNS } from "../../domains/concern-targets.js";
 import { html, css, nothing, unsafeCSS, type TemplateResult } from "lit";
-import { join } from "lit/directives/join.js";
 import { SHU_VIEWPORT_CSS, shuBaseStyles } from "./styles.js";
 import { ShuElement, type TLinkedData } from "./shu-element.js";
 import { MAX_PAGE_ROWS, statedRecords, viewCollection } from "@haibun/core/lib/domains/hypermedia.js";
-import { curieOf, type TRecordName } from "@haibun/core/lib/records/domains/unit.js";
-import { TASK_UNRESOLVED_FIELD } from "@haibun/core/lib/records/domains/task-state.js";
-import { UnheldCauseSchema } from "@haibun/core/lib/domains/refusal.js";
-import { referenceTpl } from "./reference-statement.js";
+import type { TRecordName } from "@haibun/core/lib/records/domains/unit.js";
 import { GROUP_MARK, SHU_EVENT, SHU_TAG, TIME_SYNC_CLASS } from "../../domains/elements.js";
 import { defineElement } from "../controllers/element-controller.js";
 import * as z from "zod";
 import { ResultTableSchema } from "../../domains/schemas.js";
-import { formatInstant, isDateValue, readerZone } from "../derivations/time-format.js";
-import { ellipsize } from "@haibun/core/lib/domains/util.js";
+import { isDateValue } from "../derivations/time-format.js";
 import { getIdField, getPropertyOrder } from "../controllers/catalog-controller.js";
 import "./shu-virtual-column.js";
 import "./shu-row-detail.js";
 import { rowAfterKey, virtualColumnCss, WINDOW_CHANGED, type ShuVirtualColumn } from "./shu-virtual-column.js";
 import { arrayWindowedSource, residentRows, statedCountOf, type WindowedSource } from "../derivations/windowed-source.js";
 import { TimelineViewController } from "../controllers/timeline-view-controller.js";
-import { countRef, fieldRef, recordRef } from "./shu-ref.js";
+import { countRef } from "./shu-ref.js";
 import { recordAccessTpl } from "./shu-access-level.js";
 import { LinkRelations } from "@haibun/core/lib/domains/resources.js";
 import { idOf, isVisibleKey, recordsOfRows, recordTime, rowKeyOf } from "../controllers/record-controller.js";
-import { persistedTypeOf, referenceOf } from "../derivations/record-fields.js";
-import { jsonTpl } from "./json-disclosure.js";
+import { persistedTypeOf } from "../derivations/record-fields.js";
+import { fieldValue } from "./field-value.js";
 import { selectedAfter } from "../derivations/row-selection.js";
 import { groupCountKeyOf, groupHeadingOf } from "../derivations/row-groups.js";
 import { decorative, tablePart } from "./accessible-attributes.js";
@@ -67,11 +62,8 @@ const statesInstants = (rows: readonly VertexRow[], field: string): boolean => {
 	return values.length > 0 && values.every((value) => typeof value === "string" && isDateValue(value));
 };
 
-/** A cell's text cap: past it the value is ellipsized, and the row stays one line. The full value is in the record the row opens. */
-const CELL_MAX = 50;
 /** The class of a row of the table, a placeholder row the window hasn't read among them. */
 const ROW_CLASS = "clickable-row";
-const CELL_SEPARATOR = ", ";
 
 export class ShuResultTable extends ShuElement<typeof ResultTableSchema> {
 	/** The instant this view shows, which is the page's time cursor or the moment `data-snapshot-time` states. */
@@ -326,7 +318,7 @@ export class ShuResultTable extends ShuElement<typeof ResultTableSchema> {
 				const concern = j === 0 ? SHU_CONCERNS[index === 0 ? "query-row-first" : "query-row"] : nothing;
 				const level = p === LinkRelations.ACCESS_LEVEL.rel ? recordAccessTpl(vlabel ?? this.persistedAs, v) : undefined;
 				if (level !== undefined) return html`<span class="td" ${tablePart(TABLE_ROLE.cell)} data-concern=${concern}>${level}</span>`;
-				const value = this.#cellValue(v[p], vlabel ?? this.persistedAs, p);
+				const value = fieldValue(v[p], vlabel ?? this.persistedAs, p);
 				const cellClass = this.#instantColumns.has(p) ? "td instant" : "td";
 				return html`<span class=${cellClass} ${tablePart(TABLE_ROLE.cell)} title=${value.text} data-concern=${concern}>${value.content}${j === 0 ? this.#readStatesTpl(v) : nothing}</span>`;
 			})}
@@ -395,32 +387,6 @@ export class ShuResultTable extends ShuElement<typeof ResultTableSchema> {
 		const stale = stalenessOfRow(row);
 		const corrected = correctionOfRow(row);
 		return html`${stale === undefined ? nothing : stalenessBadgeTpl(stale, record, pageConcern("record-staleness", id))}${corrected === undefined ? nothing : correctionBadgeTpl(corrected, record, pageConcern("record-correction", id))}`;
-	}
-
-	#cellValue(value: unknown, label: string, field: string): { text: string; content: TemplateResult | string } {
-		if (Array.isArray(value)) {
-			const items = value.map((item) => this.#cellValue(item, label, field));
-			const content = join(
-				items.map((item) => item.content),
-				CELL_SEPARATOR,
-			);
-			return { text: items.map((item) => item.text).join(CELL_SEPARATOR), content: html`${content}` };
-		}
-		// A prerequisite the store doesn't hold as a record is stated as a reference.
-		if (field === TASK_UNRESOLVED_FIELD && value !== undefined) {
-			const cause = UnheldCauseSchema.parse(value);
-			return { text: curieOf({ label: cause.ref.persistedAs, id: cause.ref.id }), content: referenceTpl(cause) };
-		}
-		const reference = referenceOf(value);
-		if (reference) return { text: reference.text, content: recordRef({ persistedAs: reference.name.label, id: reference.name.id }) };
-		// A literal object is data, shown as the structure it has, closed so the row stays one line; its text is the JSON a copy or a sort reads.
-		if (value !== null && typeof value === "object") return { text: JSON.stringify(value), content: jsonTpl(value, "", false) };
-		const text = String(value ?? "");
-		if (typeof value === "string" && label !== "") {
-			const content = fieldRef(label, field, value);
-			if (typeof content !== "string") return { text, content };
-		}
-		return { text, content: isDateValue(text) ? formatInstant(text, new Date(), readerZone()) : ellipsize(text, CELL_MAX) };
 	}
 
 	#isFutureRow(v: VertexRow): boolean {

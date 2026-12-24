@@ -58,7 +58,7 @@ import { graphToQuads } from "../derivations/graph-quads.js";
 import { mountGraphPresenter, presenterIn } from "../controllers/presenter-controller.js";
 import { persistingUnder, provideGraphScope } from "../graph/controllers/graph-scope.js";
 import type { TGraphPresenter, TPresenterNodeClick } from "../ports.js";
-import { domainRef, factIdRef, recordRef, sourceRef, stepRef, termRef, typeRef } from "./shu-ref.js";
+import { domainRef, factIdRef, featureRef, recordRef, sourceRef, stepRef, termRef, typeRef } from "./shu-ref.js";
 import { findDomain, findStep, heldStepsOf, persistedTypeOf } from "../controllers/registry-controller.js";
 import { pageLacksFor } from "../controllers/authority-controller.js";
 import { describedTpl } from "./shu-markdown.js";
@@ -274,8 +274,12 @@ export const runTestsLabel = (config: string): string => `Run its tests in ${con
 /** The label of the control that ensures a waypoint's outcome. */
 export const ensureRunLabel = (outcome: string): string => `Ensure ${outcome}`;
 
-/** The line that names the features a waypoint's facts are established by. */
-export const establishedByLine = (features: string): string => `established by ${features}`;
+/** The words before the features that establish a waypoint, and before those that use it. */
+export const FEATURES_SAID = { establishedBy: "established by", usedBy: "used by" } as const;
+
+/** A waypoint's description, then the features that establish it and those that use it, each a link to its record. */
+const waypointSaid = (w: TWaypointEntry): TemplateResult =>
+	html`${w.description}${(["establishedBy", "usedBy"] as const).filter((relation) => w[relation].length > 0).map((relation) => html`; ${FEATURES_SAID[relation]} ${joined(w[relation].map((path) => featureRef(path, pageConcern("waypoint-feature", path))))}`)}`;
 
 /** Returns the step `method` names where actuality declares it and the page may not call it, and undefined otherwise. */
 function lockedStep(method: string): TStepDefinition | undefined {
@@ -610,13 +614,11 @@ export class ShuUnification extends ShuElement<typeof UnificationViewSchema> {
 				? html`<shu-step-caller step=${w.method} params=${JSON.stringify(w.args)} call-index=${String(this.unification?.waypoints.indexOf(w))}></shu-step-caller>`
 				: nothing
 			: html`<button class="ensure" type="button" data-concern=${SHU_CONCERNS["waypoint-run"]} data-concern-key=${w.outcome} ${labelledAs(ensureRunLabel(w.outcome))} @click=${(): void => this.chooseStep(w.method, w.args)}>Ensure</button>`;
-		const established = w.establishedBy.length > 0 ? `; ${establishedByLine(w.establishedBy.join(", "))}` : "";
-		const used = w.usedBy.length > 0 ? `; used by ${w.usedBy.join(", ")}` : "";
 		return statedEntryTpl({
 			concern: pageConcern("waypoint", w.outcome),
 			badge: rule ? undefined : this.waypointBadge(w),
 			subject: html`<button class="entry-control" type="button" ${controlState("pressed", this.state.openWaypoint === w.outcome)} data-concern=${SHU_CONCERNS["waypoint-select"]} data-concern-key=${w.outcome} @click=${(): void => this.toggleWaypoint(w.outcome)}>${w.outcome}</button>`,
-			said: `${w.description}${established}${used}`,
+			said: waypointSaid(w),
 			selected: this.state.openWaypoint === w.outcome,
 			detail: html`${rule || w.verdict === VERDICT.proved ? nothing : html`<div>${w.cause}</div>`}${proof}${rule ? nothing : this.renderStandingQueryTpl(w)}${ensure}`,
 		});
