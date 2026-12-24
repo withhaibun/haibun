@@ -69,4 +69,12 @@ describe("RemoteGraphSource", () => {
 		expect(result.site).toBe("did:site:remote");
 		expect(itemAt(result.clusters, 0).sites).toEqual({ "m-1": "did:site:remote", "m-2": "did:site:deeper" });
 	});
+
+	it("sends the query that selects a type's records, since the ids it selected here name this instance's records and the peer selects its own", async () => {
+		const source = new RemoteGraphSource({ url: "http://peer:1", sign, calls: PEER_CALLS, fetchImpl: peerFetch(hostHandshake(7, "did:site:remote")) as typeof fetch });
+		await source.connect();
+		const only = { Email: { expression: "Email and (name value 'One')", ids: ["m-1"] } };
+		await runReadingAt(Access.opened, () => source.getClusteredQuads({ perTypeLimit: 10, accessLevel: AccessQuery.all, records: "drawn", only }));
+		expect(readRequests.at(-1)?.params).toMatchObject({ selection: { queries: { Email: only.Email.expression } } });
+	});
 });

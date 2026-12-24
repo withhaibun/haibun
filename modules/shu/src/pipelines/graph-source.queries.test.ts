@@ -29,6 +29,8 @@ async function held() {
 	world.shared.getStore = () => store;
 	return world;
 }
+/** A type a connected instance draws and this one doesn't declare. */
+const ELSEWHERE = "Elsewhere";
 const asked = (perTypeLimit: number) => ({ perTypeLimit, selection: { queries: { [TASK]: manchesterOf(hasValue(TASK_STATUS, "open")) } } });
 
 describe("a clustered read with a query for a type", () => {
@@ -42,6 +44,14 @@ describe("a clustered read with a query for a type", () => {
 	it("samples every record of a type it states no query for", async () => {
 		const { clusters } = await clusteredQuads(await held(), { perTypeLimit: 10 });
 		expect([...(clusters.find(({ type }) => type === TASK)?.sampledSubjects ?? [])].sort()).toEqual(["a", "b", "c"]);
+	});
+
+	it("draws the instance's other types where a query names a type only a peer declares, for its own reader and for a peer", async () => {
+		const queries = { [ELSEWHERE]: ELSEWHERE };
+		for (const scope of ["federated", "own"] as const) {
+			const { clusters } = await clusteredQuads(await held(), { perTypeLimit: 10, scope, selection: { queries } });
+			expect(clusters, scope).toContainEqual(expect.objectContaining({ type: TASK, sampledCount: 3 }));
+		}
 	});
 
 	it("samples the setting's count of a selection wider than the setting, and states what the sample leaves out", async () => {

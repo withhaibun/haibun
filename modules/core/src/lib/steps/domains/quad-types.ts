@@ -449,9 +449,10 @@ export type TClusteredQuadsOpts = {
 	only?: TOnlyRecords;
 };
 
-/** The records a clustered read samples of a type, by the ids of each type it names: a type named here samples those records alone, and its
- *  cluster still counts every record the type holds. A type it doesn't name samples as it does without it. */
-export type TOnlyRecords = Readonly<Record<string, readonly string[]>>;
+/** The records a clustered read samples of each type it names: the class expression that selects them, and the ids it selected in the store that
+ *  is read. A type named here samples those records alone, and its cluster still counts every record the type holds. A type it doesn't name
+ *  samples as it does without it. A store samples by the ids, and a federated peer selects its own records by the expression. */
+export type TOnlyRecords = Readonly<Record<string, { readonly expression: string; readonly ids: readonly string[] }>>;
 
 /** The field of a clustered read that states each type's query, which a refusal of a query names. */
 export const QUERIES_FIELD = "queries";

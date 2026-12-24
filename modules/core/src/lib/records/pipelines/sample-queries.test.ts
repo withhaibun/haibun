@@ -54,7 +54,7 @@ describe("queriedRecords", () => {
 	it("returns the ids of the records each type's query selects", async () => {
 		const { world, store } = await held();
 		const read = await queriedRecords(world, store, asked());
-		expect(Object.fromEntries(Object.entries(read).map(([label, ids]) => [label, [...ids].sort()]))).toEqual({ [TASK]: ["a", "b"] });
+		expect(Object.fromEntries(Object.entries(read).map(([label, { ids }]) => [label, [...ids].sort()]))).toEqual({ [TASK]: ["a", "b"] });
 	});
 
 	it("refuses a query that selects more records than a page holds, with the count it selected and the bound", async () => {
@@ -73,8 +73,8 @@ describe("queriedRecords", () => {
 		const { world, store } = await held();
 		await store.merge({ ...taskNode("p", "open"), accessLevel: Access.private });
 		const read = await runInCall(readerAt(Access.public), () => queriedRecords(world, store, asked()));
-		expect([...(read[TASK] ?? [])].sort()).toEqual(["a", "b"]);
+		expect([...(read[TASK]?.ids ?? [])].sort()).toEqual(["a", "b"]);
 		const own = await queriedRecords(world, store, asked());
-		expect([...(own[TASK] ?? [])].sort(), "actuality's own read, which no ceiling bounds, holds the private record").toEqual(["a", "b", "p"]);
+		expect([...(own[TASK]?.ids ?? [])].sort(), "actuality's own read, which no ceiling bounds, holds the private record").toEqual(["a", "b", "p"]);
 	});
 });

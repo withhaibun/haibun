@@ -16,7 +16,7 @@ import { readOneOver, type TRecordReader } from "./record-reads.js";
 /** A type's query compiled to a store's read within a bound: the read, that the query selects no record, or why it doesn't compile. */
 export type TSelectionCompiled = { query: TGraphQuery } | { none: unknown } | { refused: string };
 
-/** Returns the ids of the records of each type that `queries` states a class expression of, compiled through `compile`, each read
+/** Returns, for each type that `queries` states a class expression of, that expression with the ids of the records it selects, compiled through `compile`, each read
  *  record's id read by `idOf`. Throws the refusal of an expression that
  *  doesn't compile, and of a query that selects more than `MAX_PAGE_ROWS` records. */
 export async function selectedRecords(
@@ -25,15 +25,15 @@ export async function selectedRecords(
 	idOf: (record: Readonly<Record<string, unknown>>) => string,
 	queries: Readonly<Record<string, string>>,
 ): Promise<TOnlyRecords> {
-	const read = async ([label, expression]: readonly [string, string]): Promise<[string, string[]]> => {
+	const read = async ([label, expression]: readonly [string, string]): Promise<[string, TOnlyRecords[string]]> => {
 		const field = `${QUERIES_FIELD}.${label}`;
 		const compiled = await compile(label, expression);
 		if ("refused" in compiled) throw refusalError(fieldRefusal(field, compiled.refused));
-		if ("none" in compiled) return [label, []];
+		if ("none" in compiled) return [label, { expression, ids: [] }];
 		const { bound: _bound, ...stated } = compiled.query;
 		const selected = await readOneOver(store, { ...stated, label }, MAX_PAGE_ROWS);
 		if (selected.length > MAX_PAGE_ROWS) throw refusalError(boundRefusal(EXCEEDED_BOUND.records, selected.length, MAX_PAGE_ROWS, { do: REMEDY.edit, field }));
-		return [label, selected.map(idOf)];
+		return [label, { expression, ids: selected.map(idOf) }];
 	};
 	return Object.fromEntries(await Promise.all(Object.entries(queries).map(read)));
 }

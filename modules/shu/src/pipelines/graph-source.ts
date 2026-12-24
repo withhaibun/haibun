@@ -4,13 +4,13 @@
  * merged into this instance's.
  */
 import { MAX_PAGE_ROWS, buildResourceRels, isVocabularyEdge, pageLimit, enumValuesOf, selectFieldsOf } from "@haibun/core/lib/domains/hypermedia.js";
-import { hypermediaDomainMap, linkVocabularyFor } from "@haibun/core/lib/domains/domains.js";
+import { hypermediaDomainMap, linkVocabularyFor, persistedDomainOf } from "@haibun/core/lib/domains/domains.js";
 import { AccessQuery, LinkRelations, RESOURCE_LABEL } from "@haibun/core/lib/domains/resources.js";
 import { topologyEdges, type THypermediaTopology } from "@haibun/core/lib/domains/domain-topology.js";
 import type { TLinkVocabulary } from "@haibun/core/lib/mdld/domains/typed-links.js";
 import type { IQuadStore } from "@haibun/core/lib/steps/ports.js";
 import { recordTime } from "@haibun/core/lib/actuality/domains/record-time.js";
-import { pageBound, recordFieldsOf, type TClusteredQuads, type TQuad } from "@haibun/core/lib/quad-types.js";
+import { pageBound, recordFieldsOf, type TClusteredQuads, type TOnlyRecords, type TQuad } from "@haibun/core/lib/quad-types.js";
 import { QuadGraphModel } from "@haibun/core/lib/derivations/quad-graph-model.js";
 import { QuadStore } from "@haibun/core/lib/quad-store.js";
 import { queriedRecords } from "@haibun/core/lib/records/pipelines/sample-queries.js";
@@ -114,6 +114,14 @@ function resourceRels(world: TWorld): ReturnType<typeof buildResourceRels> {
 	return rels;
 }
 
+/** The records each type's query selects in what this instance holds. A view that federates peers draws types only a peer declares, and a peer
+ *  is sent queries of types only its reader declares, so a query of a type this instance doesn't declare selects none of its records. */
+async function sampledOnly(world: TWorld, queries: Readonly<Record<string, string>>): Promise<TOnlyRecords> {
+	const declared = ([type]: readonly [string, string]): boolean => persistedDomainOf(world.domains, type) !== undefined;
+	const none = Object.fromEntries(Object.entries(queries).map(([type, expression]) => [type, { expression, ids: [] }]));
+	return { ...none, ...(await queriedRecords(world, world.shared.getStore(), Object.fromEntries(Object.entries(queries).filter(declared)))) };
+}
+
 /**
  * The clustered sample a graph view draws, bounded by the records requested of each type. The store's sample merges into
  * one model that admits at most that many of each type, and the response carries the schema its terms use and the site
@@ -123,7 +131,7 @@ export async function clusteredQuads(world: TWorld, request: TClusteredRequest):
 	const perTypeLimit = pageLimit("getClusteredQuads", request.perTypeLimit);
 	const { accessLevel = AccessQuery.all, queries } = request.selection === undefined ? {} : request.selection;
 	// A query reads every level: the records it names are sampled at the level the selection states, as every other record is.
-	const only = queries === undefined ? undefined : await queriedRecords(world, world.shared.getStore(), queries);
+	const only = queries === undefined ? undefined : await sampledOnly(world, queries);
 	const result = await world.shared.getStore().getClusteredQuads({ perTypeLimit, types: request.types, accessLevel, records: "drawn", scope: request.scope, only });
 	const rels = resourceRels(world);
 	const model = new QuadGraphModel(

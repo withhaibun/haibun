@@ -41,7 +41,8 @@ export class RemoteGraphSource implements TPeerGraphSource {
 
 	/** The peer's clustered sample, each sampled subject stamped with the site that served it. The read's scope is the
 	 *  peer's own graph, never the graph it federates, so a federation cycle doesn't recurse, and each instance federates
-	 *  the peers it reads directly. */
+	 *  the peers it reads directly. The peer selects the records of a queried type by the query itself, since the ids the query
+	 *  selected here name this instance's records. */
 	async getClusteredQuads(opts: TClusteredQuadsOpts): Promise<TClusteredQuads> {
 		if (opts.records === "whole")
 			throw new Error(
@@ -52,7 +53,7 @@ export class RemoteGraphSource implements TPeerGraphSource {
 			perTypeLimit: opts.perTypeLimit,
 			scope: "own",
 			...(opts.types ? { types: JSON.stringify(opts.types) } : {}),
-			...sampleSelecting(opts.accessLevel, {}),
+			...sampleSelecting(opts.accessLevel, Object.fromEntries(Object.entries(opts.only ?? {}).map(([type, { expression }]) => [type, expression]))),
 		};
 		// The call's envelope states the limit its caller reads within, and the call is invoked as a read at that limit, under a delegation from the
 		// peer that allows it.

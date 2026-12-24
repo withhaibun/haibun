@@ -217,7 +217,7 @@ export function sliceOnlyPerType(
 	statedFields?: TStatedFieldsOf,
 ): TClusteredQuads {
 	if (only === undefined) return sliceQuadsPerType(quads, perTypeLimit, sampledElsewhere, declared, statedFields);
-	const named = new Map(Object.entries(only).map(([type, ids]) => [type, new Set(ids)]));
+	const named = new Map(Object.entries(only).map(([type, { ids }]) => [type, new Set(ids)]));
 	const selected = quads.filter((q) => named.get(q.namedGraph)?.has(q.subject) ?? true);
 	const sliced = sliceQuadsPerType(selected, perTypeLimit, sampledElsewhere, declared, statedFields);
 	const holding = Map.groupBy(quads, (q) => q.namedGraph);
