@@ -9,7 +9,13 @@ import { MEDIA_TYPE } from "../domains/media-types.js";
 import { PersistedVertexSchema } from "../domains/resource-identity.js";
 import { unexpiringTypes } from "./authority-rules.js";
 
-const Signed = PersistedVertexSchema.extend({ id: z.string(), parent: z.string().optional(), until: z.string().optional(), signedDocument: z.string() });
+const Signed = PersistedVertexSchema.extend({
+	id: z.string(),
+	note: z.string().optional(),
+	parent: z.string().optional(),
+	until: z.string().optional(),
+	signedDocument: z.string(),
+});
 
 /** A type named `label` that keeps a body of `kind`, and states when a record ends under `rel`. */
 const keeping = (
@@ -31,15 +37,16 @@ const keeping = (
 			id: "id",
 			properties: {
 				id: LinkRelations.IDENTIFIER.rel,
-				parent: LinkRelations.TAG.rel,
+				note: LinkRelations.NAME.rel,
 				until: rel,
 				signedDocument: { rel: LinkRelations.CONTENT.rel, mediaType: MEDIA_TYPE.json, kind },
 			},
+			edges: { parent: { rel: LinkRelations.IN_REPLY_TO.rel, range: label } },
 		},
 	});
 
 describe("the types that confer authority without an expiry", () => {
-	it("are those that keep a signed document and don't require the field that states when a record ends", () => {
+	it("are those that keep a signed document and require its end neither of every record nor of each that names its parent", () => {
 		const ending = Signed.extend({ until: z.string() });
 		const declared = [
 			keeping("Permanent", Signed),
@@ -47,8 +54,9 @@ describe("the types that confer authority without an expiry", () => {
 			keeping("Expiring", ending),
 			keeping("Credential", ending, { kind: SIGNED_BODY_KIND, rel: LinkRelations.VALID_UNTIL.rel }),
 			keeping("Delegated", dependentRequired(Signed, { parent: ["until"] })),
+			keeping("Noted", dependentRequired(Signed, { note: ["until"] })),
 			keeping("Text", Signed, { kind: "text", rel: LinkRelations.EXPIRES.rel }),
 		];
-		expect(unexpiringTypes(declared)).toEqual(["Permanent", "Untermed"]);
+		expect(unexpiringTypes(declared)).toEqual(["Noted", "Permanent", "Untermed"]);
 	});
 });
