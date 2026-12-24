@@ -51,6 +51,15 @@ export const VOCABULARY_ENTRIES: readonly TVocabularyEntry[] = [
 		digest: "cd03531932e6c2b3ec3842d26bd6e96313b897c72f3f70eb9502073dbb5235ed",
 	},
 	{
+		prefix: "earl",
+		title: "EARL",
+		version: "1.0 Schema (2009-06-10), as @vocabulary/earl 2.0.6 holds it",
+		source: "https://www.w3.org/ns/earl",
+		file: "earl-1.0.nq",
+		mediaType: MEDIA_TYPE.nQuads,
+		digest: "c0de841f705bac166b82ee34e8990466ab71d1708a11076bb76f709837ec0e67",
+	},
+	{
 		prefix: "schema",
 		title: "schema.org",
 		version: "30.1",

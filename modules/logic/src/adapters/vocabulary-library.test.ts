@@ -26,6 +26,13 @@ describe("the vocabulary library", () => {
 		expect(vocabularyAxioms(vocabularyEntry("foaf")).inverseFunctional).toContain(`${NAMESPACE.foaf}mbox`);
 	});
 
+	it("applies EARL's subsumptions: what is tested is a criterion, and each kind of outcome an outcome", () => {
+		const { subClassOf } = vocabularyAxioms(vocabularyEntry("earl"));
+		const [criterion, outcome] = [`${NAMESPACE.earl}TestCriterion`, `${NAMESPACE.earl}OutcomeValue`];
+		for (const tested of ["TestCase", "TestRequirement"]) expect(subClassOf).toContainEqual([`${NAMESPACE.earl}${tested}`, criterion]);
+		for (const kind of ["Pass", "Fail", "CannotTell", "NotApplicable", "NotTested"]) expect(subClassOf).toContainEqual([`${NAMESPACE.earl}${kind}`, outcome]);
+	});
+
 	it("refuses a copy whose digest isn't the one its entry pins", () => {
 		const pinned = vocabularyEntry("foaf");
 		const entry = { ...pinned, digest: "0".repeat(64) };
