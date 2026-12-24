@@ -2,10 +2,10 @@ import { beforeAll, describe, expect, it, vi } from "vitest";
 
 import { callOfTest, DEF_PROTO_OPTIONS, getTestWorldWithOptions, testWithWorld, warmSteppers } from "../lib/test/lib.js";
 import { EVERY_ACTION, readAction } from "../lib/domains/actions.js";
-import { actionNotOK, errorDetail } from "../lib/domains/util.js";
+import { actionNotOK, errorDetail, getStepperOptionName } from "../lib/domains/util.js";
 import { attributedCall, callerAt, runInCall } from "../lib/domains/capability-context.js";
 import { fieldRefusal } from "../lib/domains/refusal-terms.js";
-import { AStepper, declareSteps } from "../lib/steps/domains/stepper.js";
+import { AStepper, declareSteps, type CStepper } from "../lib/steps/domains/stepper.js";
 import { TEST_STEP } from "../lib/test/test-step.js";
 import { callStatedStepFrom } from "../lib/steps/pipelines/call-step.js";
 import { LogicStepper } from "../lib/test/logic-stepper.js";
@@ -15,7 +15,7 @@ import Haibun from "./haibun-stepper.js";
 import { contentHash } from "../lib/domains/content-address.js";
 import { sha256, waypointVerdictsDigest } from "../lib/domains/digest.js";
 import { wayfareHeading } from "../lib/domains/feature-headings.js";
-import { OBSCURED_VALUE } from "../lib/steps/domains/secrets.js";
+import { OBSCURED_VALUE, wholeValue } from "../lib/steps/domains/secrets.js";
 import { SECRET_ISSUE, SHARED_GRAPH } from "../lib/actuality/pipelines/feature-variables.js";
 import { readUpTo } from "../lib/records/pipelines/record-reads.js";
 import { MAX_PAGE_ROWS } from "../lib/domains/hypermedia.js";
@@ -183,11 +183,11 @@ describe("a secret a line states literally", () => {
 	};
 
 	/** Runs `lines`, and returns each field of an event and of a record that states `text`. */
-	async function statedBy(lines: string[], text: string) {
-		const world = getTestWorldWithOptions(DEF_PROTO_OPTIONS);
+	async function statedBy(lines: string[], text: string, moduleOptions = DEF_PROTO_OPTIONS.moduleOptions, more: CStepper[] = []) {
+		const world = getTestWorldWithOptions({ ...DEF_PROTO_OPTIONS, moduleOptions });
 		const events: THaibunEvent[] = [];
 		world.eventLogger.subscribe((event) => events.push(event));
-		const ran = await testWithWorld(world, lines.join("\n"), STEPPERS);
+		const ran = await testWithWorld(world, lines.join("\n"), [...STEPPERS, ...more]);
 		const records = () => ran.world.shared.getStore().query({});
 		const places = async () => [
 			...events.flatMap((event) => statedIn(event, text, `${event.kind} ${event.id}`)),
@@ -231,6 +231,24 @@ describe("a secret a line states literally", () => {
 		const foundBy = (secret: string) => digestsOf(secret).filter((digest) => stated.includes(digest)).length;
 		expect(Array.from({ length: 100 }, (_, n) => String(7300 + n)).filter((guess) => foundBy(guess) > 0)).toEqual([]);
 		expect(foundBy(OBSCURED_VALUE), "the digests of the scenario's lines, its waypoint's verdict and the text of each line that states it").toBe(before.length + 3);
+	});
+
+	it("is obscured in every event and record where an option states it, whose declaration names it", async () => {
+		class ServiceStepper extends AStepper {
+			description = "Signs in to a service with the key its option states.";
+			options = { KEY: { desc: "The API key of the service", parse: (result: string) => ({ result }), secrets: wholeValue } };
+			steps = declareSteps({
+				refuse: {
+					description: TEST_STEP,
+					exact: "the service refuses",
+					action: async () => await Promise.resolve(actionNotOK(`the service refused ${this.getWorld().moduleOptions[KEY]}`)),
+				},
+			});
+		}
+		const KEY = getStepperOptionName(ServiceStepper, "KEY");
+		const { ran, places } = await statedBy(["the service refuses"], LITERAL, { [KEY]: LITERAL }, [ServiceStepper]);
+		expect(ran.failure?.error.message).toContain(`the service refused ${OBSCURED_VALUE}`);
+		expect(await places()).toEqual([]);
 	});
 
 	it("leaves the record of a step whole where the secret is the word of a status", async () => {

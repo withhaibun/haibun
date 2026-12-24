@@ -2,13 +2,14 @@ import type { TWorld } from "../actuality/domains/world.js";
 import { TExecutorResult } from "../domains/protocol.js";
 import { AStepper, StepperKinds, CStepper, type TProcessGrant } from "../steps/domains/stepper.js";
 import { expand } from "../domains/features.js";
-import { createSteppers, setStepperWorldsAndDomains } from "../domains/util.js";
+import { createSteppers, optionsByName, setStepperWorldsAndDomains } from "../domains/util.js";
 import type { TExpandedFeature, TFeaturesBackgrounds } from "../actuality/domains/actuality.js";
 import { reachedGrants, runGrants } from "../actuality/pipelines/process-grants.js";
 import { Executor, addStepperConcerns } from "../actuality/pipelines/executor.js";
 import { Resolver } from "../actuality/pipelines/resolver.js";
 import { EXECUTE_PHASE } from "../actuality/derivations/actuality-end.js";
 import { SELECT_PHASE, selectedFeatures } from "../actuality/pipelines/select-features.js";
+import { optionSecrets } from "../steps/derivations/setting-secrets.js";
 import { PhaseBailError, PhaseRunner } from "../steps/pipelines/phase-runner.js";
 import { requireStartableTickers } from "./urakata.js";
 
@@ -56,6 +57,7 @@ export class Runner {
 	/** Creates the steppers, sets their worlds, concerns and options, and returns the features expanded with their backgrounds. */
 	private async prepared(phaseRunner: PhaseRunner, csteppers: CStepper[], featuresBackgrounds: TFeaturesBackgrounds): Promise<TExpandedFeature[]> {
 		this.steppers = await phaseRunner.tryPhase("Steppers", () => createSteppers(csteppers));
+		this.world.shared.stateSecrets(optionSecrets(optionsByName(this.steppers), this.world.moduleOptions));
 		phaseRunner.steppers = this.steppers;
 
 		await phaseRunner.tryPhase("WorldsAndDomains", () => setStepperWorldsAndDomains(this.steppers, this.world));

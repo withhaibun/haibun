@@ -10,7 +10,7 @@ import { ACTUALITIES_FILE } from "@haibun/core/lib/adapters/dependency-state.js"
 import { gitEnv } from "@haibun/core/lib/adapters/listed-files.js";
 import { RECORDED_STATUS, STATUS } from "@haibun/core/lib/domains/protocol.js";
 import { RECORDS_STORE_FILE } from "@haibun/core/lib/records/domains/suite.js";
-import { conditionsOf, recordRun, verifiedIn, type TFeatureRun } from "../test/recorded-runs.js";
+import { asStated, conditionsOf, recordRun, verifiedIn, type TFeatureRun } from "../test/recorded-runs.js";
 import { forgetOutcome, forgetOutcomes, recordExternal } from "../pipelines/group-evidence.js";
 import { cliPorts } from "../root.js";
 import { obscuredText } from "@haibun/core/lib/steps/derivations/obscured.js";
@@ -205,7 +205,8 @@ describe("how a group last ran against its state", () => {
 	});
 
 	it("gives one key to actualities that differ only in options that don't change what runs", () => {
-		const c = (options: Record<string, unknown>) => actualityConditions({ configPath: "c.json", specl, bases: ["."], cwd: ".", filter: [], options, moduleOptions: {} });
+		const c = (options: Record<string, unknown>) =>
+			actualityConditions({ configPath: "c.json", specl, bases: ["."], cwd: ".", filter: [], options, moduleOptions: {}, settingText: asStated });
 		expect(c({ KEY: "1", STAY: "always", ONCE: true, NDJSON: true, DEST: "d" })).toBe(c({ KEY: "2", DEST: "d" }));
 		expect(c({ DEST: "d" })).not.toBe(c({ DEST: "e" }));
 	});
@@ -331,7 +332,7 @@ describe("an entry whose feature line doesn't state its steps", () => {
 
 describe("the key of an actuality's conditions", () => {
 	it("is the same for a run whose ports move by an offset, since the ports don't change what it runs or reports", () => {
-		const conditions = { configPath: "tests/config.json", specl, bases: [], cwd: "/", filter: [], options: {}, moduleOptions: {} };
+		const conditions = { configPath: "tests/config.json", specl, bases: [], cwd: "/", filter: [], options: {}, moduleOptions: {}, settingText: asStated };
 		expect(actualityConditions({ ...conditions, options: { PORT_OFFSET: 4000 } })).toBe(actualityConditions(conditions));
 	});
 });

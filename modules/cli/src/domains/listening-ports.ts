@@ -3,9 +3,9 @@
  * reads them to run its configs at once where their ports differ, and PORT_OFFSET moves each of them, so two runs of one config on one
  * host open different ports.
  */
-import type { AStepper, CStepper, IHasOptions } from "@haibun/core/lib/astepper.js";
+import type { CStepper } from "@haibun/core/lib/astepper.js";
 import type { TModuleOptions } from "@haibun/core/lib/world.js";
-import { getStepperOptionName } from "@haibun/core/lib/domains/util.js";
+import { createSteppers, optionsByName } from "@haibun/core/lib/domains/util.js";
 
 /** An option a stepper declares as a port, by its name in the environment, and the port the stepper opens where it is unset. */
 export type TDeclaredPort = { option: string; unset?: number };
@@ -17,12 +17,7 @@ export const opensAPort = (steppers: readonly CStepper[]): boolean => declaredPo
 
 /** Each option `steppers` declare as a port. */
 export const declaredPorts = (steppers: readonly CStepper[]): TDeclaredPort[] =>
-	steppers.flatMap((Stepper) => {
-		const { options }: AStepper & IHasOptions = new Stepper();
-		return options === undefined
-			? []
-			: Object.entries(options).flatMap(([name, { port }]) => (port === undefined ? [] : [{ option: getStepperOptionName(Stepper, name), unset: port.unset }]));
-	});
+	Object.entries(optionsByName(createSteppers([...steppers]))).flatMap(([option, { port }]) => (port === undefined ? [] : [{ option, unset: port.unset }]));
 
 /** The message for a port option that states a value which isn't a positive integer, naming the option and the value it states. */
 export const optionNotAPortRefusal = (option: string, stated: string): string => `${option} is set to "${stated}", which isn't a port. Set it to a positive integer.`;

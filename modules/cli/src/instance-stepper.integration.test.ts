@@ -58,7 +58,7 @@ import { getConfigFromBase } from "./pipelines/specl.js";
 import { processBaseEnvToOptionsAndErrors } from "./domains/base-options.js";
 import { CAUSE } from "@haibun/core/lib/actuality/domains/feature-trace.js";
 import { verificationOf, type TVerification } from "./adapters/actualities.js";
-import { RECORDED_CALL, recordRun, recordRunIn, type TFeatureRun } from "./test/recorded-runs.js";
+import { asStated, RECORDED_CALL, recordRun, recordRunIn, type TFeatureRun } from "./test/recorded-runs.js";
 import { RECORDS_STORE_FILE } from "@haibun/core/lib/records/domains/suite.js";
 import { fileSystem } from "./adapters/processes.js";
 import { emptyOutcome, lineNotStartedRefusal } from "./pipelines/run-outcome.js";
@@ -431,6 +431,7 @@ describe("whether a run would repeat the outcome of an earlier run", () => {
 				moduleOptions,
 				environment: {},
 				externalDirectories: [],
+				settingText: asStated,
 			})) as never;
 		await recordOutcome(await v(), config, STATUS.failed);
 		expect(await outcomeAt(config, dir, "", env), "a run that failed against this state would fail the same way").toBe("failed");
@@ -457,6 +458,7 @@ describe("whether a run would repeat the outcome of an earlier run", () => {
 					moduleOptions,
 					environment: {},
 					externalDirectories: [],
+					settingText: asStated,
 				})) as never,
 				config,
 				STATUS.completed,

@@ -9,7 +9,8 @@ import { Access, recordsAt } from "@haibun/core/lib/domains/resources.js";
 import { DOMAIN_TEXT, DOMAIN_FILE_PATH, DOMAIN_ROUTE, DOMAIN_LINK } from "@haibun/core/lib/domains/domains.js";
 import { READ_FILES_ACTION } from "@haibun/core/lib/domains/storage-port.js";
 import { STORE_METHOD_PREFIX, storeMethods } from "@haibun/core/lib/domains/store-protocol.js";
-import { basicAuthUsers } from "@haibun/core/lib/domains/basic-auth.js";
+import { basicAuthPasswords, basicAuthUsers } from "@haibun/core/lib/domains/basic-auth.js";
+import { wholeValue } from "@haibun/core/lib/steps/domains/secrets.js";
 import type { IWebServer, MiddlewareHandler, TRoutePurpose } from "./ports.js";
 import { TRANSPORT, type ITransport } from "./domains/transport.js";
 import { DEFAULT_PORT, endpointDomainDefinition, originList, servedOrigins, WEB_SERVER_CAPABILITIES, WEB_SERVER_STEPPER } from "./domains/web-server.js";
@@ -114,10 +115,12 @@ class WebServerStepper extends AStepper implements IHasOptions, IHasCycles {
 					return { parseError: `BASIC_AUTH: ${errorDetail(e)}` };
 				}
 			},
+			secrets: basicAuthPasswords,
 		},
 		ORIGINAL_URL_SECRET: {
 			desc: "The secret shared with a trusted proxy that changes a request's address. The proxy sends the address its caller actually used, with an HMAC of that address made with this secret, and the server verifies a presented proof against that address instead of the one it received. When unset, a proof is verified against the address the server received",
 			parse: (input: string) => ({ result: input }),
+			secrets: wholeValue,
 		},
 	};
 	port: number = DEFAULT_PORT;

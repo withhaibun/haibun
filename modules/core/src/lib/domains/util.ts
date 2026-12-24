@@ -198,20 +198,22 @@ export function getStepperOptionName(stepper: AStepper | CStepper, name: string)
 	return getPre(stepper as AStepper) + name;
 }
 
+/** The options `steppers` declare, each by its name in the environment. */
+export const optionsByName = (steppers: readonly AStepper[]): TStepperOptions =>
+	Object.fromEntries(
+		steppers.flatMap((stepper) => {
+			const { options } = stepper as IHasOptions;
+			return options === undefined ? [] : Object.entries(options).map(([name, option]) => [getStepperOptionName(stepper, name), option]);
+		}),
+	);
+
 /**
  * Returns the environment names of the given steppers' options that declare `inherited`. A process that starts another passes only
  * these of its options to the child. An option declares `inherited` in its own definition, so this function reads the definitions and
  * doesn't list option names.
  */
-export function inheritedOptionNames(steppers: AStepper[]): string[] {
-	const names: string[] = [];
-	for (const stepper of steppers) {
-		const options = (stepper as AStepper & IHasOptions).options;
-		if (!options) continue;
-		for (const [name, option] of Object.entries(options)) if (option.inherited) names.push(getStepperOptionName(stepper, name));
-	}
-	return names;
-}
+export const inheritedOptionNames = (steppers: readonly AStepper[]): string[] =>
+	Object.entries(optionsByName(steppers)).flatMap(([name, { inherited }]) => (inherited === true ? [name] : []));
 
 /** The type of an option's value as `getStepperOption` reads it: present where the option's declaration `D` states a `default` or is
  *  required, else possibly absent. */

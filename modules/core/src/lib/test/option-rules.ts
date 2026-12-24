@@ -1,7 +1,8 @@
 /**
  * The stepper option contract: an option whose value is present where a configuration leaves it unset states that value in its
  * declaration's `default`, which `getStepperOption` returns, and nothing else supplies it. A stepper's code doesn't state a fallback
- * for a value `getStepperOption` reads, and an option's description doesn't restate a default, so the value is stated once.
+ * for a value `getStepperOption` reads, and an option's description doesn't restate a default, so the value is stated once. An option
+ * whose value is a credential or holds one declares the `secrets` of the value, by which every text that states the value obscures them.
  *
  * A fallback in code is a constant expression that `??`, `||` or a comparison with `undefined` substitutes for a value read through
  * `getStepperOption`, directly or through a const that holds the read in the same function, apart from an empty collection or an
@@ -21,6 +22,8 @@ export const OPTION_FALLBACK = "states a fallback for a value getStepperOption r
 export const DEFAULT_REFUSED = "declares a `default` that its own parse refuses";
 export const DEFAULT_RESTATED = "restates its `default` in its description";
 export const DEFAULT_UNDECLARED = "states a default in its description, which its declaration's `default` states";
+export const SECRETS_UNDECLARED = "names a credential and doesn't declare the `secrets` its value holds";
+export const SECRET_REFUSED_IN_CLEAR = "states a secret in the refusal of its own parse";
 
 /** The call that reads a stepper option. */
 const OPTION_READ = "getStepperOption";
@@ -50,6 +53,10 @@ const NOT_READING: ReadonlySet<string> = new Set();
 /** A description that states a default where its option doesn't declare one: `(default …`, `default: …`, `defaults to …` or
  *  `(unset, <number>…`. */
 const STATED_DEFAULT = /\(default\b|\bdefault:|\bdefaults to\b|\(unset, \d/i;
+/** A name or a description of an option whose value is a credential or holds one. */
+const NAMES_A_CREDENTIAL = /password|secret|\bapi[ _]key|connection string/i;
+/** A value no option takes, which a parse that states its value back would state in its refusal. */
+const PROBE = "a value that no option takes";
 
 /** Whether a property access is a chain of names whose first name starts with an upper-case letter. */
 function constantProperty(node: ts.PropertyAccessExpression): boolean {
@@ -144,13 +151,15 @@ export function optionFallbackFindings(sources: TSources): TFound[] {
 }
 
 /** Each option of `steppers` whose declaration breaks the contract: a `default` its parse refuses, a description that restates its
- *  `default`, or a description that states a default its declaration doesn't. */
+ *  `default` or states one its declaration doesn't, a credential whose declaration doesn't name its secrets, or a secret its parse states back. */
 export function optionDeclarationFindings(steppers: readonly { file: string; stepper: AStepper }[]): TFound[] {
 	return steppers.flatMap(({ file, stepper }) => {
 		const { options } = stepper as IHasOptions;
 		if (options === undefined) return [];
 		return Object.entries(options).flatMap(([name, option]): TFound[] => {
 			const at = `${constructorName(stepper)}.${name}`;
+			if (option.secrets === undefined && NAMES_A_CREDENTIAL.test(`${name} ${option.desc}`)) return [{ file, finding: `${at} ${SECRETS_UNDECLARED}` }];
+			if (option.secrets !== undefined && option.parse(PROBE).parseError?.includes(PROBE)) return [{ file, finding: `${at} ${SECRET_REFUSED_IN_CLEAR}` }];
 			if (option.default === undefined) return STATED_DEFAULT.test(option.desc) ? [{ file, finding: `${at} ${DEFAULT_UNDECLARED}` }] : [];
 			const restated = new RegExp(`(\\bdefault:?|\\bdefaults to|\\bunset,( it is)?)\\s*"?${RegExp.escape(option.default)}`, "i");
 			return [

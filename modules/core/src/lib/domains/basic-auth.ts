@@ -13,15 +13,22 @@ export const BASIC_AUTH_OPTION = `${MODULE_OPTION_PREFIX}WEBSERVERSTEPPER_BASIC_
 /** The refusal for a list entry, by its position, that isn't in the form user:password. */
 export const malformedBasicAuthEntry = (position: number): string => `basic auth entry ${position} isn't in the form user:password`;
 
-/** The people a `user:password` list names, comma-separated. A malformed entry is refused, naming its position and not its text. */
-export function basicAuthUsers(listed: string): TBasicAuthUser[] {
-	return listed.split(",").map((entry, at) => {
+/** Each entry of a `user:password` list, comma-separated. An entry without a colon states a password alone. */
+const listedUsers = (listed: string): TBasicAuthUser[] =>
+	listed.split(",").map((entry) => {
 		const colon = entry.indexOf(":");
-		const [username, password] = [entry.slice(0, colon).trim(), entry.slice(colon + 1)];
-		if (colon < 1 || password.length === 0) throw new Error(malformedBasicAuthEntry(at + 1));
-		return { username, password };
+		return { username: entry.slice(0, Math.max(colon, 0)).trim(), password: entry.slice(colon + 1) };
 	});
-}
+
+/** The people a `user:password` list names. A malformed entry is refused, naming its position and not its text. */
+export const basicAuthUsers = (listed: string): TBasicAuthUser[] =>
+	listedUsers(listed).map((user, at) => {
+		if (user.username.length === 0 || user.password.length === 0) throw new Error(malformedBasicAuthEntry(at + 1));
+		return user;
+	});
+
+/** The passwords a `user:password` list states. */
+export const basicAuthPasswords = (listed: string): string[] => listedUsers(listed).map(({ password }) => password);
 
 /** The `Authorization` value that signs in to basic auth as `user`. */
 export const basicAuthorization = ({ username, password }: TBasicAuthUser): string => `Basic ${btoa(String.fromCharCode(...new TextEncoder().encode(`${username}:${password}`)))}`;

@@ -16,7 +16,15 @@ import {
 	STEP_DELAY,
 } from "@haibun/core/lib/domains/protocol.js";
 import type { IHasOptions } from "@haibun/core/lib/astepper.js";
+import type { TStepperOptions } from "@haibun/core/lib/steps/domains/stepper.js";
+import { isSecretName } from "@haibun/core/lib/steps/domains/secrets.js";
 import { boolOrError, errorDetail, intOrError, optionOrError, stringOrError } from "@haibun/core/lib/domains/util.js";
+
+/** The name and the value of each variable the ENV option passes, where it states them. */
+const passedVariables = (input: string): (string | undefined)[][] => input.split(",").map((pair) => pair.split("=").map((part) => part.trim()));
+
+/** What is stated of the value of the setting `name`, which a digest reads. */
+export type TSettingText = (name: string, value: string) => string;
 
 export class BaseOptions implements IHasOptions {
 	static options = {
@@ -41,10 +49,8 @@ export class BaseOptions implements IHasOptions {
 		ENV: {
 			desc: "pass variables: var=value[,var2=value]",
 			parse: (input: string, cur: TEnvVariables) => {
-				const pairs = input.split(",");
 				const env: TEnvVariables = { ...cur };
-				for (const pair of pairs) {
-					const [k, v] = pair.split("=").map((i) => i.trim());
+				for (const [k, v] of passedVariables(input)) {
 					if (!k && !v) continue;
 					if (!k) throw Error(`ENV value ${v} doesn't have a key: write key=${v}`);
 					if (v === undefined) return { parseError: `ENV ${k} doesn't have a value: write ${k}=value` };
@@ -53,6 +59,7 @@ export class BaseOptions implements IHasOptions {
 				}
 				return { env };
 			},
+			secrets: (input: string) => passedVariables(input).flatMap(([name, value]) => (name !== undefined && value !== undefined && isSecretName(name) ? [value] : [])),
 		},
 		[STEP_DELAY]: { desc: "delay between steps", parse: (input: string) => intOrError(input) },
 		// A process that actuality starts, such as an instance its features launch, opens the port its launcher derives from actuality's
@@ -135,6 +142,15 @@ export function processBaseEnvToOptionsAndErrors(env: TEnv, specl: TSpecl): TPro
 
 	return { options: BaseOptionsSchema.parse(options), moduleOptions };
 }
+
+/** The base options, each by its name in a config's options and by its name in the environment. */
+export const baseOptionsByName = (): TStepperOptions =>
+	Object.fromEntries(
+		Object.entries({ ...(BaseOptions as IHasOptions).options }).flatMap(([name, option]) => [
+			[name, option],
+			[`${BASE_PREFIX}${name}`, option],
+		]),
+	);
 
 /** Returns the environment names of the base options that declare `inherited`, which a process passes to each child it starts. */
 export const inheritedBaseOptionNames = (): string[] =>

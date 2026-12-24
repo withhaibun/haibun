@@ -14,6 +14,7 @@ import { gitEnv } from "@haibun/core/lib/adapters/listed-files.js";
 import { RECORDS_STORE_FILE } from "@haibun/core/lib/records/domains/suite.js";
 import { testTempDir } from "@haibun/core/lib/test/temp-dir.js";
 import { selectedOf, type TVerification, type verificationOf } from "../adapters/actualities.js";
+import type { TSettingText } from "../domains/base-options.js";
 import { evidenceStoreOver, recordedEvidence } from "@haibun/core/lib/actuality/pipelines/recorded-evidence.js";
 import type { TRecordedEvidence } from "@haibun/core/lib/actuality/domains/recorded-evidence.js";
 import type { IQuadStore } from "@haibun/core/lib/steps/ports.js";
@@ -37,6 +38,9 @@ export function aCheckout(features: readonly string[]): { dir: string; config: s
 	return { dir, config };
 }
 
+/** Each setting's value as it is stated, for conditions whose steppers declare no secret. */
+export const asStated: TSettingText = (_, value) => value;
+
 /** The conditions of a run of the config `config` from its directory `dir`, without options or a filter, with `more` in their place. */
 export const conditionsOf = (dir: string, config: string, more: Partial<Parameters<typeof verificationOf>[0]> = {}) => ({
 	configPath: config,
@@ -48,6 +52,7 @@ export const conditionsOf = (dir: string, config: string, more: Partial<Paramete
 	moduleOptions: {},
 	environment: {},
 	externalDirectories: [],
+	settingText: asStated,
 	...more,
 });
 

@@ -2,7 +2,17 @@ import ts from "typescript";
 import { describe, expect, it } from "vitest";
 import { AStepper, declareSteps } from "../steps/domains/stepper.js";
 import { stringOrError } from "../domains/util.js";
-import { DEFAULT_REFUSED, DEFAULT_RESTATED, DEFAULT_UNDECLARED, OPTION_FALLBACK, optionDeclarationFindings, optionFallbackFindings } from "./option-rules.js";
+import { wholeValue } from "../steps/domains/secrets.js";
+import {
+	DEFAULT_REFUSED,
+	DEFAULT_RESTATED,
+	DEFAULT_UNDECLARED,
+	OPTION_FALLBACK,
+	optionDeclarationFindings,
+	optionFallbackFindings,
+	SECRET_REFUSED_IN_CLEAR,
+	SECRETS_UNDECLARED,
+} from "./option-rules.js";
 
 const FILE = "source.ts";
 
@@ -67,5 +77,22 @@ describe("a stepper option's declaration", () => {
 	it("states its default once, in `default`, as a value its parse reads", () => {
 		const found = optionDeclarationFindings([{ file: FILE, stepper: new Declaring() }]).map(({ finding }) => finding);
 		expect(found).toEqual([`Declaring.REFUSED ${DEFAULT_REFUSED}`, `Declaring.RESTATED ${DEFAULT_RESTATED}`, `Declaring.UNDECLARED ${DEFAULT_UNDECLARED}`]);
+	});
+
+	it("names the secrets of a credential, by its name or its description, and its parse states none back", () => {
+		class Credentials extends AStepper {
+			description = "Options that hold a credential.";
+			steps = declareSteps({});
+			options = {
+				APP_PASSWORD: { desc: "What the app signs in with", parse: stringOrError },
+				KEY: { desc: "The API key of the service", parse: stringOrError },
+				STORE: { desc: "The connection string of the database", parse: stringOrError },
+				DECLARED: { desc: "The secret shared with a proxy", parse: stringOrError, secrets: wholeValue },
+				REPEATED: { desc: "The secret shared with a proxy", parse: (input: string) => ({ parseError: `"${input}" isn't one` }), secrets: wholeValue },
+				MAX_TOKENS: { desc: "The most tokens of a response", parse: stringOrError },
+			};
+		}
+		const found = optionDeclarationFindings([{ file: FILE, stepper: new Credentials() }]).map(({ finding }) => finding);
+		expect(found).toEqual([...["APP_PASSWORD", "KEY", "STORE"].map((name) => `Credentials.${name} ${SECRETS_UNDECLARED}`), `Credentials.REPEATED ${SECRET_REFUSED_IN_CLEAR}`]);
 	});
 });

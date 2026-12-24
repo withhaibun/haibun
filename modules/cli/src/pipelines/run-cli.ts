@@ -17,12 +17,12 @@ import { causesOf, planOf, plannedLine } from "./plan-features.js";
 import type { TCause } from "@haibun/core/lib/actuality/domains/feature-trace.js";
 import { staysAfterActuality } from "@haibun/core/lib/actuality/derivations/actuality-end.js";
 import { actualityEnded, actualityMachine } from "@haibun/core/lib/actuality/machines/actuality.js";
-import type { AStepper, IHasOptions } from "@haibun/core/lib/astepper.js";
+import type { AStepper } from "@haibun/core/lib/astepper.js";
 import type InstanceStepper from "../instance-stepper.js";
 import { activeSitePrincipal, HAIBUN_SITE_KEY_ENV, resolveHostId, resolveSitePrincipal } from "@haibun/core/lib/domains/host-id.js";
 import { holdModuleOptions, holdPortOffset } from "@haibun/core/lib/held-module-options.js";
 import { listedSteppers } from "@haibun/core/lib/steps/pipelines/discover-steps.js";
-import { getPre, getDefaultOptions, verifyRequiredOptions, verifyExtraOptions, errorDetail, createSteppers } from "@haibun/core/lib/domains/util.js";
+import { getDefaultOptions, optionsByName, verifyRequiredOptions, verifyExtraOptions, errorDetail, createSteppers } from "@haibun/core/lib/domains/util.js";
 import { BaseOptions, processBaseEnvToOptionsAndErrors } from "../domains/base-options.js";
 import { declaredPorts, offsetPorts, opensAPort } from "../domains/listening-ports.js";
 import { actualityTag } from "@haibun/core/lib/domains/ttag.js";
@@ -648,22 +648,11 @@ const RUN_WORDS_HELP: readonly THelpEntry[] = [
 	{ name: FILTER_WORD, does: "regular expressions of feature paths; ^(?!.*name) leaves out each feature whose path contains name" },
 ];
 
-/** Returns the option each stepper the config lists declares, by the variable that sets it, with what it holds. */
-async function stepperOptions(specl: TSpecl, loaded: TCliPorts["steppers"]): Promise<Record<string, { desc: string }>> {
-	const steppers = createSteppers(await loaded(specl.steppers));
-	return Object.fromEntries(
-		steppers.flatMap((s) => {
-			const { options } = s as IHasOptions;
-			return options === undefined ? [] : Object.entries(options).map(([name, option]) => [`${getPre(s)}${name}`, option] as const);
-		}),
-	);
-}
-
 /** The variables that set the options of a run of `specl`, as an env file a deployment copies: each variable with what it holds as
  *  the comment above it, and without a value, since a deployment states each value it sets. */
 export async function envExample(specl: TSpecl, loaded: TCliPorts["steppers"]): Promise<string> {
 	const entry = (name: string, desc: string) => [...desc.split("\n").map((line) => `# ${line}`), `# ${name}=`, ""];
-	const stepped = await stepperOptions(specl, loaded);
+	const stepped = optionsByName(createSteppers(await loaded(specl.steppers)));
 	return [
 		`# The variables that set the options of a run of this config, as \`${CLI} ${OPTION_ENV_EXAMPLE}\` writes them. Uncomment a variable to set it.`,
 		"",
@@ -675,7 +664,7 @@ export async function envExample(specl: TSpecl, loaded: TCliPorts["steppers"]): 
 }
 
 export async function usage(specl: TSpecl, loaded: TCliPorts["steppers"], message?: string) {
-	const a = await stepperOptions(specl, loaded);
+	const a = optionsByName(createSteppers(await loaded(specl.steppers)));
 
 	const variables = [
 		"",

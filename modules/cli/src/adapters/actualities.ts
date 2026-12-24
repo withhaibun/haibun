@@ -42,6 +42,7 @@ import { CONFIG_JSON } from "../domains/config-file.js";
 import { sourceReachIn } from "@haibun/core/lib/adapters/source-reach.js";
 import { expandedBackgrounds } from "@haibun/core/lib/actuality/adapters/expanded-backgrounds.js";
 import type { TModuleOptions } from "@haibun/core/lib/world.js";
+import type { TSettingText } from "../domains/base-options.js";
 import { workerPool } from "@haibun/core/lib/workers/adapters/piscina-pool.js";
 import { SEQ_PATH_FIELD, StepLineSchema, stepLine } from "@haibun/core/lib/seq-path.js";
 import type { TLevelRecords } from "@haibun/core/lib/actuality/pipelines/move-actuality.js";
@@ -104,6 +105,8 @@ type TActualityConditions = {
 	withSteppers?: readonly string[];
 	/** The directories the config's steppers keep outside the repository's tracked files, by path from the working directory. */
 	externalDirectories: readonly string[];
+	/** The text a digest states of a setting's value: the value with each secret it holds obscured. */
+	settingText: TSettingText;
 };
 
 /** Options that vary per actuality without changing what runs or what it reports. actualityConditions leaves them out of the key.
@@ -111,9 +114,24 @@ type TActualityConditions = {
  *  without it skips a run with it, as it does a run given --once, and NDJSON writes its events on its output beside its log. */
 const PER_ACTUALITY_OPTIONS = new Set(["KEY", STAY, "ONCE", PORT_OFFSET, NDJSON]);
 
-/** Serializes a value with its object keys sorted, so equal conditions produce equal text in any key order. */
-const stable = (value: unknown): string =>
-	JSON.stringify(value, (_, v: unknown) => (v && typeof v === "object" && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : 1))) : v));
+/** Serializes a value with its object keys sorted, so equal conditions produce equal text in any key order, and each text, number and boolean it holds as
+ *  `stated` returns it by its key. */
+const stable = (value: unknown, stated: (name: string, scalar: unknown) => unknown = (_, scalar) => scalar): string =>
+	JSON.stringify(value, (name, v: unknown) => {
+		if (v === null || typeof v !== "object") return stated(name, v);
+		return Array.isArray(v) ? v : Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : 1)));
+	});
+
+// C-DECISION: a digest of a run's settings is of their text with each secret obscured, as a scenario's digest is of its lines, since a short secret is found by
+// digesting each value it can hold. A run given --once doesn't read that a secret changed, so whoever changes one runs its groups without --once.
+/** The digest of settings, each value as `settingText` states it. */
+const settingsDigest = (settings: unknown, settingText: TSettingText): string =>
+	sha256(
+		stable(settings, (name, scalar) => {
+			const obscured = scalar === undefined || scalar === null ? undefined : settingText(name, String(scalar));
+			return obscured === undefined || obscured === String(scalar) ? scalar : obscured;
+		}),
+	);
 
 /** Returns a key that distinguishes one way of running a group from another. The key doesn't include the bases or the
  *  working directory. They determine the dependency roots, and the content of the roots determines the state. The
@@ -130,7 +148,7 @@ export function actualityConditions(c: Omit<TActualityConditions, "externalDirec
 		policy: c.policy ?? null,
 		withSteppers: c.withSteppers === undefined ? [] : [...c.withSteppers],
 	};
-	return sha256(stable(keyed)).slice(0, 16);
+	return settingsDigest(keyed, c.settingText).slice(0, 16);
 }
 
 /** The separator of the bases an actuality's line states. */
@@ -229,7 +247,7 @@ export async function verificationOf(c: TActualityConditions, hashed = rootHashe
 	const environment = Object.fromEntries(Object.entries(c.environment).filter(([name]) => name !== PORT_OFFSET_VARIABLE));
 	const backgrounds: TBackgroundsRead = {
 		config: runSubject(path.resolve(c.cwd, c.configPath), TEST_SUBJECT_KIND.config).id,
-		options: sha256(stable({ moduleOptions: c.moduleOptions, environment })),
+		options: settingsDigest({ moduleOptions: c.moduleOptions, environment }, c.settingText),
 		sources: sourcesDigest(reach.backgrounds, top),
 		bases: c.bases.map((base) => path.resolve(c.cwd, base)),
 		moduleOptions: c.moduleOptions,

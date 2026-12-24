@@ -9,16 +9,17 @@ import { parseEnv } from "node:util";
 import { namesPackage, type TSpecl } from "@haibun/core/lib/actuality.js";
 import type { TBase, TBaseOptions, TProtoOptions } from "@haibun/core/lib/world.js";
 import { CHECK_YES, STAY, STAY_ALWAYS } from "@haibun/core/lib/domains/protocol.js";
-import { basesFrom } from "@haibun/core/lib/domains/util.js";
+import { basesFrom, createSteppers, optionsByName } from "@haibun/core/lib/domains/util.js";
 import { OPTION_RUN_POLICY, OPTION_DRY_RUN, parseRunPolicyArgs, parseRunPolicyOption, type TRunPolicyConfig } from "@haibun/core/run-policy/domains/run-policy.js";
 import { loadAndValidateRunPolicy } from "@haibun/core/run-policy/pipelines/policy-file.js";
-import { processBaseEnvToOptionsAndErrors } from "../domains/base-options.js";
+import { baseOptionsByName, processBaseEnvToOptionsAndErrors } from "../domains/base-options.js";
 import { OPTION_LIST } from "../domains/suite.js";
 import type { TCliPorts, TConfigFiles } from "../ports.js";
 import type { TRootHashes } from "@haibun/core/lib/adapters/dependency-state.js";
 import { planOf } from "./plan-features.js";
 import { configFileFrom, DOTENV, getConfigFromBase, locatedBases, namedConfig, readsDotenv } from "./specl.js";
-import { declaredDirectories, externalDirectoriesOf } from "../domains/external-directories.js";
+import { externalDirectoriesOf } from "../domains/external-directories.js";
+import { obscuredSetting } from "@haibun/core/lib/steps/derivations/setting-secrets.js";
 import { dotenvRedactions } from "../derivations/dotenv-redactions.js";
 
 export const OPTION_CONFIG = "--config";
@@ -141,7 +142,7 @@ export async function runStartOf(r: TRunCommand, shell: NodeJS.ProcessEnv, ports
 	const { env, environment, redactions, stated } = configuredEnvironment(specl, runDir, shell, ports.fs);
 	const policyConfig = resolveRunPolicy(parsed.policyConfig, stated, specl, ports.fs, runDir);
 	const featureFilter = filter ? filter.split(",") : undefined;
-	const declared = withInput ? declaredDirectories(await ports.steppers([...specl.steppers, ...parsed.withSteppers])) : [];
+	const declared = { ...baseOptionsByName(), ...(withInput ? optionsByName(createSteppers(await ports.steppers([...specl.steppers, ...parsed.withSteppers]))) : {}) };
 	const input =
 		withInput && parsed.statements.length === 0
 			? {
@@ -157,6 +158,7 @@ export async function runStartOf(r: TRunCommand, shell: NodeJS.ProcessEnv, ports
 					policy: policyConfig,
 					withSteppers: parsed.withSteppers,
 					externalDirectories: externalDirectoriesOf(stated.moduleOptions, declared),
+					settingText: (name: string, value: string) => obscuredSetting(declared, name, value),
 				}
 			: undefined;
 	// A run of features reads its record to record what it runs. A rehearsal given --once reads it only to list its plan, and writes nothing.

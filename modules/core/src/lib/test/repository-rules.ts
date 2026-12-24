@@ -487,11 +487,11 @@ export function describeRepositoryRules(rules: TRepositoryRules): void {
 				expect(undeclaredTargets(Object.values(domains)), fix).toEqual([]);
 			});
 
-			it("states each stepper option's default once, in its declaration's `default`, which getStepperOption returns", async () => {
+			it("states each stepper option's default once, in its declaration's `default`, which getStepperOption returns, and the secrets a credential holds", async () => {
 				if (!touchesStepSurface) return;
 				const steppers = await steppersUnder(repository, rules.stepperRoots);
 				const fix =
-					"declare the value in the option's `default`, a value its parse reads, read it through getStepperOption, and remove the fallback in code and the default its description restates";
+					"declare the value in the option's `default`, a value its parse reads, read it through getStepperOption, and remove the fallback in code and the default its description restates. Declare the `secrets` of an option whose value is a credential or holds one";
 				expect(described([...optionDeclarationFindings(steppers), ...optionFallbackFindings(sources)]), fix).toEqual([]);
 			});
 

@@ -115,6 +115,9 @@ export type TStepperOption = {
 	/** Set where the option names a directory the stepper keeps files in, outside the repository's tracked files, as a browser's profile.
 	 *  A run's record holds the digest of each such directory it left, so a config reads that directory as a source. */
 	directory?: boolean;
+	/** Set where the option's value is a credential or can hold one, as an API key or the address of a database does: returns each text of `value` that is
+	 *  secret. Events, records and the digests a run states of its options state the value with each obscured. */
+	secrets?: (value: string) => readonly string[];
 	desc: string;
 	parse: (input: string, existing?: TOptionValue) => { parseError?: string; env?: TEnvVariables; result?: TOptionValue };
 };
