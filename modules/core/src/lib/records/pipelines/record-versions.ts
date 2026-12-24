@@ -21,12 +21,12 @@ export async function readVersioned<S extends z.ZodType>(
 	return { version, record: await store.readRecord(type, id, AccessQuery.all) };
 }
 
-/** Runs `attempt`, which reads records with their versions and updates them from those versions, again where a store refuses
- *  one of its updates because the record changed since its read, up to `attempts` runs. Throws the last refusal, with the
- *  number of runs, where every run is refused. */
 /** The refusal of a write that every run was refused for a record that changed since it was read, naming the number of runs. */
 export const writeTriedRefusal = (message: string, attempts: number): string =>
 	`${message}. The write was tried ${attempts} times, each time after reading the record again, and each time another writer changed the record between the read and the write.`;
+/** Runs `attempt`, which reads records with their versions and updates them from those versions, again where a store refuses
+ *  one of its updates because the record changed since its read, up to `attempts` runs. Throws the last refusal, with the
+ *  number of runs, where every run is refused. */
 export async function rereadAndRetry<T>(attempts: number, attempt: () => Promise<T>): Promise<T> {
 	for (let run = 1; ; run++) {
 		try {
