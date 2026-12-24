@@ -273,7 +273,7 @@ export class ShuChatMessage extends ShuElement<typeof ChatMessageViewSchema> {
 						m.calls.length > 0
 							? disclosure(
 									"Calls",
-									html`<ol>${m.calls.map(({ name, ok, record, performer }) => html`<li>${stepRef(StepMethodSchema.parse(name), `${ok ? CHECK_YES : RETURNED_TO_CALLER} ${name}`)} ${recordRef(record, "call record")} ${recordRef(performer, undefined, pageConcern("chat-call-performer"))}</li>`)}</ol>`,
+									html`<ol>${m.calls.map(({ name, ok, record, performer }) => html`<li>${stepRef(StepMethodSchema.parse(name), `${ok ? CHECK_YES : RETURNED_TO_CALLER} ${name}`, pageConcern("chat-call-step", name))} ${recordRef(record, "call record")} ${recordRef(performer, undefined, pageConcern("chat-call-performer"))}</li>`)}</ol>`,
 									this.state.callsOpen,
 									{ count: m.calls.length, onToggle: (callsOpen) => this.setState({ callsOpen }), concern: pageConcern("chat-calls") },
 								)

@@ -261,7 +261,10 @@ describe("the records a message names", () => {
 		const performers = within(SHU_TARGETS["chat-calls"]).querySelectorAll(targetSelector(SHU_TARGETS["chat-call-performer"]));
 		expect(performers, "each call links the agent that performed it").toHaveLength(calls.length);
 		const opened = followPaneRequests();
-		within(SHU_TARGETS["chat-calls"]).querySelector(`${SHU_TAG.REF}[kind="step"]`)?.shadowRoot?.querySelector("a")?.click();
+		within(SHU_TARGETS["chat-calls"])
+			.querySelector(targetSelector(SHU_TARGETS["chat-call-step"](CALLED)))
+			?.shadowRoot?.querySelector("a")
+			?.click();
 		expect(opened.requested).toEqual([{ paneType: "step", method: CALLED }]);
 		opened.stop();
 		expect(refs(within(SHU_TARGETS["chat-context"]))).toEqual([[REF_DENOTES.individual, { persistedAs: NOTE_LABEL, id: "ask-1" }]]);
