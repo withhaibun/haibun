@@ -403,7 +403,6 @@ export function statusSymbol(line: { status?: string | undefined; level?: string
 /** A statement's status as a view shows it: a verdict, or assumed where the statement rests on input from outside actuality and
  *  a claim hasn't determined it. */
 export const STATEMENT_STATUS = { ...VERDICT, assumed: "assumed" } as const;
-export type TStatementStatus = (typeof STATEMENT_STATUS)[keyof typeof STATEMENT_STATUS];
 
 /** The stepper a configuration lists to supply the logic engine that proves every step. */
 export const LOGIC_STEPPER = "@haibun/logic/logic-stepper";
