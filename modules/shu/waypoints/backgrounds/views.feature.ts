@@ -112,6 +112,7 @@ export const views = {
 	dragGraph: (view: string, across: string, down: string, dx: string, dy: string) => `pan graph ${targetTerm(view)} from ${across},${down} by ${dx},${dy}`,
 	graphDimsNodes: (view: string) => `graph ${targetTerm(view)} dims the nodes outside its focus`,
 	graphNodeReads: (view: string, id: string, label: string) => `node ${id} of graph ${targetTerm(view)} reads ${label}`,
+	graphNodeIsLabelled: (view: string, id: string, label: string) => `node ${id} of graph ${targetTerm(view)} is labelled ${label}`,
 	graphShowsGroup: (view: string, title: string) => `graph ${targetTerm(view)} shows group ${title}`,
 	graphGroupsNodes: (view: string) => `graph ${targetTerm(view)} groups its nodes`,
 	groupGraphBy: (view: string, axis: string) => `group graph ${targetTerm(view)} by ${axis}`,
@@ -172,6 +173,8 @@ const proved = (wayfare: string, statements: readonly string[], outcome: string,
 const inViewAtOnce = (statement: string): string => `in ${targetInPlace(DOMAIN_PAGE_LOCATOR, VIEW)}, ${statement}`;
 /** The locator of the entry of the node `{id}` in a graph's reading. */
 const NODE_LOCATOR = concernLocator(SHU_CONCERNS["graph-node"], { text: "{id}", op: "=" });
+/** The label of the chip of the node `{id}`, which the node's entry in a graph's reading holds beside its type and its states. */
+const LABEL_LOCATOR = `${NODE_LOCATOR} ${concernLocator(SHU_CONCERNS["graph-node-label"])}`;
 /** The entry of the node `{id}` in a graph's reading, named in place. */
 const NODE_IN_PLACE = targetInPlace(DOMAIN_PAGE_LOCATOR, NODE_LOCATOR);
 /** The element whose locator is `locator` and whose text holds `text`, named in place, where `text` holds a placeholder among other
@@ -464,6 +467,13 @@ export const backgrounds: TKirejiExport = {
 			[NODE_NAMED, expecting(NODE_LABEL), holdsTextOf(NODE, EXPECTED)],
 			views.graphNodeReads(VIEW, "{id}", "{label}"),
 			readAtOnce.present(holdingInPlace(NODE_LOCATOR, NODE_LABEL)),
+		),
+		"An entry holds the chip's label beside the node's type, group and states, so a text among its words can be part of a longer one, as 5 is of 2025. A chip's label is read whole from its own element.",
+		...inReading(
+			"Read the label of a node's chip",
+			[`compose ${TARGET} as page-locator with ${LABEL_LOCATOR}`, readsTextOf(TARGET, '"{label}"')],
+			views.graphNodeIsLabelled(VIEW, "{id}", "{label}"),
+			readAtOnce.readsText(targetInPlace(DOMAIN_PAGE_LOCATOR, LABEL_LOCATOR), '"{label}"'),
 		),
 		...inReading("Read a group's box", [holdsText(T["polymorphic-a11y-groups"], "{title}")], views.graphShowsGroup(VIEW, "{title}")),
 		...inReading("Read that a graph groups its nodes", [shown(T["polymorphic-a11y-groups"])], views.graphGroupsNodes(VIEW), readAtOnce.shown(T["polymorphic-a11y-groups"], true)),

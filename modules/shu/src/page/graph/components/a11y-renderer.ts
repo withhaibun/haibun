@@ -471,6 +471,7 @@ export class A11yRenderer implements TGraphRenderer {
 			];
 			const label = doc.createElement("span");
 			label.className = "reading-label";
+			label.setAttribute(CONCERN_ATTRIBUTE.concern, SHU_CONCERNS["graph-node-label"]);
 			label.textContent = this.deps.labelOf(n);
 			const chips = doc.createElement("span");
 			chips.className = "reading-states";

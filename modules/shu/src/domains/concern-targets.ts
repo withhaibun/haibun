@@ -371,6 +371,7 @@ export const {
 
 	// The polymorphic graph view.
 	"graph-node": keyed("The entry of a node in the graph's reading, by the node's id"),
+	"graph-node-label": plain("The label of a node's chip, in the node's entry in the graph's reading"),
 	"graph-node-line": plain("A node's line in the graph's reading"),
 	"graph-task-earlier": keyed("The control in a task's line of the graph's reading that moves its start and end a day earlier, by the task's id"),
 	"graph-task-later": keyed("The control in a task's line of the graph's reading that moves its start and end a day later, by the task's id"),
