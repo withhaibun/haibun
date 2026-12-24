@@ -52,7 +52,8 @@ export class ShuColumnStrip extends ShuElement<typeof EmptyStateSchema> {
 		::slotted(shu-column-pane) { background: var(--shu-bg); }
 		@media (max-width: 600px), (orientation: portrait) {
 			:host { flex-wrap: wrap; align-content: flex-start; overflow-y: auto; }
-			::slotted([column-type="query"]) { flex: 0 0 100%; order: 0; height: 40vh; height: 40dvh; max-height: 75vh; max-height: 75dvh; }
+			/* The open index stands above the columns. Collapsed, it is a spine beside them, at their height. */
+			::slotted([column-type="query"]:not([collapsed])) { flex: 0 0 100%; order: 0; height: 40vh; height: 40dvh; max-height: 75vh; max-height: 75dvh; }
 			::slotted([column-type="query"].query-alone) { height: 100%; max-height: none; }
 			::slotted(:not([column-type="query"])) { order: 1; flex: 1 1 200px; min-width: 200px; }
 			/* A wrapped column takes at least the window's height under the index, so a view that fills its pane, as the graph's scene does, has a

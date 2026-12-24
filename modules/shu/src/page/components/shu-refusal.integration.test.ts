@@ -1,5 +1,6 @@
 import { beforeAll, expect, test } from "vitest";
 import { fileURLToPath } from "node:url";
+import { MEDIA_TYPE } from "@haibun/core/lib/domains/media-types.js";
 import { SHU_TAG } from "../../domains/elements.js";
 import { builtEntry, openTestPage, type TTestPage } from "../../test/test-page.js";
 import type { ShuRefusal } from "./shu-refusal.js";
@@ -17,7 +18,7 @@ beforeAll(async () => {
 		(url, response) => {
 			const [type, body] =
 				url === "/refusal.js"
-					? ["text/javascript", bundle]
+					? [MEDIA_TYPE.javascript, bundle]
 					: ["text/html", `<style>${SHU_TOKENS}</style><script type="module" src="/refusal.js"></script><main style="display: grid"></main>`];
 			response.writeHead(200, { "content-type": type }).end(body);
 			return true;
